@@ -127,6 +127,10 @@ def z1_hinge_count(width,height,mass=None):
 
 LeafKey = Annotated[str, Field(pattern=r'^door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)$')]
 Swing = Literal['left','right','pair','open']
+ROW_FRONT_KEYS = {
+    'triple': ('door-section-0-left','door-section-0-right','door-section-1-right'),
+    'four': ('door-section-0-left','door-section-0-right','door-section-1-left','door-section-1-right'),
+}
 
 class FacadeHandle(StrictModel):
     model_config = ConfigDict(serialize_by_alias=True)
@@ -273,7 +277,7 @@ class OverlayFront(StrictModel):
     edgeProfiles: dict[LeafKey,Annotated[list[FacadeProfile],Field(min_length=1,max_length=2)]] | None = Field(default=None,max_length=5,exclude_if=lambda v:v is None)
     handles: dict[LeafKey,FacadeFitting] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
     topProfile: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
-    swing: Literal['left','right','pair']
+    swing: Literal['left','right','pair','triple','four']
     offset: Literal[90,130]
     autoHinges: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     massKg: float | None = Field(default=None,gt=0,le=22,exclude_if=lambda v:v is None)
@@ -584,6 +588,7 @@ class CarcassDesign(CarcassSpec):
                 return ['door-'+row+hand for hand in sides]
             d=front.division
             keys=band('',front.swing) if not d else band('lower-',d.below)+band('upper-',d.above)
+            if front.swing in ROW_FRONT_KEYS:keys=ROW_FRONT_KEYS[front.swing]
             if d and d.scope!='all':
                 keys+=band('','right' if d.scope=='left' else 'left')
             for key in keys:
@@ -675,6 +680,9 @@ class CarcassDesign(CarcassSpec):
         if self.dividerPositions:
             starts=[0,*[x+self.thickness for x in self.dividerPositions]]
             return [end-start for start,end in zip(starts,[*self.dividerPositions,inner])]
+        if self.sections==2 and self.front and self.front.swing=='triple':
+            left=int(self.width*2/3-1.5*self.thickness+.5)
+            return [left,inner-self.thickness-left]
         width,extra=divmod(inner-self.thickness*(self.sections-1),self.sections)
         return [width+int(i<extra) for i in range(self.sections)]
 
@@ -763,11 +771,12 @@ class CarcassDesign(CarcassSpec):
 
     def door_seam(self):
         f=self.front
-        if f and any(h.on_divider for h in (f.hinges or {}).values()):
+        if f and (f.swing in ROW_FRONT_KEYS or any(h.on_divider for h in (f.hinges or {}).values())):
             axes=self.door_divider_axes()
             if not axes or f.hingeDivider is not None and f.hingeDivider>=len(axes):
                 raise ValueError('Для полунакладных петель нужна общая перегородка.')
-            return axes[f.hingeDivider] if f.hingeDivider is not None else min(axes,key=lambda x:abs(x-self.width/2))
+            target=self.width*(2/3 if f.swing=='triple' else .5)
+            return axes[f.hingeDivider] if f.hingeDivider is not None else min(axes,key=lambda x:abs(x-target))
         return self.clear_widths()[0]+1.5*self.thickness if self.sections==2 else self.width/2
 
     def validate_door_layout(self,zones,drawer_pulls):
@@ -785,7 +794,16 @@ class CarcassDesign(CarcassSpec):
             gap=4 if torc(prefix+'left','right') and torc(prefix+'right','left') else 3
             return [[prefix+'left',a,middle-gap/2,low,high],[prefix+'right',middle+gap/2,b,low,high]]
         roof=self.height-(30 if f.topProfile else 1.5)
-        if d:
+        if f.swing in ROW_FRONT_KEYS:
+            if d or self.dresser or self.kitchenModel:raise ValueError('Раскладка в ряд относится к шкафу с распашными дверями.')
+            keys=ROW_FRONT_KEYS[f.swing]
+            middle=self.door_seam()
+            seams=[0,int(middle+.5)/2,middle]
+            if len(keys)==4:seams.append(int(self.width+middle+.5)/2)
+            seams.append(self.width)
+            gaps=[1.5]+[2 if torc(a,'right') and torc(b,'left') else 1.5 for a,b in zip(keys,keys[1:])]+[1.5]
+            leaves=[[key,seams[i]+gaps[i],seams[i+1]-gaps[i+1],1.5,roof] for i,key in enumerate(keys)]
+        elif d:
             left,right,y=self.facade_anchor();mid=y+self.thickness/2
             lo=band('lower',d.below,left+1.5,right-1.5,1.5,mid)
             hi=band('upper',d.above,left+1.5,right-1.5,mid,roof)
@@ -831,14 +849,18 @@ class CarcassDesign(CarcassSpec):
             setup=configured.get(key)
             if setup and isinstance(setup.push,DoorPushSetting) and (key in handles or key in (f.edgeProfiles or {}) or f.topProfile and not key.startswith('door-lower-') or d and d.gola and key.startswith(('door-upper-','door-lower-'))):
                 raise ValueError('Для этой створки выбран типон. Уберите ручку или профиль.')
-            if setup and setup.on_divider and not self.dresser:
+            if setup and f.swing in ROW_FRONT_KEYS:
+                inner=key in ('door-section-0-right','door-section-1-left')
+                if DOOR_HINGES[setup.article]['kind'] not in ('inset','half' if inner else 'overlay'):
+                    raise ValueError('Петля должна соответствовать стойке выбранной двери.')
+            if setup and setup.on_divider and not self.dresser and f.swing not in ROW_FRONT_KEYS:
                 prefix=key.rsplit('-',1)[0]+'-'
                 reveal=2 if DOOR_HINGES[setup.article]['kind']=='half' and torc(prefix+'left','right') and torc(prefix+'right','left') else 1.5
                 if key.endswith('left'):right=middle-reveal
                 else:left=middle+reveal
             if setup and DOOR_HINGES[setup.article]['kind']=='inset':
                 if (setup.recess or 0)>self.depth-60:raise ValueError('Недостаточно глубины для вкладной петли.')
-                axes=self.door_divider_axes()
+                axes=[middle] if f.swing in ROW_FRONT_KEYS else self.door_divider_axes()
                 if left==1.5:left+=self.thickness
                 elif any(left-x in (1.5,2) for x in axes):left=middle+self.thickness/2+1.5
                 if right==self.width-1.5:right-=self.thickness
@@ -1111,6 +1133,10 @@ class CarcassDesign(CarcassSpec):
                         if d.scope in ('all','right'):right_swing=mode
                     left=18 if inside and not right_bank and i==0 and left_swing in ('left','pair') else 0
                     right=18 if inside and (not shared or right_bank) and i==self.sections-1 and right_swing in ('right','pair') else 0
+                    if swing in ROW_FRONT_KEYS:
+                        post=self.door_divider_axes().index(self.door_seam())
+                        left=18 if inside and not right_bank and (i==0 or swing=='four' and i==post+1) else 0
+                        right=18 if inside and (not shared or right_bank) and i in (self.sections-1,post) else 0
                     if self.front and self.front.hinges:
                         for side in ('left','right'):
                             band=''
@@ -1160,7 +1186,7 @@ class CarcassDesign(CarcassSpec):
                                     drawer_pulls.append(face.handle.bounds(cx-face_width/2,y,face_width,height))
                             y+=height+(bank.gap if bank.layout else 3)
                     zones.append((start,end,inside,top,top-bank.span()))
-            if self.front and not self.front.division and not self.front.hinges and any(not z[2] for z in zones):
+            if self.front and self.front.swing not in ROW_FRONT_KEYS and not self.front.division and not self.front.hinges and any(not z[2] for z in zones):
                 pair=self.front.swing=='pair'
                 seam=(self.thickness*1.5+widths[0] if pair and self.sections==2 else self.width/2)
                 spans=[(1.5,seam-1.5),(seam+1.5,self.width-1.5)] if pair else [(1.5,self.width-1.5)]
@@ -1172,7 +1198,7 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Разделите створки по секциям шуфляд.')
                     if height>0 and (right-left>600 or not (126 if self.front.autoHinges else 2*self.front.offset+64)<=height<=2400):
                         raise ValueError('Проверьте размеры створки над блоком шуфляд.')
-        if self.front and (self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
+        if self.front and (self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
             self.validate_door_layout(zones,drawer_pulls)
         elif self.front and not any(b and b.kind=='external' for b in self.drawerBanks or []):
             count = 2 if self.front.swing=='pair' else 1
@@ -1250,7 +1276,14 @@ class CarcassDesign(CarcassSpec):
         return self
 
 
+class WardrobeRow(StrictModel):
+    wall: Literal['A','B','C','D']
+    autoFront: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    left: int = Field(ge=0,le=12000,strict=True)
+    right: int = Field(ge=0,le=12000,strict=True)
+
 class AssistantCarcass(StrictModel):
+    row: WardrobeRow | None = Field(default=None,exclude_if=lambda v:v is None)
     name: str | None = Field(default=None,min_length=1,max_length=120,exclude_if=lambda v:v is None)
     group_id: UUID
     spec: CarcassDesign

@@ -69,7 +69,7 @@ export class Interaction {
     if(!hit?.id){this.scene.hover(null);return;}
     const it=this.adapter.items.find(x=>x.item_id===hit.id);if(!it)return;
     if(!it.assistant_carcass?.spec.kitchenModel&&this.scene.wardrobeMotion?.open&&this.scene.wardrobeMotion.id===cabinetId(it)&&
-       (it.item_id.endsWith('-face')||/:door-(?:(?:upper|lower)-)?(?:left|right)$/.test(it.item_id))){
+       (it.item_id.endsWith('-face')||/:door-(?:(?:upper|lower|section-[0-3])-)?(?:left|right)$/.test(it.item_id))){
       this.consume(e);this.gesture={pointerId:e.pointerId,drawer:it,x:e.clientX,y:e.clientY};
       this.canvas.setPointerCapture(e.pointerId);return;
     }

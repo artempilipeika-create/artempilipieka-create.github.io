@@ -229,14 +229,14 @@ export function buildCarcass(input={},options={}){
   }
   for(const face of drawerFacades(s,banks))checkDrawerHandle(face,s.drawerBanks[face.slot].faces[face.index].handle,leaves);
   if(s.front){
-    if(!['left','right','pair'].includes(s.front.swing)||![90,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
+    if(!['left','right','pair','triple','four'].includes(s.front.swing)||![90,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
     for(const door of leaves){
       const thickness=leafDepth(s.front,door.key);
       hingeLoad(door.width,door.height,s.front.massKg,door.frame);
       const pull=handlePlacement(door,s.front.handles?.[door.key]);
       if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
       const row=door.key.includes('upper-')?' верхний':door.key.includes('lower-')?' нижний':'';
-      add(door.key,(s.dresser?'Секция '+(door.section+1)+' · ':'')+(door.frame?'Витрина Z1':'Фасад')+row+' · петли '+(door.side==='left'?'слева':'справа'),'front',door.height,door.width,thickness,
+      add(door.key,door.label&&!s.dresser?(door.frame?'Витрина Z1 · ':'')+door.label:(s.dresser?'Секция '+(door.section+1)+' · ':'')+(door.frame?'Витрина Z1':'Фасад')+row+' · петли '+(door.side==='left'?'слева':'справа'),'front',door.height,door.width,thickness,
         door.left+door.width/2-W/2,door.bottom,D/2+(door.faceOffset??18)-thickness/2,'1111');
     }
   }
@@ -245,7 +245,7 @@ export function buildCarcass(input={},options={}){
   if(s.front?.autoHinges||s.front?.hinges){
     buildDrawerBoards(s,banks,add);
     const panels=parts.map(p=>p.item);
-    const bySide={left:[],right:[]};
+    const bySupport=new Map();
     for(const {key,item:door} of parts){
       const side=doorSide(key);if(!side)continue;
       try{
@@ -257,15 +257,19 @@ export function buildCarcass(input={},options={}){
           pushLocations[key]={host:host.label,style:push.push_install,height:push.push_height_mm};
         }
         hingeLocations.push(...axes.map(h=>({x:h.position.x,y:h.position.y,side:h.door_side,article:h.article})));
-        if(mountKey(s,key)===side)bySide[side].push(...axes.map(h=>({y:h.position.y-s.elevation-legHeight,z:h.position.z,article:h.hinge_variant??h.article,plate_sku:h.plate_sku})));
+        const host=mountKey(s,key),mapKey=host+'/'+(axes[0]?.door_side??side);
+        if(!bySupport.has(mapKey))bySupport.set(mapKey,[]);
+        bySupport.get(mapKey).push(...axes.map(h=>({y:h.position.y-s.elevation-legHeight,z:h.position.z,article:h.hinge_variant??h.article,plate_sku:h.plate_sku})));
       }catch(error){
         if(!error.hingeConflict)throw error;
         drawerIssues.push(error.message);hingeConflicts.push(error.hingeConflict);
       }
     }
     for(const b of banks.filter(Boolean))for(const side of ['left','right'])if(side==='left'?b.spacerL:b.spacerR){
-      b.cuts??={};b.cuts[side]=spacerCuts(b.base,b.span,bySide[side],side,b.mountFront);
-      b.hingeAxes??={};b.hingeAxes[side]=bySide[side].map(h=>h.y-b.base).filter(y=>y>=0&&y<=b.span).sort((a,b)=>a-b);
+      const host=side==='left'?(b.section===0?'left':'divider-'+(b.section-1)):(b.section===s.sections-1?'right':'divider-'+b.section);
+      const axes=bySupport.get(host+'/'+side)??[];
+      b.cuts??={};b.cuts[side]=spacerCuts(b.base,b.span,axes,side,b.mountFront);
+      b.hingeAxes??={};b.hingeAxes[side]=axes.map(h=>h.y-b.base).filter(y=>y>=0&&y<=b.span).sort((a,b)=>a-b);
     }
   }else if(banks.some(Boolean)){
     if(!options.legacyDrawers){

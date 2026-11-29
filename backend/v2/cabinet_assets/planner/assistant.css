@@ -374,3 +374,28 @@
 @media(max-width:800px){
  #planner-assistant-dialog .assistant-visuals:has(.wardrobe-figure>.dresser-front-view){grid-template-columns:minmax(0,1fr);position:static}
 }
+
+.wardrobe-layout-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.wardrobe-layout-cards button{display:grid;justify-items:center;align-content:center;gap:5px;min-width:0}
+.wardrobe-layout-cards button[aria-pressed=true]{border-color:#285441;background:#e1efe5;color:#183e2e}
+.wardrobe-layout-icon{display:grid;width:42px;height:32px;border:1px solid currentColor;background:currentColor;gap:1px}
+.wardrobe-layout-icon i{background:#e9eee8}
+.wardrobe-seam-pick{cursor:pointer}
+.wardrobe-seam-pick:focus-visible path:first-of-type{stroke:#1560a6;stroke-width:3}
+dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
+.wardrobe-row-body{display:grid;gap:12px;padding:16px}
+.wardrobe-row-body small{color:#40584d}
+.wardrobe-row-body fieldset{border:1px solid #c7d4c8;border-radius:8px;padding:12px;min-width:0}
+.wardrobe-row-fields,.wardrobe-row-actions{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:end}
+.wardrobe-row-fields label{display:grid;gap:3px;font-size:.9rem}
+.wardrobe-row-fields input,.wardrobe-row-fields select{min-width:0;max-width:100%;padding:6px 8px;font:inherit;border:1px solid #a9b9af;border-radius:6px}
+.wardrobe-row-fields input{width:100px}
+.wardrobe-row-body fieldset>button{margin-top:10px}
+.wardrobe-row-body output{font-weight:650;color:#234a39}
+.wardrobe-row-body [role=status]:empty{display:none}
+.wardrobe-row-diagram{height:78px;display:flex;overflow:hidden;border:1px solid #83958a;border-radius:3px;background:#f4f6f2}
+.wardrobe-row-diagram>*{flex-basis:0;min-width:0}
+.wardrobe-row-diagram button{display:grid;gap:1px;background:#586b61;border:1px solid #344d41;padding:1px;border-radius:0;margin:0}
+.wardrobe-row-diagram button i{background:#e5eae4}
+.wardrobe-row-diagram button[aria-pressed=true] i{background:#b5d4c3}
+.wardrobe-row-diagram .row-allowance{background:repeating-linear-gradient(120deg,#d6ded6 0 2px,#edf1eb 2px 6px)}

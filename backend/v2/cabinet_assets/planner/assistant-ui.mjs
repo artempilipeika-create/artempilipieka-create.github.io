@@ -9,6 +9,8 @@ import {hasSurround,surroundFace,surroundLayout} from './wardrobe-surround.mjs';
 import {prepareHeightFields,lowerBodyHeight,trimSides} from './wardrobe-trim-layout.mjs';
 import {heightControl,updateHeights,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
+import {WardrobeRowUI} from './wardrobe-row-ui.mjs';
+import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
@@ -93,8 +95,15 @@ export class AssistantUI{
   this.send=button('Проверить с ИИ',()=>this.ask());this.send.className='assistant-primary';this.apply=button('Добавить в проект',()=>this.commit());this.apply.className='assistant-primary';this.apply.hidden=true;
   footer.append(this.previous,this.next,this.manual,this.send,this.apply);this.remaining=el('p');this.remaining.className='assistant-hint';
   this.dialog.append(head,this.mode,this.nav,grid,this.output,this.summary,footer,this.remaining);document.body.append(this.dialog);
+  this.rowEditor=new WardrobeRowUI(this);
+  this.rowButton=button('Ряд шкафов',()=>{
+   const materialIds=Object.fromEntries(Object.entries(this.materials).filter(([,m])=>m?.variant_id).map(([k,m])=>[k+'MaterialId',m.variant_id]));
+   const editing=this.mode.value==='update';
+   this.rowEditor.open({id:editing?this.current.metadata.group_id:null,fields:this.fields,materials:materialIds,
+    name:this.cabinetName,editOptions:editing?this.materialOptions():null});
+  });footer.append(this.rowButton);
   this.app.cabinets?.sync();
-  this.unsubscribe=this.app.bridge.subscribe(reason=>{if(reason==='before-project'||reason==='project'){this.epoch=(this.epoch||0)+1;this.pending=null;this.dialog.close();}});
+  this.unsubscribe=this.app.bridge.subscribe(reason=>{if(reason==='before-project'||reason==='project'){this.epoch=(this.epoch||0)+1;this.pending=null;this.dialog.close();if(this.rowEditor.dialog.open)this.rowEditor.dialog.close();}});
  }
  open(mode='create',product='wardrobe'){
   if(mode==='update'&&this.app.adapter.selected?.assistant_carcass?.spec.kitchenModel){this.app.aiKitchen?.edit();return;}
@@ -705,6 +714,7 @@ export class AssistantUI{
   this.railNotice.hidden=!text;
  }
  controls(){
+  if(this.rowButton){this.rowButton.hidden=this.isDresser||![0,4].includes(this.step);this.rowButton.disabled=this.busy;}
   this.manual.hidden=this.step!==4||Boolean(this.pending);this.manual.disabled=this.busy;
   this.previous.hidden=this.step===0;this.next.hidden=this.step===4;this.send.hidden=this.isDresser||this.step!==4||Boolean(this.pending);this.send.disabled=this.busy||!this.available||this.remainingCount<=0;
   this.next.disabled=this.busy;this.previous.disabled=this.busy;this.mode.disabled=this.busy;this.steps.forEach(b=>b.disabled=this.busy);
@@ -726,7 +736,15 @@ export class AssistantUI{
   this.invalidate();const epoch=this.epoch,stamp=assistantStamp(this.app.adapter);
   try{
    const spec=this.spec(),action=this.mode.value,options=this.materialOptions();
-   const pending=prepareAssistantPlan(this.app.adapter,{action,spec},options);
+   let pending;
+   if(action==='update'&&this.current?.metadata.row){
+    const row=readWardrobeRow(this.app.adapter,this.current.metadata.row.wall),id=this.current.metadata.group_id;
+    const entry=row.cabinets.find(c=>c.id===id);
+    if(!entry)throw Error('Положение шкафа изменилось. Откройте ряд заново.');
+    entry.fields=structuredClone(this.fields);entry.editOptions=options;
+    if(!sameAssistantSpec(entry.fields.front,entry.originalFields.front))entry.autoFront=false;
+    pending=prepareWardrobeRow(this.app.adapter,row,id);
+   }else pending=prepareAssistantPlan(this.app.adapter,{action,spec},options);
    this.busy=true;this.controls();this.output.textContent='Проверяю выбранные параметры…';
    const response=withAI?await this.app.bridge.request('/3d-assistant/questionnaire','POST',{request_id:crypto.randomUUID(),action,spec,fronts:spec.front?'overlay':'none',...(spec.front||hasSurround(spec.surround)||spec.drawerBanks?.some(Boolean)?{front_material_id:this.materials.front.variant_id}:{}),body_material_id:this.materials.body.variant_id,...(spec.drawerBanks?.some(Boolean)&&spec.thickness!==18?{drawer_material_id:this.materials.drawer.variant_id}:{}),back_material_id:spec.back?this.materials.back.variant_id:null,room_height:this.app.adapter.room.height}):{state:'ready',plan:{action,spec}};
    if(this.disposed||epoch!==this.epoch)return;if(response.remaining!=null)this.remainingCount=response.remaining;
@@ -745,5 +763,5 @@ export class AssistantUI{
   if(ok){this.pending=null;this.dialog.close();this.app.scene.cabinetSelection=this.app.adapter.selected?.assistant_carcass?.group_id;this.app.sync();this.app.scene.fit('selected');this.app.adapter.status(label+' собран по анкете. Действие можно отменить одним шагом.');}
   else{this.invalidate();this.controls();this.output.textContent='Не удалось применить. Проверьте сообщение конструктора и повторите проверку анкеты.';}
  }
- dispose(){this.livePreview?.dispose();this.disposed=true;this.unsubscribe?.();this.button?.remove();this.dresserButton?.remove();this.dialog?.remove();this.style?.remove();}
+ dispose(){this.rowEditor?.dispose();this.livePreview?.dispose();this.disposed=true;this.unsubscribe?.();this.button?.remove();this.dresserButton?.remove();this.dialog?.remove();this.style?.remove();}
 }

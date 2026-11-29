@@ -1,5 +1,6 @@
 import {chooseHinge,compatibleHinge} from './wardrobe-push-ui.mjs';
 import {hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,onDivider,dividerAxes,middleDivider,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
+import {rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
 
 const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
@@ -40,6 +41,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  section.append(brands);
  const tabs=el('div');tabs.className='wardrobe-subsections';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Тип петли');
  for(const [kind,label] of Object.entries(hingeKinds)){
+  if(rowFrontMode(f.swing)&&kind!=='inset'&&kind!==(rowInnerHinge(key)?'half':'overlay'))continue;
   const next=chooseHinge(kind,current.push,product.brand==='Blum'?current.article:({overlay:'112595',half:'112644',inset:'112650'})[kind]);
   const tab=button(label,()=>{
    if(next&&product.kind!==kind){set({article:next.article,...(current.push?{push:current.push}:{}),...(current.plate?{plate:current.plate}:{})});}
@@ -54,7 +56,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   const label=el('label','Утопление фасада, мм'),input=el('input');
   input.type='number';input.step='1';input.min='0';input.max=String(s.depth-60);input.required=true;input.value=current.recess??2;input.dataset.hingeRecess='';
   input.onchange=()=>{if(input.reportValidity())set({...current,recess:input.valueAsNumber});};label.append(input);section.append(label);
-  if(s.sections>1)ui.select(section,'Стойка для вкладной петли',[['side','Боковая стойка'],['center','Общая перегородка']],current.central?'center':'side',v=>{
+  if(s.sections>1&&!rowFrontMode(f.swing))ui.select(section,'Стойка для вкладной петли',[['side','Боковая стойка'],['center','Общая перегородка']],current.central?'center':'side',v=>{
    const value={...current};if(v==='center')value.central=true;else delete value.central;set(value);
   });
  }
@@ -78,7 +80,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
  section.append(options);
  if(product.plate)plateControls(section,product,plate=>set({...current,plate}));
  const other=key.replace(/(left|right)$/,side==='left'?'right':'left');
- if(activeLeafKeys(f).includes(other)){
+ if(activeLeafKeys(f).includes(other)&&(!rowFrontMode(f.swing)||product.kind===hingeProduct(f,other).kind)){
   const applyLabel=product.frame!==hingeProduct(f,other).frame?'Применить фасад и петли к парной двери':'Применить к парной двери';
   section.append(button(applyLabel,()=>{if(current.push)clearHandle(other);else if(product.frame&&f.handles?.[other]&&!['118124','118129'].includes(f.handles[other].article))delete f.handles[other];(f.hinges??={})[other]=structuredClone(current);set({...current});}));
  }

@@ -75,7 +75,7 @@ export function kitchenPlacementItems(items){
  }
  return occupied;
 }
-export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,previousPartKeys,resetSideEdges=false}={}){
+export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,previousPartKeys,resetSideEdges=false,rowPosition,row}={}){
  if(!['create','update'].includes(plan.action)||!plan.spec)throw Error('Нет предложения для применения.');
  const current=plan.action==='update'?selectedCarcass(adapter):null;
  if(plan.action==='update'&&!current)throw Error('Выберите деталь корпуса, созданного помощником.');
@@ -90,8 +90,8 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   backMaterialId:backMaterialId??selectedMaterials.back??current?.items.find(i=>i.item_id===prefix+':back'&&i.blank_thickness_mm===(spec.backThickness||3))?.body_variant_id??(spec.backThickness?null:CARCASS_BACK_MATERIAL_ID)});
  if(spec.drawerBanks?.some(bank=>bank?.layout))spec.drawerBanks=built.spec.drawerBanks;
  if(built.drawerIssues.length)throw Error(built.drawerIssues.join(' '));
- let position=current?{...current.metadata.position,elevation_mm:spec.elevation}:null;
- if(current){
+ let position=rowPosition??(current?{...current.metadata.position,elevation_mm:spec.elevation}:null);
+ if(current&&!rowPosition){
   // Resize from the right and front, keeping the left edge and rear envelope.
   const previous=surroundLayout(current.metadata.spec);
   const offset=spec.kitchenModel?kitchenWallOffset(spec,built.envelope)-kitchenWallOffset(current.metadata.spec,previous):0;
@@ -113,6 +113,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  }
  position=Object.fromEntries(['x','z','elevation_mm','rotation'].map(k=>[k,position[k]??0]));
  const metadata={group_id:prefix,name:groupName,spec,position};
+ if(row??current?.metadata.row)metadata.row={...(row??current.metadata.row)};
  const movedIds=new Map();
  for(const [key,original] of previousPartKeys??[]){
   const nextId=prefix+':'+key;if(original!==nextId)movedIds.set(original,nextId);

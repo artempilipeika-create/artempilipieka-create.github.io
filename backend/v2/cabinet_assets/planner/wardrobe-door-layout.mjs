@@ -2,7 +2,8 @@ import {dresserLeaves} from './dresser-layout.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {sectionSpans,sectionWidths,levelOf,isRightBank} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
-import {adjustedHingeDoors,middleDivider,usesDivider} from './wardrobe-hinge-layout.mjs';
+import {adjustedHingeDoors,middleDivider,usesDivider,hingeProduct,mountKey,insetDepth,leafDepth,settingFor,doorPushGap} from './wardrobe-hinge-layout.mjs';
+import {rowFrontMode,rowInnerHinge,rowDoorSpans,rowSupport} from './wardrobe-row-fronts.mjs';
 import {overlayFronts} from './wardrobe-fronts.mjs';
 import {doorZones,drawerSections} from './wardrobe-drawers.mjs';
 import {isFacadeProfile,hasFacadeProfiles,planFacadeProfiles} from './wardrobe-facade-profiles.mjs';
@@ -105,6 +106,22 @@ export function baseWardrobeDoors(s,banks=[]){
  if(s.dresser)return dresserLeaves(s,sectionSpans(s),banks);
  const divisions=f.division;
  const roof=f.topProfile?s.height-30:s.height-1.5;
+ if(rowFrontMode(f.swing)){
+  if(divisions)throw Error('Выберите фасады в один ряд или разделение по полке.');
+  const spans=rowDoorSpans(s),center=rowSupport(s).x;
+  const gap=(i)=>spans[i+1]&&meetingEdge(f,spans[i].key,'right')&&meetingEdge(f,spans[i+1].key,'left')?2:1.5;
+  const leaves=spans.map(({key,left,right,side},i)=>{
+   const fit=hingeProduct(f,key),inset=fit.kind==='inset',inner=rowInnerHinge(key);
+   if(!inset&&fit.kind!==(inner?'half':'overlay'))throw Error('Петля должна соответствовать стойке выбранной двери.');
+   const a=left+(i?gap(i-1):1.5)+(inset?(left===0?s.thickness:left===center?s.thickness/2:0):0);
+   const b=right-gap(i)-(inset?(right===s.width?s.thickness:right===center?s.thickness/2:0):0);
+   const bottom=1.5+(inset&&s.bottomFit!=='none'?s.thickness:0);
+   return {key,side,left:a,width:b-a,bottom,height:roof-bottom-(inset&&!f.topProfile?s.thickness:0),
+    frame:fit.frame,faceOffset:inset?-insetDepth(f,key):leafDepth(f,key)+(settingFor(f,key).push?doorPushGap:0),
+    hostKey:mountKey(s,key),label:'Фасад '+(i+1)+' · петли '+(side==='left'?'слева':'справа')};
+  });
+  return doorZones(s,leaves,banks).filter(leaf=>leaf.height>0);
+ }
  if(!divisions){
   const sides=f.swing==='pair'?['left','right']:[f.swing];
   let panels=overlayFronts(s,sides.length);

@@ -1,0 +1,168 @@
+import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs';
+import {localPoint,worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
+import {CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
+import {DEFAULT_MATERIALS,placementError} from './furniture-core.mjs';
+import {wardrobeNames} from './wardrobe-blocks.mjs';
+import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
+import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {surroundLayout} from './wardrobe-surround.mjs';
+
+export const rowWalls={A:0,B:90,C:180,D:270};
+const cabinetMinimum=200,automaticMaximum=1200;
+export const wallLength=(room,wall)=>rowWalls[wall]%180?room.depth:room.width;
+const envelopeWidth=entry=>surroundLayout(entry.fields).width;
+export const remainingWidth=(room,row)=>wallLength(room,row.wall)-row.left-row.right-row.cabinets.reduce((sum,c)=>sum+envelopeWidth(c),0);
+const defaultSwing=width=>width<=603?'left':'pair';
+const boardOptions={bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMaterialId:DEFAULT_MATERIALS.front_variant_id,backMaterialId:CARCASS_BACK_MATERIAL_ID};
+
+function newEntry(width,previous,room){
+ const source=previous?.fields??{};
+ const fields={width,height:source.height??Math.min(2200,room.height),depth:source.depth??577,thickness:source.thickness??18,
+  sections:1,sectionShelves:[0],elevation:source.elevation??0,back:source.back??true,clearLayout:true,front:{swing:defaultSwing(width),offset:90}};
+ for(const key of ['overallHeight','feet','backThickness','backMount','topFit','bottomFit','drawerFixing','edgeThickness','edgePolicy']){
+  if(source[key]!=null)fields[key]=structuredClone(source[key]);
+ }
+ return {id:crypto.randomUUID(),fields,materials:{...(previous?.materials??boardOptions)},autoFront:true};
+}
+
+function existingEntry(meta,parts,names){
+ const id=meta.group_id,s=meta.spec;
+ const byKey=key=>parts.find(it=>it.item_id===id+':'+key)?.body_variant_id;
+ const front=parts.find(it=>it.blank_axis==='front'&&it.body_variant_id);
+ const fields={...structuredClone(s),sectionShelves:s.sectionShelves?.slice()??Array(s.sections).fill(s.shelves)};
+ return {id,name:names.get(id),fields,originalFields:structuredClone(fields),spec:s,autoFront:meta.row?.autoFront===true,materials:{
+  bodyMaterialId:byKey('left')??boardOptions.bodyMaterialId,frontMaterialId:front?.body_variant_id??boardOptions.frontMaterialId,
+  backMaterialId:byKey('back')??(s.backThickness?null:CARCASS_BACK_MATERIAL_ID),
+  drawerMaterialId:parts.find(it=>it.item_id.endsWith('-side-left')&&it.item_id.includes(':drawer-'))?.body_variant_id}};
+}
+
+export function readWardrobeRow(adapter,wall,seed){
+ const room=adapter.room,rotation=rowWalls[wall],span=wallLength(room,wall),cross=rotation%180?room.width:room.depth;
+ const groups=new Map(),names=wardrobeNames(adapter.items);
+ for(const item of splitPlinths(adapter.items)){
+  const m=item.assistant_carcass;
+  if(!m||m.spec.dresser||m.spec.kitchenModel||!['shelves','divided'].includes(m.spec.recipe)||m.position.rotation!==rotation)continue;
+  if(!groups.has(m.group_id))groups.set(m.group_id,{meta:m,parts:[]});
+  groups.get(m.group_id).parts.push(item);
+ }
+ const possible=[...groups.values()].map(group=>{
+  const {meta}=group,box=surroundLayout(meta.spec),p=localPoint(meta.position,rotation);
+  return {...group,start:p.x+span/2-box.width/2,end:p.x+span/2+box.width/2,atWall:Math.abs(p.z-box.depth/2+cross/2)<.51};
+ }).sort((a,b)=>a.start-b.start);
+ let members=possible.filter(g=>g.meta.row?.wall===wall);
+ if(!members.length){
+  // Adopt only a contiguous run of older cabinets along this wall.
+  const old=possible.filter(g=>!g.meta.row&&g.atWall);
+  const selected=adapter.selected?.assistant_carcass?.group_id;
+  let start=old.findIndex(g=>g.meta.group_id===selected);
+  if(start<0)start=0;
+  let end=start;
+  while(start>0&&Math.abs(old[start].start-old[start-1].end)<.51)start--;
+  while(end+1<old.length&&Math.abs(old[end+1].start-old[end].end)<.51)end++;
+  members=old.slice(start,end+1);
+ }
+ const saved=members[0]?.meta.row;
+ const row={wall,left:saved?.left??Math.max(0,Math.round(members[0]?.start??0)),right:saved?.right??0,
+  originalIds:members.map(g=>g.meta.group_id),stamp:assistantStamp(adapter),cabinets:members.map(g=>existingEntry(g.meta,g.parts,names))};
+ if(seed){
+  let entry=row.cabinets.find(c=>c.id===seed.id);
+  if(!entry){
+   if(seed.id){
+    const group=groups.get(seed.id);
+    if(!group)throw Error('Выбранный шкаф перемещён. Откройте его анкету заново.');
+    entry=existingEntry(group.meta,group.parts,names);row.originalIds.push(seed.id);
+   }else entry=newEntry(seed.fields.width,row.cabinets.at(-1),room);
+   row.cabinets.push(entry);
+  }
+  if(!entry.originalFields||!sameAssistantSpec(seed.fields.front,entry.originalFields.front))entry.autoFront=false;
+  entry.fields=structuredClone(seed.fields);entry.name=seed.name;entry.editOptions=seed.editOptions;
+  entry.materials={...entry.materials,...seed.materials};
+ }else if(!members.length)row.cabinets.push(newEntry(Math.min(automaticMaximum,span),null,room));
+ return row;
+}
+
+export function appendWardrobe(room,row){
+ const width=Math.min(automaticMaximum,remainingWidth(room,row));
+ if(width<cabinetMinimum)throw Error('Для следующего шкафа осталось меньше 200 мм.');
+ const entry=newEntry(width,row.cabinets.at(-1),room);row.cabinets.push(entry);return entry;
+}
+export function equalWardrobes(room,row){
+ const usable=wallLength(room,row.wall)-row.left-row.right;
+ const units=row.cabinets.map(c=>({...c,fields:structuredClone(c.fields)}));
+ const extra=units.reduce((sum,c)=>sum+envelopeWidth(c)-c.fields.width,0);
+ const count=Math.max(1,units.length,Math.ceil((usable-extra)/automaticMaximum));
+ while(units.length<count)units.push(newEntry(automaticMaximum,units.at(-1),room));
+ const setWidth=(c,w)=>{c.fields.width=w;if(c.autoFront)c.fields.front.swing=defaultSwing(w);};
+ const total=w=>units.reduce((sum,c)=>sum+envelopeWidth({...c,fields:{...c.fields,width:w}}),0);
+ let low=cabinetMinimum,high=automaticMaximum;
+ if(total(low)>usable)throw Error('Шкафы и фальшпланки не помещаются в выбранном проёме.');
+ while(low<high){
+  const mid=Math.ceil((low+high)/2);
+  if(total(mid)<=usable)low=mid;else high=mid-1;
+ }
+ units.forEach(c=>setWidth(c,low));
+ let rest=usable-total(low);
+ for(const c of units){
+  if(!rest||low===automaticMaximum)break;
+  const prev=envelopeWidth(c);setWidth(c,low+1);
+  const used=envelopeWidth(c)-prev;
+  if(used>rest)setWidth(c,low);else rest-=used;
+ }
+ if(Math.abs(rest)>.01)throw Error('Проверьте длины выступающих планок перед равным делением.');
+ for(const [i,c] of units.entries()){
+  try{wardrobeSpec(c.fields);}catch(error){throw Error('Шкаф '+(i+1)+' · '+error.message);}
+ }
+ row.cabinets=units;
+}
+
+function cabinetEnvelope(meta){
+ const box=surroundLayout(meta.spec);
+ return {...meta.position,module_type:'blank',item_id:meta.group_id,name:meta.name??'Шкаф',width:box.width,depth:box.depth,
+  height:box.height-box.minY,elevation_mm:meta.position.elevation_mm+box.minY};
+}
+function occupiedEnvelopes(parts){
+ const groups=new Map(),occupied=[];
+ for(const it of parts){
+  const meta=it.assistant_carcass;
+  if(!meta){occupied.push(it);continue;}
+  if(!groups.has(meta.group_id))groups.set(meta.group_id,cabinetEnvelope(meta));
+ }
+ return [...occupied,...groups.values()];
+}
+export function prepareWardrobeRow(adapter,row,selectedId){
+ if(row.stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте ряд заново.');
+ if(!Object.hasOwn(rowWalls,row.wall)||![row.left,row.right].every(n=>Number.isInteger(n)&&n>=0))throw Error('Введите отступы от стен в целых миллиметрах.');
+ if(remainingWidth(adapter.room,row)<0)throw Error('Ряд выходит за правый край проёма. Уменьшите ширину или отступы.');
+ const rotation=rowWalls[row.wall],span=wallLength(adapter.room,row.wall),cross=rotation%180?adapter.room.width:adapter.room.depth;
+ const oldIds=new Set(row.originalIds),oldGroups=new Map();
+ let next=[];
+ for(const part of splitPlinths(adapter.items)){
+  const id=part.assistant_carcass?.group_id;
+  if(!oldIds.has(id)){next.push(part);continue;}
+  if(!oldGroups.has(id))oldGroups.set(id,[]);
+  oldGroups.get(id).push(part);
+ }
+ const occupied=occupiedEnvelopes(next),summary=[];
+ let x=-span/2+row.left,selected=[];
+ for(const [i,entry] of row.cabinets.entries()){
+  try{
+   const old=oldGroups.get(entry.id),unchanged=old&&sameAssistantSpec(entry.fields,entry.originalFields);
+   const spec=unchanged?entry.spec:wardrobeSpec(entry.fields);
+   const box=surroundLayout(spec),position={...worldPoint({x:x+box.width/2,z:-cross/2+box.depth/2},rotation),rotation,elevation_mm:spec.elevation};
+   const envelope=cabinetEnvelope({spec,position,group_id:entry.id,name:entry.name});
+   const collision=placementError(envelope,occupied,adapter.room);if(collision)throw Error(collision);
+   occupied.push(envelope);x+=box.width;
+   const items=old?[...splitPlinths(next),...old]:next;
+   const draft=Object.create(adapter,{items:{value:items},selected:{value:old?.[0]??null},state:{value:{...adapter.state,items}}});
+   const plan=prepareAssistantPlan(draft,{action:old?'update':'create',spec},{
+    ...(old?{}:entry.materials),...entry.editOptions,id:entry.id,cabinetName:entry.editOptions?.cabinetName??entry.name,
+    rowPosition:position,row:{wall:row.wall,left:row.left,right:row.right,...(entry.autoFront?{autoFront:true}:{})}});
+   next=plan.next;
+   if(entry.id===selectedId||i===0)selected=plan.items;
+   summary.push(plan.items[0].assistant_carcass.name+' · '+spec.width+' мм');
+  }catch(error){throw Error((entry.name??'Шкаф '+(i+1))+' · '+error.message);}
+ }
+ next=resolveBlankBindings(joinPlinths(next));
+ if(!selected.length)throw Error('Добавьте хотя бы один шкаф.');
+ return {stamp:row.stamp,next,items:selected,summary,spec:selected[0].assistant_carcass.spec};
+}

@@ -48,6 +48,10 @@ export function sectionWidths(s){
     });
   }
   const clear=inner-(s.sections-1)*s.thickness;
+  if(s.sections===2&&s.front?.swing==='triple'){
+    const left=Math.round(s.width*2/3-1.5*s.thickness);
+    return [left,clear-left];
+  }
   return Array.from({length:s.sections},(_,i)=>Math.floor(clear/s.sections)+(i<clear%s.sections?1:0));
 }
 

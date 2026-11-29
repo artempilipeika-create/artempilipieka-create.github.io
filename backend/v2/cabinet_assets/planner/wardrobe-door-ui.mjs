@@ -6,13 +6,15 @@ import {fitNicheBanks} from './wardrobe-niches.mjs';
 import {profileEdges} from './wardrobe-facade-profiles.mjs';
 import {drawerSections} from './wardrobe-drawers.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
+import {resizeSections} from './wardrobe-cells.mjs';
+import {rowFrontMode,rowLeafKeys,rowInnerHinge} from './wardrobe-row-fronts.mjs';
 import {doorHardware,doorLabel,baseWardrobeDoors,doorShelfOptions,isFacadeProfile,isSurfacePull,pullHalfWidth,usesProfileEdge,wardrobeDoors,drawerFacadeKey,drawerFacades,orientHandle,mirrorHandle,handlePlacement,pullHeight,setPullHeight} from './wardrobe-door-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 
 const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
 const btn=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b;};
-const presets=[['none','Открытый шкаф'],['left','Одна дверь · петли слева'],['right','Одна дверь · петли справа'],['pair','Две двери рядом'],['stack','Две двери одна над другой'],['quad','Четыре двери · две сверху, две снизу']];
+const presets=[['none','Открытый шкаф'],['left','Одна дверь · петли слева'],['right','Одна дверь · петли справа'],['pair','Две двери рядом'],['triple','Три двери в ряд'],['four','Четыре двери в ряд'],['stack','Две двери одна над другой'],['quad','Четыре двери · две сверху, две снизу']];
 const swings=[['left','Одна · петли слева'],['right','Одна · петли справа'],['pair','Две двери рядом'],['open','Открытая ниша']];
 import {doorFittingControls} from './wardrobe-fitting-ui.mjs';
 
@@ -97,7 +99,33 @@ function defaultHandle(leaf,article){
 }
 export function setDoorShelf(ui,value){
  const [section,shelf]=value.split(':').map(Number),d=ui.fields.front?.division;if(!d)return;
- Object.assign(d,{section,shelf});ui.changed(true);
+ Object.assign(d,{section,shelf});
+ ui.inspectInternalFronts=false;
+ const keys=activeLeafKeys(ui.fields.front);
+ ui.selectedDoor=keys.find(k=>k==='door-lower-'+(nominalSide(ui.selectedDoor)??'left'))??keys.find(k=>k.startsWith('door-lower-'))??keys[0];
+ ui.changed(true);
+ ui.form.querySelector('[aria-label="Под перегородкой"]')?.focus({preventScroll:true});
+}
+export function setRowFront(fields,mode){
+ const f=fields.front??{offset:90};
+ delete f.division;
+ f.swing=mode;fields.front=f;
+ if(fields.sections===1){
+  resizeSections(fields,2);
+  fields.sectionShelves[1]=fields.sectionShelves[0];
+  for(const key of ['shelfChoices','shelfLevels','gapLocks','topGaps']){
+   if(fields[key])fields[key][1]=structuredClone(fields[key][0]);
+  }
+ }
+ const keys=rowLeafKeys(mode),keep={};
+ for(const [source,target] of [['door-left',keys[0]],['door-right',keys.at(-1)]]){
+  const hinge=f.hinges?.[source];
+  if(hinge&&!hinge.central&&hingeProduct(f,source).kind!=='half')f.hinges[target]??=hinge;
+  for(const map of [f.handles,f.edgeProfiles,fields.doorFittings])if(map?.[source])map[target]??=map[source];
+ }
+ for(const key of keys)keep[key]=f.hinges?.[key]??{article:rowInnerHinge(key)?'112644':'112595'};
+ f.hinges=keep;
+ for(const map of [f.handles,f.edgeProfiles,fields.doorFittings])if(map)for(const key of Object.keys(map))if(!keys.includes(key))delete map[key];
 }
 function startDivision(ui,scope,below,above){
  const f=ui.fields.front??{swing:'pair',offset:90},list=shelves(ui,scope),old=f.division;
@@ -110,6 +138,11 @@ function startDivision(ui,scope,below,above){
 function selectPreset(ui,value){
  const old=ui.fields.front,f=old??{offset:ui.fields.drawerBanks?.some(Boolean)?130:90};
  if(value==='none')delete ui.fields.front;
+ else if(rowFrontMode(value)){
+  const draft=structuredClone(ui.fields);
+  try{setRowFront(draft,value);}catch(error){ui.output.textContent=error.message;ui.render();return;}
+  ui.fields=draft;ui.selectedDoor=null;
+ }
  else if(value==='stack'||value==='quad'){
   const mode=value==='quad'?'pair':ui.selectedDoor?.endsWith('right')?'right':'left';
   if(!startDivision(ui,'all',mode,mode)){ui.form.querySelector('[aria-label="Исполнение фасада"]').value=old?.swing??'none';return;}
@@ -158,6 +191,16 @@ export function doorControls(ui){
  const f=ui.fields.front,d=f?.division,box=ui.form;
  const preset=!f?'none':!d?f.swing:d.below==='pair'&&d.above==='pair'?'quad':'stack';
  ui.select(box,'Исполнение фасада',presets,preset,value=>selectPreset(ui,value));
+ const cards=el('div');cards.className='wardrobe-layout-cards';cards.setAttribute('aria-label','Схемы фасадов');
+ for(const [mode,cols,rows,label] of [['triple',3,1,'3 в ряд'],['four',4,1,'4 в ряд'],['quad',2,2,'2 сверху + 2 снизу']]){
+  const card=btn('',()=>selectPreset(ui,mode)),art=el('span');
+  card.dataset.doorLayout=mode;card.setAttribute('aria-pressed',String(preset===mode));art.className='wardrobe-layout-icon';
+  art.style.gridTemplateColumns='repeat('+cols+',1fr)';art.style.gridTemplateRows='repeat('+rows+',1fr)';art.setAttribute('aria-hidden','true');
+  for(let i=0;i<cols*rows;i++)art.append(el('i'));
+  card.append(art,el('span',label));cards.append(card);
+ }
+ box.append(cards);
+ if(d)box.append(el('p','Нажмите на полку на схеме, чтобы выбрать стык и двери под ней.'));
  if(d)doorSettings(ui,f,box);
  if(f?.hinges){
   const keys=activeLeafKeys(f);

@@ -130,13 +130,15 @@ function elevationView(built,view,section,front,selectedShelf,selection){
     if(support){drawing+='<rect pointer-events="none" x="'+num(X(support.x-support.width/2))+'" y="'+num(Y(support.elevation_mm-s.elevation+support.height))+'" width="'+num(support.width*k)+'" height="'+num(support.height*k)+'" fill="#277958" opacity=".32"/>';}
    }
    for(const leaf of leaves){
-    drawing+=handleDrawing(leaf,front.handles?.[leaf.key],doorLabel(leaf.key));
+    drawing+=handleDrawing(leaf,front.handles?.[leaf.key],leaf.label??doorLabel(leaf.key));
    }
    const d=front.division;
    if(d){
     for(const opt of doorShelfOptions(s,d.scope)){
      const selected=opt.matches.some(a=>a.section===d.section&&a.shelf===d.shelf),p=opt.matches[0],bottom=built.installedLevels?.get('shelf-'+p.section+'-'+p.shelf)?.bottom??opt.y,y=Y(footHeight(s)+bottom+s.thickness/2);
      const ax=X(opt.right-W/2),ink=selected?'#22604c':'#597182';
+     const start=X(opt.left-W/2),slot=p.section+':'+p.shelf;
+     drawing+='<g class="wardrobe-seam-pick" data-door-shelf-pick="'+slot+'" role="button" tabindex="0" aria-pressed="'+selected+'" aria-label="Выбрать двери под полкой '+(p.shelf+1)+'"><title>Выбрать полку и двери под ней</title><path d="M'+num(start)+' '+num(y)+'H'+num(ax)+'" stroke="'+ink+'" stroke-width="'+(selected?2:1)+'" stroke-dasharray="'+(selected?'none':'4 3')+'"/><rect x="'+num(start)+'" y="'+num(y-6)+'" width="'+num(ax-start)+'" height="12" fill="transparent" pointer-events="all"/></g>';
      drawing+='<g data-door-shelf-pick="'+p.section+':'+p.shelf+'" role="button" tabindex="0" aria-label="Стык на высоте '+(bottom+footHeight(s)+s.elevation)+' мм от пола"><title>До низа перегородки от пола</title><path d="M'+num(ax)+' '+num(y)+'h7" stroke="'+ink+'"/><rect x="'+num(ax+6)+'" y="'+num(y-8)+'" width="34" height="15" rx="3" fill="'+(selected?'#deece5':'#f6f8f7')+'"/><text x="'+num(ax+23)+'" y="'+num(y+3)+'" fill="'+ink+'" text-anchor="middle" font-size="9">'+(bottom+footHeight(s)+s.elevation)+'</text></g>';
     }
    }

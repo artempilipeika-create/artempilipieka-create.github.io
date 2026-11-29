@@ -2,6 +2,7 @@ import catalogue from './wardrobe-prime-hinges.json' with {type:'json'};
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
 import pulls from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {sectionWidths} from './wardrobe-layout.mjs';
+import {rowFrontMode,rowLeafKeys,rowInnerHinge,rowSupport} from './wardrobe-row-fronts.mjs';
 
 export const hingeCatalogue=Object.fromEntries([...catalogue,...z1.boardHinges,...z1.hinges].map(p=>[p.article,p]));
 export const blumPlates=z1.plates;
@@ -46,7 +47,7 @@ export function chooseHinge(kind,push,preferred,frame=hingeCatalogue[preferred]?
   .sort((a,b)=>score(a)-score(b)||a.article.localeCompare(b.article))[0];
 }
 export function settingFor(front,key){
- const setting=front?.hinges?.[key]??defaultSetting,product=hingeCatalogue[setting.article];
+ const setting=front?.hinges?.[key]??(rowFrontMode(front?.swing)&&rowInnerHinge(key)?{article:'112644'}:defaultSetting),product=hingeCatalogue[setting.article];
  if(setting.push&&product?.closing==='reverse')return {...setting,article:chooseHinge(product.kind,setting.push,setting.article).article};
  return setting;
 }
@@ -65,12 +66,14 @@ export function dividerAxes(s){
  return sectionWidths(s).slice(0,-1).map(w=>{x+=w+s.thickness;return x-s.thickness/2;});
 }
 export function middleDivider(s){
+ if(rowFrontMode(s.front?.swing))return rowSupport(s);
  const axes=dividerAxes(s);
  const index=s.front?.hingeDivider??axes.reduce((best,x,i)=>Math.abs(x-s.width/2)<Math.abs(axes[best]-s.width/2)?i:best,0);
  if(axes[index]==null)throw Error('Для петель на общей стойке добавьте перегородку в разделе «Полки» и выберите её в фасадах.');
  return {index,x:axes[index]};
 }
 export function mountKey(s,key){
+ if(rowFrontMode(s.front?.swing))return rowInnerHinge(key)?'divider-'+rowSupport(s).index:nominalSide(key);
  if(s.dresser&&key.startsWith('door-section-')){
    const i=Number(key.split('-')[2]);
    return nominalSide(key)==='left'?(i===0?'left':'divider-'+(i-1)):(i===s.sections-1?'right':'divider-'+i);
@@ -79,6 +82,7 @@ export function mountKey(s,key){
 const near=(a,b)=>Math.abs(a-b)<.01;
 export function activeLeafKeys(f){
  if(!f)return [];
+ if(rowFrontMode(f.swing))return rowLeafKeys(f.swing);
  const band=(row,mode)=>(mode==='pair'?['left','right']:mode==='open'?[]:[mode]).map(side=>'door-'+row+side);
  const d=f.division;
  if(!d)return band('',f.swing);

@@ -5,6 +5,7 @@ import {rearClearance} from './panel-machining.mjs';
 import {sectionOf,isRightBank,levelOf,splitAt,columnWidths,nicheSlot} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {anchoredShelf} from './wardrobe-door-layout.mjs';
+import {rowFrontMode,rowDoorSpans,rowSupport} from './wardrobe-row-fronts.mjs';
 import {fittedFaceHeights,frontEdgeGap,coverClearance,mm,nicheOpenings} from './wardrobe-niches.mjs';
 import prime from './wardrobe-prime.json' with {type:'json'};
 export function concealedRail(depth,opening='soft'){
@@ -97,8 +98,11 @@ export function drawerSections(s,widths,legacy=false){
   const divide=s.front?.division,cut=divide?anchoredShelf(s):null,n=i+1;
   const above=cut&&(internal?s.thickness:0)+(bank.bottomOffset??0)>=cut.y;
   const onSide=side=>{const key=bandKey(s.front,side,above);return key&&!onDivider(s.front,key);};
-  const spacerL=internal&&!rightBank&&i===0&&onSide('left')?18:0;
-  const spacerR=internal&&(!shared||rightBank)&&i===widths.length-1&&onSide('right')?18:0;
+  const row=rowFrontMode(s.front?.swing),centerPost=row?rowSupport(s).index:-1;
+  const hingeLeft=row?(i===0||s.front.swing==='four'&&i===centerPost+1):i===0&&onSide('left');
+  const hingeRight=row?(i===widths.length-1||i===centerPost):i===widths.length-1&&onSide('right');
+  const spacerL=internal&&!rightBank&&hingeLeft?18:0;
+  const spacerR=internal&&(!shared||rightBank)&&hingeRight?18:0;
   const mountWidth=clear-spacerL-spacerR;
   if(mountWidth<163)throw Error('Секция '+n+': монтажный проём AKS должен быть от 163 мм.');
   const center=(left+spacerL+right-spacerR)/2;
@@ -116,7 +120,7 @@ export function drawerSections(s,widths,legacy=false){
   const rounding=bank.coverFixing?mm(bank.height-frontEdgeGap-coverClearance-bank.gap*(heights.length-1)-heights.reduce((sum,h)=>sum+h,0)):0;
   let bottom=mm(base+rounding);
   const seam=s.front?.hinges&&(usesDivider(s.front)||s.sections===2)?middleDivider(s).x:s.width/2;
-  const rowKeys=['left','right'].flatMap(side=>{
+  const rowKeys=row?rowDoorSpans(s).filter(leaf=>leaf.right>left+s.width/2&&leaf.left<right+s.width/2).map(leaf=>leaf.key):['left','right'].flatMap(side=>{
    const key=bandKey(s.front,side,above);
    if(!key)return [];
    const paired=s.front?.division?(s.front.division.scope!=='all'||(above?s.front.division.above:s.front.division.below)==='pair'):s.front?.swing==='pair';
