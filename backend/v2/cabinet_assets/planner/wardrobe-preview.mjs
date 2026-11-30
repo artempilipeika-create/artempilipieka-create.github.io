@@ -1,3 +1,4 @@
+import {poseDishwasher} from './kitchen-machines.mjs';
 import * as THREE from './vendor/three.module.js';
 import {MeshFactory} from './module-mesh.mjs';
 import {WardrobeMotion,drawerKey} from './wardrobe-motion.mjs';
@@ -93,6 +94,13 @@ export class WardrobePreview{
         const v=new THREE.Vector3(it.x*.001,it.elevation_mm*.001,it.z*.001);
         this.bounds.expandByPoint(v.clone().add(new THREE.Vector3(-it.width/2000,0,-it.depth/2000)));
         this.bounds.expandByPoint(v.add(new THREE.Vector3(it.width/2000,it.height*.001,it.depth/2000)));
+      }
+      const dishwasher=this.entries.get(groupId+':dishwasher-face')?.group;
+      if(dishwasher?.userData.dishwasherDoor){
+        // The metal body and the opened door extend past the two furniture blanks.
+        poseDishwasher(dishwasher,0);this.bounds.expandByObject(dishwasher);
+        poseDishwasher(dishwasher,1);this.bounds.expandByObject(dishwasher);
+        poseDishwasher(dishwasher,0);
       }
     }
     const interior=slot!=null;

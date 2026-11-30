@@ -442,8 +442,8 @@ def workshop_layout(page, projects, pid):
         page.evaluate('([model,tab])=>{const a=MF_PLANNER,i=a.adapter.items.find(i=>i.assistant_carcass?.spec.kitchenModel===model);a.adapter.select(i.item_id);a.aiKitchen.edit(tab)}',[model,tab]);expect(form).to_be_visible()
     edit('tall-appliance','inside');form.get_by_label('Под духовкой',exact=True).select_option('2');form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
     edit('base-dishwasher','size');expect(form.get_by_label('Ширина посудомойки, мм')).to_have_value('450')
-    model=page.evaluate('()=>{const v=MF_PLANNER.aiKitchen.preview;return [...v.entries.values()].map(e=>e.group.userData).filter(d=>d.dishwasherDoor).map(d=>[d.dishwasherRacks.length,d.dishwasherDoor.children.length]);}')
-    assert len(model)==1 and model[0][0]==2 and model[0][1]>0,model
+    model=page.evaluate('()=>{const v=MF_PLANNER.aiKitchen.preview;return [...v.entries.values()].map(e=>e.group.userData).filter(d=>d.dishwasherDoor).map(d=>[d.dishwasherRacks.length,d.dishwasherDoor.children.length,v.bounds.max.z-v.bounds.min.z]);}')
+    assert len(model)==1 and model[0][0]==2 and model[0][1]>0 and model[0][2]>1,model
     form.get_by_role('button',name='Закрыть',exact=True).click()
     page.evaluate('()=>MF_PLANNER.bridge.save()');scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
     assert all(not i.get('bazis_id') for i in scene['items']);gid=next(i['assistant_carcass']['group_id'] for i in scene['items'] if i['assistant_carcass']['spec']['kitchenModel']=='tall-appliance')
