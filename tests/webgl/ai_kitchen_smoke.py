@@ -1,6 +1,7 @@
 """Create, edit, reopen and export standard kitchen cabinets in a synthetic project."""
 import argparse
 from collections import defaultdict
+from datetime import date
 import json
 import os
 from time import monotonic
@@ -431,7 +432,7 @@ def kitchen_hardware(page,projects,pid):
 
 def workshop_layout(page, projects, pid):
     from backend.v2.three_d_api import Scene
-    page.route('**/api/v2/3d-estimates/preview',lambda r:r.fulfill(json={'total':0,'modules':[],'missing':0,'complete':True,'lines':[],'groups':[],'base':0,'markup':0,'date':None}))
+    page.route('**/api/v2/3d-estimates/preview',lambda r:r.fulfill(json={'total':0,'modules':[],'missing':0,'complete':True,'lines':[],'groups':[],'base':0,'markup':0,'date':date.today().isoformat()}))
     form=page.locator('#ai-kitchen-dialog');page.locator('#kitchen-row-open').click()
     row=page.get_by_role('dialog',name='Собрать кухню');row.get_by_label('Длина кухни, мм').fill('3000')
     cards=row.locator('.kitchen-layout-options article');expect(cards).to_have_count(3)
