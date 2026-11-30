@@ -23,7 +23,7 @@ function assemble(adapter,id,fields,action='create'){
  return plan.items;
 }
 test('each kitchen cabinet supports zero to three removable shelves with the correct material and fittings',()=>{
- for(const model of kitchenModels)for(let shelves=0;shelves<=(model.id==='base-sink'?0:3);shelves++){
+ for(const model of kitchenModels.filter(m=>m.id!=='base-basket'))for(let shelves=0;shelves<=(model.id==='base-sink'?0:3);shelves++){
   const fields={...kitchenFields(model.id),shelves,swing:'pair',width:800};
   const spec=kitchenSpec(fields),built=buildCarcass(spec,{idPrefix:'cabinet'});
   const boards=built.items.filter(it=>it.item_id.includes(':shelf-'));
@@ -35,7 +35,7 @@ test('each kitchen cabinet supports zero to three removable shelves with the cor
  }
 });
 test('door compatibility, handedness and hinge SKU survive a round trip',()=>{
- for(const m of kitchenModels)for(const hinge of kitchenHinges(m.id)){
+ for(const m of kitchenModels.filter(m=>m.id!=='base-basket'))for(const hinge of kitchenHinges(m.id)){
   const f={...kitchenFields(m.id),swing:'right',hinge:hinge.article};
   const s=kitchenSpec(f),built=buildCarcass(s,{idPrefix:'model'});
   assert.equal(s.front.hinges['door-right'].article,hinge.article);
@@ -215,5 +215,48 @@ test('original pull-out sources retain their drawer count, hardware, rear machin
    assert.equal(productionHardware(chosen,p).items.find(row=>row.article==='92253').quantity,drawers);
    assert.equal(parts.filter(k=>k.panel_machining).length,layout==='perimeter'?4:['sides','both'].includes(layout)?2:1);
   }
+ }
+});
+
+test('Z1 keeps an individual hinge and plate on each leaf when reopening and resizing',()=>{
+ const original=kitchenFields('base-vitrine');
+ original.hingeSettings={'door-left':{article:'71B950A',plate:'173H7100'},'door-right':{article:'71T950A',plate:'175H3100'}};
+ const a=kitchenSpec(original),f=kitchenFields('base-vitrine',a);f.width=800;
+ const s=kitchenSpec(f),built=buildCarcass(s,{idPrefix:'vitrine'});
+ assert.deepEqual(s.front.hinges,original.hingeSettings);
+ assert.equal(built.hingeLocations.length,4);
+ assert.throws(()=>kitchenSpec({...f,hingeSettings:{'door-left':{article:'112595'}}}),/петля/);
+});
+test('all four kitchen baskets use their own source, width, independent fronts and mounting height',async()=>{
+ const {kitchenBaskets,nativeBaskets}=await import('../../backend/v2/cabinet_assets/planner/kitchen-baskets.mjs');
+ const {physicalProfiles}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-door-layout.mjs');
+ for(const p of Object.values(kitchenBaskets)){
+  const a=project(),f={...kitchenFields('base-basket'),basketArticle:p.article,basketCount:2,width:p.width,handle:'118124'};
+  const s=kitchenSpec(f),built=buildCarcass(s,{idPrefix:'basket'});
+  assert.equal(built.items.filter(it=>it.item_id.includes(':basket-face-')).length,p.attached?2:0);
+  assert.equal(built.hingeLocations.length,p.attached?0:2);
+  assert.deepEqual(physicalProfiles(s).map(h=>h.article).sort(),p.attached?['118124','118129']:['118124']);
+  assemble(a,'basket',f);
+  const items=nativeBaskets(a.items);assert.equal(items.length,2);
+  assert.ok(items[1].position.y>items[0].position.y);assert.equal(items[0].source_sha256,p.sha);
+  assert.equal(kitchenFields('base-basket',s).basketArticle,p.article);
+  assert.throws(()=>kitchenSpec({...f,depth:p.depth-1}),/глубина/);
+ }
+});
+test('kitchen rows place grouped cabinets on each wall and count upper and lower runs independently',async()=>{
+ const {kitchenRowSpace,nextKitchenPosition}=await import('../../backend/v2/cabinet_assets/planner/kitchen-row.mjs');
+ const {surroundLayout}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs');
+ const {kitchenWallOffset}=await import('../../backend/v2/cabinet_assets/planner/assistant-model.mjs');
+ for(const wall of ['A','B','C','D']){
+  const a=project();a.state.room.width=3000;a.state.room.depth=2400;
+  let row=kitchenRowSpace(a.items,a.room,wall,'base',50,100);
+  const initial=row.remaining;const f=standardFields(a,'base-swing'),s=kitchenSpec(f),b=surroundLayout(s);
+  for(let i=0;i<2;i++){
+   saveKitchen(a,{fields:f,rowPosition:nextKitchenPosition(row,b.width,b.depth,kitchenWallOffset(s,b),s.elevation)});
+   row=kitchenRowSpace(a.items,a.room,wall,'base',50,100);
+  }
+  assert.equal(row.members.length,2);assert.equal(row.remaining,initial-1200);
+  assert.equal(kitchenRowSpace(a.items,a.room,wall,'wall').members.length,0);
+  assert.throws(()=>nextKitchenPosition(row,row.remaining+1,b.depth,50),/не помещается/);
  }
 });

@@ -1,0 +1,113 @@
+import {defaultLowerGola} from './kitchen-execution.mjs';
+import {localPoint,worldPoint} from './blank-bindings.mjs';
+import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
+import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs';
+import {standardFields,saveKitchen} from './ai-kitchen-project.mjs';
+import {surroundLayout} from './wardrobe-surround.mjs';
+import {dimensionPatch,kitchenSettings,placementError} from './furniture-core.mjs';
+import {kitchenOpeningReport} from './project-checks.mjs';
+import {rowWalls,wallLength} from './wardrobe-row.mjs';
+
+export function kitchenRowSpace(items,room,wall,tier,left=0,right=0){
+ const rotation=rowWalls[wall],span=wallLength(room,wall),cross=rotation%180?room.width:room.depth;
+ if(rotation===undefined||!['base','wall'].includes(tier)||![left,right].every(n=>Number.isInteger(n)&&n>=0)||left+right>span)throw Error('Проверьте стену и ширину доборов.');
+ const members=[];
+ for(const item of kitchenPlacementItems(items)){
+  const spec=item.assistant_carcass?.spec,level=spec?.kitchenModel?(isBase(spec.kitchenModel)?'base':'wall'):({base_cabinet:'base',wall_cabinet:'wall',tall_cabinet:'both'})[item.module_type];
+  if(!level||level!==tier&&level!=='both'||(item.rotation||0)!==rotation)continue;
+  const local=localPoint(item,rotation);
+  const gap=local.z+cross/2-item.depth/2,expected=item.assemblyWallOffset??kitchenSettings(item)?.rearServiceGapMm??0;
+  if(Math.abs(gap-expected)>2)continue;
+  members.push({id:item.item_id,name:item.assistant_carcass?.name??item.name,start:local.x+span/2-item.width/2,end:local.x+span/2+item.width/2});
+ }
+ members.sort((a,b)=>a.start-b.start);
+ const start=Math.max(left,...members.map(m=>m.end));
+ return {rotation,span,cross,members,start,remaining:span-start-right};
+}
+export function nextKitchenPosition(row,width,depth,gap,elevation=0,center=null){
+ const start=center==null?row.start:center-width/2;
+ if(!Number.isFinite(width)||width<=0||start<row.start-.5||start+width>row.start+row.remaining+.5)throw Error('Модуль не помещается на свободном участке стены.');
+ return {...worldPoint({x:start-row.span/2+width/2,z:-row.cross/2+depth/2+gap},row.rotation),rotation:row.rotation,elevation_mm:elevation};
+}
+const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
+export class KitchenRowUI{
+ constructor(kitchen){
+  this.kitchen=kitchen;this.app=kitchen.app;
+  this.button=node('button','Собрать кухню');this.button.type='button';this.button.id='kitchen-row-open';this.button.onclick=()=>this.open();
+  document.getElementById('reset-view').before(this.button);
+  const d=this.dialog=node('dialog');d.className='kitchen-row-dialog';d.setAttribute('aria-label','Собрать кухню');
+  const head=node('header');head.append(node('h2','Собрать кухню'));const close=node('button','Закрыть');close.onclick=()=>d.close();head.append(close);
+  this.form=node('form');this.form.onsubmit=e=>{e.preventDefault();this.add();};
+  const notes=node('aside');notes.className='kitchen-row-notes';notes.setAttribute('aria-label','Напоминание по исходникам Gola');
+  notes.append(node('strong','Добавить два фрагмента БАЗИС с Gola'));
+  const pending=node('ul');pending.append(node('li','Нижняя угловая тумба · вырез под профиль и примыкание бленды.'),node('li','НШД‑600 под духовку · Gola у нижней шуфляды, ниша 595 мм.'));notes.append(pending);
+  const check=node('button','Проверить открывание');check.type='button';check.onclick=()=>this.check();
+  this.conflicts=node('div');this.conflicts.setAttribute('aria-live','polite');d.append(head,this.form,check,this.conflicts,notes);document.body.append(d);
+ }
+ open(){this.wall='A';this.tier='base';this.conflicts.replaceChildren();this.load();this.dialog.showModal();}
+ load(){const saved=this.app.adapter.state.kitchenRowMargins?.[this.wall+'-'+this.tier];this.left=saved?.left??0;this.right=saved?.right??0;this.render();}
+ render(){
+  const f=this.form;f.replaceChildren();
+  const select=(title,rows,value,fn)=>{const label=node('label',title),s=node('select');s.setAttribute('aria-label',title);for(const [v,t] of rows)s.add(new Option(t,v));s.value=value??s.options[0]?.value;s.onchange=()=>fn(s.value);label.append(s);f.append(label);return s;};
+  const number=(title,value,fn)=>{const l=node('label',title),i=node('input');Object.assign(i,{type:'number',min:0,max:12000,step:1,required:true,value});i.oninput=()=>{fn(i.valueAsNumber);this.update();};l.append(i);f.append(l);return i;};
+  select('Стена',Object.keys(rowWalls).map(w=>[w,'Стена '+w]),this.wall,v=>{this.wall=v;this.load();});
+  select('Ряд',[['base','Нижний'],['wall','Верхний']],this.tier,v=>{this.tier=v;this.load();});
+  number('Добор слева, мм',this.left,n=>this.left=n);number('Добор справа, мм',this.right,n=>this.right=n);
+  const a=this.app.adapter,kind=this.tier==='base'?'base_cabinet':'wall_cabinet';
+  const native=Object.entries(globalThis.MF_CATALOGUE_ARTWORK).filter(([id])=>this.app.bridge.catalogue.bazisModules.some(t=>t.id===id&&t.module_type===kind));
+  const models=kitchenModels.filter(m=>isBase(m.id)===(this.tier==='base'));
+  const opts=[...models.map(m=>[m.id,m.name]),...native.map(([id,m])=>[id,m.title+' · БАЗИС'])];
+  if(!opts.some(([k])=>k===this.model))this.model=opts[0][0];
+  select('Следующий модуль',opts,this.model,v=>{this.model=v;this.render();});
+  const src=native.find(([id])=>id===this.model);
+  const w=src?a.createDraft({bazis:this.model}).width:600;
+  this.width=number('Ширина модуля, мм',w,()=>{});this.width.min=100;this.width.max=3000;
+  const hobs=a.items.filter(it=>it.worktop_fixture?.kind==='hob'&&(it.rotation||0)===rowWalls[this.wall]);
+  this.hob=null;
+  if(this.tier==='wall'&&hobs.length)select('Расположение',[['','Справа по ряду'],...hobs.map(it=>[it.item_id,'По оси варочной · '+it.name])],'',id=>{this.hob=hobs.find(it=>it.item_id===id);this.update();});
+  this.list=node('ol');this.summary=node('output');this.summary.setAttribute('aria-live','polite');this.submit=node('button','Добавить в ряд');this.submit.type='submit';f.append(this.list,this.summary,this.submit);this.update();
+ }
+ state(){const a=this.app.adapter;return kitchenRowSpace(a.items,a.room,this.wall,this.tier,this.left,this.right);}
+ center(row){return this.hob?localPoint(this.hob,row.rotation).x+row.span/2+this.hob.worktop_fixture.offset_x:null;}
+ update(){
+  this.submit.disabled=true;this.list.replaceChildren();this.summary.textContent='';
+  try{const row=this.state(),w=this.width.valueAsNumber;
+   for(const m of row.members)this.list.append(node('li',m.name+' · '+Math.round(m.end-m.start)+' мм'));
+   this.summary.textContent='Свободно справа '+Math.round(row.remaining)+' мм';
+   nextKitchenPosition(row,w,0,0,0,this.center(row));
+   this.summary.textContent+=' · после добавления '+Math.round(row.remaining-w-(this.center(row)==null?0:this.center(row)-w/2-row.start))+' мм';this.submit.disabled=false;
+  }catch(e){this.summary.textContent+=(this.summary.textContent?' · ':'')+e.message;}
+ }
+ add(){
+  if(!this.form.reportValidity()||this.submit.disabled)return;
+  const a=this.app.adapter,row=this.state(),width=this.width.valueAsNumber,center=this.center(row);
+  try{const done=this.kitchen.change('Добавить модуль в кухонный ряд',()=>{
+   if(this.model.startsWith('bazis.')){
+    const draft=dimensionPatch(defaultLowerGola(a.createDraft({bazis:this.model}),a.bridge.catalogue.bazisModules),{width},a.room);
+    const position=nextKitchenPosition(row,draft.width,draft.depth,kitchenSettings(draft)?.rearServiceGapMm??0,draft.elevation_mm??0,center);
+    if(draft.module_type==='wall_cabinet')delete position.elevation_mm;
+    const it={...draft,...position},error=a.validate(it);if(error)throw Error(error);a.insert(it);
+   }else{
+    const fields=standardFields(a,this.model);fields.width=width;if(this.model==='base-basket'&&width===800)fields.basketArticle='114063';if(width>600)fields.swing='pair';
+    const spec=kitchenSpec(fields),box=surroundLayout(spec),position=nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation,center);
+    const test={item_id:'row-preview',module_type:'blank',base:'wall',...position,width:box.width,depth:box.depth,height:box.height-box.minY,elevation_mm:spec.elevation+box.minY};
+    const issue=placementError(test,kitchenPlacementItems(a.items),a.room);if(issue)throw Error(issue);
+    saveKitchen(a,{fields,rowPosition:position});
+   }
+   a.state.kitchenRowMargins={...a.state.kitchenRowMargins,[this.wall+'-'+this.tier]:{left:this.left,right:this.right}};
+   return true;
+  });
+  if(done){a.notify();this.app.sync();this.update();}
+  }catch(e){this.summary.textContent=e.message;}
+ }
+ check(){
+  const a=this.app.adapter,report=kitchenOpeningReport(a.items,a.room,it=>a.template(it));this.conflicts.replaceChildren();
+  this.conflicts.append(node('p','Проверено траекторий: '+report.checked+'. Пересечений: '+report.hits.length+'. Требуют ручной проверки: '+report.unknown.length+'.'));
+  for(const item of [...report.hits,...report.unknown]){
+   const b=node('button',item.name+' · '+item.text);b.type='button';b.onclick=()=>{
+    this.dialog.close();a.select(item.id);const picked=a.selected;this.app.scene.cabinetSelection=picked?.assistant_carcass?.group_id??null;this.app.setView('top');this.app.sync();this.app.scene.fit('selected');a.status(item.text);
+   };this.conflicts.append(b);
+  }
+ }
+ dispose(){this.button.remove();this.dialog.remove();}
+}

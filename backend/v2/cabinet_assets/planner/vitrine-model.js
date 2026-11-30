@@ -98,7 +98,7 @@
     add('corner-z1','Уголки Z1 для сборки рамки',4,'pcs',urls.corner,{note:'Четыре угла прямоугольной рамки; комплектацию винтами уточнить.'});
     add('kubic-screws','Саморез 3,5 × 16 мм, потайная головка · KUBIC',shelves(it).length*4,'pcs','https://www.italianaferramenta.it/en/catalog/kubic-209',
       {note:'По одному на KUBIC; отдельно от 20 исходных саморезов опор и клипс. Артикул поставщика подобрать.'});
-    return {...p.hardware,items};
+    return {...p.hardware,items:root.MF_KITCHEN_Z1_ROWS?.(it,items)??items};
   }
   function parts(it,p,lookup=()=>null){
     const W=it.width,H=it.height,D=it.depth,B=H-100,m=metrics(it),result=[];

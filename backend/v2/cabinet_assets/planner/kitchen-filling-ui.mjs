@@ -1,3 +1,4 @@
+import {defaultLowerGola} from './kitchen-execution.mjs';
 import {showModuleCost} from './wardrobe-estimate-ui.mjs';
 import {fillingCards,fillingSource,fillingFamily,fillingCabinet,fillingClearanceError} from './kitchen-filling-geometry.mjs';
 import {kitchenPlacementItems,assistantStamp} from './assistant-model.mjs';
@@ -44,7 +45,7 @@ export class KitchenFillingUI{
   if(this.app.workspace?.isClient())this.app.workspace.client();
   const a=this.app.adapter,card=cardFor(id);
   const ok=this.app.interaction.change('Добавить '+card.name,()=>{
-   let draft=a.createDraft({bazis:fillingSource(id)});
+   let draft=defaultLowerGola(a.createDraft({bazis:fillingSource(id)}),a.bridge.catalogue.bazisModules);
    const lower=lowerMembers(a.items),active=a.selected?.assistant_carcass?.group_id??a.selected?.item_id;
    const height=(lower.find(m=>m.id===active)??lower.at(-1))?.height??820;
    const last=a.items.findLast(it=>it.assistant_carcass?.spec.kitchenMaterials)?.assistant_carcass.spec.kitchenMaterials;

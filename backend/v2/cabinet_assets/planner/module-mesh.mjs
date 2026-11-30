@@ -9,6 +9,8 @@ import {groovedBoxes} from './wardrobe-edge-pulls.mjs';
 import {addFacadePull,buildDoorHardware,shapedProfilePanel} from './wardrobe-door-mesh.mjs';
 import {doorHandle,panelProfiles,boardProfileCuts,horizontalProfileCuts} from './wardrobe-door-hardware.mjs';
 import {panelFittings} from './wardrobe-fittings.mjs';
+import {nativePullPose} from './kitchen-openings.mjs';
+import {buildBasketMeshes} from './kitchen-basket-mesh.mjs';
 import {buildFittingMeshes} from './wardrobe-fitting-mesh.mjs';
 import {buildRodMeshes,panelRods} from './wardrobe-rod-mesh.mjs';
 import primeDrawerMeshes from './prime-drawer-mesh.json' with {type:'json'};
@@ -356,6 +358,7 @@ export class MeshFactory{
     const W=it.width,H=it.height,D=it.depth,ax=it.blank_axis,code=blankEdgeCode(it,it.blank_edge_code||'0000');
     buildRodMeshes(this,group,it,ghost);
     buildFittingMeshes(this,group,it,ghost);
+    buildBasketMeshes(this,group,it,ghost);
     buildDoorHardware(this,group,it,ghost);
     const cuts=this.spacerCuts(it);
     const spans=[];
@@ -686,16 +689,9 @@ export class MeshFactory{
       if(it.kitchenFilling?.pull){
         const face={width:f.w,height:f.h,depth:part?.thickness??18},pull=kitchenPullPlacement(face,{article:it.kitchenFilling.pull,edge:'top',from:'center',offset:0,inset:0});
         addFacadePull(this,parent,face,pull,ghost,{x:px,y:f.cy-f.h/2,z:pz});
-      }else if(it.handles==='handles'&&production?.modern?.family!=='fridge'&&f.w>140&&f.h>100){
-        const rowDoors=cells.filter(c=>c.kind==='door'&&Math.abs(c.cy-f.cy)<1);
-        const side=spec?(spec.side==='right'?-1:1):rowDoors.length>1?(f.cx<0?1:-1):/отк P/.test(it.bazis_file||'')?-1:1;
-        const x=spec?.side==='up'?f.cx:drawer?f.cx:f.cx+side*(f.w/2-50),localX=hasPivot?x-part.pivot.x:x;
-        const bottomHandle=!drawer&&(production?.tier==='wall'||it.module_type==='wall_cabinet'||
-          (production?.tall&&f.cy-f.h/2>=production.tall.row_height));
-        const y=drawer?f.cy+f.h/2-36:bottomHandle?f.cy-f.h/2+50:f.cy+f.h/2-50;
-        // Tall upper and lower handles meet at the section joint; wall handles use the bottom edge.
-        // The pilot swing doors keep the handle on the rotating facade.
-        this.handle(parent,drawer?Math.min(160,f.w*.34):80,localX,y-(hasPivot?part.pivot.y:0),handleZ,drawer||spec?.side==='up',ghost);
+      }else{
+        const grip=nativePullPose(it,production,f,spec?.side,cells);
+        if(grip)this.handle(parent,grip.length,grip.x-(hasPivot?part.pivot.x:0),grip.y-(hasPivot?part.pivot.y:0),handleZ,grip.horizontal,ghost);
       }
     }
     if(production?.tall?.execution==='gola'||production?.cargo||production?.gola||production?.dishwasher)for(const profile of production.tall?.execution==='gola'?globalThis.MF_FURNITURE_CORE.tallGolaProfiles(it):production.cargo?globalThis.MF_CARGO.profiles(it):production.dishwasher?globalThis.MF_ACCESSORIES.profiles(it):globalThis.MF_GOLA.profiles(it)){

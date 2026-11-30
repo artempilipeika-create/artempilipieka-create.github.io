@@ -125,7 +125,7 @@ export class PlannerWorkspace {
     const b=this.get('planner-client');b.setAttribute('aria-pressed',String(on));b.textContent=on?'Клиентский':'Технический';b.setAttribute('aria-label',on?'Переключить в технический режим':'Переключить в клиентский режим');
     this.get('project-name').readOnly=on;this.update();this.app.scene.highlight();this.app.scene.hover(null);
     this.app.scene.setPresentation?.(on);if(on&&this.app.scene.mode!=='3d')this.app.setView('3d');
-    const fit=this.get('reset-view');fit.textContent=on?'Показать всю кухню':'Кухня';fit.title=on?'Показать всю кухню':'Показать кухню';fit.setAttribute('aria-label',fit.title);
+    const fit=this.get('reset-view');fit.textContent=on?'Показать всю кухню':'Общий вид';fit.title=on?'Показать всю кухню':'Показать кухню';fit.setAttribute('aria-label',fit.title);
     requestAnimationFrame(()=>{this.app.scene.resize();if(on)this.app.scene.fit('kitchen');else if(this.technicalView&&this.app.scene.restoreView){this.app.scene.restoreView(this.technicalView);this.app.bridge.view(this.technicalView.mode);}else this.app.scene.fit('kitchen');this.app.paintMode();});
   }
   paintCameraButtons(){

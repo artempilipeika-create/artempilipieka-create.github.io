@@ -77,7 +77,7 @@ class PlannerApplication {
   buildToolbar(){
     document.body.classList.add('mf-webgl');
     const bar=document.querySelector('.mf3d-stagebar');
-    get('mode-2d').textContent='Сверху';get('reset-view').textContent='Кухня';
+    get('mode-2d').textContent='Сверху';get('reset-view').textContent='Общий вид';
     const front=button('planner-front','Спереди','Фронтальный вид');get('mode-3d').parentElement.append(front);
     const room=button('planner-fit-room','Комната','Длина, глубина и высота помещения');get('reset-view').after(room);
     const tools=make('div','planner-tools');

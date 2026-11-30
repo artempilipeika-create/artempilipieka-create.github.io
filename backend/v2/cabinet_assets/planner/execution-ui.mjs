@@ -1,3 +1,4 @@
+import {KitchenExecutionUI} from './kitchen-execution.mjs';
 import {ExecutionPreviews} from './execution-previews.mjs';
 import {buttonFamilies,optionDescriptor,previewVariant} from './execution-options.mjs';
 import {PRODUCTION_MODELS,productionHardware} from './furniture-core.mjs';
@@ -34,7 +35,7 @@ export class ExecutionUI{
   this.installedPhoto=el('img');this.installedPhoto.decoding='async';this.installedPhoto.loading='lazy';this.installedPhoto.alt='';
   this.installed.append(this.installedPhoto,el('figcaption','','Выбранное исполнение в стандартном размере'));this.configuration.append(this.installed);
   for(const id of Object.values(families)){const section=get(id);if(section)this.configuration.append(section);}
-  this.configuration.append(this.generic);
+  this.configuration.append(this.generic);this.kitchenExecution=new KitchenExecutionUI(app,this.configuration);
   get('vitrine-light-system').closest('label').dataset.productionOnly='';
   for(const node of document.querySelectorAll('[data-open-tall-option="light_system"]'))node.closest('label')?.classList.add('production-option');
   this.onSourceChange=()=>this.sync();app.listen(get('item-controls'),'change',this.onSourceChange);
@@ -94,7 +95,7 @@ export class ExecutionUI{
  sync(){
   if(this.closed)return;const it=this.app.adapter.selected,p=PRODUCTION_MODELS[it?.bazis_id];this.root.hidden=!it||!p;
   const handles=get('handles');handles.classList.toggle('execution-source-select',Boolean(p));handles.closest('label').classList.toggle('execution-proxied-label',Boolean(p));if(p){handles.tabIndex=-1;handles.setAttribute('aria-hidden','true');}else{handles.removeAttribute('tabindex');handles.removeAttribute('aria-hidden');}
-  this.configuration.hidden=!it;
+  this.configuration.hidden=!it;this.kitchenExecution.sync(it);
   if(!it||!p){this.generic.hidden=true;this.hinges.hidden=true;return;}
   const installed=installedFillingArtwork(it);
   this.installed.hidden=!installed;

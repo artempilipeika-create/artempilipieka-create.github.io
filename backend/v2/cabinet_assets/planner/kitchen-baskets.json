@@ -1,0 +1,114 @@
+{
+  "114062": {
+    "article": "114062",
+    "series": "FOCUS",
+    "width": 600,
+    "attached": true,
+    "depth": 465,
+    "height": 170,
+    "file": "Выдвижная корзина 600 FOCUS, графит (114062).fr3d",
+    "sha": "c065f5833da78d811d45336aa0667299f65c9639dd5e6d4265421066d0fb2bc8",
+    "url": "https://aks.by/121527-145450-p?OFFER_ID=145477",
+    "diagram": "https://aks.by/upload/iblock/7cd/2j7y66hmttxi7jqew87rz5221bis1eo1.pdf",
+    "photoSource": "https://aks.by/upload/iblock/929/z0i4dqt0gaauqa62b2wxg52vrr1ze3el.jpg",
+    "bounds": [
+      [
+        14.228,
+        32.527,
+        -453.718
+      ],
+      [
+        546.228,
+        172.427,
+        -3.718
+      ]
+    ],
+    "sideSpan": 562.0,
+    "photo": "kitchen-option-images/basket-114062.webp",
+    "imageKind": "Вид присланной модели БАЗИС"
+  },
+  "114063": {
+    "article": "114063",
+    "series": "FOCUS",
+    "width": 800,
+    "attached": true,
+    "depth": 465,
+    "height": 170,
+    "file": "Выдвижная корзина 800 FOCUS, графит (114063).fr3d",
+    "sha": "cd76fb17ac89b226ded748a1bee31d7684e8f4290a253579b3d6e3da26b04b4f",
+    "url": "https://aks.by/121527-145450-p?OFFER_ID=145478",
+    "diagram": "https://aks.by/upload/iblock/8ca/8d08iwgzhyecrygs3qhj3nukddsnch01.pdf",
+    "photoSource": "https://aks.by/upload/iblock/d73/q6pr4aua6ch7dtznj0lvtv09v1qkg8bl.jpg",
+    "bounds": [
+      [
+        14.228,
+        32.527,
+        -453.718
+      ],
+      [
+        746.228,
+        172.427,
+        -3.718
+      ]
+    ],
+    "sideSpan": 762.0,
+    "photo": "kitchen-option-images/basket-114063.webp",
+    "imageKind": "Вид присланной модели БАЗИС"
+  },
+  "115610": {
+    "article": "115610",
+    "series": "ICON",
+    "width": 600,
+    "attached": true,
+    "depth": 480,
+    "height": 160,
+    "file": "Выдвижная корзина 600 ICON, графит PRIME by AKS (115610).fr3d",
+    "sha": "c13f528d1cf41d9243a974511846874af1ebba78ba7da3d1a9eb8aedb21f9b76",
+    "url": "https://aks.by/124227-146809-p?OFFER_ID=146811",
+    "diagram": "https://aks.by/upload/iblock/489/b8h670s3npzq5jeaxxm1srotplox0q5j.pdf",
+    "photoSource": "https://aks.by/upload/iblock/ade/e3f5nepr41n54pop5dw6zppqgnjjahhl.jpg",
+    "bounds": [
+      [
+        9.445,
+        55.25,
+        -466.001
+      ],
+      [
+        554.501,
+        155.0,
+        -0.999
+      ]
+    ],
+    "sideSpan": 562.0,
+    "photo": "kitchen-option-images/basket-115610.webp",
+    "imageKind": "Вид присланной модели БАЗИС"
+  },
+  "115611": {
+    "article": "115611",
+    "series": "ICON",
+    "width": 600,
+    "attached": false,
+    "depth": 480,
+    "height": 160,
+    "file": "Выдвижная корзина 600 ICON без крепл. к фасаду, графит (115611).fr3d",
+    "sha": "87ba0ab5b11a44ad89646b2876a7f1e6f9a7040170c6ad9f944e3c43892fe5bd",
+    "url": "https://aks.by/124228-146810-p?OFFER_ID=146812",
+    "diagram": "https://aks.by/upload/iblock/abe/c2i5hd2g9y6llc63hnlf6lb36fu7h4ih.pdf",
+    "photoSource": "https://aks.by/upload/iblock/ae9/6s8u8xov34yavdn1d83igy3acd6bd06q.jpg",
+    "bounds": [
+      [
+        9.499,
+        5.25,
+        -466.001
+      ],
+      [
+        554.501,
+        155.0,
+        -0.0
+      ]
+    ],
+    "sideSpan": 562.0,
+    "photo": "kitchen-option-images/basket-115611.webp",
+    "imageKind": "Вид присланной модели БАЗИС"
+  }
+}

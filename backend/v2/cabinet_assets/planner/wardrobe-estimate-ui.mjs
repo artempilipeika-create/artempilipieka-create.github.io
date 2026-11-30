@@ -12,7 +12,7 @@ export function showModuleCost(card, module, message='Считаем по дет
   card.dataset.priceStatus=module?(module.missing?'PARTIAL':'PRICED'):'PENDING';
   card.replaceChildren(element('h3','Стоимость модуля'));
   if(!module){card.append(element('p',message));return;}
-  const amount=row=>(row.missing?'Рассчитано · ':'')+money(row.total);
+  const amount=row=>(row.missing?'Предварительно · ':'')+money(row.total);
   if(dimensions)card.append(element('p',module.name+' · '+[module.width,module.height,module.depth].join(' × ')+' мм'));
   card.append(element('strong',amount(module)));
   for(const drawer of module.drawers)card.append(element('p',drawer.name+' · '+amount(drawer)));
@@ -49,7 +49,7 @@ export class WardrobeEstimateUI{
       try{
         const quote=await this.app.bridge.request('/3d-estimates/preview','POST',scene);
         if(id!==this.revision)return;
-        this.quote=quote;this.button.textContent=(quote.complete?'Смета · ':'Рассчитано · ')+money(quote.total);
+        this.quote=quote;this.button.textContent=(quote.complete?'Смета · ':'Предварительно · ')+money(quote.total)+(quote.missing?' · уточнить '+quote.missing:'');
         this.render();
       }catch(e){
         if(id!==this.revision)return;

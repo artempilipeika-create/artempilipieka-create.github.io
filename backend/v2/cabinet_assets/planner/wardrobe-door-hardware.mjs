@@ -8,6 +8,10 @@ export function doorHandle(item){
  if(isEdgePull(item.blank_edge_pull))return installedEdgePull(item,item.blank_edge_pull);
  if(!group)return null;
  const key=item.item_id.slice(group.group_id.length+1);
+ if(key.startsWith('basket-face-')&&group.spec.kitchenBasket?.pull){
+  const article=group.spec.kitchenBasket.pull;
+  return handlePlacement(item,{article,edge:'top',from:'center',offset:0,inset:50});
+ }
  const face=drawerFacadeKey(key);
  const setting=face?group.spec.drawerBanks?.[face.slot]?.faces[face.index]?.handle:doorSide(key)&&group.spec.front?.handles?.[key];
  return isEdgePull(setting)?installedEdgePull(item,setting):handlePlacement(item,setting);

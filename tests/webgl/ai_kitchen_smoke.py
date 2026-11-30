@@ -47,7 +47,8 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+4
+    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+5
+    expect(page.locator('[data-ai-kitchen="base-basket"]')).to_be_visible()
     form=page.locator('#ai-kitchen-dialog')
     custom='91518079-f405-4256-984c-c6a256c16960'
     page.route('**/api/v2/catalogue/materials?*',lambda route:route.fulfill(json={'items':[{'name':'Дуб для теста','variant_id':custom,'thickness':18,'kind':'material'}]}))
@@ -130,6 +131,8 @@ def scenario(page, projects, pid):
     assert hinge.locator('img').get_attribute('src');hinge.click()
     form.get_by_role('button',name='Ручки на фасаде',exact=True).click()
     expect(form.get_by_role('button',name='Ручки',exact=True)).to_have_attribute('aria-current','step')
+    expect(form.get_by_label('Тип ручки')).to_have_value('gola')
+    form.get_by_label('Тип ручки').select_option('rail')
     expect(form.get_by_role('heading',name='Рейлинговые ручки AKS')).to_be_visible()
     form.get_by_label('Межосевое расстояние').select_option('320')
     rail=form.locator('[data-rail-article="89080"]')
@@ -395,6 +398,38 @@ def camera_views(page, projects, pid):
     print('PASS top/front/3D, client front, context loss and recovery, disabled WebGL at startup')
 
 
+def kitchen_hardware(page,projects,pid):
+ from backend.v2.three_d_api import Scene
+ page.route('**/api/v2/3d-estimates/preview',lambda r:r.fulfill(json={'total':0,'modules':[],'missing':0,'complete':True,'lines':[],'groups':[],'base':0,'markup':0,'date':'2026-12-01'}))
+ btn=page.locator('#kitchen-row-open')
+ btn.click();row=page.get_by_role('dialog',name='Собрать кухню')
+ expect(row.get_by_text('Добавить два фрагмента БАЗИС с Gola')).to_be_visible()
+ row.get_by_label('Добор справа, мм').fill('50');model=row.get_by_label('Следующий модуль');model.select_option('base-vitrine')
+ row.get_by_role('button',name='Добавить в ряд').click()
+ expect(row.locator('ol li')).to_have_count(1)
+ model.select_option('base-basket');row.get_by_role('button',name='Добавить в ряд').click()
+ expect(row.locator('ol li')).to_have_count(2)
+ row.get_by_role('button',name='Проверить открывание').click();expect(row.get_by_text('Проверено траекторий:',exact=False)).to_be_visible()
+ row.get_by_role('button',name='Закрыть').click()
+ def edit(key,tab):
+  page.evaluate("""([model,tab])=>{const a=MF_PLANNER,it=a.adapter.items.find(i=>i.assistant_carcass?.spec.kitchenModel===model);a.adapter.select(it.item_id);a.aiKitchen.edit(tab);}""",[key,tab])
+ form=page.locator('#ai-kitchen-dialog')
+ edit('base-vitrine','hardware')
+ form.locator('[data-plate-article="173H7100"]').click();form.get_by_role('button',name='Применить к парной двери').click()
+ form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
+ edit('base-basket','inside');form.get_by_role('button',name='ICON 600 · 115611 · за распашной дверью').click()
+ form.get_by_label('Количество корзин').select_option('2');form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
+ page.evaluate('()=>MF_PLANNER.bridge.save()')
+ scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
+ specs={i['assistant_carcass']['spec']['kitchenModel']:i['assistant_carcass']['spec'] for i in scene['items']}
+ assert specs['base-vitrine']['front']['hinges']['door-right']['plate']=='173H7100'
+ assert specs['base-basket']['kitchenBasket']=={'article':'115611','count':2}
+ assert scene['kitchenRowMargins']['A-base']['right']==50
+ page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid);edit('base-vitrine','hardware')
+ expect(form.locator('[data-plate-article="173H7100"]')).to_have_attribute('aria-pressed','true')
+ form.get_by_role('button',name='Закрыть',exact=True).click()
+ print('Kitchen row, two cabinet types, hinged basket, two Z1 plates, saved and reopened',flush=True)
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--live',action='store_true')
@@ -407,3 +442,4 @@ if __name__=='__main__':
         scenario(page,projects,pid)
     exercise(a.live,camera_views)
     exercise(a.live,check)
+    exercise(a.live,kitchen_hardware)

@@ -139,6 +139,16 @@ def with_installed_drawer_depths(items):
 
 def hardware_for(it):
     rows,description=_panel_hardware(it)
+    if it.get('kitchenGolaReview'):
+        description=' · '.join(filter(None,[description,'Требуется исполнение Gola. Согласовать посадку и длину профиля до изготовления.']))
+    if setting:=it.get('kitchenVitrineHinge'):
+        from .assistant_model import Z1_HINGES
+        fit=Z1_HINGES[setting['article']];plate=setting['plate']
+        rows=[dict(r) for r in rows if fit['closing']=='springless' or r.get('article')!='09.0016']
+        for r in rows:
+            article=r.get('article') or ''
+            if article.startswith('70T950A.TL'):r.update(article=fit['sku'],name=f"Петля Blum {fit['series']} 95° для рамки Z1 · {fit['finish']}")
+            elif article.startswith('175H3100'):r.update(article=plate,name=f"Ответная планка Blum {'прямая' if plate=='175H3100' else 'крестообразная'} H0 · {fit['finish']}")
     filling=it.get('kitchenFilling') or {}
     if article:=filling.get('pull'):
         pull=_facade_handle_row({'article':article},it);pull['qty']=it['drawers']
@@ -173,6 +183,16 @@ def hardware_for(it):
         rows=list(rows)
         for article,label,span in spans:
             rows.extend([_row('Профиль Gola '+label+' · '+format(span,'g')+' мм',span/1000,'m',article),_row('Крепление профиля Gola · уголок с винтами',2,'pcs','118236'),_row('Саморез универсальный 4×16 мм для уголка Gola',4,'pcs','36936')])
+    if basket:=spec.get('kitchenBasket'):
+        sku=basket['article']
+        if key=='bottom':
+            rows=[*rows,_row('Выдвижная корзина '+('FOCUS' if sku.startswith('114') else 'ICON')+(' за дверью' if sku=='115611' else ' с креплением фасада'),basket['count'],'set',sku)]
+            if front.get('topProfile') and sku!='115611' and basket['count']>1:
+                seams=basket['count']-1
+                rows.extend([_row('Профиль Gola C между корзинами',seams*spec['width']/1000,'m','118129'),
+                             _row('Крепление профиля Gola',2*seams,'pcs','118236'),_row('Саморез 4×16 мм',4*seams,'pcs','36936')])
+        if key.startswith('basket-face-') and basket.get('pull'):
+            rows=[*rows,_facade_handle_row({'article':basket['pull']},it)]
     if key=='top' and spec.get('fittings'):
         rows=list(rows)
         for fitting in spec['fittings']:
@@ -405,7 +425,7 @@ def _panel_hardware(it):
         article = shelf.partition('/')[2]
         metadata = it.get('assistant_carcass') or {}
         cabinet_spec = metadata.get('spec') or {}
-        joint_key = 'top' if cabinet_spec.get('kitchenModel') in ('base-swing','base-vitrine') and key in ('rail-front','rail-rear') else key
+        joint_key = 'top' if cabinet_spec.get('kitchenModel') in ('base-basket','base-swing','base-vitrine') and key in ('rail-front','rail-rear') else key
         scheme = article if shelf else (cabinet_spec.get('joints') or {}).get(joint_key)
         if scheme == 'cam_dowel':
             return [_row('Эксцентриковая стяжка для плиты 18 мм',4),_row('Шкант деревянный 8×35',4,'pcs','39319')],None

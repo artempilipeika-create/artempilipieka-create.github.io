@@ -101,6 +101,11 @@ class KitchenFilling(StrictModel):
     pull: Literal['92253','92255','92256','92257','111214'] | None = Field(default=None,exclude_if=lambda v:v is None)
     backMount: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
 
+class NativeZ1Hinge(StrictModel):
+    article: Literal['71B950A','71T950A','71T950A-ONS','70T950A.TL']
+    plate: Literal['175H3100','173H7100']='175H3100'
+
+
 class FurnitureItem(StrictModel):
     item_id: str=Field(min_length=1,max_length=80)
     module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
@@ -152,6 +157,8 @@ class FurnitureItem(StrictModel):
     blank_shelf: ShelfValue|None=None
     blank_gola_runs: list[GolaCutLength]|None=Field(default=None,min_length=1,max_length=4096,exclude_if=lambda v:v is None)
     blank_plinth_run: list[UUID]|None=Field(default=None,min_length=2,max_length=100,exclude_if=lambda v:v is None)
+    kitchenGolaReview: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenVitrineHinge: NativeZ1Hinge | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenFilling: KitchenFilling | None = Field(default=None,exclude_if=lambda v:v is None)
     assistant_carcass: AssistantCarcass|None=None
     part_materials: dict[str,UUID]=Field(default_factory=dict,max_length=32)
@@ -165,6 +172,16 @@ class FurnitureItem(StrictModel):
 
     @model_validator(mode='after')
     def separated_heights(self):
+        if self.kitchenGolaReview:
+            src={'bazis_id':self.bazis_id,'bazis_sha256':self.bazis_sha256}
+            oven=self.bazis_id=='bazis.9e77f4333545' and self.bazis_sha256=='7de5d86b28ad697749e0e47f5f313da2df667817910500dfe4fd569641680206'
+            if self.module_type!='base_cabinet' or not (oven or corner_variant(src)):
+                raise ValueError('Запрос Gola относится к угловой тумбе или шкафу под духовку.')
+        if self.kitchenVitrineHinge:
+            identity={'bazis_id':self.bazis_id,'bazis_sha256':self.bazis_sha256}
+            source=vitrine_variant(identity) or wall_special_variant(identity) or {}
+            if not any((row.get('article') or '').startswith('70T950A.TL') for row in source.get('hardware_items',[])):
+                raise ValueError('Выберите накладную петлю для подтверждённого источника Z1.')
         if o:=self.kitchenFilling:
             source={'bazis_id':self.bazis_id,'bazis_sha256':self.bazis_sha256}
             dryer=dryer_variant(source);cargo=cargo_variant(source);drawer=drawer_variant(source) or gola_variant(source)
@@ -259,7 +276,8 @@ class FurnitureItem(StrictModel):
         if fitted and any(abs(v-round(v,3))>1e-8 for v in vertical):
             raise ValueError('Для фасада шуфляды допустима точность до 0,001 мм.')
         door=bool(self.blank_axis=='front' and group and group.spec.front and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key))
-        if door and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
+        basket_face=bool(self.blank_axis=='front' and group and group.spec.kitchenBasket and re.fullmatch(r'basket-face-[1-3]',key))
+        if (door or basket_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
         post=bool(self.blank_axis=='side' and group and re.fullmatch(r'niche-\d+-\d+-divider',key))
         flush=bool(self.blank_binding and self.blank_binding.gola_flush)
         if flush and (not key.startswith('shelf-') or not (individual or group.spec.front and (group.spec.front.topProfile or group.spec.front.division and group.spec.front.division.gola))):
@@ -267,7 +285,7 @@ class FurnitureItem(StrictModel):
         if post and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров стойки 0,5 мм.')
         if hdf and any(v*2%1 for v in vertical):
             raise ValueError('Шаг размеров задней стенки 0,5 мм.')
-        if not fitted and not door and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)%1 or ((self.elevation_mm or 0)*2)%1):
+        if not fitted and not door and not basket_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)%1 or ((self.elevation_mm or 0)*2)%1):
             raise ValueError('Проверьте точность размеров детали.')
         if self.upper_mount_offset_mm is not None and self.module_type!='wall_cabinet':
             raise ValueError('Отметка навески относится к верхнему шкафу.')
@@ -698,7 +716,13 @@ def _validate_trim_facade_levels(items):
             spec.check_side_limits(setting,*spec.side_limits(setting,facade_floor=floor))
 
 
+class KitchenRowMargins(StrictModel):
+    left: int=Field(ge=0,le=12000)
+    right: int=Field(ge=0,le=12000)
+
+
 class Scene(StrictModel):
+    kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
     # Legacy single-module fields stay accepted so previously saved projects remain readable.
     module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
     width: int=Field(default=1000,ge=1,le=3000)

@@ -55,14 +55,14 @@ export function standardFields(adapter,id){
  const f=kitchenFields(id,null,adapter.state.kitchenShelfFixing),members=lowerMembers(adapter.items);
  const active=adapter.selected?.assistant_carcass?.group_id??adapter.selected?.item_id;
  const datum=(members.find(x=>x.id===active)??members.at(-1))?.height??820;
- if(isBase(id))f.height=datum-kitchenFoot(f.feet).height;
+ if(isBase(id)){f.height=datum-kitchenFoot(f.feet).height;f.handle='118124';}
  else f.elevation=datum+38+600;
  f.materials=kitchenMaterials(null);
  const recent=adapter.items.findLast(it=>it.assistant_carcass?.spec.kitchenMaterials)?.assistant_carcass.spec.kitchenMaterials;
  if(recent)Object.assign(f.materials,{body:recent.body,front:recent.front});
  return f;
 }
-export function saveKitchen(adapter,{fields,current=null,heightIds=[],materialRoles=[],wholeKitchen=false,projectFixing=null,fixture,stamp}){
+export function saveKitchen(adapter,{fields,current=null,heightIds=[],materialRoles=[],wholeKitchen=false,projectFixing=null,fixture,stamp,rowPosition}){
  if(stamp!==undefined&&stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте карточку шкафа заново.');
  const original=adapter.selected?.item_id,state={...adapter.state,items:structuredClone(adapter.items)};
  let selected=original;
@@ -75,7 +75,7 @@ export function saveKitchen(adapter,{fields,current=null,heightIds=[],materialRo
   const target=selectedCarcassIfUpdating(update);
   if(!update){const used=new Set(draft.items.map(it=>it.assistant_carcass?.name));let i=1;const stem='ИИ · '+kitchenModels.find(x=>x.id===spec.kitchenModel).name;while(used.has(stem+' '+i))i++;name=stem+' '+i;}
   const plan=prepareAssistantPlan(draft,{action:update?'update':'create',spec},{cabinetName:name??target?.metadata.name,
-   defaultMaterial:m.body,bodyMaterialId:m.body,frontMaterialId:m.front});
+   rowPosition:update?undefined:rowPosition,defaultMaterial:m.body,bodyMaterialId:m.body,frontMaterialId:m.front});
   const gid=plan.items[0].assistant_carcass.group_id;
   const segments=splitPlinths(plan.next);
   for(const it of segments){

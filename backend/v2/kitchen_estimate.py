@@ -10,6 +10,8 @@ from threading import BoundedSemaphore
 
 from .three_d_document import AKS_GUIDES
 from .three_d_drawers import drawer_variant, drawer_configuration
+from .three_d_cargo import cargo_variant
+from .three_d_pullout_dryers import dryer_variant
 
 ROOT = Path(__file__).parent
 KITCHEN = {'base_cabinet', 'wall_cabinet', 'tall_cabinet'}
@@ -78,10 +80,15 @@ class Breakdown:
         self.owners = {}
         self.quantities = defaultdict(dict)
         self.by_item = {}
+        self.child_names = {}
         self.current = None
         for item in items:
             key, drawer = source_owner(item)
             self.by_item[item['item_id']] = (key,drawer)
+            if variant:=cargo_variant(item):
+                self.child_names[key]={1:'Контейнеры GEO X' if variant.get('waste') else 'Корзина карго'}
+            elif dryer_variant(item):
+                self.child_names[key]={1:'Нижняя шуфляда',2:'Выдвижная сушка'}
             meta = item.get('assistant_carcass') or {}
             dims = meta.get('spec') or item
             self.owners.setdefault(key,dict(id=key[1],name=meta.get('name') or item['name'],
@@ -132,6 +139,7 @@ class Breakdown:
             children=[]
             for drawer in drawers:
                 label = 'Шуфляда '+str(drawer if isinstance(drawer,int) else drawer[1]+1)
+                label=self.child_names.get(module,{}).get(drawer,label)
                 if isinstance(drawer,tuple) and len({d[0] for d in drawers})>1:
                     label+=' · блок '+str(drawer[0]+1)
                 children.append(dict(name=label,**summary((module,drawer))))

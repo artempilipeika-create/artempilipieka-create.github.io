@@ -1,3 +1,4 @@
+import {defaultLowerGola} from './kitchen-execution.mjs';
 import {cabinetId,cabinetEnvelope,cabinetChange,commitCabinet} from './cabinet-actions.mjs';
 import {anchoredDimensions,resizeConnectedLayout} from './corner-layout.mjs';
 import {clone,MM_TO_WORLD,elevation,placementError,rightAnchoredWidth,dimensionPatch,kitchenSettings,isTallModule,tallRearExtension,tallWallPlacement,rotateXZ} from './furniture-core.mjs';
@@ -8,6 +9,7 @@ import {movementTargets,translateItems,widthChange,validateChanges,applyChanges,
 
 /** One furniture gesture, one history entry; previews never mutate project data. */
 export class Interaction {
+  newCatalogueDraft(opt){const draft=this.adapter.createDraft(opt);return globalThis.MF_CATALOGUE_ARTWORK?.[opt.bazis]?defaultLowerGola(draft,this.adapter.bridge.catalogue.bazisModules):draft;}
   constructor(scene,adapter,history,options=()=>({})) {
     this.scene=scene;this.adapter=adapter;this.history=history;this.options=options;
     this.canvas=scene.canvas;this.gesture=null;this.catalogueDraft=null;
@@ -174,7 +176,7 @@ export class Interaction {
       return true;}catch(error){this.adapter.status(error.message);return false;}
   }
   add(opt){return this.change('Добавление модуля',()=>{
-    const draft=this.adapter.createDraft(opt),it=findSpace(draft,this.adapter.items,this.adapter.room,this.adapter.selected,this.options());
+    const draft=this.newCatalogueDraft(opt),it=findSpace(draft,this.adapter.items,this.adapter.room,this.adapter.selected,this.options());
     if(!it)throw new Error('Нет свободного места для этого модуля. Измените помещение или освободите место.');
     const error=this.adapter.validate(it);if(error)throw new Error(error);
     this.adapter.insert(it);this.adapter.status('Добавлен: '+it.name);
@@ -203,7 +205,7 @@ export class Interaction {
   replaceModule(opt,keepDimensions=true){
     const source=this.adapter.selected;if(!source)return false;
     return this.change('Замена модуля',()=>{
-      const draft=this.adapter.createDraft(opt);
+      const draft=this.newCatalogueDraft(opt);
       const next=replacement(source,draft,this.adapter.template(source),this.adapter.template(draft),keepDimensions,this.adapter.room);
       applyChanges(this.adapter,resizeConnectedLayout(source,next,this.adapter.items,this.adapter.room)||widthChange(source,next,this.adapter.items,this.adapter.room,this.options().shiftNeighbours===true));
       this.adapter.status('Модуль заменён. Материалы, положение и заметка сохранены.');
@@ -242,7 +244,7 @@ export class Interaction {
     if(card.dataset.roomFeature){e.preventDefault();return;}
     this.cancel();
     try{
-      this.catalogueDraft=this.adapter.createDraft(this.cardOptions(card));this.dropAnchors={};this.dropResult=null;
+      this.catalogueDraft=this.newCatalogueDraft(this.cardOptions(card));this.dropAnchors={};this.dropResult=null;
       e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',card.getAttribute('aria-label')||'Модуль');
       this.scene.controls.enabled=false;
     }catch(error){e.preventDefault();this.adapter.status(error.message);}

@@ -74,9 +74,10 @@ export function secureDoorShelf(s){
  for(const {section,shelf} of selected.matches)if(!['board/confirmat','board/cam_dowel'].includes(rows[section][shelf]))rows[section][shelf]='board/'+(s.drawerFixing??'cam_dowel');
  s.shelfChoices=rows;
 }
+import {kitchenBaskets,basketMidProfiles} from './kitchen-baskets.mjs';
 function legacyProfiles(s){
  const f=s.front;if(!f)return [];
- const profiles=[];
+ const profiles=basketMidProfiles(s);
  if(f.topProfile)profiles.push({article:'118124',left:0,right:s.width,top:s.height,cutTop:s.height,cutBottom:s.height-57,kind:'L'});
  if(f.division?.gola){
   const d=f.division,anchor=anchoredShelf(s);
@@ -102,6 +103,7 @@ function bandLeaves(f,row,swing,a,b,low,high,center){
          {key:key('right'),side:'right',left:center+gap/2,right:b,low,high,row}];
 }
 export function baseWardrobeDoors(s,banks=[]){
+ if(kitchenBaskets[s.kitchenBasket?.article]?.attached)return [];
  const f=s.front;if(!f)return [];
  if(s.dresser)return dresserLeaves(s,sectionSpans(s),banks);
  const divisions=f.division;

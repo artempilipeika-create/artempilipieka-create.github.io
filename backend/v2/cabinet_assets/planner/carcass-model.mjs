@@ -1,3 +1,4 @@
+import {basketLayout} from './kitchen-baskets.mjs';
 import {installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {applyLighting} from './wardrobe-lighting.mjs';
 import {canMachine,checkBackMount,backPanel,backCut,backTrim,backSideTrim,rearClearance} from './panel-machining.mjs';
@@ -240,6 +241,8 @@ export function buildCarcass(input={},options={}){
         door.left+door.width/2-W/2,door.bottom,D/2+(door.faceOffset??18)-thickness/2,'1111');
     }
   }
+  for(const basket of basketLayout(s))if(basket.p.attached)
+    add('basket-face-'+(basket.index+1),'Фасад выдвижной корзины '+(basket.index+1),'front',basket.high-basket.low,W-3,18,0,basket.low,D/2+9,'1111');
   clearProfileShelves(s,parts,legHeight);
   const drawerIssues=[],hingeConflicts=[],hingeLocations=[],pushLocations={};
   if(s.front?.autoHinges||s.front?.hinges){

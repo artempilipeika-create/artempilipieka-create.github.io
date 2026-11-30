@@ -1,3 +1,5 @@
+import {hingeControls} from './wardrobe-hinge-ui.mjs';
+import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
 import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenRails,kitchenPulls,kitchenSpec,kitchenFeet,kitchenFoot,isBase,isVitrine} from './ai-kitchen.mjs';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
@@ -25,9 +27,12 @@ function productCard(url,label){
 }
 const modelFor=id=>kitchenModels.find(m=>m.id===id);
 
+import {kitchenBaskets} from './kitchen-baskets.mjs';
+import {KitchenRowUI} from './kitchen-row.mjs';
+
 export class AIKitchenUI{
  constructor(app){
-  this.app=app;this.filling=new KitchenFillingUI(this);this.events=new AbortController();
+  this.app=app;this.row=new KitchenRowUI(this);this.filling=new KitchenFillingUI(this);this.events=new AbortController();
   this.dialog=el('dialog');this.dialog.id='ai-kitchen-dialog';this.dialog.setAttribute('aria-labelledby','ai-kitchen-name');
   const head=el('header');this.title=el('h2');this.title.id='ai-kitchen-name';
   head.append(this.title,button('Закрыть',()=>this.dialog.close()));
@@ -51,7 +56,7 @@ export class AIKitchenUI{
   const linked=new URLSearchParams(location.search).get('catalog')==='ai';
   const openLinkedCatalogue=()=>{if(linked)app.workspace?.panel('left',true);};
   this.unsubscribe=app.bridge.subscribe(reason=>{
-   if(reason==='before-project'||reason==='project'){this.dialog.close();this.filling.dialog.close();}
+   if(reason==='before-project'||reason==='project'){this.row.dialog.close();this.dialog.close();this.filling.dialog.close();}
    if(reason==='project')queueMicrotask(openLinkedCatalogue);
   });
   document.getElementById('room-setup')?.addEventListener('close',openLinkedCatalogue,{signal:this.events.signal});
@@ -63,7 +68,7 @@ export class AIKitchenUI{
   const group=el('div');group.className='mf3d-module-group';group.dataset.category='ai';group.append(el('h3','Кухонные модули ИИ'));
   for(const m of [...kitchenModels,...fillingCards]){
    const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';b.dataset.tags='ai';b.dataset.category='ai';b.dataset.aiKitchen=m.id;b.dataset.width=String(m.width??600);b.dataset.search=(m.name+' '+m.description+' ИИ').toLowerCase();b.setAttribute('aria-label',m.name);
-   const visual=el('span');visual.className='studio-card-visual';const img=el('img');img.className='studio-preview studio-preview-tripo';img.src=m.id.startsWith('drawers-')?globalThis.MF_CHOICE_CARDS.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):globalThis.MF_CHOICE_CARDS.image(m.photo);img.alt='';img.loading='lazy';visual.append(img);
+   const visual=el('span');visual.className='studio-card-visual';const img=el('img');img.className='studio-preview studio-preview-tripo';img.src=m.id.startsWith('drawers-')?globalThis.MF_CHOICE_CARDS.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):m.id==='base-basket'?'/account/planner/'+kitchenBaskets['114062'].photo:globalThis.MF_CHOICE_CARDS.image(m.photo);img.alt='';img.loading='lazy';visual.append(img);
    const copy=el('span');copy.className='mf3d-module-copy';copy.append(el('strong',m.name),el('span',m.description));b.append(visual,copy);group.append(b);
   }
   const finish=button('Материалы кухни',()=>{
@@ -102,7 +107,7 @@ export class AIKitchenUI{
   this.fixture=this.fixture?structuredClone(this.fixture):null;
   this.stamp=assistantStamp(this.app.adapter);this.showOpen=true;this.tab=tab;
   this.heightScope='one';this.chosenIds=new Set();this.wholeKitchen=wholeKitchen;this.changedRoles=new Set();this.partKey=null;
-  this.hingeDetails.open=false;this.handlesOpen=false;this.explicitOrientation=false;
+  this.hingeSide=this.fields.swing==='right'?'right':'left';this.hingeDetails.open=false;this.handlesOpen=false;this.explicitOrientation=false;
   this.handleFamily=this.fields.handle==='118124'?'gola':kitchenPulls.find(([id])=>id===this.fields.handle)?.[1].family??(isVitrine(id)?'gola':'rail');
   if(this.handleFamily.startsWith('inset'))this.handleFamily='inset';
   this.handlePitch=kitchenRails.find(([article])=>article===this.fields.handle)?.[1].pitch??'all';
@@ -116,11 +121,11 @@ export class AIKitchenUI{
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
  }
  render(){
-  const f=this.fields,base=isBase(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink';
+  const f=this.fields,base=isBase(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink',basket=kitchenBaskets[f.basketArticle];
   this.dialog.dataset.section=this.tab;
   this.form.replaceChildren();
   for(const b of this.tabs.children){
-   if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':'Полки';
+   if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':basket?'Корзины':'Полки';
    if(b.dataset.tab===this.tab)b.setAttribute('aria-current','step');
    else b.removeAttribute('aria-current');
   }
@@ -136,7 +141,8 @@ export class AIKitchenUI{
    s.onchange=()=>{change(s.value);this.render();};return s;
   };
   if(this.tab==='size'){
-   number('width','Ширина корпуса, мм',f.width,200,1200,v=>f.width=v);
+   if(basket)grid.append(el('p','Ширина '+f.width+' мм по корзине '+basket.article));
+   else number('width','Ширина корпуса, мм',f.width,200,1200,v=>f.width=v);
    number('depth','Глубина боковины, мм',f.depth,200,1200,v=>f.depth=v);
    if(base){
     const h=kitchenFoot(f.feet).height;
@@ -157,7 +163,7 @@ export class AIKitchenUI{
     number('height','Высота корпуса, мм',f.height,200,2400,v=>f.height=v);
     number('elevation','Низ от пола, мм',f.elevation,0,4800,v=>f.elevation=v);
    }
-   select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],['pair','Две двери']],v=>f.swing=v);
+   if(!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],['pair','Две двери']],v=>f.swing=v);
   }
   if(this.tab==='body'){
    if(sink)grid.append(el('p','За мойкой оставлен открытый проём для подвода воды и слива.'));
@@ -175,7 +181,20 @@ export class AIKitchenUI{
     }
    }
   }
-  if(this.tab==='inside'&&!sink){
+  if(this.tab==='inside'&&basket){
+   const list=el('div');list.className='ai-hinge-grid';
+   for(const p of Object.values(kitchenBaskets)){
+    const label=p.series+' '+p.width+' · '+p.article+' · '+(p.attached?'с фасадом':'за распашной дверью');
+    const card=button('',()=>{f.basketArticle=p.article;f.width=p.width;if(p.attached&&!['rail','monblan'].includes(kitchenPulls.find(([id])=>id===f.handle)?.[1]?.family)&&f.handle!=='79080')f.handle='118124';this.render();});
+    card.setAttribute('aria-pressed',String(p===basket));card.append(productCard('/account/planner/'+p.photo,label));list.append(card);
+   }
+   this.form.append(list);select('basketCount','Количество корзин',f.basketCount,[1,2,3].map(n=>[n,n]),v=>f.basketCount=Number(v));
+   grid.append(el('p','Полезная глубина от '+basket.depth+' мм · высота проёма от '+basket.height+' мм.'));
+   if(!basket.attached)grid.append(el('p','Корзины выдвигаются за открытой дверью. При подборе петель проверьте выход фасада из проёма.'));
+   this.form.append(el('small','Исходный фрагмент для БАЗИС · '+basket.file));
+   const supplier=el('a','Карточка '+basket.series+' '+basket.article+' у поставщика');supplier.href=basket.url;supplier.target='_blank';supplier.rel='noopener';this.form.append(supplier);
+  }
+  if(this.tab==='inside'&&!sink&&!basket){
    const count=select('shelves','Количество полок',f.shelves,[0,1,2,3].map(n=>[n,n]),v=>f.shelves=Number(v));
    kitchenPictureChoices(grid,count,value=>'ai-'+f.id+'-shelves-'+value);
    select('fixingScope','Где изменить крепление ЛДСП',this.fixingScope,[['one','Отдельная полка'],['cabinet','Все полки этого шкафа'],['project','Все шкафы ИИ в проекте']],v=>{this.fixingScope=v;this.projectFixing=null;});
@@ -219,18 +238,36 @@ export class AIKitchenUI{
      }group.append(list);this.form.append(group);
     }
    }
-   this.choices.replaceChildren();
-   for(const p of kitchenHinges(f.id)){const b=button('',()=>{f.hinge=p.article;this.draw();});b.dataset.hingeArticle=p.article;b.append(hingePhotoCard(p.article));this.choices.append(b);}
-   this.form.append(this.hingeDetails);
+   if(glass){
+    const sides=f.swing==='pair'?['left','right']:[f.swing];
+    if(!sides.includes(this.hingeSide))this.hingeSide=sides[0];
+    const key='door-'+this.hingeSide;
+    f.hingeSettings??={};
+    for(const side of sides)f.hingeSettings['door-'+side]??={article:f.hinge};
+    const front={swing:f.swing,hinges:f.hingeSettings};
+    if(sides.length>1)select('hinge-side','Створка витрины',this.hingeSide,[['left','Левая'],['right','Правая']],v=>this.hingeSide=v);
+    const editor={fields:{front},changed:()=>this.render(),select:(parent,label,options,value,apply)=>{
+     const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);
+     for(const [id,title] of options)input.add(new Option(title,id));
+     input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;
+    }};
+    const leaf={key,height:f.height},clear=()=>{f.handle='none';};
+    pushControls(editor,this.form,leaf,clear);
+    hingeControls(editor,this.form,{sections:1,depth:f.depth,thickness:18},leaf,clear);
+   }else if(!basket?.attached){
+    this.choices.replaceChildren();
+    for(const p of kitchenHinges(f.id)){const b=button('',()=>{f.hinge=p.article;this.draw();});b.dataset.hingeArticle=p.article;b.append(hingePhotoCard(p.article));this.choices.append(b);}
+    this.form.append(this.hingeDetails);
+   }
    const handles=button('Ручки на фасаде',()=>this.switchTab('handles'));handles.className='ai-handles-link';this.form.append(handles);
   }
   if(this.tab==='handles'){
    if(glass)grid.append(el('p','Витрина Z1 открывается за алюминиевую рамку.'));
    if(!glass||base){
-    const families=[...(!glass?[['rail','Рейлинговые AKS'],['monblan','Торцевые MONBLAN'],['inset','Врезные AKS L и C']]:[]),...(base?[['gola','Профиль Gola']]:[])];
+    const families=[...(!glass?[['rail','Рейлинговые AKS'],['monblan','Торцевые MONBLAN'],...(!basket?.attached?[['inset','Врезные AKS L и C']]:[])]:[]),...(base?[['gola','Профиль Gola']]:[])];
     select('handleFamily','Тип ручки',this.handleFamily,families,v=>this.handleFamily=v);
     const family=this.handleFamily;
-    if(family!=='gola')select('orientation','Положение ручки',f.orientation,[['vertical','Вертикально'],['horizontal','Горизонтально']],v=>{f.orientation=v;this.explicitOrientation=true;});
+    if(family!=='gola'&&!basket?.attached)select('orientation','Положение ручки',f.orientation,[['vertical','Вертикально'],['horizontal','Горизонтально']],v=>{f.orientation=v;this.explicitOrientation=true;});
     if(family==='rail'){
      const pitches=[...new Set(kitchenRails.map(([,p])=>p.pitch))];
      select('handlePitch','Межосевое расстояние',this.handlePitch,[['all','Все размеры'],...pitches.map(p=>[p,p+' мм'])],v=>this.handlePitch=v==='all'?v:Number(v));
@@ -247,16 +284,18 @@ export class AIKitchenUI{
      const b=button('',()=>{
       const old=kitchenPulls.find(([id])=>id===f.handle)?.[1];
       f.handle=article;
+      if(family==='gola'&&f.hingeSettings)for(const h of Object.values(f.hingeSettings))if(h.push){delete h.push;h.article='71B950A';delete h.plate;}
+
       if((family==='monblan'||family==='inset')&&!old&&!this.explicitOrientation){f.orientation='horizontal';this.render();}
       else this.draw();
      });
      b.dataset.railArticle=article;
      const label=family==='rail'?'AKS '+article+' · '+p.pitch+' мм · '+p.finish:family==='monblan'?'MONBLAN '+article+' · длина '+p.length+' мм':
       family==='inset'?'AKS '+article+' · профиль '+(p.family==='insetL'?'L':'C'):'Gola L · 118124 · по ширине корпуса';
-     b.append(productCard('/account/planner/door-photos/'+photo.file,label+(photo.shared_image_articles?.length>1?' · фото серии':'')));
+     if(photo)b.append(productCard('/account/planner/door-photos/'+photo.file,label+(photo.shared_image_articles?.length>1?' · фото серии':'')));else b.textContent=label;
      cards.append(b);
     }
-    group.append(title,current,none,cards);this.form.append(group);
+    group.append(title,current);if(!basket?.attached)group.append(none);group.append(cards);this.form.append(group);
    }
   }
   if(this.tab==='light'){
@@ -355,10 +394,10 @@ export class AIKitchenUI{
   }
   if(base)this.fitted.append(productCard(fittingPhotoUrl(f.feet),kitchenFoot(f.feet).height+' мм · '+f.feet));
   if(f.light!=='off'||f.workLight){const p=hardwareArtwork(null,'vitrine','light_system',f.lightSystem);if(p)this.fitted.append(productCard(p.src,p.article+' · '+(f.lightSystem==='aq-4x8'?'AQ LED-LINE':'LIRA-1707')));}
-  this.hingeSummary.textContent='Петли · '+f.hinge;
+  this.hingeSummary.textContent='Петли · '+(f.hingeSettings?.['door-'+this.hingeSide]?.article??f.hinge);
   const current=this.form.querySelector('[data-selected-handle]');
   if(current)current.textContent=f.handle==='none'?'Фасад без ручки':f.handle==='118124'?'На корпусе · Gola L · 118124':'На фасаде · '+(kitchenPulls.some(([id,p])=>id===f.handle&&p.family==='monblan')?'MONBLAN ':'AKS ')+f.handle;
-  for(const b of this.form.querySelectorAll('[data-foot],[data-rail-article],[data-hinge-article]'))b.setAttribute('aria-pressed',String(b.dataset.foot===f.feet||b.dataset.railArticle===f.handle||b.dataset.hingeArticle===f.hinge));
+  for(const b of this.form.querySelectorAll(isVitrine(f.id)?'[data-foot],[data-rail-article]':'[data-foot],[data-rail-article],[data-hinge-article]'))b.setAttribute('aria-pressed',String(b.dataset.foot===f.feet||b.dataset.railArticle===f.handle||b.dataset.hingeArticle===f.hinge));
   const open=this.tab==='handles'?this.handlesOpen:this.showOpen;
   this.view.textContent=open?'Закрыть двери':'Открыть двери';this.saveButton.disabled=true;
   try{
@@ -381,5 +420,5 @@ export class AIKitchenUI{
    if(gid){this.dialog.close();this.app.scene.cabinetSelection=gid;this.app.sync();a.status('Изменения применены.');}
   }catch(error){this.status.textContent=error.message;}
  }
- dispose(){this.filling.dispose();this.events.abort();this.unsubscribe?.();this.preview.dispose();this.dialog.remove();}
+ dispose(){this.row.dispose();this.filling.dispose();this.events.abort();this.unsubscribe?.();this.preview.dispose();this.dialog.remove();}
 }
