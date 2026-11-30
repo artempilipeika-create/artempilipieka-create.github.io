@@ -37,3 +37,19 @@ test('return depth selects a measured insert and preserves cabinet depth and nat
   assert.equal(resized.depth,325);assert.equal(resized.bazis_file,next.source_file);
  }
 });
+
+test('selected Blum cup, arm and plate stay on their respective sides in all eighteen upper Z1 sources',()=>{
+ const factory=new MeshFactory({template,material:()=>null,room:{width:4200,height:2700,depth:3200}},()=>{});
+ for(const v of U.variants.filter(x=>x.family.startsWith('vitrine'))){
+  const it={...item(v),doors_open:true,kitchenVitrineHinge:{article:'71B950A',plate:'173H7100'}};
+  const group=factory.build(it),cups=[],plates=[];
+  group.traverse(mesh=>{
+   if(mesh.userData.hingePart==='cup'){assert.equal(mesh.userData.article,'71B950A');cups.push(mesh);}
+   if(mesh.userData.hingePart==='plate'){assert.equal(mesh.userData.article,'173H7100');plates.push(mesh);}
+  });
+  assert.equal(plates.length,2*v.door_count);assert.equal(cups.length,plates.length);
+  assert.ok(cups.every(m=>m.parent.userData.role==='door-pivot'));assert.ok(plates.every(m=>m.parent===group));
+  factory.release(group);
+ }
+ factory.dispose();
+});

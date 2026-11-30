@@ -9,6 +9,7 @@ import {groovedBoxes} from './wardrobe-edge-pulls.mjs';
 import {addFacadePull,buildDoorHardware,shapedProfilePanel} from './wardrobe-door-mesh.mjs';
 import {doorHandle,panelProfiles,boardProfileCuts,horizontalProfileCuts} from './wardrobe-door-hardware.mjs';
 import {panelFittings} from './wardrobe-fittings.mjs';
+import z1Anchors from './kitchen-vitrine-anchors.json' with {type:'json'};
 import {nativePullPose} from './kitchen-openings.mjs';
 import {buildBasketMeshes} from './kitchen-basket-mesh.mjs';
 import {buildFittingMeshes} from './wardrobe-fitting-mesh.mjs';
@@ -282,6 +283,15 @@ export class MeshFactory{
       new THREE.CylinderGeometry(.017,.017,pad*S,10).translate(0,(-height+pad)*S/2,0)
     ]));const m=this.mesh(group,'handle',g,key,x,height/2,z,null,ghost);m.userData.visualOnly=true;m.userData.role='leg';
   }
+  selectedZ1Hinge(group,pivot,it,side,x,y,z,index,ghost){
+    const setting=it.kitchenVitrineHinge,fit=hingeCatalogue[setting.article],sign=side==='left'?1:-1;
+    for(const [piece,source] of [['body',fit.mesh],['cup',fit.mesh],['plate',setting.plate]]){
+      const onDoor=piece==='cup',parent=onDoor?pivot:group,key='hinge:'+source+':'+sign+':'+piece;
+      const geometry=this.acquire(key,()=>hingeGeometry(source,sign,piece));
+      const mesh=this.mesh(parent,fit.finish==='ONS'?'frame':'shelfSupport',geometry,key,x-(onDoor?pivot.position.x/S:0),y,z-(onDoor?pivot.position.z/S:0),null,ghost);
+      Object.assign(mesh.userData,{article:piece==='plate'?setting.plate:fit.sku,hingePart:piece,hingeSide:side,hingeIndex:index,frontAccessory:onDoor});
+    }
+  }
   vitrineHinges(group,pivot,it,side,ghost){
     // Visual CLIP top narrow-frame fittings, not drilling or manufacturer CAD.
     // Insertion heights are measured independently in the L/P FR3D donors.
@@ -302,6 +312,9 @@ export class MeshFactory{
       // Source-specific stretch planes: corrected AQ Y1720, LIRA Y1700, others Y1770.
       const stretchY=globalThis.MF_VITRINE.info(it)?.global_elastic_planes?.find(p=>p.Axis===1)?.Pos??1770;
       const y=sourceY+(sourceY>stretchY?it.height-2000:0);
+      if(it.kitchenVitrineHinge){
+        this.selectedZ1Hinge(group,pivot,it,side,left?18-W/2:W/2-20,y,frontZ+2,index,ghost);return;
+      }
       const mount=add(group,'vitrine-hinge:mount',()=>combine([
         panelGeometry(3,20,50,.6).translate(1.5*S,0,-36*S),
         panelGeometry(8,13,28,1).translate(7*S,0,-32*S),
@@ -821,6 +834,14 @@ export class MeshFactory{
           mesh=this.mesh(pivot,'frame',geo,key,c.x-p.x,c.y,c.z-p.z,null,ghost);mesh.userData.visualOnly=true;
         }else mesh=this.box(pivot,part.optical_material||'front',d.x,d.y,d.z,c.x-p.x,c.y,c.z-p.z,part.material.variant_id,ghost);
         Object.assign(mesh.userData,{part,frontAccessory:true,facade:f,productionPart:'front'});
+      }
+      if(it.kitchenVitrineHinge&&z1Anchors[v.id]){
+        const [width,height,depth]=v.native_frame.size;
+        z1Anchors[v.id].filter(([x])=>(x<width/2?'left':'right')===f.side).forEach(([x,y,z],index)=>{
+          const atX=x+(x>width/2?it.width-width:0)-it.width/2;
+          const atY=y+(y>height/2?it.height-height:0),atZ=z+it.depth-(depth-3)-3-it.depth/2;
+          this.selectedZ1Hinge(group,pivot,it,f.side,atX,atY,atZ,index,ghost);
+        });
       }
       if(it.handles==='handles'&&v.family==='corner')this.handle(pivot,80,f.cx+(f.side==='left'?1:-1)*(f.w/2-50)-p.x,f.cy-f.h/2+50,f.z+9-p.z,false,ghost);
     });
