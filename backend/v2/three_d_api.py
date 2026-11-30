@@ -277,7 +277,8 @@ class FurnitureItem(StrictModel):
             raise ValueError('Для фасада шуфляды допустима точность до 0,001 мм.')
         door=bool(self.blank_axis=='front' and group and group.spec.front and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key))
         basket_face=bool(self.blank_axis=='front' and group and group.spec.kitchenBasket and re.fullmatch(r'basket-face-[1-3]',key))
-        if (door or basket_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
+        workshop_face=bool(group and group.spec.workshop and self.blank_axis=='front' and key in ('dishwasher-face','fridge-lower','fridge-upper','corner-blind','corner-filler'))
+        if (door or basket_face or workshop_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
         post=bool(self.blank_axis=='side' and group and re.fullmatch(r'niche-\d+-\d+-divider',key))
         flush=bool(self.blank_binding and self.blank_binding.gola_flush)
         if flush and (not key.startswith('shelf-') or not (individual or group.spec.front and (group.spec.front.topProfile or group.spec.front.division and group.spec.front.division.gola))):
@@ -285,7 +286,7 @@ class FurnitureItem(StrictModel):
         if post and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров стойки 0,5 мм.')
         if hdf and any(v*2%1 for v in vertical):
             raise ValueError('Шаг размеров задней стенки 0,5 мм.')
-        if not fitted and not door and not basket_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)%1 or ((self.elevation_mm or 0)*2)%1):
+        if not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)%1 or ((self.elevation_mm or 0)*2)%1):
             raise ValueError('Проверьте точность размеров детали.')
         if self.upper_mount_offset_mm is not None and self.module_type!='wall_cabinet':
             raise ValueError('Отметка навески относится к верхнему шкафу.')
@@ -358,7 +359,7 @@ class FurnitureItem(StrictModel):
             cap_upright=group and group.spec.surround and group.spec.surround.cap and key=='trim-cap-upright' and self.blank_axis=='back'
             if w<40 and not cap_upright:
                 raise ValueError('Ширина заготовки от 40 мм.')
-            if l<100 and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            if l<100 and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
             if w>1200 and self.blank_axis!='back':
@@ -376,7 +377,7 @@ class FurnitureItem(StrictModel):
             if self.body_height not in (None,self.height):
                 raise ValueError('Высота заготовки должна соответствовать её геометрии')
             if f:=self.worktop_fixture:
-                if not group or group.spec.kitchenModel!='base-sink' or key!='bottom' or f.kind!='sink' or abs(f.offset_x)+f.width/2>self.width/2 or f.front_offset+f.depth>580:
+                if not group or (group.spec.kitchenModel,f.kind) not in (('base-sink','sink'),('base-corner','sink'),('base-oven','hob'),('base-drawer-unit','hob')) or key!='bottom' or abs(f.offset_x)+f.width/2>self.width/2 or f.front_offset+f.depth>580:
                     raise ValueError('Проверьте мойку и её положение на столешнице.')
             if self.shelves or self.drawers or self.plinthMaterialId:
                 raise ValueError('У отдельной детали нет корпусного наполнения')
@@ -739,7 +740,7 @@ class Scene(StrictModel):
     room: Room=Field(default_factory=Room)
     displaySettings: DisplaySettings=Field(default_factory=DisplaySettings)
     materialIdentities: dict[UUID,MaterialIdentity]=Field(default_factory=dict,max_length=500)
-    items: list[FurnitureItem]=Field(default_factory=list,max_length=100)
+    items: list[FurnitureItem]=Field(default_factory=list,max_length=400)
     selected_item_id: str|None=Field(default=None,max_length=80)
     production_note: str=Field(default='',max_length=2500)
     countertopSettings: CountertopSettings=Field(default_factory=CountertopSettings)
@@ -753,6 +754,10 @@ class Scene(StrictModel):
 
     @model_validator(mode='after')
     def wall_finish_placement(self):
+        if len(self.items)>100:
+            cabinets={it.assistant_carcass.group_id for it in self.items if it.assistant_carcass and it.assistant_carcass.spec.kitchenModel}
+            singles=sum(1 for it in self.items if not (it.assistant_carcass and it.assistant_carcass.spec.kitchenModel))
+            if singles+len(cabinets)>100:raise ValueError('В одном проекте поддерживается до 100 модулей.')
         from .blank_bindings import validate_bindings
         validate_bindings(self.items)
         _validate_trim_facade_levels(self.items)

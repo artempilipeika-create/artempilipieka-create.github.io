@@ -17,7 +17,7 @@ const ranges=(v,min,max,label)=>{if(!Number.isInteger(v)||v<min||v>max)throw Err
 export function surroundLayout(s,facades){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
  const upperDepth=a.upper?.frame?frameDepth+2:20;
- const lower=frontProjection(s),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
+ const lower=Math.max(frontProjection(s),s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
  let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+lower,height=upperTop+(a.cap?.height??0);
  const sides={},span=side=>a[side]?.kind==='end'?18:a[side]?.width??0;
  const over=a.cap?.fit==='over',capX=over?(span('right')-span('left'))/2:0;

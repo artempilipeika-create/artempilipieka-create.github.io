@@ -23,7 +23,7 @@ function assemble(adapter,id,fields,action='create'){
  return plan.items;
 }
 test('each kitchen cabinet supports zero to three removable shelves with the correct material and fittings',()=>{
- for(const model of kitchenModels.filter(m=>m.id!=='base-basket'))for(let shelves=0;shelves<=(model.id==='base-sink'?0:3);shelves++){
+ for(const model of kitchenModels.filter(m=>!m.defaultWidth&&m.id!=='base-basket'))for(let shelves=0;shelves<=(model.id==='base-sink'?0:3);shelves++){
   const fields={...kitchenFields(model.id),shelves,swing:'pair',width:800};
   const spec=kitchenSpec(fields),built=buildCarcass(spec,{idPrefix:'cabinet'});
   const boards=built.items.filter(it=>it.item_id.includes(':shelf-'));
@@ -35,7 +35,7 @@ test('each kitchen cabinet supports zero to three removable shelves with the cor
  }
 });
 test('door compatibility, handedness and hinge SKU survive a round trip',()=>{
- for(const m of kitchenModels.filter(m=>m.id!=='base-basket'))for(const hinge of kitchenHinges(m.id)){
+ for(const m of kitchenModels.filter(m=>!m.defaultWidth&&m.id!=='base-basket'))for(const hinge of kitchenHinges(m.id)){
   const f={...kitchenFields(m.id),swing:'right',hinge:hinge.article};
   const s=kitchenSpec(f),built=buildCarcass(s,{idPrefix:'model'});
   assert.equal(s.front.hinges['door-right'].article,hinge.article);
@@ -258,5 +258,45 @@ test('kitchen rows place grouped cabinets on each wall and count upper and lower
   assert.equal(row.members.length,2);assert.equal(row.remaining,initial-1200);
   assert.equal(kitchenRowSpace(a.items,a.room,wall,'wall').members.length,0);
   assert.throws(()=>nextKitchenPosition(row,row.remaining+1,b.depth,50),/не помещается/);
+ }
+});
+
+import {workshopModels} from '../../backend/v2/cabinet_assets/planner/kitchen-workshop.mjs';
+import {applyKitchenLayout,kitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
+import {kitchenRowSpace as rowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
+
+test('original workshop cabinets rebuild from boards, with a mirrored blind and fixed appliance openings',()=>{
+ for(const m of workshopModels){
+  const a=project(),f=standardFields(a,m.id),id=saveKitchen(a,{fields:f});
+  const c=selectedCarcass(a);assert.ok(c);assert.equal(c.metadata.group_id,id);
+  assert.ok(c.items.every(it=>it.module_type==='blank'&&!it.bazis_id));
+  assert.equal(kitchenSpec(kitchenFields(m.id,c.metadata.spec)).kitchenModel,m.id);
+  if(m.id==='base-dishwasher')assert.deepEqual(c.items.map(p=>p.item_id.slice(id.length+1)).sort(),['dishwasher-face','plinth']);
+  if(m.id==='base-oven'){
+   const platform=c.items.find(it=>it.item_id.endsWith(':oven-support'));
+   assert.equal(f.height+100-platform.elevation_mm-platform.height,595);
+   assert.ok(c.items.some(it=>it.item_id.endsWith(':drawer-0-0-bottom')));
+  }
+  if(m.id==='tall-appliance'){
+   const shelf=name=>c.items.find(it=>it.item_id.endsWith(':'+name)).elevation_mm;
+   assert.equal(shelf('micro-support')-shelf('oven-support')-18,595);
+   assert.equal(shelf('appliance-cap')-shelf('micro-support')-18,380);
+  }
+  if(m.id==='base-corner'||m.id==='wall-corner'){
+   const left=buildCarcass(kitchenSpec({...f,swing:'left'})),right=buildCarcass(kitchenSpec({...f,swing:'right'}));
+   for(const key of ['corner-blind','corner-filler','corner-return'])assert.equal(left.parts.find(p=>p.key===key).item.x,-right.parts.find(p=>p.key===key).item.x);
+  }
+ }
+});
+test('ready kitchens use original groups, fit the chosen length and reserve the tall cabinet and hood openings',()=>{
+ const plans=kitchenLayouts(3000);assert.equal(plans.length,3);
+ for(const plan of plans){
+  const a=project();assert.equal(plan.lower.reduce((sum,c)=>sum+c.width,plan.left+plan.right),3000);
+  applyKitchenLayout(a,rowSpace(a.items,a.room,'B','base'),plan);
+  assert.ok(a.items.every(it=>it.assistant_carcass?.spec.kitchenModel&&!it.bazis_id));
+  const counters=kitchenRuns(a.items,a.room);assert.equal(counters.length,1);
+  assert.equal(counters[0].countertopActualLengthMm,3000-plan.left-plan.right-(plan.lower.find(m=>m.tall)?.width??0));
+  for(const [i,m] of plan.lower.entries())assert.equal(Boolean(plan.upper[i]),!m.hob&&!m.tall);
+  const before=JSON.stringify(a.items);assert.throws(()=>applyKitchenLayout(a,rowSpace(a.items,a.room,'B','base'),plan));assert.equal(JSON.stringify(a.items),before);
  }
 });

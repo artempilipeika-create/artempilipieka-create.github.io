@@ -169,20 +169,27 @@ def hardware_for(it):
     if spec.get('kitchenStandard')==2:
         if key=='top' and spec.get('kitchenModel','').startswith('wall-'):
             rows=[*rows,_row('Навес простой, белый',2,'pcs','13198'),_row('Шуруп 3×30 мм, Zn',4)]
-        if key=='rail-front' and spec.get('kitchenModel')=='base-sink':
+        if key in ('corner-batten-lower','corner-batten-upper'):
+            rows=[*rows,_row('Шуруп 4×30 мм · глухой фасад и бленда',3)]
+        if key=='rail-front' and (spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')):
             rows=[*rows,_row('Уголок №1 (литой)',4),_row('Шуруп 3,5×16 мм, Zn · уголки',8)]
-    profile_carrier='bottom' if (spec.get('kitchenModel') or '').startswith('base-') else 'top'
+    profile_carrier='dishwasher-face' if spec.get('kitchenModel')=='base-dishwasher' else 'bottom' if (spec.get('kitchenModel') or '').startswith('base-') else 'top'
     if key==profile_carrier and (it.get('blank_gola_runs') or front.get('topProfile') or (front.get('division') or {}).get('gola')):
         width=spec['width']; split=front.get('division') or {};scope=split.get('scope','all')
         widths=spec.get('dividerPositions') or [(width-3*spec['thickness']+1)//2]
         half=widths[0]+1.5*spec['thickness'] if spec.get('sections')==2 else width/2
         spans=[('118124','L',width)] if front.get('topProfile') else []
+        own=spec.get('workshop') or {}
+        if front.get('topProfile') and spec.get('kitchenModel') in ('tall-appliance','base-drawer-unit') and (own.get('drawers') or 0)>1:
+            spans.extend([('118129','S (C)',width)]*(own['drawers']-1))
         if split.get('gola'):spans.append(('118129','S (C)',width if scope=='all' else half if scope=='left' else width-half))
         if it.get('blank_gola_runs'):
             spans=[(r['article'],'L' if r['article']=='118124' else 'S (C)',r['length_mm']) for r in it['blank_gola_runs']]
         rows=list(rows)
         for article,label,span in spans:
             rows.extend([_row('Профиль Gola '+label+' · '+format(span,'g')+' мм',span/1000,'m',article),_row('Крепление профиля Gola · уголок с винтами',2,'pcs','118236'),_row('Саморез универсальный 4×16 мм для уголка Gola',4,'pcs','36936')])
+    if key in ('dishwasher-face','fridge-lower','fridge-upper') and (spec.get('workshop') or {}).get('pull'):
+        rows=[*rows,_facade_handle_row({'article':spec['workshop']['pull']},it)]
     if basket:=spec.get('kitchenBasket'):
         sku=basket['article']
         if key=='bottom':
@@ -413,7 +420,9 @@ def _panel_hardware(it):
         if pairs:rows.extend([_row('Эксцентриковая стяжка для плиты 18 мм',2*pairs),_row('Шкант деревянный 8×35',2*pairs,'pcs','39319')])
         return rows,None
     meta=it.get('assistant_carcass') or {}
-    if (meta.get('spec') or {}).get('kitchenModel')=='base-sink' and it.get('item_id','').removeprefix(meta['group_id']+':') in ('rail-front','rail-rear','rail-rear-lower'):
+    spec=meta.get('spec') or {}
+    sink_cabinet=spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')
+    if sink_cabinet and it.get('item_id','').removeprefix(meta['group_id']+':') in ('rail-front','rail-rear','rail-rear-lower'):
         return [_row('Конфирмат 7×50',2)],None
     binding=it.get('blank_binding')
     if it.get('module_type')=='blank' and it.get('blank_axis')=='horizontal' and (binding or (it.get('assistant_carcass') or {}).get('spec',{}).get(it.get('item_id','').rsplit(':',1)[-1]+'Fit')=='overlay'):
@@ -425,7 +434,7 @@ def _panel_hardware(it):
         article = shelf.partition('/')[2]
         metadata = it.get('assistant_carcass') or {}
         cabinet_spec = metadata.get('spec') or {}
-        joint_key = 'top' if cabinet_spec.get('kitchenModel') in ('base-basket','base-swing','base-vitrine') and key in ('rail-front','rail-rear') else key
+        joint_key = 'top' if cabinet_spec.get('kitchenModel') in ('base-basket','base-swing','base-vitrine','base-drawer-unit','base-corner') and key in ('rail-front','rail-rear') else key
         scheme = article if shelf else (cabinet_spec.get('joints') or {}).get(joint_key)
         if scheme == 'cam_dowel':
             return [_row('Эксцентриковая стяжка для плиты 18 мм',4),_row('Шкант деревянный 8×35',4,'pcs','39319')],None

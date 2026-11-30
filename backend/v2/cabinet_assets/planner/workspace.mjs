@@ -65,11 +65,12 @@ export class PlannerWorkspace {
     on(this.root,'pointerup',e=>{
       const start=this.pickStart;this.pickStart=null;
       if(!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5)return;
-      if(this.isClient()){const hit=this.app.scene.pick(e.clientX,e.clientY);if(hit?.id)this.app.adapter.select(hit.id);return;}
       const hit=this.app.scene.pick(e.clientX,e.clientY);
       queueMicrotask(()=>{
-        if(this.isClient()||!hit?.id)return;
-        if(this.app.adapter.selected?.item_id===hit.id&&(this.app.adapter.selected.assistant_carcass?.spec.kitchenModel||this.app.adapter.selected.kitchenFilling)){this.app.aiKitchen?.edit();return;}
+        if(!hit?.id)return;
+        const picked=this.app.adapter.items.find(it=>it.item_id===hit.id);
+        if(picked?.assistant_carcass?.spec.kitchenModel||picked?.kitchenFilling){this.app.adapter.select(hit.id);this.app.scene.cabinetSelection=picked.assistant_carcass?.group_id??null;this.app.aiKitchen?.edit();return;}
+        if(this.isClient()){this.app.adapter.select(hit.id);return;}
         if(innerWidth>=1100&&!this.manualInspectorClosed&&this.app.adapter.selected)this.panel('right',true);
       });
     },{capture:true});

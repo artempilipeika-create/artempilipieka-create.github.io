@@ -6,10 +6,11 @@ import {StateAdapter} from './state-adapter.mjs';
 import {assemblyRearGap,dimensionPatch,kitchenSettings,rotateXZ} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
+import {isTall} from './kitchen-workshop.mjs';
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
- if(key==='back')return 'back';
+ if(key==='back'||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
  return item.blank_axis==='front'?'front':'body';
 }
@@ -37,8 +38,9 @@ export function kitchenMaterials(current){
 export function lowerMembers(items){
  return items.flatMap(it=>{
   const m=it.assistant_carcass;
-  if(m?!isBase(m.spec.kitchenModel)||it.item_id!==m.group_id+':bottom':!kitchenSettings(it))return [];
+  if(m?!isBase(m.spec.kitchenModel)||it.item_id!==m.group_id+(m.spec.kitchenModel==='base-dishwasher'?':dishwasher-face':':bottom'):!kitchenSettings(it))return [];
   const rot=it.rotation??0,p=rotateXZ(it.x,it.z,-rot);
+  if(m?.spec.kitchenModel==='base-dishwasher'){const s=m.spec;return [{id:m.group_id,itemId:it.item_id,name:m.name,rotation:rot,back:p.z-it.depth/2-s.depth-assemblyRearGap(s,18,it.countertopDepthMm),lo:p.x-s.width/2,hi:p.x+s.width/2,height:s.height+kitchenFoot(s.feet.article).height,topThickness:38}];}
   return [{id:m?.group_id??it.item_id,itemId:it.item_id,name:m?.name??it.name,rotation:rot,
    back:m?p.z+it.depth/2-m.spec.depth-assemblyRearGap(m.spec,surroundLayout(m.spec).maxZ-m.spec.depth/2,it.countertopDepthMm):p.z-it.depth/2-kitchenSettings(it).rearServiceGapMm,lo:p.x-it.width/2,hi:p.x+it.width/2,
    height:m?m.spec.height+kitchenFoot(m.spec.feet.article).height:it.height,topThickness:m?38:kitchenSettings(it).countertopThicknessMm}];
@@ -56,7 +58,9 @@ export function standardFields(adapter,id){
  const active=adapter.selected?.assistant_carcass?.group_id??adapter.selected?.item_id;
  const datum=(members.find(x=>x.id===active)??members.at(-1))?.height??820;
  if(isBase(id)){f.height=datum-kitchenFoot(f.feet).height;f.handle='118124';}
- else f.elevation=datum+38+600;
+ else if(!isTall(id))f.elevation=datum+38+600;
+ if(id==='tall-appliance')f.handle='118124';
+ if(['tall-open','tall-fridge'].includes(id))f.handle='none';
  f.materials=kitchenMaterials(null);
  const recent=adapter.items.findLast(it=>it.assistant_carcass?.spec.kitchenMaterials)?.assistant_carcass.spec.kitchenMaterials;
  if(recent)Object.assign(f.materials,{body:recent.body,front:recent.front});
@@ -86,8 +90,9 @@ export function saveKitchen(adapter,{fields,current=null,heightIds=[],materialRo
     const previous=target?.items.find(p=>p.item_id===it.item_id);
     if(previous&&!target.metadata.spec.kitchenMaterials?.parts?.[key])it.body_variant_id=previous.body_variant_id;
    }
-   if(spec.kitchenModel==='base-sink'&&key==='bottom'){
-    const sink=fit===undefined?(!update?defaultFixture('sink'):it.worktop_fixture):fit;
+   if(key==='bottom'&&(['base-sink','base-oven','base-drawer-unit'].includes(spec.kitchenModel)||spec.kitchenModel==='base-corner'&&spec.workshop?.sink)){
+    const kind=spec.kitchenModel==='base-oven'?'hob':spec.kitchenModel==='base-drawer-unit'?null:'sink';
+    const sink=fit===undefined?(!update&&kind?defaultFixture(kind):it.worktop_fixture):fit;
     if(sink)it.worktop_fixture={...sink};else delete it.worktop_fixture;
    }
   }

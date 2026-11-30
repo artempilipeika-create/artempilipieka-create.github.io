@@ -23,7 +23,7 @@ def carries_worktop(item):
     assembly = item.get('assistant_carcass') or {}
     model = (assembly.get('spec') or {}).get('kitchenModel') or ''
     return (item.get('module_type') == 'blank' and model.startswith('base-')
-            and item.get('item_id') == str(assembly.get('group_id')) + ':bottom')
+            and item.get('item_id') == str(assembly.get('group_id')) + (':dishwasher-face' if model=='base-dishwasher' else ':bottom'))
 
 
 def with_default_worktops(scene):

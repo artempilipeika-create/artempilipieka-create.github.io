@@ -2,6 +2,7 @@ import {previewVariant} from './execution-options.mjs';
 import {alignKitchenChange} from './furniture-core.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
+import {productSelect} from './kitchen-pickers.mjs';
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 
 export function lowerExecution(it){
@@ -67,7 +68,9 @@ export class KitchenExecutionUI{
   for(const h of Object.values(hingeCatalogue).filter(h=>h.frame==='Z1'&&h.kind==='overlay')){
    const b=button(grid,'',()=>apply(h.article,current.plate),h.article===fit.article);b.dataset.hingeArticle=h.article;b.append(hingePhotoCard(h.article));
   }
+  productSelect(grid,'Модель петли','data-hinge-article',fit.article);
   plateControls(root,fit,plate=>apply(fit.article,plate));
+  productSelect(root.querySelector('[data-plate-article]').parentElement,'Ответная планка Blum','data-plate-article',fit.plate.sku);
   root.append(el('small','Накладная рамка исходного корпуса. Выбор входит в смету. При замене комплекта требуется перестановка фурнитуры и проверка присадки в БАЗИС.'));
  }
 }

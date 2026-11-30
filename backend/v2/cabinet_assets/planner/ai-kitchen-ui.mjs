@@ -28,6 +28,9 @@ function productCard(url,label){
 const modelFor=id=>kitchenModels.find(m=>m.id===id);
 
 import {kitchenBaskets} from './kitchen-baskets.mjs';
+import {isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
+import {visibleKitchenModels} from './ai-kitchen.mjs';
+import {productSelect} from './kitchen-pickers.mjs';
 import {KitchenRowUI} from './kitchen-row.mjs';
 
 export class AIKitchenUI{
@@ -35,7 +38,8 @@ export class AIKitchenUI{
   this.app=app;this.row=new KitchenRowUI(this);this.filling=new KitchenFillingUI(this);this.events=new AbortController();
   this.dialog=el('dialog');this.dialog.id='ai-kitchen-dialog';this.dialog.setAttribute('aria-labelledby','ai-kitchen-name');
   const head=el('header');this.title=el('h2');this.title.id='ai-kitchen-name';
-  head.append(this.title,button('Закрыть',()=>this.dialog.close()));
+  const remove=button('Удалить шкаф',()=>{if(!this.current)return;const id=this.current.metadata.group_id;this.dialog.close();this.app.scene.cabinetSelection=id;this.app.interaction.remove();this.app.scene.cabinetSelection=null;this.app.sync();});remove.className='ai-remove-cabinet';
+  head.append(this.title,remove,button('Закрыть',()=>this.dialog.close()));
   const content=el('div');content.className='ai-kitchen-body';this.form=el('form');this.form.onsubmit=e=>{e.preventDefault();this.save();};
   this.tabs=el('nav');this.tabs.className='ai-kitchen-tabs';this.tabs.setAttribute('aria-label','Параметры шкафа');
   this.form.id='ai-kitchen-fields';
@@ -66,8 +70,8 @@ export class AIKitchenUI{
  }
  cards(root){
   const group=el('div');group.className='mf3d-module-group';group.dataset.category='ai';group.append(el('h3','Кухонные модули ИИ'));
-  for(const m of [...kitchenModels,...fillingCards]){
-   const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';b.dataset.tags='ai';b.dataset.category='ai';b.dataset.aiKitchen=m.id;b.dataset.width=String(m.width??600);b.dataset.search=(m.name+' '+m.description+' ИИ').toLowerCase();b.setAttribute('aria-label',m.name);
+  for(const m of [...visibleKitchenModels(),...fillingCards]){
+   const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';b.dataset.tags='ai';b.dataset.category='ai';b.dataset.aiKitchen=m.id;b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description+' ИИ').toLowerCase();b.setAttribute('aria-label',m.name);
    const visual=el('span');visual.className='studio-card-visual';const img=el('img');img.className='studio-preview studio-preview-tripo';img.src=m.id.startsWith('drawers-')?globalThis.MF_CHOICE_CARDS.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):m.id==='base-basket'?'/account/planner/'+kitchenBaskets['114062'].photo:globalThis.MF_CHOICE_CARDS.image(m.photo);img.alt='';img.loading='lazy';visual.append(img);
    const copy=el('span');copy.className='mf3d-module-copy';copy.append(el('strong',m.name),el('span',m.description));b.append(visual,copy);group.append(b);
   }
@@ -122,10 +126,13 @@ export class AIKitchenUI{
  }
  render(){
   const f=this.fields,base=isBase(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink',basket=kitchenBaskets[f.basketArticle];
+  const own=isWorkshop(f.id),corner=isCorner(f.id),tall=isTall(f.id),hasDoors=hasFurnitureDoor(f.id,f.workshop);
+  const machine=['base-oven','base-dishwasher','tall-appliance','tall-fridge'].includes(f.id);
   this.dialog.dataset.section=this.tab;
   this.form.replaceChildren();
   for(const b of this.tabs.children){
-   if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':basket?'Корзины':'Полки';
+   if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':basket?'Корзины':own?'Наполнение':'Полки';
+   b.hidden=(b.dataset.tab==='light'&&['base-dishwasher','base-oven','tall-fridge'].includes(f.id))||(b.dataset.tab==='handles'&&f.id==='tall-open');
    if(b.dataset.tab===this.tab)b.setAttribute('aria-current','step');
    else b.removeAttribute('aria-current');
   }
@@ -142,6 +149,8 @@ export class AIKitchenUI{
   };
   if(this.tab==='size'){
    if(basket)grid.append(el('p','Ширина '+f.width+' мм по корзине '+basket.article));
+   else if(f.id==='base-dishwasher')select('width','Ширина посудомойки, мм',f.width,[['450','450'],['600','600']],v=>f.width=Number(v));
+   else if(['base-oven','tall-appliance','tall-fridge'].includes(f.id))grid.append(el('p','Ширина модуля 600 мм'));
    else number('width','Ширина корпуса, мм',f.width,200,1200,v=>f.width=v);
    number('depth','Глубина боковины, мм',f.depth,200,1200,v=>f.depth=v);
    if(base){
@@ -163,10 +172,11 @@ export class AIKitchenUI{
     number('height','Высота корпуса, мм',f.height,200,2400,v=>f.height=v);
     number('elevation','Низ от пола, мм',f.elevation,0,4800,v=>f.elevation=v);
    }
-   if(!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],['pair','Две двери']],v=>f.swing=v);
+   if(hasDoors&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&f.id!=='tall-appliance'?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;});
   }
   if(this.tab==='body'){
-   if(sink)grid.append(el('p','За мойкой оставлен открытый проём для подвода воды и слива.'));
+   if(machine)grid.append(el('p',f.id==='base-dishwasher'?'Мебельные детали — наружный фасад и цоколь ряда. Внутренние корзины принадлежат машине.':'Под технику предусмотрен открытый канал сзади. Полки под приборами отступают от задней плоскости корпуса на 50 мм.'));
+   else if(sink||corner&&f.workshop.sink)grid.append(el('p','За мойкой оставлен открытый проём для подвода воды и слива.'));
    else{
     const mount=f.backMount,method=mount?.kind==='rabbet'?'quarter':mount?.layout??'overlay';
     select('backMount','Задняя стенка',method,[['overlay','Накладная ЛХДФ 3 мм'],['sides','Паз в боковинах · ХДФ под гвозди'],['perimeter','Паз по кругу'],['quarter','Четверть']],v=>f.backMount=v==='overlay'?null:defaultBackMount(v==='quarter'?'right':v));
@@ -194,7 +204,20 @@ export class AIKitchenUI{
    this.form.append(el('small','Исходный фрагмент для БАЗИС · '+basket.file));
    const supplier=el('a','Карточка '+basket.series+' '+basket.article+' у поставщика');supplier.href=basket.url;supplier.target='_blank';supplier.rel='noopener';this.form.append(supplier);
   }
-  if(this.tab==='inside'&&!sink&&!basket){
+  if(own&&['inside','size'].includes(this.tab)){
+   if(corner){number('blind','Глухая часть вместе с блендой, мм',f.workshop.blind,150,900,v=>f.workshop.blind=v);
+    if(f.id==='base-corner')select('cornerContent','Наполнение угла',f.workshop.sink?'sink':'shelf',[['shelf','С полкой'],['sink','Под мойку']],v=>{f.workshop.sink=v==='sink';f.shelves=f.workshop.sink?0:1;this.fixture=f.workshop.sink?defaultFixture('sink'):null;});}
+   if(f.id==='tall-appliance'){
+    select('equipment','Техника в пенале',f.workshop.microwave?'both':'oven',[['oven','Духовка'],['both','Духовка и СВЧ']],v=>f.workshop.microwave=v==='both');
+    const floor=kitchenFoot(f.feet).height;number('ovenLevel','Низ ниши духовки от пола, мм',f.workshop.ovenLevel+floor,300+floor,1050+floor,v=>f.workshop.ovenLevel=v-floor);
+    select('drawers','Под духовкой',f.workshop.drawers,[[0,'Распашная дверца'],[1,'Одна шуфляда'],[2,'Две шуфляды']],v=>{f.workshop.drawers=Number(v);f.hingeSettings=null;});
+   }
+   if(f.id==='base-drawer-unit')select('drawers','Количество шуфляд',f.workshop.drawers,[[2,'Две'],[3,'Три']],v=>f.workshop.drawers=Number(v));
+   if(f.id==='base-oven'||f.id==='tall-appliance')grid.append(el('p','Ниша духовки 595 мм'+(f.workshop.microwave?' · ниша СВЧ 380 мм':'')));
+   if(f.id==='base-dishwasher')grid.append(el('p','Откидная дверца и две выдвижные корзины. Модель техники показана для компоновки.'));
+   if(f.id==='tall-fridge')number('fridgeSplit','Стык фасадов от низа корпуса, мм',f.workshop.split,400,f.height-400,v=>f.workshop.split=v);
+  }
+  if(this.tab==='inside'&&!sink&&!basket&&!machine&&f.id!=='base-drawer-unit'&&!f.workshop?.sink){
    const count=select('shelves','Количество полок',f.shelves,[0,1,2,3].map(n=>[n,n]),v=>f.shelves=Number(v));
    kitchenPictureChoices(grid,count,value=>'ai-'+f.id+'-shelves-'+value);
    select('fixingScope','Где изменить крепление ЛДСП',this.fixingScope,[['one','Отдельная полка'],['cabinet','Все полки этого шкафа'],['project','Все шкафы ИИ в проекте']],v=>{this.fixingScope=v;this.projectFixing=null;});
@@ -218,7 +241,7 @@ export class AIKitchenUI{
     }
    }
   }
-  if(this.tab==='inside'&&sink){
+  if(this.tab==='inside'&&(sink||f.workshop?.sink)){
    const installed=select('sink','Мойка на столешнице',Boolean(this.fixture),[['true','Установлена'],['false','Только тумба']],v=>this.fixture=v==='true'?defaultFixture('sink'):null);
    kitchenPictureChoices(grid,installed,value=>'ai-base-sink-'+(value==='true'?'installed':'empty'));
    if(this.fixture){
@@ -229,7 +252,7 @@ export class AIKitchenUI{
    }
   }
   if(this.tab==='hardware'){
-   if(base){
+   if(isFloor(f.id)&&f.id!=='base-dishwasher'){
     for(const [category,title] of [['plinth','Накладные под цоколь'],['decor','Декоративные опоры']]){
      const group=el('details');group.className='ai-feet';group.append(el('summary',title));const list=el('div');
      for(const p of kitchenFeet.filter(p=>p.category===category)){
@@ -238,33 +261,28 @@ export class AIKitchenUI{
      }group.append(list);this.form.append(group);
     }
    }
-   if(glass){
-    const sides=f.swing==='pair'?['left','right']:[f.swing];
-    if(!sides.includes(this.hingeSide))this.hingeSide=sides[0];
-    const key='door-'+this.hingeSide;
-    f.hingeSettings??={};
-    for(const side of sides)f.hingeSettings['door-'+side]??={article:f.hinge};
+   if(hasDoors&&!basket?.attached){
+    const leaves=f.id==='tall-appliance'?workshopLeaves({kitchenModel:f.id,workshop:f.workshop,front:{swing:f.swing},height:f.height,width:f.width,thickness:18}):null;
+    const keys=leaves?.map(d=>d.key)??(f.swing==='pair'?['left','right']:[f.swing]).map(side=>'door-'+side);
+    if(!keys.includes(this.hingeKey))this.hingeKey=keys[0];
+    if(keys.length>1)select('hinge-side','Створка',this.hingeKey,keys.map(k=>[k,k.includes('upper')?'Верхняя':k.includes('lower')?'Нижняя':k.endsWith('left')?'Левая':'Правая']),v=>this.hingeKey=v);
+    const key=this.hingeKey;f.hingeSettings??={};for(const k of keys)f.hingeSettings[k]??={article:f.hinge};
     const front={swing:f.swing,hinges:f.hingeSettings};
-    if(sides.length>1)select('hinge-side','Створка витрины',this.hingeSide,[['left','Левая'],['right','Правая']],v=>this.hingeSide=v);
-    const editor={fields:{front},changed:()=>this.render(),select:(parent,label,options,value,apply)=>{
-     const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);
-     for(const [id,title] of options)input.add(new Option(title,id));
-     input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;
-    }};
-    const leaf={key,height:f.height},clear=()=>{f.handle='none';};
-    pushControls(editor,this.form,leaf,clear);
-    hingeControls(editor,this.form,{sections:1,depth:f.depth,thickness:18},leaf,clear);
-   }else if(!basket?.attached){
-    this.choices.replaceChildren();
-    for(const p of kitchenHinges(f.id)){const b=button('',()=>{f.hinge=p.article;this.draw();});b.dataset.hingeArticle=p.article;b.append(hingePhotoCard(p.article));this.choices.append(b);}
-    this.form.append(this.hingeDetails);
-   }
+    const editor={fields:{front},changed:()=>{f.hinge=front.hinges[key].article;this.render();},select:(parent,label,options,value,apply)=>{
+     const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);for(const [id,title] of options)input.add(new Option(title,id));input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;}};
+    const leaf={key,height:f.height};const clear=()=>{f.handle='none';};pushControls(editor,this.form,leaf,clear);hingeControls(editor,this.form,{sections:1,depth:f.depth,thickness:18},leaf,clear);
+    for(const list of this.form.querySelectorAll('.wardrobe-prime-cards')){
+     if(list.querySelector('[data-hinge-article]'))productSelect(list,'Модель петли','data-hinge-article',front.hinges[key].article);
+     else if(list.querySelector('[data-plate-article]'))productSelect(list,'Ответная планка','data-plate-article',list.querySelector('[aria-pressed=true]')?.dataset.plateArticle);
+    }
+   }else if(machine)grid.append(el('p','Петли дверцы входят в конструкцию техники.'));
    const handles=button('Ручки на фасаде',()=>this.switchTab('handles'));handles.className='ai-handles-link';this.form.append(handles);
   }
   if(this.tab==='handles'){
    if(glass)grid.append(el('p','Витрина Z1 открывается за алюминиевую рамку.'));
    if(!glass||base){
-    const families=[...(!glass?[['rail','Рейлинговые AKS'],['monblan','Торцевые MONBLAN'],...(!basket?.attached?[['inset','Врезные AKS L и C']]:[])]:[]),...(base?[['gola','Профиль Gola']]:[])];
+    const families=[...(!glass?[['rail','Рейлинговые AKS'],['monblan','Торцевые MONBLAN'],...(!basket?.attached&&hasDoors?[['inset','Врезные AKS L и C']]:[])]:[]),...(base||f.id==='tall-appliance'?[['gola','Профиль Gola']]:[])];
+    if(!families.some(([key])=>key===this.handleFamily))this.handleFamily=families[0][0];
     select('handleFamily','Тип ручки',this.handleFamily,families,v=>this.handleFamily=v);
     const family=this.handleFamily;
     if(family!=='gola'&&!basket?.attached)select('orientation','Положение ручки',f.orientation,[['vertical','Вертикально'],['horizontal','Горизонтально']],v=>{f.orientation=v;this.explicitOrientation=true;});
@@ -295,7 +313,7 @@ export class AIKitchenUI{
      if(photo)b.append(productCard('/account/planner/door-photos/'+photo.file,label+(photo.shared_image_articles?.length>1?' · фото серии':'')));else b.textContent=label;
      cards.append(b);
     }
-    group.append(title,current);if(!basket?.attached)group.append(none);group.append(cards);this.form.append(group);
+    group.append(title,current);if(!basket?.attached)group.append(none);group.append(cards);this.form.append(group);productSelect(cards,'Модель ручки','data-rail-article',f.handle,()=>this.render());
    }
   }
   if(this.tab==='light'){
@@ -392,7 +410,7 @@ export class AIKitchenUI{
    const art=c.scheme==='cam_dowel'?'cam':c.hardware.article;
    this.fitted.append(productCard(fittingPhotoUrl(art),shelfDescription(c,n)));
   }
-  if(base)this.fitted.append(productCard(fittingPhotoUrl(f.feet),kitchenFoot(f.feet).height+' мм · '+f.feet));
+  if(isFloor(f.id)&&f.id!=='base-dishwasher')this.fitted.append(productCard(fittingPhotoUrl(f.feet),kitchenFoot(f.feet).height+' мм · '+f.feet));
   if(f.light!=='off'||f.workLight){const p=hardwareArtwork(null,'vitrine','light_system',f.lightSystem);if(p)this.fitted.append(productCard(p.src,p.article+' · '+(f.lightSystem==='aq-4x8'?'AQ LED-LINE':'LIRA-1707')));}
   this.hingeSummary.textContent='Петли · '+(f.hingeSettings?.['door-'+this.hingeSide]?.article??f.hinge);
   const current=this.form.querySelector('[data-selected-handle]');

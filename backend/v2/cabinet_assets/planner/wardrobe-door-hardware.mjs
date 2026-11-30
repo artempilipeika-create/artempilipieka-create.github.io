@@ -13,14 +13,17 @@ export function doorHandle(item){
   return handlePlacement(item,{article,edge:'top',from:'center',offset:0,inset:50});
  }
  const face=drawerFacadeKey(key);
+ const appliancePull=['dishwasher-face','fridge-lower','fridge-upper'].includes(key)&&group.spec.workshop?.pull;
+ if(appliancePull)return handlePlacement(item,{article:appliancePull,edge:'top',from:'center',offset:0,inset:50});
  const setting=face?group.spec.drawerBanks?.[face.slot]?.faces[face.index]?.handle:doorSide(key)&&group.spec.front?.handles?.[key];
  return isEdgePull(setting)?installedEdgePull(item,setting):handlePlacement(item,setting);
 }
-const profileCarrier=s=>s.kitchenModel?.startsWith('base-')?'bottom':'top';
+const profileCarrier=s=>s.kitchenModel==='base-dishwasher'?'dishwasher-face':s.kitchenModel?.startsWith('base-')?'bottom':'top';
 function cabinetFrame(item,items){
  const g=item.assistant_carcass,s=g?.spec;
  if(!s||!s.front?.topProfile&&!s.front?.division?.gola&&!hasFacadeProfiles(s))return null;
  const key=profileCarrier(s),left=items.find(p=>p.item_id===g.group_id+':left'),carrier=items.find(p=>p.item_id===g.group_id+':'+key);
+ if(s.kitchenModel==='base-dishwasher'&&carrier){const p=localPoint(carrier,item.rotation);return {x:p.x-s.width/2,y:carrier.elevation_mm-2,z:p.z-carrier.depth/2,s};}
  if(!left||!carrier)return null;
  const at=localPoint(left,item.rotation),y=key==='bottom'?carrier.elevation_mm:carrier.elevation_mm-s.height+s.thickness;
  return {x:at.x-left.width/2,y,z:at.z+left.depth/2,s};
@@ -191,8 +194,8 @@ export function nativeDoorHardware(items){
    const product=doorHardware[run.article],bracket=doorHardware['118236'];
    const supports=sectionSpans(g.spec).slice(0,-1);
    const divider=x=>':divider-'+supports.findIndex(s=>Math.abs(s.right-x)<.001);
-   const host_blank_id=g.group_id+(run.leftKey?':'+run.leftKey:run.left===0?':left':divider(run.left));
-   const joined_panel_id=g.group_id+(run.rightKey?':'+run.rightKey:run.right===g.spec.width?':right':divider(run.right));
+   const host_blank_id=g.spec.kitchenModel==='base-dishwasher'?item.item_id:g.group_id+(run.leftKey?':'+run.leftKey:run.left===0?':left':divider(run.left));
+   const joined_panel_id=g.spec.kitchenModel==='base-dishwasher'?item.item_id:g.group_id+(run.rightKey?':'+run.rightKey:run.right===g.spec.width?':right':divider(run.right));
    result.push({name:'Профиль Gola '+run.kind+' · '+run.span+' мм',wardrobe_profile:true,article:run.article,source_file:product.file,source_sha256:product.sha,
     host_blank_id,joined_panel_id,rotation,span_mm:run.span,position:{...worldPoint({x:p.x+run.x,z:p.z+run.z},rotation),y:item.elevation_mm+run.y},elastic_resize:false});
    result.push({name:'Два уголка крепления профиля Gola '+run.kind+' · AKS 118236',wardrobe_gola_mount:true,article:'118236',source_file:bracket.file,source_sha256:bracket.sha,

@@ -7,6 +7,7 @@ import {lightingSystems} from './wardrobe-lighting.mjs';
 
 import {kitchenBaskets,basketLayout} from './kitchen-baskets.mjs';
 
+import {workshopModels,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop} from './kitchen-workshop.mjs';
 export const kitchenRails=Object.entries(doorHardware).filter(([,p])=>p.family==='rail').sort((a,b)=>a[1].pitch-b[1].pitch||a[1].finish.localeCompare(b[1].finish,'ru'));
 export const kitchenPulls=Object.entries(doorHardware).filter(([,p])=>['monblan','insetL','insetC'].includes(p.family)).sort((a,b)=>(a[1].pitch??0)-(b[1].pitch??0));
 export const kitchenFeet=feetCatalogue.filter(p=>['plinth','decor'].includes(p.category)&&!p.issue);
@@ -16,10 +17,12 @@ export const kitchenModels=Object.freeze([
  {id:'base-swing',name:'Нижний распашной',description:'НМД1 / НМД2 · полки из ЛДСП',photo:'ai-base-swing',shelves:1,depth:510,elevation:0},
  {id:'base-sink',name:'Нижний под мойку',description:'Три вертикальные царги · место под коммуникации',photo:'ai-base-sink',shelves:0,depth:510,elevation:0},
  {id:'base-vitrine',name:'Нижняя витрина Z1',description:'Рамочные фасады · полки из стекла или ЛДСП',photo:'ai-base-vitrine',shelves:2,depth:510,elevation:0},
+ ...workshopModels,
  {id:'base-basket',name:'Шкаф с выдвижными корзинами',description:'FOCUS 600 / 800 · ICON 600',photo:'basket-114062',shelves:0,depth:510,elevation:0},
  {id:'wall-swing',name:'Верхний распашной',description:'ВМД1 / ВМД2 · полки из ЛДСП',photo:'ai-wall-swing',shelves:1,depth:317,elevation:1458},
  {id:'wall-vitrine',name:'Верхняя витрина Z1',description:'Рамочные фасады · полки из стекла или ЛДСП',photo:'ai-wall-vitrine',shelves:2,depth:317,elevation:1458}
 ]);
+export const visibleKitchenModels=()=>kitchenModels.filter(m=>m.id!=='base-basket');
 export const kitchenFoot=article=>kitchenFeet.find(p=>p.article===article);
 export const shelfDefault=id=>isVitrine(id)?'4/48846':isBase(id)?'board/confirmat':'board/95388';
 export const kitchenShelfFixings=Object.freeze({
@@ -36,7 +39,7 @@ export function kitchenFields(id,s,projectFixing=null){
  const m=kitchenModels.find(model=>model.id===id);
  if(!m)throw Error('Выберите кухонный модуль ИИ.');
  const vitrine=isVitrine(id),firstDoor=s?.front?.swing==='right'?'door-right':'door-left';
- const savedHinges=vitrine&&s?.front?.hinges?Object.fromEntries(Object.entries(s.front.hinges).filter(([,h])=>hingeCatalogue[h.article]?.frame==='Z1').map(([key,h])=>[key,structuredClone(h)])):null;
+ const savedHinges=s?.front?.hinges?Object.fromEntries(Object.entries(s.front.hinges).filter(([,h])=>Boolean(hingeCatalogue[h.article]?.frame)===vitrine).map(([key,h])=>[key,structuredClone(h)])):null;
  const source=s?.lighting??{},left=source.left,right=source.right,line=(left??right??source.bottom)?.[0];
  const pull=s?.front?.handles?.[firstDoor],shelves=s?.shelves??m.shelves;
  const shelfFixing=s?.kitchenShelfFixing??projectFixing;
@@ -45,10 +48,10 @@ export function kitchenFields(id,s,projectFixing=null){
  // Legacy clear-opening profiles had 8 mm at either end. Editing converts them
  // to the source workshop run, while preserving their original depth position.
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
- return {id,width:s?.width??600,height:s?.height??720,depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
-   shelves,shelfFixing,...(id==='base-basket'?{basketArticle:s?.kitchenBasket?.article??'114062',basketCount:s?.kitchenBasket?.count??1}:{}),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
-   swing:s?.front?.swing??(vitrine?'pair':'left'),hinge:vitrine?(savedHinges?.[firstDoor]?.article??'71B950A'):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
-   backMount:s?.backMount?{...s.backMount}:null,feet:s?.feet?.article??'86502',handle:s?(s.front?.topProfile?'118124':s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
+ return {id,width:s?.width??m.defaultWidth??600,height:s?.height??m.height??720,depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
+   ...(isWorkshop(id)?{workshop:workshopOptions(id,s?.workshop)}:{}),shelves,shelfFixing,...(id==='base-basket'?{basketArticle:s?.kitchenBasket?.article??'114062',basketCount:s?.kitchenBasket?.count??1}:{}),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
+   swing:s?.front?.swing??(vitrine&&!isTall(id)?'pair':'left'),hinge:vitrine?(savedHinges?.[firstDoor]?.article??'71B950A'):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
+   backMount:s?.backMount?{...s.backMount}:null,feet:s?.feet?.article??'86502',handle:s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
    orientation:pull&&['top','bottom'].includes(pull.edge)?'horizontal':'vertical',
    light:s?(left&&right?'both':left?'left':right?'right':'off'):(vitrine?'both':'off'),workLight:Boolean(source.bottom),
    lightSystem:system,lightAxis:line?(line.offset??0)+groove/2:vitrine?(m.depth/2):50,
@@ -59,27 +62,29 @@ export function kitchenFields(id,s,projectFixing=null){
 export function kitchenSpec(f){
  const model=kitchenModels.find(m=>m.id===f.id);
  if(!model)throw Error('Выберите кухонный модуль ИИ.');
- const base=isBase(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink';
+ const base=isBase(f.id),floor=isFloor(f.id),tall=isTall(f.id),own=isWorkshop(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink'||f.id==='base-corner'&&f.workshop?.sink;
+ const doors=hasFurnitureDoor(f.id,f.workshop);
+ const appliance=['base-oven','base-dishwasher','tall-appliance','tall-fridge'].includes(f.id);
  if(!Number.isInteger(f.shelves)||f.shelves<0||f.shelves>3||sink&&f.shelves)throw Error(sink?'В шкафу под мойку оставьте место для коммуникаций.':'Выберите от нуля до трёх полок.');
  if(!['left','right','pair'].includes(f.swing)||!kitchenHinges(f.id).some(p=>p.article===f.hinge))throw Error('Выберите совместимую петлю и сторону открывания.');
  const basket=f.id==='base-basket'?kitchenBaskets[f.basketArticle]:null;
  if(f.id==='base-basket'&&(!basket||f.shelves!==0))throw Error('Для корзин нужен свободный корпус.');
- if(f.width>600&&f.swing!=='pair'&&!basket?.attached)throw Error('Для корпуса шире 600 мм выберите две двери.');
+ if(f.width>600&&f.swing!=='pair'&&!basket?.attached&&doors&&!isCorner(f.id))throw Error('Для корпуса шире 600 мм выберите две двери.');
  if(f.width>1200)throw Error('Ширина модуля с двумя дверями до 1200 мм.');
- const s={kitchenModel:f.id,kitchenStandard:2,recipe:sink?'sink':base?'base':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
-   sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink,elevation:base?0:f.elevation,
-   shelfSetback:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:'front',joints:{top:'confirmat',bottom:'confirmat'},
+ const s={kitchenModel:f.id,kitchenStandard:2,...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
+   sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
+   shelfSetback:isCorner(f.id)?66:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:90,autoHinges:true,hinges:{}}};
- if(!sink&&f.backMount)s.backMount={...f.backMount};
+ if(s.back&&f.backMount)s.backMount={...f.backMount};
  const family=doorHardware[f.handle]?.family;
- if(f.handle==='118124'&&base)s.front.topProfile=true;
+ if(f.handle==='118124'&&(base||f.id==='tall-appliance'))s.front.topProfile=true;
  else if(f.handle!=='none'&&(glass||!['rail','monblan','insetL','insetC'].includes(family)))throw Error('Выберите ручку, подходящую к этому фасаду.');
  if(f.materials)s.kitchenMaterials=structuredClone(f.materials);
  if(!sink&&f.shelfFixing!=null){
    if(!Object.hasOwn(kitchenShelfFixings,f.shelfFixing))throw Error('Выберите крепление полки из ЛДСП.');
    s.kitchenShelfFixing=f.shelfFixing;
  }
- if(base){
+ if(floor){
    const foot=kitchenFoot(f.feet);if(!foot)throw Error('Выберите опору из присланных моделей.');
    s.bottomFit='overlay';s.feet={layout:'width',article:f.feet,front:foot.plinth?75:10,rear:foot.plinth?50:10};
  }
@@ -94,9 +99,11 @@ export function kitchenSpec(f){
    }
    basketLayout(s);
  }
- for(const side of basket?.attached?[]:f.swing==='pair'?['left','right']:[f.swing]){
-   const key='door-'+side;
-   const setting=glass&&f.hingeSettings?.[key]?structuredClone(f.hingeSettings[key]):{article:f.hinge};
+ const specialLeaves=own?workshopLeaves(s):null;
+ const doorKeys=basket?.attached||!doors?[]:(specialLeaves?.map(d=>d.key)??(f.swing==='pair'?['left','right']:[f.swing]).map(side=>'door-'+side));
+ for(const key of doorKeys){
+   const side=key.endsWith('right')?'right':'left';
+   const setting=f.hingeSettings?.[key]?structuredClone(f.hingeSettings[key]):{article:f.hinge};
    const fit=hingeProduct({hinges:{[key]:setting}},key);
    if(Boolean(fit.frame)!==glass||fit.kind==='half')throw Error('Для этой стойки нужна накладная или вкладная петля соответствующего фасада.');
    s.front.hinges[key]=setting;
@@ -110,6 +117,17 @@ export function kitchenSpec(f){
     if(family==='monblan')Object.assign(pull,{from:'center',offset:0,inset:0});
     (s.front.handles??={})[key]=pull;
    }
+ }
+ if(own){
+  if(!doorKeys.length){delete s.front.autoHinges;delete s.front.hinges;}
+  if(!doors&&!s.front.topProfile)delete s.front;
+  if(f.handle!=='none'&&f.handle!=='118124')s.workshop.pull=f.handle;else delete s.workshop.pull;
+  const heights=workshopDrawerHeights(s);
+  if(heights.length){
+   const pull=family&&f.handle!=='118124'?{article:f.handle,edge:'top',from:'center',offset:0,...(family==='rail'?{inset:50}:{})}:null;
+   s.drawerBanks=[{kind:'external',faces:heights.map(height=>({height,...(pull?{handle:pull}:{})}))}];
+  }
+  validateWorkshop(s);
  }
  if(f.shelves)s.shelfChoices=[Array.from({length:f.shelves},(_,i)=>{
    const value=f.shelfChoices?.[i]??shelfDefault(f.id),c=choice(value,18);

@@ -9,6 +9,7 @@ import {dimensionPatch,productionParts,kitchenSettings,rotateXZ} from './furnitu
 import {defaultBackMount,checkBackMount} from './panel-machining.mjs';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {hardwareArtwork} from './hardware-photos.mjs';
+import {productSelect} from './kitchen-pickers.mjs';
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 
@@ -28,7 +29,11 @@ function product(parent,label,src,pressed,fn){
 export class KitchenFillingUI{
  constructor(kitchen){
   this.kitchen=kitchen;this.app=kitchen.app;this.dialog=node('dialog');this.dialog.id='kitchen-filling-dialog';this.dialog.setAttribute('aria-labelledby','kitchen-filling-title');
-  this.title=node('h2');this.title.id='kitchen-filling-title';const head=node('header');head.append(this.title,button('Закрыть',()=>this.dialog.close()));
+  this.title=node('h2');this.title.id='kitchen-filling-title';const head=node('header');const remove=button('Удалить шкаф',()=>{
+   const a=this.app.adapter;if(!this.original||a.selected?.item_id!==this.original.item_id)return;
+   this.dialog.close();this.app.scene.cabinetSelection=null;
+   this.app.interaction.change('Удаление модуля',()=>a.remove(this.original.item_id));this.app.sync();
+  });remove.className='ai-remove-cabinet';head.append(this.title,remove,button('Закрыть',()=>this.dialog.close()));
   this.tabs=node('nav');this.tabs.className='ai-kitchen-tabs';this.tabs.setAttribute('aria-label','Параметры модуля');
   for(const [key,name] of [['inside','Наполнение'],['handles','Ручки'],['body','Корпус'],['materials','Материалы']]){
    const b=button(name,()=>{this.tab=key;this.render();this.body.scrollTop=0;});b.dataset.tab=key;this.tabs.append(b);
@@ -111,11 +116,12 @@ export class KitchenFillingUI{
     }catch(e){this.status.textContent=e.message;}
    };
    const image=(article)=>'/account/planner/door-photos/'+productPhotos.get(article);
-   const basic=button(v.opening==='push'?'Push to open':'Ручка исходного модуля',()=>switchTo('standard'));basic.setAttribute('aria-pressed',String(mode==='standard'));group.prepend(basic);
+   const basic=button(v.opening==='push'?'Push to open':'Ручка исходного модуля',()=>switchTo('standard'));basic.setAttribute('aria-pressed',String(mode==='standard'));basic.dataset.pull='standard';cards.append(basic);
    const gola=product(cards,family==='cargo'?'Gola L под столешницей':'Gola L сверху и C между фасадами',image('118124'),mode==='gola',()=>switchTo('gola'));gola.dataset.pull='gola';
    for(const [id,p] of kitchenPulls.filter(([,p])=>p.family==='monblan')){
     const b=product(cards,'MONBLAN '+id+' · '+p.length+' мм',image(id),mode===id,()=>switchTo('standard',id));b.dataset.pull=id;b.disabled=p.length>d.width-3;if(b.disabled)b.title='Длина ручки превышает ширину фасада';
    }
+   productSelect(cards,'Модель ручки','data-pull',mode);
   }
   if(this.tab==='body'){
    if(v.allowed_widths)choice(grid,'Ширина корпуса, мм',v.allowed_widths.map(n=>[n,n]),d.width,n=>this.variant({width:Number(n)}));else this.number(grid,'Ширина корпуса, мм','width',...(this.app.adapter.template(d)?.production?.limits?.w??[350,1200]));

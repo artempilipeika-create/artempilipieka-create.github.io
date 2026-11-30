@@ -13,7 +13,7 @@ export function roundedOutline(w,d,r=18,cx=0,cz=0){
 }
 function settings(it){
  const m=it?.assistant_carcass;
- if(m?.spec.kitchenModel==='base-sink'&&it.item_id===m.group_id+':bottom')return kitchenSettings({...it,worktop_thickness:38},true);
+ if(m&&(['base-sink','base-oven','base-drawer-unit'].includes(m.spec.kitchenModel)||m.spec.kitchenModel==='base-corner'&&m.spec.workshop?.sink)&&it.item_id===m.group_id+':bottom')return kitchenSettings({...it,worktop_thickness:38},true);
  return kitchenSettings(it);
 }
 export function fixtureError(it){

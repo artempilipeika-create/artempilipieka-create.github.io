@@ -1,3 +1,4 @@
+import {sceneCapacity} from './kitchen-workshop.mjs';
 import {backMountLabel} from './panel-machining.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {surroundFace,surroundLayout} from './wardrobe-surround.mjs';
@@ -14,7 +15,7 @@ import {assemblyRearGap,blankEdgeCode,withDefaultWorktop} from './furniture-core
 import {retainedBlankMaterial} from './blanks-model.mjs';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
-const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(['dresser','kitchenModel','kitchenBasket','kitchenStandard','kitchenShelfFixing','kitchenMaterials','clearLayout','drawerFixing','gapLocks','topGaps','nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','surround','overallHeight'].filter(k=>s[k]!=null).map(k=>[k,s[k]])),...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,...(s.feet?{feet:s.feet}:{}),...(s.topFit?{topFit:s.topFit}:{}),...(s.bottomFit?{bottomFit:s.bottomFit}:{}),...(s.dividerSetback!=null?{dividerSetback:s.dividerSetback}:{}),...(s.dividerPositions?{dividerPositions:s.dividerPositions}:{}),...(s.dividerJoints?{dividerJoints:s.dividerJoints}:{}),...(s.joints?{joints:s.joints}:{}),...(s.shelfChoices?.length?{shelfChoices:s.shelfChoices}:{}),...(s.shelfLevels?{shelfLevels:s.shelfLevels}:{}),...(s.drawerBanks?.some(Boolean)?{drawerBanks:s.drawerBanks}:{})});
+const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(['dresser','kitchenModel','workshop','kitchenBasket','kitchenStandard','kitchenShelfFixing','kitchenMaterials','clearLayout','drawerFixing','gapLocks','topGaps','nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','surround','overallHeight'].filter(k=>s[k]!=null).map(k=>[k,s[k]])),...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,...(s.feet?{feet:s.feet}:{}),...(s.topFit?{topFit:s.topFit}:{}),...(s.bottomFit?{bottomFit:s.bottomFit}:{}),...(s.dividerSetback!=null?{dividerSetback:s.dividerSetback}:{}),...(s.dividerPositions?{dividerPositions:s.dividerPositions}:{}),...(s.dividerJoints?{dividerJoints:s.dividerJoints}:{}),...(s.joints?{joints:s.joints}:{}),...(s.shelfChoices?.length?{shelfChoices:s.shelfChoices}:{}),...(s.shelfLevels?{shelfLevels:s.shelfLevels}:{}),...(s.drawerBanks?.some(Boolean)?{drawerBanks:s.drawerBanks}:{})});
 // PostgreSQL JSONB may reorder object keys without changing their values.
 const ordered=v=>Array.isArray(v)?v.map(ordered):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
 const signature=v=>JSON.stringify(ordered(v));
@@ -59,6 +60,7 @@ function validateWardrobePlan(adapter,next,items){
 // Use the full cabinet envelope so click placement cannot start inside a door,
 // a shelf opening or the space below an overlaid bottom.
 export function kitchenWallOffset(s,box){
+ if(s.kitchenModel?.startsWith('tall-'))return Math.max(0,600-box.depth-.5);
  if(!s.kitchenModel?.startsWith('base-'))return 0;
  return assemblyRearGap(s,box.maxZ-s.depth/2)+box.minZ+s.depth/2;
 }
@@ -177,7 +179,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   return {...it,blank_binding:{...b,left_id:movedIds.get(b.left_id)??b.left_id,right_id:movedIds.get(b.right_id)??b.right_id}};
  });
  const next=resolveBlankBindings(joinPlinths([...outside,...items]));
- if(next.length>100)throw Error('В проекте поддерживается до 100 деталей и модулей.');
+ if(!sceneCapacity(next))throw Error('В проекте поддерживается до 100 деталей и модулей.');
  validateWardrobePlan(adapter,next,items);
  for(const shelf of next.filter(i=>i.blank_shelf)){
   const mount=shelfSupportPlan(shelf,next);if(mount.error)throw Error(shelf.name+' · '+mount.error);

@@ -88,7 +88,8 @@ function dividerJoints(it,byId){
  for(const {level,hostId,scheme,roll,outer} of dividerEnds(it)){
    const host=byId.get(hostId),bottom=level==='bottom',y=it.elevation_mm+(bottom?0:it.height);
    const at=host&&localPoint(host,rotation);
-   const shortenedCap=outer&&backTrim(it.assistant_carcass?.spec.backMount)>0;
+   const spec=it.assistant_carcass?.spec;
+   const shortenedCap=outer&&(backTrim(spec?.backMount)>0||spec?.kitchenModel==='tall-fridge');
    const bearing=shortenedCap&&host?shelfBearing(it,host):{depth:it.depth,mid:0};
    const rows=jointRows(scheme,bearing.depth,!outer).map(row=>({...row,z:row.z+bearing.mid}));
    if(!host||host.blank_axis!=='horizontal'||host.blank_shelf&&!host.blank_shelf.startsWith('board/')||![16,18,25].includes(host.height)||rotation!==(host.rotation||0)||
@@ -183,7 +184,7 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
   const byId=new Map(items.map(it=>[it.item_id,it])),out=[];
   for (const panel of items) {
     const meta=panel.assistant_carcass;
-    if(meta?.spec.kitchenModel==='base-sink'&&panel.blank_axis==='back'&&panel.item_id.startsWith(meta.group_id+':rail-')){
+    if((meta?.spec.kitchenModel==='base-sink'||meta?.spec.kitchenModel==='base-corner'&&meta.spec.workshop?.sink)&&panel.blank_axis==='back'&&panel.item_id.startsWith(meta.group_id+':rail-')){
       const angle=panel.rotation??0,centre=localPoint(panel,angle);
       for(const side of ['left','right']){
         const host=byId.get(meta.group_id+':'+side);
@@ -197,7 +198,7 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
     }
     const shelfScheme=fixedShelfScheme(panel);
     if (!shelfScheme && !meta?.spec.joints) continue;
-    const rail=['base-swing','base-vitrine'].includes(meta?.spec.kitchenModel)&&['rail-front','rail-rear'].some(key=>panel.item_id===meta.group_id+':'+key);
+    const rail=['base-swing','base-vitrine','base-drawer-unit','base-corner'].includes(meta?.spec.kitchenModel)&&['rail-front','rail-rear'].some(key=>panel.item_id===meta.group_id+':'+key);
     const level=rail?'top':['top','bottom'].find(key=>panel.item_id===meta?.group_id+':'+key);
     if (!shelfScheme && (!level||meta.spec[level+'Fit']==='overlay')) continue;
     const scheme=shelfScheme || meta.spec.joints[level];

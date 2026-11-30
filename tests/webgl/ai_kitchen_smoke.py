@@ -47,8 +47,9 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+5
-    expect(page.locator('[data-ai-kitchen="base-basket"]')).to_be_visible()
+    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+14
+    expect(page.locator('[data-ai-kitchen="base-dishwasher"]')).to_be_visible()
+    expect(page.locator('[data-ai-kitchen="base-basket"]')).to_have_count(0)
     form=page.locator('#ai-kitchen-dialog')
     custom='91518079-f405-4256-984c-c6a256c16960'
     page.route('**/api/v2/catalogue/materials?*',lambda route:route.fulfill(json={'items':[{'name':'Дуб для теста','variant_id':custom,'thickness':18,'kind':'material'}]}))
@@ -126,19 +127,17 @@ def scenario(page, projects, pid):
     tab('hardware');form.get_by_text('Накладные под цоколь',exact=True).click()
     form.locator('[data-foot="107270"]').click()
     assert form.locator('[data-foot]').count()>30
-    form.locator('summary').filter(has_text='Петли').click()
-    hinge=form.locator('[data-hinge-article="71B3550"]')
-    assert hinge.locator('img').get_attribute('src');hinge.click()
+    form.locator('[data-hinge-brand="Blum"]').click()
+    form.get_by_label('Модель петли',exact=True).select_option('71B3550')
+    assert form.locator('.kitchen-current-product img').first.get_attribute('src')
     form.get_by_role('button',name='Ручки на фасаде',exact=True).click()
     expect(form.get_by_role('button',name='Ручки',exact=True)).to_have_attribute('aria-current','step')
     expect(form.get_by_label('Тип ручки')).to_have_value('gola')
     form.get_by_label('Тип ручки').select_option('rail')
     expect(form.get_by_role('heading',name='Рейлинговые ручки AKS')).to_be_visible()
     form.get_by_label('Межосевое расстояние').select_option('320')
-    rail=form.locator('[data-rail-article="89080"]')
-    expect(rail).to_be_visible()
-    assert rail.locator('img').evaluate('async i=>{await i.decode();return i.naturalWidth>0}')
-    rail.click()
+    rail=form.get_by_label('Модель ручки',exact=True);rail.select_option('89080')
+    assert form.locator('.kitchen-current-product img').evaluate('async i=>{await i.decode();return i.naturalWidth>0}')
     installed_handle('preview','questionnaire-preview:door-left','89080',90)
     form.get_by_label('Положение ручки').select_option('horizontal')
     installed_handle('preview','questionnaire-preview:door-left','89080',0)
@@ -186,7 +185,7 @@ def scenario(page, projects, pid):
     open_card('base-swing');tab('inside');expect(form.locator('[name=shelves]')).to_have_value('3')
     expect(fixing(1,'confirmat')).to_have_attribute('aria-pressed','true')
     tab('handles');expect(form.get_by_label('Положение ручки')).to_have_value('horizontal')
-    expect(form.locator('[data-rail-article="89080"]')).to_have_attribute('aria-pressed','true')
+    expect(form.get_by_label('Модель ручки',exact=True)).to_have_value('89080')
     installed_handle('preview','questionnaire-preview:door-left','89080',0)
     form.get_by_role('button',name='Закрыть',exact=True).click()
     with page.expect_download() as event:page.locator('#export-bazis').click()
@@ -203,7 +202,7 @@ def scenario(page, projects, pid):
     expect(page.locator('[data-module-filter="ai"]')).to_have_attribute('aria-pressed','true')
     open_card('base-swing');tab('handles')
     form.get_by_label('Тип ручки').select_option('monblan')
-    form.locator('[data-rail-article="92253"]').click()
+    form.get_by_label('Модель ручки',exact=True).select_option('92253')
     tab('body');form.get_by_label('Задняя стенка',exact=True).select_option('quarter')
     form.get_by_label('Боковина с четвертью').select_option('both')
     scene=save()
@@ -211,7 +210,7 @@ def scenario(page, projects, pid):
     assert door['assistant_carcass']['spec']['front']['handles']['door-left']['article']=='92253'
     assert door['assistant_carcass']['spec']['backMount']['layout']=='both'
     open_card('base-swing');tab('handles');form.get_by_label('Тип ручки').select_option('gola')
-    form.locator('[data-rail-article="118124"]').click();scene=save()
+    form.get_by_label('Модель ручки',exact=True).select_option('118124');scene=save()
     assert next(x for x in scene['items'] if x['item_id']==door['item_id'])['assistant_carcass']['spec']['front']['topProfile']
     # Start a separate empty room to exercise actual native filling sources at 820 mm.
     page.evaluate("""async()=>{const a=MF_PLANNER,s=a.bridge.snapshot();s.scene.items=[];
@@ -239,14 +238,14 @@ def scenario(page, projects, pid):
             photo.click()
             expect(fill.get_by_label('Комплект карго',exact=True)).to_have_value('norwing')
         fill.locator('[data-tab=handles]').click()
-        fill.locator('[data-pull="92253"]').click()
+        fill.get_by_label('Модель ручки',exact=True).select_option('92253')
         if kind=='drawers-three':
             fill.locator('[data-tab=body]').click()
             fill.get_by_label('Задняя стенка',exact=True).select_option('quarter')
         save_fill()
         wait_for_state(page, 'id=>MF_PLANNER.scene.entries.get(id)?.group.children.some(m=>m.userData.article==="92253")',ids[kind])
     for kind in ['drawers-two','dryer','cargo']:
-        edit_filling(ids[kind]);fill.locator('[data-tab=handles]').click();fill.locator('[data-pull=gola]').click()
+        edit_filling(ids[kind]);fill.locator('[data-tab=handles]').click();fill.get_by_label('Модель ручки',exact=True).select_option('gola')
         save_fill()
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
     wait_for_state(page, 'id=>MF_PLANNER.adapter.items.some(x=>x.item_id===id&&x.kitchenFilling?.pull==="92253")',ids['drawers-three'])
@@ -404,10 +403,11 @@ def kitchen_hardware(page,projects,pid):
  btn=page.locator('#kitchen-row-open')
  btn.click();row=page.get_by_role('dialog',name='Собрать кухню')
  expect(row.get_by_text('Добавить два фрагмента БАЗИС с Gola')).to_be_visible()
+ row.get_by_text('Добавить шкафы по одному',exact=True).click()
  row.get_by_label('Добор справа, мм').fill('50');model=row.get_by_label('Следующий модуль');model.select_option('base-vitrine')
  row.get_by_role('button',name='Добавить в ряд').click()
  expect(row.locator('ol li')).to_have_count(1)
- model.select_option('base-basket');row.get_by_role('button',name='Добавить в ряд').click()
+ model.select_option('base-dishwasher');row.get_by_role('button',name='Добавить в ряд').click()
  expect(row.locator('ol li')).to_have_count(2)
  row.get_by_role('button',name='Проверить открывание').click();expect(row.get_by_text('Проверено траекторий:',exact=False)).to_be_visible()
  row.get_by_role('button',name='Закрыть').click()
@@ -415,20 +415,49 @@ def kitchen_hardware(page,projects,pid):
   page.evaluate("""([model,tab])=>{const a=MF_PLANNER,it=a.adapter.items.find(i=>i.assistant_carcass?.spec.kitchenModel===model);a.adapter.select(it.item_id);a.aiKitchen.edit(tab);}""",[key,tab])
  form=page.locator('#ai-kitchen-dialog')
  edit('base-vitrine','hardware')
- form.locator('[data-plate-article="173H7100"]').click();form.get_by_role('button',name='Применить к парной двери').click()
+ form.get_by_label('Ответная планка',exact=True).select_option('173H7100');form.get_by_role('button',name='Применить к парной двери').click()
  form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
- edit('base-basket','inside');form.get_by_role('button',name='ICON 600 · 115611 · за распашной дверью').click()
- form.get_by_label('Количество корзин').select_option('2');form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
+ edit('base-dishwasher','size');form.get_by_label('Ширина посудомойки, мм').select_option('450');form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
  page.evaluate('()=>MF_PLANNER.bridge.save()')
  scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
  specs={i['assistant_carcass']['spec']['kitchenModel']:i['assistant_carcass']['spec'] for i in scene['items']}
  assert specs['base-vitrine']['front']['hinges']['door-right']['plate']=='173H7100'
- assert specs['base-basket']['kitchenBasket']=={'article':'115611','count':2}
+ assert specs['base-dishwasher']['width']==450
  assert scene['kitchenRowMargins']['A-base']['right']==50
  page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid);edit('base-vitrine','hardware')
- expect(form.locator('[data-plate-article="173H7100"]')).to_have_attribute('aria-pressed','true')
+ expect(form.get_by_label('Ответная планка',exact=True)).to_have_value('173H7100')
  form.get_by_role('button',name='Закрыть',exact=True).click()
- print('Kitchen row, two cabinet types, hinged basket, two Z1 plates, saved and reopened',flush=True)
+ print('Kitchen row, two cabinet types, 450 mm dishwasher, two Z1 plates, saved and reopened',flush=True)
+
+def workshop_layout(page, projects, pid):
+    from backend.v2.three_d_api import Scene
+    page.route('**/api/v2/3d-estimates/preview',lambda r:r.fulfill(json={'total':0,'modules':[],'missing':0,'complete':True,'lines':[],'groups':[],'base':0,'markup':0,'date':None}))
+    form=page.locator('#ai-kitchen-dialog');page.locator('#kitchen-row-open').click()
+    row=page.get_by_role('dialog',name='Собрать кухню');row.get_by_label('Длина кухни, мм').fill('3000')
+    cards=row.locator('.kitchen-layout-options article');expect(cards).to_have_count(3)
+    cards.filter(has_text='С пеналом под технику').get_by_role('button',name='Поставить эту кухню').click();expect(row).to_be_hidden()
+    print('Placed full 3000 mm kitchen',flush=True)
+    def edit(model,tab):
+        page.evaluate('([model,tab])=>{const a=MF_PLANNER,i=a.adapter.items.find(i=>i.assistant_carcass?.spec.kitchenModel===model);a.adapter.select(i.item_id);a.aiKitchen.edit(tab)}',[model,tab]);expect(form).to_be_visible()
+    edit('tall-appliance','inside');form.get_by_label('Под духовкой',exact=True).select_option('2');form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
+    edit('base-dishwasher','size');expect(form.get_by_label('Ширина посудомойки, мм')).to_have_value('450')
+    model=page.evaluate('()=>{const v=MF_PLANNER.aiKitchen.preview;return [...v.entries.values()].map(e=>e.group.userData).filter(d=>d.dishwasherDoor).map(d=>[d.dishwasherRacks.length,d.dishwasherDoor.children.length]);}')
+    assert len(model)==1 and model[0][0]==2 and model[0][1]>0,model
+    form.get_by_role('button',name='Закрыть',exact=True).click()
+    page.evaluate('()=>MF_PLANNER.bridge.save()');scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
+    assert all(not i.get('bazis_id') for i in scene['items']);gid=next(i['assistant_carcass']['group_id'] for i in scene['items'] if i['assistant_carcass']['spec']['kitchenModel']=='tall-appliance')
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid);edit('tall-appliance','inside');expect(form.get_by_label('Под духовкой',exact=True)).to_have_value('2');form.get_by_role('button',name='Закрыть',exact=True).click()
+    with page.expect_download() as e:page.locator('#export-bazis').click()
+    exported=json.loads(Path(e.value.path()).read_bytes());parts=exported['items'];assert sum(bool(i.get('blank')) for i in parts)>30
+    assert any(i.get('article')=='118124' for i in parts);print('Saved, reopened, exported panel assemblies and hardware',len(parts),flush=True)
+    # Pointer selection must open the corresponding assembly. Compute a point from actual scene picking.
+    page.evaluate('()=>{MF_PLANNER.workspace.closePanels();MF_PLANNER.setView("front");MF_PLANNER.scene.fit("all");}')
+    def pick():
+        return page.evaluate('''()=>{const a=MF_PLANNER,r=document.querySelector('#scene').getBoundingClientRect();for(let y=r.top+35;y<r.bottom-15;y+=14)for(let x=r.left+35;x<r.right-15;x+=14){if(document.elementFromPoint(x,y)?.id!=='scene')continue;const p=a.scene.pick(x,y);const it=a.adapter.items.find(i=>i.item_id===p?.id);if(it?.assistant_carcass?.spec.kitchenModel==='tall-appliance')return [x,y];}return null;}''')
+    point=pick();assert point,'No visible hit on the tower';page.mouse.click(*point);expect(form).to_be_visible();form.get_by_role('button',name='Удалить шкаф').click();expect(form).to_be_hidden()
+    assert not page.evaluate('g=>MF_PLANNER.adapter.items.some(i=>i.assistant_carcass?.group_id===g)',gid)
+    page.evaluate('()=>MF_PLANNER.interaction.history.undo()');assert page.evaluate('g=>MF_PLANNER.adapter.items.some(i=>i.assistant_carcass?.group_id===g)',gid)
+    print('Single click, whole-cabinet deletion and undo passed',flush=True)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
@@ -443,3 +472,4 @@ if __name__=='__main__':
     exercise(a.live,camera_views)
     exercise(a.live,check)
     exercise(a.live,kitchen_hardware)
+    exercise(a.live,workshop_layout)

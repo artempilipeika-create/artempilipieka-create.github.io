@@ -1,3 +1,5 @@
+import {isTall} from './kitchen-workshop.mjs';
+import {kitchenLayouts,applyKitchenLayout} from './kitchen-layouts.mjs';
 import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
@@ -13,7 +15,7 @@ export function kitchenRowSpace(items,room,wall,tier,left=0,right=0){
  if(rotation===undefined||!['base','wall'].includes(tier)||![left,right].every(n=>Number.isInteger(n)&&n>=0)||left+right>span)throw Error('Проверьте стену и ширину доборов.');
  const members=[];
  for(const item of kitchenPlacementItems(items)){
-  const spec=item.assistant_carcass?.spec,level=spec?.kitchenModel?(isBase(spec.kitchenModel)?'base':'wall'):({base_cabinet:'base',wall_cabinet:'wall',tall_cabinet:'both'})[item.module_type];
+  const spec=item.assistant_carcass?.spec,level=spec?.kitchenModel?(isTall(spec.kitchenModel)?'both':isBase(spec.kitchenModel)?'base':'wall'):({base_cabinet:'base',wall_cabinet:'wall',tall_cabinet:'both'})[item.module_type];
   if(!level||level!==tier&&level!=='both'||(item.rotation||0)!==rotation)continue;
   const local=localPoint(item,rotation);
   const gap=local.z+cross/2-item.depth/2,expected=item.assemblyWallOffset??kitchenSettings(item)?.rearServiceGapMm??0;
@@ -40,12 +42,39 @@ export class KitchenRowUI{
   this.form=node('form');this.form.onsubmit=e=>{e.preventDefault();this.add();};
   const notes=node('aside');notes.className='kitchen-row-notes';notes.setAttribute('aria-label','Напоминание по исходникам Gola');
   notes.append(node('strong','Добавить два фрагмента БАЗИС с Gola'));
-  const pending=node('ul');pending.append(node('li','Нижняя угловая тумба · вырез под профиль и примыкание бленды.'),node('li','НШД‑600 под духовку · Gola у нижней шуфляды, ниша 595 мм.'));notes.append(pending);
+  const pending=node('ul');pending.append(node('li','Нижняя угловая тумба · вырез под профиль и примыкание бленды.'),node('li','НШД‑600 под духовку · Gola у нижней шуфляды, ниша 595 мм.'));notes.append(pending,node('small','Для сверки с вашей библиотекой. Обе тумбы уже можно поставить и изменить в каталоге кухни.'));
   const check=node('button','Проверить открывание');check.type='button';check.onclick=()=>this.check();
-  this.conflicts=node('div');this.conflicts.setAttribute('aria-live','polite');d.append(head,this.form,check,this.conflicts,notes);document.body.append(d);
+  this.conflicts=node('div');this.conflicts.setAttribute('aria-live','polite');this.plans=node('section');this.plans.className='kitchen-layouts';
+  const manual=node('details');manual.className='kitchen-manual';manual.append(node('summary','Добавить шкафы по одному'),this.form);
+  d.append(head,this.plans,manual,check,this.conflicts,notes);document.body.append(d);
  }
- open(){this.wall='A';this.tier='base';this.conflicts.replaceChildren();this.load();this.dialog.showModal();}
- load(){const saved=this.app.adapter.state.kitchenRowMargins?.[this.wall+'-'+this.tier];this.left=saved?.left??0;this.right=saved?.right??0;this.render();}
+ open(){this.wall='A';this.tier='base';this.planLength=null;this.conflicts.replaceChildren();this.load();this.dialog.showModal();}
+ load(){const saved=this.app.adapter.state.kitchenRowMargins?.[this.wall+'-'+this.tier];this.left=saved?.left??0;this.right=saved?.right??0;this.render();this.renderPlans();}
+ renderPlans(){
+  const a=this.app.adapter,root=this.plans;root.replaceChildren();
+  const row=kitchenRowSpace(a.items,a.room,this.wall,'base');
+  const label=node('label','Длина кухни, мм'),input=node('input');Object.assign(input,{type:'number',min:1600,max:Math.min(6000,row.remaining),step:1,value:this.planLength??Math.min(3000,Math.floor(row.remaining))});label.append(input);
+  const wall=node('select');wall.setAttribute('aria-label','Стена для расстановки');for(const w of Object.keys(rowWalls))wall.add(new Option('Стена '+w,w));wall.value=this.wall;
+  wall.onchange=()=>{this.wall=wall.value;this.planLength=null;this.load();};root.append(label,wall);
+  const options=node('div');options.className='kitchen-layout-options';root.append(options);
+  const update=()=>{
+   const length=input.valueAsNumber;this.planLength=Number.isFinite(length)?length:null;options.replaceChildren();
+   const proposals=input.checkValidity()?kitchenLayouts(length):[];
+   if(!proposals.length){options.append(node('p','Для этой длины на выбранной стене нет готовой расстановки. Можно добавить шкафы по одному.'));return;}
+   for(const plan of proposals){
+    const card=node('article');card.append(node('strong',plan.title));
+    for(const [index,units] of [plan.upper,plan.lower].entries()){
+     const band=node('div');band.className='kitchen-layout-band';band.setAttribute('aria-label',index?'Нижний ряд':'Верхний ряд');
+     units.forEach((unit,i)=>{const slot=node('span',unit?unit.label+' '+unit.width:plan.lower[i].hob?'Вытяжка':'Пенал');slot.style.flexGrow=plan.lower[i].width;slot.classList.toggle('empty',!unit);band.append(slot);});card.append(band);
+    }
+    card.append(node('small','Под доборы слева и справа · '+plan.left+' и '+plan.right+' мм'));
+    const choose=node('button','Поставить эту кухню');choose.type='button';choose.onclick=()=>{try{
+     const current=kitchenRowSpace(a.items,a.room,this.wall,'base');const ok=this.kitchen.change('Готовая расстановка кухни',()=>applyKitchenLayout(a,current,plan));
+     if(ok){this.dialog.close();this.app.sync();this.app.scene.fit('all');a.status('Кухня установлена. Нажмите на шкаф, чтобы открыть его параметры.');}
+    }catch(error){this.conflicts.textContent=error.message;}};card.append(choose);options.append(card);
+   }
+  };input.oninput=update;update();
+ }
  render(){
   const f=this.form;f.replaceChildren();
   const select=(title,rows,value,fn)=>{const label=node('label',title),s=node('select');s.setAttribute('aria-label',title);for(const [v,t] of rows)s.add(new Option(t,v));s.value=value??s.options[0]?.value;s.onchange=()=>fn(s.value);label.append(s);f.append(label);return s;};
@@ -55,12 +84,12 @@ export class KitchenRowUI{
   number('Добор слева, мм',this.left,n=>this.left=n);number('Добор справа, мм',this.right,n=>this.right=n);
   const a=this.app.adapter,kind=this.tier==='base'?'base_cabinet':'wall_cabinet';
   const native=Object.entries(globalThis.MF_CATALOGUE_ARTWORK).filter(([id])=>this.app.bridge.catalogue.bazisModules.some(t=>t.id===id&&t.module_type===kind));
-  const models=kitchenModels.filter(m=>isBase(m.id)===(this.tier==='base'));
+  const models=kitchenModels.filter(m=>m.id!=='base-basket'&&(this.tier==='base'?isBase(m.id)||isTall(m.id):m.id.startsWith('wall-')));
   const opts=[...models.map(m=>[m.id,m.name]),...native.map(([id,m])=>[id,m.title+' · БАЗИС'])];
   if(!opts.some(([k])=>k===this.model))this.model=opts[0][0];
   select('Следующий модуль',opts,this.model,v=>{this.model=v;this.render();});
   const src=native.find(([id])=>id===this.model);
-  const w=src?a.createDraft({bazis:this.model}).width:600;
+  const w=src?a.createDraft({bazis:this.model}).width:models.find(m=>m.id===this.model)?.defaultWidth??600;
   this.width=number('Ширина модуля, мм',w,()=>{});this.width.min=100;this.width.max=3000;
   const hobs=a.items.filter(it=>it.worktop_fixture?.kind==='hob'&&(it.rotation||0)===rowWalls[this.wall]);
   this.hob=null;
@@ -88,7 +117,7 @@ export class KitchenRowUI{
     if(draft.module_type==='wall_cabinet')delete position.elevation_mm;
     const it={...draft,...position},error=a.validate(it);if(error)throw Error(error);a.insert(it);
    }else{
-    const fields=standardFields(a,this.model);fields.width=width;if(this.model==='base-basket'&&width===800)fields.basketArticle='114063';if(width>600)fields.swing='pair';
+    const fields=standardFields(a,this.model);fields.width=width;if(this.model==='base-basket'&&width===800)fields.basketArticle='114063';if(width>600&&!this.model.endsWith('-corner'))fields.swing='pair';
     const spec=kitchenSpec(fields),box=surroundLayout(spec),position=nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation,center);
     const test={item_id:'row-preview',module_type:'blank',base:'wall',...position,width:box.width,depth:box.depth,height:box.height-box.minY,elevation_mm:spec.elevation+box.minY};
     const issue=placementError(test,kitchenPlacementItems(a.items),a.room);if(issue)throw Error(issue);
@@ -97,7 +126,7 @@ export class KitchenRowUI{
    a.state.kitchenRowMargins={...a.state.kitchenRowMargins,[this.wall+'-'+this.tier]:{left:this.left,right:this.right}};
    return true;
   });
-  if(done){a.notify();this.app.sync();this.update();}
+  if(done){a.notify();this.app.sync();this.update();this.renderPlans();}
   }catch(e){this.summary.textContent=e.message;}
  }
  check(){

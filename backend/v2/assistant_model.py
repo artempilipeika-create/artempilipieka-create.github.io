@@ -292,7 +292,7 @@ StrictMillimetres = Annotated[int, Field(strict=True)] | Annotated[float, Field(
 
 class DrawerFace(StrictModel):
     handle: FacadeFitting | None = Field(default=None,exclude_if=lambda v:v is None)
-    height: StrictMillimetres | None = Field(ge=100,le=3000)
+    height: StrictMillimetres | None = Field(ge=75,le=3000)
     width: float | None = Field(default=None,ge=40,le=1200,multiple_of=.5,exclude_if=lambda v:v is None)
 
 
@@ -533,7 +533,12 @@ class KitchenBasket(StrictModel):
 class KitchenMaterials(StrictModel):
     body: UUID
     front: UUID
-    parts: dict[Annotated[str,Field(pattern=r'^(left|right|back|bottom|top|plinth|rail-(front|rear|rear-lower)|door-(left|right)|shelf-0-[0-2])$')],UUID] = Field(default_factory=dict,max_length=16)
+    parts: dict[Annotated[str,Field(pattern=(
+        r'^(left|right|back|bottom|top|plinth|rail-(front|rear|rear-lower)|'
+        r'door-((upper|lower)-)?(left|right)|shelf-0-[0-9]|drawer-0-[0-2]-(face|bottom|front|rear|side-left|side-right)|'
+        r'corner-(blind|filler|return|batten-lower|batten-upper)|oven-support|micro-support|appliance-cap|'
+        r'dishwasher-face|fridge-(lower|upper)|basket-face-[0-2])$'
+    ))],UUID] = Field(default_factory=dict,max_length=64)
 
 
 class DresserBay(StrictModel):
@@ -556,13 +561,25 @@ class DresserLayout(StrictModel):
     bays: list[DresserBay] = Field(min_length=1,max_length=4)
 
 
+WORKSHOP_KITCHEN = {'base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge'}
+
+class KitchenWorkshop(StrictModel):
+    blind: int | None = Field(default=None,ge=150,le=900,strict=True,exclude_if=lambda v:v is None)
+    drawers: int | None = Field(default=None,ge=0,le=3,strict=True,exclude_if=lambda v:v is None)
+    microwave: bool | None = Field(default=None,exclude_if=lambda v:v is None)
+    sink: bool | None = Field(default=None,exclude_if=lambda v:v is None)
+    ovenLevel: int | None = Field(default=None,ge=300,le=1050,strict=True,exclude_if=lambda v:v is None)
+    split: int | None = Field(default=None,ge=400,le=2000,strict=True,exclude_if=lambda v:v is None)
+    pull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
+
 class CarcassDesign(CarcassSpec):
+    workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenStandard: Literal[2] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
-    kitchenModel: Literal['base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-vitrine'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    kitchenModel: Literal['base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-vitrine','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     overallHeight: int | None = Field(default=None, ge=200, le=5000, strict=True, exclude_if=lambda v:v is None)
     surround: WardrobeSurround | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -785,6 +802,41 @@ class CarcassDesign(CarcassSpec):
             target=self.width*(2/3 if f.swing=='triple' else .5)
             return axes[f.hingeDivider] if f.hingeDivider is not None else min(axes,key=lambda x:abs(x-target))
         return self.clear_widths()[0]+1.5*self.thickness if self.sections==2 else self.width/2
+
+    def validate_workshop(self):
+        kind, o = self.kitchenModel, self.workshop
+        corner = kind in ('base-corner','wall-corner')
+        appliance = kind in ('base-oven','base-dishwasher','tall-fridge','tall-appliance')
+        sink = kind == 'base-corner' and o.sink
+        floor = not kind.startswith('wall-')
+        recipe = 'sink' if sink else 'base' if kind.startswith('base-') else 'shelves' if kind.startswith('tall-') else 'wall'
+        if (self.recipe != recipe or self.thickness != 18 or self.width > 1200 or self.sections != 1 or
+                self.back != (not sink and not appliance) or bool(self.feet) != floor or self.bottomFit != ('overlay' if floor else None)):
+            raise ValueError('Проверьте корпус, установку и заднюю стенку модуля.')
+        fields = {'base-corner': {'blind','sink'}, 'wall-corner': {'blind'}, 'tall-appliance': {'ovenLevel','microwave','drawers'},
+                  'tall-fridge': {'split'}, 'base-drawer-unit': {'drawers'}}.get(kind,set())
+        if o.model_fields_set - {'pull'} != fields or o.pull and o.pull not in DOOR_HARDWARE:
+            raise ValueError('Проверьте выбранное наполнение и ручки модуля.')
+        if corner and (not 300 <= self.width-o.blind <= 600 or not self.front or self.front.swing not in ('left','right')):
+            raise ValueError('Проверьте проём и открывание углового шкафа.')
+        if appliance and (self.depth < 550 or self.width not in ((450,600) if kind=='base-dishwasher' else (600,))):
+            raise ValueError('Проверьте размеры модуля под технику.')
+        if kind=='base-oven' and self.height<715 or kind=='tall-appliance' and (o.drawers>2 or o.ovenLevel+595+(398 if o.microwave else 0)+168>self.height):
+            raise ValueError('Ниша духовки 595 мм и секции должны помещаться в корпусе.')
+        if kind=='tall-fridge' and o.split>self.height-400 or kind=='base-drawer-unit' and o.drawers not in (2,3):
+            raise ValueError('Проверьте разделение фасадов.')
+        count=1 if kind=='base-oven' else o.drawers or 0
+        if len(self.drawerBanks or []) != int(count>0) or count and (not self.drawerBanks[0] or len(self.drawerBanks[0].faces)!=count or self.drawerBanks[0].kind!='external'):
+            raise ValueError('Число шуфляд должно соответствовать выбранному модулю.')
+        if kind in ('tall-open','base-oven','base-dishwasher','base-drawer-unit','tall-fridge'):
+            if self.front and self.front.hinges: raise ValueError('Этому модулю мебельные петли не требуются.')
+        else:
+            if not self.front or not self.front.hinges: raise ValueError('Выберите петли для распашных створок.')
+            side=self.front.swing
+            expected=({'door-upper-'+side}|({'door-lower-'+side} if not o.drawers else set()) if kind=='tall-appliance' else
+                      {'door-left','door-right'} if side=='pair' else {'door-'+side})
+            if set(self.front.hinges)!=expected or any((h.article in Z1_HINGES)!=(kind=='tall-vitrine') or DOOR_HINGES[h.article]['kind']=='half' for h in self.front.hinges.values()):
+                raise ValueError('Выберите совместимые петли для каждой створки.')
 
     def validate_door_layout(self,zones,drawer_pulls):
         f=self.front;d=f.division;handles=f.handles or {}
@@ -1028,7 +1080,12 @@ class CarcassDesign(CarcassSpec):
                     (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('family') not in ('rail','monblan'))):
                 raise ValueError('Для фасада корзины выберите профиль Gola или ручку.')
             if not attached and basket.pull:raise ValueError('Для внутренней корзины ручку устанавливают на дверь.')
-        if self.kitchenModel:
+        own = self.kitchenModel in WORKSHOP_KITCHEN
+        if own != (self.workshop is not None):
+            raise ValueError('Проверьте исполнение кухонного модуля.')
+        if self.workshop is not None:
+            self.validate_workshop()
+        if self.kitchenModel and not own:
             lower = self.kitchenModel.startswith('base-')
             sink = self.kitchenModel == 'base-sink'
             if self.recipe != ('sink' if sink else 'base' if lower else 'wall') or self.sections != 1 or not self.front or not attached and not self.front.hinges or self.back == sink:
@@ -1111,10 +1168,11 @@ class CarcassDesign(CarcassSpec):
         zones=[]
         drawer_pulls=[]
         if self.drawerBanks:
-            if self.recipe not in ('shelves','divided') or len(self.drawerBanks)<self.sections:
+            if self.recipe not in ('shelves','divided') and not own or len(self.drawerBanks)<self.sections:
                 raise ValueError('Проверьте секции с шуфлядами.')
             for slot,bank in enumerate(self.drawerBanks):
                 if bank is None: continue
+                if self.kitchenModel!='base-oven' and any(f.height is not None and f.height<100 for f in bank.faces):raise ValueError('Высота фасада шуфляды от 100 мм.')
                 i,level,right_bank=niche_address(slot)
                 if i>=self.sections or i>=len(widths):
                     raise ValueError('Ниша с шуфлядами выходит за секции шкафа.')
@@ -1209,7 +1267,7 @@ class CarcassDesign(CarcassSpec):
                                     drawer_pulls.append(face.handle.bounds(cx-face_width/2,y,face_width,height))
                             y+=height+(bank.gap if bank.layout else 3)
                     zones.append((start,end,inside,top,top-bank.span()))
-            if self.front and self.front.swing not in ROW_FRONT_KEYS and not self.front.division and not self.front.hinges and any(not z[2] for z in zones):
+            if not own and self.front and self.front.swing not in ROW_FRONT_KEYS and not self.front.division and not self.front.hinges and any(not z[2] for z in zones):
                 pair=self.front.swing=='pair'
                 seam=(self.thickness*1.5+widths[0] if pair and self.sections==2 else self.width/2)
                 spans=[(1.5,seam-1.5),(seam+1.5,self.width-1.5)] if pair else [(1.5,self.width-1.5)]
@@ -1221,7 +1279,7 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Разделите створки по секциям шуфляд.')
                     if height>0 and (right-left>600 or not (126 if self.front.autoHinges else 2*self.front.offset+64)<=height<=2400):
                         raise ValueError('Проверьте размеры створки над блоком шуфляд.')
-        if attached:
+        if attached or own:
             pass  # Each pullout has an independent front fastened to its original basket.
         elif self.front and (self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
             self.validate_door_layout(zones,drawer_pulls)
@@ -1234,7 +1292,7 @@ class CarcassDesign(CarcassSpec):
             b=self.backMount
             if b.layout and (b.kind=='groove')!=(b.layout in ('sides','perimeter')):
                 raise ValueError('Выбранная обработка не соответствует посадке задней стенки.')
-            kitchen_back = self.kitchenModel in ('base-basket','base-swing','base-vitrine','wall-swing','wall-vitrine')
+            kitchen_back = own or self.kitchenModel in ('base-basket','base-swing','base-vitrine','wall-swing','wall-vitrine')
             if kitchen_back and self.recipe=='base' and b.layout=='perimeter' and (b.offset or 0)+b.width>=80:
                 raise ValueError('Паз выходит за глубину задней царги 80 мм.')
             if not self.back or self.backThickness or (self.recipe not in ('shelves','divided') and not kitchen_back) or b.depth>=self.thickness or (b.offset or 0)+b.width>=self.depth or (b.kind=='rabbet' and b.offset) or (b.kind=='groove' and b.offset is None):

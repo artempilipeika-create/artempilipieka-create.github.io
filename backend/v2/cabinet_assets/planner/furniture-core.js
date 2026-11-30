@@ -25,7 +25,7 @@
   const DEFAULT_WORKTOP_ID='0cb4afc4-e60c-53fd-8409-24777829d031';
   function assembledWorktopBase(it){
     const meta=it.assistant_carcass;
-    return it.module_type==='blank'&&Boolean(meta?.spec?.kitchenModel?.startsWith('base-'))&&it.item_id===meta.group_id+':bottom';
+    return it.module_type==='blank'&&Boolean(meta?.spec?.kitchenModel?.startsWith('base-'))&&it.item_id===meta.group_id+(meta.spec.kitchenModel==='base-dishwasher'?':dishwasher-face':':bottom');
   }
   function carriesWorktop(it){
     if(it.countertopEnabled===false)return false;
@@ -990,6 +990,12 @@
         it={...item,x:item.x+shift.x,z:item.z+shift.z,depth,assemblyRearGap:assemblyRearGap(meta.spec,projection,item.countertopDepthMm),elevation_mm:meta.position.elevation_mm,
         base_height:item.elevation_mm-meta.position.elevation_mm,worktop_thickness:38,
         height:meta.spec.height+item.elevation_mm-meta.position.elevation_mm};
+      }
+      if(assembledBase&&meta.spec.kitchenModel==='base-dishwasher'){
+        const bodyFront=rotateXZ(item.x,item.z,-it.rotation).z-item.depth/2;
+        const pos=rotateXZ(rotateXZ(item.x,item.z,-it.rotation).x,bodyFront-meta.spec.depth/2,it.rotation);
+        it={...it,...pos,width:meta.spec.width,depth:meta.spec.depth,base_height:item.elevation_mm-2-meta.position.elevation_mm,
+          height:meta.spec.height+item.elevation_mm-2-meta.position.elevation_mm,assemblyRearGap:assemblyRearGap(meta.spec,18,item.countertopDepthMm)};
       }
       const k=kitchenSettings(it,assembledBase);if(!k)continue;
       const rotation=it.rotation||0,local=rotateXZ(it.x,it.z,-rotation),level=elevation(it,room);

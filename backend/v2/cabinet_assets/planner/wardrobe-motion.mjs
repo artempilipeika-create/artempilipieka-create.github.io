@@ -1,5 +1,6 @@
 // Runtime viewing poses in millimetres. The project items are read-only here.
 import {drawerStroke,hingePose,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
+import {poseDishwasher} from './kitchen-machines.mjs';
 export {slidingKey as drawerKey};
 const rad=Math.PI/180,unit=.001;
 const advance=(value,target,amount)=>value<target?Math.min(target,value+amount):Math.max(target,value-amount);
@@ -53,6 +54,7 @@ export class WardrobeMotion{
       if(!g)continue;
       const active=Boolean(this.id)&&it.assistant_carcass?.group_id===this.id;
       if(!active&&!g.userData.wardrobePosed)continue;
+      if(g.userData.dishwasherDoor){poseDishwasher(g,active?smooth(this.door):0);g.userData.wardrobePosed=active;continue;}
       const leaf=viewingDoor(it),key=slidingKey(it);
       if(!leaf&&!key)continue;
       let angle=0,pitch=0,dx=0,dy=0,dz=0;

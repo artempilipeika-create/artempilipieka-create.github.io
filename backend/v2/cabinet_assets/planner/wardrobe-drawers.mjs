@@ -67,7 +67,7 @@ export function drawerFit(b,axes,bank){
  return {cuts,issues};
 }
 
-function frontHeights(bank,n){
+function frontHeights(bank,n,minimum=100){
  const rows=bank.faces;
  if(!Array.isArray(rows)||!rows.length||rows.length>24)throw Error('Секция '+n+': проверьте количество шуфляд.');
  if(bank.layout)return fittedFaceHeights(bank,n);
@@ -76,7 +76,7 @@ function frontHeights(bank,n){
  const remaining=bank.height-rows.reduce((sum,f)=>sum+(f?.height??0),0)-3*rows.length;
  return rows.map((f,i)=>{
   const h=f?.height??remaining;
-  if(!Number.isInteger(h)||h<100||h>3000)throw Error('Секция '+n+', фасад '+(i+1)+': высота должна быть от 100 до 3000 мм.');
+  if(!Number.isInteger(h)||h<minimum||h>3000)throw Error('Секция '+n+', фасад '+(i+1)+': высота должна быть от 100 до 3000 мм.');
   return h;
  });
 }
@@ -112,7 +112,7 @@ export function drawerSections(s,widths,legacy=false){
    const overlap=split.edge==='overlay'?9:0;
    if(rightBank)lo=left-overlap;else hi=right+overlap;
   }
-  const maxWidth=hi-lo-3,heights=frontHeights(bank,n);
+  const maxWidth=hi-lo-3,heights=frontHeights(bank,n,s.kitchenModel==='base-oven'?75:100);
   const offset=bank.bottomOffset??0;
   if(!Number.isInteger(offset)||offset<0||offset>3000)throw Error('Положение блока задаётся в целых мм от 0 до 3000.');
   const base=(internal?s.thickness:0)+offset;
@@ -161,7 +161,7 @@ export function drawerSections(s,widths,legacy=false){
    if(!Number.isInteger(width*2)||width<40||width>maxWidth)throw Error('Секция '+n+', фасад '+(j+1)+': допустимая ширина 40–'+maxWidth+' мм.');
    const boxY=Math.round(Math.max(s.thickness,bottom))+(concealed?railLift+stagger:13);
    const f={width,height,x:(lo+hi)/2,y:mm(bottom+frontEdgeGap),z:faceFront-9,boxY,hardwareBottom:concealed?boxY-railLift:boxY-3,railY:concealed?boxY-railLift+railRadius:boxY+40};
-   bottom=mm(bottom+height+(bank.layout?bank.gap:3));return f;
+   bottom=mm(bottom+height+(s.workshop&&s.front?.topProfile?30:bank.layout?bank.gap:3));return f;
   });
   // The exterior front overlaps the roof or shelf, while the box travels beneath it.
   if(s.dresser&&!internal)faces.at(-1).boxTop=nicheOpenings(s,i)[levelOf(slot)].top-3;
@@ -197,7 +197,7 @@ export function buildDrawerBoards(spec,banks,add){
     add(id+'bottom','Дно ЛДСП 18 мм'+name,'horizontal',inner,depth,18,b.center,y+12,cz,'0000');
     return;
    }
-   if(h<(b.legacy?40:63))throw Error('Шуфляда '+(j+1)+section+': увеличьте высоту фасада.');
+   if(h<(spec.kitchenModel==='base-oven'?45:b.legacy?40:63))throw Error('Шуфляда '+(j+1)+section+': увеличьте высоту фасада.');
    add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
    for(const [side,sign] of [['left',-1],['right',1]])
     add(id+'side-'+side,(sign<0?'Левая':'Правая')+' боковина'+name,'side',h,L,18,b.center+sign*(W-18)/2,y,z,b.legacy?'1000':'0101');
