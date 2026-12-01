@@ -1,4 +1,4 @@
-import {kitchenSettings,kitchenRuns,rotateXZ,elevation} from './furniture-core.mjs';
+import {assembledWorktopMember,kitchenSettings,kitchenRuns,rotateXZ,elevation} from './furniture-core.mjs';
 import {countertopContour} from './countertop-visuals.mjs';
 
 export const fixtureNames={sink:'Мойка',hob:'Варочная панель'};
@@ -48,8 +48,9 @@ function contains(polygon,outline){
 export function fixturePlans(items,room,runs=kitchenRuns(items,room)){
   return items.filter(it=>it.worktop_fixture).map(it=>{
     const f=it.worktop_fixture,error=fixtureError(it);if(error)return {itemId:it.item_id,error};
-    const k=settings(it),z=-it.depth/2-k.rearServiceGapMm+k.countertopDepthMm-f.front_offset-f.depth/2;
-    const p=rotateXZ(f.offset_x,z,it.rotation||0),x=it.x+p.x,wz=it.z+p.z;
+    const member=assembledWorktopMember(it,items),body=member??it,k=kitchenSettings(body,Boolean(member));
+    const rear=-body.depth/2-k.rearServiceGapMm,z=rear+k.countertopDepthMm-f.front_offset-f.depth/2;
+    const p=rotateXZ(f.offset_x,z,it.rotation||0),x=body.x+p.x,wz=body.z+p.z;
     const toRun=(points,run)=>points.map(([a,b])=>{const w=rotateXZ(a,b,it.rotation||0),v=rotateXZ(x+w.x-run.position.x,wz+w.z-run.position.z,-run.rotation);return [v.x,v.z];});
     const outer=roundedOutline(f.width,f.depth,12);
     const run=runs.find(r=>r.members.includes(it.item_id));
@@ -58,7 +59,7 @@ export function fixturePlans(items,room,runs=kitchenRuns(items,room)){
     // Keep the whole generated bowl clear of the worktop; its rim covers the opening.
     const hole=roundedOutline(f.width-20,f.depth-20,f.kind==='sink'?12:8);
     const y=run.position.y+part.position.y+part.size.y/2;
-    const hood=f.hood==='chimney'?{width:f.hood_width??600,height:525,depth:450,y:(f.hood_gap??650)+525/2,z:-it.depth/2-k.rearServiceGapMm+450/2-z}:null;
+    const hood=f.hood==='chimney'?{width:f.hood_width??600,height:525,depth:450,y:(f.hood_gap??650)+525/2,z:rear+450/2-z}:null;
     if(hood){
       if(y+hood.y+hood.height/2>(room.height??2700))return {itemId:it.item_id,error:'Вытяжка выходит выше потолка. Уменьшите высоту установки.'};
       const center=rotateXZ(0,hood.z,it.rotation||0),turned=(it.rotation||0)%180!==0;

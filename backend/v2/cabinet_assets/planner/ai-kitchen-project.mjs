@@ -3,7 +3,7 @@ import {boardFixingChoices,isBase,kitchenFields,kitchenFoot,kitchenModels,kitche
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
-import {assemblyRearGap,dimensionPatch,kitchenSettings,rotateXZ} from './furniture-core.mjs';
+import {assembledWorktopMember,dimensionPatch,kitchenSettings,rotateXZ} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
 import {isTall} from './kitchen-workshop.mjs';
@@ -36,14 +36,13 @@ export function kitchenMaterials(current){
 // Each row is a connected set along the same rear datum and rotation.
 // Height is deliberately absent so a previously edited neighbour can be realigned.
 export function lowerMembers(items){
- return items.flatMap(it=>{
-  const m=it.assistant_carcass;
-  if(m?!isBase(m.spec.kitchenModel)||it.item_id!==m.group_id+(m.spec.kitchenModel==='base-dishwasher'?':dishwasher-face':':bottom'):!kitchenSettings(it))return [];
-  const rot=it.rotation??0,p=rotateXZ(it.x,it.z,-rot);
-  if(m?.spec.kitchenModel==='base-dishwasher'){const s=m.spec;return [{id:m.group_id,itemId:it.item_id,name:m.name,rotation:rot,back:p.z-it.depth/2-s.depth-assemblyRearGap(s,18,it.countertopDepthMm),lo:p.x-s.width/2,hi:p.x+s.width/2,height:s.height+kitchenFoot(s.feet.article).height,topThickness:38}];}
+ return items.flatMap(item=>{
+  const member=assembledWorktopMember(item,items),it=member??item,k=kitchenSettings(it,Boolean(member));
+  if(!k)return [];
+  const m=it.assistant_carcass,rot=it.rotation??0,p=rotateXZ(it.x,it.z,-rot);
   return [{id:m?.group_id??it.item_id,itemId:it.item_id,name:m?.name??it.name,rotation:rot,
-   back:m?p.z+it.depth/2-m.spec.depth-assemblyRearGap(m.spec,surroundLayout(m.spec).maxZ-m.spec.depth/2,it.countertopDepthMm):p.z-it.depth/2-kitchenSettings(it).rearServiceGapMm,lo:p.x-it.width/2,hi:p.x+it.width/2,
-   height:m?m.spec.height+kitchenFoot(m.spec.feet.article).height:it.height,topThickness:m?38:kitchenSettings(it).countertopThicknessMm}];
+   back:p.z-it.depth/2-k.rearServiceGapMm,lo:p.x-it.width/2,hi:p.x+it.width/2,
+   height:it.height,topThickness:k.countertopThicknessMm}];
  });
 }
 export function kitchenRow(members,id){

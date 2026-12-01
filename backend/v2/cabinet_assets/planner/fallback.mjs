@@ -72,6 +72,17 @@ export class FallbackPlan {
     }
     c.strokeStyle='#536958';c.lineWidth=2;c.beginPath();for(const e of floorOutline(r)){c.moveTo(m.ox+(e.x1-m.cx)*m.scale,m.oy+(e.z1-m.cz)*m.scale);c.lineTo(m.ox+(e.x2-m.cx)*m.scale,m.oy+(e.z2-m.cz)*m.scale);}c.stroke();
     if(this.preview)for(const it of this.preview.items||[this.preview.item]){const b=this.rectangle(it);c.fillStyle=this.preview.error?'#dab09188':'#82b6ff88';c.fillRect(b.x,b.y,b.w,b.h);c.strokeStyle=this.preview.error?'#a86b44':'#1677ff';c.strokeRect(b.x,b.y,b.w,b.h);}
+    if(this.preview?.guides?.length){
+      c.save();c.strokeStyle='#1677ff';c.lineWidth=1;c.setLineDash([6,4]);
+      for(const {axis,value} of this.preview.guides){
+        if(axis==='y')continue;
+        c.beginPath();
+        if(axis==='x'){const x=m.ox+(value-m.cx)*m.scale;c.moveTo(x,0);c.lineTo(x,this.canvas.clientHeight);}
+        else{const y=m.oy+(value-m.cz)*m.scale;c.moveTo(0,y);c.lineTo(this.canvas.clientWidth,y);}
+        c.stroke();
+      }
+      c.restore();
+    }
   }
   sync(){this.invalidate();}
   setLayer(value){this.layer=value;this.invalidate();}

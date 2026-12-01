@@ -1,5 +1,5 @@
 import {defaultLowerGola} from './kitchen-execution.mjs';
-import {cabinetId,cabinetEnvelope,cabinetChange,commitCabinet} from './cabinet-actions.mjs';
+import {cabinetId,cabinetPlacementItems,cabinetChange,commitCabinet} from './cabinet-actions.mjs';
 import {anchoredDimensions,resizeConnectedLayout} from './corner-layout.mjs';
 import {clone,MM_TO_WORLD,elevation,placementError,rightAnchoredWidth,dimensionPatch,kitchenSettings,isTallModule,tallRearExtension,tallWallPlacement,rotateXZ} from './furniture-core.mjs';
 import {snapItem,findSpace} from './placement.mjs';
@@ -84,7 +84,9 @@ export class Interaction {
       const plane=this.scene.makePlane(it,hit.point),start=this.scene.planePoint(e.clientX,e.clientY,plane);
       if(!start)return;
       this.history.begin('Перемещение шкафа');
-      this.gesture={pointerId:e.pointerId,cabinet:this.scene.cabinetSelection,item:cabinetEnvelope(it.assistant_carcass),plane,start,x:e.clientX,y:e.clientY};
+      const cabinet=this.scene.cabinetSelection,placements=cabinetPlacementItems(this.adapter.items);
+      this.gesture={pointerId:e.pointerId,cabinet,item:placements.find(p=>p.item_id===cabinet),
+        peers:placements.filter(p=>p.item_id!==cabinet),anchors:{},plane,start,x:e.clientX,y:e.clientY};
       this.scene.controls.enabled=false;this.canvas.setPointerCapture(e.pointerId);this.canvas.style.cursor='grabbing';return;
     }
     if(it.blank_binding&&this.targets(it).length===1){this.adapter.status('Полка привязана к стойкам. Измените стойки или снимите привязку в разделе «Привязки и размеры».');return;}
@@ -92,7 +94,9 @@ export class Interaction {
     if(!start)return;
     const targets=this.targets(it).map(clone);
     this.history.begin(targets.length>1?'Перемещение группы':'Перемещение модуля');
-    this.gesture={pointerId:e.pointerId,item:clone(it),items:targets,plane,start,x:e.clientX,y:e.clientY,moved:false,anchors:{},result:null,
+    const placements=it.module_type==='blank'?this.adapter.items:cabinetPlacementItems(this.adapter.items);
+    const moving=new Set(targets.map(item=>item.item_id));
+    this.gesture={pointerId:e.pointerId,item:clone(it),items:targets,peers:placements.filter(p=>!moving.has(p.item_id)),plane,start,x:e.clientX,y:e.clientY,moved:false,anchors:{},result:null,
       lastValid:{item:clone(it),items:targets,anchors:{},error:'',guides:[]}};
     this.scene.controls.enabled=false;this.scene.hover(null);
     this.canvas.setPointerCapture(e.pointerId);this.canvas.style.cursor='grabbing';
@@ -109,17 +113,28 @@ export class Interaction {
     g.moved=true;
     // First release keeps the existing v2 elevation rule. No unsavable Y field.
     const raw={...g.item,x:g.item.x+(point.x-g.start.x)/MM_TO_WORLD,z:g.item.z+(point.z-g.start.z)/MM_TO_WORLD};
+    const grouped=Boolean(g.cabinet)||g.items.length>1;
+    const opts={...this.options(),threshold:this.scene.pixelThreshold(raw),allowElevation:false,...(grouped?{fitTallFront:false}:{}),...(grouped&&!g.cabinet?{autoRotate:false}:{})};
+    const candidate=snapItem(raw,g.peers,this.adapter.room,opts,g.anchors);
     if(g.cabinet){
-      const dx=Math.round((raw.x-g.item.x)*2)/2,dz=Math.round((raw.z-g.item.z)*2)/2;
       try{
-        const {moved}=cabinetChange(this.adapter,g.cabinet,{dx,dz});
-        g.result={item:moved[0],items:moved,error:'',guides:[],dx,dz};this.preview(g.result);
-      }catch(error){g.result={error:error.message,guides:[]};this.scene.clearPreview();}
-      this.feedback(g.result);return;
+        if(candidate.error)throw Error(candidate.error);
+        const dx=candidate.item.x-g.item.x,dz=candidate.item.z-g.item.z,rotation=candidate.item.rotation;
+        if(!g.lastValid||dx!==g.lastValid.dx||dz!==g.lastValid.dz||rotation!==g.lastValid.rotation){
+          const {moved}=cabinetChange(this.adapter,g.cabinet,{dx,dz,rotation});
+          g.lastValid={item:candidate.item,items:moved,error:'',dx,dz,rotation};
+        }
+        g.anchors=candidate.anchors;
+        g.result={...g.lastValid,guides:candidate.guides};
+        this.preview(g.result);this.feedback(g.result);
+      }catch(error){
+        g.result=g.lastValid?{...g.lastValid,guides:[]}:null;
+        if(g.result)this.preview(g.result);else this.scene.clearPreview();
+        this.feedback({error:error.message,guides:[]});
+      }
+      return;
     }
-    const grouped=g.items.length>1,ids=new Set(g.items.map(it=>it.item_id));
-    const opts={...this.options(),threshold:this.scene.pixelThreshold(raw),allowElevation:false,...(grouped?{autoRotate:false,fitTallFront:false}:{})};
-    const candidate=snapItem(raw,grouped?this.adapter.items.filter(it=>!ids.has(it.item_id)):this.adapter.items,this.adapter.room,opts,g.anchors);g.anchors=candidate.anchors;
+    g.anchors=candidate.anchors;
     candidate.items=grouped?translateItems(g.items,candidate.item.x-g.item.x,candidate.item.z-g.item.z):[candidate.item];
     try{validateChanges(this.adapter,candidate.items);}catch(error){candidate.error=candidate.error||error.message;}
     if(candidate.error?.includes('Пересечение:')){
@@ -176,7 +191,9 @@ export class Interaction {
       return true;}catch(error){this.adapter.status(error.message);return false;}
   }
   add(opt){return this.change('Добавление модуля',()=>{
-    const draft=this.newCatalogueDraft(opt),it=findSpace(draft,this.adapter.items,this.adapter.room,this.adapter.selected,this.options());
+    const draft=this.newCatalogueDraft(opt),placements=cabinetPlacementItems(this.adapter.items);
+    const selected=this.adapter.selected,peer=placements.find(p=>p.item_id===(cabinetId(selected)||selected?.item_id));
+    const it=findSpace(draft,placements,this.adapter.room,peer,this.options());
     if(!it)throw new Error('Нет свободного места для этого модуля. Измените помещение или освободите место.');
     const error=this.adapter.validate(it);if(error)throw new Error(error);
     this.adapter.insert(it);this.adapter.status('Добавлен: '+it.name);
@@ -255,7 +272,7 @@ export class Interaction {
     const draft=this.catalogueDraft,plane=this.scene.makePlane(draft);
     const point=this.scene.planePoint(e.clientX,e.clientY,plane);if(!point)return;
     const raw={...draft,x:point.x/MM_TO_WORLD,z:point.z/MM_TO_WORLD};
-    this.dropResult=snapItem(raw,this.adapter.items,this.adapter.room,{...this.options(),threshold:this.scene.pixelThreshold(raw),allowElevation:false},this.dropAnchors);
+    this.dropResult=snapItem(raw,cabinetPlacementItems(this.adapter.items),this.adapter.room,{...this.options(),threshold:this.scene.pixelThreshold(raw),allowElevation:false},this.dropAnchors);
     this.dropAnchors=this.dropResult.anchors;this.dropResult.error=this.dropResult.error||this.adapter.validate(this.dropResult.item);
     this.scene.showPreview(this.dropResult.item,this.dropResult.error,this.dropResult.guides);this.feedback(this.dropResult);
   }

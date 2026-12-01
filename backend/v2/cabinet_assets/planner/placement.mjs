@@ -13,8 +13,23 @@ function fitTallBesideLower(it,items,room){
   });
   return lower?alignTallFront(it,lower,room):it;
 }
+const assemblyModel=it=>it.assistant_carcass?.spec.kitchenModel;
+const wallTier=it=>assemblyModel(it)?.startsWith('wall-')||tier(it)==='wall';
+// An assembly footprint already includes the closed front. Native catalogue
+// cabinets measure depth to the sides, so add their known front projection.
+const frontExtension=it=>it.assemblyWallOffset!=null?0:cabinetFrontExtension(it);
+function rowDatum(it){
+ if(assemblyModel(it)?.startsWith('base-'))return it.assemblyWallOffset;
+ return kitchenSettings(it)?.rearServiceGapMm;
+}
+function neighbourDepth(it,other,cross,line){
+ const sign=rotateXZ(0,1,it.rotation)[cross],a=rowDatum(it),b=rowDatum(other);
+ if(a!=null&&b!=null)return other[cross]+sign*((it.depth-other.depth)/2+a-b);
+ const delta=line==='back'?(it.depth-other.depth)/2:(other.depth-it.depth)/2+frontExtension(other)-frontExtension(it);
+ return other[cross]+sign*delta;
+}
 const verticalPeers=(a,b,room)=>{
-  const aw=tier(a)==='wall',bw=tier(b)==='wall';if(aw!==bw)return false;
+  const aw=wallTier(a),bw=wallTier(b);if(aw!==bw)return false;
   const ay=elevation(a,room),by=elevation(b,room);
   return Math.abs(ay-by)<180||(aw&&Math.abs((ay+a.height)-(by+b.height))<180);
 };
@@ -55,31 +70,38 @@ export function snapItem(raw,items,room,options={},previous={}){
   const b=bounds(it,room,false),axis=it.rotation===90||it.rotation===270?'z':'x',cross=axis==='x'?'z':'x';
   const min=axis==='x'?'minX':'minZ',max=axis==='x'?'maxX':'maxZ';
   const peers=items.filter(x=>x.item_id!==it.item_id&&x.rotation===it.rotation&&verticalPeers(it,x,room));
-  const choices=[];
+  const choices=[],line=options.alignment==='back'?'back':'front';
   for(const other of peers){
     const ob=bounds(other,room,false),half=(b[max]-b[min])/2;
-    for(const value of[ob[min]-half,ob[max]+half]){
-      const distance=Math.abs(it[axis]-value),limit=previous[axis]===value?threshold*1.65:threshold;
-      const crossDistance=Math.abs(it[cross]-other[cross]);
-      if(distance<=limit&&crossDistance<Math.max(it.depth,other.depth)+threshold)choices.push({value,other,distance,ob});
+    const aligned=neighbourDepth(it,other,cross,line),depthDistance=Math.abs(it[cross]-aligned);
+    for(const value of [ob[min]-half,ob[max]+half]){
+      const held=previous.neighbour===other.item_id&&previous[axis]===value;
+      const limit=threshold*(held?1.65:1),distance=Math.abs(it[axis]-value);
+      const nearRow=depthDistance<=limit*2;
+      if(distance>limit||Math.abs(it[cross]-other[cross])>=Math.max(it.depth,other.depth)+threshold)continue;
+      if(!nearRow&&(assemblyModel(it)||assemblyModel(other)))continue;
+      choices.push({value,other,ob,aligned,nearRow,held,distance,depthDistance});
     }
   }
-  choices.sort((a,b)=>a.distance-b.distance);
-  if(choices.length){
-    const {value,other,ob}=choices[0];it[axis]=value;anchors[axis]=value;
+  choices.sort((a,b)=>Number(b.nearRow)-Number(a.nearRow)||Number(b.held)-Number(a.held)||
+    a.distance-b.distance||a.depthDistance-b.depthDistance);
+  for(const choice of choices){
+    const {value,other,ob,aligned,nearRow}=choice;
+    const alignedDepth=anchors[cross]===undefined&&nearRow;
+    const target={...it,[axis]:value,...(alignedDepth?{[cross]:aligned}:{})};
+    if(placementError(target,items,room))continue;
+    it=target;anchors[axis]=value;anchors.neighbour=other.item_id;
     guides.push({axis,value:value<other[axis]?ob[min]:ob[max],text:'Стык боковин · 0 мм'});
-    const front=rotateXZ(0,1,it.rotation),direction=front[cross];
-    const line=options.alignment==='back'?'back':'front';
-    const otherKitchen=kitchenSettings(other);
-    const aligned=kitchen&&otherKitchen?other[cross]+direction*((it.depth-other.depth)/2+kitchen.rearServiceGapMm-otherKitchen.rearServiceGapMm):other[cross]+direction*((other.depth-it.depth)/2*(line==='front'?1:-1)+(line==='front'?cabinetFrontExtension(other)-cabinetFrontExtension(it):0));
-    // A wall anchor has priority over changing the wall clearance.
-    if(anchors[cross]===undefined&&Math.abs(it[cross]-aligned)<threshold*2){
-      it[cross]=aligned;anchors[cross]=aligned;
-      guides.push({axis:cross,value:aligned+direction*it.depth/2*(line==='front'?1:-1),text:kitchen&&otherKitchen?'Задний край столешницы':line==='front'?'Линия фасадов':'Линия задних стенок'});
+    if(alignedDepth){
+      anchors[cross]=aligned;
+      const sign=rotateXZ(0,1,it.rotation)[cross],a=rowDatum(it),back=a!=null&&rowDatum(other)!=null;
+      const offset=back?-it.depth/2-a:line==='back'?-it.depth/2:it.depth/2+frontExtension(it);
+      guides.push({axis:cross,value:aligned+sign*offset,text:back?'Задний край столешницы':line==='front'?'Линия фасадов':'Линия задних стенок'});
     }
+    break;
   }
   if(options.fitTallFront!==false){const fitted=fitTallBesideLower(it,items,room);if(fitted!==it){it=fitted;anchors[cross]=it[cross];guides.push({axis:cross,value:it[cross]+rotateXZ(0,1,it.rotation)[cross]*(it.depth/2+cabinetFrontExtension(it)),text:'Пенал: фасады в линию · у стены 0 мм'});}}
-  if(tier(it)==='wall'&&options.allowElevation!==false){
+  if(wallTier(it)&&options.allowElevation!==false){
     const ys=[...new Set([options.upperRow??1500,...peers.map(x=>elevation(x,room))])];
     ys.sort((a,b)=>Math.abs(a-it.elevation_mm)-Math.abs(b-it.elevation_mm));
     if(ys.length&&Math.abs(ys[0]-it.elevation_mm)<(previous.y===ys[0]?threshold*1.65:threshold)){
@@ -130,7 +152,7 @@ export function findSpace(draft,items,room,selected,options={}){
     for(const sign of[1,-1]){
       const p={...initial,rotation:r,x:peer.x,z:peer.z};
       p[axis]+=sign*(peer.width+p.width)/2;
-      const f=rotateXZ(0,1,r),pk=kitchenSettings(p),ok=kitchenSettings(peer);p[cross]+=f[cross]*(pk&&ok?(p.depth-peer.depth)/2+pk.rearServiceGapMm-ok.rearServiceGapMm:(peer.depth-p.depth)/2+cabinetFrontExtension(peer)-cabinetFrontExtension(p));
+      p[cross]=neighbourDepth(p,peer,cross,'front');
       starts.push(p);
     }
   }

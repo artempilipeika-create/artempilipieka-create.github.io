@@ -1,15 +1,35 @@
+import {sceneCapacity} from './kitchen-workshop.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
-import {placementError,kitchenGroup,dimensionPatch,heights,elevation,mountedItems,upperWorktopTop} from './furniture-core.mjs';
+import {rotateXZ,assemblyRearGap,placementError,kitchenGroup,dimensionPatch,heights,elevation,mountedItems,upperWorktopTop} from './furniture-core.mjs';
 
 export const cabinetId=item=>item?.assistant_carcass?.group_id;
 export const isInterior=item=>Boolean(cabinetId(item)&&/^(shelf-|divider-|drawer-|niche-)/.test(item.item_id.slice(cabinetId(item).length+1)));
 
-export function cabinetEnvelope(meta){
- const {width,height,depth,minY}=surroundLayout(meta.spec);
- return {...meta.position,item_id:meta.group_id,module_type:'blank',name:'Шкаф',base:'wall',
-   width,height:height-minY,depth,elevation_mm:meta.position.elevation_mm+minY};
+// The position saved on the assembly is the centre of its full footprint,
+// including fronts, the back panel and any applied side trims.
+export function kitchenWallOffset(s,box,worktopDepth){
+ if(s.kitchenModel?.startsWith('tall-'))return Math.max(0,600-box.depth-.5);
+ if(!s.kitchenModel?.startsWith('base-'))return 0;
+ return assemblyRearGap(s,box.maxZ-s.depth/2,worktopDepth)+box.minZ+s.depth/2;
+}
+export function cabinetEnvelope(meta,worktopDepth){
+ const box=surroundLayout(meta.spec);
+ return {...meta.position,item_id:meta.group_id,module_type:'blank',name:meta.name||'Шкаф',base:'wall',
+   assistant_carcass:meta,assemblyWallOffset:kitchenWallOffset(meta.spec,box,worktopDepth),
+   width:box.width,height:box.height-box.minY,depth:box.depth,elevation_mm:meta.position.elevation_mm+box.minY};
+}
+export function cabinetPlacementItems(items){
+ const groups=new Map(),loose=[];
+ for(const item of items){
+   const meta=item.assistant_carcass;
+   if(!meta){loose.push(item);continue;}
+   if(!groups.has(meta.group_id)||item.countertopDepthMm!=null)
+     groups.set(meta.group_id,item);
+ }
+ for(const item of groups.values())loose.push(cabinetEnvelope(item.assistant_carcass,item.countertopDepthMm));
+ return loose;
 }
 
 export function cabinetChange(adapter,id,offset){
@@ -23,18 +43,21 @@ export function cabinetChange(adapter,id,offset){
  let moved=[];
  if(offset){
    const {dx,dz}=offset;
-   if(![dx,dz].every(n=>Number.isFinite(n)&&Number.isInteger(n*2)))throw Error('Введите смещение с шагом 0,5 мм.');
-   const position={...meta.position,x:meta.position.x+dx,z:meta.position.z+dz};
+   if(![dx,dz].every(n=>Number.isFinite(n)&&Number.isInteger(n*4)))throw Error('Введите смещение с шагом 0,25 мм.');
+   const rotation=offset.rotation??meta.position.rotation??0,turn=rotation-(meta.position.rotation??0);
+   if(![0,90,180,270].includes(rotation))throw Error('Поворот шкафа должен быть кратным 90°.');
+   const position={...meta.position,x:meta.position.x+dx,z:meta.position.z+dz,rotation};
    const metadata={...meta,position};
-   const otherGroups=new Map(others.filter(cabinetId).map(it=>[cabinetId(it),it.assistant_carcass]));
-   const obstacles=[...others.filter(it=>!cabinetId(it)),...Array.from(otherGroups.values(),cabinetEnvelope)];
-   const obstacle=placementError(cabinetEnvelope(metadata),obstacles,adapter.room);
+   const obstacle=placementError(cabinetEnvelope(metadata),cabinetPlacementItems(others),adapter.room);
    if(obstacle)throw Error(obstacle);
-   moved=members.map(it=>({...it,x:it.x+dx,z:it.z+dz,assistant_carcass:metadata}));
+   moved=members.map(it=>{
+     const relative=rotateXZ(it.x-meta.position.x,it.z-meta.position.z,turn);
+     return {...it,x:position.x+relative.x,z:position.z+relative.z,rotation:((it.rotation||0)+turn+360)%360,assistant_carcass:metadata};
+   });
  }
  const byId=new Map(moved.map(it=>[it.item_id,it]));
  const next=resolveBlankBindings(joinPlinths(segments.flatMap(it=>cabinetId(it)===id?byId.get(it.item_id)??[]:it)));
- if(next.length>100)throw Error('После разделения общего цоколя в проекте больше 100 деталей.');
+ if(!sceneCapacity(next))throw Error('После разделения общего цоколя превышен допустимый размер проекта.');
  for(const item of next){const error=adapter.validate(item,next);if(error)throw Error(item.name+' · '+error);}
  return {next,moved};
 }

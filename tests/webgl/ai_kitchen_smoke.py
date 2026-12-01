@@ -460,6 +460,51 @@ def workshop_layout(page, projects, pid):
     page.evaluate('()=>MF_PLANNER.interaction.history.undo()');assert page.evaluate('g=>MF_PLANNER.adapter.items.some(i=>i.assistant_carcass?.group_id===g)',gid)
     print('Single click, whole-cabinet deletion and undo passed',flush=True)
 
+def cabinet_drag(page, projects, pid):
+    """Drag one assembled base to its neighbour with the actual plan pointer."""
+    plan = page.evaluate("""async () => {
+        const {adapter, workspace, scene} = MF_PLANNER;
+        const {saveKitchen, standardFields} = await import('/account/planner/ai-kitchen-project.mjs');
+        const {commitCabinet} = await import('/account/planner/cabinet-actions.mjs');
+        const add = kind => saveKitchen(adapter, {fields: standardFields(adapter, kind)});
+        add('base-swing');
+        const id = add('base-oven');
+        const part = adapter.items.find(i => i.assistant_carcass?.group_id === id);
+        const {x,z} = part.assistant_carcass.position;
+        commitCabinet(adapter, id, {dx:150, dz:70});
+        workspace.closePanels();
+        MF_PLANNER.setView('top');
+        scene.fit('all');
+        return {id,x,z};
+    }""")
+    page.wait_for_function("""id => MF_PLANNER.adapter.items.some(i =>
+        i.assistant_carcass?.group_id === id && MF_PLANNER.scene.entries?.has(i.item_id))""", arg=plan['id'])
+    drag = page.evaluate("""id => {
+        const {scene, adapter} = MF_PLANNER;
+        for (const board of adapter.items.filter(i => i.assistant_carcass?.group_id === id)) {
+            const point = {x:board.x, y:board.elevation_mm, z:board.z};
+            const p = scene.projectPoint(point);
+            if (document.elementFromPoint(p.x,p.y)?.id !== 'scene') continue;
+            const hit = scene.pick(p.x,p.y);
+            if (!hit?.id?.startsWith(id+':')) continue;
+            const q = scene.projectPoint({...point,x:point.x-142,z:point.z-65});
+            return [[p.x,p.y],[q.x,q.y]];
+        }
+    }""", plan['id'])
+    assert drag, 'No visible kitchen module on the plan'
+    page.mouse.move(*drag[0])
+    page.mouse.down()
+    page.mouse.move(*drag[1], steps=5)
+    expect(page.locator('#planner-feedback')).to_contain_text('Стык боковин')
+    page.mouse.up()
+    expect(page.locator('#ai-kitchen-dialog')).to_be_hidden()
+    page.evaluate('() => MF_PLANNER.bridge.save()')
+    page.evaluate('id => MF_PLANNER.bridge.open(id)', pid)
+    installed = page.evaluate("""id => MF_PLANNER.adapter.items.find(i =>
+        i.assistant_carcass?.group_id === id).assistant_carcass.position""", plan['id'])
+    assert (installed['x'], installed['z']) == (plan['x'], plan['z']), (installed, plan)
+    print('Joined 510 and 550 mm bases with the plan pointer, saved and reopened the row', flush=True)
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--live',action='store_true')
@@ -474,3 +519,4 @@ if __name__=='__main__':
     exercise(a.live,check)
     exercise(a.live,kitchen_hardware)
     exercise(a.live,workshop_layout)
+    exercise(a.live,cabinet_drag)

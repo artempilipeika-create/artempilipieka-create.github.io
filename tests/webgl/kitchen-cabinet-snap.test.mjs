@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {Interaction} from '../../backend/v2/cabinet_assets/planner/interaction.mjs';
+import {History} from '../../backend/v2/cabinet_assets/planner/history.mjs';
+import {cabinetPlacementItems,commitCabinet} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
+import {saveKitchen,standardFields,lowerMembers} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
+import {rotateXZ,kitchenRuns,MM_TO_WORLD} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {snapItem} from '../../backend/v2/cabinet_assets/planner/placement.mjs';
+
+function project(){
+ let state={room:{width:5000,depth:3600,height:2700,setup_complete:true},items:[]};
+ const adapter=new StateAdapter({supportsElevation:true,state:()=>state,projectId:()=>null,material:()=>null,
+   selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),select:id=>{state.selected_item_id=id;},refresh(){},status(){},
+   snapshot:()=>({name:'QA',scene:structuredClone(state)}),restore:s=>{state=structuredClone(s.scene);}});
+ return adapter;
+}
+function add(a,kind,fields={},position){
+ return saveKitchen(a,{fields:{...standardFields(a,kind),...fields},rowPosition:position});
+}
+const local=(it,r)=>rotateXZ(it.x,it.z,-r);
+const runBack=(a)=>kitchenRuns(a.items,a.room).map(r=>[r.members,local(r.position,r.rotation).z]);
+const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
+
+test('a pointer grab on an oven drawer joins the entire assembly, holds the join, and undo restores every board',()=>{
+ const a=project(),first=add(a,'base-swing'),second=add(a,'base-oven');
+ const initial=cabinetPlacementItems(a.items).find(it=>it.item_id===second);
+ commitCabinet(a,second,{dx:150,dz:70});
+ const before=structuredClone(a.items),lookup=id=>a.items.find(it=>it.item_id===id);
+ const part=lookup(second+':drawer-0-0-face'),history=new History(a);
+ const i=Object.create(Interaction.prototype),lastFeedback=[];
+ Object.assign(i,{adapter:a,history,options:()=>({enabled:true,alignment:'front',autoRotate:true}),touches:new Set(),gesture:null,
+   editable:()=>true,consume(){},feedback:r=>{if(r)lastFeedback.push(r);},preview(){},
+   scene:{pick:()=>({id:part.item_id,point:{y:.2}}),makePlane:()=>({}),planePoint:(x,z)=>({x:x*MM_TO_WORLD,z:z*MM_TO_WORLD}),
+     pixelThreshold:()=>40,controls:{enabled:true},clearPreview(){}},
+   canvas:{setPointerCapture(){},hasPointerCapture(){return false;},style:{}}});
+ const event=(x,z)=>({button:0,pointerId:1,pointerType:'mouse',clientX:x,clientY:z});
+ i.down(event(0,0));i.move(event(-135,-60)); // 15 mm from the side and 10 mm from the row.
+ assert.deepEqual(a.items,before);
+ assert.ok(lastFeedback.at(-1).guides.some(g=>g.text.includes('Стык боковин')));
+ i.move(event(-95,-60)); // 55 mm: outside capture, within the held join.
+ assert.equal(i.gesture.result.item.x,initial.x);
+ i.up(event(-95,-60));assert.equal(history.undoStack.length,1);
+ const installed=cabinetPlacementItems(a.items).find(it=>it.item_id===second);
+ assert.deepEqual([installed.x,installed.z],[initial.x,initial.z]);
+ const front=gid=>{const p=a.items.find(it=>it.assistant_carcass?.group_id===gid&&it.blank_axis==='front');return p.z+p.depth/2;};
+ assert.equal(front(first),front(second));
+ const runs=kitchenRuns(a.items,a.room);
+ assert.equal(runs.length,1);assert.equal(runs[0].countertopActualLengthMm,1200);
+ const saved=a.snapshot();a.restore(JSON.parse(JSON.stringify(saved)));assert.deepEqual(a.items,saved.scene.items);
+ history.undo();assert.deepEqual(a.items,before);history.redo();assert.deepEqual(a.items,saved.scene.items);
+});
+test('whole-cabinet snapping works on every wall, from either side, with a different depth and a separate upper row',()=>{
+ for(const r of [0,90,180,270]){
+  const a=project(),here=rotateXZ(0,-500,r);
+  const aId=add(a,'base-swing',{}, {...here,rotation:r,elevation_mm:0});
+  const bId=add(a,'base-oven',{}, {...rotateXZ(1000,-480,r),rotation:r,elevation_mm:0});
+  const upperId=add(a,'wall-swing',{}, {...here,rotation:r,elevation_mm:1458});
+  const occupied=cabinetPlacementItems(a.items),moving=occupied.find(x=>x.item_id===bId),fixed=occupied.find(x=>x.item_id===aId);
+  const neighbours=occupied.filter(x=>x.item_id!==bId),p=local(fixed,r);
+  const depth=p.z+fixed.depth/2-moving.depth/2;
+  for(const sign of [-1,1]){
+    const raw={...moving,...rotateXZ(p.x+sign*(600+12),depth+9,r)};
+    const locked=snapItem(raw,neighbours,a.room,snapOpts);
+    assert.equal(locked.error,'');assert.equal(locked.anchors.neighbour,aId);assert.notEqual(locked.anchors.neighbour,upperId);
+    assert.deepEqual(local(locked.item,r),{x:p.x+sign*600,z:depth});
+    const free=snapItem(raw,neighbours,a.room,{...snapOpts,enabled:false});
+    assert.equal(free.item.x,raw.x);assert.equal(free.item.z,raw.z);
+    const far=snapItem({...moving,...rotateXZ(p.x+sign*690,depth,r)},neighbours,a.room,snapOpts,locked.anchors);
+    assert.equal(far.anchors.neighbour,undefined);
+  }
+  commitCabinet(a,bId,{dx:0,dz:0,rotation:(r+90)%360});
+  const current=a.items.filter(it=>it.assistant_carcass?.group_id===bId);
+  assert.ok(current.every(it=>it.rotation===(r+90)%360&&it.assistant_carcass.position.rotation===(r+90)%360));
+ }
+});
+test('a recessed bottom keeps the countertop, its appliance and the row fixed, including for a Gola oven without a drawer',()=>{
+ for(const r of [0,90,180,270])for(const [kind,handle] of [['base-oven','118124'],['base-sink','79080']]){
+  const a=project(),id=add(a,kind,{handle},{...rotateXZ(0,-300,r),rotation:r,elevation_mm:0});
+  const carrier=a.items.find(it=>it.item_id===id+':bottom'),savedDepth=carrier.depth;
+  const before=runBack(a),hardware=fixturePlans(a.items,a.room)[0],row=lowerMembers(a.items)[0];
+  assert.ok(!hardware.error);const v=rotateXZ(0,-10,r);
+  Object.assign(carrier,{depth:savedDepth-20,blank_width_mm:savedDepth-20,x:carrier.x+v.x,z:carrier.z+v.z});
+  for(const withFront of kind==='base-oven'?[true,false]:[true]){
+    if(!withFront)a.state.items=a.items.filter(it=>!it.item_id.includes(':drawer-'));
+    assert.deepEqual(runBack(a),before);
+    assert.equal(lowerMembers(a.items)[0].back,row.back);
+    const hob=fixturePlans(a.items,a.room)[0];assert.ok(!hob.error);
+    assert.deepEqual([hob.x,hob.y,hob.z],[hardware.x,hardware.y,hardware.z]);
+    const bodyFront=local(a.items.find(it=>it.item_id===id+':left'),r).z+savedDepth/2;
+    if(handle==='118124')assert.equal(before[0][1]+600-bodyFront,18.5);
+  }
+ }
+});
