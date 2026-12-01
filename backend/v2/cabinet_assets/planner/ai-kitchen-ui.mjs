@@ -1,4 +1,5 @@
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull} from './kitchen-handles.mjs';
+import {WORKSHOP_CORNER} from './furniture-core.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
@@ -206,7 +207,10 @@ export class AIKitchenUI{
   }
   if(own&&['inside','size'].includes(this.tab)){
    if(corner){number('blind','Глухая часть вместе с блендой, мм',f.workshop.blind,150,900,v=>f.workshop.blind=v);
-    if(f.id==='base-corner')select('cornerContent','Наполнение угла',f.workshop.sink?'sink':'shelf',[['shelf','С полкой'],['sink','Под мойку']],v=>{f.workshop.sink=v==='sink';f.shelves=f.workshop.sink?0:1;this.fixture=f.workshop.sink?defaultFixture('sink'):null;});}
+    if(f.id==='base-corner'){
+     select('cornerContent','Наполнение угла',f.workshop.sink?'sink':'shelf',[['shelf','С полкой'],['sink','Под мойку']],v=>{f.workshop.sink=v==='sink';f.shelves=f.workshop.sink?0:1;this.fixture=f.workshop.sink?defaultFixture('sink'):null;});
+     grid.append(el('p','Фальшпанель '+WORKSHOP_CORNER.fillerWidth+' мм. От её лицевой плоскости до боковины соседнего корпуса — '+WORKSHOP_CORNER.sideClearance+' мм.'));
+    }}
    if(f.id==='tall-appliance'){
     select('equipment','Техника в пенале',f.workshop.microwave?'both':'oven',[['oven','Духовка'],['both','Духовка и СВЧ']],v=>f.workshop.microwave=v==='both');
     const floor=kitchenFoot(f.feet).height;number('ovenLevel','Низ ниши духовки от пола, мм',f.workshop.ovenLevel+floor,300+floor,1050+floor,v=>f.workshop.ovenLevel=v-floor);

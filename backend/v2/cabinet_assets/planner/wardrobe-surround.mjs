@@ -17,8 +17,9 @@ const ranges=(v,min,max,label)=>{if(!Number.isInteger(v)||v<min||v>max)throw Err
 export function surroundLayout(s,facades){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
  const upperDepth=a.upper?.frame?frameDepth+2:20;
- const lower=Math.max(frontProjection(s),s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
- let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+lower,height=upperTop+(a.cap?.height??0);
+ const corner=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3;
+ const lower=Math.max(frontProjection(s),corner||s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
+ let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+Math.max(lower,corner?2*s.thickness:0),height=upperTop+(a.cap?.height??0);
  const sides={},span=side=>a[side]?.kind==='end'?18:a[side]?.width??0;
  const over=a.cap?.fit==='over',capX=over?(span('right')-span('left'))/2:0;
  const capLength=over?s.width+span('left')+span('right'):a.cap?.length??s.width,capPlane=a.upper?s.depth/2+upperDepth:sidePlane;
@@ -57,7 +58,7 @@ export function surroundLayout(s,facades){
   minX=Math.min(minX,capX-capLength/2);maxX=Math.max(maxX,capX+capLength/2);
   minZ=Math.min(minZ,capPlane-100);maxZ=Math.max(maxZ,capPlane);
  }
- return {sides,bodyTop,upperTop,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
+ return {sides,bodyTop,upperTop,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
 }
 
 export function surroundParts(s,g,prefix,options={}){

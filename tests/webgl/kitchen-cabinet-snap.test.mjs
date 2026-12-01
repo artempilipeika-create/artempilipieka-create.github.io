@@ -4,13 +4,14 @@ import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapte
 import {Interaction} from '../../backend/v2/cabinet_assets/planner/interaction.mjs';
 import {History} from '../../backend/v2/cabinet_assets/planner/history.mjs';
 import {cabinetChange,cabinetPlacementItems,commitCabinet} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
-import {kitchenFeet} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {kitchenFeet,kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {applyAssistantPlan,prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {saveKitchen,standardFields,lowerMembers} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {kitchenRowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
 import {applyKitchenLayout,kitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
-import {rotateXZ,kitchenRuns,MM_TO_WORLD} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
-import {snapItem} from '../../backend/v2/cabinet_assets/planner/placement.mjs';
+import {rotateXZ,kitchenRuns,MM_TO_WORLD,normalizeKitchen,PRODUCTION_MODELS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {findSpace,snapItem} from '../../backend/v2/cabinet_assets/planner/placement.mjs';
 
 function project(){
  let state={room:{width:5000,depth:3600,height:2700,setup_complete:true},items:[]};
@@ -25,6 +26,77 @@ function add(a,kind,fields={},position){
 const local=(it,r)=>rotateXZ(it.x,it.z,-r);
 const runBack=(a)=>kitchenRuns(a.items,a.room).map(r=>[r.members,local(r.position,r.rotation).z]);
 const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
+
+test('a workshop return measures 20 mm from the 120 mm false panel to the actual cabinet side',()=>{
+ for(const rotation of [0,90,180,270])for(const swing of ['left','right'])for(const sink of [false,true]){
+  const a=project(),id=add(a,'base-corner',{swing,workshop:{blind:550,sink},shelves:sink?0:1,width:950,depth:450},
+   {...rotateXZ(0,-400,rotation),rotation,elevation_mm:0});
+  const mate=add(a,'base-swing',{width:450}),part=(group,key)=>a.items.find(p=>p.item_id===group+':'+key);
+  const footprint=gid=>cabinetPlacementItems(a.items).find(p=>p.item_id===gid);
+  const measure=()=>{
+   const fp=part(id,'corner-filler'),strip=part(id,'corner-strip-inner');
+   const face=p=>local(p,rotation).z+p.depth/2;
+   const side=Math.min(...['left','right'].map(key=>{
+    const p=part(mate,key);return local(p,rotation).z-p.width/2;
+   }));
+   assert.equal(fp.width,120);assert.equal(side-face(fp),20);assert.equal(side-face(strip),2);
+   assert.equal(Boolean(part(id,'rail-rear-lower')),sink);
+   assert.equal(Boolean(part(id,'back')),!sink);
+   assert.equal(a.items.some(p=>p.item_id.startsWith(id+':shelf-')),!sink);
+   const runs=kitchenRuns(a.items,a.room);
+   const joint=runs.flatMap(run=>run.corner_joints??[]);
+   assert.equal(joint.length,1);assert.equal(joint[0].side_clearance_mm,20);
+   const tops=globalThis.MF_COUNTERTOPS.assemblies(runs);
+   assert.equal(tops.length,1);assert.equal(tops[0].shape,swing==='left'?'right':'left');
+   assert.ok(tops[0].native_supported);
+  };
+  assert.equal(footprint(mate).rotation,(rotation+(swing==='left'?90:270))%360);
+  measure();a.restore(JSON.parse(JSON.stringify(a.snapshot())));measure();
+  for(const [moving,fixed] of [[mate,id],[id,mate]]){
+   const start=footprint(moving),peer=footprint(fixed);
+   const away=rotateXZ(0,moving===mate?120:-120,rotation);
+   commitCabinet(a,moving,{dx:away.x,dz:away.z});
+   const near={...start,x:start.x+12,z:start.z-9};
+   const capture=snapItem(near,[peer],a.room,snapOpts);
+   assert.equal(capture.error,'');assert.equal(capture.anchors.corner,fixed);
+   assert.match(capture.guides[0].text,/ФП.*20 мм/);
+   assert.deepEqual([capture.item.x,capture.item.z],[start.x,start.z]);
+   assert.equal(snapItem({...near,x:start.x+55,z:start.z},[peer],a.room,snapOpts,capture.anchors).anchors.corner,fixed);
+   assert.equal(snapItem({...near,x:start.x+85},[peer],a.room,snapOpts,capture.anchors).anchors.corner,undefined);
+   assert.equal(snapItem(near,[peer],a.room,{...snapOpts,enabled:false}).anchors.corner,undefined);
+   const displaced=footprint(moving);
+   commitCabinet(a,moving,{dx:capture.item.x-displaced.x,dz:capture.item.z-displaced.z,rotation:capture.item.rotation});
+   measure();
+  }
+  for(const [gid,width] of [[mate,500],[id,1000]]){
+   a.select(part(gid,'left').item_id);
+   const current=selectedCarcass(a),s=current.metadata.spec;
+   saveKitchen(a,{current,fields:{...kitchenFields(s.kitchenModel,s),width}});
+   assert.equal(footprint(gid).width,width);measure();
+  }
+ }
+});
+
+test('a saved earlier corner keeps its boards until rebuilt, and a native cabinet can join its false panel',()=>{
+ const a=project(),s={...kitchenSpec(standardFields(a,'base-corner')),kitchenStandard:2};
+ const plan=prepareAssistantPlan(a,{action:'create',spec:s},{id:'old-corner',rowPosition:{x:0,z:0,rotation:0,elevation_mm:0}});
+ applyAssistantPlan(a,plan);
+ const panel=()=>a.items.find(it=>it.item_id==='old-corner:corner-filler');
+ a.restore(JSON.parse(JSON.stringify(a.snapshot())));
+ assert.equal(panel().width,64);
+ const current=selectedCarcass(a);
+ saveKitchen(a,{current,fields:kitchenFields(s.kitchenModel,current.metadata.spec)});
+ assert.equal(panel().width,120);
+ const [corner]=cabinetPlacementItems(a.items),id='bazis.0211e4f77fc4',donor=PRODUCTION_MODELS[id];
+ const native=normalizeKitchen({item_id:'native',name:'Нижний шкаф',module_type:'base_cabinet',bazis_id:id,
+  bazis_sha256:donor.source_sha256,base:'plinth',base_height:100,height:820,body_height:720,depth:510,width:600,x:0,z:0,rotation:0});
+ const joined=findSpace(native,[corner],a.room,corner);
+ assert.equal(joined.rotation,90);
+ assert.equal(joined.z-joined.width/2-(panel().z+panel().depth/2),20);
+ const obstacle={...joined,item_id:'occupied'};
+ assert.equal(snapItem(joined,[corner,obstacle],a.room,snapOpts).anchors.corner,undefined);
+ assert.equal(snapItem({...joined,rotation:0},[corner],a.room,snapOpts).anchors.corner,undefined);
+});
 
 test('a saved Gola row keeps its rear edge, facade clearance, appliance and snap positions',()=>{
  for(const [wall,rotation] of [['A',0],['B',90],['C',180],['D',270]]){

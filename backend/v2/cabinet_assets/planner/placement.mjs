@@ -33,12 +33,43 @@ const verticalPeers=(a,b,room)=>{
   const ay=elevation(a,room),by=elevation(b,room);
   return Math.abs(ay-by)<180||(aw&&Math.abs((ay+a.height)-(by+b.height))<180);
 };
+function snapCorner(raw,items,room,options,previous,threshold){
+  const moving=cornerSpec(raw);
+  let best;
+  for(const other of items){
+    if(other.item_id===raw.item_id||!verticalPeers(raw,other,room))continue;
+    let corner=other,target;
+    if(moving){
+      const rotation=((other.rotation||0)+(moving.side==='right'?270:90))%360;
+      const offset=cornerReturnPlacement({...raw,x:0,z:0,rotation},other);
+      if(!offset)continue;
+      target={...raw,x:other.x-offset.x,z:other.z-offset.z,rotation};
+      corner=target;
+    }else target=cornerReturnPlacement(other,raw);
+    if(!target||options.autoRotate===false&&raw.rotation!==target.rotation)continue;
+    const spec=moving??cornerSpec(corner),held=previous.corner===other.item_id;
+    const distance=Math.hypot(raw.x-target.x,raw.z-target.z);
+    if(distance>threshold*(held||spec.side_clearance_mm==null?1.65:1))continue;
+    if(best&&(best.held&&!held||best.held===held&&best.distance<=distance))continue;
+    if(placementError(target,items,room))continue;
+    best={target,other,corner,spec,distance,held};
+  }
+  if(!best)return null;
+  const {target,other,corner,spec}=best,axis=corner.rotation%180?'x':'z';
+  const d=corner.assistant_carcass?.spec.depth??corner.depth;
+  const face=d/2+spec.front_extension_mm-(corner.assemblyCenter?.z??0);
+  const text=spec.side_clearance_mm==null?'Угловой стык 90° · по бленде':'Стык 90° · от ФП до боковины '+spec.side_clearance_mm+' мм';
+  return {item:rounded(target),anchors:{corner:other.item_id},error:dimensionError(target),
+    guides:[{axis,value:corner[axis]+rotateXZ(0,face,corner.rotation)[axis],text}]};
+}
 /** A drag retains anchors, not mutations of the saved model. Release radius > capture. */
 export function snapItem(raw,items,room,options={},previous={}){
   let it={...raw,elevation_mm:elevation(raw,room)};
   const threshold=Math.max(12,Math.min(100,options.threshold??45));
   const anchors={},guides=[];
   if(options.enabled===false)return{item:rounded(it),anchors,error:placementError(it,items,room),guides};
+  const joint=snapCorner(it,items,room,options,previous,threshold);
+  if(joint)return joint;
   const walls=[{r:0,axis:'z',edge:-room.depth/2,sign:1},{r:90,axis:'x',edge:room.width/2,sign:-1},
     {r:180,axis:'z',edge:room.depth/2,sign:-1},{r:270,axis:'x',edge:-room.width/2,sign:1}];
   for(const o of roomObstacles(room).filter(o=>['shaft','column'].includes(o.kind))){
@@ -106,13 +137,6 @@ export function snapItem(raw,items,room,options={},previous={}){
     ys.sort((a,b)=>Math.abs(a-it.elevation_mm)-Math.abs(b-it.elevation_mm));
     if(ys.length&&Math.abs(ys[0]-it.elevation_mm)<(previous.y===ys[0]?threshold*1.65:threshold)){
       it.elevation_mm=ys[0];anchors.y=ys[0];guides.push({axis:'y',value:ys[0],text:'Навеска · '+ys[0]+' мм'});
-    }
-  }
-  for(const corner of items){
-    if(corner.item_id===it.item_id||!verticalPeers(it,corner,room))continue;
-    const target=cornerReturnPlacement(corner,it);
-    if(target&&(options.autoRotate!==false||it.rotation===target.rotation)&&Math.hypot(raw.x-target.x,raw.z-target.z)<threshold*1.65){
-      it=target;anchors.corner=corner.item_id;guides.push({axis:target.rotation%180?'x':'z',value:target.rotation%180?target.x:target.z,text:'Угловой стык 90° · по бленде'});break;
     }
   }
   it=rounded(it);

@@ -10,7 +10,7 @@ import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions} from './ca
 import {choice,shelfDescription} from './shelf-choices.mjs';
 import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs';
 import {findSpace} from './placement.mjs';
-import {cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset} from './cabinet-actions.mjs';
+import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset,resizedKitchenCorner} from './cabinet-actions.mjs';
 export {kitchenPlacementItems,kitchenWallOffset};
 import {resolveBlankBindings,worldPoint} from './blank-bindings.mjs';
 import {blankEdgeCode,withDefaultWorktop} from './furniture-core.mjs';
@@ -130,7 +130,10 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  if(spec.drawerBanks?.some(bank=>bank?.layout))spec.drawerBanks=built.spec.drawerBanks;
  if(built.drawerIssues.length)throw Error(built.drawerIssues.join(' '));
  let position=rowPosition??(current?{...current.metadata.position,elevation_mm:spec.elevation}:null);
- if(current&&!rowPosition){
+ const joined=current&&!rowPosition&&resizedKitchenCorner(adapter,current,spec,built.envelope);
+ if(joined){
+  position={...position,x:joined.position.x,z:joined.position.z};
+ }else if(current&&!rowPosition){
   // Resize from the right and front, keeping the left edge and rear envelope.
   const previous=surroundLayout(current.metadata.spec);
   const offset=spec.kitchenModel?kitchenWallOffset(spec,built.envelope)-kitchenWallOffset(current.metadata.spec,previous):0;
@@ -140,7 +143,8 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  if(!position){
   const envelope={module_type:'blank',item_id:'assistant-envelope',name:built.spec.label,width:built.width,height:built.envelope.height-built.envelope.minY,depth:built.depth,
    x:0,z:0,rotation:0,elevation_mm:spec.elevation+built.envelope.minY,base:'wall',body_height:built.height,base_height:0,worktop_thickness:0};
-  if(spec.kitchenModel){envelope.assemblyWallOffset=kitchenWallOffset(spec,built.envelope);envelope.assistant_carcass={group_id:envelope.item_id,spec};}
+  if(spec.kitchenModel)Object.assign(envelope,cabinetEnvelope({group_id:envelope.item_id,name:envelope.name,spec,
+   position:{x:0,z:0,rotation:0,elevation_mm:spec.elevation}},undefined,built.envelope));
   const occupied=spec.kitchenModel?kitchenPlacementItems(adapter.items):adapter.items;
   const selectedGroup=adapter.selected?.assistant_carcass?.group_id;
   const anchor=occupied.find(it=>it.item_id===selectedGroup)??adapter.selected;
@@ -211,6 +215,11 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  const outside=splitPlinths(adapter.items).filter(i=>!oldIds.has(i.item_id)).map(it=>{
   const meta=it.assistant_carcass;
   if(meta&&!meta.name&&names.has(meta.group_id))it={...it,assistant_carcass:{...meta,name:names.get(meta.group_id)}};
+  const shift=joined?.offsets?.get(meta?.group_id??it.item_id);
+  if(shift){
+   it={...it,x:it.x+shift.dx,z:it.z+shift.dz};
+   if(meta)it.assistant_carcass={...it.assistant_carcass,position:{...meta.position,x:meta.position.x+shift.dx,z:meta.position.z+shift.dz}};
+  }
   const b=it.blank_binding;
   if(!b||!movedIds.size)return it;
   return {...it,blank_binding:{...b,left_id:movedIds.get(b.left_id)??b.left_id,right_id:movedIds.get(b.right_id)??b.right_id}};

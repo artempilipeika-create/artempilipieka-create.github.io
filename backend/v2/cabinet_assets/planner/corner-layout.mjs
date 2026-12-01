@@ -3,15 +3,17 @@ import {rotateXZ,elevation,kitchenGroup,kitchenSettings,cornerSpec,cornerReturnP
 const tolerance=.6;
 const near=(a,b)=>Math.abs(a-b)<tolerance;
 const samePosition=(a,b)=>a.rotation===b.rotation&&near(a.x,b.x)&&near(a.z,b.z);
-const rearOffset=it=>kitchenSettings(it)?.rearServiceGapMm??tallRearExtension(it);
+const rearOffset=it=>it.assemblyWallOffset??kitchenSettings(it)?.rearServiceGapMm??tallRearExtension(it);
+const frontOffset=it=>it.assemblyWallOffset==null?cabinetFrontExtension(it):0;
 const local=it=>rotateXZ(it.x,it.z,-(it.rotation||0));
-const peers=(a,b,room)=>kitchenGroup(a)===kitchenGroup(b)&&near(elevation(a,room),elevation(b,room));
+const group=it=>it.assemblyWallOffset!=null&&it.assistant_carcass?.spec.kitchenModel?.startsWith('base-')?'lower':kitchenGroup(it);
+const peers=(a,b,room)=>group(a)&&group(a)===group(b)&&near(elevation(a,room),elevation(b,room));
 
 /** Reconstruct actual joints from saved coordinates. Deliberate gaps are never bridged. */
 export function layoutJoints(items,room){
   const joints=[];
   for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
-    const a=items[i],b=items[j];if(!peers(a,b,room)||!['base_cabinet','wall_cabinet','tall_cabinet'].includes(a.module_type))continue;
+    const a=items[i],b=items[j];if(!peers(a,b,room))continue;
     const ab=cornerReturnPlacement(a,b),ba=cornerReturnPlacement(b,a);
     if(ab&&samePosition(ab,b)){joints.push({kind:'corner',a:a.item_id,b:b.item_id});continue;}
     if(ba&&samePosition(ba,a)){joints.push({kind:'corner',a:b.item_id,b:a.item_id});continue;}
@@ -19,14 +21,14 @@ export function layoutJoints(items,room){
     const x=local(a),y=local(b);
     if(!near(Math.abs(y.x-x.x),(a.width+b.width)/2))continue;
     const back=near(x.z-a.depth/2-rearOffset(a),y.z-b.depth/2-rearOffset(b));
-    const front=near(x.z+a.depth/2+cabinetFrontExtension(a),y.z+b.depth/2+cabinetFrontExtension(b));
+    const front=near(x.z+a.depth/2+frontOffset(a),y.z+b.depth/2+frontOffset(b));
     if(back||front)joints.push({kind:'straight',a:a.item_id,b:b.item_id,sign:y.x>x.x?1:-1,alignment:back?'back':'front'});
   }
   return joints;
 }
 
 function beside(a,b,sign,alignment){
-  const dz=alignment==='back'?(b.depth-a.depth)/2+rearOffset(b)-rearOffset(a):(a.depth-b.depth)/2+cabinetFrontExtension(a)-cabinetFrontExtension(b);
+  const dz=alignment==='back'?(b.depth-a.depth)/2+rearOffset(b)-rearOffset(a):(a.depth-b.depth)/2+frontOffset(a)-frontOffset(b);
   const delta=rotateXZ(sign*(a.width+b.width)/2,dz,a.rotation||0);
   return {...b,x:a.x+delta.x,z:a.z+delta.z};
 }

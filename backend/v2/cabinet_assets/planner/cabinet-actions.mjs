@@ -2,6 +2,7 @@ import {sceneCapacity} from './kitchen-workshop.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
+import {resizeConnectedLayout} from './corner-layout.mjs';
 import {rotateXZ,assemblyRearGap,placementError,kitchenGroup,dimensionPatch,heights,elevation,mountedItems,upperWorktopTop} from './furniture-core.mjs';
 
 export const cabinetId=item=>item?.assistant_carcass?.group_id;
@@ -12,12 +13,12 @@ export const isInterior=item=>Boolean(cabinetId(item)&&/^(shelf-|divider-|drawer
 export function kitchenWallOffset(s,box,worktopDepth){
  if(s.kitchenModel?.startsWith('tall-'))return Math.max(0,600-box.depth-.5);
  if(!s.kitchenModel?.startsWith('base-'))return 0;
- return assemblyRearGap(s,box.maxZ-s.depth/2,worktopDepth)+box.minZ+s.depth/2;
+ const projection=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3?box.frontProjection:box.maxZ-s.depth/2;
+ return assemblyRearGap(s,projection,worktopDepth)+box.minZ+s.depth/2;
 }
-export function cabinetEnvelope(meta,worktopDepth){
- const box=surroundLayout(meta.spec);
+export function cabinetEnvelope(meta,worktopDepth,box=surroundLayout(meta.spec)){
  return {...meta.position,item_id:meta.group_id,module_type:'blank',name:meta.name||'Шкаф',base:'wall',
-   assistant_carcass:meta,assemblyWallOffset:kitchenWallOffset(meta.spec,box,worktopDepth),
+   assistant_carcass:meta,assemblyWallOffset:kitchenWallOffset(meta.spec,box,worktopDepth),assemblyCenter:{x:box.centerX,z:box.centerZ},
    width:box.width,height:box.height-box.minY,depth:box.depth,elevation_mm:meta.position.elevation_mm+box.minY};
 }
 export function cabinetPlacementItems(items){
@@ -30,6 +31,30 @@ export function cabinetPlacementItems(items){
  }
  for(const item of groups.values())loose.push(cabinetEnvelope(item.assistant_carcass,item.countertopDepthMm));
  return loose;
+}
+
+// Reconstruct touching runs from their saved positions so resizing a cabinet
+// keeps its 90° joint and translates every board on the connected return.
+export function resizedKitchenCorner(adapter,current,spec,box){
+ const old=current.metadata;
+ if(!spec.kitchenModel?.startsWith('base-')||spec.kitchenModel==='base-corner'&&spec.front.swing!==old.spec.front.swing)return null;
+ const members=cabinetPlacementItems(adapter.items),byId=new Map(members.map(it=>[it.item_id,it]));
+ const source=byId.get(old.group_id);
+ const depth=current.items.find(it=>it.countertopDepthMm!=null)?.countertopDepthMm;
+ const target=cabinetEnvelope({...old,spec},depth,box);
+ if(source.width===target.width&&source.depth===target.depth&&source.assemblyWallOffset===target.assemblyWallOffset&&old.spec.depth===spec.depth)return null;
+ const changes=resizeConnectedLayout(source,target,members,adapter.room);
+ if(!changes)return null;
+ const offsets=new Map();
+ for(const it of changes){
+  const before=byId.get(it.item_id);
+  byId.set(it.item_id,it);
+  if(it.item_id!==old.group_id&&(before.x!==it.x||before.z!==it.z))
+   offsets.set(it.item_id,{dx:it.x-before.x,dz:it.z-before.z});
+ }
+ const next=[...byId.values()];
+ for(const it of changes){const error=placementError(it,next,adapter.room);if(error)throw Error(error);}
+ return {position:byId.get(old.group_id),offsets};
 }
 
 export function cabinetChange(adapter,id,offset){

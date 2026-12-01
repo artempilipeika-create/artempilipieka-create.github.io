@@ -2,6 +2,7 @@
 'use strict';
 (function(root){
   const FACADE_GAP_MM=1.5, MM_TO_WORLD=0.001;
+  const WORKSHOP_CORNER=Object.freeze({fillerWidth:120,sideClearance:20});
   const mmNumber=v=>Math.round(Number(v)*10)/10;
   // Versioned FR3D donor data. Old donor hashes remain valid through 3d.js legacyBazisById.
   // Reviewed original НМД2-600.(2).fr3d, 2026-10-24: native frame 600 x 820 x 510.
@@ -377,7 +378,19 @@
     return {...it,bazis_id:target.id,bazis_file:target.source_file,bazis_sha256:target.source_sha256,
       bazis_resize:Boolean(target.resize),name:automatic?p.label+suffix:it.name};
   }
+  // Only an entire placement envelope or a worktop carrier in body coordinates
+  // represents the cabinet. Its individual panels also carry the design metadata.
+  function assembledBaseDesign(it){
+    if(it?.assemblyWallOffset==null&&it?.assemblyRearGap==null)return null;
+    const s=it.assistant_carcass?.spec;
+    return s?.kitchenModel?.startsWith('base-')?s:null;
+  }
   function cornerSpec(it){
+    const s=assembledBaseDesign(it);
+    if(s?.kitchenModel==='base-corner')return {
+      side:s.front.swing==='left'?'right':'left',front_extension_mm:s.thickness,
+      side_clearance_mm:WORKSHOP_CORNER.sideClearance,filler_width_mm:s.kitchenStandard>=3?WORKSHOP_CORNER.fillerWidth:64
+    };
     const p=sourceProduction(it),v=root.MF_WALL_SPECIAL?.info(it);
     if(v?.family==='corner'){
       const width=v.native_frame.size[0];
@@ -402,15 +415,24 @@
       name:automatic?next.label+suffix:it.name,shelves:shelves.map(s=>({...s}))};
   }
   function cornerReturnPlacement(corner,it){
-    const c=cornerSpec(corner);
-    if(!c||cornerSpec(it)||(c.upper?it.module_type!=='wall_cabinet':!isKitchenModule(it)))return null;
+    const c=cornerSpec(corner),mate=assembledBaseDesign(it);
+    if(!c||cornerSpec(it)||(c.upper?it.module_type!=='wall_cabinet':!mate&&!isKitchenModule(it)))return null;
     const sign=c.side==='right'?-1:1;
-    // Upper returns meet the exposed filler face. Both offsets use the carcass-centred scene frame.
-    const fromSide=c.upper?c.return_face_mm-it.depth/2-cabinetFrontExtension(it):c.wall_gap_mm+it.depth/2;
-    const local=rotateXZ(sign*(-corner.width/2+fromSide),corner.depth/2+c.front_extension_mm+it.width/2,corner.rotation||0);
-    const target={...it,x:corner.x+local.x,z:corner.z+local.z,rotation:((corner.rotation||0)+(sign===1?270:90))%360};
-    if(golaCountertop(it)){const shift=rotateXZ(0,kitchenSettings(it).rearServiceGapMm-50,target.rotation);target.x+=shift.x;target.z+=shift.z;}
-    return target;
+    const body=assembledBaseDesign(corner),w=body?.width??corner.width,d=body?.depth??corner.depth;
+    const rearGap=it.assemblyWallOffset??it.assemblyRearGap??kitchenSettings(it)?.rearServiceGapMm??c.wall_gap_mm;
+    const fromSide=c.upper?c.return_face_mm-it.depth/2-cabinetFrontExtension(it):rearGap+it.depth/2;
+    // The mate's back follows the perpendicular wall. Its nearest body side
+    // is measured from the face of the false panel, under the applied packing.
+    const x=sign*(-w/2+fromSide)-(corner.assemblyCenter?.x??0);
+    const face=d/2+c.front_extension_mm-(corner.assemblyCenter?.z??0);
+    const side=(mate?.width??it.width)/2-sign*(it.assemblyCenter?.x??0);
+    if(body){
+      const bodyBack=fromSide-(it.assemblyCenter?.z??0)-(mate?.depth??it.depth)/2;
+      const bodyFront=bodyBack+(mate?.depth??it.depth),blind=body.workshop.blind;
+      if(bodyFront<=blind-c.filler_width_mm||bodyBack>=blind)return null;
+    }
+    const local=rotateXZ(x,face+(c.side_clearance_mm??0)+side,corner.rotation||0);
+    return {...it,x:corner.x+local.x,z:corner.z+local.z,rotation:((corner.rotation||0)+(sign===1?270:90))%360};
   }
   function dimensionError(it,template){
     if(it.module_type==='blank')return '';
@@ -991,7 +1013,7 @@
         center=edge.x+(side.item_id.endsWith(':left')?1:-1)*(width-side.width)/2;
       }
       if(s.front?.topProfile){
-        const facades=parts.filter(p=>p.blank_axis==='front');
+        const facades=parts.filter(p=>p.blank_axis==='front'&&!p.item_id.startsWith(meta.group_id+':corner-strip-'));
         // An open oven bay still has the same appliance-front datum as the
         // neighbouring 18 mm closed fronts when its lower drawer is omitted.
         projection=Math.max(s.kitchenModel==='base-oven'?18:0,...facades.map(p=>local(p).z+p.depth/2-bodyFront));
@@ -1062,19 +1084,21 @@
         runs.push(plan);
       }
     }
-    // A return cabinet abuts the OUTER edge of the 50 mm filler. Join worktops
-    // at the main run's front edge; do not leave the resulting 28 mm hole or
-    // stack two 600 mm boards over each other. Plinths meet at a butt joint.
-    for(const corner of items){
-      if(!cornerSpec(corner))continue;
+    // Worktop joins use the very same body positions and clearance as placement.
+    // A workshop cabinet's bottom is its worktop carrier, even after reopening.
+    const members=[...groups.values()].flat();
+    for(const {it:corner,k:ck} of members){
+      const spec=cornerSpec(corner);
+      if(!spec)continue;
       const main=runs.find(r=>r.members.includes(corner.item_id));if(!main)continue;
-      const mate=items.find(it=>{
+      const found=members.find(({it})=>{
         if(it.item_id===corner.item_id||it.height!==corner.height)return false;
         const expected=cornerReturnPlacement(corner,it);
         return expected&&it.rotation===expected.rotation&&Math.abs(it.x-expected.x)<1&&Math.abs(it.z-expected.z)<1&&elevation(it,room)===elevation(corner,room);
       });
-      const turned=mate&&runs.find(r=>r.members.includes(mate.item_id));if(!turned)continue;
-      const ck=kitchenSettings(corner),mk=kitchenSettings(mate),sign=cornerSpec(corner).side==='right'?-1:1;
+      if(!found)continue;
+      const {it:mate,k:mk}=found,turned=runs.find(r=>r.members.includes(mate.item_id));
+      const sign=spec.side==='right'?-1:1;
       const joinCounter=ck.countertopEnabled&&mk.countertopEnabled;
       const end=rotateXZ(mate.x-turned.position.x,mate.z-turned.position.z,-turned.rotation).x+sign*mate.width/2;
       const inTurn=(x,z)=>{const v=rotateXZ(x,z,corner.rotation||0);return rotateXZ(corner.x+v.x-turned.position.x,corner.z+v.z-turned.position.z,-turned.rotation).x;};
@@ -1112,7 +1136,10 @@
       for(const p of main.parts)if(p.role==='plinth'&&p.orientation.length_axis==='x'&&p.module_ids.includes(corner.item_id)&&sign*(p.position.x-sign*p.size.x/2-joint)<0){
         const other=p.position.x+sign*p.size.x/2;p.position.x=(joint+other)/2;p.size.x=sign*(other-joint);p.length=p.size.x;
       }
-      main.corner_joints=(main.corner_joints||[]).concat({corner_id:corner.item_id,return_id:mate.item_id,wall_gap_mm:50,filler_depth_mm:50,countertop_enabled:joinCounter,side:cornerSpec(corner).side||'left',joint:ck.countertopJoint});
+      main.corner_joints=(main.corner_joints||[]).concat({corner_id:corner.item_id,return_id:mate.item_id,
+        wall_gap_mm:spec.wall_gap_mm??mk.rearServiceGapMm,filler_depth_mm:spec.filler_depth_mm??spec.front_extension_mm,
+        ...(spec.side_clearance_mm==null?{}:{filler_width_mm:spec.filler_width_mm,side_clearance_mm:spec.side_clearance_mm}),
+        countertop_enabled:joinCounter,side:spec.side??'left',joint:ck.countertopJoint});
     }
     for(const run of runs)run.parts=run.parts.flatMap(p=>{
       if(p.role!=='counter'||p.length<=4100)return [p];
@@ -1200,5 +1227,5 @@
     });
     return other?'Пересечение: '+other.name:'';
   }
-  root.MF_FURNITURE_CORE=Object.freeze({DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,assembledWorktopMember,assemblyRearGap,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,kitchenLegs,productionParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError});
+  root.MF_FURNITURE_CORE=Object.freeze({WORKSHOP_CORNER,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,assembledWorktopMember,assemblyRearGap,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,kitchenLegs,productionParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError});
 })(globalThis);

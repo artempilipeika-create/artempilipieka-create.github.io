@@ -1,4 +1,5 @@
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
+import {WORKSHOP_CORNER} from './furniture-core.mjs';
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
@@ -126,10 +127,20 @@ export function workshopBoards(s,add,sides){
  };
  if(isCorner(id)){
   const sign=s.front.swing==='left'?1:-1,blind=o.blind;
-  // The final 65 mm are the scribed filler next to the moving door.
   const top=s.front.topProfile?h-30:h-2;
-  add('corner-blind','Глухая часть угла','front',top-2,blind-66,t,sign*(w/2-(blind-66)/2-1),2,d/2+t/2,'1111');
-  add('corner-filler','Бленда угла','front',top-2,64,t,sign*(w/2-blind+33),2,d/2+t/2,'1111');
+  if(id==='base-corner'&&s.kitchenStandard>=3){
+   const filler=WORKSHOP_CORNER.fillerWidth,blindPanel=blind-filler,face=d/2+t/2;
+   const endStrip=Math.min(50,blindPanel-t);
+   add('corner-blind','Глухой щит угла','front',h,blindPanel,t,sign*(w/2-blindPanel/2),0,face,'1111');
+   add('corner-filler','Фальшпанель угла (ФП)','front',top-2,filler,t,sign*(w/2-blind+filler/2),2,face,'1111');
+   // The 80 mm strip bridges the seam by one board thickness. The second
+   // strip is flush with the blind end, as on the workshop's mirrored samples.
+   add('corner-strip-inner','Бленда на стыке ФП и щита','front',top-2,80,t,sign*(w/2-blindPanel+t-40),2,face+t,'1111');
+   add('corner-strip-end','Бленда у края щита','front',h,endStrip,t,sign*(w/2-endStrip/2),0,face+t,'1111');
+  }else{
+   add('corner-blind','Глухая часть угла','front',top-2,blind-66,t,sign*(w/2-(blind-66)/2-1),2,d/2+t/2,'1111');
+   add('corner-filler','Бленда угла','front',top-2,64,t,sign*(w/2-blind+33),2,d/2+t/2,'1111');
+  }
   add('corner-return','Закладная бленды','side',h-t-(o.sink?118:t),46,t,sign*(w/2-blind+t/2),t,d/2-41,'1000');
   for(const [key,y] of [['lower',54],['upper',h-190]]){
    add('corner-batten-'+key,'Планка крепления глухого фасада '+(key==='lower'?'нижняя':'верхняя'),'back',blind-t-2,60,t,sign*(w/2-(blind+t)/2),y,d/2-t/2,'1000');
