@@ -51,7 +51,7 @@ export class Interaction {
   targets(it=this.adapter.selected){return movementTargets(it,this.adapter.items,this.scene.selectionScope||'module');}
   preview(result){
     if(result.items?.length>1)this.scene.showGroupPreview(result.items,result.error,result.guides);
-    else this.scene.showPreview(result.item,result.error,result.guides||[]);
+    else this.scene.showPreview(result.items?.[0]??result.item,result.error,result.guides||[]);
   }
   feedback(result){
     const el=document.getElementById('planner-feedback');if(!el)return;

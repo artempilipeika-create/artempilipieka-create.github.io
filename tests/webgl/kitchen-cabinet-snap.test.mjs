@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {Interaction} from '../../backend/v2/cabinet_assets/planner/interaction.mjs';
 import {History} from '../../backend/v2/cabinet_assets/planner/history.mjs';
-import {cabinetPlacementItems,commitCabinet} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
+import {cabinetChange,cabinetPlacementItems,commitCabinet} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
+import {kitchenFeet} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {saveKitchen,standardFields,lowerMembers} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {rotateXZ,kitchenRuns,MM_TO_WORLD} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
@@ -22,6 +23,20 @@ function add(a,kind,fields={},position){
 const local=(it,r)=>rotateXZ(it.x,it.z,-r);
 const runBack=(a)=>kitchenRuns(a.items,a.room).map(r=>[r.members,local(r.position,r.rotation).z]);
 const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
+
+test('a dishwasher with decorative feet snaps by its footprint and previews its actual door',()=>{
+ const a=project(),feet=kitchenFeet.find(foot=>foot.category==='decor').article;
+ add(a,'base-swing');
+ const id=add(a,'base-dishwasher',{feet});
+ const footprints=cabinetPlacementItems(a.items),body=footprints.find(it=>it.item_id===id);
+ const snap=snapItem({...body,x:body.x+8},footprints.filter(it=>it!==body),a.room,snapOpts);
+ assert.ok(snap.anchors.neighbour);
+ const {moved}=cabinetChange(a,id,{dx:snap.item.x-body.x,dz:snap.item.z-body.z});
+ assert.equal(moved.length,1);
+ let shown;
+ Interaction.prototype.preview.call({scene:{showPreview:it=>{shown=it;}}},{...snap,items:moved});
+ assert.equal(shown.item_id,id+':dishwasher-face');
+});
 
 test('a pointer grab on an oven drawer joins the entire assembly, holds the join, and undo restores every board',()=>{
  const a=project(),first=add(a,'base-swing'),second=add(a,'base-oven');
