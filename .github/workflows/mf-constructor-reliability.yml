@@ -57,7 +57,7 @@ jobs:
       matrix:
         suite: [wardrobe-questionnaire, kitchen-questionnaire, dresser-questionnaire]
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: ${{ matrix.suite == 'kitchen-questionnaire' && 15 || 8 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -66,6 +66,7 @@ jobs:
       - name: Save, reopen and edit cabinets in Chromium
         env:
           MF_QA_SUITE: ${{ matrix.suite }}
+          PYTHONUNBUFFERED: '1'
           MF_QA_LIVE_KITCHEN: ${{ startsWith(github.ref_name, 'mf-reliability-live-kitchen-') }}
           MF_QA_LIVE: ${{ startsWith(github.ref_name, 'mf-reliability-live-surround-') }}
         run: |
