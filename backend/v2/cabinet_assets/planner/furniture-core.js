@@ -579,8 +579,10 @@
     if(!isTallModule(it)||!upper||tier(upper)!=='wall')throw new Error('Выберите пенал и верхний шкаф для выравнивания.');
     return dimensionPatch(it,{height:elevation(upper,room)+upper.height-elevation(it,room)},room);
   }
-  function assemblyRearGap(spec,projection,worktopDepth=600){
-    return spec.front?.topProfile?worktopDepth-spec.depth-projection-.5:50;
+  function assemblyRearGap(spec,projection,worktopDepth){
+    // The scene API returns null for an unset depth on a saved cabinet.
+    const depth=worktopDepth??KITCHEN_DEFAULTS.countertopDepthMm;
+    return spec.front?.topProfile?depth-spec.depth-projection-.5:KITCHEN_DEFAULTS.rearServiceGapMm;
   }
   function kitchenSettings(it,assembledBase=false){
     if(!assembledBase&&!isKitchenModule(it))return null;

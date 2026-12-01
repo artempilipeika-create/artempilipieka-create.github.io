@@ -7,6 +7,8 @@ import {cabinetChange,cabinetPlacementItems,commitCabinet} from '../../backend/v
 import {kitchenFeet} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {saveKitchen,standardFields,lowerMembers} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
+import {kitchenRowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
+import {applyKitchenLayout,kitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
 import {rotateXZ,kitchenRuns,MM_TO_WORLD} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {snapItem} from '../../backend/v2/cabinet_assets/planner/placement.mjs';
 
@@ -23,6 +25,35 @@ function add(a,kind,fields={},position){
 const local=(it,r)=>rotateXZ(it.x,it.z,-r);
 const runBack=(a)=>kitchenRuns(a.items,a.room).map(r=>[r.members,local(r.position,r.rotation).z]);
 const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
+
+test('a saved Gola row keeps its rear edge, facade clearance, appliance and snap positions',()=>{
+ for(const [wall,rotation] of [['A',0],['B',90],['C',180],['D',270]]){
+  const a=project(),span=rotation%180?a.room.width:a.room.depth;
+  const row=()=>kitchenRowSpace(a.items,a.room,wall,'base');
+  const plan=kitchenLayouts(3000).find(p=>p.lower.some(m=>m.tall));
+  applyKitchenLayout(a,row(),plan);
+  const before=kitchenRuns(a.items,a.room),membership=row().members;
+  const fixtures=fixturePlans(a.items,a.room);
+  assert.equal(before.length,1);assert.equal(local(before[0].position,rotation).z,-span/2);
+  assert.equal(membership.length,plan.lower.length);
+  assert.deepEqual(fixtures.map(f=>f.kind),['hob','sink']);
+  // The scene API serializes optional, unset worktop depths as JSON null.
+  a.state.items=a.items.map(it=>({...it,countertopDepthMm:null}));
+  assert.deepEqual(kitchenRuns(a.items,a.room),before);
+  assert.deepEqual(row().members,membership);
+  assert.deepEqual(fixturePlans(a.items,a.room),fixtures);
+  const sink=fixtures.find(f=>f.kind==='sink').itemId.split(':')[0];
+  const front=a.items.find(i=>i.item_id===sink+':door-left');
+  const carrier=a.items.find(i=>i.item_id===sink+':bottom');
+  for(const depth of [600,650]){
+   carrier.countertopDepthMm=depth;
+   const run=kitchenRuns(a.items,a.room).find(r=>r.members.includes(carrier.item_id));
+   const top=run.parts.find(p=>p.role==='counter');
+   assert.equal(top.size.z,depth);
+   assert.equal(local(run.position,rotation).z+top.position.z+top.size.z/2-(local(front,rotation).z+front.depth/2),.5);
+  }
+ }
+});
 
 test('a dishwasher with decorative feet snaps by its footprint and previews its actual door',()=>{
  const a=project(),feet=kitchenFeet.find(foot=>foot.category==='decor').article;

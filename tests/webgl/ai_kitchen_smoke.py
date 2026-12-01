@@ -434,6 +434,7 @@ def kitchen_hardware(page,projects,pid):
 
 def workshop_layout(page, projects, pid):
     from backend.v2.three_d_api import Scene
+    from backend.v2.kitchen_worktop import with_default_worktops
     page.route('**/api/v2/3d-estimates/preview',lambda r:r.fulfill(json={'total':0,'modules':[],'missing':0,'complete':True,'lines':[],'groups':[],'base':0,'markup':0,'date':date.today().isoformat()}))
     form=page.locator('#ai-kitchen-dialog');page.locator('#kitchen-row-open').click()
     row=page.get_by_role('dialog',name='Собрать кухню');row.get_by_label('Длина кухни, мм').fill('3000')
@@ -453,11 +454,29 @@ def workshop_layout(page, projects, pid):
     }""").json_value()
     assert len(model)==1 and model[0][0]==2 and model[0][1]>0 and model[0][2]>1,model
     form.get_by_role('button',name='Закрыть',exact=True).click()
-    page.evaluate('()=>MF_PLANNER.bridge.save()');scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    scene=projects.projects[pid]['scene']
+    # Serve exactly the document returned by the real project save endpoint.
+    projects.projects[pid]['scene']=with_default_worktops(Scene.model_validate(scene).model_dump(mode='json'))
     assert all(not i.get('bazis_id') for i in scene['items']);gid=next(i['assistant_carcass']['group_id'] for i in scene['items'] if i['assistant_carcass']['spec']['kitchenModel']=='tall-appliance')
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid);edit('tall-appliance','inside');expect(form.get_by_label('Под духовкой',exact=True)).to_have_value('2');form.get_by_role('button',name='Закрыть',exact=True).click()
+    # Measure the displayed countertop against the wall and the installed fronts.
+    edges=page.evaluate("""async () => {
+        const {Box3}=await import('/account/planner/vendor/three.module.js');
+        const {adapter,scene}=MF_PLANNER;
+        const slabs=[];
+        scene.dressing.traverse(n=>{if(n.userData.part?.role==='counter')slabs.push(n);});
+        if(slabs.length!==1)throw Error('Expected one continuous worktop');
+        const bounds=new Box3().setFromObject(slabs[0]);
+        const front=adapter.items.find(i=>i.assistant_carcass?.spec.kitchenModel==='base-sink'&&i.blank_axis==='front');
+        return {rear:Math.round(bounds.min.z*1000),wall:-adapter.room.depth/2,
+            overhang:Math.round((bounds.max.z*1000-front.z-front.depth/2)*10)/10};
+    }""")
+    assert edges['rear']==edges['wall'] and edges['overhang']==.5,edges
     with page.expect_download() as e:page.locator('#export-bazis').click()
     exported=json.loads(Path(e.value.path()).read_bytes());parts=exported['items'];assert sum(bool(i.get('blank')) for i in parts)>30
+    top=next(i for i in parts if (i.get('construction') or {}).get('key')=='countertop')
+    assert top['target']['depth']==600 and top['position']['z']-300==edges['wall']
     assert any(i.get('article')=='118124' for i in parts);print('Saved, reopened, exported panel assemblies and hardware',len(parts),flush=True)
     # Pointer selection must open the corresponding assembly. Compute a point from actual scene picking.
     page.evaluate('()=>{MF_PLANNER.workspace.closePanels();MF_PLANNER.setView("front");MF_PLANNER.scene.fit("all");}')
