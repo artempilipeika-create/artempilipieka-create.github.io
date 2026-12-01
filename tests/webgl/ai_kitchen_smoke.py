@@ -442,7 +442,13 @@ def workshop_layout(page, projects, pid):
         page.evaluate('([model,tab])=>{const a=MF_PLANNER,i=a.adapter.items.find(i=>i.assistant_carcass?.spec.kitchenModel===model);a.adapter.select(i.item_id);a.aiKitchen.edit(tab)}',[model,tab]);expect(form).to_be_visible()
     edit('tall-appliance','inside');form.get_by_label('Под духовкой',exact=True).select_option('2');form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
     edit('base-dishwasher','size');expect(form.get_by_label('Ширина посудомойки, мм')).to_have_value('450')
-    model=page.evaluate('()=>{const v=MF_PLANNER.aiKitchen.preview;return [...v.entries.values()].map(e=>e.group.userData).filter(d=>d.dishwasherDoor).map(d=>[d.dishwasherRacks.length,d.dishwasherDoor.children.length,v.bounds.max.z-v.bounds.min.z]);}')
+    # Opening the form schedules a separate render of the selected cabinet.
+    model=page.wait_for_function("""() => {
+        const view=MF_PLANNER.aiKitchen.preview;
+        const doors=[...view.entries.values()].map(e=>e.group.userData).filter(d=>d.dishwasherDoor);
+        if (doors.length && view.bounds) return doors.map(d=>[
+            d.dishwasherRacks.length,d.dishwasherDoor.children.length,view.bounds.max.z-view.bounds.min.z]);
+    }""").json_value()
     assert len(model)==1 and model[0][0]==2 and model[0][1]>0 and model[0][2]>1,model
     form.get_by_role('button',name='Закрыть',exact=True).click()
     page.evaluate('()=>MF_PLANNER.bridge.save()');scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
@@ -479,7 +485,7 @@ def cabinet_drag(page, projects, pid):
     }""")
     page.wait_for_function("""id => MF_PLANNER.adapter.items.some(i =>
         i.assistant_carcass?.group_id === id && MF_PLANNER.scene.entries?.has(i.item_id))""", arg=plan['id'])
-    drag = page.evaluate("""id => {
+    drag = page.wait_for_function("""id => {
         const {scene, adapter} = MF_PLANNER;
         for (const board of adapter.items.filter(i => i.assistant_carcass?.group_id === id)) {
             const point = {x:board.x, y:board.elevation_mm, z:board.z};
@@ -490,7 +496,7 @@ def cabinet_drag(page, projects, pid):
             const q = scene.projectPoint({...point,x:point.x-142,z:point.z-65});
             return [[p.x,p.y],[q.x,q.y]];
         }
-    }""", plan['id'])
+    }""", arg=plan['id']).json_value()
     assert drag, 'No visible kitchen module on the plan'
     page.mouse.move(*drag[0])
     page.mouse.down()
