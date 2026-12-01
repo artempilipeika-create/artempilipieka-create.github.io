@@ -7,7 +7,7 @@ import {lightingSystems} from './wardrobe-lighting.mjs';
 
 import {kitchenBaskets,basketLayout} from './kitchen-baskets.mjs';
 
-import {workshopModels,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop} from './kitchen-workshop.mjs';
+import {workshopModels,hasWorkshopDrawers,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop} from './kitchen-workshop.mjs';
 export const kitchenRails=Object.entries(doorHardware).filter(([,p])=>p.family==='rail').sort((a,b)=>a[1].pitch-b[1].pitch||a[1].finish.localeCompare(b[1].finish,'ru'));
 export const kitchenPulls=Object.entries(doorHardware).filter(([,p])=>['monblan','insetL','insetC'].includes(p.family)).sort((a,b)=>(a[1].pitch??0)-(b[1].pitch??0));
 export const kitchenFeet=feetCatalogue.filter(p=>['plinth','decor'].includes(p.category)&&!p.issue);
@@ -71,7 +71,7 @@ export function kitchenSpec(f){
  if(f.id==='base-basket'&&(!basket||f.shelves!==0))throw Error('Для корзин нужен свободный корпус.');
  if(f.width>600&&f.swing!=='pair'&&!basket?.attached&&doors&&!isCorner(f.id))throw Error('Для корпуса шире 600 мм выберите две двери.');
  if(f.width>1200)throw Error('Ширина модуля с двумя дверями до 1200 мм.');
- const s={kitchenModel:f.id,kitchenStandard:2,...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
+ const s={kitchenModel:f.id,kitchenStandard:hasWorkshopDrawers(f.id)?3:2,...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
    shelfSetback:isCorner(f.id)?66:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:90,autoHinges:true,hinges:{}}};

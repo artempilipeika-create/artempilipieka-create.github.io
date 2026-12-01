@@ -39,7 +39,7 @@ test('a dishwasher with decorative feet snaps by its footprint and previews its 
 });
 
 test('a pointer grab on an oven drawer joins the entire assembly, holds the join, and undo restores every board',()=>{
- const a=project(),first=add(a,'base-swing'),second=add(a,'base-oven');
+ const a=project(),first=add(a,'base-swing',{height:800}),second=add(a,'base-oven',{height:800});
  const initial=cabinetPlacementItems(a.items).find(it=>it.item_id===second);
  commitCabinet(a,second,{dx:150,dz:70});
  const before=structuredClone(a.items),lookup=id=>a.items.find(it=>it.item_id===id);
@@ -92,7 +92,7 @@ test('whole-cabinet snapping works on every wall, from either side, with a diffe
 });
 test('a recessed bottom keeps the countertop, its appliance and the row fixed, including for a Gola oven without a drawer',()=>{
  for(const r of [0,90,180,270])for(const [kind,handle] of [['base-oven','118124'],['base-sink','79080']]){
-  const a=project(),id=add(a,kind,{handle},{...rotateXZ(0,-300,r),rotation:r,elevation_mm:0});
+  const a=project(),id=add(a,kind,{handle,height:800},{...rotateXZ(0,-300,r),rotation:r,elevation_mm:0});
   const carrier=a.items.find(it=>it.item_id===id+':bottom'),savedDepth=carrier.depth;
   const before=runBack(a),hardware=fixturePlans(a.items,a.room)[0],row=lowerMembers(a.items)[0];
   assert.ok(!hardware.error);const v=rotateXZ(0,-10,r);
@@ -103,7 +103,8 @@ test('a recessed bottom keeps the countertop, its appliance and the row fixed, i
     assert.equal(lowerMembers(a.items)[0].back,row.back);
     const hob=fixturePlans(a.items,a.room)[0];assert.ok(!hob.error);
     assert.deepEqual([hob.x,hob.y,hob.z],[hardware.x,hardware.y,hardware.z]);
-    const bodyFront=local(a.items.find(it=>it.item_id===id+':left'),r).z+savedDepth/2;
+    const side=a.items.find(it=>it.item_id===id+':left');
+    const bodyFront=local(side,r).z+side.depth/2;
     if(handle==='118124')assert.equal(before[0][1]+600-bodyFront,18.5);
   }
  }

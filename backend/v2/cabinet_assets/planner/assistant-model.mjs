@@ -1,4 +1,4 @@
-import {sceneCapacity} from './kitchen-workshop.mjs';
+import {sceneCapacity,hasWorkshopDrawers,workshopDrawerHeights} from './kitchen-workshop.mjs';
 import {backMountLabel} from './panel-machining.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {surroundFace,surroundLayout} from './wardrobe-surround.mjs';
@@ -45,6 +45,61 @@ export function selectedCarcass(adapter){
   throw Error('Геометрия этого корпуса изменена вручную. Продолжите редактировать детали в параметрах или создайте новый корпус.');
  if(items.some(i=>signature(i.assistant_carcass)!==signature(metadata)))throw Error('Параметры деталей корпуса различаются. Продолжите ручное редактирование.');
  return {metadata,items,originalItems:matchingItems};
+}
+
+// Update only verified, generated geometry when opening an older kitchen. Preserve part-specific
+// finishes, markings, operations and shared plinths stored on the actual scene items.
+export function fitSavedKitchenDrawers(items){
+ const groups=new Map();
+ for(const it of items){
+  const meta=it.assistant_carcass,s=meta?.spec;
+  if(s?.kitchenStandard===2&&hasWorkshopDrawers(s.kitchenModel)&&s.drawerBanks?.some(Boolean))
+   groups.set(meta.group_id,it);
+ }
+ const replacements=new Map();
+ for(const [id,selected] of groups){
+  let current;
+  try{current=selectedCarcass({items,selected});}catch{continue;}
+  const {metadata,originalItems}=current,spec={...metadata.spec,kitchenStandard:3};
+  if(spec.kitchenModel==='base-oven'&&spec.front?.topProfile){
+   const heights=workshopDrawerHeights(spec);
+   if(heights.length){
+    const bank=spec.drawerBanks[0];
+    spec.drawerBanks=[{...bank,faces:[{...bank.faces[0],height:heights[0]}]}];
+   }else delete spec.drawerBanks;
+  }
+  let rebuilt;
+  try{
+   const built=buildCarcass(spec,{idPrefix:id,name:metadata.name});
+   if(built.drawerIssues.length)continue;
+   rebuilt=new Map(placeCarcass(built,metadata.position).map(it=>[it.item_id,it]));
+  }catch{continue;}
+  const removed=new Set(originalItems.filter(it=>!rebuilt.has(it.item_id)).map(it=>it.item_id));
+  const reserved=items.some(it=>{
+   if(removed.has(it.blank_binding?.left_id)||removed.has(it.blank_binding?.right_id))return true;
+   return removed.has(it.item_id)&&(it.production_note||it.blank_machining?.length||it.blank_hook||
+    it.name!==originalItems.find(old=>old.item_id===it.item_id)?.name);
+  });
+  if(reserved)continue;
+  const meta={...metadata,spec};
+  for(const old of originalItems){
+   const next=rebuilt.get(old.item_id);
+   if(!next){replacements.set(old.item_id,null);continue;}
+   const patch={assistant_carcass:meta};
+   for(const key of ['x','z','elevation_mm','width','height','depth','blank_length_mm','blank_width_mm','blank_thickness_mm','blank_gola_runs']){
+    if(signature(next[key])!==signature(old[key]))patch[key]=next[key];
+   }
+   if(signature(next.blank_binding)!==signature(old.blank_binding)){
+    const binding=current.items.find(it=>it.item_id===old.item_id).blank_binding;
+    patch.blank_binding=next.blank_binding&&{...next.blank_binding,mounting:binding?.mounting??next.blank_binding.mounting};
+   }
+   replacements.set(old.item_id,patch);
+  }
+ }
+ if(replacements.size){
+  const next=items.flatMap(it=>!replacements.has(it.item_id)?[it]:replacements.get(it.item_id)?[{...it,...replacements.get(it.item_id)}]:[]);
+  items.splice(0,items.length,...next);
+ }
 }
 
 function validateWardrobePlan(adapter,next,items){

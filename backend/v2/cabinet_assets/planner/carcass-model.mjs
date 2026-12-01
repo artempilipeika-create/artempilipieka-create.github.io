@@ -59,7 +59,7 @@ export function carcassSpec(input={}){
 
 // Positions are measured from the inside face of the left side to the
 // left face of each divider. The last clear opening takes the remainder.
-import {validateWorkshop,workshopBoards,ovenLevel} from './kitchen-workshop.mjs';
+import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,ovenLevel} from './kitchen-workshop.mjs';
 export function buildCarcass(input={},options={}){
   const s=carcassSpec(input),{width:W,height:H,depth:D,thickness:t}=s;
   validateWorkshop(s);
@@ -77,6 +77,7 @@ export function buildCarcass(input={},options={}){
   const widths=sectionWidths(s);
   if(s.drawerBanks?.some(b=>b?.layout))s.drawerBanks=fitNicheBanks(s,s.drawerBanks);
   const {doors:leaves,banks,runs}=facadeLayout(s,drawerSections(s,widths,Boolean(options.legacyDrawers)));
+  fitWorkshopDrawerBoxes(s,banks,runs);
   const recessed=leaves.filter(d=>d.faceOffset<=0);
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{
     const mountCut=mount?backCut(s,key,floorSide(s,key)?legHeight:0):null;
@@ -137,7 +138,11 @@ export function buildCarcass(input={},options={}){
   const binding=(a,b,gap=0,z=0)=>({left_id:a.item_id,right_id:b.item_id,gap_left_mm:gap,gap_right_mm:gap,depth_offset_mm:z});
   const capBinding=binding(left,right,0,trim/2-left.z);
   if(noBottom)add('rear-brace','Заднее ребро жёсткости','back',W-2*t,100,t,0,braceY,(-D+t)/2+rearClearance(s),'1100');
-  else add('bottom','Дно','horizontal',s.bottom==='overlay'?W:W-2*t,D-trim,t,0,0,trim/2,edge(s.bottomFit==='overlay'?'1011':'1000'),s.bottom==='inset'?capBinding:null);
+  else {
+    const recess=ovenBottomRecess(s),z=(trim-recess)/2;
+    add('bottom','Дно','horizontal',s.bottom==='overlay'?W:W-2*t,D-trim-recess,t,0,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
+      s.bottom==='inset'?binding(left,right,0,z-left.z):null);
+  }
   if(['inset','overlay'].includes(s.top))add('top','Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim,t,0,H-t,trim/2,
     edge(s.top==='overlay'?'1111':'1000'),s.top==='inset'?capBinding:null);
   if(s.top==='rails'&&s.kitchenModel!=='base-oven')for(const [key,z] of [['front',(D-80)/2-(s.front?.topProfile?27:0)],['rear',-(D-80)/2+trim]])
@@ -178,7 +183,7 @@ export function buildCarcass(input={},options={}){
     const a=supports[section],b=supports[section+1];
     const value=s.shelfChoices?.[section]?.[i]??defaultShelf;
     const {kind,thickness,hardware,scheme}=choice(value,t);
-    const kitchenGlass=s.kitchenStandard===2&&kind==='glass';
+    const kitchenGlass=s.kitchenStandard>=2&&kind==='glass';
     const setback=kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback,centre=(innerRear-setback)/2;
     const gap=scheme?0:Math.max(s.shelfGap,kitchenGlass?4:kind==='glass'&&!options.legacyGlassGap?1:0,fittingGap(hardware.article));
     if(scheme && D-innerRear-s.shelfSetback < (scheme==='cam_dowel'?216:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');

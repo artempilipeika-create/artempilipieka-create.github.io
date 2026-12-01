@@ -1,6 +1,7 @@
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {plateSpan,spacerReachesHinge} from './wardrobe-hinge-fit.mjs';
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider} from './wardrobe-hinge-layout.mjs';
+import {ovenBottomRecess} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
 import {sectionOf,isRightBank,levelOf,splitAt,columnWidths,nicheSlot} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
@@ -17,7 +18,7 @@ export const drawerSource='Мульти ящик AKS_доводчика.fr3d';
 
 export function frontProjection(s){
  const faces=activeLeafKeys(s.front).map(key=>hingeProduct(s.front,key).kind==='inset'?0:leafDepth(s.front,key)+(settingFor(s.front,key).push?doorPushGap:0));
- return Math.max(0,...faces,...(s.drawerBanks??[]).map(b=>b?.kind==='external'?18+(b.railFamily==='concealed'&&b.opening==='push'?4:0):0));
+ return Math.max(ovenBottomRecess(s)?18:0,...faces,...(s.drawerBanks??[]).map(b=>b?.kind==='external'?18+(b.railFamily==='concealed'&&b.opening==='push'?4:0):0));
 }
 export const outerFront=s=>frontProjection(s)>0;
 export const drawerMember=(id,role)=>new RegExp(':drawer-\\d+-'+role+'$').test(id??'');

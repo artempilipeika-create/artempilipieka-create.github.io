@@ -1,5 +1,5 @@
 import {Group} from './vendor/three.module.js';
-import {ovenLevel} from './kitchen-workshop.mjs';
+import {ovenLevel,ovenBottomRecess} from './kitchen-workshop.mjs';
 
 // Appliances are independently drawn presentation objects. Only furniture blanks enter the cut list.
 export function addKitchenMachine(factory,group,item,ghost){
@@ -43,7 +43,7 @@ export function addKitchenMachine(factory,group,item,ghost){
  }
  if(id!=='base-oven'&&id!=='tall-appliance')return;
  function appliance(base,h,depth,micro){
-  const f=s.depth/2, w=595,frame=part();
+  const f=(s.depth+ovenBottomRecess(s))/2, w=595,frame=part();
   box(frame,'appliance',s.width-42,h-20,depth,0,base+h/2,f-depth/2);
   box(frame,'applianceGlass',w,h-3,13,0,base+h/2,f+9);
   box(frame,'handle',w-8,43,9,0,base+h-24,f+19);

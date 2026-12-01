@@ -213,6 +213,7 @@ function normalizeScene(s={}){
   const items=Array.isArray(s.items)?s.items.map(x=>normalizeItem(x,room)):[normalizeItem(legacyItem(s),room)];
   globalThis.MF_BLANKS_NATIVE?.alignSavedTrimReturns?.(items);
   globalThis.MF_BLANKS_NATIVE?.fitSavedMezzanineBacks?.(items);
+  globalThis.MF_BLANKS_NATIVE?.fitSavedKitchenDrawers?.(items);
   return{
     schema_version:2,
     room:{width:+room.width||4200,depth:+room.depth||3200,height:+room.height||2700,setup_complete:room.setup_complete??null,survey:room.survey??null,features:Array.isArray(room.features)?room.features:[]},

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {kitchenFields,kitchenSpec,kitchenHinges,kitchenRails,kitchenModels} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {prepareAssistantPlan,applyAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenMaterials,kitchenRow,lowerMembers,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
-import {selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
+import {selectedCarcass,fitSavedKitchenDrawers} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenFeet,isVitrine} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
@@ -261,7 +261,7 @@ test('kitchen rows place grouped cabinets on each wall and count upper and lower
  }
 });
 
-import {workshopModels} from '../../backend/v2/cabinet_assets/planner/kitchen-workshop.mjs';
+import {workshopModels,workshopProfiles} from '../../backend/v2/cabinet_assets/planner/kitchen-workshop.mjs';
 import {applyKitchenLayout,kitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
 import {kitchenRowSpace as rowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
 
@@ -274,8 +274,8 @@ test('original workshop cabinets rebuild from boards, with a mirrored blind and 
   if(m.id==='base-dishwasher')assert.deepEqual(c.items.map(p=>p.item_id.slice(id.length+1)).sort(),['dishwasher-face','plinth']);
   if(m.id==='base-oven'){
    const platform=c.items.find(it=>it.item_id.endsWith(':oven-support'));
-   assert.equal(f.height+100-platform.elevation_mm-platform.height,595);
-   assert.ok(c.items.some(it=>it.item_id.endsWith(':drawer-0-0-bottom')));
+   assert.equal(f.height+100-57-platform.elevation_mm-platform.height,595);
+   assert.ok(!c.items.some(it=>it.item_id.includes(':drawer-')));
   }
   if(m.id==='tall-appliance'){
    const shelf=name=>c.items.find(it=>it.item_id.endsWith(':'+name)).elevation_mm;
@@ -299,4 +299,61 @@ test('ready kitchens use original groups, fit the chosen length and reserve the 
   for(const [i,m] of plan.lower.entries())assert.equal(Boolean(plan.upper[i]),!m.hob&&!m.tall);
   const before=JSON.stringify(a.items);assert.throws(()=>applyKitchenLayout(a,rowSpace(a.items,a.room,'B','base'),plan));assert.equal(JSON.stringify(a.items),before);
  }
+});
+
+test('kitchen drawer boxes and slides clear both lips of every Gola profile independently of the facade height',()=>{
+ for(const id of ['base-drawer-unit','tall-appliance'])for(const count of id==='base-drawer-unit'?[2,3]:[1,2])
+ for(const handle of ['118124','none'])for(const family of ['ball','concealed']){
+  const a=project(),f=standardFields(a,id);
+  const spec=kitchenSpec({...f,handle,workshop:{...f.workshop,drawers:count}});
+  if(family==='concealed')Object.assign(spec.drawerBanks[0],{railFamily:'concealed',opening:'soft'});
+  const cuts=workshopProfiles(spec)??[],built=buildCarcass(spec,{idPrefix:'qa'});
+  const part=key=>built.parts.find(p=>p.key===key).item;
+  for(let i=0;i<count;i++){
+   const k='drawer-0-'+i+'-',face=part(k+'face'),side=part(k+'side-left'),floor=part(k+'bottom');
+   assert.equal(face.height,spec.drawerBanks[0].faces[i].height);
+   if(id==='base-drawer-unit'&&count===2&&handle==='118124')assert.equal(face.height,329);
+   const bottom=Math.min(side.elevation_mm,floor.elevation_mm),top=side.elevation_mm+side.height;
+   assert.ok(top-bottom<=200);
+   if((count===2&&id==='base-drawer-unit')||count===1)assert.equal(top-bottom,200);
+   const railBottom=side.elevation_mm+(family==='ball'?40-22.5:-17);
+   const railTop=railBottom+(family==='ball'?45:46);
+   for(const run of cuts){
+    const lower=100+run.cutBottom-3,upper=100+run.cutTop+3;
+    assert.ok(Math.max(top,railTop)<=lower||Math.min(bottom,railBottom)>=upper);
+   }
+  }
+ }
+});
+test('Gola oven preserves a 595 mm opening and a 20 mm finger recess, fitting the drawer and its slide under the platform',()=>{
+ for(const height of [720,766,767,800,1100]){
+  const spec=kitchenSpec({...standardFields(project(),'base-oven'),height});
+  const built=buildCarcass(spec,{idPrefix:'oven'}),part=key=>built.parts.find(p=>p.key===key)?.item;
+  const [gola]=workshopProfiles(spec),platform=part('oven-support');
+  assert.equal(100+gola.cutBottom-platform.elevation_mm-platform.height,595);
+  assert.equal(part('left').depth-part('bottom').depth,20);
+  assert.equal(part('left').z-part('left').depth/2,part('bottom').z-part('bottom').depth/2);
+  assert.equal(gola.top,height);
+  const box=part('drawer-0-0-side-left');
+  assert.equal(Boolean(box),height>=767);
+  if(box){
+   assert.ok(box.elevation_mm+Math.max(box.height,40+22.5)<=platform.elevation_mm-3);
+   assert.ok(box.height+3<=200);
+  }
+ }
+});
+test('saved generated kitchens refit once with their original fronts, finishes, notes and positions',()=>{
+ const a=project(),f=standardFields(a,'base-drawer-unit'),spec={...kitchenSpec(f),kitchenStandard:2};
+ const plan=prepareAssistantPlan(a,{action:'create',spec},{id:'before',cabinetName:'Секция 9'});applyAssistantPlan(a,plan);
+ const face=a.items.find(it=>it.item_id.endsWith(':drawer-0-1-face'));
+ face.production_note='Проверить рисунок';face.body_variant_id='test-finish';
+ const side=a.items.find(it=>it.item_id.endsWith(':drawer-0-1-side-left'));
+ assert.equal(side.height,307);
+ const manual=structuredClone(a.items);manual.find(it=>it.item_id===side.item_id).elevation_mm++;
+ const untouched=structuredClone(manual);fitSavedKitchenDrawers(manual);assert.deepEqual(manual,untouched);
+ fitSavedKitchenDrawers(a.items);const restored=a.items.find(it=>it.item_id===face.item_id);
+ assert.equal(restored.assistant_carcass.spec.kitchenStandard,3);
+ assert.deepEqual(restored,{...face,assistant_carcass:restored.assistant_carcass});
+ assert.equal(a.items.find(it=>it.item_id===side.item_id).height,197);
+ assert.ok(selectedCarcass(a));const once=structuredClone(a.items);fitSavedKitchenDrawers(a.items);assert.deepEqual(a.items,once);
 });

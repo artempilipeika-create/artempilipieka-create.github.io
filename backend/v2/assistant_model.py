@@ -575,7 +575,7 @@ class KitchenWorkshop(StrictModel):
 class CarcassDesign(CarcassSpec):
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
-    kitchenStandard: Literal[2] | None = Field(default=None, exclude_if=lambda v:v is None)
+    kitchenStandard: Literal[2,3] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -821,11 +821,17 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте проём и открывание углового шкафа.')
         if appliance and (self.depth < 550 or self.width not in ((450,600) if kind=='base-dishwasher' else (600,))):
             raise ValueError('Проверьте размеры модуля под технику.')
-        if kind=='base-oven' and self.height<715 or kind=='tall-appliance' and (o.drawers>2 or o.ovenLevel+595+(398 if o.microwave else 0)+168>self.height):
+        decorative_gola = kind=='base-oven' and self.kitchenStandard==3 and self.front and self.front.topProfile
+        min_oven_body = 595+57+2*self.thickness if decorative_gola else 715
+        if kind=='base-oven' and self.height<min_oven_body or kind=='tall-appliance' and (o.drawers>2 or o.ovenLevel+595+(398 if o.microwave else 0)+168>self.height):
             raise ValueError('Ниша духовки 595 мм и секции должны помещаться в корпусе.')
         if kind=='tall-fridge' and o.split>self.height-400 or kind=='base-drawer-unit' and o.drawers not in (2,3):
             raise ValueError('Проверьте разделение фасадов.')
         count=1 if kind=='base-oven' else o.drawers or 0
+        if decorative_gola:
+            platform = self.height-57-595
+            # Bottom, slide centre and half the slide height, plus the clearance under the oven shelf.
+            count = int(platform-3>=75 and self.thickness+13+40+22.5+3<=platform-self.thickness)
         if len(self.drawerBanks or []) != int(count>0) or count and (not self.drawerBanks[0] or len(self.drawerBanks[0].faces)!=count or self.drawerBanks[0].kind!='external'):
             raise ValueError('Число шуфляд должно соответствовать выбранному модулю.')
         if kind in ('tall-open','base-oven','base-dishwasher','base-drawer-unit','tall-fridge'):

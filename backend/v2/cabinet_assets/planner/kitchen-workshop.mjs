@@ -2,7 +2,7 @@
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
  ['wall-corner','Верхний угловой','Глухой угол и переставные полки','wall-single',750,317,720,1],
- ['base-oven','Тумба под духовку','Ниша 595 мм и нижняя шуфляда','base-oven',600,550,720,0],
+ ['base-oven','Тумба под духовку','Ниша 595 мм, нижняя шуфляда по высоте корпуса','base-oven',600,550,720,0],
  ['base-dishwasher','Встроенная посудомойка','Фасад, откидная дверца и две корзины','dishwasher',600,550,720,0],
  ['base-drawer-unit','Тумба с шуфлядами','Две или три наружные шуфляды','base-drawers',600,510,720,0],
  ['tall-appliance','Пенал под технику','Духовка, СВЧ, дверца или шуфляды снизу','tall-appliance',600,550,2000,0],
@@ -26,7 +26,20 @@ export function workshopOptions(id,stored={}){
  if(stored.pull)o.pull=stored.pull;
  return o;
 }
-export function ovenLevel(s){return s.kitchenModel==='base-oven'?s.height-595:s.workshop.ovenLevel;}
+export const hasWorkshopDrawers=id=>['base-oven','base-drawer-unit','tall-appliance'].includes(id);
+const drawerClearance=3;
+const maxBoxHeight=200;
+const decorativeOvenGola=s=>s.kitchenStandard>=3&&s.kitchenModel==='base-oven'&&Boolean(s.front?.topProfile);
+export const ovenBottomRecess=s=>decorativeOvenGola(s)?20:0;
+export function ovenLevel(s){
+ return s.kitchenModel==='base-oven'?s.height-595-(decorativeOvenGola(s)?57:0):s.workshop.ovenLevel;
+}
+// The shallow drawer must clear the underside of the oven support with its runner installed.
+function ovenDrawerFits(s){
+ const platform=ovenLevel(s),sideBottom=s.thickness+13;
+ const runnerTop=sideBottom+40+22.5;
+ return platform-3>=75&&runnerTop<=platform-s.thickness-drawerClearance;
+}
 export function ovenEnd(s){return ovenLevel(s)+595+(s.workshop.microwave?18+380:0);}
 export function validateWorkshop(s){
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
@@ -34,7 +47,7 @@ export function validateWorkshop(s){
  if(['base-oven','tall-appliance','tall-fridge'].includes(id)&&s.width!==600)throw Error('Под эту компоновку техники нужна ширина 600 мм.');
  if(['base-oven','tall-appliance','base-dishwasher','tall-fridge'].includes(id)&&s.depth<550)throw Error('Этой компоновке техники нужна глубина от 550 мм.');
  if(id==='base-dishwasher'&&![450,600].includes(s.width))throw Error('Выберите посудомойку 450 или 600 мм.');
- if(id==='base-oven'&&ovenLevel(s)<120)throw Error('Над нижней шуфлядой нужно сохранить нишу духовки 595 мм.');
+ if(id==='base-oven'&&ovenLevel(s)<(decorativeOvenGola(s)?2*s.thickness:120))throw Error('Над нижней шуфлядой нужно сохранить нишу духовки 595 мм.');
  if(appliancePenal(id)&&(o.ovenLevel<300||o.ovenLevel>1050||ovenEnd(s)+18+150>s.height||![0,1,2].includes(o.drawers)))throw Error('Проверьте высоту духовки, верхнюю секцию и число шуфляд пенала.');
  if(id==='base-drawer-unit'&&![2,3].includes(o.drawers))throw Error('Выберите две или три шуфляды.');
  if(id==='tall-fridge'&&(o.split<400||o.split>s.height-400))throw Error('Проверьте высоту стыка двух фасадов холодильника.');
@@ -43,6 +56,7 @@ export function workshopDrawerHeights(s){
  const o=s.workshop;if(!o)return [];
  const id=s.kitchenModel,n=id==='base-oven'?1:['base-drawer-unit','tall-appliance'].includes(id)?o.drawers:0;
  if(!n)return [];
+ if(decorativeOvenGola(s))return ovenDrawerFits(s)?[ovenLevel(s)-3]:[];
  const gola=Boolean(s.front?.topProfile),top=id==='base-drawer-unit'?s.height:ovenLevel(s);
  const gap=gola?30:3;
  const available=Math.floor(top-(gola?30:3)-1.5-gap*(n-1));
@@ -52,11 +66,36 @@ export function workshopProfiles(s){
  if(!s.workshop||!s.front?.topProfile)return null;
  const id=s.kitchenModel;
  if(!['base-oven','base-drawer-unit','tall-appliance'].includes(id))return null;
- const top=id==='base-drawer-unit'?s.height:ovenLevel(s),width=s.width;
+ const top=id==='base-drawer-unit'||decorativeOvenGola(s)?s.height:ovenLevel(s),width=s.width;
  const runs=[{kind:'L',article:'118124',left:0,right:width,top,cutTop:top,cutBottom:top-57}];
  let seam=1.5;
  for(const h of workshopDrawerHeights(s).slice(0,-1)){seam+=h+15;runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37});seam+=15;}
  return runs;
+}
+// Fit the moving assembly between the actual profiles. Keep every facade on its original datum.
+export function fitWorkshopDrawerBoxes(s,banks,runs){
+ if(!(s.kitchenStandard>=3&&hasWorkshopDrawers(s.kitchenModel)))return;
+ for(const bank of banks){
+  if(!bank)continue;
+  const profiles=runs.filter(r=>r.left<bank.right+s.width/2&&r.right>bank.left+s.width/2);
+  for(const face of bank.faces){
+   const openingTop=s.kitchenModel==='base-drawer-unit'?s.height:ovenLevel(s);
+   let ceiling=openingTop-s.thickness-drawerClearance,floor=-Infinity;
+   const middle=face.y+face.height/2;
+   for(const run of profiles){
+    if(middle<(run.cutTop+run.cutBottom)/2)ceiling=Math.min(ceiling,run.cutBottom-drawerClearance);
+    else floor=Math.max(floor,run.cutTop+drawerClearance);
+   }
+   const lift=Math.max(0,Math.ceil(floor-face.hardwareBottom));
+   face.hardwareBottom+=lift;
+   face.railY+=lift;
+   face.boxY+=lift;
+   if(face.railY+bank.railRadius>ceiling)throw Error('Направляющая шуфляды не помещается между профилем и верхом проёма. Увеличьте высоту секции.');
+   // The applied HDF bottom projects 3 mm below the sides on ball-bearing slides.
+   const appliedBottom=bank.rail.family==='concealed'?0:3;
+   face.boxTop=Math.min(face.boxTop??Infinity,ceiling,face.boxY+maxBoxHeight-appliedBottom);
+  }
+ }
 }
 export function workshopLeaves(s){
  const o=s.workshop,id=s.kitchenModel;if(!o)return null;
@@ -75,7 +114,7 @@ export function workshopBoards(s,add,sides){
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
  const {width:w,depth:d,height:h,thickness:t}=s;
  const platform=(key,title,bottom)=>{
-  const setback=s.front?.topProfile&&bottom===ovenLevel(s)-t?27:0;
+  const setback=s.front?.topProfile&&!decorativeOvenGola(s)&&bottom===ovenLevel(s)-t?27:0;
   add(key,title,'horizontal',w-2*t,d-50-setback,t,0,bottom,(50-setback)/2,'1000',{left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:(50-setback)/2-sides.left.z},'board/confirmat');
  };
  if(isCorner(id)){

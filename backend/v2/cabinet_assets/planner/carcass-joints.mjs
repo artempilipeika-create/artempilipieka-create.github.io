@@ -1,3 +1,4 @@
+import {ovenBottomRecess} from './kitchen-workshop.mjs';
 import {horizontalProfileCuts} from './wardrobe-door-hardware.mjs';
 import {backTrim} from './panel-machining.mjs';
 import {anchoredShelf,hasFacadeProfiles} from './wardrobe-door-layout.mjs';
@@ -89,7 +90,7 @@ function dividerJoints(it,byId){
    const host=byId.get(hostId),bottom=level==='bottom',y=it.elevation_mm+(bottom?0:it.height);
    const at=host&&localPoint(host,rotation);
    const spec=it.assistant_carcass?.spec;
-   const shortenedCap=outer&&(backTrim(spec?.backMount)>0||spec?.kitchenModel==='tall-fridge');
+   const shortenedCap=outer&&(backTrim(spec?.backMount)>0||spec?.kitchenModel==='tall-fridge'||bottom&&spec&&ovenBottomRecess(spec)>0);
    const bearing=shortenedCap&&host?shelfBearing(it,host):{depth:it.depth,mid:0};
    const rows=jointRows(scheme,bearing.depth,!outer).map(row=>({...row,z:row.z+bearing.mid}));
    if(!host||host.blank_axis!=='horizontal'||host.blank_shelf&&!host.blank_shelf.startsWith('board/')||![16,18,25].includes(host.height)||rotation!==(host.rotation||0)||

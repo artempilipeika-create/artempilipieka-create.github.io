@@ -166,7 +166,7 @@ def hardware_for(it):
     spec=meta.get('spec') or {}
     key=it.get('item_id','').removeprefix(str(meta.get('group_id'))+':')
     front=spec.get('front') or {}
-    if spec.get('kitchenStandard')==2:
+    if spec.get('kitchenStandard') in (2,3):
         if key=='top' and spec.get('kitchenModel','').startswith('wall-'):
             rows=[*rows,_row('Навес простой, белый',2,'pcs','13198'),_row('Шуруп 3×30 мм, Zn',4)]
         if key in ('corner-batten-lower','corner-batten-upper'):
