@@ -358,3 +358,34 @@ test('saved generated kitchens refit once with their original fronts, finishes, 
  assert.ok(a.items.every(it=>it.body_height===it.height));
  assert.ok(selectedCarcass(a));const once=structuredClone(a.items);fitSavedKitchenDrawers(a.items);assert.deepEqual(a.items,once);
 });
+
+import {kitchenPulls,kitchenHandleFamily} from '../../backend/v2/cabinet_assets/planner/kitchen-handles.mjs';
+import {nativeDoorHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-hardware.mjs';
+test('each compatible kitchen pull can replace Gola on all wooden drawer fronts and exports its native article',()=>{
+ const a=project(),f={...standardFields(a,'base-drawer-unit'),workshop:{drawers:3}};
+ const families=new Set();
+ for(const [article,product] of kitchenPulls){
+  if(article==='118124'||product.length>f.width-3)continue;
+  const spec=kitchenSpec({...f,handle:article}),model=buildCarcass(spec,{idPrefix:'kitchen'});
+  assert.equal(kitchenFields(f.id,spec).handle,article);
+  assert.equal(spec.front?.topProfile,undefined);
+  families.add(kitchenHandleFamily(product));
+  const parts=model.items.map(it=>({...it,assistant_carcass:{spec,group_id:'kitchen'}}));
+  const hardware=nativeDoorHardware(parts),handles=hardware.filter(row=>row.article===article);
+  assert.equal(handles.length,3,article);
+  assert.ok(handles.every((row,i)=>row.source_file===product.file&&row.source_sha256===product.sha&&row.host_blank_id==='kitchen:drawer-0-'+i+'-face'));
+  assert.ok(!hardware.some(row=>row.wardrobe_profile));
+  for(let i=0;i<3;i++){
+   const part=k=>parts.find(p=>p.item_id==='kitchen:drawer-0-'+i+'-'+k);
+   const face=part('face'),box=part('side-left'),floor=part('bottom');
+   assert.ok(box.elevation_mm+box.height-floor.elevation_mm<=200);
+   if(product.mount==='surface')assert.equal(handles[i].position.y,face.elevation_mm+face.height-50);
+   if(product.edgeRise){
+    assert.equal(face.blank_edge_pull.article,article);
+    assert.equal(face.height+product.edgeRise,spec.drawerBanks[0].faces[i].height);
+    assert.ok(box.elevation_mm+box.height<=face.elevation_mm+face.height-3);
+   }
+  }
+ }
+ assert.deepEqual([...families].sort(),['inset','monblan','rail','surface']);
+});

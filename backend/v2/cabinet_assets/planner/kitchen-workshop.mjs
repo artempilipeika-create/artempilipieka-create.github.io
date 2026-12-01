@@ -1,3 +1,4 @@
+import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
@@ -78,9 +79,15 @@ export function fitWorkshopDrawerBoxes(s,banks,runs){
  for(const bank of banks){
   if(!bank)continue;
   const profiles=runs.filter(r=>r.left<bank.right+s.width/2&&r.right>bank.left+s.width/2);
-  for(const face of bank.faces){
+  for(const [index,face] of bank.faces.entries()){
    const openingTop=s.kitchenModel==='base-drawer-unit'?s.height:ovenLevel(s);
    let ceiling=openingTop-s.thickness-drawerClearance,floor=-Infinity;
+   const handle=s.drawerBanks[bank.slot].faces[index].handle,product=handleCatalogue[handle?.article];
+   if(handle?.edge==='top'&&(product?.edgeRise||product?.family==='monblan')){
+    // A fitted edge profile replaces the top strip of the front. MONBLAN wraps behind it.
+    const gripHeight=product.edgeRise??16.9;
+    ceiling=Math.min(ceiling,face.y+face.height-gripHeight-drawerClearance);
+   }
    const middle=face.y+face.height/2;
    for(const run of profiles){
     if(middle<(run.cutTop+run.cutBottom)/2)ceiling=Math.min(ceiling,run.cutBottom-drawerClearance);

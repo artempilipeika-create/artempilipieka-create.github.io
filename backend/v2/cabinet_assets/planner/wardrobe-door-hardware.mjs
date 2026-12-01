@@ -1,3 +1,4 @@
+import {drawerPullSetting} from './kitchen-handles.mjs';
 import {isEdgePull,installedEdgePull} from './wardrobe-edge-pulls.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {doorHardware,doorSide,drawerFacadeKey,handlePlacement,hasFacadeProfiles,physicalProfiles,sectionSpans} from './wardrobe-door-layout.mjs';
@@ -10,11 +11,11 @@ export function doorHandle(item){
  const key=item.item_id.slice(group.group_id.length+1);
  if(key.startsWith('basket-face-')&&group.spec.kitchenBasket?.pull){
   const article=group.spec.kitchenBasket.pull;
-  return handlePlacement(item,{article,edge:'top',from:'center',offset:0,inset:50});
+  return handlePlacement(item,drawerPullSetting(article));
  }
  const face=drawerFacadeKey(key);
  const appliancePull=['dishwasher-face','fridge-lower','fridge-upper'].includes(key)&&group.spec.workshop?.pull;
- if(appliancePull)return handlePlacement(item,{article:appliancePull,edge:'top',from:'center',offset:0,inset:50});
+ if(appliancePull)return handlePlacement(item,drawerPullSetting(appliancePull));
  const setting=face?group.spec.drawerBanks?.[face.slot]?.faces[face.index]?.handle:doorSide(key)&&group.spec.front?.handles?.[key];
  return isEdgePull(setting)?installedEdgePull(item,setting):handlePlacement(item,setting);
 }

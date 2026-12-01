@@ -1083,7 +1083,7 @@ class CarcassDesign(CarcassSpec):
                     or free_h<(173 if focus else 160)+(36.5 if attached and self.front and self.front.topProfile else 0)):
                 raise ValueError('Проверьте ширину и свободное место для выбранных корзин.')
             if attached and (not self.front or self.front.hinges or self.front.handles or self.front.autoHinges or
-                    (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('family') not in ('rail','monblan'))):
+                    (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('mount')!='surface' and DOOR_HARDWARE.get(basket.pull,{}).get('family')!='monblan')):
                 raise ValueError('Для фасада корзины выберите профиль Gola или ручку.')
             if not attached and basket.pull:raise ValueError('Для внутренней корзины ручку устанавливают на дверь.')
         own = self.kitchenModel in WORKSHOP_KITCHEN

@@ -3,7 +3,7 @@ import {showModuleCost} from './wardrobe-estimate-ui.mjs';
 import {fillingCards,fillingSource,fillingFamily,fillingCabinet,fillingClearanceError} from './kitchen-filling-geometry.mjs';
 import {kitchenPlacementItems,assistantStamp} from './assistant-model.mjs';
 import {lowerMembers} from './ai-kitchen-project.mjs';
-import {kitchenPulls} from './ai-kitchen.mjs';
+import {kitchenPulls,kitchenHandleLabel,kitchenHandleFamily,kitchenHandleFamilies,appliedKitchenPull} from './kitchen-handles.mjs';
 import {findSpace} from './placement.mjs';
 import {dimensionPatch,productionParts,kitchenSettings,rotateXZ} from './furniture-core.mjs';
 import {defaultBackMount,checkBackMount} from './panel-machining.mjs';
@@ -14,7 +14,7 @@ import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
-const productPhotos=new Map(Object.values(photos).map(p=>[p.pictured_article,p.file]));
+const productPhotos=new Map(Object.values(photos).map(p=>[p.pictured_article,p]));
 const systems={ball:'Шариковые с доводчиком',aq:'AQ LineBox',slimbox:'Slimbox Evolution'};
 const cardFor=id=>fillingCards.find(c=>c.id===id);
 function button(text,fn){const b=node('button',text);b.type='button';b.onclick=fn;return b;}
@@ -115,11 +115,14 @@ export class KitchenFillingUI{
      this.draft=next;this.render();
     }catch(e){this.status.textContent=e.message;}
    };
-   const image=(article)=>'/account/planner/door-photos/'+productPhotos.get(article);
+   const image=(article)=>'/account/planner/door-photos/'+productPhotos.get(article).file;
    const basic=button(v.opening==='push'?'Push to open':'Ручка исходного модуля',()=>switchTo('standard'));basic.setAttribute('aria-pressed',String(mode==='standard'));basic.dataset.pull='standard';cards.append(basic);
    const gola=product(cards,family==='cargo'?'Gola L под столешницей':'Gola L сверху и C между фасадами',image('118124'),mode==='gola',()=>switchTo('gola'));gola.dataset.pull='gola';
-   for(const [id,p] of kitchenPulls.filter(([,p])=>p.family==='monblan')){
-    const b=product(cards,'MONBLAN '+id+' · '+p.length+' мм',image(id),mode===id,()=>switchTo('standard',id));b.dataset.pull=id;b.disabled=p.length>d.width-3;if(b.disabled)b.title='Длина ручки превышает ширину фасада';
+   for(const [id,p] of kitchenPulls.filter(([,p])=>appliedKitchenPull(p))){
+    const photo=productPhotos.get(id),label=kitchenHandleLabel(id,photo)+(photo.shared_image_articles?.length>1?' · фото серии':'');
+    const b=product(cards,label,image(id),mode===id,()=>switchTo('standard',id));
+    b.dataset.productGroup=kitchenHandleFamilies[kitchenHandleFamily(p)];b.dataset.pull=id;
+    b.disabled=p.length>d.width-3;if(b.disabled)b.title='Длина ручки превышает ширину фасада';
    }
    productSelect(cards,'Модель ручки','data-pull',mode);
   }
@@ -177,9 +180,9 @@ export class KitchenFillingUI{
    const it=this.position(),template=this.app.adapter.template(it);
    const error=this.app.adapter.validate(it);if(error)throw Error(error);
    const p=productionParts(it,template),v=fillingFamily(it).variant,pull=it.kitchenFilling.pull;
-   if(pull&&kitchenPulls.find(([a])=>a===pull)[1].length>Math.min(...p.filter(p=>p.role==='front').map(p=>p.size.x)))throw Error('Ручка MONBLAN длиннее фасада. Выберите меньший размер.');
+   if(pull&&kitchenPulls.find(([a])=>a===pull)[1].length>Math.min(...p.filter(p=>p.role==='front').map(p=>p.size.x)))throw Error('Ручка длиннее фасада. Выберите меньший размер.');
    checkBackMount(fillingCabinet(it));const clearance=fillingClearanceError(it,p);if(clearance)throw Error(clearance);
-   this.apply.disabled=false;this.status.textContent=it.width+' × '+it.height+' × '+it.depth+' мм · '+(v.execution==='gola'?'Gola':pull?'MONBLAN '+pull:'Исполнение исходного модуля');
+   this.apply.disabled=false;this.status.textContent=it.width+' × '+it.height+' × '+it.depth+' мм · '+(v.execution==='gola'?'Gola':pull?kitchenHandleLabel(pull,productPhotos.get(pull)):'Исполнение исходного модуля');
    this.updateCost(it);
    const renderer=this.app.executions?.ensureRenderer();this.canvas.hidden=!renderer;
    renderer?.request(this.canvas,it,{view:this.inside?'inside':'closed',sceneDisplayMode:true,dialog:true});

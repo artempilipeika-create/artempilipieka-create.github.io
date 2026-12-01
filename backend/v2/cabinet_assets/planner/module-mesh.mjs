@@ -1,3 +1,4 @@
+import {drawerPullSetting} from './kitchen-handles.mjs';
 import {handlePlacement as kitchenPullPlacement} from './wardrobe-door-layout.mjs';
 import {surfacePullFinishes} from './wardrobe-door-layout.mjs';
 import pushMeshes from './aks-push-meshes.json' with {type:'json'};
@@ -702,7 +703,7 @@ export class MeshFactory{
       const panel=this.box(parent,'front',f.w,f.h,part?.thickness??18,px,f.cy-(hasPivot?part.pivot.y:0),pz,part?.material.variant_id??front,ghost);panel.userData.facade={...f};
       if(part){panel.userData.part=part;if(spec)panel.userData.hingeSide=spec.side;}
       if(it.kitchenFilling?.pull){
-        const face={width:f.w,height:f.h,depth:part?.thickness??18},pull=kitchenPullPlacement(face,{article:it.kitchenFilling.pull,edge:'top',from:'center',offset:0,inset:0});
+        const face={width:f.w,height:f.h,depth:part?.thickness??18},pull=kitchenPullPlacement(face,drawerPullSetting(it.kitchenFilling.pull));
         addFacadePull(this,parent,face,pull,ghost,{x:px,y:f.cy-f.h/2,z:pz});
       }else{
         const grip=nativePullPose(it,production,f,spec?.side,cells);

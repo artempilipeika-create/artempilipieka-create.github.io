@@ -133,7 +133,8 @@ def scenario(page, projects, pid):
     assert form.locator('.kitchen-current-product img').first.get_attribute('src')
     form.get_by_role('button',name='Ручки на фасаде',exact=True).click()
     expect(form.get_by_role('button',name='Ручки',exact=True)).to_have_attribute('aria-current','step')
-    expect(form.get_by_label('Тип ручки')).to_have_value('gola')
+    expect(form.get_by_label('Тип ручки')).to_have_value('all')
+    expect(form.get_by_label('Модель ручки',exact=True)).to_have_value('118124')
     form.get_by_label('Тип ручки').select_option('rail')
     expect(form.get_by_role('heading',name='Рейлинговые ручки AKS')).to_be_visible()
     form.get_by_label('Межосевое расстояние').select_option('320')
@@ -239,12 +240,13 @@ def scenario(page, projects, pid):
             photo.click()
             expect(fill.get_by_label('Комплект карго',exact=True)).to_have_value('norwing')
         fill.locator('[data-tab=handles]').click()
-        fill.get_by_label('Модель ручки',exact=True).select_option('92253')
+        sku='68421' if kind=='drawers-two' else '92253'
+        fill.get_by_label('Модель ручки',exact=True).select_option(sku)
         if kind=='drawers-three':
             fill.locator('[data-tab=body]').click()
             fill.get_by_label('Задняя стенка',exact=True).select_option('quarter')
         save_fill()
-        wait_for_state(page, 'id=>MF_PLANNER.scene.entries.get(id)?.group.children.some(m=>m.userData.article==="92253")',ids[kind])
+        wait_for_state(page, '([id,sku])=>MF_PLANNER.scene.entries.get(id)?.group.children.some(m=>m.userData.article===sku)',[ids[kind],sku])
     for kind in ['drawers-two','dryer','cargo']:
         edit_filling(ids[kind]);fill.locator('[data-tab=handles]').click();fill.get_by_label('Модель ручки',exact=True).select_option('gola')
         save_fill()

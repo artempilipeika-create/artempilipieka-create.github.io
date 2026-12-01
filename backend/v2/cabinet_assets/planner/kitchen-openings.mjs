@@ -1,3 +1,4 @@
+import {drawerPullSetting} from './kitchen-handles.mjs';
 import {doorHandle} from './wardrobe-door-hardware.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
 import {angleLimit,viewingDoor} from './wardrobe-clearance.mjs';
@@ -29,7 +30,7 @@ export function pullBoxes(it,production,parts){
  const faces=(parts||[]).filter(p=>p.facade&&!p.fixed);
  return faces.flatMap(part=>{
   const f=part.facade,p=part.position,thickness=part.size.z;
-  if(it.kitchenFilling?.pull){const choice=handlePlacement({width:f.w,height:f.h},{article:it.kitchenFilling.pull,edge:'top',from:'center',offset:0});return fittedBox(choice,p.x,p.y-f.h/2,p.z,f.w,thickness);}
+  if(it.kitchenFilling?.pull){const choice=handlePlacement({width:f.w,height:f.h},drawerPullSetting(it.kitchenFilling.pull));return fittedBox(choice,p.x,p.y-f.h/2,p.z,f.w,thickness);}
   const h=nativePullPose(it,production,f,part.hinge_side,faces.map(x=>x.facade));if(!h)return [];
   const z=p.z+thickness/2,dx=h.horizontal?h.length/2:4.5,dy=h.horizontal?4.5:h.length/2;
   const boxes=[{minX:h.x-dx,maxX:h.x+dx,minY:h.y-dy,maxY:h.y+dy,minZ:z+16.5,maxZ:z+25.5}];

@@ -8,8 +8,8 @@ import {lightingSystems} from './wardrobe-lighting.mjs';
 import {kitchenBaskets,basketLayout} from './kitchen-baskets.mjs';
 
 import {workshopModels,hasWorkshopDrawers,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop} from './kitchen-workshop.mjs';
-export const kitchenRails=Object.entries(doorHardware).filter(([,p])=>p.family==='rail').sort((a,b)=>a[1].pitch-b[1].pitch||a[1].finish.localeCompare(b[1].finish,'ru'));
-export const kitchenPulls=Object.entries(doorHardware).filter(([,p])=>['monblan','insetL','insetC'].includes(p.family)).sort((a,b)=>(a[1].pitch??0)-(b[1].pitch??0));
+import {appliedKitchenPull,drawerPullSetting,kitchenHandleFamily} from './kitchen-handles.mjs';
+export {kitchenPulls,kitchenRails} from './kitchen-handles.mjs';
 export const kitchenFeet=feetCatalogue.filter(p=>['plinth','decor'].includes(p.category)&&!p.issue);
 export const isBase=id=>Boolean(id?.startsWith('base-'));
 export const isVitrine=id=>Boolean(id?.endsWith('-vitrine'));
@@ -41,7 +41,7 @@ export function kitchenFields(id,s,projectFixing=null){
  const vitrine=isVitrine(id),firstDoor=s?.front?.swing==='right'?'door-right':'door-left';
  const savedHinges=s?.front?.hinges?Object.fromEntries(Object.entries(s.front.hinges).filter(([,h])=>Boolean(hingeCatalogue[h.article]?.frame)===vitrine).map(([key,h])=>[key,structuredClone(h)])):null;
  const source=s?.lighting??{},left=source.left,right=source.right,line=(left??right??source.bottom)?.[0];
- const pull=s?.front?.handles?.[firstDoor],shelves=s?.shelves??m.shelves;
+ const pull=s?.front?.handles?.[firstDoor]??Object.values(s?.front?.handles??{})[0],shelves=s?.shelves??m.shelves;
  const shelfFixing=s?.kitchenShelfFixing??projectFixing;
  const standard=shelfFixing&&!isVitrine(id)?'board/'+shelfFixing:shelfDefault(id);
  const system=line?.system??'lira-17.5x6.5',groove=lightingSystems[system].groove_width_mm;
@@ -76,9 +76,9 @@ export function kitchenSpec(f){
    shelfSetback:isCorner(f.id)?66:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:90,autoHinges:true,hinges:{}}};
  if(s.back&&f.backMount)s.backMount={...f.backMount};
- const family=doorHardware[f.handle]?.family;
+ const product=doorHardware[f.handle],family=kitchenHandleFamily(product);
  if(f.handle==='118124'&&(base||f.id==='tall-appliance'))s.front.topProfile=true;
- else if(f.handle!=='none'&&(glass||!['rail','monblan','insetL','insetC'].includes(family)))throw Error('Выберите ручку, подходящую к этому фасаду.');
+ else if(f.handle!=='none'&&(glass||!family||family==='gola'))throw Error('Выберите ручку, подходящую к этому фасаду.');
  if(f.materials)s.kitchenMaterials=structuredClone(f.materials);
  if(!sink&&f.shelfFixing!=null){
    if(!Object.hasOwn(kitchenShelfFixings,f.shelfFixing))throw Error('Выберите крепление полки из ЛДСП.');
@@ -93,7 +93,7 @@ export function kitchenSpec(f){
    if(basket.attached){
     delete s.front.autoHinges;delete s.front.hinges;
     if(f.handle!=='118124'){
-     if(!['rail','monblan'].includes(family))throw Error('Выберите Gola или ручку для выдвижного фасада.');
+     if(!appliedKitchenPull(product))throw Error('Выберите Gola или ручку для выдвижного фасада.');
      s.kitchenBasket.pull=f.handle;
     }
    }
@@ -113,7 +113,7 @@ export function kitchenSpec(f){
     const edge=horizontal?(base?'top':'bottom'):(side==='left'?'right':'left');
     const from=horizontal?(side==='left'?'end':'start'):(base?'end':'start');
     const pull={article:f.handle,edge};
-    if(family==='rail')Object.assign(pull,{from,offset:50,inset:50});
+    if(product.mount==='surface')Object.assign(pull,{from,offset:50,inset:50});
     if(family==='monblan')Object.assign(pull,{from:'center',offset:0,inset:0});
     (s.front.handles??={})[key]=pull;
    }
@@ -124,7 +124,7 @@ export function kitchenSpec(f){
   if(f.handle!=='none'&&f.handle!=='118124')s.workshop.pull=f.handle;else delete s.workshop.pull;
   const heights=workshopDrawerHeights(s);
   if(heights.length){
-   const pull=family&&f.handle!=='118124'?{article:f.handle,edge:'top',from:'center',offset:0,...(family==='rail'?{inset:50}:{})}:null;
+   const pull=drawerPullSetting(f.handle);
    s.drawerBanks=[{kind:'external',faces:heights.map(height=>({height,...(pull?{handle:pull}:{})}))}];
   }
   validateWorkshop(s);

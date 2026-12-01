@@ -1,7 +1,9 @@
+import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull} from './kitchen-handles.mjs';
+import {doorHardware} from './wardrobe-door-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
-import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenRails,kitchenPulls,kitchenSpec,kitchenFeet,kitchenFoot,isBase,isVitrine} from './ai-kitchen.mjs';
+import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,isBase,isVitrine} from './ai-kitchen.mjs';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
@@ -112,9 +114,7 @@ export class AIKitchenUI{
   this.stamp=assistantStamp(this.app.adapter);this.showOpen=true;this.tab=tab;
   this.heightScope='one';this.chosenIds=new Set();this.wholeKitchen=wholeKitchen;this.changedRoles=new Set();this.partKey=null;
   this.hingeSide=this.fields.swing==='right'?'right':'left';this.hingeDetails.open=false;this.handlesOpen=false;this.explicitOrientation=false;
-  this.handleFamily=this.fields.handle==='118124'?'gola':kitchenPulls.find(([id])=>id===this.fields.handle)?.[1].family??(isVitrine(id)?'gola':'rail');
-  if(this.handleFamily.startsWith('inset'))this.handleFamily='inset';
-  this.handlePitch=kitchenRails.find(([article])=>article===this.fields.handle)?.[1].pitch??'all';
+  this.handleFamily='all';this.handlePitch='all';
   this.title.textContent=current.metadata.name;
   this.saveButton.textContent='Применить изменения';if(!this.dialog.open)this.dialog.showModal();this.render();
   this.form.parentElement.scrollTop=0;
@@ -195,7 +195,7 @@ export class AIKitchenUI{
    const list=el('div');list.className='ai-hinge-grid';
    for(const p of Object.values(kitchenBaskets)){
     const label=p.series+' '+p.width+' · '+p.article+' · '+(p.attached?'с фасадом':'за распашной дверью');
-    const card=button('',()=>{f.basketArticle=p.article;f.width=p.width;if(p.attached&&!['rail','monblan'].includes(kitchenPulls.find(([id])=>id===f.handle)?.[1]?.family)&&f.handle!=='79080')f.handle='118124';this.render();});
+    const card=button('',()=>{f.basketArticle=p.article;f.width=p.width;if(p.attached&&!appliedKitchenPull(doorHardware[f.handle]))f.handle='118124';this.render();});
     card.setAttribute('aria-pressed',String(p===basket));card.append(productCard('/account/planner/'+p.photo,label));list.append(card);
    }
    this.form.append(list);select('basketCount','Количество корзин',f.basketCount,[1,2,3].map(n=>[n,n]),v=>f.basketCount=Number(v));
@@ -281,39 +281,52 @@ export class AIKitchenUI{
   if(this.tab==='handles'){
    if(glass)grid.append(el('p','Витрина Z1 открывается за алюминиевую рамку.'));
    if(!glass||base){
-    const families=[...(!glass?[['rail','Рейлинговые AKS'],['monblan','Торцевые MONBLAN'],...(!basket?.attached&&hasDoors?[['inset','Врезные AKS L и C']]:[])]:[]),...(base||f.id==='tall-appliance'?[['gola','Профиль Gola']]:[])];
-    if(!families.some(([key])=>key===this.handleFamily))this.handleFamily=families[0][0];
-    select('handleFamily','Тип ручки',this.handleFamily,families,v=>this.handleFamily=v);
+    const drawers=f.id==='base-drawer-unit'||f.id==='base-oven';
+    const canInset=!basket?.attached&&(hasDoors||drawers);
+    const allowed=Object.keys(kitchenHandleFamilies).filter(type=>
+     type==='gola'?base||f.id==='tall-appliance':!glass&&(type!=='inset'||canInset));
+    const filters=allowed.length>1?['all',...allowed]:allowed;
+    if(!filters.includes(this.handleFamily))this.handleFamily=filters[0];
     const family=this.handleFamily;
-    if(family!=='gola'&&!basket?.attached)select('orientation','Положение ручки',f.orientation,[['vertical','Вертикально'],['horizontal','Горизонтально']],v=>{f.orientation=v;this.explicitOrientation=true;});
-    if(family==='rail'){
-     const pitches=[...new Set(kitchenRails.map(([,p])=>p.pitch))];
+    if(filters.length>1)select('handleFamily','Тип ручки',family,filters.map(k=>[k,kitchenHandleFamilies[k]??'Все типы']),v=>{this.handleFamily=v;this.handlePitch='all';});
+    const options=kitchenPulls.filter(([,p])=>allowed.includes(kitchenHandleFamily(p))&&(family==='all'||family===kitchenHandleFamily(p)));
+    const selectedType=kitchenHandleFamily(doorHardware[f.handle]);
+    if(hasDoors&&!glass&&!basket?.attached&&(family==='all'?selectedType&&selectedType!=='gola':family!=='gola'))
+     select('orientation','Положение ручки',f.orientation,[['vertical','Вертикально'],['horizontal','Горизонтально']],v=>{f.orientation=v;this.explicitOrientation=true;});
+    if(['rail','surface'].includes(family)){
+     const pitches=[...new Set(options.map(([,p])=>p.pitch))].sort((a,b)=>a-b);
      select('handlePitch','Межосевое расстояние',this.handlePitch,[['all','Все размеры'],...pitches.map(p=>[p,p+' мм'])],v=>this.handlePitch=v==='all'?v:Number(v));
     }
-    const group=el('section'),title=el('h3',{rail:'Рейлинговые ручки AKS',monblan:'Торцевые ручки MONBLAN',inset:'Врезные ручки AKS',gola:'Профиль Gola под столешницей'}[family]);title.id='ai-handles-title';
-    group.className='ai-handle-catalogue';group.setAttribute('aria-labelledby',title.id);
+    const group=el('section');group.className='ai-handle-catalogue';
+    if(family!=='all'){
+     const title=el('h3',family==='rail'?'Рейлинговые ручки AKS':kitchenHandleFamilies[family]);
+     title.id='ai-handles-title';group.setAttribute('aria-labelledby',title.id);group.append(title);
+    }
     const current=el('p');current.dataset.selectedHandle='';current.setAttribute('role','status');
-    const none=button(glass?'Открывание за рамку':'Без ручки',()=>{f.handle='none';this.draw();});none.dataset.railArticle='none';
     const cards=el('div');cards.className='ai-hinge-grid ai-handle-grid';
-    const choices=family==='rail'?kitchenRails.filter(([,p])=>this.handlePitch==='all'||p.pitch===this.handlePitch):
-     family==='gola'?[['118124',{}]]:kitchenPulls.filter(([,p])=>family==='inset'?p.family.startsWith('inset'):p.family===family);
-    for(const [article,p] of choices){
-     const photo=railPhotosByArticle.get(article);
-     const b=button('',()=>{
-      const old=kitchenPulls.find(([id])=>id===f.handle)?.[1];
-      f.handle=article;
-      if(family==='gola'&&f.hingeSettings)for(const h of Object.values(f.hingeSettings))if(h.push){delete h.push;h.article='71B950A';delete h.plate;}
-
-      if((family==='monblan'||family==='inset')&&!old&&!this.explicitOrientation){f.orientation='horizontal';this.render();}
-      else this.draw();
+    if(!basket?.attached){
+     const none=button(glass?'Открывание за рамку':'Без ручки',()=>{f.handle='none';});
+     none.dataset.railArticle='none';cards.append(none);
+    }
+    for(const [article,p] of options){
+     if(['rail','surface'].includes(family)&&this.handlePitch!=='all'&&p.pitch!==this.handlePitch)continue;
+     const type=kitchenHandleFamily(p),photo=railPhotosByArticle.get(article);
+     const label=kitchenHandleLabel(article,photo),b=button('',()=>{
+      const previous=kitchenHandleFamily(doorHardware[f.handle]);f.handle=article;
+      for(const hinge of Object.values(f.hingeSettings??{}))if(hinge.push){
+       delete hinge.push;
+       if(glass){hinge.article='71B950A';delete hinge.plate;}
+      }
+      if(['monblan','inset'].includes(type)&&!['monblan','inset'].includes(previous)&&!this.explicitOrientation)f.orientation='horizontal';
      });
      b.dataset.railArticle=article;
-     const label=family==='rail'?'AKS '+article+' · '+p.pitch+' мм · '+p.finish:family==='monblan'?'MONBLAN '+article+' · длина '+p.length+' мм':
-      family==='inset'?'AKS '+article+' · профиль '+(p.family==='insetL'?'L':'C'):'Gola L · 118124 · по ширине корпуса';
+     if(family==='all')b.dataset.productGroup=kitchenHandleFamilies[type];
+     // In these cabinets every moving front is a single, full-width panel with a horizontal pull.
+     if((drawers||basket?.attached||['base-dishwasher','tall-fridge'].includes(f.id))&&p.length>f.width-3)b.disabled=true;
      if(photo)b.append(productCard('/account/planner/door-photos/'+photo.file,label+(photo.shared_image_articles?.length>1?' · фото серии':'')));else b.textContent=label;
      cards.append(b);
     }
-    group.append(title,current);if(!basket?.attached)group.append(none);group.append(cards);this.form.append(group);productSelect(cards,'Модель ручки','data-rail-article',f.handle,()=>this.render());
+    group.append(current,cards);this.form.append(group);productSelect(cards,'Модель ручки','data-rail-article',f.handle,()=>this.render());
    }
   }
   if(this.tab==='light'){
@@ -414,7 +427,7 @@ export class AIKitchenUI{
   if(f.light!=='off'||f.workLight){const p=hardwareArtwork(null,'vitrine','light_system',f.lightSystem);if(p)this.fitted.append(productCard(p.src,p.article+' · '+(f.lightSystem==='aq-4x8'?'AQ LED-LINE':'LIRA-1707')));}
   this.hingeSummary.textContent='Петли · '+(f.hingeSettings?.['door-'+this.hingeSide]?.article??f.hinge);
   const current=this.form.querySelector('[data-selected-handle]');
-  if(current)current.textContent=f.handle==='none'?'Фасад без ручки':f.handle==='118124'?'На корпусе · Gola L · 118124':'На фасаде · '+(kitchenPulls.some(([id,p])=>id===f.handle&&p.family==='monblan')?'MONBLAN ':'AKS ')+f.handle;
+  if(current)current.textContent=f.handle==='none'?'Фасад без ручки':(f.handle==='118124'?'На корпусе · ':'На фасаде · ')+kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle));
   for(const b of this.form.querySelectorAll(isVitrine(f.id)?'[data-foot],[data-rail-article]':'[data-foot],[data-rail-article],[data-hinge-article]'))b.setAttribute('aria-pressed',String(b.dataset.foot===f.feet||b.dataset.railArticle===f.handle||b.dataset.hingeArticle===f.hinge));
   const open=this.tab==='handles'?this.handlesOpen:this.showOpen;
   this.view.textContent=open?'Закрыть двери':'Открыть двери';this.saveButton.disabled=true;

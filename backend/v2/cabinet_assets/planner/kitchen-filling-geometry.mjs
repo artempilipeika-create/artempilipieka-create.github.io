@@ -1,3 +1,4 @@
+import {kitchenHandleLabel} from './kitchen-handles.mjs';
 import {backCut,backPanel,backSideTrim,backTrim,checkBackMount} from './panel-machining.mjs';
 import catalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 
@@ -80,12 +81,15 @@ export function fittedParts(it,parts,partsAt){
 }
 export function fillingPullRow(it){
  const article=it.kitchenFilling?.pull,p=catalogue[article];if(!p)return null;
- return {key:'kitchen-front-pull',article,name:'Ручка торцевая MONBLAN · '+p.pitch+' мм с крепежом',quantity:it.drawers,unit:'set'};
+ return {key:'kitchen-front-pull',article,name:kitchenHandleLabel(article)+' с крепежом',quantity:it.drawers,unit:'set'};
 }
 export function adjustmentNote(it){
  const o=it.kitchenFilling;if(!o)return '';
  const notes=[];
- if(o.pull)notes.push('Установить торцевые ручки MONBLAN '+o.pull+' по центру верхнего торца каждого наружного фасада.');
+ if(o.pull){
+  const p=catalogue[o.pull],mount=p.mount==='surface'?'горизонтально по центру, ось отверстий на 50 мм ниже верхней кромки':'по центру верхнего торца';
+  notes.push('Заменить штатные ручки. Установить '+kitchenHandleLabel(o.pull)+' на каждый наружный фасад '+mount+'.');
+ }
  const b=o.backMount;
  if(b)notes.push((b.kind==='groove'?'Паз':'Четверть')+' под ХДФ 3 мм, ширина '+b.width+' мм, глубина '+b.depth+' мм'+(b.kind==='groove'?', от заднего торца '+b.offset+' мм':'')+'. Посадка и размеры каждой детали указаны в деталировке.');
  return notes.join(' ');

@@ -1,0 +1,34 @@
+import catalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
+
+export const kitchenHandleFamilies={
+ gola:'Профиль Gola',rail:'Рейлинговые AKS',surface:'Ручки-скобы',monblan:'Торцевые MONBLAN',inset:'Врезные AKS L и C'
+};
+export function kitchenHandleFamily(product){
+ if(product?.family==='rail'||product?.family==='monblan')return product.family;
+ if(product?.mount==='surface')return 'surface';
+ if(['insetL','insetC'].includes(product?.family))return 'inset';
+ if(product?.family==='golaL')return 'gola';
+ return null;
+}
+export const kitchenPulls=Object.entries(catalogue).filter(([,p])=>kitchenHandleFamily(p))
+ .sort(([,a],[,b])=>a.family.localeCompare(b.family)||(a.pitch??0)-(b.pitch??0)||(a.finish??'').localeCompare(b.finish??'','ru'));
+export const kitchenRails=kitchenPulls.filter(([,p])=>p.family==='rail');
+export const appliedKitchenPull=p=>p?.mount==='surface'||p?.family==='monblan';
+
+export function kitchenHandleLabel(article,photo){
+ const p=catalogue[article],family=kitchenHandleFamily(p);
+ if(family==='gola')return 'Gola L · 118124 · по ширине корпуса';
+ const series=family==='inset'?'Врезная AKS '+(p.family==='insetL'?'L':'C'):
+  family==='monblan'?'MONBLAN':family==='rail'?'Рейлинг AKS':'Скоба '+(p.model??'AK700');
+ const size=p.pitch?' · '+p.pitch+' мм между отверстиями · длина '+p.length+' мм':'';
+ const finish=p.finish??photo?.finish;
+ return series+' · '+article+size+(finish?' · '+finish:'');
+}
+
+// Drawer handles are centred on the upper edge. Surface pulls are drilled 50 mm below it.
+export function drawerPullSetting(article){
+ const p=catalogue[article];
+ if(!p||article==='118124')return null;
+ const edge={article,edge:'top'};
+ return appliedKitchenPull(p)?{...edge,from:'center',offset:0,inset:p.mount==='surface'?50:0}:edge;
+}

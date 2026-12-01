@@ -3,7 +3,7 @@ from typing import Literal,Annotated
 from uuid import UUID,uuid4,uuid5
 import base64,binascii,hashlib,secrets,json,logging,re
 from fastapi.encoders import jsonable_encoder
-from pydantic import Field,model_validator
+from pydantic import Field,field_validator,model_validator
 from fastapi import APIRouter,Request,Response
 from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
@@ -98,8 +98,16 @@ class GolaCutLength(StrictModel):
 
 class KitchenFilling(StrictModel):
     kind: Literal['drawers-two','drawers-three','dryer','cargo']
-    pull: Literal['92253','92255','92256','92257','111214'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    pull: str | None = Field(default=None,pattern=r'^[0-9]{5,6}$',exclude_if=lambda v:v is None)
     backMount: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
+
+    @field_validator('pull')
+    @classmethod
+    def compatible_pull(cls, value):
+        product=DOOR_HARDWARE.get(value,{})
+        if value is not None and product.get('mount')!='surface' and product.get('family')!='monblan':
+            raise ValueError('Выберите накладную или торцевую ручку из каталога.')
+        return value
 
 class NativeZ1Hinge(StrictModel):
     article: Literal['71B950A','71T950A','71T950A-ONS','70T950A.TL']
@@ -194,7 +202,7 @@ class FurnitureItem(StrictModel):
             version=dryer or cargo or drawer or {}
             if self.module_type!='base_cabinet' or kind!=o.kind:raise ValueError('Выберите исходный нижний модуль с этим наполнением.')
             if o.pull and (version.get('execution')=='gola' or version.get('opening')=='push' or DOOR_HARDWARE[o.pull]['length']>self.width-3):
-                raise ValueError('Торцевая ручка должна помещаться на фасаде с открыванием за ручку.')
+                raise ValueError('Ручка должна помещаться на фасаде с открыванием за ручку.')
             if b:=o.backMount:
                 if b.layout not in (('sides','perimeter') if b.kind=='groove' else ('left','both','right')) or b.depth>=18 or b.width<3 or (b.offset or 0)+b.width>=self.depth or (b.kind=='groove' and b.offset is None) or (b.kind=='rabbet' and b.offset) or (b.layout=='perimeter' and b.offset+b.width>=80):
                     raise ValueError('Проверьте посадку задней стенки нижнего модуля.')
