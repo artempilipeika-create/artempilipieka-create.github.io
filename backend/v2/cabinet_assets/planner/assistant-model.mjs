@@ -86,7 +86,7 @@ export function fitSavedKitchenDrawers(items){
    const next=rebuilt.get(old.item_id);
    if(!next){replacements.set(old.item_id,null);continue;}
    const patch={assistant_carcass:meta};
-   for(const key of ['x','z','elevation_mm','width','height','depth','blank_length_mm','blank_width_mm','blank_thickness_mm','blank_gola_runs']){
+   for(const key of ['x','z','elevation_mm','width','height','depth','body_height','blank_length_mm','blank_width_mm','blank_thickness_mm','blank_gola_runs']){
     if(signature(next[key])!==signature(old[key]))patch[key]=next[key];
    }
    if(signature(next.blank_binding)!==signature(old.blank_binding)){

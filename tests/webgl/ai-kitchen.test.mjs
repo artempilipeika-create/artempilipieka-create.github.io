@@ -355,5 +355,6 @@ test('saved generated kitchens refit once with their original fronts, finishes, 
  assert.equal(restored.assistant_carcass.spec.kitchenStandard,3);
  assert.deepEqual(restored,{...face,assistant_carcass:restored.assistant_carcass});
  assert.equal(a.items.find(it=>it.item_id===side.item_id).height,197);
+ assert.ok(a.items.every(it=>it.body_height===it.height));
  assert.ok(selectedCarcass(a));const once=structuredClone(a.items);fitSavedKitchenDrawers(a.items);assert.deepEqual(a.items,once);
 });
