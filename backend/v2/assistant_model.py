@@ -115,7 +115,8 @@ Z1_DATA = json.loads((ASSETS/'wardrobe-z1-data.json').read_text())
 Z1_HINGES = {p['article']:p for p in Z1_DATA['hinges']}
 BLUM_BOARD_HINGES = {p['article']:p for p in Z1_DATA['boardHinges']}
 BLUM_PLATES = {(p['sku'],p['finish']):p for p in Z1_DATA['plates']}
-DOOR_HINGES = PRIME_HINGES | BLUM_BOARD_HINGES | Z1_HINGES
+CORNER_HINGES = {p['article']: p for p in json.loads((ASSETS/'kitchen-corner-hinges.json').read_text())}
+DOOR_HINGES = PRIME_HINGES | BLUM_BOARD_HINGES | Z1_HINGES | CORNER_HINGES
 
 
 def z1_hinge_count(width,height,mass=None):
@@ -536,7 +537,7 @@ class KitchenMaterials(StrictModel):
     parts: dict[Annotated[str,Field(pattern=(
         r'^(left|right|back|bottom|top|plinth|rail-(front|rear|rear-lower)|'
         r'door-((upper|lower)-)?(left|right)|shelf-0-[0-9]|drawer-0-[0-2]-(face|bottom|front|rear|side-left|side-right)|'
-        r'corner-(blind|filler|return|batten-lower|batten-upper)|oven-support|micro-support|appliance-cap|'
+        r'corner-(blind|filler|return|batten-lower|batten-upper|strip-(inner|end|edge-body|edge-end|edge-face))|oven-support|micro-support|appliance-cap|'
         r'dishwasher-face|fridge-(lower|upper)|basket-face-[0-2])$'
     ))],UUID] = Field(default_factory=dict,max_length=64)
 
@@ -564,6 +565,8 @@ class DresserLayout(StrictModel):
 WORKSHOP_KITCHEN = {'base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge'}
 
 class KitchenWorkshop(StrictModel):
+    cornerFinish: Literal['edge','applied'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    edgeDepth: int | None = Field(default=None,strict=True,ge=1,le=1200,exclude_if=lambda v:v is None)
     blind: int | None = Field(default=None,ge=150,le=900,strict=True,exclude_if=lambda v:v is None)
     drawers: int | None = Field(default=None,ge=0,le=3,strict=True,exclude_if=lambda v:v is None)
     microwave: bool | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -575,7 +578,7 @@ class KitchenWorkshop(StrictModel):
 class CarcassDesign(CarcassSpec):
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
-    kitchenStandard: Literal[2,3] | None = Field(default=None, exclude_if=lambda v:v is None)
+    kitchenStandard: Literal[2,3,4] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -815,6 +818,10 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте корпус, установку и заднюю стенку модуля.')
         fields = {'base-corner': {'blind','sink'}, 'wall-corner': {'blind'}, 'tall-appliance': {'ovenLevel','microwave','drawers'},
                   'tall-fridge': {'split'}, 'base-drawer-unit': {'drawers'}}.get(kind,set())
+        if kind=='base-corner' and self.kitchenStandard==4:
+            fields=fields | {'cornerFinish','edgeDepth'}
+            if o.edgeDepth is None or o.edgeDepth>self.depth or not o.cornerFinish:
+                raise ValueError('Проверьте глубину бленды угла.')
         if o.model_fields_set - {'pull'} != fields or o.pull and o.pull not in DOOR_HARDWARE:
             raise ValueError('Проверьте выбранное наполнение и ручки модуля.')
         if corner and (not 300 <= self.width-o.blind <= 600 or not self.front or self.front.swing not in ('left','right')):
@@ -1089,6 +1096,11 @@ class CarcassDesign(CarcassSpec):
         own = self.kitchenModel in WORKSHOP_KITCHEN
         if own != (self.workshop is not None):
             raise ValueError('Проверьте исполнение кухонного модуля.')
+        blind_corner=self.kitchenModel=='base-corner' and self.kitchenStandard==4
+        if self.kitchenStandard==4 and not blind_corner:
+            raise ValueError('Это исполнение задано для угловой тумбы.')
+        if self.front and any((h.article in CORNER_HINGES)!=blind_corner for h in (self.front.hinges or {}).values()):
+            raise ValueError('Фальшпетли устанавливаются на фальшпланку угловой тумбы.')
         if self.workshop is not None:
             self.validate_workshop()
         if self.kitchenModel and not own:

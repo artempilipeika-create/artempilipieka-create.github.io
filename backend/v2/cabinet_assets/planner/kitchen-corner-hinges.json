@@ -1,0 +1,47 @@
+[
+  {
+    "article": "18845",
+    "kind": "blind",
+    "series": "AKS",
+    "closing": "soft",
+    "fixing": "screw",
+    "angle": 90,
+    "file": "Петля AKS под фальшпанель 90, с доводчиком, 45 мм h0 clip-on (18845).fr3d",
+    "sha": "3608342be5366b64ef71942bbb6ff5cc761c8a725aca35676636f5ac625cc9d4",
+    "mesh": "18845",
+    "brand": "AKS",
+    "plateAxis": 37,
+    "supplier": "https://aksmebel.ru/product/petli-aks-90-pod-falshpanel-s-dovodchikom-9344-p/44501/",
+    "label": "AKS H0"
+  },
+  {
+    "article": "65559",
+    "kind": "blind",
+    "series": "AKS 3D",
+    "closing": "soft",
+    "fixing": "screw",
+    "angle": 90,
+    "file": "Петля AKS под фальшпанель 90, с доводчиком, 45 мм h0 3D clip-on саморезы, заглушки (65559).fr3d",
+    "sha": "4caa3b77b24469e9c5de0452a929aac6be3ed872705d8027298acf7d0e18f66f",
+    "mesh": "65559",
+    "brand": "AKS",
+    "plateAxis": 28,
+    "supplier": "https://aksmebel.ru/product/3d-petli-aks-90-pod-falshpanel-s-dovodchikom-9488-p/45033/",
+    "label": "AKS 3D H0 с заглушками"
+  },
+  {
+    "article": "117003",
+    "kind": "blind",
+    "series": "AKS",
+    "closing": "soft",
+    "fixing": "screw",
+    "angle": 90,
+    "file": "Петля AKS под фальшпанель 90, с доводчиком, 45 мм h0 clip-on саморезы, заглушки (117003).fr3d",
+    "sha": "d6599b295729a25babae7ebc37dfe6c20c6eeaf8a6f4979e593ad910cb491cfa",
+    "mesh": "117003",
+    "brand": "AKS",
+    "plateAxis": 28,
+    "supplier": "https://aksmebel.ru/product/petli-aks-90-pod-falshpanel-s-dovodchikom-samorezy-zaglushki--23633-p/",
+    "label": "AKS H0 с заглушками"
+  }
+]

@@ -54,6 +54,9 @@ def pictures():
     sources.update({sku:product['url'] for sku,product in aks_push.items()})
     hinges = json.loads((ASSETS / 'wardrobe-prime-hinges.json').read_bytes())
     sources.update({p['article']:p['url'] for p in hinges if p.get('url')})
+    for part in json.loads((ASSETS/'kitchen-corner-hinges.json').read_text()):
+        images[part['article']]=ASSETS/'shelf-images'/(part['article']+'.webp')
+        sources[part['article']]=part['supplier']
     rods = json.loads((ASSETS / 'rod-photos' / 'sources.json').read_bytes())
     sources.update({sku:r['source'] for sku,r in rods.items() if r.get('source')})
     for article,part in fitting_photos().items():

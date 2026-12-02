@@ -22,6 +22,10 @@ export const hasFurnitureDoor=(id,o)=>!['base-oven','base-dishwasher','base-draw
 export function workshopOptions(id,stored={}){
  const o={};
  if(isCorner(id))Object.assign(o,{blind:stored.blind??(id==='base-corner'?600:320),...(id==='base-corner'?{sink:stored.sink??false}:{})});
+ if(id==='base-corner'){
+  o.cornerFinish=stored.cornerFinish??'edge';
+  o.edgeDepth=stored.edgeDepth??WORKSHOP_CORNER.edgeDepth;
+ }
  if(id==='base-drawer-unit')o.drawers=stored.drawers??2;
  if(appliancePenal(id))Object.assign(o,{drawers:stored.drawers??1,microwave:stored.microwave??true,ovenLevel:stored.ovenLevel??640});
  if(id==='tall-fridge')o.split=stored.split??820;
@@ -46,6 +50,7 @@ export function ovenEnd(s){return ovenLevel(s)+595+(s.workshop.microwave?18+380:
 export function validateWorkshop(s){
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
  if(isCorner(id)&&(!Number.isInteger(o.blind)||o.blind<150||s.width-o.blind<300||s.width-o.blind>600||!['left','right'].includes(s.front?.swing)))throw Error('Для глухого угла оставьте дверной проём 300–600 мм и выберите сторону петель.');
+ if(id==='base-corner'&&s.kitchenStandard>=4&&(!['applied','edge'].includes(o.cornerFinish)||o.cornerFinish==='edge'&&(!Number.isInteger(o.edgeDepth)||o.edgeDepth<1||o.edgeDepth>s.depth)))throw Error('Проверьте исполнение и глубину бленды на торец.');
  if(['base-oven','tall-appliance','tall-fridge'].includes(id)&&s.width!==600)throw Error('Под эту компоновку техники нужна ширина 600 мм.');
  if(['base-oven','tall-appliance','base-dishwasher','tall-fridge'].includes(id)&&s.depth<550)throw Error('Этой компоновке техники нужна глубина от 550 мм.');
  if(id==='base-dishwasher'&&![450,600].includes(s.width))throw Error('Выберите посудомойку 450 или 600 мм.');
@@ -110,7 +115,10 @@ export function workshopLeaves(s){
  if(!hasFurnitureDoor(id,o))return [];
  const swing=s.front?.swing;const side=swing==='right'?'right':'left';
  const full=(key,bottom,top,left=1.5,right=s.width-1.5)=>({key,side,left,bottom,width:right-left,height:top-bottom});
- if(isCorner(id))return [full('door-'+side,1.5,s.height-(s.front.topProfile?30:1.5),side==='left'?1.5:o.blind+1.5,side==='left'?s.width-o.blind-1.5:s.width-1.5)];
+ if(isCorner(id)){
+  const blindLeft=id==='base-corner'&&s.kitchenStandard>=4?side==='left':side==='right';
+  return [full('door-'+side,1.5,s.height-(s.front.topProfile?30:1.5),blindLeft?o.blind+1.5:1.5,blindLeft?s.width-1.5:s.width-o.blind-1.5)];
+ }
  if(id==='tall-appliance'){
   const leaves=[full('door-upper-'+side,ovenEnd(s)+s.thickness+1.5,s.height-1.5)];
   if(o.drawers===0)leaves.push(full('door-lower-'+side,1.5,ovenLevel(s)-(s.front.topProfile?30:1.5)));
@@ -126,22 +134,29 @@ export function workshopBoards(s,add,sides){
   add(key,title,'horizontal',w-2*t,d-50-setback,t,0,bottom,(50-setback)/2,'1000',{left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:(50-setback)/2-sides.left.z},'board/confirmat');
  };
  if(isCorner(id)){
-  const sign=s.front.swing==='left'?1:-1,blind=o.blind;
+  const current=id==='base-corner'&&s.kitchenStandard>=4;
+  const sign=(s.front.swing==='left'?1:-1)*(current?-1:1),blind=o.blind;
   const top=s.front.topProfile?h-30:h-2;
   if(id==='base-corner'&&s.kitchenStandard>=3){
    const filler=WORKSHOP_CORNER.fillerWidth,blindPanel=blind-filler,face=d/2+t/2;
    const endStrip=Math.min(50,blindPanel-t);
    add('corner-blind','Глухой щит угла','front',h,blindPanel,t,sign*(w/2-blindPanel/2),0,face,'1111');
    add('corner-filler','Фальшпанель угла (ФП)','front',top-2,filler,t,sign*(w/2-blind+filler/2),2,face,'1111');
-   // The 80 mm strip bridges the seam by one board thickness. The second
-   // strip is flush with the blind end, as on the workshop's mirrored samples.
-   add('corner-strip-inner','Бленда на стыке ФП и щита','front',top-2,80,t,sign*(w/2-blindPanel+t-40),2,face+t,'1111');
-   add('corner-strip-end','Бленда у края щита','front',h,endStrip,t,sign*(w/2-endStrip/2),0,face+t,'1111');
+   if(current&&o.cornerFinish==='edge'){
+    const frontLine=blind-WORKSHOP_CORNER.frontReveal,z=d/2+t+o.edgeDepth/2;
+    for(const [key,name,along] of [['edge-body','Корпусная стойка за блендой',frontLine-1.5*t],['edge-end','Торцевая стойка у края щита',t/2],['edge-face','Лицевая бленда на торец',frontLine-t/2]]){
+     add('corner-strip-'+key,name,'side',top-2,o.edgeDepth,t,sign*(w/2-along),2,z,'1111');
+    }
+   }else{
+    const width=current?filler:80;
+    add('corner-strip-inner','Накладная бленда на ФП и щите','front',top-2,width,t,sign*(w/2-blindPanel+t-width/2),2,face+t,'1111');
+    add('corner-strip-end','Бленда у края щита','front',h,endStrip,t,sign*(w/2-endStrip/2),0,face+t,'1111');
+   }
   }else{
    add('corner-blind','Глухая часть угла','front',top-2,blind-66,t,sign*(w/2-(blind-66)/2-1),2,d/2+t/2,'1111');
    add('corner-filler','Бленда угла','front',top-2,64,t,sign*(w/2-blind+33),2,d/2+t/2,'1111');
   }
-  add('corner-return','Закладная бленды','side',h-t-(o.sink?118:t),46,t,sign*(w/2-blind+t/2),t,d/2-41,'1000');
+  if(!current)add('corner-return','Закладная бленды','side',h-t-(o.sink?118:t),46,t,sign*(w/2-blind+t/2),t,d/2-41,'1000');
   for(const [key,y] of [['lower',54],['upper',h-190]]){
    add('corner-batten-'+key,'Планка крепления глухого фасада '+(key==='lower'?'нижняя':'верхняя'),'back',blind-t-2,60,t,sign*(w/2-(blind+t)/2),y,d/2-t/2,'1000');
   }

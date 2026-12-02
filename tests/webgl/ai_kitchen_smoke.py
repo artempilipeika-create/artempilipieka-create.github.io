@@ -487,6 +487,64 @@ def workshop_layout(page, projects, pid):
     page.evaluate('()=>MF_PLANNER.interaction.history.undo()');assert page.evaluate('g=>MF_PLANNER.adapter.items.some(i=>i.assistant_carcass?.group_id===g)',gid)
     print('Single click, whole-cabinet deletion and undo passed',flush=True)
 
+def corner_joint(page, projects, pid):
+    from backend.v2.three_d_api import Scene
+    ids=page.evaluate("""async () => {
+        const {adapter}=MF_PLANNER;
+        const {saveKitchen,standardFields}=await import('/account/planner/ai-kitchen-project.mjs');
+        const corner=saveKitchen(adapter,{fields:standardFields(adapter,'base-corner'),
+            rowPosition:{x:0,z:-400,rotation:0,elevation_mm:0}});
+        const mate=saveKitchen(adapter,{fields:standardFields(adapter,'base-swing')});
+        return {corner,mate};
+    }""")
+    form=page.locator('#ai-kitchen-dialog')
+    def edit(tab):
+        page.evaluate("""([id,tab])=>{const a=MF_PLANNER;
+            a.adapter.select(a.adapter.items.find(p=>p.item_id===id+':bottom').item_id);
+            a.aiKitchen.edit(tab);}""",[ids['corner'],tab])
+        expect(form).to_be_visible()
+    def apply():
+        form.get_by_role('button',name='Применить изменения').click()
+        if form.is_visible():
+            raise AssertionError(form.get_by_role('status').text_content())
+        expect(form).to_be_hidden()
+        page.evaluate('()=>MF_PLANNER.bridge.save()')
+        Scene.model_validate(projects.projects[pid]['scene'])
+    edit('size')
+    expect(form.get_by_label('Примыкание угла',exact=True)).to_have_value('edge')
+    form.get_by_label('Примыкание угла',exact=True).select_option('applied')
+    form.get_by_label('Наполнение угла',exact=True).select_option('sink')
+    apply()
+    edit('hardware')
+    hinge=form.get_by_label('Фальшпетля',exact=True)
+    expect(hinge).to_have_value('18845')
+    expect(hinge.locator('option')).to_have_count(3)
+    hinge.select_option('65559')
+    expect(form.locator('img[src*="/65559.webp"]')).to_be_visible()
+    apply()
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    edit('hardware')
+    expect(form.get_by_label('Фальшпетля',exact=True)).to_have_value('65559')
+    form.get_by_role('button',name='Закрыть',exact=True).click()
+    edit('size')
+    expect(form.get_by_label('Примыкание угла',exact=True)).to_have_value('applied')
+    expect(form.get_by_label('Наполнение угла',exact=True)).to_have_value('sink')
+    form.get_by_label('Примыкание угла',exact=True).select_option('edge')
+    form.get_by_label('Открывание',exact=True).select_option('right')
+    form.get_by_label('Наполнение угла',exact=True).select_option('shelf')
+    apply()
+    measured=page.evaluate("""async id=>{
+        const {adapter}=MF_PLANNER;
+        const {nativeDoorHinges}=await import('/account/planner/wardrobe-hinges.mjs');
+        const get=k=>adapter.items.find(p=>p.item_id===id+':'+k);
+        const door=get('door-right'),fp=get('corner-filler'),strip=get('corner-strip-edge-face');
+        const axes=nativeDoorHinges(door,adapter.items);
+        return [fp.width,strip.width,axes.length,...axes.map(h=>[h.article,h.host_blank_id,h.joined_panel_id,h.door_side])];
+    }""",ids['corner'])
+    assert measured[:3]==[120,18,2] and all(h==['65559',ids['corner']+':corner-filler',ids['corner']+':door-right','right'] for h in measured[3:]),measured
+    print('Corner saved, reopened and edited with 120 mm fixed face, 18 mm return and two blind hinges mounted to the false panel.',flush=True)
+
+
 def cabinet_drag(page, projects, pid):
     """Drag one assembled base to its neighbour with the actual plan pointer."""
     plan = page.evaluate("""async () => {
@@ -547,3 +605,4 @@ if __name__=='__main__':
     exercise(a.live,kitchen_hardware)
     exercise(a.live,workshop_layout)
     exercise(a.live,cabinet_drag)
+    exercise(a.live,corner_joint)

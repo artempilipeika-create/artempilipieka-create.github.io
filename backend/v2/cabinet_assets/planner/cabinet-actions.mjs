@@ -3,7 +3,7 @@ import {surroundLayout} from './wardrobe-surround.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
 import {resizeConnectedLayout} from './corner-layout.mjs';
-import {rotateXZ,assemblyRearGap,placementError,kitchenGroup,dimensionPatch,heights,elevation,mountedItems,upperWorktopTop} from './furniture-core.mjs';
+import {rotateXZ,cornerSpec,assemblyRearGap,placementError,kitchenGroup,dimensionPatch,heights,elevation,mountedItems,upperWorktopTop} from './furniture-core.mjs';
 
 export const cabinetId=item=>item?.assistant_carcass?.group_id;
 export const isInterior=item=>Boolean(cabinetId(item)&&/^(shelf-|divider-|drawer-|niche-)/.test(item.item_id.slice(cabinetId(item).length+1)));
@@ -18,7 +18,7 @@ export function kitchenWallOffset(s,box,worktopDepth){
 }
 export function cabinetEnvelope(meta,worktopDepth,box=surroundLayout(meta.spec)){
  return {...meta.position,item_id:meta.group_id,module_type:'blank',name:meta.name||'Шкаф',base:'wall',
-   assistant_carcass:meta,assemblyWallOffset:kitchenWallOffset(meta.spec,box,worktopDepth),assemblyCenter:{x:box.centerX,z:box.centerZ},
+   assistant_carcass:meta,assemblyWallOffset:kitchenWallOffset(meta.spec,box,worktopDepth),assemblyCenter:{x:box.centerX,z:box.centerZ},assemblyFrontProjection:box.frontProjection,
    width:box.width,height:box.height-box.minY,depth:box.depth,elevation_mm:meta.position.elevation_mm+box.minY};
 }
 export function cabinetPlacementItems(items){
@@ -37,13 +37,21 @@ export function cabinetPlacementItems(items){
 // keeps its 90° joint and translates every board on the connected return.
 export function resizedKitchenCorner(adapter,current,spec,box){
  const old=current.metadata;
- if(!spec.kitchenModel?.startsWith('base-')||spec.kitchenModel==='base-corner'&&spec.front.swing!==old.spec.front.swing)return null;
+ if(!spec.kitchenModel?.startsWith('base-'))return null;
  const members=cabinetPlacementItems(adapter.items),byId=new Map(members.map(it=>[it.item_id,it]));
  const source=byId.get(old.group_id);
  const depth=current.items.find(it=>it.countertopDepthMm!=null)?.countertopDepthMm;
  const target=cabinetEnvelope({...old,spec},depth,box);
- if(source.width===target.width&&source.depth===target.depth&&source.assemblyWallOffset===target.assemblyWallOffset&&old.spec.depth===spec.depth)return null;
- const changes=resizeConnectedLayout(source,target,members,adapter.room);
+ const beforeCorner=cornerSpec(source),afterCorner=cornerSpec(target);
+ if(source.width===target.width&&source.depth===target.depth&&source.assemblyWallOffset===target.assemblyWallOffset&&source.assemblyFrontProjection===target.assemblyFrontProjection&&old.spec.depth===spec.depth&&old.spec.workshop?.blind===spec.workshop?.blind&&beforeCorner?.front_reveal_mm===afterCorner?.front_reveal_mm&&beforeCorner?.side_clearance_mm===afterCorner?.side_clearance_mm)return null;
+ // On a handedness change the old return stays on its wall. Move it out by any
+ // change in trim depth before fitting the mirrored boards into the same opening.
+ let layoutTarget=target;
+ if(beforeCorner&&spec.kitchenStandard>=4&&beforeCorner.side!==afterCorner.side){
+  const oldHand={...spec,front:{...spec.front,swing:beforeCorner.side}};
+  layoutTarget={...target,assistant_carcass:{...target.assistant_carcass,spec:oldHand}};
+ }
+ const changes=resizeConnectedLayout(source,layoutTarget,members,adapter.room);
  if(!changes)return null;
  const offsets=new Map();
  for(const it of changes){

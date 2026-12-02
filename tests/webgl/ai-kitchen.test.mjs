@@ -284,7 +284,7 @@ test('original workshop cabinets rebuild from boards, with a mirrored blind and 
   }
   if(m.id==='base-corner'||m.id==='wall-corner'){
    const left=buildCarcass(kitchenSpec({...f,swing:'left'})),right=buildCarcass(kitchenSpec({...f,swing:'right'}));
-   for(const key of ['corner-blind','corner-filler','corner-return'])assert.equal(left.parts.find(p=>p.key===key).item.x,-right.parts.find(p=>p.key===key).item.x);
+   for(const key of ['corner-blind','corner-filler',m.id==='base-corner'?'corner-strip-edge-face':'corner-return'])assert.equal(left.parts.find(p=>p.key===key).item.x,-right.parts.find(p=>p.key===key).item.x);
   }
  }
 });

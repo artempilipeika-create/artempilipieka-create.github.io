@@ -11,6 +11,8 @@ import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixt
 import {kitchenRowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
 import {applyKitchenLayout,kitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
 import {rotateXZ,kitchenRuns,MM_TO_WORLD,normalizeKitchen,PRODUCTION_MODELS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
+import {hingeCatalogue} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
 import {findSpace,snapItem} from '../../backend/v2/cabinet_assets/planner/placement.mjs';
 
 function project(){
@@ -27,30 +29,36 @@ const local=(it,r)=>rotateXZ(it.x,it.z,-r);
 const runBack=(a)=>kitchenRuns(a.items,a.room).map(r=>[r.members,local(r.position,r.rotation).z]);
 const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
 
-test('a workshop return measures 20 mm from the 120 mm false panel to the actual cabinet side',()=>{
- for(const rotation of [0,90,180,270])for(const swing of ['left','right'])for(const sink of [false,true]){
-  const a=project(),id=add(a,'base-corner',{swing,workshop:{blind:550,sink},shelves:sink?0:1,width:950,depth:450},
+test('a workshop corner exposes 20 mm of the 120 mm false panel beyond the perpendicular closed door',()=>{
+ for(const rotation of [0,90,180,270])for(const swing of ['left','right'])for(const sink of [false,true])for(const finish of ['edge','applied']){
+  const a=project(),id=add(a,'base-corner',{swing,workshop:{blind:550,sink,cornerFinish:finish},shelves:sink?0:1,width:950,depth:450},
    {...rotateXZ(0,-400,rotation),rotation,elevation_mm:0});
   const mate=add(a,'base-swing',{width:450}),part=(group,key)=>a.items.find(p=>p.item_id===group+':'+key);
   const footprint=gid=>cabinetPlacementItems(a.items).find(p=>p.item_id===gid);
   const measure=()=>{
-   const fp=part(id,'corner-filler'),strip=part(id,'corner-strip-inner');
+   const fp=part(id,'corner-filler'),strip=part(id,finish==='edge'?'corner-strip-edge-face':'corner-strip-inner');
    const face=p=>local(p,rotation).z+p.depth/2;
    const side=Math.min(...['left','right'].map(key=>{
     const p=part(mate,key);return local(p,rotation).z-p.width/2;
    }));
-   assert.equal(fp.width,120);assert.equal(side-face(fp),20);assert.equal(side-face(strip),2);
+   const along=p=>local(p,rotation).x,sign=swing==='left'?1:-1;
+   const mateDoor=part(mate,'door-left'),fpEdge=along(fp)+sign*fp.width/2,mateFace=along(mateDoor)+sign*mateDoor.depth/2;
+   assert.equal(fp.width,120);assert.equal(sign*(fpEdge-mateFace),20);
+   assert.equal(side-face(fp),finish==='edge'?50:18);assert.equal(side-face(strip),0);
+   assert.equal(part(id,'corner-return'),undefined);
+   const movingDoor=part(id,'door-'+swing);
+   assert.equal(sign*(along(movingDoor)-sign*movingDoor.width/2-fpEdge),1.5);
    assert.equal(Boolean(part(id,'rail-rear-lower')),sink);
    assert.equal(Boolean(part(id,'back')),!sink);
    assert.equal(a.items.some(p=>p.item_id.startsWith(id+':shelf-')),!sink);
    const runs=kitchenRuns(a.items,a.room);
    const joint=runs.flatMap(run=>run.corner_joints??[]);
-   assert.equal(joint.length,1);assert.equal(joint[0].side_clearance_mm,20);
+   assert.equal(joint.length,1);assert.equal(joint[0].front_reveal_mm,20);assert.equal(joint[0].joint_finish,finish);
    const tops=globalThis.MF_COUNTERTOPS.assemblies(runs);
-   assert.equal(tops.length,1);assert.equal(tops[0].shape,swing==='left'?'right':'left');
+   assert.equal(tops.length,1);assert.equal(tops[0].shape,swing==='left'?'left':'right');
    assert.ok(tops[0].native_supported);
   };
-  assert.equal(footprint(mate).rotation,(rotation+(swing==='left'?90:270))%360);
+  assert.equal(footprint(mate).rotation,(rotation+(swing==='left'?270:90))%360);
   measure();a.restore(JSON.parse(JSON.stringify(a.snapshot())));measure();
   for(const [moving,fixed] of [[mate,id],[id,mate]]){
    const start=footprint(moving),peer=footprint(fixed);
@@ -79,6 +87,7 @@ test('a workshop return measures 20 mm from the 120 mm false panel to the actual
 
 test('a saved earlier corner keeps its boards until rebuilt, and a native cabinet can join its false panel',()=>{
  const a=project(),s={...kitchenSpec(standardFields(a,'base-corner')),kitchenStandard:2};
+ s.front.hinges={'door-left':{article:'112595'}};delete s.workshop.cornerFinish;delete s.workshop.edgeDepth;
  const plan=prepareAssistantPlan(a,{action:'create',spec:s},{id:'old-corner',rowPosition:{x:0,z:0,rotation:0,elevation_mm:0}});
  applyAssistantPlan(a,plan);
  const panel=()=>a.items.find(it=>it.item_id==='old-corner:corner-filler');
@@ -92,10 +101,27 @@ test('a saved earlier corner keeps its boards until rebuilt, and a native cabine
   bazis_sha256:donor.source_sha256,base:'plinth',base_height:100,height:820,body_height:720,depth:510,width:600,x:0,z:0,rotation:0});
  const joined=findSpace(native,[corner],a.room,corner);
  assert.equal(joined.rotation,90);
- assert.equal(joined.z-joined.width/2-(panel().z+panel().depth/2),20);
+ assert.equal(joined.z-joined.width/2-(panel().z+panel().depth/2),18);
  const obstacle={...joined,item_id:'occupied'};
  assert.equal(snapItem(joined,[corner,obstacle],a.room,snapOpts).anchors.corner,undefined);
  assert.equal(snapItem({...joined,rotation:0},[corner],a.room,snapOpts).anchors.corner,undefined);
+});
+
+test('blind hinge fragment origins place the cup on the moving door and both plate screws inside the fixed face',()=>{
+ for(const article of ['18845','117003','65559'])for(const swing of ['left','right'])for(const rotation of [0,90,180,270]){
+  const a=project(),id=add(a,'base-corner',{swing,hinge:article},{x:0,z:0,elevation_mm:0,rotation});
+  const board=k=>a.items.find(p=>p.item_id===id+':'+k),door=board('door-'+swing),face=board('corner-filler'),sign=swing==='left'?1:-1;
+  const hinges=nativeDoorHinges(door,a.items);
+  assert.equal(hinges.length,2);
+  for(const h of hinges){
+   assert.equal(h.article,article);assert.equal(h.source_sha256,hingeCatalogue[article].sha);
+   assert.equal(h.host_blank_id,face.item_id);assert.equal(h.joined_panel_id,door.item_id);
+   const p=local(h.position,rotation),lf=local(face,rotation),ld=local(door,rotation);
+   assert.equal(p.x,ld.x-sign*door.width/2);assert.equal(p.z,lf.z-face.depth/2);
+   const plate=p.x-sign*(article==='18845'?37:28),cup=p.x+sign*(article==='18845'?24.5:25.5);
+   assert.ok(Math.abs(plate-lf.x)<face.width/2-2);assert.ok(Math.abs(cup-ld.x)<=door.width/2-17.5);
+  }
+ }
 });
 
 test('a saved Gola row keeps its rear edge, facade clearance, appliance and snap positions',()=>{

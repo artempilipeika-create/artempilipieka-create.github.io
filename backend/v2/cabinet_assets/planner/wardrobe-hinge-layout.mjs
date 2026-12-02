@@ -1,10 +1,11 @@
+import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import catalogue from './wardrobe-prime-hinges.json' with {type:'json'};
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
 import pulls from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {rowFrontMode,rowLeafKeys,rowInnerHinge,rowSupport} from './wardrobe-row-fronts.mjs';
 
-export const hingeCatalogue=Object.fromEntries([...catalogue,...z1.boardHinges,...z1.hinges].map(p=>[p.article,p]));
+export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...z1.boardHinges,...z1.hinges].map(p=>[p.article,p]));
 export const blumPlates=z1.plates;
 export const hingeBrand=fit=>fit?.brand??'AKS';
 export function withMountingPlate(fit,selection){
@@ -19,6 +20,7 @@ export const doorPushGap=2;
 export const hingeKinds={overlay:'Накладная',half:'Полунакладная',inset:'Вкладная'};
 export function hingeName(article){
  const p=hingeCatalogue[article];
+ if(p?.kind==='blind')return 'Фальшпетля '+p.label+' · '+p.article;
  return p?'Петля '+(p.brand==='Blum'?'Blum ':'')+p.series+(p.angle?' '+p.angle+'° ':' ')+hingeKinds[p.kind].toLowerCase()+' '+closingNames[p.closing]+' · '+(p.fixing==='euro'?'еврошурупы':'саморезы'):'';
 }
 export const frameDepth=20.5;
@@ -73,6 +75,7 @@ export function middleDivider(s){
  return {index,x:axes[index]};
 }
 export function mountKey(s,key){
+ if(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4)return 'corner-filler';
  if(rowFrontMode(s.front?.swing))return rowInnerHinge(key)?'divider-'+rowSupport(s).index:nominalSide(key);
  if(s.dresser&&key.startsWith('door-section-')){
    const i=Number(key.split('-')[2]);

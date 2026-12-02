@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import cornerMeshes from './kitchen-corner-hinge-meshes.json' with {type:'json'};
 import overlay from './prime-hinge-mesh.json' with {type:'json'};
 import models from './wardrobe-prime-meshes.json' with {type:'json'};
 
@@ -7,6 +8,13 @@ const parts=new Map();
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
 function hingeParts(asset){
  if(parts.has(asset))return parts.get(asset);
+ if(cornerMeshes[asset]){
+  const mesh={};
+  for(const [role,[v,f]] of Object.entries(cornerMeshes[asset])){
+   mesh[role]={positions:Float32Array.from(new Int16Array(decode(v)),n=>n*.0001),indices:new Uint16Array(decode(f))};
+  }
+  parts.set(asset,mesh);return mesh;
+ }
  if(z1.meshes[asset]){
   const result={};
   for(const [kind,ids] of Object.entries(z1.meshes[asset])){
@@ -49,5 +57,7 @@ export function hingeGeometry(asset,side,part){
  const data=hingeParts(asset)[part],g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.BufferAttribute(data.positions.slice(),3));
  g.setIndex(new THREE.BufferAttribute(data.indices,1));
- g.rotateY(Math.PI/2);g.rotateZ(-side*Math.PI/2);g.computeVertexNormals();return g;
+ if(cornerMeshes[asset]){if(side===1)g.rotateZ(Math.PI);}
+ else{g.rotateY(Math.PI/2);g.rotateZ(-side*Math.PI/2);}
+ g.computeVertexNormals();return g;
 }

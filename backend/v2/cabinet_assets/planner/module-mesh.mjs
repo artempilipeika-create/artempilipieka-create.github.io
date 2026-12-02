@@ -987,8 +987,9 @@ export class MeshFactory{
   visibleDoorHinges(it){
     const meta=it.assistant_carcass,items=this.adapter.items||[];
     if(!meta?.spec.front&&!meta?.spec.surround?.upper?.frame)return [];
-    if(it.blank_axis==='front'){try{return doorHinges(it,items);}catch{return [];}}
-    if(it.blank_axis!=='side'||!/^(?:(?:mezz-)?(?:left|right)|divider-\d+)$/.test(it.item_id.slice(meta.group_id.length+1)))return [];
+    const falsePanel=meta.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=4&&it.item_id===meta.group_id+':corner-filler';
+    if(it.blank_axis==='front'&&!falsePanel){try{return doorHinges(it,items);}catch{return [];}}
+    if(!falsePanel&&(it.blank_axis!=='side'||!/^(?:(?:mezz-)?(?:left|right)|divider-\d+)$/.test(it.item_id.slice(meta.group_id.length+1))))return [];
     return items.filter(p=>p.blank_axis==='front'&&p.assistant_carcass?.group_id===meta.group_id&&/^(?:mezz-)?door-/.test(p.item_id.slice(meta.group_id.length+1))).flatMap(door=>{
       try{return doorHinges(door,items).filter(h=>h.host_blank_id===it.item_id);}catch{return [];}
     });

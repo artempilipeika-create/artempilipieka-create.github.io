@@ -12,6 +12,8 @@ export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
  if(key==='back'||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
+ if(['corner-blind','corner-strip-end'].includes(key)&&item.assistant_carcass?.spec.kitchenStandard>=4)return 'body';
+ if(key==='corner-strip-edge-face')return 'front';
  return item.blank_axis==='front'?'front':'body';
 }
 export function kitchenMaterials(current){
@@ -85,6 +87,7 @@ export function saveKitchen(adapter,{fields,current=null,heightIds=[],materialRo
    if(it.assistant_carcass?.group_id!==gid)continue;
    const key=it.item_id.slice(gid.length+1),role=materialRole(key,it);
    if(role&&m.parts[key])it.body_variant_id=m.parts[key];
+   else if(spec.kitchenModel==='base-corner'&&spec.kitchenStandard>=4&&['corner-blind','corner-strip-end','corner-strip-edge-face'].includes(key))it.body_variant_id=m[role];
    else if(['back','plinth'].includes(role)){
     const previous=target?.items.find(p=>p.item_id===it.item_id);
     if(previous&&!target.metadata.spec.kitchenMaterials?.parts?.[key])it.body_variant_id=previous.body_variant_id;

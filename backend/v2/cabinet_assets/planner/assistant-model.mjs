@@ -197,6 +197,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    const donor=firstSegment!==generated.item_id&&current.items.find(it=>it.item_id===firstSegment);
    if(donor)item.body_variant_id=retainedBlankMaterial(generated,donor,id=>adapter.material?.(id));
   }
+  if(generated.item_id===prefix+':bottom'&&spec.kitchenModel==='base-corner'&&!spec.workshop.sink&&item.worktop_fixture?.kind==='sink')delete item.worktop_fixture;
   if(generated.blank_front_frame){item.blank_edge_code='0000';item.body_variant_id=null;}
   else if(generated.blank_axis==='front'){item.blank_edge_code=generated.blank_edge_code;item.blank_edge_thickness_mm=2;if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(surroundFace(generated.item_id.slice(prefix.length+1))){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}

@@ -17,6 +17,7 @@ import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
 import {defaultFixture} from './worktop-fixtures.mjs';
 import {fillingCards} from './kitchen-filling-geometry.mjs';
 import {KitchenFillingUI} from './kitchen-filling-ui.mjs';
+import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs';
 
@@ -209,7 +210,10 @@ export class AIKitchenUI{
    if(corner){number('blind','Глухая часть вместе с блендой, мм',f.workshop.blind,150,900,v=>f.workshop.blind=v);
     if(f.id==='base-corner'){
      select('cornerContent','Наполнение угла',f.workshop.sink?'sink':'shelf',[['shelf','С полкой'],['sink','Под мойку']],v=>{f.workshop.sink=v==='sink';f.shelves=f.workshop.sink?0:1;this.fixture=f.workshop.sink?defaultFixture('sink'):null;});
-     grid.append(el('p','Фальшпанель '+WORKSHOP_CORNER.fillerWidth+' мм. От её лицевой плоскости до боковины соседнего корпуса — '+WORKSHOP_CORNER.sideClearance+' мм.'));
+     const finish=select('cornerFinish','Примыкание угла',f.workshop.cornerFinish,[['edge','Бленда на торец'],['applied','Накладная бленда']],v=>f.workshop.cornerFinish=v);
+     kitchenPictureChoices(grid,finish,v=>'ai-corner-joint-'+v);
+     if(f.workshop.cornerFinish==='edge')number('edgeDepth','Глубина бленды на торец, мм',f.workshop.edgeDepth,1,f.depth,v=>f.workshop.edgeDepth=v);
+     grid.append(el('p','Фальшпланка '+WORKSHOP_CORNER.fillerWidth+' мм. Её кромка выступает на '+WORKSHOP_CORNER.frontReveal+' мм от фасада соседнего ряда в сторону угловой двери. Бленда из ДСП 18 мм примыкает к боковине вплотную.'));
     }}
    if(f.id==='tall-appliance'){
     select('equipment','Техника в пенале',f.workshop.microwave?'both':'oven',[['oven','Духовка'],['both','Духовка и СВЧ']],v=>f.workshop.microwave=v==='both');
@@ -265,7 +269,12 @@ export class AIKitchenUI{
      }group.append(list);this.form.append(group);
     }
    }
-   if(hasDoors&&!basket?.attached){
+   if(f.id==='base-corner'){
+    const selected=select('cornerHinge','Фальшпетля',f.hinge,cornerHinges.map(p=>[p.article,p.label+' · '+p.article]),v=>{f.hinge=v;f.hingeSettings=null;});
+    const fit=cornerHinges.find(p=>p.article===selected.value);
+    const link=el('a');link.href=fit.supplier;link.target='_blank';link.rel='noopener';link.append(productCard('/account/planner/shelf-images/'+fit.article+'.webp',fit.label+' · '+fit.article));grid.append(link);
+    grid.append(el('p','Чашка на угловой двери, ответная планка на внутренней стороне фальшпланки.'));
+   }else if(hasDoors&&!basket?.attached){
     const leaves=f.id==='tall-appliance'?workshopLeaves({kitchenModel:f.id,workshop:f.workshop,front:{swing:f.swing},height:f.height,width:f.width,thickness:18}):null;
     const keys=leaves?.map(d=>d.key)??(f.swing==='pair'?['left','right']:[f.swing]).map(side=>'door-'+side);
     if(!keys.includes(this.hingeKey))this.hingeKey=keys[0];

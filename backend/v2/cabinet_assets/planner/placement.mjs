@@ -58,7 +58,7 @@ function snapCorner(raw,items,room,options,previous,threshold){
   const {target,other,corner,spec}=best,axis=corner.rotation%180?'x':'z';
   const d=corner.assistant_carcass?.spec.depth??corner.depth;
   const face=d/2+spec.front_extension_mm-(corner.assemblyCenter?.z??0);
-  const text=spec.side_clearance_mm==null?'Угловой стык 90° · по бленде':'Стык 90° · от ФП до боковины '+spec.side_clearance_mm+' мм';
+  const text=spec.front_reveal_mm!=null?'Стык 90° · выступ ФП от соседнего фасада '+spec.front_reveal_mm+' мм':spec.side_clearance_mm==null?'Угловой стык 90° · по бленде':'Стык 90° · от ФП до боковины '+spec.side_clearance_mm+' мм';
   return {item:rounded(target),anchors:{corner:other.item_id},error:dimensionError(target),
     guides:[{axis,value:corner[axis]+rotateXZ(0,face,corner.rotation)[axis],text}]};
 }

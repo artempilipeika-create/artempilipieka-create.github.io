@@ -2,7 +2,7 @@
 'use strict';
 (function(root){
   const FACADE_GAP_MM=1.5, MM_TO_WORLD=0.001;
-  const WORKSHOP_CORNER=Object.freeze({fillerWidth:120,sideClearance:20});
+  const WORKSHOP_CORNER=Object.freeze({fillerWidth:120,frontReveal:20,edgeDepth:50,sideClearance:20});
   const mmNumber=v=>Math.round(Number(v)*10)/10;
   // Versioned FR3D donor data. Old donor hashes remain valid through 3d.js legacyBazisById.
   // Reviewed original НМД2-600.(2).fr3d, 2026-10-24: native frame 600 x 820 x 510.
@@ -387,6 +387,12 @@
   }
   function cornerSpec(it){
     const s=assembledBaseDesign(it);
+    if(s?.kitchenModel==='base-corner'&&s.kitchenStandard>=4){
+      const onEdge=s.workshop.cornerFinish==='edge';
+      return {side:s.front.swing,front_extension_mm:s.thickness,filler_width_mm:WORKSHOP_CORNER.fillerWidth,
+        front_reveal_mm:WORKSHOP_CORNER.frontReveal,side_clearance_mm:onEdge?s.workshop.edgeDepth:s.thickness,
+        joint_finish:onEdge?'edge':'applied'};
+    }
     if(s?.kitchenModel==='base-corner')return {
       side:s.front.swing==='left'?'right':'left',front_extension_mm:s.thickness,
       side_clearance_mm:WORKSHOP_CORNER.sideClearance,filler_width_mm:s.kitchenStandard>=3?WORKSHOP_CORNER.fillerWidth:64
@@ -420,9 +426,12 @@
     const sign=c.side==='right'?-1:1;
     const body=assembledBaseDesign(corner),w=body?.width??corner.width,d=body?.depth??corner.depth;
     const rearGap=it.assemblyWallOffset??it.assemblyRearGap??kitchenSettings(it)?.rearServiceGapMm??c.wall_gap_mm;
-    const fromSide=c.upper?c.return_face_mm-it.depth/2-cabinetFrontExtension(it):rearGap+it.depth/2;
-    // The mate's back follows the perpendicular wall. Its nearest body side
-    // is measured from the face of the false panel, under the applied packing.
+    let fromSide=c.upper?c.return_face_mm-it.depth/2-cabinetFrontExtension(it):rearGap+it.depth/2;
+    if(c.front_reveal_mm!=null){
+      // Along the blind face the closed return door sets the datum, independent of body depth.
+      const mateFront=(mate?.depth??it.depth)/2+(it.assemblyFrontProjection??cabinetFrontExtension(it))-(it.assemblyCenter?.z??0);
+      fromSide=body.workshop.blind-c.front_reveal_mm-mateFront;
+    }
     const x=sign*(-w/2+fromSide)-(corner.assemblyCenter?.x??0);
     const face=d/2+c.front_extension_mm-(corner.assemblyCenter?.z??0);
     const side=(mate?.width??it.width)/2-sign*(it.assemblyCenter?.x??0);
@@ -1012,7 +1021,7 @@
         bodyFront=edge.z+side.depth/2;
         center=edge.x+(side.item_id.endsWith(':left')?1:-1)*(width-side.width)/2;
       }
-      if(s.front?.topProfile){
+      {
         const facades=parts.filter(p=>p.blank_axis==='front'&&!p.item_id.startsWith(meta.group_id+':corner-strip-'));
         // An open oven bay still has the same appliance-front datum as the
         // neighbouring 18 mm closed fronts when its lower drawer is omitted.
@@ -1021,7 +1030,7 @@
     }
     const leg=item.elevation_mm-meta.position.elevation_mm-(dishwasher?2:0);
     return {...item,...rotateXZ(center,bodyFront-depth/2,rotation),width,depth,
-      assemblyRearGap:assemblyRearGap(s,projection,item.countertopDepthMm),elevation_mm:meta.position.elevation_mm,
+      assemblyFrontProjection:projection,assemblyRearGap:assemblyRearGap(s,s.front?.topProfile?projection:0,item.countertopDepthMm),elevation_mm:meta.position.elevation_mm,
       base_height:leg,height:s.height+leg,worktop_thickness:38};
   }
   /** One derived production plan for continuous kitchen runs. All coordinates are mm.
@@ -1139,6 +1148,7 @@
       main.corner_joints=(main.corner_joints||[]).concat({corner_id:corner.item_id,return_id:mate.item_id,
         wall_gap_mm:spec.wall_gap_mm??mk.rearServiceGapMm,filler_depth_mm:spec.filler_depth_mm??spec.front_extension_mm,
         ...(spec.side_clearance_mm==null?{}:{filler_width_mm:spec.filler_width_mm,side_clearance_mm:spec.side_clearance_mm}),
+        ...(spec.front_reveal_mm==null?{}:{front_reveal_mm:spec.front_reveal_mm,joint_finish:spec.joint_finish}),
         countertop_enabled:joinCounter,side:spec.side??'left',joint:ck.countertopJoint});
     }
     for(const run of runs)run.parts=run.parts.flatMap(p=>{
