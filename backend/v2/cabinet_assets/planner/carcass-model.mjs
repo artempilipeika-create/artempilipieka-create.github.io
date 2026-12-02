@@ -43,7 +43,7 @@ export function carcassSpec(input={}){
   const s={recipe:recipe.id,width:recipe.w,height:recipe.h,depth:recipe.d,thickness:18,
     shelves:recipe.shelves,sections:recipe.sections,back:recipe.back,elevation:0,
     shelfSetback:20,shelfGap:0,edgeThickness:1,edgePolicy:recipe.id==='sink'?'none':'front',...input};
-  for(const [key,min,max,label] of [['width',200,2400,'Ширина'],['height',200,3000,'Высота'],['depth',200,1200,'Глубина'],
+  for(const [key,min,max,label] of [['width',200,2400,'Ширина'],['height',200,3000,'Высота'],['depth',s.kitchenModel==='base-swing'?138:200,1200,'Глубина'],
     ['thickness',10,40,'Толщина'],['shelves',0,10,'Количество полок'],['sections',1,4,'Количество секций'],
     ['elevation',0,5000,'Низ от пола'],['shelfSetback',0,100,'Отступ полки'],['shelfGap',0,10,'Зазор полки']])
     if(!Number.isInteger(s[key])||s[key]<min||s[key]>max)throw Error(label+': '+min+'–'+max+'.');
@@ -145,8 +145,14 @@ export function buildCarcass(input={},options={}){
   }
   if(['inset','overlay'].includes(s.top))add('top','Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim,t,0,H-t,trim/2,
     edge(s.top==='overlay'?'1111':'1000'),s.top==='inset'?capBinding:null);
-  if(s.top==='rails'&&s.kitchenModel!=='base-oven')for(const [key,z] of [['front',(D-80)/2-(s.front?.topProfile?27:0)],['rear',-(D-80)/2+trim]])
-    add('rail-'+key,'Царга '+(key==='front'?'передняя':'задняя'),'horizontal',W-2*t,80,t,0,H-t,z,edge(key==='front'?'1000':'0100'),binding(left,right,0,z-left.z));
+  if(s.top==='rails'&&s.kitchenModel!=='base-oven'){
+    const frontInset=s.front?.topProfile?27:0,clearDepth=D-trim-frontInset;
+    if(s.kitchenModel==='base-swing'&&clearDepth<160){
+      const z=(trim-frontInset)/2;
+      add('rail-rear','Царга на глубину корпуса','horizontal',W-2*t,clearDepth,t,0,H-t,z,edge('1000'),binding(left,right,0,z-left.z));
+    }else for(const [key,z] of [['front',(D-80)/2-frontInset],['rear',-(D-80)/2+trim]])
+      add('rail-'+key,'Царга '+(key==='front'?'передняя':'задняя'),'horizontal',W-2*t,80,t,0,H-t,z,edge(key==='front'?'1000':'0100'),binding(left,right,0,z-left.z));
+  }
   if(s.top==='sink')for(const [key,name,y,z] of [['front','передняя',s.front?.topProfile?H-117:H-80,(D-t)/2],['rear','задняя',H-80,-(D-t)/2],['rear-lower','задняя нижняя',t,-(D-t)/2]])
     add('rail-'+key,'Царга '+name,'back',W-2*t,key==='front'&&s.front?.topProfile?60:80,t,0,y,z,edge('1100'));
   workshopBoards(s,add,{left,right});
@@ -186,7 +192,7 @@ export function buildCarcass(input={},options={}){
     const kitchenGlass=s.kitchenStandard>=2&&kind==='glass';
     const setback=kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback,centre=(innerRear-setback)/2;
     const gap=scheme?0:Math.max(s.shelfGap,kitchenGlass?4:kind==='glass'&&!options.legacyGlassGap?1:0,fittingGap(hardware.article));
-    if(scheme && D-innerRear-s.shelfSetback < (scheme==='cam_dowel'?216:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
+    if(scheme && D-innerRear-s.shelfSetback < (scheme==='cam_dowel'?216:s.kitchenModel==='base-swing'&&D<200?112:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
     const label=kind==='glass'?'Стекло '+thickness+' мм · полка ':'Полка ';
     add('shelf-'+section+'-'+i,label+(i+1)+(s.sections>1?' · секция '+(section+1):''),'horizontal',
       widths[section]-2*gap,D-innerRear-setback,thickness,(a.x+b.x)/2,y,centre,kind==='glass'?'0000':edge(),binding(a,b,gap,centre-a.z),value===defaultShelf?null:value);

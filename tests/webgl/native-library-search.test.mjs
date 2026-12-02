@@ -45,7 +45,7 @@ test('opens a numbered wardrobe export from Downloads and distinguishes upgrade,
    const format='martin-forest-bazis-native-v'+v;save({format,items:[item]});assert.equal(c.loadProjectFile().payload.format,format);
   }
   for(const [patch,reason] of [
-   [{format:'martin-forest-bazis-native-v22',minimum_importer:'9.9.100'},/нужен импортёр 9\.9\.100.+9\.9\.52/],
+   [{format:'martin-forest-bazis-native-v22',minimum_importer:'9.9.100'},/нужен импортёр 9\.9\.100.+9\.9\.53/],
    [{minimum_importer:'10.0.0'},/нужен импортёр 10\.0\.0/],
    [{format:'martin-forest-bazis-native-v25'},/не поддерживает формат martin-forest-bazis-native-v25/],
    [{format:'other'},/другой тип файла/],[{items:[]},/нет деталей и модулей/],[{items:null},/отсутствует список/]
@@ -219,5 +219,23 @@ test('A repeat selection rescans when the requested FR3D was just added to the s
   const {c}=runtime(f,[f.root]);c.libraryRoot();const content='just copied',name='Новый.fr3d';
   c.UI.dialogs.RunDirectorySelectDialog=()=>{donor(f.root,name,content);return f.root;};
   assert.equal(c.prepareProjectWithLibrary({items:[{source_file:name,source_sha256:digest(content)}]}).prepared.entries.length,1);
+ }finally{f.cleanup();}
+});
+test('a standard 38 mm worktop uses the measured rectangle for each narrower shoulder of the corner',()=>{
+ const f=fixture();
+ try{
+  const {c}=runtime(f),frame={Width:1800,Depth:600},panel={Name:'Столешница'},root={Count:1,SetDefaultTransform(){},Build(){}};
+  const points=[[0,0],[1800,0],[1800,0],[1800,600],[1800,600],[0,600],[0,600],[0,0]].map(([x,z])=>({x,y:0,z}));
+  c.asList=()=>root;c.walkPanels=(o,visit)=>visit(panel);c.childAt=()=>frame;c.isServiceFrame=()=>true;
+  c.historyOperations={RegisterObjectChanging(){}};
+  c.readFrame=()=>({min:{x:0,y:0,z:0},size:{x:frame.Width,y:38,z:frame.Depth}});
+  let actual,placed;
+  c.trimOutline=()=>actual??points;
+  c.fitTrimOutline=(r,check)=>{actual=check.points;};c.applyProjectMaterials=()=>[];c.placeByFrame=(r,after,item)=>{placed=item.position;};
+  const item={source_sha256:'fea514f1f7c608a2e81ddaf4d5c473451ec0f341b463c4479fb40d7f7b0b3c8f',target:{width:823,height:38,depth:200},position:{x:0,y:820,z:1011.5}};
+  c.fitStraightWorktop(root,item,[]);
+  assert.equal(frame.Width,823);assert.equal(frame.Depth,200);assert.equal(placed,item.position);
+  assert.deepEqual(Array.from(actual,p=>[p.x,p.z]),[[0,0],[823,0],[823,0],[823,200],[823,200],[0,200],[0,200],[0,0]]);
+  assert.throws(()=>c.fitStraightWorktop(root,{...item,source_sha256:'wrong'},[]),/столешниц/);
  }finally{f.cleanup();}
 });

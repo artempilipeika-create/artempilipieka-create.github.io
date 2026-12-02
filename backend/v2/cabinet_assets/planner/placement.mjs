@@ -1,4 +1,5 @@
 import {bounds,elevation,tier,rotateXZ,placementError,dimensionError,kitchenSettings,kitchenGroup,isTallModule,tallRearExtension,cabinetFrontExtension,alignTallFront,cornerSpec,cornerReturnPlacement,roomObstacles} from './furniture-core.mjs';
+import {connectedReturn} from './corner-layout.mjs';
 const rounded=it=>{const scale=isTallModule(it)||it.assemblyWallOffset!=null?4:2;return {...it,x:Math.round(it.x*scale)/scale,z:Math.round(it.z*scale)/scale,elevation_mm:Math.round(it.elevation_mm)};};
 const wallOffsetFor=(it,options)=>it.assemblyWallOffset??kitchenSettings(it)?.rearServiceGapMm??(isTallModule(it)?tallRearExtension(it):(Number(options.wallOffset)||0));
 function fitTallBesideLower(it,items,room){
@@ -146,7 +147,21 @@ export function snapItem(raw,items,room,options={},previous={}){
 export function findSpace(draft,items,room,selected,options={}){
   const initial={...draft,elevation_mm:elevation(draft,room)};
   const starts=[],clearance=wallOffsetFor(initial,options);
-  if(selected){const turned=cornerReturnPlacement(selected,initial);if(turned)starts.push(turned);}
+  if(selected){
+    const turned=cornerReturnPlacement(selected,initial);
+    if(turned)starts.push(turned);
+    else if(assemblyModel(initial)?.startsWith('base-')){
+      const arm=connectedReturn(selected,items,room);
+      if(arm){
+        const {direction}=arm,rotation=selected.rotation||0;
+        const along=it=>direction*rotateXZ(it.x,it.z,-rotation).x+it.width/2;
+        const last=arm.members.reduce((a,b)=>along(a)>along(b)?a:b);
+        const delta=rotateXZ(direction*(last.width+initial.width)/2,0,rotation);
+        const cand={...initial,rotation,x:last.x+delta.x,z:last.z+delta.z},cross=rotation%180?'x':'z';
+        cand[cross]=neighbourDepth(cand,last,cross,'back');starts.push(cand);
+      }
+    }
+  }
   // Click placement follows a deterministic local left-to-right row. The first
   // cabinet starts at the left room boundary; later cabinets extend that row to
   // the right. "Left/right" is local to the cabinet front, so side walls work too.

@@ -85,6 +85,18 @@
             position:{x:round(n.run.position.x+p.x),y:round(n.part.position.y-n.part.thickness/2),z:round(n.run.position.z+p.z)},material:{...n.part.material}};
         });
       }
+      const workshop=items.some(it=>ids.includes(it.item_id)&&it.assistant_carcass?.spec.kitchenWorktop);
+      if(workshop&&!assembly.native_supported&&joint==='standard'&&group.every(n=>n.part.thickness===38&&
+          !n.part.contour&&n.part.width>=200&&n.part.width<=1200&&n.part.length>0&&n.part.length<=4100)){
+        const straight=source('straight','standard');
+        assembly.native_supported=true;assembly.native_notes=[];
+        assembly.native_segments=group.map(n=>{
+          const p=rotateXZ(n.part.position.x,n.part.position.z,n.run.rotation);
+          return {source:straight,cut_to_depth:n.part.width!==600,label:n.run===main?'Основной ряд':'Примыкающий ряд',
+            target:{width:n.part.length,height:38,depth:n.part.width},rotation:n.run.rotation,material:{...n.part.material},
+            position:{x:round(n.run.position.x+p.x),y:round(n.part.position.y-19),z:round(n.run.position.z+p.z)}};
+        });
+      }
       assembly.material={...first.part.material};
       for(const n of group){n.part.countertop_assembly_id=groupId;n.part.countertop_joint=joint;}
       (main.countertop_assemblies??=[]).push(assembly);
@@ -94,7 +106,7 @@
   function assemblies(runs){return runs.flatMap(r=>r.countertop_assemblies||[]);}
   function nativeItems(runs){
     return assemblies(runs).filter(a=>a.native_supported).flatMap(a=>a.native_segments?a.native_segments.map(s=>({...a,...s})):a).map((a,i)=>({index:i+1,bazis_id:a.source.id,source_file:a.source.source_file,source_sha256:a.source.source_sha256,
-      source_default:a.source.source_default,elastic_resize:true,target:a.target,position:a.position,rotation:a.rotation,
+      source_default:a.source.source_default,elastic_resize:true,...(a.cut_to_depth?{rectangular_worktop:true}:{}),target:a.target,position:a.position,rotation:a.rotation,
       name:'Столешница · '+a.label+(a.joint==='euro'?' · еврозапил':''),production_note:'Автоматически по нижним шкафам. '+a.target.width+' × '+a.target.depth+' × '+a.target.height+' мм. '+(a.joint==='euro'?'Еврозапил: '+a.euro_joint_count+' стык(а).':'Обычное соединение.'),
       body_variant_id:a.material.variant_id,front_variant_id:null,construction:{key:'countertop',parts:[{role:'body',material:a.material,thickness:a.target.height}],countertop:a}}));
   }

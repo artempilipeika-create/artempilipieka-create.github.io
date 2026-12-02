@@ -612,8 +612,8 @@
   }
   function assemblyRearGap(spec,projection,worktopDepth){
     // The scene API returns null for an unset depth on a saved cabinet.
-    const depth=worktopDepth??KITCHEN_DEFAULTS.countertopDepthMm;
-    return spec.front?.topProfile?depth-spec.depth-projection-.5:KITCHEN_DEFAULTS.rearServiceGapMm;
+    const depth=worktopDepth??spec.kitchenWorktop?.depth??KITCHEN_DEFAULTS.countertopDepthMm;
+    return spec.front?.topProfile?depth-spec.depth-projection-.5:(spec.kitchenWorktop?.rearGap??KITCHEN_DEFAULTS.rearServiceGapMm);
   }
   function kitchenSettings(it,assembledBase=false){
     if(!assembledBase&&!isKitchenModule(it))return null;
@@ -1030,7 +1030,7 @@
     }
     const leg=item.elevation_mm-meta.position.elevation_mm-(dishwasher?2:0);
     return {...item,...rotateXZ(center,bodyFront-depth/2,rotation),width,depth,
-      assemblyFrontProjection:projection,assemblyRearGap:assemblyRearGap(s,s.front?.topProfile?projection:0,item.countertopDepthMm),elevation_mm:meta.position.elevation_mm,
+      countertopDepthMm:item.countertopDepthMm??s.kitchenWorktop?.depth,assemblyFrontProjection:projection,assemblyRearGap:assemblyRearGap(s,s.front?.topProfile?projection:0,item.countertopDepthMm),elevation_mm:meta.position.elevation_mm,
       base_height:leg,height:s.height+leg,worktop_thickness:38};
   }
   /** One derived production plan for continuous kitchen runs. All coordinates are mm.

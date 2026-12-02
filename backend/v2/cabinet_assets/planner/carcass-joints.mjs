@@ -36,8 +36,9 @@ export function jointQuantity(scheme) {
   return 'Без крепежа';
 }
 
-export function jointRows(scheme,depth,isShelf){
- const inset=isShelf||scheme==='confirmat'?70:100,rows=[];
+export function jointRows(scheme,depth,isShelf,shallow=false){
+ // The 142 mm workshop cabinet uses two confirmats 50 mm from its finished ends.
+ const inset=shallow&&scheme==='confirmat'?50:isShelf||scheme==='confirmat'?70:100,rows=[];
  for(const direction of [-1,1]){
    const z=direction*(depth/2-inset);
    if(scheme==='confirmat')rows.push({kind:'confirmat',z});
@@ -47,7 +48,8 @@ export function jointRows(scheme,depth,isShelf){
 }
 
 export function shelfJointRows(panel,host,scheme){
- if(!panel.blank_binding?.gola_flush||!host)return jointRows(scheme,panel.depth,true);
+ const shallow=panel.assistant_carcass?.spec.kitchenModel==='base-swing'&&panel.assistant_carcass.spec.depth<200;
+ if(!panel.blank_binding?.gola_flush||!host)return jointRows(scheme,panel.depth,true,shallow);
  const bearing=shelfBearing(panel,host);
  if(bearing.depth<(scheme==='cam_dowel'?216:152))throw Error(panel.name+' · недостаточная глубина стойки для выбранного крепежа.');
  return jointRows(scheme,bearing.depth,true).map(row=>({...row,z:row.z+bearing.mid}));
@@ -92,10 +94,11 @@ function dividerJoints(it,byId){
    const spec=it.assistant_carcass?.spec;
    const shortenedCap=outer&&(backTrim(spec?.backMount)>0||spec?.kitchenModel==='tall-fridge'||bottom&&spec&&ovenBottomRecess(spec)>0);
    const bearing=shortenedCap&&host?shelfBearing(it,host):{depth:it.depth,mid:0};
-   const rows=jointRows(scheme,bearing.depth,!outer).map(row=>({...row,z:row.z+bearing.mid}));
+   const shallow=spec?.kitchenModel==='base-swing'&&spec.depth<200;
+   const rows=jointRows(scheme,bearing.depth,!outer,shallow).map(row=>({...row,z:row.z+bearing.mid}));
    if(!host||host.blank_axis!=='horizontal'||host.blank_shelf&&!host.blank_shelf.startsWith('board/')||![16,18,25].includes(host.height)||rotation!==(host.rotation||0)||
        y!==host.elevation_mm+(bottom?host.height:0)||Math.abs(centre.x-at.x)+9>host.width/2+.01||
-       ((shortenedCap||it.item_id.includes(':niche-')||!bottom&&(it.assistant_carcass?.spec.front?.topProfile||it.assistant_carcass&&hasFacadeProfiles(it.assistant_carcass.spec)))?rows.some(r=>Math.abs(centre.z+r.z-at.z)+8>host.depth/2):Math.abs(centre.z-at.z)+it.depth/2>host.depth/2+.01)||bearing.depth<(scheme==='cam_dowel'?216:152))
+       ((shortenedCap||it.item_id.includes(':niche-')||!bottom&&(it.assistant_carcass?.spec.front?.topProfile||it.assistant_carcass&&hasFacadeProfiles(it.assistant_carcass.spec)))?rows.some(r=>Math.abs(centre.z+r.z-at.z)+8>host.depth/2):Math.abs(centre.z-at.z)+it.depth/2>host.depth/2+.01)||bearing.depth<(scheme==='cam_dowel'?216:shallow?112:152))
      throw Error(it.name+' · проверьте контакт с '+(bottom?'дном':'крышей')+' и глубину для крепежа.');
    const cuts=horizontalProfileCuts(host,[...byId.values()]);
    for(const {kind,z} of rows){
@@ -205,7 +208,8 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
     const scheme=shelfScheme || meta.spec.joints[level];
     if (scheme==='none') continue;
     if(shelfScheme){
-      if(![16,18,25].includes(panel.height) || panel.depth<(scheme==='cam_dowel'?216:152))throw Error(panel.name+' · проверьте толщину и глубину полки.');
+      const shallow=meta?.spec.kitchenModel==='base-swing'&&meta.spec.depth<200;
+      if(![16,18,25].includes(panel.height) || panel.depth<(scheme==='cam_dowel'?216:shallow?112:152))throw Error(panel.name+' · проверьте толщину и глубину полки.');
     }else validateJoints({...meta.spec,thickness:panel.height},panel.depth);
     const binding=panel.blank_binding, angle=panel.rotation||0;
     const centre=localPoint(panel,angle);

@@ -30,7 +30,7 @@ export function layoutJoints(items,room){
 function beside(a,b,sign,alignment){
   const dz=alignment==='back'?(b.depth-a.depth)/2+rearOffset(b)-rearOffset(a):(a.depth-b.depth)/2+frontOffset(a)-frontOffset(b);
   const delta=rotateXZ(sign*(a.width+b.width)/2,dz,a.rotation||0);
-  return {...b,x:a.x+delta.x,z:a.z+delta.z};
+  return {...b,x:a.x+delta.x,z:a.z+delta.z,rotation:a.rotation};
 }
 function follow(joint,parent,child){
   if(joint.kind==='straight')return beside(parent,child,parent.item_id===joint.a?joint.sign:-joint.sign,joint.alignment);
@@ -47,14 +47,14 @@ export function anchoredDimensions(source,next){
 }
 
 /** A corner and its touching rows resize atomically, including after save/reopen. */
-export function resizeConnectedLayout(source,next,items,room){
+export function resizeConnectedLayout(source,next,items,room,replacements){
   const joints=layoutJoints(items,room),component=new Set([source.item_id]),queue=[source.item_id];
   while(queue.length){const id=queue.shift();for(const j of joints){const other=j.a===id?j.b:j.b===id?j.a:null;if(other&&!component.has(other)){component.add(other);queue.push(other);}}}
   const corners=items.filter(it=>component.has(it.item_id)&&cornerSpec(it));
   if(!corners.length)return null;
   // Prefer the edited corner; otherwise anchor the nearest corner in the existing component.
   const root=corners.find(it=>it.item_id===source.item_id)||corners.sort((a,b)=>Math.hypot(a.x-source.x,a.z-source.z)-Math.hypot(b.x-source.x,b.z-source.z))[0];
-  const updated=new Map(items.map(it=>[it.item_id,it.item_id===source.item_id?next:{...it}]));
+  const updated=new Map(items.map(it=>[it.item_id,it.item_id===source.item_id?next:replacements?.get(it.item_id)??{...it}]));
   updated.set(root.item_id,root.item_id===source.item_id?anchoredDimensions(source,next):{...root});
   const done=new Set([root.item_id]),pending=[root.item_id];
   while(pending.length){const id=pending.shift();for(const j of joints){const other=j.a===id?j.b:j.b===id?j.a:null;if(!other||done.has(other))continue;
@@ -63,6 +63,21 @@ export function resizeConnectedLayout(source,next,items,room){
   }}
   for(const j of joints.filter(j=>component.has(j.a))){const expected=follow(j,updated.get(j.a),updated.get(j.b));if(!expected||!samePosition(expected,updated.get(j.b)))throw Error('Размер замыкает несовместимые стыки. Разъедините один стык перед изменением.');}
   return items.filter(it=>component.has(it.item_id)).map(it=>updated.get(it.item_id));
+}
+
+// Walk one straight shoulder of an L without including cabinets along the other wall.
+export function connectedReturn(selected,items,room){
+ if(!selected)return null;
+ const joints=layoutJoints(items,room),ids=new Set([selected.item_id]);
+ for(const id of ids)for(const j of joints)if(j.kind==='straight'){
+  if(j.a===id)ids.add(j.b);else if(j.b===id)ids.add(j.a);
+ }
+ const joint=joints.find(j=>j.kind==='corner'&&ids.has(j.b));
+ if(!joint)return null;
+ const corner=items.find(it=>it.item_id===joint.a);
+ if(!corner?.assistant_carcass?.spec.kitchenWorktop)return null;
+ const direction=cornerSpec(corner).side==='left'?-1:1;
+ return {corner,members:items.filter(it=>ids.has(it.item_id)),direction};
 }
 
 export function cornerCandidates(selected,items,room){

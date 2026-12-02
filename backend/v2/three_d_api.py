@@ -136,7 +136,7 @@ class FurnitureItem(StrictModel):
     legHeightMm: Literal[80,100,150]|None=None
     rearServiceGapMm: float|None=Field(default=None,ge=-1200,le=1200,multiple_of=0.5,allow_inf_nan=False)
     plinthMaterialId: UUID|None=None
-    countertopDepthMm: int|None=Field(default=None,ge=300,le=1200)
+    countertopDepthMm: int|None=Field(default=None,ge=200,le=1200)
     countertopStockLengthMm: Literal[4100]|None=None
     countertopThicknessMm: int|None=Field(default=None,ge=12,le=100)
     countertopMaterialId: UUID|None=None
@@ -385,11 +385,13 @@ class FurnitureItem(StrictModel):
             if self.body_height not in (None,self.height):
                 raise ValueError('Высота заготовки должна соответствовать её геометрии')
             if f:=self.worktop_fixture:
-                if not group or (group.spec.kitchenModel,f.kind) not in (('base-sink','sink'),('base-corner','sink'),('base-oven','hob'),('base-drawer-unit','hob')) or key!='bottom' or abs(f.offset_x)+f.width/2>self.width/2 or f.front_offset+f.depth>580:
+                if not group or (group.spec.kitchenModel,f.kind) not in (('base-sink','sink'),('base-corner','sink'),('base-oven','hob'),('base-drawer-unit','hob')) or key!='bottom' or abs(f.offset_x)+f.width/2>self.width/2 or f.front_offset+f.depth>(self.countertopDepthMm or (group.spec.kitchenWorktop.depth if group.spec.kitchenWorktop else 600))-20:
                     raise ValueError('Проверьте мойку и её положение на столешнице.')
             if self.shelves or self.drawers or self.plinthMaterialId:
                 raise ValueError('У отдельной детали нет корпусного наполнения')
             return self
+        if self.countertopDepthMm is not None and self.countertopDepthMm<300:
+            raise ValueError('Для этого модуля глубина столешницы от 300 мм.')
         if self.width<150 or self.height<250 or self.depth<200 or (self.body_height is not None and self.body_height<150):
             raise ValueError('Размер меньше допустимого для модуля')
         if self.module_type!='wall_cabinet' and self.elevation_mm not in (None,0):

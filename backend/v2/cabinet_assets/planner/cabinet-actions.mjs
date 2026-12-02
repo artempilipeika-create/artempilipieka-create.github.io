@@ -41,7 +41,7 @@ export function resizedKitchenCorner(adapter,current,spec,box){
  const members=cabinetPlacementItems(adapter.items),byId=new Map(members.map(it=>[it.item_id,it]));
  const source=byId.get(old.group_id);
  const depth=current.items.find(it=>it.countertopDepthMm!=null)?.countertopDepthMm;
- const target=cabinetEnvelope({...old,spec},depth,box);
+ const target=cabinetEnvelope({...old,spec},spec.kitchenWorktop?.depth??depth,box);
  const beforeCorner=cornerSpec(source),afterCorner=cornerSpec(target);
  if(source.width===target.width&&source.depth===target.depth&&source.assemblyWallOffset===target.assemblyWallOffset&&source.assemblyFrontProjection===target.assemblyFrontProjection&&old.spec.depth===spec.depth&&old.spec.workshop?.blind===spec.workshop?.blind&&beforeCorner?.front_reveal_mm===afterCorner?.front_reveal_mm&&beforeCorner?.side_clearance_mm===afterCorner?.side_clearance_mm)return null;
  // On a handedness change the old return stays on its wall. Move it out by any

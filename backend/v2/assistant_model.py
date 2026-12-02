@@ -567,7 +567,7 @@ WORKSHOP_KITCHEN = {'base-corner','wall-corner','base-oven','base-dishwasher','b
 class KitchenWorkshop(StrictModel):
     cornerFinish: Literal['edge','applied'] | None = Field(default=None,exclude_if=lambda v:v is None)
     edgeDepth: int | None = Field(default=None,strict=True,ge=1,le=1200,exclude_if=lambda v:v is None)
-    blind: int | None = Field(default=None,ge=150,le=900,strict=True,exclude_if=lambda v:v is None)
+    blind: float | None = Field(default=None,ge=150,le=900,multiple_of=0.5,strict=True,exclude_if=lambda v:v is None)
     drawers: int | None = Field(default=None,ge=0,le=3,strict=True,exclude_if=lambda v:v is None)
     microwave: bool | None = Field(default=None,exclude_if=lambda v:v is None)
     sink: bool | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -575,7 +575,13 @@ class KitchenWorkshop(StrictModel):
     split: int | None = Field(default=None,ge=400,le=2000,strict=True,exclude_if=lambda v:v is None)
     pull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
 
+class KitchenWorktop(StrictModel):
+    depth: int = Field(ge=200,le=1200,strict=True)
+    rearGap: int = Field(ge=0,le=300,strict=True)
+
 class CarcassDesign(CarcassSpec):
+    kitchenWorktop: KitchenWorktop | None = Field(default=None,exclude_if=lambda v:v is None)
+    depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenStandard: Literal[2,3,4] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1096,6 +1102,10 @@ class CarcassDesign(CarcassSpec):
         own = self.kitchenModel in WORKSHOP_KITCHEN
         if own != (self.workshop is not None):
             raise ValueError('Проверьте исполнение кухонного модуля.')
+        if self.depth<200 and self.kitchenModel!='base-swing':
+            raise ValueError('Уменьшенная глубина предусмотрена для распашной нижней тумбы.')
+        if self.kitchenWorktop and not (self.kitchenModel or '').startswith('base-'):
+            raise ValueError('Столешница относится к нижней кухонной тумбе.')
         blind_corner=self.kitchenModel=='base-corner' and self.kitchenStandard==4
         if self.kitchenStandard==4 and not blind_corner:
             raise ValueError('Это исполнение задано для угловой тумбы.')
@@ -1369,7 +1379,7 @@ class CarcassDesign(CarcassSpec):
                             raise ValueError('Для этой толщины фиксированный крепёж задаётся в нише шуфляд.')
             depth = self.depth - self.shelfSetback - self.rear_clearance
             for row in self.shelfChoices:
-                if ('board/cam_dowel' in row and depth < 216) or ('board/confirmat' in row and depth < 152):
+                if ('board/cam_dowel' in row and depth < 216) or ('board/confirmat' in row and depth < (112 if self.kitchenModel=='base-swing' and self.depth<200 else 152)):
                     raise ValueError('Для крепежа недостаточно глубины самой полки.')
         if self.sectionShelves is not None:
             if (not self.kitchenModel and self.recipe not in ('shelves', 'divided')) or len(self.sectionShelves) != self.sections or max(self.sectionShelves) != self.shelves:

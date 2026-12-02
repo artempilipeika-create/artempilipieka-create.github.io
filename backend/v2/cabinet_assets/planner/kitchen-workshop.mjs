@@ -49,7 +49,7 @@ function ovenDrawerFits(s){
 export function ovenEnd(s){return ovenLevel(s)+595+(s.workshop.microwave?18+380:0);}
 export function validateWorkshop(s){
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
- if(isCorner(id)&&(!Number.isInteger(o.blind)||o.blind<150||s.width-o.blind<300||s.width-o.blind>600||!['left','right'].includes(s.front?.swing)))throw Error('Для глухого угла оставьте дверной проём 300–600 мм и выберите сторону петель.');
+ if(isCorner(id)&&(!Number.isInteger(o.blind*2)||o.blind<150||s.width-o.blind<300||s.width-o.blind>600||!['left','right'].includes(s.front?.swing)))throw Error('Для глухого угла оставьте дверной проём 300–600 мм и выберите сторону петель.');
  if(id==='base-corner'&&s.kitchenStandard>=4&&(!['applied','edge'].includes(o.cornerFinish)||o.cornerFinish==='edge'&&(!Number.isInteger(o.edgeDepth)||o.edgeDepth<1||o.edgeDepth>s.depth)))throw Error('Проверьте исполнение и глубину бленды на торец.');
  if(['base-oven','tall-appliance','tall-fridge'].includes(id)&&s.width!==600)throw Error('Под эту компоновку техники нужна ширина 600 мм.');
  if(['base-oven','tall-appliance','base-dishwasher','tall-fridge'].includes(id)&&s.depth<550)throw Error('Этой компоновке техники нужна глубина от 550 мм.');
@@ -158,7 +158,8 @@ export function workshopBoards(s,add,sides){
   }
   if(!current)add('corner-return','Закладная бленды','side',h-t-(o.sink?118:t),46,t,sign*(w/2-blind+t/2),t,d/2-41,'1000');
   for(const [key,y] of [['lower',54],['upper',h-190]]){
-   add('corner-batten-'+key,'Планка крепления глухого фасада '+(key==='lower'?'нижняя':'верхняя'),'back',blind-t-2,60,t,sign*(w/2-(blind+t)/2),y,d/2-t/2,'1000');
+   const width=Math.floor(blind-t-2);
+   add('corner-batten-'+key,'Планка крепления глухого фасада '+(key==='lower'?'нижняя':'верхняя'),'back',width,60,t,sign*(w/2-t-1-width/2),y,d/2-t/2,'1000');
   }
  }
  if(id==='base-oven'||id==='tall-appliance'){

@@ -31,7 +31,7 @@ const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
 
 test('a workshop corner exposes 20 mm of the 120 mm false panel beyond the perpendicular closed door',()=>{
  for(const rotation of [0,90,180,270])for(const swing of ['left','right'])for(const sink of [false,true])for(const finish of ['edge','applied']){
-  const a=project(),id=add(a,'base-corner',{swing,workshop:{blind:550,sink,cornerFinish:finish},shelves:sink?0:1,width:950,depth:450},
+  const a=project(),id=add(a,'base-corner',{swing,workshop:{blind:550,sink,cornerFinish:finish},shelves:sink?0:1,width:950,depth:450,worktopAllowance:150},
    {...rotateXZ(0,-400,rotation),rotation,elevation_mm:0});
   const mate=add(a,'base-swing',{width:450}),part=(group,key)=>a.items.find(p=>p.item_id===group+':'+key);
   const footprint=gid=>cabinetPlacementItems(a.items).find(p=>p.item_id===gid);
@@ -237,4 +237,71 @@ test('a recessed bottom keeps the countertop, its appliance and the row fixed, i
     if(handle==='118124')assert.equal(before[0][1]+600-bodyFront,18.5);
   }
  }
+});
+
+test('unequal worktop depths fit the shoulder, keep the full corner width and resize the opening after reopening',()=>{
+ for(const swing of ['left','right'])for(const finish of ['edge','applied'])for(const rotation of [0,90,180,270]){
+  const a=project(),id=add(a,'base-corner',{swing,handle:'none'},rotation?{...rotateXZ(0,-450,rotation),rotation,elevation_mm:0}:undefined);
+  const ret={...standardFields(a,'base-swing'),depth:142,worktopAllowance:58,rearGap:10,width:795,swing:'pair',handle:'none'};
+  const part=(gid,key)=>a.items.find(p=>p.item_id===gid+':'+key);
+  function edit(gid,patch,arm){
+   a.select(part(gid,'left').item_id);
+   const current=selectedCarcass(a),s=current.metadata.spec;
+   return saveKitchen(a,{current,fields:{...kitchenFields(s.kitchenModel,s),...patch},returnFields:arm});
+  }
+  edit(id,{width:750,workshop:{...part(id,'left').assistant_carcass.spec.workshop,cornerFinish:finish}},ret);
+  const mate=a.items.find(p=>p.assistant_carcass?.spec.kitchenModel==='base-swing').assistant_carcass.group_id;
+  const section=run=>{const p=run.parts.find(p=>p.role==='counter');return [p.length,p.width];};
+  function inspect(body,top,neighborDepth,neighborTop,blind){
+   const runs=kitchenRuns(a.items,a.room),main=runs.find(r=>r.members.includes(id+':bottom')),returned=runs.find(r=>r.members.includes(mate+':bottom'));
+   const dir=swing==='left'?1:-1,fp=part(id,'corner-filler'),strip=part(id,finish==='edge'?'corner-strip-edge-face':'corner-strip-inner'),door=part(id,'door-'+swing);
+   const across=p=>rotateXZ(p.x,p.z,-rotation);
+   const face=Math.max(...['door-left','door-right'].map(k=>dir*across(part(mate,k)).x+part(mate,k).depth/2));
+   assert.equal(main.corner_joints.length,1);assert.equal(section(main)[1],top);assert.equal(section(returned)[1],neighborTop);
+   assert.equal(fp.width,120);assert.equal(dir*across(fp).x+60-face,20);
+   assert.equal(across(strip).z+strip.depth/2,Math.min(...['left','right'].map(k=>across(part(mate,k)).z-9)));
+   assert.equal(part(id,'left').depth,body);assert.equal(fp.assistant_carcass.spec.width,750);
+   assert.equal(door.width,750-blind-3);assert.equal(part(mate,'left').depth,neighborDepth);
+   const exported=globalThis.MF_COUNTERTOPS.nativeItems(runs);
+   assert.ok(exported.some(it=>it.rectangular_worktop&&it.target.depth===neighborTop));
+   return section(returned)[0];
+  }
+  assert.equal(inspect(510,600,142,200,190),finish==='edge'?823:791);
+  a.restore(JSON.parse(JSON.stringify(a.snapshot())));
+  edit(id,{depth:490});inspect(490,580,142,200,190);
+  edit(mate,{depth:160});inspect(490,580,160,218,208);
+  const before=a.snapshot();assert.throws(()=>edit(id,{width:1100},ret),/проём/);
+  assert.deepEqual(a.items,before.scene.items);
+ }
+});
+test('a shallower Gola corner shortens its countertop and shifts an attached return by the full depth change',()=>{
+ const a=project(),id=add(a,'base-corner'),mate=add(a,'base-swing');
+ const p=k=>a.items.find(row=>row.item_id===id+':'+k),neighbor=()=>a.items.find(row=>row.item_id===mate+':left');
+ const before={rear:p('left').z-p('left').depth/2,fp:p('corner-filler').z,side:neighbor().z};
+ a.select(p('left').item_id);const c=selectedCarcass(a);
+ saveKitchen(a,{current:c,fields:{...kitchenFields('base-corner',c.metadata.spec),depth:490}});
+ assert.equal(p('left').z-p('left').depth/2,before.rear);assert.equal(p('corner-filler').z,before.fp-20);assert.equal(neighbor().z,before.side-20);
+ const runs=kitchenRuns(a.items,a.room),main=runs.find(r=>r.members.includes(id+':bottom'));
+ assert.equal(main.countertopDepthMm,580);assert.equal(main.corner_joints[0].front_reveal_mm,20);
+});
+test('a standard cabinet continues a shallow return and the return depth control resizes both while keeping their widths',()=>{
+ const a=project(),root=add(a,'base-corner',{width:750,workshop:{blind:300}});
+ const part=(gid,key)=>a.items.find(p=>p.item_id===gid+':'+key);
+ const ret={...standardFields(a,'base-swing'),depth:142,worktopAllowance:58,width:795,swing:'pair'};
+ function fit(r){
+  a.select(part(root,'left').item_id);const c=selectedCarcass(a);
+  saveKitchen(a,{current:c,fields:kitchenFields('base-corner',c.metadata.spec),returnFields:r});
+ }
+ fit(ret);
+ const first=a.items.find(p=>p.assistant_carcass?.spec.kitchenModel==='base-swing').assistant_carcass.group_id;
+ assert.equal(part(root,'left').assistant_carcass.spec.workshop.blind,219.5);
+ a.select(part(first,'left').item_id);const next=add(a,'base-swing');
+ const p1=part(first,'left'),p2=part(next,'left');assert.equal(p2.depth,142);assert.equal(p1.rotation,p2.rotation);
+ let r=kitchenRuns(a.items,a.room).find(r=>r.members.includes(next+':bottom'));
+ assert.equal(r.members.length,2);assert.equal(r.countertopDepthMm,200);
+ fit({...ret,depth:162});
+ r=kitchenRuns(a.items,a.room).find(r=>r.members.includes(next+':bottom'));
+ assert.equal(r.members.length,2);assert.equal(r.countertopDepthMm,220);
+ assert.equal(part(next,'left').depth,162);assert.equal(part(first,'left').assistant_carcass.spec.width,795);
+ assert.equal(part(root,'left').assistant_carcass.spec.workshop.blind,239.5);
 });
