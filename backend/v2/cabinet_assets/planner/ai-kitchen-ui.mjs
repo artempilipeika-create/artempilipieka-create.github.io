@@ -278,7 +278,9 @@ export class AIKitchenUI{
    if(f.id==='base-corner'){
     const selected=select('cornerHinge','Фальшпетля',f.hinge,cornerHinges.map(p=>[p.article,p.label+' · '+p.article]),v=>{f.hinge=v;f.hingeSettings=null;});
     const fit=cornerHinges.find(p=>p.article===selected.value);
-    const link=el('a');link.href=fit.supplier;link.target='_blank';link.rel='noopener';link.append(productCard('/account/planner/shelf-images/'+fit.article+'.webp',fit.label+' · '+fit.article));grid.append(link);
+    const link=el('a');link.className='kitchen-current-product';link.href=fit.supplier;link.target='_blank';link.rel='noopener';
+    const card=productCard('/account/planner/shelf-images/'+fit.article+'.webp',fit.label+' · '+fit.article);
+    card.querySelector('img').loading='eager';link.append(card);grid.append(link);
     grid.append(el('p','Чашка на угловой двери, ответная планка на внутренней стороне фальшпланки.'));
    }else if(hasDoors&&!basket?.attached){
     const leaves=f.id==='tall-appliance'?workshopLeaves({kitchenModel:f.id,workshop:f.workshop,front:{swing:f.swing},height:f.height,width:f.width,thickness:18}):null;
