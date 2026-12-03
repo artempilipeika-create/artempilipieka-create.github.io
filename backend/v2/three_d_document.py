@@ -125,13 +125,73 @@ def _prime_fixings(cams, dowels=None):
             _row('Шкант деревянный 8×35',cams if dowels is None else dowels,'pcs','39319')]
 
 
+def _corner_gola_spans(items):
+    """Long-edge lengths of the two rails at an installed level right-angle junction."""
+    groups = {}
+    for it in items:
+        meta = it.get('assistant_carcass') or {}
+        spec = meta.get('spec') or {}
+        if not (spec.get('front') or {}).get('topProfile') or not (spec.get('kitchenModel') or '').startswith('base-'):
+            continue
+        group = meta['group_id']
+        key = it['item_id'].removeprefix(group + ':')
+        if key in ('bottom', 'left', 'dishwasher-face'):
+            groups.setdefault(group, {})[key] = it
+
+    # World vectors of the local X (width) and Z (front) axes in the planner.
+    axes = {0: ((1, 0), (0, 1)), 90: ((0, 1), (-1, 0)),
+            180: ((-1, 0), (0, -1)), 270: ((0, -1), (1, 0))}
+    frames = []
+    for group, parts in groups.items():
+        side, door = parts.get('left'), parts.get('dishwasher-face')
+        carrier = parts.get('bottom') or door
+        if not carrier or not (side or door) or not {'x', 'z'}.issubset(side or door):
+            continue
+        spec = carrier['assistant_carcass']['spec']
+        yaw = carrier.get('rotation') or 0
+        along, front = axes[yaw]
+        datum = side or door
+        dx = (spec['width'] - side['width']) / 2 if side else 0
+        dz = side['depth'] / 2 if side else -door['depth'] / 2
+        # Midpoint of the front edge of the bare carcass, without the door or worktop.
+        point = tuple(datum[k] + dx*along[i] + dz*front[i] for i, k in enumerate(('x', 'z')))
+        level = (carrier.get('elevation_mm') or 0) + spec['height'] - (0 if side else 2)
+        frames.append((group, spec, yaw, point, level))
+
+    spans = {}
+    for group, spec, yaw, p, level in frames:
+        shop = spec.get('workshop') or {}
+        if spec['kitchenModel'] != 'base-corner' or spec.get('kitchenStandard') != 5 or shop.get('cornerFinish') != 'edge':
+            continue
+        sign = 1 if spec['front']['swing'] == 'left' else -1
+        turn = shop['blind'] - 20 - (shop.get('returnProjection') if shop.get('returnProjection') is not None else 18)
+        spans[group] = spec['width'] - turn
+        along, front = axes[yaw]
+        for mate, other, rotation, q, height in frames:
+            if other['kitchenModel']=='base-corner' or rotation != (yaw - 90*sign) % 360 or abs(height-level) > .01:
+                continue
+            delta = (q[0]-p[0], q[1]-p[1])
+            x = sign*(delta[0]*along[0] + delta[1]*along[1]) + spec['width']/2
+            z = delta[0]*front[0] + delta[1]*front[1] - other['width']/2
+            bridge = 2*spec['thickness']
+            if abs(x-turn) < .6 and abs(z-bridge) < .6:
+                spans[group] = round(spans[group] + 26.8, 3)
+                spans[mate] = round(other['width'] + bridge + 26.8, 3)
+                break
+    return spans
+
+
 def with_installed_drawer_depths(items):
     # The side records the fitted ball-slide length including the door and rear setbacks.
     sides = {it['item_id'].removesuffix('side-left')+'face': it['depth'] for it in items
              if it.get('assistant_carcass') and re.search(r':drawer-\d+-\d+-side-left$', it.get('item_id', ''))}
+    gola = _corner_gola_spans(items)
     for it in items:
         key = it.get('item_id', '')
-        if it.get('assistant_carcass') and re.search(r':drawer-\d+-\d+-face$', key):
+        group = (it.get('assistant_carcass') or {}).get('group_id')
+        if group in gola and key.removeprefix(group + ':') in ('bottom', 'dishwasher-face'):
+            yield {**it, 'installed_gola_span_mm': gola[group]}
+        elif it.get('assistant_carcass') and re.search(r':drawer-\d+-\d+-face$', key):
             yield {**it, 'installed_drawer_depth_mm': sides.get(key)}
         else:
             yield it
@@ -166,7 +226,7 @@ def hardware_for(it):
     spec=meta.get('spec') or {}
     key=it.get('item_id','').removeprefix(str(meta.get('group_id'))+':')
     front=spec.get('front') or {}
-    if spec.get('kitchenStandard') in (2,3,4):
+    if spec.get('kitchenStandard') in (2,3,4,5):
         if key=='top' and spec.get('kitchenModel','').startswith('wall-'):
             rows=[*rows,_row('Навес простой, белый',2,'pcs','13198'),_row('Шуруп 3×30 мм, Zn',4)]
         if key in ('corner-batten-lower','corner-batten-upper'):
@@ -178,7 +238,7 @@ def hardware_for(it):
         width=spec['width']; split=front.get('division') or {};scope=split.get('scope','all')
         widths=spec.get('dividerPositions') or [(width-3*spec['thickness']+1)//2]
         half=widths[0]+1.5*spec['thickness'] if spec.get('sections')==2 else width/2
-        spans=[('118124','L',width)] if front.get('topProfile') else []
+        spans=[('118124','L',it.get('installed_gola_span_mm',width))] if front.get('topProfile') else []
         own=spec.get('workshop') or {}
         if front.get('topProfile') and spec.get('kitchenModel') in ('tall-appliance','base-drawer-unit') and (own.get('drawers') or 0)>1:
             spans.extend([('118129','S (C)',width)]*(own['drawers']-1))

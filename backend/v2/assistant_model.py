@@ -565,6 +565,8 @@ class DresserLayout(StrictModel):
 WORKSHOP_KITCHEN = {'base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge'}
 
 class KitchenWorkshop(StrictModel):
+    returnDepth: int | None = Field(default=None,ge=138,le=1200,strict=True,exclude_if=lambda v:v is None)
+    returnProjection: float | None = Field(default=None,ge=0,le=100,strict=True,exclude_if=lambda v:v is None)
     cornerFinish: Literal['edge','applied'] | None = Field(default=None,exclude_if=lambda v:v is None)
     edgeDepth: int | None = Field(default=None,strict=True,ge=1,le=1200,exclude_if=lambda v:v is None)
     blind: float | None = Field(default=None,ge=150,le=900,multiple_of=0.5,strict=True,exclude_if=lambda v:v is None)
@@ -576,15 +578,16 @@ class KitchenWorkshop(StrictModel):
     pull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
 
 class KitchenWorktop(StrictModel):
+    fixedRear: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int = Field(ge=200,le=1200,strict=True)
-    rearGap: int = Field(ge=0,le=300,strict=True)
+    rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
 class CarcassDesign(CarcassSpec):
     kitchenWorktop: KitchenWorktop | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
-    kitchenStandard: Literal[2,3,4] | None = Field(default=None, exclude_if=lambda v:v is None)
+    kitchenStandard: Literal[2,3,4,5] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -824,11 +827,14 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте корпус, установку и заднюю стенку модуля.')
         fields = {'base-corner': {'blind','sink'}, 'wall-corner': {'blind'}, 'tall-appliance': {'ovenLevel','microwave','drawers'},
                   'tall-fridge': {'split'}, 'base-drawer-unit': {'drawers'}}.get(kind,set())
-        if kind=='base-corner' and self.kitchenStandard==4:
+        if kind=='base-corner' and self.kitchenStandard in (4,5):
             fields=fields | {'cornerFinish','edgeDepth'}
             if o.edgeDepth is None or o.edgeDepth>self.depth or not o.cornerFinish:
                 raise ValueError('Проверьте глубину бленды угла.')
-        if o.model_fields_set - {'pull'} != fields or o.pull and o.pull not in DOOR_HARDWARE:
+        optional = {'pull'}
+        if kind=='base-corner' and self.kitchenStandard==5:
+            optional |= {'returnDepth','returnProjection'}
+        if o.model_fields_set - optional != fields or o.pull and o.pull not in DOOR_HARDWARE:
             raise ValueError('Проверьте выбранное наполнение и ручки модуля.')
         if corner and (not 300 <= self.width-o.blind <= 600 or not self.front or self.front.swing not in ('left','right')):
             raise ValueError('Проверьте проём и открывание углового шкафа.')
@@ -1106,8 +1112,8 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Уменьшенная глубина предусмотрена для распашной нижней тумбы.')
         if self.kitchenWorktop and not (self.kitchenModel or '').startswith('base-'):
             raise ValueError('Столешница относится к нижней кухонной тумбе.')
-        blind_corner=self.kitchenModel=='base-corner' and self.kitchenStandard==4
-        if self.kitchenStandard==4 and not blind_corner:
+        blind_corner=self.kitchenModel=='base-corner' and self.kitchenStandard in (4,5)
+        if self.kitchenStandard in (4,5) and not blind_corner:
             raise ValueError('Это исполнение задано для угловой тумбы.')
         if self.front and any((h.article in CORNER_HINGES)!=blind_corner for h in (self.front.hinges or {}).values()):
             raise ValueError('Фальшпетли устанавливаются на фальшпланку угловой тумбы.')

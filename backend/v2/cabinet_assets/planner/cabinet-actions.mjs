@@ -1,3 +1,4 @@
+import {refitJoinedCorner} from './ai-kitchen-project.mjs';
 import {sceneCapacity} from './kitchen-workshop.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
@@ -98,7 +99,7 @@ export function cabinetChange(adapter,id,offset){
 export function commitCabinet(adapter,id,offset){
  const {next}=cabinetChange(adapter,id,offset);
  const selected=adapter.selected?.item_id;
- adapter.state.items=next;
+ adapter.state.items=offset?refitJoinedCorner(adapter,next,id):next;
  if(!next.some(it=>it.item_id===selected))adapter.select(next.find(it=>cabinetId(it)===id)?.item_id??next[0]?.item_id??null);
  adapter.notify();
 }

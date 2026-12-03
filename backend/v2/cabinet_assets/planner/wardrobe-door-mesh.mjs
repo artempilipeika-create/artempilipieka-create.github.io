@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import meshes from './wardrobe-handle-meshes.json' with {type:'json'};
 import {doorHardware} from './wardrobe-door-layout.mjs';
-import {doorHandle,panelProfiles,boardProfileCuts,golaOutline,horizontalProfileCuts,gripShelfOutline} from './wardrobe-door-hardware.mjs';
+import {doorHandle,panelProfiles,cornerFaceStep,cornerStepOutline,boardProfileCuts,golaOutline,horizontalProfileCuts,gripShelfOutline} from './wardrobe-door-hardware.mjs';
 
 function handleMesh(sku){
  const [xyz,idx,normals]=meshes[sku].map(v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer);
@@ -13,7 +13,19 @@ function handleMesh(sku){
 function profileMesh(run){
  const section=doorHardware[run.article].sectionYZ,shape=new THREE.Shape();
  section.forEach(([y,z],i)=>{if(i)shape.lineTo(-z*.001,y*.001);else shape.moveTo(-z*.001,y*.001);});shape.closePath();
- return new THREE.ExtrudeGeometry(shape,{depth:run.span*.001,bevelEnabled:false}).rotateY(Math.PI/2);
+ const geometry=new THREE.ExtrudeGeometry(shape,{depth:run.span*.001,bevelEnabled:false}).rotateY(Math.PI/2);
+ if(run.mitre){
+  const positions=geometry.attributes.position,left=run.mitre==='left';
+  for(let i=0;i<positions.count;i++){
+   const x=positions.getX(i);
+   if(Math.abs(x-(left?0:run.span*.001))<1e-6){
+    const shift=.0268+positions.getZ(i);
+    positions.setX(i,left?x+shift:x-shift);
+   }
+  }
+  geometry.computeVertexNormals();
+ }
+ return geometry;
 }
 export function addFacadePull(factory,group,item,h,ghost,origin={x:0,y:0,z:0}){
   const geometryArticle=h.part.mesh??h.article;
@@ -27,7 +39,7 @@ export function addFacadePull(factory,group,item,h,ghost,origin={x:0,y:0,z:0}){
 export function buildDoorHardware(factory,group,item,ghost){
  const h=doorHandle(item);if(h)addFacadePull(factory,group,item,h,ghost);
  for(const run of panelProfiles(item,factory.adapter.items||[])){
-  const key='wardrobe-profile:'+run.article+':'+run.span;
+  const key='wardrobe-profile:'+run.article+':'+run.span+':'+(run.mitre??'square');
   const mesh=factory.mesh(group,'frame',factory.acquire(key,()=>profileMesh(run)),key,run.x,run.y,run.z,null,ghost);
   Object.assign(mesh.userData,{golaProfile:run.kind,article:run.article});
   const bracketKey='gola-mount:118236';
@@ -39,6 +51,15 @@ export function buildDoorHardware(factory,group,item,ghost){
  }
 }
 export function shapedProfilePanel(factory,group,item,ghost){
+ const step=cornerFaceStep(item,factory.adapter.items||[]);
+ if(step){
+  const {width:w,height:h,depth:d}=item,key='corner-face:'+JSON.stringify([w,h,d,step]);
+  const geometry=factory.acquire(key,()=>{
+   const shape=new THREE.Shape(cornerStepOutline(w,h,step).map(([x,y])=>new THREE.Vector2((x-w/2)*.001,y*.001)));
+   return new THREE.ExtrudeGeometry(shape,{depth:d*.001,bevelEnabled:false}).translate(0,0,-d*.0005);
+  });
+  factory.mesh(group,'body',geometry,key,0,0,0,item.body_variant_id,ghost);return true;
+ }
  const shelves=horizontalProfileCuts(item,factory.adapter.items||[]);
  if(shelves.length){
   const w=item.width,d=item.depth,h=item.height,key='wardrobe-shelf-grip:'+JSON.stringify([w,d,h,shelves]);

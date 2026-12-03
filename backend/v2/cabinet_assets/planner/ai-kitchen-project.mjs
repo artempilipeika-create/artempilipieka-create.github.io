@@ -1,5 +1,5 @@
 import {prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs';
-import {boardFixingChoices,isBase,kitchenFields,kitchenFoot,kitchenModels,kitchenSpec} from './ai-kitchen.mjs';
+import {boardFixingChoices,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenModels,kitchenSpec} from './ai-kitchen.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
@@ -15,7 +15,7 @@ export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
  if(key==='back'||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
- if(['corner-blind','corner-strip-end'].includes(key)&&item.assistant_carcass?.spec.kitchenStandard>=4)return 'body';
+ if(['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key)&&item.assistant_carcass?.spec.kitchenStandard>=4)return 'body';
  if(key==='corner-strip-edge-face')return 'front';
  return item.blank_axis==='front'?'front':'body';
 }
@@ -70,7 +70,7 @@ export function standardFields(adapter,id){
   const arm=selected&&connectedReturn(selected,footprints,adapter.room);
   if(arm){
    const previous=fieldsForGroup(adapter,active);
-   if(previous?.id==='base-swing')Object.assign(f,{depth:previous.depth,worktopAllowance:previous.worktopAllowance,rearGap:previous.rearGap,handle:previous.handle});
+   if(previous?.id==='base-swing')Object.assign(f,{depth:previous.depth,worktopDepth:previous.worktopDepth,rearGap:previous.rearGap,handle:previous.handle});
   }
  }
  f.materials=kitchenMaterials(null);
@@ -98,7 +98,7 @@ function saveOneKitchen(adapter,{fields,current=null,heightIds=[],materialRoles=
    if(it.assistant_carcass?.group_id!==gid)continue;
    const key=it.item_id.slice(gid.length+1),role=materialRole(key,it);
    if(role&&m.parts[key])it.body_variant_id=m.parts[key];
-   else if(spec.kitchenModel==='base-corner'&&spec.kitchenStandard>=4&&['corner-blind','corner-strip-end','corner-strip-edge-face'].includes(key))it.body_variant_id=m[role];
+   else if(spec.kitchenModel==='base-corner'&&spec.kitchenStandard>=4&&['corner-blind','corner-strip-end','corner-strip-edge-end','corner-strip-edge-face'].includes(key))it.body_variant_id=m[role];
    else if(['back','plinth'].includes(role)){
     const previous=target?.items.find(p=>p.item_id===it.item_id);
     if(previous&&!target.metadata.spec.kitchenMaterials?.parts?.[key])it.body_variant_id=previous.body_variant_id;
@@ -204,15 +204,19 @@ export function cornerReturnFields(adapter,corner){
 }
 // The offset is measured from the side wall to the face of the closed return door.
 export function returnFrontFromWall(fields){
- if(fields.handle==='118124')return fields.depth+fields.worktopAllowance-.5;
  const spec=kitchenSpec({...fields,shelves:0,shelfChoices:[]});
- return fields.rearGap+fields.depth+surroundLayout(spec).frontProjection;
+ return kitchenBodyRearGap(fields)+fields.depth+surroundLayout(spec).frontProjection;
 }
-export function fitCornerOpening(fields,blind){
+export function fitCornerOpening(fields,blind,mate){
  const opening=fields.width-blind;
  if(!Number.isFinite(blind)||blind<150||blind>900||opening<300||opening>600)
   throw Error('При ширине корпуса '+fields.width+' мм глухая часть занимает '+blind+' мм, проём двери '+opening+' мм. Для проёма 300–600 мм задайте ширину корпуса от '+Math.ceil(blind+300)+' до '+Math.min(1200,Math.floor(blind+600))+' мм.');
- return {...fields,workshop:{...fields.workshop,blind}};
+ const workshop={...fields.workshop,blind};
+ if(mate){
+  workshop.returnDepth=mate.depth;
+  workshop.returnProjection=returnFrontFromWall(mate)-kitchenBodyRearGap(mate)-mate.depth;
+ }
+ return {...fields,workshop};
 }
 
 function detachedAdapter(adapter,items,selectedId){
@@ -259,9 +263,9 @@ function saveCornerPair(adapter,options,corner,cornerFields,mate,mateFields){
   for(const other of arm?.members??[]){
    if(other.item_id===mate)continue;
    const f=fieldsForGroup(adapter,other.item_id);
-   if(f?.id!=='base-swing'||f.depth!==original.depth||f.worktopAllowance!==original.worktopAllowance)continue;
-   if(f.depth!==mateFields.depth||f.worktopAllowance!==mateFields.worktopAllowance||f.rearGap!==mateFields.rearGap)
-    build(other.item_id,{...f,depth:mateFields.depth,worktopAllowance:mateFields.worktopAllowance,rearGap:mateFields.rearGap},undefined);
+   if(f?.id!=='base-swing'||f.depth!==original.depth||f.worktopDepth!==original.worktopDepth)continue;
+   if(f.depth!==mateFields.depth||f.worktopDepth!==mateFields.worktopDepth||f.rearGap!==mateFields.rearGap)
+    build(other.item_id,{...f,depth:mateFields.depth,worktopDepth:mateFields.worktopDepth,rearGap:mateFields.rearGap},undefined);
   }
  }
  const placed=resizeConnectedLayout(old.get(corner),replacements.get(corner),before,adapter.room,replacements);
@@ -295,25 +299,48 @@ function saveCornerPair(adapter,options,corner,cornerFields,mate,mateFields){
  if(options.projectFixing)adapter.state.kitchenShelfFixing=options.projectFixing;
  adapter.select(draft.selected.item_id);adapter.notify();return selected;
 }
+// Refit a newly snapped pair from its two real bodies before publishing the edit.
+export function refitJoinedCorner(adapter,items,member){
+ const draft=detachedAdapter(adapter,items,items.find(it=>it.assistant_carcass?.group_id===member)?.item_id);
+ const joint=connectedCorner(draft,member);
+ if(!joint)return items;
+ const root=fieldsForGroup(draft,joint.a),mate=fieldsForGroup(draft,joint.b);
+ if(root?.id!=='base-corner'||!mate)return items;
+ const blind=returnFrontFromWall(mate)+WORKSHOP_CORNER.frontReveal;
+ if(root.workshop.blind===blind&&root.workshop.returnDepth===mate.depth&&
+   root.workshop.returnProjection===blind-WORKSHOP_CORNER.frontReveal-kitchenBodyRearGap(mate)-mate.depth)return items;
+ draft.select(items.find(it=>it.assistant_carcass?.group_id===joint.a).item_id);
+ saveCornerPair(draft,{current:selectedCarcass(draft)},joint.a,fitCornerOpening(root,blind,mate),joint.b,mate);
+ return draft.items;
+}
 export function saveKitchen(adapter,options){
  const {current,fields,returnFields,stamp}=options;
- if(!current)return saveOneKitchen(adapter,options);
+ if(!current){
+  if(!isBase(fields.id)||!adapter.items.some(it=>it.assistant_carcass?.spec.kitchenModel==='base-corner'))return saveOneKitchen(adapter,options);
+  const draft=detachedAdapter(adapter,adapter.items,adapter.selected?.item_id);
+  const created=saveOneKitchen(draft,options);
+  adapter.state.items=refitJoinedCorner(draft,draft.items,created);
+  adapter.select(draft.selected.item_id);adapter.notify();return created;
+ }
  if(stamp&&stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте карточку шкафа ещё раз.');
  const id=current.metadata.group_id;
  if(adapter.selected?.assistant_carcass?.group_id!==id)throw Error('Выбран другой шкаф. Откройте его карточку.');
- if(returnFields&&fields.id==='base-corner'){
-  const joined=cornerReturnFields(adapter,id);
-  if(joined.library)throw Error('Размеры библиотечного модуля задаются в его собственной карточке.');
-  const blind=returnFrontFromWall(returnFields)+WORKSHOP_CORNER.frontReveal;
-  return saveCornerPair(adapter,options,id,fitCornerOpening(fields,blind),joined.id,returnFields);
+ if(fields.id==='base-corner'&&(returnFields||fields.swing===current.metadata.spec.front.swing)){
+  const joined=cornerReturnFields(adapter,id),mate=returnFields??(joined.id?joined.fields:null);
+  if(returnFields&&joined.library)throw Error('Размеры библиотечного модуля задаются в его собственной карточке.');
+  if(mate){
+   const blind=returnFrontFromWall(mate)+WORKSHOP_CORNER.frontReveal;
+   return saveCornerPair(adapter,options,id,fitCornerOpening(fields,blind,mate),joined.id,mate);
+  }
  }
  if(isBase(fields.id)&&fields.id!=='base-corner'){
   const prev=fieldsForGroup(adapter,id);
-  if(prev.depth!==fields.depth||prev.worktopAllowance!==fields.worktopAllowance||prev.rearGap!==fields.rearGap||prev.handle!==fields.handle){
+  if(prev.depth!==fields.depth||prev.worktopDepth!==fields.worktopDepth||prev.rearGap!==fields.rearGap||prev.handle!==fields.handle){
    const joint=connectedCorner(adapter,id),root=joint?.b===id?fieldsForGroup(adapter,joint.a):null;
    if(root?.id==='base-corner'){
-    const delta=returnFrontFromWall(fields)-returnFrontFromWall(prev);
-    if(delta)return saveCornerPair(adapter,options,joint.a,fitCornerOpening(root,root.workshop.blind+delta),id,fields);
+    const blind=returnFrontFromWall(fields)+WORKSHOP_CORNER.frontReveal;
+    if(blind!==root.workshop.blind||root.workshop.returnDepth!==fields.depth||prev.handle!==fields.handle)
+     return saveCornerPair(adapter,options,joint.a,fitCornerOpening(root,blind,fields),id,fields);
    }
   }
  }

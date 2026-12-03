@@ -72,7 +72,8 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   }
   const framed=input.blank_front_frame==='Z1';
   if(framed&&(!door||b.thickness!==20.5||b.code!=='0000'||input.blank_edge_pull||input.blank_machining?.length||input.body_variant_id))return 'Для витрины Z1 нужны рамка 20,5 мм и стекло 4 мм.';
-  if(!framed&&b.axis==='front'&&(b.code!=='1111'||b.edgeThickness!==2||b.thickness!==18))return 'Для фасада нужна плита 18 мм и ПВХ 2 мм в круг.';
+  const cornerTrim=key==='corner-strip-edge-end'||key==='corner-strip-edge-face';
+  if(!framed&&b.axis==='front'&&(b.code!=='1111'||b.edgeThickness!==(cornerTrim?1:2)||b.thickness!==18))return 'Для фасада нужна плита 18 мм и ПВХ 2 мм в круг.';
   const machining=machiningError(input);if(machining)return machining;
   const thinBack=b.axis==='back'&&[3,4].includes(b.thickness)&&b.code==='0000';
   let glass=false;

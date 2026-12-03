@@ -1,5 +1,5 @@
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
-import {WORKSHOP_CORNER} from './furniture-core.mjs';
+import {flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
@@ -25,6 +25,8 @@ export function workshopOptions(id,stored={}){
  if(id==='base-corner'){
   o.cornerFinish=stored.cornerFinish??'edge';
   o.edgeDepth=stored.edgeDepth??WORKSHOP_CORNER.edgeDepth;
+  if(stored.returnDepth!=null)o.returnDepth=stored.returnDepth;
+  if(stored.returnProjection!=null)o.returnProjection=stored.returnProjection;
  }
  if(id==='base-drawer-unit')o.drawers=stored.drawers??2;
  if(appliancePenal(id))Object.assign(o,{drawers:stored.drawers??1,microwave:stored.microwave??true,ovenLevel:stored.ovenLevel??640});
@@ -69,9 +71,16 @@ export function workshopDrawerHeights(s){
  const available=Math.floor(top-(gola?30:3)-1.5-gap*(n-1));
  const regular=Math.floor(available/n);return Array.from({length:n},(_,i)=>regular+(i===n-1?available-regular*n:0));
 }
+export function cornerBodyFront(s){
+ return s.workshop.blind-WORKSHOP_CORNER.frontReveal-(s.workshop.returnProjection??s.thickness);
+}
 export function workshopProfiles(s){
  if(!s.workshop||!s.front?.topProfile)return null;
  const id=s.kitchenModel;
+ if(flushCorner(s)){
+  const turn=cornerBodyFront(s),left=s.front.swing==='left';
+  return [{kind:'L',article:'118124',left:left?turn:0,right:left?s.width:s.width-turn,top:s.height,cutTop:s.height,cutBottom:s.height-57}];
+ }
  if(!['base-oven','base-drawer-unit','tall-appliance'].includes(id))return null;
  const top=id==='base-drawer-unit'||decorativeOvenGola(s)?s.height:ovenLevel(s),width=s.width;
  const runs=[{kind:'L',article:'118124',left:0,right:width,top,cutTop:top,cutBottom:top-57}];
@@ -142,7 +151,13 @@ export function workshopBoards(s,add,sides){
    const endStrip=Math.min(50,blindPanel-t);
    add('corner-blind','Глухой щит угла','front',h,blindPanel,t,sign*(w/2-blindPanel/2),0,face,'1111');
    add('corner-filler','Фальшпанель угла (ФП)','front',top-2,filler,t,sign*(w/2-blind+filler/2),2,face,'1111');
-   if(current&&o.cornerFinish==='edge'){
+   if(flushCorner(s)){
+    const turn=cornerBodyFront(s),rear=Math.max(0,turn-(o.returnDepth??510));
+    const faceEnd=blind-WORKSHOP_CORNER.frontReveal+.5;
+    for(const [key,name,start] of [['edge-end','Торцевая стойка у края щита',rear],['edge-face','Лицевая бленда на торец',faceEnd-o.edgeDepth]]){
+     add('corner-strip-'+key,name,'front',top-2,o.edgeDepth,t,sign*(w/2-start-o.edgeDepth/2),2,face+t,'1111');
+    }
+   }else if(current&&o.cornerFinish==='edge'){
     const frontLine=blind-WORKSHOP_CORNER.frontReveal,z=d/2+t+o.edgeDepth/2;
     for(const [key,name,along] of [['edge-body','Корпусная стойка за блендой',frontLine-1.5*t],['edge-end','Торцевая стойка у края щита',t/2],['edge-face','Лицевая бленда на торец',frontLine-t/2]]){
      add('corner-strip-'+key,name,'side',top-2,o.edgeDepth,t,sign*(w/2-along),2,z,'1111');

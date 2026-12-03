@@ -1,3 +1,5 @@
+import {assembledWorktopMember,cornerReturnPlacement,flushCorner} from './furniture-core.mjs';
+import {cornerBodyFront} from './kitchen-workshop.mjs';
 import {drawerPullSetting} from './kitchen-handles.mjs';
 import {isEdgePull,installedEdgePull} from './wardrobe-edge-pulls.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
@@ -29,16 +31,63 @@ function cabinetFrame(item,items){
  const at=localPoint(left,item.rotation),y=key==='bottom'?carrier.elevation_mm:carrier.elevation_mm-s.height+s.thickness;
  return {x:at.x-left.width/2,y,z:at.z+left.depth/2,s};
 }
+// Resolve mating profiles from the installed bodies. Dragging a cabinet away releases the mitre.
+function cornerGolaJoint(g,items){
+ if(!g?.spec.front?.topProfile||!g.spec.kitchenModel?.startsWith('base-'))return null;
+ const carriers=items.filter(it=>it.assistant_carcass?.spec.front?.topProfile&&
+   it.item_id===it.assistant_carcass.group_id+':'+profileCarrier(it.assistant_carcass.spec));
+ const corners=carriers.filter(it=>flushCorner(it.assistant_carcass.spec));
+ if(!corners.length)return null;
+ for(const carrier of corners){
+  const root=carrier.assistant_carcass;
+  const corner=assembledWorktopMember(carrier,items);if(!corner)continue;
+  for(const other of carriers){
+   const mate=other.assistant_carcass;
+   if(root===mate||root.group_id===mate.group_id||g.group_id!==root.group_id&&g.group_id!==mate.group_id)continue;
+   const body=assembledWorktopMember(other,items);
+   if(!body||Math.abs(corner.elevation_mm+corner.height-body.elevation_mm-body.height)>.01)continue;
+   const at=cornerReturnPlacement(corner,body);
+   if(at&&at.rotation===body.rotation&&Math.hypot(at.x-body.x,at.z-body.z)<.6)
+    return {main:g.group_id===root.group_id,left:root.spec.front.swing==='left',bridge:2*root.spec.thickness};
+  }
+ }
+ return null;
+}
+export function cornerFaceStep(item,items){
+ const g=item.assistant_carcass;
+ if(!flushCorner(g?.spec)||!g.spec.front.topProfile)return null;
+ const key=item.item_id.slice(g.group_id.length+1);
+ if(key!=='corner-filler'&&key!=='corner-strip-edge-face')return null;
+ if(!cornerGolaJoint(g,items)?.main)return null;
+ const s=g.spec,turn=cornerBodyFront(s);
+ const end=key==='corner-filler'?s.workshop.blind:s.workshop.blind-20+.5;
+ const cut=turn-(end-item.width);
+ return cut>0&&cut<item.width?{side:s.front.swing,width:cut,height:27}:null;
+}
+export function cornerStepOutline(w,h,step){
+ const a=step.width,b=h-step.height;
+ return step.side==='left'?[[0,0],[w,0],[w,h],[a,h],[a,b],[0,b]]:
+  [[0,0],[w,0],[w,b],[w-a,b],[w-a,h],[0,h]];
+}
 export function panelProfiles(item,items){
  const g=item.assistant_carcass;
  if(!g||item.item_id!==g.group_id+':'+profileCarrier(g.spec))return [];
  const frame=cabinetFrame(item,items);if(!frame)return [];
- const roof=localPoint(item,item.rotation);
+ const roof=localPoint(item,item.rotation),joint=cornerGolaJoint(g,items);
  return physicalProfiles(frame.s).map(run=>{
-  const x=frame.x+run.left-roof.x,span=run.right-run.left,t=frame.s.thickness;
+  const t=frame.s.thickness,main=flushCorner(frame.s)&&run.kind==='L';
+  let x=frame.x+run.left-roof.x,span=run.right-run.left,mitre=null;
   const left=run.leftMargin??(run.left===0?t:t/2),right=run.rightMargin??(run.right===frame.s.width?t:t/2);
-  return {...run,x,y:frame.y+run.top-item.elevation_mm,z:frame.z-roof.z-(run.inset??0),span,
-   mountX:x+left,mountSpan:span-left-right,mountDepth:run.kind==='L'?26.8:26.899};
+  // Brackets stay on their original supports. Only the aluminium crosses the two trim boards.
+  const mountX=main?frame.x-roof.x+t:x+left,mountSpan=main?frame.s.width-2*t:span-left-right;
+  if(joint&&run.kind==='L'&&run.top===frame.s.height){
+   mitre=joint.main===joint.left?'left':'right';
+   const extra=26.8+(joint.main?0:joint.bridge);
+   if(mitre==='left')x-=extra;
+   span=Math.round((span+extra)*1000)/1000;
+  }
+  return {...run,...(main?{leftKey:'left',rightKey:'right'}:{}),mitre,x,y:frame.y+run.top-item.elevation_mm,z:frame.z-roof.z-(run.inset??0),span,
+   mountX,mountSpan,mountDepth:run.kind==='L'?26.8:26.899};
  });
 }
 export function boardProfileCuts(item,items){
@@ -198,7 +247,7 @@ export function nativeDoorHardware(items){
    const host_blank_id=g.spec.kitchenModel==='base-dishwasher'?item.item_id:g.group_id+(run.leftKey?':'+run.leftKey:run.left===0?':left':divider(run.left));
    const joined_panel_id=g.spec.kitchenModel==='base-dishwasher'?item.item_id:g.group_id+(run.rightKey?':'+run.rightKey:run.right===g.spec.width?':right':divider(run.right));
    result.push({name:'Профиль Gola '+run.kind+' · '+run.span+' мм',wardrobe_profile:true,article:run.article,source_file:product.file,source_sha256:product.sha,
-    host_blank_id,joined_panel_id,rotation,span_mm:run.span,position:{...worldPoint({x:p.x+run.x,z:p.z+run.z},rotation),y:item.elevation_mm+run.y},elastic_resize:false});
+    host_blank_id,joined_panel_id,rotation,span_mm:run.span,...(run.mitre?{mitre_end:run.mitre}:{}),position:{...worldPoint({x:p.x+run.x,z:p.z+run.z},rotation),y:item.elevation_mm+run.y},elastic_resize:false});
    result.push({name:'Два уголка крепления профиля Gola '+run.kind+' · AKS 118236',wardrobe_gola_mount:true,article:'118236',source_file:bracket.file,source_sha256:bracket.sha,
     host_blank_id,joined_panel_id,rotation,span_mm:run.mountSpan,position:{...worldPoint({x:p.x+run.mountX,z:p.z+run.z-run.mountDepth},rotation),y:item.elevation_mm+run.y-31},elastic_resize:false});
   }

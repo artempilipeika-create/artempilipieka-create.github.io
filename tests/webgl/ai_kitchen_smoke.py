@@ -510,6 +510,37 @@ def corner_joint(page, projects, pid):
         expect(form).to_be_hidden()
         page.evaluate('()=>MF_PLANNER.bridge.save()')
         Scene.model_validate(projects.projects[pid]['scene'])
+    # Verify both profile cuts and the physical case joint through a saved, reopened arrangement.
+    edit('size')
+    form.locator('[name=width]').fill('1050')
+    form.locator('[name=width]').press('Tab')
+    apply()
+    def verify_gola(main):
+        with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+        payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
+        assert payload['minimum_importer']=='9.9.54'
+        parts=payload['items']
+        assert sorted((p['span_mm'],p['mitre_end']) for p in parts if p.get('wardrobe_profile') and p['article']=='118124')==[(main,'left'),(662.8,'right')]
+        blanks={p.get('blank_item_id'):p['blank'] for p in parts if p.get('blank')}
+        assert 'gola_cuts' not in blanks[ids['corner']+':left']
+        assert blanks[ids['corner']+':right']['gola_cuts'][0]['depth']==27
+        assert blanks[ids['corner']+':corner-filler']['corner_step']=={'side':'left','height':27,'width':82}
+        assert blanks[ids['corner']+':corner-strip-edge-face']['corner_step']['width']==31.5
+    verify_gola(495.3)
+    edit('size')
+    form.locator('[name=returnDepth]').fill('400')
+    form.locator('[name=returnDepth]').press('Tab')
+    apply()
+    def geometry():
+        return sorted((p['item_id'],p['x'],p['z'],p['width'],p['depth']) for p in projects.projects[pid]['scene']['items'])
+    before=geometry()
+    edit('size')
+    form.locator('[name=returnTop]').fill('500')
+    form.locator('[name=returnTop]').press('Tab')
+    apply()
+    assert before==geometry()
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    verify_gola(605.3)
     edit('size')
     expect(form.get_by_label('Примыкание угла',exact=True)).to_have_value('edge')
     form.get_by_label('Примыкание угла',exact=True).select_option('applied')
@@ -539,7 +570,7 @@ def corner_joint(page, projects, pid):
         const get=k=>adapter.items.find(p=>p.item_id===id+':'+k);
         const door=get('door-right'),fp=get('corner-filler'),strip=get('corner-strip-edge-face');
         const axes=nativeDoorHinges(door,adapter.items);
-        return [fp.width,strip.width,axes.length,...axes.map(h=>[h.article,h.host_blank_id,h.joined_panel_id,h.door_side])];
+        return [fp.width,strip.depth,axes.length,...axes.map(h=>[h.article,h.host_blank_id,h.joined_panel_id,h.door_side])];
     }""",ids['corner'])
     assert measured[:3]==[120,18,2] and all(h==['65559',ids['corner']+':corner-filler',ids['corner']+':door-right','right'] for h in measured[3:]),measured
     print('Corner saved, reopened and edited with 120 mm fixed face, 18 mm return and two blind hinges mounted to the false panel.',flush=True)

@@ -8,7 +8,7 @@ import {nativeLiraProfiles} from './wardrobe-lira-native.mjs';
 import {lightingSystems} from './wardrobe-lighting.mjs';
 import {nativeGrip} from './wardrobe-edge-pulls.mjs';
 import {assignCabinetBlocks} from './wardrobe-blocks.mjs';
-import {nativeDoorHardware,boardProfileCuts,horizontalProfileCuts} from './wardrobe-door-hardware.mjs';
+import {nativeDoorHardware,boardProfileCuts,horizontalProfileCuts,cornerFaceStep} from './wardrobe-door-hardware.mjs';
 import {nativeBaskets} from './kitchen-baskets.mjs';
 import {nativeFittings,fittingCatalogue} from './wardrobe-fittings.mjs';
 import {nativeRods} from './wardrobe-rods.mjs';
@@ -31,7 +31,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
    source_default:{width:600,height:700,depth:22},target:{width:it.width+4,height:it.height+4,depth:22},elastic_resize:true,
    position:{x:it.x+delta.x,y:it.elevation_mm-2,z:it.z+delta.z},rotation:it.rotation||0,production_note:it.production_note||''};
  }
- const golaCuts=boardProfileCuts(it,items),shelfCuts=horizontalProfileCuts(it,items);
+ const golaCuts=boardProfileCuts(it,items),shelfCuts=horizontalProfileCuts(it,items),step=cornerFaceStep(it,items);
  const spec=it.assistant_carcass?.spec;
  const cableMarks=spec?.dresser&&it.item_id.endsWith(':back')?dresserCableMarks(spec):[];
  const key=it.item_id.split(':').at(-1);
@@ -60,7 +60,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   return m.label+(article?' · арт. '+article:'')+' · паз '+op.width+' × '+op.depth+' мм · длина '+length+' мм';
  }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка AKS '+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
  blank:{schema:1,length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
- ...(it.blank_machining?.length?{machining:it.blank_machining}:{}),...(it.blank_edge_pull?{edge_grip:nativeGrip(it.blank_edge_pull)}:{}),edge_code:b.code,edge_thickness:b.edgeThickness,finished_dimensions:true,...(shelfCuts.length?{gola_shelf_cuts:shelfCuts}:{}),...(golaCuts.length?{gola_cuts:golaCuts}:{}),
+ ...(it.blank_machining?.length?{machining:it.blank_machining}:{}),...(it.blank_edge_pull?{edge_grip:nativeGrip(it.blank_edge_pull)}:{}),...(step?{corner_step:step}:{}),edge_code:b.code,edge_thickness:b.edgeThickness,finished_dimensions:true,...(shelfCuts.length?{gola_shelf_cuts:shelfCuts}:{}),...(golaCuts.length?{gola_cuts:golaCuts}:{}),
  ...(/:drawer-\d+-spacer-(left|right)$/.test(it.item_id)?{spacer_cuts:installedCuts(it,items)}:{}),cut:cuttingSize(it),edge_elements:[1,3,0,2]}};
 }
 function nativeItems(items,lookup,liraRows=[]){
