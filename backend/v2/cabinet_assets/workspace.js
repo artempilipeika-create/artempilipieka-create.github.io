@@ -1,6 +1,8 @@
 'use strict';
 // Presentation adapters only. Prices, catalogue identity, validation and gates remain server-owned.
-const workspaceErrors={PERMISSION_DENIED:'Недостаточно прав для этого действия.',AUTH_REQUIRED:'Войдите в кабинет. Несохранённые поля остаются на странице.',BAZIS_RUN_REQUIRED:'Итоговый расчёт ещё не подтверждён производством.',BAZIS_CALIBRATION_REQUIRED:'Производственная проверка пока недоступна.',APPROVED_FINAL_REQUIRED:'Нужен согласованный итоговый расчёт.',DRAFT_REQUIRED:'Редактирование этого черновика уже закрыто.',PARENT_REVISION_CONFLICT:'Редакция изменилась. Откройте актуальную версию; ваши поля не сброшены.',EXACT_RELEASED_ITEM_REQUIRED:'Выберите точный материал из закреплённого каталога.',CATALOGUE_NOT_PUBLISHED:'Каталог пока не опубликован. Попробуйте позже.',TEMPLATE_OR_SHEET_MISMATCH:'Лист или заголовки не совпали с шаблоном. Проверьте настройки импорта.',INVALID_OR_UNSAFE_XLSX:'Не удалось прочитать XLSX. Проверьте формат файла.',STAFF_NOT_FOUND:'Сотрудник не найден.',SUBMITTED_REQUIRED:'В проверку можно взять только отправленный заказ.'};
+const workspaceErrors={PERMISSION_DENIED:'Недостаточно прав для этого действия.',AUTH_REQUIRED:'Войдите в кабинет. Несохранённые поля остаются на странице.',BAZIS_RUN_REQUIRED:'Итоговый расчёт ещё не подтверждён производством.',BAZIS_CALIBRATION_REQUIRED:'Производственная проверка пока недоступна.',APPROVED_FINAL_REQUIRED:'Нужен согласованный итоговый расчёт.',DRAFT_REQUIRED:'Редактирование этого черновика уже закрыто.',PARENT_REVISION_CONFLICT:'Редакция изменилась. Откройте актуальную версию; ваши поля не сброшены.',EXACT_RELEASED_ITEM_REQUIRED:'Выберите точный материал из закреплённого каталога.',CATALOGUE_NOT_PUBLISHED:'Каталог пока не опубликован. Попробуйте позже.',TEMPLATE_OR_SHEET_MISMATCH:'Лист или заголовки не совпали с шаблоном. Проверьте настройки импорта.',INVALID_OR_UNSAFE_XLSX:'Не удалось прочитать XLSX. Проверьте формат файла.',STAFF_NOT_FOUND:'Сотрудник не найден.',SUBMITTED_REQUIRED:'В проверку можно взять только отправленный заказ.',
+ CUSTOMER_NOT_FOUND:'Учётная запись недоступна. Обновите список пользователей.',
+ CUSTOMER_EMAIL_IN_USE:'Этот email уже используется другой учётной записью. Освободите адрес перед восстановлением.'};
 let registrationMode=location.pathname.startsWith('/register');
 function authMode(){$('auth-submit').textContent=registrationMode?'Создать аккаунт':'Войти';$('form-title').textContent=registrationMode?'Регистрация':'Войти в кабинет';$('register').textContent=registrationMode?'У меня есть аккаунт':'Зарегистрироваться';$('password').autocomplete=registrationMode?'new-password':'current-password';$('password').minLength=registrationMode?12:1;$('password-hint').textContent=registrationMode?'После регистрации мы отправим на email письмо со ссылкой подтверждения. Пароль — от 12 символов.':'Вход доступен только после подтверждения email.';}
 function link(text,href,cls){const a=node('a',text,cls);a.href=href;return a;}
@@ -337,21 +339,36 @@ async function staffHome(){
  if(currentUser.roles.includes('client')||currentUser.roles.includes('service_agent')){heading('Доступ ограничен');content.append(node('p','Рабочий кабинет доступен сотрудникам с соответствующими правами.','notice'),link('Мои заказы','/account','button'));return;}
  heading('Рабочий кабинет','Показываются только заказы, доступные по вашим текущим правам.');const tabs=node('div',undefined,'staff-tabs');tabs.append(button('Очередь заказов',staffQueue,true));if(currentUser.roles.includes('admin'))tabs.append(button('Пользователи',customerList,true),button('Сотрудники',staffList,true),button('Журнал действий',auditList,true),button('Каталог',catalogueView,true),button('Тарифы и профили',financialView,true));if(currentUser.capabilities.draft_create&&currentUser.roles.some(r=>['admin','manager'].includes(r)))tabs.append(link('Конструктор · производство','/constructor.html','button secondary'));content.append(tabs);const area=node('div');area.id='staff-content';content.append(area);await staffQueue();
 }
-async function customerList(query='', before=''){
+async function customerList(query='', before='', archived=false){
  const params=new URLSearchParams({q:query});
  if(before)params.set('before',before);
+ if(archived)params.set('archived','true');
  const page=await api('/admin/customers?'+params),area=$('staff-content');
  if(!before){
   const search=node('form',undefined,'actions'),[label,input]=field('Поиск по email','q','search',query);
   search.append(label,node('button','Найти'));search.onsubmit=event=>{
-   event.preventDefault();run(()=>customerList(input.value.trim()));
+   event.preventDefault();run(()=>customerList(input.value.trim(),'',archived));
   };
   const rows=node('div');rows.id='customer-access-rows';
-  area.replaceChildren(node('h2','Пользователи'),search,rows);
+  const switchList=button(archived?'К списку пользователей':'Корзина',()=>customerList(query,'',!archived),true);
+  area.replaceChildren(node('h2',archived?'Корзина пользователей':'Пользователи'),search,switchList,rows);
  }
  const rows=$('customer-access-rows');
- if(!page.items.length&&!before)rows.append(node('p','Пользователи не найдены.','empty'));
+ if(!page.items.length&&!before)rows.append(node('p',archived&&!query?'Корзина пуста.':'Пользователи не найдены.','empty'));
  for(const user of page.items){
+  const customerUrl='/admin/customers/'+user.user_id;
+  if(archived){
+   const card=node('article',undefined,'order');
+   card.append(node('h3',user.email),node('p','В корзине с '+date(user.archived_at),'meta'),
+    button('Восстановить',async()=>{
+     if(!await confirmAction('Восстановить пользователя?',user.email+' вернётся в список с прежними правами.'))return;
+     await api(customerUrl+'/restore','POST',{});
+     await customerList(query,'',true);
+     message('Пользователь восстановлен.');
+    },true));
+   rows.append(card);
+   continue;
+  }
   const form=node('form',undefined,'order');
   const controls=node('div',undefined,'actions customer-access-flags');
   const checkbox=(title,checked)=>{
@@ -360,20 +377,25 @@ async function customerList(query='', before=''){
   };
   const constructor=checkbox('3D-конструктор',user.constructor);
   const bazis=checkbox('Экспорт БАЗИС',user.bazis_export);
-  controls.append(node('button','Сохранить доступ'));
+  controls.append(node('button','Сохранить доступ'),button('Удалить',async()=>{
+   if(!await confirmAction('Переместить пользователя в корзину?',user.email+' потеряет доступ к кабинету. Учётную запись можно восстановить.'))return;
+   await api(customerUrl,'DELETE');
+   await customerList(query);
+   message('Пользователь перемещён в корзину.');
+  },true));
   form.append(node('h3',user.email),node('p',
    (user.email_verified?'Почта подтверждена':'Ожидает подтверждения почты')+
    (user.account_status==='active'?'':' · Доступ к аккаунту ограничен'),'meta'),controls);
   form.onsubmit=event=>{
    event.preventDefault();run(async()=>{
-    await api('/admin/customers/'+user.user_id+'/access','PUT',{constructor:constructor.checked,bazis_export:bazis.checked});
+    await api(customerUrl+'/access','PUT',{constructor:constructor.checked,bazis_export:bazis.checked});
     message('Доступ сохранён.');
    });
   };
   rows.append(form);
  }
  if(page.next){
-  const more=button('Показать ещё',async()=>{await customerList(query,page.next);more.remove();},true);
+  const more=button('Показать ещё',async()=>{await customerList(query,page.next,archived);more.remove();},true);
   rows.append(more);
  }
 }

@@ -105,7 +105,8 @@ def identity(conn, request):
     if not token or len(token) > 256:
         error(401, 'AUTH_REQUIRED')
     row = conn.execute('''SELECT u.*, s.session_id FROM mf_sessions s JOIN mf_users u USING(user_id)
-        WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at>now()''',(digest(token),)).fetchone()
+        WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at>now()
+        AND u.archived_at IS NULL''',(digest(token),)).fetchone()
     if not row or row['account_status'] == 'disabled':
         error(401,'AUTH_REQUIRED')
     row['roles'] = {r['role'] for r in conn.execute('SELECT role FROM mf_user_roles WHERE user_id=%s',(row['user_id'],))}

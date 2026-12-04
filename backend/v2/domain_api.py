@@ -64,6 +64,14 @@ def staff_target(conn,user_id):
     return row, roles
 
 
+def customer_target(conn, user_id):
+    row = conn.execute('SELECT archived_at FROM mf_users WHERE user_id=%s FOR UPDATE', (user_id,)).fetchone()
+    roles = {r['role'] for r in conn.execute('SELECT role FROM mf_user_roles WHERE user_id=%s', (user_id,))}
+    if not row or roles != {'client'}:
+        error(404, 'CUSTOMER_NOT_FOUND')
+    return row
+
+
 def projection(conn,user,order):
     # Allow-list only: never forward revision.content, arbitrary JSON, manifest or legacy payload.
     result = {key:order[key] for key in ('order_id','workflow_status','optimistic_lock_version','created_at')}
@@ -205,10 +213,11 @@ def router(settings, policy):
             return {'items':conn.execute('SELECT * FROM mf_manager_assignments WHERE order_id=%s ORDER BY created_at,assignment_id',(order_id,)).fetchall()}
 
     @api.get('/admin/customers')
-    def customers(request: Request, q: str = Query(default='', max_length=254), before: UUID | None = None):
+    def customers(request: Request, q: str = Query(default='', max_length=254), before: UUID | None = None,
+                  archived: bool = False):
         with transaction(settings) as conn:
             admin(conn, request, 'users.roles.write')
-            rows = conn.execute('''SELECT u.user_id,u.email,u.account_status,
+            rows = conn.execute('''SELECT u.user_id,u.email,u.account_status,u.archived_at,
                     u.email_verified_at IS NOT NULL AS email_verified,
                     %s=ANY(access.permissions) AS constructor,
                     %s=ANY(access.permissions) AS bazis_export
@@ -219,21 +228,18 @@ def router(settings, policy):
                         AND permission IN (%s,%s) AND revoked_at IS NULL
                         AND (expires_at IS NULL OR expires_at>now())
                 ) access
-                WHERE strpos(lower(u.email),lower(%s))>0
+                WHERE strpos(lower(u.email),lower(%s))>0 AND (u.archived_at IS NOT NULL)=%s
                     AND (%s::uuid IS NULL OR (u.created_at,u.user_id) <
                         (SELECT created_at,user_id FROM mf_users WHERE user_id=%s))
                 ORDER BY u.created_at DESC,u.user_id DESC LIMIT 51''',
-                (DESIGN, BAZIS_EXPORT, DESIGN, BAZIS_EXPORT, q.strip(), before, before)).fetchall()
+                (DESIGN, BAZIS_EXPORT, DESIGN, BAZIS_EXPORT, q.strip(), archived, before, before)).fetchall()
             return {'items': rows[:50], 'next': rows[49]['user_id'] if len(rows) == 51 else None}
 
     @api.put('/admin/customers/{user_id}/access')
     def customer_access(user_id: UUID, body: CustomerAccess, request: Request):
         with transaction(settings) as conn:
             user = admin(conn, request, 'users.roles.write')
-            target = conn.execute('SELECT user_id FROM mf_users WHERE user_id=%s FOR UPDATE',
-                                  (user_id,)).fetchone()
-            roles = {r['role'] for r in conn.execute('SELECT role FROM mf_user_roles WHERE user_id=%s', (user_id,))}
-            if not target or roles != {'client'}:
+            if customer_target(conn, user_id)['archived_at']:
                 error(404, 'CUSTOMER_NOT_FOUND')
             current = customer_grants(conn, user_id)
             for permission, enabled in ((DESIGN, body.constructor), (BAZIS_EXPORT, body.bazis_export)):
@@ -249,6 +255,36 @@ def router(settings, policy):
                              action='customer.access.granted' if enabled else 'customer.access.revoked',
                              object_type='user', object_id=user_id, reason=permission)
             return body.model_dump()
+
+    @api.delete('/admin/customers/{user_id}', status_code=204)
+    def archive_customer(user_id: UUID, request: Request):
+        with transaction(settings) as conn:
+            user = admin(conn, request, 'users.roles.write')
+            if customer_target(conn, user_id)['archived_at'] is not None:
+                return Response(status_code=204)
+            conn.execute('UPDATE mf_users SET archived_at=now(),updated_at=now() WHERE user_id=%s', (user_id,))
+            conn.execute('UPDATE mf_sessions SET revoked_at=now() WHERE user_id=%s AND revoked_at IS NULL', (user_id,))
+            conn.execute('''UPDATE mf_email_verifications SET revoked_at=now()
+                WHERE user_id=%s AND revoked_at IS NULL AND consumed_at IS NULL''', (user_id,))
+            record_event(conn, settings, actor=user['user_id'], action='customer.archived',
+                         object_type='user', object_id=user_id, reason='Moved customer to trash')
+        return Response(status_code=204)
+
+    @api.post('/admin/customers/{user_id}/restore', status_code=204)
+    def restore_customer(user_id: UUID, request: Request):
+        try:
+            with transaction(settings) as conn:
+                user = admin(conn, request, 'users.roles.write')
+                if customer_target(conn, user_id)['archived_at'] is None:
+                    return Response(status_code=204)
+                conn.execute('UPDATE mf_users SET archived_at=NULL,updated_at=now() WHERE user_id=%s', (user_id,))
+                record_event(conn, settings, actor=user['user_id'], action='customer.restored',
+                             object_type='user', object_id=user_id, reason='Restored customer from trash')
+        except UniqueViolation as exc:
+            if exc.diag.constraint_name != 'mf_users_email_unique':
+                raise
+            error(409, 'CUSTOMER_EMAIL_IN_USE')
+        return Response(status_code=204)
 
     @api.post('/admin/staff',status_code=201)
     def create_staff(body: Staff, request: Request):

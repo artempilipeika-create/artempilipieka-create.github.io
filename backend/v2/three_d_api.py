@@ -1302,7 +1302,9 @@ def router(settings):
         with transaction(settings) as conn:
             row=conn.execute('''SELECT p.name,p.scene,p.version,p.updated_at FROM mf_3d_project_shares s
                 JOIN mf_3d_projects p ON p.project_id=s.project_id
-                WHERE s.token_hash=%s AND s.revoked_at IS NULL AND p.archived_at IS NULL''',(digest,)).fetchone()
+                JOIN mf_users u ON u.user_id=p.owner_user_id
+                WHERE s.token_hash=%s AND s.revoked_at IS NULL
+                    AND p.archived_at IS NULL AND u.archived_at IS NULL''',(digest,)).fetchone()
             if not row: error(404,'PROJECT_3D_SHARE_NOT_FOUND')
             return {'name':row['name'],'scene':row['scene'],'version':row['version'],'updated_at':row['updated_at'],'read_only':True}
 

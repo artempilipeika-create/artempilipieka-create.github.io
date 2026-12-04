@@ -84,7 +84,8 @@ def run_if_requested(settings):
         if not email.endswith('@example.invalid') or len(password)<32: raise ValueError('Explicit synthetic operator credentials required')
         policy=WebPolicy.from_env()
         with connect(settings) as conn:
-            exists=conn.execute('SELECT user_id,account_status,email_verified_at FROM mf_users WHERE email=%s',(email,)).fetchone()
+            exists=conn.execute('''SELECT user_id,account_status,email_verified_at FROM mf_users
+                WHERE email=%s AND archived_at IS NULL''',(email,)).fetchone()
         if exists:
             if exists['account_status']!='active' or not exists['email_verified_at']: raise ValueError('Operator not reusable')
             print('MF_STAGE03_OPERATOR_READY',flush=True);return
@@ -101,7 +102,8 @@ def run_if_requested(settings):
         email=os.environ.get('MF_STAGE03_OPERATOR_EMAIL','')
         if not email.endswith('@example.invalid'): raise ValueError('Explicit synthetic operator identity required')
         with transaction(settings) as conn:
-            u=conn.execute('SELECT user_id FROM mf_users WHERE email=%s FOR UPDATE',(email,)).fetchone()
+            u=conn.execute('SELECT user_id FROM mf_users WHERE email=%s AND archived_at IS NULL FOR UPDATE',
+                           (email,)).fetchone()
             if not u: raise ValueError('Operator not found')
             uid=u['user_id']
             conn.execute("UPDATE mf_users SET account_status='disabled',password_hash='disabled-stage03-operator' WHERE user_id=%s",(uid,))

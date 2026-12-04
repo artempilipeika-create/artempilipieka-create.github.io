@@ -83,7 +83,8 @@ def router(settings, policy):
     def login(body: LoginCredentials, request: Request, response: Response):
         throttle_auth(settings,policy,request)
         with transaction(settings) as conn:
-            user = conn.execute('SELECT * FROM mf_users WHERE lower(email)=%s FOR UPDATE',(body.email,)).fetchone()
+            user = conn.execute('SELECT * FROM mf_users WHERE lower(email)=%s AND archived_at IS NULL FOR UPDATE',
+                                (body.email,)).fetchone()
             encoded = user['password_hash'] if user else password_hash('dummy-login-value')
             valid = password_valid(body.password,encoded)
             if not user or not valid:
@@ -128,7 +129,7 @@ def router(settings, policy):
         with transaction(settings) as conn:
             user = identity(conn,request)
             user = conn.execute('SELECT * FROM mf_users WHERE user_id=%s FOR UPDATE',(user['user_id'],)).fetchone()
-            if user['account_status'] != 'active':
+            if user['archived_at'] or user['account_status'] != 'active':
                 error(403,'ACCOUNT_BLOCKED')
             delivery_id = queue_verification(conn,settings,policy,user,network_bucket(request))
         try:
@@ -142,7 +143,8 @@ def router(settings, policy):
         throttle_auth(settings,policy,request)
         delivery_id = None
         with transaction(settings) as conn:
-            user = conn.execute('SELECT * FROM mf_users WHERE lower(email)=%s FOR UPDATE',(body.email,)).fetchone()
+            user = conn.execute('SELECT * FROM mf_users WHERE lower(email)=%s AND archived_at IS NULL FOR UPDATE',
+                                (body.email,)).fetchone()
             if user and user['account_status'] == 'active' and not user['email_verified_at']:
                 roles = {r['role'] for r in conn.execute('SELECT role FROM mf_user_roles WHERE user_id=%s',(user['user_id'],))}
                 if roles == {'client'}:
@@ -168,7 +170,7 @@ def router(settings, policy):
             with transaction(settings) as conn:
                 user = identity(conn,request)
                 user = conn.execute('SELECT * FROM mf_users WHERE user_id=%s FOR UPDATE',(user['user_id'],)).fetchone()
-                if user['account_status']!='active' or not password_valid(body.password,user['password_hash']):
+                if user['archived_at'] or user['account_status']!='active' or not password_valid(body.password,user['password_hash']):
                     error(403,'REAUTH_REQUIRED')
                 if user['email'] == body.email:
                     error(409,'EMAIL_UNCHANGED')

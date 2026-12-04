@@ -222,7 +222,7 @@ def confirm(conn, settings, token):
         WHERE token_hash=%s AND user_id=%s AND email=%s AND email_version=%s AND purpose='verify_email'
         AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>now() RETURNING verification_id''',
         (digest(token),user['user_id'],user['email'],user['email_version'])).fetchone()
-    if not row or user['account_status'] != 'active':
+    if not row or user['archived_at'] or user['account_status'] != 'active':
         error(400,'TOKEN_INVALID')
     conn.execute("UPDATE mf_users SET email_verified_at=now(),verification_migration_state='verified',updated_at=now() WHERE user_id=%s",(user['user_id'],))
     conn.execute('''UPDATE mf_email_verifications SET revoked_at=now() WHERE user_id=%s

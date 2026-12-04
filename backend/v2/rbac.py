@@ -9,7 +9,8 @@ ADMIN_ONLY = {'users.staff.create','users.roles.write','roles.write','orders.ass
 def allowed(conn, user_id, permission, *, order_id=None, job_id=None, file_kind=None):
     if '*' in permission:
         return False
-    user = conn.execute('SELECT account_status FROM mf_users WHERE user_id=%s',(user_id,)).fetchone()
+    user = conn.execute('SELECT account_status FROM mf_users WHERE user_id=%s AND archived_at IS NULL',
+                        (user_id,)).fetchone()
     if not user or user['account_status'] == 'disabled':
         return False
     roles = {r['role'] for r in conn.execute('SELECT role FROM mf_user_roles WHERE user_id=%s',(user_id,))}
