@@ -84,6 +84,10 @@ export class StateAdapter{
       ['body_height','base_height','worktop_thickness'].some(k=>it[k]!=null&&!Number.isInteger(it[k]))||
       (it.body_height!=null&&it.body_height!==h.body_height))return 'Проверьте высоту корпуса, основания и столешницы';
     const kitchen=kitchenSettings(it);
+    if(kitchen&&it.kitchenOffsets){
+      const legs=globalThis.MF_FURNITURE_CORE.kitchenLegs(it),z=legs?.map(p=>p.position.z);
+      if(z?.length&&(Math.abs(z[1]-z[0])<60||z[1]<z[0]||it.depth/2-z[1]<48))return 'Отступ цоколя выводит опору за корпус или сводит два ряда опор. Укажите другой размер.';
+    }
     if(kitchen&&it.kitchenOffsets&&(kitchen.rearServiceGapMm<0||kitchen.rearServiceGapMm>300))return 'Проверьте глубину корпуса и столешницы для выбранного отступа фасада.';
     if(kitchen&&it.base==='wall')return 'Нижний модуль устанавливается на ножки; выберите их высоту в параметрах кухонного ряда';
     if(kitchen&&(![80,100,150].includes(kitchen.legHeightMm)||!Number.isInteger(kitchen.rearServiceGapMm*2)||(it.rearServiceGapMm!=null&&it.rearServiceGapMm!==kitchen.rearServiceGapMm)||

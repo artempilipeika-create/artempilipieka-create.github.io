@@ -403,7 +403,7 @@
     if(s?.kitchenModel==='base-corner'&&s.kitchenStandard>=4){
       const onEdge=s.workshop.cornerFinish==='edge';
       return {side:s.front.swing,front_extension_mm:s.thickness,filler_width_mm:WORKSHOP_CORNER.fillerWidth,
-        front_reveal_mm:cornerReveal(s),side_clearance_mm:handleCorner(s)?50-FACADE_GAP_MM:onEdge&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness,
+        front_reveal_mm:cornerReveal(s),side_clearance_mm:handleCorner(s)?cornerReveal(s):onEdge&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness,
         joint_finish:onEdge?'edge':'applied'};
     }
     if(s?.kitchenModel==='base-corner')return {

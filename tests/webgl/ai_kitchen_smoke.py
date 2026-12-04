@@ -600,6 +600,10 @@ def corner_joint(page, projects, pid):
         return [fp.width,strip.depth,axes.length,...axes.map(h=>[h.article,h.host_blank_id,h.joined_panel_id,h.door_side])];
     }""",ids['corner'])
     assert measured[:3]==[120,18,2] and all(h==['65559',ids['corner']+':corner-filler',ids['corner']+':door-right','right'] for h in measured[3:]),measured
+    # Restore the hand whose neighbour is on this wall before testing an installed L-shaped joint.
+    edit('size')
+    form.get_by_label('Открывание',exact=True).select_option('left')
+    apply()
     # Apply project defaults through the same dialog an operator uses, then reopen the saved scene.
     page.locator('#kitchen-row-open').click()
     row=page.get_by_role('dialog',name='Собрать кухню',exact=True)

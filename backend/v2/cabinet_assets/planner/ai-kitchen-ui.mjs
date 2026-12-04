@@ -11,7 +11,7 @@ import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,saveKitchen,cornerReturnFields,returnFrontFromWall,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,saveKitchen,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';

@@ -161,7 +161,7 @@ export function workshopBoards(s,add,sides){
    add('corner-blind','Глухой щит угла','front',h,blindPanel,t,sign*(w/2-blindPanel/2),0,face,'1111');
    add('corner-filler','Фальшпанель угла (ФП)','front',top-2,filler,t,sign*(w/2-blind+filler/2),2,face,'1111');
    if(handleCorner(s)){
-    const frontLine=blind-cornerReveal(s),length=50-1.5;
+    const length=cornerReveal(s),frontLine=blind-length;
     // The outer face is coplanar with the closed fronts on the return.
     add('corner-strip-edge-face','Лицевая бленда 50 × 50','side',top-2,length,t,
       sign*(w/2-frontLine+t/2),2,d/2+t+length/2,'1111');

@@ -15,7 +15,7 @@ from .domain_api import require,create_draft
 from .events import record_event
 from . import catalogue
 from .constructor_access import require_design
-from .three_d_document import render as render_spec
+from .three_d_document import D1, D2, DRAWERS, render as render_spec
 from .sales_album import render as render_sales, image_bytes as sales_image
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
 from . import wardrobe_estimate, wardrobe_estimate_api
@@ -213,8 +213,14 @@ class FurnitureItem(StrictModel):
             if self.module_type!='base_cabinet' or kind!=o.kind:raise ValueError('Выберите исходный нижний модуль с этим наполнением.')
             if o.pull and (version.get('execution')=='gola' or version.get('opening')=='push' or DOOR_HARDWARE[o.pull]['length']>self.width-3):
                 raise ValueError('Ручка должна помещаться на фасаде с открыванием за ручку.')
-        if self.kitchenBackMount and (self.module_type!='base_cabinet' or not self.bazis_sha256 or self.kitchenFilling):
-            raise ValueError('Исполнение ХДФ доступно для нижнего корпуса с задней стенкой.')
+        if self.kitchenBackMount:
+            donor={'bazis_id':self.bazis_id,'bazis_sha256':self.bazis_sha256}
+            variant=gola_variant(donor) or corner_variant(donor)
+            has_back=(self.bazis_id in D1 or self.bazis_id in D2 or self.bazis_id in DRAWERS or
+                      cargo_variant(donor) or dryer_variant(donor) or drawer_variant(donor) or
+                      variant and variant.get('purpose')!='sink')
+            if self.module_type!='base_cabinet' or not self.bazis_sha256 or self.kitchenFilling or not has_back:
+                raise ValueError('Исполнение ХДФ доступно для нижнего корпуса с задней стенкой.')
         if b:=(self.kitchenFilling.backMount if self.kitchenFilling else self.kitchenBackMount):
             if b.layout not in (('sides','perimeter') if b.kind=='groove' else ('left','both','right')) or b.depth>=18 or b.width<3 or (b.offset or 0)+b.width>=self.depth or (b.kind=='groove' and b.offset is None) or (b.kind=='rabbet' and b.offset) or (b.layout=='perimeter' and b.offset+b.width>=80):
                 raise ValueError('Проверьте посадку задней стенки нижнего модуля.')
