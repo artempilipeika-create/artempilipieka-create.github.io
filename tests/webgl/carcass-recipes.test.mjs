@@ -37,7 +37,7 @@ test('base and sink retain full-width bottom; wall panels fit between full-heigh
   assert.equal(part('left').height,recipe==='wall'?720:702);
   assert.equal(part('left').elevation_mm,recipe==='wall'?0:18);
   if(recipe==='base'){assert.equal(part('rail-front').depth,80);assert.equal(part('rail-front').height,18);}
-  if(recipe==='sink'){assert.equal(b.items.length,6);assert.equal(part('rail-front').height,80);assert.equal(part('rail-rear-lower').elevation_mm,18);assert.ok(b.items.every(i=>i.blank_edge_code==='0000'));}
+  if(recipe==='sink'){assert.equal(b.items.length,6);assert.equal(part('rail-front').height,80);assert.equal(part('rail-rear-lower').elevation_mm,18);assert.ok(b.items.every(i=>i.blank_edge_code==='1111'));}
  }
  const cap=buildCarcass({recipe:'cap'});assert.equal(cap.parts.find(p=>p.key==='top').item.width,600);
  assert.equal(cap.parts.find(p=>p.key==='top').item.blank_edge_code,'1111');

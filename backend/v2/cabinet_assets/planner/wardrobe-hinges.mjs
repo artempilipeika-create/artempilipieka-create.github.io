@@ -109,6 +109,27 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  error.hingeConflict={side,section,y:zero+ideal[index],index};throw error;
 }
 
+function blindHingeAxes(door,host,items,fit,side,x,z,count,offset){
+ const ideal=hingeAxes(door.height,count,offset),sign=side==='left'?1:-1;
+ // Native +Z points into the cabinet after installation. Keep clearance to the
+ // whole fitting, including the cup flange, in either handed installation.
+ const [min,max]=fit.boundsMm,clearance=3;
+ const x1=x-sign*min[0],x2=x-sign*max[0],below=side==='left'?-min[1]:max[1],above=side==='left'?max[1]:-min[1];
+ const zero=door.elevation_mm,blocked=[],prefix=door.assistant_carcass.group_id+':';
+ for(const part of items){
+  if(!part.item_id.startsWith(prefix)||! /^(?:bottom$|top$|rail-|shelf-)/.test(part.item_id.slice(prefix.length)))continue;
+  const at=localPoint(part,door.rotation);
+  if(at.x+part.width/2<=Math.min(x1,x2)-clearance||at.x-part.width/2>=Math.max(x1,x2)+clearance||
+     at.z+part.depth/2<=z-max[2]-clearance||at.z-part.depth/2>=z-min[2]+clearance)continue;
+  blocked.push([part.elevation_mm-zero-above-clearance,part.elevation_mm+part.height-zero+below+clearance]);
+ }
+ const low=Math.max(below,host.elevation_mm-zero+below);
+ const high=Math.min(ideal.at(-1),host.elevation_mm+host.height-zero-above);
+ const axes=fitAxes(ideal,low,high,blocked,[]);
+ if(!axes)throw Error('Для фальшпетель не хватает места между царгами и полками. Проверьте высоту углового шкафа.');
+ return axes;
+}
+
 export function doorHinges(door,items){
  if(door.blank_axis!=='front')return [];
  const group=door.assistant_carcass,front=group?.spec?.front;
@@ -137,9 +158,7 @@ export function doorHinges(door,items){
   if(Math.abs(leaf.z-door.depth/2-z)>.05||Math.abs(plateX-panel.x)>host.width/2-2)throw Error('Проверьте положение ответной планки на ФП.');
   const {count}=hingeLoad(door.width,door.height,front.massKg);
   const offset=Math.min(spec.front.offset??90,Math.floor((door.height-64)/2));
-  const shelves=items.filter(p=>p.item_id.startsWith(group.group_id+':shelf-')&&localPoint(p,angle).z+p.depth/2>=z-65)
-   .map(p=>[p.elevation_mm-door.elevation_mm,p.elevation_mm+p.height-door.elevation_mm]);
-  return hingeAxes(door.height,count,offset,shelves).map(y=>({name:'Фальшпетля '+fit.label+' · '+fit.article,article:fit.article,blind_hinge:true,
+  return blindHingeAxes(door,host,items,fit,side,x,z,count,offset).map(y=>({name:'Фальшпетля '+fit.label+' · '+fit.article,article:fit.article,blind_hinge:true,
    source_file:fit.file,source_sha256:fit.sha,door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,
    rotation:angle,position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false}));
  }

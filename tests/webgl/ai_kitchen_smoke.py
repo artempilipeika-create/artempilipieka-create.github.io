@@ -569,6 +569,18 @@ def corner_joint(page, projects, pid):
     edit('size')
     expect(form.get_by_label('Примыкание угла',exact=True)).to_have_value('applied')
     expect(form.get_by_label('Наполнение угла',exact=True)).to_have_value('sink')
+    form.get_by_role('button',name='Закрыть',exact=True).click()
+    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
+    assert payload['minimum_importer']=='9.9.56'
+    parts=payload['items']
+    boards={p['blank_item_id']:p for p in parts if p.get('blank') and p['blank_item_id'].startswith(ids['corner']+':')}
+    assert all(p['blank']['edge_code']=='1111' for p in boards.values())
+    assert any(p['blank'].get('gola_cuts') and p['blank'].get('full_perimeter') for p in boards.values())
+    front_rail=boards[ids['corner']+':rail-front']
+    axes=sorted(p['position']['y'] for p in parts if p.get('blind_hinge') and p['host_blank_id']==ids['corner']+':corner-filler')
+    assert len(axes)==2 and front_rail['position']['y']-axes[-1]>=33.3-1e-6
+    edit('size')
     form.get_by_label('Примыкание угла',exact=True).select_option('edge')
     form.get_by_label('Открывание',exact=True).select_option('right')
     form.get_by_label('Наполнение угла',exact=True).select_option('shelf')

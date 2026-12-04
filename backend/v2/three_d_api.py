@@ -114,6 +114,10 @@ class NativeZ1Hinge(StrictModel):
     plate: Literal['175H3100','173H7100']='175H3100'
 
 
+def sink_board(recipe, thickness, frame, shelf):
+    return recipe == 'sink' and (thickness or 0) >= 10 and not frame and (not shelf or shelf.startswith('board/'))
+
+
 class FurnitureItem(StrictModel):
     item_id: str=Field(min_length=1,max_length=80)
     module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
@@ -259,6 +263,8 @@ class FurnitureItem(StrictModel):
                     raise ValueError('Положение паза подсветки должно совпадать с анкетой шкафа.')
         grip=self.blank_edge_pull
         required_edges=set()
+        if self.module_type=='blank' and group and sink_board(group.spec.recipe, self.blank_thickness_mm, self.blank_front_frame, self.blank_shelf):
+            self.blank_edge_code='1111'
         if self.module_type=='blank' and self.blank_edge_code is not None:
             if self.blank_axis=='horizontal' and self.blank_binding:
                 holder = self.blank_shelf or self.blank_binding.mounting
@@ -912,10 +918,16 @@ def normalized_project_scene(scene):
     items = scene.get('items') or []
     kept = []
     selected_group = None
+    updated_edges = False
     for item in items:
         group = item.get('assistant_carcass') or {}
         group_id = group.get('group_id')
-        model = (group.get('spec') or {}).get('kitchenModel')
+        spec = group.get('spec') or {}
+        model = spec.get('kitchenModel')
+        if (item.get('module_type') == 'blank' and item.get('blank_edge_code') != '1111'
+                and sink_board(spec.get('recipe'), item.get('blank_thickness_mm'), item.get('blank_front_frame'), item.get('blank_shelf'))):
+            item = {**item, 'blank_edge_code': '1111'}
+            updated_edges = True
         if (group_id and model in ('base-corner', 'wall-corner')
                 and item.get('module_type') == 'blank' and item.get('blank_axis') == 'back'
                 and item.get('item_id') in (group_id + ':corner-batten-lower', group_id + ':corner-batten-upper')):
@@ -923,7 +935,7 @@ def normalized_project_scene(scene):
                 selected_group = group_id
         else:
             kept.append(item)
-    if len(kept) == len(items):
+    if len(kept) == len(items) and not updated_edges:
         return scene
     clean = {**scene, 'items': kept}
     if selected_group:

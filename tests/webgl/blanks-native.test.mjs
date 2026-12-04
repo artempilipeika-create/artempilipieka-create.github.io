@@ -28,6 +28,22 @@ function setup(code){
  vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
  return {c,obj,panel,frame};
 }
+test('BAZIS bands both returns of a sink false-panel step and the rounded Gola cut on the sink side',()=>{
+ for(const hand of ['left','right'])for(const kind of ['step','gola']){
+  const stepped=kind==='step',part=stepped?'corner-filler':hand,{c,obj,panel}=setup('1111');
+  panel.Contour.AddArc3=function(...points){this.lines.push(points);};
+  const item=blankItem({item_id:'sink:'+part,length:688,partWidth:stepped?120:510,axis:stepped?'front':'side',edges:'1111',blank_edge_thickness_mm:stepped?2:1});
+  const row=blankNativeItem(item,material);
+  row.blank.full_perimeter=true;
+  if(stepped)row.blank.corner_step={side:hand,width:82,height:27};
+  else row.blank.gola_cuts=[{kind:'L',depth:27,rawLow:631,rawHigh:688}];
+  c.resizeAndPlace(obj,row,[]);
+  assert.ok(panel.Contour.lines.length>=6);
+  assert.deepEqual(panel.Butts.Butts.map(b=>b.ElemIndex),panel.Contour.lines.map((_,i)=>i));
+  if(!stepped)assert.ok(panel.Contour.lines.some(points=>points.length===3));
+ }
+});
+
 test('blind hinge cups enter the door from the back and the arm faces into the cabinet in BAZIS and WebGL',async()=>{
  const {hingeGeometry}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-hinge-mesh.mjs');
  const {hingeCatalogue}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs');

@@ -66,3 +66,22 @@ def test_saved_generated_corner_battens_are_retired_on_read_and_write():
     assert restored == {**scene, 'items': keep, 'selected_item_id': 'b:corner-filler'}
     assert normalized_project_scene(restored) == restored
     assert len(scene['items']) == 9
+
+def test_saved_sink_edging_applies_without_old_battens_and_preserves_finishes():
+    from backend.v2.three_d_api import normalized_project_scene
+
+    def panel(group, recipe, key, thickness=18):
+        return {'module_type':'blank', 'item_id':group+':'+key, 'blank_axis':'back',
+                'assistant_carcass':{'group_id':group, 'spec':{'recipe':recipe}},
+                'blank_thickness_mm':thickness, 'blank_edge_code':'1000', 'blank_edge_thickness_mm':1,
+                'body_variant_id':'existing-decor', 'production_note':'Метка'}
+
+    wet=panel('wet','sink','rail-front')
+    dry=panel('dry','base','rail-front')
+    thin=panel('wet','sink','hdf',3)
+    glass={**panel('wet','sink','glass',10),'blank_shelf':'10/48846'}
+    scene={'items':[wet,dry,thin,glass],'selected_item_id':wet['item_id']}
+    result=normalized_project_scene(scene)
+    assert result=={**scene,'items':[{**wet,'blank_edge_code':'1111'},dry,thin,glass]}
+    assert normalized_project_scene(result)==result
+    assert wet['blank_edge_code']=='1000'

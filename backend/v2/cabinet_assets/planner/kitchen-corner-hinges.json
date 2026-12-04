@@ -11,6 +11,7 @@
     "mesh": "18845",
     "brand": "AKS",
     "plateAxis": 37,
+    "boundsMm": [[-43.1, -30.3, -11.7], [70.0, 30.3, 23.0]],
     "supplier": "https://aksmebel.ru/product/petli-aks-90-pod-falshpanel-s-dovodchikom-9344-p/44501/",
     "label": "AKS H0"
   },
@@ -26,6 +27,7 @@
     "mesh": "65559",
     "brand": "AKS",
     "plateAxis": 28,
+    "boundsMm": [[-44.1, -30.3, -11.7], [68.0, 30.3, 22.1]],
     "supplier": "https://aksmebel.ru/product/3d-petli-aks-90-pod-falshpanel-s-dovodchikom-9488-p/45033/",
     "label": "AKS 3D H0 с заглушками"
   },
@@ -41,6 +43,7 @@
     "mesh": "117003",
     "brand": "AKS",
     "plateAxis": 28,
+    "boundsMm": [[-44.1, -30.3, -11.7], [63.6, 30.3, 27.3]],
     "supplier": "https://aksmebel.ru/product/petli-aks-90-pod-falshpanel-s-dovodchikom-samorezy-zaglushki--23633-p/",
     "label": "AKS H0 с заглушками"
   }

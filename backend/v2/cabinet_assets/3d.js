@@ -1582,6 +1582,7 @@ function exportBazisProject(liraProfiles=[]){
   if(countertops.some(p=>p.rectangular_worktop))payload.minimum_importer='9.9.53';
   if(payload.items.some(it=>it.mitre_end||it.blank?.corner_step))payload.minimum_importer='9.9.54';
   if(hingeItems.some(it=>it.blind_hinge))payload.minimum_importer='9.9.55';
+  if(blankItems.some(it=>it.blank?.full_perimeter))payload.minimum_importer='9.9.56';
   const json=JSON.stringify(payload,null,2);
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
   const href=URL.createObjectURL(blob),a=document.createElement('a');

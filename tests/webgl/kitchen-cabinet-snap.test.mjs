@@ -125,6 +125,40 @@ test('blind hinge fragment origins place the cup on the moving door and both pla
  }
 });
 
+test('sink boards carry PVC around the perimeter and blind hinges clear the actual front rail on either hand',async()=>{
+ const {blankNativeItem,BLANK_SOURCES}=await import('../../backend/v2/cabinet_assets/planner/blanks-native.mjs');
+ const {hingeGeometry}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-hinge-mesh.mjs');
+ const material={name:'ЛДСП',thickness:18};
+ for(const swing of ['left','right'])for(const article of ['18845','65559','117003'])for(const rotation of [0,90,180,270]){
+  for(const [height,depth] of [[650,400],[720,510],[900,490]]){
+   const a=project(),id=add(a,'base-corner',{width:1050,height,depth,handle:'118124',swing,hinge:article,shelves:0,workshop:{sink:true}},
+    {x:400,z:-250,elevation_mm:0,rotation});
+   const part=k=>a.items.find(it=>it.item_id===id+':'+k),door=part('door-'+swing),rail=part('rail-front');
+   const hinges=nativeDoorHinges(door,a.items);
+   assert.equal(hinges[0].position.y,door.elevation_mm+90);
+   const upper=hinges.at(-1),sign=swing==='left'?1:-1;
+   const top=Math.max(...['cup','body'].map(piece=>{
+    const mesh=hingeGeometry(article,sign,piece);mesh.computeBoundingBox();const y=mesh.boundingBox.max.y*1000;mesh.dispose();return y;
+   }));
+   assert.ok(rail.elevation_mm-upper.position.y-top>=3-1e-5);
+   assert.ok(upper.position.y<door.elevation_mm+door.height-90);
+   assert.equal(upper.host_blank_id,part('corner-filler').item_id);
+   for(const p of a.items.filter(it=>it.assistant_carcass?.group_id===id)){
+    const loaded=normalizeKitchen({...p,blank_edge_code:'1000'},a.room);
+    assert.equal(p.blank_edge_code,'1111');assert.equal(loaded.blank_edge_code,'1111');
+    const row=blankNativeItem(loaded,material,a.items);
+    assert.equal(row.source_sha256,BLANK_SOURCES['1111'].sha256);
+    assert.equal(row.blank.cut.width,row.blank.width-2*row.blank.edge_thickness);
+    assert.equal(row.blank.cut.length,row.blank.length-2*row.blank.edge_thickness);
+   }
+  }
+ }
+ const a=project(),id=add(a,'base-sink');
+ assert.ok(a.items.filter(p=>p.assistant_carcass?.group_id===id).every(p=>p.blank_edge_code==='1111'));
+ const dry=add(a,'base-swing');
+ assert.notEqual(a.items.find(p=>p.item_id===dry+':rail-front').blank_edge_code,'1111');
+});
+
 test('a saved Gola row keeps its rear edge, facade clearance, appliance and snap positions',()=>{
  for(const [wall,rotation] of [['A',0],['B',90],['C',180],['D',270]]){
   const a=project(),span=rotation%180?a.room.width:a.room.depth;

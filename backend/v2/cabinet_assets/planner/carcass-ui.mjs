@@ -83,7 +83,8 @@ export class CarcassUI{
   choose(id){
     const r=CARCASSES.find(r=>r.id===id);this.recipe=id;this.edges={};
     const wardrobe=id==='shelves'||id==='divided';this.field('shelfSetback').value=wardrobe?1:20;this.field('shelfSetback').disabled=wardrobe;
-    for(const [key,value] of Object.entries({width:r.w,height:r.h,depth:r.d,shelves:r.shelves,sections:r.sections,elevation:0,back:r.back?'yes':'no',edgePolicy:r.id==='sink'?'none':'front'}))this.field(key).value=value;
+    for(const [key,value] of Object.entries({width:r.w,height:r.h,depth:r.d,shelves:r.shelves,sections:r.sections,elevation:0,back:r.back?'yes':'no',edgePolicy:r.id==='sink'?'all':'front'}))this.field(key).value=value;
+    this.field('edgePolicy').disabled=id==='sink';
     for(const key of ['back','shelves','sections'])this.field(key).disabled=r.id==='sink'||key==='sections'&&['base','cap'].includes(r.id);
     for(const b of this.root.querySelectorAll('[data-carcass]'))b.setAttribute('aria-pressed',String(b.dataset.carcass===id));
     this.root.querySelector('[data-carcass-title]').textContent=r.name;this.draw(true);
@@ -98,7 +99,7 @@ export class CarcassUI{
       this.root.querySelector('[data-part-count]').textContent='· '+built.items.length;
       if(rows)this.root.querySelector('[data-carcass-parts]').innerHTML=built.parts.map(({key,label,item})=>{
         const cut=cuttingSize(item),names=item.blank_axis==='side'?['спереди','сзади','снизу','сверху']:item.blank_axis==='back'?['снизу','сверху','слева','справа']:['спереди','сзади','слева','справа'];
-        return `<div class="mf-carcass-part"><strong>${escape(label)}</strong><span>${item.blank_length_mm} × ${item.blank_width_mm} × ${item.blank_thickness_mm} мм</span><small>Распил: ${cut.length} × ${cut.width} мм</small><label>ПВХ · ${escape(label)}<select data-part-edge="${key}" ${key==='back'||blankEdgeCode(item,'0000')==='1111'?'disabled':''}>${codes.filter(code=>blankEdgeCode(item,code)===code).map(code=>`<option value="${code}" ${code===item.blank_edge_code?'selected':''}>${code} · ${code==='0000'?'без ПВХ':code==='1111'?'в круг':names.filter((_,i)=>code[i]==='1').join(', ')}</option>`).join('')}</select></label></div>`;
+        return `<div class="mf-carcass-part"><strong>${escape(label)}</strong><span>${item.blank_length_mm} × ${item.blank_width_mm} × ${item.blank_thickness_mm} мм</span><small>Распил: ${cut.length} × ${cut.width} мм</small><label>ПВХ · ${escape(label)}<select data-part-edge="${key}" ${spec.recipe==='sink'||key==='back'||blankEdgeCode(item,'0000')==='1111'?'disabled':''}>${codes.filter(code=>blankEdgeCode(item,code)===code).map(code=>`<option value="${code}" ${code===item.blank_edge_code?'selected':''}>${code} · ${code==='0000'?'без ПВХ':code==='1111'?'в круг':names.filter((_,i)=>code[i]==='1').join(', ')}</option>`).join('')}</select></label></div>`;
       }).join('');
       this.root.querySelector('[data-carcass-total]').textContent=built.items.length+' деталей · ПВХ '+built.edgeMeters.toFixed(2)+' м · глубина со стенкой '+built.depth+' мм';
       error.hidden=true;error.textContent='';add.disabled=false;this.built=built;return true;

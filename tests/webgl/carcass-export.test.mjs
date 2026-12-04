@@ -39,7 +39,7 @@ for(const recipe of CARCASSES)test('full download export: '+recipe.id,async()=>{
  assert.equal(payload.minimum_importer,vertical?'9.9.20':supports?'9.9.17':'9.9.9');assert.equal(payload.items.length,items.length+supports+vertical);
  assert.equal(payload.items.filter(p=>p.article==='95388').length,supports);assert.equal(filename,'Carcass_QA.mf-bazis.json');
  assert.match(message,new RegExp('деталей корпуса: '+items.length));assert.equal(e.button.disabled,false);
- assert.equal(payload.items[0].material_assignments.body.article,'CUSTOM');assert.equal(payload.items[0].blank.edge_code,'1011');
+ assert.equal(payload.items[0].material_assignments.body.article,'CUSTOM');assert.equal(payload.items[0].blank.edge_code,recipe.id==='sink'?'1111':'1011');
  for(let i=0;i<items.length;i++){
   const out=payload.items[i],part=items[i];assert.equal(out.index,i+1);assert.equal(out.rotation,90);
   assert.deepEqual(out.position,{x:part.x,y:part.elevation_mm,z:part.z});
