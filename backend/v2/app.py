@@ -1,6 +1,6 @@
 """Isolated Stage 2 API. Legacy frontend/router and public storage are never mounted."""
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse, JSONResponse, HTMLResponse
 from fastapi.exceptions import RequestValidationError
 from .security import WebPolicy
@@ -28,6 +28,8 @@ def create_app(settings=None, policy=None):
     settings = settings or Settings.from_env()
     enabled = os.environ.get('MF_SECURITY_API','enabled') == 'enabled'
     policy = (policy or WebPolicy.from_env()) if enabled else None
+    presentation_enabled = enabled and os.environ.get('MF_PRESENTATION_UI','disabled') == 'enabled'
+    public_origin = policy.public_origin if presentation_enabled else ''
 
     @asynccontextmanager
     async def lifespan(app):
@@ -73,15 +75,22 @@ def create_app(settings=None, policy=None):
                 chunks.append(chunk)
             request._body=b''.join(chunks)
         response = await call_next(request)
-        response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+        if not (request.method in {'GET', 'HEAD'}
+                and presentation_ui.is_public_host(request, public_origin)
+                and (request.url.path in presentation_ui.PAGES
+                     or request.url.path in {'/robots.txt', presentation_ui.SITEMAP_PATH})
+                and 200 <= response.status_code < 400):
+            response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
         response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
         response.headers['X-Frame-Options'] = 'DENY'
         return response
 
-    @app.get('/robots.txt', response_class=PlainTextResponse)
-    def robots():
+    @app.api_route('/robots.txt', methods=['GET', 'HEAD'], response_class=PlainTextResponse)
+    def robots(request: Request):
+        if presentation_ui.is_public_host(request, public_origin):
+            return f'User-agent: *\nDisallow: /api/\nSitemap: {public_origin}{presentation_ui.SITEMAP_PATH}\n'
         return 'User-agent: *\nDisallow: /\n'
 
     @app.get('/health')
@@ -135,6 +144,6 @@ def create_app(settings=None, policy=None):
     app.include_router(assistant_api.router(settings))
     app.include_router(production_api.router(settings,policy))
     app.include_router(cabinet_ui.router())
-    if os.environ.get('MF_PRESENTATION_UI','disabled') == 'enabled':
-        app.include_router(presentation_ui.router())
+    if presentation_enabled:
+        app.include_router(presentation_ui.router(public_origin))
     return app

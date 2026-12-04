@@ -2,10 +2,15 @@
 from pathlib import Path
 from html.parser import HTMLParser
 from uuid import uuid4
+from xml.etree import ElementTree
 import pytest
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
 from tests.stage03.test_api import settings,api,admin_user,post,publish,PASSWORD,login
+from backend.v2.app import create_app
 from backend.v2.presentation_ui import PAGES,ASSETS,ROOT
 from backend.v2.db import connect,transaction
+from backend.v2.security import WebPolicy
 
 @pytest.mark.parametrize('path',list(PAGES))
 def test_public_pages_are_explicit_noindex_csp(api,path):
@@ -15,6 +20,43 @@ def test_public_pages_are_explicit_noindex_csp(api,path):
     assert 'Подготовить заказ' in r.text
     assert '/api/orders' not in r.text and 'scraps' not in r.text
     assert '<html lang="ru">' in r.text
+
+
+def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeypatch):
+    preview = 'https://testserver'
+    public = 'https://www.example.invalid'
+    token = 'example-google-token'
+    monkeypatch.setenv('MF_GOOGLE_SITE_VERIFICATION', token)
+    policy = WebPolicy(preview, Fernet.generate_key(), public_origin=public)
+    with TestClient(create_app(settings, policy), base_url=public) as browser:
+        rules = browser.get('/robots.txt')
+        assert rules.status_code == 200 and 'x-robots-tag' not in rules.headers
+        assert rules.text == f'User-agent: *\nDisallow: /api/\nSitemap: {public}/sitemap.xml\n'
+        sitemap = browser.get('/sitemap.xml')
+        assert sitemap.status_code == 200 and 'application/xml' in sitemap.headers['content-type']
+        assert 'x-robots-tag' not in sitemap.headers
+        index_urls = [node.text for node in ElementTree.fromstring(sitemap.content).findall('.//{*}loc')]
+        assert index_urls == [public + path for path in PAGES if path != '/index.html']
+        for url in index_urls:
+            page = browser.get(url)
+            assert page.status_code == 200 and 'x-robots-tag' not in page.headers
+            assert 'noindex' not in page.text and f'<link rel="canonical" href="{url}">' in page.text
+        homepage = browser.get('/')
+        assert 'Martin Forest — распил ЛДСП и кромкооблицовка' in homepage.text
+        assert f'name="google-site-verification" content="{token}"' in homepage.text
+        assert browser.get('/index.html', follow_redirects=False).headers['location'] == '/'
+        assert 'x-robots-tag' not in browser.head('/').headers
+        for path in ('/register', '/login', '/account', '/staff', '/constructor', '/3d-view',
+                     '/verify-email', '/api/v2/auth/me', '/missing'):
+            page = browser.get(path)
+            assert 'noindex' in page.headers['x-robots-tag'], path
+            assert 'google-site-verification' not in page.text
+        page = browser.get(preview + '/', headers={'X-Forwarded-Host': 'www.example.invalid'})
+        assert 'noindex' in page.headers['x-robots-tag'] and 'noindex' in page.text
+        assert 'google-site-verification' not in page.text
+        assert 'Disallow: /\n' in browser.get(preview + '/robots.txt').text
+        assert browser.get(preview + '/sitemap.xml').status_code == 404
+
 
 @pytest.mark.parametrize('path',['/account','/account.html','/login','/login.html','/register','/register.html','/editor','/order.html','/staff','/admin.html','/constructor.html'])
 def test_compatible_workspace_routes_contain_no_user_data(api,path):
