@@ -48,3 +48,13 @@ def test_installed_mitred_gola_lengths_in_purchasing(depth, expected):
     for part in parts[2:]:
         part['z']+=100
     assert cut_lengths()==[round(expected-26.8,3),600]
+
+
+def test_paired_corner_trim_counts_three_concealed_face_screws_once():
+    spec={'kitchenModel':'base-corner','kitchenStandard':6,'width':1050,'height':720,'depth':510,'thickness':18,
+          'workshop':{'cornerLayout':'handles','sink':True},'front':{'topProfile':True}}
+    boards=[{'item_id':'corner:corner-strip-edge-'+key,'module_type':'blank','blank_axis':'side',
+             'width':18,'height':688,'depth':50,'assistant_carcass':{'group_id':'corner','spec':spec}}
+            for key in ('face','body','end')]
+    rows=[row for board in boards for row in hardware_for(board)[0] if row['article']=='12867']
+    assert [row['qty'] for row in rows]==[3]

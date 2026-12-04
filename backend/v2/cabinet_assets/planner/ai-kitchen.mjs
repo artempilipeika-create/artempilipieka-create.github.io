@@ -5,7 +5,7 @@ import {doorHardware} from './wardrobe-door-layout.mjs';
 import {feetCatalogue} from './wardrobe-feet.mjs';
 import {choice} from './shelf-choices.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
-import {assemblyRearGap} from './furniture-core.mjs';
+import {assemblyRearGap,handleCorner} from './furniture-core.mjs';
 import {lightingSystems} from './wardrobe-lighting.mjs';
 
 import {kitchenBaskets,basketLayout} from './kitchen-baskets.mjs';
@@ -161,6 +161,7 @@ export function kitchenSpec(f){
   if(!doorKeys.length){delete s.front.autoHinges;delete s.front.hinges;}
   if(!doors&&!s.front.topProfile)delete s.front;
   if(f.handle!=='none'&&f.handle!=='118124')s.workshop.pull=f.handle;else delete s.workshop.pull;
+  if(handleCorner(s))s.kitchenStandard=6;
   const heights=workshopDrawerHeights(s);
   if(heights.length){
    const pull=drawerPullSetting(f.handle);

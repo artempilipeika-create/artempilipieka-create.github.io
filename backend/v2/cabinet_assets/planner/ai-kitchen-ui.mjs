@@ -216,7 +216,7 @@ export class AIKitchenUI{
    if(corner){number('blind','Глухая часть вместе с блендой, мм',f.workshop.blind,150,900,v=>f.workshop.blind=v,.5);
     if(f.id==='base-corner'){
      select('cornerContent','Наполнение угла',f.workshop.sink?'sink':'shelf',[['shelf','С полкой'],['sink','Под мойку']],v=>{f.workshop.sink=v==='sink';f.shelves=f.workshop.sink?0:1;this.fixture=f.workshop.sink?defaultFixture('sink'):null;});
-     select('cornerLayout','Положение угла',f.workshop.cornerLayout??'saved',[...(f.workshop.cornerLayout?[]:[['saved','Как в сохранённой тумбе']]),['auto','По выбранной ручке'],['profile','Под Gola или врезную ручку'],['handles','Под накладные ручки · 50 × 50 мм']],v=>{if(v==='saved')delete f.workshop.cornerLayout;else f.workshop.cornerLayout=v;});
+     select('cornerLayout','Положение угла',f.workshop.cornerLayout??'saved',[...(f.workshop.cornerLayout?[]:[['saved','Как в сохранённой тумбе']]),['auto','По выбранной ручке'],['profile','Под Gola или врезную ручку'],['handles','Двойная бленда 50 × 50 мм']],v=>{if(v==='saved')delete f.workshop.cornerLayout;else f.workshop.cornerLayout=v;});
      const handles=handleCorner(cornerDesign(f));
      if(!handles){
      const finish=select('cornerFinish','Примыкание угла',f.workshop.cornerFinish,[['edge','Бленда на торец'],['applied','Накладная бленда']],v=>f.workshop.cornerFinish=v);
@@ -224,7 +224,7 @@ export class AIKitchenUI{
      if(f.workshop.cornerFinish==='edge')number('edgeDepth',(['118124','67698','75975'].includes(f.handle)?'Ширина лицевой бленды, мм':'Глубина бленды на торец, мм'),f.workshop.edgeDepth,1,f.depth,v=>f.workshop.edgeDepth=v);
      }
      if(this.tab==='size'&&!this.returnArm.library)this.returnControls(grid,number,select);
-     grid.append(el('p',handles?'Бленда в одной плоскости с фасадом соседнего шкафа. До начала каждого фасада по 50 мм.':'Фальшпланка '+WORKSHOP_CORNER.fillerWidth+' мм. Её кромка выступает на '+WORKSHOP_CORNER.frontReveal+' мм от фасада соседнего ряда в сторону угловой двери. Бленда из ДСП 18 мм примыкает к боковине вплотную.'));
+     grid.append(el('p',handles?'Лицевая планка заподлицо с соседним фасадом, за ней вплотную стоит корпусная. Задний упор примыкает к заднему краю соседней боковины.':'Фальшпланка '+WORKSHOP_CORNER.fillerWidth+' мм. Её кромка выступает на '+WORKSHOP_CORNER.frontReveal+' мм от фасада соседнего ряда в сторону угловой двери. Бленда из ДСП 18 мм примыкает к боковине вплотную.'));
     }}
    if(f.id==='tall-appliance'){
     select('equipment','Техника в пенале',f.workshop.microwave?'both':'oven',[['oven','Духовка'],['both','Духовка и СВЧ']],v=>f.workshop.microwave=v==='both');
@@ -470,7 +470,7 @@ export class AIKitchenUI{
   this.updateArmDrawing=()=>{
    const f=this.fields,depth=f.worktopDepth,returnTop=r.worktopDepth;
    const design=cornerDesign(f),flush=flushCorner(design),handles=handleCorner(design);
-   const trim=handles?48.5:f.workshop.cornerFinish==='edge'&&!flush?f.workshop.edgeDepth:18;
+   const trim=handles?cornerReveal(design):f.workshop.cornerFinish==='edge'&&!flush?f.workshop.edgeDepth:18;
    const w=f.width,rear=kitchenBodyRearGap(f),sideRear=kitchenBodyRearGap(r);
    const mainFront=rear+f.depth,turn=sideRear+r.depth,mateStart=mainFront+18+trim;
    const scale=Math.min(300/Math.max(w,returnTop),138/Math.max(depth,mateStart+r.width));
@@ -487,7 +487,12 @@ export class AIKitchenUI{
     ctx.fillStyle='#aa6c37';ctx.fillRect(end-120,mainFront,120,18);
     if(handles){
      const line=end-cornerReveal(design);
-     ctx.fillRect(line-18,mainFront+18,18,48.5);
+     ctx.fillRect(line-18,mainFront+18,18,trim);
+     ctx.fillStyle='#849785';
+     for(const x of [line-36,sideRear]){
+      ctx.fillRect(x,mainFront+18,18,trim);
+      ctx.strokeRect(x,mainFront+18,18,trim);
+     }
      ctx.fillStyle='#426c59';ctx.fillRect(end+1.5,mainFront,w-end-3,18);
      ctx.fillRect(line-18,mateStart+1.5,18,r.width-3);
     }
@@ -508,7 +513,8 @@ export class AIKitchenUI{
     if(blind){blind.value=Number.isFinite(b)?b:'';blind.readOnly=true;}
     fitCornerOpening(f,b);f.workshop.blind=b;
    }
-   output.textContent='Глухая часть '+b+' мм · проём '+(w-b)+' мм · ширина фасада '+(w-b-3)+' мм';
+   output.textContent='Глухая часть '+b+' мм · проём '+(w-b)+' мм · ширина фасада '+(w-b-3)+' мм'+
+    (handles?' · Три планки по 50 мм · зазор до фасада 1,5 мм':'');
   };
  }
  previewParts(){try{return this.build().parts;}catch{return [];}}

@@ -391,8 +391,8 @@
     return s?.kitchenModel==='base-corner'&&(layout==='handles'||layout==='auto'&&Boolean(s.workshop.pull)&&!s.front?.topProfile&&!['67698','75975'].includes(s.workshop.pull));
   }
   function cornerReveal(s){
-    // Leave 50 mm to the actual edge of the moving front including its 1.5 mm reveal.
-    return handleCorner(s)?50-FACADE_GAP_MM:WORKSHOP_CORNER.frontReveal;
+    // Older saved joints include the door gap in the nominal 50 mm. Keep their datum until rebuilt.
+    return handleCorner(s)?(s.kitchenStandard>=6?50:50-FACADE_GAP_MM):WORKSHOP_CORNER.frontReveal;
   }
   function flushCorner(s){
     return s?.kitchenModel==='base-corner'&&s.kitchenStandard>=5&&s.workshop.cornerFinish==='edge'&&
@@ -442,7 +442,8 @@
     let fromSide=c.upper?c.return_face_mm-it.depth/2-cabinetFrontExtension(it):rearGap+it.depth/2;
     if(c.front_reveal_mm!=null){
       // Along the blind face the closed return door sets the datum, independent of body depth.
-      const mateFront=(mate?.depth??it.depth)/2+(it.assemblyFrontProjection??cabinetFrontExtension(it))-(it.assemblyCenter?.z??0);
+      const projection=it.assemblyFrontProjection??(body.kitchenStandard>=6?sourceFrontProjection(it):cabinetFrontExtension(it));
+      const mateFront=(mate?.depth??it.depth)/2+projection-(it.assemblyCenter?.z??0);
       fromSide=body.workshop.blind-c.front_reveal_mm-mateFront;
     }
     const x=sign*(-w/2+fromSide)-(corner.assemblyCenter?.x??0);

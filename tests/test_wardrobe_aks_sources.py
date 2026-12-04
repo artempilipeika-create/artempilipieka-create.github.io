@@ -53,6 +53,13 @@ def test_aks_native_pairs_and_coaxial_spacer_holes(tmp_path):
                 expected = [(0,y,-z) for z,y in rail['fixed']]
                 expected += [(13.5*sign,y,-z) for z,y in rail['moving']]
                 assert sorted(actual) == sorted(expected)
+        # The paired corner strip uses the standard face screw, driven from the body strip along local +Z.
+        [(name,matrix,holes)] = fasteners(catalogue['joints']['face'])
+        assert '12867' in name and len(holes)==2
+        for hole,entry,depth in zip(holes,(0,18),(18,1)):
+            assert np.allclose(matrix @ [hole['X'],hole['Y'],hole['Z'],1],[0,0,entry,1])
+            assert np.allclose(matrix @ [hole['DirX'],hole['DirY'],hole['DirZ'],0],[0,0,1,0])
+            assert hole['Radius']*2==5 and hole['Depth']==depth
         for side,sign in [('spacerLeft',-1),('spacerRight',1)]:
             [(name,matrix,holes)] = fasteners(catalogue['joints'][side])
             assert '12867' in name and len(holes) == 2

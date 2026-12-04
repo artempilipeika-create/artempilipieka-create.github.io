@@ -462,12 +462,14 @@ async function openProject(id){
   $('project-name').value=project.name;
   viewMode=state.view_mode;
   await hydrateMaterials();
+  const cornerFit=!globalThis.MF_PROJECT_SAFETY&&globalThis.MF_BLANKS_NATIVE?.fitSavedCornerStrips?.(state.items,state.room,{
+    projectId:()=>project.project_id,material:id=>materials.get(String(id)),template:templateFor});
   syncRoom();
   setMode(viewMode);
   await syncControls();
   updateAll();
   renderProjects();
-  status('Проект открыт.');
+  status(cornerFit?.warnings?.length?'Проверьте бленду в карточке угла. '+cornerFit.warnings.join(' / '):'Проект открыт.');
 }
 async function hydrateMaterials(){
   for(const p of [...(state.plinths||[]),...(state.wallPanels||[])])if(p.material_id)await material(p.material_id);

@@ -78,7 +78,7 @@ export function workshopDrawerHeights(s){
  const regular=Math.floor(available/n);return Array.from({length:n},(_,i)=>regular+(i===n-1?available-regular*n:0));
 }
 export function cornerDesign(fields){
- return {kitchenModel:fields.id,kitchenStandard:5,workshop:{...fields.workshop,pull:fields.handle==='none'?null:fields.handle},front:{topProfile:fields.handle==='118124'}};
+ return {kitchenModel:fields.id,kitchenStandard:6,workshop:{...fields.workshop,pull:fields.handle==='none'?null:fields.handle},front:{topProfile:fields.handle==='118124'}};
 }
 export function cornerBodyFront(s){
  return s.workshop.blind-cornerReveal(s)-(s.workshop.returnProjection??s.thickness);
@@ -161,10 +161,17 @@ export function workshopBoards(s,add,sides){
    add('corner-blind','Глухой щит угла','front',h,blindPanel,t,sign*(w/2-blindPanel/2),0,face,'1111');
    add('corner-filler','Фальшпанель угла (ФП)','front',top-2,filler,t,sign*(w/2-blind+filler/2),2,face,'1111');
    if(handleCorner(s)){
-    const length=cornerReveal(s),frontLine=blind-length;
+    const length=cornerReveal(s),frontLine=blind-length,z=d/2+t+length/2;
     // The outer face is coplanar with the closed fronts on the return.
     add('corner-strip-edge-face','Лицевая бленда 50 × 50','side',top-2,length,t,
-      sign*(w/2-frontLine+t/2),2,d/2+t+length/2,'1111');
+      sign*(w/2-frontLine+t/2),2,z,'1111');
+    if(s.kitchenStandard>=6){
+     const rear=Math.max(0,cornerBodyFront(s)-(o.returnDepth??510));
+     add('corner-strip-edge-body','Корпусная планка за лицевой блендой','side',top-2,length,t,
+       sign*(w/2-frontLine+1.5*t),2,z,'1111');
+     add('corner-strip-edge-end','Задняя упорная планка примыкания','side',top-2,length,t,
+       sign*(w/2-rear-t/2),2,z,'1111');
+    }
    }else if(flushCorner(s)){
     const turn=cornerBodyFront(s),rear=Math.max(0,turn-(o.returnDepth??510));
     const faceEnd=blind-WORKSHOP_CORNER.frontReveal+.5;

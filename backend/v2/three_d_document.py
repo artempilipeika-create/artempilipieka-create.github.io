@@ -161,7 +161,7 @@ def _corner_gola_spans(items):
     spans = {}
     for group, spec, yaw, p, level in frames:
         shop = spec.get('workshop') or {}
-        if spec['kitchenModel'] != 'base-corner' or spec.get('kitchenStandard') != 5 or shop.get('cornerFinish') != 'edge':
+        if spec['kitchenModel'] != 'base-corner' or spec.get('kitchenStandard') not in (5,6) or shop.get('cornerFinish') != 'edge' or shop.get('cornerLayout') == 'handles':
             continue
         sign = 1 if spec['front']['swing'] == 'left' else -1
         turn = shop['blind'] - 20 - (shop.get('returnProjection') if shop.get('returnProjection') is not None else 18)
@@ -226,7 +226,7 @@ def hardware_for(it):
     spec=meta.get('spec') or {}
     key=it.get('item_id','').removeprefix(str(meta.get('group_id'))+':')
     front=spec.get('front') or {}
-    if spec.get('kitchenStandard') in (2,3,4,5):
+    if spec.get('kitchenStandard') in (2,3,4,5,6):
         if key=='top' and spec.get('kitchenModel','').startswith('wall-'):
             rows=[*rows,_row('Навес простой, белый',2,'pcs','13198'),_row('Шуруп 3×30 мм, Zn',4)]
         if key=='rail-front' and (spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')):
@@ -482,6 +482,8 @@ def _panel_hardware(it):
     sink_cabinet=spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')
     if spec.get('kitchenModel')=='base-corner' and (spec.get('kitchenStandard') or 0)>=3 and key=='corner-blind':
         return [_row('Конфирмат 7×50',2)],None
+    if spec.get('kitchenModel')=='base-corner' and spec.get('kitchenStandard')==6 and key=='corner-strip-edge-body':
+        return [_row('Шуруп универсальный AKS 5×30 · двойная бленда',3,'pcs','12867')],None
     if sink_cabinet and key in ('rail-front','rail-rear','rail-rear-lower'):
         count = 4 if spec.get('kitchenModel')=='base-corner' and key!='rail-front' else 2
         return [_row('Конфирмат 7×50',count)],None

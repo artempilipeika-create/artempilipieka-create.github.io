@@ -1,5 +1,6 @@
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
 import {checkProject} from './project-checks.mjs';
+import {fitSavedCornerStrips} from './ai-kitchen-project.mjs';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
 const button=(text,fn)=>{const e=el('button',text,'secondary');e.type='button';e.onclick=fn;return e;};
 const date=value=>new Date(value).toLocaleString('ru-RU');
@@ -30,6 +31,13 @@ export class ProjectSafety {
       persist:(data,dirty)=>{const key=this.prefix+data.id;if(dirty)localStorage.setItem(key,JSON.stringify(data));else localStorage.removeItem(key);if(data.meta)localStorage.setItem(this.lastKey,data.meta.project_id);},
       ack:row=>{if(this.engine===engine)this.bridge.acknowledge(row);},changed:()=>{if(this.engine===engine)this.renderStatus();}});
     this.engine=engine;this.renderStatus();this.updateDraftCount();
+    // Keep the loaded revision as the baseline so an explicit save also persists the upgraded corner.
+    const scene=this.bridge.state();
+    if(scene?.items){
+      const {updated,warnings}=fitSavedCornerStrips(scene.items,scene.room,this.bridge);
+      if(updated){engine.capture(this.snapshot());this.bridge.refresh();}
+      if(warnings.length)this.bridge.status('Проверьте бленду в карточке угла. '+warnings.join(' / '));
+    }
   }
   capture(schedule=true){
     if(this.paused||(this.app.history.pending&&this.app.history.pending.label!=='Название проекта'))return;

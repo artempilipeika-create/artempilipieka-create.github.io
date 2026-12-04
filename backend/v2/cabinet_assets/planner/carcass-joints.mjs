@@ -1,4 +1,5 @@
 import {ovenBottomRecess} from './kitchen-workshop.mjs';
+import aks from './aks-wardrobe.json' with {type:'json'};
 import {horizontalProfileCuts} from './wardrobe-door-hardware.mjs';
 import {backTrim} from './panel-machining.mjs';
 import {anchoredShelf,hasFacadeProfiles} from './wardrobe-door-layout.mjs';
@@ -187,6 +188,22 @@ function canStaggerShelf(part){
 // Physical fasteners shared by WebGL and the BAZIS export. Return null for ordinary panels.
 export function cornerPanelJoints(panel,find,requireSides=true){
     const meta=panel.assistant_carcass,out=[];
+    if(meta?.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=6&&panel.item_id===meta.group_id+':corner-strip-edge-body'){
+      const face=find(meta.group_id+':corner-strip-edge-face');
+      if(!face)return [];
+      const angle=panel.rotation||0,backAt=localPoint(panel,angle),faceAt=localPoint(face,angle);
+      const delta=faceAt.x-backAt.x,sign=Math.sign(delta);
+      if(face.rotation!==panel.rotation||panel.width!==18||face.width!==18||Math.abs(Math.abs(delta)-18)>.01||
+         Math.abs(faceAt.z-backAt.z)>.01||panel.depth!==face.depth||panel.height!==face.height||panel.elevation_mm!==face.elevation_mm)return [];
+      const entry=worldPoint({x:backAt.x-sign*panel.width/2,z:backAt.z},angle);
+      const inset=Math.min(100,panel.height/4),source=aks.joints.face;
+      for(const level of [inset,panel.height/2,panel.height-inset]){
+        out.push({name:'Шуруп AKS 5×30 · двойная бленда',article:'12867',aks_kind:'face',
+          source_file:source.file,source_sha256:source.sha,host_blank_id:panel.item_id,joined_panel_id:face.item_id,
+          rotation:(angle+(sign>0?270:90))%360,position:{...entry,y:panel.elevation_mm+level},elastic_resize:false});
+      }
+      return out;
+    }
     if(meta?.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=3&&panel.item_id===meta.group_id+':corner-blind'){
       // The fixed shield overlays the front edge of the side at the blind end.
       // The other outer side borders the moving door and has no bearing here.

@@ -6,7 +6,7 @@ import {History} from '../../backend/v2/cabinet_assets/planner/history.mjs';
 import {cabinetChange,cabinetPlacementItems,commitCabinet} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
 import {kitchenFeet,kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {applyAssistantPlan,prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
-import {applyKitchenParameters,saveKitchen,standardFields,lowerMembers} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {applyKitchenParameters,saveKitchen,standardFields,lowerMembers,blindFromReturn,fitSavedCornerStrips} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {kitchenRowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
 import {applyKitchenLayout,kitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
@@ -16,6 +16,7 @@ import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carca
 import {nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 import {hingeCatalogue} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
 import {findSpace,snapItem} from '../../backend/v2/cabinet_assets/planner/placement.mjs';
+import {applyChanges} from '../../backend/v2/cabinet_assets/planner/mobility.mjs';
 
 function project(){
  let state={room:{width:5000,depth:3600,height:2700,setup_complete:true},items:[]};
@@ -402,17 +403,35 @@ test('face-milled AKS end pulls use the flush 18 mm junction and route the door 
  }
 });
 
-test('surface-handle corner places both leading front edges 50 mm from their intersection, including a mirrored kitchen',()=>{
+test('paired corner strips are 50 mm finished with a separate 1.5 mm reveal on both shoulders',()=>{
  for(const swing of ['left','right'])for(const rotation of [0,90,180,270]){
   const a=project(),id=add(a,'base-corner',{swing,handle:'79080',shelves:0,workshop:{blind:600,cornerFinish:'edge',cornerLayout:'handles',sink:true}},{x:0,z:0,rotation,elevation_mm:0});
   const mate=add(a,'base-swing',{handle:'79080'});
   const p=(g,k)=>a.items.find(it=>it.item_id===g+':'+k),sign=swing==='left'?1:-1;
   const door=p(id,'door-'+swing),arm=p(mate,'door-left'),face=p(id,'corner-strip-edge-face');
+  const body=p(id,'corner-strip-edge-body'),rear=p(id,'corner-strip-edge-end');
   const line=sign*local(arm,rotation).x+arm.depth/2,mainFace=local(door,rotation).z+door.depth/2;
-  assert.equal(sign*local(door,rotation).x-door.width/2-line,50);
-  assert.equal(local(arm,rotation).z-arm.width/2-mainFace,50);
+  assert.equal(sign*local(door,rotation).x-door.width/2-line,51.5);
+  assert.equal(local(arm,rotation).z-arm.width/2-mainFace,51.5);
   assert.equal(sign*local(face,rotation).x+face.width/2,line);
+  assert.equal(sign*(local(face,rotation).x-local(body,rotation).x),18);
+  for(const strip of [face,body,rear]){
+   assert.deepEqual([strip.depth,strip.width,strip.height,strip.blank_edge_code],[50,18,face.height,'1111']);
+   assert.equal(local(strip,rotation).z,mainFace+25);
+  }
+  const report=p(id,'left').assistant_carcass.spec.kitchenMaterials;
+  assert.deepEqual([face,body,rear].map(p=>p.body_variant_id),[report.front,report.body,report.body]);
+  const mateSide=p(mate,'left');
+  assert.equal(sign*local(rear,rotation).x-9,sign*local(mateSide,rotation).x-mateSide.depth/2);
   const screws=nativeCarcassJoints(a.items);
+  const pair=screws.filter(h=>h.joined_panel_id===face.item_id);
+  assert.equal(pair.length,3);
+  for(const h of pair){
+   assert.equal(h.article,'12867');assert.equal(h.host_blank_id,body.item_id);
+   assert.equal(sign*(local(h.position,rotation).x-local(body,rotation).x),-9);
+   assert.equal(local(h.position,rotation).z,local(body,rotation).z);
+   assert.equal(h.rotation,(rotation+(sign>0?270:90))%360);
+  }
   for(const key of ['rail-rear','rail-rear-lower']){
    const rail=p(id,key),j=screws.filter(h=>h.joined_panel_id===rail.item_id);
    for(const side of ['left','right'])assert.deepEqual(j.filter(h=>h.host_blank_id===p(id,side).item_id).map(h=>h.position.y-rail.elevation_mm),[20,60]);
@@ -422,6 +441,55 @@ test('surface-handle corner places both leading front edges 50 mm from their int
   assert.ok(through.every(h=>h.joined_panel_id===p(id,swing).item_id&&h.rotation===(rotation+270)%360));
   assert.equal(p(id,'back'),undefined);
  }
+});
+
+test('a saved 48.5 mm corner upgrades once, keeps its decors and fits the rear stop to the attached body',()=>{
+ for(const swing of ['left','right']){
+  const a=project(),f={...standardFields(a,'base-corner'),swing,workshop:{blind:600,cornerFinish:'edge',cornerLayout:'handles',sink:true},shelves:0};
+  const arm=standardFields(a,'base-swing'),old={...kitchenSpec(f),kitchenStandard:5};
+  Object.assign(old.workshop,{blind:blindFromReturn(f,arm)-1.5,returnDepth:arm.depth,returnProjection:18});
+  const build=(spec,pos)=>{
+   const plan=prepareAssistantPlan(a,{action:'create',spec},{bodyMaterialId:f.materials.body,frontMaterialId:f.materials.front,rowPosition:pos});
+   applyAssistantPlan(a,plan);return plan.items[0].assistant_carcass.group_id;
+  };
+  const id=build(old,{x:0,z:-400,rotation:90,elevation_mm:0}),mate=build(kitchenSpec(arm));
+  const pick=(group,key)=>a.items.find(p=>p.item_id===group+':'+key);
+  const oldFace=pick(id,'corner-strip-edge-face'),oldSide=structuredClone(pick(mate,'left'));
+  oldFace.production_note='Сохранить заметку';oldFace.body_variant_id='local-front';
+  assert.equal(oldFace.depth,48.5);
+  assert.deepEqual(fitSavedCornerStrips(a.items,a.room,a.bridge),{updated:1,warnings:[]});
+  assert.equal(pick(id,'left').assistant_carcass.spec.workshop.blind,old.workshop.blind+1.5);
+  assert.equal(pick(id,'corner-strip-edge-face').body_variant_id,'local-front');
+  assert.equal(pick(id,'corner-strip-edge-face').production_note,'Сохранить заметку');
+  assert.equal(pick(id,'corner-strip-edge-body').body_variant_id,f.materials.body);
+  assert.equal(local(pick(mate,'left'),90).z-local(oldSide,90).z,1.5);
+  const snapshot=structuredClone(a.items);
+  assert.deepEqual(fitSavedCornerStrips(a.items,a.room,a.bridge),{updated:0,warnings:[]});assert.deepEqual(a.items,snapshot);
+  a.select(pick(mate,'left').item_id);
+  const current=selectedCarcass(a);
+  saveKitchen(a,{current,fields:{...kitchenFields('base-swing',current.metadata.spec),depth:400}});
+  const side=pick(mate,'left'),rear=pick(id,'corner-strip-edge-end'),sign=swing==='left'?1:-1;
+  assert.equal(sign*local(rear,90).x-9,sign*local(side,90).x-200);
+  assert.equal(pick(id,'corner-strip-edge-body').depth,50);
+ }
+});
+
+test('a catalogue return sets the rear stop by its side at insertion and after resizing',()=>{
+ const a=project(),id=add(a,'base-corner',{workshop:{blind:600,cornerFinish:'edge',cornerLayout:'handles'}});
+ const [root]=cabinetPlacementItems(a.items),key='bazis.0211e4f77fc4',donor=PRODUCTION_MODELS[key];
+ const source=normalizeKitchen({item_id:'native',name:'Нижний шкаф',module_type:'base_cabinet',bazis_id:key,bazis_file:donor.source_file,
+  bazis_sha256:donor.source_sha256,base:'plinth',base_height:100,height:820,body_height:720,depth:400,width:600,x:0,z:0,rotation:0});
+ a.bridge.template=()=>null;
+ a.insert(findSpace(source,[root],a.room,root));
+ function verify(depth){
+  const mate=a.items.find(p=>p.item_id==='native'),stop=a.items.find(p=>p.item_id===id+':corner-strip-edge-end');
+  assert.equal(stop.assistant_carcass.spec.workshop.returnDepth,depth);
+  assert.equal(stop.x-9,mate.x-depth/2);
+  assert.equal(stop.z+25,mate.z-mate.width/2);
+  assert.equal(mate.bazis_sha256,donor.source_sha256);return mate;
+ }
+ const mate=verify(400);
+ applyChanges(a,[{...mate,depth:490,x:mate.x+45}]);verify(490);
 });
 
 test('project kitchen parameters keep the worktop datum and persist real plinth faces and back machining',()=>{

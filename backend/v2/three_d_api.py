@@ -328,7 +328,7 @@ class FurnitureItem(StrictModel):
         if self.blank_thickness_mm is not None and not framed and self.blank_thickness_mm%1:
             raise ValueError('Укажите толщину плиты в целых миллиметрах.')
         if self.blank_axis=='front':
-            corner_trim=bool(group and group.spec.kitchenModel=='base-corner' and group.spec.kitchenStandard==5 and key in ('corner-strip-edge-end','corner-strip-edge-face'))
+            corner_trim=bool(group and group.spec.kitchenModel=='base-corner' and group.spec.kitchenStandard in (5,6) and key in ('corner-strip-edge-end','corner-strip-edge-face'))
             if not framed and (self.module_type!='blank' or self.blank_edge_code!='1111' or self.blank_edge_thickness_mm!=(1 if corner_trim else 2) or self.blank_thickness_mm!=18):
                 raise ValueError('Для фасада нужна плита 18 мм и кромка ПВХ 2 мм по всем четырём торцам.')
             if grip:

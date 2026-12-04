@@ -549,13 +549,18 @@ export class MeshFactory{
     const cornerScrews=cornerPanelJoints(it,id=>this.adapter.items?.find(p=>p.item_id===id),false);
     for(const screw of cornerScrews??[]){
       const at=localPoint({x:screw.position.x-it.x,z:screw.position.z-it.z},it.rotation);
-      const key='corner:confirmat-7x50',geometry=this.acquire(key,()=>combine([
+      const paired=screw.aks_kind==='face',key=paired?'corner:screw-5x30':'corner:confirmat-7x50';
+      const geometry=this.acquire(key,()=>combine(paired?[
+        new THREE.CylinderGeometry(2.5*S,2.5*S,30*S,12).rotateX(Math.PI/2).translate(0,0,15*S),
+        new THREE.CylinderGeometry(4.5*S,4.5*S,1.5*S,16).rotateX(Math.PI/2).translate(0,0,.75*S)
+      ]:[
         new THREE.CylinderGeometry(3.5*S,3.5*S,50*S,16).rotateZ(Math.PI/2).translate(7*S,0,0),
         new THREE.CylinderGeometry(5*S,5*S,1.5*S,20).rotateZ(Math.PI/2).translate(-18*S,0,0)
       ]));
       const mesh=this.mesh(group,'shelfSupport',geometry,key,at.x,screw.position.y-it.elevation_mm,at.z,null,ghost);
       mesh.rotation.y=-((screw.rotation-(it.rotation??0))*Math.PI/180);
-      mesh.userData.joint='confirmat';
+      mesh.userData.joint=paired?'screw':'confirmat';
+      if(paired)mesh.userData.article=screw.article;
     }
     for(const {kind,x,y,dx,dy} of backRows(it)){
       const cam=kind==='cam',key='back:'+kind+(cam?'':dx?'X':'Y');

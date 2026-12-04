@@ -3,7 +3,7 @@ import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFie
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
-import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,placementError,rotateXZ,cornerReveal} from './furniture-core.mjs';
+import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
 import {cornerDesign,isTall,sceneCapacity} from './kitchen-workshop.mjs';
@@ -315,6 +315,66 @@ function detachedAdapter(adapter,items,selectedId){
  return new StateAdapter({...adapter.bridge,state:()=>state,selected:()=>state.items.find(i=>i.item_id===selected),
   select:id=>{selected=id;},refresh(){}});
 }
+function rebuildCornerStrips(adapter,items,group,spec){
+ const draft=detachedAdapter(adapter,items,group+':corner-strip-edge-face'),current=selectedCarcass(draft);
+ const materials=kitchenMaterials(current),original=new Map(current.items.map(it=>[it.item_id,it]));
+ const {next}=prepareAssistantPlan(draft,{action:'update',spec},{cabinetName:current.metadata.name,bodyMaterialId:materials.body,frontMaterialId:materials.front});
+ for(const it of next){
+  const kept=original.get(it.item_id);
+  if(!kept)continue;
+  it.body_variant_id=kept.body_variant_id;
+  if(kept.blank_machining)it.blank_machining=kept.blank_machining;
+  const error=draft.validate(it,next);if(error)throw Error(error);
+ }
+ return next;
+}
+// Rebuild the old single-strip joint on its original body datum and move only the touching return.
+export function fitSavedCornerStrips(items,room,bridge){
+ const warnings=[];
+ const candidates=items.filter(it=>{
+  const g=it.assistant_carcass;
+  return g&&it.item_id===g.group_id+':corner-strip-edge-face'&&[4,5].includes(g.spec.kitchenStandard)&&handleCorner(g.spec);
+ });
+ for(const candidate of candidates){
+  try{
+   const {spec:old,group_id:id}=candidate.assistant_carcass,spec=structuredClone(old);
+   spec.kitchenStandard=6;
+   const members=cabinetPlacementItems(items),joint=layoutJoints(members,room).find(j=>j.kind==='corner'&&j.a===id);
+   if(joint){
+    const mate=members.find(it=>it.item_id===joint.b);
+    spec.workshop.blind+=cornerReveal(spec)-cornerReveal(old);
+    spec.workshop.returnDepth=mate.assistant_carcass?.spec.depth??mate.depth;
+    spec.workshop.returnProjection=mate.assemblyFrontProjection??sourceFrontProjection(mate);
+   }
+   const next=rebuildCornerStrips({state:{room},bridge},items,id,spec);
+   items.splice(0,items.length,...next);
+  }catch(error){warnings.push(candidate.assistant_carcass.name+' · '+error.message);}
+ }
+ return {updated:candidates.length-warnings.length,warnings};
+}
+// A catalogue fragment has no questionnaire fields. Measure its installed side in the corner's coordinates.
+export function fitSourceCornerStrips(adapter,items,changed){
+ const sources=changed.filter(it=>!it.assistant_carcass&&isKitchenModule(it));
+ if(!sources.length||!items.some(it=>it.assistant_carcass?.spec.kitchenStandard===6))return items;
+ const previous=cabinetPlacementItems(adapter.items),oldJoints=layoutJoints(previous,adapter.room);
+ for(const source of sources){
+  const members=cabinetPlacementItems(items),mate=members.find(p=>p.item_id===source.item_id);
+  const live=layoutJoints(members,adapter.room).find(j=>j.kind==='corner'&&j.b===mate.item_id);
+  const old=previous.find(p=>p.item_id===mate.item_id);
+  const resized=old&&(old.depth!==mate.depth||old.width!==mate.width||sourceFrontProjection(old)!==sourceFrontProjection(mate));
+  const joint=live||(resized&&oldJoints.find(j=>j.kind==='corner'&&j.b===mate.item_id));
+  const root=joint&&members.find(p=>p.item_id===joint.a),s=root?.assistant_carcass?.spec;
+  if(s?.kitchenStandard!==6||!handleCorner(s))continue;
+  const sign=s.front.swing==='left'?1:-1,at=rotateXZ(mate.x-root.x,mate.z-root.z,-root.rotation);
+  if(mate.rotation!==(root.rotation+(sign>0?270:90))%360||
+     Math.abs(at.z+root.assemblyCenter.z-mate.width/2-s.depth/2-s.thickness-cornerReveal(s))>.6)continue;
+  const projection=sourceFrontProjection(mate);
+  const blind=Math.round((s.width/2+sign*(at.x+root.assemblyCenter.x)+mate.depth/2+projection+cornerReveal(s))*2)/2;
+  if(s.workshop.blind===blind&&s.workshop.returnDepth===mate.depth&&s.workshop.returnProjection===projection)continue;
+  items=rebuildCornerStrips(adapter,items,root.item_id,{...s,workshop:{...s.workshop,blind,returnDepth:mate.depth,returnProjection:projection}});
+ }
+ return items;
+}
 function placeGroupPart(item,source,target){
  if(!source||!target)return item;
  const turn=(target.rotation-source.rotation+360)%360;
@@ -395,7 +455,11 @@ export function refitJoinedCorner(adapter,items,member){
  const joint=connectedCorner(draft,member);
  if(!joint)return items;
  const root=fieldsForGroup(draft,joint.a),mate=fieldsForGroup(draft,joint.b);
- if(root?.id!=='base-corner'||!mate)return items;
+ if(root?.id!=='base-corner')return items;
+ if(!mate){
+  const source=items.find(it=>it.item_id===joint.b);
+  return source?fitSourceCornerStrips(adapter,items,[source]):items;
+ }
  const blind=blindFromReturn(root,mate);
  if(root.workshop.blind===blind&&root.workshop.returnDepth===mate.depth&&
    root.workshop.returnProjection===returnFrontFromWall(mate)-kitchenBodyRearGap(mate)-mate.depth)return items;

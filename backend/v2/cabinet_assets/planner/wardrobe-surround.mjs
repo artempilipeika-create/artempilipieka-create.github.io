@@ -1,4 +1,4 @@
-import {blankEdgeCode,handleCorner,flushCorner} from './furniture-core.mjs';
+import {blankEdgeCode,handleCorner,cornerReveal,flushCorner} from './furniture-core.mjs';
 import {blankItem,validateBlank} from './blanks-model.mjs';
 import {footHeight} from './plinth-options.mjs';
 import {backPanel,backSideTrim,backTrim,backCut,rearProjection} from './panel-machining.mjs';
@@ -19,7 +19,7 @@ export function surroundLayout(s,facades){
  const upperDepth=a.upper?.frame?frameDepth+2:20;
  const corner=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3;
  const lower=Math.max(frontProjection(s),corner||s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
- const cornerDepth=corner?s.thickness+(handleCorner(s)?48.5:s.kitchenStandard>=4&&s.workshop.cornerFinish==='edge'&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness):0;
+ const cornerDepth=corner?s.thickness+(handleCorner(s)?cornerReveal(s):s.kitchenStandard>=4&&s.workshop.cornerFinish==='edge'&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness):0;
  let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+Math.max(lower,cornerDepth),height=upperTop+(a.cap?.height??0);
  const sides={},span=side=>a[side]?.kind==='end'?18:a[side]?.width??0;
  const over=a.cap?.fit==='over',capX=over?(span('right')-span('left'))/2:0;

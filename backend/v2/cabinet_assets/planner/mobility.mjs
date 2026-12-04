@@ -1,5 +1,6 @@
 import {clone,rotateXZ,elevation,heights,kitchenGroup,kitchenSettings,golaCountertop,isTallModule,tallRearExtension,scopeMatches,PRODUCTION_MODELS,dimensionPatch,rightAnchoredWidth,productionParts,normalizeKitchen} from './furniture-core.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
+import {fitSourceCornerStrips} from './ai-kitchen-project.mjs';
 
 export function movementTargets(selected,items,scope='module'){
   if(!selected)return [];
@@ -40,7 +41,7 @@ export function validateChanges(adapter,changed){
 }
 export function applyChanges(adapter,changed){
   const next=validateChanges(adapter,changed);
-  adapter.state.items=next.map(it=>adapter.persistent(it));adapter.notify();
+  adapter.state.items=fitSourceCornerStrips(adapter,next,changed).map(it=>adapter.persistent(it));adapter.notify();
 }
 export function replacement(source,draft,oldTemplate,newTemplate,keepDimensions=true,room){
   if(kitchenGroup(source)!==kitchenGroup(draft))throw new Error('Выберите модуль из той же группы: низ, верх или пеналы.');

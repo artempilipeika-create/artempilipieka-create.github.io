@@ -595,7 +595,7 @@ class CarcassDesign(CarcassSpec):
     depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
-    kitchenStandard: Literal[2,3,4,5] | None = Field(default=None, exclude_if=lambda v:v is None)
+    kitchenStandard: Literal[2,3,4,5,6] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -835,14 +835,14 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте корпус, установку и заднюю стенку модуля.')
         fields = {'base-corner': {'blind','sink'}, 'wall-corner': {'blind'}, 'tall-appliance': {'ovenLevel','microwave','drawers'},
                   'tall-fridge': {'split'}, 'base-drawer-unit': {'drawers'}}.get(kind,set())
-        if kind=='base-corner' and self.kitchenStandard in (4,5):
+        if kind=='base-corner' and self.kitchenStandard in (4,5,6):
             fields=fields | {'cornerFinish','edgeDepth'}
             if o.edgeDepth is None or o.edgeDepth>self.depth or not o.cornerFinish:
                 raise ValueError('Проверьте глубину бленды угла.')
         optional = {'pull'}
-        if kind=='base-corner' and self.kitchenStandard in (4,5):
+        if kind=='base-corner' and self.kitchenStandard in (4,5,6):
             optional.add('cornerLayout')
-        if kind=='base-corner' and self.kitchenStandard==5:
+        if kind=='base-corner' and self.kitchenStandard in (5,6):
             optional |= {'returnDepth','returnProjection'}
         if o.model_fields_set - optional != fields or o.pull and o.pull not in DOOR_HARDWARE:
             raise ValueError('Проверьте выбранное наполнение и ручки модуля.')
@@ -1122,8 +1122,8 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Уменьшенная глубина предусмотрена для распашной нижней тумбы.')
         if self.kitchenWorktop and not (self.kitchenModel or '').startswith('base-'):
             raise ValueError('Столешница относится к нижней кухонной тумбе.')
-        blind_corner=self.kitchenModel=='base-corner' and self.kitchenStandard in (4,5)
-        if self.kitchenStandard in (4,5) and not blind_corner:
+        blind_corner=self.kitchenModel=='base-corner' and self.kitchenStandard in (4,5,6)
+        if self.kitchenStandard in (4,5,6) and not blind_corner:
             raise ValueError('Это исполнение задано для угловой тумбы.')
         if self.front and any((h.article in CORNER_HINGES)!=blind_corner for h in (self.front.hinges or {}).values()):
             raise ValueError('Фальшпетли устанавливаются на фальшпланку угловой тумбы.')

@@ -45,12 +45,12 @@ test('BAZIS bands both returns of a sink false-panel step and the rounded Gola c
  }
 });
 
-test('the 50 × 50 corner exports and imports its 48.5 mm finished return, including old exports with Gola',()=>{
+test('9.9.57 still imports the 48.5 mm single-strip corner from previous exports',()=>{
  for(const swing of ['left','right'])for(const handle of ['118124','79080']){
   const f=kitchenFields('base-corner');
   Object.assign(f,{swing,handle,width:1050,height:720,shelves:0});
   Object.assign(f.workshop,{blind:648,cornerFinish:'edge',cornerLayout:'handles',sink:true});
-  const spec=kitchenSpec(f),rotation=swing==='left'?90:270;
+  const spec={...kitchenSpec(f),kitchenStandard:5},rotation=swing==='left'?90:270;
   const items=placeCarcass(buildCarcass(spec,{idPrefix:'corner'}),{x:350,z:-400,elevation_mm:0,rotation})
    .map(p=>({...p,assistant_carcass:{group_id:'corner',spec}}));
   const strip=items.find(p=>p.item_id==='corner:corner-strip-edge-face');
@@ -67,6 +67,26 @@ test('the 50 × 50 corner exports and imports its 48.5 mm finished return, inclu
   const invalid=structuredClone(row);invalid.blank.width=48.25;invalid.target.depth=48.25;
   assert.throws(()=>c.resizeAndPlace(obj,invalid,[]),/Ширина заготовки|Некорректные параметры заготовки/);
   assert.throws(()=>c.resizeAndPlace(obj,{...row,blank_item_id:'corner:left'},[]),/Ширина заготовки|Некорректные параметры заготовки/);
+ }
+});
+
+test('9.9.57 builds three full-width 50 mm return strips with 48 mm cut sizes',()=>{
+ for(const swing of ['left','right']){
+  const f=kitchenFields('base-corner');
+  Object.assign(f,{swing,handle:'118124',shelves:0});Object.assign(f.workshop,{sink:true,cornerLayout:'handles',returnDepth:400});
+  const spec=kitchenSpec(f),rotation=swing==='left'?90:270;
+  const items=placeCarcass(buildCarcass(spec,{idPrefix:'corner'}),{x:350,z:-400,elevation_mm:0,rotation})
+   .map(p=>({...p,assistant_carcass:{group_id:'corner',spec}}));
+  for(const key of ['face','body','end']){
+   const strip=items.find(p=>p.item_id==='corner:corner-strip-edge-'+key),row=blankNativeItem(strip,material,items);
+   const {c,obj,panel,frame}=setup('1111');
+   c.resizeAndPlace(obj,row,[]);
+   assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,688,50]);
+   assert.deepEqual(row.blank.cut,{length:686,width:48});
+   assert.deepEqual(panel.Butts.Butts.map(b=>[b.ElemIndex,b.Thickness,b.ClipPanel]),[0,1,2,3].map(i=>[i,1,true]));
+   const centre=obj.ToGlobal({x:9,y:0,z:25});
+   for(const axis of ['x','y','z'])close(centre[axis],row.position[axis]);
+  }
  }
 });
 

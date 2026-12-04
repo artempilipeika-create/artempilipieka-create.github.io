@@ -651,13 +651,33 @@ def corner_joint(page, projects, pid):
     visible_back('rabbet')
     with page.expect_download() as downloaded:page.locator('#export-bazis').click()
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-    assert payload['minimum_importer']=='9.9.57'
-    trim=next(p for p in payload['items'] if p.get('blank_item_id')==ids['corner']+':corner-strip-edge-face')
-    assert trim['blank']['axis']=='side' and trim['blank']['width']==trim['target']['depth']==48.5
+    assert payload['minimum_importer']=='9.9.55'
+    trims={p['blank_item_id'].split(':')[-1]:p for p in payload['items'] if p.get('blank_item_id','').startswith(ids['corner']+':corner-strip-edge-')}
+    assert set(trims)=={'corner-strip-edge-face','corner-strip-edge-body','corner-strip-edge-end'}
+    assert all(p['blank']['axis']=='side' and p['blank']['width']==p['target']['depth']==50 and p['blank']['edge_code']=='1111' for p in trims.values())
+    screws=[p for p in payload['items'] if p.get('joined_panel_id')==trims['corner-strip-edge-face']['blank_item_id']]
+    assert len(screws)==3 and all(p['article']=='12867' and p['host_blank_id']==trims['corner-strip-edge-body']['blank_item_id'] for p in screws)
     c=next(p['construction'] for p in payload['items'] if p.get('construction',{} ) and p['construction'].get('adjusted_panels'))
     assert c['back']['kind']=='rabbet' and c['native_adjustment']['requires_manual_native_adjustment']
     assert {p['key'] for p in c['adjusted_panels'] if p['machining']}=={'side-L','side-P'}
-    print('Verified both corner hands, eight rear rail screws, shield, 50 × 50, persisted worktop/plinth datums, native rear mesh and BAZIS machining.',flush=True)
+    # Open a saved single-strip joint and exercise the real site migration before re-exporting.
+    page.evaluate("""async id=>{
+        const {adapter,bridge}=MF_PLANNER;
+        const {prepareAssistantPlan,applyAssistantPlan,selectedCarcass}=await import('/account/planner/assistant-model.mjs');
+        adapter.select(id+':bottom');
+        const spec=structuredClone(selectedCarcass(adapter).metadata.spec);
+        spec.kitchenStandard=5;spec.workshop.blind-=1.5;
+        applyAssistantPlan(adapter,prepareAssistantPlan(adapter,{action:'update',spec}));
+        return bridge.save();
+    }""",ids['corner'])
+    old=projects.projects[pid]['scene']['items']
+    assert next(p for p in old if p['item_id']==ids['corner']+':corner-strip-edge-face')['depth']==48.5
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
+    restored=[p for p in scene['items'] if p['item_id'].startswith(ids['corner']+':corner-strip-edge-')]
+    assert len(restored)==3 and all(p['depth']==50 and p['assistant_carcass']['spec']['kitchenStandard']==6 for p in restored)
+    print('Verified both corner hands, the 50 mm face, backing and rear stop, their screws, old project upgrade and BAZIS export.',flush=True)
 
 
 def cabinet_drag(page, projects, pid):
