@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {blankItem,cuttingSize} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
 import {BLANK_SOURCES,blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
 const material={name:'ЛДСП тест',article:'T',thickness:18};
@@ -41,6 +42,31 @@ test('BAZIS bands both returns of a sink false-panel step and the rounded Gola c
   assert.ok(panel.Contour.lines.length>=6);
   assert.deepEqual(panel.Butts.Butts.map(b=>b.ElemIndex),panel.Contour.lines.map((_,i)=>i));
   if(!stepped)assert.ok(panel.Contour.lines.some(points=>points.length===3));
+ }
+});
+
+test('the 50 × 50 corner exports and imports its 48.5 mm finished return, including old exports with Gola',()=>{
+ for(const swing of ['left','right'])for(const handle of ['118124','79080']){
+  const f=kitchenFields('base-corner');
+  Object.assign(f,{swing,handle,width:1050,height:720,shelves:0});
+  Object.assign(f.workshop,{blind:648,cornerFinish:'edge',cornerLayout:'handles',sink:true});
+  const spec=kitchenSpec(f),rotation=swing==='left'?90:270;
+  const items=placeCarcass(buildCarcass(spec,{idPrefix:'corner'}),{x:350,z:-400,elevation_mm:0,rotation})
+   .map(p=>({...p,assistant_carcass:{group_id:'corner',spec}}));
+  const strip=items.find(p=>p.item_id==='corner:corner-strip-edge-face');
+  const row=blankNativeItem(strip,material,items);
+  assert.deepEqual([row.blank.axis,row.blank.length,row.blank.width,row.blank.thickness],['side',handle==='118124'?688:716,48.5,18]);
+  const {c,obj,panel,frame}=setup('1111');
+  for(const minimum_importer of ['9.9.56','9.9.57'])c.validateProjectExport({format:'martin-forest-bazis-native-v24',minimum_importer,items:[row]},'Gola_1050.mf-bazis (6).json');
+  c.resizeAndPlace(obj,row,[]);
+  assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,row.blank.length,48.5]);
+  assert.deepEqual(panel.Contour.lines,[[0,0,48.5,0],[48.5,0,48.5,row.blank.length],[48.5,row.blank.length,0,row.blank.length],[0,row.blank.length,0,0]]);
+  assert.deepEqual(panel.Butts.Butts.map(b=>[b.ElemIndex,b.Thickness,b.ClipPanel]),[0,1,2,3].map(i=>[i,1,true]));
+  const centre=obj.ToGlobal({x:9,y:0,z:24.25});
+  for(const axis of ['x','y','z'])close(centre[axis],row.position[axis]);
+  const invalid=structuredClone(row);invalid.blank.width=48.25;invalid.target.depth=48.25;
+  assert.throws(()=>c.resizeAndPlace(obj,invalid,[]),/Ширина заготовки|Некорректные параметры заготовки/);
+  assert.throws(()=>c.resizeAndPlace(obj,{...row,blank_item_id:'corner:left'},[]),/Ширина заготовки|Некорректные параметры заготовки/);
  }
 });
 

@@ -651,6 +651,9 @@ def corner_joint(page, projects, pid):
     visible_back('rabbet')
     with page.expect_download() as downloaded:page.locator('#export-bazis').click()
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
+    assert payload['minimum_importer']=='9.9.57'
+    trim=next(p for p in payload['items'] if p.get('blank_item_id')==ids['corner']+':corner-strip-edge-face')
+    assert trim['blank']['axis']=='side' and trim['blank']['width']==trim['target']['depth']==48.5
     c=next(p['construction'] for p in payload['items'] if p.get('construction',{} ) and p['construction'].get('adjusted_panels'))
     assert c['back']['kind']=='rabbet' and c['native_adjustment']['requires_manual_native_adjustment']
     assert {p['key'] for p in c['adjusted_panels'] if p['machining']}=={'side-L','side-P'}
