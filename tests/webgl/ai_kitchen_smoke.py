@@ -627,7 +627,34 @@ def corner_joint(page, projects, pid):
     selected=next(p['assistant_carcass']['spec'] for p in scene['items'] if p['item_id']==ids['corner']+':bottom')
     assert selected['workshop']['cornerLayout']=='handles'
     assert selected['backMount']['layout']=='perimeter' and selected['kitchenWorktop']['offsets']['plinth']==50
-    print('Saved and reopened project parameters, shelf/sink, 50 × 50 corner, shield fasteners and both pairs at each rear rail.',flush=True)
+    native=page.evaluate("""()=>{
+        const a=MF_PLANNER.adapter,it=a.createDraft({bazis:'bazis.0211e4f77fc4'});
+        it.x=1500;it.z=900;a.insert(it);a.notify();return it.item_id;
+    }""")
+    def visible_back(kind):
+        page.wait_for_function("""([id,kind])=>{
+            let found=false;MF_PLANNER.scene.entries?.get(id)?.group.traverse(m=>{if(m.userData.backType===kind)found=true});
+            return found;
+        }""",arg=[native,kind])
+    visible_back('groove')
+    page.locator('#kitchen-row-open').click()
+    row.get_by_role('button',name='Параметры кухни').click()
+    prefs.get_by_label('Задняя стенка').select_option('quarter')
+    prefs.get_by_role('button',name='Применить параметры кухни').click()
+    if prefs.is_visible():raise AssertionError(prefs.get_by_role('status').text_content())
+    row.get_by_role('button',name='Закрыть').click()
+    visible_back('rabbet')
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
+    assert next(i for i in scene['items'] if i['item_id']==native)['kitchenBackMount']['layout']=='both'
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    visible_back('rabbet')
+    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
+    c=next(p['construction'] for p in payload['items'] if p.get('construction',{} ) and p['construction'].get('adjusted_panels'))
+    assert c['back']['kind']=='rabbet' and c['native_adjustment']['requires_manual_native_adjustment']
+    assert {p['key'] for p in c['adjusted_panels'] if p['machining']}=={'side-L','side-P'}
+    print('Verified both corner hands, eight rear rail screws, shield, 50 × 50, persisted worktop/plinth datums, native rear mesh and BAZIS machining.',flush=True)
 
 
 def cabinet_drag(page, projects, pid):
