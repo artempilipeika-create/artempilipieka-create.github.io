@@ -139,7 +139,7 @@ export function doorHinges(door,items){
   const offset=Math.min(spec.front.offset??90,Math.floor((door.height-64)/2));
   const shelves=items.filter(p=>p.item_id.startsWith(group.group_id+':shelf-')&&localPoint(p,angle).z+p.depth/2>=z-65)
    .map(p=>[p.elevation_mm-door.elevation_mm,p.elevation_mm+p.height-door.elevation_mm]);
-  return hingeAxes(door.height,count,offset,shelves).map(y=>({name:'Фальшпетля '+fit.label+' · '+fit.article,article:fit.article,
+  return hingeAxes(door.height,count,offset,shelves).map(y=>({name:'Фальшпетля '+fit.label+' · '+fit.article,article:fit.article,blind_hinge:true,
    source_file:fit.file,source_sha256:fit.sha,door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,
    rotation:angle,position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false}));
  }

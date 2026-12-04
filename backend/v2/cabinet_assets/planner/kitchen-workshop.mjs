@@ -15,6 +15,11 @@ export const workshopModels = [
 ].map(([id,name,description,photo,defaultWidth,depth,height,shelves])=>({id,name,description,photo,defaultWidth,depth,height,shelves,elevation:id.startsWith('wall-')?1458:0}));
 export const isWorkshop=id=>workshopModels.some(m=>m.id===id);
 export const isCorner=id=>id==='base-corner'||id==='wall-corner';
+export function retiredCornerBatten(item){
+ const group=item.assistant_carcass;
+ return item.module_type==='blank'&&item.blank_axis==='back'&&isCorner(group?.spec?.kitchenModel)&&
+  (item.item_id===group.group_id+':corner-batten-lower'||item.item_id===group.group_id+':corner-batten-upper');
+}
 export const isTall=id=>id?.startsWith('tall-');
 export const isFloor=id=>id?.startsWith('base-')||isTall(id);
 export const appliancePenal=id=>id==='tall-appliance';
@@ -172,10 +177,6 @@ export function workshopBoards(s,add,sides){
    add('corner-filler','Бленда угла','front',top-2,64,t,sign*(w/2-blind+33),2,d/2+t/2,'1111');
   }
   if(!current)add('corner-return','Закладная бленды','side',h-t-(o.sink?118:t),46,t,sign*(w/2-blind+t/2),t,d/2-41,'1000');
-  for(const [key,y] of [['lower',54],['upper',h-190]]){
-   const width=Math.floor(blind-t-2);
-   add('corner-batten-'+key,'Планка крепления глухого фасада '+(key==='lower'?'нижняя':'верхняя'),'back',width,60,t,sign*(w/2-t-1-width/2),y,d/2-t/2,'1000');
-  }
  }
  if(id==='base-oven'||id==='tall-appliance'){
   platform('oven-support','Полка под духовку',ovenLevel(s)-t);

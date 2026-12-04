@@ -907,6 +907,31 @@ def _module_previews(scene,values):
         result[key]=data
     return result
 
+def normalized_project_scene(scene):
+    scene = with_default_worktops(scene)
+    items = scene.get('items') or []
+    kept = []
+    selected_group = None
+    for item in items:
+        group = item.get('assistant_carcass') or {}
+        group_id = group.get('group_id')
+        model = (group.get('spec') or {}).get('kitchenModel')
+        if (group_id and model in ('base-corner', 'wall-corner')
+                and item.get('module_type') == 'blank' and item.get('blank_axis') == 'back'
+                and item.get('item_id') in (group_id + ':corner-batten-lower', group_id + ':corner-batten-upper')):
+            if item['item_id'] == scene.get('selected_item_id'):
+                selected_group = group_id
+        else:
+            kept.append(item)
+    if len(kept) == len(items):
+        return scene
+    clean = {**scene, 'items': kept}
+    if selected_group:
+        clean['selected_item_id'] = next((it['item_id'] for it in kept
+            if (it.get('assistant_carcass') or {}).get('group_id') == selected_group), kept[0]['item_id'] if kept else None)
+    return clean
+
+
 def projection(row):
     result={k:row[k] for k in ('project_id','name','module_type','scene','version','created_at','updated_at')}
     return result
@@ -918,7 +943,7 @@ def router(settings):
         row=conn.execute('SELECT * FROM mf_3d_projects WHERE project_id=%s AND owner_user_id=%s AND archived_at IS NULL'+(' FOR UPDATE' if lock else ''),
                          (project_id,user['user_id'])).fetchone()
         if not row: error(404,'PROJECT_3D_NOT_FOUND')
-        return {**row,'scene':with_default_worktops(row['scene'])}
+        return {**row,'scene':normalized_project_scene(row['scene'])}
 
     wardrobe_estimate_api.register(api,settings,own)
 
@@ -939,10 +964,10 @@ def router(settings):
             digest,replayed=request_receipt(conn,user,body,'create')
             if replayed:
                 own(conn,user,replayed['project_id'])
-                return {**replayed,'scene':with_default_worktops(body.scene.model_dump(mode='json'))}
+                return {**replayed,'scene':normalized_project_scene(body.scene.model_dump(mode='json'))}
             row=conn.execute('''INSERT INTO mf_3d_projects(project_id,owner_user_id,name,module_type,scene)
                 VALUES(%s,%s,%s,%s,%s) RETURNING *''',
-                (pid,user['user_id'],body.name,'chest',Jsonb(with_default_worktops(body.scene.model_dump(mode='json'))))).fetchone()
+                (pid,user['user_id'],body.name,'chest',Jsonb(normalized_project_scene(body.scene.model_dump(mode='json'))))).fetchone()
             record_event(conn,settings,actor=user['user_id'],action='3d.project.created',object_type='3d_project',object_id=pid,reason='User created 3D project')
             return save_receipt(conn,user,body,digest,projection(row))
 
@@ -957,11 +982,11 @@ def router(settings):
             user=identity(conn,request);require_design(conn,user)
             digest,replayed=request_receipt(conn,user,body,'update:'+str(project_id))
             row=own(conn,user,project_id,True)
-            if replayed:return {**replayed,'scene':with_default_worktops(body.scene.model_dump(mode='json'))}
+            if replayed:return {**replayed,'scene':normalized_project_scene(body.scene.model_dump(mode='json'))}
             if row['version']!=body.version: error(409,'PROJECT_3D_VERSION_CONFLICT')
             row=conn.execute('''UPDATE mf_3d_projects SET name=%s,module_type=%s,scene=%s,version=version+1,updated_at=now()
                 WHERE project_id=%s RETURNING *''',
-                (body.name,'chest',Jsonb(with_default_worktops(body.scene.model_dump(mode='json'))),project_id)).fetchone()
+                (body.name,'chest',Jsonb(normalized_project_scene(body.scene.model_dump(mode='json'))),project_id)).fetchone()
             record_event(conn,settings,actor=user['user_id'],action='3d.project.updated',object_type='3d_project',object_id=project_id,reason='User updated 3D project',version=row['version'])
             return save_receipt(conn,user,body,digest,projection(row))
 
@@ -994,13 +1019,13 @@ def router(settings):
             row=own(conn,user,project_id,True)
             target=conn.execute('SELECT * FROM mf_3d_project_versions WHERE project_id=%s AND version_id=%s',(project_id,version_id)).fetchone()
             if not target:error(404,'PROJECT_3D_VERSION_NOT_FOUND')
-            if replayed:return {**replayed,'scene':target['scene']}
+            if replayed:return {**replayed,'scene':normalized_project_scene(target['scene'])}
             if row['version']!=body.version:error(409,'PROJECT_3D_VERSION_CONFLICT')
             conn.execute('''INSERT INTO mf_3d_project_versions(version_id,project_id,label,kind,project_version,name,scene)
                 VALUES(%s,%s,%s,'before_restore',%s,%s,%s)''',
                 (uuid4(),project_id,'Перед восстановлением · '+target['label'][:90],row['version'],row['name'],Jsonb(row['scene'])))
             restored=conn.execute('''UPDATE mf_3d_projects SET name=%s,scene=%s,version=version+1,updated_at=now()
-                WHERE project_id=%s RETURNING *''',(target['name'],Jsonb(target['scene']),project_id)).fetchone()
+                WHERE project_id=%s RETURNING *''',(target['name'],Jsonb(normalized_project_scene(target['scene'])),project_id)).fetchone()
             record_event(conn,settings,actor=user['user_id'],action='3d.project.version.restored',object_type='3d_project',object_id=project_id,reason='User restored named version; previous state checkpointed',version=restored['version'])
             return save_receipt(conn,user,body,digest,projection(restored))
 

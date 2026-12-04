@@ -28,6 +28,33 @@ function setup(code){
  vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
  return {c,obj,panel,frame};
 }
+test('blind hinge cups enter the door from the back and the arm faces into the cabinet in BAZIS and WebGL',async()=>{
+ const {hingeGeometry}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-hinge-mesh.mjs');
+ const {hingeCatalogue}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs');
+ const {c,obj}=setup('0000');
+ for(const article of ['18845','65559','117003'])for(const side of ['left','right']){
+  const fit=hingeCatalogue[article],sign=side==='left'?1:-1;
+  const cup=hingeGeometry(fit.mesh,sign,'cup'),arm=hingeGeometry(fit.mesh,sign,'body');
+  cup.computeBoundingBox();arm.computeBoundingBox();
+  close(cup.boundingBox.max.z*1000,11.7);
+  assert.ok(arm.boundingBox.min.z*1000 < -20 && arm.boundingBox.max.z*1000 < 6);
+  assert.ok((sign===1?cup.boundingBox.min.x:-cup.boundingBox.max.x)>0);
+  for(const rotation of [0,90,180,270]){
+   const origin={x:400,y:192,z:-619},zero={x:0,y:0,z:0};
+   c.placeByFrame(obj,null,{source_sha256:fit.sha,article,door_side:side,rotation,position:origin},[],zero);
+   const fromAnchor=(x,z)=>{
+    const world=obj.ToGlobal({x,y:0,z});
+    return localPoint({x:world.x-origin.x,z:world.z-origin.z},rotation);
+   };
+   const tip=fromAnchor(article==='18845'?-24.5:-25.5,-11.7),armTip=fromAnchor(0,-arm.boundingBox.min.z*1000);
+   close(tip.z,cup.boundingBox.max.z*1000);assert.ok(tip.x*sign>17.5&&tip.z<18);
+   close(armTip.z,arm.boundingBox.min.z*1000);
+   const plate=fromAnchor(fit.plateAxis,-8);close(plate.x,-sign*fit.plateAxis);close(plate.z,8);
+  }
+  cup.dispose();arm.dispose();
+ }
+});
+
 for(const code of Object.keys(BLANK_SOURCES))for(const axis of ['side','horizontal','back'])for(const rotation of [0,90,180,270])test(`native blank ${code} ${axis} ${rotation}: edges, cut allowance, dimensions and pose`,()=>{
  const item=blankItem({length:764,partWidth:430,axis,edges:code,rotation,elevation:650,x:-1200,z:345,blank_edge_thickness_mm:2});
  const out=blankNativeItem(item,material),{c,obj,panel,frame}=setup(code);

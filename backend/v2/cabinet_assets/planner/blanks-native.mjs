@@ -1,3 +1,4 @@
+import {retiredCornerBatten} from './kitchen-workshop.mjs';
 import {fitSavedKitchenDrawers} from './assistant-model.mjs';
 import {dresserCableMarks} from './dresser-layout.mjs';
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
@@ -36,8 +37,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const cableMarks=spec?.dresser&&it.item_id.endsWith(':back')?dresserCableMarks(spec):[];
  const key=it.item_id.split(':').at(-1);
  const workshopNote=key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':
-  key==='oven-support'?'Чистая ниша духовки 595 мм. Сверить глубину и вентиляцию с монтажной картой прибора.':
-  key.startsWith('corner-batten-')?'Крепление с тыльной стороны: два шурупа 4×30 в глухой фасад и один в бленду.':'';
+  key==='oven-support'?'Чистая ниша духовки 595 мм. Сверить глубину и вентиляцию с монтажной картой прибора.':'';
  const upper=spec?.surround?.upper;
  const upperNote=upper&&/:mezz-door-(?:left|right)$/.test(it.item_id)?
   (upper.opening==='lift'?'Беспружинные петли и газлифт':'Беспружинные петли')+' · модель и присадка подбираются по образцу.':'';
@@ -79,4 +79,4 @@ function nativeItems(items,lookup,liraRows=[]){
  }
  return rows;
 }
-globalThis.MF_BLANKS_NATIVE={fitSavedKitchenDrawers,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems};
+globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems};

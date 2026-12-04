@@ -210,7 +210,9 @@ function normalizeItem(x,room){
 }
 function normalizeScene(s={}){
   const room=s.room||{width:4200,depth:3200,height:2700};
-  const items=Array.isArray(s.items)?s.items.map(x=>normalizeItem(x,room)):[normalizeItem(legacyItem(s),room)];
+  const saved=Array.isArray(s.items)?s.items:[legacyItem(s)];
+  const selectedGroup=saved.find(it=>it.item_id===s.selected_item_id)?.assistant_carcass?.group_id;
+  const items=saved.filter(it=>!globalThis.MF_BLANKS_NATIVE?.retiredCornerBatten?.(it)).map(x=>normalizeItem(x,room));
   globalThis.MF_BLANKS_NATIVE?.alignSavedTrimReturns?.(items);
   globalThis.MF_BLANKS_NATIVE?.fitSavedMezzanineBacks?.(items);
   globalThis.MF_BLANKS_NATIVE?.fitSavedKitchenDrawers?.(items);
@@ -230,7 +232,7 @@ function normalizeScene(s={}){
     presentationViews:s.presentationViews||[],
     items:globalThis.MF_FURNITURE_CORE?.syncUpperMounting?.(items)||items,
     selected_item_id:(s.selected_item_id&&items.some(x=>x.item_id===s.selected_item_id))
-      ?s.selected_item_id:(items[0]?.item_id||null),
+      ?s.selected_item_id:((selectedGroup&&items.find(it=>it.assistant_carcass?.group_id===selectedGroup))||items[0])?.item_id||null,
     view_mode:s.view_mode||'3d'
   };
 }
@@ -1579,6 +1581,7 @@ function exportBazisProject(liraProfiles=[]){
   if(fittingItems.length)payload.minimum_importer='9.9.52';
   if(countertops.some(p=>p.rectangular_worktop))payload.minimum_importer='9.9.53';
   if(payload.items.some(it=>it.mitre_end||it.blank?.corner_step))payload.minimum_importer='9.9.54';
+  if(hingeItems.some(it=>it.blind_hinge))payload.minimum_importer='9.9.55';
   const json=JSON.stringify(payload,null,2);
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
   const href=URL.createObjectURL(blob),a=document.createElement('a');

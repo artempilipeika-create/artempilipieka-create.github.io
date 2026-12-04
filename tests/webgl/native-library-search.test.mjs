@@ -45,13 +45,26 @@ test('opens a numbered wardrobe export from Downloads and distinguishes upgrade,
    const format='martin-forest-bazis-native-v'+v;save({format,items:[item]});assert.equal(c.loadProjectFile().payload.format,format);
   }
   for(const [patch,reason] of [
-   [{format:'martin-forest-bazis-native-v22',minimum_importer:'9.9.100'},/нужен импортёр 9\.9\.100.+9\.9\.54/],
+   [{format:'martin-forest-bazis-native-v22',minimum_importer:'9.9.100'},/нужен импортёр 9\.9\.100.+9\.9\.55/],
    [{minimum_importer:'10.0.0'},/нужен импортёр 10\.0\.0/],
    [{format:'martin-forest-bazis-native-v25'},/не поддерживает формат martin-forest-bazis-native-v25/],
    [{format:'other'},/другой тип файла/],[{items:[]},/нет деталей и модулей/],[{items:null},/отсутствует список/]
   ]){
    save({...current,...patch});assert.throws(()=>c.loadProjectFile(),e=>reason.test(e.message)&&e.message.includes(file));
   }
+ }finally{f.cleanup();}
+});
+
+test('opening an old corner export omits both fixing battens and their notes while retaining unrelated boards',()=>{
+ const f=fixture();
+ try{
+  const {c}=runtime(f);c.process.env.USERPROFILE=f.temp;
+  const dir=path.join(f.temp,'Downloads');fs.mkdirSync(dir);
+  const panel=(id,key,axis)=>({cabinet_block:{id,name:id,part_name:key},blank_item_id:id+':'+key,blank:{axis},source_file:'board.fr3d'});
+  const keep=[panel('base','corner-filler','front'),panel('wall','corner-filler','front'),panel('base','corner-strip-edge-face','front'),panel('base','rail-rear','back'),panel('manual','corner-batten-upper','back')];
+  const old=keep.concat(['base','wall'].flatMap(id=>['lower','upper'].map(end=>({...panel(id,'corner-batten-'+end,'back'),production_note:'старое крепление'}))));
+  fs.writeFileSync(path.join(dir,'Gola_1050.mf-bazis.json'),JSON.stringify({format:'martin-forest-bazis-native-v24',minimum_importer:'9.9.54',items:old}));
+  assert.deepEqual(JSON.parse(JSON.stringify(c.loadProjectFile().payload.items)),keep);
  }finally{f.cleanup();}
 });
 

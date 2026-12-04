@@ -57,7 +57,11 @@ export function hingeGeometry(asset,side,part){
  const data=hingeParts(asset)[part],g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.BufferAttribute(data.positions.slice(),3));
  g.setIndex(new THREE.BufferAttribute(data.indices,1));
- if(cornerMeshes[asset]){if(side===1)g.rotateZ(Math.PI);}
+ if(cornerMeshes[asset]){
+  // Source +Z is the arm, source −Z is the cup bore. Cabinet fronts face +Z.
+  if(side===1)g.rotateY(Math.PI);
+  else g.rotateX(Math.PI);
+ }
  else{g.rotateY(Math.PI/2);g.rotateZ(-side*Math.PI/2);}
  g.computeVertexNormals();return g;
 }

@@ -229,8 +229,6 @@ def hardware_for(it):
     if spec.get('kitchenStandard') in (2,3,4,5):
         if key=='top' and spec.get('kitchenModel','').startswith('wall-'):
             rows=[*rows,_row('Навес простой, белый',2,'pcs','13198'),_row('Шуруп 3×30 мм, Zn',4)]
-        if key in ('corner-batten-lower','corner-batten-upper'):
-            rows=[*rows,_row('Шуруп 4×30 мм · глухой фасад и бленда',3)]
         if key=='rail-front' and (spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')):
             rows=[*rows,_row('Уголок №1 (литой)',4),_row('Шуруп 3,5×16 мм, Zn · уголки',8)]
     profile_carrier='dishwasher-face' if spec.get('kitchenModel')=='base-dishwasher' else 'bottom' if (spec.get('kitchenModel') or '').startswith('base-') else 'top'

@@ -47,3 +47,22 @@ def test_served_assets_are_allowlisted_without_enabling_other_paths():
   data=(Path(__file__).resolve().parents[1]/'backend/v2/cabinet_assets/planner/accessory-sources'/v['source_file']).read_bytes()
   assert hashlib.sha256(data).hexdigest()==v['source_sha256']
  assert client.get('/account/planner/accessory-sources/unknown.fr3d').status_code==404
+
+
+def test_saved_generated_corner_battens_are_retired_on_read_and_write():
+    from backend.v2.three_d_api import normalized_project_scene
+
+    def panel(group_id, model, key, axis):
+        return {'module_type': 'blank', 'blank_axis': axis, 'item_id': f'{group_id}:{key}',
+                'assistant_carcass': {'group_id': group_id, 'spec': {'kitchenModel': model}}}
+
+    keep = [panel('a', 'base-corner', 'corner-filler', 'front'), panel('b', 'wall-corner', 'corner-filler', 'front'),
+            panel('a', 'base-corner', 'rail-rear', 'back'), panel('a', 'base-corner', 'corner-strip-edge-face', 'front'),
+            panel('c', 'base-swing', 'corner-batten-upper', 'back')]
+    old = [panel(group, model, 'corner-batten-' + end, 'back') for group, model in
+           [('a', 'base-corner'), ('b', 'wall-corner')] for end in ['lower', 'upper']]
+    scene = {'items': keep + old, 'selected_item_id': 'b:corner-batten-upper', 'production_note': 'Угол под мойку'}
+    restored = normalized_project_scene(scene)
+    assert restored == {**scene, 'items': keep, 'selected_item_id': 'b:corner-filler'}
+    assert normalized_project_scene(restored) == restored
+    assert len(scene['items']) == 9

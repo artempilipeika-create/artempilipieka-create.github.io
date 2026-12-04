@@ -518,10 +518,12 @@ def corner_joint(page, projects, pid):
     def verify_gola(main):
         with page.expect_download() as downloaded:page.locator('#export-bazis').click()
         payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-        assert payload['minimum_importer']=='9.9.54'
+        assert payload['minimum_importer']=='9.9.55'
         parts=payload['items']
         assert sorted((p['span_mm'],p['mitre_end']) for p in parts if p.get('wardrobe_profile') and p['article']=='118124')==[(main,'left'),(662.8,'right')]
         blanks={p.get('blank_item_id'):p['blank'] for p in parts if p.get('blank')}
+        assert not any(key.startswith(ids['corner']+':corner-batten-') for key in blanks)
+        assert len([p for p in parts if p.get('blind_hinge') and p.get('host_blank_id')==ids['corner']+':corner-filler'])==2
         assert 'gola_cuts' not in blanks[ids['corner']+':left']
         assert blanks[ids['corner']+':right']['gola_cuts'][0]['depth']==27
         assert blanks[ids['corner']+':corner-filler']['corner_step']=={'side':'left','height':27,'width':82}
@@ -539,7 +541,14 @@ def corner_joint(page, projects, pid):
     form.locator('[name=returnTop]').press('Tab')
     apply()
     assert before==geometry()
+    # Previously saved kitchens contain two attached back-axis blanks per corner.
+    scene=projects.projects[pid]['scene']
+    filler=next(p for p in scene['items'] if p['item_id']==ids['corner']+':corner-filler')
+    for end in ('lower','upper'):
+        scene['items'].append({**filler,'item_id':ids['corner']+':corner-batten-'+end,'blank_axis':'back'})
+    scene['selected_item_id']=ids['corner']+':corner-batten-upper'
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    assert page.evaluate('()=>MF_PLANNER.adapter.selected.assistant_carcass.group_id')==ids['corner']
     verify_gola(605.3)
     edit('size')
     expect(form.get_by_label('Примыкание угла',exact=True)).to_have_value('edge')
