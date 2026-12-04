@@ -6,7 +6,7 @@ from backend.v2 import customer_hardware as hardware, customer_hardware_pdf as p
 from tests.test_wardrobe_lighting_kit import items
 from tests.test_kitchen_album import image
 from backend.v2.db import transaction
-from tests.stage03.test_api import PASSWORD, api, settings, login
+from tests.stage03.test_api import PASSWORD, admin_user, api, settings, login
 
 
 def read(data):
@@ -39,13 +39,19 @@ def test_module_rows_and_photo_sheets_match_the_installed_runs():
     assert 'Фурнитура в проекте' in read(album).pages[2].extract_text()
 
 
-def test_order_draft_freezes_scope_and_reuses_one_revision(api,settings):
+def test_order_draft_freezes_scope_and_reuses_one_revision(api,settings,admin_user):
+    admin_cookie=api.cookies.get('mf_v2_session')
+
     def client():
         email=uuid4().hex+'@example.invalid'
         res=api.post('/api/v2/auth/register',json={'email':email,'password':PASSWORD})
         assert res.status_code==201,res.text
         with transaction(settings) as conn:
             conn.execute('UPDATE mf_users SET email_verified_at=now() WHERE email=%s',(email,))
+        path=f"/api/v2/admin/customers/{res.json()['user_id']}/access"
+        result=api.put(path,json={'constructor':True,'bazis_export':False},
+                       headers={'Cookie':f'mf_v2_session={admin_cookie}'})
+        assert result.status_code==200,result.text
         login(api,email)
     client()
     scene={'items':[{'item_id':'box','name':'Шкаф у окна','module_type':'wardrobe',

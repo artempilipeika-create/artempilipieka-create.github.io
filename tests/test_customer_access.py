@@ -1,0 +1,65 @@
+from uuid import uuid4
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
+from backend.v2.app import create_app
+from backend.v2.db import transaction
+from backend.v2.security import WebPolicy
+from tests.stage03.test_api import PASSWORD, admin_user, api, login, settings
+
+
+def test_customer_rights_require_explicit_admin_approval(api, settings, admin_user):
+    admin_cookie = api.cookies.get('mf_v2_session')
+    email = f'{uuid4().hex}@example.invalid'
+    response = api.post('/api/v2/auth/register', json={'email': email, 'password': PASSWORD})
+    assert response.status_code == 201, response.text
+    user_id = response.json()['user_id']
+    customers = '/api/v2/admin/customers'
+    access = f'{customers}/{user_id}/access'
+    items = api.get(customers, params={'q': email}).json()['items']
+    assert [(u['email_verified'], u['constructor'], u['bazis_export']) for u in items] == [(False, False, False)]
+    with transaction(settings) as conn:
+        conn.execute('UPDATE mf_users SET email_verified_at=now() WHERE user_id=%s', (user_id,))
+
+    def set_access(constructor, bazis_export):
+        response = api.put(access, json={'constructor': constructor, 'bazis_export': bazis_export},
+                           headers={'Cookie': f'mf_v2_session={admin_cookie}'})
+        assert response.status_code == 200, response.text
+
+    login(api, email)
+    projects = '/api/v2/3d-projects'
+    exporter = '/api/v2/3d-bazis-export/access'
+    assert api.get(customers).status_code == 403
+    assert api.put(access, json={'constructor': True, 'bazis_export': True}).status_code == 403
+    assert api.get(projects).status_code == 403
+    assert api.get(exporter).status_code == 403
+    assert api.put('/api/v2/account/estimate-settings', json={'markup': 25}).json() == {'markup': 25}
+
+    set_access(False, True)
+    assert api.get(exporter).status_code == 403
+    set_access(True, False)
+    assert api.get(projects).status_code == 200
+    assert api.get(exporter).status_code == 403
+    saved = api.post(projects, json={'name': 'Проверка прав', 'scene': {'items': []}})
+    assert saved.status_code == 201, saved.text
+    project = f"{projects}/{saved.json()['project_id']}"
+    set_access(True, True)
+    assert api.get(exporter).status_code == 204
+    set_access(False, True)
+    assert api.get(project).status_code == 403
+    assert api.get(project + '/specification.pdf').status_code == 403
+    assert api.get(exporter).status_code == 403
+    set_access(True, True)
+    assert api.get(project).status_code == 200
+
+
+def test_exact_public_origin_and_current_railway_origin(settings):
+    current, public = 'https://staging.example.invalid', 'https://www.example.invalid'
+    policy = WebPolicy(current, Fernet.generate_key(), public_origin=public)
+    with TestClient(create_app(settings, policy), base_url=public) as client:
+        for origin, expected in ((public, 401), (current, 401),
+                                 ('https://www.example.invalid.attacker.invalid', 403), (None, 403)):
+            response = client.post('/api/v2/auth/login', json={'email': 'nobody@example.invalid', 'password': PASSWORD},
+                                   headers={'Origin': origin} if origin else {})
+            assert response.status_code == expected

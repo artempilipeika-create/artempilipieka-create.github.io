@@ -14,7 +14,7 @@ from .security import identity,error
 from .domain_api import require,create_draft
 from .events import record_event
 from . import catalogue
-from .constructor_access import require_design
+from .constructor_access import can_export, require_design
 from .three_d_document import D1, D2, DRAWERS, render as render_spec
 from .sales_album import render as render_sales, image_bytes as sales_image
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
@@ -778,6 +778,7 @@ class Scene(StrictModel):
     items: list[FurnitureItem]=Field(default_factory=list,max_length=400)
     selected_item_id: str|None=Field(default=None,max_length=80)
     production_note: str=Field(default='',max_length=2500)
+    installationCents: int = Field(default=0, ge=0, le=99999999, strict=True, exclude_if=lambda v: v == 0)
     countertopSettings: CountertopSettings=Field(default_factory=CountertopSettings)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     plinths: list[RowPlinth]=Field(default_factory=list,max_length=100)
@@ -970,12 +971,20 @@ def router(settings):
     api=APIRouter(prefix='/api/v2')
 
     def own(conn,user,project_id,lock=False):
+        require_design(conn,user)
         row=conn.execute('SELECT * FROM mf_3d_projects WHERE project_id=%s AND owner_user_id=%s AND archived_at IS NULL'+(' FOR UPDATE' if lock else ''),
                          (project_id,user['user_id'])).fetchone()
         if not row: error(404,'PROJECT_3D_NOT_FOUND')
         return {**row,'scene':normalized_project_scene(row['scene'])}
 
     wardrobe_estimate_api.register(api,settings,own)
+
+    @api.get('/3d-bazis-export/access', status_code=204)
+    def bazis_export_access(request: Request):
+        with transaction(settings) as conn:
+            if not can_export(conn, identity(conn, request)):
+                error(403, 'BAZIS_EXPORT_DENIED')
+        return Response(status_code=204)
 
     @api.get('/3d-projects')
     def list_projects(request:Request):
@@ -1004,7 +1013,7 @@ def router(settings):
     @api.get('/3d-projects/{project_id}')
     def read_project(project_id:UUID,request:Request):
         with transaction(settings) as conn:
-            user=identity(conn,request);require_design(conn,user);return projection(own(conn,user,project_id))
+            return projection(own(conn,identity(conn,request),project_id))
 
     @api.patch('/3d-projects/{project_id}')
     def update_project(project_id:UUID,body:Update,request:Request):
@@ -1023,7 +1032,7 @@ def router(settings):
     @api.get('/3d-projects/{project_id}/versions')
     def list_versions(project_id:UUID,request:Request):
         with transaction(settings) as conn:
-            user=identity(conn,request);require_design(conn,user);own(conn,user,project_id)
+            user=identity(conn,request);own(conn,user,project_id)
             rows=conn.execute('SELECT version_id,label,kind,project_version,name,created_at FROM mf_3d_project_versions WHERE project_id=%s ORDER BY created_at DESC,version_id', (project_id,)).fetchall()
             return {'items':rows}
 
@@ -1062,7 +1071,7 @@ def router(settings):
     @api.post('/3d-projects/{project_id}/duplicate',status_code=201)
     def duplicate_project(project_id:UUID,request:Request):
         with transaction(settings) as conn:
-            user=identity(conn,request);require_design(conn,user);source=own(conn,user,project_id)
+            user=identity(conn,request);source=own(conn,user,project_id)
             pid=uuid4();name=(source['name']+' — копия')[:200]
             row=conn.execute('''INSERT INTO mf_3d_projects(project_id,owner_user_id,name,module_type,scene)
                 VALUES(%s,%s,%s,%s,%s) RETURNING *''',(pid,user['user_id'],name,source['module_type'],Jsonb(source['scene']))).fetchone()
@@ -1157,13 +1166,12 @@ def router(settings):
         visuals = {}
         with transaction(settings) as conn:
             user = identity(conn, request)
-            require_design(conn, user)
             row = own(conn, user, project_id)
             if row['version'] != body.version:
                 error(409, 'Проект изменился. Откройте альбом заново.')
             materials = project_materials(conn, row['scene'], visuals)
             percent = None
-            if wardrobe_estimate_api.can_price(user):
+            if 'client' not in user['roles'] and wardrobe_estimate_api.can_price(user):
                 percent = wardrobe_estimate_api.markup(conn, user)
             else:
                 price = wardrobe_estimate_api.issued_album_price(conn, project_id, row['version'])
@@ -1220,7 +1228,7 @@ def router(settings):
     @api.post('/3d-projects/{project_id}/sales-photo')
     def sales_photo(project_id:UUID,body:SalesPhotoRender,request:Request):
         with transaction(settings) as conn:
-            user=identity(conn,request);require_design(conn,user);row=own(conn,user,project_id)
+            user=identity(conn,request);row=own(conn,user,project_id)
             if row['version']!=body.version:error(409,'Проект изменился. Откройте альбом заново.')
             materials=project_materials(conn,row['scene'])
         try:
@@ -1239,7 +1247,7 @@ def router(settings):
     @api.post('/3d-projects/{project_id}/sales-photo/reuse')
     def sales_photo_reuse(project_id:UUID,body:SalesPhotoLookup,request:Request):
         with transaction(settings) as conn:
-            user=identity(conn,request);require_design(conn,user);row=own(conn,user,project_id)
+            user=identity(conn,request);row=own(conn,user,project_id)
             if row['version']!=body.version:error(409,'Проект изменился. Откройте альбом заново.')
         return sales_render_store.current(settings.storage_root,user['user_id'],project_id,
                                           row['scene'],row['version'],body.preview_data_url) or {'state':'none'}
@@ -1247,14 +1255,14 @@ def router(settings):
     @api.get('/3d-projects/{project_id}/sales-photo')
     def sales_photo_current(project_id:UUID,request:Request):
         with transaction(settings) as conn:
-            user=identity(conn,request);require_design(conn,user);row=own(conn,user,project_id)
+            user=identity(conn,request);row=own(conn,user,project_id)
         return sales_render_store.current(settings.storage_root,user['user_id'],project_id,
                                           row['scene'],row['version']) or {'state':'none'}
 
     @api.get('/3d-projects/{project_id}/sales-photo/{request_id}')
     def sales_photo_status(project_id:UUID,request_id:UUID,request:Request):
         with transaction(settings) as conn:
-            user=identity(conn,request);require_design(conn,user);row=own(conn,user,project_id)
+            user=identity(conn,request);row=own(conn,user,project_id)
         result=sales_render_store.read(settings.storage_root,user['user_id'],project_id,request_id)
         if result is None:error(404,'Запуск не найден.')
         if result.get('version',row['version'])!=row['version']:
@@ -1301,7 +1309,7 @@ def router(settings):
     @api.delete('/3d-projects/{project_id}',status_code=204)
     def archive_project(project_id:UUID,request:Request):
         with transaction(settings) as conn:
-            user=identity(conn,request);require_design(conn,user);own(conn,user,project_id,True)
+            user=identity(conn,request);own(conn,user,project_id,True)
             conn.execute('UPDATE mf_3d_projects SET archived_at=now(),updated_at=now() WHERE project_id=%s',(project_id,))
             record_event(conn,settings,actor=user['user_id'],action='3d.project.archived',object_type='3d_project',object_id=project_id,reason='User archived 3D project')
     return api

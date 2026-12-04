@@ -14,7 +14,7 @@ from .kitchen_worktop import carries_worktop
 from .wardrobe_photo import subject
 from .sales_album import fonts, client_title, material_name
 from .wardrobe_estimate_pdf import money
-from .wardrobe_estimate import GROUPS
+from .wardrobe_estimate import GROUPS, INSTALLATION_TITLE
 from .three_d_open_tall import open_tall_variant
 from .album_materials import sample
 from .album_elevation import draw as draw_elevation, validate_geometry
@@ -112,9 +112,13 @@ def price_summary(price):
 
     total = price.get('total')
     amount = byn(total)
+    selling = price.get('groups', {})
+    amounts = {key: byn(selling.get(title)) for key, title in GROUPS.items()}
+    if INSTALLATION_TITLE in selling:
+        amounts['installation'] = byn(selling[INSTALLATION_TITLE])
     return dict(label='Стоимость заказа', amount=amount, total_label='Итого', note='',
                 caption='Стоимость заказа — '+amount if total is not None else '',
-                groups={key: byn(price.get('groups', {}).get(title)) for key, title in GROUPS.items()},
+                groups=amounts,
                 date='.'.join(reversed(price.get('date', '').split('-'))))
 
 
@@ -299,16 +303,17 @@ def render(name, scene, materials, hero, detail=None, photo=True, *, material_vi
                 text('Расчёт от ' + pricing['date'], left, bottom+(15 if compact else 32),
                      W/2-M, 8 if compact else 10, color=MUTED)
             groups = (price or {}).get('groups', {})
-            row_height = 15 if compact else 23
+            row_height = (13 if INSTALLATION_TITLE in groups else 15) if compact else 23
             y = bottom + (height + (len(groups)-1)*row_height)/2 - 4
-            for key, title in GROUPS.items():
+            for key, title in (*GROUPS.items(), ('installation', INSTALLATION_TITLE)):
                 if title in groups:
                     c.setFillColor(HexColor('#252525'))
                     c.setFont('Sales', 9 if compact else 11)
                     c.drawString(W*.55, y, title)
                     c.drawRightString(W-M-4, y, pricing['groups'][key])
                     y -= row_height
-            assembly = 'Для самостоятельной сборки. Доставка рассчитывается отдельно.'
+            assembly = ('Монтаж включён отдельной строкой.' if INSTALLATION_TITLE in groups else
+                        'Для самостоятельной сборки.')+' Доставка рассчитывается отдельно.'
             terms = 'Согласуйте размеры, материалы и комплектацию. Состав фурнитуры, обработку и комплектность подтверждаем перед заказом. Техника и декор на изображении не означают включение в поставку.'
             text(assembly+' '+terms, M, 98 if compact else 120, W-2*M, 8.5 if compact else 10, color=MUTED)
         else:

@@ -20,3 +20,4 @@ html{scroll-behavior:smooth}body{overflow-wrap:anywhere}header{background:var(--
 .edge-cell .edge-mark{white-space:nowrap;gap:6px}.edge-cell .edge-mark input[type=checkbox]{flex:0 0 18px;width:18px;min-height:18px;margin:0}
 
 .order-progress{margin:20px 0;padding:16px 20px;border:1px solid #d4dfd5;border-radius:12px;background:#f1f5f0}.order-progress p{margin:8px 0 0}.order-status{color:#153d2d}.order-next-step{font-size:.9rem;color:#526457}
+.customer-access-flags label{display:flex;align-items:center;gap:8px}.customer-access-flags input[type=checkbox]{width:18px;height:18px;margin:0}

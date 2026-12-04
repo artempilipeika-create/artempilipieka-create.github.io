@@ -85,7 +85,7 @@
   <button id="save-project" class="secondary">Сохранить</button>
 
   <button id="production-brief-button" class="secondary" type="button" title="Заметки дизайнера и техническое задание">Задание</button>
-  <button id="export-bazis" class="secondary" data-production-only hidden>Экспорт БАЗИС</button>
+  <button id="export-bazis" class="secondary" data-bazis-export hidden>Экспорт БАЗИС</button>
   <button id="to-order">Подготовить заказ <span aria-hidden="true">↗</span></button>
   <details class="studio-menu"><summary aria-label="Другие действия">•••</summary><div class="studio-menu-panel"><button id="download-hardware" class="secondary">Фурнитура по модулям · PDF</button><button id="download-spec" class="secondary">Фоторендер и альбом · PDF</button><button id="studio-help" class="secondary">Как пользоваться</button><a href="/account">Личный кабинет</a></div></details>
  </div>
@@ -428,6 +428,7 @@
 </div>
 <dialog id="estimate-dialog" aria-labelledby="estimate-heading">
 <header><div><h2 id="estimate-heading">Смета проекта</h2><p id="estimate-date"></p></div><button type="button" id="estimate-close" class="secondary">Закрыть</button></header>
+<form id="estimate-installation-form"><label>Монтаж, BYN <input id="estimate-installation" type="number" min="0" max="999999.99" step="0.01" placeholder="Без монтажа"></label><button type="submit" class="secondary">Применить</button></form>
 <div id="estimate-result"></div><p id="estimate-status" role="status"></p><button type="button" id="estimate-retry" hidden>Повторить расчёт</button>
 <footer><a href="/account#estimate-settings" target="_blank" rel="noopener">Моя наценка в кабинете</a><button id="estimate-pdf" type="button" disabled>Скачать смету · PDF</button></footer>
 <details id="estimate-history" hidden></details></dialog></body></html>

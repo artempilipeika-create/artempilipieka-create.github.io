@@ -1,8 +1,8 @@
 """Scoped domain security. Stage 4 submission delegates to immutable revision service."""
 from uuid import UUID, uuid4
 from typing import Literal
-from pydantic import Field
-from fastapi import APIRouter, Request, Response
+from pydantic import Field, StrictBool
+from fastapi import APIRouter, Query, Request, Response
 from psycopg.errors import UniqueViolation
 from .auth_api import StrictModel, Credentials
 from .db import transaction
@@ -14,6 +14,7 @@ from .files import read_verified
 from .calculation_models import SubmitRequest
 from . import order_revisions
 from .production_models import OrderApproval
+from .constructor_access import BAZIS_EXPORT, DESIGN, customer_grants
 
 class Draft(StrictModel):
     business_name: str = Field(min_length=1,max_length=200)
@@ -36,6 +37,11 @@ class AccessGrant(StrictModel):
 
 class AccountState(StrictModel):
     status: Literal['active','blocked']
+
+
+class CustomerAccess(StrictModel):
+    constructor: StrictBool
+    bazis_export: StrictBool
 
 
 def require(conn,user,permission,**scope):
@@ -197,6 +203,52 @@ def router(settings, policy):
             require(conn,user,'orders.assign_manager',order_id=order_id)
             verified(user)
             return {'items':conn.execute('SELECT * FROM mf_manager_assignments WHERE order_id=%s ORDER BY created_at,assignment_id',(order_id,)).fetchall()}
+
+    @api.get('/admin/customers')
+    def customers(request: Request, q: str = Query(default='', max_length=254), before: UUID | None = None):
+        with transaction(settings) as conn:
+            admin(conn, request, 'users.roles.write')
+            rows = conn.execute('''SELECT u.user_id,u.email,u.account_status,
+                    u.email_verified_at IS NOT NULL AS email_verified,
+                    %s=ANY(access.permissions) AS constructor,
+                    %s=ANY(access.permissions) AS bazis_export
+                FROM mf_users u JOIN mf_user_roles r ON r.user_id=u.user_id AND r.role='client'
+                CROSS JOIN LATERAL (
+                    SELECT coalesce(array_agg(permission), ARRAY[]::text[]) AS permissions
+                    FROM mf_permission_grants WHERE user_id=u.user_id AND scope_type='own'
+                        AND permission IN (%s,%s) AND revoked_at IS NULL
+                        AND (expires_at IS NULL OR expires_at>now())
+                ) access
+                WHERE strpos(lower(u.email),lower(%s))>0
+                    AND (%s::uuid IS NULL OR (u.created_at,u.user_id) <
+                        (SELECT created_at,user_id FROM mf_users WHERE user_id=%s))
+                ORDER BY u.created_at DESC,u.user_id DESC LIMIT 51''',
+                (DESIGN, BAZIS_EXPORT, DESIGN, BAZIS_EXPORT, q.strip(), before, before)).fetchall()
+            return {'items': rows[:50], 'next': rows[49]['user_id'] if len(rows) == 51 else None}
+
+    @api.put('/admin/customers/{user_id}/access')
+    def customer_access(user_id: UUID, body: CustomerAccess, request: Request):
+        with transaction(settings) as conn:
+            user = admin(conn, request, 'users.roles.write')
+            target = conn.execute('SELECT user_id FROM mf_users WHERE user_id=%s FOR UPDATE',
+                                  (user_id,)).fetchone()
+            roles = {r['role'] for r in conn.execute('SELECT role FROM mf_user_roles WHERE user_id=%s', (user_id,))}
+            if not target or roles != {'client'}:
+                error(404, 'CUSTOMER_NOT_FOUND')
+            current = customer_grants(conn, user_id)
+            for permission, enabled in ((DESIGN, body.constructor), (BAZIS_EXPORT, body.bazis_export)):
+                if enabled == (permission in current):
+                    continue
+                if enabled:
+                    grant(conn, user_id=user_id, permission=permission, scope='own', actor=user['user_id'])
+                else:
+                    conn.execute('''UPDATE mf_permission_grants SET revoked_at=now()
+                        WHERE user_id=%s AND permission=%s AND scope_type='own' AND revoked_at IS NULL''',
+                        (user_id, permission))
+                record_event(conn, settings, actor=user['user_id'],
+                             action='customer.access.granted' if enabled else 'customer.access.revoked',
+                             object_type='user', object_id=user_id, reason=permission)
+            return body.model_dump()
 
     @api.post('/admin/staff',status_code=201)
     def create_staff(body: Staff, request: Request):

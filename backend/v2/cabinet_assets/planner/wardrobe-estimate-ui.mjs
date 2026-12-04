@@ -26,6 +26,14 @@ export class WardrobeEstimateUI{
     byId('estimate-close').onclick=()=>this.dialog.close();
     byId('estimate-pdf').onclick=()=>this.issue();
     byId('estimate-retry').onclick=()=>this.sync(true);
+    this.installation=byId('estimate-installation');
+    this.installation.oninput=()=>{byId('estimate-pdf').disabled=true;};
+    byId('estimate-installation-form').onsubmit=event=>{
+      event.preventDefault();
+      this.app.bridge.state().installationCents=Math.round((this.installation.valueAsNumber||0)*100);
+      this.app.bridge.refresh();
+      this.sync(true);
+    };
     this.onFocus=()=>{if(this.app.adapter.items.length)this.sync(true);};
     window.addEventListener('focus',this.onFocus);
   }
@@ -39,7 +47,7 @@ export class WardrobeEstimateUI{
       return;
     }
     const scene=this.app.bridge.payload();
-    const key=JSON.stringify([this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room]);
+    const key=JSON.stringify([this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room,scene.installationCents]);
     if(!force&&key===this.key)return;
     this.key=key;this.quote=null;
     const id=++this.revision;
@@ -58,6 +66,8 @@ export class WardrobeEstimateUI{
     },force?0:300);
   }
   open(){
+    const cents=this.app.bridge.state().installationCents;
+    this.installation.value=cents?String(cents/100):'';
     if(!this.dialog.open)this.dialog.showModal();
     this.sync(true);this.history();
   }
@@ -78,7 +88,9 @@ export class WardrobeEstimateUI{
   render(error=''){
     this.app.roomPricing?.syncEstimate(error);
     const quote=this.quote, box=byId('estimate-result'), status=byId('estimate-status');
-    box.replaceChildren();byId('estimate-pdf').disabled=this.issuing||!quote;
+    const applied=(this.app.bridge.state().installationCents||0);
+    const pending=Math.round((this.installation.valueAsNumber||0)*100)!==applied;
+    box.replaceChildren();byId('estimate-pdf').disabled=this.issuing||!quote||pending||!this.installation.validity.valid;
     byId('estimate-retry').hidden=!error;
     status.textContent=error||(!quote?'Считаем по деталям проекта…':quote.missing?'Требуют уточнения: '+quote.missing+' поз. В сумме учтены позиции с известной стоимостью.':'');
     if(!quote)return;

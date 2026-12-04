@@ -83,7 +83,8 @@ def queue_verification(conn, settings, policy, user, network):
     provider = provider_name()
     event_id = record_event(conn,settings,actor=user['user_id'],action='email.verification.queued',object_type='verification',
                             object_id=verification_id,reason='Verification email queued for '+provider)
-    message = {'to':user['email'],'url':policy.origin+'/verify-email#token='+token,'purpose':'verify_email'}
+    message = {'to':user['email'],'url':(policy.public_origin or policy.origin)+'/verify-email#token='+token,
+               'purpose':'verify_email'}
     sealed = Fernet(policy.email_seal_key).encrypt(json.dumps(message).encode()).decode()
     conn.execute('''INSERT INTO mf_email_deliveries(delivery_id,verification_id,event_id,sealed_message,provider)
         VALUES (%s,%s,%s,%s,%s)''',(delivery_id,verification_id,event_id,sealed,provider))

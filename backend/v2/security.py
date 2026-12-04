@@ -29,16 +29,22 @@ class WebPolicy:
     network_emails_per_hour: int = 50
     network_auth_per_hour: int = 100
     session_days: int = 7
+    public_origin: str = ''
 
     def __post_init__(self):
-        url = urlsplit(self.origin)
-        if url.scheme != 'https' or not url.netloc or url.path or url.query or url.fragment or url.username:
-            raise ValueError('Exact trusted HTTPS application origin required')
+        for value in (self.origin, self.public_origin or self.origin):
+            url = urlsplit(value)
+            if url.scheme != 'https' or not url.hostname or url.path or url.query or url.fragment or url.username is not None:
+                raise ValueError('Exact trusted HTTPS application origin required')
         Fernet(self.email_seal_key)
 
     @classmethod
     def from_env(cls):
-        return cls(os.environ.get('MF_WEB_ORIGIN',''), os.environ.get('MF_EMAIL_SEAL_KEY','').encode())
+        return cls(os.environ.get('MF_WEB_ORIGIN',''), os.environ.get('MF_EMAIL_SEAL_KEY','').encode(),
+                   public_origin=os.environ.get('MF_PUBLIC_WEB_ORIGIN',''))
+
+    def allows_origin(self, origin):
+        return origin == self.origin or (bool(self.public_origin) and origin == self.public_origin)
 
 
 def error(status, code):

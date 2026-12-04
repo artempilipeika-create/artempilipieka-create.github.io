@@ -83,7 +83,7 @@ def render(name, scene, quote, hero=None):
     groups = quote['groups']
     columns = W-2*M
     limit = 12 if quote.get('modules') else 11
-    page_counts = {k:1 for k in groups}
+    page_counts = {k:1 for k in groups if k != 'installation'}
     module_rows=[]
     for m in quote.get('modules',[]):
         caption=m['name']+(f" · {m['width']:g} × {m['height']:g} × {m['depth']:g} мм" if m['width'] else '')
@@ -92,7 +92,7 @@ def render(name, scene, quote, hero=None):
     module_pages=min(4,(len(module_rows)+23)//24)
     # Allocate the five additional sheets first to the sections with longest remaining lists.
     for _ in range(5-module_pages):
-        key = max(groups,key=lambda k:len(groups[k]['rows'])-page_counts[k]*limit)
+        key = max(page_counts,key=lambda k:len(groups[k]['rows'])-page_counts[k]*limit)
         if len(groups[key]['rows'])<=page_counts[key]*limit:
             break
         page_counts[key] += 1
@@ -230,9 +230,9 @@ def render(name, scene, quote, hero=None):
         text(M,H-204,'Для выбранной комплектации нет фотографий.',16,GRAY)
     c.showPage()
 
-    for key,group in groups.items():
+    for key,count in page_counts.items():
+        group=groups[key]
         all_rows=group['rows']
-        count=page_counts[key]
         for idx in range(count):
             start(group['title'])
             text(M,H-131,group['title'],34,bold=True)

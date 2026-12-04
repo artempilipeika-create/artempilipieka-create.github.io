@@ -1,4 +1,5 @@
 /* Default to the client view until the server identity has been loaded. */
+[data-bazis-export][hidden] {display:none !important;}
 body:not([data-constructor-audience="staff"]) [data-production-only],
 body:not([data-constructor-audience="staff"]) .mf3d-cutlist,
 body:not([data-constructor-audience="staff"]) .studio-native-note,

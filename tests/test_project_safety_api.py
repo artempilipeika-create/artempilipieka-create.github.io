@@ -80,7 +80,7 @@ def test_checkpoint_restore_is_atomic_idempotent_and_owner_scoped(api,settings,a
     with transaction(settings) as c:
         c.execute('INSERT INTO mf_users(user_id,email,password_hash,email_verified_at) VALUES(%s,%s,%s,now())',(other,email,password_hash(PASSWORD)))
         c.execute("INSERT INTO mf_user_roles VALUES(%s,'client')",(other,))
-        grant(c,user_id=other,permission='orders.draft.write',scope='own',actor=admin_user['user_id'])
+        grant(c,user_id=other,permission='constructor.use',scope='own',actor=admin_user['user_id'])
     login(api,email)
     assert api.get(url+'/versions').status_code==404
     assert api.post(url+'/versions',json=body).status_code==404

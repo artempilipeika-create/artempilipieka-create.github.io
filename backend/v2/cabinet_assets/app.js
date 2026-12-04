@@ -13,7 +13,11 @@ async function start(){
  try{currentUser=await api('/auth/me');}catch(e){$('auth').hidden=false;$('account').hidden=true;$('logout').hidden=true;if(e.status!==401)message(e.message,true);return;}
  $('auth').hidden=true;$('account').hidden=false;$('logout').hidden=false;$('registration-pending').hidden=true;pendingVerificationEmail='';$('verification').hidden=currentUser.email_verified;
  const staff=!currentUser.roles.includes('client');$('staff-link').hidden=!staff;$('profile').hidden=staff;$('orders').textContent=staff?'Рабочая очередь':'Мои заказы';$('prepare-link').hidden=!currentUser.capabilities.draft_create;
- const pricing=currentUser.account_status==='active'&&(currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create)&&currentUser.roles.some(r=>r==='manager'||r==='admin');
+ const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
+ $('three-d-link').hidden=!design;
+ $('customer-projects').hidden=staff;
+ const pricing=currentUser.account_status==='active'&&
+   (staff?design&&currentUser.roles.some(r=>r==='manager'||r==='admin'):currentUser.email_verified);
  $('estimate-settings').hidden=!pricing;
  await workspaceStart();
  if(location.hash==='#estimate-settings'&&pricing)await estimateSettings();
@@ -54,6 +58,7 @@ $('resend-verification').onclick=()=>run(async()=>{
 $('logout').onclick=()=>run(async()=>{await api('/auth/logout','POST',{});content.replaceChildren();currentUser=null;await start();});
 $('verify').onclick=()=>run(async()=>{await api('/auth/email-verification/request','POST',{});message('Письмо с подтверждением отправлено. Проверьте почту и папку «Спам».');});
 $('orders').onclick=()=>run(()=>currentUser.roles.includes('client')?list():staffHome());
+$('customer-projects').onclick=()=>run(customerProjects);
 $('profile').onclick=()=>run(async()=>{const p=await api('/account/profile');content.replaceChildren(node('h1','Данные клиента'));const f=node('form');for(const [key,label]of[['display_name','Имя клиента'],['company_name','Компания']]){const l=node('label',label),i=node('input');i.name=key;i.maxLength=200;i.value=p[key];l.append(i);f.append(l);}const save=node('button','Сохранить');f.append(save);f.onsubmit=e=>{e.preventDefault();run(async()=>{await api('/account/profile','PATCH',Object.fromEntries(new FormData(f)));message('Данные сохранены. Ранее созданные документы не изменены.');});};content.append(f);});
 async function list(after='',append=false){const data=await api('/account/orders?after='+encodeURIComponent(after));if(!append){content.replaceChildren(node('h1','Мои заказы'));if(!data.items.length)content.append(node('p','Пока нет заказов. Начните с исходного Excel или создайте деталировку самостоятельно.','empty'));if(currentUser.capabilities.draft_create)content.append(link('Подготовить заказ','/editor','button'));}for(const o of data.items){const el=node('article',undefined,'order'),a=node('a',o.number+' · '+o.name);a.href='#'+o.order_id;a.onclick=e=>{e.preventDefault();run(()=>detail(o.order_id));};el.append(a,node('p',[date(o.created_at),o.preparation_label,o.status_label,o.revision_number?'Редакция '+o.revision_number:''].filter(Boolean).join(' · '),'meta'),node('p',o.amount!==null?value(o.amount)+' BYN · предварительно':o.calculation_label));el.append(node('p',o.next_step,'order-next-step'));content.append(el);}if(data.next){const more=button('Показать ещё',async()=>{more.remove();await list(data.next,true);},true);content.append(more);}}
 async function newOrder(){content.replaceChildren(node('h1','Новый черновик'));const f=node('form'),label=node('label','Название заказа'),input=node('input');input.name='business_name';input.required=true;input.maxLength=200;label.append(input);const select=node('select');select.name='preparation_mode';for(const [v,t]of[['manager_assisted','С помощью менеджера'],['self_prepared','Самостоятельная подготовка']]){const o=node('option',t);o.value=v;select.append(o);}const modeLabel=node('label','Способ подготовки');modeLabel.append(select);f.append(label,modeLabel,node('button','Создать'));f.onsubmit=e=>{e.preventDefault();run(async()=>{const o=await api('/orders','POST',Object.fromEntries(new FormData(f)));location.assign('/editor?order='+encodeURIComponent(o.order_id));});};content.append(f);}
@@ -75,7 +80,7 @@ async function estimateSettings(){
   content.replaceChildren(node('h1','Моя наценка'));
   const form=node('form'),label=node('label','Наценка к стоимости Martin Forest, %'),input=node('input');
   input.type='number';input.min='0';input.max='999999.99';input.step='0.01';input.required=true;input.value=settings.markup;
-  label.append(input);form.append(label,node('p','Процент применяется к материалам, фурнитуре и работам при расчёте цены для клиента.'));
+  label.append(input);form.append(label,node('p','Процент прибавляется к общей стоимости материалов, фурнитуры и работ Martin Forest. Монтаж можно добавить отдельной суммой в смете проекта.'));
   const submit=node('button','Сохранить наценку');submit.type='submit';form.append(submit);
   form.onsubmit=event=>{event.preventDefault();run(async()=>{
     const saved=await api('/account/estimate-settings','PUT',{markup:input.valueAsNumber});
@@ -84,3 +89,19 @@ async function estimateSettings(){
   content.append(form);
 }
 $('estimate-settings').onclick=()=>run(estimateSettings);
+
+async function customerProjects(){
+  heading('Мои 3D-проекты');
+  if(!currentUser.capabilities.constructor_edit){
+    content.append(node('p','Доступ к 3D-конструктору выдаёт администратор Martin Forest.','notice'));
+    return;
+  }
+  const {items}=await api('/3d-projects');
+  content.append(link('Создать 3D-проект','/constructor','button'));
+  if(!items.length)content.append(node('p','Сохранённых 3D-проектов пока нет.','empty'));
+  for(const item of items){
+    const row=node('article',undefined,'order');
+    row.append(link(item.name,'/constructor?project='+encodeURIComponent(item.project_id)),node('p',date(item.updated_at),'meta'));
+    content.append(row);
+  }
+}

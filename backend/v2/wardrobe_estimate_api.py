@@ -25,6 +25,8 @@ class Issue(StrictModel):
 
 
 def can_price(user):
+    if user['roles'] == {'client'}:
+        return user['account_status'] == 'active' and bool(user['email_verified_at'])
     return user['account_status'] == 'active' and bool(user['roles'] & {'admin', 'manager'})
 
 
@@ -45,22 +47,23 @@ def issued_album_price(conn, project_id, version):
 def register(api, settings, own):
     from .three_d_api import Scene
 
-    def owner(conn,request):
+    def owner(conn,request,*,preferences_only=False):
         user=identity(conn,request)
         if not can_price(user):
             error(403,'MANAGER_ESTIMATE_REQUIRED')
-        require_design(conn,user)
+        if not (preferences_only and user['roles'] == {'client'}):
+            require_design(conn,user)
         return user
 
     @api.get('/account/estimate-settings')
     def get_terms(request:Request):
         with transaction(settings) as conn:
-            return {'markup':float(markup(conn,owner(conn,request)))}
+            return {'markup':float(markup(conn,owner(conn,request,preferences_only=True)))}
 
     @api.put('/account/estimate-settings')
     def set_terms(body:Terms,request:Request):
         with transaction(settings) as conn:
-            user=owner(conn,request)
+            user=owner(conn,request,preferences_only=True)
             conn.execute('''INSERT INTO mf_estimate_preferences(user_id,markup_bp) VALUES (%s,%s)
                 ON CONFLICT (user_id) DO UPDATE SET markup_bp=EXCLUDED.markup_bp''',(user['user_id'],int(body.markup*100)))
             return {'markup':float(body.markup)}

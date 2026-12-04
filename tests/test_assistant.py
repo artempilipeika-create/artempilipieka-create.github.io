@@ -277,11 +277,13 @@ def test_api_private_and_project_save_reopen(api,admin_user,settings,monkeypatch
     assert api.get('/api/v2/3d-assistant/status').status_code==403
     assert api.post('/api/v2/3d-assistant/plan',json=request().model_dump(mode='json')).status_code==403
     assert len(calls)==1
-    # A real client must receive an own-scope grant; staff's all-scope grant
-    # cannot accidentally make a client eligible.
+    # Draft access and old staff-wide grants do not authorize the constructor.
     with transaction(settings) as conn:
         conn.execute("UPDATE mf_user_roles SET role='client' WHERE user_id=%s",(admin_user['user_id'],))
         grant(conn,user_id=admin_user['user_id'],permission='orders.draft.write',scope='own',actor=admin_user['user_id'])
+    assert api.get('/api/v2/3d-assistant/status').status_code==403
+    with transaction(settings) as conn:
+        grant(conn,user_id=admin_user['user_id'],permission='constructor.use',scope='own',actor=admin_user['user_id'])
     assert api.get('/api/v2/3d-assistant/status').json()['available'] is True
     assert api.post('/api/v2/3d-assistant/plan',json=request().model_dump(mode='json')).status_code==200
     assert len(calls)==2

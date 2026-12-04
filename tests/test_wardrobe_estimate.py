@@ -45,6 +45,19 @@ def test_three_priced_sections_and_pdf_limit():
     assert '25.11.2026' in all_text and 'Прочие позиции' in all_text and 'Наценка' not in all_text
 
 
+def test_installation_is_added_once_after_markup():
+    scene = {'items': [panel()]}
+    without_installation = calculate(scene, 25, '2026-11-25')
+    scene['installationCents'] = 30025
+    quote = calculate(scene, 25, '2026-11-25')
+    assert quote['base'] == without_installation['base']
+    assert Decimal(str(quote['total'])) - Decimal(str(without_installation['total'])) == Decimal('300.25')
+    assert quote['groups']['installation']['total'] == 300.25
+    assert quote['fingerprint'] != without_installation['fingerprint']
+    cover = PdfReader(BytesIO(render('Смета с монтажом', scene, quote))).pages[0].extract_text()
+    assert 'Монтаж' in cover and '300,25' in cover
+
+
 def test_owner_markup_and_dated_snapshot(api,settings,admin_user):
     from backend.v2.db import transaction
     from backend.v2.security import grant, password_hash
@@ -80,7 +93,7 @@ def test_owner_markup_and_dated_snapshot(api,settings,admin_user):
     assert api.get(url).status_code==404 and api.get(path).status_code==404
     with transaction(settings) as conn:
         conn.execute("UPDATE mf_user_roles SET role='client' WHERE user_id=%s",(uid,))
-    assert api.get(terms).status_code==403
+    assert api.get(terms).json()['markup']==0
     assert api.post('/api/v2/3d-estimates/preview',json=scene).status_code==403
 
 
@@ -178,6 +191,7 @@ def test_manager_album_and_render_use_the_saved_revision_and_current_selling_pri
     # A client sees only an issued price for that project revision, never private selling terms.
     with transaction(settings) as conn:
         conn.execute("UPDATE mf_user_roles SET role='client' WHERE user_id=%s", (manager,))
+        grant(conn, user_id=manager, permission='constructor.use', scope='own', actor=admin_user['user_id'])
     def issued_sheet(path, version):
         response = api.post(path+'/sales-album.pdf', json=dict(version=version, layout='client', include_hardware=True, hero_data_url=encoded))
         assert response.status_code == 200, response.text

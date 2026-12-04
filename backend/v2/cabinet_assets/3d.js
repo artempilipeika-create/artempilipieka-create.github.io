@@ -224,6 +224,7 @@ function normalizeScene(s={}){
     upperMountingRule:'worktop600',
     materialIdentities:s.materialIdentities||{},
     production_note:s.production_note||'',
+    installationCents:s.installationCents||0,
     countertopSettings:s.countertopSettings||{joint:'standard'},
     ...(s.kitchenParameters?{kitchenParameters:s.kitchenParameters}:{}),
     ...(s.kitchenRowMargins?{kitchenRowMargins:s.kitchenRowMargins}:{}),
@@ -256,6 +257,7 @@ function scenePayload(){
     upperMountingRule:'worktop600',
     materialIdentities,
     production_note:state.production_note||'',
+    ...(state.installationCents ? {installationCents:state.installationCents} : {}),
     countertopSettings:state.countertopSettings||{joint:'standard'},
     ...(state.kitchenParameters?{kitchenParameters:state.kitchenParameters}:{}),
     ...(state.kitchenRowMargins?{kitchenRowMargins:state.kitchenRowMargins}:{}),
@@ -1323,8 +1325,10 @@ async function exportBazisProjectReady(){
   if(button.disabled)return;
   button.disabled=true;
   try{
-  const account=await api('/auth/me');
-  if(!globalThis.MF_CONSTRUCTOR_ACCESS?.apply(account)){status('Инструменты производства доступны сотрудникам с правами на работу в конструкторе.');return;}
+    const account=await api('/auth/me');
+    const staffTools=globalThis.MF_CONSTRUCTOR_ACCESS?.apply(account);
+    if(!(account.capabilities?.constructor_bazis_export??staffTools)){status('Доступ к экспорту БАЗИС выдаёт администратор.');return;}
+    if(account.roles?.includes('client'))await api('/3d-bazis-export/access');
     await hydrateMaterials();
     const missing=[];
     for(const it of state.items.filter(x=>x.bazis_file||x.module_type==='blank')){
@@ -1657,13 +1661,16 @@ async function toOrder(){
 
 async function start(){
   try{user=await api('/auth/me')}catch{location.assign('/login');return}
+  if(user.capabilities?.constructor_edit===false){location.replace('/account#constructor-access');return;}
   globalThis.MF_CONSTRUCTOR_ACCESS?.apply(user);
   const core=globalThis.MF_FURNITURE_CORE;
   await Promise.all([...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material));
   bindCatalogueControls();
   renderModuleCatalogue();
   await loadProjects();
-  await newProject();
+  const requestedProject=new URLSearchParams(location.search).get('project');
+  if(requestedProject&&projects.some(item=>item.project_id===requestedProject))await openProject(requestedProject);
+  else await newProject();
   document.body.dataset.appReady='true';
   if(!plannerRequested)document.body.dataset.ready='true';
   status('3D готов.');

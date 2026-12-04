@@ -26,7 +26,8 @@
     projectId:()=>project?.project_id||null,
     userId:()=>user?.user_id,
     assistantAccess:()=>globalThis.MF_CONSTRUCTOR_ACCESS?.canUseAssistant(user)||false,
-    estimateAccess:()=>Boolean(user?.account_status==='active'&&(user.capabilities?.constructor_edit??user.capabilities?.draft_create)&&user.roles?.some(r=>r==='manager'||r==='admin')),
+    estimateAccess:()=>Boolean(user?.account_status==='active'&&(user.capabilities?.constructor_edit??user.capabilities?.draft_create)&&
+      (user.roles?.some(r=>r==='manager'||r==='admin')||(user.roles?.includes('client')&&user.email_verified))),
     productionTools:()=>globalThis.MF_CONSTRUCTOR_ACCESS?.canUseProductionTools(user)||false,
     projectMeta:()=>project?copy({project_id:project.project_id,version:project.version,updated_at:project.updated_at}):null,
     request:(path,method,body)=>api(path,method,body,{}, {timeoutMs:20000}),

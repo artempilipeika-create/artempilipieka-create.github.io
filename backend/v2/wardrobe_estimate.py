@@ -22,6 +22,7 @@ from .wardrobe_lighting_kit import project_lighting_kits, pack_lengths
 
 DATA = Path(__file__).with_name('estimate_data')
 GROUPS = {'hardware': 'Фурнитура', 'materials': 'Материалы', 'work': 'Работы'}
+INSTALLATION_TITLE = 'Монтаж'
 UNITS = {'m': 'м', 'm2': 'м²', 'pcs': 'шт.', 'pair': 'пар', 'set': 'компл.'}
 CUT = dict(kerf_mm='4.4', trim_left_mm=10, trim_right_mm=10, trim_top_mm=10, trim_bottom_mm=10)
 CENT = Decimal('0.01')
@@ -81,7 +82,7 @@ class Lines:
         record = operations.get(key, {})
         self.add('work', key, record.get('name') or label or key, qty, record.get('unit', unit), record.get('price'), record=record)
 
-    def finish(self, markup, date):
+    def finish(self, markup, date, installation_cents=0):
         groups = {}
         factor = 1 + decimal(markup) / 100
         base_total = Decimal(0)
@@ -112,6 +113,13 @@ class Lines:
                       base=float(base_total), total=float(customer_total), complete=missing == 0)
         if self.breakdown:
             result['modules'] = self.breakdown.finish(result)
+        if installation_cents:
+            installation = Decimal(installation_cents) / 100
+            row = dict(name=INSTALLATION_TITLE, qty=1, unit='услуга', unitPrice=float(installation),
+                       amount=float(installation), article=None)
+            groups['installation'] = dict(title=INSTALLATION_TITLE, rows=[row], missing=0,
+                                          base=0, total=float(installation))
+            result['total'] = float(customer_total + installation)
         result['fingerprint'] = hashlib.sha256(json.dumps(result, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         return result
 
@@ -384,7 +392,8 @@ def calculate(scene, markup=0, date=None, rates=None):
     else:
         panel_costs(scene,book,lines)
     hardware_costs(scene,book,prices,drilling,lines,geometry)
-    return lines.finish(markup,date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat())
+    return lines.finish(markup, date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat(),
+                        scene.get('installationCents', 0))
 
 
 def customer_totals(quote):

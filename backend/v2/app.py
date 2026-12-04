@@ -60,7 +60,7 @@ def create_app(settings=None, policy=None):
                     chunks.append(chunk)
                 request._body=b''.join(chunks)
         if not agent_request and request.method in {'POST','PUT','PATCH','DELETE'} and request.url.path.startswith('/api/v2/'):
-            if request.headers.get('origin') != policy.origin:
+            if not policy.allows_origin(request.headers.get('origin')):
                 return JSONResponse({'detail':{'code':'ORIGIN_DENIED'}},status_code=403,
                                     headers={'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'})
             if request.method != 'DELETE' and request.headers.get('content-type','').split(';')[0] != 'application/json':
