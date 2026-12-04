@@ -213,7 +213,7 @@ def hardware_for(it):
     if article:=filling.get('pull'):
         pull=_facade_handle_row({'article':article},it);pull['qty']=it['drawers']
         rows=[*(r for r in rows if not r['name'].lower().startswith('ручка')),pull]
-    if b:=filling.get('backMount'):
+    if b:=filling.get('backMount') or it.get('kitchenBackMount'):
         title='Паз' if b['kind']=='groove' else 'Четверть'
         description=(description+' · ' if description else '')+f"{title} под ЛХДФ 3 мм · {b['width']:g} × {b['depth']:g} мм"
 
@@ -480,8 +480,11 @@ def _panel_hardware(it):
     meta=it.get('assistant_carcass') or {}
     spec=meta.get('spec') or {}
     sink_cabinet=spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')
-    if sink_cabinet and it.get('item_id','').removeprefix(meta['group_id']+':') in ('rail-front','rail-rear','rail-rear-lower'):
+    if spec.get('kitchenModel')=='base-corner' and (spec.get('kitchenStandard') or 0)>=3 and key=='corner-blind':
         return [_row('Конфирмат 7×50',2)],None
+    if sink_cabinet and key in ('rail-front','rail-rear','rail-rear-lower'):
+        count = 4 if spec.get('kitchenModel')=='base-corner' and key!='rail-front' else 2
+        return [_row('Конфирмат 7×50',count)],None
     binding=it.get('blank_binding')
     if it.get('module_type')=='blank' and it.get('blank_axis')=='horizontal' and (binding or (it.get('assistant_carcass') or {}).get('spec',{}).get(it.get('item_id','').rsplit(':',1)[-1]+'Fit')=='overlay'):
         binding=binding or {}

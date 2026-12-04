@@ -577,6 +577,12 @@ def corner_joint(page, projects, pid):
     boards={p['blank_item_id']:p for p in parts if p.get('blank') and p['blank_item_id'].startswith(ids['corner']+':')}
     assert all(p['blank']['edge_code']=='1111' for p in boards.values())
     assert any(p['blank'].get('gola_cuts') and p['blank'].get('full_perimeter') for p in boards.values())
+    for key in ('rail-rear','rail-rear-lower'):
+        rail_screws=[p for p in parts if p.get('joint_part')=='confirmat' and p.get('joined_panel_id')==ids['corner']+':'+key]
+        assert len(rail_screws)==4
+        for side in ('left','right'):
+            assert len([p for p in rail_screws if p['host_blank_id']==ids['corner']+':'+side])==2
+    assert len([p for p in parts if p.get('joint_part')=='confirmat' and p.get('host_blank_id')==ids['corner']+':corner-blind'])==2
     front_rail=boards[ids['corner']+':rail-front']
     axes=sorted(p['position']['y'] for p in parts if p.get('blind_hinge') and p['host_blank_id']==ids['corner']+':corner-filler')
     assert len(axes)==2 and front_rail['position']['y']-axes[-1]>=33.3-1e-6
@@ -594,7 +600,30 @@ def corner_joint(page, projects, pid):
         return [fp.width,strip.depth,axes.length,...axes.map(h=>[h.article,h.host_blank_id,h.joined_panel_id,h.door_side])];
     }""",ids['corner'])
     assert measured[:3]==[120,18,2] and all(h==['65559',ids['corner']+':corner-filler',ids['corner']+':door-right','right'] for h in measured[3:]),measured
-    print('Corner saved, reopened and edited with 120 mm fixed face, 18 mm return and two blind hinges mounted to the false panel.',flush=True)
+    # Apply project defaults through the same dialog an operator uses, then reopen the saved scene.
+    page.locator('#kitchen-row-open').click()
+    row=page.get_by_role('dialog',name='Собрать кухню',exact=True)
+    row.get_by_role('button',name='Параметры кухни').click()
+    prefs=page.get_by_role('dialog',name='Параметры кухни',exact=True)
+    expect(prefs.get_by_label('Профиль Gola, мм')).to_have_value('0.5')
+    expect(prefs.get_by_label('Накладная ручка, мм')).to_have_value('20')
+    expect(prefs.locator('[name=plinth]')).to_have_value('50')
+    prefs.get_by_label('Задняя стенка').select_option('perimeter')
+    prefs.get_by_role('button',name='Применить параметры кухни').click()
+    if prefs.is_visible():raise AssertionError(prefs.get_by_role('status').text_content())
+    row.get_by_role('button',name='Закрыть').click()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
+    assert scene['kitchenParameters']=={'profile':.5,'surface':20,'plinth':50,'back':'perimeter'}
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    edit('size')
+    form.get_by_label('Положение угла',exact=True).select_option('handles')
+    apply()
+    scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
+    selected=next(p['assistant_carcass']['spec'] for p in scene['items'] if p['item_id']==ids['corner']+':bottom')
+    assert selected['workshop']['cornerLayout']=='handles'
+    assert selected['backMount']['layout']=='perimeter' and selected['kitchenWorktop']['offsets']['plinth']==50
+    print('Saved and reopened project parameters, shelf/sink, 50 × 50 corner, shield fasteners and both pairs at each rear rail.',flush=True)
 
 
 def cabinet_drag(page, projects, pid):

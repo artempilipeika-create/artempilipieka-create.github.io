@@ -218,6 +218,30 @@ test('original pull-out sources retain their drawer count, hardware, rear machin
  }
 });
 
+test('library lower bodies keep their bearing sides, actual shelf front and back-panel seating',async()=>{
+ const {projectBackMount}=await import('../../backend/v2/cabinet_assets/planner/panel-machining.mjs');
+ const {PRODUCTION_MODELS,productionParts,sourceHasBack}=await import('../../backend/v2/cabinet_assets/planner/furniture-core.mjs');
+ let count=0;
+ for(const [id,p] of Object.entries(PRODUCTION_MODELS)){
+  const it={item_id:'native',module_type:'base_cabinet',bazis_id:id,bazis_sha256:p.source_sha256,depth:p.scene_depth??510,width:p.native_defaults.width,height:p.body_height+p.base_height};
+  if(!sourceHasBack(it))continue;
+  count++;
+  const raw=productionParts(it,{production:p});
+  for(const method of ['perimeter','quarter']){
+   const list=productionParts({...it,kitchenBackMount:projectBackMount(method)},{production:p});
+   const bottom=list.find(s=>s.key==='bottom'),back=list.find(s=>s.back_type===projectBackMount(method).kind);
+   assert.equal(back.position.x,bottom.position.x,id);
+   assert.equal(list.filter(s=>s.panel_machining?.length).length,method==='perimeter'?4:2,id);
+   for(const shelf of list.filter(s=>s.role==='shelf')){
+    const original=raw.find(s=>s.key===shelf.key);
+    assert.equal(shelf.position.z+shelf.size.z/2,original.position.z+original.size.z/2,id);
+    assert.ok(shelf.position.z-shelf.size.z/2>=back.position.z+1.5,id);
+   }
+  }
+ }
+ assert.ok(count>=40);
+});
+
 test('Z1 keeps an individual hinge and plate on each leaf when reopening and resizing',()=>{
  const original=kitchenFields('base-vitrine');
  original.hingeSettings={'door-left':{article:'71B950A',plate:'173H7100'},'door-right':{article:'71T950A',plate:'175H3100'}};

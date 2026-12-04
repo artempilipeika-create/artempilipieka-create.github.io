@@ -3,7 +3,9 @@ import {fixtureError} from './worktop-fixtures.mjs';
 import {resolveBlankBindings,assertRemovable} from './blank-bindings.mjs';
 import {applyChanges} from './mobility.mjs';
 import {validateBlank,geometryFromBlank,blankMaterialError} from './blanks-model.mjs';
-import {clone,elevation,mountedItems,tier,isTallModule,heights,dimensionError,placementError,normalizeKitchen,withDefaultMaterials,kitchenSettings,productionShelves,TALL_FAMILY,TALL_GOLA_FAMILY,APPLIANCE_TALL_FAMILY,tallDefaultId} from './furniture-core.mjs';
+import {projectBackMount} from './panel-machining.mjs';
+import {fillingClearanceError} from './kitchen-filling-geometry.mjs';
+import {KITCHEN_PARAMETERS,sourceHasBack,productionParts,sourceOffsets,clone,elevation,mountedItems,tier,isTallModule,heights,dimensionError,placementError,normalizeKitchen,withDefaultMaterials,kitchenSettings,productionShelves,TALL_FAMILY,TALL_GOLA_FAMILY,APPLIANCE_TALL_FAMILY,tallDefaultId} from './furniture-core.mjs';
 export class StateAdapter{
   constructor(bridge){this.bridge=bridge;}
   get state(){return this.bridge.state();}
@@ -43,7 +45,10 @@ export class StateAdapter{
       Object.assign(it,{body_height:it.height-base,base_height:base,worktop_thickness:type==='base_cabinet'&&it.depth<=750?38:0});
     }
     if(type==='base_cabinet')it.countertopJoint=this.state?.countertopSettings?.joint||'standard';
-    return normalizeKitchen(withDefaultMaterials(it));
+    const parameters=this.state?.kitchenParameters??KITCHEN_PARAMETERS;
+    const back=projectBackMount(parameters.back);
+    if(back&&sourceHasBack(it))it.kitchenBackMount=back;
+    return normalizeKitchen(withDefaultMaterials(sourceOffsets(it,parameters)));
   }
   persistent(it){const value=clone(it);if(!this.bridge.supportsElevation||!['wall_cabinet','blank'].includes(it.module_type))delete value.elevation_mm;return value;}
   insert(it){if(!sceneCapacity([...this.items,it]))throw new Error('В одном проекте поддерживается до 100 модулей');const next=resolveBlankBindings([...this.items,it]),resolved=next.at(-1);if(it.blank_binding){const error=this.validate(resolved,next);if(error)throw Error(error);}this.items.push(this.persistent(resolved));this.bridge.select(it.item_id);}
@@ -79,10 +84,19 @@ export class StateAdapter{
       ['body_height','base_height','worktop_thickness'].some(k=>it[k]!=null&&!Number.isInteger(it[k]))||
       (it.body_height!=null&&it.body_height!==h.body_height))return 'Проверьте высоту корпуса, основания и столешницы';
     const kitchen=kitchenSettings(it);
+    if(kitchen&&it.kitchenOffsets&&(kitchen.rearServiceGapMm<0||kitchen.rearServiceGapMm>300))return 'Проверьте глубину корпуса и столешницы для выбранного отступа фасада.';
     if(kitchen&&it.base==='wall')return 'Нижний модуль устанавливается на ножки; выберите их высоту в параметрах кухонного ряда';
     if(kitchen&&(![80,100,150].includes(kitchen.legHeightMm)||!Number.isInteger(kitchen.rearServiceGapMm*2)||(it.rearServiceGapMm!=null&&it.rearServiceGapMm!==kitchen.rearServiceGapMm)||
       !Number.isInteger(kitchen.countertopDepthMm)||kitchen.countertopDepthMm<300||kitchen.countertopDepthMm>1200||kitchen.countertopStockLengthMm!==4100||
       !Number.isInteger(kitchen.countertopThicknessMm)||kitchen.countertopThicknessMm<12||kitchen.countertopThicknessMm>100))return 'Проверьте ножки, задний зазор и размеры столешницы';
+    if(it.kitchenBackMount||it.kitchenFilling?.backMount){
+      if(it.kitchenBackMount&&!sourceHasBack(it))return 'У этого корпуса нет задней стенки под ХДФ.';
+      try{
+        const parts=productionParts(it,this.template(it));
+        if(!parts)return 'Не найдены детали нижнего корпуса.';
+        const issue=fillingClearanceError(it,parts);if(issue)return issue;
+      }catch(e){return e.message;}
+    }
     const production=this.template(it)?.production;
     if(production?.dryer?.width_step_mm&&it.width%production.dryer.width_step_mm!==0)
       return 'Для сушки ширина модуля должна изменяться шагом '+production.dryer.width_step_mm+' мм';

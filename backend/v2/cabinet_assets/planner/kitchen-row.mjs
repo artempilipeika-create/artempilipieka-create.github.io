@@ -4,9 +4,9 @@ import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
 import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs';
-import {standardFields,saveKitchen} from './ai-kitchen-project.mjs';
+import {applyKitchenParameters,standardFields,saveKitchen} from './ai-kitchen-project.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
-import {dimensionPatch,kitchenSettings,placementError} from './furniture-core.mjs';
+import {KITCHEN_PARAMETERS,dimensionPatch,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs';
 import {rowWalls,wallLength} from './wardrobe-row.mjs';
 
@@ -38,15 +38,62 @@ export class KitchenRowUI{
   this.button=node('button','Собрать кухню');this.button.type='button';this.button.id='kitchen-row-open';this.button.onclick=()=>this.open();
   document.getElementById('reset-view').before(this.button);
   const d=this.dialog=node('dialog');d.className='kitchen-row-dialog';d.setAttribute('aria-label','Собрать кухню');
-  const head=node('header');head.append(node('h2','Собрать кухню'));const close=node('button','Закрыть');close.onclick=()=>d.close();head.append(close);
+  const head=node('header');head.append(node('h2','Собрать кухню'));
+  const parameters=node('button','Параметры кухни');parameters.type='button';parameters.onclick=()=>this.openParameters();head.append(parameters);const close=node('button','Закрыть');close.onclick=()=>d.close();head.append(close);
   this.form=node('form');this.form.onsubmit=e=>{e.preventDefault();this.add();};
   const notes=node('aside');notes.className='kitchen-row-notes';notes.setAttribute('aria-label','Напоминание по исходникам Gola');
   notes.append(node('strong','Добавить два фрагмента БАЗИС с Gola'));
-  const pending=node('ul');pending.append(node('li','Нижняя угловая тумба · вырез под профиль и примыкание бленды.'),node('li','НШД‑600 под духовку · Gola у нижней шуфляды, ниша 595 мм.'));notes.append(pending,node('small','Для сверки с вашей библиотекой. Обе тумбы уже можно поставить и изменить в каталоге кухни.'));
+  const pending=node('ul');pending.append(node('li','Нижняя угловая тумба · стык Gola под 45° и примыкание бленды.'),node('li','НШД‑600 под духовку · Gola у нижней шуфляды, ниша 595 мм.'));notes.append(pending,node('small','Для сверки с вашей библиотекой. Обе тумбы уже можно поставить и изменить в каталоге кухни.'));
   const check=node('button','Проверить открывание');check.type='button';check.onclick=()=>this.check();
   this.conflicts=node('div');this.conflicts.setAttribute('aria-live','polite');this.plans=node('section');this.plans.className='kitchen-layouts';
   const manual=node('details');manual.className='kitchen-manual';manual.append(node('summary','Добавить шкафы по одному'),this.form);
   d.append(head,this.plans,manual,check,this.conflicts,notes);document.body.append(d);
+ }
+ openParameters(){
+  const initial=this.app.adapter.state.kitchenParameters??KITCHEN_PARAMETERS,d=node('dialog');
+  d.className='kitchen-row-dialog kitchen-parameters';d.setAttribute('aria-label','Параметры кухни');
+  const head=node('header'),close=node('button','Закрыть');close.type='button';close.onclick=()=>d.close();
+  head.append(node('h2','Параметры кухни'),close);
+  const form=node('form'),controls={};
+  const fieldset=title=>{const box=node('fieldset');box.append(node('legend',title));form.append(box);return box;};
+  const offsets=fieldset('Отступ закрытого фасада от переднего края столешницы');
+  function mm(parent,key,label,max){
+   const l=node('label',label),i=node('input');Object.assign(i,{type:'number',step:'0.5',min:'0',max:String(max),required:true,value:String(initial[key]),name:key});
+   controls[key]=i;l.append(i);parent.append(l);
+  }
+  mm(offsets,'profile','Профиль Gola, мм',200);
+  mm(offsets,'surface','Накладная ручка, мм',200);
+  const base=fieldset('Цоколь');mm(base,'plinth','От лицевой плоскости фасада до лица цоколя, мм',300);
+  const body=fieldset('Нижние корпуса'),label=node('label','Задняя стенка'),method=node('select');
+  for(const [id,title] of [['module','По карточке корпуса'],['overlay','Накладная ХДФ'],['sides','В паз боковин'],['perimeter','В паз по кругу'],['quarter','В четверть обеих боковин']])method.add(new Option(title,id));
+  method.value=initial.back;label.append(method);body.append(label);
+  const drawing=node('canvas');drawing.width=360;drawing.height=100;drawing.setAttribute('role','img');
+  function draw(){
+   const ctx=drawing.getContext('2d');ctx.clearRect(0,0,360,100);
+   const name=method.selectedOptions[0].text;drawing.setAttribute('aria-label','Разрез нижнего корпуса. '+name);
+   ctx.font='12px sans-serif';ctx.fillStyle='#324a40';ctx.fillText('Столешница',12,16);ctx.fillRect(12,21,130,6);
+   ctx.fillStyle='#788d79';ctx.fillRect(113,28,8,47);ctx.fillRect(93,76,6,19);
+   ctx.fillStyle='#324a40';ctx.fillText('Фасад',143,52);ctx.fillText('Цоколь',111,92);
+   if(method.value==='module'){ctx.fillText('По карточке корпуса',215,56);return;}
+   const inset=method.value==='overlay'?0:method.value==='quarter'?5:15;
+   ctx.fillStyle='#a1896b';ctx.fillRect(226,32,12,52);ctx.fillRect(323,32,12,52);
+   ctx.fillStyle='#315746';const left=method.value==='overlay'?226:232;
+   ctx.fillRect(left,28+inset,335-(left-226)-left,4);ctx.fillText('ХДФ',268,71);
+  }
+  method.onchange=draw;body.append(drawing);
+  const l=node('label','Применить к'),scope=node('select');
+  scope.add(new Option('Новым и установленным нижним модулям','all'));scope.add(new Option('Только новым нижним модулям','new'));l.append(scope);form.append(l);
+  const status=node('p');status.setAttribute('role','status');
+  const save=node('button','Применить параметры кухни');save.type='submit';save.className='primary';form.append(status,save);
+  form.onsubmit=e=>{
+   e.preventDefault();if(!form.reportValidity())return;
+   const values={back:method.value,...Object.fromEntries(Object.entries(controls).map(([k,i])=>[k,i.valueAsNumber]))};
+   try{
+    const ok=this.kitchen.change('Параметры кухни',()=>{applyKitchenParameters(this.app.adapter,values,scope.value==='all');return true;});
+    if(ok){d.close();this.load();this.app.sync();this.app.adapter.status('Параметры кухни применены');}
+   }catch(error){status.textContent=error.message;}
+  };
+  d.append(head,form);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();draw();
  }
  open(){this.wall='A';this.tier='base';this.planLength=null;this.conflicts.replaceChildren();this.load();this.dialog.showModal();}
  load(){const saved=this.app.adapter.state.kitchenRowMargins?.[this.wall+'-'+this.tier];this.left=saved?.left??0;this.right=saved?.right??0;this.render();this.renderPlans();}

@@ -30,7 +30,7 @@ import {hingeGeometry} from './wardrobe-hinge-mesh.mjs';
 import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {fixedShelfScheme} from './shelf-choices.mjs';
-import {jointRows,shelfJointRows,dividerEnds,backRows} from './carcass-joints.mjs';
+import {jointRows,shelfJointRows,dividerEnds,backRows,cornerPanelJoints} from './carcass-joints.mjs';
 import meshes from './plinth-foot-meshes.json' with {type:'json'};
 import {plinthFoot} from './plinth-options.mjs';
 import decorMeshes from './decor-meshes.json' with {type:'json'};
@@ -545,6 +545,17 @@ export class MeshFactory{
         return g;
       });
       this.mesh(group,'shelfSupport',geometry,key,x,y,z,null,ghost).userData.joint='cam';
+    }
+    const cornerScrews=cornerPanelJoints(it,id=>this.adapter.items?.find(p=>p.item_id===id),false);
+    for(const screw of cornerScrews??[]){
+      const at=localPoint({x:screw.position.x-it.x,z:screw.position.z-it.z},it.rotation);
+      const key='corner:confirmat-7x50',geometry=this.acquire(key,()=>combine([
+        new THREE.CylinderGeometry(3.5*S,3.5*S,50*S,16).rotateZ(Math.PI/2).translate(7*S,0,0),
+        new THREE.CylinderGeometry(5*S,5*S,1.5*S,20).rotateZ(Math.PI/2).translate(-18*S,0,0)
+      ]));
+      const mesh=this.mesh(group,'shelfSupport',geometry,key,at.x,screw.position.y-it.elevation_mm,at.z,null,ghost);
+      mesh.rotation.y=-((screw.rotation-(it.rotation??0))*Math.PI/180);
+      mesh.userData.joint='confirmat';
     }
     for(const {kind,x,y,dx,dy} of backRows(it)){
       const cam=kind==='cam',key='back:'+kind+(cam?'':dx?'X':'Y');

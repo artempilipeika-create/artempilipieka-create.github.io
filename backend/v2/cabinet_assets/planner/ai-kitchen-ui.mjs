@@ -1,6 +1,6 @@
 import {kitchenBodyRearGap} from './ai-kitchen.mjs';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull} from './kitchen-handles.mjs';
-import {WORKSHOP_CORNER} from './furniture-core.mjs';
+import {KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
@@ -11,7 +11,7 @@ import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,saveKitchen,cornerReturnFields,returnFrontFromWall,fitCornerOpening} from './ai-kitchen-project.mjs';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,saveKitchen,cornerReturnFields,returnFrontFromWall,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
@@ -33,7 +33,7 @@ function productCard(url,label){
 const modelFor=id=>kitchenModels.find(m=>m.id===id);
 
 import {kitchenBaskets} from './kitchen-baskets.mjs';
-import {isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
+import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs';
 import {productSelect} from './kitchen-pickers.mjs';
 import {KitchenRowUI} from './kitchen-row.mjs';
@@ -160,6 +160,7 @@ export class AIKitchenUI{
    number('depth','Глубина боковины, мм',f.depth,f.id==='base-swing'?138:200,1200,v=>{f.depth=v;});
    if(base){
     number('worktopDepth','Глубина столешницы, мм',f.worktopDepth,200,1200,v=>{f.worktopDepth=v;});
+    if(f.offsets)number('plinthSetback','От закрытого фасада до цоколя, мм',f.offsets.plinth,0,300,v=>{f.offsets={...f.offsets,plinth:v};f.autoPlinth=false;},.5);
     number('worktopRear','От стены до заднего торца боковины, мм',kitchenBodyRearGap(f),0,300,v=>f.rearGap=v,.5);
     const h=kitchenFoot(f.feet).height;
     const installed=number('installed','От пола до низа столешницы, мм',f.height+h,200+h,2400+h,v=>f.height=v-h);
@@ -215,11 +216,15 @@ export class AIKitchenUI{
    if(corner){number('blind','Глухая часть вместе с блендой, мм',f.workshop.blind,150,900,v=>f.workshop.blind=v,.5);
     if(f.id==='base-corner'){
      select('cornerContent','Наполнение угла',f.workshop.sink?'sink':'shelf',[['shelf','С полкой'],['sink','Под мойку']],v=>{f.workshop.sink=v==='sink';f.shelves=f.workshop.sink?0:1;this.fixture=f.workshop.sink?defaultFixture('sink'):null;});
+     select('cornerLayout','Положение угла',f.workshop.cornerLayout??'saved',[...(f.workshop.cornerLayout?[]:[['saved','Как в сохранённой тумбе']]),['auto','По выбранной ручке'],['profile','Под Gola или врезную ручку'],['handles','Под накладные ручки · 50 × 50 мм']],v=>{if(v==='saved')delete f.workshop.cornerLayout;else f.workshop.cornerLayout=v;});
+     const handles=handleCorner(cornerDesign(f));
+     if(!handles){
      const finish=select('cornerFinish','Примыкание угла',f.workshop.cornerFinish,[['edge','Бленда на торец'],['applied','Накладная бленда']],v=>f.workshop.cornerFinish=v);
      kitchenPictureChoices(grid,finish,v=>'ai-corner-joint-'+v);
      if(f.workshop.cornerFinish==='edge')number('edgeDepth',(['118124','67698','75975'].includes(f.handle)?'Ширина лицевой бленды, мм':'Глубина бленды на торец, мм'),f.workshop.edgeDepth,1,f.depth,v=>f.workshop.edgeDepth=v);
+     }
      if(this.tab==='size'&&!this.returnArm.library)this.returnControls(grid,number,select);
-     grid.append(el('p','Фальшпланка '+WORKSHOP_CORNER.fillerWidth+' мм. Её кромка выступает на '+WORKSHOP_CORNER.frontReveal+' мм от фасада соседнего ряда в сторону угловой двери. Бленда из ДСП 18 мм примыкает к боковине вплотную.'));
+     grid.append(el('p',handles?'Бленда в одной плоскости с фасадом соседнего шкафа. До начала каждого фасада по 50 мм.':'Фальшпланка '+WORKSHOP_CORNER.fillerWidth+' мм. Её кромка выступает на '+WORKSHOP_CORNER.frontReveal+' мм от фасада соседнего ряда в сторону угловой двери. Бленда из ДСП 18 мм примыкает к боковине вплотную.'));
     }}
    if(f.id==='tall-appliance'){
     select('equipment','Техника в пенале',f.workshop.microwave?'both':'oven',[['oven','Духовка'],['both','Духовка и СВЧ']],v=>f.workshop.microwave=v==='both');
@@ -334,6 +339,8 @@ export class AIKitchenUI{
      const type=kitchenHandleFamily(p),photo=railPhotosByArticle.get(article);
      const label=kitchenHandleLabel(article,photo),b=button('',()=>{
       const previous=kitchenHandleFamily(doorHardware[f.handle]);f.handle=article;
+      if(base&&previous!==type){f.offsets??={...(this.app.adapter.state.kitchenParameters??KITCHEN_PARAMETERS)};f.rearGap=null;}
+      if(f.id==='base-corner')f.workshop.cornerLayout??='auto';
       for(const hinge of Object.values(f.hingeSettings??{}))if(hinge.push){
        delete hinge.push;
        if(glass){hinge.article='71B950A';delete hinge.plate;}
@@ -435,6 +442,7 @@ export class AIKitchenUI{
   const preset=button('Узкое плечо 200 мм',()=>{
    if(!arm.id){r.width=795;r.swing='pair';r.handle='none';}
    Object.assign(r,{depth:142,worktopDepth:200,rearGap:10});
+   if(r.offsets)r.offsets={...r.offsets,plinth:22};
    this.returnDirty=true;this.render();
   });
   const diagram=el('canvas');diagram.width=320;diagram.height=148;diagram.setAttribute('aria-label','Вид сверху: корпуса, фальшпланка и стык ручек под столешницами');diagram.setAttribute('role','img');
@@ -461,8 +469,8 @@ export class AIKitchenUI{
   const output=el('p');section.append(output);
   this.updateArmDrawing=()=>{
    const f=this.fields,depth=f.worktopDepth,returnTop=r.worktopDepth;
-   const flush=['118124','67698','75975'].includes(f.handle);
-   const trim=f.workshop.cornerFinish==='edge'&&!flush?f.workshop.edgeDepth:18;
+   const design=cornerDesign(f),flush=flushCorner(design),handles=handleCorner(design);
+   const trim=handles?48.5:f.workshop.cornerFinish==='edge'&&!flush?f.workshop.edgeDepth:18;
    const w=f.width,rear=kitchenBodyRearGap(f),sideRear=kitchenBodyRearGap(r);
    const mainFront=rear+f.depth,turn=sideRear+r.depth,mateStart=mainFront+18+trim;
    const scale=Math.min(300/Math.max(w,returnTop),138/Math.max(depth,mateStart+r.width));
@@ -475,8 +483,14 @@ export class AIKitchenUI{
     ctx.fillStyle='#d5ded2';ctx.strokeStyle='#365346';
     ctx.fillRect(0,rear,w,f.depth);ctx.strokeRect(0,rear,w,f.depth);
     ctx.fillRect(sideRear,mateStart,r.depth,r.width);ctx.strokeRect(sideRear,mateStart,r.depth,r.width);
-    const end=returnFrontFromWall(r)+WORKSHOP_CORNER.frontReveal;
+    const end=blindFromReturn(f,r);
     ctx.fillStyle='#aa6c37';ctx.fillRect(end-120,mainFront,120,18);
+    if(handles){
+     const line=end-cornerReveal(design);
+     ctx.fillRect(line-18,mainFront+18,18,48.5);
+     ctx.fillStyle='#426c59';ctx.fillRect(end+1.5,mainFront,w-end-3,18);
+     ctx.fillRect(line-18,mateStart+1.5,18,r.width-3);
+    }
     if(flush&&f.workshop.cornerFinish==='edge'){
      for(const x of [sideRear,end-20+.5-f.workshop.edgeDepth])ctx.fillRect(x,mainFront+18,f.workshop.edgeDepth,18);
      if(f.handle==='118124'&&r.handle==='118124'){
@@ -490,7 +504,7 @@ export class AIKitchenUI{
    const blind=this.form.querySelector('[name=blind]');
    let b=f.workshop.blind;
    if(this.returnDirty||arm.id){
-    b=returnFrontFromWall(r)+WORKSHOP_CORNER.frontReveal;
+    b=blindFromReturn(f,r);
     if(blind){blind.value=Number.isFinite(b)?b:'';blind.readOnly=true;}
     fitCornerOpening(f,b);f.workshop.blind=b;
    }
@@ -501,7 +515,7 @@ export class AIKitchenUI{
  build(){
   const f=this.fields;
   if(this.returnDirty||this.returnArm?.id&&f.swing===this.current.metadata.spec.front.swing){
-   const blind=returnFrontFromWall(this.returnArm.fields)+WORKSHOP_CORNER.frontReveal;
+   const blind=blindFromReturn(f,this.returnArm.fields);
    Object.assign(f.workshop,fitCornerOpening(f,blind,this.returnArm.fields).workshop);
   }
   const s=kitchenSpec(f),m=f.materials;

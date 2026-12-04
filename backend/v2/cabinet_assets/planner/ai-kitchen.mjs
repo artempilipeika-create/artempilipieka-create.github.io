@@ -39,11 +39,32 @@ export function kitchenHinges(id){
  if(id==='base-corner')return Object.values(hingeCatalogue).filter(p=>p.kind==='blind');
  return Object.values(hingeCatalogue).filter(p=>Boolean(p.frame)===isVitrine(id)&&['overlay','inset'].includes(p.kind));
 }
-export function kitchenBodyRearGap(f){
+function legacyRearGap(f){
  if(f.rearGap!=null)return f.rearGap;
  if(f.handle!=='118124')return 50;
  const model=kitchenModels.find(m=>m.id===f.id);
  return 600-model.depth-(isVitrine(f.id)?20.5:18)-.5;
+}
+export function kitchenBodyRearGap(f){
+ return f.rearGap??(f.offsets?kitchenSpec(f).kitchenWorktop.rearGap:legacyRearGap(f));
+}
+export function fitKitchenDatums(spec,depth,offsets,rearGap,allowShallow=false){
+ const projection=Math.max(spec.kitchenModel==='base-oven'?18:0,surroundLayout(spec).frontProjection);
+ const pull=spec.workshop?.pull??spec.kitchenBasket?.pull??Object.values(spec.front?.handles??{})[0]?.article;
+ const target=spec.front?.topProfile?offsets?.profile:appliedKitchenPull(doorHardware[pull])?offsets?.surface:null;
+ const gap=rearGap??(target!=null?depth-spec.depth-projection-target:(spec.kitchenWorktop?.rearGap??50));
+ if(!Number.isInteger(gap*2)||gap<0||gap>300)throw Error('Для выбранной глубины столешницы и отступа фасада задний отступ корпуса должен быть от 0 до 300 мм.');
+ spec.kitchenWorktop={depth,rearGap:gap,fixedRear:true,...(offsets?{offsets:{profile:offsets.profile,surface:offsets.surface,plinth:offsets.plinth}}:{})};
+ if(offsets&&kitchenFoot(spec.feet?.article)?.plinth){
+  const usable=spec.depth-backTrim(spec.backMount);
+  const maxSetback=usable-90-30-spec.thickness+projection;
+  const setback=allowShallow&&usable<180?Math.min(offsets.plinth,maxSetback):offsets.plinth;
+  spec.kitchenWorktop.offsets.plinth=setback;
+  const front=setback+30+spec.thickness-projection;
+  const rear=Math.min(50,usable-front-60);
+  if(front<30+spec.thickness||rear<30)throw Error('Для корпуса глубиной '+spec.depth+' мм с этими опорами отступ цоколя от фасада должен быть от '+projection+' до '+(usable-90-30-spec.thickness+projection)+' мм.');
+  spec.feet={...spec.feet,front,rear};
+ }
 }
 export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  const m=kitchenModels.find(model=>model.id===id);
@@ -59,8 +80,8 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  // to the source workshop run, while preserving their original depth position.
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
  return {id,width:s?.width??m.defaultWidth??600,height:s?.height??m.height??720,depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
-   ...(isBase(id)?{worktopDepth:worktopDepth??s?.kitchenWorktop?.depth??600,rearGap:s?assemblyRearGap(s,surroundLayout(s).frontProjection,worktopDepth):null}:{}),
-   ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:s?.workshop)}:{}),shelves,shelfFixing,...(id==='base-basket'?{basketArticle:s?.kitchenBasket?.article??'114062',basketCount:s?.kitchenBasket?.count??1}:{}),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
+   ...(isBase(id)?{worktopDepth:worktopDepth??s?.kitchenWorktop?.depth??600,rearGap:s?assemblyRearGap(s,surroundLayout(s).frontProjection,worktopDepth):null,...(s?.kitchenWorktop?.offsets?{offsets:{...s.kitchenWorktop.offsets}}:{})}:{}),
+   ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&!s?{cornerLayout:'auto'}:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:s?.workshop)}:{}),shelves,shelfFixing,...(id==='base-basket'?{basketArticle:s?.kitchenBasket?.article??'114062',basketCount:s?.kitchenBasket?.count??1}:{}),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??(vitrine&&!isTall(id)?'pair':'left'),hinge:id==='base-corner'?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.article??'71B950A'):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
    backMount:s?.backMount?{...s.backMount}:null,feet:s?.feet?.article??'86502',handle:s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
    orientation:pull&&['top','bottom'].includes(pull.edge)?'horizontal':'vertical',
@@ -87,10 +108,9 @@ export function kitchenSpec(f){
    shelfSetback:isCorner(f.id)?66:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:90,autoHinges:true,hinges:{}}};
  if(base){
-  const depth=f.worktopDepth??600,rearGap=kitchenBodyRearGap(f);
+  const depth=f.worktopDepth??600;
   if(!Number.isInteger(depth)||depth<200||depth>1200)throw Error('Глубина столешницы должна быть от 200 до 1200 мм.');
-  if(!Number.isInteger(rearGap*2)||rearGap<0||rearGap>300)throw Error('Проверьте задний отступ корпуса.');
-  s.kitchenWorktop={depth,rearGap,fixedRear:true};
+
  }
  if(s.back&&f.backMount)s.backMount={...f.backMount};
  const product=doorHardware[f.handle],family=kitchenHandleFamily(product);
@@ -163,5 +183,6 @@ export function kitchenSpec(f){
  if(['left','both'].includes(f.light))lighting.left=line(0,f.lightAxis,f.lightStart,f.lightEnd);
  if(['right','both'].includes(f.light))lighting.right=line(1,f.lightAxis,f.lightStart,f.lightEnd);
  if(Object.keys(lighting).length){s.lighting=lighting;s.lightKit={control:f.workLight?'wave':'door'};}
+ if(base)fitKitchenDatums(s,f.worktopDepth??600,f.offsets,f.rearGap??(f.offsets?null:legacyRearGap(f)),f.autoPlinth===true);
  carcassSpec(s);return s;
 }

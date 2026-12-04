@@ -1,5 +1,5 @@
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
-import {flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
+import {handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
@@ -29,6 +29,7 @@ export function workshopOptions(id,stored={}){
  if(isCorner(id))Object.assign(o,{blind:stored.blind??(id==='base-corner'?600:320),...(id==='base-corner'?{sink:stored.sink??false}:{})});
  if(id==='base-corner'){
   o.cornerFinish=stored.cornerFinish??'edge';
+  if(stored.cornerLayout)o.cornerLayout=stored.cornerLayout;
   o.edgeDepth=stored.edgeDepth??WORKSHOP_CORNER.edgeDepth;
   if(stored.returnDepth!=null)o.returnDepth=stored.returnDepth;
   if(stored.returnProjection!=null)o.returnProjection=stored.returnProjection;
@@ -76,8 +77,11 @@ export function workshopDrawerHeights(s){
  const available=Math.floor(top-(gola?30:3)-1.5-gap*(n-1));
  const regular=Math.floor(available/n);return Array.from({length:n},(_,i)=>regular+(i===n-1?available-regular*n:0));
 }
+export function cornerDesign(fields){
+ return {kitchenModel:fields.id,kitchenStandard:5,workshop:{...fields.workshop,pull:fields.handle==='none'?null:fields.handle},front:{topProfile:fields.handle==='118124'}};
+}
 export function cornerBodyFront(s){
- return s.workshop.blind-WORKSHOP_CORNER.frontReveal-(s.workshop.returnProjection??s.thickness);
+ return s.workshop.blind-cornerReveal(s)-(s.workshop.returnProjection??s.thickness);
 }
 export function workshopProfiles(s){
  if(!s.workshop||!s.front?.topProfile)return null;
@@ -156,7 +160,12 @@ export function workshopBoards(s,add,sides){
    const endStrip=Math.min(50,blindPanel-t);
    add('corner-blind','Глухой щит угла','front',h,blindPanel,t,sign*(w/2-blindPanel/2),0,face,'1111');
    add('corner-filler','Фальшпанель угла (ФП)','front',top-2,filler,t,sign*(w/2-blind+filler/2),2,face,'1111');
-   if(flushCorner(s)){
+   if(handleCorner(s)){
+    const frontLine=blind-cornerReveal(s),length=50-1.5;
+    // The outer face is coplanar with the closed fronts on the return.
+    add('corner-strip-edge-face','Лицевая бленда 50 × 50','side',top-2,length,t,
+      sign*(w/2-frontLine+t/2),2,d/2+t+length/2,'1111');
+   }else if(flushCorner(s)){
     const turn=cornerBodyFront(s),rear=Math.max(0,turn-(o.returnDepth??510));
     const faceEnd=blind-WORKSHOP_CORNER.frontReveal+.5;
     for(const [key,name,start] of [['edge-end','Торцевая стойка у края щита',rear],['edge-face','Лицевая бленда на торец',faceEnd-o.edgeDepth]]){

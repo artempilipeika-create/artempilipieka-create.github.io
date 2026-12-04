@@ -23,7 +23,7 @@ export function fillingFamily(it){
 }
 export function fillingCabinet(it){
  return {recipe:'base',top:'rails',bottom:'overlay',width:it.width,height:it.height-(it.legHeightMm??it.base_height??100),
-  depth:it.depth,thickness:18,back:true,backMount:it.kitchenFilling?.backMount};
+  depth:it.depth,thickness:18,back:true,backMount:(it.kitchenFilling?.backMount??it.kitchenBackMount)};
 }
 function resize(part){
  const a=part.orientation;
@@ -31,14 +31,14 @@ function resize(part){
 }
 const drawerBoard=p=>p.role==='drawer'||p.role==='back'&&p.orientation.thickness_axis==='y';
 export function drawerDepth(it){
- const b=it.kitchenFilling?.backMount,v=globalThis.MF_DRAWERS.familyInfo(it);
+ const b=(it.kitchenFilling?.backMount??it.kitchenBackMount),v=globalThis.MF_DRAWERS.familyInfo(it);
  // The original ball-bearing box has five millimetres behind it. Keep one
  // millimetre free to the new inner HDF face and keep its front mounting datum.
  if(!b||v?.system!=='ball'||v.execution!=='standard')return it.depth;
  return it.depth-Math.max(0,Math.ceil((b.offset??0)+b.width-4));
 }
 export function fillingClearanceError(it,parts){
- const b=it.kitchenFilling?.backMount;if(!b)return '';
+ const b=(it.kitchenFilling?.backMount??it.kitchenBackMount);if(!b)return '';
  const family=fillingFamily(it);
  const basket=family?.family==='dryer'?globalThis.MF_PULLOUT_DRYERS.basket(it):family?.family==='cargo'?globalThis.MF_CARGO.basket(it):null;
  const free=Math.min(...parts.filter(drawerBoard).map(p=>p.position.z-p.size.z/2),basket?basket.z-basket.depth/2:Infinity)+it.depth/2;
@@ -47,6 +47,8 @@ export function fillingClearanceError(it,parts){
 export function fittedParts(it,parts,partsAt){
  const s=fillingCabinet(it),b=s.backMount;
  if(!b||!parts)return parts;
+ const bottom=parts.find(p=>p.key==='bottom');
+ const bodyX=bottom?.position.x??0;s.width=bottom?.size.x??s.width;
  checkBackMount(s);
  const base=it.height-s.height,trim=backTrim(b),depth=drawerDepth(it);
  let drawerParts;
@@ -60,11 +62,15 @@ export function fittedParts(it,parts,partsAt){
   if(source.role==='back'&&source.orientation.thickness_axis==='z')key='back';
   else if(key==='side-L'||key==='side-P')key=key==='side-L'?'left':'right';
   else if(source.role==='body'&&source.size.z===80&&source.position.z<0&&source.size.y===18)key='rail-rear';
-  if(!['left','right','bottom','back','rail-rear'].includes(key))return source;
+  const shelf=source.role==='shelf';
+  if(!shelf&&!['left','right','bottom','back','rail-rear'].includes(key))return source;
   const p={...source,size:{...source.size},position:{...source.position}};
   if(key==='back'){
    const h=backPanel(s);
-   p.size={x:h.length,y:h.width,z:h.thickness};p.position={x:h.x,y:base+h.y+h.width/2,z:h.z};p.back_type=b.kind;
+   p.size={x:h.length,y:h.width,z:h.thickness};p.position={x:bodyX+h.x,y:base+h.y+h.width/2,z:h.z};p.back_type=b.kind;
+  }else if(shelf){
+   const h=backPanel(s),inset=Math.max(0,h.z+h.thickness/2-(p.position.z-p.size.z/2));
+   p.size.z-=inset;p.position.z+=inset/2;
   }else{
    const side=key==='left'||key==='right';
    const inset=side?backSideTrim(b,key):trim;
@@ -84,13 +90,13 @@ export function fillingPullRow(it){
  return {key:'kitchen-front-pull',article,name:kitchenHandleLabel(article)+' с крепежом',quantity:it.drawers,unit:'set'};
 }
 export function adjustmentNote(it){
- const o=it.kitchenFilling;if(!o)return '';
+ const o=it.kitchenFilling??{};
  const notes=[];
  if(o.pull){
   const p=catalogue[o.pull],mount=p.mount==='surface'?'горизонтально по центру, ось отверстий на 50 мм ниже верхней кромки':'по центру верхнего торца';
   notes.push('Заменить штатные ручки. Установить '+kitchenHandleLabel(o.pull)+' на каждый наружный фасад '+mount+'.');
  }
- const b=o.backMount;
+ const b=o.backMount??it.kitchenBackMount;
  if(b)notes.push((b.kind==='groove'?'Паз':'Четверть')+' под ХДФ 3 мм, ширина '+b.width+' мм, глубина '+b.depth+' мм'+(b.kind==='groove'?', от заднего торца '+b.offset+' мм':'')+'. Посадка и размеры каждой детали указаны в деталировке.');
  return notes.join(' ');
 }

@@ -1,5 +1,6 @@
 import {previewVariant} from './execution-options.mjs';
-import {alignKitchenChange} from './furniture-core.mjs';
+import {projectBackMount} from './panel-machining.mjs';
+import {sourceHasBack,alignKitchenChange} from './furniture-core.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
 import {productSelect} from './kitchen-pickers.mjs';
@@ -42,7 +43,7 @@ function button(parent,label,fn,selected){const b=el('button',label);b.type='but
 export class KitchenExecutionUI{
  constructor(app,container){this.app=app;this.root=el('section');this.root.className='mf3d-control-card';this.root.hidden=true;container.prepend(this.root);}
  sync(it){
-  const root=this.root,source=it&&vitrineSource(it),lower=it?.module_type==='base_cabinet',key=JSON.stringify([it?.item_id,it?.bazis_id,it?.bazis_sha256,it?.width,it?.height,it?.depth,it?.kitchenVitrineHinge,it?.kitchenGolaReview]);
+  const root=this.root,source=it&&vitrineSource(it),lower=it?.module_type==='base_cabinet',key=JSON.stringify([it?.item_id,it?.bazis_id,it?.bazis_sha256,it?.width,it?.height,it?.depth,it?.kitchenVitrineHinge,it?.kitchenGolaReview,it?.kitchenBackMount,it?.kitchenFilling?.kind]);
   if(key===this.key)return;this.key=key;root.replaceChildren();root.hidden=!source&&!lower;if(root.hidden)return;
   const a=this.app.adapter;
   const change=(title,fn)=>this.app.interaction.change(title,()=>{const current=a.selected;if(current?.item_id!==it.item_id)throw Error('Выберите модуль заново.');const next=fn(structuredClone(current));const err=a.validate(next);if(err)throw Error(err);this.app.interaction.replaceConnectedVariant(current,next);});
@@ -59,6 +60,15 @@ export class KitchenExecutionUI{
     button(root,'Исполнение исходника',()=>change('Исполнение исходника',cur=>{delete cur.kitchenGolaReview;return cur;}),!it.kitchenGolaReview);
     root.append(el('p',it.kitchenGolaReview?'В заказе записан запрос Gola. Для расчёта профиля и присадки нужен проверенный вариант корпуса. '+(it.bazis_id==='bazis.9e77f4333545'?'Сохранить нишу духовки 595 мм.':'Проверить примыкание бленды.'):'Исходный корпус с накладной ручкой.'));
    }
+  }
+  if(lower&&sourceHasBack(it)&&!it.kitchenFilling){
+   const label=el('label','Задняя стенка нижнего корпуса'),method=el('select');label.append(method);root.append(label);
+   for(const [id,title] of [['overlay','Накладная ХДФ'],['sides','В паз боковин'],['perimeter','В паз по кругу'],['quarter','В четверть обеих боковин']])method.add(new Option(title,id));
+   const b=it.kitchenBackMount;method.value=b?.kind==='rabbet'?'quarter':b?.layout??'overlay';
+   method.onchange=()=>change('Задняя стенка корпуса',cur=>{
+    const mount=projectBackMount(method.value);if(mount)cur.kitchenBackMount=mount;else delete cur.kitchenBackMount;
+    return cur;
+   });
   }
   if(!source)return;
   root.append(el('h3','Петли витрины Blum Z1'));

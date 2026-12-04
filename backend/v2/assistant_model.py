@@ -100,8 +100,8 @@ class WardrobeFeet(StrictModel):
     @property
     def height(self):
         return (PLINTH_FEET.get(self.article) or DECOR_FEET.get(self.article) or {'height':10})['height']
-    front: int = Field(ge=10,le=1200,strict=True)
-    rear: int = Field(ge=10,le=1200,strict=True)
+    front: float = Field(ge=10,le=1200,multiple_of=0.5,strict=True)
+    rear: float = Field(ge=10,le=1200,multiple_of=0.5,strict=True)
 
 def inner_foot_pairs(width, sections, layout):
     if layout == 'width':
@@ -567,6 +567,7 @@ WORKSHOP_KITCHEN = {'base-corner','wall-corner','base-oven','base-dishwasher','b
 class KitchenWorkshop(StrictModel):
     returnDepth: int | None = Field(default=None,ge=138,le=1200,strict=True,exclude_if=lambda v:v is None)
     returnProjection: float | None = Field(default=None,ge=0,le=100,strict=True,exclude_if=lambda v:v is None)
+    cornerLayout: Literal['auto','profile','handles'] | None = Field(default=None,exclude_if=lambda v:v is None)
     cornerFinish: Literal['edge','applied'] | None = Field(default=None,exclude_if=lambda v:v is None)
     edgeDepth: int | None = Field(default=None,strict=True,ge=1,le=1200,exclude_if=lambda v:v is None)
     blind: float | None = Field(default=None,ge=150,le=900,multiple_of=0.5,strict=True,exclude_if=lambda v:v is None)
@@ -577,7 +578,14 @@ class KitchenWorkshop(StrictModel):
     split: int | None = Field(default=None,ge=400,le=2000,strict=True,exclude_if=lambda v:v is None)
     pull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
 
+class KitchenCabinetOffsets(StrictModel):
+    profile: float = Field(default=0.5,ge=0,le=200,multiple_of=0.5)
+    surface: float = Field(default=20,ge=0,le=200,multiple_of=0.5)
+    plinth: float = Field(default=50,ge=0,le=300,multiple_of=0.5)
+
+
 class KitchenWorktop(StrictModel):
+    offsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     fixedRear: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int = Field(ge=200,le=1200,strict=True)
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
@@ -832,6 +840,8 @@ class CarcassDesign(CarcassSpec):
             if o.edgeDepth is None or o.edgeDepth>self.depth or not o.cornerFinish:
                 raise ValueError('Проверьте глубину бленды угла.')
         optional = {'pull'}
+        if kind=='base-corner' and self.kitchenStandard in (4,5):
+            optional.add('cornerLayout')
         if kind=='base-corner' and self.kitchenStandard==5:
             optional |= {'returnDepth','returnProjection'}
         if o.model_fields_set - optional != fields or o.pull and o.pull not in DOOR_HARDWARE:

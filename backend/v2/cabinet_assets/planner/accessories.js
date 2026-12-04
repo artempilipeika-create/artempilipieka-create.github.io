@@ -118,9 +118,12 @@
     out.push({id,setting_id:entry.id,automatic:true,members:run.members,parts:[],error:'Автоматический цоколь: участок слишком короткий для исходного FR3D.'});continue;
    }
    const nativeCenter=C().rotateXZ(part.position.x,part.position.z,rotation);
+   const member=items.find(it=>it.item_id===p.module_ids[0]);
+   const facade=member?.kitchenOffsets?.plinth??69;
+   const inset=member?.kitchenOffsets?facade-C().sourceFrontProjection(member):51;
    out.push({id,setting_id:entry.id,automatic:true,run_id:'plinth:'+id,members:p.module_ids,shape:'straight',source,target,rotation,
     position:{x:round(run.position.x+center.x-nativeCenter.x),y:round(p.position.y-p.size.y/2),z:round(run.position.z+center.z-nativeCenter.z)},
-    parts:ps,width:length,height:p.size.y,depth:600,inset:51,facade_inset:69,material_id:materialId});
+    parts:ps,width:length,height:p.size.y,depth:600,inset,facade_inset:facade,material_id:materialId});
   }
   return [...manual,...out];
  }

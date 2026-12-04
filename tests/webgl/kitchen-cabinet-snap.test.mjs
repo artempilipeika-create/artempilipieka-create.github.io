@@ -6,12 +6,13 @@ import {History} from '../../backend/v2/cabinet_assets/planner/history.mjs';
 import {cabinetChange,cabinetPlacementItems,commitCabinet} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
 import {kitchenFeet,kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {applyAssistantPlan,prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
-import {saveKitchen,standardFields,lowerMembers} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {applyKitchenParameters,saveKitchen,standardFields,lowerMembers} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {kitchenRowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
 import {applyKitchenLayout,kitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
 import {rotateXZ,kitchenRuns,MM_TO_WORLD,normalizeKitchen,PRODUCTION_MODELS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {boardProfileCuts,cornerFaceStep,nativeDoorHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-hardware.mjs';
+import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 import {hingeCatalogue} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
 import {findSpace,snapItem} from '../../backend/v2/cabinet_assets/planner/placement.mjs';
@@ -399,4 +400,56 @@ test('face-milled AKS end pulls use the flush 18 mm junction and route the door 
   assert.deepEqual(boardProfileCuts(pick(id,swing),a.items),[]);
   assert.ok(!nativeDoorHardware(a.items).some(p=>p.wardrobe_profile));
  }
+});
+
+test('surface-handle corner places both leading front edges 50 mm from their intersection, including a mirrored kitchen',()=>{
+ for(const swing of ['left','right'])for(const rotation of [0,90,180,270]){
+  const a=project(),id=add(a,'base-corner',{swing,handle:'79080',shelves:0,workshop:{blind:600,cornerFinish:'edge',cornerLayout:'handles',sink:true}},{x:0,z:0,rotation,elevation_mm:0});
+  const mate=add(a,'base-swing',{handle:'79080'});
+  const p=(g,k)=>a.items.find(it=>it.item_id===g+':'+k),sign=swing==='left'?1:-1;
+  const door=p(id,'door-'+swing),arm=p(mate,'door-left'),face=p(id,'corner-strip-edge-face');
+  const line=sign*local(arm,rotation).x+arm.depth/2,mainFace=local(door,rotation).z+door.depth/2;
+  assert.equal(sign*local(door,rotation).x-door.width/2-line,50);
+  assert.equal(local(arm,rotation).z-arm.width/2-mainFace,50);
+  assert.equal(sign*local(face,rotation).x+face.width/2,line);
+  const screws=nativeCarcassJoints(a.items);
+  for(const key of ['rail-rear','rail-rear-lower']){
+   const rail=p(id,key),j=screws.filter(h=>h.joined_panel_id===rail.item_id);
+   for(const side of ['left','right'])assert.deepEqual(j.filter(h=>h.host_blank_id===p(id,side).item_id).map(h=>h.position.y-rail.elevation_mm),[20,60]);
+  }
+  const shield=p(id,'corner-blind'),through=screws.filter(h=>h.host_blank_id===shield.item_id);
+  assert.equal(through.length,2);
+  assert.ok(through.every(h=>h.joined_panel_id===p(id,swing).item_id&&h.rotation===(rotation+270)%360));
+  assert.equal(p(id,'back'),undefined);
+ }
+});
+
+test('project kitchen parameters keep the worktop datum and persist real plinth faces and back machining',()=>{
+ const a=project(),base=add(a,'base-swing',{handle:'79080'}),sink=add(a,'base-sink');
+ const piece=(id,k)=>a.items.find(p=>p.item_id===id+':'+k);
+ const positions=()=>kitchenRuns(a.items,a.room).map(run=>local(run.position,run.rotation).z+run.countertopDepthMm);
+ const before=positions(),snapshot=a.snapshot();
+ const pref={profile:3.5,surface:27,plinth:60,back:'perimeter'};
+ applyKitchenParameters(a,pref,false);assert.deepEqual(a.items,snapshot.scene.items);
+ const f=standardFields(a,'base-swing');assert.equal(f.backMount.layout,'perimeter');assert.equal(f.offsets.plinth,60);
+ applyKitchenParameters(a,pref,true);
+ assert.deepEqual(positions(),before);
+ for(const [id,gap] of [[base,27],[sink,3.5]]){
+  const front=piece(id,'door-left'),plinth=piece(id,'plinth')??a.items.find(it=>it.blank_plinth_run?.includes(id)),axis=front.rotation;
+  const plane=local(front,axis).z+front.depth/2;
+  const run=kitchenRuns(a.items,a.room).find(r=>r.members.includes(id+':bottom'));
+  assert.equal(local(run.position,axis).z+run.countertopDepthMm-plane,gap);
+  assert.equal(plane-(local(plinth,axis).z+plinth.depth/2),60);
+ }
+ assert.equal(piece(base,'rail-rear').blank_machining[0].kind,'groove');
+ assert.equal(piece(sink,'back'),undefined);
+ a.restore(JSON.parse(JSON.stringify(a.snapshot())));
+ assert.deepEqual(a.state.kitchenParameters,pref);
+ applyKitchenParameters(a,{...pref,back:'quarter'},true);
+ assert.equal(piece(base,'right').blank_machining[0].kind,'rabbet');
+ applyKitchenParameters(a,{...pref,back:'overlay'},true);
+ assert.equal(piece(base,'back').depth,3);assert.equal(piece(base,'right').blank_machining,undefined);
+ const stable=a.snapshot();
+ assert.throws(()=>applyKitchenParameters(a,{...pref,surface:150},true),/отступ|глубин/);
+ assert.deepEqual(a.snapshot(),stable);
 });

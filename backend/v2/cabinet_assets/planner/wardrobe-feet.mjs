@@ -34,7 +34,7 @@ function planAtDepth(spec,depth){
  const fitting=feetCatalogue.find(f=>f.article===spec.feet.article);
  if(!fitting)throw Error('Неизвестная модель опоры.');
  const {width,thickness:t}=spec,{front,rear}=spec.feet;
- if(![front,rear].every(n=>Number.isInteger(n)&&n>=10)||depth-front-rear<20)throw Error('Проверьте отступы опор: от края минимум 10 мм, между осями минимум 20 мм.');
+ if(![front,rear].every(n=>Number.isInteger(n*2)&&n>=10)||depth-front-rear<20)throw Error('Проверьте отступы опор: от края минимум 10 мм, между осями минимум 20 мм.');
  if(fitting.category==='decor')return decorativePlan({...spec,depth},fitting);
  if(fitting.plinth){
    const bottomInset=spec.bottomFit==='overlay'?0:t;

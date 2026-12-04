@@ -386,16 +386,24 @@
     return s?.kitchenModel?.startsWith('base-')?s:null;
   }
   // Test.b3d: the 50 mm face of the end trim lies parallel to the false panel.
+  function handleCorner(s){
+    const layout=s?.workshop?.cornerLayout;
+    return s?.kitchenModel==='base-corner'&&(layout==='handles'||layout==='auto'&&Boolean(s.workshop.pull)&&!s.front?.topProfile&&!['67698','75975'].includes(s.workshop.pull));
+  }
+  function cornerReveal(s){
+    // Leave 50 mm to the actual edge of the moving front including its 1.5 mm reveal.
+    return handleCorner(s)?50-FACADE_GAP_MM:WORKSHOP_CORNER.frontReveal;
+  }
   function flushCorner(s){
     return s?.kitchenModel==='base-corner'&&s.kitchenStandard>=5&&s.workshop.cornerFinish==='edge'&&
-      (s.front?.topProfile||['67698','75975'].includes(s.workshop.pull));
+      !handleCorner(s)&&(s.workshop.cornerLayout==='profile'||s.front?.topProfile||['67698','75975'].includes(s.workshop.pull));
   }
   function cornerSpec(it){
     const s=assembledBaseDesign(it);
     if(s?.kitchenModel==='base-corner'&&s.kitchenStandard>=4){
       const onEdge=s.workshop.cornerFinish==='edge';
       return {side:s.front.swing,front_extension_mm:s.thickness,filler_width_mm:WORKSHOP_CORNER.fillerWidth,
-        front_reveal_mm:WORKSHOP_CORNER.frontReveal,side_clearance_mm:onEdge&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness,
+        front_reveal_mm:cornerReveal(s),side_clearance_mm:handleCorner(s)?50-FACADE_GAP_MM:onEdge&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness,
         joint_finish:onEdge?'edge':'applied'};
     }
     if(s?.kitchenModel==='base-corner')return {
@@ -521,7 +529,7 @@
     return null;
   }
   function productionHardware(it,p=sourceProduction(it)){
-    const depth=it.kitchenFilling?.backMount?root.MF_KITCHEN_FILLINGS.drawerDepth(it):it.depth;
+    const depth=(it.kitchenFilling?.backMount||it.kitchenBackMount)?root.MF_KITCHEN_FILLINGS.drawerDepth(it):it.depth;
     const hardware=sourceHardware(depth===it.depth?it:{...it,depth},p),pull=it.kitchenFilling?.pull&&root.MF_KITCHEN_FILLINGS.fillingPullRow(it);
     if(!pull||!hardware)return hardware;
     return {...hardware,items:[...(hardware.items||[]).filter(h=>!/^ручка/i.test(h.name)),pull]};
@@ -562,6 +570,22 @@
       else hw.items.push({key:'shelf-support-marcopol',name:'Полкодержатель, Marcopol, оцинкованный',quantity:shelfCount*4,unit:'pcs'});
     }else hw.items=hw.items.filter(x=>x.key!=='shelf-support-marcopol');
     return hw;
+  }
+  const KITCHEN_PARAMETERS=Object.freeze({profile:0.5,surface:20,plinth:50,back:'module'});
+  function sourceProfile(it){
+    return golaCountertop(it)||root.MF_DRAWERS?.familyInfo(it)?.execution==='gola'||root.MF_PULLOUT_DRYERS?.info(it)?.execution==='gola';
+  }
+  function sourceFrontProjection(it){
+    return sourceProfile(it)?18:cabinetFrontExtension(it);
+  }
+  function sourceHasBack(it){
+    const model=sourceProduction(it);
+    return isKitchenModule(it)&&model.back?.type==='overlay_nails'&&model.back.thickness===3;
+  }
+  function sourceOffsets(it,parameters){
+    if(!isKitchenModule(it))return it;
+    const profile=parameters.profile,surface=parameters.surface,plinth=parameters.plinth;
+    return {...it,kitchenOffsets:{profile,surface,plinth}};
   }
   const KITCHEN_DEFAULTS=Object.freeze({legHeightMm:100,rearServiceGapMm:50,plinthMaterialId:null,
     countertopDepthMm:600,countertopStockLengthMm:4100,countertopThicknessMm:38,countertopMaterialId:null,
@@ -626,6 +650,10 @@
     it=withDefaultWorktop(it);
     const k={...KITCHEN_DEFAULTS};for(const key of Object.keys(k))if(it[key]!=null)k[key]=it[key];
     k.rearServiceGapMm=assembledBase&&it.assemblyRearGap!=null?it.assemblyRearGap:golaCountertop(it)?k.countertopDepthMm-it.depth-18-.5:50;
+    if(!assembledBase&&it.kitchenOffsets){
+      const o=it.kitchenOffsets;
+      k.rearServiceGapMm=k.countertopDepthMm-it.depth-sourceFrontProjection(it)-(sourceProfile(it)?o.profile:o.surface);
+    }
     k.legHeightMm=it.legHeightMm??it.base_height??100;
     k.countertopThicknessMm=it.countertopThicknessMm??it.worktop_thickness??38;
     k.frontOverhangMm=k.countertopDepthMm-k.rearServiceGapMm-it.depth;
@@ -636,7 +664,7 @@
     return Boolean(isKitchenModule(it)&&(p?.gola?.execution==='gola'||p?.cargo?.execution==='gola'||p?.dishwasher?.variant==='gola'));
   }
   function alignKitchenChange(source,next){
-    if(!golaCountertop(source)&&!golaCountertop(next))return next;
+    if(!source.kitchenOffsets&&!next.kitchenOffsets&&!golaCountertop(source)&&!golaCountertop(next))return next;
     const a=kitchenSettings(source),b=kitchenSettings(next);if(!a||!b)return next;
     const n=rotateXZ(0,(next.depth-source.depth)/2+b.rearServiceGapMm-a.rearServiceGapMm,next.rotation||0);
     return {...next,x:next.x+n.x,z:next.z+n.z,rearServiceGapMm:b.rearServiceGapMm};
@@ -854,7 +882,7 @@
   }
   function productionParts(it,template,materialLookup=()=>null){
     const parts=sourceParts(it,template,materialLookup);
-    return it.kitchenFilling?.backMount?root.MF_KITCHEN_FILLINGS.fittedParts(it,parts,depth=>sourceParts({...it,depth},template,materialLookup)):parts;
+    return (it.kitchenFilling?.backMount||it.kitchenBackMount)?root.MF_KITCHEN_FILLINGS.fittedParts(it,parts,depth=>sourceParts({...it,depth},template,materialLookup)):parts;
   }
   function sourceParts(it,template,materialLookup){
     const p=template?.production;if(!p?.carcass)return null;
@@ -1080,7 +1108,8 @@
           for(const m of run.members){
             if(role==='counter'&&(!m.k.countertopEnabled||m.k.countertopThicknessMm<=0)||role==='plinth'&&m.assembledBase)continue;
             const {k,it}=m,id=role==='counter'?k.countertopMaterialId:k.plinthMaterialId;
-            const z=role==='counter'?k.countertopDepthMm/2:k.rearServiceGapMm+it.depth-60;
+            const plinthCenter=it.kitchenOffsets?sourceFrontProjection(it)-it.kitchenOffsets.plinth-9:-60;
+            const z=role==='counter'?k.countertopDepthMm/2:k.rearServiceGapMm+it.depth+plinthCenter;
             const y=role==='counter'?m.top+k.countertopThicknessMm/2:m.level+k.legHeightMm/2;
             const height=role==='counter'?k.countertopThicknessMm:k.legHeightMm,depth=role==='counter'?k.countertopDepthMm:18;
             const c=cornerSpec(it),lo=m.lo+(role==='plinth'&&c?.side!=='right'?(c?.wall_gap_mm||0):0),
@@ -1123,7 +1152,7 @@
       const end=rotateXZ(mate.x-turned.position.x,mate.z-turned.position.z,-turned.rotation).x+sign*mate.width/2;
       const inTurn=(x,z)=>{const v=rotateXZ(x,z,corner.rotation||0);return rotateXZ(corner.x+v.x-turned.position.x,corner.z+v.z-turned.position.z,-turned.rotation).x;};
       const counterEnd=inTurn(0,-corner.depth/2-ck.rearServiceGapMm+ck.countertopDepthMm);
-      const plinthEnd=inTurn(0,corner.depth/2-60-9);
+      const plinthEnd=inTurn(0,corner.depth/2+(corner.kitchenOffsets?sourceFrontProjection(corner)-corner.kitchenOffsets.plinth-18:-69));
       turned.parts=turned.parts.filter(p=>!(p.role==='plinth'&&p.orientation.thickness_axis==='x'&&Math.abs(p.position.x+sign*p.size.x/2-end)<1));
       for(const p of turned.parts){
         if(p.role==='counter'&&!joinCounter)continue;
@@ -1175,7 +1204,8 @@
     if(root.MF_ACCESSORIES?.info(it))return [];
     const k=kitchenSettings(it);if(!k)return null;
     const corner=cornerSpec(it),sign=corner?.side==='right'?-1:1,xs=corner?[104-it.width/2,520-it.width/2,it.width/2-64].map(x=>sign*x):[-it.width/2+45,it.width/2-45];
-    const zs=corner?[-it.depth/2+57,it.depth/2-80]:[-it.depth/2+45,it.depth/2-95];
+    const frontInset=it.kitchenOffsets?it.kitchenOffsets.plinth+48-sourceFrontProjection(it):corner?80:95;
+    const zs=[-it.depth/2+(corner?57:45),it.depth/2-frontInset];
     return xs.flatMap((x,i)=>zs.map((z,j)=>({
       part_id:it.item_id+':leg-'+(i*2+j+1),module_id:it.item_id,name:'Опора регулируемая',role:'leg',type:'hardware',
       height:k.legHeightMm,position:{x,y:k.legHeightMm/2,z},orientation:{axis:'y'}})));
@@ -1248,5 +1278,5 @@
     });
     return other?'Пересечение: '+other.name:'';
   }
-  root.MF_FURNITURE_CORE=Object.freeze({WORKSHOP_CORNER,flushCorner,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,assembledWorktopMember,assemblyRearGap,sinkBoard,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,kitchenLegs,productionParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError});
+  root.MF_FURNITURE_CORE=Object.freeze({KITCHEN_PARAMETERS,sourceHasBack,sourceOffsets,sourceFrontProjection,WORKSHOP_CORNER,handleCorner,cornerReveal,flushCorner,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,assembledWorktopMember,assemblyRearGap,sinkBoard,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,kitchenLegs,productionParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError});
 })(globalThis);

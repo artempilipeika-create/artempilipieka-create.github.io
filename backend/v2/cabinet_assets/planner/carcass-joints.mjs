@@ -184,22 +184,50 @@ function canStaggerShelf(part){
   return Boolean(part.assistant_carcass?.spec.dresser&&fixedShelfScheme(part))||isDrawerCover(part);
 }
 
+// Physical fasteners shared by WebGL and the BAZIS export. Return null for ordinary panels.
+export function cornerPanelJoints(panel,find,requireSides=true){
+    const meta=panel.assistant_carcass,out=[];
+    if(meta?.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=3&&panel.item_id===meta.group_id+':corner-blind'){
+      // The fixed shield overlays the front edge of the side at the blind end.
+      // The other outer side borders the moving door and has no bearing here.
+      const angle=panel.rotation||0,face=localPoint(panel,angle);
+      for(const side of ['left','right']){
+        const upright=find(meta.group_id+':'+side);
+        if(!upright||upright.rotation!==panel.rotation)continue;
+        const at=localPoint(upright,angle),jointZ=face.z-panel.depth/2;
+        if(Math.abs(at.x-face.x)+upright.width/2>panel.width/2+.01||Math.abs(at.z+upright.depth/2-jointZ)>.01)continue;
+        const bottom=Math.max(panel.elevation_mm,upright.elevation_mm),top=Math.min(panel.elevation_mm+panel.height,upright.elevation_mm+upright.height);
+        const inset=Math.min(100,(top-bottom)/4);
+        const [source_file,source_sha256]=fittings.confirmat;
+        for(const y of [bottom+inset,top-inset]){
+          out.push({name:'Конфирмат 7×50 · '+panel.name,joint_part:'confirmat',host_blank_id:panel.item_id,joined_panel_id:upright.item_id,
+            source_file,source_sha256,rotation:(angle+270)%360,position:{...worldPoint({x:at.x,z:jointZ},angle),y},elastic_resize:false});
+        }
+      }
+      return out;
+    }
+    if((meta?.spec.kitchenModel==='base-sink'||meta?.spec.kitchenModel==='base-corner'&&meta.spec.workshop?.sink)&&panel.blank_axis==='back'&&panel.item_id.startsWith(meta.group_id+':rail-')){
+      const angle=panel.rotation??0,centre=localPoint(panel,angle);
+      for(const side of ['left','right']){
+        const host=find(meta.group_id+':'+side);
+        if(!host){if(requireSides)throw Error('Отсутствует боковина шкафа под мойку.');continue;}
+        const point=worldPoint({x:centre.x+(side==='left'?-1:1)*panel.width/2,z:centre.z},angle);
+        const [source_file,source_sha256]=fittings.confirmat;
+        const offsets=meta.spec.kitchenModel==='base-corner'&&panel.item_id!==meta.group_id+':rail-front'?[20,panel.height-20]:[panel.height/2];
+        for(const offset of offsets)out.push({name:'Конфирмат 7×50 · '+panel.name,joint_part:'confirmat',joined_panel_id:panel.item_id,host_blank_id:host.item_id,
+          source_file,source_sha256,rotation:(angle+(side==='left'?0:180))%360,position:{...point,y:panel.elevation_mm+offset},elastic_resize:false});
+      }
+      return out;
+    }
+    return null;
+}
+
 export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
   const byId=new Map(items.map(it=>[it.item_id,it])),out=[];
   for (const panel of items) {
     const meta=panel.assistant_carcass;
-    if((meta?.spec.kitchenModel==='base-sink'||meta?.spec.kitchenModel==='base-corner'&&meta.spec.workshop?.sink)&&panel.blank_axis==='back'&&panel.item_id.startsWith(meta.group_id+':rail-')){
-      const angle=panel.rotation??0,centre=localPoint(panel,angle);
-      for(const side of ['left','right']){
-        const host=byId.get(meta.group_id+':'+side);
-        if(!host)throw Error('Отсутствует боковина шкафа под мойку.');
-        const point=worldPoint({x:centre.x+(side==='left'?-1:1)*panel.width/2,z:centre.z},angle);
-        const [source_file,source_sha256]=fittings.confirmat;
-        out.push({name:'Конфирмат 7×50 · '+panel.name,joint_part:'confirmat',joined_panel_id:panel.item_id,host_blank_id:host.item_id,
-          source_file,source_sha256,rotation:(angle+(side==='left'?0:180))%360,position:{...point,y:panel.elevation_mm+panel.height/2},elastic_resize:false});
-      }
-      continue;
-    }
+    const fasteners=cornerPanelJoints(panel,id=>byId.get(id));
+    if(fasteners){out.push(...fasteners);continue;}
     const shelfScheme=fixedShelfScheme(panel);
     if (!shelfScheme && !meta?.spec.joints) continue;
     const rail=['base-swing','base-vitrine','base-drawer-unit','base-corner'].includes(meta?.spec.kitchenModel)&&['rail-front','rail-rear'].some(key=>panel.item_id===meta.group_id+':'+key);

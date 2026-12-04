@@ -8,7 +8,7 @@ from fastapi import APIRouter,Request,Response
 from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
-from .assistant_model import AssistantCarcass, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import AssistantCarcass, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .security import identity,error
 from .domain_api import require,create_draft
@@ -118,7 +118,12 @@ def sink_board(recipe, thickness, frame, shelf):
     return recipe == 'sink' and (thickness or 0) >= 10 and not frame and (not shelf or shelf.startswith('board/'))
 
 
+class KitchenParameters(KitchenCabinetOffsets):
+    back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
+
+
 class FurnitureItem(StrictModel):
+    kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     item_id: str=Field(min_length=1,max_length=80)
     module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
     template_id: str|None=Field(default=None,max_length=80)
@@ -171,6 +176,7 @@ class FurnitureItem(StrictModel):
     blank_plinth_run: list[UUID]|None=Field(default=None,min_length=2,max_length=100,exclude_if=lambda v:v is None)
     kitchenGolaReview: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenVitrineHinge: NativeZ1Hinge | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenBackMount: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenFilling: KitchenFilling | None = Field(default=None,exclude_if=lambda v:v is None)
     assistant_carcass: AssistantCarcass|None=None
     part_materials: dict[str,UUID]=Field(default_factory=dict,max_length=32)
@@ -207,9 +213,11 @@ class FurnitureItem(StrictModel):
             if self.module_type!='base_cabinet' or kind!=o.kind:raise ValueError('Выберите исходный нижний модуль с этим наполнением.')
             if o.pull and (version.get('execution')=='gola' or version.get('opening')=='push' or DOOR_HARDWARE[o.pull]['length']>self.width-3):
                 raise ValueError('Ручка должна помещаться на фасаде с открыванием за ручку.')
-            if b:=o.backMount:
-                if b.layout not in (('sides','perimeter') if b.kind=='groove' else ('left','both','right')) or b.depth>=18 or b.width<3 or (b.offset or 0)+b.width>=self.depth or (b.kind=='groove' and b.offset is None) or (b.kind=='rabbet' and b.offset) or (b.layout=='perimeter' and b.offset+b.width>=80):
-                    raise ValueError('Проверьте посадку задней стенки нижнего модуля.')
+        if self.kitchenBackMount and (self.module_type!='base_cabinet' or not self.bazis_sha256 or self.kitchenFilling):
+            raise ValueError('Исполнение ХДФ доступно для нижнего корпуса с задней стенкой.')
+        if b:=(self.kitchenFilling.backMount if self.kitchenFilling else self.kitchenBackMount):
+            if b.layout not in (('sides','perimeter') if b.kind=='groove' else ('left','both','right')) or b.depth>=18 or b.width<3 or (b.offset or 0)+b.width>=self.depth or (b.kind=='groove' and b.offset is None) or (b.kind=='rabbet' and b.offset) or (b.layout=='perimeter' and b.offset+b.width>=80):
+                raise ValueError('Проверьте посадку задней стенки нижнего модуля.')
         group=self.assistant_carcass
         key=self.item_id.removeprefix(str(group.group_id)+':') if group else ''
         trim=re.fullmatch(r'trim-(left|right)(?:-([2-9]|[1-9][0-9]+))?-(face|return|end)',key)
@@ -320,7 +328,7 @@ class FurnitureItem(StrictModel):
             if grip:
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
-            fitted_width=(preset and back_key in ('left','right','bottom','top','back')) or (back_key=='right' and mount and mount.kind=='rabbet')
+            fitted_width=(group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back')) or (back_key=='right' and mount and mount.kind=='rabbet')
             width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else 1
             elevation_step=split_scale if split_trim else 2 if post or flush or hdf else 1
             if self.width*(2 if hdf else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
@@ -417,7 +425,10 @@ class FurnitureItem(StrictModel):
         dish=dishwasher(source)
         is_gola=(v and v.get('execution')=='gola') or (dish and dish.get('variant')=='gola')
         expected_gap=(self.countertopDepthMm or 600)-self.depth-18.5 if is_gola else 50
-        if self.rearServiceGapMm is not None and self.rearServiceGapMm!=expected_gap:
+        if self.kitchenOffsets:
+            if self.module_type!='base_cabinet' or self.rearServiceGapMm is None or not 0<=self.rearServiceGapMm<=300:
+                raise ValueError('Проверьте отступ фасада от столешницы и положение корпуса относительно стены.')
+        elif self.rearServiceGapMm is not None and self.rearServiceGapMm!=expected_gap:
             raise ValueError('Gola: от фасада до края столешницы должно быть 0,5 мм' if is_gola else 'Задний зазор обычного нижнего шкафа — 50 мм')
         if any(not key or len(key)>80 or not all(c.isalnum() or c in '-_' for c in key) for key in self.part_materials):
             raise ValueError('Invalid production part material key')
@@ -740,6 +751,7 @@ class KitchenRowMargins(StrictModel):
 
 
 class Scene(StrictModel):
+    kitchenParameters: KitchenParameters | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
     # Legacy single-module fields stay accepted so previously saved projects remain readable.
     module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'

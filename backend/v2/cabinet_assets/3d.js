@@ -225,6 +225,7 @@ function normalizeScene(s={}){
     materialIdentities:s.materialIdentities||{},
     production_note:s.production_note||'',
     countertopSettings:s.countertopSettings||{joint:'standard'},
+    ...(s.kitchenParameters?{kitchenParameters:s.kitchenParameters}:{}),
     ...(s.kitchenRowMargins?{kitchenRowMargins:s.kitchenRowMargins}:{}),
     ...(s.kitchenShelfFixing?{kitchenShelfFixing:s.kitchenShelfFixing}:{}),
     plinths:s.plinths||[],
@@ -256,6 +257,7 @@ function scenePayload(){
     materialIdentities,
     production_note:state.production_note||'',
     countertopSettings:state.countertopSettings||{joint:'standard'},
+    ...(state.kitchenParameters?{kitchenParameters:state.kitchenParameters}:{}),
     ...(state.kitchenRowMargins?{kitchenRowMargins:state.kitchenRowMargins}:{}),
     ...(state.kitchenShelfFixing?{kitchenShelfFixing:state.kitchenShelfFixing}:{}),
     plinths:state.plinths||[],
@@ -1464,12 +1466,13 @@ function exportBazisProject(liraProfiles=[]){
     })
   };
   for(const [index,it] of bazisItems.entries()){
-    if(!it.kitchenFilling)continue;
+    if(!it.kitchenFilling&&!it.kitchenBackMount)continue;
     const message=globalThis.MF_KITCHEN_FILLINGS.adjustmentNote(it);if(!message)continue;
     const entry=payload.items[index],c=entry.construction;
-    c.kitchen_filling=structuredClone(it.kitchenFilling);
-    if(it.kitchenFilling.backMount)c.back={type:it.kitchenFilling.backMount.kind,thickness:3,...it.kitchenFilling.backMount};
-    c.adjusted_panels=globalThis.MF_FURNITURE_CORE.productionParts(it,templateFor(it)).filter(p=>p.role==='body'||p.key==='back'||p.key==='back-1'||p.fitting_depth_mm).map(p=>({key:p.key,name:p.name,size:p.size,position:p.position,machining:p.panel_machining||[]}));
+    if(it.kitchenFilling)c.kitchen_filling=structuredClone(it.kitchenFilling);
+    const mount=it.kitchenFilling?.backMount??it.kitchenBackMount;
+    if(mount)c.back={type:mount.kind,thickness:3,...mount};
+    c.adjusted_panels=globalThis.MF_FURNITURE_CORE.productionParts(it,templateFor(it)).filter(p=>p.role==='body'||p.role==='shelf'||p.key==='back'||p.key==='back-1'||p.fitting_depth_mm).map(p=>({key:p.key,name:p.name,size:p.size,position:p.position,machining:p.panel_machining||[]}));
     c.native_adjustment={...c.native_adjustment,requires_manual_native_adjustment:true,note:[c.native_adjustment?.note,message].filter(Boolean).join(' ')};
     entry.technical_note=[entry.technical_note,message].filter(Boolean).join(' ');
   }

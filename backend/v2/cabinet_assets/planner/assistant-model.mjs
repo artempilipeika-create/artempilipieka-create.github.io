@@ -25,7 +25,7 @@ const geometry=i=>signature([i.item_id,i.blank_axis,
  ...['x','z','rotation','elevation_mm','width','height','depth','blank_length_mm','blank_width_mm','blank_thickness_mm'].map(k=>i[k]==null?null:Number(i[k])),
  i.blank_binding?Object.fromEntries(Object.entries(i.blank_binding).filter(([key])=>key!=='mounting')):null]);
 export const sameAssistantSpec=(a,b)=>signature(a)===signature(b);
-export const assistantStamp=adapter=>JSON.stringify([adapter.projectId,adapter.room,adapter.items,adapter.state?.kitchenShelfFixing]);
+export const assistantStamp=adapter=>JSON.stringify([adapter.projectId,adapter.room,adapter.items,adapter.state?.kitchenShelfFixing,adapter.state?.kitchenParameters]);
 
 export function selectedCarcass(adapter){
  const metadata=adapter.selected?.assistant_carcass;

@@ -6,7 +6,7 @@ import {lowerMembers} from './ai-kitchen-project.mjs';
 import {kitchenPulls,kitchenHandleLabel,kitchenHandleFamily,kitchenHandleFamilies,appliedKitchenPull} from './kitchen-handles.mjs';
 import {findSpace} from './placement.mjs';
 import {dimensionPatch,productionParts,kitchenSettings,rotateXZ} from './furniture-core.mjs';
-import {defaultBackMount,checkBackMount} from './panel-machining.mjs';
+import {defaultBackMount,projectBackMount,checkBackMount} from './panel-machining.mjs';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {hardwareArtwork} from './hardware-photos.mjs';
 import {productSelect} from './kitchen-pickers.mjs';
@@ -55,6 +55,9 @@ export class KitchenFillingUI{
    const height=(lower.find(m=>m.id===active)??lower.at(-1))?.height??820;
    const last=a.items.findLast(it=>it.assistant_carcass?.spec.kitchenMaterials)?.assistant_carcass.spec.kitchenMaterials;
    Object.assign(draft,{name:'ИИ · '+card.name,width:card.width,layout:'drawers',drawers:id==='cargo'?1:id==='drawers-three'?3:2,kitchenFilling:{kind:id}});
+   delete draft.kitchenBackMount;
+   const back=projectBackMount(a.state.kitchenParameters?.back);
+   if(back)draft.kitchenFilling.backMount=back;
    if(last)Object.assign(draft,{body_variant_id:last.body,front_variant_id:last.front});
    draft=dimensionPatch(draft,{height},a.room);
    const occupied=kitchenPlacementItems(a.items),anchor=occupied.find(it=>it.item_id===active);
