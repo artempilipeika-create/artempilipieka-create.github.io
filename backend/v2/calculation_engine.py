@@ -119,10 +119,15 @@ def calculate(inputs):
         elif not price: blocked('materials','clean_sheets','NC-05_APPROVED_MATERIAL_PRICE_REQUIRED','incomplete',estimated_sheet_count=n,material_key=material_key,**area)
         elif commercial:
             price_m2=dec(price['amount'])
+            payable=dec(area['payable_area_m2'])
+            gross=payable*price_m2
             if price['unit']=='sheet':
-                price_m2/=dec(material['length'])*dec(material['width'])/1_000_000
-            line('materials','clean_sheets',area['payable_area_m2'],'m2',price_m2,
-                 price_entry_id=price['entry_id'],material_key=material_key,source_unit=price['unit'],estimated=True,**area)
+                sheet_area=dec(material['length'])*dec(material['width'])/1_000_000
+                gross/=sheet_area
+                price_m2/=sheet_area
+            line('materials','clean_sheets',payable,'m2',price_m2,
+                 price_entry_id=price['entry_id'],material_key=material_key,source_unit=price['unit'],
+                 estimated=True,gross=money(gross),**area)
         else:
             sheet_price=dec(price['amount'])
             factor=dec(material['length'])*dec(material['width'])/1000000 if price['unit']=='m2' else Decimal(1)

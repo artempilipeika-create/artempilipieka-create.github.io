@@ -2,6 +2,18 @@
 const importLabels=Object.fromEntries(MFEntry.fields);
 const workshopEdges=Object.fromEntries(['x','X','х','Х','y','Y','у','У'].map(mark=>[mark,'present']));
 
+async function downloadExcel(url){
+ const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});
+ if(!response.ok){
+  const reason=(await response.json().catch(()=>({})))?.detail?.code;
+  throw new Error(workspaceErrors[reason]||'Не удалось скачать деталировку Excel.');
+ }
+ const filename=response.headers.get('Content-Disposition')?.match(/filename=(MF-\d+\.xlsx)$/i)?.[1];
+ const href=URL.createObjectURL(await response.blob()),file=link('Скачать деталировку',href);
+ file.download=filename||'Деталировка.xlsx';document.body.append(file);file.click();file.remove();
+ setTimeout(()=>URL.revokeObjectURL(href),30000);
+}
+
 function workshopDefinition(sheet){
  const headers=MFEntry.headers(sheet.rows,3,3);
  const normalize=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/х/g,'x').replace(/у/g,'y');

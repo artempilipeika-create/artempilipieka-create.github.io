@@ -86,7 +86,7 @@ async function downloadCutSheet(custom=false){
  if(dirty||!editorOrder.active_revision_id)await saveRevision(false);
  const query=new URLSearchParams();for(const column of columns)query.append('columns',column);
  const url='/api/v2/orders/'+encodeURIComponent(editorOrder.order_id)+'/commercial-cut.xlsx'+(columns.length?'?'+query:'');
- const file=link('Скачать деталировку',url);file.download='';document.body.append(file);file.click();file.remove();
+ await downloadExcel(url);
 }
 
 function cutExcelColumns(){return new Promise(resolve=>{
@@ -227,7 +227,8 @@ async function editorView(){
  const importButton=button('Загрузить Excel',importForm,true);importButton.disabled=!editingAllowed;bar.append(importButton);
  if(editorOrder.commercial_cut){
   bar.append(button('Скачать наш Excel',()=>downloadCutSheet(),true),button('Другой порядок колонок',()=>downloadCutSheet(true),true));
-  bar.append(link('Прайс на материалы','/commercial-cut?view=prices','button secondary'));
+  const priceLink=link('Прайс на материалы','/commercial-cut?view=prices','button secondary');
+  priceLink.target='_blank';priceLink.rel='noopener';bar.append(priceLink);
  }
  content.append(node('p',editorOrder.commercial_cut?'Размеры в миллиметрах. Для каждой детали указан тип размера. Х1 и Х2 — стороны по длине, Y1 и Y2 — по ширине.':
   'Готовые размеры в миллиметрах. L1 и L2 — стороны по длине, W1 и W2 — по ширине.','muted'));
