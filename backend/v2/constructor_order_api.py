@@ -1,5 +1,9 @@
 """Client handoff and administrator-only archive, grouped by the real sender."""
+import os
+import re
+from secrets import compare_digest
 from urllib.parse import quote
+from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
 
@@ -25,6 +29,48 @@ def archive_access(conn, request):
     return user
 
 
+def folder_access(request):
+    token = os.environ.get('MF_CONSTRUCTOR_FOLDER_TOKEN', '')
+    authorization = request.headers.get('authorization', '').encode()
+    if not re.fullmatch(r'[a-f0-9]{64}', token) or not compare_digest(authorization, f'Bearer {token}'.encode()):
+        error(403, 'PERMISSION_DENIED')
+
+
+def archive_cursor(conn, before):
+    if not before:
+        return (None, None, None)
+    cursor = conn.execute('''SELECT submitted_at, order_id FROM mf_constructor_order_handoffs
+        WHERE order_id=%s AND submitted_at IS NOT NULL''', (str(before),)).fetchone()
+    if not cursor:
+        error(404, 'CONSTRUCTOR_ORDER_NOT_FOUND')
+    return (cursor['submitted_at'], cursor['submitted_at'], cursor['order_id'])
+
+
+READY_ARCHIVE_FILES = '''FROM mf_constructor_order_handoffs AS h
+    JOIN mf_files AS f ON f.file_id=h.file_id AND f.order_id=h.order_id AND f.revision_id=h.revision_id
+    WHERE h.submitted_at IS NOT NULL AND f.status='ready'
+    AND f.kind='internal' AND f.classification='internal' '''
+
+
+def archive_document(conn, settings, order_id):
+    row = conn.execute('SELECT f.file_id, f.original_name ' + READY_ARCHIVE_FILES +
+                       'AND h.order_id=%s', (str(order_id),)).fetchone()
+    if not row:
+        error(404, 'CONSTRUCTOR_DOCUMENT_UNAVAILABLE')
+    try:
+        data = read_verified(conn, VolumeStore(settings.storage_root), row['file_id'])
+    except (OSError, ValueError):
+        error(409, 'CONSTRUCTOR_DOCUMENT_UNAVAILABLE')
+    return row, data
+
+
+def document_response(row, data, *, head=False):
+    return Response(b'' if head else data, media_type='application/json', headers={
+        'Content-Disposition': "attachment; filename*=UTF-8''" + quote(row['original_name'], safe=''),
+        'Content-Length': str(len(data)), 'Accept-Ranges': 'none',
+    })
+
+
 def router(settings):
     api = APIRouter(prefix='/api/v2')
 
@@ -42,12 +88,6 @@ def router(settings):
     def archive(request: Request, before: str = Query('', max_length=80)):
         with transaction(settings) as conn:
             archive_access(conn, request)
-            cursor = None
-            if before:
-                cursor = conn.execute('''SELECT submitted_at, order_id FROM mf_constructor_order_handoffs
-                    WHERE order_id=%s AND submitted_at IS NOT NULL''', (before,)).fetchone()
-                if not cursor:
-                    error(404, 'CONSTRUCTOR_ORDER_NOT_FOUND')
             rows = conn.execute('''SELECT h.order_id, h.project_name, h.project_version, h.sender_id,
                 h.sender_email, h.sender_name, h.sender_company, h.submitted_at, h.status, h.delivery_error,
                 h.telegram_message_id, o.display_number, f.original_name AS filename
@@ -56,7 +96,7 @@ def router(settings):
                 WHERE h.submitted_at IS NOT NULL
                     AND (%s::timestamptz IS NULL OR (h.submitted_at, h.order_id)<(%s,%s))
                 ORDER BY h.submitted_at DESC, h.order_id DESC LIMIT 101''',
-                (cursor['submitted_at'], cursor['submitted_at'], cursor['order_id']) if cursor else (None,None,None)).fetchall()
+                archive_cursor(conn, before)).fetchall()
             return {'items': rows[:100], 'next': rows[99]['order_id'] if len(rows) > 100 else None,
                     'telegram_configured': configured_destination() is not None}
 
@@ -64,22 +104,28 @@ def router(settings):
     def archive_file(order_id: str, request: Request):
         with transaction(settings) as conn:
             user = archive_access(conn, request)
-            row = conn.execute('''SELECT f.file_id, f.original_name FROM mf_constructor_order_handoffs AS h
-                JOIN mf_files AS f ON f.file_id=h.file_id AND f.order_id=h.order_id AND f.revision_id=h.revision_id
-                WHERE h.order_id=%s AND h.submitted_at IS NOT NULL AND f.status='ready'
-                  AND f.kind='internal' AND f.classification='internal' ''', (order_id,)).fetchone()
-            if not row:
-                error(404, 'CONSTRUCTOR_DOCUMENT_UNAVAILABLE')
-            try:
-                data = read_verified(conn, VolumeStore(settings.storage_root), row['file_id'])
-            except (OSError, ValueError):
-                error(409, 'CONSTRUCTOR_DOCUMENT_UNAVAILABLE')
+            row, data = archive_document(conn, settings, order_id)
             record_event(conn, settings, actor=user['user_id'], action='file.accessed', object_type='file',
                          object_id=row['file_id'], reason='Administrator downloaded 3D order document')
-            return Response(b'' if request.method=='HEAD' else data, media_type='application/json', headers={
-                'Content-Disposition': "attachment; filename*=UTF-8''" + quote(row['original_name'], safe=''),
-                'Content-Length': str(len(data)), 'Accept-Ranges': 'none',
-            })
+            return document_response(row, data, head=request.method == 'HEAD')
+
+    @api.get('/agent/constructor-orders')
+    def folder_archive(request: Request, before: UUID | None = None):
+        folder_access(request)
+        with transaction(settings) as conn:
+            rows = conn.execute('''SELECT h.order_id, h.sender_id, h.sender_email, h.submitted_at,
+                o.display_number, f.sha256 ''' + READY_ARCHIVE_FILES + '''
+                AND (%s::timestamptz IS NULL OR (h.submitted_at, h.order_id)<(%s,%s))
+                ORDER BY h.submitted_at DESC, h.order_id DESC LIMIT 101''',
+                archive_cursor(conn, before)).fetchall()
+            return {'items': rows[:100], 'next': rows[99]['order_id'] if len(rows) > 100 else None}
+
+    @api.get('/agent/constructor-orders/{order_id}/file')
+    def folder_archive_file(order_id: UUID, request: Request):
+        folder_access(request)
+        with transaction(settings) as conn:
+            row, data = archive_document(conn, settings, order_id)
+            return document_response(row, data)
 
     @api.post('/admin/constructor-orders/{order_id}/retry')
     def retry(order_id: str, request: Request):

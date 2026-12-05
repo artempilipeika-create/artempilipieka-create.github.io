@@ -1,5 +1,6 @@
 """Disposable PostgreSQL, a private volume and a fake Telegram transport."""
 import json
+from hashlib import sha256
 from uuid import uuid4
 
 from tests.stage03.test_api import settings, api, admin_user, login, publish, post, PASSWORD
@@ -61,7 +62,7 @@ def native_order(api, settings, admin, variant):
     return order_id, name, sender, email
 
 
-def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user):
+def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user, monkeypatch):
     _, release = publish(api)
     materials = api.get('/api/v2/catalogue/materials', params={'release': release, 'thickness': 18}).json()['items']
     assert materials
@@ -98,6 +99,28 @@ def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user)
     assert item['status'] == 'sent' and item['sender_id'] == str(sender) and item['telegram_message_id'] == 45
     assert api.get(route).content == data
     assert api.post(archive+'/'+order_id+'/retry', json={}).status_code == 409
+
+    folder_archive = '/api/v2/agent/constructor-orders'
+    folder_file = folder_archive+'/'+order_id+'/file'
+    monkeypatch.setenv('MF_STAGING_AGENT_API', 'enabled')
+    monkeypatch.setenv('MF_CONSTRUCTOR_FOLDER_TOKEN', 'a'*64)
+    headers = {'Authorization': 'Bearer '+'a'*64}
+    assert api.get(folder_archive, headers=headers).status_code == 403  # Browser cookie present.
+    api.cookies.clear()
+    api.headers.pop('Origin', None)
+    assert api.get(folder_archive).status_code == 403
+    assert api.get(folder_file, headers={'Authorization': 'Bearer '+'b'*64}).status_code == 403
+    response = api.get(folder_archive, headers=headers)
+    assert response.status_code == 200 and response.headers['cache-control'] == 'no-store'
+    saved = next(o for o in response.json()['items'] if o['order_id'] == order_id)
+    assert set(saved) == {'order_id', 'sender_id', 'sender_email', 'submitted_at', 'display_number', 'sha256'}
+    assert saved['sender_email'] == email and saved['sha256'] == sha256(data).hexdigest()
+    assert not any(o['order_id'] == order_id for o in api.get(folder_archive, params={'before': order_id},
+                                                              headers=headers).json()['items'])
+    assert api.get(folder_file, headers=headers).content == data
+    assert api.get(folder_archive+'/'+str(uuid4())+'/file', headers=headers).status_code == 404
+    assert api.get(archive, headers=headers).status_code in (401, 403)
+    assert api.post(folder_archive+'/'+order_id+'/retry', headers=headers, json={}).status_code == 404
 
 
 def test_telegram_upload_is_a_document_in_the_configured_chat(monkeypatch):
