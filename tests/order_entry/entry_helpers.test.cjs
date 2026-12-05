@@ -1,6 +1,19 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const ctx=vm.createContext({});vm.runInContext(fs.readFileSync('backend/v2/cabinet_assets/entry_helpers.js','utf8')+';this.helpers=MFEntry;',ctx);const h=ctx.helpers;
 const rows=matrix=>matrix.map((r,i)=>({row:i+1,cells:Object.fromEntries(r.map((value,j)=>[String.fromCharCode(65+j),{value}]))}));
+test('pasted workshop details keep a decimal, zero quantity, edges and quoted notes',()=>{
+ const draft=h.pastedCutRows('№\tДлина (Х)\tШирина (У)\tКол-во\tХ1\tХ2\tY1\tY2\tПримечание\r\n7\t610,5\t400\t0\tx\t\tE-22\t\t"Проверить\nкромку ""слева"""','sizes');
+ assert.equal(draft.workshop,true);
+ assert.deepEqual(JSON.parse(JSON.stringify(draft.parts)),[{length:'610,5',width:'400',qty:'0',L1:'x',L2:'',W1:'E-22',W2:'',comments:'Проверить\nкромку "слева"'}]);
+});
+test('pasting checks the column layout and keeps an empty quantity for correction',()=>{
+ const draft=h.pastedCutRows('600\t400\t2\n650\t420\t','sizes');
+ assert.equal(draft.workshop,false);
+ assert.equal(draft.parts[1].qty,'');
+ assert.throws(()=>h.pastedCutRows('№\tДлина\tШирина\n1\t600\t400','workshop'),/количество/);
+ assert.throws(()=>h.pastedCutRows('Материал\tДлина\tШирина\tКоличество\n621 PO\t650\t300\t1','sizes'),/одного материала/);
+ assert.throws(()=>h.pastedCutRows('1\t600\t400\t2\tx','sizes'),/порядок колонок/);
+});
 test('legacy block shape detects dimensions without swallowing company preamble',()=>{
  const result=h.detect(rows([['','Company'],['ЛДСП 621 PO','','','Количество','в','н','л','п','текстура','наименование'],['',600,400,2,1,0,1,0,'','Полка'],['',700,300,1,1,0,0,1,'','Боковина']]));
  assert.equal(result.start,2);assert.equal(result.end,2);assert.equal(result.mapping.length,'B');assert.equal(result.mapping.width,'C');assert.equal(result.mapping.L1,'E');assert.equal(result.blocks,true);

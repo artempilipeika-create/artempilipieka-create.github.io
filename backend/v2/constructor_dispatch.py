@@ -1,4 +1,4 @@
-"""Durable worker for a saved 3D order. Never starts a production job."""
+"""Deliver frozen orders from the durable queue without starting production."""
 import asyncio
 import json
 import logging
@@ -76,7 +76,17 @@ def filename(row):
     return document_name(row['order_id'],row['project_name'])
 
 
-def dispatch_one(settings, *, destination=None, transport=send_document):
+def cutting_summary(conn, calculation_id):
+    from .calculation_service import get as get_calculation
+
+    calculation = get_calculation(conn, calculation_id)
+    result = calculation['result']
+    details = calculation['input_snapshot']['revision']['details']
+    return {'material_count':len(result['sheet_estimates']), 'detail_count':sum(d['qty'] for d in details),
+            'total':result['total'],'calculated_part':result['calculated_part'],'currency':result['currency']}
+
+
+def dispatch_one(settings, *, destination=None, transport=send_document, site_origin=''):
     row = claim(settings, can_send=destination is not None)
     if not row:
         return False
@@ -93,11 +103,11 @@ def dispatch_one(settings, *, destination=None, transport=send_document):
     try:
         with transaction(settings) as conn:
             data = read_verified(conn, VolumeStore(settings.storage_root), row['file_id'])
-            document = {} if row['kind']=='commercial_cut' else json.loads(data)
+            document = cutting_summary(conn,row['calculation_id']) if row['kind']=='commercial_cut' else json.loads(data)
     except (OSError, ValueError):
         finish(settings, row, 'failed', error='CONSTRUCTOR_DOCUMENT_UNAVAILABLE')
         return True
-    outcome, result = transport(destination, data, filename(row), caption(row, document))
+    outcome, result = transport(destination, data, filename(row), caption(row, document, site_origin=site_origin))
     if outcome == 'sent':
         finish(settings, row, 'sent', message_id=result)
     elif outcome == 'retry':
@@ -107,11 +117,11 @@ def dispatch_one(settings, *, destination=None, transport=send_document):
     return True
 
 
-async def run_worker(settings):
+async def run_worker(settings, *, site_origin):
     destination = configured_destination()
     while True:
         try:
-            worked = await asyncio.to_thread(dispatch_one, settings, destination=destination)
+            worked = await asyncio.to_thread(dispatch_one, settings, destination=destination, site_origin=site_origin)
         except Exception:
             logger.warning('3D order worker will retry its queue')
             worked = False

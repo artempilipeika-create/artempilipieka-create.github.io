@@ -26,6 +26,58 @@ function workshopDefinition(sheet){
   edge_dictionary:{...workshopEdges,'':'none'},units:{length:'mm',width:'mm'}};
 }
 
+function pastedEdge(mark,material,defaultEdge){
+ if(!mark||/^(?:0|нет|no|n|[-—])$/i.test(mark))return {};
+ if(/^(?:[xхyу+1]|да|true|yes)$/i.test(mark))return MFEntry.autoEdge(null,defaultEdge);
+ const article=MFEntry.key(mark),matches=article?catalogueEdges.filter(edge=>MFEntry.key(edge.article)===article&&MFEntry.compatible(material,edge)):[];
+ return matches.length===1?{edge_id:matches[0].edge_id,supply_source:'company',selection_mode:'manual'}:
+  {edge_id:null,supply_source:'company',selection_mode:'manual',unresolved:true,pastedMark:mark};
+}
+function pasteCutRows(group,material,defaultEdge,initial=''){
+ const first=group.rows[0].r,dialog=node('dialog',undefined,'cut-paste'),form=node('form'),error=node('p',undefined,'notice');
+ const title=node('h2','Вставить строки из Excel');title.id='paste-cut-title';dialog.setAttribute('aria-labelledby',title.id);
+ error.hidden=true;error.setAttribute('role','alert');
+ const [layoutLabel,layout]=selectField('Порядок колонок без заголовков','layout',[
+  ['sizes','Длина, ширина, количество'],['workshop','Бланк Martin Forest с колонкой №']]);
+ const [textLabel,text]=field('Строки из Excel','rows','textarea',initial,true);text.rows=7;text.maxLength=500000;
+ const actions=node('div',undefined,'actions'),cancel=node('button','Отмена','secondary');cancel.type='button';cancel.onclick=()=>dialog.close();
+ actions.append(node('button','Добавить строки'),cancel);
+ form.append(title,node('p',first.variant_id||first.custom_customer?first.materialLabel:'Материал можно выбрать после вставки.','muted'),
+  node('p','Скопируйте диапазон деталей одного материала. Заголовки Excel распознаются автоматически.','muted'),layoutLabel,textLabel,error,actions);
+ dialog.append(form);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();text.focus();
+ form.onsubmit=event=>{
+  event.preventDefault();
+  try{
+   const {parts,workshop}=MFEntry.pastedCutRows(text.value,layout.value);
+   const placeholder=group.rows.length===1&&!hasDetailInput(first);
+   if(manualRows.length+parts.length-Number(placeholder)>1000)throw new Error('В заказе может быть до 1 000 позиций.');
+   const textures={'нет':'none','без текстуры':'none','0':'none','false':'none','n':'none',none:'none',
+    'да':'length','по длине':'length','вдоль':'length','1':'length','true':'length','y':'length',length:'length',
+    'по ширине':'width','поперёк':'width','поперек':'width',width:'width'};
+   const inserted=parts.map((p,index)=>{
+    const r=newGroupDetail(first);r.name=p.name||'';r.comments=p.comments||'';
+    r.length=p.length.replace(',','.');r.width=p.width.replace(',','.');
+    const qty=MFEntry.num(p.qty);r.qty=Number.isFinite(qty)?qty:p.qty;
+    if(workshop){r.size_basis='blank';if(r.grain==='unknown')r.grain='length';}
+    if(p.texture){
+     r.grain=textures[p.texture.toLowerCase()];
+     if(!Object.hasOwn(grainNames,r.grain))throw new Error('Проверьте текстуру в строке '+(index+1)+' вставляемого диапазона.');
+    }
+    if(p.rotation){
+     if(!/^(?:true|false|1|0|да|нет|y|n)$/i.test(p.rotation))throw new Error('Проверьте вращение в строке '+(index+1)+' вставляемого диапазона.');
+     r.rotation=/^(?:true|1|да|y)$/i.test(p.rotation);
+    }
+    r.edges=Object.fromEntries(sideNames.map(side=>[side,pastedEdge(p[side],material,defaultEdge)]));return r;
+   });
+   const index=placeholder?group.rows[0].index:group.rows.at(-1).index+1;
+   manualRows.splice(index,Number(placeholder),...inserted);dirty=true;
+   checkingCutRows=checkingCutRows||inserted.some(r=>cutRowIssues(r).length);
+   activeMaterialDetail=inserted[0].detail_id;dialog.close();renderManual();focusCutRow(inserted[0].detail_id,'length');
+   message('Добавлено строк из Excel — '+inserted.length+'.');
+  }catch(e){error.hidden=false;error.textContent=e.message;}
+ };
+}
+
 async function importForm(){
  $('import-panel')?.remove();
  const panel=node('section',undefined,'panel excel-entry');panel.id='import-panel';

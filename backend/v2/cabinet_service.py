@@ -2,6 +2,7 @@
 from datetime import datetime,timezone,timedelta
 from .security import error
 from .domain_api import require
+from .constructor_access import can_commercial_cut
 from .rbac import allowed
 from .calculation_math import plain
 from . import document_service as documents
@@ -86,6 +87,13 @@ def order_view(conn,user,o,detail=False):
       'next_step':NEXT_STEP.get(o['workflow_status'],'Уточните состояние заказа у менеджера.'),
       'can_submit':o['workflow_status']=='draft' and bool(user['email_verified_at']) and allowed(conn,user['user_id'],'orders.submit',order_id=o['order_id']),
       'can_generate':bool(c) and allowed(conn,user['user_id'],'documents.generate',order_id=o['order_id'])}
+    if o.get('commercial_cut'):
+        out.update(commercial_cut=True,preparation_label='Коммерческий распил',
+                   can_submit=out['can_submit'] and bool(c) and can_commercial_cut(conn,user))
+        if o['workflow_status']=='draft':
+            out['next_step']='Проверьте расчёт и отправьте заявку на распил.' if c else 'Продолжите деталировку и подготовьте расчёт.'
+        elif o['workflow_status']=='submitted':
+            out['status_label']='Заявка на распил отправлена'
     if detail:
         out['calculation']=documents.presentation(conn,c) if c else None
         out['revisions']=[{'number':r['revision_number'],'created_at':r['created_at'],'status_label':STATUS.get(r['lifecycle'],'Редакция сохранена')} for r in conn.execute('SELECT revision_number,created_at,lifecycle FROM mf_order_revisions WHERE order_id=%s ORDER BY revision_number',(o['order_id'],))]
@@ -97,9 +105,10 @@ def order_view(conn,user,o,detail=False):
     return plain(out)
 
 
-def timeline(conn,order_id):
+def timeline(conn,order_id,*,commercial_cut=False):
     rows=[]
     actions={'order.draft.created':'Черновик создан','order.draft.saved':'Черновик обновлён','order.submitted':'Заказ передан на обработку','order.review.started':'Менеджер начал проверку'}
+    if commercial_cut: actions['order.submitted']='Заявка на распил отправлена'
     for r in conn.execute("SELECT action,created_at FROM mf_audit WHERE object_type='order' AND object_id=%s AND action=ANY(%s)",(order_id,list(actions))):
         rows.append({'date':r['created_at'],'label':actions[r['action']]})
     for r in conn.execute('SELECT revision_number,created_at,parent_revision_id,lifecycle FROM mf_order_revisions WHERE order_id=%s',(order_id,)):

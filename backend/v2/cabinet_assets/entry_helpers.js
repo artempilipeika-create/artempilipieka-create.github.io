@@ -178,5 +178,40 @@ const MFEntry=(()=>{
   for(const row of rows){const k=importGroupKey(row);if(!groups.has(k))groups.set(k,{key:k,rows:[]});groups.get(k).rows.push(row);}
   return [...groups.values()];
  }
- return {fields,key,num,guess,columns,headers,detect,boardText,compatible,materialMatches,exactMaterial,legacyEdgeCandidates,edgeCandidates,edgeDefault,autoEdge,applyGroupEdgeSelection,glueFlags,glueHint,recognizeGlueRows,previewGroups};
+ function clipboardRows(text){
+  if(text.length>500000)throw new Error('Вставьте до 1 000 позиций за раз. Большую деталировку можно загрузить файлом Excel.');
+  text=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+  const rows=[];let row=[],cell='',quoted=false;
+  for(let i=0;i<text.length;i++){
+   const ch=text[i];
+   if(ch==='"'&&quoted){if(text[i+1]==='"'){cell+='"';i++;}else quoted=false;}
+   else if(ch==='"'&&!cell){quoted=true;}
+   else if(!quoted&&(ch==='\t'||ch==='\n')){
+    row.push(cell);cell='';
+    if(ch==='\n'){rows.push(row);row=[];}
+   }else cell+=ch;
+  }
+  if(quoted)throw new Error('Обнаружена незакрытая кавычка. Скопируйте диапазон из Excel ещё раз.');
+  rows.push([...row,cell]);return rows.filter(r=>r.some(v=>v.trim()));
+ }
+ function pastedCutRows(text,layout){
+  const rows=clipboardRows(text);
+  if(!rows.length)throw new Error('Вставьте строки деталей из Excel.');
+  const sizes=['length','width','qty'],header=rows[0].map(guess),hasHeader=sizes.some(field=>header.includes(field));
+  if(hasHeader&&sizes.some(field=>!header.includes(field)))throw new Error('В заголовках нужны длина, ширина и количество.');
+  const workshopColumns=['position',...sizes,'L1','L2','W1','W2','comments'];
+  const columns=hasHeader?header:layout==='workshop'?workshopColumns:sizes;
+  const data=hasHeader?rows.slice(1):rows;
+  if(!data.length)throw new Error('После заголовков нет строк деталей.');
+  if(data.length>1000)throw new Error('В заказе может быть до 1 000 позиций.');
+  if(columns.filter(Boolean).length!==new Set(columns.filter(Boolean)).size)throw new Error('В диапазоне есть повторяющиеся заголовки.');
+  if(data.some(r=>r.slice(columns.length).some(v=>v.trim())))throw new Error('Выберите подходящий порядок колонок или скопируйте диапазон с заголовками.');
+  const accepted=[...sizes,'name','L1','L2','W1','W2','comments','texture','rotation'];
+  const parts=data.map(r=>{
+   if(columns.some((field,i)=>['material','article'].includes(field)&&r[i]?.trim()))throw new Error('Скопируйте детали одного материала без колонки материала. Для нескольких материалов загрузите файл Excel.');
+   return Object.fromEntries(columns.flatMap((field,i)=>accepted.includes(field)?[[field,r[i]?.trim()||'']]:[]));
+  });
+  return {parts,workshop:columns.length>=8&&columns.every((field,i)=>field===workshopColumns[i])};
+ }
+ return {fields,key,num,guess,columns,headers,detect,boardText,compatible,materialMatches,exactMaterial,legacyEdgeCandidates,edgeCandidates,edgeDefault,autoEdge,applyGroupEdgeSelection,glueFlags,glueHint,recognizeGlueRows,previewGroups,pastedCutRows};
 })();

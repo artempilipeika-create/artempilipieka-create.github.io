@@ -3,7 +3,7 @@ Browser requests are transported to TestClient; responses, cookies and RBAC are 
 """
 from pathlib import Path
 from uuid import uuid4
-import os,json,base64
+import os,json,base64,re
 import pytest
 from playwright.sync_api import sync_playwright,expect
 from tests.webgl.navigation import panel,add_legacy
@@ -152,6 +152,7 @@ def test_commercial_cut_opens_material_tabs_and_saves_all_details(page,api,setti
     _,release=publish(api)
     first=item(api,release,'621 PO')
     second=item(api,release,'621 PE')
+    edge_id=next(e['edge_id'] for e in api.get('/api/v2/catalogue/edges',params={'release':release}).json()['items'] if e['article']=='E-22')
     email=uuid4().hex+'@example.invalid'
     user=post(api,'/auth/register',{'email':email,'password':PASSWORD},status=201)
     with transaction(settings) as conn:
@@ -176,11 +177,31 @@ def test_commercial_cut_opens_material_tabs_and_saves_all_details(page,api,setti
         page.get_by_role('combobox',name=f'Материал {index}',exact=True).select_option(board['variant_id'])
         page.get_by_label(f'Текстура материала {index}',exact=True).select_option('none')
         page.get_by_label(f'Длина {index}',exact=True).fill(str(600+index))
-    page.get_by_label('Ширина 2',exact=True).fill('402')
     tabs.get_by_role('tab',name='621 PO').click()
     expect(page.get_by_label('Длина 1',exact=True)).to_have_value('601')
     expect(page.get_by_label('Длина 2',exact=True)).to_be_hidden()
     page.get_by_label('Ширина 1',exact=True).fill('401')
+    page.get_by_role('button',name='Сохранить',exact=True).click()
+    page.get_by_role('button',name='Строка 2',exact=True).click()
+    expect(tabs.get_by_role('tab',name='621 PE')).to_have_attribute('aria-selected','true')
+    expect(page.get_by_label('Ширина 2',exact=True)).to_be_focused()
+    page.get_by_label('Ширина 2',exact=True).fill('402')
+    page.get_by_role('button',name='Вставить строки из Excel',exact=True).click()
+    dialog=page.get_by_role('dialog',name='Вставить строки из Excel')
+    dialog.get_by_label('Строки из Excel',exact=True).fill('№\tДлина (Х)\tШирина (У)\tКол-во\tХ1\tХ2\tY1\tY2\tПримечание\n1\t710,5\t300\t2\tE-22\t\t\t\tПолки\n2\t720\t310\t0')
+    dialog.get_by_role('button',name='Добавить строки',exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_label('Длина 3',exact=True)).to_have_value('710.5')
+    expect(page.get_by_label('L1 деталь 3',exact=True)).to_have_value(edge_id)
+    page.get_by_role('button',name='Строка 4',exact=True).click()
+    expect(page.get_by_label('Количество 4',exact=True)).to_be_focused()
+    expect(page.get_by_label('Количество 4',exact=True)).to_have_value('0')
+    page.get_by_label('Количество 4',exact=True).fill('1')
+    grid=page.get_by_role('tabpanel').locator('.cut-detail-grid')
+    row=grid.locator('tr[data-detail-id]').first
+    original=[row.locator('td').nth(i).bounding_box()['x'] for i in range(2)]
+    assert grid.evaluate('(el)=>{el.scrollLeft=450;return el.scrollLeft;}')>0
+    assert all(abs(row.locator('td').nth(i).bounding_box()['x']-x)<2 for i,x in enumerate(original))
     page.get_by_role('button',name='Сохранить',exact=True).click()
     expect(page.locator('#message')).to_contain_text('сохранена')
     page.reload()
@@ -188,7 +209,21 @@ def test_commercial_cut_opens_material_tabs_and_saves_all_details(page,api,setti
     expect(tabs.get_by_role('tab',name='621 PE')).to_have_attribute('aria-selected','true')
     expect(page.get_by_label('Длина 2',exact=True)).to_have_value('602')
     expect(page.get_by_label('Ширина 2',exact=True)).to_have_value('402')
+    expect(page.get_by_label('Длина 3',exact=True)).to_have_value('710.5')
     expect(page.get_by_role('heading',name='Пробный распил')).to_be_visible()
+    page.get_by_role('button',name='Предварительный расчёт',exact=True).click()
+    expect(page.get_by_role('button',name='Отправить заявку на распил',exact=True)).to_be_visible()
+    expect(page.get_by_text('Размеры обрезков',exact=False)).to_be_visible()
+    page.get_by_role('button',name='Мои заказы',exact=True).click()
+    page.get_by_role('link',name='Пробный распил',exact=False).click()
+    expect(page.get_by_role('link',name='Продолжить деталировку',exact=True)).to_be_visible()
+    page.get_by_role('button',name='Отправить заявку на распил',exact=True).click()
+    expect(page.get_by_role('heading',name='Отправить заявку на распил',exact=True)).to_be_visible()
+    confirm=page.get_by_role('checkbox',name='Отправить заявку с позициями, требующими уточнения')
+    if confirm.count(): confirm.check()
+    page.get_by_role('button',name='Подтвердить отправку',exact=True).click()
+    expect(page.locator('.order-progress')).to_contain_text('Заявка на распил отправлена')
+    expect(page.locator('#content .eyebrow')).to_have_text(re.compile(r'^MF-\d+$'))
 
 def test_excel_mapping_template_and_bad_rows(page,api,settings,admin_user):
     from tests.stage03.support import xlsx

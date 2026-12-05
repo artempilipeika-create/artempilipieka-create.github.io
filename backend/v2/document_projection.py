@@ -1,5 +1,6 @@
-"""Commercial allow-list. Copies snapshot numbers; never calculates money or quantities."""
+"""Commercial allow-list for a saved calculation and its recorded layout."""
 from .calculation_math import money, plain
+from .commercial_dimensions import rectangle_area_m2
 
 TITLE='ПРЕДВАРИТЕЛЬНЫЙ РАСЧЁТ'
 DISCLAIMER='Стоимость рассчитана до фактического производственного раскроя. Окончательная стоимость подтверждается после проверки заказа специалистом Martin Forest и фактического раскроя.'
@@ -30,6 +31,8 @@ def project(calculation, *, number, name, customer, revision_number, date):
             if row['quantity'] is None: row['quantity']=l.get('estimated_sheet_count')
             if 'payable_area_m2' in l:
                 row.update({key:l[key] for key in ('sheet_count','full_area_m2','retained_area_m2','payable_area_m2')})
+                row['retained_offcuts']=[{'sheet':offcut['sheet'],'length':offcut['length'],'width':offcut['width'],
+                                         'area_m2':rectangle_area_m2(offcut)} for offcut in l.get('retained_offcuts',())]
                 row.update(unit='m2',quantity=l['payable_area_m2'],
                            unit_price=money(l['unit_price']) if l['unit_price'] is not None else None)
             materials.append(row)

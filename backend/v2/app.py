@@ -40,7 +40,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False)
         worker = None
         if enabled and dispatch_constructor_orders:
             from .constructor_dispatch import run_worker
-            worker = asyncio.create_task(run_worker(settings))
+            worker = asyncio.create_task(run_worker(settings, site_origin=policy.public_origin or policy.origin))
         try:
             yield
         finally:

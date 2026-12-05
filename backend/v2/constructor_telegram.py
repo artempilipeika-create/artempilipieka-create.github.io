@@ -6,6 +6,8 @@ import json
 import os
 import re
 
+from .calculation_math import money
+
 
 @dataclass(frozen=True, repr=False)
 class Destination:
@@ -25,12 +27,24 @@ def clean(value):
     return ' '.join(''.join(c for c in str(value or '') if c.isprintable() or c.isspace()).split())
 
 
-def caption(row, document):
+def caption(row, document, *, site_origin=''):
     sender = ' · '.join(filter(None, (clean(row['sender_name']), clean(row['sender_company']))))
     email = clean(row['sender_email'])
     who = f'{sender[:160]} · {email}' if sender else email
     if row.get('kind') == 'commercial_cut':
-        return f"Распил · {row['display_number']}\n{clean(row['project_name'])[:160]}\nОт кого — {who}"
+        summary = [f"Распил · {row['display_number']}",clean(row['project_name'])[:140],f'От кого — {who[:200]}',
+                   f"Материалов — {document['material_count']} · Деталей — {document['detail_count']}"]
+        total, partial = document['total'], document['calculated_part']
+        amount = total if total is not None else partial
+        if amount is not None:
+            formatted = f'{money(amount):,.2f}'.replace(',', '\u00a0').replace('.', ',')
+            label = 'Предварительная сумма' if total is not None else 'Рассчитанная часть'
+            summary.append(f"{label} — {formatted} {document['currency']}")
+        if total is None:
+            summary.append('Итоговая сумма требует уточнения')
+        if site_origin:
+            summary.append(f"Заявка на сайте — {site_origin}/editor?order={row['order_id']}")
+        return '\n'.join(summary)
     supply = {
         'martin_forest': 'С фурнитурой — комплектует Martin Forest',
         'partner': 'Без фурнитуры — комплектует партнёр',

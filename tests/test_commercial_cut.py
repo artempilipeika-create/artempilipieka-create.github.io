@@ -31,7 +31,7 @@ def excel_rows(content):
 
 
 def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,settings,admin_user):
-    _,release=publish(api);board=item(api,release)
+    _,release=publish(api);board=item(api,release);second=item(api,release,'621 PE')
     edge=next(e for e in api.get('/api/v2/catalogue/edges',params={'release':release}).json()['items']
               if e['article']=='E-22')
     admin_cookie=api.cookies.get('mf_v2_session')
@@ -49,28 +49,41 @@ def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,
     o=post(api,'/orders',body,status=201)
     assert o['commercial_cut']
     login(api,admin_user['email'])
-    configure(api,o,release,board,edge)
+    configure(api,o,release,board,edge,extra_materials=[second])
     login(api,email)
-    r=revision(api,o,release,[request_detail(board, size_basis='blank',packaging=False,
-        edges={'L1':{'edge_id':edge['edge_id']}},comments='Проверить плоскость')])
+    r=revision(api,o,release,[request_detail(board,size_basis='blank',packaging=False,
+        edges={'L1':{'edge_id':edge['edge_id']}},comments='Проверить плоскость'),
+        request_detail(second,detail_id='d2',length='400',width='610',qty=2,grain='width',rotation=True,size_basis='blank',
+                       packaging=False,edges={'W1':{'edge_id':edge['edge_id']}})])
     c=calc(api,o,r)
     assert c['completeness']=='complete',c['reasons']
-    line=next(l for l in c['lines'] if l['operation']=='clean_sheets')
+    line=next(l for l in c['lines'] if l['operation']=='clean_sheets' and l['material_key']==board['variant_id'])
     assert line['unit']=='m2' and line['sheet_count']==1
     assert Decimal(line['full_area_m2'])>Decimal(line['payable_area_m2'])>0
     assert line['retained_offcuts']
+    account='/api/v2/account/orders/'+o['order_id']
+    ready=api.get(account).json()
+    assert ready['commercial_cut'] and ready['can_submit'] and ready['preparation_label']=='Коммерческий распил'
+    preview=ready['calculation'];retained=next(m for m in preview['materials'] if m['article']=='621 PO')
+    assert retained['retained_offcuts']==[{'sheet':1,'length':'2175.6','width':'2050','area_m2':'4.45998'}]
+    assert Decimal(retained['full_area_m2'])-Decimal(retained['retained_offcuts'][0]['area_m2'])==Decimal(retained['payable_area_m2'])
+    assert sum(plan['estimated_sheet_count'] for plan in c['sheet_estimates'])==2
     xlsx='/api/v2/orders/'+o['order_id']+'/commercial-cut.xlsx'
     arr=excel_rows(api.get(xlsx).content)
     assert arr[2]==['№','длина (Х)','ширина (У)','кол-во','Х1','Х2','Y1','Y2','Примечание']
-    assert arr[4]==['1','600','400','1','x',None,None,None,'Проверить плоскость']
+    assert [row[1:] for row in arr if row[1:3]==['600','400']]==[['600','400','1','x',None,None,None,'Проверить плоскость']]
     custom=excel_rows(api.get(xlsx,params=[('columns','qty'),('columns','width'),('columns','note')]).content)
-    assert custom==[['кол-во','ширина (У)','Примечание'],['1','400','Проверить плоскость']]
+    assert custom[0]==['кол-во','ширина (У)','Примечание']
+    assert sorted(custom[1:])==[['1','400','Проверить плоскость'],['2','610',None]]
     native='/api/v2/calculations/'+c['calculation_id']+'/commercial-cut.oblx'
     assert api.get(native).status_code==403
     key=uuid4().hex
     sent=submit(api,o,r,c,key=key)
     assert sent.status_code==200,sent.text
     assert sent.json()['commercial_cut_handoff']=='pending'
+    queued=api.get(account).json()
+    assert queued['number']==preview['order_number'] and queued['status_label']=='Заявка на распил отправлена' and not queued['can_submit']
+    assert any(step['label']==queued['status_label'] for step in api.get(account+'/timeline').json()['items'])
     assert submit(api,o,r,c,key=key).json()==sent.json()
     assert dispatch_one(settings)
     destination=Destination('test-transport','12345')
@@ -80,14 +93,21 @@ def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,
         calls.append((data,name,text))
         return 'sent',101
 
-    assert dispatch_one(settings,destination=destination,transport=transport)
+    assert dispatch_one(settings,destination=destination,transport=transport,site_origin='https://testserver')
     assert not dispatch_one(settings,destination=destination,transport=transport)
     data,name,text=calls[0]
     assert name.endswith('.oblx') and text.startswith('Распил · MF-') and email in text
-    part=ET.fromstring(data).find('.//Detail')
+    assert 'Материалов — 2 · Деталей — 3' in text and 'Предварительная сумма — ' in text and ' BYN' in text
+    assert 'https://testserver/editor?order='+o['order_id'] in text
+    materials={m.findtext('Code'):m.find('./Details/Detail') for m in ET.fromstring(data).findall('./Materials/Material')}
+    part=materials['621 PO']
     assert (part.findtext('WithoutButLength'),part.findtext('WithoutButWidth'))==('600','400')
     assert Decimal(part.findtext('Width'))==Decimal(400)+Decimal(edge['thickness'])
     assert part.findtext('TopEdge_L1/Code')==edge['article']
+    rotated=materials['621 PE']
+    assert (rotated.findtext('WithoutButLength'),rotated.findtext('WithoutButWidth'))==('610','400')
+    assert rotated.findtext('Orient')=='Y' and rotated.findtext('Count')=='2'
+    assert rotated.findtext('TopEdge_L1/Code')==edge['article'] and not rotated.findtext('LeftEdge_W1/Code')
     login(api,admin_user['email'])
     assert api.get(native).content==data
     archived='/api/v2/admin/constructor-orders'

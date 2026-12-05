@@ -19,11 +19,14 @@ def dimensions(detail):
     return blank, (length, width)
 
 
+def rectangle_area_m2(rectangle):
+    return dec(rectangle['length']) * dec(rectangle['width']) / 1_000_000
+
+
 def material_area(plan):
     """Deduct each usable retained rectangle at its listed size in the cut plan."""
-    area = dec(plan['sheet']['length']) * dec(plan['sheet']['width'])
-    full = area * plan['estimated_sheet_count'] / 1_000_000
+    full = rectangle_area_m2(plan['sheet']) * plan['estimated_sheet_count']
     offcuts = [r for r in plan['offcuts'] if dec(r['length']) >= 2000 and dec(r['width']) >= 700]
-    retained = sum((dec(r['length']) * dec(r['width']) for r in offcuts), Decimal(0)) / 1_000_000
+    retained = sum(map(rectangle_area_m2, offcuts), Decimal(0))
     return plain({'sheet_count':plan['estimated_sheet_count'], 'full_area_m2':full,
                   'retained_area_m2':retained, 'payable_area_m2':full-retained, 'retained_offcuts':offcuts})

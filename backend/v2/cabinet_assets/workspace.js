@@ -125,7 +125,7 @@ async function loadCatalogue(){
 }
 function resetEditor(order){
  editorOrder=order;manualRows=[];catalogueRelease=null;revisionComment='';dirty=false;managerEditing=false;
- cutOrderName=order.business_name||'';activeMaterialDetail=null;groupEdgeDefaults.clear();
+ cutOrderName=order.business_name||'';activeMaterialDetail=null;checkingCutRows=false;groupEdgeDefaults.clear();
 }
 async function prepareDetails(){
  try{await loadCatalogue();}catch(e){if(e.code!=='CATALOGUE_NOT_PUBLISHED')throw e;catalogueMaterials=[];catalogueEdges=[];}
@@ -198,7 +198,10 @@ function constructorSubmitButton(){
 }
 async function editorView(){
  heading(editorOrder.business_name||(editorOrder.commercial_cut?'Коммерческий распил':'Деталировка'));
- if(editorOrder.order_id)content.append(node('p',statusLabels[editorOrder.workflow_status]||'В обработке','badge'));
+ if(editorOrder.order_id){
+  const status=editorOrder.commercial_cut&&editorOrder.workflow_status==='submitted'?cutSentLabel:statusLabels[editorOrder.workflow_status]||'В обработке';
+  content.append(node('p',[editorOrder.number,status].filter(Boolean).join(' · '),'badge'));
+ }
  if(editorOrder.hardware_pdf_url)content.append(link('Фурнитура по модулям · PDF',editorOrder.hardware_pdf_url,'button secondary'));
  const bar=node('div',undefined,'toolbar');bar.append(link(currentUser.roles.includes('client')?'Мои заказы':'Рабочая очередь',currentUser.roles.includes('client')?'/account':'/staff','button secondary'));content.append(bar);
  const client=currentUser.roles.includes('client');
@@ -313,7 +316,7 @@ function edgeChooser(e,label,onChange,autoId=undefined){
   onChange(chosen==='__auto__'?{edge_id:autoId||null,supply_source:'company',selection_mode:'auto',unresolved:!autoId}:{edge_id:chosen&&chosen!=='?'?chosen:null,supply_source:e.supply_source||'company',unresolved:chosen==='?',selection_mode:'manual'});
  };options();if(autoId!==undefined)box.append(mark);box.append(search,el);return {box,select};
 }
-let entryExpanded=false,activeMaterialDetail=null;
+let entryExpanded=false,activeMaterialDetail=null,checkingCutRows=false;
 const groupEdgeDefaults=new Map();
 function materialTabs(prefix,items,selected=0,onSelect){
  const list=node('div',undefined,'material-tabs');list.setAttribute('role','tablist');list.setAttribute('aria-label','Материалы');
@@ -342,7 +345,62 @@ function groupedDetails(){
  const groups=new Map();manualRows.forEach((r,index)=>{const key=detailGroupKey(r);if(!groups.has(key))groups.set(key,{key,rows:[]});groups.get(key).rows.push({r,index});});return [...groups.values()];
 }
 function copyGroupMaterial(target,source){for(const k of ['variant_id','materialLabel','custom_customer','supply_source','provided_sheets','customer_reason','_group'])target[k]=structuredClone(source[k]);}
-function addGroupDetail(source){const r=blankDetail();if(source){copyGroupMaterial(r,source);r.grain=source.grain;r.rotation=source.rotation;r.route=source.route;if(source.size_basis)r.size_basis=source.size_basis;if(source.glue_backing){r.glue_backing=structuredClone(source.glue_backing);delete r.glue_backing.draft_row_id;delete r.glue_backing.resolution_reason;}}manualRows.push(r);dirty=true;renderManual();document.querySelector('[data-detail-id="'+r.detail_id+'"] input')?.focus();}
+function newGroupDetail(source){
+ const r=blankDetail();if(!source)return r;
+ copyGroupMaterial(r,source);r.grain=source.grain;r.rotation=source.rotation;r.route=source.route;
+ if(source._materialSource)r._materialSource=source._materialSource;
+ if(source.size_basis)r.size_basis=source.size_basis;
+ if(source.glue_backing){r.glue_backing=structuredClone(source.glue_backing);delete r.glue_backing.draft_row_id;delete r.glue_backing.resolution_reason;}
+ return r;
+}
+function addGroupDetail(source){const r=newGroupDetail(source);manualRows.push(r);dirty=true;renderManual();document.querySelector('[data-detail-id="'+r.detail_id+'"] input')?.focus();}
+function hasDetailInput(r){
+ return !!(r.draft_row_id||r.length||r.width||r.name||r.comments||r.qty!==1||sideNames.some(s=>r.edges[s]?.edge_id||r.edges[s]?.unresolved));
+}
+function cutRowIssues(r){
+ const problems=[];
+ if(!r.variant_id&&!r.custom_customer)problems.push(['material','выберите материал']);
+ for(const [field,label] of [['length','длину'],['width','ширину']]){
+  const size=MFEntry.num(r[field]);if(!(size>0&&size<=100000))problems.push([field,'укажите '+label+' больше нуля и до 100 000 мм']);
+ }
+ if(!Number.isInteger(r.qty)||r.qty<1||r.qty>5000)problems.push(['qty','укажите целое количество от 1 до 5 000']);
+ if(r.name.length>200)problems.push(['name','сократите название до 200 символов']);
+ if(r.comments.length>1000)problems.push(['comments','сократите примечание до 1 000 символов']);
+ for(const side of sideNames){
+  const assignment=r.edges[side];
+  if(assignment?.unresolved)problems.push([side,'уточните кромку '+side+(assignment.pastedMark?' «'+assignment.pastedMark.slice(0,40)+'»':'')]);
+ }
+ return problems;
+}
+function cutIssues(){
+ return manualRows.flatMap((r,index)=>{
+  if(!r.variant_id&&!r.custom_customer&&!hasDetailInput(r))return [];
+  const problems=cutRowIssues(r);return problems.length?[{id:r.detail_id,index,problems}]:[];
+ });
+}
+function focusCutRow(id,field){
+ const selector='[data-detail-id="'+CSS.escape(id)+'"]';
+ if(!document.querySelector(selector)?.closest('[role="tabpanel"]:not([hidden])')||(field==='comments'&&!entryExpanded)){
+  activeMaterialDetail=id;if(field==='comments')entryExpanded=true;renderManual();
+ }
+ requestAnimationFrame(()=>{
+  const row=document.querySelector(selector);if(!row)return;
+  const input=(field==='material'?row.closest('.material-group').querySelector('.material-cell select'):row.querySelector('[data-cut-field="'+field+'"]'))||row.querySelector('input');
+  if(input){input.scrollIntoView({block:'center',inline:'nearest'});input.focus({preventScroll:true});}
+ });
+}
+function refreshCutIssues(root=$('manual-rows')){
+ const panel=root?.querySelector('.cut-issues');if(!panel)return;
+ const issues=checkingCutRows?cutIssues():[],invalid=new Set(issues.map(issue=>issue.id));
+ root.querySelectorAll('tr[data-detail-id]').forEach(row=>row.classList.toggle('invalid-row',invalid.has(row.dataset.detailId)));
+ panel.hidden=!issues.length;if(panel.hidden)return;
+ const list=node('ul');
+ for(const {id,index,problems} of issues){
+  const line=node('li'),jump=button('Строка '+(index+1),()=>focusCutRow(id,problems[0][0]),true);
+  line.append(jump,node('span',problems.map(p=>p[1]).join(', ')));list.append(line);
+ }
+ panel.replaceChildren(node('h3','Проверьте строки деталировки'),list);
+}
 function renderManual(){
  const cut=editorOrder.commercial_cut,editable=editorOrder.workflow_status==='draft'||!currentUser.roles.includes('client');
  const section=node('section',undefined,entryExpanded?'entry-expanded':'entry-compact');section.id='manual-rows';
@@ -353,6 +411,7 @@ function renderManual(){
  },true);
  add.disabled=!editable;view.disabled=!editable&&!cut;
  tools.append(node('h2','Материалы и детали'),view);section.append(tools);
+ if(cut){const issues=node('section',undefined,'cut-issues');issues.hidden=true;section.append(issues);}
  const groups=groupedDetails();
  function populate(panel,group,index){
   panel.append(renderMaterialGroup(group,index));
@@ -365,11 +424,13 @@ function renderManual(){
    const label=first.custom_customer?.name||m?.name||first._materialSource||'Материал '+(index+1);
    return {label:m?.article&&!label.includes(m.article)?label+' · '+m.article:label,panel:node('div')};
   });
+  const switcher=node('div',undefined,'material-switcher');section.append(switcher,...items.map(item=>item.panel));
   const tabs=materialTabs('cut-material',items,active,index=>{
    activeMaterialDetail=groups[index].rows[0].r.detail_id;
    const panel=items[index].panel;if(!panel.firstChild)populate(panel,groups[index],index);
+   refreshCutIssues(section);
   });
-  const switcher=node('div',undefined,'material-switcher');switcher.append(tabs,add);section.append(switcher,...items.map(item=>item.panel));
+  switcher.append(tabs,add);
  }else{
   tools.append(add);groups.forEach((group,index)=>populate(section,group,index));
  }
@@ -381,7 +442,7 @@ function renderMaterialGroup(group,gi){
   const card=node('article',undefined,'material-group'),title=node('h3','Материал '+(gi+1)),settings=node('div',undefined,'material-settings');
   card.append(title,settings);
   const choice={...first},material=catalogSelect(choice,firstIndex);
-  material.onMaterialChange=()=>{const newMaterial=catalogueMaterials.find(x=>x.variant_id===choice.variant_id),next=MFEntry.edgeDefault(newMaterial,catalogueEdges);for(const {r}of group.rows){copyGroupMaterial(r,choice);for(const side of sideNames)if(r.edges[side]?.selection_mode==='auto')r.edges[side]={...r.edges[side],edge_id:next,unresolved:!next};}groupEdgeDefaults.set(detailGroupKey(first),next);dirty=true;renderManual();};
+  material.onMaterialChange=()=>{const newMaterial=catalogueMaterials.find(x=>x.variant_id===choice.variant_id),next=MFEntry.edgeDefault(newMaterial,catalogueEdges);for(const {r}of group.rows){copyGroupMaterial(r,choice);if(editorOrder.commercial_cut&&r.grain==='unknown')r.grain=choice.grain;for(const side of sideNames)if(r.edges[side]?.selection_mode==='auto')r.edges[side]={...r.edges[side],edge_id:next,unresolved:!next};}groupEdgeDefaults.set(detailGroupKey(first),next);dirty=true;renderManual();};
   settings.append(material);
   settings.append(groupEdgePicker(m,defaultEdge,gi+1,edgeId=>{const previousDefault=defaultEdge;groupEdgeDefaults.set(group.key,edgeId);const applied=MFEntry.applyGroupEdgeSelection(group.rows.map(x=>x.r),previousDefault,edgeId);dirty=true;renderManual();message(edgeId?'Кромка материала применена к '+applied.changed+' отмеченным сторонам.'+(applied.protectedSides?' Ручных исключений сохранено: '+applied.protectedSides+'.':''):'AUTO-кромка снята с '+applied.changed+' отмеченных сторон.'+(applied.protectedSides?' Ручные исключения сохранены.':''));}));
   const [gl,grain]=selectField('Текстура материала '+(gi+1),'group_grain',Object.entries(grainNames),first.grain);settings.append(gl);
@@ -389,11 +450,25 @@ function renderMaterialGroup(group,gi){
   if(first._materialSource)card.append(node('p','Из Excel: '+first._materialSource,'muted'));
   card.append(node('p','Материал и формат выбираются для всей группы. Выбор AUTO-кромки сразу применяется ко всем уже отмеченным кромлением сторонам этого материала; пустые стороны не меняются, ручные исключения сохраняются.','muted'));
   const wrap=table(['№','Название','Длина, мм','Ширина, мм','Кол-во','Готовая толщина','Текстура','Вращать','L1','L2','W1','W2','Примечание','Действия'],[]);wrap.classList.add('detail-grid');wrap.querySelectorAll('th')[12].classList.add('detail-extra');const body=wrap.querySelector('tbody');
+  if(editorOrder.commercial_cut){
+   wrap.classList.add('cut-detail-grid');
+   card.append(button('Вставить строки из Excel',()=>pasteCutRows(group,m,defaultEdge),true));
+   if(editorOrder.workflow_status==='draft'||!currentUser.roles.includes('client'))wrap.onpaste=event=>{
+    const text=event.clipboardData?.getData('text/plain');if(!text?.includes('\t'))return;
+    event.preventDefault();pasteCutRows(group,m,defaultEdge,text);
+   };
+  }
   group.rows.forEach(({r,index},rowIndex)=>{
   const tr=node('tr');tr.dataset.detailId=r.detail_id;
   function cell(child){const td=node('td');td.append(child);tr.append(td);return td;}
   cell(node('span',index+1));
-  function input(k,label,type='text'){const i=node('input');i.type=type;i.value=r[k]??'';i.setAttribute('aria-label',label+' '+(index+1));if(type==='number'){i.min=k==='qty'?'1':'0.001';i.step=k==='qty'?'1':'0.001';}else i.maxLength=k==='comments'?1000:200;i.oninput=()=>{r[k]=k==='qty'?(i.value===''?'':Number(i.value)):i.value;dirty=true;tr.classList.remove('invalid-row');};return i;}
+  function input(k,label,type='text'){
+   const i=node('input');i.type=type;i.value=r[k]??'';i.dataset.cutField=k;i.setAttribute('aria-label',label+' '+(index+1));
+   if(type==='number'){i.min=k==='qty'?'1':'0.001';i.step=k==='qty'?'1':'0.001';if(!i.value&&r[k])i.placeholder=String(r[k]).slice(0,40);}
+   else i.maxLength=k==='comments'?1000:200;
+   i.oninput=()=>{r[k]=k==='qty'?(i.value===''?'':Number(i.value)):i.value;dirty=true;tr.classList.remove('invalid-row');if(checkingCutRows)refreshCutIssues();};
+   return i;
+  }
   cell(input('name','Название'));cell(input('length','Длина','number'));cell(input('width','Ширина','number'));cell(input('qty','Количество','number'));
   const routeBox=node('div',undefined,'route-cell'),[tl,thickness]=selectField('Готовая толщина '+(index+1),'route',[['solid','Обычная'],['glued_18_18','36 мм · склейка 18+18']],r.route);tl.classList.add('sr-label');routeBox.append(tl);
   if(r.route==='glued_18_18')routeBox.append(node('small',r.glue_backing?'Подклейка: '+glueBackingLabel(r.glue_backing):'Подклейка: тот же материал','muted'));
@@ -405,7 +480,8 @@ function renderMaterialGroup(group,gi){
   const [gl,g]=selectField('Текстура '+(index+1),'grain',Object.entries(grainNames),r.grain);gl.classList.add('sr-label');g.onchange=()=>{r.grain=g.value;dirty=true;};cell(gl);
   const rotation=node('input');rotation.type='checkbox';rotation.checked=r.rotation;rotation.setAttribute('aria-label','Вращать '+(index+1));rotation.onchange=()=>{r.rotation=rotation.checked;dirty=true;};cell(rotation);
   for(const side of sideNames){
-   cell(edgeChooser(r.edges[side]||{},side+' деталь '+(index+1),e=>{r.edges[side]=e;dirty=true;},defaultEdge).box);
+   const field=edgeChooser(r.edges[side]||{},side+' деталь '+(index+1),e=>{r.edges[side]=e;dirty=true;if(checkingCutRows)refreshCutIssues();},defaultEdge);
+   field.select.dataset.cutField=side;cell(field.box);
   }
   cell(input('comments','Примечание')).classList.add('detail-extra');
   const actions=node('div',undefined,'row-actions');
@@ -448,6 +524,9 @@ async function editRow(index,source){
  if(!r.variant_id&&!r.custom_customer)throw new Error('Выберите точный материал. Поисковая строка не является назначением.');for(const s of ['L1','L2','W1','W2'])r.edges[s]={...(r.edges[s]||{edge_id:null}),supply_source:f.get('edge_supply_'+s)};if(index===undefined)manualRows.push(r);else manualRows[index]=r;dirty=true;panel.remove();renderManual();message('Строка изменена локально. Сохраните новую редакцию заказа.');});};panel.append(form);$('row-panel')?.remove();content.append(panel);panel.scrollIntoView({block:'start'});form.querySelector('input').focus();
 }
 async function saveRevision(refresh=true){
+ if(editorOrder.commercial_cut&&cutIssues().length){
+  checkingCutRows=true;refreshCutIssues();throw new Error('Исправьте строки из списка над таблицей.');
+ }
  const details=[];
  for(const [i,r]of manualRows.entries()){
   if(!r.draft_row_id&&!r.variant_id&&!r.custom_customer&&!r.length&&!r.width&&!r.name&&!r.comments)continue;
@@ -469,19 +548,24 @@ async function saveRevision(refresh=true){
  await saveCutOrderName();
  const r=await api('/orders/'+editorOrder.order_id+'/revisions','POST',{parent_revision_id:editorOrder.active_revision_id,catalogue_release_id:catalogueRelease,reason:'Сохранение деталировки пользователем',comment:revisionComment,details},{'If-Match':String(editorOrder.optimistic_lock_version)});
  editorOrder.active_revision_id=r.revision_id;editorOrder.optimistic_lock_version=r.optimistic_lock_version;dirty=false;for(const row of manualRows)delete row._errors;
+ checkingCutRows=false;refreshCutIssues();
  if(refresh)await editorView();message('Деталировка сохранена.');
 }
 function importIssue(e){const reason={missing_or_non_numeric:'пустое значение или не число',must_be_positive:'должно быть больше нуля',integer_quantity_required:'нужно целое количество',precision_requires_review_no_rounding:'слишком много знаков после запятой',formula_without_usable_cached_value:'формула без сохранённого результата',excel_error:'ошибка Excel',edge_requires_resolution:'выберите кромку',side_alias_conflict:'противоречивые обозначения стороны'}[e.reason]||'проверьте значение';return (importLabels[e.field]||e.field)+' «'+(e.raw??'пусто')+'»: '+reason;}
 async function filePayload(file){if(file.size>20*1024*1024)throw new Error('Файл превышает 20 МБ.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return {filename:file.name,content_base64:btoa(binary)};}
 async function showCalculation(id){
  const c=await api('/calculations/'+id+'/preview');heading('Предварительный расчёт',editorOrder.business_name);
+ if(editorOrder.commercial_cut)content.append(node('p',c.order_number,'badge'));
  content.append(node('p',c.status_label));
  if(editorOrder.workflow_status==='draft')content.append(node('p',editorOrder.commercial_cut?'Заявка на распил ещё не отправлена.':'Заявка ещё не отправлена менеджеру.','muted'));
  const actions=node('div',undefined,'actions');content.append(actions);
- actions.append(button('К деталировке',editorView,true));
+ actions.append(button(editorOrder.commercial_cut?'Продолжить деталировку':'К деталировке',editorView,true));
  if(editorOrder.commercial_cut){
   actions.append(button('Скачать наш Excel',()=>downloadCutSheet(),true));
-  if(currentUser.roles.includes('admin'))actions.append(link('Скачать для БАЗИС-Раскроя','/api/v2/calculations/'+id+'/commercial-cut.oblx','button secondary'));
+  if(currentUser.roles.includes('admin')){
+   const native=link('Скачать для БАЗИС-Раскроя','/api/v2/calculations/'+id+'/commercial-cut.oblx','button secondary');
+   native.download=c.order_number+'.oblx';actions.append(native);
+  }
  }
  async function pdf(){
   const doc=await api('/calculations/'+id+'/documents/preliminary','POST',{});
@@ -498,11 +582,11 @@ async function showCalculation(id){
  content.append(node('h2','Услуги'),table(['Услуга','Объём','Тариф, BYN','Сумма, BYN'],c.services.map(s=>[s.name,s.quantity,s.unit_price,s.amount])),node('h2','Скидки'),table(['Категория','До скидки','Скидка, %','После скидки'],c.discounts.map(d=>[d.name,d.gross,d.percent,d.net])),node('h2',c.amount_label),node('p',c.amount===null?'Уточняется':c.amount+' BYN','amount'));
  if(c.unresolved.length){const ul=node('ul');c.unresolved.forEach(t=>ul.append(node('li',t)));content.append(ul);}content.append(node('p',c.disclaimer,'muted'));
  if(editorOrder.workflow_status==='draft'){
-  const [cl,comment]=field('Комментарий менеджеру (необязательно)','comment','textarea');content.append(cl);let check=null;
+  const [cl,comment]=field(editorOrder.commercial_cut?'Комментарий к заявке (необязательно)':'Комментарий менеджеру (необязательно)','comment','textarea');content.append(cl);let check=null;
   if(c.state!=='complete'){const l=node('label',editorOrder.commercial_cut?'Отправить заявку с позициями, требующими уточнения':'Передать менеджеру для проверки позиций, требующих уточнения');check=node('input');check.type='checkbox';l.prepend(check);content.append(l);}
   const constructor=editorOrder.constructor_handoff==='draft';
   let lastBody,key;
-  content.append(button(constructor?'Отправить в работу':editorOrder.commercial_cut?'Отправить заявку на распил':'Отправить заявку',async()=>{
+  content.append(button(constructor?'Отправить в работу':editorOrder.commercial_cut?cutSubmitLabel:'Отправить заявку',async()=>{
    const supply=constructor?await constructorSupply():{};
    if(!supply)return;
    const fresh=await api('/orders/'+editorOrder.order_id);
@@ -512,7 +596,7 @@ async function showCalculation(id){
    if(lastBody!==signature){key=crypto.randomUUID();lastBody=signature;}
    await api('/orders/'+editorOrder.order_id+(constructor?'/submit-constructor':'/submit'),'POST',body,
     {'If-Match':String(fresh.optimistic_lock_version),'Idempotency-Key':key});
-   await openEditor(editorOrder.order_id);message(editorOrder.commercial_cut?'Заявка на распил отправлена.':'Заявка передана менеджеру.');
+   await openEditor(editorOrder.order_id);message(editorOrder.commercial_cut?cutSentLabel+' · '+editorOrder.number:'Заявка передана менеджеру.');
   }));
  }
  message(editorOrder.commercial_cut?'Предварительный расчёт готов.':'Предварительный расчёт создан. PDF доступен для просмотра и скачивания.');
@@ -520,9 +604,20 @@ async function showCalculation(id){
 function calculatedMaterials(materials,commercial){
  if(!commercial)return table(['Материал / формат','Листов','Цена, BYN','Сумма, BYN'],materials.map(m=>[materialLabel(m),m.quantity,m.unit_price,m.amount]));
  const quantity=(number,maximumFractionDigits=6)=>number==null?'—':Number(number).toLocaleString('ru-BY',{maximumFractionDigits});
- return table(['Материал / формат','Листов','Площадь листов, м²','Деловые обрезки, м²','К оплате, м²','BYN / м²','Сумма, BYN'],
+ const grid=table(['Материал / формат','Листов','Площадь листов, м²','Деловые обрезки, м²','К оплате, м²','BYN / м²','Сумма, BYN'],
   materials.map(m=>[materialLabel(m),quantity(m.sheet_count??m.quantity,0),quantity(m.full_area_m2),quantity(m.retained_area_m2),
    quantity(m.payable_area_m2),quantity(m.unit==='m2'?m.unit_price:null,2),m.amount]));
+ const rows=grid.querySelector('tbody').rows;
+ materials.forEach((m,index)=>{
+  if(!m.retained_offcuts?.length)return;
+  const details=node('details',undefined,'cut-offcuts'),list=node('ul');
+  details.append(node('summary',quantity(m.retained_area_m2)+' · Размеры обрезков'),list);
+  for(const offcut of m.retained_offcuts){
+   list.append(node('li','Лист '+offcut.sheet+' · '+quantity(offcut.length)+' × '+quantity(offcut.width)+' мм · '+quantity(offcut.area_m2)+' м²'));
+  }
+  rows[index].cells[3].replaceChildren(details);
+ });
+ return grid;
 }
 function renderImported(rows){
  const t=table(['Строка','Материал / статус','Д × Ш, мм','Количество','Ошибки / исключение','Действия'],rows.map(r=>{const s=r.snapshot,v=s.values||{},res=s.resolution||{};return[v.position??s.row,materialLabel(res.selected)+' / '+({exact_match:'Точное совпадение',manual_override:'Выбрано вручную',confirmed_mapping:'Подтверждено',ambiguous:'Нужно уточнение',not_found:'Не найдено',custom_customer:'Материал клиента'}[res.status]||'Требует проверки'),value(v.length)+' × '+value(v.width),v.qty,r.excluded_reason||((s.errors||[]).map(e=>e.field+': '+e.reason).join('; ')||'Нет ошибок исходных значений'),''];}));

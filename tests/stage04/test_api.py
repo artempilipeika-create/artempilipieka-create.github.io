@@ -32,7 +32,7 @@ def revision(api,o,release,details,version=1,parent=None):
 def calc(api,o,r):
     return post(api,'/orders/'+o['order_id']+'/calculations',{'revision_id':r['revision_id']},status=201)
 
-def configure(api,o,release,material,edge=None,discounts=None):
+def configure(api,o,release,material,edge=None,discounts=None,*,extra_materials=()):
     meta={'source':'EXPLICIT SYNTHETIC ACCEPTANCE ONLY','source_date':'2026-09-23','reason':'Approved synthetic fixture, no global activation','synthetic':True}
     defaults=api.get('/api/v2/financial/defaults').json()
     production=api.get('/api/v2/financial/versions/production/'+defaults['production_profile_id']).json()
@@ -40,7 +40,7 @@ def configure(api,o,release,material,edge=None,discounts=None):
               'glue_area':'finished_area','edge_classification':None}
     profile=post(api,'/financial/production-profiles',{**meta,'settings':production['settings'],'policies':policies},status=201)
     discount=post(api,'/financial/discount-profiles',{**meta,**(discounts or {'materials':'0','edge_material':'0','services':'0'})},status=201)
-    entries=[{'item_id':material['variant_id'],'kind':'material','amount':'100','unit':'sheet'}]
+    entries=[{'item_id':m['variant_id'],'kind':'material','amount':'100','unit':'sheet'} for m in (material,*extra_materials)]
     if edge: entries.append({'item_id':edge['edge_id'],'kind':'edge','amount':'4','unit':'m'})
     price=post(api,'/financial/price-books',{**meta,'release_id':release,'currency':'BYN','tax_convention':'Synthetic fixture only, no real VAT policy',
         'effective_from':'2026-09-23T00:00:00Z','entries':entries},status=201)
