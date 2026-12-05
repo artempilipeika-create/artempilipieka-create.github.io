@@ -46,7 +46,7 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
             assert page.status_code == 200 and 'x-robots-tag' not in page.headers
             assert 'noindex' not in page.text and f'<link rel="canonical" href="{url}">' in page.text
         homepage = browser.get('/')
-        assert '<title>Martin Forest — распил ЛДСП и кромкооблицовка в Мозыре</title>' in homepage.text
+        assert '<title>Martin Forest (Мартин Форест) — распил и кромкооблицовка в Мозыре</title>' in homepage.text
         assert 'Мартин Форест в Мозыре</p>' in homepage.text
         assert '<meta property="og:site_name" content="Martin Forest">' in homepage.text
         structured_data = homepage.text.split('<script type="application/ld+json">', 1)[1].split('</script>', 1)[0]
@@ -60,6 +60,7 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
         company = homepage.text.split('<script type="application/ld+json">')[2].split('</script>', 1)[0]
         company = json.loads(company)
         assert (company['@type'], company['name'], company['url']) == ('Organization', 'Martin Forest', public + '/')
+        assert company['sameAs'] == ['https://kartoteka.by/unp-490942442', 'https://flagma.by/2261778/']
         assert company['address']['addressLocality'] == 'Мозырь'
         assert 'application/ld+json' not in browser.get('/about/').text
         assert f'name="google-site-verification" content="{token}"' in homepage.text

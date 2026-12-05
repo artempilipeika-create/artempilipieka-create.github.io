@@ -20,7 +20,7 @@ CANONICAL_PATHS = tuple(path for path in PAGES if path != '/index.html')
 NOINDEX_META = '<meta name="robots" content="noindex,nofollow">'
 SEARCH_SITE_NAME = 'Martin Forest'
 SEARCH_TITLES = {
-    '/': 'Martin Forest — распил ЛДСП и кромкооблицовка в Мозыре',
+    '/': 'Martin Forest (Мартин Форест) — распил и кромкооблицовка в Мозыре',
     '/about/': 'О компании — Martin Forest',
     '/contacts/': 'Контакты — Martin Forest',
 }
@@ -100,6 +100,10 @@ def router(public_origin: str = ''):
                     'legalName': 'ЧПТУП «Мартин Форест»',
                     'taxID': '490942442',
                     'telephone': '+375292519695',
+                    'sameAs': [
+                        'https://kartoteka.by/unp-490942442',
+                        'https://flagma.by/2261778/',
+                    ],
                     'address': {
                         '@type': 'PostalAddress',
                         'addressCountry': 'BY',
