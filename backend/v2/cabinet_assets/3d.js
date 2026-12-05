@@ -2,6 +2,7 @@
 const plannerRequested=document.body.dataset.plannerRequested==='webgl';
 
 const $=id=>document.getElementById(id);
+/* native-order:catalogue */
 const FACADE_GAP_MM=1.5;
 
 const moduleDefs={
@@ -143,6 +144,8 @@ for(const m of bazisModules){
   if(globalThis.MF_FURNITURE_CORE.CORNER_VARIANTS.some(v=>v.id===m.id))m.catalogue_label=globalThis.MF_FURNITURE_CORE.CORNER_FAMILY.label;
 }
 
+/* native-order:catalogue-end */
+
 let user=null,projects=[],project=null,state=null,selectedId=null,viewMode='3d';
 let rotY=-.55,rotX=.2,zoom=1,drag=false,px=0,py=0,boxes=[],materials=new Map();
 
@@ -169,6 +172,7 @@ async function material(id){
   }catch{return null}
 }
 function selected(){return state?.items.find(x=>x.item_id===selectedId)||null}
+/* native-order:template */
 function templateFor(it){
   if(it?.bazis_id){
     const source=bazisById.get(it.bazis_id);
@@ -181,6 +185,7 @@ function templateFor(it){
   }
   return it?.template_id?kitchenTemplates[it.template_id]||null:null;
 }
+/* native-order:template-end */
 function inferTemplate(it={}){
   if(it.module_type==='base_cabinet'){
     if(it.layout==='drawers')return Number(it.drawers)>=3?'base.drawers_3':'base.drawers_2';
@@ -1315,6 +1320,7 @@ function exportSafeName(value,max=48){
   const s=String(value||'project').normalize('NFKD').replace(/[^A-Za-z0-9_.-]+/g,'_').replace(/^_+|_+$/g,'')||'project';
   return s.slice(0,max);
 }
+/* native-order:export */
 function exportMaterialDescriptor(id){
   const m=materials.get(String(id));
   return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.name||null,
@@ -1351,7 +1357,7 @@ async function exportBazisProjectReady(){
   }catch(error){status('Экспорт не создан: '+(error.message||String(error)));}
   finally{button.disabled=false;}
 }
-function exportBazisProject(liraProfiles=[]){
+function exportBazisProject(liraProfiles=[], documentOptions=null){
   // Export is read-only: do not migrate source pins in the active scene.
   const briefError=globalThis.MF_PRODUCTION_NOTES?.validate(state);
   if(briefError){status(briefError);return;}
@@ -1397,10 +1403,10 @@ function exportBazisProject(liraProfiles=[]){
   ))return;
   const payload={
     format:'martin-forest-bazis-native-v2',
-    project_name:$('project-name').value.trim()||'3D-проект',
+    project_name:documentOptions?.name??($('project-name').value.trim()||'3D-проект'),
     project_note:String(state.production_note||'').trim(),
     technical_notes:[],
-    exported_at:new Date().toISOString(),
+    exported_at:documentOptions?.exportedAt??new Date().toISOString(),
     room:{...state.room},
     facade_gap_mm:FACADE_GAP_MM,
     production_schema:1,
@@ -1594,6 +1600,7 @@ function exportBazisProject(liraProfiles=[]){
   if(blankItems.some(it=>it.blank?.full_perimeter))payload.minimum_importer='9.9.56';
   if(blankItems.some(it=>it.blank?.axis==='side'&&/:corner-strip-edge-face$/.test(it.blank_item_id)&&!Number.isInteger(it.blank.width)))payload.minimum_importer='9.9.57';
   const json=JSON.stringify(payload,null,2);
+  if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
   const href=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=href;
@@ -1617,6 +1624,7 @@ function exportBazisProject(liraProfiles=[]){
   if(adjusted.length)guidance.push('У '+adjusted.length+' модулей проверьте настройки в БАЗИС по указаниям файла.');
   status('Родной экспорт БАЗИС подготовлен: '+bazisItems.length+' модулей, полкодержателей: '+supportItems.length+', крючков: '+hookItems.length+', блоков розеток: '+socketItems.length+', деталей корпуса: '+blankItems.length+', столешниц: '+countertops.length+', цоколей: '+plinthItems.length+', участков скинали: '+wallPanelItems.length+'. '+guidance.join(' '));
 }
+/* native-order:export-end */
 
 async function toOrder(){
   const orderError=globalThis.MF_PROJECT_SAFETY?.orderError();

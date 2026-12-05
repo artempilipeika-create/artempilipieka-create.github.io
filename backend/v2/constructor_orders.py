@@ -1,0 +1,36 @@
+"""Bind a saved design to an order without exposing its production file."""
+from psycopg.types.json import Jsonb
+
+from .events import record_event
+
+
+def capture_scene(conn, order_id, source, project, release):
+    # Older generic modules can still be submitted through the legacy cut-list path.
+    if not any(item.get('bazis_file') or item.get('module_type') == 'blank'
+               for item in project['scene'].get('items', ())):
+        conn.execute("DELETE FROM mf_constructor_order_handoffs WHERE order_id=%s AND status='draft'", (order_id,))
+        return
+    conn.execute('''INSERT INTO mf_constructor_order_handoffs
+        (order_id, project_id, project_version, project_name, scene, catalogue_release_id)
+        VALUES (%s,%s,%s,%s,%s,%s)
+        ON CONFLICT (order_id) DO UPDATE SET project_id=excluded.project_id, project_version=excluded.project_version,
+            project_name=excluded.project_name, scene=excluded.scene, catalogue_release_id=excluded.catalogue_release_id
+            WHERE mf_constructor_order_handoffs.status='draft' ''',
+        (order_id, source.project_id, source.version, project['name'], Jsonb(project['scene']), release))
+
+
+def order_handoff(conn, order_id):
+    return conn.execute('SELECT status, file_id FROM mf_constructor_order_handoffs WHERE order_id=%s',
+                        (order_id,)).fetchone()
+
+
+def queue_handoff(conn, settings, order_id, revision_id, actor):
+    row = conn.execute('''UPDATE mf_constructor_order_handoffs AS h SET status='pending',
+        revision_id=%s, sender_id=u.user_id, sender_email=u.email,
+        sender_name=u.display_name, sender_company=u.company_name, submitted_at=now(), next_attempt_at=now()
+        FROM mf_users AS u WHERE h.order_id=%s AND h.status='draft' AND u.user_id=%s
+        RETURNING h.order_id''', (revision_id, order_id, actor)).fetchone()
+    if row:
+        record_event(conn, settings, actor=actor, action='constructor.order.queued', object_type='order',
+                     object_id=order_id, reason='Frozen 3D order queued for private delivery')
+    return bool(row)

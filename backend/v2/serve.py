@@ -16,7 +16,7 @@ def main():
     print('Stage 6 validating staging database and migrations',flush=True)
     prepare(settings)
     print('Stage 6 starting HTTP server; legacy transport and outbox dispatch disabled',flush=True)
-    uvicorn.run(create_app(settings,policy),host='0.0.0.0',port=int(os.environ.get('PORT','8000')),
+    uvicorn.run(create_app(settings,policy,dispatch_constructor_orders=True),host='0.0.0.0',port=int(os.environ.get('PORT','8000')),
                 access_log=False,proxy_headers=False)
 
 

@@ -1,5 +1,6 @@
 """Isolated Stage 2 API. Legacy frontend/router and public storage are never mounted."""
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+import asyncio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse, JSONResponse, HTMLResponse
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +12,7 @@ from .config import Settings
 from .db import connect, check_identity
 from .storage import VolumeStore
 from . import assistant_api
+from . import constructor_order_api
 from .migrate import MIGRATIONS
 import hashlib
 
@@ -24,7 +26,7 @@ def readiness(settings):
             raise ValueError('Migration version mismatch')
 
 
-def create_app(settings=None, policy=None):
+def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False):
     settings = settings or Settings.from_env()
     enabled = os.environ.get('MF_SECURITY_API','enabled') == 'enabled'
     policy = (policy or WebPolicy.from_env()) if enabled else None
@@ -35,7 +37,17 @@ def create_app(settings=None, policy=None):
     async def lifespan(app):
         readiness(settings)
         VolumeStore(settings.storage_root)
-        yield
+        worker = None
+        if enabled and dispatch_constructor_orders:
+            from .constructor_dispatch import run_worker
+            worker = asyncio.create_task(run_worker(settings))
+        try:
+            yield
+        finally:
+            if worker:
+                worker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await worker
 
     app = FastAPI(title='Martin Forest staging foundation', docs_url=None, redoc_url=None,
                   openapi_url=None, lifespan=lifespan)
@@ -141,6 +153,7 @@ def create_app(settings=None, policy=None):
     app.include_router(document_api.router(settings,policy))
     app.include_router(attachment_api.router(settings,policy))
     app.include_router(three_d_api.router(settings))
+    app.include_router(constructor_order_api.router(settings))
     app.include_router(assistant_api.router(settings))
     app.include_router(production_api.router(settings,policy))
     app.include_router(cabinet_ui.router())

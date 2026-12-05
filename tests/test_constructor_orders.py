@@ -1,0 +1,131 @@
+"""Disposable PostgreSQL, a private volume and a fake Telegram transport."""
+import json
+from uuid import uuid4
+
+from tests.stage03.test_api import settings, api, admin_user, login, publish, post, PASSWORD
+from backend.v2 import constructor_telegram
+from backend.v2.constructor_dispatch import dispatch_one
+from backend.v2.constructor_telegram import Destination
+from backend.v2.db import transaction
+from backend.v2.security import grant, password_hash
+from backend.v2.three_d_base import BASE_SOURCE_REVISION
+
+DESTINATION = Destination('fake-test-token', '123456')
+
+
+def create_client(settings, admin_id, constructor=True):
+    user_id = uuid4()
+    email = f'{user_id.hex}@example.invalid'
+    with transaction(settings) as conn:
+        conn.execute('''INSERT INTO mf_users(user_id,email,password_hash,email_verified_at,display_name)
+            VALUES(%s,%s,%s,now(),%s)''', (user_id, email, password_hash(PASSWORD), 'Контрольный менеджер'))
+        conn.execute("INSERT INTO mf_user_roles VALUES(%s,'client')", (user_id,))
+        permissions = ['catalogue.read', 'orders.draft.write', 'orders.revision.create', 'orders.submit', 'orders.read']
+        if constructor:
+            permissions.append('constructor.use')
+        for permission in permissions:
+            grant(conn, user_id=user_id, permission=permission, scope='own', actor=admin_id)
+    return user_id, email
+
+
+def native_order(api, settings, admin, variant):
+    sender, email = create_client(settings, admin['user_id'])
+    login(api, email)
+    assert api.get('/api/v2/3d-bazis-export/access').status_code == 403
+    name = 'Контрольная кухня ' + uuid4().hex[:6]
+    scene = {'schema_version': 2, 'production_note': 'Сохранённая версия до отправки', 'items': [{
+        'item_id': 'qa-base', 'name': 'Тумба 600', 'module_type': 'base_cabinet',
+        'bazis_id': BASE_SOURCE_REVISION['id'], 'bazis_file': BASE_SOURCE_REVISION['file'],
+        'bazis_sha256': BASE_SOURCE_REVISION['current'], 'bazis_resize': True,
+        'width': 600, 'height': 820, 'depth': 510, 'layout': 'doors', 'drawers': 0, 'base': 'plinth',
+        'x': 0, 'z': 0, 'rotation': 0, 'body_variant_id': variant, 'front_variant_id': variant,
+    }]}
+    project = post(api, '/3d-projects', {'name': name, 'scene': scene}, status=201)
+    made = post(api, '/3d-projects/'+project['project_id']+'/hardware-draft',
+                {'version': project['version'], 'comment': 'Контрольная заявка'}, status=201)
+    order_id = made['order_id']
+    current = api.get('/api/v2/orders/'+order_id).json()
+    assert current['constructor_handoff'] == 'draft'
+    headers = {'If-Match': str(current['optimistic_lock_version']), 'Idempotency-Key': str(uuid4())}
+    route = '/api/v2/orders/'+order_id+'/submit-constructor'
+    body = {'revision_id': made['revision_id'], 'comment': 'Контрольная заявка'}
+    sent = api.post(route, json=body, headers=headers)
+    assert sent.status_code == 200, sent.text
+    assert sent.json()['constructor_handoff'] == 'pending'
+    assert api.post(route, json=body, headers=headers).json() == sent.json()
+    assert api.post(route, json=body, headers={**headers, 'Idempotency-Key': str(uuid4())}).status_code == 412
+    changed = api.patch('/api/v2/3d-projects/'+project['project_id'],
+                         json={'name': 'Новая версия', 'version': project['version'],
+                               'scene': {**scene, 'production_note': 'После передачи'}})
+    assert changed.status_code == 200, changed.text
+    return order_id, name, sender, email
+
+
+def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user):
+    _, release = publish(api)
+    materials = api.get('/api/v2/catalogue/materials', params={'release': release, 'thickness': 18}).json()['items']
+    assert materials
+    variant = materials[0]['variant_id']
+    order_id, name, sender, email = native_order(api, settings, admin_user, variant)
+    archive = '/api/v2/admin/constructor-orders'
+    route = archive+'/'+order_id+'/file'
+    assert api.get(archive).status_code == 403 and api.get(route).status_code == 403
+
+    assert dispatch_one(settings)
+    assert not dispatch_one(settings)  # Keep a downloadable file even without a configured bot.
+    with transaction(settings) as conn:
+        row = conn.execute('SELECT file_id FROM mf_constructor_order_handoffs WHERE order_id=%s', (order_id,)).fetchone()
+        assert row['file_id']
+        assert conn.execute('SELECT count(*) AS n FROM mf_production_jobs WHERE order_id=%s', (order_id,)).fetchone()['n'] == 0
+    assert api.get('/api/v2/files/'+str(row['file_id'])+'/download').status_code == 403
+
+    calls = []
+    def transport(destination, data, filename, text):
+        assert destination == DESTINATION
+        calls.append((data, filename, text))
+        return 'sent', 45
+
+    assert dispatch_one(settings, destination=DESTINATION, transport=transport)
+    assert not dispatch_one(settings, destination=DESTINATION, transport=transport)
+    data, filename, text = calls[0]
+    assert len(calls) == 1 and filename.endswith('.mf-bazis.json') and email in text and order_id in text
+    payload = json.loads(data)
+    assert payload['project_name'] == name and payload['project_note'] == 'Сохранённая версия до отправки'
+    assert payload['items'][0]['source_sha256'] == BASE_SOURCE_REVISION['current']
+
+    login(api, admin_user['email'])
+    item = next(o for o in api.get(archive).json()['items'] if o['order_id'] == order_id)
+    assert item['status'] == 'sent' and item['sender_id'] == str(sender) and item['telegram_message_id'] == 45
+    assert api.get(route).content == data
+    assert api.post(archive+'/'+order_id+'/retry', json={}).status_code == 409
+
+
+def test_telegram_upload_is_a_document_in_the_configured_chat(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        status = 200
+
+        def read(self, limit):
+            return b'{"ok":true,"result":{"message_id":17}}'
+
+    class FakeConnection:
+        def __init__(self, host, timeout):
+            assert host == 'api.telegram.org'
+
+        def request(self, method, path, body, headers):
+            calls.append((method, path, body, headers['Content-Type']))
+
+        def getresponse(self):
+            return FakeResponse()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(constructor_telegram, 'HTTPSConnection', FakeConnection)
+    document = b'{"format":"martin-forest-bazis-native-v2"}'
+    assert constructor_telegram.send_document(DESTINATION, document, 'test.mf-bazis.json', 'Заказ 001') == ('sent', 17)
+    method, path, body, content_type = calls[0]
+    assert method=='POST' and path.endswith('/sendDocument') and content_type.startswith('multipart/form-data; boundary=')
+    assert b'name="chat_id"\r\n\r\n123456' in body
+    assert b'name="document"; filename="test.mf-bazis.json"' in body and document in body

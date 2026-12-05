@@ -14,7 +14,8 @@ from .files import read_verified
 from .calculation_models import SubmitRequest
 from . import order_revisions
 from .production_models import OrderApproval
-from .constructor_access import BAZIS_EXPORT, DESIGN, customer_grants
+from .constructor_access import BAZIS_EXPORT, DESIGN, customer_grants, require_design
+from .constructor_orders import order_handoff
 
 class Draft(StrictModel):
     business_name: str = Field(min_length=1,max_length=200)
@@ -136,7 +137,12 @@ def router(settings, policy):
         with transaction(settings) as conn:
             user = identity(conn,request)
             require(conn,user,'orders.read',order_id=order_id)
-            return projection(conn,user,conn.execute('SELECT * FROM mf_orders WHERE order_id=%s',(order_id,)).fetchone())
+            result = projection(conn,user,conn.execute('SELECT * FROM mf_orders WHERE order_id=%s',(order_id,)).fetchone())
+            if user['roles'] & {'client','manager','admin'}:
+                handoff = order_handoff(conn, order_id)
+                if handoff:
+                    result['constructor_handoff'] = handoff['status']
+            return result
 
     @api.patch('/orders/{order_id}/draft')
     def save_draft(order_id: str, body: Draft, request: Request):
@@ -163,6 +169,9 @@ def router(settings, policy):
             user = identity(conn,request)
             require(conn,user,'orders.submit',order_id=order_id)
             verified(user)
+            handoff = order_handoff(conn, order_id)
+            if handoff and handoff['status']=='draft':
+                require_design(conn,user)
             return order_revisions.submit(conn,settings,user['user_id'],order_id,body,request.headers.get('idempotency-key'),request.headers.get('if-match'))
 
     @api.post('/orders/{order_id}/approve')

@@ -1,0 +1,84 @@
+"""Produce the same native document from the frozen scene on the server."""
+from collections import defaultdict
+from pathlib import Path
+from uuid import UUID
+import json
+import os
+import re
+from shutil import which
+import subprocess
+
+from .catalogue_model import safe_item
+from .kitchen_worktop import WORKTOP_ID, catalogue_worktop
+from .wardrobe_lighting_kit import LIGHTING, lighting_quote
+
+ROOT = Path(__file__).parent
+MAX_DOCUMENT_BYTES = 48_000_000
+
+
+def materials_for_scene(conn, scene, release):
+    ids = set()
+    required = set()
+    for item in scene.get('items', ()):
+        values = {str(value) for value in (
+            item.get('body_variant_id'), item.get('front_variant_id'), item.get('back_variant_id'),
+            item.get('plinthMaterialId'), item.get('countertopMaterialId'),
+            *item.get('part_materials', {}).values(),
+            *(shelf.get('material_variant_id') for shelf in item.get('shelves') or ()),
+        ) if value}
+        ids.update(values)
+        if item.get('bazis_file') or item.get('module_type') == 'blank':
+            required.update(values)
+    panels = {str(item['material_id']) for item in [*scene.get('plinths', ()), *scene.get('wallPanels', ())]
+              if item.get('material_id')}
+    required.update(panels)
+    ids.update(panels)
+    materials = {WORKTOP_ID: catalogue_worktop()} if WORKTOP_ID in ids else {}
+    variant_ids = [UUID(ident) for ident in ids - {WORKTOP_ID}]
+    if release and variant_ids:
+        rows = conn.execute('''SELECT item_id, snapshot FROM mf_catalogue_items
+            WHERE release_id=%s AND kind='material' AND item_id=ANY(%s)''', (release, variant_ids))
+        materials.update((str(row['item_id']), safe_item(row['snapshot'], release)) for row in rows)
+    if any(not (materials.get(ident, {}).get('name') or materials.get(ident, {}).get('article')) for ident in required):
+        raise ValueError('CONSTRUCTOR_MATERIAL_UNAVAILABLE')
+    return materials
+
+
+def lighting_for_scene(scene):
+    groups = defaultdict(list)
+    for item in scene.get('items', ()):
+        for cut in item.get('blank_machining') or ():
+            system = cut.get('lightSystem')
+            if system not in LIGHTING or not LIGHTING[system].get('profile'):
+                continue
+            group = (item.get('assistant_carcass') or {}).get('group_id') or item['item_id']
+            length = item['blank_length_mm'] - (cut.get('start') or 0) - (cut.get('end') or 0)
+            groups[group].append({'label': item['name'], 'system': system, 'length': length})
+    return [lighting_quote(runs) for runs in groups.values()]
+
+
+def render_document(row, materials):
+    node = which('node')
+    if not node:
+        raise ValueError('CONSTRUCTOR_EXPORT_FAILED')
+    payload = {
+        'name': row['project_name'], 'scene': row['scene'], 'materials': materials,
+        'exportedAt': row['submitted_at'].isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
+        'lightingQuotes': lighting_for_scene(row['scene']),
+    }
+    run = subprocess.run([node, str(ROOT / 'constructor_native.mjs')],
+                         input=json.dumps(payload, ensure_ascii=False, default=str).encode(),
+                         env={'PATH': os.defpath, 'LANG': 'C.UTF-8'},
+                         capture_output=True, timeout=20, check=False)
+    if run.returncode or not 0 < len(run.stdout) <= MAX_DOCUMENT_BYTES:
+        raise ValueError('CONSTRUCTOR_EXPORT_FAILED')
+    document = json.loads(run.stdout)
+    if not re.fullmatch(r'martin-forest-bazis-native-v\d+', document.get('format', '')) or not document.get('items'):
+        raise ValueError('CONSTRUCTOR_EXPORT_FAILED')
+    return run.stdout
+
+
+def document_name(order_id, title):
+    name = ''.join(c if c.isalnum() or c in '-_' else '_' for c in title).strip('_')[:60]
+    number = ''.join(c for c in order_id if c.isalnum())[:10]
+    return f'{number}_{name or "Martin_Forest"}.mf-bazis.json'

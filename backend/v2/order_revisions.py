@@ -6,6 +6,7 @@ from .calculation_math import plain,hash_value
 from . import catalogue,financial_profiles
 from .events import record_event
 from .security import error
+from .constructor_orders import capture_scene, order_handoff, queue_handoff
 
 
 def locked(conn,order_id,expected=None):
@@ -133,6 +134,7 @@ def create(conn,settings,actor,order,body,manager=False):
             content['module_hardware']=build(project['name'],project['scene'])
         except ValueError as exc:
             error(422,str(exc))
+        capture_scene(conn, order['order_id'], source, project, release)
     elif body.parent_revision_id:
         previous=conn.execute("SELECT content->'module_hardware' AS report FROM mf_order_revisions WHERE revision_id=%s AND order_id=%s",
                               (body.parent_revision_id,order['order_id'])).fetchone()
@@ -153,8 +155,10 @@ def get(conn,order_id,revision_id):
     if not row: error(404,'REVISION_NOT_FOUND')
     return row
 
-def submit(conn,settings,actor,order_id,body,key,expected):
-    order=locked(conn,order_id);request_hash=hash_value(body.model_dump())
+def submit(conn,settings,actor,order_id,body,key,expected,*,constructor_only=False):
+    order=locked(conn,order_id)
+    request_data=body.model_dump()
+    request_hash=hash_value({**request_data,'constructor_only':True} if constructor_only else request_data)
     if key:
         receipt=conn.execute('SELECT * FROM mf_submission_receipts WHERE order_id=%s AND actor_id=%s AND idempotency_key=%s',(order_id,actor,key)).fetchone()
         if receipt:
@@ -164,9 +168,12 @@ def submit(conn,settings,actor,order_id,body,key,expected):
     if not key or not 8<=len(key)<=128: error(428,'IDEMPOTENCY_KEY_REQUIRED')
     locked(conn,order_id,expected or '')
     if order['workflow_status']!='draft': error(409,'DRAFT_REQUIRED')
+    handoff=order_handoff(conn,order_id)
+    if constructor_only and (not handoff or handoff['status']!='draft' or not body.revision_id):
+        error(409,'CONSTRUCTOR_ORDER_REQUIRED')
     if order['preparation_mode']=='manager_assisted':
         ev=evidence(conn,order)
-        if not any(s['status']=='ready' for s in ev['sources']): error(409,'SOURCE_FILE_REQUIRED')
+        if not constructor_only and not any(s['status']=='ready' for s in ev['sources']): error(409,'SOURCE_FILE_REQUIRED')
         from .files import read_verified
         from .storage import VolumeStore
         for source in ev['sources']:
@@ -178,7 +185,7 @@ def submit(conn,settings,actor,order_id,body,key,expected):
             rid=made['revision_id']
         else: rid=body.revision_id
     else:
-        if not body.revision_id or not body.preliminary_calculation_id: error(409,'PRELIMINARY_CALCULATION_REQUIRED')
+        if not body.revision_id or (not constructor_only and not body.preliminary_calculation_id): error(409,'PRELIMINARY_CALCULATION_REQUIRED')
         rid=body.revision_id
     current=locked(conn,order_id)
     if str(current['active_revision_id'])!=str(rid): error(412,'ACTIVE_REVISION_CONFLICT')
@@ -190,15 +197,17 @@ def submit(conn,settings,actor,order_id,body,key,expected):
         calculation=conn.execute('SELECT * FROM mf_calculations WHERE calculation_id=%s AND revision_id=%s AND order_id=%s',
           (body.preliminary_calculation_id,rid,order_id)).fetchone()
         if not calculation: error(409,'CALCULATION_REVISION_MISMATCH')
-    if order['preparation_mode']=='self_prepared' and calculation['completeness'] in {'invalid','needs_confirmation'} and not body.handoff_problematic:
+    if order['preparation_mode']=='self_prepared' and calculation and calculation['completeness'] in {'invalid','needs_confirmation'} and not body.handoff_problematic:
         error(409,'EXPLICIT_PROBLEMATIC_HANDOFF_REQUIRED')
     # Even an incomplete price calculation may also contain invalid input; inspect reasons, not just top-level state.
-    if order['preparation_mode']=='self_prepared' and any(r['state']=='invalid' or r['code'] in {'EXACT_RELEASED_MATERIAL_REQUIRED','EXACT_EDGE_REQUIRED','GRAIN_CONFIRMATION_REQUIRED'} for r in calculation['result']['reasons']) and not body.handoff_problematic:
+    if order['preparation_mode']=='self_prepared' and calculation and any(r['state']=='invalid' or r['code'] in {'EXACT_RELEASED_MATERIAL_REQUIRED','EXACT_EDGE_REQUIRED','GRAIN_CONFIRMATION_REQUIRED'} for r in calculation['result']['reasons']) and not body.handoff_problematic:
         error(409,'EXPLICIT_PROBLEMATIC_HANDOFF_REQUIRED')
     conn.execute("UPDATE mf_order_revisions SET lifecycle='submitted',submitted_at=now(),immutable_at=now() WHERE revision_id=%s",(rid,))
     updated=conn.execute("UPDATE mf_orders SET workflow_status='submitted',optimistic_lock_version=optimistic_lock_version+1,updated_at=now() WHERE order_id=%s RETURNING optimistic_lock_version",(order_id,)).fetchone()
     result=plain({'order_id':order_id,'revision_id':rid,'workflow_status':'submitted','calculation_id':body.preliminary_calculation_id,
         'calculation_state':calculation['completeness'] if calculation else 'calculation_not_available','production_ready':False,**updated})
+    if handoff and queue_handoff(conn,settings,order_id,rid,actor):
+        result['constructor_handoff']='pending'
     conn.execute('INSERT INTO mf_submission_receipts VALUES(%s,%s,%s,%s,%s,%s,%s,now(),%s)',(uuid4(),order_id,actor,key,request_hash,rid,Jsonb(result),Jsonb(plain(body.model_dump()))))
     record_event(conn,settings,actor=actor,action='order.submitted',object_type='order',object_id=order_id,reason='Immutable manager review handoff; no job created',version=revision['revision_number'])
     return result
