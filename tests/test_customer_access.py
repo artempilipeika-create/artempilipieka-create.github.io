@@ -48,6 +48,7 @@ def test_customer_rights_require_explicit_admin_approval(api, settings, admin_us
     saved = api.post(projects, json={'name': 'Проверка прав', 'scene': {'items': []}})
     assert saved.status_code == 201, saved.text
     project = f"{projects}/{saved.json()['project_id']}"
+    assert api.post(project + '/hardware-draft', json={'version': 1}).status_code == 403
     excel = project + '/detalization.xlsx?version=1'
     assert api.get(excel).status_code == 403
     set_access(True, False, True)

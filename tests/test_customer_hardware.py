@@ -49,7 +49,7 @@ def test_order_draft_freezes_scope_and_reuses_one_revision(api,settings,admin_us
         with transaction(settings) as conn:
             conn.execute('UPDATE mf_users SET email_verified_at=now() WHERE email=%s',(email,))
         path=f"/api/v2/admin/customers/{res.json()['user_id']}/access"
-        result=api.put(path,json={'constructor':True,'bazis_export':False},
+        result=api.put(path,json={'constructor':True,'commercial_cut':True,'excel_export':False},
                        headers={'Cookie':f'mf_v2_session={admin_cookie}'})
         assert result.status_code==200,result.text
         login(api,email)

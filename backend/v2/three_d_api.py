@@ -15,7 +15,7 @@ from .security import identity,error
 from .domain_api import require,create_draft
 from .events import record_event
 from . import catalogue
-from .constructor_access import can_export, can_export_excel, require_design
+from .constructor_access import can_export, can_export_excel, require_commercial_cut, require_design
 from .three_d_document import D1, D2, DRAWERS, render as render_spec
 from .sales_album import render as render_sales, image_bytes as sales_image
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
@@ -1169,6 +1169,7 @@ def router(settings):
         from .order_revisions import create as create_revision
         with transaction(settings) as conn:
             user=identity(conn,request);require(conn,user,'orders.draft.write')
+            require_commercial_cut(conn,user)
             receipt=RestoreCheckpoint(version=body.version,request_id=uuid5(project_id,f'hardware-draft:{body.version}'))
             digest,found=request_receipt(conn,user,receipt,'hardware-draft:'+str(project_id)+':'+body.comment)
             row=own(conn,user,project_id,True)
