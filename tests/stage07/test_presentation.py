@@ -1,6 +1,7 @@
 """Stage 7 presentation routes must not widen any private/business surface."""
 from pathlib import Path
 from html.parser import HTMLParser
+from urllib.parse import quote
 from uuid import uuid4
 from xml.etree import ElementTree
 import json
@@ -109,10 +110,18 @@ class Links(HTMLParser):
 
 def test_public_links_resolve_to_explicit_routes():
     known=set(PAGES)|{'/ui/'+s for s in ASSETS}|{'/login','/account','/editor','/constructor.html'}
+    destination = quote('Мозырь, ул. Притыцкого, 46, Беларусь')
+    directions = 'https://www.google.com/maps/dir/?api=1&destination=' + destination
     for path in set(PAGES.values()):
         p=Links();p.feed((ROOT/path).read_text())
+        is_contacts = path == PAGES['/contacts/']
+        assert 'tel:+375292519695' in p.links
+        assert ('tel:+375295315315' in p.links) == is_contacts
+        if is_contacts:
+            assert p.links.count(directions) == 1
         for link in p.links:
-            if link.startswith(('tel:','#')):continue
+            if link.startswith(('tel:','#')) or (is_contacts and link == directions):
+                continue
             assert link.split('?')[0] in known,(path,link)
 
 def test_no_client_native_exports_or_unsafe_html():

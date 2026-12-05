@@ -100,6 +100,12 @@
 .mf-contact-data{text-align:right}
 .mf-contact-number{font-size:clamp(25px,3vw,40px);line-height:1.4;letter-spacing:-.03em;white-space:nowrap}
 .mf-contact-data p{font-size:14px;color:var(--mf-muted);margin:15px 0 20px auto}
+.mf-contact-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:12px 24px}
+.mf-contact-actions .mf-text-link{margin-top:0}
+.mf-contact-data p a{text-decoration:underline;text-underline-offset:3px}
+.mf-visit address{font-style:normal}
+.mf-visit .mf-button{margin-top:22px}
+@media(max-width:900px){.mf-contact-actions{justify-content:flex-start}}
 .mf-footer{background:var(--mf-dark);color:#fff;font:400 14px/1.8 Manrope,Arial,sans-serif}
 .mf-footer-grid{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:55px;padding-block:70px}
 .mf-footer .mf-brand{font-size:40px}
