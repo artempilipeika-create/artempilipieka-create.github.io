@@ -47,6 +47,7 @@ def archive_cursor(conn, before):
 
 
 READY_ARCHIVE_FILES = '''FROM mf_constructor_order_handoffs AS h
+    JOIN mf_orders AS o USING (order_id)
     JOIN mf_files AS f ON f.file_id=h.file_id AND f.order_id=h.order_id AND f.revision_id=h.revision_id
     WHERE h.submitted_at IS NOT NULL AND f.status='ready'
     AND f.kind='internal' AND f.classification='internal' '''
