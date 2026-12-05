@@ -7,7 +7,7 @@ import json
 import os
 import re
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from .cabinet_ui import CSP
 
 ROOT=Path(__file__).parent/'ui_assets'
@@ -20,12 +20,12 @@ CANONICAL_PATHS = tuple(path for path in PAGES if path != '/index.html')
 NOINDEX_META = '<meta name="robots" content="noindex,nofollow">'
 SEARCH_SITE_NAME = 'Martin Forest'
 SEARCH_TITLES = {
-    '/': 'Martin Forest — распил ЛДСП и кромкооблицовка',
+    '/': 'Martin Forest — распил ЛДСП и кромкооблицовка в Мозыре',
     '/about/': 'О компании — Martin Forest',
     '/contacts/': 'Контакты — Martin Forest',
 }
 SEARCH_DESCRIPTIONS = {
-    '/': 'Martin Forest (Мартин Форест). Распил мебельных плит и кромкооблицовка по вашей деталировке. Узнайте об услугах и подготовьте заказ.',
+    '/': 'Martin Forest (Мартин Форест) в Мозыре. Распил мебельных плит и кромкооблицовка по вашей деталировке. Подготовьте заказ онлайн.',
     '/about/': 'Martin Forest в Мозыре. Распил ЛДСП, МДФ и ЛХДФ по вашим размерам, кромкооблицовка и проверка деталировки.',
     '/services/': 'Услуги Martin Forest по распилу мебельных плит и кромкооблицовке. Выберите нужную обработку и подготовьте детали к заказу.',
     '/services/raspil/': 'Распил мебельных плит по вашим размерам. Какие данные нужны Martin Forest для подготовки и проверки деталировки.',
@@ -62,6 +62,14 @@ def router(public_origin: str = ''):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', verification):
         verification = ''
 
+    indexnow_key = os.environ.get('MF_INDEXNOW_KEY', '').strip()
+    if re.fullmatch(r'[A-Za-z0-9-]{8,128}', indexnow_key):
+        @api.get(f'/{indexnow_key}.txt', response_class=PlainTextResponse, include_in_schema=False)
+        def indexnow_key_file(request: Request):
+            if not is_public_host(request, public_origin):
+                raise HTTPException(404)
+            return indexnow_key
+
     def page_endpoint(url, path):
         def read(request: Request):
             if not is_public_host(request, public_origin):
@@ -80,14 +88,28 @@ def router(public_origin: str = ''):
             tags = f'<link rel="canonical" href="{escape(canonical_url, quote=True)}">'
             tags += f'<meta property="og:site_name" content="{SEARCH_SITE_NAME}">'
             if url == '/':
-                site_data = json.dumps({
-                    '@context': 'https://schema.org',
+                website = {
                     '@type': 'WebSite',
                     'name': SEARCH_SITE_NAME,
                     'alternateName': 'Мартин Форест',
                     'url': canonical_url,
-                }, ensure_ascii=False).replace('<', '\\u003c')
-                tags += f'<script type="application/ld+json">{site_data}</script>'
+                }
+                company = {
+                    **website,
+                    '@type': 'Organization',
+                    'legalName': 'ЧПТУП «Мартин Форест»',
+                    'taxID': '490942442',
+                    'telephone': '+375292519695',
+                    'address': {
+                        '@type': 'PostalAddress',
+                        'addressCountry': 'BY',
+                        'addressLocality': 'Мозырь',
+                        'streetAddress': 'ул. Притыцкого, д. 46, ком. 17',
+                    },
+                }
+                for entity in (website, company):
+                    data = json.dumps({'@context': 'https://schema.org', **entity}, ensure_ascii=False)
+                    tags += '<script type="application/ld+json">' + data.replace('<', '\\u003c') + '</script>'
                 if verification:
                     tags += f'<meta name="google-site-verification" content="{verification}">'
             return Response(page.replace('</head>', tags + '</head>', 1), media_type='text/html',

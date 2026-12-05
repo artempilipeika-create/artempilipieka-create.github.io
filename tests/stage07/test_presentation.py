@@ -29,6 +29,8 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
     public = 'https://www.example.invalid'
     token = 'example-google-token'
     monkeypatch.setenv('MF_GOOGLE_SITE_VERIFICATION', token)
+    indexnow_key = 'indexnow-test-key'
+    monkeypatch.setenv('MF_INDEXNOW_KEY', indexnow_key)
     policy = WebPolicy(preview, Fernet.generate_key(), public_origin=public)
     with TestClient(create_app(settings, policy), base_url=public) as browser:
         rules = browser.get('/robots.txt')
@@ -44,7 +46,8 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
             assert page.status_code == 200 and 'x-robots-tag' not in page.headers
             assert 'noindex' not in page.text and f'<link rel="canonical" href="{url}">' in page.text
         homepage = browser.get('/')
-        assert 'Martin Forest — распил ЛДСП и кромкооблицовка' in homepage.text
+        assert '<title>Martin Forest — распил ЛДСП и кромкооблицовка в Мозыре</title>' in homepage.text
+        assert 'Мартин Форест в Мозыре</p>' in homepage.text
         assert '<meta property="og:site_name" content="Martin Forest">' in homepage.text
         structured_data = homepage.text.split('<script type="application/ld+json">', 1)[1].split('</script>', 1)[0]
         assert json.loads(structured_data) == {
@@ -54,6 +57,10 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
             'alternateName': 'Мартин Форест',
             'url': public + '/',
         }
+        company = homepage.text.split('<script type="application/ld+json">')[2].split('</script>', 1)[0]
+        company = json.loads(company)
+        assert (company['@type'], company['name'], company['url']) == ('Organization', 'Martin Forest', public + '/')
+        assert company['address']['addressLocality'] == 'Мозырь'
         assert 'application/ld+json' not in browser.get('/about/').text
         assert f'name="google-site-verification" content="{token}"' in homepage.text
         assert browser.get('/index.html', follow_redirects=False).headers['location'] == '/'
@@ -69,6 +76,12 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
         assert 'application/ld+json' not in page.text
         assert 'Disallow: /\n' in browser.get(preview + '/robots.txt').text
         assert browser.get(preview + '/sitemap.xml').status_code == 404
+        key_url = f'/{indexnow_key}.txt'
+        key_file = browser.get(key_url)
+        assert key_file.status_code == 200 and key_file.text == indexnow_key
+        assert key_file.headers['content-type'].startswith('text/plain')
+        assert browser.get(preview + key_url, headers={'X-Forwarded-Host': 'www.example.invalid'}).status_code == 404
+        assert browser.get('/indexnow-other-key.txt').status_code == 404
 
 
 @pytest.mark.parametrize('path',['/account','/account.html','/login','/login.html','/register','/register.html','/editor','/order.html','/staff','/admin.html','/constructor.html'])
