@@ -8,7 +8,8 @@ from backend.v2.commercial_dimensions import material_area
 from backend.v2.constructor_dispatch import dispatch_one
 from backend.v2.constructor_telegram import Destination
 from backend.v2.db import transaction
-from tests.stage03.test_api import PASSWORD, admin_user, api, login, post, publish, settings
+from tests.stage03.test_api import PASSWORD, admin_user, api, login, payload, post, publish, settings
+from tests.stage03.support import part, parts, template
 from tests.stage04.test_api import calc, configure, item, request_detail, revision, submit
 
 
@@ -28,6 +29,28 @@ def excel_rows(content):
         sheet=ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
     return [[cell.findtext('.//{*}t') or cell.findtext('./{*}v') for cell in row]
             for row in sheet.findall('./{*}sheetData/{*}row')]
+
+
+def test_imported_cut_seals_existing_catalogue_decimals_as_exact_evidence(api,settings,admin_user):
+    _,release=publish(api);board=item(api,release)
+    order=post(api,'/orders',{'business_name':'Распил из Excel','preparation_mode':'self_prepared','commercial_cut':True},status=201)
+    configure(api,order,release,board)
+    recipe=post(api,'/import-templates',{'name':'Контрольная деталировка','definition':template()},status=201)
+    source=post(api,'/imports/preview',payload(parts([part(texture='none',X1=0,X2=0,Y1=0,Y2=0)]),
+        order_id=order['order_id'],template_revision_id=recipe['template_revision_id'],selected_sheets=['Parts']),status=201)
+    row=next(row for row in source['rows'] if row['original']['disposition']=='valid')
+    selection={row['row_id']:{'variant_id':board['variant_id']}}
+    draft=post(api,'/imports/'+source['import_id']+'/confirm',{'mode':'add','choices':selection},order['optimistic_lock_version'])
+    with transaction(settings) as conn:
+        conn.execute("""UPDATE mf_order_draft_rows SET snapshot=jsonb_set(snapshot,'{resolution,selected,visual}',
+                     jsonb_build_object('roughness',0.85)) WHERE order_id=%s""",(order['order_id'],))
+    sealed=post(api,'/orders/'+order['order_id']+'/revisions',{'catalogue_release_id':release,'reason':'Проверка загруженных деталей'},
+                draft['optimistic_lock_version'],status=201)
+    with transaction(settings) as conn:
+        revision_content=conn.execute('SELECT content FROM mf_order_revisions WHERE revision_id=%s',(sealed['revision_id'],)).fetchone()['content']
+        assert revision_content['source_evidence']['draft_rows'][0]['snapshot']['resolution']['selected']['visual']['roughness']=='0.85'
+    calculated=calc(api,order,sealed)
+    assert calculated['completeness']=='complete'
 
 
 def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,settings,admin_user):

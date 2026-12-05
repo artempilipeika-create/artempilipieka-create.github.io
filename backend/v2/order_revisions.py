@@ -1,7 +1,10 @@
 """Immutable content, explicit children, optimistic locks and atomic submit receipts."""
+import json
+from decimal import Decimal
+from functools import partial
 from uuid import uuid4
 from datetime import datetime,timezone
-from psycopg.types.json import Jsonb
+from psycopg.types.json import Jsonb, set_json_loads
 from .calculation_math import plain,hash_value
 from . import catalogue,financial_profiles
 from .events import record_event
@@ -19,7 +22,10 @@ def locked(conn,order_id,expected=None):
     return order
 
 def evidence(conn,order):
-    rows=conn.execute('SELECT * FROM mf_order_draft_rows WHERE order_id=%s ORDER BY draft_row_id',(order['order_id'],)).fetchall()
+    # Keep stored JSON decimals exact when sealing Excel cells and catalogue metadata.
+    with conn.cursor() as cursor:
+        set_json_loads(partial(json.loads,parse_float=Decimal),context=cursor)
+        rows=cursor.execute('SELECT * FROM mf_order_draft_rows WHERE order_id=%s ORDER BY draft_row_id',(order['order_id'],)).fetchall()
     imports=conn.execute('SELECT import_id,file_id,template_revision_id,release_id,selected_sheets,summary FROM mf_import_batches WHERE order_id=%s ORDER BY import_id',(order['order_id'],)).fetchall()
     sources=conn.execute("SELECT file_id,sha256,size_bytes,status FROM mf_files WHERE order_id=%s AND kind='source' ORDER BY file_id",(order['order_id'],)).fetchall()
     return plain({'business_name':order['business_name'],'preparation_mode':order['preparation_mode'],'draft_rows':rows,'imports':imports,'sources':sources})
