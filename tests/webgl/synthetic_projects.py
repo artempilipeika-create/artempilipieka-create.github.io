@@ -7,11 +7,16 @@ class SyntheticProjects:
 
     def route(self,route,path):
         base='/api/v2/3d-projects';req=route.request;method=req.method
-        if path=='/api/v2/3d-estimates/preview' and method=='POST':
+        if path in ('/api/v2/3d-estimates/preview', '/api/v2/3d-estimates/client-preview') and method=='POST':
             from backend.v2.three_d_api import Scene
-            from backend.v2.wardrobe_estimate import calculate
+            from backend.v2.wardrobe_estimate import calculate, customer_totals, project_prices
             payload=Scene.model_validate_json(req.post_data).model_dump(mode='json')
             result=calculate(payload)
+            prices=project_prices(customer_totals(result))
+            if path.endswith('/client-preview'):
+                result={'total':prices['with_hardware'], 'complete':prices['complete']}
+            else:
+                result['project_prices']=prices
         elif path==base and method=='GET':result={'items':list(self.projects.values())}
         elif path==base and method=='POST':
             data=json.loads(req.post_data);pid=str(uuid4())

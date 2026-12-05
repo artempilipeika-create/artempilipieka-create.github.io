@@ -364,7 +364,12 @@ def camera_views(page, projects, pid):
     check_orbit_quality(page)
     assert page.evaluate('MF_PLANNER.scene.controls.enableRotate')
     assert page.evaluate('MF_PLANNER.adapter.items') == items
-    page.locator('#planner-client').click()
+    with page.expect_response('**/api/v2/3d-estimates/client-preview') as customer_price:
+        page.locator('#planner-client').click()
+    assert set(customer_price.value.json()) == {'total', 'complete'}
+    expect(page.locator('#customer-project-price')).to_be_visible()
+    expect(page.locator('#estimate-open')).to_be_hidden()
+    expect(page.locator('#studio-toggle-library')).to_be_visible()
     page.locator('#planner-front').click()
     expect(page.locator('#planner-front')).to_have_attribute('aria-pressed', 'true')
     assert page.evaluate('MF_PLANNER.scene.clientView') == 'front'
