@@ -148,6 +148,48 @@ def test_zoom_200_and_form_labels(page):
 def presentation_enabled(monkeypatch):
     monkeypatch.setenv("MF_PRESENTATION_UI","enabled")
 
+def test_commercial_cut_opens_material_tabs_and_saves_all_details(page,api,settings,admin_user):
+    _,release=publish(api)
+    first=item(api,release,'621 PO')
+    second=item(api,release,'621 PE')
+    email=uuid4().hex+'@example.invalid'
+    user=post(api,'/auth/register',{'email':email,'password':PASSWORD},status=201)
+    with transaction(settings) as conn:
+        conn.execute('UPDATE mf_users SET email_verified_at=now() WHERE user_id=%s',(user['user_id'],))
+    access=api.put('/api/v2/admin/customers/'+user['user_id']+'/access',
+                   json={'constructor':False,'commercial_cut':True,'excel_export':False})
+    assert access.status_code==200,access.text
+    login_ui(page,email)
+    page.get_by_role('link',name='Коммерческий распил',exact=True).click()
+    tabs=page.locator('#manual-rows').get_by_role('tablist',name='Материалы')
+    expect(tabs.get_by_role('tab',name='Материал 1')).to_have_attribute('aria-selected','true')
+    expect(page.get_by_role('button',name='Передать менеджеру',exact=True)).to_have_count(0)
+    with transaction(settings) as conn:
+        assert not conn.execute('SELECT 1 FROM mf_orders WHERE owner_user_id=%s',(user['user_id'],)).fetchone()
+
+    page.get_by_label('Название заказа',exact=True).fill('Пробный распил')
+    for index,board in enumerate([first,second],1):
+        if index==2:
+            page.get_by_role('button',name='+ Добавить материал',exact=True).click()
+            expect(tabs.get_by_role('tab',name='Материал 2')).to_have_attribute('aria-selected','true')
+        page.get_by_label(f'Поиск материала {index}',exact=True).fill(board['article'])
+        page.get_by_role('combobox',name=f'Материал {index}',exact=True).select_option(board['variant_id'])
+        page.get_by_label(f'Текстура материала {index}',exact=True).select_option('none')
+        page.get_by_label(f'Длина {index}',exact=True).fill(str(600+index))
+    page.get_by_label('Ширина 2',exact=True).fill('402')
+    tabs.get_by_role('tab',name='621 PO').click()
+    expect(page.get_by_label('Длина 1',exact=True)).to_have_value('601')
+    expect(page.get_by_label('Длина 2',exact=True)).to_be_hidden()
+    page.get_by_label('Ширина 1',exact=True).fill('401')
+    page.get_by_role('button',name='Сохранить',exact=True).click()
+    expect(page.locator('#message')).to_contain_text('сохранена')
+    page.reload()
+    tabs.get_by_role('tab',name='621 PO').press('ArrowRight')
+    expect(tabs.get_by_role('tab',name='621 PE')).to_have_attribute('aria-selected','true')
+    expect(page.get_by_label('Длина 2',exact=True)).to_have_value('602')
+    expect(page.get_by_label('Ширина 2',exact=True)).to_have_value('402')
+    expect(page.get_by_role('heading',name='Пробный распил')).to_be_visible()
+
 def test_excel_mapping_template_and_bad_rows(page,api,settings,admin_user):
     from tests.stage03.support import xlsx
     o,_,_,email=client_order(api,settings,admin_user,mode='self_prepared')

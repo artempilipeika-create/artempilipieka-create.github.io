@@ -32,10 +32,13 @@ async function importForm(){
  const top=node('div',undefined,'toolbar');top.append(node('h2','Загрузить Excel'),button('Закрыть импорт',()=>panel.remove(),true));panel.append(top);
  panel.append(node('p','Выберите файл. Колонки и материалы подберутся автоматически — перед импортом их можно поправить.','muted'));
  const [fl,file]=field('Файл Excel','file','file');file.accept='.xlsx,.xls';panel.append(fl);
- const area=node('div');panel.append(area);content.append(panel);panel.scrollIntoView({block:'start'});file.focus();
+ const area=node('div');panel.append(area);
+ const details=$('manual-rows');if(editorOrder.commercial_cut&&details)details.before(panel);else content.append(panel);
+ panel.scrollIntoView({block:'start'});file.focus();
  file.onchange=()=>run(async()=>{
   if(!file.files[0])return;
   const payload=await filePayload(file.files[0]);area.replaceChildren(node('p','Читаем Excel…'));
+  await saveCutOrderName();
   const [book,saved]=await Promise.all([api('/imports/workbook','POST',{...payload,order_id:editorOrder.order_id}),api('/import-templates?order_id='+editorOrder.order_id)]);
   const templates=saved.items,detected=book.sheets.map(s=>({...MFEntry.detect(s.rows),sheet:s.name}));
   let activeTemplate=null,controls=new Map(),currentHeaders={},previewVersion=0;
@@ -146,7 +149,7 @@ async function importForm(){
 function renderExcelPreview(preview,result,version,currentVersion){
  const rows=result.rows.filter(r=>['valid','problematic'].includes(r.original.disposition));
  preview.replaceChildren(node('h3','Проверьте деталировку перед импортом'));
- const groups=MFEntry.previewGroups(rows),choices=new Map(),cards=node('div');
+ const groups=MFEntry.previewGroups(rows),choices=new Map(),cards=node('div'),materials=[];
  const qty=rows.reduce((n,r)=>n+(Number.isInteger(MFEntry.num(r.original.values.qty))&&MFEntry.num(r.original.values.qty)>0?MFEntry.num(r.original.values.qty):0),0);
  preview.append(node('p','Материалов: '+groups.length+' · Позиций: '+rows.length+' · Деталей с корректным количеством: '+qty,'import-metrics'),cards);
  groups.forEach((group,groupIndex)=>{
@@ -171,6 +174,7 @@ function renderExcelPreview(preview,result,version,currentVersion){
    choices.set(r.row_id,rowChoice);items.push({r,rowChoice});
   }
   const tableArea=node('div');card.append(tableArea);cards.append(card);
+  materials.push({label:source,panel:card});
   function updateStatus(){status.textContent=state.custom_customer?'Свой материал клиента: '+state.custom_customer.name+'. Будет назначен всем '+group.rows.length+' строкам этой группы.':state.variant_id?(automaticSelection?'✓ Материал найден автоматически. Проверьте вариант и AUTO-кромку перед импортом.':'Материал выбран. Нажатие «Импортировать деталировку» подтвердит его для '+group.rows.length+' строк.'):candidates.length>1?'Есть несколько вариантов толщины или формата. Выберите нужный один раз для всего материала.':'Материал не найден. Найдите его в каталоге или создайте свой материал.';}
   function refreshEdges(){
    const m=state.custom_customer?{...state.custom_customer,family:'customer'}:catalogueMaterials.find(x=>x.variant_id===state.variant_id);
@@ -189,6 +193,9 @@ function renderExcelPreview(preview,result,version,currentVersion){
   }
   picker.onMaterialChange=()=>{automaticSelection=false;defaultEdge=MFEntry.edgeDefault(catalogueMaterials.find(m=>m.variant_id===state.variant_id),catalogueEdges);refreshEdges();};refreshEdges();
  });
+ if(editorOrder.commercial_cut&&materials.length){
+  const switcher=node('div',undefined,'material-switcher');switcher.append(materialTabs('import-material',materials));cards.prepend(switcher);
+ }
  preview.append(node('p','Материал и AUTO-кромка выбираются один раз на группу. При смене AUTO-кромки она сразу применяется ко всем отмеченным кромлением сторонам этого материала; пустые стороны и ручные исключения сохраняются. Строки с ошибками останутся для исправления.','muted'));
  preview.append(button('Импортировать деталировку',async()=>{
   if(version!==currentVersion())throw new Error('Настройки изменились. Повторите проверку деталировки.');

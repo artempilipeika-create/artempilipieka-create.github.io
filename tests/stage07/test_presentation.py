@@ -124,7 +124,7 @@ class Links(HTMLParser):
             if k in d:self.links.append(d[k])
 
 def test_public_links_resolve_to_explicit_routes():
-    known=set(PAGES)|{'/ui/'+s for s in ASSETS}|{'/login','/account','/editor','/constructor.html'}
+    known=set(PAGES)|{'/ui/'+s for s in ASSETS}|{'/login','/account','/editor','/commercial-cut','/constructor.html'}
     destination = quote('Мозырь, ул. Притыцкого, 46, Беларусь')
     directions = 'https://www.google.com/maps/dir/?api=1&destination=' + destination
     for path in set(PAGES.values()):
