@@ -32,12 +32,24 @@ def queue_cut_handoff(conn, settings, order, revision, calculation, actor):
         render(order,revision,calculation)
     except (ValueError,ArithmeticError):
         error(422,'CUT_EXPORT_DETAILS_INVALID')
-    conn.execute('''INSERT INTO mf_constructor_order_handoffs
+    queued=conn.execute('''INSERT INTO mf_constructor_order_handoffs
         (order_id, project_name, kind, catalogue_release_id, revision_id, calculation_id,
          sender_id, sender_email, sender_name, sender_company, submitted_at, status)
         SELECT %s,%s,'commercial_cut',%s,%s,%s,u.user_id,u.email,u.display_name,u.company_name,now(),'pending'
-        FROM mf_users u WHERE u.user_id=%s''',
-        (order['order_id'],order['business_name'],revision['catalogue_release_id'],revision['revision_id'],calculation['calculation_id'],actor))
+        FROM mf_users u WHERE u.user_id=%s
+        ON CONFLICT (order_id) DO UPDATE SET project_name=excluded.project_name,
+            catalogue_release_id=excluded.catalogue_release_id, revision_id=excluded.revision_id,
+            calculation_id=excluded.calculation_id, sender_id=excluded.sender_id, sender_email=excluded.sender_email,
+            sender_name=excluded.sender_name, sender_company=excluded.sender_company, submitted_at=excluded.submitted_at,
+            status='pending', next_attempt_at=now(), file_id=NULL, telegram_message_id=NULL, delivery_error=NULL
+        WHERE %s AND mf_constructor_order_handoffs.kind='commercial_cut'
+                AND mf_constructor_order_handoffs.status='returned'
+        RETURNING order_id''',
+        (order['order_id'],order['business_name'],revision['catalogue_release_id'],revision['revision_id'],
+         calculation['calculation_id'],actor,bool(order.get('cut_return_reason')))).fetchone()
+    if not queued: error(409,'CUT_REVIEW_UNAVAILABLE')
+    if order.get('cut_return_reason'):
+        conn.execute('UPDATE mf_orders SET cut_return_reason=NULL WHERE order_id=%s',(order['order_id'],))
     record_event(conn,settings,actor=actor,action='commercial_cut.order.queued',object_type='order',
                  object_id=order['order_id'],reason='Saved cutting order queued for private delivery')
 

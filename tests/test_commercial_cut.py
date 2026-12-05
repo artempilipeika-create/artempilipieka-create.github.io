@@ -3,6 +3,7 @@ from io import BytesIO
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
+from pypdf import PdfReader
 
 from backend.v2.commercial_dimensions import material_area
 from backend.v2.constructor_dispatch import dispatch_one
@@ -51,6 +52,30 @@ def test_imported_cut_seals_existing_catalogue_decimals_as_exact_evidence(api,se
         assert revision_content['source_evidence']['draft_rows'][0]['snapshot']['resolution']['selected']['visual']['roughness']=='0.85'
     calculated=calc(api,order,sealed)
     assert calculated['completeness']=='complete'
+
+
+def test_current_draft_price_pdf_and_board_colour_match_the_cut_file(api,settings,admin_user):
+    _,release=publish(api);board=item(api,release,'621 PE')
+    order=post(api,'/orders',{'business_name':'Проверка кромки','preparation_mode':'self_prepared','commercial_cut':True},status=201)
+    configure(api,order,release,board)
+    detail=request_detail(board,length='602.5',size_basis='blank',packaging=False,edges={
+        'L1':{'selection_mode':'auto'},'W1':{'selection_mode':'manual'}})
+    preview=post(api,'/commercial-cut/estimate',{'order_id':order['order_id'],'catalogue_release_id':release,'details':[detail]})
+    assert preview['total'] is not None,preview['reasons']
+    assert api.get('/api/v2/orders/'+order['order_id']+'/revisions').json()['items']==[]
+    sealed=revision(api,order,release,[detail]);calculated=calc(api,order,sealed)
+    assert calculated['total']==preview['total']
+    doc=post(api,'/calculations/'+calculated['calculation_id']+'/documents/preliminary',{},status=201)
+    pdf=api.get('/api/v2/documents/'+doc['file_id'])
+    assert pdf.status_code==200
+    txt=' '.join(page.extract_text() for page in PdfReader(BytesIO(pdf.content)).pages)
+    assert 'В цвет плиты' in txt and '602.5 × 400' in txt and preview['total'] in txt
+    native=api.get('/api/v2/calculations/'+calculated['calculation_id']+'/commercial-cut.oblx')
+    part=ET.fromstring(native.content).find('./Materials/Material/Details/Detail')
+    assert part.findtext('TopEdge_L1/Name')=='В цвет плиты · 621 PE'
+    assert not part.findtext('TopEdge_L1/Code') and part.findtext('TopEdge_L1/Thickness')=='1'
+    assert not part.findtext('LeftEdge_W1/Name')
+    assert part.findtext('WithoutButLength')=='602.5' and part.findtext('Width')=='401'
 
 
 def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,settings,admin_user):
@@ -105,7 +130,7 @@ def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,
     assert sent.status_code==200,sent.text
     assert sent.json()['commercial_cut_handoff']=='pending'
     queued=api.get(account).json()
-    assert queued['number']==preview['order_number'] and queued['status_label']=='Заявка на распил отправлена' and not queued['can_submit']
+    assert queued['number']==preview['order_number'] and queued['status_label']=='Ожидает принятия' and not queued['can_submit']
     assert any(step['label']==queued['status_label'] for step in api.get(account+'/timeline').json()['items'])
     assert submit(api,o,r,c,key=key).json()==sent.json()
     assert dispatch_one(settings)
@@ -138,6 +163,21 @@ def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,
     archive=api.get(archived,params={'kind':'commercial_cut'}).json()['items']
     assert len(archive)==1 and archive[0]['status']=='sent' and archive[0]['telegram_message_id']==101
     assert api.get(archived+'/'+o['order_id']+'/file').content==data
+    review='/api/v2/admin/commercial-cut/'+o['order_id']
+    for _ in range(2):
+        assert api.post(review+'/accept').content==data
+    login(api,email)
+    assert api.get(account).json()['status_label']=='Принято в работу'
+    assert api.post(review+'/accept').status_code==403
+    login(api,admin_user['email'])
+    assert api.post(review+'/return',json={'reason':'Поправьте ширину полки'}).status_code==200
+    login(api,email)
+    returned=api.get(account).json()
+    assert returned['status_label']=='Возвращена на доработку' and returned['problem_message']=='Поправьте ширину полки'
+    corrected=revision(api,o,release,[request_detail(board,length='620',size_basis='blank')],
+                       version=returned['optimistic_lock_version'],parent=r['revision_id'])
+    assert submit(api,o,corrected,calc(api,o,corrected)).status_code==200
+    assert api.get(account).json()['status_label']=='Ожидает принятия'
     with transaction(settings) as conn:
         assert conn.execute('SELECT count(*) n FROM mf_production_jobs WHERE order_id=%s',
                             (o['order_id'],)).fetchone()['n']==0

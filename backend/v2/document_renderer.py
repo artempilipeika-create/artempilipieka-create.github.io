@@ -13,7 +13,7 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,KeepTogether,KeepInFrame
 from .document_projection import UNITS
 
-VERSION='mf-preliminary-a4-onepage-v6-cut'
+VERSION='mf-preliminary-a4-v7-cut'
 RENDERER='reportlab-4.4.9-mf-v2'
 FONTS={'DejaVuSans.ttf':'ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280',
  'DejaVuSans-Bold.ttf':'5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895'}
@@ -22,13 +22,15 @@ FOREST=colors.HexColor('#153d2d');INK=colors.HexColor('#20382c');MUTED=colors.He
 PAGE=landscape(A4)
 WIDTH=PAGE[0]-16*mm
 HEIGHT=PAGE[1]-20*mm
+MAX_BYTES=3_000_000
 
 def n(value):
     return 'Уточняется' if value is None else str(value)
 
 def validate(data):
-    if len(json.dumps(data,ensure_ascii=False).encode())>500_000: raise ValueError('Document size limit')
-    if sum(len(data[k]) for k in ('materials','edges','services'))>500: raise ValueError('Document row limit')
+    cut=data.get('commercial_cut',False)
+    if len(json.dumps(data,ensure_ascii=False).encode())>(MAX_BYTES if cut else 500_000): raise ValueError('Document size limit')
+    if not cut and sum(len(data[k]) for k in ('materials','edges','services'))>500: raise ValueError('Document row limit')
     def walk(v):
         if isinstance(v,str) and (len(v)>2000 or any(ord(c)<32 and c not in '\n\t' for c in v)): raise ValueError('Document text limit')
         if isinstance(v,dict):
@@ -40,6 +42,7 @@ def validate(data):
 
 def render(data, template_version=VERSION):
     validate(data)
+    cut=data.get('commercial_cut',False)
     root=Path(__file__).parent/'document_assets'
     for file,expected in FONTS.items():
         path=root/file
@@ -47,8 +50,8 @@ def render(data, template_version=VERSION):
         pdfmetrics.registerFont(TTFont('MF-Bold' if 'Bold' in file else 'MF',str(path)))
     pdfmetrics.registerFontFamily('MF',normal='MF',bold='MF-Bold',italic='MF',boldItalic='MF-Bold')
     font=pdfmetrics.getFont('MF').face.charToGlyph
-    for c in json.dumps(data,ensure_ascii=False):
-        if ord(c)>=32 and ord(c) not in font: raise ValueError('Unsupported glyph')
+    if not cut and any(ord(c)>=32 and ord(c) not in font for c in json.dumps(data,ensure_ascii=False)):
+        raise ValueError('Unsupported glyph')
     styles={
       'body':ParagraphStyle('body',fontName='MF',fontSize=7.2,leading=8.6,textColor=INK,spaceAfter=1,splitLongWords=True),
       'small':ParagraphStyle('small',fontName='MF',fontSize=6.1,leading=7.2,textColor=MUTED,spaceAfter=.8),
@@ -58,7 +61,10 @@ def render(data, template_version=VERSION):
       'amount':ParagraphStyle('amount',fontName='MF-Bold',fontSize=17,leading=18.5,textColor=FOREST,spaceAfter=1),
       'tablehead':ParagraphStyle('tablehead',fontName='MF-Bold',fontSize=6.4,leading=7.4,textColor=FOREST),
     }
-    def p(text,style='body'): return Paragraph(escape(str(text)).replace('\n','<br/>'),styles[style])
+    def p(text,style='body'):
+        text=str(text)
+        if cut: text=''.join(c if ord(c)<32 or ord(c) in font else '�' for c in text)
+        return Paragraph(escape(text).replace('\n','<br/>'),styles[style])
     def short(value,limit=72):
         value=str(value or '').strip()
         return value if len(value)<=limit else value[:limit-1].rstrip()+'…'
@@ -82,6 +88,7 @@ def render(data, template_version=VERSION):
       ('TOPPADDING',(0,0),(-1,-1),1.2),('BOTTOMPADDING',(0,0),(-1,-1),1.2)
     ]))
     story=[header]
+    detail_table=None
     if data['synthetic']: story.append(p('Тестовый пример: условные цены, не коммерческое предложение.','small'))
     if data.get('details'):
         rows=[]
@@ -104,8 +111,11 @@ def render(data, template_version=VERSION):
                 b=d['glue_backing'];back=' · '.join(v for v in (str(b.get('article') or ''),short(b.get('name'),48)) if v)
                 info.append(p('Подклейка: '+(back or 'материал уточняется'),'small'))
             if d['comments']: info.append(p(d['comments'],'small'))
-            rows.append([info,p(n(d['length'])+' × '+n(d['width'])),p(n(d['qty'])),p(thickness,'small'),p('\n'.join(edge_lines),'small')])
-        story.append(table(['Деталь / материал','Д × Ш, мм','Кол-во','Толщина','Кромка по сторонам'],rows,[.35,.13,.07,.12,.33],'Деталировка'))
+            sizes=n(d['length'])+' × '+n(d['width'])
+            if cut: sizes+='\n'+('Заготовка' if d.get('size_basis')=='blank' else 'С кромкой')
+            rows.append([info,p(sizes),p(n(d['qty'])),p(thickness,'small'),p('\n'.join(edge_lines),'small')])
+        detail_table=table(['Деталь / материал','Д × Ш, мм','Кол-во','Толщина','Кромка по сторонам'],rows,[.35,.13,.07,.12,.33],'Деталировка')
+        if not cut: story.append(detail_table)
     if data['materials']:
         rows=[]
         for m in data['materials']:
@@ -148,17 +158,17 @@ def render(data, template_version=VERSION):
         for text in data['unresolved']: story.append(p(text,'small'))
         story.append(p('Указанные суммы включают только рассчитанные позиции.','small'))
     story.extend([Spacer(1,3),p(data['disclaimer'],'small')])
+    if cut and detail_table: story.extend([Spacer(1,6),detail_table])
     def footer(canvas,doc):
-        if doc.page>1: raise ValueError('One-page preliminary document overflow')
+        if not cut and doc.page>1: raise ValueError('One-page preliminary document overflow')
         canvas.saveState();canvas.setFillColor(FOREST);canvas.rect(0,PAGE[1]-4*mm,PAGE[0],4*mm,fill=1,stroke=0)
         canvas.setFont('MF',6.5);canvas.setFillColor(MUTED)
         canvas.drawString(8*mm,5*mm,'Martin Forest · Заказ '+data['order_number'])
-        canvas.drawRightString(PAGE[0]-8*mm,5*mm,'Предварительный расчёт · 1 лист')
+        canvas.drawRightString(PAGE[0]-8*mm,5*mm,'Предварительный расчёт · '+(str(doc.page) if cut else '1 лист'))
         canvas.restoreState()
-    fitted=KeepInFrame(WIDTH,HEIGHT,story,mode='shrink')
     buf=BytesIO();doc=SimpleDocTemplate(buf,pagesize=PAGE,leftMargin=8*mm,rightMargin=8*mm,topMargin=8*mm,bottomMargin=8*mm,
         title=data['title'],author='Martin Forest',subject='Предварительный расчёт · '+template_version)
-    doc.build([fitted],onFirstPage=footer,onLaterPages=footer,canvasmaker=lambda *a,**kw:Canvas(*a,**{**kw,'invariant':1,'pageCompression':1}))
+    doc.build(story if cut else [KeepInFrame(WIDTH,HEIGHT,story,mode='shrink')],onFirstPage=footer,onLaterPages=footer,canvasmaker=lambda *a,**kw:Canvas(*a,**{**kw,'invariant':1,'pageCompression':1}))
     return buf.getvalue()
 
 
@@ -175,4 +185,4 @@ if __name__=='__main__':
     resource.setrlimit(resource.RLIMIT_AS,(512*1024*1024,512*1024*1024))
     resource.setrlimit(resource.RLIMIT_CPU,(20,20))
     resource.setrlimit(resource.RLIMIT_NOFILE,(32,32))
-    data=json.loads(sys.stdin.buffer.read(500_001));sys.stdout.buffer.write(render(data['view'],data['template']))
+    data=json.loads(sys.stdin.buffer.read(MAX_BYTES+512));sys.stdout.buffer.write(render(data['view'],data['template']))

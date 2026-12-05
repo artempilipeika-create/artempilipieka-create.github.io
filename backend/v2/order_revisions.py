@@ -6,6 +6,7 @@ from uuid import uuid4
 from datetime import datetime,timezone
 from psycopg.types.json import Jsonb, set_json_loads
 from .calculation_math import plain,hash_value
+from .commercial_dimensions import colour_edge
 from . import catalogue,financial_profiles
 from .events import record_event
 from .security import error
@@ -66,6 +67,20 @@ def normalize(conn,release,detail,*,commercial=False):
     else: d['glue_backing']=None
     d['edges']={s:{'edge':released(conn,release,e['edge_id'],'edge'),'supply_source':e['supply_source'],'state':'confirmed',
                    'selection_mode':e['selection_mode']} for s,e in d['edges'].items()}
+    if commercial and d['material']:
+        material=d['material']
+        thickness=Decimal(36) if d['route']=='glued_18_18' else Decimal(str(material['thickness']))
+        automatic=[e for e in d['edges'].values() if e['selection_mode']=='auto'
+                   and (not e['edge'] or Decimal(str(e['edge']['width']))<thickness)]
+        if automatic:
+            mapped=conn.execute('''SELECT m.edge_id FROM mf_material_edge_mappings m
+                JOIN mf_catalogue_items e ON e.item_id=m.edge_id AND e.release_id=%s AND e.kind='edge'
+                WHERE m.variant_id=%s AND (e.snapshot->>'width')::numeric >= %s
+                ORDER BY m.version DESC LIMIT 1''',(release,variant,thickness)).fetchone() if variant else None
+            edge=(released(conn,release,mapped['edge_id'],'edge') if mapped
+                  else colour_edge(material,d['route'],release,key))
+            for assignment in automatic:
+                assignment['edge']=edge
     return d
 
 def from_raw(conn,release,row):

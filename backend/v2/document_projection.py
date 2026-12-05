@@ -80,6 +80,7 @@ def project(calculation, *, number, name, customer, revision_number, date):
             'unresolved_edges':[s for s,e in d.get('edges',{}).items() if e.get('state')=='unresolved']})
     complete=r['completeness']=='complete'
     return plain({'title':TITLE,'order_number':number,'order_name':name,'customer':customer or 'Клиент',
+      **({'commercial_cut':True} if inputs['revision'].get('commercial_cut') else {}),
       'revision_number':revision_number,'date':str(date)[:10],'state':r['completeness'],
       'status_label':'Предварительный расчёт подготовлен' if complete else 'Требует уточнения стоимости',
       'synthetic':r.get('synthetic',False),'materials':materials,'edges':edges,'services':services,'details':details,

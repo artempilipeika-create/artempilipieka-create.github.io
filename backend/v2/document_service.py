@@ -1,6 +1,7 @@
 """Immutable private documents. Serialized generation, fresh authorization, SHA-verified bytes."""
 from datetime import datetime,timezone
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 import re,subprocess
 from psycopg.types.json import Jsonb
 from fastapi import Response
@@ -58,7 +59,8 @@ def generate(settings,request,calculation_id):
         template=conn.execute('SELECT * FROM mf_document_templates WHERE template_version=%s',(renderer.VERSION,)).fetchone()
         if template['asset_sha256']!=template_hash or template['renderer_version']!=renderer.RENDERER: error(409,'DOCUMENT_TEMPLATE_VERSION_REQUIRED')
         view=presentation(conn,c)
-        view['date']=datetime.now(timezone.utc).date().isoformat()
+        zone=ZoneInfo('Europe/Minsk') if view.get('commercial_cut') else timezone.utc
+        view['date']=datetime.now(zone).date().isoformat()
         try: data=renderer.bounded_render(view)
         except (ValueError,TimeoutError,subprocess.TimeoutExpired): error(422,'DOCUMENT_RENDER_LIMIT')
         number=conn.execute('SELECT count(*) n FROM mf_documents WHERE calculation_id=%s',(calculation_id,)).fetchone()['n']+1

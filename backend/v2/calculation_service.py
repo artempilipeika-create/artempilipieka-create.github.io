@@ -10,24 +10,31 @@ from .events import record_event
 from .security import error
 
 
-def create(conn,settings,actor,order_id,revision_id,parent=None,reason='Explicit preliminary calculation'):
-    order=revisions.locked(conn,order_id);revision=revisions.get(conn,order_id,revision_id)
-    if revision['schema_version']!=4: error(409,'STAGE4_REVISION_REQUIRED')
-    defaults=revisions.context(conn,order_id) or fp.current(conn)
-    profile=fp.get(conn,'production',revision['production_profile_id']);tariff=fp.get(conn,'tariff',defaults['tariff_book_id'])
+def calculation_inputs(conn,order,content,release,profile_id=None):
+    defaults=revisions.context(conn,order['order_id']) or fp.current(conn)
+    profile=fp.get(conn,'production',profile_id or defaults['production_profile_id'])
+    tariff=fp.get(conn,'tariff',defaults['tariff_book_id'])
     at=datetime.now(timezone.utc)
-    price,prices=published_prices(conn,defaults,revision['catalogue_release_id'],at)
+    price,prices=published_prices(conn,defaults,release,at)
     discount,discount_origin=fp.discount_for(conn,order,defaults['discount_profile_id'])
     tariff_entries=conn.execute('SELECT * FROM mf_tariff_entries WHERE book_id=%s ORDER BY operation',(tariff['book_id'],)).fetchall()
     tariffs={r['operation']:r for r in tariff_entries} if fp.effective(tariff,at) else {}
     discounts={k:discount[k] for k in CATEGORIES} if discount else None
-    if revision['content'].get('commercial_cut'):
-        discounts=estimate_terms(revision['content'],prices,tariffs,discounts)
-    if parent and not conn.execute('SELECT 1 FROM mf_calculations WHERE calculation_id=%s AND revision_id=%s AND order_id=%s',(parent,revision_id,order_id)).fetchone(): error(409,'RECALCULATION_PARENT_MISMATCH')
-    inputs=plain({'revision_id':revision_id,'revision_hash':revision['content_hash'],'revision':revision['content'],
+    if content.get('commercial_cut'):
+        discounts=estimate_terms(content,prices,tariffs,discounts)
+    return {'revision':content,
        'production_profile':profile,'tariff_book':tariff,'price_book':price,'discount_profile':discount,'discount_origin':discount_origin,
        'tariffs':tariffs,'prices':prices,'discount':discounts,
-       'effective_at':at,'engine_version':VERSION})
+       'effective_at':at,'engine_version':VERSION}
+
+
+def create(conn,settings,actor,order_id,revision_id,parent=None,reason='Explicit preliminary calculation'):
+    order=revisions.locked(conn,order_id);revision=revisions.get(conn,order_id,revision_id)
+    if revision['schema_version']!=4: error(409,'STAGE4_REVISION_REQUIRED')
+    if parent and not conn.execute('SELECT 1 FROM mf_calculations WHERE calculation_id=%s AND revision_id=%s AND order_id=%s',(parent,revision_id,order_id)).fetchone(): error(409,'RECALCULATION_PARENT_MISMATCH')
+    raw=calculation_inputs(conn,order,revision['content'],revision['catalogue_release_id'],revision['production_profile_id'])
+    profile,tariff,price,discount,discount_origin,at=(raw[k] for k in ('production_profile','tariff_book','price_book','discount_profile','discount_origin','effective_at'))
+    inputs=plain({**raw,'revision_id':revision_id,'revision_hash':revision['content_hash']})
     result=calculate(inputs);ident=uuid4()
     result.update(calculation_id=str(ident),order_id=order_id,revision_id=str(revision_id),parent_calculation_id=plain(parent),
         catalogue_release_id=plain(revision['catalogue_release_id']),production_profile_id=plain(profile['profile_id']),

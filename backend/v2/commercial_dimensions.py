@@ -1,7 +1,18 @@
 """One definition of panel dimensions for the cut estimate and both file exports."""
 from decimal import Decimal
+from uuid import NAMESPACE_URL, uuid5
 
 from .calculation_math import dec, plain
+
+
+def colour_edge(material, route, release, customer_key):
+    thickness = Decimal(36) if route == 'glued_18_18' else dec(material['thickness'])
+    width, tape = (22, '1') if thickness <= 18 else (max(42, thickness + 4), '1.8')
+    key = material.get('variant_id') or f'customer:{customer_key}'
+    label = material.get('article') or material['name']
+    return plain({'edge_id': uuid5(NAMESPACE_URL, f'martinforest.by/cutting/colour/{key}/{width}/{tape}'),
+                  'name': f'В цвет плиты · {label[:180]}', 'article': '', 'width': width, 'thickness': tape,
+                  'catalogue_release': release, 'board_colour': True})
 
 
 def dimensions(detail):

@@ -105,11 +105,11 @@ const MFEntry=(()=>{
  // The visible default uses the narrowest fitting width, then thickness nearest 1 mm.
  // Other sizes remain selectable; AUTO never changes a manually assigned side.
  function edgeDefault(material,edges){return edgeCandidates(material,edges)[0]?.edge_id||null;}
- function autoEdge(previous,edgeId){
+ function autoEdge(previous,edgeId,allowColour=false){
   if(previous?.selection_mode==='manual'||previous?.edge_id&&previous.selection_mode!=='auto')return previous;
-  return {edge_id:edgeId||null,supply_source:'company',selection_mode:'auto',unresolved:!edgeId};
+  return {edge_id:edgeId||null,supply_source:'company',selection_mode:'auto',unresolved:!edgeId&&!allowColour};
  }
- function applyGroupEdgeSelection(rows,previousDefault,edgeId){
+ function applyGroupEdgeSelection(rows,previousDefault,edgeId,allowColour=false){
   let changed=0,protectedSides=0;
   for(const row of rows)for(const side of ['L1','L2','W1','W2']){
    const current=row.edges?.[side];
@@ -117,7 +117,7 @@ const MFEntry=(()=>{
    if(!marked)continue;
    const manualException=current.selection_mode==='manual'&&!current.unresolved;
    if(manualException){protectedSides++;continue;}
-   row.edges[side]={...current,edge_id:edgeId||null,supply_source:current.supply_source||'company',selection_mode:'auto',unresolved:!edgeId};changed++;
+   row.edges[side]={...autoEdge(null,edgeId,allowColour),supply_source:current.supply_source||'company'};changed++;
   }
   return {changed,protectedSides};
  }

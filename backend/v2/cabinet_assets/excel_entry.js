@@ -9,8 +9,12 @@ async function downloadExcel(url){
   throw new Error(workspaceErrors[reason]||'Не удалось скачать деталировку Excel.');
  }
  const filename=response.headers.get('Content-Disposition')?.match(/filename=(MF-\d+\.xlsx)$/i)?.[1];
- const href=URL.createObjectURL(await response.blob()),file=link('Скачать деталировку',href);
- file.download=filename||'Деталировка.xlsx';document.body.append(file);file.click();file.remove();
+ await downloadCutFile(response,filename||'Деталировка.xlsx');
+}
+
+async function downloadCutFile(response,filename){
+ const href=URL.createObjectURL(await response.blob()),file=link('Скачать файл',href);
+ file.download=filename;document.body.append(file);file.click();file.remove();
  setTimeout(()=>URL.revokeObjectURL(href),30000);
 }
 
@@ -28,7 +32,7 @@ function workshopDefinition(sheet){
 
 function pastedEdge(mark,material,defaultEdge){
  if(!mark||/^(?:0|нет|no|n|[-—])$/i.test(mark))return {};
- if(/^(?:[xхyу+1]|да|true|yes)$/i.test(mark))return MFEntry.autoEdge(null,defaultEdge);
+ if(/^(?:[xхyу+1]|да|true|yes)$/i.test(mark))return MFEntry.autoEdge(null,defaultEdge,!!material);
  const article=MFEntry.key(mark),matches=article?catalogueEdges.filter(edge=>MFEntry.key(edge.article)===article&&MFEntry.compatible(material,edge)):[];
  return matches.length===1?{edge_id:matches[0].edge_id,supply_source:'company',selection_mode:'manual'}:
   {edge_id:null,supply_source:'company',selection_mode:'manual',unresolved:true,pastedMark:mark};
@@ -82,8 +86,12 @@ async function importForm(){
  $('import-panel')?.remove();
  const panel=node('section',undefined,'panel excel-entry');panel.id='import-panel';
  const top=node('div',undefined,'toolbar');top.append(node('h2','Загрузить Excel'),button('Закрыть импорт',()=>panel.remove(),true));panel.append(top);
- panel.append(node('p','Выберите файл. Колонки и материалы подберутся автоматически — перед импортом их можно поправить.','muted'));
+ panel.append(node('p',editorOrder.commercial_cut?'Распознанные строки появятся в деталировке. Там можно поправить размеры, материал и кромку.':'Выберите файл. Колонки и материалы подберутся автоматически — перед импортом их можно поправить.','muted'));
  const [fl,file]=field('Файл Excel','file','file');file.accept='.xlsx,.xls';panel.append(fl);
+ const manualLayout=node('input');manualLayout.type='checkbox';
+ if(editorOrder.commercial_cut){
+  const label=node('label','Выбрать колонки вручную','check-label');label.prepend(manualLayout);panel.append(label);
+ }
  const area=node('div');panel.append(area);
  const details=$('manual-rows');if(editorOrder.commercial_cut&&details)details.before(panel);else content.append(panel);
  panel.scrollIntoView({block:'start'});file.focus();
@@ -113,9 +121,10 @@ async function importForm(){
   const status=node('p',undefined,'notice'),settings=node('div',undefined,'grid');settings.append(sl,tl);
   if(editorOrder.commercial_cut)settings.append(bl,xl);
   const advanced=node('details');advanced.append(node('summary','Строки Excel, единицы и шаблон'),hsl,hl,dl,ul,el,il,saveLabel,nl);
-  const check=button('Проверить деталировку',checkPreview);area.replaceChildren(settings,status,grid,advanced,rawPreview,check,preview);
+  const cut=editorOrder.commercial_cut;
+  const check=button(cut?'Добавить в деталировку':'Проверить деталировку',checkPreview);area.replaceChildren(settings,status,grid,advanced,rawPreview,check,preview);
   function currentSheet(){return book.sheets.find(s=>s.name===sheet.value);}
-  function invalidate(){previewVersion++;preview.replaceChildren(node('p','Настройки изменены. Нажмите «Проверить деталировку».','notice'));}
+  function invalidate(){previewVersion++;preview.replaceChildren(node('p',cut?'Проверьте назначение колонок и добавьте строки.':'Настройки изменены. Нажмите «Проверить деталировку».','notice'));}
   function mapping(){return Object.fromEntries([...controls].filter(([,s])=>s.value).map(([f,s])=>[f,s.value]));}
   function drawMapping(definition=null){
    grid.replaceChildren();controls=new Map();
@@ -160,7 +169,7 @@ async function importForm(){
    else{
     basis.value='finished';texture.value='';saveTemplate.checked=true;
     headerStart.value=detection.start;header.value=detection.end;dataStart.value=detection.end+1;inherit.value=detection.blocks&&!detection.mapping.material&&!detection.mapping.article?'blocks':'none';
-    status.textContent=detection.inferred.length?'Размеры предложены по числовым колонкам без заголовков. Проверьте «Длина» и «Ширина».':'Колонки определены автоматически. Проверьте назначения и нажмите «Проверить деталировку».';
+    status.textContent=detection.inferred.length?'Размеры предложены по числовым колонкам без заголовков. Проверьте «Длина» и «Ширина».':cut?'Колонки определены автоматически.':'Колонки определены автоматически. Проверьте назначения и нажмите «Проверить деталировку».';
    }
    drawMapping(activeTemplate?.definition);invalidate();
   }
@@ -177,7 +186,7 @@ async function importForm(){
    const map=mapping(),cols=Object.values(map);
    if(new Set(cols).size!==cols.length)throw new Error('Одна колонка назначена нескольким полям. Проверьте сопоставление.');
    for(const f of ['length','width','qty'])if(!map[f])throw new Error('Выберите колонку «'+importLabels[f]+'».');
-   if(!map.material&&!map.article&&inherit.value!=='blocks')throw new Error('Выберите колонку материала или режим «Отдельной строкой над блоком деталей».');
+   if(!cut&&!map.material&&!map.article&&inherit.value!=='blocks')throw new Error('Выберите колонку материала или режим «Отдельной строкой над блоком деталей».');
    const start=Number(headerStart.value),end=Number(header.value),first=Number(dataStart.value);
    if(!Number.isInteger(start)||!Number.isInteger(end)||start<1||end<start||end-start>2||end>100||!Number.isInteger(first)||first<=end)throw new Error('Проверьте строки заголовка и первую строку деталей.');
    const inherited=inherit.value==='none'?(activeTemplate?.definition.inheritance?.header_marker?{...activeTemplate.definition.inheritance}:{enabled:false,blank_resets:true}):{enabled:true,confirmed:true,blank_resets:true,...(inherit.value==='blocks'?{material_blocks:true}:{fill_down:true})};
@@ -190,12 +199,45 @@ async function importForm(){
    const saved=same?activeTemplate:await api(activeTemplate?'/import-templates/'+activeTemplate.template_id+'/revisions':'/import-templates','POST',{name:name.value.trim()||'Мой Excel',order_id:editorOrder.order_id,definition,status:saveTemplate.checked?'active':'draft'});
    if(!same){activeTemplate={...saved,name:name.value.trim()||'Мой Excel',definition,status:saveTemplate.checked?'active':'draft'};if(saveTemplate.checked){templates.unshift(activeTemplate);const o=node('option',activeTemplate.name+' · версия '+saved.version);o.value=saved.template_revision_id;template.prepend(o);template.value=o.value;}}
    const result=await api('/imports/preview','POST',{...payload,order_id:editorOrder.order_id,template_revision_id:saved.template_revision_id,selected_sheets:[sheet.value],catalogue_release:catalogueRelease});
+   if(cut){await applyCutImport(result);return;}
    const version=++previewVersion;
    renderExcelPreview(preview,result,version,()=>previewVersion);
   }
   selectSheet();
-  if(['length','width','qty'].every(k=>controls.get(k).value)&&(controls.get('material').value||controls.get('article').value||inherit.value==='blocks'))await checkPreview();
+  const mapped=['length','width','qty'].every(k=>controls.get(k).value);
+  const ready=cut?(template.value==='workshop'||activeTemplate||!MFEntry.detect(currentSheet().rows).inferred.length):
+   controls.get('material').value||controls.get('article').value||inherit.value==='blocks';
+  if(mapped&&ready&&!manualLayout.checked)await checkPreview();
  });
+}
+
+async function applyCutImport(result){
+ const rows=result.rows.filter(r=>['valid','problematic'].includes(r.original.disposition));
+ if(!rows.length)throw new Error('На листе нет деталей. Проверьте первую строку деталей.');
+ const existing=manualRows.filter(r=>r.variant_id||r.custom_customer||hasDetailInput(r));
+ if(existing.length+rows.length>1000)throw new Error('В заказе может быть до 1 000 позиций. Разделите файл на несколько заявок.');
+ const choices={};
+ for(const row of rows){
+  const values=row.original.values;
+  const inferred=row.resolution?.selected?null:MFEntry.exactMaterial(catalogueMaterials,values.article,values.material,values);
+  const edges={};
+  for(const side of sideNames){
+   const edge=row.original.edges[side];
+   if(edge.conflict||edge.raw_sku==null)continue;
+   const matches=catalogueEdges.filter(e=>MFEntry.key(e.article)===MFEntry.key(edge.raw_sku));
+   if(matches.length===1)edges[side]={edge_id:matches[0].edge_id,selection_mode:'manual'};
+  }
+  if(inferred||Object.keys(edges).length)choices[row.row_id]={variant_id:inferred?.variant_id||null,edges};
+ }
+ const fresh=await api('/orders/'+editorOrder.order_id);
+ await api('/imports/'+result.import_id+'/confirm','POST',{mode:'add',choices},{'If-Match':String(fresh.optimistic_lock_version)});
+ const draft=await api('/orders/'+editorOrder.order_id+'/draft/rows');editorOrder.optimistic_lock_version=draft.optimistic_lock_version;
+ const order=new Map(rows.map((r,i)=>[r.row_id,i]));
+ const added=draft.rows.filter(d=>order.has(d.source_row_id)&&!d.excluded_reason).sort((a,b)=>order.get(a.source_row_id)-order.get(b.source_row_id)).map(fromImported);
+ const known=new Set(existing.flatMap(r=>[r.draft_row_id,r.glue_backing?.draft_row_id]).filter(Boolean));
+ manualRows=MFEntry.recognizeGlueRows([...existing,...added.filter(r=>!known.has(r.draft_row_id))],catalogueMaterials);
+ dirty=true;activeMaterialDetail=added[0]?.detail_id;checkingCutRows=true;
+ await editorView();message('Добавлено строк из Excel — '+added.length+'.');
 }
 
 function renderExcelPreview(preview,result,version,currentVersion){

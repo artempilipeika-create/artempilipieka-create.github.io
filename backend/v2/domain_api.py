@@ -83,7 +83,8 @@ def projection(conn,user,order):
     if roles & {'client','manager','admin'}:
         result.update({key:order[key] for key in ('business_name','preparation_mode','active_revision_id')})
         if order.get('commercial_cut'):
-            result.update(commercial_cut=True,number=order['display_number'])
+            result.update(commercial_cut=True,number=order['display_number'],cut_taken_at=order.get('cut_taken_at'),
+                          cut_return_reason=order.get('cut_return_reason'))
     if roles == {'production'}:
         result['projection'] = 'production'
         result['revision_id'] = order['active_revision_id']

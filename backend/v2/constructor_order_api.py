@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response
 
 from . import order_revisions
-from .calculation_models import ConstructorSubmit
+from .calculation_models import ConstructorSubmit, ReasonRequest
 from .constructor_access import require_commercial_cut, require_design
 from .constructor_telegram import configured_destination
 from .db import transaction
@@ -93,7 +93,8 @@ def router(settings):
             archive_access(conn, request)
             rows = conn.execute('''SELECT h.order_id, h.project_name, h.project_version, h.sender_id, h.kind,
                 h.sender_email, h.sender_name, h.sender_company, h.submitted_at, h.status, h.delivery_error,
-                h.hardware_supply, h.hardware_note, h.telegram_message_id, o.display_number, f.original_name AS filename
+                h.hardware_supply, h.hardware_note, h.telegram_message_id, o.display_number,
+                o.workflow_status, o.cut_taken_at, o.cut_return_reason, f.original_name AS filename
                 FROM mf_constructor_order_handoffs h JOIN mf_orders o USING(order_id)
                 LEFT JOIN mf_files f ON f.file_id=h.file_id AND f.status='ready'
                 WHERE h.submitted_at IS NOT NULL AND h.kind=%s
@@ -111,6 +112,41 @@ def router(settings):
             record_event(conn, settings, actor=user['user_id'], action='file.accessed', object_type='file',
                          object_id=row['file_id'], reason='Administrator downloaded a production handoff document')
             return document_response(row, data, head=request.method == 'HEAD')
+
+    @api.post('/admin/commercial-cut/{order_id}/accept')
+    def accept_cut(order_id:str,request:Request):
+        with transaction(settings) as conn:
+            user=archive_access(conn,request);require(conn,user,'orders.review',order_id=order_id)
+            order=order_revisions.locked(conn,order_id)
+            if not order['commercial_cut'] or order['workflow_status'] not in {'submitted','review'}:
+                error(409,'CUT_REVIEW_UNAVAILABLE')
+            row,data=archive_document(conn,settings,order_id,kind='commercial_cut')
+            if not order['cut_taken_at']:
+                conn.execute('''UPDATE mf_orders SET workflow_status='review',cut_taken_at=now(),updated_at=now(),
+                    optimistic_lock_version=optimistic_lock_version+1 WHERE order_id=%s''',(order_id,))
+                record_event(conn,settings,actor=user['user_id'],action='commercial_cut.order.accepted',object_type='order',
+                             object_id=order_id,reason='Downloaded the cutting file and accepted the order')
+            return document_response(row,data)
+
+    @api.post('/admin/commercial-cut/{order_id}/return')
+    def return_cut(order_id:str,body:ReasonRequest,request:Request):
+        reason=body.reason.strip()
+        if len(reason)<3: error(422,'VALIDATION_ERROR')
+        with transaction(settings) as conn:
+            user=archive_access(conn,request);require(conn,user,'orders.review',order_id=order_id)
+            order=order_revisions.locked(conn,order_id)
+            if not order['commercial_cut'] or order['workflow_status'] not in {'submitted','review'}:
+                error(409,'CUT_REVIEW_UNAVAILABLE')
+            handoff=conn.execute('SELECT status FROM mf_constructor_order_handoffs WHERE order_id=%s FOR UPDATE',(order_id,)).fetchone()
+            if not handoff or handoff['status'] in {'building','sending'}:
+                error(409,'CUT_DELIVERY_IN_PROGRESS')
+            conn.execute("UPDATE mf_constructor_order_handoffs SET status='returned' WHERE order_id=%s",(order_id,))
+            result=conn.execute('''UPDATE mf_orders SET workflow_status='draft',cut_taken_at=NULL,cut_return_reason=%s,
+                updated_at=now(),optimistic_lock_version=optimistic_lock_version+1 WHERE order_id=%s
+                RETURNING workflow_status,cut_return_reason''',(reason,order_id)).fetchone()
+            record_event(conn,settings,actor=user['user_id'],action='commercial_cut.order.returned',object_type='order',
+                         object_id=order_id,reason=reason)
+            return result
 
     @api.get('/agent/constructor-orders')
     def folder_archive(request: Request, before: UUID | None = None):

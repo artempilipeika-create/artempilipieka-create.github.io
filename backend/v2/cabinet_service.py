@@ -90,10 +90,15 @@ def order_view(conn,user,o,detail=False):
     if o.get('commercial_cut'):
         out.update(commercial_cut=True,preparation_label='Коммерческий распил',
                    can_submit=out['can_submit'] and bool(c) and can_commercial_cut(conn,user))
-        if o['workflow_status']=='draft':
+        if o.get('cut_return_reason'):
+            out.update(status_label='Возвращена на доработку',problem_message=o['cut_return_reason'],can_submit=False,
+                       next_step='Откройте деталировку, внесите правки и отправьте заявку снова.')
+        elif o['workflow_status']=='draft':
             out['next_step']='Проверьте расчёт и отправьте заявку на распил.' if c else 'Продолжите деталировку и подготовьте расчёт.'
         elif o['workflow_status']=='submitted':
-            out['status_label']='Заявка на распил отправлена'
+            out.update(status_label='Ожидает принятия',next_step='Martin Forest получил заявку на распил.')
+        elif o['workflow_status']=='review' and o.get('cut_taken_at'):
+            out.update(status_label='Принято в работу',next_step='Martin Forest принял заявку на распил.')
     if detail:
         out['calculation']=documents.presentation(conn,c) if c else None
         out['revisions']=[{'number':r['revision_number'],'created_at':r['created_at'],'status_label':STATUS.get(r['lifecycle'],'Редакция сохранена')} for r in conn.execute('SELECT revision_number,created_at,lifecycle FROM mf_order_revisions WHERE order_id=%s ORDER BY revision_number',(o['order_id'],))]
@@ -101,14 +106,15 @@ def order_view(conn,user,o,detail=False):
            'can_generate':allowed(conn,user['user_id'],'documents.generate',order_id=o['order_id'])} for r in conn.execute('SELECT c.*,v.revision_number FROM mf_calculations c JOIN mf_order_revisions v USING(revision_id) WHERE c.order_id=%s ORDER BY c.created_at',(o['order_id'],))] if can_price else []
         from .document_projection import material
         out['materials']=[material(d['material']) for d in (rev['content'].get('details',[]) if rev else []) if d.get('material')]
-        out['problem_message']='Параметры заказа требуют проверки специалистом' if rev and rev['content'].get('issues') else None
+        out.setdefault('problem_message','Параметры заказа требуют проверки специалистом' if rev and rev['content'].get('issues') else None)
     return plain(out)
 
 
 def timeline(conn,order_id,*,commercial_cut=False):
     rows=[]
     actions={'order.draft.created':'Черновик создан','order.draft.saved':'Черновик обновлён','order.submitted':'Заказ передан на обработку','order.review.started':'Менеджер начал проверку'}
-    if commercial_cut: actions['order.submitted']='Заявка на распил отправлена'
+    if commercial_cut: actions.update({'order.submitted':'Ожидает принятия','commercial_cut.order.accepted':'Принято в работу',
+                                      'commercial_cut.order.returned':'Возвращена на доработку'})
     for r in conn.execute("SELECT action,created_at FROM mf_audit WHERE object_type='order' AND object_id=%s AND action=ANY(%s)",(order_id,list(actions))):
         rows.append({'date':r['created_at'],'label':actions[r['action']]})
     for r in conn.execute('SELECT revision_number,created_at,parent_revision_id,lifecycle FROM mf_order_revisions WHERE order_id=%s',(order_id,)):

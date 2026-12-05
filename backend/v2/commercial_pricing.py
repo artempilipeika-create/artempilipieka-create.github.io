@@ -56,15 +56,19 @@ def estimate_terms(revision, prices, tariffs, discount):
         board=add_board(material)
         if backing:=detail.get('glue_backing'):
             add_board(backing.get('material'))
-        if not board or not material:
+        if not material:
             continue
         for assignment in detail['edges'].values():
             if not (edge:=assignment.get('edge')) or edge['edge_id'] in prices:
                 continue
             width,thickness=dec(edge['width']),dec(edge['thickness'])
-            exact=edge_rates[board['brand'],board['code'],board['texture'],width,thickness]
             rate_width=36 if detail['route']=='glued_18_18' else dec(material['thickness'])
-            candidates=kitchen_estimate.edge_options(board,thickness,rate_width,exact)
+            if not board and not edge.get('board_colour'):
+                continue
+            rates_board=board or {'brand':material.get('manufacturer') or '', 'code':material.get('article') or '',
+                                 'name':material['name'], 'texture':material.get('structure') or ''}
+            exact=edge_rates[rates_board['brand'],rates_board['code'],rates_board['texture'],width,thickness]
+            candidates=kitchen_estimate.edge_options(rates_board,thickness,rate_width,exact)
             matched_edges[edge['edge_id']].extend(r for r in candidates if Decimal(str(r['width']))==width)
     for ident,candidates in matched_edges.items():
         if candidates:

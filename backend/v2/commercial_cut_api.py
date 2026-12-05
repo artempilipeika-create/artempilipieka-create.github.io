@@ -5,9 +5,14 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
+from pydantic import Field
 
 from . import catalogue, financial_profiles, wardrobe_estimate
-from .calculation_service import get as get_calculation
+from .auth_api import StrictModel
+from .calculation_engine import calculate
+from .calculation_math import plain
+from .calculation_models import Detail
+from .calculation_service import calculation_inputs, get as get_calculation
 from .catalogue_model import matches
 from .commercial_dimensions import dimensions
 from .commercial_native import render as render_oblx
@@ -17,13 +22,19 @@ from .constructor_cutlist import HEADERS, render_columns, render_groups
 from .constructor_order_api import archive_access
 from .db import transaction
 from .domain_api import require
-from .order_revisions import get as get_revision
+from .order_revisions import get as get_revision, normalize
 from .security import error, identity
 
 COLUMNS=('position','length','width','qty','X1','X2','Y1','Y2','note')
 COLUMN_NAMES={**dict(zip(COLUMNS,HEADERS)), 'material':'Материал', 'name':'Наименование'}
 CUT_COLUMNS=Literal['position','material','name','length','width','qty','X1','X2','Y1','Y2','note']
 XLSX='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+
+class Estimate(StrictModel):
+    order_id: str | None = Field(default=None, max_length=80)
+    catalogue_release_id: UUID
+    details: list[Detail] = Field(min_length=1, max_length=1000)
 
 
 def workbook(name, details, columns=()):
@@ -54,6 +65,28 @@ def workbook(name, details, columns=()):
 
 def router(settings):
     api=APIRouter(prefix='/api/v2')
+
+    @api.post('/commercial-cut/estimate')
+    def estimate(body:Estimate,request:Request):
+        with transaction(settings) as conn:
+            user=identity(conn,request);require_commercial_cut(conn,user)
+            if body.order_id:
+                require(conn,user,'calculations.create',order_id=body.order_id)
+                require(conn,user,'orders.prices.read',order_id=body.order_id)
+                order=conn.execute('SELECT * FROM mf_orders WHERE order_id=%s',(body.order_id,)).fetchone()
+                if not order or not order['commercial_cut']: error(404,'COMMERCIAL_CUT_ORDER_REQUIRED')
+                if order['workflow_status']!='draft': error(409,'DRAFT_REQUIRED')
+            else:
+                require(conn,user,'orders.draft.write')
+                order={'order_id':None,'owner_user_id':user['user_id']}
+            release=body.catalogue_release_id
+            if not conn.execute('SELECT 1 FROM mf_catalogue_release_seals WHERE release_id=%s',(release,)).fetchone():
+                error(422,'SEALED_CATALOGUE_REQUIRED')
+            if sum(d.qty for d in body.details)>10000: error(422,'DETAIL_IDENTITIES_OR_QUANTITY_LIMIT')
+            details=[normalize(conn,release,d,commercial=True) for d in body.details]
+            inputs=plain(calculation_inputs(conn,order,{'commercial_cut':True,'details':details},release))
+        result=calculate(inputs)
+        return {key:result[key] for key in ('total','calculated_part','currency','completeness','reasons')}
 
     @api.get('/commercial-cut/materials')
     def price_list(request:Request,q:str=Query('',max_length=120),offset:int=Query(0,ge=0),limit:int=Query(40,ge=1,le=100)):
