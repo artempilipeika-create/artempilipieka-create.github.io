@@ -3,6 +3,7 @@ from pathlib import Path
 from html.parser import HTMLParser
 from uuid import uuid4
 from xml.etree import ElementTree
+import json
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
@@ -43,6 +44,16 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
             assert 'noindex' not in page.text and f'<link rel="canonical" href="{url}">' in page.text
         homepage = browser.get('/')
         assert 'Martin Forest — распил ЛДСП и кромкооблицовка' in homepage.text
+        assert '<meta property="og:site_name" content="Martin Forest">' in homepage.text
+        structured_data = homepage.text.split('<script type="application/ld+json">', 1)[1].split('</script>', 1)[0]
+        assert json.loads(structured_data) == {
+            '@context': 'https://schema.org',
+            '@type': 'WebSite',
+            'name': 'Martin Forest',
+            'alternateName': 'Мартин Форест',
+            'url': public + '/',
+        }
+        assert 'application/ld+json' not in browser.get('/about/').text
         assert f'name="google-site-verification" content="{token}"' in homepage.text
         assert browser.get('/index.html', follow_redirects=False).headers['location'] == '/'
         assert 'x-robots-tag' not in browser.head('/').headers
@@ -54,6 +65,7 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
         page = browser.get(preview + '/', headers={'X-Forwarded-Host': 'www.example.invalid'})
         assert 'noindex' in page.headers['x-robots-tag'] and 'noindex' in page.text
         assert 'google-site-verification' not in page.text
+        assert 'application/ld+json' not in page.text
         assert 'Disallow: /\n' in browser.get(preview + '/robots.txt').text
         assert browser.get(preview + '/sitemap.xml').status_code == 404
 

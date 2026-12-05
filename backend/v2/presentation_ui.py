@@ -3,6 +3,7 @@ from pathlib import Path
 from html import escape
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
+import json
 import os
 import re
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -17,6 +18,7 @@ PAGES={'/':'index.html','/index.html':'index.html','/about/':'about/index.html',
 SITEMAP_PATH = '/sitemap.xml'
 CANONICAL_PATHS = tuple(path for path in PAGES if path != '/index.html')
 NOINDEX_META = '<meta name="robots" content="noindex,nofollow">'
+SEARCH_SITE_NAME = 'Martin Forest'
 SEARCH_TITLES = {
     '/': 'Martin Forest — распил ЛДСП и кромкооблицовка',
     '/about/': 'О компании — Martin Forest',
@@ -74,9 +76,20 @@ def router(public_origin: str = ''):
             if description:
                 page = re.sub(r'<meta name="description" content="[^"]*">',
                               f'<meta name="description" content="{escape(description, quote=True)}">', page, count=1)
-            tags = f'<link rel="canonical" href="{escape(public_origin + url, quote=True)}">'
-            if url == '/' and verification:
-                tags += f'<meta name="google-site-verification" content="{verification}">'
+            canonical_url = public_origin + url
+            tags = f'<link rel="canonical" href="{escape(canonical_url, quote=True)}">'
+            tags += f'<meta property="og:site_name" content="{SEARCH_SITE_NAME}">'
+            if url == '/':
+                site_data = json.dumps({
+                    '@context': 'https://schema.org',
+                    '@type': 'WebSite',
+                    'name': SEARCH_SITE_NAME,
+                    'alternateName': 'Мартин Форест',
+                    'url': canonical_url,
+                }, ensure_ascii=False).replace('<', '\\u003c')
+                tags += f'<script type="application/ld+json">{site_data}</script>'
+                if verification:
+                    tags += f'<meta name="google-site-verification" content="{verification}">'
             return Response(page.replace('</head>', tags + '</head>', 1), media_type='text/html',
                             headers={'Content-Security-Policy':CSP})
         return read
