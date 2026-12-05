@@ -70,7 +70,7 @@
 #planner-workspace.workspace-fullscreen .mf3d-top{height:48px;min-height:48px}
 /* Client presentation remains distinct from browser fullscreen editing. */
 .planner-client #planner-workspace .mf3d-top{height:52px;min-height:52px}
-.planner-client #planner-workspace #planner-tools>*,.planner-client #planner-workspace #studio-toggle-library,.planner-client #planner-workspace #studio-toggle-inspector,.planner-client #planner-workspace #workspace-help,.planner-client #planner-workspace #planner-fullscreen{display:none!important}
+.planner-client:not(.planner-client-edit) #planner-workspace #planner-tools>*,.planner-client:not(.planner-client-edit) #planner-workspace #studio-toggle-library,.planner-client:not(.planner-client-edit) #planner-workspace #studio-toggle-inspector,.planner-client:not(.planner-client-edit) #planner-workspace #workspace-help,.planner-client:not(.planner-client-edit) #planner-workspace #planner-fullscreen{display:none!important}
 .planner-client #planner-workspace .mf3d-stagebar{height:42px;min-height:42px}
 .planner-client #planner-workspace #planner-fit-room{display:block}
 .planner-client #planner-workspace .studio-camera{right:16px;top:70px}

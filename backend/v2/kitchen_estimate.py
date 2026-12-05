@@ -31,9 +31,11 @@ def geometry(payload):
     return json.loads(run.stdout)
 
 
-def project_geometry(scene):
+def project_geometry(scene, *, include_legacy=False):
     state = {k: scene.get(k) for k in ('items', 'room', 'plinths', 'wallPanels', 'materialIdentities')}
     state['room'] = state['room'] or {'width':6000, 'depth':4000, 'height':2700}
+    if include_legacy:
+        state['includeLegacy'] = True
     return geometry(json.dumps(state, sort_keys=True, separators=(',', ':')).encode())
 
 

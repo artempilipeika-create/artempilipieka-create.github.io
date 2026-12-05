@@ -28,8 +28,16 @@ def caption(row, document):
     sender = ' · '.join(filter(None, (clean(row['sender_name']), clean(row['sender_company']))))
     email = clean(row['sender_email'])
     who = f'{sender[:160]} · {email}' if sender else email
-    text = (f"3D-заявка {row['order_id']}\n{clean(row['project_name'])[:180]}\n"
+    supply = {
+        'martin_forest': 'С фурнитурой — комплектует Martin Forest',
+        'partner': 'Без фурнитуры — комплектует партнёр',
+    }.get(row.get('hardware_supply'), 'Поставка фурнитуры не указана')
+    text = (f"3D-заявка {row['order_id']}\n{supply}\n{clean(row['project_name'])[:160]}\n"
             f"От кого — {who}\nВерсия проекта — {row['project_version']}")
+    note = clean(row.get('hardware_note'))
+    if note:
+        # Telegram documents allow captions up to 1024 characters.
+        text += '\nПримечание — ' + note[:max(0, 900 - len(text))]
     skipped = len(document.get('skipped_non_bazis') or ())
     if skipped:
         text += f'\nМодулей без родного фрагмента БАЗИС — {skipped}'

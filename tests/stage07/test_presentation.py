@@ -12,7 +12,7 @@ from tests.stage03.test_api import settings,api,admin_user,post,publish,PASSWORD
 from backend.v2.app import create_app
 from backend.v2.presentation_ui import PAGES,ASSETS,ROOT
 from backend.v2.db import connect,transaction
-from backend.v2.security import WebPolicy
+from backend.v2.security import WebPolicy,grant
 
 @pytest.mark.parametrize('path',list(PAGES))
 def test_public_pages_are_explicit_noindex_csp(api,path):
@@ -104,6 +104,7 @@ def test_client_cannot_use_staff_or_production_data_through_ui_aliases(api,setti
     user=post(api,'/auth/register',{'email':email,'password':PASSWORD},status=201)
     with transaction(settings) as c:
         c.execute('UPDATE mf_users SET email_verified_at=now() WHERE user_id=%s',(user['user_id'],))
+        grant(c,user_id=user['user_id'],permission='commercial_cut.use',scope='own',actor=admin_user['user_id'])
     login(api,email)
     assert api.get('/api/v2/auth/me').json()['roles']==['client']
     order=post(api,'/orders',{'business_name':'Synthetic UI isolation','preparation_mode':'manager_assisted'},status=201)

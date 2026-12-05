@@ -1279,5 +1279,25 @@
     });
     return other?'Пересечение: '+other.name:'';
   }
-  root.MF_FURNITURE_CORE=Object.freeze({KITCHEN_PARAMETERS,sourceHasBack,sourceOffsets,sourceFrontProjection,WORKSHOP_CORNER,handleCorner,cornerReveal,flushCorner,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,assembledWorktopMember,assemblyRearGap,sinkBoard,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,kitchenLegs,productionParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError});
+  function legacyCutParts(it,template){
+    const thickness=18,inner=Math.max(1,it.width-2*thickness),parts=[];
+    const row=(name,length,width,qty,role='body')=>({name,length,width,qty,role,thickness,
+      variant:role==='front'?it.front_variant_id:it.body_variant_id,edges:[],edgeReview:true});
+    parts.push(row('Боковина',it.height-heights(it).base_height,it.depth,2));
+    parts.push(row('Крышка/дно',inner,it.depth,2));
+    if(it.base==='plinth')parts.push(row('Цоколь',it.width,Math.round(it.depth*.78),1));
+    const shelfDepth=it.depth-(it.module_type==='wardrobe'?1:0);
+    if(['tall_cabinet','wardrobe'].includes(it.module_type))
+      parts.push(row('Полка',inner,shelfDepth,Math.max(2,Math.floor(it.height/500))));
+    if(it.layout==='niche')parts.push(row('Полка ниши',inner,shelfDepth,1));
+    const grouped=new Map();
+    for(const f of facadeCells(it,template)){
+      const name=f.kind==='drawer'?'Фасад ящика':'Фасад двери';
+      const key=[name,f.w,f.h].join('|');
+      if(!grouped.has(key))grouped.set(key,row(name,f.w,f.h,0,'front'));
+      grouped.get(key).qty++;
+    }
+    return [...parts,...grouped.values()];
+  }
+  root.MF_FURNITURE_CORE=Object.freeze({KITCHEN_PARAMETERS,sourceHasBack,sourceOffsets,sourceFrontProjection,WORKSHOP_CORNER,handleCorner,cornerReveal,flushCorner,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,assembledWorktopMember,assemblyRearGap,sinkBoard,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,kitchenLegs,productionParts,legacyCutParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError});
 })(globalThis);

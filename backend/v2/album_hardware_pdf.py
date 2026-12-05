@@ -76,7 +76,7 @@ def photo(c, row, x, y, width, height):
 def draw(c, bands, size, amount, first):
     width, height = size
     col = (width - 2*MARGIN - GUTTER) / 2
-    if first:
+    if first and amount is not None:
         c.setFillColor(MUTED)
         c.setFont('Sales', 9)
         c.drawRightString(width-MARGIN, height-76, 'Стоимость фурнитуры')

@@ -149,7 +149,7 @@ def test_price_is_one_regular_line_in_the_lower_right_and_keeps_the_drawings(bac
     doc = kitchen_album.render(name, scene, {}, picture.getvalue(), include_hardware=True, price=price)
     pdf = PdfReader(BytesIO(doc))
     page = pdf.pages[0]
-    caption = 'Стоимость заказа — 2 005,51 BYN'
+    caption = 'Стоимость проекта — 2 005,51 BYN'
     runs = []
     def visit(text, cm, tm, font, size):
         if caption in text:

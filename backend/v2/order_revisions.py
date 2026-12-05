@@ -171,6 +171,8 @@ def submit(conn,settings,actor,order_id,body,key,expected,*,constructor_only=Fal
     handoff=order_handoff(conn,order_id)
     if constructor_only and (not handoff or handoff['status']!='draft' or not body.revision_id):
         error(409,'CONSTRUCTOR_ORDER_REQUIRED')
+    if handoff and handoff['status']=='draft' and not constructor_only:
+        error(409, 'CONSTRUCTOR_SUPPLY_REQUIRED')
     if order['preparation_mode']=='manager_assisted':
         ev=evidence(conn,order)
         if not constructor_only and not any(s['status']=='ready' for s in ev['sources']): error(409,'SOURCE_FILE_REQUIRED')
@@ -206,7 +208,8 @@ def submit(conn,settings,actor,order_id,body,key,expected,*,constructor_only=Fal
     updated=conn.execute("UPDATE mf_orders SET workflow_status='submitted',optimistic_lock_version=optimistic_lock_version+1,updated_at=now() WHERE order_id=%s RETURNING optimistic_lock_version",(order_id,)).fetchone()
     result=plain({'order_id':order_id,'revision_id':rid,'workflow_status':'submitted','calculation_id':body.preliminary_calculation_id,
         'calculation_state':calculation['completeness'] if calculation else 'calculation_not_available','production_ready':False,**updated})
-    if handoff and queue_handoff(conn,settings,order_id,rid,actor):
+    if constructor_only and queue_handoff(conn, settings, order_id, rid, actor,
+                                         body.hardware_supply, body.hardware_note.strip()):
         result['constructor_handoff']='pending'
     conn.execute('INSERT INTO mf_submission_receipts VALUES(%s,%s,%s,%s,%s,%s,%s,now(),%s)',(uuid4(),order_id,actor,key,request_hash,rid,Jsonb(result),Jsonb(plain(body.model_dump()))))
     record_event(conn,settings,actor=actor,action='order.submitted',object_type='order',object_id=order_id,reason='Immutable manager review handoff; no job created',version=revision['revision_number'])

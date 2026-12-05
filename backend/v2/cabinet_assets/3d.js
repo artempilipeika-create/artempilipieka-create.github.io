@@ -1100,7 +1100,7 @@ function cutlistItem(it){
     [it.name+' · перекладина',it.width,19,2,'fixed',it,'Профиль Z1, рез 45°']];
   if(it.module_type==='blank')return [[it.name+' · ПВХ '+it.blank_edge_code,
     it.blank_length_mm,it.blank_width_mm,1,'body',it]];
-  const t=18,inner=Math.max(1,it.width-2*t),baseH=globalThis.MF_FURNITURE_CORE.heights(it).base_height,a=[],prefix=it.name+' · ';
+  const a=[],prefix=it.name+' · ';
   const parts=globalThis.MF_FURNITURE_CORE.productionParts(it,templateFor(it),id=>materials.get(String(id)));
   if(parts){
     for(const part of parts.filter(p=>p.type==='panel')){
@@ -1109,24 +1109,9 @@ function cutlistItem(it){
       a.push([prefix+part.name,part.length,part.width,1,role,part.role==='shelf'?{...it,body_variant_id:part.material.variant_id}:it,materialName,part]);
     }
     return a;
-  }else{
-    a.push([prefix+'Боковина',it.height-baseH,it.depth,2,'body',it]);
-    a.push([prefix+'Крышка/дно',inner,it.depth,2,'body',it]);
-    if(it.base==='plinth')a.push([prefix+'Цоколь',it.width,Math.round(it.depth*.78),1,'body',it]);
-    const shelfDepth=it.depth-(it.module_type==='wardrobe'?1:0);
-    if(['tall_cabinet','wardrobe'].includes(it.module_type))a.push([prefix+'Полка',inner,shelfDepth,Math.max(2,Math.floor(it.height/500)),'body',it]);
-    if(it.layout==='niche')a.push([prefix+'Полка ниши',inner,shelfDepth,1,'body',it]);
   }
-
-  const grouped=new Map();
-  for(const f of facadeCells(it)){
-    const name=f.kind==='drawer'?'Фасад ящика':'Фасад двери';
-    const key=name+'|'+f.w+'|'+f.h;
-    if(!grouped.has(key))grouped.set(key,{name,w:f.w,h:f.h,qty:0});
-    grouped.get(key).qty++;
-  }
-  for(const g of grouped.values())a.push([prefix+g.name,g.w,g.h,g.qty,'front',it]);
-  return a;
+  return globalThis.MF_FURNITURE_CORE.legacyCutParts(it,templateFor(it))
+    .map(p=>[prefix+p.name,p.length,p.width,p.qty,p.role,it]);
 }
 function allCutlist(includeKitchen=false){
   const rows=state.items.flatMap(cutlistItem);
@@ -1777,6 +1762,23 @@ $('new-project').onclick=()=>newProject().catch(e=>status(e.message));
 $('duplicate-project').onclick=()=>duplicateProject().catch(e=>status(e.message));
 $('delete-project').onclick=()=>deleteProject().catch(e=>status(e.message));
 $('to-order').onclick=()=>toOrder().catch(e=>status(e.message));
+if($('download-cutlist'))$('download-cutlist').onclick=async()=>{
+  const button=$('download-cutlist');
+  if(!state.items.length){status('Добавьте детали в проект.');return;}
+  button.disabled=true;
+  try{
+    await saveProject();
+    const url='/api/v2/3d-projects/'+encodeURIComponent(project.project_id)+'/detalization.xlsx?version='+project.version;
+    const result=await fetch(url,{credentials:'same-origin',cache:'no-store'});
+    if(!result.ok){
+      const error=(await result.json().catch(()=>({})))?.detail?.code;
+      throw new Error(result.status===403?'Экспорт Excel недоступен для этого аккаунта.':error||'Не удалось скачать деталировку.');
+    }
+    const href=URL.createObjectURL(await result.blob()),link=document.createElement('a');
+    link.href=href;link.download='Деталировка.xlsx';document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(href),30000);
+  }catch(e){status(e.message);}finally{button.disabled=false;}
+};
 $('share-project').onclick=()=>shareProject().catch(e=>status(e.message));
 $('copy-share').onclick=()=>copyShare();
 $('download-hardware').onclick=()=>downloadHardwareReport().catch(e=>status(e.message));

@@ -47,7 +47,8 @@ export class Interaction {
   decorateCatalogue(){this.catalogue?.querySelectorAll('.mf3d-module').forEach(b=>{b.draggable=!b.dataset.roomFeature||isEquipment(b.dataset.roomFeature);});}
   cardOptions(card){return {template:card.dataset.template||null,bazis:card.dataset.bazis||null,module:card.dataset.module||null};}
   consume(e){e.preventDefault();e.stopImmediatePropagation();}
-  editable(){return !this.suspended&&roomReady(this.adapter.room)&&!document.body.classList.contains('planner-client');}
+  editable(){return !this.suspended&&roomReady(this.adapter.room)&&(!document.body.classList.contains('planner-client')||
+    document.body.classList.contains('planner-client-edit'));}
   targets(it=this.adapter.selected){return movementTargets(it,this.adapter.items,this.scene.selectionScope||'module');}
   preview(result){
     if(result.items?.length>1)this.scene.showGroupPreview(result.items,result.error,result.guides);

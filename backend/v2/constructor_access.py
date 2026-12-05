@@ -3,14 +3,15 @@ from .rbac import allowed
 from .security import error
 
 DESIGN = 'constructor.use'
-BAZIS_EXPORT = 'constructor.bazis.export'
+EXCEL_EXPORT = 'constructor.excel.export'
+COMMERCIAL_CUT = 'commercial_cut.use'
 
 
 def customer_grants(conn, user_id):
     rows = conn.execute('''SELECT permission FROM mf_permission_grants
-        WHERE user_id=%s AND permission IN (%s,%s) AND scope_type='own'
+        WHERE user_id=%s AND permission IN (%s,%s,%s) AND scope_type='own'
         AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())''',
-        (user_id, DESIGN, BAZIS_EXPORT))
+        (user_id, DESIGN, EXCEL_EXPORT, COMMERCIAL_CUT))
     return {row['permission'] for row in rows}
 
 
@@ -30,10 +31,25 @@ def can_design(conn,user):
 
 
 def can_export(conn, user):
-    if 'client' in user['roles']:
-        return (user['roles'] == {'client'} and user['account_status'] == 'active' and bool(user['email_verified_at'])
-                and {DESIGN, BAZIS_EXPORT} <= customer_grants(conn, user['user_id']))
-    return user['roles'] in ({'admin'}, {'manager'}) and can_design(conn, user)
+    return user['roles'] == {'admin'} and can_design(conn, user)
+
+
+def can_export_excel(conn, user):
+    if user['roles'] == {'client'}:
+        return (can_design(conn, user) and EXCEL_EXPORT in customer_grants(conn, user['user_id']))
+    return can_export(conn, user)
+
+
+def require_commercial_cut(conn, user):
+    if 'client' in user['roles'] and not can_commercial_cut(conn, user):
+        error(403, 'COMMERCIAL_CUT_ACCESS_REQUIRED')
+
+
+def can_commercial_cut(conn, user):
+    if 'client' not in user['roles']:
+        return allowed(conn, user['user_id'], 'orders.draft.write')
+    return (user['roles'] == {'client'} and user['account_status'] == 'active' and bool(user['email_verified_at'])
+            and COMMERCIAL_CUT in customer_grants(conn, user['user_id']))
 
 
 def require_design(conn,user):

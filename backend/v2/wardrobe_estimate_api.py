@@ -3,14 +3,15 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi import Request, Response
+from psycopg.types.json import Jsonb
 from pydantic import Field
 
 from .auth_api import StrictModel
 from .db import transaction
 from .constructor_access import require_design
 from .sales_album import image_bytes
-from .security import error, identity
-from .wardrobe_estimate import calculate
+from .security import error, identity, verified
+from .wardrobe_estimate import calculate, customer_totals, project_prices
 from .wardrobe_estimate_pdf import issued_price, render
 
 
@@ -26,8 +27,8 @@ class Issue(StrictModel):
 
 def can_price(user):
     if user['roles'] == {'client'}:
-        return user['account_status'] == 'active' and bool(user['email_verified_at'])
-    return user['account_status'] == 'active' and bool(user['roles'] & {'admin', 'manager'})
+        return user.get('account_status') == 'active' and bool(user.get('email_verified_at'))
+    return user.get('account_status') == 'active' and bool(user['roles'] & {'admin', 'manager'})
 
 
 def markup(conn, user):
@@ -37,11 +38,27 @@ def markup(conn, user):
 
 
 def issued_album_price(conn, project_id, version):
-    row = conn.execute("""SELECT cost_date, amount, complete, pdf FROM mf_3d_estimates
+    row = conn.execute("""SELECT cost_date, amount, complete, pdf, selling_snapshot FROM mf_3d_estimates
         WHERE project_id=%s AND project_version=%s ORDER BY created_at DESC, estimate_id DESC LIMIT 1""",
         (project_id, version)).fetchone()
     if row:
+        if row.get('selling_snapshot'):
+            return row['selling_snapshot']['customer']
         return issued_price(row['pdf'], row['cost_date'].isoformat(), row['amount'], row['complete'])
+
+
+def save_offer(conn, project, quote, pdf):
+    customer = customer_totals(quote)
+    snapshot = Jsonb({'name':project['name'], 'base':quote['base'], 'markup':quote['markup'],
+                      'customer':customer, 'project_prices':project_prices(customer)})
+    return conn.execute('''INSERT INTO mf_3d_estimates
+        (estimate_id,project_id,project_version,cost_date,fingerprint,amount,complete,pdf,selling_snapshot)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        ON CONFLICT (project_id,project_version,fingerprint) DO UPDATE
+        SET selling_snapshot=coalesce(mf_3d_estimates.selling_snapshot,excluded.selling_snapshot)
+        RETURNING estimate_id''',
+        (uuid4(),project['project_id'],project['version'],quote['date'],quote['fingerprint'],
+         quote['total'],quote['complete'],pdf,snapshot)).fetchone()
 
 
 def register(api, settings, own):
@@ -72,7 +89,28 @@ def register(api, settings, own):
     def preview(body:Scene,request:Request):
         with transaction(settings) as conn:
             percent=markup(conn,owner(conn,request))
-        return calculate(body.model_dump(mode='json'),percent)
+        quote=calculate(body.model_dump(mode='json'),percent)
+        return {**quote, 'project_prices':project_prices(customer_totals(quote))}
+
+    @api.post('/3d-estimates/client-preview')
+    def client_preview(body:Scene,request:Request):
+        with transaction(settings) as conn:
+            percent=markup(conn,owner(conn,request))
+        price=project_prices(customer_totals(calculate(body.model_dump(mode='json'),percent)))
+        return {'total':price['with_hardware'], 'complete':price['complete']}
+
+    @api.get('/3d-projects/{project_id}/prices')
+    def saved_prices(project_id:UUID,version:int,request:Request):
+        with transaction(settings) as conn:
+            user=owner(conn,request)
+            project=own(conn,user,project_id)
+            if project['version']!=version:
+                error(409,'PROJECT_3D_VERSION_CONFLICT')
+            issued=issued_album_price(conn,project_id,version)
+            if issued is not None:
+                return project_prices(issued)
+            percent=markup(conn,user)
+        return project_prices(customer_totals(calculate(project['scene'],percent)))
 
     @api.post('/3d-projects/{project_id}/estimates',status_code=201)
     def issue(project_id:UUID,body:Issue,request:Request):
@@ -95,20 +133,31 @@ def register(api, settings, own):
                 image=image_bytes(body.preview_data_url)
             except ValueError:
                 error(422,'INVALID_3D_PREVIEW')
-            pdf=render(row['name'],row['scene'],quote,image)
-            ident=uuid4()
-            conn.execute('''INSERT INTO mf_3d_estimates
-                (estimate_id,project_id,project_version,cost_date,fingerprint,amount,complete,pdf)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s)''',
-                (ident,project_id,body.version,quote['date'],body.fingerprint,quote['total'],quote['complete'],pdf))
-            return {'estimate_id':ident}
+            return save_offer(conn, row, quote, render(row['name'],row['scene'],quote,image))
 
     @api.get('/3d-projects/{project_id}/estimates')
     def previous(project_id:UUID,request:Request):
         with transaction(settings) as conn:
             own(conn,owner(conn,request),project_id)
-            return {'items':conn.execute('''SELECT estimate_id,project_version,cost_date,amount,complete
+            return {'items':conn.execute('''SELECT estimate_id,project_version,cost_date,amount,complete,
+                selling_snapshot->'project_prices' AS project_prices
                 FROM mf_3d_estimates WHERE project_id=%s ORDER BY created_at DESC''',(project_id,)).fetchall()}
+
+    @api.get('/admin/partner-estimates')
+    def partner_estimates(request:Request):
+        with transaction(settings) as conn:
+            user=identity(conn,request)
+            if user['roles'] != {'admin'}:
+                error(403,'PERMISSION_DENIED')
+            verified(user)
+            return {'items':conn.execute('''SELECT u.email, e.project_version, e.created_at, e.complete,
+                e.selling_snapshot->>'name' AS name, e.selling_snapshot->'base' AS base,
+                e.selling_snapshot->'markup' AS markup, e.selling_snapshot->'project_prices' AS project_prices
+                FROM mf_3d_estimates e JOIN mf_3d_projects p USING(project_id)
+                JOIN mf_users u ON p.owner_user_id=u.user_id
+                JOIN mf_user_roles r ON r.user_id=u.user_id AND r.role='client'
+                WHERE e.selling_snapshot IS NOT NULL
+                ORDER BY e.created_at DESC, e.estimate_id DESC LIMIT 100''').fetchall()}
 
     @api.get('/3d-projects/{project_id}/estimates/{estimate_id}.pdf')
     def download(project_id:UUID,estimate_id:UUID,request:Request):

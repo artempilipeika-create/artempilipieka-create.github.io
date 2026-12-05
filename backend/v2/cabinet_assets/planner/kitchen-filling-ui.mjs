@@ -47,7 +47,7 @@ export class KitchenFillingUI{
   this.dialog.onclose=()=>{this.updateCost(null);this.app.executions?.renderer?.cancel(this.canvas);};
  }
  add(id){
-  if(this.app.workspace?.isClient())this.app.workspace.client();
+  if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
   const a=this.app.adapter,card=cardFor(id);
   const ok=this.app.interaction.change('Добавить '+card.name,()=>{
    let draft=defaultLowerGola(a.createDraft({bazis:fillingSource(id)}),a.bridge.catalogue.bazisModules);

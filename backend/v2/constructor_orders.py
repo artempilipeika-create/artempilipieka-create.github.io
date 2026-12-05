@@ -24,12 +24,13 @@ def order_handoff(conn, order_id):
                         (order_id,)).fetchone()
 
 
-def queue_handoff(conn, settings, order_id, revision_id, actor):
+def queue_handoff(conn, settings, order_id, revision_id, actor, hardware_supply, hardware_note):
     row = conn.execute('''UPDATE mf_constructor_order_handoffs AS h SET status='pending',
+        hardware_supply=%s, hardware_note=%s,
         revision_id=%s, sender_id=u.user_id, sender_email=u.email,
         sender_name=u.display_name, sender_company=u.company_name, submitted_at=now(), next_attempt_at=now()
         FROM mf_users AS u WHERE h.order_id=%s AND h.status='draft' AND u.user_id=%s
-        RETURNING h.order_id''', (revision_id, order_id, actor)).fetchone()
+        RETURNING h.order_id''', (hardware_supply, hardware_note, revision_id, order_id, actor)).fetchone()
     if row:
         record_event(conn, settings, actor=actor, action='constructor.order.queued', object_type='order',
                      object_id=order_id, reason='Frozen 3D order queued for private delivery')

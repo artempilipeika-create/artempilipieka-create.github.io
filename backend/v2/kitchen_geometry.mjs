@@ -45,12 +45,15 @@ function panelEdges(p, native) {
       if (!points.every(Boolean)) return null;
       if (p.native_polygon) return {mm:round(pathLength(points)),thick:e.Thick,clip:false};
       const axis=['x','y','z'].find((_,k)=>Math.abs(points[0][k]-points[1][k])>.01);
-      return edge(axis===a.length_axis?'length':'width',e.Thick,Boolean(e.Clip));
+      const span=axis===a.length_axis?'length':'width';
+      const across='xyz'.indexOf(span==='length'?a.width_axis:a.length_axis);
+      const minimum=Math.min(...verts.map(point=>point[across]));
+      return {...edge(span,e.Thick,Boolean(e.Clip)),side:Math.abs(points[0][across]-minimum)<.01?0:1};
     }).filter(Boolean);
   }
   if (Array.isArray(p.source_edges)) {
     // The native rectangular contour runs in the panel's local X/Y axes.
-    return p.source_edges.map(e=>edge(e.Elem%2===0?'length':'width',e.Thick,Boolean(e.Clip)));
+    return p.source_edges.map(e=>({...edge(e.Elem%2===0?'length':'width',e.Thick,Boolean(e.Clip)),side:Math.floor(e.Elem/2)}));
   }
   if (p.thickness<=4 || p.optical_material || p.role==='counter') return [];
   // Where a legacy donor has no recorded edging, use the shop's panel rules.
@@ -105,7 +108,12 @@ function moduleGeometry(it,lookup) {
     const panel=summarizePanel({...p,moduleWidth:it.width},source,ownerDrawer(p,it.drawers));
     const recorded=verified[p.key] ?? (p.role==='shelf' && /^shelf-[1-9]/.test(p.key)?verified['shelf-1']:null);
     if(recorded){
-      panel.edges=recorded;
+      const seen={length:0,width:0};
+      panel.edges=recorded.map(edge=>{
+        if(!edge.span)return edge;
+        const source=panel.edges.filter(n=>n.span===edge.span)[seen[edge.span]++];
+        return source?.side==null?edge:{...edge,side:source.side};
+      });
       // A newly selected groove exposes the rear edge of the supporting panel.
       if(p.panel_machining?.length){
         const axis=p.machining_axis==='side'?'y':'x',span=p.orientation.length_axis===axis?'length':'width';
@@ -121,7 +129,7 @@ function moduleGeometry(it,lookup) {
 }
 function geometry(scene) {
   const {items,room}=scene, lookup=id=>scene.materialIdentities?.[id] || null;
-  const modules={}, extraPanels=[],operations=[],issues=[];
+  const modules={}, extraPanels=[],operations=[],issues=[],legacyPanels={};
   for (const it of items) {
     if(it.module_type==='blank') {
       if(it.assistant_carcass?.spec.front && ['side','horizontal'].includes(it.blank_axis)){
@@ -136,6 +144,8 @@ function geometry(scene) {
     }
     try {modules[it.item_id]=moduleGeometry(it,lookup);}
     catch {modules[it.item_id]=null;}
+    if(scene.includeLegacy&&!modules[it.item_id]&&!it.bazis_sha256&&!it.bazis_file)
+      legacyPanels[it.item_id]=globalThis.MF_FURNITURE_CORE.legacyCutParts(it);
   }
   const runs=kitchenRuns(items,room,lookup);
   for(const run of runs){
@@ -156,6 +166,6 @@ function geometry(scene) {
     for(const [i,s] of panelSegments(p,room).entries())extraPanels.push({id:p.id+':'+i,name:panelNames[p.kind],role:p.kind,variant:p.material_id,
       length:s.length,width:s.height,thickness:p.thickness,edges:[],cuts:[]});
   }
-  return {modules,extraPanels,operations,issues};
+  return {modules,extraPanels,operations,issues,legacyPanels};
 }
 process.stdout.write(JSON.stringify(geometry(JSON.parse(readFileSync(0,'utf8')))));

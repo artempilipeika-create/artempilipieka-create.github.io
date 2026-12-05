@@ -89,7 +89,7 @@ export class AIKitchenUI{
  add(id){
   const a=this.app.adapter;
   try{
-   if(this.app.workspace?.isClient())this.app.workspace.client();
+   if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
    const fields=standardFields(a,id);
    const gid=this.change('Добавить кухонный шкаф',()=>saveKitchen(a,{fields}));
    if(gid){this.app.scene.cabinetSelection=gid;this.app.workspace?.panel('right',false);this.app.sync();this.app.scene.fit('selected');
@@ -107,7 +107,7 @@ export class AIKitchenUI{
   catch(error){this.app.adapter.status(error.message);}
  }
  open(current,tab='size',wholeKitchen=false){
-  if(this.app.workspace?.isClient())this.app.workspace.client();
+  if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
   this.app.workspace?.panel('right',false);
   this.current=current;const id=current.metadata.spec.kitchenModel;
   const carrier=current.items.find(it=>it.countertopDepthMm!=null);

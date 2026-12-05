@@ -1,5 +1,9 @@
 /* Default to the client view until the server identity has been loaded. */
-[data-bazis-export][hidden] {display:none !important;}
+[data-bazis-export][hidden], [data-excel-export][hidden], [data-commercial-cut][hidden],
+#customer-project-price[hidden] {display:none !important;}
+#customer-project-price{white-space:nowrap;font-size:clamp(.72rem,1.15vw,1.05rem);font-weight:600;color:#19382e}
+.planner-client #to-order{display:none!important}
+.planner-client-edit #planner-workspace #planner-tools{position:static;height:auto}
 body:not([data-constructor-audience="staff"]) [data-production-only],
 body:not([data-constructor-audience="staff"]) .mf3d-cutlist,
 body:not([data-constructor-audience="staff"]) .studio-native-note,

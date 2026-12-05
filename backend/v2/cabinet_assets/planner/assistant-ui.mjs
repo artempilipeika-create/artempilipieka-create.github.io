@@ -107,7 +107,7 @@ export class AssistantUI{
  }
  open(mode='create',product='wardrobe'){
   if(mode==='update'&&this.app.adapter.selected?.assistant_carcass?.spec.kitchenModel){this.app.aiKitchen?.edit();return;}
-  if(this.app.workspace?.isClient())this.app.workspace.client();this.current=null;
+  if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();this.current=null;
   this.isDresser=mode==='update'?Boolean(this.app.adapter.selected?.assistant_carcass?.spec.dresser):product==='dresser';
   this.dialog.toggleAttribute('data-dresser',this.isDresser);
   this.dialog.querySelector('#assistant-title').textContent=this.isDresser?'Комод':'Собрать шкаф';

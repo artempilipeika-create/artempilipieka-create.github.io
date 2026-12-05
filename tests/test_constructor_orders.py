@@ -21,7 +21,8 @@ def create_client(settings, admin_id, constructor=True):
         conn.execute('''INSERT INTO mf_users(user_id,email,password_hash,email_verified_at,display_name)
             VALUES(%s,%s,%s,now(),%s)''', (user_id, email, password_hash(PASSWORD), 'Контрольный менеджер'))
         conn.execute("INSERT INTO mf_user_roles VALUES(%s,'client')", (user_id,))
-        permissions = ['catalogue.read', 'orders.draft.write', 'orders.revision.create', 'orders.submit', 'orders.read']
+        permissions = ['catalogue.read', 'orders.draft.write', 'orders.revision.create', 'orders.submit', 'orders.read',
+                       'commercial_cut.use']
         if constructor:
             permissions.append('constructor.use')
         for permission in permissions:
@@ -49,7 +50,9 @@ def native_order(api, settings, admin, variant):
     assert current['constructor_handoff'] == 'draft'
     headers = {'If-Match': str(current['optimistic_lock_version']), 'Idempotency-Key': str(uuid4())}
     route = '/api/v2/orders/'+order_id+'/submit-constructor'
-    body = {'revision_id': made['revision_id'], 'comment': 'Контрольная заявка'}
+    body = {'revision_id': made['revision_id'], 'comment': 'Контрольная заявка',
+            'hardware_supply': 'partner', 'hardware_note': 'Петли закупает партнёр'}
+    assert api.post(route, json={'revision_id': made['revision_id']}, headers=headers).status_code == 422
     sent = api.post(route, json=body, headers=headers)
     assert sent.status_code == 200, sent.text
     assert sent.json()['constructor_handoff'] == 'pending'
@@ -90,6 +93,7 @@ def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user,
     assert not dispatch_one(settings, destination=DESTINATION, transport=transport)
     data, filename, text = calls[0]
     assert len(calls) == 1 and filename.endswith('.mf-bazis.json') and email in text and order_id in text
+    assert 'Без фурнитуры — комплектует партнёр' in text and 'Петли закупает партнёр' in text
     payload = json.loads(data)
     assert payload['project_name'] == name and payload['project_note'] == 'Сохранённая версия до отправки'
     assert payload['items'][0]['source_sha256'] == BASE_SOURCE_REVISION['current']
@@ -97,6 +101,7 @@ def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user,
     login(api, admin_user['email'])
     item = next(o for o in api.get(archive).json()['items'] if o['order_id'] == order_id)
     assert item['status'] == 'sent' and item['sender_id'] == str(sender) and item['telegram_message_id'] == 45
+    assert item['hardware_supply'] == 'partner' and item['hardware_note'] == 'Петли закупает партнёр'
     assert api.get(route).content == data
     assert api.post(archive+'/'+order_id+'/retry', json={}).status_code == 409
 

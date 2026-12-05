@@ -89,6 +89,10 @@ class SubmitRequest(StrictModel):
     comment: str=Field(default='',max_length=4000)
     handoff_problematic: bool=Field(default=False,strict=True)
 
+class ConstructorSubmit(SubmitRequest):
+    hardware_supply: Literal['martin_forest', 'partner']
+    hardware_note: str = Field(default='', max_length=500)
+
 class CalculationRequest(StrictModel):
     revision_id: UUID
 

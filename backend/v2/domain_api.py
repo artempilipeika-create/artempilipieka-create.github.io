@@ -14,7 +14,7 @@ from .files import read_verified
 from .calculation_models import SubmitRequest
 from . import order_revisions
 from .production_models import OrderApproval
-from .constructor_access import BAZIS_EXPORT, DESIGN, customer_grants, require_design
+from .constructor_access import COMMERCIAL_CUT, DESIGN, EXCEL_EXPORT, customer_grants, require_commercial_cut, require_design
 from .constructor_orders import order_handoff
 
 class Draft(StrictModel):
@@ -42,7 +42,9 @@ class AccountState(StrictModel):
 
 class CustomerAccess(StrictModel):
     constructor: StrictBool
-    bazis_export: StrictBool
+    commercial_cut: StrictBool | None = None
+    excel_export: StrictBool | None = None
+    bazis_export: Literal[False] | None = None
 
 
 def require(conn,user,permission,**scope):
@@ -112,6 +114,7 @@ def router(settings, policy):
         with transaction(settings) as conn:
             user = identity(conn,request)
             require(conn,user,'orders.draft.write')
+            require_commercial_cut(conn, user)
             order = create_draft(conn,settings,user['user_id'],body.business_name,body.preparation_mode)
             return projection(conn,user,order)
 
@@ -168,6 +171,7 @@ def router(settings, policy):
         with transaction(settings) as conn:
             user = identity(conn,request)
             require(conn,user,'orders.submit',order_id=order_id)
+            require_commercial_cut(conn, user)
             verified(user)
             handoff = order_handoff(conn, order_id)
             if handoff and handoff['status']=='draft':
@@ -229,19 +233,21 @@ def router(settings, policy):
             rows = conn.execute('''SELECT u.user_id,u.email,u.account_status,u.archived_at,
                     u.email_verified_at IS NOT NULL AS email_verified,
                     %s=ANY(access.permissions) AS constructor,
-                    %s=ANY(access.permissions) AS bazis_export
+                    %s=ANY(access.permissions) AS commercial_cut,
+                    %s=ANY(access.permissions) AS excel_export, false AS bazis_export
                 FROM mf_users u JOIN mf_user_roles r ON r.user_id=u.user_id AND r.role='client'
                 CROSS JOIN LATERAL (
                     SELECT coalesce(array_agg(permission), ARRAY[]::text[]) AS permissions
                     FROM mf_permission_grants WHERE user_id=u.user_id AND scope_type='own'
-                        AND permission IN (%s,%s) AND revoked_at IS NULL
+                        AND permission IN (%s,%s,%s) AND revoked_at IS NULL
                         AND (expires_at IS NULL OR expires_at>now())
                 ) access
                 WHERE strpos(lower(u.email),lower(%s))>0 AND (u.archived_at IS NOT NULL)=%s
                     AND (%s::uuid IS NULL OR (u.created_at,u.user_id) <
                         (SELECT created_at,user_id FROM mf_users WHERE user_id=%s))
                 ORDER BY u.created_at DESC,u.user_id DESC LIMIT 51''',
-                (DESIGN, BAZIS_EXPORT, DESIGN, BAZIS_EXPORT, q.strip(), archived, before, before)).fetchall()
+                (DESIGN, COMMERCIAL_CUT, EXCEL_EXPORT, DESIGN, COMMERCIAL_CUT, EXCEL_EXPORT,
+                 q.strip(), archived, before, before)).fetchall()
             return {'items': rows[:50], 'next': rows[49]['user_id'] if len(rows) == 51 else None}
 
     @api.put('/admin/customers/{user_id}/access')
@@ -251,8 +257,9 @@ def router(settings, policy):
             if customer_target(conn, user_id)['archived_at']:
                 error(404, 'CUSTOMER_NOT_FOUND')
             current = customer_grants(conn, user_id)
-            for permission, enabled in ((DESIGN, body.constructor), (BAZIS_EXPORT, body.bazis_export)):
-                if enabled == (permission in current):
+            for permission, enabled in ((DESIGN, body.constructor), (COMMERCIAL_CUT, body.commercial_cut),
+                                        (EXCEL_EXPORT, body.excel_export)):
+                if enabled is None or enabled == (permission in current):
                     continue
                 if enabled:
                     grant(conn, user_id=user_id, permission=permission, scope='own', actor=user['user_id'])

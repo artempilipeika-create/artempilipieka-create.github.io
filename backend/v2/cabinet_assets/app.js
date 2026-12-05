@@ -12,7 +12,7 @@ async function run(fn){if(busy)return;busy=true;content.inert=true;content.setAt
 async function start(){
  try{currentUser=await api('/auth/me');}catch(e){$('auth').hidden=false;$('account').hidden=true;$('logout').hidden=true;if(e.status!==401)message(e.message,true);return;}
  $('auth').hidden=true;$('account').hidden=false;$('logout').hidden=false;$('registration-pending').hidden=true;pendingVerificationEmail='';$('verification').hidden=currentUser.email_verified;
- const staff=!currentUser.roles.includes('client');$('staff-link').hidden=!staff;$('profile').hidden=staff;$('orders').textContent=staff?'Рабочая очередь':'Мои заказы';$('prepare-link').hidden=!currentUser.capabilities.draft_create;
+ const staff=!currentUser.roles.includes('client');$('staff-link').hidden=!staff;$('profile').hidden=staff;$('orders').textContent=staff?'Рабочая очередь':'Мои заказы';$('prepare-link').hidden=!(currentUser.capabilities.commercial_cut??currentUser.capabilities.draft_create);
  const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
  $('three-d-link').hidden=!design;
  $('customer-projects').hidden=staff;
@@ -102,6 +102,23 @@ async function customerProjects(){
   for(const item of items){
     const row=node('article',undefined,'order');
     row.append(link(item.name,'/constructor?project='+encodeURIComponent(item.project_id)),node('p',date(item.updated_at),'meta'));
+    const showPrices=({with_hardware,without_hardware,complete})=>[
+      node('p','С фурнитурой — '+projectMoney(with_hardware)+' · Без фурнитуры — '+projectMoney(without_hardware),'meta'),
+      ...(complete?[]:[node('p','Предварительный расчёт','muted')])
+    ];
+    if(item.project_prices)row.append(...showPrices(item.project_prices));
+    else {
+      const control=button('Показать стоимость',async()=>{
+        const prices=await api('/3d-projects/'+item.project_id+'/prices?version='+item.version);
+        control.replaceWith(...showPrices(prices));
+      },true);
+      row.append(control);
+    }
     content.append(row);
   }
+  if(items.length)content.append(link('Связаться с Martin Forest по обработке модели БАЗИС','/contacts/'));
+}
+
+function projectMoney(value){
+  return value==null?'Уточняется':Number(value).toLocaleString('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2})+' BYN';
 }

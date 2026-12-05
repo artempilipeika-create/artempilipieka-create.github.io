@@ -406,3 +406,20 @@ def customer_totals(quote):
         groups[group['title']] = group['total'] if priced or not group['rows'] else None
     return dict(date=quote['date'], total=quote['total'] if has_price else None,
                 complete=has_price and quote['complete'], missing=quote['missing'], groups=groups)
+
+
+def project_prices(price):
+    """Only selling amounts. Installation is agreed outside the project price."""
+    price = price or {}
+    groups = price.get('groups', {})
+    board, work = (groups.get(GROUPS[key]) for key in ('materials', 'work'))
+    hardware = groups.get(GROUPS['hardware'])
+    without = cents(decimal(board) + decimal(work)) if board is not None and work is not None else None
+    amount = price.get('total')
+    total = cents(decimal(amount) - decimal(groups.get(INSTALLATION_TITLE) or 0)) if amount is not None else None
+    return {
+        'with_hardware': float(total) if total is not None else None,
+        'without_hardware': float(without) if without is not None else None,
+        'hardware': float(hardware) if hardware is not None else None,
+        'complete': bool(price.get('complete')),
+    }

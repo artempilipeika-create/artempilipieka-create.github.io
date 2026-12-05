@@ -27,10 +27,10 @@
 .mf-webgl .mf3d-module[draggable=true]:active{cursor:grabbing}
 .mf-webgl #planner-elevation-note{background:#f6f8f0;padding:9px;border-radius:6px}
 .mf-webgl #planner-elevation-note:empty{display:none}
-.mf-webgl.planner-client .mf3d-left,.mf-webgl.planner-client .mf3d-right{display:none!important}
+.mf-webgl.planner-client:not(.planner-client-edit) .mf3d-left,.mf-webgl.planner-client:not(.planner-client-edit) .mf3d-right{display:none!important}
 .mf-webgl.planner-client .mf3d-shell{grid-template-columns:minmax(0,1fr)}
-.mf-webgl.planner-client #planner-tools>*:not(#planner-client){display:none}
-.mf-webgl.planner-client #studio-toggle-library,.mf-webgl.planner-client #studio-toggle-inspector,.mf-webgl.planner-client .mf3d-cutlist,.mf-webgl.planner-client #planner-mobile-nav,.mf-webgl.planner-client #studio-focus{display:none!important}
+.mf-webgl.planner-client:not(.planner-client-edit) #planner-tools>*:not(#planner-client){display:none}
+.mf-webgl.planner-client:not(.planner-client-edit) #studio-toggle-library,.mf-webgl.planner-client:not(.planner-client-edit) #studio-toggle-inspector,.mf-webgl.planner-client:not(.planner-client-edit) .mf3d-cutlist,.mf-webgl.planner-client:not(.planner-client-edit) #planner-mobile-nav,.mf-webgl.planner-client:not(.planner-client-edit) #studio-focus{display:none!important}
 .mf-webgl.planner-client .studio-scene-caption span:last-child{display:none}
 .mf-webgl:not([data-planner-ready=true]) .mf3d-left,.mf-webgl:not([data-planner-ready=true]) .mf3d-right{pointer-events:none;opacity:.6}
 @media(max-width:1250px){.mf-webgl #planner-tools{gap:4px;padding-inline:8px}.mf-webgl #planner-tools>button,.mf-webgl #planner-tools>select{padding-inline:6px;font-size:9px}.mf-webgl #planner-tools #planner-layer{max-width:105px}.mf-webgl #planner-placement-options{font-size:9px}}

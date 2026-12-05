@@ -8,8 +8,8 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response
 
 from . import order_revisions
-from .calculation_models import SubmitRequest
-from .constructor_access import require_design
+from .calculation_models import ConstructorSubmit
+from .constructor_access import require_commercial_cut, require_design
 from .constructor_telegram import configured_destination
 from .db import transaction
 from .domain_api import require
@@ -76,11 +76,12 @@ def router(settings):
     api = APIRouter(prefix='/api/v2')
 
     @api.post('/orders/{order_id}/submit-constructor')
-    def submit_constructor(order_id: str, body: SubmitRequest, request: Request):
+    def submit_constructor(order_id: str, body: ConstructorSubmit, request: Request):
         with transaction(settings) as conn:
             user = identity(conn, request)
             require(conn, user, 'orders.submit', order_id=order_id)
             require_design(conn, user)
+            require_commercial_cut(conn, user)
             verified(user)
             return order_revisions.submit(conn, settings, user['user_id'], order_id, body,
                 request.headers.get('idempotency-key'), request.headers.get('if-match'), constructor_only=True)
@@ -91,7 +92,7 @@ def router(settings):
             archive_access(conn, request)
             rows = conn.execute('''SELECT h.order_id, h.project_name, h.project_version, h.sender_id,
                 h.sender_email, h.sender_name, h.sender_company, h.submitted_at, h.status, h.delivery_error,
-                h.telegram_message_id, o.display_number, f.original_name AS filename
+                h.hardware_supply, h.hardware_note, h.telegram_message_id, o.display_number, f.original_name AS filename
                 FROM mf_constructor_order_handoffs h JOIN mf_orders o USING(order_id)
                 LEFT JOIN mf_files f ON f.file_id=h.file_id AND f.status='ready'
                 WHERE h.submitted_at IS NOT NULL

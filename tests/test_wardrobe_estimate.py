@@ -127,6 +127,9 @@ def test_manager_album_and_render_use_the_saved_revision_and_current_selling_pri
 
     def album(path, version, scene):
         quote = api.post('/api/v2/3d-estimates/preview', json=scene).json()
+        prices = quote['project_prices']
+        assert api.post('/api/v2/3d-estimates/client-preview', json=scene).json() == {
+            'total':prices['with_hardware'], 'complete':prices['complete']}
         assert api.post(path+'/sales-album/preflight', json={'version':version}).json() == {'ok':True}
         response = api.post(path+'/sales-album.pdf', json=dict(version=version, layout='client',
                             hero_data_url=encoded, include_hardware=True))
@@ -137,29 +140,27 @@ def test_manager_album_and_render_use_the_saved_revision_and_current_selling_pri
         assert 'мм' in pdf.pages[1].extract_text() and 'Фурнитура в проекте' in pdf.pages[2].extract_text()
         shown = json.loads(response.headers['X-MF-Album-Price'])
         assert shown['pages'] == len(pdf.pages) and shown['hardwarePages'] >= 1
-        assert shown['groups']['hardware'] in pdf.pages[2].extract_text()
+        assert 'BYN' not in pdf.pages[2].extract_text()
         assert shown['amount'] == money(quote['total'])+' BYN'
         assert shown['amount'] in cover and shown['amount'] in sheet and shown['label'] in cover
         assert all(x not in str(shown).lower() for x in ('markup','fingerprint','baseunit'))
-        assert sheet.index('Фурнитура') < sheet.index('Материалы') < sheet.index('Работы')
-        assert shown['caption'] == 'Стоимость заказа — '+shown['amount']
-        assert shown['caption'] in cover and shown['caption'] in sheet and not shown['note']
-        for key, group in quote['groups'].items():
-            known = not group['rows'] or group['missing'] < len(group['rows'])
-            assert shown['groups'][key] == (money(group['total'])+' BYN' if known else 'Уточняется')
+        assert sheet.index('Стоимость проекта') < sheet.index('Материал и работа') < sheet.index('Фурнитура')
+        assert shown['caption'] == 'Стоимость проекта — '+shown['amount']
+        assert shown['caption'] in cover and shown['caption'] in sheet
+        assert shown['note'] == ('' if prices['complete'] else 'Предварительный расчёт')
+        assert shown['groups'] == {key: money(prices[price])+' BYN' if prices[price] is not None else 'Уточняется'
+                                   for key, price in (('material_work', 'without_hardware'), ('hardware', 'hardware'))}
+        assert all(amount in sheet for amount in shown['groups'].values())
         assert money(quote['total'])+' BYN' in sheet
         assert '.'.join(reversed(quote['date'].split('-'))) in sheet
         assert money(quote['base'])+' BYN' not in sheet and 'наценка' not in sheet.lower()
-        for group in quote['groups'].values():
-            if group['rows'] and group['missing'] < len(group['rows']):
-                assert group['title'] in sheet and money(group['total'])+' BYN' in sheet
         return quote, sheet
 
     panels = {'items':[panel()]}
     project = api.post('/api/v2/3d-projects', json={'name':'Проверка стоимости заказа','scene':panels}).json()
     path = '/api/v2/3d-projects/' + project['project_id']
     quote, sheet = album(path, 1, panels)
-    assert quote['complete'] and 'Стоимость заказа' in sheet and 'к уточнению' not in sheet
+    assert quote['complete'] and 'Стоимость проекта' in sheet and 'к уточнению' not in sheet
     assert api.post(path+'/estimates', json={'version':1,'fingerprint':quote['fingerprint']}).status_code == 201
 
     # An older project may predate the kitchen worktop default and have no estimate history.
@@ -197,14 +198,13 @@ def test_manager_album_and_render_use_the_saved_revision_and_current_selling_pri
         assert response.status_code == 200, response.text
         doc = PdfReader(BytesIO(response.content))
         hardware = doc.pages[2].extract_text()
-        assert 'Стоимость фурнитуры' in hardware and json.loads(response.headers['X-MF-Album-Price'])['groups']['hardware'] in hardware
-        if path == kitchen_path:
-            assert 'BYN' not in hardware
+        assert 'Фурнитура в проекте' in hardware and 'BYN' not in hardware
         return doc.pages[-1].extract_text()
     issued = issued_sheet(path, 1)
-    assert all(money(g['total'])+' BYN' in issued for g in quote['groups'].values())
+    assert all(money(quote['project_prices'][k])+' BYN' in issued for k in ('without_hardware','hardware'))
     assert money(quote['total'])+' BYN' in issued
-    assert 'Уточнит менеджер' in issued_sheet(kitchen_path, 2)
+    later = issued_sheet(kitchen_path, 2)
+    assert money(after['total'])+' BYN' in later and 'Предварительный расчёт' in later
 
 def test_earlier_issued_pdf_supplies_its_original_three_selling_amounts(monkeypatch):
     from decimal import Decimal

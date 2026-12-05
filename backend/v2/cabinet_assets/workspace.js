@@ -3,7 +3,10 @@
 const workspaceErrors={PERMISSION_DENIED:'Недостаточно прав для этого действия.',AUTH_REQUIRED:'Войдите в кабинет. Несохранённые поля остаются на странице.',BAZIS_RUN_REQUIRED:'Итоговый расчёт ещё не подтверждён производством.',BAZIS_CALIBRATION_REQUIRED:'Производственная проверка пока недоступна.',APPROVED_FINAL_REQUIRED:'Нужен согласованный итоговый расчёт.',DRAFT_REQUIRED:'Редактирование этого черновика уже закрыто.',PARENT_REVISION_CONFLICT:'Редакция изменилась. Откройте актуальную версию; ваши поля не сброшены.',EXACT_RELEASED_ITEM_REQUIRED:'Выберите точный материал из закреплённого каталога.',CATALOGUE_NOT_PUBLISHED:'Каталог пока не опубликован. Попробуйте позже.',TEMPLATE_OR_SHEET_MISMATCH:'Лист или заголовки не совпали с шаблоном. Проверьте настройки импорта.',INVALID_OR_UNSAFE_XLSX:'Не удалось прочитать XLSX. Проверьте формат файла.',STAFF_NOT_FOUND:'Сотрудник не найден.',SUBMITTED_REQUIRED:'В проверку можно взять только отправленный заказ.',
  CUSTOMER_NOT_FOUND:'Учётная запись недоступна. Обновите список пользователей.',
  CUSTOMER_EMAIL_IN_USE:'Этот email уже используется другой учётной записью. Освободите адрес перед восстановлением.',
+ COMMERCIAL_CUT_ACCESS_REQUIRED:'Доступ к коммерческому распилу выдаёт администратор.',
+ PROJECT_3D_VERSION_CONFLICT:'Проект изменился. Обновите список проектов.',
  CONSTRUCTOR_ORDER_REQUIRED:'Откройте сохранённый 3D-проект и подготовьте заявку заново.',
+ CONSTRUCTOR_SUPPLY_REQUIRED:'Выберите, кто комплектует заявку фурнитурой.',
  CONSTRUCTOR_DOCUMENT_UNAVAILABLE:'Файл проекта ещё не готов или недоступен.'};
 let registrationMode=location.pathname.startsWith('/register');
 function authMode(){$('auth-submit').textContent=registrationMode?'Создать аккаунт':'Войти';$('form-title').textContent=registrationMode?'Регистрация':'Войти в кабинет';$('register').textContent=registrationMode?'У меня есть аккаунт':'Зарегистрироваться';$('password').autocomplete=registrationMode?'new-password':'current-password';$('password').minLength=registrationMode?12:1;$('password-hint').textContent=registrationMode?'После регистрации мы отправим на email письмо со ссылкой подтверждения. Пароль — от 12 символов.':'Вход доступен только после подтверждения email.';}
@@ -95,14 +98,38 @@ async function managerPreparation(){
   dirty=false;await openEditor(editorOrder.order_id);message('Заявка и исходный Excel переданы менеджеру.');
  });};
 }
+const hardwareSupplyNames={martin_forest:'С фурнитурой — комплектует Martin Forest',partner:'Без фурнитуры — комплектует партнёр'};
+function constructorSupply(){
+ return new Promise(resolve=>{
+  const d=node('dialog'),form=node('form'),title=node('h2','Комплектация заявки');
+  title.id='hardware-supply-title';d.setAttribute('aria-labelledby',title.id);
+  const [label,choice]=selectField('Фурнитура','hardware_supply',[
+   ['','Выберите комплектацию'],...Object.entries(hardwareSupplyNames)
+  ],'');
+  choice.required=true;
+  const [noteLabel,note]=field('Примечание по фурнитуре','hardware_note','textarea');
+  note.maxLength=500;
+  const cancel=node('button','Отмена','secondary');
+  cancel.type='button';cancel.onclick=()=>d.close();
+  form.append(title,label,noteLabel,node('button','Отправить в работу'),cancel);
+  let selected=null;
+  form.onsubmit=event=>{event.preventDefault();selected={hardware_supply:choice.value,hardware_note:note.value.trim()};d.close();};
+  d.addEventListener('close',()=>{d.remove();resolve(selected);},{once:true});
+  d.append(form);document.body.append(d);d.showModal();
+ });
+}
 function constructorSubmitButton(){
- const key=crypto.randomUUID();
+ let key, lastBody;
  return button('Отправить в работу',async()=>{
+  const supply=await constructorSupply();
+  if(!supply)return;
   if(dirty)await saveRevision(false);
   const id=editorOrder.order_id;
-  await api('/orders/'+encodeURIComponent(id)+'/submit-constructor','POST',{
-   revision_id:editorOrder.active_revision_id,comment:revisionComment
-  },{'If-Match':String(editorOrder.optimistic_lock_version),'Idempotency-Key':key});
+  const body={revision_id:editorOrder.active_revision_id,comment:revisionComment,...supply};
+  const signature=JSON.stringify(body);
+  if(lastBody!==signature){key=crypto.randomUUID();lastBody=signature;}
+  await api('/orders/'+encodeURIComponent(id)+'/submit-constructor','POST',body,
+   {'If-Match':String(editorOrder.optimistic_lock_version),'Idempotency-Key':key});
   dirty=false;await openEditor(id);message('3D-заявка передана в Martin Forest.');
  });
 }
@@ -111,7 +138,8 @@ async function editorView(){
  if(editorOrder.hardware_pdf_url)content.append(link('Фурнитура по модулям · PDF',editorOrder.hardware_pdf_url,'button secondary'));
  const bar=node('div',undefined,'toolbar');bar.append(link(currentUser.roles.includes('client')?'Мои заказы':'Рабочая очередь',currentUser.roles.includes('client')?'/account':'/staff','button secondary'));content.append(bar);
  const client=currentUser.roles.includes('client');
- const constructorDraft=editorOrder.workflow_status==='draft'&&editorOrder.constructor_handoff==='draft'&&currentUser.capabilities.constructor_edit;
+ const constructorDraft=editorOrder.workflow_status==='draft'&&editorOrder.constructor_handoff==='draft'&&currentUser.capabilities.constructor_edit&&
+  (currentUser.capabilities.commercial_cut??currentUser.capabilities.draft_create);
  if(constructorDraft)bar.append(constructorSubmitButton());
  // Surface the immutable designer handoff immediately on opening the order,
  // rather than burying it after the detail grid or silently discarding it.
@@ -328,7 +356,20 @@ async function showCalculation(id){
  if(editorOrder.workflow_status==='draft'){
   const [cl,comment]=field('Комментарий менеджеру (необязательно)','comment','textarea');content.append(cl);let check=null;
   if(c.state!=='complete'){const l=node('label','Передать менеджеру для проверки позиций, требующих уточнения');check=node('input');check.type='checkbox';l.prepend(check);content.append(l);}
-  const key=crypto.randomUUID();content.append(button(editorOrder.constructor_handoff==='draft'?'Отправить в работу':'Отправить заявку',async()=>{const fresh=await api('/orders/'+editorOrder.order_id);await api('/orders/'+editorOrder.order_id+'/submit','POST',{revision_id:editorOrder.active_revision_id,preliminary_calculation_id:id,comment:comment.value,handoff_problematic:check?.checked||false},{'If-Match':String(fresh.optimistic_lock_version),'Idempotency-Key':key});await openEditor(editorOrder.order_id);message('Заявка передана менеджеру.');}));
+  const constructor=editorOrder.constructor_handoff==='draft';
+  let lastBody,key;
+  content.append(button(constructor?'Отправить в работу':'Отправить заявку',async()=>{
+   const supply=constructor?await constructorSupply():{};
+   if(!supply)return;
+   const fresh=await api('/orders/'+editorOrder.order_id);
+   const body={revision_id:editorOrder.active_revision_id,preliminary_calculation_id:id,
+    comment:comment.value,handoff_problematic:check?.checked||false,...supply};
+   const signature=JSON.stringify(body);
+   if(lastBody!==signature){key=crypto.randomUUID();lastBody=signature;}
+   await api('/orders/'+editorOrder.order_id+(constructor?'/submit-constructor':'/submit'),'POST',body,
+    {'If-Match':String(fresh.optimistic_lock_version),'Idempotency-Key':key});
+   await openEditor(editorOrder.order_id);message('Заявка передана менеджеру.');
+  }));
  }
  message('Предварительный расчёт создан. PDF доступен для просмотра и скачивания.');
 }
@@ -353,7 +394,20 @@ async function importedEditor(r){const p=node('section',undefined,'panel');p.app
 async function catalogueDiff(){const result=await api('/orders/'+editorOrder.order_id+'/draft/catalogue-update');const p=node('section',undefined,'panel');p.append(node('h2','Изменения каталога'),table(['Позиция','Точный вариант доступен','Ручная кромка'],result.diff.map((d,i)=>[i+1,d.variant_available?'Да':'Нет — сохранить закреплённый вариант',d.manual_edges_preserved?'Сохраняется':'Требует проверки'])),node('p','AUTO будет проверен заново. Ручные назначения сохраняются.','notice'),button('Применить к черновику',async()=>{const reason=await reasonDialog('Обновить каталог черновика?','Ранее созданные редакции, расчёты и документы не изменятся.');if(!reason)return;await api('/orders/'+editorOrder.order_id+'/draft/catalogue-update','POST',{release_id:result.release_id,reason},{'If-Match':String(editorOrder.optimistic_lock_version)});await editorView();}));content.append(p);}
 async function staffHome(){
  if(currentUser.roles.includes('client')||currentUser.roles.includes('service_agent')){heading('Доступ ограничен');content.append(node('p','Рабочий кабинет доступен сотрудникам с соответствующими правами.','notice'),link('Мои заказы','/account','button'));return;}
- heading('Рабочий кабинет','Показываются только заказы, доступные по вашим текущим правам.');const tabs=node('div',undefined,'staff-tabs');tabs.append(button('Очередь заказов',staffQueue,true));if(currentUser.roles.includes('admin'))tabs.append(button('Заказы из 3D',constructorOrderArchive,true),button('Пользователи',customerList,true),button('Сотрудники',staffList,true),button('Журнал действий',auditList,true),button('Каталог',catalogueView,true),button('Тарифы и профили',financialView,true));if(currentUser.capabilities.draft_create&&currentUser.roles.some(r=>['admin','manager'].includes(r)))tabs.append(link('Конструктор · производство','/constructor.html','button secondary'));content.append(tabs);const area=node('div');area.id='staff-content';content.append(area);await staffQueue();
+ heading('Рабочий кабинет','Показываются только заказы, доступные по вашим текущим правам.');const tabs=node('div',undefined,'staff-tabs');tabs.append(button('Очередь заказов',staffQueue,true));if(currentUser.roles.includes('admin'))tabs.append(button('Заказы из 3D',constructorOrderArchive,true),button('Цены партнёров',partnerPrices,true),button('Пользователи',customerList,true),button('Сотрудники',staffList,true),button('Журнал действий',auditList,true),button('Каталог',catalogueView,true),button('Тарифы и профили',financialView,true));if(currentUser.capabilities.draft_create&&currentUser.roles.some(r=>['admin','manager'].includes(r)))tabs.append(link('Конструктор · производство','/constructor.html','button secondary'));content.append(tabs);const area=node('div');area.id='staff-content';content.append(area);await staffQueue();
+}
+async function partnerPrices(){
+ const data=await api('/admin/partner-estimates'),area=$('staff-content');
+ const money=amount=>amount==null?'Уточняется':Number(amount).toLocaleString('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2})+' BYN';
+ const rows=data.items.map(o=>{
+  const price=o.project_prices?.with_hardware;
+  const markup=price==null?null:Math.round((price-o.base)*100)/100;
+  return [o.email,o.name+' · версия '+o.project_version,date(o.created_at),money(o.base),
+    Number(o.markup).toLocaleString('ru-BY')+'% · '+money(markup),money(price)+(o.complete?'':' · предварительно')];
+ });
+ area.replaceChildren(node('h2','Цены партнёров'));
+ if(rows.length)area.append(table(['Партнёр','Проект','Выпущено','Цена Martin Forest','Наценка','Цена для клиента'],rows));
+ else area.append(node('p','Выпущенных предложений пока нет.','muted'));
 }
 async function constructorOrderArchive(){
  const area=$('staff-content'),folders=new Map();
@@ -384,6 +438,8 @@ async function constructorOrderArchive(){
     order.display_number||order.order_id.slice(0,8),new Date(order.submitted_at).toLocaleString('ru-BY'),
     'Версия 3D '+order.project_version,status[order.status]||order.status
    ].join(' · '),'meta'));
+   if(order.hardware_supply)row.append(node('p',hardwareSupplyNames[order.hardware_supply]));
+   if(order.hardware_note)row.append(node('p',order.hardware_note,'meta'));
    if(errors[order.delivery_error])row.append(node('p',errors[order.delivery_error],'notice'));
    if(order.filename){
     const file=link('Скачать файл для БАЗИС','/api/v2'+base+'/file','button secondary');
@@ -435,8 +491,9 @@ async function customerList(query='', before='', archived=false){
    const label=node('label'),input=node('input');input.type='checkbox';input.checked=checked;
    label.append(input,title);controls.append(label);return input;
   };
+  const cut=checkbox('Коммерческий распил',user.commercial_cut);
   const constructor=checkbox('3D-конструктор',user.constructor);
-  const bazis=checkbox('Экспорт БАЗИС',user.bazis_export);
+  const excel=checkbox('Деталировка Excel',user.excel_export);
   controls.append(node('button','Сохранить доступ'),button('Удалить',async()=>{
    if(!await confirmAction('Переместить пользователя в корзину?',user.email+' потеряет доступ к кабинету. Учётную запись можно восстановить.'))return;
    await api(customerUrl,'DELETE');
@@ -448,7 +505,7 @@ async function customerList(query='', before='', archived=false){
    (user.account_status==='active'?'':' · Доступ к аккаунту ограничен'),'meta'),controls);
   form.onsubmit=event=>{
    event.preventDefault();run(async()=>{
-    await api(customerUrl+'/access','PUT',{constructor:constructor.checked,bazis_export:bazis.checked});
+    await api(customerUrl+'/access','PUT',{commercial_cut:cut.checked,constructor:constructor.checked,excel_export:excel.checked});
     message('Доступ сохранён.');
    });
   };

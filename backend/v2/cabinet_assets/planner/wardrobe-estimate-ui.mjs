@@ -1,5 +1,6 @@
 const byId=id=>document.getElementById(id);
 const money=value=>Number(value).toLocaleString('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2})+' BYN';
+const priceText=value=>value==null?'Уточняется':money(value);
 const date=value=>value.split('-').reverse().join('.');
 function element(tag,text,cls){
   const node=document.createElement(tag);
@@ -21,7 +22,7 @@ export function showModuleCost(card, module, message='Считаем по дет
 export class WardrobeEstimateUI{
   constructor(app){
     this.app=app;
-    this.button=byId('estimate-open');this.dialog=byId('estimate-dialog');this.revision=0;
+    this.button=byId('estimate-open');this.dialog=byId('estimate-dialog');this.clientPrice=byId('customer-project-price');this.revision=0;
     this.button.onclick=()=>this.open();
     byId('estimate-close').onclick=()=>this.dialog.close();
     byId('estimate-pdf').onclick=()=>this.issue();
@@ -39,7 +40,9 @@ export class WardrobeEstimateUI{
   }
   sync(force=false){
     const hasPanels=this.app.bridge.estimateAccess()&&this.app.adapter.items.length;
-    this.button.hidden=!hasPanels;
+    const client=this.app.workspace?.isClient()===true;
+    this.button.hidden=client||!hasPanels;
+    this.clientPrice.hidden=!client||!hasPanels;
     if(!hasPanels){
       clearTimeout(this.timer);
       if(this.key!==null){this.key=null;this.revision++;this.quote=null;}
@@ -47,25 +50,33 @@ export class WardrobeEstimateUI{
       return;
     }
     const scene=this.app.bridge.payload();
-    const key=JSON.stringify([this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room,scene.installationCents]);
+    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room,scene.installationCents]);
     if(!force&&key===this.key)return;
     this.key=key;this.quote=null;
     const id=++this.revision;
     this.button.textContent='Смета · расчёт…';this.render();
+    if(client)this.clientPrice.textContent='Стоимость проекта · расчёт…';
     clearTimeout(this.timer);
     this.timer=setTimeout(async()=>{
       try{
-        const quote=await this.app.bridge.request('/3d-estimates/preview','POST',scene);
+        const quote=await this.app.bridge.request(client?'/3d-estimates/client-preview':'/3d-estimates/preview','POST',scene);
         if(id!==this.revision)return;
+        if(client){
+          this.clientPrice.textContent=quote.total==null?'Стоимость проекта уточняется':
+            (quote.complete?'Стоимость проекта — ':'Предварительная стоимость — ')+money(quote.total);
+          return;
+        }
         this.quote=quote;this.button.textContent=(quote.complete?'Смета · ':'Предварительно · ')+money(quote.total)+(quote.missing?' · уточнить '+quote.missing:'');
         this.render();
       }catch(e){
         if(id!==this.revision)return;
+        if(client){this.clientPrice.textContent='Стоимость проекта уточняется';return;}
         this.button.textContent='Смета · проверить';this.render('Не удалось рассчитать смету. '+(e.issues?.[0]?.message||'Повторите расчёт.'));
       }
     },force?0:300);
   }
   open(){
+    if(this.app.workspace?.isClient())return;
     const cents=this.app.bridge.state().installationCents;
     this.installation.value=cents?String(cents/100):'';
     if(!this.dialog.open)this.dialog.showModal();
@@ -79,7 +90,10 @@ export class WardrobeEstimateUI{
       if(pid!==this.app.bridge.projectId()||!result.items.length)return;
       root.append(element('summary','Выпущенные сметы · '+result.items.length));
       for(const row of result.items){
-        const link=element('a',date(row.cost_date)+' · '+money(row.amount)+(row.complete?'':' · частичный расчёт')+' · версия '+row.project_version);
+        const prices=row.project_prices;
+        const amounts=prices?'С фурнитурой — '+priceText(prices.with_hardware)+
+          ' · Без фурнитуры — '+priceText(prices.without_hardware):money(row.amount);
+        const link=element('a',date(row.cost_date)+' · '+amounts+(row.complete?'':' · частичный расчёт')+' · версия '+row.project_version);
         link.href='/api/v2/3d-projects/'+pid+'/estimates/'+row.estimate_id+'.pdf';root.append(link);
       }
       root.hidden=false;
@@ -91,15 +105,21 @@ export class WardrobeEstimateUI{
     const applied=(this.app.bridge.state().installationCents||0);
     const pending=Math.round((this.installation.valueAsNumber||0)*100)!==applied;
     box.replaceChildren();byId('estimate-pdf').disabled=this.issuing||!quote||pending||!this.installation.validity.valid;
+    if(this.app.workspace?.isClient()){status.textContent='';return;}
     byId('estimate-retry').hidden=!error;
     status.textContent=error||(!quote?'Считаем по деталям проекта…':quote.missing?'Требуют уточнения: '+quote.missing+' поз. В сумме учтены позиции с известной стоимостью.':'');
     if(!quote)return;
     byId('estimate-date').textContent='Расчёт на '+date(quote.date);
     const amounts=element('div',undefined,'estimate-amounts');
-    for(const [label,value] of [['Стоимость Martin Forest',money(quote.base)],['Моя наценка',quote.markup.toLocaleString('ru-BY')+' %'],[quote.complete?'Цена для клиента':'Рассчитано для клиента',money(quote.total)]]){
+    const projectTotal=quote.project_prices?.with_hardware;
+    const margin=projectTotal==null?'': ' · '+money(projectTotal-quote.base);
+    const percent=quote.markup.toLocaleString('ru-BY')+' %';
+    for(const [label,value] of [['Стоимость Martin Forest',money(quote.base)],['Моя наценка',percent+margin],[quote.complete?'Цена для клиента':'Рассчитано для клиента',priceText(projectTotal)]]){
       const group=element('div');group.append(element('span',label),element('strong',value));amounts.append(group);
     }
     box.append(amounts);
+    if(quote.project_prices)box.append(element('p','С фурнитурой — '+priceText(quote.project_prices.with_hardware)+
+      ' · Без фурнитуры — '+priceText(quote.project_prices.without_hardware),'muted'));
     if(quote.modules?.length){
       const section=element('details',undefined,'estimate-section estimate-modules');
       section.open=true;section.append(element('summary','Стоимость по модулям'));

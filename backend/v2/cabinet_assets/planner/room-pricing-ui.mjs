@@ -104,7 +104,8 @@ export class RoomPricingUI{
   }
   syncEstimate(error=''){
     const app=this.app, a=app.adapter, it=a.selected, quote=app.estimate?.quote;
-    const available=app.bridge.estimateAccess() && a.items.some(p=>['base_cabinet','wall_cabinet','tall_cabinet'].includes(p.module_type)||p.assistant_carcass?.spec.kitchenModel);
+    const available=!app.workspace?.isClient() && app.bridge.estimateAccess() &&
+      a.items.some(p=>['base_cabinet','wall_cabinet','tall_cabinet'].includes(p.module_type)||p.assistant_carcass?.spec.kitchenModel);
     this.module.hidden=!available||!it;
     this.kitchen.hidden=!available;
     if(!available)return;

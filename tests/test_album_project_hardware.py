@@ -66,7 +66,9 @@ def test_project_hardware_replaces_fourteen_module_sheets_with_one():
     assert info == {'pages':5, 'hardwarePages':1} and len(pdf.pages) == info['pages']
     hardware = pages[2]
     assert 'Фурнитура в проекте' in hardware and '14 компл.' in hardware and 'Фото серии' in hardware
-    assert money(price['groups']['Фурнитура'])+' BYN' in hardware and money(price['groups']['Фурнитура'])+' BYN' in pages[-1]
+    hardware_price = money(price['groups']['Фурнитура'])+' BYN'
+    assert hardware_price not in hardware and hardware_price in pages[-1]
+    assert 'Материал и работа' in pages[-1] and 'Стоимость проекта' in pages[-1]
     assert 'Вид спереди' in pages[1] and 'Материалы и характер' in pages[3] and 'Тумба 7' in pages[-1]
     assert len(pdf.pages[2].images) >= 7 and 'К закупке' not in hardware and 'Модуль 01' not in hardware
 

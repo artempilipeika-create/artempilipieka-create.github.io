@@ -70,7 +70,7 @@ export class PlannerWorkspace {
         if(!hit?.id)return;
         const picked=this.app.adapter.items.find(it=>it.item_id===hit.id);
         if(picked?.assistant_carcass?.spec.kitchenModel||picked?.kitchenFilling){this.app.adapter.select(hit.id);this.app.scene.cabinetSelection=picked.assistant_carcass?.group_id??null;this.app.aiKitchen?.edit();return;}
-        if(this.isClient()){this.app.adapter.select(hit.id);return;}
+        if(this.isReadOnlyClient()){this.app.adapter.select(hit.id);return;}
         if(innerWidth>=1100&&!this.manualInspectorClosed&&this.app.adapter.selected)this.panel('right',true);
       });
     },{capture:true});
@@ -89,8 +89,9 @@ export class PlannerWorkspace {
     this.root.dataset.workspaceReady='true';
   }
   isClient(){return document.body.classList.contains('planner-client');}
+  isReadOnlyClient(){return this.isClient()&&!document.body.classList.contains('planner-client-edit');}
   panel(side,open,{manual=false,focus=false}={}) {
-    if(this.isClient())return;
+    if(this.isReadOnlyClient())return;
     if(side==='right'&&open&&(this.app.adapter.selected?.assistant_carcass?.spec.kitchenModel||this.app.adapter.selected?.kitchenFilling)&&this.app.aiKitchen){this.app.aiKitchen.edit();return;}
     if(side==='right'&&manual)this.manualInspectorClosed=!open;
     this[side]=open;if(!open&&this[side==='left'?'right':'left'])this.lastPanel=side==='left'?'right':'left';if(open){this.lastPanel=side;if(innerWidth<1700)this[side==='left'?'right':'left']=false;if(innerWidth<1100)this.cutlist.open=false;}
@@ -103,7 +104,7 @@ export class PlannerWorkspace {
   }
   closePanels(){this.left=false;this.right=false;this.update();this.resize();}
   update(){
-    const client=this.isClient(),get=this.get;
+    const client=this.isReadOnlyClient(),get=this.get;
     for(const [side,panel]of [['left',this.library],['right',this.inspector]]) {
       const open=this[side]&&!client;this.root.dataset[side+'Open']=String(open);
       panel.inert=!open;panel.setAttribute('aria-hidden',String(!open));
@@ -120,11 +121,14 @@ export class PlannerWorkspace {
     if(this.pendingResize)return;
     this.pendingResize=requestAnimationFrame(()=>{this.pendingResize=0;this.app.scene?.resize();});
   }
-  client(){
+  client(editable=true){
     this.app.interaction?.cancel();const on=document.body.classList.toggle('planner-client');
+    document.body.classList.toggle('planner-client-edit',on&&editable);
     if(on){this.technicalView=this.app.scene.captureView?.();this.app.scene.clientView='threeQuarter';}
     const b=this.get('planner-client');b.setAttribute('aria-pressed',String(on));b.textContent=on?'Клиентский':'Технический';b.setAttribute('aria-label',on?'Переключить в технический режим':'Переключить в клиентский режим');
-    this.get('project-name').readOnly=on;this.update();this.app.scene.highlight();this.app.scene.hover(null);
+    this.get('project-name').readOnly=on&&!editable;
+    if(on&&this.get('estimate-dialog')?.open)this.get('estimate-dialog').close();
+    this.update();this.app.estimate?.sync(true);this.app.scene.highlight();this.app.scene.hover(null);
     this.app.scene.setPresentation?.(on);if(on&&this.app.scene.mode!=='3d')this.app.setView('3d');
     const fit=this.get('reset-view');fit.textContent=on?'Показать всю кухню':'Общий вид';fit.title=on?'Показать всю кухню':'Показать кухню';fit.setAttribute('aria-label',fit.title);
     requestAnimationFrame(()=>{this.app.scene.resize();if(on)this.app.scene.fit('kitchen');else if(this.technicalView&&this.app.scene.restoreView){this.app.scene.restoreView(this.technicalView);this.app.bridge.view(this.technicalView.mode);}else this.app.scene.fit('kitchen');this.app.paintMode();});

@@ -78,7 +78,7 @@ export class PresentationUI{
   chosenView(){return this.view.value==='current'?this.current:this.views().find(v=>'saved:'+v.id===this.view.value)||null;}
   applyView(){
     const s=this.app.scene,saved=this.chosenView(),value=this.view.value;
-    this.dialog.close();if(!this.app.workspace.isClient())this.app.workspace.client();
+    this.dialog.close();if(!this.app.workspace.isClient())this.app.workspace.client(false);
     requestAnimationFrame(()=>{if(saved)s.restoreView(saved);else if(value==='top')s.setView('top');else s.fitKitchenForClient(value);this.app.paintMode();});
   }
   async refresh(){

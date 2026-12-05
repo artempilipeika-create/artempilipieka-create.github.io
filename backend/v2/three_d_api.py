@@ -2,6 +2,7 @@
 from typing import Literal,Annotated
 from uuid import UUID,uuid4,uuid5
 import base64,binascii,hashlib,secrets,json,logging,re
+from subprocess import SubprocessError
 from fastapi.encoders import jsonable_encoder
 from pydantic import Field,field_validator,model_validator
 from fastapi import APIRouter,Request,Response
@@ -14,7 +15,7 @@ from .security import identity,error
 from .domain_api import require,create_draft
 from .events import record_event
 from . import catalogue
-from .constructor_access import can_export, require_design
+from .constructor_access import can_export, can_export_excel, require_design
 from .three_d_document import D1, D2, DRAWERS, render as render_spec
 from .sales_album import render as render_sales, image_bytes as sales_image
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
@@ -965,6 +966,8 @@ def normalized_project_scene(scene):
 
 def projection(row):
     result={k:row[k] for k in ('project_id','name','module_type','scene','version','created_at','updated_at')}
+    if row.get('project_prices') is not None:
+        result['project_prices']=row['project_prices']
     return result
 
 def router(settings):
@@ -990,7 +993,13 @@ def router(settings):
     def list_projects(request:Request):
         with transaction(settings) as conn:
             user=identity(conn,request);require_design(conn,user)
-            rows=conn.execute('SELECT * FROM mf_3d_projects WHERE owner_user_id=%s AND archived_at IS NULL ORDER BY updated_at DESC,project_id',
+            rows=conn.execute('''SELECT p.*, pricing.selling_snapshot->'project_prices' AS project_prices
+                FROM mf_3d_projects p LEFT JOIN LATERAL (
+                    SELECT selling_snapshot FROM mf_3d_estimates e
+                    WHERE e.project_id=p.project_id AND e.project_version=p.version AND e.selling_snapshot IS NOT NULL
+                    ORDER BY e.created_at DESC,e.estimate_id DESC LIMIT 1
+                ) pricing ON true
+                WHERE p.owner_user_id=%s AND p.archived_at IS NULL ORDER BY p.updated_at DESC,p.project_id''',
                               (user['user_id'],)).fetchall()
             return {'items':[projection(r) for r in rows]}
 
@@ -1100,6 +1109,28 @@ def router(settings):
                     if visuals is not None:visuals[ident]=visual_metadata(m)
         return materials
 
+    @api.get('/3d-projects/{project_id}/detalization.xlsx')
+    def detalization(project_id:UUID, version:int, request:Request):
+        from .constructor_cutlist import render
+        with transaction(settings) as conn:
+            user=identity(conn,request)
+            if not can_export_excel(conn,user):
+                error(403,'EXCEL_EXPORT_ACCESS_REQUIRED')
+            row=own(conn,user,project_id)
+            if row['version']!=version:
+                error(409,'Проект изменился. Откройте деталировку заново.')
+            materials=project_materials(conn,row['scene'])
+        try:
+            data=render(row['name'],row['scene'],materials,user.get('phone') or '')
+        except ValueError as exc:
+            error(422,str(exc))
+        except (SubprocessError, OSError):
+            logging.getLogger(__name__).exception('Failed to build constructor cut list')
+            error(503,'Не удалось подготовить деталировку. Повторите скачивание.')
+        return Response(data,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        headers={'Content-Disposition':'attachment; filename=Martin_Forest_Detalizatsiya.xlsx',
+                                 'Cache-Control':'private, no-store'})
+
     def specification_bytes(conn,row,preview_png=None,module_previews=None):
         return render_spec(row['name'],row['scene'],project_materials(conn,row['scene']),preview_png,module_previews or {})
 
@@ -1170,15 +1201,17 @@ def router(settings):
             if row['version'] != body.version:
                 error(409, 'Проект изменился. Откройте альбом заново.')
             materials = project_materials(conn, row['scene'], visuals)
-            percent = None
-            if 'client' not in user['roles'] and wardrobe_estimate_api.can_price(user):
-                percent = wardrobe_estimate_api.markup(conn, user)
-            else:
+            price = None
+            priced = wardrobe_estimate_api.can_price(user)
+            if 'client' in user['roles'] or not priced:
                 price = wardrobe_estimate_api.issued_album_price(conn, project_id, row['version'])
+            percent = wardrobe_estimate_api.markup(conn, user) if price is None and priced else None
 
         try:
+            offer = None
             if percent is not None:
-                price = wardrobe_estimate.customer_totals(wardrobe_estimate.calculate(row['scene'], percent))
+                offer = wardrobe_estimate.calculate(row['scene'], percent)
+                price = wardrobe_estimate.customer_totals(offer)
             if isinstance(body, SalesAlbumRender):
                 hero = sales_image(body.hero_data_url)
                 detail = sales_image(body.detail_data_url)
@@ -1194,6 +1227,15 @@ def router(settings):
             data = kitchen_album.render(row['name'], row['scene'], materials, hero, detail, photo,
                                        material_visuals=visuals, elevation_geometry=geometry,
                                        include_hardware=body.include_hardware, price=price, page_info=summary)
+            if offer is not None and isinstance(body, SalesAlbumRender):
+                from .wardrobe_estimate_pdf import render as render_estimate
+
+                estimate = render_estimate(row['name'], row['scene'], offer)
+                with transaction(settings) as conn:
+                    saved=own(conn,identity(conn,request),project_id,True)
+                    if saved['version']!=body.version:
+                        error(409,'Проект изменился. Откройте альбом заново.')
+                    wardrobe_estimate_api.save_offer(conn, saved, offer, estimate)
             return data, summary
         except ValueError as exc:
             logging.getLogger(__name__).warning('Client album rejected: %s', str(exc))

@@ -79,6 +79,7 @@
 <header class="mf3d-top">
  <a class="mf3d-brand" href="/" aria-label="Martin Forest — главная"><span class="studio-monogram" aria-hidden="true">m<span>f</span></span><span>Martin Forest<small>СТУДИЯ МЕБЕЛИ</small></span></a>
  <div class="studio-project-title"><label class="studio-sr" for="project-name">Название проекта</label><input id="project-name" value="Новый 3D-проект" maxlength="200"><span id="studio-save-state">Загрузка проекта…</span></div>
+ <output id="customer-project-price" hidden aria-live="polite"></output>
  <div class="mf3d-top-actions">
   <button type="button" id="estimate-open" hidden aria-haspopup="dialog">Смета</button>
   <button id="new-project" class="studio-icon secondary" title="Новый проект" aria-label="Новый проект">＋</button>
@@ -86,7 +87,8 @@
 
   <button id="production-brief-button" class="secondary" type="button" title="Заметки дизайнера и техническое задание">Задание</button>
   <button id="export-bazis" class="secondary" data-bazis-export hidden>Экспорт БАЗИС</button>
-  <button id="to-order">Подготовить заказ <span aria-hidden="true">↗</span></button>
+  <button id="download-cutlist" type="button" class="secondary" data-excel-export hidden>Деталировка Excel</button>
+  <button id="to-order" data-commercial-cut>Подготовить заказ <span aria-hidden="true">↗</span></button>
   <details class="studio-menu"><summary aria-label="Другие действия">•••</summary><div class="studio-menu-panel"><button id="download-hardware" class="secondary">Фурнитура по модулям · PDF</button><button id="download-spec" class="secondary">Фоторендер и альбом · PDF</button><button id="studio-help" class="secondary">Как пользоваться</button><a href="/account">Личный кабинет</a></div></details>
  </div>
 </header>

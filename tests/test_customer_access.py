@@ -18,12 +18,13 @@ def test_customer_rights_require_explicit_admin_approval(api, settings, admin_us
     customers = '/api/v2/admin/customers'
     access = f'{customers}/{user_id}/access'
     items = api.get(customers, params={'q': email}).json()['items']
-    assert [(u['email_verified'], u['constructor'], u['bazis_export']) for u in items] == [(False, False, False)]
+    assert [(u['email_verified'], u['constructor'], u['commercial_cut'], u['excel_export']) for u in items] == [
+        (False, False, False, False)]
     with transaction(settings) as conn:
         conn.execute('UPDATE mf_users SET email_verified_at=now() WHERE user_id=%s', (user_id,))
 
-    def set_access(constructor, bazis_export):
-        response = api.put(access, json={'constructor': constructor, 'bazis_export': bazis_export},
+    def set_access(constructor, commercial_cut, excel_export):
+        response = api.put(access, json={'constructor': constructor, 'commercial_cut': commercial_cut, 'excel_export': excel_export},
                            headers={'Cookie': f'mf_v2_session={admin_cookie}'})
         assert response.status_code == 200, response.text
 
@@ -31,26 +32,36 @@ def test_customer_rights_require_explicit_admin_approval(api, settings, admin_us
     projects = '/api/v2/3d-projects'
     exporter = '/api/v2/3d-bazis-export/access'
     assert api.get(customers).status_code == 403
-    assert api.put(access, json={'constructor': True, 'bazis_export': True}).status_code == 403
+    assert api.put(access, json={'constructor': True, 'commercial_cut': True, 'excel_export': True}).status_code == 403
     assert api.get(projects).status_code == 403
     assert api.get(exporter).status_code == 403
     assert api.put('/api/v2/account/estimate-settings', json={'markup': 25}).json() == {'markup': 25}
 
-    set_access(False, True)
+    set_access(False, True, True)
     assert api.get(exporter).status_code == 403
-    set_access(True, False)
+    assert api.get(f'{projects}/{uuid4()}/detalization.xlsx?version=1').status_code == 403
+    assert api.post('/api/v2/orders', json={'business_name':'Проверка распила'}).status_code == 201
+    set_access(True, False, False)
     assert api.get(projects).status_code == 200
     assert api.get(exporter).status_code == 403
+    assert api.post('/api/v2/orders', json={'business_name':'Проверка распила'}).status_code == 403
     saved = api.post(projects, json={'name': 'Проверка прав', 'scene': {'items': []}})
     assert saved.status_code == 201, saved.text
     project = f"{projects}/{saved.json()['project_id']}"
-    set_access(True, True)
-    assert api.get(exporter).status_code == 204
-    set_access(False, True)
+    excel = project + '/detalization.xlsx?version=1'
+    assert api.get(excel).status_code == 403
+    set_access(True, False, True)
+    assert api.get(exporter).status_code == 403
+    assert api.get(excel).status_code == 422
+    assert api.get(project + '/prices?version=1').status_code == 200
+    assert api.get(project + '/prices?version=2').status_code == 409
+    assert api.get(f'{projects}/{uuid4()}/detalization.xlsx?version=1').status_code == 404
+    set_access(False, True, True)
     assert api.get(project).status_code == 403
     assert api.get(project + '/specification.pdf').status_code == 403
     assert api.get(exporter).status_code == 403
-    set_access(True, True)
+    assert api.get(excel).status_code == 403
+    set_access(True, False, True)
     assert api.get(project).status_code == 200
 
 
