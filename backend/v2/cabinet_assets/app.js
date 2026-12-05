@@ -14,6 +14,7 @@ async function start(){
  $('auth').hidden=true;$('account').hidden=false;$('logout').hidden=false;$('registration-pending').hidden=true;pendingVerificationEmail='';$('verification').hidden=currentUser.email_verified;
  const staff=!currentUser.roles.includes('client');$('staff-link').hidden=!staff;$('profile').hidden=staff;$('orders').textContent=staff?'Рабочая очередь':'Мои заказы';$('prepare-link').hidden=!(currentUser.capabilities.commercial_cut??currentUser.capabilities.draft_create);
  const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
+ $('commercial-cut-link').hidden=!currentUser.capabilities.commercial_cut;
  $('three-d-link').hidden=!design;
  $('customer-projects').hidden=staff;
  const pricing=currentUser.account_status==='active'&&

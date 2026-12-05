@@ -51,6 +51,7 @@ class Detail(StrictModel):
     length: Positive
     width: Positive
     qty: int=Field(strict=True,ge=1,le=5000)
+    size_basis: Literal['finished','blank']='finished'
     variant_id: UUID | None=None
     custom_customer: CustomerMaterial | None=None
     supply_source: Literal['company','customer']='company'

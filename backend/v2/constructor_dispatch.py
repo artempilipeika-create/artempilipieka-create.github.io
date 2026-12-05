@@ -28,7 +28,8 @@ def claim(settings, can_send):
         ) UPDATE mf_constructor_order_handoffs AS h SET
             status=CASE WHEN h.status='pending' THEN 'building' ELSE 'sending' END,
             lease_id=%s, lease_until=now()+interval '3 minutes', delivery_error=NULL
-            FROM next_order AS candidate WHERE h.order_id=candidate.order_id RETURNING h.*''',
+            FROM next_order AS candidate JOIN mf_orders o USING(order_id)
+            WHERE h.order_id=candidate.order_id RETURNING h.*,o.display_number''',
             (can_send, uuid4())).fetchone()
 
 
@@ -43,8 +44,18 @@ def finish(settings, row, state, *, error=None, message_id=None, wait=0):
 
 def build_file(settings, row):
     with transaction(settings) as conn:
-        materials = materials_for_scene(conn, row['scene'], row['catalogue_release_id'])
-    data = render_document(row, materials)
+        if row['kind']=='commercial_cut':
+            from .commercial_native import render
+            from .calculation_service import get as get_calculation
+            from .order_revisions import get as get_revision
+            order=conn.execute('SELECT * FROM mf_orders WHERE order_id=%s',(row['order_id'],)).fetchone()
+            revision=get_revision(conn,row['order_id'],row['revision_id'])
+            data=render(order,revision,get_calculation(conn,row['calculation_id']))
+            mime='application/xml'
+        else:
+            materials = materials_for_scene(conn, row['scene'], row['catalogue_release_id'])
+            data = render_document(row, materials)
+            mime='application/json'
 
     def bind_file(conn, file_id):
         updated = conn.execute('''UPDATE mf_constructor_order_handoffs SET
@@ -56,8 +67,13 @@ def build_file(settings, row):
 
     save_private_file(settings, VolumeStore(settings.storage_root), actor=row['sender_id'],
                       order_id=row['order_id'], revision_id=row['revision_id'], data=data,
-                      name=document_name(row['order_id'], row['project_name']), kind='internal',
-                      mime='application/json', on_ready=bind_file)
+                      name=filename(row), kind='internal', mime=mime, on_ready=bind_file)
+
+
+def filename(row):
+    if row.get('kind')=='commercial_cut':
+        return row['display_number']+'.oblx'
+    return document_name(row['order_id'],row['project_name'])
 
 
 def dispatch_one(settings, *, destination=None, transport=send_document):
@@ -69,18 +85,19 @@ def dispatch_one(settings, *, destination=None, transport=send_document):
             build_file(settings, row)
         except Exception as exc:
             # Do not log project data, file contents, or provider credentials.
-            code = 'CONSTRUCTOR_MATERIAL_UNAVAILABLE' if str(exc) == 'CONSTRUCTOR_MATERIAL_UNAVAILABLE' else 'CONSTRUCTOR_EXPORT_FAILED'
-            logger.warning('3D order document failed: %s (%s)', row['order_id'], code)
+            code = 'COMMERCIAL_CUT_EXPORT_FAILED' if row['kind']=='commercial_cut' else 'CONSTRUCTOR_EXPORT_FAILED'
+            if str(exc)=='CONSTRUCTOR_MATERIAL_UNAVAILABLE': code='CONSTRUCTOR_MATERIAL_UNAVAILABLE'
+            logger.warning('Order document failed: %s (%s)', row['order_id'], code)
             finish(settings, row, 'failed', error=code)
         return True
     try:
         with transaction(settings) as conn:
             data = read_verified(conn, VolumeStore(settings.storage_root), row['file_id'])
-            document = json.loads(data)
+            document = {} if row['kind']=='commercial_cut' else json.loads(data)
     except (OSError, ValueError):
         finish(settings, row, 'failed', error='CONSTRUCTOR_DOCUMENT_UNAVAILABLE')
         return True
-    outcome, result = transport(destination, data, document_name(row['order_id'], row['project_name']), caption(row, document))
+    outcome, result = transport(destination, data, filename(row), caption(row, document))
     if outcome == 'sent':
         finish(settings, row, 'sent', message_id=result)
     elif outcome == 'retry':

@@ -6,7 +6,7 @@ from .calculation_math import plain,hash_value
 from . import catalogue,financial_profiles
 from .events import record_event
 from .security import error
-from .constructor_orders import capture_scene, order_handoff, queue_handoff
+from .constructor_orders import capture_scene, order_handoff, queue_cut_handoff, queue_handoff
 
 
 def locked(conn,order_id,expected=None):
@@ -47,8 +47,9 @@ def _material_choice(conn,release,variant,custom):
         key=custom['key']
     return material,key
 
-def normalize(conn,release,detail):
+def normalize(conn,release,detail,*,commercial=False):
     d=plain(detail.model_dump());custom=d.pop('custom_customer');variant=d.pop('variant_id');backing=d.pop('glue_backing')
+    if not commercial: d.pop('size_basis')
     d['material'],key=_material_choice(conn,release,variant,custom)
     if key: d['customer_material_key']=key
     if backing:
@@ -105,7 +106,7 @@ def create(conn,settings,actor,order,body,manager=False):
         if len(set(ids))!=len(ids) or len(set(links))!=len(links) or sum(d.qty for d in body.details)>10000: error(422,'DETAIL_IDENTITIES_OR_QUANTITY_LIMIT')
         active_ids={r['draft_row_id'] for r in active_rows}
         if set(links)-active_ids: error(422,'FOREIGN_DRAFT_ROW')
-        details=[normalize(conn,release,d) for d in body.details]
+        details=[normalize(conn,release,d,commercial=order.get('commercial_cut',False)) for d in body.details]
         for r in active_rows:
             if r['draft_row_id'] not in links:
                 details.append(from_raw(conn,release,r))
@@ -122,8 +123,14 @@ def create(conn,settings,actor,order,body,manager=False):
     if len(pinned)>1 and body.details is None: issues.append({'category':'materials','code':'MIXED_PINNED_RELEASES','state':'needs_confirmation'})
     content=plain({'schema_version':4,'catalogue_release_id':release,'production_profile_id':profile_id,
         'details':details,'issues':issues,'source_evidence':ev,'draft_evidence_hash':hash_value(ev),'comment':body.comment})
+    if order.get('commercial_cut'):
+        content['commercial_cut']=True
+        bases={str(r['draft_row_id']):r['snapshot']['values'].get('size_basis','finished') for r in active_rows}
+        for detail in content['details']:
+            detail.setdefault('size_basis',bases.get(detail.get('draft_row_id'),'finished'))
     # Freeze customer quantities in the same transaction as the order's cut list.
     if body.constructor_source:
+        if order.get('commercial_cut'): error(422,'COMMERCIAL_CUT_SOURCE_REQUIRED')
         from .customer_hardware import build
         source=body.constructor_source
         project=conn.execute('''SELECT name,scene,version FROM mf_3d_projects
@@ -211,6 +218,9 @@ def submit(conn,settings,actor,order_id,body,key,expected,*,constructor_only=Fal
     if constructor_only and queue_handoff(conn, settings, order_id, rid, actor,
                                          body.hardware_supply, body.hardware_note.strip()):
         result['constructor_handoff']='pending'
+    if order.get('commercial_cut'):
+        queue_cut_handoff(conn,settings,current,revision,calculation,actor)
+        result['commercial_cut_handoff']='pending'
     conn.execute('INSERT INTO mf_submission_receipts VALUES(%s,%s,%s,%s,%s,%s,%s,now(),%s)',(uuid4(),order_id,actor,key,request_hash,rid,Jsonb(result),Jsonb(plain(body.model_dump()))))
     record_event(conn,settings,actor=actor,action='order.submitted',object_type='order',object_id=order_id,reason='Immutable manager review handoff; no job created',version=revision['revision_number'])
     return result

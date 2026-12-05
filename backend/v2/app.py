@@ -12,7 +12,7 @@ from .config import Settings
 from .db import connect, check_identity
 from .storage import VolumeStore
 from . import assistant_api
-from . import constructor_order_api
+from . import commercial_cut_api, constructor_order_api
 from .migrate import MIGRATIONS
 import hashlib
 
@@ -154,6 +154,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False)
     app.include_router(attachment_api.router(settings,policy))
     app.include_router(three_d_api.router(settings))
     app.include_router(constructor_order_api.router(settings))
+    app.include_router(commercial_cut_api.router(settings))
     app.include_router(assistant_api.router(settings))
     app.include_router(production_api.router(settings,policy))
     app.include_router(cabinet_ui.router())

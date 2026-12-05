@@ -12,6 +12,7 @@ def router():
     @api.get('/register')
     @api.get('/register.html')
     @api.get('/editor')
+    @api.get('/commercial-cut')
     @api.get('/order.html')
     @api.get('/staff')
     @api.get('/admin.html')

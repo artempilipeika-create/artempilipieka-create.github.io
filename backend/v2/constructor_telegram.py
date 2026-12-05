@@ -21,13 +21,16 @@ def configured_destination():
     return None
 
 
-def caption(row, document):
-    def clean(value):
-        return ' '.join(''.join(c for c in str(value or '') if c.isprintable() or c.isspace()).split())
+def clean(value):
+    return ' '.join(''.join(c for c in str(value or '') if c.isprintable() or c.isspace()).split())
 
+
+def caption(row, document):
     sender = ' · '.join(filter(None, (clean(row['sender_name']), clean(row['sender_company']))))
     email = clean(row['sender_email'])
     who = f'{sender[:160]} · {email}' if sender else email
+    if row.get('kind') == 'commercial_cut':
+        return f"Распил · {row['display_number']}\n{clean(row['project_name'])[:160]}\nОт кого — {who}"
     supply = {
         'martin_forest': 'С фурнитурой — комплектует Martin Forest',
         'partner': 'Без фурнитуры — комплектует партнёр',
@@ -51,7 +54,8 @@ def send_document(destination, data, name, text):
         part, b'Content-Disposition: form-data; name="chat_id"\r\n\r\n', destination.chat_id.encode(), b'\r\n',
         part, b'Content-Disposition: form-data; name="caption"\r\n\r\n', text.encode(), b'\r\n',
         part, f'Content-Disposition: form-data; name="document"; filename="{name}"\r\n'.encode(),
-        b'Content-Type: application/json\r\n\r\n', data, b'\r\n', f'--{boundary}--\r\n'.encode(),
+        b'Content-Type: application/xml\r\n\r\n' if name.endswith('.oblx') else b'Content-Type: application/json\r\n\r\n',
+        data, b'\r\n', f'--{boundary}--\r\n'.encode(),
     ])
     # Do not use a client that logs the request URL, which contains the token.
     connection = HTTPSConnection('api.telegram.org', timeout=18)

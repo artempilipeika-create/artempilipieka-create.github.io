@@ -97,6 +97,17 @@ def groups_for(scene, materials):
     return groups
 
 
+def _cell(row, ref, value, style):
+    cell=ET.SubElement(row,'c',{'r':ref, 's':str(style)})
+    if value is None: return
+    if isinstance(value,(int,Decimal)):
+        ET.SubElement(cell,'v').text=str(value) if isinstance(value,int) else format(value,'f')
+    else:
+        cell.set('t','inlineStr')
+        safe=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]','',value)
+        ET.SubElement(ET.SubElement(cell,'is'),'t',{'xml:space':'preserve'}).text=safe
+
+
 def _sheet(groups, name, phone):
     sheet = ET.Element('worksheet', {'xmlns': MAIN})
     ET.SubElement(ET.SubElement(sheet, 'sheetViews'), 'sheetView', {'workbookViewId': '0'})
@@ -114,15 +125,7 @@ def _sheet(groups, name, phone):
         if merge:
             merged.append(f'A{nr}:I{nr}')
         for col, value, style in zip('ABCDEFGHI', values, styles):
-            cell = ET.SubElement(current, 'c', {'r': f'{col}{nr}', 's': str(style)})
-            if value is None:
-                continue
-            if isinstance(value, (int, Decimal)):
-                ET.SubElement(cell, 'v').text = str(value) if isinstance(value, int) else format(value, 'f')
-            else:
-                cell.set('t', 'inlineStr')
-                safe = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', value)
-                ET.SubElement(ET.SubElement(cell, 'is'), 't', {'xml:space': 'preserve'}).text = safe
+            _cell(current,f'{col}{nr}',value,style)
 
     empty = (None,)*8
     row((phone or None, *empty), (13,)*9, merge=True)
@@ -157,7 +160,25 @@ def _xml(element):
 
 
 def render(name, scene, materials, phone=''):
-    sheet, end = _sheet(groups_for(scene, materials), name, phone)
+    return render_groups(name,groups_for(scene,materials),phone)
+
+
+def render_groups(name, groups, phone=''):
+    sheet,end=_sheet(groups,name,phone)
+    return _workbook(sheet,'I',end)
+
+
+def render_columns(headers, rows):
+    sheet=ET.Element('worksheet',{'xmlns':MAIN})
+    data=ET.SubElement(sheet,'sheetData')
+    for index,values in enumerate((headers,*rows),1):
+        row=ET.SubElement(data,'row',{'r':str(index)})
+        for col,value in enumerate(values):
+            _cell(row,f'{chr(65+col)}{index}',value,5 if index==1 else 2)
+    return _workbook(sheet,chr(64+len(headers)),len(data))
+
+
+def _workbook(sheet, last_column, end):
     types = ET.Element('Types', xmlns='http://schemas.openxmlformats.org/package/2006/content-types')
     ET.SubElement(types, 'Default', Extension='rels', ContentType='application/vnd.openxmlformats-package.relationships+xml')
     ET.SubElement(types, 'Default', Extension='xml', ContentType='application/xml')
@@ -169,7 +190,7 @@ def render(name, scene, materials, phone=''):
     ET.SubElement(ET.SubElement(book, 'sheets'), 'sheet', {'name': SHEET, 'sheetId': '1', 'r:id': 'rId1'})
     area = ET.SubElement(ET.SubElement(book, 'definedNames'), 'definedName',
                          {'name': '_xlnm.Print_Area', 'localSheetId': '0'})
-    area.text = f"'{SHEET}'!$A$1:$I${end}"
+    area.text = f"'{SHEET}'!$A$1:${last_column}${end}"
     ET.SubElement(book, 'calcPr', calcMode='autoNoTable', iterate='1', iterateCount='100', iterateDelta='0.001')
     out = BytesIO()
     with ZipFile(out, 'w', ZIP_DEFLATED) as bundle:

@@ -12,7 +12,7 @@ VERSION='guillotine-vertical-first-decimal-v1'
 
 class PlacementError(ValueError): pass
 
-def estimate(sheet,parts,settings,*,cut_by_detail=None):
+def estimate(sheet,parts,settings,*,cut_by_detail=None,include_offcuts=False):
     k=dec(settings['kerf_mm']);sl=dec(sheet['length']);sw=dec(sheet['width'])
     ul=sl-dec(settings['trim_left_mm'])-dec(settings['trim_right_mm'])
     uw=sw-dec(settings['trim_top_mm'])-dec(settings['trim_bottom_mm'])
@@ -66,4 +66,7 @@ def estimate(sheet,parts,settings,*,cut_by_detail=None):
         'cut_segments':segments,'cut_metres':sum((s['length_mm'] for s in segments),Decimal(0))/1000,
         'trim_billing':'excluded_from_nesting_segments; NC-09 until approved policy',
         'trim':{key:settings[key] for key in ('trim_left_mm','trim_right_mm','trim_top_mm','trim_bottom_mm')}})
+    if include_offcuts:
+        plan['offcuts']=plain([{'sheet':i, 'x':x, 'y':y, 'length':length, 'width':width}
+                               for i,s in enumerate(sheets,1) for x,y,length,width in s['free']])
     plan['plan_hash']=hash_value(plan);return plan

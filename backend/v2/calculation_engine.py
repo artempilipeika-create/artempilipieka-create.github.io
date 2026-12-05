@@ -3,11 +3,13 @@ from collections import defaultdict
 from decimal import Decimal, ROUND_CEILING
 from .calculation_math import dec,money,plain,category_totals,ROUNDING_VERSION,CATEGORIES
 from .sheet_estimator import estimate,PlacementError
+from .commercial_dimensions import dimensions,material_area
 
 VERSION='mf-preliminary-decimal-v2-glue'
 
 def calculate(inputs):
     revision=inputs['revision'];profile=inputs['production_profile'];settings=profile['settings'];policies=profile['policies']
+    commercial=revision.get('commercial_cut',False)
     tariffs=inputs['tariffs'];prices=inputs['prices'];discount=inputs.get('discount')
     lines=[];plans=[];recipes=[];price_snapshots=[];issues=list(revision.get('issues',[]));materials={};edges={};processing=defaultdict(Decimal)
     def line(category,operation,quantity=None,unit=None,price=None,state='complete',reason=None,**snapshot):
@@ -34,6 +36,11 @@ def calculate(inputs):
             blocked('materials','customer_material','CUSTOMER_SHEET_PARAMETERS_REQUIRED',detail_id=ident);continue
         if route=='glued_18_18' and thickness!=dec(settings['glued_finished_thickness_mm'])/settings['glue_layers']:
             blocked('materials','recipe','GLUE_REQUIRES_EXACT_18MM_LAYERS','invalid',detail_id=ident);continue
+        raw_length,raw_width=l,w
+        if commercial:
+            try: (raw_length,raw_width),(l,w)=dimensions(detail)
+            except ValueError:
+                blocked('materials','geometry','NONPOSITIVE_BLANK_SIZE','invalid',detail_id=ident);continue
         def add_material_part(mat,owner,customer_key,provided_sheets,part_id,pl,pw,pq):
             material_key=mat.get('variant_id') or 'customer:'+str(customer_key)
             key=(material_key,owner)
@@ -70,7 +77,7 @@ def calculate(inputs):
             service('glue',bl*bw*q/1000000,'m2',detail_id=ident,basis='one_blank_area')
             service('glued_finish_cut',(l+w)*q/1000,'m',detail_id=ident,basis='one_length_plus_one_width')
         else:
-            add_material_part(material,supply,detail.get('customer_material_key'),detail.get('provided_sheets'),ident,l,w,q)
+            add_material_part(material,supply,detail.get('customer_material_key'),detail.get('provided_sheets'),ident,raw_length,raw_width,q)
         if detail['packaging']: service('packaging',l*w*q/1000000,'m2',detail_id=ident,basis='finished_area')
         for side,assignment in detail['edges'].items():
             if assignment.get('state')=='unresolved': blocked('edge_material','edge_material','EXACT_EDGE_REQUIRED','incomplete',detail_id=ident,side=side);continue
@@ -92,6 +99,8 @@ def calculate(inputs):
                 thick=explicit['thick']
                 op=explicit.get('complex_overlap') if thick and complex_part else ('edge_thick' if thick else ('edge_complex' if complex_part else 'edge_normal'))
                 if op not in {'edge_thick','edge_complex','edge_normal'}: op=None
+            elif commercial:
+                op='edge_complex' if complex_part else 'edge_thick' if dec(edge['width'])>=42 else 'edge_normal'
             else:
                 auto_thick=dec(edge['width'])>=Decimal('42') and dec(edge['thickness'])>=Decimal('1.5')
                 if possible_thick: op=None if not auto_thick or complex_part else 'edge_thick'
@@ -100,13 +109,20 @@ def calculate(inputs):
             processing[(op,eid)]+=net
     for (material_key,supply),group in sorted(materials.items()):
         material=group['material']
-        try: plan=estimate({'length':material['length'],'width':material['width']},group['parts'],settings)
+        try: plan=estimate({'length':material['length'],'width':material['width']},group['parts'],settings,include_offcuts=commercial)
         except PlacementError as exc: blocked('materials','sheet_plan',str(exc),'invalid',material_key=material_key);continue
         plans.append({'material_key':material_key+':'+supply,**plan});n=plan['estimated_sheet_count'];price=prices.get(material.get('variant_id'))
+        area=material_area(plan) if commercial and supply=='company' else {}
         if supply=='customer':
             if n>group['provided_sheets']: blocked('materials','customer_sheets','INSUFFICIENT_CUSTOMER_SHEETS','invalid',required=n,provided=group['provided_sheets'])
             line('materials','clean_sheets',n,'sheet','0',supply_source='customer',material_key=material_key,provided_sheets=group['provided_sheets'],estimated=True,manufacturing_compatibility={'geometry':'estimated_valid','native_profile':'NOT_YET_VERIFIED'})
-        elif not price: blocked('materials','clean_sheets','NC-05_APPROVED_MATERIAL_PRICE_REQUIRED','incomplete',estimated_sheet_count=n,material_key=material_key)
+        elif not price: blocked('materials','clean_sheets','NC-05_APPROVED_MATERIAL_PRICE_REQUIRED','incomplete',estimated_sheet_count=n,material_key=material_key,**area)
+        elif commercial:
+            price_m2=dec(price['amount'])
+            if price['unit']=='sheet':
+                price_m2/=dec(material['length'])*dec(material['width'])/1_000_000
+            line('materials','clean_sheets',area['payable_area_m2'],'m2',price_m2,
+                 price_entry_id=price['entry_id'],material_key=material_key,source_unit=price['unit'],estimated=True,**area)
         else:
             sheet_price=dec(price['amount'])
             factor=dec(material['length'])*dec(material['width'])/1000000 if price['unit']=='m2' else Decimal(1)
@@ -114,7 +130,13 @@ def calculate(inputs):
         price_snapshots.append({'kind':'material','item_key':material_key,'price':price,'supply_source':supply,'material':material})
         scope=policies.get('cutting_18')
         thickness=dec(material['thickness'])
-        if thickness==18 and scope and scope['basis']=='estimated_plan_excluding_trim' and material['family'] in scope['families'] and (group['routes']=={'solid'} or scope['include_glue_blanks']):
+        if commercial and thickness in (3,4) and 'cutting_hdf' in tariffs:
+            service('cutting_hdf',plan['cut_metres'],'m',material_key=material_key,plan_hash=plan['plan_hash'],estimated=True)
+        elif commercial and thickness==36 and 'cutting_36' in tariffs:
+            service('cutting_36',plan['cut_metres'],'m',material_key=material_key,plan_hash=plan['plan_hash'],estimated=True)
+        elif commercial and 10<=thickness<=18 and not scope:
+            service('cutting_18',plan['cut_metres'],'m',material_key=material_key,plan_hash=plan['plan_hash'],estimated=True)
+        elif thickness==18 and scope and scope['basis']=='estimated_plan_excluding_trim' and material['family'] in scope['families'] and (group['routes']=={'solid'} or scope['include_glue_blanks']):
             service('cutting_18',plan['cut_metres'],'m',material_key=material_key,plan_hash=plan['plan_hash'],basis=scope['basis'],estimated=True)
         else: blocked('services','cutting','NC-09_CUT_SCOPE_REQUIRED',material_key=material_key,estimated_cut_metres=plan['cut_metres'],thickness=plain(thickness))
     for key,group in sorted(edges.items(),key=lambda kv:tuple(str(x) for x in kv[0])):

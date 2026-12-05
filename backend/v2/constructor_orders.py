@@ -20,8 +20,26 @@ def capture_scene(conn, order_id, source, project, release):
 
 
 def order_handoff(conn, order_id):
-    return conn.execute('SELECT status, file_id FROM mf_constructor_order_handoffs WHERE order_id=%s',
+    return conn.execute("SELECT status, file_id FROM mf_constructor_order_handoffs WHERE order_id=%s AND kind='constructor'",
                         (order_id,)).fetchone()
+
+
+def queue_cut_handoff(conn, settings, order, revision, calculation, actor):
+    from .commercial_native import render
+    from .security import error
+
+    try:
+        render(order,revision,calculation)
+    except (ValueError,ArithmeticError):
+        error(422,'CUT_EXPORT_DETAILS_INVALID')
+    conn.execute('''INSERT INTO mf_constructor_order_handoffs
+        (order_id, project_name, kind, catalogue_release_id, revision_id, calculation_id,
+         sender_id, sender_email, sender_name, sender_company, submitted_at, status)
+        SELECT %s,%s,'commercial_cut',%s,%s,%s,u.user_id,u.email,u.display_name,u.company_name,now(),'pending'
+        FROM mf_users u WHERE u.user_id=%s''',
+        (order['order_id'],order['business_name'],revision['catalogue_release_id'],revision['revision_id'],calculation['calculation_id'],actor))
+    record_event(conn,settings,actor=actor,action='commercial_cut.order.queued',object_type='order',
+                 object_id=order['order_id'],reason='Saved cutting order queued for private delivery')
 
 
 def queue_handoff(conn, settings, order_id, revision_id, actor, hardware_supply, hardware_note):

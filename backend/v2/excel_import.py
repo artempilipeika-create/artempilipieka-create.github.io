@@ -38,7 +38,9 @@ def validate_template(t):
     if type(data_start) is not int or not policy['header_row']<data_start<=10001: raise ValueError('Invalid first data row')
     if policy['mode']=='named' and (not policy.get('sheets') or not isinstance(policy['sheets'],list)): raise ValueError('Named sheets required')
     inheritance=t['inheritance']
-    if set(inheritance)-{'enabled','header_marker','service_markers','blank_resets','continuation_marker','confirmed_continuation','material_blocks','fill_down','confirmed'}: raise ValueError('Invalid inheritance rules')
+    if set(inheritance)-{'enabled','header_marker','service_markers','blank_resets','continuation_marker','confirmed_continuation','material_blocks','fill_down','confirmed','size_basis','default_texture'}: raise ValueError('Invalid inheritance rules')
+    if inheritance.get('size_basis','finished') not in ('blank','finished') or inheritance.get('default_texture') not in (None,'length','width','none'):
+        raise ValueError('Invalid detail defaults')
     simple=inheritance.get('material_blocks') or inheritance.get('fill_down')
     if simple and (inheritance.get('enabled') is not True or inheritance.get('confirmed') is not True): raise ValueError('Explicit inheritance confirmation required')
     if inheritance.get('enabled') and not simple and ('row_type' not in mapping or not inheritance.get('header_marker')): raise ValueError('Explicit material header marker required')
@@ -135,8 +137,12 @@ def parse(workbook,t,selected):
                 texture_value={'none':'none','нет':'none','без текстуры':'none','0':'none','false':'none','n':'none',
                     'length':'length','по длине':'length','вдоль':'length','1':'length','true':'length','да':'length','y':'length',
                     'width':'width','по ширине':'width','поперёк':'width'}.get(texture)
+                if not texture:
+                    texture_value=inheritance.get('default_texture')
                 if texture_value:
                     result['values']['texture']=texture_value
+                if 'size_basis' in inheritance:
+                    result['values']['size_basis']=inheritance['size_basis']
                 rotation=str(raw.get('rotation') if raw.get('rotation') is not None else '').strip().casefold()
                 if rotation in {'true','1','да','y','false','0','нет','n'}:
                     result['values']['rotation']=rotation in {'true','1','да','y'}

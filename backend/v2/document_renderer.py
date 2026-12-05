@@ -13,7 +13,7 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,KeepTogether,KeepInFrame
 from .document_projection import UNITS
 
-VERSION='mf-preliminary-a4-onepage-v5-client'
+VERSION='mf-preliminary-a4-onepage-v6-cut'
 RENDERER='reportlab-4.4.9-mf-v2'
 FONTS={'DejaVuSans.ttf':'ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280',
  'DejaVuSans-Bold.ttf':'5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895'}
@@ -116,10 +116,18 @@ def render(data, template_version=VERSION):
             note=data['customer_material_notice'] if m['supply_source']=='customer' else ''
             info=[p(identity),p(dims,'small')]
             if note: info.append(p(note,'small'))
-            price=n(m['unit_price'])+' / лист'
-            if m.get('price_unit')=='m2': price+='\nЦена за м²: '+n(m['sale_price'])
-            rows.append([info,p(n(m['quantity'])),p(price),p(n(m['amount']))])
-        story.append(table(['Материал / формат','Расчётное количество листов','Цена, BYN','Сумма, BYN'],rows,[.49,.17,.18,.16],'Материалы'))
+            quantity=n(m['quantity'])
+            if m['unit']=='m2':
+                info.append(p('Листов '+n(m['sheet_count'])+' · Площадь '+n(m['full_area_m2'])+
+                              ' м² · Деловые обрезки '+n(m['retained_area_m2'])+' м²','small'))
+                quantity+=' м²'
+                price=n(m['unit_price'])+' / м²'
+            else:
+                price=n(m['unit_price'])+' / лист'
+                if m.get('price_unit')=='m2': price+='\nЦена за м²: '+n(m['sale_price'])
+            rows.append([info,p(quantity),p(price),p(n(m['amount']))])
+        label='К оплате' if any(m['unit']=='m2' for m in data['materials']) else 'Расчётное количество листов'
+        story.append(table(['Материал / формат',label,'Цена, BYN','Сумма, BYN'],rows,[.49,.17,.18,.16],'Материалы'))
     if data['edges']:
         rows=[]
         for e in data['edges']:

@@ -134,15 +134,16 @@ def manufacturing_input(revision, calculation, export_profile):
         'catalogue_release_id':revision['catalogue_release_id'],'parts':parts})
 
 
-def export(manufacturing, display_number):
+def export(manufacturing, display_number, *, cutting_order=None):
     p=manufacturing['export_profile']
     if p['version']!=PREVIEW['version'] or p!=PREVIEW:
         # New calibrated geometry is a versioned code change, never arbitrary XML templates.
         raise ValueError('EXPORT_PROFILE_NOT_IMPLEMENTED')
     if not re.fullmatch(r'MF-[0-9]{1,20}',display_number): raise ValueError('SAFE_PRODUCTION_NUMBER_REQUIRED')
-    root=ET.Element('Root',Programm=VERSION)
+    root=ET.Element('Root',Programm='BAZIS-Cutting v2025.11.20.0 date:20.11.2025' if cutting_order is not None else VERSION)
     def field(node,name,value=''): ET.SubElement(node,name).text=text(value,1000)
-    field(root,'Order',display_number);field(root,'OrderComment','INTERNAL PREVIEW — native calibration required')
+    field(root,'Order',display_number)
+    field(root,'OrderComment','Martin Forest · Распил' if cutting_order is not None else 'INTERNAL PREVIEW — native calibration required')
     field(root,'NumberOfSets','1');materials=ET.SubElement(root,'Materials')
     groups=defaultdict(list)
     for part in manufacturing['parts']: groups[(part['material_key'],part['supply_source'])].append(part)
@@ -155,8 +156,12 @@ def export(manufacturing, display_number):
         details=ET.SubElement(node,'Details')
         for part in sorted(parts,key=lambda x:x['finished_detail_id']):
             position+=1;b=part['blank'];d=ET.SubElement(details,'Detail')
-            for k,v in [('ToCut','Y'),('B3DModel',''),('Pos',position),('Name','Part '+str(position)),('Designation',''),
-                        ('Length',b['length']),('Width',b['width']),('WithoutButLength',b['length']),('WithoutButWidth',b['width']),
+            data=cutting_order.get(part['finished_detail_id'],{}) if cutting_order is not None else {}
+            length,width=(part['finished_length'],part['finished_width']) if data and part['route']=='solid' else (b['length'],b['width'])
+            name=data.get('name') or ('Деталь ' if cutting_order is not None else 'Part ')+str(position)
+            if cutting_order is not None and part['route']=='glued_18_18': name+=' · заготовка склейки'
+            for k,v in [('ToCut','Y'),('B3DModel',''),('Pos',position),('Name',name),('Designation',''),
+                        ('Length',length),('Width',width),('WithoutButLength',b['length']),('WithoutButWidth',b['width']),
                         ('Count',b['qty']),('Orient',p['orient'][part['grain']])]: field(d,k,v)
             for side,tag in SIDES.items():
                 edge=b['edges'][side]['edge'];n=ET.SubElement(d,tag)
@@ -165,7 +170,9 @@ def export(manufacturing, display_number):
                     ('Allowance',number(edge['thickness']) if edge else '0'),('Overhung',p['edge_overhung'] if edge else '0'),
                     ('Clip',p['edge_clip'] if edge else 'N'),('ButtType',p['edge_butt_type'] if edge else '2')]
                 for k,v in values: field(n,k,v)
-            for k,v in [('UserProperty',''),('Grove',''),('Comment','Вращение разрешено.' if part['rotation_allowed'] else 'Вращение запрещено.'),
+            rotation='Вращение разрешено.' if part['rotation_allowed'] else 'Вращение запрещено.'
+            comment=' '.join(filter(None,(data.get('comments','')[:950],rotation)))
+            for k,v in [('UserProperty',''),('Grove',''),('Comment',comment),
                         ('Priority','0'),('PlasticType','0'),('FrontPlastics',''),('BackPlastics','')]: field(d,k,v)
     return ET.tostring(root,encoding='utf-8',xml_declaration=True,short_empty_elements=True)
 

@@ -1,5 +1,18 @@
 'use strict';
 const importLabels=Object.fromEntries(MFEntry.fields);
+const workshopEdges=Object.fromEntries(['x','X','х','Х','y','Y','у','У'].map(mark=>[mark,'present']));
+
+function workshopDefinition(sheet){
+ const headers=MFEntry.headers(sheet.rows,3,3);
+ const normalize=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/х/g,'x').replace(/у/g,'y');
+ const columns=[['A','No','position'],['B','длина(x)','length'],['C','ширина(y)','width'],['D','кол-во','qty'],
+  ['E','x1','L1'],['F','x2','L2'],['G','y1','W1'],['H','y2','W2'],['I','примечание','comments']];
+ if(!columns.every(([column,label])=>normalize(headers[column])===normalize(label)))return null;
+ return {headers:Object.fromEntries(columns.map(([column])=>[column,headers[column]])),
+  sheet_policy:{mode:'named',sheets:[sheet.name],header_row:3},mapping:Object.fromEntries(columns.map(([column,,field])=>[field,column])),
+  inheritance:{enabled:true,confirmed:true,material_blocks:true,blank_resets:true,size_basis:'blank',default_texture:'length'},
+  edge_dictionary:{...workshopEdges,'':'none'},units:{length:'mm',width:'mm'}};
+}
 
 async function importForm(){
  $('import-panel')?.remove();
@@ -15,8 +28,10 @@ async function importForm(){
   const templates=saved.items,detected=book.sheets.map(s=>({...MFEntry.detect(s.rows),sheet:s.name}));
   let activeTemplate=null,controls=new Map(),currentHeaders={},previewVersion=0;
   const recommended=[...detected].sort((a,b)=>b.score-a.score)[0];
-  const [sl,sheet]=selectField('Лист Excel','sheet',book.sheets.map(s=>[s.name,s.name+' ('+s.row_count+' строк)']),recommended.sheet);
-  const [tl,template]=selectField('Сохранённый шаблон','template',[['','Определить автоматически'],...templates.map(t=>[t.template_revision_id,t.name+' · версия '+t.version])]);
+  const workshopSheet=editorOrder.commercial_cut?book.sheets.find(workshopDefinition):null;
+  const [sl,sheet]=selectField('Лист Excel','sheet',book.sheets.map(s=>[s.name,s.name+' ('+s.row_count+' строк)']),workshopSheet?.name||recommended.sheet);
+  const [tl,template]=selectField('Шаблон Excel','template',[['','Определить автоматически'],
+   ...(editorOrder.commercial_cut?[['workshop','Бланк Martin Forest']]:[]),...templates.map(t=>[t.template_revision_id,t.name+' · версия '+t.version])]);
   const [hl,header]=field('Последняя строка заголовка','header','number',1);header.min=1;header.max=100;
   const [hsl,headerStart]=field('Первая строка заголовка','header_start','number',1);headerStart.min=1;headerStart.max=100;
   const [dl,dataStart]=field('Первая строка деталей','data_start','number',2);dataStart.min=2;dataStart.max=10001;
@@ -25,8 +40,11 @@ async function importForm(){
   const [ul,units]=selectField('Единицы размеров','units',[['mm','мм'],['cm','см'],['m','м']],'mm');
   const [el,emptyEdges]=selectField('Пустая ячейка кромки','empty_edge',[['none','Без кромки'],['unknown','Нужно уточнение']],'none');
   const [il,inherit]=selectField('Где указан материал','inheritance',[['none','В каждой строке детали'],['fill','В колонке; пустые ячейки относятся к материалу выше'],['blocks','Отдельной строкой над блоком деталей']],'none');
+  const [bl,basis]=selectField('Размеры в файле','size_basis',[['blank','Заготовки для распила'],['finished','Готовые детали с кромкой']],'finished');
+  const [xl,texture]=selectField('Если текстура не указана','default_texture',[['','Уточнить в деталировке'],['length','По длине'],['width','По ширине'],['none','Без текстуры']],'');
   const grid=node('div'),rawPreview=node('details'),preview=node('div');preview.id='import-preview';
   const status=node('p',undefined,'notice'),settings=node('div',undefined,'grid');settings.append(sl,tl);
+  if(editorOrder.commercial_cut)settings.append(bl,xl);
   const advanced=node('details');advanced.append(node('summary','Строки Excel, единицы и шаблон'),hsl,hl,dl,ul,el,il,saveLabel,nl);
   const check=button('Проверить деталировку',checkPreview);area.replaceChildren(settings,status,grid,advanced,rawPreview,check,preview);
   function currentSheet(){return book.sheets.find(s=>s.name===sheet.value);}
@@ -44,16 +62,27 @@ async function importForm(){
     const options=[['','Нет колонки'],...cols.map((c,i)=>[c,(i+1)+'. '+(currentHeaders[c]??'Без заголовка')])];
     const [l,s]=selectField(label+' — колонка Excel','mapping_'+f,options,automatic[f]||'');
     s.onchange=invalidate;controls.set(f,s);(index<14?form:extraGrid).append(l);
-   });grid.append(node('h3','Сопоставление колонок'),form,extra);
+   });
+   if(template.value==='workshop'){
+    const mappingDetails=node('details');mappingDetails.append(node('summary','Сопоставление колонок'),form,extra);grid.append(mappingDetails);
+   }else grid.append(node('h3','Сопоставление колонок'),form,extra);
    rawPreview.replaceChildren(node('summary','Посмотреть исходные строки Excel'),table(['Строка',...cols.map(c=>currentHeaders[c]??'Без заголовка')],rows.filter(r=>r.row>=Number(dataStart.value)).slice(0,8).map(r=>[r.row,...cols.map(c=>r.cells[c]?.value??'')])));
   }
   function applySettings(def){
    header.value=def.sheet_policy.header_row;headerStart.value=def.sheet_policy.header_start||header.value;dataStart.value=def.sheet_policy.data_start||Number(header.value)+1;
    units.value=def.units.length||'mm';emptyEdges.value=def.edge_dictionary['']||'unknown';
    inherit.value=def.inheritance.material_blocks?'blocks':def.inheritance.fill_down?'fill':'none';
+   basis.value=def.inheritance.size_basis||'finished';texture.value=def.inheritance.default_texture||'';
   }
   function selectSheet(){
    const rows=currentSheet().rows,detection=MFEntry.detect(rows);
+   const workshop=editorOrder.commercial_cut?workshopDefinition(currentSheet()):null;
+   if(workshop){
+    activeTemplate=null;template.value='workshop';name.value='Бланк Martin Forest';saveTemplate.checked=false;
+    applySettings(workshop);drawMapping(workshop);invalidate();
+    status.textContent='Распознан бланк Martin Forest. Размеры берём из колонок заготовок, кромку — по отметкам Х и Y.';
+    return;
+   }
    activeTemplate=templates.find(t=>{
     const d=t.definition;if(!d.sheet_policy.sheets?.includes(sheet.value))return false;
     const h=MFEntry.headers(rows,d.sheet_policy.header_start||d.sheet_policy.header_row,d.sheet_policy.header_row);
@@ -62,15 +91,21 @@ async function importForm(){
    template.value=activeTemplate?.template_revision_id||'';
    if(activeTemplate){applySettings(activeTemplate.definition);name.value=activeTemplate.name;status.textContent='Применён шаблон «'+activeTemplate.name+'».';}
    else{
+    basis.value='finished';texture.value='';saveTemplate.checked=true;
     headerStart.value=detection.start;header.value=detection.end;dataStart.value=detection.end+1;inherit.value=detection.blocks&&!detection.mapping.material&&!detection.mapping.article?'blocks':'none';
     status.textContent=detection.inferred.length?'Размеры предложены по числовым колонкам без заголовков. Проверьте «Длина» и «Ширина».':'Колонки определены автоматически. Проверьте назначения и нажмите «Проверить деталировку».';
    }
    drawMapping(activeTemplate?.definition);invalidate();
   }
   sheet.onchange=selectSheet;
-  template.onchange=()=>{activeTemplate=templates.find(t=>t.template_revision_id===template.value)||null;if(activeTemplate){applySettings(activeTemplate.definition);name.value=activeTemplate.name;}drawMapping(activeTemplate?.definition);invalidate();};
+  template.onchange=()=>{
+   if(template.value==='workshop'){selectSheet();return;}
+   activeTemplate=templates.find(t=>t.template_revision_id===template.value)||null;
+   if(activeTemplate){applySettings(activeTemplate.definition);name.value=activeTemplate.name;}
+   drawMapping(activeTemplate?.definition);invalidate();
+  };
   for(const i of [header,headerStart])i.onchange=()=>{activeTemplate=null;template.value='';dataStart.value=Number(header.value)+1;drawMapping();invalidate();};
-  for(const i of [dataStart,units,emptyEdges,inherit,name,saveTemplate])i.addEventListener('change',invalidate);
+  for(const i of [dataStart,units,emptyEdges,inherit,name,saveTemplate,basis,texture])i.addEventListener('change',invalidate);
   function makeDefinition(){
    const map=mapping(),cols=Object.values(map);
    if(new Set(cols).size!==cols.length)throw new Error('Одна колонка назначена нескольким полям. Проверьте сопоставление.');
@@ -78,8 +113,9 @@ async function importForm(){
    if(!map.material&&!map.article&&inherit.value!=='blocks')throw new Error('Выберите колонку материала или режим «Отдельной строкой над блоком деталей».');
    const start=Number(headerStart.value),end=Number(header.value),first=Number(dataStart.value);
    if(!Number.isInteger(start)||!Number.isInteger(end)||start<1||end<start||end-start>2||end>100||!Number.isInteger(first)||first<=end)throw new Error('Проверьте строки заголовка и первую строку деталей.');
-   const inherited=inherit.value==='none'?(activeTemplate?.definition.inheritance?.header_marker?activeTemplate.definition.inheritance:{enabled:false,blank_resets:true}):{enabled:true,confirmed:true,blank_resets:true,...(inherit.value==='blocks'?{material_blocks:true}:{fill_down:true})};
-   return {headers:Object.fromEntries(cols.map(c=>[c,currentHeaders[c]??null])),sheet_policy:{mode:'named',sheets:[sheet.value],header_row:end,...(start!==end?{header_start:start}:{}),...(first!==end+1?{data_start:first}:{})},mapping:map,inheritance:inherited,edge_dictionary:{'0':'none','нет':'none','no':'none','false':'none','-':'none','*':'present','1':'present',...activeTemplate?.definition.edge_dictionary,'':emptyEdges.value},units:{...activeTemplate?.definition.units,length:units.value,width:units.value}};
+   const inherited=inherit.value==='none'?(activeTemplate?.definition.inheritance?.header_marker?{...activeTemplate.definition.inheritance}:{enabled:false,blank_resets:true}):{enabled:true,confirmed:true,blank_resets:true,...(inherit.value==='blocks'?{material_blocks:true}:{fill_down:true})};
+   if(editorOrder.commercial_cut){inherited.size_basis=basis.value;inherited.default_texture=texture.value||null;}
+   return {headers:Object.fromEntries(cols.map(c=>[c,currentHeaders[c]??null])),sheet_policy:{mode:'named',sheets:[sheet.value],header_row:end,...(start!==end?{header_start:start}:{}),...(first!==end+1?{data_start:first}:{})},mapping:map,inheritance:inherited,edge_dictionary:{'0':'none','нет':'none','no':'none','false':'none','-':'none','*':'present','1':'present',...(editorOrder.commercial_cut?workshopEdges:{}),...activeTemplate?.definition.edge_dictionary,'':emptyEdges.value},units:{...activeTemplate?.definition.units,length:units.value,width:units.value}};
   }
   async function checkPreview(){
    const definition=makeDefinition(),stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).filter(([k])=>k!=='revision_name').sort(([a],[b])=>a.localeCompare(b))):x);

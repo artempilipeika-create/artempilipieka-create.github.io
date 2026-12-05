@@ -20,6 +20,7 @@ from .constructor_orders import order_handoff
 class Draft(StrictModel):
     business_name: str = Field(min_length=1,max_length=200)
     preparation_mode: Literal['manager_assisted','self_prepared'] = 'manager_assisted'
+    commercial_cut: StrictBool = False
 
 class Assignment(StrictModel):
     manager_id: UUID | None
@@ -81,6 +82,8 @@ def projection(conn,user,order):
     roles = user['roles']
     if roles & {'client','manager','admin'}:
         result.update({key:order[key] for key in ('business_name','preparation_mode','active_revision_id')})
+        if order.get('commercial_cut'):
+            result['commercial_cut'] = True
     if roles == {'production'}:
         result['projection'] = 'production'
         result['revision_id'] = order['active_revision_id']
@@ -98,10 +101,10 @@ def projection(conn,user,order):
     return result
 
 
-def create_draft(conn,settings,owner,name,mode):
+def create_draft(conn,settings,owner,name,mode,*,commercial_cut=False):
     order_id = str(uuid4())
-    order = conn.execute('''INSERT INTO mf_orders(order_id,business_name,owner_user_id,preparation_mode)
-        VALUES (%s,%s,%s,%s) RETURNING *''',(order_id,name,owner,mode)).fetchone()
+    order = conn.execute('''INSERT INTO mf_orders(order_id,business_name,owner_user_id,preparation_mode,commercial_cut)
+        VALUES (%s,%s,%s,%s,%s) RETURNING *''',(order_id,name,owner,mode,commercial_cut)).fetchone()
     record_event(conn,settings,actor=owner,action='order.draft.created',object_type='order',object_id=order_id,reason='Draft created')
     return order
 
@@ -115,7 +118,10 @@ def router(settings, policy):
             user = identity(conn,request)
             require(conn,user,'orders.draft.write')
             require_commercial_cut(conn, user)
-            order = create_draft(conn,settings,user['user_id'],body.business_name,body.preparation_mode)
+            if body.commercial_cut and body.preparation_mode!='self_prepared':
+                error(422,'COMMERCIAL_CUT_SELF_PREPARED_REQUIRED')
+            order = create_draft(conn,settings,user['user_id'],body.business_name,body.preparation_mode,
+                                 commercial_cut=body.commercial_cut)
             return projection(conn,user,order)
 
     @api.get('/orders')
@@ -158,8 +164,9 @@ def router(settings, policy):
                 error(428,'VERSION_REQUIRED')
             order = conn.execute('''UPDATE mf_orders SET business_name=%s,preparation_mode=%s,
                 optimistic_lock_version=optimistic_lock_version+1,updated_at=now()
-                WHERE order_id=%s AND optimistic_lock_version=%s RETURNING *''',
-                (body.business_name,body.preparation_mode,order_id,int(version))).fetchone()
+                WHERE order_id=%s AND optimistic_lock_version=%s
+                    AND (NOT commercial_cut OR %s='self_prepared') RETURNING *''',
+                (body.business_name,body.preparation_mode,order_id,int(version),body.preparation_mode)).fetchone()
             if not order:
                 error(412,'REVISION_CONFLICT')
             record_event(conn,settings,actor=user['user_id'],action='order.draft.saved',object_type='order',object_id=order_id,

@@ -21,3 +21,7 @@ html{scroll-behavior:smooth}body{overflow-wrap:anywhere}header{background:var(--
 
 .order-progress{margin:20px 0;padding:16px 20px;border:1px solid #d4dfd5;border-radius:12px;background:#f1f5f0}.order-progress p{margin:8px 0 0}.order-status{color:#153d2d}.order-next-step{font-size:.9rem;color:#526457}
 .customer-access-flags label{display:flex;align-items:center;gap:8px}.customer-access-flags input[type=checkbox]{width:18px;height:18px;margin:0}
+.cut-excel-columns{max-height:55vh;overflow:auto;padding-right:.5rem}
+.cut-excel-columns li{display:flex;align-items:center;gap:.45rem;margin-bottom:.3rem}
+.cut-excel-columns label{flex:1;margin:0}
+.cut-excel-columns button{min-height:36px;padding:4px 9px}

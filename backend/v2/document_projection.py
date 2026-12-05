@@ -1,11 +1,12 @@
 """Commercial allow-list. Copies snapshot numbers; never calculates money or quantities."""
-from .calculation_math import plain
+from .calculation_math import money, plain
 
 TITLE='ПРЕДВАРИТЕЛЬНЫЙ РАСЧЁТ'
 DISCLAIMER='Стоимость рассчитана до фактического производственного раскроя. Окончательная стоимость подтверждается после проверки заказа специалистом Martin Forest и фактического раскроя.'
 CUSTOMER='Материал заказчика. Стоимость материала не начисляется. Рассчитываются производственные услуги и используемая кромка.'
 CATEGORIES={'materials':'Материалы','edge_material':'Материал кромки','services':'Производственные услуги'}
 OPERATIONS={'cutting_18':'Расчётный метраж распила','cutting':'Расчётный метраж распила','glue':'Склейка',
+ 'cutting_hdf':'Раскрой ХДФ','cutting_36':'Раскрой 36 мм',
  'glued_finish_cut':'Финальная обрезка 36 мм','packaging':'Упаковка','edge_normal':'Кромкооблицовка обычная',
  'edge_complex':'Кромкооблицовка сложная','edge_thick':'Кромкооблицовка толстая','edge_processing':'Кромкооблицовка'}
 UNITS={'sheet':'лист','m2':'м²','m':'м'}
@@ -27,6 +28,10 @@ def project(calculation, *, number, name, customer, revision_number, date):
                  'unit':'sheet','unit_price':l['unit_price'],'amount':l['gross'],'supply_source':supply,
                  'price_unit':(snap.get('price') or {}).get('unit'),'sale_price':(snap.get('price') or {}).get('amount')}
             if row['quantity'] is None: row['quantity']=l.get('estimated_sheet_count')
+            if 'payable_area_m2' in l:
+                row.update({key:l[key] for key in ('sheet_count','full_area_m2','retained_area_m2','payable_area_m2')})
+                row.update(unit='m2',quantity=l['payable_area_m2'],
+                           unit_price=money(l['unit_price']) if l['unit_price'] is not None else None)
             materials.append(row)
             if l['state']!='complete': unresolved.append('Стоимость материала: '+(row['name'] or row['article'] or 'Материал заказа'))
         elif l['category']=='edge_material':
@@ -65,6 +70,7 @@ def project(calculation, *, number, name, customer, revision_number, date):
         backing=d.get('glue_backing') or {}
         details.append({'number':index,'name':d.get('name',''),'comments':d.get('comments',''),
             'material':material(d.get('material') or {}),'length':d.get('length'),'width':d.get('width'),
+            **({'size_basis':d.get('size_basis','finished')} if inputs['revision'].get('commercial_cut') else {}),
             'qty':d.get('qty'),'grain':d.get('grain'),'rotation':d.get('rotation'),'route':d.get('route','solid'),
             'finished_thickness':36 if d.get('route')=='glued_18_18' else (d.get('material') or {}).get('thickness'),
             'glue_backing':material(backing.get('material') or {}) if backing else None,'edges':sides,

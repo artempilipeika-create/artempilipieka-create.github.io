@@ -5,6 +5,7 @@ from psycopg.types.json import Jsonb
 from . import financial_profiles as fp,order_revisions as revisions
 from .calculation_math import plain,hash_value,CATEGORIES
 from .calculation_engine import calculate,VERSION
+from .commercial_pricing import published_prices,estimate_terms
 from .events import record_event
 from .security import error
 
@@ -15,17 +16,17 @@ def create(conn,settings,actor,order_id,revision_id,parent=None,reason='Explicit
     defaults=revisions.context(conn,order_id) or fp.current(conn)
     profile=fp.get(conn,'production',revision['production_profile_id']);tariff=fp.get(conn,'tariff',defaults['tariff_book_id'])
     at=datetime.now(timezone.utc)
-    price=fp.get(conn,'price',defaults['price_book_id']) if defaults['price_book_id'] else None
+    price,prices=published_prices(conn,defaults,revision['catalogue_release_id'],at)
     discount,discount_origin=fp.discount_for(conn,order,defaults['discount_profile_id'])
     tariff_entries=conn.execute('SELECT * FROM mf_tariff_entries WHERE book_id=%s ORDER BY operation',(tariff['book_id'],)).fetchall()
-    prices=[]
-    if price and str(price['release_id'])==str(revision['catalogue_release_id']) and fp.effective(price,at):
-        prices=conn.execute('SELECT * FROM mf_sale_price_entries WHERE book_id=%s ORDER BY item_id',(price['book_id'],)).fetchall()
+    tariffs={r['operation']:r for r in tariff_entries} if fp.effective(tariff,at) else {}
+    discounts={k:discount[k] for k in CATEGORIES} if discount else None
+    if revision['content'].get('commercial_cut'):
+        discounts=estimate_terms(revision['content'],prices,tariffs,discounts)
     if parent and not conn.execute('SELECT 1 FROM mf_calculations WHERE calculation_id=%s AND revision_id=%s AND order_id=%s',(parent,revision_id,order_id)).fetchone(): error(409,'RECALCULATION_PARENT_MISMATCH')
     inputs=plain({'revision_id':revision_id,'revision_hash':revision['content_hash'],'revision':revision['content'],
        'production_profile':profile,'tariff_book':tariff,'price_book':price,'discount_profile':discount,'discount_origin':discount_origin,
-       'tariffs':{r['operation']:r for r in tariff_entries} if fp.effective(tariff,at) else {},
-       'prices':{str(r['item_id']):r for r in prices},'discount':{k:discount[k] for k in CATEGORIES} if discount else None,
+       'tariffs':tariffs,'prices':prices,'discount':discounts,
        'effective_at':at,'engine_version':VERSION})
     result=calculate(inputs);ident=uuid4()
     result.update(calculation_id=str(ident),order_id=order_id,revision_id=str(revision_id),parent_calculation_id=plain(parent),

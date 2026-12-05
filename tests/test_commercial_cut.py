@@ -1,0 +1,100 @@
+from decimal import Decimal
+from io import BytesIO
+from uuid import uuid4
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+from backend.v2.commercial_dimensions import material_area
+from backend.v2.constructor_dispatch import dispatch_one
+from backend.v2.constructor_telegram import Destination
+from backend.v2.db import transaction
+from tests.stage03.test_api import PASSWORD, admin_user, api, login, post, publish, settings
+from tests.stage04.test_api import calc, configure, item, request_detail, revision, submit
+
+
+def test_offcuts_use_gross_listed_measurements_and_both_limits():
+    plan={'sheet':{'length':2800,'width':2070},'estimated_sheet_count':2,'offcuts':[
+        {'sheet':1,'length':2800,'width':700}, {'sheet':2,'length':1999,'width':900},
+        {'sheet':2,'length':2000,'width':700}, {'sheet':2,'length':2000,'width':699}]}
+    area=material_area(plan)
+    assert area['full_area_m2']=='11.592'
+    assert area['retained_area_m2']=='3.36'
+    assert area['payable_area_m2']=='8.232'
+    assert area['retained_offcuts']==[plan['offcuts'][0],plan['offcuts'][2]]
+
+
+def excel_rows(content):
+    with ZipFile(BytesIO(content)) as book:
+        sheet=ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+    return [[cell.findtext('.//{*}t') or cell.findtext('./{*}v') for cell in row]
+            for row in sheet.findall('./{*}sheetData/{*}row')]
+
+
+def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,settings,admin_user):
+    _,release=publish(api);board=item(api,release)
+    edge=next(e for e in api.get('/api/v2/catalogue/edges',params={'release':release}).json()['items']
+              if e['article']=='E-22')
+    admin_cookie=api.cookies.get('mf_v2_session')
+    email=uuid4().hex+'@example.invalid'
+    customer=post(api,'/auth/register',{'email':email,'password':PASSWORD},status=201)
+    with transaction(settings) as conn:
+        conn.execute('UPDATE mf_users SET email_verified_at=now() WHERE user_id=%s',(customer['user_id'],))
+    login(api,email)
+    body={'business_name':'Контрольный распил','preparation_mode':'self_prepared','commercial_cut':True}
+    assert api.post('/api/v2/orders',json=body).status_code==403
+    granted=api.put('/api/v2/admin/customers/'+customer['user_id']+'/access',
+        json={'constructor':False,'commercial_cut':True,'excel_export':False},
+        headers={'Cookie':f'mf_v2_session={admin_cookie}'})
+    assert granted.status_code==200,granted.text
+    o=post(api,'/orders',body,status=201)
+    assert o['commercial_cut']
+    login(api,admin_user['email'])
+    configure(api,o,release,board,edge)
+    login(api,email)
+    r=revision(api,o,release,[request_detail(board, size_basis='blank',packaging=False,
+        edges={'L1':{'edge_id':edge['edge_id']}},comments='Проверить плоскость')])
+    c=calc(api,o,r)
+    assert c['completeness']=='complete',c['reasons']
+    line=next(l for l in c['lines'] if l['operation']=='clean_sheets')
+    assert line['unit']=='m2' and line['sheet_count']==1
+    assert Decimal(line['full_area_m2'])>Decimal(line['payable_area_m2'])>0
+    assert line['retained_offcuts']
+    xlsx='/api/v2/orders/'+o['order_id']+'/commercial-cut.xlsx'
+    arr=excel_rows(api.get(xlsx).content)
+    assert arr[2]==['№','длина (Х)','ширина (У)','кол-во','Х1','Х2','Y1','Y2','Примечание']
+    assert arr[4]==['1','600','400','1','x',None,None,None,'Проверить плоскость']
+    custom=excel_rows(api.get(xlsx,params=[('columns','qty'),('columns','width'),('columns','note')]).content)
+    assert custom==[['кол-во','ширина (У)','Примечание'],['1','400','Проверить плоскость']]
+    native='/api/v2/calculations/'+c['calculation_id']+'/commercial-cut.oblx'
+    assert api.get(native).status_code==403
+    key=uuid4().hex
+    sent=submit(api,o,r,c,key=key)
+    assert sent.status_code==200,sent.text
+    assert sent.json()['commercial_cut_handoff']=='pending'
+    assert submit(api,o,r,c,key=key).json()==sent.json()
+    assert dispatch_one(settings)
+    destination=Destination('test-transport','12345')
+    calls=[]
+    def transport(dest,data,name,text):
+        assert dest==destination
+        calls.append((data,name,text))
+        return 'sent',101
+
+    assert dispatch_one(settings,destination=destination,transport=transport)
+    assert not dispatch_one(settings,destination=destination,transport=transport)
+    data,name,text=calls[0]
+    assert name.endswith('.oblx') and text.startswith('Распил · MF-') and email in text
+    part=ET.fromstring(data).find('.//Detail')
+    assert (part.findtext('WithoutButLength'),part.findtext('WithoutButWidth'))==('600','400')
+    assert Decimal(part.findtext('Width'))==Decimal(400)+Decimal(edge['thickness'])
+    assert part.findtext('TopEdge_L1/Code')==edge['article']
+    login(api,admin_user['email'])
+    assert api.get(native).content==data
+    archived='/api/v2/admin/constructor-orders'
+    assert not api.get(archived).json()['items']
+    archive=api.get(archived,params={'kind':'commercial_cut'}).json()['items']
+    assert len(archive)==1 and archive[0]['status']=='sent' and archive[0]['telegram_message_id']==101
+    assert api.get(archived+'/'+o['order_id']+'/file').content==data
+    with transaction(settings) as conn:
+        assert conn.execute('SELECT count(*) n FROM mf_production_jobs WHERE order_id=%s',
+                            (o['order_id'],)).fetchone()['n']==0
