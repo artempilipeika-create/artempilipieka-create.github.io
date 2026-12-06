@@ -269,7 +269,7 @@ def scenario(page, projects, project_id):
 
 
 def photo_flow(page, projects, project_id):
-    page.route('**/api/v2/3d-assistant/status',lambda route:route.fulfill(json={'available':True,'remaining':3}))
+    page.route('**/api/v2/3d-assistant/status',lambda route:route.fulfill(json={'available':True,'remaining':0,'photo_remaining':3}))
     requests=[]
 
     def analyze(route):
@@ -288,6 +288,7 @@ def photo_flow(page, projects, project_id):
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
     page.locator('#planner-photo-draft').click()
     photo=page.get_by_role('dialog',name='Сделать по фото')
+    expect(photo.get_by_text('Пробных распознаваний по фото осталось: 3.')).to_be_visible()
     art=ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-dresser.webp'
     field(photo,'Внешний вид').set_input_files(art)
     field(photo,'Наполнение').set_input_files(art)
@@ -314,6 +315,7 @@ def photo_flow(page, projects, project_id):
     assert parts['door-section-0-left']['blank_edge_pull']['article']=='67698'
     assert parts['top']['blank_gola_runs'][0]['article']=='118124'
     page.locator('#planner-photo-draft').click()
+    expect(photo.get_by_text('Пробных распознаваний по фото осталось: 2.')).to_be_visible()
     field(photo,'Наполнение').set_input_files(art)
     button(photo,'Создать черновик').click()
     expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible(timeout=20000)

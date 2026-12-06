@@ -25,6 +25,7 @@ MODEL = 'gpt-6.1-sol'
 # Persistent global pilot cap, including failed/uncertain attempts. Each request
 # is <=32KB including schema/instructions and <=2000 output tokens; standard tier.
 TRIAL_REQUESTS = 25
+PHOTO_TRIAL_REQUESTS = 5
 INSTRUCTIONS = '''Ты помощник мебельного конструктора Martin Forest. Отвечай по-русски.
 Подготовь только один корпус из существующих прямоугольных заготовок. Никаких заказов или файлов.
 Поддержаны: shelves шкаф с полками, divided шкаф с перегородками, wall навесной,
@@ -156,18 +157,19 @@ def review_questionnaire(body):
     return {'action': body.action, 'message': review.message, 'spec': body.spec.model_dump(mode='json')}
 
 
-def folder(root):
-    path = Path(root)/'assistant-pilot-v1'
+def folder(root, *, photo=False):
+    path = Path(root)/('assistant-photo-pilot-v1' if photo else 'assistant-pilot-v1')
     path.mkdir(parents=True, exist_ok=True)
     return path
 
 
-def remaining(root):
-    return max(0, TRIAL_REQUESTS-len(list(folder(root).glob('*.json'))))
+def remaining(root, *, photo=False):
+    limit = PHOTO_TRIAL_REQUESTS if photo else TRIAL_REQUESTS
+    return max(0, limit-len(list(folder(root, photo=photo).glob('*.json'))))
 
 
-def once(root, owner, body, call=generate):
-    path = folder(root)
+def once(root, owner, body, call=generate, *, photo=False):
+    path = folder(root, photo=photo)
     key = hashlib.sha256((owner+str(body.request_id)).encode()).hexdigest()
     receipt = path/(key+'.json')
     signature = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
@@ -183,7 +185,7 @@ def once(root, owner, body, call=generate):
             if saved['signature'] != signature:
                 raise ValueError('Этот запрос уже использован с другим описанием.')
             return saved['result']
-        if remaining(root) == 0:
+        if remaining(root, photo=photo) == 0:
             raise ValueError('Пробные обращения закончились. Новые списания остановлены.')
         def write(result):
             temp = receipt.with_suffix('.tmp')
@@ -196,7 +198,7 @@ def once(root, owner, body, call=generate):
             result = {'state': 'failed', 'message': str(exc)}
         except Exception:
             result = {'state': 'failed', 'message': 'Ответ ИИ не получен. Проект не изменён; автоматического повтора нет.'}
-        result['remaining'] = remaining(root)
+        result['remaining'] = remaining(root, photo=photo)
         write(result)
         return result
 
@@ -229,7 +231,8 @@ def router(settings):
     @api.get('/status')
     def status(request: Request):
         authorize(settings, request)
-        return {'available': configured(), 'remaining': remaining(settings.storage_root)}
+        return {'available': configured(), 'remaining': remaining(settings.storage_root),
+                'photo_remaining': remaining(settings.storage_root, photo=True)}
 
     @api.post('/plan')
     def plan(body: PlanRequest, request: Request):
@@ -260,9 +263,9 @@ def router(settings):
             return photo_draft(value, model=MODEL, provider=lambda payload: provider_text(payload, limit=MAX_BODY, timeout=40))
 
         try:
-            return await run_in_threadpool(once, settings.storage_root, owner, body, generate_photo)
+            return await run_in_threadpool(once, settings.storage_root, owner, body, generate_photo, photo=True)
         except ValueError as exc:
-            return {'state': 'failed', 'message': str(exc), 'remaining': remaining(settings.storage_root)}
+            return {'state': 'failed', 'message': str(exc), 'remaining': remaining(settings.storage_root, photo=True)}
 
     @api.post('/questionnaire')
     def questionnaire(body: QuestionnaireRequest, request: Request):

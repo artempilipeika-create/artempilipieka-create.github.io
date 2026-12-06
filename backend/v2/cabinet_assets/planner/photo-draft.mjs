@@ -91,9 +91,13 @@ export function photoDraftDialog(ui){
  const slots=el('div');slots.className='photo-draft-slots';
  const photos=new Map();
  const submit=el('button','Создать черновик');submit.type='submit';submit.className='assistant-primary';submit.disabled=true;
- const output=el('p');output.setAttribute('role','status');
+ const limit=el('small'),output=el('p');output.setAttribute('role','status');
  let request=0,busy=false;
- const sync=()=>{submit.disabled=busy||!ui.available||ui.remainingCount<=0||![...photos.values()].some(slot=>slot.file);};
+ const sync=()=>{
+  submit.disabled=busy||!ui.available||ui.photoRemaining<=0||![...photos.values()].some(slot=>slot.file);
+  limit.hidden=!ui.available;
+  limit.textContent='Пробных распознаваний по фото осталось: '+ui.photoRemaining+'.';
+ };
  for(const [key,name] of imageSlots){
   const label=el('label',name),input=el('input'),preview=el('span');
   input.type='file';input.accept=allowedTypes.join(',');preview.hidden=true;
@@ -115,7 +119,7 @@ export function photoDraftDialog(ui){
   label.append(input,preview);slots.append(label);
  }
  form.append(el('p','Добавьте снимок мебели снаружи, изнутри или оба. По фото откроется черновик с редактируемыми размерами и секциями.'),
-   slots,el('small','По кнопке изображения отправляются на распознавание.'),output,submit);
+   slots,el('small','По кнопке изображения отправляются на распознавание.'),limit,output,submit);
  form.onsubmit=async event=>{
   event.preventDefault();if(submit.disabled)return;
   const version=++request;busy=true;sync();output.textContent='Распознаю мебель и наполнение…';
@@ -128,7 +132,7 @@ export function photoDraftDialog(ui){
    const result=await ui.app.bridge.request('/3d-assistant/photo-draft','POST',
     {request_id:crypto.randomUUID(),...Object.fromEntries(images)},{timeoutMs:50000});
    if(version!==request||!dialog.open)return;
-   ui.remainingCount=result.remaining??ui.remainingCount;
+   ui.photoRemaining=result.remaining??ui.photoRemaining;
    if(result.state!=='ready')throw Error(result.message||'Черновик не создан.');
    if(result.plan.product==='unknown')throw Error('Мебель не удалось распознать. Попробуйте фото, где изделие видно целиком.');
    ui.open('create',result.plan.product,null,result.plan);
@@ -144,7 +148,7 @@ export function photoDraftDialog(ui){
    slot.prepared=null;slot.file=null;slot.input.value='';slot.input.disabled=false;
    slot.preview.replaceChildren();slot.preview.hidden=true;
   }
-  output.textContent=ui.available?(ui.remainingCount>0?'':'Пробные обращения закончились.'):
+  output.textContent=ui.available?(ui.photoRemaining>0?'':'Пробные распознавания по фото закончились.'):
     'Распознавание по фото пока недоступно.';
   sync();
  }

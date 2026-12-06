@@ -34,12 +34,15 @@ def test_photo_draft_keeps_the_two_roles_and_reuses_the_request(tmp_path, monkey
                            'desk_hutch':None, 'appearance':'Дубовые фасады.'})
 
     monkeypatch.setattr(assistant_api, 'configured', lambda:True)
+    monkeypatch.setattr(assistant_api, 'TRIAL_REQUESTS', 0)
     monkeypatch.setattr(assistant_api, 'authorize', lambda *_:'test-designer')
     monkeypatch.setattr(assistant_api, 'provider_text', provider)
     app = FastAPI()
     app.include_router(assistant_api.router(SimpleNamespace(storage_root=tmp_path)))
     client = TestClient(app)
     url = '/api/v2/3d-assistant/photo-draft'
+    status_url = '/api/v2/3d-assistant/status'
+    assert client.get(status_url).json() == {'available':True,'remaining':0,'photo_remaining':5}
     assert client.post(url, json={'request_id':str(uuid4())}).status_code == 422
     assert client.post(url, content=b'x'*(MAX_BODY+1)).status_code == 413
     request_id = str(uuid4())
@@ -50,4 +53,5 @@ def test_photo_draft_keeps_the_two_roles_and_reuses_the_request(tmp_path, monkey
     assert first['state'] == 'ready' and first['plan']['product'] == 'dresser'
     assert client.post(url, json=body).json() == first
     assert len(calls) == 1
+    assert client.get(status_url).json() == {'available':True,'remaining':0,'photo_remaining':3}
     assert all(sample not in p.read_text() for p in tmp_path.rglob('*.json'))

@@ -75,6 +75,7 @@ export class AssistantUI{
   if(!this.app.bridge.assistantAccess?.())return;
   const status=await this.app.bridge.request('/3d-assistant/status').catch(()=>({available:false,remaining:0}));if(this.disposed)return;
   this.available=status.available;this.remainingCount=status.remaining;
+  this.photoRemaining=status.photo_remaining??0;
   this.style=el('link');this.style.rel='stylesheet';this.style.href='/account/planner/assistant.css';document.head.append(this.style);
   this.furniture=furniturePicker(this);
   this.photo=photoDraftDialog(this);
