@@ -20,7 +20,9 @@ export function rodRoom(s,cell,levels){
  if(!base)throw Error('Выберите существующую нишу для штанги.');
  const old=s.drawerBanks?.[nicheSlot(section,0)];
  if(old&&!old.layout)throw Error('Сначала привяжите блок шуфляд этой секции к нише.');
- if(zone?.kind==='drawers'||s.drawerBanks?.[nicheSlot(section,level)])throw Error('Эту нишу занимают шуфляды. Выберите проём над ними.');
+ const bank=s.drawerBanks?.[nicheSlot(section,level,cell.column??0)];
+ if(zone?.kind==='drawers'||bank&&(bank.columnOpening==null||bank.columnOpening===(cell.opening??0)))
+   throw Error('Эту нишу занимают шуфляды. Выберите проём над ними.');
  let left=-s.width/2+s.thickness+widths.slice(0,section).reduce((x,w)=>x+w+s.thickness,0);
  let width=widths[section],low=base.bottom,high=base.top;
  let lhs=section===0?'left':'divider-'+(section-1),rhs=section===s.sections-1?'right':'divider-'+section;

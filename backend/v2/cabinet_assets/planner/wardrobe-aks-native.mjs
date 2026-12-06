@@ -1,6 +1,6 @@
 import {hingeCatalogue,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import pullCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
-import {splitAt,levelOf,splitKey,sectionOf,isRightBank,drawerSupportKey} from './wardrobe-layout.mjs';
+import {splitAt,splitDrawer,levelOf,splitKey,sectionOf,isRightBank,drawerSupportKey} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import prime from './wardrobe-prime.json' with {type:'json'};
 import joinery from './prime-drawer-joinery.json' with {type:'json'};
@@ -253,7 +253,7 @@ export function wardrobeHardware(items){
    if(!bank)return;
    const section=sectionOf(slot),prefix='drawer-'+slot+'-',railAxes=[],sides=['left','right'];
    const panels=sides.map(side=>get(drawerSupportKey(spec,section,side)));
-   const split=splitAt(spec,section,levelOf(slot)),shared=split?.kind==='drawers',innerSide=isRightBank(slot)?0:1;
+   const split=splitAt(spec,section,levelOf(slot)),shared=splitDrawer(split,bank),innerSide=isRightBank(slot)?0:1;
    if(shared)panels[innerSide]=get(splitKey(split)+'-divider');
    const spacers=sides.map(side=>parts.get(prefix+'spacer-'+side));
    const hinges=automatic?[]:panels.map((p,k)=>hostHinges(origin.assistant_carcass.group_id,p.item_id,items,sides[k]));

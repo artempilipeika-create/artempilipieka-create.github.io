@@ -427,6 +427,19 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .photo-material p{margin-bottom:5px}
 .photo-material>button,.photo-material .assistant-material-results>button{padding:5px 9px;margin:6px 6px 0 0;background:#fff;color:#24513e;border-color:#aec6b7}
 .photo-draft-controls textarea{resize:vertical}
+#planner-photo-dialog [hidden]{display:none}
+.photo-review,.photo-cabinet-card{display:grid;align-content:start;gap:12px;min-width:0}
+.photo-review-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.photo-review :is(h3,h4){margin:0}
+.photo-review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(252px,100%),1fr));gap:12px}
+.photo-cabinet-card{padding:12px;border:1px solid #bec9c1;border-radius:9px;background:white}
+.photo-cabinet-card [role=status]{color:#8e4225}
+.photo-cabinet-drawing{border-radius:8px;background:#f4f4ef}
+.photo-cabinet-drawing svg{display:block;width:100%;height:174px}
+.photo-cabinet-drawing:empty{display:none}
+.photo-cabinet-dimensions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.photo-review label{display:grid;min-width:0;gap:5px;font-weight:600}
+.photo-review :is(input,select){width:100%;min-width:0;box-sizing:border-box;padding:7px;border:1px solid #afc2b4;border-radius:7px;background:white;color:inherit;font:inherit;font-weight:400}
 @media(max-width:480px){.photo-draft-controls>.photo-draft-inputs{grid-template-columns:1fr}}
 .photo-draft-note{padding:10px 12px;border:1px solid #aebfb3;border-radius:8px;background:#eef5f1}
 .photo-reference summary{cursor:pointer;font-weight:650}

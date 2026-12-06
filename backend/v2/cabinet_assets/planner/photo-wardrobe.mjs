@@ -53,27 +53,44 @@ function placeRails(fields,cell,rails,placed){
  }
 }
 
+function gapMinimums(column,kind,overlay=()=>0){
+ const minimums=Array(column.shelves.length+1).fill(minOpening);
+ for(const bank of column.drawers??[]){
+  if(bank.opening>=column.shelves.length)throw Error('Для блока шуфляд нужна ограничивающая полка сверху.');
+  const inside=kind(bank)==='internal';
+  minimums[bank.opening]=minFacade*bank.faces.length+drawerGap*(bank.faces.length-1)
+   +Math.ceil(frontEdgeGap+(inside?coverClearance:frontEdgeGap))-(inside?0:overlay(bank.opening));
+ }
+ return minimums;
+}
+
+function placeBank(fields,slot,bank,kind,span,columnOpening){
+ const count=bank.faces.length,inside=kind==='internal';
+ const available=mm(span-frontEdgeGap-(inside?coverClearance:frontEdgeGap)-drawerGap*(count-1));
+ const equal=bank.faces.every(height=>height===bank.faces[0]);
+ const heights=equal?Array(count).fill(null):distribute(Math.floor(available),bank.faces,Array(count).fill(minFacade));
+ (fields.drawerBanks??=[])[slot]={kind,layout:equal?'equal':'manual',gap:drawerGap,
+  ...(columnOpening==null?{}:{columnOpening}),faces:heights.map((height,i)=>({height:i===count-1?null:height}))};
+}
+
 export function photoWardrobeFields(fields,plan){
  const {sections,aspect}=plan.wardrobe_layout,t=fields.thickness;
  const doors=plan.door_count??0,dimensions=plan.dimensions??{};
- const kinds=sections.map(section=>section.drawers.map(b=>b.kind??(doors?'internal':'external')));
- const gapMinimums=sections.map((section,i)=>{
-  const sizes=Array(section.shelves.length+1).fill(minOpening);
-  for(const [j,bank] of section.drawers.entries()){
-   if(bank.opening===section.shelves.length)
-    throw Error('Для блока шуфляд в секции '+(i+1)+' нужна ограничивающая полка сверху. Уточните её в описании наполнения.');
-   const inside=kinds[i][j]==='internal';
-   const overlay=(bank.opening?t/2:t)+t/2;
-   sizes[bank.opening]=Math.max(minOpening,minFacade*bank.faces.length+drawerGap*(bank.faces.length-1)
-     +Math.ceil(frontEdgeGap+(inside?coverClearance:frontEdgeGap))-(inside?0:overlay));
+ const bankKind=bank=>bank.kind??(doors?'internal':'external');
+ const columnKind=bank=>bank.kind??'internal';
+ const columnWidth=col=>col.drawers?.length?163+(doors?18:0):100;
+ const minimums=sections.map(section=>{
+  const sizes=gapMinimums(section,bankKind,opening=>(opening?t/2:t)+t/2);
+  for(const split of section.splits){
+   sizes[split.opening]=Math.max(...[split.left,split.right].map(col=>
+    sum(gapMinimums(col,columnKind))+col.shelves.length*t));
   }
-  for(const split of section.splits)sizes[split.opening]=Math.max(...[split.left,split.right].map(
-   col=>(col.shelves.length+1)*minOpening+col.shelves.length*t));
   return sizes;
  });
- const widthMinimums=sections.map(s=>s.splits.length?218:s.drawers.length?163:100);
+ const widthMinimums=sections.map(s=>Math.max(s.drawers.length?163:100,...s.splits.map(split=>
+  columnWidth(split.left)+18+columnWidth(split.right))));
  const widthMin=sum(widthMinimums)+(sections.length+1)*t;
- const heightMin=2*t+Math.max(...sections.map((s,i)=>sum(gapMinimums[i])+s.shelves.length*t));
+ const heightMin=2*t+Math.max(...sections.map((s,i)=>sum(minimums[i])+s.shelves.length*t));
  if(heightMin>3000)throw Error('Для распознанных полок и шуфляд требуется корпус выше 3000 мм. Уточните разбиение шкафа.');
  const ratio=aspect/1000;
  const height=dimensions.height??clamp(Math.round(dimensions.width?dimensions.width/ratio:Math.min(fields.height,2400/ratio)),heightMin,3000);
@@ -87,32 +104,32 @@ export function photoWardrobeFields(fields,plan){
  const widths=distribute(width-(sections.length+1)*t,sections.map(s=>s.width),widthMinimums);
  if(widths.length>1)fields.dividerPositions=widths.slice(0,-1).map((_,i)=>sum(widths.slice(0,i+1))+t*i);
  photoWardrobeFront(fields,doors);
- const planes=sections.map((section,i)=>fitShelves(t,height-t,section.shelves,gapMinimums[i],t));
+ const planes=sections.map((section,i)=>fitShelves(t,height-t,section.shelves,minimums[i],t));
  fields.shelfLevels=planes.map(p=>p.shelves.map(y=>({mode:'floor',mm:y})));
  const placed=[];
  for(const [section,bay] of sections.entries()){
   for(const split of bay.splits){
    const {bottom,top}=planes[section].rooms[split.opening];
-   const columns=[split.left,split.right].map(col=>{
-    const min=Array(col.shelves.length+1).fill(minOpening);
-    const fitted=fitShelves(bottom,top,col.shelves,min,t);
-    return {gaps:fitted.rooms.map((r,i)=>i===fitted.rooms.length-1?null:r.top-r.bottom)};
-   });
-   const leftWidth=clamp(Math.round((widths[section]-18)*split.left_share/1000),100,widths[section]-118);
+   const sources=[split.left,split.right];
+   const fitted=sources.map(col=>fitShelves(bottom,top,col.shelves,gapMinimums(col,columnKind),t));
+   const columns=fitted.map(({rooms})=>({gaps:rooms.map((r,i)=>i===rooms.length-1?null:r.top-r.bottom)}));
+   const leftWidth=clamp(Math.round((widths[section]-18)*split.left_share/1000),columnWidth(split.left),
+    widths[section]-18-columnWidth(split.right));
    (fields.nicheSplits??=[]).push({section,level:split.opening,kind:'shelves',leftWidth,columns});
-   for(const [column,source] of [split.left,split.right].entries())
+   for(const [column,source] of sources.entries()){
+    for(const bank of source.drawers??[]){
+     const {bottom,top}=fitted[column].rooms[bank.opening];
+     placeBank(fields,nicheSlot(section,split.opening,column),bank,columnKind(bank),top-bottom,bank.opening);
+    }
     placeRails(fields,{section,level:split.opening,column},source.rails,placed);
+   }
   }
   placeRails(fields,{section},bay.rails,placed);
-  for(const [i,bank] of bay.drawers.entries()){
-   const kind=kinds[section][i],inside=kind==='internal',count=bank.faces.length;
+  for(const bank of bay.drawers){
+   const kind=bankKind(bank),inside=kind==='internal';
    const opening=nicheOpenings(fields,section)[bank.opening];
    const span=inside?opening.top-opening.bottom:opening.overlayTop-opening.overlayBottom;
-   const available=mm(span-frontEdgeGap-(inside?coverClearance:frontEdgeGap)-drawerGap*(count-1));
-   const equal=bank.faces.every(height=>height===bank.faces[0]);
-   const heights=equal?Array(count).fill(null):distribute(Math.floor(available),bank.faces,Array(count).fill(minFacade));
-   (fields.drawerBanks??=[])[nicheSlot(section,bank.opening)]={kind,layout:equal?'equal':'manual',gap:drawerGap,
-    faces:heights.map((height,i)=>({height:i===count-1?null:height}))};
+   placeBank(fields,nicheSlot(section,bank.opening),bank,kind,span);
   }
  }
  if(fields.drawerBanks)fields.drawerBanks=Array.from(fields.drawerBanks,b=>b??null);

@@ -3,7 +3,7 @@ import pushKit from './wardrobe-push-open.json' with {type:'json'};
 import {doorPushGap,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
 import {doorSide,physicalProfiles} from './wardrobe-door-layout.mjs';
-import {splitAt,levelOf,sectionOf,isRightBank} from './wardrobe-layout.mjs';
+import {splitAt,splitDrawer,levelOf,sectionOf,isRightBank} from './wardrobe-layout.mjs';
 import {drawerHingeSpan,gapAxisRange,plateSpan,railSeat,spacerReachesHinge} from './wardrobe-hinge-fit.mjs';
 import {hingeLoad,hingeAxes} from './wardrobe-fronts.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
@@ -75,7 +75,7 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  }
  (spec.drawerBanks??[]).forEach((bank,slot)=>{
    if(bank?.kind!=='internal'||sectionOf(slot)!==section)return;
-   if(splitAt(spec,section,levelOf(slot))?.kind==='drawers'&&isRightBank(slot)!==(side==='right'))return;
+   if(splitDrawer(splitAt(spec,section,levelOf(slot)),bank)&&isRightBank(slot)!==(side==='right'))return;
    hasDrawers=true;
    const key=group_id+':drawer-'+slot+'-',spacer=parts.get(key+'spacer-'+side);
    const gaps=[];let first,last;

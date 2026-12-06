@@ -1,5 +1,12 @@
-import {newDesk,newDeskHutch,maxDeskWidth} from './desk-layout.mjs';
-import {hasDoor,hasDrawers,hasShelves,newDresser,setDresserLayout} from './dresser-layout.mjs';
+import {newDesk,newDeskHutch,maxDeskWidth,deskSpec} from './desk-layout.mjs';
+import {hasDoor,hasDrawers,hasShelves,newDresser,setDresserLayout,syncDresser} from './dresser-layout.mjs';
+import {tvDresser} from './furniture-picker.mjs';
+import {photoFurniturePlans,photoNames} from './photo-layouts.mjs';
+import {applyAssistantPlan} from './assistant-model.mjs';
+import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
+import {preparePhotoAssembly} from './photo-assembly.mjs';
+import {wardrobeDrawing} from './wardrobe-drawing.mjs';
+import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 import {nicheSlot} from './wardrobe-layout.mjs';
 import {newRod,rodRoom} from './wardrobe-rods.mjs';
 import {photoWardrobeFields,photoWardrobeFront} from './photo-wardrobe.mjs';
@@ -12,6 +19,20 @@ const allowedTypes=['image/jpeg','image/png','image/webp'];
 const imageSlots=[['exterior','Внешний вид'],['interior','Наполнение']];
 const photoPullArticle='127170';
 const centeredPull=()=>({article:photoPullArticle,edge:'top',from:'center',offset:0,inset:0,centerHeight:true});
+const dimensionFields=[['width','Ширина, мм'],['height','Высота, мм'],['depth','Глубина, мм']];
+const action=(text,run)=>Object.assign(el('button',text),{type:'button',onclick:run});
+
+function typedCabinets(input){
+ const lines=input.trim().split(/\n+/).map(line=>line.trim()).filter(Boolean);
+ if(lines.length>8)throw Error('Укажите размеры не более восьми корпусов.');
+ return lines.map((line,i)=>{
+  const parts=line.replace(/\s*мм\s*/gi,'').split(/\s*[xх×*]\s*/i);
+  const limits=[[200,2400],[200,3000],[200,1200]];
+  if(parts.length>3||parts.some((part,j)=>!/^\d+$/.test(part)||Number(part)<limits[j][0]||Number(part)>limits[j][1]))
+   throw Error('Размеры корпуса '+(i+1)+' укажите как ширину или Ш × В × Г в миллиметрах.');
+  return Object.fromEntries(parts.map((part,j)=>[dimensionFields[j][0],Number(part)]));
+ });
+}
 
 export function referenceFields(fields,plan){
  const draft=photoFields(fields,plan);
@@ -29,10 +50,14 @@ function photoFields(fields,plan){
   }
   return desk;
  }
- if(plan.product==='dresser'){
-  const dresser=newDresser();
+ if(['dresser','tv','bench'].includes(plan.product)){
+  const dresser=plan.product==='tv'?tvDresser(newDresser()):newDresser();
+  if(plan.product==='bench'){
+   dresser.height=450;dresser.depth=400;dresser.width=800;
+  }
+  if(plan.product==='tv'&&!plan.sections?.length)return dresser;
   const kinds=sections.map(section=>section.drawers?section.doors?'mixed':'drawers':
-    section.doors===0?section.shelves?'open':'media':'shelves');
+    section.doors===0?section.shelves?'open':'media':plan.product==='bench'?'open':'shelves');
   dresser.width=Math.max(dresser.width,sections.length*360);
   setDresserLayout(dresser,kinds);
   dresser.dresser.bays.forEach((bay,i)=>{
@@ -41,6 +66,7 @@ function photoFields(fields,plan){
    if(bay.shelves)dresser.height=Math.max(dresser.height,bay.shelves*82+120);
    if(hasDoor(bay)&&section.doors)bay.swing=section.doors===2?'pair':i<sections.length/2?'left':'right';
    if(hasDrawers(bay)&&section.drawers)bay.drawers=section.drawers;
+   if(bay.kind==='media'&&plan.product==='tv')bay.cable='center';
    if(bay.kind==='mixed'){
     bay.clearHeight=bay.drawers*120;
     dresser.height=Math.max(dresser.height,bay.clearHeight+bay.shelves*82+210);
@@ -61,7 +87,7 @@ function photoFields(fields,plan){
    (fields.drawerBanks??=[])[nicheSlot(section,0)]={kind,layout:'equal',gap:3,faces:Array.from({length:drawers},()=>({height:null}))};
    if(fields.sectionShelves[section]){
     const levels=(fields.shelfLevels??=fields.sectionShelves.map(n=>Array(n).fill(null)));
-    levels[section][0]={mode:'floor',mm:Math.max(300,drawers*125+54)};
+    levels[section][0]={mode:'floor',mm:Math.max(250,drawers*115+60)};
    }
   }
   if(rail){
@@ -95,6 +121,185 @@ export function seedPhotoHandles(fields,built){
   raw.handle=pull;changed=true;
  }
  return changed;
+}
+
+function proposedFilling(plan,option){
+ if(plan.interior||plan.product==='desk'||plan.wardrobe_layout)return plan;
+ const bays=plan.sections?.length?plan.sections:[{}];
+ const first=bays[0];
+ if(plan.product==='wardrobe'){
+  const door_count=plan.door_count??Math.min(4,Math.max(1,Math.ceil(plan.dimensions.width/600)));
+  const sections=bays.map((bay,i)=>{
+   let target=i===0?{rail:true,shelves:1}:{shelves:4};
+   if(option==='shelves')target={rail:false,shelves:4};
+   if(option==='rail')target={rail:true,shelves:1};
+   if(option==='drawers')target={rail:false,shelves:2,drawers:2,drawer_kind:'internal'};
+   if(option==='empty')target={rail:false,shelves:0,drawers:0};
+   return {...target,...Object.fromEntries(Object.entries(bay).filter(([,value])=>value!=null))};
+  });
+  return {...plan,door_count,sections};
+ }
+ if(option==='suggested'){
+  if(plan.product==='tv'&&!plan.sections?.length)return plan;
+  return {...plan,sections:bays.map(bay=>{
+   const doors=bay.doors??(bay.drawers||plan.product==='bench'?0:1);
+   const shelves=bay.shelves??(bay.drawers?0:plan.product==='bench'?1:2);
+   return {...bay,doors,shelves};
+  })};
+ }
+ const section=option==='drawers'?{shelves:1,drawers:2,doors:plan.product==='bench'?0:1}:
+  option==='empty'?{shelves:0,doors:0}:{shelves:plan.product==='bench'?1:2,doors:plan.product==='bench'?0:first.doors??1};
+ return {...plan,sections:bays.map(bay=>({...section,...(bay.drawers?{drawers:bay.drawers,doors:bay.doors}:{} )}))};
+}
+
+function builtPhotoFields(fields,seed){
+ const spec=()=>{
+  if(fields.desk){
+   const spec=deskSpec(fields);fields.drawerBanks=spec.drawerBanks??null;return spec;
+  }
+  return wardrobeSpec(fields.dresser?syncDresser(fields):fields);
+ };
+ let built=buildCarcass(spec());
+ if(seed&&seedPhotoHandles(fields,built))built=buildCarcass(spec());
+ if(built.drawerIssues.length||built.rodIssues.length)throw Error([...built.drawerIssues,...built.rodIssues].join(' '));
+ return built;
+}
+
+function copyReference(element){
+ if(!element)return null;
+ const canvas=element.cloneNode();
+ canvas.getContext('2d').drawImage(element,0,0);
+ return canvas;
+}
+
+function photoCards(ui,variants,options,reference,onBack,onDone){
+ const section=el('section');section.className='photo-review';
+ const title=el('h3','Корпуса по фото');
+ const header=el('div');header.className='photo-review-tools';
+ header.append(title,action('К фото и размерам',onBack));
+ const deck=el('div');deck.className='photo-review-grid';
+ const footer=el('div');footer.className='photo-review-tools';
+ const output=el('p');output.setAttribute('role','status');
+ const finish=action('Добавить в проект',add);
+ const dimensions=el('p');
+ footer.append(dimensions,finish);
+ section.append(header,deck,footer,output);
+ const drafts=variants.map(list=>{
+  const counted={};
+  return list.map((plan,i)=>{
+   const label=photoNames[plan.product],number=(counted[label]??0)+1;counted[label]=number;
+   const suffix=' · '+label.toLowerCase()+' '+number;
+   const name=options.name?(list.length===1?options.name:options.name.slice(0,120-suffix.length)+suffix):
+    list.length===1?label:label+' '+number;
+   return {plan,name,position:i+1,sizes:{...plan.dimensions},option:'suggested',fields:null,
+    materials:{...options.materials},edited:new Set()};
+  });
+ });
+ let current=0,busy=false;
+ const list=()=>drafts[current];
+ if(drafts.length>1){
+  const line=el('label','Разбиение ряда'),select=el('select');
+  select.setAttribute('aria-label','Разбиение ряда');
+  for(const [i,draft] of drafts.entries())select.append(Object.assign(el('option',draft.length+' корпуса'),{value:i}));
+  select.onchange=()=>{current=select.selectedIndex;render();};line.append(select);header.append(line);
+ }
+ function totals(){
+  const total=list().reduce((sum,entry)=>sum+(entry.sizes.width??0),0);
+  dimensions.textContent='Общая ширина '+total+' мм'+(options.dimensions.width!=null&&options.dimensions.width!==total?
+   ' · В исходной форме '+options.dimensions.width+' мм':'');
+ }
+ function draw(entry,art,alert,edit){
+  if(!entry.fields)entry.fields=referenceFields(newWardrobe(),proposedFilling({...entry.plan,dimensions:entry.sizes},entry.option));
+  const built=builtPhotoFields(entry.fields,!entry.initialized);entry.initialized=true;
+  entry.sizes={width:entry.fields.width,height:entry.fields.height,depth:entry.fields.depth};
+  entry.spec=built.spec;entry.error='';
+  art.innerHTML=wardrobeDrawing(built,entry.fields.desk?'body':'sections').svg;
+  art.setAttribute('aria-label','Вид спереди. '+entry.name);
+  alert.textContent=entry.plan.groupingNote??'';
+  edit.disabled=busy;
+ }
+ function render(){
+  output.textContent='';deck.replaceChildren();
+  for(const entry of list()){
+   const card=el('article');card.className='photo-cabinet-card';
+   const heading=el('h4',entry.name),art=el('div');art.className='photo-cabinet-drawing';
+   const detail=el('p',entry.plan.interior?'Наполнение по фото':'Предложенное наполнение');
+   const sizes=el('div');sizes.className='photo-cabinet-dimensions';
+   const alert=el('small');alert.setAttribute('role','status');
+   const edit=action('Настроить',()=>{
+    const type=['tv','bench'].includes(entry.plan.product)?'dresser':entry.plan.product;
+    ui.open('create',type,entry.plan.product==='tv'?'tv':null,{
+     ...entry.plan,name:entry.name,fields:entry.fields,materials:entry.materials,reference:copyReference(reference),
+     onDraftSave(fields,materials,name){
+      for(const [key] of dimensionFields)if(fields[key]!==entry.sizes[key])entry.edited.add(key);
+      Object.assign(entry,{fields,materials,name,sizes:{width:fields.width,height:fields.height,depth:fields.depth}});render();
+     }
+    });
+   });
+   const update=()=>{
+    try{draw(entry,art,alert,edit);}
+    catch(error){entry.error=error.message;alert.textContent=entry.error;art.replaceChildren();edit.disabled=true;}
+    totals();finish.disabled=busy||list().some(unit=>unit.error);
+   };
+   update();
+   for(const [key,label] of dimensionFields){
+    const rough=entry.plan['estimated'+key[0].toUpperCase()+key.slice(1)]&&!entry.edited.has(key);
+    const wrap=el('label',label+(rough?' ≈':''));
+    const input=Object.assign(el('input'),{type:'number',step:1,min:200,max:key==='depth'?1200:key==='height'?3000:2400,value:entry.sizes[key]??''});
+    input.setAttribute('aria-label',label);
+    function resize(){
+     if(!input.value||!input.validity.valid){input.reportValidity();return;}
+     entry.sizes[key]=input.valueAsNumber;entry.edited.add(key);wrap.firstChild.nodeValue=label;
+     if(entry.fields)entry.fields[key]=input.valueAsNumber;
+     update();
+    }
+    input.onchange=resize;
+    input.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();resize();}};
+    wrap.append(input);sizes.append(wrap);
+   }
+   card.append(heading,art,detail,sizes);
+   if(!entry.plan.interior&&!entry.plan.wardrobe_layout&&entry.plan.product!=='desk'){
+    const selector=el('label','Выбрать наполнение'),select=el('select');
+    select.setAttribute('aria-label','Выбрать наполнение');
+    const choices=[['suggested','Предложенное'],['shelves','Полки'],...(entry.plan.product==='wardrobe'?[['rail','Штанга и полка']]:[]),
+     ['drawers','Полки и шуфляды'],['empty','Пустые секции']];
+    for(const [key,label] of choices)select.append(Object.assign(el('option',label),{value:key}));
+    select.value=entry.option;
+    select.onchange=()=>{entry.option=select.value;entry.fields=null;entry.initialized=false;update();};
+    selector.append(select);card.append(selector);
+   }
+   card.append(alert,edit);deck.append(card);
+  }
+  totals();
+ }
+ async function add(){
+  if(busy)return;
+  if(!ui.app.interaction.editable()){output.textContent='Сначала задайте размеры помещения. Черновики можно настроить в карточках.';return;}
+  busy=true;section.querySelectorAll('button,input,select').forEach(control=>control.disabled=true);
+  output.textContent='Проверяю детали, фурнитуру и место в помещении…';
+  try{
+   const defaults=new Map();
+   const models=await Promise.all(list().map(async entry=>{
+    const materials={...entry.materials};
+    const standard={body:DEFAULT_MATERIALS.body_variant_id,front:DEFAULT_MATERIALS.front_variant_id,back:CARCASS_BACK_MATERIAL_ID};
+    await Promise.all(Object.entries(standard).map(async ([role,id])=>{
+     if(materials[role])return;
+     if(!defaults.has(id))defaults.set(id,ui.app.bridge.material(id)??ui.app.bridge.request('/catalogue/materials/'+encodeURIComponent(id)));
+     const material=await defaults.get(id);
+     ui.app.bridge.cacheMaterial(material);materials[role]=material;
+    }));
+    return {name:entry.name,spec:entry.spec,materials};
+   }));
+   if(!section.isConnected||!section.closest('dialog')?.open)return;
+   const pending=preparePhotoAssembly(ui.app.adapter,models);
+   if(!ui.app.interaction.change('Мебель по фото',()=>applyAssistantPlan(ui.app.adapter,pending)))
+    throw Error('Проверьте сообщение конструктора и попробуйте ещё раз.');
+   ui.app.scene.cabinetSelection=ui.app.adapter.selected?.assistant_carcass?.group_id;
+   ui.app.sync();ui.app.scene.fit(models.length>1?'all':'selected');
+   ui.app.adapter.status('Мебель по фото добавлена. Корпусов: '+models.length+'.');onDone();
+  }catch(error){busy=false;header.querySelectorAll('button,select').forEach(control=>control.disabled=false);render();output.textContent=error.message;}
+ }
+ render();return section;
 }
 
 async function preparePhoto(file){
@@ -160,7 +365,7 @@ export function photoDraftDialog(ui){
  const controls=el('fieldset');controls.className='photo-draft-controls';
  const kind=el('label','Тип изделия'),type=el('select');
  type.setAttribute('aria-label','Тип изделия');
- for(const [id,title] of [['','Определить по фото'],['wardrobe','Шкаф'],['dresser','Комод или ТВ-тумба'],['desk','Письменный стол']]){
+ for(const [id,title] of [['','Определить по фото'],...Object.entries(photoNames)]){
   const option=el('option',title);option.value=id;type.append(option);
  }
  kind.append(type);
@@ -169,18 +374,23 @@ export function photoDraftDialog(ui){
  const details=el('div');details.className='photo-draft-inputs';details.append(kind,nameLabel);
  const dimensionGroup=el('fieldset');dimensionGroup.className='photo-draft-measurements';
  const measurements=el('div');measurements.className='photo-draft-inputs';
- const dimensions=[['width','Ширина, мм'],['height','Высота, мм'],['depth','Глубина, мм']].map(([key,title])=>{
-  const label=el('label',title),value=el('input');value.type='number';value.step='1';value.placeholder='По умолчанию';
+ const dimensions=dimensionFields.map(([key,title])=>{
+  const label=el('label',title),value=el('input');value.type='number';value.step='1';value.placeholder='Оценить по фото';
   label.append(value);measurements.append(label);return [key,value];
  });
  const updateRanges=()=>{
-  const ranges=type.value==='desk'?[[950,maxDeskWidth],[720,800],[450,750]]:[[200,2400],[200,3000],[200,1200]];
+  const ranges=type.value==='desk'?[[950,maxDeskWidth],[720,800],[450,750]]:[[200,12000],[200,3000],[200,1200]];
   dimensions.forEach(([,input],i)=>{[input.min,input.max]=ranges[i];});
  };
  type.onchange=()=>{updateRanges();forgetAnalysis();};updateRanges();
- dimensionGroup.append(el('legend','Размеры корпуса'),measurements);
+ const perCabinet=el('details'),listLabel=el('label','Корпуса слева направо, по одному в строке'),cabinetSizes=el('textarea');
+ cabinetSizes.placeholder='900 × 2200 × 580\n750 × 2200 × 580';
+ cabinetSizes.rows=3;cabinetSizes.maxLength=240;listLabel.append(cabinetSizes);
+ perCabinet.append(el('summary','Размеры каждого корпуса'),listLabel,
+  el('small','Можно ввести только ширину или Ш × В × Г в миллиметрах.'));
+ dimensionGroup.append(el('legend','Общие размеры'),measurements,perCabinet);
  const notesLabel=el('label','Что учесть в наполнении'),notes=el('textarea');
- notes.rows=2;notes.maxLength=300;
+ notes.rows=2;notes.maxLength=500;
  notes.placeholder='Например, шкаф справа. Слева полки, справа штанга, внизу две шуфляды.';
  notes.oninput=()=>forgetAnalysis();
  notesLabel.append(notes);
@@ -193,10 +403,10 @@ export function photoDraftDialog(ui){
  const limit=el('small'),output=el('p');output.setAttribute('role','status');
  let request=0,busy=false,recognized=null;
  const sync=()=>{
-  submit.disabled=busy||(!recognized&&(!ui.available||ui.photoRemaining<=0))||![...photos.values()].some(slot=>slot.file);
+  submit.disabled=busy||(!recognized&&(!ui.available||!ui.photoUnlimited&&ui.photoRemaining<=0))||![...photos.values()].some(slot=>slot.file);
   submit.textContent=recognized?'Пересобрать черновик':'Создать черновик';
-  limit.hidden=!ui.available;
-  limit.textContent='Пробных распознаваний по фото осталось: '+ui.photoRemaining+'.';
+  limit.hidden=!ui.available||ui.photoUnlimited;
+  limit.textContent=limit.hidden?'':'Пробных распознаваний по фото осталось: '+ui.photoRemaining+'.';
  };
  function forgetAnalysis(){recognized=null;output.textContent='';sync();}
  for(const [key,name] of imageSlots){
@@ -221,18 +431,22 @@ export function photoDraftDialog(ui){
  }
  controls.append(details,slots,dimensionGroup,materialRow,notesLabel);
  const content=el('div');content.className='photo-draft-content';
- content.append(el('p','Загрузите один или два снимка. Укажите известные параметры, чтобы они сразу попали в черновик.'),
-   controls,el('small','Накладные ручки ставятся сразу. Снимки отправляются на распознавание по кнопке.'));
+ const instructionsText=el('p','Загрузите внешний вид, наполнение или оба фото.');
+ content.append(instructionsText,controls);
  const footer=el('div');footer.className='photo-draft-footer';footer.append(output,submit,limit);
  form.append(content,footer);
  form.onsubmit=async event=>{
   event.preventDefault();if(submit.disabled)return;
+  let explicit;
+  try{explicit=typedCabinets(cabinetSizes.value);}
+  catch(error){output.textContent=error.message;cabinetSizes.focus();return;}
   const requested=Object.fromEntries(dimensions.filter(([,input])=>input.value!=='').map(([key,input])=>[key,input.valueAsNumber]));
   const options={dimensions:requested,name:name.value.trim(),materials:Object.fromEntries(
    Object.entries(materials).filter(([,picker])=>picker.value).map(([role,picker])=>[role,picker.value]))};
   const layoutNotes=notes.value.trim();
   const instructions={...(type.value?{requested_type:type.value}:{}),
-   ...(Object.keys(requested).length?{dimensions:requested}:{}),...(layoutNotes?{layout_notes:layoutNotes}:{})};
+   ...(Object.keys(requested).length?{dimensions:requested}:{}),...(layoutNotes?{layout_notes:layoutNotes}:{}),
+   ...(explicit.length?{cabinet_dimensions:explicit}:{})};
  const version=++request;busy=true;controls.disabled=true;sync();
  output.textContent=recognized?'Собираю наполнение по заданным размерам…':'Распознаю секции, полки, штанги и шуфляды…';
   try{
@@ -247,17 +461,29 @@ export function photoDraftDialog(ui){
     ui.photoRemaining=result.remaining??ui.photoRemaining;
     if(result.state!=='ready')throw Error(result.message||'Черновик не создан.');
     if(result.plan.product==='unknown')throw Error('Мебель не удалось распознать. Попробуйте фото, где изделие видно целиком.');
-    recognized=result.plan;
+    recognized={...result.plan,cabinet_dimensions:explicit.length?[]:result.plan.cabinet_dimensions};
    }
-   const plan={...recognized,...options};
+   const interior=photos.get('interior').file!=null;
+   const slot=interior?photos.get('interior'):photos.get('exterior');
+   const reference=slot.preview.querySelector('canvas');
+   reference?.setAttribute('aria-label',interior?'Загруженное фото наполнения':'Загруженное фото внешнего вида');
+   const variants=photoFurniturePlans(recognized,requested,explicit.length?explicit:(recognized.cabinet_dimensions??[]),interior);
+   if(variants.length!==1||variants[0].length!==1||!interior||variants[0][0].groupingNote){
+    const cards=photoCards(ui,variants,options,reference,()=>{
+     cards.remove();footer.hidden=controls.hidden=instructionsText.hidden=false;
+     output.textContent='';submit.focus();
+    },()=>dialog.close());
+    footer.hidden=controls.hidden=instructionsText.hidden=true;
+    content.append(cards);content.scrollTop=0;cards.querySelector('button').focus();
+    return;
+   }
+   const plan={...variants[0][0],name:options.name,materials:options.materials};
    if(plan.product==='wardrobe'&&plan.wardrobe_layout){
     plan.fields=referenceFields(newWardrobe(),plan);
     wardrobeSpec(plan.fields);
-    const slot=photos.get('interior').file?photos.get('interior'):photos.get('exterior');
-    plan.reference=slot.preview.querySelector('canvas');
-    plan.reference?.setAttribute('aria-label','Загруженное фото наполнения');
+    plan.reference=copyReference(reference);
    }
-   ui.open('create',plan.product,null,plan);
+   ui.open('create',['tv','bench'].includes(plan.product)?'dresser':plan.product,plan.product==='tv'?'tv':null,plan);
    dialog.close();
   }catch(error){if(version===request)output.textContent=error.message;}
   finally{
@@ -266,12 +492,13 @@ export function photoDraftDialog(ui){
  };
  function reset(){
   request++;busy=false;recognized=null;controls.disabled=false;form.reset();updateRanges();
+  content.querySelector('.photo-review')?.remove();footer.hidden=controls.hidden=instructionsText.hidden=false;perCabinet.open=false;
   for(const picker of Object.values(materials))picker.reset();
   for(const slot of photos.values()){
    slot.prepared=null;slot.file=null;slot.input.value='';slot.input.disabled=false;
    slot.preview.replaceChildren();slot.preview.hidden=true;
   }
-  output.textContent=ui.available?(ui.photoRemaining>0?'':'Пробные распознавания по фото закончились.'):
+  output.textContent=ui.available?(ui.photoUnlimited||ui.photoRemaining>0?'':'Пробные распознавания по фото закончились.'):
     'Распознавание по фото пока недоступно.';
   sync();
  }

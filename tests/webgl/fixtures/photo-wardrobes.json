@@ -255,5 +255,40 @@
         "splits": []
       }
     ]
+  },
+  {
+    "aspect": 650,
+    "review": [],
+    "sections": [
+      {
+        "width": 500,
+        "shelves": [700, 850],
+        "rails": [{"opening": 0, "height": 440}, {"opening": 0, "height": 932}],
+        "splits": [],
+        "drawers": []
+      },
+      {
+        "width": 500,
+        "shelves": [700, 850],
+        "rails": [],
+        "drawers": [],
+        "splits": [
+          {
+            "opening": 0,
+            "left_share": 505,
+            "left": {
+              "shelves": [275],
+              "rails": [{"opening": 1, "height": 930}],
+              "drawers": [{"opening": 0, "faces": [200, 200], "kind": "internal"}]
+            },
+            "right": {
+              "shelves": [500, 605, 706, 807, 906],
+              "rails": [],
+              "drawers": [{"opening": 0, "faces": [200, 200, 200, 200], "kind": "internal"}]
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

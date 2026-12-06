@@ -307,7 +307,8 @@ def hardware_for(it):
             rail=AKS_GUIDES.get(str(int(length)))
             if rail and banks[slot].get('railFamily')!='concealed':
                 section,level,right_bank=niche_address(slot)
-                shared=any(z['kind']=='drawers' and z['section']==section and z['level']==level for z in spec.get('nicheSplits') or [])
+                shared=banks[slot].get('columnOpening') is not None or any(
+                    z['kind']=='drawers' and z['section']==section and z['level']==level for z in spec.get('nicheSplits') or [])
                 small=2*len(rail['moving'])+len(rail['fixed'])*(1 if shared else 2)
                 rows=[*rows,_row(f'Направляющие PRIME by AKS Soft Close {length} × 45 мм',1,'set',rail['article']),
                       _row('Шуруп 3,5×16 мм, Zn',small,'pcs','20646'),

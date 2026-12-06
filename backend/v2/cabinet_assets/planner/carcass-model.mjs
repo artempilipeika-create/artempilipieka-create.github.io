@@ -224,7 +224,8 @@ export function buildCarcass(input={},options={}){
     occupied.add(id);
     const halves=columnWidths(zone,widths[sec]),a=supports[sec],b=supports[sec+1];
     const leftEdge=a.x+a.width/2,mid=leftEdge+halves[0]+9,isDrawers=zone.kind==='drawers';
-    if(!isDrawers&&banks[slot])throw Error('Полки и шуфляды занимают одну нишу.');
+    const bankSlots=[slot,nicheSlot(sec,zone.level,1)];
+    if(!isDrawers&&bankSlots.some(k=>banks[k]&&s.drawerBanks[k].columnOpening==null))throw Error('Укажите отдельный проём для шуфляд в колонке.');
     const bank=banks[slot]??banks[nicheSlot(sec,zone.level,1)];
     if(isDrawers&&!bank)throw Error('Для общей стойки добавьте шуфляды в нишу.');
     const supported=isDrawers?[banks[slot],banks[nicheSlot(sec,zone.level,1)]].filter(Boolean):[];

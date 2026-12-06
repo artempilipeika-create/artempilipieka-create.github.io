@@ -194,6 +194,8 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  if(locks.includes(index))throw Error('Снимите фиксацию высоты выбранной ниши.');
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(!column&&(zone||f.drawerBanks?.[nicheSlot(section,level)]||legacy&&!legacy.layout))throw Error('Для полок выберите свободную нишу.');
+ const bank=column?f.drawerBanks?.[nicheSlot(section,level,cell.column)]:null;
+ if(bank?.columnOpening===index)throw Error('Этот проём занимает блок шуфляд. Выберите проём над ним.');
  const fittingField=column?'opening':'level';
  const affectedFittings=(f.fittings??[]).filter(r=>r.section===section&&(column?r.level===level&&r.column===cell.column:true));
  const retained=affectedFittings.filter(r=>r[fittingField]===index);
@@ -225,6 +227,7 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  const newLocks=locks.map(i=>i>index?i+count:i);
  sizes.splice(index,1,...gaps);
  if(column){
+   if(bank?.columnOpening>index)bank.columnOpening+=count;
    if(column.choices)column.choices.splice(index,0,...Array(count).fill(defaultShelf));
    if(column.locks)column.locks=newLocks;
  }else{

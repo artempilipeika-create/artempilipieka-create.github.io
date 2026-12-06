@@ -244,6 +244,6 @@ export function sceneCapacity(items){
  if(items.length<=100)return true;
  if(items.length>400)return false;
  const cabinets=new Set();let singles=0;
- for(const row of items){const group=row.assistant_carcass;if(group?.spec.kitchenModel)cabinets.add(group.group_id);else singles++;}
+ for(const row of items){const group=row.assistant_carcass;if(group)cabinets.add(group.group_id);else singles++;}
  return cabinets.size+singles<=100;
 }

@@ -164,8 +164,8 @@ function elevationView(built,view,section,front,selectedShelf,selection){
        const title='Секция '+(sec+1)+', ниша '+(level+1);
        if(active){
          selectedOutline=highlight(start,base,width,top,sec+'-'+level);
-         const side=zone?.kind==='drawers'?selection.column??0:0;
-         const bank=built.drawerBanks?.[nicheSlot(sec,level,side)];
+         const side=zone?selection.column??0:0,slot=nicheSlot(sec,level,side);
+         const bank=built.drawerBanks?.[slot],sub=built.spec.drawerBanks?.[slot]?.columnOpening;
          if(bank){
            const faces=bank.faces,at=footHeight(s),last=faces.at(-1);
            function dimension(type,low,high,x,side,show){
@@ -176,9 +176,10 @@ function elevationView(built,view,section,front,selectedShelf,selection){
                '<path d="M'+num(px)+' '+num(a)+'V'+num(b)+' '+tick(a)+' '+tick(b)+'" fill="none" stroke="'+ink+'" stroke-width="1"/>'+
                (show?'<text x="'+num(px+side*6)+'" y="'+num((a+b)/2+3)+'" text-anchor="'+(side<0?'end':'start')+'" fill="'+ink+'" stroke="#fbfcf7" stroke-width="3" paint-order="stroke" font-size="11">'+mmText(value)+' мм</text>':'')+'</g>';
            }
-           const centre=start+width/2,leftSide=X(centre)<200?-1:1;
-           if(bank.internal&&shelves[level])drawing+=dimension('cover',at+last.y+last.height,top,centre+leftSide*width*.37,leftSide,true);
-           for(let j=1;j<faces.length;j++)drawing+=dimension('between',at+faces[j-1].y+faces[j-1].height,at+faces[j].y,centre-leftSide*width*.37,-leftSide,j===1);
+           const centre=(bank.left+bank.right)/2,bankWidth=bank.right-bank.left,leftSide=X(centre)<200?-1:1;
+           const cap=sub!=null?columnRooms(side)[sub]?.top:shelves[level]?top:null;
+           if(bank.internal&&cap!=null)drawing+=dimension('cover',at+last.y+last.height,cap,centre+leftSide*bankWidth*.37,leftSide,true);
+           for(let j=1;j<faces.length;j++)drawing+=dimension('between',at+faces[j-1].y+faces[j-1].height,at+faces[j].y,centre-leftSide*bankWidth*.37,-leftSide,j===1);
          }
        }
        drawing+='<g class="niche-target" role="button" tabindex="0" data-section="'+sec+'" data-niche="'+level+'" aria-label="'+title+'"><title>'+title+'</title>'+

@@ -421,10 +421,17 @@ def wardrobe_photo_flow(page,projects,project_id,references=()):
             button(photo,'Создать черновик').click()
             expect(photo.get_by_role('status')).to_contain_text('Для распознанного наполнения нужны')
             field(photo,'Ширина, мм').fill('1500')
+            photo.get_by_text('Размеры каждого корпуса',exact=True).click()
+            field(photo,'Корпуса слева направо, по одному в строке').fill('1500')
             button(photo,'Пересобрать черновик').click()
         else:
+            photo.get_by_text('Размеры каждого корпуса',exact=True).click()
+            field(photo,'Корпуса слева направо, по одному в строке').fill(str(min(2400,round(layouts[i]['aspect']*2.2))))
             button(photo,'Создать черновик').click()
-        expect(form.get_by_role('heading',name='Шкаф по фото',exact=True)).to_be_visible(timeout=20000)
+        try:
+            expect(form.get_by_role('heading',name='Шкаф по фото',exact=True)).to_be_visible(timeout=20000)
+        except AssertionError as error:
+            raise AssertionError((i,photo.locator('[role="status"]').all_text_contents())) from error
         expect(button(form,'3. Наполнение')).to_have_attribute('aria-current','step')
         expect(form.locator('.photo-reference canvas')).to_be_visible()
         expect(form.locator('.wardrobe-live canvas')).to_be_visible()
@@ -454,6 +461,114 @@ def wardrobe_photo_flow(page,projects,project_id,references=()):
     print('PASS detailed wardrobe photos, edited dimensions without a second analysis, save, reopen and native export',flush=True)
 
 
+def photo_cabinet_review(page,projects,project_id,reference=None):
+    layout=json.loads((ROOT/'tests/webgl/fixtures/photo-wardrobes.json').read_text())[3]
+    analyzed=[]
+    page.route('**/api/v2/3d-assistant/status',lambda route:route.fulfill(json={
+        'available':True,'remaining':0,'photo_remaining':None,'photo_unlimited':True}))
+
+    def analyze(route):
+        body=route.request.post_data_json
+        analyzed.append(body)
+        if 'interior' in body:
+            plan={'product':'wardrobe','door_count':0,'sections':[],'appearance':'','wardrobe_layout':layout}
+        else:
+            plan={'product':'hallway','cabinets':[
+                {'product':'wardrobe','share':500,'door_count':2,'sections':[]},
+                {'product':'bench','share':200,'sections':[{'doors':0,'shelves':1}]},
+                {'product':'tv','share':300,'sections':[{'drawers':2},{'doors':0,'shelves':0}]},
+            ]}
+        route.fulfill(json={'state':'ready','remaining':None,'plan':plan})
+
+    page.route('**/api/v2/3d-assistant/photo-draft',analyze)
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#planner-assistant').wait_for(state='attached')
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
+    photo=page.get_by_role('dialog',name='Сделать по фото')
+    form=page.locator('#planner-assistant-dialog')
+    art=reference or ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-wardrobe.webp'
+    page.locator('#planner-photo-draft').click()
+    expect(photo.get_by_text('Пробных распознаваний по фото',exact=False)).to_have_count(0)
+    field(photo,'Наполнение').set_input_files(art)
+    field(photo,'Ширина, мм').fill('1430')
+    field(photo,'Высота, мм').fill('2200')
+    field(photo,'Глубина, мм').fill('580')
+    button(photo,'Создать черновик').click()
+    cards=photo.locator('.photo-cabinet-card')
+    expect(cards.locator('h4')).to_have_text(['Шкаф 1','Шкаф 2'])
+    expect(cards.nth(1).locator('svg')).to_be_visible()
+    expect(field(cards.nth(1),'Ширина, мм')).to_have_value('715')
+    button(cards.nth(1),'Настроить').click()
+    expect(form.locator('.photo-reference canvas')).to_be_visible()
+    expect(form.locator('.rod-target')).to_have_count(1)
+    for column,count in [(0,2),(1,4)]:
+        target=form.locator(f'.niche-target[data-niche="0"][data-column="{column}"][data-opening="0"]').first
+        target.focus()
+        target.press('Enter')
+        expect(field(form,'Количество шуфляд')).to_have_value(str(count))
+    button(form,'5. Материалы').click()
+    button(form,'Проверить по размерам').click()
+    button(form,'Сохранить в черновике').click()
+    expect(form).not_to_be_visible()
+    assert page.evaluate('()=>MF_PLANNER.adapter.items.length')==0
+    button(photo,'Добавить в проект').click()
+    try:
+        expect(photo).not_to_be_visible(timeout=12000)
+    except AssertionError as error:
+        raise AssertionError(photo.locator('[role="status"]').all_text_contents()) from error
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    saved=projects.projects[project_id]['scene']
+    Scene.model_validate(saved)
+    groups={item['assistant_carcass']['group_id']:item['assistant_carcass'] for item in saved['items']}
+    assert len(groups)==2
+    assert sum(bool(group['spec'].get('nicheSplits')) for group in groups.values())==1
+    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    exported=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))['items']
+    assert sum(part.get('aks_kind')=='rail' for part in exported)==12
+    assert sum('wardrobe_rod' in part for part in exported)==3
+    main=next(meta for meta in groups.values() if meta['spec'].get('nicheSplits'))
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
+    page.evaluate("id=>{MF_PLANNER.adapter.select(id+':left');MF_PLANNER.sync()}",main['group_id'])
+    page.locator('#cabinet-edit').click()
+    button(form,'3. Наполнение').click()
+    expect(form.locator('.rod-target')).to_have_count(1)
+    button(form,'Закрыть').click()
+
+    page.locator('#planner-photo-draft').click()
+    field(photo,'Внешний вид').set_input_files(art)
+    photo.get_by_text('Размеры каждого корпуса',exact=True).click()
+    field(photo,'Корпуса слева направо, по одному в строке').fill('940 × 2200 × 570\n520 × 440 × 380\n980 × 470 × 410')
+    button(photo,'Создать черновик').click()
+    expect(cards.locator('h4')).to_have_text(['Шкаф 1','Банкетка 1','ТВ-тумба 1'])
+    assert analyzed[1]['cabinet_dimensions']==[{'width':w,'height':h,'depth':d}
+        for w,h,d in [(940,2200,570),(520,440,380),(980,470,410)]]
+    for i, width in enumerate(['940','520','980']):
+        expect(field(cards.nth(i),'Ширина, мм')).to_have_value(width)
+        try:
+            expect(cards.nth(i).locator('svg')).to_be_visible()
+        except AssertionError as error:
+            raise AssertionError(cards.nth(i).get_by_role('status').text_content()) from error
+    field(cards.nth(0),'Выбрать наполнение').select_option('shelves')
+    field(cards.nth(0),'Ширина, мм').fill('920')
+    field(cards.nth(0),'Ширина, мм').press('Enter')
+    expect(photo.get_by_text('Общая ширина 2420 мм',exact=True)).to_be_visible()
+    expect(button(photo,'Добавить в проект')).to_be_enabled()
+    button(photo,'Добавить в проект').click()
+    try:
+        expect(photo).not_to_be_visible(timeout=12000)
+    except AssertionError as error:
+        raise AssertionError(photo.locator('[role="status"]').all_text_contents()) from error
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    saved=projects.projects[project_id]['scene']
+    Scene.model_validate(saved)
+    groups={item['assistant_carcass']['group_id']:item['assistant_carcass'] for item in saved['items']}
+    assert sorted(group['spec']['width'] for group in groups.values())==[520,715,715,920,980]
+    media=next(group['spec'] for group in groups.values() if group['name']=='ТВ-тумба 1')
+    assert media['dresser']['bays'][1]['cable']=='center'
+    assert len(analyzed)==2
+    print('PASS full photo access, editable per-cabinet drafts, split stacks 2 + 4, save, reopen and native export',flush=True)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live',action='store_true')
@@ -468,3 +583,4 @@ if __name__=='__main__':
     exercise(args.live,furniture_menu)
     exercise(args.live,photo_flow)
     exercise(args.live,wardrobe_photo_flow)
+    exercise(args.live,photo_cabinet_review)

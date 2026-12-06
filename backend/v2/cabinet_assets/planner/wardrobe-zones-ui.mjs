@@ -148,8 +148,13 @@ export function splitControls(ui,parent,section){
  }else{
    sizes(box,'Колонка полок',2,ui.column??0,i=>{ui.column=i;ui.gapIndex=0;ui.render();});
    const col=zone.columns[ui.column??0];
+   const bank=f.drawerBanks?.[nicheSlot(section,level,ui.column??0)];
+   if(bank?.columnOpening!=null)box.append(action('Настроить шуфляды в колонке',()=>{ui.interior='drawer';ui.render();}));
    ui.select(box,'Полок в выбранной колонке',Array.from({length:11},(_,i)=>[i,String(i)]),col.gaps.length-1,v=>{
      const n=Number(v);
+     if(bank?.columnOpening>=n){
+       ui.render();ui.output.textContent='Эта полка ограничивает шуфляды. Сначала уберите блок шуфляд.';return;
+     }
      if(n<col.gaps.length-1&&[...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===(ui.column??0)&&r.opening>=n)){
        ui.render();ui.output.textContent='Удаляемая полка ограничивает проём со штангой. Сначала уберите штангу.';return;
      }
@@ -160,6 +165,8 @@ export function splitControls(ui,parent,section){
    gapEditor(ui,box,section,zone);
  }
  box.append(action(zone.kind==='drawers'?'Убрать правый блок и перегородку':'Убрать перегородку и полки колонок',()=>change(ui,next=>{
+   if(zone.kind==='shelves'&&[slot,nicheSlot(section,level,1)].some(i=>next.drawerBanks?.[i]))
+     throw Error('Сначала уберите шуфляды из обеих колонок.');
    next.nicheSplits=next.nicheSplits.filter(z=>z.section!==section||z.level!==level);
    if(zone.kind==='drawers'){next.drawerBanks[nicheSlot(section,level,1)]=null;next.drawerBanks=trimBanks(next.drawerBanks,next.sections);}
    ui.column=0;

@@ -818,8 +818,8 @@ class Scene(StrictModel):
     @model_validator(mode='after')
     def wall_finish_placement(self):
         if len(self.items)>100:
-            cabinets={it.assistant_carcass.group_id for it in self.items if it.assistant_carcass and it.assistant_carcass.spec.kitchenModel}
-            singles=sum(1 for it in self.items if not (it.assistant_carcass and it.assistant_carcass.spec.kitchenModel))
+            cabinets={it.assistant_carcass.group_id for it in self.items if it.assistant_carcass}
+            singles=sum(1 for it in self.items if not it.assistant_carcass)
             if singles+len(cabinets)>100:raise ValueError('В одном проекте поддерживается до 100 модулей.')
         from .blank_bindings import validate_bindings
         validate_bindings(self.items)

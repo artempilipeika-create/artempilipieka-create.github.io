@@ -123,7 +123,10 @@ export class WardrobePreview{
     this.select.hidden=!count;this.drawerButton.hidden=!count;this.updateTravel();
     this.outline.visible=Boolean(bank);
     if(bank){
-      const room=nicheOpenings(built.spec,bank.section)[levelOf(slot)];
+      const definition=built.spec.drawerBanks[slot];
+      const base=definition.bottomOffset+(bank.internal?built.spec.thickness:0);
+      const room=definition.columnOpening==null?nicheOpenings(built.spec,bank.section)[levelOf(slot)]:
+        {bottom:base,top:base+definition.height};
       const offset=footHeight(built.spec),bottom=room.bottom+offset,top=room.top+offset;
       const side=this.adapter.items.find(it=>it.item_id===groupId+':left');
       const front=(side.z+side.depth/2+1)*.001;

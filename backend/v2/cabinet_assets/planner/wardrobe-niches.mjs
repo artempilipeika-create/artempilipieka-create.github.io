@@ -1,6 +1,6 @@
 import {shelfUndersides} from './shelf-levels.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
-import {levelOf,openingBase,nicheSlot,sectionOf,supportsNicheDivider} from './wardrobe-layout.mjs';
+import {columnOpenings,isRightBank,levelOf,openingBase,nicheSlot,sectionOf,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 
 export {nicheSlot};
@@ -39,6 +39,7 @@ export function fitNicheBanks(spec,banks){
     if(!bank)return null;
     const section=sectionOf(slot),level=levelOf(slot);
     if(section>=spec.sections)throw Error('Проверьте секцию блока шуфляд.');
+    if(bank.columnOpening!=null&&!bank.layout)throw Error('Привяжите блок шуфляд к проёму колонки.');
     if(!bank.layout){
       if(level)throw Error('Свободный блок шуфляд должен быть привязан к своей секции.');
       return bank;
@@ -47,6 +48,12 @@ export function fitNicheBanks(spec,banks){
     if(!openings.has(section))openings.set(section,nicheOpenings(spec,section));
     const opening=openings.get(section)[level];
     if(!opening)throw Error('Секция '+(section+1)+': для выбранной ниши не хватает полок.');
+    if(bank.columnOpening!=null){
+      const col=splitAt(spec,section,level)?.columns?.[Number(isRightBank(slot))];
+      const cell=col&&columnOpenings(opening.bottom,opening.top,col,spec.thickness)[bank.columnOpening];
+      if(!cell||bank.columnOpening>=col.gaps.length-1)throw Error('Над блоком шуфляд нужна полка в выбранной колонке.');
+      return {...bank,bottomOffset:cell.bottom-(bank.kind==='internal'?spec.thickness:0),height:cell.top-cell.bottom};
+    }
     const inside=bank.kind==='internal',base=inside?opening.bottom:opening.overlayBottom,top=inside?opening.top:opening.overlayTop;
     return {...bank,bottomOffset:base-(inside?spec.thickness:0),height:top-base};
   });
@@ -75,6 +82,16 @@ export function prepareDrawerCovers(spec){
     if(!bank?.layout||!isInternalNiche(bank)&&!spec.drawerFixing)continue;
     const section=sectionOf(slot),level=levelOf(slot),row=rows[section];
     if(!row||level>row.length)throw Error('Для выбранной ниши не хватает полок.');
+    if(bank.columnOpening!=null){
+      const col=splitAt(spec,section,level)?.columns?.[Number(isRightBank(slot))],index=bank.columnOpening;
+      if(!col||!Number.isInteger(index)||index<0||index>=col.gaps.length-1)throw Error('Над шуфлядами в колонке нужна закреплённая полка.');
+      col.choices??=Array(col.gaps.length-1).fill(defaultShelf);
+      const fixing=spec.drawerFixing??bank.coverFixing??(col.choices[index]==='board/confirmat'?'confirmat':'cam_dowel');
+      if(bank.kind==='internal')bank.coverFixing=fixing;
+      col.choices[index]='board/'+fixing;
+      if(index>0)col.choices[index-1]='board/'+fixing;
+      continue;
+    }
     const previous=row[level];
     const fixing=spec.drawerFixing??bank.coverFixing??(previous==='board/confirmat'?'confirmat':'cam_dowel');
     if(bank.kind==='internal')bank.coverFixing=fixing;

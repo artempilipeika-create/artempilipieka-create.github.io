@@ -101,7 +101,8 @@ export function cellControls(ui,parent){
  const widths=w.widths,i=w.widthIndex,other=i<widths.length-1?i+1:i-1,minWidth=w.local?100:100+2*(f.shelfGap??0);
  sizeField(ui,box,{axis:'width',cell:widthCell,value:widths[i],min:minWidth,max:other<0?widths[i]:widths[i]+widths[other]-minWidth,
    reason:other<0?'Ширину задают боковины корпуса.':'',near:other<0?'':'Соседняя ширина '+widths[other]+' мм'});
- if(!f.drawerBanks?.[nicheSlot(section,level)]&&(!zone||column)){
+ const bank=f.drawerBanks?.[nicheSlot(section,level,cell.column??0)];
+ if(column?bank?.columnOpening!==index:!zone&&!bank){
    const row=el('div');row.className='cell-insert';let count=1;
    const max=Math.min(10-sizes.length+1,Math.floor((sizes[index]-60)/(60+f.thickness)));
    if(max>0){
@@ -126,8 +127,9 @@ export function selectCell(ui,{section,level,column=0,opening=0},axis,wholeWidth
  ui.levelIndex=level;ui.shelfScopes[section]=String(level);ui.step=2;ui.view='sections';ui.wholeWidth=wholeWidth;
  if(!ui.pending)ui.output.textContent='';
  const rods=ui.fields.rods?.filter(r=>sameRodCell(r,activeCell(ui)))??[];
+ const bank=ui.fields.drawerBanks?.[nicheSlot(section,level,column)];
  if(axis)ui.interior='cell';
- else if(ui.interior==='drawer'||ui.fields.drawerBanks?.[nicheSlot(section,level,column)])ui.interior='drawer';
+ else if(bank?.columnOpening===opening||bank&&bank.columnOpening==null||ui.interior==='drawer'&&!splitAt(ui.fields,section,level)?.columns)ui.interior='drawer';
  else if(ui.interior!=='fitting')ui.interior=rods.length||ui.interior==='rod'?'rod':'cell';
  ui.render();
  const field=ui.form.querySelector(axis?'[data-cell-size="'+axis+'"]':'.cell-editor legend, .niche-editor legend');

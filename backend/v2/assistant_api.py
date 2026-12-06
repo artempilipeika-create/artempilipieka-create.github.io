@@ -91,7 +91,7 @@ def authorize(settings, request):
         user = identity(conn, request)
         require_design(conn, user)
         verified(user)
-        return str(user['user_id'])
+        return user
 
 
 def generate(body):
@@ -168,10 +168,11 @@ def remaining(root, *, photo=False):
     return max(0, limit-len(list(folder(root, photo=photo).glob('*.json'))))
 
 
-def once(root, owner, body, call=generate, *, photo=False):
+def once(root, owner, body, call=generate, *, photo=False, unlimited=False):
     path = folder(root, photo=photo)
+    exempt = path/'admin'
     key = hashlib.sha256((owner+str(body.request_id)).encode()).hexdigest()
-    receipt = path/(key+'.json')
+    name = key+'.json'
     signature = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
     # File lock covers the complete short call. All workers share the persistent
     # volume; failed/crashed receipts retain their slot and can never call again.
@@ -180,13 +181,20 @@ def once(root, owner, body, call=generate, *, photo=False):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError('Помощник уже обрабатывает запрос. Дождитесь его завершения; новое списание не выполнено.') from None
-        if receipt.exists():
-            saved = json.loads(receipt.read_text())
-            if saved['signature'] != signature:
-                raise ValueError('Этот запрос уже использован с другим описанием.')
-            return saved['result']
-        if remaining(root, photo=photo) == 0:
+        for receipt in (path/name, exempt/name):
+            if receipt.exists():
+                saved = json.loads(receipt.read_text())
+                if saved['signature'] != signature:
+                    raise ValueError('Этот запрос уже использован с другим описанием.')
+                result = saved['result']
+                if unlimited or receipt.parent==exempt:
+                    return {**result, 'remaining': None if unlimited else remaining(root, photo=photo)}
+                return result
+        if not unlimited and remaining(root, photo=photo) == 0:
             raise ValueError('Пробные обращения закончились. Новые списания остановлены.')
+        if unlimited:
+            exempt.mkdir(exist_ok=True)
+        receipt = (exempt if unlimited else path)/name
         def write(result):
             temp = receipt.with_suffix('.tmp')
             temp.write_text(json.dumps({'signature': signature, 'result': result}), encoding='utf-8')
@@ -198,7 +206,7 @@ def once(root, owner, body, call=generate, *, photo=False):
             result = {'state': 'failed', 'message': str(exc)}
         except Exception:
             result = {'state': 'failed', 'message': 'Ответ ИИ не получен. Проект не изменён; автоматического повтора нет.'}
-        result['remaining'] = remaining(root, photo=photo)
+        result['remaining'] = None if unlimited else remaining(root, photo=photo)
         write(result)
         return result
 
@@ -230,13 +238,15 @@ def router(settings):
 
     @api.get('/status')
     def status(request: Request):
-        authorize(settings, request)
+        user = authorize(settings, request)
+        unlimited = user['roles'] == {'admin'}
         return {'available': configured(), 'remaining': remaining(settings.storage_root),
-                'photo_remaining': remaining(settings.storage_root, photo=True)}
+                'photo_remaining': None if unlimited else remaining(settings.storage_root, photo=True),
+                **({'photo_unlimited': True} if unlimited else {})}
 
     @api.post('/plan')
     def plan(body: PlanRequest, request: Request):
-        owner = authorize(settings, request)
+        owner = str(authorize(settings, request)['user_id'])
         if not configured():
             error(503, 'ASSISTANT_NOT_CONFIGURED')
         try:
@@ -246,7 +256,9 @@ def router(settings):
 
     @api.post('/photo-draft')
     async def photo(request: Request):
-        owner = await run_in_threadpool(authorize, settings, request)
+        user = await run_in_threadpool(authorize, settings, request)
+        owner = str(user['user_id'])
+        unlimited = user['roles'] == {'admin'}
         if not configured():
             error(503, 'ASSISTANT_NOT_CONFIGURED')
         raw = bytearray()
@@ -263,13 +275,13 @@ def router(settings):
             return photo_draft(value, model=MODEL, provider=lambda payload: provider_text(payload, limit=MAX_BODY+16384, timeout=65))
 
         try:
-            return await run_in_threadpool(once, settings.storage_root, owner, body, generate_photo, photo=True)
+            return await run_in_threadpool(once, settings.storage_root, owner, body, generate_photo, photo=True, unlimited=unlimited)
         except ValueError as exc:
-            return {'state': 'failed', 'message': str(exc), 'remaining': remaining(settings.storage_root, photo=True)}
+            return {'state': 'failed', 'message': str(exc), 'remaining': None if unlimited else remaining(settings.storage_root, photo=True)}
 
     @api.post('/questionnaire')
     def questionnaire(body: QuestionnaireRequest, request: Request):
-        owner = authorize(settings, request)
+        owner = str(authorize(settings, request)['user_id'])
         if not configured():
             error(503, 'ASSISTANT_NOT_CONFIGURED')
         if (body.fronts=='overlay')!=bool(body.spec.front):

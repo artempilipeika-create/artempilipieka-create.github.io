@@ -3,7 +3,7 @@ import {hingeBackClearance,plateSpan,spacerNotchDepth} from './wardrobe-hinge-fi
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import {ovenBottomRecess} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
-import {sectionOf,isRightBank,levelOf,splitAt,columnWidths,nicheSlot,drawerSupportKey} from './wardrobe-layout.mjs';
+import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {anchoredShelf} from './wardrobe-door-layout.mjs';
 import {rowFrontMode,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
@@ -94,7 +94,7 @@ export function drawerSections(s,widths,legacy=false){
   if(!bank)return null;
   const i=sectionOf(slot),sectionWidth=widths[i];
   if(sectionWidth==null)throw Error('Проверьте секцию шуфляд.');
-  const split=splitAt(s,i,levelOf(slot)),shared=split?.kind==='drawers',rightBank=isRightBank(slot);
+  const split=splitAt(s,i,levelOf(slot)),shared=splitDrawer(split,bank),rightBank=isRightBank(slot);
   if(rightBank&&!shared)throw Error('Для правого блока нужна общая перегородка.');
   const halves=shared?columnWidths(split,sectionWidth):null;
   const clear=shared?halves[Number(rightBank)]:sectionWidth;
@@ -122,6 +122,7 @@ export function drawerSections(s,widths,legacy=false){
   if(shared){
    const overlap=split.edge==='overlay'?9:0;
    if(rightBank)lo=left-overlap;else hi=right+overlap;
+   if(bank.columnOpening!=null&&!internal){lo=left;hi=right;}
   }
   const maxWidth=hi-lo-3,heights=frontHeights(bank,n,s.kitchenModel==='base-oven'?75:100,Boolean(s.workshop?.alignment?.lowerFaces));
   const offset=bank.bottomOffset??0;
@@ -174,7 +175,10 @@ export function drawerSections(s,widths,legacy=false){
   // Separate opposing screw axes on an 18 mm partition while keeping facade heights fixed.
   let stagger=0;
   if(concealed){
-   const level=levelOf(slot),columns=widths.flatMap((_,section)=>splitAt(s,section,level)?.kind==='drawers'?[nicheSlot(section,level),nicheSlot(section,level,1)]:[nicheSlot(section,level)]);
+   const level=levelOf(slot),columns=widths.flatMap((_,section)=>{
+    const split=splitAt(s,section,level),left=nicheSlot(section,level),right=nicheSlot(section,level,1);
+    return splitDrawer(split,banks[left])||splitDrawer(split,banks[right])?[left,right]:[left];
+   });
    const at=columns.indexOf(slot);
    let adjacent=0;
    for(let k=at-1;k>=0&&banks[columns[k]]?.railFamily==='concealed';k--)adjacent++;

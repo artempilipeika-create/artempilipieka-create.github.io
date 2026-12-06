@@ -760,7 +760,17 @@ async function importedEditor(r){const p=node('section',undefined,'panel');p.app
 async function catalogueDiff(){const result=await api('/orders/'+editorOrder.order_id+'/draft/catalogue-update');const p=node('section',undefined,'panel');p.append(node('h2','Изменения каталога'),table(['Позиция','Точный вариант доступен','Ручная кромка'],result.diff.map((d,i)=>[i+1,d.variant_available?'Да':'Нет — сохранить закреплённый вариант',d.manual_edges_preserved?'Сохраняется':'Требует проверки'])),node('p','AUTO будет проверен заново. Ручные назначения сохраняются.','notice'),button('Применить к черновику',async()=>{const reason=await reasonDialog('Обновить каталог черновика?','Ранее созданные редакции, расчёты и документы не изменятся.');if(!reason)return;await api('/orders/'+editorOrder.order_id+'/draft/catalogue-update','POST',{release_id:result.release_id,reason},{'If-Match':String(editorOrder.optimistic_lock_version)});await editorView();}));content.append(p);}
 async function staffHome(){
  if(currentUser.roles.includes('client')||currentUser.roles.includes('service_agent')){heading('Доступ ограничен');content.append(node('p','Рабочий кабинет доступен сотрудникам с соответствующими правами.','notice'),link('Мои заказы','/account','button'));return;}
- heading('Рабочий кабинет','Показываются только заказы, доступные по вашим текущим правам.');const tabs=node('div',undefined,'staff-tabs');tabs.append(button('Очередь заказов',staffQueue,true));if(currentUser.roles.includes('admin'))tabs.append(button('Заказы из 3D',constructorOrderArchive,true),button('Заявки на распил',()=>constructorOrderArchive('commercial_cut'),true),button('Цены партнёров',partnerPrices,true),button('Пользователи',customerList,true),button('Сотрудники',staffList,true),button('Журнал действий',auditList,true),button('Каталог',catalogueView,true),button('Тарифы и профили',financialView,true));if(currentUser.capabilities.draft_create&&currentUser.roles.some(r=>['admin','manager'].includes(r)))tabs.append(link('Конструктор · производство','/constructor.html','button secondary'));content.append(tabs);const area=node('div');area.id='staff-content';content.append(area);await staffQueue();
+ heading('Рабочий кабинет','Показываются только заказы, доступные по вашим текущим правам.');
+ const tabs=node('div',undefined,'staff-tabs'),admin=currentUser.roles.includes('admin');
+ tabs.append(button('Очередь заказов',staffQueue,true));
+ if(admin)tabs.append(button('Заказы из 3D',constructorOrderArchive,true),button('Заявки на распил',()=>constructorOrderArchive('commercial_cut'),true),button('Цены партнёров',partnerPrices,true),button('Пользователи',customerList,true),button('Сотрудники',staffList,true),button('Журнал действий',auditList,true),button('Каталог',catalogueView,true),button('Тарифы и профили',financialView,true));
+ if(currentUser.capabilities.draft_create&&(admin||currentUser.roles.includes('manager'))){
+  tabs.append(link('Конструктор · производство','/constructor.html','button secondary'));
+  if(admin)tabs.append(link('Сделать по фото','/constructor?photo=1','button secondary'));
+ }
+ content.append(tabs);
+ const area=node('div');area.id='staff-content';content.append(area);
+ await staffQueue();
 }
 async function partnerPrices(){
  const data=await api('/admin/partner-estimates'),area=$('staff-content');

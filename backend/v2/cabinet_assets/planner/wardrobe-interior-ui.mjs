@@ -249,20 +249,22 @@ import {drawerSystemCards} from './drawer-system-cards.mjs';
 
 export function drawerControls(ui,parent,section){
  const f=ui.fields,level=Math.min(ui.nicheIndex??0,f.sectionShelves[section]),zone=splitAt(f,section,level),shared=zone?.kind==='drawers';
- const slot=nicheSlot(section,level,shared?ui.column:0);
+ const column=ui.column??0,local=zone?.kind==='shelves'&&[0,1].some(c=>f.drawerBanks?.[nicheSlot(section,level,c)]?.columnOpening!=null);
+ const slot=nicheSlot(section,level,shared||local?column:0);
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(legacy&&!legacy.layout){legacyControls(ui,parent,section);return;}
  const box=el('fieldset');box.className='niche-editor';box.append(el('legend','Шуфляды · секция '+(section+1)+' · ниша '+(level+1)));parent.append(box);
  const levels=Array.from({length:f.sectionShelves[section]+1},(_,i)=>[i,'Ниша '+(i+1)+(i===0?' · нижняя':'')]);
  if(levels.length>1)ui.select(box,'Ниша снизу вверх',levels,level,v=>selectNiche(ui,section,Number(v)));
  const pair=zone?.kind==='shelves';
- if(pair&&!emptyDivider(f,zone)){
+ if(pair&&!local&&!emptyDivider(f,zone)){
    box.append(el('p','В этой нише перегородка с наполнением. Для двух блоков шуфляд с общей стойкой освободите обе колонки или выберите другую секцию.'),
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }
- if(shared)ui.select(box,'Блок шуфляд',[['0','Левый блок'],['1','Правый блок']],ui.column??0,v=>{ui.column=Number(v);ui.render();});
+ if(shared||local)ui.select(box,'Блок шуфляд',[['0','Левый блок'],['1','Правый блок']],column,v=>{ui.column=Number(v);ui.render();});
  let bank=f.drawerBanks?.[slot];
  if(!bank){
+   if(local){box.append(el('p','В выбранной колонке нет шуфляд.'));return;}
    let kind='internal',count=null;
    ui.select(box,'Исполнение шуфляд',drawerExecutions,kind,value=>{kind=value;});
    ui.select(box,'Сколько шуфляд поставить',[['auto','По высоте ниши'],...[1,2,3,4].map(n=>[n,String(n)])],'auto',value=>{count=value==='auto'?null:Number(value);});
@@ -280,7 +282,7 @@ export function drawerControls(ui,parent,section){
    return;
  }
  function set(next,finished=true){
-   if(bank?.kind==='internal'&&next?.kind!=='internal'&&f.thickness!==18&&f.shelfChoices?.[section]){
+   if(!local&&bank?.kind==='internal'&&next?.kind!=='internal'&&f.thickness!==18&&f.shelfChoices?.[section]){
      f.shelfChoices[section][level]='board/95388';
    }
    const updateCover=next?.kind==='internal'&&(bank?.kind!==next.kind||next.coverFixing!==bank?.coverFixing);
@@ -349,7 +351,10 @@ export function drawerControls(ui,parent,section){
    },{min:40,max:1200,step:.5});input.placeholder='По проёму';
  });
  const hardware=el('div');hardware.dataset.nicheHardware='';box.append(hardware);
- if(!shared){copyControls(ui,box,section,level);box.append(action('Убрать блок шуфляд',()=>set(null)));}
+ if(!shared){
+   if(!local)copyControls(ui,box,section,level);
+   box.append(action('Убрать блок шуфляд',()=>set(null)));
+ }
 }
 
 export function updateNicheResult(ui,built,error=''){

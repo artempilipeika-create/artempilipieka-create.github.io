@@ -323,6 +323,7 @@ class DrawerFace(StrictModel):
 
 
 class DrawerBank(StrictModel):
+    columnOpening: int | None = Field(default=None,ge=0,le=9,strict=True,exclude_if=lambda v:v is None)
     hingeClearanceMm: Literal[5] | None = Field(default=None,exclude_if=lambda v:v is None)
     hingeDepthFit: Literal['recessed'] | None = Field(default=None,exclude_if=lambda v:v is None)
     railFamily: Literal['ball','concealed'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -358,7 +359,7 @@ class DrawerBank(StrictModel):
             if not valid:
                 raise ValueError('Высоты фасадов с заданными зазорами не помещаются в нише.')
             return self.height
-        if self.gap is not None or not aligned and any(f.height is not None and f.height%1 for f in self.faces):
+        if self.columnOpening is not None or self.gap is not None or not aligned and any(f.height is not None and f.height%1 for f in self.faces):
             raise ValueError('Проверьте размеры свободного блока шуфляд.')
         fixed = sum(f.height or 0 for f in self.faces) + 3*len(self.faces)
         if count:
@@ -376,6 +377,22 @@ class ShelfColumn(StrictModel):
     locks: list[LockIndex] | None = Field(default=None,max_length=11,exclude_if=lambda v:v is None)
     choices: list[ShelfValue] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     gaps: list[Gap | None] = Field(min_length=1,max_length=11)
+
+    def openings(self, low, high, thickness):
+        choices=self.choices or ['board/95388']*(len(self.gaps)-1)
+        boards=[thickness if c.startswith('board/') else int(c.split('/')[0]) for c in choices]
+        remaining=high-low-sum(boards)-sum(v or 0 for v in self.gaps)
+        free=self.gaps.count(None)
+        index=0
+        bounds=[]
+        for i, gap in enumerate(self.gaps):
+            if gap is None:
+                gap=int((index+1)*remaining/free+.5)-int(index*remaining/free+.5)
+                index+=1
+            bounds.append((low,low+gap))
+            if i<len(boards):
+                low+=gap+boards[i]
+        return bounds
 
 class NicheSplit(StrictModel):
     section: int = Field(ge=0,le=3,strict=True)
@@ -1121,7 +1138,9 @@ class CarcassDesign(CarcassSpec):
             bounds=self.niche_bounds(f.section,True)
             slot=niche_slot(f.section,f.level)
             banks=self.drawerBanks or []
-            if f.level>=len(bounds) or slot<len(banks) and banks[slot]:
+            bank_slot=niche_slot(f.section,f.level,f.column or 0)
+            bank=banks[bank_slot] if bank_slot<len(banks) else None
+            if f.level>=len(bounds) or bank and (bank.columnOpening is None or bank.columnOpening==f.opening):
                 raise ValueError('Для механизма AKS нужна свободная ниша.')
             z=zones.get(slot)
             width=widths[f.section]
@@ -1153,7 +1172,9 @@ class CarcassDesign(CarcassSpec):
             rooms=self.niche_bounds(r.section,True)
             slot=niche_slot(r.section,r.level)
             old=banks[niche_slot(r.section,0)] if len(banks)>niche_slot(r.section,0) else None
-            if r.level>=len(rooms) or (slot<len(banks) and banks[slot]) or (old and not old.layout):
+            bank_slot=niche_slot(r.section,r.level,r.column or 0)
+            bank=banks[bank_slot] if bank_slot<len(banks) else None
+            if r.level>=len(rooms) or bank and (bank.columnOpening is None or bank.columnOpening==r.opening) or (old and not old.layout):
                 raise ValueError('Для штанги нужна свободная ниша.')
             low,high=rooms[r.level]
             zone=zones.get(slot)
@@ -1163,14 +1184,8 @@ class CarcassDesign(CarcassSpec):
                 col=zone.columns[r.column]
                 if r.opening>=len(col.gaps):
                     raise ValueError('Проверьте проём штанги.')
-                choices=col.choices or ['board/95388']*(len(col.gaps)-1)
-                boards=sum(self.thickness if c.startswith('board/') else int(c.split('/')[0]) for c in choices)
-                remaining=high-low-boards-sum(v or 0 for v in col.gaps)
-                free=col.gaps.count(None)
-                height=col.gaps[r.opening]
-                if height is None:
-                    i=col.gaps[:r.opening].count(None)
-                    height=int((i+1)*remaining/free+.5)-int(i*remaining/free+.5)
+                low,high=col.openings(low,high,self.thickness)[r.opening]
+                height=high-low
             else:
                 if r.column is not None or r.opening is not None:
                     raise ValueError('Для штанги указан отсутствующий проём.')
@@ -1313,7 +1328,9 @@ class CarcassDesign(CarcassSpec):
             if min(left,widths[zone.section]-18-left)<100: raise ValueError('Проверьте чистые ширины ниш.')
             low,high=self.niche_bounds(zone.section,True)[zone.level]
             if zone.kind=='shelves':
-                if not zone.columns or zone.edge or (self.drawerBanks and slot<len(self.drawerBanks) and self.drawerBanks[slot]):
+                banks=self.drawerBanks or []
+                if not zone.columns or zone.edge or any(
+                        i<len(banks) and banks[i] and banks[i].columnOpening is None for i in (slot,right_slot)):
                     raise ValueError('Проверьте полки в разделённой нише.')
                 for col in zone.columns:
                     choices=col.choices if col.choices is not None else ['board/95388']*(len(col.gaps)-1)
@@ -1346,7 +1363,10 @@ class CarcassDesign(CarcassSpec):
                 end=start+w
                 if bank:
                     zone=zones_by_slot.get(niche_slot(i,level))
-                    shared=zone is not None and zone.kind=='drawers'
+                    nested=bank.columnOpening is not None
+                    if nested and (not zone or zone.kind!='shelves' or not bank.layout):
+                        raise ValueError('Укажите проём для шуфляд внутри разделённой ниши.')
+                    shared=zone is not None and (zone.kind=='drawers' or nested)
                     if right_bank and not shared:raise ValueError('Для правого блока нужна перегородка.')
                     if shared:
                         left_width=zone.leftWidth or (w-18+1)//2
@@ -1356,14 +1376,23 @@ class CarcassDesign(CarcassSpec):
                     if level and (not bank.layout or self.drawerBanks[niche_slot(i,0)] and not self.drawerBanks[niche_slot(i,0)].layout):
                         raise ValueError('Свободное положение блока несовместимо с дополнительной нишей.')
                     if bank.layout:
-                        bounds=self.niche_bounds(i,bank.kind=='internal')
+                        bounds=self.niche_bounds(i,nested or bank.kind=='internal')
                         if level>=len(bounds):
                             raise ValueError('Выбранная ниша отсутствует.')
-                        if bank.coverFixing:
-                            row=self.shelfChoices[i] if self.shelfChoices and i<len(self.shelfChoices) else []
-                            if level>=len(row) or row[level]!='board/'+bank.coverFixing:
-                                raise ValueError('Над шуфлядами нужна закреплённая полка с выбранной присадкой.')
                         low,high=bounds[level]
+                        if nested:
+                            column=zone.columns[int(right_bank)]
+                            if bank.columnOpening>=len(column.gaps)-1:
+                                raise ValueError('Над шуфлядами в колонке нужна закреплённая полка.')
+                            low,high=column.openings(low,high,self.thickness)[bank.columnOpening]
+                            row=column.choices or []
+                            shelf_index=bank.columnOpening
+                        else:
+                            row=self.shelfChoices[i] if self.shelfChoices and i<len(self.shelfChoices) else []
+                            shelf_index=level
+                        if bank.coverFixing:
+                            if shelf_index>=len(row) or row[shelf_index]!='board/'+bank.coverFixing:
+                                raise ValueError('Над шуфлядами нужна закреплённая полка с выбранной присадкой.')
                         if bank.height!=high-low or (bank.bottomOffset or 0)!=low-(self.thickness if bank.kind=='internal' else 0):
                             raise ValueError('Размеры блока не совпадают с геометрией ниши.')
                     if (bank.shelvesBelow or 0)>(self.sectionShelves[i] if self.sectionShelves and i<len(self.sectionShelves) else self.shelves):
@@ -1401,10 +1430,9 @@ class CarcassDesign(CarcassSpec):
                     max_width=(w-left-right if inside else w+self.thickness*(1+(i==0)/2+(i==self.sections-1)/2))-3
                     if shared:
                         outer=0 if inside else self.thickness*(1 if (not right_bank and i==0 or right_bank and i==self.sections-1) else .5)
-                        max_width=w-left-right+outer+(9 if zone.edge=='overlay' else 0)-3
+                        max_width=w-left-right+(0 if nested else outer+(9 if zone.edge=='overlay' else 0))-3
                     if self.drawerFixing and bank.layout:
-                        row=self.shelfChoices[i] if self.shelfChoices and i<len(self.shelfChoices) else []
-                        for index in [level,*([level-1] if level else [])]:
+                        for index in [shelf_index,*([shelf_index-1] if shelf_index else [])]:
                             if index>=len(row) or row[index]!='board/'+self.drawerFixing:raise ValueError('Закрепите ограничивающие полки шуфляд.')
                     depth=self.depth-self.rear_clearance-(21 if inside else 0)
                     aligned=self.workshop and self.workshop.alignment and self.workshop.alignment.lowerFaces
