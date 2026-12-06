@@ -67,10 +67,9 @@ def row_scenario(page, projects, pid):
         spec=it['assistant_carcass']['spec']
         assert it['assistant_carcass']['group_id'] in groups and spec['width']==1000
     print('PASS wardrobe row, three/four leaves, direct shelf selection, native hinges, saved identities and equal redistribution',flush=True)
-    triple_scenario(page,projects)
 
 
-def triple_scenario(page,projects):
+def triple_scenario(page,projects,_pid):
     pid=str(uuid4())
     projects.projects[pid]={'project_id':pid,'name':'QA Три фасада','version':1,
         'scene':{'schema_version':2,'room':{'width':3000,'height':2700,'depth':3000,'setup_complete':True},'items':[]}}
@@ -104,7 +103,7 @@ def triple_scenario(page,projects):
     field('Ширина в свету, мм').fill('473')
     button('Применить ширину').click()
     button('4. Фасады').click()
-    form.locator('[data-door-layout="triple"]').click()
+    field('Исполнение фасада').select_option('triple')
     expect(field('Два фасада в секции')).to_have_value('right')
     field('Выбранный фасад').select_option('door-section-1-left')
     expect(field('Выбранный фасад')).to_have_value('door-section-1-left')
@@ -136,4 +135,6 @@ def triple_scenario(page,projects):
 if __name__=='__main__':
     ap=argparse.ArgumentParser()
     ap.add_argument('--live',action='store_true')
-    exercise(ap.parse_args().live,row_scenario)
+    live=ap.parse_args().live
+    exercise(live,row_scenario)
+    exercise(live,triple_scenario)

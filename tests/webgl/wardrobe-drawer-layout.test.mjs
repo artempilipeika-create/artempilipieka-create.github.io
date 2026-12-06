@@ -318,7 +318,9 @@ test('a shorter stock guide puts the fixed bank behind the hinge and preserves d
   assert.equal(bank.rail.length,500);
   assert.deepEqual(built.drawerIssues,[]);
   assert.deepEqual(installedCuts(spacer,items),[]);
-  assert.ok(wardrobeHardware(items).filter(h=>h.aks_kind==='rail').every(row=>row.length_mm===500));
+  const guides=wardrobeHardware(items).filter(h=>h.aks_kind==='concealed');
+  assert.equal(guides.length,3);
+  assert.ok(guides.every(row=>row.length_mm===500));
   const factory=new MeshFactory({items,material:()=>null,room:{height:3000}},()=>{});
   const entries=new Map(items.map(p=>[p.item_id,{group:factory.buildBlank(p)}]));
   const motion=new WardrobeMotion();motion.show(group_id);
