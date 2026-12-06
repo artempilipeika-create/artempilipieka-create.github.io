@@ -12,7 +12,9 @@
    if(typeof fallback==='function')img.replaceWith(fallback());
    else if(fallback)img.src=fallback;
   },{once:true});
-  img.src='/account/planner/'+folder+'/studio-'+file+'.webp?v=20261206-case-furniture';
+  const revision=folder==='wardrobe-layout-images'?'20261206-case-furniture':
+    ['base-dishwasher','base-oven'].includes(file)?'20261206-tripo':'20261206';
+  img.src='/account/planner/'+folder+'/studio-'+file+'.webp?v='+revision;
   return img;
  }
  function corner(controls,variant){
