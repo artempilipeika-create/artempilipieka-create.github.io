@@ -4,11 +4,12 @@ import {drawerPullSetting} from './kitchen-handles.mjs';
 import {isEdgePull,installedEdgePull} from './wardrobe-edge-pulls.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {doorHardware,doorSide,drawerFacadeKey,handlePlacement,hasFacadeProfiles,physicalProfiles,sectionSpans} from './wardrobe-door-layout.mjs';
+import {deskHutchComponent} from './desk-layout.mjs';
 
 export function doorHandle(item){
- const group=item.assistant_carcass;
  if(item.blank_axis!=='front')return null;
  if(isEdgePull(item.blank_edge_pull))return installedEdgePull(item,item.blank_edge_pull);
+ const group=deskHutchComponent(item).assistant_carcass;
  if(!group)return null;
  const key=item.item_id.slice(group.group_id.length+1);
  if(key.startsWith('basket-face-')&&group.spec.kitchenBasket?.pull){

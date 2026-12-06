@@ -204,7 +204,7 @@ def hardware_for(it):
         # Use the same ball-slide and carcass schedules as the separately fitted box.
         spec = {**hutch, 'thickness':18, 'sections':1, 'backThickness':18,
                 'joints':{'top':'cam_dowel','bottom':'cam_dowel'},
-                'drawerBanks':[{'kind':'external','faces':[{}]}]}
+                'drawerBanks':[{'kind':'external','faces':[{'handle':hutch.get('handle')}]}]}
         it = {**it, 'assistant_carcass':{**meta,'group_id':prefix[:-1],'spec':spec}}
     rows,description=_panel_hardware(it)
     if it.get('kitchenGolaReview'):

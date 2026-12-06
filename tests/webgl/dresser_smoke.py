@@ -367,6 +367,13 @@ def photo_flow(page, projects, project_id):
     desk=next(item.assistant_carcass.spec for item in scene.items if item.assistant_carcass.spec.desk)
     assert desk.desk=='both' and desk.deskHutch.handle.article=='127170'
     assert [face.handle.article for bank in desk.drawerBanks if bank for face in bank.faces]==['127170']*6
+    hardware,_=ledger(projects.projects[project_id]['scene'])
+    assert sum(row['qty'] for row in hardware if row['article']=='127170')==10
+    with page.expect_download() as downloaded:
+        page.locator('#export-bazis').click()
+    exported=json.loads(Path(downloaded.value.path()).read_text())['items']
+    assert any(part.get('wardrobe_handle') and part.get('article')=='127170'
+               and ':hutch:drawer-0-0-face' in part['host_blank_id'] for part in exported)
     print('PASS direct photo entry, measured dimensions, catalogue materials, default pulls, editable drafts and explicit apply',flush=True)
 
 

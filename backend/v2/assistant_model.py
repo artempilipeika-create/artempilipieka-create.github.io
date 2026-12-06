@@ -581,6 +581,12 @@ class DeskHutch(StrictModel):
     depth: int = Field(ge=280,le=450,strict=True)
     handle: FacadeHandle | None = Field(default=None,exclude_if=lambda v:v is None)
 
+    @model_validator(mode='after')
+    def handle_fits(self):
+        if self.handle:
+            self.handle.check_size(self.width-3, self.height-21)
+        return self
+
 
 WORKSHOP_KITCHEN = {'base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'}
 TALL_CARGO_KITS = json.loads((ASSETS/'tall-cargo-kits.json').read_text())
