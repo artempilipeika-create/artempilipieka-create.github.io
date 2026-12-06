@@ -501,6 +501,11 @@ def photo_cabinet_review(page,projects,project_id,reference=None):
     button(cards.nth(1),'Настроить').click()
     expect(form.locator('.photo-reference canvas')).to_be_visible()
     expect(form.locator('.rod-target')).to_have_count(1)
+    drawing=form.locator('.wardrobe-figure svg')
+    small=drawing.bounding_box()['height']
+    button(form,'Развернуть схему').click()
+    assert drawing.bounding_box()['height']>small*1.5
+    button(form,'Вернуться к анкете').click()
     for column,count in [(0,2),(1,4)]:
         target=form.locator(f'.niche-target[data-niche="0"][data-column="{column}"][data-opening="0"]').first
         target.focus()

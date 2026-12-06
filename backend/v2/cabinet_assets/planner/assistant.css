@@ -301,7 +301,7 @@
 #planner-assistant-dialog[data-zoom]>:not(.assistant-grid),
 #planner-assistant-dialog[data-zoom] :is(.assistant-fields,.wardrobe-live){display:none}
 #planner-assistant-dialog[data-zoom] .assistant-grid,#planner-assistant-dialog[data-zoom] .assistant-visuals{display:block;position:static}
-#planner-assistant-dialog.assistant-wizard[data-zoom] .assistant-drawing{
+#planner-assistant-dialog.assistant-wizard[open][data-zoom] .assistant-visuals .assistant-drawing{
  height:calc(100dvh - 40px);min-height:0;grid-template-rows:auto minmax(0,1fr) auto;
 }
 #planner-assistant-dialog[data-zoom] .assistant-drawing p:last-child{display:none}
