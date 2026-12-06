@@ -108,8 +108,8 @@ export function drawDresser(ui,preview){
 function dresserImage(id,installation,open){
  return '/account/planner/wardrobe-layout-images/studio-dresser-'+id+(installation==='wall'?'-wall':'')+'-'+(open?'open':'closed')+'.webp';
 }
-function previewLayout(ui,host,kinds,count){
- const fields=structuredClone(ui.fields);setDresserLayout(fields,kinds,count);
+function previewLayout(ui,host,kinds,count,singleDoors){
+ const fields=structuredClone(ui.fields);setDresserLayout(fields,kinds,count,singleDoors);
  const built=buildCarcass(wardrobeSpec(syncDresser(fields)),{idPrefix:'dresser-preview'});
  const photo=el('div'),fig=el('div'),toggle=button('Показать закрытый вариант',()=>{open=!open;render();});let open=true;
  photo.className='questionnaire-photo';fig.className='dresser-scheme';toggle.className='questionnaire-pose';
@@ -127,9 +127,9 @@ function routes(ui){
    b.setAttribute('aria-pressed',String(route===id));nav.append(b);
  }
  box.append(nav);
- function apply(kinds,count){
+ function apply(kinds,count,singleDoors){
    const next=structuredClone(ui.fields);
-   try{setDresserLayout(next,kinds,count);const candidate=buildCarcass(wardrobeSpec(syncDresser(next)));if(candidate.drawerIssues.length)throw Error(candidate.drawerIssues.join(' '));}
+   try{setDresserLayout(next,kinds,count,singleDoors);const candidate=buildCarcass(wardrobeSpec(syncDresser(next)));if(candidate.drawerIssues.length)throw Error(candidate.drawerIssues.join(' '));}
    catch(e){ui.output.textContent=e.message;return;}
    ui.fields=next;ui.activeSection=0;ui.nicheIndex=0;ui.dresserRoute=null;
    ui.step=2;ui.view='sections';ui.changed(true);
@@ -149,7 +149,8 @@ function routes(ui){
    }box.append(cards);
    const selected=dresserPresets.find(v=>v.id===ui.dresserPick);
    if(selected){
-     try{previewLayout(ui,box,selected.kinds);box.append(button('Применить наполнение',()=>apply(selected.kinds)));}
+     try{previewLayout(ui,box,selected.kinds,undefined,selected.singleDoors);
+       box.append(button('Применить наполнение',()=>apply(selected.kinds,undefined,selected.singleDoors)));}
      catch(e){box.append(el('p',e.message));}
    }
  }

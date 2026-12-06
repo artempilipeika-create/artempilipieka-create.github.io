@@ -291,9 +291,13 @@ def photo_flow(page, projects, project_id):
     art=ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-dresser.webp'
     field(photo,'Внешний вид').set_input_files(art)
     field(photo,'Наполнение').set_input_files(art)
+    expect(photo.locator('canvas')).to_have_count(2,timeout=20000)
     button(photo,'Создать черновик').click()
     form=page.locator('#planner-assistant-dialog')
-    expect(form.get_by_text('Черновик по фото',exact=True)).to_be_visible()
+    try:
+        expect(form.get_by_text('Черновик по фото',exact=True)).to_be_visible(timeout=20000)
+    except AssertionError as error:
+        raise AssertionError(photo.locator('[role="status"]').text_content()) from error
     assert page.evaluate('()=>MF_PLANNER.adapter.items.length')==0
     assert set(requests[0])=={'request_id','exterior','interior'}
     field(form,'Ширина, мм').fill('1240')
@@ -312,7 +316,7 @@ def photo_flow(page, projects, project_id):
     page.locator('#planner-photo-draft').click()
     field(photo,'Наполнение').set_input_files(art)
     button(photo,'Создать черновик').click()
-    expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible()
+    expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible(timeout=20000)
     expect(field(form,'Шуфляда над столешницей')).to_be_checked()
     assert set(requests[1])=={'request_id','interior'}
     button(form,'Закрыть').click()

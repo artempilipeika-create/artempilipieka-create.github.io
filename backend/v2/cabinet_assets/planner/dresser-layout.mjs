@@ -10,9 +10,9 @@ export const dresserPresets=[
  {id:'classic',name:'Три шуфляды',kinds:['drawers']},
  {id:'side',name:'Шуфляды и полки',kinds:['drawers','shelves']},
  {id:'media',name:'Комод с нишей для техники',kinds:['drawers','media','shelves']},
- {id:'center',name:'Две дверцы и шуфляды по центру',kinds:['shelves','drawers','shelves']},
- {id:'three',name:'Три дверцы',kinds:['shelves','shelves','shelves']},
- {id:'four',name:'Четыре дверцы',kinds:['shelves','shelves','shelves','shelves']}
+ {id:'center',name:'Две дверцы и шуфляды по центру',kinds:['shelves','drawers','shelves'],singleDoors:true},
+ {id:'three',name:'Три дверцы',kinds:['shelves','shelves','shelves'],singleDoors:true},
+ {id:'four',name:'Четыре дверцы',kinds:['shelves','shelves','shelves','shelves'],singleDoors:true}
 ];
 export const hasDrawers=b=>['drawers','mixed'].includes(b.kind);
 export const hasDoor=b=>['shelves','mixed'].includes(b.kind);
@@ -28,9 +28,13 @@ export function newDresser(){
  return {width:1000,height:750,depth:450,thickness:18,topFit:'overlay',back:true,elevation:0,feet:defaultDresserFoot(),
    sections:1,sectionShelves:[0],clearLayout:true,dresser:{installation:'floor',topOverhang:defaultDresserOverhang,bays:[newBay('drawers')]}};
 }
-export function setDresserLayout(f,kinds,count){
+export function setDresserLayout(f,kinds,count,singleDoors=false){
  if(kinds.length!==f.sections)delete f.dividerPositions;
- f.dresser.bays=kinds.map(kind=>newBay(kind,hasDrawers({kind})?count:undefined));
+ f.dresser.bays=kinds.map((kind,i)=>{
+   const bay=newBay(kind,count);
+   if(singleDoors&&hasDoor(bay))bay.swing=i<kinds.length/2?'left':'right';
+   return bay;
+ });
  f.sections=kinds.length;
  delete f.drawerBanks;delete f.front;
 }

@@ -156,9 +156,9 @@ export function visitStudioCards(visit){
   furnitureCard('dresser',wardrobeSpec(syncDresser(dresser)));
   furnitureCard('tv',wardrobeSpec(syncDresser(tvDresser(newDresser()))));
   for(const [desk] of deskLayouts)furnitureCard('desk-'+desk,deskSpec(newDesk(desk)));
-  for(const {id,kinds} of dresserPresets)for(const wall of [false,true]){
+  for(const {id,kinds,singleDoors} of dresserPresets)for(const wall of [false,true]){
     const fields=newDresser();
-    setDresserLayout(fields,kinds);
+    setDresserLayout(fields,kinds,undefined,singleDoors);
     if(wall){fields.dresser.installation='wall';fields.elevation=300;delete fields.feet;}
     const spec=wardrobeSpec(syncDresser(fields));
     const name='dresser-'+id+(wall?'-wall':'');

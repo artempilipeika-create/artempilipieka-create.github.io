@@ -73,11 +73,12 @@ async function preparePhoto(file){
   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.84));
   if(!blob||blob.size>maxPreparedSize)throw Error('Фото слишком большое. Попробуйте снимок меньшего размера.');
-  return await new Promise((resolve,reject)=>{
+  const encoded=await new Promise((resolve,reject)=>{
    const reader=new FileReader();
    reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(Error('Не удалось прочитать фото.'));
    reader.readAsDataURL(blob);
   });
+  return {canvas,encoded};
  }finally{bitmap.close();}
 }
 
@@ -94,17 +95,22 @@ export function photoDraftDialog(ui){
  let request=0,busy=false;
  const sync=()=>{submit.disabled=busy||!ui.available||ui.remainingCount<=0||![...photos.values()].some(slot=>slot.file);};
  for(const [key,name] of imageSlots){
-  const label=el('label',name),input=el('input'),preview=el('img');
-  input.type='file';input.accept=allowedTypes.join(',');preview.alt='';preview.hidden=true;
-  const slot={input,preview,file:null,url:null};photos.set(key,slot);
+  const label=el('label',name),input=el('input'),preview=el('span');
+  input.type='file';input.accept=allowedTypes.join(',');preview.hidden=true;
+  const slot={input,preview,file:null,prepared:null};photos.set(key,slot);
   input.onchange=()=>{
-   if(slot.url)URL.revokeObjectURL(slot.url);
-   slot.file=input.files[0]??null;slot.url=null;output.textContent='';
-   if(slot.file&&(!allowedTypes.includes(slot.file.type)||slot.file.size>maxFileSize)){
-    output.textContent='Подойдёт снимок JPG, PNG или WebP до 12 МБ.';slot.file=null;input.value='';
+   const file=input.files[0]??null;
+   slot.file=file;slot.prepared=null;output.textContent='';preview.replaceChildren();preview.hidden=true;
+   if(file){
+    slot.prepared=preparePhoto(file).then(({canvas,encoded})=>{
+     if(slot.file===file){preview.replaceChildren(canvas);preview.hidden=false;}
+     return encoded;
+    }).catch(error=>{
+     if(slot.file===file){slot.file=null;input.value='';output.textContent=error.message;sync();}
+     return null;
+    });
    }
-   if(slot.file){slot.url=URL.createObjectURL(slot.file);preview.src=slot.url;}else preview.removeAttribute('src');
-   preview.hidden=!slot.url;sync();
+   sync();
   };
   label.append(input,preview);slots.append(label);
  }
@@ -116,8 +122,9 @@ export function photoDraftDialog(ui){
   for(const slot of photos.values())slot.input.disabled=true;
   try{
    const entries=[...photos].filter(([,slot])=>slot.file);
-   const images=await Promise.all(entries.map(async ([key,{file}])=>[key,await preparePhoto(file)]));
+   const images=await Promise.all(entries.map(async ([key,{prepared}])=>[key,await prepared]));
    if(version!==request)return;
+   if(images.some(([,encoded])=>!encoded))return;
    const result=await ui.app.bridge.request('/3d-assistant/photo-draft','POST',
     {request_id:crypto.randomUUID(),...Object.fromEntries(images)},{timeoutMs:50000});
    if(version!==request||!dialog.open)return;
@@ -134,9 +141,8 @@ export function photoDraftDialog(ui){
  function reset(){
   request++;busy=false;
   for(const slot of photos.values()){
-   if(slot.url)URL.revokeObjectURL(slot.url);
-   slot.url=null;slot.file=null;slot.input.value='';slot.input.disabled=false;
-   slot.preview.removeAttribute('src');slot.preview.hidden=true;
+   slot.prepared=null;slot.file=null;slot.input.value='';slot.input.disabled=false;
+   slot.preview.replaceChildren();slot.preview.hidden=true;
   }
   output.textContent=ui.available?(ui.remainingCount>0?'':'Пробные обращения закончились.'):
     'Распознавание по фото пока недоступно.';

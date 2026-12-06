@@ -395,7 +395,11 @@ class FurnitureItem(StrictModel):
                 raise ValueError('У заготовки должны быть длина, ширина, толщина, ориентация и код ПВХ')
             l,w,t=self.blank_length_mm,self.blank_width_mm,self.blank_thickness_mm
             drawer=None
-            if self.assistant_carcass and self.assistant_carcass.spec.drawerBanks:
+            if group and key.startswith('hutch:'):
+                drawer=re.fullmatch(r'hutch:drawer-(0)-(0)-(side-left|side-right|front|rear|face|bottom)',key)
+                if not group.spec.deskHutch or not drawer and key not in ('hutch:left','hutch:right','hutch:top','hutch:bottom','hutch:back'):
+                    raise ValueError('Деталь надстройки отсутствует в анкете стола.')
+            elif self.assistant_carcass and self.assistant_carcass.spec.drawerBanks:
                 group_prefix=str(self.assistant_carcass.group_id)+':'
                 drawer=re.fullmatch(r'drawer-(\d+)-(\d+)-(side-left|side-right|front|rear|face|bottom)',self.item_id[len(group_prefix):]) if self.item_id.startswith(group_prefix) else None
                 if drawer:

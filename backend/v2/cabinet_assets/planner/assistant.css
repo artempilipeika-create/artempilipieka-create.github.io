@@ -410,8 +410,8 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .photo-draft-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
 .photo-draft-slots label{display:grid;min-width:0;align-content:start;gap:10px;padding:12px;border:1px solid #bec9c1;border-radius:9px;font-weight:650;background:#fff}
 .photo-draft-slots input{width:100%;font:inherit;font-weight:400}
-.photo-draft-slots img{display:block;width:100%;height:140px;border-radius:5px;object-fit:contain;background:#f4f4ef}
-.photo-draft-slots img[hidden],.photo-draft-form [role=status]:empty{display:none}
+.photo-draft-slots canvas{display:block;width:100%;height:140px;border-radius:5px;object-fit:contain;background:#f4f4ef}
+.photo-draft-form [role=status]:empty{display:none}
 .photo-draft-form button{justify-self:start;padding:9px 13px;border:1px solid #236144;border-radius:8px;background:#236144;color:white;font:inherit}
 .photo-draft-form button:disabled{opacity:.55}
 .photo-draft-note{padding:10px 12px;border:1px solid #aebfb3;border-radius:8px;background:#eef5f1}

@@ -74,7 +74,7 @@ for(const id of Object.keys(readySections)){
 // The quick action fits two rods into the existing niche, without the top shelf of the whole-section preset.
 write('section-niche-shirts',prepareSectionPreset(wardrobe(680,600),{section:0,level:0},'shirts').fields,{section:true});
 for(const preset of dresserPresets){
-  const fields=newDresser();setDresserLayout(fields,preset.kinds);
+  const fields=newDresser();setDresserLayout(fields,preset.kinds,undefined,preset.singleDoors);
   for(const hanging of [false,true]){
     if(hanging){delete fields.feet;fields.elevation=300;fields.dresser.installation='wall';}
     for(const open of [false,true]){
