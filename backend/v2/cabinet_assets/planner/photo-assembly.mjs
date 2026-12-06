@@ -19,7 +19,7 @@ export function preparePhotoAssembly(adapter,models){
  const added=[],summary=[];
  for(const [i,model] of models.entries()){
   const {name,spec,materials}=model,group_id=crypto.randomUUID(),box=envelopes[i],rotation=pose.rotation;
-  const offset=worldPoint({x:cursor-box.minX,z:-depth/2-box.minZ},rotation);
+  const offset=worldPoint({x:cursor+box.width/2,z:(box.depth-depth)/2},rotation);
   const position={x:pose.x+offset.x,z:pose.z+offset.z,elevation_mm:spec.elevation,rotation};
   const member=cabinetEnvelope({group_id,name,spec,position},undefined,box);
   try{
