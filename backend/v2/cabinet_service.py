@@ -96,7 +96,7 @@ def order_view(conn,user,o,detail=False):
         elif o['workflow_status']=='draft':
             out['next_step']='Проверьте расчёт и отправьте заявку на распил.' if c else 'Продолжите деталировку и подготовьте расчёт.'
         elif o['workflow_status']=='submitted':
-            out.update(status_label='Ожидает принятия',next_step='Martin Forest получил заявку на распил.')
+            out.update(status_label='Ожидает принятия',next_step='Заявка сохранена. Статус обновится после решения мастерской.')
         elif o['workflow_status']=='review' and o.get('cut_taken_at'):
             out.update(status_label='Принято в работу',next_step='Martin Forest принял заявку на распил.')
     if detail:

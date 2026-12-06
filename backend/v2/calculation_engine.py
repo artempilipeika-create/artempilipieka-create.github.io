@@ -3,9 +3,9 @@ from collections import defaultdict
 from decimal import Decimal, ROUND_CEILING
 from .calculation_math import dec,money,plain,category_totals,ROUNDING_VERSION,CATEGORIES
 from .sheet_estimator import estimate,PlacementError
-from .commercial_dimensions import dimensions,material_area
+from .commercial_dimensions import dimensions,material_area,rectangle_area_m2
 
-VERSION='mf-preliminary-decimal-v2-glue'
+VERSION='mf-preliminary-decimal-v3-cut-area'
 
 def calculate(inputs):
     revision=inputs['revision'];profile=inputs['production_profile'];settings=profile['settings'];policies=profile['policies']
@@ -113,19 +113,21 @@ def calculate(inputs):
         except PlacementError as exc: blocked('materials','sheet_plan',str(exc),'invalid',material_key=material_key);continue
         plans.append({'material_key':material_key+':'+supply,**plan});n=plan['estimated_sheet_count'];price=prices.get(material.get('variant_id'))
         area=material_area(plan) if commercial and supply=='company' else {}
+        if area:
+            area['detail_area_m2']=plain(sum((rectangle_area_m2(p)*p['qty'] for p in group['parts']),Decimal(0)))
         if supply=='customer':
             if n>group['provided_sheets']: blocked('materials','customer_sheets','INSUFFICIENT_CUSTOMER_SHEETS','invalid',required=n,provided=group['provided_sheets'])
             line('materials','clean_sheets',n,'sheet','0',supply_source='customer',material_key=material_key,provided_sheets=group['provided_sheets'],estimated=True,manufacturing_compatibility={'geometry':'estimated_valid','native_profile':'NOT_YET_VERIFIED'})
         elif not price: blocked('materials','clean_sheets','NC-05_APPROVED_MATERIAL_PRICE_REQUIRED','incomplete',estimated_sheet_count=n,material_key=material_key,**area)
         elif commercial:
             price_m2=dec(price['amount'])
-            payable=dec(area['payable_area_m2'])
-            gross=payable*price_m2
+            detail_area=dec(area['detail_area_m2'])
+            gross=detail_area*price_m2
             if price['unit']=='sheet':
                 sheet_area=dec(material['length'])*dec(material['width'])/1_000_000
                 gross/=sheet_area
                 price_m2/=sheet_area
-            line('materials','clean_sheets',payable,'m2',price_m2,
+            line('materials','clean_sheets',detail_area,'m2',price_m2,
                  price_entry_id=price['entry_id'],material_key=material_key,source_unit=price['unit'],
                  estimated=True,gross=money(gross),**area)
         else:

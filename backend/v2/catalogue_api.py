@@ -440,7 +440,10 @@ def router(settings,policy):
         with transaction(settings) as conn:
             user=identity(conn,request);require(conn,user,'orders.read',order_id=order_id)
             if user['roles'] not in ({'client'},{'manager'},{'admin'}): error(403,'PERMISSION_DENIED')
-            current=catalogue.active(conn);rows=conn.execute('SELECT * FROM mf_order_draft_rows WHERE order_id=%s ORDER BY draft_row_id',(order_id,)).fetchall()
+            current=catalogue.active(conn)
+            rows=conn.execute('''SELECT d.* FROM mf_order_draft_rows d JOIN mf_import_rows r ON r.row_id=d.source_row_id
+                JOIN mf_import_batches b USING(import_id) WHERE d.order_id=%s
+                ORDER BY b.created_at,b.import_id,r.sheet,r.row_number''',(order_id,)).fetchall()
             return {'rows':rows,'active_catalogue_release':current,'catalogue_update_available':any(r['release_id']!=current for r in rows if not r['excluded_reason']),
                     'optimistic_lock_version':conn.execute('SELECT optimistic_lock_version FROM mf_orders WHERE order_id=%s',(order_id,)).fetchone()['optimistic_lock_version']}
 

@@ -5,7 +5,9 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 from pypdf import PdfReader
 
+from backend.v2.calculation_math import money
 from backend.v2.commercial_dimensions import material_area
+from backend.v2.commercial_telegram_review import handle_update
 from backend.v2.constructor_dispatch import dispatch_one
 from backend.v2.constructor_telegram import Destination
 from backend.v2.db import transaction
@@ -37,7 +39,8 @@ def test_imported_cut_seals_existing_catalogue_decimals_as_exact_evidence(api,se
     order=post(api,'/orders',{'business_name':'Распил из Excel','preparation_mode':'self_prepared','commercial_cut':True},status=201)
     configure(api,order,release,board)
     recipe=post(api,'/import-templates',{'name':'Контрольная деталировка','definition':template()},status=201)
-    source=post(api,'/imports/preview',payload(parts([part(texture='none',X1=0,X2=0,Y1=0,Y2=0)]),
+    original=parts([part(texture='none',X1=0,X2=0,Y1=0,Y2=0)])
+    source=post(api,'/imports/preview',payload(original,filename='Деталировка.xlsx',
         order_id=order['order_id'],template_revision_id=recipe['template_revision_id'],selected_sheets=['Parts']),status=201)
     row=next(row for row in source['rows'] if row['original']['disposition']=='valid')
     selection={row['row_id']:{'variant_id':board['variant_id']}}
@@ -52,30 +55,65 @@ def test_imported_cut_seals_existing_catalogue_decimals_as_exact_evidence(api,se
         assert revision_content['source_evidence']['draft_rows'][0]['snapshot']['resolution']['selected']['visual']['roughness']=='0.85'
     calculated=calc(api,order,sealed)
     assert calculated['completeness']=='complete'
+    assert submit(api,order,sealed,calculated).is_success
+    assert dispatch_one(settings)
+    destination=Destination('test-transport','12345')
+    messages=[]
+    def transport(dest,data,name,caption,**options):
+        assert dest==destination
+        messages.append((name,data,options))
+        return 'sent',len(messages)+90
+    assert dispatch_one(settings,destination=destination,transport=transport)
+    assert dispatch_one(settings,destination=destination,transport=transport)
+    assert not dispatch_one(settings,destination=destination,transport=transport)
+    assert messages[0][0].endswith('.oblx') and messages[0][2]['reply_markup']['inline_keyboard']
+    assert messages[1]==('Деталировка.xlsx',original,{'reply_to':91})
 
 
 def test_current_draft_price_pdf_and_board_colour_match_the_cut_file(api,settings,admin_user):
     _,release=publish(api);board=item(api,release,'621 PE')
     order=post(api,'/orders',{'business_name':'Проверка кромки','preparation_mode':'self_prepared','commercial_cut':True},status=201)
     configure(api,order,release,board)
-    detail=request_detail(board,length='602.5',size_basis='blank',packaging=False,edges={
+    detail=request_detail(board,length='602.5',qty=2,size_basis='blank',packaging=False,edges={
         'L1':{'selection_mode':'auto'},'W1':{'selection_mode':'manual'}})
     preview=post(api,'/commercial-cut/estimate',{'order_id':order['order_id'],'catalogue_release_id':release,'details':[detail]})
     assert preview['total'] is not None,preview['reasons']
     assert api.get('/api/v2/orders/'+order['order_id']+'/revisions').json()['items']==[]
     sealed=revision(api,order,release,[detail]);calculated=calc(api,order,sealed)
     assert calculated['total']==preview['total']
+    line=next(l for l in calculated['lines'] if l['category']=='materials' and l['operation']=='clean_sheets')
+    assert Decimal(line['detail_area_m2'])==Decimal(line['quantity'])==Decimal('0.482')
+    sheet_area=Decimal(board['length'])*Decimal(board['width'])/1_000_000
+    assert Decimal(line['gross'])==money(Decimal('0.482')*100/sheet_area)
+    assert Decimal(line['payable_area_m2'])>Decimal(line['detail_area_m2'])
     doc=post(api,'/calculations/'+calculated['calculation_id']+'/documents/preliminary',{},status=201)
     pdf=api.get('/api/v2/documents/'+doc['file_id'])
     assert pdf.status_code==200
     txt=' '.join(page.extract_text() for page in PdfReader(BytesIO(pdf.content)).pages)
-    assert 'В цвет плиты' in txt and '602.5 × 400' in txt and preview['total'] in txt
+    assert 'В цвет плиты' in txt and '602.5 × 400' in txt and preview['total'] in txt and 'Площадь деталей' in txt
     native=api.get('/api/v2/calculations/'+calculated['calculation_id']+'/commercial-cut.oblx')
     part=ET.fromstring(native.content).find('./Materials/Material/Details/Detail')
-    assert part.findtext('TopEdge_L1/Name')=='В цвет плиты · 621 PE'
+    assert part.findtext('TopEdge_L1/Name')==part.findtext('TopEdge_L1/Sign')=='В цвет плиты'
     assert not part.findtext('TopEdge_L1/Code') and part.findtext('TopEdge_L1/Thickness')=='1'
+    assert (part.findtext('TopEdge_L1/Width'),part.findtext('TopEdge_L1/Overhung'))==('23','50')
     assert not part.findtext('LeftEdge_W1/Name')
     assert part.findtext('WithoutButLength')=='602.5' and part.findtext('Width')=='401'
+    # The customer can send exactly the revision used to create the downloaded PDF.
+    assert submit(api,order,sealed,calculated,key=calculated['calculation_id']).is_success
+    assert dispatch_one(settings)
+    destination=Destination('test-transport','12345')
+    attempts=[]
+    def flaky_transport(dest,data,name,caption,**options):
+        attempts.append((data,name,options))
+        return ('uncertain',None) if len(attempts)==1 else ('sent',111)
+    assert dispatch_one(settings,destination=destination,transport=flaky_transport)
+    with transaction(settings) as conn:
+        row=conn.execute('''UPDATE mf_constructor_order_handoffs SET next_attempt_at=now()
+            WHERE order_id=%s RETURNING status,cut_uncertain_retried''',(order['order_id'],)).fetchone()
+        assert row=={'status':'queued','cut_uncertain_retried':True}
+    assert dispatch_one(settings,destination=destination,transport=flaky_transport)
+    assert attempts[0]==attempts[1] and attempts[1][0]==native.content
+    assert not dispatch_one(settings,destination=destination,transport=flaky_transport)
 
 
 def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,settings,admin_user):
@@ -99,10 +137,11 @@ def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,
     login(api,admin_user['email'])
     configure(api,o,release,board,edge,extra_materials=[second])
     login(api,email)
-    r=revision(api,o,release,[request_detail(board,size_basis='blank',packaging=False,
+    r=revision(api,o,release,[request_detail(board,detail_id='last-by-id',size_basis='blank',packaging=False,
         edges={'L1':{'edge_id':edge['edge_id']}},comments='Проверить плоскость'),
         request_detail(second,detail_id='d2',length='400',width='610',qty=2,grain='width',rotation=True,size_basis='blank',
-                       packaging=False,edges={'W1':{'edge_id':edge['edge_id']}})])
+                       packaging=False,edges={'W1':{'edge_id':edge['edge_id']}}),
+        request_detail(second,detail_id='a-before-d2',length='100',width='200',size_basis='blank',packaging=False)])
     c=calc(api,o,r)
     assert c['completeness']=='complete',c['reasons']
     line=next(l for l in c['lines'] if l['operation']=='clean_sheets' and l['material_key']==board['variant_id'])
@@ -120,9 +159,10 @@ def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,
     arr=excel_rows(api.get(xlsx).content)
     assert arr[2]==['№','длина (Х)','ширина (У)','кол-во','Х1','Х2','Y1','Y2','Примечание']
     assert [row[1:] for row in arr if row[1:3]==['600','400']]==[['600','400','1','x',None,None,None,'Проверить плоскость']]
-    custom=excel_rows(api.get(xlsx,params=[('columns','qty'),('columns','width'),('columns','note')]).content)
-    assert custom[0]==['кол-во','ширина (У)','Примечание']
-    assert sorted(custom[1:])==[['1','400','Проверить плоскость'],['2','610',None]]
+    custom=excel_rows(api.get(xlsx,params=[('columns','position'),('columns','qty'),('columns','width'),('columns','note')]).content)
+    assert custom[0]==['№','кол-во','ширина (У)','Примечание']
+    assert custom[1:]==[['1','1','400','Проверить плоскость'],['1','2','610',None],['2','1','200',None]]
+    assert [row[0] for row in arr if row[0] in ('1','2')]==['1','1','2']
     native='/api/v2/calculations/'+c['calculation_id']+'/commercial-cut.oblx'
     assert api.get(native).status_code==403
     key=uuid4().hex
@@ -136,23 +176,26 @@ def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,
     assert dispatch_one(settings)
     destination=Destination('test-transport','12345')
     calls=[]
-    def transport(dest,data,name,text):
+    def transport(dest,data,name,text,**options):
         assert dest==destination
-        calls.append((data,name,text))
+        calls.append((data,name,text,options))
         return 'sent',101
 
     assert dispatch_one(settings,destination=destination,transport=transport,site_origin='https://testserver')
     assert not dispatch_one(settings,destination=destination,transport=transport)
-    data,name,text=calls[0]
+    data,name,text,options=calls[0]
     assert name.endswith('.oblx') and text.startswith('Распил · MF-') and email in text
-    assert 'Материалов — 2 · Деталей — 3' in text and 'Предварительная сумма — ' in text and ' BYN' in text
+    assert 'Материалов — 2 · Деталей — 4' in text and 'Предварительная сумма — ' in text and ' BYN' in text
     assert 'https://testserver/editor?order='+o['order_id'] in text
-    materials={m.findtext('Code'):m.find('./Details/Detail') for m in ET.fromstring(data).findall('./Materials/Material')}
-    part=materials['621 PO']
+    materials={m.findtext('Code'):m.findall('./Details/Detail') for m in ET.fromstring(data).findall('./Materials/Material')}
+    assert list(materials)==['621 PO','621 PE']
+    part=materials['621 PO'][0]
+    assert part.findtext('Pos')=='1'
+    assert [p.findtext('Pos') for p in materials['621 PE']]==['1','2']
     assert (part.findtext('WithoutButLength'),part.findtext('WithoutButWidth'))==('600','400')
     assert Decimal(part.findtext('Width'))==Decimal(400)+Decimal(edge['thickness'])
     assert part.findtext('TopEdge_L1/Code')==edge['article']
-    rotated=materials['621 PE']
+    rotated=materials['621 PE'][0]
     assert (rotated.findtext('WithoutButLength'),rotated.findtext('WithoutButWidth'))==('610','400')
     assert rotated.findtext('Orient')=='Y' and rotated.findtext('Count')=='2'
     assert rotated.findtext('TopEdge_L1/Code')==edge['article'] and not rotated.findtext('LeftEdge_W1/Code')
@@ -160,24 +203,36 @@ def test_cut_quote_exports_frozen_private_bazis_and_sends_only_one_document(api,
     assert api.get(native).content==data
     archived='/api/v2/admin/constructor-orders'
     assert not api.get(archived).json()['items']
-    archive=api.get(archived,params={'kind':'commercial_cut'}).json()['items']
-    assert len(archive)==1 and archive[0]['status']=='sent' and archive[0]['telegram_message_id']==101
+    archive=next(row for row in api.get(archived,params={'kind':'commercial_cut'}).json()['items'] if row['order_id']==o['order_id'])
+    assert archive['status']=='sent' and archive['telegram_message_id']==101
     assert api.get(archived+'/'+o['order_id']+'/file').content==data
-    review='/api/v2/admin/commercial-cut/'+o['order_id']
+    def bot(dest,method,fields):
+        assert dest==destination
+        return 200,{'ok':True,'result':{'message_id':105}}
+
+    buttons=options['reply_markup']['inline_keyboard']
+    def click(data,actor=12345):
+        handle_update(settings,destination,{'callback_query':{'id':str(uuid4()),'data':data,'from':{'id':actor},
+            'message':{'chat':{'id':12345},'message_id':101,'caption':text}}},bot)
+
+    click(buttons[0][0]['callback_data'],actor=12346)
+    login(api,email)
+    assert api.get(account).json()['status_label']=='Ожидает принятия'
     for _ in range(2):
-        assert api.post(review+'/accept').content==data
-    login(api,email)
+        click(buttons[0][0]['callback_data'])
     assert api.get(account).json()['status_label']=='Принято в работу'
-    assert api.post(review+'/accept').status_code==403
-    login(api,admin_user['email'])
-    assert api.post(review+'/return',json={'reason':'Поправьте ширину полки'}).status_code==200
-    login(api,email)
+    click(buttons[1][0]['callback_data'])
+    handle_update(settings,destination,{'message':{'chat':{'id':12345},'from':{'id':12345},
+        'reply_to_message':{'message_id':105},'text':'Поправьте ширину полки'}},bot)
     returned=api.get(account).json()
     assert returned['status_label']=='Возвращена на доработку' and returned['problem_message']=='Поправьте ширину полки'
     corrected=revision(api,o,release,[request_detail(board,length='620',size_basis='blank')],
                        version=returned['optimistic_lock_version'],parent=r['revision_id'])
     assert submit(api,o,corrected,calc(api,o,corrected)).status_code==200
+    click(buttons[0][0]['callback_data'])
     assert api.get(account).json()['status_label']=='Ожидает принятия'
     with transaction(settings) as conn:
+        assert conn.execute("""SELECT count(*) n FROM mf_audit WHERE action='commercial_cut.order.accepted'
+            AND object_id=%s""",(o['order_id'],)).fetchone()['n']==1
         assert conn.execute('SELECT count(*) n FROM mf_production_jobs WHERE order_id=%s',
                             (o['order_id'],)).fetchone()['n']==0

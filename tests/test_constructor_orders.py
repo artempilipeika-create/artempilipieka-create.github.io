@@ -140,8 +140,13 @@ def test_telegram_upload_is_a_document_in_the_configured_chat(monkeypatch):
     class FakeConnection:
         def __init__(self, host, timeout):
             assert host == 'api.telegram.org'
+            self.connected = False
+
+        def connect(self):
+            self.connected = True
 
         def request(self, method, path, body, headers):
+            assert self.connected
             calls.append((method, path, body, headers['Content-Type']))
 
         def getresponse(self):

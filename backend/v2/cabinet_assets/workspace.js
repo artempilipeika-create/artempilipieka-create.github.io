@@ -6,7 +6,6 @@ const workspaceErrors={PERMISSION_DENIED:'Недостаточно прав дл
  COMMERCIAL_CUT_ACCESS_REQUIRED:'Доступ к коммерческому распилу выдаёт администратор.',
  CUT_EXPORT_DETAILS_INVALID:'Проверьте материал, размеры, текстуру и назначение кромок перед выгрузкой.',
  CUT_REVIEW_UNAVAILABLE:'Статус заявки уже изменился. Откройте её заново.',
- CUT_DELIVERY_IN_PROGRESS:'Файл ещё обрабатывается. Обновите заявку и повторите действие.',
  PROJECT_3D_VERSION_CONFLICT:'Проект изменился. Обновите список проектов.',
  CONSTRUCTOR_ORDER_REQUIRED:'Откройте сохранённый 3D-проект и подготовьте заявку заново.',
  CONSTRUCTOR_SUPPLY_REQUIRED:'Выберите, кто комплектует заявку фурнитурой.',
@@ -227,9 +226,6 @@ async function editorView(){
  if(editorOrder.hardware_pdf_url)content.append(link('Фурнитура по модулям · PDF',editorOrder.hardware_pdf_url,'button secondary'));
  const bar=node('div',undefined,'toolbar');bar.append(link(currentUser.roles.includes('client')?'Мои заказы':'Рабочая очередь',currentUser.roles.includes('client')?'/account':'/staff','button secondary'));content.append(bar);
  const client=currentUser.roles.includes('client');
- if(editorOrder.commercial_cut&&currentUser.roles.includes('admin')&&['submitted','review'].includes(editorOrder.workflow_status)){
-  appendCutReviewActions(bar,editorOrder.order_id,editorOrder.number,true,()=>openEditor(editorOrder.order_id));
- }
  const constructorDraft=editorOrder.workflow_status==='draft'&&editorOrder.constructor_handoff==='draft'&&currentUser.capabilities.constructor_edit&&
   (currentUser.capabilities.commercial_cut??currentUser.capabilities.draft_create);
  if(constructorDraft)bar.append(constructorSubmitButton());
@@ -513,7 +509,7 @@ function renderMaterialGroup(group,gi){
   group.rows.forEach(({r,index},rowIndex)=>{
   const tr=node('tr');tr.dataset.detailId=r.detail_id;
   function cell(child){const td=node('td');td.append(child);tr.append(td);return td;}
-  cell(node('span',index+1));
+  cell(node('span',cut?rowIndex+1:index+1));
   function input(k,label,type='text'){
    const i=node('input');i.type=type;i.value=r[k]??'';i.dataset.cutField=k;i.setAttribute('aria-label',label+' '+(index+1));
    if(type==='number'){i.min=k==='qty'?'1':'0.001';i.step=k==='qty'?'1':'0.001';if(!i.value&&r[k])i.placeholder=String(r[k]).slice(0,40);}
@@ -724,9 +720,10 @@ async function showCalculation(id){
 function calculatedMaterials(materials,commercial){
  if(!commercial)return table(['Материал / формат','Листов','Цена, BYN','Сумма, BYN'],materials.map(m=>[materialLabel(m),m.quantity,m.unit_price,m.amount]));
  const quantity=(number,maximumFractionDigits=6)=>number==null?'—':Number(number).toLocaleString('ru-BY',{maximumFractionDigits});
- const grid=table(['Материал / формат','Листов','Площадь листов, м²','Деловые обрезки, м²','К оплате, м²','BYN / м²','Сумма, BYN'],
+ const areaLabel=materials.some(m=>m.detail_area_m2!=null)?'Площадь деталей, м²':'К оплате, м²';
+ const grid=table(['Материал / формат','Листов по расчёту','Площадь листов, м²','Деловые обрезки, м²',areaLabel,'BYN / м²','Сумма, BYN'],
   materials.map(m=>[materialLabel(m),quantity(m.sheet_count??m.quantity,0),quantity(m.full_area_m2),quantity(m.retained_area_m2),
-   quantity(m.payable_area_m2),quantity(m.unit==='m2'?m.unit_price:null,2),m.amount]));
+   quantity(m.detail_area_m2??m.payable_area_m2),quantity(m.unit==='m2'?m.unit_price:null,2),m.amount]));
  const rows=grid.querySelector('tbody').rows;
  materials.forEach((m,index)=>{
   if(!m.retained_offcuts?.length)return;
@@ -782,23 +779,6 @@ function cutReviewLabel(order){
  return null;
 }
 
-function appendCutReviewActions(controls,id,number,hasFile,refresh){
- const url='/admin/commercial-cut/'+encodeURIComponent(id);
- if(hasFile)controls.append(button('Скачать и принять',async()=>{
-  const response=await fetch('/api/v2'+url+'/accept',{method:'POST',credentials:'same-origin'});
-  if(!response.ok){
-   const detail=(await response.json().catch(()=>({}))).detail;
-   throw new Error(workspaceErrors[detail?.code]||'Не удалось скачать файл для БАЗИС-Раскроя.');
-  }
-  await downloadCutFile(response,number+'.oblx');await refresh();
- },true));
- controls.append(button('Вернуть на доработку',async()=>{
-  const reason=await reasonDialog('Вернуть заявку на доработку','Комментарий увидит отправитель заявки.');
-  if(!reason)return;
-  await api(url+'/return','POST',{reason});await refresh();
- },true));
-}
-
 async function constructorOrderArchive(kind='constructor'){
  const area=$('staff-content'),folders=new Map();
  const cut=kind==='commercial_cut';
@@ -833,9 +813,7 @@ async function constructorOrderArchive(kind='constructor'){
    if(order.hardware_supply)row.append(node('p',hardwareSupplyNames[order.hardware_supply]));
    if(order.hardware_note)row.append(node('p',order.hardware_note,'meta'));
    if(errors[order.delivery_error])row.append(node('p',errors[order.delivery_error],'notice'));
-   if(cut&&['submitted','review'].includes(order.workflow_status)){
-    appendCutReviewActions(controls,order.order_id,order.display_number,!!order.filename,()=>constructorOrderArchive(kind));
-   }else if(order.filename){
+   if(order.filename){
     const file=link(cut?'Скачать для БАЗИС-Раскроя':'Скачать файл для БАЗИС','/api/v2'+base+'/file','button secondary');
     file.download=order.filename;controls.append(file);
    }

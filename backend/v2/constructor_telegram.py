@@ -13,13 +13,19 @@ from .calculation_math import money
 class Destination:
     token: str
     chat_id: str
+    operator: str = ''
+
+    @property
+    def operator_id(self):
+        value = self.operator or self.chat_id
+        return int(value) if re.fullmatch(r'[1-9]\d{0,19}', value) else None
 
 
 def configured_destination():
     token = os.environ.get('MF_CONSTRUCTOR_TELEGRAM_BOT_TOKEN', '').strip()
     chat = os.environ.get('MF_CONSTRUCTOR_TELEGRAM_CHAT_ID', '').strip()
     if re.fullmatch(r'\d+:[A-Za-z0-9_-]{20,}', token) and re.fullmatch(r'-?[1-9]\d{0,19}', chat):
-        return Destination(token, chat)
+        return Destination(token, chat, os.environ.get('MF_CONSTRUCTOR_TELEGRAM_OPERATOR_ID', '').strip())
     return None
 
 
@@ -61,39 +67,60 @@ def caption(row, document, *, site_origin=''):
     return text
 
 
-def send_document(destination, data, name, text):
-    boundary = uuid4().hex
-    part = f'--{boundary}\r\n'.encode()
-    body = b''.join([
-        part, b'Content-Disposition: form-data; name="chat_id"\r\n\r\n', destination.chat_id.encode(), b'\r\n',
-        part, b'Content-Disposition: form-data; name="caption"\r\n\r\n', text.encode(), b'\r\n',
-        part, f'Content-Disposition: form-data; name="document"; filename="{name}"\r\n'.encode(),
-        b'Content-Type: application/xml\r\n\r\n' if name.endswith('.oblx') else b'Content-Type: application/json\r\n\r\n',
-        data, b'\r\n', f'--{boundary}--\r\n'.encode(),
-    ])
-    # Do not use a client that logs the request URL, which contains the token.
-    connection = HTTPSConnection('api.telegram.org', timeout=18)
+def cutting_keyboard(revision_id, *, accepted=False):
+    controls = [] if accepted else [{'text':'Принять в работу','callback_data':f'mf-cut:take:{revision_id}'}]
+    controls.append({'text':'Вернуть на доработку','callback_data':f'mf-cut:return:{revision_id}'})
+    return {'inline_keyboard':[[control] for control in controls]}
+
+
+def api_request(destination, method, fields):
+    return request(destination, method, json.dumps(fields).encode(), 'application/json')
+
+
+def request(destination, method, body, content_type):
+    # Keep the bot token out of HTTP client logs. An error before sending is safe to retry.
+    connection = HTTPSConnection('api.telegram.org', timeout=30)
     try:
-        connection.request('POST', f'/bot{destination.token}/sendDocument', body, {
-            'Content-Type': 'multipart/form-data; boundary=' + boundary,
-        })
+        try:
+            connection.connect()
+        except (OSError, HTTPException):
+            return 0, {}
+        connection.request('POST', f'/bot{destination.token}/{method}', body, {'Content-Type':content_type})
         response = connection.getresponse()
-        result = json.loads(response.read(65536))
+        result = json.loads(response.read(4*1024*1024))
     except (OSError, ValueError, HTTPException):
-        return 'uncertain', None
+        return None, {}
     finally:
         connection.close()
-    if not isinstance(result, dict):
-        return 'uncertain', None
-    if response.status == 200 and result.get('ok') is True:
+    return response.status, result if isinstance(result,dict) else {}
+
+
+def send_document(destination, data, name, text, *, reply_markup=None, reply_to=None):
+    boundary = uuid4().hex
+    part = f'--{boundary}\r\n'.encode()
+    fields = {'chat_id':destination.chat_id,'caption':text}
+    if reply_markup: fields['reply_markup'] = json.dumps(reply_markup, ensure_ascii=False)
+    if reply_to: fields['reply_parameters'] = json.dumps({'message_id':reply_to,'allow_sending_without_reply':True})
+    pieces = [part+f'Content-Disposition: form-data; name="{key}"\r\n\r\n'.encode()+value.encode()+b'\r\n'
+              for key,value in fields.items()]
+    safe_name = clean(name).replace('"', "'").replace('\\', '_').replace('/', '_')
+    ext = safe_name.rsplit('.',1)[-1].lower()
+    mime = {'oblx':'application/xml','xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'xls':'application/vnd.ms-excel'}.get(ext,'application/json')
+    pieces.extend((part, f'Content-Disposition: form-data; name="document"; filename="{safe_name}"\r\n'.encode(),
+                   f'Content-Type: {mime}\r\n\r\n'.encode(),data,b'\r\n',f'--{boundary}--\r\n'.encode()))
+    status,result = request(destination,'sendDocument',b''.join(pieces),'multipart/form-data; boundary='+boundary)
+    if status == 0:
+        return 'retry', 5
+    if status == 200 and result.get('ok') is True:
         message = result.get('result')
         if isinstance(message, dict) and type(message.get('message_id')) is int:
             return 'sent', message['message_id']
         return 'uncertain', None
-    if response.status == 429:
+    if status == 429:
         parameters = result.get('parameters')
         seconds = parameters.get('retry_after') if isinstance(parameters, dict) else None
         return 'retry', min(max(seconds if type(seconds) is int else 30, 1), 86400)
-    if 400 <= response.status < 500 and result.get('ok') is False:
+    if status and 400 <= status < 500 and result.get('ok') is False:
         return 'failed', None
     return 'uncertain', None

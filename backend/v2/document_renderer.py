@@ -13,7 +13,7 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,KeepTogether,KeepInFrame
 from .document_projection import UNITS
 
-VERSION='mf-preliminary-a4-v7-cut'
+VERSION='mf-preliminary-a4-v8-cut-area'
 RENDERER='reportlab-4.4.9-mf-v2'
 FONTS={'DejaVuSans.ttf':'ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280',
  'DejaVuSans-Bold.ttf':'5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895'}
@@ -136,7 +136,8 @@ def render(data, template_version=VERSION):
                 price=n(m['unit_price'])+' / лист'
                 if m.get('price_unit')=='m2': price+='\nЦена за м²: '+n(m['sale_price'])
             rows.append([info,p(quantity),p(price),p(n(m['amount']))])
-        label='К оплате' if any(m['unit']=='m2' for m in data['materials']) else 'Расчётное количество листов'
+        if any('detail_area_m2' in m for m in data['materials']): label='Площадь деталей'
+        else: label='К оплате' if any(m['unit']=='m2' for m in data['materials']) else 'Расчётное количество листов'
         story.append(table(['Материал / формат',label,'Цена, BYN','Сумма, BYN'],rows,[.49,.17,.18,.16],'Материалы'))
     if data['edges']:
         rows=[]

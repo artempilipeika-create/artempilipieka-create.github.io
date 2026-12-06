@@ -1,5 +1,6 @@
 """Editable cut list in the workshop's single-sheet Excel layout."""
 from collections import Counter
+from collections.abc import Mapping
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -132,12 +133,14 @@ def _sheet(groups, name, phone):
     title = name if name.lower().startswith('заказ ') else f'Заказ {name}'
     row((title, *empty), (14,)+(15,)*8, merge=True)
     row(HEADERS, (5,)*8+(6,))
-    for group_index, (name, rows) in enumerate(groups.items()):
+    for group_index, (name, rows) in enumerate(groups.items() if isinstance(groups,Mapping) else groups):
         if group_index:
             row((None, *empty), (11,)+(12,)*8, merge=True)
         row((name, *empty), (11,)+(12,)*8, merge=True)
-        for i, ((length, width, x1, x2, y1, y2, note), qty) in enumerate(rows.items(), 1):
-            row((i,length,width,qty,x1,x2,y1,y2,note or None), (7,)+(2,)*7+(10,))
+        if isinstance(rows,Mapping):
+            rows=[(i,length,width,qty,x1,x2,y1,y2,note) for i,((length,width,x1,x2,y1,y2,note),qty) in enumerate(rows.items(),1)]
+        for *values,note in rows:
+            row((*values,note or None), (7,)+(2,)*7+(10,))
     merges = ET.SubElement(sheet, 'mergeCells', {'count': str(len(merged))})
     for ref in merged:
         ET.SubElement(merges, 'mergeCell', {'ref': ref})

@@ -33,7 +33,8 @@ def project(calculation, *, number, name, customer, revision_number, date):
                 row.update({key:l[key] for key in ('sheet_count','full_area_m2','retained_area_m2','payable_area_m2')})
                 row['retained_offcuts']=[{'sheet':offcut['sheet'],'length':offcut['length'],'width':offcut['width'],
                                          'area_m2':rectangle_area_m2(offcut)} for offcut in l.get('retained_offcuts',())]
-                row.update(unit='m2',quantity=l['payable_area_m2'],
+                if 'detail_area_m2' in l: row['detail_area_m2']=l['detail_area_m2']
+                row.update(unit='m2',quantity=l.get('detail_area_m2',l['payable_area_m2']),
                            unit_price=money(l['unit_price']) if l['unit_price'] is not None else None)
             materials.append(row)
             if l['state']!='complete': unresolved.append('Стоимость материала: '+(row['name'] or row['article'] or 'Материал заказа'))

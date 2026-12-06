@@ -69,7 +69,8 @@ def estimate_terms(revision, prices, tariffs, discount):
                                  'name':material['name'], 'texture':material.get('structure') or ''}
             exact=edge_rates[rates_board['brand'],rates_board['code'],rates_board['texture'],width,thickness]
             candidates=kitchen_estimate.edge_options(rates_board,thickness,rate_width,exact)
-            matched_edges[edge['edge_id']].extend(r for r in candidates if Decimal(str(r['width']))==width)
+            matched_edges[edge['edge_id']].extend(r for r in candidates if Decimal(str(r['width']))==width
+                                                 or (edge.get('board_colour') and width==23 and r['width']==22))
     for ident,candidates in matched_edges.items():
         if candidates:
             row=max(candidates,key=lambda r:Decimal(str(r['price'])))

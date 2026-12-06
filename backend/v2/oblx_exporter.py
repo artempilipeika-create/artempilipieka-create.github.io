@@ -9,6 +9,7 @@ from decimal import Decimal
 import re
 import xml.etree.ElementTree as ET
 from .calculation_math import dec, plain, hash_value
+from .commercial_dimensions import BOARD_COLOUR_NAME
 
 VERSION = 'mf-server-oblx-v1'
 SIDES = {'L1':'TopEdge_L1','L2':'BottomEdge_L2','W1':'LeftEdge_W1','W2':'RightEdge_W2'}
@@ -39,7 +40,7 @@ def number(value):
 def identity(item, kind):
     if not item: raise ValueError('EXACT_IDENTITY_REQUIRED')
     keys=('variant_id','material_id','edge_id','article','name','manufacturer','decor','structure','family',
-          'length','width','thickness','catalogue_release')
+          'length','width','thickness','catalogue_release','board_colour')
     out={k:item[k] for k in keys if k in item}
     for key in ('thickness','width') + (('length',) if kind=='material' else ()):
         if dec(out.get(key,0))<=0: raise ValueError('EXACT_GEOMETRY_REQUIRED')
@@ -146,15 +147,20 @@ def export(manufacturing, display_number, *, cutting_order=None):
     field(root,'OrderComment','Martin Forest · Распил' if cutting_order is not None else 'INTERNAL PREVIEW — native calibration required')
     field(root,'NumberOfSets','1');materials=ET.SubElement(root,'Materials')
     groups=defaultdict(list)
-    for part in manufacturing['parts']: groups[(part['material_key'],part['supply_source'])].append(part)
+    parts=manufacturing['parts']
+    if cutting_order is not None:
+        order={part_id:index for index,part_id in enumerate(cutting_order)}
+        parts=sorted(parts,key=lambda p:order[p['finished_detail_id']])
+    for part in parts: groups[(part['material_key'],part['supply_source'])].append(part)
     position=0
-    for key,parts in sorted(groups.items()):
+    for key,parts in (groups.items() if cutting_order is not None else sorted(groups.items())):
+        if cutting_order is not None: position=0
         m=parts[0]['material']
         if any(x['material']!=m for x in parts): raise ValueError('MATERIAL_IDENTITY_CONFLICT')
         node=ET.SubElement(materials,'Material')
         for k,v in [('Name',m['name']),('Code',m.get('article')),('Thickness',number(m['thickness'])),('Type','Y')]: field(node,k,v)
         details=ET.SubElement(node,'Details')
-        for part in sorted(parts,key=lambda x:x['finished_detail_id']):
+        for part in parts if cutting_order is not None else sorted(parts,key=lambda x:x['finished_detail_id']):
             position+=1;b=part['blank'];d=ET.SubElement(details,'Detail')
             data=cutting_order.get(part['finished_detail_id'],{}) if cutting_order is not None else {}
             length,width=(part['finished_length'],part['finished_width']) if data and part['route']=='solid' else (b['length'],b['width'])
@@ -165,10 +171,14 @@ def export(manufacturing, display_number, *, cutting_order=None):
                         ('Count',b['qty']),('Orient',p['orient'][part['grain']])]: field(d,k,v)
             for side,tag in SIDES.items():
                 edge=b['edges'][side]['edge'];n=ET.SubElement(d,tag)
-                values=[('Name',edge['name'] if edge else ''),('Code',edge.get('article') if edge else ''),
-                    ('Sign',edge.get('article') if edge else ''),('Thickness',number(edge['thickness']) if edge else '0'),
+                colour=cutting_order is not None and edge and edge.get('board_colour')
+                name=BOARD_COLOUR_NAME if colour else edge['name'] if edge else ''
+                code=edge.get('article') if edge else ''
+                values=[('Name',name),('Code',code),('Sign',name if colour else code),
+                    ('Thickness',number(edge['thickness']) if edge else '0'),
                     ('Allowance',number(edge['thickness']) if edge else '0'),('Overhung',p['edge_overhung'] if edge else '0'),
                     ('Clip',p['edge_clip'] if edge else 'N'),('ButtType',p['edge_butt_type'] if edge else '2')]
+                if colour: values.append(('Width',number(max(dec(edge['width']),23))))
                 for k,v in values: field(n,k,v)
             rotation='Вращение разрешено.' if part['rotation_allowed'] else 'Вращение запрещено.'
             comment=' '.join(filter(None,(data.get('comments','')[:950],rotation)))

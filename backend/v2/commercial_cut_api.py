@@ -1,5 +1,4 @@
 """Order-scoped cutting spreadsheets, published material prices and private OBLX."""
-from collections import Counter
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
@@ -38,10 +37,10 @@ class Estimate(StrictModel):
 
 
 def workbook(name, details, columns=()):
-    grouped, rows={}, []
+    grouped={}
     if not details:
         raise ValueError('CUT_EXPORT_DETAILS_INVALID')
-    for index,d in enumerate(details,1):
+    for d in details:
         material=d['material']
         if not material or not d['qty'] or any(e['state']!='confirmed' for e in d['edges'].values()):
             raise ValueError('CUT_EXPORT_DETAILS_INVALID')
@@ -52,15 +51,14 @@ def workbook(name, details, columns=()):
         note=d.get('comments','')
         if d['route']=='glued_18_18':
             note=' · '.join(filter(None,(note,'Склейка 18+18')))
-        if columns:
-            row={'position':index,'length':length,'width':width,'qty':d['qty'], 'X1':x1,'X2':x2,'Y1':y1,'Y2':y2,
-                 'material':material_name,'name':d.get('name',''),'note':note}
-            rows.append(tuple(row[key] for key in columns))
-        else:
-            grouped.setdefault(material_name,Counter())[(length,width,x1,x2,y1,y2,note)]+=d['qty']
+        material_key=(material.get('variant_id') or d.get('customer_material_key') or material_name,d['supply_source'])
+        rows=grouped.setdefault(material_key,(material_name,[]))[1]
+        rows.append({'position':len(rows)+1,'length':length,'width':width,'qty':d['qty'], 'X1':x1,'X2':x2,'Y1':y1,'Y2':y2,
+                     'material':material_name,'name':d.get('name',''),'note':note})
     if columns:
-        return render_columns(tuple(COLUMN_NAMES[k] for k in columns),rows)
-    return render_groups(name,grouped)
+        return render_columns(tuple(COLUMN_NAMES[k] for k in columns),
+                              [tuple(row[k] for k in columns) for _,rows in grouped.values() for row in rows])
+    return render_groups(name,[(label,[[row[k] for k in COLUMNS] for row in rows]) for label,rows in grouped.values()])
 
 
 def router(settings):

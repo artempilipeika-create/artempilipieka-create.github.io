@@ -41,13 +41,20 @@ def queue_cut_handoff(conn, settings, order, revision, calculation, actor):
             catalogue_release_id=excluded.catalogue_release_id, revision_id=excluded.revision_id,
             calculation_id=excluded.calculation_id, sender_id=excluded.sender_id, sender_email=excluded.sender_email,
             sender_name=excluded.sender_name, sender_company=excluded.sender_company, submitted_at=excluded.submitted_at,
-            status='pending', next_attempt_at=now(), file_id=NULL, telegram_message_id=NULL, delivery_error=NULL
+            status='pending', next_attempt_at=now(), file_id=NULL, telegram_message_id=NULL, delivery_error=NULL,
+            cut_uncertain_retried=false, cut_return_prompt_id=NULL
         WHERE %s AND mf_constructor_order_handoffs.kind='commercial_cut'
                 AND mf_constructor_order_handoffs.status='returned'
         RETURNING order_id''',
         (order['order_id'],order['business_name'],revision['catalogue_release_id'],revision['revision_id'],
          calculation['calculation_id'],actor,bool(order.get('cut_return_reason')))).fetchone()
     if not queued: error(409,'CUT_REVIEW_UNAVAILABLE')
+    conn.execute('''INSERT INTO mf_cut_excel_delivery (order_id,revision_id,file_id)
+        SELECT DISTINCT d.order_id,%s,b.file_id FROM mf_order_draft_rows d
+        JOIN mf_import_rows r ON r.row_id=d.source_row_id JOIN mf_import_batches b USING(import_id)
+        JOIN mf_files f ON f.file_id=b.file_id AND f.order_id=d.order_id AND f.kind='source'
+        WHERE d.order_id=%s AND d.excluded_reason IS NULL AND f.status='ready'
+          AND lower(f.original_name) ~ '[.](xlsx|xls)$' ''',(revision['revision_id'],order['order_id']))
     if order.get('cut_return_reason'):
         conn.execute('UPDATE mf_orders SET cut_return_reason=NULL WHERE order_id=%s',(order['order_id'],))
     record_event(conn,settings,actor=actor,action='commercial_cut.order.queued',object_type='order',

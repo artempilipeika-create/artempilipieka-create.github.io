@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response
 
 from . import order_revisions
-from .calculation_models import ConstructorSubmit, ReasonRequest
+from .calculation_models import ConstructorSubmit
 from .constructor_access import require_commercial_cut, require_design
 from .constructor_telegram import configured_destination
 from .db import transaction
@@ -113,41 +113,6 @@ def router(settings):
                          object_id=row['file_id'], reason='Administrator downloaded a production handoff document')
             return document_response(row, data, head=request.method == 'HEAD')
 
-    @api.post('/admin/commercial-cut/{order_id}/accept')
-    def accept_cut(order_id:str,request:Request):
-        with transaction(settings) as conn:
-            user=archive_access(conn,request);require(conn,user,'orders.review',order_id=order_id)
-            order=order_revisions.locked(conn,order_id)
-            if not order['commercial_cut'] or order['workflow_status'] not in {'submitted','review'}:
-                error(409,'CUT_REVIEW_UNAVAILABLE')
-            row,data=archive_document(conn,settings,order_id,kind='commercial_cut')
-            if not order['cut_taken_at']:
-                conn.execute('''UPDATE mf_orders SET workflow_status='review',cut_taken_at=now(),updated_at=now(),
-                    optimistic_lock_version=optimistic_lock_version+1 WHERE order_id=%s''',(order_id,))
-                record_event(conn,settings,actor=user['user_id'],action='commercial_cut.order.accepted',object_type='order',
-                             object_id=order_id,reason='Downloaded the cutting file and accepted the order')
-            return document_response(row,data)
-
-    @api.post('/admin/commercial-cut/{order_id}/return')
-    def return_cut(order_id:str,body:ReasonRequest,request:Request):
-        reason=body.reason.strip()
-        if len(reason)<3: error(422,'VALIDATION_ERROR')
-        with transaction(settings) as conn:
-            user=archive_access(conn,request);require(conn,user,'orders.review',order_id=order_id)
-            order=order_revisions.locked(conn,order_id)
-            if not order['commercial_cut'] or order['workflow_status'] not in {'submitted','review'}:
-                error(409,'CUT_REVIEW_UNAVAILABLE')
-            handoff=conn.execute('SELECT status FROM mf_constructor_order_handoffs WHERE order_id=%s FOR UPDATE',(order_id,)).fetchone()
-            if not handoff or handoff['status'] in {'building','sending'}:
-                error(409,'CUT_DELIVERY_IN_PROGRESS')
-            conn.execute("UPDATE mf_constructor_order_handoffs SET status='returned' WHERE order_id=%s",(order_id,))
-            result=conn.execute('''UPDATE mf_orders SET workflow_status='draft',cut_taken_at=NULL,cut_return_reason=%s,
-                updated_at=now(),optimistic_lock_version=optimistic_lock_version+1 WHERE order_id=%s
-                RETURNING workflow_status,cut_return_reason''',(reason,order_id)).fetchone()
-            record_event(conn,settings,actor=user['user_id'],action='commercial_cut.order.returned',object_type='order',
-                         object_id=order_id,reason=reason)
-            return result
-
     @api.get('/agent/constructor-orders')
     def folder_archive(request: Request, before: UUID | None = None):
         folder_access(request)
@@ -171,15 +136,15 @@ def router(settings):
         with transaction(settings) as conn:
             user = archive_access(conn, request)
             row = conn.execute('''UPDATE mf_constructor_order_handoffs
-                SET status=CASE WHEN file_id IS NULL OR delivery_error='CONSTRUCTOR_DOCUMENT_UNAVAILABLE'
+                SET status=CASE WHEN kind='commercial_cut' OR file_id IS NULL OR delivery_error='CONSTRUCTOR_DOCUMENT_UNAVAILABLE'
                                 THEN 'pending' ELSE 'queued' END,
-                    file_id=CASE WHEN delivery_error='CONSTRUCTOR_DOCUMENT_UNAVAILABLE' THEN NULL ELSE file_id END,
-                    delivery_error=NULL, next_attempt_at=now()
+                    file_id=CASE WHEN kind='commercial_cut' OR delivery_error='CONSTRUCTOR_DOCUMENT_UNAVAILABLE' THEN NULL ELSE file_id END,
+                    delivery_error=NULL, cut_uncertain_retried=false, next_attempt_at=now()
                 WHERE order_id=%s AND status IN ('failed','uncertain') RETURNING status''', (order_id,)).fetchone()
             if not row:
                 error(409, 'CONSTRUCTOR_RETRY_UNAVAILABLE')
             record_event(conn, settings, actor=user['user_id'], action='constructor.order.retry', object_type='order',
-                         object_id=order_id, reason='Administrator retried a 3D order delivery')
+                         object_id=order_id, reason='Administrator retried an order delivery')
             return row
 
     return api
