@@ -405,7 +405,13 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .furniture-choice-grid button{display:grid;align-content:start;gap:8px;overflow:hidden;padding:7px;text-align:left;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:8px}
 .furniture-choice-grid button[aria-pressed=true]{border:2px solid #1e6c6b}
 .furniture-choice-grid canvas,.furniture-choice-grid img,.wardrobe-figure canvas{display:block;width:100%;height:auto;border-radius:5px}
-.furniture-choice-grid img{aspect-ratio:260/146;object-fit:cover}
+.furniture-choice-grid img{aspect-ratio:1;object-fit:contain}
+.drawer-system-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
+.drawer-system-grid button{display:grid;align-content:start;gap:4px;padding:8px;text-align:left;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:8px}
+.drawer-system-grid button[aria-pressed=true]{border-color:#1e6c6b;box-shadow:inset 0 0 0 1px #1e6c6b;background:#eef5f1}
+.drawer-system-grid button img{width:100%;height:72px;object-fit:contain}
+.drawer-system-grid button[data-unavailable=true]{opacity:.75}
+[data-drawer-fit]{line-height:1.28}
 #planner-assistant-dialog[data-desk] .assistant-visuals{position:static;grid-template-columns:1fr}
 #planner-assistant-dialog[data-desk] .wardrobe-figure canvas{height:100%;object-fit:contain;pointer-events:none}
 #planner-assistant-dialog[data-desk] .assistant-visuals:has(.wardrobe-live:not([hidden])) .assistant-drawing{display:none}

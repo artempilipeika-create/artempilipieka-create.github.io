@@ -22,9 +22,14 @@ def open_saved(page, project_id):
 
 
 def furniture_menu(page, projects, project_id):
+    material = {'variant_id':'2d227dc9-4428-4ea6-9f35-df7ec2ef782e','name':'QA ЛДСП','thickness':16,'kind':'material'}
+    page.route('**/api/v2/catalogue/materials?*',lambda route:route.fulfill(json={'items':[material]}))
+    page.route('**/api/v2/catalogue/materials/'+material['variant_id'],lambda route:route.fulfill(json=material))
     page.locator('#planner-assistant').click()
     picker=page.get_by_role('dialog',name='Собрать мебель')
     expect(picker.locator('button strong')).to_have_text(['Шкаф','Комод','Письменный стол'])
+    assert picker.locator('img').evaluate_all(
+        'async images => (await Promise.all(images.map(async img => {await img.decode();return img.naturalWidth>0 && img.src.includes("/studio-")}))).every(Boolean)')
     picker.get_by_role('button',name='Комод',exact=True).click()
     page.get_by_role('button',name='ТВ-тумба',exact=True).click()
     form=page.locator('#planner-assistant-dialog')
@@ -38,20 +43,52 @@ def furniture_menu(page, projects, project_id):
     page.get_by_role('button',name='Шуфляды справа',exact=True).click()
     expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible()
     field(form,'Ширина, мм').fill('1400')
+    field(form,'Выступ столешницы спереди, мм').fill('35')
+    fitting=form.get_by_role('group',name='Направляющие трёх шуфляд')
+    guide=fitting.get_by_role('button',name='Blum LEGRABOX pure M',exact=True)
+    expect(guide).to_be_enabled()
+    guide.click()
+    expect(guide).to_have_attribute('aria-pressed','true')
     button(form,'Далее').click()
+    board=form.get_by_role('group',name='Днища и задние стенки шуфляд')
+    button(board,'Найти материал').click()
+    button(board,'QA ЛДСП · 16 мм').click()
     button(form,'Проверить по размерам').click()
     button(form,'Добавить в проект').click()
     expect(form).to_be_hidden()
     page.evaluate('()=>MF_PLANNER.bridge.save()')
     scene=Scene.model_validate(projects.projects[project_id]['scene'])
     selected=[i for i in scene.items if i.assistant_carcass and i.assistant_carcass.spec.desk]
-    assert len(selected)==24 and selected[0].assistant_carcass.spec.desk=='right'
-    assert selected[0].assistant_carcass.spec.width==1400
+    spec=selected[0].assistant_carcass.spec
+    assert (spec.desk,spec.width,spec.deskOverhang)==('right',1400,35)
+    assert [i.drawer_kit.system for i in selected if i.drawer_kit]==['legrabox-m']*3
+    top=next(i for i in selected if i.item_id.endswith(':top'))
+    front=max(i.z+i.depth/2 for i in selected if i.item_id.endswith('-face'))
+    assert top.z+top.depth/2-front==35
+    with page.expect_download() as downloaded:
+        page.locator('#export-bazis').click()
+    exported=json.loads(Path(downloaded.value.path()).read_text())['items']
+    assert sorted(row['joint_part'] for row in exported if row.get('host_blank_id')==top.item_id)==['cam']*6+['dowel']*6
+    assert sum(row.get('source_file')=='LEGRABOX_pure_M Уневерс.fr3d' for row in exported)==3
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#planner-assistant').wait_for(state='attached')
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
     page.evaluate('id=>MF_PLANNER.adapter.select(id)',selected[0].item_id)
     page.locator('#cabinet-edit').click()
     expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible()
     expect(field(form,'Ширина, мм')).to_have_value('1400')
+    expect(field(form,'Выступ столешницы спереди, мм')).to_have_value('35')
+    expect(guide).to_have_attribute('aria-pressed','true')
+    field(form,'Выступ столешницы спереди, мм').fill('12')
+    button(form,'Далее').click()
+    button(form,'Проверить по размерам').click()
+    button(form,'Применить изменения').click()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    revised=Scene.model_validate(projects.projects[project_id]['scene'])
+    saved=next(i for i in revised.items if i.item_id==top.item_id)
+    assert saved.assistant_carcass.spec.deskOverhang==12
+    assert saved.z-saved.depth/2==top.z-top.depth/2
+    print('PASS desk and TV cabinet card photos, LEGRABOX, three assemblies, dowels and cams, projection after editing',flush=True)
 
 
 def check_preview_layout(page, form):

@@ -2,7 +2,7 @@
 
 blender -b -t 5 -P scripts/render-showroom-cabinet-cards.py -- /tmp/mf-cabinet-shoot /tmp/mf-cabinet-proofs
 Optional remaining arguments are filename stems for individual proofs. A distribution build without
-Cycles denoising can set MF_OIDN_MODULES to an installed oidn==0.2.1 package directory; its external
+Cycles denoising can set MF_OIDN_MODULES to an installed pyoidn or oidn package directory; its external
 python3 also needs NumPy and Pillow. All generated files are presentation assets.
 """
 
@@ -21,22 +21,30 @@ import numpy as np
 if sys.argv[1:2] == ["--denoise"]:
     sys.path.insert(0, os.environ["MF_OIDN_MODULES"])
     from PIL import Image
-    import oidn
 
-    device = oidn.NewDevice()
-    oidn.CommitDevice(device)
     im = np.asarray(Image.open(sys.argv[2]).convert("RGB"), np.float32) / 255
     pixels = np.ascontiguousarray(np.where(im <= 0.04045, im / 12.92, ((im + 0.055) / 1.055) ** 2.4))
-    result = np.empty_like(pixels)
-    filt = oidn.NewFilter(device, "RT")
-    for label, arr in [("color", pixels), ("output", result)]:
-        oidn.SetSharedFilterImage(filt, label, arr, oidn.FORMAT_FLOAT3, arr.shape[1], arr.shape[0])
-    oidn.CommitFilter(filt)
-    oidn.ExecuteFilter(filt)
-    if oidn.GetDeviceError(device):
-        raise RuntimeError("Intel OIDN could not process the render")
-    oidn.ReleaseFilter(filt)
-    oidn.ReleaseDevice(device)
+    try:
+        from pyoidn import denoise
+    except ModuleNotFoundError as exc:
+        if exc.name != "pyoidn":
+            raise
+        import oidn
+
+        device = oidn.NewDevice()
+        oidn.CommitDevice(device)
+        result = np.empty_like(pixels)
+        filt = oidn.NewFilter(device, "RT")
+        for label, arr in [("color", pixels), ("output", result)]:
+            oidn.SetSharedFilterImage(filt, label, arr, oidn.FORMAT_FLOAT3, arr.shape[1], arr.shape[0])
+        oidn.CommitFilter(filt)
+        oidn.ExecuteFilter(filt)
+        if oidn.GetDeviceError(device):
+            raise RuntimeError("Intel OIDN could not process the render")
+        oidn.ReleaseFilter(filt)
+        oidn.ReleaseDevice(device)
+    else:
+        result = denoise(pixels)
     result = np.clip(result, 0, 1)
     encoded = np.where(result < 0.0031308, 12.92 * result, 1.055 * result ** (1 / 2.4) - 0.055)
     Image.fromarray(np.uint8(np.round(255 * encoded))).save(sys.argv[3], quality=92, method=5)
@@ -122,7 +130,7 @@ def material(definition):
         "shelf": "ffffff",
         "drawer": "f5f4f0",
         "back": "f9f9f6",
-        "counter": "d8d2c1",
+        "counter": "a5a29b",
         "handle": "292b2a",
         "leg": "292a28",
         "applianceMetal": "9ba0a0",
@@ -153,7 +161,7 @@ def material(definition):
     if role in ("front", "plinth", "counter"):
         # This finish belongs to the illustration only. Both oak surfaces use the same photographed board.
         image = n.new("ShaderNodeTexImage")
-        file = "egger-f637-st10.jpg" if role == "counter" else "egger-h305-st12.jpg"
+        file = "egger-f243-st76.webp" if role == "counter" else "egger-h305-st12.jpg"
         image.image = bpy.data.images.load(str(model_root / "materials" / file), check_existing=True)
         link(n.new("ShaderNodeTexCoord").outputs["UV"], image.inputs["Vector"])
         color = image.outputs["Color"]
@@ -163,6 +171,12 @@ def material(definition):
             oak.inputs[1].default_value = (.81, .72, .62)
             link(color, oak.inputs[0])
             color = oak.outputs["Vector"]
+        else:
+            stone = n.new("ShaderNodeVectorMath")
+            stone.operation = "MULTIPLY"
+            stone.inputs[1].default_value = (.32, .35, .39)
+            link(color, stone.inputs[0])
+            color = stone.outputs["Vector"]
         link(color, shader.inputs["Base Color"])
         shader.inputs["Roughness"].default_value = .57 if role == "counter" else .49
         shader.inputs["Specular IOR Level"].default_value = .28

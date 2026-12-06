@@ -5,7 +5,8 @@ const el=(tag,text)=>Object.assign(document.createElement(tag),text===undefined?
 function button(text,run){
  const b=el('button',text);b.type='button';b.onclick=run;return b;
 }
-const picture=file=>Object.assign(el('img'),{src:'/account/planner/wardrobe-layout-images/'+file+'.webp',alt:''});
+const picture=(file,fallback)=>globalThis.MF_CHOICE_CARDS.studioCard(file,'wardrobe-layout-images',
+ '/account/planner/wardrobe-layout-images/'+fallback+'.webp');
 
 export function deskPicture(layout){
  const canvas=el('canvas');canvas.width=260;canvas.height=146;canvas.setAttribute('aria-hidden','true');
@@ -23,6 +24,9 @@ export function deskPicture(layout){
  }
  return canvas;
 }
+export function deskCardPhoto(layout){
+ return globalThis.MF_CHOICE_CARDS.studioCard('desk-'+layout,'wardrobe-layout-images',()=>deskPicture(layout));
+}
 function cards(dialog,title,options){
  dialog.replaceChildren();
  const head=el('header');head.className='assistant-head';head.append(el('h2',title),button('Закрыть',()=>dialog.close()));
@@ -39,15 +43,15 @@ export function furniturePicker(ui){
  const go=(product,preset)=>()=>{dialog.close();ui.open('create',product,preset);};
  const show=()=>{
   cards(dialog,'Собрать мебель',[
-   ['planner-wardrobe','Шкаф',picture('hall'),go('wardrobe')],
-   ['planner-dresser','Комод',picture('dresser-classic-closed'),()=>{
+   ['planner-wardrobe','Шкаф',picture('wardrobe','hall'),go('wardrobe')],
+   ['planner-dresser','Комод',picture('dresser','dresser-classic-closed'),()=>{
     cards(dialog,'Выберите комод',[
-     ['planner-dresser-standard','Комод',picture('dresser-classic-closed'),go('dresser')],
-     ['planner-dresser-tv','ТВ-тумба',picture('dresser-media-closed'),go('dresser','tv')]
+     ['planner-dresser-standard','Комод',picture('dresser','dresser-classic-closed'),go('dresser')],
+     ['planner-dresser-tv','ТВ-тумба',picture('tv','dresser-media-closed'),go('dresser','tv')]
     ]);
    }],
-   ['planner-desk','Письменный стол',deskPicture('straight'),()=>{
-    cards(dialog,'Выберите письменный стол',deskLayouts.map(([id,label])=>['planner-desk-'+id,label,deskPicture(id),go('desk',id)]));
+   ['planner-desk','Письменный стол',deskCardPhoto('straight'),()=>{
+    cards(dialog,'Выберите письменный стол',deskLayouts.map(([id,label])=>['planner-desk-'+id,label,deskCardPhoto(id),go('desk',id)]));
    }]
   ]);
   if(!dialog.open){dialog.showModal();dialog.querySelector('#planner-wardrobe')?.focus();}

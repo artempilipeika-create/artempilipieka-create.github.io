@@ -7,16 +7,37 @@ function photo(key){
  if(key.startsWith('aq'))return root+'drawer-kit-photos/aq.webp';
  return root+'drawer-kit-photos/slimbox.webp';
 }
-export function drawerSystemCards(parent,{inside=false,selected='',apply,wood=true,title='Система шуфляды'}){
- const box=el('details');box.className='drawer-system-cards';
- const active=metalDrawerSystems[selected];box.append(el('summary',title+' · '+(active?.name??'Деревянный короб')));
- const list=el('div');list.className='ai-hinge-grid';
+export function updateDrawerSystemFits(box,fit){
+ for(const card of box.querySelectorAll('button[data-drawer-system]:not([data-drawer-system=""])')){
+  const detail=card.querySelector('[data-drawer-fit]');
+  try{
+   const {kit}=fit(card.dataset.drawerSystem);
+   const article=kit.hardware.find(row=>row.unit==='set')?.article;
+   detail.textContent=kit.length+' мм'+(article?' · арт. '+article:'');
+   card.dataset.unavailable='false';
+  }catch(error){
+   detail.textContent=error.message.replace(/^.*? · /,'');
+   card.dataset.unavailable='true';
+  }
+ }
+}
+
+export function drawerSystemCards(parent,{inside=false,selected='',apply,wood=true,title='Система шуфляды',alwaysOpen=false,fit}){
+ const box=el(alwaysOpen?'fieldset':'details');box.className='drawer-system-cards';
+ const active=metalDrawerSystems[selected];
+ const caption=active?.name??(wood?'Деревянный короб':'Выбрать систему');
+ box.append(el(alwaysOpen?'legend':'summary',alwaysOpen?title:title+' · '+caption));
+ if(alwaysOpen)box.append(el('p','Одна система для всех трёх шуфляд. Длина подбирается по глубине корпуса.'));
+ const list=el('div');list.className='ai-hinge-grid drawer-system-grid';
  const products=Object.entries(metalDrawerSystems).filter(([,p])=>p.inside===inside);
  for(const [key,p] of [...(wood?[['',{name:'Деревянный короб',finish:'Шариковые направляющие'}]]:[]),...products]){
-  const b=el('button');b.type='button';b.dataset.drawerSystem=key;b.setAttribute('aria-pressed',String((selected??'')===key));
+  const b=el('button');b.type='button';b.dataset.drawerSystem=key;b.setAttribute('aria-label',p.name+(key?'':' · '+p.finish));b.setAttribute('aria-pressed',String((selected??'')===key));
   const img=el('img');img.src=key?photo(key):root+'execution-card-images/drawer-drawer-system-ball.webp';img.alt='';img.loading='lazy';
   b.append(img,el('strong',p.name),el('small',p.finish+(key?' · Фото серии':'')));
+  if(fit&&key){const detail=el('small');detail.dataset.drawerFit='';b.append(detail);}
   b.onclick=()=>apply(key||null);list.append(b);
  }
- box.append(list);parent.append(box);return box;
+ box.append(list);parent.append(box);
+ if(fit)updateDrawerSystemFits(box,fit);
+ return box;
 }

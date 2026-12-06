@@ -7,7 +7,7 @@ import {aboveGola,installedOpenings} from './wardrobe-gola-shelves.mjs';
 import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
-import {drawerSections,buildDrawerBoards,drawerFit,spacerCuts} from './wardrobe-drawers.mjs';
+import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts} from './wardrobe-drawers.mjs';
 import {sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
@@ -147,7 +147,8 @@ export function buildCarcass(input={},options={}){
     add('bottom','Дно','horizontal',s.bottom==='overlay'?W:W-2*t,D-trim-recess,t,0,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
       s.bottom==='inset'?binding(left,right,0,z-left.z):null);
   }
-  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim,t,0,H-t,trim/2,
+  const deskExtension=s.desk&&s.deskOverhang!=null?frontProjection(s)+s.deskOverhang:0;
+  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim+deskExtension,t,0,H-t,(trim+deskExtension)/2,
     edge(s.top==='overlay'?'1111':'1000'),s.top==='inset'?capBinding:null);
   if(s.top==='rails'&&s.kitchenModel!=='base-oven'){
     const frontInset=s.front?.topProfile?27:0,clearDepth=D-trim-frontInset;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {deskSpec,newDesk} from '../../backend/v2/cabinet_assets/planner/desk-layout.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {alignedPenalFields} from '../../backend/v2/cabinet_assets/planner/penal-fronts.mjs';
 import {fitMetalDrawer,nativeMetalDrawers,metalDrawerSystems} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
@@ -19,9 +20,37 @@ test('writing desk keeps its leg space clear and places three fronts only on the
   assert.equal(top.item.width,1200);
   assert.equal(top.item.elevation_mm,732);
   assert.equal(fronts(built.items).length,desk==='straight'?0:3);
+  const forward=Math.max(300,...built.items.filter(p=>p.item_id.endsWith('-face')).map(p=>p.z+p.depth/2));
+  assert.equal(top.item.z+top.item.depth/2-forward,20);
+  assert.equal(top.item.z-top.item.depth/2,-300);
+  assert.equal(built.depth,top.item.depth);
+  const spec=built.spec;
+  const configured=built.items.map(item=>({...item,assistant_carcass:{group_id:'desk',spec}}));
+  const fixings=nativeCarcassJoints(configured).filter(row=>row.host_blank_id==='desk:top');
+  const expected=desk==='straight'?4:6;
+  assert.deepEqual(fixings.map(row=>row.joint_part).sort(),[
+   ...Array(expected).fill('cam'),...Array(expected).fill('dowel')
+  ]);
   for(const p of built.parts.filter(p=>p.key.endsWith('-face')))assert.equal(Math.sign(p.item.x),desk==='left'?-1:1);
   assert.ok(!built.parts.some(p=>p.key==='bottom'));
  }
+});
+
+test('a saved writing desk retains all three LEGRABOX sets and adjusts only the tabletop projection',()=>{
+ const create=deskSpec({...newDesk(),desk:'right',deskDrawerSystem:'legrabox-m'});
+ const build=fields=>buildCarcass(deskSpec(fields),{idPrefix:'desk',metalMaterialId:'board16'});
+ const original=build(create),edited=build({...create,deskOverhang:35});
+ const guides=edited.items.filter(item=>item.drawer_kit);
+ assert.equal(guides.length,3);
+ assert.ok(guides.every(item=>item.drawer_kit.system==='legrabox-m'&&item.blank_thickness_mm===16));
+ assert.deepEqual(edited.items.filter(item=>!item.item_id.endsWith(':top')),
+  original.items.filter(item=>!item.item_id.endsWith(':top')));
+ assert.equal(edited.depth-original.depth,15);
+ const exported=nativeMetalDrawers(edited.items,id=>({name:id,thickness:16}));
+ assert.equal(exported.rows.length,3);
+ assert.ok(exported.rows.every(row=>row.source_sha256===metalDrawerSystems['legrabox-m'].sha));
+ const straight=build({...create,desk:'straight'});
+ assert.ok(straight.items.every(item=>!item.drawer_kit));
 });
 
 test('two fronts in a Gola appliance tower reproduce the actual lower cabinet and optional upper datum',()=>{

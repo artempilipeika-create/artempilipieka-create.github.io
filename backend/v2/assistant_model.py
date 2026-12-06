@@ -614,6 +614,7 @@ class KitchenWorktop(StrictModel):
 
 class CarcassDesign(CarcassSpec):
     desk: Literal['straight','left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    deskOverhang: int | None = Field(default=None, ge=0, le=200, strict=True, exclude_if=lambda v:v is None)
     kitchenWorktop: KitchenWorktop | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)

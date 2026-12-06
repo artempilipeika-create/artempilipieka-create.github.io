@@ -1,7 +1,7 @@
 // node scripts/export-showroom-cabinet-cards.mjs /tmp/mf-cabinet-shoot
 // The render inputs are the same native models and option selectors used in the constructor.
 import fs from 'node:fs';
-import { visitKitchenCards } from './kitchen-card-views.mjs';
+import { installCardAppliances, visitKitchenCards, visitStudioCards } from './kitchen-card-views.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as THREE from '../backend/v2/cabinet_assets/planner/vendor/three.module.js';
@@ -19,11 +19,6 @@ import {
 } from '../backend/v2/cabinet_assets/planner/execution-image-index.mjs';
 import { MeshFactory } from '../backend/v2/cabinet_assets/planner/module-mesh.mjs';
 import { optionDescriptor, previewVariant } from '../backend/v2/cabinet_assets/planner/execution-options.mjs';
-import { readApplianceGeometry } from '../backend/v2/cabinet_assets/planner/appliance-assets.mjs';
-import {
-  trimApplianceBody,
-  buildApplianceFront,
-} from '../backend/v2/cabinet_assets/planner/appliance-finish.mjs';
 import '../backend/v2/cabinet_assets/planner/catalogue-artwork.js';
 
 const output = path.resolve(process.argv[2]),
@@ -56,35 +51,13 @@ const defaults = {
   'tall-appliance': families['tall-appliance'],
   'tall-storage': families['tall-storage'],
 };
-const assets = new URL('../backend/v2/cabinet_assets/planner/appliance-assets/', import.meta.url);
+const studioOnly=process.argv.includes('--studio-ui');
 const state = { items: [], room, plinths: [] };
 const factory = new MeshFactory(
   { room, state, template: (it) => ({ production: PRODUCTION_MODELS[it.bazis_id] }), material: () => null },
   () => {},
 );
-for (const kind of ['oven', 'microwave', 'sink', 'faucet']) {
-  const meta = JSON.parse(fs.readFileSync(new URL(kind + '-tripo.json', assets)));
-  const bytes = fs.readFileSync(new URL(meta.buffer, assets));
-  const original = readApplianceGeometry(
-    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-    meta,
-  );
-  const front = ['oven', 'microwave'].includes(kind) ? buildApplianceFront(kind) : null;
-  const mat = new THREE.MeshPhysicalMaterial({ color: '#999999', roughness: 0.42, metalness: 0.3 });
-  mat.userData.asset = kind;
-  factory.applianceAssets.entries.set(kind, {
-    ready: true,
-    textures: [],
-    geometry: front ? trimApplianceBody(original) : original,
-    material: mat,
-    ghost: mat,
-    frontGeometry: front?.geometry,
-    frontMaterials: front?.materials,
-    frontGhostMaterials: front?.materials,
-    mountAnchor: meta.mountAnchor,
-    nominalSize: meta.nominalSize,
-  });
-}
+if(!studioOnly)installCardAppliances(factory,['oven','microwave','sink','faucet']);
 
 function item(id) {
   const p = PRODUCTION_MODELS[id],
@@ -518,7 +491,7 @@ function makeScene(it, view) {
   return shot;
 }
 const cache = new Map();
-for (const [file, { it, view }] of jobs) {
+if(!studioOnly)for (const [file, { it, view }] of jobs) {
   const key = [it.bazis_id, it.handles, it.width, it.height, it.depth, view].join('/');
   if (!cache.has(key)) {
     const shot = makeScene(it, view);
@@ -528,12 +501,14 @@ for (const [file, { it, view }] of jobs) {
   }
   cards[file] = cache.get(key);
 }
-visitKitchenCards((folder, file, root, {wall, sink}) => {
-  const shot = {camera:[.48, sink ? .66 : wall ? .24 : .41, 1.35], wall, entries:sceneEntries(root)};
+function recordStudioCard(folder,file,root,{wall,sink,tall}){
+  const shot = {camera:[.48, sink ? .66 : wall ? .24 : tall ? .19 : .41, 1.35], wall, entries:sceneEntries(root)};
   const id = crypto.createHash('sha256').update(JSON.stringify(shot)).digest('hex').slice(0, 20);
   outScenes[id] ??= {id, source:file, view:'questionnaire', ...shot};
   cards[folder+'/'+file+'.webp'] = id;
-}, true);
+}
+if(studioOnly)visitStudioCards(recordStudioCard);
+else visitKitchenCards(recordStudioCard,true);
 fs.writeFileSync(path.join(output, 'catalogue.json'), JSON.stringify({ cards, scenes: outScenes }));
 console.log(
   Object.keys(cards).length +

@@ -49,6 +49,9 @@ def scenario(page, projects, pid):
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
     assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+15
+    assert page.locator('#module-catalogue [data-ai-kitchen] img').evaluate_all(
+        'async images => (await Promise.all(images.map(async img => {img.loading="eager";await img.decode();return img.naturalWidth>0}))).every(Boolean)')
+    expect(page.locator('[data-ai-kitchen="tall-cargo"] img')).to_have_attribute('src', '/account/planner/module-card-images/studio-tall-cargo.webp?v=20261206')
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
     expect(page.locator('[data-ai-kitchen="base-dishwasher"]')).to_be_visible()
     expect(page.locator('[data-ai-kitchen="base-basket"]')).to_have_count(0)

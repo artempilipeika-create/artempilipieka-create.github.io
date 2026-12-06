@@ -80,7 +80,12 @@ export class AIKitchenUI{
   const group=el('div');group.className='mf3d-module-group';group.dataset.category='ai';group.append(el('h3','Кухонные модули ИИ'));
   for(const m of [...visibleKitchenModels(),...fillingCards]){
    const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';b.dataset.tags='ai';b.dataset.category='ai';b.dataset.aiKitchen=m.id;b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description+' ИИ').toLowerCase();b.setAttribute('aria-label',m.name);
-   const visual=el('span');visual.className='studio-card-visual';const img=el('img');img.className='studio-preview studio-preview-tripo';img.src=m.id.startsWith('drawers-')?globalThis.MF_CHOICE_CARDS.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):m.id==='base-basket'?'/account/planner/'+kitchenBaskets['114062'].photo:m.id==='tall-cargo'?'/account/planner/'+tallCargo['114070'].photo:globalThis.MF_CHOICE_CARDS.image(m.photo);img.alt='';img.loading='lazy';visual.append(img);
+   const visual=el('span');visual.className='studio-card-visual';
+   const art=globalThis.MF_CHOICE_CARDS,drawer=m.id.startsWith('drawers-');
+   const fallback=drawer?art.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):art.image(m.photo);
+   const img=drawer||!m.width?art.studioCard(m.id,undefined,fallback):el('img');
+   if(m.width&&!drawer){img.src=fallback;img.alt='';img.loading='lazy';}
+   img.className='studio-preview studio-preview-tripo';visual.append(img);
    const copy=el('span');copy.className='mf3d-module-copy';copy.append(el('strong',m.name),el('span',m.description));b.append(visual,copy);group.append(b);
   }
   const finish=button('Материалы кухни',()=>{
@@ -430,6 +435,8 @@ export class AIKitchenUI{
  }
  penalControls(grid,number,select){
   const f=this.fields,o=f.workshop,gola=f.handle==='118124',floor=kitchenFoot(f.feet).height;
+  const preview=(drawers,microwave)=>globalThis.MF_CHOICE_CARDS.studioCard(
+   'penal-'+drawers+'-'+(microwave?'micro':'oven'),undefined,()=>penalPicture(drawers,microwave,gola));
   const choices=penalReferences(this.app.adapter.items,this.current?.metadata.group_id);
   const suitable=count=>choices.filter(r=>count===2?r.drawer.length===2:count?r.drawer.length:r.door.length);
   const options=el('fieldset');options.className='ai-span';options.append(el('legend','Под духовкой'));
@@ -442,7 +449,7 @@ export class AIKitchenUI{
     this.render();
     this.form.querySelector('[data-penal-front="'+count+'"]')?.focus({preventScroll:true});
    });
-   card.dataset.penalFront=count;card.setAttribute('aria-pressed',String(o.drawers===count));card.append(penalPicture(count,o.microwave,gola),el('strong',label));cards.append(card);
+   card.dataset.penalFront=count;card.setAttribute('aria-pressed',String(o.drawers===count));card.append(preview(count,o.microwave),el('strong',label));cards.append(card);
   }
   options.append(cards);grid.append(options);
   const equipment=el('fieldset');equipment.className='ai-span';equipment.append(el('legend','Техника в пенале'));
@@ -450,7 +457,7 @@ export class AIKitchenUI{
   for(const [microwave,label] of [[false,'Духовка'],[true,'Духовка и СВЧ']]){
    const card=button('',()=>{o.microwave=microwave;this.render();this.form.querySelector('[data-penal-equipment="'+microwave+'"]')?.focus({preventScroll:true});});
    card.dataset.penalEquipment=microwave;card.setAttribute('aria-pressed',String(o.microwave===microwave));
-   card.append(penalPicture(o.drawers,microwave,gola),el('strong',label));equipmentCards.append(card);
+   card.append(preview(o.drawers,microwave),el('strong',label));equipmentCards.append(card);
   }
   equipment.append(equipmentCards);grid.append(equipment);
   const refs=suitable(o.drawers),changeRef=(key,id)=>{

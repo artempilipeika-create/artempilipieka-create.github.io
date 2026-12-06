@@ -93,6 +93,8 @@ def router():
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'tall-cargo-kits.json').read_text()).values())
     planner_files.update('drawer-kit-photos/'+name for name in ('aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
     planner_files.update('wardrobe-layout-images/'+name+'.webp' for name in ('hall','couple','business','utility','daily','deep'))
+    for folder in ('module-card-images', 'wardrobe-layout-images'):
+        planner_files.update(f'{folder}/{photo.name}' for photo in (root/'planner'/folder).glob('studio-*.webp'))
     planner_files.update('wardrobe-layout-images/section-'+name+'.webp' for name in
                          ('long','shirts','niche-shirts','shallow','shoes','business','lift','tall','ironing','shelves'))
     planner_files.update(f'wardrobe-layout-images/dresser-{name}{mount}-{pose}.webp' for name in ('classic','side','media')

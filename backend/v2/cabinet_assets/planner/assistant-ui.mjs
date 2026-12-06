@@ -37,8 +37,9 @@ import {shelfRows,choice,defaultShelf} from './shelf-choices.mjs';
 import {WARDROBE_STEPS,resizeDividerChoices,wardrobeSpec,sectionWidths,questionnaireMaterialError} from './wardrobe-questionnaire.mjs';
 import {newDresser,syncDresser} from './dresser-layout.mjs';
 import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs';
-import {deskLayouts,deskSpec,newDesk} from './desk-layout.mjs';
-import {deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
+import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,maxDeskOverhang,newDesk} from './desk-layout.mjs';
+import {deskCardPhoto,deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
+import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
 const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 function buildPreview(ui){
@@ -136,7 +137,10 @@ export class AssistantUI{
   this.fields=s?{...structuredClone(s),sectionShelves:s.sectionShelves?.slice()??Array(s.sections).fill(s.shelves)}:
    this.isDesk?{...newDesk(),desk:this.preset??'straight'}:this.isDresser?(this.preset==='tv'?tvDresser(newDresser()):newDresser()):
    {width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true};
-  if(this.isDesk)Object.assign(this.fields,deskSpec(this.fields));
+  if(this.isDesk){
+   this.fields.deskDrawerSystem=deskDrawerSystem(this.fields);
+   this.fields.deskOverhang??=defaultDeskOverhang;
+  }
   if(!this.isDresser&&!this.isDesk)prepareHeightFields(this.fields);
   this.dresserRoute=null;this.dresserAnswers=null;this.dresserPick=null;this.dresserClosed=true;this.dresserElevation=null;this.dresserFeet=null;
   this.sourceKeys=c?new Map(c.items.map(it=>[it.item_id.slice(c.metadata.group_id.length+1),it.item_id])):null;
@@ -268,7 +272,14 @@ export class AssistantUI{
    if(step>=4&&this.fields.drawerBanks?.some(b=>b?.kind==='internal'&&!b.layout))throw Error('В «Наполнении» откройте старый блок шуфляд и нажмите «Рассчитать по выбранной нише», чтобы задать полку и верхний зазор 30 мм.');
    if(step>=4&&this.previewBuilt?.rodIssues?.length)throw Error(this.previewBuilt.rodIssues.join(' '));
    if(step>=4&&this.previewBuilt?.drawerIssues?.length)throw Error(this.previewBuilt.drawerIssues.join(' '));
-   if(step>=4)for(const role of ['body',...(s.back?['back']:[]),...(s.front||hasSurround(s.surround)||s.drawerBanks?.some(Boolean)?['front']:[]),...(s.thickness!==18&&s.drawerBanks?.some(Boolean)?['drawer']:[])]){const e=questionnaireMaterialError(this.materials[role],role==='back'?(s.backThickness??3):role==='front'||role==='drawer'?18:s.thickness);if(e)throw Error((role==='back'?'Задняя стенка: ':role==='front'?'Фасад: ':role==='drawer'?'Короб шуфляды: ':'Корпус: ')+e);}
+   if(step>=4){
+    if(this.isDesk&&s.drawerBanks?.some(bank=>bank?.faces.some(face=>face.system))&&Number(this.materials.metal?.thickness)!==16)
+     throw Error('Выберите ЛДСП 16 мм для днищ и задних стенок шуфляд.');
+    for(const role of ['body',...(s.back?['back']:[]),...(s.front||hasSurround(s.surround)||s.drawerBanks?.some(Boolean)?['front']:[]),...(s.thickness!==18&&s.drawerBanks?.some(Boolean)?['drawer']:[])]){
+     const error=questionnaireMaterialError(this.materials[role],role==='back'?(s.backThickness??3):role==='front'||role==='drawer'?18:s.thickness);
+     if(error)throw Error((role==='back'?'Задняя стенка: ':role==='front'?'Фасад: ':role==='drawer'?'Короб шуфляды: ':'Корпус: ')+error);
+    }
+   }
    return '';
   }catch(e){return e.message;}
  }
@@ -306,13 +317,25 @@ export class AssistantUI{
   if(this.isDesk&&this.step===0){
    const label=el('label','Название изделия'),name=el('input');name.value=this.cabinetName;name.maxLength=120;
    name.oninput=()=>{this.cabinetName=name.value;this.invalidate();};label.append(name);this.form.append(label);
-   this.number('width','Ширина, мм',950,1600);this.number('height','Высота, мм',720,800);this.number('depth','Глубина, мм',450,750);
+   this.number('width','Ширина, мм',950,1600);this.number('height','Высота, мм',720,800);this.number('depth','Глубина корпуса, мм',450,750);
    const list=el('div');list.className='furniture-choice-grid';
    for(const [id,title] of deskLayouts){
-    const b=button('',()=>{this.fields.desk=id;try{const spec=deskSpec(this.fields);Object.assign(this.fields,{...spec,drawerBanks:spec.drawerBanks});this.changed(true);}catch(e){this.output.textContent=e.message;}});
-    b.setAttribute('aria-pressed',String(this.fields.desk===id));b.append(deskPicture(id),el('strong',title));list.append(b);
+    const b=button('',()=>{
+     this.fields.desk=id;
+     this.changed(true);
+     this.form.querySelector('[data-desk-layout="'+id+'"]').focus({preventScroll:true});
+    });
+    b.dataset.deskLayout=id;b.setAttribute('aria-pressed',String(this.fields.desk===id));b.append(deskCardPhoto(id),el('strong',title));list.append(b);
    }
    this.form.append(list);
+   this.number('deskOverhang','Выступ столешницы спереди, мм',0,maxDeskOverhang);
+   this.form.append(el('small',this.fields.desk==='straight'?'От переднего торца корпуса. Крепление на эксцентрики и шканты.':
+    'От лицевой плоскости шуфляд. Крепление на эксцентрики и шканты.'));
+   if(this.fields.desk!=='straight')drawerSystemCards(this.form,{title:'Направляющие трёх шуфляд',alwaysOpen:true,
+    selected:deskDrawerSystem(this.fields),fit:system=>deskDrawerFit(this.fields,system),apply:system=>{
+     this.fields.deskDrawerSystem=system;this.changed(true);
+     this.form.querySelector('[data-drawer-system="'+(system??'')+'"]').focus({preventScroll:true});
+    }});
   }
   else if(this.isDresser&&this.step<4){dresserControls(this);}
   else if(this.step===0){
@@ -414,8 +437,13 @@ export class AssistantUI{
     input.onchange=()=>{this.resetSideEdges=input.checked;this.changed();};
     label.append(input,document.createTextNode('Пересчитать кромку обеих стоек по конструкции'));this.form.append(label);
    }
-   this.materialPicker('body','Материал корпуса',Number(this.fields.thickness));if(this.fields.drawerBanks?.some(Boolean)&&this.fields.thickness!==18)this.materialPicker('drawer','Короба и проставки шуфляд',18);if(this.fields.front||hasSurround(this.fields.surround)||this.fields.drawerBanks?.some(Boolean))this.materialPicker('front','Материал фасадов',18);if(this.fields.back)this.materialPicker('back','Задняя стенка',this.fields.backThickness??3);
-   if(this.fields.drawerBanks?.some(b=>b?.faces.some(f=>f.system))||this.fields.dresser?.bays.some(b=>b.drawerSystem))this.materialPicker('metal','Днища и задние стенки шуфляд',16);
+   const deskDrawers=this.isDesk&&this.fields.desk!=='straight';
+   this.materialPicker('body',this.isDesk?'Корпус и столешница':'Материал корпуса',Number(this.fields.thickness));
+   if(this.fields.drawerBanks?.some(Boolean)&&this.fields.thickness!==18)this.materialPicker('drawer','Короба и проставки шуфляд',18);
+   if(this.fields.front||hasSurround(this.fields.surround)||deskDrawers||(!this.isDesk&&this.fields.drawerBanks?.some(Boolean)))this.materialPicker('front','Материал фасадов',18);
+   if(this.fields.back)this.materialPicker('back','Задняя стенка',this.fields.backThickness??3);
+   if((deskDrawers&&deskDrawerSystem(this.fields))||(!this.isDesk&&this.fields.drawerBanks?.some(b=>b?.faces.some(f=>f.system)))||this.fields.dresser?.bays.some(b=>b.drawerSystem))
+    this.materialPicker('metal','Днища и задние стенки шуфляд',16);
    this.form.append(el('p','Материалы из вашего каталога. Толщина должна совпадать с деталями. Ручные назначения отдельных деталей сохранятся, если здесь не выбирать другой материал.'));
   }
   if(this.step<=2&&this.layoutUndo.length){
@@ -683,8 +711,10 @@ export class AssistantUI{
  draw(preview=buildPreview(this)){
   if(this.isDesk){
    this.figureTitle.textContent='Вид спереди';this.drawing.replaceChildren(deskPicture(this.fields.desk));
-   this.dimensions.textContent=preview.error?'':this.fields.width+' × '+this.fields.height+' × '+this.fields.depth+' мм';
+   this.dimensions.textContent=preview.error?'':'Ш '+preview.built.width+' · В '+preview.built.height+' · Г '+preview.built.depth+' мм';
    this.description.textContent=preview.error?.message??'';
+   const drawerCards=this.form.querySelector('.drawer-system-cards');
+   if(drawerCards)updateDrawerSystemFits(drawerCards,system=>deskDrawerFit(this.fields,system));
    if(preview.built)this.livePreview.sync(preview.built,null,this.current,this.materialChanged);
    else this.livePreview.hide();
    return;

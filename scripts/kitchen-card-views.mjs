@@ -2,39 +2,52 @@
 import fs from 'node:fs';
 import * as THREE from '../backend/v2/cabinet_assets/planner/vendor/three.module.js';
 import {buildCarcass, placeCarcass} from '../backend/v2/cabinet_assets/planner/carcass-model.mjs';
-import {isBase, kitchenFields, kitchenModels, kitchenSpec} from '../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {kitchenFields, kitchenModels, kitchenSpec} from '../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {MeshFactory} from '../backend/v2/cabinet_assets/planner/module-mesh.mjs';
 import {footHeight} from '../backend/v2/cabinet_assets/planner/plinth-options.mjs';
-import {WardrobeMotion} from '../backend/v2/cabinet_assets/planner/wardrobe-motion.mjs';
+import {drawerKey,WardrobeMotion} from '../backend/v2/cabinet_assets/planner/wardrobe-motion.mjs';
 import {readApplianceGeometry} from '../backend/v2/cabinet_assets/planner/appliance-assets.mjs';
 import {defaultFixture, roundedOutline} from '../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {buildWorktopFixture} from '../backend/v2/cabinet_assets/planner/worktop-fixture-mesh.mjs';
 import {countertopGeometry} from '../backend/v2/cabinet_assets/planner/countertop-visuals.mjs';
+import {buildApplianceFront,trimApplianceBody} from '../backend/v2/cabinet_assets/planner/appliance-finish.mjs';
+import {standardFields} from '../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {alignedPenalFields} from '../backend/v2/cabinet_assets/planner/penal-fronts.mjs';
+import {deskLayouts,deskSpec,newDesk} from '../backend/v2/cabinet_assets/planner/desk-layout.mjs';
+import {newDresser,setDresserLayout,syncDresser} from '../backend/v2/cabinet_assets/planner/dresser-layout.mjs';
+import {tvDresser} from '../backend/v2/cabinet_assets/planner/furniture-picker.mjs';
+import {wardrobeSpec} from '../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {planReadyLayout} from '../backend/v2/cabinet_assets/planner/wardrobe-ready-layouts.mjs';
 
 const appliances = new URL('../backend/v2/cabinet_assets/planner/appliance-assets/', import.meta.url);
 const reference = {x:0, z:0, rotation:0, elevation_mm:0};
 const room = {width:4000, depth:4000, height:2800};
 
-function installFixtureMeshes(factory) {
-  for (const kind of ['sink', 'faucet']) {
+export function installCardAppliances(factory,kinds) {
+  for (const kind of kinds) {
     const meta = JSON.parse(fs.readFileSync(new URL(kind+'-tripo.json', appliances)));
     const buffer = fs.readFileSync(new URL(meta.buffer, appliances));
     const geometry = readApplianceGeometry(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset+buffer.byteLength),meta);
-    const material = new THREE.MeshStandardMaterial({roughness:.31,metalness:.78});
-    factory.applianceAssets.entries.set(kind,{...meta,geometry,material,ghost:material,textures:[],ready:true});
+    const front = ['oven','microwave'].includes(kind)?buildApplianceFront(kind):null;
+    const material = new THREE.MeshPhysicalMaterial({color:'#999999',roughness:.42,metalness:.3});
+    material.userData.asset=kind;
+    factory.applianceAssets.entries.set(kind,{...meta,geometry:front?trimApplianceBody(geometry):geometry,
+      frontGeometry:front?.geometry,frontMaterials:front?.materials,frontGhostMaterials:front?.materials,
+      material,ghost:material,textures:[],ready:true});
   }
 }
 
-function addWorktop(group, factory, spec, bottom, sink) {
+function addWorktop(group, factory, spec, sink) {
   const height = spec.height+footHeight(spec);
-  const rear = bottom.z-bottom.depth/2-50, front = rear+600, half = spec.width/2;
+  const {depth,rearGap}=spec.kitchenWorktop;
+  const rear=-spec.depth/2-rearGap,front=rear+depth,half=spec.width/2;
   const points = [[-half,rear],[half,rear],[half,front],[-half,front]];
   const surface = {points, radii:[.35,.65,4,.65]};
   if (sink) {
     const fixture = defaultFixture('sink');
     const z = front-fixture.front_offset-fixture.depth/2;
     surface.holes = [roundedOutline(fixture.width-20,fixture.depth-20,12,0,z)];
-    installFixtureMeshes(factory);
+    installCardAppliances(factory,['sink','faucet']);
     group.add(buildWorktopFixture({...fixture, x:0,y:height+38,z,rotation:0},factory.applianceAssets));
   }
   const top = new THREE.Mesh(countertopGeometry(surface,38),factory.material('counter',null));
@@ -43,34 +56,50 @@ function addWorktop(group, factory, spec, bottom, sink) {
   group.add(top);
 }
 
-function kitchenCard(model, shelves, sink, filling, visit) {
-  const fields=kitchenFields(model.id);
-  fields.shelves=shelves;
-  const spec=kitchenSpec(fields), built=buildCarcass(spec,{idPrefix:model.id});
-  const metadata={group_id:model.id,spec:built.spec,position:reference};
+function renderCard(spec,id,visit,{wall=false,sink=false,open=0,slide=0,openLower=false}={}) {
+  const built=buildCarcass(spec,{idPrefix:id});
+  const metadata={group_id:id,spec:built.spec,position:reference};
   const items=placeCarcass(built,reference).map(it=>({...it,assistant_carcass:metadata}));
   const factory=new MeshFactory({room,items,state:{items,room},material:()=>null,template:()=>null},()=>{});
+  if(spec.kitchenModel==='base-oven')installCardAppliances(factory,['oven']);
+  if(spec.kitchenModel==='tall-appliance')installCardAppliances(factory,spec.workshop.microwave?['oven','microwave']:['oven']);
   const root=new THREE.Group(), entries=new Map();
   for (const it of items) {
     const part=factory.build(it);
     factory.position(part,it);
-    if (it.item_id===model.id+':plinth') part.traverse(mesh=>{
+    if (it.item_id===id+':plinth') part.traverse(mesh=>{
       if(mesh.userData.role==='body')mesh.userData.artRole='plinth';
+    });
+    if(spec.desk&&it.item_id===id+':top')part.traverse(mesh=>{
+      if(mesh.userData.role==='body')mesh.userData.artRole='counter';
     });
     if (it.item_id.includes('shelf')) part.traverse(mesh=>{
       if(mesh.userData.role==='glass')mesh.userData.artRole='glassShelf';
     });
     root.add(part);entries.set(it.item_id,{group:part});
   }
-  if (isBase(model.id)) addWorktop(root,factory,spec,items.find(i=>i.item_id.endsWith(':bottom')),sink);
-  // Ajar solid doors reveal their shelf and construction. A Z1 front shows the glass shelves through the glass itself.
-  if (filling || !model.id.endsWith('vitrine')) {
+  if (spec.kitchenWorktop) addWorktop(root,factory,spec,sink);
+  if (open||slide||openLower) {
     const motion=new WardrobeMotion();
-    motion.show(model.id);motion.defaultDegrees=filling?78:model.id==='base-sink'?58:49;
+    motion.show(id);motion.defaultDegrees=open;
+    if(openLower){
+      const lowerDoor=items.find(it=>it.item_id.startsWith(id+':door-lower-'));
+      if(lowerDoor)motion.setDegrees(lowerDoor.item_id,52);
+    }
+    if(slide){
+      const face=items.findLast(it=>it.item_id.endsWith('-face')&&drawerKey(it));
+      if(face)motion.toggleDrawer(drawerKey(face),slide);
+    }
     motion.step(0,true);motion.pose(entries,items);
   }
-  visit(root,{wall:!isBase(model.id), sink});
+  visit(root,{wall,sink,tall:spec.height>1500});
   factory.dispose();
+}
+
+function kitchenCard(model,shelves,sink,filling,visit){
+  const fields={...kitchenFields(model.id),shelves};
+  const open=filling?78:sink?58:model.id.endsWith('vitrine')?0:49;
+  renderCard(kitchenSpec(fields),model.id,visit,{wall:model.id.startsWith('wall-'),sink,open});
 }
 
 export function visitKitchenCards(visit, includeFillings=false) {
@@ -81,9 +110,50 @@ export function visitKitchenCards(visit, includeFillings=false) {
     if (sink) {
       for(const installed of [true,false]) kitchenCard(model,0,installed,true,(root,options)=>
         visit('kitchen-option-images',model.photo+(installed?'-installed':'-empty'),root,options));
-    } else {
+    } else if (['base-swing','base-vitrine','wall-swing','wall-vitrine'].includes(model.id)) {
       for(const count of [0,1,2,3]) kitchenCard(model,count,false,true,(root,options)=>
         visit('kitchen-option-images',model.photo+'-shelves-'+count,root,options));
     }
   }
+}
+
+export function visitStudioCards(visit){
+  const catalogue={items:[],state:{}};
+  const kitchen=id=>standardFields(catalogue,id);
+  const card=(folder,name,spec,options)=>renderCard(spec,name,(root,view)=>visit(folder,name,root,view),options);
+  const moduleCard=(name,spec,options)=>card('module-card-images','studio-'+name,spec,options);
+  const furnitureCard=(name,spec,options)=>card('wardrobe-layout-images','studio-'+name,spec,options);
+  const showInterior=new Set(['base-swing','base-corner','base-sink','wall-swing','wall-corner','tall-storage']);
+  const lowerSpec=kitchenSpec(kitchen('base-drawer-unit'));
+  const lower=buildCarcass(lowerSpec,{idPrefix:'reference'}).items.map(it=>({...it,
+    assistant_carcass:{group_id:'reference',name:'Тумба с двумя шуфлядами',spec:lowerSpec}}));
+
+  for(const {id} of kitchenModels){
+    if(id==='base-basket')continue;
+    moduleCard(id,kitchenSpec(kitchen(id)),{wall:id.startsWith('wall-'),sink:id==='base-sink',
+      open:showInterior.has(id)?(id==='base-sink'?58:42):id==='base-dishwasher'?90:0,
+      slide:id==='tall-cargo' ? .68 : 0});
+  }
+  for(const count of [2,3]){
+    const fields=kitchen('base-drawer-unit');
+    fields.workshop.drawers=count;
+    moduleCard(count===2?'drawers-two':'drawers-three',kitchenSpec(fields));
+  }
+  for(const drawers of [0,1,2])for(const microwave of [false,true]){
+    const fields=kitchen('tall-appliance');
+    Object.assign(fields.workshop,{drawers,microwave});
+    if(drawers===2)fields.workshop.alignment={lower:'reference'};
+    const aligned=alignedPenalFields(fields,lower,footHeight(lowerSpec));
+    moduleCard('penal-'+drawers+'-'+(microwave?'micro':'oven'),kitchenSpec(aligned),
+      {openLower:drawers===0,slide:drawers ? .42 : 0});
+  }
+  const wardrobe=planReadyLayout({width:1000,depth:420,height:2280,thickness:18,sections:1,sectionShelves:[0],
+    clearLayout:true,drawerFixing:'cam_dowel',back:true},{id:'hall'}).fields;
+  wardrobe.front={swing:'pair',offset:90};
+  furnitureCard('wardrobe',wardrobeSpec(wardrobe),{open:48});
+  const dresser=newDresser();
+  setDresserLayout(dresser,['drawers','shelves'],2);
+  furnitureCard('dresser',wardrobeSpec(syncDresser(dresser)));
+  furnitureCard('tv',wardrobeSpec(syncDresser(tvDresser(newDresser()))));
+  for(const [desk] of deskLayouts)furnitureCard('desk-'+desk,deskSpec({...newDesk(),desk}));
 }
