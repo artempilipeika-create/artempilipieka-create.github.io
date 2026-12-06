@@ -299,6 +299,7 @@ def photo_flow(page, projects, project_id):
     viewport=page.viewport_size
     page.set_viewport_size({'width':390,'height':760})
     assert photo.evaluate('d=>d.scrollWidth<=d.clientWidth && d.getBoundingClientRect().right<=innerWidth')
+    expect(button(photo,'Создать черновик')).to_be_in_viewport()
     page.set_viewport_size(viewport)
     field(photo,'Тип изделия').select_option('dresser')
     field(photo,'Название изделия').fill('Комод в прихожую')

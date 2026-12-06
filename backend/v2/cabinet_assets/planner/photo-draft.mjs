@@ -152,9 +152,9 @@ function photoMaterial(bridge,title){
 }
 
 export function photoDraftDialog(ui){
- const dialog=el('dialog');dialog.className='assistant-wizard furniture-choice-dialog photo-draft-dialog';
+ const dialog=el('dialog');dialog.id='planner-photo-dialog';
  dialog.setAttribute('aria-labelledby','photo-draft-title');
- const head=el('header');head.className='assistant-head';const title=el('h2','Сделать по фото');title.id='photo-draft-title';
+ const head=el('div');head.className='assistant-head';const title=el('h2','Сделать по фото');title.id='photo-draft-title';
  const close=el('button','Закрыть');close.type='button';close.onclick=()=>dialog.close();head.append(title,close);
  const form=el('form');form.className='photo-draft-form';
  const controls=el('fieldset');controls.className='photo-draft-controls';
@@ -217,9 +217,11 @@ export function photoDraftDialog(ui){
   label.append(input,preview);slots.append(label);
  }
  controls.append(details,slots,dimensionGroup,materialRow,notesLabel);
- form.append(el('p','Загрузите один или два снимка. Укажите известные параметры, чтобы они сразу попали в черновик.'),
-   controls,el('small','Накладные ручки ставятся сразу. Снимки отправляются на распознавание по кнопке.'),
-   limit,output,submit);
+ const content=el('div');content.className='photo-draft-content';
+ content.append(el('p','Загрузите один или два снимка. Укажите известные параметры, чтобы они сразу попали в черновик.'),
+   controls,el('small','Накладные ручки ставятся сразу. Снимки отправляются на распознавание по кнопке.'));
+ const footer=el('div');footer.className='photo-draft-footer';footer.append(output,submit,limit);
+ form.append(content,footer);
  form.onsubmit=async event=>{
   event.preventDefault();if(submit.disabled)return;
   const requested=Object.fromEntries(dimensions.filter(([,input])=>input.value!=='').map(([key,input])=>[key,input.valueAsNumber]));
@@ -260,6 +262,6 @@ export function photoDraftDialog(ui){
  }
  dialog.addEventListener('close',reset);
  dialog.append(head,form);document.body.append(dialog);
- return {dialog,show(){reset();dialog.showModal();photos.get('exterior').input.focus();},
+ return {dialog,show(){reset();dialog.showModal();content.scrollTop=0;photos.get('exterior').input.focus({preventScroll:true});},
   dispose(){reset();dialog.remove();}};
 }
