@@ -198,6 +198,14 @@ def with_installed_drawer_depths(items):
 
 
 def hardware_for(it):
+    meta = it.get('assistant_carcass') or {}
+    hutch = (meta.get('spec') or {}).get('deskHutch')
+    if hutch and it.get('item_id', '').startswith(prefix := str(meta['group_id']) + ':hutch:'):
+        # Use the same ball-slide and carcass schedules as the separately fitted box.
+        spec = {**hutch, 'thickness':18, 'sections':1, 'backThickness':18,
+                'joints':{'top':'cam_dowel','bottom':'cam_dowel'},
+                'drawerBanks':[{'kind':'external','faces':[{}]}]}
+        it = {**it, 'assistant_carcass':{**meta,'group_id':prefix[:-1],'spec':spec}}
     rows,description=_panel_hardware(it)
     if it.get('kitchenGolaReview'):
         description=' · '.join(filter(None,[description,'Требуется исполнение Gola. Согласовать посадку и длину профиля до изготовления.']))

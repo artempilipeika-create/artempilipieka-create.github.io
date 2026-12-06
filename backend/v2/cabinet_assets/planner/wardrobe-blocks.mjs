@@ -132,10 +132,12 @@ function panelLabel(item,key,g){
 }
 
 function drawerOf(id,group){
- const key=id.slice(group.id.length+1),match=drawerPart.exec(key);
- return match?match[1]+'-'+match[2]:null;
+ const key=id.slice(group.id.length+1),hutch=key.startsWith('hutch:');
+ const match=drawerPart.exec(hutch?key.slice(6):key);
+ return match?(hutch?'hutch:':'')+match[1]+'-'+match[2]:null;
 }
 function drawerName(key,g){
+ if(key.startsWith('hutch:'))return 'Шуфляда над столешницей';
  const [slot,index]=key.split('-').map(Number),section=sectionOf(slot),level=levelOf(slot);
  const name='Шуфляда '+(index+1);
  if(g.slots.size<2)return name;
@@ -188,10 +190,11 @@ export function assignCabinetBlocks(rows,items) {
   const drawer=drawerOf(ids[0],owner);
   const sameDrawer=drawer&&ids.every(id=>drawerOf(id,owner)===drawer);
   const mezzanine=ids.every(id=>id.startsWith(owner.id+':mezz-'));
+  const hutch=ids.every(id=>id.startsWith(owner.id+':hutch:'));
   const related=ids.map(id=>itemsById.get(id));
   if(row.aks_kind==='rail'||row.aks_kind==='concealed'){
    const movingPart=ids.map(id=>drawerOf(id,owner)).find(Boolean);
-   const face=movingPart&&owner.parts.get('drawer-'+movingPart+'-face');
+   const face=movingPart&&owner.parts.get(movingPart.replace(/^(hutch:)?(.*)$/,'$1drawer-$2-face'));
    if(face)related.push(face);
   }
   row.name=board?panelLabel(board,row.blank_item_id.slice(owner.id.length+1),owner):hardwareLabel(row,related);
@@ -201,6 +204,7 @@ export function assignCabinetBlocks(rows,items) {
   }
   row.cabinet_block={id:owner.id,name:owner.name,part_name:row.name};
   if(mezzanine)Object.assign(row.cabinet_block,{module_key:'mezzanine',module_name:'Антресоль'});
+  if(hutch)Object.assign(row.cabinet_block,{module_key:'desk-hutch',module_name:'Надстройка над столешницей'});
   if(sameDrawer)Object.assign(row.cabinet_block,{drawer_key:drawer,drawer_name:drawerName(drawer,owner)});
   grouped++;
  }

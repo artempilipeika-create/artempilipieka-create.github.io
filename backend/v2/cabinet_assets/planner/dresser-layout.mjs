@@ -1,30 +1,38 @@
 import {nicheSlot,sectionSpans,sectionWidths} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
+import {isEdgePull} from './wardrobe-edge-pulls.mjs';
+import handles from './wardrobe-handle-catalogue.json' with {type:'json'};
 
 export const dresserSteps=['Корпус','Секции','Наполнение','Фасады и ручки','Материалы'];
-export const bayNames={drawers:'Шуфляды',shelves:'Полки за дверцей',mixed:'Шуфляды снизу, полки за дверцей',media:'Открытая ниша для техники'};
+export const defaultDresserOverhang=20;
+export const bayNames={drawers:'Шуфляды',shelves:'Полки за дверцей',mixed:'Шуфляды снизу, полки за дверцей',open:'Открытые полки',media:'Открытая ниша для техники'};
 export const dresserPresets=[
  {id:'classic',name:'Три шуфляды',kinds:['drawers']},
  {id:'side',name:'Шуфляды и полки',kinds:['drawers','shelves']},
- {id:'media',name:'Комод с нишей для техники',kinds:['drawers','media','shelves']}
+ {id:'media',name:'Комод с нишей для техники',kinds:['drawers','media','shelves']},
+ {id:'center',name:'Две дверцы и шуфляды по центру',kinds:['shelves','drawers','shelves']},
+ {id:'three',name:'Три дверцы',kinds:['shelves','shelves','shelves']},
+ {id:'four',name:'Четыре дверцы',kinds:['shelves','shelves','shelves','shelves']}
 ];
 export const hasDrawers=b=>['drawers','mixed'].includes(b.kind);
 export const hasDoor=b=>['shelves','mixed'].includes(b.kind);
+export const hasShelves=b=>hasDoor(b)||b.kind==='open';
 export const defaultDresserFoot=()=>({article:'86502',front:80,rear:50});
 export function newBay(kind,count){
  const bay={kind};
  if(hasDrawers(bay))bay.drawers=count??(kind==='mixed'?2:3);
- if(hasDoor(bay))bay.shelves=kind==='mixed'?1:2;
+ if(hasShelves(bay))bay.shelves=kind==='mixed'?1:2;
  return bay;
 }
 export function newDresser(){
  return {width:1000,height:750,depth:450,thickness:18,topFit:'overlay',back:true,elevation:0,feet:defaultDresserFoot(),
-   sections:1,sectionShelves:[0],clearLayout:true,dresser:{installation:'floor',bays:[newBay('drawers')]}};
+   sections:1,sectionShelves:[0],clearLayout:true,dresser:{installation:'floor',topOverhang:defaultDresserOverhang,bays:[newBay('drawers')]}};
 }
 export function setDresserLayout(f,kinds,count){
  if(kinds.length!==f.sections)delete f.dividerPositions;
  f.dresser.bays=kinds.map(kind=>newBay(kind,hasDrawers({kind})?count:undefined));
  f.sections=kinds.length;
+ delete f.drawerBanks;delete f.front;
 }
 export function resizeDresser(f,n){
  if(!Number.isInteger(n)||n<1||n>4)throw Error('Выберите от одной до четырёх секций.');
@@ -43,15 +51,20 @@ export function dresserSwing(bay,section,width,total){
  return width-3>600?'pair':section<total/2?'left':'right';
 }
 export const dresserDoorKey=(section,side)=>'door-section-'+section+'-'+side;
+const edgeHandle=(pull,edge)=>pull?.edge===edge&&(isEdgePull(pull)||handles[pull.article]?.family==='monblan');
 export function dresserLeaves(s,spans,banks){
  if(!s.front)return [];
  return s.dresser.bays.flatMap((bay,i)=>{
    if(!hasDoor(bay))return [];
    const span=spans[i],swing=dresserSwing(bay,i,span.right-span.left,s.sections);
-   const sides=swing==='pair'?['left','right']:[swing],width=(span.right-span.left)/sides.length-3;
+   const sides=swing==='pair'?['left','right']:[swing];
+   const pulls=s.front.handles??{},leftPull=pulls[dresserDoorKey(i,'left')],rightPull=pulls[dresserDoorKey(i,'right')];
+   const gap=sides.length===2&&edgeHandle(leftPull,'right')&&edgeHandle(rightPull,'left')?4:3;
+   const width=(span.right-span.left-3-gap*(sides.length-1))/sides.length;
    const bank=banks[nicheSlot(i,0)],bottom=bank?bank.top+1.5:bay.kind==='mixed'?nicheOpenings(s,i)[0].overlayTop+1.5:1.5;
-   return sides.map((side,j)=>({key:dresserDoorKey(i,side),side,section:i,left:span.left+1.5+j*(width+3),
-     bottom,width,height:s.height-1.5-bottom,faceOffset:18,
+   const roof=s.height-(s.dresser.topOverhang!=null?s.thickness:0);
+   return sides.map((side,j)=>({key:dresserDoorKey(i,side),side,section:i,left:span.left+1.5+j*(width+gap),
+     bottom,width,height:roof-1.5-bottom,faceOffset:18,
      hostKey:side==='left'?(i===0?'left':'divider-'+(i-1)):(i===s.sections-1?'right':'divider-'+i)}));
  });
 }
@@ -83,9 +96,13 @@ function makeBank(f,b,i){
 // Only the production fields derived from a bay are rebuilt. Carcass dimensions,
 // materials, mounting, rear machining and the saved assembly identity stay independent.
 export function syncDresser(f){
- const bays=f.dresser.bays,t=f.thickness;
+ const bays=f.dresser.bays,t=f.thickness,previousFront=f.front,previousBanks=f.drawerBanks;
+ f.dresser.topOverhang??=defaultDresserOverhang;
+ if(!Number.isInteger(f.dresser.topOverhang)||f.dresser.topOverhang<1||f.dresser.topOverhang>200)
+   throw Error('Выступ крыши комода задаётся в целых мм от 1 до 200.');
+ f.topFit='overlay';
  f.sections=bays.length;
- f.sectionShelves=bays.map(b=>(hasDoor(b)?b.shelves:0)+(b.kind==='mixed'||b.kind==='media'&&b.clearHeight!=null?1:0));
+ f.sectionShelves=bays.map(b=>(hasShelves(b)?b.shelves:0)+(b.kind==='mixed'||b.kind==='media'&&b.clearHeight!=null?1:0));
  f.shelfChoices=bays.map((b,i)=>Array.from({length:f.sectionShelves[i]},(_,j)=>
    b.kind==='mixed'&&j===0?(t===18?'board/cam_dowel':'board/95388'):(b.fixing??'board/95388')));
  f.shelfLevels=bays.map((b,i)=>Array.from({length:f.sectionShelves[i]},(_,j)=>{
@@ -98,14 +115,23 @@ export function syncDresser(f){
  const spans=sectionSpans(f),front={swing:'pair',offset:90,autoHinges:true,hinges:{}},banks=Array(f.sections).fill(null);
  delete f.front;delete f.drawerBanks;delete f.drawerFixing;
  bays.forEach((b,i)=>{
-   if(hasDrawers(b))banks[nicheSlot(i,0)]=makeBank(f,b,i);
+   if(hasDrawers(b)){
+     const slot=nicheSlot(i,0),bank=makeBank(f,b,i);
+     bank.faces.forEach((face,j)=>{
+       const saved=previousBanks?.[slot]?.faces[j]?.handle;
+       if(saved)face.handle=saved;
+     });
+     banks[slot]=bank;
+   }
+   delete b.drawerPull;
    if(!hasDoor(b))return;
    const swing=dresserSwing(b,i,spans[i].right-spans[i].left,f.sections);
    for(const side of swing==='pair'?['left','right']:[swing]){
      const key=dresserDoorKey(i,side),outer=side==='left'?i===0:i===f.sections-1;
      front.hinges[key]={article:outer?'112595':'112644'};
-     const pull=handle(b.doorPull,side);if(pull)(front.handles??={})[key]=pull;
+     const pull=previousFront?.handles?.[key]??handle(b.doorPull,side);if(pull)(front.handles??={})[key]=pull;
    }
+   delete b.doorPull;
  });
  if(Object.keys(front.hinges).length)f.front=front;
  if(banks.some(Boolean))f.drawerBanks=Array.from(banks,v=>v??null);

@@ -301,11 +301,14 @@ test('dresser bays retain independent fronts, hinge hosts, fit and native cable 
  a.restore(JSON.parse(JSON.stringify(a.snapshot())));
  const saved=selectedCarcass(a).metadata;assert.equal(saved.group_id,group_id);assert.deepEqual(saved.spec.dresser,f.dresser);
  const b=buildCarcass(saved.spec);
- assert.equal(b.drawerBanks[0].rail.article,'113645');assert.deepEqual(b.drawerBanks[0].faces.map(v=>v.height),[225.5,225.5,140]);
+ assert.equal(b.drawerBanks[0].rail.article,'113645');assert.deepEqual(b.drawerBanks[0].faces.map(v=>v.height),[216.5,216.5,140]);
  assert.deepEqual(b.doors.map(d=>d.key),['door-section-2-left']);assert.deepEqual(b.drawerIssues,[]);
  assert.deepEqual(dresserCableMarks(saved.spec),[{section:1,x:800.5,y:128}]);
  const part=k=>a.items.find(it=>it.item_id===group_id+':'+k);
  assert.equal(part('plinth'),undefined);assert.equal(part('left').elevation_mm,330);
+ const cover=part('top'),front=part('drawer-0-2-face');
+ assert.equal(cover.z+cover.depth/2-front.z-front.depth/2,20);
+ assert.ok(front.elevation_mm+front.height<cover.elevation_mm);
  assert.match(blankNativeItem(part('back'),{name:'ХДФ',thickness:3},a.items).production_note,/800.5 мм, от низа корпуса 128 мм/);
  const hinges=doorHinges(part('door-section-2-left'),a.items);
  assert.equal(hinges.length,2);assert.ok(hinges.every(h=>h.article==='112644'&&h.host_blank_id===group_id+':divider-1'));

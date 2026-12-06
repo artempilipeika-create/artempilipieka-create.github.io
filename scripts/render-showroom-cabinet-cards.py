@@ -126,6 +126,7 @@ def material(definition):
     stock = {
         "front": "bfa488",
         "plinth": "bfa488",
+        "desk-top": "bfa488",
         "body": "ffffff",
         "shelf": "ffffff",
         "drawer": "f5f4f0",
@@ -158,14 +159,14 @@ def material(definition):
     shader.inputs["Base Color"].default_value = linear(code)
     shader.inputs["Roughness"].default_value = definition.get("roughness", 0.6)
     shader.inputs["Metallic"].default_value = definition.get("metalness", 0)
-    if role in ("front", "plinth", "counter"):
+    if role in ("front", "plinth", "desk-top", "counter"):
         # This finish belongs to the illustration only. Both oak surfaces use the same photographed board.
         image = n.new("ShaderNodeTexImage")
         file = "egger-f243-st76.webp" if role == "counter" else "egger-h305-st12.jpg"
         image.image = bpy.data.images.load(str(model_root / "materials" / file), check_existing=True)
         link(n.new("ShaderNodeTexCoord").outputs["UV"], image.inputs["Vector"])
         color = image.outputs["Color"]
-        if role in ("front", "plinth"):
+        if role != "counter":
             oak = n.new("ShaderNodeVectorMath")
             oak.operation = "MULTIPLY"
             oak.inputs[1].default_value = (.81, .72, .62)
@@ -287,7 +288,7 @@ def board_uv(mesh, transform, role):
     x, y, z = (positions[indices] + transform[:3, 3]).T
     u = np.where(axis == 0, z, x)
     v = np.where(axis == 1, z, y)
-    if role == "plinth":
+    if role in ("plinth", "desk-top"):
         u, v = v, u
     if role == "counter":
         uv = np.column_stack((v/.603 + .31, u/1.30 + .47))
@@ -352,7 +353,7 @@ for num, (shot_id, files) in enumerate(groups.items(), 1):
         obj = bpy.data.objects.new(instance["material"]["role"] or "Fitting", mesh)
         scene.collection.objects.link(obj)
         transform = np.array(instance["matrix"]).reshape(4, 4).T
-        if instance["material"]["role"] in ("front", "plinth", "counter"):
+        if instance["material"]["role"] in ("front", "plinth", "desk-top", "counter"):
             obj.data = board_uv(mesh, transform, instance["material"]["role"])
             mapped_meshes.append(obj.data)
         obj.matrix_world = basis @ Matrix(transform)

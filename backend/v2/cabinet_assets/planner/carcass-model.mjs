@@ -19,6 +19,7 @@ import {hingeLoad} from './wardrobe-fronts.mjs';
 import {surroundLayout,surroundParts,surroundPart} from './wardrobe-surround.mjs';
 import {blankItem,validateBlank,edgeMeters} from './blanks-model.mjs';
 import {worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
+import {deskHutchSpec} from './desk-layout.mjs';
 
 // Exact master.u2 catalogue identity: ЛХДФ 3ММ Белый, 2800х2070 мм.
 // Used only when adding new carcasses; saved/manual assignments stay unchanged.
@@ -124,7 +125,7 @@ export function buildCarcass(input={},options={}){
       x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??code,blank_edge_thickness_mm:key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:axis==='front'?2:s.edgeThickness,
       ...(framed?{blank_front_frame:'Z1'}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
-      ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4&&['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key)?options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
+      ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4&&['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
     const error=validateBlank(item,null,mount);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
@@ -147,8 +148,9 @@ export function buildCarcass(input={},options={}){
     add('bottom','Дно','horizontal',s.bottom==='overlay'?W:W-2*t,D-trim-recess,t,0,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
       s.bottom==='inset'?binding(left,right,0,z-left.z):null);
   }
-  const deskExtension=s.desk&&s.deskOverhang!=null?frontProjection(s)+s.deskOverhang:0;
-  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim+deskExtension,t,0,H-t,(trim+deskExtension)/2,
+  const topOverhang=s.desk?s.deskOverhang:s.dresser?.topOverhang;
+  const topExtension=topOverhang!=null?frontProjection(s)+topOverhang:0;
+  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim+topExtension,t,0,H-t,(trim+topExtension)/2,
     edge(s.top==='overlay'?'1111':'1000'),s.top==='inset'?capBinding:null);
   if(s.top==='rails'&&s.kitchenModel!=='base-oven'){
     const frontInset=s.front?.topProfile?27:0,clearDepth=D-trim-frontInset;
@@ -318,6 +320,14 @@ export function buildCarcass(input={},options={}){
   const envelope=surroundLayout(s,{doors:leaves,banks});
   const extras=surroundParts(s,envelope,prefix,options);
   parts.push(...extras);
+  if(s.deskHutch){
+    const hutch=buildCarcass(deskHutchSpec(s),{...options,idPrefix:prefix+':hutch',name:(options.name??s.label)+' · Надстройка',
+      backMaterialId:options.bodyMaterialId});
+    const offset=(s.deskHutch.depth-D)/2;
+    for(const {key,label,item} of hutch.parts)parts.push({key:'hutch:'+key,label:'Надстройка · '+label,
+      item:{...item,elevation_mm:item.elevation_mm+s.elevation+H,z:item.z+offset}});
+    drawerIssues.push(...hutch.drawerIssues);
+  }
   if(s.surround?.upper){
     const panels=parts.map(p=>p.item);
     for(const p of extras.filter(p=>p.key.startsWith('mezz-door-'))){

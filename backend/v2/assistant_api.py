@@ -8,10 +8,12 @@ from uuid import UUID
 import httpx
 from fastapi import HTTPException, APIRouter, Request
 from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
 from .wardrobe_aks import KIT_NAME, kit_bytes
 from pydantic import Field, ValidationError
 from .auth_api import StrictModel
 from .assistant_model import AssistantPlan, CarcassSpec, CarcassDesign, LightingKit, LightSystem
+from .assistant_photo import MAX_BODY, PhotoDraftRequest, photo_draft
 from .wardrobe_lighting_kit import lighting_quote
 from . import catalogue
 from typing import Literal
@@ -110,14 +112,14 @@ def generate(body):
     return plan.model_dump(mode='json')
 
 
-def provider_text(payload):
+def provider_text(payload, *, limit=32000, timeout=16):
     raw = json.dumps(payload, ensure_ascii=False).encode()
-    if len(raw) > 32000:
+    if len(raw) > limit:
         raise ValueError('Сократите описание шкафа.')
     headers = {'Authorization': 'Bearer '+(os.environ.get('MF_AI_API_KEY') or os.environ['MF_IMAGE_API_KEY']),
                'OpenAI-Organization': os.environ['MF_AI_OPENAI_ORGANIZATION'],
                'Content-Type': 'application/json'}
-    with httpx.Client(timeout=16, follow_redirects=False) as client:
+    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
         response = client.post('https://api.openai.com/v1/responses', headers=headers, content=raw)
     if response.status_code in (401, 403):
         raise ValueError('Ключ сервера не получил доступ к ИИ в организации Martin forest. Требуется настройка подключения.')
@@ -236,6 +238,29 @@ def router(settings):
             error(503, 'ASSISTANT_NOT_CONFIGURED')
         try:
             return once(settings.storage_root, owner, body)
+        except ValueError as exc:
+            return {'state': 'failed', 'message': str(exc), 'remaining': remaining(settings.storage_root)}
+
+    @api.post('/photo-draft')
+    async def photo(request: Request):
+        owner = await run_in_threadpool(authorize, settings, request)
+        if not configured():
+            error(503, 'ASSISTANT_NOT_CONFIGURED')
+        raw = bytearray()
+        async for part in request.stream():
+            if len(raw) + len(part) > MAX_BODY:
+                raise HTTPException(413, 'Подготовленные фотографии слишком большие.')
+            raw.extend(part)
+        try:
+            body = PhotoDraftRequest.model_validate_json(raw)
+        except ValidationError:
+            raise HTTPException(422, 'Добавьте одно или два фото в поддерживаемом формате.') from None
+
+        def generate_photo(value):
+            return photo_draft(value, model=MODEL, provider=lambda payload: provider_text(payload, limit=MAX_BODY, timeout=40))
+
+        try:
+            return await run_in_threadpool(once, settings.storage_root, owner, body, generate_photo)
         except ValueError as exc:
             return {'state': 'failed', 'message': str(exc), 'remaining': remaining(settings.storage_root)}
 

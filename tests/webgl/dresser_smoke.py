@@ -1,5 +1,6 @@
 """Build a floor dresser, convert it to a floating media cabinet and check its native parts."""
 import argparse
+import base64
 import json
 from pathlib import Path
 
@@ -44,7 +45,27 @@ def furniture_menu(page, projects, project_id):
     expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible()
     field(form,'Ширина, мм').fill('1400')
     field(form,'Выступ столешницы спереди, мм').fill('35')
-    fitting=form.get_by_role('group',name='Направляющие трёх шуфляд')
+    fitting=form.get_by_role('group',name='Направляющие шуфляд в тумбах')
+    original=page.viewport_size
+    try:
+        for width,height in ((1440,900),(390,844)):
+            page.set_viewport_size({'width':width,'height':height})
+            assert fitting.locator('.drawer-system-grid').evaluate('''async grid => {
+                const cards = [...grid.querySelectorAll('button')];
+                await Promise.all(cards.map(b => {
+                    const img = b.querySelector('img');
+                    img.loading = 'eager';
+                    return img.decode();
+                }));
+                const boxes = cards.map(b => b.getBoundingClientRect());
+                return grid.scrollWidth <= grid.clientWidth+1 && boxes.every((box,i) => {
+                    if ([...cards[i].children].some(child => child.getBoundingClientRect().bottom > box.bottom+1)) return false;
+                    return !boxes.slice(i+1).some(other => box.left < other.right-1 && box.right > other.left+1 &&
+                        box.top < other.bottom-1 && box.bottom > other.top+1);
+                });
+            }'''),width
+    finally:
+        page.set_viewport_size(original)
     guide=fitting.get_by_role('button',name='Blum LEGRABOX pure M',exact=True)
     expect(guide).to_be_enabled()
     guide.click()
@@ -88,7 +109,34 @@ def furniture_menu(page, projects, project_id):
     saved=next(i for i in revised.items if i.item_id==top.item_id)
     assert saved.assistant_carcass.spec.deskOverhang==12
     assert saved.z-saved.depth/2==top.z-top.depth/2
-    print('PASS desk and TV cabinet card photos, LEGRABOX, three assemblies, dowels and cams, projection after editing',flush=True)
+    page.locator('#cabinet-edit').click()
+    button(form,'Шуфляды с двух сторон').click()
+    field(form,'Шуфляда над столешницей').check()
+    expect(field(form,'Ширина, мм')).to_have_value('1600')
+    button(form,'Далее').click()
+    button(form,'Проверить по размерам').click()
+    assert button(form,'Применить изменения').is_visible(),form.locator(':scope > [role="status"]').text_content()
+    button(form,'Применить изменения').click()
+    expect(form).to_be_hidden()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    double=Scene.model_validate(projects.projects[project_id]['scene'])
+    desk=[i for i in double.items if i.assistant_carcass and i.assistant_carcass.spec.desk]
+    root=saved.assistant_carcass.group_id
+    assert all(i.assistant_carcass.group_id==root for i in desk)
+    spec=desk[0].assistant_carcass.spec
+    assert spec.desk=='both' and spec.clear_widths()==[380,768,380]
+    assert sum(i.drawer_kit is not None for i in desk)==6
+    high=next(i for i in desk if i.item_id.endswith(':hutch:drawer-0-0-face'))
+    top=next(i for i in desk if i.item_id==saved.item_id)
+    assert high.elevation_mm>top.elevation_mm+top.height
+    assert top.body_variant_id==high.body_variant_id
+    hardware,_=ledger(projects.projects[project_id]['scene'])
+    assert sum(row['qty'] for row in hardware if row['name'].startswith('Направляющие PRIME by AKS Soft Close 250'))==1
+    with page.expect_download() as downloaded:
+        page.locator('#export-bazis').click()
+    exported=json.loads(Path(downloaded.value.path()).read_text())['items']
+    assert any(row.get('aks_kind')=='rail' and ':hutch:' in row['joined_panel_id'] for row in exported)
+    print('PASS desk and TV cards, guide grid at desktop and mobile, LEGRABOX, cams and dowels, both pedestals, upper drawer and native export',flush=True)
 
 
 def check_preview_layout(page, form):
@@ -155,7 +203,11 @@ def scenario(page, projects, project_id):
     field(form,'От пола до низа корпуса, мм').fill('330')
     field(form,'Задняя стенка').select_option('perimeter')
     button(form,'Выбрать готовое наполнение').click()
-    expect(form.locator('.dresser-presets img[src*="-wall-"]')).to_have_count(6)
+    expect(form.locator('.dresser-presets img[src*="-wall-"]')).to_have_count(12)
+    assert form.locator('.dresser-presets img').evaluate_all('''async imgs => {
+        await Promise.all(imgs.map(img => {img.loading = 'eager'; return img.decode();}));
+        return imgs.every(img => img.naturalWidth > 0);
+    }''')
     expect(form.locator('.wardrobe-figure svg')).to_contain_text('От пола 330 мм')
     button(form,'Комод с нишей для техники').click()
     button(form,'Применить наполнение').click()
@@ -172,9 +224,12 @@ def scenario(page, projects, project_id):
     button(form,'Секция 3').click()
     field(form,'Дверцы секции').select_option('left')
     button(form,'4. Фасады и ручки').click()
-    form.locator('[data-dresser-pull="116550"]').click()
+    form.locator('[data-handle-category="surface"]').click()
+    form.locator('[data-handle-family="ak700"]').click()
     button(form,'Секция 1').click()
-    form.locator('[data-dresser-pull="127170"]').click()
+    form.locator('[data-handle-category="surface"]').click()
+    form.locator('[data-handle-family="ak700"]').click()
+    button(form,'Такая же ручка на всех шуфлядах тумбы').click()
     button(form,'1. Корпус').click()
     field(form,'Глубина корпуса, мм').fill('430')
     expect(form.locator('[data-rail-change]')).to_contain_text('450 → 400 мм')
@@ -183,13 +238,13 @@ def scenario(page, projects, project_id):
     assert final==group and spec['dresser']['installation']=='wall' and spec['backMount']['layout']=='perimeter'
     assert 'feet' not in spec and 'plinth' not in parts and parts['left']['elevation_mm']==330
     assert spec['dresser']['bays'][0]['heights']==[None,None,140]
-    assert [parts[f'drawer-0-{j}-face']['height'] for j in range(3)]==[225.5,225.5,140]
+    assert [parts[f'drawer-0-{j}-face']['height'] for j in range(3)]==[216.5,216.5,140]
     assert [k for k in parts if k.startswith('door-section-')]==['door-section-2-left']
     scene=projects.projects[project_id]['scene']
     Scene.model_validate(scene)
     rows,_=ledger(scene)
     qty={r['article']:r['qty'] for r in rows}
-    assert [qty[a] for a in ('113645','127170','112644','116550')]==[3,3,2,1],qty
+    assert [qty[a] for a in ('113645','112644','116550')]==[3,2,4],qty
     with page.expect_download() as download:
         page.locator('#export-bazis').click()
     rows=json.loads(Path(download.value.path()).read_text())['items']
@@ -213,6 +268,57 @@ def scenario(page, projects, project_id):
     print('PASS reopen saved dresser, select a bay on the drawing, edit and save the same group',flush=True)
 
 
+def photo_flow(page, projects, project_id):
+    page.route('**/api/v2/3d-assistant/status',lambda route:route.fulfill(json={'available':True,'remaining':3}))
+    requests=[]
+
+    def analyze(route):
+        body=route.request.post_data_json
+        requests.append(body)
+        assert all(base64.b64decode(body[key]).startswith(b'\xff\xd8') for key in ('exterior','interior') if key in body)
+        only_inside='exterior' not in body
+        plan={'product':'desk' if only_inside else 'dresser','desk_layout':'both' if only_inside else None,
+              'desk_hutch':only_inside,'door_count':2,'appearance':'Светлый корпус, фасады под дерево.',
+              'sections':[{'shelves':2,'doors':1},{'drawers':3},{'shelves':2,'doors':1}] if not only_inside else []}
+        route.fulfill(json={'state':'ready','remaining':3-len(requests),'plan':plan})
+
+    page.route('**/api/v2/3d-assistant/photo-draft',analyze)
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#planner-assistant').wait_for(state='attached')
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
+    page.locator('#planner-photo-draft').click()
+    photo=page.get_by_role('dialog',name='Сделать по фото')
+    art=ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-dresser.webp'
+    field(photo,'Внешний вид').set_input_files(art)
+    field(photo,'Наполнение').set_input_files(art)
+    button(photo,'Создать черновик').click()
+    form=page.locator('#planner-assistant-dialog')
+    expect(form.get_by_text('Черновик по фото',exact=True)).to_be_visible()
+    assert page.evaluate('()=>MF_PLANNER.adapter.items.length')==0
+    assert set(requests[0])=={'request_id','exterior','interior'}
+    field(form,'Ширина, мм').fill('1240')
+    button(form,'4. Фасады и ручки').click()
+    form.locator('[data-handle-category="inset"]').click()
+    form.locator('[data-handle-family="insetL"]').click()
+    button(form,'Секция 3').click()
+    form.locator('[data-handle-category="gola"]').click()
+    form.locator('[data-handle-family="golaL"]').click()
+    finish(page,form)
+    _,spec,parts=panels(projects,project_id)
+    assert spec['width']==1240 and [b['kind'] for b in spec['dresser']['bays']]==['shelves','drawers','shelves']
+    assert sum(k.startswith('door-section-') for k in parts)==2
+    assert parts['door-section-0-left']['blank_edge_pull']['article']=='67698'
+    assert parts['top']['blank_gola_runs'][0]['article']=='118124'
+    page.locator('#planner-photo-draft').click()
+    field(photo,'Наполнение').set_input_files(art)
+    button(photo,'Создать черновик').click()
+    expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible()
+    expect(field(form,'Шуфляда над столешницей')).to_be_checked()
+    assert set(requests[1])=={'request_id','interior'}
+    button(form,'Закрыть').click()
+    print('PASS photo wizard with two photos and one photo, editable draft and explicit apply',flush=True)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live',action='store_true')
@@ -225,3 +331,4 @@ if __name__=='__main__':
         scenario(page,projects,project_id)
     exercise(args.live,run)
     exercise(args.live,furniture_menu)
+    exercise(args.live,photo_flow)

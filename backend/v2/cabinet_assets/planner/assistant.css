@@ -401,17 +401,41 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .wardrobe-row-diagram .row-allowance{background:repeating-linear-gradient(120deg,#d6ded6 0 2px,#edf1eb 2px 6px)}
 
 .furniture-choice-dialog{width:min(780px,calc(100vw - 24px))}
+.photo-draft-dialog{height:auto;max-height:90dvh;padding:clamp(14px,3vw,26px);border:1px solid #bec9c1;border-radius:16px;background:#fafcf8;color:#173c31}
+.photo-draft-dialog::backdrop{background:#102a2266}
+.photo-draft-dialog .assistant-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.photo-draft-dialog h2{margin:0;font-size:22px}
+.photo-draft-form{display:grid;gap:12px;margin-top:8px}
+.photo-draft-form :is(p,small){margin:0}
+.photo-draft-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
+.photo-draft-slots label{display:grid;min-width:0;align-content:start;gap:10px;padding:12px;border:1px solid #bec9c1;border-radius:9px;font-weight:650;background:#fff}
+.photo-draft-slots input{width:100%;font:inherit;font-weight:400}
+.photo-draft-slots img{display:block;width:100%;height:140px;border-radius:5px;object-fit:contain;background:#f4f4ef}
+.photo-draft-slots img[hidden],.photo-draft-form [role=status]:empty{display:none}
+.photo-draft-form button{justify-self:start;padding:9px 13px;border:1px solid #236144;border-radius:8px;background:#236144;color:white;font:inherit}
+.photo-draft-form button:disabled{opacity:.55}
+.photo-draft-note{padding:10px 12px;border:1px solid #aebfb3;border-radius:8px;background:#eef5f1}
 .furniture-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;padding:12px}
 .furniture-choice-grid button{display:grid;align-content:start;gap:8px;overflow:hidden;padding:7px;text-align:left;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:8px}
 .furniture-choice-grid button[aria-pressed=true]{border:2px solid #1e6c6b}
 .furniture-choice-grid canvas,.furniture-choice-grid img,.wardrobe-figure canvas{display:block;width:100%;height:auto;border-radius:5px}
 .furniture-choice-grid img{aspect-ratio:1;object-fit:contain}
-.drawer-system-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
-.drawer-system-grid button{display:grid;align-content:start;gap:4px;padding:8px;text-align:left;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:8px}
-.drawer-system-grid button[aria-pressed=true]{border-color:#1e6c6b;box-shadow:inset 0 0 0 1px #1e6c6b;background:#eef5f1}
-.drawer-system-grid button img{width:100%;height:72px;object-fit:contain}
+.drawer-system-cards{min-inline-size:0;margin-inline:0}
+.drawer-system-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr));gap:10px;margin-block:10px}
+#planner-assistant-dialog .drawer-system-grid button,.drawer-system-grid button{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:5px;width:100%;min-width:0;height:auto;margin:0;padding:10px;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.28;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:8px}
+#planner-assistant-dialog .drawer-system-grid button[aria-pressed=true],.drawer-system-grid button[aria-pressed=true]{border-color:#1e6c6b;box-shadow:inset 0 0 0 1px #1e6c6b;background:#eef5f1}
+.drawer-system-grid button img{width:100%;height:76px;object-fit:contain}
 .drawer-system-grid button[data-unavailable=true]{opacity:.75}
+.drawer-system-grid button:focus-visible{outline:2px solid #1e6c6b;outline-offset:2px}
 [data-drawer-fit]{line-height:1.28}
-#planner-assistant-dialog[data-desk] .assistant-visuals{position:static;grid-template-columns:1fr}
+#planner-assistant-dialog[data-desk] .assistant-visuals{grid-template-columns:minmax(0,1fr)}
+#planner-assistant-dialog .desk-layout-cards{grid-template-columns:repeat(2,minmax(0,1fr));padding:0}
+#planner-assistant-dialog .desk-layout-cards button{width:100%;margin:0;min-width:0;white-space:normal}
+#planner-assistant-dialog .desk-layout-cards img,#planner-assistant-dialog .desk-layout-cards canvas{height:clamp(100px,10vw,150px);object-fit:contain}
+#planner-assistant-dialog .desk-hutch input[type=checkbox]{width:auto;margin:0}
+.desk-hutch-dimensions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-top:12px}
+.desk-handle-settings{padding:10px;border:1px solid #bec9c1;border-radius:8px}
+.desk-handle-settings summary{cursor:pointer;font-weight:650}
+.desk-handle-settings .wardrobe-door-editor{min-width:0}
 #planner-assistant-dialog[data-desk] .wardrobe-figure canvas{height:100%;object-fit:contain;pointer-events:none}
 #planner-assistant-dialog[data-desk] .assistant-visuals:has(.wardrobe-live:not([hidden])) .assistant-drawing{display:none}

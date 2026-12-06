@@ -14,7 +14,7 @@ import {buildApplianceFront,trimApplianceBody} from '../backend/v2/cabinet_asset
 import {standardFields} from '../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {alignedPenalFields} from '../backend/v2/cabinet_assets/planner/penal-fronts.mjs';
 import {deskLayouts,deskSpec,newDesk} from '../backend/v2/cabinet_assets/planner/desk-layout.mjs';
-import {newDresser,setDresserLayout,syncDresser} from '../backend/v2/cabinet_assets/planner/dresser-layout.mjs';
+import {dresserPresets,newDresser,setDresserLayout,syncDresser} from '../backend/v2/cabinet_assets/planner/dresser-layout.mjs';
 import {tvDresser} from '../backend/v2/cabinet_assets/planner/furniture-picker.mjs';
 import {wardrobeSpec} from '../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {planReadyLayout} from '../backend/v2/cabinet_assets/planner/wardrobe-ready-layouts.mjs';
@@ -71,7 +71,7 @@ function renderCard(spec,id,visit,{wall=false,sink=false,open=0,slide=0,openLowe
       if(mesh.userData.role==='body')mesh.userData.artRole='plinth';
     });
     if(spec.desk&&it.item_id===id+':top')part.traverse(mesh=>{
-      if(mesh.userData.role==='body')mesh.userData.artRole='counter';
+      if(mesh.userData.role==='body')mesh.userData.artRole='desk-top';
     });
     if (it.item_id.includes('shelf')) part.traverse(mesh=>{
       if(mesh.userData.role==='glass')mesh.userData.artRole='glassShelf';
@@ -155,5 +155,14 @@ export function visitStudioCards(visit){
   setDresserLayout(dresser,['drawers','shelves'],2);
   furnitureCard('dresser',wardrobeSpec(syncDresser(dresser)));
   furnitureCard('tv',wardrobeSpec(syncDresser(tvDresser(newDresser()))));
-  for(const [desk] of deskLayouts)furnitureCard('desk-'+desk,deskSpec({...newDesk(),desk}));
+  for(const [desk] of deskLayouts)furnitureCard('desk-'+desk,deskSpec(newDesk(desk)));
+  for(const {id,kinds} of dresserPresets)for(const wall of [false,true]){
+    const fields=newDresser();
+    setDresserLayout(fields,kinds);
+    if(wall){fields.dresser.installation='wall';fields.elevation=300;delete fields.feet;}
+    const spec=wardrobeSpec(syncDresser(fields));
+    const name='dresser-'+id+(wall?'-wall':'');
+    for(const open of [false,true])furnitureCard(name+'-'+(open?'open':'closed'),spec,
+      {wall,open:open?52:0,slide:open ? .44 : 0});
+  }
 }

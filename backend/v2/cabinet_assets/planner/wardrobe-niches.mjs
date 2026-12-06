@@ -22,7 +22,7 @@ export function nicheOpenings(spec,section){
   return [...levels,ceiling].map((top,i)=>({
     bottom:i?levels[i-1]+thick[i-1]:openingBase(spec,section),top,
     overlayBottom:i?Math.round(levels[i-1]+thick[i-1]/2):Math.max(0,openingBase(spec,section)-spec.thickness),
-    overlayTop:i<count?Math.round(top+thick[i]/2):spec.height
+    overlayTop:i<count?Math.round(top+thick[i]/2):spec.dresser?.topOverhang!=null?ceiling:spec.height
   }));
 }
 

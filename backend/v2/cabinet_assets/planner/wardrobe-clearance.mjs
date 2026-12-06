@@ -9,8 +9,13 @@ import {drawerKit} from './workshop-drawer-kits.mjs';
 
 const rad=Math.PI/180,zero=[0,0,0],epsilon=.00001;
 export const maxOpening=105; // PRIME by AKS 112595, manufacturer opening angle.
-export const slidingKey=item=>item?.item_id?.endsWith(':tall-cargo-face')?'cargo':
- item?.item_id?.match(/:drawer-(\d+-\d+)-(?:face|front|rear|bottom|side-left|side-right)$/)?.[1]??null;
+export function slidingKey(item){
+ const id=item?.item_id??'';
+ if(id.endsWith(':tall-cargo-face'))return 'cargo';
+ const drawer=/(?::(hutch))?:drawer-(\d+-\d+)-(?:face|front|rear|bottom|side-left|side-right)$/.exec(id);
+ if(!drawer)return null;
+ return drawer[1]?'hutch':drawer[2];
+}
 export const leafKey=it=>it?.assistant_carcass?it.item_id.slice(it.assistant_carcass.group_id.length+1):'';
 
 const mezzSide=it=>/^mezz-door-(left|right)$/.exec(leafKey(it))?.[1];
@@ -186,7 +191,8 @@ function shapes(it,angle=0,slide=0,group){
  const pose=door?hingePose(it,angle):{a:0,dx:0,dz:0};
  const origin=point([pose.dx,pose.dy??0,pose.dz+slide],Math.cos(base),Math.sin(base),[it.x,it.elevation_mm??0,it.z]);
  const drawer=slidingKey(it);
- const name=door?viewingDoorLabel(it):drawer?'Шуфляда '+(Number(drawer.split('-')[1])+1):it.name||'Соседний корпус';
+ const name=door?viewingDoorLabel(it):drawer==='hutch'?'Шуфляда над столешницей':
+  drawer&&drawer!=='cargo'?'Шуфляда '+(Number(drawer.split('-')[1])+1):it.name||'Соседний корпус';
  const local=it.blank_axis==='front'?fronts(group):[];
  const stock={lo:[-it.width/2,0,-it.depth/2],hi:[it.width/2,it.height,it.depth/2]};
  return (local.length&&local.some(p=>!p.vertices)?local:[stock,...local]).map(part=>placed(part.label||name,part,base+pose.a,origin,pose.pitch));
@@ -211,6 +217,7 @@ export function drawerStroke(items,id,key){
   const cargo=items.find(it=>it.item_id===id+':tall-cargo-face');
   return cargo?Math.min(500,cargo.assistant_carcass.spec.depth-30):0;
  }
+ if(key==='hutch')return items.find(it=>it.item_id===id+':hutch:drawer-0-0-side-left')?.depth??0;
  const floor=items.find(it=>it.item_id===id+':drawer-'+key+'-bottom');
  if(floor?.drawer_kit){
   const {system,depth,height}=floor.drawer_kit;

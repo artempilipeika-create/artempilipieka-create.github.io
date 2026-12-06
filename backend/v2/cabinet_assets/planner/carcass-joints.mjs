@@ -239,7 +239,9 @@ export function cornerPanelJoints(panel,find,requireSides=true){
     return null;
 }
 
+import {deskHutchComponent} from './desk-layout.mjs';
 export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
+  items=items.map(deskHutchComponent);
   const byId=new Map(items.map(it=>[it.item_id,it])),out=[];
   for (const panel of items) {
     const meta=panel.assistant_carcass;

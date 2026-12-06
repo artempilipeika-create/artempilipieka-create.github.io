@@ -554,7 +554,7 @@ class KitchenMaterials(StrictModel):
 
 
 class DresserBay(StrictModel):
-    kind: Literal['drawers','shelves','mixed','media']
+    kind: Literal['drawers','shelves','mixed','open','media']
     drawers: int | None = Field(default=None,ge=1,le=24,strict=True,exclude_if=lambda v:v is None)
     shelves: int | None = Field(default=None,ge=0,le=10,strict=True,exclude_if=lambda v:v is None)
     swing: Literal['auto','left','right','pair'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -572,6 +572,13 @@ class DresserBay(StrictModel):
 class DresserLayout(StrictModel):
     installation: Literal['floor','wall']
     bays: list[DresserBay] = Field(min_length=1,max_length=4)
+    topOverhang: int | None = Field(default=None,ge=1,le=200,strict=True,exclude_if=lambda v:v is None)
+
+
+class DeskHutch(StrictModel):
+    width: int = Field(ge=300,le=800,strict=True)
+    height: int = Field(ge=200,le=400,strict=True)
+    depth: int = Field(ge=280,le=450,strict=True)
 
 
 WORKSHOP_KITCHEN = {'base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'}
@@ -613,8 +620,9 @@ class KitchenWorktop(StrictModel):
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
 class CarcassDesign(CarcassSpec):
-    desk: Literal['straight','left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    desk: Literal['straight','left','right','both'] | None = Field(default=None,exclude_if=lambda v:v is None)
     deskOverhang: int | None = Field(default=None, ge=0, le=200, strict=True, exclude_if=lambda v:v is None)
+    deskHutch: DeskHutch | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWorktop: KitchenWorktop | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -639,7 +647,8 @@ class CarcassDesign(CarcassSpec):
     @property
     def assembly_top(self):
         a=self.surround
-        return self.body_floor+self.height+(a.upper.height if a and a.upper else 0)+(a.cap.height if a and a.cap else 0)
+        return (self.body_floor+self.height+(a.upper.height if a and a.upper else 0)
+                +(a.cap.height if a and a.cap else 0)+(self.deskHutch.height if self.deskHutch else 0))
 
     def cap_overlaps_side(self,side):
         cap=self.surround.cap
@@ -799,7 +808,8 @@ class CarcassDesign(CarcassSpec):
         if inside:
             return list(zip([base,*[y+h for y,h in zip(ys,sizes)]],[*ys,ceiling]))
         centres=[nearest(y+h/2) for y,h in zip(ys,sizes)]
-        return list(zip([max(0,base-t),*centres],[*centres,self.height]))
+        ceiling=self.height-t if self.dresser and self.dresser.topOverhang is not None else self.height
+        return list(zip([max(0,base-t),*centres],[*centres,ceiling]))
 
     def facade_anchor(self):
         d=self.front.division
@@ -922,7 +932,8 @@ class CarcassDesign(CarcassSpec):
         if not self.kitchenModel and self.recipe not in ('shelves','divided'):raise ValueError('Фасады задаются для шкафа.')
         def torc(key,edge):
             h=handles.get(key)
-            return h and h.edge==edge and DOOR_HARDWARE.get(h.article,{}).get('family')=='monblan'
+            return h and h.edge==edge and (DOOR_HARDWARE.get(h.article,{}).get('family')=='monblan'
+                                          or self.dresser and isinstance(h,InsetEdgeGrip))
         middle=self.width/2
         if f.hinges or self.sections==2 and (d or any(not z[2] for z in zones)):middle=self.door_seam()
         def band(row,mode,a,b,low,high):
@@ -967,6 +978,7 @@ class CarcassDesign(CarcassSpec):
         if self.dresser:
             leaves=[]
             left=0
+            roof=self.height-1.5-(self.thickness if self.dresser.topOverhang is not None else 0)
             for i,(bay,width) in enumerate(zip(self.dresser.bays,self.clear_widths())):
                 end=left+width+self.thickness*(1+.5*(i==0)+.5*(i==self.sections-1))
                 if bay.kind in ('shelves','mixed'):
@@ -974,9 +986,11 @@ class CarcassDesign(CarcassSpec):
                     if swing in (None,'auto'):
                         swing='pair' if end-left-3>600 else 'left' if i<self.sections/2 else 'right'
                     sides=('left','right') if swing=='pair' else (swing,)
-                    step=(end-left)/len(sides)
+                    gap=4 if swing=='pair' and torc(f'door-section-{i}-left','right') and torc(f'door-section-{i}-right','left') else 3
+                    leaf_width=(end-left-3-gap*(len(sides)-1))/len(sides)
                     for j,side in enumerate(sides):
-                        leaves.append([f'door-section-{i}-{side}',left+j*step+1.5,left+(j+1)*step-1.5,1.5,roof])
+                        start=left+j*(leaf_width+gap)+1.5
+                        leaves.append([f'door-section-{i}-{side}',start,start+leaf_width,1.5,roof])
                 left=end
         configured=f.hinges or {}
         for key in self.doorFittings or {}:
@@ -1125,10 +1139,20 @@ class CarcassDesign(CarcassSpec):
 
     @model_validator(mode='after')
     def section_layout(self):
+        if self.deskHutch and (not self.desk or self.deskHutch.width>self.width or self.deskHutch.depth>self.depth-140):
+            raise ValueError('Надстройка должна помещаться на столешнице и оставлять 140 мм рабочего места перед собой.')
+        if self.desk=='both':
+            widths=self.clear_widths()
+            banks=self.drawerBanks or []
+            if (len(widths)!=3 or widths[0]!=380 or widths[2]!=380 or widths[1]<600 or len(banks)!=3 or banks[1]
+                    or any(not bank or bank.kind!='external' or len(bank.faces)!=3 for bank in (banks[0],banks[2]))):
+                raise ValueError('Для двух тумб нужен проём не менее 600 мм и по три шуфляды с каждой стороны.')
         if self.dresser:
             bays=self.dresser.bays
             if self.kitchenModel or self.sections!=len(bays) or self.rods or self.fittings or self.doorFittings or self.nicheSplits or self.surround:
                 raise ValueError('Проверьте секции и наполнение комода.')
+            if self.dresser.topOverhang is not None and self.topFit!='overlay':
+                raise ValueError('Крышка комода с выступом накладывается на корпус.')
             if (self.dresser.installation=='wall' and self.feet) or (self.dresser.installation=='floor' and self.elevation):
                 raise ValueError('Проверьте опоры и высоту установки комода.')
             for i,bay in enumerate(bays):

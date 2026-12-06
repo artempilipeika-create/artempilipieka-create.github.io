@@ -30,7 +30,7 @@
       (user.roles?.some(r=>r==='manager'||r==='admin')||(user.roles?.includes('client')&&user.email_verified))),
     productionTools:()=>globalThis.MF_CONSTRUCTOR_ACCESS?.canUseProductionTools(user)||false,
     projectMeta:()=>project?copy({project_id:project.project_id,version:project.version,updated_at:project.updated_at}):null,
-    request:(path,method,body)=>api(path,method,body,{}, {timeoutMs:20000}),
+    request:(path,method,body,{timeoutMs=20000}={})=>api(path,method,body,{}, {timeoutMs}),
     saveSnapshot:(snapshot,meta,request_id)=>api('/3d-projects'+(meta?'/'+meta.project_id:''),meta?'PATCH':'POST',
       {name:snapshot.name.trim()||'3D-проект',scene:snapshot.scene,request_id,...(meta?{version:meta.version}:{})},{},{timeoutMs:20000}),
     acknowledge:row=>{

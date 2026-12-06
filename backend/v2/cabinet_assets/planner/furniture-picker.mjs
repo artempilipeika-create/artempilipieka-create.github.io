@@ -8,18 +8,16 @@ function button(text,run){
 const picture=(file,fallback)=>globalThis.MF_CHOICE_CARDS.studioCard(file,'wardrobe-layout-images',
  '/account/planner/wardrobe-layout-images/'+fallback+'.webp');
 
-export function deskPicture(layout){
+export function deskPicture(layout,hutch=false){
  const canvas=el('canvas');canvas.width=260;canvas.height=146;canvas.setAttribute('aria-hidden','true');
  const c=canvas.getContext('2d');c.fillStyle='#eeeae2';c.fillRect(0,0,260,146);
  c.fillStyle='#a07850';c.fillRect(26,35,208,10);
- c.fillStyle='#c19a71';c.fillRect(33,45,11,69);c.fillRect(216,45,11,69);
- c.fillStyle='#a07850';c.fillRect(44,45,172,12);
- if(layout!=='straight'){
-  const left=layout==='left'?44:160;
-  c.fillStyle='#b88f64';c.fillRect(left,45,56,69);
+ c.fillStyle='#f9f8f3';c.fillRect(33,45,11,69);c.fillRect(216,45,11,69);c.fillRect(44,45,172,12);
+ if(hutch){c.fillRect(93,12,74,23);c.fillStyle='#a07850';c.fillRect(96,16,68,17);}
+ for(const left of layout==='both'?[44,160]:layout==='left'?[44]:layout==='right'?[160]:[]){
+  c.fillStyle='#f9f8f3';c.fillRect(left,45,56,69);
   for(let n=0;n<3;n++){
-   c.fillStyle='#ddbd94';c.fillRect(left+2,46+n*21,52,19);
-   c.fillStyle='#4b4338';c.fillRect(left+21,52+n*21,14,2);
+   c.fillStyle='#a07850';c.fillRect(left+2,46+n*21,52,19);
   }
  }
  return canvas;

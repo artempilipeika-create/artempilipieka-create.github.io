@@ -10,6 +10,7 @@ import {doorSide} from './wardrobe-door-layout.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {spacerCuts,frontAtHinge} from './wardrobe-drawers.mjs';
 import {drawerKit} from './workshop-drawer-kits.mjs';
+import {deskHutchComponent} from './desk-layout.mjs';
 
 const close=(a,b)=>Math.abs(a-b)<.01;
 function hostHinges(group,host,items){
@@ -213,6 +214,7 @@ function concealedDrawer(bank,parts,hosts,at,add,joint){
 }
 
 export function wardrobeHardware(items){
+ items=items.map(deskHutchComponent);
  const groups=new Map(),out=[];
  for(const i of items){
   const g=i.assistant_carcass;

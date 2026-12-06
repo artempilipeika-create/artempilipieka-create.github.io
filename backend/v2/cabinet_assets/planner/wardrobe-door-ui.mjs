@@ -213,17 +213,24 @@ export function doorControls(ui){
   for(const key of Object.keys(ui.fields.doorFittings))if(!valid.has(key))delete ui.fields.doorFittings[key];
   if(!Object.keys(ui.fields.doorFittings).length)delete ui.fields.doorFittings;
  }
- const spec=formSpec(ui);
- let raw=[],rawBanks=[],choices=[];
+ facadeHandleControls(ui);
+}
+export function facadeHandleControls(ui,section=null,box=ui.form){
+ const f=ui.fields.front,d=f?.division;
+ let raw=[],rawBanks=[],choices=[],spec;
  try{
+  spec=ui.isDesk?ui.deskPreviewSpec:formSpec(ui);
+  if(!spec)return;
   // Use uncut rectangles for picking an edge even while a previous choice is invalid.
   if(spec.drawerBanks?.some(b=>b?.layout))spec.drawerBanks=fitNicheBanks(spec,spec.drawerBanks);
   rawBanks=drawerSections(spec,sectionWidths(spec));
   const leaves=baseWardrobeDoors(spec,rawBanks);
   raw=[...leaves,...drawerFacades(spec,rawBanks)];
-  if(f)cleanHandles(f,leaves);
-  choices=raw;
+  if(f&&!ui.isDresser)cleanHandles(f,leaves);
+  choices=section==null?raw:raw.filter(row=>row.section===section||
+    row.slot!=null&&rawBanks[row.slot]?.section===section);
   }catch{
+  if(ui.isDesk||ui.isDresser)return;
   choices=[...activeLeafKeys(f).map(key=>({key,side:nominalSide(key),left:0,bottom:0,width:spec.width,height:spec.height})),...drawerFacades(spec,ui.previewBuilt?.drawerBanks??[])];
  }
  const leaf=choices.find(p=>p.key===ui.selectedDoor)||choices.find(p=>p.side===ui.selectedDoor)||choices[0];
@@ -237,7 +244,7 @@ export function doorControls(ui){
   inside.setAttribute('aria-pressed',String(!!ui.inspectInternalFronts));panel.append(inside);
  }
  const drawer=leaf.slot==null?null:ui.fields.drawerBanks[leaf.slot].faces[leaf.index];
- if(!drawer){
+ if(!drawer&&!ui.isDresser){
   const clearHandle=key=>{
    if(f.topProfile||f.division?.gola)localizeProfiles(f,choices,key);
    for(const field of ['handles','edgeProfiles'])if(f[field]){delete f[field][key];if(!Object.keys(f[field]).length)delete f[field];}
@@ -366,6 +373,15 @@ export function doorControls(ui){
     if(h.from!=='center')num(ui,panel,'До торца ручки, мм',h.offset??0,v=>{h.offset=v;});
    }
   }
+  if(drawer&&(ui.isDesk||ui.isDresser)&&own&&!isFacadeProfile(h)&&rawBanks[leaf.slot]?.faces.length>1){
+   panel.append(btn('Такая же ручка на всех шуфлядах тумбы',()=>{
+    try{
+     if(!isEdgePull(h))for(const face of raw.filter(row=>row.slot===leaf.slot))handlePlacement(face,h);
+     for(const face of ui.fields.drawerBanks[leaf.slot].faces)face.handle={...h};
+     ui.changed(true);
+    }catch(error){ui.output.textContent=error.message;}
+   }));
+  }
   const p=photosByArticle[h.article],source=el('a','АКС · арт. '+h.article);
   source.href=p.source_url;source.target='_blank';source.rel='noopener noreferrer';source.className='wardrobe-handle-source';panel.append(source);
   const pair=!drawer&&own&&raw.find(q=>q.slot==null&&q.side!==leaf.side&&q.key.replace(/(left|right)$/,'')===leaf.key.replace(/(left|right)$/,''));
@@ -380,7 +396,7 @@ export function doorControls(ui){
    mirror.dataset.handleMirror='';panel.append(mirror);
   }
  }
- if(!drawer&&!d&&f?.swing==='pair')panel.append(btn('Разделить выбранную дверь по полке',()=>{if(startDivision(ui,nominalSide(leaf.key),nominalSide(leaf.key),nominalSide(leaf.key)))ui.changed(true);}));
+ if(!drawer&&!ui.isDresser&&!d&&f?.swing==='pair')panel.append(btn('Разделить выбранную дверь по полке',()=>{if(startDivision(ui,nominalSide(leaf.key),nominalSide(leaf.key),nominalSide(leaf.key)))ui.changed(true);}));
 }
 // Dragging writes the same edge offsets used by the numeric controls and the native export.
 export function wireHandleDrag(ui){

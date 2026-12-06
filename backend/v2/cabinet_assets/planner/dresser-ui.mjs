@@ -1,13 +1,13 @@
-import {newBay,bayNames,hasDoor,hasDrawers,dresserSteps,dresserPresets,dresserCableMarks,defaultDresserFoot,setDresserLayout,resizeDresser,setDresserWidth,syncDresser} from './dresser-layout.mjs';
+import {newBay,bayNames,hasDoor,hasDrawers,hasShelves,dresserSteps,dresserPresets,dresserCableMarks,defaultDresserFoot,defaultDresserOverhang,setDresserLayout,resizeDresser,setDresserWidth,syncDresser} from './dresser-layout.mjs';
 import {nicheSlot,sectionWidths} from './wardrobe-layout.mjs';
-import {sectionSpans,doorHardware} from './wardrobe-door-layout.mjs';
+import {sectionSpans} from './wardrobe-door-layout.mjs';
+import {facadeHandleControls} from './wardrobe-door-ui.mjs';
 import {defaultBackMount} from './panel-machining.mjs';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {footHeight,plinthPanel} from './plinth-options.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {showroomSnapshot} from './questionnaire-showroom.mjs';
-import photos from './door-photos/sources.json' with {type:'json'};
 
 export {dresserSteps};
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -106,7 +106,7 @@ export function drawDresser(ui,preview){
  catch{ui.livePreview?.release();}
 }
 function dresserImage(id,installation,open){
- return '/account/planner/wardrobe-layout-images/dresser-'+id+(installation==='wall'?'-wall':'')+'-'+(open?'open':'closed')+'.webp?v=studio-pearl-1';
+ return '/account/planner/wardrobe-layout-images/studio-dresser-'+id+(installation==='wall'?'-wall':'')+'-'+(open?'open':'closed')+'.webp';
 }
 function previewLayout(ui,host,kinds,count){
  const fields=structuredClone(ui.fields);setDresserLayout(fields,kinds,count);
@@ -183,7 +183,10 @@ function body(ui){
    f.thickness=Number(v);if(f.thickness!==18)for(const b of f.dresser.bays)b.fixing='board/95388';
    ui.serial.body++;ui.materials.body=null;ui.materialChanged.body=true;
  });
- for(const [key,label] of [['topFit','Крышка'],['bottomFit','Дно']])options(ui,shell,label,[['inset','Между боковинами'],['overlay','Накладная панель']],f[key]??'inset',v=>{if(v==='inset')delete f[key];else f[key]=v;});
+ number(shell,'Выступ крышки от фасадов, мм',f.dresser.topOverhang??defaultDresserOverhang,1,200,v=>{
+   f.dresser.topOverhang=v;ui.changed(true);
+ });
+ options(ui,shell,'Дно',[['inset','Между боковинами'],['overlay','Накладная панель']],f.bottomFit??'inset',v=>{if(v==='inset')delete f.bottomFit;else f.bottomFit=v;});
  const back=f.backMount?.layout;
  options(ui,shell,'Задняя стенка',[['overlay','Накладная ХДФ'],['sides','В пазах боковин'],['perimeter','В пазу по кругу'],['rabbet','В четверти']],
    f.backMount?(f.backMount.kind==='groove'?back:'rabbet'):'overlay',v=>{if(v==='overlay')delete f.backMount;else f.backMount=defaultBackMount(v==='rabbet'?'both':v);});
@@ -235,8 +238,8 @@ function interior(ui){
    },{optional:true});
    box.append(custom);rails(ui,box,b);
  }
- if(hasDoor(b)){
-   options(ui,box,'Количество полок за дверцей',list(0,b.kind==='mixed'?9:10),b.shelves,v=>{b.shelves=Number(v);if(b.shelfGaps)b.shelfGaps=b.shelfGaps.slice(0,b.shelves);});
+ if(hasShelves(b)){
+   options(ui,box,hasDoor(b)?'Количество полок за дверцей':'Количество открытых полок',list(0,b.kind==='mixed'?9:10),b.shelves,v=>{b.shelves=Number(v);if(b.shelfGaps)b.shelfGaps=b.shelfGaps.slice(0,b.shelves);});
    if(b.shelves)options(ui,box,'Крепление полок',f.thickness===18?[['board/95388','Полкодержатели'],['board/cam_dowel','Эксцентрик со шкантом'],['board/confirmat','Конфирмат']]:[['board/95388','Полкодержатели']],b.fixing??'board/95388',v=>{b.fixing=v;});
    if(b.shelves){
      const levels=el('details');levels.open=Boolean(b.shelfGaps?.some(v=>v!=null));levels.append(el('summary','Расстояния между полками'));
@@ -246,29 +249,18 @@ function interior(ui){
      },{optional:true});
      box.append(levels);
    }
-   swing(ui,box,b);
+   if(hasDoor(b))swing(ui,box,b);
  }
  if(b.kind==='mixed'||b.kind==='media')number(box,b.kind==='mixed'?'Высота нижней ниши для шуфляд, мм':'Высота открытой ниши в свету, мм',b.clearHeight,60,2900,v=>{
    if(v==null)delete b.clearHeight;else b.clearHeight=v;ui.changed(true);
  },{optional:true});
  if(b.kind==='media')options(ui,box,'Вывод кабелей в задней стенке',[['none','Без вывода'],['left','Слева'],['center','По центру'],['right','Справа']],b.cable??'none',v=>{if(v==='none')delete b.cable;else b.cable=v;});
 }
-const pictured=Object.fromEntries(Object.values(photos).map(p=>[p.pictured_article,p]));
-const stockPulls=['127170','116550','89080'];
-function pulls(ui,p,b,key,title){
- const g=group(p,title),cards=el('div');cards.className='dresser-cards';
- const none=button('Без отдельной ручки',()=>{delete b[key];ui.changed(true);});none.setAttribute('aria-pressed',String(!b[key]));cards.append(none);
- for(const art of stockPulls){
-   const photo=pictured[art],product=doorHardware[art];if(!photo||!product)continue;
-   const c=button('',()=>{b[key]=art;ui.changed(true);});c.dataset.dresserPull=art;
-   c.setAttribute('aria-pressed',String(b[key]===art));const img=el('img');img.alt='';img.src='/account/planner/door-photos/'+photo.file;
-   c.append(img,el('strong',photo.model+' · '+product.pitch+' мм'),el('small',photo.finish+' · AKS '+art));cards.append(c);
- }g.append(cards);
-}
 function fronts(ui){
  const b=ui.fields.dresser.bays[ui.activeSection];ui.sectionTabs();
- if(hasDoor(b)){swing(ui,ui.form,b);pulls(ui,ui.form,b,'doorPull','Ручки дверец');}
- if(hasDrawers(b))pulls(ui,ui.form,b,'drawerPull','Ручки шуфляд');
+ if(hasDoor(b))swing(ui,ui.form,b);
+ if(hasDoor(b)||hasDrawers(b))facadeHandleControls(ui,ui.activeSection);
+ if(b.kind==='open')ui.form.append(el('p','Полки в этой секции открыты.'));
  if(b.kind==='media')ui.form.append(el('p','Секция открыта для техники.'));
 }
 export function dresserControls(ui){

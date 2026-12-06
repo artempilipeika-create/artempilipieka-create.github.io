@@ -88,7 +88,7 @@ export function planFacadeProfiles(s,doors,drawerRows,banks,bays,legacy){
     const b=banks[r.slot],opening=nicheOpenings(s,b.section)[levelOf(b.slot)];
     datum=s.drawerBanks[r.slot].layout?(b.internal?opening.top:opening.overlayTop):b.top;
    }else if(r.key.startsWith('door-lower-'))datum=end(r)+1.5;
-   else datum=s.height;
+   else datum=s.height-(s.dresser?.topOverhang!=null?s.thickness:0);
    bound(r,'top',datum-30);
   }else{
    datum=(ownEdge+other)/2;

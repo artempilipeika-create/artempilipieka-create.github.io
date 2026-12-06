@@ -20,8 +20,9 @@ export function surroundLayout(s,facades){
  const corner=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3;
  const lower=Math.max(frontProjection(s),corner||s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
  const cornerDepth=corner?s.thickness+(handleCorner(s)?cornerReveal(s):s.kitchenStandard>=4&&s.workshop.cornerFinish==='edge'&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness):0;
- const deskOverhang=s.desk?s.deskOverhang??0:0;
- let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+Math.max(lower+deskOverhang,cornerDepth),height=upperTop+(a.cap?.height??0);
+ const topOverhang=(s.desk?s.deskOverhang:s.dresser?.topOverhang)??0;
+ let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+Math.max(lower+topOverhang,cornerDepth),height=upperTop+(a.cap?.height??0);
+ if(s.deskHutch)height=Math.max(height,bodyTop+s.deskHutch.height);
  const sides={},span=side=>a[side]?.kind==='end'?18:a[side]?.width??0;
  const over=a.cap?.fit==='over',capX=over?(span('right')-span('left'))/2:0;
  const capLength=over?s.width+span('left')+span('right'):a.cap?.length??s.width,capPlane=a.upper?s.depth/2+upperDepth:sidePlane;

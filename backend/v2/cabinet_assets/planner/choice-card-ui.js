@@ -4,7 +4,7 @@
  function image(file,folder='module-card-images'){
   const kitchen=folder==='execution-card-images'||folder==='kitchen-option-images'||
     folder==='module-card-images'&&!/^(?:countertop-|backsplash-|plinth$|aq-profile$|lira-profile$)/.test(file);
-  return '/account/planner/'+folder+'/'+file.replace(/\.webp$/,'')+'.webp?v='+(kitchen?version:'20261123-tripo-room');
+  return '/account/planner/'+folder+'/'+file.replace(/\.webp$/,'')+'.webp?v='+(file==='cargo'?'20261206-tripo-mf03':kitchen?version:'20261123-tripo-room');
  }
  function studioCard(file,folder='module-card-images',fallback){
   const img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';img.draggable=false;
@@ -12,7 +12,7 @@
    if(typeof fallback==='function')img.replaceWith(fallback());
    else if(fallback)img.src=fallback;
   },{once:true});
-  img.src='/account/planner/'+folder+'/studio-'+file+'.webp?v=20261206';
+  img.src='/account/planner/'+folder+'/studio-'+file+'.webp?v=20261206-case-furniture';
   return img;
  }
  function corner(controls,variant){

@@ -70,7 +70,7 @@ export class WardrobePreview{
     const prior=new Map(current?.items.map(it=>[it.item_id.slice(current.metadata.group_id.length+1),it])||[]);
     const materials=new Map(built.parts.map(({key,item})=>{
       const old=prior.get(key);
-      const role=item.blank_axis==='front'?'front':key==='back'||key==='mezz-back'&&built.spec.back?'back':
+      const role=item.blank_axis==='front'||built.spec.desk&&key==='top'?'front':key==='back'||key==='mezz-back'&&built.spec.back?'back':
        item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key)?'metal':
        key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';
       const preserve=!changed[role]&&!(drawerBottom(item.item_id)&&item.blank_thickness_mm===3)&&(!item.blank_shelf||item.blank_shelf.startsWith('board/'));
@@ -140,7 +140,7 @@ export class WardrobePreview{
     const item=this.adapter.items.find(it=>it.item_id===hit?.object.userData.itemId);
     if(this.onPart&&item){this.onPart(item.item_id.slice(groupId.length+1));return;}
     const key=drawerKey(item);if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
-    if(key==='cargo'){this.showDrawer(this.motion.requested===key?null:key);return;}
+    if(key==='cargo'||key==='hutch'){this.showDrawer(this.motion.requested===key?null:key);return;}
     const slot=Number(key.split('-')[0]);
     this.showDrawer(this.motion.requested===key?null:key);this.onPick(sectionOf(slot),levelOf(slot),Number(isRightBank(slot)));
   }
