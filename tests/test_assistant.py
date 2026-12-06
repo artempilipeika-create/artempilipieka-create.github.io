@@ -315,7 +315,8 @@ def test_fixed_shelves_validate_and_report_exact_fittings():
     from backend.v2.three_d_document import hardware_for
     spec = dict(SPEC, sectionShelves=[4], shelfChoices=[['board/confirmat','board/cam_dowel','board/134286','6/80936']])
     assert CarcassDesign.model_validate(spec).shelfChoices == spec['shelfChoices']
-    for change in ({'depth':220}, {'thickness':16}):
+    assert CarcassDesign.model_validate(dict(spec,thickness=16,depth=200)).thickness==16
+    for change in ({'depth':200,'backThickness':16}, {'thickness':12}):
         with pytest.raises(ValidationError):
             CarcassDesign.model_validate(dict(spec, **change))
     for value, expected in zip(spec['shelfChoices'][0], ([4],[4,4],[4],[4])):
@@ -337,7 +338,8 @@ def test_custom_divider_choices_round_trip_and_count_only_selected_ends():
     settings=[dict(top='none',bottom='cam_dowel'),dict(top='none',bottom='none')]
     spec=dict(SPEC,recipe='divided',sections=3,sectionShelves=[4]*3,dividerJoints=settings)
     assert CarcassDesign.model_validate(spec).model_dump(mode='json')['dividerJoints']==settings
-    for change in ({'sections':2},{'thickness':16},{'depth':210}):
+    assert CarcassDesign.model_validate(dict(spec,thickness=16,depth=200)).dividerJoints[0].bottom=='cam_dowel'
+    for change in ({'sections':2},{'thickness':12},{'depth':200,'backMount':dict(kind='groove',layout='sides',width=4,depth=5,offset=25)}):
         with pytest.raises(ValidationError):
             CarcassDesign.model_validate(dict(spec,**change))
     for index,expected in enumerate(([2,2],[])):
@@ -352,7 +354,8 @@ def test_wardrobe_manual_openings_and_actual_divider_depth():
                dividerJoints=[dict(top='cam_dowel',bottom='none')]*2)
     assert CarcassDesign.model_validate(valid).model_dump(mode='json')==valid
     for change in ({'dividerPositions':[320]}, {'dividerPositions':[320,418]},
-                   {'dividerPositions':[320,1080]}, {'depth':216}):
+                   {'dividerPositions':[320,1080]},
+                   {'depth':200,'backMount':dict(kind='groove',layout='sides',width=4,depth=5,offset=25)}):
         with pytest.raises(ValidationError):
             CarcassDesign.model_validate(dict(valid,**change))
 

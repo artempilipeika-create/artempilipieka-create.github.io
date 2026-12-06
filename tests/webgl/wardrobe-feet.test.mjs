@@ -12,7 +12,9 @@ test('wardrobe top and bottom construction, front and rear feet follow panels an
   const built=buildCarcass(spec,{idPrefix:'q'}),items=placeCarcass(built,{rotation:90,x:200,z:300,elevation_mm:0}).map(p=>({...p,assistant_carcass:{group_id:'q',spec}}));
   assert.equal(items.find(p=>p.item_id==='q:left').height,2000-(bottomFit==='overlay'?18:0)-(topFit==='overlay'?18:0));
   assert.equal(items.find(p=>p.item_id==='q:bottom').width,bottomFit==='overlay'?800:764);
-  assert.equal(nativeCarcassJoints(items).length,16);
+  const joints=nativeCarcassJoints(items);
+  assert.equal(joints.length,20);
+  assert.equal(joints.filter(j=>j.joined_panel_id==='q:divider-0'&&j.joint_part==='cam').length,4);
   const feet=nativeFeet(items);
   assert.equal(feet.length,4);
   assert.ok(feet.every(p=>p.position.y===10));

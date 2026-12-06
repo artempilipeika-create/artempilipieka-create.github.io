@@ -1,6 +1,7 @@
 import {nicheSlot,sectionSpans,sectionWidths} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
+import {defaultShelf} from './shelf-choices.mjs';
 import handles from './wardrobe-handle-catalogue.json' with {type:'json'};
 
 export const dresserSteps=['Корпус','Секции','Наполнение','Фасады и ручки','Материалы'];
@@ -17,6 +18,7 @@ export const dresserPresets=[
 export const hasDrawers=b=>['drawers','mixed'].includes(b.kind);
 export const hasDoor=b=>['shelves','mixed'].includes(b.kind);
 export const hasShelves=b=>hasDoor(b)||b.kind==='open';
+export const hasPartition=b=>b.kind==='mixed'||b.kind==='media'&&b.clearHeight!=null;
 export const defaultDresserFoot=()=>({article:'86502',front:80,rear:50});
 export function newBay(kind,count){
  const bay={kind};
@@ -26,7 +28,8 @@ export function newBay(kind,count){
 }
 export function newDresser(){
  return {width:1000,height:750,depth:450,thickness:18,topFit:'overlay',back:true,elevation:0,feet:defaultDresserFoot(),
-   sections:1,sectionShelves:[0],clearLayout:true,dresser:{installation:'floor',topOverhang:defaultDresserOverhang,bays:[newBay('drawers')]}};
+   sections:1,sectionShelves:[0],clearLayout:true,joints:{top:'cam_dowel',bottom:'confirmat'},
+   dresser:{installation:'floor',topOverhang:defaultDresserOverhang,bays:[newBay('drawers')]}};
 }
 export function setDresserLayout(f,kinds,count,singleDoors=false){
  if(kinds.length!==f.sections)delete f.dividerPositions;
@@ -100,17 +103,20 @@ function makeBank(f,b,i){
 // Only the production fields derived from a bay are rebuilt. Carcass dimensions,
 // materials, mounting, rear machining and the saved assembly identity stay independent.
 export function syncDresser(f){
- const bays=f.dresser.bays,t=f.thickness,previousFront=f.front,previousBanks=f.drawerBanks;
+ const bays=f.dresser.bays,t=f.thickness,previousFront=f.front,previousBanks=f.drawerBanks,previousShelves=f.shelfChoices;
  f.dresser.topOverhang??=defaultDresserOverhang;
  if(!Number.isInteger(f.dresser.topOverhang)||f.dresser.topOverhang<1||f.dresser.topOverhang>200)
    throw Error('Выступ крыши комода задаётся в целых мм от 1 до 200.');
  f.topFit='overlay';
  f.sections=bays.length;
- f.sectionShelves=bays.map(b=>(hasShelves(b)?b.shelves:0)+(b.kind==='mixed'||b.kind==='media'&&b.clearHeight!=null?1:0));
- f.shelfChoices=bays.map((b,i)=>Array.from({length:f.sectionShelves[i]},(_,j)=>
-   b.kind==='mixed'&&j===0?(t===18?'board/cam_dowel':'board/95388'):(b.fixing??'board/95388')));
+ f.sectionShelves=bays.map(b=>(hasShelves(b)?b.shelves:0)+Number(hasPartition(b)));
+ f.shelfChoices=bays.map((b,i)=>Array.from({length:f.sectionShelves[i]},(_,j)=>{
+   if(j!==0||!hasPartition(b))return b.fixing??defaultShelf;
+   const existing=previousShelves?.[i]?.[j];
+   return 'board/'+(b.partitionFixing??(existing==='board/confirmat'?'confirmat':'cam_dowel'));
+ }));
  f.shelfLevels=bays.map((b,i)=>Array.from({length:f.sectionShelves[i]},(_,j)=>{
-   if(j===0&&(b.kind==='mixed'||b.kind==='media'&&b.clearHeight!=null)){
+   if(j===0&&hasPartition(b)){
      const mm=b.clearHeight??Math.round((f.height-3*t)*.53);
      return {mode:'gap',mm};
    }

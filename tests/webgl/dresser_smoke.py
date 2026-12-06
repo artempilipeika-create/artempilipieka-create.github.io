@@ -170,6 +170,10 @@ def scenario(page, projects, project_id):
     page.locator('#planner-dresser-standard').click()
     form=page.locator('#planner-assistant-dialog')
     expect(field(form, 'Название изделия')).to_have_value('Комод 01')
+    form.get_by_text('Крепёж крышки, корпуса и стоек',exact=True).click()
+    expect(field(form,'Крышка · крепёж')).to_have_value('cam_dowel')
+    expect(field(form,'Дно · крепёж')).to_have_value('confirmat')
+    form.get_by_text('Крепёж крышки, корпуса и стоек',exact=True).click()
     button(form,'Собрать самому').click()
     expect(field(form,'Количество секций')).to_have_value('1')
     button(form,'1. Корпус').click()
@@ -190,11 +194,15 @@ def scenario(page, projects, project_id):
     finish(page,form)
     group,spec,parts=panels(projects,project_id)
     assert spec['dresser']['installation']=='floor' and parts['plinth']['height']==97
+    assert spec['joints']==dict(top='cam_dowel',bottom='confirmat')
+    assert spec['dividerJoints']==[dict(top='cam_dowel',bottom='cam_dowel')]
     assert 'door-section-1-right' in parts and 'drawer-0-2-face' in parts
     Scene.model_validate(projects.projects[project_id]['scene'])
     print('PASS manual entry, questionnaire, floor plinth, exterior drawers and automatic doors',flush=True)
 
     form=open_saved(page,project_id)
+    form.get_by_text('Крепёж крышки, корпуса и стоек',exact=True).click()
+    field(form,'Стойка 1 · крепление снизу').select_option('confirmat')
     field(form,'Тип установки').select_option('wall')
     expect(form.get_by_text('Накладные под цоколь',exact=True)).to_have_count(0)
     field(form,'Ширина, мм').fill('1600')
@@ -236,6 +244,7 @@ def scenario(page, projects, project_id):
     finish(page,form,update=True)
     final,spec,parts=panels(projects,project_id)
     assert final==group and spec['dresser']['installation']=='wall' and spec['backMount']['layout']=='perimeter'
+    assert spec['dividerJoints'][0]==dict(top='cam_dowel',bottom='confirmat')
     assert 'feet' not in spec and 'plinth' not in parts and parts['left']['elevation_mm']==330
     assert spec['dresser']['bays'][0]['heights']==[None,None,140]
     assert [parts[f'drawer-0-{j}-face']['height'] for j in range(3)]==[216.5,216.5,140]
@@ -248,6 +257,10 @@ def scenario(page, projects, project_id):
     with page.expect_download() as download:
         page.locator('#export-bazis').click()
     rows=json.loads(Path(download.value.path()).read_text())['items']
+    lid=[r for r in rows if r.get('host_blank_id')==group+':top' and r.get('joint_part')]
+    assert {r['joint_part'] for r in lid}=={'cam','dowel'}
+    inside={r['joined_panel_id'] for r in lid if r['joint_part']=='cam'}
+    assert {group+':left',group+':right',group+':divider-0',group+':divider-1'}==inside
     hinges=[r for r in rows if r.get('joined_panel_id')==group+':door-section-2-left' and r.get('article')=='112644']
     assert len(hinges)==2 and all(r['host_blank_id']==group+':divider-1' for r in hinges)
     rear=next(r for r in rows if r.get('blank_item_id')==group+':back')

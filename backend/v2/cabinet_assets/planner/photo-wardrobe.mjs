@@ -1,5 +1,5 @@
 import {nicheSlot} from './wardrobe-layout.mjs';
-import {coverClearance,frontEdgeGap,mm,nicheOpenings} from './wardrobe-niches.mjs';
+import {coverClearance,frontEdgeGap,mm,nicheOpenings,secureNicheSupports} from './wardrobe-niches.mjs';
 import {newRod,planRods,rodLimits,rodRoom,rodWarnings} from './wardrobe-rods.mjs';
 import {setRowFront} from './wardrobe-door-ui.mjs';
 
@@ -116,5 +116,6 @@ export function photoWardrobeFields(fields,plan){
   }
  }
  if(fields.drawerBanks)fields.drawerBanks=Array.from(fields.drawerBanks,b=>b??null);
+ secureNicheSupports(fields);
  return fields;
 }

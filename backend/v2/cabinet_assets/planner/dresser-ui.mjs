@@ -1,4 +1,5 @@
-import {newBay,bayNames,hasDoor,hasDrawers,hasShelves,dresserSteps,dresserPresets,dresserCableMarks,defaultDresserFoot,defaultDresserOverhang,setDresserLayout,resizeDresser,setDresserWidth,syncDresser} from './dresser-layout.mjs';
+import {newBay,bayNames,hasDoor,hasDrawers,hasShelves,hasPartition,dresserSteps,dresserPresets,dresserCableMarks,defaultDresserFoot,defaultDresserOverhang,setDresserLayout,resizeDresser,setDresserWidth,syncDresser} from './dresser-layout.mjs';
+import {jointOptions} from './carcass-joints.mjs';
 import {nicheSlot,sectionWidths} from './wardrobe-layout.mjs';
 import {sectionSpans} from './wardrobe-door-layout.mjs';
 import {facadeHandleControls} from './wardrobe-door-ui.mjs';
@@ -181,7 +182,7 @@ function body(ui){
  routes(ui);
  const shell=group(ui.form,'Конструкция корпуса');
  options(ui,shell,'Толщина корпуса, мм',[[16,'16 мм'],[18,'18 мм']],f.thickness,v=>{
-   f.thickness=Number(v);if(f.thickness!==18)for(const b of f.dresser.bays)b.fixing='board/95388';
+   f.thickness=Number(v);
    ui.serial.body++;ui.materials.body=null;ui.materialChanged.body=true;
  });
  number(shell,'Выступ крышки от фасадов, мм',f.dresser.topOverhang??defaultDresserOverhang,1,200,v=>{
@@ -192,6 +193,8 @@ function body(ui){
  options(ui,shell,'Задняя стенка',[['overlay','Накладная ХДФ'],['sides','В пазах боковин'],['perimeter','В пазу по кругу'],['rabbet','В четверти']],
    f.backMount?(f.backMount.kind==='groove'?back:'rabbet'):'overlay',v=>{if(v==='overlay')delete f.backMount;else f.backMount=defaultBackMount(v==='rabbet'?'both':v);});
  if(f.backMount)backMountControls(ui);
+ const mounting=el('details');mounting.append(el('summary','Крепёж крышки, корпуса и стоек'));
+ ui.jointQuestionnaire(mounting);ui.form.append(mounting);
  if(f.dresser.installation==='floor'){ui.footControls();if(plinthPanel(f))ui.plinthControls();}
 }
 function sections(ui){
@@ -241,7 +244,7 @@ function interior(ui){
  }
  if(hasShelves(b)){
    options(ui,box,hasDoor(b)?'Количество полок за дверцей':'Количество открытых полок',list(0,b.kind==='mixed'?9:10),b.shelves,v=>{b.shelves=Number(v);if(b.shelfGaps)b.shelfGaps=b.shelfGaps.slice(0,b.shelves);});
-   if(b.shelves)options(ui,box,'Крепление полок',f.thickness===18?[['board/95388','Полкодержатели'],['board/cam_dowel','Эксцентрик со шкантом'],['board/confirmat','Конфирмат']]:[['board/95388','Полкодержатели']],b.fixing??'board/95388',v=>{b.fixing=v;});
+   if(b.shelves)options(ui,box,'Крепление полок',[['board/95388','Полкодержатели'],['board/cam_dowel',jointOptions.cam_dowel],['board/confirmat',jointOptions.confirmat]],b.fixing??'board/95388',v=>{b.fixing=v;});
    if(b.shelves){
      const levels=el('details');levels.open=Boolean(b.shelfGaps?.some(v=>v!=null));levels.append(el('summary','Расстояния между полками'));
      for(let j=0;j<b.shelves;j++)number(levels,'Проём под полкой '+(j+1)+', мм',b.shelfGaps?.[j],60,2900,v=>{
@@ -255,6 +258,11 @@ function interior(ui){
  if(b.kind==='mixed'||b.kind==='media')number(box,b.kind==='mixed'?'Высота нижней ниши для шуфляд, мм':'Высота открытой ниши в свету, мм',b.clearHeight,60,2900,v=>{
    if(v==null)delete b.clearHeight;else b.clearHeight=v;ui.changed(true);
  },{optional:true});
+ if(hasPartition(b)){
+   const saved=f.shelfChoices?.[i]?.[0];
+   options(ui,box,'Крепёж перегородки',[['cam_dowel',jointOptions.cam_dowel],['confirmat',jointOptions.confirmat]],
+    b.partitionFixing??(saved==='board/confirmat'?'confirmat':'cam_dowel'),v=>{b.partitionFixing=v;});
+ }
  if(b.kind==='media')options(ui,box,'Вывод кабелей в задней стенке',[['none','Без вывода'],['left','Слева'],['center','По центру'],['right','Справа']],b.cable??'none',v=>{if(v==='none')delete b.cable;else b.cable=v;});
 }
 function fronts(ui){

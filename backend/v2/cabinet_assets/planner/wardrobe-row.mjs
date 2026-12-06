@@ -4,7 +4,8 @@ import {CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {DEFAULT_MATERIALS,placementError} from './furniture-core.mjs';
 import {wardrobeNames} from './wardrobe-blocks.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
-import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {supportsCarcassJoints} from './carcass-joints.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 
 export const rowWalls={A:0,B:90,C:180,D:270};
@@ -17,11 +18,12 @@ const boardOptions={bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMateri
 
 function newEntry(width,previous,room){
  const source=previous?.fields??{};
- const fields={width,height:source.height??Math.min(2200,room.height),depth:source.depth??577,thickness:source.thickness??18,
+ const fields={...newWardrobe(),width,height:source.height??Math.min(2200,room.height),depth:source.depth??577,thickness:source.thickness??18,
   sections:1,sectionShelves:[0],elevation:source.elevation??0,back:source.back??true,clearLayout:true,front:{swing:defaultSwing(width),offset:90}};
  for(const key of ['overallHeight','feet','backThickness','backMount','topFit','bottomFit','drawerFixing','edgeThickness','edgePolicy']){
   if(source[key]!=null)fields[key]=structuredClone(source[key]);
  }
+ if(!supportsCarcassJoints(fields))delete fields.joints;
  return {id:crypto.randomUUID(),fields,materials:{...(previous?.materials??boardOptions)},autoFront:true};
 }
 

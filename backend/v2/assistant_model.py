@@ -581,6 +581,7 @@ class DresserBay(StrictModel):
     heights: list[Annotated[int,Field(ge=100,le=3000)] | None] | None = Field(default=None,max_length=24,exclude_if=lambda v:v is None)
     gap: float | None = Field(default=None,ge=0,le=100,exclude_if=lambda v:v is None)
     fixing: Literal['board/95388','board/confirmat','board/cam_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    partitionFixing: Literal['confirmat','cam_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
     rail: Literal['ball','soft','push'] | None = Field(default=None,exclude_if=lambda v:v is None)
     drawerSystem: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
     drawerPull: str | None = Field(default=None,pattern=r'^\d{5,6}$',exclude_if=lambda v:v is None)
@@ -1483,11 +1484,14 @@ class CarcassDesign(CarcassSpec):
                     raise ValueError('Проверьте отступы, дно и примыкания цоколя.')
             elif self.feet.article=='118779' and (self.bottomFit or inner_foot_pairs(self.width,self.sections,self.feet.layout)) and self.thickness<=16:
                 raise ValueError('Дно должно быть толще 16 мм для выбранной муфты.')
+        divider_cam_depth=216 if self.kitchenModel else 176
         if self.joints:
-            if self.thickness != 18 or not self.kitchenModel and self.recipe not in ('shelves','divided'):
-                raise ValueError('Для крепежа нужны вкладные детали 18 мм.')
-            if 'cam_dowel' in (self.joints.top,self.joints.bottom) and cap_depth < 276:
-                raise ValueError('Глубина для эксцентриков со шкантами от 276 мм.')
+            if self.thickness not in (16,18,25) or self.kitchenModel and self.thickness!=18 or not self.kitchenModel and self.recipe not in ('shelves','divided'):
+                raise ValueError('Проверьте толщину деталей корпуса для выбранного крепежа.')
+            for level in ('top','bottom'):
+                minimum=divider_cam_depth if self.dresser and level=='top' else 276
+                if getattr(self.joints,level)=='cam_dowel' and cap_depth<minimum:
+                    raise ValueError(f'Глубина для эксцентриков со шкантами от {minimum} мм.')
         if self.dividerSetback is not None and (self.shelfSetback!=1 or self.recipe not in ('shelves','divided')):
             raise ValueError('Отступ полки и внутренней стойки шкафа равен 1 мм.')
         if self.dividerPositions is not None:
@@ -1499,10 +1503,10 @@ class CarcassDesign(CarcassSpec):
                     raise ValueError('Секция слишком узкая. Измените положение стойки.')
                 start=end+self.thickness
         if self.dividerJoints is not None:
-            if self.thickness != 18 or self.recipe != 'divided' or len(self.dividerJoints) != self.sections - 1:
+            if self.thickness not in (16,18,25) or self.kitchenModel and self.thickness!=18 or self.recipe != 'divided' or len(self.dividerJoints) != self.sections - 1:
                 raise ValueError('Проверьте количество и толщину внутренних стоек.')
-            if self.depth-self.rear_clearance-(self.dividerSetback or 0) < 216 and any('cam_dowel' in (row.top,row.bottom) for row in self.dividerJoints):
-                raise ValueError('Для эксцентрика со шкантом в стойке нужна глубина от 216 мм.')
+            if self.depth-self.rear_clearance-(self.dividerSetback or 0) < divider_cam_depth and any('cam_dowel' in (row.top,row.bottom) for row in self.dividerJoints):
+                raise ValueError(f'Для эксцентрика со шкантом в стойке нужна глубина от {divider_cam_depth} мм.')
         if self.shelfLevels is not None:
             if not self.sectionShelves or [len(row) for row in self.shelfLevels] != self.sectionShelves:
                 raise ValueError('Проверьте число высот полок по секциям.')
@@ -1514,16 +1518,9 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Проверьте выбор полок по секциям.')
             if any(not shelf_valid(value,self.thickness) for row in self.shelfChoices for value in row):
                 raise ValueError('Держатель не подходит к полке.')
-            if self.thickness != 18:
-                for section,row in enumerate(self.shelfChoices):
-                    for level,value in enumerate(row):
-                        slot=niche_slot(section,level)
-                        bank=(self.drawerBanks or [])[slot] if slot<len(self.drawerBanks or []) else None
-                        if value in ('board/cam_dowel','board/confirmat') and not (bank and bank.coverFixing or self.drawerFixing and any(k<len(self.drawerBanks or []) and self.drawerBanks[k] and self.drawerBanks[k].layout for k in (slot,niche_slot(section,level+1)))):
-                            raise ValueError('Для этой толщины фиксированный крепёж задаётся в нише шуфляд.')
             depth = self.depth - self.shelfSetback - self.rear_clearance
             for row in self.shelfChoices:
-                if ('board/cam_dowel' in row and depth < 216) or ('board/confirmat' in row and depth < (112 if self.kitchenModel=='base-swing' and self.depth<200 else 152)):
+                if ('board/cam_dowel' in row and depth < divider_cam_depth) or ('board/confirmat' in row and depth < (112 if self.kitchenModel=='base-swing' and self.depth<200 else 152)):
                     raise ValueError('Для крепежа недостаточно глубины самой полки.')
         if self.sectionShelves is not None:
             if (not self.kitchenModel and self.recipe not in ('shelves', 'divided')) or len(self.sectionShelves) != self.sections or max(self.sectionShelves) != self.shelves:

@@ -1,12 +1,12 @@
 import {sceneCapacity,hasWorkshopDrawers,workshopDrawerHeights} from './kitchen-workshop.mjs';
-import {backMountLabel} from './panel-machining.mjs';
+import {backMountLabel,backTrim} from './panel-machining.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {surroundFace,surroundLayout} from './wardrobe-surround.mjs';
 import {drawerBottom,drawerMember} from './wardrobe-drawers.mjs';
 import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
-import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions} from './carcass-joints.mjs';
+import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions,compactCamInset} from './carcass-joints.mjs';
 import {choice,shelfDescription} from './shelf-choices.mjs';
 import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs';
 import {findSpace} from './placement.mjs';
@@ -252,11 +252,13 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   ...(spec.surround?.upper?[spec.surround.upper.frame?'Антресоль · рамка Z1, TIP-ON и петли Blum 70T950A.TL.':spec.surround.upper.opening==='swing'?'Антресоль · TIP-ON и беспружинные петли. Модель петель уточняется.':'Антресоль · TIP-ON и газлифты. Модель подъёмного механизма уточняется.']:[]),
   ...(hinges.length?[(hinges.some(h=>h.plate_sku)?'Петли · ':'Петли PRIME · ')+[...new Set(hinges.map(h=>h.article))].join(', ')+' · '+hinges.length+' шт.']:[]),
   spec.backThickness?'Вкладная задняя стенка ЛДСП '+spec.backThickness+' мм · полки короче на '+spec.backThickness+' мм':spec.backMount?backMountLabel(spec.backMount)+' · общая глубина '+built.depth+' мм':spec.back?'Задняя стенка ХДФ 3 мм; общая глубина '+built.depth+' мм':'Без задней стенки',
-  ...Array.from({length:spec.thickness===18?spec.sections-1:0},(_,i)=>{
+  ...Array.from({length:spec.thickness===18||spec.dividerJoints?spec.sections-1:0},(_,i)=>{
    const ends=dividerScheme(spec,i);
-   return 'Стойка '+(i+1)+' · сверху: '+jointOptions[ends.top]+' · снизу: '+jointOptions[ends.bottom];
+   return 'Стойка '+(i+1)+' · сверху: '+jointOptions[ends.top]+(spec.bottomFit==='none'?'':' · снизу: '+jointOptions[ends.bottom]);
   }),
-  ...(spec.joints?['Крыша · '+jointQuantity(spec.joints.top),...(spec.bottomFit==='none'?[]:['Дно · '+jointQuantity(spec.joints.bottom)])]:[]),
+  ...(spec.joints?[(spec.dresser?'Крышка':'Крыша')+' · '+jointQuantity(spec.joints.top,
+    spec.dresser&&spec.depth-backTrim(spec.backMount)<276?compactCamInset(spec.depth-backTrim(spec.backMount)):100),
+    ...(spec.bottomFit==='none'?[]:['Дно · '+jointQuantity(spec.joints.bottom)])]:[]),
   ...(spec.bottomFit==='none'?['Без дна · заднее ребро 100 мм · кромка 1 мм по двум длинным торцам']:[]),
   ...(spec.shelfChoices?spec.shelfChoices.flatMap((row,i)=>{
    const quantities=new Map();

@@ -7,16 +7,17 @@ import {rowFrontMode} from './wardrobe-row-fronts.mjs';
 import {footPlan} from './wardrobe-feet.mjs';
 import {lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
-import {validateJoints,nativeCarcassJoints,jointOptions} from './carcass-joints.mjs';
+import {validateJoints,nativeCarcassJoints,jointOptions,defaultDividerJoints,minimumDividerCamDepth,supportsCarcassJoints} from './carcass-joints.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
-import {fitNicheBanks,prepareDrawerCovers,nicheSlot} from './wardrobe-niches.mjs';
+import {fitNicheBanks,prepareDrawerCovers,secureNicheSupports} from './wardrobe-niches.mjs';
 export {sectionWidths} from './carcass-model.mjs';
 export const WARDROBE_STEPS=['Корпус','Полки','Наполнение','Фасады','Материалы'];
-export const newWardrobe=()=>({width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true});
+export const newWardrobe=()=>({width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true,
+ joints:{top:'confirmat',bottom:'confirmat'},drawerFixing:'cam_dowel'});
 export function resizeDividerChoices(fields){
- if(fields.thickness!==18||fields.sections<=1){delete fields.dividerJoints;return;}
- fields.dividerJoints=Array.from({length:fields.sections-1},(_,i)=>fields.dividerJoints?.[i]??{top:'confirmat',bottom:'confirmat'});
+ if(!supportsCarcassJoints(fields)||fields.sections<=1){delete fields.dividerJoints;return;}
+ fields.dividerJoints=Array.from({length:fields.sections-1},(_,i)=>fields.dividerJoints?.[i]??defaultDividerJoints());
 }
 function hingesInGaps(built,bank){
  const zero=built.spec.elevation+(built.spec.feet?.article==='118779'?0:footHeight(built.spec));
@@ -131,13 +132,14 @@ export function wardrobeSpec(f){
  for(const key of ['topFit','bottomFit'])if(f[key]==='overlay')spec[key]='overlay';
  if(f.feet)spec.feet={layout:'width',article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];
- if(f.joints && (f.joints.top!=='none'||f.joints.bottom!=='none'))spec.joints={...f.joints,...(spec.bottomFit==='none'?{bottom:'none'}:{})};
- if(sections>1&&spec.thickness===18){
-   const settings={...f};resizeDividerChoices(settings);
+ if(f.joints)spec.joints={...f.joints,...(spec.bottomFit==='none'?{bottom:'none'}:{})};
+ if(sections>1&&supportsCarcassJoints(spec)){
+   const settings={...spec,dividerJoints:f.dividerJoints};resizeDividerChoices(settings);
    spec.dividerJoints=settings.dividerJoints.map((row,i)=>{
      for(const scheme of [row.top,row.bottom]){
        if(!Object.hasOwn(jointOptions,scheme))throw Error('Выберите крепёж внутренней стойки '+(i+1)+'.');
-       if(scheme==='cam_dowel'&&spec.depth-rearClearance(spec)-spec.dividerSetback<216)throw Error('Стойка '+(i+1)+': для эксцентрика со шкантом нужна глубина самой стойки от 216 мм.');
+       const minimum=minimumDividerCamDepth(spec);
+       if(scheme==='cam_dowel'&&spec.depth-rearClearance(spec)-spec.dividerSetback<minimum)throw Error('Стойка '+(i+1)+' · для эксцентрика со шкантом нужна глубина стойки от '+minimum+' мм.');
      }
      return {...row};
    });
@@ -147,11 +149,9 @@ export function wardrobeSpec(f){
  if(f.drawerBanks?.some(Boolean))spec.drawerBanks=structuredClone(f.drawerBanks);
  prepareDrawerCovers(spec);
  secureDoorShelf(spec);
+ secureNicheSupports(spec);
  const rows=shelfRows(spec);
- for(const [section,row] of rows.entries())for(const [level,value] of row.entries()){
-   const c=choice(value,spec.thickness);
-   if(c.scheme&&spec.thickness!==18&&!spec.front?.division&&![nicheSlot(section,level),nicheSlot(section,level+1)].some(slot=>spec.drawerBanks?.[slot]?.layout))throw Error('Для этой толщины фиксированный крепёж задаётся в нише шуфляд.');
- }
+ for(const row of rows)for(const value of row)choice(value,spec.thickness);
  if(!rows.some(row=>row.some(value=>value!==defaultShelf)))delete spec.shelfChoices;
  if(spec.drawerBanks)spec.drawerBanks=fitNicheBanks(spec,spec.drawerBanks);
  const group_id='questionnaire';
@@ -174,9 +174,9 @@ export function wardrobeSpec(f){
  }
  const fixedShelves=rows.some(row=>row.includes('board/confirmat')||row.includes('board/cam_dowel'));
  const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed');
- if(fixedShelves||primeDrawers){
+ if(fixedShelves||primeDrawers||spec.joints||spec.dividerJoints){
   const panels=built.items.map(i=>({...i,assistant_carcass:{spec,group_id}}));
-  if(fixedShelves)nativeCarcassJoints(panels);
+  if(fixedShelves||spec.joints||spec.dividerJoints)nativeCarcassJoints(panels);
   if(primeDrawers&&!built.drawerIssues.length)wardrobeHardware(panels);
  }
  return spec;

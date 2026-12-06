@@ -1,7 +1,7 @@
 import {doorAnchorIndex} from './wardrobe-door-layout.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {splitAt} from './wardrobe-layout.mjs';
-import {nicheOpenings,nicheSlot,trimBanks} from './wardrobe-niches.mjs';
+import {nicheOpenings,nicheSlot,trimBanks,secureNicheSupports} from './wardrobe-niches.mjs';
 import {setClearHeight} from './wardrobe-cells.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {sectionWidths} from './carcass-model.mjs';
@@ -79,7 +79,7 @@ export function gapEditor(ui,parent,section,zone=null){
  }
 }
 function change(ui,fn){
- try{const f=structuredClone(ui.fields);fn(f);wardrobeSpec(f);ui.fields=f;ui.changed(true);}catch(error){ui.output.textContent=error.message;}
+ try{const f=structuredClone(ui.fields);fn(f);secureNicheSupports(f);wardrobeSpec(f);ui.fields=f;ui.changed(true);}catch(error){ui.output.textContent=error.message;}
 }
 // Turn the intervening full shelves into pairs while retaining their actual
 // elevations in each column. Higher openings and their banks keep their anchors.

@@ -1,6 +1,6 @@
 import {shelfUndersides} from './shelf-levels.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
-import {levelOf,openingBase,nicheSlot,sectionOf} from './wardrobe-layout.mjs';
+import {levelOf,openingBase,nicheSlot,sectionOf,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 
 export {nicheSlot};
@@ -55,6 +55,17 @@ export function fitNicheBanks(spec,banks){
 export const frontEdgeGap=1.5, coverClearance=30;
 export const topReveal=bank=>bank.coverFixing?coverClearance:frontEdgeGap;
 export const isInternalNiche=bank=>bank?.kind==='internal'&&Boolean(bank.layout);
+
+export function secureNicheSupports(spec){
+  if(!spec.nicheSplits?.length)return;
+  const rows=shelfRows(spec);
+  for(const [section,row] of rows.entries())for(const [index,value] of row.entries()){
+    if(!supportsNicheDivider(spec,section,index))continue;
+    if(!value.startsWith('board/'))throw Error('В секции '+(section+1)+' полка '+(index+1)+' держит перегородку. Выберите ЛДСП.');
+    if(value!=='board/confirmat'&&value!=='board/cam_dowel')row[index]='board/'+(spec.drawerFixing??'cam_dowel');
+  }
+  spec.shelfChoices=rows;
+}
 
 // Called on questionnaire data only. Previously saved assemblies keep their original
 // geometry until the manager applies the recalculated wardrobe.

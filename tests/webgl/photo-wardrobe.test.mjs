@@ -14,6 +14,12 @@ function cabinet(index,dimensions={}){
  seedPhotoHandles(fields,build());
  const built=build(),meta={group_id:'photo',spec:built.spec};
  const items=built.items.map(i=>({...i,assistant_carcass:meta}));
+ assert.deepEqual(built.spec.joints,{top:'confirmat',bottom:'confirmat'});
+ assert.ok(built.spec.dividerJoints.every(j=>j.top==='cam_dowel'&&j.bottom==='cam_dowel'));
+ for(const {section,level} of built.spec.nicheSplits??[]){
+  const shelves=built.spec.shelfChoices[section];
+  for(const i of [level-1,level])if(i>=0&&i<shelves.length)assert.equal(shelves[i],'board/cam_dowel');
+ }
  assert.deepEqual(built.drawerIssues,[]);
  assert.deepEqual(built.rodIssues,[]);
  assert.equal(nativeRods(items).length,3);

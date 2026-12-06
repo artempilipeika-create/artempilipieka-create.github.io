@@ -92,10 +92,14 @@ def triple_scenario(page,projects,_pid):
         rows=json.loads(download.value.path().read_text(encoding='utf-8-sig'))['items']
         hinges=[row for row in rows if row.get('joined_panel_id')==group+':'+key and row.get('door_side')]
         assert hinges and all(row['door_side']==side and row['host_blank_id']==group+':divider-0' for row in hinges)
+        roof=[row for row in rows if row.get('host_blank_id')==group+':top' and row.get('joint_part')]
+        assert sorted(row['joint_part'] for row in roof if row['joined_panel_id']==group+':divider-0')==['cam','cam','dowel','dowel']
+        assert len([row for row in roof if row['joint_part']=='confirmat'])==4
         return meta
 
     open_form()
     field('Ширина, мм').fill('1400')
+    field('Конструкция крыши').select_option('overlay')
     button('2. Полки').click()
     form.get_by_text('Деление и ширина секций',exact=True).click()
     button('Две секции').click()

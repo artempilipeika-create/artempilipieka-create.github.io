@@ -479,18 +479,18 @@ def _panel_hardware(it):
         pairs = 2 * per_side + sum(1 + int((spec['width'] if not upper_back and spec.get(edge+'Fit')=='overlay' else it['width']) > 800)
                         for edge in (('top',) if not upper_back and spec.get('bottomFit')=='none' else ('bottom','top')))
         return [_row('Эксцентриковая стяжка · задняя стенка',pairs),_row('Шкант деревянный 8×35',pairs,'pcs','39319')],None
-    if (it.get('module_type')=='blank' and it.get('blank_axis')=='side' and it.get('width')==18
-            and re.search(r':divider-\d+$',it.get('item_id',''))):
-        spec=(it.get('assistant_carcass') or {}).get('spec') or {}
+    if (it.get('module_type')=='blank' and it.get('blank_axis')=='side' and it.get('width') in (16,18,25)
+            and (it.get('width')==18 or spec.get('dividerJoints')) and re.search(r':divider-\d+$',it.get('item_id',''))):
         index=int(it['item_id'].rsplit('-',1)[1])
         choices=spec.get('dividerJoints') or []
         if index < len(choices):
-            ends=choices[index].values()
+            ends=choices[index]
         else:
             legacy=spec.get('joints') or {}
-            ends=['cam_dowel' if legacy.get(end)=='cam_dowel' else 'confirmat' for end in ('top','bottom')]
-        pairs=sum(scheme=='cam_dowel' for scheme in ends)
-        confirmats=2*sum(scheme=='confirmat' for scheme in ends)
+            ends={end:'cam_dowel' if legacy.get(end)=='cam_dowel' else 'confirmat' for end in ('top','bottom')}
+        actual=[scheme for end,scheme in ends.items() if end=='top' or spec.get('bottomFit')!='none']
+        pairs=sum(scheme=='cam_dowel' for scheme in actual)
+        confirmats=2*sum(scheme=='confirmat' for scheme in actual)
         rows=[]
         if confirmats:rows.append(_row('Конфирмат 7×50',confirmats))
         if pairs:rows.extend([_row('Эксцентриковая стяжка для плиты 18 мм',2*pairs),_row('Шкант деревянный 8×35',2*pairs,'pcs','39319')])

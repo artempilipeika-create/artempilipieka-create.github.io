@@ -9,6 +9,8 @@ import {BLANK_SOURCES,blankNativeItem} from '../../backend/v2/cabinet_assets/pla
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
+import {newDresser,setDresserLayout,syncDresser} from '../../backend/v2/cabinet_assets/planner/dresser-layout.mjs';
+import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
 const material={name:'ЛДСП тест',article:'T',thickness:18};
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
@@ -196,6 +198,32 @@ test('back cam entry is on rear face and blind bore remains inside 16/18 mm stoc
    const x=localPoint(entry,rotation).x-centre.x,y=entry.y-back.elevation_mm;
    assert.ok(Math.abs(x)+7.5<back.width/2 && y>7.5 && y<back.height-7.5);
    assert.ok(thickness-13>=3);
+  }
+ }
+});
+
+test('visible dresser lid mounts on cams inside both side walls in every rotation',async()=>{
+ const {nativeCarcassJoints}=await import('../../backend/v2/cabinet_assets/planner/carcass-joints.mjs');
+ for(const [thickness,depth] of [[16,200],[18,450]])for(const rotation of [0,90,180,270]){
+  const fields={...newDresser(),thickness,depth};
+  setDresserLayout(fields,['open','open']);
+  const spec=wardrobeSpec(syncDresser(fields));
+  const items=placeCarcass(buildCarcass(spec,{idPrefix:'g'}),{x:1000,z:750,elevation_mm:80,rotation})
+   .map(it=>({...it,assistant_carcass:{spec,group_id:'g'}}));
+  const joints=nativeCarcassJoints(items);
+  assert.deepEqual(spec.joints,{top:'cam_dowel',bottom:'confirmat'});
+  const lid=joints.filter(j=>j.host_blank_id==='g:top');
+  assert.equal(lid.length,12);
+  for(const cam of lid.filter(j=>j.joint_part==='cam')){
+   const post=items.find(i=>i.item_id===cam.joined_panel_id);
+   const {obj,c}=setup('0000');c.placeByFrame(obj,null,cam,[],{x:0,y:0,z:0});
+   const origin=localPoint(post,rotation),face=post.item_id==='g:left'?1:-1;
+   const entry=obj.ToGlobal({x:34,y:-9,z:0}),end=obj.ToGlobal({x:34,y:4,z:0});
+   close(localPoint(entry,rotation).x,origin.x+face*thickness/2);
+   close(localPoint(end,rotation).x,origin.x+face*(thickness/2-13));
+   close(entry.y,post.elevation_mm+post.height-34);
+   const distance=post.depth/2-Math.abs(localPoint(entry,rotation).z-origin.z);
+   assert.ok(distance>=50);
   }
  }
 });

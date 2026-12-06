@@ -1,16 +1,19 @@
 import {rearClearance} from './panel-machining.mjs';
 import {choice,defaultShelf,fittings,shelfRows,shelfDescription} from './shelf-choices.mjs';
 import {nicheSlot} from './wardrobe-niches.mjs';
+import {supportsNicheDivider} from './wardrobe-layout.mjs';
 import {fittingImage,jointPhotos} from './hardware-photos.mjs';
+import {compactCamInset} from './carcass-joints.mjs';
 const element=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
 export function shelfQuestionnaire(ui,parent,section){
  const f=ui.fields,count=f.sectionShelves[section],rows=shelfRows(f),row=rows[section];
  const scope=ui.shelfScopes[section]??'all';
  const protectedCover=i=>[i,i+1].some(level=>f.drawerBanks?.[nicheSlot(section,level)]?.layout);
  const indexes=row.map((_,i)=>i).filter(i=>!protectedCover(i)&&(scope==='all'||(scope==='top2'?i>=count-2:i===Number(scope))));
+ const supportsDivider=indexes.some(i=>supportsNicheDivider(f,section,i));
  const values=indexes.map(i=>row[i]),sample=choice(values[0]||defaultShelf,f.thickness);
  const mixed=values.some(value=>value!==values[0]);
- const draft=ui.shelfDrafts[section]??(sample.kind==='board'?'board':String(sample.thickness));
+ const draft=supportsDivider?'board':ui.shelfDrafts[section]??(sample.kind==='board'?'board':String(sample.thickness));
  ui.select(parent,'Какие полки изменить',[['all','Все полки секции'],...(count>2?[['top2','Две верхние']]:[]),
    ...row.map((_,i)=>[i,'Полка '+(i+1)+(i===0?' · нижняя':i===count-1?' · верхняя':'')])],scope,v=>{
     ui.shelfScopes[section]=v;delete ui.shelfDrafts[section];ui.render();
@@ -22,7 +25,9 @@ export function shelfQuestionnaire(ui,parent,section){
      edit.onclick=()=>{ui.form.querySelector('[aria-label="Крепёж полок у шуфляд и заднего ребра"]')?.focus();};parent.append(edit);return;
    }
  }
- ui.select(parent,'Материал и толщина полки',[['board','ЛДСП · '+f.thickness+' мм'],...[4,6,8].map(n=>[n,'Стекло · '+n+' мм'])],draft,v=>{
+ if(supportsDivider)parent.append(element('p','Полку, которая держит перегородку, крепим к стойкам.'));
+ ui.select(parent,'Материал и толщина полки',[['board','ЛДСП · '+f.thickness+' мм'],...[4,6,8].map(n=>[n,'Стекло · '+n+' мм',supportsDivider])],draft,v=>{
+   if(supportsDivider)return;
    ui.shelfDrafts[section]=v;
    const first=v==='board'?'95388':'48846';
    set(v+'/'+first);
@@ -33,18 +38,20 @@ export function shelfQuestionnaire(ui,parent,section){
    f.shelfChoices=next;ui.changed(true);
  }
  const kind=draft==='board'?'board':'glass',thickness=kind==='board'?f.thickness:Number(draft);
- if(kind==='board' && thickness===18){
-   const methods=element('div');methods.className='shelf-options';methods.setAttribute('aria-label','Крепление полки 18 мм');
+ if(kind==='board' && [16,18,25].includes(thickness)){
+   const methods=element('div');methods.className='shelf-options';methods.setAttribute('aria-label','Крепление полки '+thickness+' мм');
    for(const [code,label] of [['holder','Полкодержатели'],['confirmat','Конфирматы 7×50'],['cam_dowel','Эксцентрики + шканты']]){
      const b=element('button');b.type='button';b.setAttribute('aria-label',label);
      b.setAttribute('aria-pressed',String(!mixed&&(sample.scheme??'holder')===code));
+     b.disabled=supportsDivider&&code==='holder';
      b.append(jointPhotos(code),element('strong',label),element('small',code==='holder'?'Съёмная полка':'Фиксированная полка'));
      b.onclick=()=>set('board/'+(code==='holder'?(sample.kind==='board'&&!sample.scheme?sample.hardware.article:'95388'):code));methods.append(b);
    }
    parent.append(methods);
    if(sample.scheme && !mixed){
      const cam=sample.scheme==='cam_dowel',depth=f.depth-1-rearClearance(f);
-     const axes=cam?[70,102,depth-102,depth-70]:[70,depth-70];
+     const inset=cam?compactCamInset(depth):70;
+     const axes=cam?[inset,inset+32,depth-inset-32,depth-inset]:[inset,depth-inset];
      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
      svg.setAttribute('viewBox','0 0 400 72');svg.setAttribute('role','img');svg.setAttribute('aria-label','Расположение крепежа на обоих торцах полки, вид снизу');
      const shape=(tag,attrs)=>{const n=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);};
@@ -73,10 +80,10 @@ export function shelfQuestionnaire(ui,parent,section){
    if(active&&family==='Casper')card.append(element('small','Плита '+thickness+' мм · левый и правый фрагменты'));
    grid.append(card);
  }
- if(!sample.scheme||mixed)parent.append(grid);
+ if(!supportsDivider&&(!sample.scheme||mixed))parent.append(grid);
  if(mixed)parent.append(element('p','У выбранных полок разные держатели. Нажмите карточку, чтобы назначить один для всех выбранных полок.'));
  const others=fittings.filter(h=>h.kind===kind&&!h.sizes.length);
- if(others.length && (!sample.scheme||mixed)){const panel=element('details');panel.append(element('summary','Ещё в каталоге · требуется сверка установки'));
+ if(!supportsDivider&&others.length&&(!sample.scheme||mixed)){const panel=element('details');panel.append(element('summary','Ещё в каталоге · требуется сверка установки'));
   const otherGrid=element('div');otherGrid.className='shelf-options';
   for(const h of others){const card=element('div');card.append(fittingImage(h.article,h.name),element('small',h.name+' · '+h.finish+' · '+h.article));otherGrid.append(card);}
   panel.append(otherGrid);parent.append(panel);}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resizeDividerChoices,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {newWardrobe,resizeDividerChoices,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {nativeShelfSupports} from '../../backend/v2/cabinet_assets/planner/sekura.mjs';
 import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
@@ -53,7 +53,12 @@ test('cabinet joints follow both inset panels independently of shelves and proje
  }
  assert.equal(nativeCarcassJoints(built.items).filter(v=>v.joint_part==='confirmat').length,4);
  assert.throws(()=>wardrobeSpec({...base,depth:250,joints:spec.joints}),/276/);
- assert.throws(()=>wardrobeSpec({...base,thickness:16,joints:spec.joints}),/18/);
+ const thin=wardrobeSpec({...base,thickness:16,joints:spec.joints});
+ const parts=buildCarcass(thin,{idPrefix:'thin'}).items.map(it=>({...it,assistant_carcass:{spec:thin,group_id:'thin'}}));
+ const screws=nativeCarcassJoints(parts).filter(x=>x.joint_part==='confirmat');
+ assert.equal(screws.length,4);
+ assert.ok(screws.every(x=>x.source_file==='MF_confirmat_7x50_side_16.fr3d'));
+ assert.throws(()=>wardrobeSpec({...base,thickness:12,joints:spec.joints}),/толщину/);
 });
 
 test('fixed shelf patterns keep the same working height, meet both sides and exclude holders',()=>{
@@ -89,7 +94,7 @@ test('both outer sides receive PVC according to the covering panels and individu
 test('divider choices follow each present stand and override both outer joints independently',()=>{
  const fields={...base,sections:3,sectionShelves:[0,0,0],joints:{top:'cam_dowel',bottom:'cam_dowel'}};
  const defaults=wardrobeSpec(fields).dividerJoints;
- assert.deepEqual(defaults,[{top:'confirmat',bottom:'confirmat'},{top:'confirmat',bottom:'confirmat'}]);
+ assert.deepEqual(defaults,[{top:'cam_dowel',bottom:'cam_dowel'},{top:'cam_dowel',bottom:'cam_dowel'}]);
  fields.dividerJoints=[{top:'none',bottom:'cam_dowel'},{top:'confirmat',bottom:'none'}];
  const spec=wardrobeSpec(fields);
  const panels=buildCarcass(spec,{idPrefix:'q'}).items.map(i=>({...i,assistant_carcass:{group_id:'q',spec}}));
@@ -105,4 +110,19 @@ test('divider choices follow each present stand and override both outer joints i
  fields.sections=3;resizeDividerChoices(fields);
  assert.deepEqual(fields.dividerJoints[1],defaults[1]);
  fields.sections=1;resizeDividerChoices(fields);assert.equal(fields.dividerJoints,undefined);
+});
+
+test('new wardrobe keeps separate roof joints and fixes only the shelf supporting a niche partition',()=>{
+ const f={...newWardrobe(),width:1100,depth:200,topFit:'overlay',sections:2,sectionShelves:[2,1],
+  nicheSplits:[{kind:'shelves',section:0,level:0,columns:[{gaps:[null]},{gaps:[null]}]}]};
+ const spec=wardrobeSpec(f),items=buildCarcass(spec,{idPrefix:'w'}).items.map(it=>({...it,assistant_carcass:{spec,group_id:'w'}}));
+ const joints=nativeCarcassJoints(items);
+ assert.deepEqual(spec.joints,{top:'confirmat',bottom:'confirmat'});
+ assert.deepEqual(spec.dividerJoints,[{top:'cam_dowel',bottom:'cam_dowel'}]);
+ assert.deepEqual(spec.shelfChoices,[['board/cam_dowel','board/95388'],['board/95388']]);
+ assert.deepEqual(new Set(joints.filter(j=>j.host_blank_id==='w:top'&&j.joined_panel_id==='w:divider-0').map(j=>j.joint_part)),new Set(['cam','dowel']));
+ assert.equal(joints.filter(j=>j.joint_part==='confirmat'&&j.host_blank_id==='w:top').length,4);
+ assert.equal(nativeShelfSupports(items).length,8);
+ f.shelfChoices=[['board/confirmat','board/95388'],['board/95388']];
+ assert.equal(wardrobeSpec(f).shelfChoices[0][0],'board/confirmat');
 });

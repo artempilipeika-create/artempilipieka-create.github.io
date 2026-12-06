@@ -31,7 +31,7 @@ import {hingeGeometry} from './wardrobe-hinge-mesh.mjs';
 import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {fixedShelfScheme} from './shelf-choices.mjs';
-import {jointRows,shelfJointRows,dividerEnds,backRows,cornerPanelJoints} from './carcass-joints.mjs';
+import {shelfJointRows,dividerEnds,dividerJointRows,backRows,cornerPanelJoints} from './carcass-joints.mjs';
 import meshes from './plinth-foot-meshes.json' with {type:'json'};
 import {plinthFoot} from './plinth-options.mjs';
 import decorMeshes from './decor-meshes.json' with {type:'json'};
@@ -594,21 +594,23 @@ export class MeshFactory{
       const inset=cam?34:5;
       this.mesh(group,cam?'shelfSupport':'body',geometry,key,x+dx*inset,y+dy*inset,-D/2+(cam?6.4:9),null,ghost).userData.joint=kind;
     }
-    for(const {level,scheme,roll,outer} of dividerEnds(it)){
-      const base=level==='bottom'?0:H,inward=roll/90;
-      for(const row of jointRows(scheme,D,!outer)){
+    for(const end of dividerEnds(it)){
+      const base=end.level==='bottom'?0:H,inward=end.roll/90;
+      const host=this.adapter.items?.find(p=>p.item_id===end.hostId);
+      const {rows,x,camSide}=dividerJointRows(it,host,end);
+      for(const row of rows){
         const cam=row.kind==='cam',screw=row.kind==='confirmat';
         const key='divider:'+row.kind,radius=cam?7.5:screw?3.5:4,length=cam?13:screw?50:35;
         const geo=this.acquire(key,()=>{
           const g=new THREE.CylinderGeometry(radius*S,radius*S,length*S,20);
           return cam?g.rotateZ(Math.PI/2):g;
         });
-        const m=this.mesh(group,row.kind==='dowel'?'body':'shelfSupport',geo,key,cam?inward*2.6:0,
+        const m=this.mesh(group,row.kind==='dowel'?'body':'shelfSupport',geo,key,cam?camSide*(W/2-6.4):x,
           base+inward*(cam?34:screw?7:5),row.z,null,ghost);
         m.userData.joint=row.kind;
         if(screw){
           const head=this.acquire('divider:head',()=>new THREE.CylinderGeometry(5*S,5*S,1.5*S,16));
-          this.mesh(group,'shelfSupport',head,'divider:head',0,base-inward*18,row.z,null,ghost);
+          this.mesh(group,'shelfSupport',head,'divider:head',0,base-inward*(host?.height??W),row.z,null,ghost);
         }
       }
     }

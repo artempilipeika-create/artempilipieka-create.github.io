@@ -14,6 +14,8 @@ export function drawerSupportKey(s,section,side){
 export const levelOf=slot=>slot<66?Math.floor((slot%rightBankOffset)/3):(slot-66)%11;
 export const isRightBank=slot=>slot<66?slot>=rightBankOffset:slot>=77;
 export const splitAt=(s,section,level)=>s.nicheSplits?.find(z=>z.section===section&&z.level===level);
+export const supportsNicheDivider=(s,section,shelf)=>
+ Boolean(splitAt(s,section,shelf)||splitAt(s,section,shelf+1));
 export const localBaseShelf=(s,section)=>s.bottomFit==='none'&&Boolean(s.drawerBanks?.[nicheSlot(section,0)]);
 export const openingBase=(s,section)=>s.bottomFit==='none'?(localBaseShelf(s,section)?(s.braceOffset??0)+100+s.thickness:0):s.thickness;
 export const splitKey=z=>'niche-'+z.section+'-'+z.level;
