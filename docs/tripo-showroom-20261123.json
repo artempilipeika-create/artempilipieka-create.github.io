@@ -148,5 +148,22 @@
     }
   ],
   "other_images": "Native configuration geometry with common studio finishes; catalogue source files and export generators retain model identity.",
-  "dishwasher": "The supplied front is dimensioned from its module, the open dishwasher interior gives an illustrative view of the two racks."
+  "dishwasher": "The supplied front is dimensioned from its module, the open dishwasher interior gives an illustrative view of the two racks.",
+  "ai_catalogue_20261206": {
+    "collection": "Martin Forest kitchen cards in Tripo Studio",
+    "file_pattern": "module-card-images/studio-<module>.webp",
+    "illustrations": {
+      "base-dishwasher": "MF02",
+      "cargo": "MF03",
+      "base-oven": "MF05",
+      "base-corner": "MF06",
+      "dryer": "MF08",
+      "base-swing": "MF09",
+      "base-drawer-unit": "MF10",
+      "drawers-two": "MF10",
+      "wall-swing": "MF12",
+      "wall-corner": "MF25"
+    },
+    "native_views": "Rendered with --tripo-kitchen and the Tripo matte finish, retaining the native section, appliance and shelf geometry."
+  }
 }

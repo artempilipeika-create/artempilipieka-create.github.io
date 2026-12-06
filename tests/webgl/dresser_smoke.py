@@ -270,6 +270,9 @@ def scenario(page, projects, project_id):
 
 def photo_flow(page, projects, project_id):
     page.route('**/api/v2/3d-assistant/status',lambda route:route.fulfill(json={'available':True,'remaining':0,'photo_remaining':3}))
+    body_material={'variant_id':'0e787608-e2db-4060-8aa2-ac4474b75cfb','name':'QA Белый','thickness':18,'kind':'material'}
+    front_material={'variant_id':'bc62a5ca-01a0-4779-b6de-239a9606ca0a','name':'QA Дуб','thickness':18,'kind':'material'}
+    page.route('**/api/v2/catalogue/materials?*',lambda route:route.fulfill(json={'items':[body_material,front_material]}))
     requests=[]
 
     def analyze(route):
@@ -286,9 +289,28 @@ def photo_flow(page, projects, project_id):
     page.reload(wait_until='domcontentloaded')
     page.locator('#planner-assistant').wait_for(state='attached')
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
-    page.locator('#planner-photo-draft').click()
+    page.locator('#studio-toggle-library').click()
+    page.locator('[data-studio-tab="catalog"]').click()
+    page.locator('[data-module-filter="ai"]').click()
+    button(page.locator('#module-catalogue [data-category="ai"]').filter(has=page.get_by_role('heading')), 'Сделать по фото').click()
     photo=page.get_by_role('dialog',name='Сделать по фото')
     expect(photo.get_by_text('Пробных распознаваний по фото осталось: 3.')).to_be_visible()
+    assert page.evaluate('()=>MF_PLANNER.adapter.items.length')==0
+    viewport=page.viewport_size
+    page.set_viewport_size({'width':390,'height':760})
+    assert photo.evaluate('d=>d.scrollWidth<=d.clientWidth && d.getBoundingClientRect().right<=innerWidth')
+    page.set_viewport_size(viewport)
+    field(photo,'Тип изделия').select_option('dresser')
+    field(photo,'Название изделия').fill('Комод в прихожую')
+    for label,value in [('Ширина, мм','1240'),('Высота, мм','840'),('Глубина, мм','480')]:
+        field(photo,label).fill(value)
+    note='Комод справа, полки по краям и три шуфляды по центру.'
+    field(photo,'Что учесть в наполнении').fill(note)
+    for role,material in [('Корпус',body_material),('Фасады',front_material)]:
+        picker=photo.get_by_role('group',name=role,exact=True)
+        field(picker,'Артикул или декор').fill(material['name'])
+        button(picker,'Найти').click()
+        button(picker,material['name']+' · 18 мм').click()
     art=ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-dresser.webp'
     field(photo,'Внешний вид').set_input_files(art)
     field(photo,'Наполнение').set_input_files(art)
@@ -300,8 +322,18 @@ def photo_flow(page, projects, project_id):
     except AssertionError as error:
         raise AssertionError(photo.locator('[role="status"]').text_content()) from error
     assert page.evaluate('()=>MF_PLANNER.adapter.items.length')==0
-    assert set(requests[0])=={'request_id','exterior','interior'}
-    field(form,'Ширина, мм').fill('1240')
+    assert set(requests[0])=={'request_id','exterior','interior','requested_type','dimensions','layout_notes'}
+    assert requests[0]['requested_type']=='dresser' and requests[0]['layout_notes']==note
+    assert requests[0]['dimensions']=={'width':1240,'height':840,'depth':480}
+    expect(form.get_by_role('heading',name='Комод по фото',exact=True)).to_be_visible()
+    expect(field(form,'Действие с комодом')).to_be_hidden()
+    for label,value in [('Название изделия','Комод в прихожую'),('Ширина, мм','1240'),
+                        ('Высота корпуса, мм','840'),('Глубина корпуса, мм','480')]:
+        expect(field(form,label)).to_have_value(value)
+    seeded=page.evaluate("""()=>{const f=MF_PLANNER.assistant.fields;return [
+        ...Object.values(f.front.handles).map(p=>p.article),
+        ...f.drawerBanks.filter(Boolean).flatMap(b=>b.faces.map(v=>v.handle?.article))];}""")
+    assert seeded==['127170']*5
     button(form,'4. Фасады и ручки').click()
     form.locator('[data-handle-category="inset"]').click()
     form.locator('[data-handle-family="insetL"]').click()
@@ -311,6 +343,11 @@ def photo_flow(page, projects, project_id):
     finish(page,form)
     _,spec,parts=panels(projects,project_id)
     assert spec['width']==1240 and [b['kind'] for b in spec['dresser']['bays']]==['shelves','drawers','shelves']
+    assert spec['height']==840 and spec['depth']==480
+    assert parts['left']['assistant_carcass']['name']=='Комод в прихожую'
+    assert parts['left']['body_variant_id']==body_material['variant_id']
+    assert parts['door-section-0-left']['body_variant_id']==front_material['variant_id']
+    assert [face['handle']['article'] for bank in spec['drawerBanks'] if bank for face in bank['faces']]==['127170']*3
     assert sum(k.startswith('door-section-') for k in parts)==2
     assert parts['door-section-0-left']['blank_edge_pull']['article']=='67698'
     assert parts['top']['blank_gola_runs'][0]['article']=='118124'
@@ -318,11 +355,19 @@ def photo_flow(page, projects, project_id):
     expect(photo.get_by_text('Пробных распознаваний по фото осталось: 2.')).to_be_visible()
     field(photo,'Наполнение').set_input_files(art)
     button(photo,'Создать черновик').click()
-    expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible(timeout=20000)
+    expect(form.get_by_role('heading',name='Письменный стол по фото',exact=True)).to_be_visible(timeout=20000)
     expect(field(form,'Шуфляда над столешницей')).to_be_checked()
     assert set(requests[1])=={'request_id','interior'}
-    button(form,'Закрыть').click()
-    print('PASS photo wizard with two photos and one photo, editable draft and explicit apply',flush=True)
+    button(form,'2. Материалы').click()
+    button(form,'Проверить по размерам').click()
+    button(form,'Добавить в проект').click()
+    expect(form).not_to_be_visible()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    scene=Scene.model_validate(projects.projects[project_id]['scene'])
+    desk=next(item.assistant_carcass.spec for item in scene.items if item.assistant_carcass.spec.desk)
+    assert desk.desk=='both' and desk.deskHutch.handle.article=='127170'
+    assert [face.handle.article for bank in desk.drawerBanks if bank for face in bank.faces]==['127170']*6
+    print('PASS direct photo entry, measured dimensions, catalogue materials, default pulls, editable drafts and explicit apply',flush=True)
 
 
 if __name__=='__main__':

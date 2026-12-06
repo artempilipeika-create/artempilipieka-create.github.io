@@ -29,7 +29,7 @@ export function deskHutchSpec(s){
  }
  return {recipe:'shelves',width:h.width,height:h.height,depth:h.depth,thickness:18,shelves:0,sections:1,sectionShelves:[0],
   back:true,backThickness:18,joints:{top:'cam_dowel',bottom:'cam_dowel'},
-  drawerBanks:[{kind:'external',faces:[{height:h.height-18-3}]}]};
+  drawerBanks:[{kind:'external',faces:[{height:h.height-18-3,...(h.handle?{handle:h.handle}:{})}]}]};
 }
 
 // For hardware placement, the upper box has its own sides and drawer mounts.

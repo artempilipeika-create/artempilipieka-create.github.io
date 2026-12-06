@@ -12,8 +12,7 @@
    if(typeof fallback==='function')img.replaceWith(fallback());
    else if(fallback)img.src=fallback;
   },{once:true});
-  const revision=folder==='wardrobe-layout-images'?'20261206-case-furniture':
-    ['base-dishwasher','base-oven'].includes(file)?'20261206-tripo':'20261206';
+  const revision=folder==='wardrobe-layout-images'?'20261206-case-furniture':'20261206-tripo-kitchen';
   img.src='/account/planner/'+folder+'/studio-'+file+'.webp?v='+revision;
   return img;
  }

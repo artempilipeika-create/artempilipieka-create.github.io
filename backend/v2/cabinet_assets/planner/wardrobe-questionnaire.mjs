@@ -146,3 +146,8 @@ export function wardrobeSpec(f){
  return spec;
 }
 export function questionnaireMaterialError(m,thickness){return !m?.variant_id?'Выберите материал из каталога.':Number(m.thickness)!==thickness?'Нужен материал толщиной '+thickness+' мм.':'';}
+
+export async function searchQuestionnaireMaterials(bridge,query,thickness){
+ const result=await bridge.request('/catalogue/materials?q='+encodeURIComponent(query.trim())+'&thickness='+thickness+'&limit=100');
+ return result.items.filter(item=>item.variant_id&&Number(item.thickness)===thickness).slice(0,12);
+}

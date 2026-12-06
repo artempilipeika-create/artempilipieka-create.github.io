@@ -1,7 +1,8 @@
 """Blender product shoot of the exact kitchen meshes exported by export-showroom-cabinet-cards.mjs.
 
 blender -b -t 5 -P scripts/render-showroom-cabinet-cards.py -- /tmp/mf-cabinet-shoot /tmp/mf-cabinet-proofs
-Optional remaining arguments are filename stems for individual proofs. A distribution build without
+Optional remaining arguments are filename stems for individual proofs. Use --tripo-kitchen for the
+pearl-front kitchen catalogue in the Tripo Studio palette. A distribution build without
 Cycles denoising can set MF_OIDN_MODULES to an installed pyoidn or oidn package directory; its external
 python3 also needs NumPy and Pillow. All generated files are presentation assets.
 """
@@ -58,6 +59,8 @@ source, target = map(Path, args[:2])
 input_data = json.loads((source / "catalogue.json").read_text())
 model_root = Path(__file__).resolve().parents[1] / "backend/v2/cabinet_assets/planner"
 wanted = set(args[2:])
+tripo_kitchen = "--tripo-kitchen" in wanted
+wanted.discard("--tripo-kitchen")
 groups = collections.defaultdict(list)
 for filename, shot_id in input_data["cards"].items():
     if not wanted or Path(filename).stem in wanted:
@@ -141,6 +144,8 @@ def material(definition):
         "showroom-wall": "e1d9cc",
         "showroom-floor": "d3c9b7",
     }
+    if tripo_kitchen:
+        stock.update(front="ded5c7", plinth="ded5c7", body="f6f5f0", shelf="f6f5f0")
     code = stock.get(role, code)
     signature = (
         role,
@@ -159,14 +164,17 @@ def material(definition):
     shader.inputs["Base Color"].default_value = linear(code)
     shader.inputs["Roughness"].default_value = definition.get("roughness", 0.6)
     shader.inputs["Metallic"].default_value = definition.get("metalness", 0)
-    if role in ("front", "plinth", "desk-top", "counter"):
+    wood_panel = role == "desk-top" or (role in ("front", "plinth") and not tripo_kitchen)
+    if wood_panel or role == "counter":
         # This finish belongs to the illustration only. Both oak surfaces use the same photographed board.
         image = n.new("ShaderNodeTexImage")
-        file = "egger-f243-st76.webp" if role == "counter" else "egger-h305-st12.jpg"
+        file = "egger-h305-st12.jpg"
+        if role == "counter":
+            file = "egger-f187-st9.jpg" if tripo_kitchen else "egger-f243-st76.webp"
         image.image = bpy.data.images.load(str(model_root / "materials" / file), check_existing=True)
         link(n.new("ShaderNodeTexCoord").outputs["UV"], image.inputs["Vector"])
         color = image.outputs["Color"]
-        if role != "counter":
+        if wood_panel:
             oak = n.new("ShaderNodeVectorMath")
             oak.operation = "MULTIPLY"
             oak.inputs[1].default_value = (.81, .72, .62)
@@ -175,7 +183,7 @@ def material(definition):
         else:
             stone = n.new("ShaderNodeVectorMath")
             stone.operation = "MULTIPLY"
-            stone.inputs[1].default_value = (.32, .35, .39)
+            stone.inputs[1].default_value = (.62, .60, .56) if tripo_kitchen else (.32, .35, .39)
             link(color, stone.inputs[0])
             color = stone.outputs["Vector"]
         link(color, shader.inputs["Base Color"])
@@ -185,6 +193,15 @@ def material(definition):
         bump.inputs["Strength"].default_value = .18
         bump.inputs["Distance"].default_value = .00025 if role == "counter" else .00016
         link(image.outputs["Color"], bump.inputs["Height"])
+        link(bump.outputs["Normal"], shader.inputs["Normal"])
+    if tripo_kitchen and role in ("front", "plinth"):
+        texture = n.new("ShaderNodeTexImage")
+        texture.image = bpy.data.images.load(str(model_root / "materials" / "studio-matte.webp"), check_existing=True)
+        link(n.new("ShaderNodeTexCoord").outputs["UV"], texture.inputs["Vector"])
+        bump = n.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = .12
+        bump.inputs["Distance"].default_value = .00008
+        link(texture.outputs["Color"], bump.inputs["Height"])
         link(bump.outputs["Normal"], shader.inputs["Normal"])
     if role in ("body", "shelf", "drawer", "back"):
         shader.inputs["Roughness"].default_value = .60
@@ -206,6 +223,8 @@ def material(definition):
         link(coords, grain.inputs[0])
         ramp = n.new("ShaderNodeValToRGB")
         low, high = ("c5bbae", "eae4d9") if role == "showroom-wall" else ("b1a592", "e4ded3")
+        if tripo_kitchen:
+            low, high = "c9c4bc", "f0ede8"
         ramp.color_ramp.elements[0].color = linear(low)
         ramp.color_ramp.elements[1].color = linear(high)
         link(grain.outputs["Fac"], ramp.inputs[0])

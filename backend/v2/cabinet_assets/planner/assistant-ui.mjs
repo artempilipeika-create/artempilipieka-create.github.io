@@ -34,12 +34,12 @@ import {prepareDrawerCovers,nicheOpenings,openingLabel} from './wardrobe-niches.
 import {drawerControls,updateNicheResult} from './wardrobe-interior-ui.mjs';
 import {shelfQuestionnaire} from './shelf-questionnaire.mjs';
 import {shelfRows,choice,defaultShelf} from './shelf-choices.mjs';
-import {WARDROBE_STEPS,resizeDividerChoices,wardrobeSpec,sectionWidths,questionnaireMaterialError} from './wardrobe-questionnaire.mjs';
+import {WARDROBE_STEPS,resizeDividerChoices,wardrobeSpec,sectionWidths,questionnaireMaterialError,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {newDresser,syncDresser} from './dresser-layout.mjs';
 import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs';
 import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,maxDeskOverhang,maxDeskWidth,minDoubleDeskWidth,newDesk,newDeskHutch,setDeskLayout} from './desk-layout.mjs';
 import {deskCardPhoto,deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
-import {photoDraftDialog,referenceFields} from './photo-draft.mjs';
+import {photoDraftDialog,referenceFields,seedPhotoHandles} from './photo-draft.mjs';
 import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
 const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
@@ -48,7 +48,13 @@ function buildPreview(ui){
    const options={idPrefix:'questionnaire-preview',bodyMaterialId:ui.materials?.body?.variant_id,frontMaterialId:ui.materials?.front?.variant_id,
      backMaterialId:ui.materials?.back?.variant_id,drawerMaterialId:ui.fields.thickness===18?undefined:ui.materials?.drawer?.variant_id,metalMaterialId:ui.materials?.metal?.variant_id};
    let built,issue='';
-   try{built=buildCarcass(ui.spec(),options);}
+   try{
+    built=buildCarcass(ui.spec(),options);
+    if(ui.photoHandlesPending){
+     ui.photoHandlesPending=false;
+     if(seedPhotoHandles(ui.fields,built))built=buildCarcass(ui.spec(),options);
+    }
+   }
    catch(error){
     if(ui.isDresser||ui.isDesk)throw error;
     if(ui.view==='lighting'&&ui.fields.lighting){
@@ -70,7 +76,7 @@ function buildPreview(ui){
  }
 
 export class AssistantUI{
- constructor(app){this.app=app;this.disposed=false;this.materials={};this.serial={body:0,back:0,front:0,drawer:0,metal:0};this.start().catch(()=>{});}
+ constructor(app){this.app=app;this.disposed=false;this.materials={};this.serial={body:0,back:0,front:0,drawer:0,metal:0};this.started=this.start().catch(()=>{});}
  async start(){
   if(!this.app.bridge.assistantAccess?.())return;
   const status=await this.app.bridge.request('/3d-assistant/status').catch(()=>({available:false,remaining:0}));if(this.disposed)return;
@@ -124,26 +130,31 @@ export class AssistantUI{
   const name=this.isDesk?'Письменный стол':this.isDresser?'Комод':'Шкаф';
   this.dialog.toggleAttribute('data-dresser',this.isDresser);
   this.dialog.toggleAttribute('data-desk',this.isDesk);
-  this.dialog.querySelector('#assistant-title').textContent=this.isDesk||this.isDresser?name:'Собрать шкаф';
+  this.dialog.querySelector('#assistant-title').textContent=photoPlan?name+' по фото':this.isDesk||this.isDresser?name:'Собрать шкаф';
   this.mode.setAttribute('aria-label',this.isDesk?'Действие со столом':this.isDresser?'Действие с комодом':'Действие со шкафом');
   this.steps.forEach((b,i)=>{
    b.hidden=this.isDesk&&i>0&&i<4;
    b.textContent=this.isDesk?(i===4?'2. Материалы':'1. Размеры'):(i+1)+'. '+(this.isDresser?dresserSteps:WARDROBE_STEPS)[i];
   });
-  try{const c=selectedCarcass(this.app.adapter);if(c&&['shelves','divided'].includes(c.metadata.spec.recipe)&&Boolean(c.metadata.spec.dresser)===this.isDresser&&Boolean(c.metadata.spec.desk)===this.isDesk)this.current=c;}catch(error){if(mode==='update'){this.app.adapter.status(error.message);return;}}
+  if(!photoPlan){
+   try{const c=selectedCarcass(this.app.adapter);if(c&&['shelves','divided'].includes(c.metadata.spec.recipe)&&Boolean(c.metadata.spec.dresser)===this.isDresser&&Boolean(c.metadata.spec.desk)===this.isDesk)this.current=c;}catch(error){if(mode==='update'){this.app.adapter.status(error.message);return;}}
+  }
   if(mode==='update'&&!this.current){this.app.adapter.status('Выберите шкаф, созданный в конструкторе.');return;}
   this.mode.replaceChildren();for(const [value,text]of [['create','Новый '+name.toLowerCase()],...(this.current?[['update','Изменить выбранный '+name.toLowerCase()]]:[])]){const o=el('option',text);o.value=value;this.mode.append(o);}
+  this.mode.hidden=Boolean(photoPlan);
   this.mode.value=mode==='update'?'update':'create';this.reset();this.dialog.showModal();this.steps[0].focus();
  }
  reset(){
   this.epoch=(this.epoch||0)+1;this.serial.body++;this.serial.back++;this.serial.front++;this.serial.drawer++;this.serial.metal++;
   const c=this.mode.value==='update'?this.current:null,s=c?.metadata.spec;
+  const photo=!s?this.photoPlan:null;
   const kind=this.isDesk?'Письменный стол':this.isDresser?(this.preset==='tv'?'ТВ-тумба':'Комод'):'Шкаф';
-  this.cabinetName=c?wardrobeNames(this.app.adapter.items).get(c.metadata.group_id):nextCabinetName(this.app.adapter.items,kind);
+  this.cabinetName=c?wardrobeNames(this.app.adapter.items).get(c.metadata.group_id):photo?.name||nextCabinetName(this.app.adapter.items,kind);
   this.fields=s?{...structuredClone(s),sectionShelves:s.sectionShelves?.slice()??Array(s.sections).fill(s.shelves)}:
    this.isDesk?newDesk(this.preset??'straight'):this.isDresser?(this.preset==='tv'?tvDresser(newDresser()):newDresser()):
    {width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true};
-  if(!s&&this.photoPlan)this.fields=referenceFields(this.fields,this.photoPlan);
+  if(photo)this.fields=referenceFields(this.fields,photo);
+  this.photoHandlesPending=Boolean(photo);
   if(this.isDesk){
    this.fields.deskDrawerSystem=deskDrawerSystem(this.fields);
    this.fields.deskOverhang??=defaultDeskOverhang;
@@ -179,14 +190,14 @@ export class AssistantUI{
   this.fields.clearLayout=true;this.column=0;this.gapIndex=0;
   this.view='body';this.activeSection=0;this.footOpen=false;this.footGroup=null;this.footFilter='all';
   this.editorKey=null;this.shelfScopes={};this.shelfDrafts={};this.levelUnits={};this.levelIndex=0;this.nicheIndex=0;this.interior='cell';this.inspectInternalFronts=false;this.selectedDoor=null;this.previewBuilt=null;this.resetSideEdges=false;
-  this.materials={};this.materialChanged={body:false,back:false};this.step=0;this.pending=null;this.busy=false;this.summary.hidden=true;
+  this.materials={...photo?.materials};this.materialChanged={body:false,back:false};this.step=0;this.pending=null;this.busy=false;this.summary.hidden=true;
   this.output.textContent='';this.render();
-  this.loadMaterial('body',c?.items.find(i=>i.item_id.endsWith(':left'))?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
+  if(!this.materials.body)this.loadMaterial('body',c?.items.find(i=>i.item_id.endsWith(':left'))?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
   const fronts=c?.items.filter(i=>(i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1)))&&i.body_variant_id)||[];
   const savedFront=fronts.find(i=>Number(this.app.bridge.material(i.body_variant_id)?.thickness)===18)
     ??fronts.find(i=>!this.app.bridge.material(i.body_variant_id));
   const savedTop=this.isDesk&&c?.items.find(i=>i.item_id===c.metadata.group_id+':top')?.body_variant_id;
-  this.loadMaterial('front',savedFront?.body_variant_id||savedTop||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.front_variant_id);
+  if(!this.materials.front)this.loadMaterial('front',savedFront?.body_variant_id||savedTop||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.front_variant_id);
   this.loadMaterial('drawer',c?.items.find(i=>/:drawer-\d+-\d+-side-left$/.test(i.item_id))?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
   this.loadMaterial('metal',c?.items.find(i=>i.drawer_kit)?.body_variant_id);
   this.loadMaterial('back',c?.items.find(i=>i.item_id.endsWith(':back'))?.body_variant_id||(s?.backThickness?null:CARCASS_BACK_MATERIAL_ID));
@@ -356,7 +367,8 @@ export class AssistantUI{
   this.refreshReady=null;this.form.replaceChildren();this.steps.forEach((b,i)=>{b.setAttribute('aria-current',i===this.step?'step':'false');b.disabled=this.busy;});this.form.append(el('h3',this.isDesk?(this.step===4?'Материалы':'Размеры стола'):(this.isDresser?dresserSteps:WARDROBE_STEPS)[this.step]));
   if(this.step===0&&this.mode.value==='create'&&this.photoPlan){
    const note=el('div');note.className='photo-draft-note';
-   note.append(el('strong','Черновик по фото'),el('p','Размеры ориентировочные. Уточните их перед добавлением изделия.'));
+   note.append(el('strong','Черновик по фото'),el('p',Object.keys(this.photoPlan.dimensions??{}).length?
+    'Введённые размеры перенесены в анкету. Сверьте остальные параметры.':'Проверьте размеры и наполнение перед добавлением.'));
    if(this.photoPlan.appearance)note.append(el('p',this.photoPlan.appearance));
    this.form.append(note);
   }
@@ -746,8 +758,8 @@ export class AssistantUI{
   const label=el('label','Поиск: '+title),input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск: '+title);label.append(input);card.append(label);
   const results=el('div');results.className='assistant-material-results';
   const search=button('Найти материал',async()=>{const epoch=this.epoch,serial=++this.serial[role];search.disabled=true;results.textContent='Поиск…';
-   try{const r=await this.app.bridge.request('/catalogue/materials?q='+encodeURIComponent(input.value.trim())+'&thickness='+thickness+'&limit=100');if(this.disposed||epoch!==this.epoch||serial!==this.serial[role]||this.step!==4)return;
-    const matches=r.items.filter(x=>Number(x.thickness)===thickness).slice(0,12);results.replaceChildren();
+   try{const matches=await searchQuestionnaireMaterials(this.app.bridge,input.value,thickness);if(this.disposed||epoch!==this.epoch||serial!==this.serial[role]||this.step!==4)return;
+    results.replaceChildren();
     for(const material of matches)results.append(button(material.name+' · '+material.thickness+' мм',()=>{this.serial[role]++;this.materials[role]=material;this.materialChanged[role]=true;this.app.bridge.cacheMaterial(material);this.changed();this.render();}));
     if(!matches.length)results.textContent='Нет подходящего материала '+thickness+' мм. Уточните название или артикул.';
    }catch{results.textContent='Поиск не выполнен. Попробуйте ещё раз.';}finally{search.disabled=false;}

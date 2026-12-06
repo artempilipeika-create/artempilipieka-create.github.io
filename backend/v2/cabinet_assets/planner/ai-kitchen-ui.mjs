@@ -78,13 +78,19 @@ export class AIKitchenUI{
  }
  cards(root){
   const group=el('div');group.className='mf3d-module-group';group.dataset.category='ai';group.append(el('h3','Кухонные модули ИИ'));
+  if(this.app.bridge.assistantAccess?.()){
+   const photo=button('Сделать по фото',async()=>{
+    await this.app.assistant.started;
+    this.app.assistant.photo?.show();
+   });
+   photo.className='ai-project-materials';group.append(photo);
+  }
   for(const m of [...visibleKitchenModels(),...fillingCards]){
    const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';b.dataset.tags='ai';b.dataset.category='ai';b.dataset.aiKitchen=m.id;b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description+' ИИ').toLowerCase();b.setAttribute('aria-label',m.name);
    const visual=el('span');visual.className='studio-card-visual';
    const art=globalThis.MF_CHOICE_CARDS,drawer=m.id.startsWith('drawers-');
    const fallback=drawer?art.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):art.image(m.photo);
-   const img=drawer||!m.width?art.studioCard(m.id,undefined,fallback):el('img');
-   if(m.width&&!drawer){img.src=fallback;img.alt='';img.loading='lazy';}
+   const img=art.studioCard(m.id,undefined,fallback);
    img.className='studio-preview studio-preview-tripo';visual.append(img);
    const copy=el('span');copy.className='mf3d-module-copy';copy.append(el('strong',m.name),el('span',m.description));b.append(visual,copy);group.append(b);
   }

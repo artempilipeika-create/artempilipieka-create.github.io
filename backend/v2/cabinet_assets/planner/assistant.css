@@ -401,7 +401,7 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .wardrobe-row-diagram .row-allowance{background:repeating-linear-gradient(120deg,#d6ded6 0 2px,#edf1eb 2px 6px)}
 
 .furniture-choice-dialog{width:min(780px,calc(100vw - 24px))}
-.photo-draft-dialog{height:auto;max-height:90dvh;padding:clamp(14px,3vw,26px);border:1px solid #bec9c1;border-radius:16px;background:#fafcf8;color:#173c31}
+.photo-draft-dialog{width:min(880px,calc(100vw - 24px));height:auto;max-height:94dvh;padding:clamp(14px,3vw,26px);border:1px solid #bec9c1;border-radius:16px;background:#fafcf8;color:#173c31}
 .photo-draft-dialog::backdrop{background:#102a2266}
 .photo-draft-dialog .assistant-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .photo-draft-dialog h2{margin:0;font-size:22px}
@@ -414,6 +414,15 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .photo-draft-form [role=status]:empty{display:none}
 .photo-draft-form button{justify-self:start;padding:9px 13px;border:1px solid #236144;border-radius:8px;background:#236144;color:white;font:inherit}
 .photo-draft-form button:disabled{opacity:.55}
+.photo-draft-controls{display:grid;min-width:0;gap:12px;margin:0;padding:0;border:0}
+.photo-draft-inputs,.photo-draft-materials{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.photo-draft-controls label{display:grid;gap:5px;font-weight:600}
+.photo-draft-controls :is(input:not([type=file]),select,textarea){width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid #afc2b4;border-radius:7px;background:white;color:inherit;font:inherit;font-weight:400}
+.photo-draft-controls fieldset{margin:0;min-width:0;padding:8px 12px 12px;border:1px solid #bec9c1;border-radius:9px}
+.photo-draft-controls legend{font-weight:650}
+.photo-material p{margin-bottom:5px}
+.photo-material>button,.photo-material .assistant-material-results>button{padding:5px 9px;margin:6px 6px 0 0;background:#fff;color:#24513e;border-color:#aec6b7}
+.photo-draft-controls textarea{resize:vertical}
 .photo-draft-note{padding:10px 12px;border:1px solid #aebfb3;border-radius:8px;background:#eef5f1}
 .furniture-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;padding:12px}
 .furniture-choice-grid button{display:grid;align-content:start;gap:8px;overflow:hidden;padding:7px;text-align:left;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:8px}
