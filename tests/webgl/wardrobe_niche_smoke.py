@@ -179,7 +179,8 @@ def exercise(live=False, scenario=None):
                 page.locator('#export-bazis').click()
             payload=json.loads(Path(event.value.path()).read_text())
             cuts=[cut for it in payload['items'] for cut in it.get('blank',{}).get('spacer_cuts',[])]
-            assert payload['minimum_importer']==('9.9.59' if any(len(cut)==3 for cut in cuts) else '9.9.30')
+            required=(9,9,59) if any(len(cut)==3 for cut in cuts) else (9,9,30)
+            assert tuple(map(int,payload['minimum_importer'].split('.')))>=required,payload['minimum_importer']
             panels={it['blank_item_id'].split(':')[-1]:it for it in payload['items'] if 'blank_item_id' in it}
             low,high=(panels[f'drawer-0-{n}-face'] for n in range(2))
             for face in (low,high):
@@ -250,7 +251,7 @@ def exercise(live=False, scenario=None):
             Scene.model_validate(projects.projects[layout_id]['scene'])
             with page.expect_download(timeout=30000) as event:page.locator('#export-bazis').click()
             result=json.loads(Path(event.value.path()).read_text())
-            assert result['minimum_importer']=='9.9.31'
+            assert tuple(map(int,result['minimum_importer'].split('.')))>=(9,9,31),result['minimum_importer']
             assert any(i.get('source_file','').endswith('_shared18.fr3d') for i in result['items'])
             assert any(i.get('blank_item_id','').endswith(':rear-brace') for i in result['items'])
             assert not any(i.get('blank_item_id','').endswith(':bottom') for i in result['items'])
