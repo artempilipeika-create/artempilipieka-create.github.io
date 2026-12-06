@@ -260,7 +260,7 @@ def router(settings):
             raise HTTPException(422, 'Добавьте одно или два фото в поддерживаемом формате.') from None
 
         def generate_photo(value):
-            return photo_draft(value, model=MODEL, provider=lambda payload: provider_text(payload, limit=MAX_BODY, timeout=40))
+            return photo_draft(value, model=MODEL, provider=lambda payload: provider_text(payload, limit=MAX_BODY+16384, timeout=65))
 
         try:
             return await run_in_threadpool(once, settings.storage_root, owner, body, generate_photo, photo=True)

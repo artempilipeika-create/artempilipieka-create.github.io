@@ -1,0 +1,259 @@
+[
+  {
+    "aspect": 665,
+    "review": [],
+    "sections": [
+      {
+        "width": 340,
+        "shelves": [
+          447,
+          826
+        ],
+        "rails": [
+          {
+            "opening": 0,
+            "height": 959
+          },
+          {
+            "opening": 1,
+            "height": 850
+          }
+        ],
+        "drawers": [],
+        "splits": []
+      },
+      {
+        "width": 660,
+        "shelves": [
+          245
+        ],
+        "rails": [],
+        "drawers": [
+          {
+            "opening": 0,
+            "faces": [
+              1,
+              1,
+              1
+            ],
+            "kind": "external"
+          }
+        ],
+        "splits": [
+          {
+            "opening": 1,
+            "left_share": 536,
+            "left": {
+              "shelves": [
+                772
+              ],
+              "rails": [
+                {
+                  "opening": 0,
+                  "height": 902
+                }
+              ]
+            },
+            "right": {
+              "shelves": [
+                123,
+                268,
+                423,
+                583,
+                772
+              ],
+              "rails": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "aspect": 1170,
+    "review": [],
+    "sections": [
+      {
+        "width": 370,
+        "shelves": [
+          754,
+          892
+        ],
+        "rails": [],
+        "drawers": [],
+        "splits": [
+          {
+            "opening": 0,
+            "left_share": 335,
+            "left": {
+              "shelves": [
+                152,
+                325,
+                502,
+                679,
+                844
+              ],
+              "rails": []
+            },
+            "right": {
+              "shelves": [],
+              "rails": [
+                {
+                  "opening": 0,
+                  "height": 910
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "width": 250,
+        "shelves": [
+          121,
+          455,
+          602,
+          754,
+          892
+        ],
+        "rails": [],
+        "drawers": [
+          {
+            "opening": 1,
+            "faces": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "kind": null
+          }
+        ],
+        "splits": []
+      },
+      {
+        "width": 380,
+        "shelves": [
+          892
+        ],
+        "rails": [],
+        "drawers": [],
+        "splits": [
+          {
+            "opening": 0,
+            "left_share": 675,
+            "left": {
+              "shelves": [],
+              "rails": [
+                {
+                  "opening": 0,
+                  "height": 513
+                },
+                {
+                  "opening": 0,
+                  "height": 915
+                }
+              ]
+            },
+            "right": {
+              "shelves": [
+                130,
+                276,
+                420,
+                565,
+                706,
+                845
+              ],
+              "rails": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "aspect": 1180,
+    "review": [],
+    "sections": [
+      {
+        "width": 293,
+        "shelves": [
+          148,
+          866
+        ],
+        "rails": [
+          {
+            "opening": 1,
+            "height": 906
+          }
+        ],
+        "drawers": [],
+        "splits": []
+      },
+      {
+        "width": 209,
+        "shelves": [
+          129,
+          277,
+          427,
+          573,
+          721,
+          866
+        ],
+        "rails": [],
+        "drawers": [
+          {
+            "opening": 2,
+            "faces": [
+              1,
+              1
+            ],
+            "kind": null
+          }
+        ],
+        "splits": []
+      },
+      {
+        "width": 208,
+        "shelves": [
+          129,
+          277,
+          427,
+          573,
+          721,
+          866
+        ],
+        "rails": [],
+        "drawers": [
+          {
+            "opening": 2,
+            "faces": [
+              1,
+              1
+            ],
+            "kind": null
+          }
+        ],
+        "splits": []
+      },
+      {
+        "width": 290,
+        "shelves": [
+          866
+        ],
+        "rails": [
+          {
+            "opening": 0,
+            "height": 467
+          },
+          {
+            "opening": 0,
+            "height": 923
+          }
+        ],
+        "drawers": [],
+        "splits": []
+      }
+    ]
+  }
+]

@@ -12,6 +12,7 @@ import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
 import {fitNicheBanks,prepareDrawerCovers,nicheSlot} from './wardrobe-niches.mjs';
 export {sectionWidths} from './carcass-model.mjs';
 export const WARDROBE_STEPS=['Корпус','Полки','Наполнение','Фасады','Материалы'];
+export const newWardrobe=()=>({width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true});
 export function resizeDividerChoices(fields){
  if(fields.thickness!==18||fields.sections<=1){delete fields.dividerJoints;return;}
  fields.dividerJoints=Array.from({length:fields.sections-1},(_,i)=>fields.dividerJoints?.[i]??{top:'confirmat',bottom:'confirmat'});

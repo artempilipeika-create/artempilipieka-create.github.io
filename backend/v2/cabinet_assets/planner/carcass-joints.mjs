@@ -178,7 +178,9 @@ function isDrawerCover(part){
   const key=/:shelf-(\d+)-(\d+)$/.exec(part.item_id);
   const s=part.assistant_carcass?.spec,slot=key?nicheSlot(Number(key[1]),Number(key[2])):-1;
   if(key&&s?.front?.division&&anchoredShelf(s)?.matches.some(b=>b.section===Number(key[1])&&b.shelf===Number(key[2])))return true;
-  return Boolean(key&&(s?.drawerBanks?.[slot]?.coverFixing||s?.drawerFixing&&s?.drawerBanks?.[nicheSlot(Number(key[1]),Number(key[2])+1)]?.layout)||s&&part.item_id.includes(':shelf-base-'));
+  const bank=s?.drawerBanks?.[slot];
+  return Boolean(key&&(bank?.coverFixing||s?.drawerFixing&&(bank?.layout||
+    s?.drawerBanks?.[nicheSlot(Number(key[1]),Number(key[2])+1)]?.layout))||s&&part.item_id.includes(':shelf-base-'));
 }
 
 function canStaggerShelf(part){

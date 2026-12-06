@@ -429,6 +429,8 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .photo-draft-controls textarea{resize:vertical}
 @media(max-width:480px){.photo-draft-controls>.photo-draft-inputs{grid-template-columns:1fr}}
 .photo-draft-note{padding:10px 12px;border:1px solid #aebfb3;border-radius:8px;background:#eef5f1}
+.photo-reference summary{cursor:pointer;font-weight:650}
+.photo-reference canvas{display:block;width:100%;height:auto;max-height:300px;object-fit:contain;margin-top:8px;border-radius:6px;background:#f8faf5}
 .furniture-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;padding:12px}
 .furniture-choice-grid button{display:grid;align-content:start;gap:8px;overflow:hidden;padding:7px;text-align:left;background:#fff;color:#173c31;border:1px solid #bec9c1;border-radius:8px}
 .furniture-choice-grid button[aria-pressed=true]{border:2px solid #1e6c6b}

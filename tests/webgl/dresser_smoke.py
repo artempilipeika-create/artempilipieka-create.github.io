@@ -378,6 +378,69 @@ def photo_flow(page, projects, project_id):
     print('PASS direct photo entry, measured dimensions, catalogue materials, default pulls, editable drafts and explicit apply',flush=True)
 
 
+def wardrobe_photo_flow(page,projects,project_id,references=()):
+    layouts=json.loads((ROOT/'tests/webgl/fixtures/photo-wardrobes.json').read_text())
+    requests=[]
+    page.route('**/api/v2/3d-assistant/status',lambda route:route.fulfill(json={'available':True,'remaining':0,'photo_remaining':3}))
+
+    def analyze(route):
+        body=route.request.post_data_json
+        assert body['requested_type']=='wardrobe' and 'interior' in body and 'exterior' not in body
+        layout=layouts[len(requests)]
+        requests.append(body)
+        route.fulfill(json={'state':'ready','remaining':3-len(requests),'plan':{
+            'product':'wardrobe','door_count':None,'sections':[],'appearance':'Открытый шкаф.','wardrobe_layout':layout,
+        }})
+
+    page.route('**/api/v2/3d-assistant/photo-draft',analyze)
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#planner-assistant').wait_for(state='attached')
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
+    photo=page.get_by_role('dialog',name='Сделать по фото')
+    form=page.locator('#planner-assistant-dialog')
+    art=ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-wardrobe.webp'
+    for i,(shelves,banks) in enumerate([(9,[3]),(19,[4]),(15,[2,2])]):
+        page.locator('#planner-photo-draft').click()
+        field(photo,'Тип изделия').select_option('wardrobe')
+        field(photo,'Наполнение').set_input_files(references[i] if references else art)
+        if i==0:
+            field(photo,'Ширина, мм').fill('250')
+            button(photo,'Создать черновик').click()
+            expect(photo.get_by_role('status')).to_contain_text('Для распознанного наполнения нужны')
+            field(photo,'Ширина, мм').fill('1500')
+            button(photo,'Пересобрать черновик').click()
+        else:
+            button(photo,'Создать черновик').click()
+        expect(form.get_by_role('heading',name='Шкаф по фото',exact=True)).to_be_visible(timeout=20000)
+        expect(button(form,'3. Наполнение')).to_have_attribute('aria-current','step')
+        expect(form.locator('.photo-reference canvas')).to_be_visible()
+        expect(form.locator('.wardrobe-live canvas')).to_be_visible()
+        expect(form.locator('.rod-target')).to_have_count(3)
+        assert len(requests)==i+1
+        built=page.evaluate("""()=>{const b=MF_PLANNER.assistant.previewBuilt;return {
+           shelves:b.parts.filter(p=>p.key.startsWith('shelf-')).length,
+           banks:b.drawerBanks.filter(Boolean).map(b=>b.faces.length),width:b.spec.width};}""")
+        assert built['shelves']==shelves and built['banks']==banks
+        if i==0:assert built['width']==1500
+        if i<2:button(form,'Закрыть').click()
+
+    finish(page,form)
+    _,spec,parts=panels(projects,project_id)
+    assert len(spec['rods'])==3 and spec['sections']==4
+    assert len([k for k in parts if k.startswith('drawer-') and k.endswith('-face')])==4
+    Scene.model_validate(projects.projects[project_id]['scene'])
+    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    exported=json.loads(Path(downloaded.value.path()).read_text())['items']
+    assert len([part for part in exported if part.get('wardrobe_rod')])==3
+    assert len([part for part in exported if part.get('aks_kind')=='rail'])==8
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
+    page.locator('#cabinet-edit').click()
+    expect(form).to_be_visible()
+    button(form,'3. Наполнение').click()
+    expect(form.locator('.rod-target')).to_have_count(3)
+    print('PASS detailed wardrobe photos, edited dimensions without a second analysis, save, reopen and native export',flush=True)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live',action='store_true')
@@ -391,3 +454,4 @@ if __name__=='__main__':
     exercise(args.live,run)
     exercise(args.live,furniture_menu)
     exercise(args.live,photo_flow)
+    exercise(args.live,wardrobe_photo_flow)
