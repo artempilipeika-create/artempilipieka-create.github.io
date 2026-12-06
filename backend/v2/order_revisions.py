@@ -105,7 +105,7 @@ def from_raw(conn,release,row):
         'material':material,'supply_source':'customer' if customer else 'company','provided_sheets':customer.get('provided_sheets') if customer else None,'customer_reason':customer.get('reason',r.get('reason')) if customer else r.get('reason'),
         'customer_material_key':customer.get('key',row['draft_row_id']) if customer else None,'rotation':rotation,'grain':grain,'route':'solid','packaging':False,'edges':edges}
 
-def create(conn,settings,actor,order,body,manager=False):
+def create(conn,settings,actor,order,body,manager=False,*,project_production=None):
     if manager and order['workflow_status'] not in {'submitted','review','awaiting_approval','approved'}: error(409,'SUBMITTED_OR_REVIEW_REQUIRED')
     if manager and conn.execute("SELECT 1 FROM mf_production_jobs WHERE order_id=%s AND purpose='produce' AND status IN ('leased','running','result_uploaded','uncertain','succeeded')",(order['order_id'],)).fetchone():
         error(409,'PRODUCTION_RECONCILIATION_REQUIRED')
@@ -119,7 +119,9 @@ def create(conn,settings,actor,order,body,manager=False):
     profile_id=body.production_profile_id or (selected_context['production_profile_id'] if selected_context else defaults['production_profile_id'])
     financial_profiles.get(conn,'production',profile_id)
     issues=[]
-    if body.details is not None:
+    if project_production and order['commercial_cut']:
+        details=project_production['details']
+    elif body.details is not None:
         ids=[d.detail_id for d in body.details];links=[]
         for d in body.details:
             if d.draft_row_id: links.append(str(d.draft_row_id))
@@ -144,6 +146,8 @@ def create(conn,settings,actor,order,body,manager=False):
     if len(pinned)>1 and body.details is None: issues.append({'category':'materials','code':'MIXED_PINNED_RELEASES','state':'needs_confirmation'})
     content=plain({'schema_version':4,'catalogue_release_id':release,'production_profile_id':profile_id,
         'details':details,'issues':issues,'source_evidence':ev,'draft_evidence_hash':hash_value(ev),'comment':body.comment})
+    if project_production:
+        content['project_production']=plain(project_production['snapshot'])
     if order.get('commercial_cut'):
         content['commercial_cut']=True
         bases={str(r['draft_row_id']):r['snapshot']['values'].get('size_basis','finished') for r in active_rows}
@@ -154,7 +158,7 @@ def create(conn,settings,actor,order,body,manager=False):
         if order.get('commercial_cut'): error(422,'COMMERCIAL_CUT_SOURCE_REQUIRED')
         from .customer_hardware import build
         source=body.constructor_source
-        project=conn.execute('''SELECT name,scene,version FROM mf_3d_projects
+        project=project_production['project'] if project_production else conn.execute('''SELECT name,scene,version FROM mf_3d_projects
             WHERE project_id=%s AND owner_user_id=%s AND archived_at IS NULL''',(source.project_id,actor)).fetchone()
         if not project: error(404,'PROJECT_3D_NOT_FOUND')
         if project['version']!=source.version: error(409,'Проект изменился. Повторите подготовку заказа.')
@@ -164,10 +168,13 @@ def create(conn,settings,actor,order,body,manager=False):
             error(422,str(exc))
         capture_scene(conn, order['order_id'], source, project, release)
     elif body.parent_revision_id:
-        previous=conn.execute("SELECT content->'module_hardware' AS report FROM mf_order_revisions WHERE revision_id=%s AND order_id=%s",
+        previous=conn.execute("""SELECT content->'module_hardware' AS report, content->'project_production' AS production
+            FROM mf_order_revisions WHERE revision_id=%s AND order_id=%s""",
                               (body.parent_revision_id,order['order_id'])).fetchone()
         if previous and previous['report']:
             content['module_hardware']=previous['report']
+        if previous and previous['production']:
+            content['project_production']=previous['production']
     ident=uuid4();number=conn.execute('SELECT coalesce(max(revision_number),0)+1 AS n FROM mf_order_revisions WHERE order_id=%s',(order['order_id'],)).fetchone()['n']
     conn.execute('''INSERT INTO mf_order_revisions(revision_id,order_id,revision_number,parent_revision_id,created_by,reason,lifecycle,content_hash,content,schema_version,
       submitted_at,immutable_at,catalogue_release_id,production_profile_id) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,4,%s,%s,%s,%s)''',

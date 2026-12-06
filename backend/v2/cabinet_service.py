@@ -87,18 +87,35 @@ def order_view(conn,user,o,detail=False):
       'next_step':NEXT_STEP.get(o['workflow_status'],'Уточните состояние заказа у менеджера.'),
       'can_submit':o['workflow_status']=='draft' and bool(user['email_verified_at']) and allowed(conn,user['user_id'],'orders.submit',order_id=o['order_id']),
       'can_generate':bool(c) and allowed(conn,user['user_id'],'documents.generate',order_id=o['order_id'])}
-    if o.get('commercial_cut'):
+    project_route=o.get('project_production_route')
+    if project_route and rev:
+        project=rev['content'].get('project_production') or {}
+        estimate=project.get('estimate') if can_price else None
+        warnings=project.get('warnings',[])
+        if c and not estimate:
+            estimate={key:c['result'][key] for key in ('total','calculated_part','currency')}
+            if warnings:
+                estimate['total']=None
+        out.update(project_production={**project,'route':project_route,'estimate':estimate},can_submit=False,
+                   preparation_label='Распил из 3D' if project_route=='cut' else 'Распил с присадкой из 3D')
+        if estimate:
+            out.update(amount=estimate['total'],calculation_label='Предварительный расчёт подготовлен'
+                       if estimate['total'] is not None else 'Требует уточнения стоимости')
+    elif o.get('commercial_cut'):
         out.update(commercial_cut=True,preparation_label='Коммерческий распил',
                    can_submit=out['can_submit'] and bool(c) and can_commercial_cut(conn,user))
+    if o.get('commercial_cut') or project_route:
         if o.get('cut_return_reason'):
             out.update(status_label='Возвращена на доработку',problem_message=o['cut_return_reason'],can_submit=False,
-                       next_step='Откройте деталировку, внесите правки и отправьте заявку снова.')
+                       next_step='Внесите правки в 3D-проект и отправьте заявку снова.' if project_route
+                       else 'Откройте деталировку, внесите правки и отправьте заявку снова.')
         elif o['workflow_status']=='draft':
             out['next_step']='Проверьте расчёт и отправьте заявку на распил.' if c else 'Продолжите деталировку и подготовьте расчёт.'
         elif o['workflow_status']=='submitted':
             out.update(status_label='Ожидает принятия',next_step='Заявка сохранена. Статус обновится после решения мастерской.')
         elif o['workflow_status']=='review' and o.get('cut_taken_at'):
-            out.update(status_label='Принято в работу',next_step='Martin Forest принял заявку на распил.')
+            out.update(status_label='Принято в работу',next_step='Martin Forest принял заявку в работу.' if project_route
+                       else 'Martin Forest принял заявку на распил.')
     if detail:
         out['calculation']=documents.presentation(conn,c) if c else None
         out['revisions']=[{'number':r['revision_number'],'created_at':r['created_at'],'status_label':STATUS.get(r['lifecycle'],'Редакция сохранена')} for r in conn.execute('SELECT revision_number,created_at,lifecycle FROM mf_order_revisions WHERE order_id=%s ORDER BY revision_number',(o['order_id'],))]
@@ -110,11 +127,13 @@ def order_view(conn,user,o,detail=False):
     return plain(out)
 
 
-def timeline(conn,order_id,*,commercial_cut=False):
+def timeline(conn,order_id,*,commercial_cut=False,project_production=False):
     rows=[]
     actions={'order.draft.created':'Черновик создан','order.draft.saved':'Черновик обновлён','order.submitted':'Заказ передан на обработку','order.review.started':'Менеджер начал проверку'}
     if commercial_cut: actions.update({'order.submitted':'Ожидает принятия','commercial_cut.order.accepted':'Принято в работу',
                                       'commercial_cut.order.returned':'Возвращена на доработку'})
+    if project_production: actions.update({'order.submitted':'Ожидает принятия','project_production.order.accepted':'Принято в работу',
+                                           'project_production.order.returned':'Возвращена на доработку'})
     for r in conn.execute("SELECT action,created_at FROM mf_audit WHERE object_type='order' AND object_id=%s AND action=ANY(%s)",(order_id,list(actions))):
         rows.append({'date':r['created_at'],'label':actions[r['action']]})
     for r in conn.execute('SELECT revision_number,created_at,parent_revision_id,lifecycle FROM mf_order_revisions WHERE order_id=%s',(order_id,)):

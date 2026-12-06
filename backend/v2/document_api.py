@@ -77,7 +77,8 @@ def router(settings,policy):
     def timeline(order_id:str,request:Request):
         with transaction(settings) as c:
             u=identity(c,request);order=cs.own(c,u,order_id)
-            return {'items':cs.timeline(c,order_id,commercial_cut=order['commercial_cut'])}
+            return {'items':cs.timeline(c,order_id,commercial_cut=order['commercial_cut'],
+                                        project_production=bool(order['project_production_route']))}
     @api.get('/account/orders/{order_id}/documents')
     def order_documents(order_id:str,request:Request):
         with transaction(settings) as c:

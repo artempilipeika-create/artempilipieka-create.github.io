@@ -48,12 +48,12 @@ function panelEdges(p, native) {
       const span=axis===a.length_axis?'length':'width';
       const across='xyz'.indexOf(span==='length'?a.width_axis:a.length_axis);
       const minimum=Math.min(...verts.map(point=>point[across]));
-      return {...edge(span,e.Thick,Boolean(e.Clip)),side:Math.abs(points[0][across]-minimum)<.01?0:1};
+      return {...edge(span,e.Thick,Boolean(e.Clip)),side:Math.abs(points[0][across]-minimum)<.01?0:1,article:e.Sign};
     }).filter(Boolean);
   }
   if (Array.isArray(p.source_edges)) {
     // The native rectangular contour runs in the panel's local X/Y axes.
-    return p.source_edges.map(e=>({...edge(e.Elem%2===0?'length':'width',e.Thick,Boolean(e.Clip)),side:Math.floor(e.Elem/2)}));
+    return p.source_edges.map(e=>({...edge(e.Elem%2===0?'length':'width',e.Thick,Boolean(e.Clip)),side:Math.floor(e.Elem/2),article:e.Sign}));
   }
   if (p.thickness<=4 || p.optical_material || p.role==='counter') return [];
   // Where a legacy donor has no recorded edging, use the shop's panel rules.
@@ -112,7 +112,7 @@ function moduleGeometry(it,lookup) {
       panel.edges=recorded.map(edge=>{
         if(!edge.span)return edge;
         const source=panel.edges.filter(n=>n.span===edge.span)[seen[edge.span]++];
-        return source?.side==null?edge:{...edge,side:source.side};
+        return source?.side==null?edge:{...edge,side:source.side,article:source.article};
       });
       // A newly selected groove exposes the rear edge of the supporting panel.
       if(p.panel_machining?.length){

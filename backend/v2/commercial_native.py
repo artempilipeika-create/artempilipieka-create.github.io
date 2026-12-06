@@ -1,5 +1,6 @@
 """Private handoff file for manual import in БАЗИС-Раскрой."""
 from .commercial_dimensions import dimensions
+from .constructor_telegram import clean
 from .oblx_exporter import PREVIEW, export, manufacturing_input, number
 
 
@@ -21,4 +22,9 @@ def render(order, revision, calculation):
             blank=part['blank'];blank['length'],blank['width']=blank['width'],blank['length']
             side=blank['edges']
             blank['edges']={'L1':side['W1'],'L2':side['W2'],'W1':side['L2'],'W2':side['L1']}
-    return export(source,order['display_number'],cutting_order=details)
+    comment = ''
+    if order.get('project_production_route') == 'cut':
+        project = revision['content']['project_production']
+        comment = ' · '.join(filter(None, ('Martin Forest · Распил из 3D-проекта',
+            *project['warnings'], clean(revision['content'].get('comment')))))[:1000]
+    return export(source,order['display_number'],cutting_order=details,order_comment=comment)

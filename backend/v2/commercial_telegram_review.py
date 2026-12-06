@@ -15,8 +15,8 @@ AUDIT_ACTOR = UUID('ae34cd88-d7ae-4402-baf0-46c47fb11fde')
 
 
 def current_order(conn, revision):
-    row = conn.execute("""SELECT order_id FROM mf_constructor_order_handoffs
-        WHERE revision_id=%s AND kind='commercial_cut'""",(revision,)).fetchone()
+    row = conn.execute("""SELECT order_id FROM mf_constructor_order_handoffs h JOIN mf_orders o USING(order_id)
+        WHERE h.revision_id=%s AND (h.kind='commercial_cut' OR o.project_production_route IS NOT NULL)""",(revision,)).fetchone()
     if not row:
         return None,None
     order = conn.execute('SELECT * FROM mf_orders WHERE order_id=%s FOR UPDATE',(row['order_id'],)).fetchone()
@@ -50,6 +50,7 @@ def callback(settings,destination,query,request):
     with transaction(settings) as conn:
         order,handoff = current_order(conn,revision)
         actionable = (handoff and handoff['status'] in {'sent','queued','sending','uncertain','failed'}
+                      and order['active_revision_id']==revision
                       and order['workflow_status'] in {'submitted','review'})
         if actionable and handoff['status']!='sent':
             # A callback on the sent document confirms delivery even if its HTTP response was lost.
@@ -59,7 +60,8 @@ def callback(settings,destination,query,request):
         if actionable and action=='take' and not order['cut_taken_at']:
             conn.execute("""UPDATE mf_orders SET workflow_status='review',cut_taken_at=now(),updated_at=now(),
                 optimistic_lock_version=optimistic_lock_version+1 WHERE order_id=%s""",(order['order_id'],))
-            record_event(conn,settings,actor=AUDIT_ACTOR,action='commercial_cut.order.accepted',object_type='order',
+            area = 'project_production' if order['project_production_route'] else 'commercial_cut'
+            record_event(conn,settings,actor=AUDIT_ACTOR,action=f'{area}.order.accepted',object_type='order',
                          object_id=order['order_id'],reason='Accepted by the configured Telegram operator')
 
     if not actionable:
@@ -82,7 +84,7 @@ def callback(settings,destination,query,request):
     if type(prompt_id) is int:
         with transaction(settings) as conn:
             conn.execute("""UPDATE mf_constructor_order_handoffs SET cut_return_prompt_id=%s
-                WHERE revision_id=%s AND kind='commercial_cut' AND status='sent'""",(prompt_id,revision))
+                WHERE revision_id=%s AND status='sent'""",(prompt_id,revision))
 
 
 def return_reply(settings,destination,message,request):
@@ -94,20 +96,22 @@ def return_reply(settings,destination,message,request):
     reason = clean(message['text'])
     with transaction(settings) as conn:
         found = conn.execute("""SELECT revision_id FROM mf_constructor_order_handoffs
-            WHERE kind='commercial_cut' AND cut_return_prompt_id=%s AND status='sent'""",(prompt,)).fetchone()
+            WHERE cut_return_prompt_id=%s AND status='sent'""",(prompt,)).fetchone()
         if not found:
             return
         order,handoff = current_order(conn,found['revision_id'])
-        if not handoff or handoff['cut_return_prompt_id']!=prompt or order['workflow_status'] not in {'submitted','review'}:
+        if (not handoff or handoff['cut_return_prompt_id']!=prompt or order['active_revision_id']!=found['revision_id']
+                or order['workflow_status'] not in {'submitted','review'}):
             return
         valid = 3<=len(reason)<=1000
         if valid:
             conn.execute("""UPDATE mf_constructor_order_handoffs SET status='returned',cut_return_prompt_id=NULL
                 WHERE order_id=%s""",(order['order_id'],))
-            conn.execute("""UPDATE mf_orders SET workflow_status='draft',cut_taken_at=NULL,cut_return_reason=%s,
+            conn.execute("""UPDATE mf_orders SET workflow_status=%s,cut_taken_at=NULL,cut_return_reason=%s,
                 updated_at=now(),optimistic_lock_version=optimistic_lock_version+1 WHERE order_id=%s""",
-                (reason,order['order_id']))
-            record_event(conn,settings,actor=AUDIT_ACTOR,action='commercial_cut.order.returned',object_type='order',
+                ('cancelled' if order['project_production_route'] else 'draft',reason,order['order_id']))
+            area = 'project_production' if order['project_production_route'] else 'commercial_cut'
+            record_event(conn,settings,actor=AUDIT_ACTOR,action=f'{area}.order.returned',object_type='order',
                          object_id=order['order_id'],reason=reason)
     if valid and handoff['telegram_message_id']:
         request(destination,'editMessageReplyMarkup',{'chat_id':destination.chat_id,

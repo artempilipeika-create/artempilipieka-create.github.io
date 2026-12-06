@@ -16,7 +16,7 @@ from .catalogue_model import matches
 from .commercial_dimensions import dimensions
 from .commercial_native import render as render_oblx
 from .commercial_pricing import material_prices, published_prices, saved_board_price, saved_boards
-from .constructor_access import require_commercial_cut
+from .constructor_access import can_export_excel, require_commercial_cut
 from .constructor_cutlist import HEADERS, render_columns, render_groups
 from .constructor_order_api import archive_access
 from .db import transaction
@@ -107,9 +107,14 @@ def router(settings):
 
     def xlsx(order_id,request,columns=()):
         with transaction(settings) as conn:
-            user=identity(conn,request);require(conn,user,'orders.read',order_id=order_id);require_commercial_cut(conn,user)
+            user=identity(conn,request);require(conn,user,'orders.read',order_id=order_id)
             order=conn.execute('SELECT * FROM mf_orders WHERE order_id=%s',(order_id,)).fetchone()
             if not order or not order['commercial_cut']: error(404,'COMMERCIAL_CUT_ORDER_REQUIRED')
+            if order['project_production_route']:
+                if 'client' in user['roles'] and not can_export_excel(conn,user):
+                    error(403,'EXCEL_EXPORT_ACCESS_REQUIRED')
+            else:
+                require_commercial_cut(conn,user)
             revision=get_revision(conn,order_id,order['active_revision_id'])
         try:
             data=workbook(order['business_name'],revision['content']['details'],columns)

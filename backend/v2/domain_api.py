@@ -85,6 +85,9 @@ def projection(conn,user,order):
         if order.get('commercial_cut'):
             result.update(commercial_cut=True,number=order['display_number'],cut_taken_at=order.get('cut_taken_at'),
                           cut_return_reason=order.get('cut_return_reason'))
+        if order.get('project_production_route'):
+            result.update(project_production_route=order['project_production_route'],number=order['display_number'],
+                          cut_taken_at=order.get('cut_taken_at'),cut_return_reason=order.get('cut_return_reason'))
     if roles == {'production'}:
         result['projection'] = 'production'
         result['revision_id'] = order['active_revision_id']
@@ -102,10 +105,10 @@ def projection(conn,user,order):
     return result
 
 
-def create_draft(conn,settings,owner,name,mode,*,commercial_cut=False):
+def create_draft(conn,settings,owner,name,mode,*,commercial_cut=False,project_production_route=None):
     order_id = str(uuid4())
-    order = conn.execute('''INSERT INTO mf_orders(order_id,business_name,owner_user_id,preparation_mode,commercial_cut)
-        VALUES (%s,%s,%s,%s,%s) RETURNING *''',(order_id,name,owner,mode,commercial_cut)).fetchone()
+    order = conn.execute('''INSERT INTO mf_orders(order_id,business_name,owner_user_id,preparation_mode,commercial_cut,project_production_route)
+        VALUES (%s,%s,%s,%s,%s,%s) RETURNING *''',(order_id,name,owner,mode,commercial_cut,project_production_route)).fetchone()
     record_event(conn,settings,actor=owner,action='order.draft.created',object_type='order',object_id=order_id,reason='Draft created')
     return order
 

@@ -16,13 +16,15 @@ logger = logging.getLogger(__name__)
 def claim(settings, can_send):
     with transaction(settings) as conn:
         # A cutting handoff can retry unconfirmed delivery once using the same revision.
-        conn.execute('''UPDATE mf_constructor_order_handoffs SET
-            status=CASE WHEN status='building' THEN 'pending'
-                        WHEN kind='commercial_cut' AND NOT cut_uncertain_retried THEN 'queued'
+        conn.execute('''UPDATE mf_constructor_order_handoffs h SET
+            status=CASE WHEN h.status='building' THEN 'pending'
+                        WHEN (h.kind='commercial_cut' OR o.project_production_route IS NOT NULL)
+                             AND NOT h.cut_uncertain_retried THEN 'queued'
                         ELSE 'uncertain' END,
-            cut_uncertain_retried=cut_uncertain_retried OR (kind='commercial_cut' AND status='sending'),
+            cut_uncertain_retried=h.cut_uncertain_retried OR
+                (h.status='sending' AND (h.kind='commercial_cut' OR o.project_production_route IS NOT NULL)),
             lease_id=NULL, lease_until=NULL, next_attempt_at=now()
-            WHERE status IN ('building','sending') AND lease_until<=now()''')
+            FROM mf_orders o WHERE o.order_id=h.order_id AND h.status IN ('building','sending') AND h.lease_until<=now()''')
         return conn.execute('''WITH next_order AS (
             SELECT order_id FROM mf_constructor_order_handoffs
             WHERE (status='pending' OR (%s AND status='queued')) AND next_attempt_at<=now()
@@ -31,7 +33,7 @@ def claim(settings, can_send):
             status=CASE WHEN h.status='pending' THEN 'building' ELSE 'sending' END,
             lease_id=%s, lease_until=now()+interval '3 minutes', delivery_error=NULL
             FROM next_order AS candidate JOIN mf_orders o USING(order_id)
-            WHERE h.order_id=candidate.order_id RETURNING h.*,o.display_number''',
+            WHERE h.order_id=candidate.order_id RETURNING h.*,o.display_number,o.project_production_route''',
             (can_send, uuid4())).fetchone()
 
 
@@ -84,9 +86,11 @@ def cutting_summary(conn, calculation_id):
 
     calculation = get_calculation(conn, calculation_id)
     result = calculation['result']
-    details = calculation['input_snapshot']['revision']['details']
-    return {'material_count':len(result['sheet_estimates']), 'detail_count':sum(d['qty'] for d in details),
-            'total':result['total'],'calculated_part':result['calculated_part'],'currency':result['currency']}
+    revision = calculation['input_snapshot']['revision']
+    warnings = (revision.get('project_production') or {}).get('warnings',[])
+    return {'material_count':len(result['sheet_estimates']), 'detail_count':sum(d['qty'] for d in revision['details']),
+            'total':result['total'] if not warnings else None,'calculated_part':result['calculated_part'],
+            'currency':result['currency'],'warnings':warnings}
 
 
 def dispatch_cut_excel(settings, destination, transport):
@@ -149,15 +153,15 @@ def dispatch_one(settings, *, destination=None, transport=send_document, site_or
         finish(settings, row, 'failed', error='CONSTRUCTOR_DOCUMENT_UNAVAILABLE')
         return True
     options={}
-    cut=row['kind']=='commercial_cut'
-    if cut and destination.operator_id:
+    reviewable=row['kind']=='commercial_cut' or bool(row['project_production_route'])
+    if reviewable and destination.operator_id:
         options['reply_markup']=cutting_keyboard(row['revision_id'])
     outcome, result = transport(destination, data, filename(row), caption(row, document, site_origin=site_origin), **options)
     if outcome == 'sent':
         finish(settings, row, 'sent', message_id=result)
     elif outcome == 'retry':
         finish(settings, row, 'queued', error='TELEGRAM_RATE_LIMIT', wait=result)
-    elif outcome == 'uncertain' and cut and not row['cut_uncertain_retried']:
+    elif outcome == 'uncertain' and reviewable and not row['cut_uncertain_retried']:
         logger.info('Retrying unconfirmed cutting delivery for %s',row['display_number'])
         finish(settings,row,'queued',error='TELEGRAM_DELIVERY_UNKNOWN',wait=5,retried=True)
     else:

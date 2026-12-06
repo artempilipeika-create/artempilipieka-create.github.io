@@ -24,7 +24,7 @@ def _decimal(value):
     return Decimal(str(value)).quantize(Decimal('.01'))
 
 
-def _blanks(scene):
+def panels_for(scene):
     geometry = project_geometry(scene, include_legacy=True)
     if geometry['issues']:
         raise ValueError(geometry['issues'][0])
@@ -32,8 +32,8 @@ def _blanks(scene):
         note = item.get('production_note') or ''
         if item['module_type'] == 'blank':
             if item.get('blank_front_frame') == 'Z1':
-                yield dict(length=item['height']-27.5, width=item['width']-27.5,
-                           thickness=4, materialName='Стекло', edges=[]), note
+                yield dict(name=item['name'], length=item['height']-27.5, width=item['width']-27.5,
+                           thickness=4, materialName='Стекло', glass=True, edges=[]), note
                 continue
             glass = bool(item.get('blank_shelf') and not item['blank_shelf'].startswith('board/'))
             marks = item.get('blank_edge_code') or '0000'
@@ -42,9 +42,10 @@ def _blanks(scene):
                      thick=item.get('blank_edge_thickness_mm', 1))
                 for index, bit in enumerate(marks) if bit == '1'
             ]
-            yield dict(length=item['blank_length_mm'], width=item['blank_width_mm'],
+            yield dict(id=item['item_id'], name=item['name'], role='blank', cuts=[],
+                       length=item['blank_length_mm'], width=item['blank_width_mm'],
                        thickness=item['blank_thickness_mm'], variant=item.get('body_variant_id'),
-                       materialName='Стекло' if glass else None, edges=edges), note
+                       materialName='Стекло' if glass else None, glass=glass, edges=edges), note
             continue
         ident = item['item_id']
         module = geometry['modules'].get(ident)
@@ -52,38 +53,43 @@ def _blanks(scene):
         if parts is None:
             raise ValueError(f'Проверьте исходную деталировку модуля «{item["name"]}».')
         for part in parts:
-            yield part, note
+            yield {**part, 'bodyVariant': item.get('body_variant_id')}, note
     for part in geometry['extraPanels']:
         yield part, ''
 
 
+def panel_edges(part):
+    sides = {'length': [None, None], 'width': [None, None]}
+    review = part.get('edgeReview', False)
+    for edge in sorted(part['edges'], key=lambda e: 'side' not in e):
+        span = edge.get('span')
+        if span not in sides:
+            review = True
+            continue
+        slots = sides[span]
+        side = edge.get('side')
+        if side not in (0, 1):
+            side = next((i for i, v in enumerate(slots) if v is None), None)
+        if side is None or slots[side] is not None:
+            review = True
+            continue
+        slots[side] = edge
+    return sides, review
+
+
 def groups_for(scene, materials):
     groups = {}
-    for part, note in _blanks(with_default_worktops(scene)):
+    for part, note in panels_for(with_default_worktops(scene)):
         variant = str(part.get('variant') or '')
         material = materials.get(variant) or part.get('materialName')
         title = material or 'Материал не выбран'
         thickness = _decimal(part['thickness'])
         label = f'{title} - {thickness.normalize():f}мм'
         dims = {'length': _decimal(part['length']), 'width': _decimal(part['width'])}
-        sides = {'length': [None, None], 'width': [None, None]}
-        review = part.get('edgeReview', False)
-        for edge in sorted(part['edges'], key=lambda e: 'side' not in e):
-            span = edge.get('span')
-            if span not in sides:
-                review = True
-                continue
-            marks = sides[span]
-            side = edge.get('side')
-            if side not in (0, 1):
-                side = next((i for i, v in enumerate(marks) if v is None), None)
-            if side is None or marks[side] is not None:
-                review = True
-                continue
-            marks[side] = 'x' if span == 'length' else 'y'
-            if edge.get('clip'):
-                other = 'width' if span == 'length' else 'length'
-                dims[other] -= _decimal(edge['thick'])
+        sides, review = panel_edges(part)
+        for span, edges in sides.items():
+            other = 'width' if span == 'length' else 'length'
+            dims[other] -= sum(_decimal(edge['thick']) for edge in edges if edge and edge.get('clip'))
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали после вычета кромки должен быть положительным.')
         notes = [note.strip()] if note.strip() else []
@@ -91,7 +97,8 @@ def groups_for(scene, materials):
             notes.append('Сверить кромку')
         if any(cut.get('key') == 'curveCut' for cut in part.get('cuts', ())):
             notes.append('Контур по проекту')
-        key = (dims['length'], dims['width'], *sides['length'], *sides['width'], '\n'.join(notes))
+        marks = [letter if edge else None for letter, edge in zip('xxyy', sides['length']+sides['width'])]
+        key = (dims['length'], dims['width'], *marks, '\n'.join(notes))
         groups.setdefault(label, Counter())[key] += part.get('qty', 1)
     if not groups:
         raise ValueError('В сохранённом проекте нет деталей для распила.')

@@ -48,14 +48,19 @@ def caption(row, document, *, site_origin=''):
             summary.append(f"{label} — {formatted} {document['currency']}")
         if total is None:
             summary.append('Итоговая сумма требует уточнения')
+        if row.get('project_production_route') == 'cut':
+            summary.insert(2,f"Из 3D-проекта · версия {row['project_version']}")
+            summary.extend(document.get('warnings', ()))
         if site_origin:
             summary.append(f"Заявка на сайте — {site_origin}/editor?order={row['order_id']}")
-        return '\n'.join(summary)
+        return '\n'.join(summary)[:1000]
     supply = {
         'martin_forest': 'С фурнитурой — комплектует Martin Forest',
         'partner': 'Без фурнитуры — комплектует партнёр',
     }.get(row.get('hardware_supply'), 'Поставка фурнитуры не указана')
-    text = (f"3D-заявка {row['order_id']}\n{supply}\n{clean(row['project_name'])[:160]}\n"
+    title = (f"Распил с присадкой · {row['display_number']}" if row.get('project_production_route') == 'cut_with_drilling'
+             else f"3D-заявка {row['order_id']}")
+    text = (f"{title}\n{supply}\n{clean(row['project_name'])[:160]}\n"
             f"От кого — {who}\nВерсия проекта — {row['project_version']}")
     note = clean(row.get('hardware_note'))
     if note:

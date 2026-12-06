@@ -1611,11 +1611,16 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
 }
 /* native-order:export-end */
 
-async function toOrder(){
+async function toOrder({openAccount=false}={}){
   const orderError=globalThis.MF_PROJECT_SAFETY?.orderError();
   if(orderError)throw new Error(orderError);
   const briefError=globalThis.MF_PRODUCTION_NOTES?.validate(state);
   if(briefError)throw new Error(briefError);
+  if(openAccount){
+    await saveProject();
+    location.assign('/account?project='+encodeURIComponent(project.project_id)+'#constructor-access');
+    return;
+  }
   if(state.items.some(it=>it.module_type==='blank')){
     await saveProject();
     const draft=await api('/3d-projects/'+project.project_id+'/hardware-draft','POST',{
@@ -1761,7 +1766,7 @@ $('save-project').onclick=()=>saveProject().catch(e=>status(e.message));
 $('new-project').onclick=()=>newProject().catch(e=>status(e.message));
 $('duplicate-project').onclick=()=>duplicateProject().catch(e=>status(e.message));
 $('delete-project').onclick=()=>deleteProject().catch(e=>status(e.message));
-$('to-order').onclick=()=>toOrder().catch(e=>status(e.message));
+$('to-order').onclick=()=>toOrder({openAccount:user?.roles.includes('client')}).catch(e=>status(e.message));
 if($('download-cutlist'))$('download-cutlist').onclick=async()=>{
   const button=$('download-cutlist');
   if(!state.items.length){status('Добавьте детали в проект.');return;}

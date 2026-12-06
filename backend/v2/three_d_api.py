@@ -968,6 +968,8 @@ def projection(row):
     result={k:row[k] for k in ('project_id','name','module_type','scene','version','created_at','updated_at')}
     if row.get('project_prices') is not None:
         result['project_prices']=row['project_prices']
+    if row.get('production_order') is not None:
+        result['production_order']=row['production_order']
     return result
 
 def router(settings):
@@ -981,6 +983,8 @@ def router(settings):
         return {**row,'scene':normalized_project_scene(row['scene'])}
 
     wardrobe_estimate_api.register(api,settings,own)
+    from .project_production import register as register_production
+    register_production(api,settings,own)
 
     @api.get('/3d-bazis-export/access', status_code=204)
     def bazis_export_access(request: Request):
@@ -993,12 +997,21 @@ def router(settings):
     def list_projects(request:Request):
         with transaction(settings) as conn:
             user=identity(conn,request);require_design(conn,user)
-            rows=conn.execute('''SELECT p.*, pricing.selling_snapshot->'project_prices' AS project_prices
+            rows=conn.execute('''SELECT p.*, pricing.selling_snapshot->'project_prices' AS project_prices,
+                production.order_summary AS production_order
                 FROM mf_3d_projects p LEFT JOIN LATERAL (
                     SELECT selling_snapshot FROM mf_3d_estimates e
                     WHERE e.project_id=p.project_id AND e.project_version=p.version AND e.selling_snapshot IS NOT NULL
                     ORDER BY e.created_at DESC,e.estimate_id DESC LIMIT 1
                 ) pricing ON true
+                LEFT JOIN LATERAL (
+                    SELECT jsonb_build_object('order_id',o.order_id,'number',o.display_number,'version',h.project_version,
+                        'route',o.project_production_route,'workflow_status',o.workflow_status,
+                        'cut_taken_at',o.cut_taken_at,'cut_return_reason',o.cut_return_reason) AS order_summary
+                    FROM mf_constructor_order_handoffs h JOIN mf_orders o USING(order_id)
+                    WHERE h.project_id=p.project_id AND h.submitted_at IS NOT NULL AND o.project_production_route IS NOT NULL
+                    ORDER BY h.submitted_at DESC,h.order_id DESC LIMIT 1
+                ) production ON true
                 WHERE p.owner_user_id=%s AND p.archived_at IS NULL ORDER BY p.updated_at DESC,p.project_id''',
                               (user['user_id'],)).fetchall()
             return {'items':[projection(r) for r in rows]}

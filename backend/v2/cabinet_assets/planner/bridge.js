@@ -78,7 +78,7 @@
     duplicateProject:()=>duplicateProject(),
     share:()=>shareProject(),
     exportBazis:()=>exportBazisProjectReady(),
-    toOrder:()=>toOrder(),
+    toOrder:()=>toOrder({openAccount:user?.roles.includes('client')}),
     rendererState:()=>({legacyLoopEnabled:document.body.dataset.plannerRequested!=='webgl',legacyPointerEnabled:document.body.dataset.plannerRequested!=='webgl'})
   };
   window.MF_PLANNER_BRIDGE=Object.freeze(bridge);

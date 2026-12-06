@@ -32,10 +32,12 @@ def queue_cut_handoff(conn, settings, order, revision, calculation, actor):
         render(order,revision,calculation)
     except (ValueError,ArithmeticError):
         error(422,'CUT_EXPORT_DETAILS_INVALID')
+    project=revision['content'].get('project_production') or {}
     queued=conn.execute('''INSERT INTO mf_constructor_order_handoffs
         (order_id, project_name, kind, catalogue_release_id, revision_id, calculation_id,
+         project_id, project_version,
          sender_id, sender_email, sender_name, sender_company, submitted_at, status)
-        SELECT %s,%s,'commercial_cut',%s,%s,%s,u.user_id,u.email,u.display_name,u.company_name,now(),'pending'
+        SELECT %s,%s,'commercial_cut',%s,%s,%s,%s,%s,u.user_id,u.email,u.display_name,u.company_name,now(),'pending'
         FROM mf_users u WHERE u.user_id=%s
         ON CONFLICT (order_id) DO UPDATE SET project_name=excluded.project_name,
             catalogue_release_id=excluded.catalogue_release_id, revision_id=excluded.revision_id,
@@ -47,7 +49,8 @@ def queue_cut_handoff(conn, settings, order, revision, calculation, actor):
                 AND mf_constructor_order_handoffs.status='returned'
         RETURNING order_id''',
         (order['order_id'],order['business_name'],revision['catalogue_release_id'],revision['revision_id'],
-         calculation['calculation_id'],actor,bool(order.get('cut_return_reason')))).fetchone()
+         calculation['calculation_id'],project.get('project_id'),project.get('version'),actor,
+         bool(order.get('cut_return_reason')))).fetchone()
     if not queued: error(409,'CUT_REVIEW_UNAVAILABLE')
     conn.execute('''INSERT INTO mf_cut_excel_delivery (order_id,revision_id,file_id)
         SELECT DISTINCT d.order_id,%s,b.file_id FROM mf_order_draft_rows d

@@ -397,9 +397,11 @@ class PlannerApplication {
       input.value=this.adapter.state.production_note||'';
       continueButton.hidden=!handoff;
       const kitDraft=this.adapter.state.items.some(it=>it.module_type==='blank');
-      continueButton.textContent=kitDraft?'Создать черновик с комплектацией':'Подтвердить и перейти в заказ';
+      const client=document.body.dataset.constructorAudience==='client';
+      continueButton.textContent=client?'Перейти к проекту в кабинете':
+        kitDraft?'Создать черновик с комплектацией':'Подтвердить и перейти в заказ';
       const hint=get('production-brief-hardware-hint');
-      if(hint)hint.hidden=!handoff||!kitDraft;
+      if(hint)hint.hidden=!handoff||!kitDraft||client;
       errorBox.hidden=true;errorBox.textContent='';render();if(!dialog.open)dialog.showModal();
     };
     this.listen(get('production-brief-button'),'click',()=>show(false));

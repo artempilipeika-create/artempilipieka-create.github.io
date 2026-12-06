@@ -94,7 +94,7 @@ def router(settings):
             rows = conn.execute('''SELECT h.order_id, h.project_name, h.project_version, h.sender_id, h.kind,
                 h.sender_email, h.sender_name, h.sender_company, h.submitted_at, h.status, h.delivery_error,
                 h.hardware_supply, h.hardware_note, h.telegram_message_id, o.display_number,
-                o.workflow_status, o.cut_taken_at, o.cut_return_reason, f.original_name AS filename
+                o.workflow_status, o.cut_taken_at, o.cut_return_reason, o.project_production_route, f.original_name AS filename
                 FROM mf_constructor_order_handoffs h JOIN mf_orders o USING(order_id)
                 LEFT JOIN mf_files f ON f.file_id=h.file_id AND f.status='ready'
                 WHERE h.submitted_at IS NOT NULL AND h.kind=%s

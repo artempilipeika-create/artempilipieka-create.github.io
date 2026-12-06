@@ -4,9 +4,11 @@ const workspaceErrors={PERMISSION_DENIED:'Недостаточно прав дл
  CUSTOMER_NOT_FOUND:'Учётная запись недоступна. Обновите список пользователей.',
  CUSTOMER_EMAIL_IN_USE:'Этот email уже используется другой учётной записью. Освободите адрес перед восстановлением.',
  COMMERCIAL_CUT_ACCESS_REQUIRED:'Доступ к коммерческому распилу выдаёт администратор.',
+ EXCEL_EXPORT_ACCESS_REQUIRED:'Экспорт Excel недоступен для этого аккаунта.',
  CUT_EXPORT_DETAILS_INVALID:'Проверьте материал, размеры, текстуру и назначение кромок перед выгрузкой.',
  CUT_REVIEW_UNAVAILABLE:'Статус заявки уже изменился. Откройте её заново.',
  PROJECT_3D_VERSION_CONFLICT:'Проект изменился. Обновите список проектов.',
+ PROJECT_PRODUCTION_QUOTE_CHANGED:'Стоимость изменилась. Проверьте новый расчёт перед отправкой.',
  CONSTRUCTOR_ORDER_REQUIRED:'Откройте сохранённый 3D-проект и подготовьте заявку заново.',
  CONSTRUCTOR_SUPPLY_REQUIRED:'Выберите, кто комплектует заявку фурнитурой.',
  CONSTRUCTOR_DOCUMENT_UNAVAILABLE:'Файл проекта ещё не готов или недоступен.'};
@@ -219,7 +221,8 @@ function constructorSubmitButton(){
 async function editorView(){
  heading(editorOrder.business_name||(editorOrder.commercial_cut?'Коммерческий распил':'Деталировка'));
  if(editorOrder.order_id){
-  const status=(editorOrder.commercial_cut?cutReviewLabel(editorOrder):null)||statusLabels[editorOrder.workflow_status]||'В обработке';
+  const status=((editorOrder.commercial_cut||editorOrder.project_production_route)?cutReviewLabel(editorOrder):null)
+    ||statusLabels[editorOrder.workflow_status]||'В обработке';
   content.append(node('p',[editorOrder.number,status].filter(Boolean).join(' · '),'badge'));
   if(editorOrder.cut_return_reason)content.append(node('p',editorOrder.cut_return_reason,'notice'));
  }
@@ -244,7 +247,7 @@ async function editorView(){
  }
  const editingAllowed=editorOrder.workflow_status==='draft'||(!editorOrder.commercial_cut&&!client);
  const importButton=button('Загрузить Excel',importForm,true);importButton.disabled=!editingAllowed;bar.append(importButton);
- if(editorOrder.commercial_cut){
+ if(editorOrder.commercial_cut&&(!editorOrder.project_production_route||!client||currentUser.capabilities.constructor_excel_export)){
   const extras=node('details',undefined,'cut-extras'),tools=node('div',undefined,'actions');
   extras.append(node('summary','Excel и материалы'),tools);
   tools.append(button('Скачать наш Excel',()=>downloadCutSheet(),true),button('Другой порядок колонок',()=>downloadCutSheet(true),true));
@@ -808,7 +811,9 @@ async function constructorOrderArchive(kind='constructor'){
    const id=encodeURIComponent(order.order_id),base='/admin/constructor-orders/'+id;
    row.append(link(order.project_name,'/editor?order='+id),node('p',[
     order.display_number||order.order_id.slice(0,8),new Date(order.submitted_at).toLocaleString('ru-BY'),
-    cut?'Распил':'Версия 3D '+order.project_version,cut&&cutReviewLabel(order),status[order.status]
+    order.project_production_route?projectRouteNames[order.project_production_route]:cut?'Распил':null,
+    order.project_version?'Версия 3D '+order.project_version:null,
+    (cut||order.project_production_route)&&cutReviewLabel(order),status[order.status]
    ].filter(Boolean).join(' · '),'meta'));
    if(order.hardware_supply)row.append(node('p',hardwareSupplyNames[order.hardware_supply]));
    if(order.hardware_note)row.append(node('p',order.hardware_note,'meta'));

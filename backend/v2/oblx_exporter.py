@@ -87,6 +87,8 @@ def manufacturing_input(revision, calculation, export_profile):
                 'mode':original.get('mode','explicit_revision' if side in d['edges'] else 'none'),
                 'manual_lock':bool(original.get('mode') in ('manual','manual_override') or side in d['edges']),
                 'assignment_sha256':hash_value(a)}
+            if a.get('clip') is False:
+                assignments[side]['clip']=False
         blank={'detail_id':did,'length':length,'width':width,'qty':q,'edges':assignments}
         recipe=None;part_specs=[]
         if d['route']=='glued_18_18':
@@ -135,7 +137,7 @@ def manufacturing_input(revision, calculation, export_profile):
         'catalogue_release_id':revision['catalogue_release_id'],'parts':parts})
 
 
-def export(manufacturing, display_number, *, cutting_order=None):
+def export(manufacturing, display_number, *, cutting_order=None, order_comment=''):
     p=manufacturing['export_profile']
     if p['version']!=PREVIEW['version'] or p!=PREVIEW:
         # New calibrated geometry is a versioned code change, never arbitrary XML templates.
@@ -144,7 +146,7 @@ def export(manufacturing, display_number, *, cutting_order=None):
     root=ET.Element('Root',Programm='BAZIS-Cutting v2025.11.20.0 date:20.11.2025' if cutting_order is not None else VERSION)
     def field(node,name,value=''): ET.SubElement(node,name).text=text(value,1000)
     field(root,'Order',display_number)
-    field(root,'OrderComment','Martin Forest · Распил' if cutting_order is not None else 'INTERNAL PREVIEW — native calibration required')
+    field(root,'OrderComment',order_comment or ('Martin Forest · Распил' if cutting_order is not None else 'INTERNAL PREVIEW — native calibration required'))
     field(root,'NumberOfSets','1');materials=ET.SubElement(root,'Materials')
     groups=defaultdict(list)
     parts=manufacturing['parts']
@@ -170,14 +172,15 @@ def export(manufacturing, display_number, *, cutting_order=None):
                         ('Length',length),('Width',width),('WithoutButLength',b['length']),('WithoutButWidth',b['width']),
                         ('Count',b['qty']),('Orient',p['orient'][part['grain']])]: field(d,k,v)
             for side,tag in SIDES.items():
-                edge=b['edges'][side]['edge'];n=ET.SubElement(d,tag)
+                assignment=b['edges'][side];edge=assignment['edge'];n=ET.SubElement(d,tag)
+                clip=edge and assignment.get('clip', True)
                 colour=cutting_order is not None and edge and edge.get('board_colour')
                 name=BOARD_COLOUR_NAME if colour else edge['name'] if edge else ''
                 code=edge.get('article') if edge else ''
                 values=[('Name',name),('Code',code),('Sign',name if colour else code),
                     ('Thickness',number(edge['thickness']) if edge else '0'),
-                    ('Allowance',number(edge['thickness']) if edge else '0'),('Overhung',p['edge_overhung'] if edge else '0'),
-                    ('Clip',p['edge_clip'] if edge else 'N'),('ButtType',p['edge_butt_type'] if edge else '2')]
+                    ('Allowance',number(edge['thickness']) if clip else '0'),('Overhung',p['edge_overhung'] if edge else '0'),
+                    ('Clip',p['edge_clip'] if clip else 'N'),('ButtType',p['edge_butt_type'] if edge else '2')]
                 if colour: values.append(('Width',number(max(dec(edge['width']),23))))
                 for k,v in values: field(n,k,v)
             rotation='Вращение разрешено.' if part['rotation_allowed'] else 'Вращение запрещено.'

@@ -7,9 +7,11 @@ from .calculation_math import dec, plain
 BOARD_COLOUR_NAME = 'В цвет плиты'
 
 
-def colour_edge(material, route, release, customer_key):
+def colour_edge(material, route, release, customer_key, *, selected_tape=None):
     thickness = Decimal(36) if route == 'glued_18_18' else dec(material['thickness'])
     width, tape = (23, '1') if thickness <= 18 else (max(42, thickness + 4), '1.8')
+    if selected_tape is not None:
+        tape = format(dec(selected_tape).normalize(), 'f')
     key = material.get('variant_id') or f'customer:{customer_key}'
     label = material.get('article') or material['name']
     return plain({'edge_id': uuid5(NAMESPACE_URL, f'martinforest.by/cutting/colour/{key}/{width}/{tape}'),
@@ -21,7 +23,7 @@ def dimensions(detail):
     length, width = dec(detail['length']), dec(detail['width'])
     allowances = {'length': Decimal(0), 'width': Decimal(0)}
     for side, assignment in detail['edges'].items():
-        if edge := assignment.get('edge'):
+        if (edge := assignment.get('edge')) and assignment.get('clip', True):
             axis = 'width' if side in ('L1', 'L2') else 'length'
             allowances[axis] += dec(edge['thickness'])
     if detail.get('size_basis') == 'blank':

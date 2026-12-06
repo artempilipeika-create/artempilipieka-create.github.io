@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), content=$('content');
 const cutSubmitLabel='Отправить в работу',cutSentLabel='Заявка на распил отправлена';
+const projectRouteNames={cut:'Распил',cut_with_drilling:'Распил с присадкой'};
 let currentUser=null,pendingVerificationEmail='';
 function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
 function message(text,error=false){$('message').textContent=text;$('message').classList.toggle('error',error);if(error)$('message').focus();}
@@ -68,12 +69,20 @@ async function pdf(id){const doc=await api('/calculations/'+id+'/documents/preli
 async function detail(id){const o=await api('/account/orders/'+id),timeline=await api('/account/orders/'+id+'/timeline');content.replaceChildren(node('p',o.number,'eyebrow'),node('h1',o.name),node('p',[o.preparation_label,o.status_label,'Редакция '+(o.revision_number||'ещё не создана')].join(' · '),'meta'));if(o.problem_message)content.append(node('p',o.problem_message,'notice'));
  const draft=o.workflow_status==='draft'||o.status==='draft',actions=node('div',undefined,'actions');
  if(draft)actions.append(link('Продолжить деталировку','/editor?order='+encodeURIComponent(id),'button secondary'));
- if(o.calculation_id){const b=button('Скачать предварительный расчёт',()=>o.commercial_cut?downloadCutPdf(o.calculation_id,o.number):pdf(o.calculation_id));b.disabled=!o.can_generate;actions.append(b);}
- if(!o.commercial_cut){const send=button('Отправить заказ на обработку',()=>submit(o),true);send.disabled=!o.can_submit;actions.append(send);}
+ if(o.project_production){
+   const project=o.project_production;
+   actions.append(link('Открыть 3D-проект','/constructor?project='+encodeURIComponent(project.project_id),'button secondary'));
+ }else if(o.calculation_id){
+   const b=button('Скачать предварительный расчёт',()=>o.commercial_cut?downloadCutPdf(o.calculation_id,o.number):pdf(o.calculation_id));
+   b.disabled=!o.can_generate;actions.append(b);
+ }
+ if(!o.commercial_cut&&!o.project_production){const send=button('Отправить заказ на обработку',()=>submit(o),true);send.disabled=!o.can_submit;actions.append(send);}
  content.append(actions);
  const progress=node('section',undefined,'order-progress');progress.setAttribute('aria-label','Текущее состояние заказа');progress.append(node('strong',o.status_label,'order-status'),node('p',o.next_step));content.insertBefore(progress,actions);
- const c=o.calculation;if(c){content.append(node('h2',c.title),node('p',c.status_label));if(c.synthetic)content.append(node('p','Тестовый пример с условными ценами.','notice'));if(c.materials.length){content.append(node('h3','Материалы'),calculatedMaterials(c.materials,c.materials.some(m=>m.unit==='m2')));if(c.materials.some(m=>m.supply_source==='customer'))content.append(node('p',c.customer_material_notice,'notice'));}if(c.edges.length)content.append(node('h3','Материал кромки'),table(['Кромка','Чистовой метраж, м','Оплачиваемый метраж, м','Цена / м, BYN','Сумма, BYN'],c.edges.map(e=>[[e.name||e.designation,e.article,e.width+' × '+e.thickness+' мм'].filter(Boolean).join(' · '),e.net_metres,e.billable_metres,e.unit_price,e.amount])));if(c.services.length)content.append(node('h3','Производственные услуги'),table(['Операция','Объём','Тариф, BYN','Сумма, BYN'],c.services.map(s=>[s.name,value(s.quantity)+' '+({m:'м',m2:'м²'}[s.unit]||''),s.unit_price,s.amount])));content.append(node('h3','Три независимые скидки'),table(['Категория','До скидки','Скидка, %','Скидка, BYN','После, BYN'],c.discounts.map(d=>[d.name,d.gross,d.percent,d.discount,d.net])));if(c.unresolved.length){const ul=node('ul');c.unresolved.forEach(x=>ul.append(node('li',x)));content.append(node('h3','Требует уточнения стоимости'),ul);}content.append(node('h3',c.amount_label),node('p',c.amount===null?'Уточняется':value(c.amount)+' BYN','amount'),node('p',c.disclaimer,'muted'));}else{content.append(node('h2',o.calculation_label));if(o.materials.length)content.append(table(['Материалы'],o.materials.map(m=>[[m.name,m.article].filter(Boolean).join(' · ')])));}
- content.append(node('h2','Документы'));if(!o.documents.length)content.append(node('p','Документы ещё не сформированы.','muted'));for(const d of o.documents){const p=node('p'),a=node('a',d.name+(d.document_version?' · версия '+d.document_version:'')+' · '+date(d.created_at));a.href=d.download_url;p.append(a);content.append(p);}if(o.calculations.length){content.append(node('h2','История расчётов'));for(const calc of o.calculations){const row=node('p','Редакция '+calc.revision_number+' · '+date(calc.created_at)+' · '+(calc.amount===null?'Требует уточнения стоимости':value(calc.amount)+' BYN')+' ');if(calc.can_generate)row.append(button('Скачать эту версию',()=>pdf(calc.calculation_id),true));content.append(row);}}
+ const c=o.calculation;
+ if(o.project_production?.estimate)content.append(...productionPrice({...o.project_production.estimate,warnings:o.project_production.warnings}));
+ else if(c){content.append(node('h2',c.title),node('p',c.status_label));if(c.synthetic)content.append(node('p','Тестовый пример с условными ценами.','notice'));if(c.materials.length){content.append(node('h3','Материалы'),calculatedMaterials(c.materials,c.materials.some(m=>m.unit==='m2')));if(c.materials.some(m=>m.supply_source==='customer'))content.append(node('p',c.customer_material_notice,'notice'));}if(c.edges.length)content.append(node('h3','Материал кромки'),table(['Кромка','Чистовой метраж, м','Оплачиваемый метраж, м','Цена / м, BYN','Сумма, BYN'],c.edges.map(e=>[[e.name||e.designation,e.article,e.width+' × '+e.thickness+' мм'].filter(Boolean).join(' · '),e.net_metres,e.billable_metres,e.unit_price,e.amount])));if(c.services.length)content.append(node('h3','Производственные услуги'),table(['Операция','Объём','Тариф, BYN','Сумма, BYN'],c.services.map(s=>[s.name,value(s.quantity)+' '+({m:'м',m2:'м²'}[s.unit]||''),s.unit_price,s.amount])));content.append(node('h3','Три независимые скидки'),table(['Категория','До скидки','Скидка, %','Скидка, BYN','После, BYN'],c.discounts.map(d=>[d.name,d.gross,d.percent,d.discount,d.net])));if(c.unresolved.length){const ul=node('ul');c.unresolved.forEach(x=>ul.append(node('li',x)));content.append(node('h3','Требует уточнения стоимости'),ul);}content.append(node('h3',c.amount_label),node('p',c.amount===null?'Уточняется':value(c.amount)+' BYN','amount'),node('p',c.disclaimer,'muted'));}else{content.append(node('h2',o.calculation_label));if(o.materials.length)content.append(table(['Материалы'],o.materials.map(m=>[[m.name,m.article].filter(Boolean).join(' · ')])));}
+ content.append(node('h2','Документы'));if(!o.documents.length)content.append(node('p','Документы ещё не сформированы.','muted'));for(const d of o.documents){const p=node('p'),a=node('a',d.name+(d.document_version?' · версия '+d.document_version:'')+' · '+date(d.created_at));a.href=d.download_url;p.append(a);content.append(p);}if(!o.project_production&&o.calculations.length){content.append(node('h2','История расчётов'));for(const calc of o.calculations){const row=node('p','Редакция '+calc.revision_number+' · '+date(calc.created_at)+' · '+(calc.amount===null?'Требует уточнения стоимости':value(calc.amount)+' BYN')+' ');if(calc.can_generate)row.append(button('Скачать эту версию',()=>pdf(calc.calculation_id),true));content.append(row);}}
  await orderFiles(id);
  content.append(node('h2','История заказа'));const history=node('ol',undefined,'timeline');timeline.items.forEach(x=>history.append(node('li',date(x.date)+' · '+x.label)));content.append(history);
 }
@@ -121,6 +130,8 @@ async function customerProjects(){
     return;
   }
   const {items}=await api('/3d-projects');
+  const selected=new URLSearchParams(location.search).get('project');
+  let selectedCard;
   content.append(link('Создать 3D-проект','/constructor','button'));
   if(!items.length)content.append(node('p','Сохранённых 3D-проектов пока нет.','empty'));
   for(const item of items){
@@ -138,11 +149,91 @@ async function customerProjects(){
       },true);
       row.append(control);
     }
+    if(item.production_order){
+      const order=item.production_order;
+      const status=cutReviewLabel(order)||statusLabels[order.workflow_status];
+      row.append(link([order.number,projectRouteNames[order.route],status].filter(Boolean).join(' · '),
+        '/account#'+encodeURIComponent(order.order_id),'meta'));
+    }
+    if(item.scene?.items?.length){
+      const actions=node('div',undefined,'actions');
+      for(const [route,label] of Object.entries(projectRouteNames)){
+        actions.append(button(label,()=>prepareProduction(item,route),true));
+      }
+      if(currentUser.capabilities.constructor_excel_export){
+        const xlsx='/api/v2/3d-projects/'+encodeURIComponent(item.project_id)+'/detalization.xlsx?version='+item.version;
+        actions.append(button('Скачать деталировку Excel',()=>downloadExcel(xlsx),true));
+      }
+      row.append(actions);
+    }
     content.append(row);
+    if(item.project_id===selected)selectedCard=row;
   }
   if(items.length)content.append(link('Связаться с Martin Forest по обработке модели БАЗИС','/contacts/'));
+  if(selectedCard)selectedCard.scrollIntoView({block:'nearest'});
 }
 
 function projectMoney(value){
   return value==null?'Уточняется':Number(value).toLocaleString('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2})+' BYN';
+}
+
+function productionPrice(estimate){
+  const result=[node('h2','Предварительный расчёт')];
+  if(estimate.total!=null)result.push(node('p',projectMoney(estimate.total),'amount'));
+  else {
+    if(Number(estimate.calculated_part)>0)
+      result.push(node('p','Рассчитанная часть — '+projectMoney(estimate.calculated_part),'amount'));
+    result.push(node('p','Итоговую стоимость уточнит мастерская.','notice'));
+  }
+  for(const warning of estimate.warnings||[])result.push(node('p',warning,'meta'));
+  return result;
+}
+
+function projectProductionError(error){
+  if(typeof error.code==='string'&&/[а-яё]/i.test(error.code))error.message=error.code;
+  return error;
+}
+
+async function prepareProduction(item,route){
+  const drill=route==='cut_with_drilling';
+  const base='/3d-projects/'+encodeURIComponent(item.project_id)+'/production';
+  heading(projectRouteNames[route],item.name+' · версия '+item.version);
+  const box=node('section',undefined,'panel'),price=node('div'),actions=node('div',undefined,'actions');
+  const back=button('К 3D-проектам',customerProjects,true);
+  box.append(node('p',drill?'Распил, кромление по проекту и присадка.':'Распил и кромление по проекту.'));
+  let supply,note,quote,key,lastBody;
+  if(drill){
+    const [label,control]=selectField('Кто комплектует фурнитурой','hardware_supply',
+      Object.entries(hardwareSupplyNames),'martin_forest');
+    const [noteLabel,input]=field('Примечание по фурнитуре','hardware_note','textarea');
+    supply=control;note=input;note.maxLength=500;
+    supply.onchange=()=>run(refresh);
+    box.append(label,noteLabel);
+  }
+  const choice=()=>({version:item.version,route,hardware_supply:supply?.value||null});
+  const send=button(cutSubmitLabel,async()=>{
+    if(!quote)return;
+    const data={...choice(),fingerprint:quote.fingerprint,hardware_note:note?.value.trim()||''};
+    const signature=JSON.stringify(data);
+    if(lastBody!==signature){key=crypto.randomUUID();lastBody=signature;}
+    let order;
+    try{order=await api(base+'/submit','POST',{...data,request_id:key});}
+    catch(error){
+      if(error.code==='PROJECT_PRODUCTION_QUOTE_CHANGED')await refresh();
+      throw projectProductionError(error);
+    }
+    history.replaceState(null,'','/account#'+encodeURIComponent(order.order_id));
+    await detail(order.order_id);
+    message('Заявка '+order.number+' отправлена.');
+  });
+  async function refresh(){
+    quote=null;send.hidden=true;
+    price.replaceChildren(node('p','Рассчитываем стоимость…','muted'));
+    try{quote=await api(base+'/preview','POST',choice());}
+    catch(error){price.replaceChildren();throw projectProductionError(error);}
+    price.replaceChildren(...productionPrice(quote));
+    send.hidden=false;
+  }
+  actions.append(back,send);box.append(price,actions);content.append(box);
+  await refresh();
 }
