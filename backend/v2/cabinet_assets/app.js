@@ -13,6 +13,7 @@ let busy=false;
 async function run(fn){if(busy)return;busy=true;content.inert=true;content.setAttribute('aria-busy','true');try{message('Выполняется…');await fn();if($('message').textContent==='Выполняется…')message('');}catch(e){message(e.message,true);}finally{busy=false;content.inert=false;content.setAttribute('aria-busy','false');}}
 async function start(){
  try{currentUser=await api('/auth/me');}catch(e){$('auth').hidden=false;$('account').hidden=true;$('logout').hidden=true;if(e.status!==401)message(e.message,true);return;}
+ if(location.pathname==='/login'&&new URLSearchParams(location.search).get('from')==='tools'){location.replace('/#prepare');return;}
  $('auth').hidden=true;$('account').hidden=false;$('logout').hidden=false;$('registration-pending').hidden=true;pendingVerificationEmail='';$('verification').hidden=currentUser.email_verified;
  const staff=!currentUser.roles.includes('client');$('staff-link').hidden=!staff;$('profile').hidden=staff;$('orders').textContent=staff?'Рабочая очередь':'Мои заказы';
  const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
