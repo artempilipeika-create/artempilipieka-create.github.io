@@ -84,9 +84,9 @@ export function photoWardrobeFields(fields,plan){
   sectionShelves:sections.map(s=>s.shelves.length),clearLayout:true,drawerFixing:'cam_dowel'});
  if((doors===3||doors===4)&&fields.sections===1)
   throw Error('Для трёх или четырёх распашных дверей нужна опорная стойка. Уточните положение стойки на фото наполнения.');
- photoWardrobeFront(fields,doors);
  const widths=distribute(width-(sections.length+1)*t,sections.map(s=>s.width),widthMinimums);
  if(widths.length>1)fields.dividerPositions=widths.slice(0,-1).map((_,i)=>sum(widths.slice(0,i+1))+t*i);
+ photoWardrobeFront(fields,doors);
  const planes=sections.map((section,i)=>fitShelves(t,height-t,section.shelves,gapMinimums[i],t));
  fields.shelfLevels=planes.map(p=>p.shelves.map(y=>({mode:'floor',mm:y})));
  const placed=[];

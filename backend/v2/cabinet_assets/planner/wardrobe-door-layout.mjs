@@ -2,8 +2,8 @@ import {dresserLeaves} from './dresser-layout.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {sectionSpans,sectionWidths,levelOf,isRightBank} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
-import {adjustedHingeDoors,middleDivider,usesDivider,hingeProduct,mountKey,insetDepth,leafDepth,settingFor,doorPushGap} from './wardrobe-hinge-layout.mjs';
-import {rowFrontMode,rowInnerHinge,rowDoorSpans,rowSupport} from './wardrobe-row-fronts.mjs';
+import {adjustedHingeDoors,middleDivider,usesDivider,hingeProduct,mountKey,insetDepth,leafDepth,settingFor,doorPushGap,rowGap} from './wardrobe-hinge-layout.mjs';
+import {rowFrontMode,rowDividerAxes,rowDoorSpans,rowLeafKeys,rowOpening} from './wardrobe-row-fronts.mjs';
 import {overlayFronts} from './wardrobe-fronts.mjs';
 import {doorZones,drawerSections} from './wardrobe-drawers.mjs';
 import {isFacadeProfile,hasFacadeProfiles,planFacadeProfiles} from './wardrobe-facade-profiles.mjs';
@@ -26,8 +26,11 @@ export const isSurfacePull=part=>part?.mount==='surface';
 export const pullHalfWidth=part=>Math.max(...part.bounds.map(point=>Math.abs(point[1])));
 export const doorKeyPattern=/^door-(?:(lower|upper|section-[0-3])-)?(left|right)$/;
 export const doorSide=key=>doorKeyPattern.exec(key)?.[2];
-export const doorLabel=key=>{
+export const doorLabel=(key,front)=>{
  const [,row,side]=doorKeyPattern.exec(key)??[];
+ if(rowFrontMode(front?.swing)&&row?.startsWith('section-')){
+  return 'Фасад '+(rowLeafKeys(front).indexOf(key)+1)+' · петли '+(rowOpening(front,key)==='left'?'слева':'справа');
+ }
  if(row?.startsWith('section-'))return 'Секция '+(Number(row.slice(8))+1)+' · петли '+(side==='left'?'слева':'справа');
  return (row==='upper'?'Верхняя ':row==='lower'?'Нижняя ':'')+(side==='right'?'правая':'левая')+' дверь';
 };
@@ -113,17 +116,18 @@ export function baseWardrobeDoors(s,banks=[]){
  const roof=f.topProfile?s.height-30:s.height-1.5;
  if(rowFrontMode(f.swing)){
   if(divisions)throw Error('Выберите фасады в один ряд или разделение по полке.');
-  const spans=rowDoorSpans(s),center=rowSupport(s).x;
-  const gap=(i)=>spans[i+1]&&meetingEdge(f,spans[i].key,'right')&&meetingEdge(f,spans[i+1].key,'left')?2:1.5;
+  const spans=rowDoorSpans(s),axes=rowDividerAxes(s);
+  const gap=i=>rowGap(f,spans[i]?.key,spans[i+1]?.key)/2;
   const leaves=spans.map(({key,left,right,side},i)=>{
-   const fit=hingeProduct(f,key),inset=fit.kind==='inset',inner=rowInnerHinge(key);
+   const fit=hingeProduct(f,key),inset=fit.kind==='inset',hostKey=mountKey(s,key),inner=hostKey.startsWith('divider-');
    if(!inset&&fit.kind!==(inner?'half':'overlay'))throw Error('Петля должна соответствовать стойке выбранной двери.');
-   const a=left+(i?gap(i-1):1.5)+(inset?(left===0?s.thickness:left===center?s.thickness/2:0):0);
-   const b=right-gap(i)-(inset?(right===s.width?s.thickness:right===center?s.thickness/2:0):0);
+   const a=left+(inset&&axes.includes(left)?s.thickness/2+1.5:gap(i-1)+(inset&&left===0?s.thickness:0));
+   const b=right-(inset&&axes.includes(right)?s.thickness/2+1.5:gap(i)+(inset&&right===s.width?s.thickness:0));
+   if(b-a>600)throw Error('Фасад '+(i+1)+' шире 600 мм. Поставьте два фасада на широкую секцию или измените положение стойки.');
    const bottom=1.5+(inset&&s.bottomFit!=='none'?s.thickness:0);
    return {key,side,left:a,width:b-a,bottom,height:roof-bottom-(inset&&!f.topProfile?s.thickness:0),
     frame:fit.frame,faceOffset:inset?-insetDepth(f,key):leafDepth(f,key)+(settingFor(f,key).push?doorPushGap:0),
-    hostKey:mountKey(s,key),label:'Фасад '+(i+1)+' · петли '+(side==='left'?'слева':'справа')};
+    hostKey,label:doorLabel(key,f)};
   });
   return doorZones(s,leaves,banks).filter(leaf=>leaf.height>0);
  }

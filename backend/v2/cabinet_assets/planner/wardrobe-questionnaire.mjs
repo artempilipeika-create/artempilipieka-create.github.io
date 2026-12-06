@@ -2,7 +2,8 @@ import {wardrobeHardware} from './wardrobe-aks-native.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
 import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
-import {settingFor} from './wardrobe-hinge-layout.mjs';
+import {settingFor,usesDivider} from './wardrobe-hinge-layout.mjs';
+import {rowFrontMode} from './wardrobe-row-fronts.mjs';
 import {footPlan} from './wardrobe-feet.mjs';
 import {lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -25,17 +26,12 @@ function hingesInGaps(built,bank){
  }).length;
 }
 
-// Trial the 5 mm clearance only when preparing the questionnaire. Old saved
-// panels keep their actual depth until their owner applies the rebuilt wardrobe.
-function fitDrawerHingeDepths(spec,group_id){
- const build=()=>buildCarcass(spec,{idPrefix:group_id});
+function fitCupClearance(spec,build,original){
  const candidates=[];
  for(const [i,bank] of (spec.drawerBanks??[]).entries()){
   if(!bank)continue;
-  delete bank.hingeClearanceMm;
   if(spec.front&&bank.kind==='internal'&&bank.gap>=18&&bank.faces.length>1)candidates.push(i);
  }
- const original=build();
  if(!candidates.length)return original;
  for(const i of candidates)spec.drawerBanks[i].hingeClearanceMm=5;
  try{
@@ -55,6 +51,43 @@ function fitDrawerHingeDepths(spec,group_id){
  }
  for(const i of candidates)delete spec.drawerBanks[i].hingeClearanceMm;
  return original;
+}
+
+// Choose stock guides and verify the assembled fittings before changing a
+// bank. A bank that cannot be recessed safely keeps its fitted spacer reliefs.
+function fitDrawerHingeDepths(spec,group_id){
+ const build=()=>buildCarcass(spec,{idPrefix:group_id});
+ for(const bank of spec.drawerBanks??[])if(bank){
+  delete bank.hingeDepthFit;delete bank.hingeClearanceMm;
+ }
+ let fitted=fitCupClearance(spec,build,build());
+ if(!spec.front)return fitted;
+ const cuts=bank=>(bank.cuts?.left?.length??0)+(bank.cuts?.right?.length??0);
+ const zero=spec.elevation+(spec.feet?.article==='118779'?0:footHeight(spec));
+ const drift=(model,bank)=>model.hingeLocations.filter(h=>Math.abs(h.x-(h.side==='left'?bank.left:bank.right))<.01&&
+  Math.min(h.target,h.y)<=zero+bank.top&&Math.max(h.target,h.y)>=zero+bank.base)
+  .reduce((sum,h)=>sum+(h.y-h.target)**2,0);
+ for(const [slot,bank] of (spec.drawerBanks??[]).entries()){
+  if(bank?.kind!=='internal'||bank.faces.some(face=>face.system))continue;
+  const current=fitted.drawerBanks[slot];
+  if(!current.spacerL&&!current.spacerR)continue;
+  const misplaced=drift(fitted,current),notches=cuts(current),issues=fitted.drawerIssues.length;
+  if(!notches&&!misplaced&&!fitted.hingeConflicts.some(p=>p.section===current.section))continue;
+  bank.hingeDepthFit='recessed';
+  try{
+   const trial=build(),recessed=trial.drawerBanks[slot];
+   if(recessed.hingeSetback>0&&!cuts(recessed)&&trial.drawerIssues.every(issue=>fitted.drawerIssues.includes(issue))&&
+       (trial.drawerIssues.length<issues||drift(trial,recessed)<=misplaced&&(notches||drift(trial,recessed)<misplaced))){
+    delete bank.hingeClearanceMm;
+    fitted=trial;
+    continue;
+   }
+  }catch{
+   // There may be no shorter guide in the chosen series.
+  }
+  delete bank.hingeDepthFit;
+ }
+ return fitted;
 }
 
 export function wardrobeSpec(f){
@@ -91,6 +124,8 @@ export function wardrobeSpec(f){
  if(f.front){
    spec.front={...f.front,autoHinges:true};
    if(f.front.hinges)spec.front.hinges=Object.fromEntries(Object.keys(f.front.hinges).map(key=>[key,settingFor(f.front,key)]));
+   delete spec.front.fitInternalHinges;
+   if(!rowFrontMode(f.front.swing)&&f.drawerBanks?.some(bank=>bank?.kind==='internal')&&usesDivider(f.front))spec.front.fitInternalHinges=true;
  }
  if(f.back&&f.backThickness)spec.backThickness=f.backThickness;
  for(const key of ['topFit','bottomFit'])if(f[key]==='overlay')spec[key]='overlay';

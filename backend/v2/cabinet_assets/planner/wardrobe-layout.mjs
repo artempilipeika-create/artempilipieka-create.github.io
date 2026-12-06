@@ -7,6 +7,10 @@ export function nicheSlot(section,level,column=0){
  return section===3?66+level+11*column:section+3*level+rightBankOffset*column;
 }
 export const sectionOf=slot=>slot<66?slot%3:3;
+export function drawerSupportKey(s,section,side){
+ return side==='left'?(section===0?'left':'divider-'+(section-1)):
+  (section===s.sections-1?'right':'divider-'+section);
+}
 export const levelOf=slot=>slot<66?Math.floor((slot%rightBankOffset)/3):(slot-66)%11;
 export const isRightBank=slot=>slot<66?slot>=rightBankOffset:slot>=77;
 export const splitAt=(s,section,level)=>s.nicheSplits?.find(z=>z.section===section&&z.level===level);
@@ -49,8 +53,8 @@ export function sectionWidths(s){
   }
   const clear=inner-(s.sections-1)*s.thickness;
   if(s.sections===2&&s.front?.swing==='triple'){
-    const left=Math.round(s.width*2/3-1.5*s.thickness);
-    return [left,clear-left];
+    const wide=Math.round(s.width*2/3-1.5*s.thickness);
+    return s.front.pairSide==='right'?[clear-wide,wide]:[wide,clear-wide];
   }
   return Array.from({length:s.sections},(_,i)=>Math.floor(clear/s.sections)+(i<clear%s.sections?1:0));
 }

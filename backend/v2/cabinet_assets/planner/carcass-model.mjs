@@ -8,7 +8,7 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts} from './wardrobe-drawers.mjs';
-import {sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey} from './wardrobe-layout.mjs';
+import {sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,drawerSupportKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
@@ -282,7 +282,9 @@ export function buildCarcass(input={},options={}){
           const host=parts.find(p=>p.item.item_id===push.host_blank_id);
           pushLocations[key]={host:host.label,style:push.push_install,height:push.push_height_mm};
         }
-        hingeLocations.push(...axes.map(h=>({x:h.position.x,y:h.position.y,side:h.door_side,article:h.article})));
+        const offset=s.front.offset,step=(door.height-2*offset)/(axes.length-1);
+        hingeLocations.push(...axes.map((h,i)=>({x:h.position.x,y:h.position.y,side:h.door_side,article:h.article,
+          target:door.elevation_mm+Math.round(offset+i*step)})));
         const host=mountKey(s,key),mapKey=host+'/'+(axes[0]?.door_side??side);
         if(!bySupport.has(mapKey))bySupport.set(mapKey,[]);
         bySupport.get(mapKey).push(...axes.map(h=>({y:h.position.y-s.elevation-legHeight,z:h.position.z,article:h.hinge_variant??h.article,plate_sku:h.plate_sku})));
@@ -292,7 +294,7 @@ export function buildCarcass(input={},options={}){
       }
     }
     for(const b of banks.filter(Boolean))for(const side of ['left','right'])if(side==='left'?b.spacerL:b.spacerR){
-      const host=side==='left'?(b.section===0?'left':'divider-'+(b.section-1)):(b.section===s.sections-1?'right':'divider-'+b.section);
+      const host=drawerSupportKey(s,b.section,side);
       const axes=bySupport.get(host+'/'+side)??[];
       b.cuts??={};b.cuts[side]=spacerCuts(b.base,b.span,axes,side,b.mountFront);
       b.hingeAxes??={};b.hingeAxes[side]=axes.map(h=>h.y-b.base).filter(y=>y>=0&&y<=b.span).sort((a,b)=>a-b);

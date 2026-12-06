@@ -210,10 +210,11 @@ test('wardrobe drawer banks survive save, reopen, material changes and one undo 
  const form={...spec,width:600,height:2000,depth:600,sections:1,sectionShelves:[1],
   front:{swing:'left',offset:130},shelfLevels:[[{mode:'gap',mm:250}]],
   drawerBanks:[{kind:'internal',faces:[{height:197},{height:147}]}]};
- const create=prepareAssistantPlan(a,{action:'create',spec:wardrobeSpec(form)},{bodyMaterialId:'body',frontMaterialId:'front'});
+ const design=wardrobeSpec(form);
+ const create=prepareAssistantPlan(a,{action:'create',spec:design},{bodyMaterialId:'body',frontMaterialId:'front'});
  h.run('drawers',()=>applyAssistantPlan(a,create));
  a.restore(JSON.parse(JSON.stringify(a.snapshot())));
- assert.deepEqual(selectedCarcass(a).metadata.spec.drawerBanks,form.drawerBanks);
+ assert.deepEqual(selectedCarcass(a).metadata.spec.drawerBanks,design.drawerBanks);
  const get=key=>a.items.find(it=>it.item_id.endsWith(':'+key));
  assert.equal(get('shelf-0-0').elevation_mm,18+197+147+6+250);
  assert.equal(get('drawer-0-0-face').body_variant_id,'front');

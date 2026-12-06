@@ -1,6 +1,7 @@
 """Exercise the wardrobe wall row against local or published assets using a synthetic project."""
 import argparse
 import json
+from uuid import uuid4
 from playwright.sync_api import expect
 from wardrobe_niche_smoke import exercise
 from wardrobe_surround_smoke import finish
@@ -66,6 +67,70 @@ def row_scenario(page, projects, pid):
         spec=it['assistant_carcass']['spec']
         assert it['assistant_carcass']['group_id'] in groups and spec['width']==1000
     print('PASS wardrobe row, three/four leaves, direct shelf selection, native hinges, saved identities and equal redistribution',flush=True)
+    triple_scenario(page,projects)
+
+
+def triple_scenario(page,projects):
+    pid=str(uuid4())
+    projects.projects[pid]={'project_id':pid,'name':'QA Три фасада','version':1,
+        'scene':{'schema_version':2,'room':{'width':3000,'height':2700,'depth':3000,'setup_complete':True},'items':[]}}
+    form=page.locator('#planner-assistant-dialog')
+    def open_form():
+        page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+        page.locator('#planner-assistant').click()
+        page.locator('#planner-wardrobe').click()
+    def button(name):return form.get_by_role('button',name=name,exact=True)
+    def field(name):return form.get_by_label(name,exact=True)
+    def check_export(key,side):
+        stored=projects.projects[pid]['scene']
+        Scene.model_validate(stored)
+        meta=stored['items'][0]['assistant_carcass']
+        group=meta['group_id']
+        assert meta['spec']['dividerPositions']==[473]
+        assert meta['spec']['front']['rowOpenings'][key]==side
+        with page.expect_download() as download:
+            page.locator('#export-bazis').click()
+        rows=json.loads(download.value.path().read_text(encoding='utf-8-sig'))['items']
+        hinges=[row for row in rows if row.get('joined_panel_id')==group+':'+key and row.get('door_side')]
+        assert hinges and all(row['door_side']==side and row['host_blank_id']==group+':divider-0' for row in hinges)
+        return meta
+
+    open_form()
+    field('Ширина, мм').fill('1400')
+    button('2. Полки').click()
+    form.get_by_text('Деление и ширина секций',exact=True).click()
+    button('Две секции').click()
+    form.locator('.wardrobe-figure .niche-target[data-section="0"][data-niche="0"]').first.press('Enter')
+    field('Ширина в свету, мм').fill('473')
+    button('Применить ширину').click()
+    button('4. Фасады').click()
+    form.locator('[data-door-layout="triple"]').click()
+    expect(field('Два фасада в секции')).to_have_value('right')
+    field('Выбранный фасад').select_option('door-section-1-left')
+    expect(field('Выбранный фасад')).to_have_value('door-section-1-left')
+    expect(field('Сторона открывания').locator('option[value="right"]')).to_have_attribute('disabled','')
+    field('Выбранный фасад').select_option('door-section-0-left')
+    field('Сторона открывания').select_option('right')
+    finish(page,form)
+    first=check_export('door-section-0-left','right')
+
+    page.reload(wait_until='domcontentloaded')
+    open_form()
+    field('Действие со шкафом').select_option('update')
+    button('4. Фасады').click()
+    expect(field('Два фасада в секции')).to_have_value('right')
+    field('Выбранный фасад').select_option('door-section-0-left')
+    expect(field('Сторона открывания')).to_have_value('right')
+    button('1. Корпус').click()
+    field('Ширина, мм').fill('1100')
+    button('4. Фасады').click()
+    field('Два фасада в секции').select_option('left')
+    field('Выбранный фасад').select_option('door-section-1-right')
+    field('Сторона открывания').select_option('left')
+    finish(page,form,update=True)
+    edited=check_export('door-section-1-right','left')
+    assert edited['group_id']==first['group_id'] and edited['spec']['front']['pairSide']=='left'
+    print('PASS both door splits and hands, persisted editing, physical divider and BAZIS hinge export',flush=True)
 
 
 if __name__=='__main__':

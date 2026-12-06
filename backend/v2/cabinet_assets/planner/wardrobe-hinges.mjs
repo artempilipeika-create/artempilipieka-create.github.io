@@ -10,10 +10,10 @@ import {localPoint,worldPoint} from './blank-bindings.mjs';
 
 // Prefer a usable inter-front gap for each nominal axis inside a drawer bank.
 // Joint optimisation keeps all hinge centres at least 64 mm apart.
-function fitAxes(ideal,lo,hi,blocked,banks){
+function fitAxes(ideal,lo,hi,blocked,banks,spacing=64){
  const allowed=y=>y>=lo&&y<=hi&&blocked.every(([a,z])=>y<=a||y>=z);
  if(!banks.some(b=>ideal.some(y=>y>=b.low&&y<=b.high))&&
-    ideal.every((y,i)=>allowed(y)&&(!i||y-ideal[i-1]>=64)))return ideal;
+    ideal.every((y,i)=>allowed(y)&&(!i||y-ideal[i-1]>=spacing)))return ideal;
  const candidates=new Set(ideal);
  for(let y=Math.ceil(lo);y<=hi;y++)candidates.add(y);
  for(const b of banks)for(const g of b.gaps){candidates.add(g.center);candidates.add(g.low);candidates.add(g.high);}
@@ -39,7 +39,7 @@ function fitAxes(ideal,lo,hi,blocked,banks){
    let edge=0,best=-1;
    const back=[],next=[];
    for(const y of positions){
-     while(edge<positions.length&&positions[edge]<=y-64){
+     while(edge<positions.length&&positions[edge]<=y-spacing){
        if(Number.isFinite(costs[edge])&&(best<0||costs[edge]<costs[best]))best=edge;
        edge++;
      }
@@ -61,6 +61,7 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  const pivot=sign*(at(door).x-wall)-door.width/2+1.5;
  const blocked=[...shelves.map(([lo,hi])=>[lo-32,hi+32]),...opposing.map(([a,b])=>[a-1,b+1])];
  const parts=new Map(items.map(item=>[item.item_id,item])),banks=[];
+ let hasDrawers=false;
  function block(low,high,span){
   if(span)blocked.push([low-zero-span[1],high-zero-span[0]]);
  }
@@ -75,6 +76,7 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  (spec.drawerBanks??[]).forEach((bank,slot)=>{
    if(bank?.kind!=='internal'||sectionOf(slot)!==section)return;
    if(splitAt(spec,section,levelOf(slot))?.kind==='drawers'&&isRightBank(slot)!==(side==='right'))return;
+   hasDrawers=true;
    const key=group_id+':drawer-'+slot+'-',spacer=parts.get(key+'spacer-'+side);
    const gaps=[];let first,last;
    for(let i=0;i<bank.faces.length;i++){
@@ -89,7 +91,9 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
      const seat=railSeat(bank,box),mount=spacer??host;
      const clear=sign*(at(mount).x-wall)+mount.width/2;
      const setback=back-at(box).z-box.depth/2;
-     block(seat.bottom,seat.top,drawerHingeSpan(fit,side,clear,setback,pivot,door.depth,false));
+     if(spacerReachesHinge(fit,back,back-setback)){
+       block(seat.bottom,seat.top,drawerHingeSpan(fit,side,clear,setback,pivot,door.depth,false));
+     }
      if(spacer&&spacerReachesHinge(fit,back,at(spacer).z+spacer.depth/2)){
        // The rail may bridge the mouth of a spacer cut. Its first fixing,
        // 37 mm behind the leading edge, still needs solid board around it.
@@ -102,7 +106,10 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  const offset=spec.front.offset,step=(door.height-2*offset)/(count-1);
  const ideal=Array.from({length:count},(_,i)=>Math.round(offset+i*step));
  const low=Math.max(31,host.elevation_mm-zero+26),high=Math.min(door.height-31,host.elevation_mm+host.height-zero-26);
- const axes=fitAxes(ideal,low,high,blocked,banks);
+ // Start with a spread that leaves room for both end offsets between
+ // adjacent axes. In tight openings the measured hardware minimum still applies.
+ const spacing=hasDrawers?Math.max(64,Math.floor(Math.min(step,2*offset))):64;
+ const axes=fitAxes(ideal,low,high,blocked,banks,spacing)??(spacing>64?fitAxes(ideal,low,high,blocked,banks):null);
  if(axes)return axes;
  const index=Math.max(0,ideal.findIndex(y=>blocked.some(([a,b])=>y>=a&&y<=b)));
  const error=Error('Секция '+(section+1)+', '+(side==='left'?'левая':'правая')+' дверь: нет свободного положения для комплекта из '+count+' петель.');
@@ -165,7 +172,7 @@ export function doorHinges(door,items){
  if(!host||host.blank_axis!=='side'||host.rotation!==door.rotation)throw Error('Проверьте стойку крепления выбранной двери.');
  const angle=door.rotation,sign=side==='left'?1:-1,at=localPoint(host,angle),leaf=localPoint(door,angle);
  const x=at.x+sign*host.width/2,z=leaf.z-door.depth/2;
- const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-meetingGap(front,key))/2:host.width-1.5;
+ const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-meetingGap(front,key,spec))/2:host.width-1.5;
  const outer=items.find(i=>i.item_id===group.group_id+':left'),outerAt=localPoint(outer,angle);
  const expectedZ=outerAt.z+outer.depth/2+(fit.kind==='inset'?-door.depth-insetDepth(front,key):settingFor(front,key).push?doorPushGap:0);
  // Previously saved AQ overlay doors can carry the original 3 mm seat.

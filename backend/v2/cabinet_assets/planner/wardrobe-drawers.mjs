@@ -1,12 +1,12 @@
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
-import {plateSpan,spacerReachesHinge} from './wardrobe-hinge-fit.mjs';
-import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider} from './wardrobe-hinge-layout.mjs';
+import {hingeBackClearance,plateSpan,spacerNotchDepth} from './wardrobe-hinge-fit.mjs';
+import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import {ovenBottomRecess} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
-import {sectionOf,isRightBank,levelOf,splitAt,columnWidths,nicheSlot} from './wardrobe-layout.mjs';
+import {sectionOf,isRightBank,levelOf,splitAt,columnWidths,nicheSlot,drawerSupportKey} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {anchoredShelf} from './wardrobe-door-layout.mjs';
-import {rowFrontMode,rowDoorSpans,rowSupport} from './wardrobe-row-fronts.mjs';
+import {rowFrontMode,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
 import {fittedFaceHeights,frontEdgeGap,coverClearance,mm,nicheOpenings} from './wardrobe-niches.mjs';
 import prime from './wardrobe-prime.json' with {type:'json'};
 import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
@@ -38,12 +38,16 @@ export function spacerCuts(bottom,height,axes,side='left',front=Infinity){
  const slots=[];
  for(const entry of [...axes].sort((a,b)=>(a.y??a)-(b.y??b))){
   const axis=entry.y??entry,fit=withMountingPlate(hingeCatalogue[entry.article],entry.plate_sku);
-  if(fit&&!spacerReachesHinge(fit,entry.z,front))continue;
+  const depth=fit?spacerNotchDepth(fit,entry.z,front):60;
+  if(depth===0)continue;
   const [a,b]=fit?plateSpan(fit,side):side==='left'?[-25,26]:[-26,25];
   if(!overlaps(bottom,bottom+height,axis+a-(fit?2:0),axis+b+(fit?2:0)))continue;
   const low=Math.max(0,axis+(fit?a-2:-35)-bottom),high=Math.min(height,axis+(fit?b+2:35)-bottom);
-  if(slots.length&&slots.at(-1)[1]>=low)slots.at(-1)[1]=Math.max(slots.at(-1)[1],high);
-  else slots.push([low,high]);
+  const last=slots.at(-1);
+  if(last&&last[1]>=low){
+   last[1]=Math.max(last[1],high);
+   if(fit||last.length===3)last[2]=Math.max(last[2]??60,depth);
+  }else slots.push(fit?[low,high,depth]:[low,high]);
  }
  return slots;
 }
@@ -100,9 +104,14 @@ export function drawerSections(s,widths,legacy=false){
   const divide=s.front?.division,cut=divide?anchoredShelf(s):null,n=i+1;
   const above=cut&&(internal?s.thickness:0)+(bank.bottomOffset??0)>=cut.y;
   const onSide=side=>{const key=bandKey(s.front,side,above);return key&&!onDivider(s.front,key);};
-  const row=rowFrontMode(s.front?.swing),centerPost=row?rowSupport(s).index:-1;
-  const hingeLeft=row?(i===0||s.front.swing==='four'&&i===centerPost+1):i===0&&onSide('left');
-  const hingeRight=row?(i===widths.length-1||i===centerPost):i===widths.length-1&&onSide('right');
+  const row=rowFrontMode(s.front?.swing),rowSpans=row?rowDoorSpans(s):[];
+  const rowHinge=side=>rowSpans.some(leaf=>leaf.side===side&&rowMount(s,leaf)===drawerSupportKey(s,i,side));
+  const fittedHinge=side=>['left','right'].some(nominal=>{
+   const key=bandKey(s.front,nominal,above);
+   return key&&installedSide(s.front,key)===side&&mountKey(s,key)===drawerSupportKey(s,i,side);
+  });
+  const hingeLeft=row?rowHinge('left'):s.front?.fitInternalHinges?fittedHinge('left'):i===0&&onSide('left');
+  const hingeRight=row?rowHinge('right'):s.front?.fitInternalHinges?fittedHinge('right'):i===widths.length-1&&onSide('right');
   const spacerL=internal&&!rightBank&&hingeLeft?18:0;
   const spacerR=internal&&(!shared||rightBank)&&hingeRight?18:0;
   const mountWidth=clear-spacerL-spacerR;
@@ -122,7 +131,7 @@ export function drawerSections(s,widths,legacy=false){
   const rounding=bank.coverFixing?mm(bank.height-frontEdgeGap-coverClearance-bank.gap*(heights.length-1)-heights.reduce((sum,h)=>sum+h,0)):0;
   let bottom=mm(base+rounding);
   const seam=s.front?.hinges&&(usesDivider(s.front)||s.sections===2)?middleDivider(s).x:s.width/2;
-  const rowKeys=row?rowDoorSpans(s).filter(leaf=>leaf.right>left+s.width/2&&leaf.left<right+s.width/2).map(leaf=>leaf.key):['left','right'].flatMap(side=>{
+  const rowKeys=row?rowSpans.filter(leaf=>leaf.right>left+s.width/2&&leaf.left<right+s.width/2).map(leaf=>leaf.key):['left','right'].flatMap(side=>{
    const key=bandKey(s.front,side,above);
    if(!key)return [];
    const paired=s.front?.division?(s.front.division.scope!=='all'||(above?s.front.division.above:s.front.division.below)==='pair'):s.front?.swing==='pair';
@@ -141,7 +150,18 @@ export function drawerSections(s,widths,legacy=false){
   }
   catch(error){throw Error('Секция '+n+' · ниша '+(levelOf(slot)+1)+'. '+error.message+' Выберите другую серию в разделе «Шуфляды» или измените глубину.');}
   let hingeSetback=0;
-  if(internal&&bank.hingeClearanceMm&&rowKeys.length){
+  const railBeforeHinges=rail?.length;
+  if(internal&&rail&&rowKeys.length&&bank.hingeDepthFit==='recessed'){
+   // The whole fixed assembly must start behind the selected hinges.
+   const faceClearance=Math.max(...rowKeys.map(key=>{
+    const fit=hingeProduct(s.front,key);
+    const doorBack=fit.kind==='inset'?-leafDepth(s.front,key)-insetDepth(s.front,key):settingFor(s.front,key).push?doorPushGap:0;
+    return hingeBackClearance(fit)-doorBack;
+   }));
+   hingeSetback=Math.max(0,Math.ceil(faceClearance-setback-18-(push?4:0)));
+   faceFront-=hingeSetback;bodyFront-=hingeSetback;clearDepth-=hingeSetback;
+   rail=concealed?concealedRail(clearDepth-(push?4:0),bank.opening):railForOpening(clearDepth,legacy);
+  }else if(internal&&bank.hingeClearanceMm&&rowKeys.length){
    const deepestDoor=Math.max(...rowKeys.map(key=>hingeProduct(s.front,key).kind==='inset'?
     leafDepth(s.front,key)+insetDepth(s.front,key):settingFor(s.front,key).push?-3:0));
    const shift=deepestDoor+bank.hingeClearanceMm-setback;
@@ -186,7 +206,7 @@ export function drawerSections(s,widths,legacy=false){
    const first=faces[0].metal;
    rail={family:first.system,length:first.kit.length,article:first.kit.hardware[0]?.article};
   }
-  return {section:i,slot,legacy,base,internal,spacerL,spacerR,left,right,mountWidth,center,bodyFront,mountFront,rail,railRadius,hingeSetback,faceFixing:bank.faceFixing??'cam',clearDepth,faces,top:bottom,span:bottom-base};
+  return {section:i,slot,legacy,base,internal,spacerL,spacerR,left,right,mountWidth,center,bodyFront,mountFront,rail,railRadius,hingeSetback,railBeforeHinges,hingeDepthFit:bank.hingeDepthFit,faceFixing:bank.faceFixing??'cam',clearDepth,faces,top:bottom,span:bottom-base};
  });
 }
 

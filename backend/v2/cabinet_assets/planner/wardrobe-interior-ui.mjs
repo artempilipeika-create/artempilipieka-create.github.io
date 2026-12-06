@@ -39,7 +39,7 @@ function spacerDrawing(parent,bank,side){
  const depth=bank.rail.length,height=bank.span,scale=Math.min(232/depth,118/height);
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  const points=[[0,0],[depth,0]];
- for(const [lo,hi] of bank.cuts?.[side]??[])points.push([depth,lo],[depth-60,lo],[depth-60,hi],[depth,hi]);
+ for(const [lo,hi,cut=60] of bank.cuts?.[side]??[])points.push([depth,lo],[depth-cut,lo],[depth-cut,hi],[depth,hi]);
  points.push([depth,height],[0,height]);
  const polygon=document.createElementNS(svg.namespaceURI,'polygon');
  polygon.setAttribute('points',points.map(([z,y])=>[4+z*scale,4+(height-y)*scale].join(',')).join(' '));
@@ -122,15 +122,17 @@ function hardwareDetails(box,current){
    }
    photo.append(...(img.parentElement?[]:[img]),el('figcaption',title+' · '+rail.length+' мм · арт. '+rail.article+(rail.length===size?'':' (на фото '+size+' мм, арт. '+sample+')')));box.append(photo);
    box.append(el('p',hidden?'Короб '+(current.mountWidth-13)+' мм · боковины и дно ЛДСП 18 мм · боковой зазор 6,5 мм.':'Короб '+(current.mountWidth-27)+' мм · зазор по 13,5 мм на сторону.'));
-   if(current.hingeSetback)box.append(el('p','Зазор от закрытой двери до фасадов шуфляд — 5 мм для прохода чашки петли.'));
+   if(current.hingeDepthFit)box.append(el('p','Блок утоплен на '+current.hingeSetback+' мм для прохода петель.'+
+    (current.railBeforeHinges!==rail.length?' Направляющая '+current.railBeforeHinges+' мм заменена на '+rail.length+' мм той же серии.':'')));
+   else if(current.hingeSetback)box.append(el('p','Зазор от закрытой двери до фасадов шуфляд — 5 мм для прохода чашки петли.'));
    if(hidden)box.append(el('p','Задние эксцентрики затягиваются с тыльной стороны. На каждый задний угол ставится один эксцентрик со шкантом, с высоты стенки '+joinery.twoVerticalPairsFrom+' мм — два эксцентрика со шкантом посередине, с '+joinery.secondRearDowelFrom+' мм — два эксцентрика и два шканта. Дно крепится к фасаду на эксцентрик со шкантом в обоих исполнениях.'));
    for(const [side,has] of [['left',current.spacerL],['right',current.spacerR]]){
      if(!has)continue;
      spacerDrawing(box,current,side);
      const axes=current.hingeAxes?.[side]??[];
      if(axes.length)box.append(el('p','Оси петель от низа '+(side==='left'?'левой':'правой')+' проставки, мм — '+axes.map(mmText).join(', ')+'.'));
-     const slots=current.cuts?.[side]?.length??0;
-     box.append(el('p','Проставка '+(side==='left'?'слева':'справа')+' · 18 мм · '+(slots?'вырезов под петли: '+slots:'прямая')+'. Шуруп 5×30, сквозное Ø5 мм в проставке и намётка Ø5 × 1 мм в боковине. Общая глубина 19 мм.'));
+     const slots=current.cuts?.[side]??[];
+     box.append(el('p','Проставка '+(side==='left'?'слева':'справа')+' · 18 мм · '+(slots.length?'вырезы под петли (высота × глубина): '+slots.map(([lo,hi,depth=60])=>mmText(hi-lo)+' × '+depth+' мм').join(', '):'прямая')+'. Шуруп 5×30, сквозное Ø5 мм в проставке и намётка Ø5 × 1 мм в боковине. Общая глубина 19 мм.'));
    }
    if(current.internal&&!current.spacerL&&!current.spacerR)box.append(el('p','Направляющие крепятся прямо к стойкам.'));
  }
@@ -357,7 +359,7 @@ export function updateNicheResult(ui,built,error=''){
  if(!b||!bank){node.textContent=error;return;}
  const hardware=ui.form.querySelector('[data-niche-hardware]');
  if(hardware){
-   const signature=JSON.stringify([b.rail.article,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts]);
+   const signature=JSON.stringify([b.rail.article,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeSetback,b.railBeforeHinges]);
    if(hardware.dataset.signature!==signature){
      const open=hardware.querySelector('details')?.open;
      hardware.replaceChildren();hardwareDetails(hardware,b);hardware.dataset.signature=signature;

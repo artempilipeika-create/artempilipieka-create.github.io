@@ -5,8 +5,10 @@ import {applyAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assist
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 import {readWardrobeRow,appendWardrobe,equalWardrobes,remainingWidth,prepareWardrobeRow,rowWalls} from '../../backend/v2/cabinet_assets/planner/wardrobe-row.mjs';
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
-import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {setRowFront} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-ui.mjs';
+import {installedCuts} from '../../backend/v2/cabinet_assets/planner/wardrobe-aks-native.mjs';
+import {doorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 
 function adapter(){
  const state={room:{width:3000,depth:3000,height:2700,setup_complete:true},items:[]};
@@ -49,6 +51,47 @@ test('manual support positions vary door widths and hinge axes stay attached to 
   assert.equal(b.doors[1].left+b.doors[1].width,725.5);
   for(let i=1;i<b.doors.length;i++)assert.equal(b.doors[i].left-b.doors[i-1].left-b.doors[i-1].width,3);
  }
+});
+test('the 900 mm bay receives the pair on either side while the single leaf can hinge on the divider',()=>{
+ for(const [divider,pairSide,leaf,side,slot] of [[473,'right','door-section-0-left','right',0],[873,'left','door-section-1-right','left',1]]){
+  const bank=()=>({kind:'internal',layout:'equal',gap:30,railFamily:'concealed',opening:'soft',faces:[{height:null},{height:null},{height:null}]});
+  const f={width:1400,height:1800,depth:340,thickness:18,sections:2,back:true,sectionShelves:[1,1],
+   shelfLevels:[[{mode:'floor',mm:680}],[{mode:'floor',mm:750}]],dividerPositions:[divider],drawerBanks:[bank(),bank()]};
+  setRowFront(f,'triple');
+  assert.equal(f.front.pairSide??'left',pairSide);
+  const initial=buildCarcass(wardrobeSpec(f));
+  assert.deepEqual(initial.doors.map(d=>d.width).sort((a,b)=>a-b),[447,447,497]);
+  assert.equal(initial.doors.find(d=>d.key===leaf).hostKey,side==='left'?'right':'left');
+  f.front.rowOpenings={[leaf]:side};setRowFront(f,'triple');
+  const spec=wardrobeSpec(f),group_id='qa',built=buildCarcass(spec,{idPrefix:group_id});
+  const position={x:100,z:350,elevation_mm:140,rotation:90};
+  const items=placeCarcass(built,position).map(it=>({...it,assistant_carcass:{group_id,spec,position}}));
+  const part=key=>items.find(p=>p.item_id==='qa:'+key);
+  assert.deepEqual(built.drawerIssues,[]);
+  assert.deepEqual(spec.dividerPositions,[divider]);
+  assert.equal(spec.front.hinges[leaf].article,'112644');
+  const hinges=doorHinges(part(leaf),items),spacer=part('drawer-'+slot+'-spacer-'+side);
+  assert.ok(hinges.length&&hinges.every(h=>h.door_side===side&&h.host_blank_id==='qa:divider-0'));
+  const otherSlot=1-slot,otherSide=side==='right'?'left':'right';
+  const opposite=part('drawer-'+otherSlot+'-spacer-'+otherSide);
+  assert.ok(built.drawerBanks[otherSlot].cuts[otherSide].length>0);
+  const round=cuts=>cuts.map(row=>row.map(n=>Math.round(n*1000)));
+  assert.deepEqual(round(installedCuts(opposite,items)),round(built.drawerBanks[otherSlot].cuts[otherSide]));
+  assert.deepEqual(round(installedCuts(spacer,items)),round(built.drawerBanks[slot].cuts[side]));
+  assert.notDeepEqual(installedCuts(spacer,items),installedCuts(opposite,items));
+  const invalid=structuredClone(f);invalid.front.pairSide=pairSide==='right'?'left':'right';setRowFront(invalid,'triple');
+  assert.throws(()=>wardrobeSpec(invalid),/шире 600 мм/);
+ }
+});
+test('a standard pair on the central post fits the internal spacers on both plies on rebuild',()=>{
+ const bank=()=>({kind:'internal',layout:'equal',gap:30,railFamily:'concealed',opening:'soft',faces:[{height:null},{height:null},{height:null}]});
+ const spec=wardrobeSpec({width:1000,height:1800,depth:340,thickness:18,sections:2,back:true,sectionShelves:[1,1],
+  shelfLevels:[[{mode:'floor',mm:680}],[{mode:'floor',mm:750}]],drawerBanks:[bank(),bank()],
+  front:{swing:'pair',offset:90,hinges:{'door-left':{article:'112644'},'door-right':{article:'112644'}}}});
+ const fitted=buildCarcass(spec),banks=fitted.drawerBanks;
+ assert.deepEqual(fitted.drawerIssues,[]);
+ assert.deepEqual(banks.map(b=>[b.spacerL,b.spacerR]),[[0,18],[18,0]]);
+ assert.ok(banks.every(b=>(b.cuts.left??b.cuts.right).length>0));
 });
 test('a row that overflows leaves the original project and all its identifiers intact',()=>{
  const a=adapter(),row=readWardrobeRow(a,'A');equalWardrobes(a.room,row);

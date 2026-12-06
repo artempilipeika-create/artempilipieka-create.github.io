@@ -379,9 +379,9 @@ export class MeshFactory{
     const cuts=this.spacerCuts(it);
     const spans=[];
     let low=0;
-    for(const [a,b] of cuts){
+    for(const [a,b,depth=60] of cuts){
       if(a>low)spans.push([low,a,D]);
-      spans.push([a,b,D-60]);low=b;
+      spans.push([a,b,D-depth]);low=b;
     }
     if(low<H)spans.push([low,H,D]);
     const glass=it.blank_shelf&&!it.blank_shelf.startsWith('board/');

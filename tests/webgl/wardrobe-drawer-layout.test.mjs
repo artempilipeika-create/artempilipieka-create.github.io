@@ -139,7 +139,7 @@ test('each opening owns its gap, equal fronts, manual remainder and unchanged sh
  assert.deepEqual(rows[0].faces,[{height:null},{height:null},{height:null}]);
 });
 test('automatic hinges clear existing shelves, full drawer fronts and rails in drawing and rotated export',()=>{
- const s=wardrobeSpec({...fields,drawerBanks:[equal(3),equal(3)]}),prefix='qa';
+ const s=wardrobeSpec({...fields,depth:300,drawerBanks:[equal(3),equal(3)]}),prefix='qa';
  const built=buildCarcass(s,{idPrefix:prefix});
  assert.deepEqual(built.drawerIssues,[]);
  for(const rotation of [0,90,180,270]){
@@ -248,7 +248,7 @@ function gapWardrobe(side='left',opening='soft',depth=600,gap=30,width=null){
 }
 test('30 mm gap, milled spacer, plate and cup agree during swing and full slide on both hands',()=>{
  for(const [side,opening,rotation] of [['left','soft',0],['right','soft',90],['left','push',180],['right','push',270]]){
-  const spec=gapWardrobe(side,opening),group_id='qa',built=buildCarcass(spec,{idPrefix:group_id});
+  const spec=gapWardrobe(side,opening,340),group_id='qa',built=buildCarcass(spec,{idPrefix:group_id});
   const position={x:100,z:350,elevation_mm:140,rotation},bank=built.drawerBanks[0];
   const items=placeCarcass(built,position).map(it=>({...it,assistant_carcass:{group_id,spec,position}}));
   const part=key=>items.find(p=>p.item_id==='qa:'+key),door=part('door-'+side),spacer=part('drawer-0-spacer-'+side);
@@ -259,9 +259,10 @@ test('30 mm gap, milled spacer, plate and cup agree during swing and full slide 
   for(const [i,g] of bank.faces.slice(1).entries())assert.ok(Math.abs(axes[i].position.y-position.elevation_mm-(g.y-15))<.001);
   const cuts=blankNativeItem(spacer,{name:'board',thickness:18},items).blank.spacer_cuts;
   assert.equal(cuts.length,2);
-  for(const [i,[lo,hi]] of cuts.entries()){
+  for(const [i,[lo,hi,depth]] of cuts.entries()){
    const y=axes[i].position.y-spacer.elevation_mm;
    assert.ok(Math.abs(lo-y+(side==='left'?27:28))<.001&&Math.abs(hi-y-(side==='left'?28:27))<.001);
+   assert.equal(depth,opening==='push'?51:55);
    for(const f of bank.faces){
     const screw=f.boxY+(opening==='push'?21:20.5)-bank.base;
     assert.ok(screw<=lo-5||screw>=hi+5);
@@ -280,22 +281,22 @@ test('30 mm gap, milled spacer, plate and cup agree during swing and full slide 
   factory.dispose();
  }
 });
-test('a short mounting depth retains the same guide, and an already clear front keeps its original depth',()=>{
- for(const [depth,gap,width,change] of [[474,30,null,0],[475,30,null,0],[476,30,null,2],[600,65,null,0],[600,30,528,0]]){
+test('a shallow assembly retains its guide and an already clear front keeps its original depth',()=>{
+ for(const [depth,gap,width,change] of [[324,30,null,0],[325,30,null,0],[326,30,null,2],[340,65,null,0],[340,30,528,0]]){
   const spec=gapWardrobe('left','soft',depth,gap,width),built=buildCarcass(spec,{idPrefix:'qa'}),bank=built.drawerBanks[0];
   assert.equal(bank.hingeSetback,change);assert.equal(spec.drawerBanks[0].hingeClearanceMm,change?5:undefined);
-  if(depth<500)assert.equal(bank.rail.article,'113647');
+  if(depth<350)assert.equal(bank.rail.length,300);
   const old=structuredClone(spec);delete old.drawerBanks[0].hingeClearanceMm;
   const previous=buildCarcass(old,{idPrefix:'qa'}),before=previous.drawerBanks[0];
   assert.equal(before.hingeSetback,0);assert.equal(before.rail.article,bank.rail.article);
   assert.deepEqual(before.faces.map(f=>[f.y,f.height,f.width]),bank.faces.map(f=>[f.y,f.height,f.width]));
   assert.equal(before.bodyFront-bank.bodyFront,change);
-  if(depth<476)assert.ok(built.hingeLocations[0].y>bank.top);
+  if(depth<326)assert.ok(built.hingeLocations[0].y>bank.top);
  }
 });
 
 test('an offset upper guide displaces the hinge inside the same gap before another gap is considered',()=>{
- const spec=gapWardrobe(),group_id='qa',built=buildCarcass(spec,{idPrefix:group_id});
+ const spec=gapWardrobe('left','soft',340),group_id='qa',built=buildCarcass(spec,{idPrefix:group_id});
  const items=built.items.map(it=>({...it,assistant_carcass:{group_id,spec}})),part=k=>items.find(p=>p.item_id==='qa:'+k);
  const door=part('door-left'),mid=doorHinges(door,items)[0].position.y;
  for(const side of ['left','right'])part('drawer-0-1-side-'+side).elevation_mm-=10;
@@ -303,4 +304,29 @@ test('an offset upper guide displaces the hinge inside the same gap before anoth
  assert.ok(y<mid&&y>=mid-6);
  const guideBottom=part('drawer-0-1-side-left').elevation_mm-17;
  assert.ok(guideBottom-y>=9);
+});
+
+test('a shorter stock guide puts the fixed bank behind the hinge and preserves door and drawer travel',()=>{
+ for(const [side,opening,rotation] of [['left','soft',90],['right','push',270]]){
+  const group_id='qa',spec=gapWardrobe(side,opening,600),built=buildCarcass(spec,{idPrefix:group_id});
+  const position={x:100,z:350,elevation_mm:140,rotation};
+  const items=placeCarcass(built,position).map(it=>({...it,assistant_carcass:{group_id,spec,position}}));
+  const part=key=>items.find(p=>p.item_id==='qa:'+key),door=part('door-'+side),spacer=part('drawer-0-spacer-'+side);
+  const bank=built.drawerBanks[0];
+  assert.equal(spec.drawerBanks[0].hingeDepthFit,'recessed');
+  assert.equal(bank.railBeforeHinges,550);
+  assert.equal(bank.rail.length,500);
+  assert.deepEqual(built.drawerIssues,[]);
+  assert.deepEqual(installedCuts(spacer,items),[]);
+  assert.ok(wardrobeHardware(items).filter(h=>h.aks_kind==='rail').every(row=>row.length_mm===500));
+  const factory=new MeshFactory({items,material:()=>null,room:{height:3000}},()=>{});
+  const entries=new Map(items.map(p=>[p.item_id,{group:factory.buildBlank(p)}]));
+  const motion=new WardrobeMotion();motion.show(group_id);
+  const session=clearanceSession(items,entries,null,motion);
+  assert.deepEqual(session.swing(door,0,105),{degrees:105,contact:null});
+  motion.setDegrees(door.item_id,90);
+  for(const i of [0,1,2])assert.equal(session.drawer('0-'+i),null);
+  for(const {group} of entries.values())factory.release(group);
+  factory.dispose();
+ }
 });

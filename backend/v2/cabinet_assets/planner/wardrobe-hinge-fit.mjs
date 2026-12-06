@@ -13,9 +13,9 @@ export function plateSpan(fit,side){
  return mirrored(fit.series==='PRIME 3D'?-25:-26,26,side);
 }
 
-export function spacerReachesHinge(fit,hingeZ,front){
- return front>=hingeZ-(fit.armDepth??(fit.kind==='inset'?71.5:75.1))-2;
-}
+export const hingeBackClearance=fit=>(fit.armDepth??(fit.kind==='inset'?71.5:75.1))+2;
+export const spacerNotchDepth=(fit,hingeZ,front)=>Math.max(0,Math.ceil(front-hingeZ+hingeBackClearance(fit)));
+export const spacerReachesHinge=(fit,hingeZ,front)=>spacerNotchDepth(fit,hingeZ,front)>0;
 
 export function gapAxisRange(fit,side,bottom,top){
  const [,below,above]=fit.armSpan??arms[fit.mesh],[low,high]=mirrored(-below,above,side);

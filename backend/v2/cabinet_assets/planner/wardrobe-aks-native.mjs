@@ -1,6 +1,6 @@
-import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
+import {hingeCatalogue,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import pullCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
-import {splitAt,levelOf,splitKey,sectionOf,isRightBank} from './wardrobe-layout.mjs';
+import {splitAt,levelOf,splitKey,sectionOf,isRightBank,drawerSupportKey} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import prime from './wardrobe-prime.json' with {type:'json'};
 import joinery from './prime-drawer-joinery.json' with {type:'json'};
@@ -13,18 +13,22 @@ import {drawerKit} from './workshop-drawer-kits.mjs';
 import {deskHutchComponent} from './desk-layout.mjs';
 
 const close=(a,b)=>Math.abs(a-b)<.01;
-function hostHinges(group,host,items){
- return items.filter(i=>i.item_id.startsWith(group+':')&&doorSide(i.item_id.slice(group.length+1)))
-   .flatMap(i=>doorHinges(i,items)).filter(h=>h.host_blank_id===host.item_id);
-}
-function sideAxes(group,side,items,rotation){
- const front=items.find(i=>i.assistant_carcass?.group_id===group)?.assistant_carcass.spec.front;
- return hostHinges(group,{item_id:group+':'+side},items).map(h=>front?.autoHinges||front?.hinges?{y:h.position.y,z:localPoint(h.position,rotation).z,article:h.hinge_variant??h.article,plate_sku:h.plate_sku}:h.position.y);
+function hostHinges(group,host,items,side){
+ return items.flatMap(i=>{
+  const spec=i.assistant_carcass?.spec,key=i.item_id.slice(group.length+1);
+  if(i.assistant_carcass?.group_id!==group||!doorSide(key)||!spec.front||
+     installedSide(spec.front,key)!==side||group+':'+mountKey(spec,key)!==host)return [];
+  return doorHinges(i,items);
+ });
 }
 export function installedCuts(panel,items){
  const meta=panel.assistant_carcass,match=/:drawer-(\d+)-spacer-(left|right)$/.exec(panel.item_id??'');
  if(!meta||!match)return [];
- return spacerCuts(panel.elevation_mm,panel.height,sideAxes(meta.group_id,match[2],items,panel.rotation),match[2],localPoint(panel,panel.rotation).z+panel.depth/2);
+ const [,slot,side]=match,{group_id,spec}=meta,front=spec.front;
+ const host=group_id+':'+drawerSupportKey(spec,sectionOf(Number(slot)),side);
+ const axes=hostHinges(group_id,host,items,side).map(h=>
+  front?.autoHinges||front?.hinges?{y:h.position.y,z:localPoint(h.position,panel.rotation).z,article:h.hinge_variant??h.article,plate_sku:h.plate_sku}:h.position.y);
+ return spacerCuts(panel.elevation_mm,panel.height,axes,side,localPoint(panel,panel.rotation).z+panel.depth/2);
 }
 
 export function screwRows(bottom,height,rails){
@@ -248,11 +252,11 @@ export function wardrobeHardware(items){
   spec.drawerBanks.forEach((bank,slot)=>{
    if(!bank)return;
    const section=sectionOf(slot),prefix='drawer-'+slot+'-',railAxes=[],sides=['left','right'];
-   const panels=sides.map((side,k)=>get(k===0?(section===0?'left':'divider-'+(section-1)):(section===spec.sections-1?'right':'divider-'+section)));
+   const panels=sides.map(side=>get(drawerSupportKey(spec,section,side)));
    const split=splitAt(spec,section,levelOf(slot)),shared=split?.kind==='drawers',innerSide=isRightBank(slot)?0:1;
    if(shared)panels[innerSide]=get(splitKey(split)+'-divider');
    const spacers=sides.map(side=>parts.get(prefix+'spacer-'+side));
-   const hinges=panels.map((p,k)=>hostHinges(origin.assistant_carcass.group_id,p,items).filter(h=>h.door_side===sides[k]));
+   const hinges=automatic?[]:panels.map((p,k)=>hostHinges(origin.assistant_carcass.group_id,p.item_id,items,sides[k]));
    const cuts=spacers.map(p=>p?installedCuts(p,items):[]);
    let railFront,railLength;
    bank.faces.forEach((definition,index)=>{

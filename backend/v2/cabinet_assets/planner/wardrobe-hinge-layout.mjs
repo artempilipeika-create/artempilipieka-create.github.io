@@ -3,7 +3,7 @@ import catalogue from './wardrobe-prime-hinges.json' with {type:'json'};
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
 import pulls from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {sectionWidths} from './wardrobe-layout.mjs';
-import {rowFrontMode,rowLeafKeys,rowInnerHinge,rowSupport} from './wardrobe-row-fronts.mjs';
+import {rowFrontMode,rowLeafKeys,rowOpening,rowInnerHinge,rowSupport,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
 
 export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...z1.boardHinges,...z1.hinges].map(p=>[p.article,p]));
 export const blumPlates=z1.plates;
@@ -49,7 +49,7 @@ export function chooseHinge(kind,push,preferred,frame=hingeCatalogue[preferred]?
   .sort((a,b)=>score(a)-score(b)||a.article.localeCompare(b.article))[0];
 }
 export function settingFor(front,key){
- const setting=front?.hinges?.[key]??(rowFrontMode(front?.swing)&&rowInnerHinge(key)?{article:'112644'}:defaultSetting),product=hingeCatalogue[setting.article];
+ const setting=front?.hinges?.[key]??(rowFrontMode(front?.swing)&&rowInnerHinge(front,key)?{article:'112644'}:defaultSetting),product=hingeCatalogue[setting.article];
  if(setting.push&&product?.closing==='reverse')return {...setting,article:chooseHinge(product.kind,setting.push,setting.article).article};
  return setting;
 }
@@ -59,8 +59,8 @@ export function hingeProduct(f,key){
  if(!compatibleHinge(p,setting.push))throw Error('Для открывания нажатием выберите петлю без пружины.');
  return withMountingPlate(p,setting.plate);
 }
-export const onDivider=(f,key)=>hingeProduct(f,key).kind==='half'||settingFor(f,key).central===true;
-export const installedSide=(f,key)=>key.startsWith('door-section-')?nominalSide(key):onDivider(f,key)?(nominalSide(key)==='left'?'right':'left'):nominalSide(key);
+export const onDivider=(f,key)=>rowFrontMode(f?.swing)?rowInnerHinge(f,key):hingeProduct(f,key).kind==='half'||settingFor(f,key).central===true;
+export const installedSide=(f,key)=>rowFrontMode(f?.swing)?rowOpening(f,key):key.startsWith('door-section-')?nominalSide(key):onDivider(f,key)?(nominalSide(key)==='left'?'right':'left'):nominalSide(key);
 export const insetDepth=(f,key)=>settingFor(f,key).recess??2;
 export const usesDivider=f=>Object.keys(f?.hinges??{}).some(key=>onDivider(f,key));
 export function dividerAxes(s){
@@ -76,7 +76,11 @@ export function middleDivider(s){
 }
 export function mountKey(s,key){
  if(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4)return 'corner-filler';
- if(rowFrontMode(s.front?.swing))return rowInnerHinge(key)?'divider-'+rowSupport(s).index:nominalSide(key);
+ if(rowFrontMode(s.front?.swing)){
+   const span=rowDoorSpans(s).find(leaf=>leaf.key===key),host=rowMount(s,span);
+   if(!host)throw Error('Для петель у выбранного края фасада нужна стойка.');
+   return host;
+ }
  if(s.dresser&&key.startsWith('door-section-')){
    const i=Number(key.split('-')[2]);
    return nominalSide(key)==='left'?(i===0?'left':'divider-'+(i-1)):(i===s.sections-1?'right':'divider-'+i);
@@ -85,16 +89,24 @@ export function mountKey(s,key){
 const near=(a,b)=>Math.abs(a-b)<.01;
 export function activeLeafKeys(f){
  if(!f)return [];
- if(rowFrontMode(f.swing))return rowLeafKeys(f.swing);
+ if(rowFrontMode(f.swing))return rowLeafKeys(f);
  const band=(row,mode)=>(mode==='pair'?['left','right']:mode==='open'?[]:[mode]).map(side=>'door-'+row+side);
  const d=f.division;
  if(!d)return band('',f.swing);
  return [...band('lower-',d.below),...band('upper-',d.above),...(d.scope==='all'?[]:band('',d.scope==='left'?'right':'left'))];
 }
-export function meetingGap(front,key){
+export function meetingGap(front,key,spec){
+ if(spec&&rowFrontMode(front.swing)){
+  const spans=rowDoorSpans(spec),i=spans.findIndex(leaf=>leaf.key===key),side=spans[i].side;
+  const peer=spans[i+(side==='left'?-1:1)];
+  return rowGap(front,side==='left'?peer?.key:key,side==='left'?key:peer?.key);
+ }
  const base=key.replace(/(left|right)$/,'');
- const at=(side,edge)=>{const h=front.handles?.[base+side];return h?.edge===edge&&pulls[h.article]?.family==='monblan';};
- return at('left','right')&&at('right','left')?4:3;
+ return rowGap(front,base+'left',base+'right');
+}
+export function rowGap(front,left,right){
+ const at=(key,edge)=>{const h=front.handles?.[key];return h?.edge===edge&&pulls[h.article]?.family==='monblan';};
+ return at(left,'right')&&at(right,'left')?4:3;
 }
 export function adjustedHingeDoors(s,rows,anchor){
  const f=s.front;
