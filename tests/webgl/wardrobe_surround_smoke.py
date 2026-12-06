@@ -40,6 +40,7 @@ def reopen(page, project_id):
     page.locator('#planner-assistant').wait_for(state='attached')
     page.evaluate('id => MF_PLANNER.bridge.open(id)', project_id)
     page.locator('#planner-assistant').click()
+    page.locator('#planner-wardrobe').click()
     form = page.locator('#planner-assistant-dialog')
     field(form, 'Действие со шкафом').select_option('update')
     return form
@@ -223,6 +224,7 @@ def surround_scenarios(page, projects, first_id):
         **deepcopy(projects.projects[first_id]), 'project_id': second_id, 'name': 'QA · один подъёмный фасад'}
 
     page.locator('#planner-assistant').click()
+    page.locator('#planner-wardrobe').click()
     form = page.locator('#planner-assistant-dialog')
     field(form, 'Ширина, мм').fill('1000')
     field(form, TOTAL_HEIGHT).fill('2850')
@@ -327,6 +329,7 @@ def surround_scenarios(page, projects, first_id):
 
     page.evaluate('id => MF_PLANNER.bridge.open(id)', second_id)
     page.locator('#planner-assistant').click()
+    page.locator('#planner-wardrobe').click()
     field(form, 'Ширина, мм').fill('600')
     field(form, TOTAL_HEIGHT).fill('2600')
     field(form, 'Глубина ЛДСП, мм').fill('600')
@@ -450,6 +453,7 @@ def z1_scenario(page, projects, seed):
     projects.projects[project_id] = project
     page.evaluate('id => MF_PLANNER.bridge.open(id)', project_id)
     page.locator('#planner-assistant').click()
+    page.locator('#planner-wardrobe').click()
     form = page.locator('#planner-assistant-dialog')
     field(form, 'Ширина, мм').fill('600')
     field(form, TOTAL_HEIGHT).fill('1200')
@@ -582,6 +586,7 @@ def z1_scenario(page, projects, seed):
 
 def section_presets(page, projects, project_id):
     page.locator('#planner-assistant').click()
+    page.locator('#planner-wardrobe').click()
     form = page.locator('#planner-assistant-dialog')
     field(form, 'Ширина, мм').fill('1500')
     button(form, '2. Полки').click()
@@ -654,6 +659,7 @@ def section_presets(page, projects, project_id):
 
 def ready_layouts(page, projects, project_id):
     page.locator('#planner-assistant').click()
+    page.locator('#planner-wardrobe').click()
     form = page.locator('#planner-assistant-dialog')
     field(form, 'Ширина, мм').fill('1800')
     field(form, 'Глубина ЛДСП, мм').fill('480')

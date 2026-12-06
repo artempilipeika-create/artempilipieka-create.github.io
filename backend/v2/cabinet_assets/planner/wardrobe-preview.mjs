@@ -70,12 +70,14 @@ export class WardrobePreview{
     const prior=new Map(current?.items.map(it=>[it.item_id.slice(current.metadata.group_id.length+1),it])||[]);
     const materials=new Map(built.parts.map(({key,item})=>{
       const old=prior.get(key);
-      const role=item.blank_axis==='front'?'front':key==='back'||key==='mezz-back'&&built.spec.back?'back':key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';
+      const role=item.blank_axis==='front'?'front':key==='back'||key==='mezz-back'&&built.spec.back?'back':
+       item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key)?'metal':
+       key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';
       const preserve=!changed[role]&&!(drawerBottom(item.item_id)&&item.blank_thickness_mm===3)&&(!item.blank_shelf||item.blank_shelf.startsWith('board/'));
       return [item.item_id,preserve?retainedBlankMaterial(item,old,id=>this.app.adapter.material(id)):item.body_variant_id];
     }));
     const stamp=JSON.stringify([built.spec,[...materials.values()]]);
-    this.title.textContent=built.spec.dresser?'Комод в 3D':'Шкаф в 3D';
+    this.title.textContent=built.spec.desk?'Письменный стол в 3D':built.spec.dresser?'Комод в 3D':'Шкаф в 3D';
     if(this.stamp!==stamp){
       const meta={group_id:groupId,spec:built.spec,position:origin};
       const items=placeCarcass(built,origin).map(it=>({...it,body_variant_id:materials.get(it.item_id),assistant_carcass:meta}));
@@ -111,12 +113,13 @@ export class WardrobePreview{
     }
     if(this.slot!==slot&&this.motion.requested?.split('-')[0]!==String(slot))this.motion.requested=null;
     this.slot=slot;
+    if(built.spec.kitchenModel==='tall-cargo'&&interior&&this.motion.requested!=='cargo')this.motion.toggleDrawer('cargo');
     const bank=interior?built.drawerBanks?.[slot]:null,count=bank?.faces.length||0;
     if(this.select.dataset.bank!==slot+':'+count){
       this.select.replaceChildren(new Option('Все шуфляды',''),...Array.from({length:count},(_,i)=>new Option('Шуфляда '+(i+1),slot+'-'+i)));
       this.select.dataset.bank=slot+':'+count;
     }
-    if(this.motion.requested&&!this.adapter.items.some(it=>it.item_id===groupId+':drawer-'+this.motion.requested+'-face'))this.motion.requested=null;
+    if(this.motion.requested&&!this.adapter.items.some(it=>drawerKey(it)===this.motion.requested))this.motion.requested=null;
     this.select.hidden=!count;this.drawerButton.hidden=!count;this.updateTravel();
     this.outline.visible=Boolean(bank);
     if(bank){
@@ -136,7 +139,8 @@ export class WardrobePreview{
     const hit=this.ray.intersectObject(this.model,true).find(h=>h.object.visible&&h.object.isMesh);
     const item=this.adapter.items.find(it=>it.item_id===hit?.object.userData.itemId);
     if(this.onPart&&item){this.onPart(item.item_id.slice(groupId.length+1));return;}
-    const key=drawerKey(item);if(!key||!item.item_id.endsWith('-face'))return;
+    const key=drawerKey(item);if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
+    if(key==='cargo'){this.showDrawer(this.motion.requested===key?null:key);return;}
     const slot=Number(key.split('-')[0]);
     this.showDrawer(this.motion.requested===key?null:key);this.onPick(sectionOf(slot),levelOf(slot),Number(isRightBank(slot)));
   }

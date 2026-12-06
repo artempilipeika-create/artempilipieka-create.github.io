@@ -11,9 +11,11 @@ import {cabinetPlacementItems} from './cabinet-actions.mjs';
 import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout} from './corner-layout.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
+import {alignedPenalFields} from './penal-fronts.mjs';
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
+ if(item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))return 'drawer';
  if(key==='back'||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
  if(['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key)&&item.assistant_carcass?.spec.kitchenStandard>=4)return 'body';
@@ -165,9 +167,16 @@ export function standardFields(adapter,id){
  if(recent)Object.assign(f.materials,{body:recent.body,front:recent.front});
  return f;
 }
-function saveOneKitchen(adapter,{fields,current=null,heightIds=[],materialRoles=[],wholeKitchen=false,projectFixing=null,fixture,stamp,rowPosition}){
+function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightIds=[],materialRoles=[],wholeKitchen=false,projectFixing=null,fixture,stamp,rowPosition}){
  if(stamp!==undefined&&stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте карточку шкафа заново.');
  const original=adapter.selected?.item_id,state={...adapter.state,items:structuredClone(adapter.items)};
+ if(replaceSource){
+  if(replaceSource.item_id!==original||!state.items.some(p=>p.item_id===original&&p.kitchenFilling?.kind?.startsWith('drawers-')))
+   throw Error('Выберите исходную тумбу с шуфлядами.');
+  state.items=state.items.filter(it=>it.item_id!==original);
+  rowPosition={x:replaceSource.x,z:replaceSource.z,elevation_mm:0,rotation:replaceSource.rotation};
+  fixture=replaceSource.worktop_fixture;
+ }
  let selected=original;
  const draft=new StateAdapter({...adapter.bridge,state:()=>state,selected:()=>state.items.find(it=>it.item_id===selected),
   select:id=>{selected=id;},refresh(){}});
@@ -176,9 +185,10 @@ function saveOneKitchen(adapter,{fields,current=null,heightIds=[],materialRoles=
  function apply(spec,update,name,fit){
   const m=spec.kitchenMaterials??kitchenMaterials(null);
   const target=selectedCarcassIfUpdating(update);
-  if(!update){const used=new Set(draft.items.map(it=>it.assistant_carcass?.name));let i=1;const stem='ИИ · '+kitchenModels.find(x=>x.id===spec.kitchenModel).name;while(used.has(stem+' '+i))i++;name=stem+' '+i;}
-  const plan=prepareAssistantPlan(draft,{action:update?'update':'create',spec},{cabinetName:name??target?.metadata.name,
-   rowPosition:update?undefined:rowPosition,defaultMaterial:m.body,bodyMaterialId:m.body,frontMaterialId:m.front});
+  if(!update&&!replaceSource){const used=new Set(draft.items.map(it=>it.assistant_carcass?.name));let i=1;const stem='ИИ · '+kitchenModels.find(x=>x.id===spec.kitchenModel).name;while(used.has(stem+' '+i))i++;name=stem+' '+i;}
+  const plan=prepareAssistantPlan(draft,{action:update?'update':'create',spec},{cabinetName:replaceSource?.name??name??target?.metadata.name,
+   ...(replaceSource&&!update?{id:replaceSource.item_id}:{}),
+   rowPosition:update?undefined:rowPosition,defaultMaterial:m.body,bodyMaterialId:m.body,frontMaterialId:m.front,metalMaterialId:m.drawer});
   const gid=plan.items[0].assistant_carcass.group_id;
   const segments=splitPlinths(plan.next);
   for(const it of segments){
@@ -191,6 +201,10 @@ function saveOneKitchen(adapter,{fields,current=null,heightIds=[],materialRoles=
     if(previous&&!target.metadata.spec.kitchenMaterials?.parts?.[key])it.body_variant_id=previous.body_variant_id;
    }
    if(key==='bottom'&&(['base-sink','base-oven','base-drawer-unit'].includes(spec.kitchenModel)||spec.kitchenModel==='base-corner'&&spec.workshop?.sink)){
+    if(replaceSource&&!update){
+     for(const property of ['countertopMaterialId','countertopEnabled','countertopThicknessMm','countertopStockLengthMm','countertopJoint','production_note'])
+      if(replaceSource[property]!=null)it[property]=replaceSource[property];
+    }
     const kind=spec.kitchenModel==='base-oven'?'hob':spec.kitchenModel==='base-drawer-unit'?null:'sink';
     const sink=fit===undefined?(!update&&kind?defaultFixture(kind):it.worktop_fixture):fit;
     if(sink)it.worktop_fixture={...sink};else delete it.worktop_fixture;
@@ -203,7 +217,9 @@ function saveOneKitchen(adapter,{fields,current=null,heightIds=[],materialRoles=
   draft.select(draft.items.find(it=>it.assistant_carcass?.group_id===id)?.item_id);
   return selectedCarcass(draft);
  }
- const activeFields=projectFixing?{...fields,shelfFixing:projectFixing,shelfChoices:boardFixingChoices(fields.shelfChoices,projectFixing)}:fields;
+ const input=projectFixing?{...fields,shelfFixing:projectFixing,shelfChoices:boardFixingChoices(fields.shelfChoices,projectFixing)}:fields;
+ const activeFields=input.id==='tall-appliance'&&input.workshop.alignment?
+  alignedPenalFields(input,draft.items,kitchenFoot(input.feet).height,owned):input;
  const active=apply(kitchenSpec(activeFields),owned,current?.metadata.name,fixture),activeItem=selected;
  const datum=isBase(fields.id)?fields.height+kitchenFoot(fields.feet).height:null;
  const targets=new Set(heightIds.filter(id=>id!==active));
@@ -265,6 +281,20 @@ function saveOneKitchen(adapter,{fields,current=null,heightIds=[],materialRoles=
     const error=draft.validate(it,draft.items);if(error)throw Error(it.name+' · '+error);
    }
   }
+ }
+ const linked=new Map(draft.items.filter(it=>it.assistant_carcass?.spec.workshop?.alignment).map(it=>[it.assistant_carcass.group_id,it.assistant_carcass]));
+ for(const [id,meta] of linked){
+  if(id===active)continue;
+  const alignment=meta.spec.workshop.alignment;
+  const watched=[alignment.lower,alignment.upper].filter(Boolean);
+  const changed=watched.some(key=>{
+   const snapshot=items=>items.filter(p=>(p.assistant_carcass?.group_id??p.item_id)===key)
+    .map(p=>[p.item_id,p.elevation_mm,p.width,p.height,p.bazis_id]);
+   return JSON.stringify(snapshot(adapter.items))!==JSON.stringify(snapshot(draft.items));
+  });
+  if(!changed)continue;
+  const linkedFields=kitchenFields('tall-appliance',meta.spec),next=alignedPenalFields(linkedFields,draft.items,kitchenFoot(linkedFields.feet).height,id);
+  apply(kitchenSpec(next),id,meta.name);
  }
  const issue=fixturePlans(draft.items,draft.room).find(f=>f.error);if(issue)throw Error(issue.error);
  adapter.state.items=draft.items;

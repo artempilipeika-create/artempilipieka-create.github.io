@@ -16,7 +16,7 @@ export function doorHandle(item){
   return handlePlacement(item,drawerPullSetting(article));
  }
  const face=drawerFacadeKey(key);
- const appliancePull=['dishwasher-face','fridge-lower','fridge-upper'].includes(key)&&group.spec.workshop?.pull;
+ const appliancePull=['dishwasher-face','fridge-lower','fridge-upper','tall-cargo-face'].includes(key)&&group.spec.workshop?.pull;
  if(appliancePull)return handlePlacement(item,drawerPullSetting(appliancePull));
  const setting=face?group.spec.drawerBanks?.[face.slot]?.faces[face.index]?.handle:doorSide(key)&&group.spec.front?.handles?.[key];
  return isEdgePull(setting)?installedEdgePull(item,setting):handlePlacement(item,setting);

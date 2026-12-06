@@ -200,14 +200,20 @@ function sections(ui){
  }));
  ui.form.append(button('Распределить ширину поровну',()=>{delete f.dividerPositions;ui.changed(true);}));
 }
+import {drawerSystemCards} from './drawer-system-cards.mjs';
+
 const railCards=[['ball','Шариковые · с доводчиком','114797'],['soft','Скрытые PRIME · с доводчиком','113647'],['push','Скрытые PRIME · Push to open','113663']];
 function rails(ui,p,b){
  const g=group(p,'Направляющие'),cards=el('div');cards.className='dresser-cards';
  for(const [id,label,art] of railCards){
-   const c=button('',()=>{b.rail=id;ui.changed(true);});c.setAttribute('aria-label',label);c.setAttribute('aria-pressed',String((b.rail??'ball')===id));
+   const c=button('',()=>{delete b.drawerSystem;b.rail=id;ui.changed(true);});c.setAttribute('aria-label',label);c.setAttribute('aria-pressed',String(!b.drawerSystem&&(b.rail??'ball')===id));
    const img=el('img');img.src='/account/planner/hardware-photos/'+art+'.webp';img.alt='';
    c.append(img,el('strong',label),el('small','Фото серии · AKS '+art));cards.append(c);
  }g.append(cards);
+ drawerSystemCards(g,{selected:b.drawerSystem,wood:false,apply:system=>{
+  b.drawerSystem=system;delete b.rail;ui.changed(true);
+  ui.form.querySelector('.drawer-system-cards')?.setAttribute('open','');
+ }});
  const bank=ui.previewBuilt?.drawerBanks[nicheSlot(ui.activeSection,0)];
  if(bank)g.append(el('p','В проекте '+bank.rail.length+' мм · арт. '+bank.rail.article+' · '+bank.faces.length+' компл.'));
 }

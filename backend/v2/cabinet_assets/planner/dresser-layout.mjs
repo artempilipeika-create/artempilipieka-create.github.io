@@ -64,7 +64,8 @@ function makeBank(f,b,i){
  const n=b.drawers,room=nicheOpenings(f,i)[0],gap=b.gap??3;
  if(!Number.isInteger(n)||n<1||n>24)throw Error('Проверьте количество шуфляд в секции '+(i+1)+'.');
  const bank={kind:'external',layout:'equal',gap,faces:Array.from({length:n},()=>({height:null}))};
- if(b.rail&&b.rail!=='ball')Object.assign(bank,{railFamily:'concealed',opening:b.rail,faceFixing:'cam'});
+ if(b.drawerSystem)bank.faces.forEach(face=>{face.system=b.drawerSystem;});
+ else if(b.rail&&b.rail!=='ball')Object.assign(bank,{railFamily:'concealed',opening:b.rail,faceFixing:'cam'});
  const pull=handle(b.drawerPull);
  if(pull)bank.faces.forEach(face=>{face.handle={...pull};});
  const fixed=b.heights??[];

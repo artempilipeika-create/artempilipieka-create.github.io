@@ -100,7 +100,12 @@ export class KitchenFillingUI{
    if(family==='cargo')option('brand',{},'Комплект карго');
    if(family==='dryer')option('dryer_brand',{norwing:'NORWING',flat_line:'FLAT LINE'},'Комплект сушки');
    if(family!=='cargo')option('system',systems,'Направляющие');
-   if(family==='drawers')option('opening',{soft:'С доводчиком',push:'Push to open'},'Открывание');
+   if(family==='drawers'){
+    option('opening',{soft:'С доводчиком',push:'Push to open'},'Открывание');
+    grid.append(button('Настроить Blum LEGRABOX',()=>{
+     this.dialog.close();this.kitchen.open(null,'inside',false,'base-drawer-unit',structuredClone(this.original));
+    }));
+   }
    const kit=family==='cargo'?globalThis.MF_CARGO.kit(d):family==='dryer'?globalThis.MF_PULLOUT_DRYERS.kit(d):null;
    const key=family==='cargo'?'brand':family==='dryer'?'dryer_brand':'system';
    const art=hardwareArtwork(d,family==='drawers'?'drawer':family,key,v[key]);

@@ -84,6 +84,7 @@ def exercise(live=False, scenario=None):
             expect(room.locator('#room-preset-apply')).to_be_hidden()
             room.locator('summary').click()
             page.locator('#planner-assistant').click()
+            page.locator('#planner-wardrobe').click()
             form=page.locator('#planner-assistant-dialog')
             def button(label):return form.get_by_role('button',name=label,exact=True)
             def step(n):form.locator('.assistant-steps button').nth(n-1).click()
@@ -127,6 +128,7 @@ def exercise(live=False, scenario=None):
             assert projects.writes>0
             page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
             page.locator('#planner-assistant').click()
+            page.locator('#planner-wardrobe').click()
             form.get_by_label('Действие со шкафом').select_option('update')
             step(3);choose(0,0,'data-niche')
             assert gap.input_value()=='30' and bottom.input_value()=='112'
@@ -142,7 +144,8 @@ def exercise(live=False, scenario=None):
             projects.projects[case]={'project_id':case,'name':'QA AKS 19 mm','version':1,
                 'scene':{'schema_version':2,'room':{'width':5000,'height':2700,'depth':3600,'setup_complete':True},'items':[]}}
             page.evaluate('id=>MF_PLANNER.bridge.open(id)',case)
-            page.locator('#planner-assistant').click();add_four_shelves(0)
+            page.locator('#planner-assistant').click()
+            page.locator('#planner-wardrobe').click();add_four_shelves(0)
             step(4);form.get_by_label('Исполнение фасада',exact=True).select_option('pair')
             step(3);choose(0,0,'data-niche');button('Добавить шуфляды').click()
             assert gap.input_value()=='30'
@@ -198,6 +201,7 @@ def exercise(live=False, scenario=None):
                 'scene':{'schema_version':2,'room':{'width':5000,'height':2700,'depth':3600,'setup_complete':True},'items':[]}}
             page.evaluate('id=>MF_PLANNER.bridge.open(id)',layout_id)
             page.locator('#planner-assistant').click()
+            page.locator('#planner-wardrobe').click()
             form.get_by_label('Ширина, мм',exact=True).fill('1000')
             form.get_by_label('Общая высота шкафа от пола, мм',exact=True).fill('2400')
             form.get_by_label('Конструкция дна').select_option('none')

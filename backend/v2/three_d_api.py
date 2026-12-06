@@ -30,6 +30,7 @@ from .three_d_upper import upper_variant, upper_error, BY_ID as UPPER_BY_ID
 from .three_d_accessories import dishwasher, dishwasher_error, BY_ID as DISHWASHER_BY_ID
 from .three_d_gola import gola_variant, gola_error, BY_ID as GOLA_BY_ID
 from .three_d_room import Room
+from .assistant_model import metal_drawer_kit
 from .three_d_cargo import cargo_variant, cargo_error, BY_ID as CARGO_BY_ID
 from .three_d_wall_special import wall_special_variant, wall_special_error, BY_ID as WALL_SPECIAL_BY_ID
 from .three_d_open_tall import open_tall_variant, open_tall_error, BY_ID as OPEN_TALL_BY_ID
@@ -122,6 +123,10 @@ def sink_board(recipe, thickness, frame, shelf):
 class KitchenParameters(KitchenCabinetOffsets):
     back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
 
+class DrawerKitInstallation(StrictModel):
+    system: str = Field(min_length=1,max_length=32)
+    depth: float = Field(ge=250,le=1200)
+    height: float = Field(ge=100,le=3000)
 
 class FurnitureItem(StrictModel):
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -172,6 +177,7 @@ class FurnitureItem(StrictModel):
     blank_edge_pull: InsetEdgeGrip|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_binding: BlankBinding|None=None
     blank_hook: BlankHook|None=None
+    drawer_kit: DrawerKitInstallation|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_shelf: ShelfValue|None=None
     blank_gola_runs: list[GolaCutLength]|None=Field(default=None,min_length=1,max_length=4096,exclude_if=lambda v:v is None)
     blank_plinth_run: list[UUID]|None=Field(default=None,min_length=2,max_length=100,exclude_if=lambda v:v is None)
@@ -227,6 +233,17 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Проверьте посадку задней стенки нижнего модуля.')
         group=self.assistant_carcass
         key=self.item_id.removeprefix(str(group.group_id)+':') if group else ''
+        if self.drawer_kit:
+            m=re.fullmatch(r'drawer-(\d+)-(\d+)-bottom',key)
+            banks=group.spec.drawerBanks or [] if group else []
+            if not m or self.blank_axis!='horizontal' or self.blank_thickness_mm!=16:
+                raise ValueError('Комплект привязывается к дну шуфляды ЛДСП 16 мм.')
+            slot,index=map(int,m.groups())
+            bank=banks[slot] if slot<len(banks) else None
+            install=self.drawer_kit
+            kit=metal_drawer_kit(install.system,install.depth,install.height)
+            if not bank or index>=len(bank.faces) or bank.faces[index].system!=install.system or not kit or abs(self.depth-kit['boards']['bottom']['d'])>.11:
+                raise ValueError('Выберите подходящую систему шуфляды из БАЗИС.')
         trim=re.fullmatch(r'trim-(left|right)(?:-([2-9]|[1-9][0-9]+))?-(face|return|end)',key)
         trim_side=getattr(group.spec.surround,trim[1],None) if trim and group and self.item_id.startswith(str(group.group_id)+':') else None
         split_trim=bool(trim_side and trim_side.split and self.module_type=='blank' and self.blank_thickness_mm==18 and (
@@ -300,14 +317,19 @@ class FurnitureItem(StrictModel):
             raise ValueError('Врезная ручка детали должна совпадать с ручкой этого фасада в анкете.')
         if grip and self.blank_axis!='front':
             raise ValueError('Врезная ручка устанавливается в торец фасада.')
-        fitted=bool(self.blank_axis=='front' and drawer_face and (banks[slot].layout or individual or grip) or grip and not group)
+        fitted=bool(self.blank_axis=='front' and drawer_face and (banks[slot].layout or individual or grip or group.spec.workshop and group.spec.workshop.alignment) or grip and not group)
         vertical=[self.height,self.body_height or 0,self.blank_length_mm or 0,self.elevation_mm or 0]
         if fitted and any(abs(v-round(v,3))>1e-8 for v in vertical):
             raise ValueError('Для фасада шуфляды допустима точность до 0,001 мм.')
         door=bool(self.blank_axis=='front' and group and group.spec.front and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key))
+        aligned_door=bool(door and group.spec.workshop and group.spec.workshop.alignment and key.startswith(('door-upper-','door-lower-')))
+        metal_board=self.blank_thickness_mm==16 and bool(re.fullmatch(r'drawer-\d+-\d+-(bottom|rear)',key))
+        precise_part=metal_board or key in ('oven-support','micro-support','appliance-cap') or aligned_door
+        if precise_part and any(not on_grid(v,1000) for v in vertical):
+            raise ValueError('Точность этой детали до 0,001 мм.')
         basket_face=bool(self.blank_axis=='front' and group and group.spec.kitchenBasket and re.fullmatch(r'basket-face-[1-3]',key))
-        workshop_face=bool(group and group.spec.workshop and self.blank_axis=='front' and key in ('dishwasher-face','fridge-lower','fridge-upper','corner-blind','corner-filler'))
-        if (door or basket_face or workshop_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
+        workshop_face=bool(group and group.spec.workshop and self.blank_axis=='front' and key in ('dishwasher-face','fridge-lower','fridge-upper','corner-blind','corner-filler','tall-cargo-face'))
+        if (door and not aligned_door or basket_face or workshop_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
         post=bool(self.blank_axis=='side' and group and re.fullmatch(r'niche-\d+-\d+-divider',key))
         flush=bool(self.blank_binding and self.blank_binding.gola_flush)
         if flush and (not key.startswith('shelf-') or not (individual or group.spec.front and (group.spec.front.topProfile or group.spec.front.division and group.spec.front.division.gola))):
@@ -315,7 +337,7 @@ class FurnitureItem(StrictModel):
         if post and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров стойки 0,5 мм.')
         if hdf and any(v*2%1 for v in vertical):
             raise ValueError('Шаг размеров задней стенки 0,5 мм.')
-        if not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)%1 or ((self.elevation_mm or 0)*2)%1):
+        if not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)%1 or ((self.elevation_mm or 0)*2)%1):
             raise ValueError('Проверьте точность размеров детали.')
         if self.upper_mount_offset_mm is not None and self.module_type!='wall_cabinet':
             raise ValueError('Отметка навески относится к верхнему шкафу.')
@@ -337,7 +359,7 @@ class FurnitureItem(StrictModel):
         else:
             fitted_width=(group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back')) or (back_key=='right' and mount and mount.kind=='rabbet')
             width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else 1
-            elevation_step=split_scale if split_trim else 2 if post or flush or hdf else 1
+            elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf else 1
             if self.width*(2 if hdf else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
         if self.assistant_carcass and self.assistant_carcass.spec.backThickness and self.item_id==str(self.assistant_carcass.group_id)+':back':

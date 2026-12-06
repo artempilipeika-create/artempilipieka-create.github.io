@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {deskSpec,newDesk} from '../../backend/v2/cabinet_assets/planner/desk-layout.mjs';
+import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {alignedPenalFields} from '../../backend/v2/cabinet_assets/planner/penal-fronts.mjs';
+import {fitMetalDrawer,nativeMetalDrawers,metalDrawerSystems} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
+import '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
+
+const planner=(id,changes={})=>({...kitchenFields(id),handle:'118124',...changes});
+const parts=(id,spec)=>buildCarcass(spec,{idPrefix:id}).items.map(item=>({...item,assistant_carcass:{group_id:id,name:id,spec}}));
+const fronts=items=>items.filter(p=>p.item_id.endsWith('-face')).map(p=>[p.elevation_mm,p.height]);
+
+test('writing desk keeps its leg space clear and places three fronts only on the chosen side',()=>{
+ for(const desk of ['straight','left','right']){
+  const built=buildCarcass(deskSpec({...newDesk(),desk}),{idPrefix:'desk'});
+  const top=built.parts.find(p=>p.key==='top');
+  assert.equal(top.label,'Столешница');
+  assert.equal(top.item.width,1200);
+  assert.equal(top.item.elevation_mm,732);
+  assert.equal(fronts(built.items).length,desk==='straight'?0:3);
+  for(const p of built.parts.filter(p=>p.key.endsWith('-face')))assert.equal(Math.sign(p.item.x),desk==='left'?-1:1);
+  assert.ok(!built.parts.some(p=>p.key==='bottom'));
+ }
+});
+
+test('two fronts in a Gola appliance tower reproduce the actual lower cabinet and optional upper datum',()=>{
+ const refs=[...parts('lower',kitchenSpec(planner('base-drawer-unit'))),
+  ...parts('upper',kitchenSpec({...kitchenFields('wall-swing'),elevation:1490}))];
+ const f=kitchenFields('tall-appliance');f.handle='118124';f.workshop.drawers=2;
+ f.workshop.alignment={lower:'lower',upper:'upper'};
+ const fields=alignedPenalFields(f,refs,100);
+ const built=buildCarcass(kitchenSpec(fields),{idPrefix:'penal'});
+ assert.deepEqual(fronts(built.items),fronts(refs));
+ const upper=refs.find(p=>p.item_id.startsWith('upper:door-'));
+ const upperPenal=built.items.find(p=>p.item_id.startsWith('penal:door-upper-'));
+ assert.equal(upperPenal.elevation_mm+upperPenal.height,upper.elevation_mm+upper.height);
+ const supports=built.items.filter(p=>['oven-support','micro-support','appliance-cap'].some(k=>p.item_id.endsWith(k)));
+ assert.equal(supports[1].elevation_mm-supports[0].elevation_mm-supports[0].height,595);
+ assert.equal(supports[2].elevation_mm-supports[1].elevation_mm-supports[1].height,380);
+});
+
+test('a change in depth selects the exact cached runner and preserves both finished fronts and materials',()=>{
+ const shape=(width,depth)=>buildCarcass(kitchenSpec(planner('base-drawer-unit',{
+  width,depth,drawerSystems:['legrabox-c','legrabox-m']
+ })),{idPrefix:'lower',metalMaterialId:'board16'});
+ const initial=shape(600,510),deep=shape(650,550);
+ assert.deepEqual(fronts(deep.items),fronts(initial.items));
+ const floors=b=>b.items.filter(it=>it.drawer_kit);
+ assert.equal(floors(deep)[0].width-floors(initial)[0].width,50);
+ assert.deepEqual(floors(deep).map(it=>[it.depth,it.blank_thickness_mm,it.body_variant_id]),[[490,16,'board16'],[490,16,'board16']]);
+ const exportRows=nativeMetalDrawers(deep.items,id=>({name:id,thickness:16}));
+ assert.equal(exportRows.rows.length,2);
+ assert.equal(exportRows.suppress.size,4);
+ assert.equal(exportRows.rows[0].source_sha256,metalDrawerSystems['legrabox-c'].sha);
+ assert.equal(exportRows.rows[0].target.width,614);
+ assert.equal(exportRows.rows[0].target.depth,550);
+ assert.throws(()=>fitMetalDrawer('legrabox-c',{clearDepth:595,mountWidth:564,facadeHeight:329,inside:false}),/550 мм указана внешней ссылкой/);
+ assert.throws(()=>shape(600,575),/550 мм указана внешней ссылкой/);
+});
+
+test('the verified AKS columns are distinct from low pull-out dryers',()=>{
+ for(const cargo of ['114070','114071','115608','115609']){
+  const fields=kitchenFields('tall-cargo');
+  fields.workshop.cargo=cargo;fields.width=['114071','115609'].includes(cargo)?400:300;
+  const built=buildCarcass(kitchenSpec(fields),{idPrefix:'cargo'});
+  assert.equal(built.spec.shelves,0);
+  assert.equal(built.doors.length,0);
+  assert.equal(built.items.filter(p=>p.item_id.endsWith(':tall-cargo-face')).length,1);
+  assert.throws(()=>kitchenSpec({...fields,height:1800}),/1920–2250/);
+ }
+});

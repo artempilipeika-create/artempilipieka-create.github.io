@@ -32,6 +32,7 @@ def installed(page, view, door, article, degrees):
 
 def pulls(page, projects, project_id):
     page.locator('#planner-assistant').click()
+    page.locator('#planner-wardrobe').click()
     form = page.locator('#planner-assistant-dialog')
     field(form, 'Ширина, мм').fill('1000')
     button(form, '4. Фасады').click()

@@ -9,6 +9,7 @@ import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {doorSide} from './wardrobe-door-layout.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {spacerCuts,frontAtHinge} from './wardrobe-drawers.mjs';
+import {drawerKit} from './workshop-drawer-kits.mjs';
 
 const close=(a,b)=>Math.abs(a-b)<.01;
 function hostHinges(group,host,items){
@@ -252,7 +253,18 @@ export function wardrobeHardware(items){
    const hinges=panels.map((p,k)=>hostHinges(origin.assistant_carcass.group_id,p,items).filter(h=>h.door_side===sides[k]));
    const cuts=spacers.map(p=>p?installedCuts(p,items):[]);
    let railFront,railLength;
-   bank.faces.forEach((_,index)=>{
+   bank.faces.forEach((definition,index)=>{
+    if(definition.system){
+     const floor=get(prefix+index+'-bottom'),install=floor.drawer_kit;
+     const {kit}=drawerKit(definition.system,install?.depth,install?.height);
+     if(!kit?.boards)throw Error('Для шуфляды нужен проверенный комплект БАЗИС.');
+     const panel=kit.boards.bottom;
+     railAxes.push(floor.elevation_mm-panel.y+22.5);
+     if(railLength==null){
+      railLength=kit.length;railFront=at(floor).z-panel.z-panel.d/2;
+     }
+     return;
+    }
     const key=prefix+index+'-',sideParts=sides.map(s=>get(key+'side-'+s)),face=get(key+'face'),fore=parts.get(key+'front'),rear=get(key+'rear');
     if(bank.railFamily==='concealed'){
      const hosts=panels.map((p,k)=>spacers[k]??p);

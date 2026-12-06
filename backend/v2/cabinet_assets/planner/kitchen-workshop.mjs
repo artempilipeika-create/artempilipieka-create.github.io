@@ -1,5 +1,6 @@
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
+import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
@@ -9,6 +10,7 @@ export const workshopModels = [
  ['base-drawer-unit','Тумба с шуфлядами','Две или три наружные шуфляды','base-drawers',600,510,720,0],
  ['tall-appliance','Пенал под технику','Духовка, СВЧ, дверца или шуфляды снизу','tall-appliance',600,550,2000,0],
  ['tall-storage','Пенал с полками','Закрытые секции для хранения','tall-storage',600,510,2000,3],
+ ['tall-cargo','Пенал с выдвижной колонной','FOCUS или ICON · ширина 300 / 400 мм','tall-storage',300,550,2000,0],
  ['tall-open','Открытый пенал','Полки по высоте корпуса','open-tall-none',600,510,2000,3],
  ['tall-vitrine','Пенал-витрина Z1','Стеклянные полки и петли рамочного фасада','tall-vitrine',600,510,2000,3],
  ['tall-fridge','Пенал под холодильник','Два мебельных фасада и вентиляционный канал','modern-fridge',600,560,2000,0]
@@ -23,7 +25,7 @@ export function retiredCornerBatten(item){
 export const isTall=id=>id?.startsWith('tall-');
 export const isFloor=id=>id?.startsWith('base-')||isTall(id);
 export const appliancePenal=id=>id==='tall-appliance';
-export const hasFurnitureDoor=(id,o)=>!['base-oven','base-dishwasher','base-drawer-unit','tall-open','tall-fridge'].includes(id);
+export const hasFurnitureDoor=(id,o)=>!['base-oven','base-dishwasher','base-drawer-unit','tall-open','tall-fridge','tall-cargo'].includes(id);
 export function workshopOptions(id,stored={}){
  const o={};
  if(isCorner(id))Object.assign(o,{blind:stored.blind??(id==='base-corner'?600:320),...(id==='base-corner'?{sink:stored.sink??false}:{})});
@@ -35,8 +37,12 @@ export function workshopOptions(id,stored={}){
   if(stored.returnProjection!=null)o.returnProjection=stored.returnProjection;
  }
  if(id==='base-drawer-unit')o.drawers=stored.drawers??2;
- if(appliancePenal(id))Object.assign(o,{drawers:stored.drawers??1,microwave:stored.microwave??true,ovenLevel:stored.ovenLevel??640});
+ if(appliancePenal(id)){
+  Object.assign(o,{drawers:stored.drawers??1,microwave:stored.microwave??true,ovenLevel:stored.ovenLevel??640});
+  if(stored.alignment)o.alignment=structuredClone(stored.alignment);
+ }
  if(id==='tall-fridge')o.split=stored.split??820;
+ if(id==='tall-cargo')o.cargo=stored.cargo??'114070';
  if(stored.pull)o.pull=stored.pull;
  return o;
 }
@@ -63,14 +69,20 @@ export function validateWorkshop(s){
  if(['base-oven','tall-appliance','base-dishwasher','tall-fridge'].includes(id)&&s.depth<550)throw Error('Этой компоновке техники нужна глубина от 550 мм.');
  if(id==='base-dishwasher'&&![450,600].includes(s.width))throw Error('Выберите посудомойку 450 или 600 мм.');
  if(id==='base-oven'&&ovenLevel(s)<(decorativeOvenGola(s)?2*s.thickness:120))throw Error('Над нижней шуфлядой нужно сохранить нишу духовки 595 мм.');
- if(appliancePenal(id)&&(o.ovenLevel<300||o.ovenLevel>1050||ovenEnd(s)+18+150>s.height||![0,1,2].includes(o.drawers)))throw Error('Проверьте высоту духовки, верхнюю секцию и число шуфляд пенала.');
+ if(appliancePenal(id)&&(o.ovenLevel<300||o.ovenLevel>1050||ovenEnd(s)+18+150>s.height||![0,1,2].includes(o.drawers)))throw Error('При этой высоте фасадов проверьте место для ниши духовки 595 мм'+(o.microwave?' и СВЧ 380 мм.':'.'));
  if(id==='base-drawer-unit'&&![2,3].includes(o.drawers))throw Error('Выберите две или три шуфляды.');
+ if(id==='tall-cargo'){
+  const p=tallCargo[o.cargo],height=s.height-2*s.thickness;
+  if(!p||s.width!==p.width||s.depth<p.depthMin||height<p.openMin||height>p.openMax||s.shelves)
+   throw Error('Для колонны проверьте ширину корпуса, глубину от 520 мм и проём по высоте 1920–2250 мм.');
+ }
  if(id==='tall-fridge'&&(o.split<400||o.split>s.height-400))throw Error('Проверьте высоту стыка двух фасадов холодильника.');
 }
 export function workshopDrawerHeights(s){
  const o=s.workshop;if(!o)return [];
  const id=s.kitchenModel,n=id==='base-oven'?1:['base-drawer-unit','tall-appliance'].includes(id)?o.drawers:0;
  if(!n)return [];
+ if(o.alignment?.lowerFaces)return o.alignment.lowerFaces.map(([low,high])=>Math.round((high-low)*1000)/1000);
  if(decorativeOvenGola(s))return ovenDrawerFits(s)?[ovenLevel(s)-3]:[];
  const gola=Boolean(s.front?.topProfile),top=id==='base-drawer-unit'?s.height:ovenLevel(s);
  const gap=gola?30:3;
@@ -91,8 +103,16 @@ export function workshopProfiles(s){
   return [{kind:'L',article:'118124',left:left?turn:0,right:left?s.width:s.width-turn,top:s.height,cutTop:s.height,cutBottom:s.height-57}];
  }
  if(!['base-oven','base-drawer-unit','tall-appliance'].includes(id))return null;
- const top=id==='base-drawer-unit'||decorativeOvenGola(s)?s.height:ovenLevel(s),width=s.width;
+ const aligned=s.workshop.alignment?.lowerFaces;
+ const top=id==='base-drawer-unit'||decorativeOvenGola(s)?s.height:ovenLevel(s)-(aligned?s.thickness:0),width=s.width;
  const runs=[{kind:'L',article:'118124',left:0,right:width,top,cutTop:top,cutBottom:top-57}];
+ if(aligned){
+  for(let i=1;i<aligned.length;i++){
+   const seam=(aligned[i-1][1]+aligned[i][0])/2;
+   runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37});
+  }
+  return runs;
+ }
  let seam=1.5;
  for(const h of workshopDrawerHeights(s).slice(0,-1)){seam+=h+15;runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37});seam+=15;}
  return runs;
@@ -117,6 +137,14 @@ export function fitWorkshopDrawerBoxes(s,banks,runs){
     if(middle<(run.cutTop+run.cutBottom)/2)ceiling=Math.min(ceiling,run.cutBottom-drawerClearance);
     else floor=Math.max(floor,run.cutTop+drawerClearance);
    }
+   if(face.metal){
+    const {kit}=face.metal;
+    face.metal.y=Math.max(face.metal.y,Math.ceil(floor));
+    face.boxTop=ceiling;
+    if(kit.boards.rear.y+kit.boards.rear.h-kit.boards.bottom.y>maxBoxHeight+.01)
+     throw Error('Для кухонной шуфляды выберите комплект с коробом до 200 мм.');
+    continue;
+   }
    const lift=Math.max(0,Math.ceil(floor-face.hardwareBottom));
    face.hardwareBottom+=lift;
    face.railY+=lift;
@@ -138,8 +166,11 @@ export function workshopLeaves(s){
   return [full('door-'+side,1.5,s.height-(s.front.topProfile?30:1.5),blindLeft?o.blind+1.5:1.5,blindLeft?s.width-1.5:s.width-o.blind-1.5)];
  }
  if(id==='tall-appliance'){
-  const leaves=[full('door-upper-'+side,ovenEnd(s)+s.thickness+1.5,s.height-1.5)];
-  if(o.drawers===0)leaves.push(full('door-lower-'+side,1.5,ovenLevel(s)-(s.front.topProfile?30:1.5)));
+  const leaves=[full('door-upper-'+side,ovenEnd(s)+s.thickness+1.5,o.alignment?.upperTop??s.height-1.5)];
+  if(o.drawers===0){
+   const [low,high]=o.alignment?.lowerFaces?.[0]??[1.5,ovenLevel(s)-(s.front.topProfile?30:1.5)];
+   leaves.push(full('door-lower-'+side,low,high));
+  }
   return leaves;
  }
  return null;
@@ -148,7 +179,7 @@ export function workshopBoards(s,add,sides){
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
  const {width:w,depth:d,height:h,thickness:t}=s;
  const platform=(key,title,bottom)=>{
-  const setback=s.front?.topProfile&&!decorativeOvenGola(s)&&bottom===ovenLevel(s)-t?27:0;
+  const setback=s.front?.topProfile&&!o.alignment?.lowerFaces&&!decorativeOvenGola(s)&&bottom===ovenLevel(s)-t?27:0;
   add(key,title,'horizontal',w-2*t,d-50-setback,t,0,bottom,(50-setback)/2,'1000',{left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:(50-setback)/2-sides.left.z},'board/confirmat');
  };
  if(isCorner(id)){
@@ -206,6 +237,7 @@ export function workshopBoards(s,add,sides){
   add('fridge-lower','Нижний фасад холодильника','front',o.split-3,w-3,18,0,1.5,d/2+9,'1111');
   add('fridge-upper','Верхний фасад холодильника','front',h-o.split-3,w-3,18,0,o.split+1.5,d/2+9,'1111');
  }
+ if(id==='tall-cargo')add('tall-cargo-face','Фасад выдвижной колонны','front',h-3,w-3,18,0,1.5,d/2+9,'1111');
 }
 
 export function sceneCapacity(items){

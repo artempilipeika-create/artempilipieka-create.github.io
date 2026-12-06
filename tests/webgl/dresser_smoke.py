@@ -12,13 +12,46 @@ from backend.v2.sales_hardware import ledger
 
 def open_saved(page, project_id):
     page.reload(wait_until='domcontentloaded')
-    page.locator('#planner-dresser').wait_for(state='attached')
+    page.locator('#planner-assistant').wait_for(state='attached')
     page.evaluate('id=>MF_PLANNER.bridge.open(id)', project_id)
     page.locator('#cabinet-edit').click()
     form=page.locator('#planner-assistant-dialog')
     expect(form.get_by_role('heading', name='Комод', exact=True)).to_be_visible()
     expect(field(form, 'Действие с комодом')).to_have_value('update')
     return form
+
+
+def furniture_menu(page, projects, project_id):
+    page.locator('#planner-assistant').click()
+    picker=page.get_by_role('dialog',name='Собрать мебель')
+    expect(picker.locator('button strong')).to_have_text(['Шкаф','Комод','Письменный стол'])
+    picker.get_by_role('button',name='Комод',exact=True).click()
+    page.get_by_role('button',name='ТВ-тумба',exact=True).click()
+    form=page.locator('#planner-assistant-dialog')
+    expect(field(form,'Ширина, мм')).to_have_value('1600')
+    field(form,'Тип установки').select_option('wall')
+    expect(field(form,'От пола до низа корпуса, мм')).to_have_value('300')
+    button(form,'Закрыть').click()
+
+    page.locator('#planner-assistant').click()
+    picker.get_by_role('button',name='Письменный стол',exact=True).click()
+    page.get_by_role('button',name='Шуфляды справа',exact=True).click()
+    expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible()
+    field(form,'Ширина, мм').fill('1400')
+    button(form,'Далее').click()
+    button(form,'Проверить по размерам').click()
+    button(form,'Добавить в проект').click()
+    expect(form).to_be_hidden()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    scene=Scene.model_validate(projects.projects[project_id]['scene'])
+    selected=[i for i in scene.items if i.assistant_carcass and i.assistant_carcass.spec.desk]
+    assert len(selected)==24 and selected[0].assistant_carcass.spec.desk=='right'
+    assert selected[0].assistant_carcass.spec.width==1400
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
+    page.evaluate('id=>MF_PLANNER.adapter.select(id)',selected[0].item_id)
+    page.locator('#cabinet-edit').click()
+    expect(form.get_by_role('heading',name='Письменный стол',exact=True)).to_be_visible()
+    expect(field(form,'Ширина, мм')).to_have_value('1400')
 
 
 def check_preview_layout(page, form):
@@ -47,7 +80,9 @@ def check_preview_layout(page, form):
 
 
 def scenario(page, projects, project_id):
+    page.locator('#planner-assistant').click()
     page.locator('#planner-dresser').click()
+    page.locator('#planner-dresser-standard').click()
     form=page.locator('#planner-assistant-dialog')
     expect(field(form, 'Название изделия')).to_have_value('Комод 01')
     button(form,'Собрать самому').click()
@@ -152,3 +187,4 @@ if __name__=='__main__':
                 assert asset.status==200 and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
         scenario(page,projects,project_id)
     exercise(args.live,run)
+    exercise(args.live,furniture_menu)

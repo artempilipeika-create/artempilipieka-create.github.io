@@ -48,7 +48,8 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+14
+    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+15
+    expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
     expect(page.locator('[data-ai-kitchen="base-dishwasher"]')).to_be_visible()
     expect(page.locator('[data-ai-kitchen="base-basket"]')).to_have_count(0)
     form=page.locator('#ai-kitchen-dialog')
@@ -281,6 +282,19 @@ def scenario(page, projects, pid):
     assert len(page.evaluate('MF_PLANNER.bridge.estimatePreview()'))>2000
     print('PASS exact marble texture in render preview, legacy fallback, manual selection and disabled countertop')
     print('PASS four native fillings, custom handles, Gola, rear fitting, persisted scene and native export')
+    edit_filling(ids['drawers-two'])
+    fill.get_by_role('button',name='Настроить Blum LEGRABOX').click()
+    custom=page.locator('#ai-kitchen-dialog')
+    first=custom.locator('.drawer-system-cards').first
+    first.locator('summary').click()
+    first.locator('[data-drawer-system="legrabox-m"]').click()
+    expect(first.locator('[data-drawer-system="legrabox-m"]')).to_have_attribute('aria-pressed','true')
+    custom.get_by_role('button',name='Применить изменения').click()
+    expect(custom).to_be_hidden()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    scene=Scene.model_validate(projects.projects[pid]['scene'])
+    drawers=[it for it in scene.items if it.drawer_kit and it.assistant_carcass and str(it.assistant_carcass.group_id)==ids['drawers-two']]
+    assert len(drawers)==1 and drawers[0].drawer_kit.system=='legrabox-m' and drawers[0].blank_thickness_mm==16
     print('PASS five cabinets, physical click, row heights, shelf fixings, mixed materials, sink, saved project and Z1 export')
 
 
@@ -448,7 +462,7 @@ def workshop_layout(page, projects, pid):
     print('Placed full 3000 mm kitchen',flush=True)
     def edit(model,tab):
         page.evaluate('([model,tab])=>{const a=MF_PLANNER,i=a.adapter.items.find(i=>i.assistant_carcass?.spec.kitchenModel===model);a.adapter.select(i.item_id);a.aiKitchen.edit(tab)}',[model,tab]);expect(form).to_be_visible()
-    edit('tall-appliance','inside');form.get_by_label('Под духовкой',exact=True).select_option('2');form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
+    edit('tall-appliance','inside');form.get_by_role('button',name='Две шуфляды',exact=True).click();form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
     edit('base-dishwasher','size');expect(form.get_by_label('Ширина посудомойки, мм')).to_have_value('450')
     # Opening the form schedules a separate render of the selected cabinet.
     model=page.wait_for_function("""() => {
@@ -464,7 +478,7 @@ def workshop_layout(page, projects, pid):
     # Serve exactly the document returned by the real project save endpoint.
     projects.projects[pid]['scene']=with_default_worktops(Scene.model_validate(scene).model_dump(mode='json'))
     assert all(not i.get('bazis_id') for i in scene['items']);gid=next(i['assistant_carcass']['group_id'] for i in scene['items'] if i['assistant_carcass']['spec']['kitchenModel']=='tall-appliance')
-    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid);edit('tall-appliance','inside');expect(form.get_by_label('Под духовкой',exact=True)).to_have_value('2');form.get_by_role('button',name='Закрыть',exact=True).click()
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid);edit('tall-appliance','inside');expect(form.get_by_role('button',name='Две шуфляды',exact=True)).to_have_attribute('aria-pressed','true');form.get_by_role('button',name='Закрыть',exact=True).click()
     # Measure the displayed countertop against the wall and the installed fronts.
     edges=page.evaluate("""async () => {
         const {Box3}=await import('/account/planner/vendor/three.module.js');

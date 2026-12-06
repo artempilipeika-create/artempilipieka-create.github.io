@@ -18,6 +18,7 @@ import {buildFittingMeshes} from './wardrobe-fitting-mesh.mjs';
 import {buildRodMeshes,panelRods} from './wardrobe-rod-mesh.mjs';
 import primeDrawerMeshes from './prime-drawer-mesh.json' with {type:'json'};
 import primeDrawerProducts from './wardrobe-prime.json' with {type:'json'};
+import {drawerKit} from './workshop-drawer-kits.mjs';
 function primeBank(it){
  const id=/:drawer-(\d+)-\d+-(?:side-left|side-right|bottom)$/.exec(it.item_id??'');
  const bank=id&&it.assistant_carcass?.spec?.drawerBanks?.[Number(id[1])];
@@ -435,6 +436,28 @@ export class MeshFactory{
     }
     if(it.blank_machining?.length)machineBoardMeshes(this,it,group.children.slice(panelStart),grain);
     panelLightMeshes(this,group,it,ghost);
+    if(it.drawer_kit){
+      const {system,depth,height}=it.drawer_kit,{product,kit}=drawerKit(system,depth,height);
+      if(kit?.boards){
+        const bottom=kit.boards.bottom,rear=kit.boards.rear,sideHeight=rear.y+rear.h-bottom.y-4;
+        const finish=product.finish==='Белый'?'shelfSupport':'slideSteel';
+        for(const sign of [-1,1]){
+          this.box(group,finish,12,sideHeight,D,sign*(W/2+4),sideHeight/2,0,null,ghost);
+          const guide=this.box(group,'railSteel',8,20,kit.length,sign*(W/2+11),-5,D/2-kit.length/2,null,ghost);
+          Object.assign(guide.userData,{drawerRail:true,railTravel:0,railClosedZ:guide.position.z,visualOnly:true});
+        }
+        if(product.inside)this.box(group,finish,W,sideHeight,12,0,sideHeight/2,D/2+2,null,ghost);
+      }
+    }
+    if(it.item_id.endsWith(':tall-cargo-face')){
+      const span=W-50,depth=Math.min(it.assistant_carcass.spec.depth-55,480);
+      this.box(group,'slideSteel',25,H-70,16,0,H/2,-depth+3,null,ghost);
+      for(let shelf=0;shelf<6;shelf++){
+        const y=86+shelf*(H-170)/6;
+        this.box(group,'slideSteel',span,4,depth,0,y,-depth/2-9,null,ghost);
+        for(const sign of [-1,1])this.box(group,'slideSteel',4,28,depth,sign*(span/2-2),y+14,-depth/2-9,null,ghost);
+      }
+    }
     const drawerSide=/:drawer-\d+-\d+-side-(left|right)$/.exec(it.item_id);
     const opening=primeBank(it),pushDrawer=opening==='push';
     if(opening&&drawerSide){
@@ -1025,7 +1048,7 @@ export class MeshFactory{
       catch{return [];}
     });
   }
-  signature(it){return JSON.stringify([it.assistant_carcass?.spec.workshop,primeBank(it),drawerCamSeats(it,this.adapter.items||[]),it.width,it.height,it.depth,doorHandle(it),cornerFaceStep(it,this.adapter.items||[]),panelProfiles(it,this.adapter.items||[]),boardProfileCuts(it,this.adapter.items||[]),horizontalProfileCuts(it,this.adapter.items||[]),panelFittings(it,this.adapter.items).map(f=>[f.id,f.variant,f.x,f.y,f.z,f.width,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),panelRods(it,this.adapter.items).map(r=>[r.id,r.article,r.left,r.width,r.y,r.z,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),this.spacerCuts(it),this.visibleDoorHinges(it),this.visiblePushes(it),panelFeet(it),backRows(it),it.assistant_carcass?.spec?.feet?.article,dividerEnds(it),it.blank_shelf,it.blank_hook,it.blank_binding?shelfSupportPlan(it,this.adapter.items||[]).parts:null,it.module_type==='blank'?[it.blank_edge_code,it.blank_edge_thickness_mm,it.blank_edge_pull,it.blank_machining,it.item_id.endsWith(':door-right')&&it.assistant_carcass?.spec?.front?.swing==='pair']:null,it.module_type==='blank'?it.blank_axis:null,it.module_type==='blank'?it.body_variant_id:null,it.base,it.body_height,it.base_height,it.legHeightMm,it.worktop_thickness,it.kitchenFilling,it.kitchenBackMount,it.kitchenOffsets,it.handles,it.layout,it.drawers,it.template_id,it.bazis_id,it.bazis_sha256,it.doors_open,it.upper_shelf_count,it.glass_shelf_count,it.shelves?.map(({material_variant_id,...s})=>s)]);}
+  signature(it){return JSON.stringify([it.assistant_carcass?.spec.workshop,primeBank(it),it.drawer_kit,drawerCamSeats(it,this.adapter.items||[]),it.width,it.height,it.depth,doorHandle(it),cornerFaceStep(it,this.adapter.items||[]),panelProfiles(it,this.adapter.items||[]),boardProfileCuts(it,this.adapter.items||[]),horizontalProfileCuts(it,this.adapter.items||[]),panelFittings(it,this.adapter.items).map(f=>[f.id,f.variant,f.x,f.y,f.z,f.width,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),panelRods(it,this.adapter.items).map(r=>[r.id,r.article,r.left,r.width,r.y,r.z,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),this.spacerCuts(it),this.visibleDoorHinges(it),this.visiblePushes(it),panelFeet(it),backRows(it),it.assistant_carcass?.spec?.feet?.article,dividerEnds(it),it.blank_shelf,it.blank_hook,it.blank_binding?shelfSupportPlan(it,this.adapter.items||[]).parts:null,it.module_type==='blank'?[it.blank_edge_code,it.blank_edge_thickness_mm,it.blank_edge_pull,it.blank_machining,it.item_id.endsWith(':door-right')&&it.assistant_carcass?.spec?.front?.swing==='pair']:null,it.module_type==='blank'?it.blank_axis:null,it.module_type==='blank'?it.body_variant_id:null,it.base,it.body_height,it.base_height,it.legHeightMm,it.worktop_thickness,it.kitchenFilling,it.kitchenBackMount,it.kitchenOffsets,it.handles,it.layout,it.drawers,it.template_id,it.bazis_id,it.bazis_sha256,it.doors_open,it.upper_shelf_count,it.glass_shelf_count,it.shelves?.map(({material_variant_id,...s})=>s)]);}
   dispose(){this.dead=true;this.applianceAssets.dispose();this.geometry.dispose();this.plane.dispose();this.pool.forEach(v=>v.geometry.dispose());this.pool.clear();this.materials.forEach(m=>m.dispose());this.textures.forEach(t=>t.dispose());Object.values(this.contactMaterials).forEach(m=>m.dispose());this.contactMap.dispose();this.materials.clear();this.textures.clear();}
 }
 

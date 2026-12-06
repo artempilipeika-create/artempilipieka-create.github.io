@@ -55,7 +55,7 @@ export function carcassSpec(input={}){
   if(s.sectionShelves!=null&&(!Array.isArray(s.sectionShelves)||s.sectionShelves.length!==s.sections||s.sectionShelves.some(n=>!Number.isInteger(n)||n<0||n>10)||Math.max(...s.sectionShelves)!==s.shelves||!s.kitchenModel&&!['shelves','divided'].includes(s.recipe)))throw Error('Проверьте количество полок в каждой секции.');
   if(recipe.id==='sink'&&(s.back||s.shelves||s.sections!==1))throw Error('У корпуса под мойку нет полок, перегородок и задней стенки.');
   if(['base','cap'].includes(recipe.id)&&s.sections!==1)throw Error('У этой конструкции одна секция.');
-  return {...s,top:s.topFit??recipe.top,bottom:s.bottomFit??recipe.bottom,label:s.dresser?'Комод':recipe.name};
+  return {...s,top:s.topFit??recipe.top,bottom:s.bottomFit??recipe.bottom,label:s.desk?'Письменный стол':s.dresser?'Комод':recipe.name};
 }
 
 // Positions are measured from the inside face of the left side to the
@@ -64,7 +64,7 @@ import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,
 export function buildCarcass(input={},options={}){
   const s=carcassSpec(input),{width:W,height:H,depth:D,thickness:t}=s;
   validateWorkshop(s);
-  const rear=s.backThickness??0,noBottom=s.bottom==='none',braceY=s.braceOffset??0;
+  const rear=s.backThickness??0,noBottom=s.bottom==='none',braceY=s.desk?H-t-100:(s.braceOffset??0);
   if(noBottom&&(!Number.isInteger(braceY)||braceY<0||braceY+100>H-t))throw Error('Проверьте высоту заднего ребра.');
   checkBackMount(s);
   const mount=s.backMount,trim=s.kitchenModel==='tall-fridge'?50:backTrim(mount);
@@ -125,6 +125,7 @@ export function buildCarcass(input={},options={}){
       ...(framed?{blank_front_frame:'Z1'}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4&&['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key)?options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
+    if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
     const error=validateBlank(item,null,mount);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
   };
@@ -146,7 +147,7 @@ export function buildCarcass(input={},options={}){
     add('bottom','Дно','horizontal',s.bottom==='overlay'?W:W-2*t,D-trim-recess,t,0,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
       s.bottom==='inset'?binding(left,right,0,z-left.z):null);
   }
-  if(['inset','overlay'].includes(s.top))add('top','Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim,t,0,H-t,trim/2,
+  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim,t,0,H-t,trim/2,
     edge(s.top==='overlay'?'1111':'1000'),s.top==='inset'?capBinding:null);
   if(s.top==='rails'&&s.kitchenModel!=='base-oven'){
     const frontInset=s.front?.topProfile?27:0,clearDepth=D-trim-frontInset;

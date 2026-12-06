@@ -5,10 +5,12 @@ import {wallPanels,WALLS} from './room-plan.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {hingeCatalogue,installedSide} from './wardrobe-hinge-layout.mjs';
 import {doorLabel,doorSide} from './wardrobe-door-layout.mjs';
+import {drawerKit} from './workshop-drawer-kits.mjs';
 
 const rad=Math.PI/180,zero=[0,0,0],epsilon=.00001;
 export const maxOpening=105; // PRIME by AKS 112595, manufacturer opening angle.
-export const slidingKey=item=>item?.item_id?.match(/:drawer-(\d+-\d+)-(?:face|front|rear|bottom|side-left|side-right)$/)?.[1]??null;
+export const slidingKey=item=>item?.item_id?.endsWith(':tall-cargo-face')?'cargo':
+ item?.item_id?.match(/:drawer-(\d+-\d+)-(?:face|front|rear|bottom|side-left|side-right)$/)?.[1]??null;
 export const leafKey=it=>it?.assistant_carcass?it.item_id.slice(it.assistant_carcass.group_id.length+1):'';
 
 const mezzSide=it=>/^mezz-door-(left|right)$/.exec(leafKey(it))?.[1];
@@ -205,6 +207,15 @@ function roomSolids(room){
  return solids;
 }
 export function drawerStroke(items,id,key){
+ if(key==='cargo'){
+  const cargo=items.find(it=>it.item_id===id+':tall-cargo-face');
+  return cargo?Math.min(500,cargo.assistant_carcass.spec.depth-30):0;
+ }
+ const floor=items.find(it=>it.item_id===id+':drawer-'+key+'-bottom');
+ if(floor?.drawer_kit){
+  const {system,depth,height}=floor.drawer_kit;
+  return drawerKit(system,depth,height).kit?.length??0;
+ }
  const side=items.find(it=>it.assistant_carcass?.group_id===id&&it.item_id===id+':drawer-'+key+'-side-left');
  if(!side)return 0;
  // The enumerated PRIME rails are full extension. Unspecified old assemblies

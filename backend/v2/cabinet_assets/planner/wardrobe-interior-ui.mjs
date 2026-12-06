@@ -243,6 +243,8 @@ function copyControls(ui,box,section,level){
  caption();group.append(go);box.append(group);
 }
 
+import {drawerSystemCards} from './drawer-system-cards.mjs';
+
 export function drawerControls(ui,parent,section){
  const f=ui.fields,level=Math.min(ui.nicheIndex??0,f.sectionShelves[section]),zone=splitAt(f,section,level),shared=zone?.kind==='drawers';
  const slot=nicheSlot(section,level,shared?ui.column:0);
@@ -292,12 +294,18 @@ export function drawerControls(ui,parent,section){
  }
  const built=ui.previewBuilt?.drawerBanks?.[slot];
  const execution=ui.select(box,'Исполнение шуфляд',drawerExecutions,bank.kind,value=>{
-   const next={...bank,kind:value};
+   const next={...bank,kind:value,faces:bank.faces.map(({system,...face})=>face)};
    if(value==='external')delete next.coverFixing;
    set(next);
  });
  if(execution)execution.dataset.drawerKind='';
- railControls(ui,box,bank,set);
+ if(!bank.faces.every(face=>face.system))railControls(ui,box,bank,set);
+ drawerSystemCards(box,{inside:bank.kind==='internal',selected:bank.faces[0]?.system,apply:system=>{
+  const next={...bank,faces:bank.faces.map(({system:old,...face})=>system?{...face,system}:face)};
+  if(system){delete next.railFamily;delete next.opening;delete next.faceFixing;}
+  set(next);
+  ui.form.querySelector('.drawer-system-cards')?.setAttribute('open','');
+ }});
  if(bank.kind==='internal'){
    box.append(el('small','Полки у шуфляд · '+(f.drawerFixing==='confirmat'?'конфирматы':'эксцентрик + шкант')));
    box.append(el('small','От верха верхнего фасада до низа полки — 30 мм.'));

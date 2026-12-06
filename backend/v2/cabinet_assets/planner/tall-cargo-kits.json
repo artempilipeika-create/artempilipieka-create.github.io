@@ -1,0 +1,54 @@
+{
+  "114070": {
+    "name": "Выдвижная колонна FOCUS",
+    "series": "FOCUS",
+    "width": 300,
+    "openMin": 1920,
+    "openMax": 2250,
+    "depthMin": 520,
+    "article": "114070",
+    "finish": "Графит",
+    "photo": "tall-cargo-photos/114070.webp",
+    "url": "https://aksmebel.ru/catalog/vydvizhnaya-kolonna-kargo-300-focus-grafit-prime-by-aks/",
+    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/236/846/8468112321042652.webp"
+  },
+  "114071": {
+    "name": "Выдвижная колонна FOCUS",
+    "series": "FOCUS",
+    "width": 400,
+    "openMin": 1920,
+    "openMax": 2250,
+    "depthMin": 520,
+    "article": "114071",
+    "finish": "Графит",
+    "photo": "tall-cargo-photos/114071.webp",
+    "url": "https://aksmebel.ru/catalog/vydvizhnaya-kolonna-kargo-400-focus-grafit-prime-by-aks/",
+    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/236/846/8468112321042652.webp"
+  },
+  "115608": {
+    "name": "Выдвижная колонна ICON",
+    "series": "ICON",
+    "width": 300,
+    "openMin": 1920,
+    "openMax": 2250,
+    "depthMin": 520,
+    "article": "115608",
+    "finish": "Графит",
+    "photo": "tall-cargo-photos/115608.webp",
+    "url": "https://aksmebel.ru/catalog/vydvizhnaya-kolonna-kargo-300-icon-grafit-prime-by-aks/",
+    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/587/412/412432518813627.webp"
+  },
+  "115609": {
+    "name": "Выдвижная колонна ICON",
+    "series": "ICON",
+    "width": 400,
+    "openMin": 1920,
+    "openMax": 2250,
+    "depthMin": 520,
+    "article": "115609",
+    "finish": "Графит",
+    "photo": "tall-cargo-photos/115609.webp",
+    "url": "https://aksmebel.ru/catalog/vydvizhnaya-kolonna-kargo-400-icon-grafit-prime-by-aks/",
+    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/587/412/412432518813627.webp"
+  }
+}

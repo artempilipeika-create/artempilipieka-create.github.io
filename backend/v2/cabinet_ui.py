@@ -87,7 +87,11 @@ def router():
     planner_files.update({'wardrobe-fittings.mjs','wardrobe-fitting-ui.mjs','wardrobe-fitting-mesh.mjs','wardrobe-fittings.json','wardrobe-fitting-meshes.json'})
     fitting_cards=json.loads((ASSETS/'wardrobe-fittings.json').read_text()).values()
     planner_files.update('wardrobe-fitting-photos/'+part['photo']+'.webp' for p in fitting_cards for part in (p,*p.get('components',[])) if 'photo' in part)
-    planner_files.update({'wardrobe-ready-layouts.mjs', 'wardrobe-ready-ui.mjs', 'dresser-layout.mjs', 'dresser-ui.mjs', 'questionnaire-showroom.mjs'})
+    planner_files.update({'wardrobe-ready-layouts.mjs', 'wardrobe-ready-ui.mjs', 'dresser-layout.mjs', 'dresser-ui.mjs', 'questionnaire-showroom.mjs',
+                          'desk-layout.mjs', 'furniture-picker.mjs','penal-fronts.mjs','workshop-drawer-kits.mjs','workshop-drawer-kits.json',
+                          'drawer-system-cards.mjs','tall-cargo-kits.json'})
+    planner_files.update(p['photo'] for p in json.loads((ASSETS/'tall-cargo-kits.json').read_text()).values())
+    planner_files.update('drawer-kit-photos/'+name for name in ('aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
     planner_files.update('wardrobe-layout-images/'+name+'.webp' for name in ('hall','couple','business','utility','daily','deep'))
     planner_files.update('wardrobe-layout-images/section-'+name+'.webp' for name in
                          ('long','shirts','niche-shirts','shallow','shoes','business','lift','tall','ironing','shelves'))
@@ -262,7 +266,7 @@ def router():
         if asset.endswith(('.glb','.exr')):
             mime='model/gltf-binary' if asset.endswith('.glb') else 'application/octet-stream'
             return Response(file.read_bytes(),media_type=mime,headers={'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'})
-        mime='application/zip' if asset.endswith('.zip') else 'application/octet-stream' if asset.endswith(('.fr3d','.bin')) else 'image/svg+xml' if asset.endswith('.svg') else 'image/webp' if asset.endswith('.webp') else 'image/jpeg' if asset.endswith('.jpg') else 'image/png' if asset.endswith('.png') else 'text/css' if asset.endswith('.css') else 'application/json' if asset.endswith('.json') else 'text/plain' if asset.endswith('.txt') else 'application/javascript'
+        mime='application/zip' if asset.endswith('.zip') else 'application/octet-stream' if asset.endswith(('.fr3d','.bin')) else 'image/svg+xml' if asset.endswith('.svg') else 'image/webp' if asset.endswith('.webp') else 'image/jpeg' if asset.endswith(('.jpg','.jpeg')) else 'image/png' if asset.endswith('.png') else 'text/css' if asset.endswith('.css') else 'application/json' if asset.endswith('.json') else 'text/plain' if asset.endswith('.txt') else 'application/javascript'
         return Response(file.read_bytes(),media_type=mime,headers={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff'})
     @api.get('/3d-view')
     @api.get('/3d-view.html')

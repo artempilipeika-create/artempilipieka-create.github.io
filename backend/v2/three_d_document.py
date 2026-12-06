@@ -15,7 +15,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate,Paragraph,Table,TableStyle,Spacer,PageBreak,KeepTogether,Image as RLImage
 import json
-from .assistant_model import ASSETS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address
+from .assistant_model import ASSETS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS
 from .document_renderer import FONTS
 from .three_d_corner import corner_variant
 from .three_d_cargo import cargo_variant, cargo_hardware, cargo_contents, cargo_adjustment
@@ -246,8 +246,10 @@ def hardware_for(it):
         rows=list(rows)
         for article,label,span in spans:
             rows.extend([_row('Профиль Gola '+label+' · '+format(span,'g')+' мм',span/1000,'m',article),_row('Крепление профиля Gola · уголок с винтами',2,'pcs','118236'),_row('Саморез универсальный 4×16 мм для уголка Gola',4,'pcs','36936')])
-    if key in ('dishwasher-face','fridge-lower','fridge-upper') and (spec.get('workshop') or {}).get('pull'):
+    if key in ('dishwasher-face','fridge-lower','fridge-upper','tall-cargo-face') and (spec.get('workshop') or {}).get('pull'):
         rows=[*rows,_facade_handle_row({'article':spec['workshop']['pull']},it)]
+    if key=='tall-cargo-face' and (p:=TALL_CARGO_KITS.get((spec.get('workshop') or {}).get('cargo'))):
+        rows=[*rows,_row(f"{p['name']} {p['width']} PRIME by AKS, графит",1,'set',p['article'])]
     if basket:=spec.get('kitchenBasket'):
         sku=basket['article']
         if key=='bottom':
@@ -282,8 +284,11 @@ def hardware_for(it):
         banks=spec.get('drawerBanks') or []
         slot,number=map(int,drawer.groups())
         if slot<len(banks) and banks[slot] and number<len(banks[slot]['faces']):
-            handle=banks[slot]['faces'][number].get('handle')
+            face=banks[slot]['faces'][number]
+            handle=face.get('handle')
             if handle and handle['article'] not in ('118124','118129'):rows=[*rows,_facade_handle_row(handle,it)]
+            if face.get('system'):
+                return rows,''
             depth=spec['depth']-(spec.get('backThickness') or 0)-(21 if banks[slot]['kind']=='internal' else 0)
             if 'installed_drawer_depth_mm' in it and banks[slot].get('railFamily')!='concealed':
                 length=it['installed_drawer_depth_mm']
@@ -302,6 +307,11 @@ def hardware_for(it):
                 if shared:
                     side='left' if right_bank else 'right'
                     rows.append(_row('Саморез 3,5×18 мм · общая стойка',len(rail['shared'][side]['fixed'])))
+    if install:=it.get('drawer_kit'):
+        kit=metal_drawer_kit(install['system'],install['depth'],install['height'])
+        if not kit:
+            return rows,'Для этой шуфляды нет подходящего монтажного комплекта.'
+        return [*rows,*[_row(r['name'],r['quantity'],r['unit'],r['article'] or '') for r in kit['hardware']]],''
     part=re.fullmatch(r'drawer-(\d+)-(\d+)-(bottom|rear|side-left|side-right)',key)
     if part:
         slot,number=map(int,part.group(1,2))
