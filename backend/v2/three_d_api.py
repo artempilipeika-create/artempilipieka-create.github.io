@@ -152,7 +152,7 @@ class FurnitureItem(StrictModel):
     rearServiceGapMm: float|None=Field(default=None,ge=-1200,le=1200,multiple_of=0.5,allow_inf_nan=False)
     plinthMaterialId: UUID|None=None
     countertopDepthMm: int|None=Field(default=None,ge=200,le=1200)
-    countertopStockLengthMm: Literal[4100]|None=None
+    countertopStockLengthMm: int|None=Field(default=None,ge=100,le=12000)
     countertopThicknessMm: int|None=Field(default=None,ge=12,le=100)
     countertopMaterialId: UUID|None=None
     countertopEnabled: bool=True
@@ -684,10 +684,12 @@ class WallPanel(StrictModel):
 
     @model_validator(mode='after')
     def finish_thickness(self):
-        if self.thickness not in {'skinali':(6,),'ldsp':(16,18),'tile':(8,10,12)}[self.kind]:
+        supported={'skinali':(6,8,10,12) if self.material_id else (6,),
+                   'ldsp':(16,18),'tile':(8,10,12)}
+        if self.thickness not in supported[self.kind]:
             raise ValueError('Thickness does not match wall panel kind')
-        if self.kind!='ldsp' and self.material_id is not None:
-            raise ValueError('Catalogue sheet material is only supported for LDSP backsplash')
+        if self.kind=='tile' and self.material_id is not None:
+            raise ValueError('Tiles do not use catalogue sheet materials')
         return self
 
 class WallLight(StrictModel):
@@ -1140,12 +1142,9 @@ def router(settings):
             materials[WORKTOP_ID]=WORKTOP_LABEL
             if visuals is not None:visuals[WORKTOP_ID]=visual_metadata(WORKTOP)
             ids.remove(WORKTOP_ID)
-        if release:
-            for ident in ids:
-                found=conn.execute("SELECT snapshot FROM mf_catalogue_items WHERE release_id=%s AND item_id=%s AND kind='material'",(release,UUID(ident))).fetchone()
-                if found:
-                    m=found['snapshot'];materials[ident]=' · '.join(str(x) for x in (m.get('manufacturer'),m.get('article'),m.get('name')) if x)
-                    if visuals is not None:visuals[ident]=visual_metadata(m)
+        for ident,(m,_) in catalogue.material_snapshots(conn,release,[UUID(i) for i in ids],include_archived=True).items():
+            materials[ident]=' · '.join(str(x) for x in (m.get('manufacturer'),m.get('article'),m.get('name')) if x)
+            if visuals is not None:visuals[ident]=visual_metadata(m)
         return materials
 
     @api.get('/3d-projects/{project_id}/detalization.xlsx')
@@ -1246,11 +1245,12 @@ def router(settings):
             if 'client' in user['roles'] or not priced:
                 price = wardrobe_estimate_api.issued_album_price(conn, project_id, row['version'])
             percent = wardrobe_estimate_api.markup(conn, user) if price is None and priced else None
+            rates = wardrobe_estimate.rates_for_catalogue(conn) if percent is not None else None
 
         try:
             offer = None
             if percent is not None:
-                offer = wardrobe_estimate.calculate(row['scene'], percent)
+                offer = wardrobe_estimate.calculate(row['scene'], percent, rates=rates)
                 price = wardrobe_estimate.customer_totals(offer)
             if isinstance(body, SalesAlbumRender):
                 hero = sales_image(body.hero_data_url)

@@ -27,7 +27,7 @@ export function finishError(p,r,light=false){
  if(!p.automatic&&p.elevation+(light?14:p.height)>r.height)return 'Элемент выходит выше потолка.';
  if(!light){
   if(!shapeNames[p.shape]||!panelNames[p.kind])return 'Неизвестное исполнение панели.';
-  if(p.kind==='skinali'&&p.thickness!==6)return 'Исходная скиналь имеет толщину 6 мм.';
+  if(p.kind==='skinali'&&!(p.material_id?[6,8,10,12]:[6]).includes(p.thickness))return 'Выберите скиналь из каталога.';
   if(p.kind==='ldsp'&&![16,18].includes(p.thickness))return 'Для ЛДСП выберите 16 или 18 мм.';
   if(p.kind==='tile'&&![8,10,12].includes(p.thickness))return 'Для плитки выберите 8, 10 или 12 мм.';
   if(!p.automatic&&p.shape!=='straight'&&p.depth>(['a','c'].includes(p.wall)?r.depth:r.width))return 'Боковые участки выходят за комнату.';
@@ -78,12 +78,22 @@ export function nativePanelItems(state,lookup=()=>null){
  for(const p of resolvedPanels(state).filter(p=>p.kind==='skinali')){
   const error=resolvedFinishError(p,state.room);if(error)throw Error('Скиналь: '+error);
   const selected=p.material_id?lookup(p.material_id):null;
-  if(p.material_id&&(!selected?.name||Number(selected.thickness)!==6))throw Error('Скиналь: выберите загруженный материал толщиной 6 мм.');
-  const material=selected?{variant_id:p.material_id,material_id:selected.material_id||null,name:selected.name,article:selected.article||null,thickness:6}:
+  if(p.material_id&&(!selected?.name||Number(selected.thickness)!==p.thickness))throw Error('Скиналь: выберите загруженный материал толщиной '+p.thickness+' мм.');
+  if(p.thickness===8)throw Error('Скиналь 8 мм: подготовьте заготовку в БАЗИСе вручную.');
+  const material=selected?{variant_id:p.material_id,material_id:selected.material_id||null,name:selected.name,article:selected.article||null,thickness:p.thickness}:
    {variant_id:null,material_id:null,name:'Скинали Скиф Дуб Вотан',article:'111 CH',thickness:6};
   for(const [i,s]of panelSegments(p,state.room).entries()){
-   if(![s.length,s.height,s.bottom,s.x,s.z].every(Number.isFinite)||s.length<=0||s.height<=0||s.thickness!==6)throw Error('Скиналь: некорректный участок.');
+   if(![s.length,s.height,s.bottom,s.x,s.z].every(Number.isFinite)||s.length<=0||s.height<=0||s.thickness!==p.thickness)throw Error('Скиналь: некорректный участок.');
    const rotation=s.n.z===1?0:s.n.x===-1?90:s.n.z===-1?180:270;
+   if(s.thickness!==6){
+    const item={item_id:p.id+':'+i,name:'Скиналь · '+s.name,module_type:'blank',rotation,
+     width:s.length,height:s.height,depth:s.thickness,elevation_mm:s.bottom,
+     x:s.x+s.u.x*s.length/2+s.n.x*s.thickness/2,z:s.z+s.u.z*s.length/2+s.n.z*s.thickness/2,
+     blank_axis:'back',blank_edge_code:'0000',blank_length_mm:s.length,blank_width_mm:s.height,blank_thickness_mm:s.thickness,
+     production_note:'Скиналь '+s.length+' × '+s.height+' × '+s.thickness+' мм. Вырезы и крепление уточняются в БАЗИС.'};
+    out.push(globalThis.MF_BLANKS_NATIVE.blankNativeItem(item,material));
+    continue;
+   }
    const target={width:s.length,height:s.height,depth:6},id=p.id+':'+i;
    out.push({name:'Скиналь · '+s.name,source_file:source.source_file,source_sha256:source.source_sha256,
     source_default:{width:2000,height:600,depth:6},elastic_resize:true,target,rotation,
@@ -100,8 +110,8 @@ export function nativePanelItems(state,lookup=()=>null){
  return out;
 }
 export function finishSchedule(state){
- const panels=resolvedPanels(state).map(p=>({...p,source:p.kind==='skinali'?sources.find(s=>s.shape==='straight'):null,parts:panelSegments(p,state.room).map(s=>({name:s.name,width:s.length,height:s.height,thickness:s.thickness})),native_import:p.kind==='skinali'}));
- return {panels,lights:state.wallLights||[],note:'Скиналь 6 мм включена в импорт БАЗИС отдельными прямыми участками. ЛДСП, плитка и подсветка передаются только в описании. Не включены в распил; вырезы, стыки, крепление и электрика уточняются конструктором.'};
+ const panels=resolvedPanels(state).map(p=>({...p,source:p.kind==='skinali'&&p.thickness===6?sources.find(s=>s.shape==='straight'):null,parts:panelSegments(p,state.room).map(s=>({name:s.name,width:s.length,height:s.height,thickness:s.thickness})),native_import:p.kind==='skinali'&&p.thickness!==8}));
+ return {panels,lights:state.wallLights||[],note:'Скинали 6, 10 и 12 мм передаются в БАЗИС отдельными прямыми участками. ЛДСП, плитка и подсветка передаются в описании. Вырезы, стыки, крепление и электрику уточняет конструктор.'};
 }
 export function finishText(s){
  if(!s.wallPanels?.length&&!s.wallLights?.length)return '';

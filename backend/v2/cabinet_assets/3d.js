@@ -961,7 +961,7 @@ function materialVisualLabel(m){
   const v=m?.visual||{};
   if(v.visual_status==='USER_PREVIEW')return 'Твой образец · цвет в 3D приблизительный';
   if(v.texture_url)return v.scale_confirmed===false?'Твоя текстура · масштаб ориентировочный':v.visual_status==='USER_TEXTURE'?'Твоя текстура':'Точная текстура';
-  if(v.preview_url)return 'Образец производителя · масштаб ориентировочный';
+  if(v.preview_url)return (v.source_kind==='supplier_preview'?'Образец поставщика':'Образец производителя')+(v.scale_confirmed?'':' · масштаб ориентировочный');
   return v.render_color?'Только цвет · без текстуры':'Изображение ещё не подключено';
 }
 async function searchMaterial(input,results,kind){
@@ -969,7 +969,8 @@ async function searchMaterial(input,results,kind){
   const q=input.value.trim();
   results.replaceChildren();
   if(q.length<2)return;
-  const d=await api('/catalogue/materials?q='+encodeURIComponent(q)+'&limit=8'+(kind==='countertop'?'&worktops=true':''));
+  const family=kind==='countertop'?'countertop':'sheet';
+  const d=await api('/catalogue/materials?q='+encodeURIComponent(q)+'&limit=16&family='+family);
   if(input.dataset.materialRequest!==requestId||input.value.trim()!==q)return;
   if(!d.items.length){const empty=document.createElement('p');empty.textContent='Материал не найден. Уточните артикул или название.';results.append(empty);}
   for(const m of d.items){
@@ -998,11 +999,19 @@ async function searchMaterial(input,results,kind){
       if(kind==='plinth')targets=targets.filter(x=>globalThis.MF_ACCESSORIES.supportsPlinth(x));
       if(kind==='countertop')targets=targets.filter(x=>core.carriesWorktop(x));
       if(!targets.length){status('В выбранной группе нет модулей для этого материала.');return;}
+      if(kind==='countertop'&&Number(m.width)>0&&targets.some(x=>Number(m.width)<(x.countertopDepthMm??x.assistant_carcass?.spec?.kitchenWorktop?.depth??600))){
+        status('Для этого ряда нужна более широкая столешница.');return;
+      }
       const field={body:'body_variant_id',front:'front_variant_id',plinth:'plinthMaterialId',countertop:'countertopMaterialId'}[kind];
       for(const target of targets){
         if(kind==='drawer'){target.part_materials={...target.part_materials};for(const p of core.productionParts(target,templateFor(target)))if(p.role==='drawer')target.part_materials[p.key]=m.variant_id;}
         else if(kind==='drawerback')target.back_variant_id=m.variant_id;
         else target[field]=m.variant_id;
+        if(kind==='countertop'){
+          target.countertopStockLengthMm=Number(m.length)||4100;
+          target.countertopThicknessMm=Number(m.thickness)||38;
+          if(target.module_type==='base_cabinet')target.worktop_thickness=target.countertopThicknessMm;
+        }
         if(kind==='body'||kind==='front'){
           const parts=globalThis.MF_FURNITURE_CORE.productionParts(target,templateFor(target))||[];
           // A separately selected 16 mm drawer board is not an 18 mm carcass override.

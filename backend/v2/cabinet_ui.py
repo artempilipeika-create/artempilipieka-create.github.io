@@ -216,11 +216,12 @@ def router():
     planner_files.update('module-card-images/'+name+'.webp' for name in ['backsplash-panel','backsplash-straight','backsplash-left','backsplash-right','backsplash-u']+[f'corner-{side}-{purpose}-{doors}' for side in ('left','right') for purpose in ('sink','shelf') for doors in (1,2)])
     from .three_d_wall_special import VARIANTS as wall_special_variants
     planner_files.update('module-card-images/'+v['id'].replace('bazis.','wall-special-')+'.webp' for v in wall_special_variants)
-    from .material_visuals import manifest,user_textures,user_texture_bytes
+    from .material_visuals import manifest,user_textures,user_texture_bytes,bazis_swatches
     material_assets={'materials/'+r['asset'] for r in manifest()['decors'].values()}
     planner_files.update(material_assets)
     planner_files.add('materials/studio-matte.webp')
     planner_files.update('materials/'+asset for asset in user_textures()['assets'])
+    planner_files.update('materials/'+asset for asset in bazis_swatches())
     import json
     planner_files.add('tall-gola-variants.json')
     planner_files.add('module-card-images/tall-gola.webp')

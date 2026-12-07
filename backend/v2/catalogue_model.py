@@ -114,7 +114,7 @@ def normalize_master(workbook,namespace):
 
 def safe_item(item,release_id):
     keys=('variant_id','material_id','edge_id','kind','article','name','manufacturer','decor','structure','family',
-          'thickness','length','width','designation','unit','texture','grain')
+          'thickness','length','width','designation','unit','texture','grain','group','classes','decor_matches')
     result={**{k:item.get(k) for k in keys if k in item},'catalogue_release':str(release_id)}
     if item.get('kind')=='material':
         from .material_visuals import visual_metadata,visual_status,visual_manufacturer
@@ -134,6 +134,10 @@ def search_key(text):
 
 
 def matches(item,query):
-    hay=' '.join(str(item.get(k) or '') for k in ('article','name','manufacturer','decor','family','thickness','length','width'))
+    hay=' '.join(str(item.get(k) or '') for k in ('article','name','manufacturer','decor','family','thickness','length','width','designation'))
+    hay += ' ' + ' '.join(item.get('group') or ())
     hay+=' '+str(item.get('length'))+'x'+str(item.get('width'))
-    return all(token in search_key(hay) for token in search_key(query).split())
+    term=search_key(query)
+    if term and term.replace(' ','') in {search_key(item.get(k)).replace(' ','') for k in ('article','decor')}:
+        return True
+    return all(token in search_key(hay) for token in term.split())

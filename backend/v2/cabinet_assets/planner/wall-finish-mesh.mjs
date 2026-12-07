@@ -18,7 +18,7 @@ export class WallFinishMesh{
   const key=JSON.stringify([r,panels,lights,s.displaySettings?.materialAppearance,panels.map(p=>p.material_id?a.material(p.material_id):null)]);
   if(key===this.key)return;this.key=key;this.clear();const surfaces=allSegments(s);
   for(const p of panels){if(resolvedFinishError(p,r))continue;
-   const material=p.kind==='ldsp'&&p.material_id?this.scene.factory.material('body',p.material_id):this.material({color:p.color,roughness:p.kind==='skinali'?.19:p.kind==='tile'?.3:.68,clearcoat:p.kind==='skinali'?.8:p.kind==='tile'?.25:0,clearcoatRoughness:.12,metalness:0});
+   const material=p.kind!=='tile'&&p.material_id?this.scene.factory.material('body',p.material_id):this.material({color:p.color,roughness:p.kind==='skinali'?.19:p.kind==='tile'?.3:.68,clearcoat:p.kind==='skinali'?.8:p.kind==='tile'?.25:0,clearcoatRoughness:.12,metalness:0});
    const grout=p.kind==='tile'?this.material({color:p.grout_color,roughness:.95}):null;
    for(const seg of panelSegments(p,r)){
     const g=this.local(seg),cuts=segmentOpenings(seg,r),parts=subtractRects({x:0,y:0,w:seg.length,h:seg.height},cuts);

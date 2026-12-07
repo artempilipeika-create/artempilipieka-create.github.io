@@ -11,7 +11,7 @@ from .db import transaction
 from .constructor_access import require_design
 from .sales_album import image_bytes
 from .security import error, identity, verified
-from .wardrobe_estimate import calculate, customer_totals, project_prices
+from .wardrobe_estimate import calculate, customer_totals, project_prices, rates_for_catalogue
 from .wardrobe_estimate_pdf import issued_price, render
 
 
@@ -89,14 +89,16 @@ def register(api, settings, own):
     def preview(body:Scene,request:Request):
         with transaction(settings) as conn:
             percent=markup(conn,owner(conn,request))
-        quote=calculate(body.model_dump(mode='json'),percent)
+            rates=rates_for_catalogue(conn)
+        quote=calculate(body.model_dump(mode='json'),percent,rates=rates)
         return {**quote, 'project_prices':project_prices(customer_totals(quote))}
 
     @api.post('/3d-estimates/client-preview')
     def client_preview(body:Scene,request:Request):
         with transaction(settings) as conn:
             percent=markup(conn,owner(conn,request))
-        price=project_prices(customer_totals(calculate(body.model_dump(mode='json'),percent)))
+            rates=rates_for_catalogue(conn)
+        price=project_prices(customer_totals(calculate(body.model_dump(mode='json'),percent,rates=rates)))
         return {'total':price['with_hardware'], 'complete':price['complete']}
 
     @api.get('/3d-projects/{project_id}/prices')
@@ -110,7 +112,8 @@ def register(api, settings, own):
             if issued is not None:
                 return project_prices(issued)
             percent=markup(conn,user)
-        return project_prices(customer_totals(calculate(project['scene'],percent)))
+            rates=rates_for_catalogue(conn)
+        return project_prices(customer_totals(calculate(project['scene'],percent,rates=rates)))
 
     @api.post('/3d-projects/{project_id}/estimates',status_code=201)
     def issue(project_id:UUID,body:Issue,request:Request):
@@ -121,7 +124,7 @@ def register(api, settings, own):
                 error(409,'PROJECT_3D_VERSION_CONFLICT')
             if not row['scene'].get('items'):
                 error(422,'ESTIMATE_EMPTY')
-            quote=calculate(row['scene'],markup(conn,user))
+            quote=calculate(row['scene'],markup(conn,user),rates=rates_for_catalogue(conn))
             if quote['fingerprint']!=body.fingerprint:
                 error(409,'ESTIMATE_CHANGED')
             result=conn.execute('''SELECT estimate_id FROM mf_3d_estimates

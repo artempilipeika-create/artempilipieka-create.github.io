@@ -1095,7 +1095,7 @@
         const f=run.members[0],center=(run.lo+run.hi)/2,origin=rotateXZ(center,f.back,f.rotation);
         const plan={run_id:'kitchen:'+run.members.map(m=>m.it.item_id).join(':'),members:run.members.map(m=>m.it.item_id),rotation:f.rotation,
           position:{x:origin.x,y:0,z:origin.z},countertopActualLengthMm:run.hi-run.lo,countertopDepthMm:f.k.countertopDepthMm,
-          countertopStockLengthMm:4100,countertopThicknessMm:f.k.countertopThicknessMm,parts:[]};
+          countertopStockLengthMm:f.k.countertopStockLengthMm,countertopThicknessMm:f.k.countertopThicknessMm,parts:[]};
         const add=(role,lo,hi,z,depth,y,height,id,ids,suffix='')=>{
           const material=id?materialLookup(id):null;
           plan.parts.push({part_id:plan.run_id+':'+role+':'+plan.parts.length+suffix,name:role==='counter'?'Столешница':'Цоколь',role,type:'panel',module_ids:ids,
@@ -1113,16 +1113,17 @@
             const z=role==='counter'?k.countertopDepthMm/2:k.rearServiceGapMm+it.depth+plinthCenter;
             const y=role==='counter'?m.top+k.countertopThicknessMm/2:m.level+k.legHeightMm/2;
             const height=role==='counter'?k.countertopThicknessMm:k.legHeightMm,depth=role==='counter'?k.countertopDepthMm:18;
+            const stock=role==='counter'?k.countertopStockLengthMm:null;
             const c=cornerSpec(it),lo=m.lo+(role==='plinth'&&c?.side!=='right'?(c?.wall_gap_mm||0):0),
               hi=m.hi-(role==='plinth'&&c?.side==='right'?c.wall_gap_mm:0);
             const last=sections.at(-1);
-            if(last&&last.hi===lo&&last.id===id&&last.z===z&&last.y===y&&last.height===height){last.hi=hi;last.ids.push(it.item_id);}
-            else sections.push({lo,hi,z,y,height,depth,id,ids:[it.item_id]});
+            if(last&&last.hi===lo&&last.id===id&&last.z===z&&last.y===y&&last.height===height&&last.stock===stock){last.hi=hi;last.ids.push(it.item_id);}
+            else sections.push({lo,hi,z,y,height,depth,id,stock,ids:[it.item_id]});
           }
           for(const s of sections){
             // Stock is a physical limit, not the displayed length of the kitchen.
             // Simple butt joints; production seam optimisation remains a later step.
-            const limit=role==='counter'?plan.countertopStockLengthMm:s.hi-s.lo;
+            const limit=s.stock||s.hi-s.lo;
             for(let lo=s.lo;lo<s.hi;lo+=limit){
               const hi=Math.min(lo+limit,s.hi),ids=run.members.filter(m=>m.hi>lo&&m.lo<hi).map(m=>m.it.item_id);
               add(role,lo,hi,s.z,s.depth,s.y,s.height,s.id,ids);

@@ -27,6 +27,24 @@ def get_item(conn,release_id,item_id,kind=None):
     return safe_item(row['snapshot'],release_id)
 
 
+def material_snapshots(conn, release_id, item_ids, *, include_archived=False):
+    if not release_id or not item_ids:
+        return {}
+    found = {str(r['item_id']): (r['snapshot'], release_id) for r in conn.execute(
+        """SELECT item_id,snapshot FROM mf_catalogue_items
+           WHERE release_id=%s AND kind='material' AND item_id=ANY(%s)""", (release_id, item_ids))}
+    missing = [ident for ident in item_ids if str(ident) not in found]
+    if include_archived and missing:
+        # A saved 3D scene can refer to an archived card, including a card
+        # selected before the active release was rolled back.
+        rows = conn.execute("""SELECT DISTINCT ON (i.item_id) i.item_id,i.snapshot,i.release_id
+              FROM mf_catalogue_items i JOIN mf_catalogue_release_seals s USING(release_id)
+              WHERE i.kind='material' AND i.item_id=ANY(%s)
+              ORDER BY i.item_id,s.sealed_at DESC""", (missing,))
+        found.update((str(r['item_id']), (r['snapshot'], r['release_id'])) for r in rows)
+    return found
+
+
 def build_diff(previous,records):
     old={i.get('variant_id',i.get('edge_id')):i for i in previous}
     new={r['normalized'].get('variant_id',r['normalized'].get('edge_id')):r for r in records if r['disposition']=='published'}
@@ -42,6 +60,7 @@ def build_diff(previous,records):
 
 
 def ingest(conn,settings,actor,file_id,workbook,namespace,profile):
+    from .bazis_catalogue import PROFILE, normalize_snapshot
     conn.execute('SELECT pg_advisory_xact_lock(%s)',(CATALOGUE_LOCK,))
     current=active(conn)
     existing=conn.execute('''SELECT import_id,report FROM mf_catalogue_imports
@@ -49,8 +68,14 @@ def ingest(conn,settings,actor,file_id,workbook,namespace,profile):
         AND coalesce(report->>'base_release','')=%s ORDER BY created_at LIMIT 1''',
         (workbook['sha256'],namespace,Jsonb(profile),str(current or ''))).fetchone()
     if existing: return {**existing,'reused':True}
-    batch=uuid4(); records,classes=normalize_master(workbook,namespace)
-    prev=active(conn); previous=[i for i in items(conn,prev) if i['source_namespace']==namespace] if prev else []
+    batch=uuid4()
+    prev=current
+    previous=[i for i in items(conn,prev) if i['source_namespace']==namespace] if prev else []
+    bazis=profile.get('mode')==PROFILE
+    if bazis:
+        records,classes=normalize_snapshot(workbook['snapshot'],workbook['sha256'],namespace,previous)
+    else:
+        records,classes=normalize_master(workbook,namespace)
     known={r['source_key']:r for r in conn.execute('''SELECT source_key,identity_signature FROM mf_catalogue_source_mappings
         WHERE source_namespace=%s AND key_kind='external' ''',(namespace,))}
     old_signatures={i.get('identity_signature'):i for i in previous}
@@ -59,7 +84,7 @@ def ingest(conn,settings,actor,file_id,workbook,namespace,profile):
         if r['disposition']=='published' and ext in known and known[ext]['identity_signature']!=r['signature']:
             r.update(disposition='review',reason='external_identity_changed_requires_mapping')
         old=old_signatures.get(r['signature'])
-        if r['disposition']=='published' and old and old['name']!=r['normalized']['name']:
+        if not bazis and r['disposition']=='published' and old and old['name']!=r['normalized']['name']:
             r.update(disposition='review',reason='rename_requires_explicit_audit')
     eligible={r['signature'] for r in records if r['disposition']=='published'}
     for r in records:
@@ -69,6 +94,11 @@ def ingest(conn,settings,actor,file_id,workbook,namespace,profile):
     report=build_diff(previous,records); report['classes']=classes
     report['reasons']=dict(Counter(r['reason'] for r in records)); report['base_release']=str(prev) if prev else None
     report['price_policy']='NC-05 unknown currency/VAT/purpose; provenance only'
+    if bazis:
+        published=[r['normalized'] for r in records if r['disposition']=='published']
+        report['price_policy']='Approved BAZIS BYN rates with explicit units'
+        report['counts_by_family']=dict(Counter(i['family'] for i in published))
+        report['priced_by_family']=dict(Counter(i['family'] for i in published if i.get('bazis_price')))
     if prev:
         old_price={str(r['item_id']):r['raw_value'] for r in conn.execute('SELECT item_id,raw_value FROM mf_material_price_entries WHERE release_id=%s',(prev,))}
         report['price_changes']=[r['normalized'].get('variant_id',r['normalized'].get('edge_id')) for r in records
@@ -79,24 +109,30 @@ def ingest(conn,settings,actor,file_id,workbook,namespace,profile):
         report['format_changes']=[{'sheet':r['sheet'],'row':r['row'],'previous_variant':old_article[r['normalized']['article']].get('variant_id')}
             for r in records if r['normalized'].get('article') in old_article
             and any(r['normalized'].get(k)!=old_article[r['normalized']['article']].get(k) for k in ('length','width','thickness'))]
-    meta={'sha256':workbook['sha256'],'sheets':[{'name':s['name'],'rows':len(s['rows'])-1,
-           'headers':s['rows'][0]['cells']} for s in workbook['sheets']]}
+    meta={'sha256':workbook['sha256']}
+    if bazis:
+        meta['source_date']=workbook['snapshot'].source_date.isoformat()
+    else:
+        meta['sheets']=[{'name':s['name'],'rows':len(s['rows'])-1,'headers':s['rows'][0]['cells']} for s in workbook['sheets']]
     conn.execute('''INSERT INTO mf_catalogue_imports VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now())''',
                  (batch,file_id,namespace,Jsonb(profile),workbook['sha256'],Jsonb(meta),Jsonb(report),actor))
-    # Persist stable identity map for every eligible unique variant, independent of row order and prices.
+    # Persist stable identity maps in batches. The release remains one transaction.
+    materials, variants, edges, source_keys = [], [], [], []
     for r in records:
         if r['disposition']!='published': continue  # All records are inserted into the raw ledger below.
         item=r['normalized']; sig=r['signature']; vid=item.get('variant_id'); eid=item.get('edge_id')
         if vid:
-            conn.execute('INSERT INTO mf_materials(material_id,source_namespace,identity_key) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING',
-                         (item['material_id'],namespace,sig))
-            conn.execute('INSERT INTO mf_material_variants VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING',
-                         (vid,item['material_id'],sig,Jsonb(item)))
-        else: conn.execute('INSERT INTO mf_edge_variants VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING',(eid,namespace,sig,Jsonb(item)))
+            materials.append((item['material_id'],namespace,sig))
+            variants.append((vid,item['material_id'],sig,Jsonb(item)))
+        else:
+            edges.append((eid,namespace,sig,Jsonb(item)))
         keys=[('identity',sig)]+([('external',canonical(r['raw']['L']))] if canonical(r['raw']['L']) else [])
-        for kind,key in keys:
-            conn.execute('INSERT INTO mf_catalogue_source_mappings VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING',
-                         (namespace,kind,key,sig,vid,eid,batch))
+        source_keys.extend((namespace,kind,key,sig,vid,eid,batch) for kind,key in keys)
+    with conn.cursor() as cur:
+        cur.executemany('INSERT INTO mf_materials(material_id,source_namespace,identity_key) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING',materials)
+        cur.executemany('INSERT INTO mf_material_variants VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING',variants)
+        cur.executemany('INSERT INTO mf_edge_variants VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING',edges)
+        cur.executemany('INSERT INTO mf_catalogue_source_mappings VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING',source_keys)
     # Raw IDs are batch-local (repeated bytes with a different profile remain separate evidence).
     row_ids={r['raw_row_id']:uuid4() for r in records}
     with conn.cursor() as cur:

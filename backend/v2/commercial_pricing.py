@@ -2,17 +2,22 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from . import financial_profiles as profiles, kitchen_estimate, wardrobe_estimate
+from . import bazis_rates, financial_profiles as profiles, kitchen_estimate, wardrobe_estimate
 from .calculation_math import CATEGORIES, dec, money
 
 
 def published_prices(conn, defaults, release_id, at):
+    prices = {}
+    for row in conn.execute("""SELECT item_id,snapshot FROM mf_catalogue_items
+        WHERE release_id=%s AND snapshot ? 'bazis_price'""", (release_id,)):
+        if price := bazis_rates.rate(row['snapshot'], area=True):
+            prices[str(row['item_id'])] = price
     book = profiles.get(conn,'price',defaults['price_book_id']) if defaults['price_book_id'] else None
     if book and str(book['release_id'])==str(release_id) and profiles.effective(book,at):
         rows = conn.execute('SELECT * FROM mf_sale_price_entries WHERE book_id=%s ORDER BY item_id',
                             (book['book_id'],)).fetchall()
-        return book, {str(r['item_id']):r for r in rows}
-    return book, {}
+        prices.update((str(r['item_id']),r) for r in rows)
+    return book, prices
 
 
 def saved_boards(book):

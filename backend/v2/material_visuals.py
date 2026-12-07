@@ -58,6 +58,12 @@ def manifest():
 def user_textures():
     return json.loads((ROOT/'user-textures.json').read_text())
 
+
+@lru_cache(maxsize=1)
+def bazis_swatches():
+    path = ROOT/'bazis-swatches.json'
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+
 @lru_cache(maxsize=1)
 def surface_finishes():
     return json.loads((ROOT/'surface-finishes.json').read_text())
@@ -101,7 +107,7 @@ def visual_metadata(item):
     if visual_status(visual)!='MISSING_VISUAL':return visual
     attached=exact_user_texture(item)
     if attached:return attached
-    article=re.sub(r'\s+',' ',str(item.get('article') or '').strip().upper())
+    article=re.sub(r'\s+',' ',str(item.get('decor') or item.get('article') or '').strip().upper())
     manufacturer=visual_manufacturer(item)
     # The imported master intentionally leaves manufacturer null. An explicit EGGER
     # name plus an exact full article is permitted only for these verified records.

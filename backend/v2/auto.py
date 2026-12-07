@@ -1,6 +1,7 @@
 """Edge-only AUTO. Manual SKU and explicit manual NONE are equally protected."""
 from copy import deepcopy
 from .catalogue_model import decimal
+from .bazis_catalogue import exact_code
 
 
 def compatible(material,edge):
@@ -30,8 +31,11 @@ def apply_auto(snapshot,edge_items,mappings):
                          mapping_id=str(mapping['mapping_id']),mapping_version=mapping['version'],
                          snapshot=deepcopy(edges[str(mapping['edge_id'])]))
         else:
-            code=material.get('article') if material else None
-            suggestions=[e['edge_id'] for e in edge_items if code and code in (e.get('designation') or '')]
+            code=exact_code(material.get('decor') or material.get('article')) if material else ''
+            suggestions=[e['edge_id'] for e in edge_items if code and (
+                code in e.get('decor_matches',()) and compatible(material,e) if 'decor_matches' in e
+                else code in (e.get('designation') or '')
+            )]
             state.update(mode='auto_suggestion',edge_id=None,confirmed=False,candidates=suggestions)
             for key in ('mapping_id','mapping_version','snapshot'): state.pop(key,None)
     return result

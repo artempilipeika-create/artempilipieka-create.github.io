@@ -13,6 +13,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import kitchen_estimate as kitchen
+from . import bazis_rates, catalogue
+from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import sheet_estimator
 from .estimate_drilling import drill_key
@@ -51,6 +53,35 @@ def ratebook():
         if vendor_article := product.get('vendorArticle'):
             prices.setdefault(vendor_article, product)
     return book, prices, data_file('drilling')
+
+
+def rates_for_catalogue(conn, release=None):
+    base, prices, drilling = ratebook()
+    release = release or catalogue.active(conn)
+    if not release:
+        return base, prices, drilling
+    items = conn.execute("""SELECT snapshot FROM mf_catalogue_items
+        WHERE release_id=%s AND snapshot ? 'bazis_id' ORDER BY item_id""", (release,))
+    materials, edges = [], []
+    for row in items:
+        item = row['snapshot']
+        (materials if item['kind']=='material' else edges).append(item)
+    if not materials and not edges:
+        return base, prices, drilling
+    sheets = [bazis_rates.estimate_board(item) for item in materials]
+    widths = {item['variant_id']: [item['length'], item['width']] for item in materials}
+    standard = next((board for board in sheets if board['family']=='countertop'
+                     and board['code']==WORKTOP['article'] and board['thickness']==38
+                     and widths[board['variantIds'][0]]==['4100','600']), None)
+    if standard:
+        standard['variantIds'].append(WORKTOP_ID)
+        widths[WORKTOP_ID] = ['4100','600']
+    updated = set(widths)
+    previous = [{**board, 'variantIds': [i for i in board.get('variantIds', ()) if i not in updated]}
+                for board in base['sheets']]
+    book = {**base, 'sheets': sheets+previous, 'sheetFormats': {**base.get('sheetFormats',{}), **widths},
+            'bazisEdges': bazis_rates.edge_index(edges)}
+    return book, prices, drilling
 
 
 class Lines:
@@ -125,6 +156,8 @@ class Lines:
 
 
 def decor_label(record):
+    if 'bazis' in record:
+        return record['name']
     return ' '.join(str(s) for s in (record.get('type'), record.get('brand'), record.get('code'),
                     record.get('texture'), record.get('name')) if s)
 
@@ -180,16 +213,26 @@ def panel_costs(scene, book, lines):
                 raw_l-=et
         for edge_t,edge_m in totals.items():
             widths=(22,23) if thickness<=18 else (42,43) if thickness<=36 else ()
-            candidates=[v for w in widths for v in edges.get((board.get('brand'),board.get('code'),board.get('texture'),w,edge_t),[])]
-            if lines.breakdown:
-                candidates=kitchen.edge_options(board,edge_t,thickness,candidates)
-            match=max(candidates,key=lambda r:r['price'],default={})
+            selected = bazis_rates.matching_edge(board['bazis'], book['bazisEdges'], thickness=edge_t,
+                       min_width=next(iter(widths),thickness)) if 'bazis' in board else None
+            if 'bazis' in board:
+                match={**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
+                if 'amount' in match:
+                    match['price']=match['amount']
+            else:
+                candidates=[v for w in widths for v in edges.get((board.get('brand'),board.get('code'),board.get('texture'),w,edge_t),[])]
+                if lines.breakdown:
+                    candidates=kitchen.edge_options(board,edge_t,thickness,candidates)
+                match=max(candidates,key=lambda r:r['price'],default={})
             tape='Кромка ПВХ '+str(match.get('width') or next(iter(widths),'—'))+' × '+str(edge_t)+' мм · '+label
-            lines.add('materials','edge:'+material_key+':'+str(thickness)+':'+str(edge_t.normalize()),tape,edge_m,'м',match.get('price'),record=match)
+            lines.add('materials','edge:'+material_key+':'+str(thickness)+':'+str(edge_t.normalize()),tape,edge_m,'м',
+                      match.get('price'),record=match,article=match.get('article'))
             edge_key='edgeComplex' if min(width,length)<60 else 'edgeThick' if thickness>22 else 'edgeNormal'
             lines.work(operations,edge_key,edge_m)
-        lines.add('materials','sheet:'+material_key+':'+str(thickness),label,raw_l*raw_w/1000000,
-                  'м²',board.get('price'),record=board)
+        linear=board.get('price_unit')=='m' or board.get('family') in {'countertop','wall_panel'} and board.get('price') is None
+        qty=raw_l/1000 if linear else raw_l*raw_w/1000000
+        lines.add('materials','sheet:'+material_key+':'+str(thickness),label,qty,
+                  'м' if linear else 'м²',board.get('price'),record=board,article=board.get('bazis',{}).get('article'))
         owners[item['item_id']]=item
         batches[(material_key,thickness)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
                                                      qty=1,grain='length',rotation=False))

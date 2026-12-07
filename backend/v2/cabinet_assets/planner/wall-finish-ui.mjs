@@ -4,7 +4,7 @@ import {kitchenSettings,elevation} from './furniture-core.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
 const picture=(file)=>{const img=el('img');img.className='surface-card-photo';img.src=globalThis.MF_CHOICE_CARDS.image(file);img.alt='';img.width=640;img.height=480;img.loading='lazy';img.draggable=false;return img;};
 const finishImage={skinali:'panel',ldsp:'ldsp',tile:'tile'};
-const finishHint={skinali:'Панель СКИФ · 6 мм',ldsp:'16 / 18 мм',tile:'Плитка и швы'};
+const finishHint={skinali:'Декоры пристенных панелей',ldsp:'16 / 18 мм',tile:'Плитка и швы'};
 export class WallFinishUI{
  constructor(app){
   this.app=app;
@@ -97,12 +97,12 @@ export class WallFinishUI{
     }else{
      this.field(grid,p,list,'height','Высота фартука, мм',{min:100,max:2000});
      if(!p.automatic&&p.shape!=='straight')this.field(grid,p,list,'depth','Глубина боковых участков, мм',{min:50,max:6000});
-     this.field(grid,p,list,'thickness','Толщина фартука, мм',{options:p.kind==='skinali'?{6:'6 мм'}:p.kind==='ldsp'?{16:'16 мм',18:'18 мм'}:{8:'8 мм',10:'10 мм',12:'12 мм'}});
-     if(p.kind!=='ldsp'||!p.material_id)this.field(grid,p,list,'color',p.kind==='tile'?'Цвет плитки':'Цвет панели',{type:'color'});
+     if(p.kind!=='skinali')this.field(grid,p,list,'thickness','Толщина фартука, мм',{options:p.kind==='ldsp'?{16:'16 мм',18:'18 мм'}:{8:'8 мм',10:'10 мм',12:'12 мм'}});
+     if(p.kind==='tile'||!p.material_id)this.field(grid,p,list,'color',p.kind==='tile'?'Цвет плитки':'Цвет панели',{type:'color'});
      if(p.kind==='tile'){
       this.field(grid,p,list,'tile_width','Ширина плитки, мм',{min:100,max:1200});this.field(grid,p,list,'tile_height','Высота плитки, мм',{min:100,max:1200});this.field(grid,p,list,'grout','Ширина шва, мм',{min:1,max:10});this.field(grid,p,list,'grout_color','Цвет шва',{type:'color'});
      }
-     if(p.kind==='ldsp')this.material(section,p,list);
+     if(p.kind!=='tile')this.material(section,p,list);
      section.append(el('p','Панели: '+panelSegments(resolved,s.room).map(q=>q.length+' × '+q.height+' × '+q.thickness).join(' / ')+' мм.'));
     }
     section.append(this.button(light?'Удалить подсветку':'Удалить фартук',()=>this.change('Удалить '+title,()=>{this.app.adapter.state[list]=this.app.adapter.state[list].filter(x=>x.id!==p.id);}))); 
@@ -110,15 +110,18 @@ export class WallFinishUI{
   }
  }
  material(section,p,list){
-  const m=this.app.adapter.material(p.material_id),label=el('p',m?'Материал: '+m.name:'Материал ЛДСП не назначен — показан условный цвет.');label.className='studio-hint';section.append(label);
-  const search=el('input');search.type='search';search.placeholder='Материал ЛДСП · '+p.thickness+' мм';search.setAttribute('aria-label','Материал фартука');section.append(search);
+  const m=this.app.adapter.material(p.material_id),label=el('p',m?m.name+' · '+m.thickness+' мм':'Показан условный цвет.');label.className='studio-hint';section.append(label);
+  const search=el('input');search.type='search';search.placeholder='Артикул или название';search.setAttribute('aria-label','Материал фартука');section.append(search);
   const results=el('div');results.className='material-results';section.append(results);let request=0;
   this.app.listen(search,'input',async()=>{const token=++request,q=search.value.trim();results.replaceChildren();if(q.length<2)return;
-   try{const data=await this.app.bridge.request('/catalogue/materials?q='+encodeURIComponent(q)+'&limit=20','GET');if(token!==request||!search.isConnected)return;
-    const matches=data.items.filter(m=>Number(m.thickness)===p.thickness);if(!matches.length)results.append(el('p','Материал нужной толщины не найден.'));
-    for(const m of matches)results.append(this.button(m.name+(m.article?' · '+m.article:''),()=>{this.app.bridge.cacheMaterial(m);this.patch(list,p.id,{material_id:m.variant_id});}));
+   try{const family=p.kind==='skinali'?'wall_panel':'sheet';
+    const filter=p.kind==='skinali'?'':'&thickness='+p.thickness;
+    const data=await this.app.bridge.request('/catalogue/materials?q='+encodeURIComponent(q)+'&family='+family+filter+'&limit=20','GET');if(token!==request||!search.isConnected)return;
+    const matches=data.items.filter(m=>p.kind!=='skinali'||[6,10,12].includes(Number(m.thickness)));
+    if(!matches.length)results.append(el('p','Материал нужной толщины не найден.'));
+    for(const m of matches)results.append(this.button(m.name+(m.article?' · '+m.article:''),()=>{this.app.bridge.cacheMaterial(m);this.patch(list,p.id,{material_id:m.variant_id,thickness:Number(m.thickness)});}));
    }catch(e){this.app.adapter.status(e.message);}
   });
-  if(p.material_id)section.append(this.button('Сбросить материал фартука',()=>this.patch(list,p.id,{material_id:null})));
+  if(p.material_id)section.append(this.button('Сбросить материал фартука',()=>this.patch(list,p.id,{material_id:null,thickness:p.kind==='skinali'?6:p.thickness})));
  }
 }

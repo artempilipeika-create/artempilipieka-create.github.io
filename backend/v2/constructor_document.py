@@ -9,6 +9,7 @@ from shutil import which
 import subprocess
 
 from .catalogue_model import safe_item
+from .catalogue import material_snapshots
 from .kitchen_worktop import WORKTOP_ID, catalogue_worktop
 from .wardrobe_lighting_kit import LIGHTING, lighting_quote
 
@@ -35,10 +36,8 @@ def materials_for_scene(conn, scene, release):
     ids.update(panels)
     materials = {WORKTOP_ID: catalogue_worktop()} if WORKTOP_ID in ids else {}
     variant_ids = [UUID(ident) for ident in ids - {WORKTOP_ID}]
-    if release and variant_ids:
-        rows = conn.execute('''SELECT item_id, snapshot FROM mf_catalogue_items
-            WHERE release_id=%s AND kind='material' AND item_id=ANY(%s)''', (release, variant_ids))
-        materials.update((str(row['item_id']), safe_item(row['snapshot'], release)) for row in rows)
+    rows = material_snapshots(conn, release, variant_ids, include_archived=True)
+    materials.update((key, safe_item(*row)) for key,row in rows.items())
     if any(not (materials.get(ident, {}).get('name') or materials.get(ident, {}).get('article')) for ident in required):
         raise ValueError('CONSTRUCTOR_MATERIAL_UNAVAILABLE')
     return materials

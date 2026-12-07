@@ -92,7 +92,8 @@ export class StateAdapter{
     if(kitchen&&it.kitchenOffsets&&(kitchen.rearServiceGapMm<0||kitchen.rearServiceGapMm>300))return 'Проверьте глубину корпуса и столешницы для выбранного отступа фасада.';
     if(kitchen&&it.base==='wall')return 'Нижний модуль устанавливается на ножки; выберите их высоту в параметрах кухонного ряда';
     if(kitchen&&(![80,100,150].includes(kitchen.legHeightMm)||!Number.isInteger(kitchen.rearServiceGapMm*2)||(it.rearServiceGapMm!=null&&it.rearServiceGapMm!==kitchen.rearServiceGapMm)||
-      !Number.isInteger(kitchen.countertopDepthMm)||kitchen.countertopDepthMm<300||kitchen.countertopDepthMm>1200||kitchen.countertopStockLengthMm!==4100||
+      !Number.isInteger(kitchen.countertopDepthMm)||kitchen.countertopDepthMm<300||kitchen.countertopDepthMm>1200||
+      !Number.isInteger(kitchen.countertopStockLengthMm)||kitchen.countertopStockLengthMm<100||kitchen.countertopStockLengthMm>12000||
       !Number.isInteger(kitchen.countertopThicknessMm)||kitchen.countertopThicknessMm<12||kitchen.countertopThicknessMm>100))return 'Проверьте ножки, задний зазор и размеры столешницы';
     if(it.kitchenBackMount||it.kitchenFilling?.backMount){
       if(it.kitchenBackMount&&!sourceHasBack(it))return 'У этого корпуса нет задней стенки под ХДФ.';

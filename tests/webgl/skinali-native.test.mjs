@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import {createRequire} from 'node:module';
 import {PRODUCTION_MODELS as models,normalizeKitchen} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {nativePanelItems,panelSegments,allSegments,finishSchedule} from '../../backend/v2/cabinet_assets/planner/wall-finishes.mjs';
+import '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 const root=new URL('../../backend/v2/cabinet_assets/',import.meta.url);
 const script=fs.readFileSync(new URL('planner/bazis-drawers-import.js',root),'utf8');
 const c=vm.createContext({require:createRequire(import.meta.url),console,process,
@@ -55,6 +56,16 @@ test('Selected 6 mm material is exported; wrong or unloaded materials block expo
  for(const [kind,thickness]of [['tile',10],['ldsp',18]]){const s={room,wallPanels:[panel({kind,thickness})]};assert.deepEqual(nativePanelItems(s),[]);assert.equal(finishSchedule(s).panels[0].native_import,false);}
  const openings={...room,features:[{kind:'window',wall:'a',offset:300,width:300,elevation:1000,height:300}]};
  assert.match(nativePanelItems({room:openings,wallPanels:[panel()]})[0].production_note,/вырез выполнить в БАЗИС/);
+});
+
+test('A selected 10 mm wall panel exports with the exact catalogue article and thickness',()=>{
+ const state={room,wallPanels:[panel({material_id:'decor',thickness:10})]};
+ const material={name:'Скиналь Slotex',article:'1021 Q (10)',thickness:10};
+ const [item]=nativePanelItems(state,()=>material);
+ assert.deepEqual(item.target,{width:1200,height:600,depth:10});
+ assert.equal(item.blank.edge_code,'0000');
+ assert.equal(item.material_assignments.body.article,material.article);
+ assert.equal(item.position.z,-2495);
 });
 
 test('Real JSON export and saved scene include one front plinth and native backsplash, following row edits and gaps',async()=>{

@@ -6,6 +6,7 @@ import hashlib
 from typing import Literal
 from uuid import UUID,uuid4
 from fastapi import APIRouter,Request,Response,Query
+from pydantic import ValidationError
 from pydantic import Field,field_validator,model_validator
 from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, catalogue_worktop
@@ -19,6 +20,7 @@ from .storage import VolumeStore
 from .client_workbook import read_workbook
 from . import catalogue,import_service
 from .catalogue_model import matches,safe_item,fingerprint
+from .bazis_catalogue import PROFILE as BAZIS_PROFILE, Snapshot as BazisSnapshot
 from .excel_import import parse,validate_template
 from .auto import apply_auto,compatible
 from .calculation_models import CustomerMaterial
@@ -30,7 +32,7 @@ class Upload(StrictModel):
 
 class MasterUpload(Upload):
     source_namespace:str=Field(pattern=r'^[a-z0-9][a-z0-9._-]{2,79}$')
-    profile:Literal['complete_namespace_v1']='complete_namespace_v1'
+    profile:Literal['complete_namespace_v1','bazis_snapshot_v1']='complete_namespace_v1'
 
 class Reason(StrictModel):
     reason:str=Field(min_length=1,max_length=500)
@@ -210,16 +212,25 @@ def router(settings,policy):
             return {'items':[{'file_id':r['file_id'],'name':r['original_name'],'download_url':'/api/v2/files/'+str(r['file_id'])+'/download'} for r in rows if 'client' not in user['roles'] or r['created_by']==user['user_id']]}
 
     @api.get('/catalogue/materials')
-    def materials(request:Request,q:str='',worktops:bool=False,thickness:float|None=Query(None,gt=0),release:UUID|None=None,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=250)):
+    def materials(request:Request,q:str='',worktops:bool=False,thickness:float|None=Query(None,gt=0),release:UUID|None=None,offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=250),family:Literal['sheet','countertop','wall_panel']|None=None):
         with transaction(settings) as conn:
             from .constructor_access import manager_grant
             user=identity(conn,request)
             if not manager_grant(conn,user,'catalogue.read'):
                 require(conn,user,'catalogue.read')
             version=release_or_active(conn,release)
-            found=[safe_item(i,version) for i in catalogue.items(conn,version,'material') if matches(i,q)]
-            if worktops and matches(WORKTOP,q):
+            def in_family(item):
+                if family=='sheet':
+                    return item['family'] not in {'countertop','wall_panel'}
+                return family is None or item['family']==family
+            found=[safe_item(i,version) for i in catalogue.items(conn,version,'material') if in_family(i) and matches(i,q)]
+            if (worktops or family=='countertop') and matches(WORKTOP,q) and not any(
+                i.get('decor')==WORKTOP['article'] and i.get('thickness')=='38' for i in found
+            ):
                 found.insert(0,catalogue_worktop())
+            if family or any(i.get('group') for i in found):
+                found.sort(key=lambda i:(i.get('manufacturer') or '',i.get('group') or [],
+                                         i.get('decor') or i.get('article') or i['name'],float(i['thickness'])))
             if thickness is not None:
                 found=[i for i in found if i.get('thickness') is not None and float(i['thickness'])==thickness]
             return {'kind':'candidates','catalogue_release':version,'items':found[offset:offset+limit],
@@ -231,6 +242,9 @@ def router(settings,policy):
             user=identity(conn,request);require(conn,user,'catalogue.read')
             version=release_or_active(conn,release)
             found=[safe_item(i,version) for i in catalogue.items(conn,version,'edge') if matches(i,q)]
+            if any(i.get('group') for i in found):
+                found.sort(key=lambda i:(i.get('group') or [],i.get('article') or i['name'],
+                                         float(i['width']),float(i['thickness'])))
             return {'kind':'candidates','items':found[offset:offset+limit],'total':len(found),'catalogue_release':version}
 
     @api.get('/catalogue/visual-coverage')
@@ -250,7 +264,12 @@ def router(settings,policy):
                 require(conn,user,'catalogue.read')
             if release is None and str(variant_id)==WORKTOP_ID:
                 return catalogue_worktop()
-            return catalogue.get_item(conn,release_or_active(conn,release),variant_id,'material')
+            version=release_or_active(conn,release)
+            if release is None:
+                row=catalogue.material_snapshots(conn,version,[variant_id],include_archived=True).get(str(variant_id))
+                if row:
+                    return safe_item(*row)
+            return catalogue.get_item(conn,version,variant_id,'material')
 
     @api.get('/catalogue/releases')
     def releases(request:Request):
@@ -270,10 +289,20 @@ def router(settings,policy):
     def ingest(body:MasterUpload,request:Request):
         with transaction(settings) as conn:
             user=admin(conn,request,'catalogue.import')
-            data,workbook=decode(body)
+            mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            if body.profile==BAZIS_PROFILE:
+                try:
+                    data=base64.b64decode(body.content_base64,validate=True)
+                    snapshot=BazisSnapshot.model_validate_json(data)
+                except (ValueError,binascii.Error,ValidationError):
+                    error(422,'INVALID_BAZIS_CATALOGUE')
+                workbook={'sha256':hashlib.sha256(data).hexdigest(),'snapshot':snapshot}
+                mime='application/json'
+            else:
+                data,workbook=decode(body)
             # Raw master prices are INTERNAL; never client-downloadable via the general file gateway.
             fid=save_private_file(settings,VolumeStore(settings.storage_root),actor=user['user_id'],data=data,name=body.filename,
-                                  kind='internal',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                                  kind='internal',mime=mime)
             try: return catalogue.ingest(conn,settings,user['user_id'],fid,workbook,body.source_namespace,{'mode':body.profile})
             except ValueError: error(422,'INVALID_MASTER_PROFILE')
 

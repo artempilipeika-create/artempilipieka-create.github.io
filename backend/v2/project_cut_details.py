@@ -1,7 +1,7 @@
 """Transfer the saved constructor panels to the commercial cut calculation."""
 from functools import lru_cache
 
-from . import kitchen_estimate, wardrobe_estimate
+from . import bazis_rates, catalogue, kitchen_estimate, wardrobe_estimate
 from .calculation_math import dec
 from .commercial_dimensions import colour_edge
 from .constructor_cutlist import _decimal, panel_edges, panels_for
@@ -11,7 +11,8 @@ from .order_revisions import released
 
 def build(conn, project, release):
     details, warnings = [], set()
-    book = wardrobe_estimate.ratebook()[0]
+    book = wardrobe_estimate.rates_for_catalogue(conn,release)[0]
+    bazis_edges=book.get('bazisEdges',{})
 
     @lru_cache(maxsize=None)
     def material_for(variant):
@@ -26,18 +27,27 @@ def build(conn, project, release):
             LEFT JOIN mf_material_edge_mappings m ON m.edge_id=e.item_id AND m.variant_id=%s
             WHERE e.release_id=%s AND e.kind='edge'
               AND (e.snapshot->>'thickness')::numeric=%s AND (e.snapshot->>'width')::numeric>=%s
-              AND (m.edge_id IS NOT NULL OR (%s<>'' AND e.snapshot->>'article'=%s))
+              AND ((%s='' AND m.edge_id IS NOT NULL) OR e.snapshot->>'article'=%s)
             ORDER BY coalesce(e.snapshot->>'article'=%s,false) DESC,m.version DESC NULLS LAST,e.item_id LIMIT 1""",
             (variant,release,tape,dec(material['thickness']),article,article,article)).fetchone()
-        return (released(conn,release,mapped['item_id'],'edge') if mapped
-                else colour_edge(material,'solid',release,None,selected_tape=tape))
+        if mapped:
+            return released(conn,release,mapped['item_id'],'edge')
+        if article:
+            raise ValueError(f'Кромка {article} отсутствует в каталоге для выбранной толщины.')
+        minimum=22 if dec(material['thickness'])<=18 else 42 if dec(material['thickness'])<=36 else None
+        if selected:=bazis_rates.matching_edge(material,bazis_edges,thickness=tape,min_width=minimum):
+            return released(conn,release,selected['edge_id'],'edge')
+        return colour_edge(material,'solid',release,None,selected_tape=tape)
 
     @lru_cache(maxsize=None)
     def standard_worktop(thickness):
         matches = conn.execute("""SELECT item_id FROM mf_catalogue_items
-            WHERE release_id=%s AND kind='material' AND snapshot->>'article'=%s
-              AND (snapshot->>'thickness')::numeric=%s LIMIT 2""",
-            (release,WORKTOP['article'],thickness)).fetchall()
+            WHERE release_id=%s AND kind='material' AND (snapshot->>'thickness')::numeric=%s
+              AND ((snapshot->>'family'='countertop' AND snapshot->>'decor'=%s
+                    AND snapshot->>'length'='4100' AND snapshot->>'width'='600')
+                OR (NOT(snapshot ? 'bazis_id') AND snapshot->>'article'=%s))
+            ORDER BY (snapshot ? 'bazis_id') DESC LIMIT 2""",
+            (release,thickness,WORKTOP['article'],WORKTOP['article'])).fetchall()
         return matches[0]['item_id'] if len(matches)==1 else None
 
     for part, note in panels_for(project['scene']):
