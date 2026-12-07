@@ -1,6 +1,7 @@
-import {featureBox,featureError,wallLength,FEATURES} from './room-plan.mjs';
+import {featureBox,featureError,wallLength,FEATURES,ROOM_APPLIANCES} from './room-plan.mjs';
+import {floorEquipment} from './refrigerators.mjs';
 import {bounds,overlaps,kitchenSettings,rotateXZ} from './furniture-core.mjs';
-export const MOVABLE_EQUIPMENT=Object.freeze(['gas_cooker','radiator','gas_boiler','water_heater']);
+export const MOVABLE_EQUIPMENT=ROOM_APPLIANCES;
 export const isEquipment=f=>Boolean(f&&[...MOVABLE_EQUIPMENT,'window'].includes(typeof f==='string'?f:f.kind));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function equipmentBounds(f,room){const b=featureBox(f,room);return {minX:b.x-b.w/2,maxX:b.x+b.w/2,minY:b.y-b.h/2,maxY:b.y+b.h/2,minZ:b.z-b.d/2,maxZ:b.z+b.d/2};}
@@ -26,7 +27,7 @@ export function snapEquipment(f,point,room,items=[],{enabled=true,threshold=100}
   const candidates=(enabled||f.kind==='window')?['a','b','c','d'].map(wall=>wallCandidate(f,point,room,wall)).filter(v=>(f.kind==='window'||Math.abs(v.wall_gap)<=threshold)&&v.width<=wallLength(room,v.wall)).sort((a,b)=>Math.abs(a.wall_gap)-Math.abs(b.wall_gap)||(a.wall===f.wall?-1:1)):[];
   let next=candidates[0]||equipmentAtPoint(f,point,room);const snapped=Boolean(candidates.length);
   if(snapped)next={...next,wall_gap:0,offset:clamp(next.offset,0,wallLength(room,next.wall)-next.width)};
-  next.elevation=f.kind==='gas_cooker'?0:Math.round(f.elevation);
+  next.elevation=floorEquipment(f.kind)?0:Math.round(f.elevation);
   const error=equipmentError(next,room,items);return {feature:next,error,guides:snapped?[{text:'К стене '+next.wall.toUpperCase()+' · без зазора'}]:[]};
 }
 export function findEquipmentSpace(f,room,items=[]){

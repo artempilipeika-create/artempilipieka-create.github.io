@@ -2,7 +2,7 @@
 from datetime import datetime,timezone,timedelta
 from .security import error
 from .domain_api import require
-from .constructor_access import can_commercial_cut
+from .constructor_access import can_commercial_cut, can_export_assembly
 from .rbac import allowed
 from .calculation_math import plain
 from . import document_service as documents
@@ -88,6 +88,9 @@ def order_view(conn,user,o,detail=False):
       'can_submit':o['workflow_status']=='draft' and bool(user['email_verified_at']) and allowed(conn,user['user_id'],'orders.submit',order_id=o['order_id']),
       'can_generate':bool(c) and allowed(conn,user['user_id'],'documents.generate',order_id=o['order_id'])}
     project_route=o.get('project_production_route')
+    if detail and rev and can_export_assembly(conn,user):
+        from .assembly_documents import order_snapshot
+        out['assembly_pdf'] = bool(order_snapshot(conn,o['order_id'],rev['revision_id']))
     if project_route and rev:
         project=rev['content'].get('project_production') or {}
         estimate=project.get('estimate') if can_price else None

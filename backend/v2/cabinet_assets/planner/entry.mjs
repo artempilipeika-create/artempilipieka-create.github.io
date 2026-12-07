@@ -30,7 +30,7 @@ import {changeModuleView} from './module-view.mjs';
 import {FinishCatalogue} from './finish-catalogue.mjs';
 import {AccessoryUI} from './accessory-ui.mjs?v=20261025-lively-cards';
 import {MobilityUI} from './mobility-ui.mjs';
-import {roomError} from './room-plan.mjs';
+import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';
 import {ProjectSafety} from './project-safety.mjs?v=20261125-album-price';
 import {SceneDimensions} from './dimensions.mjs';
 import {BlanksUI} from './blanks-ui.mjs';
@@ -535,7 +535,7 @@ class PlannerApplication {
     const display=get('module-display');if(display){display.value=this.scene.displayMode||'normal';display.disabled=Boolean(this.scene.isFallback||!selected);}
     const note=get('planner-elevation-note');note.textContent=selected?.module_type==='wall_cabinet'?'Низ модуля: '+elevation(selected,this.adapter.room)+' мм. Высота вычисляется по прежнему правилу; отдельная регулировка пока недоступна.':'';
     if(selected)this.scene.highlight(placementError(selected,this.adapter.items,this.adapter.room));
-    get('studio-empty-scene').hidden=Boolean(count||this.adapter.room.features?.some(f=>['window','radiator','gas_cooker','gas_boiler','water_heater'].includes(f.kind)));this.paintMode();this.equipment?.sync();this.executions?.sync();
+    get('studio-empty-scene').hidden=Boolean(count||this.adapter.room.features?.some(f=>f.kind==='window'||ROOM_APPLIANCES.includes(f.kind)));this.paintMode();this.equipment?.sync();this.executions?.sync();
   }
   dispose(){this.estimate?.dispose();this.aiKitchen?.dispose();this.assistant?.dispose();this.blanks?.dispose();this.executions?.dispose();this.equipment?.dispose();this.presentation?.dispose();this.dimensions?.dispose();this.safety?.dispose();this.roomSetup?.dispose();this.workspace?.dispose();this.unsubscribe?.();this.uiAbort?.abort();this.interaction?.dispose();this.scene?.dispose();this.ready=false;document.body.dataset.plannerReady='false';}
 }

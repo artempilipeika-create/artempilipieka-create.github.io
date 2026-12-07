@@ -20,8 +20,8 @@ export function capturePresentation(scene,{width,height,view='threeQuarter',save
   const boxes=[...scene.kitchenBoxes.values()].map(box=>[box,box.visible]);
   try{
     scene.stopOrbitInertia();scene.exportSize={width,height};scene.width=width;scene.height=height;
-    r.setPixelRatio(1);r.setSize(width,height,false,true);scene.studioRender.maxDimension=width;
-    scene.studioRender.occlusionSamples=16;
+    r.setPixelRatio(1);r.setSize(width,height,false,true);scene.studioRender.maxDimension=Math.max(width,height);
+    scene.studioRender.occlusionSamples=Math.max(width,height)>=3000?32:24;
     scene.perspective.aspect=width/height;scene.perspective.updateProjectionMatrix();
     scene.setPresentation(true);
     if(savedView||view==='current')scene.restoreView(viewForAspect(savedView||previous.view,width/height));

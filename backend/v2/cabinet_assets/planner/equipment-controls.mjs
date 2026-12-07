@@ -1,5 +1,6 @@
 import {FEATURES,WALLS,ORIGINS,featureBox} from './room-plan.mjs';
 import {newEquipment} from './room-equipment.mjs';
+import {floorEquipment} from './refrigerators.mjs';
 import {isEquipment,equipmentError,equipmentAtPoint,snapEquipment,findEquipmentSpace} from './equipment-placement.mjs';
 import {reconcileSurvey} from './socket-editor.mjs';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
@@ -61,7 +62,7 @@ export class EquipmentControls{
     if(f){
       get('item-controls').hidden=true;get('studio-inspector-empty').hidden=true;
       this.title.textContent=f.label||FEATURES[f.kind][0];const src=f.kind==='window'?'/account/planner/window-preview.svg':'/account/planner/appliance-assets/'+f.kind+'-tripo-preview.webp';if(this.picture.getAttribute('src')!==src)this.picture.src=src;
-      for(const [key,input]of Object.entries(this.fields)){if(force||document.activeElement!==input)input.value=String(f[key]??(key==='wall_gap'?0:''));input.disabled=(key==='elevation'&&f.kind==='gas_cooker')||(key==='wall_gap'&&f.kind==='window');}
+      for(const [key,input]of Object.entries(this.fields)){if(force||document.activeElement!==input)input.value=String(f[key]??(key==='wall_gap'?0:''));input.disabled=(key==='elevation'&&floorEquipment(f.kind))||(key==='wall_gap'&&f.kind==='window');}
       this.origin.textContent='Отступ вдоль стены — от '+ORIGINS[f.wall]+'. Все размеры в мм.';
       get('studio-selection-caption').textContent=this.title.textContent+' · '+f.width+' × '+f.height+' × '+f.projection+' мм';
       this.scene.highlightEquipment?.(f);
@@ -81,7 +82,7 @@ export class EquipmentControls{
     const g=this.gesture;if(!g)return false;if(e.pointerId!==g.pointerId)return true;this.app.interaction.consume(e);
     if(!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<(e.pointerType==='touch'?9:4))return true;
     const p=this.scene.planePoint(e.clientX,e.clientY,g.plane);if(!p)return true;g.moved=true;
-    const b=featureBox(g.feature,this.adapter.room),f={...g.feature,elevation:g.feature.kind==='gas_cooker'?0:Math.round(g.feature.elevation+(p.y-g.start.y)*1000)};
+    const b=featureBox(g.feature,this.adapter.room),f={...g.feature,elevation:floorEquipment(g.feature.kind)?0:Math.round(g.feature.elevation+(p.y-g.start.y)*1000)};
     g.result=snapEquipment(f,{x:b.x+(p.x-g.start.x)*1000,z:b.z+(p.z-g.start.z)*1000},this.adapter.room,this.adapter.items,{enabled:this.app.options.enabled,threshold:120});this.preview(g.result);return true;
   }
   up(e){

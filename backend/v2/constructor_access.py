@@ -5,13 +5,14 @@ from .security import error
 DESIGN = 'constructor.use'
 EXCEL_EXPORT = 'constructor.excel.export'
 COMMERCIAL_CUT = 'commercial_cut.use'
+ASSEMBLY_PDF = 'constructor.assembly.pdf'
 
 
 def customer_grants(conn, user_id):
     rows = conn.execute('''SELECT permission FROM mf_permission_grants
-        WHERE user_id=%s AND permission IN (%s,%s,%s) AND scope_type='own'
+        WHERE user_id=%s AND permission IN (%s,%s,%s,%s) AND scope_type='own'
         AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())''',
-        (user_id, DESIGN, EXCEL_EXPORT, COMMERCIAL_CUT))
+        (user_id, DESIGN, EXCEL_EXPORT, COMMERCIAL_CUT, ASSEMBLY_PDF))
     return {row['permission'] for row in rows}
 
 
@@ -37,6 +38,12 @@ def can_export(conn, user):
 def can_export_excel(conn, user):
     if user['roles'] == {'client'}:
         return (can_design(conn, user) and EXCEL_EXPORT in customer_grants(conn, user['user_id']))
+    return can_export(conn, user)
+
+
+def can_export_assembly(conn, user):
+    if user['roles'] == {'client'}:
+        return can_design(conn, user) and ASSEMBLY_PDF in customer_grants(conn, user['user_id'])
     return can_export(conn, user)
 
 

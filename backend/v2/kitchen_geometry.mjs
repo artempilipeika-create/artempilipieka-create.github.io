@@ -73,7 +73,7 @@ function panelEdges(p, native) {
   }
   return [];
 }
-function summarizePanel(p,native,drawer) {
+function summarizePanel(p,native,drawer,drawings=false) {
   const cuts=[];
   for(const cut of p.machining||[]){
     const length=cut.length_mm ?? (cut.trajectory?.length ? pathLength(cut.trajectory) : null);
@@ -94,9 +94,12 @@ function summarizePanel(p,native,drawer) {
   }
   return {id:p.part_id,name:p.name,role:p.role,drawer,length:round(p.length),width:round(p.width),thickness:round(p.thickness),
     variant:p.material?.variant_id,materialName:p.material?.name,glass:p.optical_material==='glass',
-    edges:panelEdges(p,native),cuts};
+    edges:panelEdges(p,native),cuts,...(drawings?{drawing:{
+      key:p.key,axis:p.machining_axis,orientation:p.orientation,position:p.position,size:p.size,
+      operations:p.panel_machining||[],nativeOperations:p.machining||[],contour:contour||[],
+    }}:{})};
 }
-function moduleGeometry(it,lookup) {
+function moduleGeometry(it,lookup,drawings) {
   const production=sourceProduction(it);
   if (!it.bazis_sha256 || !production || it.bazis_sha256!==production.source_sha256) return null;
   const parts=productionParts(it,{production},lookup);
@@ -105,7 +108,7 @@ function moduleGeometry(it,lookup) {
   const verified=nativeBook[it.bazis_sha256]?.edges || {};
   const panels=parts.filter(p=>p.type==='panel' && p.optical_material!=='frame').map(p=>{
     const source=v?.panels?.find(s=>s.key===p.key);
-    const panel=summarizePanel({...p,moduleWidth:it.width},source,ownerDrawer(p,it.drawers));
+    const panel=summarizePanel({...p,moduleWidth:it.width},source,ownerDrawer(p,it.drawers),drawings);
     const recorded=verified[p.key] ?? (p.role==='shelf' && /^shelf-[1-9]/.test(p.key)?verified['shelf-1']:null);
     if(recorded){
       const seen={length:0,width:0};
@@ -142,19 +145,19 @@ function geometry(scene) {
       }
       continue;
     }
-    try {modules[it.item_id]=moduleGeometry(it,lookup);}
+    try {modules[it.item_id]=moduleGeometry(it,lookup,scene.includeDrawings);}
     catch {modules[it.item_id]=null;}
     if(scene.includeLegacy&&!modules[it.item_id]&&!it.bazis_sha256&&!it.bazis_file)
       legacyPanels[it.item_id]=globalThis.MF_FURNITURE_CORE.legacyCutParts(it);
   }
   const runs=kitchenRuns(items,room,lookup);
   for(const run of runs){
-    for(const p of run.parts.filter(p=>p.role==='counter'))extraPanels.push(summarizePanel(p));
+    for(const p of run.parts.filter(p=>p.role==='counter'))extraPanels.push(summarizePanel(p,null,null,scene.includeDrawings));
     for(const op of run.countertop_operations||[])operations.push({key:op.key,name:op.label,qty:op.quantity,unit:'шт.'});
   }
   for(const plan of globalThis.MF_ACCESSORIES.plans(scene,lookup)){
     if(plan.error)issues.push(plan.error);
-    else for(const p of plan.parts)extraPanels.push(summarizePanel({...p,role:'plinth',key:p.key||'plinth'}));
+    else for(const p of plan.parts)extraPanels.push(summarizePanel({...p,role:'plinth',key:p.key||'plinth'},null,null,scene.includeDrawings));
   }
   for(const f of fixturePlans(items,room,runs)){
     if(f.error)issues.push(f.error);

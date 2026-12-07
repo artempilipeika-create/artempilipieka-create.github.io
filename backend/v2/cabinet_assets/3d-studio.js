@@ -177,7 +177,11 @@
         ['window','Окно','Проём в стене, две створки и подоконник.',1400],
         ['radiator','Радиатор','Панельная батарея отопления.',1000],
         ['gas_boiler','Газовый котёл','Настенный котёл с панелью управления.',420],
-        ['water_heater','Бойлер','Вертикальный накопительный водонагреватель.',450]]){
+        ['water_heater','Бойлер','Вертикальный накопительный водонагреватель.',450],
+        ['fridge-freestanding-single','Холодильник однокамерный','Отдельно стоящий, с одной дверью.',600],
+        ['fridge-freestanding-double','Холодильник двухкамерный','Отдельно стоящий, с нижней морозильной камерой.',600],
+        ['fridge-integrated-single','Встраиваемый холодильник однокамерный','Прибор с одной дверью для проверки размеров ниши.',540],
+        ['fridge-integrated-double','Встраиваемый холодильник двухкамерный','Прибор с двумя дверями для проверки размеров ниши.',540]]){
         const b=make('button','mf3d-module');b.type='button';b.dataset.category='communications';b.dataset.tags='communications';b.dataset.roomFeature=kind;b.dataset.width=String(width);
         b.dataset.search=(label+' '+description+' помещение аксессуар оборудование tripo').toLowerCase();b.setAttribute('aria-label','Добавить: '+label);
         const visual=make('span','studio-card-visual'),picture=make('img','studio-preview studio-equipment-preview');picture.src=kind==='window'?'/account/planner/window-preview.svg':'/account/planner/appliance-assets/'+kind+'-tripo-preview.webp';picture.alt=label;picture.width=600;picture.height=600;picture.loading='lazy';picture.draggable=false;

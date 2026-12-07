@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../../backend/v2/cabinet_assets/planner/vendor/three.module.js';
 import {ApplianceAssets,applianceLayout,readApplianceGeometry} from '../../backend/v2/cabinet_assets/planner/appliance-assets.mjs';
+import {FRIDGE_KINDS,REFRIGERATORS} from '../../backend/v2/cabinet_assets/planner/refrigerators.mjs';
+import {buildSingleRefrigeratorFront} from '../../backend/v2/cabinet_assets/planner/appliance-finish.mjs';
 import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
 import {APPLIANCE_TALL_VARIANTS as variants,PRODUCTION_MODELS as models,productionParts,normalizeKitchen,dimensionPatch} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 const item=v=>({item_id:'appliance-test',bazis_id:v.id,module_type:'tall_cabinet',width:600,height:v.native_height,depth:600,body_height:v.native_height-100,base_height:100,base:'plinth',worktop_thickness:0,x:0,z:0,rotation:0});
@@ -78,4 +80,21 @@ test('All real Tripo buffers retain finite normalized geometry, UVs, unit normal
   if(kind==='oven'){assert.equal(meta.cleanBounds[0][0],-.335);assert.equal(meta.cleanBounds[1][0],.369);}
   g.dispose();
  }
+});
+
+test('Four refrigerator meshes keep measured bounds and the single-door fascia has no divider',async()=>{
+ const fs=await import('node:fs'),base=new URL('../../backend/v2/cabinet_assets/planner/appliance-assets/',import.meta.url);
+ assert.deepEqual(FRIDGE_KINDS.map(kind=>REFRIGERATORS[kind].doors),[1,2,1,2]);
+ for(const kind of FRIDGE_KINDS){
+  const meta=JSON.parse(fs.readFileSync(new URL(kind+'-tripo.json',base))),bytes=fs.readFileSync(new URL(meta.buffer,base));
+  const geometry=readApplianceGeometry(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),meta);
+  assert.ok(meta.triangles<=7000);
+  assert.deepEqual(geometry.boundingBox.min.toArray(),[-.5,-.5,-.5]);
+  assert.deepEqual(geometry.boundingBox.max.toArray(),[.5,.5,.5]);
+  geometry.dispose();
+ }
+ const {geometry,materials}=buildSingleRefrigeratorFront();
+ assert.deepEqual(geometry.userData.components,['single slab door','vertical recessed pull']);
+ assert.equal(geometry.boundingBox.max.z,.5);
+ geometry.dispose();materials.forEach(material=>material.dispose());
 });

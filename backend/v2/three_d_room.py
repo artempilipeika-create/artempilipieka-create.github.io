@@ -3,9 +3,13 @@ from typing import Literal
 from pydantic import Field, model_validator
 from .auth_api import StrictModel
 
+FridgeKind = Literal['fridge-freestanding-single','fridge-freestanding-double','fridge-integrated-single','fridge-integrated-double']
+ROOM_APPLIANCES = {'radiator','gas_cooker','gas_boiler','water_heater',*FridgeKind.__args__}
+FLOOR_EQUIPMENT = {'gas_cooker','fridge-freestanding-single','fridge-freestanding-double'}
+
 class RoomFeature(StrictModel):
     id: str=Field(min_length=1,max_length=80)
-    kind: Literal['window','door','socket','switch','water','sewer','gas','ventilation','meter','radiator','column','shaft','gas_cooker','gas_boiler','water_heater']
+    kind: Literal['window','door','socket','switch','water','sewer','gas','ventilation','meter','radiator','column','shaft','gas_cooker','gas_boiler','water_heater'] | FridgeKind
     wall: Literal['a','b','c','d']
     label: str=Field(default='',max_length=100)
     offset: int=Field(ge=0,le=12000)
@@ -62,9 +66,9 @@ class Room(StrictModel):
                 raise ValueError('Room feature outside measured envelope')
             if f.kind=='shaft' and (f.elevation!=0 or f.projection<1):raise ValueError('Shaft must start at floor and have positive depth')
             if f.kind=='door' and f.elevation!=0:raise ValueError('Door must start at floor')
-            if f.wall_gap and f.kind not in ('radiator','gas_cooker','gas_boiler','water_heater'):raise ValueError('Wall gap applies only to equipment')
-            if f.kind=='gas_cooker' and f.elevation!=0:raise ValueError('Cooker must stand on floor')
-            if f.kind in ('gas_cooker','gas_boiler','water_heater') and f.projection<1:raise ValueError('Equipment must have positive depth')
+            if f.wall_gap and f.kind not in ROOM_APPLIANCES:raise ValueError('Wall gap applies only to equipment')
+            if f.kind in FLOOR_EQUIPMENT and f.elevation!=0:raise ValueError('Freestanding equipment must stand on floor')
+            if f.kind in ROOM_APPLIANCES-{'radiator'} and f.projection<1:raise ValueError('Equipment must have positive depth')
             if f.kind!='socket' and (f.mount_id or f.socket_count!=1 or f.mount_face!='front'):raise ValueError('Mount and count apply only to sockets')
             host=None
             if f.mount_id:

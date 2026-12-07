@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "kind": "fridge-freestanding-single",
+  "generator": "Tripo H3.1",
+  "taskId": "b0f0a9fa-8406-42fb-99f1-cce197e01bcf",
+  "sourceSha256": "a18d10b7d8ef111432ef1c17fa45572bf3de0c0dab346b7c23a3036ec525e2e9",
+  "sourceBytes": 1826328,
+  "sourceTriangles": 5218,
+  "triangles": 5218,
+  "vertices": 3435,
+  "sourceBounds": [
+    [
+      -0.23647552728652954,
+      -0.5,
+      -0.2092769294977188
+    ],
+    [
+      0.23647552728652954,
+      0.5,
+      0.2092769294977188
+    ]
+  ],
+  "cleanBounds": [
+    [
+      -0.2092769294977188,
+      -0.5,
+      -0.23647552728652954
+    ],
+    [
+      0.2092769294977188,
+      0.5,
+      0.23647552728652954
+    ]
+  ],
+  "cleanup": [
+    "Rotate doors from +X to +Z"
+  ],
+  "front": "+Z",
+  "up": "+Y",
+  "bounds": [
+    [
+      -0.5,
+      -0.5,
+      -0.5
+    ],
+    [
+      0.5,
+      0.5,
+      0.5
+    ]
+  ],
+  "buffer": "fridge-freestanding-single-tripo.bin",
+  "byteLength": 172536,
+  "attributes": {
+    "position": {
+      "offset": 0,
+      "count": 3435,
+      "size": 3,
+      "type": "float32"
+    },
+    "normal": {
+      "offset": 41220,
+      "count": 3435,
+      "size": 3,
+      "type": "float32"
+    },
+    "uv": {
+      "offset": 82440,
+      "count": 3435,
+      "size": 2,
+      "type": "float32"
+    },
+    "index": {
+      "offset": 109920,
+      "count": 15654,
+      "size": 1,
+      "type": "uint32"
+    }
+  },
+  "textures": {
+    "color": "fridge-freestanding-single-tripo-color.webp",
+    "rm": "fridge-freestanding-single-tripo-rm.webp",
+    "normal": "fridge-freestanding-single-tripo-normal.webp"
+  }
+}

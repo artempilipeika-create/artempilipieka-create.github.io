@@ -56,9 +56,9 @@ export class PlannerScene{
     this.boardRelief=new THREE.TextureLoader().load('/account/planner/materials/studio-matte.webp',refreshMaterials);
     this.boardRelief.wrapS=this.boardRelief.wrapT=THREE.RepeatWrapping;
     this.boardRelief.repeat.set(4,4);
-    this.boardRelief.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
+    this.boardRelief.anisotropy=Math.min(16,this.renderer.capabilities.getMaxAnisotropy());
     this.factory=new MeshFactory(adapter,refreshMaterials,this.boardRelief);this.root=new THREE.Group();this.scene.add(this.root);
-    this.factory.maxAnisotropy=Math.min(12,this.renderer.capabilities.getMaxAnisotropy());
+    this.factory.maxAnisotropy=Math.min(16,this.renderer.capabilities.getMaxAnisotropy());
     this.guides=new THREE.Group();this.scene.add(this.guides);
     this.selectedBox=this.selectionBox();this.scene.add(this.selectedBox);
     this.hoverBox=this.selectionBox(true);this.scene.add(this.hoverBox);

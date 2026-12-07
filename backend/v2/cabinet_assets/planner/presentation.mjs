@@ -22,7 +22,7 @@ export function qualityProfile(mode='auto',hints={}){
   const low=hints.software||(hints.memory>0&&hints.memory<=4)||(hints.cores>0&&hints.cores<=4);
   const effective=mode==='auto'?(low?'balanced':'high'):mode;
   return effective==='balanced'?{name:'balanced',ratio:1,limit:1920,occlusionSamples:8}
-    :{name:'high',ratio:1.75,limit:2560,occlusionSamples:16};
+    :{name:'high',ratio:2,limit:3200,occlusionSamples:24};
 }
 export function ellipsis(ctx,text,width){
   text=String(text);if(ctx.measureText(text).width<=width)return text;

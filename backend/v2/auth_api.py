@@ -107,7 +107,7 @@ def router(settings, policy):
     @api.get('/me')
     def me(request: Request):
         from .rbac import allowed
-        from .constructor_access import can_commercial_cut, can_design, can_export, can_export_excel
+        from .constructor_access import can_commercial_cut, can_design, can_export, can_export_assembly, can_export_excel
         with transaction(settings) as conn:
             user = identity(conn,request)
             result = user_dto(user)
@@ -115,6 +115,7 @@ def router(settings, policy):
                                       'constructor_edit':can_design(conn,user),
                                       'constructor_bazis_export':can_export(conn,user),
                                       'constructor_excel_export':can_export_excel(conn,user),
+                                      'constructor_assembly_pdf':can_export_assembly(conn,user),
                                       'commercial_cut':can_commercial_cut(conn,user),
                                       'email_verification_request':user['account_status']=='active' and not user['email_verified_at']}
             return result

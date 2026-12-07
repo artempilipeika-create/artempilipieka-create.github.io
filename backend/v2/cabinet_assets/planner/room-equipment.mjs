@@ -1,5 +1,6 @@
 import {FEATURES,WALLS,ORIGINS,dimensionsError,wallLength} from './room-plan.mjs';
 import {reconcileSurvey} from './socket-editor.mjs';
+import {REFRIGERATORS,floorEquipment} from './refrigerators.mjs';
 
 // Presentation envelopes, editable to match the measured appliance or opening.
 export const EQUIPMENT=Object.freeze({
@@ -8,7 +9,8 @@ export const EQUIPMENT=Object.freeze({
   radiator:{width:1000,height:600,projection:100,elevation:150},
   gas_cooker:{width:600,height:850,projection:600,elevation:0},
   gas_boiler:{width:420,height:720,projection:320,elevation:1400},
-  water_heater:{width:450,height:850,projection:450,elevation:1300}
+  water_heater:{width:450,height:850,projection:450,elevation:1300},
+  ...Object.fromEntries(Object.entries(REFRIGERATORS).map(([kind,{width,height,projection,elevation}])=>[kind,{width,height,projection,elevation}]))
 });
 export function newEquipment(room,kind,id){
   if(!Object.hasOwn(EQUIPMENT,kind))throw Error('Unknown room equipment');
@@ -49,7 +51,7 @@ export class EquipmentEditor{
         if(f.kind==='door'&&key==='projection')continue;
         const l=el('label'),caption=el('span',text),input=el('input');if(key==='offset'){offsetCaption=caption;offsetInput=input;}
         Object.assign(input,{type:'number',min:String(min),max:String(max),step:'1',value:String(f[key])});input.setAttribute('aria-label',`${text}, ${label} ${index+1}`);
-        if(key==='elevation'&&['door','gas_cooker'].includes(f.kind))input.disabled=true;
+        if(key==='elevation'&&(f.kind==='door'||floorEquipment(f.kind)))input.disabled=true;
         input.oninput=()=>{f[key]=input.value===''?NaN:Number(input.value);s.preview();};l.append(caption,input);grid.append(l);
       }
       wall.onchange=()=>{f.wall=wall.value;offsetCaption.textContent='Отступ от '+ORIGINS[f.wall];offsetInput.setAttribute('aria-label',`${offsetCaption.textContent}, ${label} ${index+1}`);updateTitle();s.preview();};

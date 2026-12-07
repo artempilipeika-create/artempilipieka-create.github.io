@@ -35,7 +35,7 @@ function installStudioShadows(){
 }
 
 // Presentation only: colour + depth from the real scene, never proxy cabinet geometry.
-// One scene draw and one bounded 16-tap pass; no temporal history or render loop.
+// One scene draw and one bounded pass. Close and broad occlusion use separate sample radii.
 export class StudioRender{
   constructor(renderer){
     this.renderer=renderer;
@@ -77,21 +77,27 @@ export class StudioRender{
             vec3 t=positionAt(vUv+vec2(0.0,texel.y))-p;
             vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(b.z)<abs(t.z)?b:t));
             if(dot(n,-p)<0.0)n=-n;
-            vec2 reach=vec2(projection[0][0],projection[1][1])*radius/max(.1,-p.z)*.5;
+            vec2 projected=vec2(projection[0][0],projection[1][1])/max(.1,-p.z)*.5;
             float occlusion=0.0;
-            for(int i=0;i<16;i++){
+            float weights=0.0;
+            for(int i=0;i<32;i++){
               if(i>=sampleCount)break;
-              float a=float(i)*2.39996323;
-              float ring=sqrt((float(i)+.5)/float(sampleCount));
-              vec2 uv=vUv+vec2(cos(a),sin(a))*reach*ring;
+              float index=float(i);
+              bool close=sampleCount>8&&mod(index,2.0)<1.0;
+              float a=index*2.39996323;
+              float ring=sqrt((index+.5)/float(sampleCount));
+              float span=close?radius*.32:radius;
+              float weight=close?1.52:1.0;
+              weights+=weight;
+              vec2 uv=vUv+vec2(cos(a),sin(a))*projected*span*ring;
               if(uv.x<=0.0||uv.x>=1.0||uv.y<=0.0||uv.y>=1.0)continue;
               if(texture2D(depth,uv).x>=.99999)continue;
               vec3 delta=positionAt(uv)-p;
               float distance=length(delta);
               float horizon=max(0.0,dot(n,delta)/max(distance,.0001)-.08);
-              occlusion+=horizon*(1.0-smoothstep(radius*.2,radius*1.6,distance))*smoothstep(.001,.006,distance);
+              occlusion+=weight*horizon*(1.0-smoothstep(span*.2,span*1.6,distance))*smoothstep(.0008,min(.006,span*.13),distance);
             }
-            float ao=clamp(1.0-occlusion*strength*2.0/float(sampleCount),.48,1.0);
+            float ao=clamp(1.0-occlusion*strength*2.0/max(weights,1.0),.48,1.0);
             rgb*=ao;
           }
           // Very slight optical falloff, applied in linear light before tone mapping.

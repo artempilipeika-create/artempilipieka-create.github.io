@@ -1,6 +1,7 @@
 from uuid import UUID
 from fastapi import APIRouter,Request,Response
-from pydantic import Field
+from pydantic import Field,ValidationError
+from psycopg.types.json import Jsonb
 from .auth_api import StrictModel
 from .db import transaction
 from .security import identity,error
@@ -59,6 +60,56 @@ def router(settings,policy):
     def detail(order_id:str,request:Request):
         with transaction(settings) as c:
             u=identity(c,request);return cs.order_view(c,u,cs.own(c,u,order_id),True)
+    @api.get('/account/orders/{order_id}/assembly.pdf')
+    def order_assembly(order_id:str,request:Request):
+        from .assembly_documents import order_snapshot,response
+        from .constructor_access import can_export_assembly
+        with transaction(settings) as c:
+            u=identity(c,request)
+            order=cs.own(c,u,order_id)
+            if not can_export_assembly(c,u):
+                error(403,'ASSEMBLY_PDF_ACCESS_REQUIRED')
+            project=order_snapshot(c,order_id,order['active_revision_id'])
+            if not project:
+                error(404,'ASSEMBLY_PDF_UNAVAILABLE')
+            drilling=c.execute('''SELECT report FROM mf_assembly_native_reports
+                WHERE order_id=%s AND revision_id=%s''',(order_id,order['active_revision_id'])).fetchone()
+        labels={k:' · '.join(str(v) for v in (m.get('article'),m.get('name')) if v)
+                for k,m in (project['scene'].get('materialIdentities') or {}).items()}
+        return response(project['project_name'],project['scene'],labels,version=project['project_version'],
+                        order=order['display_number'],native_report=drilling['report'] if drilling else None)
+
+    @api.post('/assembly-native/{order_id}',status_code=204)
+    async def receive_drilling(order_id:UUID,request:Request):
+        from .assembly_drilling import MAX_BYTES,Report,bearer
+        token=bearer(request.headers.get('authorization'))
+        if not token:
+            error(403,'ASSEMBLY_IMPORT_ACCESS_REQUIRED')
+        target=(str(order_id),token)
+        with transaction(settings) as c:
+            accepted=c.execute('''SELECT r.revision_id FROM mf_assembly_native_reports r JOIN mf_orders o USING(order_id)
+                WHERE r.order_id=%s AND r.token_digest=%s AND r.revision_id=o.active_revision_id
+                  AND r.expires_at>now()''',target).fetchone()
+        if not accepted:
+            error(403,'ASSEMBLY_IMPORT_ACCESS_REQUIRED')
+        data=bytearray()
+        async for chunk in request.stream():
+            if len(data)+len(chunk)>MAX_BYTES:
+                error(413,'ASSEMBLY_IMPORT_TOO_LARGE')
+            data.extend(chunk)
+        try:
+            report=Jsonb(Report.model_validate_json(data).model_dump(mode='json',by_alias=True))
+        except ValidationError:
+            error(422,'INVALID_ASSEMBLY_REPORT')
+        with transaction(settings) as c:
+            saved=c.execute('''UPDATE mf_assembly_native_reports r SET report=%s FROM mf_orders o
+                WHERE r.order_id=%s AND r.token_digest=%s AND r.revision_id=%s AND o.order_id=r.order_id
+                  AND r.revision_id=o.active_revision_id AND r.expires_at>now()
+                  AND (r.report IS NULL OR r.report=%s)
+                RETURNING r.order_id''',(report,*target,accepted['revision_id'],report)).fetchone()
+            if not saved:
+                error(409,'ASSEMBLY_IMPORT_ALREADY_RECORDED')
+        return Response(status_code=204)
     @api.get('/orders/{order_id}/revisions/{revision_id}/hardware.pdf')
     def order_hardware(order_id:str,revision_id:UUID,request:Request):
         from .customer_hardware_pdf import render

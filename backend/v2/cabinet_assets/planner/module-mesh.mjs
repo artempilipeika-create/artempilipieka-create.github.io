@@ -50,6 +50,8 @@ import {countertopSurfaces,countertopGeometry} from './countertop-visuals.mjs';
 import {fixturePlans} from './worktop-fixtures.mjs';
 import {buildWorktopFixture} from './worktop-fixture-mesh.mjs';
 import {ApplianceAssets,applianceLayout} from './appliance-assets.mjs';
+import {fridgeKind} from './refrigerators.mjs';
+import {equipmentFallback} from './room-equipment-mesh.mjs';
 import {MM_TO_WORLD as S,elevation,facadeCells,tier,rotateXZ,bounds,heights,productionParts,kitchenRuns,kitchenLegs,isKitchenModule,withDefaultWorktop} from './furniture-core.mjs';
 
 // Pilot carcasses and kitchen run accessories both consume canonical production geometry.
@@ -210,7 +212,7 @@ export class MeshFactory{
       if(part)m.userData.part=part;
       const visible=m.userData.appliance?(mode==='normal'||mode==='xray'):role==='reveal'?mode==='normal'&&!it.doors_open:(role==='front'||m.userData.frontAccessory)?mode!=='facadesHidden':true;
       if(m.userData.appliance||role==='front'||role==='reveal'||m.userData.frontAccessory){if(m.visible!==visible){m.visible=visible;changed=true;}}
-      if(m.userData.sharedApplianceAsset)return;
+      if(m.userData.sharedApplianceAsset||m.userData.applianceFallback)return;
       const shell=part?part.role==='front'||part.key.startsWith('side-'):role==='front';
       const panel=(part?.type==='panel'||['body','back','front','shelf','glass','plinth','counter'].includes(role))&&!m.userData.joint&&!m.userData.article&&!m.userData.frontAccessory;
       const xray=mode==='xray'&&panel,inspection=xray||mode==='inspection'&&shell;
@@ -839,11 +841,19 @@ export class MeshFactory{
     }
     for(const layout of applianceLayout(it,production)){
       const {kind,nicheBottom:bottom,nicheHeight:h,height:faceHeight,y:faceCenter}=layout;
-      const slot=new THREE.Group(),fallback=new THREE.Group();
+      const fridge=fridgeKind(kind),slot=new THREE.Group(),fallback=fridge?equipmentFallback(kind,this.geometry):new THREE.Group();
       slot.userData={visualOnly:true,role:'appliance-slot',appliance:kind,itemId:group.userData.itemId};
       fallback.userData.itemId=group.userData.itemId;slot.add(fallback);group.add(slot);
       // Presentation only: native niche clearances, panels, drawer, cutlist and export stay intact.
-      for(const [role,w,ph,y,z]of [['appliance',562,faceHeight,faceCenter,D/2+4],['applianceGlass',468,h-145,bottom+(h-145)/2+40,D/2+10],['handle',392,10,bottom+h-66,D/2+14]]){
+      if(fridge){
+        fallback.scale.set(layout.width*S,faceHeight*S,layout.depth*S);
+        fallback.position.set(0,faceCenter*S,(layout.front-layout.depth/2)*S);
+        fallback.traverse(node=>{
+          Object.assign(node.userData,{visualOnly:true,applianceFallback:true,itemId:group.userData.itemId,appliance:kind});
+          if(node.userData.ownMaterial)node.userData.ownedMaterials=[node.material];
+        });
+      }
+      for(const [role,w,ph,y,z]of fridge?[]:[['appliance',562,faceHeight,faceCenter,D/2+4],['applianceGlass',468,h-145,bottom+(h-145)/2+40,D/2+10],['handle',392,10,bottom+h-66,D/2+14]]){
         const face=this.box(fallback,role,w,ph,8,0,y,z,null,ghost);
         face.userData.visualOnly=true;face.userData.appliance=kind;
       }

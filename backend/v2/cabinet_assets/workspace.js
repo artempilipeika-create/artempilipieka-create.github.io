@@ -899,6 +899,9 @@ async function customerList(query='', before='', archived=false){
   const cut=checkbox('Коммерческий распил',user.commercial_cut);
   const constructor=checkbox('3D-конструктор',user.constructor);
   const excel=checkbox('Деталировка Excel',user.excel_export);
+  const assembly=checkbox('Схемы присадки и сборки PDF',user.assembly_pdf);
+  const syncAssemblyAccess=()=>{assembly.disabled=!constructor.checked;if(assembly.disabled)assembly.checked=false;};
+  constructor.addEventListener('change',syncAssemblyAccess);syncAssemblyAccess();
   controls.append(node('button','Сохранить доступ'),button('Удалить',async()=>{
    if(!await confirmAction('Переместить пользователя в корзину?',user.email+' потеряет доступ к кабинету. Учётную запись можно восстановить.'))return;
    await api(customerUrl,'DELETE');
@@ -910,7 +913,8 @@ async function customerList(query='', before='', archived=false){
    (user.account_status==='active'?'':' · Доступ к аккаунту ограничен'),'meta'),controls);
   form.onsubmit=event=>{
    event.preventDefault();run(async()=>{
-    await api(customerUrl+'/access','PUT',{commercial_cut:cut.checked,constructor:constructor.checked,excel_export:excel.checked});
+    await api(customerUrl+'/access','PUT',{commercial_cut:cut.checked,constructor:constructor.checked,
+     excel_export:excel.checked,assembly_pdf:assembly.checked});
     message('Доступ сохранён.');
    });
   };

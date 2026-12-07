@@ -47,7 +47,8 @@ def finish(settings, row, state, *, error=None, message_id=None, wait=0, retried
             (state, error, message_id, wait, retried, row['order_id'], row['lease_id']))
 
 
-def build_file(settings, row):
+def build_file(settings, row, site_origin=''):
+    upload_digest = None
     with transaction(settings) as conn:
         if row['kind']=='commercial_cut':
             from .commercial_native import render
@@ -60,6 +61,9 @@ def build_file(settings, row):
         else:
             materials = materials_for_scene(conn, row['scene'], row['catalogue_release_id'])
             data = render_document(row, materials)
+            if site_origin == 'https://www.martinforest.by':
+                from .assembly_drilling import attach_delivery
+                data, upload_digest = attach_delivery(data, row['order_id'])
             mime='application/json'
 
     def bind_file(conn, file_id):
@@ -69,6 +73,12 @@ def build_file(settings, row):
             (file_id, row['order_id'], row['lease_id'])).fetchone()
         if not updated:
             raise ValueError('CONSTRUCTOR_ORDER_LEASE_EXPIRED')
+        if upload_digest:
+            conn.execute('''INSERT INTO mf_assembly_native_reports (order_id,revision_id,token_digest)
+                VALUES (%s,%s,%s)
+                ON CONFLICT (order_id,revision_id) DO UPDATE SET token_digest=excluded.token_digest,
+                       expires_at=excluded.expires_at
+                WHERE mf_assembly_native_reports.report IS NULL''',(row['order_id'],row['revision_id'],upload_digest))
 
     save_private_file(settings, VolumeStore(settings.storage_root), actor=row['sender_id'],
                       order_id=row['order_id'], revision_id=row['revision_id'], data=data,
@@ -137,7 +147,7 @@ def dispatch_one(settings, *, destination=None, transport=send_document, site_or
         return dispatch_cut_excel(settings,destination,transport) if destination else False
     if row['status'] == 'building':
         try:
-            build_file(settings, row)
+            build_file(settings, row, site_origin)
         except Exception as exc:
             # Do not log project data, file contents, or provider credentials.
             code = 'COMMERCIAL_CUT_EXPORT_FAILED' if row['kind']=='commercial_cut' else 'CONSTRUCTOR_EXPORT_FAILED'

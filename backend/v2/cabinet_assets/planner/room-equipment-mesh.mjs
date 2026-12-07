@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {ApplianceAssets} from './appliance-assets.mjs';
 import {socketRotation} from './socket-asset.mjs';
+import {fridgeKind,REFRIGERATORS} from './refrigerators.mjs';
 
 // Visible immediately while the shared Tripo model loads, or if it is unavailable.
 export function equipmentFallback(kind,boxGeometry){
@@ -9,7 +10,15 @@ export function equipmentFallback(kind,boxGeometry){
     const material=new THREE.MeshStandardMaterial({color,roughness:.36,metalness:color==='#505858'?.5:0});
     const m=new THREE.Mesh(boxGeometry,material);m.scale.set(w,h,d);m.position.set(x,y,z);m.userData.ownMaterial=true;m.castShadow=true;m.receiveShadow=true;g.add(m);return m;
   };
-  if(kind==='gas_cooker'){
+  if(fridgeKind(kind)){
+    const {doors,builtIn}=REFRIGERATORS[kind],front=builtIn?'#f1efe9':'#a2afb0';
+    box(1,1,.96,0,0,-.02,builtIn?'#deded6':'#505858');
+    box(.94,.047,.045,0,-.458,.473,'#303639');
+    const lower=doors===2?.34:0;
+    if(lower)box(.99,lower-.014,.045,0,-.435+lower/2,.477,front);
+    box(.99,.901-lower,.045,0,.020+lower/2,.477,front);
+    if(!builtIn)for(const y of doors===2?[-.315,.138]:[.105])box(.027,.146,.017,-.36,y,.496,'#505858');
+  }else if(kind==='gas_cooker'){
     box(1,.95,1,0,-.025,0);box(.96,.035,.96,0,.467,0,'#505858');
     box(.85,.58,.025,0,-.08,.505,'#242a2c');box(.76,.035,.055,0,.235,.53,'#828987');
     for(let i=0;i<5;i++)box(.055,.05,.035,-.34+i*.17,.38,.52,'#303639');

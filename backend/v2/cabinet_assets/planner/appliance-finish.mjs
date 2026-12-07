@@ -104,6 +104,34 @@ export function buildApplianceFront(kind){
     handle(378,143,-58);
   }
 
+  return assembleFront(kind,[W,H,D],parts,materials,components);
+}
+
+export function buildSingleRefrigeratorFront(){
+  const W=600,H=1700,D=640,front=D/2,doorW=W-4,base=12,doorH=H-24,depth=31;
+  const materials=[
+    new THREE.MeshPhysicalMaterial({color:'#adb6bd',metalness:.78,roughness:.36,clearcoat:.13,envMapIntensity:1.04}),
+    new THREE.MeshStandardMaterial({color:'#292f34',roughness:.78}),
+    new THREE.MeshStandardMaterial({color:'#68727b',metalness:.65,roughness:.4})
+  ];
+  const door=new THREE.Shape(),a=doorW/2-2,b=doorH/2-2;
+  door.moveTo(-a,-b);door.lineTo(a,-b);door.lineTo(a,b);door.lineTo(-a,b);door.closePath();
+  const pull=new THREE.Path(),x=a-29,y=145;
+  pull.moveTo(x-7,y-61);pull.lineTo(x-7,y+61);pull.quadraticCurveTo(x-7,y+70,x,y+70);
+  pull.quadraticCurveTo(x+7,y+70,x+7,y+61);pull.lineTo(x+7,y-61);
+  pull.quadraticCurveTo(x+7,y-70,x,y-70);pull.quadraticCurveTo(x-7,y-70,x-7,y-61);pull.closePath();
+  door.holes.push(pull);
+  const face=new THREE.ExtrudeGeometry(door,{depth:depth-4,bevelEnabled:true,bevelSize:2,bevelThickness:2,bevelSegments:5});
+  face.translate(0,base-3,front-depth+2);
+  const gasket=new THREE.BoxGeometry(W-1,H-3,11);
+  gasket.translate(0,0,front-depth-10);
+  const pocket=new THREE.BoxGeometry(18,144,3);
+  pocket.translate(x,y+base-3,front-13);
+  return assembleFront('fridge-freestanding-single',[W,H,D],[[face],[gasket],[pocket]],materials,
+    ['single slab door','vertical recessed pull']);
+}
+
+function assembleFront(kind,[W,H,D],parts,materials,components){
   const positions=[],normals=[],groups=[];
   parts.forEach((list,materialIndex)=>{
     const start=positions.length/3;

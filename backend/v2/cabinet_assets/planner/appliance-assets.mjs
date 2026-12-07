@@ -1,7 +1,8 @@
 import * as THREE from './vendor/three.module.js';
-import {trimApplianceBody,buildApplianceFront} from './appliance-finish.mjs';
+import {trimApplianceBody,buildApplianceFront,buildSingleRefrigeratorFront} from './appliance-finish.mjs';
+import {FRIDGE_KINDS,REFRIGERATORS} from './refrigerators.mjs';
 
-const KINDS=new Set(['oven','microwave','sink','faucet','hood','gas_cooker','radiator','gas_boiler','water_heater','window']);
+const KINDS=new Set(['oven','microwave','sink','faucet','hood','gas_cooker','radiator','gas_boiler','water_heater','window',...FRIDGE_KINDS]);
 export const applianceAssetURL=kind=>{
   if(!KINDS.has(kind))throw Error('Unknown appliance');
   return new URL('./appliance-assets/'+kind+'-tripo.json',import.meta.url);
@@ -9,6 +10,15 @@ export const applianceAssetURL=kind=>{
 
 /** Presentation envelopes only; the native 595 / 380 mm mounting niches stay intact. */
 export function applianceLayout(item,production){
+  const fridge=production?.modern?.family==='fridge'?production.modern:null;
+  if(fridge||(item.kitchenModel||item.assistant_carcass?.spec?.kitchenModel)==='tall-fridge'){
+    const kind=fridge?.fridge_layout==='single'?'fridge-integrated-single':'fridge-integrated-double';
+    const nominal=REFRIGERATORS[kind],bottom=18;
+    const height=Math.min(nominal.height,item.height-2*bottom),depth=Math.min(nominal.projection,item.depth-50);
+    if(height<1||depth<1||item.width<=36)return [];
+    return [{kind,width:Math.min(nominal.width,item.width-36),height,depth,y:bottom+height/2,
+      front:item.depth/2-3,nicheBottom:bottom,nicheHeight:height}];
+  }
   if(production?.carcass?.type==='oven_fixed_niche'){
     const h=production.constraints.niche_height_mm,bottom=item.height-h;
     return [{kind:'oven',width:595,height:h-2,depth:550,y:bottom+h/2,front:item.depth/2+42,nicheBottom:bottom,nicheHeight:h}];
@@ -60,9 +70,11 @@ export class ApplianceAssets{
     const mesh=await fetch(new URL(meta.buffer,url),{signal:this.abort.signal});if(!mesh.ok)throw Error('Appliance mesh unavailable');
     const buffer=await mesh.arrayBuffer();if(this.disposed)throw Error('Appliances disposed');
     const source=readApplianceGeometry(buffer,meta);
-    if(kind==='oven'||kind==='microwave'){
+    const single=kind==='fridge-freestanding-single';
+    if(kind==='oven'||kind==='microwave'||single){
       entry.geometry=trimApplianceBody(source);source.dispose();
-      const front=buildApplianceFront(kind);entry.frontGeometry=front.geometry;entry.frontMaterials=front.materials;
+      const front=single?buildSingleRefrigeratorFront():buildApplianceFront(kind);
+      entry.frontGeometry=front.geometry;entry.frontMaterials=front.materials;
       entry.frontGhostMaterials=front.materials.map(m=>{const copy=m.clone();copy.transparent=true;copy.opacity=.36;copy.depthWrite=false;return copy;});
     }else entry.geometry=source;
     const loader=new THREE.TextureLoader(),results=await Promise.allSettled(['color','rm','normal'].map(key=>new Promise((resolve,reject)=>{
@@ -71,8 +83,11 @@ export class ApplianceAssets{
     })));
     if(this.disposed||results.some(r=>r.status==='rejected'))throw Error('Appliance textures unavailable');
     const [map,rm,normalMap]=results.map(r=>r.value);
+    const fridge=REFRIGERATORS[kind],relief=fridge ? (fridge.builtIn ? .10 : .14) : .22;
     // Generated normal maps exaggerate ripples on the thin metal trim at room scale.
-    entry.material=new THREE.MeshPhysicalMaterial({map,roughnessMap:rm,metalnessMap:rm,normalMap,normalScale:new THREE.Vector2(.22,.22),roughness:1,metalness:1,clearcoat:.08,clearcoatRoughness:.35,envMapIntensity:.85});
+    entry.material=new THREE.MeshPhysicalMaterial({map,roughnessMap:fridge?null:rm,metalnessMap:rm,normalMap,
+      normalScale:new THREE.Vector2(relief,relief),roughness:fridge ? .5 : 1,metalness:fridge ? .74 : 1,
+      clearcoat:.08,clearcoatRoughness:.35,envMapIntensity:.85});
     entry.ghost=entry.material.clone();entry.ghost.transparent=true;entry.ghost.opacity=.36;entry.ghost.depthWrite=false;
   }
   attach(slot,fallback,layout,ghost,isCurrent,materialOverride=null){

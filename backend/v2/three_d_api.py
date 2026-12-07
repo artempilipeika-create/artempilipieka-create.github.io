@@ -15,7 +15,7 @@ from .security import identity,error
 from .domain_api import require,create_draft
 from .events import record_event
 from . import catalogue
-from .constructor_access import can_export, can_export_excel, require_commercial_cut, require_design
+from .constructor_access import can_export, can_export_assembly, can_export_excel, require_commercial_cut, require_design
 from .three_d_document import D1, D2, DRAWERS, render as render_spec
 from .sales_album import render as render_sales, image_bytes as sales_image
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
@@ -1203,6 +1203,19 @@ def router(settings):
         except ValueError as exc:
             error(422,str(exc))
         return Response(data,media_type='application/pdf',headers={'Content-Disposition':'attachment; filename=Martin_Forest_Komplektaciya.pdf','Cache-Control':'no-store'})
+
+    @api.get('/3d-projects/{project_id}/assembly.pdf')
+    def project_assembly(project_id:UUID,version:int,request:Request):
+        from .assembly_documents import response
+        with transaction(settings) as conn:
+            user=identity(conn,request)
+            if not can_export_assembly(conn,user):
+                error(403,'ASSEMBLY_PDF_ACCESS_REQUIRED')
+            row=own(conn,user,project_id)
+            if row['version']!=version:
+                error(409,'Проект изменился. Откройте сборочный альбом заново.')
+            materials=project_materials(conn,row['scene'])
+        return response(row['name'],row['scene'],materials,version=row['version'])
 
     @api.post('/3d-projects/{project_id}/hardware-draft',status_code=201)
     def hardware_draft(project_id:UUID,body:HardwareDraft,request:Request):

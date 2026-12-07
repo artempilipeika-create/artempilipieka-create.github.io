@@ -50,7 +50,8 @@ export function albumGeometry(items,templateFor=()=>null){
       // Label its real purpose instead of inventing mounting geometry.
       rect(-it.width/2+22,heights(it).base_height+24,it.width-44,32,'label','Сушка');
     }
-    for(const a of applianceLayout(it,production))rect(-a.width/2,a.nicheBottom,a.width,a.nicheHeight,'appliance',a.kind==='oven'?'ДШ':'СВЧ');
+    for(const a of applianceLayout(it,production))rect(-a.width/2,a.nicheBottom,a.width,a.nicheHeight,'appliance',
+      a.kind==='oven'?'ДШ':a.kind==='microwave'?'СВЧ':'ХОЛ.');
     if(production?.dishwasher)rect(-it.width/2+3,heights(it).base_height,it.width-6,it.height-heights(it).base_height,'appliance','ПММ');
     const h=heights(it);
     if(h.worktop_thickness>0)rect(-it.width/2,it.height,it.width,h.worktop_thickness,'counter');

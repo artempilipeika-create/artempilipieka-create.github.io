@@ -1595,6 +1595,20 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(blankItems.some(it=>it.blank?.axis==='side'&&/:corner-strip-edge-face$/.test(it.blank_item_id)&&!Number.isInteger(it.blank.width)))payload.minimum_importer='9.9.57';
   if(blankItems.some(it=>it.metal_drawer_materials))payload.minimum_importer='9.9.58';
   if(blankItems.some(it=>it.blank?.spacer_cuts?.some(cut=>cut.length===3)))payload.minimum_importer='9.9.59';
+  const modules=new Map(),drawingItems=new Map();
+  for(const item of state.items){
+    const carcass=item.assistant_carcass,id=carcass?.group_id||item.item_id;
+    if(!modules.has(id))modules.set(id,{number:modules.size+1,name:carcass?.name||item.name,
+      width:carcass?.spec?.width||item.width,count:0});
+    const mod=modules.get(id);
+    drawingItems.set(item.item_id,{number:mod.number,name:mod.name,width:mod.width,
+      part:item.module_type==='blank'?++mod.count:null,item:item.item_id});
+  }
+  for(const [index,row] of payload.items.entries()){
+    const source=drawingItems.get(bazisItems[index]?.item_id||row.blank_item_id||
+      row.host_blank_id||row.joined_panel_id||row.shelf_blank_id);
+    if(source)row.assembly_module={...source,part:row.blank_item_id?source.part:null};
+  }
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
@@ -1813,6 +1827,23 @@ if($('download-cutlist'))$('download-cutlist').onclick=async()=>{
   }catch(e){status(e.message);}finally{button.disabled=false;}
 };
 $('share-project').onclick=()=>shareProject().catch(e=>status(e.message));
+if($('download-assembly'))$('download-assembly').onclick=async()=>{
+  const button=$('download-assembly');
+  if(!state.items.length){status('Добавьте детали в проект.');return;}
+  button.disabled=true;
+  try{
+    await saveProject();
+    const url='/api/v2/3d-projects/'+encodeURIComponent(project.project_id)+'/assembly.pdf?version='+project.version;
+    const result=await fetch(url,{credentials:'same-origin',cache:'no-store'});
+    if(!result.ok){
+      const code=(await result.json().catch(()=>({})))?.detail?.code;
+      throw Error(result.status===403?'Доступ к схемам присадки и сборки выдаёт администратор.':code||'Не удалось скачать сборочный альбом.');
+    }
+    const href=URL.createObjectURL(await result.blob()),link=document.createElement('a');
+    link.href=href;link.download='Сборка и присадка А3.pdf';document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(href),30000);
+  }catch(error){status(error.message);}finally{button.disabled=false;}
+};
 $('copy-share').onclick=()=>copyShare();
 $('download-hardware').onclick=()=>downloadHardwareReport().catch(e=>status(e.message));
 $('download-spec').onclick=()=>openKitchenAlbumFlow().catch(e=>status(e.message));
