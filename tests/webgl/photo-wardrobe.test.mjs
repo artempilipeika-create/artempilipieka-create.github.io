@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import layouts from './fixtures/photo-wardrobes.json' with {type:'json'};
-import {referenceFields,seedPhotoHandles} from '../../backend/v2/cabinet_assets/planner/photo-draft.mjs';
+import {preparePhotoModel,referenceFields,seedPhotoHandles} from '../../backend/v2/cabinet_assets/planner/photo-draft.mjs';
+import {fillingSummary} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {nativeRods} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods.mjs';
@@ -98,8 +99,12 @@ test('a partial partition preserves two and four drawers below separate shelves 
 test('proposes feasible wardrobe splits and retains exact independent sizes from the user',()=>{
  const closed={product:'wardrobe',door_count:4,sections:[],aspect:1000};
  const variants=photoFurniturePlans(closed);
- assert.deepEqual(variants.map(row=>row.map(part=>part.dimensions.width)),[[1100,1100],[550,550,1100]]);
+ assert.deepEqual(variants.map(row=>row.map(part=>part.dimensions.width)),[[2200]]);
  assert(variants.flat().every(part=>part.estimatedWidth));
+ const [two]=photoFurniturePlans(closed,{},[],false,{cabinetCount:2});
+ const [three]=photoFurniturePlans(closed,{},[],false,{cabinetCount:3});
+ assert.deepEqual(two.map(part=>part.dimensions.width),[1100,1100]);
+ assert.deepEqual(three.map(part=>part.dimensions.width),[550,550,1100]);
  const fixed=[{width:930,height:2145,depth:550},{width:1210,height:2170,depth:580}];
  const [exact]=photoFurniturePlans(closed,{width:2500},fixed);
  assert.deepEqual(exact.map(unit=>unit.dimensions),fixed);
@@ -109,6 +114,41 @@ test('proposes feasible wardrobe splits and retains exact independent sizes from
  assert.deepEqual(modeled.map(p=>p.dimensions.width),[715,715]);
  const detailed=modeled[1].wardrobe_layout.sections[0].splits[0];
  assert.deepEqual([detailed.left.drawers[0].faces.length,detailed.right.drawers[0].faces.length],[2,4]);
+});
+
+test('one frame with two photographed doors remains one cabinet at the entered finished depth',()=>{
+ const photo={product:'wardrobe',door_count:2,sections:[],cabinets:[
+  {product:'wardrobe',door_count:1,share:500,separate_carcass:null},
+  {product:'wardrobe',door_count:1,share:500,separate_carcass:false}
+ ]};
+ const [[plan]]=photoFurniturePlans(photo,{width:1298,height:2200,depth:580},[],false,{basis:'finished'});
+ assert.equal(plan.door_count,2);
+ assert.throws(()=>preparePhotoModel(plan),/646 мм.*600 мм/);
+ const fixed=preparePhotoModel(plan,'finished','suggested',3);
+ assert.equal(fixed.built.doors.length,3);
+ assert(fixed.built.doors.every(leaf=>leaf.width<=600));
+ assert.deepEqual(fixed.measures.finished,{width:1298,height:2200,depth:580});
+ assert.deepEqual(fixed.measures.body,{width:1298,height:2200,depth:559});
+ const fromBody=preparePhotoModel({...plan,dimensions:{...plan.dimensions,width:1160}},'carcass');
+ assert.equal(fromBody.measures.finished.depth,601);
+ const [two]=photoFurniturePlans(photo,{width:1298},[],false,{cabinetCount:2});
+ assert.deepEqual(two.map(part=>part.dimensions.width),[649,649]);
+});
+
+test('finished dresser height includes its feet and the summary lists the selected fillings',()=>{
+ const dresser={product:'dresser',sections:[{drawers:3,doors:0}],interior:true,
+  dimensions:{width:1000,height:750,depth:470}};
+ const {measures}=preparePhotoModel(dresser);
+ assert.equal(measures.body.height,650);
+ assert.equal(measures.finished.height,750);
+ assert.equal(measures.addition.height,100);
+ const wardrobe={product:'wardrobe',door_count:2,sections:[{shelves:1,drawers:2,rail:true,drawer_kind:'internal'}],
+  dimensions:{width:1000,height:2200,depth:580},interior:true};
+ const built=preparePhotoModel(wardrobe).built;
+ const lines=fillingSummary(built);
+ assert.equal(lines[0],'Наполнение · полок 1 · штанг 1 · шуфляд 2');
+ assert(lines.some(line=>line.includes('штанга AKS')&&line.includes('арт. 22109')&&line.includes('держателя')));
+ assert(lines.some(line=>line.includes('шуфляд 2')&&line.includes('направляющие PRIME')&&line.includes('× 2 компл.')));
 });
 
 test('recognizes independent TV and hallway pieces with heights and widths per cabinet',()=>{

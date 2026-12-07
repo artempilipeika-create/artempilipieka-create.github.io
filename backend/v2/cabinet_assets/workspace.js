@@ -792,28 +792,46 @@ function cutReviewLabel(order){
  return null;
 }
 
-async function constructorOrderArchive(kind='constructor'){
+async function constructorOrderArchive(kind='constructor',query='',delivery=''){
  const area=$('staff-content'),folders=new Map();
  const cut=kind==='commercial_cut';
  const status={pending:'Ожидает формирования файла',building:'Формируется файл',queued:'Ожидает отправки',
-  sending:'Отправляется в Telegram',sent:'Доставлен в Telegram',failed:'Требует внимания',uncertain:'Telegram не подтвердил доставку'};
+  sending:'Отправляется в Telegram',sent:'Доставлен в Telegram',failed:'Требует внимания',uncertain:'Telegram не подтвердил доставку',
+  returned:'Возвращена на доработку'};
  const errors={CONSTRUCTOR_MATERIAL_UNAVAILABLE:'Нужно проверить материалы сохранённого проекта.',
   CONSTRUCTOR_EXPORT_FAILED:'Файл не сформирован. Проверьте проект и повторите обработку.',
   COMMERCIAL_CUT_EXPORT_FAILED:'Файл раскроя не сформирован. Проверьте деталировку и повторите обработку.',
   CONSTRUCTOR_DOCUMENT_UNAVAILABLE:'Архивный файл недоступен.',TELEGRAM_REJECTED:'Telegram отклонил отправку. Проверьте бота и чат.'};
  const list=node('div'),paging=node('div',undefined,'actions');
  async function load(before=''){
-  const page=await api('/admin/constructor-orders?kind='+kind+'&before='+encodeURIComponent(before));
+  const params=new URLSearchParams({kind});
+  if(before)params.set('before',before);
+  if(query)params.set('q',query);
+  if(delivery)params.set('status',delivery);
+  const page=await api('/admin/constructor-orders?'+params);
   if(!before){
    area.replaceChildren(node('h2',cut?'Заявки на распил':'Заказы из 3D'));
-   area.append(button('Обновить',()=>constructorOrderArchive(kind),true));
+   const search=node('form',undefined,'actions'),[searchLabel,input]=field('Номер заявки или название проекта','q','search',query);
+   const filterLabel=node('label','Статус доставки'),filter=node('select');
+   filter.name='status';filter.setAttribute('aria-label','Статус доставки');
+   for(const [value,title] of [['','Все статусы'],...Object.entries(status)]){
+    const option=node('option',title);option.value=value;filter.append(option);
+   }
+   filter.value=delivery;filterLabel.append(filter);
+   const apply=node('button','Найти');apply.type='submit';
+   search.append(searchLabel,filterLabel,apply);
+   if(query||delivery)search.append(button('Сбросить',()=>constructorOrderArchive(kind),true));
+   search.append(button('Обновить',()=>constructorOrderArchive(kind,query,delivery),true));
+   search.onsubmit=event=>{event.preventDefault();run(()=>constructorOrderArchive(kind,input.value.trim(),filter.value));};
+   area.append(search);
    if(!page.telegram_configured)area.append(node('p','Telegram ещё не подключён. Файлы доступны здесь после обработки.','notice'));
-   if(!page.items.length)area.append(node('p',cut?'Заявок на распил пока нет.':'Из конструктора ещё не передавали заявки.','muted'));
+   if(!page.items.length)area.append(node('p',query||delivery?'По заданным условиям заявки не найдены.':cut?'Заявок на распил пока нет.':'Из конструктора ещё не передавали заявки.','muted'));
    area.append(list,paging);
   }
   for(const order of page.items){
    if(!folders.has(order.sender_id)){
     const folder=node('details',undefined,'panel');
+    folder.open=Boolean(query||delivery);
     folder.append(node('summary',[order.sender_name,order.sender_company,order.sender_email].filter(Boolean).join(' · ')));
     folders.set(order.sender_id,folder);list.append(folder);
    }
@@ -834,7 +852,7 @@ async function constructorOrderArchive(kind='constructor'){
    }
    if(['failed','uncertain'].includes(order.status))controls.append(button('Повторить',async()=>{
     if(order.status==='uncertain'&&!await confirmAction('Повторить отправку?','Если Telegram уже получил файл, повторная отправка создаст второе сообщение.'))return;
-    await api(base+'/retry','POST',{});await constructorOrderArchive(kind);
+    await api(base+'/retry','POST',{});await constructorOrderArchive(kind,query,delivery);
    },true));
    row.append(controls);folders.get(order.sender_id).append(row);
   }

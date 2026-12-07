@@ -101,6 +101,13 @@ def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user,
     login(api, admin_user['email'])
     item = next(o for o in api.get(archive).json()['items'] if o['order_id'] == order_id)
     assert item['status'] == 'sent' and item['sender_id'] == str(sender) and item['telegram_message_id'] == 45
+    expected = [order_id]
+    for query in [name.upper(), '№ '+(item['display_number'] or order_id[:8]), order_id[:8]]:
+        matches = api.get(archive, params={'q':query,'status':'sent'}).json()['items']
+        assert [row['order_id'] for row in matches] == expected
+    assert api.get(archive,params={'q':name,'status':'failed'}).json()['items'] == []
+    assert api.get(archive,params={'q':'%'}).json()['items'] == []
+    assert api.get(archive,params={'status':'all'}).status_code == 422
     assert item['hardware_supply'] == 'partner' and item['hardware_note'] == 'Петли закупает партнёр'
     assert api.get(route).content == data
     assert api.post(archive+'/'+order_id+'/retry', json={}).status_code == 409

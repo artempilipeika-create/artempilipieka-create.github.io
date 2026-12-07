@@ -315,6 +315,7 @@ def photo_flow(page, projects, project_id):
     expect(button(photo,'Создать черновик')).to_be_in_viewport()
     page.set_viewport_size(viewport)
     field(photo,'Тип изделия').select_option('dresser')
+    field(photo,'Размеры заданы для').select_option('carcass')
     field(photo,'Название изделия').fill('Комод в прихожую')
     for label,value in [('Ширина, мм','1240'),('Высота, мм','840'),('Глубина, мм','480')]:
         field(photo,label).fill(value)
@@ -336,7 +337,8 @@ def photo_flow(page, projects, project_id):
     except AssertionError as error:
         raise AssertionError(photo.locator('[role="status"]').text_content()) from error
     assert page.evaluate('()=>MF_PLANNER.adapter.items.length')==0
-    assert set(requests[0])=={'request_id','exterior','interior','requested_type','dimensions','layout_notes'}
+    assert set(requests[0])=={'request_id','exterior','interior','requested_type','dimensions','dimension_basis','layout_notes'}
+    assert requests[0]['dimension_basis']=='carcass'
     assert requests[0]['requested_type']=='dresser' and requests[0]['layout_notes']==note
     assert requests[0]['dimensions']=={'width':1240,'height':840,'depth':480}
     expect(form.get_by_role('heading',name='Комод по фото',exact=True)).to_be_visible()
@@ -574,6 +576,81 @@ def photo_cabinet_review(page,projects,project_id,reference=None):
     print('PASS full photo access, editable per-cabinet drafts, split stacks 2 + 4, save, reopen and native export',flush=True)
 
 
+def finished_photo_dimensions(page,projects,project_id):
+    seen=[]
+    page.route('**/api/v2/3d-assistant/status',lambda route:route.fulfill(json={
+        'available':True,'remaining':0,'photo_unlimited':True,'photo_remaining':None}))
+    layout={'aspect':500,'review':[],'sections':[{'width':1000,'shelves':[210],
+        'rails':[{'opening':1,'height':920}],'splits':[],
+        'drawers':[{'opening':0,'faces':[200,200],'kind':'internal'}]}]}
+
+    def analyze(route):
+        body=route.request.post_data_json
+        seen.append(body)
+        if 'interior' in body:
+            plan={'product':'wardrobe','door_count':2,'sections':[],'wardrobe_layout':layout}
+        else:
+            plan={'product':'wardrobe','door_count':2,'sections':[],'cabinets':[
+                {'product':'wardrobe','door_count':1,'share':500,'separate_carcass':None},
+                {'product':'wardrobe','door_count':1,'share':500,'separate_carcass':False},
+            ]}
+        route.fulfill(json={'state':'ready','remaining':None,'plan':plan})
+
+    page.route('**/api/v2/3d-assistant/photo-draft',analyze)
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#planner-assistant').wait_for(state='attached')
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
+    photo=page.get_by_role('dialog',name='Сделать по фото')
+    source=ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-wardrobe.webp'
+    page.locator('#planner-photo-draft').click()
+    expect(photo.get_by_text('JPG, PNG или WebP · до 12 МБ на снимок')).to_be_visible()
+    photo.get_by_text('Пример подходящего снимка',exact=True).click()
+    expect(photo.locator('.photo-upload-help img')).to_be_visible()
+    photo.locator('.photo-upload-help img').evaluate('image=>image.decode()')
+    expect(field(photo,'Размеры заданы для')).to_have_value('finished')
+    field(photo,'Внешний вид').set_input_files(source)
+    for label,value in [('Ширина, мм','1298'),('Высота, мм','2200'),('Глубина, мм','580')]:
+        field(photo,label).fill(value)
+    button(photo,'Создать черновик').click()
+    cards=photo.locator('.photo-cabinet-card')
+    expect(cards).to_have_count(1)
+    expect(cards.get_by_text('Готовое изделие · 1298 × 2200 × 580 мм',exact=True)).to_be_visible()
+    expect(cards.get_by_text('Корпус · 1298 × 2200 × 559 мм',exact=True)).to_be_visible()
+    expect(field(cards,'Количество створок')).to_have_value('3')
+    assert field(cards,'Количество створок').locator('option[value="2"]').count()==0
+    expect(button(photo,'Добавить в проект')).to_be_enabled()
+    button(photo,'К фото и размерам').click()
+    field(photo,'Количество корпусов').select_option('2')
+    button(photo,'Пересобрать черновик').click()
+    expect(cards).to_have_count(2)
+    assert len(seen)==1 and seen[0]['dimension_basis']=='finished'
+    button(photo,'Закрыть').click()
+
+    page.locator('#planner-photo-draft').click()
+    field(photo,'Наполнение').set_input_files(source)
+    for label,value in [('Ширина, мм','1000'),('Высота, мм','2200'),('Глубина, мм','580')]:
+        field(photo,label).fill(value)
+    button(photo,'Создать черновик').click()
+    form=page.locator('#planner-assistant-dialog')
+    expect(form.get_by_text('Готовое изделие · 1000 × 2200 × 580 мм',exact=True)).to_be_visible()
+    button(form,'5. Материалы').click()
+    button(form,'Проверить по размерам').click()
+    expect(form.get_by_text('Наполнение · полок 1 · штанг 1 · шуфляд 2',exact=True)).to_be_visible()
+    expect(form.get_by_text('арт. 22109',exact=False)).to_be_visible()
+    expect(form.get_by_text('направляющие PRIME',exact=False)).to_be_visible()
+    button(form,'Добавить в проект').click()
+    expect(form).not_to_be_visible()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    Scene.model_validate(projects.projects[project_id]['scene'])
+    _,spec,_=panels(projects,project_id)
+    assert spec['depth']==559 and len(spec['rods'])==1
+    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    rows=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))['items']
+    expect(page.locator('#status')).to_contain_text('Шкафов 1 · Позиций в файле '+str(len(rows)))
+    assert all(row['cabinet_block']['id']==rows[0]['cabinet_block']['id'] for row in rows)
+    print('PASS finished dimensions, single cabinet from a double facade, verified hinge alternatives, summary and native block count',flush=True)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live',action='store_true')
@@ -589,3 +666,4 @@ if __name__=='__main__':
     exercise(args.live,photo_flow)
     exercise(args.live,wardrobe_photo_flow)
     exercise(args.live,photo_cabinet_review)
+    exercise(args.live,finished_photo_dimensions)

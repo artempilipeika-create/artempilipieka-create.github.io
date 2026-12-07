@@ -1609,7 +1609,24 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(blankItems.length)guidance.push('Для деталей корпуса нужны исходные заготовки.');
   if(pendingCountertops.length)guidance.push('Столешницы для доработки в БАЗИС: '+pendingCountertops.length+'. Размеры и указания есть в файле.');
   if(adjusted.length)guidance.push('У '+adjusted.length+' модулей проверьте настройки в БАЗИС по указаниям файла.');
-  status('Родной экспорт БАЗИС подготовлен: '+bazisItems.length+' модулей, полкодержателей: '+supportItems.length+', крючков: '+hookItems.length+', блоков розеток: '+socketItems.length+', деталей корпуса: '+blankItems.length+', столешниц: '+countertops.length+', цоколей: '+plinthItems.length+', участков скинали: '+wallPanelItems.length+'. '+guidance.join(' '));
+  const blocks=new Set(payload.items.map(row=>row.cabinet_block?.id).filter(Boolean));
+  const assemblies=new Map(state.items.filter(row=>row.assistant_carcass).map(row=>[row.assistant_carcass.group_id,row.assistant_carcass.spec]));
+  const wardrobes=[...blocks].filter(id=>{
+    const spec=assemblies.get(id);
+    return spec&&!spec.kitchenModel&&!spec.dresser&&!spec.desk;
+  }).length;
+  const counts=[
+    ...(wardrobes?['Шкафов '+wardrobes]:[]),
+    ...(blocks.size>wardrobes?['Других сборок '+(blocks.size-wardrobes)]:[]),
+    ...(bazisItems.length?['Модулей из фрагментов '+bazisItems.length]:[]),
+    'Позиций в файле '+payload.items.length
+  ];
+  const contents=[
+    ['полкодержателей',supportItems.length],['крючков',hookItems.length],
+    ['блоков розеток',socketItems.length],['деталей корпуса',blankItems.length],
+    ['столешниц',countertops.length],['цоколей',plinthItems.length],['участков скинали',wallPanelItems.length]
+  ].filter(([,count])=>count).map(([label,count])=>label+': '+count);
+  status(['Экспорт БАЗИС готов.',counts.join(' · ')+'.',...(contents.length?[contents.join(', ')+'.']:[]),...guidance].join(' '));
 }
 /* native-order:export-end */
 

@@ -2,12 +2,15 @@ import {sceneCapacity,hasWorkshopDrawers,workshopDrawerHeights} from './kitchen-
 import {backMountLabel,backTrim} from './panel-machining.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {surroundFace,surroundLayout} from './wardrobe-surround.mjs';
+import {furnitureMeasures,sizeLines} from './photo-dimensions.mjs';
 import {drawerBottom,drawerMember} from './wardrobe-drawers.mjs';
+import {rodLabel} from './wardrobe-rods.mjs';
+import {isRightBank,levelOf} from './wardrobe-layout.mjs';
 import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
 import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions,compactCamInset} from './carcass-joints.mjs';
-import {choice,shelfDescription} from './shelf-choices.mjs';
+import {choice,defaultShelf,shelfDescription} from './shelf-choices.mjs';
 import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs';
 import {findSpace} from './placement.mjs';
 import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset,resizedKitchenCorner} from './cabinet-actions.mjs';
@@ -112,6 +115,40 @@ function validateWardrobePlan(adapter,next,items){
   const error=adapter.validate(item,next,{checkMaterial});
   if(error)throw Error(item.name+': '+error);
  }
+}
+
+export function fillingSummary(built){
+ const shelves=built.parts.filter(part=>part.key.startsWith('shelf-'));
+ const banks=built.drawerBanks.filter(Boolean);
+ const drawers=banks.reduce((count,bank)=>count+bank.faces.length,built.spec.deskHutch?1:0);
+ const shelfParts=new Map();
+ for(const {item} of shelves){
+  const value=item.blank_shelf??defaultShelf;
+  shelfParts.set(value,(shelfParts.get(value)??0)+1);
+ }
+ return [
+  'Наполнение · полок '+shelves.length+' · штанг '+built.rods.length+' · шуфляд '+drawers,
+  ...[...shelfParts].map(([value,count])=>'Полки '+count+' шт. · '+shelfDescription(choice(value,built.spec.thickness),count)),
+  ...built.rods.map(rod=>'Секция '+(rod.section+1)+' · штанга AKS '+rodLabel(rod.article)+' · арт. '+rod.article+
+   ' · '+rod.cut+' мм · 2 держателя'),
+  ...banks.map(bank=>{
+   const split=built.spec.nicheSplits?.find(zone=>zone.section===bank.section&&zone.level===levelOf(bank.slot));
+   const column=split?' · '+(isRightBank(bank.slot)?'справа':'слева'):'';
+   const guides=new Map();
+   for(const face of bank.faces){
+    const rail=bank.rail,metal=face.metal;
+    const name=metal?metal.product.name+(metal.size?.label?' · '+metal.size.label:''):
+     rail.family==='concealed'?'PRIME by AKS · скрытый монтаж · '+(rail.opening==='push'?'Push to open':'с доводчиком'):
+      'PRIME by AKS · шариковые Soft Close';
+    const article=metal?metal.kit.hardware.find(part=>part.article)?.article:rail.article;
+    const label=name+' · '+(metal?.kit.length??rail.length)+' мм'+(article?' · арт. '+article:'');
+    guides.set(label,(guides.get(label)??0)+1);
+   }
+   return 'Секция '+(bank.section+1)+' · ниша '+(levelOf(bank.slot)+1)+column+' · шуфляд '+bank.faces.length+
+    ' · направляющие '+[...guides].map(([label,count])=>label+' × '+count+' компл.').join(' / ');
+  }),
+  ...built.fittings.map(fitting=>'Секция '+(fitting.section+1)+' · '+fitting.p.name)
+ ];
 }
 
 export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,resetSideEdges=false,rowPosition,row}={}){
@@ -241,14 +278,12 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  nativeCarcassJoints(next);
  const hinges=items.filter(i=>i.blank_axis==='front').flatMap(it=>doorHinges(it,next));
  const summary=[plan.action==='create'?'Добавить корпус':'Изменить выбранный корпус',
-  `${spec.width} × ${spec.height} × ${spec.depth} мм · ЛДСП ${spec.thickness} мм`,
-  `${spec.sections} секц. · полки: ${(spec.sectionShelves??Array(spec.sections).fill(spec.shelves)).join(' / ')} · ${items.length} деталей`,
+  ...sizeLines(furnitureMeasures(spec,built.envelope)),
+  `${spec.sections} секц. · ${items.length} деталей · ЛДСП ${spec.thickness} мм`,
+  ...fillingSummary(built),
   `Базовый зазор съёмных полок: ${spec.shelfGap} мм с каждой стороны`,
-  ...(spec.dresser?[spec.dresser.installation==='wall'?'Подвесной комод · низ корпуса на '+spec.elevation+' мм от пола':'Напольный комод',
-    ...built.drawerBanks.filter(Boolean).map(b=>'Секция '+(b.section+1)+' · шуфляд '+b.faces.length+
-      (b.rail?' · направляющие '+b.rail.length+' мм · арт. '+b.rail.article:''))]:[]),
+  ...(spec.dresser?[spec.dresser.installation==='wall'?'Подвесной комод · низ корпуса на '+spec.elevation+' мм от пола':'Напольный комод']:[]),
   ...(spec.deskHutch?['Надстройка над столешницей · одна шуфляда · общая высота '+built.envelope.height+' мм']:[]),
-  ...(spec.surround?['В сборе · '+built.width+' × '+built.envelope.height+' × '+built.depth+' мм']:[]),
   ...(spec.surround?.upper?[spec.surround.upper.frame?'Антресоль · рамка Z1, TIP-ON и петли Blum 70T950A.TL.':spec.surround.upper.opening==='swing'?'Антресоль · TIP-ON и беспружинные петли. Модель петель уточняется.':'Антресоль · TIP-ON и газлифты. Модель подъёмного механизма уточняется.']:[]),
   ...(hinges.length?[(hinges.some(h=>h.plate_sku)?'Петли · ':'Петли PRIME · ')+[...new Set(hinges.map(h=>h.article))].join(', ')+' · '+hinges.length+' шт.']:[]),
   spec.backThickness?'Вкладная задняя стенка ЛДСП '+spec.backThickness+' мм · полки короче на '+spec.backThickness+' мм':spec.backMount?backMountLabel(spec.backMount)+' · общая глубина '+built.depth+' мм':spec.back?'Задняя стенка ХДФ 3 мм; общая глубина '+built.depth+' мм':'Без задней стенки',
@@ -259,12 +294,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   ...(spec.joints?[(spec.dresser?'Крышка':'Крыша')+' · '+jointQuantity(spec.joints.top,
     spec.dresser&&spec.depth-backTrim(spec.backMount)<276?compactCamInset(spec.depth-backTrim(spec.backMount)):100),
     ...(spec.bottomFit==='none'?[]:['Дно · '+jointQuantity(spec.joints.bottom)])]:[]),
-  ...(spec.bottomFit==='none'?['Без дна · заднее ребро 100 мм · кромка 1 мм по двум длинным торцам']:[]),
-  ...(spec.shelfChoices?spec.shelfChoices.flatMap((row,i)=>{
-   const quantities=new Map();
-   for(const value of row)quantities.set(value,(quantities.get(value)||0)+1);
-   return [...quantities].map(([value,n])=>{const c=choice(value,spec.thickness);return 'Секция '+(i+1)+' · '+(c.kind==='glass'?'стекло':'ЛДСП')+' '+c.thickness+' мм × '+n+' · '+shelfDescription(c,n);});
-  }):spec.dresser||spec.desk?[]:['Открытый шкаф. На съёмную полку — четыре SEKURA 2.'])];
+  ...(spec.bottomFit==='none'?['Без дна · заднее ребро 100 мм · кромка 1 мм по двум длинным торцам']:[])];
  if(removed.length)summary.push('Будут удалены детали: '+removed.map(i=>i.name+(i.production_note?' (есть примечание)':'')).join(', '));
  if(current&&spec.thickness!==current.metadata.spec.thickness)summary.push('Толщина изменится: выберите соответствующий материал перед экспортом.');
  return {stamp:assistantStamp(adapter),next,items,summary,spec};

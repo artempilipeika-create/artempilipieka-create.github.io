@@ -27,7 +27,7 @@ import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
 import {footHeight,plinthFoot,plinthPanel,plinthClearanceMm} from './plinth-options.mjs';
 import {feetCatalogue} from './wardrobe-feet.mjs';
 import {fittingImage,jointPhotos} from './hardware-photos.mjs';
-import {sameAssistantSpec,selectedCarcass,assistantStamp,prepareAssistantPlan,applyAssistantPlan} from './assistant-model.mjs';
+import {sameAssistantSpec,selectedCarcass,assistantStamp,prepareAssistantPlan,applyAssistantPlan,fillingSummary} from './assistant-model.mjs';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {jointOptions,jointQuantity,dividerScheme,minimumCamDepth,minimumDividerCamDepth,supportsCarcassJoints,defaultDividerJoints,compactCamInset} from './carcass-joints.mjs';
 import {prepareDrawerCovers,nicheOpenings,openingLabel} from './wardrobe-niches.mjs';
@@ -40,6 +40,7 @@ import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs';
 import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,maxDeskOverhang,maxDeskWidth,minDoubleDeskWidth,newDesk,newDeskHutch,setDeskLayout} from './desk-layout.mjs';
 import {deskCardPhoto,deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
 import {photoDraftDialog,referenceFields,seedPhotoHandles} from './photo-draft.mjs';
+import {furnitureMeasures,measureAxes,resizePhotoBody,sizeLines} from './photo-dimensions.mjs';
 import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
 const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
@@ -173,6 +174,7 @@ export class AssistantUI{
    this.deskPreviewSpec=null;
   }
   if(!this.isDresser&&!this.isDesk)prepareHeightFields(this.fields);
+  this.photoInitial=photo?{width:this.fields.width,height:this.fields.overallHeight??this.fields.height,depth:this.fields.depth}:null;
   this.dresserRoute=null;this.dresserAnswers=null;this.dresserPick=null;this.dresserClosed=true;this.dresserElevation=null;this.dresserFeet=null;
   this.sourceKeys=c?new Map(c.items.map(it=>[it.item_id.slice(c.metadata.group_id.length+1),it.item_id])):null;
   this.wardrobeRoute=null;this.wardrobeAnswers=null;this.readyPick=null;this.refreshReady=null;this.railSnapshot=null;this.railUpdates=new Map();this.railNotice.replaceChildren();this.railNotice.hidden=true;
@@ -396,6 +398,7 @@ export class AssistantUI{
     note.append(details);
    }
    if(this.photoPlan.appearance)note.append(el('p',this.photoPlan.appearance));
+   const measures=el('ul');measures.dataset.photoMeasures='';note.append(measures);
    this.form.append(note);
   }
   if(this.isDesk&&this.step===0){
@@ -808,6 +811,11 @@ export class AssistantUI{
   for(const a of sel.attributes)if(outline.getAttribute(a.name)!==a.value)outline.setAttribute(a.name,a.value);
  }
  draw(preview=buildPreview(this)){
+  const photoMeasures=this.photoPlan&&this.form.querySelector('[data-photo-measures]');
+  if(photoMeasures){
+   const measures=preview.built?sizeLines(furnitureMeasures(preview.built.spec,preview.built.envelope)):[];
+   photoMeasures.replaceChildren(...measures.map(line=>el('li',line)));
+  }
   if(this.isDesk){
    this.figureTitle.textContent='Вид спереди';this.drawing.replaceChildren(deskPicture(this.fields.desk,Boolean(this.fields.deskHutch)));
    this.dimensions.textContent=preview.error?'':'Ш '+preview.built.width+' · В '+preview.built.envelope.height+' · Г '+preview.built.depth+' мм';
@@ -903,10 +911,28 @@ export class AssistantUI{
   if(this.mode.value==='create'||this.materialChanged.back||!this.current?.items.some(i=>i.item_id.endsWith(':back')))options.backMaterialId=this.materials?.back?.variant_id||null;return options;
  }
  async ask(withAI=true){
-  if(this.busy||(withAI&&(!this.available||this.remainingCount<=0)))return;const error=this.error(4);if(error){this.output.textContent=error;return;}
+  if(this.busy||(withAI&&(!this.available||this.remainingCount<=0)))return;
+  if(this.photoPlan?.basis==='finished'){
+   try{
+    const fixed=Object.fromEntries(measureAxes.filter(key=>this.photoPlan.dimensions?.[key]!=null&&
+     (key==='height'?this.fields.overallHeight??this.fields.height:this.fields[key])===this.photoInitial[key])
+     .map(key=>[key,this.photoPlan.dimensions[key]]));
+    const body=resizePhotoBody(this.fields,fixed,'finished');
+    if(Object.keys(body).some(key=>body[key]!==this.fields[key])){
+     if(this.fields.overallHeight!=null&&body.height!=null)this.fields.overallHeight+=body.height-this.fields.height;
+     Object.assign(this.fields,body);this.render();
+    }
+   }catch(error){this.output.textContent=error.message;return;}
+  }
+  const error=this.error(4);if(error){this.output.textContent=error;return;}
   if(this.photoPlan?.onDraftSave){
+   const preview=buildPreview(this);
+   if(preview.error||preview.issue){this.output.textContent=preview.error?.message??preview.issue;return;}
+   const built=preview.built;
    this.pending={draft:true};
    this.output.textContent='Параметры проверены. Сохраните изменения в карточке корпуса.';
+   this.summary.replaceChildren(...[...sizeLines(furnitureMeasures(built.spec,built.envelope)),...fillingSummary(built)].map(line=>el('li',line)));
+   this.summary.hidden=false;
    this.controls();return;
   }
   if(!this.app.interaction.editable()){this.output.textContent='Сначала задайте размеры помещения.';return;}

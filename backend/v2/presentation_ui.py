@@ -42,6 +42,8 @@ ASSETS.update({
     'showroom/nmd2-600.glb':'model/gltf-binary',
     'showroom/nmd2-front.webp':'image/webp',
     'showroom/nmd2-back.webp':'image/webp',
+    'showroom/wardrobe-open.webp':'image/webp',
+    'showroom/dresser-open.webp':'image/webp',
 })
 
 def is_public_host(request: Request, public_origin: str) -> bool:

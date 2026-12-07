@@ -34,13 +34,13 @@ function partitions(widths,count,targets,limit){
  return best(0,0)?.ranges;
 }
 
-function wardrobeParts(photo,total,exact,source){
+function wardrobeParts(photo,total,exact,source,requestedCount){
  const layout=photo.wardrobe_layout;
  const opened=Boolean(layout);
  let bays=layout?.sections??photo.sections??[];
  const doors=photo.door_count??0;
  if(!opened){
-  const suggestedCount=Math.min(16,Math.max(bays.length,exact.length,doors,Math.ceil(total/automaticWidth)||1));
+  const suggestedCount=Math.min(16,Math.max(bays.length,exact.length,requestedCount??1,doors));
   if(!bays.some(b=>b.drawers||b.rail||b.shelves)){
    const perBay=apportioned(doors,Array(suggestedCount).fill(1));
    bays=perBay.map(count=>({doors:photo.door_count==null?null:count}));
@@ -57,9 +57,10 @@ function wardrobeParts(photo,total,exact,source){
     wardrobe_layout:opened?{...layout,aspect:Math.round(layout.aspect*weight/total),sections:bays.slice(start,end)}:null};
   });
  };
- if(exact.length){
-  const targets=exact.map(row=>row.width);
-  const ranges=partitions(shares,exact.length,targets,Infinity);
+ const fixedCount=exact.length||requestedCount||(!opened?1:0);
+ if(fixedCount){
+  const targets=exact.length?exact.map(row=>row.width):Array(fixedCount).fill(total/fixedCount);
+  const ranges=partitions(shares,fixedCount,targets,2400);
   if(!ranges)throw Error('Для указанного числа корпусов нужны границы между секциями. Уточните разбиение или добавьте фото наполнения целиком.');
   return [make(ranges,exact)];
  }
@@ -76,15 +77,32 @@ function wardrobeParts(photo,total,exact,source){
  throw Error('Укажите границы корпусов или их ширины. Видимые секции нельзя сохранить в пределах доступных размеров.');
 }
 
-export function photoFurniturePlans(photo,requested={},explicit=[],interior=false){
- const visible=photo.cabinets?.length?photo.cabinets:[photo];
+export function photoFurniturePlans(photo,requested={},explicit=[],interior=false,{cabinetCount=null,basis='carcass'}={}){
+ const declared=photo.cabinets??[];
+ const count=cabinetCount??(explicit.length||null);
+ if(cabinetCount&&explicit.length&&cabinetCount!==explicit.length)
+  throw Error('Количество корпусов должно совпадать с числом строк с размерами.');
+ const wardrobeSet=photo.product==='wardrobe'&&declared.length&&declared.every(piece=>piece.product==='wardrobe');
+ const merge=wardrobeSet&&(count&&count!==declared.length||!interior&&declared.some(piece=>piece.separate_carcass!==true));
+ const combined=merge?{...photo,
+  door_count:photo.door_count??(declared.every(piece=>piece.door_count!=null)?sum(declared.map(piece=>piece.door_count)):null),
+  sections:photo.sections?.length?photo.sections:declared.flatMap(piece=>piece.sections??[]),
+  wardrobe_layout:photo.wardrobe_layout??(declared.every(piece=>piece.wardrobe_layout)?{
+   aspect:photo.aspect??sum(declared.map(piece=>piece.wardrobe_layout.aspect)),
+   sections:declared.flatMap(piece=>piece.wardrobe_layout.sections),
+   review:declared.flatMap(piece=>piece.wardrobe_layout.review)
+  }:null)
+ }:photo;
+ const visible=declared.length&&!merge?declared:[combined];
  if(visible.some(piece=>!widths[piece.product]))throw Error('Уточните тип мебели или загрузите снимок, где виден весь комплект.');
  if(visible.length>1&&explicit.length&&explicit.length!==visible.length)
   throw Error('На фото найдено корпусов: '+visible.length+'. Укажите по размеру для каждого или измените выбранное изделие.');
+ if(visible.length>1&&count&&count!==visible.length)
+  throw Error('На фото распознано изделий '+visible.length+'. Уточните тип мебели или количество корпусов.');
  const tallest=Math.max(...visible.map(piece=>heights[piece.product]));
  const dimensioned=visible.map(piece=>{
   const measured=visible.length===1||heights[piece.product]===tallest?requested.height:null;
-  const height=measured??heights[piece.product];
+  const height=measured??heights[piece.product]+(basis==='finished'&&piece.desk_hutch?220:0);
   const ratio=piece.wardrobe_layout?.aspect??piece.aspect;
   const doubleDesk=piece.product==='desk'&&piece.desk_layout==='both';
   const fallback=Math.max(doubleDesk?1600:widths[piece.product],(piece.door_count??0)*440,(piece.sections?.length??0)*300);
@@ -100,9 +118,10 @@ export function photoFurniturePlans(photo,requested={},explicit=[],interior=fals
    ...(requested.depth==null?{}:{depth:requested.depth})};
   const own=visible.length===1?explicit:explicit.slice(i,i+1);
   let models;
-  if(piece.product==='wardrobe')models=wardrobeParts(piece,width,own,dimensions);
+  const ownCount=visible.length===1?count:1;
+  if(piece.product==='wardrobe')models=wardrobeParts(piece,width,own,dimensions,ownCount);
   else{
-   if(own.length>1)throw Error('Укажите размеры каждого самостоятельного корпуса. Это изделие распознано как единое.');
+   if(ownCount>1)throw Error('Выберите один корпус для этого изделия или загрузите снимок всего комплекта.');
    if(piece.sections?.length>4)throw Error('В одном корпусе поддерживается до четырёх секций. Уточните границы изделий.');
    models=[[{...piece,dimensions:{...dimensions,width,...own[0]}}]];
   }

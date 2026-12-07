@@ -20,6 +20,9 @@ from .security import error, identity, verified
 from .storage import VolumeStore
 
 
+DeliveryStatus = Literal['pending', 'building', 'queued', 'sending', 'sent', 'failed', 'uncertain', 'returned']
+
+
 def archive_access(conn, request):
     user = identity(conn, request)
     if user['roles'] != {'admin'}:
@@ -88,7 +91,11 @@ def router(settings):
                 request.headers.get('idempotency-key'), request.headers.get('if-match'), constructor_only=True)
 
     @api.get('/admin/constructor-orders')
-    def archive(request: Request, before: str = Query('', max_length=80), kind: Literal['constructor','commercial_cut']='constructor'):
+    def archive(request: Request, before: str = Query('', max_length=80),
+                kind: Literal['constructor','commercial_cut']='constructor',
+                q: str = Query('', max_length=200), status: DeliveryStatus | None = None):
+        term = q.strip()
+        number = term.lstrip('№# ').strip() or term
         with transaction(settings) as conn:
             archive_access(conn, request)
             rows = conn.execute('''SELECT h.order_id, h.project_name, h.project_version, h.sender_id, h.kind,
@@ -98,9 +105,13 @@ def router(settings):
                 FROM mf_constructor_order_handoffs h JOIN mf_orders o USING(order_id)
                 LEFT JOIN mf_files f ON f.file_id=h.file_id AND f.status='ready'
                 WHERE h.submitted_at IS NOT NULL AND h.kind=%s
+                    AND (%s::text IS NULL OR h.status=%s)
+                    AND (strpos(lower(h.project_name), lower(%s))>0
+                        OR strpos(lower(coalesce(o.display_number,'')), lower(%s))>0
+                        OR strpos(lower(h.order_id::text), lower(%s))>0)
                     AND (%s::timestamptz IS NULL OR (h.submitted_at, h.order_id)<(%s,%s))
                 ORDER BY h.submitted_at DESC, h.order_id DESC LIMIT 101''',
-                (kind,*archive_cursor(conn, before, kind))).fetchall()
+                (kind,status,status,term,number,number,*archive_cursor(conn, before, kind))).fetchall()
             return {'items': rows[:100], 'next': rows[99]['order_id'] if len(rows) > 100 else None,
                     'telegram_configured': configured_destination() is not None}
 
