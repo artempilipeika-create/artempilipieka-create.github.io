@@ -79,6 +79,7 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     export=api.get(f'/api/v2/admin/constructor-orders/{order_id}/file').json()
     delivery=export['assembly_delivery']
     assert delivery['order']==order_id
+    assert dispatch_one(settings,destination=DESTINATION,transport=lambda *args,**kwargs:('sent',46))
     login(api,email)
     before=api.get(album)
     assert before.status_code==200 and before.content.startswith(b'%PDF')
