@@ -61,7 +61,7 @@ def router(settings,policy):
         with transaction(settings) as c:
             u=identity(c,request);return cs.order_view(c,u,cs.own(c,u,order_id),True)
     @api.get('/account/orders/{order_id}/assembly.pdf')
-    @api.get('/account/orders/{order_id}/gola-templates.pdf')
+    @api.api_route('/account/orders/{order_id}/gola-templates.pdf',methods=['GET','HEAD'])
     def order_assembly(order_id:str,request:Request):
         from .assembly_documents import order_snapshot,response
         from .constructor_access import can_export_assembly

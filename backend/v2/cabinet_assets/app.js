@@ -68,14 +68,12 @@ async function list(after='',append=false){const data=await api('/account/orders
 function table(headers,rows){const t=node('table'),head=node('tr');headers.forEach(x=>head.append(node('th',x)));const thead=node('thead');thead.append(head);t.append(thead);const body=node('tbody');rows.forEach(row=>{const tr=node('tr');row.forEach(x=>tr.append(node('td',value(x))));body.append(tr);});t.append(body);head.querySelectorAll('th').forEach(th=>th.scope='col');const wrap=node('div',undefined,'table-wrap');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Таблица — горизонтальная прокрутка');wrap.append(t);return wrap;}
 async function pdf(id){const doc=await api('/calculations/'+id+'/documents/preliminary','POST',{});const a=node('a');a.href='/api/v2/documents/'+doc.file_id;a.download='';document.body.append(a);a.click();a.remove();}
 async function orderGolaTemplates(id){
- const result=await fetch('/api/v2/account/orders/'+encodeURIComponent(id)+'/gola-templates.pdf',{credentials:'same-origin',cache:'no-store'});
- if(!result.ok){
-  const code=(await result.json().catch(()=>({})))?.detail?.code;
-  throw Error(result.status===403?'Доступ к схемам выдаёт администратор.':code||'Не удалось скачать шаблоны GOLA.');
- }
- const href=URL.createObjectURL(await result.blob()),a=node('a');
- a.href=href;a.download='Шаблоны GOLA A4.pdf';document.body.append(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(href),30000);
+ const href='/api/v2/account/orders/'+encodeURIComponent(id)+'/gola-templates.pdf';
+ const check=await fetch(href,{method:'HEAD',credentials:'same-origin',cache:'no-store'});
+ if(check.status===403)throw Error('Доступ к схемам выдаёт администратор.');
+ if(check.status===422)throw Error('Для этого заказа нет готовых шаблонов GOLA. Проверьте вырезы и размеры проекта.');
+ if(!check.ok)throw Error('Не удалось скачать шаблоны GOLA.');
+ const a=node('a');a.href=href;a.download='';document.body.append(a);a.click();a.remove();
 }
 async function detail(id){const o=await api('/account/orders/'+id),timeline=await api('/account/orders/'+id+'/timeline');content.replaceChildren(node('p',o.number,'eyebrow'),node('h1',o.name),node('p',[o.preparation_label,o.status_label,'Редакция '+(o.revision_number||'ещё не создана')].join(' · '),'meta'));if(o.problem_message)content.append(node('p',o.problem_message,'notice'));
  const draft=o.workflow_status==='draft'||o.status==='draft',actions=node('div',undefined,'actions');

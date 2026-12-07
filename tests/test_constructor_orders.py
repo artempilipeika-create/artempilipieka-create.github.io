@@ -77,6 +77,7 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     templates=f'/api/v2/account/orders/{order_id}/gola-templates.pdf'
     assert api.get(album).status_code==403
     assert api.get(templates).status_code==403
+    assert api.head(templates).status_code==403
     assert dispatch_one(settings,site_origin='https://www.martinforest.by')
     login(api,admin_user['email'])
     access=f'/api/v2/admin/customers/{sender}/access'
@@ -92,6 +93,8 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     full_size=api.get(templates)
     assert full_size.status_code==200 and full_size.content.startswith(b'%PDF')
     assert 'Martin_Forest_GOLA_A4.pdf' in full_size.headers['content-disposition']
+    available=api.head(templates)
+    assert available.status_code==200 and not available.content
     upload=f'/api/v2/assembly-native/{order_id}'
     report={'schema':1,'panels':[{'mark':'M1-01','module':'M1','name':'Дно','material':'ЛДСП',
            'size':[489,510,18],'holes':[{'x':9,'y':50,'z':0,'dx':0,'dy':0,'dz':1,'diameter':8,'depth':18}]}]}
