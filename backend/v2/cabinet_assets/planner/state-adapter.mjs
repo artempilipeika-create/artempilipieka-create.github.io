@@ -94,6 +94,7 @@ export class StateAdapter{
     if(kitchen&&(![80,100,150].includes(kitchen.legHeightMm)||!Number.isInteger(kitchen.rearServiceGapMm*2)||(it.rearServiceGapMm!=null&&it.rearServiceGapMm!==kitchen.rearServiceGapMm)||
       !Number.isInteger(kitchen.countertopDepthMm)||kitchen.countertopDepthMm<300||kitchen.countertopDepthMm>1200||
       !Number.isInteger(kitchen.countertopStockLengthMm)||kitchen.countertopStockLengthMm<100||kitchen.countertopStockLengthMm>12000||
+      kitchen.countertopStockLengthMm!==4100&&!kitchen.countertopMaterialId||
       !Number.isInteger(kitchen.countertopThicknessMm)||kitchen.countertopThicknessMm<12||kitchen.countertopThicknessMm>100))return 'Проверьте ножки, задний зазор и размеры столешницы';
     if(it.kitchenBackMount||it.kitchenFilling?.backMount){
       if(it.kitchenBackMount&&!sourceHasBack(it))return 'У этого корпуса нет задней стенки под ХДФ.';

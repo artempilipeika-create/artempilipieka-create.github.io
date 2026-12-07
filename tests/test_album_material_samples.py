@@ -103,13 +103,14 @@ def test_album_route_uses_saved_catalogue_visuals_and_never_requests_a_photo(mon
                 self.found = None
                 return self
             if 'mf_catalogue_items' in sql:
-                assert params == (release, mid)
-                self.found = {'snapshot': material}
+                assert params == (release, [mid])
+                self.found = [{'item_id': mid, 'snapshot': material}]
             else:
                 assert 'owner_user_id' in sql and params == (pid, 'owner')
                 self.found = row
             return self
         def fetchone(self): return self.found
+        def __iter__(self): return iter(self.found)
     @contextmanager
     def transaction(_): yield Connection()
     monkeypatch.setattr(api, 'transaction', transaction)

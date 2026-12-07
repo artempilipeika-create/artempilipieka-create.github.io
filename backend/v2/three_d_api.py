@@ -475,6 +475,8 @@ class FurnitureItem(StrictModel):
             if self.worktop_thickness is not None and self.worktop_thickness!=self.countertopThicknessMm:
                 raise ValueError('Countertop thickness aliases must agree')
             self.worktop_thickness=self.countertopThicknessMm
+        if self.countertopStockLengthMm not in (None,4100) and self.countertopMaterialId is None:
+            raise ValueError('Choose a catalogue worktop to change the stock length')
         # Additive JSON fields; no database migration or mass rewrite of projects.
         base=0 if self.base=='wall' else self.base_height if self.base_height is not None else 80 if self.base=='plinth' else 60
         if self.base=='wall' and self.base_height not in (None,0):
@@ -1142,9 +1144,10 @@ def router(settings):
             materials[WORKTOP_ID]=WORKTOP_LABEL
             if visuals is not None:visuals[WORKTOP_ID]=visual_metadata(WORKTOP)
             ids.remove(WORKTOP_ID)
-        for ident,(m,_) in catalogue.material_snapshots(conn,release,[UUID(i) for i in ids],include_archived=True).items():
-            materials[ident]=' · '.join(str(x) for x in (m.get('manufacturer'),m.get('article'),m.get('name')) if x)
-            if visuals is not None:visuals[ident]=visual_metadata(m)
+        if release:
+            for ident,(m,_) in catalogue.material_snapshots(conn,release,[UUID(i) for i in ids],include_archived=True).items():
+                materials[ident]=' · '.join(str(x) for x in (m.get('manufacturer'),m.get('article'),m.get('name')) if x)
+                if visuals is not None:visuals[ident]=visual_metadata(m)
         return materials
 
     @api.get('/3d-projects/{project_id}/detalization.xlsx')

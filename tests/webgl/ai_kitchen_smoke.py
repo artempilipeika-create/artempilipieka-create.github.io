@@ -153,12 +153,22 @@ def scenario(page, projects, pid):
     installed_handle('preview','questionnaire-preview:door-left','89080',0)
     tab('materials')
     form.get_by_role('button',name='Закрыть двери').click()
-    wait_for_state(page, '()=>MF_PLANNER.aiKitchen.preview.motion.door < 0.01')
+    wait_for_state(page, '()=>MF_PLANNER.aiKitchen.preview.motion.door === 0')
+    form.locator('.wardrobe-live canvas').scroll_into_view_if_needed()
     part_point=page.evaluate("""()=>{const v=MF_PLANNER.aiKitchen.preview,r=v.canvas.getBoundingClientRect();
-      const point=v.camera.position.clone().set(0,0.30,0.015);
-      const g=v.entries.get('questionnaire-preview:door-left').group;
-      point.applyMatrix4(g.matrixWorld).project(v.camera);
-      return [r.left+(1+point.x)*r.width/2,r.top+(1-point.y)*r.height/2];}""")
+      const id='questionnaire-preview:door-left',g=v.entries.get(id).group;
+      const point=v.camera.position.clone();
+      for(const y of [0.30,0.42,0.18])for(const x of [0,-.06,.06]){
+        g.localToWorld(point.set(x,y,.015)).project(v.camera);
+        const px=r.left+(1+point.x)*r.width/2,py=r.top+(1-point.y)*r.height/2;
+        if(document.elementFromPoint(px,py)!==v.canvas)continue;
+        v.ray.setFromCamera(point,v.camera);
+        const hit=v.ray.intersectObject(v.model,true).find(h=>h.object.visible&&h.object.isMesh);
+        if(hit?.object.userData.itemId===id)return [px,py];
+      }
+      return null;
+    }""")
+    assert part_point, 'The closed left door must have a clickable surface'
     page.mouse.click(*part_point)
     expect(form.locator('[name=part]')).to_have_value('door-left')
     wait_for_state(page, '()=>MF_PLANNER.aiKitchen.preview.outline.visible')

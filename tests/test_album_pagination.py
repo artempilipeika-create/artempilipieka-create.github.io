@@ -88,12 +88,13 @@ def test_material_overflow_preflight_and_pdf_succeed_without_a_paid_request(monk
                 return self
             if 'mf_catalogue_items' in sql:
                 assert params[0]==release
-                self.found={'snapshot':records[params[1]]}
+                self.found=[{'item_id':ident,'snapshot':records[ident]} for ident in params[1]]
             else:
                 assert 'owner_user_id' in sql and params==(pid,'owner')
                 self.found=row
             return self
         def fetchone(self):return self.found
+        def __iter__(self):return iter(self.found)
     @contextmanager
     def transaction(_):yield Connection()
     monkeypatch.setattr(api,'transaction',transaction)

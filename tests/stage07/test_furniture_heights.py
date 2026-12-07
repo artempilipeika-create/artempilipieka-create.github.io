@@ -21,11 +21,11 @@ def test_no_worktop_on_upper_or_tall_cabinet():
         values=item(worktop_thickness=38);values['module_type']=kind
         with pytest.raises(ValidationError):FurnitureItem(**values)
 
-@pytest.mark.parametrize('leg',[80,100,150])
-def test_kitchen_parameters_roundtrip_without_body_stretch(leg):
+@pytest.mark.parametrize('leg,stock',[(80,4100),(100,3050),(150,4200)])
+def test_kitchen_parameters_roundtrip_without_body_stretch(leg,stock):
     from uuid import uuid4
     data=item(body_height=720,base_height=leg,worktop_thickness=38,legHeightMm=leg,rearServiceGapMm=50,
-              plinthMaterialId=uuid4(),countertopMaterialId=uuid4(),countertopDepthMm=600,countertopStockLengthMm=4100,countertopThicknessMm=38)
+              plinthMaterialId=uuid4(),countertopMaterialId=uuid4(),countertopDepthMm=600,countertopStockLengthMm=stock,countertopThicknessMm=38)
     data['height']=720+leg
     cabinet=FurnitureItem(**data)
     assert FurnitureItem.model_validate_json(cabinet.model_dump_json())==cabinet
