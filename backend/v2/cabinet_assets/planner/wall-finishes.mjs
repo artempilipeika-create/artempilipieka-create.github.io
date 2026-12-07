@@ -111,7 +111,7 @@ export function nativePanelItems(state,lookup=()=>null){
 }
 export function finishSchedule(state){
  const panels=resolvedPanels(state).map(p=>({...p,source:p.kind==='skinali'&&p.thickness===6?sources.find(s=>s.shape==='straight'):null,parts:panelSegments(p,state.room).map(s=>({name:s.name,width:s.length,height:s.height,thickness:s.thickness})),native_import:p.kind==='skinali'&&p.thickness!==8}));
- return {panels,lights:state.wallLights||[],note:'Скинали 6, 10 и 12 мм передаются в БАЗИС отдельными прямыми участками. ЛДСП, плитка и подсветка передаются в описании. Вырезы, стыки, крепление и электрику уточняет конструктор.'};
+ return {panels,lights:state.wallLights||[],note:'Скинали 6, 10 и 12 мм передаются в БАЗИС отдельными прямыми участками. ЛДСП, плитка и подсветка передаются в описании. Не включены в распил; вырезы, стыки, крепление и электрику уточняет конструктор.'};
 }
 export function finishText(s){
  if(!s.wallPanels?.length&&!s.wallLights?.length)return '';

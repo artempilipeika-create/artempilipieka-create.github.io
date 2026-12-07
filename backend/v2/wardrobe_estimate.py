@@ -224,7 +224,9 @@ def panel_costs(scene, book, lines):
                 if lines.breakdown:
                     candidates=kitchen.edge_options(board,edge_t,thickness,candidates)
                 match=max(candidates,key=lambda r:r['price'],default={})
-            tape='Кромка ПВХ '+str(match.get('width') or next(iter(widths),'—'))+' × '+str(edge_t)+' мм · '+label
+            tape=match.get('name') if 'bazis' in board and selected else None
+            if not tape:
+                tape='Кромка ПВХ '+str(match.get('width') or next(iter(widths),'—'))+' × '+str(edge_t)+' мм · '+label
             lines.add('materials','edge:'+material_key+':'+str(thickness)+':'+str(edge_t.normalize()),tape,edge_m,'м',
                       match.get('price'),record=match,article=match.get('article'))
             edge_key='edgeComplex' if min(width,length)<60 else 'edgeThick' if thickness>22 else 'edgeNormal'
