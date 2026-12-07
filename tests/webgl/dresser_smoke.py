@@ -587,7 +587,9 @@ def finished_photo_dimensions(page,projects,project_id):
     def analyze(route):
         body=route.request.post_data_json
         seen.append(body)
-        if 'interior' in body:
+        if body.get('requested_type')=='dresser':
+            plan={'product':'dresser','sections':[{'doors':0,'shelves':2},{'doors':0,'drawers':3}]}
+        elif 'interior' in body:
             plan={'product':'wardrobe','door_count':2,'sections':[],'wardrobe_layout':layout}
         else:
             plan={'product':'wardrobe','door_count':2,'sections':[],'cabinets':[
@@ -619,6 +621,17 @@ def finished_photo_dimensions(page,projects,project_id):
     expect(field(cards,'Количество створок')).to_have_value('3')
     assert field(cards,'Количество створок').locator('option[value="2"]').count()==0
     expect(button(photo,'Добавить в проект')).to_be_enabled()
+    field(cards,'Выбрать наполнение').select_option(label='Штанга и полка')
+    expect(field(cards,'Количество створок')).to_have_value('3')
+    cards.get_by_text('Состав и фурнитура',exact=True).click()
+    expect(cards.get_by_text('Наполнение · полок 2 · штанг 2 · шуфляд 0',exact=True)).to_be_visible()
+    expect(button(photo,'Добавить в проект')).to_be_enabled()
+    button(cards,'Настроить').click()
+    form=page.locator('#planner-assistant-dialog')
+    expect(form.get_by_role('heading',name='Шкаф по фото',exact=True)).to_be_visible()
+    expect(form.get_by_role('button',name='Штанга AKS 22109, секция 1',exact=True)).to_be_visible()
+    expect(form.get_by_role('button',name='Штанга AKS 22109, секция 2',exact=True)).to_be_visible()
+    button(form,'Закрыть').click()
     button(photo,'К фото и размерам').click()
     field(photo,'Количество корпусов').select_option('2')
     button(photo,'Пересобрать черновик').click()
@@ -648,7 +661,32 @@ def finished_photo_dimensions(page,projects,project_id):
     rows=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))['items']
     expect(page.locator('#status')).to_contain_text('Шкафов 1 · Позиций в файле '+str(len(rows)))
     assert all(row['cabinet_block']['id']==rows[0]['cabinet_block']['id'] for row in rows)
-    print('PASS finished dimensions, single cabinet from a double facade, verified hinge alternatives, summary and native block count',flush=True)
+
+    page.locator('#planner-photo-draft').click()
+    field(photo,'Тип изделия').select_option('dresser')
+    field(photo,'Наполнение').set_input_files(source)
+    for label,value in [('Ширина, мм','1100'),('Высота, мм','750'),('Глубина, мм','430')]:
+        field(photo,label).fill(value)
+    button(photo,'Создать черновик').click()
+    expect(form.get_by_text('Готовое изделие · 1100 × 750 × 430 мм',exact=True)).to_be_visible()
+    for article,height in [('112374',630),('88214',600),('86502',650)]:
+        button(form,'1. Корпус').click()
+        foot=form.locator(f'[data-foot="{article}"]')
+        if not foot.is_visible():
+            form.get_by_text('Накладные под цоколь',exact=True).click()
+        foot.click()
+        button(form,'5. Материалы').click()
+        button(form,'Проверить по размерам').click()
+        expect(form.get_by_text('Готовое изделие · 1100 × 750 × 430 мм',exact=True)).to_be_visible()
+        expect(form.get_by_text(f'Корпус · 1100 × {height} × 389 мм',exact=True)).to_be_visible()
+        expect(button(form,'Добавить в проект')).to_be_enabled()
+
+    button(form,'1. Корпус').click()
+    field(form,'Высота корпуса, мм').fill('640')
+    button(form,'5. Материалы').click()
+    button(form,'Проверить по размерам').click()
+    expect(form.get_by_text('Готовое изделие · 1100 × 740 × 430 мм',exact=True)).to_be_visible()
+    print('PASS finished photo dimensions after repeated foot changes, manual height, staggered rods, hinge alternatives and native block count',flush=True)
 
 
 if __name__=='__main__':

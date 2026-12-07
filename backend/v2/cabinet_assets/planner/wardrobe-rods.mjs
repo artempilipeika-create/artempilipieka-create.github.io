@@ -79,6 +79,19 @@ export function rodWarnings(rods,thickness){
  return [...warnings];
 }
 
+export function fitRodDepth(spec,rod,room,placed){
+ const {near,far}=rodLimits(room,rod.article,rod.anchor);
+ const center=rod.fromBack??room.usableDepth/2;
+ for(const shift of [0,8,-8,16,-16]){
+   const depth=shift?Math.round(center)+shift:center;
+   if(depth<near||depth>far)continue;
+   const candidate=shift?{...rod,fromBack:depth}:rod;
+   const [fitted]=planRods({...spec,rods:[candidate]});
+   if(!placed.some(other=>rodWarnings([other,fitted],spec.thickness).length))return {rod:candidate,fitted};
+ }
+ return null;
+}
+
 export function nativeRods(items){
  const byId=new Map(items.map(it=>[it.item_id,it])),out=[],groups=new Set();
  for(const item of items)if(item.assistant_carcass?.spec.rods?.length)groups.add(item.assistant_carcass.group_id);

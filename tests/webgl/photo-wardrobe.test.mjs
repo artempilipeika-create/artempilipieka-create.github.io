@@ -151,6 +151,18 @@ test('finished dresser height includes its feet and the summary lists the select
  assert(lines.some(line=>line.includes('шуфляд 2')&&line.includes('направляющие PRIME')&&line.includes('× 2 компл.')));
 });
 
+test('a wardrobe drafted from a facade staggers the rod holders on a shared divider',()=>{
+ const photo={product:'wardrobe',door_count:2,sections:[]};
+ const [[plan]]=photoFurniturePlans(photo,{width:1294,height:2200,depth:598},[],false,{basis:'finished'});
+ const {built}=preparePhotoModel(plan,'finished','rail',3);
+ assert.equal(built.doors.length,3);
+ assert.equal(built.rods.length,2);
+ assert.equal(built.rods[0].rhs,built.rods[1].lhs);
+ assert.equal(built.rods[0].y,built.rods[1].y);
+ assert.notEqual(built.rods[0].z,built.rods[1].z);
+ assert.deepEqual(built.rodIssues,[]);
+});
+
 test('recognizes independent TV and hallway pieces with heights and widths per cabinet',()=>{
  const photo={product:'hallway',cabinets:[
   {product:'wardrobe',share:400,door_count:2},{product:'bench',share:270},{product:'tv',share:330}

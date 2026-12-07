@@ -174,7 +174,7 @@ export class AssistantUI{
    this.deskPreviewSpec=null;
   }
   if(!this.isDresser&&!this.isDesk)prepareHeightFields(this.fields);
-  this.photoInitial=photo?{width:this.fields.width,height:this.fields.overallHeight??this.fields.height,depth:this.fields.depth}:null;
+  this.photoBodyDimensions=photo?{width:this.fields.width,height:this.fields.overallHeight??this.fields.height,depth:this.fields.depth}:null;
   this.dresserRoute=null;this.dresserAnswers=null;this.dresserPick=null;this.dresserClosed=true;this.dresserElevation=null;this.dresserFeet=null;
   this.sourceKeys=c?new Map(c.items.map(it=>[it.item_id.slice(c.metadata.group_id.length+1),it.item_id])):null;
   this.wardrobeRoute=null;this.wardrobeAnswers=null;this.readyPick=null;this.refreshReady=null;this.railSnapshot=null;this.railUpdates=new Map();this.railNotice.replaceChildren();this.railNotice.hidden=true;
@@ -914,13 +914,19 @@ export class AssistantUI{
   if(this.busy||(withAI&&(!this.available||this.remainingCount<=0)))return;
   if(this.photoPlan?.basis==='finished'){
    try{
+    const {width,height,depth,overallHeight}=this.fields;
+    const current={width,height:overallHeight??height,depth};
     const fixed=Object.fromEntries(measureAxes.filter(key=>this.photoPlan.dimensions?.[key]!=null&&
-     (key==='height'?this.fields.overallHeight??this.fields.height:this.fields[key])===this.photoInitial[key])
+     current[key]===this.photoBodyDimensions[key])
      .map(key=>[key,this.photoPlan.dimensions[key]]));
     const body=resizePhotoBody(this.fields,fixed,'finished');
     if(Object.keys(body).some(key=>body[key]!==this.fields[key])){
-     if(this.fields.overallHeight!=null&&body.height!=null)this.fields.overallHeight+=body.height-this.fields.height;
-     Object.assign(this.fields,body);this.render();
+     if(overallHeight!=null&&body.height!=null)this.fields.overallHeight=overallHeight+body.height-height;
+     Object.assign(this.fields,body);
+     // Keep the new automatic size as the baseline for detecting manual edits.
+     Object.assign(this.photoBodyDimensions,body);
+     if(body.height!=null)this.photoBodyDimensions.height=this.fields.overallHeight??body.height;
+     this.render();
     }
    }catch(error){this.output.textContent=error.message;return;}
   }

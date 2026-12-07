@@ -9,7 +9,7 @@ import {preparePhotoAssembly} from './photo-assembly.mjs';
 import {wardrobeDrawing} from './wardrobe-drawing.mjs';
 import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 import {nicheSlot} from './wardrobe-layout.mjs';
-import {newRod,rodRoom} from './wardrobe-rods.mjs';
+import {fitRodDepth,newRod,rodRoom} from './wardrobe-rods.mjs';
 import {photoWardrobeFields,photoWardrobeFront} from './photo-wardrobe.mjs';
 import {checkDrawerHandle,doorHardware,drawerFacades,handlePlacement} from './wardrobe-door-layout.mjs';
 import {newWardrobe,searchQuestionnaireMaterials,wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -83,6 +83,7 @@ function photoFields(fields,plan){
  Object.assign(fields,{width,...plan.dimensions,
    sections:sections.length,sectionShelves,clearLayout:true});
  photoWardrobeFront(fields,doors);
+ const placedRods=[];
  for(const [section,{drawers,drawer_kind,rail}] of sections.entries()){
   if(drawers){
    const kind=drawer_kind??(doors>0?'internal':'external');
@@ -97,7 +98,12 @@ function photoFields(fields,plan){
    const spec={...fields,shelves:Math.max(...fields.sectionShelves)};
    // Keep the draft editable even when an entered dimension needs correcting.
    let rod={id:crypto.randomUUID(),...cell,article:'22109',anchor:'top',offset:100};
-   try{rod=newRod(cell,rodRoom(spec,cell));}catch{/* The normal questionnaire will show the dimensional conflict. */}
+   try{
+    const room=rodRoom(spec,cell);
+    rod=newRod(cell,room);
+    const result=fitRodDepth(spec,rod,room,placedRods);
+    if(result){rod=result.rod;placedRods.push(result.fitted);}
+   }catch{/* The normal questionnaire will show the dimensional conflict. */}
    (fields.rods??=[]).push(rod);
   }
  }
@@ -163,7 +169,7 @@ function builtPhotoFields(fields,seed){
  };
  let built=buildCarcass(spec());
  if(seed&&seedPhotoHandles(fields,built))built=buildCarcass(spec());
- if(built.drawerIssues.length||built.rodIssues.length)throw Error([...built.drawerIssues,...built.rodIssues].join(' '));
+ if(built.drawerIssues.length)throw Error(built.drawerIssues.join(' '));
  return built;
 }
 
@@ -188,16 +194,17 @@ function frontOptions(plan){
 }
 
 function photoChoices(entry,basis){
- const choices=[],failures=[];
+ const choices=[],failures=new Map();
  for(const doors of frontOptions(entry.plan)){
   try{
    const model=preparePhotoModel({...entry.plan,dimensions:entry.sizes},basis,entry.option,doors);
    const doorCount=doors??model.built.doors.length;
    if(!choices.some(choice=>choice.doors===doorCount))choices.push({...model,doors:doorCount});
-  }catch(error){failures.push(error);}
+  }catch(error){failures.set(doors,error);}
  }
- if(!choices.length)throw failures[0]??Error('Проверьте габариты и число корпусов.');
- return choices;
+ if(!choices.length)throw failures.get(entry.doors)??failures.values().next().value??Error('Проверьте габариты и число корпусов.');
+ const ready=choices.filter(choice=>!choice.built.rodIssues.length);
+ return ready.length?ready:choices;
 }
 
 function copyReference(element){
@@ -258,14 +265,15 @@ function photoCards(ui,variants,options,reference,onBack,onDone){
   built??=builtPhotoFields(entry.fields,false);
   const measures=furnitureMeasures(built.spec,built.envelope);
   entry.sizes={...(options.basis==='finished'?measures.finished:measures.body)};
-  entry.spec=built.spec;entry.error='';
+  entry.spec=built.spec;entry.error=built.rodIssues.join(' ');
   art.innerHTML=wardrobeDrawing(built,entry.fields.desk?'body':'sections').svg;
   art.setAttribute('aria-label','Вид спереди. '+entry.name);
   detail.replaceChildren(...sizeLines(measures).map(line=>el('li',line)));
   filling.replaceChildren(...fillingSummary(built).map(line=>el('li',line)));
-  alert.textContent=entry.doors!=null&&entry.plan.door_count!=null&&entry.doors!==entry.plan.door_count?
+  const doorNote=entry.doors!=null&&entry.plan.door_count!=null&&entry.doors!==entry.plan.door_count?
    'Створок на фото '+entry.plan.door_count+'. Для заданной ширины подходит вариант · '+entry.doors+' створки.':
    entry.plan.groupingNote??'';
+  alert.textContent=entry.error||doorNote;
   edit.disabled=busy;
  }
  function render(){
@@ -341,7 +349,7 @@ function photoCards(ui,variants,options,reference,onBack,onDone){
   totals();
  }
  async function add(){
-  if(busy)return;
+  if(busy||list().some(entry=>entry.error))return;
   if(!ui.app.interaction.editable()){output.textContent='Сначала задайте размеры помещения. Черновики можно настроить в карточках.';return;}
   busy=true;section.querySelectorAll('button,input,select').forEach(control=>control.disabled=true);
   output.textContent='Проверяю детали, фурнитуру и место в помещении…';

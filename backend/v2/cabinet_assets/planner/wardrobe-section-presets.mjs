@@ -3,7 +3,7 @@ import {sectionContents} from './wardrobe-ready-layouts.mjs';
 import {cellGeometry,insertShelves,keysAfterInsertion,setClearHeight} from './wardrobe-cells.mjs';
 import {isFittedRod} from './wardrobe-fittings.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
-import {newRod,planRods,rodCatalogue,rodLimits,rodRoom,rodWarnings,sameRodCell} from './wardrobe-rods.mjs';
+import {fitRodDepth,newRod,planRods,rodCatalogue,rodRoom,sameRodCell} from './wardrobe-rods.mjs';
 
 const schemes=[
  {id:'long',name:'Длинная одежда',description:'Верхняя полка и штанга под ней'},
@@ -16,16 +16,9 @@ function rodsInCell(fields,cell){
 
 // Stagger only the new holders when rails meet on opposite faces of a divider.
 function addRod(fields,rod,room,placed){
- const limit=rodLimits(room,rod.article,rod.anchor),center=room.usableDepth/2;
- for(const shift of [0,8,-8,16,-16]){
-   const depth=shift?Math.round(center)+shift:center;
-   if(depth<limit.near||depth>limit.far)continue;
-   const candidate=shift?{...rod,fromBack:depth}:rod;
-   const [fitted]=planRods({...fields,rods:[candidate]});
-   if(placed.some(other=>rodWarnings([other,fitted],fields.thickness).length))continue;
-   fields.rods.push(candidate);placed.push(fitted);return;
- }
- throw Error('Держатели штанг пересекаются. Измените положение соседней штанги или выберите другую нишу.');
+ const result=fitRodDepth(fields,rod,room,placed);
+ if(!result)throw Error('Держатели штанг пересекаются. Измените положение соседней штанги или выберите другую нишу.');
+ fields.rods.push(result.rod);placed.push(result.fitted);
 }
 
 export function prepareSectionPreset(fields,cell,scheme,sourceKeys=null,replaceRods=false){
