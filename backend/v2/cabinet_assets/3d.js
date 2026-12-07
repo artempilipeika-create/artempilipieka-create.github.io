@@ -1827,23 +1827,29 @@ if($('download-cutlist'))$('download-cutlist').onclick=async()=>{
   }catch(e){status(e.message);}finally{button.disabled=false;}
 };
 $('share-project').onclick=()=>shareProject().catch(e=>status(e.message));
-if($('download-assembly'))$('download-assembly').onclick=async()=>{
-  const button=$('download-assembly');
+async function downloadWorkshopPdf(button,file,title){
   if(!state.items.length){status('Добавьте детали в проект.');return;}
   button.disabled=true;
   try{
     await saveProject();
-    const url='/api/v2/3d-projects/'+encodeURIComponent(project.project_id)+'/assembly.pdf?version='+project.version;
+    const url='/api/v2/3d-projects/'+encodeURIComponent(project.project_id)+'/'+file+'?version='+project.version;
     const result=await fetch(url,{credentials:'same-origin',cache:'no-store'});
     if(!result.ok){
       const code=(await result.json().catch(()=>({})))?.detail?.code;
-      throw Error(result.status===403?'Доступ к схемам присадки и сборки выдаёт администратор.':code||'Не удалось скачать сборочный альбом.');
+      throw Error(result.status===403?'Доступ к схемам присадки и сборки выдаёт администратор.':code||'Не удалось скачать PDF.');
     }
     const href=URL.createObjectURL(await result.blob()),link=document.createElement('a');
-    link.href=href;link.download='Сборка и присадка А3.pdf';document.body.append(link);link.click();link.remove();
+    link.href=href;link.download=title;document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(href),30000);
   }catch(error){status(error.message);}finally{button.disabled=false;}
-};
+}
+for(const [id,file,title] of [
+  ['download-assembly','assembly.pdf','Сборка и присадка А3.pdf'],
+  ['download-gola-templates','gola-templates.pdf','Шаблоны GOLA A4.pdf']
+]){
+  const button=$(id);
+  if(button)button.onclick=()=>downloadWorkshopPdf(button,file,title);
+}
 $('copy-share').onclick=()=>copyShare();
 $('download-hardware').onclick=()=>downloadHardwareReport().catch(e=>status(e.message));
 $('download-spec').onclick=()=>openKitchenAlbumFlow().catch(e=>status(e.message));

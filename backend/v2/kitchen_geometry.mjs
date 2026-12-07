@@ -5,6 +5,7 @@ import {panelSegments, resolvedPanels, resolvedFinishError, panelNames} from './
 import nativeBook from './estimate_data/kitchen_native.json' with {type:'json'};
 import {fixturePlans} from './cabinet_assets/planner/worktop-fixtures.mjs';
 import {boardProfileCuts, golaOutline, horizontalProfileCuts, gripShelfOutline} from './cabinet_assets/planner/wardrobe-door-hardware.mjs';
+import {blankWorkshop, pinnedWorkshop} from './workshop_panel_geometry.mjs';
 
 const round = value => Math.round(value * 1e5) / 1e5;
 function pathLength(points) {
@@ -73,7 +74,7 @@ function panelEdges(p, native) {
   }
   return [];
 }
-function summarizePanel(p,native,drawer,drawings=false) {
+function summarizePanel(p,native,drawer,drawings=false,profileSource=false) {
   const cuts=[];
   for(const cut of p.machining||[]){
     const length=cut.length_mm ?? (cut.trajectory?.length ? pathLength(cut.trajectory) : null);
@@ -97,6 +98,7 @@ function summarizePanel(p,native,drawer,drawings=false) {
     edges:panelEdges(p,native),cuts,...(drawings?{drawing:{
       key:p.key,axis:p.machining_axis,orientation:p.orientation,position:p.position,size:p.size,
       operations:p.panel_machining||[],nativeOperations:p.machining||[],contour:contour||[],
+      workshop:pinnedWorkshop(p,profileSource),
     }}:{})};
 }
 function moduleGeometry(it,lookup,drawings) {
@@ -106,9 +108,10 @@ function moduleGeometry(it,lookup,drawings) {
   if(!parts?.length)return null;
   const v=production.wall_special||production.modern;
   const verified=nativeBook[it.bazis_sha256]?.edges || {};
+  const profileSource=Boolean(production.gola||production.tall?.execution==='gola'||production.corner?.execution==='gola');
   const panels=parts.filter(p=>p.type==='panel' && p.optical_material!=='frame').map(p=>{
     const source=v?.panels?.find(s=>s.key===p.key);
-    const panel=summarizePanel({...p,moduleWidth:it.width},source,ownerDrawer(p,it.drawers),drawings);
+    const panel=summarizePanel({...p,moduleWidth:it.width},source,ownerDrawer(p,it.drawers),drawings,profileSource);
     const recorded=verified[p.key] ?? (p.role==='shelf' && /^shelf-[1-9]/.test(p.key)?verified['shelf-1']:null);
     if(recorded){
       const seen={length:0,width:0};
@@ -132,9 +135,13 @@ function moduleGeometry(it,lookup,drawings) {
 }
 function geometry(scene) {
   const {items,room}=scene, lookup=id=>scene.materialIdentities?.[id] || null;
-  const modules={}, extraPanels=[],operations=[],issues=[],legacyPanels={};
+  const modules={}, extraPanels=[],operations=[],issues=[],legacyPanels={},blankDrawings={};
   for (const it of items) {
     if(it.module_type==='blank') {
+      if(scene.includeDrawings){
+        try { blankDrawings[it.item_id]=blankWorkshop(it,items); }
+        catch(error) { issues.push(it.name+': '+error.message); }
+      }
       if(it.assistant_carcass?.spec.front && ['side','horizontal'].includes(it.blank_axis)){
         const side=it.blank_axis==='side',cuts=side?boardProfileCuts(it,items):horizontalProfileCuts(it,items);
         if(cuts.length){
@@ -169,6 +176,6 @@ function geometry(scene) {
     for(const [i,s] of panelSegments(p,room).entries())extraPanels.push({id:p.id+':'+i,name:panelNames[p.kind],role:p.kind,variant:p.material_id,
       length:s.length,width:s.height,thickness:p.thickness,edges:[],cuts:[]});
   }
-  return {modules,extraPanels,operations,issues,legacyPanels};
+  return {modules,extraPanels,operations,issues,legacyPanels,...(scene.includeDrawings?{blankDrawings}:{})};
 }
 process.stdout.write(JSON.stringify(geometry(JSON.parse(readFileSync(0,'utf8')))));

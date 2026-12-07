@@ -61,6 +61,7 @@ def router(settings,policy):
         with transaction(settings) as c:
             u=identity(c,request);return cs.order_view(c,u,cs.own(c,u,order_id),True)
     @api.get('/account/orders/{order_id}/assembly.pdf')
+    @api.get('/account/orders/{order_id}/gola-templates.pdf')
     def order_assembly(order_id:str,request:Request):
         from .assembly_documents import order_snapshot,response
         from .constructor_access import can_export_assembly
@@ -77,6 +78,7 @@ def router(settings,policy):
         labels={k:' · '.join(str(v) for v in (m.get('article'),m.get('name')) if v)
                 for k,m in (project['scene'].get('materialIdentities') or {}).items()}
         return response(project['project_name'],project['scene'],labels,version=project['project_version'],
+                        templates=request.url.path.endswith('/gola-templates.pdf'),
                         order=order['display_number'],native_report=drilling['report'] if drilling else None)
 
     @api.post('/assembly-native/{order_id}',status_code=204)
