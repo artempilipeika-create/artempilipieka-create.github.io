@@ -21,12 +21,15 @@ def test_project_cut_routes_lamination_to_two_18_mm_blanks_and_wide_edge(api, se
     from backend.v2.project_cut_details import build
 
     _, release = publish(api, master([
-        ['621 PO','ЛДСП 621 PO','кв.м','999',2800,2070,18,'PO','','M1','false',''],
-        ['E-22','Кромка 22','м',0,0,22,1,'621 PO','','M2','false',''],
-        ['E-42','Кромка 42','м',0,0,42,1.8,'621 PO','','M2','false',''],
+        ['QA-GLUE PO','ЛДСП QA-GLUE PO','кв.м','999',2800,2070,18,'PO','','M1','false',''],
+        ['QA-GLUE-22','Кромка 22','м',0,0,22,1,'QA-GLUE PO','','M2','false',''],
+        ['QA-GLUE-42','Кромка 42','м',0,0,42,1.8,'QA-GLUE PO','','M2','false',''],
     ]))
-    board = api.get('/api/v2/catalogue/materials',params={'release':release}).json()['items'][0]
-    for edge in api.get('/api/v2/catalogue/edges',params={'release':release}).json()['items']:
+    board = next(m for m in api.get('/api/v2/catalogue/materials',params={'release':release}).json()['items']
+                 if m['article']=='QA-GLUE PO')
+    edges = [e for e in api.get('/api/v2/catalogue/edges',params={'release':release}).json()['items']
+             if e['article'] in ('QA-GLUE-22','QA-GLUE-42')]
+    for edge in edges:
         post(api,'/catalogue/edge-mappings',{'variant_id':board['variant_id'],'edge_id':edge['edge_id'],
              'source':'Fixture','reason':'Confirmed match for the fixture'},status=201)
     solid = dict(panel(), body_variant_id=board['variant_id'], blank_edge_code='1000', blank_edge_thickness_mm=1)
@@ -39,7 +42,7 @@ def test_project_cut_routes_lamination_to_two_18_mm_blanks_and_wide_edge(api, se
         inputs = calculation_inputs(conn,context,{'commercial_cut':True,'details':details},release)
     assert not warnings
     assert [row['route'] for row in details]==['solid','glued_18_18']
-    assert [row['edges']['L1']['edge']['article'] for row in details]==['E-22','E-42']
+    assert [row['edges']['L1']['edge']['article'] for row in details]==['QA-GLUE-22','QA-GLUE-42']
     result = calculate(plain(inputs))
     recipe, = result['manufacturing_recipes']
     assert recipe['same_material'] and recipe['front_qty']==recipe['backing_qty']==1 and recipe['child_qty']==2
