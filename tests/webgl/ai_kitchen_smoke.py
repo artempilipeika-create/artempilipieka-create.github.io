@@ -190,7 +190,10 @@ def scenario(page, projects, pid):
     for model in MODELS[:3]:
         first=groups[model][0];s=first['assistant_carcass']['spec']
         bottom=next(i for i in groups[model] if i['item_id'].endswith(':bottom'))
-        assert s['height']+bottom['elevation_mm']==900
+        # The 900 mm preset used 100 mm feet. The 120 mm feet raise the unchanged body.
+        assert s['height']+bottom['elevation_mm']==920
+        if model=='base-swing':
+            assert (s['height'],bottom['elevation_mm'])==(800,120)
     assert next(i for i in groups['base-swing'] if i['item_id'].endswith(':left'))['body_variant_id']==custom
     assert not any(i['item_id'].endswith(':back') for i in groups['base-sink'])
     assert next(i for i in groups['base-sink'] if i['item_id'].endswith(':bottom'))['worktop_fixture']['finish']=='black'
