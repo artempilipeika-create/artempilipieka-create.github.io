@@ -46,6 +46,7 @@ const adminMfaMessages={
  ADMIN_MFA_INVALID:'Код недействителен или уже использован. Попробуйте новый.',
  ADMIN_MFA_SETUP_REQUIRED:'Подключите двухфакторный вход, чтобы открыть рабочий кабинет.',
  ADMIN_MFA_SETUP_EXPIRED:'QR-код устарел. Нажмите «Начать заново» и отсканируйте новый.',
+ ADMIN_MFA_SETUP_CODE_MISMATCH:'Код не совпал. Выберите запись с указанным именем и проверьте автоматическую дату и время на телефоне.',
  REAUTH_REQUIRED:'Проверьте текущий пароль.'
 };
 function showAdminMfa(){
@@ -72,17 +73,19 @@ function showAdminMfa(){
   });
  };
 }
-function confirmAdminMfa({secret,version}){
+function confirmAdminMfa({secret,version,authenticator_name='Martin Forest'}){
  const form=node('form',undefined,'panel'), picture=node('img'),code=node('input');
  picture.alt='QR-код для приложения-аутентификатора';
  picture.src='/api/v2/auth/admin-mfa/setup-qr?version='+encodeURIComponent(version);
  picture.width=220;picture.height=220;
- const manual=node('details');manual.append(node('summary','Ввести ключ вручную'),node('p','Martin Forest · код по времени'),node('code',secret));
+ const manual=node('details');
+ manual.append(node('summary','Ввести ключ вручную'),
+  node('p','Добавьте запись «'+authenticator_name+'» с типом «По времени».'),node('code',secret));
  const label=node('label','Шестизначный код из приложения');
  code.inputMode='numeric';code.autocomplete='one-time-code';code.pattern='[0-9]{6}';code.required=true;code.maxLength=6;
  label.append(code);
  const submit=node('button','Подключить двухфакторный вход');submit.type='submit';
- form.append(node('p','Добавьте аккаунт в приложении-аутентификаторе и отсканируйте QR-код. Он действителен 10 минут.'),
+ form.append(node('p','Отсканируйте QR-код в приложении-аутентификаторе. Затем выберите запись «'+authenticator_name+'». QR-код действителен 10 минут.'),
   picture,manual,label,submit,button('Начать заново',async()=>showAdminMfa(),true));
  content.replaceChildren(node('h1','Подключение аутентификатора'),form);
  form.onsubmit=event=>{

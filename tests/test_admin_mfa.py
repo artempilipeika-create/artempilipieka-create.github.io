@@ -1,5 +1,6 @@
 from dataclasses import replace
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
 import pyotp
@@ -14,6 +15,14 @@ from tests.stage03.test_api import PASSWORD, admin_user, api, settings
 def test_admin_enrollment_revokes_old_sessions_and_requires_a_fresh_factor(api, settings, admin_user, monkeypatch):
     now = SimpleNamespace(seconds=1_780_000_000)
     monkeypatch.setattr(admin_mfa, 'time', SimpleNamespace(time=lambda: now.seconds))
+    qr_uris = []
+    encoder = admin_mfa.segno.make_qr
+
+    def observe_qr(uri):
+        qr_uris.append(uri)
+        return encoder(uri)
+
+    monkeypatch.setattr(admin_mfa.segno, 'make_qr', observe_qr)
     policy = replace(api.app.state.policy, admin_mfa_required=True)
     app = create_app(settings, policy)
     origin = {'Origin':policy.origin}
@@ -42,9 +51,11 @@ def test_admin_enrollment_revokes_old_sessions_and_requires_a_fresh_factor(api, 
         assert retried.status_code == 200
         fresh_setup = retried.json()
         assert fresh_setup['version'] != first['version']
+        assert fresh_setup['authenticator_name'] != first['authenticator_name']
         assert owner.get(qr, params={'version':first['version']}).status_code == 409
         image = owner.get(qr, params={'version':fresh_setup['version']})
         assert image.content.startswith(b'\x89PNG') and image.content != first_image.content
+        assert parse_qs(urlsplit(qr_uris[-1]).query)['issuer'] == [fresh_setup['authenticator_name']]
         first_code = pyotp.TOTP(first['secret']).generate_otp(now.seconds//30)
         stale_confirmation = owner.post(confirm, json={'code':first_code,'version':first['version']})
         assert stale_confirmation.status_code == 409
@@ -56,7 +67,9 @@ def test_admin_enrollment_revokes_old_sessions_and_requires_a_fresh_factor(api, 
         assert other.get(qr).status_code == 401
         assert other.post(login, json=credentials).status_code == 200
         assert other.get(qr).status_code == 409
-        assert owner.post(confirm, json={'code':wrong}).status_code == 401
+        mismatch = owner.post(confirm, json={'code':wrong,'version':fresh_setup['version']})
+        assert mismatch.status_code == 401
+        assert mismatch.json()['detail']['code'] == 'ADMIN_MFA_SETUP_CODE_MISMATCH'
         activation = owner.post(confirm, json={'code':current,'version':fresh_setup['version']})
         assert activation.status_code == 200
         recovery = activation.json()['recovery_codes']

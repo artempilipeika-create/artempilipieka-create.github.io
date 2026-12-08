@@ -42,6 +42,10 @@ def available_factor(conn, user_id):
     return conn.execute('SELECT * FROM mf_admin_mfa WHERE user_id=%s', (user_id,)).fetchone()
 
 
+def authenticator_name(version):
+    return 'Martin Forest '+version[:6].upper()
+
+
 def otp_step(policy, sealed_secret, code, last_step=-1):
     if not re.fullmatch(r'[0-9]{6}', code):
         return None
@@ -74,9 +78,9 @@ def consume_code(conn, policy, factor, code):
     return None
 
 
-def invalid_code():
+def invalid_code(code='ADMIN_MFA_INVALID'):
     # Returning the error commits the attempt counter. HTTPException would roll it back.
-    return JSONResponse({'detail': {'code': 'ADMIN_MFA_INVALID'}}, status_code=401)
+    return JSONResponse({'detail': {'code': code}}, status_code=401)
 
 
 def audit(conn, settings, user, event, reason):
@@ -129,14 +133,17 @@ def router(settings, policy):
                 ON CONFLICT (user_id) DO UPDATE SET session_id=excluded.session_id,
                     sealed_secret=excluded.sealed_secret, expires_at=excluded.expires_at''',
                 (user['user_id'], user['session_id'], sealed))
-            return {'secret': secret, 'version': sha256(sealed).hexdigest()}
+            version = sha256(sealed).hexdigest()
+            return {'secret': secret, 'version': version, 'authenticator_name': authenticator_name(version)}
 
     @api.get('/setup-qr')
     def setup_qr(request: Request, version: str | None = Query(default=None, pattern=SETUP_VERSION_PATTERN)):
         with transaction(settings) as conn:
             user = enrollment_user(conn, request)
-            secret = cipher(policy).decrypt(pending(conn, user, version)).decode('ascii')
-        uri = pyotp.TOTP(secret).provisioning_uri(name=user['email'], issuer_name='Martin Forest')
+            sealed = pending(conn, user, version)
+            secret = cipher(policy).decrypt(sealed).decode('ascii')
+        issuer = authenticator_name(sha256(sealed).hexdigest())
+        uri = pyotp.TOTP(secret).provisioning_uri(name=user['email'], issuer_name=issuer)
         png = io.BytesIO()
         segno.make_qr(uri).save(png, kind='png', scale=5)
         return Response(png.getvalue(), media_type='image/png',
@@ -151,7 +158,7 @@ def router(settings, policy):
             rate_limit(conn, 'admin-mfa-confirm:'+str(user['user_id']), maximum=8, seconds=600)
             step = otp_step(policy, sealed, body.code)
             if step is None:
-                return invalid_code()
+                return invalid_code('ADMIN_MFA_SETUP_CODE_MISMATCH')
             codes = [secrets.token_hex(10).upper() for _ in range(8)]
             conn.execute('''INSERT INTO mf_admin_mfa(user_id,sealed_secret,last_step,recovery_hashes)
                 VALUES (%s,%s,%s,%s) ON CONFLICT (user_id) DO UPDATE SET sealed_secret=excluded.sealed_secret,
