@@ -1595,11 +1595,12 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(blankItems.some(it=>it.blank?.axis==='side'&&/:corner-strip-edge-face$/.test(it.blank_item_id)&&!Number.isInteger(it.blank.width)))payload.minimum_importer='9.9.57';
   if(blankItems.some(it=>it.metal_drawer_materials))payload.minimum_importer='9.9.58';
   if(blankItems.some(it=>it.blank?.spacer_cuts?.some(cut=>cut.length===3)))payload.minimum_importer='9.9.59';
-  const modules=new Map(),drawingItems=new Map();
+  const layout=globalThis.MF_FURNITURE_CORE.assemblyModuleLayout(state.items,
+    {byPosition:!documentOptions?.legacyModuleOrder});
+  const modules=new Map(layout.map(({id,name,width},index)=>[id,{number:index+1,name,width,count:0}]));
+  const drawingItems=new Map();
   for(const item of state.items){
     const carcass=item.assistant_carcass,id=carcass?.group_id||item.item_id;
-    if(!modules.has(id))modules.set(id,{number:modules.size+1,name:carcass?.name||item.name,
-      width:carcass?.spec?.width||item.width,count:0});
     const mod=modules.get(id);
     drawingItems.set(item.item_id,{number:mod.number,name:mod.name,width:mod.width,
       part:item.module_type==='blank'?++mod.count:null,item:item.item_id});

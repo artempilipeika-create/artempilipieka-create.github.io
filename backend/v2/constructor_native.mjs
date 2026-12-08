@@ -24,12 +24,12 @@ function constructorSection(name) {
 // project is passed as data. It is never concatenated into executable source.
 const exporter = new Script([
   constructorSection('catalogue'), constructorSection('template'), constructorSection('export'),
-  'exportBazisProject(lira, {name, exportedAt});',
+  'exportBazisProject(lira, {name, exportedAt, legacyModuleOrder});',
 ].join('\n'), {filename: 'constructor-native-export.js'});
 
 function fail(message) { throw new Error(message); }
 
-export async function nativeDocument({scene, name, exportedAt, materials, lightingQuotes = []}) {
+export async function nativeDocument({scene, name, exportedAt, materials, lightingQuotes = [], legacyModuleOrder = false}) {
   let nextQuote = 0;
   const lira = await nativeLiraProfiles(scene.items, async (path, method, {runs}) => {
     const quote = lightingQuotes[nextQuote++];
@@ -43,7 +43,7 @@ export async function nativeDocument({scene, name, exportedAt, materials, lighti
   const globals = Object.fromEntries(Object.entries(globalThis).filter(([key]) => key.startsWith('MF_')));
   const context = createContext({
     ...globals, state: scene, materials: new Map(Object.entries(materials)),
-    name, exportedAt, lira, structuredClone, status: fail, alert: fail,
+    name, exportedAt, lira, legacyModuleOrder, structuredClone, status: fail, alert: fail,
     // The exported document records models without a native source in skipped_non_bazis.
     confirm: () => true,
   }, {codeGeneration: {strings: false, wasm: false}});

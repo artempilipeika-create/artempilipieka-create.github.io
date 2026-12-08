@@ -1042,6 +1042,31 @@
     const a=r*Math.PI/180,c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a));
     return{x:x*c-z*s||0,z:x*s+z*c||0};
   }
+  function assemblyModuleLayout(items,{byPosition=true}={}){
+    const groups=new Map();
+    for(const item of items){
+      const carcass=item.assistant_carcass;
+      const id=carcass?.group_id||item.item_id;
+      if(groups.has(id))continue;
+      const position=carcass?.position||item;
+      const level=position.elevation_mm??elevation(item);
+      const model=carcass?.spec?.kitchenModel||'';
+      const angle=position.rotation||0;
+      const local=rotateXZ(position.x,position.z,-angle);
+      let tier='lower';
+      if(item.module_type==='wall_cabinet'||model.startsWith('wall-'))tier='upper';
+      else if(['tall_cabinet','wardrobe'].includes(item.module_type)||model.startsWith('tall-'))tier='tall';
+      else if(!model&&item.module_type==='blank'&&level>900)tier='upper';
+      groups.set(id,{id,tier,angle,left:local.x,depth:local.z,level,
+        name:carcass?.name||item.name,width:carcass?.spec?.width||item.width});
+    }
+    const layout=[...groups.values()];
+    if(byPosition)layout.sort((a,b)=>
+      Number(a.tier==='upper')-Number(b.tier==='upper')||
+      a.angle-b.angle||a.left-b.left||a.depth-b.depth||a.level-b.level||
+      (a.id<b.id?-1:1));
+    return layout;
+  }
   // The bottom carries worktop settings. The side panels locate the cabinet
   // even when the bottom is recessed for an underhand drawer pull.
   function assembledWorktopMember(item,items){
@@ -1303,5 +1328,5 @@
     }
     return [...parts,...grouped.values()];
   }
-  root.MF_FURNITURE_CORE=Object.freeze({KITCHEN_PARAMETERS,sourceHasBack,sourceOffsets,sourceFrontProjection,WORKSHOP_CORNER,handleCorner,cornerReveal,flushCorner,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,assembledWorktopMember,assemblyRearGap,sinkBoard,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,kitchenLegs,productionParts,legacyCutParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError});
+  root.MF_FURNITURE_CORE=Object.freeze({KITCHEN_PARAMETERS,sourceHasBack,sourceOffsets,sourceFrontProjection,WORKSHOP_CORNER,handleCorner,cornerReveal,flushCorner,DEFAULT_WORKTOP_ID,carriesWorktop,withDefaultWorktop,assembledWorktopMember,assemblyRearGap,sinkBoard,blankEdgeCode,shelfMounting,DEFAULT_MATERIALS,withDefaultMaterials,BASE_SOURCE_REVISION,refreshBaseSource,VITRINE,VITRINE_VARIANTS,VITRINE_FAMILY,APPLIANCE_TALL_FAMILY,APPLIANCE_TALL_VARIANTS,TALL_FAMILY,TALL_VARIANTS,TALL_GOLA_FAMILY,TALL_GOLA_VARIANTS,tallFamily,tallGolaProfiles,TALL_PRODUCTION,tallVariantInfo,tallVariant,tallDefaultId,tallUpperShelves,tallShelfAdjustment,tallDrawerKit,tallDrawerNote,FACADE_GAP_MM,MM_TO_WORLD,PILOT_PRODUCTION,WALL_PRODUCTION,SPECIAL_BASE_PRODUCTION,CORNER_PRODUCTION,PRODUCTION_MODELS,sourceProduction,DOOR_FAMILIES,doorFamilyById,doorFamily,doorVariant,CORNER_FAMILY,CORNER_VARIANTS,cornerVariantInfo,cornerVariant,cornerSpec,cornerReturnPlacement,dimensionError,DRAWER_SLIDE_RULE,KITCHEN_DEFAULTS,drawerSlideLengthMm,productionShelves,productionHardware,isKitchenModule,kitchenGroup,scopeMatches,isTallModule,cabinetFrontExtension,tallRearExtension,cabinetFrontDatum,tallWallPlacement,alignTallFront,alignTallTop,kitchenSettings,golaCountertop,alignKitchenChange,normalizeKitchen,kitchenRuns,kitchenLegs,productionParts,legacyCutParts,heights,rightAnchoredWidth,dimensionPatch,facadeCells,legacyFrontSpec,elevation,upperWorktopTop,mountedItems,syncUpperMounting,tier,rotateXZ,bounds,overlaps,roomObstacles,placementError,assemblyModuleLayout});
 })(globalThis);

@@ -3,6 +3,8 @@ from psycopg.types.json import Jsonb
 
 from .events import record_event
 
+ASSEMBLY_POSITION_ORDER = 'assembly_order_by_position'
+
 
 def capture_scene(conn, order_id, source, project, release):
     # Older generic modules can still be submitted through the legacy cut-list path.
@@ -66,11 +68,12 @@ def queue_cut_handoff(conn, settings, order, revision, calculation, actor):
 
 def queue_handoff(conn, settings, order_id, revision_id, actor, hardware_supply, hardware_note):
     row = conn.execute('''UPDATE mf_constructor_order_handoffs AS h SET status='pending',
-        hardware_supply=%s, hardware_note=%s,
+        hardware_supply=%s, hardware_note=%s, scene=h.scene || %s,
         revision_id=%s, sender_id=u.user_id, sender_email=u.email,
         sender_name=u.display_name, sender_company=u.company_name, submitted_at=now(), next_attempt_at=now()
         FROM mf_users AS u WHERE h.order_id=%s AND h.status='draft' AND u.user_id=%s
-        RETURNING h.order_id''', (hardware_supply, hardware_note, revision_id, order_id, actor)).fetchone()
+        RETURNING h.order_id''', (hardware_supply, hardware_note, Jsonb({ASSEMBLY_POSITION_ORDER: True}),
+                                 revision_id, order_id, actor)).fetchone()
     if row:
         record_event(conn, settings, actor=actor, action='constructor.order.queued', object_type='order',
                      object_id=order_id, reason='Frozen 3D order queued for private delivery')

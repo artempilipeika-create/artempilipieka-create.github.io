@@ -67,6 +67,7 @@ def router(settings,policy):
         from .assembly_documents import order_snapshot,response
         from . import production_drawing_pack
         from .constructor_access import can_export_assembly
+        from .constructor_orders import ASSEMBLY_POSITION_ORDER
         package=request.url.path.endswith('/drawing-package.zip')
         with transaction(settings) as c:
             u=identity(c,request)
@@ -82,15 +83,17 @@ def router(settings,policy):
                 release=c.execute('''SELECT catalogue_release_id FROM mf_order_revisions
                     WHERE order_id=%s AND revision_id=%s''',(order_id,order['active_revision_id'])).fetchone()
                 labels,stocks=production_drawing_pack.drawing_materials(c,project['scene'],release['catalogue_release_id'])
+        legacy_module_order = not project['scene'].get(ASSEMBLY_POSITION_ORDER)
         if package:
             return production_drawing_pack.response(project['project_name'],project['scene'],labels,stocks,
                 version=project['project_version'],order=order['display_number'],
-                native_report=drilling['report'] if drilling else None)
+                native_report=drilling['report'] if drilling else None,legacy_module_order=legacy_module_order)
         labels={k:' · '.join(str(v) for v in (m.get('article'),m.get('name')) if v)
                 for k,m in (project['scene'].get('materialIdentities') or {}).items()}
         return response(project['project_name'],project['scene'],labels,version=project['project_version'],
                         machining=request.url.path.endswith('/machining.pdf'),
-                        order=order['display_number'],native_report=drilling['report'] if drilling else None)
+                        order=order['display_number'],native_report=drilling['report'] if drilling else None,
+                        legacy_module_order=legacy_module_order)
 
     @api.post('/assembly-native/{order_id}',status_code=204)
     async def receive_drilling(order_id:UUID,request:Request):

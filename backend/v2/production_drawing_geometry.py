@@ -184,19 +184,6 @@ def part_solid(part, item, technical):
     return prism(part,kind,center,size,frame,plane,outline,drawer)
 
 
-def view_tier(items, level):
-    if not items:
-        return 'shared'
-    it=items[0]
-    model=((it.get('assistant_carcass') or {}).get('spec') or {}).get('kitchenModel') or ''
-    kind=it['module_type']
-    if kind=='wall_cabinet' or model.startswith('wall-'):
-        return 'upper'
-    if kind in ('tall_cabinet','wardrobe') or model.startswith('tall-'):
-        return 'tall'
-    return 'upper' if not model and level>900 and kind=='blank' else 'lower'
-
-
 def build_views(source):
     technical=source.geometry['technical']
     items={it['item_id']:it for it in source.scene['items']}
@@ -209,7 +196,7 @@ def build_views(source):
         if level is None:
             level=technical['levels'].get(member.get('item_id'),0)
         frame=Frame((loc.get('x',0),level,loc.get('z',0)),float(loc.get('rotation') or 0))
-        view=ModuleView(module,view_tier(module['items'],level),frame)
+        view=ModuleView(module,module.get('tier','shared'),frame)
         for it in module['items']:
             owners[it['item_id']]=view
         for part in module['parts']:

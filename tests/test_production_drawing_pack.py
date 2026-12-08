@@ -53,6 +53,35 @@ def test_unmachined_model_still_has_three_pdfs():
     assert 'Назначенные фигурные обработки · 0' in machining[0]
 
 
+def test_module_numbers_match_position_in_drawings_and_native_export():
+    left = {**gola_item(), 'name':'Левая тумба','countertopEnabled':False}
+    right = {**left, 'item_id':'right', 'name':'Правая тумба', 'x':-250}
+    upper = blank('upper','Верхняя панель',[])
+    upper.update(blank_axis='front',blank_thickness_mm=18,depth=18,height=730,x=-930,z=-1400,
+                 blank_length_mm=730,blank_width_mm=600,elevation_mm=1440,body_variant_id=None)
+    scene = {'items':[upper,right,left],'room':{'width':5000,'depth':4000,'height':2700}}
+    data = render('Сборка по рядам',scene,{})
+    plans, assembly, machining = documents(data)
+    assert all(mark in plans[0] for mark in ('M1','M2','M3'))
+    assert all(f'{mark} · {name}' in assembly[i] for i,(mark,name) in enumerate(
+        [('M1',left['name']),('M2',right['name']),('M3',upper['name'])],1))
+    assert any('M1-' in page and 'M2-' in page and 'R5' in page for page in machining)
+    with ZipFile(BytesIO(data)) as archive:
+        page = PdfReader(BytesIO(archive.read(FILES[1]))).pages[0]
+        marks = overview_marks(page)
+        assert marks['M1'][0] < marks['M2'][0] and marks['M3'][1] > marks['M1'][1]
+    legacy = prepare(scene,legacy_module_order=True)
+    assert [(m['mark'],m['items'][0]['item_id']) for m in legacy.modules] == [
+        ('M1','upper'),('M2','right'),('M3','pinned-gola')]
+    # Native export uses the same cabinet numbers without changing the order of native fragments.
+    for legacy_module_order, expected in ((False,[2,1]),(True,[1,2])):
+        payload = {'name':'Native checks','scene':{**scene,'items':[right,left]},'materials':{},
+                   'legacyModuleOrder':legacy_module_order}
+        exported = json.loads(subprocess.check_output(['node','backend/v2/constructor_native.mjs'],
+                                                       input=json.dumps(payload).encode(),cwd=ROOT))
+        assert [row['assembly_module']['number'] for row in exported['items'][:2]] == expected
+
+
 def overview_marks(page):
     """Read the vector tags over the illustration, above the module index."""
     marks = {}
@@ -158,8 +187,9 @@ console.log(JSON.stringify({items:[corner,returning,...plan.items,...fridge.item
 """
     scene = json.loads(subprocess.check_output(['node','--input-type=module','-e',js],cwd=ROOT))
     source = prepare(scene,production=True)
-    views,_ = build_views(source)
-    assert views[0].frame.angle != views[1].frame.angle
+    views,owners = build_views(source)
+    assert owners['corner'].frame.angle != owners['return'].frame.angle
+    assert owners['tall:bottom'].mark == 'M1' and owners['return'].mark == 'M4'
     worktops = [s for view in views for s in view.solids if s.kind=='counter']
     assert len(worktops)==2
     assert sum(len(s.part['drawing']['joints']) for s in worktops)>=1

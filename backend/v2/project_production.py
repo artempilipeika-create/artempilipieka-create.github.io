@@ -174,7 +174,9 @@ def register(api, settings, own):
             order_revisions.submit(conn,settings,user['user_id'],order_id,submission,str(body.request_id),
                                    prepared['optimistic_lock_version'],constructor_only=not cut)
             from psycopg.types.json import Jsonb
+            from .constructor_orders import ASSEMBLY_POSITION_ORDER
+            scene = {**project['scene'], ASSEMBLY_POSITION_ORDER: True}
             conn.execute('''INSERT INTO mf_assembly_order_snapshots
                 (order_id,revision_id,project_version,project_name,scene) VALUES (%s,%s,%s,%s,%s)''',
-                (order_id,prepared['revision_id'],body.version,project['name'],Jsonb(project['scene'])))
+                (order_id,prepared['revision_id'],body.version,project['name'],Jsonb(scene)))
             return save_receipt(conn,user,body,digest,{'order_id':order_id,'number':order['display_number']})

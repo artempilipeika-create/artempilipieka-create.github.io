@@ -1,5 +1,5 @@
 """Printable shop drawings for the saved version of a constructor project."""
-from collections import OrderedDict, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass
 import json
 import logging
@@ -77,15 +77,16 @@ def blank_panel(item, workshop):
     }
 
 
-def build_modules(scene, geometry):
-    modules = OrderedDict()
-    unavailable = []
+def build_modules(scene, geometry, *, legacy_module_order=False):
+    modules = {}
+    missing = defaultdict(list)
+    tiers = {entry['id']: entry['tier'] for entry in geometry['moduleLayout']}
     for item in scene.get('items', []):
         context = item.get('assistant_carcass') or {}
         group_id = context.get('group_id') or item['item_id']
         if group_id not in modules:
             module_name = context.get('name') or (item['name'].split(' · ')[0] if context else item['name'])
-            modules[group_id] = {'mark': f'M{len(modules)+1}', 'name': module_name,
+            modules[group_id] = {'name': module_name, 'tier': tiers[group_id],
                  'size': tuple((context.get('spec') or {}).get(k) or item[k] for k in ('width', 'height', 'depth')),
                  'parts': [], 'items': []}
         module = modules[group_id]
@@ -96,16 +97,21 @@ def build_modules(scene, geometry):
             native = geometry['modules'].get(item['item_id'])
             panels = native['panels'] if native else geometry.get('legacyPanels', {}).get(item['item_id'])
         if not panels:
-            unavailable.append(f'{module["mark"]} · {item["name"]}')
+            missing[group_id].append(item['name'])
             continue
         module['parts'].extend({**part,'source_item_id':item['item_id']} for part in panels)
     if geometry.get('extraPanels'):
-        modules[None] = {'mark': f'M{len(modules)+1}', 'name': 'Столешницы и дополнительные детали',
+        modules[None] = {'name': 'Столешницы и дополнительные детали', 'tier': 'shared',
                          'size': None, 'items': [], 'parts': geometry['extraPanels']}
-    for module in modules.values():
+    order = list(modules) if legacy_module_order else list(tiers) + ([None] if None in modules else [])
+    unavailable = []
+    for number, group_id in enumerate(order, 1):
+        module = modules[group_id]
+        module['mark'] = f'M{number}'
         module['parts'] = [{**part, 'mark': f'{module["mark"]}-{index:02d}'}
                            for index, part in enumerate(module['parts'], 1)]
-    return list(modules.values()), unavailable
+        unavailable.extend(f'{module["mark"]} · {name}' for name in missing[group_id])
+    return [modules[group_id] for group_id in order], unavailable
 
 
 def merge_native(modules, native_parts):
@@ -342,14 +348,14 @@ class DrawingSource:
     unavailable: list
 
 
-def prepare(scene, native_report=None, *, production=False):
+def prepare(scene, native_report=None, *, production=False, legacy_module_order=False):
     scene = with_default_worktops(scene)
     if not scene.get('items'):
         raise ValueError('Добавьте мебель в проект.')
     geometry = project_geometry(scene, include_legacy=True, include_drawings=True, include_production_views=production)
     if geometry['issues']:
         raise ValueError(geometry['issues'][0])
-    modules, unavailable = build_modules(scene, geometry)
+    modules, unavailable = build_modules(scene, geometry, legacy_module_order=legacy_module_order)
     native_parts = (native_report or {}).get('panels',[])
     if native_parts:
         merge_native(modules,native_parts)
@@ -359,9 +365,9 @@ def prepare(scene, native_report=None, *, production=False):
 
 
 def render(name, scene, materials, *, version=None, order=None, native_report=None, templates=False,
-           machining=False, prepared=None, allow_empty=False):
+           machining=False, prepared=None, allow_empty=False, legacy_module_order=False):
     fonts()
-    source = prepared or prepare(scene,native_report)
+    source = prepared or prepare(scene,native_report,legacy_module_order=legacy_module_order)
     modules, unavailable = source.modules,source.unavailable
     native_parts = (native_report or {}).get('panels',[])
     name = client_title(name)

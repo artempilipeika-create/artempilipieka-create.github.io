@@ -46,6 +46,7 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
             assert page.status_code == 200 and 'x-robots-tag' not in page.headers
             assert 'noindex' not in page.text and f'<link rel="canonical" href="{url}">' in page.text
         homepage = browser.get('/')
+        assert homepage.headers['strict-transport-security'] == 'max-age=31536000'
         assert '<title>Martin Forest (Мартин Форест) — распил и кромкооблицовка в Мозыре</title>' in homepage.text
         assert 'Мартин Форест в Мозыре</p>' in homepage.text
         assert '<meta property="og:site_name" content="Martin Forest">' in homepage.text
@@ -70,7 +71,11 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
                      '/verify-email', '/api/v2/auth/me', '/missing'):
             page = browser.get(path)
             assert 'noindex' in page.headers['x-robots-tag'], path
+            assert page.headers['strict-transport-security'] == 'max-age=31536000'
             assert 'google-site-verification' not in page.text
+        blocked = browser.post('/api/v2/auth/login', json={})
+        assert blocked.status_code == 403
+        assert blocked.headers['strict-transport-security'] == 'max-age=31536000'
         page = browser.get(preview + '/', headers={'X-Forwarded-Host': 'www.example.invalid'})
         assert 'noindex' in page.headers['x-robots-tag'] and 'noindex' in page.text
         assert 'google-site-verification' not in page.text

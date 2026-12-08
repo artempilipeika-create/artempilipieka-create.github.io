@@ -52,15 +52,12 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False)
     app = FastAPI(title='Martin Forest staging foundation', docs_url=None, redoc_url=None,
                   openapi_url=None, lifespan=lifespan)
 
-    @app.middleware('http')
-    async def staging_headers(request, call_next):
+    async def checked_request(request, call_next):
         if not enabled and request.url.path not in {'/health','/robots.txt'}:
-            return JSONResponse({'detail':{'code':'STAGING_API_DISABLED'}},status_code=404,
-                                headers={'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'})
+            return JSONResponse({'detail':{'code':'STAGING_API_DISABLED'}},status_code=404)
         agent_request=request.url.path.startswith('/api/v2/agent/')
         if agent_request and os.environ.get('MF_STAGING_AGENT_API','disabled')!='enabled':
-            return JSONResponse({'detail':{'code':'STAGING_AGENT_API_DISABLED'}},status_code=503,
-                                headers={'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'})
+            return JSONResponse({'detail':{'code':'STAGING_AGENT_API_DISABLED'}},status_code=503)
         if agent_request:
             if request.headers.get('cookie') or request.headers.get('origin'):
                 return JSONResponse({'detail':{'code':'AGENT_BROWSER_AUTH_DENIED'}},status_code=403)
@@ -75,18 +72,21 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False)
                 request._body=b''.join(chunks)
         if not agent_request and request.method in {'POST','PUT','PATCH','DELETE'} and request.url.path.startswith('/api/v2/'):
             if not policy.allows_origin(request.headers.get('origin')):
-                return JSONResponse({'detail':{'code':'ORIGIN_DENIED'}},status_code=403,
-                                    headers={'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'})
+                return JSONResponse({'detail':{'code':'ORIGIN_DENIED'}},status_code=403)
             if request.method != 'DELETE' and request.headers.get('content-type','').split(';')[0] != 'application/json':
                 return JSONResponse({'detail':{'code':'JSON_REQUIRED'}},status_code=415)
         if request.method=='POST' and request.url.path.startswith('/api/v2/orders/') and request.url.path.endswith('/attachments'):
             size=0; chunks=[]
             async for chunk in request.stream():
                 size+=len(chunk)
-                if size>14*1024*1024: return JSONResponse({'detail':{'code':'ATTACHMENT_SIZE_LIMIT'}},status_code=413,headers={'Cache-Control':'no-store'})
+                if size>14*1024*1024: return JSONResponse({'detail':{'code':'ATTACHMENT_SIZE_LIMIT'}},status_code=413)
                 chunks.append(chunk)
             request._body=b''.join(chunks)
-        response = await call_next(request)
+        return await call_next(request)
+
+    @app.middleware('http')
+    async def staging_headers(request, call_next):
+        response = await checked_request(request, call_next)
         if not (request.method in {'GET', 'HEAD'}
                 and presentation_ui.is_public_host(request, public_origin)
                 and (request.url.path in presentation_ui.PAGES
@@ -97,6 +97,11 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False)
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
         response.headers['X-Frame-Options'] = 'DENY'
+        # Railway terminates TLS before forwarding the request. Match the configured
+        # HTTPS hosts without trusting client-supplied forwarding headers.
+        if enabled and any(presentation_ui.is_public_host(request, origin)
+                           for origin in (policy.origin, policy.public_origin)):
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         return response
 
     @app.api_route('/robots.txt', methods=['GET', 'HEAD'], response_class=PlainTextResponse)

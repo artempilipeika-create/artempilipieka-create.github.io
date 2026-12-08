@@ -200,7 +200,9 @@ function geometry(scene) {
     }
   }
   const technical=scene.includeProductionViews?productionViews(items,room,fixtures):null;
-  return {modules,extraPanels,operations,issues,legacyPanels,...(scene.includeDrawings?{blankDrawings}:{}),
+  const moduleLayout=scene.includeDrawings?globalThis.MF_FURNITURE_CORE.assemblyModuleLayout(items)
+    .map(({id,tier})=>({id,tier})):null;
+  return {modules,extraPanels,operations,issues,legacyPanels,...(moduleLayout?{blankDrawings,moduleLayout}:{}),
     ...(technical?{technical}:{})};
 }
 

@@ -44,10 +44,12 @@ def drawing_materials(conn, scene, release):
     return labels, stocks
 
 
-def render(name, scene, materials, stocks=None, *, version=None, order=None, native_report=None):
+def render(name, scene, materials, stocks=None, *, version=None, order=None, native_report=None,
+           legacy_module_order=False):
     fonts()
     stocks = {WORKTOP_ID: WORKTOP, **(stocks or {})}
-    source = assembly_documents.prepare(scene, native_report, production=True)
+    source = assembly_documents.prepare(scene, native_report, production=True,
+                                        legacy_module_order=legacy_module_order)
     views, owners = build_views(source)
     if not any(v.solids or v.fixtures for v in views):
         raise ValueError('Сохраните геометрию модулей перед скачиванием чертежей.')

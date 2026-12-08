@@ -5,6 +5,7 @@ import logging
 from uuid import uuid4
 
 from .constructor_document import document_name, materials_for_scene, render_document
+from .constructor_orders import ASSEMBLY_POSITION_ORDER
 from .constructor_telegram import caption, configured_destination, cutting_keyboard, send_document
 from .db import transaction
 from .files import read_verified, save_private_file
@@ -60,7 +61,7 @@ def build_file(settings, row, site_origin=''):
             mime='application/xml'
         else:
             materials = materials_for_scene(conn, row['scene'], row['catalogue_release_id'])
-            data = render_document(row, materials)
+            data = render_document(row, materials, legacy_module_order=not row['scene'].get(ASSEMBLY_POSITION_ORDER))
             if site_origin == 'https://www.martinforest.by':
                 from .assembly_drilling import attach_delivery
                 data, upload_digest = attach_delivery(data, row['order_id'])

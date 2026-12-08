@@ -56,7 +56,7 @@ def lighting_for_scene(scene):
     return [lighting_quote(runs) for runs in groups.values()]
 
 
-def render_document(row, materials):
+def render_document(row, materials, *, legacy_module_order=False):
     node = which('node')
     if not node:
         raise ValueError('CONSTRUCTOR_EXPORT_FAILED')
@@ -64,6 +64,7 @@ def render_document(row, materials):
         'name': row['project_name'], 'scene': row['scene'], 'materials': materials,
         'exportedAt': row['submitted_at'].isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
         'lightingQuotes': lighting_for_scene(row['scene']),
+        'legacyModuleOrder': legacy_module_order,
     }
     run = subprocess.run([node, str(ROOT / 'constructor_native.mjs')],
                          input=json.dumps(payload, ensure_ascii=False, default=str).encode(),
