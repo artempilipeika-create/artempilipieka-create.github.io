@@ -9,6 +9,7 @@ import {surroundLayout} from './wardrobe-surround.mjs';
 import {KITCHEN_PARAMETERS,dimensionPatch,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs';
 import {rowWalls,wallLength} from './wardrobe-row.mjs';
+import {addRowTrim} from './kitchen-trims.mjs';
 
 export function kitchenRowSpace(items,room,wall,tier,left=0,right=0){
  const rotation=rowWalls[wall],span=wallLength(room,wall),cross=rotation%180?room.width:room.depth;
@@ -114,7 +115,7 @@ export class KitchenRowUI{
      const band=node('div');band.className='kitchen-layout-band';band.setAttribute('aria-label',index?'Нижний ряд':'Верхний ряд');
      units.forEach((unit,i)=>{const slot=node('span',unit?unit.label+' '+unit.width:plan.lower[i].hob?'Вытяжка':'Пенал');slot.style.flexGrow=plan.lower[i].width;slot.classList.toggle('empty',!unit);band.append(slot);});card.append(band);
     }
-    card.append(node('small','Под доборы слева и справа · '+plan.left+' и '+plan.right+' мм'));
+    card.append(node('small','Доборы слева и справа · '+plan.left+' и '+plan.right+' мм'));
     const choose=node('button','Поставить эту кухню');choose.type='button';choose.onclick=()=>{try{
      const current=kitchenRowSpace(a.items,a.room,this.wall,'base');const ok=this.kitchen.change('Готовая расстановка кухни',()=>applyKitchenLayout(a,current,plan));
      if(ok){this.dialog.close();this.app.sync();this.app.scene.fit('all');a.status('Кухня установлена. Нажмите на шкаф, чтобы открыть его параметры.');}
@@ -156,20 +157,23 @@ export class KitchenRowUI{
  }
  add(){
   if(!this.form.reportValidity()||this.submit.disabled)return;
-  const a=this.app.adapter,row=this.state(),width=this.width.valueAsNumber,center=this.center(row);
+  const a=this.app.adapter,row=this.state(),width=this.width.valueAsNumber,center=this.center(row),start=center==null?row.start:center-width/2;
   try{const done=this.kitchen.change('Добавить модуль в кухонный ряд',()=>{
+   let id;
    if(this.model.startsWith('bazis.')){
     const draft=dimensionPatch(defaultLowerGola(a.createDraft({bazis:this.model}),a.bridge.catalogue.bazisModules),{width},a.room);
     const position=nextKitchenPosition(row,draft.width,draft.depth,kitchenSettings(draft)?.rearServiceGapMm??0,draft.elevation_mm??0,center);
     if(draft.module_type==='wall_cabinet')delete position.elevation_mm;
-    const it={...draft,...position},error=a.validate(it);if(error)throw Error(error);a.insert(it);
+    const it={...draft,...position},error=a.validate(it);if(error)throw Error(error);a.insert(it);id=it.item_id;
    }else{
     const fields=standardFields(a,this.model);fields.width=width;if(this.model==='base-basket'&&width===800)fields.basketArticle='114063';if(width>600&&!this.model.endsWith('-corner'))fields.swing='pair';
     const spec=kitchenSpec(fields),box=surroundLayout(spec),position=nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation,center);
     const test={item_id:'row-preview',module_type:'blank',base:'wall',...position,width:box.width,depth:box.depth,height:box.height-box.minY,elevation_mm:spec.elevation+box.minY};
     const issue=placementError(test,kitchenPlacementItems(a.items),a.room);if(issue)throw Error(issue);
-    saveKitchen(a,{fields,rowPosition:position});
+    id=saveKitchen(a,{fields,rowPosition:position});
    }
+   if(!row.members.length&&Math.abs(start-this.left)<=.5)addRowTrim(a,id,'left',this.left);
+   if(Math.abs(start+width-(row.span-this.right))<=.5)addRowTrim(a,id,'right',this.right);
    a.state.kitchenRowMargins={...a.state.kitchenRowMargins,[this.wall+'-'+this.tier]:{left:this.left,right:this.right}};
    return true;
   });

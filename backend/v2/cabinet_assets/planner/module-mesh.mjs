@@ -199,7 +199,9 @@ export class MeshFactory{
     const parts=productionParts(it,this.adapter.template(it),id=>this.adapter.material(id)),byKey=new Map((parts||[]).map(p=>[p.key,p]));let changed=false;
     group.traverse(m=>{
       if(m.userData.role==='door-pivot'){const visible=mode!=='facadesHidden';if(m.visible!==visible){m.visible=visible;changed=true;}}
-      if(m.userData.role==='appliance-slot'){const visible=mode==='normal'||mode==='xray';if(m.visible!==visible){m.visible=visible;changed=true;}}
+      const appliance=m.userData.appliance;
+      const showAppliance=mode==='normal'||mode==='xray'||mode==='facadesHidden'&&fridgeKind(appliance);
+      if(m.userData.role==='appliance-slot'&&m.visible!==showAppliance){m.visible=showAppliance;changed=true;}
       if(!m.isMesh)return;
       if(m.userData.blankEdge){
         const face=m.userData.role==='front';
@@ -210,7 +212,7 @@ export class MeshFactory{
       if(m.userData.blankHook)return; // Edge tint belongs to the selected real panel edge, not a cabinet material.
       const role=m.userData.role,part=byKey.get(m.userData.part?.key);
       if(part)m.userData.part=part;
-      const visible=m.userData.appliance?(mode==='normal'||mode==='xray'):role==='reveal'?mode==='normal'&&!it.doors_open:(role==='front'||m.userData.frontAccessory)?mode!=='facadesHidden':true;
+      const visible=appliance?showAppliance:role==='reveal'?mode==='normal'&&!it.doors_open:(role==='front'||m.userData.frontAccessory)?mode!=='facadesHidden':true;
       if(m.userData.appliance||role==='front'||role==='reveal'||m.userData.frontAccessory){if(m.visible!==visible){m.visible=visible;changed=true;}}
       if(m.userData.sharedApplianceAsset||m.userData.applianceFallback)return;
       const shell=part?part.role==='front'||part.key.startsWith('side-'):role==='front';
@@ -674,6 +676,7 @@ export class MeshFactory{
       m.rotation.y=-h.rotation*Math.PI/180;
     }
     addKitchenMachine(this,group,it,ghost);
+    this.addApplianceSlots(group,applianceLayout(it,null),D,ghost);
     this.position(group,it);
     return group;
   }
@@ -839,7 +842,11 @@ export class MeshFactory{
         m.userData.visualOnly=true;m.userData.lightingSide=side;
       }
     }
-    for(const layout of applianceLayout(it,production)){
+    this.addApplianceSlots(group,applianceLayout(it,production),D,ghost);
+    this.updateAppearance(group,it);this.position(group,it);return group;
+  }
+  addApplianceSlots(group,layouts,depth,ghost){
+    for(const layout of layouts){
       const {kind,nicheBottom:bottom,nicheHeight:h,height:faceHeight,y:faceCenter}=layout;
       const fridge=fridgeKind(kind),slot=new THREE.Group(),fallback=fridge?equipmentFallback(kind,this.geometry):new THREE.Group();
       slot.userData={visualOnly:true,role:'appliance-slot',appliance:kind,itemId:group.userData.itemId};
@@ -853,13 +860,12 @@ export class MeshFactory{
           if(node.userData.ownMaterial)node.userData.ownedMaterials=[node.material];
         });
       }
-      for(const [role,w,ph,y,z]of fridge?[]:[['appliance',562,faceHeight,faceCenter,D/2+4],['applianceGlass',468,h-145,bottom+(h-145)/2+40,D/2+10],['handle',392,10,bottom+h-66,D/2+14]]){
+      for(const [role,w,ph,y,z]of fridge?[]:[['appliance',562,faceHeight,faceCenter,depth/2+4],['applianceGlass',468,h-145,bottom+(h-145)/2+40,depth/2+10],['handle',392,10,bottom+h-66,depth/2+14]]){
         const face=this.box(fallback,role,w,ph,8,0,y,z,null,ghost);
         face.userData.visualOnly=true;face.userData.appliance=kind;
       }
       this.applianceAssets.attach(slot,fallback,layout,ghost,()=>!this.dead&&!group.userData.released);
     }
-    this.updateAppearance(group,it);this.position(group,it);return group;
   }
   nativePolygon(group,part,ghost=false){
     const c=part.position,pol=part.native_polygon,a=pol.axes[0],b=pol.axes[1],front=pol.front,back=pol.back;
@@ -1060,7 +1066,7 @@ export class MeshFactory{
       catch{return [];}
     });
   }
-  signature(it){return JSON.stringify([it.assistant_carcass?.spec.workshop,primeBank(it),it.drawer_kit,drawerCamSeats(it,this.adapter.items||[]),it.width,it.height,it.depth,doorHandle(it),cornerFaceStep(it,this.adapter.items||[]),panelProfiles(it,this.adapter.items||[]),boardProfileCuts(it,this.adapter.items||[]),horizontalProfileCuts(it,this.adapter.items||[]),panelFittings(it,this.adapter.items).map(f=>[f.id,f.variant,f.x,f.y,f.z,f.width,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),panelRods(it,this.adapter.items).map(r=>[r.id,r.article,r.left,r.width,r.y,r.z,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),this.spacerCuts(it),this.visibleDoorHinges(it),this.visiblePushes(it),panelFeet(it),backRows(it),it.assistant_carcass?.spec?.feet?.article,dividerEnds(it),it.blank_shelf,it.blank_hook,it.blank_binding?shelfSupportPlan(it,this.adapter.items||[]).parts:null,it.module_type==='blank'?[it.blank_edge_code,it.blank_edge_thickness_mm,it.blank_edge_pull,it.blank_machining,it.item_id.endsWith(':door-right')&&it.assistant_carcass?.spec?.front?.swing==='pair']:null,it.module_type==='blank'?it.blank_axis:null,it.module_type==='blank'?it.body_variant_id:null,it.base,it.body_height,it.base_height,it.legHeightMm,it.worktop_thickness,it.kitchenFilling,it.kitchenBackMount,it.kitchenOffsets,it.handles,it.layout,it.drawers,it.template_id,it.bazis_id,it.bazis_sha256,it.doors_open,it.upper_shelf_count,it.glass_shelf_count,it.shelves?.map(({material_variant_id,...s})=>s)]);}
+  signature(it){return JSON.stringify([it.appliance_details?.refrigerator,it.assistant_carcass?.spec.workshop,primeBank(it),it.drawer_kit,drawerCamSeats(it,this.adapter.items||[]),it.width,it.height,it.depth,doorHandle(it),cornerFaceStep(it,this.adapter.items||[]),panelProfiles(it,this.adapter.items||[]),boardProfileCuts(it,this.adapter.items||[]),horizontalProfileCuts(it,this.adapter.items||[]),panelFittings(it,this.adapter.items).map(f=>[f.id,f.variant,f.x,f.y,f.z,f.width,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),panelRods(it,this.adapter.items).map(r=>[r.id,r.article,r.left,r.width,r.y,r.z,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),this.spacerCuts(it),this.visibleDoorHinges(it),this.visiblePushes(it),panelFeet(it),backRows(it),it.assistant_carcass?.spec?.feet?.article,dividerEnds(it),it.blank_shelf,it.blank_hook,it.blank_binding?shelfSupportPlan(it,this.adapter.items||[]).parts:null,it.module_type==='blank'?[it.blank_edge_code,it.blank_edge_thickness_mm,it.blank_edge_pull,it.blank_machining,it.item_id.endsWith(':door-right')&&it.assistant_carcass?.spec?.front?.swing==='pair']:null,it.module_type==='blank'?it.blank_axis:null,it.module_type==='blank'?it.body_variant_id:null,it.base,it.body_height,it.base_height,it.legHeightMm,it.worktop_thickness,it.kitchenFilling,it.kitchenBackMount,it.kitchenOffsets,it.handles,it.layout,it.drawers,it.template_id,it.bazis_id,it.bazis_sha256,it.doors_open,it.upper_shelf_count,it.glass_shelf_count,it.shelves?.map(({material_variant_id,...s})=>s)]);}
   dispose(){this.dead=true;this.applianceAssets.dispose();this.geometry.dispose();this.plane.dispose();this.pool.forEach(v=>v.geometry.dispose());this.pool.clear();this.materials.forEach(m=>m.dispose());this.textures.forEach(t=>t.dispose());Object.values(this.contactMaterials).forEach(m=>m.dispose());this.contactMap.dispose();this.materials.clear();this.textures.clear();}
 }
 

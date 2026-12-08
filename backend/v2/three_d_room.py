@@ -3,9 +3,9 @@ from typing import Literal
 from pydantic import Field, model_validator
 from .auth_api import StrictModel
 
-FridgeKind = Literal['fridge-freestanding-single','fridge-freestanding-double','fridge-integrated-single','fridge-integrated-double']
+FridgeKind = Literal['fridge-freestanding-single','fridge-freestanding-double','fridge-integrated-single','fridge-integrated-double','fridge-freestanding-side-by-side']
 ROOM_APPLIANCES = {'radiator','gas_cooker','gas_boiler','water_heater',*FridgeKind.__args__}
-FLOOR_EQUIPMENT = {'gas_cooker','fridge-freestanding-single','fridge-freestanding-double'}
+FLOOR_EQUIPMENT = {'gas_cooker', *(kind for kind in FridgeKind.__args__ if kind.startswith('fridge-freestanding-'))}
 
 class RoomFeature(StrictModel):
     id: str=Field(min_length=1,max_length=80)

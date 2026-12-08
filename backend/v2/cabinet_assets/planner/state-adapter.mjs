@@ -54,7 +54,7 @@ export class StateAdapter{
   persistent(it){const value=clone(it);if(!this.bridge.supportsElevation||!['wall_cabinet','blank'].includes(it.module_type))delete value.elevation_mm;return value;}
   insert(it){if(!sceneCapacity([...this.items,it]))throw new Error('В одном проекте поддерживается до 100 модулей');const next=resolveBlankBindings([...this.items,it]),resolved=next.at(-1);if(it.blank_binding){const error=this.validate(resolved,next);if(error)throw Error(error);}this.state.items=fitSourceCornerStrips(this,[...this.items,this.persistent(resolved)],[it]);this.bridge.select(it.item_id);}
   replace(it){if(!this.items.some(x=>x.item_id===it.item_id))return;applyChanges(this,[it]);}
-  remove(id){assertRemovable(this.items,id);const idx=this.items.findIndex(x=>x.item_id===id);if(idx>=0)this.items.splice(idx,1);this.bridge.select(this.items[Math.min(idx,this.items.length-1)]?.item_id||null);}
+  remove(id){assertRemovable(this.items,id);const idx=this.items.findIndex(x=>x.item_id===id);if(idx>=0)this.state.items=this.items.filter(it=>it.item_id!==id&&it.kitchen_trim?.cabinet_id!==id);this.bridge.select(this.items[Math.min(idx,this.items.length-1)]?.item_id||null);}
   validate(it,items=this.items,{checkMaterial=true}={}){
     if(it.module_type==='blank'){
       const error=validateBlank(it,this.room);if(error)return error;
@@ -63,7 +63,7 @@ export class StateAdapter{
       if(checkMaterial&&it.body_variant_id){
         const mismatch=blankMaterialError(it,this.material(it.body_variant_id));if(mismatch)return mismatch;
       }
-      const precision=it.blank_axis==='front'||it.assistant_carcass?4:2;
+      const precision=it.blank_axis==='front'||it.assistant_carcass||it.kitchen_trim?4:2;
       if(!Number.isInteger(it.x*precision)||!Number.isInteger(it.z*precision)||![0,90,180,270].includes(it.rotation))return 'Положение с шагом 0,5 мм, поворот с шагом 90°';
       return placementError(it,items,this.room);
     }

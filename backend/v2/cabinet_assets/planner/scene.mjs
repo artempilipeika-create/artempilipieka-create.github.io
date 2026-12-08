@@ -8,6 +8,7 @@ import {roomById} from './render-rooms/catalogue.mjs';
 import {finishSettings,LIGHTS} from './room-state.mjs';
 import {floorOutline,featureBox} from './room-plan.mjs';
 import {isEquipment} from './equipment-placement.mjs';
+import {builtInRefrigerator,fridgeKind} from './refrigerators.mjs';
 import {equipmentFallback,attachRoomEquipment,windowEquipment} from './room-equipment-mesh.mjs';
 import {socketRotation} from './socket-asset.mjs';
 import {measuredFeatures} from './room-mesh.mjs';
@@ -379,6 +380,7 @@ export class PlannerScene{
     this.selectedBox.box.expandByScalar(.003);this.selectionColor(this.selectedBox,error?'#bf6c43':SELECTION_BLUE);}
     else this.selectedBox.box.makeEmpty();
     this.placeLabel();if(this.equipmentSelected&&!this.adapter.selected&&!this.equipmentPreview){const f=this.adapter.room.features?.find(f=>f.id===this.equipmentSelected.id);if(f)this.highlightEquipment(f);else this.equipmentSelected=null;}
+    if(this.builtInSelectedId&&!this.adapter.selected)this.highlightBuiltIn(this.builtInSelectedId);
   }
   hover(id){const entry=this.liveEntry(id);this.hoverBox.visible=Boolean(!this.xrayEnabled&&entry?.group.visible&&id!==this.adapter.selected?.item_id&&!this.preview&&!document.body.classList.contains('planner-client'));if(this.hoverBox.visible)this.hoverBox.box.setFromObject(entry.group).expandByScalar(.003);else this.hoverBox.box.makeEmpty();this.invalidate();}
   placeLabel(){
@@ -518,6 +520,7 @@ export class PlannerScene{
       const mesh=hit.object;if(!mesh.isMesh||!visible(mesh))continue;
       const data=mesh.userData,id=data.itemId;
       if(id){
+        if(fridgeKind(data.appliance))return {applianceId:id,point:hit.point};
         const result={id,point:hit.point};
         if(!this.xrayEnabled)return result;
         const item=this.adapter.items.find(it=>it.item_id===id);
@@ -538,6 +541,21 @@ export class PlannerScene{
     const previous=this.equipmentSelected;this.equipmentSelected=f;if(!f){if(previous&&!this.adapter.selected){this.selectedBox.visible=false;this.invalidate();}return;}
     const b=featureBox(f,this.adapter.room);this.selectedBox.box.min.set((b.x-b.w/2)*S,(b.y-b.h/2)*S,(b.z-b.d/2)*S);this.selectedBox.box.max.set((b.x+b.w/2)*S,(b.y+b.h/2)*S,(b.z+b.d/2)*S);
     this.selectionColor(this.selectedBox,error?'#b65336':SELECTION_BLUE);this.selectedBox.visible=!this.client&&!this.xrayEnabled;this.invalidate();
+  }
+  highlightBuiltIn(id){
+    const previous=this.builtInSelectedId;this.builtInSelectedId=id;
+    if(!id){if(previous&&!this.adapter.selected&&!this.equipmentSelected){this.selectedBox.visible=false;this.invalidate();}return;}
+    const item=this.adapter.items.find(it=>it.item_id===id),entry=this.liveEntry(id);
+    const layout=item&&builtInRefrigerator(item,this.adapter.template(item)?.production);
+    this.selectedBox.visible=Boolean(layout&&entry?.group.visible&&!this.client&&!this.xrayEnabled);
+    if(this.selectedBox.visible){
+      const {width,height,depth,y,front}=layout;
+      entry.group.updateMatrixWorld(true);
+      this.selectedBox.box.min.set(-width/2*S,(y-height/2)*S,(front-depth)*S);
+      this.selectedBox.box.max.set(width/2*S,(y+height/2)*S,front*S);
+      this.selectedBox.box.applyMatrix4(entry.group.matrixWorld);this.selectionColor(this.selectedBox,SELECTION_BLUE);
+    }
+    this.invalidate();
   }
   previewEquipment(f,error=''){
     if(this.equipmentPreview?.id!==f.id){

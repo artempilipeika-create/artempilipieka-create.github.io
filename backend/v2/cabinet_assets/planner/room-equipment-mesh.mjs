@@ -11,13 +11,20 @@ export function equipmentFallback(kind,boxGeometry){
     const m=new THREE.Mesh(boxGeometry,material);m.scale.set(w,h,d);m.position.set(x,y,z);m.userData.ownMaterial=true;m.castShadow=true;m.receiveShadow=true;g.add(m);return m;
   };
   if(fridgeKind(kind)){
-    const {doors,builtIn}=REFRIGERATORS[kind],front=builtIn?'#f1efe9':'#a2afb0';
+    const {doors,builtIn,sideBySide}=REFRIGERATORS[kind],front=builtIn?'#f1efe9':'#a2afb0';
     box(1,1,.96,0,0,-.02,builtIn?'#deded6':'#505858');
     box(.94,.047,.045,0,-.458,.473,'#303639');
-    const lower=doors===2?.34:0;
-    if(lower)box(.99,lower-.014,.045,0,-.435+lower/2,.477,front);
-    box(.99,.901-lower,.045,0,.020+lower/2,.477,front);
-    if(!builtIn)for(const y of doors===2?[-.315,.138]:[.105])box(.027,.146,.017,-.36,y,.496,'#505858');
+    if(sideBySide){
+      for(const sign of [-1,1]){
+        box(.483,.9,.045,sign*.25,.020,.477,front);
+        box(.022,.34,.017,sign*.042,.02,.504,'#505858');
+      }
+    }else{
+      const lower=doors===2?.34:0;
+      if(lower)box(.99,lower-.014,.045,0,-.435+lower/2,.477,front);
+      box(.99,.901-lower,.045,0,.020+lower/2,.477,front);
+      if(!builtIn)for(const y of doors===2?[-.315,.138]:[.105])box(.027,.146,.017,-.36,y,.496,'#505858');
+    }
   }else if(kind==='gas_cooker'){
     box(1,.95,1,0,-.025,0);box(.96,.035,.96,0,.467,0,'#505858');
     box(.85,.58,.025,0,-.08,.505,'#242a2c');box(.76,.035,.055,0,.235,.53,'#828987');

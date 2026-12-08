@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {trimApplianceBody,buildApplianceFront,buildSingleRefrigeratorFront} from './appliance-finish.mjs';
-import {FRIDGE_KINDS,REFRIGERATORS} from './refrigerators.mjs';
+import {FRIDGE_KINDS,REFRIGERATORS,builtInRefrigerator} from './refrigerators.mjs';
 
 const KINDS=new Set(['oven','microwave','sink','faucet','hood','gas_cooker','radiator','gas_boiler','water_heater','window',...FRIDGE_KINDS]);
 export const applianceAssetURL=kind=>{
@@ -10,15 +10,8 @@ export const applianceAssetURL=kind=>{
 
 /** Presentation envelopes only; the native 595 / 380 mm mounting niches stay intact. */
 export function applianceLayout(item,production){
-  const fridge=production?.modern?.family==='fridge'?production.modern:null;
-  if(fridge||(item.kitchenModel||item.assistant_carcass?.spec?.kitchenModel)==='tall-fridge'){
-    const kind=fridge?.fridge_layout==='single'?'fridge-integrated-single':'fridge-integrated-double';
-    const nominal=REFRIGERATORS[kind],bottom=18;
-    const height=Math.min(nominal.height,item.height-2*bottom),depth=Math.min(nominal.projection,item.depth-50);
-    if(height<1||depth<1||item.width<=36)return [];
-    return [{kind,width:Math.min(nominal.width,item.width-36),height,depth,y:bottom+height/2,
-      front:item.depth/2-3,nicheBottom:bottom,nicheHeight:height}];
-  }
+  const fridge=builtInRefrigerator(item,production);
+  if(fridge)return [fridge];
   if(production?.carcass?.type==='oven_fixed_niche'){
     const h=production.constraints.niche_height_mm,bottom=item.height-h;
     return [{kind:'oven',width:595,height:h-2,depth:550,y:bottom+h/2,front:item.depth/2+42,nicheBottom:bottom,nicheHeight:h}];

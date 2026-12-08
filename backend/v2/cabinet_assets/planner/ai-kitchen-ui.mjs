@@ -47,7 +47,8 @@ export class AIKitchenUI{
   this.dialog=el('dialog');this.dialog.id='ai-kitchen-dialog';this.dialog.setAttribute('aria-labelledby','ai-kitchen-name');
   const head=el('header');this.title=el('h2');this.title.id='ai-kitchen-name';
   const remove=button('Удалить шкаф',()=>{if(!this.current)return;const id=this.current.metadata.group_id;this.dialog.close();this.app.scene.cabinetSelection=id;this.app.interaction.remove();this.app.scene.cabinetSelection=null;this.app.sync();});remove.className='ai-remove-cabinet';
-  head.append(this.title,remove,button('Закрыть',()=>this.dialog.close()));
+  this.trims=button('Торцевые планки',()=>{this.dialog.close();this.app.kitchenTrims.open();});
+  head.append(this.title,this.trims,remove,button('Закрыть',()=>this.dialog.close()));
   const content=el('div');content.className='ai-kitchen-body';this.form=el('form');this.form.onsubmit=e=>{e.preventDefault();this.save();};
   this.tabs=el('nav');this.tabs.className='ai-kitchen-tabs';this.tabs.setAttribute('aria-label','Параметры шкафа');
   this.form.id='ai-kitchen-fields';
@@ -150,6 +151,7 @@ export class AIKitchenUI{
   this.handleFamily='all';this.handlePitch='all';
   this.title.textContent=current?.metadata.name??replaceSource?.name??modelFor(id).name;
   this.dialog.querySelector('.ai-remove-cabinet').hidden=!current;
+  this.trims.hidden=!current;
   this.saveButton.textContent=current||replaceSource?'Применить изменения':'Добавить в проект';if(!this.dialog.open)this.dialog.showModal();this.render();
   this.form.parentElement.scrollTop=0;
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
@@ -327,7 +329,7 @@ export class AIKitchenUI{
     for(const [category,title] of [['plinth','Накладные под цоколь'],['decor','Декоративные опоры']]){
      const group=el('details');group.className='ai-feet';group.append(el('summary',title));const list=el('div');
      for(const p of kitchenFeet.filter(p=>p.category===category)){
-      const b=button('',()=>{f.height+=kitchenFoot(f.feet).height-p.height;f.feet=p.article;this.draw();});
+      const b=button('',()=>{f.feet=p.article;this.draw();});
       b.dataset.foot=p.article;b.append(productCard(fittingPhotoUrl(p.article),p.name+' · '+p.height+' мм · '+(p.finish??(p.white?'белая':'чёрная'))+' · '+p.article));list.append(b);
      }group.append(list);this.form.append(group);
     }

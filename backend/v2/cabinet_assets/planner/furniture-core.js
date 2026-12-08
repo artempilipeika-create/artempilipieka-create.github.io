@@ -1045,6 +1045,7 @@
   function assemblyModuleLayout(items,{byPosition=true}={}){
     const groups=new Map();
     for(const item of items){
+      if(item.kitchen_trim)continue;
       const carcass=item.assistant_carcass;
       const id=carcass?.group_id||item.item_id;
       if(groups.has(id))continue;
@@ -1251,7 +1252,7 @@
     a.minZ<b.maxZ-tolerance&&a.maxZ>b.minZ+tolerance&&a.minY<b.maxY-tolerance&&a.maxY>b.minY+tolerance;
   function roomObstacles(room){
     const labels={shaft:'Вентшахта',column:'Выступ стены',radiator:'Радиатор',gas_cooker:'Газовая плита',gas_boiler:'Газовый котёл',water_heater:'Бойлер',
-      'fridge-freestanding-single':'Холодильник','fridge-freestanding-double':'Холодильник',
+      'fridge-freestanding-single':'Холодильник','fridge-freestanding-double':'Холодильник','fridge-freestanding-side-by-side':'Холодильник Side-by-Side',
       'fridge-integrated-single':'Встраиваемый холодильник','fridge-integrated-double':'Встраиваемый холодильник'};
     return (room.features||[]).filter(f=>Object.hasOwn(labels,f.kind)&&f.projection>0).map(f=>{
       const horizontal=['a','c'].includes(f.wall),span=horizontal?room.width:room.depth,along=-span/2+f.offset;

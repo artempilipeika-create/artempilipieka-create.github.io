@@ -82,9 +82,11 @@ test('All real Tripo buffers retain finite normalized geometry, UVs, unit normal
  }
 });
 
-test('Four refrigerator meshes keep measured bounds and the single-door fascia has no divider',async()=>{
+test('Refrigerator meshes keep measured bounds and the single-door fascia has no divider',async()=>{
  const fs=await import('node:fs'),base=new URL('../../backend/v2/cabinet_assets/planner/appliance-assets/',import.meta.url);
- assert.deepEqual(FRIDGE_KINDS.map(kind=>REFRIGERATORS[kind].doors),[1,2,1,2]);
+ const sideBySide=REFRIGERATORS['fridge-freestanding-side-by-side'];
+ assert.deepEqual([sideBySide.doors,sideBySide.sideBySide,sideBySide.width,sideBySide.height,sideBySide.projection],
+  [2,true,912,1780,716]);
  for(const kind of FRIDGE_KINDS){
   const meta=JSON.parse(fs.readFileSync(new URL(kind+'-tripo.json',base))),bytes=fs.readFileSync(new URL(meta.buffer,base));
   const geometry=readApplianceGeometry(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),meta);

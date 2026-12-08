@@ -1,0 +1,252 @@
+"""Use the constructor catalogue, inspectors and local draft storage in Chromium."""
+import argparse
+import json
+from pathlib import Path
+
+from playwright.sync_api import expect
+
+from tests.webgl.wardrobe_niche_smoke import exercise
+from backend.v2.three_d_api import Scene
+
+
+DECOR = {
+    'variant_id': 'a5a36d99-9b12-416a-a38f-c9d2fa47b49d',
+    'name': 'QA Decor 18', 'article': 'QA-18', 'thickness': 18, 'kind': 'material',
+    'visual': {'visual_status': 'COLOR_ONLY', 'render_color': '#9f3858'},
+}
+
+
+def reset(page):
+    page.evaluate("""() => {
+        const app=MF_PLANNER, a=app.adapter;
+        for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+        a.state.items=[]; a.room.features=[]; app.scene.clearSelection(); app.equipment.clear();
+        a.select(null); app.history.reset(); a.notify();
+    }""")
+
+
+def dom_click(locator):
+    locator.evaluate('button => button.click()')
+
+
+def opened(page, pid):
+    page.wait_for_function(
+        'pid => document.body.dataset.plannerReady==="true" && MF_PLANNER.adapter.projectId===pid', arg=pid
+    )
+
+
+def furniture(page):
+    return page.evaluate("""() => {
+        const app=MF_PLANNER, a=app.adapter;
+        return {items:a.items, selected:a.selected?.item_id, meshes:a.items.flatMap(it => {
+            const g=app.scene.entries.get(it.item_id)?.group, result=[];
+            g?.traverse(m => {
+                if(g.visible && m.isMesh && m.visible && !m.userData.visualOnly && m.geometry.attributes.position?.count)
+                    result.push([m.material?.userData?.variantId || null,m.material?.color?.getHexString() || null]);
+            });
+            return result;
+        }), status:document.getElementById('status').textContent};
+    }""")
+
+
+def pick_color(page):
+    kind=page.evaluate("""() => {
+        const a=MF_PLANNER.adapter;
+        return a.template(a.selected)?.production?.dishwasher?'front':'body';
+    }""")
+    field=page.locator('#'+kind+'-search')
+    field.evaluate("""input => {
+        input.value='QA-18'; input.dispatchEvent(new Event('input',{bubbles:true}));
+    }""")
+    dom_click(page.locator('#'+kind+'-results .material-result').first)
+
+
+def check_one_card(page, attr, code):
+    reset(page)
+    dom_click(page.locator(f'#module-catalogue [data-{attr}="{code}"]').first)
+    ai=page.locator('#ai-kitchen-dialog')
+    save=ai.locator('footer .primary')
+    if ai.is_visible():
+        dom_click(save)
+        assert not ai.is_visible(), ai.locator('footer [role=status]').inner_text()
+    before=furniture(page)
+    assert before['items'] and before['meshes'], before['status']
+    if any(it.get('assistant_carcass') for it in before['items']):
+        page.evaluate('() => MF_PLANNER.aiKitchen.edit("hardware")')
+        expect(ai).to_be_visible(timeout=5000)
+        foot=ai.locator('[data-foot="88214"]')
+        tested_foot=foot.count()>0
+        if tested_foot:
+            dom_click(foot)
+            assert foot.get_attribute('aria-pressed')=='true'
+        dom_click(ai.locator('[data-tab="materials"]'))
+        title='Фасады' if code=='base-dishwasher' else 'Корпус'
+        picker=ai.locator('fieldset.ai-picker').filter(has=page.get_by_text(title,exact=True)).first
+        dom_click(picker.get_by_role('button',name='Найти',exact=True))
+        dom_click(picker.get_by_role('button',name='QA Decor 18 · 18 мм',exact=True))
+        assert not save.is_disabled(), ai.locator('footer [role=status]').inner_text()
+        dom_click(save)
+        assert not ai.is_visible(), ai.locator('footer [role=status]').inner_text()
+    else:
+        tested_foot=page.evaluate("""() => {
+            const a=MF_PLANNER.adapter,i=a.selected,input=document.getElementById('base-height');
+            if(!globalThis.MF_FURNITURE_CORE.kitchenSettings(i))return false;
+            input.value='150';input.dispatchEvent(new Event('change',{bubbles:true}));return true;
+        }""")
+        pick_color(page)
+    after=furniture(page)
+    assert after['items'] and [DECOR['variant_id'],DECOR['visual']['render_color'][1:]] in after['meshes'], (
+        code, '3D color not applied', after['status'])
+    if tested_foot:
+        item=after['items'][0]
+        if item.get('assistant_carcass'):
+            old=before['items'][0]['assistant_carcass']['spec']
+            spec=item['assistant_carcass']['spec']
+            assert spec['height']==old['height'] and spec['feet']['article']=='88214', code
+        else:
+            assert item['body_height']==before['items'][0]['body_height'] and item['base_height']==150, (code,after['status'])
+    return tested_foot
+
+
+def catalogue(page, projects, pid):
+    opened(page,pid)
+    page.set_default_timeout(12000)
+    page.locator('#module-catalogue [data-ai-kitchen]').first.wait_for(state='attached')
+    cards=page.locator('#module-catalogue .mf3d-module').evaluate_all("""cards => cards.flatMap(b => {
+        for (const attr of ['bazis','template','module','ai-kitchen']) {
+            const value=b.getAttribute('data-'+attr); if(value)return [[attr,value]];
+        }
+        return [];
+    })""")
+    cards=list(dict.fromkeys(map(tuple,cards)))
+    assert cards and {'bazis','ai-kitchen'} <= {attr for attr,_ in cards}
+    faults,legs=[],0
+    for attr,code in cards:
+        try:
+            legs+=check_one_card(page,attr,code)
+        except Exception as error:
+            faults.append(f'{attr} {code}: {error}')
+            print(f'Catalogue check failed for {attr} {code}: {error}',flush=True)
+    print(f'Catalogue: {len(cards)} cards; {legs} adjustable 150 mm bases; {len(faults)} failures',flush=True)
+    assert not faults, '\n'.join(faults)
+
+
+def equipment_click(page, kind, cabinet_id=None):
+    point=page.evaluate("""({kind,cabinetId}) => {
+        const app=MF_PLANNER,s=app.scene;
+        if(cabinetId)s.fit('selected');else s.fit('room');
+        s.camera.updateMatrixWorld();s.scene.updateMatrixWorld(true);
+        const entry=cabinetId?s.entries.get(cabinetId):s.roomFeatures.find(e=>e.group.userData.kind===kind);
+        const r=s.canvas.getBoundingClientRect();
+        const vectors=[];
+        entry.group.traverse(m=>{
+            if(!m.isMesh || (cabinetId && m.userData.appliance!==kind))return;
+            m.geometry.computeBoundingBox();
+            const center=m.geometry.boundingBox.min.clone();
+            m.geometry.boundingBox.getCenter(center);center.z=m.geometry.boundingBox.max.z;
+            vectors.push(m.localToWorld(center).project(s.camera));
+        });
+        for(const v of vectors){
+            const x=r.left+(1+v.x)*r.width/2,y=r.top+(1-v.y)*r.height/2;
+            const hit=s.pick(x,y);
+            if(cabinetId?hit?.applianceId===cabinetId:hit?.featureId===entry.group.userData.roomFeatureId)
+                return {x,y};
+        }
+    }""", {'kind':kind,'cabinetId':cabinet_id})
+    assert point, (kind, cabinet_id, 'no independent 3D hit')
+    page.mouse.click(point['x'],point['y'])
+    expect(page.locator('#equipment-controls')).to_be_visible(timeout=6000)
+    assert page.evaluate('() => !MF_PLANNER.adapter.selected')
+    assert page.evaluate("""({kind,cabinetId})=>cabinetId?MF_PLANNER.equipment.builtInId===cabinetId:
+        MF_PLANNER.equipment.selected?.kind===kind""",{'kind':kind,'cabinetId':cabinet_id})
+
+
+def edit_size(page, width, height, depth):
+    for key,value in [('width',width),('height',height),('projection',depth)]:
+        control=page.locator('#equipment-'+key)
+        control.fill(str(value));control.press('Tab')
+        expect(control).to_have_value(str(value))
+
+
+def appliances_and_trims(page, projects, pid):
+    opened(page,pid)
+    card=lambda kind:page.locator(f'#module-catalogue [data-room-feature="{kind}"]')
+    dom_click(page.locator('#module-catalogue [data-ai-kitchen="base-oven"]'))
+    assert furniture(page)['items']
+    assert page.evaluate("""() => {
+        const app=MF_PLANNER, p=app.adapter.selected.assistant_carcass.position;
+        return app.interaction.nudge(-900-p.x,-600-p.z);
+    }""")
+    for kind, dims in [('gas_cooker',(555,905,570)),('fridge-freestanding-side-by-side',(890,1810,690))]:
+        dom_click(card(kind))
+        page.wait_for_function(
+            """kind => MF_PLANNER.scene.roomEquipmentAssets?.entries.get(kind)?.ready""", arg=kind)
+        page.evaluate('() => MF_PLANNER.equipment.clear()')
+        equipment_click(page,kind)
+        edit_size(page,*dims)
+        stored=page.evaluate('() => MF_PLANNER.equipment.selected')
+        assert (stored['width'],stored['height'],stored['projection'])==dims
+    dom_click(page.locator('#module-catalogue [data-ai-kitchen="tall-fridge"]'))
+    assert page.evaluate('() => MF_PLANNER.adapter.selected.assistant_carcass.spec.kitchenModel')=='tall-fridge'
+    page.evaluate("""() => {
+        const app=MF_PLANNER;
+        app.scene.selectionScope='module';app.scene.xrayEnabled=true;app.scene.sync();
+    }""")
+    builtin=page.evaluate("""() => MF_PLANNER.adapter.items.find(i =>
+        i.assistant_carcass?.spec.kitchenModel==='tall-fridge' && i.item_id.endsWith(':bottom')).item_id""")
+    equipment_click(page,'fridge-integrated-double',builtin)
+    edit_size(page,550,1760,510)
+    assert page.locator('#equipment-controls .equipment-error').inner_text()==''
+    page.evaluate("""() => {
+        const app=MF_PLANNER, a=app.adapter;
+        const id=a.items.find(i=>i.assistant_carcass?.spec.kitchenModel==='base-oven').item_id;
+        a.select(id);app.aiKitchen.edit();
+    }""")
+    page.locator('#ai-kitchen-dialog button',has_text='Торцевые планки').click()
+    trim=page.locator('#kitchen-trim-dialog')
+    trim.locator('[name=mount]').select_option('wall')
+    expect(trim.locator('[name=width]')).to_have_value('50')
+    trim.locator('[name=width]').fill('65')
+    trim.get_by_role('button',name='Применить',exact=True).click()
+    assert not trim.is_visible(),trim.locator('[role=status]').inner_text()
+    page.locator('#kitchen-trim-open').click()
+    trim.locator('select').first.select_option('right')
+    trim.locator('[name=projection]').fill('24')
+    trim.locator('[name=height]').fill('700')
+    trim.get_by_role('button',name='Применить',exact=True).click()
+    assert not trim.is_visible(),trim.locator('[role=status]').inner_text()
+
+    page.evaluate('() => MF_PLANNER.bridge.save()')
+    scene=Scene.model_validate(projects.projects[pid]['scene'])
+    parts=[it for it in scene.items if it.kitchen_trim]
+    assert sorted((it.kitchen_trim.side,it.blank_axis,it.height) for it in parts)==[('left','front',720),('right','side',700)]
+    assert next(it for it in scene.items if it.item_id==builtin).appliance_details.refrigerator.width==550
+    from backend.v2.assembly_documents import prepare
+    drawing=prepare(scene.model_dump(mode='json'))
+    trim_ids={part.item_id for part in parts}
+    assert any(trim_ids <= {part['id'] for part in module['parts']} for module in drawing.modules)
+    with page.expect_download() as downloaded:
+        dom_click(page.locator('#export-bazis'))
+    payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
+    exports=[it for it in payload['items'] if it.get('blank_item_id') in trim_ids]
+    assert len(exports)==2 and len({it['assembly_module']['number'] for it in exports})==1
+    page.evaluate('pid => MF_PLANNER.bridge.open(pid)',pid)
+    opened(page,pid)
+    assert len([p for p in furniture(page)['items'] if p.get('kitchen_trim')])==2
+    assert page.evaluate("""() => {
+        const state=MF_PLANNER.adapter.state;
+        return state.room.features.some(f=>f.kind==='gas_cooker' && f.width===555) &&
+          state.room.features.some(f=>f.kind==='fridge-freestanding-side-by-side' && f.width===890);
+    }""")
+    print('Appliances: independent 3D selection, dimensions, two trim mounts, saved draft and BAZIS export',flush=True)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--live',action='store_true')
+    parser.add_argument('--suite',choices=('catalogue','equipment','all'),default='all')
+    args=parser.parse_args()
+    if args.suite in ('catalogue','all'):
+        exercise(args.live,catalogue,materials=(DECOR,))
+    if args.suite in ('equipment','all'):
+        exercise(args.live,appliances_and_trims,materials=(DECOR,))

@@ -179,7 +179,8 @@
         ['gas_boiler','Газовый котёл','Настенный котёл с панелью управления.',420],
         ['water_heater','Бойлер','Вертикальный накопительный водонагреватель.',450],
         ['fridge-freestanding-single','Холодильник однокамерный','Отдельно стоящий, с одной дверью.',600],
-        ['fridge-freestanding-double','Холодильник двухкамерный','Отдельно стоящий, с нижней морозильной камерой.',600],
+        ['fridge-freestanding-double','Холодильник с морозилкой снизу','Отдельно стоящий, с нижней морозильной камерой.',600],
+        ['fridge-freestanding-side-by-side','Холодильник Side-by-Side','Две полноразмерные двери рядом.',912],
         ['fridge-integrated-single','Встраиваемый холодильник однокамерный','Прибор с одной дверью для проверки размеров ниши.',540],
         ['fridge-integrated-double','Встраиваемый холодильник двухкамерный','Прибор с двумя дверями для проверки размеров ниши.',540]]){
         const b=make('button','mf3d-module');b.type='button';b.dataset.category='communications';b.dataset.tags='communications';b.dataset.roomFeature=kind;b.dataset.width=String(width);

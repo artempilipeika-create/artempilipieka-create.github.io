@@ -312,12 +312,19 @@ test('original workshop cabinets rebuild from boards, with a mirrored blind and 
   }
  }
 });
-test('ready kitchens use original groups, fit the chosen length and reserve the tall cabinet and hood openings',()=>{
+test('ready kitchens include end fillers, fit the chosen length and reserve the tall cabinet and hood openings',()=>{
  const plans=kitchenLayouts(3000);assert.equal(plans.length,3);
  for(const plan of plans){
   const a=project();assert.equal(plan.lower.reduce((sum,c)=>sum+c.width,plan.left+plan.right),3000);
   applyKitchenLayout(a,rowSpace(a.items,a.room,'B','base'),plan);
-  assert.ok(a.items.every(it=>it.assistant_carcass?.spec.kitchenModel&&!it.bazis_id));
+  assert.ok(a.items.every(it=>(it.assistant_carcass?.spec.kitchenModel||it.kitchen_trim)&&!it.bazis_id));
+  const fillers=a.items.filter(it=>it.kitchen_trim);
+  assert.equal(fillers.length,2+Number(Boolean(plan.upper[0]))+Number(Boolean(plan.upper.at(-1))));
+  for(const item of fillers){
+   assert.equal(item.width,plan[item.kitchen_trim.side]);
+   assert.equal(item.blank_axis,'front');
+   assert.equal(a.validate(item,a.items),'');
+  }
   const counters=kitchenRuns(a.items,a.room);assert.equal(counters.length,1);
   assert.equal(counters[0].countertopActualLengthMm,3000-plan.left-plan.right-(plan.lower.find(m=>m.tall)?.width??0));
   for(const [i,m] of plan.lower.entries())assert.equal(Boolean(plan.upper[i]),!m.hob&&!m.tall);

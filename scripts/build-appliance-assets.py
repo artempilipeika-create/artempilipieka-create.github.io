@@ -14,6 +14,7 @@ TASKS.update({
  'fridge-freestanding-double':'e47bc148-31f2-4ef8-99ed-f8f1a864fa19',
  'fridge-integrated-single':'c62fa807-70df-4cb8-a215-75d4ca040a21',
  'fridge-integrated-double':'010c78bc-bd74-46be-b1bc-ae3ea97f1235',
+ 'fridge-freestanding-side-by-side':'24f96f69-d7b9-46e1-bf84-6b56c5d42906',
 })
 kind=sys.argv[1];assert kind in TASKS
 root=pathlib.Path(__file__).resolve().parents[1]
@@ -43,7 +44,7 @@ else:
  small.visual=trimesh.visual.TextureVisuals(uv=tri_uv,material=mesh.visual.material.copy())
 cleanup=[]
 if kind.startswith('fridge-'):
- # Tripo put the doors on +X in all four source meshes. The planner faces +Z.
+ # The source refrigerator doors face +X. The planner faces +Z.
  small.apply_transform(np.array([[0,0,-1,0],[0,1,0,0],[1,0,0,0],[0,0,0,1]]))
  cleanup.append('Rotate doors from +X to +Z')
 if kind=='faucet':

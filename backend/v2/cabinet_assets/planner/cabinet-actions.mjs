@@ -3,6 +3,7 @@ import {sceneCapacity} from './kitchen-workshop.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
+import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {resizeConnectedLayout} from './corner-layout.mjs';
 import {rotateXZ,cornerSpec,assemblyRearGap,placementError,kitchenGroup,dimensionPatch,heights,elevation,mountedItems,upperWorktopTop} from './furniture-core.mjs';
 
@@ -39,7 +40,7 @@ export function cabinetPlacementItems(items){
 export function resizedKitchenCorner(adapter,current,spec,box){
  const old=current.metadata;
  if(!spec.kitchenModel?.startsWith('base-'))return null;
- const members=cabinetPlacementItems(adapter.items),byId=new Map(members.map(it=>[it.item_id,it]));
+ const members=cabinetPlacementItems(adapter.items.filter(it=>!it.kitchen_trim)),byId=new Map(members.map(it=>[it.item_id,it]));
  const source=byId.get(old.group_id);
  const depth=current.items.find(it=>it.countertopDepthMm!=null)?.countertopDepthMm;
  const target=cabinetEnvelope({...old,spec},spec.kitchenWorktop?.depth??depth,box);
@@ -70,7 +71,7 @@ export function cabinetChange(adapter,id,offset){
  const segments=splitPlinths(adapter.items),members=segments.filter(i=>cabinetId(i)===id);
  if(!id||!members.length)throw Error('Выберите шкаф целиком.');
  const meta=members[0].assistant_carcass;
- const others=segments.filter(i=>cabinetId(i)!==id);
+ const others=segments.filter(i=>cabinetId(i)!==id&&i.kitchen_trim?.cabinet_id!==id);
  const memberIds=new Set(members.map(i=>i.item_id));
  const dependent=others.find(it=>it.blank_binding&&[it.blank_binding.left_id,it.blank_binding.right_id].some(key=>memberIds.has(key)));
  if(dependent)throw Error('К шкафу привязана отдельная деталь «'+dependent.name+'». Сначала снимите её привязку.');
@@ -90,7 +91,7 @@ export function cabinetChange(adapter,id,offset){
    });
  }
  const byId=new Map(moved.map(it=>[it.item_id,it]));
- const next=resolveBlankBindings(joinPlinths(segments.flatMap(it=>cabinetId(it)===id?byId.get(it.item_id)??[]:it)));
+ const next=fitKitchenTrims(resolveBlankBindings(joinPlinths(segments.flatMap(it=>cabinetId(it)===id?byId.get(it.item_id)??[]:it))),adapter.room);
  if(!sceneCapacity(next))throw Error('После разделения общего цоколя превышен допустимый размер проекта.');
  for(const item of next){const error=adapter.validate(item,next);if(error)throw Error(item.name+' · '+error);}
  return {next,moved};

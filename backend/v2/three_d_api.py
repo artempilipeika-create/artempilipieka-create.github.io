@@ -53,10 +53,24 @@ class ApplianceReference(StrictModel):
     article: str=Field(default='',max_length=200)
     documentation_url: str=Field(default='',max_length=500)
 
+class RefrigeratorDimensions(StrictModel):
+    width: int=Field(ge=1,le=3000,strict=True)
+    height: int=Field(ge=1,le=5000,strict=True)
+    depth: int=Field(ge=1,le=3000,strict=True)
+
 class ApplianceDetails(StrictModel):
     oven: ApplianceReference=Field(default_factory=ApplianceReference)
     microwave: ApplianceReference=Field(default_factory=ApplianceReference)
     remarks: str=Field(default='',max_length=1500)
+    refrigerator: RefrigeratorDimensions|None=Field(default=None,exclude_if=lambda v:v is None)
+
+class KitchenSideTrim(StrictModel):
+    cabinet_id: UUID
+    side: Literal['left','right']
+    mount: Literal['overlay','wall']
+    width_mm: int|float|None=Field(default=None,ge=40,le=1200)
+    height_mm: int|None=Field(default=None,ge=100,le=3000,strict=True)
+    projection_mm: int=Field(default=0,ge=0,le=300,strict=True)
 
 class WorktopFixture(StrictModel):
     kind: Literal['sink','hob']
@@ -185,6 +199,7 @@ class FurnitureItem(StrictModel):
     kitchenVitrineHinge: NativeZ1Hinge | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenBackMount: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenFilling: KitchenFilling | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchen_trim: KitchenSideTrim|None=Field(default=None,exclude_if=lambda v:v is None)
     assistant_carcass: AssistantCarcass|None=None
     part_materials: dict[str,UUID]=Field(default_factory=dict,max_length=32)
     shelves: list[ShelfState]=Field(default_factory=list,max_length=16)
@@ -352,7 +367,7 @@ class FurnitureItem(StrictModel):
             raise ValueError('Укажите толщину плиты в целых миллиметрах.')
         if self.blank_axis=='front':
             corner_trim=bool(group and group.spec.kitchenModel=='base-corner' and group.spec.kitchenStandard in (5,6) and key in ('corner-strip-edge-end','corner-strip-edge-face'))
-            if not framed and (self.module_type!='blank' or self.blank_edge_code!='1111' or self.blank_edge_thickness_mm!=(1 if corner_trim else 2) or self.blank_thickness_mm!=18):
+            if not framed and not self.kitchen_trim and (self.module_type!='blank' or self.blank_edge_code!='1111' or self.blank_edge_thickness_mm!=(1 if corner_trim else 2) or self.blank_thickness_mm!=18):
                 raise ValueError('Для фасада нужна плита 18 мм и кромка ПВХ 2 мм по всем четырём торцам.')
             if grip:
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
@@ -384,6 +399,14 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Крючок выходит за край заготовки.')
         if self.blank_shelf and (self.module_type!='blank' or self.blank_axis!='horizontal' or not shelf_valid(self.blank_shelf,self.blank_thickness_mm)):
             raise ValueError('Проверьте фурнитуру полки.')
+        if self.kitchen_trim:
+            trim_setup=self.kitchen_trim
+            if (self.module_type!='blank' or self.assistant_carcass or self.blank_binding or self.blank_shelf
+                or self.blank_axis!=('side' if trim_setup.mount=='overlay' else 'front')
+                or self.blank_thickness_mm is None or self.blank_thickness_mm<10
+                or trim_setup.width_mm is not None and (trim_setup.mount!='wall' or trim_setup.width_mm!=self.blank_width_mm)
+                or trim_setup.height_mm is not None and trim_setup.height_mm!=self.blank_length_mm):
+                raise ValueError('Проверьте габариты, материал и привязку кухонной планки.')
         if self.assistant_carcass and self.module_type!='blank':
             raise ValueError('Параметры корпуса помощника доступны только заготовкам.')
         if self.blank_binding and (self.module_type!='blank' or self.blank_axis!='horizontal'):
@@ -828,6 +851,16 @@ class Scene(StrictModel):
         from .blank_bindings import validate_bindings
         validate_bindings(self.items)
         _validate_trim_facade_levels(self.items)
+        cabinet_ids={str(i.assistant_carcass.group_id) for i in self.items
+                     if i.assistant_carcass and i.assistant_carcass.spec.kitchenModel}
+        cabinet_ids.update(i.item_id for i in self.items if i.module_type in ('base_cabinet','wall_cabinet','tall_cabinet'))
+        trim_keys=set()
+        for item in self.items:
+            if trim:=item.kitchen_trim:
+                key=(str(trim.cabinet_id),trim.side)
+                if key[0] not in cabinet_ids or key in trim_keys:
+                    raise ValueError('У кухонной планки должен быть модуль, по одной планке на торец.')
+                trim_keys.add(key)
         if self.module_type!='blank' and (self.width<150 or self.height<250 or self.depth<200):
             raise ValueError('Размер меньше допустимого для модуля')
         if self.upperMountingRule == 'worktop600':

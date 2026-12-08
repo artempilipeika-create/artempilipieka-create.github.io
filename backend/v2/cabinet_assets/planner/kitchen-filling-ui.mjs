@@ -33,7 +33,8 @@ export class KitchenFillingUI{
    const a=this.app.adapter;if(!this.original||a.selected?.item_id!==this.original.item_id)return;
    this.dialog.close();this.app.scene.cabinetSelection=null;
    this.app.interaction.change('Удаление модуля',()=>a.remove(this.original.item_id));this.app.sync();
-  });remove.className='ai-remove-cabinet';head.append(this.title,remove,button('Закрыть',()=>this.dialog.close()));
+  });remove.className='ai-remove-cabinet';
+  head.append(this.title,button('Торцевые планки',()=>{this.dialog.close();this.app.kitchenTrims.open();}),remove,button('Закрыть',()=>this.dialog.close()));
   this.tabs=node('nav');this.tabs.className='ai-kitchen-tabs';this.tabs.setAttribute('aria-label','Параметры модуля');
   for(const [key,name] of [['inside','Наполнение'],['handles','Ручки'],['body','Корпус'],['materials','Материалы']]){
    const b=button(name,()=>{this.tab=key;this.render();this.body.scrollTop=0;});b.dataset.tab=key;this.tabs.append(b);

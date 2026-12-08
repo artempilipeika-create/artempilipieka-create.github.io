@@ -1624,9 +1624,12 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     {byPosition:!documentOptions?.legacyModuleOrder});
   const modules=new Map(layout.map(({id,name,width},index)=>[id,{number:index+1,name,width,count:0}]));
   const drawingItems=new Map();
-  for(const item of state.items){
-    const carcass=item.assistant_carcass,id=carcass?.group_id||item.item_id;
+  const drawingOrder=[...state.items.filter(it=>!it.kitchen_trim),...state.items.filter(it=>it.kitchen_trim)];
+  const trimOwners=new Set(state.items.flatMap(it=>it.kitchen_trim?[it.kitchen_trim.cabinet_id]:[]));
+  for(const item of drawingOrder){
+    const carcass=item.assistant_carcass,id=carcass?.group_id||item.kitchen_trim?.cabinet_id||item.item_id;
     const mod=modules.get(id);
+    if(item.module_type!=='blank'&&trimOwners.has(id))mod.count=(globalThis.MF_FURNITURE_CORE.productionParts(item,templateFor(item))||[]).filter(p=>p.type==='panel').length;
     drawingItems.set(item.item_id,{number:mod.number,name:mod.name,width:mod.width,
       part:item.module_type==='blank'?++mod.count:null,item:item.item_id});
   }

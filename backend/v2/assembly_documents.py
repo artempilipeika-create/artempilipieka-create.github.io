@@ -81,9 +81,11 @@ def build_modules(scene, geometry, *, legacy_module_order=False):
     modules = {}
     missing = defaultdict(list)
     tiers = {entry['id']: entry['tier'] for entry in geometry['moduleLayout']}
-    for item in scene.get('items', []):
+    items = sorted(scene.get('items', []), key=lambda item: bool(item.get('kitchen_trim')))
+    for item in items:
         context = item.get('assistant_carcass') or {}
-        group_id = context.get('group_id') or item['item_id']
+        trim = item.get('kitchen_trim') or {}
+        group_id = context.get('group_id') or trim.get('cabinet_id') or item['item_id']
         if group_id not in modules:
             module_name = context.get('name') or (item['name'].split(' · ')[0] if context else item['name'])
             modules[group_id] = {'name': module_name, 'tier': tiers[group_id],

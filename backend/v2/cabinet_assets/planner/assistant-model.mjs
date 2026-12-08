@@ -16,6 +16,7 @@ import {findSpace} from './placement.mjs';
 import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset,resizedKitchenCorner} from './cabinet-actions.mjs';
 export {kitchenPlacementItems,kitchenWallOffset};
 import {resolveBlankBindings,worldPoint} from './blank-bindings.mjs';
+import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {blankEdgeCode,withDefaultWorktop} from './furniture-core.mjs';
 import {retainedBlankMaterial} from './blanks-model.mjs';
 
@@ -269,7 +270,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   if(!b||!movedIds.size)return it;
   return {...it,blank_binding:{...b,left_id:movedIds.get(b.left_id)??b.left_id,right_id:movedIds.get(b.right_id)??b.right_id}};
  });
- const next=resolveBlankBindings(joinPlinths([...outside,...items]));
+ const next=fitKitchenTrims(resolveBlankBindings(joinPlinths([...outside,...items])),adapter.room);
  if(!sceneCapacity(next))throw Error('В проекте поддерживается до 100 деталей и модулей.');
  validateWardrobePlan(adapter,next,items);
  for(const shelf of next.filter(i=>i.blank_shelf)){

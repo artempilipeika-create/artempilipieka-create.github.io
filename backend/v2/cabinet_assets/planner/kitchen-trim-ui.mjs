@@ -1,0 +1,100 @@
+import {kitchenTrimAnchor,kitchenTrimAnchorId,kitchenTrimDatums,putKitchenTrim} from './kitchen-trims.mjs';
+import {sceneCapacity} from './kitchen-workshop.mjs';
+
+const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
+function button(text,run){
+  const b=el('button',text);b.type='button';b.className='secondary';b.onclick=run;return b;
+}
+
+export class KitchenTrimUI{
+  constructor(app){
+    this.app=app;this.dialog=el('dialog');this.dialog.id='kitchen-trim-dialog';this.dialog.setAttribute('aria-labelledby','kitchen-trim-title');
+    const header=el('header'),title=el('h2','Торцевые планки');title.id='kitchen-trim-title';
+    header.append(title,button('Закрыть',()=>this.dialog.close()));
+    this.form=el('form');this.form.onsubmit=e=>{e.preventDefault();this.apply();};
+    this.side=el('select');this.side.add(new Option('Слева','left'));this.side.add(new Option('Справа','right'));
+    const label=el('label','Сторона при взгляде на фасад');label.append(this.side);this.form.append(label);
+    this.side.onchange=()=>this.load();
+    this.fields=el('div');this.fields.className='ai-kitchen-grid';this.form.append(this.fields);
+    this.status=el('p');this.status.setAttribute('role','status');
+    const footer=el('footer'),save=el('button','Применить');save.type='submit';save.className='primary';
+    this.removeButton=button('Удалить планку',()=>this.remove());footer.append(save,this.removeButton);
+    this.form.append(this.status,footer);this.dialog.append(header,this.form);document.body.append(this.dialog);
+    this.openButton=button('Торцевые планки и доборы',()=>this.open());this.openButton.id='kitchen-trim-open';
+    document.getElementById('item-title').after(this.openButton);
+  }
+  get adapter(){return this.app.adapter;}
+  get anchor(){return kitchenTrimAnchor(this.adapter.items,this.id);}
+  sync(){this.openButton.hidden=!kitchenTrimAnchorId(this.adapter.selected);}
+  open(){
+    const selected=this.adapter.selected;
+    this.id=kitchenTrimAnchorId(selected);if(!this.anchor)return;
+    this.side.value=selected.kitchen_trim?.side??'left';this.load();if(!this.dialog.open)this.dialog.showModal();
+  }
+  load(){
+    const saved=this.adapter.items.find(it=>it.kitchen_trim?.cabinet_id===this.id&&it.kitchen_trim.side===this.side.value);
+    this.saved=saved;
+    const anchor=this.anchor,datum=kitchenTrimDatums(anchor,this.side.value,this.adapter.items,this.adapter.room);
+    this.settings={cabinet_id:this.id,side:this.side.value,mount:'overlay',height_mm:null,width_mm:50,projection_mm:18,...saved?.kitchen_trim};
+    this.style={blank_thickness_mm:saved?.blank_thickness_mm??18,blank_edge_thickness_mm:saved?.blank_edge_thickness_mm??1,
+      blank_edge_code:saved?.blank_edge_code??'1111',
+      body_variant_id:saved?.body_variant_id??anchor.assistant_carcass?.spec.kitchenMaterials?.body??anchor.body_variant_id??globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS.body_variant_id};
+    this.fullGap=this.settings.width_mm===null;this.width=this.settings.width_mm??50;
+    this.status.textContent='';this.datum=datum;this.render();
+  }
+  render(){
+    const s=this.settings,style=this.style,g=this.fields;g.replaceChildren();this.removeButton.hidden=!this.saved;
+    const field=(title,input)=>{const label=el('label',title);label.append(input);g.append(label);return label;};
+    const choice=(title,name,values,value,change)=>{
+      const input=el('select');input.name=name;
+      for(const [key,text]of values)input.add(new Option(text,key));
+      input.value=value;input.onchange=()=>change(input.value);field(title,input);return input;
+    };
+    const number=(title,name,value,min,max,step,change)=>{
+      const input=el('input');Object.assign(input,{type:'number',name,value,min,max,step});
+      input.oninput=()=>change(input.value===''?null:input.valueAsNumber);field(title,input);return input;
+    };
+    choice('Установка','mount',[['overlay','На боковину'],['wall','До стены']],s.mount,v=>{s.mount=v;this.render();});
+    const height=number('Высота, мм','height',s.height_mm??'',100,3000,1,n=>s.height_mm=n);height.placeholder=String(this.datum.height);
+    if(s.mount==='wall'){
+      const fit=el('input');fit.type='checkbox';fit.checked=this.fullGap;fit.name='fitToWall';
+      fit.onchange=()=>{this.fullGap=fit.checked;this.render();};
+      field('По зазору до стены ('+Math.max(0,Math.floor(this.datum.gap*2)/2)+' мм)',fit);
+      const width=number('Ширина добора, мм','width',this.width,40,1200,.5,n=>this.width=n);
+      width.disabled=this.fullGap;width.required=!this.fullGap;
+    }else{
+      number('Выступ за передний торец корпуса, мм','projection',s.projection_mm,0,300,1,n=>s.projection_mm=n).required=true;
+    }
+    choice('Толщина плиты, мм','thickness',[16,18,19,22,25].map(n=>[n,n]),style.blank_thickness_mm,v=>{
+      style.blank_thickness_mm=Number(v);style.body_variant_id=null;this.render();
+    });
+    choice('Толщина ПВХ, мм','edgeThickness',[.4,.8,1,2,3].map(n=>[n,n]),style.blank_edge_thickness_mm,v=>style.blank_edge_thickness_mm=Number(v));
+    const edges=el('fieldset');edges.className='mf-blank-edges ai-span';edges.append(el('legend','Кромка по торцам'));
+    for(const [index,title]of [s.mount==='wall'?'Правый':'Передний',s.mount==='wall'?'Левый':'Задний','Нижний','Верхний'].entries()){
+      const input=el('input');input.type='checkbox';input.checked=style.blank_edge_code[index]==='1';
+      const label=el('label');label.append(input,el('span',title));edges.append(label);
+      input.onchange=()=>{const bits=style.blank_edge_code.split('');bits[index]=input.checked?'1':'0';style.blank_edge_code=bits.join('');};
+    }
+    g.append(edges);
+    this.app.aiKitchen.picker(g,'Материал планки',style.body_variant_id,style.blank_thickness_mm,
+      id=>style.body_variant_id=id,()=>this.render(),'Выберите материал');
+  }
+  apply(){
+    if(!this.form.reportValidity())return;
+    const s=this.settings,settings={...s,width_mm:s.mount==='wall'&&!this.fullGap?this.width:null,projection_mm:s.mount==='wall'?0:s.projection_mm};
+    try{
+      const {item,next}=putKitchenTrim(this.adapter,settings,this.style);
+      if(!sceneCapacity(next))throw Error('Достигнут предел деталей и модулей проекта.');
+      if(this.app.interaction.change('Кухонная планка',()=>{
+        this.adapter.state.items=next;this.adapter.select(item.item_id);this.adapter.notify();
+      })){
+        this.dialog.close();this.app.workspace.panel('right',true);
+      }
+    }catch(error){this.status.textContent=error.message;}
+  }
+  remove(){
+    if(!this.saved)return;
+    if(this.app.interaction.change('Удалить кухонную планку',()=>this.adapter.remove(this.saved.item_id)))this.dialog.close();
+  }
+  dispose(){this.openButton.remove();this.dialog.remove();}
+}

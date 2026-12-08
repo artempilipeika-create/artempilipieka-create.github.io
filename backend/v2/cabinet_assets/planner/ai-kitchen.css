@@ -1,5 +1,12 @@
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog){width:min(840px,94vw);max-height:91dvh;overflow:auto;padding:0;border:1px solid #b6c8bd;border-radius:15px;color:#173d32;background:#fafcf9}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog)::backdrop{background:#11221c70}
+#kitchen-trim-dialog{width:min(540px,94vw);max-height:91dvh;overflow:auto;padding:20px;border:1px solid #b6c8bd;border-radius:15px;color:#173d32;background:#fafcf9}
+#kitchen-trim-dialog::backdrop{background:#11221c70}
+#kitchen-trim-dialog :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#kitchen-trim-dialog .ai-kitchen-grid{margin-top:12px}
+#kitchen-trim-dialog label{display:grid;gap:4px}
+#kitchen-trim-dialog label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+#kitchen-trim-dialog [role=status]{color:#9b4c32}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) header,:is(#ai-kitchen-dialog,#kitchen-filling-dialog) footer{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) header{border-bottom:1px solid #d4ded7}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) h2{font-size:21px;margin:0}

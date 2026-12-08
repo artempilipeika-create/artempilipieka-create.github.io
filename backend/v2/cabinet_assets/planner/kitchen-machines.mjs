@@ -36,11 +36,6 @@ export function addKitchenMachine(factory,group,item,ghost){
   group.userData.dishwasherRacks=[rack(140),rack(h*.58)];return;
  }
  if(key!=='bottom')return;
- if(id==='tall-fridge'){
-  const w=s.width-48,d=s.depth-54,h=s.height-45,z=(s.depth-d)/2;
-  for(const sign of [-1,1])box(group,'appliance',10,h,d,sign*(w-10)/2,h/2+20,z);
-  box(group,'appliance',w,h,10,0,h/2+20,z-d/2);for(let y=160;y<h;y+=275)box(group,'glass',w-20,6,d-35,0,y,z);return;
- }
  if(id!=='base-oven'&&id!=='tall-appliance')return;
  function appliance(base,h,depth,micro){
   const f=(s.depth+ovenBottomRecess(s))/2, w=595,frame=part();

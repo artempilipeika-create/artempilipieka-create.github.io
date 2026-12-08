@@ -11,6 +11,7 @@ import {cabinetPlacementItems} from './cabinet-actions.mjs';
 import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout} from './corner-layout.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
+import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {alignedPenalFields} from './penal-fronts.mjs';
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
@@ -135,7 +136,7 @@ export function applyKitchenParameters(adapter,parameters,existing){
   return [it.assistant_carcass?placeGroupPart(it,byId.get(id),updated.get(id)):updated.get(id)];
  });
  for(const [id,group] of rebuilt)for(const it of group.parts)next.push(placeGroupPart(it,group.footprint,updated.get(id)));
- const result=resolveBlankBindings(joinPlinths(next));
+ const result=fitKitchenTrims(resolveBlankBindings(joinPlinths(next)),adapter.room);
  for(const it of result){const error=adapter.validate(it,result);if(error)throw Error(it.name+' · '+error);}
  const issue=fixturePlans(result,adapter.room).find(f=>f.error);if(issue)throw Error(issue.error);
  adapter.state.items=result;adapter.state.kitchenParameters=p;adapter.notify();
@@ -199,6 +200,10 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    else if(['back','plinth'].includes(role)){
     const previous=target?.items.find(p=>p.item_id===it.item_id);
     if(previous&&!target.metadata.spec.kitchenMaterials?.parts?.[key])it.body_variant_id=previous.body_variant_id;
+   }
+   if(key==='bottom'&&spec.kitchenModel==='tall-fridge'){
+    const previous=target?.items.find(p=>p.item_id===it.item_id)?.appliance_details;
+    if(previous)it.appliance_details=structuredClone(previous);
    }
    if(key==='bottom'&&(['base-sink','base-oven','base-drawer-unit'].includes(spec.kitchenModel)||spec.kitchenModel==='base-corner'&&spec.workshop?.sink)){
     if(replaceSource&&!update){
@@ -468,7 +473,7 @@ function saveCornerPair(adapter,options,corner,cornerFields,mate,mateFields){
   return rebuilt.has(id)?[]:placeGroupPart(p,old.get(id),targets.get(id));
  });
  for(const [id,group] of rebuilt)for(const p of group.parts)next.push(placeGroupPart(p,group.footprint,targets.get(id)));
- const result=resolveBlankBindings(joinPlinths(next));
+ const result=fitKitchenTrims(resolveBlankBindings(joinPlinths(next)),adapter.room);
  if(!sceneCapacity(result))throw Error('В проекте поддерживается до 100 деталей и модулей.');
  for(const p of result){const error=adapter.validate(p,result);if(error)throw Error(p.name+' · '+error);}
  const issue=fixturePlans(result,adapter.room).find(f=>f.error);if(issue)throw Error(issue.error);

@@ -1,4 +1,5 @@
 import {FEATURES,dimensionsError,roomError,roomReady,featureBox,floorOutline} from './room-plan.mjs';
+import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {placementError} from './furniture-core.mjs';
 import {ShaftEditor} from './shaft-editor.mjs';
 import {SocketEditor} from './socket-editor.mjs';
@@ -74,8 +75,10 @@ export class RoomSetup{
   readDimensions(){return {...this.draft,...Object.fromEntries(Object.entries(this.fields).map(([key,i])=>[key,i.value===''?NaN:Number(i.value)]))};}
   commit(){
     const r={...this.readDimensions(),setup_complete:true},error=roomError(r);if(error){this.error(error);return;}
-    const outside=this.app.adapter.items.find(it=>placementError(it,[],r));if(outside){this.error(outside.name+': '+placementError(outside,[],r)+'. Измените выступ или сначала переместите модуль.');return;}
-    this.app.history.run('Замер комнаты',()=>{this.app.adapter.state.room=clone(r);this.app.bridge.refresh();});
+    const outside=this.app.adapter.items.find(it=>!it.kitchen_trim&&placementError(it,[],r));if(outside){this.error(outside.name+': '+placementError(outside,[],r)+'. Измените выступ или сначала переместите модуль.');return;}
+    let fitted;
+    try{fitted=fitKitchenTrims(this.app.adapter.items,r);}catch(error){this.error(error.message);return;}
+    this.app.history.run('Замер комнаты',()=>{this.app.adapter.state.room=clone(r);this.app.adapter.state.items=fitted;this.app.bridge.refresh();});
     for(const k of ['width','depth','height'])document.getElementById('room-'+k).value=String(r[k]);
     this.dialog.close();this.app.scene.fit('room');this.app.adapter.status('Комната сохранена. Можно расставлять мебель.');
     if(!this.wasReady){this.app.workspace.panel('left',true);window.MF3D_STUDIO.showPane('catalog');}

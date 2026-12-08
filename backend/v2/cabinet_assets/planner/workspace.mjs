@@ -61,7 +61,7 @@ export class PlannerWorkspace {
     this.statusObserver=new MutationObserver(()=>this.toast());
     this.statusObserver.observe(get('status'),{childList:true,characterData:true,subtree:true});
     // A click may open the inspector. Drag and project loading never do.
-    on(this.root,'pointerdown',e=>{this.pickStart=e.target.id==='scene'&&e.button===0&&e.isPrimary!==false&&this.app.scene?.pick(e.clientX,e.clientY)?{x:e.clientX,y:e.clientY,id:e.pointerId}:null;},{capture:true});
+    on(this.root,'pointerdown',e=>{this.pickStart=e.target.id==='scene'&&e.button===0&&e.isPrimary!==false&&this.app.scene?.pick(e.clientX,e.clientY)?.id?{x:e.clientX,y:e.clientY,id:e.pointerId}:null;},{capture:true});
     on(this.root,'pointerup',e=>{
       const start=this.pickStart;this.pickStart=null;
       if(!start||start.id!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5)return;

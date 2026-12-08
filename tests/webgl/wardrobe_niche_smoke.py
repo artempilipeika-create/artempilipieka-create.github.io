@@ -20,7 +20,7 @@ from tests.webgl.synthetic_projects import SyntheticProjects
 ORIGIN = 'https://martin-forest-v2-staging-production.up.railway.app'
 
 
-def exercise(live=False, scenario=None):
+def exercise(live=False, scenario=None, materials=()):
     if not live:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
@@ -45,6 +45,8 @@ def exercise(live=False, scenario=None):
         if projects.route(route,path):return
         if path=='/api/v2/auth/me' and req.method=='GET':route.fulfill(json=account);return
         if path=='/api/v2/3d-assistant/status' and req.method=='GET':route.fulfill(json={'available':False,'remaining':0});return
+        if materials and path=='/api/v2/catalogue/materials' and req.method=='GET':
+            route.fulfill(json={'items':list(materials)});return
         if path.startswith('/api/v2/catalogue/materials/') and req.method=='GET':
             key=path.rsplit('/',1)[1]
             from backend.v2.kitchen_worktop import WORKTOP_ID, catalogue_worktop

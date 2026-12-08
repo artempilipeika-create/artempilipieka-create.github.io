@@ -6,6 +6,7 @@ import {placementError} from './furniture-core.mjs';
 import {worldPoint} from './blank-bindings.mjs';
 import {defaultFixture} from './worktop-fixtures.mjs';
 import {StateAdapter} from './state-adapter.mjs';
+import {addRowTrim} from './kitchen-trims.mjs';
 const unit=(id,label,width,extra={})=>({id,label,width,...extra});
 const sink=()=>unit('base-sink','Мойка',600),dish=w=>unit('base-dishwasher','Посудомойка',w);
 const oven=()=>unit('base-oven','Духовка и варочная',600,{hob:true});
@@ -57,8 +58,10 @@ export function applyKitchenLayout(adapter,wallRow,plan){
   const fixture=unit.hob?{...defaultFixture('hob'),hood:'chimney'}:unit.id==='base-sink'?{...defaultFixture('sink'),width:Math.min(500,unit.width-60)}:undefined;
   return saveKitchen(draft,{fields:f,fixture,rowPosition});
  };
- let start=wallRow.start+plan.left;const positions=[];
- for(const unit of plan.lower){positions.push(start);place(unit,start);start+=unit.width;}
- for(const [index,unit] of plan.upper.entries())if(unit)place(unit,positions[index]);
+ let start=wallRow.start+plan.left;const positions=[],lower=[],upper=[];
+ for(const unit of plan.lower){positions.push(start);lower.push(place(unit,start));start+=unit.width;}
+ for(const [index,unit] of plan.upper.entries())upper.push(unit?place(unit,positions[index]):null);
+ addRowTrim(draft,lower[0],'left',plan.left);addRowTrim(draft,lower.at(-1),'right',plan.right);
+ addRowTrim(draft,upper[0],'left',plan.left);addRowTrim(draft,upper.at(-1),'right',plan.right);
  adapter.state.items=draft.items;adapter.select(selected);adapter.notify();return true;
 }

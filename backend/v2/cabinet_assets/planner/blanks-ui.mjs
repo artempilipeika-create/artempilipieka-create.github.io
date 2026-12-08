@@ -273,7 +273,7 @@ export class BlanksUI{
   }
   sync(){
     const item=this.app.adapter.selected,isBlank=item?.module_type==='blank';
-    this.inspector.hidden=!isBlank;
+    this.inspector.hidden=!isBlank||Boolean(item.kitchen_trim);
     document.body.classList.toggle('mf-blank-selected',Boolean(isBlank));
     const allow=el=>el===this.inspector||el.id==='cabinet-actions'||el.classList.contains('mf3d-section-head')||
       el.classList.contains('studio-rename')||el.id==='item-brief-details'||el.classList.contains('mf3d-item-head-actions')||
@@ -282,7 +282,7 @@ export class BlanksUI{
     for(const el of this.itemControls.querySelectorAll('.mf3d-material')){
       el.classList.toggle('mf-blank-hidden',Boolean(isBlank)&&!el.querySelector('#body-search'));
     }
-    if(!isBlank)return;
+    if(!isBlank||item.kitchen_trim)return;
     const badge=get('studio-item-type');if(badge)badge.textContent='Заготовка';
     const controls=this.inspector.elements, hook=item.blank_hook, side=item.blank_axis==='side';
     this.inspector.querySelector('[data-hook-panel]').hidden=!['side','back'].includes(item.blank_axis)&&!hook;

@@ -169,6 +169,10 @@ export function assignCabinetBlocks(rows,items) {
   if(new Set(it.blank_plinth_run||[]).size>1)continue;
   byId.set(it.item_id,g);
  }
+ for(const it of items){
+  const owner=groups.get(it.kitchen_trim?.cabinet_id);
+  if(owner)byId.set(it.item_id,owner);
+ }
  const itemsById=new Map(items.map(it=>[it.item_id,it]));
  let grouped=0;
  for(const row of rows){
@@ -197,7 +201,7 @@ export function assignCabinetBlocks(rows,items) {
    const face=movingPart&&owner.parts.get(movingPart.replace(/^(hutch:)?(.*)$/,'$1drawer-$2-face'));
    if(face)related.push(face);
   }
-  row.name=board?panelLabel(board,row.blank_item_id.slice(owner.id.length+1),owner):hardwareLabel(row,related);
+  row.name=board?.kitchen_trim?board.name:board?panelLabel(board,row.blank_item_id.slice(owner.id.length+1),owner):hardwareLabel(row,related);
   if(row.wardrobe_trim)for(const part of row.wardrobe_trim.panels){
    const panel=itemsById.get(part.blank_item_id);
    part.name=panelLabel(panel,part.blank_item_id.slice(owner.id.length+1),owner);
