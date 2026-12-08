@@ -139,7 +139,7 @@ def furniture_menu(page, projects, project_id):
 def investor_furniture(page, projects, project_id):
     page.locator('#planner-assistant').click()
     page.locator('#planner-desk').click()
-    assert page.locator('#planner-desk-center img').evaluate('async img=>{await img.decode();return img.src.endsWith("/studio-desk-center.webp")}')
+    assert page.locator('#planner-desk-center img').evaluate('async img=>{await img.decode();return new URL(img.src).pathname.endsWith("/studio-desk-center.webp")&&img.naturalWidth===800}')
     page.locator('#planner-desk-center').click()
     form=page.locator('#planner-assistant-dialog')
     field(form,'Ширина, мм').fill('1440')
@@ -214,7 +214,8 @@ def investor_furniture(page, projects, project_id):
     for key,name,counts,installation in templates:
         page.locator('#planner-assistant').click()
         page.locator('#planner-dresser').click()
-        assert page.locator(f'#planner-dresser-{key} img').evaluate('async img=>{await img.decode();return img.naturalWidth===800}')
+        assert page.locator(f'#planner-dresser-{key} img').evaluate(
+            '(img,key)=>img.decode().then(()=>new URL(img.src).pathname.endsWith("/studio-dresser-"+key+".webp")&&img.naturalWidth===800)',key)
         page.locator('#planner-dresser-'+key).click()
         expect(field(form,'Название изделия')).to_have_value(re.compile('^'+name+' '))
         expect(field(form,'Тип установки')).to_have_value(installation)

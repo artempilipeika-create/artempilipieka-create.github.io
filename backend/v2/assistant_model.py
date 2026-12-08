@@ -1,5 +1,6 @@
 """Bounded carcass plans. Geometry remains owned by the existing constructor."""
 import json
+import re
 from math import ceil
 from pathlib import Path
 from typing import Literal, Annotated

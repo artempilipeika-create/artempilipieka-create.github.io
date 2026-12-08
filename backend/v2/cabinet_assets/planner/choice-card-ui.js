@@ -1,6 +1,7 @@
 (function(root){
  'use strict';
  const version='20261123-kitchen-oak';
+ const updatedFurnitureArt=new Set(['desk-center','dresser-drawers-3','dresser-drawers-4','dresser-bedside','dresser-hanging']);
  function image(file,folder='module-card-images'){
   const kitchen=folder==='execution-card-images'||folder==='kitchen-option-images'||
     folder==='module-card-images'&&!/^(?:countertop-|backsplash-|plinth$|aq-profile$|lira-profile$)/.test(file);
@@ -12,7 +13,9 @@
    if(typeof fallback==='function')img.replaceWith(fallback());
    else if(fallback)img.src=fallback;
   },{once:true});
-  const revision=folder==='wardrobe-layout-images'?'20261206-case-furniture':'20261206-tripo-kitchen';
+  const revision=folder==='wardrobe-layout-images'
+   ?updatedFurnitureArt.has(file)?'20261208-furniture':'20261206-case-furniture'
+   :'20261206-tripo-kitchen';
   img.src='/account/planner/'+folder+'/studio-'+file+'.webp?v='+revision;
   return img;
  }
