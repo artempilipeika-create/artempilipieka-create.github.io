@@ -463,13 +463,16 @@ export class PlannerScene{
     }
     return {left,top,width:Math.max(120,right-left),height:Math.max(120,bottom-top)};
   }
-  fitKitchenForClient(view=this.clientView||'threeQuarter'){
+  fitKitchenForClient(view=this.clientView||'threeQuarter',{includeEquipment=false}={}){
     if(view==='room'&&this.renderRooms.room)return this.fitRenderRoom();
     // Kitchen, backsplash and wall profiles; exclude the room shell and labels.
     const box=new THREE.Box3();
     for(const e of this.entries.values())if(e.group.visible)box.expandByObject(e.group);
     if(view!=='wardrobe')for(const g of this.dressing?.children||[])if(g.visible)box.expandByObject(g);
     if(view!=='wardrobe'&&this.wallFinishes)box.expandByObject(this.wallFinishes.root);
+    if(includeEquipment)for(const {group} of this.roomFeatures||[]){
+      const kind=group.userData.kind;if(isEquipment(kind)&&kind!=='window')box.expandByObject(group);
+    }
     if(box.isEmpty())return this.fit('room');
     this.stopOrbitInertia();this.clientView=view;this.mode='3d';this.camera=this.perspective;
     this.controls.object=this.camera;this.controls.enableRotate=true;this.controls.minPolarAngle=0;this.controls.maxPolarAngle=Math.PI*.495;

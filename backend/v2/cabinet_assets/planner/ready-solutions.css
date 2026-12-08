@@ -1,0 +1,41 @@
+#ready-solutions {
+ box-sizing:border-box;width:min(1000px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 28px);
+ border:1px solid #d6dfd5;border-radius:20px;padding:clamp(16px,2.4vw,27px);background:#fafbf7;color:#173b30;
+ box-shadow:0 20px 70px #112c273f;overflow:auto;
+}
+#ready-solutions::backdrop {background:#162e286e}
+#ready-solutions header {
+ display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;
+}
+#ready-solutions h2 {margin:0;font:500 clamp(26px,4vw,35px)/1.15 Georgia,serif}
+#ready-solutions header button {flex:0 0 auto}
+#ready-solutions nav {display:flex;gap:8px;margin-bottom:16px}
+#ready-solutions nav button {min-width:100px;border-radius:7px}
+#ready-solutions nav [aria-pressed=true] {background:#1b493a;border-color:#1b493a;color:#fff}
+#ready-solutions [role=status] {margin:0 0 12px;color:#425b4e}
+#ready-solutions [role=status]:empty {display:none}
+#ready-solutions-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+#ready-solutions .ready-solution-card {
+ box-sizing:border-box;display:grid;grid-template-rows:auto 1fr;width:100%;margin:0;padding:0;
+ background:#fff;color:#173b30;text-align:left;border:1px solid #d9e2d7;border-radius:11px;overflow:hidden;
+}
+#ready-solutions .ready-solution-card:hover {border-color:#718d7d;background:#f3f6ef}
+#ready-solutions button:focus-visible {outline:3px solid #327a60;outline-offset:2px}
+#ready-solutions .ready-solution-card img {
+ display:block;width:100%;height:auto;aspect-ratio:1.5;object-fit:contain;background:#e8e7e0;
+}
+#ready-solutions-grid[data-category=kitchens] img {object-fit:cover}
+#ready-solutions .ready-solution-card span {display:grid;gap:5px;padding:11px 14px 13px}
+#ready-solutions .ready-solution-card strong {font-size:15px;line-height:1.25}
+#ready-solutions .ready-solution-card small {font-size:12px;line-height:1.35;color:#4b6255}
+#room-setup:not([data-section=room]) #room-ready-solutions {display:none}
+.planner-client:not(.planner-client-edit) #planner-ready-solutions {display:none}
+@media (max-width:620px) {
+ #ready-solutions-grid {gap:10px}
+ #ready-solutions .ready-solution-card img {aspect-ratio:1.25}
+ #ready-solutions .ready-solution-card span {padding:9px}
+ #ready-solutions .ready-solution-card strong {font-size:13px}
+}
+@media (max-width:350px) {
+ #ready-solutions-grid {grid-template-columns:1fr}
+}

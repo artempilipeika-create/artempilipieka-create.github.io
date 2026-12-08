@@ -72,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [wardrobe-questionnaire, kitchen-questionnaire, dresser-questionnaire, kitchen-catalogue]
+        suite: [wardrobe-questionnaire, kitchen-questionnaire, dresser-questionnaire, kitchen-catalogue, ready-solutions]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -101,6 +101,8 @@ jobs:
             fi
           elif [ "$MF_QA_SUITE" = kitchen-catalogue ]; then
             python -m tests.webgl.kitchen_appliances_catalogue_smoke
+          elif [ "$MF_QA_SUITE" = ready-solutions ]; then
+            python -m tests.webgl.ready_solutions_smoke
           elif [ "$MF_QA_SUITE" = kitchen-questionnaire ]; then
             if [ "$MF_QA_LIVE_KITCHEN" = true ]; then
               python tests/webgl/ai_kitchen_smoke.py --live
