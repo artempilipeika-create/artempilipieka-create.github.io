@@ -6,6 +6,28 @@ function button(text,run){
   const b=el('button',text);b.type='button';b.className='secondary';b.onclick=run;return b;
 }
 
+function trimDiagram(side,mount){
+  const wall=mount==='wall',left=side==='left',edge=left?100:260;
+  const canvas=el('canvas');canvas.width=720;canvas.height=204;canvas.className='ai-span kitchen-trim-diagram';
+  canvas.setAttribute('role','img');
+  canvas.setAttribute('aria-label','Вид сверху · '+(wall?'добор между модулем и стеной':'накладная планка вдоль боковины')+' · '+(left?'слева':'справа'));
+  const ctx=canvas.getContext('2d');if(!ctx)return canvas;
+  ctx.scale(2,2);
+  const rect=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  rect('#edf3ee',100,16,160,63);
+  ctx.strokeStyle='#4b6a5a';ctx.strokeRect(100,16,160,63);
+  rect('#2b6b50',left?edge-(wall?48:12):edge,wall?67:16,wall?48:12,wall?12:68);
+  if(wall){
+    const at=edge+(left?-48:48);
+    rect('#799083',at-(left?3:0),16,3,68);
+    ctx.fillStyle='#254638';ctx.font='12px system-ui';ctx.textAlign=left?'right':'left';
+    ctx.fillText('Стена',at+(left?-8:8),44);
+  }
+  ctx.fillStyle='#254638';ctx.font='13px system-ui';ctx.textAlign='center';
+  ctx.fillText('Корпус',180,49);ctx.fillText('Фасад',180,96);
+  return canvas;
+}
+
 export class KitchenTrimUI{
   constructor(app){
     this.app=app;this.dialog=el('dialog');this.dialog.id='kitchen-trim-dialog';this.dialog.setAttribute('aria-labelledby','kitchen-trim-title');
@@ -56,6 +78,7 @@ export class KitchenTrimUI{
     };
     choice('Установка','mount',[['overlay','На боковину'],['wall','До стены']],s.mount,v=>{s.mount=v;this.render();});
     const height=number('Высота, мм','height',s.height_mm??'',100,3000,1,n=>s.height_mm=n);height.placeholder=String(this.datum.height);
+    g.append(trimDiagram(s.side,s.mount));
     if(s.mount==='wall'){
       const fit=el('input');fit.type='checkbox';fit.checked=this.fullGap;fit.name='fitToWall';
       fit.onchange=()=>{this.fullGap=fit.checked;this.render();};
