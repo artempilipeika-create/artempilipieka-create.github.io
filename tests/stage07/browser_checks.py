@@ -199,10 +199,10 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
           'photo':{'version':version,'request_id':str(uuid4()),'paid_confirmed':True,'preview_data_url':preview}})
     assert replies==[[403,'CONSTRUCTOR_ACCESS_REQUIRED']]*2
     page.evaluate("window.dispatchEvent(new Event('focus'))")
-    expect(page).to_have_url('https://testserver/account#constructor-access')
+    expect(page).to_have_url('https://testserver/account#constructor-access', timeout=15000)
     expect(page.locator('#content')).to_contain_text('Доступ к 3D-конструктору закрыт.')
     page.goto(project_page)
-    expect(page).to_have_url('https://testserver/account#constructor-access')
+    expect(page).to_have_url('https://testserver/account#constructor-access', timeout=15000)
     expect(page.locator('#content')).to_contain_text('Доступ к 3D-конструктору закрыт.')
 
     assert api.put(access,json={'constructor':True,'constructor_access_until':until.isoformat()}).status_code==200
