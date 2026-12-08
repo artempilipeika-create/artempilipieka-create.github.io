@@ -12,8 +12,8 @@ from reportlab.pdfgen.canvas import Canvas
 from .kitchen_estimate import project_geometry
 from .kitchen_worktop import with_default_worktops
 from .sales_album import client_title, fonts, material_name
-from .workshop_pdf import (H, INK, MARK, MUTED, RULE, W, dimension, draw_sheet,
-                           number, paragraph, render_templates, through_title)
+from .workshop_pdf import (H, INK, MARK, MUTED, RULE, W, detail_title, dimension, draw_sheet,
+                           number, paragraph, part_size, render_templates, through_title, workpiece_face)
 
 
 def order_snapshot(conn, order_id, revision_id):
@@ -26,17 +26,18 @@ def order_snapshot(conn, order_id, revision_id):
         LIMIT 1''',(order_id,revision_id,order_id,revision_id)).fetchone()
 
 
-def response(name, scene, materials, *, templates=False, **context):
+def response(name, scene, materials, *, templates=False, machining=False, **context):
     from fastapi import Response
     from .security import error
     try:
-        pdf = render(name,scene,materials,templates=templates,**context)
+        pdf = render(name,scene,materials,templates=templates,machining=machining,**context)
     except ValueError as exc:
         error(422,str(exc))
     except (OSError, SubprocessError):
         logging.getLogger(__name__).exception('Assembly document build failed')
         error(503,'Не удалось подготовить сборочный альбом. Повторите скачивание.')
-    filename='Martin_Forest_GOLA_A4.pdf' if templates else 'Martin_Forest_Assembly_A3.pdf'
+    filename=('Martin_Forest_GOLA_A4.pdf' if templates else 'Martin_Forest_Cutouts_A3.pdf' if machining
+              else 'Martin_Forest_Assembly_A3.pdf')
     return Response(pdf,media_type='application/pdf',headers={'Cache-Control':'private, no-store',
                     'Content-Disposition':f'attachment; filename={filename}'})
 
@@ -238,6 +239,7 @@ def machining_jobs(modules):
             width,length=(shape['width'],shape['length']) if shape else panel_span(part)
             shape={**shape,'width':width,'length':length,'axis':shape.get('axis') or drawing.get('axis')}
             ops=[dict(cut) for cut in through]
+            ops.sort(key=lambda op:op.get('profile')!='L')
             for cut in cuts:
                 a,b,w,h=operation_xy(cut,width,length)
                 if min(a,b,w,h)<-.01 or a+w>width+.01 or b+h>length+.01:
@@ -254,10 +256,13 @@ def machining_groups(jobs):
     for job in jobs:
         part=job['part']
         shape={k:v for k,v in job['shape'].items() if k!='hand'}
-        # A mirrored pair can share a page only if the material, finished contour and
-        # every machining coordinate agree in local panel coordinates.
+        ops=job['operations']
+        if job['shape'].get('hand'):
+            face=workpiece_face(job)
+            # Use the same inner/outer side for both hands while keeping all cut dimensions.
+            ops=[{**op,'face':int(op['face']==face),'face_name':None} if 'face' in op else op for op in ops]
         key=json.dumps([shape,part.get('variant'),part.get('materialName'),part['thickness'],
-                        job['operations']],sort_keys=True,ensure_ascii=False)
+                        ops],sort_keys=True,ensure_ascii=False)
         result[key].append(job)
     return [batch[i:i+9] for batch in result.values() for i in range(0,len(batch),9)]
 
@@ -326,7 +331,7 @@ def drill_heading(hole):
     return 'Наклонное · ось '+ ' / '.join(str(hole['d'+axis]) for axis in 'xyz')
 
 
-def render(name, scene, materials, *, version=None, order=None, native_report=None, templates=False):
+def render(name, scene, materials, *, version=None, order=None, native_report=None, templates=False, machining=False):
     fonts()
     scene = with_default_worktops(scene)
     if not scene.get('items'):
@@ -346,33 +351,52 @@ def render(name, scene, materials, *, version=None, order=None, native_report=No
     if templates:
         return render_templates(name,jobs,reference)
     groups=machining_groups(jobs)
+    if machining and not groups:
+        raise ValueError('В проекте нет деталей с вырезами, пазами или другими выборками.')
+    cover=int(not machining)
     index_size=12
     index_pages=(len(groups)+index_size-1)//index_size
-    next_page=2+index_pages
+    next_page=1+cover+index_pages
     sheets = []
     machining_index=[]
     for group in groups:
         ops=group[0]['operations']
-        spans=[ops[i:i+2] for i in range(0,len(ops),2)] or [[]]
+        spans=[ops[i:i+3] for i in range(0,len(ops),3)] or [[]]
         sheets.extend(('part',None,(group,span),i) for i,span in enumerate(spans))
         machining_index.append((group,next_page,next_page+len(spans)-1))
         next_page+=len(spans)
-    for module in modules:
-        if not module['parts']:
-            continue
-        for index in range(0, len(module['parts']), 13):
-            sheets.append(('assembly', module, module['parts'][index:index+13], index))
-    for part in native_parts:
-        for index in range(0,len(part['holes']),10):
-            sheets.append(('drill',None,(part,part['holes'][index:index+10]),index))
+    if not machining:
+        for module in modules:
+            for index in range(0, len(module['parts']), 13):
+                sheets.append(('assembly', module, module['parts'][index:index+13], index))
+        for part in native_parts:
+            for index in range(0,len(part['holes']),10):
+                sheets.append(('drill',None,(part,part['holes'][index:index+10]),index))
 
     out = BytesIO()
     c = Canvas(out, pagesize=(W, H), pageCompression=1)
-    c.setTitle('Martin Forest | Сборочный альбом | '+name)
+    c.setTitle('Martin Forest | '+('Карта обработок' if machining else 'Сборочный альбом')+' | '+name)
     c.setAuthor('Martin Forest')
-    page_count = len(sheets)+1+index_pages
+    page_count = len(sheets)+cover+index_pages
 
-    def page(page_number, title):
+    def page(page_number, title, caption=None):
+        if caption:
+            paragraph(c,'MARTIN FOREST',32,H-21,208,11,True,MARK)
+            c.setFillColor(INK)
+            c.setFont('SalesBold',10)
+            c.drawRightString(W-32,H-29,name[:100])
+            paragraph(c,title if len(title)<=110 else title[:107].rstrip()+'…',32,H-46,W-64,21,True)
+            paragraph(c,caption,32,H-79,W-64,10,color=MUTED)
+            c.setStrokeColor(MARK)
+            c.setLineWidth(.55)
+            c.line(32,H-103,W-32,H-103)
+            c.setStrokeColor(INK)
+            c.line(32,43,W-32,43)
+            paragraph(c,f'{reference}  |  Размеры в мм  |  Работать по размерам',32,36,W-200,8,color=MUTED)
+            c.setFillColor(MUTED)
+            c.setFont('Sales',8)
+            c.drawRightString(W-32,26,f'A3 / Лист {page_number} из {page_count}')
+            return
         paragraph(c,'MARTIN FOREST',40,H-29,240,14,True)
         paragraph(c,title,40,H-66,W-80,22,True)
         c.setStrokeColor(RULE)
@@ -382,58 +406,60 @@ def render(name, scene, materials, *, version=None, order=None, native_report=No
         c.setFont('Sales',10)
         c.drawRightString(W-40,33,f'{page_number} / {page_count}')
 
-    page(1,'Сборка и обработка деталей')
-    y = H-117
-    y -= paragraph(c, 'Маркировка M1, M2 совпадает с порядком модулей проекта. Размеры указаны в миллиметрах.',40,y,W-80,12) + 10
-    status = ('Источник карт присадки — импортированная модель БАЗИС. '
-              f'Проверено панелей {len(native_parts)}, отверстий {sum(len(p["holes"]) for p in native_parts)}. '
-              'Начальная буква «П» отмечает позиции схемы проекта.'
-              if native_parts else 'Листы присадки появятся в альбоме заказа после импорта модели в БАЗИС.')
-    y -= paragraph(c,status,40,y,W-80,11,color=MUTED)+20
-    if machining_index:
-        y -= paragraph(c,'Карта обработок начинается с листа 2. Размеры на листах A3 указаны в миллиметрах.',
-                       40,y,W-80,11,True)+18
-    columns = (W-100)/3
-    for index,module in enumerate(modules[:60]):
-        col, row = divmod(index,20)
-        if col >= 3:
-            break
-        caption = f'{module["mark"]}   {module["name"]}   ·   {len(module["parts"])} дет.'
-        paragraph(c,caption,40+col*columns,y-25*row,columns-14,10,index<1)
-    if len(modules)>60:
-        paragraph(c,'Остальные модули обозначены на своих листах.',40,115,W-80,10,color=MUTED)
-    if unavailable:
-        paragraph(c,'Проверьте исходные детали для модулей '+', '.join(dict.fromkeys(x.split(' · ')[0] for x in unavailable))+
-                  '. Их деталировка отсутствует в проекте.',40,93,W-80,10,True)
-    c.showPage()
+    if cover:
+        page(1,'Сборка и обработка деталей')
+        y = H-117
+        y -= paragraph(c, 'Маркировка M1, M2 совпадает с порядком модулей проекта. Размеры указаны в миллиметрах.',40,y,W-80,12) + 10
+        status = ('Источник карт присадки — импортированная модель БАЗИС. '
+                  f'Проверено панелей {len(native_parts)}, отверстий {sum(len(p["holes"]) for p in native_parts)}. '
+                  'Начальная буква «П» отмечает позиции схемы проекта.'
+                  if native_parts else 'Листы присадки появятся в альбоме заказа после импорта модели в БАЗИС.')
+        y -= paragraph(c,status,40,y,W-80,11,color=MUTED)+20
+        if machining_index:
+            y -= paragraph(c,'Карта обработок начинается с листа 2. Размеры на листах A3 указаны в миллиметрах.',
+                           40,y,W-80,11,True)+18
+        columns = (W-100)/3
+        for index,module in enumerate(modules[:60]):
+            col, row = divmod(index,20)
+            caption = f'{module["mark"]}   {module["name"]}   ·   {len(module["parts"])} дет.'
+            paragraph(c,caption,40+col*columns,y-25*row,columns-14,10,index<1)
+        if len(modules)>60:
+            paragraph(c,'Остальные модули обозначены на своих листах.',40,115,W-80,10,color=MUTED)
+        if unavailable:
+            paragraph(c,'Проверьте исходные детали для модулей '+', '.join(dict.fromkeys(x.split(' · ')[0] for x in unavailable))+
+                      '. Их деталировка отсутствует в проекте.',40,93,W-80,10,True)
+        c.showPage()
 
     for offset in range(0,len(machining_index),index_size):
-        page(2+offset//index_size,'Карта обработок')
-        y=H-118
-        for label,x,w in [('Лист',40,74),('Позиции',124,256),('Деталь',392,291),('Обработка',695,W-735)]:
-            paragraph(c,label,x,y,w,11,True,MARK)
-        y-=22
+        page(1+cover+offset//index_size,'Карта обработок и правила разметки',
+             'Контуры вырезов, сечения и размеры для обработки деталей')
+        y=H-119
+        c.setFillColor(MARK)
+        c.rect(32,y-17,W-64,23,stroke=0,fill=1)
+        for label,x,w in [('Лист',40,64),('Позиции',116,231),('Деталь',364,291),('Обработка',675,W-715)]:
+            paragraph(c,label,x,y,w,10,True,HexColor('#ffffff'))
+        y-=24
         for group,begin,end in machining_index[offset:offset+index_size]:
             titles=dict.fromkeys(through_title(op) if 'outline' in op else op['label'] for op in group[0]['operations'])
             hands={job['shape'].get('hand') for job in group}
             panel_name='Левая и правая боковины' if {'left','right'}<=hands else group[0]['part']['name']
-            rows=[(str(begin) if begin==end else f'{begin}-{end}',40,74),
-                  (', '.join(job['part']['mark'] for job in group),124,256),
-                  (panel_name,392,291),(', '.join(titles) or 'Фигурный контур',695,W-735)]
+            rows=[(str(begin) if begin==end else f'{begin}–{end}',40,64),
+                  (', '.join(job['part']['mark'] for job in group),116,231),
+                  (panel_name,364,291),(', '.join(titles) or 'Фигурный контур',675,W-715)]
             height=max(paragraph(c,label,x,y,w,10) for label,x,w in rows)
             y-=max(height+8,26)
             c.setStrokeColor(RULE)
-            c.line(40,y+4,W-40,y+4)
+            c.line(32,y+4,W-32,y+4)
         if y>240:
             y-=32
             y-=paragraph(c,'Порядок разметки',40,y,310,13,True)+10
             for step in ('Найдите позицию детали на листе и на бирке.',
                          'Определите пласть и торец по подписям. Переносите размеры от указанного торца.',
-                         'Штриховка показывает сквозной вырез. Пунктир показывает выборку на обратной пласти.'):
+                         'Штриховка в увеличенном узле показывает удаляемый материал. Пунктир показывает выборку на обратной пласти.'):
                 y-=paragraph(c,step,40,y,W-80,11)+6
         c.showPage()
 
-    for index,(kind,module,contents,start) in enumerate(sheets,2+index_pages):
+    for index,(kind,module,contents,start) in enumerate(sheets,1+cover+index_pages):
         if kind == 'assembly':
             title = f'{module["mark"]}   {module["name"]}'+(' · продолжение' if start else '')
             page(index,title)
@@ -462,14 +488,10 @@ def render(name, scene, materials, *, version=None, order=None, native_report=No
                     y -= paragraph(c,f'{n}. {step}',40,y,W-80,10)+6
         elif kind == 'part':
             group,selected=contents
-            modules_mark=' / '.join(dict.fromkeys(job['module']['mark'] for job in group))
-            profiles=list(dict.fromkeys(op['profile'] for op in group[0]['operations'] if op['kind']=='gola'))
-            title='Вырезы GOLA '+' и '.join(profiles) if profiles else group[0]['part']['name']
-            if len(modules_mark)>45:
-                modules_mark=group[0]['module']['mark']+' и др.'
-            if len(title)>95:
-                title=title[:92].rstrip()+'…'
-            page(index,modules_mark+'   '+title+(' · продолжение' if start else ''))
+            caption=f'{len(group)} шт.  ·  Габарит {part_size(group[0])}'
+            if any(job['shape'].get('hand') for job in group):
+                caption+='  ·  Вид на внутренние пласти'
+            page(index,detail_title(group)+(' · продолжение' if start else ''),caption)
             draw_sheet(c,group,selected,materials,material_name)
         else:
             part,holes=contents

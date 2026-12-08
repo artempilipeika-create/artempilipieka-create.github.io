@@ -65,8 +65,8 @@ def test_native_gola_template_uses_actual_dimensions_and_controls_1_to_1():
     for job in jobs:
         gola=[op for op in job['operations'] if op['kind']=='gola']
         assert [(q['profile'],q['bounds'][2]-q['bounds'][0],q['bounds'][3]-q['bounds'][1])
-                for q in gola]==[('C',27,73),('L',27,57)]
-        assert [[p['radius'] for p in cut['radii']] for cut in gola]==[[5,5],[5]]
+                for q in gola]==[('L',27,57),('C',27,73)]
+        assert [[p['radius'] for p in cut['radii']] for cut in gola]==[[5],[5,5]]
     pdf=PdfReader(BytesIO(render('Кухня',scene,{},templates=True)))
     assert len(pdf.pages)==4
     assert pdf.trailer['/Root']['/ViewerPreferences']['/PrintScaling']=='/None'
@@ -91,6 +91,20 @@ def test_workshop_album_draws_mirrored_sides_sections_and_dimensions():
         assert value in groove
     assert any('Четверть · Нижняя' in text for text in pages)
     assert any('Запил 45°' in text for text in pages)
+
+
+def test_detail_drawings_include_cutouts_and_keep_native_drilling_out_of_the_file():
+    scene=workshop_scene()
+    reports={'panels':[{'mark':'M1-01','module':'M1','name':'Отдельная деталь','material':'ЛДСП',
+                        'size':[510,702,18],'holes':[{'x':12,'y':19,'z':0,'dx':0,'dy':0,'dz':1,'diameter':5,'depth':8}]}]}
+    reader=PdfReader(BytesIO(render('Кухня',scene,{},native_report=reports,machining=True)))
+    pages=[page.extract_text() for page in reader.pages]
+    assert 'Карта обработок и правила разметки' in pages[0]
+    assert 'Увеличенные контуры вырезов' in pages[1] and 'Вырезать насквозь 18 мм' in pages[1]
+    assert 'Левая · внутренняя пласть' in pages[1] and 'Правая · внутренняя пласть' in pages[1]
+    assert all('Координаты входа' not in text and 'присадка БАЗИС' not in text for text in pages)
+    full=PdfReader(BytesIO(render('Кухня',scene,{},native_report=reports)))
+    assert 'Координаты входа' in full.pages[-1].extract_text()
 
 
 def test_assisted_gola_keeps_the_74_mm_profile_and_exact_arc_segments():

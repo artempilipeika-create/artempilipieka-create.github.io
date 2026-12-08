@@ -167,6 +167,26 @@ def test_provider_contract_is_one_edit_with_no_automatic_retry(monkeypatch,style
     assert 'never merge separate fronts' in request['data']['prompt']
 
 
+@pytest.mark.parametrize('count',[68,400])
+def test_large_kitchen_uses_the_full_reference_and_a_bounded_prompt(count):
+    decor='b2dc94d7-08fc-550a-a058-11832d97d159'
+    base={'module_type':'blank','blank_axis':'front','width':597,'height':520,'depth':18,'x':-1400,'z':-1250,
+          'elevation_mm':100,'rotation':0,'body_variant_id':decor,'front_variant_id':decor,
+          'countertopEnabled':True,'countertopMaterialId':'stone','countertopThicknessMm':38}
+    project={'items':[{**base,'name':f'Кухня · Нижний модуль {i//8+1} · Фасад {i+1}',
+                       'assistant_carcass':{'group_id':str(i//8),'name':f'Нижний модуль {i//8+1}',
+                                            'spec':{'kitchenModel':'base-drawers'}}} for i in range(count)]}
+    prompt=sales_render.kitchen_prompt(project,{decor:'BYSPAN 890 PO','stone':'EGGER F243 ST76'},'lived_in')
+    assert len(prompt)<=sales_render.MAX_PROMPT_CHARS
+    assert all(term in prompt for term in ('complete supplied view','BYSPAN 890 PO','EGGER F243 ST76'))
+    facts=json.loads(prompt[prompt.index('{'):])
+    if count==68:
+        assert len(facts['cabinets'])==9 and len(facts['parts'])==count
+        assert facts['parts'][-1][1]=='Фасад 68'
+    else:
+        assert 'every position and surface assignment' in prompt
+
+
 def test_glazed_wardrobe_uses_saved_leaf_geometry_and_one_provider_edit(monkeypatch):
     project = {'items': [], 'albumSettings': {'order_number': 'QA-Z1'}}
     group = {'group_id': 'cab', 'name': 'Шкаф 01', 'spec': {'recipe': 'divided',

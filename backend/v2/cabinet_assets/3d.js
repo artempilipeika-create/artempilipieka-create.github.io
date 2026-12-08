@@ -1844,6 +1844,7 @@ async function downloadWorkshopPdf(button,file,title){
   }catch(error){status(error.message);}finally{button.disabled=false;}
 }
 for(const [id,file,title] of [
+  ['download-machining','machining.pdf','Чертежи деталей А3.pdf'],
   ['download-assembly','assembly.pdf','Сборка и присадка А3.pdf'],
   ['download-gola-templates','gola-templates.pdf','Шаблоны GOLA A4.pdf']
 ]){

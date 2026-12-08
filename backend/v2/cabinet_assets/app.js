@@ -67,19 +67,20 @@ $('profile').onclick=()=>run(async()=>{const p=await api('/account/profile');con
 async function list(after='',append=false){const data=await api('/account/orders?after='+encodeURIComponent(after));if(!append){content.replaceChildren(node('h1','Мои заказы'));if(!data.items.length)content.append(node('p','Пока нет заказов. Начните с исходного Excel или создайте деталировку самостоятельно.','empty'));if(currentUser.capabilities.draft_create)content.append(link('Подготовить заказ','/editor','button'));}for(const o of data.items){const el=node('article',undefined,'order'),a=node('a',o.number+' · '+o.name);a.href='#'+o.order_id;a.onclick=e=>{e.preventDefault();run(()=>detail(o.order_id));};el.append(a,node('p',[date(o.created_at),o.preparation_label,o.status_label,o.revision_number?'Редакция '+o.revision_number:''].filter(Boolean).join(' · '),'meta'),node('p',o.amount!==null?value(o.amount)+' BYN · предварительно':o.calculation_label));el.append(node('p',o.next_step,'order-next-step'));content.append(el);}if(data.next){const more=button('Показать ещё',async()=>{more.remove();await list(data.next,true);},true);content.append(more);}}
 function table(headers,rows){const t=node('table'),head=node('tr');headers.forEach(x=>head.append(node('th',x)));const thead=node('thead');thead.append(head);t.append(thead);const body=node('tbody');rows.forEach(row=>{const tr=node('tr');row.forEach(x=>tr.append(node('td',value(x))));body.append(tr);});t.append(body);head.querySelectorAll('th').forEach(th=>th.scope='col');const wrap=node('div',undefined,'table-wrap');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Таблица — горизонтальная прокрутка');wrap.append(t);return wrap;}
 async function pdf(id){const doc=await api('/calculations/'+id+'/documents/preliminary','POST',{});const a=node('a');a.href='/api/v2/documents/'+doc.file_id;a.download='';document.body.append(a);a.click();a.remove();}
-async function orderGolaTemplates(id){
- const href='/api/v2/account/orders/'+encodeURIComponent(id)+'/gola-templates.pdf';
+async function orderWorkshopPdf(id,file,empty){
+ const href='/api/v2/account/orders/'+encodeURIComponent(id)+'/'+file;
  const check=await fetch(href,{method:'HEAD',credentials:'same-origin',cache:'no-store'});
  if(check.status===403)throw Error('Доступ к схемам выдаёт администратор.');
- if(check.status===422)throw Error('Для этого заказа нет готовых шаблонов GOLA. Проверьте вырезы и размеры проекта.');
- if(!check.ok)throw Error('Не удалось скачать шаблоны GOLA.');
+ if(check.status===422)throw Error(empty);
+ if(!check.ok)throw Error('Не удалось скачать PDF.');
  const a=node('a');a.href=href;a.download='';document.body.append(a);a.click();a.remove();
 }
 async function detail(id){const o=await api('/account/orders/'+id),timeline=await api('/account/orders/'+id+'/timeline');content.replaceChildren(node('p',o.number,'eyebrow'),node('h1',o.name),node('p',[o.preparation_label,o.status_label,'Редакция '+(o.revision_number||'ещё не создана')].join(' · '),'meta'));if(o.problem_message)content.append(node('p',o.problem_message,'notice'));
  const draft=o.workflow_status==='draft'||o.status==='draft',actions=node('div',undefined,'actions');
  if(o.assembly_pdf)actions.append(
+  button('Чертежи деталей · A3',()=>orderWorkshopPdf(id,'machining.pdf','В заказе нет деталей с вырезами, пазами или другими выборками.'),true),
   link('Сборка и присадка · PDF','/api/v2/account/orders/'+encodeURIComponent(id)+'/assembly.pdf','button secondary'),
-  button('Шаблоны GOLA · A4',()=>orderGolaTemplates(id),true));
+  button('Шаблоны GOLA · A4',()=>orderWorkshopPdf(id,'gola-templates.pdf','Для этого заказа нет готовых шаблонов GOLA.'),true));
  if(draft)actions.append(link('Продолжить деталировку','/editor?order='+encodeURIComponent(id),'button secondary'));
  if(o.project_production){
    const project=o.project_production;

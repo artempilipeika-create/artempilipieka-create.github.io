@@ -78,14 +78,14 @@ def _project_path(root, owner, project):
     return location(root, owner, project, UUID(int=0)).parent
 
 
-def _index_result(root, owner, project, index):
+def _index_result(root, owner, project, index, key):
     reference = index / 'reference.json'
     if reference.exists():
         request_id = json.loads(reference.read_text())['request_id']
         receipt = location(root, owner, project, request_id) / 'request.json'
         if receipt.exists():
             metadata = json.loads(receipt.read_text())
-            if metadata.get('scene_key') and metadata['scene_key'] != index.name:
+            if metadata.get('scene_key') and metadata['scene_key'] != key:
                 return {'state': 'uncertain', 'message': 'Этот запуск относится к другой кухне. Повторный платный запрос заблокирован.'}
         result = read(root, owner, project, request_id)
         if result is not None:
@@ -95,13 +95,24 @@ def _index_result(root, owner, project, index):
     return {'state': 'pending'}
 
 
+def _render_slot(root, owner, project, index, key):
+    if index.exists():
+        result = _index_result(root, owner, project, index, key)
+        # This historical failure was written before calling the paid provider.
+        # Keep its receipt and allow exactly one new, independently claimed request.
+        if result['state'] == 'failed' and result.get('message') == 'Проект слишком большой для одного фоторендера':
+            return index / 'compact-prompt'
+    return index
+
+
 def current(root, owner, project, scene, version, preview=None):
     """Recover the same image across tabs/saves, including verifiable old receipts."""
     folder = _project_path(root, owner, project)
     key = scene_key(scene)
     index = folder / 'scenes' / key
     if index.exists():
-        return _index_result(root, owner, project, index)
+        slot = _render_slot(root, owner, project, index, key)
+        return _index_result(root, owner, project, slot, key) if slot.exists() else None
     if not folder.exists():
         return None
     matches = []
@@ -131,7 +142,8 @@ def current(root, owner, project, scene, version, preview=None):
         return None
     request_id = max(matches)[2]
     _claim(index, request_id)
-    return _index_result(root, owner, project, index)
+    slot = _render_slot(root, owner, project, index, key)
+    return _index_result(root, owner, project, slot, key) if slot.exists() else None
 
 
 def _claim(index, request_id):
@@ -154,10 +166,11 @@ def for_scene(root, owner, project, request_id, version, scene, preview, generat
         raise ValueError('Этот запуск относится к другому виду проекта. Откройте альбом заново.')
     key = scene_key(scene)
     index = _project_path(root, owner, project) / 'scenes' / key
+    slot = _render_slot(root, owner, project, index, key)
     # Claim by saved content, not a browser-generated UUID: concurrent tabs and
     # old clients cannot charge twice for the same kitchen.
-    if not _claim(index, request_id):
-        return _index_result(root, owner, project, index)
+    if not _claim(slot, request_id):
+        return _index_result(root, owner, project, slot, key)
     result = once(root, owner, project, request_id, version, preview, generate,
                   render_style=render_style, scene_key=key)
     return {**result, 'request_id': str(request_id)}

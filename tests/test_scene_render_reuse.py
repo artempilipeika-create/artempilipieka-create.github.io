@@ -65,6 +65,37 @@ def test_failed_or_interrupted_request_never_restarts_under_new_id(tmp_path):
     assert calls == [1]
 
 
+def test_old_size_rejection_can_be_retried_once_without_duplicate_paid_calls(tmp_path):
+    pid, failed_id=uuid4(),uuid4()
+    entered, release=threading.Event(),threading.Event()
+    calls=[]
+
+    def reject_before_provider():
+        raise ValueError('Проект слишком большой для одного фоторендера')
+
+    failed=store.for_scene(tmp_path,'owner',pid,failed_id,1,scene(),'view',reject_before_provider)
+    assert failed['state']=='failed'
+    assert store.current(tmp_path,'owner',pid,scene(),2) is None
+
+    def generate():
+        calls.append(1)
+        entered.set()
+        assert release.wait(3)
+        return 'first-paid-photo'
+
+    with ThreadPoolExecutor() as executor:
+        task=executor.submit(store.for_scene,tmp_path,'owner',pid,uuid4(),2,scene(),'view A',generate)
+        assert entered.wait(3)
+        try:
+            assert store.for_scene(tmp_path,'owner',pid,uuid4(),2,scene(),'view B',generate)['state']=='pending'
+        finally:
+            release.set()
+        ready=task.result()
+    assert calls==[1] and ready['image_data_url']=='first-paid-photo'
+    assert store.current(tmp_path,'owner',pid,scene(),3)==ready
+    assert store.read(tmp_path,'owner',pid,failed_id)['state']=='failed'
+
+
 def test_legacy_paid_result_is_recovered_using_exact_preview_then_survives_saves(tmp_path):
     pid, rid = uuid4(), uuid4()
     store.once(tmp_path, 'owner', pid, rid, 3, 'exact-preview', lambda: 'old-paid-photo', 'lived_in')

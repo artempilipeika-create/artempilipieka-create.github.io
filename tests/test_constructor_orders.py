@@ -74,8 +74,10 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     material = api.get('/api/v2/catalogue/materials',params={'release':release,'thickness':18}).json()['items'][0]['variant_id']
     order_id, _, sender, email = native_order(api,settings,admin_user,material,module=gola_item())
     album=f'/api/v2/account/orders/{order_id}/assembly.pdf'
+    machining=f'/api/v2/account/orders/{order_id}/machining.pdf'
     templates=f'/api/v2/account/orders/{order_id}/gola-templates.pdf'
     assert api.get(album).status_code==403
+    assert api.get(machining).status_code==403
     assert api.get(templates).status_code==403
     assert api.head(templates).status_code==403
     assert dispatch_one(settings,site_origin='https://www.martinforest.by')
@@ -109,6 +111,10 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     assert api.post(upload,json=changed,headers=headers).status_code==409
     after=api.get(album)
     assert after.status_code==200 and len(after.content)>len(before.content)
+    cutout_pdf=api.get(machining)
+    assert cutout_pdf.status_code==200 and cutout_pdf.content.startswith(b'%PDF')
+    assert 'Martin_Forest_Cutouts_A3.pdf' in cutout_pdf.headers['content-disposition']
+    assert api.head(machining).status_code==200
     login(api,admin_user['email'])
     _, outsider=create_client(settings,admin_user['user_id'])
     login(api,outsider)
@@ -118,6 +124,7 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     assert api.put(access,json={**grants,'assembly_pdf':False}).status_code==200
     login(api,email)
     assert api.get(album).status_code==403
+    assert api.get(machining).status_code==403
     assert api.get(templates).status_code==403
 
 

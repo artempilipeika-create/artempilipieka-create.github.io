@@ -1205,6 +1205,7 @@ def router(settings):
         return Response(data,media_type='application/pdf',headers={'Content-Disposition':'attachment; filename=Martin_Forest_Komplektaciya.pdf','Cache-Control':'no-store'})
 
     @api.get('/3d-projects/{project_id}/assembly.pdf')
+    @api.get('/3d-projects/{project_id}/machining.pdf')
     @api.get('/3d-projects/{project_id}/gola-templates.pdf')
     def project_assembly(project_id:UUID,version:int,request:Request):
         from .assembly_documents import response
@@ -1217,6 +1218,7 @@ def router(settings):
                 error(409,'Проект изменился. Откройте сборочный альбом заново.')
             materials=project_materials(conn,row['scene'])
         return response(row['name'],row['scene'],materials,version=row['version'],
+                        machining=request.url.path.endswith('/machining.pdf'),
                         templates=request.url.path.endswith('/gola-templates.pdf'))
 
     @api.post('/3d-projects/{project_id}/hardware-draft',status_code=201)
