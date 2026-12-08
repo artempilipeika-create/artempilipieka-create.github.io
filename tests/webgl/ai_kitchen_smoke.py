@@ -497,7 +497,8 @@ def workshop_layout(page, projects, pid):
     scene=projects.projects[pid]['scene']
     # Serve exactly the document returned by the real project save endpoint.
     projects.projects[pid]['scene']=with_default_worktops(Scene.model_validate(scene).model_dump(mode='json'))
-    assert all(not i.get('bazis_id') for i in scene['items']);gid=next(i['assistant_carcass']['group_id'] for i in scene['items'] if i['assistant_carcass']['spec']['kitchenModel']=='tall-appliance')
+    assert all(not i.get('bazis_id') for i in scene['items'])
+    gid=next(m['group_id'] for i in scene['items'] if (m:=i.get('assistant_carcass')) and m['spec']['kitchenModel']=='tall-appliance')
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid);edit('tall-appliance','inside');expect(form.get_by_role('button',name='Две шуфляды',exact=True)).to_have_attribute('aria-pressed','true');form.get_by_role('button',name='Закрыть',exact=True).click()
     # Measure the displayed countertop against the wall and the installed fronts.
     edges=page.evaluate("""async () => {
@@ -523,7 +524,9 @@ def workshop_layout(page, projects, pid):
         return page.evaluate('''()=>{const a=MF_PLANNER,r=document.querySelector('#scene').getBoundingClientRect();for(let y=r.top+35;y<r.bottom-15;y+=14)for(let x=r.left+35;x<r.right-15;x+=14){if(document.elementFromPoint(x,y)?.id!=='scene')continue;const p=a.scene.pick(x,y);const it=a.adapter.items.find(i=>i.item_id===p?.id);if(it?.assistant_carcass?.spec.kitchenModel==='tall-appliance')return [x,y];}return null;}''')
     point=pick();assert point,'No visible hit on the tower';page.mouse.click(*point);expect(form).to_be_visible();form.get_by_role('button',name='Удалить шкаф').click();expect(form).to_be_hidden()
     assert not page.evaluate('g=>MF_PLANNER.adapter.items.some(i=>i.assistant_carcass?.group_id===g)',gid)
+    assert not page.evaluate('g=>MF_PLANNER.adapter.items.some(i=>i.kitchen_trim?.cabinet_id===g)',gid)
     page.evaluate('()=>MF_PLANNER.interaction.history.undo()');assert page.evaluate('g=>MF_PLANNER.adapter.items.some(i=>i.assistant_carcass?.group_id===g)',gid)
+    assert page.evaluate('g=>MF_PLANNER.adapter.items.some(i=>i.kitchen_trim?.cabinet_id===g)',gid)
     print('Single click, whole-cabinet deletion and undo passed',flush=True)
 
 def corner_joint(page, projects, pid):
