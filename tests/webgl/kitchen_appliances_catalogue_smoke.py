@@ -89,8 +89,8 @@ def check_one_card(page, attr, code):
         assert not ai.is_visible(), ai.locator('footer [role=status]').inner_text()
     else:
         tested_foot=page.evaluate("""() => {
-            const a=MF_PLANNER.adapter,i=a.selected,input=document.getElementById('base-height');
-            if(!globalThis.MF_FURNITURE_CORE.kitchenSettings(i))return false;
+            const a=MF_PLANNER.adapter,i=a.selected,input=document.getElementById('leg-height');
+            if(!globalThis.MF_FURNITURE_CORE.kitchenSettings(i)||input.disabled)return false;
             input.value='150';input.dispatchEvent(new Event('change',{bubbles:true}));return true;
         }""")
         pick_color(page)
@@ -195,8 +195,16 @@ def appliances_and_trims(page, projects, pid):
     builtin=page.evaluate("""() => MF_PLANNER.adapter.items.find(i =>
         i.assistant_carcass?.spec.kitchenModel==='tall-fridge' && i.item_id.endsWith(':bottom')).item_id""")
     equipment_click(page,'fridge-integrated-double',builtin)
+    edit_size(page,580,1760,510)
+    expect(page.locator('#equipment-controls .equipment-error')).to_contain_text('выступает за размеры ниши')
     edit_size(page,550,1760,510)
     assert page.locator('#equipment-controls .equipment-error').inner_text()==''
+    assert page.evaluate("""id => {
+        const app=MF_PLANNER, a=app.adapter, refrigerator=a.items.find(i=>i.item_id===id);
+        const meta=refrigerator.assistant_carcass;
+        a.select(id); app.scene.cabinetSelection=meta.group_id;
+        return app.interaction.nudge(900-meta.position.x,350-meta.position.z);
+    }""",builtin)
     page.evaluate("""() => {
         const app=MF_PLANNER, a=app.adapter;
         const id=a.items.find(i=>i.assistant_carcass?.spec.kitchenModel==='base-oven').item_id;
@@ -230,6 +238,7 @@ def appliances_and_trims(page, projects, pid):
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
     exports=[it for it in payload['items'] if it.get('blank_item_id') in trim_ids]
     assert len(exports)==2 and len({it['assembly_module']['number'] for it in exports})==1
+    assert all(it['cabinet_block']['id'] == str(parts[0].kitchen_trim.cabinet_id) for it in exports)
     page.evaluate('pid => MF_PLANNER.bridge.open(pid)',pid)
     opened(page,pid)
     assert len([p for p in furniture(page)['items'] if p.get('kitchen_trim')])==2
@@ -238,6 +247,12 @@ def appliances_and_trims(page, projects, pid):
         return state.room.features.some(f=>f.kind==='gas_cooker' && f.width===555) &&
           state.room.features.some(f=>f.kind==='fridge-freestanding-side-by-side' && f.width===890);
     }""")
+    page.evaluate('id => MF_PLANNER.equipment.selectBuiltIn(id)',builtin)
+    expect(page.locator('#equipment-width')).to_have_value('550')
+    edit_size(page,548,1760,510)
+    page.evaluate('() => MF_PLANNER.bridge.save()')
+    reopened=Scene.model_validate(projects.projects[pid]['scene'])
+    assert next(it for it in reopened.items if it.item_id==builtin).appliance_details.refrigerator.width==548
     print('Appliances: independent 3D selection, dimensions, two trim mounts, saved draft and BAZIS export',flush=True)
 
 

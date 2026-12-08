@@ -30,6 +30,7 @@ import {changeModuleView} from './module-view.mjs';
 import {FinishCatalogue} from './finish-catalogue.mjs';
 import {AccessoryUI} from './accessory-ui.mjs?v=20261025-lively-cards';
 import {MobilityUI} from './mobility-ui.mjs';
+import {applyChanges} from './mobility.mjs';
 import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';
 import {ProjectSafety} from './project-safety.mjs?v=20261125-album-price';
 import {SceneDimensions} from './dimensions.mjs';
@@ -315,15 +316,13 @@ class PlannerApplication {
       const value=Number(get(id).value),scope=get('material-scope').value,
         targets=['kitchen','lower'].includes(scope)?this.adapter.items.filter(it=>kitchenSettings(it)):[this.adapter.selected].filter(Boolean);
       this.interaction.change('Параметры кухонного ряда',()=>{
-        const changed=targets.map(source=>{
+        const editable=key==='legHeightMm'?targets.filter(it=>!this.adapter.template(it)?.production?.dishwasher):targets;
+        const changed=editable.map(source=>{
           const it=dimensionPatch(source,{[key]:value});
           if(key==='rearServiceGapMm'&&!globalThis.MF_FURNITURE_CORE.golaCountertop(source)){const n=rotateXZ(0,1,it.rotation||0),delta=kitchenSettings(it).rearServiceGapMm-kitchenSettings(source).rearServiceGapMm;it.x+=n.x*delta;it.z+=n.z*delta;}
           return it;
         });
-        const next=this.adapter.items.map(it=>changed.find(x=>x.item_id===it.item_id)||it);
-        for(const it of changed){const error=this.adapter.validate(it)||placementError(it,next,this.adapter.room);if(error)throw new Error(error);}
-        for(const it of changed){const index=this.adapter.items.findIndex(x=>x.item_id===it.item_id);this.adapter.items[index]=this.adapter.persistent(it);}
-        this.bridge.refresh();
+        if(changed.length)applyChanges(this.adapter,changed);
       });this.bridge.refresh();
     });
     const shelfEnabled=get('shelf-enabled'),shelfPosition=get('shelf-position'),toggleDoors=get('toggle-doors');

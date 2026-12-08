@@ -911,6 +911,8 @@ async function syncControls(){
   if($('base-height')){$('base-height').disabled=it.base==='wall'||Boolean(it.bazis_id);$('base-height').parentElement.hidden=Boolean(kitchen);}
   if(kitchen){
     for(const [id,key]of [['leg-height','legHeightMm'],['rear-service-gap','rearServiceGapMm'],['countertop-depth','countertopDepthMm'],['countertop-thickness','countertopThicknessMm']])if($(id))$(id).value=String(kitchen[key]);
+    const legs=$('leg-height');legs.disabled=Boolean(t?.production?.dishwasher);
+    legs.title=legs.disabled?'Фасад посудомойки рассчитан на установку на отметке 100 мм.':'';
     const run=globalThis.MF_FURNITURE_CORE.kitchenRuns(state.items,state.room).find(r=>r.members.includes(it.item_id));
     if($('kitchen-summary'))$('kitchen-summary').textContent=!kitchen.countertopEnabled?'Столешница над этим модулем отключена.':'Столешница ряда: '+(run?.countertopActualLengthMm||it.width)+' × '+kitchen.countertopDepthMm+' × '+kitchen.countertopThicknessMm+' мм · заготовка 4100 мм. Сзади '+kitchen.rearServiceGapMm+' мм · '+(globalThis.MF_FURNITURE_CORE.golaCountertop(it)?'от фасада до края столешницы 0,5 мм.':'спереди '+kitchen.frontOverhangMm+' мм.')+(!globalThis.MF_FURNITURE_CORE.golaCountertop(it)&&kitchen.frontOverhangMm<20?' Увеличьте глубину столешницы для переднего свеса.':'')+(run?.countertopActualLengthMm>4100?' Ряд длиннее заготовки: потребуется стык.':'');
   }
