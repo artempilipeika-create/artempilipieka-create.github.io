@@ -13,9 +13,9 @@
    if(typeof fallback==='function')img.replaceWith(fallback());
    else if(fallback)img.src=fallback;
   },{once:true});
-  const revision=folder==='wardrobe-layout-images'
-   ?updatedFurnitureArt.has(file)?'20261208-furniture':'20261206-case-furniture'
-   :'20261206-tripo-kitchen';
+  let revision='20261206-tripo-kitchen';
+  if(folder==='wardrobe-layout-images')revision=updatedFurnitureArt.has(file)?'20261208-furniture':'20261206-case-furniture';
+  if(folder==='module-card-images'&&file==='drawers-three')revision='20261209-gola-two-profiles';
   img.src='/account/planner/'+folder+'/studio-'+file+'.webp?v='+revision;
   return img;
  }
