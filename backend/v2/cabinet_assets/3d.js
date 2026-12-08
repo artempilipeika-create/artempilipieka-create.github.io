@@ -1827,7 +1827,7 @@ if($('download-cutlist'))$('download-cutlist').onclick=async()=>{
   }catch(e){status(e.message);}finally{button.disabled=false;}
 };
 $('share-project').onclick=()=>shareProject().catch(e=>status(e.message));
-async function downloadWorkshopPdf(button,file,title){
+async function downloadWorkshopDocument(button,file,title){
   if(!state.items.length){status('Добавьте детали в проект.');return;}
   button.disabled=true;
   try{
@@ -1836,7 +1836,7 @@ async function downloadWorkshopPdf(button,file,title){
     const result=await fetch(url,{credentials:'same-origin',cache:'no-store'});
     if(!result.ok){
       const code=(await result.json().catch(()=>({})))?.detail?.code;
-      throw Error(result.status===403?'Доступ к схемам присадки и сборки выдаёт администратор.':code||'Не удалось скачать PDF.');
+      throw Error(result.status===403?'Доступ к чертежам выдаёт администратор.':code||'Не удалось скачать чертежи.');
     }
     const href=URL.createObjectURL(await result.blob()),link=document.createElement('a');
     link.href=href;link.download=title;document.body.append(link);link.click();link.remove();
@@ -1844,12 +1844,13 @@ async function downloadWorkshopPdf(button,file,title){
   }catch(error){status(error.message);}finally{button.disabled=false;}
 }
 for(const [id,file,title] of [
+  ['download-drawing-package','drawing-package.zip','Martin Forest — комплект чертежей A3.zip'],
   ['download-machining','machining.pdf','Чертежи деталей А3.pdf'],
   ['download-assembly','assembly.pdf','Сборка и присадка А3.pdf'],
   ['download-gola-templates','gola-templates.pdf','Шаблоны GOLA A4.pdf']
 ]){
   const button=$(id);
-  if(button)button.onclick=()=>downloadWorkshopPdf(button,file,title);
+  if(button)button.onclick=()=>downloadWorkshopDocument(button,file,title);
 }
 $('copy-share').onclick=()=>copyShare();
 $('download-hardware').onclick=()=>downloadHardwareReport().catch(e=>status(e.message));

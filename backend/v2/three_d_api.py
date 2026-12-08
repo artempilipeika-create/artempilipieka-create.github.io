@@ -1207,16 +1207,24 @@ def router(settings):
     @api.get('/3d-projects/{project_id}/assembly.pdf')
     @api.get('/3d-projects/{project_id}/machining.pdf')
     @api.get('/3d-projects/{project_id}/gola-templates.pdf')
+    @api.get('/3d-projects/{project_id}/drawing-package.zip')
     def project_assembly(project_id:UUID,version:int,request:Request):
         from .assembly_documents import response
+        from . import production_drawing_pack
+        package=request.url.path.endswith('/drawing-package.zip')
         with transaction(settings) as conn:
             user=identity(conn,request)
             if not can_export_assembly(conn,user):
                 error(403,'ASSEMBLY_PDF_ACCESS_REQUIRED')
             row=own(conn,user,project_id)
             if row['version']!=version:
-                error(409,'Проект изменился. Откройте сборочный альбом заново.')
-            materials=project_materials(conn,row['scene'])
+                error(409,'Проект изменился. Скачайте чертежи заново.')
+            if package:
+                materials,stocks=production_drawing_pack.drawing_materials(conn,row['scene'],catalogue.active(conn))
+            else:
+                materials=project_materials(conn,row['scene'])
+        if package:
+            return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'])
         return response(row['name'],row['scene'],materials,version=row['version'],
                         machining=request.url.path.endswith('/machining.pdf'),
                         templates=request.url.path.endswith('/gola-templates.pdf'))

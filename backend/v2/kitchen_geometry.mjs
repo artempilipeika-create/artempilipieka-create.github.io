@@ -1,11 +1,16 @@
 // Server-side projection of the same pinned, elastic parts used by the planner and BAZIS export.
 import {readFileSync} from 'node:fs';
-import {sourceProduction, productionParts, kitchenRuns} from './cabinet_assets/planner/furniture-core.mjs';
+import {sourceProduction, productionParts, kitchenRuns, kitchenLegs, elevation, rotateXZ} from './cabinet_assets/planner/furniture-core.mjs';
 import {panelSegments, resolvedPanels, resolvedFinishError, panelNames} from './cabinet_assets/planner/wall-finishes.mjs';
 import nativeBook from './estimate_data/kitchen_native.json' with {type:'json'};
 import {fixturePlans} from './cabinet_assets/planner/worktop-fixtures.mjs';
-import {boardProfileCuts, golaOutline, horizontalProfileCuts, gripShelfOutline} from './cabinet_assets/planner/wardrobe-door-hardware.mjs';
+import {boardProfileCuts, golaOutline, horizontalProfileCuts, gripShelfOutline, panelProfiles} from './cabinet_assets/planner/wardrobe-door-hardware.mjs';
 import {blankWorkshop, pinnedWorkshop} from './workshop_panel_geometry.mjs';
+import {countertopContour, countertopSurfaces} from './cabinet_assets/planner/countertop-visuals.mjs';
+import {albumGeometry,albumProfiles} from './cabinet_assets/planner/album-geometry.mjs';
+import {doorHardware} from './cabinet_assets/planner/wardrobe-door-layout.mjs';
+import {doorHinges} from './cabinet_assets/planner/wardrobe-hinges.mjs';
+import {feetCatalogue,panelFeet} from './cabinet_assets/planner/wardrobe-feet.mjs';
 
 const round = value => Math.round(value * 1e5) / 1e5;
 function pathLength(points) {
@@ -98,7 +103,7 @@ function summarizePanel(p,native,drawer,drawings=false,profileSource=false) {
     edges:panelEdges(p,native),cuts,...(drawings?{drawing:{
       key:p.key,axis:p.machining_axis,orientation:p.orientation,position:p.position,size:p.size,
       operations:p.panel_machining||[],nativeOperations:p.machining||[],contour:contour||[],
-      workshop:pinnedWorkshop(p,profileSource),
+      workshop:pinnedWorkshop(p,profileSource),nativePolygon:p.native_polygon||null,
     }}:{})};
 }
 function moduleGeometry(it,lookup,drawings) {
@@ -158,24 +163,117 @@ function geometry(scene) {
       legacyPanels[it.item_id]=globalThis.MF_FURNITURE_CORE.legacyCutParts(it);
   }
   const runs=kitchenRuns(items,room,lookup);
+  const surfaces=scene.includeProductionViews?countertopSurfaces(runs):null;
   for(const run of runs){
-    for(const p of run.parts.filter(p=>p.role==='counter'))extraPanels.push(summarizePanel(p,null,null,scene.includeDrawings));
+    for(const p of run.parts.filter(p=>p.role==='counter')){
+      const panel=summarizePanel(p,null,null,scene.includeDrawings);
+      if(surfaces)Object.assign(panel.drawing,{frame:{position:run.position,rotation:run.rotation},
+        worktopContour:countertopContour(p),joints:surfaces.get(p)?.joints||[]});
+      extraPanels.push(panel);
+    }
     for(const op of run.countertop_operations||[])operations.push({key:op.key,name:op.label,qty:op.quantity,unit:'шт.'});
   }
   for(const plan of globalThis.MF_ACCESSORIES.plans(scene,lookup)){
     if(plan.error)issues.push(plan.error);
-    else for(const p of plan.parts)extraPanels.push(summarizePanel({...p,role:'plinth',key:p.key||'plinth'},null,null,scene.includeDrawings));
+    else for(const p of plan.parts){
+      const panel=summarizePanel({...p,role:'plinth',key:p.key||'plinth'},null,null,scene.includeDrawings);
+      if(scene.includeProductionViews)panel.drawing.frame={position:plan.position,rotation:plan.rotation};
+      extraPanels.push(panel);
+    }
   }
-  for(const f of fixturePlans(items,room,runs)){
+  const fixtures=fixturePlans(items,room,runs);
+  for(const f of fixtures){
     if(f.error)issues.push(f.error);
     else operations.push({key:'worktop-cutout',name:'Вырез в столешнице',qty:1,unit:'шт.'});
   }
   for(const p of resolvedPanels(scene)){
     const err=resolvedFinishError(p,room);
     if(err){issues.push(err);continue;}
-    for(const [i,s] of panelSegments(p,room).entries())extraPanels.push({id:p.id+':'+i,name:panelNames[p.kind],role:p.kind,variant:p.material_id,
-      length:s.length,width:s.height,thickness:p.thickness,edges:[],cuts:[]});
+    for(const [i,s] of panelSegments(p,room).entries()){
+      const panel={id:p.id+':'+i,name:panelNames[p.kind],role:p.kind,variant:p.material_id,
+        length:s.length,width:s.height,thickness:p.thickness,edges:[],cuts:[]};
+      if(scene.includeProductionViews)panel.drawing={key:p.kind,axis:'front',
+        size:{x:s.length,y:s.height,z:p.thickness},
+        position:{x:s.x+s.u.x*s.length/2+s.n.x*p.thickness/2,y:s.bottom+s.height/2,
+          z:s.z+s.u.z*s.length/2+s.n.z*p.thickness/2},rotation:Math.atan2(s.u.z,s.u.x)*180/Math.PI};
+      extraPanels.push(panel);
+    }
   }
-  return {modules,extraPanels,operations,issues,legacyPanels,...(scene.includeDrawings?{blankDrawings}:{})};
+  const technical=scene.includeProductionViews?productionViews(items,room,fixtures):null;
+  return {modules,extraPanels,operations,issues,legacyPanels,...(scene.includeDrawings?{blankDrawings}:{}),
+    ...(technical?{technical}:{})};
+}
+
+function assistantAppliance(item,byId){
+  const {group_id:id,spec,position}=item.assistant_carcass;
+  const key=item.item_id.slice(id.length+1),model=spec.kitchenModel;
+  if(key==='dishwasher-face'&&model==='base-dishwasher'){
+    const level=item.elevation_mm-2;
+    return [{name:'Посудомойка',item:item.item_id,y:level,width:spec.width,height:spec.height,depth:spec.depth,
+      x:position.x,z:position.z,rotation:item.rotation,front:false}];
+  }
+  if(key!=='bottom'||!['base-oven','tall-appliance','tall-fridge'].includes(model))return [];
+  const panel=key=>byId.get(id+':'+key);
+  const span={item:item.item_id,width:spec.width-2*spec.thickness,depth:spec.depth,x:position.x,z:position.z,rotation:item.rotation};
+  if(model==='tall-fridge'){
+    const roof=panel('top'),y=item.elevation_mm+item.height;
+    return roof?.elevation_mm>y?[{...span,name:'Холодильник',y,height:roof.elevation_mm-y,front:false}]:[];
+  }
+  const slots=[['oven-support','Духовка',595],['micro-support','СВЧ',380]];
+  return slots.flatMap(([key,name,height])=>{
+    const support=panel(key);
+    return support?[{...span,name,y:support.elevation_mm+support.height,height,front:true}]:[];
+  });
+}
+
+function productionViews(items,room,fixtures){
+  const levels=Object.fromEntries(items.map(item=>[item.item_id,elevation(item,room)]));
+  const byId=new Map(items.map(item=>[item.item_id,item]));
+  const hinges=[],feet=[],profiles=[],niches=[],drawingNotes=[];
+  for(const item of items){
+    if(item.module_type==='blank'&&item.blank_axis==='front'&&item.assistant_carcass){
+      try{
+        for(const hinge of doorHinges(item,items))hinges.push({item:item.item_id,y:hinge.position.y,
+          side:hinge.door_side,article:hinge.article,name:hinge.name?.split(' · ')[0]??null});
+      }catch(error){drawingNotes.push({item:item.item_id,message:error.message});}
+    }
+    if(item.module_type==='blank'&&item.assistant_carcass?.spec.feet){
+      const fitting=feetCatalogue.find(f=>f.article===item.assistant_carcass.spec.feet.article);
+      if(fitting){
+        for(const foot of panelFeet(item)){
+          const offset=rotateXZ(foot.x,foot.z,item.rotation||0);
+          feet.push({item:item.item_id,height:fitting.height,absolute:true,
+            position:{x:item.x+offset.x,y:levels[item.item_id]-fitting.height/2,z:item.z+offset.z}});
+        }
+      }
+    }else if(item.module_type!=='blank'){
+      for(const foot of kitchenLegs(item)||[])feet.push({item:item.item_id,height:foot.height,position:foot.position});
+    }
+    if(item.module_type==='blank'&&item.assistant_carcass){
+      for(const run of panelProfiles(item,items)){
+        const section=doorHardware[run.article].sectionYZ;
+        const faces=[0,run.span].map((x,i)=>section.map(([y,z])=>{
+          const mitre=run.mitre===(i?'right':'left')?(i?-1:1)*(26.8+z):0;
+          const at=rotateXZ(run.x+x+mitre,run.z+z,item.rotation);
+          return [item.x+at.x,levels[item.item_id]+run.y+y,item.z+at.z];
+        }));
+        profiles.push({item:item.item_id,article:run.article,name:'GOLA '+(run.kind==='S'?'C':run.kind),absolute:true,faces});
+      }
+      niches.push(...assistantAppliance(item,byId));
+    }else if(item.module_type!=='blank'){
+      const source=sourceProduction(item);
+      for(const p of albumProfiles(item,source))
+        profiles.push({item:item.item_id,article:p.article,name:p.name,
+          faces:[p.x,p.x+p.length].map(x=>p.contour_yz.map(([y,z])=>[x,y,z]))});
+    }
+  }
+  const shapes=Object.fromEntries(albumGeometry(items).map(row=>[row.item_id,row.shapes]));
+  const equipment=fixtures.filter(f=>!f.error).map(f=>{
+    const hood=f.hoodLayout, center=hood?rotateXZ(0,hood.z,f.rotation):null;
+    return {kind:f.kind,item:f.itemId,x:f.x,y:f.y,z:f.z,width:f.width,depth:f.depth,rotation:f.rotation,
+      hood:hood?{x:f.x+center.x,y:f.y+hood.y,z:f.z+center.z,width:hood.width,
+        height:hood.height,depth:hood.depth}:null};
+  });
+  return {room,levels,hinges,feet,profiles,niches,drawingNotes,shapes,equipment};
 }
 process.stdout.write(JSON.stringify(geometry(JSON.parse(readFileSync(0,'utf8')))));

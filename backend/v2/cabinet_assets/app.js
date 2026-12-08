@@ -78,6 +78,7 @@ async function orderWorkshopPdf(id,file,empty){
 async function detail(id){const o=await api('/account/orders/'+id),timeline=await api('/account/orders/'+id+'/timeline');content.replaceChildren(node('p',o.number,'eyebrow'),node('h1',o.name),node('p',[o.preparation_label,o.status_label,'Редакция '+(o.revision_number||'ещё не создана')].join(' · '),'meta'));if(o.problem_message)content.append(node('p',o.problem_message,'notice'));
  const draft=o.workflow_status==='draft'||o.status==='draft',actions=node('div',undefined,'actions');
  if(o.assembly_pdf)actions.append(
+  link('Комплект чертежей · A3','/api/v2/account/orders/'+encodeURIComponent(id)+'/drawing-package.zip','button'),
   button('Чертежи деталей · A3',()=>orderWorkshopPdf(id,'machining.pdf','В заказе нет деталей с вырезами, пазами или другими выборками.'),true),
   link('Сборка и присадка · PDF','/api/v2/account/orders/'+encodeURIComponent(id)+'/assembly.pdf','button secondary'),
   button('Шаблоны GOLA · A4',()=>orderWorkshopPdf(id,'gola-templates.pdf','Для этого заказа нет готовых шаблонов GOLA.'),true));

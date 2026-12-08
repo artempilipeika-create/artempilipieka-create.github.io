@@ -1,5 +1,6 @@
 """Printable shop drawings for the saved version of a constructor project."""
 from collections import OrderedDict, defaultdict
+from dataclasses import dataclass
 import json
 import logging
 from io import BytesIO
@@ -95,7 +96,7 @@ def build_modules(scene, geometry):
         if not panels:
             unavailable.append(f'{module["mark"]} · {item["name"]}')
             continue
-        module['parts'].extend(panels)
+        module['parts'].extend({**part,'source_item_id':item['item_id']} for part in panels)
     if geometry.get('extraPanels'):
         modules[None] = {'mark': f'M{len(modules)+1}', 'name': 'Столешницы и дополнительные детали',
                          'size': None, 'items': [], 'parts': geometry['extraPanels']}
@@ -331,12 +332,19 @@ def drill_heading(hole):
     return 'Наклонное · ось '+ ' / '.join(str(hole['d'+axis]) for axis in 'xyz')
 
 
-def render(name, scene, materials, *, version=None, order=None, native_report=None, templates=False, machining=False):
-    fonts()
+@dataclass
+class DrawingSource:
+    scene: dict
+    geometry: dict
+    modules: list
+    unavailable: list
+
+
+def prepare(scene, native_report=None, *, production=False):
     scene = with_default_worktops(scene)
     if not scene.get('items'):
         raise ValueError('Добавьте мебель в проект.')
-    geometry = project_geometry(scene, include_legacy=True, include_drawings=True)
+    geometry = project_geometry(scene, include_legacy=True, include_drawings=True, include_production_views=production)
     if geometry['issues']:
         raise ValueError(geometry['issues'][0])
     modules, unavailable = build_modules(scene, geometry)
@@ -345,17 +353,26 @@ def render(name, scene, materials, *, version=None, order=None, native_report=No
         merge_native(modules,native_parts)
     if not any(module['parts'] for module in modules):
         raise ValueError('Детали для сборочного альбома ещё не подготовлены.')
+    return DrawingSource(scene,geometry,modules,unavailable)
+
+
+def render(name, scene, materials, *, version=None, order=None, native_report=None, templates=False,
+           machining=False, prepared=None, allow_empty=False):
+    fonts()
+    source = prepared or prepare(scene,native_report)
+    modules, unavailable = source.modules,source.unavailable
+    native_parts = (native_report or {}).get('panels',[])
     name = client_title(name)
     reference = order or (f'Версия {version}' if version is not None else 'Проект')
     jobs = machining_jobs(modules)
     if templates:
         return render_templates(name,jobs,reference)
     groups=machining_groups(jobs)
-    if machining and not groups:
+    if machining and not groups and not allow_empty:
         raise ValueError('В проекте нет деталей с вырезами, пазами или другими выборками.')
     cover=int(not machining)
     index_size=12
-    index_pages=(len(groups)+index_size-1)//index_size
+    index_pages=max(int(machining),(len(groups)+index_size-1)//index_size)
     next_page=1+cover+index_pages
     sheets = []
     machining_index=[]
@@ -430,10 +447,15 @@ def render(name, scene, materials, *, version=None, order=None, native_report=No
                       '. Их деталировка отсутствует в проекте.',40,93,W-80,10,True)
         c.showPage()
 
-    for offset in range(0,len(machining_index),index_size):
-        page(1+cover+offset//index_size,'Карта обработок и правила разметки',
+    for index in range(index_pages):
+        offset=index*index_size
+        page(1+cover+index,'Карта обработок и правила разметки',
              'Контуры вырезов, сечения и размеры для обработки деталей')
         y=H-119
+        if not machining_index:
+            paragraph(c,'Назначенные фигурные обработки · 0',40,y,W-80,13,True)
+            c.showPage()
+            continue
         c.setFillColor(MARK)
         c.rect(32,y-17,W-64,23,stroke=0,fill=1)
         for label,x,w in [('Лист',40,64),('Позиции',116,231),('Деталь',364,291),('Обработка',675,W-715)]:

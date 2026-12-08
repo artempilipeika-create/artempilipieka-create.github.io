@@ -3,6 +3,13 @@ import {sourceProduction,productionParts,facadeCells,kitchenLegs,heights,tallGol
 import {applianceLayout} from './appliance-assets.mjs';
 const round=n=>Math.round(n*1000)/1000;
 
+export function albumProfiles(it,production){
+  if(production?.tall?.execution==='gola')return tallGolaProfiles(it);
+  if(production?.cargo)return globalThis.MF_CARGO.profiles(it);
+  if(production?.dishwasher)return globalThis.MF_ACCESSORIES.profiles(it);
+  return production?.gola?globalThis.MF_GOLA.profiles(it):[];
+}
+
 export function albumGeometry(items,templateFor=()=>null){
   return items.map(it=>{
     if(it.module_type==='blank'){
@@ -31,8 +38,7 @@ export function albumGeometry(items,templateFor=()=>null){
     for(const f of facadeCells(it,template))rect(f.cx-f.w/2,f.cy-f.h/2,f.w,f.h,'front');
     for(const leg of kitchenLegs(it)||[]){rect(leg.position.x-10,4,20,leg.height-4,'hardware');rect(leg.position.x-16,0,32,6,'hardware');}
     if(production?.metal_drawers)for(const p of globalThis.MF_DRAWERS.metalParts(it,production))rect(p.position.x-p.size.x/2,p.position.y-p.size.y/2,p.size.x,p.size.y,'hardware');
-    const profiles=production?.tall?.execution==='gola'?tallGolaProfiles(it):production?.cargo?globalThis.MF_CARGO.profiles(it):production?.dishwasher?globalThis.MF_ACCESSORIES.profiles(it):production?.gola?globalThis.MF_GOLA.profiles(it):[];
-    for(const p of profiles){const ys=p.contour_yz.map(q=>q[0]);rect(p.x,Math.min(...ys),p.length,Math.max(...ys)-Math.min(...ys),'hardware');}
+    for(const p of albumProfiles(it,production)){const ys=p.contour_yz.map(q=>q[0]);rect(p.x,Math.min(...ys),p.length,Math.max(...ys)-Math.min(...ys),'hardware');}
     // Basket envelopes use the same donor measurements as the WebGL scene.
     const basket=production?.pullout_dryer?globalThis.MF_PULLOUT_DRYERS.basket(it):production?.cargo?globalThis.MF_CARGO.basket(it):null;
     if(basket){

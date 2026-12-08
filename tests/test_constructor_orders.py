@@ -69,6 +69,7 @@ def native_order(api, settings, admin, variant, *, module=None):
 
 def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, settings, admin_user):
     from tests.test_assembly_workshop import gola_item
+    from tests.test_production_drawing_pack import documents
 
     _, release = publish(api)
     material = api.get('/api/v2/catalogue/materials',params={'release':release,'thickness':18}).json()['items'][0]['variant_id']
@@ -76,10 +77,12 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     album=f'/api/v2/account/orders/{order_id}/assembly.pdf'
     machining=f'/api/v2/account/orders/{order_id}/machining.pdf'
     templates=f'/api/v2/account/orders/{order_id}/gola-templates.pdf'
+    package=f'/api/v2/account/orders/{order_id}/drawing-package.zip'
     assert api.get(album).status_code==403
     assert api.get(machining).status_code==403
     assert api.get(templates).status_code==403
     assert api.head(templates).status_code==403
+    assert api.get(package).status_code==403
     assert dispatch_one(settings,site_origin='https://www.martinforest.by')
     login(api,admin_user['email'])
     access=f'/api/v2/admin/customers/{sender}/access'
@@ -115,17 +118,45 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     assert cutout_pdf.status_code==200 and cutout_pdf.content.startswith(b'%PDF')
     assert 'Martin_Forest_Cutouts_A3.pdf' in cutout_pdf.headers['content-disposition']
     assert api.head(machining).status_code==200
+    bundle=api.get(package)
+    assert bundle.status_code==200 and bundle.headers['content-type']=='application/zip'
+    assert bundle.headers['Cache-Control']=='private, no-store'
+    plans,sheets,cutouts=documents(bundle.content)
+    assert 'Контрольная кухня' in plans[0] or 'КОНТРОЛЬНАЯ КУХНЯ' in plans[0]
+    assert 'Очередность сборки' in sheets[0]
+    assert all('Координаты входа' not in page for page in cutouts)
     login(api,admin_user['email'])
     _, outsider=create_client(settings,admin_user['user_id'])
     login(api,outsider)
     assert api.get(album).status_code in (403,404)
     assert api.get(templates).status_code in (403,404)
+    assert api.get(package).status_code in (403,404)
     login(api,admin_user['email'])
     assert api.put(access,json={**grants,'assembly_pdf':False}).status_code==200
     login(api,email)
     assert api.get(album).status_code==403
     assert api.get(machining).status_code==403
     assert api.get(templates).status_code==403
+    assert api.get(package).status_code==403
+
+
+def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
+    from tests.test_assembly_workshop import gola_item
+    from tests.test_production_drawing_pack import documents
+
+    scene={'schema_version':2,'items':[gola_item()]}
+    project=post(api,'/3d-projects',{'name':'Контрольная кухня','scene':scene},status=201)
+    endpoint='/api/v2/3d-projects/'+project['project_id']
+    first=api.get(endpoint+'/drawing-package.zip',params={'version':project['version']})
+    assert first.status_code==200
+    assert 'Контрольная кухня' in next(documents(first.content))[0]
+    changed=api.patch(endpoint,json={'name':'Новая кухня','version':project['version'],'scene':scene})
+    assert changed.status_code==200
+    stale=api.get(endpoint+'/drawing-package.zip',params={'version':project['version']})
+    assert stale.status_code==409
+    current=api.get(endpoint+'/drawing-package.zip',params={'version':changed.json()['version']})
+    assert current.status_code==200
+    assert 'Новая кухня' in next(documents(current.content))[0]
 
 
 def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user, monkeypatch):

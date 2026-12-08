@@ -63,9 +63,12 @@ def router(settings,policy):
     @api.get('/account/orders/{order_id}/assembly.pdf')
     @api.api_route('/account/orders/{order_id}/machining.pdf',methods=['GET','HEAD'])
     @api.api_route('/account/orders/{order_id}/gola-templates.pdf',methods=['GET','HEAD'])
+    @api.get('/account/orders/{order_id}/drawing-package.zip')
     def order_assembly(order_id:str,request:Request):
         from .assembly_documents import order_snapshot,response
+        from . import production_drawing_pack
         from .constructor_access import can_export_assembly
+        package=request.url.path.endswith('/drawing-package.zip')
         with transaction(settings) as c:
             u=identity(c,request)
             order=cs.own(c,u,order_id)
@@ -76,6 +79,14 @@ def router(settings,policy):
                 error(404,'ASSEMBLY_PDF_UNAVAILABLE')
             drilling=c.execute('''SELECT report FROM mf_assembly_native_reports
                 WHERE order_id=%s AND revision_id=%s''',(order_id,order['active_revision_id'])).fetchone()
+            if package:
+                release=c.execute('''SELECT catalogue_release_id FROM mf_order_revisions
+                    WHERE order_id=%s AND revision_id=%s''',(order_id,order['active_revision_id'])).fetchone()
+                labels,stocks=production_drawing_pack.drawing_materials(c,project['scene'],release['catalogue_release_id'])
+        if package:
+            return production_drawing_pack.response(project['project_name'],project['scene'],labels,stocks,
+                version=project['project_version'],order=order['display_number'],
+                native_report=drilling['report'] if drilling else None)
         labels={k:' · '.join(str(v) for v in (m.get('article'),m.get('name')) if v)
                 for k,m in (project['scene'].get('materialIdentities') or {}).items()}
         return response(project['project_name'],project['scene'],labels,version=project['project_version'],

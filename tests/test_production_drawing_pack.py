@@ -1,0 +1,89 @@
+from io import BytesIO
+import json
+from math import isclose
+import subprocess
+from zipfile import ZipFile
+
+from pypdf import PdfReader
+from reportlab.lib.units import mm
+
+from backend.v2.assembly_documents import prepare
+from backend.v2.production_drawing_geometry import build_views
+from backend.v2.production_drawing_pack import FILES, render
+from tests.test_assembly_workshop import ROOT, blank, workshop_scene
+
+
+def documents(archive_bytes):
+    with ZipFile(BytesIO(archive_bytes)) as archive:
+        assert tuple(archive.namelist()) == FILES
+        assert archive.testzip() is None
+        for name in FILES:
+            pages = PdfReader(BytesIO(archive.read(name))).pages
+            assert all(isclose(float(p.mediabox.width)/mm,420,abs_tol=.001) and
+                       isclose(float(p.mediabox.height)/mm,297,abs_tol=.001) for p in pages)
+            yield [page.extract_text() for page in pages]
+
+
+def test_pack_uses_matching_positions_and_geometric_cutouts_without_drilling_pages():
+    scene = workshop_scene()
+    report = {'panels': [{'item':'pinned-gola:side-L','mark':'M1-71','module':'M1','name':'Боковая',
+                         'size':[510,702,18],'material':'ЛДСП','holes':[{'diameter':5,'depth':8}]}]}
+    source = prepare(scene,report,production=True)
+    assert any(p['mark']=='M1-71' and p.get('drawing') for p in source.modules[0]['parts'])
+    plans, assembly, machining = documents(render('Кухня для цеха',scene,{},version=7,native_report=report))
+    assert 'Нижние шкафы и пеналы' in plans[0] and 'Верхние шкафы и пеналы' in plans[0]
+    assert 'Внутреннее устройство' in plans[1] and 'Столешница' in plans[2]
+    assert 'Очередность сборки' in assembly[0] and 'Указатель модулей' in assembly[0]
+    assert 'Разнесённая сборка' in assembly[1] and 'Вид справа' in assembly[1]
+    assert 'Крепёж и фурнитура' in assembly[1] and 'M1-71' in assembly[1]
+    assert any('M1-71' in page and 'R5' in page for page in machining)
+    assert all('Координаты входа' not in page for page in assembly + machining)
+    assert all('Версия 7' in page for page in plans + assembly + machining)
+
+
+def test_unmachined_model_still_has_three_pdfs():
+    scene = {'items':[blank('part','Заготовка',[])]}
+    _, assembly, machining = documents(render('Панель',scene,{}))
+    assert 'M1-01' in assembly[1]
+    assert len(machining)==1 and 'Карта обработок' in machining[0]
+    assert 'Назначенные фигурные обработки · 0' in machining[0]
+
+
+def test_turned_corner_and_tall_niches_come_from_saved_model():
+    js = """
+import {CORNER_VARIANTS,PRODUCTION_MODELS as models,normalizeKitchen,cornerReturnPlacement}
+  from './backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {kitchenFields,kitchenSpec} from './backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {prepareAssistantPlan} from './backend/v2/cabinet_assets/planner/assistant-model.mjs';
+import {StateAdapter} from './backend/v2/cabinet_assets/planner/state-adapter.mjs';
+const room={width:5000,depth:3600,height:2700,setup_complete:true};
+const state={room,items:[]};
+const adapter=new StateAdapter({supportsElevation:true,state:()=>state,projectId:()=>null,
+  selected:()=>null,select(){},refresh(){},material:()=>null});
+const pinned=(id,key,name,at)=>{
+  const p=models[id];
+  return normalizeKitchen({item_id:key,name,module_type:'base_cabinet',bazis_id:id,
+    bazis_file:p.source_file,bazis_sha256:p.source_sha256,bazis_resize:true,width:p.native_defaults.width,
+    height:820,body_height:720,base_height:100,depth:510,base:'plinth',countertopJoint:'euro',...at});
+};
+const id=CORNER_VARIANTS.find(v=>v.side==='left'&&v.purpose==='sink'&&v.door_count===1).id;
+const corner=pinned(id,'corner','Угловая тумба',{x:-1600,z:-1545,rotation:0});
+const returning=cornerReturnPlacement(corner,pinned('bazis.0211e4f77fc4','return','Возврат',{x:0,z:0,rotation:0}));
+const fields=kitchenFields('tall-appliance');
+const plan=prepareAssistantPlan(adapter,{action:'create',spec:kitchenSpec(fields)},
+  {id:'tall',cabinetName:'Пенал под технику'});
+console.log(JSON.stringify({items:[corner,returning,...plan.items],room}));
+"""
+    scene = json.loads(subprocess.check_output(['node','--input-type=module','-e',js],cwd=ROOT))
+    source = prepare(scene,production=True)
+    views,_ = build_views(source)
+    assert views[0].frame.angle != views[1].frame.angle
+    worktops = [s for view in views for s in view.solids if s.kind=='counter']
+    assert len(worktops)==2
+    assert sum(len(s.part['drawing']['joints']) for s in worktops)>=1
+    assert {n['height'] for n in source.geometry['technical']['niches']}=={380,595}
+    plans, _, _ = documents(render('Угловая кухня с пеналом',scene,{}))
+    assert sum('Внутреннее устройство' in page for page in plans)>=2
+    assert any('Стык в плане' in page and 'Сечение по толщине' in page for page in plans)
+    niches = next(page for page in plans if 'Пеналы · внутреннее устройство' in page)
+    assert '564 × 595' in niches and '564 × 380' in niches
