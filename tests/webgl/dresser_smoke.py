@@ -2,6 +2,7 @@
 import argparse
 import base64
 import json
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect
@@ -137,6 +138,68 @@ def furniture_menu(page, projects, project_id):
     exported=json.loads(Path(downloaded.value.path()).read_text())['items']
     assert any(row.get('aks_kind')=='rail' and ':hutch:' in row['joined_panel_id'] for row in exported)
     print('PASS desk and TV cards, guide grid at desktop and mobile, LEGRABOX, cams and dowels, both pedestals, upper drawer and native export',flush=True)
+
+
+def investor_furniture(page, projects, project_id):
+    page.locator('#planner-assistant').click()
+    page.locator('#planner-desk').click()
+    page.locator('#planner-desk-center').click()
+    form=page.locator('#planner-assistant-dialog')
+    field(form,'Ширина, мм').fill('1440')
+    field(form,'Ширина тумбы, мм').fill('485')
+    field(form,'Количество шуфляд').select_option('4')
+    field(form,'Высота фасада 2 снизу, мм').fill('160')
+    field(form,'Высота фасада 4 снизу, мм').fill('120')
+    expect(form.get_by_text('Проёмы для ног 459 и 460 мм.')).to_be_visible()
+    expect(field(form,'Высота фасада 1 снизу, мм')).to_have_attribute('placeholder','Авто · 161 мм')
+    button(form,'Далее').click()
+    button(form,'Проверить по размерам').click()
+    button(form,'Добавить в проект').click()
+    expect(form).to_be_hidden()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    assembly,saved,_=panels(projects,project_id)
+    Scene.model_validate(projects.projects[project_id]['scene'])
+    assert saved['deskPedestal']=={'width':485,'heights':[None,160,None,120]}
+
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#planner-assistant').wait_for(state='attached')
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
+    page.evaluate('id=>MF_PLANNER.adapter.select(id)',assembly+':top')
+    page.locator('#cabinet-edit').click()
+    expect(field(form,'Ширина тумбы, мм')).to_have_value('485')
+    expect(field(form,'Количество шуфляд')).to_have_value('4')
+    expect(field(form,'Высота фасада 2 снизу, мм')).to_have_value('160')
+    field(form,'Ширина тумбы, мм').fill('460')
+    field(form,'Высота фасада 4 снизу, мм').fill('125')
+    button(form,'Далее').click()
+    button(form,'Проверить по размерам').click()
+    button(form,'Применить изменения').click()
+    expect(form).to_be_hidden()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    assert panels(projects,project_id)[0]==assembly
+    design=Scene.model_validate(projects.projects[project_id]['scene']).items[0].assistant_carcass.spec
+    assert design.deskPedestal.model_dump()=={'width':460,'heights':[None,160,None,125]}
+    assert design.clear_widths()==[472,424,472]
+
+    templates=[
+        ('drawers-3','Комод',[3],'floor'),
+        ('drawers-4','Комод',[4],'floor'),
+        ('bedside','Прикроватная тумба',[2],'floor'),
+        ('hanging','Навесная тумба',[1,1],'wall'),
+    ]
+    for key,name,counts,installation in templates:
+        page.locator('#planner-assistant').click()
+        page.locator('#planner-dresser').click()
+        page.locator('#planner-dresser-'+key).click()
+        expect(field(form,'Название изделия')).to_have_value(re.compile('^'+name+' '))
+        expect(field(form,'Тип установки')).to_have_value(installation)
+        finish(page,form)
+        scene=Scene.model_validate(projects.projects[project_id]['scene'])
+        created=scene.items[-1].assistant_carcass
+        assert created.name.startswith(name)
+        assert [bay.drawers for bay in created.spec.dresser.bays]==counts
+        assert created.spec.dresser.installation==installation
+    print('PASS center pedestal width, four front heights, save and reopen, and four editable dresser presets',flush=True)
 
 
 def check_preview_layout(page, form):
@@ -695,12 +758,13 @@ if __name__=='__main__':
     args=parser.parse_args()
     def run(page, projects, project_id):
         if args.live:
-            for name in ('dresser-layout.mjs','dresser-ui.mjs','assistant-ui.mjs','assistant.css'):
+            for name in ('desk-layout.mjs','dresser-layout.mjs','dresser-ui.mjs','furniture-picker.mjs','assistant-model.mjs','assistant-ui.mjs','assistant.css'):
                 asset=page.request.get(ORIGIN+'/account/planner/'+name,max_redirects=0)
                 assert asset.status==200 and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
         scenario(page,projects,project_id)
     exercise(args.live,run)
     exercise(args.live,furniture_menu)
+    exercise(args.live,investor_furniture)
     exercise(args.live,photo_flow)
     exercise(args.live,wardrobe_photo_flow)
     exercise(args.live,photo_cabinet_review)

@@ -1,5 +1,5 @@
 import {deskLayouts} from './desk-layout.mjs';
-import {setDresserLayout} from './dresser-layout.mjs';
+import {dresserTemplates,setDresserLayout} from './dresser-layout.mjs';
 
 const el=(tag,text)=>Object.assign(document.createElement(tag),text===undefined?{}:{textContent:text});
 function button(text,run){
@@ -8,12 +8,20 @@ function button(text,run){
 const picture=(file,fallback)=>globalThis.MF_CHOICE_CARDS.studioCard(file,'wardrobe-layout-images',
  '/account/planner/wardrobe-layout-images/'+fallback+'.webp');
 
-export function deskPicture(layout,hutch=false){
+export function deskPicture(layout,hutch=false,built=null){
  const canvas=el('canvas');canvas.width=260;canvas.height=146;canvas.setAttribute('aria-hidden','true');
  const c=canvas.getContext('2d');c.fillStyle='#eeeae2';c.fillRect(0,0,260,146);
  c.fillStyle='#a07850';c.fillRect(26,35,208,10);
  c.fillStyle='#f9f8f3';c.fillRect(33,45,11,69);c.fillRect(216,45,11,69);c.fillRect(44,45,172,12);
  if(hutch){c.fillRect(93,12,74,23);c.fillStyle='#a07850';c.fillRect(96,16,68,17);}
+ if(layout==='center'){
+  const width=208*(built?.spec.deskPedestal.width??420)/(built?.width??1400),left=(260-width)/2;
+  const scale=69/((built?.spec.height??750)-18);
+  const faces=built?.drawerBanks[1].faces??[0,1,2].map(i=>({height:201,y:120+i*204}));
+  c.fillStyle='#f9f8f3';c.fillRect(left,45,width,69);
+  c.fillStyle='#a07850';
+  for(const face of faces)c.fillRect(left+3,114-(face.y+face.height)*scale,width-6,face.height*scale);
+ }
  for(const left of layout==='both'?[44,160]:layout==='left'?[44]:layout==='right'?[160]:[]){
   c.fillStyle='#f9f8f3';c.fillRect(left,45,56,69);
   for(let n=0;n<3;n++){
@@ -23,7 +31,22 @@ export function deskPicture(layout,hutch=false){
  return canvas;
 }
 export function deskCardPhoto(layout){
+ if(layout==='center')return deskPicture(layout);
  return globalThis.MF_CHOICE_CARDS.studioCard('desk-'+layout,'wardrobe-layout-images',()=>deskPicture(layout));
+}
+function dresserPicture({width,height,sections,drawers,elevation}){
+ const canvas=el('canvas');canvas.width=260;canvas.height=146;canvas.setAttribute('aria-hidden','true');
+ const c=canvas.getContext('2d'),scale=Math.min(204/width,98/height),w=width*scale,h=height*scale;
+ const left=(260-w)/2,bottom=elevation?106:119,top=bottom-h;
+ c.fillStyle='#eeeae2';c.fillRect(0,0,260,146);
+ c.fillStyle='#ccd3c9';c.fillRect(20,129,220,1);
+ c.fillStyle='#f9f8f3';c.fillRect(left,top,w,h);
+ if(!elevation){c.fillRect(left+5,bottom,8,10);c.fillRect(left+w-13,bottom,8,10);}
+ c.fillStyle='#a07850';c.fillRect(left-3,top,w+6,5);
+ const bay=(w-6)/sections,front=(h-8)/drawers;
+ for(let i=0;i<sections;i++)for(let j=0;j<drawers;j++)
+  c.fillRect(left+4+i*bay,top+6+j*front,bay-2,front-2);
+ return canvas;
 }
 function cards(dialog,title,options){
  dialog.replaceChildren();
@@ -45,6 +68,7 @@ export function furniturePicker(ui){
    ['planner-dresser','Комод',picture('dresser','dresser-classic-closed'),()=>{
     cards(dialog,'Выберите комод',[
      ['planner-dresser-standard','Комод',picture('dresser','dresser-classic-closed'),go('dresser')],
+     ...Object.entries(dresserTemplates).map(([id,preset])=>['planner-dresser-'+id,preset.title,dresserPicture(preset),go('dresser',id)]),
      ['planner-dresser-tv','ТВ-тумба',picture('tv','dresser-media-closed'),go('dresser','tv')]
     ]);
    }],

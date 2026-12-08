@@ -611,6 +611,22 @@ class DresserLayout(StrictModel):
     topOverhang: int | None = Field(default=None,ge=1,le=200,strict=True,exclude_if=lambda v:v is None)
 
 
+class DeskPedestal(StrictModel):
+    width: int = Field(ge=200,le=1164,strict=True)
+    heights: list[Annotated[int,Field(ge=100,le=800,strict=True)] | None] = Field(min_length=1,max_length=6)
+
+    def fitted_heights(self, height):
+        automatic = self.heights.count(None)
+        remaining = height - 18 - 118 - 3*len(self.heights) - sum(h or 0 for h in self.heights)
+        if remaining < automatic*100:
+            raise ValueError('Фасады не помещаются под столешницей.')
+        if not automatic:
+            return self.heights
+        common,extra = divmod(remaining,automatic)
+        sizes = iter([common+int(i<extra) for i in range(automatic)])
+        return [next(sizes) if h is None else h for h in self.heights]
+
+
 class DeskHutch(StrictModel):
     width: int = Field(ge=300,le=800,strict=True)
     height: int = Field(ge=200,le=400,strict=True)
@@ -663,8 +679,9 @@ class KitchenWorktop(StrictModel):
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
 class CarcassDesign(CarcassSpec):
-    desk: Literal['straight','left','right','both'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    desk: Literal['straight','left','right','both','center'] | None = Field(default=None,exclude_if=lambda v:v is None)
     deskOverhang: int | None = Field(default=None, ge=0, le=200, strict=True, exclude_if=lambda v:v is None)
+    deskPedestal: DeskPedestal | None = Field(default=None,exclude_if=lambda v:v is None)
     deskHutch: DeskHutch | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWorktop: KitchenWorktop | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int = Field(ge=138,le=1200,strict=True)
@@ -1213,6 +1230,21 @@ class CarcassDesign(CarcassSpec):
             if (len(widths)!=3 or widths[0]!=380 or widths[2]!=380 or widths[1]<600 or len(banks)!=3 or banks[1]
                     or any(not bank or bank.kind!='external' or len(bank.faces)!=3 for bank in (banks[0],banks[2]))):
                 raise ValueError('Для двух тумб нужен проём не менее 600 мм и по три шуфляды с каждой стороны.')
+        pedestal=self.deskPedestal
+        if (self.desk=='center')!=bool(pedestal):
+            raise ValueError('Укажите настройки центральной тумбы стола.')
+        if pedestal:
+            widths=self.clear_widths()
+            banks=self.drawerBanks or []
+            if (self.thickness!=18 or not 1036<=self.width<=2000 or not 720<=self.height<=800 or not 450<=self.depth<=750
+                    or len(widths)!=3 or min(widths[0],widths[2])<400 or widths[2]-widths[0] not in (0,1)
+                    or widths[1]+36!=pedestal.width or len(banks)!=3 or banks[0] or banks[2] or not banks[1]):
+                raise ValueError('Центральной тумбе нужны два боковых проёма от 400 мм.')
+            heights=pedestal.fitted_heights(self.height)
+            bank=banks[1]
+            if (bank.kind!='external' or bank.layout or [f.height for f in bank.faces]!=heights
+                    or bank.bottomOffset!=self.height-18-sum(h+3 for h in heights)):
+                raise ValueError('Фасады должны соответствовать настройкам центральной тумбы.')
         if self.dresser:
             bays=self.dresser.bays
             if self.kitchenModel or self.sections!=len(bays) or self.rods or self.fittings or self.doorFittings or self.nicheSplits or self.surround:

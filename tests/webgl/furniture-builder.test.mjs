@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {deskSpec,newDesk} from '../../backend/v2/cabinet_assets/planner/desk-layout.mjs';
+import {deskSpec,newDesk,setDeskLayout} from '../../backend/v2/cabinet_assets/planner/desk-layout.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
@@ -51,6 +51,27 @@ test('a saved writing desk retains all three LEGRABOX sets and adjusts only the 
  assert.ok(exported.rows.every(row=>row.source_sha256===metalDrawerSystems['legrabox-m'].sha));
  const straight=build({...create,desk:'straight'});
  assert.ok(straight.items.every(item=>!item.drawer_kit));
+});
+
+test('a centered pedestal leaves two clear openings and recalculates only automatic fronts',()=>{
+ const fields={...newDesk('center'),width:1440,deskPedestal:{width:485,heights:[null,160,null,120]}};
+ const built=buildCarcass(deskSpec(fields),{idPrefix:'center'});
+ assert.deepEqual(built.spec.dividerPositions,[459,926]);
+ assert.deepEqual(fronts(built.items).map(([,height])=>height),[161,160,161,120]);
+ assert.ok(built.parts.filter(p=>p.key.endsWith('-face')).every(p=>p.item.x===-.5));
+ assert.equal(built.drawerIssues.length,0);
+ const edited=deskSpec({...structuredClone(built.spec),height:780});
+ assert.deepEqual(edited.drawerBanks[1].faces.map(face=>face.height),[176,160,176,120]);
+ assert.deepEqual(edited.deskPedestal.heights,[null,160,null,120]);
+
+ setDeskLayout(fields,'right');
+ const side=deskSpec(fields);
+ assert.equal(side.deskPedestal,undefined);
+ assert.equal(side.drawerBanks[1].faces.length,3);
+ setDeskLayout(fields,'center');
+ assert.equal(deskSpec(fields).deskPedestal.width,485);
+ assert.throws(()=>deskSpec({...fields,width:1200}),/проём от 400 мм/);
+ assert.throws(()=>deskSpec({...fields,deskPedestal:{width:485,heights:[450,250]}}),/Фасады не помещаются/);
 });
 
 test('two fronts in a Gola appliance tower reproduce the actual lower cabinet and optional upper datum',()=>{

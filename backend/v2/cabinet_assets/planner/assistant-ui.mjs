@@ -35,15 +35,16 @@ import {drawerControls,updateNicheResult} from './wardrobe-interior-ui.mjs';
 import {shelfQuestionnaire} from './shelf-questionnaire.mjs';
 import {shelfRows,choice,defaultShelf} from './shelf-choices.mjs';
 import {WARDROBE_STEPS,newWardrobe,resizeDividerChoices,wardrobeSpec,sectionWidths,questionnaireMaterialError,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
-import {newDresser,syncDresser} from './dresser-layout.mjs';
+import {dresserTemplates,newDresser,syncDresser} from './dresser-layout.mjs';
 import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs';
-import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,maxDeskOverhang,maxDeskWidth,minDoubleDeskWidth,newDesk,newDeskHutch,setDeskLayout} from './desk-layout.mjs';
+import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,deskWidthMinimum,maxCenterDrawerCount,maxCenterPedestalWidth,maxDeskOverhang,maxDeskWidth,minCenterPedestalWidth,newDesk,newDeskHutch,setDeskLayout} from './desk-layout.mjs';
 import {deskCardPhoto,deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
 import {photoDraftDialog,referenceFields,seedPhotoHandles} from './photo-draft.mjs';
 import {furnitureMeasures,measureAxes,resizePhotoBody,sizeLines} from './photo-dimensions.mjs';
 import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
 const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
+const dresserName=preset=>preset==='tv'?'ТВ-тумба':dresserTemplates[preset]?.name??'Комод';
 function buildPreview(ui){
   try{
    const options={idPrefix:'questionnaire-preview',bodyMaterialId:ui.materials?.body?.variant_id,frontMaterialId:ui.materials?.front?.variant_id,
@@ -139,11 +140,12 @@ export class AssistantUI{
   this.isDesk=mode==='update'?Boolean(selected?.desk):product==='desk';
   this.preset=preset;
   this.photoPlan=photoPlan;
-  const name=this.isDesk?'Письменный стол':this.isDresser?(preset==='tv'?'ТВ-тумба':photoPlan?.product==='bench'?'Банкетка':'Комод'):'Шкаф';
+  const name=this.isDesk?'Письменный стол':this.isDresser?(photoPlan?.product==='bench'?'Банкетка':dresserName(preset)):'Шкаф';
+  const isCabinet=name.endsWith('тумба');
   this.dialog.toggleAttribute('data-dresser',this.isDresser);
   this.dialog.toggleAttribute('data-desk',this.isDesk);
   this.dialog.querySelector('#assistant-title').textContent=photoPlan?name+' по фото':this.isDesk||this.isDresser?name:'Собрать шкаф';
-  this.mode.setAttribute('aria-label',this.isDesk?'Действие со столом':this.isDresser?'Действие с комодом':'Действие со шкафом');
+  this.mode.setAttribute('aria-label',this.isDesk?'Действие со столом':isCabinet?'Действие с тумбой':this.isDresser?'Действие с комодом':'Действие со шкафом');
   this.steps.forEach((b,i)=>{
    b.hidden=this.isDesk&&i>0&&i<4;
    b.textContent=this.isDesk?(i===4?'2. Материалы':'1. Размеры'):(i+1)+'. '+(this.isDresser?dresserSteps:WARDROBE_STEPS)[i];
@@ -152,7 +154,7 @@ export class AssistantUI{
    try{const c=selectedCarcass(this.app.adapter);if(c&&['shelves','divided'].includes(c.metadata.spec.recipe)&&Boolean(c.metadata.spec.dresser)===this.isDresser&&Boolean(c.metadata.spec.desk)===this.isDesk)this.current=c;}catch(error){if(mode==='update'){this.app.adapter.status(error.message);return;}}
   }
   if(mode==='update'&&!this.current){this.app.adapter.status('Выберите шкаф, созданный в конструкторе.');return;}
-  this.mode.replaceChildren();for(const [value,text]of [['create','Новый '+name.toLowerCase()],...(this.current?[['update','Изменить выбранный '+name.toLowerCase()]]:[])]){const o=el('option',text);o.value=value;this.mode.append(o);}
+  this.mode.replaceChildren();for(const [value,text]of [['create',(isCabinet?'Новая ':'Новый ')+name.toLowerCase()],...(this.current?[['update','Изменить '+(isCabinet?'выбранную ':'выбранный ')+name.toLowerCase()]]:[])]){const o=el('option',text);o.value=value;this.mode.append(o);}
   this.mode.hidden=Boolean(photoPlan);
   this.mode.value=mode==='update'?'update':'create';this.reset();this.dialog.showModal();this.steps[this.step??0].focus();
  }
@@ -160,10 +162,10 @@ export class AssistantUI{
   this.epoch=(this.epoch||0)+1;this.serial.body++;this.serial.back++;this.serial.front++;this.serial.drawer++;this.serial.metal++;
   const c=this.mode.value==='update'?this.current:null,s=c?.metadata.spec;
   const photo=!s?this.photoPlan:null;
-  const kind=this.isDesk?'Письменный стол':this.isDresser?(this.preset==='tv'?'ТВ-тумба':'Комод'):'Шкаф';
+  const kind=this.isDesk?'Письменный стол':this.isDresser?dresserName(this.preset):'Шкаф';
   this.cabinetName=c?wardrobeNames(this.app.adapter.items).get(c.metadata.group_id):photo?.name||nextCabinetName(this.app.adapter.items,kind);
   this.fields=s?{...structuredClone(s),sectionShelves:s.sectionShelves?.slice()??Array(s.sections).fill(s.shelves)}:
-   this.isDesk?newDesk(this.preset??'straight'):this.isDresser?(this.preset==='tv'?tvDresser(newDresser()):newDresser()):
+   this.isDesk?newDesk(this.preset??'straight'):this.isDresser?(this.preset==='tv'?tvDresser(newDresser()):newDresser(this.preset)):
    newWardrobe();
   if(photo)this.fields=photo.fields?structuredClone(photo.fields):referenceFields(this.fields,photo);
   this.photoHandlesPending=Boolean(photo);
@@ -268,6 +270,29 @@ export class AssistantUI{
   this.fields.drawerBanks=spec.drawerBanks??null;
   this.deskPreviewSpec=spec;
   return spec;
+ }
+ deskPedestalControls(){
+  const pedestal=this.fields.deskPedestal,group=el('fieldset');group.className='surround-section desk-pedestal';
+  group.append(el('legend','Центральная тумба'));
+  const width=el('label','Ширина тумбы, мм'),input=el('input');
+  Object.assign(input,{type:'number',min:minCenterPedestalWidth,max:maxCenterPedestalWidth(maxDeskWidth),step:1,value:pedestal.width});
+  input.oninput=()=>{pedestal.width=input.valueAsNumber;this.changed();};width.append(input);
+  const clearance=el('small');clearance.dataset.deskClearance='';clearance.setAttribute('aria-live','polite');
+  group.append(width,clearance);
+  this.select(group,'Количество шуфляд',Array.from({length:maxCenterDrawerCount},(_,i)=>[i+1,String(i+1)]),pedestal.heights.length,value=>{
+   pedestal.heights=Array.from({length:Number(value)},(_,i)=>pedestal.heights[i]??null);
+   this.changed(true);
+   this.form.querySelector('.desk-pedestal select')?.focus({preventScroll:true});
+  });
+  const dimensions=el('div');dimensions.className='desk-pedestal-heights';
+  pedestal.heights.forEach((value,i)=>{
+   const label=el('label','Высота фасада '+(i+1)+' снизу, мм'),field=el('input');
+   Object.assign(field,{type:'number',min:100,step:1,placeholder:'Авто',value:value??''});
+   field.oninput=()=>{pedestal.heights[i]=field.value===''?null:field.valueAsNumber;this.changed();};
+   label.append(field);dimensions.append(label);
+  });
+  group.append(dimensions,el('small','Пустые поля делят оставшуюся высоту поровну.'));
+  this.form.append(group);
  }
  deskHutchControls(){
   const f=this.fields,group=el('fieldset');group.className='surround-section desk-hutch';
@@ -414,11 +439,12 @@ export class AssistantUI{
     b.dataset.deskLayout=id;b.setAttribute('aria-pressed',String(this.fields.desk===id));b.append(deskCardPhoto(id),el('strong',title));list.append(b);
    }
    this.form.append(list);
-   this.number('width','Ширина, мм',this.fields.desk==='both'?minDoubleDeskWidth:950,maxDeskWidth);
+   this.number('width','Ширина, мм',deskWidthMinimum(this.fields.desk),maxDeskWidth);
    this.number('height','Высота столешницы, мм',720,800);this.number('depth','Глубина корпуса, мм',450,750);
    this.number('deskOverhang','Выступ столешницы спереди, мм',0,maxDeskOverhang);
    this.form.append(el('small',this.fields.desk==='straight'?'От переднего торца корпуса. Крепление на эксцентрики и шканты.':
     'От лицевой плоскости шуфляд. Крепление на эксцентрики и шканты.'));
+   if(this.fields.desk==='center')this.deskPedestalControls();
    this.deskHutchControls();
    if(this.fields.desk!=='straight'){
     drawerSystemCards(this.form,{title:'Направляющие шуфляд в тумбах',alwaysOpen:true,
@@ -817,9 +843,21 @@ export class AssistantUI{
    photoMeasures.replaceChildren(...measures.map(line=>el('li',line)));
   }
   if(this.isDesk){
-   this.figureTitle.textContent='Вид спереди';this.drawing.replaceChildren(deskPicture(this.fields.desk,Boolean(this.fields.deskHutch)));
+   this.figureTitle.textContent='Вид спереди';this.drawing.replaceChildren(deskPicture(this.fields.desk,Boolean(this.fields.deskHutch),preview.built));
    this.dimensions.textContent=preview.error?'':'Ш '+preview.built.width+' · В '+preview.built.envelope.height+' · Г '+preview.built.depth+' мм';
    this.description.textContent=preview.error?.message??'';
+   if(this.fields.desk==='center'){
+    const built=preview.built,faces=built?.drawerBanks[1].faces;
+    this.form.querySelectorAll('.desk-pedestal-heights input').forEach((input,i)=>{
+     input.placeholder=faces?'Авто · '+faces[i].height+' мм':'Авто';
+    });
+    const clearance=this.form.querySelector('[data-desk-clearance]');
+    if(clearance){
+     const [left,,right]=built?sectionWidths(built.spec):[];
+     clearance.textContent=preview.error?.message??'Проёмы для ног '+left+' и '+right+' мм.';
+     this.description.textContent='';
+    }
+   }
    const drawerCards=this.form.querySelector('.drawer-system-cards');
    if(drawerCards)updateDrawerSystemFits(drawerCards,system=>deskDrawerFit(this.fields,system));
    if(preview.built)this.livePreview.sync(preview.built,null,this.current,this.materialChanged);

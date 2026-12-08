@@ -15,6 +15,12 @@ export const dresserPresets=[
  {id:'three',name:'Три дверцы',kinds:['shelves','shelves','shelves'],singleDoors:true},
  {id:'four',name:'Четыре дверцы',kinds:['shelves','shelves','shelves','shelves'],singleDoors:true}
 ];
+export const dresserTemplates={
+ 'drawers-3':{title:'Комод на 3 шуфляды',name:'Комод',width:1000,height:750,depth:450,sections:1,drawers:3},
+ 'drawers-4':{title:'Комод на 4 шуфляды',name:'Комод',width:1000,height:750,depth:450,sections:1,drawers:4},
+ bedside:{title:'Прикроватная тумба',name:'Прикроватная тумба',width:450,height:450,depth:450,sections:1,drawers:2},
+ hanging:{title:'Навесная тумба',name:'Навесная тумба',width:800,height:200,depth:370,sections:2,drawers:1,elevation:300}
+};
 export const hasDrawers=b=>['drawers','mixed'].includes(b.kind);
 export const hasDoor=b=>['shelves','mixed'].includes(b.kind);
 export const hasShelves=b=>hasDoor(b)||b.kind==='open';
@@ -26,10 +32,20 @@ export function newBay(kind,count){
  if(hasShelves(bay))bay.shelves=kind==='mixed'?1:2;
  return bay;
 }
-export function newDresser(){
- return {width:1000,height:750,depth:450,thickness:18,topFit:'overlay',back:true,elevation:0,feet:defaultDresserFoot(),
+export function newDresser(preset){
+ const f={width:1000,height:750,depth:450,thickness:18,topFit:'overlay',back:true,elevation:0,feet:defaultDresserFoot(),
    sections:1,sectionShelves:[0],clearLayout:true,joints:{top:'cam_dowel',bottom:'confirmat'},
    dresser:{installation:'floor',topOverhang:defaultDresserOverhang,bays:[newBay('drawers')]}};
+ const template=Object.hasOwn(dresserTemplates,preset)?dresserTemplates[preset]:null;
+ if(template){
+   const {width,height,depth,sections,drawers,elevation}=template;
+   Object.assign(f,{width,height,depth,sectionShelves:Array(sections).fill(0)});
+   setDresserLayout(f,Array(sections).fill('drawers'),drawers);
+   if(elevation){
+     f.dresser.installation='wall';f.elevation=elevation;delete f.feet;
+   }
+ }
+ return f;
 }
 export function setDresserLayout(f,kinds,count,singleDoors=false){
  if(kinds.length!==f.sections)delete f.dividerPositions;
