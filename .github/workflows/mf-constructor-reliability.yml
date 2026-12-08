@@ -103,6 +103,7 @@ jobs:
             python -m tests.webgl.kitchen_appliances_catalogue_smoke
           elif [ "$MF_QA_SUITE" = ready-solutions ]; then
             python -m tests.webgl.ready_solutions_smoke
+            python -m tests.webgl.inline_layout_cards_smoke
           elif [ "$MF_QA_SUITE" = kitchen-questionnaire ]; then
             if [ "$MF_QA_LIVE_KITCHEN" = true ]; then
               python tests/webgl/ai_kitchen_smoke.py --live

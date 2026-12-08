@@ -19,6 +19,23 @@ function card(id,title,description,whole,choose){
  const art=el('span');art.className='ready-card-art';art.append(imageFor(id,whole));b.append(art,el('strong',title));
  if(description)b.append(el('small',description));return b;
 }
+export function wardrobeFillingCards(ui,parent){
+ const cards=el('div');cards.className='ready-cards wardrobe-filling-cards';cards.setAttribute('role','group');cards.setAttribute('aria-label','Наполнение шкафа по фотографии');
+ const feedback=el('p');feedback.className='ready-result';feedback.setAttribute('role','status');
+ for(const [id,layout] of Object.entries(readyWardrobes)){
+  const pick=card(id,layout.name,layout.description,true,()=>{
+   feedback.textContent='';
+   try{
+    const request={id},plan=planReadyLayout(ui.fields,request);
+    if(ui.mode.value==='update'&&ui.current)ui.applyWardrobeFilling(plan.fields,layoutSourceKeys(ui.sourceKeys,plan.targets,plan.fields.sections),layout.name,plan.notes);
+    else accept(ui,plan,request);
+   }catch(error){feedback.textContent=error.message;}
+  });
+  const image=pick.querySelector('img');image.src=new URL('./layout-card-images/'+id+'.webp',import.meta.url);
+  pick.removeAttribute('aria-pressed');pick.dataset.wardrobeFilling=id;cards.append(pick);
+ }
+ parent.append(cards,feedback);
+}
 function accept(ui,plan,request){
  ui.fields=plan.fields;ui.sourceKeys=layoutSourceKeys(ui.sourceKeys,plan.targets,ui.fields.sections);
  const first=request.section??0;ui.activeSection=first;ui.nicheIndex=0;ui.column=0;ui.gapIndex=0;ui.rodId=null;ui.rodDraft=null;

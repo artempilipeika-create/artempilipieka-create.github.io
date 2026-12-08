@@ -39,7 +39,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-inline-cards';
 
 export class AIKitchenUI{
  constructor(app){

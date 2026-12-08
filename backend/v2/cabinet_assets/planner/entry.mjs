@@ -36,9 +36,9 @@ import {ProjectSafety} from './project-safety.mjs?v=20261125-album-price';
 import {SceneDimensions} from './dimensions.mjs';
 import {BlanksUI} from './blanks-ui.mjs';
 import {CabinetControls} from './cabinet-controls.mjs';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261209-inline-cards';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs';
-import {AssistantUI} from './assistant-ui.mjs';
+import {AssistantUI} from './assistant-ui.mjs?v=20261209-inline-cards';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs';
 
 class PlannerApplication {

@@ -16,7 +16,7 @@ import {WardrobePreview} from './wardrobe-preview.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {rodControls,selectRod,wireRodDrag} from './wardrobe-rods-ui.mjs';
 import {activeCell,cellControls,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';
-import {startWardrobeControls} from './wardrobe-ready-ui.mjs';
+import {startWardrobeControls,wardrobeFillingCards} from './wardrobe-ready-ui.mjs?v=20261209-inline-cards';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
 import {fittingCatalogue} from './wardrobe-fittings.mjs';
 import {sectionPresetControls} from './wardrobe-section-presets.mjs';
@@ -513,6 +513,7 @@ export class AssistantUI{
    sectionChoices(this,division);if(this.fields.sections>1)this.sectionPositions(division);
    this.form.append(division);
   }else if(this.step===2){
+   wardrobeFillingCards(this,this.form);
    this.sectionTabs();
    const i=this.activeSection,count=this.fields.sectionShelves[i];
    this.nicheIndex=Math.min(this.nicheIndex??0,count);
@@ -950,6 +951,27 @@ export class AssistantUI{
   if(this.fields.thickness!==18&&(this.mode.value==='create'||this.materialChanged.drawer||!this.current?.items.some(i=>/:drawer-\d+-\d+-side-left$/.test(i.item_id))))options.drawerMaterialId=this.materials?.drawer?.variant_id;
   if(this.mode.value==='create'||this.materialChanged.back||!this.current?.items.some(i=>i.item_id.endsWith(':back')))options.backMaterialId=this.materials?.back?.variant_id||null;return options;
  }
+ preparePlan(action,spec,fields,options){
+  const adapter=this.app.adapter;
+  if(action!=='update'||!this.current?.metadata.row)return prepareAssistantPlan(adapter,{action,spec},options);
+  const {group_id:id,row:position}=this.current.metadata,row=readWardrobeRow(adapter,position.wall);
+  const entry=row.cabinets.find(c=>c.id===id);
+  if(!entry)throw Error('Положение шкафа изменилось. Откройте ряд заново.');
+  entry.fields=structuredClone(fields);entry.editOptions=options;
+  if(!sameAssistantSpec(entry.fields.front,entry.originalFields.front))entry.autoFront=false;
+  return prepareWardrobeRow(adapter,row,id);
+ }
+ applyWardrobeFilling(fields,sourceKeys,title,notes){
+  const app=this.app,adapter=app.adapter;
+  if(selectedCarcass(adapter)?.metadata.group_id!==this.current.metadata.group_id)throw Error('Выберите шкаф и откройте его наполнение заново.');
+  const plan=this.preparePlan('update',wardrobeSpec(fields),fields,{...this.materialOptions(),previousPartKeys:sourceKeys});
+  if(!app.interaction.change('Наполнение шкафа',()=>applyAssistantPlan(adapter,plan)))throw Error('Не удалось применить наполнение. Проверьте параметры шкафа.');
+  this.pending=null;this.dialog.close();
+  app.scene.wardrobeMotion?.reset();app.sync();
+  if(app.scene.inspectWardrobe)app.scene.inspectWardrobe(adapter.selected,{immediate:true});
+  else app.scene.fit('selected');
+  adapter.status(['Наполнение «'+title+'» применено к шкафу.',...notes].join(' '));
+ }
  async ask(withAI=true){
   if(this.busy||(withAI&&(!this.available||this.remainingCount<=0)))return;
   if(this.photoPlan?.basis==='finished'){
@@ -985,15 +1007,7 @@ export class AssistantUI{
   this.invalidate();const epoch=this.epoch,stamp=assistantStamp(this.app.adapter);
   try{
    const spec=this.spec(),action=this.mode.value,options=this.materialOptions();
-   let pending;
-   if(action==='update'&&this.current?.metadata.row){
-    const row=readWardrobeRow(this.app.adapter,this.current.metadata.row.wall),id=this.current.metadata.group_id;
-    const entry=row.cabinets.find(c=>c.id===id);
-    if(!entry)throw Error('Положение шкафа изменилось. Откройте ряд заново.');
-    entry.fields=structuredClone(this.fields);entry.editOptions=options;
-    if(!sameAssistantSpec(entry.fields.front,entry.originalFields.front))entry.autoFront=false;
-    pending=prepareWardrobeRow(this.app.adapter,row,id);
-   }else pending=prepareAssistantPlan(this.app.adapter,{action,spec},options);
+   const pending=this.preparePlan(action,spec,this.fields,options);
    this.busy=true;this.controls();this.output.textContent='Проверяю выбранные параметры…';
    const response=withAI?await this.app.bridge.request('/3d-assistant/questionnaire','POST',{request_id:crypto.randomUUID(),action,spec,fronts:spec.front?'overlay':'none',...(spec.front||hasSurround(spec.surround)||spec.drawerBanks?.some(Boolean)?{front_material_id:this.materials.front.variant_id}:{}),body_material_id:this.materials.body.variant_id,...(spec.drawerBanks?.some(Boolean)&&spec.thickness!==18?{drawer_material_id:this.materials.drawer.variant_id}:{}),back_material_id:spec.back?this.materials.back.variant_id:null,room_height:this.app.adapter.room.height}):{state:'ready',plan:{action,spec}};
    if(this.disposed||epoch!==this.epoch)return;if(response.remaining!=null)this.remainingCount=response.remaining;

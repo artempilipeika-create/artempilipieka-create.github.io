@@ -1,44 +1,26 @@
 import {isTall} from './kitchen-workshop.mjs';
+import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
+export {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 import {kitchenLayouts,applyKitchenLayout} from './kitchen-layouts.mjs';
+import {insertKitchenCard,kitchenCards} from './ready-kitchens.mjs';
 import {defaultLowerGola} from './kitchen-execution.mjs';
-import {localPoint,worldPoint} from './blank-bindings.mjs';
+import {localPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
 import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs';
 import {applyKitchenParameters,standardFields,saveKitchen} from './ai-kitchen-project.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
-import {KITCHEN_PARAMETERS,dimensionPatch,kitchenSettings,placementError} from './furniture-core.mjs';
+import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,KITCHEN_PARAMETERS,dimensionPatch,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs';
-import {rowWalls,wallLength} from './wardrobe-row.mjs';
+import {rowWalls} from './wardrobe-row.mjs';
 import {addRowTrim} from './kitchen-trims.mjs';
 
-export function kitchenRowSpace(items,room,wall,tier,left=0,right=0){
- const rotation=rowWalls[wall],span=wallLength(room,wall),cross=rotation%180?room.width:room.depth;
- if(rotation===undefined||!['base','wall'].includes(tier)||![left,right].every(n=>Number.isInteger(n)&&n>=0)||left+right>span)throw Error('Проверьте стену и ширину доборов.');
- const members=[];
- for(const item of kitchenPlacementItems(items)){
-  const spec=item.assistant_carcass?.spec,level=spec?.kitchenModel?(isTall(spec.kitchenModel)?'both':isBase(spec.kitchenModel)?'base':'wall'):({base_cabinet:'base',wall_cabinet:'wall',tall_cabinet:'both'})[item.module_type];
-  if(!level||level!==tier&&level!=='both'||(item.rotation||0)!==rotation)continue;
-  const local=localPoint(item,rotation);
-  const gap=local.z+cross/2-item.depth/2,expected=item.assemblyWallOffset??kitchenSettings(item)?.rearServiceGapMm??0;
-  if(Math.abs(gap-expected)>2)continue;
-  members.push({id:item.item_id,name:item.assistant_carcass?.name??item.name,start:local.x+span/2-item.width/2,end:local.x+span/2+item.width/2});
- }
- members.sort((a,b)=>a.start-b.start);
- const start=Math.max(left,...members.map(m=>m.end));
- return {rotation,span,cross,members,start,remaining:span-start-right};
-}
-export function nextKitchenPosition(row,width,depth,gap,elevation=0,center=null){
- const start=center==null?row.start:center-width/2;
- if(!Number.isFinite(width)||width<=0||start<row.start-.5||start+width>row.start+row.remaining+.5)throw Error('Модуль не помещается на свободном участке стены.');
- return {...worldPoint({x:start-row.span/2+width/2,z:-row.cross/2+depth/2+gap},row.rotation),rotation:row.rotation,elevation_mm:elevation};
-}
 const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
 export class KitchenRowUI{
  constructor(kitchen){
   this.kitchen=kitchen;this.app=kitchen.app;
   this.button=node('button','Собрать кухню');this.button.type='button';this.button.id='kitchen-row-open';this.button.onclick=()=>this.open();
   document.getElementById('reset-view').before(this.button);
-  const d=this.dialog=node('dialog');d.className='kitchen-row-dialog';d.setAttribute('aria-label','Собрать кухню');
+  const d=this.dialog=node('dialog');d.id='kitchen-row-gallery';d.className='kitchen-row-dialog';d.setAttribute('aria-label','Собрать кухню');
   const head=node('header');head.append(node('h2','Собрать кухню'));
   const parameters=node('button','Параметры кухни');parameters.type='button';parameters.onclick=()=>this.openParameters();head.append(parameters);const close=node('button','Закрыть');close.onclick=()=>d.close();head.append(close);
   this.form=node('form');this.form.onsubmit=e=>{e.preventDefault();this.add();};
@@ -103,7 +85,18 @@ export class KitchenRowUI{
   const row=kitchenRowSpace(a.items,a.room,this.wall,'base');
   const label=node('label','Длина кухни, мм'),input=node('input');Object.assign(input,{type:'number',min:1600,max:Math.min(6000,row.remaining),step:1,value:this.planLength??Math.min(3000,Math.floor(row.remaining))});label.append(input);
   const wall=node('select');wall.setAttribute('aria-label','Стена для расстановки');for(const w of Object.keys(rowWalls))wall.add(new Option('Стена '+w,w));wall.value=this.wall;
-  wall.onchange=()=>{this.wall=wall.value;this.planLength=null;this.load();};root.append(label,wall);
+  wall.onchange=()=>{this.wall=wall.value;this.planLength=null;this.load();};root.append(wall);
+  const pictures=node('div');pictures.className='kitchen-recipe-grid';
+  const feedback=node('p');feedback.setAttribute('aria-live','polite');
+  for(const plan of kitchenCards){
+   const card=node('button');card.type='button';card.className='kitchen-recipe-card';card.dataset.kitchenRecipe=plan.id;
+   const picture=node('img');picture.alt='';picture.width=864;picture.height=648;picture.decoding='async';picture.loading='lazy';
+   picture.src=new URL('./layout-card-images/'+plan.id+'.webp',import.meta.url);
+   const caption=node('span');caption.append(node('strong',plan.name),node('small',plan.finish.name+' · корпус 605 PO'),node('small','Мрамор Кандела F243 ST76 · '+plan.length+' мм'));
+   card.append(picture,caption);card.onclick=()=>this.placeRecipe(plan,feedback);
+   pictures.append(card);
+  }
+  root.append(pictures,feedback,label);
   const options=node('div');options.className='kitchen-layout-options';root.append(options);
   const update=()=>{
    const length=input.valueAsNumber;this.planLength=Number.isFinite(length)?length:null;options.replaceChildren();
@@ -122,6 +115,30 @@ export class KitchenRowUI{
     }catch(error){this.conflicts.textContent=error.message;}};card.append(choose);options.append(card);
    }
   };input.oninput=update;update();
+ }
+ async placeRecipe(plan,feedback){
+  if(this.picking)return;
+  this.picking=true;
+  const app=this.app,a=app.adapter,wall=this.wall,state=a.state;
+  const ids=[DEFAULT_MATERIALS.body_variant_id,plan.finish.id,DEFAULT_WORKTOP_ID];
+  feedback.textContent='Загружаем материалы…';
+  try{
+   await Promise.all(ids.map(async id=>{
+    if(a.material(id))return;
+    const material=await app.bridge.request('/catalogue/materials/'+encodeURIComponent(id));
+    app.bridge.cacheMaterial(material);
+   }));
+   if(!this.dialog.open||!feedback.isConnected||a.state!==state)return;
+   feedback.textContent='';
+   if(!this.kitchen.change('Кухня по фотографии',()=>insertKitchenCard(a,wall,plan.id)))return;
+   this.dialog.close();app.sync();
+   if(app.scene.mode==='3d'&&app.scene.fitKitchenForClient)app.scene.fitKitchenForClient('threeQuarter',{includeEquipment:true});
+   else app.scene.fit('kitchen');
+   a.status('Кухня добавлена в текущий проект.');
+  }catch(error){
+   feedback.textContent=error.message;
+   if(this.dialog.open&&feedback.isConnected)feedback.scrollIntoView({block:'nearest'});
+  }finally{this.picking=false;}
  }
  render(){
   const f=this.form;f.replaceChildren();

@@ -92,7 +92,8 @@ def router():
                           'drawer-system-cards.mjs','photo-draft.mjs','photo-wardrobe.mjs','photo-layouts.mjs','photo-assembly.mjs','photo-dimensions.mjs','tall-cargo-kits.json'})
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'tall-cargo-kits.json').read_text()).values())
     planner_files.update('drawer-kit-photos/'+name for name in ('aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
-    planner_files.update({'ready-solutions.mjs', 'ready-solutions-ui.mjs', 'ready-solutions.css'})
+    planner_files.update({'ready-solutions.mjs', 'ready-solutions-ui.mjs', 'ready-solutions.css', 'ready-kitchens.mjs', 'kitchen-row-space.mjs'})
+    planner_files.update(f'layout-card-images/{photo.name}' for photo in (root/'planner'/'layout-card-images').glob('*.webp'))
     planner_files.update(f'ready-solution-images/{photo.name}' for photo in (root/'planner'/'ready-solution-images').glob('*.webp'))
     planner_files.update('wardrobe-layout-images/'+name+'.webp' for name in ('hall','couple','business','utility','daily','deep'))
     for folder in ('module-card-images', 'wardrobe-layout-images'):
