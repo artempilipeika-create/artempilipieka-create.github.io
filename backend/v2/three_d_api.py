@@ -65,7 +65,7 @@ class ApplianceDetails(StrictModel):
     refrigerator: RefrigeratorDimensions|None=Field(default=None,exclude_if=lambda v:v is None)
 
 class KitchenSideTrim(StrictModel):
-    cabinet_id: UUID
+    cabinet_id: str=Field(min_length=1,max_length=80)
     side: Literal['left','right']
     mount: Literal['overlay','wall']
     width_mm: int|float|None=Field(default=None,ge=40,le=1200)
@@ -857,7 +857,7 @@ class Scene(StrictModel):
         trim_keys=set()
         for item in self.items:
             if trim:=item.kitchen_trim:
-                key=(str(trim.cabinet_id),trim.side)
+                key=(trim.cabinet_id,trim.side)
                 if key[0] not in cabinet_ids or key in trim_keys:
                     raise ValueError('У кухонной планки должен быть модуль, по одной планке на торец.')
                 trim_keys.add(key)
