@@ -184,18 +184,19 @@ export function drawerSections(s,widths,legacy=false){
    for(let k=at-1;k>=0&&banks[columns[k]]?.railFamily==='concealed';k--)adjacent++;
    stagger=adjacent%2*8;
   }
+  const floor=s.bottomFit==='none'?s.thickness:panelThickness(s,'bottom');
   const faces=heights.map((height,j)=>{
    const aligned=s.workshop?.alignment?.lowerFaces?.[j];
    if(aligned)bottom=mm(aligned[0]-frontEdgeGap);
    const width=bank.faces[j].width??maxWidth;
    if(!Number.isInteger(width*2)||width<40||width>maxWidth)throw Error('Секция '+n+', фасад '+(j+1)+': допустимая ширина 40–'+maxWidth+' мм.');
-   const boxY=Math.round(Math.max(s.thickness,bottom))+(concealed?railLift+stagger:13);
+   const boxY=Math.round(Math.max(floor,bottom))+(concealed?railLift+stagger:13);
    const f={width,height,x:(lo+hi)/2,y:mm(bottom+frontEdgeGap),z:faceFront-9,boxY,hardwareBottom:concealed?boxY-railLift:boxY-3,railY:concealed?boxY-railLift+railRadius:boxY+40};
    if(bank.faces[j].system){
     const z=mountFront-(internal?0:bank.faces[j].system==='slimbox-push'?4:0);
     const depth=clearDepth+z-bodyFront;
     const metal=fitMetalDrawer(bank.faces[j].system,{clearDepth:depth,mountWidth,facadeHeight:height,inside:internal});
-    const y=Math.max(s.thickness,Math.ceil(bottom));
+    const y=Math.max(floor,Math.ceil(bottom));
     f.metal={...metal,y,z};
     f.hardwareBottom=y;
     f.railY=y+railRadius;
