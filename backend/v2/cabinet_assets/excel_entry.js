@@ -62,7 +62,12 @@ function pasteCutRows(group,material,defaultEdge,initial=''){
     const r=newGroupDetail(first);r.name=p.name||'';r.comments=p.comments||'';
     r.length=p.length.replace(',','.');r.width=p.width.replace(',','.');
     const qty=MFEntry.num(p.qty);r.qty=Number.isFinite(qty)?qty:p.qty;
-    if(workshop){r.size_basis='blank';if(r.grain==='unknown')r.grain='length';}
+    if(workshop){
+     const finished=MFEntry.gluedFinishedSizes(r.comments);
+     r.size_basis=finished?'finished':'blank';
+     if(finished)r.route='glued_18_18';
+     if(r.grain==='unknown')r.grain='length';
+    }
     if(p.texture){
      r.grain=textures[p.texture.toLowerCase()];
      if(!Object.hasOwn(grainNames,r.grain))throw new Error('Проверьте текстуру в строке '+(index+1)+' вставляемого диапазона.');
@@ -71,7 +76,8 @@ function pasteCutRows(group,material,defaultEdge,initial=''){
      if(!/^(?:true|false|1|0|да|нет|y|n)$/i.test(p.rotation))throw new Error('Проверьте вращение в строке '+(index+1)+' вставляемого диапазона.');
      r.rotation=/^(?:true|1|да|y)$/i.test(p.rotation);
     }
-    r.edges=Object.fromEntries(sideNames.map(side=>[side,pastedEdge(p[side],material,defaultEdge)]));return r;
+    const edgeMaterial=MFEntry.finishedEdgeMaterial(material,r.route),edgeId=r.route==='glued_18_18'?edgeForRoute(material,r.route,defaultEdge):defaultEdge;
+    r.edges=Object.fromEntries(sideNames.map(side=>[side,pastedEdge(p[side],edgeMaterial,edgeId)]));return r;
    });
    const index=placeholder?group.rows[0].index:group.rows.at(-1).index+1;
    manualRows.splice(index,Number(placeholder),...inserted);dirty=true;

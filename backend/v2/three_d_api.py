@@ -184,6 +184,7 @@ class FurnitureItem(StrictModel):
     blank_width_mm: int|float|None=Field(default=None,ge=22,le=3000)
     blank_front_frame: Literal['Z1']|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_thickness_mm: int|float|None=Field(default=None,ge=3,le=40)
+    blank_lamination: Literal['glued_18_18'] | None = Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_thickness_mm: float=Field(default=1,ge=0.4,le=3,allow_inf_nan=False)
     blank_axis: Literal['horizontal','side','back','front']|None=None
     blank_edge_code: str|None=Field(default=None,pattern=r'^[01]{4}$')
@@ -248,6 +249,9 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Проверьте посадку задней стенки нижнего модуля.')
         group=self.assistant_carcass
         key=self.item_id.removeprefix(str(group.group_id)+':') if group else ''
+        if (self.blank_lamination and (self.module_type!='blank' or self.blank_thickness_mm!=36 or self.blank_axis not in ('horizontal','side'))
+                or group and bool(self.blank_lamination)!=(group.spec.panel_thickness(key)==36 and bool(group.spec.gluedPanels))):
+            raise ValueError('Проверьте склейку детали из двух плит ЛДСП 18 мм.')
         if self.drawer_kit:
             m=re.fullmatch(r'drawer-(\d+)-(\d+)-bottom',key)
             banks=group.spec.drawerBanks or [] if group else []
@@ -397,7 +401,8 @@ class FurnitureItem(StrictModel):
             half_row=(count-1)*span/(2*count)
             if along-half_row<15 or along+half_row+15>span or (count>1 and span/count<30) or height<27.592 or height+98.148>self.height:
                 raise ValueError('Крючок выходит за край заготовки.')
-        if self.blank_shelf and (self.module_type!='blank' or self.blank_axis!='horizontal' or not shelf_valid(self.blank_shelf,self.blank_thickness_mm)):
+        if self.blank_shelf and (self.module_type!='blank' or self.blank_axis!='horizontal'
+                                 or not shelf_valid(self.blank_shelf,18 if self.blank_lamination else self.blank_thickness_mm)):
             raise ValueError('Проверьте фурнитуру полки.')
         if self.kitchen_trim:
             trim_setup=self.kitchen_trim

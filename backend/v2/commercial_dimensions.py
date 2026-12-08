@@ -5,6 +5,8 @@ from uuid import NAMESPACE_URL, uuid5
 from .calculation_math import dec, plain
 
 BOARD_COLOUR_NAME = 'В цвет плиты'
+GLUED_FINISHED_SIZES = 'Склейка 18+18 · готовые размеры 36 мм'
+STANDARD_GLUE_ALLOWANCE_MM = Decimal(10)
 
 
 def colour_edge(material, route, release, customer_key, *, selected_tape=None):

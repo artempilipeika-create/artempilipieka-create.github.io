@@ -28,6 +28,7 @@ export const BLANK_SOURCES={"0000": {"file": "Заготовка_1.Без ПВХ
 
 export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const error=validateBlank(it);if(error)throw Error(error);
+ if(it.blank_lamination)throw Error(it.name+' · для склейки 18 + 18 мм выберите «Раскрой» или скачайте деталировку Excel.');
  if(it.blank_front_frame==='Z1'){
   // BAZIS's nominal envelope has 2 mm on each edge of the physical frame.
   const delta=worldPoint({x:0,z:.75},it.rotation||0);

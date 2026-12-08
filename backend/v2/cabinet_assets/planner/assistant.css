@@ -467,8 +467,10 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 #planner-assistant-dialog .desk-layout-cards{grid-template-columns:repeat(2,minmax(0,1fr));padding:0}
 #planner-assistant-dialog .desk-layout-cards button{width:100%;margin:0;min-width:0;white-space:normal}
 #planner-assistant-dialog .desk-layout-cards img,#planner-assistant-dialog .desk-layout-cards canvas{height:clamp(100px,10vw,150px);object-fit:contain}
-#planner-assistant-dialog .desk-hutch input[type=checkbox]{width:auto;margin:0}
-.desk-hutch-dimensions,.desk-pedestal-heights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-top:12px}
+.desk-pedestal-heights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-top:12px}
+.glue-panel-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:6px 12px}
+#planner-assistant-dialog .glue-panel-choices label{display:flex;align-items:center;gap:8px;margin:0}
+#planner-assistant-dialog .glue-panel-choices input{width:auto;margin:0}
 .desk-handle-settings{padding:10px;border:1px solid #bec9c1;border-radius:8px}
 .desk-handle-settings summary{cursor:pointer;font-weight:650}
 .desk-handle-settings .wardrobe-door-editor{min-width:0}

@@ -2,6 +2,7 @@
 from decimal import Decimal
 import re
 from .catalogue_model import decimal, fingerprint
+from .commercial_dimensions import GLUED_FINISHED_SIZES
 
 FIELDS={'position','name','article','material','manufacturer','structure','thickness','format_length','format_width',
         'length','width','qty','texture','rotation','comments','X1','X2','Y1','Y2','L1','L2','W1','W2','row_type'}
@@ -141,7 +142,9 @@ def parse(workbook,t,selected):
                     texture_value=inheritance.get('default_texture')
                 if texture_value:
                     result['values']['texture']=texture_value
-                if 'size_basis' in inheritance:
+                if inheritance.get('material_blocks') and GLUED_FINISHED_SIZES in str(raw.get('comments') or '').splitlines():
+                    result['values']['size_basis']='finished'
+                elif 'size_basis' in inheritance:
                     result['values']['size_basis']=inheritance['size_basis']
                 rotation=str(raw.get('rotation') if raw.get('rotation') is not None else '').strip().casefold()
                 if rotation in {'true','1','да','y','false','0','нет','n'}:

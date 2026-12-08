@@ -10,6 +10,7 @@ import re
 
 from .kitchen_estimate import project_geometry
 from .kitchen_worktop import with_default_worktops
+from .commercial_dimensions import GLUED_FINISHED_SIZES
 
 SHEET = 'Деталировка'
 HEADERS = ('№', 'длина (Х)', 'ширина (У)', 'кол-во', 'Х1', 'Х2', 'Y1', 'Y2', 'Примечание')
@@ -45,6 +46,7 @@ def panels_for(scene):
             yield dict(id=item['item_id'], name=item['name'], role='blank', cuts=[],
                        length=item['blank_length_mm'], width=item['blank_width_mm'],
                        thickness=item['blank_thickness_mm'], variant=item.get('body_variant_id'),
+                       laminated=item.get('blank_lamination')=='glued_18_18',
                        materialName='Стекло' if glass else None, glass=glass, edges=edges), note
             continue
         ident = item['item_id']
@@ -83,16 +85,20 @@ def groups_for(scene, materials):
         variant = str(part.get('variant') or '')
         material = materials.get(variant) or part.get('materialName')
         title = material or 'Материал не выбран'
-        thickness = _decimal(part['thickness'])
+        laminated = part.get('laminated', False)
+        thickness = _decimal(18 if laminated else part['thickness'])
         label = f'{title} - {thickness.normalize():f}мм'
         dims = {'length': _decimal(part['length']), 'width': _decimal(part['width'])}
         sides, review = panel_edges(part)
-        for span, edges in sides.items():
-            other = 'width' if span == 'length' else 'length'
-            dims[other] -= sum(_decimal(edge['thick']) for edge in edges if edge and edge.get('clip'))
+        if not laminated:
+            for span, edges in sides.items():
+                other = 'width' if span == 'length' else 'length'
+                dims[other] -= sum(_decimal(edge['thick']) for edge in edges if edge and edge.get('clip'))
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали после вычета кромки должен быть положительным.')
         notes = [note.strip()] if note.strip() else []
+        if laminated:
+            notes[:0] = [GLUED_FINISHED_SIZES, 'Два слоя ЛДСП 18 мм · кромка на всю толщину детали']
         if review:
             notes.append('Сверить кромку')
         if any(cut.get('key') == 'curveCut' for cut in part.get('cuts', ())):

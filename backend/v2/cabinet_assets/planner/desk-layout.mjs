@@ -1,5 +1,6 @@
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
+import {innerWidth,panelThickness} from './wardrobe-layout.mjs';
 
 export const deskLayouts=[['straight','Прямой'],['left','Шуфляды слева'],['right','Шуфляды справа'],['both','Шуфляды с двух сторон'],['center','Тумба по центру']];
 export const defaultDeskOverhang=20;
@@ -14,19 +15,19 @@ const slots=layout=>layout==='both'?{left:0,right:2}:layout==='left'?{left:0}:la
 const defaultCenterPedestal=()=>({width:420,heights:[null,null,null]});
 export const newDesk=(desk='straight')=>({width:desk==='both'?1600:desk==='center'?1400:1200,height:750,depth:600,thickness,desk,
  deskOverhang:defaultDeskOverhang,...(desk==='center'?{deskPedestal:defaultCenterPedestal()}:{})});
-export const newDeskHutch=()=>({width:450,height:220,depth:320});
-export const maxCenterPedestalWidth=width=>width-2*thickness-2*minimumSideOpening;
-export const deskWidthMinimum=desk=>desk==='both'?minDoubleDeskWidth:desk==='center'
- ? minCenterPedestalWidth+2*thickness+2*minimumSideOpening : 950;
+const deskSides=(fields={thickness})=>panelThickness(fields,'left')+panelThickness(fields,'right');
+export const maxCenterPedestalWidth=(width,fields)=>width-deskSides(fields)-2*minimumSideOpening;
+export const deskWidthMinimum=(desk,fields)=>desk==='both'?minDoubleDeskWidth+deskSides(fields)-2*thickness:desk==='center'
+ ? minCenterPedestalWidth+deskSides(fields)+2*minimumSideOpening : 950;
 
 function centerDrawerHeights(fields){
  const {width,heights}=fields.deskPedestal;
- const maximum=maxCenterPedestalWidth(fields.width);
+ const maximum=maxCenterPedestalWidth(fields.width,fields);
  if(!Number.isInteger(width)||width<minCenterPedestalWidth||width>maximum)
   throw Error('При этой ширине стола тумба может быть от '+minCenterPedestalWidth+' до '+maximum+' мм. С каждой стороны нужен проём от '+minimumSideOpening+' мм.');
  if(!heights.length||heights.length>maxCenterDrawerCount||heights.some(h=>h!==null&&(!Number.isInteger(h)||h<minimumFrontHeight)))
   throw Error('Выберите от 1 до '+maxCenterDrawerCount+' шуфляд. Высота каждого фасада — от '+minimumFrontHeight+' мм.');
- const available=fields.height-thickness-drawerBase-drawerGap*heights.length;
+ const available=fields.height-panelThickness(fields,'top')-drawerBase-drawerGap*heights.length;
  const automatic=heights.filter(h=>h===null).length;
  const remaining=available-heights.reduce((sum,h)=>sum+(h??0),0);
  if(remaining<automatic*minimumFrontHeight)throw Error('Фасады не помещаются под столешницей. Уменьшите их высоту или количество.');
@@ -38,7 +39,7 @@ function centerDrawerHeights(fields){
 
 function deskFrontHeights(fields){
  if(fields.desk==='center')return centerDrawerHeights(fields);
- return Array(3).fill(Math.floor((fields.height-thickness-drawerBase-4*drawerGap)/3));
+ return Array(3).fill(Math.floor((fields.height-panelThickness(fields,'top')-drawerBase-4*drawerGap)/3));
 }
 
 export function setDeskLayout(fields,layout){
@@ -47,9 +48,10 @@ export function setDeskLayout(fields,layout){
  fields.desk=layout;
  if(layout==='center'){
   fields.deskPedestal??=defaultCenterPedestal();
-  if(fields.deskPedestal.width>maxCenterPedestalWidth(fields.width))
-   fields.width=Math.max(1400,fields.deskPedestal.width+2*thickness+2*minimumSideOpening);
- }else if(layout==='both'&&fields.width<minDoubleDeskWidth)fields.width=1600;
+  if(fields.deskPedestal.width>maxCenterPedestalWidth(fields.width,fields))
+   fields.width=Math.max(1400,fields.deskPedestal.width+deskSides(fields)+2*minimumSideOpening);
+ }else if(layout==='both'&&fields.width<deskWidthMinimum(layout,fields))fields.width=1600;
+ if(layout==='straight'&&fields.gluedPanels?.includes('bottom'))fields.gluedPanels=fields.gluedPanels.filter(key=>key!=='bottom');
  fields.drawerBanks=[];
  for(const [side,slot] of Object.entries(slots(layout)))fields.drawerBanks[slot]=old?.[current[side]]??null;
 }
@@ -88,25 +90,25 @@ export function deskDrawerFit(fields,system){
 export function deskSpec(fields){
  const {desk,width,height,depth,deskOverhang=defaultDeskOverhang,deskHutch}=fields;
  if(!deskLayouts.some(([id])=>id===desk))throw Error('Выберите компоновку стола.');
- const minWidth=deskWidthMinimum(desk);
+ const minWidth=deskWidthMinimum(desk,fields);
  if(!Number.isInteger(width)||width<minWidth||width>maxDeskWidth||!Number.isInteger(height)||height<720||height>800||
     !Number.isInteger(depth)||depth<450||depth>750)throw Error('Размеры стола: ширина '+minWidth+'–'+maxDeskWidth+', высота 720–800, глубина 450–750 мм.');
  if(!Number.isInteger(deskOverhang)||deskOverhang<0||deskOverhang>maxDeskOverhang)
   throw Error('Выступ столешницы задаётся в целых мм от 0 до '+maxDeskOverhang+'.');
  const center=desk==='center',sections=center||desk==='both'?3:desk==='straight'?1:2,sectionShelves=Array(sections).fill(0);
- const f={width,height,depth,thickness,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
+ const f={width,height,depth,thickness,desk,gluedPanels:fields.gluedPanels,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
   clearLayout:true,drawerFixing:'confirmat',joints:{top:'cam_dowel',bottom:'none'}};
  if(sections>1){
   const heights=deskFrontHeights(fields);
-  const seat=width-3*thickness-sidePedestalWidth,system=deskDrawerSystem(fields);
+  const seat=innerWidth(f)-thickness-sidePedestalWidth,system=deskDrawerSystem(fields);
   if(center){
-   const outer=fields.deskPedestal.width,left=Math.floor((width-2*thickness-outer)/2);
+   const outer=fields.deskPedestal.width,left=Math.floor((innerWidth(f)-outer)/2);
    f.dividerPositions=[left,left+outer-thickness];
   }else f.dividerPositions=desk==='both'?[sidePedestalWidth,seat]:[desk==='left'?sidePedestalWidth:seat];
   f.dividerJoints=Array.from({length:sections-1},()=>({top:'cam_dowel',bottom:'none'}));
   if(system)deskDrawerFit(fields,system);
   f.drawerBanks=Array(sections).fill(null);
-  const bottomOffset=center?height-thickness-heights.reduce((sum,h)=>sum+h+drawerGap,0):drawerBase;
+  const bottomOffset=center?height-panelThickness(f,'top')-heights.reduce((sum,h)=>sum+h+drawerGap,0):drawerBase;
   for(const slot of Object.values(slots(desk)))f.drawerBanks[slot]={kind:'external',bottomOffset,
    faces:heights.map((height,i)=>{
     const handle=fields.drawerBanks?.[slot]?.faces[i]?.handle;

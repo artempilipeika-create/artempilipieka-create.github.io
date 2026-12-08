@@ -615,9 +615,9 @@ class DeskPedestal(StrictModel):
     width: int = Field(ge=200,le=1164,strict=True)
     heights: list[Annotated[int,Field(ge=100,le=800,strict=True)] | None] = Field(min_length=1,max_length=6)
 
-    def fitted_heights(self, height):
+    def fitted_heights(self, height, top_thickness=18):
         automatic = self.heights.count(None)
-        remaining = height - 18 - 118 - 3*len(self.heights) - sum(h or 0 for h in self.heights)
+        remaining = height - top_thickness - 118 - 3*len(self.heights) - sum(h or 0 for h in self.heights)
         if remaining < automatic*100:
             raise ValueError('Фасады не помещаются под столешницей.')
         if not automatic:
@@ -683,6 +683,7 @@ class CarcassDesign(CarcassSpec):
     deskOverhang: int | None = Field(default=None, ge=0, le=200, strict=True, exclude_if=lambda v:v is None)
     deskPedestal: DeskPedestal | None = Field(default=None,exclude_if=lambda v:v is None)
     deskHutch: DeskHutch | None = Field(default=None,exclude_if=lambda v:v is None)
+    gluedPanels: list[Literal['top','bottom','left','right']] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     kitchenWorktop: KitchenWorktop | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -812,8 +813,13 @@ class CarcassDesign(CarcassSpec):
 
     sectionShelves: list[Annotated[int, Field(ge=0, le=10, strict=True)]] | None = Field(default=None, min_length=1, max_length=4)
 
+    def panel_thickness(self, key):
+        if self.desk and re.fullmatch(r'shelf-base-\d+',key):
+            key='bottom'
+        return 36 if key in (self.gluedPanels or ()) else self.thickness
+
     def clear_widths(self):
-        inner=self.width-2*self.thickness
+        inner=self.width-self.panel_thickness('left')-self.panel_thickness('right')
         if self.dividerPositions:
             starts=[0,*[x+self.thickness for x in self.dividerPositions]]
             return [end-start for start,end in zip(starts,[*self.dividerPositions,inner])]
@@ -833,14 +839,16 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте настройки полок выбранной секции.')
         sizes=[t if c.startswith('board/') else int(c.split('/')[0]) for c in choices]
         floor=self.elevation+(self.feet.height if self.feet else 0)
-        ceiling=self.height-t
+        top_thickness=self.panel_thickness('top')
+        bottom_thickness=t if self.bottomFit=='none' else self.panel_thickness('bottom')
+        ceiling=self.height-top_thickness
         # Match the positive-position rounding and anchored runs in shelf-levels.mjs.
         nearest=lambda value: int(value+.5)
-        base=(100+(self.braceOffset or 0)+t if self.drawerBanks and niche_slot(section,0)<len(self.drawerBanks) and self.drawerBanks[niche_slot(section,0)] else 0) if self.bottomFit=='none' else t
+        base=(100+(self.braceOffset or 0)+t if self.drawerBanks and niche_slot(section,0)<len(self.drawerBanks) and self.drawerBanks[niche_slot(section,0)] else 0) if self.bottomFit=='none' else bottom_thickness
         if not any(levels) and not self.clearLayout:
-            free=ceiling-t-count*t
+            free=ceiling-bottom_thickness-count*t
             if free<(count+1)*60: raise ValueError('Для полок недостаточно высоты.')
-            ys=[t+nearest((i+1)*free/(count+1))+(i+1)*t-sizes[i] for i in range(count)]
+            ys=[bottom_thickness+nearest((i+1)*free/(count+1))+(i+1)*t-sizes[i] for i in range(count)]
         else:
             ys=[]; top=base; i=0
             while i<count:
@@ -869,8 +877,8 @@ class CarcassDesign(CarcassSpec):
         if inside:
             return list(zip([base,*[y+h for y,h in zip(ys,sizes)]],[*ys,ceiling]))
         centres=[nearest(y+h/2) for y,h in zip(ys,sizes)]
-        ceiling=self.height-t if self.dresser and self.dresser.topOverhang is not None else self.height
-        return list(zip([max(0,base-t),*centres],[*centres,ceiling]))
+        ceiling=self.height-top_thickness if self.dresser and self.dresser.topOverhang is not None else self.height
+        return list(zip([max(0,base-bottom_thickness),*centres],[*centres,ceiling]))
 
     def facade_anchor(self):
         d=self.front.division
@@ -901,7 +909,7 @@ class CarcassDesign(CarcassSpec):
         return left,right,y
 
     def door_divider_axes(self):
-        start=self.thickness
+        start=self.panel_thickness('left')
         axes=[]
         for w in self.clear_widths()[:-1]:
             start+=w+self.thickness
@@ -1054,9 +1062,10 @@ class CarcassDesign(CarcassSpec):
         if self.dresser:
             leaves=[]
             left=0
-            roof=self.height-1.5-(self.thickness if self.dresser.topOverhang is not None else 0)
+            roof=self.height-1.5-(self.panel_thickness('top') if self.dresser.topOverhang is not None else 0)
             for i,(bay,width) in enumerate(zip(self.dresser.bays,self.clear_widths())):
-                end=left+width+self.thickness*(1+.5*(i==0)+.5*(i==self.sections-1))
+                end=left+width+(self.panel_thickness('left') if i==0 else self.thickness/2)+(
+                    self.panel_thickness('right') if i==self.sections-1 else self.thickness/2)
                 if bay.kind in ('shelves','mixed'):
                     swing=bay.swing
                     if swing in (None,'auto'):
@@ -1222,6 +1231,9 @@ class CarcassDesign(CarcassSpec):
 
     @model_validator(mode='after')
     def section_layout(self):
+        if self.gluedPanels and (not (self.desk or self.dresser) or self.thickness!=18
+                or len(set(self.gluedPanels))!=len(self.gluedPanels) or self.desk=='straight' and 'bottom' in self.gluedPanels):
+            raise ValueError('Проверьте детали для склейки ЛДСП 18 + 18 мм.')
         if self.deskHutch and (not self.desk or self.deskHutch.width>self.width or self.deskHutch.depth>self.depth-140):
             raise ValueError('Надстройка должна помещаться на столешнице и оставлять 140 мм рабочего места перед собой.')
         if self.desk=='both':
@@ -1240,10 +1252,11 @@ class CarcassDesign(CarcassSpec):
                     or len(widths)!=3 or min(widths[0],widths[2])<400 or widths[2]-widths[0] not in (0,1)
                     or widths[1]+36!=pedestal.width or len(banks)!=3 or banks[0] or banks[2] or not banks[1]):
                 raise ValueError('Центральной тумбе нужны два боковых проёма от 400 мм.')
-            heights=pedestal.fitted_heights(self.height)
+            top_thickness=self.panel_thickness('top')
+            heights=pedestal.fitted_heights(self.height,top_thickness)
             bank=banks[1]
             if (bank.kind!='external' or bank.layout or [f.height for f in bank.faces]!=heights
-                    or bank.bottomOffset!=self.height-18-sum(h+3 for h in heights)):
+                    or bank.bottomOffset!=self.height-top_thickness-sum(h+3 for h in heights)):
                 raise ValueError('Фасады должны соответствовать настройкам центральной тумбы.')
         if self.dresser:
             bays=self.dresser.bays
@@ -1459,7 +1472,9 @@ class CarcassDesign(CarcassSpec):
                                     post=self.door_divider_axes().index(self.door_seam())
                                     if side=='left' and i==post and (not shared or right_bank):right=18
                                     if side=='right' and i==post+1 and not right_bank:left=18
-                    max_width=(w-left-right if inside else w+self.thickness*(1+(i==0)/2+(i==self.sections-1)/2))-3
+                    coverage_left=self.panel_thickness('left') if i==0 else self.thickness/2
+                    coverage_right=self.panel_thickness('right') if i==self.sections-1 else self.thickness/2
+                    max_width=(w-left-right if inside else w+coverage_left+coverage_right)-3
                     if shared:
                         outer=0 if inside else self.thickness*(1 if (not right_bank and i==0 or right_bank and i==self.sections-1) else .5)
                         max_width=w-left-right+(0 if nested else outer+(9 if zone.edge=='overlay' else 0))-3
@@ -1474,7 +1489,8 @@ class CarcassDesign(CarcassSpec):
                         push=bank.opening=='push'
                         if depth-(4 if inside and push else 0)<303 or w-left-right<(226 if push else 200) or push and w-left-right>1206:
                             raise ValueError(f'Секция {i+1}: недостаточно места для выбранной направляющей PRIME.')
-                    if top>self.height-(self.thickness if inside else 0) or w-left-right<163 or depth<255:
+                    ceiling=self.height-(self.panel_thickness('top') if inside or self.desk and self.gluedPanels else 0)
+                    if top>ceiling or w-left-right<163 or depth<255:
                         raise ValueError(f'Секция {i+1}: блоку AKS недостаточно места.')
                     if any(f.width is not None and f.width>max_width for f in bank.faces):
                         raise ValueError(f'Секция {i+1}: фасад шире проёма.')

@@ -3,7 +3,7 @@ import {hingeBackClearance,plateSpan,spacerNotchDepth} from './wardrobe-hinge-fi
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import {ovenBottomRecess} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
-import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey} from './wardrobe-layout.mjs';
+import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {anchoredShelf} from './wardrobe-door-layout.mjs';
 import {rowFrontMode,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
@@ -98,7 +98,7 @@ export function drawerSections(s,widths,legacy=false){
   if(rightBank&&!shared)throw Error('Для правого блока нужна общая перегородка.');
   const halves=shared?columnWidths(split,sectionWidth):null;
   const clear=shared?halves[Number(rightBank)]:sectionWidth;
-  const left=-s.width/2+s.thickness+widths.slice(0,i).reduce((sum,w)=>sum+w+s.thickness,0)+(rightBank?halves[0]+18:0),right=left+clear;
+  const left=-s.width/2+panelThickness(s,'left')+widths.slice(0,i).reduce((sum,w)=>sum+w+s.thickness,0)+(rightBank?halves[0]+18:0),right=left+clear;
   const internal=bank.kind==='internal';
   if(!internal&&bank.kind!=='external')throw Error('Выберите исполнение шуфляд.');
   const divide=s.front?.division,cut=divide?anchoredShelf(s):null,n=i+1;
@@ -117,8 +117,8 @@ export function drawerSections(s,widths,legacy=false){
   const mountWidth=clear-spacerL-spacerR;
   if(mountWidth<163)throw Error('Секция '+n+': монтажный проём AKS должен быть от 163 мм.');
   const center=(left+spacerL+right-spacerR)/2;
-  let lo=internal?left+spacerL:left-(i===0?s.thickness:s.thickness/2);
-  let hi=internal?right-spacerR:right+(i===widths.length-1?s.thickness:s.thickness/2);
+  let lo=internal?left+spacerL:left-(i===0?panelThickness(s,'left'):s.thickness/2);
+  let hi=internal?right-spacerR:right+(i===widths.length-1?panelThickness(s,'right'):s.thickness/2);
   if(shared){
    const overlap=split.edge==='overlay'?9:0;
    if(rightBank)lo=left-overlap;else hi=right+overlap;
@@ -232,8 +232,10 @@ export function buildDrawerBoards(spec,banks,add){
     if(!b.internal)add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
     for(const [role,p] of Object.entries(kit.boards)){
      const floor=role==='bottom',w=b.mountWidth-p.deduction;
+     // Calibrated fragment origins can contain measurement noise below the project grid.
+     const x=Math.round((b.center+p.x)*2)/2,depth=Math.round((z+p.z+p.d/2)*2)/2;
      const board=add(id+role,(floor?'Дно':'Задняя стенка')+' ЛДСП 16 мм'+name,floor?'horizontal':'back',
-      Math.round(w),Math.round(floor?p.d:p.h),16,b.center+p.x,mm(y+p.y),z+p.z+p.d/2,'0000');
+      Math.round(w),Math.round(floor?p.d:p.h),16,x,mm(y+p.y),depth,'0000');
      if(floor)board.drawer_kit={system,depth:clearDepth,height:facadeHeight};
     }
     return;

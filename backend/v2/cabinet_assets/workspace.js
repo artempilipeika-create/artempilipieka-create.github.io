@@ -109,6 +109,11 @@ let catalogueMaterials=[],catalogueEdges=[],managerEditing=false;
 const sideNames=['L1','L2','W1','W2'];
 const grainNames={unknown:'Уточнить текстуру',length:'По длине',width:'По ширине',none:'Без текстуры'};
 function blankDetail(){return {detail_id:crypto.randomUUID(),name:'',comments:'',length:'',width:'',qty:1,variant_id:null,materialLabel:'Материал не выбран',supply_source:'company',rotation:false,grain:'unknown',route:'solid',glue_backing:null,packaging:false,edges:{},...(editorOrder?.commercial_cut?{size_basis:'blank'}:{})};}
+function edgeForRoute(material,route,preferred){
+ const finished=MFEntry.finishedEdgeMaterial(material,route);
+ if(preferred&&(route!=='glued_18_18'||MFEntry.compatible(finished,catalogueEdges.find(e=>e.edge_id===preferred)||{})))return preferred;
+ return MFEntry.edgeDefault(finished,catalogueEdges);
+}
 function materialLabel(m){return m?[m.manufacturer,m.raw_description||m.name,m.article,m.structure,m.thickness?m.thickness+' мм':'',m.length&&m.width?m.length+' × '+m.width+' мм':''].filter(Boolean).join(' · '):'Материал не выбран';}
 function edgeLabel(e){return e?[e.article,e.name,e.width&&e.thickness?e.width+' × '+e.thickness+' мм':''].filter(Boolean).join(' · '):'Без кромки';}
 function backingFromRevision(b){if(!b)return null;return {draft_row_id:b.draft_row_id||null,resolution_reason:b.resolution_reason||null,variant_id:b.material?.variant_id||null,materialLabel:materialLabel(b.material),custom_customer:b.customer_material_key?{key:b.customer_material_key,article:b.material.article||'',manufacturer:b.material.manufacturer||'',name:b.material.name,thickness:b.material.thickness,length:b.material.length,width:b.material.width,reason:b.material.reason}:null,supply_source:b.supply_source||'company',provided_sheets:b.provided_sheets,customer_reason:b.customer_reason};}
@@ -127,11 +132,11 @@ function fromImported(r){
  const customer=custom?{variant_id:null,custom_customer:{key:custom.key||r.draft_row_id,name:custom.name,article:custom.article||'',manufacturer:custom.manufacturer||'',thickness:custom.thickness,length:custom.length,width:custom.width,reason:custom.reason||s.resolution.reason},supply_source:'customer',provided_sheets:custom.provided_sheets,customer_reason:custom.reason||s.resolution.reason}:{};
  const glueText=[v.name,v.comments,v.row_type].filter(Boolean).join(' ');
  const cut=editorOrder?.commercial_cut,route=MFEntry.glueHint({_sourceGlueText:glueText})?'glued_18_18':'solid';
- const defaultEdge=cut?MFEntry.edgeDefault(m&&route==='glued_18_18'?{...m,thickness:36}:m,catalogueEdges):null;
+ const defaultEdge=cut?edgeForRoute(m,route):null;
  const edges=Object.fromEntries(sideNames.map(side=>{
   const e=s.edges?.[side]||{};
   if(cut&&!e.conflict&&e.mark==='present'&&e.raw_sku==null&&e.mode!=='manual_override'){
-   return [side,MFEntry.autoEdge(null,e.edge_id||defaultEdge,!!m)];
+   return [side,MFEntry.autoEdge(null,e.edge_id?edgeForRoute(m,route,e.edge_id):defaultEdge,!!m)];
   }
   return [side,{edge_id:e.edge_id||null,supply_source:'company',unresolved:e.mark!=='none'&&!e.confirmed&&e.mode!=='manual_override',selection_mode:e.selection_mode||'manual'}];
  }));
@@ -479,17 +484,30 @@ function renderManual(){
 function renderMaterialGroup(group,gi){
   const first=group.rows[0].r,firstIndex=group.rows[0].index,m=first.custom_customer?{...first.custom_customer,family:'customer'}:catalogueMaterials.find(x=>x.variant_id===first.variant_id);
   const cut=editorOrder.commercial_cut,colour=cut&&!!m;
-  let defaultEdge=groupEdgeDefaults.has(group.key)?groupEdgeDefaults.get(group.key):group.rows.flatMap(({r})=>Object.values(r.edges)).find(e=>e.selection_mode==='auto'&&e.edge_id)?.edge_id||MFEntry.edgeDefault(m,catalogueEdges);
+  const groupRoute=group.rows.every(({r})=>r.route==='glued_18_18')?'glued_18_18':'solid';
+  let defaultEdge=groupEdgeDefaults.has(group.key)?groupEdgeDefaults.get(group.key):group.rows.flatMap(({r})=>Object.values(r.edges)).find(e=>e.selection_mode==='auto'&&e.edge_id)?.edge_id||edgeForRoute(m,groupRoute);
   const card=node('article',undefined,'material-group'),title=node('h3','Материал '+(gi+1)),settings=node('div',undefined,'material-settings');
   card.append(title,settings);
   const choice={...first},material=catalogSelect(choice,firstIndex);
-  material.onMaterialChange=()=>{const newMaterial=catalogueMaterials.find(x=>x.variant_id===choice.variant_id),next=MFEntry.edgeDefault(newMaterial,catalogueEdges);for(const {r}of group.rows){copyGroupMaterial(r,choice);if(cut&&r.grain==='unknown')r.grain=choice.grain;for(const side of sideNames)if(r.edges[side]?.selection_mode==='auto')r.edges[side]={...r.edges[side],edge_id:next,unresolved:!next&&!(cut&&(newMaterial||choice.custom_customer))};}groupEdgeDefaults.set(detailGroupKey(first),next);dirty=true;renderManual();};
+  material.onMaterialChange=()=>{
+   const newMaterial=catalogueMaterials.find(x=>x.variant_id===choice.variant_id);
+   for(const {r}of group.rows){
+    copyGroupMaterial(r,choice);
+    if(cut&&r.grain==='unknown')r.grain=choice.grain;
+    const next=edgeForRoute(newMaterial,r.route);
+    for(const side of sideNames)if(r.edges[side]?.selection_mode==='auto')r.edges[side]={...r.edges[side],edge_id:next,unresolved:!next&&!(cut&&(newMaterial||choice.custom_customer))};
+   }
+   groupEdgeDefaults.set(detailGroupKey(first),edgeForRoute(newMaterial,groupRoute));dirty=true;renderManual();
+  };
   settings.append(material);
-  const edgePicker=groupEdgePicker(m,defaultEdge,gi+1,edgeId=>{
+  const edgePicker=groupEdgePicker(MFEntry.finishedEdgeMaterial(m,groupRoute),defaultEdge,gi+1,edgeId=>{
    groupEdgeDefaults.set(group.key,edgeId);
-   const applied=MFEntry.applyGroupEdgeSelection(group.rows.map(x=>x.r),defaultEdge,edgeId,colour);
+   const solid=group.rows.filter(({r})=>r.route!=='glued_18_18').map(x=>x.r);
+   const glued=group.rows.filter(({r})=>r.route==='glued_18_18').map(x=>x.r);
+   const a=MFEntry.applyGroupEdgeSelection(solid,defaultEdge,edgeId,colour);
+   const b=MFEntry.applyGroupEdgeSelection(glued,defaultEdge,edgeId?edgeForRoute(m,'glued_18_18',edgeId):null,colour);
    dirty=true;renderManual();
-   message((edgeId||colour?'Кромка применена к ':'AUTO-кромка снята со ')+applied.changed+' отмеченных сторон.');
+   message((edgeId||colour?'Кромка применена к ':'AUTO-кромка снята со ')+(a.changed+b.changed)+' отмеченных сторон.');
   });
   if(cut){
    const edgeSettings=node('details');
@@ -527,11 +545,18 @@ function renderMaterialGroup(group,gi){
    const [label,basis]=selectField('Тип размера '+(index+1),'size_basis',[['blank','Заготовка'],['finished','С кромкой']],r.size_basis||'finished');
    basis.onchange=()=>{r.size_basis=basis.value;dirty=true;};routeBox.append(label);
   }
-  thickness.onchange=()=>{r.route=thickness.value;if(r.route==='solid')r.glue_backing=null;dirty=true;renderManual();};cell(routeBox);
+  thickness.onchange=()=>{
+   r.route=thickness.value;if(r.route==='solid')r.glue_backing=null;
+   for(const side of sideNames)if(r.edges[side]?.selection_mode==='auto'){
+    const edge_id=edgeForRoute(m,r.route);
+    r.edges[side]={...r.edges[side],edge_id,unresolved:!edge_id&&!colour};
+   }
+   dirty=true;renderManual();
+  };cell(routeBox);
   const [gl,g]=selectField('Текстура '+(index+1),'grain',Object.entries(grainNames),r.grain);gl.classList.add('sr-label');g.dataset.cutField='grain';g.onchange=()=>{r.grain=g.value;dirty=true;};cell(gl);
   const rotation=node('input');rotation.type='checkbox';rotation.checked=r.rotation;rotation.setAttribute('aria-label','Вращать '+(index+1));rotation.onchange=()=>{r.rotation=rotation.checked;dirty=true;};cell(rotation);
   for(const side of sideNames){
-   const field=edgeChooser(r.edges[side]||{},side+' деталь '+(index+1),e=>{r.edges[side]=e;dirty=true;if(checkingCutRows)refreshCutIssues();},defaultEdge,colour);
+   const field=edgeChooser(r.edges[side]||{},side+' деталь '+(index+1),e=>{r.edges[side]=e;dirty=true;if(checkingCutRows)refreshCutIssues();},r.route==='glued_18_18'&&defaultEdge?edgeForRoute(m,r.route,defaultEdge):defaultEdge,colour);
    field.select.dataset.cutField=side;cell(field.box);
   }
   cell(input('comments','Примечание')).classList.add('detail-extra');
@@ -550,7 +575,7 @@ function renderMaterialGroup(group,gi){
   const actions=node('div',undefined,'actions');actions.append(button('+ Деталь в этот материал',()=>addGroupDetail(first)));
   for(const [label,sides]of [...sideNames.map(s=>['AUTO '+s,[s]]),['AUTO 4 стороны',sideNames]])actions.append(button(label,()=>{
    if(!defaultEdge&&!colour)throw new Error(cut?'Сначала выберите материал.':'Выберите кромку AUTO для этого материала.');let protectedSides=0;
-   for(const {r}of group.rows)for(const side of sides){const previous=r.edges[side],next=MFEntry.autoEdge(previous,defaultEdge,colour);if(next===previous)protectedSides++;r.edges[side]=next;}dirty=true;renderManual();message(protectedSides?'AUTO применён. Ручные назначения сохранены; отдельную сторону можно явно переключить в AUTO.':'AUTO применён к выбранным сторонам.');
+   for(const {r}of group.rows)for(const side of sides){const previous=r.edges[side],id=r.route==='glued_18_18'&&defaultEdge?edgeForRoute(m,r.route,defaultEdge):defaultEdge,next=MFEntry.autoEdge(previous,id,colour);if(next===previous)protectedSides++;r.edges[side]=next;}dirty=true;renderManual();message(protectedSides?'AUTO применён. Ручные назначения сохранены; отдельную сторону можно явно переключить в AUTO.':'AUTO применён к выбранным сторонам.');
   },true));card.append(actions);
  return card;
 }
@@ -579,7 +604,7 @@ async function editRow(index,source){
  const material=catalogueMaterials.find(m=>m.variant_id===r.variant_id);
  for(const side of sideNames){
   const assignment=r.edges[side];if(cut&&!assignment)continue;
-  const edge=cut&&assignment?.selection_mode==='auto'&&r.variant_id!==old?.variant_id?MFEntry.autoEdge(null,MFEntry.edgeDefault(material,catalogueEdges),true):assignment;
+  const edge=cut&&assignment?.selection_mode==='auto'&&(r.variant_id!==old?.variant_id||r.route!==old?.route)?MFEntry.autoEdge(null,edgeForRoute(material,r.route),true):assignment;
   r.edges[side]={...(edge||{edge_id:null}),supply_source:f.get('edge_supply_'+side)};
  }
  if(index===undefined)manualRows.push(r);else manualRows[index]=r;dirty=true;dismiss();renderManual();message('Строка изменена.');});};

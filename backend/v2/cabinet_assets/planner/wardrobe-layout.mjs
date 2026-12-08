@@ -18,7 +18,11 @@ export const splitDrawer=(split,bank)=>split?.kind==='drawers'||split?.kind==='s
 export const supportsNicheDivider=(s,section,shelf)=>
  Boolean(splitAt(s,section,shelf)||splitAt(s,section,shelf+1));
 export const localBaseShelf=(s,section)=>s.bottomFit==='none'&&Boolean(s.drawerBanks?.[nicheSlot(section,0)]);
-export const openingBase=(s,section)=>s.bottomFit==='none'?(localBaseShelf(s,section)?(s.braceOffset??0)+100+s.thickness:0):s.thickness;
+export const GLUE_PARTS=['top','bottom','left','right'];
+export const gluedPanel=(s,key)=>Boolean(s.gluedPanels?.includes(s.desk&&/^shelf-base-\d+$/.test(key)?'bottom':key));
+export const panelThickness=(s,key)=>gluedPanel(s,key)?36:s.thickness;
+export const innerWidth=s=>s.width-panelThickness(s,'left')-panelThickness(s,'right');
+export const openingBase=(s,section)=>s.bottomFit==='none'?(localBaseShelf(s,section)?(s.braceOffset??0)+100+s.thickness:0):panelThickness(s,'bottom');
 export const splitKey=z=>'niche-'+z.section+'-'+z.level;
 export function columnWidths(split,width){
  const left=split.leftWidth??Math.ceil((width-18)/2),right=width-left-18;
@@ -45,7 +49,7 @@ export function columnOpenings(bottom,top,column,t){
 }
 
 export function sectionWidths(s){
-  const inner=s.width-2*s.thickness;
+  const inner=innerWidth(s);
   if(s.dividerPositions!=null){
     if(!Array.isArray(s.dividerPositions)||s.dividerPositions.length!==s.sections-1||
        !s.dividerPositions.every(Number.isInteger))throw Error('Задайте положение каждой внутренней стойки в целых мм.');
@@ -65,7 +69,7 @@ export function sectionWidths(s){
 export function sectionSpans(s){
  let x=0;
  return sectionWidths(s).map((width,i)=>{
-  const end=x+width+s.thickness*(1+(i===0?.5:0)+(i===s.sections-1?.5:0));
+  const end=x+width+(i===0?panelThickness(s,'left'):s.thickness/2)+(i===s.sections-1?panelThickness(s,'right'):s.thickness/2);
   const span={left:x,right:end};x=end;return span;
  });
 }

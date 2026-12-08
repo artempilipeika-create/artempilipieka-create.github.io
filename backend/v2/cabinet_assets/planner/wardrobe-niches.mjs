@@ -1,6 +1,6 @@
 import {shelfUndersides} from './shelf-levels.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
-import {columnOpenings,isRightBank,levelOf,openingBase,nicheSlot,sectionOf,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
+import {columnOpenings,isRightBank,levelOf,openingBase,nicheSlot,panelThickness,sectionOf,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 
 export {nicheSlot};
@@ -17,11 +17,11 @@ export function openingLabel(level,count){
 export function nicheOpenings(spec,section){
   const count=spec.sectionShelves?.[section]??spec.shelves;
   const thick=Array.from({length:count},(_,i)=>choice(spec.shelfChoices?.[section]?.[i]??defaultShelf,spec.thickness).thickness);
-  const ceiling=spec.height-spec.thickness;
+  const ceiling=spec.height-panelThickness(spec,'top');
   const levels=shelfUndersides(spec,section,openingBase(spec,section),ceiling,thick,(spec.elevation??0)+footHeight(spec));
   return [...levels,ceiling].map((top,i)=>({
     bottom:i?levels[i-1]+thick[i-1]:openingBase(spec,section),top,
-    overlayBottom:i?Math.round(levels[i-1]+thick[i-1]/2):Math.max(0,openingBase(spec,section)-spec.thickness),
+    overlayBottom:i?Math.round(levels[i-1]+thick[i-1]/2):Math.max(0,openingBase(spec,section)-(spec.bottomFit==='none'?spec.thickness:panelThickness(spec,'bottom'))),
     overlayTop:i<count?Math.round(top+thick[i]/2):spec.dresser?.topOverhang!=null?ceiling:spec.height
   }));
 }

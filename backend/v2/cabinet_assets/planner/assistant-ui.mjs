@@ -21,7 +21,7 @@ import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
 import {fittingCatalogue} from './wardrobe-fittings.mjs';
 import {sectionPresetControls} from './wardrobe-section-presets.mjs';
 import {keysAfterInsertion,setClearWidth,setSectionShelfCount} from './wardrobe-cells.mjs';
-import {nicheSlot,splitAt} from './wardrobe-layout.mjs';
+import {GLUE_PARTS,nicheSlot,splitAt} from './wardrobe-layout.mjs';
 import {gapEditor,splitControls} from './wardrobe-zones-ui.mjs';
 import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
 import {footHeight,plinthFoot,plinthPanel,plinthClearanceMm} from './plinth-options.mjs';
@@ -37,7 +37,7 @@ import {shelfRows,choice,defaultShelf} from './shelf-choices.mjs';
 import {WARDROBE_STEPS,newWardrobe,resizeDividerChoices,wardrobeSpec,sectionWidths,questionnaireMaterialError,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {dresserTemplates,newDresser,syncDresser} from './dresser-layout.mjs';
 import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs';
-import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,deskWidthMinimum,maxCenterDrawerCount,maxCenterPedestalWidth,maxDeskOverhang,maxDeskWidth,minCenterPedestalWidth,newDesk,newDeskHutch,setDeskLayout} from './desk-layout.mjs';
+import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,deskWidthMinimum,maxCenterDrawerCount,maxCenterPedestalWidth,maxDeskOverhang,maxDeskWidth,minCenterPedestalWidth,newDesk,setDeskLayout} from './desk-layout.mjs';
 import {deskCardPhoto,deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
 import {photoDraftDialog,referenceFields,seedPhotoHandles} from './photo-draft.mjs';
 import {furnitureMeasures,measureAxes,resizePhotoBody,sizeLines} from './photo-dimensions.mjs';
@@ -275,7 +275,7 @@ export class AssistantUI{
   const pedestal=this.fields.deskPedestal,group=el('fieldset');group.className='surround-section desk-pedestal';
   group.append(el('legend','Центральная тумба'));
   const width=el('label','Ширина тумбы, мм'),input=el('input');
-  Object.assign(input,{type:'number',min:minCenterPedestalWidth,max:maxCenterPedestalWidth(maxDeskWidth),step:1,value:pedestal.width});
+  Object.assign(input,{type:'number',min:minCenterPedestalWidth,max:maxCenterPedestalWidth(maxDeskWidth,this.fields),step:1,value:pedestal.width});
   input.oninput=()=>{pedestal.width=input.valueAsNumber;this.changed();};width.append(input);
   const clearance=el('small');clearance.dataset.deskClearance='';clearance.setAttribute('aria-live','polite');
   group.append(width,clearance);
@@ -294,29 +294,28 @@ export class AssistantUI{
   group.append(dimensions,el('small','Пустые поля делят оставшуюся высоту поровну.'));
   this.form.append(group);
  }
- deskHutchControls(){
-  const f=this.fields,group=el('fieldset');group.className='surround-section desk-hutch';
-  const toggle=el('label','Шуфляда над столешницей');toggle.className='surround-toggle';
-  const input=el('input');input.type='checkbox';input.checked=Boolean(f.deskHutch);
-  input.onchange=()=>{
-   if(input.checked){f.deskHutch=newDeskHutch();f.deskHutch.depth=Math.min(f.deskHutch.depth,f.depth-140);}
-   else delete f.deskHutch;
-   this.changed(true);
-   this.form.querySelector('.desk-hutch input').focus({preventScroll:true});
-  };
-  toggle.prepend(input);group.append(el('legend','Надстройка'),toggle);
-  if(f.deskHutch){
-   const dimensions=el('div');dimensions.className='desk-hutch-dimensions';
-   for(const [key,title,min,max] of [['width','Ширина надстройки, мм',300,Math.min(f.width,800)],
-    ['height','Высота надстройки, мм',200,400],['depth','Глубина надстройки, мм',280,Math.min(f.depth-140,450)]]){
-    const label=el('label',title),control=el('input');
-    Object.assign(control,{type:'number',min,max,step:1,value:f.deskHutch[key],required:true});
-    control.onchange=()=>{if(control.reportValidity()){f.deskHutch[key]=control.valueAsNumber;this.changed();}};
-    label.append(control);dimensions.append(label);
-   }
-   group.append(dimensions);
+ gluePanelControls(parent){
+  const f=this.fields,group=el('fieldset');group.className='surround-section glue-panels';
+  group.append(el('legend','Склейка 18 + 18 мм'));
+  const labels={top:this.isDesk?'Столешница':'Крышка',bottom:this.isDesk?(f.desk==='both'?'Дно тумб':'Дно тумбы'):'Дно',
+   left:'Левая боковина',right:'Правая боковина'};
+  if(f.thickness!==18){
+   group.append(el('p','Выберите толщину корпуса 18 мм.'));
+   parent.append(group);return;
   }
-  this.form.append(group);
+  const choices=el('div');choices.className='glue-panel-choices';
+  for(const key of GLUE_PARTS.filter(key=>f.desk!=='straight'||key!=='bottom')){
+   const label=el('label',labels[key]),input=el('input');input.type='checkbox';input.checked=f.gluedPanels?.includes(key)??false;
+   input.dataset.gluePanel=key;
+   input.onchange=()=>{
+    const marked=new Set(f.gluedPanels);
+    if(input.checked)marked.add(key);else marked.delete(key);
+    f.gluedPanels=GLUE_PARTS.filter(part=>marked.has(part));
+    this.changed(true);this.form.querySelector('[data-glue-panel="'+key+'"]')?.focus({preventScroll:true});
+   };
+   label.prepend(input);choices.append(label);
+  }
+  group.append(choices);parent.append(group);
  }
  invalidate(){this.pending=null;this.apply.hidden=true;this.summary.hidden=true;this.output.textContent='';}
  zoomDiagram(expanded){
@@ -439,13 +438,16 @@ export class AssistantUI{
     b.dataset.deskLayout=id;b.setAttribute('aria-pressed',String(this.fields.desk===id));b.append(deskCardPhoto(id),el('strong',title));list.append(b);
    }
    this.form.append(list);
-   this.number('width','Ширина, мм',deskWidthMinimum(this.fields.desk),maxDeskWidth);
+   this.number('width','Ширина, мм',deskWidthMinimum(this.fields.desk,this.fields),maxDeskWidth);
    this.number('height','Высота столешницы, мм',720,800);this.number('depth','Глубина корпуса, мм',450,750);
    this.number('deskOverhang','Выступ столешницы спереди, мм',0,maxDeskOverhang);
    this.form.append(el('small',this.fields.desk==='straight'?'От переднего торца корпуса. Крепление на эксцентрики и шканты.':
     'От лицевой плоскости шуфляд. Крепление на эксцентрики и шканты.'));
    if(this.fields.desk==='center')this.deskPedestalControls();
-   this.deskHutchControls();
+   this.gluePanelControls(this.form);
+   if(this.fields.deskHutch)this.form.append(button('Убрать надстройку',()=>{
+    delete this.fields.deskHutch;this.changed(true);this.form.querySelector('[data-desk-layout][aria-pressed=true]')?.focus();
+   }));
    if(this.fields.desk!=='straight'){
     drawerSystemCards(this.form,{title:'Направляющие шуфляд в тумбах',alwaysOpen:true,
      selected:deskDrawerSystem(this.fields),fit:system=>deskDrawerFit(this.fields,system),apply:system=>{

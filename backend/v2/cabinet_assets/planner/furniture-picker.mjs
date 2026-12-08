@@ -31,7 +31,6 @@ export function deskPicture(layout,hutch=false,built=null){
  return canvas;
 }
 export function deskCardPhoto(layout){
- if(layout==='center')return deskPicture(layout);
  return globalThis.MF_CHOICE_CARDS.studioCard('desk-'+layout,'wardrobe-layout-images',()=>deskPicture(layout));
 }
 function dresserPicture({width,height,sections,drawers,elevation}){
@@ -68,7 +67,8 @@ export function furniturePicker(ui){
    ['planner-dresser','Комод',picture('dresser','dresser-classic-closed'),()=>{
     cards(dialog,'Выберите комод',[
      ['planner-dresser-standard','Комод',picture('dresser','dresser-classic-closed'),go('dresser')],
-     ...Object.entries(dresserTemplates).map(([id,preset])=>['planner-dresser-'+id,preset.title,dresserPicture(preset),go('dresser',id)]),
+     ...Object.entries(dresserTemplates).map(([id,preset])=>['planner-dresser-'+id,preset.title,
+      globalThis.MF_CHOICE_CARDS.studioCard('dresser-'+id,'wardrobe-layout-images',()=>dresserPicture(preset)),go('dresser',id)]),
      ['planner-dresser-tv','ТВ-тумба',picture('tv','dresser-media-closed'),go('dresser','tv')]
     ]);
    }],

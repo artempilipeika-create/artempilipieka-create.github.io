@@ -2,7 +2,10 @@ from io import BytesIO
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from backend.v2.constructor_cutlist import MAIN, render
+from backend.v2.commercial_dimensions import GLUED_FINISHED_SIZES
+from backend.v2.constructor_cutlist import HEADERS, MAIN, SHEET, render
+from backend.v2.excel_import import parse
+from backend.v2.xlsx import read_workbook
 from tests.test_wardrobe_estimate import panel
 
 
@@ -34,3 +37,21 @@ def test_workshop_sheet_has_exact_columns_and_printable_material_groups():
     assert values(5) == [1, 599.2, 399.2, 2, 'x', None, None, 'y', 'Сверить текстуру']
     assert values(7)[0] == 'Плита - 16мм'
     assert values(8) == [1, 599.2, 399.2, 1, 'x', None, None, 'y', '=Примечание']
+
+
+def test_glued_workshop_row_keeps_finished_dimensions_when_imported():
+    solid = dict(panel(), blank_edge_code='1001')
+    glued = dict(solid, item_id='glued', height=36, blank_thickness_mm=36, blank_lamination='glued_18_18')
+    workbook = read_workbook(render('Склейка', {'items': [solid, glued]}, {solid['body_variant_id']: 'ЛДСП 621 PO'}))
+    template = dict(headers=dict(zip('ABCDEFGHI', HEADERS)),
+                    sheet_policy={'mode': 'named', 'sheets': [SHEET], 'header_row': 3},
+                    mapping=dict(zip(('position','length','width','qty','L1','L2','W1','W2','comments'), 'ABCDEFGHI')),
+                    inheritance={'enabled': True, 'confirmed': True, 'material_blocks': True, 'blank_resets': True,
+                                 'size_basis': 'blank', 'default_texture': 'length'},
+                    edge_dictionary={'x':'present', 'y':'present', '':'none'}, units={'length':'mm','width':'mm'})
+    rows = parse(workbook, template, [SHEET])['rows']
+    first, second = [row['values'] for row in rows if row['disposition']=='valid']
+    assert first['material']==second['material']=='ЛДСП 621 PO - 18мм'
+    assert first['size_basis']=='blank'
+    assert second['size_basis']=='finished' and GLUED_FINISHED_SIZES in second['comments']
+    assert (float(second['length']),float(second['width']),second['qty'])==(600,400,1)

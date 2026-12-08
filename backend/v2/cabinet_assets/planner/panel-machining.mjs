@@ -1,3 +1,5 @@
+import {innerWidth,panelThickness} from './wardrobe-layout.mjs';
+
 export const cutTitles={groove:'Паз в пласти',rabbet:'Четверть',miter:'Запил под 45°'};
 export const edgeLabels={
  side:['Задний','Передний','Нижний','Верхний'],horizontal:['Задний','Передний','Левый','Правый'],
@@ -104,18 +106,20 @@ export function rearProjection(s){
 
 // Finished size and centre in carcass coordinates, shared by each separate box.
 export function backPanel(s){
- const {width:w,height:h,depth:d,thickness:t,backMount:b}=s;
+ const {width:w,height:h,depth:d,backMount:b}=s;
  if(!s.back)return null;
+ const leftThickness=panelThickness(s,'left'),rightThickness=panelThickness(s,'right');
+ const topThickness=panelThickness(s,'top'),bottomThickness=panelThickness(s,'bottom');
  if(s.backThickness){
-  const bottom=s.bottom==='none'?0:t,thickness=s.backThickness;
-  return {length:w-2*t,width:h-t-bottom,thickness,x:0,y:bottom,z:(thickness-d)/2};
+  const bottom=s.bottom==='none'?0:bottomThickness,thickness=s.backThickness;
+  return {length:innerWidth(s),width:h-topThickness-bottom,thickness,x:(leftThickness-rightThickness)/2,y:bottom,z:(thickness-d)/2};
  }
  if(!b){const inset=s.kitchenStandard>=2?2:1;return {length:w-2*inset,width:h-2*inset,thickness:3,x:0,y:inset,z:-(d+3)/2};}
  const grooved=b.kind==='groove',perimeter=grooved&&b.layout!=='sides';
  const bite=b.layout?b.depth-1:Math.floor(b.depth-1);
- const bottom=perimeter&&s.bottom!=='none'?t-bite:1,top=perimeter?h-t+bite:h-1;
- const left=-w/2+(grooved||b.layout==='left'||b.layout==='both'?t-bite:1);
- const right=w/2-(b.layout==='left'?1:t-bite);
+ const bottom=perimeter&&s.bottom!=='none'?bottomThickness-bite:1,top=perimeter?h-topThickness+bite:h-1;
+ const left=-w/2+(grooved||b.layout==='left'||b.layout==='both'?leftThickness-bite:1);
+ const right=w/2-(b.layout==='left'?1:rightThickness-bite);
  const innerFace=b.layout?(b.offset??0)+b.width:grooved?b.offset+(b.width+3)/2:0;
  return {length:right-left,width:top-bottom,thickness:3,x:(left+right)/2,y:bottom,z:-d/2+innerFace-1.5};
 }
@@ -130,8 +134,8 @@ export function backCut(s,key,legExtension){
  const op={kind:b.kind,width:b.width,depth:b.depth,edge:'x0',face};
  if(b.offset!=null)op.offset=b.offset;
  if(side&&b.kind==='groove'){
-  const base=s.bottom==='inset'?s.thickness-b.depth:0;
-  const stop=b.layout==='perimeter'?Math.min(s.thickness/2,base):base;
+  const base=s.bottom==='inset'?panelThickness(s,'bottom')-b.depth:0;
+  const stop=b.layout==='perimeter'?Math.min(panelThickness(s,'bottom')/2,base):base;
   const start=legExtension+(b.layout==='sides'?0:Math.max(0,stop));
   const end=b.layout||s.top==='overlay'?0:Math.max(0,s.thickness-b.depth);
   if(start)op.start=start;if(end)op.end=end;

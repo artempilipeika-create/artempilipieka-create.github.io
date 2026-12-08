@@ -102,7 +102,7 @@ export function photoFurniturePlans(photo,requested={},explicit=[],interior=fals
  const tallest=Math.max(...visible.map(piece=>heights[piece.product]));
  const dimensioned=visible.map(piece=>{
   const measured=visible.length===1||heights[piece.product]===tallest?requested.height:null;
-  const height=measured??heights[piece.product]+(basis==='finished'&&piece.desk_hutch?220:0);
+  const height=measured??heights[piece.product];
   const ratio=piece.wardrobe_layout?.aspect??piece.aspect;
   const doubleDesk=piece.product==='desk'&&piece.desk_layout==='both';
   const fallback=Math.max(doubleDesk?1600:widths[piece.product],(piece.door_count??0)*440,(piece.sections?.length??0)*300);

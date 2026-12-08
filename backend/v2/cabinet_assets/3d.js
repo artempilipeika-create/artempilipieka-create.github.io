@@ -1134,7 +1134,7 @@ function cutlistItem(it){
     [it.name+' · стекло',it.height-27.5,it.width-27.5,1,'fixed',it,'Стекло 4 мм'],
     [it.name+' · стойка',it.height,19,2,'fixed',it,'Профиль Z1, рез 45°'],
     [it.name+' · перекладина',it.width,19,2,'fixed',it,'Профиль Z1, рез 45°']];
-  if(it.module_type==='blank')return [[it.name+' · ПВХ '+it.blank_edge_code,
+  if(it.module_type==='blank')return [[it.name+(it.blank_lamination?' · Склейка 18 + 18 = 36 мм':'')+' · ПВХ '+it.blank_edge_code,
     it.blank_length_mm,it.blank_width_mm,1,'body',it]];
   const a=[],prefix=it.name+' · ';
   const parts=globalThis.MF_FURNITURE_CORE.productionParts(it,templateFor(it),id=>materials.get(String(id)));

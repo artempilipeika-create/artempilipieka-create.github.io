@@ -1,4 +1,4 @@
-import {newDesk,newDeskHutch,maxDeskWidth,deskSpec} from './desk-layout.mjs';
+import {newDesk,maxDeskWidth,deskSpec} from './desk-layout.mjs';
 import {hasDoor,hasDrawers,hasShelves,newDresser,setDresserLayout,syncDresser} from './dresser-layout.mjs';
 import {tvDresser} from './furniture-picker.mjs';
 import {photoFurniturePlans,photoNames} from './photo-layouts.mjs';
@@ -44,13 +44,7 @@ export function referenceFields(fields,plan){
 function photoFields(fields,plan){
  const sections=plan.sections?.length?plan.sections:[{}];
  if(plan.product==='desk'){
-  const desk=newDesk(plan.desk_layout??'straight');
-  if(plan.desk_hutch){
-   desk.deskHutch=newDeskHutch();
-   desk.deskHutch.depth=Math.max(280,Math.min(desk.deskHutch.depth,(plan.dimensions?.depth??desk.depth)-140));
-   desk.deskHutch.handle=centeredPull();
-  }
-  return desk;
+  return newDesk(plan.desk_layout??'straight');
  }
  if(['dresser','tv','bench'].includes(plan.product)){
   const dresser=plan.product==='tv'?tvDresser(newDresser()):newDresser();

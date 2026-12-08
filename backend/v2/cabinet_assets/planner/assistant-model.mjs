@@ -18,10 +18,10 @@ export {kitchenPlacementItems,kitchenWallOffset};
 import {resolveBlankBindings,worldPoint} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {blankEdgeCode,withDefaultWorktop} from './furniture-core.mjs';
-import {retainedBlankMaterial} from './blanks-model.mjs';
+import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
-const optionalSpecKeys=['desk','deskOverhang','deskPedestal','deskHutch','dresser','kitchenModel','workshop','kitchenBasket',
+const optionalSpecKeys=['desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','kitchenModel','workshop','kitchenBasket',
  'kitchenStandard','kitchenShelfFixing','kitchenMaterials','kitchenWorktop','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','surround','overallHeight'];
 const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
@@ -169,7 +169,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  const names=wardrobeNames(adapter.items);
  const groupName=cabinetName?.trim()||names.get(prefix)||nextCabinetName(adapter.items,spec.desk?'Письменный стол':spec.dresser?'Комод':'Шкаф');
  const built=buildCarcass(spec,{idPrefix:prefix,name:groupName,
-  bodyMaterialId:bodyMaterialId!==undefined?bodyMaterialId:selectedMaterials.body??(Number(first?.blank_thickness_mm)===spec.thickness?first.body_variant_id:spec.thickness===18?defaultMaterial:null),
+  bodyMaterialId:bodyMaterialId!==undefined?bodyMaterialId:selectedMaterials.body??(blankStockThickness(first)===spec.thickness?first.body_variant_id:spec.thickness===18?defaultMaterial:null),
   frontMaterialId:frontMaterialId??selectedMaterials.front??current?.items.find(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1)))?.body_variant_id,
   drawerMaterialId:drawerMaterialId??(spec.thickness===18?bodyMaterialId??selectedMaterials.body:selectedMaterials.drawer)??current?.items.find(i=>drawerMember(i.item_id,'\\d+-side-left'))?.body_variant_id,
   metalMaterialId:metalMaterialId??selectedMaterials.metal,
@@ -223,6 +223,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(customName)item.name=old.name;
    if(!generated.blank_machining)delete item.blank_machining;
    if(!generated.blank_shelf)delete item.blank_shelf;
+   if(!generated.blank_lamination)delete item.blank_lamination;
    if(!generated.blank_front_frame)delete item.blank_front_frame;
    if(!generated.blank_edge_pull)delete item.blank_edge_pull;
    if(!generated.blank_gola_runs)delete item.blank_gola_runs;
@@ -289,6 +290,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  const summary=[plan.action==='create'?'Добавить корпус':'Изменить выбранный корпус',
   ...sizeLines(furnitureMeasures(spec,built.envelope)),
   `${spec.sections} секц. · ${items.length} деталей · ЛДСП ${spec.thickness} мм`,
+  ...(spec.gluedPanels?.length?['Склейка 18 + 18 мм · готовая толщина 36 мм · широкая кромка в раскрое']:[]),
   ...fillingSummary(built),
   `Базовый зазор съёмных полок: ${spec.shelfGap} мм с каждой стороны`,
   ...(spec.dresser?[spec.dresser.installation==='wall'?'Подвесной комод · низ корпуса на '+spec.elevation+' мм от пола':'Напольный комод']:[]),

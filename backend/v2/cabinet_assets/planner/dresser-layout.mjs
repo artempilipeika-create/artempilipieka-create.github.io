@@ -1,4 +1,4 @@
-import {nicheSlot,sectionSpans,sectionWidths} from './wardrobe-layout.mjs';
+import {nicheSlot,panelThickness,sectionSpans,sectionWidths} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {defaultShelf} from './shelf-choices.mjs';
@@ -85,7 +85,7 @@ export function dresserLeaves(s,spans,banks){
    const gap=sides.length===2&&edgeHandle(leftPull,'right')&&edgeHandle(rightPull,'left')?4:3;
    const width=(span.right-span.left-3-gap*(sides.length-1))/sides.length;
    const bank=banks[nicheSlot(i,0)],bottom=bank?bank.top+1.5:bay.kind==='mixed'?nicheOpenings(s,i)[0].overlayTop+1.5:1.5;
-   const roof=s.height-(s.dresser.topOverhang!=null?s.thickness:0);
+   const roof=s.height-(s.dresser.topOverhang!=null?panelThickness(s,'top'):0);
    return sides.map((side,j)=>({key:dresserDoorKey(i,side),side,section:i,left:span.left+1.5+j*(width+gap),
      bottom,width,height:roof-1.5-bottom,faceOffset:18,
      hostKey:side==='left'?(i===0?'left':'divider-'+(i-1)):(i===s.sections-1?'right':'divider-'+i)}));
@@ -165,7 +165,7 @@ export function syncDresser(f){
 }
 export function dresserCableMarks(s){
  if(!s.dresser||!s.back)return [];
- const widths=sectionWidths(s);let start=s.thickness;
+ const widths=sectionWidths(s);let start=panelThickness(s,'left');
  return s.dresser.bays.flatMap((b,i)=>{
    const left=start;start+=widths[i]+s.thickness;
    if(b.kind!=='media'||!b.cable)return [];

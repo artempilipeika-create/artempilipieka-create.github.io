@@ -28,8 +28,9 @@ export function normalizeBlank(input={}){
   const elevation=Number(input.elevation_mm??input.elevation??0);
   return {length,width,thickness,axis,code,elevation,edgeThickness:Number(input.blank_edge_thickness_mm??1)};
 }
+export const blankStockThickness=item=>item?.blank_lamination==='glued_18_18'?18:Number(item?.blank_thickness_mm);
 export function blankMaterialError(item,material){
-  const actual=Number(material?.thickness),required=Number(item.blank_thickness_mm);
+  const actual=Number(material?.thickness),required=blankStockThickness(item);
   if(!(actual>0)||actual===required)return '';
   const name=material.name||material.article;
   return (name?'Материал «'+name+'»':'Назначенный материал')+' имеет толщину '+actual+' мм. Для детали требуется '+required+' мм.';
@@ -37,13 +38,14 @@ export function blankMaterialError(item,material){
 export function retainedBlankMaterial(item,previous,lookup){
   if(item.blank_front_frame||previous?.blank_front_frame)return item.body_variant_id;
   const saved=previous?.body_variant_id,selected=item.body_variant_id;
-  if(!saved||saved===selected||Number(previous.blank_thickness_mm)!==Number(item.blank_thickness_mm))return selected;
+  if(!saved||saved===selected||blankStockThickness(previous)!==blankStockThickness(item))return selected;
   // A compatible manual decor wins. Repair a known mismatch only with a verified replacement.
-  if(blankMaterialError(item,lookup(saved))&&selected&&Number(lookup(selected)?.thickness)===Number(item.blank_thickness_mm))return selected;
+  if(blankMaterialError(item,lookup(saved))&&selected&&Number(lookup(selected)?.thickness)===blankStockThickness(item))return selected;
   return saved;
 }
 export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount){
   const b=normalizeBlank(input);
+  if(input.blank_lamination&&b.thickness!==36)return 'Склейка 18 + 18 мм даёт готовую деталь 36 мм.';
   const post=b.axis==='side'&&/:niche-\d+-\d+-divider$/.test(input.item_id);
   const key=input.item_id?.split(':').at(-1);
   const carcassKey=key?.replace(/^mezz-/,'');
@@ -82,7 +84,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   let glass=false;
   if(input.blank_shelf){
     try{
-      const c=choice(input.blank_shelf,b.thickness);glass=c.kind==='glass';
+      const c=choice(input.blank_shelf,input.blank_lamination?blankStockThickness(input):b.thickness);glass=c.kind==='glass';
       if(b.axis!=='horizontal'||(glass&&(b.code!=='0000'||b.thickness!==c.thickness||input.body_variant_id)))return 'Стеклянная полка должна сохранять толщину стекла и быть без ПВХ.';
     }catch(e){return e.message;}
   }
@@ -107,6 +109,7 @@ export function blankItem(input={}){
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
     ...(input.blank_edge_pull?{blank_edge_pull:{...input.blank_edge_pull}}:{}),
     ...(input.blank_shelf?{blank_shelf:input.blank_shelf}:{}),
+    ...(input.blank_lamination?{blank_lamination:input.blank_lamination}:{}),
     ...(input.blank_hook?{blank_hook:{...input.blank_hook}}:{}),
     ...(input.blank_binding?{blank_binding:structuredClone(input.blank_binding)}:{}),
     item_id:input.item_id||crypto.randomUUID(),name:(input.name||'Заготовка ЛДСП').slice(0,160),

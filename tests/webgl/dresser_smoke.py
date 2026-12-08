@@ -112,7 +112,8 @@ def furniture_menu(page, projects, project_id):
     assert saved.z-saved.depth/2==top.z-top.depth/2
     page.locator('#cabinet-edit').click()
     button(form,'Шуфляды с двух сторон').click()
-    field(form,'Шуфляда над столешницей').check()
+    expect(field(form,'Шуфляда над столешницей')).to_have_count(0)
+    button(form,'AKS Slimbox Evolution · с доводчиком').click()
     expect(field(form,'Ширина, мм')).to_have_value('1600')
     button(form,'Далее').click()
     button(form,'Проверить по размерам').click()
@@ -126,23 +127,19 @@ def furniture_menu(page, projects, project_id):
     assert all(i.assistant_carcass.group_id==root for i in desk)
     spec=desk[0].assistant_carcass.spec
     assert spec.desk=='both' and spec.clear_widths()==[380,768,380]
-    assert sum(i.drawer_kit is not None for i in desk)==6
-    high=next(i for i in desk if i.item_id.endswith(':hutch:drawer-0-0-face'))
-    top=next(i for i in desk if i.item_id==saved.item_id)
-    assert high.elevation_mm>top.elevation_mm+top.height
-    assert top.body_variant_id==high.body_variant_id
-    hardware,_=ledger(projects.projects[project_id]['scene'])
-    assert sum(row['qty'] for row in hardware if row['name'].startswith('Направляющие PRIME by AKS Soft Close 250'))==1
+    assert [i.drawer_kit.system for i in desk if i.drawer_kit]==['slimbox']*6
+    assert not spec.deskHutch and not any(':hutch:' in i.item_id for i in desk)
     with page.expect_download() as downloaded:
         page.locator('#export-bazis').click()
     exported=json.loads(Path(downloaded.value.path()).read_text())['items']
-    assert any(row.get('aks_kind')=='rail' and ':hutch:' in row['joined_panel_id'] for row in exported)
-    print('PASS desk and TV cards, guide grid at desktop and mobile, LEGRABOX, cams and dowels, both pedestals, upper drawer and native export',flush=True)
+    assert sum(row.get('source_file')=='Направляющие.Slimbox Evolution  белый.Уневерс..fr3d' for row in exported)==6
+    print('PASS desk and TV cards, guide grid at desktop and mobile, LEGRABOX, Slimbox in both pedestals and native export',flush=True)
 
 
 def investor_furniture(page, projects, project_id):
     page.locator('#planner-assistant').click()
     page.locator('#planner-desk').click()
+    assert page.locator('#planner-desk-center img').evaluate('async img=>{await img.decode();return img.src.endsWith("/studio-desk-center.webp")}')
     page.locator('#planner-desk-center').click()
     form=page.locator('#planner-assistant-dialog')
     field(form,'Ширина, мм').fill('1440')
@@ -181,6 +178,33 @@ def investor_furniture(page, projects, project_id):
     assert design.deskPedestal.model_dump()=={'width':460,'heights':[None,160,None,125]}
     assert design.clear_widths()==[472,424,472]
 
+    page.locator('#cabinet-edit').click()
+    for key in ('top','bottom','left','right'):
+        form.locator(f'[data-glue-panel="{key}"]').check()
+    button(form,'Далее').click()
+    button(form,'Проверить по размерам').click()
+    button(form,'Применить изменения').click()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    _,design,desk_parts=panels(projects,project_id)
+    Scene.model_validate(projects.projects[project_id]['scene'])
+    assert (design['width'],design['height'])==(1440,750)
+    assert {k for k,p in desk_parts.items() if p.get('blank_lamination')}=={'top','shelf-base-1','left','right'}
+    assert all(p['blank_thickness_mm']==36 for p in desk_parts.values() if p.get('blank_lamination'))
+    assert desk_parts['top']['elevation_mm']+desk_parts['top']['height']==750
+    page.reload(wait_until='domcontentloaded')
+    page.locator('#planner-assistant').wait_for(state='attached')
+    page.evaluate('([id,part])=>MF_PLANNER.bridge.open(id).then(()=>MF_PLANNER.adapter.select(part))',[project_id,assembly+':top'])
+    page.locator('#cabinet-edit').click()
+    expect(form.locator('[data-glue-panel="left"]')).to_be_checked()
+    form.locator('[data-glue-panel="left"]').uncheck()
+    button(form,'Далее').click()
+    button(form,'Проверить по размерам').click()
+    button(form,'Применить изменения').click()
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    _,_,desk_parts=panels(projects,project_id)
+    Scene.model_validate(projects.projects[project_id]['scene'])
+    assert desk_parts['left']['blank_thickness_mm']==18 and not desk_parts['left'].get('blank_lamination')
+
     templates=[
         ('drawers-3','Комод',[3],'floor'),
         ('drawers-4','Комод',[4],'floor'),
@@ -190,16 +214,24 @@ def investor_furniture(page, projects, project_id):
     for key,name,counts,installation in templates:
         page.locator('#planner-assistant').click()
         page.locator('#planner-dresser').click()
+        assert page.locator(f'#planner-dresser-{key} img').evaluate('async img=>{await img.decode();return img.naturalWidth===800}')
         page.locator('#planner-dresser-'+key).click()
         expect(field(form,'Название изделия')).to_have_value(re.compile('^'+name+' '))
         expect(field(form,'Тип установки')).to_have_value(installation)
+        if key=='drawers-3':
+            for position in ('top','bottom','left','right'):
+                form.locator(f'[data-glue-panel="{position}"]').check()
         finish(page,form)
         scene=Scene.model_validate(projects.projects[project_id]['scene'])
         created=scene.items[-1].assistant_carcass
         assert created.name.startswith(name)
         assert [bay.drawers for bay in created.spec.dresser.bays]==counts
         assert created.spec.dresser.installation==installation
-    print('PASS center pedestal width, four front heights, save and reopen, and four editable dresser presets',flush=True)
+        if key=='drawers-3':
+            marked=[p for p in scene.items if p.assistant_carcass.group_id==created.group_id and p.blank_lamination]
+            assert {p.item_id.rsplit(':',1)[-1] for p in marked}=={'left','right','bottom','top'}
+            assert all(p.blank_thickness_mm==36 for p in marked)
+    print('PASS center pedestal and four dresser presets, updated images, laminated parts, save and reopen',flush=True)
 
 
 def check_preview_layout(page, form):
@@ -435,7 +467,7 @@ def photo_flow(page, projects, project_id):
     field(photo,'Наполнение').set_input_files(art)
     button(photo,'Создать черновик').click()
     expect(form.get_by_role('heading',name='Письменный стол по фото',exact=True)).to_be_visible(timeout=20000)
-    expect(field(form,'Шуфляда над столешницей')).to_be_checked()
+    expect(field(form,'Шуфляда над столешницей')).to_have_count(0)
     assert set(requests[1])=={'request_id','interior'}
     button(form,'2. Материалы').click()
     button(form,'Проверить по размерам').click()
@@ -444,15 +476,14 @@ def photo_flow(page, projects, project_id):
     page.evaluate('()=>MF_PLANNER.bridge.save()')
     scene=Scene.model_validate(projects.projects[project_id]['scene'])
     desk=next(item.assistant_carcass.spec for item in scene.items if item.assistant_carcass.spec.desk)
-    assert desk.desk=='both' and desk.deskHutch.handle.article=='127170'
+    assert desk.desk=='both' and not desk.deskHutch
     assert [face.handle.article for bank in desk.drawerBanks if bank for face in bank.faces]==['127170']*6
     hardware,_=ledger(projects.projects[project_id]['scene'])
-    assert sum(row['qty'] for row in hardware if row['article']=='127170')==10
+    assert sum(row['qty'] for row in hardware if row['article']=='127170')==9
     with page.expect_download() as downloaded:
         page.locator('#export-bazis').click()
     exported=json.loads(Path(downloaded.value.path()).read_text())['items']
-    assert any(part.get('wardrobe_handle') and part.get('article')=='127170'
-               and ':hutch:drawer-0-0-face' in part['host_blank_id'] for part in exported)
+    assert not any(':hutch:' in (part.get('host_blank_id') or '') for part in exported)
     print('PASS direct photo entry, measured dimensions, catalogue materials, default pulls, editable drafts and explicit apply',flush=True)
 
 

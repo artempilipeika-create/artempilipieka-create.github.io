@@ -17,6 +17,7 @@ from . import bazis_rates, catalogue
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import sheet_estimator
+from .commercial_dimensions import STANDARD_GLUE_ALLOWANCE_MM
 from .estimate_drilling import drill_key
 from .sales_hardware import module_hardware, purchasing_rows
 from .three_d_document import WARDROBE_RODS, with_installed_drawer_depths
@@ -187,12 +188,14 @@ def panel_costs(scene, book, lines):
                 lines.add('hardware','frame-z1','Алюминиевый профиль Z1',(length+width)*2/1000,'м')
             continue
         variant = str(item.get('body_variant_id') or item.get('front_variant_id') or '')
+        laminated = item.get('blank_lamination') == 'glued_18_18'
+        stock = Decimal(18) if laminated else thickness
         identity = scene.get('materialIdentities', {}).get(variant, {})
         board = sheets.get(variant, {})
-        if board and decimal(board['thickness']) != thickness:
+        if board and decimal(board['thickness']) != stock:
             board = {}
         label = decor_label(board) if board else ' '.join(x for x in (identity.get('manufacturer'),identity.get('article')) if x) or name
-        label += ' · '+str(thickness)+' мм'
+        label += ' · '+str(stock)+' мм'
         material_key = variant or label
         raw_l, raw_w = length, width
         dimensions = {'length':length,'width':width}
@@ -213,31 +216,42 @@ def panel_costs(scene, book, lines):
                 raw_l-=et
         for edge_t,edge_m in totals.items():
             widths=(22,23) if thickness<=18 else (42,43) if thickness<=36 else ()
+            minimum = thickness if laminated else next(iter(widths),thickness)
             selected = bazis_rates.matching_edge(board['bazis'], book['bazisEdges'], thickness=edge_t,
-                       min_width=next(iter(widths),thickness)) if 'bazis' in board else None
+                       min_width=minimum) if 'bazis' in board else None
+            if laminated and not selected and 'bazis' in board:
+                selected = bazis_rates.matching_edge(board['bazis'], book['bazisEdges'], min_width=minimum)
             if 'bazis' in board:
                 match={**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
                 if 'amount' in match:
                     match['price']=match['amount']
             else:
                 candidates=[v for w in widths for v in edges.get((board.get('brand'),board.get('code'),board.get('texture'),w,edge_t),[])]
+                if laminated and not candidates:
+                    candidates=[v for v in book['edges'] if v['width'] in widths
+                                and (v['brand'],v['code'],v['texture'])==(board.get('brand'),board.get('code'),board.get('texture'))]
                 if lines.breakdown:
                     candidates=kitchen.edge_options(board,edge_t,thickness,candidates)
                 match=max(candidates,key=lambda r:r['price'],default={})
             tape=match.get('name') if 'bazis' in board and selected else None
             if not tape:
-                tape='Кромка ПВХ '+str(match.get('width') or next(iter(widths),'—'))+' × '+str(edge_t)+' мм · '+label
-            lines.add('materials','edge:'+material_key+':'+str(thickness)+':'+str(edge_t.normalize()),tape,edge_m,'м',
+                tape='Кромка ПВХ '+str(match.get('width') or next(iter(widths),'—'))+' × '+str(match.get('thickness',edge_t))+' мм · '+label
+            lines.add('materials','edge:'+material_key+':'+str(thickness)+':'+str(decimal(match.get('thickness',edge_t)).normalize()),tape,edge_m,'м',
                       match.get('price'),record=match,article=match.get('article'))
             edge_key='edgeComplex' if min(width,length)<60 else 'edgeThick' if thickness>22 else 'edgeNormal'
             lines.work(operations,edge_key,edge_m)
+        layers = 2 if laminated else 1
+        if laminated:
+            raw_l,raw_w=length+2*STANDARD_GLUE_ALLOWANCE_MM,width+2*STANDARD_GLUE_ALLOWANCE_MM
+            lines.work(operations,'glue18x18',raw_l*raw_w/1000000,unit='м²')
+            lines.work(operations,'cut36',(length+width)/1000,'Чистовой рез склейки 36 мм')
         linear=board.get('price_unit')=='m' or board.get('family') in {'countertop','wall_panel'} and board.get('price') is None
-        qty=raw_l/1000 if linear else raw_l*raw_w/1000000
-        lines.add('materials','sheet:'+material_key+':'+str(thickness),label,qty,
+        qty=layers*(raw_l/1000 if linear else raw_l*raw_w/1000000)
+        lines.add('materials','sheet:'+material_key+':'+str(stock),label,qty,
                   'м' if linear else 'м²',board.get('price'),record=board,article=board.get('bazis',{}).get('article'))
         owners[item['item_id']]=item
-        batches[(material_key,thickness)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
-                                                     qty=1,grain='length',rotation=False))
+        batches[(material_key,stock)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
+                                                 qty=layers,grain='length',rotation=False))
         lines.work(operations,'pack',length*width/1000000,unit='м²')
         for cut in item.get('estimate_cuts',()):
             qty=None if cut['mm'] is None else decimal(cut['mm'])/1000

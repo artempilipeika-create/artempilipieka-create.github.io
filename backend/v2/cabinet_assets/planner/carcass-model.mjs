@@ -8,7 +8,7 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts} from './wardrobe-drawers.mjs';
-import {sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,drawerSupportKey} from './wardrobe-layout.mjs';
+import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,drawerSupportKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
@@ -52,6 +52,9 @@ export function carcassSpec(input={}){
   if(recipe.id==='sink')s.edgePolicy='all';
   if(![.4,.8,1,2,3].includes(s.edgeThickness)||!['front','all','none'].includes(s.edgePolicy))throw Error('Проверьте схему и толщину ПВХ.');
   if(typeof s.back!=='boolean')throw Error('Выберите вариант задней стенки.');
+  if(s.gluedPanels!=null&&(!Array.isArray(s.gluedPanels)||s.gluedPanels.some(key=>!GLUE_PARTS.includes(key))||
+     new Set(s.gluedPanels).size!==s.gluedPanels.length||s.gluedPanels.length&&(!((s.desk||s.dresser)&&s.thickness===18)||
+     s.desk==='straight'&&s.gluedPanels.includes('bottom'))))throw Error('Проверьте детали для склейки ЛДСП 18 + 18 мм.');
   if(s.backThickness!=null&&(!s.back||![16,18].includes(s.backThickness)||!['shelves','divided'].includes(s.recipe)))throw Error('Проверьте толщину вкладной задней стенки.');
   if(s.backThickness>=16&&s.thickness<16)throw Error('Для крепления вкладной стенки нужны боковины, дно и крыша толщиной от 16 мм.');
   if(s.sectionShelves!=null&&(!Array.isArray(s.sectionShelves)||s.sectionShelves.length!==s.sections||s.sectionShelves.some(n=>!Number.isInteger(n)||n<0||n>10)||Math.max(...s.sectionShelves)!==s.shelves||!s.kitchenModel&&!['shelves','divided'].includes(s.recipe)))throw Error('Проверьте количество полок в каждой секции.');
@@ -66,15 +69,18 @@ import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,
 export function buildCarcass(input={},options={}){
   const s=carcassSpec(input),{width:W,height:H,depth:D,thickness:t}=s;
   validateWorkshop(s);
-  const rear=s.backThickness??0,noBottom=s.bottom==='none',braceY=s.desk?H-t-100:(s.braceOffset??0);
+  const topThickness=panelThickness(s,'top'),bottomThickness=panelThickness(s,'bottom');
+  const leftThickness=panelThickness(s,'left'),rightThickness=panelThickness(s,'right');
+  const insideWidth=innerWidth(s),insideX=(leftThickness-rightThickness)/2;
+  const rear=s.backThickness??0,noBottom=s.bottom==='none',braceY=s.desk?H-topThickness-100:(s.braceOffset??0);
   if(noBottom&&(!Number.isInteger(braceY)||braceY<0||braceY+100>H-t))throw Error('Проверьте высоту заднего ребра.');
   checkBackMount(s);
   const mount=s.backMount,trim=s.kitchenModel==='tall-fridge'?50:backTrim(mount);
   const innerRear=rearClearance(s)+(noBottom&&s.sections>1?t:0),shelfCentre=(innerRear-s.shelfSetback)/2;
   const prefix=options.idPrefix||crypto.randomUUID(),parts=[];
   const plinth=plinthPanel(s),legHeight=s.feet?.article==='118779'?0:footHeight(s);
-  const sideY=s.bottom==='overlay'?t:0,sideH=H-sideY-(s.top==='overlay'?t:0);
-  const bottomTop=t,topBottom=['inset','overlay','rails'].includes(s.top)?H-t:H-80;
+  const sideY=s.bottom==='overlay'?bottomThickness:0,sideH=H-sideY-(s.top==='overlay'?topThickness:0);
+  const bottomTop=noBottom?t:bottomThickness,topBottom=['inset','overlay','rails'].includes(s.top)?H-topThickness:H-80;
   let shelfRuns=[];
   const installedLevels=new Map();
   const widths=sectionWidths(s);
@@ -123,6 +129,7 @@ export function buildCarcass(input={},options={}){
     const sinkBoard=s.recipe==='sink'&&T>=10&&(!shelf||shelf.startsWith('board/'));
     const requiredEdges=framed?'0000':axis==='front'||key==='plinth'||sinkBoard?'1111':key==='back'?'0000':null;
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B,thickness:T,
+      ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
       x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??code,blank_edge_thickness_mm:key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:axis==='front'?2:s.edgeThickness,
       ...(framed?{blank_front_frame:'Z1'}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
@@ -136,22 +143,23 @@ export function buildCarcass(input={},options={}){
   const sideEdges=edge('1'+(s.back&&!rear?'0':'1')+(s.bottom==='overlay'?'0':'1')+(s.top==='overlay'?'0':'1'));
   function addSide(key){
     const cutback=backSideTrim(mount,key);
-    const left=key==='left';
-    return add(key,left?'Боковина левая':'Боковина правая','side',sideH+(floorSide(s,key)?legHeight:0),D-cutback,t,
-      (left?-1:1)*(W-t)/2,sideY,cutback/2,sideEdges);
+    const left=key==='left',T=panelThickness(s,key);
+    return add(key,left?'Боковина левая':'Боковина правая','side',sideH+(floorSide(s,key)?legHeight:0),D-cutback,T,
+      (left?-1:1)*(W-T)/2,sideY,cutback/2,sideEdges);
   }
   const left=addSide('left'),right=addSide('right');
   const binding=(a,b,gap=0,z=0)=>({left_id:a.item_id,right_id:b.item_id,gap_left_mm:gap,gap_right_mm:gap,depth_offset_mm:z});
   const capBinding=binding(left,right,0,trim/2-left.z);
-  if(noBottom)add('rear-brace','Заднее ребро жёсткости','back',W-2*t,100,t,0,braceY,(-D+t)/2+rearClearance(s),'1100');
+  if(noBottom)add('rear-brace','Заднее ребро жёсткости','back',insideWidth,100,t,insideX,braceY,(-D+t)/2+rearClearance(s),'1100');
   else {
     const recess=ovenBottomRecess(s),z=(trim-recess)/2;
-    add('bottom','Дно','horizontal',s.bottom==='overlay'?W:W-2*t,D-trim-recess,t,0,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
+    add('bottom','Дно','horizontal',s.bottom==='overlay'?W:insideWidth,D-trim-recess,bottomThickness,s.bottom==='overlay'?0:insideX,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
       s.bottom==='inset'?binding(left,right,0,z-left.z):null);
   }
   const topOverhang=s.desk?s.deskOverhang:s.dresser?.topOverhang;
   const topExtension=topOverhang!=null?frontProjection(s)+topOverhang:0;
-  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:W-2*t,D-trim+topExtension,t,0,H-t,(trim+topExtension)/2,
+  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:insideWidth,D-trim+topExtension,
+    topThickness,s.top==='overlay'?0:insideX,topBottom,(trim+topExtension)/2,
     edge(s.top==='overlay'?'1111':'1000'),s.top==='inset'?capBinding:null);
   if(s.top==='rails'&&s.kitchenModel!=='base-oven'){
     const frontInset=s.front?.topProfile?27:0,clearDepth=D-trim-frontInset;
@@ -167,12 +175,14 @@ export function buildCarcass(input={},options={}){
   if(s.kitchenModel==='base-dishwasher')parts.splice(0,parts.findIndex(p=>p.key==='dishwasher-face'));
   const installedDividers=new Set(leaves.map(d=>d.hostKey).filter(k=>k?.startsWith('divider-')));
   if(widths.some(w=>w-2*s.shelfGap<100))throw Error('Секции слишком узкие. Измените положение стойки, ширину шкафа или количество секций.');
-  const supports=[left];let x=-W/2+t;
+  const supports=[left];let x=-W/2+leftThickness;
   for(let i=0;i<s.sections-1;i++){
     const dividerSetback=installedDividers.has('divider-'+i)?0:(s.dividerSetback??0);
-    x+=widths[i];supports.push(add('divider-'+i,'Перегородка '+(i+1),'side',H-(noBottom?1:2)*t,D-innerRear-dividerSetback,t,x+t/2,noBottom?0:t,(innerRear-dividerSetback)/2,edge()));x+=t;
+    const dividerY=noBottom?0:bottomTop;
+    x+=widths[i];supports.push(add('divider-'+i,'Перегородка '+(i+1),'side',H-topThickness-dividerY,D-innerRear-dividerSetback,t,x+t/2,dividerY,(innerRear-dividerSetback)/2,edge()));x+=t;
   }
   supports.push(right);
+  const openingX=(a,b)=>(a.x+a.width/2+b.x-b.width/2)/2;
 
   if(!options.legacyGolaShelves)shelfRuns=runs;
   const counts=s.sectionShelves??Array(s.sections).fill(s.shelves);
@@ -189,8 +199,8 @@ export function buildCarcass(input={},options={}){
   });
   for(let section=0;section<s.sections;section++){
     if(!localBaseShelf(s,section))continue;
-    const a=supports[section],b=supports[section+1],y=openingBase(s,section)-t;
-    add('shelf-base-'+section,'Закреплённая полка под шуфлядами · секция '+(section+1),'horizontal',widths[section],D-innerRear-s.shelfSetback,t,(a.x+b.x)/2,y,shelfCentre,edge(),binding(a,b,0,shelfCentre-a.z),'board/'+(s.drawerFixing??'cam_dowel'));
+    const a=supports[section],b=supports[section+1],T=panelThickness(s,'shelf-base-'+section),y=openingBase(s,section)-T;
+    add('shelf-base-'+section,'Закреплённая полка под шуфлядами · секция '+(section+1),'horizontal',widths[section],D-innerRear-s.shelfSetback,T,openingX(a,b),y,shelfCentre,edge(),binding(a,b,0,shelfCentre-a.z),'board/'+(s.drawerFixing??'cam_dowel'));
   }
   for(let section=0;section<s.sections;section++)for(let i=0;i<counts[section];i++){
     const y=shelfYs[section][i];
@@ -203,7 +213,7 @@ export function buildCarcass(input={},options={}){
     if(scheme && D-innerRear-s.shelfSetback < (scheme==='cam_dowel'?minimumDividerCamDepth(s):s.kitchenModel==='base-swing'&&D<200?112:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
     const label=kind==='glass'?'Стекло '+thickness+' мм · полка ':'Полка ';
     add('shelf-'+section+'-'+i,label+(i+1)+(s.sections>1?' · секция '+(section+1):''),'horizontal',
-      widths[section]-2*gap,D-innerRear-setback,thickness,(a.x+b.x)/2,y,centre,kind==='glass'?'0000':edge(),binding(a,b,gap,centre-a.z),value===defaultShelf?null:value);
+      widths[section]-2*gap,D-innerRear-setback,thickness,openingX(a,b),y,centre,kind==='glass'?'0000':edge(),binding(a,b,gap,centre-a.z),value===defaultShelf?null:value);
   }
   function checkOpenings(rooms){
     if(rooms.some(r=>r.top-r.bottom<60))throw Error('Над полкой с Gola не хватает места. Увеличьте высоту ниши до 60 мм.');

@@ -181,7 +181,7 @@ function body(ui){
  if(f.dresser.installation==='wall')ui.number('elevation','От пола до низа корпуса, мм',0,5000);
  routes(ui);
  const shell=group(ui.form,'Конструкция корпуса');
- options(ui,shell,'Толщина корпуса, мм',[[16,'16 мм'],[18,'18 мм']],f.thickness,v=>{
+ options(ui,shell,'Толщина корпуса, мм',f.gluedPanels?.length?[[18,'18 мм']]:[[16,'16 мм'],[18,'18 мм']],f.thickness,v=>{
    f.thickness=Number(v);
    ui.serial.body++;ui.materials.body=null;ui.materialChanged.body=true;
  });
@@ -193,6 +193,7 @@ function body(ui){
  options(ui,shell,'Задняя стенка',[['overlay','Накладная ХДФ'],['sides','В пазах боковин'],['perimeter','В пазу по кругу'],['rabbet','В четверти']],
    f.backMount?(f.backMount.kind==='groove'?back:'rabbet'):'overlay',v=>{if(v==='overlay')delete f.backMount;else f.backMount=defaultBackMount(v==='rabbet'?'both':v);});
  if(f.backMount)backMountControls(ui);
+ ui.gluePanelControls(shell);
  const mounting=el('details');mounting.append(el('summary','Крепёж крышки, корпуса и стоек'));
  ui.jointQuestionnaire(mounting);ui.form.append(mounting);
  if(f.dresser.installation==='floor'){ui.footControls();if(plinthPanel(f))ui.plinthControls();}

@@ -1,5 +1,6 @@
 """Use the cabinet APIs, real export workers and a local Telegram substitute."""
 import json
+from decimal import Decimal
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 
@@ -9,7 +10,40 @@ from backend.v2.constructor_telegram import Destination
 from backend.v2.db import transaction
 from backend.v2.security import grant
 from tests.stage03.test_api import admin_user, api, login, post, publish, settings, PASSWORD
+from tests.stage03.support import master
 from tests.test_wardrobe_estimate import panel
+
+
+def test_project_cut_routes_lamination_to_two_18_mm_blanks_and_wide_edge(api, settings, admin_user):
+    from backend.v2.calculation_engine import calculate
+    from backend.v2.calculation_math import plain
+    from backend.v2.calculation_service import calculation_inputs
+    from backend.v2.project_cut_details import build
+
+    _, release = publish(api, master([
+        ['621 PO','ЛДСП 621 PO','кв.м','999',2800,2070,18,'PO','','M1','false',''],
+        ['E-22','Кромка 22','м',0,0,22,1,'621 PO','','M2','false',''],
+        ['E-42','Кромка 42','м',0,0,42,1.8,'621 PO','','M2','false',''],
+    ]))
+    board = api.get('/api/v2/catalogue/materials',params={'release':release}).json()['items'][0]
+    for edge in api.get('/api/v2/catalogue/edges',params={'release':release}).json()['items']:
+        post(api,'/catalogue/edge-mappings',{'variant_id':board['variant_id'],'edge_id':edge['edge_id'],
+             'source':'Fixture','reason':'Confirmed match for the fixture'},status=201)
+    solid = dict(panel(), body_variant_id=board['variant_id'], blank_edge_code='1000', blank_edge_thickness_mm=1)
+    glued = dict(solid, item_id='glued', height=36, blank_thickness_mm=36, blank_lamination='glued_18_18')
+    project = post(api,'/3d-projects',{'name':'Контроль склейки','scene':{'items':[solid,glued]}},status=201)
+    post(api,f"/3d-projects/{project['project_id']}/production/preview",{'version':1,'route':'cut'})
+    with transaction(settings) as conn:
+        details,warnings = build(conn,project,release)
+        context = {'order_id':None, 'owner_user_id':admin_user['user_id']}
+        inputs = calculation_inputs(conn,context,{'commercial_cut':True,'details':details},release)
+    assert not warnings
+    assert [row['route'] for row in details]==['solid','glued_18_18']
+    assert [row['edges']['L1']['edge']['article'] for row in details]==['E-22','E-42']
+    result = calculate(plain(inputs))
+    recipe, = result['manufacturing_recipes']
+    assert recipe['same_material'] and recipe['front_qty']==recipe['backing_qty']==1 and recipe['child_qty']==2
+    assert tuple(Decimal(recipe[field]) for field in ('finished_thickness','blank_length','blank_width'))==(36,620,420)
 
 
 def test_saved_project_production_routes_and_independent_excel(api, settings, admin_user):

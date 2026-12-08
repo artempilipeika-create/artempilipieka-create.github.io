@@ -97,6 +97,8 @@ def register(api, settings, own):
                 if release is None:
                     error(409,'CATALOGUE_NOT_PUBLISHED')
                 return project_cut_details.build(conn,project,release)
+            if any(item.get('blank_lamination') for item in project['scene']['items']):
+                error(422,'Для деталей со склейкой 18 + 18 мм выберите вариант «Раскрой».')
             return None,[]
         except ValueError as exc:
             error(422,str(exc))

@@ -105,6 +105,7 @@ const MFEntry=(()=>{
  // The visible default uses the narrowest fitting width, then thickness nearest 1 mm.
  // Other sizes remain selectable; AUTO never changes a manually assigned side.
  function edgeDefault(material,edges){return edgeCandidates(material,edges)[0]?.edge_id||null;}
+ function finishedEdgeMaterial(material,route){return material&&route==='glued_18_18'?{...material,thickness:36}:material;}
  function autoEdge(previous,edgeId,allowColour=false){
   if(previous?.selection_mode==='manual'||previous?.edge_id&&previous.selection_mode!=='auto')return previous;
   return {edge_id:edgeId||null,supply_source:'company',selection_mode:'auto',unresolved:!edgeId&&!allowColour};
@@ -126,6 +127,7 @@ const MFEntry=(()=>{
   return {glue:/склейк/.test(text),thick36:/(?:тол(?:щина)?\s*[:=-]?\s*36|36\s*мм)/i.test(text),copy:/\(\s*копия\s*\)|\bкопия\b/i.test(text),ready:/гот\.?\s*дет|готов(?:ая|ой)?\s*дет/i.test(text)};
  }
  function glueHint(values={}){const f=glueFlags(values);return f.glue||f.thick36;}
+ function gluedFinishedSizes(comments){return String(comments||'').split(/\r?\n/).includes('Склейка 18+18 · готовые размеры 36 мм');}
  function sameGeometry(a,b){return num(a.length)===num(b.length)&&num(a.width)===num(b.width)&&num(a.qty)===num(b.qty);}
  function glueBackingFromRow(r,materials=[]){
   if(!r)return null;
@@ -213,5 +215,5 @@ const MFEntry=(()=>{
   });
   return {parts,workshop:columns.length>=8&&columns.every((field,i)=>field===workshopColumns[i])};
  }
- return {fields,key,num,guess,columns,headers,detect,boardText,compatible,materialMatches,exactMaterial,legacyEdgeCandidates,edgeCandidates,edgeDefault,autoEdge,applyGroupEdgeSelection,glueFlags,glueHint,recognizeGlueRows,previewGroups,pastedCutRows};
+ return {fields,key,num,guess,columns,headers,detect,boardText,compatible,materialMatches,exactMaterial,legacyEdgeCandidates,edgeCandidates,edgeDefault,finishedEdgeMaterial,autoEdge,applyGroupEdgeSelection,glueFlags,glueHint,gluedFinishedSizes,recognizeGlueRows,previewGroups,pastedCutRows};
 })();
