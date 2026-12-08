@@ -13,6 +13,8 @@ from fastapi import HTTPException
 from .db import transaction
 
 COOKIE = 'mf_v2_session'
+CLIENT_SESSION_IDLE = timedelta(minutes=15)
+CLIENT_ACTIVITY_INTERVAL = timedelta(minutes=1)
 CLIENT_PERMISSIONS = ('orders.read','orders.draft.write','orders.submit','orders.revision.create',
                       'orders.approve','files.source.read','files.preliminary_pdf.read','customers.pii.read',
                       'orders.prices.read','catalogue.read','templates.own.manage','calculations.create','documents.generate','calculations.read')
@@ -115,6 +117,15 @@ def identity(conn, request):
     if not row['roles'] or 'service_agent' in row['roles']:
         # No browser credential can become an Agent identity. Leased job transport is out of scope.
         error(403,'PERMISSION_DENIED')
+    if row['roles'] == {'client'}:
+        active = conn.execute('''SELECT 1 FROM mf_sessions s
+            WHERE s.session_id=%s AND s.revoked_at IS NULL AND s.expires_at>statement_timestamp()
+            AND s.last_seen_at>statement_timestamp()-%s AND NOT EXISTS (
+                SELECT 1 FROM mf_sessions newer WHERE newer.user_id=s.user_id
+                AND (newer.created_at,newer.session_id)>(s.created_at,s.session_id)
+            )''',(row['session_id'],CLIENT_SESSION_IDLE)).fetchone()
+        if not active:
+            error(401,'AUTH_REQUIRED')
     return row
 
 
@@ -123,10 +134,31 @@ def verified(user):
         error(403,'EMAIL_NOT_VERIFIED')
 
 
+def refresh_client_session(conn, user):
+    if user['roles'] == {'client'}:
+        conn.execute('''UPDATE mf_sessions SET last_seen_at=statement_timestamp()
+            WHERE session_id=%s AND revoked_at IS NULL AND expires_at>statement_timestamp()
+            AND last_seen_at>statement_timestamp()-%s AND last_seen_at<=statement_timestamp()-%s''',
+            (user['session_id'],CLIENT_SESSION_IDLE,CLIENT_ACTIVITY_INTERVAL))
+
+
+def admit_client_session(conn, user_id, old_token_hash):
+    # Login locks the user row before this check, including concurrent attempts from other devices.
+    current = conn.execute('''SELECT token_hash, revoked_at IS NULL AND expires_at>statement_timestamp()
+            AND last_seen_at>statement_timestamp()-%s AS active
+        FROM mf_sessions WHERE user_id=%s
+        ORDER BY created_at DESC,session_id DESC LIMIT 1 FOR UPDATE''',(CLIENT_SESSION_IDLE,user_id)).fetchone()
+    if current and current['active'] and current['token_hash'] != old_token_hash:
+        error(409,'ACCOUNT_IN_USE')
+    conn.execute('UPDATE mf_sessions SET revoked_at=statement_timestamp() WHERE user_id=%s AND revoked_at IS NULL',
+                 (user_id,))
+
+
 def new_session(conn, policy, user_id, response):
     token = secrets.token_urlsafe(32)
-    conn.execute('''INSERT INTO mf_sessions(session_id,user_id,token_hash,expires_at)
-        VALUES (%s,%s,%s,now()+%s)''',(uuid4(),user_id,digest(token),timedelta(days=policy.session_days)))
+    conn.execute('''INSERT INTO mf_sessions(session_id,user_id,token_hash,created_at,last_seen_at,expires_at)
+        VALUES (%s,%s,%s,statement_timestamp(),statement_timestamp(),statement_timestamp()+%s)''',
+        (uuid4(),user_id,digest(token),timedelta(days=policy.session_days)))
     response.set_cookie(COOKIE,token,httponly=True,secure=True,samesite='lax',path='/',
                         max_age=policy.session_days*86400)
 

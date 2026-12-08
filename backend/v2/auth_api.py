@@ -4,8 +4,8 @@ from fastapi import APIRouter, Request, Response
 from psycopg.errors import UniqueViolation
 from .db import transaction
 from .events import record_event
-from .security import (COOKIE, CLIENT_PERMISSIONS, digest, error, grant, identity, network_bucket,
-                       new_session, password_hash, password_valid, throttle_auth)
+from .security import (COOKIE, CLIENT_PERMISSIONS, admit_client_session, digest, error, grant, identity, network_bucket,
+                       new_session, password_hash, password_valid, refresh_client_session, throttle_auth)
 from .mail import queue_verification, confirm, deliver_verification, provider_name, MailDeliveryError
 
 class StrictModel(BaseModel):
@@ -96,11 +96,14 @@ def router(settings, policy):
                 error(403,'PERMISSION_DENIED')
             if roles == {'client'} and not user['email_verified_at']:
                 error(403,'EMAIL_NOT_VERIFIED')
+            old = request.cookies.get(COOKIE,'')
+            old_hash = digest(old) if old and len(old)<=256 else None
+            if roles == {'client'}:
+                admit_client_session(conn,user['user_id'],old_hash)
             if not encoded.startswith('pbkdf2_sha256$600000$'):
                 conn.execute('UPDATE mf_users SET password_hash=%s WHERE user_id=%s',(password_hash(body.password),user['user_id']))
-            old = request.cookies.get(COOKIE)
-            if old:
-                conn.execute('UPDATE mf_sessions SET revoked_at=now() WHERE token_hash=%s',(digest(old),))
+            if old_hash:
+                conn.execute('UPDATE mf_sessions SET revoked_at=statement_timestamp() WHERE token_hash=%s AND revoked_at IS NULL',(old_hash,))
             new_session(conn,policy,user['user_id'],response)
             return user_dto({**user,'roles':roles})
 
@@ -110,6 +113,7 @@ def router(settings, policy):
         from .constructor_access import can_commercial_cut, can_design, can_export, can_export_assembly, can_export_excel
         with transaction(settings) as conn:
             user = identity(conn,request)
+            refresh_client_session(conn,user)
             result = user_dto(user)
             result['capabilities'] = {'draft_create':allowed(conn,user['user_id'],'orders.draft.write'),
                                       'constructor_edit':can_design(conn,user),

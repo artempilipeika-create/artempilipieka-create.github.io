@@ -16,18 +16,19 @@ from backend.v2.db import transaction
 from tests.stage03.test_api import settings,api,admin_user,publish,post,login,PASSWORD
 from tests.stage04.test_api import configure,item,order
 from tests.stage05.test_api import client_order
+from tests.session_support import release_fixture_session
 
 OUT=Path(os.environ.get('MF_TEST_EVIDENCE_DIR','qa-output/stage07'))
 
 @pytest.fixture
-def page(settings):
+def browser_windows(settings):
     OUT.mkdir(parents=True,exist_ok=True)
     policy=WebPolicy('https://testserver',Fernet.generate_key(),network_auth_per_hour=100000,network_emails_per_hour=100000)
     with TestClient(create_app(settings,policy),base_url=policy.origin) as transport, sync_playwright() as p:
         browser=p.chromium.launch(headless=True,executable_path=os.environ.get('MF_QA_CHROME') or None,
                                   args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        context=browser.new_context(viewport={'width':1440,'height':1000})
         errors=[]
+        pages=[]
         def request(route):
             req=route.request
             if not req.url.startswith(policy.origin+'/'):
@@ -35,15 +36,25 @@ def page(settings):
             transport.cookies.clear()
             response=transport.request(req.method,req.url,headers=req.headers,content=req.post_data_buffer)
             route.fulfill(status=response.status_code,headers=dict(response.headers),body=response.content)
-        context.route('**/*',request)
-        page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
-        yield page
+        def open_window():
+            context=browser.new_context(viewport={'width':1440,'height':1000})
+            context.route('**/*',request)
+            page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+            pages.append(page)
+            return page
+        yield open_window
+        for page in pages:
+            # Release the software WebGL renderer before closing Chromium.
+            page.on('dialog',lambda dialog:dialog.accept())
+            page.evaluate('window.MF_PLANNER?.dispose()')
+            page.context.close()
+        browser.close()
         assert not errors,errors
-        # Release the software WebGL renderer before Chromium's graceful shutdown.
-        # Material/geometry assertions above still run on the live renderer.
-        page.on('dialog',lambda dialog:dialog.accept())
-        page.evaluate('window.MF_PLANNER?.dispose()')
-        context.close();browser.close()
+
+
+@pytest.fixture
+def page(browser_windows):
+    return browser_windows()
 
 def screenshot(page,name):
     page.screenshot(path=str(OUT/(name+'.png')),full_page=True)
@@ -54,10 +65,37 @@ def screenshot(page,name):
         for n in range(0,len(encoded),3000): print('MF_UI_IMAGE '+encoded[n:n+3000],flush=True)
         print('MF_UI_SCREENSHOT_END '+name,flush=True)
 def no_overflow(page):assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
-def login_ui(page,email):
+def login_ui(page,email,setup=None):
+    if setup is not None:
+        release_fixture_session(setup,email)
     page.goto('https://testserver/login');page.get_by_label('Email',exact=True).fill(email)
     page.get_by_label('Пароль',exact=True).fill(PASSWORD);page.get_by_role('button',name='Войти',exact=True).click()
     expect(page.locator('#auth')).to_be_hidden()
+
+
+def test_client_has_one_browser_session(browser_windows,api,settings,admin_user):
+    from tests.test_constructor_orders import create_client
+    _,email=create_client(settings,admin_user['user_id'])
+    first,second=browser_windows(),browser_windows()
+    login_ui(first,email)
+    same_browser=first.context.new_page()
+    same_browser.goto('https://testserver/account')
+    expect(same_browser.locator('#account')).to_be_visible()
+    same_browser.close()
+
+    second.goto('https://testserver/login')
+    second.get_by_label('Email',exact=True).fill(email)
+    second.get_by_label('Пароль',exact=True).fill(PASSWORD)
+    enter=second.get_by_role('button',name='Войти',exact=True)
+    enter.click()
+    expect(second.locator('#message')).to_contain_text('Аккаунт уже открыт на другом компьютере')
+    expect(second.locator('#auth')).to_be_visible()
+    first.reload()
+    expect(first.locator('#account')).to_be_visible()
+    first.get_by_role('button',name='Выйти',exact=True).click()
+    expect(first.locator('#auth')).to_be_visible()
+    enter.click()
+    expect(second.locator('#account')).to_be_visible()
 
 
 def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,monkeypatch):
@@ -93,7 +131,7 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
                                  ['items'][0]['constructor_access_until'])==until
 
     page.context.clear_cookies()
-    login_ui(page,email)
+    login_ui(page,email,api)
     name='Сохранённый 3D-черновик'
     scene={'items':[gola_item()],'room':{'setup_complete':True}}
     project=page.evaluate("""async body=>{
@@ -154,7 +192,7 @@ def test_public_responsive_keyboard(page,width):
 @pytest.mark.parametrize('width',[360,768,1440])
 def test_client_editor_actual_api(page,api,settings,admin_user,width):
     o,r,c,email=client_order(api,settings,admin_user,mode='self_prepared')
-    page.set_viewport_size({'width':width,'height':1000});login_ui(page,email)
+    page.set_viewport_size({'width':width,'height':1000});login_ui(page,email,api)
     page.goto('https://testserver/editor?order='+o['order_id'])
     expect(page.get_by_label('Длина 1',exact=True)).to_have_value('600')
     page.get_by_label('Поиск материала 1',exact=True).fill('621 PE')
@@ -239,7 +277,7 @@ def test_commercial_cut_opens_material_tabs_and_saves_all_details(page,api,setti
     access=api.put('/api/v2/admin/customers/'+user['user_id']+'/access',
                    json={'constructor':False,'commercial_cut':True,'excel_export':False})
     assert access.status_code==200,access.text
-    login_ui(page,email)
+    login_ui(page,email,api)
     page.get_by_role('link',name='Коммерческий распил',exact=True).click()
     tabs=page.locator('#manual-rows').get_by_role('tablist',name='Материалы')
     expect(tabs.get_by_role('tab',name='Материал 1')).to_have_attribute('aria-selected','true')
@@ -307,7 +345,7 @@ def test_commercial_cut_opens_material_tabs_and_saves_all_details(page,api,setti
 def test_excel_mapping_template_and_bad_rows(page,api,settings,admin_user):
     from tests.stage03.support import xlsx
     o,_,_,email=client_order(api,settings,admin_user,mode='self_prepared')
-    login_ui(page,email);page.goto('https://testserver/editor?order='+o['order_id'])
+    login_ui(page,email,api);page.goto('https://testserver/editor?order='+o['order_id'])
     page.get_by_role('button',name='Загрузить Excel',exact=True).click()
     data=xlsx({'Лист1':[['Длина','Ширина','Количество','Артикул','Материал','L1','L2','W1','W2','Текстура','Вращение','Лишний столбец'],[600,400,0,'621 PO','Board','0','0','0','0','none','false','ignore'],['',400,'ошибка','UNKNOWN','Неизвестный','0','0','0','0','none','false','ignore']]})
     file={'name':'synthetic-entry.xlsx','mimeType':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','buffer':data}
@@ -333,7 +371,7 @@ def test_excel_mapping_template_and_bad_rows(page,api,settings,admin_user):
 
 def test_manager_file_only_flow(page,api,settings,admin_user):
     o,_,_,email=client_order(api,settings,admin_user,mode='manager_assisted')
-    login_ui(page,email);page.goto('https://testserver/editor?order='+o['order_id'])
+    login_ui(page,email,api);page.goto('https://testserver/editor?order='+o['order_id'])
     expect(page.get_by_role('button',name='Загрузить Excel',exact=True)).to_have_count(0)
     data=base64.b64decode(Path('tests/stage84/fixtures/plain.xls.b64').read_text())
     page.get_by_label('Прикрепить Excel',exact=True).set_input_files({'name':'manager-source.xls','mimeType':'application/vnd.ms-excel','buffer':data})
@@ -357,7 +395,7 @@ def test_excel_valid_edges_calculation_pdf_and_template_reuse(page,api,settings,
     from io import BytesIO
     from pypdf import PdfReader
     o,_,_,email=client_order(api,settings,admin_user,mode='self_prepared')
-    login_ui(page,email);page.goto('https://testserver/editor?order='+o['order_id'])
+    login_ui(page,email,api);page.goto('https://testserver/editor?order='+o['order_id'])
     page.get_by_role('button',name='Загрузить Excel',exact=True).click()
     data=xlsx({'Детали':[['Название','Материал','Длина','Ширина','Количество','L1','L2','W1','W2','Текстура','Примечание'],['Полка Excel','621 PO',650,350,2,'E-22','0','0','E-22','нет','Из файла']]})
     file={'name':'valid-entry.xlsx','mimeType':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','buffer':data}
@@ -400,7 +438,7 @@ def test_excel_valid_edges_calculation_pdf_and_template_reuse(page,api,settings,
 
 def test_group_auto_preserves_manual_edge_and_none_after_material_change_reload(page,api,settings,admin_user):
     _,_,_,email=client_order(api,settings,admin_user,mode='self_prepared')
-    login_ui(page,email);page.goto('https://testserver/editor')
+    login_ui(page,email,api);page.goto('https://testserver/editor')
     page.get_by_label('Название заказа',exact=True).fill('SYNTHETIC grouped AUTO')
     page.get_by_role('button',name='Заполнить деталировку',exact=True).click()
     picker=page.get_by_label('Материал 1',exact=True)
@@ -441,7 +479,7 @@ def test_legacy_block_excel_group_preview_auto_and_saved_template(page,api,setti
     from tests.stage03.support import xlsx
     o,_,_,email=client_order(api,settings,admin_user,mode='self_prepared')
     page.set_viewport_size({'width':width,'height':1000})
-    login_ui(page,email);page.goto('https://testserver/editor?order='+o['order_id'])
+    login_ui(page,email,api);page.goto('https://testserver/editor?order='+o['order_id'])
     page.get_by_role('button',name='Загрузить Excel',exact=True).click()
     data=xlsx({'Детали':[['SYNTHETIC block layout'],['ДСП 621 PO 18мм',None,None,'Кол-во','в','н','л','п','Текстура','Наименование'],
         [None,600,400,2,1,0,0,1,'нет','Полка блока'],[None,500,300,1,1,0,0,0,'нет','Боковина'],
@@ -492,7 +530,7 @@ def searchable_catalogue_order(api):
 
 def test_v9_pair_restores_auto_edge_for_621_pe_manual_and_excel(page,api,settings,admin_user):
     from tests.stage03.support import xlsx
-    o,email,edges=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,edges=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/editor?order='+o['order_id'])
     search=page.get_by_label('Поиск материала 1',exact=True);search.fill('621 PE')
     page.locator('.material-suggestions button').first.click()
@@ -510,7 +548,7 @@ def test_v9_pair_restores_auto_edge_for_621_pe_manual_and_excel(page,api,setting
 
 
 def test_group_edge_choice_bulk_updates_marked_sides_and_keeps_manual_exception(page,api,settings,admin_user):
-    o,email,edges=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,edges=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/editor?order='+o['order_id'])
     search=page.get_by_label('Поиск материала 1',exact=True);search.fill('дуб синтетический')
     page.locator('.material-suggestions button').click()
@@ -538,7 +576,7 @@ def test_group_edge_choice_bulk_updates_marked_sides_and_keeps_manual_exception(
 
 def test_excel_glue_pair_becomes_one_36mm_detail_with_different_backing(page,api,settings,admin_user):
     from tests.stage03.support import xlsx
-    o,email,_=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,_=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/editor?order='+o['order_id'])
     page.get_by_role('button',name='Загрузить Excel',exact=True).click()
     data=xlsx({'Детали':[['Позиция','Наименование','Артикул','Длина','Ширина','Количество','L1','L2','W1','W2'],
@@ -559,7 +597,7 @@ def test_excel_glue_pair_becomes_one_36mm_detail_with_different_backing(page,api
 
 
 def test_3d_workspace_save_copy_2d_and_transfer_to_order(page,api,settings,admin_user):
-    o,email,_=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,_=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/constructor.html')
     expect(page.locator('body')).to_have_attribute('data-ready','true')
     expect(page.locator('#project-name')).to_be_visible()
@@ -599,7 +637,7 @@ def test_3d_workspace_save_copy_2d_and_transfer_to_order(page,api,settings,admin
 
 
 def test_3d_room_multiple_modules_transfer_one_order(page,api,settings,admin_user):
-    o,email,edges=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,edges=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/constructor.html')
     expect(page.locator('body')).to_have_attribute('data-ready','true')
     panel(page,'left','catalog')
@@ -675,7 +713,7 @@ def test_3d_room_multiple_modules_transfer_one_order(page,api,settings,admin_use
 
 
 def test_3d_kitchen_templates_use_fixed_overlay_facade_gap(page,api,settings,admin_user):
-    o,email,_=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,_=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/constructor.html')
     expect(page.locator('body')).to_have_attribute('data-ready','true')
     expect(page.locator('[data-template="base.two_door"]')).to_have_count(0)
@@ -699,7 +737,7 @@ def test_3d_kitchen_templates_use_fixed_overlay_facade_gap(page,api,settings,adm
 
 
 def test_3d_share_link_opens_read_only_viewer(page,api,settings,admin_user):
-    o,email,_=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,_=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/constructor.html');expect(page.locator('body')).to_have_attribute('data-ready','true')
     page.locator('#project-name').fill('Проект для клиента')
     page.get_by_role('button',name='Сохранить',exact=True).click();expect(page.locator('#status')).to_contain_text('сохранён')
@@ -729,7 +767,7 @@ def fill_own_material(page):
 @pytest.mark.parametrize('width',[360,1440])
 def test_visible_autocomplete_auto_edges_and_own_material_save_reload(page,api,settings,admin_user,width):
     o,email,edges=searchable_catalogue_order(api)
-    page.set_viewport_size({'width':width,'height':1000});login_ui(page,email)
+    page.set_viewport_size({'width':width,'height':1000});login_ui(page,email,api)
     page.goto('https://testserver/editor?order='+o['order_id'])
     search=page.get_by_label('Поиск материала 1',exact=True);search.fill('дуб синтетический')
     expect(page.locator('.material-suggestions button')).to_have_count(1)
@@ -775,7 +813,7 @@ def test_visible_autocomplete_auto_edges_and_own_material_save_reload(page,api,s
 
 def test_excel_auto_edge_and_create_own_material_before_import(page,api,settings,admin_user):
     from tests.stage03.support import xlsx
-    o,email,edges=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,edges=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/editor?order='+o['order_id'])
     page.get_by_role('button',name='Загрузить Excel',exact=True).click()
     data=xlsx({'Детали':[['Наименование','Артикул','Длина','Ширина','Количество','L1','L2','W1','W2'],
@@ -806,7 +844,7 @@ def test_excel_auto_edge_and_create_own_material_before_import(page,api,settings
     ('[data-bazis="bazis.460987c9a8e8"]','base_cabinet',150,720),
 ])
 def test_studio_real_database_roundtrip_preserves_template_and_dimensions(page,api,settings,admin_user,selector,module_type,width,height):
-    o,email,_=searchable_catalogue_order(api);login_ui(page,email)
+    o,email,_=searchable_catalogue_order(api);login_ui(page,email,api)
     page.goto('https://testserver/constructor.html')
     expect(page.locator('body')).to_have_attribute('data-ready','true')
     panel(page,'left','catalog')

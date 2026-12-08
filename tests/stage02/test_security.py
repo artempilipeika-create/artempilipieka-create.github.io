@@ -70,10 +70,8 @@ def verify(api,settings,policy,uid):
 
 
 def login(api,email):
-    # Simulate an independent browser; keep retained old cookies valid for revocation tests.
-    api.cookies.clear()
-    r=api.post('/api/v2/auth/login',json={'email':email,'password':PASSWORD})
-    assert r.status_code==200,r.text
+    from tests.session_support import fixture_login
+    fixture_login(api,email,PASSWORD)
 
 
 @pytest.fixture

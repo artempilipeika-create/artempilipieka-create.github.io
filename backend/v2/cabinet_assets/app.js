@@ -26,6 +26,11 @@ async function start(){
  await workspaceStart();
  if(location.hash==='#estimate-settings'&&pricing)await estimateSettings();
 }
+function keepClientSession(){
+ if(currentUser?.roles.includes('client')&&!document.hidden)api('/auth/me').catch(()=>{});
+}
+window.setInterval(keepClientSession,60000);
+document.addEventListener('visibilitychange',keepClientSession);
 function showVerificationPending(email){
  pendingVerificationEmail=email;$('registration-pending').hidden=false;
  $('registration-pending-text').textContent='Мы отправили письмо на '+email+'. Перейдите по ссылке из письма, затем войдите в кабинет.';
@@ -43,6 +48,9 @@ async function login(register=registrationMode){
   await api('/auth/login','POST',{email,password});
   $('login').reset();$('registration-pending').hidden=true;pendingVerificationEmail='';await start();
  }catch(e){
+  if(e.code==='ACCOUNT_IN_USE'){
+   e.message='Аккаунт уже открыт на другом компьютере или в другом браузере. Выйдите из него там и попробуйте снова.';
+  }
   if(e.code==='EMAIL_NOT_VERIFIED')showVerificationPending(email);
   if(register&&e.code==='EMAIL_DELIVERY_FAILED'){
    registrationMode=false;authMode();$('password').value='';$('email').value=email;showVerificationPending(email);

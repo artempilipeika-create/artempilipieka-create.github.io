@@ -17,6 +17,7 @@ from backend.v2.security import WebPolicy,password_hash,grant
 from backend.v2.backup import backup,restore
 from backend.v2.files import read_verified
 from backend.v2.storage import VolumeStore
+from tests.session_support import fixture_login
 from .support import master,parts,part,template
 
 PASSWORD='Synthetic-Stage03-Test-Only-!'
@@ -49,7 +50,7 @@ def admin_user(api,settings):
     login(api,email);return {'user_id':str(uid),'email':email}
 
 def login(api,email):
-    api.cookies.clear();r=api.post('/api/v2/auth/login',json={'email':email,'password':PASSWORD});assert r.status_code==200,r.text
+    fixture_login(api,email,PASSWORD)
 
 def payload(data,filename='synthetic.xlsx',**extra):
     return {'filename':filename,'content_base64':base64.b64encode(data).decode(),**extra}
