@@ -16,7 +16,7 @@ import {WardrobePreview} from './wardrobe-preview.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {rodControls,selectRod,wireRodDrag} from './wardrobe-rods-ui.mjs';
 import {activeCell,cellControls,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';
-import {startWardrobeControls,wardrobeFillingCards} from './wardrobe-ready-ui.mjs?v=20261209-inline-cards';
+import {startWardrobeControls} from './wardrobe-ready-ui.mjs?v=20261209-wardrobe-catalog-entry';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
 import {fittingCatalogue} from './wardrobe-fittings.mjs';
 import {sectionPresetControls} from './wardrobe-section-presets.mjs';
@@ -513,7 +513,6 @@ export class AssistantUI{
    sectionChoices(this,division);if(this.fields.sections>1)this.sectionPositions(division);
    this.form.append(division);
   }else if(this.step===2){
-   wardrobeFillingCards(this,this.form);
    this.sectionTabs();
    const i=this.activeSection,count=this.fields.sectionShelves[i];
    this.nicheIndex=Math.min(this.nicheIndex??0,count);

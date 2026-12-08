@@ -62,9 +62,17 @@ def verify_inline_cards(page, projects, project_id):
         const app=MF_PLANNER;app.adapter.select(id+':left');app.assistant.open('update');
     }""", target)
     wardrobe_dialog.get_by_role('button', name='3. Наполнение', exact=True).click()
-    fillings = wardrobe_dialog.locator('[data-wardrobe-filling]')
-    pictures(fillings)
-    wardrobe_dialog.locator('[data-wardrobe-filling=couple]').click()
+    expect(wardrobe_dialog.locator('[data-wardrobe-filling], .ready-entry')).to_have_count(0)
+    wardrobe_dialog.get_by_role('button', name='1. Корпус', exact=True).click()
+    wardrobe_dialog.get_by_role('button', name='Выбрать готовое наполнение', exact=True).click()
+    fillings = wardrobe_dialog.locator('.ready-entry [data-ready-pick]')
+    expect(fillings).to_have_count(4)
+    assert fillings.locator('img').evaluate_all("""async images => {
+        for(const img of images)img.loading='eager';
+        await Promise.all(images.map(img=>img.decode()));
+        return images.every(img=>img.src.includes('/wardrobe-layout-images/') && img.naturalWidth>0);
+    }""")
+    fillings.filter(has_text='Шкаф для двоих').click()
     expect(wardrobe_dialog).to_be_hidden()
     after = scene(page)
     item = group(after, target)[0]

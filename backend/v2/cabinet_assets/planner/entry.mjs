@@ -38,7 +38,7 @@ import {BlanksUI} from './blanks-ui.mjs';
 import {CabinetControls} from './cabinet-controls.mjs';
 import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261209-inline-cards';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs';
-import {AssistantUI} from './assistant-ui.mjs?v=20261209-inline-cards';
+import {AssistantUI} from './assistant-ui.mjs?v=20261209-wardrobe-catalog-entry';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs';
 
 class PlannerApplication {

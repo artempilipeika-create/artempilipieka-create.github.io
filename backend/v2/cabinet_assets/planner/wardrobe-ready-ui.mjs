@@ -19,28 +19,24 @@ function card(id,title,description,whole,choose){
  const art=el('span');art.className='ready-card-art';art.append(imageFor(id,whole));b.append(art,el('strong',title));
  if(description)b.append(el('small',description));return b;
 }
-export function wardrobeFillingCards(ui,parent){
- const cards=el('div');cards.className='ready-cards wardrobe-filling-cards';cards.setAttribute('role','group');cards.setAttribute('aria-label','Наполнение шкафа по фотографии');
- const feedback=el('p');feedback.className='ready-result';feedback.setAttribute('role','status');
- for(const [id,layout] of Object.entries(readyWardrobes)){
-  const pick=card(id,layout.name,layout.description,true,()=>{
-   feedback.textContent='';
-   try{
-    const request={id},plan=planReadyLayout(ui.fields,request);
-    if(ui.mode.value==='update'&&ui.current)ui.applyWardrobeFilling(plan.fields,layoutSourceKeys(ui.sourceKeys,plan.targets,plan.fields.sections),layout.name,plan.notes);
-    else accept(ui,plan,request);
-   }catch(error){feedback.textContent=error.message;}
-  });
-  const image=pick.querySelector('img');image.src=new URL('./layout-card-images/'+id+'.webp',import.meta.url);
-  pick.removeAttribute('aria-pressed');pick.dataset.wardrobeFilling=id;cards.append(pick);
- }
- parent.append(cards,feedback);
+function applyCatalogueLayout(ui,id,feedback){
+ feedback.textContent='';
+ try{
+  const request={id},plan=planReadyLayout(ui.fields,request);
+  if(ui.mode.value==='update'&&ui.current){
+   const keys=layoutSourceKeys(ui.sourceKeys,plan.targets,plan.fields.sections);
+   ui.applyWardrobeFilling(plan.fields,keys,readyWardrobes[id].name,plan.notes);
+  }else{
+   accept(ui,plan,request);
+   if(plan.notes.length)ui.output.textContent+=' '+plan.notes.join(' ');
+  }
+ }catch(error){feedback.textContent=error.message;}
 }
 function accept(ui,plan,request){
  ui.fields=plan.fields;ui.sourceKeys=layoutSourceKeys(ui.sourceKeys,plan.targets,ui.fields.sections);
  const first=request.section??0;ui.activeSection=first;ui.nicheIndex=0;ui.column=0;ui.gapIndex=0;ui.rodId=null;ui.rodDraft=null;
  ui.shelfDrafts={};ui.shelfScopes={};ui.step=2;ui.view='sections';
- ui.interior=['daily','deep'].includes(plan.kinds[0])?'drawer':'cell';ui.wardrobeRoute=null;ui.readyPick=null;
+ ui.interior=['daily','deep'].includes(plan.kinds[0])?'drawer':'cell';ui.wardrobeRoute=null;ui.readyPick=null;ui.refreshReady=null;
  ui.railSnapshot=null;ui.railUpdates?.clear();ui.changed(true);
  const title=request.section==null?(request.name??readyWardrobes[request.id].name):readySections[request.id];
  ui.output.textContent='Применено наполнение «'+title+'». Каждый элемент можно изменить в секции.';
@@ -109,16 +105,22 @@ export function startWardrobeControls(ui,parent){
    ui.form.querySelector('[data-wardrobe-route="'+mode+'"]')?.focus({preventScroll:true});});
   pick.dataset.wardrobeRoute=mode;pick.setAttribute('aria-pressed',String(mode===route));controls.append(pick);
  }
- if(route!=='quiz'&&route!=='catalog')return;
- const result=el('div');result.className='ready-result';result.setAttribute('aria-live','polite');
- const choose=req=>{ui.readyPick=req;for(const c of box.querySelectorAll('[data-ready-pick]'))c.setAttribute('aria-pressed',String(c.dataset.readyPick===req?.id));if(req)preview(ui,result,req);else result.replaceChildren();};
- if(route==='quiz')quiz(ui,box,choose);
- else{
-  const cards=el('div');cards.className='ready-cards';box.append(cards);
+ ui.refreshReady=null;
+ if(route==='catalog'){
+  const cards=el('div');cards.className='ready-cards';
+  const feedback=el('p');feedback.className='ready-result';feedback.setAttribute('role','status');
   for(const [id,data] of Object.entries(readyWardrobes)){
-   const choice=card(id,data.name,data.description,true,()=>choose({id}));choice.setAttribute('aria-pressed',String(id===ui.readyPick?.id));cards.append(choice);
+   const choice=card(id,data.name,data.description,true,()=>applyCatalogueLayout(ui,id,feedback));
+   choice.removeAttribute('aria-pressed');cards.append(choice);
   }
+  box.append(cards,feedback);return;
  }
+ if(route!=='quiz')return;
+ const result=el('div');result.className='ready-result';result.setAttribute('aria-live','polite');
+ quiz(ui,box,req=>{
+  ui.readyPick=req;
+  if(req)preview(ui,result,req);else result.replaceChildren();
+ });
  box.append(result);ui.refreshReady=()=>{if(ui.readyPick)preview(ui,result,ui.readyPick);};
 }
 export function readySectionControls(ui,parent,section){
