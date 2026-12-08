@@ -118,9 +118,9 @@ def plan(c,views,source):
             label(c,{0:'А ↑',90:'Б →',180:'В ↓',270:'← Г'}[angle],a,b,size=9)
     band(c,'Привязки по стенам',LEFT,189,HALF)
     band(c,'Отметки от чистового пола',RIGHT,189,HALF)
-    for angle,marks in sorted(by_wall.items()):
+    for row,(angle,marks) in enumerate(sorted(by_wall.items())):
         caption=fit_text('Стена '+WALLS[angle]+' · '+', '.join(marks),HALF-14,'Sales',10)
-        paragraph(c,caption,LEFT+6,163-20*(angle//90),HALF-14,10,color=MARK)
+        paragraph(c,caption,LEFT+6,163-20*row,HALF-14,10,color=MARK)
     counters=[s for view in views for s in view.solids if s.kind=='counter']
     if counters:
         heights=sorted({round(max(p[1] for p in s.points),2) for s in counters})
@@ -211,8 +211,8 @@ def detailed_elevations(c,group):
             lo,base,hi,ceiling=projection_bounds([opening],projection)
             width,height=number(hi-lo),number(ceiling-base)
             label(c,width+' × '+height,*point(((lo+hi)/2,(base+ceiling)/2)),size=8)
-            bottom,top=(number(k+view.frame.center[1]) for k in (base,ceiling))
-            y-=paragraph(c,f'{opening.part["name"]} · {width} × {height} мм · от пола {bottom}–{top} мм',x,y,span-20,9)+7
+            lower,upper=(number(k+view.frame.center[1]) for k in (base,ceiling))
+            y-=paragraph(c,f'{opening.part["name"]} · {width} × {height} мм · от пола {lower}–{upper} мм',x,y,span-20,9)+7
 
 
 def top_detail(c,parts,section,focus,rows):
@@ -247,17 +247,17 @@ def top_detail(c,parts,section,focus,rows):
     c.restoreState()
     if focus:
         paragraph(c,'Длина стыка по контуру · '+number(hypot(focus[1][0]-focus[0][0],focus[1][1]-focus[0][1]))+' мм',
-                  RIGHT,389,HALF,10,True,MARK)
-    band(c,'Сечение по толщине',RIGHT,367,HALF)
+                  RIGHT,380,HALF,10,True,MARK)
+    band(c,'Сечение по толщине',RIGHT,361,HALF)
     thick=section.part['thickness']
     thickness=min(36,max(12,thick))
     c.setFillColor(HexColor('#d3b88f'))
-    c.rect(RIGHT+23,298,HALF-87,thickness,stroke=1,fill=1)
-    dimension(c,RIGHT+HALF-46,298,RIGHT+HALF-46,298+thickness,number(thick),size=8)
+    c.rect(RIGHT+23,288,HALF-87,thickness,stroke=1,fill=1)
+    dimension(c,RIGHT+HALF-46,288,RIGHT+HALF-46,288+thickness,number(thick),size=8)
     bottom=min(p[1] for p in section.points)
-    paragraph(c,'Верх '+number(bottom+thick),RIGHT+23,349,170,9,color=MARK)
-    paragraph(c,section.part['mark']+' · низ '+number(bottom),RIGHT+23,292,200,9,color=MARK)
-    table(c,RIGHT,264,TOP_COLS,TOP_HEADERS,rows)
+    paragraph(c,'Верх '+number(bottom+thick),RIGHT+23,336,170,9,color=MARK)
+    paragraph(c,section.part['mark']+' · низ '+number(bottom),RIGHT+23,282,200,9,color=MARK)
+    table(c,RIGHT,255,TOP_COLS,TOP_HEADERS,rows)
     paragraph(c,'Привязки и контур монтажа считываются по сохранённой модели. Для установки техники сверяйте шаблон выбранного прибора.',
               LEFT,112,HALF-8,10,color=MUTED)
 

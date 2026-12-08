@@ -72,7 +72,9 @@ const returning=cornerReturnPlacement(corner,pinned('bazis.0211e4f77fc4','return
 const fields=kitchenFields('tall-appliance');
 const plan=prepareAssistantPlan(adapter,{action:'create',spec:kitchenSpec(fields)},
   {id:'tall',cabinetName:'Пенал под технику'});
-console.log(JSON.stringify({items:[corner,returning,...plan.items],room}));
+const fridge=prepareAssistantPlan(adapter,{action:'create',spec:kitchenSpec(kitchenFields('tall-fridge'))},
+  {id:'fridge',cabinetName:'Пенал под холодильник',rowPosition:{x:1400,z:1000,rotation:0,elevation_mm:0}});
+console.log(JSON.stringify({items:[corner,returning,...plan.items,...fridge.items],room}));
 """
     scene = json.loads(subprocess.check_output(['node','--input-type=module','-e',js],cwd=ROOT))
     source = prepare(scene,production=True)
@@ -81,9 +83,10 @@ console.log(JSON.stringify({items:[corner,returning,...plan.items],room}));
     worktops = [s for view in views for s in view.solids if s.kind=='counter']
     assert len(worktops)==2
     assert sum(len(s.part['drawing']['joints']) for s in worktops)>=1
-    assert {n['height'] for n in source.geometry['technical']['niches']}=={380,595}
+    heights = {n['name']:n['height'] for n in source.geometry['technical']['niches']}
+    assert heights['Духовка']==595 and heights['СВЧ']==380 and heights['Холодильник']>1800
     plans, _, _ = documents(render('Угловая кухня с пеналом',scene,{}))
     assert sum('Внутреннее устройство' in page for page in plans)>=2
     assert any('Стык в плане' in page and 'Сечение по толщине' in page for page in plans)
     niches = next(page for page in plans if 'Пеналы · внутреннее устройство' in page)
-    assert '564 × 595' in niches and '564 × 380' in niches
+    assert '564 × 595' in niches and '564 × 380' in niches and 'Пенал под холодильник' in niches
