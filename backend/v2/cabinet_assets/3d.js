@@ -1846,8 +1846,7 @@ async function downloadWorkshopDocument(button,file,title){
 for(const [id,file,title] of [
   ['download-drawing-package','drawing-package.zip','Martin Forest — комплект чертежей A3.zip'],
   ['download-machining','machining.pdf','Чертежи деталей А3.pdf'],
-  ['download-assembly','assembly.pdf','Сборка и присадка А3.pdf'],
-  ['download-gola-templates','gola-templates.pdf','Шаблоны GOLA A4.pdf']
+  ['download-assembly','assembly.pdf','Сборка и присадка А3.pdf']
 ]){
   const button=$(id);
   if(button)button.onclick=()=>downloadWorkshopDocument(button,file,title);

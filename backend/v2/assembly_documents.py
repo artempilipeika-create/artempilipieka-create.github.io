@@ -27,18 +27,17 @@ def order_snapshot(conn, order_id, revision_id):
         LIMIT 1''',(order_id,revision_id,order_id,revision_id)).fetchone()
 
 
-def response(name, scene, materials, *, templates=False, machining=False, **context):
+def response(name, scene, materials, *, machining=False, **context):
     from fastapi import Response
     from .security import error
     try:
-        pdf = render(name,scene,materials,templates=templates,machining=machining,**context)
+        pdf = render(name,scene,materials,machining=machining,**context)
     except ValueError as exc:
         error(422,str(exc))
     except (OSError, SubprocessError):
         logging.getLogger(__name__).exception('Assembly document build failed')
         error(503,'Не удалось подготовить сборочный альбом. Повторите скачивание.')
-    filename=('Martin_Forest_GOLA_A4.pdf' if templates else 'Martin_Forest_Cutouts_A3.pdf' if machining
-              else 'Martin_Forest_Assembly_A3.pdf')
+    filename='Martin_Forest_Cutouts_A3.pdf' if machining else 'Martin_Forest_Assembly_A3.pdf'
     return Response(pdf,media_type='application/pdf',headers={'Cache-Control':'private, no-store',
                     'Content-Disposition':f'attachment; filename={filename}'})
 

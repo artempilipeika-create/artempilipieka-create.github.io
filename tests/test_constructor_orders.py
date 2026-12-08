@@ -80,8 +80,6 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     package=f'/api/v2/account/orders/{order_id}/drawing-package.zip'
     assert api.get(album).status_code==403
     assert api.get(machining).status_code==403
-    assert api.get(templates).status_code==403
-    assert api.head(templates).status_code==403
     assert api.get(package).status_code==403
     assert dispatch_one(settings,site_origin='https://www.martinforest.by')
     login(api,admin_user['email'])
@@ -95,11 +93,8 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     login(api,email)
     before=api.get(album)
     assert before.status_code==200 and before.content.startswith(b'%PDF')
-    full_size=api.get(templates)
-    assert full_size.status_code==200 and full_size.content.startswith(b'%PDF')
-    assert 'Martin_Forest_GOLA_A4.pdf' in full_size.headers['content-disposition']
-    available=api.head(templates)
-    assert available.status_code==200 and not available.content
+    assert api.get(templates).status_code==404
+    assert api.head(templates).status_code==404
     upload=f'/api/v2/assembly-native/{order_id}'
     report={'schema':1,'panels':[{'mark':'M1-01','module':'M1','name':'Дно','material':'ЛДСП',
            'size':[489,510,18],'holes':[{'x':9,'y':50,'z':0,'dx':0,'dy':0,'dz':1,'diameter':8,'depth':18}]}]}
@@ -129,14 +124,12 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     _, outsider=create_client(settings,admin_user['user_id'])
     login(api,outsider)
     assert api.get(album).status_code in (403,404)
-    assert api.get(templates).status_code in (403,404)
     assert api.get(package).status_code in (403,404)
     login(api,admin_user['email'])
     assert api.put(access,json={**grants,'assembly_pdf':False}).status_code==200
     login(api,email)
     assert api.get(album).status_code==403
     assert api.get(machining).status_code==403
-    assert api.get(templates).status_code==403
     assert api.get(package).status_code==403
 
 
@@ -149,6 +142,7 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     endpoint='/api/v2/3d-projects/'+project['project_id']
     first=api.get(endpoint+'/drawing-package.zip',params={'version':project['version']})
     assert first.status_code==200
+    assert api.get(endpoint+'/gola-templates.pdf',params={'version':project['version']}).status_code==404
     assert 'Контрольная кухня' in next(documents(first.content))[0]
     changed=api.patch(endpoint,json={'name':'Новая кухня','version':project['version'],'scene':scene})
     assert changed.status_code==200

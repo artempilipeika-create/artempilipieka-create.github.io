@@ -62,7 +62,6 @@ def router(settings,policy):
             u=identity(c,request);return cs.order_view(c,u,cs.own(c,u,order_id),True)
     @api.get('/account/orders/{order_id}/assembly.pdf')
     @api.api_route('/account/orders/{order_id}/machining.pdf',methods=['GET','HEAD'])
-    @api.api_route('/account/orders/{order_id}/gola-templates.pdf',methods=['GET','HEAD'])
     @api.get('/account/orders/{order_id}/drawing-package.zip')
     def order_assembly(order_id:str,request:Request):
         from .assembly_documents import order_snapshot,response
@@ -91,7 +90,6 @@ def router(settings,policy):
                 for k,m in (project['scene'].get('materialIdentities') or {}).items()}
         return response(project['project_name'],project['scene'],labels,version=project['project_version'],
                         machining=request.url.path.endswith('/machining.pdf'),
-                        templates=request.url.path.endswith('/gola-templates.pdf'),
                         order=order['display_number'],native_report=drilling['report'] if drilling else None)
 
     @api.post('/assembly-native/{order_id}',status_code=204)

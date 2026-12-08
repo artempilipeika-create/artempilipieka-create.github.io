@@ -80,8 +80,7 @@ async function detail(id){const o=await api('/account/orders/'+id),timeline=awai
  if(o.assembly_pdf)actions.append(
   link('Комплект чертежей · A3','/api/v2/account/orders/'+encodeURIComponent(id)+'/drawing-package.zip','button'),
   button('Чертежи деталей · A3',()=>orderWorkshopPdf(id,'machining.pdf','В заказе нет деталей с вырезами, пазами или другими выборками.'),true),
-  link('Сборка и присадка · PDF','/api/v2/account/orders/'+encodeURIComponent(id)+'/assembly.pdf','button secondary'),
-  button('Шаблоны GOLA · A4',()=>orderWorkshopPdf(id,'gola-templates.pdf','Для этого заказа нет готовых шаблонов GOLA.'),true));
+  link('Сборка и присадка · PDF','/api/v2/account/orders/'+encodeURIComponent(id)+'/assembly.pdf','button secondary'));
  if(draft)actions.append(link('Продолжить деталировку','/editor?order='+encodeURIComponent(id),'button secondary'));
  if(o.project_production){
    const project=o.project_production;

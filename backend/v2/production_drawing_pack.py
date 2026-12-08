@@ -66,7 +66,7 @@ def render(name, scene, materials, stocks=None, *, version=None, order=None, nat
         return f'{brand} · {article}' if brand and article else label(part)
 
     documents = (
-        production_drawing_2d.render(title, reference, source, views, owners, label, stocks),
+        production_drawing_2d.render(title, reference, source, views, owners, label),
         production_drawing_assembly.render(title, reference, views, assembly_label),
         assembly_documents.render(name, scene, materials, version=version, order=order,
                                   prepared=source, machining=True, allow_empty=True),

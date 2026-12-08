@@ -1206,7 +1206,6 @@ def router(settings):
 
     @api.get('/3d-projects/{project_id}/assembly.pdf')
     @api.get('/3d-projects/{project_id}/machining.pdf')
-    @api.get('/3d-projects/{project_id}/gola-templates.pdf')
     @api.get('/3d-projects/{project_id}/drawing-package.zip')
     def project_assembly(project_id:UUID,version:int,request:Request):
         from .assembly_documents import response
@@ -1226,8 +1225,7 @@ def router(settings):
         if package:
             return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'])
         return response(row['name'],row['scene'],materials,version=row['version'],
-                        machining=request.url.path.endswith('/machining.pdf'),
-                        templates=request.url.path.endswith('/gola-templates.pdf'))
+                        machining=request.url.path.endswith('/machining.pdf'))
 
     @api.post('/3d-projects/{project_id}/hardware-draft',status_code=201)
     def hardware_draft(project_id:UUID,body:HardwareDraft,request:Request):

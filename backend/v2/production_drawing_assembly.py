@@ -5,6 +5,7 @@ from .constructor_cutlist import panel_edges
 from .customer_hardware import module_rows
 from .production_drawing_layout import (Album,band,fitted,fit_text,front_project,label,measured_view,paginate,
     project_iso,project_solids,projection_bounds,right_project,table,table_rows)
+from .production_drawing_overview import draw_overview, illustration
 from .workshop_pdf import H,W,INK,MARK,MUTED,RULE,number,paragraph
 
 
@@ -18,6 +19,8 @@ PART_HEADERS=('Поз.','Деталь','Материал','Длина','Шир.'
 STEP=HexColor('#9a561a')
 HIDDEN={'outline','niche','appliance_plan'}
 DETAIL_SIZE=8.2
+OVERVIEW=(LEFT,187,681,482)
+REVERSE_VIEW=(LEFT,77,SPAN,568)
 
 
 def overview_steps(views):
@@ -45,16 +48,9 @@ def index(c,views,top):
         paragraph(c,fit_text(view.name,span-48,'Sales',9),x+39,y,span-46,9)
 
 
-def overview(c,views):
-    width=681
-    band(c,'Общий вид',LEFT,TOP,width)
-    solid=[s for v in views for s in v.solids+v.fixtures
-           if s.kind not in HIDDEN or s.kind=='outline' and not v.solids]
-    if solid:
-        primary=next((v for v in views if v.tier=='lower'),views[0])
-        project=lambda p:project_iso(primary.frame.turn(p,True))
-        point,_=fitted(projection_bounds(solid,project),(LEFT+15,189,width-34,462))
-        project_solids(c,solid,project,point)
+def overview(c,views,picture):
+    band(c,'Общий вид с номерами модулей',LEFT,TOP,OVERVIEW[2])
+    draw_overview(c,OVERVIEW,*picture)
     x=742
     band(c,'Очередность сборки',x,TOP,W-x-34)
     y=TOP-40
@@ -247,8 +243,9 @@ def draw_module(c,view,chosen,hardware,first):
 
 def render(name,reference,views,labels):
     album=Album('СБОРКА',name,reference)
-    album.add('Сборочный чертёж кухни','Положение узлов в сборе и последовательность монтажа. Далее — листы по модулям.',
-              overview,views)
+    picture=illustration(views,OVERVIEW)
+    album.add('Сборочный чертёж кухни','Номера на общем виде совпадают с указателем и листами сборки.',
+              overview,views,picture)
     for extra in range(24,len(views),36):
         album.add('Указатель модулей · продолжение','Позиции в порядке сборочных листов.',index,views[extra:extra+36],TOP)
     for view in views:
@@ -267,4 +264,10 @@ def render(name,reference,views,labels):
         for hardware in paginate(rows,HARDWARE_WIDTHS,TOP-110):
             album.add(f'{view.mark} · {view.name} · фурнитура','Крепёж и фурнитура по спецификации модуля.',
                       draw_module,view,[],hardware,False)
+    remaining=[view.mark for view in views if view.mark not in picture[1] and view.solids]
+    if remaining:
+        reverse=illustration(views,REVERSE_VIEW,alternate=True,marks=remaining)
+        if reverse[1]:
+            album.add('Общий вид с другой стороны','Дополнительные привязки модулей в сборе.',
+                      lambda c:draw_overview(c,REVERSE_VIEW,*reverse))
     return album.pdf()

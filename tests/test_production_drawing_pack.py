@@ -1,6 +1,7 @@
 from io import BytesIO
 import json
 from math import isclose
+import re
 import subprocess
 from zipfile import ZipFile
 
@@ -9,8 +10,9 @@ from reportlab.lib.units import mm
 
 from backend.v2.assembly_documents import prepare
 from backend.v2.production_drawing_geometry import build_views
+from backend.v2.production_drawing_overview import SurfaceBuffer
 from backend.v2.production_drawing_pack import FILES, render
-from tests.test_assembly_workshop import ROOT, blank, workshop_scene
+from tests.test_assembly_workshop import ROOT, blank, gola_item, workshop_scene
 
 
 def documents(archive_bytes):
@@ -47,6 +49,45 @@ def test_unmachined_model_still_has_three_pdfs():
     assert 'M1-01' in assembly[1]
     assert len(machining)==1 and 'Карта обработок' in machining[0]
     assert 'Назначенные фигурные обработки · 0' in machining[0]
+
+
+def overview_marks(page):
+    """Read the vector tags over the illustration, above the module index."""
+    marks = {}
+    def visit(text, _, matrix, _font, _size):
+        x,y = matrix[4:6]
+        text = text.strip()
+        if 34<x<715 and 187<y<669 and re.fullmatch(r'M\d+',text):
+            marks[text] = (x,y)
+    page.extract_text(visitor_text=visit)
+    return marks
+
+
+def test_assembly_overview_labels_the_model_and_2d_omits_the_sheet_layout():
+    backing = blank('backing','Задняя стенка ЛХДФ',[])
+    backing.update(blank_axis='back',blank_thickness_mm=3,depth=3,height=720,
+                   blank_length_mm=720,blank_width_mm=600,body_variant_id='hdf-probe')
+    lower = {**gola_item(),'countertopEnabled':False}
+    scene = {'items':[lower,backing],'room':{'width':5000,'depth':4000,'height':2700}}
+    data = render('Сборка',scene,{'hdf-probe':'ЛХДФ 3 мм'},
+                  {'hdf-probe':{'family':'HDF','length':2800,'width':2070}})
+    plan, assembly, _ = documents(data)
+    assert all('раскладка ЛХДФ' not in page and 'Схема раскладки' not in page for page in plan)
+    assert any('Задняя стенка ЛХДФ' in page for page in assembly[1:])
+    with ZipFile(BytesIO(data)) as archive:
+        page = PdfReader(BytesIO(archive.read(FILES[1]))).pages[0]
+        marks = overview_marks(page)
+        assert marks['M1'][0] < marks['M2'][0]
+        assert len(page.images) == 1
+
+
+def test_overview_visibility_uses_each_pixel_depth_at_intersecting_faces():
+    surface = SurfaceBuffer(40,40)
+    surface.face([(1,1,0),(39,1,40),(39,39,40),(1,39,0)],1,'M1',2,'front')
+    surface.face([(1,1,20),(39,1,20),(39,39,20),(1,39,20)],2,'M2',2,'counter')
+    marks = surface.samples()
+    assert max(x for x,_ in marks['M2'][2]) < min(x for x,_ in marks['M1'][2])
+    assert {mark for mark in marks} == {'M1','M2'}
 
 
 def test_turned_corner_and_tall_niches_come_from_saved_model():

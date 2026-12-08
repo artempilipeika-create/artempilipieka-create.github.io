@@ -1,14 +1,12 @@
 """Orthographic workshop sheets from the saved model, at matched scales."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 from math import hypot
 
 from reportlab.lib.colors import HexColor
 
-from .production_drawing_geometry import Frame,box2,convex_hull
+from .production_drawing_geometry import Frame,convex_hull
 from .production_drawing_layout import (Album,band,fitted,fit_text,front_project,label,measured_view,
     paginate,paint_polygon,project_solids,project_xz,projection_bounds,table)
-from .sheet_estimator import PlacementError,estimate
-from .wardrobe_estimate import CUT
 from .workshop_pdf import H,W,INK,MARK,MUTED,RULE,dimension,number,paragraph
 
 
@@ -19,8 +17,6 @@ RIGHT=LEFT+HALF+24
 TOP=H-122
 WALLS={0:'А',90:'Б',180:'В',270:'Г'}
 TIERS={'lower':'#d7e6e2','upper':'#dfc9a8','tall':'#cbd1c4','shared':'#d7e1e1'}
-HDF_COLS=(88,71,77,76,W-1092)
-HDF_HEADERS=('Поз.','Модуль','Длина','Ширина','Шт.')
 TOP_COLS=(68,104,72,HALF-244)
 TOP_HEADERS=('Поз.','Габарит','Толщ.','Материал')
 
@@ -268,64 +264,7 @@ def hinge_sheet(c,rows):
           ('Модуль','Поз.','Ш × В','Наименование','Артикул','Высоты осей от пола','От низа фасада до оси'),rows)
 
 
-def hdf_sheet(c,rows,stock,placement):
-    band(c,'Схема раскладки по габаритам',LEFT,TOP,678)
-    band(c,'Ведомость заготовок',746,TOP,W-780)
-    if placement:
-        width,depth=float(stock['length']),float(stock['width'])
-        point,_=fitted((0,0,width,depth),(LEFT+46,172,624,474))
-        p0,p1=point((0,0)),point((width,depth))
-        paint_polygon(c,[p0,(p1[0],p0[1]),p1,(p0[0],p1[1])],HexColor('#f2f1e7'))
-        dimension(c,p0[0],p1[1]+18,p1[0],p1[1]+18,number(width),size=9)
-        dimension(c,p0[0]-17,p0[1],p0[0]-17,p1[1],number(depth),size=9)
-        for i,p in enumerate(placement):
-            x,y=float(p['x'])+10,float(p['y'])+10
-            a,b=point((x,y)),point((x+float(p['length']),y+float(p['width'])))
-            tint=HexColor(('#c5dcd6','#e1d3b7','#cddbe0')[i%3])
-            paint_polygon(c,[a,(b[0],a[1]),b,(a[0],b[1])],tint)
-            if b[0]-a[0]>25 and b[1]-a[1]>15:
-                label(c,p['detail_id'],(a[0]+b[0])/2,(a[1]+b[1])/2,size=7)
-        paragraph(c,'Отступ от краёв 10 мм · пропил 4,4 мм · схема по габаритам заготовок',LEFT,131,670,10,True)
-    else:
-        paragraph(c,'Формат листа уточняется по карточке выбранной плиты.',LEFT,TOP-54,670,11)
-    table(c,746,TOP-42,HDF_COLS,HDF_HEADERS,rows)
-
-
-def add_backing(album,views,stock):
-    groups=defaultdict(list)
-    for v in views:
-        for s in v.solids:
-            p=s.part
-            material=stock.get(str(p.get('variant') or ''),{})
-            text=(str(material.get('family',''))+' '+str(material.get('name',''))+' '+str(p.get('materialName') or '')).lower()
-            if s.kind=='back' and 2<=p['thickness']<=8 and any(k in text for k in ('hdf','хдф','двп')):
-                groups[(str(p.get('variant') or ''),p['thickness'])].append(p)
-    for (key,t),parts in groups.items():
-        mat=stock.get(key,{})
-        grain=mat.get('grain') or 'length'
-        plan_rows=[{'detail_id':p['mark'],'length':p['length'],'width':p['width'],'qty':p.get('qty',1),
-                    'grain':grain,'rotation':grain in ('width','none')} for p in parts]
-        sheets=[]
-        if mat.get('length') and mat.get('width'):
-            try:
-                sheets=estimate(mat,plan_rows,CUT)['sheets']
-            except PlacementError:
-                pass
-        title='Задние стенки · раскладка ЛХДФ '+number(t)+' мм'
-        for sheet in sheets or [{}]:
-            placements=sheet.get('placements')
-            counts=Counter(p['detail_id'] for p in placements) if placements else {p['mark']:p.get('qty',1) for p in parts}
-            rows=[(p['mark'],p['mark'].split('-')[0],number(p['length']),number(p['width']),counts[p['mark']])
-                  for p in parts if p['mark'] in counts]
-            head=title if placements else 'Задние стенки · ведомость ЛХДФ '+number(t)+' мм'
-            if len(sheets)>1:
-                head+=f' · лист {sheet["sheet"]}'
-            for i,chunk in enumerate(paginate(rows,HDF_COLS,553)):
-                album.add(head+(' · продолжение' if i else ''),mat.get('name') or 'Габариты деталей по позициям',
-                          hdf_sheet,chunk,mat,placements)
-
-
-def render(name,reference,source,views,owners,labels,stock):
+def render(name,reference,source,views,owners,labels):
     album=Album('2D ЧЕРТЕЖИ',name,reference)
     album.add('План и схема расположения модулей','Расположение нижних и верхних шкафов. Позиции общие для комплекта.',
               plan,views,source)
@@ -388,7 +327,6 @@ def render(name,reference,source,views,owners,labels,stock):
         remarks=[(owners[note['item']].mark,note['message']) for note in source.geometry['technical']['drawingNotes']]
         for page in paginate(remarks,(80,SPAN-80),536):
             album.add('Петли · проверка привязок','Требуется уточнить расстановку перед сверлением.',hinge_notes,page)
-    add_backing(album,views,stock)
     return album.pdf()
 
 
