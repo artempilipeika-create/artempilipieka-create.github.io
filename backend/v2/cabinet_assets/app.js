@@ -139,7 +139,7 @@ $('estimate-settings').onclick=()=>run(estimateSettings);
 async function customerProjects(){
   heading('Мои 3D-проекты');
   if(!currentUser.capabilities.constructor_edit){
-    content.append(node('p','Доступ к 3D-конструктору выдаёт администратор Martin Forest.','notice'));
+    content.append(node('p','Доступ к 3D-конструктору закрыт. Обратитесь к администратору Martin Forest.','notice'));
     return;
   }
   const {items}=await api('/3d-projects');

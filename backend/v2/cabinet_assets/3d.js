@@ -148,11 +148,36 @@ for(const m of bazisModules){
 
 let user=null,projects=[],project=null,state=null,selectedId=null,viewMode='3d';
 let rotY=-.55,rotX=.2,zoom=1,drag=false,px=0,py=0,boxes=[],materials=new Map();
+let constructorAccessClosed=false;
+
+function closeConstructorAccess(){
+  if(constructorAccessClosed)return;
+  constructorAccessClosed=true;
+  location.replace('/account#constructor-access');
+}
+
+function watchConstructorAccess(){
+  let pending=false;
+  const check=async()=>{
+    if(pending||constructorAccessClosed||document.hidden)return;
+    pending=true;
+    try{
+      const current=await api('/auth/me','GET',undefined,{},{timeoutMs:10000});
+      if(current.capabilities?.constructor_edit===false)closeConstructorAccess();
+    }catch(error){
+      if(error.status===401)location.replace('/login');
+    }finally{pending=false;}
+  };
+  window.addEventListener('focus',check);
+  document.addEventListener('visibilitychange',check);
+  window.setInterval(check,15000);
+}
 
 async function api(path,method='GET',body,headers={},options={}){
   const r=await fetch('/api/v2'+path,{method,credentials:'same-origin',...(options.timeoutMs?{signal:AbortSignal.timeout(options.timeoutMs)}:{}),headers:{'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
   if(!r.ok){
     const d=await r.json().catch(()=>({}));
+    if(d.detail?.code==='CONSTRUCTOR_ACCESS_REQUIRED')closeConstructorAccess();
     throw Object.assign(new Error(d.detail?.code||(r.status===422?'Проверьте параметры проекта':'Действие недоступно')),{status:r.status,issues:d.detail?.issues});
   }
   return r.status===204?null:r.json();
@@ -1702,7 +1727,8 @@ async function toOrder({openAccount=false}={}){
 
 async function start(){
   try{user=await api('/auth/me')}catch{location.assign('/login');return}
-  if(user.capabilities?.constructor_edit===false){location.replace('/account#constructor-access');return;}
+  if(user.capabilities?.constructor_edit===false){closeConstructorAccess();return;}
+  if(user.roles?.includes('client'))watchConstructorAccess();
   globalThis.MF_CONSTRUCTOR_ACCESS?.apply(user);
   const core=globalThis.MF_FURNITURE_CORE;
   await Promise.all([...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material));

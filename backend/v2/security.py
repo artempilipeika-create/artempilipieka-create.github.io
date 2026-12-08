@@ -131,8 +131,8 @@ def new_session(conn, policy, user_id, response):
                         max_age=policy.session_days*86400)
 
 
-def grant(conn, *, user_id, permission, scope, actor, scope_id=None):
+def grant(conn, *, user_id, permission, scope, actor, scope_id=None, expires_at=None):
     grant_id = uuid4()
-    conn.execute('''INSERT INTO mf_permission_grants(grant_id,user_id,permission,scope_type,scope_id,granted_by)
-        VALUES (%s,%s,%s,%s,%s,%s)''',(grant_id,user_id,permission,scope,scope_id,actor))
+    conn.execute('''INSERT INTO mf_permission_grants(grant_id,user_id,permission,scope_type,scope_id,granted_by,expires_at)
+        VALUES (%s,%s,%s,%s,%s,%s,%s)''',(grant_id,user_id,permission,scope,scope_id,actor,expires_at))
     return grant_id

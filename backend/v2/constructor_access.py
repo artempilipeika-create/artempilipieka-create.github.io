@@ -11,7 +11,7 @@ ASSEMBLY_PDF = 'constructor.assembly.pdf'
 def customer_grants(conn, user_id):
     rows = conn.execute('''SELECT permission FROM mf_permission_grants
         WHERE user_id=%s AND permission IN (%s,%s,%s,%s) AND scope_type='own'
-        AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now())''',
+        AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>statement_timestamp())''',
         (user_id, DESIGN, EXCEL_EXPORT, COMMERCIAL_CUT, ASSEMBLY_PDF))
     return {row['permission'] for row in rows}
 
@@ -61,4 +61,4 @@ def can_commercial_cut(conn, user):
 
 def require_design(conn,user):
     if not can_design(conn,user):
-        error(403,'PERMISSION_DENIED')
+        error(403,'CONSTRUCTOR_ACCESS_REQUIRED' if user['roles']=={'client'} else 'PERMISSION_DENIED')

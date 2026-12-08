@@ -15,7 +15,7 @@ from .security import identity,error
 from .domain_api import require,create_draft
 from .events import record_event
 from . import catalogue
-from .constructor_access import can_export, can_export_assembly, can_export_excel, require_commercial_cut, require_design
+from .constructor_access import can_design, can_export, can_export_assembly, can_export_excel, require_commercial_cut, require_design
 from .three_d_document import D1, D2, DRAWERS, render as render_spec
 from .sales_album import render as render_sales, image_bytes as sales_image
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
@@ -1342,6 +1342,9 @@ def router(settings):
         try:
             sales_render.validate_render_scene(row['scene'],materials)
             if not sales_image(body.preview_data_url):raise ValueError('Не удалось получить вид кухни.')
+            with transaction(settings) as conn:
+                ready=own(conn,identity(conn,request),project_id)
+                if ready['version']!=body.version:error(409,'Проект изменился. Откройте альбом заново.')
             result=sales_render_store.for_scene(settings.storage_root,user['user_id'],project_id,body.request_id,
                 body.version,row['scene'],body.preview_data_url,
                 lambda:sales_render.generate(str(user['user_id']),row['scene'],materials,body.preview_data_url,body.render_style),
@@ -1408,12 +1411,15 @@ def router(settings):
         if len(token)<32 or len(token)>100: error(404,'PROJECT_3D_SHARE_NOT_FOUND')
         digest=hashlib.sha256(token.encode()).hexdigest()
         with transaction(settings) as conn:
-            row=conn.execute('''SELECT p.name,p.scene,p.version,p.updated_at FROM mf_3d_project_shares s
+            row=conn.execute('''SELECT p.name,p.scene,p.version,p.updated_at,u.user_id,u.account_status,
+                    u.email_verified_at,ARRAY(SELECT role FROM mf_user_roles WHERE user_id=u.user_id) AS roles
+                FROM mf_3d_project_shares s
                 JOIN mf_3d_projects p ON p.project_id=s.project_id
                 JOIN mf_users u ON u.user_id=p.owner_user_id
                 WHERE s.token_hash=%s AND s.revoked_at IS NULL
                     AND p.archived_at IS NULL AND u.archived_at IS NULL''',(digest,)).fetchone()
-            if not row: error(404,'PROJECT_3D_SHARE_NOT_FOUND')
+            if not row or not can_design(conn,{**row,'roles':set(row['roles'])}):
+                error(404,'PROJECT_3D_SHARE_NOT_FOUND')
             return {'name':row['name'],'scene':row['scene'],'version':row['version'],'updated_at':row['updated_at'],'read_only':True}
 
     @api.delete('/3d-projects/{project_id}',status_code=204)

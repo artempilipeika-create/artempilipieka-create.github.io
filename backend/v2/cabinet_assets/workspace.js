@@ -897,12 +897,23 @@ async function customerList(query='', before='', archived=false){
    label.append(input,title);controls.append(label);return input;
   };
   const cut=checkbox('Коммерческий распил',user.commercial_cut);
-  const constructor=checkbox('3D-конструктор',user.constructor);
+  const configured=user.constructor_configured??user.constructor;
+  const constructor=checkbox('3D-конструктор',configured);
   const excel=checkbox('Деталировка Excel',user.excel_export);
   const assembly=checkbox('Схемы присадки и сборки PDF',user.assembly_pdf);
-  const syncAssemblyAccess=()=>{assembly.disabled=!constructor.checked;if(assembly.disabled)assembly.checked=false;};
-  constructor.addEventListener('change',syncAssemblyAccess);syncAssemblyAccess();
-  controls.append(node('button','Сохранить доступ'),button('Удалить',async()=>{
+  const deadline=user.constructor_access_until?new Date(user.constructor_access_until):null;
+  const localDeadline=deadline?new Date(deadline.getTime()-deadline.getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+  const [untilLabel,until]=field('Доступ до','constructor_access_until','datetime-local',localDeadline);
+  untilLabel.title='Местное время. Оставьте поле пустым для бессрочного доступа.';
+  const syncConstructorOptions=()=>{assembly.disabled=until.disabled=!constructor.checked;};
+  constructor.addEventListener('change',syncConstructorOptions);syncConstructorOptions();
+  const disableNow=button('Отключить сейчас',async()=>{
+   await api(customerUrl+'/access','PUT',{constructor:false});
+   await customerList(query);
+   message('Доступ к 3D-конструктору отключён.');
+  },true);
+  disableNow.disabled=!configured;
+  controls.append(untilLabel,node('button','Сохранить доступ'),disableNow,button('Удалить',async()=>{
    if(!await confirmAction('Переместить пользователя в корзину?',user.email+' потеряет доступ к кабинету. Учётную запись можно восстановить.'))return;
    await api(customerUrl,'DELETE');
    await customerList(query);
@@ -910,11 +921,19 @@ async function customerList(query='', before='', archived=false){
   },true));
   form.append(node('h3',user.email),node('p',
    (user.email_verified?'Почта подтверждена':'Ожидает подтверждения почты')+
-   (user.account_status==='active'?'':' · Доступ к аккаунту ограничен'),'meta'),controls);
+   (user.account_status==='active'?'':' · Доступ к аккаунту ограничен'),'meta'),
+   node('p',user.constructor?(deadline?'3D-доступ действует до '+deadline.toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'}):'3D-доступ бессрочный'):
+    (configured?'Срок 3D-доступа истёк':'3D-доступ отключён'),'meta'),controls);
   form.onsubmit=event=>{
    event.preventDefault();run(async()=>{
-    await api(customerUrl+'/access','PUT',{commercial_cut:cut.checked,constructor:constructor.checked,
-     excel_export:excel.checked,assembly_pdf:assembly.checked});
+    const body={commercial_cut:cut.checked,constructor:constructor.checked,excel_export:excel.checked};
+    if(constructor.checked){
+     body.assembly_pdf=assembly.checked;
+     body.constructor_access_until=until.value===localDeadline?user.constructor_access_until:
+      (until.value?new Date(until.value).toISOString():null);
+    }
+    await api(customerUrl+'/access','PUT',body);
+    await customerList(query);
     message('Доступ сохранён.');
    });
   };

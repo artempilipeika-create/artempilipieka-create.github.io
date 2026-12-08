@@ -1,7 +1,7 @@
 """Scoped domain security. Stage 4 submission delegates to immutable revision service."""
 from uuid import UUID, uuid4
 from typing import Literal
-from pydantic import Field, StrictBool
+from pydantic import AwareDatetime, Field, StrictBool
 from fastapi import APIRouter, Query, Request, Response
 from psycopg.errors import UniqueViolation
 from .auth_api import StrictModel, Credentials
@@ -43,6 +43,7 @@ class AccountState(StrictModel):
 
 class CustomerAccess(StrictModel):
     constructor: StrictBool
+    constructor_access_until: AwareDatetime | None = None
     commercial_cut: StrictBool | None = None
     excel_export: StrictBool | None = None
     assembly_pdf: StrictBool | None = None
@@ -75,6 +76,28 @@ def customer_target(conn, user_id):
     if not row or roles != {'client'}:
         error(404, 'CUSTOMER_NOT_FOUND')
     return row
+
+
+def set_constructor_access(conn, settings, actor, user_id, body):
+    key = (user_id, DESIGN)
+    active_grant = "user_id=%s AND permission=%s AND scope_type='own' AND revoked_at IS NULL"
+    until = body.constructor_access_until
+    if not body.constructor:
+        action = 'revoked'
+        changed = conn.execute(f'UPDATE mf_permission_grants SET revoked_at=now() WHERE {active_grant}',key).rowcount
+    elif not conn.execute(f'SELECT 1 FROM mf_permission_grants WHERE {active_grant} LIMIT 1',key).fetchone():
+        action = 'granted'
+        changed = grant(conn,user_id=user_id,permission=DESIGN,scope='own',actor=actor,expires_at=until)
+    elif 'constructor_access_until' in body.model_fields_set:
+        action = 'expiry_updated'
+        changed = conn.execute(f'''UPDATE mf_permission_grants SET expires_at=%s WHERE {active_grant}
+            AND expires_at IS DISTINCT FROM %s''',(until,*key,until)).rowcount
+    else:
+        return
+    if changed:
+        reason = DESIGN + (' until '+until.isoformat() if body.constructor and until else '')
+        record_event(conn,settings,actor=actor,action='customer.access.'+action,
+                     object_type='user',object_id=user_id,reason=reason)
 
 
 def projection(conn,user,order):
@@ -245,21 +268,26 @@ def router(settings, policy):
             rows = conn.execute('''SELECT u.user_id,u.email,u.account_status,u.archived_at,
                     u.email_verified_at IS NOT NULL AS email_verified,
                     %s=ANY(access.permissions) AS constructor,
+                    access.constructor_configured,access.constructor_access_until,
                     %s=ANY(access.permissions) AS commercial_cut,
                     %s=ANY(access.permissions) AS excel_export,
                     %s=ANY(access.permissions) AS assembly_pdf, false AS bazis_export
                 FROM mf_users u JOIN mf_user_roles r ON r.user_id=u.user_id AND r.role='client'
                 CROSS JOIN LATERAL (
-                    SELECT coalesce(array_agg(permission), ARRAY[]::text[]) AS permissions
+                    SELECT coalesce(array_agg(permission) FILTER (
+                        WHERE expires_at IS NULL OR expires_at>statement_timestamp()), ARRAY[]::text[]) AS permissions,
+                        count(*) FILTER (WHERE permission=%s)>0 AS constructor_configured,
+                        CASE WHEN count(*) FILTER (WHERE permission=%s AND expires_at IS NULL)=0
+                            THEN max(expires_at) FILTER (WHERE permission=%s) END AS constructor_access_until
                     FROM mf_permission_grants WHERE user_id=u.user_id AND scope_type='own'
                         AND permission IN (%s,%s,%s,%s) AND revoked_at IS NULL
-                        AND (expires_at IS NULL OR expires_at>now())
                 ) access
                 WHERE strpos(lower(u.email),lower(%s))>0 AND (u.archived_at IS NOT NULL)=%s
                     AND (%s::uuid IS NULL OR (u.created_at,u.user_id) <
                         (SELECT created_at,user_id FROM mf_users WHERE user_id=%s))
                 ORDER BY u.created_at DESC,u.user_id DESC LIMIT 51''',
                 (DESIGN, COMMERCIAL_CUT, EXCEL_EXPORT, ASSEMBLY_PDF,
+                 DESIGN, DESIGN, DESIGN,
                  DESIGN, COMMERCIAL_CUT, EXCEL_EXPORT, ASSEMBLY_PDF,
                  q.strip(), archived, before, before)).fetchall()
             return {'items': rows[:50], 'next': rows[49]['user_id'] if len(rows) == 51 else None}
@@ -273,9 +301,9 @@ def router(settings, policy):
             current = customer_grants(conn, user_id)
             if body.assembly_pdf is True and not body.constructor:
                 error(422, 'ASSEMBLY_PDF_REQUIRES_CONSTRUCTOR')
-            for permission, enabled in ((DESIGN, body.constructor), (COMMERCIAL_CUT, body.commercial_cut),
-                                        (EXCEL_EXPORT, body.excel_export),
-                                        (ASSEMBLY_PDF, body.assembly_pdf if body.constructor else False)):
+            set_constructor_access(conn, settings, user['user_id'], user_id, body)
+            for permission, enabled in ((COMMERCIAL_CUT, body.commercial_cut),
+                                        (EXCEL_EXPORT, body.excel_export), (ASSEMBLY_PDF, body.assembly_pdf)):
                 if enabled is None or enabled == (permission in current):
                     continue
                 if enabled:

@@ -41,6 +41,15 @@ def allowed(conn, user_id, permission, *, order_id=None, job_id=None, file_kind=
         return False
     if permission == 'orders.draft.write' and order and order['workflow_status'] != 'draft':
         return False
+    if 'client' in roles and order and order['workflow_status'] == 'draft' and permission in CLIENT_WRITE:
+        from .constructor_access import DESIGN, customer_grants
+        if DESIGN not in customer_grants(conn, user_id):
+            if order.get('project_production_route') or conn.execute('''
+                SELECT 1 FROM mf_constructor_order_handoffs WHERE order_id=%s AND kind='constructor'
+                UNION ALL
+                SELECT 1 FROM mf_order_revisions WHERE revision_id=%s AND content ? 'module_hardware'
+                LIMIT 1''',(order_id,order['active_revision_id'])).fetchone():
+                return False
     job = None
     if job_id:
         job = conn.execute('SELECT * FROM mf_production_jobs WHERE job_id=%s AND order_id=%s',(job_id,order_id)).fetchone()

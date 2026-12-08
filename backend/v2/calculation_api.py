@@ -9,7 +9,7 @@ from .calculation_models import (RevisionRequest,CalculationRequest,RecalculateR
     TariffBook,PriceBook,DiscountProfile,Defaults,DiscountAssignment,OrderContext)
 from . import order_revisions as revisions,calculation_service as calculations,financial_profiles as profiles
 from .calculation_math import plain
-from .constructor_access import require_commercial_cut
+from .constructor_access import require_commercial_cut, require_design
 from .events import record_event
 
 
@@ -20,6 +20,7 @@ def router(settings,policy):
     def revision(order_id:str,body:RevisionRequest,request:Request):
         with transaction(settings) as c:
             user=identity(c,request);require(c,user,'orders.revision.create',order_id=order_id)
+            if body.constructor_source: require_design(c,user)
             order=revisions.locked(c,order_id,request.headers.get('if-match',''))
             if order.get('commercial_cut'): require_commercial_cut(c,user)
             manager=order['workflow_status']!='draft'

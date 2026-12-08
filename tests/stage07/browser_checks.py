@@ -2,6 +2,7 @@
 Browser requests are transported to TestClient; responses, cookies and RBAC are real.
 """
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 import os,json,base64,re
 import pytest
@@ -23,7 +24,8 @@ def page(settings):
     OUT.mkdir(parents=True,exist_ok=True)
     policy=WebPolicy('https://testserver',Fernet.generate_key(),network_auth_per_hour=100000,network_emails_per_hour=100000)
     with TestClient(create_app(settings,policy),base_url=policy.origin) as transport, sync_playwright() as p:
-        browser=p.chromium.launch(headless=True,args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        browser=p.chromium.launch(headless=True,executable_path=os.environ.get('MF_QA_CHROME') or None,
+                                  args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         context=browser.new_context(viewport={'width':1440,'height':1000})
         errors=[]
         def request(route):
@@ -56,6 +58,83 @@ def login_ui(page,email):
     page.goto('https://testserver/login');page.get_by_label('Email',exact=True).fill(email)
     page.get_by_label('Пароль',exact=True).fill(PASSWORD);page.get_by_role('button',name='Войти',exact=True).click()
     expect(page.locator('#auth')).to_be_hidden()
+
+
+def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,monkeypatch):
+    from backend.v2 import sales_render
+    from tests.test_constructor_orders import create_client
+    from tests.test_assembly_workshop import gola_item
+    from tests.test_kitchen_album import image
+
+    publish(api)
+    customer,email = create_client(settings,admin_user['user_id'],constructor=False)
+    access = f'/api/v2/admin/customers/{customer}/access'
+    monkeypatch.setattr(sales_render,'generate',lambda *a,**kw: pytest.fail('A blocked render contacted the provider'))
+
+    def card():
+        login_ui(page,admin_user['email'])
+        page.goto('https://testserver/staff')
+        page.get_by_role('button',name='Пользователи',exact=True).click()
+        page.get_by_label('Поиск по email').fill(email)
+        page.get_by_role('button',name='Найти',exact=True).click()
+        return page.locator('form.order').filter(has_text=email)
+
+    row=card()
+    row.get_by_label('3D-конструктор',exact=True).check()
+    until=(datetime.now(timezone.utc)+timedelta(days=1)).replace(second=0,microsecond=0)
+    local_until=page.evaluate("""instant=>{
+        const date=new Date(instant);
+        return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    }""",until.isoformat())
+    row.get_by_label('Доступ до',exact=True).fill(local_until)
+    row.get_by_role('button',name='Сохранить доступ').click()
+    expect(page.locator('#message')).to_have_text('Доступ сохранён.')
+    assert datetime.fromisoformat(api.get('/api/v2/admin/customers',params={'q':email}).json()
+                                 ['items'][0]['constructor_access_until'])==until
+
+    page.context.clear_cookies()
+    login_ui(page,email)
+    name='Сохранённый 3D-черновик'
+    scene={'items':[gola_item()],'room':{'setup_complete':True}}
+    project=page.evaluate("""async body=>{
+        const r=await fetch('/api/v2/3d-projects',{method:'POST',
+            headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        if(!r.ok)throw Error(await r.text());
+        return r.json();
+    }""",{'name':name,'scene':scene})
+    project_id=project['project_id']
+    project_page='https://testserver/constructor?project='+project_id
+    page.goto(project_page)
+    expect(page.locator('body')).to_have_attribute('data-planner-ready','true',timeout=45000)
+    expect(page.locator('#project-name')).to_have_value(name)
+    expired=(datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat()
+    assert api.put(access,json={'constructor':True,'constructor_access_until':expired}).status_code==200
+    version=project['version']
+    path='/api/v2/3d-projects/'+project_id
+    preview='data:image/jpeg;base64,'+base64.b64encode(image()).decode()
+    replies=page.evaluate("""async ({path,save,photo})=>{
+        const json=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        return Promise.all([[path,json('PATCH',save)],[path+'/sales-photo',json('POST',photo)]].map(
+            async ([url,options])=>{const r=await fetch(url,options);return [r.status,(await r.json()).detail.code];}));
+    }""",{'path':path,'save':{'version':version,'name':'Правка из открытой вкладки','scene':project['scene']},
+          'photo':{'version':version,'request_id':str(uuid4()),'paid_confirmed':True,'preview_data_url':preview}})
+    assert replies==[[403,'CONSTRUCTOR_ACCESS_REQUIRED']]*2
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(page).to_have_url('https://testserver/account#constructor-access')
+    expect(page.locator('#content')).to_contain_text('Доступ к 3D-конструктору закрыт.')
+    page.goto(project_page)
+    expect(page).to_have_url('https://testserver/account#constructor-access')
+    expect(page.locator('#content')).to_contain_text('Доступ к 3D-конструктору закрыт.')
+
+    assert api.put(access,json={'constructor':True,'constructor_access_until':until.isoformat()}).status_code==200
+    page.goto(project_page)
+    expect(page.locator('#project-name')).to_have_value(name)
+    page.context.clear_cookies()
+    row=card()
+    row.get_by_role('button',name='Отключить сейчас',exact=True).click()
+    expect(page.locator('#message')).to_have_text('Доступ к 3D-конструктору отключён.')
+    expect(row.get_by_role('button',name='Отключить сейчас',exact=True)).to_be_disabled()
+    assert not api.get('/api/v2/admin/customers',params={'q':email}).json()['items'][0]['constructor_configured']
 
 @pytest.mark.parametrize('width',[360,768,1440])
 def test_public_responsive_keyboard(page,width):

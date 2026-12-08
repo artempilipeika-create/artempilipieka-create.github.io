@@ -1,7 +1,11 @@
 """Disposable PostgreSQL, a private volume and a fake Telegram transport."""
+import base64
 import json
+import time
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from uuid import uuid4
+import pytest
 
 from tests.stage03.test_api import settings, api, admin_user, login, publish, post, PASSWORD
 from backend.v2 import constructor_telegram
@@ -151,6 +155,61 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     current=api.get(endpoint+'/drawing-package.zip',params={'version':changed.json()['version']})
     assert current.status_code==200
     assert 'Новая кухня' in next(documents(current.content))[0]
+
+
+def test_constructor_subscription_expires_in_an_existing_session(api, settings, admin_user, monkeypatch):
+    from backend.v2 import sales_render
+    from tests.test_assembly_workshop import gola_item
+    from tests.test_kitchen_album import image
+
+    publish(api)
+    admin = {'Cookie':'mf_v2_session='+api.cookies.get('mf_v2_session')}
+    customer,email = create_client(settings,admin_user['user_id'],constructor=False)
+    access = f'/api/v2/admin/customers/{customer}/access'
+    assert api.put(access,json={'constructor':True,'assembly_pdf':True}).status_code==200
+    login(api,email)
+    scene = {'items':[gola_item()]}
+    project = post(api,'/3d-projects',{'name':'Контрольный 3D-черновик','scene':scene},status=201)
+    url = '/api/v2/3d-projects/'+project['project_id']
+    version = project['version']
+    share = api.post(url+'/shares').json()['url'].split('token=')[-1]
+    share_url = '/api/v2/3d-shares/'+share
+    assert api.get(share_url).status_code==200
+    draft = api.post(url+'/hardware-draft',json={'version':version})
+    assert draft.status_code==201,draft.text
+    order_url = '/api/v2/orders/'+draft.json()['order_id']
+    order_version = api.get(order_url).json()['optimistic_lock_version']
+    monkeypatch.setattr(sales_render,'generate',lambda *args,**kwargs: pytest.fail('A blocked render contacted the provider'))
+
+    expiry = datetime.now(timezone.utc)+timedelta(seconds=2)
+    update = api.put(access,json={'constructor':True,'constructor_access_until':expiry.isoformat()},headers=admin)
+    assert update.status_code==200,update.text
+    assert api.get(url).status_code==200
+    limit = time.monotonic()+8
+    while api.get(url).status_code==200 and time.monotonic()<limit:
+        time.sleep(.1)
+    denied = api.get(url)
+    assert denied.status_code==403 and denied.json()['detail']['code']=='CONSTRUCTOR_ACCESS_REQUIRED'
+    listed = api.get('/api/v2/admin/customers',params={'q':email},headers=admin).json()['items'][0]
+    assert not listed['constructor'] and listed['constructor_configured']
+    assert datetime.fromisoformat(listed['constructor_access_until'])==expiry
+    assert api.patch(url,json={'name':'Изменения после окончания доступа','scene':scene,'version':version}).status_code==403
+    preview = 'data:image/jpeg;base64,'+base64.b64encode(image()).decode()
+    render = {'version':version,'request_id':str(uuid4()),'paid_confirmed':True,'preview_data_url':preview}
+    assert api.post(url+'/sales-photo',json=render).status_code==403
+    assert api.get(url+'/drawing-package.zip',params={'version':version}).status_code==403
+    assert api.get(share_url).status_code==404
+    assert api.patch(order_url+'/draft',headers={'If-Match':str(order_version)},
+                     json={'business_name':'Изменение после окончания доступа'}).status_code==403
+    assert api.get('/api/v2/account/orders').status_code==200
+
+    renewed = (expiry+timedelta(days=30)).isoformat()
+    assert api.put(access,json={'constructor':True,'constructor_access_until':renewed},headers=admin).status_code==200
+    opened = api.get(url).json()
+    assert opened['version']==version and opened['name']==project['name']
+    assert api.get(share_url).status_code==200
+    assert api.put(access,json={'constructor':False},headers=admin).status_code==200
+    assert api.get(url).status_code==403 and api.get(share_url).status_code==404
 
 
 def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user, monkeypatch):
