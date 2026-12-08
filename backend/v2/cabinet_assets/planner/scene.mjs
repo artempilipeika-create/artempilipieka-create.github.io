@@ -308,7 +308,7 @@ export class PlannerScene{
     c.left=local.min.x-.7;c.right=local.max.x+.7;c.bottom=local.min.y-1.2;c.top=local.max.y+.6;c.near=Math.max(.1,-local.max.z-1);c.far=Math.max(c.near+1,-local.min.z+3);c.updateProjectionMatrix();
     this.renderer.shadowMap.needsUpdate=true;
   }
-  inspectWardrobe(item){
+  inspectWardrobe(item,{immediate=false}={}){
     const id=cabinetId(item);if(!id)return;
     const m=this.wardrobeMotion;
     if(m.id===id&&m.open){m.close();this.onWardrobeChanged?.();this.invalidate();return;}
@@ -322,6 +322,9 @@ export class PlannerScene{
     for(const leaf of picked?[picked]:leaves){
       const result=session.swing(leaf,0,90);m.angles.set(leaf.item_id,result.degrees);
       if(result.contact&&!m.contact)this.reportDoorContact(result);
+    }
+    if(immediate){
+      m.step(performance.now(),true);m.pose(this.entries,this.adapter.items);this.renderer.shadowMap.needsUpdate=true;
     }
     this.cabinetSelection=id;this.fit('wardrobe');this.onWardrobeChanged?.();this.invalidate();
   }

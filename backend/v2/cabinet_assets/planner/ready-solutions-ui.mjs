@@ -74,7 +74,7 @@ export class ReadySolutionsUI{
    this.dialog.close();
    app.workspace.closePanels();
    if(category==='wardrobes'){
-    app.scene.inspectWardrobe?.(app.adapter.selected);
+    app.scene.inspectWardrobe?.(app.adapter.selected,{immediate:true});
     app.scene.fitKitchenForClient?.('front');
    }else app.scene.fitKitchenForClient?.('threeQuarter',{includeEquipment:true});
   }catch(error){

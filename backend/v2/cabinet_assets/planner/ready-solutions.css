@@ -6,6 +6,7 @@
 #ready-solutions::backdrop {background:#162e286e}
 #ready-solutions header {
  display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;
+ padding:0 0 12px;background:transparent;color:inherit;border-bottom:1px solid #d6dfd5;
 }
 #ready-solutions h2 {margin:0;font:500 clamp(26px,4vw,35px)/1.15 Georgia,serif}
 #ready-solutions header button {flex:0 0 auto}
@@ -16,7 +17,8 @@
 #ready-solutions [role=status]:empty {display:none}
 #ready-solutions-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
 #ready-solutions .ready-solution-card {
- box-sizing:border-box;display:grid;grid-template-rows:auto 1fr;width:100%;margin:0;padding:0;
+ box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;
+ width:100%;min-width:0;margin:0;padding:0;white-space:normal;
  background:#fff;color:#173b30;text-align:left;border:1px solid #d9e2d7;border-radius:11px;overflow:hidden;
 }
 #ready-solutions .ready-solution-card:hover {border-color:#718d7d;background:#f3f6ef}

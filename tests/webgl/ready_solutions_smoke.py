@@ -39,7 +39,7 @@ def verify_gallery(page, projects, initial_id):
             return {scene:app.bridge.payload(), mode:app.scene.mode, project:app.adapter.projectId,
                 fixtures:fixturePlans(state.items,state.room).map(f=>[f.kind,f.error]),
                 runs:kitchenRuns(state.items,state.room).map(r=>[r.rotation,r.corner_joints?.length||0]),
-                angles:[...app.scene.wardrobeMotion.angles.values()]};
+                angles:[...app.scene.wardrobeMotion.angles.values()], progress:app.scene.wardrobeMotion.door};
         }""")
         assert info['project'] is None and info['mode'] == '3d', info
         assert projects.writes == 0 and projects.projects[initial_id] == original
@@ -64,7 +64,7 @@ def verify_gallery(page, projects, initial_id):
         info, scene = open_recipe('Шкафы', key)
         spec = scene.items[0].assistant_carcass.spec
         assert (spec.width, spec.height, spec.depth) == (width, 2400, depth)
-        assert info['angles'] == [90]*spec.sections
+        assert info['angles'] == [90]*spec.sections and info['progress'] == 1
         assert spec.rods or spec.fittings
 
     _, scene = open_recipe('Кухни', 'corner-gas')
