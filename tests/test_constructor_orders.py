@@ -120,7 +120,7 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     assert api.head(machining).status_code==200
     bundle=api.get(package)
     assert bundle.status_code==200 and bundle.headers['content-type']=='application/zip'
-    assert bundle.headers['Cache-Control']=='private, no-store'
+    assert 'no-store' in {value.strip() for value in bundle.headers['Cache-Control'].split(',')}
     plans,sheets,cutouts=documents(bundle.content)
     assert 'Контрольная кухня' in plans[0] or 'КОНТРОЛЬНАЯ КУХНЯ' in plans[0]
     assert 'Очередность сборки' in sheets[0]

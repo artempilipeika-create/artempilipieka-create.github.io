@@ -258,7 +258,7 @@ def render(name,reference,views,labels):
         blocks=list(paginate(parts,PART_WIDTHS,475,size=DETAIL_SIZE)) or [[]]
         for i,block in enumerate(blocks):
             part_height=sum(height for height,_ in table_rows(block,PART_WIDTHS,size=DETAIL_SIZE))
-            room=TOP-167-part_height if block else TOP-100
+            room=TOP-185-part_height if block else TOP-110
             hardware=next(paginate(rows,HARDWARE_WIDTHS,room),[])
             rows=rows[len(hardware):]
             title=f'{view.mark} · {view.name}'+(' · продолжение' if i else '')
