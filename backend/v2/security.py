@@ -32,6 +32,7 @@ class WebPolicy:
     network_auth_per_hour: int = 100
     session_days: int = 7
     public_origin: str = ''
+    admin_mfa_required: bool = False
 
     def __post_init__(self):
         for value in (self.origin, self.public_origin or self.origin):
@@ -43,7 +44,8 @@ class WebPolicy:
     @classmethod
     def from_env(cls):
         return cls(os.environ.get('MF_WEB_ORIGIN',''), os.environ.get('MF_EMAIL_SEAL_KEY','').encode(),
-                   public_origin=os.environ.get('MF_PUBLIC_WEB_ORIGIN',''))
+                   public_origin=os.environ.get('MF_PUBLIC_WEB_ORIGIN',''),
+                   admin_mfa_required=os.environ.get('MF_ADMIN_MFA_REQUIRED') == 'enabled')
 
     def allows_origin(self, origin):
         return origin == self.origin or (bool(self.public_origin) and origin == self.public_origin)
@@ -102,11 +104,12 @@ def throttle_auth(settings, policy, request):
         rate_limit(conn, 'auth:'+network_bucket(request), maximum=policy.network_auth_per_hour, seconds=3600)
 
 
-def identity(conn, request):
+def identity(conn, request, *, allow_admin_setup=False):
     token = request.cookies.get(COOKIE, '')
     if not token or len(token) > 256:
         error(401, 'AUTH_REQUIRED')
-    row = conn.execute('''SELECT u.*, s.session_id FROM mf_sessions s JOIN mf_users u USING(user_id)
+    row = conn.execute('''SELECT u.*, s.session_id, s.admin_mfa_verified, m.user_id IS NOT NULL AS admin_mfa_enrolled
+        FROM mf_sessions s JOIN mf_users u USING(user_id) LEFT JOIN mf_admin_mfa m USING(user_id)
         WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at>now()
         AND u.archived_at IS NULL''',(digest(token),)).fetchone()
     if not row or row['account_status'] == 'disabled':
@@ -117,6 +120,12 @@ def identity(conn, request):
     if not row['roles'] or 'service_agent' in row['roles']:
         # No browser credential can become an Agent identity. Leased job transport is out of scope.
         error(403,'PERMISSION_DENIED')
+    if 'admin' in row['roles']:
+        if row['admin_mfa_enrolled'] and not row['admin_mfa_verified']:
+            error(401,'AUTH_REQUIRED')
+        row['admin_mfa_setup_required'] = request.app.state.policy.admin_mfa_required and not row['admin_mfa_enrolled']
+        if row['admin_mfa_setup_required'] and not allow_admin_setup:
+            error(403,'ADMIN_MFA_SETUP_REQUIRED')
     if row['roles'] == {'client'}:
         active = conn.execute('''SELECT 1 FROM mf_sessions s
             WHERE s.session_id=%s AND s.revoked_at IS NULL AND s.expires_at>statement_timestamp()
@@ -154,13 +163,14 @@ def admit_client_session(conn, user_id, old_token_hash):
                  (user_id,))
 
 
-def new_session(conn, policy, user_id, response):
+def new_session(conn, policy, user_id, response, *, admin_mfa_verified=False, setup_only=False):
     token = secrets.token_urlsafe(32)
-    conn.execute('''INSERT INTO mf_sessions(session_id,user_id,token_hash,created_at,last_seen_at,expires_at)
-        VALUES (%s,%s,%s,statement_timestamp(),statement_timestamp(),statement_timestamp()+%s)''',
-        (uuid4(),user_id,digest(token),timedelta(days=policy.session_days)))
+    lifetime = timedelta(minutes=20) if setup_only else timedelta(days=policy.session_days)
+    conn.execute('''INSERT INTO mf_sessions(session_id,user_id,token_hash,created_at,last_seen_at,expires_at,admin_mfa_verified)
+        VALUES (%s,%s,%s,statement_timestamp(),statement_timestamp(),statement_timestamp()+%s,%s)''',
+        (uuid4(),user_id,digest(token),lifetime,admin_mfa_verified))
     response.set_cookie(COOKIE,token,httponly=True,secure=True,samesite='lax',path='/',
-                        max_age=policy.session_days*86400)
+                        max_age=int(lifetime.total_seconds()))
 
 
 def grant(conn, *, user_id, permission, scope, actor, scope_id=None, expires_at=None):

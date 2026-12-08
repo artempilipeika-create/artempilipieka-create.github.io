@@ -2,10 +2,11 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from fastapi import APIRouter, Request, Response
 from psycopg.errors import UniqueViolation
+from . import admin_mfa
 from .db import transaction
 from .events import record_event
 from .security import (COOKIE, CLIENT_PERMISSIONS, admit_client_session, digest, error, grant, identity, network_bucket,
-                       new_session, password_hash, password_valid, refresh_client_session, throttle_auth)
+                       new_session, password_hash, password_valid, rate_limit, refresh_client_session, throttle_auth)
 from .mail import queue_verification, confirm, deliver_verification, provider_name, MailDeliveryError
 
 class StrictModel(BaseModel):
@@ -27,6 +28,9 @@ class Credentials(StrictModel):
 class LoginCredentials(Credentials):
     # Existing v9 hashes may have passwords shorter than the new registration policy.
     password: str = Field(min_length=1,max_length=128)
+
+class Login(LoginCredentials):
+    verification_code: str = Field(default='', max_length=40)
 
 class Confirmation(StrictModel):
     token: str = Field(min_length=40,max_length=128)
@@ -80,7 +84,7 @@ def router(settings, policy):
         return result
 
     @api.post('/login')
-    def login(body: LoginCredentials, request: Request, response: Response):
+    def login(body: Login, request: Request, response: Response):
         throttle_auth(settings,policy,request)
         with transaction(settings) as conn:
             user = conn.execute('SELECT * FROM mf_users WHERE lower(email)=%s AND archived_at IS NULL FOR UPDATE',
@@ -96,6 +100,16 @@ def router(settings, policy):
                 error(403,'PERMISSION_DENIED')
             if roles == {'client'} and not user['email_verified_at']:
                 error(403,'EMAIL_NOT_VERIFIED')
+            factor = admin_mfa.available_factor(conn, user['user_id']) if 'admin' in roles else None
+            if factor:
+                if not body.verification_code.strip():
+                    error(401,'ADMIN_MFA_REQUIRED')
+                rate_limit(conn, 'admin-mfa-login:'+str(user['user_id']), maximum=8, seconds=600)
+                method = admin_mfa.consume_code(conn, policy, factor, body.verification_code)
+                if not method:
+                    return admin_mfa.invalid_code()
+                if method == 'recovery':
+                    admin_mfa.audit(conn, settings, user, 'auth.admin_mfa_recovery_used', 'One-time recovery code used')
             old = request.cookies.get(COOKIE,'')
             old_hash = digest(old) if old and len(old)<=256 else None
             if roles == {'client'}:
@@ -104,7 +118,8 @@ def router(settings, policy):
                 conn.execute('UPDATE mf_users SET password_hash=%s WHERE user_id=%s',(password_hash(body.password),user['user_id']))
             if old_hash:
                 conn.execute('UPDATE mf_sessions SET revoked_at=statement_timestamp() WHERE token_hash=%s AND revoked_at IS NULL',(old_hash,))
-            new_session(conn,policy,user['user_id'],response)
+            new_session(conn,policy,user['user_id'],response,admin_mfa_verified=bool(factor),
+                        setup_only='admin' in roles and policy.admin_mfa_required and not factor)
             return user_dto({**user,'roles':roles})
 
     @api.get('/me')
@@ -112,9 +127,13 @@ def router(settings, policy):
         from .rbac import allowed
         from .constructor_access import can_commercial_cut, can_design, can_export, can_export_assembly, can_export_excel
         with transaction(settings) as conn:
-            user = identity(conn,request)
-            refresh_client_session(conn,user)
+            user = identity(conn,request,allow_admin_setup=True)
             result = user_dto(user)
+            if user.get('admin_mfa_setup_required'):
+                return {**result, 'admin_mfa':'required', 'capabilities':{}}
+            if 'admin' in user['roles']:
+                result['admin_mfa'] = 'enabled' if user['admin_mfa_enrolled'] else 'available'
+            refresh_client_session(conn,user)
             result['capabilities'] = {'draft_create':allowed(conn,user['user_id'],'orders.draft.write'),
                                       'constructor_edit':can_design(conn,user),
                                       'constructor_bazis_export':can_export(conn,user),

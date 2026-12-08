@@ -8,11 +8,18 @@ function message(text,error=false){$('message').textContent=text;$('message').cl
 function button(text,fn,secondary=false){const e=node('button',text,secondary?'secondary':'');e.type='button';e.onclick=()=>run(async()=>{e.disabled=true;try{await fn();}finally{if(e.isConnected)e.disabled=false;}});return e;}
 function value(v){return v===null||v===undefined?'Уточняется':String(v);}
 function date(v){return new Date(v).toLocaleDateString('ru-RU');}
-async function api(path,method='GET',body,headers={}){const r=await fetch('/api/v2'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});if(!r.ok){const e=await r.json().catch(()=>({}));const code=e.detail?.code;const labels={LOGIN_FAILED:'Не удалось войти. Проверьте email и пароль.',EMAIL_NOT_VERIFIED:'Email ещё не подтверждён. Откройте письмо от Martin Forest или отправьте его повторно.',EMAIL_DELIVERY_FAILED:'Аккаунт создан, но письмо сейчас не отправилось. Повторите отправку ниже.',REGISTRATION_UNAVAILABLE:'Аккаунт с таким email уже существует.',RATE_LIMITED:'Слишком много попыток. Подождите немного и повторите.',REVISION_CONFLICT:'Заказ изменился. Обновите страницу.',PROBLEMATIC_HANDOFF_REQUIRED:'Подтвердите передачу проблемных позиций менеджеру.',SOURCE_FILE_REQUIRED:'Добавьте исходный файл в подготовке заказа.',CLIENT_ACCOUNT_REQUIRED:'Этот кабинет предназначен для клиента.',VALIDATION_ERROR:'Проверьте заполненные поля.',DOCUMENT_RENDER_LIMIT:'Документ требует проверки специалистом.',DOCUMENT_INTEGRITY_FAILED:'Документ временно недоступен. Обратитесь к менеджеру.'};const err=new Error(labels[code]||workspaceErrors[code]||'Действие недоступно. Проверьте данные и доступ к заказу.');if(code==='VALIDATION_ERROR'&&Array.isArray(e.detail?.fields))err.message='Проверьте заполненные поля: '+e.detail.fields.join(', ');err.status=r.status;err.code=code;throw err;}return r.status===204?null:r.json();}
+async function api(path,method='GET',body,headers={}){const r=await fetch('/api/v2'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});if(!r.ok){const e=await r.json().catch(()=>({}));const code=e.detail?.code;const labels={LOGIN_FAILED:'Не удалось войти. Проверьте email и пароль.',EMAIL_NOT_VERIFIED:'Email ещё не подтверждён. Откройте письмо от Martin Forest или отправьте его повторно.',EMAIL_DELIVERY_FAILED:'Аккаунт создан, но письмо сейчас не отправилось. Повторите отправку ниже.',REGISTRATION_UNAVAILABLE:'Аккаунт с таким email уже существует.',RATE_LIMITED:'Слишком много попыток. Подождите немного и повторите.',REVISION_CONFLICT:'Заказ изменился. Обновите страницу.',PROBLEMATIC_HANDOFF_REQUIRED:'Подтвердите передачу проблемных позиций менеджеру.',SOURCE_FILE_REQUIRED:'Добавьте исходный файл в подготовке заказа.',CLIENT_ACCOUNT_REQUIRED:'Этот кабинет предназначен для клиента.',VALIDATION_ERROR:'Проверьте заполненные поля.',DOCUMENT_RENDER_LIMIT:'Документ требует проверки специалистом.',DOCUMENT_INTEGRITY_FAILED:'Документ временно недоступен. Обратитесь к менеджеру.'};const err=new Error(labels[code]||adminMfaMessages[code]||workspaceErrors[code]||'Действие недоступно. Проверьте данные и доступ к заказу.');if(code==='VALIDATION_ERROR'&&Array.isArray(e.detail?.fields))err.message='Проверьте заполненные поля: '+e.detail.fields.join(', ');err.status=r.status;err.code=code;throw err;}return r.status===204?null:r.json();}
 let busy=false;
 async function run(fn){if(busy)return;busy=true;content.inert=true;content.setAttribute('aria-busy','true');try{message('Выполняется…');await fn();if($('message').textContent==='Выполняется…')message('');}catch(e){message(e.message,true);}finally{busy=false;content.inert=false;content.setAttribute('aria-busy','false');}}
 async function start(){
  try{currentUser=await api('/auth/me');}catch(e){$('auth').hidden=false;$('account').hidden=true;$('logout').hidden=true;if(e.status!==401)message(e.message,true);return;}
+ const needsMfa=currentUser.admin_mfa==='required';
+ $('account-nav').hidden=needsMfa;
+ if(needsMfa){
+  $('auth').hidden=true;$('account').hidden=false;$('logout').hidden=false;$('verification').hidden=true;$('staff-link').hidden=true;
+  showAdminMfa();
+  return;
+ }
  if(location.pathname==='/login'&&new URLSearchParams(location.search).get('from')==='tools'){location.replace('/#prepare');return;}
  $('auth').hidden=true;$('account').hidden=false;$('logout').hidden=false;$('registration-pending').hidden=true;pendingVerificationEmail='';$('verification').hidden=currentUser.email_verified;
  const staff=!currentUser.roles.includes('client');$('staff-link').hidden=!staff;$('profile').hidden=staff;$('orders').textContent=staff?'Рабочая очередь':'Мои заказы';
@@ -25,6 +32,69 @@ async function start(){
  $('estimate-settings').hidden=!pricing;
  await workspaceStart();
  if(location.hash==='#estimate-settings'&&pricing)await estimateSettings();
+ if(location.hash==='#admin-mfa'&&currentUser.admin_mfa)showAdminMfa();
+}
+function showLoginFactor(visible){
+ $('login-factor').hidden=!visible;
+ const input=$('login-code');
+ input.required=visible;
+ input.value='';
+ if(visible)input.focus();
+}
+const adminMfaMessages={
+ ADMIN_MFA_REQUIRED:'Введите код из приложения-аутентификатора или резервный код.',
+ ADMIN_MFA_INVALID:'Код недействителен или уже использован. Попробуйте новый.',
+ ADMIN_MFA_SETUP_REQUIRED:'Подключите двухфакторный вход, чтобы открыть рабочий кабинет.',
+ ADMIN_MFA_SETUP_EXPIRED:'Время настройки истекло. Начните настройку заново.',
+ REAUTH_REQUIRED:'Проверьте текущий пароль.'
+};
+function showAdminMfa(){
+ const enrolled=currentUser.admin_mfa==='enabled';
+ const form=node('form',undefined,'panel');
+ const password=node('input');password.type='password';password.autocomplete='current-password';password.required=true;password.maxLength=128;
+ const passwordLabel=node('label','Текущий пароль');passwordLabel.append(password);form.append(passwordLabel);
+ const oldCode=node('input');oldCode.autocomplete='one-time-code';oldCode.required=true;oldCode.maxLength=40;
+ if(enrolled){
+  const label=node('label','Код из текущего приложения или резервный код');
+  label.append(oldCode);form.append(label);
+ }
+ const submit=node('button',enrolled?'Подключить другой телефон':'Показать QR-код');
+ submit.type='submit';form.append(submit);
+ const details=enrolled?'Двухфакторный вход подключён. Здесь можно перенести его на другой телефон.':
+  'Для входа в админку понадобится пароль и код из приложения-аутентификатора на телефоне.';
+ content.replaceChildren(node('h1','Двухфакторный вход'),node('p',details),form);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+   const setup=await api('/auth/admin-mfa/setup','POST',{password:password.value,current_code:oldCode.value});
+   form.reset();
+   confirmAdminMfa(setup.secret);
+  });
+ };
+}
+function confirmAdminMfa(secret){
+ const form=node('form',undefined,'panel'), picture=node('img'),code=node('input');
+ picture.alt='QR-код для приложения-аутентификатора';picture.src='/api/v2/auth/admin-mfa/setup-qr';
+ picture.width=220;picture.height=220;
+ const manual=node('details');manual.append(node('summary','Ввести ключ вручную'),node('p','Martin Forest · код по времени'),node('code',secret));
+ const label=node('label','Шестизначный код из приложения');
+ code.inputMode='numeric';code.autocomplete='one-time-code';code.pattern='[0-9]{6}';code.required=true;code.maxLength=6;
+ label.append(code);
+ const submit=node('button','Подключить двухфакторный вход');submit.type='submit';
+ form.append(node('p','Добавьте аккаунт в приложении-аутентификаторе и отсканируйте QR-код. Он действителен 10 минут.'),
+  picture,manual,label,submit,button('Начать заново',async()=>showAdminMfa(),true));
+ content.replaceChildren(node('h1','Подключение аутентификатора'),form);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+   const {recovery_codes}=await api('/auth/admin-mfa/confirm','POST',{code:code.value.trim()});
+   const codes=node('ul');
+   for(const recovery of recovery_codes){const item=node('li');item.append(node('code',recovery));codes.append(item);}
+   content.replaceChildren(node('h1','Двухфакторный вход подключён'),
+    node('p','Сохраните эти резервные коды в безопасном месте. Они показываются один раз. Каждый код можно использовать для одного входа с паролем.'),
+    codes,link('Открыть рабочий кабинет','/staff','button'));
+  });
+ };
 }
 function keepClientSession(){
  if(currentUser?.roles.includes('client')&&!document.hidden)api('/auth/me').catch(()=>{});
@@ -45,9 +115,13 @@ async function login(register=registrationMode){
    message('Письмо с подтверждением отправлено. До подтверждения email вход в кабинет закрыт.');
    return;
   }
-  await api('/auth/login','POST',{email,password});
-  $('login').reset();$('registration-pending').hidden=true;pendingVerificationEmail='';await start();
+  const verification_code=$('login-factor').hidden?'':String(f.get('verification_code')||'').trim();
+  await api('/auth/login','POST',{email,password,verification_code});
+  $('login').reset();showLoginFactor(false);$('registration-pending').hidden=true;pendingVerificationEmail='';await start();
  }catch(e){
+  if(e.code==='ADMIN_MFA_REQUIRED'){
+   message(adminMfaMessages.ADMIN_MFA_REQUIRED);showLoginFactor(true);return;
+  }
   if(e.code==='ACCOUNT_IN_USE'){
    e.message='Аккаунт уже открыт на другом компьютере или в другом браузере. Выйдите из него там и попробуйте снова.';
   }
@@ -60,7 +134,8 @@ async function login(register=registrationMode){
  }
 }
 $('login').onsubmit=e=>{e.preventDefault();run(()=>login());};
-$('register').onclick=()=>{registrationMode=!registrationMode;$('registration-pending').hidden=true;pendingVerificationEmail='';authMode();};
+$('register').onclick=()=>{registrationMode=!registrationMode;$('registration-pending').hidden=true;pendingVerificationEmail='';showLoginFactor(false);authMode();};
+$('email').addEventListener('input',()=>{if(!$('login-factor').hidden)showLoginFactor(false);});
 $('resend-verification').onclick=()=>run(async()=>{
  const email=pendingVerificationEmail||String($('email').value||'').trim();
  if(!email){message('Введите email, на который нужно повторно отправить письмо.',true);return;}

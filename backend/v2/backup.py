@@ -1,13 +1,48 @@
 """Consistent DB+bytes backup and restore ONLY into an empty, separate staging copy."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from psycopg.conninfo import conninfo_to_dict
 from .config import Settings
 from .db import connect, BACKUP_LOCK, check_identity
 from .storage import VolumeStore, sha256
+
+ASSISTANT_RECEIPTS = ('assistant-pilot-v1', 'assistant-photo-pilot-v1')
+
+
+def file_hash(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def receipt_path(key):
+    if not re.fullmatch(r'assistant-(?:photo-)?pilot-v1/(?:admin/)?[a-f0-9]{64}\.json', key):
+        raise ValueError('Unsafe assistant receipt path')
+    return Path(key)
+
+
+def copy_receipts(root, destination):
+    result = []
+    for folder in ASSISTANT_RECEIPTS:
+        for directory in (root/folder, root/folder/'admin'):
+            if directory.is_symlink() or (root/folder).is_symlink():
+                raise ValueError('Unsafe assistant receipt directory')
+            for path in sorted(directory.glob('*.json')):
+                key = path.relative_to(root).as_posix()
+                relative = receipt_path(key)
+                if path.is_symlink():
+                    raise ValueError('Unsafe assistant receipt')
+                data = path.read_bytes()
+                target = destination/'receipts'/relative
+                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                target.write_bytes(data)
+                target.chmod(0o600)
+                result.append({'key':key, 'sha256':sha256(data)})
+    return result
 
 
 def pg_env(settings):
@@ -27,7 +62,7 @@ def pg_command(settings, command):
         raise RuntimeError(f'{command[0]} failed (exit {result.returncode}); inspect privately')
 
 
-def backup(settings, destination):
+def backup(settings, destination, *, wait_for_lock=True):
     destination = Path(destination)
     if destination.resolve().is_relative_to(settings.storage_root):
         raise ValueError('Backup destination must be separate from private storage')
@@ -36,7 +71,10 @@ def backup(settings, destination):
     manifest = {'format_version':1,'database':settings.database_name,'namespace':settings.namespace,'files':[]}
     try:
         with connect(settings,autocommit=True) as conn:
-            conn.execute('SELECT pg_advisory_lock(%s)', (BACKUP_LOCK,))
+            if wait_for_lock:
+                conn.execute('SELECT pg_advisory_lock(%s)', (BACKUP_LOCK,))
+            elif not conn.execute('SELECT pg_try_advisory_lock(%s) AS locked', (BACKUP_LOCK,)).fetchone()['locked']:
+                raise RuntimeError('Private storage is busy')
             try:
                 check_identity(conn,settings)
                 pg_command(settings,['pg_dump','--format=custom','--no-owner','--no-acl',
@@ -55,7 +93,8 @@ def backup(settings, destination):
                         target.write_bytes(data)
                         target.chmod(0o600)
                     manifest['files'].append({**row,'file_id':str(row['file_id']),'present':present})
-                manifest['database_sha256'] = sha256((destination/'database.dump').read_bytes())
+                manifest['assistant_receipts'] = copy_receipts(store.root, destination)
+                manifest['database_sha256'] = file_hash(destination/'database.dump')
                 (destination/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
                 (destination/'manifest.json').chmod(0o600)
                 (destination/'database.dump').chmod(0o600)
@@ -77,7 +116,7 @@ def restore(settings, source):
         raise ValueError('Restore target name must contain _restore')
     if manifest['namespace'] != settings.namespace:
         raise ValueError('Restore namespace mismatch')
-    if sha256((source/'database.dump').read_bytes()) != manifest['database_sha256']:
+    if file_hash(source/'database.dump') != manifest['database_sha256']:
         raise ValueError('Database backup hash mismatch')
     with connect(settings,autocommit=True) as conn:
         tables = conn.execute("SELECT tablename FROM pg_tables WHERE schemaname='public'").fetchall()
@@ -96,11 +135,26 @@ def restore(settings, source):
             data = path.read_bytes()
             if sha256(data) != row['sha256'] or len(data) != row['size_bytes']:
                 raise ValueError('Backup blob hash mismatch')
+    receipts = []
+    for row in manifest.get('assistant_receipts', []):
+        relative = receipt_path(row['key'])
+        path = source/'receipts'/relative
+        if path.is_symlink() or not path.resolve().is_relative_to((source/'receipts').resolve()):
+            raise ValueError('Unsafe assistant receipt path')
+        data = path.read_bytes()
+        if sha256(data) != row['sha256']:
+            raise ValueError('Assistant receipt hash mismatch')
+        receipts.append((relative, data))
     pg_command(settings,['pg_restore','--exit-on-error','--single-transaction','--no-owner','--no-acl',
                          '--dbname',settings.database_name,str(source/'database.dump')])
     for row in manifest['files']:
         if row['present']:
             store.put(row['storage_key'],(source/'blobs'/row['storage_key']).read_bytes())
+    for relative, data in receipts:
+        target = store.root/relative
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        target.write_bytes(data)
+        target.chmod(0o600)
     with connect(settings) as conn:
         check_identity(conn,settings)
         actual = {str(r['file_id']):r for r in conn.execute('SELECT file_id,storage_key,sha256,size_bytes,status FROM mf_files')}

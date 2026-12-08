@@ -21,9 +21,10 @@ from tests.session_support import release_fixture_session
 OUT=Path(os.environ.get('MF_TEST_EVIDENCE_DIR','qa-output/stage07'))
 
 @pytest.fixture
-def browser_windows(settings):
+def browser_windows(settings, request):
     OUT.mkdir(parents=True,exist_ok=True)
-    policy=WebPolicy('https://testserver',Fernet.generate_key(),network_auth_per_hour=100000,network_emails_per_hour=100000)
+    policy=WebPolicy('https://testserver',Fernet.generate_key(),network_auth_per_hour=100000,network_emails_per_hour=100000,
+                     admin_mfa_required=getattr(request, 'param', False))
     with TestClient(create_app(settings,policy),base_url=policy.origin) as transport, sync_playwright() as p:
         browser=p.chromium.launch(headless=True,executable_path=os.environ.get('MF_QA_CHROME') or None,
                                   args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
@@ -96,6 +97,46 @@ def test_client_has_one_browser_session(browser_windows,api,settings,admin_user)
     expect(first.locator('#auth')).to_be_visible()
     enter.click()
     expect(second.locator('#account')).to_be_visible()
+
+
+@pytest.mark.parametrize('browser_windows', [True], indirect=True)
+def test_admin_mfa_in_chromium(browser_windows, admin_user, monkeypatch):
+    from types import SimpleNamespace
+    import pyotp
+    from backend.v2 import admin_mfa
+
+    now = SimpleNamespace(seconds=1_780_000_000)
+    monkeypatch.setattr(admin_mfa, 'time', SimpleNamespace(time=lambda: now.seconds))
+    owner, second = browser_windows(), browser_windows()
+    login_ui(owner, admin_user['email'])
+    owner.goto('https://testserver/staff')
+    expect(owner.get_by_role('heading', name='Двухфакторный вход', exact=True)).to_be_visible()
+    expect(owner.get_by_role('button', name='Пользователи', exact=True)).to_have_count(0)
+    owner.get_by_label('Текущий пароль').fill(PASSWORD)
+    owner.get_by_role('button', name='Показать QR-код').click()
+    qr = owner.get_by_alt_text('QR-код для приложения-аутентификатора')
+    expect(qr).to_be_visible()
+    owner.wait_for_function('document.querySelector("#content img").naturalWidth > 0')
+    owner.get_by_text('Ввести ключ вручную').click()
+    secret = owner.locator('#content details code').text_content()
+    otp = pyotp.TOTP(secret)
+    owner.get_by_label('Шестизначный код из приложения').fill(otp.generate_otp(now.seconds//30))
+    owner.get_by_role('button', name='Подключить двухфакторный вход').click()
+    expect(owner.get_by_role('heading', name='Двухфакторный вход подключён')).to_be_visible()
+    expect(owner.locator('#content li')).to_have_count(8)
+    owner.get_by_role('link', name='Открыть рабочий кабинет').click()
+    expect(owner.get_by_role('button', name='Пользователи', exact=True)).to_be_visible()
+
+    second.goto('https://testserver/staff')
+    second.get_by_label('Email', exact=True).fill(admin_user['email'])
+    second.get_by_label('Пароль', exact=True).fill(PASSWORD)
+    second.get_by_role('button', name='Войти', exact=True).click()
+    factor = second.get_by_label('Код из приложения или резервный код')
+    expect(factor).to_be_visible()
+    now.seconds += 30
+    factor.fill(otp.generate_otp(now.seconds//30))
+    second.get_by_role('button', name='Войти', exact=True).click()
+    expect(second.get_by_role('button', name='Пользователи', exact=True)).to_be_visible()
 
 
 def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,monkeypatch):

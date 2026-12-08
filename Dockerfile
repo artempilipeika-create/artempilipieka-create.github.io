@@ -6,8 +6,8 @@ COPY --from=geometry /usr/local/bin/node /usr/local/bin/node
 COPY --from=pgtools /usr/lib/postgresql/18/bin/pg_dump /usr/local/bin/pg_dump
 COPY --from=pgtools /usr/lib/postgresql/18/bin/pg_restore /usr/local/bin/pg_restore
 COPY --from=pgtools /usr/lib/x86_64-linux-gnu/libpq.so.5* /usr/lib/x86_64-linux-gnu/
-RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 liblz4-1 libzstd1 libgssapi-krb5-2 libldap2 libsasl2-2 \
-    && rm -rf /var/lib/apt/lists/* && pg_dump --version && pg_restore --version && node --version
+RUN apt-get update && apt-get install -y --no-install-recommends age libstdc++6 liblz4-1 libzstd1 libgssapi-krb5-2 libldap2 libsasl2-2 \
+    && rm -rf /var/lib/apt/lists/* && pg_dump --version && pg_restore --version && node --version && age --version
 WORKDIR /app
 COPY backend/v2/requirements.txt /app/backend/v2/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/v2/requirements.txt

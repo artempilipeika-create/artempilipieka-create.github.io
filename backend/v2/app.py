@@ -5,11 +5,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse, JSONResponse, HTMLResponse
 from fastapi.exceptions import RequestValidationError
 from .security import WebPolicy
-from . import auth_api, domain_api, catalogue_api, calculation_api, document_api, cabinet_ui, production_api, presentation_ui, attachment_api, three_d_api
+from . import admin_mfa, auth_api, domain_api, catalogue_api, calculation_api, document_api, cabinet_ui, production_api, presentation_ui, attachment_api, three_d_api
 import secrets
 import os
 from .config import Settings
 from .db import connect, check_identity
+from .daily_backup import run_worker as run_backup_worker
 from .storage import VolumeStore
 from . import assistant_api
 from . import commercial_cut_api, constructor_order_api
@@ -26,7 +27,7 @@ def readiness(settings):
             raise ValueError('Migration version mismatch')
 
 
-def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False):
+def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False, backup_target=None):
     settings = settings or Settings.from_env()
     enabled = os.environ.get('MF_SECURITY_API','enabled') == 'enabled'
     policy = (policy or WebPolicy.from_env()) if enabled else None
@@ -38,19 +39,25 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False)
         readiness(settings)
         VolumeStore(settings.storage_root)
         worker = None
+        backup_worker = None
         if enabled and dispatch_constructor_orders:
             from .constructor_dispatch import run_worker
             worker = asyncio.create_task(run_worker(settings, site_origin=policy.public_origin or policy.origin))
+        if backup_target:
+            backup_worker = asyncio.create_task(run_backup_worker(settings, backup_target))
         try:
             yield
         finally:
-            if worker:
-                worker.cancel()
+            for task in (worker, backup_worker):
+                if task:
+                    task.cancel()
+            for task in (task for task in (worker, backup_worker) if task):
                 with suppress(asyncio.CancelledError):
-                    await worker
+                    await task
 
     app = FastAPI(title='Martin Forest staging foundation', docs_url=None, redoc_url=None,
                   openapi_url=None, lifespan=lifespan)
+    app.state.policy = policy
 
     async def checked_request(request, call_next):
         if not enabled and request.url.path not in {'/health','/robots.txt'}:
@@ -152,6 +159,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False)
             f"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"})
 
     app.include_router(auth_api.router(settings,policy))
+    app.include_router(admin_mfa.router(settings,policy))
     app.include_router(domain_api.router(settings,policy))
     app.include_router(catalogue_api.router(settings,policy))
     app.include_router(calculation_api.router(settings,policy))
