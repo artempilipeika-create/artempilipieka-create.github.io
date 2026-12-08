@@ -1,14 +1,17 @@
 """Orthographic cover illustration with per-pixel visibility and vector callouts."""
 from array import array
 from collections import defaultdict
+from dataclasses import replace
 from math import ceil, sqrt
+import re
 
 from PIL import Image, ImageColor
 from reportlab.lib.colors import white
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
-from .production_drawing_geometry import Solid, prism
+from .production_cover_materials import panel_face_uv
+from .production_drawing_geometry import prism
 from .production_drawing_layout import TONES, fitted, project_iso, projection_bounds
 from .workshop_pdf import MARK
 
@@ -35,17 +38,20 @@ def fixture_solids(solid, frame):
         yield prism({}, 'steel', (x, y-h/2+22.5, z), (w, 45, d), frame, HORIZONTAL)
         yield prism({}, 'steel', (x, y+22.5, z-d/2+110), (220, h-45, 220), frame, HORIZONTAL)
     elif name in ('Духовка', 'ДШ', 'СВЧ'):
-        yield Solid(solid.part, 'dark', solid.rings)
+        yield replace(solid,kind='dark')
         yield prism({}, 'appliance_glass', (x, y-h*.08, z+d/2+2), (w*.82, h*.61, 4), frame, FRONT)
         yield prism({}, 'steel', (x, y+h*.24, z+d/2+7), (w*.72, 12, 14), frame, FRONT)
     elif solid.kind == 'appliance_plan':
         is_sink = name == 'Мойка'
-        yield Solid(solid.part, 'steel' if is_sink else 'appliance_glass', solid.rings)
+        sink = 'dark' if solid.part.get('finish')=='black' else 'steel'
+        yield replace(solid,kind=sink if is_sink else 'appliance_glass')
         if is_sink and min(w, d) > 160:
-            yield prism({}, 'sink', (x, y+h/2+1, z+24), (w-40, 2, d-105), frame, HORIZONTAL)
+            yield prism({}, 'appliance_glass' if sink=='dark' else 'sink',
+                        (x, y+h/2+1, z+24), (w-40, 2, d-105), frame, HORIZONTAL)
+            faucet = 'dark' if solid.part.get('faucet_finish')=='black' else 'steel'
             faucet_z = z-d/2+36
-            yield prism({}, 'steel', (x, y+82, faucet_z), (24, 164, 24), frame, HORIZONTAL)
-            yield prism({}, 'steel', (x, y+165, faucet_z+47), (24, 23, 116), frame, HORIZONTAL)
+            yield prism({}, faucet, (x, y+82, faucet_z), (24, 164, 24), frame, HORIZONTAL)
+            yield prism({}, faucet, (x, y+165, faucet_z+47), (24, 23, 116), frame, HORIZONTAL)
     else:
         yield solid
 
@@ -62,23 +68,25 @@ def pieces_for(views):
                 yield solid, view.mark, rank
 
 
-def face_plane(points):
-    """Depth in camera space is affine over a projected planar face."""
-    x, y, z = points[0]
-    vectors = [(u-x, v-y, w-z) for u, v, w in points[1:]]
-    a, b, d = max(vectors, key=lambda p:p[0]*p[0]+p[1]*p[1])
-    e, f, g = max(vectors, key=lambda p:abs(a*p[1]-b*p[0]))
+def face_planes(points):
+    """Interpolate depth and any UV coordinates over the same projected face."""
+    x,y,*origin = points[0]
+    vectors = [(u-x,v-y,*values) for u,v,*values in points[1:]]
+    a,b,*right = max(vectors,key=lambda p:p[0]*p[0]+p[1]*p[1])
+    e,f,*top = max(vectors,key=lambda p:abs(a*p[1]-b*p[0]))
     area = a*f-b*e
     if abs(area) <= .02:
-        return None
-    dx, dy = (d*f-b*g)/area, (a*g-d*e)/area
-    return dx, dy, z-dx*x-dy*y
+        return ()
+    planes = []
+    for z,d,g in zip(origin,right,top):
+        dx,dy = ((d-z)*f-b*(g-z))/area,(a*(g-z)-(d-z)*e)/area
+        planes.append((dx,dy,z-dx*x-dy*y))
+    return planes
 
 
-def shade(rgb, dx, dy):
+def shade_factor(dx, dy):
     light = (.14*dx-.60*dy+.78)/sqrt(1+dx*dx+dy*dy)
-    factor = .80+.22*max(0, light)
-    return tuple(min(255, round(v*factor)) for v in rgb)
+    return .80+.22*max(0, light)
 
 
 class SurfaceBuffer:
@@ -87,16 +95,21 @@ class SurfaceBuffer:
         self.height = height
         self.depth = array('f', [-float('inf')])*(width*height)
         self.pixel = array('I', [0])*(width*height)
-        self.faces = [(0, None, 0, BACKGROUND)]
+        self.faces = [(0, None, 0, BACKGROUND, None)]
 
-    def face(self, points, piece, mark, rank, kind):
-        plane = face_plane(points)
-        if plane is None:
+    def face(self, points, piece, mark, rank, kind, finish=None):
+        planes = face_planes(points)
+        if not planes:
             return
-        dx, dy, base = plane
-        rgb = shade(ImageColor.getrgb(TINTS.get(kind, TINTS['body'])), dx, dy)
+        (dx,dy,base),*uv = planes
+        factor = shade_factor(dx,dy)
+        color = finish.color if finish and finish.color else ImageColor.getrgb(TINTS.get(kind,TINTS['body']))
+        rgb = tuple(min(255,round(v*factor)) for v in color)
+        sampling = None
+        if uv and finish.levels:
+            sampling = (finish.sampler(*uv),bytes(min(255,round(v*factor)) for v in range(256)))
         idx = len(self.faces)
-        self.faces.append((piece, mark, rank, rgb))
+        self.faces.append((piece,mark,rank,rgb,sampling))
         y_first = max(0, ceil(min(p[1] for p in points)-.5))
         y_end = min(self.height, ceil(max(p[1] for p in points)-.5))
         crossings = [[] for _ in range(max(0, y_end-y_first))]
@@ -125,7 +138,7 @@ class SurfaceBuffer:
         samples = defaultdict(lambda:defaultdict(list))
         for y in range(2,self.height,4):
             for x in range(2,self.width,4):
-                _,mark,rank,_ = self.faces[self.pixel[y*self.width+x]]
+                _,mark,rank,_,_ = self.faces[self.pixel[y*self.width+x]]
                 if rank:
                     samples[mark][rank].append((x+.5,y+.5))
         return samples
@@ -134,6 +147,7 @@ class SurfaceBuffer:
         colors = [f[3] for f in self.faces]
         outlines = [tuple(round(c*.79) for c in rgb) for rgb in colors]
         pieces = [f[0] for f in self.faces]
+        samplers = [f[4] for f in self.faces]
         tile = []
         width = self.width
         count = len(self.pixel)
@@ -142,6 +156,11 @@ class SurfaceBuffer:
             if index and (pos%width<width-1 and pieces[self.pixel[pos+1]]!=pieces[index]
                           or pos+width<count and pieces[self.pixel[pos+width]]!=pieces[index]):
                 tile.append(outlines[index])
+            elif samplers[index]:
+                sample,table = samplers[index]
+                y,x = divmod(pos,width)
+                r,g,b = sample(x+.5,y+.5)
+                tile.append((table[r],table[g],table[b]))
             else:
                 tile.append(colors[index])
         image = Image.new('RGB',(width,self.height))
@@ -175,7 +194,19 @@ def place_markers(samples, width, height, marks):
     return placed
 
 
-def illustration(views, viewport, *, alternate=False, marks=None):
+def grain_axis(solid, bounds):
+    drawing = solid.part.get('drawing',{})
+    if solid.part.get('role')=='blank':
+        axis = drawing.get('axis')
+        drawer_face = re.search(r':drawer-\d+-\d+-face$',solid.part['id'])
+        return 1 if axis=='side' or axis=='front' and not drawer_face else 0
+    if drawing.get('nativePolygon'):
+        return 0
+    w,h,d = (hi-lo for lo,hi in bounds)
+    return 1 if solid.kind in ('front','back') or w<min(h,d) else 0
+
+
+def illustration(views, viewport, *, material=None, alternate=False, marks=None):
     _,_,w,h = viewport
     width,height = round(w*2),round(h*2)
     pieces = list(pieces_for(views))
@@ -189,13 +220,26 @@ def illustration(views, viewport, *, alternate=False, marks=None):
     fit,scale = fitted(bounds,(28,28,width-56,height-56))
     surface = SurfaceBuffer(width,height)
     for piece,(solid,mark,rank) in enumerate(pieces,1):
+        drawing = solid.part.get('drawing',{})
+        variant = drawing.get('visualVariant') or solid.part.get('variant') or ''
+        finish = material(str(variant)) if material else None
+        textured = finish and finish.levels
+        if textured:
+            bounds = [(min(axis),max(axis)) for axis in zip(*(solid.frame.local(p) for p in solid.points))]
+            (x,_),(y,_),(z,_) = bounds
+            origin = (x-drawing.get('textureOffsetX',0),y,z)
+            grain = grain_axis(solid,bounds)
         for face in solid.faces():
-            points = []
+            pixels = []
             for corner in face:
                 x,y,z = project(corner)
                 u,v = fit((x,y))
-                points.append((u,height-v,z*scale))
-            surface.face(points,piece,mark,rank,solid.kind)
+                pixels.append((u,height-v,z*scale))
+            if textured:
+                coordinates = panel_face_uv(finish,[solid.frame.local(p) for p in face],origin,grain,
+                                            worktop=solid.kind=='counter')
+                pixels = [point+uv for point,uv in zip(pixels,coordinates)]
+            surface.face(pixels,piece,mark,rank,solid.kind,finish)
     ordered = [v.mark for v in views] if marks is None else marks
     return surface.image(),place_markers(surface.samples(),width,height,ordered)
 

@@ -9,6 +9,8 @@ from pypdf import PdfReader
 from reportlab.lib.units import mm
 
 from backend.v2.assembly_documents import prepare
+from backend.v2.kitchen_worktop import WORKTOP, WORKTOP_ID
+from backend.v2.production_cover_materials import project_finishes
 from backend.v2.production_drawing_geometry import build_views
 from backend.v2.production_drawing_overview import SurfaceBuffer
 from backend.v2.production_drawing_pack import FILES, render
@@ -88,6 +90,43 @@ def test_overview_visibility_uses_each_pixel_depth_at_intersecting_faces():
     marks = surface.samples()
     assert max(x for x,_ in marks['M2'][2]) < min(x for x,_ in marks['M1'][2])
     assert {mark for mark in marks} == {'M1','M2'}
+
+
+def test_cover_samples_the_verified_texture_with_the_saved_scale_and_rotation():
+    settings={WORKTOP_ID:{'scale':2,'rotation':90}}
+    finish=project_finishes({WORKTOP_ID:WORKTOP},settings)(WORKTOP_ID)
+    assert finish.levels and finish.size==(2600,5600)
+    assert tuple(round(n,6) for n in finish.uv(2800,1300))==(0.5,-0.5)
+    patch=SurfaceBuffer(100,100)
+    patch.face([(x,y,0,*finish.uv(u,v)) for x,y,u,v in
+                [(0,0,0,0),(100,0,2800,0),(100,100,2800,1300),(0,100,0,1300)]],1,'M1',2,'counter',finish)
+    img=patch.image()
+    assert len(img.crop((10,10,90,90)).getcolors(6400))>30
+    swatch=project_finishes({'pearl':{'name':'ЛДСП BYSPAN 890 PO','article':'890 PO'}},{})('pearl')
+    assert swatch.color==(225,215,203) and not swatch.levels
+
+
+def test_saved_material_changes_the_cover_without_moving_module_labels():
+    first=blank('red-front','Фасад',[])
+    first.update(blank_axis='front',blank_thickness_mm=18,depth=18,height=730,x=0,z=0,
+                 blank_length_mm=730,blank_width_mm=600,body_variant_id='front')
+    scene={'items':[first]}
+    appearances=[{},
+                 {'front':{'visual':{'render_color':'#bc302c'}}},
+                 {'front':WORKTOP}]
+    covers=[]
+    for stock in appearances:
+        with ZipFile(BytesIO(render('Кухня',scene,{},stock))) as packet:
+            covers.append(PdfReader(BytesIO(packet.read(FILES[1]))).pages[0])
+    assert overview_marks(covers[0])==overview_marks(covers[1])==overview_marks(covers[2])
+    plain, red, texture=(page.images[0].image for page in covers)
+    center=(red.width//2,red.height//2)
+    r,g,b=red.getpixel(center)
+    assert r>2*max(g,b) and plain.getpixel(center) != (r,g,b)
+    x,y=center
+    panel=(x-70,y-80,x+70,y+80)
+    assert len(red.crop(panel).getcolors(22400))==1
+    assert len(texture.crop(panel).getcolors(22400))>30
 
 
 def test_turned_corner_and_tall_niches_come_from_saved_model():

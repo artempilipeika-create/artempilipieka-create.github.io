@@ -1,5 +1,5 @@
 """Placed panel solids shared by the plan, elevations and exploded diagrams."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import cos, radians, sin
 import re
 
@@ -43,6 +43,7 @@ class Solid:
     kind: str
     rings: tuple
     drawer: object=None
+    frame: Frame=Frame()
 
     @property
     def points(self):
@@ -61,7 +62,8 @@ class Solid:
             yield (a[i],a[j],b[j],b[i])
 
     def shift(self, amount):
-        return Solid(self.part,self.kind,tuple(tuple(plus(p,amount) for p in ring) for ring in self.rings),self.drawer)
+        rings=tuple(tuple(plus(p,amount) for p in ring) for ring in self.rings)
+        return replace(self,rings=rings,frame=Frame(plus(self.frame.center,amount),self.frame.angle))
 
 
 @dataclass
@@ -100,7 +102,7 @@ def prism(part, kind, center, size, frame, plane, outline=None, drawer=None):
             p[w]+=depth
             points.append(frame.world(p))
         return tuple(points)
-    return Solid(part,kind,(ring(-size[w]/2),ring(size[w]/2)),drawer)
+    return Solid(part,kind,(ring(-size[w]/2),ring(size[w]/2)),drawer,frame)
 
 
 def outline_points(segments):
@@ -169,7 +171,8 @@ def part_solid(part, item, technical):
         center=(0,0,0)
     native=drawing.get('nativePolygon')
     if native and len(native.get('front',()))>2 and len(native['front'])==len(native['back']):
-        return Solid(part,kind,tuple(tuple(frame.world(point) for point in native[side]) for side in ('front','back')),drawer)
+        rings=tuple(tuple(frame.world(point) for point in native[side]) for side in ('front','back'))
+        return Solid(part,kind,rings,drawer,frame)
     if drawing.get('worktopContour'):
         outline=[(x-center[0]+size[0]/2,z-center[2]+size[2]/2) for x,z in drawing['worktopContour']]
         return prism(part,kind,center,size,frame,(0,2,1),outline,drawer)
@@ -242,14 +245,16 @@ def build_views(source):
                 part={'name':shape.get('label','Техника'),'width':shape['w'],'height':shape['h']}
                 view.fixtures.append(prism(part,'equipment',center,(shape['w'],shape['h'],3),view.frame,(0,1,2)))
         if not view.solids and not it.get('bazis_sha256') and not it.get('bazis_file'):
-            view.fixtures.append(prism({},'outline',(0,it['height']/2,0),
+            view.fixtures.append(prism({'variant':it.get('front_variant_id') or it.get('body_variant_id')},
+                                       'outline',(0,it['height']/2,0),
                                        (it['width'],it['height'],it['depth']),view.frame,(0,1,2)))
     for fixture in technical['equipment']:
         view=owners.get(fixture['item'])
         if not view:
             continue
         frame=Frame((fixture['x'],fixture['y'],fixture['z']),fixture['rotation'])
-        view.fixtures.append(prism({'name':'Мойка' if fixture['kind']=='sink' else 'Варочная панель'},'appliance_plan',
+        view.fixtures.append(prism({'name':'Мойка' if fixture['kind']=='sink' else 'Варочная панель',
+                                   'finish':fixture.get('finish'),'faucet_finish':fixture.get('faucet_finish')},'appliance_plan',
                                    (0,2,0),(fixture['width'],2,fixture['depth']),frame,(0,2,1)))
         if hood:=fixture.get('hood'):
             frame=Frame(xyz(hood),fixture['rotation'])

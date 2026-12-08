@@ -9,6 +9,7 @@ from fastapi import Response
 
 from . import assembly_documents, catalogue, production_drawing_2d, production_drawing_assembly
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, with_default_worktops
+from .production_cover_materials import project_finishes
 from .production_drawing_geometry import build_views
 from .sales_album import client_title, fonts
 from .security import error
@@ -45,13 +46,15 @@ def drawing_materials(conn, scene, release):
 
 def render(name, scene, materials, stocks=None, *, version=None, order=None, native_report=None):
     fonts()
-    stocks = stocks or {}
+    stocks = {WORKTOP_ID: WORKTOP, **(stocks or {})}
     source = assembly_documents.prepare(scene, native_report, production=True)
     views, owners = build_views(source)
     if not any(v.solids or v.fixtures for v in views):
         raise ValueError('Сохраните геометрию модулей перед скачиванием чертежей.')
     title = client_title(name)
     reference = order or (f'Версия {version}' if version is not None else 'Проект')
+    display = source.scene.get('displaySettings') or {}
+    finishes = project_finishes(stocks, display.get('materialAppearance') or {})
 
     def label(part):
         variant = str(part.get('variant') or '')
@@ -67,7 +70,7 @@ def render(name, scene, materials, stocks=None, *, version=None, order=None, nat
 
     documents = (
         production_drawing_2d.render(title, reference, source, views, owners, label),
-        production_drawing_assembly.render(title, reference, views, assembly_label),
+        production_drawing_assembly.render(title, reference, views, assembly_label, finishes),
         assembly_documents.render(name, scene, materials, version=version, order=order,
                                   prepared=source, machining=True, allow_empty=True),
     )

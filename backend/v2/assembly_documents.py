@@ -62,12 +62,15 @@ def blank_panel(item, workshop):
         width, length, thickness = item['width'] - 27.5, item['height'] - 27.5, 4
     else:
         width, length, thickness = (item[f'blank_{k}_mm'] for k in ('width', 'length', 'thickness'))
+    front=((item.get('assistant_carcass') or {}).get('spec') or {}).get('front') or {}
+    offset=item['width']+3 if item['item_id'].endswith(':door-right') and front.get('swing')=='pair' else 0
     return {
         'name': item['name'], 'id': item['item_id'], 'role': 'blank',
         'width': width, 'length': length, 'thickness': thickness,
         'variant': item.get('body_variant_id'), 'glass': glass or z1,
         'edge_code': item.get('blank_edge_code'),
         'drawing': {'axis': item.get('blank_axis'), 'operations': item.get('blank_machining') or [],
+                    'textureOffsetX': offset,
                     'workshop': workshop,
                     'size': {k: item[f] for k, f in zip('xyz',('width','height','depth'))},
                     'position': {'x': item['x'], 'y': (item.get('elevation_mm') or 0)+item['height']/2, 'z': item['z']}},

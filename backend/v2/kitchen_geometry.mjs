@@ -101,7 +101,7 @@ function summarizePanel(p,native,drawer,drawings=false,profileSource=false) {
   return {id:p.part_id,name:p.name,role:p.role,drawer,length:round(p.length),width:round(p.width),thickness:round(p.thickness),
     variant:p.material?.variant_id,materialName:p.material?.name,glass:p.optical_material==='glass',
     edges:panelEdges(p,native),cuts,...(drawings?{drawing:{
-      key:p.key,axis:p.machining_axis,orientation:p.orientation,position:p.position,size:p.size,
+      key:p.key,axis:p.machining_axis,orientation:p.orientation,position:p.position,size:p.size,visualVariant:p.visual_variant_id,
       operations:p.panel_machining||[],nativeOperations:p.machining||[],contour:contour||[],
       workshop:pinnedWorkshop(p,profileSource),nativePolygon:p.native_polygon||null,
     }}:{})};
@@ -271,6 +271,7 @@ function productionViews(items,room,fixtures){
   const equipment=fixtures.filter(f=>!f.error).map(f=>{
     const hood=f.hoodLayout, center=hood?rotateXZ(0,hood.z,f.rotation):null;
     return {kind:f.kind,item:f.itemId,x:f.x,y:f.y,z:f.z,width:f.width,depth:f.depth,rotation:f.rotation,
+      finish:f.finish,faucet_finish:f.faucet_finish,
       hood:hood?{x:f.x+center.x,y:f.y+hood.y,z:f.z+center.z,width:hood.width,
         height:hood.height,depth:hood.depth}:null};
   });

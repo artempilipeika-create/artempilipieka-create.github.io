@@ -12,7 +12,7 @@ from . import material_visuals
 
 
 @lru_cache(maxsize=64)
-def thumbnail(url):
+def thumbnail(url, max_size=320):
     # Catalogue metadata is data, not a filesystem path or a URL to fetch.
     match = re.fullmatch(r'/account/planner/materials/([\w.-]+\.(?:jpg|jpeg|png|webp))', str(url))
     if not match:
@@ -38,7 +38,7 @@ def thumbnail(url):
                 if source.width * source.height > 32_000_000:
                     return None
                 image = ImageOps.exif_transpose(source).convert('RGB')
-                image.thumbnail((320, 320))
+                image.thumbnail((max_size, max_size))
                 out = BytesIO()
                 image.save(out, 'JPEG', quality=92)
                 return out.getvalue()

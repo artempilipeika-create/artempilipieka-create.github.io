@@ -241,9 +241,9 @@ def draw_module(c,view,chosen,hardware,first):
             top-=paragraph(c,step,LEFT+20,top,RIGHT-LEFT-46,8.5)+3
 
 
-def render(name,reference,views,labels):
+def render(name,reference,views,labels,material=None):
     album=Album('СБОРКА',name,reference)
-    picture=illustration(views,OVERVIEW)
+    picture=illustration(views,OVERVIEW,material=material)
     album.add('Сборочный чертёж кухни','Номера на общем виде совпадают с указателем и листами сборки.',
               overview,views,picture)
     for extra in range(24,len(views),36):
@@ -266,7 +266,7 @@ def render(name,reference,views,labels):
                       draw_module,view,[],hardware,False)
     remaining=[view.mark for view in views if view.mark not in picture[1] and view.solids]
     if remaining:
-        reverse=illustration(views,REVERSE_VIEW,alternate=True,marks=remaining)
+        reverse=illustration(views,REVERSE_VIEW,material=material,alternate=True,marks=remaining)
         if reverse[1]:
             album.add('Общий вид с другой стороны','Дополнительные привязки модулей в сборе.',
                       lambda c:draw_overview(c,REVERSE_VIEW,*reverse))
