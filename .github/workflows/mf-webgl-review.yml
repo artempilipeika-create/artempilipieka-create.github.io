@@ -79,7 +79,7 @@ jobs:
           node --test tests/webgl/selection.test.mjs | tee qa-output/webgl/selection.tap
       - name: Install existing pinned browser dependencies
         run: |
-          pip install -r backend/v2/requirements.txt pytest==9.1.1 pytest-timeout==2.4.0 httpx==0.28.1 pypdf==6.9.1 playwright==1.58.0
+          pip install -r backend/v2/requirements.txt pytest==9.1.1 pytest-timeout==2.4.0 httpx==0.28.1 playwright==1.58.0
           python -m playwright install --with-deps chromium
       - name: Same-runner accepted Client benchmark and immutable production boundary
         if: matrix.suite == 'client'
@@ -142,7 +142,7 @@ jobs:
           python-version: '3.12'
       - name: Install existing pinned browser dependencies
         run: |
-          pip install -r backend/v2/requirements.txt pytest==9.1.1 pytest-timeout==2.4.0 httpx==0.28.1 pypdf==6.9.1 playwright==1.58.0
+          pip install -r backend/v2/requirements.txt pytest==9.1.1 pytest-timeout==2.4.0 httpx==0.28.1 playwright==1.58.0
           python -m playwright install --with-deps chromium
       - name: Actual browser and ASGI regression on exact committed source
         run: |
@@ -186,7 +186,7 @@ jobs:
           python-version: '3.12'
       - name: Install existing pinned browser dependencies
         run: |
-          pip install -r backend/v2/requirements.txt pytest==9.1.1 pytest-timeout==2.4.0 httpx==0.28.1 pypdf==6.9.1 playwright==1.58.0
+          pip install -r backend/v2/requirements.txt pytest==9.1.1 pytest-timeout==2.4.0 httpx==0.28.1 playwright==1.58.0
           python -m playwright install --with-deps chromium
       - name: Actual browser and ASGI regression on exact committed source
         run: |
@@ -226,7 +226,7 @@ jobs:
           apt-get update -qq
           apt-get install -y --no-install-recommends postgresql-client
           pg_dump --version
-          pip install -r backend/v2/requirements.txt pytest==9.1.1 pytest-timeout==2.4.0 httpx==0.28.1 pypdf==6.9.1
+          pip install -r backend/v2/requirements.txt pytest==9.1.1 pytest-timeout==2.4.0 httpx==0.28.1
       - name: All existing backend suites including native backup restore
         run: |
           python -m pytest tests/stage01 tests/stage02 tests/stage03 tests/stage04 tests/stage05 tests/stage06 tests/stage07 tests/stage08 tests/stage84 tests/order_entry -vv --timeout=45 --junitxml=qa-output/webgl-backend/backend.xml

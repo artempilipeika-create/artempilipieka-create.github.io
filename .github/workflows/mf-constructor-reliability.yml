@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install test dependencies
-        run: pip install -r backend/v2/requirements.txt pytest==9.1.1 pypdf==6.9.1 numpy==2.5.4
+        run: pip install -r backend/v2/requirements.txt pytest==9.1.1 numpy==2.5.4
       - name: Geometry, materials, source pins, export and autosave
         run: node --test tests/webgl/*.test.mjs
       - name: Catalogue contract and isolated database saves
