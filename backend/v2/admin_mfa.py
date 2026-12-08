@@ -1,5 +1,6 @@
 """Authenticator enrollment, replay prevention and one-use administrator recovery codes."""
 import base64
+from hashlib import sha256
 import hmac
 import io
 import re
@@ -7,7 +8,7 @@ import secrets
 import time
 
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 import pyotp
@@ -16,6 +17,8 @@ import segno
 from .db import transaction
 from .events import record_event
 from .security import digest, error, identity, new_session, password_valid, rate_limit, throttle_auth
+
+SETUP_VERSION_PATTERN = r'^[0-9a-f]{64}$'
 
 
 class Enrollment(BaseModel):
@@ -27,6 +30,7 @@ class Enrollment(BaseModel):
 class Confirmation(BaseModel):
     model_config = ConfigDict(extra='forbid')
     code: str = Field(pattern=r'^[0-9]{6}$')
+    version: str | None = Field(default=None, pattern=SETUP_VERSION_PATTERN)
 
 
 def cipher(policy):
@@ -92,13 +96,16 @@ def enrollment_user(conn, request, *, lock=False):
     return user
 
 
-def pending(conn, user):
+def pending(conn, user, version):
     row = conn.execute('''SELECT sealed_secret FROM mf_admin_mfa_setup
         WHERE user_id=%s AND session_id=%s AND expires_at>statement_timestamp()''',
         (user['user_id'], user['session_id'])).fetchone()
     if not row:
         error(409, 'ADMIN_MFA_SETUP_EXPIRED')
-    return row['sealed_secret']
+    sealed = bytes(row['sealed_secret'])
+    if version is not None and version != sha256(sealed).hexdigest():
+        error(409, 'ADMIN_MFA_SETUP_EXPIRED')
+    return sealed
 
 
 def router(settings, policy):
@@ -116,18 +123,19 @@ def router(settings, policy):
             if factor and not consume_code(conn, policy, factor, body.current_code):
                 return invalid_code()
             secret = pyotp.random_base32()
+            sealed = cipher(policy).encrypt(secret.encode('ascii'))
             conn.execute('''INSERT INTO mf_admin_mfa_setup(user_id,session_id,sealed_secret,expires_at)
                 VALUES (%s,%s,%s,statement_timestamp()+interval '10 minutes')
                 ON CONFLICT (user_id) DO UPDATE SET session_id=excluded.session_id,
                     sealed_secret=excluded.sealed_secret, expires_at=excluded.expires_at''',
-                (user['user_id'], user['session_id'], cipher(policy).encrypt(secret.encode('ascii'))))
-            return {'secret': secret}
+                (user['user_id'], user['session_id'], sealed))
+            return {'secret': secret, 'version': sha256(sealed).hexdigest()}
 
     @api.get('/setup-qr')
-    def setup_qr(request: Request):
+    def setup_qr(request: Request, version: str | None = Query(default=None, pattern=SETUP_VERSION_PATTERN)):
         with transaction(settings) as conn:
             user = enrollment_user(conn, request)
-            secret = cipher(policy).decrypt(bytes(pending(conn, user))).decode('ascii')
+            secret = cipher(policy).decrypt(pending(conn, user, version)).decode('ascii')
         uri = pyotp.TOTP(secret).provisioning_uri(name=user['email'], issuer_name='Martin Forest')
         png = io.BytesIO()
         segno.make_qr(uri).save(png, kind='png', scale=5)
@@ -139,7 +147,7 @@ def router(settings, policy):
         throttle_auth(settings, policy, request)
         with transaction(settings) as conn:
             user = enrollment_user(conn, request, lock=True)
-            sealed = pending(conn, user)
+            sealed = pending(conn, user, body.version)
             rate_limit(conn, 'admin-mfa-confirm:'+str(user['user_id']), maximum=8, seconds=600)
             step = otp_step(policy, sealed, body.code)
             if step is None:

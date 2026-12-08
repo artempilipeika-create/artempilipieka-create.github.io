@@ -45,7 +45,7 @@ const adminMfaMessages={
  ADMIN_MFA_REQUIRED:'Введите код из приложения-аутентификатора или резервный код.',
  ADMIN_MFA_INVALID:'Код недействителен или уже использован. Попробуйте новый.',
  ADMIN_MFA_SETUP_REQUIRED:'Подключите двухфакторный вход, чтобы открыть рабочий кабинет.',
- ADMIN_MFA_SETUP_EXPIRED:'Время настройки истекло. Начните настройку заново.',
+ ADMIN_MFA_SETUP_EXPIRED:'QR-код устарел. Нажмите «Начать заново» и отсканируйте новый.',
  REAUTH_REQUIRED:'Проверьте текущий пароль.'
 };
 function showAdminMfa(){
@@ -68,13 +68,14 @@ function showAdminMfa(){
   run(async()=>{
    const setup=await api('/auth/admin-mfa/setup','POST',{password:password.value,current_code:oldCode.value});
    form.reset();
-   confirmAdminMfa(setup.secret);
+   confirmAdminMfa(setup);
   });
  };
 }
-function confirmAdminMfa(secret){
+function confirmAdminMfa({secret,version}){
  const form=node('form',undefined,'panel'), picture=node('img'),code=node('input');
- picture.alt='QR-код для приложения-аутентификатора';picture.src='/api/v2/auth/admin-mfa/setup-qr';
+ picture.alt='QR-код для приложения-аутентификатора';
+ picture.src='/api/v2/auth/admin-mfa/setup-qr?version='+encodeURIComponent(version);
  picture.width=220;picture.height=220;
  const manual=node('details');manual.append(node('summary','Ввести ключ вручную'),node('p','Martin Forest · код по времени'),node('code',secret));
  const label=node('label','Шестизначный код из приложения');
@@ -87,7 +88,7 @@ function confirmAdminMfa(secret){
  form.onsubmit=event=>{
   event.preventDefault();
   run(async()=>{
-   const {recovery_codes}=await api('/auth/admin-mfa/confirm','POST',{code:code.value.trim()});
+   const {recovery_codes}=await api('/auth/admin-mfa/confirm','POST',{code:code.value.trim(),version});
    const codes=node('ul');
    for(const recovery of recovery_codes){const item=node('li');item.append(node('code',recovery));codes.append(item);}
    content.replaceChildren(node('h1','Двухфакторный вход подключён'),

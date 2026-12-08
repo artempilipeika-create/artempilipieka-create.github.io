@@ -35,18 +35,29 @@ def test_admin_enrollment_revokes_old_sessions_and_requires_a_fresh_factor(api, 
         assert owner.post(setup, json={'password':'wrong'}).status_code == 403
         setup_result = owner.post(setup, json={'password':PASSWORD})
         assert setup_result.status_code == 200
-        secret = setup_result.json()['secret']
-        app_code = pyotp.TOTP(secret)
+        first = setup_result.json()
+        first_image = owner.get(qr, params={'version':first['version']})
+        assert first_image.content.startswith(b'\x89PNG') and first_image.headers['cache-control'] == 'no-store'
+        retried = owner.post(setup, json={'password':PASSWORD})
+        assert retried.status_code == 200
+        fresh_setup = retried.json()
+        assert fresh_setup['version'] != first['version']
+        assert owner.get(qr, params={'version':first['version']}).status_code == 409
+        image = owner.get(qr, params={'version':fresh_setup['version']})
+        assert image.content.startswith(b'\x89PNG') and image.content != first_image.content
+        first_code = pyotp.TOTP(first['secret']).generate_otp(now.seconds//30)
+        stale_confirmation = owner.post(confirm, json={'code':first_code,'version':first['version']})
+        assert stale_confirmation.status_code == 409
+        assert stale_confirmation.json()['detail']['code'] == 'ADMIN_MFA_SETUP_EXPIRED'
+        app_code = pyotp.TOTP(fresh_setup['secret'])
         current = app_code.generate_otp(now.seconds//30)
         wrong = next(f'{n:06d}' for n in range(10)
                      if f'{n:06d}' not in {app_code.generate_otp(now.seconds//30+i) for i in (-1,0,1)})
-        image = owner.get(qr)
-        assert image.content.startswith(b'\x89PNG') and image.headers['cache-control'] == 'no-store'
         assert other.get(qr).status_code == 401
         assert other.post(login, json=credentials).status_code == 200
         assert other.get(qr).status_code == 409
         assert owner.post(confirm, json={'code':wrong}).status_code == 401
-        activation = owner.post(confirm, json={'code':current})
+        activation = owner.post(confirm, json={'code':current,'version':fresh_setup['version']})
         assert activation.status_code == 200
         recovery = activation.json()['recovery_codes']
         assert len(set(recovery)) == 8
