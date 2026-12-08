@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 import os,json,base64,re
 import pytest
-from playwright.sync_api import sync_playwright,expect
+from playwright.sync_api import Error as PlaywrightError, sync_playwright, expect
 from tests.webgl.navigation import panel,add_legacy
 from fastapi.testclient import TestClient
 from cryptography.fernet import Fernet
@@ -211,7 +211,12 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
     }""",{'path':path,'save':{'version':version,'name':'Правка из открытой вкладки','scene':project['scene']},
           'photo':{'version':version,'request_id':str(uuid4()),'paid_confirmed':True,'preview_data_url':preview}})
     assert replies==[[403,'CONSTRUCTOR_ACCESS_REQUIRED']]*2
-    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    try:
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+    except PlaywrightError as error:
+        # The access check may already be navigating after the denied requests.
+        if 'Execution context was destroyed' not in str(error):
+            raise
     expect(page).to_have_url('https://testserver/account#constructor-access', timeout=15000)
     expect(page.locator('#content')).to_contain_text('Доступ к 3D-конструктору закрыт.')
     page.goto(project_page)
