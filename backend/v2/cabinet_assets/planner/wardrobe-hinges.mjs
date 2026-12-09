@@ -1,6 +1,6 @@
 import {planAksPush} from './wardrobe-push-layout.mjs';
 import pushKit from './wardrobe-push-open.json' with {type:'json'};
-import {doorPushGap,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap} from './wardrobe-hinge-layout.mjs';
+import {doorPushGap,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
 import {doorSide,physicalProfiles} from './wardrobe-door-layout.mjs';
 import {splitAt,splitDrawer,levelOf,sectionOf,isRightBank} from './wardrobe-layout.mjs';
@@ -139,10 +139,13 @@ function blindHingeAxes(door,host,items,fit,side,x,z,count,offset){
 
 export function doorHinges(door,items){
  if(door.blank_axis!=='front')return [];
- const group=door.assistant_carcass,front=group?.spec?.front;
+ const group=door.assistant_carcass;
  if(!group)return [];
- const key=door.item_id.slice(group.group_id.length+1);
- const upper=group.spec.surround?.upper,mezz=/^mezz-door-(left|right)$/.exec(key);
+ const spec=group.spec,sourceKey=door.item_id.slice(group.group_id.length+1);
+ const upper=spec.surround?.upper,mezz=/^mezz-door-(left|right)$/.exec(sourceKey);
+ const cargoUpper=mezz&&upper&&spec.kitchenModel==='tall-cargo';
+ const key=cargoUpper?'door-'+mezz[1]:sourceKey;
+ const front=cargoUpper?{offset:70,hinges:{[key]:{article:chooseHinge('overlay',upper.push,'112595').article,push:upper.push}}}:spec.front;
  if(mezz&&upper?.frame==='Z1'&&upper.opening==='swing'){
   const side=mezz[1],host=items.find(p=>p.item_id===group.group_id+':mezz-'+side);
   if(!host)throw Error('Для рамки антресоли нужна боковая стойка.');
@@ -156,7 +159,7 @@ export function doorHinges(door,items){
  }
  if(!front)return [];
  if(!doorSide(key))return [];
- const spec=group.spec,fit=hingeProduct(front,key),side=installedSide(front,key),hostKey=mountKey(spec,key);
+ const fit=hingeProduct(front,key),side=installedSide(front,key),hostKey=cargoUpper?'mezz-'+side:mountKey(spec,key);
  const host=items.find(i=>i.item_id===group.group_id+':'+hostKey);
  if(fit.kind==='blind'){
   if(host?.blank_axis!=='front'||host.rotation!==door.rotation)throw Error('Для фальшпетли нужна фальшпланка рядом с фасадом.');
@@ -173,7 +176,7 @@ export function doorHinges(door,items){
  const angle=door.rotation,sign=side==='left'?1:-1,at=localPoint(host,angle),leaf=localPoint(door,angle);
  const x=at.x+sign*host.width/2,z=leaf.z-door.depth/2;
  const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-meetingGap(front,key,spec))/2:host.width-1.5;
- const outer=items.find(i=>i.item_id===group.group_id+':left'),outerAt=localPoint(outer,angle);
+ const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
  const expectedZ=outerAt.z+outer.depth/2+(fit.kind==='inset'?-door.depth-insetDepth(front,key):settingFor(front,key).push?doorPushGap:0);
  // Previously saved AQ overlay doors can carry the original 3 mm seat.
  const oldAQ=settingFor(front,key).push===true&&fit.kind!=='inset'&&Math.abs(z-expectedZ-1)<.01;
@@ -211,7 +214,8 @@ export function doorHinges(door,items){
    obstacles.push([top+(run.cutBottom-run.top),top+(run.cutTop-run.top)]);
  }
  const finished=finishedFaceSize(door),{count}=hingeLoad(finished.width,finished.height,front.massKg,fit.frame);
- const axes=front.autoHinges||front.hinges?automaticAxes(door,host,items,side,obstacles,count,section,opposing,fit):hingeAxes(door.height,count,front.offset,obstacles);
+ const axes=cargoUpper?hingeAxes(door.height,count,front.offset):
+  front.autoHinges||front.hinges?automaticAxes(door,host,items,side,obstacles,count,section,opposing,fit):hingeAxes(door.height,count,front.offset,obstacles);
  const [plateLow,plateHigh]=fit.plate?plateSpan(fit,side):[-26,26];
  if(axes.some(y=>door.elevation_mm+y+plateLow<host.elevation_mm||door.elevation_mm+y+plateHigh>host.elevation_mm+host.height))
    throw Error('Ответная планка выходит за боковину. Проверьте высоту фасада.');
@@ -246,7 +250,7 @@ export function doorPush(door,items){
  const upper=group.spec.surround?.upper,mezzSide=/^mezz-door-(left|right)$/.exec(key)?.[1];
  if(upper&&mezzSide){
   const setup=upper.opening==='lift'?{...upper.push,support:'bottom'}:upper.push;
-  return planAksPush(door,items,setup,mezzSide,()=>[]);
+  return planAksPush(door,items,setup,mezzSide,group.spec.kitchenModel==='tall-cargo'?doorHinges:()=>[]);
  }
  if(!front||!doorSide(key)||!settingFor(front,key).push)return [];
  const setup=settingFor(front,key).push;

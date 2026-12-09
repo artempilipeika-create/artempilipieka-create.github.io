@@ -1,6 +1,7 @@
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
-import tallCargo from './tall-cargo-kits.json' with {type:'json'};
+import {cargoLayout} from './tall-cargo.mjs';
+import {rearClearance} from './panel-machining.mjs';
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
@@ -25,7 +26,7 @@ export function retiredCornerBatten(item){
 export const isTall=id=>id?.startsWith('tall-');
 export const isFloor=id=>id?.startsWith('base-')||isTall(id);
 export const appliancePenal=id=>id==='tall-appliance';
-export const hasFurnitureDoor=(id,o)=>!['base-oven','base-dishwasher','base-drawer-unit','tall-open','tall-fridge','tall-cargo'].includes(id);
+export const hasFurnitureDoor=(id,o)=>id==='tall-cargo'?o?.cargoMode==='shelf':!['base-oven','base-dishwasher','base-drawer-unit','tall-open','tall-fridge','tall-cargo'].includes(id);
 export function workshopOptions(id,stored={}){
  const o={};
  if(isCorner(id))Object.assign(o,{blind:stored.blind??(id==='base-corner'?600:320),...(id==='base-corner'?{sink:stored.sink??false}:{})});
@@ -42,7 +43,11 @@ export function workshopOptions(id,stored={}){
   if(stored.alignment)o.alignment=structuredClone(stored.alignment);
  }
  if(id==='tall-fridge')o.split=stored.split??820;
- if(id==='tall-cargo')o.cargo=stored.cargo??'114070';
+ if(id==='tall-cargo'){
+  o.cargo=stored.cargo??'114070';
+  if(stored.cargoMode)o.cargoMode=stored.cargoMode;
+  if(stored.cargoAlign)o.cargoAlign=stored.cargoAlign;
+ }
  if(stored.pull)o.pull=stored.pull;
  return o;
 }
@@ -71,11 +76,7 @@ export function validateWorkshop(s){
  if(id==='base-oven'&&ovenLevel(s)<(decorativeOvenGola(s)?2*s.thickness:120))throw Error('Над нижней шуфлядой нужно сохранить нишу духовки 595 мм.');
  if(appliancePenal(id)&&(o.ovenLevel<300||o.ovenLevel>1050||ovenEnd(s)+18+150>s.height||![0,1,2].includes(o.drawers)))throw Error('При этой высоте фасадов проверьте место для ниши духовки 595 мм'+(o.microwave?' и СВЧ 380 мм.':'.'));
  if(id==='base-drawer-unit'&&![2,3].includes(o.drawers))throw Error('Выберите две или три шуфляды.');
- if(id==='tall-cargo'){
-  const p=tallCargo[o.cargo],height=s.height-2*s.thickness;
-  if(!p||s.width!==p.width||s.depth<p.depthMin||height<p.openMin||height>p.openMax||s.shelves)
-   throw Error('Для колонны проверьте ширину корпуса, глубину от 520 мм и проём по высоте 1920–2250 мм.');
- }
+ if(id==='tall-cargo')cargoLayout(s);
  if(id==='tall-fridge'&&(o.split<400||o.split>s.height-400))throw Error('Проверьте высоту стыка двух фасадов холодильника.');
 }
 export function workshopDrawerHeights(s){
@@ -161,6 +162,7 @@ export function workshopLeaves(s){
  if(!hasFurnitureDoor(id,o))return [];
  const swing=s.front?.swing;const side=swing==='right'?'right':'left';
  const full=(key,bottom,top,left=1.5,right=s.width-1.5)=>({key,side,left,bottom,width:right-left,height:top-bottom});
+ if(id==='tall-cargo')return [full('door-upper-'+side,cargoLayout(s).seam+1.5,s.height-1.5)];
  if(isCorner(id)){
   const blindLeft=id==='base-corner'&&s.kitchenStandard>=4?side==='left':side==='right';
   return [full('door-'+side,1.5,s.height-(s.front.topProfile?30:1.5),blindLeft?o.blind+1.5:1.5,blindLeft?s.width-1.5:s.width-o.blind-1.5)];
@@ -237,7 +239,17 @@ export function workshopBoards(s,add,sides){
   add('fridge-lower','Нижний фасад холодильника','front',o.split-3,w-3,18,0,1.5,d/2+9,'1111');
   add('fridge-upper','Верхний фасад холодильника','front',h-o.split-3,w-3,18,0,o.split+1.5,d/2+9,'1111');
  }
- if(id==='tall-cargo')add('tall-cargo-face','Фасад выдвижной колонны','front',h-3,w-3,18,0,1.5,d/2+9,'1111');
+ if(id==='tall-cargo'){
+  const bay=cargoLayout(s);
+  if(bay.supported){
+   const rear=rearClearance(s),depth=d-rear,z=rear/2;
+   const binding={left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:z-sides.left.z};
+   add('cargo-lower-support','Опора нижней направляющей колонны','horizontal',w-2*t,depth,t,0,bay.lower-t,z,'1000',binding,'board/confirmat');
+   add('cargo-upper-support',o.cargoMode==='shelf'?'Закреплённая полка над колонной':'Опора верхней направляющей колонны',
+    'horizontal',w-2*t,depth,t,0,bay.upper,z,'1000',binding,'board/confirmat');
+  }
+  add('tall-cargo-face','Фасад выдвижной колонны','front',bay.seam-3,w-3,18,0,1.5,d/2+9+bay.frontGap,'1111');
+ }
 }
 
 export function sceneCapacity(items){

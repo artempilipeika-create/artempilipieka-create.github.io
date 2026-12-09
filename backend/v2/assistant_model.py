@@ -653,6 +653,8 @@ class PenalAlignment(StrictModel):
 
 class KitchenWorkshop(StrictModel):
     alignment: PenalAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
+    cargoMode: Literal['center','shelf','upper'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    cargoAlign: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     cargo: Literal['114070','114071','115608','115609'] | None = Field(default=None,exclude_if=lambda v:v is None)
     returnDepth: int | None = Field(default=None,ge=138,le=1200,strict=True,exclude_if=lambda v:v is None)
     returnProjection: float | None = Field(default=None,ge=0,le=100,strict=True,exclude_if=lambda v:v is None)
@@ -954,6 +956,8 @@ class CarcassDesign(CarcassSpec):
             if o.edgeDepth is None or o.edgeDepth>self.depth or not o.cornerFinish:
                 raise ValueError('Проверьте глубину бленды угла.')
         optional = {'pull'}
+        if kind=='tall-cargo':
+            optional |= {'cargoMode','cargoAlign'}
         if kind=='tall-appliance':
             optional.add('alignment')
         if kind=='base-corner' and self.kitchenStandard in (4,5,6):
@@ -974,8 +978,21 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте разделение фасадов.')
         if kind=='tall-cargo':
             cargo=TALL_CARGO_KITS.get(o.cargo)
-            if not cargo or self.shelves or self.width!=cargo['width'] or self.depth<cargo['depthMin'] or not cargo['openMin']<=self.height-2*self.thickness<=cargo['openMax']:
+            t=self.thickness
+            height=self.height-2*t
+            upper=self.surround.upper if self.surround else None
+            if (not cargo or self.shelves or self.width!=cargo['width'] or
+                self.depth-(self.rear_clearance if o.cargoMode else 0)<cargo['depthMin'] or
+                height<cargo['openMin'] or not o.cargoMode and height>cargo['openMax']):
                 raise ValueError('Проверьте размеры проёма под выдвижную колонну.')
+            if o.cargoMode:
+                above=(height+(upper.height if upper else 0)-cargo['openMin'])/2-t
+                if o.cargoMode in ('shelf','upper') and above<200:
+                    raise ValueError('Для хранения над колонной нужно от 200 мм в свету.')
+                if bool(upper)!=(o.cargoMode=='upper') or upper and (
+                    upper.height!=int(above)+2*t or upper.divider or upper.leaves!=1 or upper.frame or upper.opening!='swing'
+                ):
+                    raise ValueError('Проверьте высоту и фасад верхнего модуля.')
         count=1 if kind=='base-oven' else o.drawers or 0
         if decorative_gola:
             platform = self.height-57-595
@@ -997,13 +1014,16 @@ class CarcassDesign(CarcassSpec):
                     abs(a.lowerFaces[-1][1]+(30 if gola else 1.5)+18-o.ovenLevel)>.001 or
                     count and any(abs(b-a-face.height)>.001 for (a,b),face in zip(a.lowerFaces,self.drawerBanks[0].faces))):
                     raise ValueError('Наружные фасады и профиль пенала должны совпадать с выбранной разбивкой.')
-        if kind in ('tall-open','base-oven','base-dishwasher','base-drawer-unit','tall-fridge','tall-cargo'):
+        cargo_shelf=kind=='tall-cargo' and o.cargoMode=='shelf'
+        if kind in ('tall-open','base-oven','base-dishwasher','base-drawer-unit','tall-fridge','tall-cargo') and not cargo_shelf:
             if self.front and self.front.hinges: raise ValueError('Этому модулю мебельные петли не требуются.')
         else:
             if not self.front or not self.front.hinges: raise ValueError('Выберите петли для распашных створок.')
             side=self.front.swing
             expected=({'door-upper-'+side}|({'door-lower-'+side} if not o.drawers else set()) if kind=='tall-appliance' else
-                      {'door-left','door-right'} if side=='pair' else {'door-'+side})
+                      {'door-upper-'+side} if cargo_shelf else {'door-left','door-right'} if side=='pair' else {'door-'+side})
+            if cargo_shelf and (side not in ('left','right') or any(h.article!='112595' or h.push for h in self.front.hinges.values())):
+                raise ValueError('Для верхней полки выберите сторону накладных петель.')
             if set(self.front.hinges)!=expected or any((h.article in Z1_HINGES)!=(kind=='tall-vitrine') or DOOR_HINGES[h.article]['kind']=='half' for h in self.front.hinges.values()):
                 raise ValueError('Выберите совместимые петли для каждой створки.')
 

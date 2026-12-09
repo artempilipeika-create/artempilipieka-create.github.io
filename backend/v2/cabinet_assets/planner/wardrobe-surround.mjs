@@ -7,6 +7,7 @@ import {frontProjection} from './wardrobe-drawers.mjs';
 
 import {sideBottom,trimPieces,trimSides} from './wardrobe-trim-layout.mjs';
 import {worldPoint,localPoint} from './blank-bindings.mjs';
+import {CARGO_FRONT_GAP} from './tall-cargo.mjs';
 export {trimSides};
 export const upperPush=()=>({article:'70787',mount:'auto',support:'auto',heightMm:1050});
 export const surroundPart=key=>key.startsWith('trim-')||key.startsWith('mezz-');
@@ -18,7 +19,8 @@ export function surroundLayout(s,facades){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
  const upperDepth=a.upper?.frame?frameDepth+2:20;
  const corner=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3;
- const lower=Math.max(frontProjection(s),corner||s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
+ const cargoProjection=s.kitchenModel==='tall-cargo'&&s.workshop.cargoMode?18+(a.upper?CARGO_FRONT_GAP:0):0;
+ const lower=Math.max(frontProjection(s),cargoProjection,corner||s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
  const cornerDepth=corner?s.thickness+(handleCorner(s)?cornerReveal(s):s.kitchenStandard>=4&&s.workshop.cornerFinish==='edge'&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness):0;
  const topOverhang=(s.desk?s.deskOverhang:s.dresser?.topOverhang)??0;
  let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+Math.max(lower+topOverhang,cornerDepth),height=upperTop+(a.cap?.height??0);
@@ -97,8 +99,10 @@ export function surroundParts(s,g,prefix,options={}){
    const cutback=backSideTrim(upper.backMount,side);
    board('mezz-'+side,'Антресоль · '+sideNames[side].toLowerCase()+' стойка','side',u.height,d-cutback,sign*(w-18)/2,y,cutback/2,'1011',machining(side));
   }
-  board('mezz-bottom','Антресоль · дно','horizontal',w-36,d-trim,0,y,trim/2,'1000',machining('bottom'));
-  board('mezz-top','Антресоль · крыша','horizontal',w-36,d-trim,0,g.upperTop-18,trim/2,'1000',machining('top'));
+  const joint=s.kitchenModel==='tall-cargo'?{blank_shelf:'board/confirmat',blank_binding:{
+   left_id:prefix+':mezz-left',right_id:prefix+':mezz-right',gap_left_mm:0,gap_right_mm:0,depth_offset_mm:trim/2-backSideTrim(upper.backMount,'left')/2,mounting:'none'}}:{};
+  board('mezz-bottom','Антресоль · дно','horizontal',w-36,d-trim,0,y,trim/2,'1000',{...machining('bottom'),...joint});
+  board('mezz-top','Антресоль · крыша','horizontal',w-36,d-trim,0,g.upperTop-18,trim/2,'1000',{...machining('top'),...joint});
   board('mezz-back','Антресоль · задняя стенка','back',back.length,back.width,back.x,y+back.y,back.z,'0000',
    {thickness:back.thickness,body_variant_id:(s.back?options.backMaterialId:options.bodyMaterialId)??null});
   const clearance=Math.max(0,Math.ceil(d/2+back.z+back.thickness/2));

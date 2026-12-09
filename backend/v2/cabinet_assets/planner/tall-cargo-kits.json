@@ -10,7 +10,10 @@
     "finish": "Графит",
     "photo": "tall-cargo-photos/114070.webp",
     "url": "https://aksmebel.ru/catalog/vydvizhnaya-kolonna-kargo-300-focus-grafit-prime-by-aks/",
-    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/236/846/8468112321042652.webp"
+    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/236/846/8468112321042652.webp",
+    "file": "Выдвижная колонна-карго 300 FOCUS, графит PRIME by AKS (114070).fr3d",
+    "sha": "b89b7070c493571244215aa2b73a553c50986cf7232a8553984e214b48702710",
+    "sourceMountX": 131.5
   },
   "114071": {
     "name": "Выдвижная колонна FOCUS",
@@ -23,7 +26,10 @@
     "finish": "Графит",
     "photo": "tall-cargo-photos/114071.webp",
     "url": "https://aksmebel.ru/catalog/vydvizhnaya-kolonna-kargo-400-focus-grafit-prime-by-aks/",
-    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/236/846/8468112321042652.webp"
+    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/236/846/8468112321042652.webp",
+    "file": "Выдвижная колонна-карго 400 FOCUS, графит PRIME by AKS (114071).fr3d",
+    "sha": "678545eebf9dae293a72bb695731c9466a518a12a373ee3299e1d6e93a3b5224",
+    "sourceMountX": 181.5
   },
   "115608": {
     "name": "Выдвижная колонна ICON",
@@ -36,7 +42,10 @@
     "finish": "Графит",
     "photo": "tall-cargo-photos/115608.webp",
     "url": "https://aksmebel.ru/catalog/vydvizhnaya-kolonna-kargo-300-icon-grafit-prime-by-aks/",
-    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/587/412/412432518813627.webp"
+    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/587/412/412432518813627.webp",
+    "file": "Выдвижная колонна-карго 300 ICON, графит PRIME by AKS.fr3d",
+    "sha": "1b598088d3e4d8bb26c0704c6015695ac222e843e259a0c1fa78479328d350cc",
+    "sourceMountX": 131.5
   },
   "115609": {
     "name": "Выдвижная колонна ICON",
@@ -49,6 +58,9 @@
     "finish": "Графит",
     "photo": "tall-cargo-photos/115609.webp",
     "url": "https://aksmebel.ru/catalog/vydvizhnaya-kolonna-kargo-400-icon-grafit-prime-by-aks/",
-    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/587/412/412432518813627.webp"
+    "photoSource": "https://aksmebel.ru/upload/Sh/imageCache/587/412/412432518813627.webp",
+    "file": "Выдвижная колонна-карго 400 ICON, графит PRIME by AKS.fr3d",
+    "sha": "9ceb2240e89795ec98ce68d96de66dc36dbc67f12b5ac4c9e763d2a04ddf6b37",
+    "sourceMountX": 181.5
   }
 }

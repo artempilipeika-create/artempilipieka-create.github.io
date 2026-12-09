@@ -431,6 +431,9 @@ def _panel_hardware(it):
     if upper and it.get('blank_axis')=='front' and key in ('mezz-door-left','mezz-door-right'):
         from .assistant_model import AKS_PUSH
         article=upper['push']['article']
+        if spec.get('kitchenModel')=='tall-cargo':
+            return [_row(AKS_PUSH[article]['name'],1,'pcs',article),
+                    _row('Петля накладная PRIME 3D без пружины',2,'pcs','112706')],None
         note=('Беспружинные петли и газлифт' if upper['opening']=='lift' else 'Беспружинные петли')+' · модель и присадка подбираются по образцу.'
         return [_row(AKS_PUSH[article]['name'],1,'pcs',article)],note
     if it.get('blank_axis')=='front' and spec.get('front') and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key):

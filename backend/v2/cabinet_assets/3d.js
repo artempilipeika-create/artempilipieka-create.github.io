@@ -1628,6 +1628,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(blankItems.some(it=>it.blank?.axis==='side'&&/:corner-strip-edge-face$/.test(it.blank_item_id)&&!Number.isInteger(it.blank.width)))payload.minimum_importer='9.9.57';
   if(blankItems.some(it=>it.metal_drawer_materials))payload.minimum_importer='9.9.58';
   if(blankItems.some(it=>it.blank?.spacer_cuts?.some(cut=>cut.length===3)))payload.minimum_importer='9.9.59';
+  if(fittingItems.some(it=>it.cargo_opening_mm))payload.minimum_importer='9.9.61';
   const layout=globalThis.MF_FURNITURE_CORE.assemblyModuleLayout(state.items,
     {byPosition:!documentOptions?.legacyModuleOrder});
   const modules=new Map(layout.map(({id,name,width},index)=>[id,{number:index+1,name,width,count:0}]));

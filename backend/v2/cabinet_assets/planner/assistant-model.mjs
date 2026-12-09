@@ -160,6 +160,19 @@ export function fillingSummary(built){
  ];
 }
 
+export function findAssistantCabinetPosition(adapter,spec,box){
+ const envelope={module_type:'blank',item_id:'assistant-envelope',name:spec.label??'Корпус',width:box.width,height:box.height-box.minY,depth:box.depth,
+  x:0,z:0,rotation:0,elevation_mm:spec.elevation+box.minY,base:'wall',body_height:spec.height,base_height:0,worktop_thickness:0};
+ if(spec.kitchenModel)Object.assign(envelope,cabinetEnvelope({group_id:envelope.item_id,name:envelope.name,spec,
+  position:{x:0,z:0,rotation:0,elevation_mm:spec.elevation}},undefined,box));
+ const occupied=spec.kitchenModel?kitchenPlacementItems(adapter.items):adapter.items;
+ const selectedGroup=adapter.selected?.assistant_carcass?.group_id;
+ const anchor=occupied.find(it=>it.item_id===selectedGroup)??adapter.selected;
+ const position=findSpace(envelope,occupied,adapter.room,anchor,{wallOffset:envelope.assemblyWallOffset??0,autoRotate:false});
+ if(!position)throw Error('Для корпуса нет свободного места. Проверьте размеры помещения.');
+ return {...position,elevation_mm:spec.elevation};
+}
+
 export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,resetSideEdges=false,rowPosition,row}={}){
  if(!['create','update'].includes(plan.action)||!plan.spec)throw Error('Нет предложения для применения.');
  const current=plan.action==='update'?selectedCarcass(adapter):null;
@@ -187,20 +200,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   const delta=worldPoint({x:(built.width-previous.width)/2,z:(built.depth-previous.depth)/2+offset},position.rotation);
   position.x+=delta.x;position.z+=delta.z;
  }
- if(!position){
-  const envelope={module_type:'blank',item_id:'assistant-envelope',name:built.spec.label,width:built.width,height:built.envelope.height-built.envelope.minY,depth:built.depth,
-   x:0,z:0,rotation:0,elevation_mm:spec.elevation+built.envelope.minY,base:'wall',body_height:built.height,base_height:0,worktop_thickness:0};
-  if(spec.kitchenModel)Object.assign(envelope,cabinetEnvelope({group_id:envelope.item_id,name:envelope.name,spec,
-   position:{x:0,z:0,rotation:0,elevation_mm:spec.elevation}},undefined,built.envelope));
-  const occupied=spec.kitchenModel?kitchenPlacementItems(adapter.items):adapter.items;
-  const selectedGroup=adapter.selected?.assistant_carcass?.group_id;
-  const anchor=occupied.find(it=>it.item_id===selectedGroup)??adapter.selected;
-  // The applied HDF extends 3 mm behind the side. Move the envelope 47 mm
-  // from the wall so the side and the kitchen worktop datum retain their 50 mm offset.
-  position=findSpace(envelope,occupied,adapter.room,anchor,{wallOffset:envelope.assemblyWallOffset??0,autoRotate:false});
-  if(!position)throw Error('Для корпуса нет свободного места. Проверьте размеры помещения.');
-  position={...position,elevation_mm:spec.elevation};
- }
+ if(!position)position=findAssistantCabinetPosition(adapter,built.spec,built.envelope);
  position=Object.fromEntries(['x','z','elevation_mm','rotation'].map(k=>[k,position[k]??0]));
  const metadata={group_id:prefix,name:groupName,spec,position};
  if(row??current?.metadata.row)metadata.row={...(row??current.metadata.row)};

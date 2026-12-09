@@ -1,13 +1,15 @@
-import {prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs';
+import {findAssistantCabinetPosition,prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs';
 import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261209-compact-tools';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
-import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner} from './furniture-core.mjs';
+import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
 import {cornerDesign,isTall,sceneCapacity} from './kitchen-workshop.mjs';
-import {cabinetPlacementItems} from './cabinet-actions.mjs';
+import {cabinetEnvelope,cabinetPlacementItems} from './cabinet-actions.mjs';
+import tallCargo from './tall-cargo-kits.json' with {type:'json'};
+import {cargoStorageClearance,CARGO_STORAGE_MIN} from './tall-cargo.mjs';
 import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout} from './corner-layout.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
@@ -17,7 +19,7 @@ const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
  if(item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))return 'drawer';
- if(key==='back'||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
+ if(key==='back'||key==='mezz-back'&&item.assistant_carcass?.spec.kitchenModel==='tall-cargo'||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
  if(['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key)&&item.assistant_carcass?.spec.kitchenStandard>=4)return 'body';
  if(key==='corner-strip-edge-face')return 'front';
@@ -168,6 +170,37 @@ export function standardFields(adapter,id){
  if(recent)Object.assign(f.materials,{body:recent.body,front:recent.front});
  return f;
 }
+export function kitchenCargoPlacement(adapter,fields,current=null,rowPosition=null){
+ const {items,room}=adapter,floor=kitchenFoot(fields.feet).height;
+ const kit=tallCargo[fields.workshop.cargo],minimum=kit.openMin+36,maximum=Math.min(3000,room.height-floor);
+ // Reserve the usual vertical footprint during click placement; the same
+ // horizontal position is used when the height is then fitted to the row.
+ const candidate={...fields,height:Math.min(maximum,Math.max(minimum,fields.height||2000)),workshop:{...fields.workshop,cargoMode:'center'}};
+ const owned=current?.metadata.group_id;
+ const spec=kitchenSpec(candidate),box=surroundLayout(spec);
+ const position=rowPosition??current?.metadata.position??findAssistantCabinetPosition(adapter,spec,box);
+ const members=cabinetPlacementItems(items);
+ const reference=fields.workshop.cargoAlign??'auto',rotation=position.rotation??0;
+ const subject=cabinetEnvelope({group_id:'cargo-placement',name:'Пенал с выдвижной колонной',spec,position},undefined,box);
+ const local=it=>rotateXZ(it.x,it.z,-rotation),anchor=local(subject);
+ const rear=anchor.z-subject.depth/2,expected=rear-subject.assemblyWallOffset;
+ const candidates=members.flatMap(it=>{
+  const model=it.assistant_carcass?.spec.kitchenModel;
+  const tall=isTall(model)||it.module_type==='tall_cabinet',wall=model?.startsWith('wall-')||it.module_type==='wall_cabinet';
+  if(it.item_id===owned||(!tall&&!wall)||(it.rotation??0)!==rotation)return [];
+  const at=local(it),peerRear=at.z-it.depth/2,peerDatum=peerRear-(it.assemblyWallOffset??0);
+  const distance=Math.max(0,Math.abs(at.x-anchor.x)-(it.width+subject.width)/2);
+  if(distance>1200||Math.min(Math.abs(rear-peerRear),Math.abs(expected-peerDatum))>80)return [];
+  const top=elevation(it,room)+it.height,height=Math.round(top-position.elevation_mm-floor);
+  if(height<minimum||height>maximum||Math.abs(height+position.elevation_mm+floor-top)>.01)return [];
+  const test={...subject,height:height+floor};
+  if(placementError(test,members.filter(x=>x.item_id!==owned),room))return [];
+  return [{id:it.item_id,name:it.name,height,top,distance,tall}];
+ }).sort((a,b)=>a.distance-b.distance||Number(b.tall)-Number(a.tall)||a.id.localeCompare(b.id));
+ const chosen=reference==='auto'?candidates[0]:candidates.find(it=>it.id===reference);
+ return {fields:chosen?{...fields,height:chosen.height}:fields,position,candidates,chosen};
+}
+
 function nextKitchenName(items,modelId){
  const stem=kitchenModels.find(model=>model.id===modelId).name;
  const used=new Set(items.map(item=>item.assistant_carcass?.name?.replace(/^ИИ · /u,'')));
@@ -230,8 +263,10 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
   return selectedCarcass(draft);
  }
  const input=projectFixing?{...fields,shelfFixing:projectFixing,shelfChoices:boardFixingChoices(fields.shelfChoices,projectFixing)}:fields;
- const activeFields=input.id==='tall-appliance'&&input.workshop.alignment?
-  alignedPenalFields(input,draft.items,kitchenFoot(input.feet).height,owned):input;
+ const cargo=input.id==='tall-cargo'?kitchenCargoPlacement(draft,input,current,rowPosition):null;
+ if(cargo&&!owned)rowPosition=cargo.position;
+ const activeFields=cargo?.fields??(input.id==='tall-appliance'&&input.workshop.alignment?
+  alignedPenalFields(input,draft.items,kitchenFoot(input.feet).height,owned):input);
  const active=apply(kitchenSpec(activeFields),owned,current?.metadata.name,fixture),activeItem=selected;
  const datum=isBase(fields.id)?fields.height+kitchenFoot(fields.feet).height:null;
  const targets=new Set(heightIds.filter(id=>id!==active));
@@ -307,6 +342,19 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
   if(!changed)continue;
   const linkedFields=kitchenFields('tall-appliance',meta.spec),next=alignedPenalFields(linkedFields,draft.items,kitchenFoot(linkedFields.feet).height,id);
   apply(kitchenSpec(next),id,meta.name);
+ }
+ // Update the linked column when a neighbouring kitchen cabinet changes.
+ // A link that has no fitting reference keeps the last valid cabinet height.
+ for(const [id,meta] of kitchenGroups){
+  const align=meta.spec.workshop?.cargoAlign;
+  if(id===active||!align||align==='manual'||align!=='auto'&&align!==active)continue;
+  const selected=selectedCarcassIfUpdating(id);
+  const fields=kitchenFields('tall-cargo',selected.metadata.spec);
+  const fitted=kitchenCargoPlacement(draft,fields,selected);
+  if(!fitted.chosen||fitted.fields.height===fields.height)continue;
+  if(fields.workshop.cargoMode!=='center'&&cargoStorageClearance(fitted.fields.height,18,fields.workshop.cargo)<CARGO_STORAGE_MIN)
+   fitted.fields.workshop={...fields.workshop,cargoMode:'center'};
+  apply(kitchenSpec(fitted.fields),id,meta.name);
  }
  const issue=fixturePlans(draft.items,draft.room).find(f=>f.error);if(issue)throw Error(issue.error);
  adapter.state.items=draft.items;

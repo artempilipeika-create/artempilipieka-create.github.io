@@ -13,6 +13,7 @@ import {nativeGrip} from './wardrobe-edge-pulls.mjs';
 import {assignCabinetBlocks} from './wardrobe-blocks.mjs';
 import {nativeDoorHardware,boardProfileCuts,horizontalProfileCuts,cornerFaceStep} from './wardrobe-door-hardware.mjs';
 import {nativeBaskets} from './kitchen-baskets.mjs';
+import {nativeTallCargo} from './tall-cargo.mjs';
 import {nativeFittings,fittingCatalogue} from './wardrobe-fittings.mjs';
 import {nativeRods} from './wardrobe-rods.mjs';
 import {installedCuts,wardrobeHardware} from './wardrobe-aks-native.mjs';
@@ -42,9 +43,9 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const key=it.item_id.split(':').at(-1);
  const workshopNote=key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':
   key==='oven-support'?'Чистая ниша духовки 595 мм. Сверить глубину и вентиляцию с монтажной картой прибора.':
-  key==='tall-cargo-face'?'Колонна PRIME by AKS, арт. '+spec.workshop.cargo+'. Направляющие и крепление фасада установить по монтажному шаблону комплекта.':'';
+  key==='tall-cargo-face'?'Колонна PRIME by AKS · арт. '+spec.workshop.cargo+'.':'';
  const upper=spec?.surround?.upper;
- const upperNote=upper&&/:mezz-door-(?:left|right)$/.test(it.item_id)?
+ const upperNote=upper&&spec.kitchenModel!=='tall-cargo'&&/:mezz-door-(?:left|right)$/.test(it.item_id)?
   (upper.opening==='lift'?'Беспружинные петли и газлифт':'Беспружинные петли')+' · модель и присадка подбираются по образцу.':'';
  const b=normalizeBlank(it),source=it.blank_edge_pull?BLANK_SOURCES['1111']:BLANK_SOURCES[b.code]||BLANK_SOURCES['1111'];
  if(it.blank_shelf&&!it.blank_shelf.startsWith('board/')){
@@ -85,4 +86,4 @@ function nativeItems(items,lookup,liraRows=[]){
  }
  return rows;
 }
-globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,fitSavedCornerStrips,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,blankNativeItem};
+globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,fitSavedCornerStrips,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,blankNativeItem};

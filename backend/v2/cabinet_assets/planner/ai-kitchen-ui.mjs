@@ -11,7 +11,7 @@ import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,saveKitchen,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261209-compact-tools';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261209-compact-tools';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
@@ -24,6 +24,7 @@ import {selectedCarcass,assistantStamp} from './assistant-model.mjs';
 import {alignedPenalFields,penalPicture,penalReferences} from './penal-fronts.mjs';
 import {drawerSystemCards} from './drawer-system-cards.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
+import {cargoStorageClearance,CARGO_STORAGE_MIN} from './tall-cargo.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(text,action){
@@ -165,7 +166,7 @@ export class AIKitchenUI{
   const own=isWorkshop(f.id),corner=isCorner(f.id),tall=isTall(f.id),hasDoors=hasFurnitureDoor(f.id,f.workshop);
   const machine=['base-oven','base-dishwasher','tall-appliance','tall-fridge','tall-cargo'].includes(f.id);
   this.dialog.dataset.section=this.tab;
-  this.updateArmDrawing=null;this.form.replaceChildren();
+  this.updateArmDrawing=null;this.cargoControls=null;this.form.replaceChildren();
   for(const b of this.tabs.children){
    if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':basket?'Корзины':own?'Наполнение':'Полки';
    b.hidden=(b.dataset.tab==='light'&&['base-dishwasher','base-oven','tall-fridge'].includes(f.id))||(b.dataset.tab==='handles'&&f.id==='tall-open');
@@ -209,12 +210,13 @@ export class AIKitchenUI{
      grid.append(list);
     }
    }else{
-    const height=number('height','Высота корпуса, мм',f.height,200,2400,v=>f.height=v);
+    const height=number('height',f.id==='tall-cargo'?'Высота без опор, мм':'Высота корпуса, мм',
+     f.height,200,f.id==='tall-cargo'?3000:2400,v=>f.height=v);
     height.readOnly=Boolean(f.workshop?.alignment?.upper);
     if(isTall(f.id))grid.append(el('p','Низ корпуса на опорах '+kitchenFoot(f.feet).height+' мм'));
     else number('elevation','Низ от пола, мм',f.elevation,0,4800,v=>f.elevation=v);
    }
-   if(hasDoors&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&f.id!=='tall-appliance'?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;});
+   if(hasDoors&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&!['tall-appliance','tall-cargo'].includes(f.id)?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;});
   }
   if(this.tab==='body'){
    if(f.id==='tall-cargo')grid.append(el('p','Верхняя и нижняя направляющие крепятся к корпусу. Корзины устанавливаются на выдвижную раму.'));
@@ -265,6 +267,9 @@ export class AIKitchenUI{
     this.penalControls(grid,number,select);
    }
    if(f.id==='tall-cargo'){
+    const align=select('cargoAlign','Выравнивание верха',f.workshop.cargoAlign,[
+     ['auto','По соседнему шкафу'],['manual','Высота вручную']
+    ],v=>f.workshop.cargoAlign=v);
     const list=el('fieldset');list.className='ai-span';list.append(el('legend','Выдвижная колонна'));
     const cards=el('div');cards.className='ai-hinge-grid';
     for(const p of Object.values(tallCargo)){
@@ -272,8 +277,17 @@ export class AIKitchenUI{
      card.setAttribute('aria-pressed',String(f.workshop.cargo===p.article));
      card.append(productCard('/account/planner/'+p.photo,p.series+' · '+p.width+' мм · графит · арт. '+p.article));cards.append(card);
     }
-    list.append(cards,el('p','Присадка нижней и верхней направляющих по монтажному шаблону комплекта.'));
+    list.append(cards);
     grid.append(list);
+    const storage=select('cargoMode','Место над колонной',f.workshop.cargoMode,[
+     ['center','Колонна по центру'],['shelf','Полка внутри пенала'],['upper','Отдельный верхний модуль']
+    ],v=>f.workshop.cargoMode=v);
+    const info=el('p');info.className='ai-span';info.dataset.cargoClearance='';
+    grid.append(info);
+    if(f.workshop.cargoMode==='upper'&&this.tab==='size'){
+     select('cargoUpperSwing','Дверь верхнего модуля',f.swing,[['left','Петли слева'],['right','Петли справа']],v=>f.swing=v);
+    }
+    this.cargoControls={align,storage,info};
    }
    if(f.id==='base-drawer-unit')select('drawers','Количество шуфляд',f.workshop.drawers,[[2,'Две'],[3,'Три']],v=>f.workshop.drawers=Number(v));
    if(this.tab==='inside'&&['base-drawer-unit','tall-appliance'].includes(f.id)){
@@ -290,7 +304,7 @@ export class AIKitchenUI{
    if(f.id==='base-dishwasher')grid.append(el('p','Откидная дверца и две выдвижные корзины. Модель техники показана для компоновки.'));
    if(f.id==='tall-fridge')number('fridgeSplit','Стык фасадов от низа корпуса, мм',f.workshop.split,400,f.height-400,v=>f.workshop.split=v);
   }
-  if(this.tab==='inside'&&!sink&&!basket&&!machine&&f.id!=='base-drawer-unit'&&!f.workshop?.sink){
+  if(this.tab==='inside'&&!sink&&!basket&&!machine&&!['base-drawer-unit','tall-cargo'].includes(f.id)&&!f.workshop?.sink){
    const count=select('shelves','Количество полок',f.shelves,[0,1,2,3].map(n=>[n,n]),v=>f.shelves=Number(v));
    kitchenPictureChoices(grid,count,value=>'ai-'+f.id+'-shelves-'+value);
    select('fixingScope','Где изменить крепление ЛДСП',this.fixingScope,[['one','Отдельная полка'],['cabinet','Все полки этого шкафа'],['project','Все настраиваемые кухонные шкафы']],v=>{this.fixingScope=v;this.projectFixing=null;});
@@ -341,8 +355,11 @@ export class AIKitchenUI{
     const card=productCard('/account/planner/shelf-images/'+fit.article+'.webp',fit.label+' · '+fit.article);
     card.querySelector('img').loading='eager';link.append(card);grid.append(link);
     grid.append(el('p','Чашка на угловой двери, ответная планка на внутренней стороне фальшпланки.'));
+   }else if(f.id==='tall-cargo'){
+    grid.append(el('p',f.workshop.cargoMode==='shelf'?'Накладные петли верхнего фасада.':'Колонна движется по верхней и нижней направляющим.'));
    }else if(hasDoors&&!basket?.attached){
-    const leaves=f.id==='tall-appliance'?workshopLeaves({kitchenModel:f.id,workshop:f.workshop,front:{swing:f.swing},height:f.height,width:f.width,thickness:18}):null;
+    const leaves=f.id==='tall-appliance'?
+     workshopLeaves({kitchenModel:f.id,workshop:f.workshop,front:{swing:f.swing},height:f.height,width:f.width,thickness:18}):null;
     const keys=leaves?.map(d=>d.key)??(f.swing==='pair'?['left','right']:[f.swing]).map(side=>'door-'+side);
     if(!keys.includes(this.hingeKey))this.hingeKey=keys[0];
     if(keys.length>1)select('hinge-side','Створка',this.hingeKey,keys.map(k=>[k,k.includes('upper')?'Верхняя':k.includes('lower')?'Нижняя':k.endsWith('left')?'Левая':'Правая']),v=>this.hingeKey=v);
@@ -350,7 +367,7 @@ export class AIKitchenUI{
     const front={swing:f.swing,hinges:f.hingeSettings};
     const editor={fields:{front},changed:()=>{f.hinge=front.hinges[key].article;this.render();},select:(parent,label,options,value,apply)=>{
      const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);for(const [id,title] of options)input.add(new Option(title,id));input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;}};
-    const leaf={key,height:f.height};const clear=()=>{f.handle='none';};pushControls(editor,this.form,leaf,clear);hingeControls(editor,this.form,{sections:1,depth:f.depth,thickness:18},leaf,clear);
+    const leaf={key,height:leaves?.find(p=>p.key===key)?.height??f.height};const clear=()=>{f.handle='none';};pushControls(editor,this.form,leaf,clear);hingeControls(editor,this.form,{sections:1,depth:f.depth,thickness:18},leaf,clear);
     for(const list of this.form.querySelectorAll('.wardrobe-prime-cards')){
      if(list.querySelector('[data-hinge-article]'))productSelect(list,'Модель петли','data-hinge-article',front.hinges[key].article);
      else if(list.querySelector('[data-plate-article]'))productSelect(list,'Ответная планка','data-plate-article',list.querySelector('[aria-pressed=true]')?.dataset.plateArticle);
@@ -628,7 +645,8 @@ export class AIKitchenUI{
   }
   if(f.id==='tall-appliance'&&f.workshop.drawers===2&&!f.workshop.alignment?.lower&&(!this.current||this.current.metadata.spec.workshop.drawers!==2))
    throw Error('Для двух шуфляд выберите тумбу, по которой нужно выровнять оба фасада.');
-  const fields=f.id==='tall-appliance'?alignedPenalFields(f,this.app.adapter.items,kitchenFoot(f.feet).height,this.current?.metadata.group_id):f;
+  const fields=f.id==='tall-cargo'?kitchenCargoPlacement(this.app.adapter,f,this.current).fields:
+   f.id==='tall-appliance'?alignedPenalFields(f,this.app.adapter.items,kitchenFoot(f.feet).height,this.current?.metadata.group_id):f;
   const s=kitchenSpec(fields),m=f.materials;
   const built=buildCarcass(s,{idPrefix:'questionnaire-preview',bodyMaterialId:m.body,frontMaterialId:m.front,backMaterialId:CARCASS_BACK_MATERIAL_ID,metalMaterialId:m.drawer});
   for(const {key,item} of built.parts){if(materialRole(key,item)&&m.parts[key])item.body_variant_id=m.parts[key];}
@@ -652,13 +670,27 @@ export class AIKitchenUI{
   this.view.textContent=f.id==='tall-cargo'?(open?'Задвинуть колонну':'Выдвинуть колонну'):open?'Закрыть двери':'Открыть двери';this.saveButton.disabled=true;
   try{
    this.updateArmDrawing?.();
+   const cargo=f.id==='tall-cargo'?kitchenCargoPlacement(this.app.adapter,f,this.current):null;
+   if(cargo&&this.cargoControls){
+    const {align,storage,info}=this.cargoControls,wanted=f.workshop.cargoAlign;
+    const manual=align.options[1].cloneNode(true),automatic=align.options[0].cloneNode(true);
+    align.replaceChildren(automatic,manual,...cargo.candidates.map(c=>new Option(c.name+' · верх '+c.top+' мм',c.id)));
+    if(!Array.from(align.options).some(option=>option.value===wanted))align.add(new Option('Сохранённая высота',wanted));
+    align.value=wanted;
+    const clear=cargoStorageClearance(cargo.fields.height,18,f.workshop.cargo),enough=clear>=CARGO_STORAGE_MIN;
+    for(const option of storage.options)option.disabled=option.value!=='center'&&!enough&&option.value!==storage.value;
+    info.textContent=(cargo.chosen?'Верх по шкафу «'+cargo.chosen.name+'» · '+cargo.chosen.top+' мм от пола. ':'')+
+     'Свободно над опорой '+clear+' мм'+(enough?' · можно добавить полку или верхний модуль.':' · для хранения нужно от 200 мм.');
+    const height=this.form.elements.namedItem('height');
+    if(height){height.readOnly=Boolean(cargo.chosen);if(height.readOnly)height.value=String(cargo.fields.height);}
+   }
    const b=this.build();if(b.hingeConflicts.length)throw Error(b.hingeConflicts.join(' '));
    const height=this.form.elements.namedItem('height');
-   if(height?.readOnly)height.value=String(b.spec.height);
+   if(height?.readOnly&&!cargo)height.value=String(b.spec.height);
    if(b.spec.elevation+b.envelope.height>this.app.adapter.room.height)throw Error('Шкаф выходит выше потолка.');
    const lights=b.parts.flatMap(({key,item})=>(item.blank_machining??[]).filter(op=>op.lightSystem).map(op=>({key,length:item.blank_length_mm-(op.start??0)-(op.end??0)})));
    const side=lights.find(p=>p.key!=='bottom'),under=lights.find(p=>p.key==='bottom');
-   this.status.textContent=[base?'Корпус '+f.height+' мм + опоры '+kitchenFoot(f.feet).height+' мм = '+b.envelope.height+' мм':'Корпус '+f.width+' × '+f.height+' × '+(f.depth+rearProjection(b.spec))+' мм',side?'Боковой профиль '+side.length+' мм':null,under?'Под дном '+under.length+' мм':null,this.projectFixing?'Все настраиваемые кухонные шкафы · '+kitchenShelfFixings[this.projectFixing]:null].filter(Boolean).join(' · ');
+   this.status.textContent=[base?'Корпус '+f.height+' мм + опоры '+kitchenFoot(f.feet).height+' мм = '+b.envelope.height+' мм':'Корпус '+f.width+' × '+(cargo?.fields.height??f.height)+' × '+(f.depth+rearProjection(b.spec))+' мм',side?'Боковой профиль '+side.length+' мм':null,under?'Под дном '+under.length+' мм':null,this.projectFixing?'Все настраиваемые кухонные шкафы · '+kitchenShelfFixings[this.projectFixing]:null].filter(Boolean).join(' · ');
    this.saveButton.disabled=!this.form.checkValidity();this.preview.selectedPart=this.tab==='materials'?this.partKey:null;this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true});
    this.drawing.hidden=!this.preview.root.hidden;
    if(!this.drawing.hidden)this.drawing.innerHTML=carcassSVG({...b,parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true);
