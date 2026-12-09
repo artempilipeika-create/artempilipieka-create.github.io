@@ -1285,9 +1285,13 @@
   function fittedBackOverlap(first,second,box,other){
     const group=first.assistant_carcass?.group_id;
     if(!group||second.assistant_carcass?.group_id!==group||!first.assistant_carcass.spec.backMount)return false;
-    const backId=group+':back';
-    const host=first.item_id===backId?second:second.item_id===backId?first:null;
-    if(!host||!host.blank_machining||!['side','horizontal'].includes(host.blank_axis))return false;
+    const backKeys=[':back',':mezz-back'];
+    const back=backKeys.find(key=>first.item_id===group+key||second.item_id===group+key);
+    if(!back)return false;
+    const host=first.item_id===group+back?second:first;
+    const hostKey=host.item_id.slice(group.length);
+    if(hostKey.startsWith(':mezz-')!==(back===':mezz-back')||
+      !host.blank_machining||!['side','horizontal'].includes(host.blank_axis))return false;
     const side=host.blank_axis==='side',T=host.blank_thickness_mm;
     const coords=[];
     for(const x of [Math.max(box.minX,other.minX),Math.min(box.maxX,other.maxX)])

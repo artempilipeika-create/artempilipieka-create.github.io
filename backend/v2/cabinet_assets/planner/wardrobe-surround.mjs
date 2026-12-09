@@ -15,8 +15,15 @@ export const surroundFace=key=>/^trim-(?:left|right)-(?:\d+-)?(?:face|end)$|^tri
 export const hasSurround=s=>Boolean(s?.left||s?.right||s?.upper||s?.cap);
 const sideNames={left:'Левая',right:'Правая'};
 const ranges=(v,min,max,label)=>{if(!Number.isInteger(v)||v<min||v>max)throw Error(label+' · от '+min+' до '+max+' мм.');};
+export function mezzanineGeometry(s){
+ const u=s.surround?.upper,door=u?.frame?frameDepth:18;
+ const front=s.depth/2+(u?.projection==null?door+2:(s.kitchenMezzFront??frontProjection(s))+u.projection);
+ const extension=Math.round(front-s.depth/2-door-2);
+ return {depth:s.depth+extension,extension,front,door};
+}
 export function surroundLayout(s,facades){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
+ const mezzanine=mezzanineGeometry(s);
  const upperDepth=a.upper?.frame?frameDepth+2:20;
  const corner=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3;
  const cargoProjection=s.kitchenModel==='tall-cargo'&&s.workshop.cargoMode?18+(a.upper?CARGO_FRONT_GAP:0):0;
@@ -27,7 +34,7 @@ export function surroundLayout(s,facades){
  if(s.deskHutch)height=Math.max(height,bodyTop+s.deskHutch.height);
  const sides={},span=side=>a[side]?.kind==='end'?18:a[side]?.width??0;
  const over=a.cap?.fit==='over',capX=over?(span('right')-span('left'))/2:0;
- const capLength=over?s.width+span('left')+span('right'):a.cap?.length??s.width,capPlane=a.upper?s.depth/2+upperDepth:sidePlane;
+ const capLength=over?s.width+span('left')+span('right'):a.cap?.length??s.width,capPlane=a.upper?mezzanine.front:sidePlane;
  let minY=0;
  if(hasSurround(a)&&s.thickness!==18)throw Error('Для фальшпланок и антресоли выберите плиту корпуса 18 мм.');
  if(a.upper){
@@ -36,7 +43,8 @@ export function surroundLayout(s,facades){
   const leafWidth=s.width/a.upper.leaves-3;
   if(leafWidth>(a.upper.opening==='swing'?600:1200))throw Error('Створка антресоли слишком широкая. Измените число створок или открывание в шаге «Фасады».');
   if(a.upper.frame&&a.upper.opening!=='swing')throw Error('Рамка Z1 с этими петлями рассчитана на распашную антресоль.');
-  maxZ=Math.max(maxZ,s.depth/2+upperDepth);
+  if(mezzanine.depth<100||mezzanine.depth>1200)throw Error('Проверьте глубину антресоли.');
+  maxZ=Math.max(maxZ,mezzanine.front);
  }
  for(const side of trimSides){
   const t=a[side];if(!t)continue;
@@ -88,8 +96,8 @@ export function surroundParts(s,g,prefix,options={}){
   });
  }
  if(a.upper){
-  const u=a.upper,w=s.width,d=s.depth,y=g.bodyTop;
-  const upper={...s,height:u.height,top:'inset',bottom:'inset',back:true,backThickness:s.back?s.backThickness:18};
+  const u=a.upper,w=s.width,y=g.bodyTop,{depth:d,extension,front,door}=mezzanineGeometry(s),shift=extension/2;
+  const upper={...s,depth:d,height:u.height,top:'inset',bottom:'inset',back:true,backThickness:s.back?s.backThickness:18};
   const back=backPanel(upper),trim=backTrim(upper.backMount);
   const machining=key=>{
    const cut=backCut(upper,key,0);
@@ -97,19 +105,19 @@ export function surroundParts(s,g,prefix,options={}){
   };
   for(const [side,sign] of [['left',-1],['right',1]]){
    const cutback=backSideTrim(upper.backMount,side);
-   board('mezz-'+side,'Антресоль · '+sideNames[side].toLowerCase()+' стойка','side',u.height,d-cutback,sign*(w-18)/2,y,cutback/2,'1011',machining(side));
+   board('mezz-'+side,'Антресоль · '+sideNames[side].toLowerCase()+' стойка','side',u.height,d-cutback,sign*(w-18)/2,y,shift+cutback/2,'1011',machining(side));
   }
   const joint=s.kitchenModel==='tall-cargo'?{blank_shelf:'board/confirmat',blank_binding:{
    left_id:prefix+':mezz-left',right_id:prefix+':mezz-right',gap_left_mm:0,gap_right_mm:0,depth_offset_mm:trim/2-backSideTrim(upper.backMount,'left')/2,mounting:'none'}}:{};
-  board('mezz-bottom','Антресоль · дно','horizontal',w-36,d-trim,0,y,trim/2,'1000',{...machining('bottom'),...joint});
-  board('mezz-top','Антресоль · крыша','horizontal',w-36,d-trim,0,g.upperTop-18,trim/2,'1000',{...machining('top'),...joint});
-  board('mezz-back','Антресоль · задняя стенка','back',back.length,back.width,back.x,y+back.y,back.z,'0000',
+  board('mezz-bottom','Антресоль · дно','horizontal',w-36,d-trim,0,y,shift+trim/2,'1000',{...machining('bottom'),...joint});
+  board('mezz-top','Антресоль · крыша','horizontal',w-36,d-trim,0,g.upperTop-18,shift+trim/2,'1000',{...machining('top'),...joint});
+  board('mezz-back','Антресоль · задняя стенка','back',back.length,back.width,back.x,y+back.y,shift+back.z,'0000',
    {thickness:back.thickness,body_variant_id:(s.back?options.backMaterialId:options.bodyMaterialId)??null});
   const clearance=Math.max(0,Math.ceil(d/2+back.z+back.thickness/2));
-  if(u.divider)board('mezz-divider','Антресоль · перегородка','side',u.height-36,d-clearance,0,y+18,clearance/2,'1000');
+  if(u.divider)board('mezz-divider','Антресоль · перегородка','side',u.height-36,d-clearance,0,y+18,shift+clearance/2,'1000');
   for(const side of u.leaves===2?trimSides:[u.side]){
    const x=u.leaves===2?(side==='left'?-1:1)*w/4:0;
-   board('mezz-door-'+side,'Антресоль · '+(u.leaves===1?'фасад':side==='left'?'левый фасад':'правый фасад'),'front',u.height-3,w/u.leaves-3,x,y+1.5,d/2+2+(u.frame?frameDepth:18)/2,'1111');
+   board('mezz-door-'+side,'Антресоль · '+(u.leaves===1?'фасад':side==='left'?'левый фасад':'правый фасад'),'front',u.height-3,w/u.leaves-3,x,y+1.5,front-door/2,'1111');
   }
  }
  if(a.cap){

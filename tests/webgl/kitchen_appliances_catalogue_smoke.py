@@ -214,15 +214,15 @@ def appliances_and_trims(page, projects, pid):
         const id=a.items.find(i=>i.assistant_carcass?.spec.kitchenModel==='base-oven').item_id;
         a.select(id);app.aiKitchen.edit();
     }""")
-    page.locator('#ai-kitchen-dialog button',has_text='Торцевые планки').click()
+    page.locator('#ai-kitchen-dialog').get_by_role('button',name='Фальшпланка слева',exact=True).click()
     trim=page.locator('#kitchen-trim-dialog')
     trim.locator('[name=mount]').select_option('wall')
     expect(trim.locator('[name=width]')).to_have_value('50')
     trim.locator('[name=width]').fill('65')
     trim.get_by_role('button',name='Применить',exact=True).click()
     assert not trim.is_visible(),trim.locator('[role=status]').inner_text()
-    page.locator('#kitchen-trim-open').click()
-    trim.locator('select').first.select_option('right')
+    page.locator('#kitchen-trim-open-right').click()
+    expect(trim.get_by_label('Сторона при взгляде на фасад')).to_have_value('right')
     trim.locator('[name=projection]').fill('24')
     trim.locator('[name=height]').fill('700')
     trim.get_by_role('button',name='Применить',exact=True).click()

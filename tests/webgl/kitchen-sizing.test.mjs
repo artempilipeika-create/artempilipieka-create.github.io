@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nativeDocument} from '../../backend/v2/constructor_native.mjs';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {fitKitchenRowAdjustment,refitKitchenAfterRoomChange,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {KITCHEN_PLANNING_DEFAULTS,kitchenUpperDimensions,projectKitchenFields,projectStockKitchen} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
+import {kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {surroundLayout} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
+import {kitchenWallOffset} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
+import {kitchenRowSpace,nextKitchenPosition} from '../../backend/v2/cabinet_assets/planner/kitchen-row-space.mjs';
+import {kitchenTopTrimPlans} from '../../backend/v2/cabinet_assets/planner/kitchen-top-trims.mjs';
+import {kitchenTrimPieces,putKitchenTrim} from '../../backend/v2/cabinet_assets/planner/kitchen-trims.mjs';
+import {stockMezzaninePlans} from '../../backend/v2/cabinet_assets/planner/kitchen-stock-mezzanine.mjs';
+import {DEFAULT_MATERIALS,sourceProduction} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+
+function project(width=2400,height=2700,settings){
+ const state={items:[],room:{width,height,depth:3400,setup_complete:true},kitchenParameters:settings};
+ let selection;
+ return new StateAdapter({supportsElevation:true,state:()=>state,projectId:()=>null,template:()=>null,
+  material:()=>null,selected:()=>state.items.find(i=>i.item_id===selection),select:id=>{selection=id;},refresh(){}});
+}
+function add(a,id,values={}){
+ const f={...standardFields(a,id),...values},spec=kitchenSpec(f),box=surroundLayout(spec);
+ const row=kitchenRowSpace(a.items,a.room,'A',id.startsWith('wall-')?'wall':'base');
+ return saveKitchen(a,{fields:f,rowPosition:nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation),fixture:null});
+}
+const settings={...KITCHEN_PLANNING_DEFAULTS,upperLevelMode:'ceiling',upperTop:'trim',upperMezzanine:{height:400,projection:100}};
+const adjust={wall:'A',side:'right',mount:'wall',width:60,thickness:18,projection:0,method:'spread',equal:false};
+
+test('the ceiling datum includes the fascia, cornice and projected loft, and follows a new ceiling height',()=>{
+ const a=project(3000,2700,settings);
+ assert.deepEqual(kitchenUpperDimensions(settings,a.room),{top:2700,elevation:1460,height:727,mezzanine:400,finish:113});
+ const id=add(a,'wall-swing');
+ const get=(k,items=a.items)=>items.find(i=>i.item_id===id+':'+k);
+ assert.equal(get('left').height,727);
+ assert.equal(get('mezz-top').elevation_mm+18,2587);
+ assert.equal((get('mezz-door-left').z+9)-(get('door-left').z+9),100);
+ assert.equal(get('mezz-door-left').assistant_carcass.spec.surround.upper.opening,'lift');
+ const filler={cabinet_id:id,side:'right',mount:'wall',width_mm:60,height_mm:null,projection_mm:0};
+ assert.equal(putKitchenTrim(a,{...filler,tier:'body'}).item.z,get('door-left').z);
+ assert.equal(putKitchenTrim(a,{...filler,tier:'mezzanine'}).item.z,get('mezz-door-left').z);
+ assert.equal(kitchenTopTrimPlans(a.items,a.room,settings).find(p=>p.ends).item.elevation_mm+18,2700);
+ const refitted=refitKitchenAfterRoomChange(a,{...a.room,height:2800});
+ assert.equal(get('left',refitted).height,827);
+ assert.equal(get('mezz-top',refitted).elevation_mm+18,2687);
+ assert.equal(get('left').height,727);
+ const manual={...standardFields(a,'wall-swing'),height:680,kitchenOverrides:['height']};
+ assert.equal(projectKitchenFields(manual,settings,a.room).height,680);
+});
+
+test('a pinned drying cabinet keeps its 600 mm width when the two adjustable upper facades shrink',()=>{
+ const a=project(1800,2700);
+ add(a,'wall-swing');
+ const id='bazis.1ac4fadd97b7',model=sourceProduction({bazis_id:id});
+ const draft={item_id:'dryer',name:'Шкаф с сушкой',module_type:'wall_cabinet',width:600,height:720,depth:317,
+  x:0,z:-1541.5,rotation:0,elevation_mm:1458,base:'wall',base_height:0,body_height:720,shelves:[],
+  bazis_id:id,bazis_file:model.source_file,bazis_sha256:model.source_sha256,layout:'doors',drawers:0,handles:'handles'};
+ a.state.items.push(draft);
+ add(a,'wall-swing');
+ const plan=fitKitchenRowAdjustment(a,{...adjust,tier:'wall',equal:true});
+ assert.deepEqual(plan.placements.map(m=>m.newWidth),[570,600,570]);
+ assert.equal(plan.result.find(i=>i.item_id==='dryer').bazis_sha256,draft.bazis_sha256);
+ assert.equal(plan.result.find(i=>i.kitchen_trim).width,60);
+ const mounted=projectStockKitchen(draft,settings,a.room);
+ const loft=stockMezzaninePlans([mounted],a.room);
+ assert.ok(loft.some(({item})=>item.name.includes('Антресоль')));
+ assert.equal(mounted.bazis_sha256,draft.bazis_sha256);
+});
+
+test('a right filler reduces the flexible bottom leaves equally and reserves the oven and 450 mm dishwasher',()=>{
+ const a=project(2250,2700);
+ const aId=add(a,'base-swing',{swing:'pair'}),bId=add(a,'base-oven');
+ const cId=add(a,'base-dishwasher',{width:450}),dId=add(a,'base-swing');
+ const plan=fitKitchenRowAdjustment(a,{...adjust,tier:'base'});
+ assert.deepEqual(plan.placements.map(m=>[m.id,m.newWidth,m.fixed]),[[aId,560,false],[bId,600,true],[cId,450,true],[dId,580,false]]);
+ assert.equal(plan.result.find(i=>i.kitchen_trim).width,60);
+ assert.equal(a.items.find(i=>i.assistant_carcass?.group_id===aId).assistant_carcass.spec.width,600);
+ a.state.items=plan.result;a.state.kitchenRowMargins={[plan.key]:plan.margins};
+ const removed=fitKitchenRowAdjustment(a,{...adjust,tier:'base',width:0});
+ assert.deepEqual(removed.placements.map(m=>m.newWidth),[600,600,450,600]);
+ assert.ok(!removed.result.some(i=>i.kitchen_trim));
+});
+
+test('a tall filler splits at the workshop datum, extends the toe kick and exports every board',async()=>{
+ const a=project(3000,2850);
+ const tower={item_id:'tower',name:'Пенал',module_type:'tall_cabinet',x:0,z:-900,width:600,height:2850,depth:550,
+  layout:'doors',drawers:0,rotation:0,base:'plinth',base_height:100,body_height:2750,body_variant_id:DEFAULT_MATERIALS.body_variant_id};
+ a.state.items.push(tower);
+ const setup={cabinet_id:tower.item_id,side:'right',mount:'wall',tier:'tall',start:'plinth',width_mm:60,height_mm:null,projection_mm:0,joints_mm:[2200]};
+ const trim=putKitchenTrim(a,setup);
+ assert.deepEqual(trim.items.map(it=>[it.elevation_mm,it.height]),[[100,2100],[2200,650],[0,100]]);
+ assert.deepEqual(kitchenTrimPieces(100,2850,[],2200),[{bottom:100,height:2100},{bottom:2200,height:650}]);
+ assert.throws(()=>kitchenTrimPieces(0,3000,[2800]),/2700/);
+ const model=JSON.parse(await nativeDocument({scene:{items:trim.next,room:a.room},name:'QA',exportedAt:'2026-12-09T12:00:00Z',
+  materials:{[tower.body_variant_id]:{name:'Белый',article:'605 PO',thickness:18}}}));
+ assert.equal(model.minimum_importer,'9.9.64');
+ assert.equal(model.items.filter(p=>p.blank).length,3);
+ a.state.items=trim.next;a.remove(trim.items[1].item_id);
+ assert.deepEqual(a.items.map(i=>i.item_id),[tower.item_id]);
+});
+
+test('a kitchen loft reuses the perimeter back groove and reserves hardware machining for the selected lift',async()=>{
+ const a=project(3000,2700,{...settings,upperBack:'perimeter',upperBackOffset:10});
+ const id=add(a,'wall-swing');
+ const back=a.items.find(i=>i.item_id===id+':mezz-back');
+ assert.equal(back.blank_thickness_mm,3);
+ assert.equal(a.items.find(i=>i.item_id===id+':mezz-bottom').blank_machining[0].offset,10);
+ const materials=Object.fromEntries(a.items.filter(i=>i.body_variant_id).map(i=>[i.body_variant_id,
+  {name:'QA',article:'QA',thickness:i.blank_thickness_mm}]));
+ const model=JSON.parse(await nativeDocument({scene:{items:a.items,room:a.room},name:'QA',exportedAt:'2026-12-09T12:00:00Z',materials}));
+ assert.ok(!model.items.some(item=>item.joined_panel_id===id+':mezz-door-left'&&item.push_part));
+});

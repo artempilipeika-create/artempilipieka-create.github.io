@@ -250,6 +250,7 @@ export function doorPush(door,items){
  const key=door.item_id.slice(group.group_id.length+1),front=group.spec.front;
  const upper=group.spec.surround?.upper,mezzSide=/^mezz-door-(left|right)$/.exec(key)?.[1];
  if(upper&&mezzSide){
+  if(upper.opening==='lift'&&group.spec.kitchenModel?.startsWith('wall-'))return [];
   const setup=upper.opening==='lift'?{...upper.push,support:'bottom'}:upper.push;
   return planAksPush(door,items,setup,mezzSide,group.spec.kitchenModel==='tall-cargo'?doorHinges:()=>[]);
  }

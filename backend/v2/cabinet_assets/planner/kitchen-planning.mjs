@@ -9,11 +9,22 @@ export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
 export const kitchenFinishName='Дуб Каньон 365 SWN';
 export const KITCHEN_HANDLE_DEFAULT={article:'79080',edge:'free',from:'center',offset:50,inset:50};
-export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowerHeight:860,apron:600,upperHeight:720,upperTop:'open',
+export const KITCHEN_MEZZANINE_DEFAULT=Object.freeze({height:400,projection:0});
+export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowerHeight:860,apron:600,upperHeight:720,upperTop:'ceiling',
  upperBack:'overlay',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
  frontMaterialId:KITCHEN_OAK_FRONT});
 export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging'];
 const backMountOptions=['module','overlay','sides','perimeter','quarter'];
+
+export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
+ const top=prefs.upperLevelMode==='height'?prefs.upperLine:room.height;
+ const mezzanine=prefs.upperMezzanine?.height??0;
+ const finish=prefs.upperTop==='trim'?topTrimSettings(prefs.upperTrim).height+18:0;
+ const height=top-elevation-finish-mezzanine;
+ if(!Number.isInteger(top)||!Number.isInteger(height)||top>room.height||height<200||height>2000)
+  throw Error('Проверьте отметку верха, фартук и высоту антресоли. Для навесного корпуса нужно 200–2000 мм.');
+ return {top,elevation,height,mezzanine,finish};
+}
 
 export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT){
  await Promise.all([DEFAULT_MATERIALS.body_variant_id,front].filter(id=>!bridge.material(id)).map(async id=>{
@@ -45,6 +56,16 @@ export function normalizeKitchenPlanning(parameters){
   throw Error('Проверьте размеры и материал фасадов в параметрах кухни.');
  checkEdging(prefs.edging);
  if(prefs.upperTop==='trim'||prefs.upperTrim)prefs.upperTrim=topTrimSettings(prefs.upperTrim);
+ if(prefs.upperLevelMode&&!['ceiling','height'].includes(prefs.upperLevelMode)||
+    prefs.upperLevelMode==='height'&&!mm('upperLine',500,5000)||
+    prefs.upperLevelMode&&prefs.upperTop==='filler')
+  throw Error('Проверьте общую отметку верха кухни.');
+ if(prefs.upperMezzanine){
+  const {height,projection}=prefs.upperMezzanine;
+  if(!prefs.upperLevelMode||!Number.isInteger(height)||height<150||height>1500||
+     !Number.isInteger(projection)||projection<0||projection>300)
+   throw Error('Проверьте высоту и выступ антресоли.');
+ }
  for(const [back,offset,lower] of [[prefs.back,prefs.backOffset,true],[prefs.upperBack,prefs.upperBackOffset,false]]){
   if(offset!=null&&(!Number.isInteger(offset*2)||offset<0||offset>(lower&&back==='perimeter'?75.5:1195)))
    throw Error('Проверьте отступ от заднего торца до начала паза.');
@@ -75,7 +96,10 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  }else if(upper){
   if(inherited('elevation'))result.elevation=preferences.lowerHeight+preferences.apron;
   result.upperTop=inherited('top')?preferences.upperTop:fields.upperTop??'open';
-  if(result.upperTop==='ceiling')result.height=room.height-result.elevation;
+  if(preferences.upperLevelMode&&inherited('top')){
+   if(inherited('height'))result.height=kitchenUpperDimensions(preferences,room,result.elevation).height;
+   result.mezzanine=preferences.upperMezzanine??null;
+  }else if(result.upperTop==='ceiling')result.height=room.height-result.elevation;
   else if(inherited('height'))result.height=preferences.upperHeight;
   const gap=room.height-result.elevation-result.height;
   result.topFiller=result.upperTop==='filler'?gap:0;
@@ -114,9 +138,14 @@ export function projectStockKitchen(item,prefs,room){
   const fit=dimensionPatch(next,{height:prefs.lowerHeight-kitchenSettings(next).countertopThicknessMm},room);
   if(!dimensionError(fit,null))next=fit;
  }else if(upper){
-  const level=prefs.lowerHeight+prefs.apron,height=prefs.upperTop==='ceiling'?room.height-level:prefs.upperHeight;
+  const level=prefs.lowerHeight+prefs.apron;
+  const height=prefs.upperLevelMode?kitchenUpperDimensions(prefs,room,level).height:prefs.upperTop==='ceiling'?room.height-level:prefs.upperHeight;
   const fit=dimensionPatch(next,{height,elevation_mm:level},room);
-  next=dimensionError(fit,null)?{...next,elevation_mm:level}:fit;
+  const issue=dimensionError(fit,null);
+  if(issue&&prefs.upperLevelMode)throw Error(issue);
+  next=issue?{...next,elevation_mm:level}:fit;
+  if(prefs.upperMezzanine)next.kitchenMezzanine={...prefs.upperMezzanine};
+  else delete next.kitchenMezzanine;
  }
  return next;
 }

@@ -31,7 +31,7 @@ import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {hingeGeometry} from './wardrobe-hinge-mesh.mjs';
 import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {localPoint} from './blank-bindings.mjs';
-import {corniceOutline,kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
+import {corniceOutline,kitchenUpperAccessoryPlans} from './kitchen-top-trims.mjs';
 import {fixedShelfScheme} from './shelf-choices.mjs';
 import {shelfJointRows,dividerEnds,dividerJointRows,backRows,cornerPanelJoints} from './carcass-joints.mjs';
 import meshes from './plinth-foot-meshes.json' with {type:'json'};
@@ -960,7 +960,7 @@ export class MeshFactory{
   }
   dress(items,decorationState=this.adapter.state||{items,room:this.adapter.room}){
     const root=new THREE.Group();root.userData={visualOnly:true,mergedPlinthIds:[]};const groups=new Map();
-    for(const {item,ends,members,tier} of kitchenTopTrimPlans(items,this.adapter.room,decorationState.kitchenParameters)){
+    for(const {item,ends,members,tier} of kitchenUpperAccessoryPlans(items,this.adapter.room,decorationState.kitchenParameters)){
       const g=new THREE.Group();g.userData={tier,members,productionRun:true};
       const size={x:item.width,y:item.height,z:item.depth},material={variant_id:item.body_variant_id};
       const part={role:'front',size,material,position:{x:0,y:size.y/2,z:0}};

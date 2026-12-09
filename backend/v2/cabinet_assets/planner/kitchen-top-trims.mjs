@@ -1,10 +1,12 @@
 import {blankItem} from './blanks-model.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
-import {DEFAULT_MATERIALS,kitchenGroup} from './furniture-core.mjs';
-import {kitchenTrimAnchorId,kitchenTrimDatums} from './kitchen-trims.mjs';
+import {DEFAULT_MATERIALS,kitchenGroup,sourceFrontProjection} from './furniture-core.mjs';
+import {KITCHEN_TRIM_SHEET,kitchenTrimAnchorId,kitchenTrimDatums} from './kitchen-trims.mjs';
+import {mezzanineGeometry} from './wardrobe-surround.mjs';
+import {stockMezzaninePlans} from './kitchen-stock-mezzanine.mjs';
 
 export const DEFAULT_TOP_TRIM=Object.freeze({height:95,width:80,projection:20});
-const thickness=18,maxLength=2780;
+const thickness=18,maxLength=KITCHEN_TRIM_SHEET-20;
 
 export function topTrimSettings(settings){
  const result={...DEFAULT_TOP_TRIM,...settings};
@@ -25,9 +27,12 @@ function roofs(items,room){
   if(type==='upper'&&spec?.kitchenOverrides?.includes('top')&&spec.kitchenUpperTop!=='trim')continue;
   const left=kitchenTrimDatums(it,'left',items,room),right=kitchenTrimDatums(it,'right',items,room);
   const {rotation}=left;
-  const points=[...new Set([left.x,right.x])].flatMap(x=>[left.rear,left.z].map(z=>worldPoint({x,z},rotation)));
-  const base=left.y+left.height+(spec?.surround?.upper?.height??0);
-  result.set(id,{id,type,rotation,lo:Math.round(left.x),hi:Math.round(right.x),face:Math.round(left.z),
+  const base=left.y+left.height+(spec?.surround?.upper?.height??it.kitchenMezzanine?.height??0);
+  const extension=spec?.surround?.upper?mezzanineGeometry(spec).extension:
+   it.kitchenMezzanine?Math.round(sourceFrontProjection(it)+it.kitchenMezzanine.projection-20):0;
+  const front=left.z+extension;
+  const points=[...new Set([left.x,right.x])].flatMap(x=>[left.rear,front].map(z=>worldPoint({x,z},rotation)));
+  result.set(id,{id,type,rotation,lo:Math.round(left.x),hi:Math.round(right.x),face:Math.round(front),
    rear:Math.round(left.rear),base:Math.round(base),bounds:['x','z'].map(k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))])});
  }
  return [...result.values()];
@@ -141,4 +146,7 @@ export function kitchenTopTrimPlans(items,room,preferences){
    });
   }).map(({s,start,along,ends},i)=>make(s,'kitchen-cornice-'+i,'Карниз кухни','horizontal',along,width,s.top,start,s.face+projection-width/2,ends))
  ];
+}
+export function kitchenUpperAccessoryPlans(items,room,preferences){
+ return [...stockMezzaninePlans(items,room),...kitchenTopTrimPlans(items,room,preferences)];
 }

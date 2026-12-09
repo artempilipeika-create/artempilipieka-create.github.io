@@ -1,8 +1,15 @@
 import {blankItem,validateBlank} from './blanks-model.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {DEFAULT_MATERIALS,elevation,heights,kitchenGroup,mountedItems,placementError,sourceFrontProjection} from './furniture-core.mjs';
-import {footHeight} from './plinth-options.mjs';
+import {footHeight,plinthPanel} from './plinth-options.mjs';
 import {frontProjection} from './wardrobe-drawers.mjs';
+import {mezzanineGeometry} from './wardrobe-surround.mjs';
+
+export const KITCHEN_TRIM_SHEET=2700;
+const stockLength=KITCHEN_TRIM_SHEET-20;
+export const sameKitchenTrim=(a,b)=>a?.cabinet_id===b?.cabinet_id&&a?.side===b?.side&&
+ Boolean(a?.tier==='mezzanine')===Boolean(b?.tier==='mezzanine');
+export const isKitchenPenal=item=>Boolean(item?.assistant_carcass?.spec.kitchenModel?.startsWith('tall-')||item?.module_type==='tall_cabinet');
 
 export function kitchenTrimAnchorId(item){
   if(item?.kitchen_trim)return item.kitchen_trim.cabinet_id;
@@ -19,67 +26,125 @@ export function kitchenTrimAnchor(items,id){
 export function kitchenTrimDatums(anchor,side,items,room){
   const sign=side==='left'?-1:1,meta=anchor.assistant_carcass,s=meta?.spec;
   const rotation=meta?.position.rotation??anchor.rotation??0;
-  let x,z,rear,front,y,height;
+  let x,z,rear,front,y,height,floor,plinth,plinthZ;
   if(s){
     const sidePanel=items.find(it=>it.item_id===meta.group_id+':'+side);
     const local=localPoint(sidePanel??meta.position,rotation);
     x=local.x+sign*(sidePanel?.width??s.width)/2;
     rear=local.z-(sidePanel?.depth??s.depth)/2;z=rear+s.depth;
-    front=Math.max(z+frontProjection(s),...items.filter(it=>it.assistant_carcass?.group_id===meta.group_id&&it.blank_axis==='front')
+    front=Math.max(z+frontProjection(s),...items.filter(it=>it.assistant_carcass?.group_id===meta.group_id&&
+      it.blank_axis==='front'&&!it.item_id.startsWith(meta.group_id+':mezz-door-'))
       .map(it=>localPoint(it,rotation).z+it.depth/2));
     y=meta.position.elevation_mm+(s.feet?.article==='118779'?0:footHeight(s));
     height=s.height;
+    floor=meta.position.elevation_mm;
+    const toe=plinthPanel(s);
+    plinth=toe?.height??y-floor;
+    plinthZ=toe?localPoint(meta.position,rotation).z+toe.z:null;
   }else{
     const current=anchor.module_type==='wall_cabinet'?mountedItems(items).find(it=>it.item_id===anchor.item_id):anchor;
     const local=localPoint(current,rotation),h=heights(current);
     x=local.x+sign*current.width/2;rear=local.z-current.depth/2;z=local.z+current.depth/2;
     front=z+sourceFrontProjection(current);
     y=elevation(current,room)+h.base_height;height=h.body_height;
+    floor=elevation(current,room);plinth=h.base_height;
+    plinthZ=h.base_height?z-48:null;
   }
   const gap=(rotation%180?room.depth:room.width)/2-sign*x;
-  return {x,z,rear,front,y,height,gap,sign,rotation};
+  const mezz=specMezzanine(anchor),bodyTop=y+height;
+  return {x,z,rear,front,y,height,bodyTop,top:bodyTop+(mezz?.height??0),mezz,floor,plinth,plinthZ,gap,sign,rotation};
 }
 
-function fittedTrim(item,anchor,items,room){
-  const settings=item.kitchen_trim,wall=settings.mount==='wall',t=item.blank_thickness_mm;
+function specMezzanine(anchor){
+ const s=anchor.assistant_carcass?.spec,u=s?.surround?.upper, native=anchor.kitchenMezzanine;
+  if(u){
+  const g=mezzanineGeometry(s);
+  return {height:u.height,extension:g.extension,frontOffset:g.front-s.depth/2};
+ }
+ if(!native)return null;
+ const frontOffset=sourceFrontProjection(anchor)+native.projection;
+ return {height:native.height,extension:Math.round(frontOffset-20),frontOffset};
+}
+
+export function kitchenTrimPieces(bottom,top,joints=[],naturalJoint=null,limit=stockLength){
+ const min=100,length=top-bottom;
+ if(!Number.isInteger(length)||length<min)throw Error('Высота фальшпланки должна быть не меньше 100 мм.');
+ const cuts=[...new Set(joints)].sort((a,b)=>a-b);
+ if(!cuts.length&&length>limit&&naturalJoint>=bottom+min&&naturalJoint<=top-min)cuts.push(naturalJoint);
+ if(cuts.length&&(!cuts.every(Number.isInteger)||cuts[0]<bottom+min||cuts.at(-1)>top-min))
+  throw Error('Укажите стык от пола внутри планки. С каждой стороны должно остаться не меньше 100 мм.');
+ return [...cuts,top].flatMap((end,i)=>{
+  const start=[bottom,...cuts][i],distance=end-start;
+  if(distance<min||joints.length&&distance>limit)throw Error('Проверьте длины частей между стыками и подрезку листа 2700 мм.');
+  const count=Math.ceil(distance/limit);
+  return Array.from({length:count},(_,j)=>{
+   const from=start+Math.round(distance*j/count),to=start+Math.round(distance*(j+1)/count);
+   return {bottom:from,height:to-from};
+  });
+ });
+}
+
+function fittedTrims(item,previous,anchor,items,room){
+  const settings={...item.kitchen_trim},wall=settings.mount==='wall',t=item.blank_thickness_mm;
   const datum=kitchenTrimDatums(anchor,settings.side,items,room);
-  const partWidth=wall?(settings.width_mm??Math.floor(datum.gap*2)/2):Math.round(datum.z-datum.rear+settings.projection_mm);
+  const tower=settings.tier==='tall',upper=settings.tier==='mezzanine';
+  if(tower)settings.start??='plinth';
+  if(tower&&!isKitchenPenal(anchor))throw Error('Проставка на всю высоту предназначена для пенала.');
+  if(upper&&!datum.mezz)throw Error('Добавьте антресоль к этому модулю.');
+  const extension=(tower||upper)?datum.mezz?.extension??0:0;
+  const bottom=Math.round(tower?(settings.start==='floor'?datum.floor:datum.floor+datum.plinth):upper?datum.bodyTop:datum.y);
+  const top=Math.round(settings.height_mm!=null?bottom+settings.height_mm:tower||upper?datum.top:datum.bodyTop);
+  const partWidth=wall?(settings.width_mm??Math.floor(datum.gap*2)/2):Math.round(datum.z-datum.rear+extension+settings.projection_mm);
   if(wall&&partWidth<40)throw Error('Для добора нужно не меньше 40 мм до стены.');
+  const front=upper?datum.z+datum.mezz.frontOffset:datum.front;
   const {x,z}=worldPoint({
     x:datum.x+datum.sign*(wall?partWidth:t)/2,
-    z:wall?datum.front-t/2:datum.rear+partWidth/2
+    z:wall?front-t/2:datum.rear+partWidth/2
   },datum.rotation);
   const label=wall?'Добор до стены':'Торцевая планка',side=settings.side==='left'?'левая':'правая';
-  return {
+  const pieces=tower?kitchenTrimPieces(bottom,top,settings.joints_mm??[],datum.mezz?Math.round(datum.bodyTop):null):[{bottom,height:top-bottom}];
+  const rows=pieces.map((piece,i)=>({
     ...item,
-    ...blankItem({...item,name:label+' · '+side+' · '+(anchor.assistant_carcass?.name||anchor.name),
-      x:Math.round(x*4)/4,z:Math.round(z*4)/4,rotation:datum.rotation,elevation_mm:Math.round(datum.y),
-      blank_axis:wall?'front':'side',blank_length_mm:settings.height_mm??datum.height,blank_width_mm:partWidth,
+    ...blankItem({...item,item_id:previous.find(it=>(it.kitchen_trim.part??0)===i)?.item_id??(i?item.item_id+':'+(i+1):item.item_id),
+      name:label+' · '+side+' · '+(anchor.assistant_carcass?.name||anchor.name)+(pieces.length>1?' · часть '+(i+1):''),
+      x:Math.round(x*4)/4,z:Math.round(z*4)/4,rotation:datum.rotation,elevation_mm:piece.bottom,
+      blank_axis:wall?'front':'side',blank_length_mm:piece.height,blank_width_mm:partWidth,
     }),
-    kitchen_trim:settings
-  };
+    kitchen_trim:{...settings,...(tower?{part:i}:{})}
+  }));
+  if(tower&&settings.start!=='floor'&&datum.plinth>=40&&datum.plinthZ!=null){
+    const width=wall?partWidth:t;
+    const pos=worldPoint({x:datum.x+datum.sign*width/2,z:datum.plinthZ},datum.rotation);
+    const toe=blankItem({...item,...pos,item_id:rows[0].item_id+':kitchen-toe',name:'Цоколь под фальшпланкой · '+side,
+      rotation:datum.rotation,elevation_mm:datum.floor,blank_axis:'front',blank_length_mm:Math.round(datum.plinth),blank_width_mm:width});
+    rows.push({...toe,kitchen_trim:{...settings,part:-1}});
+  }
+  return rows;
 }
 
 export function putKitchenTrim(adapter,settings,style={}){
   const items=adapter.items,anchor=kitchenTrimAnchor(items,settings.cabinet_id);
   if(!anchor)throw Error('Выберите кухонный модуль.');
-  const saved=items.find(it=>it.kitchen_trim?.cabinet_id===settings.cabinet_id&&it.kitchen_trim.side===settings.side);
-  const source=saved??{blank_thickness_mm:18,blank_edge_thickness_mm:1,blank_edge_code:'1111',
+  const previous=items.filter(it=>it.kitchen_trim&&sameKitchenTrim(it.kitchen_trim,settings));
+  const source=previous.find(it=>(it.kitchen_trim.part??0)===0)??{item_id:crypto.randomUUID(),blank_thickness_mm:18,blank_edge_thickness_mm:1,blank_edge_code:'1111',
     body_variant_id:anchor.assistant_carcass?.spec.kitchenMaterials?.body??anchor.body_variant_id??DEFAULT_MATERIALS.body_variant_id};
-  const item=fittedTrim({...source,...style,kitchen_trim:settings},anchor,items,adapter.room);
-  const next=items.filter(it=>it.item_id!==item.item_id).concat(item);
-  const error=adapter.validate(item,next);if(error)throw Error(error);
-  return {item,next};
+  const rows=fittedTrims({...source,...style,kitchen_trim:settings},previous,anchor,items,adapter.room);
+  const next=items.filter(it=>!previous.includes(it)).concat(rows);
+  for(const item of rows){const error=adapter.validate(item,next);if(error)throw Error(error);}
+  return {item:rows[0],items:rows,next};
 }
 
 export function fitKitchenTrims(items,room){
   if(!items.some(it=>it.kitchen_trim))return items;
-  const fitted=items.map(it=>{
-    if(!it.kitchen_trim)return it;
+  const fitted=items.flatMap(it=>{
+    if(!it.kitchen_trim)return [it];
+    if((it.kitchen_trim.part??0)!==0)return [];
     const anchor=kitchenTrimAnchor(items,it.kitchen_trim.cabinet_id);
-    if(!anchor)return null;
-    return fittedTrim(it,anchor,items,room);
-  }).filter(Boolean);
+    if(!anchor)return [];
+    if(it.kitchen_trim.tier==='mezzanine'&&!specMezzanine(anchor))return [];
+    const previous=items.filter(p=>p.kitchen_trim&&sameKitchenTrim(p.kitchen_trim,it.kitchen_trim));
+    return fittedTrims(it,previous,anchor,items,room);
+  });
   for(const item of fitted.filter(it=>it.kitchen_trim)){
     const error=validateBlank(item,room)||placementError(item,fitted,room);
     if(error)throw Error(item.name+' · '+error);

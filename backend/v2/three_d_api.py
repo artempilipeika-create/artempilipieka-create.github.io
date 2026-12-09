@@ -71,6 +71,10 @@ class KitchenSideTrim(StrictModel):
     width_mm: int|float|None=Field(default=None,ge=40,le=1200)
     height_mm: int|None=Field(default=None,ge=100,le=3000,strict=True)
     projection_mm: int=Field(default=0,ge=0,le=300,strict=True)
+    tier: Literal['body','mezzanine','tall']|None=Field(default=None,exclude_if=lambda v:v is None)
+    start: Literal['floor','plinth']|None=Field(default=None,exclude_if=lambda v:v is None)
+    joints_mm: list[Annotated[int,Field(ge=100,le=4900,strict=True)]]|None=Field(default=None,max_length=8,exclude_if=lambda v:v is None)
+    part: int|None=Field(default=None,ge=-1,le=9,strict=True,exclude_if=lambda v:v is None)
 
 class WorktopFixture(StrictModel):
     kind: Literal['sink','hob']
@@ -150,6 +154,11 @@ class KitchenTopTrim(StrictModel):
         return self
 
 
+class KitchenMezzanine(StrictModel):
+    height: int = Field(ge=150,le=1500,strict=True)
+    projection: int = Field(ge=0,le=300,strict=True)
+
+
 class KitchenParameters(KitchenCabinetOffsets):
     back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
     backOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
@@ -158,6 +167,9 @@ class KitchenParameters(KitchenCabinetOffsets):
     lowerHeight: int | None = Field(default=None,ge=600,le=1200,exclude_if=lambda v:v is None)
     apron: int | None = Field(default=None,ge=350,le=1000,exclude_if=lambda v:v is None)
     upperHeight: int | None = Field(default=None,ge=200,le=2000,exclude_if=lambda v:v is None)
+    upperLevelMode: Literal['ceiling','height'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    upperLine: int | None = Field(default=None,ge=500,le=5000,exclude_if=lambda v:v is None)
+    upperMezzanine: KitchenMezzanine | None = Field(default=None,exclude_if=lambda v:v is None)
     upperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
     upperTrim: KitchenTopTrim | None = Field(default=None,exclude_if=lambda v:v is None)
     upperBack: Literal['module','overlay','sides','perimeter','quarter'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -210,7 +222,7 @@ class FurnitureItem(StrictModel):
     back_variant_id: UUID|None=None
     # Individual rectangular board; no inferred cabinet or fabricated BAZIS geometry.
     blank_length_mm: int|float|None=Field(default=None,ge=40,le=3000)
-    blank_width_mm: int|float|None=Field(default=None,ge=22,le=3000)
+    blank_width_mm: int|float|None=Field(default=None,ge=10,le=3000)
     blank_front_frame: Literal['Z1']|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_thickness_mm: int|float|None=Field(default=None,ge=3,le=40)
     blank_lamination: Literal['glued_18_18'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -231,6 +243,7 @@ class FurnitureItem(StrictModel):
     kitchenBackMount: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenFilling: KitchenFilling | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchen_trim: KitchenSideTrim|None=Field(default=None,exclude_if=lambda v:v is None)
+    kitchenMezzanine: KitchenMezzanine|None=Field(default=None,exclude_if=lambda v:v is None)
     assistant_carcass: AssistantCarcass|None=None
     part_materials: dict[str,UUID]=Field(default_factory=dict,max_length=32)
     shelves: list[ShelfState]=Field(default_factory=list,max_length=16)
@@ -438,12 +451,17 @@ class FurnitureItem(StrictModel):
             raise ValueError('Проверьте фурнитуру полки.')
         if self.kitchen_trim:
             trim_setup=self.kitchen_trim
+            toe=trim_setup.part==-1
             if (self.module_type!='blank' or self.assistant_carcass or self.blank_binding or self.blank_shelf
-                or self.blank_axis!=('side' if trim_setup.mount=='overlay' else 'front')
+                or self.blank_axis!=('side' if trim_setup.mount=='overlay' and not toe else 'front')
                 or self.blank_thickness_mm is None or self.blank_thickness_mm<10
                 or trim_setup.width_mm is not None and (trim_setup.mount!='wall' or trim_setup.width_mm!=self.blank_width_mm)
-                or trim_setup.height_mm is not None and trim_setup.height_mm!=self.blank_length_mm):
+                or trim_setup.part is not None and trim_setup.tier!='tall'
+                or toe and (trim_setup.start!='plinth' or not self.item_id.endswith(':kitchen-toe'))
+                or trim_setup.tier!='tall' and trim_setup.height_mm is not None and trim_setup.height_mm!=self.blank_length_mm):
                 raise ValueError('Проверьте габариты, материал и привязку кухонной планки.')
+        if self.kitchenMezzanine and self.module_type!='wall_cabinet':
+            raise ValueError('Антресоль кухни монтируется над навесным шкафом.')
         if self.assistant_carcass and self.module_type!='blank':
             raise ValueError('Параметры корпуса помощника доступны только заготовкам.')
         if self.blank_binding and (self.module_type!='blank' or self.blank_axis!='horizontal'):
@@ -473,9 +491,10 @@ class FurnitureItem(StrictModel):
                         raise ValueError('Глубина детали PRIME должна соответствовать выбранной длине направляющей.')
             trim_face=group and group.spec.surround and (key in ('trim-left-face','trim-right-face') or split_trim and trim[3]=='face') and self.blank_axis=='back'
             cap_upright=group and group.spec.surround and group.spec.surround.cap and key=='trim-cap-upright' and self.blank_axis=='back'
-            if w<40 and not cap_upright:
+            short_toe=self.kitchen_trim and self.kitchen_trim.part==-1 and self.item_id.endswith(':kitchen-toe')
+            if w<(10 if short_toe else 40) and not cap_upright:
                 raise ValueError('Ширина заготовки от 40 мм.')
-            if l<100 and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            if l<(40 if short_toe else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
             if w>1200 and self.blank_axis!='back':
@@ -845,11 +864,13 @@ def _validate_trim_facade_levels(items):
 class KitchenRowMargins(StrictModel):
     left: int=Field(ge=0,le=12000)
     right: int=Field(ge=0,le=12000)
+    equalFacades: bool|None=Field(default=None,exclude_if=lambda v:v is None)
 
 
 class Scene(StrictModel):
     kitchenParameters: KitchenParameters | None = Field(default=None,exclude_if=lambda v:v is None)
-    kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
+                                    'A-mezzanine','B-mezzanine','C-mezzanine','D-mezzanine'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
     # Legacy single-module fields stay accepted so previously saved projects remain readable.
     module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
     width: int=Field(default=1000,ge=1,le=3000)
@@ -894,7 +915,7 @@ class Scene(StrictModel):
         trim_keys=set()
         for item in self.items:
             if trim:=item.kitchen_trim:
-                key=(trim.cabinet_id,trim.side)
+                key=(trim.cabinet_id,trim.side,trim.tier=='mezzanine',trim.part or 0)
                 if key[0] not in cabinet_ids or key in trim_keys:
                     raise ValueError('У кухонной планки должен быть модуль, по одной планке на торец.')
                 trim_keys.add(key)
@@ -908,7 +929,7 @@ class Scene(StrictModel):
         for item in self.items:
             if item.module_type=='blank' and (item.elevation_mm or 0)+item.height>self.room.height:
                 raise ValueError('Верх заготовки выходит выше потолка.')
-            if item.module_type=='wall_cabinet' and item.elevation_mm is not None and item.elevation_mm+item.height>self.room.height:
+            if item.module_type=='wall_cabinet' and item.elevation_mm is not None and item.elevation_mm+item.height+(item.kitchenMezzanine.height if item.kitchenMezzanine else 0)>self.room.height:
                 raise ValueError('Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.')
         if len({v.id for v in self.presentationViews})!=len(self.presentationViews):
             raise ValueError('Presentation view IDs must be unique')

@@ -554,6 +554,7 @@ class SurroundUpper(StrictModel):
     leaves: Literal[1,2]
     side: Literal['left','right']
     opening: Literal['swing','lift']
+    projection: int | None = Field(default=None,ge=0,le=300,strict=True,exclude_if=lambda v:v is None)
     plate: Literal['175H3100','173H7100'] | None = Field(default=None,exclude_if=lambda v:v is None)
     frame: Literal['Z1'] | None = Field(default=None,exclude_if=lambda v:v is None)
     push: DoorPushSetting
@@ -1384,8 +1385,8 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Общая высота от пола должна включать отметку установки, опоры, корпус, антресоль и закладную.')
         if self.surround:
             a=self.surround
-            kitchen_cap=self.kitchenModel and self.kitchenModel.startswith('wall-') and a.cap and not (a.left or a.right or a.upper)
-            if self.thickness!=18 or self.recipe not in ('shelves','divided') and not kitchen_cap:
+            kitchen_upper=self.kitchenModel and self.kitchenModel.startswith('wall-') and not (a.left or a.right)
+            if self.thickness!=18 or self.recipe not in ('shelves','divided') and not kitchen_upper:
                 raise ValueError('Фальшпланки и антресоль предназначены для шкафа из плиты 18 мм.')
             if a.upper and self.width/a.upper.leaves-3>(600 if a.upper.opening=='swing' else 1200):
                 raise ValueError('Проверьте ширину створки антресоли.')

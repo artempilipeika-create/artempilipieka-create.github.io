@@ -92,6 +92,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
    backMount:s?.backMount?{...s.backMount}:null,feet:s?.feet?.article??'86502',handle:s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
    kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition??null,edging:s?.edging,
    upperTop:s?.kitchenUpperTop??'open',topFiller:s?.surround?.cap?.height??0,wallFlush:s?.kitchenWallFlush??false,
+   ...(id.startsWith('wall-')&&s?.surround?.upper?{mezzanine:{height:s.surround.upper.height,projection:s.surround.upper.projection??0}}:{}),
    orientation:pull&&['top','bottom'].includes(pull.edge)?'horizontal':'vertical',
    light:s?(left&&right?'both':left?'left':right?'right':'off'):(vitrine?'both':'off'),workLight:Boolean(source.bottom),
    lightSystem:system,lightAxis:line?(line.offset??0)+groove/2:vitrine?(m.depth/2):50,
@@ -132,6 +133,10 @@ export function kitchenSpec(f){
  if(f.handlePosition)s.kitchenHandlePosition={...f.handlePosition};
  if(f.upperTop!=='open'&&f.upperTop)s.kitchenUpperTop=f.upperTop;
  if(f.topFiller)s.surround={cap:{height:f.topFiller}};
+ if(f.id.startsWith('wall-')&&f.mezzanine){
+  const {height,projection}=f.mezzanine;
+  s.surround={...s.surround,upper:{height,projection,divider:false,leaves:f.swing==='pair'?2:1,side:'left',opening:'lift',push:upperPush()}};
+ }
  if(f.wallFlush)s.kitchenWallFlush=true;
  if(f.id==='tall-cargo'&&s.workshop.cargoMode==='upper'){
   const height=Math.floor(cargoStorageClearance(f.height,s.thickness,s.workshop.cargo,'upper',s.workshop.cargoFloor))+2*s.thickness;

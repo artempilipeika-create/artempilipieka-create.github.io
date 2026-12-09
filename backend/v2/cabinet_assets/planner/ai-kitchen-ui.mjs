@@ -11,7 +11,7 @@ import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261209-drawer-finishes';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261209-kitchen-sizing';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
@@ -41,7 +41,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-top-trim';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-kitchen-sizing';
 import {edgingControls} from './edging.mjs';
 
 export class AIKitchenUI{
@@ -50,7 +50,9 @@ export class AIKitchenUI{
   this.dialog=el('dialog');this.dialog.id='ai-kitchen-dialog';this.dialog.setAttribute('aria-labelledby','ai-kitchen-name');
   const head=el('header');this.title=el('h2');this.title.id='ai-kitchen-name';
   const remove=button('Удалить шкаф',()=>{if(!this.current)return;const id=this.current.metadata.group_id;this.dialog.close();this.app.scene.cabinetSelection=id;this.app.interaction.remove();this.app.scene.cabinetSelection=null;this.app.sync();});remove.className='ai-remove-cabinet';
-  this.trims=button('Торцевые планки',()=>{this.dialog.close();this.app.kitchenTrims.open();});
+  this.trims=el('div');this.trims.className='kitchen-trim-actions';
+  for(const [side,label] of [['left','Фальшпланка слева'],['right','Фальшпланка справа']])
+   this.trims.append(button(label,()=>{this.dialog.close();this.app.kitchenTrims.open(side);}));
   head.append(this.title,this.trims,remove,button('Закрыть',()=>this.dialog.close()));
   const content=el('div');content.className='ai-kitchen-body';this.form=el('form');this.form.onsubmit=e=>{e.preventDefault();this.save();};
   this.tabs=el('nav');this.tabs.className='ai-kitchen-tabs';this.tabs.setAttribute('aria-label','Параметры шкафа');
@@ -261,7 +263,8 @@ export class AIKitchenUI{
     else{
      number('elevation','Низ от пола, мм',f.elevation,0,4800,v=>f.elevation=v).readOnly=locked;
      if(this.inherited)select('upperTop','Примыкание к потолку',f.upperTop,[
-       ['open','Оставить зазор'],['ceiling','До потолка'],['filler','Верхняя фальшпанель']
+       ['open','Оставить зазор'],['ceiling','До потолка'],['filler','Верхняя фальшпанель'],
+       ...(f.upperTop==='trim'?[['trim','Фальшпланка с карнизом']]:[])
       ],v=>{f.upperTop=v;if(v==='ceiling')f.height=this.app.adapter.room.height-f.elevation;}).disabled=locked;
     }
    }

@@ -11,7 +11,7 @@ import {albumGeometry,albumProfiles} from './cabinet_assets/planner/album-geomet
 import {doorHardware} from './cabinet_assets/planner/wardrobe-door-layout.mjs';
 import {doorHinges} from './cabinet_assets/planner/wardrobe-hinges.mjs';
 import {feetCatalogue,panelFeet} from './cabinet_assets/planner/wardrobe-feet.mjs';
-import {corniceOutline,kitchenTopTrimPlans} from './cabinet_assets/planner/kitchen-top-trims.mjs';
+import {corniceOutline,kitchenUpperAccessoryPlans} from './cabinet_assets/planner/kitchen-top-trims.mjs';
 
 const round = value => Math.round(value * 1e5) / 1e5;
 function pathLength(points) {
@@ -194,7 +194,7 @@ function geometry(scene) {
       extraPanels.push(panel);
     }
   }
-  for(const {item,ends} of kitchenTopTrimPlans(items,room,scene.kitchenParameters)){
+  for(const {item,ends} of kitchenUpperAccessoryPlans(items,room,scene.kitchenParameters)){
     const {item_id:id,name,blank_axis:axis,blank_length_mm:length,blank_width_mm:width,blank_thickness_mm:thickness}=item;
     if(item.elevation_mm+item.height>room.height){issues.push(name+' выше потолка. Проверьте высоту и положение шкафа.');continue;}
     const outline=ends&&(ends.left||ends.right)?corniceOutline(width,length,ends):[];
@@ -202,8 +202,8 @@ function geometry(scene) {
     const edges=[...item.blank_edge_code].flatMap((bit,i)=>bit==='1'?[{span:i<2?'length':'width',side:i%2,clip:true,thick:item.blank_edge_thickness_mm}]:[]);
     const drawing={key:id,axis,size:{x:item.width,y:item.height,z:item.depth},
       position:{x:item.x,y:item.elevation_mm+item.height/2,z:item.z},rotation:item.rotation,
-      workshop:{axis,width,length,outline,through:[]}};
-    extraPanels.push({id,name,role:'trim',length,width,thickness,variant:item.body_variant_id,edges,cuts,
+      operations:item.blank_machining??[],workshop:{axis,width,length,outline,through:[]}};
+    extraPanels.push({id,name,role:id.includes(':mezz-')?'mezzanine':'trim',length,width,thickness,variant:item.body_variant_id,edges,cuts,
       edging:item.edging,productionNote:item.production_note,...(scene.includeDrawings||scene.includeProductionViews?{drawing}:{})});
   }
   const fixtures=fixturePlans(items,room,runs);
