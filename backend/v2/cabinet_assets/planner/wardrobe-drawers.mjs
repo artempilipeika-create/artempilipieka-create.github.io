@@ -1,7 +1,7 @@
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {hingeBackClearance,plateSpan,spacerNotchDepth} from './wardrobe-hinge-fit.mjs';
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
-import {ovenBottomRecess} from './kitchen-workshop.mjs';
+import {ovenBottomRecess,facadeOvenDatum} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
 import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
@@ -124,7 +124,7 @@ export function drawerSections(s,widths,legacy=false){
    if(rightBank)lo=left-overlap;else hi=right+overlap;
    if(bank.columnOpening!=null&&!internal){lo=left;hi=right;}
   }
-  const maxWidth=hi-lo-3,heights=frontHeights(bank,n,s.kitchenModel==='base-oven'?75:100,Boolean(s.workshop?.alignment?.lowerFaces));
+  const maxWidth=hi-lo-3,heights=frontHeights(bank,n,s.kitchenModel==='base-oven'?75:100,Boolean(s.workshop?.alignment?.lowerFaces)||facadeOvenDatum(s));
   const offset=bank.bottomOffset??0;
   if(!Number.isInteger(offset)||offset<0||offset>3000)throw Error('Положение блока задаётся в целых мм от 0 до 3000.');
   const base=(internal?s.thickness:0)+offset;

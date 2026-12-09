@@ -7,11 +7,14 @@ import {rowWalls,wallLength} from './wardrobe-row.mjs';
 
 export function kitchenRowSpace(items,room,wall,tier,left=0,right=0){
  const rotation=rowWalls[wall],span=wallLength(room,wall),cross=rotation%180?room.width:room.depth;
- if(rotation===undefined||!['base','wall'].includes(tier)||![left,right].every(n=>Number.isInteger(n)&&n>=0)||left+right>span)throw Error('Проверьте стену и ширину доборов.');
+ if(rotation===undefined||!['base','wall','mezzanine'].includes(tier)||![left,right].every(n=>Number.isInteger(n)&&n>=0)||left+right>span)throw Error('Проверьте стену и ширину доборов.');
  const members=[];
  for(const item of kitchenPlacementItems(items)){
   const spec=item.assistant_carcass?.spec,level=spec?.kitchenModel?(isTall(spec.kitchenModel)?'both':isBase(spec.kitchenModel)?'base':'wall'):({base_cabinet:'base',wall_cabinet:'wall',tall_cabinet:'both'})[item.module_type];
-  if(!level||level!==tier&&level!=='both'||(item.rotation||0)!==rotation)continue;
+  const loft=spec?.kitchenModel==='wall-loft';
+  const legacyLoft=spec?.kitchenModel?.startsWith('wall-')&&spec.surround?.upper||item.kitchenMezzanine;
+  if((item.rotation||0)!==rotation||!level)continue;
+  if(tier==='mezzanine'?(!loft&&!legacyLoft):loft||level!==tier&&level!=='both')continue;
   const local=localPoint(item,rotation);
   const gap=local.z+cross/2-item.depth/2,expected=item.assemblyWallOffset??kitchenSettings(item)?.rearServiceGapMm??0;
   if(Math.abs(gap-expected)>2)continue;

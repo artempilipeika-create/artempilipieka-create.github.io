@@ -32,10 +32,9 @@ function facadeColumns(item,items,template){
 
 export function kitchenRowCandidates(adapter,selection){
  const {wall,tier}=selection,items=adapter.items,byId=new Map(cabinetPlacementItems(items).map(m=>[m.item_id,m]));
- const row=kitchenRowSpace(items,adapter.room,wall,tier==='base'?'base':'wall');
+ const row=kitchenRowSpace(items,adapter.room,wall,tier);
  const members=row.members.flatMap(m=>{
   const item=byId.get(m.id),spec=item.assistant_carcass?.spec;
-  if(tier==='mezzanine'&&!spec?.surround?.upper&&!item.kitchenMezzanine)return [];
   const fixed=fixedWidth(item,tier),columns=fixed?[]:facadeColumns(item,items,adapter.template(item));
   const width=spec?.width??item.width;
   return [{...m,item,width,fixed,columns,allowance:width-columns.reduce((a,b)=>a+b,0)}];

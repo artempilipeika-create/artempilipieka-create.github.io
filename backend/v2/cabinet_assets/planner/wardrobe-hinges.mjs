@@ -139,6 +139,7 @@ function blindHingeAxes(door,host,items,fit,side,x,z,count,offset){
 }
 
 export function doorHinges(door,items){
+ if(door.assistant_carcass?.spec?.kitchenModel==='wall-loft')return [];
  if(door.blank_axis!=='front')return [];
  const group=door.assistant_carcass;
  if(!group)return [];

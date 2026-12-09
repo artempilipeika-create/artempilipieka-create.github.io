@@ -86,6 +86,7 @@ test('two fronts in a Gola appliance tower reproduce the actual lower cabinet an
  const upperPenal=built.items.find(p=>p.item_id.startsWith('penal:door-upper-'));
  assert.equal(upperPenal.elevation_mm+upperPenal.height,upper.elevation_mm+upper.height);
  const supports=built.items.filter(p=>['oven-support','micro-support','appliance-cap'].some(k=>p.item_id.endsWith(k)));
+ assert.equal(supports[0].elevation_mm+supports[0].height,Math.max(...fronts(refs).map(([y,height])=>y+height)));
  assert.equal(supports[1].elevation_mm-supports[0].elevation_mm-supports[0].height,595);
  assert.equal(supports[2].elevation_mm-supports[1].elevation_mm-supports[1].height,380);
 });

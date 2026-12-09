@@ -19,13 +19,15 @@ export function slidingKey(item){
 export const leafKey=it=>it?.assistant_carcass?it.item_id.slice(it.assistant_carcass.group_id.length+1):'';
 
 const mezzSide=it=>/^mezz-door-(left|right)$/.exec(leafKey(it))?.[1];
+const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSide(leafKey(it))||
+ mezzSide(it)&&it.assistant_carcass.spec.surround?.upper?.opening==='lift';
 export const viewingDoor=it=>doorSide(leafKey(it))||mezzSide(it);
 export const viewingDoorLabel=it=>mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);
-export const angleLimit=it=>it?.blank_front_frame==='Z1'?95:mezzSide(it)?90:
+export const angleLimit=it=>it?.blank_front_frame==='Z1'?95:(mezzSide(it)||lifts(it))?90:
  hingeCatalogue[it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)]?.article]?.angle??maxOpening;
 export function hingePose(it,degrees){
  const side=mezzSide(it);
- if(side&&it.assistant_carcass.spec.surround?.upper?.opening==='lift'){
+ if(lifts(it)){
   const pitch=-degrees*rad,c=Math.cos(pitch),sn=Math.sin(pitch),z=it.depth/2,h=it.height;
   return {a:0,pitch,dx:0,dy:h*(1-c)+z*sn,dz:z*(1-c)-h*sn};
  }
@@ -269,7 +271,7 @@ export function clearanceSession(items,entries,room,motion){
   if(!distance)return {degrees:to,contact:at(to)};
   // Sample the sweep at sub-millimetre angular increments at the outer corner,
   // then refine the first contact to a hundredth of a degree.
-  const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,mezzSide(leaf)&&leaf.assistant_carcass.spec.surround?.upper?.opening==='lift'?leaf.height:leaf.width)));
+  const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)?leaf.height:leaf.width)));
   const initial=at(from);let last=from,wasBlocked=Boolean(initial);
   for(let i=1;i<=steps;i++){
    const next=from+distance*i/steps,h=at(next);

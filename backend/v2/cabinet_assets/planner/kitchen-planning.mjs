@@ -4,7 +4,7 @@ import {projectBackMount} from './panel-machining.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs';
 import {checkEdging} from './edging.mjs';
-import {topTrimSettings} from './kitchen-top-trims.mjs';
+import {KITCHEN_CORNICE_THICKNESS,topTrimSettings} from './kitchen-top-trims.mjs';
 
 export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
@@ -20,7 +20,7 @@ const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
  const top=prefs.upperLevelMode==='height'?prefs.upperLine:room.height;
  const mezzanine=prefs.upperMezzanine?.height??0;
- const finish=prefs.upperTop==='trim'?topTrimSettings(prefs.upperTrim).height+18:0;
+ const finish=prefs.upperTop==='trim'?KITCHEN_CORNICE_THICKNESS:0;
  const height=top-elevation-finish-mezzanine;
  if(!Number.isInteger(top)||!Number.isInteger(height)||top>room.height||height<200||height>2000)
   throw Error('Проверьте отметку верха, фартук и высоту антресоли. Для навесного корпуса нужно 200–2000 мм.');
@@ -87,7 +87,7 @@ export function normalizeKitchenPlanning(parameters){
 export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}={}){
  if(preferences?.lowerHeight==null)return fields;
  const result={...fields};
- const lower=fields.id.startsWith('base-'),upper=fields.id.startsWith('wall-'),tall=fields.id.startsWith('tall-');
+ const lower=fields.id.startsWith('base-'),upper=fields.id.startsWith('wall-')&&fields.id!=='wall-loft',tall=fields.id.startsWith('tall-');
  const inherited=key=>!fields.kitchenOverrides?.includes(key);
  if(preferences.edging&&inherited('edging'))result.edging={...preferences.edging};
  const leg=plinthFeet.find(p=>p.article===fields.feet);
@@ -111,15 +111,16 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
   if(inherited('elevation'))result.elevation=preferences.lowerHeight+preferences.apron;
   result.upperTop=inherited('top')?preferences.upperTop:fields.upperTop??'open';
   if(preferences.upperLevelMode&&inherited('top')){
-   if(inherited('height'))result.height=kitchenUpperDimensions(preferences,room,result.elevation).height;
-   result.mezzanine=preferences.upperMezzanine??null;
+   if(inherited('height'))result.height=kitchenUpperDimensions(fields.mezzanine&&preferences.upperMezzanine?
+    {...preferences,upperMezzanine:fields.mezzanine}:preferences,room,result.elevation).height;
+   if(!preferences.upperMezzanine)delete result.mezzanine;
   }else if(result.upperTop==='ceiling')result.height=room.height-result.elevation;
   else if(inherited('height'))result.height=preferences.upperHeight;
   const gap=room.height-result.elevation-result.height;
   result.topFiller=result.upperTop==='filler'?gap:0;
   if(result.upperTop==='filler'&&gap!==0&&(gap<40||gap>1200))throw Error('Для верхней фальшпанели оставьте от 40 до 1200 мм до потолка.');
-  if(result.upperTop==='trim'&&gap<topTrimSettings(preferences.upperTrim).height+18)
-   throw Error('Высота фальшпланки и карниза превышает зазор над шкафом.');
+  if(result.upperTop==='trim'&&gap<KITCHEN_CORNICE_THICKNESS)
+   throw Error('Над шкафом требуется 18 мм под горизонтальный карниз.');
   if(inherited('back')&&preferences.upperBack!=='module')result.backMount=projectBackMount(preferences.upperBack,preferences.upperBackOffset);
  }
  if(lower||upper){
@@ -157,13 +158,13 @@ export function projectStockKitchen(item,prefs,room,lookup){
   else if(prefs.plinthHeight!=null||prefs.worktopThickness!=null)throw Error(next.name+' · '+problem);
  }else if(upper){
   const level=prefs.lowerHeight+prefs.apron;
-  const height=prefs.upperLevelMode?kitchenUpperDimensions(prefs,room,level).height:prefs.upperTop==='ceiling'?room.height-level:prefs.upperHeight;
+  const fitting=next.kitchenMezzanine&&prefs.upperMezzanine?{...prefs,upperMezzanine:next.kitchenMezzanine}:prefs;
+  const height=prefs.upperLevelMode?kitchenUpperDimensions(fitting,room,level).height:prefs.upperTop==='ceiling'?room.height-level:prefs.upperHeight;
   const fit=dimensionPatch(next,{height,elevation_mm:level},room);
   const issue=dimensionError(fit,null);
   if(issue&&prefs.upperLevelMode)throw Error(issue);
   next=issue?{...next,elevation_mm:level}:fit;
-  if(prefs.upperMezzanine)next.kitchenMezzanine={...prefs.upperMezzanine};
-  else delete next.kitchenMezzanine;
+  if(!prefs.upperMezzanine)delete next.kitchenMezzanine;
  }
  return next;
 }

@@ -7,7 +7,7 @@ import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
 import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
-import {applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-kitchen-sizing';
+import {applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261210-manual-loft';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenGroup,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs';
@@ -19,7 +19,7 @@ import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_MEZZANINE_DEFAULT,KITCHEN_OAK_FRONT,KI
 import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {edgingControls} from './edging.mjs';
-import {DEFAULT_TOP_TRIM} from './kitchen-top-trims.mjs';
+import {DEFAULT_TOP_TRIM,KITCHEN_CORNICE_THICKNESS} from './kitchen-top-trims.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 
 const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
@@ -40,7 +40,9 @@ export class KitchenRowUI{
   const manual=node('details');manual.className='kitchen-manual';manual.append(node('summary','Добавить шкафы по одному'),this.form);
   this.bySize=node('details');this.bySize.className='kitchen-by-size';
   this.sizePlans=node('div');this.bySize.append(node('summary','Расстановка по размеру'),this.sizePlans);
-  d.append(head,this.plans,this.bySize,manual,check,this.conflicts);document.body.append(d);
+  const loft=node('button','Выбрать антресоль');loft.type='button';
+  loft.onclick=()=>{d.close();this.kitchen.add('wall-loft');};
+  d.append(head,this.plans,this.bySize,manual,loft,check,this.conflicts);document.body.append(d);
  }
  openParameters(){
   const a=this.app.adapter,state=a.state,d=node('dialog'),initial={...KITCHEN_PLANNING_DEFAULTS,...state.kitchenParameters};
@@ -95,33 +97,31 @@ export class KitchenRowUI{
   dimensions.append(presets);
   const legacyTrim=initial.upperTop==='trim'||initial.upperTop==='filler';
   const trim={...DEFAULT_TOP_TRIM,...initial.upperTrim};
-  if(initial.upperTop==='filler')trim.height=Math.max(40,height-initial.lowerHeight-initial.apron-initial.upperHeight-18);
+  const previousTrimHeight=initial.upperTrim?.height??(initial.upperLevelMode?0:95);
   const upperLevelMode=select(dimensions,'Общая отметка верха кухни',[
    ['ceiling','До потолка'],['height','Задать высоту верха']
   ],initial.upperLevelMode??(initial.upperTop==='open'||initial.upperTop==='trim'?'height':'ceiling'));
-  const upperLine=mm(dimensions,'От пола до верха кухни, мм',initial.upperLine??Math.min(height,initial.lowerHeight+initial.apron+initial.upperHeight+(legacyTrim?trim.height+18:0)),500,height);
+  const upperLine=mm(dimensions,'От пола до верха кухни, мм',initial.upperLine??Math.min(height,initial.lowerHeight+initial.apron+initial.upperHeight+(legacyTrim?previousTrimHeight+KITCHEN_CORNICE_THICKNESS:0)),500,height);
   const upperHeight=mm(dimensions,'Высота корпуса верхнего шкафа, мм',initial.upperHeight,200,2000);
   upperHeight.readOnly=true;
   const upperTop=select(dimensions,'Верх шкафов',[
-   ['open','Открытый торец'],['trim','Фальшпланка с карнизом']
+   ['open','Открытый торец'],['trim','Горизонтальный карниз']
   ],legacyTrim?'trim':'open');
   const mezzanine=fieldset(general,'Антресоль');
-  const mezzOn=field(mezzanine,'Добавить антресоль',Object.assign(node('input'),{type:'checkbox',checked:Boolean(initial.upperMezzanine)}));
+  const mezzOn=field(mezzanine,'Предусмотреть место для антресоли',Object.assign(node('input'),{type:'checkbox',checked:Boolean(initial.upperMezzanine)}));
   const mezz={...KITCHEN_MEZZANINE_DEFAULT,...initial.upperMezzanine};
   const mezzHeight=mm(mezzanine,'Высота антресоли, мм',mezz.height,150,1500);
   const mezzPosition=select(mezzanine,'Положение фасада антресоли',[
    ['flush','Заподлицо с фасадами верхнего ряда'],['project','С выступом']
   ],mezz.projection?'project':'flush');
   const mezzProjection=mm(mezzanine,'Выступ антресоли, мм',mezz.projection||100,1,300);
-  const mezzNote=node('p','Фасады открываются вверх. Присадка газлифта задаётся по выбранной фурнитуре.');
-  mezzOn.onchange=()=>{if(mezzOn.checked)upperTop.value='trim';};
+  const mezzNote=node('p','Антресоль добавляется вручную из каталога над выбранным верхним шкафом.');
   mezzanine.append(mezzNote);
-  const trimControls=fieldset(general,'Фальшпланка на торце верхнего ряда');
-  const trimHeight=mm(trimControls,'Высота фальшпланки, мм',trim.height,40,600);
+  const trimControls=fieldset(general,'Карниз на крыше верхнего ряда');
   const trimWidth=mm(trimControls,'Ширина карниза, мм',trim.width,40,250);
   const trimProjection=mm(trimControls,'Выступ карниза от переднего торца, мм',trim.projection,0,232);
-  const trimFields=[trimHeight,trimWidth,trimProjection];
-  const topTrimValues=()=>({height:trimHeight.valueAsNumber,width:trimWidth.valueAsNumber,projection:trimProjection.valueAsNumber});
+  const trimFields=[trimWidth,trimProjection];
+  const topTrimValues=()=>({width:trimWidth.valueAsNumber,projection:trimProjection.valueAsNumber});
   const heightSettings=()=>({lowerHeight:lowerHeight.valueAsNumber,apron:apron.valueAsNumber,upperTop:upperTop.value,
    plinthHeight:planPlinth?plinth.valueAsNumber:null,worktopThickness:planWorktop?worktopThickness.valueAsNumber:null,
    upperLevelMode:upperLevelMode.value,upperLine:upperLevelMode.value==='height'?upperLine.valueAsNumber:null,
@@ -450,7 +450,7 @@ export class KitchenRowUI{
   number('Добор слева, мм',this.left,n=>this.left=n);number('Добор справа, мм',this.right,n=>this.right=n);
   const a=this.app.adapter,kind=this.tier==='base'?'base_cabinet':'wall_cabinet';
   const native=Object.entries(globalThis.MF_CATALOGUE_ARTWORK).filter(([id])=>this.app.bridge.catalogue.bazisModules.some(t=>t.id===id&&t.module_type===kind));
-  const models=kitchenModels.filter(m=>m.id!=='base-basket'&&(this.tier==='base'?isBase(m.id)||isTall(m.id):m.id.startsWith('wall-')));
+  const models=kitchenModels.filter(m=>!['base-basket','wall-loft'].includes(m.id)&&(this.tier==='base'?isBase(m.id)||isTall(m.id):m.id.startsWith('wall-')));
   const opts=[...models.map(m=>[m.id,m.name]),...native.map(([id,m])=>[id,m.title+' · БАЗИС'])];
   if(!opts.some(([k])=>k===this.model))this.model=opts[0][0];
   select('Следующий модуль',opts,this.model,v=>{this.model=v;this.render();});

@@ -72,4 +72,11 @@ def test_preflight_checks_saved_layout_and_pdf_retry_reuses_original_image(monke
     response=client.post(url,json={'version':3,'elevation_geometry':[]})
     assert response.status_code==400
     assert 'Чертёж не соответствует' in response.json()['detail']['code']
+    # The constructor sends geometry for each saved panel, including outlines.
+    row['scene']=kitchen(120)
+    geometry=[{k:it[k] for k in ('item_id','width','height','depth')} | {'detail':'outline','shapes':[]} for it in row['scene']['items']]
+    geometry[-1]['shapes']=[dict(x=-290,y=40,w=580,h=620,role='appliance',label='ХОЛ.')]
+    response=client.post(url,json={'version':3,'elevation_geometry':geometry})
+    assert response.status_code==200,response.text
+    assert response.json()=={'ok':True}
     auth['ok']=False;assert client.post(url,json={'version':3}).status_code==401

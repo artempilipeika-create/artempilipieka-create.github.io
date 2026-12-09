@@ -49,12 +49,12 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+15
+    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+16
     assert page.locator('#module-catalogue [data-ai-kitchen] img').evaluate_all("""async images =>
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
-            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261209-full-kitchen`
+            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id==='wall-loft'?'wall-swing':id}.webp?v=20261209-full-kitchen`
                 && img.naturalWidth>=640 && img.naturalWidth===img.naturalHeight;
         }))).every(Boolean)""")
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
@@ -205,7 +205,7 @@ def scenario(page, projects, pid):
     fixing('all','confirmat').click();scene=save()
     assert scene['kitchenShelfFixing']=='confirmat'
     boards=[it for it in scene['items'] if (it.get('blank_shelf') or '').startswith('board/')]
-    assert len(boards)==6 and all(it['blank_shelf']=='board/confirmat' for it in boards)
+    assert len(boards)==8 and all(it['blank_shelf']=='board/confirmat' for it in boards), boards
     assert any(it.get('blank_shelf')=='8/48846' for it in scene['items'])
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
     wait_for_state(page, "()=>MF_PLANNER.adapter.state.kitchenShelfFixing==='confirmat'")

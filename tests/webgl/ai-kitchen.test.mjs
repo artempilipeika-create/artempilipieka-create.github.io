@@ -24,8 +24,8 @@ function assemble(adapter,id,fields,action='create'){
  return plan.items;
 }
 test('each kitchen cabinet supports zero to three removable shelves with the correct material and fittings',()=>{
- for(const model of kitchenModels.filter(m=>!m.defaultWidth&&m.id!=='base-basket'))for(let shelves=0;shelves<=(model.id==='base-sink'?0:3);shelves++){
-  const fields={...kitchenFields(model.id),shelves,swing:'pair',width:800};
+ for(const model of kitchenModels.filter(m=>!m.defaultWidth&&!['base-basket','wall-loft'].includes(m.id)))for(let shelves=0;shelves<=(model.id==='base-sink'?0:3);shelves++){
+  const fields={...kitchenFields(model.id),autoShelves:false,shelves,swing:'pair',width:800};
   const spec=kitchenSpec(fields),built=buildCarcass(spec,{idPrefix:'cabinet'});
   const boards=built.items.filter(it=>it.item_id.includes(':shelf-'));
   assert.equal(boards.length,shelves);
@@ -36,7 +36,7 @@ test('each kitchen cabinet supports zero to three removable shelves with the cor
  }
 });
 test('door compatibility, handedness and hinge SKU survive a round trip',()=>{
- for(const m of kitchenModels.filter(m=>!m.defaultWidth&&m.id!=='base-basket'))for(const hinge of kitchenHinges(m.id)){
+ for(const m of kitchenModels.filter(m=>!m.defaultWidth&&!['base-basket','wall-loft'].includes(m.id)))for(const hinge of kitchenHinges(m.id)){
   const f={...kitchenFields(m.id),swing:'right',hinge:hinge.article};
   const s=kitchenSpec(f),built=buildCarcass(s,{idPrefix:'model'});
   assert.equal(s.front.hinges['door-right'].article,hinge.article);
@@ -371,6 +371,8 @@ test('original workshop cabinets rebuild from boards, with a mirrored blind and 
   }
   if(m.id==='tall-appliance'){
    const shelf=name=>c.items.find(it=>it.item_id.endsWith(':'+name)).elevation_mm;
+   const front=c.items.find(it=>it.item_id.endsWith(':drawer-0-0-face'));
+   assert.equal(shelf('oven-support')+18,front.elevation_mm+front.height);
    assert.equal(shelf('micro-support')-shelf('oven-support')-18,595);
    assert.equal(shelf('appliance-cap')-shelf('micro-support')-18,380);
   }
@@ -379,6 +381,22 @@ test('original workshop cabinets rebuild from boards, with a mirrored blind and 
    for(const key of ['corner-blind','corner-filler',m.id==='base-corner'?'corner-strip-edge-face':'corner-return'])assert.equal(left.parts.find(p=>p.key===key).item.x,-right.parts.find(p=>p.key===key).item.x);
   }
  }
+});
+test('upper shelves divide clear space equally without entering the niche for appliances',()=>{
+ const spaces=(spec,floor)=>{
+  const built=buildCarcass(spec),levels=built.parts.filter(p=>/^shelf-0-\d$/.test(p.key)).map(({item})=>item);
+  const ceiling=built.parts.find(p=>p.key==='top').item.elevation_mm;
+  let previous=floor;
+  return [...levels.map(item=>{const gap=item.elevation_mm-previous;previous=item.elevation_mm+item.height;return gap;}),ceiling-previous];
+ };
+ const wall=kitchenSpec({...kitchenFields('wall-swing'),elevation:0});
+ assert.equal(wall.shelves,2);
+ assert.deepEqual(spaces(wall,18),[216,216,216]);
+ const oven=kitchenSpec({...kitchenFields('tall-appliance'),height:2650,handle:'none'});
+ const platform=buildCarcass(oven).parts.find(p=>p.key==='appliance-cap').item;
+ const clear=spaces(oven,platform.elevation_mm+platform.height);
+ assert.equal(oven.shelves,3);
+ assert.ok(Math.max(...clear)-Math.min(...clear)<=1);
 });
 test('ready kitchens include end fillers, fit the chosen length and reserve the tall cabinet and hood openings',()=>{
  const plans=kitchenLayouts(3000);assert.equal(plans.length,3);
@@ -413,8 +431,9 @@ test('kitchen drawer boxes and slides clear both lips of every Gola profile inde
    assert.equal(face.height,spec.drawerBanks[0].faces[i].height);
    if(id==='base-drawer-unit'&&count===2&&handle==='118124')assert.equal(face.height,329);
    const bottom=Math.min(side.elevation_mm,floor.elevation_mm),top=side.elevation_mm+side.height;
-   assert.ok(top-bottom<=200);
-   if((count===2&&id==='base-drawer-unit')||count===1)assert.equal(top-bottom,200);
+   const max=family==='ball'?250:200;
+   assert.ok(top-bottom<=max);
+   if((count===2&&id==='base-drawer-unit')||count===1)assert.equal(top-bottom,max);
    const railBottom=side.elevation_mm+(family==='ball'?40-22.5:-17);
    const railTop=railBottom+(family==='ball'?45:46);
    for(const run of cuts){
@@ -437,7 +456,7 @@ test('Gola oven preserves a 595 mm opening and a 20 mm finger recess, fitting th
   assert.equal(Boolean(box),height>=767);
   if(box){
    assert.ok(box.elevation_mm+Math.max(box.height,40+22.5)<=platform.elevation_mm-3);
-   assert.ok(box.height+3<=200);
+   assert.ok(box.height+3<=250);
   }
  }
 });
@@ -453,7 +472,7 @@ test('saved generated kitchens refit once with their original fronts, finishes, 
  fitSavedKitchenDrawers(a.items);const restored=a.items.find(it=>it.item_id===face.item_id);
  assert.equal(restored.assistant_carcass.spec.kitchenStandard,3);
  assert.deepEqual(restored,{...face,assistant_carcass:restored.assistant_carcass});
- assert.equal(a.items.find(it=>it.item_id===side.item_id).height,197);
+ assert.equal(a.items.find(it=>it.item_id===side.item_id).height,247);
  assert.ok(a.items.every(it=>it.body_height===it.height));
  assert.ok(selectedCarcass(a));const once=structuredClone(a.items);fitSavedKitchenDrawers(a.items);assert.deepEqual(a.items,once);
 });
@@ -477,7 +496,7 @@ test('each compatible kitchen pull can replace Gola on all wooden drawer fronts 
   for(let i=0;i<3;i++){
    const part=k=>parts.find(p=>p.item_id==='kitchen:drawer-0-'+i+'-'+k);
    const face=part('face'),box=part('side-left'),floor=part('bottom');
-   assert.ok(box.elevation_mm+box.height-floor.elevation_mm<=200);
+   assert.ok(box.elevation_mm+box.height-floor.elevation_mm<=250);
    if(product.mount==='surface')assert.equal(handles[i].position.y,face.elevation_mm+face.height-50);
    if(product.edgeRise){
     assert.equal(face.blank_edge_pull.article,article);

@@ -14,8 +14,8 @@ const room={width:5000,depth:3600,height:2700,setup_complete:true};
 const front=DEFAULT_MATERIALS.front_variant_id;
 function cabinets(tallDepth){
  return [
-  {item_id:'upper',module_type:'wall_cabinet',x:-300,z:-625,rotation:0,width:600,height:786,depth:350,
-   elevation_mm:1539,upper_mount_offset_mm:81,base:'wall',base_height:0,body_height:786,worktop_thickness:0},
+  {item_id:'upper',module_type:'wall_cabinet',x:-300,z:-625,rotation:0,width:600,height:881,depth:350,
+   elevation_mm:1539,upper_mount_offset_mm:81,base:'wall',base_height:0,body_height:881,worktop_thickness:0},
   {item_id:'tall',module_type:'tall_cabinet',x:300,z:-800+tallDepth/2,rotation:0,width:600,height:2420,depth:tallDepth,
    elevation_mm:0,base:'wall',base_height:0,body_height:2420,worktop_thickness:0}
  ];
@@ -38,11 +38,10 @@ test('sink-door hinges use the two facade edges even when an existing project st
  }
 });
 
-test('the 95 mm fascia sits on the cabinet and 20 mm cornice projection meets the deeper tall unit at matching 45° faces',()=>{
+test('the flat cornice rests on both roofs and meets the deeper tall unit at matching 45° faces',()=>{
  for(const depth of [350,550]){
   const layout=kitchenTopTrimPlans(cabinets(depth),room,settings);
-  const fascia=layout.find(p=>p.item.blank_axis==='front').item;
-  assert.deepEqual([fascia.elevation_mm,fascia.height,fascia.depth,fascia.z+fascia.depth/2],[2325,95,18,-450]);
+  assert.ok(layout.every(({item})=>item.blank_axis==='horizontal'));
   const strips=layout.filter(p=>p.ends);
   assert.ok(strips.some(p=>p.members.includes('upper'))&&strips.some(p=>p.members.includes('tall')));
   const joints=new Map();

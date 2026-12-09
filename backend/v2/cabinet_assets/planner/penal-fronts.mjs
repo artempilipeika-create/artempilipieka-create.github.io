@@ -44,7 +44,7 @@ export function alignedPenalFields(fields,items,floor,exclude){
   const [first,second]=alignment.lowerFaces;
   if(first[0]<0||second&&Math.abs(second[0]-first[1]-(gola?30:3))>1)
    throw Error(gola?'Для совпадения двух шуфляд нужен соседний шкаф со стыком Gola C 30 мм.':'Для совпадения двух шуфляд нужен соседний шкаф с межфасадным зазором 3 мм.');
-  workshop.ovenLevel=round(alignment.lowerFaces.at(-1)[1]+(gola?30:1.5)+18);
+  workshop.ovenLevel=alignment.lowerFaces.at(-1)[1];
  }
  if(upper){
   const top=Math.max(...(refs.find(r=>r.id===upper)?.upper??[]).map(([,y])=>y));

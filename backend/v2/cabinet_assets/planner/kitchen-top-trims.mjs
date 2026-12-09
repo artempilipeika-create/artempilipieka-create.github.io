@@ -5,16 +5,15 @@ import {KITCHEN_TRIM_SHEET,kitchenTrimAnchorId,kitchenTrimDatums} from './kitche
 import {mezzanineGeometry} from './wardrobe-surround.mjs';
 import {stockMezzaninePlans} from './kitchen-stock-mezzanine.mjs';
 
-export const DEFAULT_TOP_TRIM=Object.freeze({height:95,width:80,projection:20});
-const thickness=18,maxLength=KITCHEN_TRIM_SHEET-20;
+export const DEFAULT_TOP_TRIM=Object.freeze({width:80,projection:20});
+export const KITCHEN_CORNICE_THICKNESS=18;
+const thickness=KITCHEN_CORNICE_THICKNESS,maxLength=KITCHEN_TRIM_SHEET-20;
 
 export function topTrimSettings(settings){
- const result={...DEFAULT_TOP_TRIM,...settings};
- const {height,width,projection}=result;
- if(![height,width,projection].every(Number.isInteger)||height<40||height>600||
-    width<40||width>250||projection<0||projection>width-18)
-  throw Error('Проверьте высоту фальшпланки, ширину карниза и выступ. На корпусе должно опираться не меньше 18 мм карниза.');
- return result;
+ const {width,projection}={...DEFAULT_TOP_TRIM,...settings};
+ if(![width,projection].every(Number.isInteger)||width<40||width>250||projection<0||projection>width-thickness)
+  throw Error('Проверьте ширину карниза и выступ. На корпусе должно опираться не меньше 18 мм карниза.');
+ return {width,projection};
 }
 
 function roofs(items,room){
@@ -33,7 +32,7 @@ function roofs(items,room){
   const front=left.z+extension;
   const points=[...new Set([left.x,right.x])].flatMap(x=>[left.rear,front].map(z=>worldPoint({x,z},rotation)));
   result.set(id,{id,type,rotation,lo:Math.round(left.x),hi:Math.round(right.x),face:Math.round(front),
-   rear:Math.round(left.rear),base:Math.round(base),bounds:['x','z'].map(k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))])});
+   rear:Math.round(left.rear),bottom:Math.round(left.y),base:Math.round(base),loft:spec?.kitchenModel==='wall-loft',bounds:['x','z'].map(k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))])});
  }
  return [...result.values()];
 }
@@ -96,17 +95,17 @@ export function corniceOutline(width,length,ends){
 
 export function kitchenTopTrimPlans(items,room,preferences){
  if(preferences?.upperTop!=='trim')return [];
- const {height,width,projection}=topTrimSettings(preferences.upperTrim);
+ const {width,projection}=topTrimSettings(preferences.upperTrim);
  const material=preferences.frontMaterialId??DEFAULT_MATERIALS.front_variant_id;
  const roofsAt=roofs(items,room);
- const finished=roofsAt.filter(r=>r.type==='upper').map(r=>({...r,top:r.base+height})).sort((a,b)=>a.top-b.top);
- const pending=new Set(roofsAt.filter(r=>r.type==='tall'));
- for(const r of finished)for(const other of pending){
-  if(!(r.top===other.base||r.top>=other.base+40&&r.top<=other.base+height)||!adjacent(r,other,projection+18))continue;
-  pending.delete(other);finished.push({...other,top:r.top});
- }
- finished.push(...[...pending].map(r=>({...r,top:r.base})));
- const faces=runs(finished.filter(r=>r.top>r.base).map(r=>({...r,roofs:[r]})),['rotation','face','base','top']);
+ const finished=roofsAt.flatMap(roof=>{
+  const above=roofsAt.filter(other=>other.loft&&other.rotation===roof.rotation&&
+   other.bottom===roof.base&&other.lo<roof.hi&&other.hi>roof.lo&&adjacent(roof,other,1));
+  let exposed=[[roof.lo,roof.hi]];
+  for(const other of above)exposed=exposed.flatMap(([lo,hi])=>other.lo>=hi||other.hi<=lo?
+   [[lo,hi]]:[[lo,Math.min(hi,other.lo)],[Math.max(lo,other.hi),hi]].filter(([a,b])=>b-a>=100));
+  return exposed.map(([lo,hi])=>({...roof,lo,hi,top:roof.base}));
+ });
  const strips=finished.map(r=>({...r,roofs:[r]}));
  for(const roof of finished.filter(r=>r.type==='tall'))for(const [side,sign] of [['lo',-1],['hi',1]]){
   const x=roof[side],span=roof.rotation%180?room.depth:room.width;
@@ -123,18 +122,16 @@ export function kitchenTopTrimPlans(items,room,preferences){
  }
  const bands=runs(strips,['rotation','face','top']).map(s=>({...s,corners:{}}));
  closeCorners(bands,width,projection);
- const make=(s,id,name,axis,along,across,bottom,lo,normal,ends=null)=>{
-  const center=worldPoint({x:lo+along/2,z:normal},s.rotation);
-  const code=axis==='front'?'1111':['1',preferences.edging?.mode==='premium'?'1':'0',ends?.left?'0':'1',ends?.right?'0':'1'].join('');
-  const item=blankItem({...center,item_id:id,name,rotation:s.rotation,body_variant_id:material,edging:preferences.edging,
-   elevation_mm:bottom,blank_axis:axis,blank_length_mm:axis==='front'?across:along,blank_width_mm:axis==='front'?along:across,
-   blank_thickness_mm:thickness,blank_edge_thickness_mm:axis==='front'?2:1,blank_edge_code:code});
+ const make=(s,id,along,lo,ends)=>{
+  const center=worldPoint({x:lo+along/2,z:s.face+projection-width/2},s.rotation);
+  const code=['1',preferences.edging?.mode==='premium'?'1':'0',ends.left?'0':'1',ends.right?'0':'1'].join('');
+  const item=blankItem({...center,item_id:id,name:'Карниз кухни',rotation:s.rotation,body_variant_id:material,edging:preferences.edging,
+   elevation_mm:s.top,blank_axis:'horizontal',blank_length_mm:along,blank_width_mm:width,
+   blank_thickness_mm:thickness,blank_edge_thickness_mm:1,blank_edge_code:code});
   const note=ends?[ends.left?'Запил 45° слева':'',ends.right?'Запил 45° справа':''].filter(Boolean).join(' · '):'';
   return {item:{...item,production_note:note},ends,members:s.roofs.map(r=>r.id),tier:s.roofs.some(r=>r.type==='tall')?'tall':'wall'};
  };
- return [
-  ...faces.map((s,i)=>make(s,'kitchen-fascia-'+i,'Верхняя фальшпланка','front',s.hi-s.lo,s.top-s.base,s.base,s.lo,s.face-thickness/2)),
-  ...bands.flatMap(s=>{
+ return bands.flatMap(s=>{
    const left=s.corners.lo??{outer:s.lo,inner:s.lo},right=s.corners.hi??{outer:s.hi,inner:s.hi};
    const ends={left:left.outer===left.inner?null:left.outer>left.inner?'front':'back',
     right:right.outer===right.inner?null:right.outer<right.inner?'front':'back'};
@@ -144,8 +141,7 @@ export function kitchenTopTrimPlans(items,room,preferences){
     const start=lo+Math.round((hi-lo)*i/sections),stop=lo+Math.round((hi-lo)*(i+1)/sections);
     return {s,start,along:stop-start,ends:{left:i===0?ends.left:null,right:i===sections-1?ends.right:null}};
    });
-  }).map(({s,start,along,ends},i)=>make(s,'kitchen-cornice-'+i,'Карниз кухни','horizontal',along,width,s.top,start,s.face+projection-width/2,ends))
- ];
+  }).map(({s,start,along,ends},i)=>make(s,'kitchen-cornice-'+i,along,start,ends));
 }
 export function kitchenUpperAccessoryPlans(items,room,preferences){
  return [...stockMezzaninePlans(items,room),...kitchenTopTrimPlans(items,room,preferences)];

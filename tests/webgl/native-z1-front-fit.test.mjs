@@ -70,7 +70,7 @@ function setup(mode){
   const opts={global:mode==='global'};
   let localAttempts=0,newProfiles=0;
   const ctx=vm.createContext({require:createRequire(import.meta.url),process,console,
-    objectTypeChecker:{ObjectIsPanel:o=>o.Name==='Стекло',ObjectIsExtrusionBody:o=>o instanceof Profile},
+    objectTypeChecker:{ObjectIsPanel:o=>o.Thickness===4&&!(o instanceof Profile),ObjectIsExtrusionBody:o=>o instanceof Profile},
     objectTransformation:{RotateObject(o,axis,deg){o.rotateOnWorldAxis(v(axis),deg*Math.PI/180);}},
     historyOperations:{RegisterObjectChanging(){}},
     modelIOOperations:{LoadFastenerOrFragment(path,root){assert.equal(path,'signed-donor');const d=loadSource(opts.global);root.add(d);return d;}},
@@ -108,6 +108,13 @@ for(const [w,h] of [[497,397],[497,2007],[596,696],[333.5,791.5]])for(const rota
    assert.ok(log.every(l=>!l.startsWith('ОШИБКА МАТЕРИАЛА')));
    assert.deepEqual(root.children.filter(x=>x instanceof Profile).map(p=>Math.round(p.Thickness*10)/10).sort((a,b)=>a-b),[w,w,h,h].sort((a,b)=>a-b));
    const glass=root.children.find(p=>p.Name==='Стекло'),xs=glass.Contour.Objects.map(l=>l.Pos1.x),ys=glass.Contour.Objects.map(l=>l.Pos1.y);
+   glass.Name='M7_Стекло';
+   assert.equal(ctx.verifyZ1Front(check).verified,true);
+   if(w===497&&h===397&&rotation===0){
+    root.remove(glass);
+    assert.throws(()=>ctx.verifyZ1Front(check),/четыре профиля и стекло/);
+    root.add(glass);
+   }
    assert.equal(Math.round((Math.max(...xs)-Math.min(...xs))*10)/10,w-27.5);
    assert.equal(Math.round((Math.max(...ys)-Math.min(...ys))*10)/10,h-27.5);
    assert.equal(glass.MaterialName,fixture.parts.at(-1).material);

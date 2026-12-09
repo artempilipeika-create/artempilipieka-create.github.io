@@ -17,6 +17,7 @@ import {fitKitchenTrims,putKitchenTrim,isKitchenPenal,sameKitchenTrim} from './k
 import {kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
 import {planKitchenRowAdjustment} from './kitchen-row-adjustment.mjs';
 import {alignedPenalFields} from './penal-fronts.mjs';
+import {kitchenLoftPosition,kitchenLoftSupport} from './kitchen-loft.mjs';
 import {KITCHEN_OAK_FRONT,normalizeKitchenPlanning,projectKitchenFields,projectStockKitchen} from './kitchen-planning.mjs';
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
@@ -185,6 +186,14 @@ export function applyKitchenParameters(adapter,parameters,existing){
   Object.assign(root.workshop,{blind,returnDepth:depth,returnProjection:projection});
  }
  for(const [id,spec] of specs){
+  if(spec.kitchenModel==='wall-loft'){
+   const host=kitchenLoftSupport(adapter,byId.get(id));
+   if(host){
+    const generated=specs.get(host.id),stock=updated.get(host.id);
+    if(generated)spec.elevation=generated.elevation+generated.height;
+    else if(stock)spec.elevation=stock.elevation_mm+stock.height;
+   }
+  }
   const source=byId.get(id),subset=groups.get(id).map(it=>placeGroupPart(it,source,{...source,x:0,z:0}));
   const temp=detachedAdapter(adapter,subset,subset[0].item_id);
   const m=spec.kitchenMaterials;
@@ -235,7 +244,8 @@ export function fitKitchenRowAdjustment(adapter,settings){
  const plan=planKitchenRowAdjustment(adapter,settings);
  const parts=splitPlinths(adapter.items),replacements=new Map();
  const anchor=plan.placements.find(p=>p.id===plan.anchor).item;
- const tier=settings.tier==='mezzanine'?'mezzanine':isKitchenPenal(anchor)?'tall':'body';
+ const separateLoft=anchor.assistant_carcass?.spec.kitchenModel==='wall-loft';
+ const tier=settings.tier==='mezzanine'&&!separateLoft?'mezzanine':isKitchenPenal(anchor)?'tall':'body';
  const trim={cabinet_id:plan.anchor,side:settings.side,tier,mount:settings.mount,
    width_mm:settings.mount==='wall'?settings.width:null,height_mm:null,
    projection_mm:settings.mount==='overlay'?settings.projection:0,
@@ -453,7 +463,10 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
     if(sink)it.worktop_fixture={...sink};else delete it.worktop_fixture;
    }
   }
-  plan.next=joinPlinths(segments);applyAssistantPlan(draft,plan);return gid;
+  plan.next=joinPlinths(segments);
+  if(spec.kitchenModel==='wall-loft'&&kitchenTopTrimPlans(plan.next,draft.room,draft.state.kitchenParameters)
+   .some(({item})=>item.elevation_mm+item.height>draft.room.height))throw Error('Над антресолью требуется 18 мм под горизонтальный карниз.');
+  applyAssistantPlan(draft,plan);return gid;
  }
  function selectedCarcassIfUpdating(id){
   if(!id)return null;
@@ -465,7 +478,9 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  if(cargo&&!owned)rowPosition=cargo.position;
  const activeFields=cargo?.fields??(input.id==='tall-appliance'&&input.workshop.alignment?
   alignedPenalFields(input,draft.items,kitchenFootHeight(input),owned):input);
- const active=apply(kitchenSpec(activeFields),owned,current?.metadata.name,fixture,owned&&replaceSource?undefined:rowPosition),activeItem=selected;
+ const activeSpec=kitchenSpec(activeFields);
+ if(activeFields.id==='wall-loft'&&!owned)rowPosition=kitchenLoftPosition(draft,activeFields.loftHost,activeSpec);
+ const active=apply(activeSpec,owned,current?.metadata.name,fixture,owned&&replaceSource?undefined:rowPosition),activeItem=selected;
  const datum=isBase(fields.id)?fields.height+kitchenFootHeight(fields):null;
  const targets=new Set(heightIds.filter(id=>id!==active));
  const kitchenGroups=new Map(draft.items.filter(p=>p.assistant_carcass?.spec.kitchenModel).map(p=>[p.assistant_carcass.group_id,p.assistant_carcass]));

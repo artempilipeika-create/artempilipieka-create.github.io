@@ -48,7 +48,7 @@ export function carcassSpec(input={}){
     shelfSetback:20,shelfGap:0,edgeThickness:1,edgePolicy:'front',...input};
   const sinkOffset=sinkDoorHingeOffset(s);
   if(s.front&&sinkOffset)s.front={...s.front,offset:sinkOffset};
-  for(const [key,min,max,label] of [['width',200,2400,'Ширина'],['height',200,3000,'Высота'],['depth',s.kitchenModel==='base-swing'?138:200,1200,'Глубина'],
+  for(const [key,min,max,label] of [['width',200,2400,'Ширина'],['height',s.kitchenModel==='wall-loft'?150:200,3000,'Высота'],['depth',s.kitchenModel==='base-swing'?138:200,1200,'Глубина'],
     ['thickness',10,40,'Толщина'],['shelves',0,10,'Количество полок'],['sections',1,4,'Количество секций'],
     ['elevation',0,5000,'Низ от пола'],['shelfSetback',0,100,'Отступ полки'],['shelfGap',0,10,'Зазор полки']])
     if(!Number.isInteger(s[key])||s[key]<min||s[key]>max)throw Error(label+': '+min+'–'+max+'.');
@@ -69,7 +69,7 @@ export function carcassSpec(input={}){
 
 // Positions are measured from the inside face of the left side to the
 // left face of each divider. The last clear opening takes the remainder.
-import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,ovenLevel} from './kitchen-workshop.mjs';
+import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,ovenLevel,ovenEnd} from './kitchen-workshop.mjs';
 export function buildCarcass(input={},options={}){
   const s=carcassSpec(input),{width:W,height:H,depth:D,thickness:t}=s;
   validateWorkshop(s);
@@ -196,6 +196,7 @@ export function buildCarcass(input={},options={}){
     if(!Number.isInteger(below)||below<0||below>count)throw Error('Секция '+(section+1)+': проверьте число полок под блоком.');
     const thicknesses=Array.from({length:count},(_,i)=>choice(s.shelfChoices?.[section]?.[i]??defaultShelf,t).thickness);
     const floor=s.elevation+footHeight(s);
+    if(s.kitchenModel==='tall-appliance'&&s.kitchenStandard===7)return shelfUndersides(s,section,Math.ceil(ovenEnd(s)+t),topBottom,thicknesses,floor,true);
     if(!below)return shelfUndersides(s,section,bank?.top??(noBottom?openingBase(s,section):bottomTop),topBottom,thicknesses,floor,Boolean(bank));
     const levels=s.shelfLevels?.[section]??Array(count).fill(null);
     const levelsIn=(start,end)=>({...s,shelfLevels:{[section]:levels.slice(start,end)}});

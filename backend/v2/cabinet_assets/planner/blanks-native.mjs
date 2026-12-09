@@ -47,7 +47,9 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   key==='tall-cargo-face'?'Колонна PRIME by AKS · арт. '+spec.workshop.cargo+'.':
   key==='bottom'&&spec?.feet?.heightMm!=null?'Высота опор '+spec.feet.heightMm+' мм. Подберите опоры и присадку перед изготовлением.':'';
  const upper=spec?.surround?.upper;
- const upperNote=upper&&spec.kitchenModel!=='tall-cargo'&&/:mezz-door-(?:left|right)$/.test(it.item_id)?
+ const upperNote=spec?.kitchenModel==='wall-loft'&&it.blank_axis==='front'?
+  'Подъёмный фасад. Присадка по выбранной фурнитуре.':
+  upper&&spec.kitchenModel!=='tall-cargo'&&/:mezz-door-(?:left|right)$/.test(it.item_id)?
   (upper.opening==='lift'?'Беспружинные петли и газлифт':'Беспружинные петли')+' · модель и присадка подбираются по образцу.':'';
  const b=normalizeBlank(it),source=it.blank_edge_pull?BLANK_SOURCES['1111']:BLANK_SOURCES[b.code]||BLANK_SOURCES['1111'];
  if(it.blank_shelf&&!it.blank_shelf.startsWith('board/')){

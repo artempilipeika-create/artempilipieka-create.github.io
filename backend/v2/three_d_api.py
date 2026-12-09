@@ -143,7 +143,7 @@ class KitchenHandlePreset(KitchenPullPosition):
 
 
 class KitchenTopTrim(StrictModel):
-    height: int = Field(ge=40, le=600)
+    height: int | None = Field(default=None,ge=40,le=600,exclude_if=lambda value:value is None)
     width: int = Field(ge=40, le=250)
     projection: int = Field(ge=0, le=232)
 
@@ -869,6 +869,9 @@ class KitchenRowMargins(StrictModel):
     equalFacades: bool|None=Field(default=None,exclude_if=lambda v:v is None)
 
 
+MAX_SCENE_ITEMS = 400
+
+
 class Scene(StrictModel):
     kitchenParameters: KitchenParameters | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
@@ -889,7 +892,7 @@ class Scene(StrictModel):
     room: Room=Field(default_factory=Room)
     displaySettings: DisplaySettings=Field(default_factory=DisplaySettings)
     materialIdentities: dict[UUID,MaterialIdentity]=Field(default_factory=dict,max_length=500)
-    items: list[FurnitureItem]=Field(default_factory=list,max_length=400)
+    items: list[FurnitureItem]=Field(default_factory=list,max_length=MAX_SCENE_ITEMS)
     selected_item_id: str|None=Field(default=None,max_length=80)
     production_note: str=Field(default='',max_length=2500)
     installationCents: int = Field(default=0, ge=0, le=99999999, strict=True, exclude_if=lambda v: v == 0)
@@ -1001,7 +1004,7 @@ class AlbumShape(StrictModel):
     w: float=Field(gt=0,le=6000,allow_inf_nan=False)
     h: float=Field(gt=0,le=6000,allow_inf_nan=False)
     role: Literal['panel','front','hardware','counter','appliance','label']='panel'
-    label: Literal['','Сушка','ДШ','СВЧ','ПММ']=''
+    label: Literal['','Сушка','ДШ','СВЧ','ПММ','ХОЛ.']=''
 
 class AlbumModuleGeometry(StrictModel):
     item_id: str=Field(min_length=1,max_length=80)
@@ -1015,7 +1018,7 @@ class AlbumModuleGeometry(StrictModel):
 class SalesAlbumPreflight(StrictModel):
     include_hardware: bool=True
     version: int=Field(ge=1)
-    elevation_geometry: list[AlbumModuleGeometry]|None=Field(default=None,max_length=100)
+    elevation_geometry: list[AlbumModuleGeometry]|None=Field(default=None,max_length=MAX_SCENE_ITEMS)
 
 class SalesAlbumRender(SalesAlbumPreflight):
     hero_data_url: str=Field(max_length=11_000_000)
