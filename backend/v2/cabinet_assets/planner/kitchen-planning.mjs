@@ -3,7 +3,7 @@ import {projectBackMount} from './panel-machining.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs';
 
-export const KITCHEN_OAK_FRONT='5415b381-3866-5111-8855-e69a584d1da2';
+export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
 export const kitchenFinishName='Дуб Каньон 365 SWN';
 export const KITCHEN_HANDLE_DEFAULT={article:'79080',edge:'free',from:'center',offset:50,inset:50};

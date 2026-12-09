@@ -16,7 +16,7 @@ const catalogue=vm.runInContext('({bazisModules,templates:kitchenTemplates,modul
 const state={room:{width:6000,depth:4000,height:2700},items:[],plinths:[]};
 const materials=new Map([
  [D.body_variant_id,{variant_id:D.body_variant_id,material_id:'f4a68348-cb76-5601-aeaa-c474a6349ba2',article:'605 PO',name:'ЛДСП BYSPAN 18мм Белый 605 PO',thickness:18,length:2800,width:2070}],
- [D.front_variant_id,{variant_id:D.front_variant_id,material_id:'4a77f03a-99e5-5af0-90e1-47752c3c83ca',article:'890 PO',name:'ЛДСП BYSPAN 18мм Персидский жемчуг 890 PO',thickness:18,length:2800,width:2070}],
+ [D.plinthMaterialId,{variant_id:D.plinthMaterialId,material_id:'4a77f03a-99e5-5af0-90e1-47752c3c83ca',article:'890 PO',name:'ЛДСП BYSPAN 18мм Персидский жемчуг 890 PO',thickness:18,length:2800,width:2070}],
  [KITCHEN_OAK_FRONT,{variant_id:KITCHEN_OAK_FRONT,material_id:'91cbab80-b1aa-5dac-9386-3dfbb6ee7d0d',article:'365 SWN',name:'ЛДСП BYSPAN 18мм Дуб Каньон 365 SWN',bazis_material_name:'ЛДСП BYSPAN 18мм  Дуб Каньон 365 SWN',thickness:18,length:2800,width:2070}],
  ['custom',{variant_id:'custom',name:'Выбранный материал',article:'CUSTOM',thickness:18}]
 ]);
@@ -33,6 +33,7 @@ test('Actual catalogue drafts select exact 18 mm defaults, preserving glass and 
   assert.equal(it.plinthMaterialId,it.base==='wall'?undefined:D.plinthMaterialId);
   const parts=C.productionParts(it,adapter.template(it),id=>materials.get(id));
   for(const part of parts.filter(x=>x.role==='body'))assert.equal(part.material.variant_id,D.body_variant_id);
+  for(const part of parts.filter(x=>x.role==='front'&&x.thickness===18&&!x.optical_material))assert.equal(part.material.variant_id,KITCHEN_OAK_FRONT);
   for(const part of parts.filter(x=>x.role==='drawer'&&x.thickness===16))assert.notEqual(part.material.variant_id,D.body_variant_id);
   if(p.vitrine){const glass=parts.filter(x=>x.optical_material==='glass');assert.ok(glass.length);for(const g of glass){assert.equal(g.thickness,4);assert.equal(g.material.variant_id,null);}}
  }

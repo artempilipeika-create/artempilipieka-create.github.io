@@ -200,9 +200,10 @@ function geometry(scene) {
     }
   }
   const technical=scene.includeProductionViews?productionViews(items,room,fixtures):null;
-  const moduleLayout=scene.includeDrawings?globalThis.MF_FURNITURE_CORE.assemblyModuleLayout(items)
+  const moduleLayout=scene.includeDrawings||scene.includeModuleLayout?globalThis.MF_FURNITURE_CORE.assemblyModuleLayout(items)
     .map(({id,tier})=>({id,tier})):null;
-  return {modules,extraPanels,operations,issues,legacyPanels,...(moduleLayout?{blankDrawings,moduleLayout}:{}),
+  return {modules,extraPanels,operations,issues,legacyPanels,...(moduleLayout?{moduleLayout}:{}),
+    ...(scene.includeDrawings?{blankDrawings}:{}),
     ...(technical?{technical}:{})};
 }
 

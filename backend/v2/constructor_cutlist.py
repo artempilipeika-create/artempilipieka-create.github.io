@@ -1,6 +1,4 @@
 """Editable cut list in the workshop's single-sheet Excel layout."""
-from collections import Counter
-from collections.abc import Mapping
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -14,6 +12,7 @@ from .commercial_dimensions import GLUED_FINISHED_SIZES
 
 SHEET = 'Деталировка'
 HEADERS = ('№', 'длина (Х)', 'ширина (У)', 'кол-во', 'Х1', 'Х2', 'Y1', 'Y2', 'Примечание')
+DETAIL_HEADERS = ('Позиция', 'Наименование', 'Длина (Х)', 'Ширина (У)', 'Количество', 'Х1', 'Х2', 'Y1', 'Y2', 'Комментарий')
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 DOC_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships'
@@ -25,37 +24,44 @@ def _decimal(value):
     return Decimal(str(value)).quantize(Decimal('.01'))
 
 
-def panels_for(scene):
-    geometry = project_geometry(scene, include_legacy=True)
+def item_panels(item, geometry):
+    ident = item['item_id']
+    if item['module_type'] == 'blank':
+        if item.get('blank_front_frame') == 'Z1':
+            return [dict(id=ident, name=item['name'], length=item['height']-27.5, width=item['width']-27.5,
+                         thickness=4, materialName='Стекло', glass=True, edges=[])]
+        glass = bool(item.get('blank_shelf') and not item['blank_shelf'].startswith('board/'))
+        marks = item.get('blank_edge_code') or '0000'
+        edges = [] if glass else [
+            dict(span='length' if index < 2 else 'width', side=index % 2, clip=True,
+                 thick=item.get('blank_edge_thickness_mm', 1))
+            for index, bit in enumerate(marks) if bit == '1'
+        ]
+        return [dict(id=ident, name=item['name'], role='blank', cuts=[],
+                     length=item['blank_length_mm'], width=item['blank_width_mm'],
+                     thickness=item['blank_thickness_mm'], variant=item.get('body_variant_id'),
+                     laminated=item.get('blank_lamination')=='glued_18_18',
+                     materialName='Стекло' if glass else None, glass=glass, edges=edges)]
+    module = geometry['modules'].get(ident)
+    parts = module['panels'] if module else geometry['legacyPanels'].get(ident)
+    if parts is None:
+        raise ValueError(f'Проверьте исходную деталировку модуля «{item["name"]}».')
+    return [{**part, 'bodyVariant': item.get('body_variant_id')} for part in parts]
+
+
+def cut_geometry(scene, *, positions=False):
+    geometry = project_geometry(scene, include_legacy=True, include_module_layout=positions)
     if geometry['issues']:
         raise ValueError(geometry['issues'][0])
+    return geometry
+
+
+def panels_for(scene):
+    geometry = cut_geometry(scene)
     for item in scene.get('items', ()):
         note = item.get('production_note') or ''
-        if item['module_type'] == 'blank':
-            if item.get('blank_front_frame') == 'Z1':
-                yield dict(name=item['name'], length=item['height']-27.5, width=item['width']-27.5,
-                           thickness=4, materialName='Стекло', glass=True, edges=[]), note
-                continue
-            glass = bool(item.get('blank_shelf') and not item['blank_shelf'].startswith('board/'))
-            marks = item.get('blank_edge_code') or '0000'
-            edges = [] if glass else [
-                dict(span='length' if index < 2 else 'width', side=index % 2, clip=True,
-                     thick=item.get('blank_edge_thickness_mm', 1))
-                for index, bit in enumerate(marks) if bit == '1'
-            ]
-            yield dict(id=item['item_id'], name=item['name'], role='blank', cuts=[],
-                       length=item['blank_length_mm'], width=item['blank_width_mm'],
-                       thickness=item['blank_thickness_mm'], variant=item.get('body_variant_id'),
-                       laminated=item.get('blank_lamination')=='glued_18_18',
-                       materialName='Стекло' if glass else None, glass=glass, edges=edges), note
-            continue
-        ident = item['item_id']
-        module = geometry['modules'].get(ident)
-        parts = module['panels'] if module else geometry['legacyPanels'].get(ident)
-        if parts is None:
-            raise ValueError(f'Проверьте исходную деталировку модуля «{item["name"]}».')
-        for part in parts:
-            yield {**part, 'bodyVariant': item.get('body_variant_id')}, note
+        for part in item_panels(item, geometry):
+            yield part, note
     for part in geometry['extraPanels']:
         yield part, ''
 
@@ -79,9 +85,28 @@ def panel_edges(part):
     return sides, review
 
 
+def part_name(part, item):
+    name = part['name'].strip()
+    cabinet = (item.get('assistant_carcass') or {}).get('name')
+    if cabinet:
+        name = name.removeprefix(cabinet + ' · ')
+    if name.casefold() in {'левая боковая', 'боковая левая', 'боковая лево', 'боковина l'}:
+        return 'Боковина левая'
+    if name.casefold() in {'правая боковая', 'боковая правая', 'боковая право', 'боковина p'}:
+        return 'Боковина правая'
+    return name
+
+
 def groups_for(scene, materials):
+    from .assembly_documents import build_modules
+
+    scene = with_default_worktops(scene)
+    modules, _ = build_modules(scene, cut_geometry(scene, positions=True), item_panels=item_panels)
+    items = {item['item_id']: item for item in scene.get('items', ())}
     groups = {}
-    for part, note in panels_for(with_default_worktops(scene)):
+    for part in (part for module in modules for part in module['parts']):
+        item = items.get(part.get('source_item_id'), {})
+        note = (item.get('production_note') or '').strip()
         variant = str(part.get('variant') or '')
         material = materials.get(variant) or part.get('materialName')
         title = material or 'Материал не выбран'
@@ -96,7 +121,7 @@ def groups_for(scene, materials):
                 dims[other] -= sum(_decimal(edge['thick']) for edge in edges if edge and edge.get('clip'))
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали после вычета кромки должен быть положительным.')
-        notes = [note.strip()] if note.strip() else []
+        notes = [note] if note else []
         if laminated:
             notes[:0] = [GLUED_FINISHED_SIZES, 'Два слоя ЛДСП 18 мм · кромка на всю толщину детали']
         if review:
@@ -104,8 +129,9 @@ def groups_for(scene, materials):
         if any(cut.get('key') == 'curveCut' for cut in part.get('cuts', ())):
             notes.append('Контур по проекту')
         marks = [letter if edge else None for letter, edge in zip('xxyy', sides['length']+sides['width'])]
-        key = (dims['length'], dims['width'], *marks, '\n'.join(notes))
-        groups.setdefault(label, Counter())[key] += part.get('qty', 1)
+        row = (part['mark'], part_name(part, item), dims['length'], dims['width'], part.get('qty', 1),
+               *marks, '\n'.join(notes))
+        groups.setdefault(label, []).append(row)
     if not groups:
         raise ValueError('В сохранённом проекте нет деталей для распила.')
     return groups
@@ -122,14 +148,20 @@ def _cell(row, ref, value, style):
         ET.SubElement(ET.SubElement(cell,'is'),'t',{'xml:space':'preserve'}).text=safe
 
 
-def _sheet(groups, name, phone):
+def _sheet(groups, name, phone, *, detailed=False):
+    headers = DETAIL_HEADERS if detailed else HEADERS
+    letters = 'ABCDEFGHIJ'[:len(headers)]
+    last = letters[-1]
     sheet = ET.Element('worksheet', {'xmlns': MAIN})
+    if detailed:
+        ET.SubElement(ET.SubElement(sheet, 'sheetPr'), 'pageSetUpPr', {'fitToPage': '1'})
     ET.SubElement(ET.SubElement(sheet, 'sheetViews'), 'sheetView', {'workbookViewId': '0'})
     ET.SubElement(sheet, 'sheetFormatPr', {'defaultColWidth': '9.140625', 'defaultRowHeight': '15'})
     cols = ET.SubElement(sheet, 'cols')
-    for first, last, width, style in ((1,1,'3.7109375','8'),(2,4,'11.42578125','8'),
-                                      (5,8,'5.5703125','9'),(9,9,'53.42578125','9')):
-        ET.SubElement(cols, 'col', dict(min=str(first), max=str(last), width=width, style=style, customWidth='1'))
+    widths = ((1,1,'12','8'),(2,2,'36','8'),(3,5,'13','8'),(6,9,'5.5703125','9'),(10,10,'45','9')) if detailed else (
+        (1,1,'3.7109375','8'),(2,4,'11.42578125','8'),(5,8,'5.5703125','9'),(9,9,'53.42578125','9'))
+    for first, end, width, style in widths:
+        ET.SubElement(cols, 'col', dict(min=str(first), max=str(end), width=width, style=style, customWidth='1'))
     data = ET.SubElement(sheet, 'sheetData')
     merged = []
 
@@ -137,30 +169,31 @@ def _sheet(groups, name, phone):
         nr = len(data)+1
         current = ET.SubElement(data, 'row', {'r': str(nr)})
         if merge:
-            merged.append(f'A{nr}:I{nr}')
-        for col, value, style in zip('ABCDEFGHI', values, styles):
+            merged.append(f'A{nr}:{last}{nr}')
+        for col, value, style in zip(letters, values, styles):
             _cell(current,f'{col}{nr}',value,style)
 
-    empty = (None,)*8
-    row((phone or None, *empty), (13,)*9, merge=True)
+    filling = len(headers) - 1
+    empty = (None,)*filling
+    row((phone or None, *empty), (13,)*len(headers), merge=True)
     title = name if name.lower().startswith('заказ ') else f'Заказ {name}'
-    row((title, *empty), (14,)+(15,)*8, merge=True)
-    row(HEADERS, (5,)*8+(6,))
-    for group_index, (name, rows) in enumerate(groups.items() if isinstance(groups,Mapping) else groups):
+    row((title, *empty), (14,)+(15,)*filling, merge=True)
+    row(headers, (5,)*filling+(6,))
+    for group_index, (name, rows) in enumerate(groups):
         if group_index:
-            row((None, *empty), (11,)+(12,)*8, merge=True)
-        row((name, *empty), (11,)+(12,)*8, merge=True)
-        if isinstance(rows,Mapping):
-            rows=[(i,length,width,qty,x1,x2,y1,y2,note) for i,((length,width,x1,x2,y1,y2,note),qty) in enumerate(rows.items(),1)]
+            row((None, *empty), (11,)+(12,)*filling, merge=True)
+        row((name, *empty), (11,)+(12,)*filling, merge=True)
+        styles = (7,10)+(2,)*7+(10,) if detailed else (7,)+(2,)*7+(10,)
         for *values,note in rows:
-            row((*values,note or None), (7,)+(2,)*7+(10,))
+            row((*values,note or None), styles)
     merges = ET.SubElement(sheet, 'mergeCells', {'count': str(len(merged))})
     for ref in merged:
         ET.SubElement(merges, 'mergeCell', {'ref': ref})
     ET.SubElement(sheet, 'pageMargins', dict(left='.23622047244094488', right='.23622047244094488',
                   top='.19685039370078741', bottom='.19685039370078741',
                   header='.31496062992125984', footer='.31496062992125984'))
-    ET.SubElement(sheet, 'pageSetup', dict(paperSize='9', orientation='portrait', fitToWidth='0'))
+    ET.SubElement(sheet, 'pageSetup', dict(paperSize='9', orientation='landscape' if detailed else 'portrait',
+                  fitToWidth='1' if detailed else '0', **({'fitToHeight': '0'} if detailed else {})))
     return sheet, len(data)
 
 
@@ -176,7 +209,8 @@ def _xml(element):
 
 
 def render(name, scene, materials, phone=''):
-    return render_groups(name,groups_for(scene,materials),phone)
+    sheet, end = _sheet(groups_for(scene, materials).items(), name, phone, detailed=True)
+    return _workbook(sheet, 'J', end)
 
 
 def render_groups(name, groups, phone=''):

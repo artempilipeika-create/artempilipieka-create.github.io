@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {kitchenFields,kitchenSpec,kitchenHinges,kitchenRails,kitchenModels} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {prepareAssistantPlan,applyAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
-import {applyKitchenParameters,kitchenMaterials,kitchenRow,lowerMembers,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {applyKitchenFacadeMaterial,applyKitchenParameters,kitchenMaterials,kitchenRow,lowerMembers,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {selectedCarcass,fitSavedKitchenDrawers} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenFeet,isVitrine} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
@@ -10,7 +10,7 @@ import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapte
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {KITCHEN_OAK_FRONT,KITCHEN_PLANNING_DEFAULTS,kitchenManualOverrides} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
-import {kitchenRuns} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {DEFAULT_MATERIALS,kitchenRuns,productionParts,sourceProduction} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 
 function project(){
  const state={room:{width:5000,height:2700,depth:3600,setup_complete:true},items:[]};
@@ -74,6 +74,45 @@ test('kitchen elevations and finishes apply together while a manual handle survi
  const previous=structuredClone(a.state);
  assert.throws(()=>applyKitchenParameters(a,{...initial,upperTop:'filler',upperHeight:1280},true),/фальшпанели/);
  assert.deepEqual(a.state,previous);
+});
+
+test('one kitchen decor updates every drawer front in assembled and native cabinets',()=>{
+ const a=project(),old=DEFAULT_MATERIALS.plinthMaterialId,body=DEFAULT_MATERIALS.body_variant_id;
+ a.state.kitchenParameters={...KITCHEN_PLANNING_DEFAULTS,frontMaterialId:old};
+ const fields=standardFields(a,'base-drawer-unit');
+ fields.workshop.drawers=3;
+ const id=saveKitchen(a,{fields,rowPosition:{x:-850,z:-1150,rotation:0,elevation_mm:0}});
+ const generated=a.items.filter(it=>it.item_id.startsWith(id+':'));
+ const faces=generated.filter(it=>it.item_id.endsWith('-face'));
+ assert.equal(faces.length,3);
+ assert.ok(faces.every(it=>it.body_variant_id===old));
+ const side=generated.find(it=>it.item_id===id+':left');
+ const key=it=>it.item_id.slice(id.length+1);
+ for(const it of generated){
+  it.assistant_carcass.spec.kitchenMaterials.parts={[key(faces[1])]:'individual-front',left:'individual-side'};
+  it.assistant_carcass.spec.kitchenOverrides=['front','handle'];
+ }
+ faces[1].body_variant_id='individual-front';
+ side.body_variant_id='individual-side';
+ const variant=globalThis.MF_DRAWERS.variants.find(v=>v.drawers===3)??globalThis.MF_DRAWERS.variants[0];
+ const native={item_id:'native',module_type:'base_cabinet',bazis_id:variant.id,bazis_file:variant.source_file,bazis_sha256:variant.source_sha256,
+  width:600,height:820,depth:510,drawers:3,base:'legs100',layout:'drawers',body_variant_id:body,front_variant_id:old};
+ const nativeParts=it=>productionParts(it,{production:sourceProduction(it)});
+ const nativeFaces=nativeParts(native).filter(p=>p.role==='front');
+ assert.ok(nativeFaces.length>1);
+ native.part_materials={[nativeFaces.at(-1).key]:'individual-front',bottom:'individual-bottom'};
+ a.state.items.push(native);
+ assert.equal(applyKitchenFacadeMaterial(a,KITCHEN_OAK_FRONT),faces.length+nativeFaces.length);
+ const updated=a.items.filter(it=>faces.some(p=>p.item_id===it.item_id));
+ assert.ok(updated.every(it=>it.body_variant_id===KITCHEN_OAK_FRONT));
+ const spec=updated[0].assistant_carcass.spec;
+ assert.deepEqual(spec.kitchenOverrides,['handle']);
+ assert.deepEqual(spec.kitchenMaterials.parts,{left:'individual-side'});
+ assert.equal(a.items.find(it=>it.item_id===side.item_id).body_variant_id,'individual-side');
+ assert.equal(a.state.kitchenParameters.frontMaterialId,KITCHEN_OAK_FRONT);
+ const saved=JSON.parse(JSON.stringify(a.items.at(-1)));
+ assert.deepEqual(saved.part_materials,{bottom:'individual-bottom'});
+ assert.ok(nativeParts(saved).filter(p=>p.role==='front').every(p=>p.material.variant_id===KITCHEN_OAK_FRONT));
 });
 
 test('neighboring bases share a 38 × 600 worktop and editing one cabinet preserves the other groups',()=>{

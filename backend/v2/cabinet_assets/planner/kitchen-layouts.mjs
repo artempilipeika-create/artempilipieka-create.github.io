@@ -1,4 +1,4 @@
-import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-kitchen-parameters';
+import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-drawer-finishes';
 import {kitchenSpec} from './ai-kitchen.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';

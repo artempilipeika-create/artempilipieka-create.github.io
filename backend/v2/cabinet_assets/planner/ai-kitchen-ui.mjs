@@ -11,7 +11,7 @@ import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261209-kitchen-parameters';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261209-drawer-finishes';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
@@ -41,7 +41,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-kitchen-parameters';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-drawer-finishes';
 
 export class AIKitchenUI{
  constructor(app){
@@ -593,7 +593,7 @@ export class AIKitchenUI{
  picker(grid,title,id,thickness,assign,refresh=()=>this.render(),fallbackLabel='Материал проекта'){
   const card=el('fieldset');card.className='ai-picker ai-span';card.append(el('legend',title));
   const material=this.app.adapter.material(id),defaultIds=globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
-  const known=id===defaultIds.body_variant_id?'BYSPAN 605 PO':id===defaultIds.front_variant_id?'BYSPAN 890 PO':id===CARCASS_BACK_MATERIAL_ID?'ЛХДФ белый':fallbackLabel;
+  const known=id===defaultIds.body_variant_id?'BYSPAN 605 PO':id===defaultIds.front_variant_id?'Дуб Каньон 365 SWN':id===CARCASS_BACK_MATERIAL_ID?'ЛХДФ белый':fallbackLabel;
   const active=el('strong',material?.name??known);card.append(active);
   const input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск · '+title);
   const matches=el('div');matches.className='ai-material-results';

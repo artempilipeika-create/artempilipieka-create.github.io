@@ -31,11 +31,14 @@ def geometry(payload):
     return json.loads(run.stdout)
 
 
-def project_geometry(scene, *, include_legacy=False, include_drawings=False, include_production_views=False):
+def project_geometry(scene, *, include_legacy=False, include_drawings=False, include_production_views=False,
+                     include_module_layout=False):
     state = {k: scene.get(k) for k in ('items', 'room', 'plinths', 'wallPanels', 'materialIdentities')}
     state['room'] = state['room'] or {'width':6000, 'depth':4000, 'height':2700}
     if include_legacy:
         state['includeLegacy'] = True
+    if include_module_layout:
+        state['includeModuleLayout'] = True
     if include_drawings or include_production_views:
         state['includeDrawings'] = True
     if include_production_views:

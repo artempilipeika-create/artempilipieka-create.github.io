@@ -77,7 +77,15 @@ def blank_panel(item, workshop):
     }
 
 
-def build_modules(scene, geometry, *, legacy_module_order=False):
+def drawing_panels(item, geometry):
+    item_id = item['item_id']
+    if item['module_type'] == 'blank':
+        return [blank_panel(item, geometry.get('blankDrawings', {}).get(item_id))]
+    native = geometry['modules'].get(item_id)
+    return native['panels'] if native else geometry.get('legacyPanels', {}).get(item_id)
+
+
+def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=drawing_panels):
     modules = {}
     missing = defaultdict(list)
     tiers = {entry['id']: entry['tier'] for entry in geometry['moduleLayout']}
@@ -93,11 +101,7 @@ def build_modules(scene, geometry, *, legacy_module_order=False):
                  'parts': [], 'items': []}
         module = modules[group_id]
         module['items'].append(item)
-        if item['module_type'] == 'blank':
-            panels = [blank_panel(item,geometry.get('blankDrawings',{}).get(item['item_id']))]
-        else:
-            native = geometry['modules'].get(item['item_id'])
-            panels = native['panels'] if native else geometry.get('legacyPanels', {}).get(item['item_id'])
+        panels = item_panels(item, geometry)
         if not panels:
             missing[group_id].append(item['name'])
             continue

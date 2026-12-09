@@ -7,9 +7,9 @@ import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
 import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
-import {applyKitchenParameters,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-kitchen-parameters';
+import {applyKitchenFacadeMaterial,applyKitchenParameters,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-drawer-finishes';
 import {surroundLayout} from './wardrobe-surround.mjs';
-import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenSettings,placementError} from './furniture-core.mjs';
+import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenGroup,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs';
 import {rowWalls} from './wardrobe-row.mjs';
 import {addRowTrim} from './kitchen-trims.mjs';
@@ -86,6 +86,26 @@ export class KitchenRowUI{
   const finish=node('div');finish.className='kitchen-project-finish';
   const swatch=node('img');swatch.src=KITCHEN_OAK_TEXTURE;swatch.alt='Текстура дуба 365 SWN';swatch.width=64;swatch.height=42;
   finish.append(swatch,node('span','Белый корпус BYSPAN 605 PO · фасады '+kitchenFinishName));form.append(finish);
+  if(a.items.some(it=>it.assistant_carcass?.spec.kitchenModel||kitchenGroup(it))){
+   const recolor=node('button','Применить 365 SWN ко всем фасадам');recolor.type='button';
+   finish.append(recolor);
+   recolor.onclick=async()=>{
+    recolor.disabled=true;status.textContent='';
+    try{
+     await fetchKitchenFinishes(this.app.bridge);
+     if(!d.open||a.state!==state)return;
+     const count=this.kitchen.change('Единый декор фасадов кухни',()=>{
+      const applied=applyKitchenFacadeMaterial(a,KITCHEN_OAK_FRONT);
+      if(!applied)throw Error('Добавьте кухонный модуль с фасадами из ЛДСП.');
+      return applied;
+     });
+     if(count){
+      initial.frontMaterialId=KITCHEN_OAK_FRONT;
+      this.app.sync();status.textContent='Декор 365 SWN применён ко всем фасадам кухни.';
+     }
+    }catch(error){status.textContent=error.message;}finally{recolor.disabled=false;}
+   };
+  }
   const backRows=[['module','По карточке корпуса'],['overlay','Накладная ХДФ'],['sides','В паз боковин'],['perimeter','В паз по кругу'],['quarter','В четверть обеих боковин']];
   const body=(title,value,isLower)=>{
    const container=open(title),box=fieldset(container,'Задняя стенка и положение ручки');

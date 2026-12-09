@@ -5,7 +5,7 @@ import {resolveBlankBindings,assertRemovable} from './blank-bindings.mjs';
 import {applyChanges} from './mobility.mjs';
 import {validateBlank,geometryFromBlank,blankMaterialError} from './blanks-model.mjs';
 import {projectBackMount} from './panel-machining.mjs';
-import {projectStockKitchen,KITCHEN_OAK_FRONT} from './kitchen-planning.mjs';
+import {projectStockKitchen} from './kitchen-planning.mjs';
 import {fillingClearanceError} from './kitchen-filling-geometry.mjs';
 import {KITCHEN_PARAMETERS,sourceHasBack,kitchenGroup,upperWorktopTop,productionParts,sourceOffsets,clone,elevation,mountedItems,tier,isTallModule,heights,dimensionError,placementError,normalizeKitchen,withDefaultMaterials,kitchenSettings,productionShelves,TALL_FAMILY,TALL_GOLA_FAMILY,APPLIANCE_TALL_FAMILY,tallDefaultId} from './furniture-core.mjs';
 export class StateAdapter{
@@ -51,8 +51,7 @@ export class StateAdapter{
     const back=projectBackMount(parameters.back);
     if(back&&sourceHasBack(it))it.kitchenBackMount=back;
     const draft=normalizeKitchen(withDefaultMaterials(sourceOffsets(it,parameters)));
-    if(!kitchenGroup(it))return draft;
-    if(parameters.lowerHeight==null)return {...draft,front_variant_id:draft.front_variant_id?KITCHEN_OAK_FRONT:null};
+    if(!kitchenGroup(it)||parameters.lowerHeight==null)return draft;
     const planned=projectStockKitchen(draft,parameters,this.room);
     if(type==='wall_cabinet'&&this.state.upperMountingRule==='worktop600')
       planned.upper_mount_offset_mm=planned.elevation_mm-upperWorktopTop(planned,this.items)-600;

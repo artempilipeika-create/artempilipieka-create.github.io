@@ -3,7 +3,7 @@ import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFie
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
-import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,upperWorktopTop,kitchenGroup,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation} from './furniture-core.mjs';
+import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,upperWorktopTop,kitchenGroup,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation,sourceProduction,productionParts} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
 import {cornerDesign,isTall,sceneCapacity} from './kitchen-workshop.mjs';
@@ -44,6 +44,58 @@ export function kitchenMaterials(current){
   }
  }
  return m;
+}
+
+// An explicit whole-kitchen finish replaces per-front overrides in this project.
+export function applyKitchenFacadeMaterial(adapter,front){
+ const groups=new Map();
+ let count=0;
+ for(const it of adapter.items){
+  const meta=it.assistant_carcass;
+  if(!meta?.spec.kitchenModel)continue;
+  if(!groups.has(meta.group_id))groups.set(meta.group_id,{meta,items:[],faces:new Set()});
+  const group=groups.get(meta.group_id),key=it.item_id.slice(meta.group_id.length+1);
+  group.items.push(it);
+  if(it.blank_thickness_mm===18&&materialRole(key,it)==='front')group.faces.add(key);
+ }
+ for(const group of groups.values()){
+  if(!group.faces.size)continue;
+  const {meta,faces}=group,materials=kitchenMaterials({metadata:meta,items:group.items});
+  materials.front=front;
+  for(const key of faces)delete materials.parts[key];
+  const spec={...meta.spec,kitchenMaterials:materials};
+  if(spec.kitchenOverrides)spec.kitchenOverrides=spec.kitchenOverrides.filter(key=>key!=='front');
+  group.meta={...meta,spec};
+  count+=faces.size;
+ }
+ const next=adapter.items.map(it=>{
+  const id=it.assistant_carcass?.group_id,group=groups.get(id);
+  if(group?.faces.size){
+   return {...it,assistant_carcass:group.meta,
+    body_variant_id:group.faces.has(it.item_id.slice(id.length+1))?front:it.body_variant_id};
+  }
+  if(id||!kitchenGroup(it))return it;
+  const source=sourceProduction(it);
+  const parts=source?productionParts(it,{production:source})??[]:[];
+  const faces=parts.filter(p=>p.type==='panel'&&p.role==='front'&&p.thickness===18&&!p.optical_material);
+  if(!faces.length){
+   if(source||it.bazis_file)return it;
+   count++;
+   return {...it,front_variant_id:front};
+  }
+  count+=faces.length;
+  const recolored={...it,front_variant_id:front};
+  if(it.part_materials){
+   recolored.part_materials={...it.part_materials};
+   for(const face of faces)delete recolored.part_materials[face.key];
+  }
+  return recolored;
+ });
+ if(!count)return 0;
+ adapter.state.items=next;
+ const p=adapter.state.kitchenParameters;
+ if(p?.lowerHeight!=null)adapter.state.kitchenParameters={...p,frontMaterialId:front};
+ return count;
 }
 // Each row is a connected set along the same rear datum and rotation.
 // Height is deliberately absent so a previously edited neighbour can be realigned.
@@ -435,8 +487,10 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    continue;
   apply(kitchenSpec(fitted.fields),id,meta.name);
  }
+ const recolored=wholeKitchen&&materialRoles.includes('front')&&applyKitchenFacadeMaterial(draft,fields.materials.front);
  const issue=fixturePlans(draft.items,draft.room).find(f=>f.error);if(issue)throw Error(issue.error);
  adapter.state.items=draft.items;
+ if(recolored)adapter.state.kitchenParameters=draft.state.kitchenParameters;
  if(projectFixing)adapter.state.kitchenShelfFixing=projectFixing;
  adapter.select(activeItem);adapter.notify();return active;
 }

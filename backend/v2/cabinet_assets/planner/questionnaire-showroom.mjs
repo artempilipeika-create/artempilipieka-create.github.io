@@ -23,7 +23,7 @@ function panelMaterials(built,ui){
     const old=previous.get(key);
     const preserve=old&&!ui.materialChanged?.[role]&&!(drawerBottom(part.item_id)&&part.blank_thickness_mm===3);
     const assigned=preserve?retainedBlankMaterial({...part,body_variant_id:chosen},old,lookup):chosen;
-    return assigned||((face||key==='plinth')?DEFAULT_MATERIALS.front_variant_id:DEFAULT_MATERIALS.body_variant_id);
+    return assigned||(key==='plinth'?DEFAULT_MATERIALS.plinthMaterialId:face?DEFAULT_MATERIALS.front_variant_id:DEFAULT_MATERIALS.body_variant_id);
   });
 }
 

@@ -1,6 +1,6 @@
 import {StateAdapter} from './state-adapter.mjs';
 import {kitchenFields,kitchenSpec} from './ai-kitchen.mjs';
-import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-kitchen-parameters';
+import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-drawer-finishes';
 import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 import {selectedCarcass,kitchenWallOffset} from './assistant-model.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';

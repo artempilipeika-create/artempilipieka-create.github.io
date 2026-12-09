@@ -19,7 +19,7 @@
   // Defaults are applied only when creating a module, never when loading a project.
   const DEFAULT_MATERIALS=Object.freeze({
     body_variant_id:'71118e45-0ce3-534b-ad68-db1238304f18', // Белый 605 PO
-    front_variant_id:'389a2abc-c6e2-5214-a41b-60054320d0ff', // Персидский жемчуг 890 PO
+    front_variant_id:'5415b381-3866-5111-8855-e69a584d1da2', // Дуб Каньон 365 SWN
     plinthMaterialId:'389a2abc-c6e2-5214-a41b-60054320d0ff'
   });
   // Finish specified in the workshop's standard 38 mm BAZIS worktop fragments.
@@ -1313,7 +1313,8 @@
     const thickness=18,inner=Math.max(1,it.width-2*thickness),parts=[];
     const row=(name,length,width,qty,role='body')=>({name,length,width,qty,role,thickness,
       variant:role==='front'?it.front_variant_id:it.body_variant_id,edges:[],edgeReview:true});
-    parts.push(row('Боковина',it.height-heights(it).base_height,it.depth,2));
+    parts.push(row('Боковина левая',it.height-heights(it).base_height,it.depth,1));
+    parts.push(row('Боковина правая',it.height-heights(it).base_height,it.depth,1));
     parts.push(row('Крышка/дно',inner,it.depth,2));
     if(it.base==='plinth')parts.push(row('Цоколь',it.width,Math.round(it.depth*.78),1));
     const shelfDepth=it.depth-(it.module_type==='wardrobe'?1:0);
