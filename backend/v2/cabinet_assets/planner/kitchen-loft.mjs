@@ -3,6 +3,7 @@ import {cabinetPlacementItems} from './cabinet-actions.mjs';
 import {kitchenTrimAnchor,kitchenTrimDatums} from './kitchen-trims.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {rearProjection} from './panel-machining.mjs';
+import {KITCHEN_CORNICE_THICKNESS} from './kitchen-top-trims.mjs';
 
 function onRoof(loft,left,right){
  if(loft.rotation!==left.rotation||Math.abs(loft.elevation_mm-left.bodyTop)>.5)return false;
@@ -13,6 +14,7 @@ function onRoof(loft,left,right){
 
 export function kitchenLoftHosts(adapter,exclude){
  const {items,room}=adapter,groups=cabinetPlacementItems(items);
+ const top=room.height-(adapter.state.kitchenParameters?.upperTop==='trim'?KITCHEN_CORNICE_THICKNESS:0);
  return groups.flatMap(group=>{
   const meta=group.assistant_carcass;
   const isUpper=meta?meta.spec.kitchenModel?.startsWith('wall-')&&meta.spec.kitchenModel!=='wall-loft':
@@ -22,7 +24,7 @@ export function kitchenLoftHosts(adapter,exclude){
   if(!anchor)return [];
   const left=kitchenTrimDatums(anchor,'left',items,room),right=kitchenTrimDatums(anchor,'right',items,room);
   if(groups.some(other=>other.item_id!==exclude&&other.assistant_carcass?.spec.kitchenModel==='wall-loft'&&onRoof(other,left,right)))return [];
-  return [{id:group.item_id,name:group.name,left,right,backMount:meta?.spec.backMount??group.kitchenBackMount??null}];
+  return [{id:group.item_id,name:group.name,left,right,clearance:Math.floor(top-left.bodyTop),backMount:meta?.spec.backMount??group.kitchenBackMount??null}];
  });
 }
 
@@ -32,7 +34,7 @@ export function kitchenLoftSupport(adapter,loft){
 
 export function kitchenLoftFields(fields,host,projection){
  const {left,right}=host,width=Math.floor(right.x-left.x);
- return {...fields,loftHost:host.id,width,
+ return {...fields,loftHost:host.id,width,height:Math.min(fields.height,host.clearance),
   depth:Math.round(left.front-left.rear-18+projection),elevation:Math.round(left.bodyTop),
   backMount:host.backMount?{...host.backMount}:null,
   swing:width>600?'pair':fields.swing,handle:'none'};

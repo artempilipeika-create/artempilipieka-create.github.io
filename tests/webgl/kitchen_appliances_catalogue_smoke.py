@@ -68,7 +68,7 @@ def check_one_card(page, attr, code):
         page.evaluate("""async()=>{
             const {standardFields,saveKitchen}=await import('/account/planner/ai-kitchen-project.mjs');
             const a=MF_PLANNER.adapter;
-            saveKitchen(a,{fields:standardFields(a,'wall-swing')});
+            saveKitchen(a,{fields:{...standardFields(a,'wall-swing'), height:720}});
         }""")
     dom_click(page.locator(f'#module-catalogue [data-{attr}="{code}"]').first)
     page.wait_for_function('() => document.getElementById("ai-kitchen-dialog").open || MF_PLANNER.adapter.items.length>0')

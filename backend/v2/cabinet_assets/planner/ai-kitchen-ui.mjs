@@ -158,8 +158,8 @@ export class AIKitchenUI{
   this.fields=current?kitchenFields(id,current.metadata.spec,this.app.adapter.state.kitchenShelfFixing,carrier?.countertopDepthMm):standardFields(this.app.adapter,id);
   if(current)this.fields.materials=kitchenMaterials(current);
   if(id==='wall-loft'&&!current){
-   this.loftHosts=kitchenLoftHosts(this.app.adapter);
-   if(!this.loftHosts.length)throw Error('Добавьте верхний шкаф со свободной крышей для антресоли.');
+   this.loftHosts=kitchenLoftHosts(this.app.adapter).filter(host=>host.clearance>=150);
+   if(!this.loftHosts.length)throw Error('Для антресоли нужен верхний шкаф с запасом высоты от 150 мм. Предусмотрите место в параметрах кухни.');
    const selected=this.app.adapter.selected;
    const host=this.loftHosts.find(h=>h.id===(selected?.assistant_carcass?.group_id??selected?.item_id))??this.loftHosts[0];
    const setup=this.app.adapter.state.kitchenParameters?.upperMezzanine??KITCHEN_MEZZANINE_DEFAULT;
