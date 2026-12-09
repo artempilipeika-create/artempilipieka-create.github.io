@@ -18,6 +18,11 @@ export const workshopModels = [
 ].map(([id,name,description,photo,defaultWidth,depth,height,shelves])=>({id,name,description,photo,defaultWidth,depth,height,shelves,elevation:id.startsWith('wall-')?1458:0}));
 export const isWorkshop=id=>workshopModels.some(m=>m.id===id);
 export const isCorner=id=>id==='base-corner'||id==='wall-corner';
+export function isCornerBodyBoard(spec,key){
+ if(spec?.kitchenModel==='wall-corner')return key==='corner-blind';
+ return spec?.kitchenModel==='base-corner'&&spec.kitchenStandard>=4&&
+  ['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key);
+}
 export function retiredCornerBatten(item){
  const group=item.assistant_carcass;
  return item.module_type==='blank'&&item.blank_axis==='back'&&isCorner(group?.spec?.kitchenModel)&&

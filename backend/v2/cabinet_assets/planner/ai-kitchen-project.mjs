@@ -6,7 +6,7 @@ import {StateAdapter} from './state-adapter.mjs';
 import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,upperWorktopTop,kitchenGroup,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation,sourceProduction,productionParts} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
-import {cornerDesign,isTall,sceneCapacity} from './kitchen-workshop.mjs';
+import {cornerDesign,isCornerBodyBoard,isTall,sceneCapacity} from './kitchen-workshop.mjs';
 import {cabinetEnvelope,cabinetPlacementItems} from './cabinet-actions.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageFits} from './tall-cargo.mjs';
@@ -22,7 +22,7 @@ export function materialRole(key,item){
  if(item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))return 'drawer';
  if(key==='back'||key==='mezz-back'&&item.assistant_carcass?.spec.kitchenModel==='tall-cargo'||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
- if(['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key)&&item.assistant_carcass?.spec.kitchenStandard>=4)return 'body';
+ if(isCornerBodyBoard(item.assistant_carcass?.spec,key))return 'body';
  if(key==='corner-strip-edge-face')return 'front';
  return item.blank_axis==='front'?'front':'body';
 }
@@ -366,7 +366,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    if(it.assistant_carcass?.group_id!==gid)continue;
    const key=it.item_id.slice(gid.length+1),role=materialRole(key,it);
    if(role&&m.parts[key])it.body_variant_id=m.parts[key];
-   else if(spec.kitchenModel==='base-corner'&&spec.kitchenStandard>=4&&['corner-blind','corner-strip-end','corner-strip-edge-end','corner-strip-edge-face'].includes(key))it.body_variant_id=m[role];
+   else if(isCornerBodyBoard(spec,key)||key==='corner-strip-edge-face')it.body_variant_id=m[role];
    else if(['back','plinth'].includes(role)){
     const previous=target?.items.find(p=>p.item_id===it.item_id);
     if(previous&&!target.metadata.spec.kitchenMaterials?.parts?.[key])it.body_variant_id=previous.body_variant_id;

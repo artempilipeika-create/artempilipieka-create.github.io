@@ -19,7 +19,7 @@ import './open-tall-model.js';
 import './cargo-variants.js';
 import './cargo-model.js';
 import './wall-special-variants.js';
-import './wall-special-model.js';
+import './wall-special-model.js?v=20261209-full-kitchen';
 import './modern-cabinet-variants.js';
 import './modern-cabinets.js';
 import './furniture-core.js?v=20261209-drawer-finishes';

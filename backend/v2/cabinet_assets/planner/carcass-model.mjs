@@ -1,4 +1,4 @@
-import {sceneCapacity} from './kitchen-workshop.mjs';
+import {isCornerBodyBoard,sceneCapacity} from './kitchen-workshop.mjs';
 import {basketLayout} from './kitchen-baskets.mjs';
 import {installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {applyLighting} from './wardrobe-lighting.mjs';
@@ -133,7 +133,7 @@ export function buildCarcass(input={},options={}){
       x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??code,blank_edge_thickness_mm:key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:axis==='front'?2:s.edgeThickness,
       ...(framed?{blank_front_frame:'Z1'}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
-      ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4&&['corner-blind','corner-strip-end','corner-strip-edge-end'].includes(key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
+      ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
     const error=validateBlank(item,null,mount);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;

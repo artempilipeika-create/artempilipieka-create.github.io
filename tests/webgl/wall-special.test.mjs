@@ -38,6 +38,21 @@ test('return depth selects a measured insert and preserves cabinet depth and nat
  }
 });
 
+test('upper corner fronts and visible trim share a finish while the continuation stays white',()=>{
+ for(const v of U.variants.filter(v=>v.family==='corner')){
+  const it={...item(v),body_variant_id:'white',front_variant_id:'oak'};
+  const parts=U.parts(it);
+  const trim=parts.filter(p=>p.name==='Бленда'||p.name==='ФП Планка');
+  assert.equal(trim.filter(p=>p.material.variant_id==='oak').length,2);
+  assert.equal(trim.filter(p=>p.material.variant_id==='white').length,3);
+  assert.ok(parts.filter(p=>p.role==='front').every(p=>p.material.variant_id==='oak'));
+  assert.ok(parts.filter(p=>p.name.includes('Боковая')).every(p=>p.material.variant_id==='white'));
+  const support=trim.find(p=>p.material.variant_id==='white');
+  it.part_materials={[support.key]:'custom'};
+  assert.equal(U.parts(it).find(p=>p.key===support.key).material.variant_id,'custom');
+ }
+});
+
 test('selected Blum cup, arm and plate stay on their respective sides in all eighteen upper Z1 sources',()=>{
  const factory=new MeshFactory({template,material:()=>null,room:{width:4200,height:2700,depth:3200}},()=>{});
  for(const v of U.variants.filter(x=>x.family.startsWith('vitrine'))){

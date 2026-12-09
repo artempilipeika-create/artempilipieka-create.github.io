@@ -27,9 +27,13 @@
   return q.map((x,i)=>round(x-[it.width/2,0,3+it.depth/2][i]));
  }
  function parts(it,p=model(info(it)),lookup=()=>null){const v=p.wall_special;
+  const frontFinish=v.family==='corner'?v.panels.find(panel=>panel.role==='front')?.material_name:null;
   return [...v.panels,...v.profiles].map(s=>{
    const lo=transfer(it,s,s.lo),hi=transfer(it,s,s.lo.map((x,i)=>x+s.size[i])),size=Object.fromEntries(axes.map((a,i)=>[a,round(hi[i]-lo[i])])),position=Object.fromEntries(axes.map((a,i)=>[a,round((hi[i]+lo[i])/2)]));
-   const optical=s.optical_material,id=optical?null:it.part_materials?.[s.key]??(s.role==='back'?it.back_variant_id:s.role==='front'||/ФП Планка|Бленда/.test(s.name)?it.front_variant_id:it.body_variant_id),mat=id?lookup(id):null;
+   // The native source uses the same part names for facade trim and white supports.
+   const frontTrim=s.role==='body'&&frontFinish&&frontFinish!==p.carcass.material_name&&s.material_name===frontFinish;
+   const finish=s.role==='back'?it.back_variant_id:s.role==='front'||frontTrim?it.front_variant_id:it.body_variant_id;
+   const optical=s.optical_material,id=optical?null:it.part_materials?.[s.key]??finish,mat=id?lookup(id):null;
    const [length_axis,width_axis,thickness_axis]=s.axes.map(i=>axes[i]);
    const result={key:s.key,part_id:it.item_id+':'+s.key,module_id:it.item_id,name:s.name,role:s.role,type:s.native_profile?'profile':'panel',size,position,length:size[length_axis],width:size[width_axis],thickness:s.native_profile?20.5:s.thickness,orientation:{length_axis,width_axis,thickness_axis},material:{variant_id:id||null,name:mat?.name||(id?null:s.material_name),article:mat?.article||null,material_id:mat?.material_id||null},optical_material:optical,source_panel_id:s.native_id,source_edges:structuredClone(s.edges),texture_direction:s.texture_direction};
    if(s.role==='back')result.back_type='overlay_nails';

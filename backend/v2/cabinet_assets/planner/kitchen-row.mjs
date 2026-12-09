@@ -40,9 +40,13 @@ export class KitchenRowUI{
  openParameters(){
   const a=this.app.adapter,state=a.state,d=node('dialog'),initial={...KITCHEN_PLANNING_DEFAULTS,...state.kitchenParameters};
   const titleField=document.getElementById('project-name'),form=node('form'),status=node('p');
-  d.className='kitchen-row-dialog kitchen-parameters';d.setAttribute('aria-label','Параметры кухни');
+  d.className='kitchen-parameters';d.setAttribute('aria-label','Параметры кухни');
   const head=node('header'),close=node('button','Закрыть');close.type='button';close.onclick=()=>d.close();
   head.append(node('h2','Параметры кухни'),close);
+  const scroll=node('div'),grid=node('div'),general=node('div'),construction=node('div'),actions=node('footer');
+  scroll.className='kitchen-parameters-scroll';grid.className='kitchen-parameters-grid';
+  general.className=construction.className='kitchen-parameters-column';
+  scroll.append(grid);grid.append(general,construction);
   const fieldset=(parent,title)=>{const box=node('fieldset');box.append(node('legend',title));parent.append(box);return box;};
   const field=(parent,title,input)=>{
    const label=node('label',title);label.append(input);parent.append(label);input.setAttribute('aria-label',title);return input;
@@ -52,11 +56,12 @@ export class KitchenRowUI{
    const control=node('select');for(const [id,title] of rows)control.add(new Option(title,id));control.value=value;
    return field(parent,title,control);
   };
-  const open=(title,parent=form)=>{const details=node('details');details.append(node('summary',title));parent.append(details);return details;};
-  const name=field(form,'Фамилия клиента или название проекта',Object.assign(node('input'),{value:titleField.value,maxLength:200}));
+  const open=(title,parent=construction)=>{const details=node('details');details.append(node('summary',title));parent.append(details);return details;};
+  const project=fieldset(general,'Проект');
+  const name=field(project,'Фамилия клиента или название проекта',Object.assign(node('input'),{value:titleField.value,maxLength:200}));
   const {width,depth,height}=a.room;
-  form.append(node('p','Помещение '+width+' × '+depth+' мм · потолок '+height+' мм'));
-  const dimensions=fieldset(form,'Высоты от чистового пола');
+  project.append(node('p','Помещение '+width+' × '+depth+' мм · потолок '+height+' мм'));
+  const dimensions=fieldset(general,'Высоты от чистового пола');
   const lowerHeight=mm(dimensions,'Высота до верха столешницы, мм',initial.lowerHeight,600,1200);
   const apron=mm(dimensions,'Фартук от столешницы до верхних шкафов, мм',initial.apron,350,1000);
   const presets=node('div');presets.className='ai-presets';
@@ -85,7 +90,8 @@ export class KitchenRowUI{
   dimensions.addEventListener('input',drawDimensions);upperTop.addEventListener('change',drawDimensions);
   const finish=node('div');finish.className='kitchen-project-finish';
   const swatch=node('img');swatch.src=KITCHEN_OAK_TEXTURE;swatch.alt='Текстура дуба 365 SWN';swatch.width=64;swatch.height=42;
-  finish.append(swatch,node('span','Белый корпус BYSPAN 605 PO · фасады '+kitchenFinishName));form.append(finish);
+  finish.append(swatch,node('span','Белый корпус BYSPAN 605 PO · фасады '+kitchenFinishName));
+  fieldset(general,'Отделка').append(finish);
   if(a.items.some(it=>it.assistant_carcass?.spec.kitchenModel||kitchenGroup(it))){
    const recolor=node('button','Применить 365 SWN ко всем фасадам');recolor.type='button';
    finish.append(recolor);
@@ -150,7 +156,8 @@ export class KitchenRowUI{
    ['plinth','От фасада до цоколя, мм',300]
   ].map(([key,title,max])=>[key,mm(cabinetOffsets,title,initial[key],0,max,.5)]);
   const save=node('button','Применить параметры кухни');save.type='submit';save.className='primary';status.setAttribute('role','status');
-  form.append(status,save);
+  actions.append(status,save);
+  form.append(scroll,actions);
   form.onsubmit=async e=>{
    e.preventDefault();if(!form.reportValidity()||save.disabled)return;
    const low=lower(),high=upper(),values={...initial,
@@ -170,7 +177,8 @@ export class KitchenRowUI{
    }catch(error){status.textContent=error.message;}finally{save.disabled=false;}
   };
   const notes=node('details');notes.className='kitchen-manual';notes.append(node('summary','Служебные заметки'),this.notes.cloneNode(true));
-  d.append(head,form,notes);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();drawDimensions();
+  construction.append(notes);
+  d.append(head,form);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();drawDimensions();
  }
  open(){this.wall='A';this.tier='base';this.planLength=null;this.bySize.open=false;this.conflicts.replaceChildren();this.load();this.dialog.showModal();this.parameters.focus();}
  load(){const saved=this.app.adapter.state.kitchenRowMargins?.[this.wall+'-'+this.tier];this.left=saved?.left??0;this.right=saved?.right??0;this.render();this.renderPlans();}

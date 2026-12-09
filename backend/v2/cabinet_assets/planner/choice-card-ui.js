@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  const version='20261123-kitchen-oak';
- const moduleArtVersion='20261209-365-swn-catalogue';
+ const moduleArtVersion='20261209-full-kitchen';
  function image(file,folder='module-card-images'){
   const module=folder==='module-card-images'&&!/^(?:countertop-|backsplash-|plinth$|aq-profile$|lira-profile$)/.test(file);
   const kitchen=folder==='execution-card-images'||folder==='kitchen-option-images';

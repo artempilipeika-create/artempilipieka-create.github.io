@@ -403,6 +403,14 @@ test('face-milled AKS end pulls use the flush 18 mm junction and route the door 
  }
 });
 
+test('workshop wall corner uses the body finish on the blind return and front finish on the trim',()=>{
+ const a=project(),id=add(a,'wall-corner'),get=key=>a.items.find(it=>it.item_id===id+':'+key);
+ const finishes=get('left').assistant_carcass.spec.kitchenMaterials;
+ assert.equal(get('corner-blind').body_variant_id,finishes.body);
+ assert.equal(get('corner-filler').body_variant_id,finishes.front);
+ assert.notEqual(finishes.body,finishes.front);
+});
+
 test('paired corner strips are 50 mm finished with a separate 1.5 mm reveal on both shoulders',()=>{
  for(const swing of ['left','right'])for(const rotation of [0,90,180,270]){
   const a=project(),id=add(a,'base-corner',{swing,handle:'79080',shelves:0,workshop:{blind:600,cornerFinish:'edge',cornerLayout:'handles',sink:true}},{x:0,z:0,rotation,elevation_mm:0});

@@ -54,7 +54,7 @@ def scenario(page, projects, pid):
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
-            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261209-365-swn-catalogue`
+            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261209-full-kitchen`
                 && img.naturalWidth>=640 && img.naturalWidth===img.naturalHeight;
         }))).every(Boolean)""")
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
@@ -449,6 +449,11 @@ def kitchen_hardware(page,projects,pid):
  btn.click();row=page.get_by_role('dialog',name='Собрать кухню')
  row.get_by_role('button',name='Параметры кухни',exact=True).click()
  parameters=page.get_by_role('dialog',name='Параметры кухни',exact=True)
+ assert parameters.evaluate('''d => {
+   const r=d.getBoundingClientRect();
+   return r.top===0 && r.left===0 && r.width===innerWidth && r.height===innerHeight
+     && d.querySelector('form').getBoundingClientRect().width===innerWidth;
+ }''')
  parameters.get_by_text('Служебные заметки',exact=True).click()
  expect(parameters.get_by_text('Добавить два фрагмента БАЗИС с Gola')).to_be_visible()
  parameters.get_by_role('button',name='Закрыть',exact=True).click()
