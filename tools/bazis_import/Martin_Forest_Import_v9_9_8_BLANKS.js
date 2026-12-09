@@ -1375,7 +1375,7 @@ function resizeAndPlaceBlank(obj,item,log){
  const validLength=wardrobeDoor||nichePost?Number.isInteger(L*2):drawerFace?Number.isFinite(L)&&Math.abs(L*1000-Math.round(L*1000))<.000001:Number.isInteger(L);
  // A 50 mm corner return includes the 1.5 mm door reveal. Older exports already carry its stable blank id.
  const halfWidth=b.axis==='front'||b.axis==='side'&&(/:corner-strip-edge-face$/.test(item.blank_item_id)||Array.isArray(b.machining)&&b.machining.some(op=>op.kind==='rabbet'));
- const maxWidth=b.axis==='back'?3000:1200;
+ const maxWidth=kitchenFascia?2680:b.axis==='back'?3000:1200;
  if(!Number.isInteger(W*(halfWidth?2:1))||W<(kitchenToe?10:40)||W>maxWidth)
   throw Error('Ширина заготовки '+W+' мм. Допустимо от 40 до '+maxWidth+' мм с шагом '+(halfWidth?'0,5':'1')+' мм.');
  if(!validLength||L<(drawerSide||b.edge_grip||kitchenFascia||kitchenToe?40:100)||L>3000||!Number.isInteger(T)||(!thinBack&&!drawerBottom&&(T<10||T>40))||!Number.isFinite(E)||E<.4||E>3||!['horizontal','side','back','front'].includes(b.axis)||!/^\d{4}$/.test(b.edge_code)||/[^01]/.test(b.edge_code))throw Error('Некорректные параметры заготовки.');

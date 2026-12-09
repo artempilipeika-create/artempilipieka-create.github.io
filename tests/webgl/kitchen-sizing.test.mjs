@@ -99,14 +99,19 @@ test('a tall filler splits at the workshop datum, extends the toe kick and expor
  assert.deepEqual(a.items.map(i=>i.item_id),[tower.item_id]);
 });
 
-test('a kitchen loft reuses the perimeter back groove and reserves hardware machining for the selected lift',async()=>{
+test('a row of kitchen lofts reuses the perimeter groove and exports its wide fascia',async()=>{
  const a=project(3000,2700,{...settings,upperBack:'perimeter',upperBackOffset:10});
  const id=add(a,'wall-swing');
+ add(a,'wall-swing');
+ add(a,'wall-swing');
  const back=a.items.find(i=>i.item_id===id+':mezz-back');
  assert.equal(back.blank_thickness_mm,3);
  assert.equal(a.items.find(i=>i.item_id===id+':mezz-bottom').blank_machining[0].offset,10);
  const materials=Object.fromEntries(a.items.filter(i=>i.body_variant_id).map(i=>[i.body_variant_id,
   {name:'QA',article:'QA',thickness:i.blank_thickness_mm}]));
- const model=JSON.parse(await nativeDocument({scene:{items:a.items,room:a.room},name:'QA',exportedAt:'2026-12-09T12:00:00Z',materials}));
+ const model=JSON.parse(await nativeDocument({scene:{items:a.items,room:a.room,kitchenParameters:a.state.kitchenParameters},
+  name:'QA',exportedAt:'2026-12-09T12:00:00Z',materials}));
  assert.ok(!model.items.some(item=>item.joined_panel_id===id+':mezz-door-left'&&item.push_part));
+ assert.equal(model.minimum_importer,'9.9.64');
+ assert.deepEqual(model.items.filter(p=>p.blank_item_id?.startsWith('kitchen-fascia-')).map(p=>p.target.width),[1800]);
 });

@@ -1661,7 +1661,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   payload.hierarchical_positions=true;
   if(payload.items.some(row=>row.edging))payload.minimum_importer='9.9.62';
   if(payload.items.some(row=>row.blank?.cornice_mitre||/^kitchen-fascia-\d+$/.test(row.blank_item_id)))payload.minimum_importer='9.9.63';
-  if(payload.items.some(row=>/:kitchen-toe$/.test(row.blank_item_id)))payload.minimum_importer='9.9.64';
+  if(payload.items.some(row=>/:kitchen-toe$/.test(row.blank_item_id)||
+   /^kitchen-fascia-\d+$/.test(row.blank_item_id)&&row.blank?.width>1200))payload.minimum_importer='9.9.64';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
