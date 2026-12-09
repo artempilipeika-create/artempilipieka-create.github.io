@@ -34,7 +34,7 @@ import {applyChanges} from './mobility.mjs';
 import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';
 import {ProjectSafety} from './project-safety.mjs?v=20261209-compact-tools';
 import {SceneDimensions} from './dimensions.mjs';
-import {BlanksUI} from './blanks-ui.mjs?v=20261209-edging';
+import {BlanksUI} from './blanks-ui.mjs?v=20261209-top-trim';
 import {CabinetControls} from './cabinet-controls.mjs';
 import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261209-top-trim';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs';
