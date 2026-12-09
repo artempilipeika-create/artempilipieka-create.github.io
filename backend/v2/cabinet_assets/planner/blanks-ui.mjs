@@ -8,11 +8,11 @@ import {blankItem,updateBlank,normalizeBlank,validateBlank,edgeMeters,blanksCSV,
 import {findSpace} from './placement.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {CarcassUI} from './carcass-ui.mjs';
+import {edgeSideNames} from './edging.mjs';
 
 const get=id=>document.getElementById(id);
 const numberField=(form,key)=>Number(form.querySelector('[name="'+key+'"]').value);
 const textField=(form,key)=>form.querySelector('[name="'+key+'"]').value;
-const edgeNames=['Длинный торец 1','Длинный торец 2','Короткий торец 1','Короткий торец 2'];
 
 function formHtml(kind){
   const catalog=kind==='catalog';
@@ -30,8 +30,8 @@ function formHtml(kind){
         <path data-edge-line="2" d="M64 31V167" stroke="#d8ddd8" stroke-width="8"/>
         <path data-edge-line="3" d="M256 31V167" stroke="#d8ddd8" stroke-width="8"/>
         <g fill="#31493d" font-family="system-ui,sans-serif" font-size="13" text-anchor="middle">
-          <text x="160" y="194">1 · длинный</text><text x="160" y="20">2 · длинный</text>
-          <text x="32" y="103">3</text><text x="283" y="103">4</text>
+          <text x="160" y="194">Перед</text><text x="160" y="20">Зад</text>
+          <text x="32" y="103">Лево</text><text x="283" y="103">Право</text>
         </g>
       </svg>
       <span class="mf-blank-code">Код ПВХ: <strong data-blank-code>1000</strong></span>
@@ -52,7 +52,7 @@ function formHtml(kind){
         ${SOURCE_EDGE_CODES.map(code=>`<button type="button" data-blank-preset="${code}" aria-pressed="${code==='1000'}"><svg viewBox="0 0 64 44" aria-hidden="true"><rect x="12" y="8" width="40" height="28" fill="#f0e8d9"/>${['M12 36H52','M12 8H52','M12 8V36','M52 8V36'].map((d,i)=>`<path d="${d}" fill="none" stroke="${code[i]==='1'?'#247a58':'#cdd4cc'}" stroke-width="4"/>`).join('')}</svg><span>${code==='0000'?'Без ПВХ':code==='1111'?'В круг':code}</span></button>`).join('')}
       </div>
       <fieldset class="mf-blank-edges"><legend>Кромка ПВХ по торцам</legend>
-        ${edgeNames.map((label,i)=>`<label><input type="checkbox" name="edge${i}" ${i===0?'checked':''}><span>${label}</span></label>`).join('')}
+        ${edgeSideNames.map((label,i)=>`<label><input type="checkbox" name="edge${i}" ${i===0?'checked':''}><span>${label}</span></label>`).join('')}
       </fieldset>
       <label>Толщина ПВХ, мм<select name="edgeThickness"><option value="0.4">0,4 мм</option><option value="0.8">0,8 мм</option><option value="1" selected>1 мм · как в ваших FR3D</option><option value="2">2 мм</option><option value="3">3 мм</option></select></label>
       ${!catalog?`<div class="mf-blank-fields">
@@ -90,7 +90,7 @@ function formHtml(kind){
       ${catalog?`<button type="button" class="mf-blank-primary" data-blank-add>+ Добавить заготовку в 3D</button>
       <button type="button" class="secondary mf-blank-export" data-blank-export>Деталировка заготовок · CSV</button>
       <button type="button" class="mf-blank-primary" data-blank-bazis>Экспорт проекта в БАЗИС</button>
-      <div class="mf-blank-downloads"><a href="/account/planner/bazis-drawers-import.js?v=9.9.61" download="Martin_Forest_Import_v9_9_61.js">Скачать импортёр БАЗИС 9.9.61</a></div>`:''}
+      <div class="mf-blank-downloads"><a href="/account/planner/bazis-drawers-import.js?v=9.9.62" download="Martin_Forest_Import_v9_9_62.js">Скачать импортёр БАЗИС 9.9.62</a></div>`:''}
       ${!catalog?`<details class="mf-blank-repeat"><summary>Копировать с шагом</summary><div class="mf-blank-fields"><label>Копий<input name="copyCount" type="number" min="1" max="30" value="1"></label><label>Шаг, мм<input name="copyStep" type="number" step="0.5" value="300"></label></div><label>Направление<select name="copyAxis"><option value="elevation_mm">По высоте</option><option value="x">По X</option><option value="z">По Z</option></select></label><button type="button" data-blank-copy>Создать копии</button></details>`:''}
     </div>
   </div>`;
@@ -186,7 +186,7 @@ export class BlanksUI{
       form.addEventListener('submit',e=>e.preventDefault());
       for(const button of form.querySelectorAll('[data-blank-preset]'))button.addEventListener('click',()=>{
         for(let i=0;i<4;i++)form.querySelector('[name="edge'+i+'"]').checked=button.dataset.blankPreset[i]==='1';
-        if(form===this.inspector)this.commit();
+        if(form===this.inspector)this.commit(true);
         else draw(form,this.app.adapter.room);
       });
       form.querySelector('[data-blank-copy]')?.addEventListener('click',()=>this.copy());
@@ -207,7 +207,7 @@ export class BlanksUI{
       });
       form.addEventListener('change',e=>{
         if(e.target.closest('.mf-blank-binding')&&e.target.name!=='bound'&&!form.querySelector('[name="bound"]').checked)return;
-        if(form===this.inspector)this.commit();
+        if(form===this.inspector)this.commit(/^edge[0-3]$/.test(e.target.name));
         else draw(form,this.app.adapter.room);
       });
     }
@@ -242,13 +242,18 @@ export class BlanksUI{
     });
     if(ok)this.app.workspace?.panel('right',true,{focus:true});
   }
-  commit(){
+  commit(edgeEdited=false){
     const source=this.app.adapter.selected;if(source?.module_type!=='blank')return;
     if(!draw(this.inspector,this.app.adapter.room))return;
     const form=this.inspector,bound=form.querySelector('[name="bound"]').checked;
     const binding=bound?{mounting:source.blank_shelf?'none':textField(form,'shelfMounting'),left_id:textField(form,'leftSupport'),right_id:textField(form,'rightSupport'),
       gap_left_mm:numberField(form,'gapLeft'),gap_right_mm:numberField(form,'gapRight'),depth_offset_mm:numberField(form,'depthOffset')}:null;
     const updated=updateBlank(source,{...readForm(form),blank_binding:binding});
+    if(edgeEdited&&source.assistant_carcass){
+      const previous=source.blank_edge_overrides??'----';
+      const overrides=[...updated.blank_edge_code].map((bit,i)=>bit===source.blank_edge_code[i]?previous[i]:bit).join('');
+      if(/[01]/.test(overrides))updated.blank_edge_overrides=overrides;
+    }
     const ok=this.app.interaction.change('Параметры заготовки',()=>{
       this.app.adapter.replace(updated);
     });

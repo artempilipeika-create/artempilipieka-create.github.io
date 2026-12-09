@@ -3,6 +3,13 @@ import catalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 export const kitchenHandleFamilies={
  gola:'Профиль Gola',rail:'Рейлинговые AKS',surface:'Ручки-скобы',monblan:'Торцевые MONBLAN',inset:'Врезные AKS L и C'
 };
+export const kitchenHandleCategories=Object.freeze({
+ none:'Без ручки',applied:'Накладные',monblan:'Торцевые MONBLAN',inset:'Врезные в торец AKS',gola:'Профиль Gola',
+});
+export function kitchenHandleCategory(product){
+ const type=kitchenHandleFamily(product);
+ return type==='surface'||type==='rail'?'applied':type??'none';
+}
 export function kitchenHandleFamily(product){
  if(product?.family==='rail'||product?.family==='monblan')return product.family;
  if(product?.mount==='surface')return 'surface';
@@ -26,6 +33,8 @@ export function kitchenHandleLabel(article,photo){
 }
 
 export function positionKitchenPull(pull,position){
+ if(position?.edge!=='free'&&position?.edge&&kitchenHandleFamily(catalogue[pull.article])==='inset')
+  return {...pull,edge:position.edge};
  if(!position||!appliedKitchenPull(catalogue[pull.article]))return pull;
  const {edge,from,offset,inset}=position;
  return {...pull,edge:edge==='free'?pull.edge:edge,from,offset,inset:catalogue[pull.article].family==='monblan'?0:inset};

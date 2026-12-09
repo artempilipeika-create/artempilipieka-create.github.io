@@ -680,18 +680,19 @@
   }
   function sinkBoard(it){
     return it.module_type==='blank'&&it.assistant_carcass?.spec?.recipe==='sink'&&it.blank_thickness_mm>=10&&
-      !it.blank_front_frame&&(!it.blank_shelf||it.blank_shelf.startsWith('board/'));
+      !(it.edging??it.assistant_carcass.spec.edging)&&!it.blank_front_frame&&(!it.blank_shelf||it.blank_shelf.startsWith('board/'));
   }
   function blankEdgeCode(it,code=it.blank_edge_code){
     if(sinkBoard(it))return '1111';
     if(!/^[01]{4}$/.test(code)||it.blank_shelf&&!it.blank_shelf.startsWith('board/'))return code;
-    if(shelfMounting(it)!=='none')return '1111';
+    const economy=(it.edging??it.assistant_carcass?.spec?.edging)?.mode==='economy';
+    if(!economy&&shelfMounting(it)!=='none')return '1111';
     const bits=code.split('');
     const gripSide={right:0,left:1,bottom:2,top:3}[it.blank_edge_pull?.edge];
     if(gripSide!=null)bits[gripSide]='1';
     const cutSides={x1:0,x0:1,y0:2,y1:3};
     if(Array.isArray(it.blank_machining))for(const cut of it.blank_machining){
-      if(cut&&(cut.kind==='groove'||cut.kind==='rabbet')&&cutSides[cut.edge]!=null)bits[cutSides[cut.edge]]='1';
+      if(cut&&(cut.kind==='rabbet'||cut.kind==='groove'&&(!economy||cut.edge!=='x0'))&&cutSides[cut.edge]!=null)bits[cutSides[cut.edge]]='1';
     }
     return bits.join('');
   }
@@ -883,7 +884,25 @@
   }
   function productionParts(it,template,materialLookup=()=>null){
     const parts=sourceParts(it,template,materialLookup);
-    return (it.kitchenFilling?.backMount||it.kitchenBackMount)?root.MF_KITCHEN_FILLINGS.fittedParts(it,parts,depth=>sourceParts({...it,depth},template,materialLookup)):parts;
+    const fitted=(it.kitchenFilling?.backMount||it.kitchenBackMount)?root.MF_KITCHEN_FILLINGS.fittedParts(it,parts,depth=>sourceParts({...it,depth},template,materialLookup)):parts;
+    if(!it.edging||!fitted)return fitted;
+    return fitted.map(part=>{
+      const {role,type,orientation,thickness}=part;
+      if(type!=='panel'||!orientation||thickness<10||part.optical_material||role==='counter')return part;
+      const mode=it.edging.mode,axis=orientation.thickness_axis;
+      const all=['x','y','z'].filter(dir=>dir!==axis).flatMap(dir=>[dir+'-',dir+'+']);
+      const stock=role==='front'?2:1;
+      const backCut=part.panel_machining?.some(c=>c.edge==='x0'&&(c.kind==='rabbet'||c.kind==='groove'&&mode!=='economy'));
+      let sides,replace=true;
+      if(mode==='premium'||role==='front'||role==='plinth'||mode==='standard'&&role==='shelf')sides=all;
+      else if(mode==='standard'){if(!backCut)return part;sides=['z-'];replace=false;}
+      else{
+        const hidden=role==='back'||/^rail-rear|^rear-brace/.test(part.key);
+        sides=hidden?[]:[role==='drawer'&&axis!=='y'||axis==='z'?'y+':'z+'];
+        if(backCut&&axis!=='z')sides.push('z-');
+      }
+      return {...part,edge_plan:{sides,replace,thickness:stock}};
+    });
   }
   function sourceParts(it,template,materialLookup){
     const p=template?.production;if(!p?.carcass)return null;

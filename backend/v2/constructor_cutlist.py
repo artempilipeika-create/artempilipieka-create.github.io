@@ -122,6 +122,11 @@ def groups_for(scene, materials):
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали после вычета кромки должен быть положительным.')
         notes = [note] if note else []
+        edging = item.get('edging') or (item.get('assistant_carcass') or {}).get('spec', {}).get('edging')
+        if edging and any(edge for edges in sides.values() for edge in edges):
+            glue = 'PUR' if edging['adhesive'] == 'pur' else 'EVA'
+            mode = {'economy': 'Эконом', 'standard': 'Средний', 'premium': 'Премиум'}[edging['mode']]
+            notes.append(f'Кромление {mode} · клей {glue}')
         if laminated:
             notes[:0] = [GLUED_FINISHED_SIZES, 'Два слоя ЛДСП 18 мм · кромка на всю толщину детали']
         if review:

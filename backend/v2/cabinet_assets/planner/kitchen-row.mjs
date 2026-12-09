@@ -14,7 +14,9 @@ import {kitchenOpeningReport} from './project-checks.mjs';
 import {rowWalls} from './wardrobe-row.mjs';
 import {addRowTrim} from './kitchen-trims.mjs';
 import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_OAK_FRONT,KITCHEN_OAK_TEXTURE,kitchenFinishName,fetchKitchenFinishes,startKitchenPlanning} from './kitchen-planning.mjs';
-import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs';
+import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs';
+import {projectBackMount} from './panel-machining.mjs';
+import {edgingControls} from './edging.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 
 const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
@@ -73,19 +75,35 @@ export class KitchenRowUI{
   const upperTop=select(dimensions,'Верх шкафов',[
    ['open','Оставить открытый зазор'],['ceiling','Корпус до потолка'],['filler','Закрыть зазор фальшпанелью']
   ],initial.upperTop);
-  const section=node('canvas');section.width=420;section.height=174;section.setAttribute('role','img');dimensions.append(section);
+  const section=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  section.setAttribute('viewBox','0 0 640 274');section.setAttribute('role','img');
+  section.classList.add('kitchen-height-diagram');dimensions.append(section);
   function drawDimensions(){
-   const c=section.getContext('2d'),ground=154,ceiling=17,scale=(ground-ceiling)/height,e=lowerHeight.valueAsNumber+apron.valueAsNumber;
-   const lower=ground-lowerHeight.valueAsNumber*scale,upper=ground-e*scale,top=upperTop.value==='ceiling'?ceiling:upper-upperHeight.valueAsNumber*scale;
+   const ground=247,ceiling=33,scale=(ground-ceiling)/height;
    upperHeight.disabled=upperTop.value==='ceiling';
-   section.setAttribute('aria-label','Низ верхнего ряда '+e+' мм от пола. '+upperTop.selectedOptions[0].text);
-   c.clearRect(0,0,420,174);c.font='12px sans-serif';c.fillStyle='#455a4d';c.fillRect(12,ceiling,112,1);c.fillRect(12,ground,112,1);
-   c.fillStyle='#be9d77';c.fillRect(20,lower+4,100,ground-lower-10);
-   c.fillStyle='#315746';c.fillRect(18,lower,106,4);c.fillStyle='#be9d77';c.fillRect(20,top,70,upper-top);
-   if(upperTop.value==='filler'&&top>ceiling){c.fillStyle='#e2d4be';c.fillRect(20,ceiling,70,top-ceiling);}
-   c.fillStyle='#263f34';c.fillText('Потолок '+height+' мм',141,ceiling+6);c.fillText('Низ верхних шкафов '+e+' мм',141,upper+4);
-   c.fillText('Столешница '+lowerHeight.value+' мм',141,lower+4);
-   c.fillText('Чистовой пол',141,ground+4);
+   const worktop=lowerHeight.valueAsNumber,gap=apron.valueAsNumber,e=worktop+gap;
+   const upperBody=upperHeight.disabled?height-e:upperHeight.valueAsNumber;
+   if(![worktop,gap,upperBody].every(Number.isFinite)){
+    section.replaceChildren();section.setAttribute('aria-label','Введите высоты кухни');return;
+   }
+   const lower=ground-worktop*scale,upper=ground-e*scale,top=upper-upperBody*scale;
+   const mark=(y,text)=>`<path d="M296 ${y}h37" stroke="#718a79"/><circle cx="296" cy="${y}" r="2.6" fill="#466752"/><text x="346" y="${y+5}">${text}</text>`;
+   section.setAttribute('aria-label','Столешница '+worktop+' мм. Фартук '+gap+' мм. Низ верхних шкафов '+e+' мм. Потолок '+height+' мм.');
+   section.innerHTML=`<path d="M42 ${ceiling}H296M42 ${ground}H296" fill="none" stroke="#456552" stroke-width="2"/>
+    <path d="M70 ${ceiling}V${ground}" stroke="#c3cdbf" stroke-width="2"/>
+    <rect x="70" y="${lower+5}" width="198" height="${Math.max(0,ground-lower-11)}" fill="#ddc8a9" stroke="#826c50"/>
+    <path d="M166 ${lower+5}V${ground-6}" stroke="#927c61"/><rect x="66" y="${lower}" width="207" height="5" rx="1" fill="#376149"/>
+    <rect x="70" y="${top}" width="183" height="${Math.max(0,upper-top)}" fill="#d2bd9b" stroke="#826c50"/>
+    <path d="M161 ${top}V${upper}" stroke="#927c61"/>
+    ${upperTop.value==='filler'&&top>ceiling?`<rect x="70" y="${ceiling}" width="183" height="${top-ceiling}" fill="#f1e4ce" stroke="#b09b7d"/>`:''}
+    <path d="M283 ${upper}V${lower}M278 ${upper}h10M278 ${lower}h10" stroke="#497a5d" stroke-width="1.5"/>
+    <g fill="#203d2f" font-size="16" font-family="system-ui,sans-serif">
+     ${mark(ceiling,'Потолок · '+height+' мм')}
+     ${mark(upper,'Низ верхнего ряда · '+e+' мм')}
+     ${mark((upper+lower)/2,'Фартук · '+gap+' мм')}
+     ${mark(lower,'Верх столешницы · '+worktop+' мм')}
+     ${mark(ground,'Чистовой пол')}
+    </g>`;
   }
   dimensions.addEventListener('input',drawDimensions);upperTop.addEventListener('change',drawDimensions);
   const finish=node('div');finish.className='kitchen-project-finish';
@@ -116,27 +134,56 @@ export class KitchenRowUI{
   const body=(title,value,isLower)=>{
    const container=open(title),box=fieldset(container,'Задняя стенка и положение ручки');
    const back=select(box,isLower?'Задняя стенка нижнего ряда':'Задняя стенка верхнего ряда',backRows,value.back);
-   const handles=[...kitchenPulls.filter(([,p])=>['rail','surface','monblan',...(isLower?['gola']:[])].includes(kitchenHandleFamily(p)))];
-   const handle=select(box,isLower?'Ручка нижнего ряда':'Ручка верхнего ряда',[['none','Без ручки'],...handles.map(([sku])=>[sku,kitchenHandleLabel(sku)])],value.pull.article);
+   const inset=mm(box,'От заднего торца до начала паза, мм',value.backOffset??projectBackMount(value.back)?.offset??0,0,1195,.5);
+   const handles=kitchenPulls.filter(([,p])=>isLower||kitchenHandleCategory(p)!=='gola');
+   const handleCategory=select(box,'Категория ручки',Object.entries(kitchenHandleCategories).filter(([id])=>isLower||id!=='gola'),kitchenHandleCategory(handles.find(([sku])=>sku===value.pull.article)?.[1]));
+   const handle=select(box,isLower?'Ручка нижнего ряда':'Ручка верхнего ряда',[],null);
    const ref=node('figure');ref.className='kitchen-parameter-hardware';const photo=node('img'),caption=node('figcaption');photo.alt='';ref.append(photo,caption);box.append(ref);
    const edge=select(box,'Торец ручки',[['free','Свободная сторона фасада'],['top','Сверху'],['bottom','Снизу'],['left','Слева'],['right','Справа']],value.pull.edge);
    const from=select(box,'Вдоль выбранного торца',[['center','По центру'],['start','От начала'],['end','От конца']],value.pull.from);
    const offset=mm(box,'От края до первого отверстия, мм',value.pull.offset,0,2500,.5);
-   const inset=mm(box,'От торца до оси ручки, мм',value.pull.inset,0,2500,.5);
+   const handleInset=mm(box,'От торца до оси ручки, мм',value.pull.inset,0,2500,.5);
    const drawing=node('canvas');drawing.width=360;drawing.height=100;drawing.setAttribute('role','img');box.append(drawing);
+   function fillHandles(previous){
+    const category=handleCategory.value;
+    const choices=category==='none'?[['none','Без ручки']]:handles.filter(([,p])=>kitchenHandleCategory(p)===category).map(([sku])=>[sku,kitchenHandleLabel(sku)]);
+    handle.replaceChildren(...choices.map(([id,text])=>new Option(text,id)));
+    if(choices.some(([id])=>id===previous))handle.value=previous;
+    handle.disabled=category==='none';
+   }
+   function backInput(reset){
+    const mount=projectBackMount(back.value),grooved=mount?.kind==='groove';
+    inset.disabled=!grooved;inset.closest('label').hidden=!grooved;
+    inset.max=isLower&&back.value==='perimeter'?'75.5':'1195';
+    if(reset&&grooved)inset.value=mount.offset;
+   }
+   fillHandles(value.pull.article);backInput(false);
+   back.onchange=()=>backInput(true);
+   handleCategory.onchange=()=>{
+    fillHandles(handle.value);
+    if(handleCategory.value==='inset')edge.value=isLower?'top':'bottom';
+   };
    const draw=()=>{
     const article=handle.value,product=handles.find(([sku])=>sku===article)?.[1],mode=kitchenHandleFamily(product);
-    const art=Object.values(photos).find(p=>p.pictured_article===article),specific=article!=='none'&&mode!=='gola';
-    ref.hidden=!art;if(art){photo.src='/account/planner/door-photos/'+art.file;caption.textContent=kitchenHandleLabel(article,art)+(art.shared_image_articles?.length>1?' · фото серии':'');}
-    edge.disabled=from.disabled=!specific;offset.disabled=!specific||from.value==='center';inset.disabled=!specific||mode==='monblan';
+    const art=Object.values(photos).find(p=>p.pictured_article===article)??Object.values(photos).find(p=>p.shared_image_articles?.includes(article));
+    const specific=article!=='none'&&mode!=='gola',placed=specific&&mode!=='inset';
+    ref.hidden=!art;if(art){photo.src='/account/planner/door-photos/'+art.file;caption.textContent=kitchenHandleLabel(article,art)+((art.pictured_article!==article||art.shared_image_articles?.length>1)?' · фото серии':'');}
+    edge.disabled=!specific;from.disabled=!placed;offset.disabled=!placed||from.value==='center';handleInset.disabled=!placed||mode==='monblan';
+    edge.closest('label').hidden=!specific;
+    for(const input of [from,offset,handleInset])input.closest('label').hidden=!placed;
     const ctx=drawing.getContext('2d');ctx.clearRect(0,0,360,100);ctx.font='12px sans-serif';ctx.fillStyle='#52665a';ctx.fillText('Задняя стенка · вид сверху',16,15);
     ctx.fillRect(20,27,9,65);ctx.fillRect(102,27,9,65);
-    const position={overlay:24,quarter:28,sides:42,perimeter:52,module:37}[back.value];
+    const position=inset.disabled?{overlay:24,quarter:28,module:37}[back.value]:31+Math.min(46,(inset.valueAsNumber||0)*1.5);
     ctx.fillStyle='#a1896b';ctx.fillRect(back.value==='overlay'?20:26,position,back.value==='overlay'?91:79,4);
+    if(!inset.disabled)ctx.fillText(inset.value+' мм',24,98);
     ctx.fillStyle='#52665a';ctx.fillText('Фасад и ручка',178,15);
     ctx.fillStyle='#ded0b8';ctx.fillRect(184,25,120,67);
     ctx.fillStyle='#315746';
     if(mode==='gola')ctx.fillRect(184,23,120,4);
+    else if(mode==='inset'){
+     if(['left','right','free'].includes(edge.value))ctx.fillRect(edge.value==='left'?184:301,25,3,67);
+     else ctx.fillRect(184,edge.value==='top'?25:89,120,3);
+    }
     else if(specific){
      const vertical=['free','left','right'].includes(edge.value);
      const along=from.value==='center'?.5:from.value==='start'?.22:.78;
@@ -146,10 +193,11 @@ export class KitchenRowUI{
     drawing.setAttribute('aria-label',back.selectedOptions[0].text+' · '+handle.selectedOptions[0].text);
    };
    box.addEventListener('change',draw);container.addEventListener('toggle',draw);draw();
-   return ()=>({back:back.value,pull:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(inset.value)}});
+   return ()=>({back:back.value,backOffset:inset.disabled?null:inset.valueAsNumber,pull:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value)}});
   };
-  const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,pull:initial.lowerHandle},true);
-  const upper=body('Верхний ряд · корпус и ручка',{back:initial.upperBack,pull:initial.upperHandle},false);
+  const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},true);
+  const upper=body('Верхний ряд · корпус и ручка',{back:initial.upperBack,backOffset:initial.upperBackOffset,pull:initial.upperHandle},false);
+  const edging=edgingControls(construction,initial.edging);
   const cabinetOffsets=fieldset(open('Цоколь и отступы фасадов'),'Отступы от переднего края столешницы и фасада');
   const offsets=[
    ['profile','От столешницы до фасада с Gola, мм',200],['surface','От столешницы до фасада с ручкой, мм',200],
@@ -161,7 +209,7 @@ export class KitchenRowUI{
   form.onsubmit=async e=>{
    e.preventDefault();if(!form.reportValidity()||save.disabled)return;
    const low=lower(),high=upper(),values={...initial,
-    back:low.back,upperBack:high.back,lowerHandle:low.pull,upperHandle:high.pull,lowerHeight:lowerHeight.valueAsNumber,
+    back:low.back,upperBack:high.back,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),lowerHandle:low.pull,upperHandle:high.pull,lowerHeight:lowerHeight.valueAsNumber,
     apron:apron.valueAsNumber,upperHeight:upperHeight.valueAsNumber,upperTop:upperTop.value,
     ...Object.fromEntries(offsets.map(([k,i])=>[k,i.valueAsNumber]))};
    save.disabled=true;status.textContent='';

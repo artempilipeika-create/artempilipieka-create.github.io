@@ -19,6 +19,7 @@ import {hingeLoad} from './wardrobe-fronts.mjs';
 import {minimumDividerCamDepth} from './carcass-joints.mjs';
 import {surroundLayout,surroundParts,surroundPart} from './wardrobe-surround.mjs';
 import {blankItem,validateBlank,edgeMeters} from './blanks-model.mjs';
+import {carcassEdgingCode,checkEdging} from './edging.mjs';
 import {worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
 import {deskHutchSpec} from './desk-layout.mjs';
 
@@ -49,7 +50,8 @@ export function carcassSpec(input={}){
     ['thickness',10,40,'Толщина'],['shelves',0,10,'Количество полок'],['sections',1,4,'Количество секций'],
     ['elevation',0,5000,'Низ от пола'],['shelfSetback',0,100,'Отступ полки'],['shelfGap',0,10,'Зазор полки']])
     if(!Number.isInteger(s[key])||s[key]<min||s[key]>max)throw Error(label+': '+min+'–'+max+'.');
-  if(recipe.id==='sink')s.edgePolicy='all';
+  checkEdging(s.edging);
+  if(recipe.id==='sink'&&!s.edging)s.edgePolicy='all';
   if(![.4,.8,1,2,3].includes(s.edgeThickness)||!['front','all','none'].includes(s.edgePolicy))throw Error('Проверьте схему и толщину ПВХ.');
   if(typeof s.back!=='boolean')throw Error('Выберите вариант задней стенки.');
   if(s.gluedPanels!=null&&(!Array.isArray(s.gluedPanels)||s.gluedPanels.some(key=>!GLUE_PARTS.includes(key))||
@@ -126,11 +128,12 @@ export function buildCarcass(input={},options={}){
       }
       if(binding)binding={...binding,depth_offset_mm:z-parts.find(p=>p.item.item_id===binding.left_id).item.z};
     }
-    const sinkBoard=s.recipe==='sink'&&T>=10&&(!shelf||shelf.startsWith('board/'));
-    const requiredEdges=framed?'0000':axis==='front'||key==='plinth'||sinkBoard?'1111':key==='back'?'0000':null;
+    const sinkBoard=!s.edging&&s.recipe==='sink'&&T>=10&&(!shelf||shelf.startsWith('board/'));
+    const thin=T<10||shelf&&!shelf.startsWith('board/');
+    const requiredEdges=framed||thin?'0000':axis==='front'||key==='plinth'||sinkBoard?'1111':key==='back'&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B,thickness:T,
       ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
-      x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??code,blank_edge_thickness_mm:key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:axis==='front'?2:s.edgeThickness,
+      x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:axis==='front'?2:s.edgeThickness,
       ...(framed?{blank_front_frame:'Z1'}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
@@ -138,7 +141,7 @@ export function buildCarcass(input={},options={}){
     const error=validateBlank(item,null,mount);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
   };
-  const edge=(special='1000')=>s.edgePolicy==='all'?'1111':s.edgePolicy==='none'?'0000':special;
+  const edge=(special='1000')=>!s.edging&&s.edgePolicy==='all'?'1111':!s.edging&&s.edgePolicy==='none'?'0000':special;
   // Side panel edge order: front, rear, bottom, top.
   const sideEdges=edge('1'+(s.back&&!rear?'0':'1')+(s.bottom==='overlay'?'0':'1')+(s.top==='overlay'?'0':'1'));
   function addSide(key){

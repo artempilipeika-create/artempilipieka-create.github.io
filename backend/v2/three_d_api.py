@@ -9,7 +9,7 @@ from fastapi import APIRouter,Request,Response
 from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
-from .assistant_model import AssistantCarcass, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenPullPosition, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenPullPosition, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .security import identity,error
 from .domain_api import require,create_draft
@@ -140,6 +140,9 @@ class KitchenHandlePreset(KitchenPullPosition):
 
 class KitchenParameters(KitchenCabinetOffsets):
     back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
+    backOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
+    upperBackOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
+    edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHeight: int | None = Field(default=None,ge=600,le=1200,exclude_if=lambda v:v is None)
     apron: int | None = Field(default=None,ge=350,le=1000,exclude_if=lambda v:v is None)
     upperHeight: int | None = Field(default=None,ge=200,le=2000,exclude_if=lambda v:v is None)
@@ -156,6 +159,7 @@ class DrawerKitInstallation(StrictModel):
 
 class FurnitureItem(StrictModel):
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
+    edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     item_id: str=Field(min_length=1,max_length=80)
     module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
     template_id: str|None=Field(default=None,max_length=80)
@@ -200,6 +204,7 @@ class FurnitureItem(StrictModel):
     blank_edge_thickness_mm: float=Field(default=1,ge=0.4,le=3,allow_inf_nan=False)
     blank_axis: Literal['horizontal','side','back','front']|None=None
     blank_edge_code: str|None=Field(default=None,pattern=r'^[01]{4}$')
+    blank_edge_overrides: str|None=Field(default=None,pattern=r'^[01-]{4}$',exclude_if=lambda v:v is None)
     blank_machining: PanelCutList|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_pull: InsetEdgeGrip|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_binding: BlankBinding|None=None
@@ -325,11 +330,13 @@ class FurnitureItem(StrictModel):
                     ((cut.start or 0)!=(setting.start or 0) or (cut.end or 0)!=(setting.end or 0))):
                     raise ValueError('Положение паза подсветки должно совпадать с анкетой шкафа.')
         grip=self.blank_edge_pull
+        edging=self.edging or (group.spec.edging if group else None)
+        economy=edging is not None and edging.mode=='economy'
         required_edges=set()
-        if self.module_type=='blank' and group and sink_board(group.spec.recipe, self.blank_thickness_mm, self.blank_front_frame, self.blank_shelf):
+        if self.module_type=='blank' and group and not edging and sink_board(group.spec.recipe, self.blank_thickness_mm, self.blank_front_frame, self.blank_shelf):
             self.blank_edge_code='1111'
         if self.module_type=='blank' and self.blank_edge_code is not None:
-            if self.blank_axis=='horizontal' and self.blank_binding:
+            if not economy and self.blank_axis=='horizontal' and self.blank_binding:
                 holder = self.blank_shelf or self.blank_binding.mounting
                 if holder is None and not re.search(r':(bottom|top|rail-[^:]+)$',self.item_id):
                     holder='sekura-95388'
@@ -338,7 +345,7 @@ class FurnitureItem(StrictModel):
             if grip:
                 required_edges.add({'right':0,'left':1,'bottom':2,'top':3}[grip.edge])
             for op in self.blank_machining or ():
-                if op.kind in ('groove','rabbet'):
+                if op.kind=='rabbet' or op.kind=='groove' and (not economy or op.edge!='x0'):
                     required_edges.add({'x1':0,'x0':1,'y0':2,'y1':3}[op.edge])
             self.blank_edge_code=''.join('1' if i in required_edges else bit for i,bit in enumerate(self.blank_edge_code))
         drawer_face=banks[slot].faces[index] if banks and slot<len(banks) and banks[slot] and index<len(banks[slot].faces) else None
@@ -394,7 +401,7 @@ class FurnitureItem(StrictModel):
             if self.width*(2 if hdf else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
         if self.assistant_carcass and self.assistant_carcass.spec.backThickness and self.item_id==str(self.assistant_carcass.group_id)+':back':
-            expected_edges=''.join('1' if i in required_edges else '0' for i in range(4))
+            expected_edges='1111' if edging and edging.mode=='premium' else ''.join('1' if i in required_edges else '0' for i in range(4))
             if self.blank_axis!='back' or self.blank_edge_code!=expected_edges or self.blank_thickness_mm!=self.assistant_carcass.spec.backThickness:
                 raise ValueError('Проверьте толщину вкладной задней стенки и кромку вдоль выборки.')
         if self.assistant_carcass and self.item_id==str(self.assistant_carcass.group_id)+':plinth':
@@ -1024,7 +1031,7 @@ def normalized_project_scene(scene):
         group_id = group.get('group_id')
         spec = group.get('spec') or {}
         model = spec.get('kitchenModel')
-        if (item.get('module_type') == 'blank' and item.get('blank_edge_code') != '1111'
+        if (item.get('module_type') == 'blank' and item.get('blank_edge_code') != '1111' and not (item.get('edging') or spec.get('edging'))
                 and sink_board(spec.get('recipe'), item.get('blank_thickness_mm'), item.get('blank_front_frame'), item.get('blank_shelf'))):
             item = {**item, 'blank_edge_code': '1111'}
             updated_edges = True

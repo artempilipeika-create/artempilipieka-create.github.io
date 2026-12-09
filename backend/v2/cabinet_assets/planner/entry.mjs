@@ -34,11 +34,11 @@ import {applyChanges} from './mobility.mjs';
 import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';
 import {ProjectSafety} from './project-safety.mjs?v=20261209-compact-tools';
 import {SceneDimensions} from './dimensions.mjs';
-import {BlanksUI} from './blanks-ui.mjs?v=20261209-compact-tools';
+import {BlanksUI} from './blanks-ui.mjs?v=20261209-edging';
 import {CabinetControls} from './cabinet-controls.mjs';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261209-full-kitchen';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261209-edging';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs';
-import {AssistantUI} from './assistant-ui.mjs?v=20261209-compact-tools';
+import {AssistantUI} from './assistant-ui.mjs?v=20261209-edging';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs?v=20261209-compact-tools';
 
 class PlannerApplication {

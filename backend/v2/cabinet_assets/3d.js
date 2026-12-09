@@ -1646,11 +1646,18 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     drawingItems.set(item.item_id,{number:mod.number,name:mod.name,width:mod.width,
       part:item.module_type==='blank'?++mod.count:null,item:item.item_id});
   }
+  const projectItems=new Map(state.items.map(it=>[it.item_id,it]));
   for(const [index,row] of payload.items.entries()){
     const source=drawingItems.get(bazisItems[index]?.item_id||row.blank_item_id||
       row.host_blank_id||row.joined_panel_id||row.shelf_blank_id);
     if(source)row.assembly_module={...source,part:row.blank_item_id?source.part:null};
+    const item=projectItems.get(source?.item);
+    const edging=item?.edging??item?.assistant_carcass?.spec?.edging;
+    if(edging&&(row.construction||row.blank?.edge_code?.includes('1')||row.wardrobe_trim))
+      row.edging={...edging};
   }
+  payload.hierarchical_positions=true;
+  if(payload.items.some(row=>row.edging))payload.minimum_importer='9.9.62';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

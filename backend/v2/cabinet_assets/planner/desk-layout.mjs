@@ -63,7 +63,7 @@ export function deskHutchSpec(s){
    throw Error('Размеры надстройки: ширина 300–800, высота 200–400 мм, глубина 280–'+Math.min(450,s.depth-140)+' мм.');
  }
  return {recipe:'shelves',width:h.width,height:h.height,depth:h.depth,thickness:18,shelves:0,sections:1,sectionShelves:[0],
-  back:true,backThickness:18,joints:{top:'cam_dowel',bottom:'cam_dowel'},
+  back:true,backThickness:18,...(s.edging?{edging:{...s.edging}}:{}),joints:{top:'cam_dowel',bottom:'cam_dowel'},
   drawerBanks:[{kind:'external',faces:[{height:h.height-18-3,...(h.handle?{handle:h.handle}:{})}]}]};
 }
 
@@ -96,7 +96,7 @@ export function deskSpec(fields){
  if(!Number.isInteger(deskOverhang)||deskOverhang<0||deskOverhang>maxDeskOverhang)
   throw Error('Выступ столешницы задаётся в целых мм от 0 до '+maxDeskOverhang+'.');
  const center=desk==='center',sections=center||desk==='both'?3:desk==='straight'?1:2,sectionShelves=Array(sections).fill(0);
- const f={width,height,depth,thickness,desk,gluedPanels:fields.gluedPanels,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
+ const f={width,height,depth,thickness,desk,gluedPanels:fields.gluedPanels,edging:fields.edging,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
   clearLayout:true,drawerFixing:'confirmat',joints:{top:'cam_dowel',bottom:'none'}};
  if(sections>1){
   const heights=deskFrontHeights(fields);

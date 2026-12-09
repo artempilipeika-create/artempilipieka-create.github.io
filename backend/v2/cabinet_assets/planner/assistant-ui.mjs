@@ -3,6 +3,7 @@ import {lightKitControls,updateLightQuote} from './wardrobe-light-kit-ui.mjs';
 import {lightControls,pickLightPart} from './wardrobe-lighting-ui.mjs';
 import {backTrim,defaultBackMount,rearClearance} from './panel-machining.mjs';
 import {backMountControls,machiningControls,pickMachiningPart} from './panel-machining-ui.mjs';
+import {edgingControls} from './edging.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {hasSurround,surroundFace,surroundLayout} from './wardrobe-surround.mjs';
@@ -503,7 +504,8 @@ export class AssistantUI{
    });
    if(this.fields.backMount){
     backMountControls(this);
-    this.form.append(el('small','Задний торец каждой детали с выборкой оклеивается ПВХ.'));
+    this.form.append(el('small',this.fields.edging?.mode==='economy'&&this.fields.backMount.kind==='groove'?
+     'В режиме «Эконом» задний торец у паза оклеивается по назначению детали.':'Задний торец каждой детали с выборкой оклеивается ПВХ.'));
    }
    else this.form.append(el('p',this.fields.backThickness?'Вкладная стенка между стойками, дном и крышей. Чашки открываются сзади. На обеих боковинах эксцентрики стоят равномерно с шагом до 400 мм. На дне и крыше по 1 паре при длине детали до 800 мм и по 2 при большей длине.':this.fields.back?'Накладная ЛХДФ добавляет 3 мм к глубине.':'Задняя стенка отсутствует.'));
    if(this.fields.backThickness)this.form.append(jointPhotos('cam_dowel'));
@@ -573,6 +575,8 @@ export class AssistantUI{
     this.materialPicker('metal','Днища и задние стенки шуфляд',16);
    this.form.append(el('p','Материалы из вашего каталога. Толщина должна совпадать с деталями. Ручные назначения отдельных деталей сохранятся, если здесь не выбирать другой материал.'));
   }
+  if(this.step===0&&(this.isDesk||this.isDresser||this.view==='body'))
+   edgingControls(this.form,this.fields.edging,value=>{this.fields.edging=value;this.changed();});
   if(this.step<=2&&this.layoutUndo.length){
    const undo=button('Отменить изменение',()=>this.undoLayout());undo.className='cell-undo';this.form.append(undo);
   }

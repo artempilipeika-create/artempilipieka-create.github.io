@@ -68,7 +68,10 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if(!(trimFace?precise(b.width):Number.isInteger(b.width*(fittedWidth||b.axis==='front'||key==='corner-strip-edge-face'&&b.axis==='side'||b.axis==='side'&&input.blank_machining?.some(op=>op.kind==='rabbet')?2:1)))||b.width<minWidth||b.width>(b.axis==='back'?3000:1200))return 'Ширина заготовки: от '+minWidth+' до '+(b.axis==='back'?3000:1200)+' мм.';
   if(input.assistant_carcass&&input.item_id===input.assistant_carcass.group_id+':plinth'&&b.code!=='1111')
     return 'У цоколя шкафа ПВХ обязателен по четырём торцам.';
-  if(input.assistant_carcass?.spec?.backThickness&&input.item_id===input.assistant_carcass.group_id+':back'&&(b.axis!=='back'||b.code!==blankEdgeCode(input,'0000')||b.thickness!==input.assistant_carcass.spec.backThickness))return 'Проверьте толщину вкладной задней стенки и кромку вдоль выборки.';
+  if(input.assistant_carcass?.spec?.backThickness&&input.item_id===input.assistant_carcass.group_id+':back'){
+    const all=(input.edging??input.assistant_carcass.spec.edging)?.mode==='premium';
+    if(b.axis!=='back'||b.code!==blankEdgeCode(input,all?'1111':'0000')||b.thickness!==input.assistant_carcass.spec.backThickness)return 'Проверьте толщину вкладной задней стенки и кромку вдоль выборки.';
+  }
   if(input.blank_edge_pull){
     const h=input.blank_edge_pull;
     if(b.axis!=='front'||!isEdgePull(h))return 'Проверьте врезную ручку фасада.';
@@ -109,6 +112,7 @@ export function blankItem(input={}){
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
     ...(input.blank_edge_pull?{blank_edge_pull:{...input.blank_edge_pull}}:{}),
     ...(input.blank_shelf?{blank_shelf:input.blank_shelf}:{}),
+    ...(input.edging?{edging:{...input.edging}}:{}),
     ...(input.blank_lamination?{blank_lamination:input.blank_lamination}:{}),
     ...(input.blank_hook?{blank_hook:{...input.blank_hook}}:{}),
     ...(input.blank_binding?{blank_binding:structuredClone(input.blank_binding)}:{}),

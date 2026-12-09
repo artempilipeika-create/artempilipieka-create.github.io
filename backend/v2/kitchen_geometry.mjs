@@ -134,6 +134,18 @@ function moduleGeometry(it,lookup,drawings) {
     }else if(!Array.isArray(p.source_edges) && p.thickness>4 && !p.optical_material){
       panel.edgeReview=true;
     }
+    if(p.edge_plan){
+      const {length_axis,width_axis}=p.orientation,{sides,replace,thickness}=p.edge_plan;
+      const edges=replace?[]:panel.edges.slice();
+      for(const [axis,sign] of sides){
+        if(axis!==length_axis&&axis!==width_axis)continue;
+        const span=axis===width_axis?'length':'width',side=sign==='+'?1:0;
+        if(!edges.some(edge=>edge.span===span&&edge.side===side))
+          edges.push({span,side,thick:thickness,clip:true});
+      }
+      panel.edges=edges;
+      if(replace)panel.edgeReview=false;
+    }
     return panel;
   });
   return {panels,guideDepth:globalThis.MF_KITCHEN_FILLINGS.drawerDepth(it)};

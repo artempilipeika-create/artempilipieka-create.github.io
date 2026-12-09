@@ -20,6 +20,11 @@ def niche_address(slot):
     return 3, (slot - 66) % 11, slot >= 77
 
 
+class EdgingSettings(StrictModel):
+    mode: Literal['economy', 'standard', 'premium']
+    adhesive: Literal['eva', 'pur']
+
+
 class CarcassSpec(StrictModel):
     recipe: Literal['shelves', 'divided', 'wall', 'base', 'sink', 'cap']
     width: int = Field(ge=200, le=2400, strict=True)
@@ -34,6 +39,7 @@ class CarcassSpec(StrictModel):
     shelfGap: int = Field(ge=0, le=10, strict=True)
     edgeThickness: Literal[0.4, 0.8, 1, 2, 3]
     edgePolicy: Literal['front', 'all', 'none']
+    edging: EdgingSettings | None = Field(default=None, exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def construction(self):
@@ -705,7 +711,7 @@ class CarcassDesign(CarcassSpec):
     kitchenStandard: Literal[2,3,4,5,6] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
-    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body']] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
+    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging']] | None = Field(default=None,max_length=9,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler'] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)

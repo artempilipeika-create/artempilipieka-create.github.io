@@ -22,7 +22,8 @@ export function fillingFamily(it){
  return null;
 }
 export function fillingCabinet(it){
- return {recipe:'base',top:'rails',bottom:'overlay',width:it.width,height:it.height-(it.legHeightMm??it.base_height??100),
+ const upper=it.module_type==='wall_cabinet',floor=upper?0:it.legHeightMm??it.base_height??100;
+ return {recipe:upper?'wall':'base',top:upper?'inset':'rails',bottom:upper?'inset':'overlay',width:it.width,height:it.height-floor,
   depth:it.depth,thickness:18,back:true,backMount:(it.kitchenFilling?.backMount??it.kitchenBackMount)};
 }
 function resize(part){
@@ -48,7 +49,8 @@ export function fittedParts(it,parts,partsAt){
  const s=fillingCabinet(it),b=s.backMount;
  if(!b||!parts)return parts;
  const bottom=parts.find(p=>p.key==='bottom');
- const bodyX=bottom?.position.x??0;s.width=bottom?.size.x??s.width;
+ const bodyX=bottom?.position.x??0;
+ if(s.recipe==='base')s.width=bottom?.size.x??s.width;
  checkBackMount(s);
  const base=it.height-s.height,trim=backTrim(b),depth=drawerDepth(it);
  let drawerParts;
@@ -61,9 +63,12 @@ export function fittedParts(it,parts,partsAt){
   let key=source.key;
   if(source.role==='back'&&source.orientation.thickness_axis==='z')key='back';
   else if(key==='side-L'||key==='side-P')key=key==='side-L'?'left':'right';
+  else if(source.role==='body'&&source.orientation.thickness_axis==='x'&&/боков/i.test(source.name))key=source.position.x<0?'left':'right';
+  else if(s.recipe==='wall'&&source.role==='body'&&source.orientation.thickness_axis==='y'&&/^крыша$/i.test(source.name))key='top';
+  else if(s.recipe==='wall'&&source.role==='body'&&source.orientation.thickness_axis==='y'&&/^дно$/i.test(source.name))key='bottom';
   else if(source.role==='body'&&source.size.z===80&&source.position.z<0&&source.size.y===18)key='rail-rear';
   const shelf=source.role==='shelf';
-  if(!shelf&&!['left','right','bottom','back','rail-rear'].includes(key))return source;
+  if(!shelf&&!['left','right','top','bottom','back','rail-rear'].includes(key))return source;
   const p={...source,size:{...source.size},position:{...source.position}};
   if(key==='back'){
    const h=backPanel(s);

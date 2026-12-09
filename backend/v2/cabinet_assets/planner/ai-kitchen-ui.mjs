@@ -41,7 +41,8 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-full-kitchen';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-edging';
+import {edgingControls} from './edging.mjs';
 
 export class AIKitchenUI{
  constructor(app){
@@ -267,6 +268,7 @@ export class AIKitchenUI{
    if(hasDoors&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&!['tall-appliance','tall-cargo'].includes(f.id)?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;});
   }
   if(this.tab==='body'){
+   edgingControls(this.form,f.edging,value=>{f.edging=value;this.draw();});
    if(f.id==='tall-cargo')grid.append(el('p','Нижняя направляющая крепится к дну. Верхняя крепится к крыше или к единственной верхней полке.'));
    else if(machine)grid.append(el('p',f.id==='base-dishwasher'?'Мебельные детали — наружный фасад и цоколь ряда. Внутренние корзины принадлежат машине.':'Под технику предусмотрен открытый канал сзади. Полки под приборами отступают от задней плоскости корпуса на 50 мм.'));
    else if(sink||corner&&f.workshop.sink)grid.append(el('p','За мойкой оставлен открытый проём для подвода воды и слива.'));

@@ -143,7 +143,7 @@ export function applyKitchenParameters(adapter,parameters,existing){
    }else{
     const spec=structuredClone(meta.spec);
     if(p.back!=='module'&&spec.back){
-     const b=projectBackMount(p.back);
+     const b=projectBackMount(p.back,p.backOffset);
      if(b)spec.backMount=b;else delete spec.backMount;
     }
     fitKitchenDatums(spec,carrier?.countertopDepthMm??spec.kitchenWorktop?.depth??600,p,null);
@@ -160,7 +160,7 @@ export function applyKitchenParameters(adapter,parameters,existing){
   }
   const next=planned?projectStockKitchen(source,p,adapter.room):sourceOffsets(source,p);
   if(p.back!=='module'&&(next.kitchenFilling||sourceHasBack(next))){
-   const b=projectBackMount(p.back);
+   const b=projectBackMount(p.back,p.backOffset);
    if(next.kitchenFilling){
     next.kitchenFilling={...next.kitchenFilling};
     if(b)next.kitchenFilling.backMount=b;else delete next.kitchenFilling.backMount;
@@ -253,7 +253,7 @@ export function standardFields(adapter,id){
   const parameters=adapter.state.kitchenParameters??KITCHEN_PARAMETERS;
   f.height=datum-kitchenFoot(f.feet).height;f.handle='118124';
   f.autoPlinth=true;f.offsets={profile:parameters.profile,surface:parameters.surface,plinth:parameters.plinth};
-  if(!['module','overlay'].includes(parameters.back))f.backMount=projectBackMount(parameters.back);
+  if(!['module','overlay'].includes(parameters.back))f.backMount=projectBackMount(parameters.back,parameters.backOffset);
  }
  else if(!isTall(id))f.elevation=datum+38+600;
  if(isTall(id))f.handle='none';

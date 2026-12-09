@@ -64,8 +64,11 @@ export function defaultBackMount(option){
  if(['left','right','both'].includes(option))return {kind:'rabbet',layout:option,width:4,depth:8};
  return option==='groove'?{kind:'groove',width:4,depth:5,offset:18}:{kind:'rabbet',width:4,depth:8};
 }
-export function projectBackMount(method){
- return !method||['module','overlay'].includes(method)?null:defaultBackMount(method==='quarter'?'both':method);
+export function projectBackMount(method,offset){
+ if(!method||['module','overlay'].includes(method))return null;
+ const mount=defaultBackMount(method==='quarter'?'both':method);
+ if(mount.kind==='groove'&&offset!=null)mount.offset=offset;
+ return mount;
 }
 export function backMountLabel(b){
  if(b.layout==='sides')return 'ХДФ в пазах боковин · под гвозди';
