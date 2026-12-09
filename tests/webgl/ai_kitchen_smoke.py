@@ -181,7 +181,8 @@ def scenario(page, projects, pid):
     scene=save()
     installed_handle('scene',cabinet('base-swing')+':door-left','89080',0)
     open_card('wall-vitrine');tab('handles');expect(form.get_by_text('Витрина Z1 открывается за алюминиевую рамку.')).to_be_visible()
-    tab('light');expect(form.locator('[role=status]')).to_contain_text('711 мм')
+    # The 2700 mm room leaves 1240 mm above the default 860 + 600 mm datum.
+    tab('light');expect(form.locator('[role=status]')).to_contain_text('1231 мм')
     tab('inside');form.locator('[name=shelf-0]').select_option('board');fixing(0,'confirmat').click()
     form.locator('[name=shelf-1]').select_option('8');scene=save()
     open_card('base-vitrine');tab('inside');form.locator('[name=shelf-0]').select_option('board');save()
@@ -217,7 +218,7 @@ def scenario(page, projects, pid):
     with page.expect_download() as event:click_bazis_export(page)
     export=json.loads(Path(event.value.path()).read_text());rows=export['items']
     if os.environ.get('MF_AI_KITCHEN_EXPORT'):Path(os.environ['MF_AI_KITCHEN_EXPORT']).write_text(json.dumps(export,ensure_ascii=False))
-    assert sum(bool(r.get('wardrobe_lira')) and r.get('span_mm')==711 for r in rows)==2
+    assert sum(bool(r.get('wardrobe_lira')) and r.get('span_mm')==1231 for r in rows)==2
     assert sum(bool(r.get('wardrobe_z1_front')) for r in rows)==4
     assert any(r.get('article')=='71B3550' and r.get('wardrobe_blum_part')=='hinge' for r in rows)
     assert any(r.get('wardrobe_catalogue_pull') and r['article']=='89080' and r['handle_roll_deg']==0 and r['host_blank_id']==cabinet('base-swing')+':door-left' for r in rows)
