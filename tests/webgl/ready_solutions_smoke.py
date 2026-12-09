@@ -31,7 +31,10 @@ def verify_gallery(page, projects, initial_id):
             return images.every(image=>image.naturalWidth>=768);
         }""")
         gallery.locator(f'[data-solution="{key}"]').click()
-        expect(gallery).to_be_hidden()
+        try:
+            expect(gallery).to_be_hidden(timeout=20_000)
+        except AssertionError as error:
+            raise AssertionError(f"{key}: {gallery.get_by_role('status').text_content()}") from error
         info = page.evaluate("""async () => {
             const app=MF_PLANNER, state=app.adapter.state;
             const {fixturePlans}=await import('/account/planner/worktop-fixtures.mjs');
@@ -47,6 +50,10 @@ def verify_gallery(page, projects, initial_id):
 
     for key in ('straight-electric', 'straight-gas', 'corner-electric', 'corner-gas'):
         info, scene = open_recipe('Кухни', key)
+        assert scene.kitchenParameters.lowerHeight == 860
+        assert {str(p.assistant_carcass.spec.kitchenMaterials.front) for p in scene.items if p.assistant_carcass} == {
+            '5415b381-3866-5111-8855-e69a584d1da2'
+        }
         corner, gas = key.startswith('corner'), key.endswith('gas')
         assert {angle for angle, _ in info['runs']} == ({0, 270} if corner else {0})
         assert sum(count for _, count in info['runs']) == int(corner)

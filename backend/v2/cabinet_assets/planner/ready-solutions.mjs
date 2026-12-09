@@ -2,6 +2,7 @@ import {StateAdapter} from './state-adapter.mjs';
 import {buildKitchen,readyKitchens} from './ready-kitchens.mjs?v=20261209-compact-tools';
 import {applyAssistantPlan,prepareAssistantPlan} from './assistant-model.mjs';
 import {presetSettings} from './room-state.mjs';
+import {startKitchenPlanning} from './kitchen-planning.mjs';
 import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {planReadyLayout,readyWardrobes} from './wardrobe-ready-layouts.mjs';
@@ -39,7 +40,7 @@ export function buildReadySolution(adapter,category,id){
  let selectedId=null;
  const draft=new StateAdapter({...adapter.bridge,supportsElevation:true,state:()=>scene,projectId:()=>null,
   selected:()=>scene.items.find(item=>item.item_id===selectedId),select:id=>{selectedId=id;},refresh(){}});
- if(kitchen)buildKitchen(draft,solution);
+ if(kitchen){startKitchenPlanning(draft);buildKitchen(draft,solution);}
  else buildWardrobe(draft,solution);
  scene.selected_item_id=selectedId;
  return {name:solution.name,scene,selectedId};

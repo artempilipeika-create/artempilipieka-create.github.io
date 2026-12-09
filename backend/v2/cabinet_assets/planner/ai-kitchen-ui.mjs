@@ -67,7 +67,7 @@ export class AIKitchenUI{
   this.hingeDetails=el('details');this.hingeSummary=el('summary');this.choices=el('div');this.choices.className='ai-hinge-grid';this.hingeDetails.append(this.hingeSummary,this.choices);
   content.append(this.form,aside);const foot=el('footer');this.status=el('p');this.status.setAttribute('role','status');this.saveButton=button('',()=>this.save());this.saveButton.className='primary';
   foot.append(this.status,this.saveButton);this.dialog.append(head,this.tabs,content,foot);document.body.append(this.dialog);
-  this.dialog.addEventListener('close',()=>this.preview.release());
+  this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.preview.release();});
   const linked=new URLSearchParams(location.search).get('catalog')==='ai';
   const openLinkedCatalogue=()=>{if(linked)app.workspace?.panel('left',true);};
   this.unsubscribe=app.bridge.subscribe(reason=>{
