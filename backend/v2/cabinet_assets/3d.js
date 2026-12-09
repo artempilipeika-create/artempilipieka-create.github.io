@@ -1348,9 +1348,13 @@ function exportSafeName(value,max=48){
   return s.slice(0,max);
 }
 /* native-order:export */
-function exportMaterialDescriptor(id){
+function productionMaterialForBazis(id){
   const m=materials.get(String(id));
-  return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.bazis_material_name||m.name||null,
+  return m?.bazis_material_name?{...m,name:m.bazis_material_name}:m;
+}
+function exportMaterialDescriptor(id){
+  const m=productionMaterialForBazis(id);
+  return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.name||null,
     article:m.article||null,thickness:m.thickness||null}:null;
 }
 async function exportBazisProjectReady(){
@@ -1483,7 +1487,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
           gola_variant:p.tall?.execution==='gola'?{execution:'gola',kind:'tall',profiles:globalThis.MF_FURNITURE_CORE.tallGolaProfiles(it)}:p.cargo?.execution==='gola'?{execution:'gola',kind:'cargo',profiles:globalThis.MF_CARGO.profiles(it)}:p.gola?.execution==='gola'?{execution:'gola',kind:p.gola.kind,source_warnings:p.gola.warnings,profiles:globalThis.MF_GOLA.profiles(it)}:null,
           wall_special:p.wall_special?{family:p.wall_special.family,opening:p.wall_special.opening,execution:p.wall_special.execution,light_system:p.wall_special.light_system,lighting:p.wall_special.lighting,native_dependency:p.wall_special.native_dependency}:null,
           native_adjustment:p.modern?globalThis.MF_MODERN_CABINETS.adjustment(it):p.wall_special?globalThis.MF_WALL_SPECIAL.adjustment(it):p.open_tall?globalThis.MF_OPEN_TALL.adjustment(it):p.cargo?globalThis.MF_CARGO.adjustment(it):p.gola?globalThis.MF_GOLA.adjustment(it):p.upper?globalThis.MF_UPPERS.adjustment(it):p.metal_drawers?globalThis.MF_DRAWERS.adjustment(it):p.vitrine?globalThis.MF_VITRINE.adjustment(it):globalThis.MF_FURNITURE_CORE.tallShelfAdjustment(it,p),facade:p.facade||null,
-          parts:globalThis.MF_FURNITURE_CORE.productionParts(it,src,id=>materials.get(String(id))),
+          parts:globalThis.MF_FURNITURE_CORE.productionParts(it,src,productionMaterialForBazis),
           back_variant_id:it.back_variant_id||null,part_materials:it.part_materials||{},
           carcass:p.carcass||null,
           back:p.back,

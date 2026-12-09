@@ -59,11 +59,15 @@ test('Existing picker can replace all three defaults and retains the result thro
 });
 
 test('Real BAZIS exporter includes the defaults as actual articles for the cabinet and automatic plinth',async()=>{
- let blob;state.items=[draft('bazis.3079d0656398')];state.plinths=[{id:'auto',automatic:true,members:[],shape:'straight',excluded_members:[]}];
+ const drawers=globalThis.MF_DRAWERS.variants.find(v=>v.layout==='three');
+ let blob;state.items=[draft('bazis.3079d0656398'),{...draft(drawers.id),x:850}];state.plinths=[{id:'auto',automatic:true,members:[],shape:'straight',excluded_members:[]}];
  const c=vm.createContext({MF_MODERN_CABINETS:globalThis.MF_MODERN_CABINETS,MF_WALL_SPECIAL:globalThis.MF_WALL_SPECIAL,...globals,state,templateFor:it=>adapter.template(it),materials,Blob,Date,JSON,Math,FACADE_GAP_MM:1.5,$:()=>({value:'Defaults QA'}),status:()=>{},setTimeout:()=>{},alert:m=>assert.fail(m),confirm:()=>true,URL:{createObjectURL:b=>{blob=b;return 'blob:test'},revokeObjectURL(){}},document:{createElement:()=>({style:{},click(){},remove(){}}),body:{append(){}}}});
  vm.runInContext(source.slice(source.indexOf('const UPPER_SOURCE_REFRESH='),source.indexOf('function normalizeItem(')),c);
  vm.runInContext(source.slice(source.indexOf('function exportSafeName('),source.indexOf('async function toOrder(')),c);c.exportBazisProject();
  const payload=JSON.parse(await blob.text());assert.equal(payload.items[0].material_assignments.body.article,'605 PO');assert.equal(payload.items[0].material_assignments.front.article,'365 SWN');
  assert.equal(payload.items[0].material_assignments.front.name,'ЛДСП BYSPAN 18мм  Дуб Каньон 365 SWN');
- const plinths=payload.items.slice(1);assert.ok(plinths.length);for(const p of plinths)assert.equal(p.material_assignments.body.article,'890 PO');
+ const faces=payload.items[1].construction.parts.filter(p=>p.role==='front');
+ assert.equal(faces.length,3);
+ for(const p of faces)assert.equal(p.material.name,payload.items[1].material_assignments.front.name);
+ const plinths=payload.items.slice(2);assert.ok(plinths.length);for(const p of plinths)assert.equal(p.material_assignments.body.article,'890 PO');
 });
