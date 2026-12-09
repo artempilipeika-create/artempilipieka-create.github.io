@@ -21,7 +21,7 @@ def test_no_worktop_on_upper_or_tall_cabinet():
         values=item(worktop_thickness=38);values['module_type']=kind
         with pytest.raises(ValidationError):FurnitureItem(**values)
 
-@pytest.mark.parametrize('leg,stock',[(80,4100),(100,3050),(150,4200)])
+@pytest.mark.parametrize('leg,stock',[(60,4100),(80,4100),(100,3050),(120,3050),(135,4100),(150,4200),(300,4100)])
 def test_kitchen_parameters_roundtrip_without_body_stretch(leg,stock):
     from uuid import uuid4
     data=item(body_height=720,base_height=leg,worktop_thickness=38,legHeightMm=leg,rearServiceGapMm=50,
@@ -31,6 +31,6 @@ def test_kitchen_parameters_roundtrip_without_body_stretch(leg,stock):
     assert FurnitureItem.model_validate_json(cabinet.model_dump_json())==cabinet
     assert cabinet.body_height==720 and cabinet.height==720+leg
 
-@pytest.mark.parametrize('extra',[{'legHeightMm':120},{'legHeightMm':150,'base_height':100},{'rearServiceGapMm':49},{'rearServiceGapMm':60},{'rearServiceGapMm':81},{'countertopStockLengthMm':1800},{'countertopThicknessMm':40,'worktop_thickness':38}])
+@pytest.mark.parametrize('extra',[{'legHeightMm':59},{'legHeightMm':301},{'legHeightMm':135.5},{'legHeightMm':150,'base_height':100},{'rearServiceGapMm':49},{'rearServiceGapMm':60},{'rearServiceGapMm':81},{'countertopStockLengthMm':1800},{'countertopThicknessMm':40,'worktop_thickness':38}])
 def test_reject_invalid_kitchen_dimensions_or_disagreeing_legacy_aliases(extra):
     with pytest.raises(ValidationError):FurnitureItem(**item(**extra))
