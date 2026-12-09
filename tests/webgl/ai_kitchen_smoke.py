@@ -712,7 +712,8 @@ def corner_joint(page, projects, pid):
     visible_back('rabbet')
     with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-    assert payload['minimum_importer']=='9.9.55'
+    assert payload['minimum_importer']=='9.9.62' and payload['hierarchical_positions']
+    assert any(p.get('edging')=={'mode':'standard','adhesive':'eva'} for p in payload['items'])
     trims={p['blank_item_id'].split(':')[-1]:p for p in payload['items'] if p.get('blank_item_id','').startswith(ids['corner']+':corner-strip-edge-')}
     assert set(trims)=={'corner-strip-edge-face','corner-strip-edge-body','corner-strip-edge-end'}
     assert all(p['blank']['axis']=='side' and p['blank']['width']==p['target']['depth']==50 and p['blank']['edge_code']=='1111' for p in trims.values())
