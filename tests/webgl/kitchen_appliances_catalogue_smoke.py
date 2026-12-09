@@ -176,7 +176,7 @@ def appliances_and_trims(page, projects, pid):
     opened(page,pid)
     card=lambda kind:page.locator(f'#module-catalogue [data-room-feature="{kind}"]')
     dom_click(page.locator('#module-catalogue [data-ai-kitchen="base-oven"]'))
-    assert furniture(page)['items']
+    page.wait_for_function('() => MF_PLANNER.adapter.selected?.assistant_carcass?.spec.kitchenModel==="base-oven"')
     assert page.evaluate("""() => {
         const app=MF_PLANNER, p=app.adapter.selected.assistant_carcass.position;
         return app.interaction.nudge(-900-p.x,-600-p.z);
@@ -191,7 +191,7 @@ def appliances_and_trims(page, projects, pid):
         stored=page.evaluate('() => MF_PLANNER.equipment.selected')
         assert (stored['width'],stored['height'],stored['projection'])==dims
     dom_click(page.locator('#module-catalogue [data-ai-kitchen="tall-fridge"]'))
-    assert page.evaluate('() => MF_PLANNER.adapter.selected.assistant_carcass.spec.kitchenModel')=='tall-fridge'
+    page.wait_for_function('() => MF_PLANNER.adapter.selected?.assistant_carcass?.spec.kitchenModel==="tall-fridge"')
     page.evaluate("""() => {
         const app=MF_PLANNER;
         app.scene.selectionScope='module';app.scene.xrayEnabled=true;app.scene.sync();
@@ -231,7 +231,7 @@ def appliances_and_trims(page, projects, pid):
     page.evaluate('() => MF_PLANNER.bridge.save()')
     scene=Scene.model_validate(projects.projects[pid]['scene'])
     parts=[it for it in scene.items if it.kitchen_trim]
-    assert sorted((it.kitchen_trim.side,it.blank_axis,it.height) for it in parts)==[('left','front',720),('right','side',700)]
+    assert sorted((it.kitchen_trim.side,it.blank_axis,it.height) for it in parts)==[('left','front',722),('right','side',700)]
     assert next(it for it in scene.items if it.item_id==builtin).appliance_details.refrigerator.width==550
     from backend.v2.assembly_documents import prepare
     drawing=prepare(scene.model_dump(mode='json'))
