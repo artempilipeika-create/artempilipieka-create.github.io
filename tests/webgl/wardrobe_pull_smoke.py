@@ -6,6 +6,7 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 from wardrobe_niche_smoke import exercise
+from tests.webgl.navigation import click_bazis_export
 from wardrobe_surround_smoke import button, field, finish, panels, reopen
 
 
@@ -72,7 +73,7 @@ def pulls(page, projects, project_id):
     assert edited_group == group
     assert spec['front']['handles']['door-right']['article'] == '52188'
     with page.expect_download() as event:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     payload = json.loads(Path(event.value.path()).read_text())
     assert payload['minimum_importer'] == '9.9.51'
     rows = [row for row in payload['items'] if row.get('wardrobe_catalogue_pull')]

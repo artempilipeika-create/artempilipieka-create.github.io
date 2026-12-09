@@ -1,23 +1,23 @@
-import {kitchenBodyRearGap} from './ai-kitchen.mjs';
+import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261209-compact-tools';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull} from './kitchen-handles.mjs';
 import {KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
-import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,isBase,isVitrine} from './ai-kitchen.mjs';
+import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,isBase,isVitrine} from './ai-kitchen.mjs?v=20261209-compact-tools';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,saveKitchen,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,saveKitchen,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261209-compact-tools';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
 import {defaultFixture} from './worktop-fixtures.mjs';
 import {fillingCards} from './kitchen-filling-geometry.mjs';
-import {KitchenFillingUI} from './kitchen-filling-ui.mjs';
+import {KitchenFillingUI} from './kitchen-filling-ui.mjs?v=20261209-compact-tools';
 import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs';
@@ -37,9 +37,9 @@ const modelFor=id=>kitchenModels.find(m=>m.id===id);
 
 import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
-import {visibleKitchenModels} from './ai-kitchen.mjs';
+import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261209-compact-tools';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-inline-cards';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-compact-tools';
 
 export class AIKitchenUI{
  constructor(app){
@@ -78,7 +78,7 @@ export class AIKitchenUI{
   openLinkedCatalogue();
  }
  cards(root){
-  const group=el('div');group.className='mf3d-module-group';group.dataset.category='ai';group.append(el('h3','Кухонные модули ИИ'));
+  const group=el('div');group.className='mf3d-module-group';group.dataset.category='ai';group.append(el('h3','Кухонные модули по размерам'));
   if(this.app.bridge.assistantAccess?.()){
    const photo=button('Сделать по фото',async()=>{
     await this.app.assistant.started;
@@ -87,7 +87,7 @@ export class AIKitchenUI{
    photo.className='ai-project-materials';group.append(photo);
   }
   for(const m of [...visibleKitchenModels(),...fillingCards]){
-   const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';b.dataset.tags='ai';b.dataset.category='ai';b.dataset.aiKitchen=m.id;b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description+' ИИ').toLowerCase();b.setAttribute('aria-label',m.name);
+   const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';b.dataset.tags='ai';b.dataset.category='ai';b.dataset.aiKitchen=m.id;b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
    const visual=el('span');visual.className='studio-card-visual';
    const art=globalThis.MF_CHOICE_CARDS,drawer=m.id.startsWith('drawers-');
    const fallback=drawer?art.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):art.image(m.photo);
@@ -293,11 +293,11 @@ export class AIKitchenUI{
   if(this.tab==='inside'&&!sink&&!basket&&!machine&&f.id!=='base-drawer-unit'&&!f.workshop?.sink){
    const count=select('shelves','Количество полок',f.shelves,[0,1,2,3].map(n=>[n,n]),v=>f.shelves=Number(v));
    kitchenPictureChoices(grid,count,value=>'ai-'+f.id+'-shelves-'+value);
-   select('fixingScope','Где изменить крепление ЛДСП',this.fixingScope,[['one','Отдельная полка'],['cabinet','Все полки этого шкафа'],['project','Все шкафы ИИ в проекте']],v=>{this.fixingScope=v;this.projectFixing=null;});
+   select('fixingScope','Где изменить крепление ЛДСП',this.fixingScope,[['one','Отдельная полка'],['cabinet','Все полки этого шкафа'],['project','Все настраиваемые кухонные шкафы']],v=>{this.fixingScope=v;this.projectFixing=null;});
    if(this.fixingScope!=='one'){
     const boards=new Set(f.shelfChoices.slice(0,f.shelves).filter(v=>v.startsWith('board/')).map(v=>v.split('/')[1]));
     const selected=this.fixingScope==='project'?this.projectFixing??this.app.adapter.state.kitchenShelfFixing:boards.size===1?[...boards][0]:boards.size===0?f.shelfFixing:null;
-    this.fixingCards(grid,this.fixingScope==='project'?'Крепление ЛДСП во всех шкафах ИИ':'Крепление ЛДСП в этом шкафу',selected);
+    this.fixingCards(grid,this.fixingScope==='project'?'Крепление ЛДСП во всех настраиваемых шкафах':'Крепление ЛДСП в этом шкафу',selected);
    }
    for(let i=0;i<f.shelves;i++){
     const [size,article]=f.shelfChoices[i].split('/'),board=size==='board',name='Полка '+(i+1);
@@ -423,7 +423,7 @@ export class AIKitchenUI{
    if(f.workLight)number('underAxis','От переднего торца дна до оси, мм',f.underAxis,0,1200,v=>f.underAxis=v,.25);
   }
   if(this.tab==='materials'){
-   select('scope','Материалы корпуса и фасадов',this.wholeKitchen?'all':'one',[['one','Этот шкаф'],['all','Все шкафы ИИ в проекте']],v=>this.wholeKitchen=v==='all');
+   select('scope','Материалы корпуса и фасадов',this.wholeKitchen?'all':'one',[['one','Этот шкаф'],['all','Все настраиваемые кухонные шкафы']],v=>this.wholeKitchen=v==='all');
    this.picker(grid,'Корпус',f.materials.body,18,m=>{f.materials.body=m;this.changedRoles.add('body');});
    if(f.drawerSystems?.some(Boolean))
     this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Выберите ЛДСП 16 мм');
@@ -658,7 +658,7 @@ export class AIKitchenUI{
    if(b.spec.elevation+b.envelope.height>this.app.adapter.room.height)throw Error('Шкаф выходит выше потолка.');
    const lights=b.parts.flatMap(({key,item})=>(item.blank_machining??[]).filter(op=>op.lightSystem).map(op=>({key,length:item.blank_length_mm-(op.start??0)-(op.end??0)})));
    const side=lights.find(p=>p.key!=='bottom'),under=lights.find(p=>p.key==='bottom');
-   this.status.textContent=[base?'Корпус '+f.height+' мм + опоры '+kitchenFoot(f.feet).height+' мм = '+b.envelope.height+' мм':'Корпус '+f.width+' × '+f.height+' × '+(f.depth+rearProjection(b.spec))+' мм',side?'Боковой профиль '+side.length+' мм':null,under?'Под дном '+under.length+' мм':null,this.projectFixing?'Все шкафы ИИ · '+kitchenShelfFixings[this.projectFixing]:null].filter(Boolean).join(' · ');
+   this.status.textContent=[base?'Корпус '+f.height+' мм + опоры '+kitchenFoot(f.feet).height+' мм = '+b.envelope.height+' мм':'Корпус '+f.width+' × '+f.height+' × '+(f.depth+rearProjection(b.spec))+' мм',side?'Боковой профиль '+side.length+' мм':null,under?'Под дном '+under.length+' мм':null,this.projectFixing?'Все настраиваемые кухонные шкафы · '+kitchenShelfFixings[this.projectFixing]:null].filter(Boolean).join(' · ');
    this.saveButton.disabled=!this.form.checkValidity();this.preview.selectedPart=this.tab==='materials'?this.partKey:null;this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true});
    this.drawing.hidden=!this.preview.root.hidden;
    if(!this.drawing.hidden)this.drawing.innerHTML=carcassSVG({...b,parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true);

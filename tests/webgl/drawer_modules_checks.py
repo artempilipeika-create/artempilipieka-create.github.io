@@ -9,7 +9,7 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 from tests.stage07.browser_checks import page,settings,api,admin_user,login_ui
-from tests.webgl.navigation import panel,close_panels,CATALOGUE_LABELS
+from tests.webgl.navigation import click_bazis_export, panel,close_panels,CATALOGUE_LABELS
 
 DONORS={
     'bazis.39f282e08f0c':{
@@ -48,7 +48,7 @@ def dims(parts,name):
 def export_payload(page):
     close_panels(page)
     with page.expect_download() as download:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     return json.loads(Path(download.value.path()).read_text())
 
 def test_nmrsh2_nmrsh3_exact_library_render_save_load_and_native_export(page,api,settings,admin_user):

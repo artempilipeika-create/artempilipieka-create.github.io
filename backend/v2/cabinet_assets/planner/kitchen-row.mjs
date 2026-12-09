@@ -1,13 +1,13 @@
 import {isTall} from './kitchen-workshop.mjs';
 import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 export {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
-import {kitchenLayouts,applyKitchenLayout} from './kitchen-layouts.mjs';
-import {insertKitchenCard,kitchenCards} from './ready-kitchens.mjs';
+import {kitchenLayouts,applyKitchenLayout} from './kitchen-layouts.mjs?v=20261209-compact-tools';
+import {insertKitchenCard,kitchenCards} from './ready-kitchens.mjs?v=20261209-compact-tools';
 import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
-import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs';
-import {applyKitchenParameters,standardFields,saveKitchen} from './ai-kitchen-project.mjs';
+import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261209-compact-tools';
+import {applyKitchenParameters,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-compact-tools';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,KITCHEN_PARAMETERS,dimensionPatch,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs';
@@ -24,13 +24,15 @@ export class KitchenRowUI{
   const head=node('header');head.append(node('h2','Собрать кухню'));
   const parameters=node('button','Параметры кухни');parameters.type='button';parameters.onclick=()=>this.openParameters();head.append(parameters);const close=node('button','Закрыть');close.onclick=()=>d.close();head.append(close);
   this.form=node('form');this.form.onsubmit=e=>{e.preventDefault();this.add();};
-  const notes=node('aside');notes.className='kitchen-row-notes';notes.setAttribute('aria-label','Напоминание по исходникам Gola');
+  this.notes=node('aside');const notes=this.notes;notes.className='kitchen-row-notes';notes.setAttribute('aria-label','Напоминание по исходникам Gola');
   notes.append(node('strong','Добавить два фрагмента БАЗИС с Gola'));
   const pending=node('ul');pending.append(node('li','Нижняя угловая тумба · стык Gola под 45° и примыкание бленды.'),node('li','НШД‑600 под духовку · Gola у нижней шуфляды, ниша 595 мм.'));notes.append(pending,node('small','Для сверки с вашей библиотекой. Обе тумбы уже можно поставить и изменить в каталоге кухни.'));
   const check=node('button','Проверить открывание');check.type='button';check.onclick=()=>this.check();
   this.conflicts=node('div');this.conflicts.setAttribute('aria-live','polite');this.plans=node('section');this.plans.className='kitchen-layouts';
   const manual=node('details');manual.className='kitchen-manual';manual.append(node('summary','Добавить шкафы по одному'),this.form);
-  d.append(head,this.plans,manual,check,this.conflicts,notes);document.body.append(d);
+  this.bySize=node('details');this.bySize.className='kitchen-by-size';
+  this.sizePlans=node('div');this.bySize.append(node('summary','Расстановка по размеру'),this.sizePlans);
+  d.append(head,this.plans,this.bySize,manual,check,this.conflicts);document.body.append(d);
  }
  openParameters(){
   const initial=this.app.adapter.state.kitchenParameters??KITCHEN_PARAMETERS,d=node('dialog');
@@ -76,9 +78,10 @@ export class KitchenRowUI{
     if(ok){d.close();this.load();this.app.sync();this.app.adapter.status('Параметры кухни применены');}
    }catch(error){status.textContent=error.message;}
   };
-  d.append(head,form);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();draw();
+  const notes=node('details');notes.className='kitchen-manual';notes.append(node('summary','Служебные заметки'),this.notes.cloneNode(true));
+  d.append(head,form,notes);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();draw();
  }
- open(){this.wall='A';this.tier='base';this.planLength=null;this.conflicts.replaceChildren();this.load();this.dialog.showModal();}
+ open(){this.wall='A';this.tier='base';this.planLength=null;this.bySize.open=false;this.conflicts.replaceChildren();this.load();this.dialog.showModal();}
  load(){const saved=this.app.adapter.state.kitchenRowMargins?.[this.wall+'-'+this.tier];this.left=saved?.left??0;this.right=saved?.right??0;this.render();this.renderPlans();}
  renderPlans(){
   const a=this.app.adapter,root=this.plans;root.replaceChildren();
@@ -96,8 +99,8 @@ export class KitchenRowUI{
    card.append(picture,caption);card.onclick=()=>this.placeRecipe(plan,feedback);
    pictures.append(card);
   }
-  root.append(pictures,feedback,label);
-  const options=node('div');options.className='kitchen-layout-options';root.append(options);
+  root.append(pictures,feedback);
+  const options=node('div');options.className='kitchen-layout-options';this.sizePlans.replaceChildren(label,options);
   const update=()=>{
    const length=input.valueAsNumber;this.planLength=Number.isFinite(length)?length:null;options.replaceChildren();
    const proposals=input.checkValidity()?kitchenLayouts(length):[];

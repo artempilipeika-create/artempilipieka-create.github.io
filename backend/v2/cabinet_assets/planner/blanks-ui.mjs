@@ -304,7 +304,7 @@ export class BlanksUI{
     mounting.value=item.blank_shelf||(b?shelfMounting(item):'sekura-95388');
     mounting.disabled=!b||Boolean(item.blank_shelf);
     const plan=shelfSupportPlan(item,this.app.adapter.items);
-    form.querySelector('[data-support-note]').textContent=plan.error||(item.blank_shelf?'Крепление меняется в анкете «Собрать с ИИ».':plan.parts.length?'По два держателя на каждой стойке. Артикул 95388.':'');
+    form.querySelector('[data-support-note]').textContent=plan.error||(item.blank_shelf?'Крепление меняется в анкете «Собрать мебель».':plan.parts.length?'По два держателя на каждой стойке. Артикул 95388.':'');
     const supports=this.app.adapter.items.filter(it=>it.module_type==='blank'&&it.blank_axis==='side'&&it.rotation===item.rotation);
     for(const [name,id] of [['leftSupport',b?.left_id],['rightSupport',b?.right_id]]){
       const select=form.querySelector('[name="'+name+'"]');select.replaceChildren(new Option('Выберите стойку',''));

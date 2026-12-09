@@ -1,5 +1,5 @@
 import {prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs';
-import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenModels,kitchenSpec} from './ai-kitchen.mjs';
+import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261209-compact-tools';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
@@ -168,6 +168,13 @@ export function standardFields(adapter,id){
  if(recent)Object.assign(f.materials,{body:recent.body,front:recent.front});
  return f;
 }
+function nextKitchenName(items,modelId){
+ const stem=kitchenModels.find(model=>model.id===modelId).name;
+ const used=new Set(items.map(item=>item.assistant_carcass?.name?.replace(/^ИИ · /u,'')));
+ let index=1;
+ while(used.has(stem+' '+index))index++;
+ return stem+' '+index;
+}
 function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightIds=[],materialRoles=[],wholeKitchen=false,projectFixing=null,fixture,stamp,rowPosition}){
  if(stamp!==undefined&&stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте карточку шкафа заново.');
  const original=adapter.selected?.item_id,state={...adapter.state,items:structuredClone(adapter.items)};
@@ -186,7 +193,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  function apply(spec,update,name,fit){
   const m=spec.kitchenMaterials??kitchenMaterials(null);
   const target=selectedCarcassIfUpdating(update);
-  if(!update&&!replaceSource){const used=new Set(draft.items.map(it=>it.assistant_carcass?.name));let i=1;const stem='ИИ · '+kitchenModels.find(x=>x.id===spec.kitchenModel).name;while(used.has(stem+' '+i))i++;name=stem+' '+i;}
+  if(!update&&!replaceSource)name=nextKitchenName(draft.items,spec.kitchenModel);
   const plan=prepareAssistantPlan(draft,{action:update?'update':'create',spec},{cabinetName:replaceSource?.name??name??target?.metadata.name,
    ...(replaceSource&&!update?{id:replaceSource.item_id}:{}),
    rowPosition:update?undefined:rowPosition,defaultMaterial:m.body,bodyMaterialId:m.body,frontMaterialId:m.front,metalMaterialId:m.drawer});
@@ -464,9 +471,12 @@ function saveCornerPair(adapter,options,corner,cornerFields,mate,mateFields){
  for(const value of targets.values()){const problem=placementError(value,envelopes,adapter.room);if(problem)throw Error(value.name+' · '+problem);}
  // Keep the new cabinet name unique in the real project, including after several corner additions.
  if(!mate){
-  const used=new Set(parts.map(p=>p.assistant_carcass?.name)),stem='ИИ · '+kitchenModels.find(k=>k.id===mateFields.id).name;
-  let n=1;while(used.has(stem+' '+n))n++;
-  for(const p of rebuilt.get(joined).parts)p.assistant_carcass={...p.assistant_carcass,name:stem+' '+n};
+  const name=nextKitchenName(parts,mateFields.id);
+  for(const part of rebuilt.get(joined).parts){
+   const previous=part.assistant_carcass.name;
+   if(part.name?.startsWith(previous+' · '))part.name=name+part.name.slice(previous.length);
+   part.assistant_carcass={...part.assistant_carcass,name};
+  }
  }
  const next=parts.flatMap(p=>{
   const id=p.assistant_carcass?.group_id??p.item_id;

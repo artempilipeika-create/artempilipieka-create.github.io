@@ -28,6 +28,17 @@ def close_panels(page):
         if button.is_visible():button.click()
 
 
+def open_toolbar_menu(page, selector):
+    menu = page.locator(selector)
+    if menu.count() and menu.get_attribute('open') is None:
+        menu.locator(':scope > summary').click()
+
+
+def click_bazis_export(page):
+    open_toolbar_menu(page, '#planner-exports')
+    page.locator('#export-bazis').click()
+
+
 DOOR_PAIRS={
     'bazis.784bf9af84f8':'bazis.0211e4f77fc4',
     'bazis.b226370aab54':'bazis.facfa0cd038b',

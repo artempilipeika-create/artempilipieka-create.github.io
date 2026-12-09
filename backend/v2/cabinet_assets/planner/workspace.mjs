@@ -79,6 +79,8 @@ export class PlannerWorkspace {
     on(window,'keydown',e=>{
       if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
       if(this.app.interaction?.gesture||this.app.interaction?.catalogueDraft||this.app.equipment?.gesture||this.app.equipment?.catalogueDraft)return;
+      const menu=this.toolbarMenus?.find(menu=>menu.open);
+      if(menu){menu.open=false;menu.firstElementChild.focus({preventScroll:true});e.preventDefault();e.stopImmediatePropagation();return;}
       if(document.fullscreenElement===this.root){document.exitFullscreen().catch(()=>{});e.stopPropagation();return;}
       if(this.left||this.right){this.panel(this.lastPanel,false,{manual:true,focus:true});e.preventDefault();e.stopImmediatePropagation();}
       else if(this.cutlist.open){this.cutlist.open=false;e.preventDefault();e.stopImmediatePropagation();}
@@ -87,6 +89,33 @@ export class PlannerWorkspace {
     this.unsubscribe=this.app.bridge.subscribe(reason=>{if(reason==='project')this.closePanels();});
     this.update();this.showHelp();
     this.root.dataset.workspaceReady='true';
+  }
+  installToolbarMenus(){
+    const view=this.get('planner-placement-options'),exports=this.get('planner-exports'),more=this.root.querySelector('.studio-menu');
+    const viewPanel=view.querySelector('.planner-options-panel');
+    const toggles=document.createElement('div');toggles.className='planner-view-toggles';
+    toggles.append(this.get('planner-snap'),this.get('cabinet-xray'));
+    viewPanel.prepend(toggles,this.get('planner-layer'));
+    this.toolbarMenus=[exports,more,view];
+    const position=menu=>{
+      const anchor=menu.firstElementChild.getBoundingClientRect(),width=menu.lastElementChild.offsetWidth;
+      const left=Math.max(10,Math.min(anchor.right-width,innerWidth-width-10));
+      menu.style.setProperty('--toolbar-panel-left',left+'px');
+      menu.style.setProperty('--toolbar-panel-top',anchor.bottom+6+'px');
+    };
+    for(const menu of this.toolbarMenus)this.on(menu,'toggle',()=>{
+      if(!menu.open)return;
+      for(const other of this.toolbarMenus)if(other!==menu)other.open=false;
+      position(menu);
+    });
+    this.on(document,'pointerdown',e=>{for(const menu of this.toolbarMenus)if(!menu.contains(e.target))menu.open=false;});
+    for(const menu of [exports,more])this.on(menu,'click',e=>{
+      if(!e.target.closest('.studio-menu-panel button,.studio-menu-panel a'))return;
+      menu.open=false;
+      if(!document.querySelector('dialog[open]'))menu.firstElementChild.focus({preventScroll:true});
+    });
+    this.on(window,'resize',()=>{for(const menu of this.toolbarMenus)if(menu.open)position(menu);});
+    this.on(this.root.querySelector('.mf3d-stagebar'),'scroll',()=>{if(view.open)position(view);});
   }
   isClient(){return document.body.classList.contains('planner-client');}
   isReadOnlyClient(){return this.isClient()&&!document.body.classList.contains('planner-client-edit');}

@@ -1,4 +1,4 @@
-import {PlannerWorkspace} from './workspace.mjs';
+import {PlannerWorkspace} from './workspace.mjs?v=20261209-compact-tools';
 import {StateAdapter} from './state-adapter.mjs';
 import {History} from './history.mjs';
 import {Interaction} from './interaction.mjs';
@@ -24,7 +24,7 @@ import {CountertopUI} from './countertop-ui.mjs?v=20261025-lively-cards';
 import {WorktopFixtureUI} from './worktop-fixture-ui.mjs';
 import {MaterialAppearanceUI} from './material-appearance-ui.mjs';
 import {WallFinishUI} from './wall-finish-ui.mjs?v=20261025-lively-cards';
-import {PresentationUI} from './presentation-ui.mjs';
+import {PresentationUI} from './presentation-ui.mjs?v=20261209-compact-tools';
 import {ExecutionUI} from './execution-ui.mjs';
 import {changeModuleView} from './module-view.mjs';
 import {FinishCatalogue} from './finish-catalogue.mjs';
@@ -32,14 +32,14 @@ import {AccessoryUI} from './accessory-ui.mjs?v=20261025-lively-cards';
 import {MobilityUI} from './mobility-ui.mjs';
 import {applyChanges} from './mobility.mjs';
 import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';
-import {ProjectSafety} from './project-safety.mjs?v=20261125-album-price';
+import {ProjectSafety} from './project-safety.mjs?v=20261209-compact-tools';
 import {SceneDimensions} from './dimensions.mjs';
-import {BlanksUI} from './blanks-ui.mjs';
+import {BlanksUI} from './blanks-ui.mjs?v=20261209-compact-tools';
 import {CabinetControls} from './cabinet-controls.mjs';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261209-inline-cards';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261209-compact-tools';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs';
-import {AssistantUI} from './assistant-ui.mjs?v=20261209-wardrobe-catalog-entry';
-import {ReadySolutionsUI} from './ready-solutions-ui.mjs';
+import {AssistantUI} from './assistant-ui.mjs?v=20261209-compact-tools';
+import {ReadySolutionsUI} from './ready-solutions-ui.mjs?v=20261209-compact-tools';
 
 class PlannerApplication {
   constructor(){this.version='1.0.0';this.ready=false;this.options={enabled:true,alignment:'front',wallOffset:0,autoRotate:true,allowElevation:false};}
@@ -75,6 +75,7 @@ class PlannerApplication {
     this.roomSetup.projectChanged();
     this.safety=new ProjectSafety(this);await this.safety.start();
     this.assistant=new AssistantUI(this);this.aiKitchen=new AIKitchenUI(this);this.readySolutions=new ReadySolutionsUI(this);
+    this.workspace.installToolbarMenus();
     return this;
   }
   listen(el,event,fn,capture=false){el?.addEventListener(event,fn,{capture,signal:this.uiAbort.signal});}
@@ -88,7 +89,7 @@ class PlannerApplication {
     tools.append(button('planner-undo','↶','Отменить · Ctrl+Z'),button('planner-redo','↷','Повторить · Ctrl+Shift+Z'));
     const layer=select('planner-layer','Показать ярус',[['all','Все модули'],['base','Нижние'],['wall','Верхние'],['tall','Пеналы'],['other','Прочее']]);tools.append(layer);
     const snap=button('planner-snap','Привязки','Включить или выключить привязки');snap.setAttribute('aria-pressed','true');tools.append(snap);
-    const more=make('details','planner-placement-options'),summary=make('summary',null,'Расстановка');more.append(summary);
+    const more=make('details','planner-placement-options'),summary=make('summary',null,'Вид и расстановка');more.append(summary);
     const panel=make('div',null);panel.className='planner-options-panel';
     const alignLabel=make('label',null,'Выравнивание');alignLabel.append(select('planner-alignment','База выравнивания',[['front','По фасадам'],['back','По задней стенке']]));panel.append(alignLabel);
     const wallLabel=make('label',null,'Отступ от стены, мм'),offset=make('input','planner-wall-offset');offset.type='number';offset.min='0';offset.max='300';offset.value='0';wallLabel.append(offset);panel.append(wallLabel);

@@ -57,10 +57,10 @@
 <script defer src="/account/planner/constructor-access.js?v=20261208-assembly"></script>
 <script type="module" src="/account/planner/socket-native.mjs"></script>
 <script type="module" src="/account/planner/blanks-native.mjs"></script>
-<script defer src="/account/3d.js?v=20261208-timed-access"></script><script defer src="/account/3d-studio.js?v=20261208-appliances"></script>
+<script defer src="/account/3d.js?v=20261209-compact-tools"></script><script defer src="/account/3d-studio.js?v=20261208-appliances"></script>
 <link rel="stylesheet" href="/account/planner/planner.css">
 <link rel="stylesheet" href="/account/planner/blanks.css?v=20261106">
-<link rel="stylesheet" href="/account/planner/workspace.css">
+<link rel="stylesheet" href="/account/planner/workspace.css?v=20261209-compact-tools">
 <link rel="stylesheet" href="/account/planner/wardrobe-estimate.css">
 <link rel="stylesheet" href="/account/planner/room-setup.css">
 <link rel="stylesheet" href="/account/planner/project-safety.css?v=20261125">
@@ -70,9 +70,9 @@
 <link rel="stylesheet" href="/account/planner/surface-cards.css?v=20261025-lively-cards">
 <link rel="stylesheet" href="/account/planner/presentation.css">
 <script defer src="/account/planner/bridge.js?v=20261120-hardware"></script>
-<link rel="stylesheet" href="/account/planner/ai-kitchen.css?v=20261209-inline-cards">
+<link rel="stylesheet" href="/account/planner/ai-kitchen.css?v=20261209-compact-tools">
 <link rel="stylesheet" href="/account/planner/ready-solutions.css">
-<script type="module" src="/account/planner/entry.mjs?v=20261209-wardrobe-catalog-entry"></script>
+<script type="module" src="/account/planner/entry.mjs?v=20261209-compact-tools"></script>
 <link rel="stylesheet" href="/account/planner/client-workspace.css?v=20261112">
 </head>
 <body class="mf-3d-page mf3d-studio" data-planner-requested="webgl">
@@ -87,11 +87,26 @@
   <button id="save-project" class="secondary">Сохранить</button>
 
   <button id="production-brief-button" class="secondary" type="button" title="Заметки дизайнера и техническое задание">Задание</button>
-  <button id="export-bazis" class="secondary" data-bazis-export hidden>Экспорт БАЗИС</button>
-  <button id="download-cutlist" type="button" class="secondary" data-excel-export hidden>Деталировка Excel</button>
-  <button id="download-drawing-package" type="button" class="secondary" data-assembly-export hidden>Комплект чертежей · A3</button>
+  <details id="planner-exports" class="studio-export-menu">
+   <summary>Выгрузить</summary>
+   <div class="studio-menu-panel">
+    <button id="export-bazis" type="button" class="secondary" data-bazis-export hidden>Экспорт БАЗИС</button>
+    <button id="download-cutlist" type="button" class="secondary" data-excel-export hidden>Деталировка Excel</button>
+    <button id="download-drawing-package" type="button" class="secondary" data-assembly-export hidden>Комплект чертежей · A3</button>
+    <button id="download-machining" type="button" class="secondary" data-assembly-export hidden>Чертежи деталей · A3</button>
+    <button id="download-assembly" type="button" class="secondary" data-assembly-export hidden>Сборка и присадка · PDF</button>
+    <button id="download-hardware" type="button" class="secondary">Фурнитура по модулям · PDF</button>
+   </div>
+  </details>
   <button id="to-order">Подготовить заказ <span aria-hidden="true">↗</span></button>
-  <details class="studio-menu"><summary aria-label="Другие действия">•••</summary><div class="studio-menu-panel"><button id="download-machining" type="button" class="secondary" data-assembly-export hidden>Чертежи деталей · A3</button><button id="download-assembly" type="button" class="secondary" data-assembly-export hidden>Сборка и присадка · PDF</button><button id="download-hardware" class="secondary">Фурнитура по модулям · PDF</button><button id="download-spec" class="secondary">Фоторендер и альбом · PDF</button><button id="studio-help" class="secondary">Как пользоваться</button><a href="/account">Личный кабинет</a></div></details>
+  <details class="studio-menu">
+   <summary>Дополнительно</summary>
+   <div class="studio-menu-panel">
+    <button id="download-spec" type="button" class="secondary">Фоторендер и альбом</button>
+    <button id="studio-help" type="button" class="secondary">Как пользоваться</button>
+    <a href="/account">Личный кабинет</a>
+   </div>
+  </details>
  </div>
 </header>
 <main class="mf3d-shell">
@@ -105,7 +120,7 @@
   <section id="pane-catalog" class="mf3d-catalog-section studio-pane" role="tabpanel" aria-labelledby="tab-catalog">
    <div class="mf3d-catalog-tools"><label class="studio-sr" for="module-search">Поиск по каталогу</label><input id="module-search" type="search" placeholder="Название, тип или файл БАЗИС…">
     <div id="module-tabs" class="mf3d-tabs" role="group" aria-label="Категории модулей">
-     <button type="button" class="active" data-module-filter="all" aria-pressed="true">Все</button><button type="button" data-module-filter="ai" aria-pressed="false">ИИ</button><button type="button" data-module-filter="base" aria-pressed="false">Нижние модули</button><button type="button" data-module-filter="wall" aria-pressed="false">Верхние модули</button><button type="button" data-module-filter="tall" aria-pressed="false">Пеналы</button><button type="button" data-module-filter="finishes" aria-pressed="false">Отделка кухни</button><button type="button" data-module-filter="communications" aria-pressed="false">Коммуникации</button>
+     <button type="button" class="active" data-module-filter="all" aria-pressed="true">Все</button><button type="button" data-module-filter="ai" aria-pressed="false">По размерам</button><button type="button" data-module-filter="base" aria-pressed="false">Нижние модули</button><button type="button" data-module-filter="wall" aria-pressed="false">Верхние модули</button><button type="button" data-module-filter="tall" aria-pressed="false">Пеналы</button><button type="button" data-module-filter="finishes" aria-pressed="false">Отделка кухни</button><button type="button" data-module-filter="communications" aria-pressed="false">Коммуникации</button>
     </div>
     <div class="studio-catalog-meta"><span id="studio-catalog-count">Каталог модулей</span><label><span class="studio-sr">Сортировка каталога</span><select id="studio-sort"><option value="default">По типу</option><option value="name">По названию</option><option value="width">По ширине</option></select></label></div>
    </div>

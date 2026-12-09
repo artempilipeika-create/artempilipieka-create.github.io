@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from tests.webgl.browser_checks import page,settings,api,admin_user,open_planner,screenshot
-from tests.webgl.navigation import panel,close_panels,add_legacy
+from tests.webgl.navigation import click_bazis_export, panel,close_panels,add_legacy
 
 def test_all_production_modules_are_available_in_catalogue(page,api,settings,admin_user):
     open_planner(page,api);panel(page,'left','catalog')
@@ -49,7 +49,7 @@ def test_separate_heights_save_close_reopen_no_mobile_jump(page,api,settings,adm
 
 def export_payload(page):
     close_panels(page)
-    with page.expect_download() as download:page.locator('#export-bazis').click()
+    with page.expect_download() as download:click_bazis_export(page)
     return json.loads(Path(download.value.path()).read_text())
 
 def export(page):

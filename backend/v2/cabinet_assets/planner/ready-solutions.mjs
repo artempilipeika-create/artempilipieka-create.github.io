@@ -1,5 +1,5 @@
 import {StateAdapter} from './state-adapter.mjs';
-import {buildKitchen,readyKitchens} from './ready-kitchens.mjs';
+import {buildKitchen,readyKitchens} from './ready-kitchens.mjs?v=20261209-compact-tools';
 import {applyAssistantPlan,prepareAssistantPlan} from './assistant-model.mjs';
 import {presetSettings} from './room-state.mjs';
 import {DEFAULT_MATERIALS} from './furniture-core.mjs';

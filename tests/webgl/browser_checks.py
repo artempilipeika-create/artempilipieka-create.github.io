@@ -3,7 +3,7 @@ from pathlib import Path
 import json, os
 import pytest
 from playwright.sync_api import expect
-from tests.webgl.navigation import panel,close_panels,add_legacy
+from tests.webgl.navigation import click_bazis_export, open_toolbar_menu, panel,close_panels,add_legacy
 from tests.stage07.browser_checks import page,settings,api,admin_user,login_ui,searchable_catalogue_order
 
 OUT=Path(os.environ.get('MF_TEST_EVIDENCE_DIR','qa-output/webgl'))
@@ -150,7 +150,7 @@ def test_native_export_and_real_save_reopen_duplicate_share(page,api,settings,ad
     assert it['bazis_file']=='НМД1-200. Карго.fr3d'
     panel(page,'left')
     page.locator('#tab-projects').click();page.locator('#projects .mf3d-project').first.click();expect(page.locator('#width')).to_have_value('150')
-    with page.expect_download() as download:page.locator('#export-bazis').click()
+    with page.expect_download() as download:click_bazis_export(page)
     payload=json.loads(Path(download.value.path()).read_text());native=payload['items'][0]
     assert payload['format']=='martin-forest-bazis-native-v2' and payload['facade_gap_mm']==1.5
     assert native['source_file']==it['bazis_file'] and native['source_sha256']==it['bazis_sha256']
@@ -171,10 +171,12 @@ def test_kitchen_size_visibility_save_and_framing(page,api,settings,admin_user,c
     # Rounded boards have dimension-specific shared geometry; still bounded.
     assert page.evaluate('MF_PLANNER.scene.renderer.info.memory.geometries')<100
     assert page.evaluate('MF_PLANNER.scene.factory.pool.size')<=192
+    open_toolbar_menu(page, '#planner-placement-options')
     page.locator('#planner-layer').select_option('wall')
     assert page.evaluate('MF_PLANNER.adapter.items.length')==count
     page.locator('#save-project').click();expect(page.locator('#studio-save-state')).to_have_text('Проект сохранён')
     pid=page.evaluate('MF_PLANNER.adapter.projectId');assert len(api.get('/api/v2/3d-projects/'+pid).json()['scene']['items'])==count
+    open_toolbar_menu(page, '#planner-placement-options')
     page.locator('#planner-layer').select_option('all');page.locator('#planner-front').click()
     assert page.evaluate('MF_PLANNER.scene.camera.isOrthographicCamera') is True
     page.locator('#mode-3d').click();assert page.evaluate('MF_PLANNER.scene.camera.isPerspectiveCamera') is True

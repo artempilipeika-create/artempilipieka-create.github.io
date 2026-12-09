@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright,expect
 BASE='https://martin-forest-v2-staging-production.up.railway.app'
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from tests.webgl.navigation import panel,close_panels
+from tests.webgl.navigation import click_bazis_export, panel,close_panels
 from tests.webgl.kitchen_journey import journey,capture_viewport,choose
 from tests.webgl.selection_journey import selection_journey
 from tests.webgl.synthetic_projects import SyntheticProjects
@@ -168,7 +168,7 @@ def main():
                 page.locator('#shelf-position').fill('400');page.locator('#shelf-position').press('Tab')
                 check(name+' shelf control',page.evaluate('MF_PLANNER.adapter.selected.shelves[0].offset_mm')==400)
                 close_panels(page)
-                with page.expect_download() as download:page.locator('#export-bazis').click()
+                with page.expect_download() as download:click_bazis_export(page)
                 payload=json.loads(Path(download.value.path()).read_text());native=payload['items'][0]
                 check(name+' existing native export contract',payload['format']=='martin-forest-bazis-native-v2' and native['target']=={'width':600,'height':820,'depth':510} and native['construction']['shelves'][0]['offset_mm']==400)
                 page.evaluate('MF_PLANNER.setView("3d");MF_PLANNER.scene.fit("selected");MF_PLANNER.scene.render()')

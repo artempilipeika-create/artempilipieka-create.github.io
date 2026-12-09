@@ -13,6 +13,7 @@ from uuid import uuid4
 from playwright.sync_api import expect
 
 from wardrobe_niche_smoke import ORIGIN, ROOT, exercise
+from tests.webgl.navigation import click_bazis_export
 
 
 def field(container, name):
@@ -105,7 +106,7 @@ def check_native_lengths(rows, source, expected):
 
 def native_export(page, trims, doors, article, lift):
     with page.expect_download() as event:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     export = json.loads(Path(event.value.path()).read_text())
     assert tuple(map(int, export['minimum_importer'].split('.'))) >= ((9, 9, 44) if trims else (9, 9, 42))
     rows = export['items']
@@ -512,7 +513,7 @@ def z1_scenario(page, projects, seed):
     assert all(parts['mezz-door-'+side]['blank_front_frame']=='Z1' for side in ('left','right'))
     def exported():
         with page.expect_download() as event:
-            page.locator('#export-bazis').click()
+            click_bazis_export(page)
         return json.loads(Path(event.value.path()).read_text())
 
     before = next(row for row in exported()['items'] if row.get('wardrobe_lira') and row['article']=='89609')
@@ -644,7 +645,7 @@ def section_presets(page, projects, project_id):
     edited_group, edited, _ = panels(projects, project_id)
     assert edited_group == group and edited['rods'][1:] == saved['rods'][1:]
     with page.expect_download() as download:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     payload = json.loads(Path(download.value.path()).read_text())
     rods = {r['rod_id']: r for r in payload['items'] if r.get('wardrobe_rod')}
     assert set(rods) == {r['id'] for r in edited['rods']}
@@ -719,7 +720,7 @@ def ready_layouts(page, projects, project_id):
     guides = [r for r in purchases if r['article'] in ('114795', '114796')]
     assert len(guides) == 1 and (guides[0]['article'], guides[0]['qty']) == ('114795', 2)
     with page.expect_download() as download:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     rows = json.loads(Path(download.value.path()).read_text())['items']
     rails = [r for r in rows if r.get('aks_kind') == 'rail']
     assert len(rails) == 4 and all(r['article'] == '114795' and r['length_mm'] == 400 for r in rails)
@@ -764,7 +765,7 @@ def ready_layouts(page, projects, project_id):
     qty={r['article']:r['qty'] for r in purchases}
     assert qty['113750']==1 and qty['113742']==2 and '113749' not in qty
     with page.expect_download() as download:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     rows=json.loads(Path(download.value.path()).read_text())['items']
     fame=[r for r in rows if r.get('wardrobe_fitting')=='113750-side']
     assert len(fame)==1 and fame[0]['article']=='113750' and fame[0]['span_mm']==576

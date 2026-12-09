@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from playwright.sync_api import expect
 from tests.stage07.browser_checks import page,settings,api,admin_user,login_ui
-from tests.webgl.navigation import panel,close_panels
+from tests.webgl.navigation import click_bazis_export, panel,close_panels
 
 def open_planner(page,admin_user):
     login_ui(page,admin_user['email'])
@@ -14,7 +14,7 @@ def open_planner(page,admin_user):
 def export_payload(page):
     close_panels(page)
     with page.expect_download() as d:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     return json.loads(Path(d.value.path()).read_text())
 
 def test_lower_and_upper_keep_scene_elevation_in_bazis_export(page,api,settings,admin_user):

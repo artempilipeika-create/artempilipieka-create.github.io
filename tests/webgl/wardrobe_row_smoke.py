@@ -4,6 +4,7 @@ import json
 from uuid import uuid4
 from playwright.sync_api import expect
 from wardrobe_niche_smoke import exercise
+from tests.webgl.navigation import click_bazis_export, open_toolbar_menu
 from wardrobe_surround_smoke import finish
 from backend.v2.three_d_api import Scene
 
@@ -12,6 +13,7 @@ def row_scenario(page, projects, pid):
     scene=projects.projects[pid]['scene']
     scene['room']['width']=3000
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    open_toolbar_menu(page, '.studio-menu')
     page.locator('#planner-wardrobe-row').click()
     row=page.locator('#wardrobe-row-dialog')
     expect(row.locator('[data-row-remaining]')).to_have_text('Свободно 1800 мм')
@@ -45,7 +47,7 @@ def row_scenario(page, projects, pid):
     assert ordered[-1]['spec']['front']['division']['shelf']==1
     assert all(g['row']['wall']=='A' for g in ordered)
     with page.expect_download() as download:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     payload=json.loads(download.value.path().read_text(encoding='utf-8-sig'))
     boards=[it for it in stored['items'] if it.get('blank_axis')=='front']
     assert sorted(b['width'] for b in boards if b['assistant_carcass']['group_id']==ordered[0]['group_id'])==[397]*3
@@ -55,6 +57,7 @@ def row_scenario(page, projects, pid):
     page.reload(wait_until='domcontentloaded')
     page.locator('#planner-wardrobe-row').wait_for(state='attached')
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    open_toolbar_menu(page, '.studio-menu')
     page.locator('#planner-wardrobe-row').click()
     row.get_by_role('button',name='Разделить проём поровну').click()
     expect(row.get_by_label('Ширина шкафа, мм')).to_have_value('1000')
@@ -88,7 +91,7 @@ def triple_scenario(page,projects,_pid):
         assert meta['spec']['dividerPositions']==[473]
         assert meta['spec']['front']['rowOpenings'][key]==side
         with page.expect_download() as download:
-            page.locator('#export-bazis').click()
+            click_bazis_export(page)
         rows=json.loads(download.value.path().read_text(encoding='utf-8-sig'))['items']
         hinges=[row for row in rows if row.get('joined_panel_id')==group+':'+key and row.get('door_side')]
         assert hinges and all(row['door_side']==side and row['host_blank_id']==group+':divider-0' for row in hinges)

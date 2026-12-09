@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 import pytest
 from playwright.sync_api import expect
-from tests.webgl.navigation import panel,close_panels,add_legacy
+from tests.webgl.navigation import click_bazis_export, open_toolbar_menu, panel,close_panels,add_legacy
 from tests.webgl.browser_checks import page,api,settings,admin_user,open_planner,seed,point,screenshot
 
 
@@ -71,6 +71,7 @@ def test_vertical_and_hidden_collisions_are_checked_in_browser(page,api,settings
     restore_items(page,[{'template':'base.two_door','x':0,'z':0}, {'template':'wall.two_door','x':0,'z':0}])
     assert page.evaluate('MF_PLANNER.adapter.validate(MF_PLANNER.adapter.items[1])')==''
     restore_items(page,[{'template':'tall.one_door','x':0,'z':0}, {'template':'wall.two_door','x':1300,'z':0}])
+    open_toolbar_menu(page, '#planner-placement-options')
     page.locator('#planner-layer').select_option('wall')
     assert page.evaluate('MF_PLANNER.scene.entries.get(MF_PLANNER.adapter.items[0].item_id).group.visible') is False
     panel(page,'right')
@@ -153,7 +154,7 @@ def test_facade_and_native_metadata_survive_nonzero_placement(page,api,settings,
     page.locator('#rotation').select_option('90')
     page.locator('#save-project').click();expect(page.locator('#studio-save-state')).to_have_text('Проект сохранён')
     it=page.evaluate('({...MF_PLANNER.adapter.selected})')
-    with page.expect_download() as d:page.locator('#export-bazis').click()
+    with page.expect_download() as d:click_bazis_export(page)
     payload=json.loads(Path(d.value.path()).read_text());native=payload['items'][0]
     assert native['bazis_id']==it['bazis_id']
     assert native['source_file']==it['bazis_file']

@@ -1,4 +1,4 @@
-import {standardFields,saveKitchen} from './ai-kitchen-project.mjs';
+import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-compact-tools';
 import {kitchenSpec} from './ai-kitchen.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';

@@ -1,10 +1,12 @@
 """Click the layout thumbnails in the live editor using isolated project storage."""
 import argparse
+import json
 
 from playwright.sync_api import expect
 
 from backend.v2.kitchen_worktop import WORKTOP_ID
 from backend.v2.three_d_api import Scene
+from tests.webgl.navigation import click_bazis_export, open_toolbar_menu, panel, close_panels
 from tests.webgl.wardrobe_niche_smoke import exercise
 
 WHITE = "71118e45-0ce3-534b-ad68-db1238304f18"
@@ -51,7 +53,85 @@ def group(box, id):
     return [p for p in box.items if p.assistant_carcass and str(p.assistant_carcass.group_id)==id]
 
 
+def check_view_menu(page):
+    menu = page.locator('#planner-placement-options')
+    expect(menu.locator('summary')).to_have_text('Вид и расстановка')
+    expect(menu.locator('#cabinet-xray')).to_be_hidden()
+    open_toolbar_menu(page, '#planner-placement-options')
+    for selector in ('#planner-snap', '#cabinet-xray'):
+        toggle = menu.locator(selector)
+        old_value = toggle.get_attribute('aria-pressed')
+        toggle.click()
+        expect(toggle).to_have_attribute('aria-pressed', 'true' if old_value == 'false' else 'false')
+        toggle.click()
+        expect(toggle).to_have_attribute('aria-pressed', old_value)
+    menu.locator('#planner-layer').select_option('wall')
+    assert page.evaluate('() => MF_PLANNER.scene.layer') == 'wall'
+    menu.locator('#planner-layer').select_option('all')
+    page.keyboard.press('Escape')
+    expect(menu.locator('#planner-layer')).to_be_hidden()
+
+
+def check_compact_actions(page, project_id):
+    check_view_menu(page)
+    page.route(f'**/api/v2/3d-projects/{project_id}/versions', lambda route: route.fulfill(json={'items': []}))
+    more = page.locator('.studio-menu')
+    expect(more.locator('summary')).to_have_text('Дополнительно')
+    for selector, dialog in (
+        ('#planner-wardrobe-row', '#wardrobe-row-dialog'),
+        ('#planner-photo-draft', '#planner-photo-dialog'),
+        ('#studio-help', '#studio-help-dialog'),
+        ('#project-drafts', '#project-drafts-dialog'),
+        ('#project-versions', '#project-versions-dialog'),
+    ):
+        open_toolbar_menu(page, '.studio-menu')
+        more.locator(selector).click()
+        expect(page.locator(dialog)).to_be_visible()
+        if selector == '#project-versions':
+            expect(page.locator(dialog)).to_contain_text('Пока нет именованных версий.')
+        page.keyboard.press('Escape')
+        expect(page.locator(dialog)).to_be_hidden()
+        expect(more.locator(selector)).to_be_hidden()
+    for selector in ('#kitchen-row-open', '#planner-fit-room', '#presentation-open', '#to-order'):
+        expect(page.locator(selector)).to_be_in_viewport()
+    expect(page.get_by_role('button', name='Фоторендер и альбом', exact=True)).to_have_count(1)
+    page.locator('#presentation-open').click()
+    album = page.locator('#kitchen-album-dialog')
+    expect(album).to_be_visible()
+    album.get_by_role('button', name='Закрыть').click()
+
+    panel(page, 'left', 'catalog')
+    page.get_by_role('button', name='По размерам', exact=True).click()
+    expect(page.get_by_text('Кухонные модули по размерам', exact=True)).to_be_visible()
+    close_panels(page)
+
+
+def check_export_menu(page, project_id):
+    exports = page.locator('#planner-exports')
+    expect(exports.locator('summary')).to_have_text('Выгрузить')
+    expect(exports.locator('#export-bazis')).to_be_hidden()
+    with page.expect_download() as downloaded:
+        click_bazis_export(page)
+    assert downloaded.value.suggested_filename.endswith('.mf-bazis.json')
+    assert json.loads(downloaded.value.path().read_text(encoding='utf-8-sig'))['items']
+    for button, suffix, extension in (
+        ('download-cutlist', 'detalization.xlsx', '.xlsx'),
+        ('download-drawing-package', 'drawing-package.zip', '.zip'),
+        ('download-machining', 'machining.pdf', '.pdf'),
+        ('download-assembly', 'assembly.pdf', '.pdf'),
+        ('download-hardware', 'hardware.pdf', '.pdf'),
+    ):
+        address = f'**/api/v2/3d-projects/{project_id}/{suffix}?version=*'
+        page.route(address, lambda route: route.fulfill(body='test download'))
+        open_toolbar_menu(page, '#planner-exports')
+        with page.expect_download() as download:
+            exports.locator('#'+button).click()
+        assert download.value.suggested_filename.endswith(extension) and download.value.path().read_bytes()==b'test download'
+        expect(exports.locator('#'+button)).to_be_hidden()
+
+
 def verify_inline_cards(page, projects, project_id):
+    check_compact_actions(page, project_id)
     target, sibling = install_wardrobes(page)
     before = scene(page)
     initial = page.evaluate('() => MF_PLANNER.adapter.projectId')
@@ -89,13 +169,27 @@ def verify_inline_cards(page, projects, project_id):
         page.locator('#kitchen-row-open').click()
         dialog.get_by_label('Стена для расстановки').select_option('B')
         pictures(dialog.locator('[data-kitchen-recipe]'))
+        if key == 'straight-electric':
+            size = dialog.get_by_label('Длина кухни, мм')
+            expect(size).to_be_hidden()
+            dialog.get_by_text('Расстановка по размеру', exact=True).click()
+            size.fill('3000')
+            expect(dialog.locator('.kitchen-layout-options article')).to_have_count(3)
+            dialog.get_by_role('button', name='Параметры кухни', exact=True).click()
+            parameters = page.get_by_role('dialog', name='Параметры кухни', exact=True)
+            note = parameters.get_by_role('complementary', name='Напоминание по исходникам Gola')
+            expect(note).to_be_hidden()
+            parameters.get_by_text('Служебные заметки', exact=True).click()
+            expect(note).to_be_visible()
+            parameters.get_by_role('button', name='Закрыть', exact=True).click()
         dialog.locator(f'[data-kitchen-recipe="{key}"]').click()
         expect(dialog).to_be_hidden(timeout=12000)
         data = scene(page)
         assert page.evaluate('() => MF_PLANNER.adapter.projectId') == project_id
         assert group(data, sibling)==original and group(data,target)==group(after,target)
         kitchen=[p for p in data.items if p.assistant_carcass and p.assistant_carcass.spec.kitchenModel]
-        assert kitchen and {str(p.assistant_carcass.spec.kitchenMaterials.body) for p in kitchen}=={WHITE}
+        assert kitchen and all(not p.assistant_carcass.name.startswith('ИИ · ') for p in kitchen)
+        assert {str(p.assistant_carcass.spec.kitchenMaterials.body) for p in kitchen}=={WHITE}
         assert {str(p.assistant_carcass.spec.kitchenMaterials.front) for p in kitchen}=={front}
         assert page.evaluate('id => MF_PLANNER.adapter.material(id)?.variant_id', front)==front
         assert {str(p.countertopMaterialId) for p in kitchen if p.countertopMaterialId}=={WORKTOP_ID}
@@ -111,10 +205,30 @@ def verify_inline_cards(page, projects, project_id):
     assert group(saved,target)[0].assistant_carcass.spec.sections==3 and group(saved,sibling)==original
     assert any(f.kind=='gas_cooker' and f.wall=='a' for f in saved.room.features)
     expect(page.locator('#planner-ready-solutions')).to_be_visible()
+    saved_kitchen = [part for part in projects.projects[project_id]['scene']['items']
+                     if (part.get('assistant_carcass') or {}).get('spec', {}).get('kitchenModel')]
+    for part in saved_kitchen:
+        part['assistant_carcass']['name'] = 'ИИ · '+part['assistant_carcass']['name']
+        part['name'] = 'ИИ · '+part['name']
+    saved_kitchen[0]['name'] = 'Моя боковина'
+    page.evaluate('id => MF_PLANNER.bridge.open(id)', project_id)
+    restored = scene(page)
+    for old, new in zip(saved.items, restored.items, strict=True):
+        assert old.model_dump(exclude={'name'}) == new.model_dump(exclude={'name'})
+        assert new.name == ('Моя боковина' if new.item_id == saved_kitchen[0]['item_id'] else old.name)
+    check_export_menu(page, project_id)
+    page.set_viewport_size({'width': 390, 'height': 844})
+    check_view_menu(page)
+    open_toolbar_menu(page, '.studio-menu')
+    page.locator('.studio-menu #studio-help').click()
+    expect(page.locator('#studio-help-dialog')).to_be_visible()
+    page.keyboard.press('Escape')
+    print('Compact tools, saved kitchen names, real BAZIS download and mobile menus verified', flush=True)
     print('Four kitchen cards applied their catalogue materials, respected the wall, and saved in the current project', flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--live', action='store_true')
-    exercise(parser.parse_args().live, verify_inline_cards)
+    exercise(parser.parse_args().live, verify_inline_cards,
+             capabilities={'constructor_excel_export': True, 'constructor_assembly_pdf': True})

@@ -15,12 +15,13 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.webgl.navigation import click_bazis_export
 from tests.webgl.synthetic_projects import SyntheticProjects
 
 ORIGIN = 'https://martin-forest-v2-staging-production.up.railway.app'
 
 
-def exercise(live=False, scenario=None, materials=()):
+def exercise(live=False, scenario=None, materials=(), capabilities=None):
     if not live:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
@@ -35,7 +36,7 @@ def exercise(live=False, scenario=None, materials=()):
     projects.projects[pid]={'project_id':pid,'name':'QA · ниши шкафа','version':1,
         'scene':{'schema_version':2,'room':{'width':5000,'height':2700,'depth':3600,'setup_complete':True},'items':[]}}
     projects.projects[pid]['scene']['displaySettings']={'environmentPreset':'showroom','wallColor':'#eeeae2','floorMaterial':'concrete','lightingPreset':'neutral'}
-    account={'user_id':str(uuid4()),'account_status':'active','roles':['manager'],'email_verified':True,'capabilities':{'draft_create':True}}
+    account={'user_id':str(uuid4()),'account_status':'active','roles':['manager'],'email_verified':True,'capabilities':{'draft_create':True,**(capabilities or {})}}
     errors=[]
     def request(route):
         req=route.request
@@ -178,7 +179,7 @@ def exercise(live=False, scenario=None, materials=()):
             page.evaluate('()=>MF_PLANNER.bridge.save()')
             page.evaluate('id=>MF_PLANNER.bridge.open(id)',case)
             with page.expect_download(timeout=30000) as event:
-                page.locator('#export-bazis').click()
+                click_bazis_export(page)
             payload=json.loads(Path(event.value.path()).read_text())
             cuts=[cut for it in payload['items'] for cut in it.get('blank',{}).get('spacer_cuts',[])]
             required=(9,9,59) if any(len(cut)==3 for cut in cuts) else (9,9,30)
@@ -251,7 +252,7 @@ def exercise(live=False, scenario=None, materials=()):
             assert items[0]['assistant_carcass']['spec']['width']==1050
             from backend.v2.three_d_api import Scene
             Scene.model_validate(projects.projects[layout_id]['scene'])
-            with page.expect_download(timeout=30000) as event:page.locator('#export-bazis').click()
+            with page.expect_download(timeout=30000) as event:click_bazis_export(page)
             result=json.loads(Path(event.value.path()).read_text())
             assert tuple(map(int,result['minimum_importer'].split('.')))>=(9,9,31),result['minimum_importer']
             assert any(i.get('source_file','').endswith('_shared18.fr3d') for i in result['items'])

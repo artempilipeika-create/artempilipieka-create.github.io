@@ -6,6 +6,7 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 from tests.webgl.wardrobe_niche_smoke import exercise
+from tests.webgl.navigation import click_bazis_export
 from backend.v2.three_d_api import Scene
 
 
@@ -234,7 +235,7 @@ def appliances_and_trims(page, projects, pid):
     trim_ids={part.item_id for part in parts}
     assert any(trim_ids <= {part['id'] for part in module['parts']} for module in drawing.modules)
     with page.expect_download() as downloaded:
-        dom_click(page.locator('#export-bazis'))
+        click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
     exports=[it for it in payload['items'] if it.get('blank_item_id') in trim_ids]
     assert len(exports)==2 and len({it['assembly_module']['number'] for it in exports})==1

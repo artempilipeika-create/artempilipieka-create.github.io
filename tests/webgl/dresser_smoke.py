@@ -7,6 +7,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 from wardrobe_niche_smoke import exercise, ORIGIN, ROOT
+from tests.webgl.navigation import click_bazis_export, open_toolbar_menu
 from wardrobe_surround_smoke import button, field, finish, panels
 from backend.v2.three_d_api import Scene
 from backend.v2.sales_hardware import ledger
@@ -88,7 +89,7 @@ def furniture_menu(page, projects, project_id):
     front=max(i.z+i.depth/2 for i in selected if i.item_id.endswith('-face'))
     assert top.z+top.depth/2-front==35
     with page.expect_download() as downloaded:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     exported=json.loads(Path(downloaded.value.path()).read_text())['items']
     assert sorted(row['joint_part'] for row in exported if row.get('host_blank_id')==top.item_id)==['cam']*6+['dowel']*6
     assert sum(row.get('source_file')=='LEGRABOX_pure_M Уневерс.fr3d' for row in exported)==3
@@ -130,7 +131,7 @@ def furniture_menu(page, projects, project_id):
     assert [i.drawer_kit.system for i in desk if i.drawer_kit]==['slimbox']*6
     assert not spec.deskHutch and not any(':hutch:' in i.item_id for i in desk)
     with page.expect_download() as downloaded:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     exported=json.loads(Path(downloaded.value.path()).read_text())['items']
     assert sum(row.get('source_file')=='Направляющие.Slimbox Evolution  белый.Уневерс..fr3d' for row in exported)==6
     print('PASS desk and TV cards, guide grid at desktop and mobile, LEGRABOX, Slimbox in both pedestals and native export',flush=True)
@@ -351,7 +352,7 @@ def scenario(page, projects, project_id):
     qty={r['article']:r['qty'] for r in rows}
     assert [qty[a] for a in ('113645','112644','116550')]==[3,2,4],qty
     with page.expect_download() as download:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     rows=json.loads(Path(download.value.path()).read_text())['items']
     lid=[r for r in rows if r.get('host_blank_id')==group+':top' and r.get('joint_part')]
     assert {r['joint_part'] for r in lid}=={'cam','dowel'}
@@ -463,6 +464,7 @@ def photo_flow(page, projects, project_id):
     assert sum(k.startswith('door-section-') for k in parts)==2
     assert parts['door-section-0-left']['blank_edge_pull']['article']=='67698'
     assert parts['top']['blank_gola_runs'][0]['article']=='118124'
+    open_toolbar_menu(page, '.studio-menu')
     page.locator('#planner-photo-draft').click()
     expect(photo.get_by_text('Пробных распознаваний по фото осталось: 2.')).to_be_visible()
     field(photo,'Наполнение').set_input_files(art)
@@ -482,7 +484,7 @@ def photo_flow(page, projects, project_id):
     hardware,_=ledger(projects.projects[project_id]['scene'])
     assert sum(row['qty'] for row in hardware if row['article']=='127170')==9
     with page.expect_download() as downloaded:
-        page.locator('#export-bazis').click()
+        click_bazis_export(page)
     exported=json.loads(Path(downloaded.value.path()).read_text())['items']
     assert not any(':hutch:' in (part.get('host_blank_id') or '') for part in exported)
     print('PASS direct photo entry, measured dimensions, catalogue materials, default pulls, editable drafts and explicit apply',flush=True)
@@ -510,6 +512,7 @@ def wardrobe_photo_flow(page,projects,project_id,references=()):
     form=page.locator('#planner-assistant-dialog')
     art=ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-wardrobe.webp'
     for i,(shelves,banks) in enumerate([(9,[3]),(19,[4]),(15,[2,2])]):
+        open_toolbar_menu(page, '.studio-menu')
         page.locator('#planner-photo-draft').click()
         field(photo,'Тип изделия').select_option('wardrobe')
         field(photo,'Наполнение').set_input_files(references[i] if references else art)
@@ -546,7 +549,7 @@ def wardrobe_photo_flow(page,projects,project_id,references=()):
     assert len(spec['rods'])==3 and spec['sections']==4
     assert len([k for k in parts if k.startswith('drawer-') and k.endswith('-face')])==4
     Scene.model_validate(projects.projects[project_id]['scene'])
-    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    with page.expect_download() as downloaded:click_bazis_export(page)
     exported=json.loads(Path(downloaded.value.path()).read_text())['items']
     assert len([part for part in exported if part.get('wardrobe_rod')])==3
     assert len([part for part in exported if part.get('aks_kind')=='rail'])==8
@@ -584,6 +587,7 @@ def photo_cabinet_review(page,projects,project_id,reference=None):
     photo=page.get_by_role('dialog',name='Сделать по фото')
     form=page.locator('#planner-assistant-dialog')
     art=reference or ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-wardrobe.webp'
+    open_toolbar_menu(page, '.studio-menu')
     page.locator('#planner-photo-draft').click()
     expect(photo.get_by_text('Пробных распознаваний по фото',exact=False)).to_have_count(0)
     field(photo,'Наполнение').set_input_files(art)
@@ -624,7 +628,7 @@ def photo_cabinet_review(page,projects,project_id,reference=None):
     groups={item['assistant_carcass']['group_id']:item['assistant_carcass'] for item in saved['items']}
     assert len(groups)==2
     assert sum(bool(group['spec'].get('nicheSplits')) for group in groups.values())==1
-    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    with page.expect_download() as downloaded:click_bazis_export(page)
     exported=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))['items']
     assert sum(part.get('aks_kind')=='rail' for part in exported)==12
     assert sum('wardrobe_rod' in part for part in exported)==3
@@ -636,6 +640,7 @@ def photo_cabinet_review(page,projects,project_id,reference=None):
     expect(form.locator('.rod-target')).to_have_count(1)
     button(form,'Закрыть').click()
 
+    open_toolbar_menu(page, '.studio-menu')
     page.locator('#planner-photo-draft').click()
     field(photo,'Внешний вид').set_input_files(art)
     photo.get_by_text('Размеры каждого корпуса',exact=True).click()
@@ -699,6 +704,7 @@ def finished_photo_dimensions(page,projects,project_id):
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',project_id)
     photo=page.get_by_role('dialog',name='Сделать по фото')
     source=ROOT/'backend/v2/cabinet_assets/planner/wardrobe-layout-images/studio-wardrobe.webp'
+    open_toolbar_menu(page, '.studio-menu')
     page.locator('#planner-photo-draft').click()
     expect(photo.get_by_text('JPG, PNG или WebP · до 12 МБ на снимок')).to_be_visible()
     photo.get_by_text('Пример подходящего снимка',exact=True).click()
@@ -734,6 +740,7 @@ def finished_photo_dimensions(page,projects,project_id):
     assert len(seen)==1 and seen[0]['dimension_basis']=='finished'
     button(photo,'Закрыть').click()
 
+    open_toolbar_menu(page, '.studio-menu')
     page.locator('#planner-photo-draft').click()
     field(photo,'Наполнение').set_input_files(source)
     for label,value in [('Ширина, мм','1000'),('Высота, мм','2200'),('Глубина, мм','580')]:
@@ -752,11 +759,12 @@ def finished_photo_dimensions(page,projects,project_id):
     Scene.model_validate(projects.projects[project_id]['scene'])
     _,spec,_=panels(projects,project_id)
     assert spec['depth']==559 and len(spec['rods'])==1
-    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    with page.expect_download() as downloaded:click_bazis_export(page)
     rows=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))['items']
     expect(page.locator('#status')).to_contain_text('Шкафов 1 · Позиций в файле '+str(len(rows)))
     assert all(row['cabinet_block']['id']==rows[0]['cabinet_block']['id'] for row in rows)
 
+    open_toolbar_menu(page, '.studio-menu')
     page.locator('#planner-photo-draft').click()
     field(photo,'Тип изделия').select_option('dresser')
     field(photo,'Наполнение').set_input_files(source)

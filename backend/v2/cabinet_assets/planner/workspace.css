@@ -21,10 +21,8 @@
 #planner-workspace #studio-toggle-library[aria-expanded=true],#planner-workspace #studio-toggle-inspector[aria-expanded=true]{background:#e4edde;border-color:#92ac8b}
 #planner-workspace .mf3d-segment{margin:0!important;padding:3px;gap:0;flex-shrink:0}
 #planner-workspace .mf3d-segment button{height:27px;min-height:27px;padding:4px 11px;font-size:10px}
-#planner-workspace #planner-layer{max-width:125px;padding:5px 7px}
 #planner-workspace #planner-undo,#planner-workspace #planner-redo{font-size:19px;min-width:32px;padding:2px 6px}
 #planner-workspace #planner-placement-options{flex-shrink:0;display:block}
-#planner-workspace #planner-placement-options>summary{padding:7px 5px;font-size:10px}
 #planner-workspace #reset-view{margin-left:auto}
 #planner-workspace #planner-client{margin-left:0!important}
 #planner-workspace .planner-options-panel{z-index:50}
@@ -83,9 +81,7 @@
  #planner-workspace .mf3d-stagebar{gap:4px;left:8px;right:8px;padding-inline:5px}
  #planner-workspace .mf3d-stagebar button,#planner-workspace .mf3d-stagebar select{font-size:10px;padding-inline:6px}
  #planner-workspace #studio-toggle-library,#planner-workspace #studio-toggle-inspector{min-width:65px}
- #planner-workspace #planner-layer{max-width:107px}
  #planner-workspace .mf3d-segment button{padding-inline:7px}
- #planner-workspace #planner-placement-options>summary{font-size:9px}
 }
 @media(max-width:760px){
  #planner-workspace .mf3d-top{height:80px;min-height:80px;padding:6px 10px;display:grid;grid-template-columns:1fr 1.2fr;gap:2px 10px}
@@ -106,7 +102,6 @@
  #planner-workspace #reset-view{order:2;margin-left:0}
  #planner-workspace #planner-fit-room{order:3;display:block}
  #planner-workspace #planner-tools>*{order:4}
- #planner-workspace .planner-options-panel{position:fixed;top:136px;left:10px;right:auto}
  #planner-workspace #planner-placement-options{display:block}
  #planner-workspace .mf3d-left,#planner-workspace .mf3d-right{top:auto;bottom:68px;left:8px;right:8px;width:auto;height:65dvh;max-height:calc(100% - 72px);border-radius:18px 18px 12px 12px;z-index:45;box-shadow:0 -8px 40px #263d2c25}
  #planner-workspace .workspace-drawer-head{position:relative;min-height:51px;padding-top:15px;touch-action:none}
@@ -140,10 +135,32 @@
 @media(prefers-reduced-motion:reduce){#planner-workspace *{transition:none!important}}
 
 /* Account details margins must not expand the compact header grid. */
-#planner-workspace .studio-menu{margin:0;align-self:center}
+#planner-workspace :is(#planner-exports,.studio-menu){margin:0;flex-shrink:0;align-self:center}
+#planner-workspace :is(#planner-exports,.studio-menu,#planner-placement-options)>summary{
+ display:flex;align-items:center;gap:6px;min-height:33px;padding:5px 10px;
+ list-style:none;white-space:nowrap;letter-spacing:normal;cursor:pointer;
+ border:1px solid var(--s-line);border-radius:7px;background:#fff;color:var(--s-ink);font:inherit;font-size:11px
+}
+#planner-workspace :is(#planner-exports,.studio-menu,#planner-placement-options)>summary::-webkit-details-marker{display:none}
+#planner-workspace :is(#planner-exports,.studio-menu,#planner-placement-options)>summary::after{
+ content:'';width:5px;height:5px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:translateY(-1px) rotate(45deg)
+}
+#planner-workspace :is(#planner-exports,.studio-menu,#planner-placement-options)[open]>summary,
+#planner-workspace :is(#planner-exports,.studio-menu,#planner-placement-options)>summary:hover{background:var(--s-soft)}
+#planner-workspace :is(#planner-exports,.studio-menu,#planner-placement-options)>:is(.studio-menu-panel,.planner-options-panel){
+ position:fixed;top:var(--toolbar-panel-top,110px);left:var(--toolbar-panel-left,10px);right:auto;
+ width:min(255px,calc(100vw - 20px));min-width:0;max-height:calc(100dvh - var(--toolbar-panel-top,110px) - 10px);
+ overflow:auto;overscroll-behavior:contain
+}
+#planner-workspace .mf3d-stagebar:has(#planner-placement-options[open]){z-index:51}
+#planner-workspace .planner-view-toggles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#planner-workspace .planner-options-panel #planner-layer{width:100%;max-width:none;margin:0}
 #planner-workspace .mf3d-top{flex-wrap:nowrap}
 @media(max-width:760px){
  #planner-workspace .mf3d-top{grid-template-rows:34px 32px;align-content:start}
- #planner-workspace .mf3d-top-actions{min-height:0;height:32px}
- #planner-workspace .studio-menu>summary{padding:5px 9px}
+ #planner-workspace :is(#planner-exports,.studio-menu,#planner-placement-options)>summary{min-height:29px;font-size:10px;padding:4px 8px}
+ #planner-workspace .mf3d-top{height:auto;grid-template-rows:auto auto}
+ #planner-workspace .mf3d-top-actions{min-width:0;justify-content:flex-start;flex-wrap:wrap}
+ #planner-workspace .mf3d-top-actions>button{flex-shrink:0}
+ #planner-workspace .studio-menu-panel a{display:block}
 }

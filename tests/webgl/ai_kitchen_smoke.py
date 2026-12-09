@@ -9,6 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 from wardrobe_niche_smoke import exercise, ORIGIN, ROOT
+from tests.webgl.navigation import click_bazis_export
 
 MODELS = ('base-swing', 'base-sink', 'base-vitrine', 'wall-swing', 'wall-vitrine')
 
@@ -212,7 +213,7 @@ def scenario(page, projects, pid):
     expect(form.get_by_label('Модель ручки',exact=True)).to_have_value('89080')
     installed_handle('preview','questionnaire-preview:door-left','89080',0)
     form.get_by_role('button',name='Закрыть',exact=True).click()
-    with page.expect_download() as event:page.locator('#export-bazis').click()
+    with page.expect_download() as event:click_bazis_export(page)
     export=json.loads(Path(event.value.path()).read_text());rows=export['items']
     if os.environ.get('MF_AI_KITCHEN_EXPORT'):Path(os.environ['MF_AI_KITCHEN_EXPORT']).write_text(json.dumps(export,ensure_ascii=False))
     assert sum(bool(r.get('wardrobe_lira')) and r.get('span_mm')==711 for r in rows)==2
@@ -274,7 +275,7 @@ def scenario(page, projects, pid):
         save_fill()
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
     wait_for_state(page, 'id=>MF_PLANNER.adapter.items.some(x=>x.item_id===id&&x.kitchenFilling?.pull==="92253")',ids['drawers-three'])
-    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text())
     expected={it['bazis_id'] for it in projects.projects[pid]['scene']['items'] if it.get('kitchenFilling')}
     assert len(expected)==4 and len([r for r in payload['items'] if r.get('bazis_id') in expected])==4
@@ -477,7 +478,9 @@ def workshop_layout(page, projects, pid):
     from backend.v2.kitchen_worktop import with_default_worktops
     page.route('**/api/v2/3d-estimates/preview',lambda r:r.fulfill(json={'total':0,'modules':[],'missing':0,'complete':True,'lines':[],'groups':[],'base':0,'markup':0,'date':date.today().isoformat()}))
     form=page.locator('#ai-kitchen-dialog');page.locator('#kitchen-row-open').click()
-    row=page.get_by_role('dialog',name='Собрать кухню');row.get_by_label('Длина кухни, мм').fill('3000')
+    row=page.get_by_role('dialog',name='Собрать кухню')
+    row.get_by_text('Расстановка по размеру',exact=True).click()
+    row.get_by_label('Длина кухни, мм').fill('3000')
     cards=row.locator('.kitchen-layout-options article');expect(cards).to_have_count(3)
     cards.filter(has_text='С пеналом под технику').get_by_role('button',name='Поставить эту кухню').click();expect(row).to_be_hidden()
     print('Placed full 3000 mm kitchen',flush=True)
@@ -514,7 +517,7 @@ def workshop_layout(page, projects, pid):
             overhang:Math.round((bounds.max.z*1000-front.z-front.depth/2)*10)/10};
     }""")
     assert edges['rear']==edges['wall'] and edges['overhang']==.5,edges
-    with page.expect_download() as e:page.locator('#export-bazis').click()
+    with page.expect_download() as e:click_bazis_export(page)
     exported=json.loads(Path(e.value.path()).read_bytes());parts=exported['items'];assert sum(bool(i.get('blank')) for i in parts)>30
     top=next(i for i in parts if (i.get('construction') or {}).get('key')=='countertop')
     assert top['target']['depth']==600 and top['position']['z']-300==edges['wall']
@@ -559,7 +562,7 @@ def corner_joint(page, projects, pid):
     form.locator('[name=width]').press('Tab')
     apply()
     def verify_gola(main):
-        with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+        with page.expect_download() as downloaded:click_bazis_export(page)
         payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
         assert payload['minimum_importer']=='9.9.55'
         parts=payload['items']
@@ -613,7 +616,7 @@ def corner_joint(page, projects, pid):
     expect(form.get_by_label('Примыкание угла',exact=True)).to_have_value('applied')
     expect(form.get_by_label('Наполнение угла',exact=True)).to_have_value('sink')
     form.get_by_role('button',name='Закрыть',exact=True).click()
-    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
     assert payload['minimum_importer']=='9.9.56'
     parts=payload['items']
@@ -692,7 +695,7 @@ def corner_joint(page, projects, pid):
     assert next(i for i in scene['items'] if i['item_id']==native)['kitchenBackMount']['layout']=='both'
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
     visible_back('rabbet')
-    with page.expect_download() as downloaded:page.locator('#export-bazis').click()
+    with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
     assert payload['minimum_importer']=='9.9.55'
     trims={p['blank_item_id'].split(':')[-1]:p for p in payload['items'] if p.get('blank_item_id','').startswith(ids['corner']+':corner-strip-edge-')}

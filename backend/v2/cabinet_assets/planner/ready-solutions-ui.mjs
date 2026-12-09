@@ -1,4 +1,4 @@
-import {buildReadySolution,readySolutions} from './ready-solutions.mjs';
+import {buildReadySolution,readySolutions} from './ready-solutions.mjs?v=20261209-compact-tools';
 
 const element=(tag,label)=>Object.assign(document.createElement(tag),label===undefined?{}:{textContent:label});
 function button(label,action){

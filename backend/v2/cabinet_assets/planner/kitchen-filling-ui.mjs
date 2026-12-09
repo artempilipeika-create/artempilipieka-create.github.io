@@ -55,7 +55,7 @@ export class KitchenFillingUI{
    const lower=lowerMembers(a.items),active=a.selected?.assistant_carcass?.group_id??a.selected?.item_id;
    const height=(lower.find(m=>m.id===active)??lower.at(-1))?.height??820;
    const last=a.items.findLast(it=>it.assistant_carcass?.spec.kitchenMaterials)?.assistant_carcass.spec.kitchenMaterials;
-   Object.assign(draft,{name:'ИИ · '+card.name,width:card.width,layout:'drawers',drawers:id==='cargo'?1:id==='drawers-three'?3:2,kitchenFilling:{kind:id}});
+   Object.assign(draft,{name:card.name,width:card.width,layout:'drawers',drawers:id==='cargo'?1:id==='drawers-three'?3:2,kitchenFilling:{kind:id}});
    delete draft.kitchenBackMount;
    const back=projectBackMount(a.state.kitchenParameters?.back);
    if(back)draft.kitchenFilling.backMount=back;

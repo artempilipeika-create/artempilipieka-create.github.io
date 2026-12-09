@@ -99,8 +99,8 @@ export class ProjectSafety {
   show(dialog){document.querySelector('.studio-menu').open=false;for(const d of document.querySelectorAll('.mf-project-dialog[open]'))if(d!==dialog)d.close();if(!dialog.open)dialog.showModal();}
   build(){
     const actions=document.querySelector('.mf3d-top-actions');
-    const menu=document.querySelector('.studio-menu-panel');this.versionsButton=button('Версии проекта',()=>this.showVersions());this.versionsButton.id='project-versions';
-    this.draftsButton=button('Черновики на устройстве',()=>this.showDrafts());menu.prepend(this.versionsButton,this.draftsButton);
+    const menu=document.querySelector('.studio-menu > .studio-menu-panel');this.versionsButton=button('Версии проекта',()=>this.showVersions());this.versionsButton.id='project-versions';
+    this.draftsButton=button('Черновики на устройстве',()=>this.showDrafts());this.draftsButton.id='project-drafts';menu.prepend(this.versionsButton,this.draftsButton);
     this.warning=el('div',null,'mf-project-warning');this.warning.id='project-save-warning';this.warning.hidden=true;this.warning.setAttribute('role','status');
     this.warningText=el('span');this.retryButton=button('Повторить',()=>this.flush().catch(()=>{}));
     this.copyButton=button('Сохранить копией',()=>this.saveCopy().catch(e=>this.bridge.status(message(e))));

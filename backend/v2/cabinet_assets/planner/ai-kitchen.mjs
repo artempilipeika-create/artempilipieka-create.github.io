@@ -68,7 +68,7 @@ export function fitKitchenDatums(spec,depth,offsets,rearGap,allowShallow=false){
 }
 export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  const m=kitchenModels.find(model=>model.id===id);
- if(!m)throw Error('Выберите кухонный модуль ИИ.');
+ if(!m)throw Error('Выберите кухонный модуль.');
  const vitrine=isVitrine(id),firstDoor=s?.front?.swing==='right'?'door-right':'door-left';
  const savedHinges=s?.front?.hinges?Object.fromEntries(Object.entries(s.front.hinges).filter(([,h])=>(id==='base-corner'?hingeCatalogue[h.article]?.kind==='blind':Boolean(hingeCatalogue[h.article]?.frame)===vitrine)).map(([key,h])=>[key,structuredClone(h)])):null;
  const source=s?.lighting??{},left=source.left,right=source.right,line=(left??right??source.bottom)?.[0];
@@ -94,7 +94,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
 }
 export function kitchenSpec(f){
  const model=kitchenModels.find(m=>m.id===f.id);
- if(!model)throw Error('Выберите кухонный модуль ИИ.');
+ if(!model)throw Error('Выберите кухонный модуль.');
  const base=isBase(f.id),floor=isFloor(f.id),tall=isTall(f.id),own=isWorkshop(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink'||f.id==='base-corner'&&f.workshop?.sink;
  const doors=hasFurnitureDoor(f.id,f.workshop);
  const appliance=['base-oven','base-dishwasher','tall-appliance','tall-fridge'].includes(f.id);

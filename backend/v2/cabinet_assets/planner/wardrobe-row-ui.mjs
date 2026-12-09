@@ -52,7 +52,7 @@ export class WardrobeRowUI{
   this.dialog=node('dialog');this.dialog.id='wardrobe-row-dialog';this.dialog.className='assistant-wizard wardrobe-row-dialog';
   this.dialog.setAttribute('aria-labelledby','wardrobe-row-title');document.body.append(this.dialog);
   this.launch=button('Ряд шкафов',()=>this.open());this.launch.className='secondary';this.launch.id='planner-wardrobe-row';
-  wizard.button.after(this.launch);
+  wizard.photoButton.before(this.launch);
  }
  open(seed){
   if(!this.app.interaction.editable()){this.app.adapter.status('Сначала задайте размеры помещения.');return;}

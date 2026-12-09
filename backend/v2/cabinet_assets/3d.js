@@ -235,6 +235,12 @@ function legacyItem(s){
 function refreshUpperSource(x){return x;}
 function normalizeItem(x,room){
   const it={...refreshUpperSource(x)};
+  const prefix='ИИ · ',group=it.assistant_carcass;
+  if(group?.spec?.kitchenModel&&/^ИИ · .+ [1-9][0-9]*$/u.test(group.name)){
+    const name=group.name.slice(prefix.length),stem=prefix+name.replace(/[0-9]+$/u,'');
+    it.assistant_carcass={...group,name};
+    if(it.name?.startsWith(stem)&&/^[1-9][0-9]*(?: · |$)/u.test(it.name.slice(stem.length)))it.name=it.name.slice(prefix.length);
+  }else if(it.kitchenFilling?.kind&&it.name?.startsWith(prefix))it.name=it.name.slice(prefix.length);
   if(!it.bazis_id&&!it.template_id)it.template_id=inferTemplate(it);
   return globalThis.MF_FURNITURE_CORE.normalizeKitchen(it,room);
 }

@@ -9,7 +9,7 @@ import {hasSurround,surroundFace,surroundLayout} from './wardrobe-surround.mjs';
 import {prepareHeightFields,lowerBodyHeight,trimSides} from './wardrobe-trim-layout.mjs';
 import {heightControl,updateHeights,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
-import {WardrobeRowUI} from './wardrobe-row-ui.mjs';
+import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
 import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs';
@@ -89,7 +89,8 @@ export class AssistantUI{
   this.photo=photoDraftDialog(this);
   this.button=button('Собрать мебель',this.furniture.show);this.button.id='planner-assistant';this.button.className='secondary';
   this.photoButton=button('Сделать по фото',this.photo.show);this.photoButton.id='planner-photo-draft';this.photoButton.className='secondary';
-  document.getElementById('planner-tools').append(this.button,this.photoButton);
+  document.getElementById('planner-tools').append(this.button);
+  document.querySelector('.studio-menu > .studio-menu-panel').prepend(this.photoButton);
   this.dialog=el('dialog');this.dialog.id='planner-assistant-dialog';this.dialog.className='assistant-wizard';this.dialog.setAttribute('aria-labelledby','assistant-title');
   const head=el('div');head.className='assistant-head';const title=el('h2','Собрать шкаф');title.id='assistant-title';head.append(title,button('Закрыть',()=>this.dialog.close()));
   this.mode=el('select');this.mode.setAttribute('aria-label','Действие со шкафом');this.mode.onchange=()=>this.reset();
