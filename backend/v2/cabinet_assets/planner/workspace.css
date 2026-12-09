@@ -157,10 +157,12 @@
 #planner-workspace .planner-options-panel #planner-layer{width:100%;max-width:none;margin:0}
 #planner-workspace .mf3d-top{flex-wrap:nowrap}
 @media(max-width:760px){
- #planner-workspace .mf3d-top{grid-template-rows:34px 32px;align-content:start}
+ body:not(.planner-client) #planner-workspace .mf3d-top{height:auto;grid-template-rows:auto auto;align-content:start}
  #planner-workspace :is(#planner-exports,.studio-menu,#planner-placement-options)>summary{min-height:29px;font-size:10px;padding:4px 8px}
- #planner-workspace .mf3d-top{height:auto;grid-template-rows:auto auto}
  #planner-workspace .mf3d-top-actions{min-width:0;justify-content:flex-start;flex-wrap:wrap}
  #planner-workspace .mf3d-top-actions>button{flex-shrink:0}
+ #planner-workspace .mf3d-top-actions #presentation-open{
+  max-width:none;align-items:center;padding:4px 8px;white-space:nowrap;line-height:1.2
+ }
  #planner-workspace .studio-menu-panel a{display:block}
 }

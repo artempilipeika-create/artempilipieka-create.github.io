@@ -218,6 +218,11 @@ def verify_inline_cards(page, projects, project_id):
         assert new.name == ('Моя боковина' if new.item_id == saved_kitchen[0]['item_id'] else old.name)
     check_export_menu(page, project_id)
     page.set_viewport_size({'width': 390, 'height': 844})
+    assert page.evaluate("""() => {
+        const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+        return rect('.mf3d-top-actions').bottom<=rect('.mf3d-top').bottom &&
+            getComputedStyle(document.getElementById('presentation-open')).whiteSpace==='nowrap';
+    }""")
     check_view_menu(page)
     open_toolbar_menu(page, '.studio-menu')
     page.locator('.studio-menu #studio-help').click()
