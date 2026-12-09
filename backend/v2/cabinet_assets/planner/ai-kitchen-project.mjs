@@ -195,10 +195,15 @@ export function kitchenCargoPlacement(adapter,fields,current=null,rowPosition=nu
   if(height<minimum||height>maximum||Math.abs(height+position.elevation_mm+floor-top)>.01)return [];
   const test={...subject,height:height+floor};
   if(placementError(test,members.filter(x=>x.item_id!==owned),room))return [];
-  return [{id:it.item_id,name:it.name,height,top,distance,tall}];
- }).sort((a,b)=>a.distance-b.distance||Number(b.tall)-Number(a.tall)||a.id.localeCompare(b.id));
- const chosen=reference==='auto'?candidates[0]:candidates.find(it=>it.id===reference);
- return {fields:chosen?{...fields,height:chosen.height}:fields,position,candidates,chosen};
+  return [{id:it.item_id,name:it.name,height,top,distance,tall,x:at.x}];
+ }).sort((a,b)=>a.distance-b.distance||Number(b.tall)-Number(a.tall)||
+  Math.abs(a.height-fields.height)-Math.abs(b.height-fields.height)||a.x-b.x);
+ const automatic=reference==='auto';
+ const chosen=candidates.find(it=>it.id===(automatic?fields.workshop.cargoReference:reference))??(automatic?candidates[0]:null);
+ const workshop={...fields.workshop};
+ if(automatic&&chosen)workshop.cargoReference=chosen.id;
+ else delete workshop.cargoReference;
+ return {fields:{...fields,height:chosen?.height??fields.height,workshop},position,candidates,chosen};
 }
 
 function nextKitchenName(items,modelId){
@@ -353,7 +358,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
   const fitted=kitchenCargoPlacement(draft,fields,selected);
   if(!fitted.chosen||fitted.fields.height===fields.height)continue;
   if(fields.workshop.cargoMode!=='center'&&cargoStorageClearance(fitted.fields.height,18,fields.workshop.cargo)<CARGO_STORAGE_MIN)
-   fitted.fields.workshop={...fields.workshop,cargoMode:'center'};
+   continue;
   apply(kitchenSpec(fitted.fields),id,meta.name);
  }
  const issue=fixturePlans(draft.items,draft.room).find(f=>f.error);if(issue)throw Error(issue.error);

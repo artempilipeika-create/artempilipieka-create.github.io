@@ -47,6 +47,7 @@ export function workshopOptions(id,stored={}){
   o.cargo=stored.cargo??'114070';
   if(stored.cargoMode)o.cargoMode=stored.cargoMode;
   if(stored.cargoAlign)o.cargoAlign=stored.cargoAlign;
+  if(stored.cargoAlign==='auto'&&stored.cargoReference)o.cargoReference=stored.cargoReference;
  }
  if(stored.pull)o.pull=stored.pull;
  return o;

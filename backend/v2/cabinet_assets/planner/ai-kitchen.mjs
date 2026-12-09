@@ -73,7 +73,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  if(!m)throw Error('Выберите кухонный модуль.');
  const vitrine=isVitrine(id),firstDoor=s?.front?.swing==='right'?'door-right':'door-left';
  const cargo=id==='tall-cargo',upper=cargo?s?.surround?.upper:null;
- const defaultWorkshop=cargo?{cargoMode:s?.workshop?.cargoMode??'center',cargoAlign:s?.workshop?.cargoAlign??(s?'manual':'auto'),cargo:s?.workshop?.cargo}:s?.workshop;
+ const defaultWorkshop=cargo?{cargoMode:s?.workshop?.cargoMode??'center',cargoAlign:s?.workshop?.cargoAlign??(s?'manual':'auto'),cargoReference:s?.workshop?.cargoReference,cargo:s?.workshop?.cargo}:s?.workshop;
  const savedHinges=s?.front?.hinges?Object.fromEntries(Object.entries(s.front.hinges).filter(([,h])=>(id==='base-corner'?hingeCatalogue[h.article]?.kind==='blind':Boolean(hingeCatalogue[h.article]?.frame)===vitrine)).map(([key,h])=>[key,structuredClone(h)])):null;
  const source=s?.lighting??{},left=source.left,right=source.right,line=(left??right??source.bottom)?.[0];
  const pull=s?.front?.handles?.[firstDoor]??Object.values(s?.front?.handles??{})[0],shelves=s?.shelves??m.shelves;

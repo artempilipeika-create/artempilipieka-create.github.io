@@ -96,6 +96,24 @@ test('nearby wall and tall cabinets align the top on all room rotations and refi
  }
 });
 
+test('a later equally close and lower cabinet cannot switch the saved reference or remove the upper cabinet',()=>{
+ const a=project(),top=standardFields(a,'tall-storage');
+ Object.assign(top,{height:2392,shelves:0,handle:'none'});
+ const position=x=>({x,z:-500,elevation_mm:0,rotation:0});
+ const reference=saveKitchen(a,{fields:top,rowPosition:position(-450)});
+ const tall=saveKitchen(a,{fields:cargo(a,'115608','upper',2392),rowPosition:position(0)});
+ const low=cargo(a,'115609','center',1970);
+ low.workshop.cargoAlign='manual';
+ saveKitchen(a,{fields:low,rowPosition:position(350)});
+ a.select(tall+':left');
+ const saved=selectedCarcass(a).metadata.spec;
+ assert.equal(saved.workshop.cargoReference,reference);
+ assert.equal(saved.workshop.cargoMode,'upper');
+ const fitted=kitchenCargoPlacement(a,kitchenFields('tall-cargo',saved),selectedCarcass(a));
+ assert.equal(fitted.chosen.id,reference);
+ assert.equal(fitted.fields.height,2392);
+});
+
 test('tight new cabinets and saved old cabinets retain a valid adjustable original opening',()=>{
  const f=cargo(project(),'114070','center',1970),stock=kitchenSpec(f),bay=cargoLayout(stock);
  assert.equal(bay.height,1934);

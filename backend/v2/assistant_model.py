@@ -655,6 +655,7 @@ class KitchenWorkshop(StrictModel):
     alignment: PenalAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
     cargoMode: Literal['center','shelf','upper'] | None = Field(default=None,exclude_if=lambda v:v is None)
     cargoAlign: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
+    cargoReference: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     cargo: Literal['114070','114071','115608','115609'] | None = Field(default=None,exclude_if=lambda v:v is None)
     returnDepth: int | None = Field(default=None,ge=138,le=1200,strict=True,exclude_if=lambda v:v is None)
     returnProjection: float | None = Field(default=None,ge=0,le=100,strict=True,exclude_if=lambda v:v is None)
@@ -957,7 +958,9 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Проверьте глубину бленды угла.')
         optional = {'pull'}
         if kind=='tall-cargo':
-            optional |= {'cargoMode','cargoAlign'}
+            optional |= {'cargoMode','cargoAlign','cargoReference'}
+            if o.cargoReference and o.cargoAlign!='auto':
+                raise ValueError('Автоматическая привязка требует выравнивания по соседнему шкафу.')
         if kind=='tall-appliance':
             optional.add('alignment')
         if kind=='base-corner' and self.kitchenStandard in (4,5,6):
