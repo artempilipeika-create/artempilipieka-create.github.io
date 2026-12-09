@@ -133,7 +133,7 @@ dialog.kitchen-parameters{
 .kitchen-parameters-column>fieldset:first-child>label{grid-column:1/-1}
 .kitchen-parameters canvas,.kitchen-height-diagram{display:block;width:100%;height:auto;grid-column:1/-1;background:#f7f8f2;border-radius:6px}
 .kitchen-parameters canvas{max-width:510px}
-.kitchen-parameters label[hidden]{display:none}
+.kitchen-parameters label[hidden],.kitchen-parameters fieldset[hidden]{display:none}
 .edging-settings>label{margin:0 12px 12px}
 .edging-settings>label>select{margin-bottom:0}
 .kitchen-parameters .ai-presets{grid-column:1/-1}

@@ -31,6 +31,7 @@ import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {hingeGeometry} from './wardrobe-hinge-mesh.mjs';
 import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {localPoint} from './blank-bindings.mjs';
+import {corniceOutline,kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
 import {fixedShelfScheme} from './shelf-choices.mjs';
 import {shelfJointRows,dividerEnds,dividerJointRows,backRows,cornerPanelJoints} from './carcass-joints.mjs';
 import meshes from './plinth-foot-meshes.json' with {type:'json'};
@@ -959,6 +960,20 @@ export class MeshFactory{
   }
   dress(items,decorationState=this.adapter.state||{items,room:this.adapter.room}){
     const root=new THREE.Group();root.userData={visualOnly:true,mergedPlinthIds:[]};const groups=new Map();
+    for(const {item,ends,members,tier} of kitchenTopTrimPlans(items,this.adapter.room,decorationState.kitchenParameters)){
+      const g=new THREE.Group();g.userData={tier,members,productionRun:true};
+      const size={x:item.width,y:item.height,z:item.depth},material={variant_id:item.body_variant_id};
+      const part={role:'front',size,material,position:{x:0,y:size.y/2,z:0}};
+      let mesh;
+      if(ends?.left||ends?.right){
+        const points=corniceOutline(size.z,size.x,ends).map(({line:[x,y]})=>[y-size.x/2,x-size.z/2]);
+        const ring=y=>points.map(([x,z])=>[x,y,z]);
+        part.native_polygon={axes:[0,2],front:ring(size.y),back:ring(0)};
+        mesh=this.nativePolygon(g,part);
+      }else mesh=this.box(g,'front',size.x,size.y,size.z,0,size.y/2,0,material.variant_id);
+      mesh.userData.part=part;
+      g.position.set(item.x*S,item.elevation_mm*S,item.z*S);g.rotation.y=-item.rotation*Math.PI/180;root.add(g);
+    }
     const plans=kitchenRuns(items,this.adapter.room,id=>this.adapter.material(id)),surfaces=countertopSurfaces(plans);
     const fixtures=fixturePlans(items,this.adapter.room,plans);
     for(const f of fixtures){if(f.error)continue;const surface=surfaces.get(f.part);(surface.holes??=[]).push(f.hole);root.add(buildWorktopFixture(f,this.applianceAssets,()=>!root.userData.released&&!this.dead));}

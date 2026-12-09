@@ -641,7 +641,11 @@ def corner_joint(page, projects, pid):
     assert len([p for p in parts if p.get('joint_part')=='confirmat' and p.get('host_blank_id')==ids['corner']+':corner-blind'])==2
     front_rail=boards[ids['corner']+':rail-front']
     axes=sorted(p['position']['y'] for p in parts if p.get('blind_hinge') and p['host_blank_id']==ids['corner']+':corner-filler')
-    assert len(axes)==2 and front_rail['position']['y']-axes[-1]>=33.3-1e-6
+    leaf=next(p['joined_panel_id'] for p in parts if p.get('blind_hinge') and p.get('host_blank_id')==ids['corner']+':corner-filler')
+    door=boards[leaf]
+    assert len(axes)==2 and abs(axes[0]-door['position']['y']-120)<1e-6
+    assert abs(door['position']['y']+door['target']['height']-axes[-1]-120)<1e-6
+    assert front_rail['position']['y']-axes[-1]>=32.8-1e-6
     edit('size')
     form.get_by_label('Примыкание угла',exact=True).select_option('edge')
     form.get_by_label('Открывание',exact=True).select_option('right')

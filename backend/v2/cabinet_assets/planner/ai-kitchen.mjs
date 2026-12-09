@@ -120,7 +120,7 @@ export function kitchenSpec(f){
  const s={kitchenModel:f.id,kitchenStandard:f.id==='base-corner'?5:hasWorkshopDrawers(f.id)?3:2,...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
    shelfSetback:isCorner(f.id)?66:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
-   front:{swing:f.swing,offset:90,autoHinges:true,hinges:{}}};
+   front:{swing:f.swing,offset:sink?120:90,autoHinges:true,hinges:{}}};
  if(base){
   const depth=f.worktopDepth??600;
   if(!Number.isInteger(depth)||depth<200||depth>1200)throw Error('Глубина столешницы должна быть от 200 до 1200 мм.');

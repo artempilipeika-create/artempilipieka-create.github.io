@@ -25,6 +25,7 @@ import {nativeCarcassJoints} from './carcass-joints.mjs';
 import {nativeShelfSupports} from './sekura.mjs';
 import {hookNativeItem} from './blank-hook.mjs';
 import {nativeMetalDrawers} from './workshop-drawer-kits.mjs';
+import {kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
 export const BLANK_SOURCES={"0000": {"file": "Заготовка_1.Без ПВХ.fr3d", "sha256": "2d1ab93e53d1691e1db7d058a1001888d3953400a0c6a237a150fa3b3fdd022e"}, "1000": {"file": "Заготовка_2.ПВХ_1000.fr3d", "sha256": "832a1af0a6e126a75af5ab54286c3f24892ed6eddc03e60b60612ca39b373a25"}, "1010": {"file": "Заготовка_3.ПВХ_1010..fr3d", "sha256": "dcc7cdbb5a0555789ca0955bf35fce22242b6a286c5795a27983e9701644989f"}, "1110": {"file": "Заготовка_4.ПВХ_1110..fr3d", "sha256": "a532f5ac5c4a6912e66ce7c9ca43caadf0e7f76a2c1e6ffab208b41511340b10"}, "1011": {"file": "Заготовка_5.ПВХ_1011..fr3d", "sha256": "e07c4d7834c384a3bb7a7e5a12e8c88d97ae238ff011a5db9b75e9c0f10aadfb"}, "1111": {"file": "Заготовка_6.ПВХ_в круг..fr3d", "sha256": "bdd018565b8d860277e5d1dcd6b1312486754f53d67ca63fdc7626f11127a5d3"}};
 
 export function blankNativeItem(it,material,items=[],liraArticles=[]){
@@ -70,6 +71,15 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  ...(sinkBoard(it)&&(step||golaCuts.length||shelfCuts.length)?{full_perimeter:true}:{}),edge_code:b.code,edge_thickness:b.edgeThickness,finished_dimensions:true,...(shelfCuts.length?{gola_shelf_cuts:shelfCuts}:{}),...(golaCuts.length?{gola_cuts:golaCuts}:{}),
  ...(/:drawer-\d+-spacer-(left|right)$/.test(it.item_id)?{spacer_cuts:installedCuts(it,items)}:{}),cut:cuttingSize(it),edge_elements:[1,3,0,2]}};
 }
+function topTrimNativeItems(state,lookup){
+ return kitchenTopTrimPlans(state.items,state.room,state.kitchenParameters).map(({item,ends})=>{
+  if(item.elevation_mm+item.height>state.room.height)throw Error(item.name+' выше потолка. Проверьте высоту и положение шкафа.');
+  const row=blankNativeItem(item,lookup(item.body_variant_id));
+  if(ends?.left||ends?.right)row.blank.cornice_mitre=ends;
+  if(item.edging)row.edging={...item.edging};
+  return row;
+ });
+}
 function nativeItems(items,lookup,liraRows=[]){
  const articles=new Map();
  for(const row of liraRows){
@@ -86,4 +96,4 @@ function nativeItems(items,lookup,liraRows=[]){
  }
  return rows;
 }
-globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,fitSavedCornerStrips,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,blankNativeItem};
+globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,fitSavedCornerStrips,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,topTrimNativeItems,blankNativeItem};

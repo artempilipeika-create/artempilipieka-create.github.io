@@ -7,6 +7,7 @@ import {splitAt,splitDrawer,levelOf,sectionOf,isRightBank} from './wardrobe-layo
 import {drawerHingeSpan,gapAxisRange,plateSpan,railSeat,spacerReachesHinge} from './wardrobe-hinge-fit.mjs';
 import {hingeLoad,hingeAxes} from './wardrobe-fronts.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
+import {sinkDoorHingeOffset} from './kitchen-workshop.mjs';
 
 // Prefer a usable inter-front gap for each nominal axis inside a drawer bank.
 // Joint optimisation keeps all hinge centres at least 64 mm apart.
@@ -103,8 +104,8 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
    }
    if(gaps.length)banks.push({low:first-zero,high:last-zero,gaps});
  });
- const offset=spec.front.offset,step=(door.height-2*offset)/(count-1);
- const ideal=Array.from({length:count},(_,i)=>Math.round(offset+i*step));
+ const sinkOffset=sinkDoorHingeOffset(spec),offset=sinkOffset??spec.front.offset,step=(door.height-2*offset)/(count-1);
+ const ideal=Array.from({length:count},(_,i)=>sinkOffset&&i===count-1?door.height-offset:Math.round(offset+i*step));
  const low=Math.max(31,host.elevation_mm-zero+26),high=Math.min(door.height-31,host.elevation_mm+host.height-zero-26);
  // Start with a spread that leaves room for both end offsets between
  // adjacent axes. In tight openings the measured hardware minimum still applies.
@@ -120,7 +121,7 @@ function blindHingeAxes(door,host,items,fit,side,x,z,count,offset){
  const ideal=hingeAxes(door.height,count,offset),sign=side==='left'?1:-1;
  // Native +Z points into the cabinet after installation. Keep clearance to the
  // whole fitting, including the cup flange, in either handed installation.
- const [min,max]=fit.boundsMm,clearance=3;
+ const [min,max]=fit.boundsMm,clearance=sinkDoorHingeOffset(door.assistant_carcass.spec)?2.5:3;
  const x1=x-sign*min[0],x2=x-sign*max[0],below=side==='left'?-min[1]:max[1],above=side==='left'?max[1]:-min[1];
  const zero=door.elevation_mm,blocked=[],prefix=door.assistant_carcass.group_id+':';
  for(const part of items){
@@ -167,7 +168,7 @@ export function doorHinges(door,items){
   const x=leaf.x-sign*door.width/2,z=panel.z-host.depth/2,plateX=x-sign*fit.plateAxis;
   if(Math.abs(leaf.z-door.depth/2-z)>.05||Math.abs(plateX-panel.x)>host.width/2-2)throw Error('Проверьте положение ответной планки на ФП.');
   const {count}=hingeLoad(door.width,door.height,front.massKg);
-  const offset=Math.min(spec.front.offset??90,Math.floor((door.height-64)/2));
+  const offset=Math.min(sinkDoorHingeOffset(spec)??spec.front.offset??90,Math.floor((door.height-64)/2));
   return blindHingeAxes(door,host,items,fit,side,x,z,count,offset).map(y=>({name:'Фальшпетля '+fit.label+' · '+fit.article,article:fit.article,blind_hinge:true,
    source_file:fit.file,source_sha256:fit.sha,door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,
    rotation:angle,position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false}));

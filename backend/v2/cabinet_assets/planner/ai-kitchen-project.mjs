@@ -14,6 +14,7 @@ import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout} f
 import {projectBackMount} from './panel-machining.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
+import {kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
 import {alignedPenalFields} from './penal-fronts.mjs';
 import {KITCHEN_OAK_FRONT,normalizeKitchenPlanning,projectKitchenFields,projectStockKitchen} from './kitchen-planning.mjs';
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
@@ -210,6 +211,8 @@ export function applyKitchenParameters(adapter,parameters,existing){
  for(const [id,group] of rebuilt)for(const it of group.parts)next.push(placeGroupPart(it,group.footprint,updated.get(id)));
  const linked=planned?refitPlannedPenals(adapter,next,p):next;
  const result=fitKitchenTrims(resolveBlankBindings(joinPlinths(linked)),adapter.room);
+ const invalidTopTrim=kitchenTopTrimPlans(result,adapter.room,p).find(({item})=>item.elevation_mm+item.height>adapter.room.height);
+ if(invalidTopTrim)throw Error(invalidTopTrim.item.name+' выше потолка. Проверьте высоту и положение шкафа.');
  for(const it of result){const error=adapter.validate(it,result);if(error)throw Error(it.name+' · '+error);}
  const issue=fixturePlans(result,adapter.room).find(f=>f.error);if(issue)throw Error(issue.error);
  adapter.state.items=result;adapter.state.kitchenParameters=p;adapter.notify();

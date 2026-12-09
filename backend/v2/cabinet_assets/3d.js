@@ -510,6 +510,7 @@ async function openProject(id){
   status(cornerFit?.warnings?.length?'Проверьте бленду в карточке угла. '+cornerFit.warnings.join(' / '):'Проект открыт.');
 }
 async function hydrateMaterials(){
+  if(state.kitchenParameters?.upperTop==='trim'&&state.kitchenParameters.frontMaterialId)await material(state.kitchenParameters.frontMaterialId);
   for(const p of [...(state.plinths||[]),...(state.wallPanels||[])])if(p.material_id)await material(p.material_id);
   for(const it of state.items)for(const id of[it.body_variant_id,it.front_variant_id,it.back_variant_id,it.plinthMaterialId,it.countertopMaterialId,...Object.values(it.part_materials||{}),...(it.shelves||[]).map(s=>s.material_variant_id)])if(id)await material(id);
 }
@@ -1413,6 +1414,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     supportItems=globalThis.MF_BLANKS_NATIVE?.supportItems?.(state.items)||[];
     hookItems=globalThis.MF_BLANKS_NATIVE?.hookItems?.(state.items)||[];
     blankItems=globalThis.MF_BLANKS_NATIVE?.nativeItems(state.items,exportMaterialDescriptor,liraProfiles)||[];
+    blankItems.push(...globalThis.MF_BLANKS_NATIVE?.topTrimNativeItems?.(state,exportMaterialDescriptor)||[]);
   }catch(error){status('Экспорт не создан: '+error.message);return;}
   const bazisItems=state.items.filter(x=>x.bazis_file);
   const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank');
@@ -1658,6 +1660,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   }
   payload.hierarchical_positions=true;
   if(payload.items.some(row=>row.edging))payload.minimum_importer='9.9.62';
+  if(payload.items.some(row=>row.blank?.cornice_mitre||/^kitchen-fascia-\d+$/.test(row.blank_item_id)))payload.minimum_importer='9.9.63';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

@@ -295,7 +295,7 @@ class OverlayFront(StrictModel):
     handles: dict[LeafKey,FacadeFitting] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
     topProfile: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     swing: Literal['left','right','pair','triple','four']
-    offset: Literal[90,130]
+    offset: Literal[90,120,130]
     autoHinges: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     fitInternalHinges: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     massKg: float | None = Field(default=None,gt=0,le=22,exclude_if=lambda v:v is None)
@@ -713,7 +713,7 @@ class CarcassDesign(CarcassSpec):
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging']] | None = Field(default=None,max_length=9,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
-    kitchenUpperTop: Literal['open','ceiling','filler'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenModel: Literal['base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-vitrine','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)

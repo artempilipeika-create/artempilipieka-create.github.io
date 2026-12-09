@@ -17,6 +17,7 @@ import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_OAK_FRONT,KITCHEN_OAK_TEXTURE,kitchenF
 import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {edgingControls} from './edging.mjs';
+import {DEFAULT_TOP_TRIM} from './kitchen-top-trims.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 
 const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
@@ -73,20 +74,32 @@ export class KitchenRowUI{
   dimensions.append(presets);
   const upperHeight=mm(dimensions,'Высота корпуса верхнего шкафа, мм',initial.upperHeight,200,2000);
   const upperTop=select(dimensions,'Верх шкафов',[
-   ['open','Оставить открытый зазор'],['ceiling','Корпус до потолка'],['filler','Закрыть зазор фальшпанелью']
+   ['open','Оставить открытый зазор'],['ceiling','Корпус до потолка'],['filler','Закрыть зазор фальшпанелью'],
+   ['trim','Фальшпланка с карнизом']
   ],initial.upperTop);
+  const trimControls=fieldset(general,'Фальшпланка на торце верхнего ряда');
+  const trim={...DEFAULT_TOP_TRIM,...initial.upperTrim};
+  const trimHeight=mm(trimControls,'Высота фальшпланки, мм',trim.height,40,600);
+  const trimWidth=mm(trimControls,'Ширина карниза, мм',trim.width,40,250);
+  const trimProjection=mm(trimControls,'Выступ карниза от переднего торца, мм',trim.projection,0,232);
+  const trimFields=[trimHeight,trimWidth,trimProjection];
+  const topTrimValues=()=>({height:trimHeight.valueAsNumber,width:trimWidth.valueAsNumber,projection:trimProjection.valueAsNumber});
   const section=document.createElementNS('http://www.w3.org/2000/svg','svg');
   section.setAttribute('viewBox','0 0 640 274');section.setAttribute('role','img');
   section.classList.add('kitchen-height-diagram');dimensions.append(section);
   function drawDimensions(){
    const ground=247,ceiling=33,scale=(ground-ceiling)/height;
    upperHeight.disabled=upperTop.value==='ceiling';
+   const trimOn=upperTop.value==='trim';
+   trimControls.hidden=!trimOn;
+   trimFields.forEach(input=>input.disabled=!trimOn);
    const worktop=lowerHeight.valueAsNumber,gap=apron.valueAsNumber,e=worktop+gap;
    const upperBody=upperHeight.disabled?height-e:upperHeight.valueAsNumber;
    if(![worktop,gap,upperBody].every(Number.isFinite)){
     section.replaceChildren();section.setAttribute('aria-label','Введите высоты кухни');return;
    }
    const lower=ground-worktop*scale,upper=ground-e*scale,top=upper-upperBody*scale;
+   const maxTrim=Math.max(0,trimHeight.valueAsNumber||0),trimTop=top-maxTrim*scale;
    const mark=(y,text)=>`<path d="M296 ${y}h37" stroke="#718a79"/><circle cx="296" cy="${y}" r="2.6" fill="#466752"/><text x="346" y="${y+5}">${text}</text>`;
    section.setAttribute('aria-label','Столешница '+worktop+' мм. Фартук '+gap+' мм. Низ верхних шкафов '+e+' мм. Потолок '+height+' мм.');
    section.innerHTML=`<path d="M42 ${ceiling}H296M42 ${ground}H296" fill="none" stroke="#456552" stroke-width="2"/>
@@ -96,6 +109,8 @@ export class KitchenRowUI{
     <rect x="70" y="${top}" width="183" height="${Math.max(0,upper-top)}" fill="#d2bd9b" stroke="#826c50"/>
     <path d="M161 ${top}V${upper}" stroke="#927c61"/>
     ${upperTop.value==='filler'&&top>ceiling?`<rect x="70" y="${ceiling}" width="183" height="${top-ceiling}" fill="#f1e4ce" stroke="#b09b7d"/>`:''}
+    ${trimOn?`<rect x="70" y="${trimTop}" width="183" height="${top-trimTop}" fill="#f1e4ce" stroke="#b09b7d"/>
+    <path d="M66 ${trimTop}h191" stroke="#376149" stroke-width="3"/>`:''}
     <path d="M283 ${upper}V${lower}M278 ${upper}h10M278 ${lower}h10" stroke="#497a5d" stroke-width="1.5"/>
     <g fill="#203d2f" font-size="16" font-family="system-ui,sans-serif">
      ${mark(ceiling,'Потолок · '+height+' мм')}
@@ -105,7 +120,7 @@ export class KitchenRowUI{
      ${mark(ground,'Чистовой пол')}
     </g>`;
   }
-  dimensions.addEventListener('input',drawDimensions);upperTop.addEventListener('change',drawDimensions);
+  dimensions.addEventListener('input',drawDimensions);trimControls.addEventListener('input',drawDimensions);upperTop.addEventListener('change',drawDimensions);
   const finish=node('div');finish.className='kitchen-project-finish';
   const swatch=node('img');swatch.src=KITCHEN_OAK_TEXTURE;swatch.alt='Текстура дуба 365 SWN';swatch.width=64;swatch.height=42;
   finish.append(swatch,node('span','Белый корпус BYSPAN 605 PO · фасады '+kitchenFinishName));
@@ -211,6 +226,7 @@ export class KitchenRowUI{
    const low=lower(),high=upper(),values={...initial,
     back:low.back,upperBack:high.back,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),lowerHandle:low.pull,upperHandle:high.pull,lowerHeight:lowerHeight.valueAsNumber,
     apron:apron.valueAsNumber,upperHeight:upperHeight.valueAsNumber,upperTop:upperTop.value,
+    ...(upperTop.value==='trim'?{upperTrim:topTrimValues()}:{}),
     ...Object.fromEntries(offsets.map(([k,i])=>[k,i.valueAsNumber]))};
    save.disabled=true;status.textContent='';
    try{

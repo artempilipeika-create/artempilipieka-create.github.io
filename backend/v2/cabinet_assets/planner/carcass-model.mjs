@@ -1,4 +1,4 @@
-import {isCornerBodyBoard,sceneCapacity} from './kitchen-workshop.mjs';
+import {isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs';
 import {basketLayout} from './kitchen-baskets.mjs';
 import {installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {applyLighting} from './wardrobe-lighting.mjs';
@@ -46,6 +46,8 @@ export function carcassSpec(input={}){
   const s={recipe:recipe.id,width:recipe.w,height:recipe.h,depth:recipe.d,thickness:18,
     shelves:recipe.shelves,sections:recipe.sections,back:recipe.back,elevation:0,
     shelfSetback:20,shelfGap:0,edgeThickness:1,edgePolicy:'front',...input};
+  const sinkOffset=sinkDoorHingeOffset(s);
+  if(s.front&&sinkOffset)s.front={...s.front,offset:sinkOffset};
   for(const [key,min,max,label] of [['width',200,2400,'Ширина'],['height',200,3000,'Высота'],['depth',s.kitchenModel==='base-swing'?138:200,1200,'Глубина'],
     ['thickness',10,40,'Толщина'],['shelves',0,10,'Количество полок'],['sections',1,4,'Количество секций'],
     ['elevation',0,5000,'Низ от пола'],['shelfSetback',0,100,'Отступ полки'],['shelfGap',0,10,'Зазор полки']])
@@ -268,7 +270,7 @@ export function buildCarcass(input={},options={}){
   }
   for(const face of drawerFacades(s,banks))checkDrawerHandle(face,s.drawerBanks[face.slot].faces[face.index].handle,leaves);
   if(s.front){
-    if(!['left','right','pair','triple','four'].includes(s.front.swing)||![90,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
+    if(!['left','right','pair','triple','four'].includes(s.front.swing)||![90,120,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
     for(const door of leaves){
       const thickness=leafDepth(s.front,door.key);
       hingeLoad(door.width,door.height,s.front.massKg,door.frame);

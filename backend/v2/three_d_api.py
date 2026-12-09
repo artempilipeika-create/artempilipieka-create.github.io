@@ -138,6 +138,18 @@ class KitchenHandlePreset(KitchenPullPosition):
     article: str = Field(min_length=1,max_length=32)
 
 
+class KitchenTopTrim(StrictModel):
+    height: int = Field(ge=40, le=600)
+    width: int = Field(ge=40, le=250)
+    projection: int = Field(ge=0, le=232)
+
+    @model_validator(mode='after')
+    def supported_projection(self):
+        if self.width-self.projection<18:
+            raise ValueError('На корпусе должно опираться не меньше 18 мм карниза.')
+        return self
+
+
 class KitchenParameters(KitchenCabinetOffsets):
     back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
     backOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
@@ -146,7 +158,8 @@ class KitchenParameters(KitchenCabinetOffsets):
     lowerHeight: int | None = Field(default=None,ge=600,le=1200,exclude_if=lambda v:v is None)
     apron: int | None = Field(default=None,ge=350,le=1000,exclude_if=lambda v:v is None)
     upperHeight: int | None = Field(default=None,ge=200,le=2000,exclude_if=lambda v:v is None)
-    upperTop: Literal['open','ceiling','filler'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    upperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    upperTrim: KitchenTopTrim | None = Field(default=None,exclude_if=lambda v:v is None)
     upperBack: Literal['module','overlay','sides','perimeter','quarter'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     upperHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1197,6 +1210,9 @@ def router(settings):
             ids.update(str(x) for x in (scene.get('body_variant_id'),scene.get('front_variant_id')) if x)
         ids.update(str(p['material_id']) for p in scene.get('plinths',[])+scene.get('wallPanels',[]) if p.get('material_id'))
         ids.update(str(it['plinthMaterialId']) for it in scene.get('items',[]) if it.get('plinthMaterialId'))
+        kitchen=scene.get('kitchenParameters') or {}
+        if kitchen.get('upperTop')=='trim' and kitchen.get('frontMaterialId'):
+            ids.add(str(kitchen['frontMaterialId']))
         if WORKTOP_ID in ids:
             materials[WORKTOP_ID]=WORKTOP_LABEL
             if visuals is not None:visuals[WORKTOP_ID]=visual_metadata(WORKTOP)

@@ -41,7 +41,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-edging';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261209-top-trim';
 import {edgingControls} from './edging.mjs';
 
 export class AIKitchenUI{

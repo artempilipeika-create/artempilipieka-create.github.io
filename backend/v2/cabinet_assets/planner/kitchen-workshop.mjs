@@ -18,6 +18,7 @@ export const workshopModels = [
 ].map(([id,name,description,photo,defaultWidth,depth,height,shelves])=>({id,name,description,photo,defaultWidth,depth,height,shelves,elevation:id.startsWith('wall-')?1458:0}));
 export const isWorkshop=id=>workshopModels.some(m=>m.id===id);
 export const isCorner=id=>id==='base-corner'||id==='wall-corner';
+export const sinkDoorHingeOffset=spec=>spec.kitchenModel&&spec.recipe==='sink'?120:null;
 export function isCornerBodyBoard(spec,key){
  if(spec?.kitchenModel==='wall-corner')return key==='corner-blind';
  return spec?.kitchenModel==='base-corner'&&spec.kitchenStandard>=4&&

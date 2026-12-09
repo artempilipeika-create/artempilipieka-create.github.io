@@ -215,7 +215,7 @@ export class PlannerScene{
     if(this.wardrobeMotion?.id&&!this.adapter.items.some(it=>cabinetId(it)===this.wardrobeMotion.id))this.wardrobeMotion.reset();
     if(this.wardrobeMotion?.open&&cabinetId(this.adapter.selected)!==this.wardrobeMotion.id)this.wardrobeMotion.close();
     this.wardrobeMotion?.pose(this.entries,this.adapter.items);
-    const dressing=JSON.stringify(this.adapter.state?.plinths)+JSON.stringify(this.adapter.items.map(it=>[it.item_id,it.bazis_id,it.x,it.z,it.rotation,it.width,it.height,it.depth,it.elevation_mm,it.base,it.base_height,it.plinthMaterialId,it.worktop_thickness,it.worktop_fixture,kitchenSettings(it)]));
+    const dressing=JSON.stringify([this.adapter.state?.plinths,this.adapter.state?.kitchenParameters,this.adapter.room,this.adapter.items.map(it=>[it.item_id,it.bazis_id,it.x,it.z,it.rotation,it.width,it.height,it.depth,it.elevation_mm,it.base,it.base_height,it.plinthMaterialId,it.worktop_thickness,it.worktop_fixture,kitchenSettings(it)])]);
     if(this.dressingKey!==dressing){this.dressingKey=dressing;this.factory.release(this.dressing);this.dressing=this.factory.dress(this.adapter.items);this.countertopOutlines=[];this.dressing.traverse(m=>{if(m.userData.role==='countertop-outline')this.countertopOutlines.push(m);});this.scene.add(this.dressing);this.contacts?.removeFromParent();this.contacts=this.factory.contacts(this.adapter.items);this.scene.add(this.contacts);this.fitShadow();}
     if(this.dressing){
       const merged=new Set(this.dressing.userData.mergedPlinthIds||[]);

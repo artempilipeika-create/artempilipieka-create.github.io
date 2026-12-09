@@ -121,8 +121,8 @@ def groups_for(scene, materials):
                 dims[other] -= sum(_decimal(edge['thick']) for edge in edges if edge and edge.get('clip'))
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали после вычета кромки должен быть положительным.')
-        notes = [note] if note else []
-        edging = item.get('edging') or (item.get('assistant_carcass') or {}).get('spec', {}).get('edging')
+        notes = [value for value in (note, part.get('productionNote')) if value]
+        edging = item.get('edging') or (item.get('assistant_carcass') or {}).get('spec', {}).get('edging') or part.get('edging')
         if edging and any(edge for edges in sides.values() for edge in edges):
             glue = 'PUR' if edging['adhesive'] == 'pur' else 'EVA'
             mode = {'economy': 'Эконом', 'standard': 'Средний', 'premium': 'Премиум'}[edging['mode']]

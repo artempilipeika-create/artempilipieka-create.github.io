@@ -57,7 +57,8 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if((sidePart?.[2]||input.assistant_carcass?.spec?.surround?.[sidePart?.[1]]?.split)&&
     (trimFace||trimPost)&&(trimFace?b.width:b.length)>2780)return 'Длина одной части боковой планки не может превышать 2780 мм.';
   const minWidth=key==='trim-cap-upright'?22:40;
-  const minLength=trimFace||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
+  const kitchenFascia=b.axis==='front'&&/^kitchen-fascia-\d+$/.test(input.item_id);
+  const minLength=trimFace||kitchenFascia||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
   const drawerFace=b.axis==='front'&&(input.blank_edge_pull||drawerMember(input.item_id,'\\d+-face'));
   const metalBoard=b.thickness===16&&drawerMember(input.item_id,'\\d+-(bottom|rear)');
   const applianceShelf=/^(oven-support|micro-support|appliance-cap)$/.test(key);

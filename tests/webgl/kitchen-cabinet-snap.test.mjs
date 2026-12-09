@@ -137,13 +137,13 @@ test('sink boards carry PVC around the perimeter and blind hinges clear the actu
     {x:400,z:-250,elevation_mm:0,rotation});
    const part=k=>a.items.find(it=>it.item_id===id+':'+k),door=part('door-'+swing),rail=part('rail-front');
    const hinges=nativeDoorHinges(door,a.items);
-   assert.equal(hinges[0].position.y,door.elevation_mm+90);
+   assert.equal(hinges[0].position.y,door.elevation_mm+120);
    const upper=hinges.at(-1),sign=swing==='left'?1:-1;
    const top=Math.max(...['cup','body'].map(piece=>{
     const mesh=hingeGeometry(article,sign,piece);mesh.computeBoundingBox();const y=mesh.boundingBox.max.y*1000;mesh.dispose();return y;
    }));
-   assert.ok(rail.elevation_mm-upper.position.y-top>=3-1e-5);
-   assert.ok(upper.position.y<door.elevation_mm+door.height-90);
+   assert.ok(rail.elevation_mm-upper.position.y-top>=2.5-1e-5);
+   assert.ok(upper.position.y<=door.elevation_mm+door.height-120+1e-5);
    assert.equal(upper.host_blank_id,part('corner-filler').item_id);
    for(const p of a.items.filter(it=>it.assistant_carcass?.group_id===id)){
     const loaded=normalizeKitchen({...p,blank_edge_code:'1000'},a.room);

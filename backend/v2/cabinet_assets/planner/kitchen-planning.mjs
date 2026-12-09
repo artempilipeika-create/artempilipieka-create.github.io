@@ -3,6 +3,7 @@ import {projectBackMount} from './panel-machining.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs';
 import {checkEdging} from './edging.mjs';
+import {topTrimSettings} from './kitchen-top-trims.mjs';
 
 export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
@@ -38,11 +39,12 @@ export function normalizeKitchenPlanning(parameters){
  const prefs={...KITCHEN_PLANNING_DEFAULTS,...parameters};
  const mm=(key,low,high)=>Number.isInteger(prefs[key])&&prefs[key]>=low&&prefs[key]<=high;
  if(!mm('lowerHeight',600,1200)||!mm('apron',350,1000)||!mm('upperHeight',200,2000)||
-    !['open','ceiling','filler'].includes(prefs.upperTop)||!backMountOptions.includes(prefs.back)||!backMountOptions.includes(prefs.upperBack)||
+    !['open','ceiling','filler','trim'].includes(prefs.upperTop)||!backMountOptions.includes(prefs.back)||!backMountOptions.includes(prefs.upperBack)||
     !['profile','surface','plinth'].every(k=>Number.isInteger(prefs[k]*2)&&prefs[k]>=0&&prefs[k]<=(k==='plinth'?300:200))||
     !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(prefs.frontMaterialId))
   throw Error('Проверьте размеры и материал фасадов в параметрах кухни.');
  checkEdging(prefs.edging);
+ if(prefs.upperTop==='trim'||prefs.upperTrim)prefs.upperTrim=topTrimSettings(prefs.upperTrim);
  for(const [back,offset,lower] of [[prefs.back,prefs.backOffset,true],[prefs.upperBack,prefs.upperBackOffset,false]]){
   if(offset!=null&&(!Number.isInteger(offset*2)||offset<0||offset>(lower&&back==='perimeter'?75.5:1195)))
    throw Error('Проверьте отступ от заднего торца до начала паза.');
@@ -78,6 +80,8 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
   const gap=room.height-result.elevation-result.height;
   result.topFiller=result.upperTop==='filler'?gap:0;
   if(result.upperTop==='filler'&&gap!==0&&(gap<40||gap>1200))throw Error('Для верхней фальшпанели оставьте от 40 до 1200 мм до потолка.');
+  if(result.upperTop==='trim'&&gap<topTrimSettings(preferences.upperTrim).height+18)
+   throw Error('Высота фальшпланки и карниза превышает зазор над шкафом.');
   if(inherited('back')&&preferences.upperBack!=='module')result.backMount=projectBackMount(preferences.upperBack,preferences.upperBackOffset);
  }
  if(lower||upper){
