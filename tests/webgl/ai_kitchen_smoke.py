@@ -54,7 +54,8 @@ def scenario(page, projects, pid):
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
-            const revision=id==='drawers-three'?'20261209-gola-two-profiles':'20261206-tripo-kitchen';
+            const revision=id==='drawers-three'?'20261209-gola-two-profiles':
+                ['tall-storage','tall-appliance','tall-cargo'].includes(id)?'20261209-365-swn':'20261206-tripo-kitchen';
             return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=${revision}`
                 && img.naturalWidth>=640 && img.naturalWidth===img.naturalHeight;
         }))).every(Boolean)""")
@@ -82,6 +83,8 @@ def scenario(page, projects, pid):
         page.evaluate('id=>{const a=MF_PLANNER;a.adapter.select(id+":left");a.scene.cabinetSelection=id;a.sync()}',gid)
         page.locator('#studio-toggle-inspector').click()
         expect(form).to_be_visible()
+        manual=form.get_by_role('button',name='Ручной режим',exact=True)
+        if manual.is_visible():manual.click()
     def save():
         form.get_by_role('button',name='Применить изменения').click()
         expect(form).to_be_hidden()
@@ -659,16 +662,20 @@ def corner_joint(page, projects, pid):
     row=page.get_by_role('dialog',name='Собрать кухню',exact=True)
     row.get_by_role('button',name='Параметры кухни').click()
     prefs=page.get_by_role('dialog',name='Параметры кухни',exact=True)
-    expect(prefs.get_by_label('Профиль Gola, мм')).to_have_value('0.5')
-    expect(prefs.get_by_label('Накладная ручка, мм')).to_have_value('20')
-    expect(prefs.locator('[name=plinth]')).to_have_value('50')
-    prefs.get_by_label('Задняя стенка').select_option('perimeter')
+    prefs.get_by_text('Цоколь и отступы фасадов',exact=True).click()
+    expect(prefs.get_by_label('От столешницы до фасада с Gola, мм')).to_have_value('0.5')
+    expect(prefs.get_by_label('От столешницы до фасада с ручкой, мм')).to_have_value('20')
+    expect(prefs.get_by_label('От фасада до цоколя, мм')).to_have_value('50')
+    prefs.get_by_text('Нижний ряд · корпус и ручка',exact=True).click()
+    prefs.get_by_label('Задняя стенка нижнего ряда').select_option('perimeter')
     prefs.get_by_role('button',name='Применить параметры кухни').click()
-    if prefs.is_visible():raise AssertionError(prefs.get_by_role('status').text_content())
+    expect(prefs).to_be_hidden()
     row.get_by_role('button',name='Закрыть').click()
     page.evaluate('()=>MF_PLANNER.bridge.save()')
     scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
-    assert scene['kitchenParameters']=={'profile':.5,'surface':20,'plinth':50,'back':'perimeter'}
+    setting=scene['kitchenParameters']
+    assert (setting['profile'],setting['surface'],setting['plinth'],setting['back'])==(.5,20,50,'perimeter')
+    assert setting['lowerHeight']==860 and setting['frontMaterialId']=='5415b381-3866-5111-8855-e69a584d1da2'
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
     edit('size')
     form.get_by_label('Положение угла',exact=True).select_option('handles')
@@ -689,9 +696,10 @@ def corner_joint(page, projects, pid):
     visible_back('groove')
     page.locator('#kitchen-row-open').click()
     row.get_by_role('button',name='Параметры кухни').click()
-    prefs.get_by_label('Задняя стенка').select_option('quarter')
+    prefs.get_by_text('Нижний ряд · корпус и ручка',exact=True).click()
+    prefs.get_by_label('Задняя стенка нижнего ряда').select_option('quarter')
     prefs.get_by_role('button',name='Применить параметры кухни').click()
-    if prefs.is_visible():raise AssertionError(prefs.get_by_role('status').text_content())
+    expect(prefs).to_be_hidden()
     row.get_by_role('button',name='Закрыть').click()
     visible_back('rabbet')
     page.evaluate('()=>MF_PLANNER.bridge.save()')

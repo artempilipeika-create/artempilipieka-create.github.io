@@ -9,7 +9,7 @@ from fastapi import APIRouter,Request,Response
 from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
-from .assistant_model import AssistantCarcass, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import AssistantCarcass, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenPullPosition, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .security import identity,error
 from .domain_api import require,create_draft
@@ -134,8 +134,20 @@ def sink_board(recipe, thickness, frame, shelf):
     return recipe == 'sink' and (thickness or 0) >= 10 and not frame and (not shelf or shelf.startswith('board/'))
 
 
+class KitchenHandlePreset(KitchenPullPosition):
+    article: str = Field(min_length=1,max_length=32)
+
+
 class KitchenParameters(KitchenCabinetOffsets):
     back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
+    lowerHeight: int | None = Field(default=None,ge=600,le=1200,exclude_if=lambda v:v is None)
+    apron: int | None = Field(default=None,ge=350,le=1000,exclude_if=lambda v:v is None)
+    upperHeight: int | None = Field(default=None,ge=200,le=2000,exclude_if=lambda v:v is None)
+    upperTop: Literal['open','ceiling','filler'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    upperBack: Literal['module','overlay','sides','perimeter','quarter'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    lowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
+    upperHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
+    frontMaterialId: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
 
 class DrawerKitInstallation(StrictModel):
     system: str = Field(min_length=1,max_length=32)

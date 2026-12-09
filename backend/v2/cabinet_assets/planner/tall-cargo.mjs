@@ -16,25 +16,33 @@ function opening(height,t,p,legacy=false){
  return {lower,upper,supported,above:supported?margin-t:0,height:upper-lower};
 }
 
-export function cargoStorageClearance(height,t,article){
+export function cargoStorageClearance(height,t,article,mode='shelf',floor=false){
  const p=kits[article];
- return p?opening(height,t,p).above:0;
+ if(!p)return 0;
+ return floor?Math.max(0,height-p.openMin-(mode==='upper'?4:3)*t):opening(height,t,p).above;
+}
+
+export function cargoStorageFits(height,t,article,mode,floor){
+ const clear=cargoStorageClearance(height,t,article,mode,floor);
+ return floor?clear>CARGO_STORAGE_MIN:clear>=CARGO_STORAGE_MIN;
 }
 
 export function cargoLayout(s){
  const {width:w,depth:d,height:h,thickness:t,workshop:o}=s;
  const p=kits[o.cargo],mode=o.cargoMode,legacy=mode==null,upperModule=s.surround?.upper;
- const layout=p&&opening(h,t,p,legacy);
+ const shelf=o.cargoFloor&&mode==='shelf';
+ const layout=p&&(o.cargoFloor?{lower:t,upper:shelf?t+p.openMin:h-t,supported:false,
+  height:shelf?p.openMin:h-2*t}:opening(h,t,p,legacy));
  const total=h+(mode==='upper'?(upperModule?.height??0):0);
- const clearAbove=cargoStorageClearance(total,t,o.cargo);
+ const clearAbove=cargoStorageClearance(total,t,o.cargo,mode,o.cargoFloor);
  if(!layout||w!==p.width||d-(legacy?0:rearClearance(s))<p.depthMin||layout.height<p.openMin||layout.height>p.openMax||s.shelves)
   throw Error('Для колонны проверьте ширину корпуса, полезную глубину от 520 мм и проём по высоте 1920–2250 мм.');
- if((mode==='shelf'||mode==='upper')&&clearAbove<CARGO_STORAGE_MIN)
-  throw Error('Для хранения над колонной нужно от 200 мм в свету.');
+ if((mode==='shelf'||mode==='upper')&&!cargoStorageFits(total,t,o.cargo,mode,o.cargoFloor))
+  throw Error(o.cargoFloor?'Для хранения над колонной нужно больше 200 мм в свету.':'Для хранения над колонной нужно от 200 мм в свету.');
  if(mode==='upper'&&upperModule?.height!==Math.floor(clearAbove)+2*t)
   throw Error('Проверьте высоту отдельного верхнего модуля.');
  const seam=mode==='shelf'?layout.upper+t/2:h;
- return {...layout,p,clearAbove,seam,frontGap:mode==='upper'?CARGO_FRONT_GAP:0};
+ return {...layout,p,upperSupport:layout.supported||shelf,clearAbove,seam,frontGap:mode==='upper'?CARGO_FRONT_GAP:0};
 }
 
 export function nativeTallCargo(items){
@@ -42,8 +50,8 @@ export function nativeTallCargo(items){
  return items.flatMap(face=>{
   const g=face.assistant_carcass;
   if(g?.spec.kitchenModel!=='tall-cargo'||face.item_id!==g.group_id+':tall-cargo-face')return [];
-  const {p,lower,upper,supported,frontGap,seam}=cargoLayout(g.spec),get=key=>byId.get(g.group_id+':'+key);
-  const base=get('bottom'),bottom=supported?get('cargo-lower-support'):base,top=get(supported?'cargo-upper-support':'top');
+  const {p,lower,upper,supported,upperSupport,frontGap,seam}=cargoLayout(g.spec),get=key=>byId.get(g.group_id+':'+key);
+  const base=get('bottom'),bottom=supported?get('cargo-lower-support'):base,top=get(upperSupport?'cargo-upper-support':'top');
   const rotation=face.rotation??0,at=localPoint(face,rotation),close=(a,b)=>Math.abs(a-b)<.05;
   if(!base||!bottom||!top||[bottom,top].some(it=>it.rotation!==rotation||it.blank_axis!=='horizontal'||
      !close(localPoint(it,rotation).x,at.x)||it.depth<g.spec.depth-rearClearance(g.spec)-.05||

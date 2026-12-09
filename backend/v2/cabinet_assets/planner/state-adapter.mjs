@@ -5,8 +5,9 @@ import {resolveBlankBindings,assertRemovable} from './blank-bindings.mjs';
 import {applyChanges} from './mobility.mjs';
 import {validateBlank,geometryFromBlank,blankMaterialError} from './blanks-model.mjs';
 import {projectBackMount} from './panel-machining.mjs';
+import {projectStockKitchen,KITCHEN_OAK_FRONT} from './kitchen-planning.mjs';
 import {fillingClearanceError} from './kitchen-filling-geometry.mjs';
-import {KITCHEN_PARAMETERS,sourceHasBack,productionParts,sourceOffsets,clone,elevation,mountedItems,tier,isTallModule,heights,dimensionError,placementError,normalizeKitchen,withDefaultMaterials,kitchenSettings,productionShelves,TALL_FAMILY,TALL_GOLA_FAMILY,APPLIANCE_TALL_FAMILY,tallDefaultId} from './furniture-core.mjs';
+import {KITCHEN_PARAMETERS,sourceHasBack,kitchenGroup,upperWorktopTop,productionParts,sourceOffsets,clone,elevation,mountedItems,tier,isTallModule,heights,dimensionError,placementError,normalizeKitchen,withDefaultMaterials,kitchenSettings,productionShelves,TALL_FAMILY,TALL_GOLA_FAMILY,APPLIANCE_TALL_FAMILY,tallDefaultId} from './furniture-core.mjs';
 export class StateAdapter{
   constructor(bridge){this.bridge=bridge;}
   get state(){return this.bridge.state();}
@@ -49,7 +50,13 @@ export class StateAdapter{
     const parameters=this.state?.kitchenParameters??KITCHEN_PARAMETERS;
     const back=projectBackMount(parameters.back);
     if(back&&sourceHasBack(it))it.kitchenBackMount=back;
-    return normalizeKitchen(withDefaultMaterials(sourceOffsets(it,parameters)));
+    const draft=normalizeKitchen(withDefaultMaterials(sourceOffsets(it,parameters)));
+    if(!kitchenGroup(it))return draft;
+    if(parameters.lowerHeight==null)return {...draft,front_variant_id:draft.front_variant_id?KITCHEN_OAK_FRONT:null};
+    const planned=projectStockKitchen(draft,parameters,this.room);
+    if(type==='wall_cabinet'&&this.state.upperMountingRule==='worktop600')
+      planned.upper_mount_offset_mm=planned.elevation_mm-upperWorktopTop(planned,this.items)-600;
+    return normalizeKitchen(planned);
   }
   persistent(it){const value=clone(it);if(!this.bridge.supportsElevation||!['wall_cabinet','blank'].includes(it.module_type))delete value.elevation_mm;return value;}
   insert(it){if(!sceneCapacity([...this.items,it]))throw new Error('В одном проекте поддерживается до 100 модулей');const next=resolveBlankBindings([...this.items,it]),resolved=next.at(-1);if(it.blank_binding){const error=this.validate(resolved,next);if(error)throw Error(error);}this.state.items=fitSourceCornerStrips(this,[...this.items,this.persistent(resolved)],[it]);this.bridge.select(it.item_id);}

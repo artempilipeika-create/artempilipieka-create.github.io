@@ -25,10 +25,17 @@ export function kitchenHandleLabel(article,photo){
  return series+' · '+article+size+(finish?' · '+finish:'');
 }
 
-// Drawer handles are centred on the upper edge. Surface pulls are drilled 50 mm below it.
-export function drawerPullSetting(article){
+export function positionKitchenPull(pull,position){
+ if(!position||!appliedKitchenPull(catalogue[pull.article]))return pull;
+ const {edge,from,offset,inset}=position;
+ return {...pull,edge:edge==='free'?pull.edge:edge,from,offset,inset:catalogue[pull.article].family==='monblan'?0:inset};
+}
+
+// The original default for drawers is the centre of their upper edge.
+export function drawerPullSetting(article,position){
  const p=catalogue[article];
  if(!p||article==='118124')return null;
  const edge={article,edge:'top'};
- return appliedKitchenPull(p)?{...edge,from:'center',offset:0,inset:p.mount==='surface'?50:0}:edge;
+ const pull=appliedKitchenPull(p)?{...edge,from:'center',offset:0,inset:p.mount==='surface'?50:0}:edge;
+ return positionKitchenPull(pull,position);
 }

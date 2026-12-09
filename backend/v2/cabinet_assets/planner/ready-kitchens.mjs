@@ -1,6 +1,6 @@
 import {StateAdapter} from './state-adapter.mjs';
 import {kitchenFields,kitchenSpec} from './ai-kitchen.mjs';
-import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-compact-tools';
+import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261209-kitchen-parameters';
 import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 import {selectedCarcass,kitchenWallOffset} from './assistant-model.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
@@ -37,7 +37,7 @@ export const kitchenCards=readyKitchens.map(recipe=>({
 function kitchenFieldsFor(adapter,id,width,finish,patch={}){
  const fields=standardFields(adapter,id);
  if(id==='base-drawer-unit')fields.workshop.drawers=2;
- if(finish)Object.assign(fields.materials,{body:DEFAULT_MATERIALS.body_variant_id,front:finish.id});
+ if(finish&&adapter.state.kitchenParameters?.lowerHeight==null)Object.assign(fields.materials,{body:DEFAULT_MATERIALS.body_variant_id,front:finish.id});
  return {...fields,width,...patch};
 }
 function placeKitchen(adapter,wall,start,fields,fixture){

@@ -46,6 +46,8 @@ export function workshopOptions(id,stored={}){
  if(id==='tall-cargo'){
   o.cargo=stored.cargo??'114070';
   if(stored.cargoMode)o.cargoMode=stored.cargoMode;
+  if(stored.cargoFloor)o.cargoFloor=true;
+  if(stored.cargoAuto)o.cargoAuto=true;
   if(stored.cargoAlign)o.cargoAlign=stored.cargoAlign;
   if(stored.cargoAlign==='auto'&&stored.cargoReference)o.cargoReference=stored.cargoReference;
  }
@@ -242,10 +244,10 @@ export function workshopBoards(s,add,sides){
  }
  if(id==='tall-cargo'){
   const bay=cargoLayout(s);
-  if(bay.supported){
+  if(bay.upperSupport){
    const rear=rearClearance(s),depth=d-rear,z=rear/2;
    const binding={left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:z-sides.left.z};
-   add('cargo-lower-support','Опора нижней направляющей колонны','horizontal',w-2*t,depth,t,0,bay.lower-t,z,'1000',binding,'board/confirmat');
+   if(bay.supported)add('cargo-lower-support','Опора нижней направляющей колонны','horizontal',w-2*t,depth,t,0,bay.lower-t,z,'1000',binding,'board/confirmat');
    add('cargo-upper-support',o.cargoMode==='shelf'?'Закреплённая полка над колонной':'Опора верхней направляющей колонны',
     'horizontal',w-2*t,depth,t,0,bay.upper,z,'1000',binding,'board/confirmat');
   }

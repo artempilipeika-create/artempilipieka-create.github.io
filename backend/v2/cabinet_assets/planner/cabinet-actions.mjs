@@ -13,7 +13,7 @@ export const isInterior=item=>Boolean(cabinetId(item)&&/^(shelf-|divider-|drawer
 // The position saved on the assembly is the centre of its full footprint,
 // including fronts, the back panel and any applied side trims.
 export function kitchenWallOffset(s,box,worktopDepth){
- if(s.kitchenModel?.startsWith('tall-'))return Math.max(0,600-box.depth-.5);
+ if(s.kitchenModel?.startsWith('tall-'))return s.kitchenWallFlush?0:Math.max(0,600-box.depth-.5);
  if(!s.kitchenModel?.startsWith('base-'))return 0;
  const projection=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3?box.frontProjection:box.maxZ-s.depth/2;
  return assemblyRearGap(s,projection,worktopDepth)+box.minZ+s.depth/2;

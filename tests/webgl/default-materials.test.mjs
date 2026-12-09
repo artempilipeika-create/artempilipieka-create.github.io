@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import * as C from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {KITCHEN_OAK_FRONT} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/3d.js',import.meta.url),'utf8');
 const core=globalThis.MF_FURNITURE_CORE,D=C.DEFAULT_MATERIALS;
@@ -16,6 +17,7 @@ const state={room:{width:6000,depth:4000,height:2700},items:[],plinths:[]};
 const materials=new Map([
  [D.body_variant_id,{variant_id:D.body_variant_id,material_id:'f4a68348-cb76-5601-aeaa-c474a6349ba2',article:'605 PO',name:'ЛДСП BYSPAN 18мм Белый 605 PO',thickness:18,length:2800,width:2070}],
  [D.front_variant_id,{variant_id:D.front_variant_id,material_id:'4a77f03a-99e5-5af0-90e1-47752c3c83ca',article:'890 PO',name:'ЛДСП BYSPAN 18мм Персидский жемчуг 890 PO',thickness:18,length:2800,width:2070}],
+ [KITCHEN_OAK_FRONT,{variant_id:KITCHEN_OAK_FRONT,material_id:'91cbab80-b1aa-5dac-9386-3dfbb6ee7d0d',article:'365 SWN',name:'ЛДСП BYSPAN 18мм  Дуб Каньон 365 SWN',thickness:18,length:2800,width:2070}],
  ['custom',{variant_id:'custom',name:'Выбранный материал',article:'CUSTOM',thickness:18}]
 ]);
 const adapter=new StateAdapter({catalogue,state:()=>state,selected:()=>state.items[0],template:it=>catalogue.bazisModules.find(t=>t.id===it.bazis_id),material:id=>materials.get(id)});
@@ -27,7 +29,7 @@ test('Actual catalogue drafts select exact 18 mm defaults, preserving glass and 
  for(const id of ids){
   const it=draft(id),p=C.PRODUCTION_MODELS[id];
   assert.equal(it.body_variant_id,D.body_variant_id);
-  assert.equal(it.front_variant_id,p.vitrine?null:D.front_variant_id);
+  assert.equal(it.front_variant_id,p.vitrine?null:KITCHEN_OAK_FRONT);
   assert.equal(it.plinthMaterialId,it.base==='wall'?undefined:D.plinthMaterialId);
   const parts=C.productionParts(it,adapter.template(it),id=>materials.get(id));
   for(const part of parts.filter(x=>x.role==='body'))assert.equal(part.material.variant_id,D.body_variant_id);
@@ -60,6 +62,6 @@ test('Real BAZIS exporter includes the defaults as actual articles for the cabin
  const c=vm.createContext({MF_MODERN_CABINETS:globalThis.MF_MODERN_CABINETS,MF_WALL_SPECIAL:globalThis.MF_WALL_SPECIAL,...globals,state,templateFor:it=>adapter.template(it),materials,Blob,Date,JSON,Math,FACADE_GAP_MM:1.5,$:()=>({value:'Defaults QA'}),status:()=>{},setTimeout:()=>{},alert:m=>assert.fail(m),confirm:()=>true,URL:{createObjectURL:b=>{blob=b;return 'blob:test'},revokeObjectURL(){}},document:{createElement:()=>({style:{},click(){},remove(){}}),body:{append(){}}}});
  vm.runInContext(source.slice(source.indexOf('const UPPER_SOURCE_REFRESH='),source.indexOf('function normalizeItem(')),c);
  vm.runInContext(source.slice(source.indexOf('function exportSafeName('),source.indexOf('async function toOrder(')),c);c.exportBazisProject();
- const payload=JSON.parse(await blob.text());assert.equal(payload.items[0].material_assignments.body.article,'605 PO');assert.equal(payload.items[0].material_assignments.front.article,'890 PO');
+ const payload=JSON.parse(await blob.text());assert.equal(payload.items[0].material_assignments.body.article,'605 PO');assert.equal(payload.items[0].material_assignments.front.article,'365 SWN');
  const plinths=payload.items.slice(1);assert.ok(plinths.length);for(const p of plinths)assert.equal(p.material_assignments.body.article,'890 PO');
 });

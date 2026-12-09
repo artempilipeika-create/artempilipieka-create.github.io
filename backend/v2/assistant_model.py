@@ -654,6 +654,8 @@ class PenalAlignment(StrictModel):
 class KitchenWorkshop(StrictModel):
     alignment: PenalAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
     cargoMode: Literal['center','shelf','upper'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    cargoFloor: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    cargoAuto: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     cargoAlign: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     cargoReference: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     cargo: Literal['114070','114071','115608','115609'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -682,6 +684,14 @@ class KitchenWorktop(StrictModel):
     depth: int = Field(ge=200,le=1200,strict=True)
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
+class KitchenPullPosition(StrictModel):
+    model_config = ConfigDict(serialize_by_alias=True)
+    edge: Literal['free','top','bottom','left','right']
+    from_: Literal['start','center','end'] = Field(alias='from')
+    offset: float = Field(ge=0,le=2500,multiple_of=0.5)
+    inset: float = Field(ge=0,le=2500,multiple_of=0.5)
+
+
 class CarcassDesign(CarcassSpec):
     desk: Literal['straight','left','right','both','center'] | None = Field(default=None,exclude_if=lambda v:v is None)
     deskOverhang: int | None = Field(default=None, ge=0, le=200, strict=True, exclude_if=lambda v:v is None)
@@ -695,6 +705,10 @@ class CarcassDesign(CarcassSpec):
     kitchenStandard: Literal[2,3,4,5,6] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
+    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body']] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
+    kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenUpperTop: Literal['open','ceiling','filler'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenModel: Literal['base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-vitrine','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -958,7 +972,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Проверьте глубину бленды угла.')
         optional = {'pull'}
         if kind=='tall-cargo':
-            optional |= {'cargoMode','cargoAlign','cargoReference'}
+            optional |= {'cargoMode','cargoFloor','cargoAuto','cargoAlign','cargoReference'}
             if o.cargoReference and o.cargoAlign!='auto':
                 raise ValueError('Автоматическая привязка требует выравнивания по соседнему шкафу.')
         if kind=='tall-appliance':
@@ -989,9 +1003,16 @@ class CarcassDesign(CarcassSpec):
                 height<cargo['openMin'] or not o.cargoMode and height>cargo['openMax']):
                 raise ValueError('Проверьте размеры проёма под выдвижную колонну.')
             if o.cargoMode:
+                total=self.height+(upper.height if upper else 0)
                 above=(height+(upper.height if upper else 0)-cargo['openMin'])/2-t
-                if o.cargoMode in ('shelf','upper') and above<200:
-                    raise ValueError('Для хранения над колонной нужно от 200 мм в свету.')
+                if o.cargoFloor:
+                    above=total-cargo['openMin']-(4 if o.cargoMode=='upper' else 3)*t
+                    if o.cargoMode!='shelf' and height>cargo['openMax']:
+                        raise ValueError('Высота монтажа направляющих превышает диапазон колонны.')
+                if o.cargoMode in ('shelf','upper') and (above<=200 if o.cargoFloor else above<200):
+                    raise ValueError('Проверьте свободную высоту над колонной.')
+                if o.cargoAuto and (not o.cargoFloor or o.cargoMode!=('shelf' if above>200 else 'center')):
+                    raise ValueError('Проверьте автоматическую полку над колонной.')
                 if bool(upper)!=(o.cargoMode=='upper') or upper and (
                     upper.height!=int(above)+2*t or upper.divider or upper.leaves!=1 or upper.frame or upper.opening!='swing'
                 ):
@@ -1357,7 +1378,8 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Общая высота от пола должна включать отметку установки, опоры, корпус, антресоль и закладную.')
         if self.surround:
             a=self.surround
-            if self.thickness!=18 or self.recipe not in ('shelves','divided'):
+            kitchen_cap=self.kitchenModel and self.kitchenModel.startswith('wall-') and a.cap and not (a.left or a.right or a.upper)
+            if self.thickness!=18 or self.recipe not in ('shelves','divided') and not kitchen_cap:
                 raise ValueError('Фальшпланки и антресоль предназначены для шкафа из плиты 18 мм.')
             if a.upper and self.width/a.upper.leaves-3>(600 if a.upper.opening=='swing' else 1200):
                 raise ValueError('Проверьте ширину створки антресоли.')

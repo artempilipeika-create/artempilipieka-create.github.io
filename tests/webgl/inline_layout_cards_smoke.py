@@ -11,6 +11,7 @@ from tests.webgl.wardrobe_niche_smoke import exercise
 
 WHITE = "71118e45-0ce3-534b-ad68-db1238304f18"
 OLD_FRONT = "389a2abc-c6e2-5214-a41b-60054320d0ff"
+OAK_FRONT = "5415b381-3866-5111-8855-e69a584d1da2"
 KITCHENS = {
     "straight-electric": "37698963-db51-5e28-9ff3-764204e10325",
     "straight-gas": "98d82e7f-5c94-59bc-b90f-14b8d9418a76",
@@ -190,8 +191,9 @@ def verify_inline_cards(page, projects, project_id):
         kitchen=[p for p in data.items if p.assistant_carcass and p.assistant_carcass.spec.kitchenModel]
         assert kitchen and all(not p.assistant_carcass.name.startswith('ИИ · ') for p in kitchen)
         assert {str(p.assistant_carcass.spec.kitchenMaterials.body) for p in kitchen}=={WHITE}
-        assert {str(p.assistant_carcass.spec.kitchenMaterials.front) for p in kitchen}=={front}
-        assert page.evaluate('id => MF_PLANNER.adapter.material(id)?.variant_id', front)==front
+        assert data.kitchenParameters.lowerHeight==860
+        assert {str(p.assistant_carcass.spec.kitchenMaterials.front) for p in kitchen}=={OAK_FRONT}
+        assert page.evaluate('id => MF_PLANNER.adapter.material(id)?.variant_id', OAK_FRONT)==OAK_FRONT
         assert {str(p.countertopMaterialId) for p in kitchen if p.countertopMaterialId}=={WORKTOP_ID}
         assert {p.rotation for p in kitchen} == ({0,90} if key.startswith('corner') else {90})
         assert any(f.kind=='gas_cooker' for f in data.room.features)==key.endswith('gas')

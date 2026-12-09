@@ -24,7 +24,7 @@ function project(){
 function cargo(adapter,article,mode,height=2392){
  const fields=standardFields(adapter,'tall-cargo');
  fields.width=kits[article].width;
- fields.workshop={...fields.workshop,cargo:article,cargoMode:mode};
+ fields.workshop={...fields.workshop,cargo:article,cargoMode:mode,cargoAuto:false};
  fields.height=height;
  return fields;
 }
@@ -32,6 +32,8 @@ function cargo(adapter,article,mode,height=2392){
 test('FOCUS and ICON preserve their original FR3D, mounting surfaces and both storage layouts at 200 mm',()=>{
  for(const [index,p] of Object.values(kits).entries())for(const mode of ['center','shelf','upper']){
   const a=project(),f=cargo(a,p.article,mode);
+  // Projects saved before the floor-mounted design keep their original guide and facade positions.
+  f.workshop.cargoFloor=false;
   const gid=saveKitchen(a,{fields:f,rowPosition:{x:0,z:0,elevation_mm:0,rotation:index*90}});
   const {metadata:{spec,position},items}=selectedCarcass(a);
   const bay=cargoLayout(spec),get=key=>items.find(p=>p.item_id===gid+':'+key);
@@ -68,8 +70,26 @@ test('FOCUS and ICON preserve their original FR3D, mounting surfaces and both st
   }
  }
  assert.equal(cargoStorageClearance(2391,18,'114070'),199.5);
- assert.throws(()=>kitchenSpec(cargo(project(),'114070','shelf',2391)),/200 мм/);
- assert.throws(()=>kitchenSpec(cargo(project(),'115608','upper',2391)),/200 мм/);
+ assert.throws(()=>kitchenSpec(cargo(project(),'114070','shelf',2174)),/200 мм/);
+ assert.throws(()=>kitchenSpec(cargo(project(),'115608','upper',2192)),/200 мм/);
+});
+
+test('the floor hosts the lower guide and auto storage adds one upper shelf only above 200 mm',()=>{
+ for(const kit of Object.values(kits))for(const height of [2174,2175,2350]){
+  const a=project(),f=cargo(a,kit.article,'center',height);
+  f.workshop.cargoAuto=true;
+  const gid=saveKitchen(a,{fields:f,rowPosition:{x:0,z:0,elevation_mm:0,rotation:0}});
+  const {metadata:{spec},items}=selectedCarcass(a);
+  const bay=cargoLayout(spec),[native]=nativeTallCargo(items),hasShelf=height>2174;
+  assert.equal(bay.lower,18);
+  assert.equal(spec.workshop.cargoMode,hasShelf?'shelf':'center');
+  assert.equal(spec.height-18-(bay.upper+18),hasShelf?height-1974:-18);
+  assert.equal(items.filter(it=>it.item_id===gid+':cargo-upper-support').length,Number(hasShelf));
+  assert.ok(items.every(it=>it.item_id!==gid+':cargo-lower-support'));
+  assert.equal(native.host_blank_id,gid+':bottom');
+  assert.equal(native.joined_panel_id,gid+(hasShelf?':cargo-upper-support':':top'));
+  assert.equal(native.source_sha256,kit.sha);
+ }
 });
 
 test('nearby wall and tall cabinets align the top on all room rotations and refit on questionnaire edits',()=>{

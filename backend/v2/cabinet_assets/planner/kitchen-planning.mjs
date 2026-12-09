@@ -1,0 +1,110 @@
+import {KITCHEN_PARAMETERS,DEFAULT_MATERIALS,dimensionPatch,dimensionError,kitchenGroup,kitchenSettings,sourceOffsets,sourceHasBack} from './furniture-core.mjs';
+import {projectBackMount} from './panel-machining.mjs';
+import {kitchenHandleFamily} from './kitchen-handles.mjs';
+import {doorHardware} from './wardrobe-door-layout.mjs';
+
+export const KITCHEN_OAK_FRONT='5415b381-3866-5111-8855-e69a584d1da2';
+export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
+export const kitchenFinishName='Дуб Каньон 365 SWN';
+export const KITCHEN_HANDLE_DEFAULT={article:'79080',edge:'free',from:'center',offset:50,inset:50};
+export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowerHeight:860,apron:600,upperHeight:720,upperTop:'open',
+ upperBack:'overlay',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
+ frontMaterialId:KITCHEN_OAK_FRONT});
+export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body'];
+const backMountOptions=['module','overlay','sides','perimeter','quarter'];
+
+export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT){
+ await Promise.all([DEFAULT_MATERIALS.body_variant_id,front].filter(id=>!bridge.material(id)).map(async id=>{
+  bridge.cacheMaterial(await bridge.request('/catalogue/materials/'+encodeURIComponent(id)));
+ }));
+}
+
+export function startKitchenPlanning(adapter){
+ if(adapter.state.kitchenParameters||adapter.items.some(it=>it.assistant_carcass?.spec.kitchenModel||kitchenGroup(it)))return;
+ adapter.state.kitchenParameters=structuredClone(KITCHEN_PLANNING_DEFAULTS);
+}
+
+export function kitchenManualOverrides(before,after){
+ const fieldKeys={
+  height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],handle:['handle'],
+  position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body']
+ };
+ const values=(fields,keys)=>keys[0]==='materials'?fields.materials?.[keys[1]]:keys.map(k=>fields[k]??null);
+ const edited=KITCHEN_MANUAL_FIELDS.filter(key=>JSON.stringify(values(before,fieldKeys[key]))!==JSON.stringify(values(after,fieldKeys[key])));
+ return [...new Set([...(after.kitchenOverrides??[]),...edited])];
+}
+export function normalizeKitchenPlanning(parameters){
+ const prefs={...KITCHEN_PLANNING_DEFAULTS,...parameters};
+ const mm=(key,low,high)=>Number.isInteger(prefs[key])&&prefs[key]>=low&&prefs[key]<=high;
+ if(!mm('lowerHeight',600,1200)||!mm('apron',350,1000)||!mm('upperHeight',200,2000)||
+    !['open','ceiling','filler'].includes(prefs.upperTop)||!backMountOptions.includes(prefs.back)||!backMountOptions.includes(prefs.upperBack)||
+    !['profile','surface','plinth'].every(k=>Number.isInteger(prefs[k]*2)&&prefs[k]>=0&&prefs[k]<=(k==='plinth'?300:200))||
+    !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(prefs.frontMaterialId))
+  throw Error('Проверьте размеры и материал фасадов в параметрах кухни.');
+ for(const [name,base] of [['lowerHandle',true],['upperHandle',false]]){
+  const setting={...KITCHEN_HANDLE_DEFAULT,...prefs[name]},type=kitchenHandleFamily(doorHardware[setting.article]);
+  if(setting.article!=='none'&&(!type||!['surface','rail','monblan',...(base?['gola']:[])].includes(type))||
+    !['free','top','bottom','left','right'].includes(setting.edge)||!['start','center','end'].includes(setting.from)||
+    !['offset','inset'].every(k=>Number.isInteger(setting[k]*2)&&setting[k]>=0&&setting[k]<=2500))
+   throw Error('Проверьте модель, сторону и отступы ручки в параметрах кухни.');
+  prefs[name]=setting;
+ }
+ return prefs;
+}
+
+export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}={}){
+ if(preferences?.lowerHeight==null)return fields;
+ const result={...fields};
+ const lower=fields.id.startsWith('base-'),upper=fields.id.startsWith('wall-');
+ const inherited=key=>!fields.kitchenOverrides?.includes(key);
+ if(lower){
+  if(inherited('height'))result.height=preferences.lowerHeight-worktop-feet;
+  result.offsets={profile:preferences.profile,surface:preferences.surface,plinth:preferences.plinth};
+  result.autoPlinth=true;
+  if(inherited('handle')||inherited('back'))result.rearGap=null;
+  if(inherited('back')&&preferences.back!=='module')result.backMount=projectBackMount(preferences.back);
+ }else if(upper){
+  if(inherited('elevation'))result.elevation=preferences.lowerHeight+preferences.apron;
+  result.upperTop=inherited('top')?preferences.upperTop:fields.upperTop??'open';
+  if(result.upperTop==='ceiling')result.height=room.height-result.elevation;
+  else if(inherited('height'))result.height=preferences.upperHeight;
+  const gap=room.height-result.elevation-result.height;
+  result.topFiller=result.upperTop==='filler'?gap:0;
+  if(result.upperTop==='filler'&&gap!==0&&(gap<40||gap>1200))throw Error('Для верхней фальшпанели оставьте от 40 до 1200 мм до потолка.');
+  if(inherited('back')&&preferences.upperBack!=='module')result.backMount=projectBackMount(preferences.upperBack);
+ }
+ if(lower||upper){
+  const pull=lower?preferences.lowerHandle:preferences.upperHandle;
+  if(inherited('handle')&&pull)result.handle=fields.id.endsWith('-vitrine')&&pull.article!=='118124'?'none':pull.article;
+  if(inherited('position')&&pull)result.handlePosition=['none','118124'].includes(pull.article)?null:
+   {edge:pull.edge,from:pull.from,offset:pull.offset,inset:pull.inset};
+ }
+ if(fields.id.startsWith('tall-')&&inherited('handle'))result.handle='none';
+ if(fields.id==='tall-cargo'&&!fields.workshop.cargoFloor)result.workshop={...fields.workshop,cargoFloor:true,cargoAuto:true};
+ if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
+ else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),
+  ...(inherited('body')?{body:DEFAULT_MATERIALS.body_variant_id}:{})};
+ return result;
+}
+
+// Native library fragments retain their exact source and its supported dimensions.
+export function projectStockKitchen(item,prefs,room){
+ if(prefs?.lowerHeight==null)return item;
+ const lower=kitchenSettings(item),upper=item.module_type==='wall_cabinet';
+ let next={...item,body_variant_id:DEFAULT_MATERIALS.body_variant_id,front_variant_id:item.front_variant_id?(prefs.frontMaterialId??KITCHEN_OAK_FRONT):null};
+ const back=lower?prefs.back:upper?prefs.upperBack:'module';
+ if(back!=='module'&&sourceHasBack(item)){
+  const mount=projectBackMount(back);
+  if(mount)next.kitchenBackMount=mount;else delete next.kitchenBackMount;
+ }
+ if(lower){
+  next=sourceOffsets(next,prefs);
+  const fit=dimensionPatch(next,{height:prefs.lowerHeight-kitchenSettings(next).countertopThicknessMm},room);
+  if(!dimensionError(fit,null))next=fit;
+ }else if(upper){
+  const level=prefs.lowerHeight+prefs.apron,height=prefs.upperTop==='ceiling'?room.height-level:prefs.upperHeight;
+  const fit=dimensionPatch(next,{height,elevation_mm:level},room);
+  next=dimensionError(fit,null)?{...next,elevation_mm:level}:fit;
+ }
+ return next;
+}

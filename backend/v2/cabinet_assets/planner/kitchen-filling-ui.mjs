@@ -1,4 +1,5 @@
 import {defaultLowerGola} from './kitchen-execution.mjs';
+import {fetchKitchenFinishes} from './kitchen-planning.mjs';
 import {showModuleCost} from './wardrobe-estimate-ui.mjs';
 import {fillingCards,fillingSource,fillingFamily,fillingCabinet,fillingClearanceError} from './kitchen-filling-geometry.mjs';
 import {kitchenPlacementItems,assistantStamp} from './assistant-model.mjs';
@@ -47,19 +48,26 @@ export class KitchenFillingUI{
   this.dialog.append(head,this.tabs,this.body,foot);document.body.append(this.dialog);
   this.dialog.onclose=()=>{this.updateCost(null);this.app.executions?.renderer?.cancel(this.canvas);};
  }
- add(id){
+ async add(id){
   if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
-  const a=this.app.adapter,card=cardFor(id);
+  const a=this.app.adapter,card=cardFor(id),state=a.state;
+  try{await fetchKitchenFinishes(this.app.bridge,state.kitchenParameters?.frontMaterialId);}
+  catch(error){a.status(error.message);return;}
+  if(a.state!==state)return;
   const ok=this.app.interaction.change('Добавить '+card.name,()=>{
-   let draft=defaultLowerGola(a.createDraft({bazis:fillingSource(id)}),a.bridge.catalogue.bazisModules);
+   const p=state.kitchenParameters,source=a.createDraft({bazis:fillingSource(id)}),pull=p?.lowerHandle?.article;
+   let draft=!pull||pull==='118124'?defaultLowerGola(source,a.bridge.catalogue.bazisModules):source;
    const lower=lowerMembers(a.items),active=a.selected?.assistant_carcass?.group_id??a.selected?.item_id;
-   const height=(lower.find(m=>m.id===active)??lower.at(-1))?.height??820;
-   const last=a.items.findLast(it=>it.assistant_carcass?.spec.kitchenMaterials)?.assistant_carcass.spec.kitchenMaterials;
+   const height=p?.lowerHeight==null?((lower.find(m=>m.id===active)??lower.at(-1))?.height??820):draft.height;
    Object.assign(draft,{name:card.name,width:card.width,layout:'drawers',drawers:id==='cargo'?1:id==='drawers-three'?3:2,kitchenFilling:{kind:id}});
    delete draft.kitchenBackMount;
    const back=projectBackMount(a.state.kitchenParameters?.back);
    if(back)draft.kitchenFilling.backMount=back;
-   if(last)Object.assign(draft,{body_variant_id:last.body,front_variant_id:last.front});
+   const family=fillingFamily(draft);
+   if(pull&&family?.variant.execution!=='gola'){
+    if(appliedKitchenPull(kitchenPulls.find(([article])=>article===pull)?.[1])&&family?.variant.opening!=='push')draft.kitchenFilling.pull=pull;
+    if(pull==='none')draft.handles='handleless';
+   }
    draft=dimensionPatch(draft,{height},a.room);
    const occupied=kitchenPlacementItems(a.items),anchor=occupied.find(it=>it.item_id===active);
    const placed=findSpace(draft,occupied,a.room,anchor,{autoRotate:false});

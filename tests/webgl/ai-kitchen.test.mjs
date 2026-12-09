@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {kitchenFields,kitchenSpec,kitchenHinges,kitchenRails,kitchenModels} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {prepareAssistantPlan,applyAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
-import {kitchenMaterials,kitchenRow,lowerMembers,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {applyKitchenParameters,kitchenMaterials,kitchenRow,lowerMembers,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {selectedCarcass,fitSavedKitchenDrawers} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenFeet,isVitrine} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
+import {KITCHEN_OAK_FRONT,KITCHEN_PLANNING_DEFAULTS,kitchenManualOverrides} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 import {kitchenRuns} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 
 function project(){
@@ -47,6 +48,34 @@ test('door compatibility, handedness and hinge SKU survive a round trip',()=>{
  assert.throws(()=>kitchenSpec({...base,width:1201,swing:'pair'}),/1200/);
  assert.throws(()=>kitchenSpec({...base,hinge:'71B950A'}),/совместимую/);
 });
+test('kitchen elevations and finishes apply together while a manual handle survives replanning',()=>{
+ const a=project(),initial={...KITCHEN_PLANNING_DEFAULTS,apron:550,upperTop:'filler',
+  lowerHandle:{article:'79080',edge:'top',from:'start',offset:70,inset:50}};
+ applyKitchenParameters(a,initial,true);
+ const add=(id,x)=>saveKitchen(a,{fields:standardFields(a,id),rowPosition:{x,z:-1150,rotation:0,elevation_mm:standardFields(a,id).elevation}});
+ const lower=add('base-swing',-800),upper=add('wall-swing',-800);
+ const get=id=>a.items.find(it=>it.item_id===id+':left').assistant_carcass.spec;
+ assert.equal(get(lower).height,722);
+ assert.deepEqual(get(lower).front.handles['door-left'],{article:'79080',edge:'top',from:'start',offset:70,inset:50});
+ assert.equal(get(upper).elevation,1410);
+ assert.equal(get(upper).surround.cap.height,570);
+ a.select(lower+':left');
+ const current=selectedCarcass(a),before=kitchenFields('base-swing',get(lower)),after={...before,handle:'none'};
+ after.kitchenOverrides=kitchenManualOverrides(before,after);
+ saveKitchen(a,{current,fields:after});
+ applyKitchenParameters(a,{...initial,lowerHeight:870,apron:600,upperTop:'ceiling'},true);
+ assert.equal(get(lower).height,732);
+ assert.deepEqual(get(lower).kitchenOverrides,['handle']);
+ assert.equal(get(lower).front.handles,undefined);
+ assert.equal(get(upper).elevation,1470);
+ assert.equal(get(upper).height,1230);
+ assert.equal(get(upper).surround,undefined);
+ assert.deepEqual(new Set(a.items.filter(it=>it.blank_axis==='front').map(it=>it.body_variant_id)),new Set([KITCHEN_OAK_FRONT]));
+ const previous=structuredClone(a.state);
+ assert.throws(()=>applyKitchenParameters(a,{...initial,upperTop:'filler',upperHeight:1280},true),/фальшпанели/);
+ assert.deepEqual(a.state,previous);
+});
+
 test('neighboring bases share a 38 × 600 worktop and editing one cabinet preserves the other groups',()=>{
  const a=project(),f=kitchenFields('base-swing');
  const first=assemble(a,'base1',f),second=assemble(a,'base2',f);

@@ -14,11 +14,11 @@ export function doorHandle(item){
  const key=item.item_id.slice(group.group_id.length+1);
  if(key.startsWith('basket-face-')&&group.spec.kitchenBasket?.pull){
   const article=group.spec.kitchenBasket.pull;
-  return handlePlacement(item,drawerPullSetting(article));
+  return handlePlacement(item,drawerPullSetting(article,group.spec.kitchenHandlePosition));
  }
  const face=drawerFacadeKey(key);
  const appliancePull=['dishwasher-face','fridge-lower','fridge-upper','tall-cargo-face'].includes(key)&&group.spec.workshop?.pull;
- if(appliancePull)return handlePlacement(item,drawerPullSetting(appliancePull));
+ if(appliancePull)return handlePlacement(item,drawerPullSetting(appliancePull,group.spec.kitchenHandlePosition));
  const setting=face?group.spec.drawerBanks?.[face.slot]?.faces[face.index]?.handle:doorSide(key)&&group.spec.front?.handles?.[key];
  return isEdgePull(setting)?installedEdgePull(item,setting):handlePlacement(item,setting);
 }

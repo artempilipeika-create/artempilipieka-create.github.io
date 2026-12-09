@@ -1,11 +1,12 @@
 (function(root){
  'use strict';
  const version='20261123-kitchen-oak';
+ const oakPenalArt=file=>/^studio-(?:tall-(?:cargo|storage|appliance)|penal-[0-2]-(?:oven|micro))$|^tall-(?:storage|appliance|gola)$/.test(file);
  const updatedFurnitureArt=new Set(['desk-center','dresser-drawers-3','dresser-drawers-4','dresser-bedside','dresser-hanging']);
  function image(file,folder='module-card-images'){
   const kitchen=folder==='execution-card-images'||folder==='kitchen-option-images'||
     folder==='module-card-images'&&!/^(?:countertop-|backsplash-|plinth$|aq-profile$|lira-profile$)/.test(file);
-  return '/account/planner/'+folder+'/'+file.replace(/\.webp$/,'')+'.webp?v='+(file==='cargo'?'20261206-tripo-mf03':kitchen?version:'20261123-tripo-room');
+  return '/account/planner/'+folder+'/'+file.replace(/\.webp$/,'')+'.webp?v='+(file==='cargo'?'20261206-tripo-mf03':folder==='module-card-images'&&oakPenalArt(file)?'20261209-365-swn':kitchen?version:'20261123-tripo-room');
  }
  function studioCard(file,folder='module-card-images',fallback){
   const img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';img.draggable=false;
@@ -15,6 +16,7 @@
   },{once:true});
   let revision='20261206-tripo-kitchen';
   if(folder==='wardrobe-layout-images')revision=updatedFurnitureArt.has(file)?'20261208-furniture':'20261206-case-furniture';
+  if(folder==='module-card-images'&&oakPenalArt('studio-'+file))revision='20261209-365-swn';
   if(folder==='module-card-images'&&file==='drawers-three')revision='20261209-gola-two-profiles';
   img.src='/account/planner/'+folder+'/studio-'+file+'.webp?v='+revision;
   return img;
