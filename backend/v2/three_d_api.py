@@ -383,7 +383,8 @@ class FurnitureItem(StrictModel):
             raise ValueError('Врезная ручка детали должна совпадать с ручкой этого фасада в анкете.')
         if grip and self.blank_axis!='front':
             raise ValueError('Врезная ручка устанавливается в торец фасада.')
-        fitted=bool(self.blank_axis=='front' and drawer_face and (banks[slot].layout or individual or grip or group.spec.workshop and group.spec.workshop.alignment) or grip and not group)
+        workshop_datum=group and group.spec.workshop and (group.spec.workshop.alignment or group.spec.kitchenStandard==7)
+        fitted=bool(self.blank_axis=='front' and drawer_face and (banks[slot].layout or individual or grip or workshop_datum) or grip and not group)
         vertical=[self.height,self.body_height or 0,self.blank_length_mm or 0,self.elevation_mm or 0]
         if fitted and any(abs(v-round(v,3))>1e-8 for v in vertical):
             raise ValueError('Для фасада шуфляды допустима точность до 0,001 мм.')
