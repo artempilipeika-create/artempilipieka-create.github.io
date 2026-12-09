@@ -65,6 +65,7 @@ def pick_color(page):
 def check_one_card(page, attr, code):
     reset(page)
     dom_click(page.locator(f'#module-catalogue [data-{attr}="{code}"]').first)
+    page.wait_for_function('() => document.getElementById("ai-kitchen-dialog").open || MF_PLANNER.adapter.items.length>0')
     ai=page.locator('#ai-kitchen-dialog')
     save=ai.locator('footer .primary')
     if ai.is_visible():
@@ -75,6 +76,8 @@ def check_one_card(page, attr, code):
     if any(it.get('assistant_carcass') for it in before['items']):
         page.evaluate('() => MF_PLANNER.aiKitchen.edit("hardware")')
         expect(ai).to_be_visible(timeout=5000)
+        manual=ai.get_by_role('button',name='Ручной режим',exact=True)
+        if manual.is_visible():dom_click(manual)
         foot=ai.locator('[data-foot="88214"]')
         tested_foot=foot.count()>0
         if tested_foot:

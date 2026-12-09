@@ -79,7 +79,7 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
   if(inherited('position')&&pull)result.handlePosition=['none','118124'].includes(pull.article)?null:
    {edge:pull.edge,from:pull.from,offset:pull.offset,inset:pull.inset};
  }
- if(fields.id.startsWith('tall-')&&inherited('handle'))result.handle='none';
+ if(fields.id.startsWith('tall-')&&inherited('handle')&&!fields.workshop?.alignment?.lower)result.handle='none';
  if(fields.id==='tall-cargo'&&!fields.workshop.cargoFloor)result.workshop={...fields.workshop,cargoFloor:true,cargoAuto:true};
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),

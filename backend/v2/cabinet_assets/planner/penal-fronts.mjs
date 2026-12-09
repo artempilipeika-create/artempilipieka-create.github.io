@@ -56,7 +56,7 @@ export function alignedPenalFields(fields,items,floor,exclude){
  return {...fields,height,workshop};
 }
 
-export function penalPicture(drawers,microwave,gola){
+export function penalPicture(drawers,microwave,gola,handles){
  const canvas=document.createElement('canvas');canvas.width=230;canvas.height=148;canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d');ctx.fillStyle='#eeeae2';ctx.fillRect(0,0,230,148);
  ctx.fillStyle='#684f3a';ctx.fillRect(85,9,60,130);
@@ -69,7 +69,7 @@ export function penalPicture(drawers,microwave,gola){
  const count=Math.max(1,drawers),floor=135,from=y+30,space=(floor-from)/count;
  for(let i=0;i<count;i++){
   ctx.fillStyle='#d5bc9b';ctx.fillRect(87,from+i*space+(gola?3:1),56,space-(gola?4:2));
-  if(!gola){ctx.fillStyle='#50514a';ctx.fillRect(drawers?107:138,from+i*space+6,drawers?16:2,drawers?2:11);}
+  if(handles){ctx.fillStyle='#50514a';ctx.fillRect(drawers?107:138,from+i*space+6,drawers?16:2,drawers?2:11);}
  }
  return canvas;
 }

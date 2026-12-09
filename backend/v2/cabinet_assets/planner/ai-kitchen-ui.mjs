@@ -524,9 +524,12 @@ export class AIKitchenUI{
  penalControls(grid,number,select){
   const f=this.fields,o=f.workshop,gola=f.handle==='118124',floor=kitchenFoot(f.feet).height;
   const preview=(drawers,microwave)=>globalThis.MF_CHOICE_CARDS.studioCard(
-   'penal-'+drawers+'-'+(microwave?'micro':'oven'),undefined,()=>penalPicture(drawers,microwave,gola));
+   'penal-'+drawers+'-'+(microwave?'micro':'oven'),undefined,()=>penalPicture(drawers,microwave,gola,f.handle!=='none'&&!gola));
   const choices=penalReferences(this.app.adapter.items,this.current?.metadata.group_id);
-  const suitable=count=>choices.filter(r=>count===2?r.drawer.length===2:count?r.drawer.length:r.door.length);
+  const suitable=count=>choices.filter(r=>{
+   if(count!==2)return count?r.drawer.length:r.door.length;
+   return r.drawer.length===2&&Math.abs(r.drawer[1][0]-r.drawer[0][1]-(gola?30:3))<=1;
+  });
   const options=el('fieldset');options.className='ai-span';options.append(el('legend','Под духовкой'));
   const cards=el('div');cards.className='furniture-choice-grid';
   for(const [count,label] of [[0,'Распашная дверца'],[1,'Одна шуфляда'],[2,'Две шуфляды']]){
@@ -555,7 +558,7 @@ export class AIKitchenUI{
    o.alignment=alignment;
   };
   select('referenceLower','Выровнять фасады по шкафу',o.alignment?.lower??'',
-   [['',o.drawers===2?'Выберите тумбу с двумя шуфлядами':'Задать высоту вручную'],...refs.map(r=>[r.id,r.name])],v=>changeRef('lower',v));
+   [['',o.drawers===2&&f.handle!=='none'?'Выберите тумбу с двумя шуфлядами':'Задать высоту вручную'],...refs.map(r=>[r.id,r.name])],v=>changeRef('lower',v));
   const ref=refs.find(r=>r.id===o.alignment?.lower),fronts=o.drawers?ref?.drawer:ref?.door;
   if(fronts?.length>1&&o.drawers!==2)
    select('referenceIndex','Фасад в выбранном шкафу',o.alignment.index??0,fronts.map(([low,high],i)=>[i,(i+1)+' · '+low+'–'+high+' мм от пола']),v=>o.alignment.index=Number(v));
@@ -711,7 +714,7 @@ export class AIKitchenUI{
    const blind=blindFromReturn(f,this.returnArm.fields);
    Object.assign(f.workshop,fitCornerOpening(f,blind,this.returnArm.fields).workshop);
   }
-  if(f.id==='tall-appliance'&&f.workshop.drawers===2&&!f.workshop.alignment?.lower&&(!this.current||this.current.metadata.spec.workshop.drawers!==2))
+  if(f.id==='tall-appliance'&&f.handle!=='none'&&f.workshop.drawers===2&&!f.workshop.alignment?.lower&&(!this.current||this.current.metadata.spec.workshop.drawers!==2))
    throw Error('Для двух шуфляд выберите тумбу, по которой нужно выровнять оба фасада.');
   const fields=f.id==='tall-cargo'?kitchenCargoPlacement(this.app.adapter,f,this.current).fields:
    f.id==='tall-appliance'?alignedPenalFields(f,this.app.adapter.items,kitchenFoot(f.feet).height,this.current?.metadata.group_id):f;
