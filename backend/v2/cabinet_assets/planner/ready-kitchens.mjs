@@ -9,7 +9,6 @@ import {newEquipment} from './room-equipment.mjs';
 import {equipmentError} from './equipment-placement.mjs';
 import {roomError,wallLength} from './room-plan.mjs';
 import {reconcileSurvey} from './socket-editor.mjs';
-import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 
 export const readyKitchens=[
  {id:'straight-electric',name:'Прямая кухня',description:'Электрическая варочная панель и встроенная духовка',corner:false,gas:false},
@@ -18,26 +17,18 @@ export const readyKitchens=[
  {id:'corner-gas',name:'Угловая кухня с газовой плитой',description:'Отдельно стоящая плита',corner:true,gas:true}
 ];
 
-const frontFinishes={
- 'straight-electric':{name:'Дуб Сонома 325 SWO',id:'37698963-db51-5e28-9ff3-764204e10325'},
- 'straight-gas':{name:'Капучино 806 PO',id:'98d82e7f-5c94-59bc-b90f-14b8d9418a76'},
- 'corner-electric':{name:'Кашемир светлый 641 PO',id:'1373283c-d749-5443-beb9-92b0cea95940'},
- 'corner-gas':{name:'Серый 612 PE',id:'a7d79588-afd1-546e-be96-9e5e920f5646'}
-};
-
 const returnWalls={A:'D',B:'A',C:'B',D:'C'};
 const storageWidth=450;
 const applianceWidth=600;
 const coolerGap=70;
 const cookerClearance=30;
 export const kitchenCards=readyKitchens.map(recipe=>({
- ...recipe,finish:frontFinishes[recipe.id],length:(recipe.corner?2250:1800+(recipe.gas?2*cookerClearance:0))+storageWidth+coolerGap+applianceWidth
+ ...recipe,length:(recipe.corner?2250:1800+(recipe.gas?2*cookerClearance:0))+storageWidth+coolerGap+applianceWidth
 }));
 
-function kitchenFieldsFor(adapter,id,width,finish,patch={}){
+function kitchenFieldsFor(adapter,id,width,patch={}){
  const fields=standardFields(adapter,id);
  if(id==='base-drawer-unit')fields.workshop.drawers=2;
- if(finish&&adapter.state.kitchenParameters?.lowerHeight==null)Object.assign(fields.materials,{body:DEFAULT_MATERIALS.body_variant_id,front:finish.id});
  return {...fields,width,...patch};
 }
 function placeKitchen(adapter,wall,start,fields,fixture){
@@ -55,9 +46,9 @@ function placeEquipment(adapter,kind,wall,start){
  if(problem)throw Error(feature.label+' · '+problem);
  room.features.push(feature);
 }
-export function buildKitchen(adapter,solution,{wall='A',start=solution.corner?0:350,storage=600,finish}={}){
+export function buildKitchen(adapter,solution,{wall='A',start=solution.corner?0:350,storage=600}={}){
  const {corner,gas}=solution,arm=corner?returnWalls[wall]:wall;
- const fields=(id,width,patch)=>kitchenFieldsFor(adapter,id,width,finish,patch);
+ const fields=(id,width,patch)=>kitchenFieldsFor(adapter,id,width,patch);
  let returnStart=0;
  if(corner){
   const cornerFields=fields('base-corner',1050,{swing:'left'});
@@ -98,7 +89,7 @@ export function insertKitchenCard(adapter,wall,id){
  let selected=null;
  const draft=new StateAdapter({...adapter.bridge,state:()=>state,selected:()=>state.items.find(it=>it.item_id===selected),
   select:id=>{selected=id;},refresh(){}});
- buildKitchen(draft,recipe,{wall,start,storage:storageWidth,finish:recipe.finish});
+ buildKitchen(draft,recipe,{wall,start,storage:storageWidth});
  reconcileSurvey(draft.room);
  const issue=roomError(draft.room);
  if(issue)throw Error(issue);

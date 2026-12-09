@@ -166,7 +166,7 @@ export class KitchenRowUI{
    const card=node('button');card.type='button';card.className='kitchen-recipe-card';card.dataset.kitchenRecipe=plan.id;
    const picture=node('img');picture.alt='';picture.width=864;picture.height=648;picture.decoding='async';picture.loading='lazy';
    picture.src=new URL('./layout-card-images/'+plan.id+'.webp',import.meta.url);
-   const caption=node('span');caption.append(node('strong',plan.name),node('small',(a.state.kitchenParameters?.lowerHeight==null?plan.finish.name:kitchenFinishName)+' · корпус 605 PO'),node('small','Мрамор Кандела F243 ST76 · '+plan.length+' мм'));
+   const caption=node('span');caption.append(node('strong',plan.name),node('small',kitchenFinishName+' · корпус 605 PO'),node('small','Мрамор Кандела F243 ST76 · '+plan.length+' мм'));
    card.append(picture,caption);card.onclick=()=>this.placeRecipe(plan,feedback);
    pictures.append(card);
   }
@@ -196,7 +196,7 @@ export class KitchenRowUI{
   if(this.picking)return;
   this.picking=true;
   const app=this.app,a=app.adapter,wall=this.wall,state=a.state;
-  const ids=[DEFAULT_MATERIALS.body_variant_id,state.kitchenParameters?.frontMaterialId??KITCHEN_OAK_FRONT,plan.finish.id,DEFAULT_WORKTOP_ID];
+  const ids=[DEFAULT_MATERIALS.body_variant_id,state.kitchenParameters?.frontMaterialId??KITCHEN_OAK_FRONT,DEFAULT_WORKTOP_ID];
   feedback.textContent='Загружаем материалы…';
   try{
    await Promise.all(ids.map(async id=>{

@@ -12,12 +12,7 @@ from tests.webgl.wardrobe_niche_smoke import exercise
 WHITE = "71118e45-0ce3-534b-ad68-db1238304f18"
 OLD_FRONT = "389a2abc-c6e2-5214-a41b-60054320d0ff"
 OAK_FRONT = "5415b381-3866-5111-8855-e69a584d1da2"
-KITCHENS = {
-    "straight-electric": "37698963-db51-5e28-9ff3-764204e10325",
-    "straight-gas": "98d82e7f-5c94-59bc-b90f-14b8d9418a76",
-    "corner-electric": "1373283c-d749-5443-beb9-92b0cea95940",
-    "corner-gas": "a7d79588-afd1-546e-be96-9e5e920f5646",
-}
+KITCHENS = ('straight-electric', 'straight-gas', 'corner-electric', 'corner-gas')
 
 
 def pictures(cards):
@@ -166,7 +161,7 @@ def verify_inline_cards(page, projects, project_id):
     print('Wardrobe preset changed only the selected wardrobe and opened the doors', flush=True)
 
     dialog = page.get_by_role('dialog', name='Собрать кухню', exact=True)
-    for key, front in KITCHENS.items():
+    for key in KITCHENS:
         page.locator('#kitchen-row-open').click()
         dialog.get_by_label('Стена для расстановки').select_option('B')
         pictures(dialog.locator('[data-kitchen-recipe]'))
