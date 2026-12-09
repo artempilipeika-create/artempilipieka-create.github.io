@@ -1350,7 +1350,7 @@ function exportSafeName(value,max=48){
 /* native-order:export */
 function exportMaterialDescriptor(id){
   const m=materials.get(String(id));
-  return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.name||null,
+  return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.bazis_material_name||m.name||null,
     article:m.article||null,thickness:m.thickness||null}:null;
 }
 async function exportBazisProjectReady(){

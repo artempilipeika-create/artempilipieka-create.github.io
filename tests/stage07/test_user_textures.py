@@ -20,6 +20,15 @@ def test_stock_article_keeps_identity_and_gets_selected_user_reference():
     assert 'price' not in out and 'source_filename' not in out['visual']
     assert coverage([item])['counts']['USER_TEXTURE']==1
 
+def test_canyon_oak_export_keeps_original_bazis_name_after_catalogue_whitespace_normalization():
+    item=item_for('365 SWN')
+    name=item['name']
+    published=safe_item({**item,'name':' '.join(name.split())},'release')
+    assert published['name']!=name
+    assert published['bazis_material_name']==name
+    assert published['visual']['texture_url'].endswith('user-a0c04deee8ec916c3fd38525.jpg')
+    assert 'bazis_material_name' not in safe_item({**item,'material_id':'different','name':' '.join(name.split())},'release')
+
 @pytest.mark.parametrize('field,value',[('article','LNEDS18D.302.BW'),('variant_id','unknown'),('material_id','wrong'),('name','Other material'),('thickness',99),('width',1)])
 def test_changed_identity_does_not_inherit_texture(field,value):
     item=item_for('LNEDS18D.302.W04');item[field]=value

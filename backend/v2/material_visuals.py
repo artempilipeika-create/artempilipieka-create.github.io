@@ -77,16 +77,23 @@ def user_texture_bytes(asset):
     with ZipFile(ROOT/archive) as pack:
         return pack.read(asset)
 
-def exact_user_texture(item):
+def exact_user_texture_record(item):
     record=user_textures()['variants'].get(str(item.get('variant_id') or ''))
     if not record:return None
     # A saved ID alone must not attach an image to a changed/imported identity.
-    for key in ('article','material_id','name'):
+    for key in ('article','material_id'):
         if str(item.get(key) or '').strip()!=str(record.get(key) or '').strip():return None
+    # The site displays canonical whitespace. BAZIS retains the original material name.
+    if ' '.join(str(item.get('name') or '').split())!=' '.join(record['name'].split()):return None
     for key in ('thickness','length','width'):
         try:
             if float(item.get(key))!=float(record[key]):return None
         except (TypeError,ValueError):return None
+    return record
+
+def exact_user_texture(item):
+    record=exact_user_texture_record(item)
+    if not record:return None
     keys=('texture_url','preview_url','render_color','visual_status','texture_size_mm','scale_confirmed','scale_note','rotation_deg','grain_direction','roughness','source_kind','map_to_surface','color_confirmed','color_note')
     visual={k:record[k] for k in keys if k in record}
     finish=surface_finishes()['variants'].get(str(item.get('variant_id') or ''))
