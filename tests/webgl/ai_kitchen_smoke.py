@@ -54,9 +54,7 @@ def scenario(page, projects, pid):
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
-            const revision=id==='drawers-three'?'20261209-gola-two-profiles':
-                ['tall-storage','tall-appliance','tall-cargo'].includes(id)?'20261209-365-swn':'20261206-tripo-kitchen';
-            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=${revision}`
+            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261209-365-swn-catalogue`
                 && img.naturalWidth>=640 && img.naturalWidth===img.naturalHeight;
         }))).every(Boolean)""")
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
