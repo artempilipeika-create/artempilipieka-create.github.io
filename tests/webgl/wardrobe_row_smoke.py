@@ -78,6 +78,7 @@ def triple_scenario(page,projects,_pid):
         'scene':{'schema_version':2,'room':{'width':3000,'height':2700,'depth':3000,'setup_complete':True},'items':[]}}
     form=page.locator('#planner-assistant-dialog')
     def open_form():
+        page.wait_for_function('()=>window.MF_PLANNER?.ready===true')
         page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
         page.locator('#planner-assistant').click()
         page.locator('#planner-wardrobe').click()
