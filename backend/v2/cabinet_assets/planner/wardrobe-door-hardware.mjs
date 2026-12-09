@@ -100,7 +100,9 @@ export function boardProfileCuts(item,items){
  for(const run of physicalProfiles(frame.s)){
   const depth=27+(run.inset??0)-(frame.z-p.z-item.depth/2);
   if(depth<=0||x+item.width/2<=run.left||x-item.width/2>=run.right)continue;
-  const rawHigh=frame.y+run.cutTop-item.elevation_mm,rawLow=frame.y+run.cutBottom-item.elevation_mm;
+  // The cut can be shorter than the clearance used to place the drawer hardware.
+  const cutInset=run.sideCutHeight==null?0:(run.cutTop-run.cutBottom-run.sideCutHeight)/2;
+  const rawHigh=frame.y+run.cutTop-item.elevation_mm-cutInset,rawLow=frame.y+run.cutBottom-item.elevation_mm+cutInset;
   if(rawHigh<=0||rawLow>=item.height)continue;
   const low=Math.max(0,rawLow),high=Math.min(item.height,rawHigh);
   cuts.push({kind:run.kind,low,high,rawLow,rawHigh,depth,roundLow:low===rawLow&&low>0,roundHigh:run.kind==='S'&&high===rawHigh&&high<item.height});

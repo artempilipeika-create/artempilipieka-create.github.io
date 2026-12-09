@@ -109,12 +109,12 @@ export function workshopProfiles(s){
  if(aligned){
   for(let i=1;i<aligned.length;i++){
    const seam=(aligned[i-1][1]+aligned[i][0])/2;
-   runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37});
+   runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37,sideCutHeight:73});
   }
   return runs;
  }
  let seam=1.5;
- for(const h of workshopDrawerHeights(s).slice(0,-1)){seam+=h+15;runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37});seam+=15;}
+ for(const h of workshopDrawerHeights(s).slice(0,-1)){seam+=h+15;runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37,sideCutHeight:73});seam+=15;}
  return runs;
 }
 // Fit the moving assembly between the actual profiles. Keep every facade on its original datum.
