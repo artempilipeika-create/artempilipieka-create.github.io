@@ -2,7 +2,10 @@ import models from './plinth-feet.json' with {type:'json'};
 
 import {decorFoot} from './decor-feet.mjs';
 export const plinthFeet=models;
-export const plinthFoot=spec=>models.find(row=>row.article===spec?.feet?.article);
+export function plinthFoot(spec){
+ const leg=models.find(row=>row.article===spec?.feet?.article);
+ return leg&&spec.feet.heightMm!=null?{...leg,height:spec.feet.heightMm}:leg;
+}
 export const footHeight=spec=>decorFoot(spec)?.height??plinthFoot(spec)?.height??(spec?.feet?10:0);
 export const floorSide=(spec,key)=>Boolean(plinthFoot(spec)&&spec.feet[key]==='side');
 export const plinthClearanceMm=3;

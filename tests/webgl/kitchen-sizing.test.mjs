@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {nativeDocument} from '../../backend/v2/constructor_native.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
-import {fitKitchenRowAdjustment,refitKitchenAfterRoomChange,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {applyKitchenParameters,fitKitchenRowAdjustment,refitKitchenAfterRoomChange,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {KITCHEN_PLANNING_DEFAULTS,kitchenUpperDimensions,projectKitchenFields,projectStockKitchen} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 import {kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {surroundLayout} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
@@ -11,7 +11,7 @@ import {kitchenRowSpace,nextKitchenPosition} from '../../backend/v2/cabinet_asse
 import {kitchenTopTrimPlans} from '../../backend/v2/cabinet_assets/planner/kitchen-top-trims.mjs';
 import {kitchenTrimPieces,putKitchenTrim} from '../../backend/v2/cabinet_assets/planner/kitchen-trims.mjs';
 import {stockMezzaninePlans} from '../../backend/v2/cabinet_assets/planner/kitchen-stock-mezzanine.mjs';
-import {DEFAULT_MATERIALS,sourceProduction} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,kitchenRuns,sourceProduction} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 
 function project(width=2400,height=2700,settings){
  const state={items:[],room:{width,height,depth:3400,setup_complete:true},kitchenParameters:settings};
@@ -114,4 +114,53 @@ test('a row of kitchen lofts reuses the perimeter groove and exports its wide fa
  assert.ok(!model.items.some(item=>item.joined_panel_id===id+':mezz-door-left'&&item.push_part));
  assert.equal(model.minimum_importer,'9.9.64');
  assert.deepEqual(model.items.filter(p=>p.blank_item_id?.startsWith('kitchen-fascia-')).map(p=>p.target.width),[1800]);
+});
+
+test('project base heights refit saved and new cabinets while retaining the finished worktop datum',async()=>{
+ const a=project(3000,2700);
+ const first=add(a,'base-swing'),upper=add(a,'wall-swing');
+ const prefs={...KITCHEN_PLANNING_DEFAULTS,plinthHeight:150,worktopThickness:36};
+ applyKitchenParameters(a,prefs,true);
+ const get=(id,key)=>a.items.find(i=>i.item_id===id+':'+key);
+ const bottom=get(first,'bottom');
+ assert.equal(bottom.elevation_mm,150);
+ assert.equal(get(first,'left').assistant_carcass.spec.height,674);
+ assert.equal(get(first,'plinth').height,147);
+ assert.equal(bottom.countertopThicknessMm,36);
+ assert.notEqual(bottom.countertopMaterialId,DEFAULT_WORKTOP_ID);
+ assert.equal(get(upper,'left').elevation_mm,1460);
+ const second=add(a,'base-swing');
+ assert.equal(get(second,'bottom').elevation_mm,150);
+ assert.equal(get(second,'left').assistant_carcass.spec.height,674);
+ const counter=kitchenRuns(a.items,a.room).flatMap(r=>r.parts).find(p=>p.role==='counter');
+ assert.equal(counter.thickness,36);
+ assert.equal(counter.position.y+counter.thickness/2,860);
+
+ const next={...prefs,plinthHeight:135,worktopThickness:20};
+ applyKitchenParameters(a,next,true);
+ assert.equal(get(first,'bottom').elevation_mm,135);
+ assert.equal(get(first,'left').assistant_carcass.spec.height,705);
+ assert.equal(get(first,'plinth').height,132);
+ assert.equal(get(first,'bottom').assistant_carcass.spec.feet.heightMm,135);
+ assert.equal(get(first,'bottom').countertopThicknessMm,20);
+ const materials=Object.fromEntries(a.items.filter(i=>i.body_variant_id).map(i=>[i.body_variant_id,
+  {name:'QA',article:'QA',thickness:i.blank_thickness_mm}]));
+ const payload=JSON.parse(await nativeDocument({scene:{items:a.items,room:a.room,kitchenParameters:next},name:'QA',
+  exportedAt:'2026-12-10T00:00:00Z',materials}));
+ const exported=payload.kitchen_production.runs.flatMap(r=>r.parts).find(p=>p.role==='counter');
+ assert.equal(exported.thickness,20);
+ assert.equal(exported.position.y+exported.thickness/2,860);
+ assert.ok(payload.items.some(i=>i.blank_item_id===first+':bottom'&&i.production_note.includes('135 мм')));
+ assert.ok(!payload.items.some(i=>i.host_blank_id===first+':bottom'&&i.article==='86502'));
+});
+
+test('project plinth and worktop settings preserve the library donor and resize its site geometry',()=>{
+ const a=project(1800,2700);
+ const id='bazis.3079d0656398',p=sourceProduction({bazis_id:id});
+ const base={item_id:'native',name:'НМД2',module_type:'base_cabinet',width:600,height:820,depth:510,
+  x:0,z:-1395,rotation:0,base:'plinth',base_height:100,body_height:720,worktop_thickness:38,
+  bazis_id:id,bazis_file:p.source_file,bazis_sha256:p.source_sha256,layout:'doors',drawers:0,handles:'handles',shelves:[]};
+ const result=projectStockKitchen(base,{...KITCHEN_PLANNING_DEFAULTS,plinthHeight:150,worktopThickness:36},a.room);
+ assert.equal(result.bazis_sha256,base.bazis_sha256);
+ assert.deepEqual([result.body_height,result.base_height,result.worktop_thickness,result.height],[674,150,36,824]);
 });

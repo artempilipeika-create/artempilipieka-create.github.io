@@ -24,7 +24,7 @@ function innerAxes(spec){
 }
 
 export function footPlan(spec){
- if(!spec?.feet)return [];
+ if(!spec?.feet||spec.feet.heightMm!=null)return [];
  const trim=backTrim(spec.backMount);
  const rows=planAtDepth(spec, spec.depth-trim);
  return trim?rows.map(row=>({...row,z:row.z+trim/2})):rows;

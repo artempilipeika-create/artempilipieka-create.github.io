@@ -95,6 +95,7 @@ DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
 class WardrobeFeet(StrictModel):
     layout: Literal['width'] | None = Field(default=None,exclude_if=lambda v:v is None)
     article: str
+    heightMm: int | None = Field(default=None,ge=60,le=300,strict=True,exclude_if=lambda v:v is None)
     left: Literal['side'] | None = Field(default=None,exclude_if=lambda v:v is None)
     right: Literal['side'] | None = Field(default=None,exclude_if=lambda v:v is None)
 
@@ -102,11 +103,13 @@ class WardrobeFeet(StrictModel):
     def supported(self):
         if self.article not in PLINTH_FEET and ((self.article!='118779' and self.article not in DECOR_FEET) or self.left or self.right):
             raise ValueError('Неизвестная опора или тип цоколя.')
+        if self.heightMm is not None and self.article not in PLINTH_FEET:
+            raise ValueError('Своя высота доступна для опор под цоколь.')
         return self
 
     @property
     def height(self):
-        return (PLINTH_FEET.get(self.article) or DECOR_FEET.get(self.article) or {'height':10})['height']
+        return self.heightMm if self.heightMm is not None else (PLINTH_FEET.get(self.article) or DECOR_FEET.get(self.article) or {'height':10})['height']
     front: float = Field(ge=10,le=1200,multiple_of=0.5,strict=True)
     rear: float = Field(ge=10,le=1200,multiple_of=0.5,strict=True)
 
@@ -689,6 +692,7 @@ class KitchenWorktop(StrictModel):
     offsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     fixedRear: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int = Field(ge=200,le=1200,strict=True)
+    thickness: int | None = Field(default=None,ge=12,le=100,strict=True,exclude_if=lambda v:v is None)
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
 class KitchenPullPosition(StrictModel):
@@ -712,7 +716,7 @@ class CarcassDesign(CarcassSpec):
     kitchenStandard: Literal[2,3,4,5,6] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
-    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging']] | None = Field(default=None,max_length=9,exclude_if=lambda v:v is None)
+    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet']] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)

@@ -55,7 +55,7 @@ export class StateAdapter{
     if(back&&sourceHasBack(it))it.kitchenBackMount=back;
     const draft=normalizeKitchen(withDefaultMaterials(sourceOffsets(it,parameters)));
     if(!kitchenGroup(it)||parameters.lowerHeight==null)return draft;
-    const planned=projectStockKitchen(draft,parameters,this.room);
+    const planned=projectStockKitchen(draft,parameters,this.room,id=>this.material(id));
     if(type==='wall_cabinet'&&this.state.upperMountingRule==='worktop600')
       planned.upper_mount_offset_mm=planned.elevation_mm-upperWorktopTop(planned,this.items)-600;
     return normalizeKitchen(planned);

@@ -17,7 +17,7 @@ import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWa
 export {kitchenPlacementItems,kitchenWallOffset};
 import {resolveBlankBindings,worldPoint} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
-import {blankEdgeCode,withDefaultWorktop} from './furniture-core.mjs';
+import {blankEdgeCode,withDefaultWorktop,withWorktopThickness} from './furniture-core.mjs';
 import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
@@ -269,8 +269,11 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   if(item.item_id===prefix+':rear-brace'){if(!spec.edging)item.blank_edge_code='1100';item.blank_edge_thickness_mm=1;}
   if(item.item_id===prefix+':plinth')item.blank_edge_code='1111';
   item.blank_edge_code=blankEdgeCode(item);
-  if(spec.kitchenWorktop&&generated.item_id===prefix+(spec.kitchenModel==='base-dishwasher'?':dishwasher-face':':bottom'))
+  if(spec.kitchenWorktop&&generated.item_id===prefix+(spec.kitchenModel==='base-dishwasher'?':dishwasher-face':':bottom')){
    item.countertopDepthMm=spec.kitchenWorktop.depth;
+   if(spec.kitchenWorktop.thickness!=null)
+    return withWorktopThickness(item,spec.kitchenWorktop.thickness,id=>adapter.material?.(id));
+  }
   return withDefaultWorktop(item);
  });
  const removed=current?.items.filter(i=>!retained.has(i.item_id))||[];

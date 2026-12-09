@@ -165,6 +165,8 @@ class KitchenParameters(KitchenCabinetOffsets):
     upperBackOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHeight: int | None = Field(default=None,ge=600,le=1200,exclude_if=lambda v:v is None)
+    plinthHeight: int | None = Field(default=None,ge=60,le=300,strict=True,exclude_if=lambda v:v is None)
+    worktopThickness: int | None = Field(default=None,ge=12,le=100,strict=True,exclude_if=lambda v:v is None)
     apron: int | None = Field(default=None,ge=350,le=1000,exclude_if=lambda v:v is None)
     upperHeight: int | None = Field(default=None,ge=200,le=2000,exclude_if=lambda v:v is None)
     upperLevelMode: Literal['ceiling','height'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -203,7 +205,7 @@ class FurnitureItem(StrictModel):
     body_height: int|float|None=Field(default=None,ge=1,le=3000)
     base_height: int|None=Field(default=None,ge=0,le=300)
     worktop_thickness: int|None=Field(default=None,ge=0,le=100)
-    legHeightMm: Literal[80,100,150]|None=None
+    legHeightMm: int | None = Field(default=None,ge=60,le=300,strict=True)
     rearServiceGapMm: float|None=Field(default=None,ge=-1200,le=1200,multiple_of=0.5,allow_inf_nan=False)
     plinthMaterialId: UUID|None=None
     countertopDepthMm: int|None=Field(default=None,ge=200,le=1200)

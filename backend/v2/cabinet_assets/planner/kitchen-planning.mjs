@@ -1,4 +1,5 @@
-import {KITCHEN_PARAMETERS,DEFAULT_MATERIALS,dimensionPatch,dimensionError,kitchenGroup,kitchenSettings,sourceOffsets,sourceHasBack} from './furniture-core.mjs';
+import {KITCHEN_PARAMETERS,DEFAULT_MATERIALS,dimensionPatch,dimensionError,kitchenGroup,kitchenSettings,sourceOffsets,sourceHasBack,sourceProduction,withWorktopThickness} from './furniture-core.mjs';
+import {plinthFeet} from './plinth-options.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs';
@@ -13,7 +14,7 @@ export const KITCHEN_MEZZANINE_DEFAULT=Object.freeze({height:400,projection:0});
 export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowerHeight:860,apron:600,upperHeight:720,upperTop:'ceiling',
  upperBack:'overlay',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
  frontMaterialId:KITCHEN_OAK_FRONT});
-export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging'];
+export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet'];
 const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 
 export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
@@ -40,7 +41,7 @@ export function startKitchenPlanning(adapter){
 export function kitchenManualOverrides(before,after){
  const fieldKeys={
   height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],handle:['handle'],
-  position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body'],edging:['edging']
+  position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body'],edging:['edging'],feet:['feet','plinthHeight']
  };
  const values=(fields,keys)=>keys[0]==='materials'?fields.materials?.[keys[1]]:keys.map(k=>fields[k]??null);
  const edited=KITCHEN_MANUAL_FIELDS.filter(key=>JSON.stringify(values(before,fieldKeys[key]))!==JSON.stringify(values(after,fieldKeys[key])));
@@ -54,6 +55,8 @@ export function normalizeKitchenPlanning(parameters){
     !['profile','surface','plinth'].every(k=>Number.isInteger(prefs[k]*2)&&prefs[k]>=0&&prefs[k]<=(k==='plinth'?300:200))||
     !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(prefs.frontMaterialId))
   throw Error('Проверьте размеры и материал фасадов в параметрах кухни.');
+ if(prefs.plinthHeight!=null&&!mm('plinthHeight',60,300)||prefs.worktopThickness!=null&&!mm('worktopThickness',12,100))
+  throw Error('Высота опор под цоколь — 60–300 мм. Толщина столешницы — 12–100 мм.');
  checkEdging(prefs.edging);
  if(prefs.upperTop==='trim'||prefs.upperTrim)prefs.upperTrim=topTrimSettings(prefs.upperTrim);
  if(prefs.upperLevelMode&&!['ceiling','height'].includes(prefs.upperLevelMode)||
@@ -84,11 +87,22 @@ export function normalizeKitchenPlanning(parameters){
 export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}={}){
  if(preferences?.lowerHeight==null)return fields;
  const result={...fields};
- const lower=fields.id.startsWith('base-'),upper=fields.id.startsWith('wall-');
+ const lower=fields.id.startsWith('base-'),upper=fields.id.startsWith('wall-'),tall=fields.id.startsWith('tall-');
  const inherited=key=>!fields.kitchenOverrides?.includes(key);
  if(preferences.edging&&inherited('edging'))result.edging={...preferences.edging};
+ const leg=plinthFeet.find(p=>p.article===fields.feet);
+ let floor=feet;
+ if((lower||tall)&&leg&&inherited('feet')&&preferences.plinthHeight!=null){
+  floor=preferences.plinthHeight;
+  const stock=leg.height===floor?leg:plinthFeet.find(p=>p.height===floor&&!p.white&&p.radius===leg.radius)
+   ??plinthFeet.find(p=>p.height===floor&&!p.white);
+  result.feet=stock?.article??leg.article;
+  result.plinthHeight=stock?undefined:floor;
+  if(tall&&inherited('height'))result.height+=feet-floor;
+ }
  if(lower){
-  if(inherited('height'))result.height=preferences.lowerHeight-worktop-feet;
+  if(preferences.worktopThickness!=null)result.worktopThickness=preferences.worktopThickness;
+  if(inherited('height'))result.height=preferences.lowerHeight-(result.worktopThickness??worktop)-floor;
   result.offsets={profile:preferences.profile,surface:preferences.surface,plinth:preferences.plinth};
   result.autoPlinth=true;
   if(inherited('handle')||inherited('back'))result.rearGap=null;
@@ -123,7 +137,7 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
 }
 
 // Native library fragments retain their exact source and its supported dimensions.
-export function projectStockKitchen(item,prefs,room){
+export function projectStockKitchen(item,prefs,room,lookup){
  if(prefs?.lowerHeight==null)return item;
  const lower=kitchenSettings(item),upper=item.module_type==='wall_cabinet';
  let next={...item,body_variant_id:DEFAULT_MATERIALS.body_variant_id,front_variant_id:item.front_variant_id?(prefs.frontMaterialId??KITCHEN_OAK_FRONT):null};
@@ -135,8 +149,12 @@ export function projectStockKitchen(item,prefs,room){
  }
  if(lower){
   next=sourceOffsets(next,prefs);
-  const fit=dimensionPatch(next,{height:prefs.lowerHeight-kitchenSettings(next).countertopThicknessMm},room);
-  if(!dimensionError(fit,null))next=fit;
+  if(prefs.worktopThickness!=null)next=withWorktopThickness(next,prefs.worktopThickness,lookup);
+  const height=prefs.lowerHeight-kitchenSettings(next).countertopThicknessMm;
+  const legHeightMm=sourceProduction(next)?.dishwasher?lower.legHeightMm:prefs.plinthHeight??lower.legHeightMm;
+  const fit=dimensionPatch(next,{height,legHeightMm},room),problem=dimensionError(fit,null);
+  if(!problem)next=fit;
+  else if(prefs.plinthHeight!=null||prefs.worktopThickness!=null)throw Error(next.name+' · '+problem);
  }else if(upper){
   const level=prefs.lowerHeight+prefs.apron;
   const height=prefs.upperLevelMode?kitchenUpperDimensions(prefs,room,level).height:prefs.upperTop==='ceiling'?room.height-level:prefs.upperHeight;

@@ -917,8 +917,14 @@ async function syncControls(){
   if($('kitchen-controls'))$('kitchen-controls').hidden=!kitchen;
   if($('base-height')){$('base-height').disabled=it.base==='wall'||Boolean(it.bazis_id);$('base-height').parentElement.hidden=Boolean(kitchen);}
   if(kitchen){
+    const legs=$('leg-height');
+    legs.querySelector('[data-project-leg-height]')?.remove();
+    if(!Array.from(legs.options).some(option=>Number(option.value)===kitchen.legHeightMm)){
+      const custom=new Option(kitchen.legHeightMm+' мм',kitchen.legHeightMm);
+      custom.dataset.projectLegHeight='';legs.add(custom);
+    }
     for(const [id,key]of [['leg-height','legHeightMm'],['rear-service-gap','rearServiceGapMm'],['countertop-depth','countertopDepthMm'],['countertop-thickness','countertopThicknessMm']])if($(id))$(id).value=String(kitchen[key]);
-    const legs=$('leg-height');legs.disabled=Boolean(t?.production?.dishwasher);
+    legs.disabled=Boolean(t?.production?.dishwasher);
     legs.title=legs.disabled?'Фасад посудомойки рассчитан на установку на отметке 100 мм.':'';
     const run=globalThis.MF_FURNITURE_CORE.kitchenRuns(state.items,state.room).find(r=>r.members.includes(it.item_id));
     if($('kitchen-summary'))$('kitchen-summary').textContent=!kitchen.countertopEnabled?'Столешница над этим модулем отключена.':'Столешница ряда: '+(run?.countertopActualLengthMm||it.width)+' × '+kitchen.countertopDepthMm+' × '+kitchen.countertopThicknessMm+' мм · заготовка 4100 мм. Сзади '+kitchen.rearServiceGapMm+' мм · '+(globalThis.MF_FURNITURE_CORE.golaCountertop(it)?'от фасада до края столешницы 0,5 мм.':'спереди '+kitchen.frontOverhangMm+' мм.')+(!globalThis.MF_FURNITURE_CORE.golaCountertop(it)&&kitchen.frontOverhangMm<20?' Увеличьте глубину столешницы для переднего свеса.':'')+(run?.countertopActualLengthMm>4100?' Ряд длиннее заготовки: потребуется стык.':'');
@@ -1004,10 +1010,17 @@ async function searchMaterial(input,results,kind){
   results.replaceChildren();
   if(q.length<2)return;
   const family=kind==='countertop'?'countertop':'sheet';
-  const d=await api('/catalogue/materials?q='+encodeURIComponent(q)+'&limit=16&family='+family);
+  const thickness=kind==='countertop'?state.kitchenParameters?.worktopThickness:null;
+  const d=await api('/catalogue/materials?q='+encodeURIComponent(q)+'&limit=16&family='+family+
+    (thickness?'&thickness='+thickness:''));
   if(input.dataset.materialRequest!==requestId||input.value.trim()!==q)return;
-  if(!d.items.length){const empty=document.createElement('p');empty.textContent='Материал не найден. Уточните артикул или название.';results.append(empty);}
-  for(const m of d.items){
+  const matches=thickness?d.items.filter(m=>Number(m.thickness)===thickness):d.items;
+  if(!matches.length){
+    const empty=document.createElement('p');empty.textContent=thickness?'Столешница толщиной '+thickness+' мм по этому запросу не найдена.':
+      'Материал не найден. Уточните артикул или название.';
+    results.append(empty);
+  }
+  for(const m of matches){
     const b=document.createElement('button');
     b.type='button';
     b.className='material-result';b.setAttribute('aria-label',label(m));
@@ -1022,6 +1035,10 @@ async function searchMaterial(input,results,kind){
       const it=selected();
       if(!it)return;
       if(kind==='front'&&(templateFor(it)?.production?.vitrine||templateFor(it)?.production?.open_tall))return;
+      if(kind==='countertop'&&state.kitchenParameters?.worktopThickness&&
+        Number(m.thickness)!==state.kitchenParameters.worktopThickness){
+        status('Выберите столешницу толщиной '+state.kitchenParameters.worktopThickness+' мм.');return;
+      }
       if(['body','front','plinth'].includes(kind)&&templateFor(it)?.production&&Number(m.thickness)!==18){status('Для корпуса, фасадов и цоколя выберите материал толщиной 18 мм.');return;}
       if(['drawer','drawerback'].includes(kind)&&Number(m.thickness)!==(kind==='drawer'?16:3)){status('Выберите материал толщиной '+(kind==='drawer'?16:3)+' мм.');return;}
       materials.set(String(m.variant_id),m);
@@ -1511,9 +1528,14 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     })
   };
   for(const [index,it] of bazisItems.entries()){
+    const entry=payload.items[index],c=entry.construction;
+    if(c?.kitchen&&c.base_height!==c.native_base_height_mm){
+      const note='Опоры в проекте '+c.base_height+' мм. В исходном фрагменте '+c.native_base_height_mm+
+        ' мм. В БАЗИСе подберите опоры и выставьте корпус на проектную отметку.';
+      entry.technical_note=[entry.technical_note,note].filter(Boolean).join(' ');
+    }
     if(!it.kitchenFilling&&!it.kitchenBackMount)continue;
     const message=globalThis.MF_KITCHEN_FILLINGS.adjustmentNote(it);if(!message)continue;
-    const entry=payload.items[index],c=entry.construction;
     if(it.kitchenFilling)c.kitchen_filling=structuredClone(it.kitchenFilling);
     const mount=it.kitchenFilling?.backMount??it.kitchenBackMount;
     if(mount)c.back={type:mount.kind,thickness:3,...mount};

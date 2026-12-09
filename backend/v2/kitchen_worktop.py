@@ -34,9 +34,10 @@ def with_default_worktops(scene):
             thickness = item.get('countertopThicknessMm')
             if thickness is None and item.get('module_type') == 'base_cabinet':
                 thickness = item.get('worktop_thickness')
-            item = {**item, 'countertopMaterialId': WORKTOP_ID, 'countertopThicknessMm': thickness or 38}
-            if item['module_type'] == 'base_cabinet':
-                item['worktop_thickness'] = item['countertopThicknessMm']
+            if thickness in (None,38):
+                item = {**item, 'countertopMaterialId': WORKTOP_ID, 'countertopThicknessMm': 38}
+                if item['module_type'] == 'base_cabinet':
+                    item['worktop_thickness'] = 38
         items.append(item)
         if str(item.get('countertopMaterialId')) == WORKTOP_ID:
             uses_default = True

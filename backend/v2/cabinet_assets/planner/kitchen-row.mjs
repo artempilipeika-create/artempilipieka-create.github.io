@@ -14,6 +14,7 @@ import {kitchenOpeningReport} from './project-checks.mjs';
 import {rowWalls} from './wardrobe-row.mjs';
 import {addRowTrim,isKitchenPenal} from './kitchen-trims.mjs';
 import {kitchenRowCandidates} from './kitchen-row-adjustment.mjs';
+import {plinthClearanceMm,plinthFeet,plinthFoot} from './plinth-options.mjs';
 import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_MEZZANINE_DEFAULT,KITCHEN_OAK_FRONT,KITCHEN_OAK_TEXTURE,kitchenFinishName,fetchKitchenFinishes,startKitchenPlanning,kitchenUpperDimensions} from './kitchen-planning.mjs';
 import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs';
 import {projectBackMount} from './panel-machining.mjs';
@@ -67,6 +68,25 @@ export class KitchenRowUI{
   project.append(node('p','Помещение '+width+' × '+depth+' мм · потолок '+height+' мм'));
   const dimensions=fieldset(general,'Высоты от чистового пола');
   const lowerHeight=mm(dimensions,'Высота до верха столешницы, мм',initial.lowerHeight,600,1200);
+  const base=a.items.find(it=>kitchenGroup(it)==='lower'||it.countertopDepthMm!=null&&it.assistant_carcass?.spec.kitchenModel?.startsWith('base-'));
+  const floor=base?.assistant_carcass?plinthFoot(base.assistant_carcass.spec)?.height:base?.legHeightMm??base?.base_height;
+  let planPlinth=initial.plinthHeight!=null||!base,planWorktop=initial.worktopThickness!=null||!base;
+  const plinth=mm(dimensions,'Высота цоколя с опорами, мм',initial.plinthHeight??floor??100,60,300);
+  const worktopThickness=mm(dimensions,'Толщина столешницы, мм',initial.worktopThickness??base?.countertopThicknessMm??base?.worktop_thickness??38,12,100);
+  const lowerSection=node('output');lowerSection.className='kitchen-base-dimensions';
+  lowerSection.setAttribute('aria-live','polite');
+  const presetsFor=(control,label,sizes,change)=>{
+   const buttons=node('div');buttons.className='ai-presets';
+   for(const size of sizes){
+    const button=node('button',size+' мм');button.type='button';button.setAttribute('aria-label',label+' '+size+' мм');
+    button.onclick=()=>{control.value=size;change();drawDimensions();};buttons.append(button);
+   }
+   control.parentElement.after(buttons);
+   control.addEventListener('input',change);
+  };
+  presetsFor(plinth,'Цоколь',[100,150],()=>{planPlinth=true;});
+  presetsFor(worktopThickness,'Столешница',[20,36,38],()=>{planWorktop=true;});
+  dimensions.append(lowerSection);
   const apron=mm(dimensions,'Фартук от столешницы до верхних шкафов, мм',initial.apron,350,1000);
   const presets=node('div');presets.className='ai-presets';
   for(const size of [550,600]){
@@ -103,6 +123,7 @@ export class KitchenRowUI{
   const trimFields=[trimHeight,trimWidth,trimProjection];
   const topTrimValues=()=>({height:trimHeight.valueAsNumber,width:trimWidth.valueAsNumber,projection:trimProjection.valueAsNumber});
   const heightSettings=()=>({lowerHeight:lowerHeight.valueAsNumber,apron:apron.valueAsNumber,upperTop:upperTop.value,
+   plinthHeight:planPlinth?plinth.valueAsNumber:null,worktopThickness:planWorktop?worktopThickness.valueAsNumber:null,
    upperLevelMode:upperLevelMode.value,upperLine:upperLevelMode.value==='height'?upperLine.valueAsNumber:null,
    upperTrim:upperTop.value==='trim'?topTrimValues():initial.upperTrim,
    upperMezzanine:mezzOn.checked?{height:mezzHeight.valueAsNumber,projection:mezzPosition.value==='project'?mezzProjection.valueAsNumber:0}:null});
@@ -121,17 +142,28 @@ export class KitchenRowUI{
    trimControls.hidden=!trimOn;
    trimFields.forEach(input=>input.disabled=!trimOn);
    const worktop=lowerHeight.valueAsNumber,gap=apron.valueAsNumber,e=worktop+gap;
+   const foot=plinth.valueAsNumber,topThickness=worktopThickness.valueAsNumber;
+   const validBase=plinth.validity.valid&&worktopThickness.validity.valid&&lowerHeight.validity.valid;
+   const body=worktop-foot-topThickness;
+   const support=plinthFeet.some(model=>model.height===foot);
+   lowerSection.textContent=validBase?
+    ('Корпус '+body+' мм · опоры '+foot+' мм · планка цоколя '+(foot-plinthClearanceMm)+' мм.'+
+     (support?'':' Для этой высоты подберите опоры перед производством.')):'';
    let layout;
    try{layout=kitchenUpperDimensions(heightSettings(),a.room);}
    catch(error){upperHeight.value='';section.replaceChildren();section.setAttribute('aria-label',error.message);return;}
    const lower=ground-worktop*scale,upper=ground-e*scale,top=upper-layout.height*scale;
+   const lowerBodyTop=lower+Math.max(2,topThickness*scale),plinthTop=ground-foot*scale;
    const mezzTop=top-layout.mezzanine*scale,trimTop=ground-layout.top*scale;
    const mark=(y,text)=>`<path d="M296 ${y}h37" stroke="#718a79"/><circle cx="296" cy="${y}" r="2.6" fill="#466752"/><text x="346" y="${y+5}">${text}</text>`;
-   section.setAttribute('aria-label','Столешница '+worktop+' мм. Фартук '+gap+' мм. Низ верхних шкафов '+e+' мм. Потолок '+height+' мм.');
+   section.setAttribute('aria-label','Верх столешницы '+worktop+' мм. Толщина столешницы '+topThickness+
+    ' мм. Высота цоколя '+foot+' мм. Фартук '+gap+' мм. Низ верхних шкафов '+e+' мм. Потолок '+height+' мм.');
    section.innerHTML=`<path d="M42 ${ceiling}H296M42 ${ground}H296" fill="none" stroke="#456552" stroke-width="2"/>
     <path d="M70 ${ceiling}V${ground}" stroke="#c3cdbf" stroke-width="2"/>
-    <rect x="70" y="${lower+5}" width="198" height="${Math.max(0,ground-lower-11)}" fill="#ddc8a9" stroke="#826c50"/>
-    <path d="M166 ${lower+5}V${ground-6}" stroke="#927c61"/><rect x="66" y="${lower}" width="207" height="5" rx="1" fill="#376149"/>
+    ${validBase?'<rect x="76" y="'+plinthTop+'" width="186" height="'+Math.max(0,ground-plinthTop)+'" fill="#a69984"/>'+
+    '<rect x="70" y="'+lowerBodyTop+'" width="198" height="'+Math.max(0,plinthTop-lowerBodyTop)+'" fill="#ddc8a9" stroke="#826c50"/>'+
+    '<path d="M166 '+lowerBodyTop+'V'+plinthTop+'" stroke="#927c61"/><rect x="66" y="'+lower+'" width="207" height="'+
+     (lowerBodyTop-lower)+'" rx="1" fill="#376149"/>':''}
     <rect x="70" y="${top}" width="183" height="${Math.max(0,upper-top)}" fill="#d2bd9b" stroke="#826c50"/>
     <path d="M161 ${top}V${upper}" stroke="#927c61"/>
     ${layout.mezzanine?`<rect x="70" y="${mezzTop}" width="183" height="${top-mezzTop}" fill="#e1cfb1" stroke="#826c50"/>`:''}

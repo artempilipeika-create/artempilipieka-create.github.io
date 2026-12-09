@@ -1,5 +1,5 @@
 import {findAssistantCabinetPosition,prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs';
-import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
+import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenFootHeight,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
@@ -157,10 +157,10 @@ export function applyKitchenParameters(adapter,parameters,existing){
   if(source.assistant_carcass)continue;
   const k=kitchenSettings(source);
   if(!k){
-   if(planned&&['lower','upper','tall'].includes(kitchenGroup(source)))updated.set(source.item_id,projectStockKitchen(source,p,adapter.room));
+   if(planned&&['lower','upper','tall'].includes(kitchenGroup(source)))updated.set(source.item_id,projectStockKitchen(source,p,adapter.room,id=>adapter.material(id)));
    continue;
   }
-  const next=planned?projectStockKitchen(source,p,adapter.room):sourceOffsets(source,p);
+  const next=planned?projectStockKitchen(source,p,adapter.room,id=>adapter.material(id)):sourceOffsets(source,p);
   if(p.back!=='module'&&(next.kitchenFilling||sourceHasBack(next))){
    const b=projectBackMount(p.back,p.backOffset);
    if(next.kitchenFilling){
@@ -293,7 +293,7 @@ function applyKitchenFinishes(items,id,materials){
 }
 
 export function plannedCabinetFields(adapter,fields,prefs,carrier){
- return projectKitchenFields(fields,prefs,adapter.room,{feet:kitchenFoot(fields.feet).height,
+ return projectKitchenFields(fields,prefs,adapter.room,{feet:kitchenFootHeight(fields),
   worktop:carrier?.countertopThicknessMm??38});
 }
 
@@ -319,7 +319,7 @@ export function standardFields(adapter,id){
  const datum=(members.find(x=>x.id===active)??members.at(-1))?.height??820;
  if(isBase(id)){
   const parameters=adapter.state.kitchenParameters??KITCHEN_PARAMETERS;
-  f.height=datum-kitchenFoot(f.feet).height;f.handle='118124';
+  f.height=datum-kitchenFootHeight(f);f.handle='118124';
   f.autoPlinth=true;f.offsets={profile:parameters.profile,surface:parameters.surface,plinth:parameters.plinth};
   if(!['module','overlay'].includes(parameters.back))f.backMount=projectBackMount(parameters.back,parameters.backOffset);
  }
@@ -339,7 +339,7 @@ export function standardFields(adapter,id){
  return plannedCabinetFields(adapter,f,prefs?.lowerHeight==null?prefs:normalizeKitchenPlanning(prefs));
 }
 export function kitchenCargoPlacement(adapter,fields,current=null,rowPosition=null){
- const {items,room}=adapter,floor=kitchenFoot(fields.feet).height;
+ const {items,room}=adapter,floor=kitchenFootHeight(fields);
  const kit=tallCargo[fields.workshop.cargo],minimum=kit.openMin+36,maximum=Math.min(3000,room.height-floor);
  // Reserve the usual vertical footprint during click placement; the same
  // horizontal position is used when the height is then fitted to the row.
@@ -464,9 +464,9 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  const cargo=input.id==='tall-cargo'?kitchenCargoPlacement(draft,input,current,rowPosition):null;
  if(cargo&&!owned)rowPosition=cargo.position;
  const activeFields=cargo?.fields??(input.id==='tall-appliance'&&input.workshop.alignment?
-  alignedPenalFields(input,draft.items,kitchenFoot(input.feet).height,owned):input);
+  alignedPenalFields(input,draft.items,kitchenFootHeight(input),owned):input);
  const active=apply(kitchenSpec(activeFields),owned,current?.metadata.name,fixture,owned&&replaceSource?undefined:rowPosition),activeItem=selected;
- const datum=isBase(fields.id)?fields.height+kitchenFoot(fields.feet).height:null;
+ const datum=isBase(fields.id)?fields.height+kitchenFootHeight(fields):null;
  const targets=new Set(heightIds.filter(id=>id!==active));
  const kitchenGroups=new Map(draft.items.filter(p=>p.assistant_carcass?.spec.kitchenModel).map(p=>[p.assistant_carcass.group_id,p.assistant_carcass]));
  for(const [id,meta] of kitchenGroups){
@@ -486,7 +486,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
   }
   const resize=targets.delete(id);
   if(resize||rebuiltShelves){
-   if(resize)spec.height=datum-kitchenFoot(spec.feet.article).height;
+   if(resize)spec.height=datum-(spec.feet.heightMm??kitchenFoot(spec.feet.article).height);
    apply(spec,id,meta.name);
   }else{
    const metadata={...meta,spec};
@@ -538,7 +538,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    return JSON.stringify(snapshot(adapter.items))!==JSON.stringify(snapshot(draft.items));
   });
   if(!changed)continue;
-  const linkedFields=kitchenFields('tall-appliance',meta.spec),next=alignedPenalFields(linkedFields,draft.items,kitchenFoot(linkedFields.feet).height,id);
+  const linkedFields=kitchenFields('tall-appliance',meta.spec),next=alignedPenalFields(linkedFields,draft.items,kitchenFootHeight(linkedFields),id);
   apply(kitchenSpec(next),id,meta.name);
  }
  // Update the linked column when a neighbouring kitchen cabinet changes.

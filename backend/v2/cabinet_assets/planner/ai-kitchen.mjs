@@ -29,6 +29,7 @@ export const kitchenModels=Object.freeze([
 ]);
 export const visibleKitchenModels=()=>kitchenModels.filter(m=>m.id!=='base-basket');
 export const kitchenFoot=article=>kitchenFeet.find(p=>p.article===article);
+export const kitchenFootHeight=fields=>fields.plinthHeight??kitchenFoot(fields.feet).height;
 export const shelfDefault=id=>isVitrine(id)?'4/48846':isBase(id)?'board/confirmat':'board/95388';
 export const kitchenShelfFixings=Object.freeze({
  '95388':'Полкодержатели',confirmat:'Конфирмат',cam_dowel:'Эксцентрик со шкантом'
@@ -56,7 +57,8 @@ export function fitKitchenDatums(spec,depth,offsets,rearGap,allowShallow=false){
  const target=spec.front?.topProfile?offsets?.profile:appliedKitchenPull(doorHardware[pull])?offsets?.surface:null;
  const gap=rearGap??(target!=null?depth-spec.depth-projection-target:(spec.kitchenWorktop?.rearGap??50));
  if(!Number.isInteger(gap*2)||gap<0||gap>300)throw Error('Для выбранной глубины столешницы и отступа фасада задний отступ корпуса должен быть от 0 до 300 мм.');
- spec.kitchenWorktop={depth,rearGap:gap,fixedRear:true,...(offsets?{offsets:{profile:offsets.profile,surface:offsets.surface,plinth:offsets.plinth}}:{})};
+ spec.kitchenWorktop={depth,rearGap:gap,fixedRear:true,
+  ...(spec.kitchenWorktop?.thickness!=null?{thickness:spec.kitchenWorktop.thickness}:{}),...(offsets?{offsets:{profile:offsets.profile,surface:offsets.surface,plinth:offsets.plinth}}:{})};
  if(offsets&&kitchenFoot(spec.feet?.article)?.plinth){
   const usable=spec.depth-backTrim(spec.backMount);
   const maxSetback=usable-90-30-spec.thickness+projection;
@@ -90,6 +92,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
     drawerSystems:s?.drawerBanks?.[0]?.faces.map(face=>face.system??null)??[]}:{}),shelves,shelfFixing,...(id==='base-basket'?{basketArticle:s?.kitchenBasket?.article??'114062',basketCount:s?.kitchenBasket?.count??1}:{}),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:id==='base-corner'?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.article??'71B950A'):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
    backMount:s?.backMount?{...s.backMount}:null,feet:s?.feet?.article??'86502',handle:s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
+   plinthHeight:s?.feet?.heightMm,worktopThickness:s?.kitchenWorktop?.thickness,
    kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition??null,edging:s?.edging,
    upperTop:s?.kitchenUpperTop??'open',topFiller:s?.surround?.cap?.height??0,wallFlush:s?.kitchenWallFlush??false,
    ...(id.startsWith('wall-')&&s?.surround?.upper?{mezzanine:{height:s.surround.upper.height,projection:s.surround.upper.projection??0}}:{}),
@@ -125,7 +128,7 @@ export function kitchenSpec(f){
  if(base){
   const depth=f.worktopDepth??600;
   if(!Number.isInteger(depth)||depth<200||depth>1200)throw Error('Глубина столешницы должна быть от 200 до 1200 мм.');
-
+  if(f.worktopThickness!=null)s.kitchenWorktop={thickness:f.worktopThickness};
  }
  if(s.back&&f.backMount)s.backMount={...f.backMount};
  if(f.edging)s.edging={...f.edging};
@@ -155,7 +158,8 @@ export function kitchenSpec(f){
    const foot=kitchenFoot(f.feet);if(!foot)throw Error('Выберите опору из присланных моделей.');
    const clearDepth=f.depth-backTrim(f.backMount);
    const rear=foot.plinth?Math.max(30,Math.min(50,clearDepth-75-60)):10;
-   s.bottomFit='overlay';s.feet={layout:'width',article:f.feet,front:foot.plinth?Math.min(75,clearDepth-rear-60):10,rear};
+   s.bottomFit='overlay';s.feet={layout:'width',article:f.feet,front:foot.plinth?Math.min(75,clearDepth-rear-60):10,rear,
+    ...(f.plinthHeight!=null?{heightMm:f.plinthHeight}:{})};
  }
  if(basket){
    s.kitchenBasket={article:basket.article,count:f.basketCount};
