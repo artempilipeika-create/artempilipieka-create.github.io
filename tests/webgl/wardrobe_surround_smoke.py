@@ -531,7 +531,7 @@ def z1_scenario(page, projects, seed):
     finish(page,form,update=True)
     Scene.model_validate(projects.projects[project_id]['scene'])
     payload=exported()
-    assert payload['minimum_importer']=='9.9.50'
+    assert payload['minimum_importer']=='9.9.65'
     rows=payload['items']
     lights=[r for r in rows if r.get('wardrobe_lira')]
     assert len(lights)==3 and {r['face'] for r in lights}=={0,1}
