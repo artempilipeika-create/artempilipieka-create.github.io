@@ -65,9 +65,21 @@ def check(live=False):
             expect(page.get_by_text('Уют мебель',exact=True)).to_be_visible()
             expect(page.get_by_text('1 ч 3 мин',exact=True)).to_be_visible()
             expect(page.get_by_text('Гости сейчас',exact=True)).to_be_visible()
-            page.get_by_label('Период').select_option('1')
+            def reported(params):
+                def matches(response):
+                    query = parse_qs(urlparse(response.url).query)
+                    return '/api/v2/admin/activity?' in response.url and all(
+                        query.get(key) == [value] for key, value in params.items()
+                    )
+                return matches
+
+            with page.expect_response(reported({'days':'1'})):
+                page.get_by_label('Период').select_option('1')
+            expect(page.locator('#content')).to_have_attribute('aria-busy','false')
             page.get_by_label('Имя, почта или компания').fill('Уют')
-            page.get_by_role('button',name='Обновить',exact=True).click()
+            with page.expect_response(reported({'days':'1','q':'Уют'})):
+                page.get_by_role('button',name='Обновить',exact=True).click()
+            expect(page.locator('#content')).to_have_attribute('aria-busy','false')
             expect(page.get_by_text('Уют мебель',exact=True)).to_be_visible()
             page.get_by_role('button',name='Действия',exact=True).click()
             expect(page.get_by_text('Кухня Сосна',exact=True)).to_be_visible()
