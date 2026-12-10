@@ -132,7 +132,7 @@
 .wardrobe-live>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px}
 .wardrobe-live h3{margin:0;font-size:15px}
 #planner-assistant-dialog .wardrobe-live select{max-width:60%;margin:0;padding:3px 6px}
-.wardrobe-live canvas{display:block;width:100%;height:clamp(180px,27vh,290px);transform:scaleY(-1)}
+.wardrobe-live canvas{display:block;width:100%;height:clamp(180px,27vh,290px)}
 .wardrobe-live:has(select:not([hidden])) canvas{cursor:pointer}
 .assistant-visuals>.assistant-drawing{position:static}
 @media(min-width:641px){.assistant-visuals{position:sticky;top:0}.assistant-visuals:has(.wardrobe-live:not([hidden])) .assistant-drawing{min-height:215px;grid-template-rows:auto minmax(120px,18vh) auto auto}}

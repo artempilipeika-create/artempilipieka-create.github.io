@@ -85,7 +85,7 @@ export class AssistantUI{
   const status=await this.app.bridge.request('/3d-assistant/status').catch(()=>({available:false,remaining:0}));if(this.disposed)return;
   this.available=status.available;this.remainingCount=status.remaining;
   this.photoRemaining=status.photo_remaining??0;this.photoUnlimited=status.photo_unlimited===true;
-  this.style=el('link');this.style.rel='stylesheet';this.style.href='/account/planner/assistant.css';document.head.append(this.style);
+  this.style=el('link');this.style.rel='stylesheet';this.style.href='/account/planner/assistant.css?v=20261210-preview-upright';document.head.append(this.style);
   this.furniture=furniturePicker(this);
   this.photo=photoDraftDialog(this);
   this.button=button('Собрать мебель',this.furniture.show);this.button.id='planner-assistant';this.button.className='secondary';

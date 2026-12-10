@@ -21,7 +21,7 @@
 .ai-hinge-grid figure{margin:2px}.ai-hinge-grid img{height:64px;width:100%;object-fit:contain}.ai-hinge-grid figcaption{font-size:11px}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) aside>button{margin-top:8px}:is(#ai-kitchen-dialog,#kitchen-filling-dialog) footer{border-top:1px solid #d4ded7}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) footer p{margin:0;font-size:13px}:is(#ai-kitchen-dialog,#kitchen-filling-dialog) footer button{flex-shrink:0}
-:is(#ai-kitchen-dialog,#kitchen-filling-dialog) .wardrobe-live canvas{width:100%;height:clamp(200px,33vh,330px);display:block;transform:scaleY(-1)}
+:is(#ai-kitchen-dialog,#kitchen-filling-dialog) .wardrobe-live canvas{width:100%;height:clamp(200px,33vh,330px);display:block}
 @media(max-width:650px){.ai-kitchen-body{grid-template-columns:1fr;gap:12px}:is(#ai-kitchen-dialog,#kitchen-filling-dialog) header,:is(#ai-kitchen-dialog,#kitchen-filling-dialog) footer,.ai-kitchen-body{padding:10px 14px}:is(#ai-kitchen-dialog,#kitchen-filling-dialog) .wardrobe-live canvas{height:165px}}
 
 .ai-fitted{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px;margin-top:12px}

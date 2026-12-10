@@ -62,6 +62,33 @@ def pick_color(page):
     dom_click(page.locator('#'+kind+'-results .material-result').first)
 
 
+def check_loft_opening(page, form):
+    canvas=form.locator('.wardrobe-live canvas')
+    expect(canvas).to_be_visible()
+    # The framebuffer is already copied upright. A CSS flip mirrors the actual window
+    # even when the 3D transform and the pixels read directly from the canvas are right.
+    expect(canvas).to_have_css('transform','none')
+
+    def edges():
+        return page.evaluate("""() => {
+            const preview=MF_PLANNER.aiKitchen.preview;
+            const door=preview.adapter.items.find(i=>i.item_id==='questionnaire-preview:door-left');
+            const group=preview.entries.get(door.item_id).group;
+            const point=preview.camera.position.clone();
+            const y=height=>group.localToWorld(point.set(0,height*.001,door.depth*.0005)).y;
+            return [y(door.height),y(0)];
+        }""")
+
+    form.get_by_role('button',name='Опустить фасад',exact=True).click()
+    page.wait_for_function('() => Math.abs(MF_PLANNER.aiKitchen.preview.entries.get("questionnaire-preview:door-left").group.rotation.x)<.001')
+    closed_top,closed_bottom=edges()
+    form.get_by_role('button',name='Поднять фасад',exact=True).click()
+    page.wait_for_function('() => MF_PLANNER.aiKitchen.preview.entries.get("questionnaire-preview:door-left").group.rotation.x< -1.5707')
+    lifted_top,lifted_bottom=edges()
+    assert abs(lifted_top-closed_top)<.00001
+    assert abs(lifted_bottom-lifted_top)<.00001 and lifted_bottom>closed_bottom
+
+
 def check_one_card(page, attr, code):
     reset(page)
     if code=='wall-loft':
@@ -75,6 +102,9 @@ def check_one_card(page, attr, code):
     ai=page.locator('#ai-kitchen-dialog')
     save=ai.locator('footer .primary')
     if ai.is_visible():
+        if code=='wall-loft':
+            check_loft_opening(page,ai)
+            ai.get_by_label('Газлифт',exact=True).select_option('115818')
         dom_click(save)
         assert not ai.is_visible(), ai.locator('footer [role=status]').inner_text()
     before=furniture(page)
@@ -84,6 +114,7 @@ def check_one_card(page, attr, code):
             loft=next(i for i in before['items'] if (i.get('assistant_carcass') or {}).get('spec',{}).get('kitchenModel')=='wall-loft')
             host=next(i for i in before['items'] if i['item_id'].endswith(':top') and i['assistant_carcass']['spec']['kitchenModel']=='wall-swing')
             assert loft['assistant_carcass']['position']['elevation_mm']==host['elevation_mm']+host['height']
+            assert loft['assistant_carcass']['spec']['kitchenLiftArticle']=='115818'
         page.evaluate('() => MF_PLANNER.aiKitchen.edit("hardware")')
         expect(ai).to_be_visible(timeout=5000)
         manual=ai.get_by_role('button',name='Ручной режим',exact=True)

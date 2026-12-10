@@ -770,7 +770,12 @@ export class AIKitchenUI{
   if(current)current.textContent=f.handle==='none'?'Фасад без ручки':(f.handle==='118124'?'На корпусе · ':'На фасаде · ')+kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle));
   for(const b of this.form.querySelectorAll(isVitrine(f.id)?'[data-foot],[data-rail-article]':'[data-foot],[data-rail-article],[data-hinge-article]'))b.setAttribute('aria-pressed',String(b.dataset.foot===f.feet||b.dataset.railArticle===f.handle||b.dataset.hingeArticle===f.hinge));
   const open=this.tab==='handles'?this.handlesOpen:this.showOpen;
-  this.view.textContent=f.id==='tall-cargo'?(open?'Задвинуть колонну':'Выдвинуть колонну'):open?'Закрыть двери':'Открыть двери';this.saveButton.disabled=true;
+  if(f.id==='wall-loft'){
+   const facade=f.swing==='pair'?'фасады':'фасад';
+   this.view.textContent=(open?'Опустить ':'Поднять ')+facade;
+  }else if(f.id==='tall-cargo')this.view.textContent=open?'Задвинуть колонну':'Выдвинуть колонну';
+  else this.view.textContent=open?'Закрыть двери':'Открыть двери';
+  this.saveButton.disabled=true;
   try{
    this.updateArmDrawing?.();
    const cargo=f.id==='tall-cargo'?kitchenCargoPlacement(this.app.adapter,f,this.current):null;
