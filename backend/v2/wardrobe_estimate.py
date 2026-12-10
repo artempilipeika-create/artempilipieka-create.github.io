@@ -422,12 +422,12 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                   reason=None if ok else 'Уточнить длину хлыста')
 
 
-def calculate(scene, markup=0, date=None, rates=None):
+def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdown=False):
     scene = with_default_worktops(scene)
     book, prices, drilling = rates or ratebook()
     items = scene.get('items') or []
     has_kitchen = any(kitchen.is_kitchen(it) for it in items) or bool(scene.get('wallPanels') or scene.get('plinths'))
-    lines = Lines(kitchen.Breakdown(items) if has_kitchen else None)
+    lines = Lines(kitchen.Breakdown(items) if has_kitchen or include_module_breakdown else None)
     geometry = None
     if has_kitchen:
         geometry=kitchen.project_geometry(scene)

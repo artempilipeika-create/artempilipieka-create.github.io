@@ -43,6 +43,11 @@ export function kitchenLayouts(length){
  const compact=arrange('Компактная с духовкой',length,[unit('base-sink','Мойка',500),dish(450),oven(),...(length>=1950?[null]:[])],600);
  return [working,tower,compact].filter(Boolean).filter(p=>p.right<=349);
 }
+export function quickKitchenLayouts(length){
+ if(!Number.isInteger(length)||length<1600||length>6000)return [];
+ const storage=arrange('Прямая кухня без техники',length,[null],1000);
+ return [...kitchenLayouts(length),storage].filter(Boolean);
+}
 export function applyKitchenLayout(adapter,wallRow,plan){
  if(plan.length>wallRow.remaining+.5)throw Error('Для этой расстановки недостаточно свободного места на стене.');
  const state={...adapter.state,items:structuredClone(adapter.items)};let selected=adapter.selected?.item_id;

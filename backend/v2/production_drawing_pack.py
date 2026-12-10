@@ -51,11 +51,11 @@ def drawing_materials(conn, scene, release):
 
 
 def render(name, scene, materials, stocks=None, *, version=None, order=None, native_report=None,
-           legacy_module_order=False):
+           legacy_module_order=False, module_numbers=None, include_native_drilling=False):
     fonts()
     stocks = {WORKTOP_ID: WORKTOP, **(stocks or {})}
     source = assembly_documents.prepare(scene, native_report, production=True,
-                                        legacy_module_order=legacy_module_order)
+                                        legacy_module_order=legacy_module_order, module_numbers=module_numbers)
     views, owners = build_views(source)
     if not any(v.solids or v.fixtures for v in views):
         raise ValueError('Сохраните геометрию модулей перед скачиванием чертежей.')
@@ -80,7 +80,9 @@ def render(name, scene, materials, stocks=None, *, version=None, order=None, nat
         production_drawing_2d.render(title, reference, source, views, owners, label),
         production_drawing_assembly.render(title, reference, views, assembly_label, finishes),
         assembly_documents.render(name, scene, materials, version=version, order=order,
-                                  prepared=source, machining=True, allow_empty=True),
+                                  prepared=source, machining=True, allow_empty=True,
+                                  native_report=native_report if include_native_drilling else None,
+                                  include_native_drilling=include_native_drilling),
     )
     out = BytesIO()
     with ZipFile(out, 'w', compression=ZIP_DEFLATED) as archive:

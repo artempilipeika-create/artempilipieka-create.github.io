@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Готовность к выпуску | Martin Forest</title>
+  <link rel="stylesheet" href="/account/app.css">
+  <script defer src="/production-reviews.js"></script>
+</head>
+<body>
+<header>
+  <a href="/staff" class="brand">Martin Forest</a>
+  <nav aria-label="Навигация"><a href="/staff">Рабочий кабинет</a></nav>
+</header>
+<main>
+  <h1>Готовность к выпуску</h1>
+  <p id="review-status" role="status"></p>
+  <label for="review-project">Назначенный проект</label>
+  <select id="review-project" hidden></select>
+  <label for="review-quote" id="review-quote-label" hidden>Версия КП</label>
+  <select id="review-quote" hidden></select>
+  <section id="review-content" aria-labelledby="review-checks" hidden>
+    <h2 id="review-checks">Открытые вопросы</h2>
+    <ul id="review-issues"></ul>
+    <p id="review-ready" class="notice" hidden>Контрольные вопросы закрыты. Комплект можно зафиксировать.</p>
+    <p><a id="review-native" hidden>Выгрузка для проверки в БАЗИС</a></p>
+    <p><a href="/account/planner/bazis-drawers-import.js?v=9.9.68" download="Martin_Forest_Import_v9_9_68.js">Скачать импортёр БАЗИС 9.9.68</a></p>
+    <h2>История выпусков</h2>
+    <ul id="review-history"></ul>
+  </section>
+</main>
+</body>
+</html>

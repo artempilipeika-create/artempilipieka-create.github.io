@@ -788,6 +788,7 @@ async function staffHome(){
  heading('Рабочий кабинет','Показываются только заказы, доступные по вашим текущим правам.');
  const tabs=node('div',undefined,'staff-tabs'),admin=currentUser.roles.includes('admin');
  tabs.append(button('Очередь заказов',staffQueue,true));
+ if(currentUser.roles.includes('production'))tabs.append(link('Проекты на проверку','/production-reviews','button secondary'));
  if(admin)tabs.append(button('Защита входа',async()=>showAdminMfa(),true));
  if(admin)tabs.append(button('Заказы из 3D',constructorOrderArchive,true),button('Заявки на распил',()=>constructorOrderArchive('commercial_cut'),true),button('Цены партнёров',partnerPrices,true),button('Пользователи',customerList,true),button('Активность',activityView,true),button('Сотрудники',staffList,true),button('Журнал действий',auditList,true),button('Каталог',catalogueView,true),button('Тарифы и профили',financialView,true));
  if(currentUser.capabilities.draft_create&&(admin||currentUser.roles.includes('manager'))){

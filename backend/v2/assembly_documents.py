@@ -85,7 +85,8 @@ def drawing_panels(item, geometry):
     return native['panels'] if native else geometry.get('legacyPanels', {}).get(item_id)
 
 
-def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=drawing_panels):
+def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=drawing_panels,
+                  module_numbers=None):
     modules = {}
     missing = defaultdict(list)
     tiers = {entry['id']: entry['tier'] for entry in geometry['moduleLayout']}
@@ -111,7 +112,12 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
                          'size': None, 'items': [], 'parts': geometry['extraPanels']}
     order = list(modules) if legacy_module_order else list(tiers) + ([None] if None in modules else [])
     unavailable = []
-    for number, group_id in enumerate(order, 1):
+    next_number = max(module_numbers.values(), default=0)+1 if module_numbers is not None else 1
+    for group_id in order:
+        number = module_numbers.get(group_id) if module_numbers is not None else None
+        if number is None:
+            number = next_number
+            next_number += 1
         module = modules[group_id]
         module['mark'] = f'M{number}'
         module['parts'] = [{**part, 'mark': f'{module["mark"]}-{index:02d}'}
@@ -120,7 +126,7 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
     return [modules[group_id] for group_id in order], unavailable
 
 
-def merge_native(modules, native_parts):
+def merge_native(modules, native_parts, *, match_positions=False):
     by_mark = {m['mark']: m for m in modules}
     assigned = set()
     extra = next((m for m in modules if not m['items']),None)
@@ -131,7 +137,10 @@ def merge_native(modules, native_parts):
             modules.append(module)
             by_mark[module['mark']]=module
         width,length,thickness = physical['size']
-        possible = [p for p in module['parts'] if id(p) not in assigned and physical.get('item') and physical['item']==p['id']]
+        possible = [part for part in module['parts']
+                    if id(part) not in assigned and part['mark']==physical['mark']] if match_positions else []
+        if not possible:
+            possible = [p for p in module['parts'] if id(p) not in assigned and physical.get('item') and physical['item']==p['id']]
         if not possible:
             pools = [module['parts']]
             if extra and extra is not module and not module['items']:
@@ -354,24 +363,27 @@ class DrawingSource:
     unavailable: list
 
 
-def prepare(scene, native_report=None, *, production=False, legacy_module_order=False):
+def prepare(scene, native_report=None, *, production=False, legacy_module_order=False,
+            module_numbers=None):
     scene = with_default_worktops(scene)
     if not scene.get('items'):
         raise ValueError('Добавьте мебель в проект.')
     geometry = project_geometry(scene, include_legacy=True, include_drawings=True, include_production_views=production)
     if geometry['issues']:
         raise ValueError(geometry['issues'][0])
-    modules, unavailable = build_modules(scene, geometry, legacy_module_order=legacy_module_order)
+    modules, unavailable = build_modules(scene, geometry, legacy_module_order=legacy_module_order,
+                                         module_numbers=module_numbers)
     native_parts = (native_report or {}).get('panels',[])
     if native_parts:
-        merge_native(modules,native_parts)
+        merge_native(modules,native_parts,match_positions=module_numbers is not None)
     if not any(module['parts'] for module in modules):
         raise ValueError('Детали для сборочного альбома ещё не подготовлены.')
     return DrawingSource(scene,geometry,modules,unavailable)
 
 
 def render(name, scene, materials, *, version=None, order=None, native_report=None, templates=False,
-           machining=False, prepared=None, allow_empty=False, legacy_module_order=False):
+           machining=False, prepared=None, allow_empty=False, legacy_module_order=False,
+           include_native_drilling=False):
     fonts()
     source = prepared or prepare(scene,native_report,legacy_module_order=legacy_module_order)
     modules, unavailable = source.modules,source.unavailable
@@ -400,6 +412,7 @@ def render(name, scene, materials, *, version=None, order=None, native_report=No
         for module in modules:
             for index in range(0, len(module['parts']), 13):
                 sheets.append(('assembly', module, module['parts'][index:index+13], index))
+    if not machining or include_native_drilling:
         for part in native_parts:
             for index in range(0,len(part['holes']),10):
                 sheets.append(('drill',None,(part,part['holes'][index:index+10]),index))

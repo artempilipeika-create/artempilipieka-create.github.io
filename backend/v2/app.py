@@ -15,6 +15,7 @@ from .storage import VolumeStore
 from . import assistant_api
 from . import commercial_cut_api, constructor_order_api
 from . import activity_api
+from . import project_sales, project_quotes, project_sales_release
 from .migrate import MIGRATIONS
 import hashlib
 
@@ -90,6 +91,15 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
                 body_limit = (512, 'ACTIVITY_BODY_LIMIT')
             elif request.url.path.startswith('/api/v2/orders/') and request.url.path.endswith('/attachments'):
                 body_limit = (14*1024*1024, 'ATTACHMENT_SIZE_LIMIT')
+            elif request.url.path.startswith('/api/v2/3d-proposals/'):
+                body_limit = (16*1024, 'PROPOSAL_BODY_LIMIT')
+        if request.method in {'POST', 'PUT', 'PATCH'} and request.url.path.startswith('/api/v2/3d-projects/'):
+            parts = request.url.path.split('/')
+            if len(parts) >= 6 and parts[5] == 'sales':
+                images = (request.method == 'POST' and parts[6:] == ['quotes'] or
+                          request.method == 'PUT' and parts[6:7] == ['variants'])
+                release = request.method == 'POST' and parts[6:] == ['releases']
+                body_limit = ((25 if images else 10 if release else 1)*1024*1024, 'SALES_BODY_LIMIT')
         if body_limit:
             maximum, code = body_limit
             size=0; chunks=[]
@@ -185,6 +195,9 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
     app.include_router(document_api.router(settings,policy))
     app.include_router(attachment_api.router(settings,policy))
     app.include_router(three_d_api.router(settings))
+    app.include_router(project_sales.router(settings))
+    app.include_router(project_quotes.router(settings))
+    app.include_router(project_sales_release.router(settings))
     app.include_router(constructor_order_api.router(settings))
     app.include_router(commercial_cut_api.router(settings))
     app.include_router(assistant_api.router(settings))
