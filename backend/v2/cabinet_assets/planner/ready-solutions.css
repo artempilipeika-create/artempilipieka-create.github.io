@@ -10,7 +10,7 @@
 }
 #ready-solutions h2 {margin:0;font:500 clamp(26px,4vw,35px)/1.15 Georgia,serif}
 #ready-solutions header button {flex:0 0 auto}
-#ready-solutions nav {display:flex;gap:8px;margin-bottom:16px}
+#ready-solutions nav {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 #ready-solutions nav button {min-width:100px;border-radius:7px}
 #ready-solutions nav [aria-pressed=true] {background:#1b493a;border-color:#1b493a;color:#fff}
 #ready-solutions [role=status] {margin:0 0 12px;color:#425b4e}
@@ -30,6 +30,12 @@
 #ready-solutions .ready-solution-card span {display:grid;gap:5px;padding:11px 14px 13px}
 #ready-solutions .ready-solution-card strong {font-size:15px;line-height:1.25}
 #ready-solutions .ready-solution-card small {font-size:12px;line-height:1.35;color:#4b6255}
+#ready-solutions-grid[data-category=executions] .ready-solution-card {grid-template-rows:1fr;min-height:84px}
+.special-execution-form {grid-column:1/-1}
+.special-execution-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px;margin:12px 0}
+.special-execution-fields label {display:grid;gap:4px}
+.special-execution-fields input,.special-execution-fields select {box-sizing:border-box;width:100%}
+.special-execution-actions {display:flex;flex-wrap:wrap;gap:10px}
 #room-setup:not([data-section=room]) #room-ready-solutions {display:none}
 .planner-client:not(.planner-client-edit) #planner-ready-solutions {display:none}
 @media (max-width:620px) {

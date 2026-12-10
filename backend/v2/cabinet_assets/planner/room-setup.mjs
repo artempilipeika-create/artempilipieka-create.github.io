@@ -4,6 +4,7 @@ import {placementError} from './furniture-core.mjs';
 import {ShaftEditor} from './shaft-editor.mjs';
 import {SocketEditor} from './socket-editor.mjs';
 import {EquipmentEditor,EQUIPMENT} from './room-equipment.mjs';
+import {RoomSurveyEditor,measurementError} from './room-survey.mjs';
 const el=(tag,text,id)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(id)e.id=id;return e;};
 const btn=(text,id,fn)=>{const b=el('button',text,id);b.type='button';b.onclick=fn;return b;};
 const svg=(tag,attrs={},text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;};
@@ -22,6 +23,7 @@ export class RoomSetup{
     }
     this.dimensions.append(grid);this.body.append(this.dimensions);
     this.equipment=new EquipmentEditor(this);this.sockets=new SocketEditor(this);this.shafts=new ShaftEditor(this);
+    this.surveyEditor=new RoomSurveyEditor(this);
     this.previewRoot=el('aside',undefined,'room-measure-preview');this.body.append(this.previewRoot);
     this.alert=el('p',undefined,'room-setup-error');this.alert.setAttribute('role','alert');this.alert.hidden=true;d.append(this.alert);
     const foot=el('footer');this.projects=btn('Мои проекты','room-setup-projects',()=>{d.close();this.app.workspace.panel('left',true);window.MF3D_STUDIO.showPane('projects');});this.apply=btn('Начать проектирование','room-setup-apply',()=>this.commit());foot.append(this.projects,this.apply);d.append(foot);document.body.append(d);
@@ -43,7 +45,7 @@ export class RoomSetup{
     for(const [key,i]of Object.entries(this.fields))i.value=this.wasReady?String(this.draft[key]):'';
     this.apply.textContent=this.wasReady?'Сохранить комнату':'Начать проектирование';
     document.getElementById('room-setup-eyebrow').textContent=this.wasReady?'ЗАМЕР ПОМЕЩЕНИЯ':'ПЕРЕД ПРОЕКТИРОВАНИЕМ';
-    this.equipment.render();this.sockets.render();this.shafts.render();
+    this.equipment.render();this.sockets.render();this.shafts.render();this.surveyEditor.open(this.readDimensions());
     this.error('');this.preview();if(!this.dialog.open)this.dialog.showModal();this.fields.width.focus();
   }
   openSockets(add=false){
@@ -74,7 +76,12 @@ export class RoomSetup{
   projectChanged(){if(this.dialog.open)this.dialog.close();if(!roomReady(this.app.adapter.room))this.open();}
   readDimensions(){return {...this.draft,...Object.fromEntries(Object.entries(this.fields).map(([key,i])=>[key,i.value===''?NaN:Number(i.value)]))};}
   commit(){
-    const r={...this.readDimensions(),setup_complete:true},error=roomError(r);if(error){this.error(error);return;}
+    const r={...this.readDimensions(),setup_complete:true};
+    try{
+      const measurements=this.surveyEditor.collect();
+      if(measurements)r.measurements=measurements;else delete r.measurements;
+    }catch(error){this.error(error.message);return;}
+    const error=roomError(r)||measurementError(r);if(error){this.error(error);return;}
     let fitted;
     try{fitted=refitKitchenAfterRoomChange(this.app.adapter,r);}catch(error){this.error(error.message);return;}
     const outside=fitted.find(it=>!it.kitchen_trim&&placementError(it,[],r));if(outside){this.error(outside.name+': '+placementError(outside,[],r)+'. Измените выступ или сначала переместите модуль.');return;}
@@ -84,7 +91,7 @@ export class RoomSetup{
     if(!this.wasReady){this.app.workspace.panel('left',true);window.MF3D_STUDIO.showPane('catalog');}
   }
   preview(){
-    if(!this.draft)return;const r=this.readDimensions();this.previewRoot.replaceChildren(el('h3','План замера'));
+    if(!this.draft)return;const r=this.readDimensions();this.surveyEditor.update(r);this.previewRoot.replaceChildren(el('h3','План замера'));
     if(dimensionsError(r)){this.previewRoot.append(el('p','Введите длину, глубину и высоту — здесь появится план со стенами A, B, C и D.'));return;}
     const features=r.features||[];
     const scale=Math.min(410/r.width,255/r.depth),w=r.width*scale,h=r.depth*scale,x=(520-w)/2,y=45;

@@ -45,18 +45,20 @@ for(const faucet of ['arch','angled','compact'])test(`smooth ${faucet} faucet an
  assert.ok(triangles<18000);assert.ok(maxY>.18&&maxY<.35);group.traverse(m=>m.geometry?.dispose());group.userData.ownedMaterials.forEach(m=>m.dispose());
 });
 test('real inspector controls support precise position, finishes, undo/redo, invalid input and removal',()=>{
- class Node{constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.events={};this.attrs={};}append(...n){this.children.push(...n);}after(){}setAttribute(k,v){this.attrs[k]=v;}scrollIntoView(){}}
- const doc=globalThis.document;globalThis.document={createElement:tag=>new Node(tag),getElementById:()=>new Node('div')};
+ class Node{constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.events={};this.attrs={};}append(...n){this.children.push(...n);}after(){}setAttribute(k,v){this.attrs[k]=v;}scrollIntoView(){}focus(){this.focused=true;}}
+ const doc=globalThis.document;globalThis.document={events:{},createElement:tag=>new Node(tag),getElementById:()=>new Node('div')};
  try{
   let s={room,items:[item()]},ui;const messages=[];
   const adapter={get state(){return s},get room(){return room},get items(){return s.items},get selected(){return s.items[0]},status:m=>messages.push(m),replace:it=>{s.items[0]=it;ui.sync();},snapshot:()=>({name:'QA',scene:s}),restore:v=>{s=structuredClone(v.scene);ui.sync();}};
   const history=new History(adapter),app={adapter,workspace:{panel(){}},interaction:{change:(label,fn)=>history.run(label,fn)},listen:(node,event,fn)=>node.events[event]=fn};
-  ui=new WorktopFixtureUI(app);ui.sync();ui.buttons[0].events.click();assert.equal(s.items[0].worktop_fixture.kind,'sink');
+  ui=new WorktopFixtureUI(app);ui.sync();document.events['mf:worktop-hood']();assert.match(messages.at(-1),/варочную панель/);
+  ui.buttons[0].events.click();assert.equal(s.items[0].worktop_fixture.kind,'sink');
   ui.fields.offset_x.value='25';ui.fields.offset_x.events.change();assert.equal(s.items[0].worktop_fixture.offset_x,25);
   ui.fields.faucet.value='compact';ui.fields.faucet.events.change();assert.equal(s.items[0].worktop_fixture.faucet,'compact');history.undo();assert.equal(s.items[0].worktop_fixture.faucet,'arch');history.redo();
   ui.fields.offset_x.value='300';ui.fields.offset_x.events.change();assert.equal(s.items[0].worktop_fixture.offset_x,25);assert.match(messages.at(-1),/ширину/);
   ui.patch(null);assert.equal(s.items[0].worktop_fixture,null);history.undo();assert.equal(s.items[0].worktop_fixture.faucet,'compact');
-  ui.buttons[1].events.click();ui.fields.hood.value='chimney';ui.fields.hood.events.change();assert.equal(s.items[0].worktop_fixture.hood,'chimney');assert.equal(ui.hoodSettings.hidden,false);
+  ui.buttons[1].events.click();document.events['mf:worktop-hood']();assert.equal(ui.fields.hood.focused,true);
+  ui.fields.hood.value='chimney';ui.fields.hood.events.change();assert.equal(s.items[0].worktop_fixture.hood,'chimney');assert.equal(ui.hoodSettings.hidden,false);
   ui.fields.hood_gap.value='720';ui.fields.hood_gap.events.change();assert.equal(s.items[0].worktop_fixture.hood_gap,720);history.undo();assert.equal(s.items[0].worktop_fixture.hood_gap,650);history.redo();assert.equal(s.items[0].worktop_fixture.hood_gap,720);
  }finally{globalThis.document=doc;}
 });

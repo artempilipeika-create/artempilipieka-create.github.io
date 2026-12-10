@@ -37,11 +37,11 @@ import {shelfQuestionnaire} from './shelf-questionnaire.mjs';
 import {shelfRows,choice,defaultShelf} from './shelf-choices.mjs';
 import {WARDROBE_STEPS,newWardrobe,resizeDividerChoices,wardrobeSpec,sectionWidths,questionnaireMaterialError,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {dresserTemplates,newDresser,syncDresser} from './dresser-layout.mjs';
-import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs';
+import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs?v=20261210-stage23';
 import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,deskWidthMinimum,maxCenterDrawerCount,maxCenterPedestalWidth,maxDeskOverhang,maxDeskWidth,minCenterPedestalWidth,newDesk,setDeskLayout} from './desk-layout.mjs';
 import {deskCardPhoto,deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
 import {photoDraftDialog,referenceFields,seedPhotoHandles} from './photo-draft.mjs';
-import {furnitureMeasures,measureAxes,resizePhotoBody,sizeLines} from './photo-dimensions.mjs';
+import {assembledMeasures,fitFinishedSize,furnitureMeasures,measureAxes,resizePhotoBody,sizeLines} from './photo-dimensions.mjs?v=20261210-stage23';
 import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
 const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
@@ -85,7 +85,7 @@ export class AssistantUI{
   const status=await this.app.bridge.request('/3d-assistant/status').catch(()=>({available:false,remaining:0}));if(this.disposed)return;
   this.available=status.available;this.remainingCount=status.remaining;
   this.photoRemaining=status.photo_remaining??0;this.photoUnlimited=status.photo_unlimited===true;
-  this.style=el('link');this.style.rel='stylesheet';this.style.href='/account/planner/assistant.css?v=20261210-preview-upright';document.head.append(this.style);
+  this.style=el('link');this.style.rel='stylesheet';this.style.href='/account/planner/assistant.css?v=20261210-stage23';document.head.append(this.style);
   this.furniture=furniturePicker(this);
   this.photo=photoDraftDialog(this);
   this.button=button('Собрать мебель',this.furniture.show);this.button.id='planner-assistant';this.button.className='secondary';
@@ -273,6 +273,42 @@ export class AssistantUI{
   this.deskPreviewSpec=spec;
   return spec;
  }
+ finishedDimensionControls(){
+  const details=el('details');details.className='surround-section finished-dimensions';
+  details.append(el('summary','Габариты готового изделия'));
+  const toSpec=fields=>this.isDesk?deskSpec(fields):wardrobeSpec(this.isDresser?syncDresser(fields):fields);
+  let mounted=false;
+  const show=()=>{
+   this.finishedSizesOpen=details.open;
+   if(!details.open||mounted)return;
+   mounted=true;
+   const controls=el('div');controls.className='finished-size-fields';
+   const feedback=el('p');feedback.setAttribute('role','status');
+   let before;
+   try{before=assembledMeasures(toSpec(structuredClone(this.fields)));}
+   catch(error){feedback.textContent=error.message;details.append(feedback);return;}
+   const axes=[['width','Готовая ширина, мм'],['height','Готовая высота, мм'],['depth','Готовая глубина, мм']];
+   const inputs=axes.map(([key,title])=>{
+    const label=el('label',title),input=el('input');
+    Object.assign(input,{type:'number',step:1,min:1,required:true,value:before.finished[key]});
+    label.append(input);controls.append(label);return [key,input];
+   });
+   const sizes=el('ul');sizes.replaceChildren(...sizeLines(before).map(line=>el('li',line)));
+   details.append(sizes,controls,button('Рассчитать корпус',()=>{
+    try{
+     const wanted=Object.fromEntries(inputs.map(([key,input])=>[key,input.valueAsNumber]));
+     const result=fitFinishedSize(this.fields,wanted,toSpec);
+     this.fields=result.fields;
+     if(this.fields.overallHeight!=null)this.fields.height=result.body.height;
+     this.changed(true);
+     this.form.querySelector('.finished-dimensions summary')?.focus({preventScroll:true});
+    }catch(error){feedback.textContent=error.message;}
+   }),feedback);
+  };
+  details.open=Boolean(this.finishedSizesOpen);
+  details.addEventListener('toggle',show);
+  show();this.form.append(details);
+ }
  deskPedestalControls(){
   const pedestal=this.fields.deskPedestal,group=el('fieldset');group.className='surround-section desk-pedestal';
   group.append(el('legend','Центральная тумба'));
@@ -442,6 +478,7 @@ export class AssistantUI{
    this.form.append(list);
    this.number('width','Ширина, мм',deskWidthMinimum(this.fields.desk,this.fields),maxDeskWidth);
    this.number('height','Высота столешницы, мм',720,800);this.number('depth','Глубина корпуса, мм',450,750);
+   this.finishedDimensionControls();
    this.number('deskOverhang','Выступ столешницы спереди, мм',0,maxDeskOverhang);
    this.form.append(el('small',this.fields.desk==='straight'?'От переднего торца корпуса. Крепление на эксцентрики и шканты.':
     'От лицевой плоскости шуфляд. Крепление на эксцентрики и шканты.'));
@@ -472,6 +509,7 @@ export class AssistantUI{
    name.value=this.cabinetName;name.setAttribute('aria-label','Название шкафа');
    name.oninput=()=>{this.cabinetName=name.value;this.invalidate();};label.append(name);this.form.append(label);
    this.number('width','Ширина, мм',200,2400);heightControl(this);this.number('depth','Глубина ЛДСП, мм',200,1200);
+   this.finishedDimensionControls();
    this.select(this.form,'Толщина корпуса, мм',[...new Set([16,18,25,this.fields.thickness])].map(n=>[n,n+' мм']),this.fields.thickness,v=>{this.fields.thickness=Number(v);resizeDividerChoices(this.fields);if(!supportsCarcassJoints(this.fields))delete this.fields.joints;this.fields.shelfChoices=shelfRows(this.fields).map(row=>row.map(value=>{try{choice(value,Number(v));return value;}catch{return defaultShelf;}}));this.shelfDrafts={};this.serial.body++;this.materials.body=null;this.materialChanged.body=true;this.changed();});
    startWardrobeControls(this,this.form);
    const division=el('fieldset');division.append(el('legend','Деление корпуса'));sectionChoices(this,division);this.form.append(division);

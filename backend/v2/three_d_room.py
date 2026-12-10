@@ -1,8 +1,15 @@
 """Measured room envelope and survey, saved with the project; no production geometry."""
-from typing import Literal
-from pydantic import Field, model_validator
+import base64
+import binascii
+from datetime import date
+from io import BytesIO
+from typing import Annotated, Literal
+
+from PIL import Image
+from pydantic import Field, field_validator, model_validator
 from .auth_api import StrictModel
 
+Wall = Literal['a', 'b', 'c', 'd']
 FridgeKind = Literal['fridge-freestanding-single','fridge-freestanding-double','fridge-integrated-single','fridge-integrated-double','fridge-freestanding-side-by-side']
 ROOM_APPLIANCES = {'radiator','gas_cooker','gas_boiler','water_heater',*FridgeKind.__args__}
 FLOOR_EQUIPMENT = {'gas_cooker', *(kind for kind in FridgeKind.__args__ if kind.startswith('fridge-freestanding-'))}
@@ -10,7 +17,7 @@ FLOOR_EQUIPMENT = {'gas_cooker', *(kind for kind in FridgeKind.__args__ if kind.
 class RoomFeature(StrictModel):
     id: str=Field(min_length=1,max_length=80)
     kind: Literal['window','door','socket','switch','water','sewer','gas','ventilation','meter','radiator','column','shaft','gas_cooker','gas_boiler','water_heater'] | FridgeKind
-    wall: Literal['a','b','c','d']
+    wall: Wall
     label: str=Field(default='',max_length=100)
     offset: int=Field(ge=0,le=12000)
     elevation: int=Field(ge=0,le=5000)
@@ -22,6 +29,67 @@ class RoomFeature(StrictModel):
     socket_count: int=Field(default=1,ge=1,le=4,strict=True)
     mount_id: str|None=Field(default=None,min_length=1,max_length=80)
     mount_face: Literal['front','start','end']='front'
+
+
+class SurveyLevel(StrictModel):
+    offset_mm: int = Field(ge=0, le=12000, strict=True)
+    floor_delta_mm: int = Field(ge=-1000, le=1000, strict=True)
+    ceiling_delta_mm: int = Field(ge=-1000, le=1000, strict=True)
+
+
+OpeningWidth = Annotated[int, Field(ge=1, le=12000, strict=True)]
+OpeningHeight = Annotated[int, Field(ge=1, le=5000, strict=True)]
+
+
+class SurveyOpening(StrictModel):
+    feature_id: str = Field(min_length=1, max_length=80)
+    # Top, middle and bottom width. Left, middle and right height.
+    widths_mm: tuple[OpeningWidth, OpeningWidth, OpeningWidth]
+    heights_mm: tuple[OpeningHeight, OpeningHeight, OpeningHeight]
+
+
+class SurveyWall(StrictModel):
+    wall: Wall
+    levels: list[SurveyLevel] = Field(default_factory=list, max_length=8)
+    openings: list[SurveyOpening] = Field(default_factory=list, max_length=24)
+    photo: str | None = Field(default=None, max_length=120000, exclude_if=lambda value: value is None)
+
+    @field_validator('photo')
+    @classmethod
+    def valid_photo(cls, photo):
+        if photo is None:
+            return None
+        prefix = 'data:image/jpeg;base64,'
+        error = 'Фотография замера должна быть в JPEG и помещаться в 960 × 960 пикселей.'
+        if not photo.startswith(prefix):
+            raise ValueError(error)
+        try:
+            data = base64.b64decode(photo[len(prefix):], validate=True)
+            with Image.open(BytesIO(data), formats=['JPEG']) as image:
+                if max(image.size) > 960:
+                    raise ValueError(error)
+                image.load()
+        except (binascii.Error, OSError, Image.DecompressionBombError) as exc:
+            raise ValueError(error) from exc
+        return photo
+
+
+class SurveyConfirmation(StrictModel):
+    measurer: str = Field(min_length=1, max_length=120)
+    measured_on: date
+
+    @field_validator('measurer')
+    @classmethod
+    def nonempty_name(cls, name):
+        if not name.strip():
+            raise ValueError('Укажите замерщика.')
+        return name.strip()
+
+
+class DetailedRoomSurvey(StrictModel):
+    walls: list[SurveyWall] = Field(default_factory=list, max_length=4)
+    confirmation: SurveyConfirmation | None = Field(default=None, exclude_if=lambda value: value is None)
+
 
 def feature_box(f,room,host=None):
     """Measured XYZ envelope; mounted offsets follow the selected face, not the outer wall."""
@@ -53,6 +121,7 @@ class Room(StrictModel):
     setup_complete: bool|None=None
     survey: Literal['none','present']|None=None
     features: list[RoomFeature]=Field(default_factory=list,max_length=100)
+    measurements: DetailedRoomSurvey | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def measured_envelope(self):
@@ -87,4 +156,32 @@ class Room(StrictModel):
         # Dimensions are sufficient to start; retain explicit surveys in existing projects.
         if self.setup_complete and self.survey is not None:
             if (self.survey=='present')!=bool(self.features):raise ValueError('Room survey and features disagree')
+        self.validate_measurements()
         return self
+
+    def validate_measurements(self):
+        survey = self.measurements
+        if survey is None:
+            return
+        features = {feature.id: feature for feature in self.features}
+        surveyed = set()
+        if len({wall.wall for wall in survey.walls}) != len(survey.walls):
+            raise ValueError('Стены в замере должны различаться.')
+        for wall in survey.walls:
+            span = self.width if wall.wall in ('a', 'c') else self.depth
+            offsets = [level.offset_mm for level in wall.levels]
+            if len(set(offsets)) != len(offsets) or any(offset > span for offset in offsets):
+                raise ValueError('Точки перепада должны различаться и находиться на своей стене.')
+            if any(self.height + level.ceiling_delta_mm - level.floor_delta_mm <= 0 for level in wall.levels):
+                raise ValueError('Отметка потолка должна быть выше отметки пола.')
+            for opening in wall.openings:
+                feature = features.get(opening.feature_id)
+                if opening.feature_id in surveyed or not feature or feature.wall != wall.wall or feature.kind not in ('window', 'door'):
+                    raise ValueError('Привяжите замер к одному существующему окну или двери на выбранной стене.')
+                if max(opening.widths_mm) > span or max(opening.heights_mm) > self.height - feature.elevation:
+                    raise ValueError('Измеренный проём выходит за габарит помещения.')
+                surveyed.add(opening.feature_id)
+        if survey.confirmation and (not self.setup_complete or
+                not any(wall.openings or len(wall.levels) >= 2 for wall in survey.walls) or
+                any(len(wall.levels) == 1 for wall in survey.walls)):
+            raise ValueError('Для подтверждения заполните замер проёма или минимум две отметки перепада на стене.')

@@ -10,6 +10,7 @@ import subprocess
 
 from .catalogue_model import safe_item
 from .catalogue import material_snapshots
+from .execution_drafts import require_complete_executions
 from .kitchen_worktop import WORKTOP_ID, catalogue_worktop
 from .wardrobe_lighting_kit import LIGHTING, lighting_quote
 
@@ -57,6 +58,7 @@ def lighting_for_scene(scene):
 
 
 def render_document(row, materials, *, legacy_module_order=False):
+    require_complete_executions(row['scene'])
     node = which('node')
     if not node:
         raise ValueError('CONSTRUCTOR_EXPORT_FAILED')

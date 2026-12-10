@@ -43,6 +43,8 @@ export function selectedCarcass(adapter){
  const metadata=adapter.selected?.assistant_carcass;
  if(!metadata)return null;
  const items=splitPlinths(adapter.items).filter(i=>i.assistant_carcass?.group_id===metadata.group_id);
+ if(items.some(item=>item.draft_execution))
+  throw Error('Размеры этого эскиза задаются при создании исполнения в разделе «Готовые решения».');
  const prefix=metadata.name??items.map(it=>it.name).find(n=>n.endsWith(' · Боковина правая')||n.endsWith(' · Боковина левая'))?.split(' · ').slice(0,-1).join(' · ')??'Корпус ИИ';
  let matchingItems;
  const matches=(legacyGlassGap=false,legacyDrawers=false,legacyGolaShelves=false)=>{

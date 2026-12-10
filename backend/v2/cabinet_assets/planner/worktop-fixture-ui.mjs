@@ -41,7 +41,19 @@ export class WorktopFixtureUI{
     document.getElementById('countertop-module-control').after(card);
     // Discoverable entry beside the worktop in the catalogue, reusing the inspector.
     const shortcut=el('button','Мойка и варочная над выбранным шкафом');shortcut.type='button';shortcut.className='secondary';document.getElementById('countertop-card').append(shortcut);this.shortcut=shortcut;
-    app.listen(shortcut,'click',()=>{app.workspace?.panel('right',true,{manual:true,focus:true});card.scrollIntoView({block:'center',behavior:'smooth'});});
+    const reveal=()=>{app.workspace?.panel('right',true,{manual:true,focus:true});card.scrollIntoView({block:'center',behavior:'smooth'});};
+    app.listen(shortcut,'click',reveal);
+    app.listen(document,'mf:worktop-hood',()=>{
+      const adapter=app.adapter;
+      if(adapter.selected?.worktop_fixture?.kind!=='hob'){
+        const hobs=adapter.items.filter(item=>item.worktop_fixture?.kind==='hob');
+        if(hobs.length===1)adapter.select(hobs[0].item_id);
+        if(!hobs.length)adapter.status('Добавьте варочную панель на нижний шкаф со столешницей.');
+        if(hobs.length>1)adapter.status('Выберите в проекте варочную панель, над которой нужна вытяжка.');
+      }
+      reveal();
+      if(adapter.selected?.worktop_fixture?.kind==='hob')this.fields.hood.focus({preventScroll:true});
+    });
   }
   patch(fixture,label='Положение мойки или варочной'){
     const a=this.app.adapter,it=a.selected;if(!it)return;

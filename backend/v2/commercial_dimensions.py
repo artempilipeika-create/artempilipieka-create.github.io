@@ -7,11 +7,18 @@ from .calculation_math import dec, plain
 BOARD_COLOUR_NAME = 'В цвет плиты'
 GLUED_FINISHED_SIZES = 'Склейка 18+18 · готовые размеры 36 мм'
 STANDARD_GLUE_ALLOWANCE_MM = Decimal(10)
+LAMINATED_PANEL_MM = Decimal(36)
+DEFAULT_GLUE_EDGE_WIDTH_MM = Decimal(42)
+
+
+def glue_tape_key(variant, thickness, article=''):
+    thickness = format(Decimal(str(thickness)).normalize(), 'f')
+    return f'{variant or ""}|{thickness}|{article or ""}'
 
 
 def colour_edge(material, route, release, customer_key, *, selected_tape=None):
-    thickness = Decimal(36) if route == 'glued_18_18' else dec(material['thickness'])
-    width, tape = (23, '1') if thickness <= 18 else (max(42, thickness + 4), '1.8')
+    thickness = LAMINATED_PANEL_MM if route == 'glued_18_18' else dec(material['thickness'])
+    width, tape = (23, '1') if thickness <= 18 else (max(DEFAULT_GLUE_EDGE_WIDTH_MM, thickness + 4), '1.8')
     if selected_tape is not None:
         tape = format(dec(selected_tape).normalize(), 'f')
     key = material.get('variant_id') or f'customer:{customer_key}'

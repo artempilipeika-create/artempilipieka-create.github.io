@@ -4,12 +4,14 @@ from functools import lru_cache
 from . import bazis_rates, catalogue, kitchen_estimate, wardrobe_estimate
 from .calculation_math import dec
 from .commercial_dimensions import GLUED_FINISHED_SIZES, colour_edge
-from .constructor_cutlist import _decimal, panel_edges, panels_for
+from .constructor_cutlist import _decimal, panel_edges, part_identity, positioned_panels
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .order_revisions import released
 
 
 def build(conn, project, release):
+    from .project_sales import load_sales
+
     details, warnings = [], set()
     book = wardrobe_estimate.rates_for_catalogue(conn,release)[0]
     bazis_edges=book.get('bazisEdges',{})
@@ -21,29 +23,33 @@ def build(conn, project, release):
     @lru_cache(maxsize=None)
     def edge_for(variant, tape, article, route):
         material = material_for(variant)
-        laminated = route == 'glued_18_18'
-        minimum = dec(36) if laminated else dec(material['thickness'])
+        if route == 'glued_18_18':
+            if selected:=bazis_rates.glued_edge(book,variant,tape,article):
+                if selected.get('edge_id'):
+                    return released(conn,release,selected['edge_id'],'edge')
+                return colour_edge(material,route,release,None,selected_tape=selected['thickness'])
+            if article:
+                raise ValueError(f'Кромка {article} отсутствует в каталоге для склейки 18 + 18.')
+            return colour_edge(material,route,release,None,selected_tape=tape)
+        minimum = dec(material['thickness'])
         # A recorded article takes priority. The board mapping must match the
         # tape thickness specified for this side in the saved project.
         mapped = conn.execute("""SELECT e.item_id FROM mf_catalogue_items e
             LEFT JOIN mf_material_edge_mappings m ON m.edge_id=e.item_id AND m.variant_id=%s
             WHERE e.release_id=%s AND e.kind='edge'
-              AND ((e.snapshot->>'thickness')::numeric=%s OR %s) AND (e.snapshot->>'width')::numeric>=%s
+              AND (e.snapshot->>'thickness')::numeric=%s AND (e.snapshot->>'width')::numeric>=%s
               AND ((%s='' AND m.edge_id IS NOT NULL) OR e.snapshot->>'article'=%s)
             ORDER BY coalesce(e.snapshot->>'article'=%s,false) DESC,(e.snapshot->>'thickness')::numeric=%s DESC,
                 m.version DESC NULLS LAST,e.item_id LIMIT 1""",
-            (variant,release,tape,laminated,minimum,article,article,article,tape)).fetchone()
+            (variant,release,tape,minimum,article,article,article,tape)).fetchone()
         if mapped:
             return released(conn,release,mapped['item_id'],'edge')
         if article:
             raise ValueError(f'Кромка {article} отсутствует в каталоге для выбранной толщины.')
-        if not laminated:
-            minimum=22 if minimum<=18 else 42 if minimum<=36 else None
+        minimum=22 if minimum<=18 else 42 if minimum<=36 else None
         if selected:=bazis_rates.matching_edge(material,bazis_edges,thickness=tape,min_width=minimum):
             return released(conn,release,selected['edge_id'],'edge')
-        if laminated and (selected:=bazis_rates.matching_edge(material,bazis_edges,min_width=minimum)):
-            return released(conn,release,selected['edge_id'],'edge')
-        return colour_edge(material,route,release,None,selected_tape=None if laminated else tape)
+        return colour_edge(material,route,release,None,selected_tape=tape)
 
     @lru_cache(maxsize=None)
     def standard_worktop(thickness):
@@ -56,7 +62,9 @@ def build(conn, project, release):
             (release,thickness,WORKTOP['article'],WORKTOP['article'])).fetchall()
         return matches[0]['item_id'] if len(matches)==1 else None
 
-    for part, note in panels_for(project['scene']):
+    numbers = load_sales(conn,project['project_id'])['module_numbers'] if project.get('project_id') else None
+    for part, item in positioned_panels(project['scene'],numbers,scene_order=True):
+        note = item.get('production_note') or ''
         if part.get('glass') or part.get('materialName') == 'Стекло':
             warnings.add('Стекло мастерская согласует отдельно.')
             continue
@@ -94,7 +102,7 @@ def build(conn, project, release):
                     'clip': bool(edge.get('clip')),
                     'supply_source': 'company', 'state': 'confirmed',
                 }
-        details.append(dict(detail_id=f'project-{len(details)+1:04d}', name=name,
+        details.append(dict(detail_id=part_identity(part), bazis_position=part['mark'], name=name,
                             comments=' · '.join([*cut_note, note])[:950].strip(' ·'),
                             length=str(_decimal(part['length'])), width=str(_decimal(part['width'])),
                             qty=part.get('qty',1), material=material, size_basis='finished',

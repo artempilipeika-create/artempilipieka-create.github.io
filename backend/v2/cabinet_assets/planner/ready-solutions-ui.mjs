@@ -1,4 +1,5 @@
-import {buildReadySolution,readySolutions} from './ready-solutions.mjs?v=20261209-compact-tools';
+import {buildReadySolution,readySolutions} from './ready-solutions.mjs?v=20261211-references';
+import {executionDraftReasons,executionReferences,titanInstructions} from './special-executions.mjs?v=20261211-references';
 
 const element=(tag,label)=>Object.assign(document.createElement(tag),label===undefined?{}:{textContent:label});
 function button(label,action){
@@ -16,7 +17,7 @@ export class ReadySolutionsUI{
   const close=button('Закрыть',()=>dialog.close());
   head.append(title,close);
   const tabs=element('nav');tabs.setAttribute('aria-label','Разделы готовых решений');
-  this.tabs=new Map([['kitchens','Кухни'],['wardrobes','Шкафы']].map(([key,label])=>{
+  this.tabs=new Map([['kitchens','Кухни'],['wardrobes','Шкафы'],['executions','Новые исполнения']].map(([key,label])=>{
    const tab=button(label,()=>this.showCategory(key));tab.setAttribute('aria-controls','ready-solutions-grid');
    tabs.append(tab);return [key,tab];
   }));
@@ -46,15 +47,52 @@ export class ReadySolutionsUI{
   for(const [key,tab] of this.tabs)tab.setAttribute('aria-pressed',String(key===category));
   this.status.textContent='';this.grid.dataset.category=category;
   this.grid.replaceChildren(...readySolutions[category].map(solution=>{
-   const card=button(undefined,()=>this.load(category,solution.id));
+   const card=button(undefined,()=>category==='executions'?this.configure(solution):this.load(category,solution.id));
    card.className='ready-solution-card';card.dataset.solution=solution.id;
-   const photo=element('img');photo.src=new URL('./ready-solution-images/'+solution.id+'.webp',import.meta.url);
-   photo.width=1024;photo.height=1024;photo.alt='';photo.decoding='async';photo.loading='lazy';
    const label=element('span');label.append(element('strong',solution.name),element('small',solution.description));
-   card.append(photo,label);return card;
+   if(category!=='executions'){
+    const photo=element('img');photo.src=new URL('./ready-solution-images/'+solution.id+'.webp',import.meta.url);
+    photo.width=1024;photo.height=1024;photo.alt='';photo.decoding='async';photo.loading='lazy';card.append(photo);
+   }
+   card.append(label);return card;
   }));
  }
- async load(category,id){
+ configure(solution){
+  const form=element('form'),controls=element('div');controls.className='special-execution-fields';
+  form.className='special-execution-form';
+  form.append(element('h3',solution.name));
+  for(const [title,url] of executionReferences[solution.id]??[]){
+   const link=element('a',title);link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+   form.append(link);
+  }
+  for(const field of solution.dimensions){
+   const label=element('label',field.name+' (мм)'),input=element(field.choices?'select':'input');
+   if(field.choices){
+    input.name=field.key;
+    for(const choice of field.choices){const option=element('option',String(choice));option.value=choice;input.append(option);}
+    input.value=field.value;
+   }else Object.assign(input,{type:'number',name:field.key,required:true,min:field.min,max:field.max,value:field.value,step:1});
+   label.append(input);controls.append(label);
+  }
+  if(solution.side){
+   const label=element('label','Сторона исполнения'),side=element('select');side.name='side';
+   for(const [key,name] of [['left','Левое'],['right','Правое']]){const opt=element('option',name);opt.value=key;side.append(opt);}
+   label.append(side);controls.append(label);
+   if(solution.id==='corner-mechanism'){
+    const link=element('a','Монтажная схема производителя');link.target='_blank';link.rel='noopener noreferrer';
+    const update=()=>{link.href=titanInstructions[side.value];};side.onchange=update;update();form.append(link);
+   }
+  }
+  const actions=element('div');actions.className='special-execution-actions';
+  const submit=element('button','Создать проект');submit.type='submit';
+  actions.append(button('Назад к исполнениям',()=>this.showCategory('executions')),submit);
+  const note=executionDraftReasons[solution.id];
+  if(note)form.append(element('p',note));
+  form.append(controls,actions);
+  form.onsubmit=event=>{event.preventDefault();this.load('executions',solution.id,Object.fromEntries(new FormData(form)));};
+  this.status.textContent='';this.grid.replaceChildren(form);
+ }
+ async load(category,id,values){
   const app=this.app;
   if(this.pending||app.safety.switching)return;
   this.pending=true;this.grid.inert=true;this.grid.setAttribute('aria-busy','true');
@@ -62,7 +100,7 @@ export class ReadySolutionsUI{
   this.status.textContent='Открываем проект…';
   let opened=false;
   try{
-   const snapshot=buildReadySolution(app.adapter,category,id);
+   const snapshot=buildReadySolution(app.adapter,category,id,values);
    await app.safety.navigate(async()=>{
     await app.bridge.loadSnapshot(snapshot,null);
     opened=true;

@@ -198,6 +198,16 @@
 .mf-home-tool p{font-size:14px;line-height:1.45;color:var(--mf-muted)}
 .mf-public .mf-home-tool .mf-button{justify-self:start;min-height:44px;padding:9px 16px}
 .mf-tool-status{display:flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;color:var(--mf-muted)}
+.mf-home-tool.mf-quick-tool{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+.mf-home-quick{display:grid;align-content:start;gap:8px;min-width:0}
+.mf-home-quick label{display:grid;gap:4px;min-width:0;color:var(--mf-ink);font-size:13px;font-weight:600}
+.mf-home-quick select,.mf-home-quick input{box-sizing:border-box;width:100%;min-height:40px;padding:6px 9px;border:1px solid #819187;background:#fff;color:var(--mf-ink);font:inherit}
+.mf-home-quick fieldset{margin:0;padding:0;border:0;min-width:0}
+.mf-home-quick fieldset[data-quick-size="wardrobe"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.mf-home-quick legend{margin-bottom:3px;padding:0;font-size:12px;color:var(--mf-muted)}
+.mf-home-quick fieldset[data-quick-size="kitchen"] legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.mf-home-quick .mf-quick-error{color:#8f2f25}
+.mf-public .mf-home-quick .mf-button{grid-column:auto;grid-row:auto;margin-top:3px}
 
 @media(max-width:900px){
   .mf-home .mf-hero-copy{padding-block:36px 68px}

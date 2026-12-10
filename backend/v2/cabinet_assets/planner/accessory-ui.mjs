@@ -1,3 +1,5 @@
+import {InstallationUI} from './module-installation.mjs';
+
 const A=globalThis.MF_ACCESSORIES;
 const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
 const button=text=>{const b=el('button',text);b.type='button';b.className='secondary';return b;};
@@ -39,6 +41,7 @@ export class AccessoryUI{
   }));
   this.frontNote=el('p');this.frontNote.className='studio-hint';this.dish.append(this.frontNote);
   document.getElementById('kitchen-controls').before(this.dish);
+  this.installation=new InstallationUI(app);
  }
  change(label,fn){try{this.app.interaction.change(label,()=>{fn();this.app.bridge.refresh();});}catch(e){this.app.adapter.status(e.message);}}
  automatic(){
@@ -53,6 +56,7 @@ export class AccessoryUI{
  });}
  sync(){
   const a=this.app.adapter,s=a.state,run=A.runFor(s,a.selected?.item_id),dish=A.info(a.selected);
+  this.installation.sync(a.selected);
   this.dish.hidden=!dish;for(const b of this.dishButtons)b.setAttribute('aria-pressed',String(b.dataset.variant===dish?.variant));
   if(dish){const p=A.parts(a.selected,{dishwasher:dish})[0];this.frontNote.textContent=`Фасад ${p.length} × ${p.width} × ${p.thickness} мм. Материал выбирается в разделе «Фасады».`;}
   const eligible=A.supportsPlinth(a.selected);

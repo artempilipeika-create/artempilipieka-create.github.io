@@ -34,7 +34,16 @@ def router(*,track_usage=False):
     def constructor_next(): return page('constructor-next.html')
     @api.get('/constructor-legacy')
     def constructor_legacy(): return page('constructor.html')
+    @api.get('/account/catalogue-drilling.js')
+    def catalogue_drilling():
+        from .wardrobe_estimate import data_file
+
+        sources = {key.split(':', 2)[1] for key, rows in data_file('drilling').items()
+                   if key.startswith('module:') and rows}
+        return Response('window.MF_CATALOGUE_DRILLING='+json.dumps(sorted(sources))+';',
+                        media_type='application/javascript', headers={'Content-Security-Policy':CSP})
     planner_files={
+        'quick-intake.mjs','room-survey.mjs','module-installation.mjs',
         'edging.mjs',
         'ai-kitchen.mjs','ai-kitchen-project.mjs','kitchen-planning.mjs','kitchen-row.mjs','kitchen-workshop.mjs','kitchen-handles.mjs','kitchen-pickers.mjs','kitchen-layouts.mjs','kitchen-machines.mjs','kitchen-openings.mjs','kitchen-vitrine-anchors.json','kitchen-execution.mjs','kitchen-baskets.mjs','kitchen-basket-mesh.mjs','kitchen-baskets.json','kitchen-basket-meshes.json',
         'kitchen-option-images/basket-114062.webp','kitchen-option-images/basket-114063.webp','kitchen-option-images/basket-115610.webp','kitchen-option-images/basket-115611.webp','kitchen-filling-geometry.mjs','kitchen-filling-ui.mjs','ai-kitchen-ui.mjs','ai-kitchen.css',
@@ -101,7 +110,7 @@ def router(*,track_usage=False):
                           'drawer-system-cards.mjs','photo-draft.mjs','photo-wardrobe.mjs','photo-layouts.mjs','photo-assembly.mjs','photo-dimensions.mjs','tall-cargo-kits.json','tall-cargo.mjs'})
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'tall-cargo-kits.json').read_text()).values())
     planner_files.update('drawer-kit-photos/'+name for name in ('aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
-    planner_files.update({'ready-solutions.mjs', 'ready-solutions-ui.mjs', 'ready-solutions.css', 'ready-kitchens.mjs',
+    planner_files.update({'ready-solutions.mjs', 'ready-solutions-ui.mjs', 'ready-solutions.css', 'ready-kitchens.mjs', 'special-executions.mjs',
                           'kitchen-row-space.mjs', 'quick-estimate.mjs', 'project-sales-ui.mjs', 'project-sales.css'})
     planner_files.update(f'layout-card-images/{photo.name}' for photo in (root/'planner'/'layout-card-images').glob('*.webp'))
     planner_files.update(f'ready-solution-images/{photo.name}' for photo in (root/'planner'/'ready-solution-images').glob('*.webp'))

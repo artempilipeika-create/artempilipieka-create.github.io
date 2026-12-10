@@ -194,6 +194,7 @@ def router(settings):
                 'scene': scene, 'project_name': name, 'project_version': variant['project_version'],
                 'catalogue_release_id': release_id, 'brand': brand, 'client': client, 'materials': materials,
                 'module_numbers': stable, 'material_ids': material_ids, 'manager': manager_price(quote, client),
+                'glue_widths': quote.get('glue_widths', {}),
             }
             snapshot['diff'] = differences(previous['snapshot'] if previous else None, snapshot)
             pdf = render(client, pictures)

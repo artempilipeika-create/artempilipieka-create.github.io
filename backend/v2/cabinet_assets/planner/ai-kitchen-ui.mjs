@@ -46,6 +46,30 @@ import {productSelect} from './kitchen-pickers.mjs';
 import {KitchenRowUI} from './kitchen-row.mjs?v=20261210-loft-hardware';
 import {edgingControls} from './edging.mjs';
 
+function cabinetSizeLimits(id){
+ const width=id==='base-dishwasher'?[450,600]:['base-oven','tall-appliance','tall-fridge'].includes(id)?[600,600]:[200,1200];
+ const height=id==='wall-loft'?[150,1500]:id==='tall-cargo'?[200,3000]:[200,2400];
+ const depth=[id==='base-swing'?138:200,1200];
+ return {width,height,depth};
+}
+
+function cardFacts(model){
+ const format=([min,max])=>min===max?String(min):min+'–'+max;
+ const {id}=model,{width,height,depth}=cabinetSizeLimits(id);
+ const isFilling=Boolean(model.width);
+ const widthText=id==='wall-loft'?format(width)+' по крыше':id==='tall-cargo'?'по комплекту':
+  id==='base-dishwasher'?width.join(' / '):format(width);
+ const sizes=isFilling?'Размеры по выбранному корпусу':
+  'Ш '+widthText+' · В корпуса '+format(height)+' · Г '+format(depth)+' мм';
+ const opening=id==='wall-loft'?'Вверх, подъёмное':id==='base-dishwasher'?'Вниз, откидное':
+  isFilling||id==='base-drawer-unit'?'Выдвижное':id==='tall-cargo'?'Выдвижная колонна':
+  ['base-oven','tall-open'].includes(id)?'Открытая ниша':id==='tall-fridge'?'Распашное по модели техники':
+  'Распашное, сторона на выбор';
+ const facts=el('span');facts.className='studio-card-facts';
+ facts.append(el('span',sizes),el('span','Открывание: '+opening),el('span','Присадка: по выбранной фурнитуре'));
+ return facts;
+}
+
 export class AIKitchenUI{
  constructor(app){
   this.app=app;this.row=new KitchenRowUI(this);this.filling=new KitchenFillingUI(this);this.events=new AbortController();
@@ -103,7 +127,7 @@ export class AIKitchenUI{
    const img=art.studioCard(m.id,undefined,fallback);
    img.className='studio-preview studio-preview-tripo';visual.append(img);
    const copy=el('span');copy.className='mf3d-module-copy';copy.append(el('strong',m.name),el('span',m.description));
-   const summary=el('small');summary.dataset.kitchenPreset=m.id;summary.hidden=true;copy.append(summary);
+   const summary=el('small');summary.dataset.kitchenPreset=m.id;summary.hidden=true;copy.append(summary,cardFacts(m));
    b.append(visual,copy);group.append(b);
   }
   const finish=button('Материалы кухни',()=>{
@@ -243,6 +267,7 @@ export class AIKitchenUI{
    s.onchange=()=>{change(s.value);this.render();};return s;
   };
   if(this.tab==='size'){
+   const {width:widthLimits,height:heightLimits,depth:depthLimits}=cabinetSizeLimits(f.id);
    if(f.id==='wall-loft'&&!this.current){
     select('loftHost','На крышку шкафа',f.loftHost,this.loftHosts.map(h=>[h.id,h.name]),id=>{
      this.fields=kitchenLoftFields(f,this.loftHosts.find(h=>h.id===id),this.loftProjection);
@@ -250,16 +275,16 @@ export class AIKitchenUI{
    }
    if(basket)grid.append(el('p','Ширина '+f.width+' мм по корзине '+basket.article));
    else if(f.id==='tall-cargo')grid.append(el('p','Ширина корпуса '+f.width+' мм по выбранной колонне'));
-   else if(f.id==='base-dishwasher')select('width','Ширина посудомойки, мм',f.width,[['450','450'],['600','600']],v=>f.width=Number(v));
+   else if(f.id==='base-dishwasher')select('width','Ширина посудомойки, мм',f.width,widthLimits.map(n=>[n,n]),v=>f.width=Number(v));
    else if(['base-oven','tall-appliance','tall-fridge'].includes(f.id))grid.append(el('p','Ширина модуля 600 мм'));
-   else number('width','Ширина корпуса, мм',f.width,200,1200,v=>f.width=v);
-   number('depth','Глубина боковины, мм',f.depth,f.id==='base-swing'?138:200,1200,v=>{f.depth=v;});
+   else number('width','Ширина корпуса, мм',f.width,...widthLimits,v=>f.width=v);
+   number('depth','Глубина боковины, мм',f.depth,...depthLimits,v=>{f.depth=v;});
    if(base){
     number('worktopDepth','Глубина столешницы, мм',f.worktopDepth,200,1200,v=>{f.worktopDepth=v;});
     if(f.offsets)number('plinthSetback','От закрытого фасада до цоколя, мм',f.offsets.plinth,0,300,v=>{f.offsets={...f.offsets,plinth:v};f.autoPlinth=false;},.5);
     number('worktopRear','От стены до заднего торца боковины, мм',kitchenBodyRearGap(f),0,300,v=>f.rearGap=v,.5);
     const h=kitchenFootHeight(f);
-    const installed=number('installed','От пола до низа столешницы, мм',f.height+h,200+h,2400+h,v=>f.height=v-h);
+   const installed=number('installed','От пола до низа столешницы, мм',f.height+h,...heightLimits.map(mm=>mm+h),v=>f.height=v-h);
     installed.readOnly=locked;
     const presets=el('div');presets.className='ai-presets';presets.hidden=locked;
     for(const value of [820,900])presets.append(button(value+' мм',()=>{f.height=value-h;installed.value=value;this.draw();}));grid.append(presets);
@@ -275,7 +300,7 @@ export class AIKitchenUI{
     }
    }else{
     const height=number('height',f.id==='tall-cargo'?'Высота без опор, мм':'Высота корпуса, мм',
-     f.height,f.id==='wall-loft'?150:200,f.id==='tall-cargo'?3000:f.id==='wall-loft'?1500:2400,v=>f.height=v);
+     f.height,...heightLimits,v=>f.height=v);
     height.readOnly=locked||Boolean(f.workshop?.alignment?.upper);
     if(isTall(f.id))grid.append(el('p','Низ корпуса на опорах '+kitchenFootHeight(f)+' мм'));
     else{

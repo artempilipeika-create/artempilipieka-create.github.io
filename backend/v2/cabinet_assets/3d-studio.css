@@ -41,6 +41,9 @@
 .mf3d-studio .studio-card-meta{padding:6px 10px 11px;gap:5px;color:#56675a}
 .mf3d-studio .studio-card-meta,.mf3d-studio .studio-card-meta span{font-size:10px;line-height:1.5}
 .mf3d-studio .studio-card-meta .studio-source{font-size:9px;color:#41664b;letter-spacing:.03em}
+.mf3d-studio .studio-card-facts{display:grid;gap:3px;min-width:0;font-size:10px;line-height:1.45;color:#56675a}
+.mf3d-studio .studio-card-facts span{display:block;overflow-wrap:anywhere;-webkit-line-clamp:unset;font-size:inherit;line-height:inherit}
+.mf3d-studio .studio-hood-card .studio-card-facts{padding:5px 0}
 @media(prefers-reduced-motion:reduce){.mf3d-studio .mf3d-modules .mf3d-module{transition:none}.mf3d-studio .mf3d-modules .mf3d-module:hover{transform:none}}
 
 /* Room utilities share catalogue filtering but keep measured wall placement. */

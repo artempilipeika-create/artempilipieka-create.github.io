@@ -380,6 +380,31 @@ export class MeshFactory{
     const group=new THREE.Group();
     group.userData={itemId:it.item_id,ghost,visualApproximation:false};
     const W=it.width,H=it.height,D=it.depth,ax=it.blank_axis,code=blankEdgeCode(it,it.blank_edge_code||'0000');
+    const ref=it.draft_execution,key=it.item_id?.split(':').at(-1);
+    if(ref?.kind==='laundry'&&['laundry-washer','laundry-dryer'].includes(key)){
+      const depth=key==='laundry-washer'?(ref.washer_closed_depth??636):(ref.dryer_closed_depth??648);
+      this.box(group,'whiteFoot',W,H,depth,0,H/2,D/2-depth/2,null,ghost,4);
+      this.box(group,'frame',W*.31,H*.049,3,W*.24,H*.87,D/2+1.5,null,ghost,3);
+      const disc=(role,radius,z)=>{
+        const key=`laundry-disc:${radius}`;
+        const shape=this.acquire(key,()=>new THREE.CylinderGeometry(radius*S,radius*S,5*S,40).rotateX(Math.PI/2));
+        this.mesh(group,role,shape,key,0,H*.47,z,null,ghost);
+      };
+      disc('frame',W*.307,D/2+3);disc('pushGray',W*.253,D/2+8);
+      group.userData.visualApproximation=true;
+      this.position(group,it);
+      return group;
+    }
+    if(ref?.kind==='corner-mechanism'&&key?.startsWith('titan-basket-')){
+      this.box(group,'frame',W,5,D,0,2.5,0,null,ghost);
+      for(const sign of [-1,1]){
+        this.box(group,'frame',3,70,D,sign*(W/2-1.5),40,0,null,ghost);
+        this.box(group,'frame',W-6,70,3,0,40,sign*(D/2-1.5),null,ghost);
+      }
+      group.userData.visualApproximation=true;
+      this.position(group,it);
+      return group;
+    }
     buildRodMeshes(this,group,it,ghost);
     buildFittingMeshes(this,group,it,ghost);
     buildBasketMeshes(this,group,it,ghost);

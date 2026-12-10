@@ -67,6 +67,57 @@ class ApplianceDetails(StrictModel):
     remarks: str=Field(default='',max_length=1500)
     refrigerator: RefrigeratorDimensions|None=Field(default=None,exclude_if=lambda v:v is None)
 
+
+def fitting_documentation_url(value):
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        raise ValueError('Укажите ссылку на монтажную схему.') from None
+    if value and (parts.scheme not in ('https', 'http') or not parts.hostname or parts.username or parts.password):
+        raise ValueError('Укажите ссылку на монтажную схему.')
+    return value
+
+
+class NicheDimensions(StrictModel):
+    width: int = Field(ge=1, le=3000, strict=True)
+    height: int = Field(ge=1, le=5000, strict=True)
+    depth: int = Field(ge=1, le=3000, strict=True)
+
+
+class ApplianceMounting(StrictModel):
+    model: str = Field(default='', max_length=200)
+    documentation_url: str = Field(default='', max_length=500)
+    required_niche: NicheDimensions | None = Field(default=None, exclude_if=lambda value: value is None)
+    actual_niche: NicheDimensions | None = Field(default=None, exclude_if=lambda value: value is None)
+    plinth_setback: int | None = Field(default=None, ge=0, le=500, strict=True, exclude_if=lambda value: value is None)
+    plinth_max_height: int | None = Field(default=None, ge=0, le=300, strict=True, exclude_if=lambda value: value is None)
+
+    validate_document = field_validator('documentation_url')(fitting_documentation_url)
+
+
+class LiftMounting(StrictModel):
+    article: str = Field(default='', max_length=100)
+    documentation_url: str = Field(default='', max_length=500)
+    front_mass_kg: float | None = Field(default=None, gt=0, le=100, allow_inf_nan=False, exclude_if=lambda value: value is None)
+    min_mass_kg: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False, exclude_if=lambda value: value is None)
+    max_mass_kg: float | None = Field(default=None, gt=0, le=100, allow_inf_nan=False, exclude_if=lambda value: value is None)
+
+    validate_document = field_validator('documentation_url')(fitting_documentation_url)
+
+    @model_validator(mode='after')
+    def valid_mass_range(self):
+        if self.min_mass_kg is not None and self.max_mass_kg is not None and self.min_mass_kg > self.max_mass_kg:
+            raise ValueError('Нижний предел массы фасада выше верхнего.')
+        return self
+
+
+class InstallationChecks(StrictModel):
+    appliances: dict[Literal['dishwasher', 'oven', 'microwave', 'refrigerator'], ApplianceMounting] = Field(default_factory=dict)
+    lift: LiftMounting | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
 class KitchenSideTrim(StrictModel):
     cabinet_id: str=Field(min_length=1,max_length=80)
     side: Literal['left','right']
@@ -187,6 +238,41 @@ class DrawerKitInstallation(StrictModel):
     depth: float = Field(ge=250,le=1200)
     height: float = Field(ge=100,le=3000)
 
+class SinkDrawerDraft(StrictModel):
+    kind: Literal['sink-u-drawer']
+    cutout_width: int = Field(ge=140, le=450)
+    cutout_depth: int = Field(ge=120, le=350)
+    cutout_offset: int = Field(ge=-200, le=200)
+    guide_length: Literal[350,400,450,500,550,600] = 500
+
+
+class CornerMechanismDraft(StrictModel):
+    kind: Literal['corner-mechanism']
+    side: Literal['left','right']
+    article: Literal['10050033','10050034']
+    facade_width: int = Field(ge=450, le=500)
+    filler_width: int = Field(ge=40, le=100)
+    opening_clearance: int = Field(ge=0, le=1800)
+
+    @model_validator(mode='after')
+    def matching_handedness(self):
+        if self.article != ('10050033' if self.side == 'left' else '10050034'):
+            raise ValueError('Артикул TITAN должен соответствовать стороне исполнения.')
+        return self
+
+
+class LaundryDraft(StrictModel):
+    kind: Literal['laundry']
+    machine_height: int = Field(ge=650, le=1000)
+    machine_width: int = Field(default=598, ge=450, le=750)
+    washer_closed_depth: int = Field(default=636, ge=450, le=800)
+    dryer_closed_depth: int = Field(default=648, ge=450, le=800)
+    service_gap: int = Field(default=50, ge=0, le=180)
+
+
+DraftExecution = Annotated[SinkDrawerDraft | CornerMechanismDraft | LaundryDraft, Field(discriminator='kind')]
+
+
 class FurnitureItem(StrictModel):
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -198,6 +284,7 @@ class FurnitureItem(StrictModel):
     bazis_sha256: str|None=Field(default=None,min_length=64,max_length=64)
     bazis_resize: bool=False
     name: str=Field(min_length=1,max_length=160)
+    draft_execution: DraftExecution | None = Field(default=None, exclude_if=lambda value: value is None)
     x: float=Field(default=0,ge=-12000,le=12000,multiple_of=0.25)
     z: float=Field(default=0,ge=-12000,le=12000,multiple_of=0.25)
     upper_mount_offset_mm: int|None=Field(default=None,ge=-5000,le=5000,strict=True,exclude_if=lambda v:v is None)
@@ -257,6 +344,7 @@ class FurnitureItem(StrictModel):
     upper_shelf_count: int|None=Field(default=None,ge=0,le=8,strict=True)
     production_note: str=Field(default='',max_length=2000)
     appliance_details: ApplianceDetails|None=None
+    installation_checks: InstallationChecks | None = Field(default=None, exclude_if=lambda value: value is None)
     worktop_fixture: WorktopFixture|None=None
 
     @model_validator(mode='after')
@@ -1259,6 +1347,7 @@ def router(settings):
     @api.get('/3d-projects/{project_id}/detalization.xlsx')
     def detalization(project_id:UUID, version:int, request:Request):
         from .constructor_cutlist import render
+        from .project_sales import load_sales
         with transaction(settings) as conn:
             user=identity(conn,request)
             if not can_export_excel(conn,user):
@@ -1267,9 +1356,13 @@ def router(settings):
             if row['version']!=version:
                 error(409,'Проект изменился. Откройте деталировку заново.')
             materials=project_materials(conn,row['scene'])
+            numbers=load_sales(conn,project_id)['module_numbers']
+            laminated=any(item.get('blank_lamination')=='glued_18_18' for item in row['scene'].get('items', ()))
+            edge_book=wardrobe_estimate.rates_for_catalogue(conn)[0] if laminated else None
         try:
             with document_language(user.get('language')):
-                data=render(row['name'],row['scene'],materials,user.get('phone') or '')
+                data=render(row['name'],row['scene'],materials,user.get('phone') or '',
+                            edge_book=edge_book,module_numbers=numbers or None)
         except ValueError as exc:
             error(422,str(exc))
         except (SubprocessError, OSError):
@@ -1568,7 +1661,10 @@ def router(settings):
                     AND p.archived_at IS NULL AND u.archived_at IS NULL''',(digest,)).fetchone()
             if not row or not can_design(conn,{**row,'roles':set(row['roles'])}):
                 error(404,'PROJECT_3D_SHARE_NOT_FOUND')
-            return {'name':row['name'],'scene':row['scene'],'version':row['version'],'updated_at':row['updated_at'],'read_only':True}
+            scene = row['scene']
+            if (room := scene.get('room')) and 'measurements' in room:
+                scene = {**scene, 'room': {key: value for key, value in room.items() if key != 'measurements'}}
+            return {'name':row['name'],'scene':scene,'version':row['version'],'updated_at':row['updated_at'],'read_only':True}
 
     @api.delete('/3d-projects/{project_id}',status_code=204)
     def archive_project(project_id:UUID,request:Request):

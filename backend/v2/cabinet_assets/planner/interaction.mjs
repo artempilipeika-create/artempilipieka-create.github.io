@@ -9,7 +9,7 @@ import {movementTargets,translateItems,widthChange,validateChanges,applyChanges,
 
 /** One furniture gesture, one history entry; previews never mutate project data. */
 export class Interaction {
-  newCatalogueDraft(opt){const draft=this.adapter.createDraft(opt);return globalThis.MF_CATALOGUE_ARTWORK?.[opt.bazis]?defaultLowerGola(draft,this.adapter.bridge.catalogue.bazisModules):draft;}
+  newCatalogueDraft(opt){const draft=this.adapter.createDraft(opt);return !opt.exact&&globalThis.MF_CATALOGUE_ARTWORK?.[opt.bazis]?defaultLowerGola(draft,this.adapter.bridge.catalogue.bazisModules):draft;}
   constructor(scene,adapter,history,options=()=>({})) {
     this.scene=scene;this.adapter=adapter;this.history=history;this.options=options;
     this.canvas=scene.canvas;this.gesture=null;this.catalogueDraft=null;
@@ -45,7 +45,7 @@ export class Interaction {
     if(this.catalogue)this.observer.observe(this.catalogue,{childList:true,subtree:true});
   }
   decorateCatalogue(){this.catalogue?.querySelectorAll('.mf3d-module').forEach(b=>{b.draggable=!b.dataset.roomFeature||isEquipment(b.dataset.roomFeature);});}
-  cardOptions(card){return {template:card.dataset.template||null,bazis:card.dataset.bazis||null,module:card.dataset.module||null};}
+  cardOptions(card){return {template:card.dataset.template||null,bazis:card.dataset.bazis||null,module:card.dataset.module||null,exact:card.dataset.nativeExact==='true'};}
   consume(e){e.preventDefault();e.stopImmediatePropagation();}
   editable(){return !this.suspended&&roomReady(this.adapter.room)&&(!document.body.classList.contains('planner-client')||
     document.body.classList.contains('planner-client-edit'));}

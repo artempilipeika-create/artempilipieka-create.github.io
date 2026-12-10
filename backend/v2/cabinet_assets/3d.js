@@ -254,7 +254,8 @@ function normalizeScene(s={}){
   globalThis.MF_BLANKS_NATIVE?.fitSavedKitchenDrawers?.(items);
   return{
     schema_version:2,
-    room:{width:+room.width||4200,depth:+room.depth||3200,height:+room.height||2700,setup_complete:room.setup_complete??null,survey:room.survey??null,features:Array.isArray(room.features)?room.features:[]},
+    room:{width:+room.width||4200,depth:+room.depth||3200,height:+room.height||2700,setup_complete:room.setup_complete??null,survey:room.survey??null,features:Array.isArray(room.features)?room.features:[],
+      ...(room.measurements?{measurements:room.measurements}:{})},
     displaySettings:s.displaySettings||{},
     albumSettings:s.albumSettings||{order_number:''},
     upperMountingRule:'worktop600',
@@ -341,12 +342,111 @@ function modulePreviewCanvas(opt){
   }
   return c;
 }
+/* module-catalogue:search */
+const catalogueText = value => String(value ?? '').normalize('NFKC').toLowerCase().replaceAll('ё','е').trim();
+const catalogueCode = value => catalogueText(value).replace(/[авекмнорстух]/g, letter => 'abekmhopctyx'['авекмнорстух'.indexOf(letter)])
+  .replace(/[^\p{L}\p{N}]+/gu,'');
+
+const catalogueAliases = [
+  [/антресол|wall-loft/, 'антресоль надстройка верхний ярус шкаф под потолок'],
+  [/пенал|колонн|tall-/, 'колонна пенал высокий шкаф шкаф в колонну'],
+  [/сушк|посудосушител|mount|flat line/, 'сушка сушилка посудосушитель для посуды'],
+  [/посудомойк|посудомоеч|dishwasher|фасад (?:для )?пм(?!\p{L})/u, 'пмм посудомойка посудомоечная машина фасад под пмм'],
+  [/мойк|раковин|sink/, 'мойка раковина под мойку'],
+  [/духовк|oven/, 'духовка духовки духовку духовой шкаф'],
+  [/шуфляд|ящик|drawers?/, 'шуфляда шухляда ящик выдвижной шкаф'],
+  [/вытяжк|worktop-hood/, 'вытяжка зонт вентиляция над варочной']
+];
+
+function enrichCatalogueSearch(...values){
+  const search = catalogueText(values.filter(Boolean).join(' '));
+  return [search,...catalogueAliases.filter(([pattern])=>pattern.test(search)).map(([,aliases])=>aliases)].join(' ');
+}
+
+function matchesCatalogueText(search, query){
+  if(!query)return true;
+  const matches = term => search.includes(term) || globalThis.MF_I18N?.matches(search,term);
+  const terms=query.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if(!terms.length)return false;
+  const meaningful=terms.filter(term=>!/^(?:для|под|над|с|со|в|на|и|из)$/.test(term));
+  return matches(query) || (meaningful.length>0&&meaningful.every(matches));
+}
+
+function exactCatalogueModels(query, models){
+  const isId=/^bazis[.\s-][a-f0-9]/.test(query);
+  if(!isId&&!/^[\p{L}]{2,6}\s*[-.]?\s*\d/u.test(query)&&!query.endsWith('.fr3d'))return [];
+  const key = catalogueCode(query);
+  const candidates = models.filter(model => !model.component && model.production && model.source_sha256);
+  const exactId = candidates.find(model => catalogueCode(model.id)===key);
+  if(exactId)return [exactId];
+  return candidates.filter(model=>catalogueCode(isId?model.id:model.source_file?.split(/[\\/]/).at(-1)).startsWith(key));
+}
+
+function dryerCatalogueModels(query,models){
+  if(!/сушк|посудосушител|\b(?:mount|inox)\b/.test(query)||/выдвижн|нижн|norwing|flat line/.test(query))return [];
+  const width=query.match(/\b(?:[3-9]\d\d|1[0-4]\d\d)\b/)?.[0];
+  if(width&&width!=='600')return [];
+  const dryer=query.match(/\b(?:mount|inox)\b/)?.[0];
+  const paired=/(?:две|двух|2)\s*(?:створк|двер|фасад)/.test(query);
+  const single=/(?:одна|одно|1)\s*(?:створк|двер|фасад)|прав|лев/.test(query);
+  const side=query.includes('прав')?'right':'left';
+  return models.filter(({production,source_sha256})=>{
+    const option=production?.modern;
+    return source_sha256&&option?.filling==='dryer'&&option.execution==='handles'&&option.back==='groove'&&
+      (!dryer||option.dryer===dryer)&&((!paired&&option.family==='upper1'&&option.side===side)||(!single&&option.family==='upper2'));
+  });
+}
+
+function catalogueModelLabel(model){
+  const option=model.production?.modern;
+  if(option?.filling==='dryer')return 'Верхний шкаф с сушкой · '+(option.door_count===2?'2 двери':'1 дверь')+' · '+option.dryer.toUpperCase();
+  return model.label;
+}
+
+const catalogueDefaultLimits = {w:[300,3000],h:[300,3000],d:[200,1200]};
+function catalogueDimension([min,max]){
+  return min===max ? mmText(min) : mmText(min)+'–'+mmText(max);
+}
+
+function catalogueCardFacts(model, defaults, exact=false){
+  const production=model?.production;
+  const limits=model?.resize===false ? {w:[defaults.w,defaults.w],h:[defaults.h,defaults.h],d:[defaults.d,defaults.d]}
+    : {...catalogueDefaultLimits,...model?.limits};
+  let fixedWidths=production?.cargo?.allowed_widths ?? production?.pullout_dryer?.allowed_widths;
+  if(!fixedWidths&&production?.dryer?.width_step_mm){
+    const step=production.dryer.width_step_mm,first=Math.ceil(limits.w[0]/step)*step;
+    fixedWidths=Array.from({length:Math.max(0,Math.floor((limits.w[1]-first)/step)+1)},(_,i)=>first+i*step);
+  }
+  const sides=new Set(production?.doors?.map(door=>door.side));
+  const front=production?.front?.kind ?? model?.front?.kind ?? defaults.layout;
+  const configurableSide=production&&(globalThis.MF_FURNITURE_CORE.doorFamilyById(model.id)||production.gola||production.upper||
+    production.modern?.family==='upper1'||production.tall||production.corner);
+  let opening='По выбранному фасаду';
+  if(production?.dishwasher)opening='Вниз, откидное';
+  else if(sides.has('up'))opening='Вверх, подъёмное';
+  else if(front==='drawers'||production?.cargo||production?.pullout_dryer)opening='Выдвижное';
+  else if(front==='combo')opening='Распашное и выдвижное';
+  else if(sides.has('left')&&sides.has('right'))opening='Две распашные створки';
+  else if(!exact&&configurableSide&&sides.size)opening='Распашное, сторона на выбор';
+  else if(sides.has('left'))opening='Распашное влево';
+  else if(sides.has('right'))opening='Распашное вправо';
+  else if(front==='doors')opening='Распашное';
+  else if(front==='niche'&&defaults.drawers)opening='Выдвижной ящик и открытая ниша';
+  else if(front==='none'||front==='niche')opening='Открытый';
+  const verified=production?.source_sha256&&globalThis.MF_CATALOGUE_DRILLING?.includes(production.source_sha256);
+  const drilling=verified?'есть проверенные операции':production?'сверка по фрагменту БАЗИС':'уточнить для выбранного исполнения';
+  return [`Ш ${fixedWidths?.length?fixedWidths.map(mmText).join(' / '):catalogueDimension(limits.w)} · В ${catalogueDimension(limits.h)} · Г ${catalogueDimension(limits.d)} мм`,
+    'Открывание: '+opening,'Присадка: '+drilling];
+}
+/* module-catalogue:search-end */
+
 function addCatalogueButton(root,opt){
   const b=document.createElement('button');
   b.className='mf3d-module';
   b.type='button';
   b.dataset.category=opt.category||'other';
-  b.dataset.search=(opt.label+' '+opt.description+' '+(opt.search||'')).toLowerCase();
+  const model=opt.bazis?bazisById.get(opt.bazis):kitchenTemplates[opt.template];
+  b.dataset.search=enrichCatalogueSearch(opt.label,opt.description,opt.search,model?.label,model?.source_file,model?.id,opt.template,opt.module);
   if(opt.module)b.dataset.module=opt.module;
   if(opt.template)b.dataset.template=opt.template;
   if(opt.bazis)b.dataset.bazis=opt.bazis;
@@ -361,6 +461,14 @@ function addCatalogueButton(root,opt){
   strong.textContent=opt.label;
   span.textContent=opt.description;
   copy.append(strong,span);
+  const defaults=model?.defaults||moduleDefs[opt.module];
+  if(defaults){
+    const meta=document.createElement('span');meta.className='studio-card-facts';
+    for(const fact of catalogueCardFacts(model,defaults,opt.exact)){
+      const line=document.createElement('span');line.textContent=fact;meta.append(line);
+    }
+    copy.append(meta);
+  }
   b.append(icon,copy);
   b.onclick=()=>opt.bazis?addBazisModule(opt.bazis):(opt.template?addTemplate(opt.template):addModule(opt.module));
   root.append(b);
@@ -373,12 +481,12 @@ function categoryKey(t){
   return'other';
 }
 function applyCatalogueFilter(){
-  const q=($('module-search')?.value||'').trim().toLowerCase();
+  const q=catalogueText($('module-search')?.value);
   for(const b of document.querySelectorAll('#module-catalogue .mf3d-module')){
     const cat=b.dataset.category||'other';
-    const inTab=activeModuleFilter==='all'?true:(activeModuleFilter==='kitchen'?cat!=='other':cat===activeModuleFilter);
+    const inTab=Boolean(q)||activeModuleFilter==='all'||(activeModuleFilter==='kitchen'?cat!=='other':cat===activeModuleFilter);
     const search=b.dataset.search||'';
-    const inSearch=!q||(globalThis.MF_I18N?.matches(search,q)??search.includes(q));
+    const inSearch=matchesCatalogueText(search,q);
     b.hidden=!(inTab&&inSearch);
   }
   for(const group of document.querySelectorAll('#module-catalogue .mf3d-module-group')){
@@ -1416,6 +1524,9 @@ async function exportBazisProjectReady(){
 }
 function exportBazisProject(liraProfiles=[], documentOptions=null){
   // Export is read-only: do not migrate source pins in the active scene.
+  if(state.items.some(item=>item.draft_execution)){
+    status('В проекте есть эскиз нового исполнения. Откройте «Проверить проект», чтобы увидеть условия выпуска в БАЗИС.');return;
+  }
   const briefError=globalThis.MF_PRODUCTION_NOTES?.validate(state);
   if(briefError){status(briefError);return;}
   const plinthError=globalThis.MF_ACCESSORIES?.plans(state).find(p=>p.error)?.error;if(plinthError){status(plinthError);return;}
@@ -1788,7 +1899,15 @@ async function toOrder({openAccount=false}={}){
 }
 
 async function start(){
-  try{user=await api('/auth/me')}catch{location.assign('/login');return}
+  try{user=await api('/auth/me')}catch{
+    let destination='/login';
+    if(new URLSearchParams(location.search).has('quick')){
+      const {readQuickIntake,quickIntakeQuery}=await import('/account/planner/quick-intake.mjs');
+      const intake=readQuickIntake(location.search);
+      if(intake)destination+='?'+quickIntakeQuery(intake);
+    }
+    location.assign(destination);return;
+  }
   await globalThis.MF_I18N?.applyAccount(user);
   if(user.capabilities?.constructor_edit===false){closeConstructorAccess();return;}
   if(user.roles?.includes('client'))watchConstructorAccess();

@@ -476,3 +476,5 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .desk-handle-settings .wardrobe-door-editor{min-width:0}
 #planner-assistant-dialog[data-desk] .wardrobe-figure canvas{height:100%;object-fit:contain;pointer-events:none}
 #planner-assistant-dialog[data-desk] .assistant-visuals:has(.wardrobe-live:not([hidden])) .assistant-drawing{display:none}
+.finished-dimensions .finished-size-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-block:8px}
+.finished-dimensions ul{margin-block:8px;padding-inline-start:20px}

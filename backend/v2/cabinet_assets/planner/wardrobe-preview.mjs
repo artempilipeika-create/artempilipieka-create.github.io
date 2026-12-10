@@ -1,6 +1,6 @@
 import {poseDishwasher} from './kitchen-machines.mjs';
 import * as THREE from './vendor/three.module.js';
-import {MeshFactory} from './module-mesh.mjs?v=20261210-loft-hardware';
+import {MeshFactory} from './module-mesh.mjs?v=20261211-references';
 import {WardrobeMotion,drawerKey} from './wardrobe-motion.mjs?v=20261210-loft-hardware';
 import {clearanceSession,drawerStroke} from './wardrobe-clearance.mjs';
 import {placeCarcass} from './carcass-model.mjs';

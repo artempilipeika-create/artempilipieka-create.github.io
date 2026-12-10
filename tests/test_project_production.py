@@ -1,8 +1,10 @@
 """Use the cabinet APIs, real export workers and a local Telegram substitute."""
 import json
 from decimal import Decimal
+from io import BytesIO
 from uuid import uuid4
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 from backend.v2.commercial_telegram_review import handle_update
 from backend.v2.constructor_dispatch import dispatch_one
@@ -43,6 +45,16 @@ def test_project_cut_routes_lamination_to_two_18_mm_blanks_and_wide_edge(api, se
     assert not warnings
     assert [row['route'] for row in details]==['solid','glued_18_18']
     assert [row['edges']['L1']['edge']['article'] for row in details]==['QA-GLUE-22','QA-GLUE-42']
+    assert [row['detail_id'] for row in details]==[solid['item_id'],'glued']
+    assert {row['bazis_position'] for row in details}=={'M1-01','M2-01'}
+    preview = post(api,'/3d-estimates/preview',project['scene'])
+    edge = next(row for row in preview['groups']['materials']['rows'] if row.get('article')=='QA-GLUE-42')
+    assert '42 × 1.8 мм' in edge['name']
+    xlsx = api.get(f"/api/v2/3d-projects/{project['project_id']}/detalization.xlsx?version=1")
+    assert xlsx.status_code==200, xlsx.text
+    with ZipFile(BytesIO(xlsx.content)) as archive:
+        text=archive.read('xl/worksheets/sheet1.xml').decode('utf-8')
+    assert 'X1 42 мм' in text and 'ID детали glued' in text
     result = calculate(plain(inputs))
     recipe, = result['manufacturing_recipes']
     assert recipe['same_material'] and recipe['front_qty']==recipe['backing_qty']==1 and recipe['child_qty']==2

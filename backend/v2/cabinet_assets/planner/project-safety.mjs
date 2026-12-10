@@ -1,5 +1,5 @@
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
-import {checkProject} from './project-checks.mjs?v=20261210-loft-hardware';
+import {checkProject} from './project-checks.mjs?v=20261210-stage23';
 import {fitSavedCornerStrips} from './ai-kitchen-project.mjs';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
 const button=(text,fn)=>{const e=el('button',text,'secondary');e.type='button';e.onclick=fn;return e;};
@@ -100,7 +100,9 @@ export class ProjectSafety {
   build(){
     const actions=document.querySelector('.mf3d-top-actions');
     const menu=document.querySelector('.studio-menu > .studio-menu-panel');this.versionsButton=button('Версии проекта',()=>this.showVersions());this.versionsButton.id='project-versions';
-    this.draftsButton=button('Черновики на устройстве',()=>this.showDrafts());this.draftsButton.id='project-drafts';menu.prepend(this.versionsButton,this.draftsButton);
+    this.draftsButton=button('Черновики на устройстве',()=>this.showDrafts());this.draftsButton.id='project-drafts';
+    this.checksButton=button('Проверить проект',()=>this.showChecks());this.checksButton.id='project-checks';
+    menu.prepend(this.checksButton,this.versionsButton,this.draftsButton);
     this.warning=el('div',null,'mf-project-warning');this.warning.id='project-save-warning';this.warning.hidden=true;this.warning.setAttribute('role','status');
     this.warningText=el('span');this.retryButton=button('Повторить',()=>this.flush().catch(()=>{}));
     this.copyButton=button('Сохранить копией',()=>this.saveCopy().catch(e=>this.bridge.status(message(e))));
@@ -115,6 +117,27 @@ export class ProjectSafety {
     this.draftsDialog=this.dialog('project-drafts-dialog','Восстановление проекта');
     this.draftsDialog.append(el('p','Здесь остались изменения, которые не подтверждены сервером. Если проект открыт в другой вкладке, сравните версии перед продолжением.','mf-project-hint'));
     this.draftList=el('div',null,'mf-version-list');this.draftsDialog.append(this.draftList);
+    this.checksDialog=this.dialog('project-checks-dialog','Проверка проекта');
+    this.checkList=el('div',null,'mf-version-list');this.checksDialog.append(this.checkList);
+  }
+  showChecks(){
+    let issues;
+    try{issues=this.report().issues;}catch(error){this.bridge.status(message(error));return;}
+    this.checkList.replaceChildren();
+    if(!issues.length)this.checkList.append(el('p','Замечаний по текущему проекту нет.'));
+    const severity={error:'Исправить',warning:'Проверить',info:'Уточнить'};
+    for(const issue of issues){
+      const row=el('article',null,'mf-version-row'),info=el('div');
+      info.append(el('strong',issue.name),el('small',severity[issue.severity]+' · '+issue.message));
+      if(issue.detail)info.append(el('small',issue.detail));
+      row.append(info);
+      if(issue.itemId)row.append(button('Показать модуль',()=>{
+        this.checksDialog.close();this.app.adapter.select(issue.itemId);this.app.scene.fit('selected');
+      }));
+      else if(issue.code.startsWith('survey'))row.append(button('Открыть замер',()=>{this.checksDialog.close();this.app.roomSetup.open();}));
+      this.checkList.append(row);
+    }
+    this.show(this.checksDialog);
   }
   async saveCopy(){
     this.capture(false);const previous=this.engine;

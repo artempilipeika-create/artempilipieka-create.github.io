@@ -33,3 +33,14 @@ body[data-room-ready=true][data-room-has-features=true] #studio-empty-scene{disp
 #equipment-controls{margin:0 0 24px;padding:16px}#equipment-controls .room-feature-grid{margin:18px 0}#equipment-controls input,#equipment-controls select{width:100%;min-width:0}.equipment-inspector-preview{display:block;width:100%;height:150px;object-fit:contain;background:#efede6;border-radius:9px}.equipment-error{color:#9b4c32;font-size:12px}#equipment-project-list{display:grid;gap:8px;margin:18px 0}#equipment-project-list [aria-pressed=true]{border-color:#51734c;background:#e5eeda}
 
 .mf3d-right.equipment-active .studio-native-note{display:none}
+
+#room-detailed-survey{margin-top:24px;padding-top:20px;border-top:1px solid #dce2d6}
+#room-detailed-survey summary{cursor:pointer;font-size:16px;font-weight:650}
+#room-detailed-survey>div{display:grid;gap:12px;padding-top:14px}
+#room-detailed-survey h4,#room-detailed-survey p{margin:0}
+#room-detailed-survey button{justify-self:start}
+#room-detailed-survey img{display:block;width:min(100%,360px);height:auto;border-radius:8px}
+.room-survey-card{min-width:0;margin:0;padding:12px;border:1px solid #dce2d6;border-radius:8px;background:#fff}
+.room-survey-card button{margin-top:10px}
+#room-detailed-survey input[type=checkbox]{width:22px;min-height:22px;padding:0;accent-color:#4c633c}
+#room-setup[data-section]:not([data-section=room]) #room-detailed-survey{display:none}

@@ -178,6 +178,7 @@ function body(ui){
    f.dresser.installation=v;
  });
  ui.number('width','Ширина, мм',200,2400);ui.number('height','Высота корпуса, мм',200,3000);ui.number('depth','Глубина корпуса, мм',200,1200);
+ ui.finishedDimensionControls();
  if(f.dresser.installation==='wall')ui.number('elevation','От пола до низа корпуса, мм',0,5000);
  routes(ui);
  const shell=group(ui.form,'Конструкция корпуса');

@@ -17,10 +17,11 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import Field
 
-from . import assembly_documents, catalogue, constructor_cutlist, customer_hardware, production_drawing_pack
+from . import assembly_documents, catalogue, constructor_cutlist, customer_hardware, production_drawing_pack, wardrobe_estimate
 from .assembly_drilling import MAX_BYTES, Panel, Report
 from .auth_api import StrictModel
 from .cabinet_ui import CSP
+from .commercial_dimensions import STANDARD_GLUE_ALLOWANCE_MM
 from .constructor_document import materials_for_scene, render_document
 from .db import transaction
 from .events import record_event
@@ -148,10 +149,12 @@ def edge_text(side, edge):
     if not edge:
         return None
     article = edge.get('article')
-    return ' · '.join(str(v) for v in (side,article,f'{edge.get("thick",1):g} мм') if v is not None and v != '')
+    width = edge.get('tape_width')
+    sizing = f'{width} × {edge.get("thick",1):g} мм' if width else f'{edge.get("thick",1):g} мм'
+    return ' · '.join(str(v) for v in (side, article, sizing) if v is not None and v != '')
 
 
-def part_rows(source, labels):
+def part_rows(source, labels, edge_book=None, frozen_glue_widths=None):
     rows = []
     for module in source.modules:
         group = module_id(module['items'][0]) if module['items'] else None
@@ -161,7 +164,7 @@ def part_rows(source, labels):
             if item.get('module_type')=='blank':
                 blank = constructor_cutlist.item_panels(item,source.geometry)[0]
                 part = {**part,**blank, 'name':part['name']}
-            part_identifier = part.get('id') or f'{part.get("source_item_id") or "shared"}:{part["mark"]}'
+            part_identifier = constructor_cutlist.part_identity(part)
             material = labels.get(str(part.get('variant') or '')) or part.get('materialName') or (
                 'Стекло' if part.get('glass') else None)
             if not material:
@@ -175,7 +178,8 @@ def part_rows(source, labels):
                     if edge and edge.get('clip'):
                         cut[1 if index < 2 else 0] -= Decimal(str(edge['thick']))
             else:
-                cut[2] = Decimal('18')
+                allowance = 2*STANDARD_GLUE_ALLOWANCE_MM
+                cut = [finished[0]+allowance, finished[1]+allowance, Decimal('18')]
             if not all(value>0 for value in cut):
                 raise ValueError(f'Проверьте размеры заготовки {part["mark"]} после вычета кромки.')
             labels_by_edge = edge_names(part)
@@ -183,7 +187,11 @@ def part_rows(source, labels):
             notes = [part.get('productionNote'),item.get('production_note'),
                      'Проверить стороны кромления' if review else None]
             if part.get('laminated'):
-                notes.append('Склейка 18 + 18 мм, две заготовки на деталь')
+                final = ' × '.join(f'{size:g}' for size in finished)
+                notes.append(f'Склейка 18 + 18 мм, две заготовки на деталь · готовый размер {final} мм')
+                for edge in edges:
+                    if edge:
+                        edge['tape_width'] = constructor_cutlist.laminated_tape(part,edge,edge_book,frozen_glue_widths)
             rows.append(dict(module=module['mark'],module_id=group,position=part['mark'],part_id=part_identifier,
                              name=part['name'],material=material,qty=part.get('qty',1),finished=finished,cut=tuple(cut),
                              edges=edges,note=' · '.join(text for text in notes if text),native_item=part.get('source_item_id'),
@@ -320,7 +328,7 @@ def packages(conn, project, workspace, quote):
             workspace = {**workspace, 'card':{**card, 'technologist_name':technologist['email']}}
     checks = workshop_checks(scene) if scene.get('items') else []
     archive_source = None
-    if scene.get('items'):
+    if scene.get('items') and not any(check['code']=='draft-execution' for check in checks):
         # A draft can be checked against the current catalogue. A published
         # quote always uses its own catalogue release, even after rollback.
         release = (UUID(release) if isinstance(release,str) else release) if quote else catalogue.active(conn)
@@ -331,7 +339,10 @@ def packages(conn, project, workspace, quote):
                 stocks[key] = material
                 labels[key] = ' · '.join(str(material[field]) for field in ('manufacturer','article','name')
                                         if material.get(field)) or labels.get(key)
-            rows = part_rows(source,labels)
+            laminated = any(it.get('blank_lamination')=='glued_18_18' for it in scene.get('items', ()))
+            edge_book = wardrobe_estimate.rates_for_catalogue(conn,release)[0] if laminated else None
+            glue_widths = quote['snapshot'].get('glue_widths') if quote else None
+            rows = part_rows(source,labels,edge_book,glue_widths)
             native = native_source(conn,name,scene,release,quote)
             structural_checks(checks,source,rows,native)
             archive_source = (name,scene,numbers,labels,stocks,source,rows,native)

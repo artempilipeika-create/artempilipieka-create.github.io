@@ -6,9 +6,11 @@ import {startKitchenPlanning} from './kitchen-planning.mjs';
 import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {planReadyLayout,readyWardrobes} from './wardrobe-ready-layouts.mjs';
+import {buildSpecialExecution,specialExecutions} from './special-executions.mjs?v=20261211-references';
 
 export const readySolutions={
  kitchens:readyKitchens,
+ executions:specialExecutions,
  wardrobes:[
   {id:'hall',width:1000,depth:420},
   {id:'couple',width:1800,depth:600},
@@ -31,7 +33,7 @@ function buildWardrobe(adapter,solution){
 }
 
 // Assemble the new project away from the editor, so a failed placement leaves the current draft intact.
-export function buildReadySolution(adapter,category,id){
+export function buildReadySolution(adapter,category,id,values){
  const solution=readySolutions[category]?.find(item=>item.id===id);
  if(!solution)throw Error('Готовое решение не найдено.');
  const kitchen=category==='kitchens',scene={items:[],view_mode:'3d',displaySettings:presetSettings(kitchen?'warm':'studio'),room:{
@@ -40,7 +42,8 @@ export function buildReadySolution(adapter,category,id){
  let selectedId=null;
  const draft=new StateAdapter({...adapter.bridge,supportsElevation:true,state:()=>scene,projectId:()=>null,
   selected:()=>scene.items.find(item=>item.item_id===selectedId),select:id=>{selectedId=id;},refresh(){}});
- if(kitchen){startKitchenPlanning(draft);buildKitchen(draft,solution);}
+ if(category==='executions')buildSpecialExecution(draft,solution,values);
+ else if(kitchen){startKitchenPlanning(draft);buildKitchen(draft,solution);}
  else buildWardrobe(draft,solution);
  scene.selected_item_id=selectedId;
  return {name:solution.name,scene,selectedId};

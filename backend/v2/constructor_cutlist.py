@@ -4,13 +4,15 @@ from decimal import Decimal
 from .localization import text as localized_text
 from io import BytesIO
 from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 import re
 
 from .kitchen_estimate import project_geometry
 from .kitchen_worktop import with_default_worktops
-from .commercial_dimensions import GLUED_FINISHED_SIZES
+from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, GLUED_FINISHED_SIZES, glue_tape_key
+from .bazis_rates import glued_edge
 
 SHEET = 'Деталировка'
 HEADERS = ('№', 'длина (Х)', 'ширина (У)', 'кол-во', 'Х1', 'Х2', 'Y1', 'Y2', 'Примечание')
@@ -58,14 +60,34 @@ def cut_geometry(scene, *, positions=False):
     return geometry
 
 
-def panels_for(scene):
-    geometry = cut_geometry(scene)
-    for item in scene.get('items', ()):
-        note = item.get('production_note') or ''
-        for part in item_panels(item, geometry):
-            yield part, note
-    for part in geometry['extraPanels']:
-        yield part, ''
+def positioned_panels(scene, module_numbers=None, *, scene_order=False):
+    from .assembly_documents import build_modules
+    from .execution_drafts import require_complete_executions
+
+    require_complete_executions(scene)
+    scene = with_default_worktops(scene)
+    geometry = cut_geometry(scene, positions=True)
+    modules, _ = build_modules(scene, geometry, item_panels=item_panels, module_numbers=module_numbers)
+    items = {item['item_id']: item for item in scene.get('items', ())}
+    parts = [part for module in modules for part in module['parts']]
+    if scene_order:
+        order = {item_id: index for index, item_id in enumerate(items)}
+        parts.sort(key=lambda part: order.get(part.get('source_item_id'), len(items)))
+    for part in parts:
+        yield part, items.get(part.get('source_item_id'), {})
+
+
+def part_identity(part):
+    value = str(part.get('id') or f'{part.get("source_item_id") or "shared"}:{part["mark"]}')
+    return value if len(value)<=100 else str(uuid5(NAMESPACE_URL,'martinforest.by/detail/'+value))
+
+
+def laminated_tape(part, edge, book, frozen=None):
+    variant, thickness, article = part.get('variant'), edge['thick'], edge.get('article') or ''
+    if frozen and (width := frozen.get(glue_tape_key(variant, thickness, article))):
+        return width
+    stock = glued_edge(book or {}, variant, thickness, article)
+    return (stock or {}).get('width') or DEFAULT_GLUE_EDGE_WIDTH_MM
 
 
 def panel_edges(part):
@@ -99,15 +121,9 @@ def part_name(part, item):
     return name
 
 
-def groups_for(scene, materials):
-    from .assembly_documents import build_modules
-
-    scene = with_default_worktops(scene)
-    modules, _ = build_modules(scene, cut_geometry(scene, positions=True), item_panels=item_panels)
-    items = {item['item_id']: item for item in scene.get('items', ())}
+def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
     groups = {}
-    for part in (part for module in modules for part in module['parts']):
-        item = items.get(part.get('source_item_id'), {})
+    for part, item in positioned_panels(scene, module_numbers):
         note = (item.get('production_note') or '').strip()
         variant = str(part.get('variant') or '')
         material = materials.get(variant) or part.get('materialName')
@@ -131,6 +147,11 @@ def groups_for(scene, materials):
             notes.append(f'Кромление {mode} · клей {glue}')
         if laminated:
             notes[:0] = [GLUED_FINISHED_SIZES, 'Два слоя ЛДСП 18 мм · кромка на всю толщину детали']
+            widths = [f'{side} {laminated_tape(part, edge, edge_book)} мм' for side, edge in
+                      zip(('X1','X2','Y1','Y2'),sides['length']+sides['width']) if edge]
+            if widths:
+                notes.append('Ширина кромки · '+', '.join(widths))
+            notes.append('ID детали '+part_identity(part))
         if review:
             notes.append('Сверить кромку')
         if any(cut.get('key') == 'curveCut' for cut in part.get('cuts', ())):
@@ -215,8 +236,9 @@ def _xml(element):
     return ET.tostring(element, encoding='utf-8', xml_declaration=True)
 
 
-def render(name, scene, materials, phone=''):
-    sheet, end = _sheet(groups_for(scene, materials).items(), name, phone, detailed=True)
+def render(name, scene, materials, phone='', *, edge_book=None, module_numbers=None):
+    groups = groups_for(scene, materials, edge_book=edge_book, module_numbers=module_numbers)
+    sheet, end = _sheet(groups.items(), name, phone, detailed=True)
     return _workbook(sheet, 'J', end)
 
 

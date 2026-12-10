@@ -17,7 +17,8 @@ from . import bazis_rates, catalogue
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import sheet_estimator
-from .commercial_dimensions import STANDARD_GLUE_ALLOWANCE_MM
+from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, STANDARD_GLUE_ALLOWANCE_MM, glue_tape_key
+from .execution_drafts import reference_geometry
 from .estimate_drilling import drill_key
 from .sales_hardware import module_hardware, purchasing_rows
 from .three_d_document import WARDROBE_RODS, with_installed_drawer_depths
@@ -53,7 +54,7 @@ def ratebook():
     for sku, product in list(prices.items()):
         if vendor_article := product.get('vendorArticle'):
             prices.setdefault(vendor_article, product)
-    return book, prices, data_file('drilling')
+    return bazis_rates.with_glued_edges(book), prices, data_file('drilling')
 
 
 def rates_for_catalogue(conn, release=None):
@@ -68,7 +69,7 @@ def rates_for_catalogue(conn, release=None):
         item = row['snapshot']
         (materials if item['kind']=='material' else edges).append(item)
     if not materials and not edges:
-        return base, prices, drilling
+        return bazis_rates.with_glued_edges(base,conn,release), prices, drilling
     sheets = [bazis_rates.estimate_board(item) for item in materials]
     widths = {item['variant_id']: [item['length'], item['width']] for item in materials}
     standard = next((board for board in sheets if board['family']=='countertop'
@@ -82,13 +83,14 @@ def rates_for_catalogue(conn, release=None):
                 for board in base['sheets']]
     book = {**base, 'sheets': sheets+previous, 'sheetFormats': {**base.get('sheetFormats',{}), **widths},
             'bazisEdges': bazis_rates.edge_index(edges)}
-    return book, prices, drilling
+    return bazis_rates.with_glued_edges(book,conn,release), prices, drilling
 
 
 class Lines:
     def __init__(self, breakdown=None):
         self.breakdown = breakdown
         self.groups = {group: {} for group in GROUPS}
+        self.glue_widths = {}
 
     def add(self, group, key, name, qty, unit, rate=None, *, record=None, reason=None, article=None, photo=None):
         if qty == 0:
@@ -145,6 +147,8 @@ class Lines:
                       base=float(base_total), total=float(customer_total), complete=missing == 0)
         if self.breakdown:
             result['modules'] = self.breakdown.finish(result)
+        if self.glue_widths:
+            result['glue_widths'] = self.glue_widths
         if installation_cents:
             installation = Decimal(installation_cents) / 100
             row = dict(name=INSTALLATION_TITLE, qty=1, unit='услуга', unitPrice=float(installation),
@@ -209,35 +213,42 @@ def panel_costs(scene, book, lines):
             lines.add('materials','edge-plan:'+item['item_id'],name+' · схема кромления',None,'м',reason='Сверить оклейку с фрагментом БАЗИС')
         for edge in parts:
             et=decimal(edge['thick'])
-            totals[et] += decimal(edge['mm'])/1000 if 'mm' in edge else dimensions[edge['span']]/1000
+            article = (edge.get('article') or '') if laminated else ''
+            totals[et,article] += (
+                decimal(edge['mm'])/1000 if 'mm' in edge else dimensions[edge['span']]/1000)
             if edge.get('clip') and edge.get('span')=='length':
                 raw_w-=et
             if edge.get('clip') and edge.get('span')=='width':
                 raw_l-=et
-        for edge_t,edge_m in totals.items():
+        for (edge_t,article),edge_m in totals.items():
             widths=(22,23) if thickness<=18 else (42,43) if thickness<=36 else ()
-            minimum = thickness if laminated else next(iter(widths),thickness)
-            selected = bazis_rates.matching_edge(board['bazis'], book['bazisEdges'], thickness=edge_t,
-                       min_width=minimum) if 'bazis' in board else None
-            if laminated and not selected and 'bazis' in board:
-                selected = bazis_rates.matching_edge(board['bazis'], book['bazisEdges'], min_width=minimum)
-            if 'bazis' in board:
+            if laminated:
+                selected = bazis_rates.glued_edge(book, variant, edge_t,article)
+                match = {**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
+                if 'amount' in match:
+                    match['price']=match['amount']
+            elif 'bazis' in board:
+                selected = bazis_rates.matching_edge(board['bazis'], book['bazisEdges'], thickness=edge_t,
+                            min_width=next(iter(widths),thickness))
                 match={**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
                 if 'amount' in match:
                     match['price']=match['amount']
             else:
                 candidates=[v for w in widths for v in edges.get((board.get('brand'),board.get('code'),board.get('texture'),w,edge_t),[])]
-                if laminated and not candidates:
-                    candidates=[v for v in book['edges'] if v['width'] in widths
-                                and (v['brand'],v['code'],v['texture'])==(board.get('brand'),board.get('code'),board.get('texture'))]
                 if lines.breakdown:
                     candidates=kitchen.edge_options(board,edge_t,thickness,candidates)
                 match=max(candidates,key=lambda r:r['price'],default={})
-            tape=match.get('name') if 'bazis' in board and selected else None
+            tape=match.get('name') if 'bazis' in board or laminated else None
+            if tape and laminated:
+                tape += ' · '+str(match['width'])+' × '+str(match['thickness'])+' мм'
             if not tape:
                 tape='Кромка ПВХ '+str(match.get('width') or next(iter(widths),'—'))+' × '+str(match.get('thickness',edge_t))+' мм · '+label
-            lines.add('materials','edge:'+material_key+':'+str(thickness)+':'+str(decimal(match.get('thickness',edge_t)).normalize()),tape,edge_m,'м',
-                      match.get('price'),record=match,article=match.get('article'))
+            edge_id='edge:'+material_key+':'+str(thickness)+':'+str(decimal(match.get('thickness',edge_t)).normalize())
+            if laminated:
+                tape_width = str(match.get('width') or DEFAULT_GLUE_EDGE_WIDTH_MM)
+                lines.glue_widths[glue_tape_key(variant, edge_t, article)] = tape_width
+                edge_id+=':'+tape_width+':'+str(match.get('article') or article)
+            lines.add('materials',edge_id,tape,edge_m,'м',match.get('price'),record=match,article=match.get('article') or article or None)
             edge_key='edgeComplex' if min(width,length)<60 else 'edgeThick' if thickness>22 else 'edgeNormal'
             lines.work(operations,edge_key,edge_m)
         layers = 2 if laminated else 1
@@ -426,6 +437,9 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
     scene = with_default_worktops(scene)
     book, prices, drilling = rates or ratebook()
     items = scene.get('items') or []
+    if any(item.get('draft_execution') for item in items):
+        items = [item for item in items if not reference_geometry(item)]
+        scene = {**scene, 'items': items}
     has_kitchen = any(kitchen.is_kitchen(it) for it in items) or bool(scene.get('wallPanels') or scene.get('plinths'))
     lines = Lines(kitchen.Breakdown(items) if has_kitchen or include_module_breakdown else None)
     geometry = None

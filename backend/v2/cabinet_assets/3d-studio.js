@@ -89,23 +89,29 @@
   }
   addCatalogueButton=function studioCatalogueButton(root,opt){
     const it=defaultItem(opt),b=make('button','mf3d-module');b.type='button';
-    b.dataset.category=itemGroup(it);b.dataset.search=titleText(opt.label+' '+opt.description+' '+(opt.search||''));
+    const model=templateFor(it),defaults=model?.defaults||moduleDefs[opt.module]||moduleDefs.chest;
+    b.dataset.category=itemGroup(it);
+    b.dataset.search=enrichCatalogueSearch(opt.label,opt.description,opt.search,model?.label,model?.source_file,model?.id,opt.template,opt.module);
     if(opt.module)b.dataset.module=opt.module;if(opt.template)b.dataset.template=opt.template;if(opt.bazis)b.dataset.bazis=opt.bazis;
+    if(opt.exact)b.dataset.nativeExact='true';
     b.dataset.width=String(it.width);b.dataset.tags=[...cardTags(opt,it)].join(' ');
     b.setAttribute('aria-label','Добавить: '+opt.label+', '+it.width+' × '+it.height+' × '+it.depth+' мм');
-    b.title=opt.label+' · '+(opt.description||'');
+    b.title=[opt.label,model?.source_file].filter(Boolean).join(' · ');
     const c=make('canvas','studio-preview');c.width=300;c.height=207;c.setAttribute('aria-hidden','true');paintPreview(c,it);
     const copy=make('span','mf3d-module-copy');copy.append(make('strong','',opt.label),make('span','',descriptionFor(it,opt.description)));
-    const meta=make('span','studio-card-meta');meta.append(make('span','studio-card-dimensions',it.width+' × '+it.height+' × '+it.depth+' мм'));
+    const meta=make('span','studio-card-meta');
+    const facts=make('span','studio-card-facts');
+    for(const fact of catalogueCardFacts(model,defaults,opt.exact))facts.append(make('span','',fact));
+    meta.append(facts);
     if(opt.bazis)meta.append(make('span','studio-source','БАЗИС'));
     const visual=make('span','studio-card-visual');
     // Each kitchen photograph uses the same native model that this button inserts.
     const artwork=globalThis.MF_CATALOGUE_ARTWORK?.[opt.bazis],photoFamily=artwork?.file;
     if(artwork){
-      b.dataset.search+=' '+titleText([artwork.title,artwork.description,...artwork.badges].join(' '));
+      b.dataset.search=enrichCatalogueSearch(b.dataset.search,artwork.title,artwork.description,...artwork.badges);
       const poster=make('img','studio-preview studio-preview-tripo');poster.src=globalThis.MF_CHOICE_CARDS?.image(photoFamily)||'/account/planner/module-card-images/'+photoFamily+'.webp';poster.alt='';poster.width=800;poster.height=800;poster.loading='lazy';poster.decoding='async';poster.draggable=false;
       poster.addEventListener('error',()=>poster.replaceWith(c),{once:true});visual.append(poster);b.dataset.cardArtwork=artwork.source;
-      copy.querySelector('strong').textContent=artwork.title;copy.querySelector('span').textContent=artwork.description;
+      if(!opt.exact){copy.querySelector('strong').textContent=artwork.title;copy.querySelector('span').textContent=artwork.description;}
       const badges=make('span','studio-card-options');for(const label of artwork.badges)badges.append(make('span','',label));copy.append(badges);
     }else visual.append(c);
     const category=make('span','studio-card-category',categoryNames[itemGroup(it)]||'Модуль');
@@ -121,22 +127,45 @@
     b.onclick=()=>{if(!state)return;opt.bazis?addBazisModule(opt.bazis):opt.template?addTemplate(opt.template):addModule(opt.module);b.classList.add('studio-added');};
     catalogue.set(b,{opt,it});root.append(b);
   };
+  function nativeCatalogueGroup(root,query){
+    const previous=root.querySelector('[data-native-search]');
+    if(previous?.dataset.nativeSearch===query)return previous;
+    if(previous){
+      previous.querySelectorAll('.mf3d-module').forEach(card=>catalogue.delete(card));
+      previous.remove();
+    }
+    const exact=exactCatalogueModels(query,bazisModules);
+    const models=exact.length?exact:dryerCatalogueModels(query,bazisModules);
+    if(!models.length)return null;
+    const group=make('div','mf3d-module-group');group.dataset.nativeSearch=query;
+    group.dataset.nativeSearchOnly=String(Boolean(exact.length));
+    group.append(make('h3','',exact.length?'Исполнения БАЗИС':'Верхние шкафы с сушкой'));
+    for(const [index,model] of models.entries()){
+      addCatalogueButton(group,{bazis:model.id,label:catalogueModelLabel(model),description:model.source_file,exact:true});
+      group.lastElementChild.dataset.studioOrder=String(index);
+    }
+    root.prepend(group);
+    return group;
+  }
   applyCatalogueFilter=function studioCatalogueFilter(){
-    const q=titleText(get('module-search').value.trim());let count=0;
+    const q=catalogueText(get('module-search').value),root=get('module-catalogue');let count=0;
     const finishing=activeModuleFilter==='finishes',blanks=activeModuleFilter==='blanks',finishMenu=get('kitchen-finishes-menu');if(finishMenu)finishMenu.hidden=!finishing;
     const blanksMenu=get('mf-blank-catalog');if(blanksMenu)blanksMenu.hidden=!blanks;
-    get('module-catalogue').hidden=finishing||blanks;const footnote=get('pane-catalog').querySelector('.studio-footnote');if(footnote)footnote.hidden=finishing||blanks;
+    root.hidden=finishing||blanks;const footnote=get('pane-catalog').querySelector('.studio-footnote');if(footnote)footnote.hidden=finishing||blanks;
     get('module-search').disabled=finishing||blanks;get('studio-sort').closest('label').hidden=finishing||blanks;
     get('pane-catalog').dataset.category=activeModuleFilter;
-    for(const b of get('module-catalogue').querySelectorAll('.mf3d-module')){
+    const native=nativeCatalogueGroup(root,finishing||blanks?'':q);
+    for(const b of root.querySelectorAll('.mf3d-module')){
       const tags=new Set((b.dataset.tags||b.dataset.category||'other').split(' '));
-      const matches=tags.has('ai')?activeModuleFilter==='ai':activeModuleFilter==='all'||(activeModuleFilter==='kitchen'?tags.has('base')||tags.has('wall')||tags.has('tall'):tags.has(activeModuleFilter));
+      const inTab=tags.has('ai')?activeModuleFilter==='ai':activeModuleFilter==='all'||(activeModuleFilter==='kitchen'?tags.has('base')||tags.has('wall')||tags.has('tall'):tags.has(activeModuleFilter));
       const search=b.dataset.search||'';
-      b.hidden=!(matches&&(!q||(globalThis.MF_I18N?.matches(search,q)??search.includes(q))));
+      const suggested=native?.contains(b);
+      const visible=native?.dataset.nativeSearchOnly==='true'?suggested:suggested||(q?matchesCatalogueText(search,q):inTab);
+      b.hidden=!visible;
       if(!b.hidden)count++;
     }
     const sort=get('studio-sort').value;
-    for(const group of get('module-catalogue').querySelectorAll('.mf3d-module-group')){
+    for(const group of root.querySelectorAll('.mf3d-module-group')){
       const cards=[...group.querySelectorAll('.mf3d-module')];
       if(sort==='name')cards.sort((a,b)=>(a.dataset.search||'').localeCompare(b.dataset.search||'','ru'));
       else if(sort==='width')cards.sort((a,b)=>+a.dataset.width-+b.dataset.width);
@@ -193,10 +222,23 @@
         const meta=make('span','studio-card-meta');meta.append(make('span','studio-card-dimensions',kind==='window'?'Размеры и положение по замеру':'Перетащите в сцену · привязка к стенам'),make('span','studio-source',kind==='window'?'ПРОЁМ':'TRIPO'));
         b.append(visual,copy,meta);b.onclick=()=>document.dispatchEvent(new CustomEvent('mf:room-equipment-add',{detail:{kind}}));equipment.append(b);
       }
+      const hood=make('button','mf3d-module studio-hood-card');hood.type='button';
+      hood.dataset.category='communications';hood.dataset.tags='communications';hood.dataset.roomFeature='worktop-hood';hood.dataset.width='600';
+      hood.dataset.search=enrichCatalogueSearch('Вытяжка над варочной панелью','каминная оборудование техника worktop-hood');
+      const hoodCopy=make('span','mf3d-module-copy');
+      hoodCopy.append(make('strong','','Вытяжка над варочной панелью'),make('span','','Оборудование, привязанное к варочной.'));
+      const hoodFacts=make('span','studio-card-facts');
+      hoodFacts.append(make('span','','Ш 400–1200 · В 525 · Г 450 мм'),make('span','','Присадка: по монтажной схеме модели'));
+      hoodCopy.append(hoodFacts);hood.append(hoodCopy);
+      hood.onclick=()=>document.dispatchEvent(new Event('mf:worktop-hood'));
+      equipment.append(hood);
       const editEquipment=make('button','secondary studio-sockets-edit','Расположение окон и техники');editEquipment.type='button';editEquipment.onclick=()=>document.dispatchEvent(new CustomEvent('mf:room-equipment-edit'));equipment.append(editEquipment);get('module-catalogue').append(equipment);
     }
     document.dispatchEvent(new CustomEvent('mf:ai-kitchen-catalogue',{detail:get('module-catalogue')}));
-    get('module-catalogue').querySelectorAll('.mf3d-module').forEach((b,i)=>b.dataset.studioOrder=String(i));
+    get('module-catalogue').querySelectorAll('.mf3d-module').forEach((b,i)=>{
+      b.dataset.studioOrder=String(i);
+      if(b.dataset.aiKitchen)b.dataset.search=enrichCatalogueSearch(b.dataset.search,b.dataset.aiKitchen);
+    });
     applyCatalogueFilter();
   };
   document.addEventListener('mf:ai-kitchen-ready',()=>{

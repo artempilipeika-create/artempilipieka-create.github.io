@@ -28,3 +28,24 @@ function refreshAccess() {
 refreshAccess();
 window.addEventListener('pageshow', event => { if (event.persisted) refreshAccess(); });
 document.querySelectorAll('.mf-menu').forEach(menu=>{menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}});});
+
+const quickForm=document.querySelector('.mf-home-quick');
+if(quickForm){
+  const product=quickForm.elements.quick,message=quickForm.querySelector('.mf-quick-error');
+  const dimensions=[...quickForm.querySelectorAll('[data-quick-size]')];
+  function syncQuickForm(){
+    for(const group of dimensions)group.disabled=group.hidden=group.dataset.quickSize!==product.value;
+    message.hidden=true;
+  }
+  product.addEventListener('change',syncQuickForm);
+  window.addEventListener('pageshow',syncQuickForm);
+  quickForm.addEventListener('input',()=>{message.hidden=true;});
+  quickForm.addEventListener('submit',event=>{
+    if(product.value!=='wardrobe')return;
+    const known=Object.entries(Object.fromEntries(new FormData(quickForm))).filter(([key,value])=>key!=='quick'&&value);
+    if(known.length>=2)return;
+    event.preventDefault();message.textContent='Укажите два известных габарита шкафа.';message.hidden=false;
+    dimensions.find(group=>!group.hidden).querySelector('input:placeholder-shown,input').focus();
+  });
+  syncQuickForm();
+}

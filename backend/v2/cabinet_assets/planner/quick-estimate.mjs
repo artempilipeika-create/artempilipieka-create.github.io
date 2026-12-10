@@ -6,11 +6,12 @@ import {kitchenRowSpace} from './kitchen-row-space.mjs';
 import {resizePhotoBody} from './photo-dimensions.mjs';
 import {roomError,roomReady} from './room-plan.mjs';
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {kitchenWallRange,readQuickIntake,wardrobeRanges} from './quick-intake.mjs';
 
 const fields=[
-  ['width','Ширина',300,2400],
-  ['height','Высота',200,3000],
-  ['depth','Глубина',250,900]
+  ['width','Ширина',...wardrobeRanges.width],
+  ['height','Высота',...wardrobeRanges.height],
+  ['depth','Глубина',...wardrobeRanges.depth]
 ];
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,handler)=>Object.assign(node('button',text),{type:'button',onclick:handler});
@@ -43,7 +44,7 @@ export class QuickEstimate {
     product.add(new Option('Прямая кухня','kitchen'));
     product.add(new Option('Шкаф','wardrobe'));
     const productLabel=node('label','Что рассчитываем');productLabel.append(product);
-    const wall=size('Длина стены A',1600,6000);
+    const wall=size('Длина стены A',...kitchenWallRange);
     const wardrobe=node('fieldset');
     wardrobe.append(node('legend','Укажите хотя бы два габарита шкафа'));
     const dimensions=fields.map(([key,label,min,max])=>{
@@ -71,19 +72,24 @@ export class QuickEstimate {
       try{
         const values=Object.fromEntries(dimensions.filter(([,input])=>input.value!=='').map(([key,input])=>[key,input.valueAsNumber]));
         if(product.value==='wardrobe'&&Object.keys(values).length<2)throw Error('Укажите хотя бы два габарита шкафа.');
-        this.create(product.value,wall.input.valueAsNumber,values);
+        this.create(product.value,wall.input.valueAsNumber,values,this.fromHomepage);
       }catch(error){status.textContent=error.message;}
     };
     form.append(productLabel,wall.wrap,wardrobe,assumptions,status,submit);
     dialog.append(head,form);document.body.append(dialog);
+    this.open=initial=>{
+      this.fromHomepage=Boolean(initial);
+      product.value=initial?.product??'kitchen';
+      wall.input.value=initial?.values.wall??'';
+      dimensions.forEach(([key,input])=>{input.value=initial?.values[key]??'';});
+      status.textContent='';refresh();dialog.showModal();
+    };
+    dialog.addEventListener('close',()=>{this.fromHomepage=false;});
     this.buttons=[
       ['studio-first-module','studio-quick-estimate'],
       ['room-setup-apply','room-quick-estimate']
     ].map(([anchor,id])=>{
-      const control=button('Быстрый расчёт',()=>{
-        wall.input.value='';dimensions.forEach(([,input])=>{input.value='';});
-        status.textContent='';refresh();dialog.showModal();
-      });
+      const control=button('Быстрый расчёт',()=>this.open());
       control.id=id;control.className='secondary';
       document.getElementById(anchor).before(control);
       return control;
@@ -93,12 +99,23 @@ export class QuickEstimate {
   sync(){
     const {app}=this,enabled=app.bridge.quickEstimateAccess()&&!app.adapter.items.length&&!app.workspace.isClient();
     for(const button of this.buttons)button.hidden=!enabled;
-    if(!enabled&&this.dialog.open)this.dialog.close();
+    if(!enabled&&this.dialog.open&&(!this.fromHomepage||app.adapter.items.length||!app.bridge.estimateAccess()))this.dialog.close();
+  }
+  async openHomepageDraft(){
+    const intake=readQuickIntake(location.search),{app}=this;
+    if(!intake||!app.bridge.estimateAccess())return;
+    if(app.bridge.projectId()||app.adapter.items.length)await app.bridge.newProject();
+    if(app.bridge.projectId()||app.adapter.items.length)return;
+    const url=new URL(location.href);
+    for(const key of ['quick','wall',...Object.keys(wardrobeRanges)])url.searchParams.delete(key);
+    history.replaceState(history.state,'',url);
+    this.open(intake);
   }
   dispose(){this.dialog.remove();this.buttons.forEach(button=>button.remove());}
-  create(product,length,values){
+  create(product,length,values,fromHomepage=false){
     const {app}=this,a=app.adapter;
-    if(a.items.length||!app.bridge.quickEstimateAccess()||app.workspace.isClient())throw Error('Откройте пустой проект для быстрого расчёта.');
+    const allowed=fromHomepage?app.bridge.estimateAccess():app.bridge.quickEstimateAccess()&&!app.workspace.isClient();
+    if(a.items.length||!allowed)throw Error('Откройте пустой проект для быстрого расчёта.');
     const previous=a.room,measured=roomReady(previous),room={...previous,setup_complete:true};
     let draft,plans;
     const notes=['Черновик быстрого расчёта'];

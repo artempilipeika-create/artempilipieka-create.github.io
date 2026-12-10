@@ -22,6 +22,14 @@ async function start(){
   return;
  }
  if(location.pathname==='/login'&&new URLSearchParams(location.search).get('from')==='tools'){location.replace('/#prepare');return;}
+ if(['/login','/login.html'].includes(location.pathname)&&new URLSearchParams(location.search).has('quick')){
+  const {readQuickIntake,quickIntakeQuery}=await import('/account/planner/quick-intake.mjs');
+  const intake=readQuickIntake(location.search);
+  const allowed=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
+  const active=currentUser.account_status==='active'&&currentUser.email_verified;
+  if(intake&&active&&allowed){location.replace('/constructor?'+quickIntakeQuery(intake));return;}
+  if(intake&&active&&!allowed){location.replace('/account#constructor-access');return;}
+ }
  $('auth').hidden=true;$('account').hidden=false;$('logout').hidden=false;$('registration-pending').hidden=true;pendingVerificationEmail='';$('verification').hidden=currentUser.email_verified;
  const staff=!currentUser.roles.includes('client');$('staff-link').hidden=!staff;$('profile').hidden=staff;$('orders').textContent=staff?'Рабочая очередь':'Мои заказы';
  const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;

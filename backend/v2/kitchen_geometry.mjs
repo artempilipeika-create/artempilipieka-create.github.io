@@ -14,6 +14,9 @@ import {feetCatalogue,panelFeet} from './cabinet_assets/planner/wardrobe-feet.mj
 import {corniceOutline,kitchenUpperAccessoryPlans} from './cabinet_assets/planner/kitchen-top-trims.mjs';
 
 const round = value => Math.round(value * 1e5) / 1e5;
+// BAZIS readback confirms four clipped 1 mm tapes on this straight donor,
+// including its rectangular depth-adjusted workshop variants.
+const STRAIGHT_38_WORKTOP_SHA = 'fea514f1f7c608a2e81ddaf4d5c473451ec0f341b463c4479fb40d7f7b0b3c8f';
 function pathLength(points) {
   return points.slice(1).reduce((sum, point, i) => sum + Math.hypot(...point.map((n, j) => n - points[i][j])), 0);
 }
@@ -177,9 +180,15 @@ function geometry(scene) {
   }
   const runs=kitchenRuns(items,room,lookup);
   const surfaces=scene.includeProductionViews?countertopSurfaces(runs):null;
+  const tapedWorktops=new Set(globalThis.MF_COUNTERTOPS.assemblies(runs).flatMap(top=>
+    top.native_supported&&top.shape==='straight'&&top.source?.source_sha256===STRAIGHT_38_WORKTOP_SHA?top.parts:[]));
   for(const run of runs){
     for(const p of run.parts.filter(p=>p.role==='counter')){
       const panel=summarizePanel(p,null,null,scene.includeDrawings);
+      if(tapedWorktops.has(p.part_id)){
+        panel.edges=['length','width'].flatMap(span=>[0,1].map(side=>({span,side,thick:1,clip:true})));
+        if(panel.drawing)panel.drawing.orientation={length_axis:'x',width_axis:'z',thickness_axis:'y'};
+      }
       if(surfaces)Object.assign(panel.drawing,{frame:{position:run.position,rotation:run.rotation},
         worktopContour:countertopContour(p),joints:surfaces.get(p)?.joints||[]});
       extraPanels.push(panel);

@@ -365,6 +365,9 @@ class DrawingSource:
 
 def prepare(scene, native_report=None, *, production=False, legacy_module_order=False,
             module_numbers=None):
+    from .execution_drafts import require_complete_executions
+
+    require_complete_executions(scene)
     scene = with_default_worktops(scene)
     if not scene.get('items'):
         raise ValueError('Добавьте мебель в проект.')

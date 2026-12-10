@@ -5,10 +5,13 @@ import {modulePriceBreakdown,kitchenPriceBreakdown} from './pricing.mjs';
 import {roomError,featureBox,FEATURES} from './room-plan.mjs';
 import {blankNativeItem} from './blanks-native.mjs';
 import {blankMaterialError} from './blanks-model.mjs';
+import {installationIssues} from './module-installation.mjs';
+import {executionDraftReasons} from './special-executions.mjs';
 
 const rectangle=b=>[{x:b.minX,z:b.minZ},{x:b.maxX,z:b.minZ},{x:b.maxX,z:b.maxZ},{x:b.minX,z:b.maxZ}];
 const extent=points=>({minX:Math.min(...points.map(p=>p.x)),maxX:Math.max(...points.map(p=>p.x)),minZ:Math.min(...points.map(p=>p.z)),maxZ:Math.max(...points.map(p=>p.z))});
 const vertical=(a,b)=>a.minY<b.maxY-.5&&a.maxY>b.minY+.5;
+const isFiller=item=>item.kitchen_trim||/:(?:corner-(?:strip-|filler)|trim-(?:left|right))/.test(item.item_id);
 // Separating-axis test avoids false positives at corners of rotated doors.
 export function polygonsOverlap(a,b,tolerance=.5){
   for(const polygon of [a,b])for(let i=0;i<polygon.length;i++){
@@ -48,13 +51,17 @@ function installedPulls(items,room,resolve){
 }
 export function openingCheck(it,template,items,room,parts=productionParts(it,template)||[],handles=installedPulls(items,room,item=>({production:globalThis.MF_FURNITURE_CORE.PRODUCTION_MODELS[item.bazis_id]}))){
   const own=it.assistant_carcass?.group_id;
-  const obstacles=[...items.filter(x=>x.item_id!==it.item_id&&(!own||x.assistant_carcass?.group_id!==own)).map(x=>({...bounds(x,room),id:x.item_id,name:x.assistant_carcass?.name??x.name})),
+  const obstacles=[...items.filter(x=>x.item_id!==it.item_id&&(!own||x.assistant_carcass?.group_id!==own)).map(x=>{
+    const filler=isFiller(x);
+    return {...bounds(x,room),id:x.item_id,name:filler?x.name:x.assistant_carcass?.name??x.name,filler};
+  }),
     ...handles.filter(h=>h.id!==it.item_id&&(!own||h.group!==own)),...solidFeatures(room)];
   const collisions=new Map(),unknown=[];let checked=0;
   const inspect=(polygon,y,kind)=>{
     if(polygon.some(p=>Math.abs(p.x)>room.width/2+.5||Math.abs(p.z)>room.depth/2+.5))collisions.set(kind+':wall',{kind,target:'стена помещения',targetId:null});
     const box={...extent(polygon),...y};
-    for(const b of obstacles)if(vertical(y,b)&&overlaps(box,b)&&polygonsOverlap(polygon,rectangle(b)))collisions.set(kind+':'+b.id+':'+b.name,{kind,target:b.name,targetId:b.id});
+    for(const b of obstacles)if(vertical(y,b)&&overlaps(box,b)&&polygonsOverlap(polygon,rectangle(b)))collisions.set(kind+':'+b.id+':'+b.name,
+      {kind,target:b.name,targetId:b.id,...(b.filler?{targetKind:'filler'}:{})});
   };
   const integral=it.blank_axis==='front'?integralFront(it):null;
   let fronts=integral?[integral]:parts.filter(p=>p.facade&&!p.fixed);
@@ -118,11 +125,16 @@ export function kitchenOpeningReport(items,room,template){
 }
 export function checkProject(scene,{template,material=()=>null,priceList=null,estimate=null}){
   const issues=[],items=scene.items||[],room=scene.room;
-  const add=(code,severity,message,it=null,detail='')=>issues.push({id:code+':'+(it?.item_id||'project')+':'+issues.length,code,severity,message,detail,itemId:it?.item_id||null,name:it?.name||'Проект'});
+  const add=(code,severity,message,it=null,detail='')=>issues.push({id:code+':'+(it?.item_id||'project')+':'+issues.length,
+    code,severity,message,detail,itemId:it?.item_id||null,name:it?.assistant_carcass?.name||it?.name||'Проект'});
   if(!items.length)add('empty','warning','В проекте ещё нет модулей.');
   const re=roomError(room);if(re)add('room','error',re);
   if(room.setup_complete!==true)add('survey','warning','Подтвердите размеры помещения в замере.');
   if(room.survey==null)add('survey-detail','info','Расположение выступов и коммуникаций не подтверждено замером.');
+  if(room.measurements?.walls.length&&!room.measurements.confirmation)
+    add('survey-confirmation','warning','Подробный замер стен и проёмов ещё ждёт подтверждения замерщика.');
+  const plinthPlans=globalThis.MF_ACCESSORIES?.plans(scene,material)||[];
+  for(const issue of installationIssues(scene,plinthPlans))add(issue.code,issue.severity,issue.message,issue.item);
   const handles=installedPulls(items,room,template);
   let mechanisms=0;
   for(const it of items){
@@ -168,9 +180,34 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
     if(k&&t?.production&&k.legHeightMm!==t.production.base_height)add('native-legs','warning','Высота ножек изменена: проверить опоры и положение корпуса в БАЗИС.',it);
     if(blank&&it.blank_axis!=='front')continue;
     const opening=openingCheck(it,t,items,room,parts||[],handles);mechanisms+=opening.checked;
-    for(const hit of opening.collisions)add('opening','warning',(hit.kind==='drawer'?'Зона выдвижения ящика':'Траектория двери')+' пересекает: '+hit.target+'.',it,
-      hit.kind==='drawer'?'Запас пространства рассчитан по длине направляющей; уточните фактический ход.':'Проверено движение от закрытого положения до заданного угла.');
+    for(const hit of opening.collisions){
+      const path=hit.kind==='drawer'?'Зона выдвижения шуфляды':'Траектория фасада';
+      add(hit.targetKind==='filler'?'opening-filler':'opening',hit.targetKind==='filler'?'error':'warning',
+        hit.targetKind==='filler'?path+' пересекает бленду «'+hit.target+'».':path+' пересекает объект «'+hit.target+'».',it,
+        hit.kind==='drawer'?'Запас пространства рассчитан по длине направляющей. Уточните фактический ход.':'Проверено движение от закрытого положения до заданного угла.');
+    }
     for(const text of opening.unknown)add('opening-unknown','info',text,it);
+  }
+  const drafts=new Set();
+  for(const item of items){
+    const draft=item.draft_execution,group=item.assistant_carcass?.group_id;
+    if(!draft||drafts.has(group??item.item_id))continue;
+    drafts.add(group??item.item_id);
+    add('draft-execution','error',executionDraftReasons[draft.kind],item);
+    if(draft.kind!=='corner-mechanism')continue;
+    const face=items.find(part=>part.item_id===group+':mechanism-face');
+    if(!face)continue;
+    if(draft.opening_clearance===0){add('draft-opening','error','Перед выдвижным фасадом нет свободного места.',face);continue;}
+    const minX=-face.width/2,maxX=face.width/2,minZ=face.depth/2,maxZ=minZ+draft.opening_clearance;
+    const polygon=world(rectangle({minX,maxX,minZ,maxZ}),face);
+    const box={...extent(polygon),minY:face.elevation_mm,maxY:face.elevation_mm+face.height};
+    const surrounding=items.filter(part=>part.assistant_carcass?.group_id!==group)
+      .map(part=>({...bounds(part,room),name:part.assistant_carcass?.name??part.name}));
+    const obstacle=[...surrounding,...handles.filter(p=>p.group!==group),...solidFeatures(room)]
+      .find(part=>vertical(box,part)&&overlaps(box,part)&&polygonsOverlap(polygon,rectangle(part)));
+    if(obstacle)add('draft-opening','error','Зона выдвижения фасада пересекает: '+obstacle.name+'.',face);
+    else if(polygon.some(p=>Math.abs(p.x)>room.width/2+.5||Math.abs(p.z)>room.depth/2+.5))
+      add('draft-opening','error','Зона выдвижения фасада пересекает стену.',face);
   }
   const runs=kitchenRuns(items,room,material),assemblies=globalThis.MF_COUNTERTOPS.assemblies(runs);
   for(const a of assemblies){
@@ -182,7 +219,7 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
       a.joint==='euro'?'Выбран еврозапил; операции должны быть учтены в цене.':'Выбрано обычное соединение.');
     if(!a.native_supported)add('counter-native','warning','Столешница требует доработки в БАЗИС.',it,a.native_notes.join(' '));
   }
-  for(const p of globalThis.MF_ACCESSORIES?.plans(scene,material)||[]){
+  for(const p of plinthPlans){
     if(p.error)add('plinth-row','error',p.error);
     else if(!p.material_id)add('plinth-material','error','Не назначен материал цоколя.',items.find(i=>p.members.includes(i.item_id)));
   }
