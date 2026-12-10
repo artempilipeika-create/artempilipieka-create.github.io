@@ -100,6 +100,19 @@ test('Both photographed dryers can be selected directly from a shelf cabinet wit
   assert.equal(M.info(original).filling,'shelves');
  }
 });
+test('All 24 upper dryer donors retain both mounted rack levels in the scene',()=>{
+ const variants=M.variants.filter(v=>v.filling==='dryer');
+ assert.equal(variants.length,24);
+ for(const v of variants){
+  const it=item(v),rack=M.dryerRacks(it),mount=v.dryer==='mount';
+  assert.equal(v.dryer_mounts.length,8);
+  assert.equal(rack.width,564);
+  assert.deepEqual(rack.levels,mount?[78,378]:[55,315]);
+  assert.ok(Math.abs(rack.depths[1]-rack.depths[0]-(mount?225:220))<1e-8);
+  assert.ok(rack.depths.every(depth=>Math.abs(depth)<it.depth/2));
+  assert.ok(productionHardware(it).items.some(h=>h.article===(mount?'113272':'38402')));
+ }
+});
 test('Gaslift handle is horizontal at the bottom centre and stays attached when opened',()=>{
  const v=M.variants.find(v=>v.family==='gaslift'&&v.execution==='handles'),it=item(v),p=PRODUCTION_MODELS[v.id];
  const factory=new MeshFactory({room:{width:6000,depth:6000,height:3000},state:{items:[],plinths:[]},template:()=>({production:p}),material:()=>null},()=>{});

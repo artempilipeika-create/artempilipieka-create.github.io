@@ -56,7 +56,7 @@
     const p=PRODUCTION_MODELS[it.bazis_id];
     return {...withDefaultWorktop(it),
       body_variant_id:it.body_variant_id??DEFAULT_MATERIALS.body_variant_id,
-      front_variant_id:it.front_variant_id??(p?.vitrine||p?.open_tall||(p?.wall_special&&p.wall_special.family!=='corner')?null:DEFAULT_MATERIALS.front_variant_id),
+      front_variant_id:it.front_variant_id??(p?.vitrine||p?.open_tall||p?.wall_special?.family.startsWith('vitrine')?null:DEFAULT_MATERIALS.front_variant_id),
       ...(it.base==='wall'?{}:{plinthMaterialId:it.plinthMaterialId??DEFAULT_MATERIALS.plinthMaterialId})
     };
   }
@@ -623,7 +623,7 @@
   function isTallModule(it){return kitchenGroup(it)==='tall';}
   function cabinetFrontExtension(it){
     const p=sourceProduction(it);
-    if(p?.wall_special)return p.wall_special.family==='corner'?68:22.5;
+    if(p?.wall_special&&!p.wall_special.fixed_native)return p.wall_special.family==='corner'?68:22.5;
     if(p?.open_tall)return 0;
     if(p?.vitrine)return 22.5; // Outer face of Z1, including its 2 mm clearance.
     if(p?.facade)return (p.facade.clearance_mm??0)+(p.facade.thickness||18);

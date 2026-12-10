@@ -101,12 +101,14 @@
     const visual=make('span','studio-card-visual');
     // Each kitchen photograph uses the same native model that this button inserts.
     const artwork=globalThis.MF_CATALOGUE_ARTWORK?.[opt.bazis],photoFamily=artwork?.file;
-    if(artwork){
-      b.dataset.search+=' '+titleText([artwork.title,artwork.description,...artwork.badges].join(' '));
-      const poster=make('img','studio-preview studio-preview-tripo');poster.src=globalThis.MF_CHOICE_CARDS?.image(photoFamily)||'/account/planner/module-card-images/'+photoFamily+'.webp';poster.alt='';poster.width=800;poster.height=800;poster.loading='lazy';poster.decoding='async';poster.draggable=false;
-      poster.addEventListener('error',()=>poster.replaceWith(c),{once:true});visual.append(poster);b.dataset.cardArtwork=artwork.source;
-      copy.querySelector('strong').textContent=artwork.title;copy.querySelector('span').textContent=artwork.description;
-      const badges=make('span','studio-card-options');for(const label of artwork.badges)badges.append(make('span','',label));copy.append(badges);
+    if(artwork||opt.preview){
+      const poster=make('img','studio-preview studio-preview-tripo');poster.src=opt.preview||globalThis.MF_CHOICE_CARDS?.image(photoFamily)||'/account/planner/module-card-images/'+photoFamily+'.webp';poster.alt='';poster.width=800;poster.height=800;poster.loading='lazy';poster.decoding='async';poster.draggable=false;
+      poster.addEventListener('error',()=>poster.replaceWith(c),{once:true});visual.append(poster);b.dataset.cardArtwork=artwork?.source??'native';
+      if(artwork){
+        b.dataset.search+=' '+titleText([artwork.title,artwork.description,...artwork.badges].join(' '));
+        copy.querySelector('strong').textContent=artwork.title;copy.querySelector('span').textContent=artwork.description;
+        const badges=make('span','studio-card-options');for(const label of artwork.badges)badges.append(make('span','',label));copy.append(badges);
+      }
     }else visual.append(c);
     const category=make('span','studio-card-category',categoryNames[itemGroup(it)]||'Модуль');
     const add=make('span','studio-card-add','+');add.setAttribute('aria-hidden','true');

@@ -11,7 +11,7 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,`${a} != ${b}`);
 const pos=(it)=>C.rotateXZ(it.x,it.z,-it.rotation);
 function item(id,bazis,patch={}){const p=C.PRODUCTION_MODELS[bazis];return C.normalizeKitchen({item_id:id,name:id,bazis_id:bazis,bazis_file:p.source_file,bazis_sha256:p.source_sha256,bazis_resize:true,module_type:p.tier==='wall'?'wall_cabinet':'base_cabinet',width:p.native_defaults.width,height:p.body_height+p.base_height,body_height:p.body_height,base_height:p.base_height,depth:p.scene_depth,base:p.tier==='wall'?'wall':'plinth',handles:'handles',rotation:0,x:0,z:0,...patch});}
 const template=it=>({production:C.PRODUCTION_MODELS[it.bazis_id],limits:C.PRODUCTION_MODELS[it.bazis_id].limits,resize:true});
-for(const v of U.variants)for(const depth of [250,400,600])test(v.id+' depth '+depth+' preserves native sections and machining offsets',()=>{
+for(const v of U.variants.filter(v=>!v.fixed_native))for(const depth of [250,400,600])test(v.id+' depth '+depth+' preserves native sections and machining offsets',()=>{
  const it=item('s',v.id,{depth}),pp=C.productionParts(it,template(it)),native=U.parts({...it,depth:v.native_frame.size[2]-3});
  assert.equal(C.dimensionError(it,template(it)),'');
  for(const p of pp){assert.ok(Object.values(p.size).every(n=>n>0));const orig=native.find(q=>q.key===p.key);near(p.thickness,orig.thickness);if(p.type==='profile'){near(p.size.z,orig.size.z);near(p.length,orig.length);}}

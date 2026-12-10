@@ -455,8 +455,10 @@ export class KitchenRowUI{
   if(!opts.some(([k])=>k===this.model))this.model=opts[0][0];
   select('Следующий модуль',opts,this.model,v=>{this.model=v;this.render();});
   const src=native.find(([id])=>id===this.model);
-  const w=src?a.createDraft({bazis:this.model}).width:models.find(m=>m.id===this.model)?.defaultWidth??600;
+  const draft=src?a.createDraft({bazis:this.model}):null;
+  const w=draft?.width??models.find(m=>m.id===this.model)?.defaultWidth??600;
   this.width=number('Ширина модуля, мм',w,()=>{});this.width.min=100;this.width.max=3000;
+  if(draft&&a.template(draft)?.production?.wall_special?.fixed_native)this.width.disabled=true;
   const hobs=a.items.filter(it=>it.worktop_fixture?.kind==='hob'&&(it.rotation||0)===rowWalls[this.wall]);
   this.hob=null;
   if(this.tier==='wall'&&hobs.length)select('Расположение',[['','Справа по ряду'],...hobs.map(it=>[it.item_id,'По оси варочной · '+it.name])],'',id=>{this.hob=hobs.find(it=>it.item_id===id);this.update();});

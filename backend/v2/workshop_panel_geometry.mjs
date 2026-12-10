@@ -119,13 +119,19 @@ export function pinnedWorkshop(p,profileSource){
   const [x,y]=axes[axis],[width,length]=[p.size[x],p.size[y]];
   const hand=axis==='side'?(/(?:^left$|-L$|-left$)/i.test(p.key)?'left':/(?:^right$|-P$|-R$|-right$)/i.test(p.key)?'right':null):null;
   const shape={axis,width,length,hand,outline:[],through:[]};
+  const holes=p.native_polygon?.holes??[];
   const points=axis==='side'&&p.contour_yz?.length>4?p.contour_yz.map(([y,z])=>[z,y]):
     p.native_polygon?.front?.map(q=>[q['xyz'.indexOf(x)],q['xyz'.indexOf(y)]]);
-  if(!points?.length||points.length<5||points.some(p=>!p.every(Number.isFinite)))return shape;
+  if(!points?.length||(points.length<5&&!holes.length)||points.some(p=>!p.every(Number.isFinite)))return shape;
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),minX=Math.min(...xs),minY=Math.min(...ys);
   if(!equal(Math.max(...xs)-minX,width)||!equal(Math.max(...ys)-minY,length))return shape;
   const local=points.map(([x,y])=>[x-minX,y-minY]);
   shape.outline=polygon(same(local[0],local.at(-1))?local.slice(0,-1):local);
   if(hand&&profileSource)shape.through=capturedGola(local,width,length);
+  for(const hole of holes){
+    const ring=hole.front.map(q=>[q['xyz'.indexOf(x)]-minX,q['xyz'.indexOf(y)]-minY]);
+    const hx=ring.map(q=>q[0]),hy=ring.map(q=>q[1]);
+    shape.through.push({kind:'native-opening',bounds:[Math.min(...hx),Math.min(...hy),Math.max(...hx),Math.max(...hy)],outline:polygon(ring)});
+  }
   return shape;
 }

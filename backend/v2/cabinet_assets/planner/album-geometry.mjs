@@ -51,7 +51,7 @@ export function albumGeometry(items,templateFor=()=>null){
         for(let x=-b.width/2+28;x<b.width/2-20;x+=32)rect(b.x+x,b.y+level,2,h,'hardware');
       }
     }
-    if(production?.dryer){
+    if(production?.dryer||production?.modern?.filling==='dryer'){
       // The legacy/source model records the rack, but not its mounting height.
       // Label its real purpose instead of inventing mounting geometry.
       rect(-it.width/2+22,heights(it).base_height+24,it.width-44,32,'label','Сушка');

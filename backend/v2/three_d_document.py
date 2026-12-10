@@ -705,7 +705,12 @@ def module_materials(it,body,front,materials=None):
         v=modern_variant(it);rows=[('Корпус 18 мм',body or 'Не выбран'),('Фасады 18 мм',front or 'Не выбран')]
         if v['back']!='none':rows.append(('Задняя стенка 3 мм',(materials or {}).get(str(it.get('back_variant_id')),'ЛХДФ 3ММ Белый')))
         return rows
-    if wall_special_variant(it) and wall_special_variant(it)['family']!='corner':return [('Корпус 18 мм',body or 'Не выбран'),('Задняя стенка 3 мм',(materials or {}).get(str(it.get('back_variant_id')),'ЛХДФ 3ММ Белый')),('Фасады и полки','Стекло 4 мм'),('Рамки фасадов','Z1')]
+    if wall := wall_special_variant(it):
+        if wall.get('fixed_native'):
+            back=wall['back']
+            return [('Корпус 18 мм',body or 'Не выбран'),('Фасады 18 мм',front or 'Не выбран'),
+                    (f"Задняя стенка {back['thickness']:g} мм",(materials or {}).get(str(it.get('back_variant_id')),back['material_name']))]
+        if wall['family'].startswith('vitrine'):return [('Корпус 18 мм',body or 'Не выбран'),('Задняя стенка 3 мм',(materials or {}).get(str(it.get('back_variant_id')),'ЛХДФ 3ММ Белый')),('Фасады и полки','Стекло 4 мм'),('Рамки фасадов','Z1')]
     if open_tall_variant(it):return [('Корпус и полки 18 мм',body if body and body!='Не выбран' else 'ЛДСП- БЕЛЫЙ'),('Задняя стенка ЛДСП 18 мм',(materials or {}).get(str(it.get('back_variant_id')),body if body and body!='Не выбран' else 'ЛДСП- БЕЛЫЙ'))]
     cargo=cargo_variant(it)
     if cargo:
@@ -768,7 +773,7 @@ def render(name,scene,materials,preview_png=None,module_previews=None):
     summary=[]
     for i,it in enumerate(items,1):
         body=materials.get(str(it.get('body_variant_id')),'Не выбран')
-        front='Стекло 4 мм / Z1' if wall_special_variant(it) and wall_special_variant(it)['family']!='corner' else 'Без фасада' if open_tall_variant(it) else 'Стекло 4 мм / Z1 чёрный' if vitrine_variant(it) else materials.get(str(it.get('front_variant_id')),'Не выбран')
+        front='Стекло 4 мм / Z1' if (wall_special_variant(it) or {}).get('family','').startswith('vitrine') else 'Без фасада' if open_tall_variant(it) else 'Стекло 4 мм / Z1 чёрный' if vitrine_variant(it) else materials.get(str(it.get('front_variant_id')),'Не выбран')
         position=f"X {it.get('x',0)} · Z {it.get('z',0)} · {it.get('rotation',0)}°"
         if it.get('module_type')=='wall_cabinet':
             bottom=it.get('elevation_mm')
@@ -796,7 +801,7 @@ def render(name,scene,materials,preview_png=None,module_previews=None):
         if i>1: story.append(PageBreak())
         story.append(p('Комплектация по модулям','title'))
         title=f"{i}. {it.get('name') or MODULES.get(it.get('module_type'),'Модуль')} · {it.get('width')} x {it.get('height')} x {it.get('depth')} мм"
-        body=materials.get(str(it.get('body_variant_id')),'Не выбран');front='Стекло 4 мм / Z1' if wall_special_variant(it) and wall_special_variant(it)['family']!='corner' else 'Без фасада' if open_tall_variant(it) else 'Стекло 4 мм / Z1 чёрный' if vitrine_variant(it) else materials.get(str(it.get('front_variant_id')),'Не выбран')
+        body=materials.get(str(it.get('body_variant_id')),'Не выбран');front='Стекло 4 мм / Z1' if (wall_special_variant(it) or {}).get('family','').startswith('vitrine') else 'Без фасада' if open_tall_variant(it) else 'Стекло 4 мм / Z1 чёрный' if vitrine_variant(it) else materials.get(str(it.get('front_variant_id')),'Не выбран')
         hardware,note=hardware_for(it)
         if kit := kits.get(it.get('item_id')):
             hardware = [*hardware, *kit['rows']]

@@ -32,7 +32,7 @@ for source in json.loads((ROOT / 'tests/webgl/fixtures/upper-mount-anchors.json'
     minimum = source['frame']['origin'][0]
     anchors[source['sha256']] = dict(left=round(min(ends)-minimum, 4),
         right=round(minimum+source['frame']['size'][0]-max(ends), 4))
-assert set(anchors) == {v['source_sha256'] for v in json.loads((ASSETS / 'wall-special-variants.json').read_text())}
+assert set(anchors) == {v['source_sha256'] for v in json.loads((ASSETS / 'wall-special-variants.json').read_text(encoding='utf-8')) if not v.get('fixed_native')}
 # New overlay sources retain their measured short mounting rails; grooved 806 sources have none.
 modern = json.loads((ASSETS / 'modern-cabinet-variants.json').read_text())
 for source in modern:

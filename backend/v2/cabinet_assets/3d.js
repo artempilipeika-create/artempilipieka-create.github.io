@@ -411,7 +411,23 @@ function renderModuleCatalogue(){
     const baseChoice=globalThis.MF_GOLA.baseChoice(id);
     if(baseChoice&&id!==globalThis.MF_GOLA.family(baseChoice).default_id)continue;
     const special=globalThis.MF_WALL_SPECIAL.choice(id);if(special&&id!==globalThis.MF_WALL_SPECIAL.family(special).default_id)continue;
-    const modern=globalThis.MF_MODERN_CABINETS.choice(id);if(modern&&id!==globalThis.MF_MODERN_CABINETS.families[modern.family].default_id)continue;
+    if(special?.fixed_native){
+      addCatalogueButton(groups.get('wall'),{bazis:id,category:'wall',label:m.label,
+        description:special.description,search:'вытяжка встроенная ВМД2 '+special.source_file});
+      continue;
+    }
+    const modern=globalThis.MF_MODERN_CABINETS.choice(id);
+    if(modern&&id!==globalThis.MF_MODERN_CABINETS.families[modern.family].default_id)continue;
+    if(modern&&['upper1','upper2'].includes(modern.family)){
+      const dryer=globalThis.MF_MODERN_CABINETS.available(modern,{filling:'dryer'});
+      if(dryer&&bazisById.has(dryer.id)){
+        addCatalogueButton(groups.get('wall'),{bazis:dryer.id,category:'wall',
+          label:'Верхний шкаф с сушкой · '+(dryer.door_count===1?'1 дверь':'2 двери'),
+          description:'600 мм · AKS MOUNT или INOX · подбор исполнения в параметрах',
+          preview:'/account/planner/kitchen-option-images/'+dryer.id.slice(6)+'.webp',
+          search:'сушка сушилка для посуды верхний модуль ВМД'+dryer.door_count+' '+dryer.source_file});
+      }
+    }
     const upperChoice=globalThis.MF_UPPERS.choice(id);if(upperChoice)continue;
     const openTallChoice=globalThis.MF_OPEN_TALL?.choice(id);
     if(openTallChoice&&id!==(openTallChoice.wall?globalThis.MF_OPEN_TALL.wallFamily:globalThis.MF_OPEN_TALL.family).default_id)continue;
@@ -937,7 +953,7 @@ async function syncControls(){
     const run=globalThis.MF_FURNITURE_CORE.kitchenRuns(state.items,state.room).find(r=>r.members.includes(it.item_id));
     if($('kitchen-summary'))$('kitchen-summary').textContent=!kitchen.countertopEnabled?'Столешница над этим модулем отключена.':'Столешница ряда: '+(run?.countertopActualLengthMm||it.width)+' × '+kitchen.countertopDepthMm+' × '+kitchen.countertopThicknessMm+' мм · заготовка 4100 мм. Сзади '+kitchen.rearServiceGapMm+' мм · '+(globalThis.MF_FURNITURE_CORE.golaCountertop(it)?'от фасада до края столешницы 0,5 мм.':'спереди '+kitchen.frontOverhangMm+' мм.')+(!globalThis.MF_FURNITURE_CORE.golaCountertop(it)&&kitchen.frontOverhangMm<20?' Увеличьте глубину столешницы для переднего свеса.':'')+(run?.countertopActualLengthMm>4100?' Ряд длиннее заготовки: потребуется стык.':'');
   }
-  if($('body-height'))$('body-height').disabled=Boolean(it.bazis_id&&!t?.production);
+  if($('body-height'))$('body-height').disabled=Boolean(it.bazis_id&&(!t?.production||t.production.wall_special?.fixed_native));
   if($('worktop-control'))$('worktop-control').hidden=Boolean(kitchen)||it.module_type!=='base_cabinet'||it.depth>750;
   if($('height-breakdown'))$('height-breakdown').textContent='Корпус '+h.body_height+' + основание '+h.base_height+' = модуль '+h.module_height+' мм'+(h.worktop_thickness?' · со столешницей '+h.overall_height_with_worktop+' мм':'');
   const production=t?.production||null,prodRoot=$('production-controls');
@@ -999,7 +1015,7 @@ async function syncControls(){
   for(const [kind,m]of [['plinth',plinthMaterial],['countertop',countertopMaterial]])if($(kind+'-selected'))$(kind+'-selected').textContent=label(m);
   for(const [kind,m]of [['body',bodyMaterial],['front',frontMaterial],['plinth',plinthMaterial],['countertop',countertopMaterial]]){const hint=$(kind+'-visual');if(hint)hint.textContent=m?materialVisualLabel(m)+' · '+(m.article||m.name||''):'';}
   if($('front-search')){
-    const glass=Boolean(t?.production?.wall_special||t?.production?.vitrine||t?.production?.open_tall);$('front-search').disabled=glass;
+    const glass=Boolean(t?.production?.wall_special&&!t.production.wall_special.fixed_native||t?.production?.vitrine||t?.production?.open_tall);$('front-search').disabled=glass;
     const group=$('front-search').closest('section');if(group)group.hidden=glass;
     if(glass)$('front-results').replaceChildren();
   }
@@ -1554,7 +1570,11 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   for(const item of blankItems){item.production_note=String(item.production_note||'').trim();if(!item.production_note)delete item.production_note;item.index=payload.items.length+1;payload.items.push(item);}
   if(blankItems.length){payload.minimum_importer='9.9.9';payload.format='martin-forest-bazis-native-v3';}
   if(payload.items.some(it=>it.construction?.modern_cabinet)){payload.minimum_importer='9.9.13';payload.format='martin-forest-bazis-native-v3';payload.technical_notes.push('НОВЫЕ КОРПУСА: импортёр 9.9.13; исходники из пакета новых модулей. '+payload.items.filter(it=>it.construction?.modern_cabinet).map(it=>it.name+': '+it.construction.native_adjustment.note).join('\n'));}
-  if(!payload.items.some(it=>it.construction?.modern_cabinet)&&payload.items.some(it=>it.construction?.wall_special)){payload.minimum_importer='9.9.12';payload.format='martin-forest-bazis-native-v3';payload.technical_notes.push('ВЕРХНИЕ ВИТРИНЫ / УГЛОВЫЕ: используйте импортёр 9.9.12. '+payload.items.filter(it=>it.construction?.wall_special).map(it=>it.name+': '+it.construction.native_adjustment.note).join('\n'));}
+  const wallSources=payload.items.filter(it=>it.construction?.wall_special);
+  if(!payload.items.some(it=>it.construction?.modern_cabinet)&&wallSources.some(it=>it.elastic_resize)){
+    payload.minimum_importer='9.9.12';payload.format='martin-forest-bazis-native-v3';
+  }
+  if(wallSources.length)payload.technical_notes.push(wallSources.map(it=>it.name+': '+it.construction.native_adjustment.note).join('\n'));
   payload.wall_finishes=globalThis.MF_WALL_FINISHES?.schedule(state)||{panels:[],lights:[]};
   const finishNote=globalThis.MF_WALL_FINISHES?.text(state);if(finishNote)payload.technical_notes.push(finishNote);
   const plinthItems=globalThis.MF_ACCESSORIES?.nativeItems(state,id=>materials.get(String(id)))||[];

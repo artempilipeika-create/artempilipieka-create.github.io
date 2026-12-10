@@ -83,6 +83,9 @@
 .kitchen-row-dialog label{display:grid;gap:4px}.kitchen-row-dialog input,.kitchen-row-dialog select{width:100%;min-width:0}
 .kitchen-row-dialog ol,.kitchen-row-dialog output,.kitchen-row-dialog button[type=submit]{grid-column:1/-1}
 .kitchen-row-dialog ol:empty{display:none}.kitchen-row-dialog output{font-weight:600}
+.quick-estimate-dialog fieldset,.quick-estimate-dialog form p{grid-column:1/-1}
+.quick-estimate-dialog fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.quick-estimate-dialog :is(label,fieldset)[hidden],.quick-estimate-dialog [role=alert]:empty{display:none}
 .kitchen-row-notes{margin-top:16px;padding:12px 14px;border-left:3px solid #977546;background:#f6f2e9}.kitchen-row-notes ul{margin:.5em 0 0;padding-left:1.3em}
 
 #ai-kitchen-dialog .ai-remove-cabinet{margin-left:auto;margin-right:8px;color:#fff4ec;background:#70413a;border:1px solid #bc9188} .kitchen-product-field{display:grid;gap:6px;margin:12px 0 6px;max-width:100%;font-weight:600}.kitchen-product-field select{width:100%;max-width:100%;min-height:40px;color:#19392d;background:#fff}.kitchen-current-product figure{display:flex;align-items:center;gap:12px;margin:6px 0;color:#16382b}.kitchen-current-product img{width:76px;height:60px;object-fit:contain}.kitchen-current-product figcaption{font-size:13px;font-weight:600;color:#16382b}#ai-kitchen-dialog button[hidden]{display:none}

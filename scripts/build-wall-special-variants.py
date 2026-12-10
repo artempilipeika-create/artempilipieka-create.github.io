@@ -6,7 +6,8 @@ from pathlib import Path
 out=Path(__file__).resolve().parents[1]/'backend/v2/cabinet_assets/planner'
 append='--append' in sys.argv[2:]
 source=json.loads(Path(sys.argv[1]).read_text())['variants']
-rows=json.loads((out/'wall-special-variants.json').read_text()) if append else []
+existing=json.loads((out/'wall-special-variants.json').read_text(encoding='utf-8')) if (out/'wall-special-variants.json').exists() else []
+rows=existing if append else []
 for v in source:
  corner=v['family']=='upper_corner'
  row={k:v[k] for k in ['id','source_file','source_sha256','native_frame','global_planes','door_count','execution']}
@@ -40,6 +41,7 @@ for v in source:
  if not any(r['id']==row['id'] for r in rows):rows.append(row)
 for row in rows:
  if row['family']=='corner':row.setdefault('return_depth','300')
+if not append:rows.extend(r for r in existing if r.get('fixed_native'))
 assert rows and len({r['id'] for r in rows})==len(rows)
 (out/'wall-special-variants.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2)+'\n')
 (out/'wall-special-variants.js').write_text('/* Static geometry from source-pinned FR3D files. */\nglobalThis.MF_WALL_SPECIAL_VARIANTS='+json.dumps(rows,ensure_ascii=False,separators=(',',':'))+';\n')

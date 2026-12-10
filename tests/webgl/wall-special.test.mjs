@@ -1,11 +1,12 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
 import * as C from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
+import {projectStockKitchen} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 const U=globalThis.MF_WALL_SPECIAL;
 const item=v=>{const p=U.model(v);return {item_id:'qa',name:p.label,bazis_id:v.id,bazis_file:v.source_file,bazis_sha256:v.source_sha256,module_type:'wall_cabinet',width:p.native_defaults.width,height:p.body_height,body_height:p.body_height,depth:p.scene_depth,base:'wall',base_height:0,layout:'doors',drawers:0,handles:v.execution==='handles'?'handles':'handleless',x:0,z:0,rotation:0};};
 const template=it=>({production:C.PRODUCTION_MODELS[it.bazis_id]});
-test('three families preserve all 26 independent donor hashes',()=>{assert.equal(U.variants.length,26);for(const [key,n]of [['vitrine1',12],['vitrine2',6],['corner',8]]){assert.equal(U.variants.filter(v=>v.family===key).length,n);assert.ok(U.choice(U.families[key].default_id));}});
-for(const v of U.variants)test(v.source_file+' exact native bounds and resized optical geometry',()=>{
+test('four families preserve all 27 independent donor hashes',()=>{assert.equal(U.variants.length,27);for(const [key,n]of [['vitrine1',12],['vitrine2',6],['corner',8],['hood',1]]){assert.equal(U.variants.filter(v=>v.family===key).length,n);assert.ok(U.choice(U.families[key].default_id));}});
+for(const v of U.variants.filter(v=>!v.fixed_native))test(v.source_file+' exact native bounds and resized optical geometry',()=>{
  const it=item(v),native=C.productionParts(it,template(it));assert.equal(C.dimensionError(it,template(it)),'');assert.equal(native.length,v.panels.length+v.profiles.length);
  for(const p of native){const s=[...v.panels,...v.profiles].find(x=>x.key===p.key);for(const [i,a]of ['x','y','z'].entries()){assert.ok(Math.abs(p.size[a]-s.size[i])<1e-5,p.key+a);assert.ok(Math.abs(p.position[a]-(s.lo[i]+s.size[i]/2-[it.width/2,0,3+it.depth/2][i]))<1e-5);}}
  for(const width of U.model(v).limits.w)for(const height of [300,900,1400]){
@@ -19,10 +20,29 @@ for(const v of U.variants)test(v.source_file+' exact native bounds and resized o
  for(const target of U.variants.filter(n=>n.family===v.family)){const selected=U.select({...it,body_variant_id:'custom',production_note:'Keep note'},{return_depth:target.return_depth,opening:target.opening,execution:target.execution,light_system:target.light_system,lighting:target.lighting},U.variants);assert.equal(selected.bazis_sha256,target.source_sha256);assert.equal(selected.body_variant_id,'custom');assert.equal(selected.production_note,'Keep note');}
 });
 test('native notched bottoms and corner door hinge points are preserved',()=>{for(const v of U.variants.filter(v=>v.family==='corner')){const it=item(v),parts=U.parts(it),notches=parts.filter(p=>p.native_polygon);assert.equal(notches.length,v.execution==='handleless'?1:0);const p=U.pivot(it,0);assert.ok(Math.abs(p.x-(v.door_pivot[0]-500))<1e-5);assert.ok(Math.abs(p.z-(299.3378-153))<1e-5);}});
-test('mesh keeps transparent shelves and opens each complete facade together',()=>{const factory=new MeshFactory({template,material:()=>null,room:{height:3000}},()=>{});for(const v of U.variants){const it=item(v),group=factory.build({...it,doors_open:true});let glass=0,pivots=0;group.traverse(m=>{if(m.userData.role==='glass')glass++;if(m.userData.role==='door-pivot'){pivots++;assert.equal(Math.abs(m.rotation.y),Math.PI/2);}});assert.equal(pivots,v.door_count);assert.equal(glass,v.family==='corner'?0:2+v.door_count);factory.release(group);}factory.dispose();});
-test('native importer preserves 3 mm rear frame offset for each source',()=>{const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8'),ctx=vm.createContext({MODERN_FRAME_PROFILES:Object.fromEntries(globalThis.MF_MODERN_CABINETS.variants.map(v=>[v.source_sha256,{rearInsetMm:v.rear_inset_mm}]))});vm.runInContext(src.slice(src.indexOf('const WALL_SPECIAL_FRAME_PROFILES'),src.indexOf('function vector(')),ctx);for(const v of U.variants){const it=item(v),p=vm.runInContext('nativeFrameProfile',ctx)({source_sha256:v.source_sha256});assert.equal(p.rearInsetMm,3);const n=vm.runInContext('nativeDimensions',ctx)({width:it.width,height:it.height,depth:it.depth},p);assert.equal(n.depth,v.native_frame.size[2]);}});
+test('mesh keeps transparent shelves and opens each complete facade together',()=>{const factory=new MeshFactory({template,material:()=>null,room:{height:3000}},()=>{});for(const v of U.variants){const it=item(v),group=factory.build({...it,doors_open:true});let glass=0,pivots=0;group.traverse(m=>{if(m.userData.role==='glass')glass++;if(m.userData.role==='door-pivot'){pivots++;assert.equal(Math.abs(m.rotation.y),Math.PI/2);}});assert.equal(pivots,v.door_count);assert.equal(glass,v.family.startsWith('vitrine')?2+v.door_count:0);factory.release(group);}factory.dispose();});
+test('native importer preserves the rear frame offset for each source',()=>{const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8'),ctx=vm.createContext({MODERN_FRAME_PROFILES:Object.fromEntries(globalThis.MF_MODERN_CABINETS.variants.map(v=>[v.source_sha256,{rearInsetMm:v.rear_inset_mm}]))});vm.runInContext(src.slice(src.indexOf('const NATIVE_FRAME_PROFILES'),src.indexOf('function vector(')),ctx);for(const v of U.variants){const it=item(v),p=vm.runInContext('nativeFrameProfile',ctx)({source_sha256:v.source_sha256});assert.equal(p.rearInsetMm,v.rear_inset_mm??3);const n=vm.runInContext('nativeDimensions',ctx)({width:it.width,height:it.height,depth:it.depth},p);assert.equal(n.depth,v.native_frame.size[2]);}});
 
-test('the live catalogue exposes three cards, with all native variants available behind them',()=>{const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/3d.js',import.meta.url),'utf8'),cards=[],node=()=>({dataset:{},append(){},replaceChildren(){}}),ctx=vm.createContext({...Object.fromEntries(Object.entries(globalThis).filter(([k])=>k.startsWith('MF_'))),structuredClone,document:{body:{dataset:{}},getElementById:node,createElement:node}});vm.runInContext(source.slice(0,source.indexOf('let user=null')),ctx);ctx.addCatalogueButton=(_,opt)=>cards.push(opt);ctx.applyCatalogueFilter=()=>{};ctx.categoryKey=t=>t.module_type==='wall_cabinet'?'wall':t.module_type==='tall_cabinet'?'tall':'base';vm.runInContext(source.slice(source.indexOf('function renderModuleCatalogue()'),source.indexOf('async function loadProjects()')),ctx);ctx.renderModuleCatalogue();assert.equal(cards.filter(c=>U.choice(c.bazis)).length,3);assert.equal(vm.runInContext('bazisModules.filter(v=>MF_WALL_SPECIAL.choice(v.id)).length',ctx),26);});
+test('the live catalogue exposes the four families and their original donors',()=>{const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/3d.js',import.meta.url),'utf8'),cards=[],node=()=>({dataset:{},append(){},replaceChildren(){}}),ctx=vm.createContext({...Object.fromEntries(Object.entries(globalThis).filter(([k])=>k.startsWith('MF_'))),structuredClone,document:{body:{dataset:{}},getElementById:node,createElement:node}});vm.runInContext(source.slice(0,source.indexOf('let user=null')),ctx);ctx.addCatalogueButton=(_,opt)=>cards.push(opt);ctx.applyCatalogueFilter=()=>{};ctx.categoryKey=t=>t.module_type==='wall_cabinet'?'wall':t.module_type==='tall_cabinet'?'tall':'base';vm.runInContext(source.slice(source.indexOf('function renderModuleCatalogue()'),source.indexOf('async function loadProjects()')),ctx);ctx.renderModuleCatalogue();assert.equal(cards.filter(c=>U.choice(c.bazis)).length,4);assert.equal(vm.runInContext('bazisModules.filter(v=>MF_WALL_SPECIAL.choice(v.id)).length',ctx),27);});
+
+test('the hood cabinet uses the measured body, hardware and machining without stretching the donor',()=>{
+ const v=U.choice(U.families.hood.default_id),it=item(v),parts=U.parts(it);
+ assert.deepEqual([it.width,it.height,it.depth],[900,958,342]);
+ assert.equal(U.model(v).resize,false);
+ assert.ok(U.dimensionError({...it,width:600}));
+ assert.equal(parts.length,10);
+ assert.ok(!parts.some(p=>p.name==='Дно'));
+ assert.equal(parts.find(p=>p.role==='back').native_polygon.holes.length,2);
+ assert.equal(parts.filter(p=>p.native_cuts?.length).length,3);
+ assert.deepEqual(parts.filter(p=>p.role==='front').map(p=>p.length),[446,446]);
+ assert.equal(U.hardware(it).items.find(p=>p.article?.startsWith('71B3550')).quantity,6);
+ assert.equal(U.hardware(it).items.filter(p=>p.article==='Z1').length,0);
+ assert.ok(U.adjustment(it).requires_manual_native_adjustment);
+ const planned=projectStockKitchen(it,{lowerHeight:860,apron:600,upperTop:'ceiling',upperLevelMode:'fit',upperBack:'quarter'},
+   {width:3800,height:2700,depth:3200});
+ assert.deepEqual([planned.height,planned.depth,planned.elevation_mm],[958,342,1460]);
+ assert.equal(planned.kitchenBackMount,undefined);
+});
 
 test('return depth selects a measured insert and preserves cabinet depth and native opening',()=>{
  const corners=U.variants.filter(v=>v.family==='corner');
