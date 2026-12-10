@@ -10,6 +10,10 @@ from pathlib import Path
 from uuid import UUID
 
 
+class RenderNotStarted(ValueError):
+    """The request stopped locally before sending anything to the provider."""
+
+
 def location(root, owner, project, request_id):
     account = hashlib.sha256(str(owner).encode()).hexdigest()
     return Path(root) / 'kitchen-renders' / account / str(UUID(str(project))) / str(UUID(str(request_id)))
@@ -56,6 +60,8 @@ def once(root, owner, project, request_id, version, preview, generate, render_st
     request_temp.replace(path / 'request.json')
     try:
         result = {'state': 'ready', 'image_data_url': generate(), 'version': version}
+    except RenderNotStarted as exc:
+        result = {'state': 'failed', 'message': str(exc), 'version': version, 'retry_allowed': True}
     except ValueError as exc:
         result = {'state': 'failed', 'message': str(exc), 'version': version}
     except Exception:
@@ -96,13 +102,25 @@ def _index_result(root, owner, project, index, key):
 
 
 def _render_slot(root, owner, project, index, key):
-    if index.exists():
-        result = _index_result(root, owner, project, index, key)
-        # This historical failure was written before calling the paid provider.
-        # Keep its receipt and allow exactly one new, independently claimed request.
-        if result['state'] == 'failed' and result.get('message') == 'Проект слишком большой для одного фоторендера':
-            return index / 'compact-prompt'
-    return index
+    slot = index
+    attempt = 0
+    while slot.exists():
+        result = _index_result(root, owner, project, slot, key)
+        if result['state'] != 'failed':
+            return slot
+        # The older renderer wrote these errors locally, before calling the provider.
+        local_failure = result.get('message') in (
+            'Проект слишком большой для одного фоторендера',
+            'Фоторендер уже создаётся. Дождитесь завершения.',
+            'Автоматический фоторендер пока не подключён. Добавьте готовую картинку.',
+            'Не удалось получить вид из конструктора',
+        )
+        if not (result.get('retry_allowed') or local_failure):
+            return slot
+        attempt += 1
+        # Retain the slot used by earlier releases for retries after a size refusal.
+        slot = index / ('compact-prompt' if attempt == 1 else f'retry-{attempt}')
+    return slot
 
 
 def current(root, owner, project, scene, version, preview=None):

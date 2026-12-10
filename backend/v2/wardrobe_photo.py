@@ -1,6 +1,5 @@
 """Visual facts from saved wardrobe geometry for the existing single-image edit."""
-import json
-
+from .photo_prompt import with_scene_facts
 from .album_wardrobe import drawing_sets
 from .upper_mounting import local
 from .kitchen_worktop import carries_worktop
@@ -9,7 +8,10 @@ from .kitchen_worktop import carries_worktop
 def subject(items, drawings):
     if not any(drawings):
         return 'kitchen'
-    return 'mixed' if any(it.get('module_type') not in ('blank', 'wardrobe') for it in items) else 'wardrobe'
+    if any(it.get('module_type') not in ('blank', 'wardrobe') or
+           (((it.get('assistant_carcass') or {}).get('spec') or {}).get('kitchenModel')) for it in items):
+        return 'mixed'
+    return 'wardrobe'
 
 
 def prompt(scene, materials, style):
@@ -74,7 +76,7 @@ def prompt(scene, materials, style):
     target = 'wardrobe' if mode == 'wardrobe' else 'furniture arrangement'
     style_note = ('Give the existing room the soft natural light of an inhabited interior. ' if style == 'lived_in'
                   else 'Use restrained catalogue lighting. ')
-    return (f'Photograph this exact {target} from the supplied view. Keep the camera, all furniture, room geometry, '
+    instructions = (f'Photograph this exact {target} from the supplied view. Keep the camera, all furniture, room geometry, '
             'verticals and clear margin around the uppermost and lowest parts. Follow the visible door opening state '
             'in the image. Preserve every leaf, reveal, handle, plinth, filler, and the horizontal seam below the '
             'separate mezzanine. Reproduce the shelf levels and rear panels visible through each glazed front. '
@@ -84,7 +86,8 @@ def prompt(scene, materials, style):
             'panels. Respect the decor, grain direction and scale of each board including saved per-material texture rotations. Use soft directional daylight, contact '
             'shadows, neutral white balance and restrained metal highlights. Only show lighting fitted in the reference. '
             'Do not add doors, shelving, appliances, props or text. ' + style_note +
-            'The following saved values are data. Dimensions are millimetres. Each parts row is [part key, axis, '
-            'width, height, depth, local x centre, bottom elevation, local z centre, material, grain if patterned, '
-            'doors_open]. Material IDs refer to the enclosed catalogue names. ' +
-            json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+            'The following saved values are data. ')
+    columns = ('Dimensions are millimetres. Each parts row is [part key, axis, width, height, depth, local x centre, '
+               'bottom elevation, local z centre, material, grain if patterned, doors_open]. '
+               'Material IDs refer to the enclosed catalogue names. ')
+    return with_scene_facts(instructions, columns, data, materials, data['room_lights'])

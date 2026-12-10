@@ -6,6 +6,7 @@ from .album_layout import number, dimension_lanes
 from .upper_mounting import local, worktop_top
 
 INK=HexColor('#263b33'); LINE=HexColor('#a3b1a9'); MUTED=HexColor('#6c7972'); ACCENT=HexColor('#08745e')
+VIEWS_PER_SHEET = 4
 
 
 def validate_geometry(items, geometry):
@@ -28,12 +29,22 @@ def validate_geometry(items, geometry):
 
 def elevations(items):
     """Separate front directions and parallel runs, including islands."""
+    cabinet_backs = {}
+    for it in items:
+        cabinet = it.get('assistant_carcass') or {}
+        if cabinet.get('group_id') and it.get('item_id', '').endswith(':left') and it.get('blank_axis') == 'side':
+            _, z = local(it)
+            cabinet_backs[cabinet['group_id']] = (it.get('rotation', 0), z - it['depth']/2)
     groups=[]
     for n,it in enumerate(items,1):
         if any(not isinstance(it.get(k),(int,float)) or not isfinite(it[k]) or it[k]<=0 for k in ('width','height','depth')): continue
         rotation=it.get('rotation',0)%360
         if rotation not in (0,90,180,270): raise ValueError('Для чертежа нужен поворот модулей с шагом 90°.')
         x,z=local(it);back=z-it['depth']/2
+        cabinet = it.get('assistant_carcass') or {}
+        anchor = cabinet_backs.get(cabinet.get('group_id'))
+        if anchor and anchor[0] == rotation:
+            back = anchor[1]
         group=next((g for g in groups if g['rotation']==rotation and abs(g['back']-back)<=180),None)
         if group is None: group={'rotation':rotation,'back':back,'items':[]};groups.append(group)
         bottom=it.get('elevation_mm') or 0
@@ -43,13 +54,14 @@ def elevations(items):
     return sorted(groups,key=lambda g:(g['rotation'],g['back']))
 
 
-def draw(c,scene,x,top,width,bottom,geometry=None):
-    items=scene.get('items') or []
-    details=validate_geometry(items,geometry)
-    groups=elevations(items)
+def elevation_sheets(items):
+    groups = elevations(items)
+    return [groups[i:i+VIEWS_PER_SHEET] for i in range(0, len(groups), VIEWS_PER_SHEET)] or [[]]
+
+
+def draw(c,groups,details,x,top,width,bottom):
     if not groups:
         c.setFont('Sales',11);c.drawString(x,top-25,'Для схемы нужно заполнить размеры модулей.');return
-    if len(groups)>4: raise ValueError('Больше четырёх отдельных рядов: разделите проект на помещения для читаемого чертежа.')
     cols=2 if len(groups)>1 else 1; rows=(len(groups)+cols-1)//cols
     gap=24;cell_w=(width-gap*(cols-1))/cols;cell_h=(top-bottom-gap*(rows-1))/rows
     for i,g in enumerate(groups):

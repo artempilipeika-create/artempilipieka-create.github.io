@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/kitchen-album-ui.mjs',import.meta.url),'utf8');
 const photo='data:image/jpeg;base64,cGFpZC1waG90bw==',view='data:image/png;base64,dmlldw==';
 const price={caption:'Стоимость заказа — 2 005,51 BYN',label:'Стоимость заказа',total_label:'Итого',amount:'2 005,51 BYN',groups:{hardware:'1 207,30 BYN',materials:'386,40 BYN',work:'411,81 BYN'},note:''};
-function harness({summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false}={}){
+function harness({summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false}={}){
   let dialog,paid=0,pdfAttempts=0,current=existing,version=1,timers=new Map(),serial=0;
   const exports=[],requests=[],state={id:'project',version:1,user:'owner',scene:{width:600,albumSettings:{order_number:"QA-125"}}};
   class Element{
@@ -34,10 +34,12 @@ function harness({summary=price,existing={state:'none'},pdfFails=false,renderPen
       if(path==='/3d-sales-capabilities')return {automatic_render:true};
       if(path.endsWith('/sales-album/preflight')){
         if(preflightFails)throw Error('Добавьте мебель и вид проекта.');
+        if(geometryFails&&body.elevation_geometry)throw Object.assign(Error('Чертёж не соответствует сцене'),{status:422});
         return {ok:true};
       }
       if(path.endsWith('/reuse')||method==='GET')return current;
       assert.match(path,/sales-photo$/);paid++;assert.equal(body.render_style,'lived_in');
+      if(retryFirst&&paid===1)return {state:'failed',message:'Сервис занят',retry_allowed:true};
       current=renderPending?{state:'pending'}:{state:'ready',image_data_url:photo};return current;
     }};
   return {open:()=>context.openKitchenAlbum(options),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
@@ -82,6 +84,34 @@ test('Layout failure is visible and blocks charging before the paid image reques
   h.q('[data-consent]').checked=true;h.q('[data-consent]').onchange();
   assert.equal(h.q('[data-create]').disabled,true);
   await h.q('[data-create]').onclick();assert.equal(h.paid,0);
+});
+test('Optional elevation details can fall back to saved dimensions and a kitchen tower keeps kitchen mode',async()=>{
+  const h=harness({geometryFails:true});
+  h.state.scene.items=[{module_type:'blank',assistant_carcass:{spec:{recipe:'shelves',kitchenModel:'tall-appliance'}}}];
+  await h.open();
+  assert.match(h.d.html,/Альбом вашей кухни/);
+  const checks=h.requests.filter(r=>r.path.endsWith('/sales-album/preflight'));
+  assert.equal(checks.length,2);
+  assert.ok(checks[0].body.elevation_geometry);
+  assert.equal(checks[1].body.elevation_geometry,undefined);
+  assert.equal(h.q('[data-view-download]').href,view);
+  h.q('[data-consent]').checked=true;
+  await h.q('[data-create]').onclick();
+  assert.equal(h.paid,1);
+  assert.equal(h.exports[0].elevation_geometry,undefined);
+  assert.equal(h.q('[data-view-download]').hidden,true);
+});
+test('A local refusal keeps the full preview and requires consent for the next submission',async()=>{
+  const h=harness({retryFirst:true});await h.open();
+  h.q('[data-consent]').checked=true;await h.q('[data-create]').onclick();
+  assert.equal(h.q('[data-consent]').checked,false);
+  assert.equal(h.q('[data-create]').disabled,true);
+  assert.match(h.q('[data-message]').textContent,/Сервис занят/);
+  assert.equal(h.q('[data-view-download]').href,view);
+  h.q('[data-consent]').checked=true;await h.q('[data-create]').onclick();
+  const ids=h.requests.filter(r=>r.path.endsWith('/sales-photo')&&r.method==='POST').map(r=>r.body.request_id);
+  assert.equal(new Set(ids).size,2);
+  assert.equal(h.exports.length,1);
 });
 test('Pending render is checked automatically using GET and then inserted into PDF',async()=>{
   const h=harness({renderPending:true});await h.open();h.q('[data-consent]').checked=true;

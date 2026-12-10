@@ -96,6 +96,26 @@ def test_old_size_rejection_can_be_retried_once_without_duplicate_paid_calls(tmp
     assert store.read(tmp_path,'owner',pid,failed_id)['state']=='failed'
 
 
+def test_two_legacy_local_failures_and_a_busy_service_allow_one_new_paid_render(tmp_path):
+    pid=uuid4()
+    def old_size_error():
+        raise ValueError('Проект слишком большой для одного фоторендера')
+    for _ in range(2):
+        result=store.for_scene(tmp_path,'owner',pid,uuid4(),1,scene(),'view',old_size_error)
+        assert result['state']=='failed'
+    assert store.current(tmp_path,'owner',pid,scene(),2) is None
+
+    def busy():
+        raise store.RenderNotStarted('Сервис занят')
+    result=store.for_scene(tmp_path,'owner',pid,uuid4(),2,scene(),'view',busy)
+    assert result['retry_allowed'] is True
+    assert store.current(tmp_path,'owner',pid,scene(),2) is None
+    ready=store.for_scene(tmp_path,'owner',pid,uuid4(),2,scene(),'view',lambda:'photo')
+    assert ready['state']=='ready'
+    assert store.for_scene(tmp_path,'owner',pid,uuid4(),3,scene(),'view',
+                           lambda:pytest.fail('Already charged'))==ready
+
+
 def test_legacy_paid_result_is_recovered_using_exact_preview_then_survives_saves(tmp_path):
     pid, rid = uuid4(), uuid4()
     store.once(tmp_path, 'owner', pid, rid, 3, 'exact-preview', lambda: 'old-paid-photo', 'lived_in')

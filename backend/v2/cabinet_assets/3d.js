@@ -617,7 +617,7 @@ async function openKitchenAlbumFlow(){
   const currentView=plannerScene?.mode==='3d'&&!plannerScene.isFallback?plannerScene.captureView():null;
   const albumView=plannerScene?.renderRooms?.id?currentView:null;
   let geometry;
-  const {openKitchenAlbum}=await import('/account/planner/kitchen-album-ui.mjs?v=20261125-project-hardware');
+  const {openKitchenAlbum}=await import('/account/planner/kitchen-album-ui.mjs?v=20261210-render-capacity');
   const cleanSnapshot=()=>{const scene=scenePayload();delete scene.selected_item_id;delete scene.view_mode;
     return {id:project?.project_id,version:project?.version,name:$('project-name').value.trim(),user:user?.user_id,scene};};
   return openKitchenAlbum({
@@ -626,11 +626,18 @@ async function openKitchenAlbumFlow(){
     setOrderNumber:value=>{state.albumSettings={order_number:value};updateAll();},
     hasCurrentView:Boolean(currentView),
     capture:async(mode,view='full')=>{
-      const {albumGeometry}=await import('/account/planner/album-geometry.mjs?v=20261029-album-pagination');
-      geometry??=albumGeometry(state.items,templateFor);
+      if(geometry===undefined){
+        try{
+          const {albumGeometry}=await import('/account/planner/album-geometry.mjs?v=20261029-album-pagination');
+          geometry=albumGeometry(state.items,templateFor);
+        }catch(error){
+          console.warn('Optional album elevation details could not be calculated',error);
+          geometry=null;
+        }
+      }
       const scene=globalThis.MF_PLANNER?.scene;
       if(!scene||scene.isFallback){const data=capturePdfPreviews().preview_data_url;if(!data)throw Error('Не удалось получить вид проекта.');return {hero:data,geometry};}
-      const {captureAlbumViews}=await import('/account/planner/presentation-capture.mjs?v=20261122-wardrobe-render');
+      const {captureAlbumViews}=await import('/account/planner/presentation-capture.mjs?v=20261210-render-capacity');
       await scene.renderRooms?.waitReady();
       return {...captureAlbumViews(scene,{detail:false,wardrobe:mode==='wardrobe',savedView:view==='current'?currentView:mode==='wardrobe'?null:albumView}),geometry};
     },

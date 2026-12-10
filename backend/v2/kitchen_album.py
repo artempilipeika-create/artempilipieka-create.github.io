@@ -17,7 +17,7 @@ from .wardrobe_estimate_pdf import money
 from .wardrobe_estimate import project_prices
 from .three_d_open_tall import open_tall_variant
 from .album_materials import sample
-from .album_elevation import draw as draw_elevation, validate_geometry
+from .album_elevation import draw as draw_elevation, elevation_sheets, validate_geometry
 from . import album_wardrobe, album_hardware, album_hardware_pdf
 from .album_layout import schedule
 from reportlab.pdfbase import pdfmetrics
@@ -187,8 +187,10 @@ def render(name, scene, materials, hero, detail=None, photo=True, *, material_vi
     mode=subject(scene['items'],drawings)
     product={'kitchen':'КУХНЯ','wardrobe':'ШКАФ','mixed':'МЕБЕЛЬ'}[mode]
     details=validate_geometry(scene['items'],elevation_geometry)
+    views = elevation_sheets(scene['items']) if None in drawings else []
+    sheets = [(None, part) for part in views] + [(cabinet, None) for cabinet in drawings if cabinet is not None]
     hardware_sheets = album_hardware_pdf.sheets(album_hardware.project_rows(scene), W, H) if include_hardware else []
-    hardware_start = 2 + len(drawings)
+    hardware_start = 2 + len(sheets)
     material_start = hardware_start + len(hardware_sheets)
     schedule_start=material_start+len(material_sheets)
     page_count=schedule_start-1+len(schedule_sheets)
@@ -221,16 +223,18 @@ def render(name, scene, materials, hero, detail=None, photo=True, *, material_vi
     order = draw_cover(c, name, scene, hero, pricing['caption'])
     c.showPage()
 
-    for sheet_number,cabinet in enumerate(drawings,2):
+    for sheet_number, (cabinet, groups) in enumerate(sheets, 2):
         c.setFillColor(white);c.rect(0,0,W,H,fill=1,stroke=0)
         text('MARTIN FOREST',32,H-20,240,12,True)
         text('ЗАКАЗ № '+(order or 'не указан'),W-250,H-22,218,8,True)
         title=('Кухня. Вид спереди' if mode=='kitchen' else 'Общий вид спереди') if cabinet is None else cabinet[0]['name'].split(' · ')[0]+' · 2D'
+        if cabinet is None and len(views) > 1:
+            title += f' · {sheet_number-1} / {len(views)}'
         text(title,32,H-50,W-64,22,True)
         reference=f'лист {schedule_start}' if len(schedule_sheets)==1 else f'листы {schedule_start}–{page_count}'
         text(f'Фасады условно сняты. Состав модулей — {reference}. Размеры в мм.',32,H-83,W-64,8,color=MUTED)
         if cabinet is None:
-            draw_elevation(c,scene,32,H-103,W-64,69,elevation_geometry)
+            draw_elevation(c,groups,details,32,H-103,W-64,69)
         else:
             album_wardrobe.draw(c,cabinet,32,H-103,W-64,69,details)
         c.setStrokeColor(HexColor('#d7ddd5'));c.line(32,48,W-32,48)

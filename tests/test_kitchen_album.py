@@ -11,6 +11,7 @@ import pytest
 from PIL import Image
 from pypdf import PdfReader
 from backend.v2 import kitchen_album, sales_render_store, sales_render
+from backend.v2.photo_prompt import PROMPT_LIMIT
 
 
 def image():
@@ -167,18 +168,49 @@ def test_provider_contract_is_one_edit_with_no_automatic_retry(monkeypatch,style
     assert 'never merge separate fronts' in request['data']['prompt']
 
 
-@pytest.mark.parametrize('count',[68,400])
-def test_large_kitchen_uses_the_full_reference_and_a_bounded_prompt(count):
+@pytest.mark.parametrize(('count','layout'),[(68,'kitchen'),(400,'kitchen'),(400,'wardrobe'),(400,'mixed')])
+def test_large_projects_send_the_full_reference_and_a_bounded_prompt(monkeypatch, count, layout):
     decor='b2dc94d7-08fc-550a-a058-11832d97d159'
     base={'module_type':'blank','blank_axis':'front','width':597,'height':520,'depth':18,'x':-1400,'z':-1250,
           'elevation_mm':100,'rotation':0,'body_variant_id':decor,'front_variant_id':decor,
           'countertopEnabled':True,'countertopMaterialId':'stone','countertopThicknessMm':38}
     project={'items':[{**base,'name':f'Кухня · Нижний модуль {i//8+1} · Фасад {i+1}',
                        'assistant_carcass':{'group_id':str(i//8),'name':f'Нижний модуль {i//8+1}',
-                                            'spec':{'kitchenModel':'base-drawers'}}} for i in range(count)]}
-    prompt=sales_render.kitchen_prompt(project,{decor:'BYSPAN 890 PO','stone':'EGGER F243 ST76'},'lived_in')
-    assert len(prompt)<=sales_render.MAX_PROMPT_CHARS
-    assert all(term in prompt for term in ('complete supplied view','BYSPAN 890 PO','EGGER F243 ST76'))
+                                            'spec':{'kitchenModel':'base-drawer-unit'}}} for i in range(count)]}
+    for i, item in enumerate(project['items']):
+        item.update(item_id=f'{i//8}:face-{i}',name=f'Модуль {i//8+1} · Фасад {i+1}')
+        spec = item['assistant_carcass']['spec']
+        if layout == 'wardrobe' or layout == 'mixed' and i % 16 < 8:
+            spec.clear()
+            spec.update(recipe='shelves')
+        elif i % 16 < 8:
+            spec.update(kitchenModel='tall-appliance',recipe='shelves')
+    source=BytesIO()
+    Image.new('RGB',(2048,1440),'#b9aa8b').save(source,'JPEG',quality=97)
+    jpeg=source.getvalue()
+    encoded=base64.b64encode(jpeg).decode()
+    calls=[]
+    class Provider:
+        def __init__(self,**kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self,*args): pass
+        def post(self,url,**kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(status_code=200,json=lambda:{'data':[{'b64_json':encoded}]})
+    monkeypatch.setenv('MF_IMAGE_API_KEY','synthetic-test-key')
+    monkeypatch.setattr(sales_render.httpx,'Client',Provider)
+    result=sales_render.generate('qa',project,{decor:'BYSPAN 890 PO','stone':'EGGER F243 ST76'},
+                                 'data:image/jpeg;base64,'+encoded,'lived_in')
+    assert result.startswith('data:image/jpeg;base64,') and len(calls)==1
+    request=calls[0]
+    assert request['data']['n']=='1'
+    assert Image.open(BytesIO(request['files']['image'][1])).size==(2048,1440)
+    prompt=request['data']['prompt']
+    assert len(prompt.encode('utf-8'))<=PROMPT_LIMIT
+    assert 'BYSPAN 890 PO' in prompt and 'EGGER F243 ST76' in prompt
+    assert ('exact kitchen view' in prompt)==(layout=='kitchen')
+    assert ('exact wardrobe' in prompt)==(layout=='wardrobe')
+    assert ('exact furniture arrangement' in prompt)==(layout=='mixed')
     facts=json.loads(prompt[prompt.index('{'):])
     if count==68:
         assert len(facts['cabinets'])==9 and len(facts['parts'])==count

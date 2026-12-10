@@ -19,10 +19,14 @@ def drawing_sets(items):
     for i, it in enumerate(items):
         kind = it.get('module_type')
         meta = it.get('assistant_carcass') or {}
+        spec = meta.get('spec') or {}
         key = it.get('item_id', '').rpartition(':')[0]
         if kind == 'wardrobe':
             key = ('wardrobe', i)
-        elif kind == 'blank' and (meta.get('spec') or {}).get('recipe') in ('shelves', 'divided'):
+        elif spec.get('kitchenModel'):
+            other = True
+            continue
+        elif kind == 'blank' and spec.get('recipe') in ('shelves', 'divided'):
             key = ('assistant', meta['group_id'])
         elif kind == 'blank' and key and key in manual_groups:
             key = ('recipe', key)

@@ -1,9 +1,10 @@
 // One saved project, one paid original for the client PDF.
 function albumSubject(items=[]){
- const wardrobe=items.some(it=>it.module_type==='wardrobe'||it.module_type==='blank'&&
-  (['shelves','divided'].includes(it.assistant_carcass?.spec?.recipe)||/^Шкаф с (полками|перегородкой) ·/.test(it.name)));
+ const spec=it=>it.assistant_carcass?.spec;
+ const wardrobe=items.some(it=>it.module_type==='wardrobe'||it.module_type==='blank'&&!spec(it)?.kitchenModel&&
+  (['shelves','divided'].includes(spec(it)?.recipe)||/^Шкаф с (полками|перегородкой) ·/.test(it.name)));
  if(!wardrobe)return 'kitchen';
- return items.some(it=>!['blank','wardrobe'].includes(it.module_type))?'mixed':'wardrobe';
+ return items.some(it=>!['blank','wardrobe'].includes(it.module_type)||spec(it)?.kitchenModel)?'mixed':'wardrobe';
 }
 export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNumber,hasCurrentView=false}){
   if(document.getElementById('kitchen-album-dialog'))return;
@@ -21,7 +22,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     <ul class="mf-album-pages" aria-label="Содержание альбома"><li>Обложка</li><li>2D-чертежи с размерами</li><li data-hardware>Фурнитура в проекте</li><li>Материалы</li><li>Состав и стоимость</li></ul>
     <label class="mf-sales-check"><input data-consent type="checkbox">Разрешаю одну платную генерацию фоторендера для альбома.</label>
     <p data-message role="status" aria-live="polite">Сохраняем проект и проверяем готовый фоторендер…</p>
-    <div class="mf-sales-actions"><button data-create disabled>Создать фоторендер и PDF</button><button data-check class="secondary" hidden>Обновить статус</button><button data-build class="secondary" hidden>Собрать PDF из готового рендера</button><a data-photo class="presentation-download" hidden>Скачать фоторендер</a><a data-pdf class="presentation-download" hidden>Скачать альбом · PDF</a></div>`;
+    <div class="mf-sales-actions"><button data-create disabled>Создать фоторендер и PDF</button><button data-check class="secondary" hidden>Обновить статус</button><button data-build class="secondary" hidden>Собрать PDF из готового рендера</button><a data-view-download class="presentation-download" hidden>Скачать 3D-вид</a><a data-photo class="presentation-download" hidden>Скачать фоторендер</a><a data-pdf class="presentation-download" hidden>Скачать альбом · PDF</a></div>`;
   document.body.append(d);d.showModal();
   const q=s=>d.querySelector(s),say=t=>q('[data-message]').textContent=t;
   const showError=error=>{
@@ -29,8 +30,8 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     q('[data-message]').scrollIntoView?.({block:'nearest'});
   };
   let frozen,views,angle='full',hero=null,pdfURL=null,busy=true,automatic=false,closed=false,requested=false,timer=null;
-  const requestId=crypto.randomUUID();
   const orderNumber=()=>String(q('[data-order]').value||'').trim();
+  const imageExtension=data=>data.startsWith('data:image/png;')?'png':data.startsWith('data:image/webp;')?'webp':'jpg';
   const same=()=>frozen&&JSON.stringify(snapshot())===JSON.stringify(frozen);
   const assertSame=()=>{if(!same())throw Error('Проект изменился. Закройте альбом и откройте заново, чтобы использовать сохранённую версию.');};
   const refresh=()=>{
@@ -42,6 +43,12 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     q('[data-build]').hidden=!hero||Boolean(pdfURL);q('[data-build]').disabled=busy||!orderNumber();
     q('[data-order]').disabled=busy;
     q('[data-photo]').hidden=!hero;q('[data-pdf]').hidden=!pdfURL;
+    const viewLink=q('[data-view-download]');
+    viewLink.hidden=!views?.hero||Boolean(hero);
+    if(views?.hero){
+      viewLink.href=views.hero;
+      viewLink.download='Martin_Forest_3D.'+imageExtension(views.hero);
+    }
     if(wardrobe){q('[data-view-label]').hidden=requested||Boolean(hero);q('[data-view]').disabled=busy||requested||Boolean(hero);}
     d.setAttribute('aria-busy',String(busy));
   };
@@ -85,6 +92,12 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       if(requested)throw Error('Сохранённый результат пока не найден. Новая платная генерация не запущена.');
       say(automatic?'Проект сохранён. Подтвердите одну платную генерацию — дальше PDF соберётся автоматически.':'Сервис фоторендера сейчас недоступен. Ранее оплаченные изображения будут доступны после восстановления сервиса.');return;
     }
+    if(result.state==='failed'&&result.retry_allowed){
+      requested=false;
+      q('[data-consent]').checked=false;
+      showError(new Error(result.message));
+      return;
+    }
     requested=true;
     if(result.state==='pending'){
       say('Фоторендер создаётся. PDF соберётся автоматически. Проверка готовности бесплатна.');
@@ -93,7 +106,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     if(result.state!=='ready')throw Error(result.message||'Рендер не получен. Повторный платный запрос не запускается.');
     clearTimeout(timer);hero=result.image_data_url;
     const photo=q('[data-photo]');
-    photo.href=hero;photo.download='Martin_Forest_'+(wardrobe?'Wardrobe':'Render')+'.'+(hero.startsWith('data:image/png;')?'png':hero.startsWith('data:image/webp;')?'webp':'jpg');
+    photo.href=hero;photo.download='Martin_Forest_'+(wardrobe?'Wardrobe':'Render')+'.'+imageExtension(hero);
     await draw(hero);if(!closed)await build();
   };
   const perform=async action=>{
@@ -104,7 +117,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   q('[data-create]').onclick=()=>perform(async()=>{
     if(requested||!automatic||!q('[data-consent]').checked||!orderNumber())return;
     requested=true;refresh();say('Создаём один фоторендер в стиле «Живой интерьер», затем автоматически соберём PDF.');
-    await consume(await request(`/3d-projects/${frozen.id}/sales-photo`,'POST',{version:frozen.version,preview_data_url:views.hero,request_id:requestId,paid_confirmed:true,render_style:'lived_in'}));
+    await consume(await request(`/3d-projects/${frozen.id}/sales-photo`,'POST',{version:frozen.version,preview_data_url:views.hero,request_id:crypto.randomUUID(),paid_confirmed:true,render_style:'lived_in'}));
   });
   q('[data-order]').onchange=()=>perform(async()=>{
     if(pdfURL){URL.revokeObjectURL(pdfURL);pdfURL=null;showPrice(null);}
@@ -124,6 +137,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   q('[data-check]').onclick=()=>perform(check);
   q('[data-build]').onclick=()=>perform(build);
   q('[data-photo]').onclick=e=>{if(!hero||!same()){e.preventDefault();say('Проект изменился. Откройте альбом заново.');}};
+  q('[data-view-download]').onclick=e=>{if(!views?.hero||!same())e.preventDefault();};
   q('[data-pdf]').onclick=e=>{if(!same()||!pdfURL){e.preventDefault();say('Проект изменился. Откройте альбом заново для сохранённой версии.');}};
   refresh();
   try{
@@ -133,7 +147,14 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     // A missing provider/key must not prevent retrieval of an already paid image.
     if(result.state==='none'){
       say('Проверяем сборку PDF до платной генерации…');
-      await request(`/3d-projects/${frozen.id}/sales-album/preflight`,'POST',{version:frozen.version,include_hardware:true,elevation_geometry:views.geometry});
+      const preflight=`/3d-projects/${frozen.id}/sales-album/preflight`, options={version:frozen.version,include_hardware:true};
+      try{
+        await request(preflight,'POST',{...options,elevation_geometry:views.geometry});
+      }catch(error){
+        if(!views.geometry||![400,413,422].includes(error.status))throw error;
+        await request(preflight,'POST',options);
+        views.geometry=undefined;
+      }
       const capabilities=await request('/3d-sales-capabilities');automatic=capabilities.automatic_render;
     }
     await consume(result);
