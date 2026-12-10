@@ -1,13 +1,14 @@
 import {drawerPullSetting} from './kitchen-handles.mjs';
 import {doorHandle} from './wardrobe-door-hardware.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
-import {angleLimit,viewingDoor} from './wardrobe-clearance.mjs';
+import {angleLimit,hingePose,viewingDoor} from './wardrobe-clearance.mjs';
 import {handlePlacement} from './wardrobe-door-layout.mjs';
 export function integralFront(it){
  if(!viewingDoor(it))return null;
- const side=installedSide(it.assistant_carcass.spec.front,it.item_id.slice(it.assistant_carcass.group_id.length+1));
+ const upward=Boolean(hingePose(it,1).pitch);
+ const side=upward?'up':installedSide(it.assistant_carcass.spec.front,it.item_id.slice(it.assistant_carcass.group_id.length+1));
  return {size:{x:it.width,y:it.height,z:it.depth},position:{x:0,y:it.height/2,z:0},facade:{kind:'door'},hinge_side:side,
-  pivot:{x:(side==='left'?-1:1)*(it.width/2-1.5),z:it.depth/2},open_angle:angleLimit(it)};
+  pivot:upward?{x:0,y:it.height,z:it.depth/2}:{x:(side==='left'?-1:1)*(it.width/2-1.5),z:it.depth/2},open_angle:angleLimit(it)};
 }
 export function nativePullPose(it,p,f,side,cells){
  const drawer=f.kind==='drawer'||f.kind==='drawers';

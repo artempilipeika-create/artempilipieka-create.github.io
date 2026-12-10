@@ -20,6 +20,27 @@ function runtime(f,choices=[],extra={}){
  const c=vm.createContext({require:name=>name==='fs'&&extra.fs?extra.fs:require(name),process:{env:{LOCALAPPDATA:f.app},platform:process.platform},console:{log:m=>messages.push(m)},UI:{dialogs:{RunDirectorySelectDialog:(title,initial)=>{prompts.push({title,initial});return choices.shift()||'';},ErrorBox:m=>messages.push(m)}}});
  vm.runInContext(code,c);return {c,prompts,messages};
 }
+
+test('loft spring locates the actual side drill pattern with and without a FR3D wrapper',()=>{
+ const f=fixture();
+ try{
+  const {c}=runtime(f);
+  for(const [article,height,depth] of [['115816',240,25],['115817',160,20]]){
+   for(const [angle,anchor] of [[0,{x:100,y:0,z:0}],[90,{x:0,y:-30.5,z:0}],[-90,{x:0,y:0,z:0}]]){
+    const raw=[{x:0,y:-height-5.25,z:-depth-9},{x:0,y:-height+10.5,z:-depth},
+     {x:0,y:-height-5.25,z:-depth+9},{x:-15,y:-(height===240?61.5:31),z:0},{x:-15,y:-(height===240?86.5:56),z:0}];
+    const children=raw.map(p=>({Name:'Саморез AKS 20646',ToGlobal(){
+     const q=c.rotateScene(p,angle);
+     return {x:q.x+anchor.x,y:q.y+anchor.y,z:q.z+anchor.z};
+    }}));
+    const root={Count:children.length,Objects:children,SetDefaultTransform(){},ToObject:p=>p};
+    const found=c.loftSpringDatum(root,{article});
+    assert.ok(c.distance(found.anchor,anchor)<1e-8);
+    assert.ok(Math.abs(found.yaw-angle)<1e-8);
+   }
+  }
+ }finally{f.cleanup();}
+});
 function donor(root,name='Модуль.fr3d',bytes='exact donor'){
  const file=path.join(root,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,bytes);
  return {file,item:{source_file:path.basename(name),source_sha256:digest(bytes)}};
@@ -45,7 +66,7 @@ test('opens a numbered wardrobe export from Downloads and distinguishes upgrade,
    const format='martin-forest-bazis-native-v'+v;save({format,items:[item]});assert.equal(c.loadProjectFile().payload.format,format);
   }
   for(const [patch,reason] of [
-   [{format:'martin-forest-bazis-native-v22',minimum_importer:'9.9.100'},/нужен импортёр 9\.9\.100.+9\.9\.65/],
+   [{format:'martin-forest-bazis-native-v22',minimum_importer:'9.9.100'},/нужен импортёр 9\.9\.100.+Запущена версия/],
    [{minimum_importer:'10.0.0'},/нужен импортёр 10\.0\.0/],
    [{format:'martin-forest-bazis-native-v25'},/не поддерживает формат martin-forest-bazis-native-v25/],
    [{format:'other'},/другой тип файла/],[{items:[]},/нет деталей и модулей/],[{items:null},/отсутствует список/]

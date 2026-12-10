@@ -31,6 +31,7 @@ from .three_d_upper import upper_variant, upper_contents, upper_hardware, upper_
 from .wardrobe_lighting_kit import project_lighting_kits
 from .three_d_vitrine import vitrine_variant,vitrine_hardware,vitrine_contents
 
+LOFT_HARDWARE = json.loads((ASSETS/'kitchen-loft-hardware.json').read_text(encoding='utf-8'))
 FOREST=colors.HexColor('#153d2d');INK=colors.HexColor('#20382c');MUTED=colors.HexColor('#68736b');RULE=colors.HexColor('#d9ddd2');MINT=colors.HexColor('#e8efe9');PALE=colors.HexColor('#f7f9f5')
 PAGE=landscape(A4);WIDTH=PAGE[0]-16*mm
 MODULES={'chest':'Комод','base_cabinet':'Кухня · нижний','wall_cabinet':'Кухня · верхний','tall_cabinet':'Пенал','wardrobe':'Шкаф','vanity':'Тумба'}
@@ -437,6 +438,18 @@ def _panel_hardware(it):
         note=('Беспружинные петли и газлифт' if upper['opening']=='lift' else 'Беспружинные петли')+' · модель и присадка подбираются по образцу.'
         return [_row(AKS_PUSH[article]['name'],1,'pcs',article)],note
     if it.get('blank_axis')=='front' and spec.get('front') and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key):
+        if spec.get('kitchenModel')=='wall-loft':
+            rows=[_row('Петля накладная PRIME h2 · верхнее крепление',2,'pcs',LOFT_HARDWARE['hinge']['article'])]
+            height=spec['height']-2*spec['thickness']
+            mounts=LOFT_HARDWARE['mounts']
+            article=spec.get('kitchenLiftArticle') or ('115816' if height>=mounts['standard']['clearHeight'] else '115817')
+            spring=LOFT_HARDWARE['springs'][article]
+            if height<mounts[spring['mount']]['clearHeight']:
+                return rows,'Проверьте высоту проёма под выбранный газлифт.'
+            if spec.get('shelves') and spec.get('shelfSetback',0)<50:
+                return rows,'Для газлифта оставьте 50 мм перед полкой.'
+            quantity=1 if spec['front']['swing']=='pair' else 2
+            return rows+[_row('Газлифт AKS · '+str(spring['force'])+' Н',quantity,'pcs',article)],None
         w,h=it['width'],it['height']
         if grip:=it.get('blank_edge_pull'):
             from .assistant_model import DOOR_HARDWARE

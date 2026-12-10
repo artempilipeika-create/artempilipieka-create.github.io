@@ -1,7 +1,7 @@
 import {poseDishwasher} from './kitchen-machines.mjs';
 import * as THREE from './vendor/three.module.js';
-import {MeshFactory} from './module-mesh.mjs';
-import {WardrobeMotion,drawerKey} from './wardrobe-motion.mjs';
+import {MeshFactory} from './module-mesh.mjs?v=20261210-loft-hardware';
+import {WardrobeMotion,drawerKey} from './wardrobe-motion.mjs?v=20261210-loft-hardware';
 import {clearanceSession,drawerStroke} from './wardrobe-clearance.mjs';
 import {placeCarcass} from './carcass-model.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -105,6 +105,7 @@ export class WardrobePreview{
         poseDishwasher(dishwasher,0);
       }
     }
+    this.lifting=built.spec.kitchenModel==='wall-loft'&&slot!=null;
     const interior=slot!=null;
     if(this.root.hidden||interior!==(this.slot!=null)){
       this.motion.reset();
@@ -164,17 +165,20 @@ export class WardrobePreview{
       this.outline.visible=Boolean(selected);
       if(selected)this.outline.box.setFromObject(selected.group);
     }
-    const center=this.bounds.getCenter(new THREE.Vector3()),size=this.bounds.getSize(new THREE.Vector3());
+    const bounds=this.lifting?this.bounds.clone().expandByObject(this.model):this.bounds;
+    const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());
     const aspect=w/h,tan=Math.tan(this.camera.fov*Math.PI/360);
     const distance=Math.max(size.y/.85,(size.x+size.z*.55)/(.81*aspect))/(2*tan)+size.z*.82;
     this.camera.aspect=aspect;this.camera.updateProjectionMatrix();
-    this.camera.position.copy(center).addScaledVector(new THREE.Vector3(.35,.16,1).normalize(),distance);
+    this.camera.position.copy(center).addScaledVector(new THREE.Vector3(.35,this.lifting?-.22:.16,1).normalize(),distance);
     this.camera.lookAt(center);this.camera.updateMatrixWorld();
     const renderer=owner.renderer,old=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
     try{
       renderer.shadowMap.enabled=false;renderer.setRenderTarget(this.target);renderer.render(this.scene,this.camera);
       renderer.readRenderTargetPixels(this.target,0,0,w,h,this.pixels);
-      this.image.data.set(this.pixels);this.ctx.putImageData(this.image,0,0);
+      const stride=w*4;
+      for(let y=0;y<h;y++)this.image.data.set(this.pixels.subarray((h-1-y)*stride,(h-y)*stride),y*stride);
+      this.ctx.putImageData(this.image,0,0);
     }catch{this.hide();return;}
     finally{renderer.setRenderTarget(old);renderer.shadowMap.enabled=shadows;}
     this.nextPaint=time+(moving?1000/30:0);

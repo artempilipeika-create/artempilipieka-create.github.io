@@ -1,6 +1,7 @@
 // Runtime viewing poses in millimetres. The project items are read-only here.
 import {drawerStroke,hingePose,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
 import {poseDishwasher} from './kitchen-machines.mjs';
+import {poseLoftHardware} from './kitchen-loft-mesh.mjs';
 export {slidingKey as drawerKey};
 const rad=Math.PI/180,unit=.001;
 const advance=(value,target,amount)=>value<target?Math.min(target,value+amount):Math.max(target,value-amount);
@@ -70,7 +71,12 @@ export class WardrobeMotion{
       const base=-(it.rotation||0)*rad;
       g.position.x=it.x*unit+dx*Math.cos(base)+dz*Math.sin(base);
       g.position.z=it.z*unit-dx*Math.sin(base)+dz*Math.cos(base);
-      if(it.item_id.includes(':mezz-door-')){g.rotation.order='YXZ';g.rotation.x=pitch;g.position.y=(it.elevation_mm??0)*unit+dy;}
+      if(leaf){
+        g.rotation.order='YXZ';
+        g.rotation.x=pitch;
+        g.position.y=(it.elevation_mm??0)*unit+dy;
+        poseLoftHardware(g,pitch,dy,dz);
+      }
       g.rotation.y=base+angle;
       g.userData.wardrobePosed=active;
     }

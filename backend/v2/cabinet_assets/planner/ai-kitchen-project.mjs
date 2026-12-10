@@ -1,5 +1,5 @@
-import {findAssistantCabinetPosition,prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs';
-import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenFootHeight,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
+import {findAssistantCabinetPosition,prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261210-loft-hardware';
+import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenFootHeight,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261210-loft-hardware';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';

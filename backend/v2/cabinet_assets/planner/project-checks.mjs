@@ -1,4 +1,4 @@
-import {integralFront,pullBoxes} from './kitchen-openings.mjs';
+import {integralFront,pullBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
 import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,placementError,dimensionError,kitchenRuns,kitchenSettings,tallShelfAdjustment} from './furniture-core.mjs';
 import {finishError,resolvedPanels,resolvedFinishError} from './wall-finishes.mjs';
 import {modulePriceBreakdown,kitchenPriceBreakdown} from './pricing.mjs';
@@ -24,6 +24,16 @@ function hull(points){
   return [...half(sorted).slice(0,-1),...half(sorted.reverse()).slice(0,-1)];
 }
 function world(points,it){return points.map(p=>{const v=rotateXZ(p.x,p.z,it.rotation||0);return{x:v.x+it.x,z:v.z+it.z};});}
+function liftEnvelope(pivot,shape,angle,height){
+  const radians=angle*Math.PI/180, sin=Math.sin(radians),cos=Math.cos(radians);
+  const {minX,maxX,minZ,maxZ}=extent(shape.polygon), ys=[],zs=[];
+  for(const y of [shape.y.minY,shape.y.maxY])for(const z of [minZ,maxZ]){
+    const dy=y-height-pivot.y,dz=z-pivot.z;
+    ys.push(height+pivot.y+dy*cos+dz*sin);
+    zs.push(pivot.z-dy*sin+dz*cos);
+  }
+  return {minX,maxX,minZ:Math.min(...zs),maxZ:Math.max(...zs),minY:Math.min(...ys),maxY:Math.max(...ys)};
+}
 function solidFeatures(room){
   return (room.features||[]).filter(f=>f.projection>0&&!['window','door'].includes(f.kind)).map(f=>{
     const b=featureBox(f,room);return {id:f.id,name:f.label||FEATURES[f.kind]?.[0]||'Объект помещения',
@@ -64,8 +74,23 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
       if(!Number.isFinite(travel)||travel<=0){unknown.push('Для проверки ящика нужна длина направляющих.');continue;}
       checked++;for(const m of moving){const b=extent(m.polygon);inspect(world(rectangle({...b,maxZ:b.maxZ+travel}),it),m.y,'drawer');}continue;
     }
-    if(!part.pivot||!['left','right'].includes(part.hinge_side)||!Number.isFinite(part.open_angle)||part.open_angle<=0){unknown.push('Угол или ось открывания фасада не заданы; проверить механизм вручную.');continue;}
+    if(!part.pivot||!['left','right','up'].includes(part.hinge_side)||!Number.isFinite(part.open_angle)||part.open_angle<=0){unknown.push('Угол или ось открывания фасада не заданы; проверить механизм вручную.');continue;}
     checked++;
+    if(part.hinge_side==='up'){
+      const height=elevation(it,room);
+      for(const m of moving){
+        let previous=liftEnvelope(part.pivot,m,0,height);
+        for(let angle=1;angle<=Math.ceil(part.open_angle);angle++){
+          const next=liftEnvelope(part.pivot,m,Math.min(angle,part.open_angle),height);
+          const top=Math.max(previous.maxY,next.maxY);
+          if(top>room.height+.5)collisions.set('door:ceiling',{kind:'door',target:'потолок',targetId:null});
+          inspect(hull([...world(rectangle(previous),it),...world(rectangle(next),it)]),
+            {minY:Math.min(previous.minY,next.minY),maxY:top},'door');
+          previous=next;
+        }
+      }
+      continue;
+    }
     const polygonAt=(shape,degrees)=>{
       const a=degrees*Math.PI/180*(part.hinge_side==='left'?1:-1),c=Math.cos(a),s=Math.sin(a),v=part.pivot;
       return world(shape.map(p=>({x:v.x+(p.x-v.x)*c-(p.z-v.z)*s,z:v.z+(p.x-v.x)*s+(p.z-v.z)*c})),it);

@@ -1,7 +1,7 @@
 import {cabinetId,cabinetEnvelope,isInterior} from './cabinet-actions.mjs';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {MeshFactory,CataloguePreviews} from './module-mesh.mjs';
+import {MeshFactory,CataloguePreviews} from './module-mesh.mjs?v=20261210-loft-hardware';
 import {MM_TO_WORLD as S,bounds,elevation,tier,kitchenSettings,scopeMatches} from './furniture-core.mjs';
 import {RenderRooms} from './render-rooms.mjs';
 import {roomById} from './render-rooms/catalogue.mjs';
@@ -17,7 +17,7 @@ import {studioEnvironment} from './studio-environment.mjs';
 import {roomDaylight,daylightKey} from './room-daylight.mjs';
 import {buildRoomSurfaces,wallVisible} from './room-surfaces.mjs';
 import {clearanceSession,drawerStroke,viewingDoor,angleLimit} from './wardrobe-clearance.mjs';
-import {WardrobeMotion,drawerKey} from './wardrobe-motion.mjs';
+import {WardrobeMotion,drawerKey} from './wardrobe-motion.mjs?v=20261210-loft-hardware';
 import {StudioRender} from './studio-render.mjs';
 import {allSegments} from './wall-finishes.mjs';
 import {WallFinishMesh} from './wall-finish-mesh.mjs';

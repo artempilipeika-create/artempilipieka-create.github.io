@@ -1,0 +1,65 @@
+{
+  "hinge": {
+    "article": "112602",
+    "file": "Петля PRIME, накладная с доводчиком, 48 мм, h2 clip-on саморез (112602).fr3d",
+    "sha": "1c2066d895b9ab03873381e2da2c96502cc5d01babc5816a2b9b5f37497ee1ed"
+  },
+  "mounts": {
+    "standard": {
+      "clearHeight": 264,
+      "setback": 25,
+      "fixedDrop": 240,
+      "movingDrop": 74
+    },
+    "short": {
+      "clearHeight": 185,
+      "setback": 20,
+      "fixedDrop": 160,
+      "movingDrop": 43.5
+    }
+  },
+  "springs": {
+    "115812": {
+      "force": 100,
+      "mount": "standard",
+      "file": "Подъемник газовый верхний 100N белый AKS (115812)",
+      "left": "fba7c93337d06070297e7ccbf078bb207ae79dc5a21393984b676a25525fbaa2",
+      "right": "e46d6f47112f0f4d16023c6d459237d397c3451ae9f65f66219ebeb775d57591"
+    },
+    "115813": {
+      "force": 120,
+      "mount": "standard",
+      "file": "Подъемник газовый верхний 120N белый AKS (115813)",
+      "left": "f887e2b35d6516578640e073b6d5e64cdbf0460a2773799bc15cd9cfb73f5855",
+      "right": "70a28b18e9014a72f55bb27dd1b9ebef2f8f2d61e13ff30a43117b7262180a35"
+    },
+    "115816": {
+      "force": 60,
+      "mount": "standard",
+      "file": "Подъемник газовый верхний 60N белый AKS (115816)",
+      "left": "51909baf8e8dd33b58324e61501b340589ba27b5ebcc8fbde8c35576033b8656",
+      "right": "9f2aafd6cb376fb1f0e30475c977a6e253717c89d7362c586ee365365c3bf6cb"
+    },
+    "115817": {
+      "force": 60,
+      "mount": "short",
+      "file": "Подъемник газовый верхний 60N короткий белый AKS (115817)",
+      "left": "337fe095cf77797cdcc77c6008eaca9e2f9ee06e839a5f8956e72f3286e61247",
+      "right": "f33ed12f8d0a73746f78dafd867afa26a3b0daf6643e7d0ae8ddaacfd933964b"
+    },
+    "115818": {
+      "force": 80,
+      "mount": "standard",
+      "file": "Подъемник газовый верхний 80N белый AKS (115818)",
+      "left": "3fe02e814da7fc0d89066800f5207443e76f9f05feea7d88bb693572f1bd120d",
+      "right": "9a6848c5d3f77079eb0a62d0ed2f634ea6817716ad35f615735339028f3925a2"
+    },
+    "118034": {
+      "force": 50,
+      "mount": "standard",
+      "file": "Подъемник газовый верхний 50N белый AKS (118034)",
+      "left": "a137d50681ae59d155a8d55af9dcd4a6b2f8b1b477cd3b47b29f6ed789a1114f",
+      "right": "4ce4f48eac1242cf5ff1c372e68b2122470f17c5faeebed924b959a8141ee4d5"
+    }
+  }
+}

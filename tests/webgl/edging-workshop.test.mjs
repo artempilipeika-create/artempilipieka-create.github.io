@@ -71,13 +71,15 @@ test('native cabinet shelves and sides receive the compatible physical edge plan
 test('the BAZIS numbering pass copies the final position and preserves the positions of existing model objects',()=>{
  const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
  const old={ArtPos:'7.1',Designation:'Контрольный код'},panel={ArtPos:'M2-03',Designation:'M2-03',Butts:{Count:2}};
- const props=new WeakMap([[panel,new Map()]]);
+ const cabinet={Name:'Верхний распашной 1',ArtPos:'M2',Designation:'M2'};
+ const props=new WeakMap([[panel,new Map()],[cabinet,new Map()]]);
  const previous=[{obj:old,position:old.ArtPos,designation:old.Designation}];
- const checks=[{obj:panel,mark:'M2-03'}],parts=[{panel,mark:'M2-03',edging:edging('economy','pur')}];
+ const checks=[{obj:cabinet,mark:'M2',block:true},{obj:panel,mark:'M2-03'}],parts=[{panel,mark:'M2-03',edging:edging('economy','pur')}];
  const log=[];
  const context=vm.createContext({model:{},previous,checks,parts,log,
   Action:{ArrangePositions(mode){
-   assert.equal(mode,1);assert.equal(panel.ArtPos,'');
+   assert.equal(mode,1);assert.equal(panel.ArtPos,'');assert.equal(cabinet.ArtPos,'M2');
+   cabinet.ArtPos=''; // The workshop's active BAZIS settings may skip assembly-unit positions.
    panel.ArtPos='2.3';old.ArtPos='99';old.Designation='99';return true;
   }},
   historyOperations:{RegisterObjectChanging(){}},
@@ -86,6 +88,7 @@ test('the BAZIS numbering pass copies the final position and preserves the posit
  vm.runInContext(src.slice(src.indexOf('function useHierarchicalPositions'),src.indexOf('function verifyAssemblyMarks'))+
   'useHierarchicalPositions(model,{checks,parts},previous,log);markEdging(parts,log);',context);
  assert.deepEqual([panel.ArtPos,panel.Designation,parts[0].mark],['2.3','2.3','2.3']);
+ assert.deepEqual([cabinet.ArtPos,cabinet.Designation],['M2','M2']);
  assert.deepEqual(old,{ArtPos:'7.1',Designation:'Контрольный код'});
  assert.equal(props.get(panel).get('Позиция конструктора'),'M2-03');
  assert.equal(props.get(panel).get('Клей кромки'),'PUR');

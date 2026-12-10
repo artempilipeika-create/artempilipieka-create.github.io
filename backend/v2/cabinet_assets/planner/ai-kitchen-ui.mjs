@@ -1,17 +1,17 @@
-import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
+import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261210-loft-hardware';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull} from './kitchen-handles.mjs';
 import {KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
-import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
+import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine} from './ai-kitchen.mjs?v=20261210-loft-hardware';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {carcassSVG} from './carcass-ui.mjs';
-import {WardrobePreview} from './wardrobe-preview.mjs';
+import {WardrobePreview} from './wardrobe-preview.mjs?v=20261210-loft-hardware';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261210-manual-loft';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261210-loft-hardware';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
@@ -26,6 +26,7 @@ import {drawerSystemCards} from './drawer-system-cards.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from './kitchen-loft.mjs';
+import {loftHardwareNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
 import {KITCHEN_MEZZANINE_DEFAULT,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -40,9 +41,9 @@ const modelFor=id=>kitchenModels.find(m=>m.id===id);
 
 import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs';
-import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
+import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261210-loft-hardware';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261210-manual-loft';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261210-loft-hardware';
 import {edgingControls} from './edging.mjs';
 
 export class AIKitchenUI{
@@ -99,7 +100,7 @@ export class AIKitchenUI{
    const visual=el('span');visual.className='studio-card-visual';
    const art=globalThis.MF_CHOICE_CARDS,drawer=m.id.startsWith('drawers-');
    const fallback=drawer?art.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):art.image(m.photo);
-   const img=art.studioCard(m.id==='wall-loft'?'wall-swing':m.id,undefined,fallback);
+   const img=art.studioCard(m.id,undefined,fallback);
    img.className='studio-preview studio-preview-tripo';visual.append(img);
    const copy=el('span');copy.className='mf3d-module-copy';copy.append(el('strong',m.name),el('span',m.description));
    const summary=el('small');summary.dataset.kitchenPreset=m.id;summary.hidden=true;copy.append(summary);
@@ -286,8 +287,10 @@ export class AIKitchenUI{
       ],v=>{f.upperTop=v;if(v==='ceiling')f.height=this.app.adapter.room.height-f.elevation;}).disabled=locked;
     }
    }
-   if(f.id==='wall-loft')select('swing','Подъёмные фасады',f.swing,[['left','Один фасад'],['pair','Два фасада']],
-    v=>f.swing=v);
+   if(f.id==='wall-loft'){
+    select('swing','Подъёмные фасады',f.swing,[['left','Один фасад'],['pair','Два фасада']],v=>f.swing=v);
+    select('loftLift','Газлифт',f.loftLift??'',[['','По высоте проёма'],...loftSpringOptions],v=>f.loftLift=v||undefined);
+   }
    else if(hasDoors&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&!['tall-appliance','tall-cargo'].includes(f.id)?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;});
   }
   if(this.tab==='body'){
@@ -795,6 +798,7 @@ export class AIKitchenUI{
    const lights=b.parts.flatMap(({key,item})=>(item.blank_machining??[]).filter(op=>op.lightSystem).map(op=>({key,length:item.blank_length_mm-(op.start??0)-(op.end??0)})));
    const side=lights.find(p=>p.key!=='bottom'),under=lights.find(p=>p.key==='bottom');
    this.status.textContent=[base?'Корпус '+f.height+' мм + опоры '+kitchenFootHeight(f)+' мм = '+b.envelope.height+' мм':'Корпус '+f.width+' × '+(cargo?.fields.height??f.height)+' × '+(f.depth+rearProjection(b.spec))+' мм',side?'Боковой профиль '+side.length+' мм':null,under?'Под дном '+under.length+' мм':null,this.projectFixing?'Все настраиваемые кухонные шкафы · '+kitchenShelfFixings[this.projectFixing]:null].filter(Boolean).join(' · ');
+   if(f.id==='wall-loft')this.status.textContent+=' · '+loftHardwareNote(b.spec);
    this.saveButton.disabled=!this.form.checkValidity();this.preview.selectedPart=this.tab==='materials'?this.partKey:null;this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true});
    this.drawing.hidden=!this.preview.root.hidden;
    if(!this.drawing.hidden)this.drawing.innerHTML=carcassSVG({...b,parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true);

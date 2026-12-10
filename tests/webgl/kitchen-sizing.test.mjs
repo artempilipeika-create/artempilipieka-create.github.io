@@ -9,6 +9,10 @@ import {surroundLayout} from '../../backend/v2/cabinet_assets/planner/wardrobe-s
 import {kitchenWallOffset} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
 import {kitchenRowSpace,nextKitchenPosition} from '../../backend/v2/cabinet_assets/planner/kitchen-row-space.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from '../../backend/v2/cabinet_assets/planner/kitchen-loft.mjs';
+import {planLoftHardware} from '../../backend/v2/cabinet_assets/planner/kitchen-loft-hardware.mjs';
+import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
+import {WardrobeMotion} from '../../backend/v2/cabinet_assets/planner/wardrobe-motion.mjs';
+import {Vector3} from '../../backend/v2/cabinet_assets/planner/vendor/three.module.js';
 import {kitchenTopTrimPlans} from '../../backend/v2/cabinet_assets/planner/kitchen-top-trims.mjs';
 import {kitchenTrimPieces,putKitchenTrim} from '../../backend/v2/cabinet_assets/planner/kitchen-trims.mjs';
 import {stockMezzaninePlans} from '../../backend/v2/cabinet_assets/planner/kitchen-stock-mezzanine.mjs';
@@ -120,12 +124,47 @@ test('a manually added row of lofts exports its own cabinet parts and one wide h
   {name:'QA',article:'QA',thickness:i.blank_thickness_mm}]));
  const model=JSON.parse(await nativeDocument({scene:{items:a.items,room:a.room,kitchenParameters:a.state.kitchenParameters},
   name:'QA',exportedAt:'2026-12-09T12:00:00Z',materials}));
+ assert.equal(model.minimum_importer,'9.9.67');
  for(const id of lofts){
   assert.ok(model.items.some(row=>row.blank_item_id===id+':door-left'));
-  assert.ok(!model.items.some(row=>row.joined_panel_id===id+':door-left'));
+  const rows=model.items.filter(row=>row.joined_panel_id===id+':door-left');
+  assert.deepEqual(rows.map(row=>[row.kitchen_loft_hardware,row.article,row.host_blank_id]),[
+   ['hinge','112602',id+':top'],['hinge','112602',id+':top'],
+   ['spring','115816',id+':left'],['spring','115816',id+':right']
+  ]);
+  assert.ok(rows.every(row=>!row.elastic_resize&&row.assembly_module?.number&&row.cabinet_block.id===id));
  }
  assert.ok(!model.items.some(row=>row.blank_item_id?.startsWith('kitchen-fascia-')));
  assert.deepEqual(model.items.filter(row=>row.blank_item_id?.startsWith('kitchen-cornice-')).map(row=>[row.blank.axis,row.target.width]),[['horizontal',1800]]);
+});
+
+test('a separate loft raises its lower edge and keeps its top hinge and side bracket in place',()=>{
+ const a=project(3000,2700,settings),host=add(a,'wall-swing'),loft=addLoft(a,host,{loftLift:'115818',shelves:1});
+ const door=a.items.find(it=>it.item_id===loft+':door-left');
+ const {parts,issue}=planLoftHardware(door,a.items);
+ assert.equal(issue,'');assert.deepEqual(parts.map(row=>row.article),['112602','112602','115818','115818']);
+ const factory=new MeshFactory(a,()=>{});
+ const group=factory.build(door);
+ factory.position(group,door);
+ const entries=new Map([[door.item_id,{group}]]),motion=new WardrobeMotion();
+ const top=()=>group.localToWorld(new Vector3(0,door.height/1000,door.depth/2000));
+ const lower=()=>group.localToWorld(new Vector3(0,0,door.depth/2000));
+ const bracket=()=>group.userData.loftHardware[2].fixed.getWorldPosition(new Vector3());
+ const hinge=top(),closed=lower(),installed=bracket();
+ motion.show(loft);
+ for(const degrees of [35,90]){
+  motion.setDegrees(door.item_id,degrees);
+  motion.pose(entries,[door]);
+  assert.ok(top().distanceTo(hinge)<1e-8);
+  assert.ok(bracket().distanceTo(installed)<1e-8);
+  assert.ok(lower().y>closed.y+.05);
+  assert.equal(group.rotation.x,-degrees*Math.PI/180);
+ }
+ assert.ok(Math.abs(lower().y-hinge.y)<1e-8);
+ motion.close();motion.step(0,true);motion.pose(entries,[door]);
+ assert.ok(lower().distanceTo(closed)<1e-8);
+ assert.equal(door.assistant_carcass.spec.kitchenLiftArticle,'115818');
+ factory.release(group);factory.dispose();
 });
 
 test('project base heights refit saved and new cabinets while retaining the finished worktop datum',async()=>{

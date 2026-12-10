@@ -717,6 +717,7 @@ class CarcassDesign(CarcassSpec):
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenStandard: Literal[2,3,4,5,6,7] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenAutoShelves: StrictBool | None = Field(default=None, exclude_if=lambda v:v is None)
+    kitchenLiftArticle: Literal['115816','115818','115812','115813','115817','118034'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet']] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
@@ -1372,6 +1373,8 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Фальшпетли устанавливаются на фальшпланку угловой тумбы.')
         if self.workshop is not None:
             self.validate_workshop()
+        if self.kitchenLiftArticle and self.kitchenModel!='wall-loft':
+            raise ValueError('Газлифт относится к отдельной кухонной антресоли.')
         if self.kitchenModel and not own:
             lower = self.kitchenModel.startswith('base-')
             sink = self.kitchenModel == 'base-sink'

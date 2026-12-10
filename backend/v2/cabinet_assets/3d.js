@@ -1693,6 +1693,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(payload.items.some(row=>/:kitchen-toe$/.test(row.blank_item_id)||
    /^kitchen-fascia-\d+$/.test(row.blank_item_id)&&row.blank?.width>1200))payload.minimum_importer='9.9.64';
   if(payload.items.some(row=>row.wardrobe_z1_front&&row.assembly_module))payload.minimum_importer='9.9.65';
+  if(hingeItems.some(row=>row.kitchen_loft_hardware))payload.minimum_importer='9.9.67';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
@@ -1706,6 +1707,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(payload.minimum_importer)guidance.push('Для этого файла нужен импортёр БАЗИС '+payload.minimum_importer+' или новее. Скачать его можно в разделе «Инструменты производства».');
   if(hingeItems.some(it=>it.wardrobe_blum_part))guidance.push('Петли Blum и ответные планки выгружены отдельными деталями. Скачайте актуальный комплект фрагментов в «Инструментах производства».');
   if(hingeItems.some(it=>it.push_install))guidance.push('Типоны AKS и присадка включены в экспорт.');
+  if(hingeItems.some(it=>it.kitchen_loft_hardware))guidance.push('Для антресолей нужны отдельные фрагменты петель PRIME 112602 и газлифтов AKS из библиотеки БАЗИС.');
   if(doorHardware.length)guidance.push('Ручки и профили: '+doorHardware.length+' шт.');
   if(liraProfiles.length)guidance.push('Профили LIRA · '+liraProfiles.length+' отр. Фрагменты входят в комплект AKS.');
   if(fittingItems.length)guidance.push('Механизмов наполнения AKS: '+fittingItems.length+'.');
