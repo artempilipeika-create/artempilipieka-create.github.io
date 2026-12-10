@@ -55,3 +55,8 @@ html{scroll-behavior:smooth}body{overflow-wrap:anywhere}header{background:var(--
 .material-group .cut-detail-grid tr[data-detail-id]>td:is(:first-child,:nth-child(2)){background:#fff}
 .material-group .cut-detail-grid tr.invalid-row>td:is(:first-child,:nth-child(2)){background:#fff0ed}
 .material-group .cut-detail-grid tr[data-detail-id]>td:nth-child(2) input{width:100%;min-width:0}
+.activity-view .activity-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;margin:12px 0}
+.activity-view .activity-metric{display:flex;flex-direction:column;justify-content:center;gap:3px;min-height:64px;padding:10px 12px;border:1px solid #d5ded2;border-radius:6px;background:#f5f8f3}
+.activity-view .activity-metric strong{font-size:1.13rem;line-height:1.16;font-variant-numeric:tabular-nums}
+.activity-view .activity-metric span{font-size:.82rem;line-height:1.2}
+.activity-view .table-wrap td{overflow-wrap:anywhere;vertical-align:middle}

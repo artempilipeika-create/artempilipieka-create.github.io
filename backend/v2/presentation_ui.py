@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from .cabinet_ui import CSP
 from .localization_assets import add_localization
+from .activity_api import visit_script
 
 ROOT=Path(__file__).parent/'ui_assets'
 PAGES={'/':'index.html','/index.html':'index.html','/about/':'about/index.html',
@@ -59,7 +60,7 @@ def sitemap_xml(public_origin: str) -> bytes:
     return ElementTree.tostring(root, encoding='utf-8', xml_declaration=True)
 
 
-def router(public_origin: str = ''):
+def router(public_origin: str = '', *, track_usage=False):
     api=APIRouter()
     verification = os.environ.get('MF_GOOGLE_SITE_VERIFICATION', '').strip()
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', verification):
@@ -75,7 +76,7 @@ def router(public_origin: str = ''):
 
     def page_endpoint(url, path):
         def read(request: Request):
-            page = add_localization((ROOT/path).read_text(encoding='utf-8'), public=True)
+            page = visit_script(add_localization((ROOT/path).read_text(encoding='utf-8'), public=True), track_usage)
             if not is_public_host(request, public_origin):
                 return Response(page, media_type='text/html', headers={'Content-Security-Policy':CSP})
             if url == '/index.html':

@@ -1702,6 +1702,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   a.href=href;
   a.download=exportSafeName($('project-name').value.trim()||'Martin_Forest_Project')+'.mf-bazis.json';
   a.style.display='none';document.body.append(a);a.click();a.remove();
+  globalThis.MF_ACTIVITY?.bazis(project.project_id);
   setTimeout(()=>URL.revokeObjectURL(href),3000);
   const adjusted=payload.items.filter(x=>x.construction?.native_adjustment);
   const guidance=[];

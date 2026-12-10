@@ -9,6 +9,7 @@ from reportlab.lib.colors import HexColor, white
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
 from .localized_pdf import Canvas, Paragraph
+from .photo_brand import DEFAULT_BRAND, draw_pdf_brand
 from .kitchen_worktop import carries_worktop
 from .wardrobe_photo import subject
 from .sales_album import fonts, client_title, material_name
@@ -120,7 +121,7 @@ def price_summary(price):
                 date='.'.join(reversed(price.get('date', '').split('-'))))
 
 
-def draw_cover(c, name, scene, hero, caption):
+def draw_cover(c, name, scene, hero, caption, brand):
     # Approved cover 2: original image to the page edges, brand above, order/title below.
     cover_font=Path(__file__).with_name('document_assets')/'DejaVuSerif.ttf'
     if hashlib.sha256(cover_font.read_bytes()).hexdigest()!='8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab':
@@ -141,11 +142,14 @@ def draw_cover(c, name, scene, hero, caption):
                 left+.64*W/factor, top+.90*H/factor, left+.965*W/factor, top+.96*H/factor))
             caption_ink = HexColor('#202020') if corner.getpixel((0,0))>135 else white
     top_ink=INK if top_luma>140 else white;bottom_ink=INK if bottom_luma>140 else white
-    c.saveState()
-    label='MARTIN FOREST';spacing=2.4;size=19
-    brand_width=pdfmetrics.stringWidth(label,'SalesBold',size)+(len(label)-1)*spacing
-    t=c.beginText((W-brand_width)/2,H-30);t.setFont('SalesBold',size);t.setCharSpace(spacing);t.setFillColor(top_ink);t.textLine(label);c.drawText(t)
-    c.restoreState()
+    if brand == DEFAULT_BRAND:
+        c.saveState()
+        spacing=2.4;size=19
+        brand_width=pdfmetrics.stringWidth(brand,'SalesBold',size)+(len(brand)-1)*spacing
+        t=c.beginText((W-brand_width)/2,H-30);t.setFont('SalesBold',size);t.setCharSpace(spacing);t.setFillColor(top_ink);t.textLine(brand);c.drawText(t)
+        c.restoreState()
+    else:
+        draw_pdf_brand(c, brand, 44, H-12, W-88, 24, top_ink, centered=True)
     order=str((scene.get('albumSettings') or {}).get('order_number') or '').strip()
     width = W*.55 if caption else W-64
     order_label = 'ЗАКАЗ № '+(order or 'не указан')
@@ -174,7 +178,7 @@ def draw_cover(c, name, scene, hero, caption):
     return order
 
 
-def render(name, scene, materials, hero, detail=None, photo=True, *, material_visuals=None, elevation_geometry=None, include_hardware=False, price=None, page_info=None):
+def render(name, scene, materials, hero, detail=None, photo=True, *, material_visuals=None, elevation_geometry=None, include_hardware=False, price=None, page_info=None, brand=DEFAULT_BRAND):
     fonts()
     if not hero or not scene.get('items'):
         raise ValueError('Добавьте мебель и вид проекта.')
@@ -195,8 +199,8 @@ def render(name, scene, materials, hero, detail=None, photo=True, *, material_vi
     page_count=schedule_start-1+len(schedule_sheets)
     out = BytesIO()
     c = Canvas(out, pagesize=(W, H), pageCompression=1)
-    c.setTitle('MARTIN FOREST | ' + name)
-    c.setAuthor('MARTIN FOREST')
+    c.setTitle(name if brand != DEFAULT_BRAND else DEFAULT_BRAND + ' | ' + name)
+    c.setAuthor(brand)
 
     def text(value, x, top, width, size=11, bold=False, color=INK):
         p = Paragraph(escape(str(value)).replace('\n', '<br/>'), ParagraphStyle(
@@ -209,7 +213,7 @@ def render(name, scene, materials, hero, detail=None, photo=True, *, material_vi
     def page(number, title):
         c.setFillColor(PAPER)
         c.rect(0, 0, W, H, fill=1, stroke=0)
-        text('MARTIN FOREST', M, H-24, 240, 12, True)
+        draw_pdf_brand(c, brand, M, H-24, W*0.52, 12, INK)
         text(product+' ПО ВАШЕМУ ПРОЕКТУ', W-290, H-26, 254, 8, color=MUTED)
         title_height = text(title, M, H-66, W-2*M, 25, True)
         c.setStrokeColor(HexColor('#d7ddd5'))
@@ -219,12 +223,12 @@ def render(name, scene, materials, hero, detail=None, photo=True, *, material_vi
         return H-66-title_height-18
 
     pricing = price_summary(price)
-    order = draw_cover(c, name, scene, hero, pricing['caption'])
+    order = draw_cover(c, name, scene, hero, pricing['caption'], brand)
     c.showPage()
 
     for sheet_number, (cabinet, groups) in enumerate(sheets, 2):
         c.setFillColor(white);c.rect(0,0,W,H,fill=1,stroke=0)
-        text('MARTIN FOREST',32,H-20,240,12,True)
+        draw_pdf_brand(c, brand, 32, H-20, W*0.52, 12, INK)
         text('ЗАКАЗ № '+(order or 'не указан'),W-250,H-22,218,8,True)
         title=('Кухня. Вид спереди' if mode=='kitchen' else 'Общий вид спереди') if cabinet is None else cabinet[0]['name'].split(' · ')[0]+' · 2D'
         if cabinet is None and len(views) > 1:

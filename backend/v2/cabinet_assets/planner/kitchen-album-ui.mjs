@@ -12,11 +12,12 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   d.setAttribute('aria-labelledby','kitchen-album-title');
   const mode=albumSubject(snapshot()?.scene?.items),wardrobe=mode==='wardrobe';
   const title={wardrobe:'Альбом шкафа',kitchen:'Альбом вашей кухни',mixed:'Альбом проекта'}[mode];
-  d.innerHTML=`<div class="mf-sales-heading"><div><small>MARTIN FOREST</small><h2 id="kitchen-album-title">${title}</h2></div><button type="button" data-close aria-label="Закрыть">×</button></div>
+  d.innerHTML=`<div class="mf-sales-heading"><div><small data-brand-header>MARTIN FOREST</small><h2 id="kitchen-album-title">${title}</h2></div><button type="button" data-close aria-label="Закрыть">×</button></div>
     <label>Номер заказа для обложки<input data-order maxlength="60" autocomplete="off" placeholder="Например, МФ-2026-125"></label>
     ${wardrobe?'<label data-view-label>Ракурс шкафа<select data-view><option value="full">Шкаф целиком</option>'+(hasCurrentView?'<option value="current">Текущий ракурс из 3D</option>':'')+'</select></label>':''}
     <div class="mf-album-cover">
       <canvas data-preview width="1200" height="849" aria-label="Рендер проекта"></canvas>
+      <span class="mf-album-cover-brand" data-mf-no-translate data-cover-brand hidden></span>
       <span data-cover-price class="mf-album-cover-price" hidden></span>
     </div>
     <ul class="mf-album-pages" aria-label="Содержание альбома"><li>Обложка</li><li>2D-чертежи с размерами</li><li data-hardware>Фурнитура в проекте</li><li>Материалы</li><li>Состав и стоимость</li></ul>
@@ -88,6 +89,10 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   };
   const consume=async result=>{
     if(closed)return;assertSame();
+    const brand=q('[data-cover-brand]');
+    brand.textContent=result.brand_name||'';
+    brand.hidden=!brand.textContent||brand.textContent==='MARTIN FOREST';
+    q('[data-brand-header]').hidden=!brand.hidden;
     if(result.state==='none'){
       if(requested)throw Error('Сохранённый результат пока не найден. Новая платная генерация не запущена.');
       say(automatic?'Проект сохранён. Подтвердите одну платную генерацию — дальше PDF соберётся автоматически.':'Сервис фоторендера сейчас недоступен. Ранее оплаченные изображения будут доступны после восстановления сервиса.');return;
@@ -106,7 +111,10 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     if(result.state!=='ready')throw Error(result.message||'Рендер не получен. Повторный платный запрос не запускается.');
     clearTimeout(timer);hero=result.image_data_url;
     const photo=q('[data-photo]');
-    photo.href=hero;photo.download='Martin_Forest_'+(wardrobe?'Wardrobe':'Render')+'.'+imageExtension(hero);
+    photo.href=result.request_id
+      ? `/api/v2/3d-projects/${frozen.id}/sales-photo/${encodeURIComponent(result.request_id)}/image`
+      : hero;
+    photo.download=result.request_id?'Render.jpg':'Martin_Forest_'+(wardrobe?'Wardrobe':'Render')+'.'+imageExtension(hero);
     await draw(hero);if(!closed)await build();
   };
   const perform=async action=>{

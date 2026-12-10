@@ -57,6 +57,17 @@ test('One consent creates one photo and automatically uses the original in the f
   assert.equal(h.paid,1);assert.equal(h.exports.length,2);assert.equal(h.exports[1].hero_data_url,photo);
   assert.equal(h.q('[data-create]').hidden,true);
 });
+test('a saved photo uses the company brand and downloads through the branded image route',async()=>{
+  const requestId=randomUUID();
+  const h=harness({existing:{state:'ready',image_data_url:photo,request_id:requestId,brand_name:'Уют мебель'}});
+  await h.open();
+  assert.equal(h.q('[data-cover-brand]').textContent,'Уют мебель');
+  assert.equal(h.q('[data-cover-brand]').hidden,false);
+  assert.equal(h.q('[data-brand-header]').hidden,true);
+  assert.equal(h.q('[data-photo]').href,`/api/v2/3d-projects/project/sales-photo/${requestId}/image`);
+  assert.equal(h.exports[0].hero_data_url,photo);
+  assert.equal(h.paid,0);
+});
 test('one price caption accompanies the full client album and its saved 2D geometry',async()=>{
  const h=harness();await h.open();h.q('[data-consent]').checked=true;await h.q('[data-create]').onclick();
  assert.equal(h.q('[data-cover-price]').textContent,price.caption);

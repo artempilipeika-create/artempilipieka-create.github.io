@@ -34,6 +34,8 @@ def check(live=False):
                 route.fulfill(json={'language':account['language'],'roles':['client'],
                                     'account_status':'active','email_verified':True,
                                     'capabilities':{'draft_create':True}})
+        elif path == '/api/v2/activity/presence':
+            route.fulfill(status=204)
         elif path == '/api/v2/auth/register':
             submitted=request.post_data_json
             assert submitted == {'email':address,'password':password,'language':'lt'}

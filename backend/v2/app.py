@@ -14,6 +14,7 @@ from .daily_backup import run_worker as run_backup_worker
 from .storage import VolumeStore
 from . import assistant_api
 from . import commercial_cut_api, constructor_order_api
+from . import activity_api
 from .migrate import MIGRATIONS
 import hashlib
 
@@ -40,6 +41,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         VolumeStore(settings.storage_root)
         worker = None
         backup_worker = None
+        activity_worker = asyncio.create_task(activity_api.maintain(settings)) if enabled else None
         if enabled and dispatch_constructor_orders:
             from .constructor_dispatch import run_worker
             worker = asyncio.create_task(run_worker(settings, site_origin=policy.public_origin or policy.origin))
@@ -48,10 +50,10 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         try:
             yield
         finally:
-            for task in (worker, backup_worker):
+            for task in (worker, backup_worker, activity_worker):
                 if task:
                     task.cancel()
-            for task in (task for task in (worker, backup_worker) if task):
+            for task in (task for task in (worker, backup_worker, activity_worker) if task):
                 with suppress(asyncio.CancelledError):
                     await task
 
@@ -82,11 +84,18 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
                 return JSONResponse({'detail':{'code':'ORIGIN_DENIED'}},status_code=403)
             if request.method != 'DELETE' and request.headers.get('content-type','').split(';')[0] != 'application/json':
                 return JSONResponse({'detail':{'code':'JSON_REQUIRED'}},status_code=415)
-        if request.method=='POST' and request.url.path.startswith('/api/v2/orders/') and request.url.path.endswith('/attachments'):
+        body_limit = None
+        if request.method=='POST':
+            if request.url.path=='/api/v2/activity/presence':
+                body_limit = (512, 'ACTIVITY_BODY_LIMIT')
+            elif request.url.path.startswith('/api/v2/orders/') and request.url.path.endswith('/attachments'):
+                body_limit = (14*1024*1024, 'ATTACHMENT_SIZE_LIMIT')
+        if body_limit:
+            maximum, code = body_limit
             size=0; chunks=[]
             async for chunk in request.stream():
                 size+=len(chunk)
-                if size>14*1024*1024: return JSONResponse({'detail':{'code':'ATTACHMENT_SIZE_LIMIT'}},status_code=413)
+                if size>maximum: return JSONResponse({'detail':{'code':code}},status_code=413)
                 chunks.append(chunk)
             request._body=b''.join(chunks)
         return await call_next(request)
@@ -94,6 +103,9 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
     @app.middleware('http')
     async def staging_headers(request, call_next):
         response = await checked_request(request, call_next)
+        event = getattr(request.state, 'visit_event', None)
+        if event and response.status_code < 400:
+            await asyncio.to_thread(activity_api.write_note, settings, event)
         if not (request.method in {'GET', 'HEAD'}
                 and presentation_ui.is_public_host(request, public_origin)
                 and (request.url.path in presentation_ui.PAGES
@@ -165,6 +177,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
             f"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"})
 
     app.include_router(auth_api.router(settings,policy))
+    app.include_router(activity_api.router(settings,policy))
     app.include_router(admin_mfa.router(settings,policy))
     app.include_router(domain_api.router(settings,policy))
     app.include_router(catalogue_api.router(settings,policy))
@@ -176,7 +189,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
     app.include_router(commercial_cut_api.router(settings))
     app.include_router(assistant_api.router(settings))
     app.include_router(production_api.router(settings,policy))
-    app.include_router(cabinet_ui.router())
+    app.include_router(cabinet_ui.router(track_usage=enabled))
     if presentation_enabled:
-        app.include_router(presentation_ui.router(public_origin))
+        app.include_router(presentation_ui.router(public_origin, track_usage=True))
     return app

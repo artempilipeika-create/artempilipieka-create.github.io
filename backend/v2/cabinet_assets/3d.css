@@ -65,6 +65,7 @@
 .mf-kitchen-album{max-width:calc(100vw - 48px);width:min(940px,92vw)}.mf-kitchen-album .mf-sales-actions{flex-wrap:wrap;gap:10px;justify-content:flex-start}.mf-kitchen-album [hidden]{display:none!important}.mf-kitchen-album details{margin-top:24px}.mf-kitchen-album .presentation-download{padding:12px 16px;border-radius:8px;background:#19382e;color:white;text-decoration:none}
 .mf-album-cover{position:relative;container-type:inline-size;width:min(100%,72vh);margin:14px auto 0;overflow:hidden;border-radius:8px}
 .mf-album-cover canvas{height:auto;max-height:none;border-radius:0}
+.mf-album-cover-brand{position:absolute;top:3%;left:3%;max-width:86%;padding:.32em .62em;background:rgba(20,38,33,.89);border-radius:.26em;color:white;font-size:clamp(.65rem,3.8cqw,1.35rem);font-weight:700;line-height:1.18;overflow-wrap:anywhere;pointer-events:none}
 .mf-album-cover-price{position:absolute;right:3.8%;bottom:4.8%;padding-top:.32em;border-top:1px solid currentColor;color:#202020;font-family:inherit;font-size:clamp(10px,1.5cqw,16px);font-weight:400;line-height:1.25;white-space:nowrap;font-variant-numeric:tabular-nums}
 .mf-album-cover-price[data-ink=light]{color:white}
 .mf-album-pages{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 18px;padding:0;list-style:none;color:#58695f;font-size:12px}

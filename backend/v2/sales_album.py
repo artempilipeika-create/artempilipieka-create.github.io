@@ -11,6 +11,7 @@ from reportlab.lib.pagesizes import A3, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
 from .localized_pdf import Canvas, Paragraph
+from .photo_brand import DEFAULT_BRAND, draw_pdf_brand
 from .kitchen_worktop import carries_worktop, render_data
 from .document_renderer import FONTS
 from .sales_hardware import ledger
@@ -75,7 +76,7 @@ def visualization_notes(scene, materials):
     return ' '.join(notes)
 
 
-def render(name,scene,materials,hero,detail=None,module_images=None,photo=True,version=1):
+def render(name,scene,materials,hero,detail=None,module_images=None,photo=True,version=1,*,brand=DEFAULT_BRAND):
     fonts()
     scene, materials = render_data(scene, materials)
     name = client_title(name)
@@ -84,7 +85,8 @@ def render(name,scene,materials,hero,detail=None,module_images=None,photo=True,v
     hardware,notes=ledger(scene)
     module_images=module_images or {}
     out=BytesIO(); c=Canvas(out,pagesize=PAGE,pageCompression=1)
-    c.setTitle('MARTIN FOREST | '+name); c.setAuthor('MARTIN FOREST')
+    c.setTitle(name if brand != DEFAULT_BRAND else DEFAULT_BRAND + ' | ' + name)
+    c.setAuthor(brand)
     def text(value,x,y,size=12,color=INK,bold=False):
         c.setFillColor(color); c.setFont('SalesBold' if bold else 'Sales',size); c.drawString(x,y,str(value))
     def para(value,x,top,width,size=11,color=INK,bold=False):
@@ -95,8 +97,8 @@ def render(name,scene,materials,hero,detail=None,module_images=None,photo=True,v
             c.drawImage(ImageReader(BytesIO(data)),x,y,w,h,preserveAspectRatio=True,anchor='c',mask='auto')
     def page(number,title,sub=''):
         c.setFillColor(PAPER);c.rect(0,0,W,H,fill=1,stroke=0)
-        text('MARTIN FOREST',M,H-43,16,bold=True)
-        text('МЕБЕЛЬ ПО ВАШЕМУ ПРОЕКТУ',M+210,H-41,9,MUTED)
+        draw_pdf_brand(c, brand, M, H-27, W*0.52, 16, INK)
+        text('МЕБЕЛЬ ПО ВАШЕМУ ПРОЕКТУ',W-291,H-41,9,MUTED)
         c.setStrokeColor(LINE);c.line(M,H-59,W-M,H-59)
         text(title,M,H-108,30,bold=True)
         if sub:para(sub,M,H-126,CW,11,MUTED)

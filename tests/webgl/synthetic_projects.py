@@ -7,6 +7,9 @@ class SyntheticProjects:
 
     def route(self,route,path):
         base='/api/v2/3d-projects';req=route.request;method=req.method
+        if path.startswith('/api/v2/activity/') and method=='POST':
+            route.fulfill(status=204)
+            return True
         if path in ('/api/v2/3d-estimates/preview', '/api/v2/3d-estimates/client-preview') and method=='POST':
             from backend.v2.three_d_api import Scene
             from backend.v2.wardrobe_estimate import calculate, customer_totals, project_prices

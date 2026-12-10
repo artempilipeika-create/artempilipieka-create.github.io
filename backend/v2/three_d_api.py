@@ -9,6 +9,7 @@ from fastapi import APIRouter,Request,Response
 from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
+from .activity_api import note as activity_note
 from .assistant_model import AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenPullPosition, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .localization import document_language
@@ -19,6 +20,7 @@ from . import catalogue
 from .constructor_access import can_design, can_export, can_export_assembly, can_export_excel, require_commercial_cut, require_design
 from .three_d_document import D1, D2, DRAWERS, render as render_spec
 from .sales_album import render as render_sales, image_bytes as sales_image
+from .photo_brand import account_brand, branded_photo, download_name
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
 from . import wardrobe_estimate, wardrobe_estimate_api
 from .material_visuals import visual_metadata
@@ -1163,7 +1165,10 @@ def router(settings):
     @api.get('/3d-projects/{project_id}')
     def read_project(project_id:UUID,request:Request):
         with transaction(settings) as conn:
-            return projection(own(conn,identity(conn,request),project_id))
+            user = identity(conn, request)
+            row = own(conn, user, project_id)
+        activity_note(request, user, 'project_opened', project_id)
+        return projection(row)
 
     @api.patch('/3d-projects/{project_id}')
     def update_project(project_id:UUID,body:Update,request:Request):
@@ -1270,6 +1275,7 @@ def router(settings):
         except (SubprocessError, OSError):
             logging.getLogger(__name__).exception('Failed to build constructor cut list')
             error(503,'Не удалось подготовить деталировку. Повторите скачивание.')
+        activity_note(request, user, 'excel', project_id)
         return Response(data,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         headers={'Content-Disposition':'attachment; filename=Martin_Forest_Detalizatsiya.xlsx',
                                  'Cache-Control':'private, no-store'})
@@ -1286,6 +1292,7 @@ def router(settings):
         with transaction(settings) as conn:
             user=identity(conn,request);require(conn,user,'orders.draft.write');row=own(conn,user,project_id)
             with document_language(user.get('language')):
+                activity_note(request, user, 'pdf', project_id)
                 return specification_response(specification_bytes(conn,row))
 
     @api.post('/3d-projects/{project_id}/specification.pdf')
@@ -1295,6 +1302,7 @@ def router(settings):
             preview=_preview_png(body.preview_data_url)
             module_previews=_module_previews(row['scene'],body.module_preview_data_urls)
             with document_language(user.get('language')):
+                activity_note(request, user, 'pdf', project_id)
                 return specification_response(specification_bytes(conn,row,preview,module_previews))
 
     @api.get('/3d-projects/{project_id}/hardware.pdf')
@@ -1307,6 +1315,7 @@ def router(settings):
                 data=customer_hardware_pdf.render(customer_hardware.build(row['name'],row['scene']))
         except ValueError as exc:
             error(422,str(exc))
+        activity_note(request, user, 'pdf', project_id)
         return Response(data,media_type='application/pdf',headers={'Content-Disposition':'attachment; filename=Martin_Forest_Komplektaciya.pdf','Cache-Control':'no-store'})
 
     @api.get('/3d-projects/{project_id}/assembly.pdf')
@@ -1327,6 +1336,7 @@ def router(settings):
                 materials,stocks=production_drawing_pack.drawing_materials(conn,row['scene'],catalogue.active(conn))
             else:
                 materials=project_materials(conn,row['scene'])
+        activity_note(request, user, 'pdf', project_id)
         with document_language(user.get('language')):
             if package:
                 return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'])
@@ -1399,7 +1409,8 @@ def router(settings):
             with document_language(user.get('language')):
                 data = kitchen_album.render(row['name'], row['scene'], materials, hero, detail, photo,
                                            material_visuals=visuals, elevation_geometry=geometry,
-                                           include_hardware=body.include_hardware, price=price, page_info=summary)
+                                           include_hardware=body.include_hardware, price=price, page_info=summary,
+                                           brand=account_brand(user.get('company_name')))
             if offer is not None and isinstance(body, SalesAlbumRender):
                 from .wardrobe_estimate_pdf import render as render_estimate
 
@@ -1410,7 +1421,7 @@ def router(settings):
                     if saved['version']!=body.version:
                         error(409,'Проект изменился. Откройте альбом заново.')
                     wardrobe_estimate_api.save_offer(conn, saved, offer, estimate, user.get('language'))
-            return data, summary
+            return data, summary, user
         except ValueError as exc:
             logging.getLogger(__name__).warning('Client album rejected: %s', str(exc))
             error(400, str(exc))
@@ -1424,7 +1435,7 @@ def router(settings):
     def sales_album(project_id:UUID,body:SalesAlbumRender,request:Request):
         headers = {'Content-Disposition':'attachment; filename=Martin_Forest_Sales_Album.pdf','Cache-Control':'no-store'}
         if body.layout == 'client':
-            data, summary = client_album(project_id, body, request)
+            data, summary, user = client_album(project_id, body, request)
             headers['X-MF-Album-Price'] = json.dumps(summary, separators=(',', ':'))
         else:
             with transaction(settings) as conn:
@@ -1436,10 +1447,12 @@ def router(settings):
                 previews=_module_previews(row['scene'],body.module_preview_data_urls)
                 previews={key:sales_image('data:image/png;base64,'+base64.b64encode(value).decode()) for key,value in previews.items()}
                 with document_language(user.get('language')):
-                    data=render_sales(row['name'],row['scene'],materials,hero,detail,previews,body.photo,body.version)
+                    data=render_sales(row['name'],row['scene'],materials,hero,detail,previews,body.photo,body.version,
+                                      brand=account_brand(user.get('company_name')))
             except ValueError as exc:
                 logging.getLogger(__name__).warning('Sales album PDF rejected: %s',str(exc))
                 error(400,str(exc))
+        activity_note(request, user, 'pdf', project_id)
         return Response(data,media_type='application/pdf',headers=headers)
 
     @api.post('/3d-projects/{project_id}/sales-photo')
@@ -1462,25 +1475,32 @@ def router(settings):
         with transaction(settings) as conn:
             current=own(conn,user,project_id)
             if current['version']!=body.version:error(409,'Проект изменился во время рендера. Сформируйте новый вид.')
-        return result
+        action = {'ready':'photo_ready','failed':'photo_failed','pending':'photo_requested','uncertain':'photo_failed'}
+        if result['state'] in action:
+            activity_note(request, user, action[result['state']], project_id, UUID(result.get('request_id') or str(body.request_id)))
+        return photo_view(result, user)
+
+    def photo_view(result, user):
+        return {**(result or {'state':'none'}), 'brand_name':account_brand(user.get('company_name'))}
 
     @api.post('/3d-projects/{project_id}/sales-photo/reuse')
     def sales_photo_reuse(project_id:UUID,body:SalesPhotoLookup,request:Request):
         with transaction(settings) as conn:
             user=identity(conn,request);row=own(conn,user,project_id)
             if row['version']!=body.version:error(409,'Проект изменился. Откройте альбом заново.')
-        return sales_render_store.current(settings.storage_root,user['user_id'],project_id,
-                                          row['scene'],row['version'],body.preview_data_url) or {'state':'none'}
+        result = sales_render_store.current(settings.storage_root,user['user_id'],project_id,
+                                            row['scene'],row['version'],body.preview_data_url)
+        return photo_view(result, user)
 
     @api.get('/3d-projects/{project_id}/sales-photo')
     def sales_photo_current(project_id:UUID,request:Request):
         with transaction(settings) as conn:
             user=identity(conn,request);row=own(conn,user,project_id)
-        return sales_render_store.current(settings.storage_root,user['user_id'],project_id,
-                                          row['scene'],row['version']) or {'state':'none'}
+        result = sales_render_store.current(settings.storage_root,user['user_id'],project_id,
+                                            row['scene'],row['version'])
+        return photo_view(result, user)
 
-    @api.get('/3d-projects/{project_id}/sales-photo/{request_id}')
-    def sales_photo_status(project_id:UUID,request_id:UUID,request:Request):
+    def saved_photo(project_id, request_id, request):
         with transaction(settings) as conn:
             user=identity(conn,request);row=own(conn,user,project_id)
         result=sales_render_store.read(settings.storage_root,user['user_id'],project_id,request_id)
@@ -1488,7 +1508,26 @@ def router(settings):
         if result.get('version',row['version'])!=row['version']:
             current=sales_render_store.current(settings.storage_root,user['user_id'],project_id,row['scene'],row['version'])
             if not current or current.get('request_id')!=str(request_id):error(409,'Проект изменился. Откройте альбом заново.')
-        return result
+        return result, user
+
+    @api.get('/3d-projects/{project_id}/sales-photo/{request_id}')
+    def sales_photo_status(project_id:UUID,request_id:UUID,request:Request):
+        result, user = saved_photo(project_id, request_id, request)
+        return photo_view({**result, 'request_id':str(request_id)}, user)
+
+    @api.get('/3d-projects/{project_id}/sales-photo/{request_id}/image')
+    def sales_photo_image(project_id:UUID,request_id:UUID,request:Request):
+        result, user = saved_photo(project_id, request_id, request)
+        if result['state'] != 'ready':
+            error(409, 'Фоторендер ещё не готов.')
+        label = account_brand(user.get('company_name'))
+        try:
+            data = branded_photo(sales_image(result['image_data_url']), label)
+        except (ValueError, OSError):
+            error(422, 'Не удалось прочитать изображение')
+        activity_note(request, user, 'photo_downloaded', project_id)
+        return Response(data, media_type='image/jpeg',
+                        headers={'Content-Disposition':download_name(label), 'Cache-Control':'private, no-store'})
 
     @api.post('/3d-projects/{project_id}/shares',status_code=201)
     def create_share(project_id:UUID,request:Request):

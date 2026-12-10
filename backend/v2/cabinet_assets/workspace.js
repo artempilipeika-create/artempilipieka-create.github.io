@@ -789,14 +789,126 @@ async function staffHome(){
  const tabs=node('div',undefined,'staff-tabs'),admin=currentUser.roles.includes('admin');
  tabs.append(button('Очередь заказов',staffQueue,true));
  if(admin)tabs.append(button('Защита входа',async()=>showAdminMfa(),true));
- if(admin)tabs.append(button('Заказы из 3D',constructorOrderArchive,true),button('Заявки на распил',()=>constructorOrderArchive('commercial_cut'),true),button('Цены партнёров',partnerPrices,true),button('Пользователи',customerList,true),button('Сотрудники',staffList,true),button('Журнал действий',auditList,true),button('Каталог',catalogueView,true),button('Тарифы и профили',financialView,true));
+ if(admin)tabs.append(button('Заказы из 3D',constructorOrderArchive,true),button('Заявки на распил',()=>constructorOrderArchive('commercial_cut'),true),button('Цены партнёров',partnerPrices,true),button('Пользователи',customerList,true),button('Активность',activityView,true),button('Сотрудники',staffList,true),button('Журнал действий',auditList,true),button('Каталог',catalogueView,true),button('Тарифы и профили',financialView,true));
  if(currentUser.capabilities.draft_create&&(admin||currentUser.roles.includes('manager'))){
   tabs.append(link('Конструктор · производство','/constructor.html','button secondary'));
   if(admin)tabs.append(link('Сделать по фото','/constructor?photo=1','button secondary'));
  }
  content.append(tabs);
  const area=node('div');area.id='staff-content';content.append(area);
- await staffQueue();
+ if(admin&&location.hash==='#activity')await activityView();else await staffQueue();
+}
+
+const activitySections={site:'Сайт',account:'Личный кабинет',constructor:'Конструктор',staff:'Админка'};
+const activityActions={
+ project_opened:'Открыт проект',project_created:'Создан проект',project_saved:'Сохранён проект',
+ pdf:'Сформирован PDF или комплект чертежей',excel:'Сформирована деталировка Excel',bazis:'Выгружен файл БАЗИС',
+ photo_requested:'Запрошен фоторендер',photo_ready:'Фоторендер готов',photo_failed:'Фоторендер завершился с ошибкой',
+ photo_downloaded:'Скачан фоторендер',
+};
+function activeTime(minutes){
+ const hours=Math.floor(minutes/60),rest=minutes%60;
+ return hours?`${hours} ч ${rest} мин`:`${rest} мин`;
+}
+function activityTime(value){
+ return value?new Intl.DateTimeFormat(globalThis.MF_I18N?.language||'ru',{
+  dateStyle:'short',timeStyle:'short',timeZone:'Europe/Minsk',
+ }).format(new Date(value)):'—';
+}
+async function activityView(){
+ const area=$('staff-content'),view=node('section',undefined,'activity-view');
+ const form=node('form',undefined,'actions'),periodLabel=node('label','Период'),period=node('select');
+ period.setAttribute('aria-label','Период');periodLabel.append(period);
+ for(const [days,title] of [[1,'Сегодня'],[7,'Последние 7 дней'],[30,'Последние 30 дней']]){
+  const option=node('option',title);option.value=String(days);period.append(option);
+ }
+ period.value='7';
+ const [searchLabel,search]=field('Имя, почта или компания','q','search','');
+ search.maxLength=100;
+ const refresh=node('button','Обновить');refresh.type='submit';
+ form.append(periodLabel,searchLabel,refresh);
+ const live=node('div',undefined,'activity-metrics'),usage=node('div',undefined,'activity-metrics');
+ const users=node('div'),detail=node('section',undefined,'panel');
+ detail.hidden=true;
+ view.append(node('h2','Активность'),form,live,usage,
+  node('p','Время оценивается по минутам активности в видимой вкладке. Время и даты указаны по Минску.','muted'),
+  users,detail);
+ area.replaceChildren(view);
+ let offset=0,query='',generation=0;
+
+ function metric(label,value){
+  const item=node('div',undefined,'activity-metric');
+  item.append(node('strong',value),node('span',label));return item;
+ }
+ async function inspect(row){
+  const info=await api('/admin/activity/'+row.user_id+'?days='+period.value);
+  if(!view.isConnected)return;
+  const title=node('h3',row.display_name||row.email);
+  title.setAttribute('data-mf-no-translate','');
+  detail.replaceChildren(title);
+  if(Object.keys(info.sections).length){
+   detail.append(table(['Раздел','Активное время'],Object.entries(info.sections).map(([k,v])=>[activitySections[k],activeTime(v)])));
+  }
+  detail.append(node('h4','Последние действия'));
+  if(info.items.length){
+   const grid=table(['Когда','Действие','Проект'],info.items.map(e=>[activityTime(e.at),activityActions[e.action],e.project||'—']));
+   for(const tr of grid.querySelectorAll('tbody tr'))tr.cells[2].setAttribute('data-mf-no-translate','');
+   detail.append(grid);
+  }else detail.append(node('p','За выбранный период действий нет.','muted'));
+  detail.hidden=false;
+  detail.scrollIntoView({block:'nearest'});
+ }
+ async function load(){
+  const id=++generation;
+  const params=new URLSearchParams({days:period.value,q:query,offset:String(offset)});
+  const data=await api('/admin/activity?'+params);
+  if(id!==generation||!view.isConnected)return;
+  const actions=data.totals.actions;
+  live.replaceChildren(
+   metric('Активные аккаунты сейчас',data.online.accounts),
+   metric('Гости сейчас',data.online.guests),
+   metric('В конструкторе сейчас',data.online.constructor),
+  );
+  usage.replaceChildren(
+   metric('Пользователи за период',data.totals.accounts),
+   metric('Время в конструкторе',activeTime(data.totals.constructor_minutes)),
+   metric('Фоторендеры готовы',actions.photo_ready||0),
+   metric('Ошибки фоторендера',actions.photo_failed||0),
+   metric('Выгрузки PDF и чертежей',actions.pdf||0),
+   metric('Выгрузки Excel',actions.excel||0),
+   metric('Выгрузки БАЗИС',actions.bazis||0),
+  );
+  users.replaceChildren();
+  if(data.items.length){
+   const grid=table(['Пользователь','Компания','Сейчас','Время на сайте','В конструкторе','Последняя активность','История'],
+    data.items.map(r=>[r.display_name?`${r.display_name} · ${r.email}`:r.email,r.company_name||'—',
+      r.section_now?activitySections[r.section_now]:'—',activeTime(r.minutes),activeTime(r.constructor_minutes),
+      activityTime(r.last_seen_at),'']));
+   const rows=grid.querySelectorAll('tbody tr');
+   data.items.forEach((row,i)=>{
+    rows[i].cells[0].setAttribute('data-mf-no-translate','');
+    rows[i].cells[1].setAttribute('data-mf-no-translate','');
+    rows[i].cells[6].append(button('Действия',()=>inspect(row),true));
+   });
+   users.append(grid);
+  }else users.append(node('p','За выбранный период активности нет.','muted'));
+  const paging=node('div',undefined,'actions');
+  if(offset)paging.append(button('Предыдущая страница',()=>{offset-=100;return load();},true));
+  if(data.next_offset!==null)paging.append(button('Следующая страница',()=>{offset=data.next_offset;return load();},true));
+  if(paging.childElementCount)users.append(paging);
+ }
+
+ form.onsubmit=e=>{e.preventDefault();query=search.value.trim();offset=0;detail.hidden=true;run(load);};
+ period.onchange=()=>{offset=0;detail.hidden=true;run(load);};
+ await load();
+ const tick=async()=>{
+  if(!view.isConnected)return;
+  if(document.visibilityState==='visible'&&!busy&&!users.contains(document.activeElement)){
+   try{await load();}catch{/* The visible report stays available until the next refresh. */}
+  }
+  setTimeout(tick,30000);
+ };
+ setTimeout(tick,30000);
 }
 async function partnerPrices(){
  const data=await api('/admin/partner-estimates'),area=$('staff-content');
