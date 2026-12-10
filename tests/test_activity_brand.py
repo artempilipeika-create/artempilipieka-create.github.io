@@ -68,6 +68,30 @@ def test_activity_joins_sessions_and_shows_actions_only_to_admin(api, settings, 
     assert any(r['user_id']==str(customer) and r['minutes'] for r in overview['items'])
 
 
+def test_search_and_person_details_include_an_account_without_usage(api, settings, admin_user):
+    admin_headers = {'Cookie':'mf_v2_session='+api.cookies.get('mf_v2_session')}
+    customer, original_email = create_client(settings, admin_user['user_id'])
+    email = f'romanyuk.{original_email}'
+    with transaction(settings) as conn:
+        conn.execute("UPDATE mf_users SET email=%s,display_name='' WHERE user_id=%s", (email,customer))
+    result = api.get('/api/v2/admin/activity?days=1').json()
+    assert str(customer) not in {row['user_id'] for row in result['items']}
+    for query in (email, 'Романюк'):
+        report = api.get('/api/v2/admin/activity',params={'days':1,'q':query}).json()
+        row = next(item for item in report['items'] if item['user_id']==str(customer))
+        assert row['minutes']==row['constructor_minutes']==0 and row['section_now'] is None
+        assert report['online']==result['online'] and report['totals']==result['totals']
+    detail = '/api/v2/admin/activity/'+str(customer)
+    history = api.get(detail).json()
+    assert history['account']['email']==email and history['account']['last_login_at'] is None
+    assert history['items']==[] and history['sections']=={}
+    login(api, email)
+    assert api.get(detail).status_code==403
+    history = api.get(detail,headers=admin_headers).json()
+    assert history['account']['last_login_at'] and history['items']==[] and history['sections']=={}
+    assert api.get('/api/v2/admin/activity/'+str(uuid4()),headers=admin_headers).status_code==404
+
+
 def test_downloaded_photo_uses_company_without_another_generation(api, settings, admin_user, monkeypatch):
     _, email = create_client(settings, admin_user['user_id'])
     login(api, email)

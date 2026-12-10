@@ -24,6 +24,11 @@ ONLINE = timedelta(minutes=2)
 MINSK = ZoneInfo('Europe/Minsk')
 SECTIONS = Literal['site', 'account', 'constructor', 'staff']
 LOG = logging.getLogger(__name__)
+EMAIL_TRANSLITERATION = str.maketrans(dict(zip(
+    'абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєў',
+    'a|b|v|g|d|e|yo|zh|z|i|y|k|l|m|n|o|p|r|s|t|u|f|kh|ts|ch|sh|shch||y||e|yu|ya|i|yi|ye|u'.split('|'),
+    strict=True,
+)))
 
 
 class Visit(StrictModel):
@@ -97,7 +102,10 @@ ACTION_ROWS = '''
 
 
 def overview(conn, begin, query, offset):
-    args = {'begin':begin,'online':ONLINE,'query':query,'offset':offset}
+    normalized = query.lower()
+    email_query = normalized.translate(EMAIL_TRANSLITERATION)
+    args = {'begin':begin,'online':ONLINE,'query':normalized,
+            'email_query':email_query if email_query != normalized else '', 'offset':offset}
     live = conn.execute('''WITH last_visit AS (
         SELECT DISTINCT ON (visitor_id) visitor_id, user_id, session_id, section
         FROM mf_activity_minutes
@@ -133,9 +141,12 @@ def overview(conn, begin, query, offset):
         coalesce(m.minutes,0) AS minutes, coalesce(m.constructor_minutes,0) AS constructor_minutes,
         coalesce(a.n,0) AS actions, greatest(m.seen,a.seen) AS last_seen_at
     FROM mf_users u LEFT JOIN minutes m USING (user_id) LEFT JOIN actions a USING (user_id)
-    WHERE (m.user_id IS NOT NULL OR a.user_id IS NOT NULL OR u.user_id=ANY(%(online_users)s::uuid[]))
-      AND (%(query)s='' OR position(lower(%(query)s) in lower(concat_ws(' ',u.email,u.display_name,u.company_name)))>0)
-    ORDER BY (u.user_id=ANY(%(online_users)s::uuid[])) DESC, last_seen_at DESC, u.user_id
+    WHERE (%(query)s='' AND (m.user_id IS NOT NULL OR a.user_id IS NOT NULL OR u.user_id=ANY(%(online_users)s::uuid[])))
+       OR (%(query)s<>'' AND (
+           position(%(query)s in lower(concat_ws(' ',u.email,u.display_name,u.company_name)))>0
+           OR (%(email_query)s<>'' AND position(%(email_query)s in lower(u.email))>0)
+       ))
+    ORDER BY (u.user_id=ANY(%(online_users)s::uuid[])) DESC, last_seen_at DESC NULLS LAST, u.user_id
     LIMIT 101 OFFSET %(offset)s''',args).fetchall()
     for row in people:
         row['section_now'] = sections.get(str(row['user_id']))
@@ -196,7 +207,7 @@ def router(settings, policy):
             write_action(conn,user['user_id'],'bazis',project_id,uuid4())
 
     @api.get('/api/v2/admin/activity')
-    def report(request:Request, days:int=Query(7,ge=1,le=30), q:str=Query('',max_length=100),
+    def report(request:Request, days:int=Query(7,ge=1,le=30), q:str=Query('',max_length=254),
                offset:int=Query(0,ge=0,le=10000)):
         with transaction(settings) as conn:
             admin(conn, request)
@@ -209,13 +220,19 @@ def router(settings, policy):
                                      audit_filter='AND actor_user_id=%(user_id)s')
         with transaction(settings) as conn:
             admin(conn, request)
+            account = conn.execute('''SELECT u.email, u.display_name,
+                    (SELECT s.created_at FROM mf_sessions s WHERE s.user_id=u.user_id
+                     ORDER BY s.created_at DESC LIMIT 1) AS last_login_at
+                FROM mf_users u WHERE u.user_id=%(user_id)s''', args).fetchone()
+            if not account:
+                error(404,'Пользователь не найден.')
             rows = conn.execute('''WITH history AS (''' + actions + ''')
                 SELECT a.at, a.action, p.name AS project FROM history a
                 LEFT JOIN mf_3d_projects p ON p.project_id::text=a.project AND p.owner_user_id=a.user_id
                 ORDER BY a.at DESC LIMIT 100''',args).fetchall()
             minutes = conn.execute('''SELECT section,count(*) AS minutes FROM mf_activity_minutes
                 WHERE user_id=%(user_id)s AND minute>=%(begin)s GROUP BY section''',args).fetchall()
-            return {'items':rows,'sections':{r['section']:r['minutes'] for r in minutes}}
+            return {'account':account,'items':rows,'sections':{r['section']:r['minutes'] for r in minutes}}
 
     return api
 

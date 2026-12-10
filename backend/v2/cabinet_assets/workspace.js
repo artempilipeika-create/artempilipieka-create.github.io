@@ -815,7 +815,7 @@ function activityTime(value){
   dateStyle:'short',timeStyle:'short',timeZone:'Europe/Minsk',
  }).format(new Date(value)):'—';
 }
-async function activityView(){
+async function activityView({query:initialQuery='', userId=null}={}){
  const area=$('staff-content'),view=node('section',undefined,'activity-view');
  const form=node('form',undefined,'actions'),periodLabel=node('label','Период'),period=node('select');
  period.setAttribute('aria-label','Период');periodLabel.append(period);
@@ -823,18 +823,18 @@ async function activityView(){
   const option=node('option',title);option.value=String(days);period.append(option);
  }
  period.value='7';
- const [searchLabel,search]=field('Имя, почта или компания','q','search','');
- search.maxLength=100;
+ const [searchLabel,search]=field('Имя, почта или компания','q','search',initialQuery);
+ search.maxLength=254;
  const refresh=node('button','Обновить');refresh.type='submit';
  form.append(periodLabel,searchLabel,refresh);
  const live=node('div',undefined,'activity-metrics'),usage=node('div',undefined,'activity-metrics');
  const users=node('div'),detail=node('section',undefined,'panel');
  detail.hidden=true;
  view.append(node('h2','Активность'),form,live,usage,
-  node('p','Время оценивается по минутам активности в видимой вкладке. Время и даты указаны по Минску.','muted'),
+  node('p','Поиск охватывает все зарегистрированные аккаунты. Время оценивается по минутам активности в видимой вкладке. Время и даты указаны по Минску.','muted'),
   users,detail);
  area.replaceChildren(view);
- let offset=0,query='',generation=0;
+ let offset=0,query=initialQuery,generation=0;
 
  function metric(label,value){
   const item=node('div',undefined,'activity-metric');
@@ -843,9 +843,15 @@ async function activityView(){
  async function inspect(row){
   const info=await api('/admin/activity/'+row.user_id+'?days='+period.value);
   if(!view.isConnected)return;
-  const title=node('h3',row.display_name||row.email);
+  const account=info.account||row;
+  const title=node('h3',account.display_name||account.email);
   title.setAttribute('data-mf-no-translate','');
+  const identity=node('p',account.email,'meta');identity.setAttribute('data-mf-no-translate','');
   detail.replaceChildren(title);
+  if(account.email&&account.display_name&&account.email!==account.display_name)detail.append(identity);
+  const login=node('p',undefined,'meta');
+  login.append(node('span','Последний вход'), ' · '+activityTime(account.last_login_at));
+  detail.append(login);
   if(Object.keys(info.sections).length){
    detail.append(table(['Раздел','Активное время'],Object.entries(info.sections).map(([k,v])=>[activitySections[k],activeTime(v)])));
   }
@@ -882,7 +888,7 @@ async function activityView(){
   if(data.items.length){
    const grid=table(['Пользователь','Компания','Сейчас','Время на сайте','В конструкторе','Последняя активность','История'],
     data.items.map(r=>[r.display_name?`${r.display_name} · ${r.email}`:r.email,r.company_name||'—',
-      r.section_now?activitySections[r.section_now]:'—',activeTime(r.minutes),activeTime(r.constructor_minutes),
+      r.section_now?activitySections[r.section_now]:'Офлайн',activeTime(r.minutes),activeTime(r.constructor_minutes),
       activityTime(r.last_seen_at),'']));
    const rows=grid.querySelectorAll('tbody tr');
    data.items.forEach((row,i)=>{
@@ -891,7 +897,7 @@ async function activityView(){
     rows[i].cells[6].append(button('Действия',()=>inspect(row),true));
    });
    users.append(grid);
-  }else users.append(node('p','За выбранный период активности нет.','muted'));
+  }else users.append(node('p',query?'По запросу пользователи не найдены.':'За выбранный период активности нет.','muted'));
   const paging=node('div',undefined,'actions');
   if(offset)paging.append(button('Предыдущая страница',()=>{offset-=100;return load();},true));
   if(data.next_offset!==null)paging.append(button('Следующая страница',()=>{offset=data.next_offset;return load();},true));
@@ -901,6 +907,7 @@ async function activityView(){
  form.onsubmit=e=>{e.preventDefault();query=search.value.trim();offset=0;detail.hidden=true;run(load);};
  period.onchange=()=>{offset=0;detail.hidden=true;run(load);};
  await load();
+ if(userId)await inspect({user_id:userId});
  const tick=async()=>{
   if(!view.isConnected)return;
   if(document.visibilityState==='visible'&&!busy&&!users.contains(document.activeElement)){
@@ -1051,7 +1058,8 @@ async function customerList(query='', before='', archived=false){
    message('Доступ к 3D-конструктору отключён.');
   },true);
   disableNow.disabled=!configured;
-  controls.append(untilLabel,node('button','Сохранить доступ'),disableNow,button('Удалить',async()=>{
+  controls.append(untilLabel,node('button','Сохранить доступ'),disableNow,
+   button('Активность',()=>activityView({query:user.email,userId:user.user_id}),true),button('Удалить',async()=>{
    if(!await confirmAction('Переместить пользователя в корзину?',user.email+' потеряет доступ к кабинету. Учётную запись можно восстановить.'))return;
    await api(customerUrl,'DELETE');
    await customerList(query);

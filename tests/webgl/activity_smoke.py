@@ -31,6 +31,10 @@ def check(live=False):
             route.fulfill(status=204)
         elif path == '/api/v2/orders':
             route.fulfill(json={'items':[],'next':None})
+        elif path == '/api/v2/admin/customers':
+            route.fulfill(json={'items':[{'user_id':sample_user,'email':'fixture@example.invalid',
+                                        'account_status':'active','email_verified':True,'constructor':True}],
+                                'next':None})
         elif path == '/api/v2/admin/activity':
             params = parse_qs(url.query)
             calls.append(params)
@@ -42,7 +46,9 @@ def check(live=False):
                                 'items':[row],'next_offset':None})
         elif path == '/api/v2/admin/activity/'+sample_user:
             route.fulfill(json={'items':[{'at':'2026-12-10T16:00:00Z','action':'photo_ready','project':'Кухня Сосна'}],
-                                'sections':{'constructor':54,'account':9}})
+                                'sections':{'constructor':54,'account':9},
+                                'account':{'display_name':'Менеджер','email':'fixture@example.invalid',
+                                           'last_login_at':'2026-12-10T15:40:00Z'}})
         elif path.startswith('/api/'):
             raise AssertionError('Unexpected API request: '+path)
         elif live:
@@ -85,6 +91,14 @@ def check(live=False):
             expect(page.get_by_text('Кухня Сосна',exact=True)).to_be_visible()
             expect(page.get_by_text('Фоторендер готов',exact=True)).to_be_visible()
             assert calls[-1]['days']==['1'] and calls[-1]['q']==['Уют']
+            page.get_by_role('button',name='Пользователи',exact=True).click()
+            card = page.locator('#customer-access-rows form')
+            expect(card.get_by_role('heading',name='fixture@example.invalid')).to_be_visible()
+            card.get_by_role('button',name='Активность',exact=True).click()
+            expect(page.get_by_label('Имя, почта или компания')).to_have_value('fixture@example.invalid')
+            expect(page.get_by_text('Последний вход',exact=True)).to_be_visible()
+            expect(page.get_by_text('Кухня Сосна',exact=True)).to_be_visible()
+            assert calls[-1]['q']==['fixture@example.invalid']
             assert not errors,errors
             print('Activity tab, period, company search and per-user history verified.',flush=True)
         finally:
