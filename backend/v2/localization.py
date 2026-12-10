@@ -19,6 +19,7 @@ _CYRILLIC = re.compile(r'[А-Яа-яЁё]')
 _SPACE = re.compile(r'\s+')
 _WORD = re.compile(r'[^\W\d_]+', re.UNICODE)
 _TOKEN = re.compile(r'[^\W_]+', re.UNICODE)
+_JOINED_MEASURE = re.compile(r'\b(?:ЛДСП|ДСП|МДФ|ХДФ|ДВП|до)(?=\d)|\d(?=(?:мм|см|кг|шт|тыс|пог)\b)', re.I)
 _TAIL = frozenset('.,!?;:°»)]')
 _SLOT = re.compile(r'\{(\d+)\}')
 
@@ -142,7 +143,8 @@ def _translate(value: str, selected: Language, interpolate: bool = True) -> str:
             if translated is not None:
                 break
     if translated is None:
-        translated = _parts(plain, messages, lowercase)
+        separated = _JOINED_MEASURE.sub(r'\g<0> ', plain)
+        translated = _parts(separated, messages, lowercase)
     if translated == plain:
         return value
     return value[:len(value) - len(value.lstrip())] + translated + value[len(value.rstrip()):]

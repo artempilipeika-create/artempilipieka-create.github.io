@@ -6,6 +6,7 @@
   const skipText = 'script,style,textarea,input,code,pre,[contenteditable],[data-mf-no-translate]';
   const cyrillic = /[А-Яа-яЁё]/;
   const word = /[\p{L}]+/u;
+  const joinedMeasure = /(?<![\p{L}\p{N}])(?:ЛДСП|ДСП|МДФ|ХДФ|ДВП|до)(?=\d)|\d(?=(?:мм|см|кг|шт|тыс|пог)(?!\p{L}))/giu;
   const slot = /\{(\d+)\}/g;
   const supported = value => Object.hasOwn(languageNames, value) ? value : 'ru';
   const escape = value => value.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
@@ -85,7 +86,7 @@
         if (translated) break;
       }
     }
-    if (!translated) translated=fragments(plain);
+    if (!translated) translated=fragments(plain.replace(joinedMeasure,'$& '));
     const output=translated===plain ? value : value.match(/^\s*/)[0]+translated+value.match(/\s*$/)[0];
     if (interpolate) {
       if (seen.size>12000) seen.clear();

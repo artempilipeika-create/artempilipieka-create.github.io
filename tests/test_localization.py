@@ -54,6 +54,16 @@ def test_lithuanian_verification_keeps_its_url_and_language():
     assert 'lang="lt"' in message.get_body(preferencelist=('html',)).get_content()
 
 
+def test_hardware_and_edge_terms_keep_their_technical_meaning():
+    hinge = 'Петля Blum CLIP top 110° накладная с доводчиком'
+    assert text(hinge, 'lt') == 'Blum CLIP top 110° uždedamas lankstas su švelniu uždarymu'
+    assert text(hinge, 'pl') == 'Zawias Blum CLIP top 110° nakładany z cichym domykiem'
+    rail = 'Направляющая скрытого монтажа L-350 push to open ДСП до19mm с замками PRIME by AKS 3D полное выдвижение'
+    assert 'Prowadnica podszufladowa PRIME by AKS 3D L-350' in text(rail, 'pl')
+    edge = 'Кромка ПВХ дуб каньон (365 SWN) 22/1,0мм Cromlex DESIGN (бух.-0,1пог.км.)'
+    assert text(edge, 'lt') == 'Kanjono ąžuolo PVC briauna (365 SWN) 22/1,0 mm Cromlex DESIGN (ritinys 0,1 ilg. km)'
+
+
 def test_registration_and_profile_share_one_language(api, settings, monkeypatch):
     monkeypatch.setenv('MF_EMAIL_PROVIDER','fake')
     address = f'{uuid4().hex}@example.invalid'
