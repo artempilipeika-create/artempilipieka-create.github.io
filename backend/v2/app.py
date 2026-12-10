@@ -100,7 +100,9 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
                      or request.url.path in {'/robots.txt', presentation_ui.SITEMAP_PATH})
                 and 200 <= response.status_code < 400):
             response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
-        response.headers['Cache-Control'] = 'no-store'
+        if not (request.method == 'GET' and response.status_code == 200 and
+                request.url.path in {'/ui/languages/en.json', '/ui/languages/lt.json', '/ui/languages/pl.json'}):
+            response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
         response.headers['X-Frame-Options'] = 'DENY'
@@ -141,10 +143,14 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         return JSONResponse({'detail':detail},status_code=422)
 
     @app.get('/verify-email',response_class=HTMLResponse)
-    def verification_page():
+    def verification_page(request: Request):
+        from .localization import LANGUAGE_COOKIE, language
         nonce = secrets.token_urlsafe(24)
-        html = """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="robots" content="noindex">
+        selected = language(request.query_params.get('lang') or request.cookies.get(LANGUAGE_COOKIE))
+        html = """<!doctype html><html lang="ru" data-mf-preferred-language="PREFERRED_LANGUAGE"><head>
+        <meta charset="utf-8"><meta name="robots" content="noindex">
         <meta name="referrer" content="no-referrer"><title>Подтверждение email — Martin Forest</title>
+        <script defer nonce="NONCE" src="/ui/i18n.js?v=20261210"></script></head><body>
         <h1>Подтверждение email</h1><p id="state">Проверяем ссылку…</p><p><a id="login" href="/login" hidden>Войти в кабинет</a></p>
         <script nonce="NONCE">const token=new URLSearchParams(location.hash.slice(1)).get('token');
         history.replaceState(null,'','/verify-email');
@@ -154,7 +160,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
             headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
           if(response.ok){state.textContent='Email подтверждён. Теперь можно войти в личный кабинет.';login.hidden=false;}
           else state.textContent='Ссылка недействительна или истекла. Запросите новое письмо.';
-        })();</script></html>""".replace('NONCE',nonce)
+        })();</script></body></html>""".replace('NONCE',nonce).replace('PREFERRED_LANGUAGE', selected)
         return HTMLResponse(html,headers={'Content-Security-Policy':
             f"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"})
 

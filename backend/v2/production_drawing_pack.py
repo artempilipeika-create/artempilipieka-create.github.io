@@ -10,12 +10,18 @@ from fastapi import Response
 from . import assembly_documents, catalogue, production_drawing_2d, production_drawing_assembly
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, with_default_worktops
 from .production_cover_materials import project_finishes
+from .localization import current_language
 from .production_drawing_geometry import build_views
 from .sales_album import client_title, fonts
 from .security import error
 
 
 FILES = ('01_2D_чертежи_A3.pdf', '02_Сборочные_чертежи_A3.pdf', '03_Обработка_деталей_A3.pdf')
+LOCALIZED_FILES = {
+    'en': ('01_2D_Drawings_A3.pdf', '02_Assembly_Drawings_A3.pdf', '03_Part_Machining_A3.pdf'),
+    'lt': ('01_2D_Breziniai_A3.pdf', '02_Surinkimo_breziniai_A3.pdf', '03_Detaliu_apdirbimas_A3.pdf'),
+    'pl': ('01_Rysunki_2D_A3.pdf', '02_Rysunki_montazowe_A3.pdf', '03_Obrobka_elementow_A3.pdf'),
+}
 
 
 def drawing_materials(conn, scene, release):
@@ -78,7 +84,7 @@ def render(name, scene, materials, stocks=None, *, version=None, order=None, nat
     )
     out = BytesIO()
     with ZipFile(out, 'w', compression=ZIP_DEFLATED) as archive:
-        for filename, document in zip(FILES, documents):
+        for filename, document in zip(LOCALIZED_FILES.get(current_language.get(), FILES), documents):
             archive.writestr(filename, document)
     return out.getvalue()
 
@@ -93,4 +99,4 @@ def response(name, scene, materials, stocks, **context):
         error(503, 'Не удалось подготовить комплект чертежей. Повторите скачивание.')
     return Response(data, media_type='application/zip',
                     headers={'Content-Disposition': 'attachment; filename=Martin_Forest_Production_A3.zip',
-                             'Cache-Control': 'private, no-store'})
+                             'Cache-Control': 'private, no-store', 'Content-Language': current_language.get()})

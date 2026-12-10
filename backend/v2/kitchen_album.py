@@ -4,12 +4,11 @@ Optional hardware sheets collect the installed fittings across the saved project
 """
 from io import BytesIO
 from html import escape
-from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.colors import HexColor, white
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import Paragraph
 from reportlab.lib.utils import ImageReader
+from .localized_pdf import Canvas, Paragraph
 from .kitchen_worktop import carries_worktop
 from .wardrobe_photo import subject
 from .sales_album import fonts, client_title, material_name

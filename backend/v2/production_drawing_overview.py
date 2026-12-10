@@ -8,8 +8,8 @@ import re
 from PIL import Image, ImageColor
 from reportlab.lib.colors import white
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase.pdfmetrics import stringWidth
 
+from .localized_pdf import stringWidth
 from .production_cover_materials import panel_face_uv
 from .production_drawing_geometry import prism
 from .production_drawing_layout import TONES, fitted, project_iso, projection_bounds

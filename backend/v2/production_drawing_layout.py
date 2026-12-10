@@ -5,10 +5,9 @@ from math import hypot
 
 from reportlab.lib.colors import Color, HexColor, white
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import Paragraph
 
+from .localized_pdf import Canvas, stringWidth, Paragraph
+from .localization import text as localized_text
 from .production_drawing_geometry import box2
 from .workshop_pdf import H,W,INK,MARK,MUTED,RULE,dimension,number,paragraph,polygon
 
@@ -57,7 +56,7 @@ class Album:
 
 
 def fit_text(text,width,font,size):
-    text=str(text)
+    text=localized_text(str(text))
     if stringWidth(text,font,size)<=width:
         return text
     while text and stringWidth(text+'…',font,size)>width:

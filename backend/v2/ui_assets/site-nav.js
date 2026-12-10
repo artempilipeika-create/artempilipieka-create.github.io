@@ -1,6 +1,8 @@
 'use strict';
 
 function showAccess(user) {
+  globalThis.MF_I18N?.applyAccount(user);
+  for (const picker of document.querySelectorAll('.mf-language-picker')) picker.hidden=Boolean(user);
   for (const link of document.querySelectorAll('[data-account-link]')) {
     link.textContent = user ? 'Личный кабинет' : 'Войти';
     link.href = user ? '/account' : '/login';

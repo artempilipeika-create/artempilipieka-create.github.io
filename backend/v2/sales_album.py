@@ -4,14 +4,13 @@ from html import escape
 from pathlib import Path
 import base64, binascii, hashlib, warnings, re
 from PIL import Image, ImageOps
-from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.colors import HexColor, white
 from reportlab.lib.pagesizes import A3, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
-from reportlab.platypus import Paragraph
+from .localized_pdf import Canvas, Paragraph
 from .kitchen_worktop import carries_worktop, render_data
 from .document_renderer import FONTS
 from .sales_hardware import ledger

@@ -1,5 +1,6 @@
 """Personal selling terms and immutable, owner-scoped client estimate documents."""
 from decimal import Decimal
+from hashlib import sha256
 from uuid import UUID, uuid4
 
 from fastapi import Request, Response
@@ -8,6 +9,7 @@ from pydantic import Field
 
 from .auth_api import StrictModel
 from .db import transaction
+from .localization import document_language, language
 from .constructor_access import require_design
 from .sales_album import image_bytes
 from .security import error, identity, verified
@@ -47,9 +49,16 @@ def issued_album_price(conn, project_id, version):
         return issued_price(row['pdf'], row['cost_date'].isoformat(), row['amount'], row['complete'])
 
 
-def save_offer(conn, project, quote, pdf):
+def document_fingerprint(fingerprint, selected):
+    selected = language(selected)
+    if selected == 'ru':
+        return fingerprint
+    return sha256(f'{fingerprint}:{selected}'.encode()).hexdigest()
+
+
+def save_offer(conn, project, quote, pdf, selected=None):
     customer = customer_totals(quote)
-    snapshot = Jsonb({'name':project['name'], 'base':quote['base'], 'markup':quote['markup'],
+    snapshot = Jsonb({'name':project['name'], 'language':language(selected), 'base':quote['base'], 'markup':quote['markup'],
                       'customer':customer, 'project_prices':project_prices(customer)})
     return conn.execute('''INSERT INTO mf_3d_estimates
         (estimate_id,project_id,project_version,cost_date,fingerprint,amount,complete,pdf,selling_snapshot)
@@ -57,7 +66,7 @@ def save_offer(conn, project, quote, pdf):
         ON CONFLICT (project_id,project_version,fingerprint) DO UPDATE
         SET selling_snapshot=coalesce(mf_3d_estimates.selling_snapshot,excluded.selling_snapshot)
         RETURNING estimate_id''',
-        (uuid4(),project['project_id'],project['version'],quote['date'],quote['fingerprint'],
+        (uuid4(),project['project_id'],project['version'],quote['date'],document_fingerprint(quote['fingerprint'], selected),
          quote['total'],quote['complete'],pdf,snapshot)).fetchone()
 
 
@@ -129,14 +138,16 @@ def register(api, settings, own):
                 error(409,'ESTIMATE_CHANGED')
             result=conn.execute('''SELECT estimate_id FROM mf_3d_estimates
                 WHERE project_id=%s AND project_version=%s AND fingerprint=%s''',
-                (project_id,body.version,body.fingerprint)).fetchone()
+                (project_id,body.version,document_fingerprint(body.fingerprint,user.get('language')))).fetchone()
             if result:
                 return result
             try:
                 image=image_bytes(body.preview_data_url)
             except ValueError:
                 error(422,'INVALID_3D_PREVIEW')
-            return save_offer(conn, row, quote, render(row['name'],row['scene'],quote,image))
+            with document_language(user.get('language')):
+                data = render(row['name'],row['scene'],quote,image)
+            return save_offer(conn, row, quote, data, user.get('language'))
 
     @api.get('/3d-projects/{project_id}/estimates')
     def previous(project_id:UUID,request:Request):

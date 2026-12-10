@@ -12,6 +12,7 @@ import httpx
 from uuid import uuid4
 from cryptography.fernet import Fernet
 from .db import transaction
+from .localization import language, text
 from .events import record_event
 from .security import digest, error, rate_limit
 from .storage import VolumeStore, new_key, sha256
@@ -83,8 +84,10 @@ def queue_verification(conn, settings, policy, user, network):
     provider = provider_name()
     event_id = record_event(conn,settings,actor=user['user_id'],action='email.verification.queued',object_type='verification',
                             object_id=verification_id,reason='Verification email queued for '+provider)
-    message = {'to':user['email'],'url':(policy.public_origin or policy.origin)+'/verify-email#token='+token,
-               'purpose':'verify_email'}
+    selected = language(user.get('language'))
+    destination = '/verify-email' + ('?lang=' + selected if selected != 'ru' else '')
+    message = {'to':user['email'],'url':(policy.public_origin or policy.origin)+destination+'#token='+token,
+               'purpose':'verify_email','language':selected}
     sealed = Fernet(policy.email_seal_key).encrypt(json.dumps(message).encode()).decode()
     conn.execute('''INSERT INTO mf_email_deliveries(delivery_id,verification_id,event_id,sealed_message,provider)
         VALUES (%s,%s,%s,%s,%s)''',(delivery_id,verification_id,event_id,sealed,provider))
@@ -108,27 +111,26 @@ def _verification_message(payload, cfg):
     url = payload['url']
     recipient = payload['to']
     msg = EmailMessage()
-    msg['Subject'] = 'Подтвердите email — Martin Forest'
+    selected = language(payload.get('language'))
+    msg['Subject'] = text('Подтвердите email — Martin Forest', selected)
     msg['From'] = formataddr((cfg['sender_name'], cfg['sender']))
     msg['To'] = recipient
     if cfg['reply_to']:
         msg['Reply-To'] = cfg['reply_to']
-    msg.set_content(
-        'Здравствуйте!\n\n'
-        'Чтобы завершить регистрацию в Martin Forest, подтвердите email по ссылке:\n'
-        f'{url}\n\n'
-        'Ссылка действует ограниченное время. Если вы не регистрировались на сайте Martin Forest, '
-        'просто проигнорируйте это письмо.\n'
-    )
+    greetings = text('Здравствуйте!', selected)
+    intro = text('Чтобы завершить регистрацию в Martin Forest, подтвердите адрес электронной почты.', selected)
+    expiry = text('Ссылка действует ограниченное время.', selected)
+    ignore = text('Если вы не регистрировались на сайте Martin Forest, просто проигнорируйте это письмо.', selected)
+    confirm = text('Подтвердить email', selected)
+    msg.set_content('\n\n'.join((greetings, intro, url, expiry, ignore)) + '\n')
     safe_url = escape(url, quote=True)
     msg.add_alternative(
-        '<!doctype html><html><body style="font-family:Arial,sans-serif;color:#173f2e">'
-        '<h2>Подтвердите email</h2>'
-        '<p>Чтобы завершить регистрацию в Martin Forest, подтвердите адрес электронной почты.</p>'
+        f'<!doctype html><html lang="{selected}"><head><meta charset="utf-8"><title>{escape(str(msg["Subject"]))}</title>'
+        '</head><body style="font-family:Arial,sans-serif;color:#173f2e">'
+        f'<h1>{escape(confirm)}</h1><p>{escape(intro)}</p>'
         f'<p><a href="{safe_url}" style="display:inline-block;padding:12px 18px;background:#173f2e;'
-        'color:#fff;text-decoration:none;border-radius:6px">Подтвердить email</a></p>'
-        '<p style="color:#5f6f66">Если вы не регистрировались на сайте Martin Forest, '
-        'просто проигнорируйте это письмо.</p></body></html>',
+        f'color:#fff;text-decoration:none;border-radius:6px">{escape(confirm)}</a></p>'
+        f'<p style="color:#5f6f66">{escape(expiry)} {escape(ignore)}</p></body></html>',
         subtype='html'
     )
     return msg

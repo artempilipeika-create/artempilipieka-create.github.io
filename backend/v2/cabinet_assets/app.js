@@ -4,15 +4,16 @@ const cutSubmitLabel='Отправить в работу',cutSentLabel='Заяв
 const projectRouteNames={cut:'Распил',cut_with_drilling:'Распил с присадкой'};
 let currentUser=null,pendingVerificationEmail='';
 function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
-function message(text,error=false){$('message').textContent=text;$('message').classList.toggle('error',error);if(error)$('message').focus();}
+function message(text,error=false){$('message').dataset.source=text;$('message').textContent=text;$('message').classList.toggle('error',error);if(error)$('message').focus();}
 function button(text,fn,secondary=false){const e=node('button',text,secondary?'secondary':'');e.type='button';e.onclick=()=>run(async()=>{e.disabled=true;try{await fn();}finally{if(e.isConnected)e.disabled=false;}});return e;}
 function value(v){return v===null||v===undefined?'Уточняется':String(v);}
-function date(v){return new Date(v).toLocaleDateString('ru-RU');}
+function date(v){return new Date(v).toLocaleDateString(globalThis.MF_I18N?.language||'ru-RU');}
 async function api(path,method='GET',body,headers={}){const r=await fetch('/api/v2'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});if(!r.ok){const e=await r.json().catch(()=>({}));const code=e.detail?.code;const labels={LOGIN_FAILED:'Не удалось войти. Проверьте email и пароль.',EMAIL_NOT_VERIFIED:'Email ещё не подтверждён. Откройте письмо от Martin Forest или отправьте его повторно.',EMAIL_DELIVERY_FAILED:'Аккаунт создан, но письмо сейчас не отправилось. Повторите отправку ниже.',REGISTRATION_UNAVAILABLE:'Аккаунт с таким email уже существует.',RATE_LIMITED:'Слишком много попыток. Подождите немного и повторите.',REVISION_CONFLICT:'Заказ изменился. Обновите страницу.',PROBLEMATIC_HANDOFF_REQUIRED:'Подтвердите передачу проблемных позиций менеджеру.',SOURCE_FILE_REQUIRED:'Добавьте исходный файл в подготовке заказа.',CLIENT_ACCOUNT_REQUIRED:'Этот кабинет предназначен для клиента.',VALIDATION_ERROR:'Проверьте заполненные поля.',DOCUMENT_RENDER_LIMIT:'Документ требует проверки специалистом.',DOCUMENT_INTEGRITY_FAILED:'Документ временно недоступен. Обратитесь к менеджеру.'};const err=new Error(labels[code]||adminMfaMessages[code]||workspaceErrors[code]||'Действие недоступно. Проверьте данные и доступ к заказу.');if(code==='VALIDATION_ERROR'&&Array.isArray(e.detail?.fields))err.message='Проверьте заполненные поля: '+e.detail.fields.join(', ');err.status=r.status;err.code=code;throw err;}return r.status===204?null:r.json();}
 let busy=false;
-async function run(fn){if(busy)return;busy=true;content.inert=true;content.setAttribute('aria-busy','true');try{message('Выполняется…');await fn();if($('message').textContent==='Выполняется…')message('');}catch(e){message(e.message,true);}finally{busy=false;content.inert=false;content.setAttribute('aria-busy','false');}}
+async function run(fn){if(busy)return;busy=true;content.inert=true;content.setAttribute('aria-busy','true');try{message('Выполняется…');await fn();if($('message').dataset.source==='Выполняется…')message('');}catch(e){message(e.message,true);}finally{busy=false;content.inert=false;content.setAttribute('aria-busy','false');}}
 async function start(){
  try{currentUser=await api('/auth/me');}catch(e){$('auth').hidden=false;$('account').hidden=true;$('logout').hidden=true;if(e.status!==401)message(e.message,true);return;}
+ await globalThis.MF_I18N?.applyAccount(currentUser);
  const needsMfa=currentUser.admin_mfa==='required';
  $('account-nav').hidden=needsMfa;
  if(needsMfa){
@@ -31,6 +32,7 @@ async function start(){
    (staff?design&&currentUser.roles.some(r=>r==='manager'||r==='admin'):currentUser.email_verified);
  $('estimate-settings').hidden=!pricing;
  await workspaceStart();
+ if(location.hash==='#language')showLanguagePreferences();
  if(location.hash==='#estimate-settings'&&pricing)await estimateSettings();
  if(location.hash==='#admin-mfa'&&currentUser.admin_mfa)showAdminMfa();
 }
@@ -114,7 +116,7 @@ async function login(register=registrationMode){
  const f=new FormData($('login')),email=String(f.get('email')||'').trim(),password=f.get('password');
  try{
   if(register){
-   await api('/auth/register','POST',{email,password});
+   await api('/auth/register','POST',{email,password,language:globalThis.MF_I18N?.language||'ru'});
    $('login').reset();registrationMode=false;authMode();$('email').value=email;showVerificationPending(email);
    message('Письмо с подтверждением отправлено. До подтверждения email вход в кабинет закрыт.');
    return;
@@ -151,6 +153,26 @@ $('verify').onclick=()=>run(async()=>{await api('/auth/email-verification/reques
 $('orders').onclick=()=>run(()=>currentUser.roles.includes('client')?list():staffHome());
 $('customer-projects').onclick=()=>run(customerProjects);
 $('profile').onclick=()=>run(async()=>{const p=await api('/account/profile');content.replaceChildren(node('h1','Данные клиента'));const f=node('form');for(const [key,label]of[['display_name','Имя клиента'],['company_name','Компания']]){const l=node('label',label),i=node('input');i.name=key;i.maxLength=200;i.value=p[key];l.append(i);f.append(l);}const save=node('button','Сохранить');f.append(save);f.onsubmit=e=>{e.preventDefault();run(async()=>{await api('/account/profile','PATCH',Object.fromEntries(new FormData(f)));message('Данные сохранены. Ранее созданные документы не изменены.');});};content.append(f);});
+function showLanguagePreferences(){
+ const i18n=globalThis.MF_I18N;
+ const form=node('form'),label=node('label','Язык'),select=node('select');
+ select.id='account-language';label.htmlFor=select.id;
+ i18n.options(select,currentUser.language);
+ form.append(label,select,node('p','Язык сайта, конструктора, каталога и новых документов.','muted'));
+ select.onchange=()=>run(async()=>{
+  try{
+   const result=await api('/auth/language','PATCH',{language:select.value});
+   currentUser.language=result.language;
+   await i18n.apply(result.language);
+   message('Язык сохранён.');
+  }catch(error){
+   select.value=currentUser.language;
+   throw error;
+  }
+ });
+ content.replaceChildren(node('h1','Язык'),form);
+}
+$('language-preferences').onclick=showLanguagePreferences;
 async function list(after='',append=false){const data=await api('/account/orders?after='+encodeURIComponent(after));if(!append){content.replaceChildren(node('h1','Мои заказы'));if(!data.items.length)content.append(node('p','Пока нет заказов. Начните с исходного Excel или создайте деталировку самостоятельно.','empty'));if(currentUser.capabilities.draft_create)content.append(link('Подготовить заказ','/editor','button'));}for(const o of data.items){const el=node('article',undefined,'order'),a=node('a',o.number+' · '+o.name);a.href='#'+o.order_id;a.onclick=e=>{e.preventDefault();run(()=>detail(o.order_id));};el.append(a,node('p',[date(o.created_at),o.preparation_label,o.status_label,o.revision_number?'Редакция '+o.revision_number:''].filter(Boolean).join(' · '),'meta'),node('p',o.amount!==null?value(o.amount)+' BYN · предварительно':o.calculation_label));el.append(node('p',o.next_step,'order-next-step'));content.append(el);}if(data.next){const more=button('Показать ещё',async()=>{more.remove();await list(data.next,true);},true);content.append(more);}}
 function table(headers,rows){const t=node('table'),head=node('tr');headers.forEach(x=>head.append(node('th',x)));const thead=node('thead');thead.append(head);t.append(thead);const body=node('tbody');rows.forEach(row=>{const tr=node('tr');row.forEach(x=>tr.append(node('td',value(x))));body.append(tr);});t.append(body);head.querySelectorAll('th').forEach(th=>th.scope='col');const wrap=node('div',undefined,'table-wrap');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Таблица — горизонтальная прокрутка');wrap.append(t);return wrap;}
 async function pdf(id){const doc=await api('/calculations/'+id+'/documents/preliminary','POST',{});const a=node('a');a.href='/api/v2/documents/'+doc.file_id;a.download='';document.body.append(a);a.click();a.remove();}

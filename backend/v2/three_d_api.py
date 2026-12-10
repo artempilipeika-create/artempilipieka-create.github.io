@@ -11,6 +11,7 @@ from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_wo
 from .auth_api import StrictModel
 from .assistant_model import AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenPullPosition, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
+from .localization import document_language
 from .security import identity,error
 from .domain_api import require,create_draft
 from .events import record_event
@@ -1262,7 +1263,8 @@ def router(settings):
                 error(409,'Проект изменился. Откройте деталировку заново.')
             materials=project_materials(conn,row['scene'])
         try:
-            data=render(row['name'],row['scene'],materials,user.get('phone') or '')
+            with document_language(user.get('language')):
+                data=render(row['name'],row['scene'],materials,user.get('phone') or '')
         except ValueError as exc:
             error(422,str(exc))
         except (SubprocessError, OSError):
@@ -1283,7 +1285,8 @@ def router(settings):
     def specification(project_id:UUID,request:Request):
         with transaction(settings) as conn:
             user=identity(conn,request);require(conn,user,'orders.draft.write');row=own(conn,user,project_id)
-            return specification_response(specification_bytes(conn,row))
+            with document_language(user.get('language')):
+                return specification_response(specification_bytes(conn,row))
 
     @api.post('/3d-projects/{project_id}/specification.pdf')
     def specification_with_preview(project_id:UUID,body:SpecificationRender,request:Request):
@@ -1291,7 +1294,8 @@ def router(settings):
             user=identity(conn,request);require(conn,user,'orders.draft.write');row=own(conn,user,project_id)
             preview=_preview_png(body.preview_data_url)
             module_previews=_module_previews(row['scene'],body.module_preview_data_urls)
-            return specification_response(specification_bytes(conn,row,preview,module_previews))
+            with document_language(user.get('language')):
+                return specification_response(specification_bytes(conn,row,preview,module_previews))
 
     @api.get('/3d-projects/{project_id}/hardware.pdf')
     def project_hardware(project_id:UUID,version:int,request:Request):
@@ -1299,7 +1303,8 @@ def router(settings):
             user=identity(conn,request);require(conn,user,'orders.draft.write');row=own(conn,user,project_id)
             if row['version']!=version:error(409,'Проект изменился. Откройте комплектацию ещё раз.')
         try:
-            data=customer_hardware_pdf.render(customer_hardware.build(row['name'],row['scene']))
+            with document_language(user.get('language')):
+                data=customer_hardware_pdf.render(customer_hardware.build(row['name'],row['scene']))
         except ValueError as exc:
             error(422,str(exc))
         return Response(data,media_type='application/pdf',headers={'Content-Disposition':'attachment; filename=Martin_Forest_Komplektaciya.pdf','Cache-Control':'no-store'})
@@ -1322,10 +1327,11 @@ def router(settings):
                 materials,stocks=production_drawing_pack.drawing_materials(conn,row['scene'],catalogue.active(conn))
             else:
                 materials=project_materials(conn,row['scene'])
-        if package:
-            return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'])
-        return response(row['name'],row['scene'],materials,version=row['version'],
-                        machining=request.url.path.endswith('/machining.pdf'))
+        with document_language(user.get('language')):
+            if package:
+                return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'])
+            return response(row['name'],row['scene'],materials,version=row['version'],
+                            machining=request.url.path.endswith('/machining.pdf'))
 
     @api.post('/3d-projects/{project_id}/hardware-draft',status_code=201)
     def hardware_draft(project_id:UUID,body:HardwareDraft,request:Request):
@@ -1390,18 +1396,20 @@ def router(settings):
                 hero, detail, photo = probe.getvalue(), None, False
             geometry = None if body.elevation_geometry is None else [g.model_dump() for g in body.elevation_geometry]
             summary = kitchen_album.price_summary(price)
-            data = kitchen_album.render(row['name'], row['scene'], materials, hero, detail, photo,
-                                       material_visuals=visuals, elevation_geometry=geometry,
-                                       include_hardware=body.include_hardware, price=price, page_info=summary)
+            with document_language(user.get('language')):
+                data = kitchen_album.render(row['name'], row['scene'], materials, hero, detail, photo,
+                                           material_visuals=visuals, elevation_geometry=geometry,
+                                           include_hardware=body.include_hardware, price=price, page_info=summary)
             if offer is not None and isinstance(body, SalesAlbumRender):
                 from .wardrobe_estimate_pdf import render as render_estimate
 
-                estimate = render_estimate(row['name'], row['scene'], offer)
+                with document_language(user.get('language')):
+                    estimate = render_estimate(row['name'], row['scene'], offer)
                 with transaction(settings) as conn:
                     saved=own(conn,identity(conn,request),project_id,True)
                     if saved['version']!=body.version:
                         error(409,'Проект изменился. Откройте альбом заново.')
-                    wardrobe_estimate_api.save_offer(conn, saved, offer, estimate)
+                    wardrobe_estimate_api.save_offer(conn, saved, offer, estimate, user.get('language'))
             return data, summary
         except ValueError as exc:
             logging.getLogger(__name__).warning('Client album rejected: %s', str(exc))
@@ -1427,7 +1435,8 @@ def router(settings):
                 hero=sales_image(body.hero_data_url);detail=sales_image(body.detail_data_url)
                 previews=_module_previews(row['scene'],body.module_preview_data_urls)
                 previews={key:sales_image('data:image/png;base64,'+base64.b64encode(value).decode()) for key,value in previews.items()}
-                data=render_sales(row['name'],row['scene'],materials,hero,detail,previews,body.photo,body.version)
+                with document_language(user.get('language')):
+                    data=render_sales(row['name'],row['scene'],materials,hero,detail,previews,body.photo,body.version)
             except ValueError as exc:
                 logging.getLogger(__name__).warning('Sales album PDF rejected: %s',str(exc))
                 error(400,str(exc))

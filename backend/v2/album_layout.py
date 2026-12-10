@@ -4,8 +4,7 @@ from html import escape
 from math import cos, sin, radians, isfinite
 from reportlab.lib.colors import HexColor, white
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import Paragraph
-from reportlab.pdfbase.pdfmetrics import stringWidth
+from .localized_pdf import stringWidth, Paragraph
 
 INK = HexColor('#19382e')
 MUTED = HexColor('#647168')

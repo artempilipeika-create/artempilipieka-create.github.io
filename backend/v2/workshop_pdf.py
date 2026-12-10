@@ -8,8 +8,8 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A3, A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import Paragraph
+from .localized_pdf import Canvas, Paragraph
+from .localization import current_language
 
 W, H = landscape(A3)
 INK = HexColor('#172e38')
@@ -28,7 +28,8 @@ EDGE_LABELS = {'side':('ЗАД','ПЕРЕД','НИЗ','ВЕРХ'), 'horizontal':
 
 
 def number(value):
-    return f'{float(value):.2f}'.rstrip('0').rstrip('.').replace('.', ',')
+    result = f'{float(value):.2f}'.rstrip('0').rstrip('.')
+    return result if current_language.get() == 'en' else result.replace('.', ',')
 
 
 def paragraph(canvas, value, x, top, width, size=11, bold=False, color=INK):

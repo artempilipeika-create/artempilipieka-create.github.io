@@ -7,6 +7,7 @@ import re
 import unicodedata
 from uuid import UUID, uuid5
 from .xlsx import raw_value
+from .localization import text as localized_text
 
 ID_NAMESPACE=UUID('5183eac4-7b57-4e34-8077-92ce6f58b928')
 HEADERS=['Артикул материала','Наименование материала','Единица измерения','Стоимость','Длина','Ширина',
@@ -136,11 +137,22 @@ def search_key(text):
     return text.translate(str.maketrans({'х':'x','×':'x'}))
 
 
-def matches(item,query):
+def matches(item,query,selected_language='ru'):
     hay=' '.join(str(item.get(k) or '') for k in ('article','name','manufacturer','decor','family','thickness','length','width','designation'))
     hay += ' ' + ' '.join(item.get('group') or ())
     hay+=' '+str(item.get('length'))+'x'+str(item.get('width'))
     term=search_key(query)
     if term and term.replace(' ','') in {search_key(item.get(k)).replace(' ','') for k in ('article','decor')}:
         return True
-    return all(token in search_key(hay) for token in term.split())
+    words = term.split()
+    canonical_match = search_key(hay)
+    if all(token in canonical_match for token in words):
+        return True
+    if selected_language == 'ru':
+        return False
+    localized_names = (item.get('name'), item.get('designation'), *(item.get('group') or ()))
+    labels = [name for name in localized_names if isinstance(name, str)]
+    terms = [part for label in labels for part in re.findall(r'[А-Яа-яЁё]+', label)]
+    aliases = ' '.join(localized_text(name, selected_language) for name in (*labels, *terms))
+    localized_match = canonical_match + ' ' + search_key(aliases)
+    return all(token in localized_match for token in words)

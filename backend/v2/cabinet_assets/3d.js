@@ -377,7 +377,8 @@ function applyCatalogueFilter(){
   for(const b of document.querySelectorAll('#module-catalogue .mf3d-module')){
     const cat=b.dataset.category||'other';
     const inTab=activeModuleFilter==='all'?true:(activeModuleFilter==='kitchen'?cat!=='other':cat===activeModuleFilter);
-    const inSearch=!q||(b.dataset.search||'').includes(q);
+    const search=b.dataset.search||'';
+    const inSearch=!q||(globalThis.MF_I18N?.matches(search,q)??search.includes(q));
     b.hidden=!(inTab&&inSearch);
   }
   for(const group of document.querySelectorAll('#module-catalogue .mf3d-module-group')){
@@ -1317,7 +1318,7 @@ function draw2d(w,h){
     ctx.fillStyle='#153d2d';
     ctx.font='11px Arial';
     ctx.textAlign='center';
-    ctx.fillText(it.name,x,y+4);
+    ctx.fillText(globalThis.MF_I18N?.text(it.name)??it.name,x,y+4);
   }
 }
 function draw3d(w,h){
@@ -1787,6 +1788,7 @@ async function toOrder({openAccount=false}={}){
 
 async function start(){
   try{user=await api('/auth/me')}catch{location.assign('/login');return}
+  await globalThis.MF_I18N?.applyAccount(user);
   if(user.capabilities?.constructor_edit===false){closeConstructorAccess();return;}
   if(user.roles?.includes('client'))watchConstructorAccess();
   globalThis.MF_CONSTRUCTOR_ACCESS?.apply(user);

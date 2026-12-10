@@ -8,8 +8,8 @@ from math import cos, isfinite, radians, sin
 from subprocess import SubprocessError
 
 from reportlab.lib.colors import HexColor
-from reportlab.pdfgen.canvas import Canvas
 
+from .localized_pdf import Canvas
 from .kitchen_estimate import project_geometry
 from .kitchen_worktop import with_default_worktops
 from .sales_album import client_title, fonts, material_name

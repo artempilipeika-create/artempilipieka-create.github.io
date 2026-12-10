@@ -9,11 +9,12 @@ from reportlab.lib.units import mm
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,KeepTogether,KeepInFrame
+from reportlab.platypus import SimpleDocTemplate,Spacer,TableStyle,KeepTogether,KeepInFrame
+from .localization import document_language, language, current_language
+from .localized_pdf import Canvas, Paragraph, Table
 from .document_projection import UNITS
 
-VERSION='mf-preliminary-a4-v8-cut-area'
+VERSION='mf-preliminary-a4-v9-language'
 RENDERER='reportlab-4.4.9-mf-v2'
 FONTS={'DejaVuSans.ttf':'ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280',
  'DejaVuSans-Bold.ttf':'5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895'}
@@ -40,7 +41,17 @@ def validate(data):
     walk(data)
 
 
+def version_for_language(selected):
+    selected = language(selected)
+    return VERSION if selected == 'ru' else f'{VERSION}-{selected}'
+
+
 def render(data, template_version=VERSION):
+    with document_language(data.get('language', current_language.get())):
+        return _render(data, template_version)
+
+
+def _render(data, template_version):
     validate(data)
     cut=data.get('commercial_cut',False)
     root=Path(__file__).parent/'document_assets'
@@ -175,7 +186,7 @@ def render(data, template_version=VERSION):
 
 def bounded_render(data):
     validate(data)
-    proc=subprocess.run([sys.executable,'-m','backend.v2.document_renderer'],input=json.dumps({'view':data,'template':VERSION},ensure_ascii=False).encode(),
+    proc=subprocess.run([sys.executable,'-m','backend.v2.document_renderer'],input=json.dumps({'view':data,'template':version_for_language(data.get('language'))},ensure_ascii=False).encode(),
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30,check=False)
     if proc.returncode or not proc.stdout.startswith(b'%PDF-') or len(proc.stdout)>10_000_000: raise ValueError('Document render failed')
     return proc.stdout

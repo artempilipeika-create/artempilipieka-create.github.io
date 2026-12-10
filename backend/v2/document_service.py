@@ -8,6 +8,7 @@ from fastapi import Response
 from urllib.parse import quote
 from . import document_renderer as renderer,document_projection as projection
 from .db import transaction
+from .localization import language, text
 from .domain_api import require
 from .security import error,identity
 from .rbac import allowed
@@ -49,18 +50,21 @@ def generate(settings,request,calculation_id):
         from .cabinet_service import visible
         if 'client' in user['roles'] and not visible(conn,c['order_id'],direct=True): error(404,'ORDER_NOT_FOUND')
         conn.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,5))',(str(calculation_id),))
-        previous=conn.execute('SELECT * FROM mf_documents WHERE calculation_id=%s AND template_version=%s',(calculation_id,renderer.VERSION)).fetchone()
+        selected = language(user.get('language'))
+        template_version = renderer.version_for_language(selected)
+        previous=conn.execute('SELECT * FROM mf_documents WHERE calculation_id=%s AND template_version=%s',(calculation_id,template_version)).fetchone()
         if previous:
             read_verified(conn,VolumeStore(settings.storage_root),previous['file_id'])
             return dto(previous)
         template_hash=renderer.ASSET_HASH
         conn.execute('INSERT INTO mf_document_templates(template_version,renderer_version,asset_sha256) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING',
-                     (renderer.VERSION,renderer.RENDERER,template_hash))
-        template=conn.execute('SELECT * FROM mf_document_templates WHERE template_version=%s',(renderer.VERSION,)).fetchone()
+                     (template_version,renderer.RENDERER,template_hash))
+        template=conn.execute('SELECT * FROM mf_document_templates WHERE template_version=%s',(template_version,)).fetchone()
         if template['asset_sha256']!=template_hash or template['renderer_version']!=renderer.RENDERER: error(409,'DOCUMENT_TEMPLATE_VERSION_REQUIRED')
         view=presentation(conn,c)
         zone=ZoneInfo('Europe/Minsk') if view.get('commercial_cut') else timezone.utc
         view['date']=datetime.now(zone).date().isoformat()
+        view['language']=selected
         try: data=renderer.bounded_render(view)
         except (ValueError,TimeoutError,subprocess.TimeoutExpired): error(422,'DOCUMENT_RENDER_LIMIT')
         number=conn.execute('SELECT count(*) n FROM mf_documents WHERE calculation_id=%s',(calculation_id,)).fetchone()['n']+1
@@ -70,7 +74,7 @@ def generate(settings,request,calculation_id):
             order_id=c['order_id'],revision_id=c['revision_id'])
         row=conn.execute('''INSERT INTO mf_documents(file_id,calculation_id,order_id,revision_id,template_version,document_version,
             presentation_snapshot,presentation_sha256,created_by) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *''',
-          (fid,calculation_id,c['order_id'],c['revision_id'],renderer.VERSION,number,Jsonb(view),hash_value(view),user['user_id'])).fetchone()
+          (fid,calculation_id,c['order_id'],c['revision_id'],template_version,number,Jsonb(view),hash_value(view),user['user_id'])).fetchone()
         record_event(conn,settings,actor=user['user_id'],action='document.generated',object_type='document',object_id=fid,version=number,reason='Immutable preliminary document from calculation snapshot')
         if number>1: record_event(conn,settings,actor=user['user_id'],action='document.version.created',object_type='document',object_id=fid,version=number,reason='New template version; prior artifact retained')
         return dto(row)
@@ -93,7 +97,9 @@ def download(conn,settings,user,file_id,head=False,inline=False):
     except (ValueError,OSError): error(409,'DOCUMENT_INTEGRITY_FAILED')
     if user['roles']!={'client'}:
         record_event(conn,settings,actor=user['user_id'],action='document.staff.downloaded',object_type='document',object_id=file_id,reason='Authorized sensitive document access')
-    filename='Martin_Forest_Предварительный_расчёт_'+safe_number(row['presentation_snapshot']['order_number'])+'.pdf'
+    selected = language(row['presentation_snapshot'].get('language'))
+    label = text('Предварительный расчёт', selected).replace(' ', '_')
+    filename='Martin_Forest_'+label+'_'+safe_number(row['presentation_snapshot']['order_number'])+'.pdf'
     return Response(b'' if head else data,media_type='application/pdf',headers={'Content-Length':str(len(data)),
       'Content-Disposition':('inline' if inline else 'attachment')+"; filename=Martin_Forest_Preliminary.pdf; filename*=UTF-8''"+quote(filename),
-      'X-Content-SHA256':f['sha256'],'Accept-Ranges':'none'})
+      'X-Content-SHA256':f['sha256'],'Accept-Ranges':'none','Content-Language':selected})

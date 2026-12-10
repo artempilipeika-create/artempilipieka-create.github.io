@@ -101,6 +101,7 @@ jobs:
             fi
           elif [ "$MF_QA_SUITE" = kitchen-catalogue ]; then
             python -m tests.webgl.kitchen_appliances_catalogue_smoke
+            python -m tests.webgl.localization_smoke
           elif [ "$MF_QA_SUITE" = ready-solutions ]; then
             python -m tests.webgl.ready_solutions_smoke
             python -m tests.webgl.inline_layout_cards_smoke

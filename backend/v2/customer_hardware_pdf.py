@@ -9,8 +9,7 @@ from reportlab.lib.colors import HexColor, white
 from reportlab.lib.pagesizes import A3, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import Paragraph
+from .localized_pdf import Canvas, Paragraph
 from .sales_album import fonts
 from .wardrobe_lighting_kit import catalogue
 

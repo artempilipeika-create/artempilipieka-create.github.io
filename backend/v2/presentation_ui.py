@@ -9,6 +9,7 @@ import re
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from .cabinet_ui import CSP
+from .localization_assets import add_localization
 
 ROOT=Path(__file__).parent/'ui_assets'
 PAGES={'/':'index.html','/index.html':'index.html','/about/':'about/index.html',
@@ -74,11 +75,12 @@ def router(public_origin: str = ''):
 
     def page_endpoint(url, path):
         def read(request: Request):
+            page = add_localization((ROOT/path).read_text(encoding='utf-8'), public=True)
             if not is_public_host(request, public_origin):
-                return Response((ROOT/path).read_bytes(), media_type='text/html', headers={'Content-Security-Policy':CSP})
+                return Response(page, media_type='text/html', headers={'Content-Security-Policy':CSP})
             if url == '/index.html':
                 return RedirectResponse('/', status_code=308)
-            page = (ROOT/path).read_text(encoding='utf-8').replace(NOINDEX_META, '', 1)
+            page = page.replace(NOINDEX_META, '', 1)
             title = SEARCH_TITLES.get(url)
             if title:
                 page = re.sub(r'<title>[^<]*</title>', f'<title>{escape(title)}</title>', page, count=1)

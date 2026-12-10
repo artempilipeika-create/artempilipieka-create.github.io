@@ -1,11 +1,13 @@
 """Fixed UI assets and compatible presentation aliases, never a mount of public/ or private storage."""
 from pathlib import Path
 from fastapi import APIRouter,Response
+from .localization_assets import add_localization, install_language_assets
 
 CSP="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
 def router():
     api=APIRouter();root=Path(__file__).parent/'cabinet_assets'
+    install_language_assets(api, root, CSP)
     @api.get('/account.html')
     @api.get('/login')
     @api.get('/login.html')
@@ -18,15 +20,15 @@ def router():
     @api.get('/admin.html')
     @api.get('/account')
     @api.get('/account/')
-    def account(): return Response((root/'index.html').read_bytes(),media_type='text/html',headers={'Content-Security-Policy':CSP})
+    def account(): return Response(add_localization((root/'index.html').read_text(encoding='utf-8')),media_type='text/html',headers={'Content-Security-Policy':CSP})
     @api.get('/constructor.html')
     @api.get('/constructor')
-    def constructor(): return Response((root/'constructor-next.html').read_bytes(),media_type='text/html',headers={'Content-Security-Policy':CSP})
+    def constructor(): return Response(add_localization((root/'constructor-next.html').read_text(encoding='utf-8')),media_type='text/html',headers={'Content-Security-Policy':CSP})
     # Mounted only by the isolated, identity-checked staging v2 application.
     @api.get('/constructor-next')
-    def constructor_next(): return Response((root/'constructor-next.html').read_bytes(),media_type='text/html',headers={'Content-Security-Policy':CSP})
+    def constructor_next(): return Response(add_localization((root/'constructor-next.html').read_text(encoding='utf-8')),media_type='text/html',headers={'Content-Security-Policy':CSP})
     @api.get('/constructor-legacy')
-    def constructor_legacy(): return Response((root/'constructor.html').read_bytes(),media_type='text/html',headers={'Content-Security-Policy':CSP})
+    def constructor_legacy(): return Response(add_localization((root/'constructor.html').read_text(encoding='utf-8')),media_type='text/html',headers={'Content-Security-Policy':CSP})
     planner_files={
         'edging.mjs',
         'ai-kitchen.mjs','ai-kitchen-project.mjs','kitchen-planning.mjs','kitchen-row.mjs','kitchen-workshop.mjs','kitchen-handles.mjs','kitchen-pickers.mjs','kitchen-layouts.mjs','kitchen-machines.mjs','kitchen-openings.mjs','kitchen-vitrine-anchors.json','kitchen-execution.mjs','kitchen-baskets.mjs','kitchen-basket-mesh.mjs','kitchen-baskets.json','kitchen-basket-meshes.json',
@@ -282,7 +284,7 @@ def router():
         return Response(file.read_bytes(),media_type=mime,headers={'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff'})
     @api.get('/3d-view')
     @api.get('/3d-view.html')
-    def three_d_view(): return Response((root/'3d_view.html').read_bytes(),media_type='text/html',headers={'Content-Security-Policy':CSP})
+    def three_d_view(): return Response(add_localization((root/'3d_view.html').read_text(encoding='utf-8')),media_type='text/html',headers={'Content-Security-Policy':CSP})
     @api.get('/account/3d.js')
     def three_d_script(): return Response((root/'3d.js').read_bytes(),media_type='application/javascript',headers={'Content-Security-Policy':CSP})
     @api.get('/account/3d-studio.js')

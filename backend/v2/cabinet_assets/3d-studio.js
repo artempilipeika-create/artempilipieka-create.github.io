@@ -131,7 +131,9 @@
     for(const b of get('module-catalogue').querySelectorAll('.mf3d-module')){
       const tags=new Set((b.dataset.tags||b.dataset.category||'other').split(' '));
       const matches=tags.has('ai')?activeModuleFilter==='ai':activeModuleFilter==='all'||(activeModuleFilter==='kitchen'?tags.has('base')||tags.has('wall')||tags.has('tall'):tags.has(activeModuleFilter));
-      b.hidden=!(matches&&(!q||(b.dataset.search||'').includes(q)));if(!b.hidden)count++;
+      const search=b.dataset.search||'';
+      b.hidden=!(matches&&(!q||(globalThis.MF_I18N?.matches(search,q)??search.includes(q))));
+      if(!b.hidden)count++;
     }
     const sort=get('studio-sort').value;
     for(const group of get('module-catalogue').querySelectorAll('.mf3d-module-group')){

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, Response
 from psycopg.errors import UniqueViolation
 from . import admin_mfa
 from .db import transaction
+from .localization import Language, DEFAULT_LANGUAGE, language, set_language_cookie
 from .events import record_event
 from .security import (COOKIE, CLIENT_PERMISSIONS, admit_client_session, digest, error, grant, identity, network_bucket,
                        new_session, password_hash, password_valid, rate_limit, refresh_client_session, throttle_auth)
@@ -24,6 +25,14 @@ class Credentials(StrictModel):
         if not re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+',value) or any(ord(c)<32 for c in value):
             raise ValueError('Invalid email')
         return value
+
+class LanguagePreference(StrictModel):
+    language: Language
+
+
+class Registration(Credentials):
+    language: Language = DEFAULT_LANGUAGE
+
 
 class LoginCredentials(Credentials):
     # Existing v9 hashes may have passwords shorter than the new registration policy.
@@ -51,6 +60,7 @@ class EmailRequest(StrictModel):
 def user_dto(user):
     return {'user_id':str(user['user_id']), 'email':user['email'],'roles':sorted(user['roles']),
             'account_status':user['account_status'],'email_verified':bool(user['email_verified_at']),
+            'language':language(user.get('language')),
             # Exact capabilities filled from current grants by /me; no secrets or session hash.
             'verification_required':not bool(user['email_verified_at'])}
 
@@ -59,14 +69,14 @@ def router(settings, policy):
     api = APIRouter(prefix='/api/v2/auth')
 
     @api.post('/register',status_code=201)
-    def register(body: Credentials, request: Request):
+    def register(body: Registration, request: Request, response: Response):
         throttle_auth(settings,policy,request)
         user_id = uuid4()
         encoded = password_hash(body.password)
         try:
             with transaction(settings) as conn:
-                user = conn.execute('''INSERT INTO mf_users(user_id,email,password_hash) VALUES (%s,%s,%s)
-                    RETURNING *''',(user_id,body.email,encoded)).fetchone()
+                user = conn.execute('''INSERT INTO mf_users(user_id,email,password_hash,language) VALUES (%s,%s,%s,%s)
+                    RETURNING *''',(user_id,body.email,encoded,body.language)).fetchone()
                 conn.execute("INSERT INTO mf_user_roles VALUES (%s,'client')",(user_id,))
                 for permission in CLIENT_PERMISSIONS:
                     grant(conn,user_id=user_id,permission=permission,scope='own',actor=user_id)
@@ -81,6 +91,7 @@ def router(settings, policy):
             error(503,'EMAIL_DELIVERY_FAILED')
         result['registration_pending'] = True
         result['provider'] = provider_name()
+        set_language_cookie(response, body.language)
         return result
 
     @api.post('/login')
@@ -120,7 +131,19 @@ def router(settings, policy):
                 conn.execute('UPDATE mf_sessions SET revoked_at=statement_timestamp() WHERE token_hash=%s AND revoked_at IS NULL',(old_hash,))
             new_session(conn,policy,user['user_id'],response,admin_mfa_verified=bool(factor),
                         setup_only='admin' in roles and policy.admin_mfa_required and not factor)
+            set_language_cookie(response, language(user.get('language')))
             return user_dto({**user,'roles':roles})
+
+    @api.patch('/language')
+    def save_language(body: LanguagePreference, request: Request, response: Response):
+        with transaction(settings) as conn:
+            user = identity(conn, request)
+            if user['account_status'] != 'active':
+                error(403, 'ACCOUNT_BLOCKED')
+            conn.execute('UPDATE mf_users SET language=%s, updated_at=now() WHERE user_id=%s',
+                         (body.language, user['user_id']))
+        set_language_cookie(response, body.language)
+        return body.model_dump()
 
     @api.get('/me')
     def me(request: Request):

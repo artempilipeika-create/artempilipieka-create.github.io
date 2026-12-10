@@ -4,6 +4,7 @@ from pydantic import Field,ValidationError
 from psycopg.types.json import Jsonb
 from .auth_api import StrictModel
 from .db import transaction
+from .localization import document_language
 from .security import identity,error
 from .events import record_event
 from .calculation_service import get
@@ -84,16 +85,17 @@ def router(settings,policy):
                     WHERE order_id=%s AND revision_id=%s''',(order_id,order['active_revision_id'])).fetchone()
                 labels,stocks=production_drawing_pack.drawing_materials(c,project['scene'],release['catalogue_release_id'])
         legacy_module_order = not project['scene'].get(ASSEMBLY_POSITION_ORDER)
-        if package:
-            return production_drawing_pack.response(project['project_name'],project['scene'],labels,stocks,
-                version=project['project_version'],order=order['display_number'],
-                native_report=drilling['report'] if drilling else None,legacy_module_order=legacy_module_order)
-        labels={k:' · '.join(str(v) for v in (m.get('article'),m.get('name')) if v)
-                for k,m in (project['scene'].get('materialIdentities') or {}).items()}
-        return response(project['project_name'],project['scene'],labels,version=project['project_version'],
-                        machining=request.url.path.endswith('/machining.pdf'),
-                        order=order['display_number'],native_report=drilling['report'] if drilling else None,
-                        legacy_module_order=legacy_module_order)
+        with document_language(u.get('language')):
+            if package:
+                return production_drawing_pack.response(project['project_name'],project['scene'],labels,stocks,
+                    version=project['project_version'],order=order['display_number'],
+                    native_report=drilling['report'] if drilling else None,legacy_module_order=legacy_module_order)
+            labels={k:' · '.join(str(v) for v in (m.get('article'),m.get('name')) if v)
+                    for k,m in (project['scene'].get('materialIdentities') or {}).items()}
+            return response(project['project_name'],project['scene'],labels,version=project['project_version'],
+                            machining=request.url.path.endswith('/machining.pdf'),
+                            order=order['display_number'],native_report=drilling['report'] if drilling else None,
+                            legacy_module_order=legacy_module_order)
 
     @api.post('/assembly-native/{order_id}',status_code=204)
     async def receive_drilling(order_id:UUID,request:Request):
@@ -138,7 +140,10 @@ def router(settings,policy):
                 cs.require(c,u,'orders.read',order_id=order_id)
             row=c.execute("SELECT content->'module_hardware' AS report FROM mf_order_revisions WHERE order_id=%s AND revision_id=%s",(order_id,revision_id)).fetchone()
             if not row or not row['report']: error(404,'Комплектация для этой редакции отсутствует.')
-        return Response(render(row['report']),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename=Martin_Forest_Komplektaciya.pdf','Cache-Control':'no-store'})
+        with document_language(u.get('language')):
+            data = render(row['report'])
+        return Response(data, media_type='application/pdf',
+                        headers={'Content-Disposition':'attachment; filename=Martin_Forest_Komplektaciya.pdf','Cache-Control':'no-store'})
 
     @api.get('/account/orders/{order_id}/timeline')
     def timeline(order_id:str,request:Request):

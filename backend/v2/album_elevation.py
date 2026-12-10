@@ -1,7 +1,7 @@
 """Vector front elevations; item placement is always taken from the saved scene."""
 from math import isfinite
 from reportlab.lib.colors import HexColor, white
-from reportlab.pdfbase.pdfmetrics import stringWidth
+from .localized_pdf import stringWidth
 from .album_layout import number, dimension_lanes
 from .upper_mounting import local, worktop_top
 

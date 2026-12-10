@@ -12,9 +12,8 @@ from pypdf.errors import PdfReadError
 from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A3, landscape
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.pdfgen.canvas import Canvas
 
+from .localized_pdf import Canvas, stringWidth
 from .album_wardrobe import profile
 from .sales_album import fonts
 from .wardrobe_estimate import GROUPS, customer_totals

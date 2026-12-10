@@ -150,7 +150,7 @@ function draw2d(w,h){
     const odd=it.rotation===90||it.rotation===270,ww=(odd?it.depth:it.width)*scale,dd=(odd?it.width:it.depth)*scale,x=ox+(it.x||0)*scale,y=oz+(it.z||0)*scale;
     ctx.fillStyle='#9caf9f';ctx.fillRect(x-ww/2,y-dd/2,ww,dd);
     ctx.strokeStyle='#153d2d';ctx.strokeRect(x-ww/2,y-dd/2,ww,dd);
-    ctx.fillStyle='#153d2d';ctx.font='11px Arial';ctx.textAlign='center';ctx.fillText(it.name||'Модуль',x,y+4);
+    ctx.fillStyle='#153d2d';ctx.font='11px Arial';ctx.textAlign='center';ctx.fillText(globalThis.MF_I18N?.text(it.name||'Модуль')??(it.name||'Модуль'),x,y+4);
   }
 }
 function draw3d(w,h){

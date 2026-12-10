@@ -20,6 +20,7 @@ from .storage import VolumeStore
 from .client_workbook import read_workbook
 from . import catalogue,import_service
 from .catalogue_model import matches,safe_item,fingerprint
+from .localization import language, text as localized_text
 from .bazis_catalogue import PROFILE as BAZIS_PROFILE, Snapshot as BazisSnapshot
 from .excel_import import parse,validate_template
 from .auto import apply_auto,compatible
@@ -158,6 +159,12 @@ def scoped_import(conn,user,batch,write=False):
     return source
 
 
+def _display_item(item, selected):
+    if selected == 'ru':
+        return item
+    return {**item, 'display_name': localized_text(item.get('name'), selected)}
+
+
 def router(settings,policy):
     api=APIRouter(prefix='/api/v2')
 
@@ -223,8 +230,10 @@ def router(settings,policy):
                 if family=='sheet':
                     return item['family'] not in {'countertop','wall_panel'}
                 return family is None or item['family']==family
-            found=[safe_item(i,version) for i in catalogue.items(conn,version,'material') if in_family(i) and matches(i,q)]
-            if (worktops or family=='countertop') and matches(WORKTOP,q) and not any(
+            selected = language(user.get('language'))
+            found=[safe_item(i,version) for i in catalogue.items(conn,version,'material')
+                   if in_family(i) and matches(i,q,selected)]
+            if (worktops or family=='countertop') and matches(WORKTOP,q,selected) and not any(
                 i.get('decor')==WORKTOP['article'] and i.get('thickness')=='38' for i in found
             ):
                 found.insert(0,catalogue_worktop())
@@ -233,7 +242,8 @@ def router(settings,policy):
                                          i.get('decor') or i.get('article') or i['name'],float(i['thickness'])))
             if thickness is not None:
                 found=[i for i in found if i.get('thickness') is not None and float(i['thickness'])==thickness]
-            return {'kind':'candidates','catalogue_release':version,'items':found[offset:offset+limit],
+            return {'kind':'candidates','catalogue_release':version,
+                    'items':[_display_item(i,selected) for i in found[offset:offset+limit]],
                     'total':len(found),'next_offset':offset+limit if len(found)>offset+limit else None}
 
     @api.get('/catalogue/edges')
@@ -241,11 +251,13 @@ def router(settings,policy):
         with transaction(settings) as conn:
             user=identity(conn,request);require(conn,user,'catalogue.read')
             version=release_or_active(conn,release)
-            found=[safe_item(i,version) for i in catalogue.items(conn,version,'edge') if matches(i,q)]
+            selected = language(user.get('language'))
+            found=[safe_item(i,version) for i in catalogue.items(conn,version,'edge') if matches(i,q,selected)]
             if any(i.get('group') for i in found):
                 found.sort(key=lambda i:(i.get('group') or [],i.get('article') or i['name'],
                                          float(i['width']),float(i['thickness'])))
-            return {'kind':'candidates','items':found[offset:offset+limit],'total':len(found),'catalogue_release':version}
+            return {'kind':'candidates','items':[_display_item(i,selected) for i in found[offset:offset+limit]],
+                    'total':len(found),'catalogue_release':version}
 
     @api.get('/catalogue/visual-coverage')
     def visual_coverage(request:Request,release:UUID|None=None):
@@ -262,14 +274,15 @@ def router(settings,policy):
             user=identity(conn,request)
             if not manager_grant(conn,user,'catalogue.read'):
                 require(conn,user,'catalogue.read')
+            selected = language(user.get('language'))
             if release is None and str(variant_id)==WORKTOP_ID:
-                return catalogue_worktop()
+                return _display_item(catalogue_worktop(),selected)
             version=release_or_active(conn,release)
             if release is None:
                 row=catalogue.material_snapshots(conn,version,[variant_id],include_archived=True).get(str(variant_id))
                 if row:
-                    return safe_item(*row)
-            return catalogue.get_item(conn,version,variant_id,'material')
+                    return _display_item(safe_item(*row),selected)
+            return _display_item(catalogue.get_item(conn,version,variant_id,'material'),selected)
 
     @api.get('/catalogue/releases')
     def releases(request:Request):

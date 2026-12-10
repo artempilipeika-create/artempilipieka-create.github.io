@@ -1,5 +1,7 @@
 """Editable cut list in the workshop's single-sheet Excel layout."""
 from decimal import Decimal
+
+from .localization import text as localized_text
 from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -149,7 +151,7 @@ def _cell(row, ref, value, style):
         ET.SubElement(cell,'v').text=str(value) if isinstance(value,int) else format(value,'f')
     else:
         cell.set('t','inlineStr')
-        safe=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]','',value)
+        safe=re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]','',localized_text(value))
         ET.SubElement(ET.SubElement(cell,'is'),'t',{'xml:space':'preserve'}).text=safe
 
 
@@ -242,10 +244,11 @@ def _workbook(sheet, last_column, end):
                        'theme/theme1.xml': 'application/vnd.openxmlformats-officedocument.theme+xml'}.items():
         ET.SubElement(types, 'Override', PartName='/xl/'+path, ContentType=mime)
     book = ET.Element('workbook', {'xmlns': MAIN, 'xmlns:r': DOC_REL})
-    ET.SubElement(ET.SubElement(book, 'sheets'), 'sheet', {'name': SHEET, 'sheetId': '1', 'r:id': 'rId1'})
+    sheet_name = localized_text(SHEET)
+    ET.SubElement(ET.SubElement(book, 'sheets'), 'sheet', {'name': sheet_name, 'sheetId': '1', 'r:id': 'rId1'})
     area = ET.SubElement(ET.SubElement(book, 'definedNames'), 'definedName',
                          {'name': '_xlnm.Print_Area', 'localSheetId': '0'})
-    area.text = f"'{SHEET}'!$A$1:${last_column}${end}"
+    area.text = f"'{sheet_name}'!$A$1:${last_column}${end}"
     ET.SubElement(book, 'calcPr', calcMode='autoNoTable', iterate='1', iterateCount='100', iterateDelta='0.001')
     out = BytesIO()
     with ZipFile(out, 'w', ZIP_DEFLATED) as bundle:

@@ -236,3 +236,8 @@
 .mf-furniture-examples figcaption{padding:16px 21px 20px}
 .mf-furniture-examples h3{margin:0 0 6px;font-size:clamp(21px,2.5vw,28px)}
 .mf-furniture-examples figcaption p{margin:0;color:var(--mf-muted,#53605b)}
+
+.mf-language-picker[hidden]{display:none}
+.mf-language-picker select{font:inherit;font-size:.81rem;padding:.4rem .3rem;max-width:7rem;border:1px solid currentColor;border-radius:.2rem;background:#fffaf0;color:#153d2d}
+.mf-menu-panel .mf-language-picker{display:block;padding:.35rem 0}
+.mf-menu-panel .mf-language-picker[hidden]{display:none}
