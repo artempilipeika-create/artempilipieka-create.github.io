@@ -3,9 +3,11 @@ import {cuttingSize} from './blanks-model.mjs';
 
 // Closed overlay fronts, measured from the lower left corner of the carcass.
 // Dimensions include finished edging on all four edges. Feet are below this datum.
-export function overlayFronts({width,height},count){
+export function overlayFronts({width,height,kitchenModel},count){
   if(![1,2].includes(count))throw Error('Выберите одну или две створки.');
-  if(![width,height].every(n=>Number.isInteger(n)&&n>=200))throw Error('Проверьте габариты корпуса.');
+  const minimumHeight=kitchenModel==='wall-loft'?150:200;
+  if(!Number.isInteger(width)||width<200||!Number.isInteger(height)||height<minimumHeight)
+    throw Error('Проверьте габариты корпуса.');
   const edgeGap=1.5,meetingGap=3;
   const leafWidth=(width-2*edgeGap-(count-1)*meetingGap)/count;
   const leafHeight=height-2*edgeGap;

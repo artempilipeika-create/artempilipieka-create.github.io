@@ -167,6 +167,17 @@ test('a separate loft raises its lower edge and keeps its top hinge and side bra
  factory.release(group);factory.dispose();
 });
 
+test('a short loft keeps the selected dimensions and uses only a lift that fits',()=>{
+ for(const [height,articles] of [[225,['112602','112602','115817','115817']],[150,['112602','112602']]]){
+  const a=project(3000,2700,settings),host=add(a,'wall-swing'),loft=addLoft(a,host,{height});
+  const front=a.items.find(it=>it.item_id===loft+':door-left');
+  assert.equal(front.height,height-3);
+  const {parts,issue}=planLoftHardware(front,a.items);
+  assert.deepEqual(parts.map(row=>row.article),articles);
+  assert.equal(Boolean(issue),height===150);
+ }
+});
+
 test('project base heights refit saved and new cabinets while retaining the finished worktop datum',async()=>{
  const a=project(3000,2700);
  const first=add(a,'base-swing'),upper=add(a,'wall-swing');
