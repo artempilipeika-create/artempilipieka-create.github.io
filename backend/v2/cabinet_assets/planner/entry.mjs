@@ -25,18 +25,18 @@ import {WorktopFixtureUI} from './worktop-fixture-ui.mjs';
 import {MaterialAppearanceUI} from './material-appearance-ui.mjs';
 import {WallFinishUI} from './wall-finish-ui.mjs?v=20261025-lively-cards';
 import {PresentationUI} from './presentation-ui.mjs?v=20261209-compact-tools';
-import {ExecutionUI} from './execution-ui.mjs';
+import {ExecutionUI} from './execution-ui.mjs?v=20261210-horizontal-lift';
 import {changeModuleView} from './module-view.mjs';
 import {FinishCatalogue} from './finish-catalogue.mjs';
 import {AccessoryUI} from './accessory-ui.mjs?v=20261025-lively-cards';
 import {MobilityUI} from './mobility-ui.mjs';
 import {applyChanges} from './mobility.mjs';
 import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';
-import {ProjectSafety} from './project-safety.mjs?v=20261209-compact-tools';
+import {ProjectSafety} from './project-safety.mjs?v=20261210-horizontal-lift';
 import {SceneDimensions} from './dimensions.mjs';
-import {BlanksUI} from './blanks-ui.mjs?v=20261209-kitchen-sizing';
+import {BlanksUI} from './blanks-ui.mjs?v=20261210-horizontal-lift';
 import {CabinetControls} from './cabinet-controls.mjs';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261210-manual-loft';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261210-horizontal-lift';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs?v=20261209-kitchen-sizing';
 import {AssistantUI} from './assistant-ui.mjs?v=20261209-edging';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs?v=20261209-compact-tools';
@@ -459,7 +459,7 @@ class PlannerApplication {
   async replaceRenderer(softwareOnly){
     // Keep the current scene and its controls available until both implementations load.
     const [native,softwareModule]=await Promise.allSettled([
-      import('./scene.mjs?v=20261209-kitchen-sizing'),import('./canvas-renderer.mjs?v=steady-camera-2')
+      import('./scene.mjs?v=20261210-horizontal-lift'),import('./canvas-renderer.mjs?v=steady-camera-2')
     ]);
     const previous=this.scene,view=previous?.captureView?.(),oldMode=previous?.mode;
     const settings=previous&&{layer:previous.layer,clientView:previous.clientView,selectionScope:previous.selectionScope,

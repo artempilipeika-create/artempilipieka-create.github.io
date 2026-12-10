@@ -42,7 +42,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261209-kitchen-parameters';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261210-manual-loft';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261210-horizontal-lift';
 import {edgingControls} from './edging.mjs';
 
 export class AIKitchenUI{

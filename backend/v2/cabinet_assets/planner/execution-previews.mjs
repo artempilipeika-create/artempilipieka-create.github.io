@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {MeshFactory} from './module-mesh.mjs';
+import {MeshFactory} from './module-mesh.mjs?v=20261210-horizontal-lift';
 import {PRODUCTION_MODELS,heights,productionParts} from './furniture-core.mjs';
 import {materialVisual} from './material-visuals.mjs';
 

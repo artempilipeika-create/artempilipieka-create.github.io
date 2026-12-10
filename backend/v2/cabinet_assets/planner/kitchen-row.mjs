@@ -10,7 +10,7 @@ import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261209-kitc
 import {applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261210-manual-loft';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenGroup,kitchenSettings,placementError} from './furniture-core.mjs';
-import {kitchenOpeningReport} from './project-checks.mjs';
+import {kitchenOpeningReport} from './project-checks.mjs?v=20261210-horizontal-lift';
 import {rowWalls} from './wardrobe-row.mjs';
 import {addRowTrim,isKitchenPenal} from './kitchen-trims.mjs';
 import {kitchenRowCandidates} from './kitchen-row-adjustment.mjs';

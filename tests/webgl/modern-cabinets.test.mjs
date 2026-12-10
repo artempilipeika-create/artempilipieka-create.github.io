@@ -74,6 +74,7 @@ test('Actual export retains all source pins, legacy target heights and the fixed
  const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/3d.js',import.meta.url),'utf8');
  vm.runInContext(source.slice(source.indexOf('function exportSafeName('),source.indexOf('async function toOrder(')),c);c.exportBazisProject();
  const payload=JSON.parse(await blob.text());assert.equal(payload.project_note,'');assert.equal(payload.items[0].production_note,'Розетка справа\nНе закрывать доступ');assert.ok(payload.items.slice(1).every(it=>!('production_note' in it)));assert.ok(payload.technical_notes.some(t=>t.includes('НОВЫЕ КОРПУСА')));assert.equal(payload.minimum_importer,'9.9.66');assert.equal(payload.items.length,43);
+ assert.ok(payload.technical_notes.some(t=>/ВШГД.+9\.9\.66.+локальной библиотеки/.test(t)));
  payload.items.forEach((out,i)=>{
   const v=M.variants[i];
   assert.equal(out.source_sha256,v.source_sha256);assert.equal(out.source_file,v.source_file);assert.equal(out.target.height,v.default_height);assert.equal(out.source_default.height,v.native_frame.size[1]);assert.equal(out.construction.modern_cabinet.family,v.family);

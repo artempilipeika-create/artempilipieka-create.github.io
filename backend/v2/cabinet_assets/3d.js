@@ -1554,7 +1554,15 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   }
   for(const item of blankItems){item.production_note=String(item.production_note||'').trim();if(!item.production_note)delete item.production_note;item.index=payload.items.length+1;payload.items.push(item);}
   if(blankItems.length){payload.minimum_importer='9.9.9';payload.format='martin-forest-bazis-native-v3';}
-  if(payload.items.some(it=>it.construction?.modern_cabinet)){payload.minimum_importer='9.9.13';payload.format='martin-forest-bazis-native-v3';payload.technical_notes.push('НОВЫЕ КОРПУСА: импортёр 9.9.13; исходники из пакета новых модулей. '+payload.items.filter(it=>it.construction?.modern_cabinet).map(it=>it.name+': '+it.construction.native_adjustment.note).join('\n'));}
+  const modernModules=payload.items.filter(it=>it.construction?.modern_cabinet);
+  if(modernModules.length){
+    payload.minimum_importer='9.9.13';payload.format='martin-forest-bazis-native-v3';
+    const horizontal=modernModules.filter(it=>it.construction.modern_cabinet.family==='horizontal_lift');
+    const other=modernModules.filter(it=>it.construction.modern_cabinet.family!=='horizontal_lift');
+    const notes=rows=>rows.map(it=>it.name+': '+it.construction.native_adjustment.note).join('\n');
+    if(other.length)payload.technical_notes.push('НОВЫЕ КОРПУСА: импортёр 9.9.13; исходники из пакета новых модулей. '+notes(other));
+    if(horizontal.length)payload.technical_notes.push('ПОДЪЁМНЫЕ ФАСАДЫ ВШГД: импортёр 9.9.66; исходники из локальной библиотеки БАЗИС. '+notes(horizontal));
+  }
   if(!payload.items.some(it=>it.construction?.modern_cabinet)&&payload.items.some(it=>it.construction?.wall_special)){payload.minimum_importer='9.9.12';payload.format='martin-forest-bazis-native-v3';payload.technical_notes.push('ВЕРХНИЕ ВИТРИНЫ / УГЛОВЫЕ: используйте импортёр 9.9.12. '+payload.items.filter(it=>it.construction?.wall_special).map(it=>it.name+': '+it.construction.native_adjustment.note).join('\n'));}
   payload.wall_finishes=globalThis.MF_WALL_FINISHES?.schedule(state)||{panels:[],lights:[]};
   const finishNote=globalThis.MF_WALL_FINISHES?.text(state);if(finishNote)payload.technical_notes.push(finishNote);

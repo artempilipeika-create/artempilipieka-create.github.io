@@ -1,4 +1,4 @@
-import {previewVariant} from './execution-options.mjs';
+import {previewVariant} from './execution-options.mjs?v=20261210-horizontal-lift';
 import {projectBackMount} from './panel-machining.mjs';
 import {sourceHasBack,alignKitchenChange} from './furniture-core.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';

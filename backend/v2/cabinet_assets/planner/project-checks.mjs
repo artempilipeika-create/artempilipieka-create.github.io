@@ -1,4 +1,4 @@
-import {integralFront,pullBoxes} from './kitchen-openings.mjs';
+import {integralFront,pullBoxes} from './kitchen-openings.mjs?v=20261210-horizontal-lift';
 import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,placementError,dimensionError,kitchenRuns,kitchenSettings,tallShelfAdjustment} from './furniture-core.mjs';
 import {finishError,resolvedPanels,resolvedFinishError} from './wall-finishes.mjs';
 import {modulePriceBreakdown,kitchenPriceBreakdown} from './pricing.mjs';
