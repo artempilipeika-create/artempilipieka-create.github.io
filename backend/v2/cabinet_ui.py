@@ -44,6 +44,7 @@ def router():
         'room-assets/socket-tripo.json','room-assets/socket-tripo.bin','room-assets/socket-tripo-color.webp','room-assets/socket-tripo-rm.webp','room-assets/socket-tripo-normal.webp','room-assets/socket-tripo-preview.webp',
         'accessory-variants.js','accessory-variants.json','accessories.js','accessory-ui.mjs','accessories.css',
         'module-card-images/modern-upper1.webp','module-card-images/modern-upper2.webp','module-card-images/modern-gaslift.webp','module-card-images/modern-fridge.webp',
+        'module-card-images/modern-horizontal_lift.webp',
         'modern-cabinet-variants.js','modern-cabinet-variants.json','modern-cabinets.js',
         'upper-variants.js','upper-variants.json','upper-model.js','upper-ui.js','upper.css',
         'gola-variants.js','gola-variants.json','gola-model.js','gola-ui.js','gola.css','drawer-variants.js','drawer-variants.json','drawer-model.js','drawer-ui.js','drawer.css','bazis-drawers-import.js',

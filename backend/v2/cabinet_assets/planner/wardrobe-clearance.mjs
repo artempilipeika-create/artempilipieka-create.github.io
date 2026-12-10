@@ -19,7 +19,7 @@ export function slidingKey(item){
 export const leafKey=it=>it?.assistant_carcass?it.item_id.slice(it.assistant_carcass.group_id.length+1):'';
 
 const mezzSide=it=>/^mezz-door-(left|right)$/.exec(leafKey(it))?.[1];
-const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSide(leafKey(it))||
+export const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSide(leafKey(it))||
  mezzSide(it)&&it.assistant_carcass.spec.surround?.upper?.opening==='lift';
 export const viewingDoor=it=>doorSide(leafKey(it))||mezzSide(it);
 export const viewingDoorLabel=it=>mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);

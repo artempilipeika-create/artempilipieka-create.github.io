@@ -1,6 +1,12 @@
 import {PRODUCTION_MODELS,dimensionError,cornerVariant,tallVariant,doorVariant} from './furniture-core.mjs';
 
 const labels={
+ lift_layout:{
+  niche:['С открытой нишей','Один фасад вверх · газлифты AKS 115816'],
+  full:['Один фасад','На всю высоту · газлифты AKS 115816'],
+  stacked:['Два фасада','Один над другим · газлифты AKS 115816'],
+  kronos:['KRONOS Push','Два подъёмника H · артикул 113191']
+ },
  back:{groove:['В пазу','ХДФ 3 мм · навесы 806'],overlay:['Накладная','ХДФ 3 мм · прежний корпус']},
  dryer:{mount:['MOUNT','Белая · AKS 113272'],inox:['INOX','Нержавеющая сталь · AKS 38402']},
  fridge_layout:{single:['Одна дверь','Без промежуточных полок'],820:['База 820','Разделение фасадов 820 мм'],900:['База 900','Разделение фасадов 900 мм']},
@@ -30,7 +36,7 @@ export function optionDescriptor(family,key,value){
  if(key==='execution'&&value==='gola')title=['drawer','dryer'].includes(family)?'Gola II':'Gola L';
  const open=key==='purpose'||key==='filling'||['brand','dryer_brand','system'].includes(key)||(key==='layout'&&value==='inner');
  const hinge=['left','right','double'].includes(value)&&((key==='side'&&family!=='corner')||key==='opening');
- const view=open?'inside':hinge?'hinge':'closed';
+ const view=open?'inside':hinge||key==='lift_layout'?'hinge':'closed';
  const focus=['execution','handles'].includes(key)?'grip':key==='system'?'drawer':key==='brand'?'basket':key==='dryer_brand'?'dryer':null;
  const photo=key==='light_system'&&value!=='none'?({'aq-4x8':'aq-profile','lira-17.5x6.5':'lira-profile'}[value]):null;
  const action=(key==='opening'&&value==='push')||(key==='execution'&&value==='push')?'Нажать':key==='opening'&&value==='soft'?'Потянуть':key==='execution'&&value==='handleless'&&family!=='wall-special'?'Подхват снизу':'';

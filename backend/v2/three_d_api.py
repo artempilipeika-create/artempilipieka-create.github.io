@@ -607,7 +607,9 @@ class FurnitureItem(StrictModel):
         if self.bazis_id in MODERN_BY_ID:
             error=modern_error(self.model_dump())
             if error:raise ValueError(error)
-            v=modern_variant(self.model_dump());self.bazis_file=self.bazis_file or v['source_file'];self.bazis_resize=True
+            v=modern_variant(self.model_dump())
+            self.bazis_file=self.bazis_file or v['source_file']
+            self.bazis_resize=v['family']!='horizontal_lift'
             self.layout='doors';self.drawers=0;self.shelves=[];self.handles='handles' if v['execution']=='handles' else 'handleless'
         if self.bazis_id in WALL_SPECIAL_BY_ID:
             error=wall_special_error(self.model_dump())

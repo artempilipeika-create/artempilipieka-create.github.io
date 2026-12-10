@@ -10,7 +10,7 @@ import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.m
 import {hardwareArtwork} from '../../backend/v2/cabinet_assets/planner/hardware-photos.mjs';
 import {checkProject} from '../../backend/v2/cabinet_assets/planner/project-checks.mjs';
 const M=globalThis.MF_MODERN_CABINETS;
-const template=v=>({id:v.id,source_file:v.source_file,source_sha256:v.source_sha256,label:v.label,resize:true,production:PRODUCTION_MODELS[v.id],module_type:v.family==='fridge'?'tall_cabinet':'wall_cabinet',defaults:{w:600,h:v.default_height,d:v.native_frame.size[2]-v.rear_inset_mm,base:v.family==='fridge'?'plinth':'wall',layout:'doors',drawers:0}});
+const template=v=>({id:v.id,source_file:v.source_file,source_sha256:v.source_sha256,label:v.label,resize:PRODUCTION_MODELS[v.id].resize,production:PRODUCTION_MODELS[v.id],module_type:v.family==='fridge'?'tall_cabinet':'wall_cabinet',defaults:{w:600,h:v.default_height,d:v.native_frame.size[2]-v.rear_inset_mm,base:v.family==='fridge'?'plinth':'wall',layout:'doors',drawers:0}});
 const catalogue=M.variants.map(template),adapter=new StateAdapter({catalogue:{bazisModules:catalogue},state:()=>({items:[],room:{width:6000,height:3000,depth:6000}}),selected:()=>null,material:()=>null});
 const item=v=>adapter.createDraft({bazis:v.id});
 test('client preflight leaves unresolved native HDF for review and order never substitutes carcass LDSP',async()=>{
@@ -31,8 +31,14 @@ test('client preflight leaves unresolved native HDF for review and order never s
  assert.ok(rows.some(r=>r.variant_id==='body'));assert.ok(rows.some(r=>r.variant_id==='front'));
 });
 test('Reviewed package excludes exact duplicate and incorrect dryer; actual bytes keep exact SHA',()=>{
- assert.equal(M.variants.length,39);assert.equal(new Set(M.variants.map(v=>v.source_sha256)).size,39);
- for(const v of M.variants){assert.equal(crypto.createHash('sha256').update(fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/modern-cabinet-sources/'+v.source_file,import.meta.url))).digest('hex'),v.source_sha256);assert.ok(!['09f5f653393a','297e66ac9c58'].includes(v.source_sha256.slice(0,12)));}
+ assert.equal(M.variants.filter(v=>v.family!=='horizontal_lift').length,39);
+ assert.equal(new Set(M.variants.map(v=>v.source_sha256)).size,43);
+ for(const v of M.variants){
+  const donor=new URL('../../backend/v2/cabinet_assets/planner/modern-cabinet-sources/'+v.source_file,import.meta.url);
+  if(v.family==='horizontal_lift')assert.equal(fs.existsSync(donor),false);
+  else assert.equal(crypto.createHash('sha256').update(fs.readFileSync(donor)).digest('hex'),v.source_sha256);
+  assert.ok(!['09f5f653393a','297e66ac9c58'].includes(v.source_sha256.slice(0,12)));
+ }
  const corrected=M.variants.find(v=>v.source_file.includes('Inox(1)'));assert.equal(corrected.dryer,'inox');assert.equal(corrected.hardware_items.find(h=>h.name.startsWith('Сушка для посуды')).article,'38402');
  assert.equal(M.variants.find(v=>v.source_file==='ВМД1-600. отк L. (Сушка).Inox.fr3d').back,'groove');
 });
@@ -62,13 +68,25 @@ test('Importer converts modern source frames with the correct rear inset and pre
  for(const v of M.variants){const p=PRODUCTION_MODELS[v.id],profile=c.nativeFrameProfile({source_sha256:v.source_sha256}),native=c.nativeDimensions(p.native_defaults,profile);assert.deepEqual([native.width,native.height,native.depth],v.native_frame.size);assert.equal(profile.rearInsetMm,v.rear_inset_mm);}
 });
 
-test('Actual export retains all39 source pins, native720 versus target450 and fridge installation height',async()=>{
+test('Actual export retains all source pins, legacy target heights and the fixed dimensions of the new lift variants',async()=>{
  const items=M.variants.map(item);items[0].production_note='  Розетка справа\nНе закрывать доступ  ';items[1].production_note='  ';let blob;
  const c=vm.createContext({MF_MODERN_CABINETS:M,MF_WALL_SPECIAL:globalThis.MF_WALL_SPECIAL,MF_UPPERS:globalThis.MF_UPPERS,MF_GOLA:globalThis.MF_GOLA,MF_FURNITURE_CORE:globalThis.MF_FURNITURE_CORE,state:{items,room:{width:6000,depth:6000,height:3000}},templateFor:it=>catalogue.find(v=>v.id===it.bazis_id),materials:new Map(),Blob,Date,JSON,Math,console,FACADE_GAP_MM:1.5,$:()=>({value:'Modern QA'}),status(){},setTimeout(){},alert:m=>assert.fail(m),confirm:()=>true,URL:{createObjectURL:b=>{blob=b;return 'blob:test'},revokeObjectURL(){}},document:{createElement:()=>({style:{},click(){},remove(){}}),body:{append(){}}}});
  const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/3d.js',import.meta.url),'utf8');
  vm.runInContext(source.slice(source.indexOf('function exportSafeName('),source.indexOf('async function toOrder(')),c);c.exportBazisProject();
- const payload=JSON.parse(await blob.text());assert.equal(payload.project_note,'');assert.equal(payload.items[0].production_note,'Розетка справа\nНе закрывать доступ');assert.ok(payload.items.slice(1).every(it=>!('production_note' in it)));assert.ok(payload.technical_notes.some(t=>t.includes('НОВЫЕ КОРПУСА')));assert.equal(payload.minimum_importer,'9.9.13');assert.equal(payload.items.length,39);
- payload.items.forEach((out,i)=>{const v=M.variants[i];assert.equal(out.source_sha256,v.source_sha256);assert.equal(out.source_file,v.source_file);assert.equal(out.target.height,v.default_height);assert.equal(out.source_default.height,v.native_frame.size[1]);assert.equal(out.construction.modern_cabinet.family,v.family);});
+ const payload=JSON.parse(await blob.text());assert.equal(payload.project_note,'');assert.equal(payload.items[0].production_note,'Розетка справа\nНе закрывать доступ');assert.ok(payload.items.slice(1).every(it=>!('production_note' in it)));assert.ok(payload.technical_notes.some(t=>t.includes('НОВЫЕ КОРПУСА')));assert.equal(payload.minimum_importer,'9.9.66');assert.equal(payload.items.length,43);
+ payload.items.forEach((out,i)=>{
+  const v=M.variants[i];
+  assert.equal(out.source_sha256,v.source_sha256);assert.equal(out.source_file,v.source_file);assert.equal(out.target.height,v.default_height);assert.equal(out.source_default.height,v.native_frame.size[1]);assert.equal(out.construction.modern_cabinet.family,v.family);
+  if(v.family==='horizontal_lift'){
+   assert.equal(out.elastic_resize,false);
+   assert.equal(out.target.depth,300);
+   assert.equal(out.construction.modern_cabinet.lift_layout,v.lift_layout);
+   assert.equal(out.construction.modern_cabinet.lift_article,v.lift_article);
+  }
+ });
+ items.splice(0,items.length,...M.variants.filter(v=>v.family!=='horizontal_lift').map(item));
+ c.exportBazisProject();
+ assert.equal(JSON.parse(await blob.text()).minimum_importer,'9.9.13');
 });
 
 test('Modern covers and installed filling renders follow their own BAZIS donor',async()=>{
@@ -82,9 +100,37 @@ test('Modern covers and installed filling renders follow their own BAZIS donor',
   const it=item(variant),before=structuredClone(it);
   const image='/account/planner/kitchen-option-images/'+variant.id.slice(6)+'.webp';
   assert.equal(new URL(installedFillingArtwork(it),'https://example.invalid').pathname,image);
-  const field=variant.family==='fridge'?'fridge_layout':'execution';
+  const field=variant.family==='fridge'?'fridge_layout':variant.family==='horizontal_lift'?'lift_layout':'execution';
   assert.equal(new URL(executionArtwork(it,'modern',field,variant[field]),'https://example.invalid').pathname,image);
   assert.deepEqual(it,before);
+ }
+});
+test('Horizontal lift variants keep the native brackets and rotate each front around its own top edge',()=>{
+ const first=item(M.choice(M.families.horizontal_lift.default_id));
+ for(const [layout,tops,article] of [
+  ['niche',[818],'115816'],['full',[818],'115816'],['stacked',[409,818],'115816'],['kronos',[818],'113191'],
+ ]){
+  const it=M.select({...first,front_variant_id:'oak',part_materials:{'native-1':'local'}},{lift_layout:layout},catalogue);
+  const v=M.info(it),p=PRODUCTION_MODELS[v.id];
+  assert.deepEqual([it.width,it.height,it.depth,it.bazis_resize,it.front_variant_id],[600,820,300,false,'oak']);
+  if(v.id!==first.bazis_id)assert.equal(it.part_materials,undefined);
+  const fronts=M.parts(it).filter(part=>part.role==='front');
+  assert.deepEqual(fronts.map(part=>part.pivot.y).sort((a,b)=>a-b),tops);
+  assert.ok(dimensionError({...it,height:720}));
+  assert.ok(dimensionError({...it,bazis_file:'different.fr3d'}));
+  const factory=new MeshFactory({room:{width:6000,depth:6000,height:3000},state:{items:[],plinths:[]},template:()=>({production:p}),material:()=>null},()=>{});
+  for(const doors_open of [false,true]){
+   const root=factory.build({...it,doors_open}),pivots=[];
+   root.traverse(obj=>{if(obj.userData.role==='door-pivot')pivots.push(obj);});
+   assert.deepEqual(pivots.map(obj=>Math.round(obj.position.y*1000)).sort((a,b)=>a-b),tops);
+   assert.ok(pivots.every(obj=>obj.rotation.x===(doors_open?-Math.PI/2:0)&&obj.rotation.y===0));
+   for(const pivot of pivots){
+    const hardware=pivot.children.map(c=>c.userData.liftArticle);
+    assert.equal(hardware.filter(a=>a==='112602').length,2);
+    assert.equal(hardware.filter(a=>a===article).length,2);
+   }
+  }
+  factory.dispose();
  }
 });
 test('Both photographed dryers can be selected directly from a shelf cabinet without changing the source pins',async()=>{

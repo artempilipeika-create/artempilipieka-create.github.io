@@ -30733,5 +30733,3134 @@
     "default_height": 2000.0,
     "rear_inset_mm": 0,
     "label": "ПН-600 · холодильник"
+  },
+  {
+    "id": "bazis.6b6efef8ec74",
+    "source_file": "ВШГД1-600.Горизонт  .fr3d",
+    "source_sha256": "6b6efef8ec7483791de3bd0374d273c2976e09704a6089c8177a2d272606ccd6",
+    "family": "horizontal_lift",
+    "side": "up",
+    "door_count": 1,
+    "execution": "handleless",
+    "filling": "empty",
+    "dryer": "none",
+    "back": "overlay",
+    "fridge_layout": "single",
+    "native_frame": {
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        600.0,
+        820.0,
+        303.0
+      ]
+    },
+    "panels": [
+      {
+        "key": "native-769",
+        "name": "Левая Боковая",
+        "role": "body",
+        "lo": [
+          0.0,
+          0.0,
+          3.0
+        ],
+        "size": [
+          18.0,
+          820.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          2,
+          1,
+          0
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-770",
+        "name": "Правая Боковая",
+        "role": "body",
+        "lo": [
+          582.0,
+          0.0,
+          3.0
+        ],
+        "size": [
+          18.0,
+          820.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          2,
+          1,
+          0
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-771",
+        "name": "Крыша",
+        "role": "body",
+        "lo": [
+          18.0,
+          802.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-772",
+        "name": "Дно",
+        "role": "body",
+        "lo": [
+          18.0,
+          -0.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-789",
+        "name": "Перегородка",
+        "role": "body",
+        "lo": [
+          18.0,
+          400.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-798",
+        "name": "З.С",
+        "role": "back",
+        "lo": [
+          2.0,
+          2.0,
+          0.0
+        ],
+        "size": [
+          596.0,
+          407.0,
+          3.0
+        ],
+        "thickness": 3.0,
+        "material_name": "ЛХДФ 3ММ Белый, 2800х2070 мм",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-799",
+        "name": "З.С",
+        "role": "back",
+        "lo": [
+          2.0,
+          410.0,
+          0.0
+        ],
+        "size": [
+          596.0,
+          408.0,
+          3.0
+        ],
+        "thickness": 3.0,
+        "material_name": "ЛХДФ 3ММ Белый, 2800х2070 мм",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-651",
+        "name": "Фасад",
+        "role": "front",
+        "lo": [
+          2.0,
+          411.0,
+          303.0
+        ],
+        "size": [
+          596.0,
+          407.0,
+          18.0
+        ],
+        "thickness": 18.0,
+        "material_name": "Evagloss P004",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      }
+    ],
+    "hardware_items": [
+      {
+        "key": "native-hw-0",
+        "name": "Конфермат 7х50 мм,Zn",
+        "article": null,
+        "quantity": 12,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-1",
+        "name": "Навес простой, белый",
+        "article": "13198",
+        "quantity": 2,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-2",
+        "name": "Шуруп 3*30 мм,Zn",
+        "article": "12867",
+        "quantity": 4,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-3",
+        "name": "Петля накладная с доводчиком 48мм h2 clip-on PRIME (саморезы, заглушки) (упак.-2шт.)",
+        "article": "112602",
+        "quantity": 2,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-4",
+        "name": "Подъемник газовый верхний 60N белый AKS",
+        "article": "115816",
+        "quantity": 2,
+        "unit": "pcs"
+      }
+    ],
+    "shelf_rules": [],
+    "rails": [
+      {
+        "name": "Профиль",
+        "length": -50.0,
+        "matrix": [
+          [
+            -0.0,
+            -0.0,
+            1.0,
+            598.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            777.9625
+          ],
+          [
+            -1.0,
+            0.0,
+            -0.0,
+            -0.2445
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      {
+        "name": "Профиль",
+        "length": -50.0,
+        "matrix": [
+          [
+            -0.0,
+            -0.0,
+            1.0,
+            52.0
+          ],
+          [
+            -0.0,
+            1.0,
+            0.0,
+            777.9625
+          ],
+          [
+            -1.0,
+            0.0,
+            -0.0,
+            -0.2445
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      }
+    ],
+    "global_planes": [
+      {
+        "Axis": 0,
+        "Pos": 430.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 1,
+        "Pos": 350.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 1,
+        "Pos": 530.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 2,
+        "Pos": 170.0,
+        "Weight": 1.0
+      }
+    ],
+    "default_height": 820.0,
+    "rear_inset_mm": 3,
+    "label": "Подъёмный фасад с открытой нишей",
+    "lift_layout": "niche",
+    "lift_article": "115816",
+    "lift_mounts": [
+      {
+        "front": "native-651",
+        "article": "112602",
+        "fixed": [
+          108.0,
+          802.0,
+          266.0
+        ],
+        "moving": [
+          108.0,
+          789.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            124.0,
+            802.0,
+            266.0
+          ],
+          [
+            92.0,
+            802.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            108.0,
+            793.5,
+            303.0
+          ],
+          [
+            84.0,
+            788.0,
+            303.0
+          ],
+          [
+            132.0,
+            788.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "112602",
+        "fixed": [
+          492.0,
+          802.0,
+          266.0
+        ],
+        "moving": [
+          492.0,
+          789.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            508.0,
+            802.0,
+            266.0
+          ],
+          [
+            476.0,
+            802.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            492.0,
+            793.5,
+            303.0
+          ],
+          [
+            468.0,
+            788.0,
+            303.0
+          ],
+          [
+            516.0,
+            788.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "115816",
+        "fixed": [
+          582.0,
+          562.0,
+          278.0
+        ],
+        "moving": [
+          567.0,
+          728.0,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            582.0,
+            556.75,
+            269.0
+          ],
+          [
+            582.0,
+            572.5,
+            278.0
+          ],
+          [
+            582.0,
+            556.75,
+            287.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            567.0,
+            740.5,
+            303.0
+          ],
+          [
+            567.0,
+            715.5,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "115816",
+        "fixed": [
+          18.0,
+          562.0,
+          278.0
+        ],
+        "moving": [
+          33.0,
+          728.0,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            18.0,
+            556.75,
+            269.0
+          ],
+          [
+            18.0,
+            572.5,
+            278.0
+          ],
+          [
+            18.0,
+            556.75,
+            287.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            33.0,
+            740.5,
+            303.0
+          ],
+          [
+            33.0,
+            715.5,
+            303.0
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bazis.be56489d98de",
+    "source_file": "ВШГД1-600.Горизонт  без ниши .fr3d",
+    "source_sha256": "be56489d98dec8a468c8604f9d2d52075aebf242a388483ace142a6cb1d3cc40",
+    "family": "horizontal_lift",
+    "side": "up",
+    "door_count": 1,
+    "execution": "handleless",
+    "filling": "empty",
+    "dryer": "none",
+    "back": "overlay",
+    "fridge_layout": "single",
+    "native_frame": {
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        600.0,
+        820.0,
+        303.0
+      ]
+    },
+    "panels": [
+      {
+        "key": "native-861",
+        "name": "Левая Боковая",
+        "role": "body",
+        "lo": [
+          0.0,
+          0.0,
+          3.0
+        ],
+        "size": [
+          18.0,
+          820.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          2,
+          1,
+          0
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-862",
+        "name": "Правая Боковая",
+        "role": "body",
+        "lo": [
+          582.0,
+          0.0,
+          3.0
+        ],
+        "size": [
+          18.0,
+          820.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          2,
+          1,
+          0
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-863",
+        "name": "Крыша",
+        "role": "body",
+        "lo": [
+          18.0,
+          802.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-864",
+        "name": "Дно",
+        "role": "body",
+        "lo": [
+          18.0,
+          -0.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-881",
+        "name": "З.С",
+        "role": "back",
+        "lo": [
+          2.0,
+          2.0,
+          0.0
+        ],
+        "size": [
+          596.0,
+          816.0,
+          3.0
+        ],
+        "thickness": 3.0,
+        "material_name": "ЛХДФ 3ММ Белый, 2800х2070 мм",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-651",
+        "name": "Фасад",
+        "role": "front",
+        "lo": [
+          2.0,
+          2.0,
+          303.0
+        ],
+        "size": [
+          596.0,
+          816.0,
+          18.0
+        ],
+        "thickness": 18.0,
+        "material_name": "Evagloss P004",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      }
+    ],
+    "hardware_items": [
+      {
+        "key": "native-hw-0",
+        "name": "Конфермат 7х50 мм,Zn",
+        "article": null,
+        "quantity": 8,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-1",
+        "name": "Навес простой, белый",
+        "article": "13198",
+        "quantity": 2,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-2",
+        "name": "Шуруп 3*30 мм,Zn",
+        "article": "12867",
+        "quantity": 4,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-3",
+        "name": "Петля накладная с доводчиком 48мм h2 clip-on PRIME (саморезы, заглушки) (упак.-2шт.)",
+        "article": "112602",
+        "quantity": 2,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-4",
+        "name": "Подъемник газовый верхний 60N белый AKS",
+        "article": "115816",
+        "quantity": 2,
+        "unit": "pcs"
+      }
+    ],
+    "shelf_rules": [],
+    "rails": [
+      {
+        "name": "Профиль",
+        "length": -50.0,
+        "matrix": [
+          [
+            -0.0,
+            -0.0,
+            1.0,
+            598.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            777.9625
+          ],
+          [
+            -1.0,
+            0.0,
+            -0.0,
+            -0.2445
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      {
+        "name": "Профиль",
+        "length": -50.0,
+        "matrix": [
+          [
+            -0.0,
+            -0.0,
+            1.0,
+            52.0
+          ],
+          [
+            -0.0,
+            1.0,
+            0.0,
+            777.9625
+          ],
+          [
+            -1.0,
+            0.0,
+            -0.0,
+            -0.2445
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      }
+    ],
+    "global_planes": [
+      {
+        "Axis": 0,
+        "Pos": 430.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 1,
+        "Pos": 465.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 2,
+        "Pos": 190.0,
+        "Weight": 1.0
+      }
+    ],
+    "default_height": 820.0,
+    "rear_inset_mm": 3,
+    "label": "Подъёмный фасад на весь шкаф",
+    "lift_layout": "full",
+    "lift_article": "115816",
+    "lift_mounts": [
+      {
+        "front": "native-651",
+        "article": "112602",
+        "fixed": [
+          108.0,
+          802.0,
+          266.0
+        ],
+        "moving": [
+          108.0,
+          789.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            124.0,
+            802.0,
+            266.0
+          ],
+          [
+            92.0,
+            802.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            108.0,
+            793.5,
+            303.0
+          ],
+          [
+            84.0,
+            788.0,
+            303.0
+          ],
+          [
+            132.0,
+            788.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "112602",
+        "fixed": [
+          492.0,
+          802.0,
+          266.0
+        ],
+        "moving": [
+          492.0,
+          789.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            508.0,
+            802.0,
+            266.0
+          ],
+          [
+            476.0,
+            802.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            492.0,
+            793.5,
+            303.0
+          ],
+          [
+            468.0,
+            788.0,
+            303.0
+          ],
+          [
+            516.0,
+            788.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "115816",
+        "fixed": [
+          582.0,
+          562.0,
+          278.0
+        ],
+        "moving": [
+          567.0,
+          728.0,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            582.0,
+            556.75,
+            269.0
+          ],
+          [
+            582.0,
+            572.5,
+            278.0
+          ],
+          [
+            582.0,
+            556.75,
+            287.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            567.0,
+            740.5,
+            303.0
+          ],
+          [
+            567.0,
+            715.5,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "115816",
+        "fixed": [
+          18.0,
+          562.0,
+          278.0
+        ],
+        "moving": [
+          33.0,
+          728.0,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            18.0,
+            556.75,
+            269.0
+          ],
+          [
+            18.0,
+            572.5,
+            278.0
+          ],
+          [
+            18.0,
+            556.75,
+            287.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            33.0,
+            740.5,
+            303.0
+          ],
+          [
+            33.0,
+            715.5,
+            303.0
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bazis.67f0a1eea6ec",
+    "source_file": "ВШГД2-600.Горизонт .fr3d",
+    "source_sha256": "67f0a1eea6ec1d4c9e5960dc10b753c8f5b16096eaea08f96f3392ff991218d9",
+    "family": "horizontal_lift",
+    "side": "up",
+    "door_count": 2,
+    "execution": "handleless",
+    "filling": "empty",
+    "dryer": "none",
+    "back": "overlay",
+    "fridge_layout": "single",
+    "native_frame": {
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        600.0,
+        820.0,
+        303.0
+      ]
+    },
+    "panels": [
+      {
+        "key": "native-767",
+        "name": "Левая Боковая",
+        "role": "body",
+        "lo": [
+          0.0,
+          0.0,
+          3.0
+        ],
+        "size": [
+          18.0,
+          820.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          2,
+          1,
+          0
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-768",
+        "name": "Правая Боковая",
+        "role": "body",
+        "lo": [
+          582.0,
+          0.0,
+          3.0
+        ],
+        "size": [
+          18.0,
+          820.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          2,
+          1,
+          0
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-769",
+        "name": "Крыша",
+        "role": "body",
+        "lo": [
+          18.0,
+          802.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-770",
+        "name": "Дно",
+        "role": "body",
+        "lo": [
+          18.0,
+          -0.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-787",
+        "name": "Перегородка",
+        "role": "body",
+        "lo": [
+          18.0,
+          400.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-796",
+        "name": "З.С",
+        "role": "back",
+        "lo": [
+          2.0,
+          2.0,
+          0.0
+        ],
+        "size": [
+          596.0,
+          407.0,
+          3.0
+        ],
+        "thickness": 3.0,
+        "material_name": "ЛХДФ 3ММ Белый, 2800х2070 мм",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-797",
+        "name": "З.С",
+        "role": "back",
+        "lo": [
+          2.0,
+          410.0,
+          0.0
+        ],
+        "size": [
+          596.0,
+          408.0,
+          3.0
+        ],
+        "thickness": 3.0,
+        "material_name": "ЛХДФ 3ММ Белый, 2800х2070 мм",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-422",
+        "name": "Фасад",
+        "role": "front",
+        "lo": [
+          2.0,
+          2.0,
+          303.0
+        ],
+        "size": [
+          596.0,
+          407.0,
+          18.0
+        ],
+        "thickness": 18.0,
+        "material_name": "Evagloss P004",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-651",
+        "name": "Фасад",
+        "role": "front",
+        "lo": [
+          2.0,
+          411.0,
+          303.0
+        ],
+        "size": [
+          596.0,
+          407.0,
+          18.0
+        ],
+        "thickness": 18.0,
+        "material_name": "Evagloss P004",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      }
+    ],
+    "hardware_items": [
+      {
+        "key": "native-hw-0",
+        "name": "Конфермат 7х50 мм,Zn",
+        "article": null,
+        "quantity": 12,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-1",
+        "name": "Навес простой, белый",
+        "article": "13198",
+        "quantity": 2,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-2",
+        "name": "Шуруп 3*30 мм,Zn",
+        "article": "12867",
+        "quantity": 4,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-3",
+        "name": "Петля накладная с доводчиком 48мм h2 clip-on PRIME (саморезы, заглушки) (упак.-2шт.)",
+        "article": "112602",
+        "quantity": 4,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-4",
+        "name": "Подъемник газовый верхний 60N белый AKS",
+        "article": "115816",
+        "quantity": 4,
+        "unit": "pcs"
+      }
+    ],
+    "shelf_rules": [],
+    "rails": [
+      {
+        "name": "Профиль",
+        "length": -50.0,
+        "matrix": [
+          [
+            -0.0,
+            -0.0,
+            1.0,
+            598.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            777.9625
+          ],
+          [
+            -1.0,
+            0.0,
+            -0.0,
+            -0.2445
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      {
+        "name": "Профиль",
+        "length": -50.0,
+        "matrix": [
+          [
+            -0.0,
+            -0.0,
+            1.0,
+            52.0
+          ],
+          [
+            -0.0,
+            1.0,
+            0.0,
+            777.9625
+          ],
+          [
+            -1.0,
+            0.0,
+            -0.0,
+            -0.2445
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      }
+    ],
+    "global_planes": [
+      {
+        "Axis": 0,
+        "Pos": 430.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 1,
+        "Pos": 350.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 1,
+        "Pos": 530.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 2,
+        "Pos": 170.0,
+        "Weight": 1.0
+      }
+    ],
+    "default_height": 820.0,
+    "rear_inset_mm": 3,
+    "label": "Два подъёмных фасада один над другим",
+    "lift_layout": "stacked",
+    "lift_article": "115816",
+    "lift_mounts": [
+      {
+        "front": "native-422",
+        "article": "112602",
+        "fixed": [
+          108.0,
+          393.0,
+          266.0
+        ],
+        "moving": [
+          108.0,
+          380.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            124.0,
+            393.0,
+            266.0
+          ],
+          [
+            92.0,
+            393.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            108.0,
+            384.5,
+            303.0
+          ],
+          [
+            84.0,
+            379.0,
+            303.0
+          ],
+          [
+            132.0,
+            379.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-422",
+        "article": "112602",
+        "fixed": [
+          492.0,
+          393.0,
+          266.0
+        ],
+        "moving": [
+          492.0,
+          380.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            508.0,
+            393.0,
+            266.0
+          ],
+          [
+            476.0,
+            393.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            492.0,
+            384.5,
+            303.0
+          ],
+          [
+            468.0,
+            379.0,
+            303.0
+          ],
+          [
+            516.0,
+            379.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-422",
+        "article": "115816",
+        "fixed": [
+          582.0,
+          153.0,
+          278.0
+        ],
+        "moving": [
+          567.0,
+          319.0,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            582.0,
+            147.75,
+            269.0
+          ],
+          [
+            582.0,
+            163.5,
+            278.0
+          ],
+          [
+            582.0,
+            147.75,
+            287.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            567.0,
+            331.5,
+            303.0
+          ],
+          [
+            567.0,
+            306.5,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-422",
+        "article": "115816",
+        "fixed": [
+          18.0,
+          153.0,
+          278.0
+        ],
+        "moving": [
+          33.0,
+          319.0,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            18.0,
+            147.75,
+            269.0
+          ],
+          [
+            18.0,
+            163.5,
+            278.0
+          ],
+          [
+            18.0,
+            147.75,
+            287.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            33.0,
+            331.5,
+            303.0
+          ],
+          [
+            33.0,
+            306.5,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "112602",
+        "fixed": [
+          108.0,
+          802.0,
+          266.0
+        ],
+        "moving": [
+          108.0,
+          789.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            124.0,
+            802.0,
+            266.0
+          ],
+          [
+            92.0,
+            802.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            108.0,
+            793.5,
+            303.0
+          ],
+          [
+            84.0,
+            788.0,
+            303.0
+          ],
+          [
+            132.0,
+            788.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "112602",
+        "fixed": [
+          492.0,
+          802.0,
+          266.0
+        ],
+        "moving": [
+          492.0,
+          789.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            508.0,
+            802.0,
+            266.0
+          ],
+          [
+            476.0,
+            802.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            492.0,
+            793.5,
+            303.0
+          ],
+          [
+            468.0,
+            788.0,
+            303.0
+          ],
+          [
+            516.0,
+            788.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "115816",
+        "fixed": [
+          582.0,
+          562.0,
+          278.0
+        ],
+        "moving": [
+          567.0,
+          728.0,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            582.0,
+            556.75,
+            269.0
+          ],
+          [
+            582.0,
+            572.5,
+            278.0
+          ],
+          [
+            582.0,
+            556.75,
+            287.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            567.0,
+            740.5,
+            303.0
+          ],
+          [
+            567.0,
+            715.5,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "115816",
+        "fixed": [
+          18.0,
+          562.0,
+          278.0
+        ],
+        "moving": [
+          33.0,
+          728.0,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            18.0,
+            556.75,
+            269.0
+          ],
+          [
+            18.0,
+            572.5,
+            278.0
+          ],
+          [
+            18.0,
+            556.75,
+            287.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            33.0,
+            740.5,
+            303.0
+          ],
+          [
+            33.0,
+            715.5,
+            303.0
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bazis.18458212c795",
+    "source_file": "ВШГД1-600.Горизонт  без ниши . отк KRONOS Push.fr3d",
+    "source_sha256": "18458212c7957809672e70e8fbe00820ed03c8eb5037e48a21d884b10f6aae56",
+    "family": "horizontal_lift",
+    "side": "up",
+    "door_count": 1,
+    "execution": "push",
+    "filling": "shelves",
+    "dryer": "none",
+    "back": "overlay",
+    "fridge_layout": "single",
+    "native_frame": {
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        600.0,
+        820.0,
+        303.0
+      ]
+    },
+    "panels": [
+      {
+        "key": "native-861",
+        "name": "Левая Боковая",
+        "role": "body",
+        "lo": [
+          0.0,
+          0.0,
+          3.0
+        ],
+        "size": [
+          18.0,
+          820.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          2,
+          1,
+          0
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-862",
+        "name": "Правая Боковая",
+        "role": "body",
+        "lo": [
+          582.0,
+          0.0,
+          3.0
+        ],
+        "size": [
+          18.0,
+          820.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          2,
+          1,
+          0
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-863",
+        "name": "Крыша",
+        "role": "body",
+        "lo": [
+          18.0,
+          802.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-864",
+        "name": "Дно",
+        "role": "body",
+        "lo": [
+          18.0,
+          -0.0,
+          3.0
+        ],
+        "size": [
+          564.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-881",
+        "name": "З.С",
+        "role": "back",
+        "lo": [
+          2.0,
+          2.0,
+          0.0
+        ],
+        "size": [
+          596.0,
+          816.0,
+          3.0
+        ],
+        "thickness": 3.0,
+        "material_name": "ЛХДФ 3ММ Белый, 2800х2070 мм",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-651",
+        "name": "Фасад",
+        "role": "front",
+        "lo": [
+          2.0,
+          2.0,
+          303.0
+        ],
+        "size": [
+          596.0,
+          816.0,
+          18.0
+        ],
+        "thickness": 18.0,
+        "material_name": "Evagloss P004",
+        "axes": [
+          0,
+          1,
+          2
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет фасада\rВ цвет фасада",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 2
+      },
+      {
+        "key": "native-970",
+        "name": "Полка",
+        "role": "shelf",
+        "lo": [
+          19.0,
+          267.3333,
+          3.0
+        ],
+        "size": [
+          562.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      },
+      {
+        "key": "native-981",
+        "name": "Полка",
+        "role": "shelf",
+        "lo": [
+          19.0,
+          534.6667,
+          3.0
+        ],
+        "size": [
+          562.0,
+          18.0,
+          300.0
+        ],
+        "thickness": 18.0,
+        "material_name": "ЛДСП- БЕЛЫЙ",
+        "axes": [
+          0,
+          2,
+          1
+        ],
+        "cuts": [],
+        "edges": [
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 0,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 2,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 3,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          },
+          {
+            "Mat": "ПВХ В цвет корпуса\rЦвет корпуса",
+            "Thick": 1.0,
+            "Width": 22.0,
+            "Elem": 1,
+            "Sign": "1.0х22 мм цв.кр",
+            "Overhung": 50.0,
+            "Allowance": 1.0,
+            "Clip": false
+          }
+        ],
+        "texture_direction": 1
+      }
+    ],
+    "hardware_items": [
+      {
+        "key": "native-hw-0",
+        "name": "Конфермат 7х50 мм,Zn",
+        "article": null,
+        "quantity": 8,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-1",
+        "name": "Навес простой, белый",
+        "article": "13198",
+        "quantity": 2,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-2",
+        "name": "Шуруп 3*30 мм,Zn",
+        "article": "12867",
+        "quantity": 4,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-3",
+        "name": "Петля накладная с доводчиком 48мм h2 clip-on PRIME (саморезы, заглушки) (упак.-2шт.)",
+        "article": "112602",
+        "quantity": 2,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-4",
+        "name": "Полкодержатель, Marcopol, оцинкованный",
+        "article": "PK 5.0X16B",
+        "quantity": 8,
+        "unit": "pcs"
+      },
+      {
+        "key": "native-hw-5",
+        "name": "Подъемный механизм верхний H под push-to-open PRIME by AKS KRONOS MODERN хром",
+        "article": "113191",
+        "quantity": 2,
+        "unit": "pcs"
+      }
+    ],
+    "shelf_rules": [
+      {
+        "name": "Параметрическая полка Баченок",
+        "rules": [
+          {
+            "Count": 1,
+            "Length": 720.0
+          },
+          {
+            "Count": 2,
+            "Length": 1000.0
+          }
+        ],
+        "parameters": {
+          "PrimStep": 0.0,
+          "StartIndent": 0.0,
+          "EndIndent": 0.0,
+          "SizeParam": 1,
+          "AroundStep": false
+        },
+        "cached": {
+          "name": "Полка",
+          "rules": [
+            {
+              "Count": 1,
+              "Length": 720.0
+            },
+            {
+              "Count": 2,
+              "Length": 1000.0
+            }
+          ],
+          "frame": {
+            "origin": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "size": [
+              600.0,
+              18.0,
+              500.0
+            ]
+          },
+          "panels": [
+            {
+              "name": "Полка",
+              "lo": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "size": [
+                598.0,
+                18.0,
+                500.0
+              ]
+            }
+          ],
+          "hardware": [
+            {
+              "name": "Полкодержатель, Marcopol, оцинкованный",
+              "article": "PK 5.0X16B",
+              "quantity": 4
+            }
+          ]
+        }
+      }
+    ],
+    "rails": [
+      {
+        "name": "Профиль",
+        "length": -50.0,
+        "matrix": [
+          [
+            -0.0,
+            -0.0,
+            1.0,
+            598.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0,
+            777.9625
+          ],
+          [
+            -1.0,
+            0.0,
+            -0.0,
+            -0.2445
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      {
+        "name": "Профиль",
+        "length": -50.0,
+        "matrix": [
+          [
+            -0.0,
+            -0.0,
+            1.0,
+            52.0
+          ],
+          [
+            -0.0,
+            1.0,
+            0.0,
+            777.9625
+          ],
+          [
+            -1.0,
+            0.0,
+            -0.0,
+            -0.2445
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      }
+    ],
+    "global_planes": [
+      {
+        "Axis": 0,
+        "Pos": 430.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 1,
+        "Pos": 465.0,
+        "Weight": 1.0
+      },
+      {
+        "Axis": 2,
+        "Pos": 190.0,
+        "Weight": 1.0
+      }
+    ],
+    "default_height": 820.0,
+    "rear_inset_mm": 3,
+    "label": "Подъёмный фасад KRONOS Push",
+    "lift_layout": "kronos",
+    "lift_article": "113191",
+    "lift_mounts": [
+      {
+        "front": "native-651",
+        "article": "112602",
+        "fixed": [
+          108.0,
+          802.0,
+          266.0
+        ],
+        "moving": [
+          108.0,
+          789.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            124.0,
+            802.0,
+            266.0
+          ],
+          [
+            92.0,
+            802.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            108.0,
+            793.5,
+            303.0
+          ],
+          [
+            84.0,
+            788.0,
+            303.0
+          ],
+          [
+            132.0,
+            788.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "112602",
+        "fixed": [
+          492.0,
+          802.0,
+          266.0
+        ],
+        "moving": [
+          492.0,
+          789.8333,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            508.0,
+            802.0,
+            266.0
+          ],
+          [
+            476.0,
+            802.0,
+            266.0
+          ]
+        ],
+        "moving_holes": [
+          [
+            492.0,
+            793.5,
+            303.0
+          ],
+          [
+            468.0,
+            788.0,
+            303.0
+          ],
+          [
+            516.0,
+            788.0,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "113191",
+        "fixed": [
+          18.0,
+          600.5,
+          264.8333
+        ],
+        "moving": [
+          34.0,
+          703.5,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            18.0,
+            592.0,
+            250.0
+          ],
+          [
+            18.0,
+            617.5,
+            265.0
+          ],
+          [
+            18.0,
+            592.0,
+            279.5
+          ]
+        ],
+        "moving_holes": [
+          [
+            34.0,
+            719.5,
+            303.0
+          ],
+          [
+            34.0,
+            687.5,
+            303.0
+          ]
+        ]
+      },
+      {
+        "front": "native-651",
+        "article": "113191",
+        "fixed": [
+          582.0,
+          600.5,
+          264.8333
+        ],
+        "moving": [
+          566.0,
+          703.5,
+          303.0
+        ],
+        "fixed_holes": [
+          [
+            582.0,
+            592.0,
+            250.0
+          ],
+          [
+            582.0,
+            617.5,
+            265.0
+          ],
+          [
+            582.0,
+            592.0,
+            279.5
+          ]
+        ],
+        "moving_holes": [
+          [
+            566.0,
+            719.5,
+            303.0
+          ],
+          [
+            566.0,
+            687.5,
+            303.0
+          ]
+        ]
+      }
+    ]
   }
 ]

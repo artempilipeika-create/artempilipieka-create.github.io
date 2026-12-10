@@ -8,10 +8,12 @@ from .wardrobe_aks import IMPORTER_NAME
 
 ROOT=Path(__file__).parent/'cabinet_assets'/'planner'
 def build_archive(root=ROOT):
-    variants=json.loads((root/'modern-cabinet-variants.json').read_text())
+    variants=json.loads((root/'modern-cabinet-variants.json').read_text(encoding='utf-8'))
     target=root/'modern-cabinet-sources.zip'
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as archive:
         for variant in variants:
+            if variant['family']=='horizontal_lift':
+                continue  # ВШГД uses the workshop's local originals.
             source=root/'modern-cabinet-sources'/variant['source_file']
             assert hashlib.sha256(source.read_bytes()).hexdigest()==variant['source_sha256']
             archive.write(source,'Модули Martin Forest/'+source.name)

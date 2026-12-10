@@ -24,6 +24,17 @@ test('sweep finds a measured radiator but ignores utility markers with zero proj
 test('unknown angle is explicitly unverified',()=>{
   const a=item();const r=openingCheck(a,{},[a],room,[door('left',null)]);assert.equal(r.checked,0);assert.equal(r.unknown.length,1);
 });
+test('upward opening tests overhead clearance and obstacles at the lifted front',()=>{
+  const a=item({module_type:'wall_cabinet',base:'wall',base_height:0,elevation_mm:1300});
+  const front={...door(),hinge_side:'up',pivot:{x:0,y:818,z:266}};
+  const obstacle=item({item_id:'shelf',x:0,z:780,width:300,height:80,depth:160,module_type:'wall_cabinet',base:'wall',base_height:0,elevation_mm:2000});
+  const clear=openingCheck(a,{},[a],room,[front]);
+  assert.deepEqual(clear,{collisions:[],unknown:[],checked:1});
+  const obstructed=openingCheck(a,{},[a,obstacle],room,[front]);
+  assert.ok(obstructed.collisions.some(c=>c.targetId==='shelf'));
+  const toCeiling=openingCheck({...a,elevation_mm:2180},{},[a],room,[front]);
+  assert.ok(toCeiling.collisions.some(c=>c.target==='потолок'));
+});
 test('drawer extension uses hardware travel and cabinet rotation',()=>{
   const a=item({rotation:180}),b=item({item_id:'b',z:-850});const p={hardware:{slide_length_mm:500}};
   const r=openingCheck(a,{production:p},[a,b],room,[{...door(),facade:{kind:'drawer'}}]);assert.ok(r.collisions.some(c=>c.kind==='drawer'&&c.targetId==='b'));

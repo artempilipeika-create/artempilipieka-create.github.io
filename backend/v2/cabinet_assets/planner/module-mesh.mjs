@@ -253,6 +253,36 @@ export class MeshFactory{
     const m=new THREE.Mesh(geometry,this.material(role,id,ghost));m.position.set(x*S,y*S,z*S);
     m.castShadow=!ghost&&role!=='reveal';m.receiveShadow=!ghost;m.userData={itemId:group.userData.itemId,role,geometryKey:key};group.add(m);return m;
   }
+  nativeLiftHardware(group,pivot,item,variant,part,ghost){
+    const points=variant.lift_mounts.filter(m=>m.front===part.source_panel_id);
+    const local=([x,y,z])=>new THREE.Vector3(x-item.width/2,y,z-item.depth/2-variant.rear_inset_mm);
+    const centre=new THREE.Vector3(...['x','y','z'].map(axis=>part.pivot[axis]));
+    const mark=(mesh,article)=>{
+      Object.assign(mesh.userData,{liftArticle:article,visualOnly:true});
+      return mesh;
+    };
+    for(const {article,fixed,moving} of points){
+      const hinge=article==='112602';
+      const base=local(fixed),leaf=local(moving).sub(centre);
+      const inward=base.x<0?2:-2;
+      mark(this.box(group,'shelfSupport',hinge?36:4,hinge?4:31,hinge?18:32,
+        base.x+(hinge?0:inward),base.y-(hinge?2:0),base.z,null,ghost),article);
+      mark(this.box(pivot,'shelfSupport',hinge?43:24,hinge?23:34,4,
+        leaf.x,leaf.y,leaf.z-2,null,ghost),article);
+      const tip=leaf.clone().applyQuaternion(pivot.quaternion).add(centre);
+      const ray=tip.clone().sub(base),length=ray.length();
+      const key='horizontal-lift-shaft';
+      const link=(start,end,diameter)=>{
+        const shaft=this.acquire(key,()=>new THREE.CylinderGeometry(.5,.5,1,12));
+        const mid=base.clone().addScaledVector(ray,(start+end)/2);
+        const mesh=mark(this.mesh(group,'shelfSupport',shaft,key,mid.x,mid.y,mid.z,null,ghost),article);
+        mesh.scale.set(diameter*S,length*(end-start)*S,diameter*S);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),ray.clone().normalize());
+      };
+      if(hinge||article==='113191')link(0,1,hinge?12:9);
+      else{link(0,.60,15);link(.60,1,6);}
+    }
+  }
   box(group,role,w,h,d,x,y,z,id,ghost=false,bevel,uv=null){
     if(w<=0||h<=0||d<=0)return;
     const r=bevel??(role==='front'?.85:role==='counter'?1.2:role==='body'?.45:.25);
@@ -748,6 +778,7 @@ export class MeshFactory{
         if(it.doors_open&&spec.side==='up')pivot.rotation.x=-spec.open_angle*Math.PI/180;
         else if(it.doors_open)pivot.rotation.y=(spec.side==='left'?-1:1)*spec.open_angle*Math.PI/180;
         group.add(pivot);parent=pivot;px=part.position.x-hingeX;pz=0;handleZ=part.thickness/2;
+        if(production?.modern?.lift_mounts)this.nativeLiftHardware(group,pivot,it,production.modern,part,ghost);
       }
       const panel=this.box(parent,'front',f.w,f.h,part?.thickness??18,px,f.cy-(hasPivot?part.pivot.y:0),pz,part?.material.variant_id??front,ghost);panel.userData.facade={...f};
       if(part){panel.userData.part=part;if(spec)panel.userData.hingeSide=spec.side;}

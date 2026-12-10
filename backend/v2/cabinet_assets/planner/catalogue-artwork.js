@@ -21,6 +21,10 @@
   ['bazis.d9c0c30544f4','tall-appliance','Пенал под технику','Духовка или духовка + СВЧ','База 820 / 900','Дверь / ящик']
  ];
  for(const f of Object.values(root.MF_WALL_SPECIAL?.families||{}))rows.push([f.default_id,f.default_id.replace('bazis.','wall-special-'),f.label,f.key==='corner'?'Левый / правый угол · ручки / без ручек':'Стекло 4 мм · две полки · подсветка',f.key==='corner'?root.MF_WALL_SPECIAL.variants.filter(v=>v.family==='corner').length+' исполнений':f.key==='vitrine1'?'12 исполнений':'6 исполнений','По модели БАЗИС']);
- for(const f of Object.values(root.MF_MODERN_CABINETS?.families||{}))rows.push([f.default_id,'modern-'+f.key,f.label,f.key==='fridge'?'Одна дверь или разделение 820 / 900':f.key==='gaslift'?'Три исполнения · высота 450 мм':'Задняя стенка в пазу · MOUNT / INOX','По модели БАЗИС']);
+ for(const f of Object.values(root.MF_MODERN_CABINETS?.families||{})){
+  const description=f.key==='horizontal_lift'?'Вверх · с нишей, без ниши, два фасада или KRONOS Push':
+    f.key==='fridge'?'Одна дверь или разделение 820 / 900':f.key==='gaslift'?'Три исполнения · высота 450 мм':'Задняя стенка в пазу · MOUNT / INOX';
+  rows.push([f.default_id,'modern-'+f.key,f.label,description,'По модели БАЗИС']);
+ }
  root.MF_CATALOGUE_ARTWORK=Object.freeze(Object.fromEntries(rows.map(([id,file,title,description,...badges])=>[id,Object.freeze({file,title,description,badges,source:'native'})])));
 })(globalThis);
