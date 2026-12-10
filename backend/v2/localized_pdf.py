@@ -26,7 +26,8 @@ def _html(value):
 
 class Canvas(_Canvas):
     def __init__(self, *args, **kwargs):
-        kwargs.setdefault("lang", current_language.get())
+        if kwargs.get('lang') is None:
+            kwargs['lang'] = current_language.get()
         super().__init__(*args, **kwargs)
 
     def drawString(self, x, y, value, *args, **kwargs):

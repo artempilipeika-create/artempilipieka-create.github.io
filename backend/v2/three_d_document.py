@@ -15,7 +15,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate,TableStyle,Spacer,PageBreak,KeepTogether,Image as RLImage
 import json
-from .localized_pdf import Paragraph, Table
+from .localized_pdf import Canvas, Paragraph, Table
 from .assistant_model import ASSETS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS
 from .document_renderer import FONTS
 from .three_d_corner import corner_variant
@@ -868,5 +868,5 @@ def render(name,scene,materials,preview_png=None,module_previews=None):
         story.append(p(label + ' · ' + money(sum(k['subtotal'] for k in kits.values())) + ' BYN','section'))
     story.extend([Spacer(1,3*mm),p('Производственная деталировка, кромка, склейка и окончательная стоимость подтверждаются в редакторе заказа. Фурнитура без подтверждённой спецификации не додумывается.','small')])
     buf=BytesIO();doc=SimpleDocTemplate(buf,pagesize=PAGE,leftMargin=8*mm,rightMargin=8*mm,topMargin=8*mm,bottomMargin=8*mm)
-    doc.build(story)
+    doc.build(story, canvasmaker=Canvas)
     return buf.getvalue()

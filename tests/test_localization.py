@@ -10,8 +10,8 @@ from backend.v2.db import transaction
 from backend.v2.localization import document_language, text
 from backend.v2.mail import _verification_message
 from backend.v2.production_drawing_pack import FILES, LOCALIZED_FILES, render
-from tests.stage03.test_api import PASSWORD, api, settings
-from tests.test_assembly_workshop import workshop_scene
+from tests.stage03.test_api import PASSWORD, admin_user, api, post, settings
+from tests.test_assembly_workshop import gola_item, workshop_scene
 
 
 @pytest.mark.parametrize('selected,assembly,drilling', [
@@ -72,3 +72,26 @@ def test_registration_and_profile_share_one_language(api, settings, monkeypatch)
     assert api.get('/api/v2/auth/me').json()['language']=='pl'
     assert api.post('/api/v2/auth/logout',json={}).status_code==204
     assert api.post('/api/v2/auth/login',json=credentials).json()['language']=='pl'
+
+
+def test_saved_preference_applies_to_project_downloads(api, admin_user):
+    module = gola_item()
+    project = post(api, '/3d-projects', {
+        'name':'Martin Forest · QA', 'scene':{'schema_version':2, 'items':[module]},
+    }, status=201)
+    route = '/api/v2/3d-projects/' + project['project_id']
+    version = {'version':project['version']}
+    for selected in ('lt', 'en', 'pl', 'ru'):
+        update = api.patch('/api/v2/auth/language',json={'language':selected})
+        assert update.json() == {'language':selected}
+        for name in ('assembly.pdf', 'machining.pdf', 'hardware.pdf', 'specification.pdf'):
+            response = api.get(f'{route}/{name}', params=version)
+            assert response.status_code == 200, response.text
+            assert PdfReader(BytesIO(response.content)).root_object.get('/Lang') == selected, name
+        response = api.get(f'{route}/drawing-package.zip', params=version)
+        assert response.status_code == 200, response.text
+        with ZipFile(BytesIO(response.content)) as bundle:
+            assert tuple(bundle.namelist()) == LOCALIZED_FILES.get(selected, FILES)
+            assembly = PdfReader(BytesIO(bundle.read(bundle.namelist()[1])))
+            assert text('Очередность сборки', selected) in assembly.pages[0].extract_text()
+    assert api.get(route).json()['scene']['items'][0]['bazis_sha256'] == module['bazis_sha256']
