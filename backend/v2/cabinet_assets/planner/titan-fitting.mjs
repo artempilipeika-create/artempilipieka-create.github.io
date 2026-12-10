@@ -6,8 +6,8 @@ export const titanInstructions={
 };
 
 const titanProfiles={
- left:{article:'10050033',sign:-1,innerOffset:242.3,innerLevels:[96.1,310.1],outerLevels:[91.5,305.5]},
- right:{article:'10050034',sign:1,innerOffset:244.2,innerLevels:[96,310],outerLevels:[99.7,313.7]},
+ left:{article:'10050033',sign:-1,innerOffset:621.7,innerLevels:[96.1,310.1],outerLevels:[91.5,305.5]},
+ right:{article:'10050034',sign:1,innerOffset:619.8,innerLevels:[96,310],outerLevels:[99.7,313.7]},
 };
 
 const panelThickness=18;
@@ -31,12 +31,12 @@ export function titanLayout({side,width,height,depth,face,filler,clearance}){
   width:face,
   height:height-4,
  };
- // The offsets use the closed positions of the L and S baskets in the
- // supplier's individual left and right BAZIS fragments, relative to their
- // mounting side, the inside face of the door and the top of the bottom panel.
+ // The closed positions come from the resized supplier fragments in BAZIS,
+ // measured from the mounting side, the front or rear edge and the top of
+ // the bottom panel. The catalogue dimensions give the basket envelopes.
  const baskets=[
   {key:'outer',width:252,depth:454,x:sign*(innerSide-192.5),z:front-230,levels:outerLevels},
-  {key:'inner',width:478,depth:364,x:-sign*(innerSide-innerOffset),z:front-293,levels:innerLevels},
+  {key:'inner',width:478,depth:364,x:sign*(innerSide-innerOffset),z:207-front,levels:innerLevels},
  ].flatMap(({key,levels,...geometry})=>levels.map((level,index)=>({
   key:`titan-basket-${key}-${index}`,...geometry,
   x:quarterMillimetre(geometry.x),y:panelThickness+Math.round(level),

@@ -20,6 +20,8 @@ test('TITAN closed basket locations and façade clearances remain valid through 
       assert.equal(sign*(door.x-strip.x)-(face+filler)/2,3);
       const baskets=scene.items.filter(item=>item.item_id.includes(':titan-basket-'));
       assert.deepEqual(baskets.map(item=>item.elevation_mm),levels);
+      assert.equal(part(scene,'titan-basket-outer-0').z,depth/2-230);
+      assert.equal(part(scene,'titan-basket-inner-0').z,207-depth/2);
       for(const basket of baskets){
         assert.ok(Math.abs(basket.x)+basket.width/2<=width/2-18);
         assert.ok(Math.abs(basket.z)+basket.depth/2<=depth/2);

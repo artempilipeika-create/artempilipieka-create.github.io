@@ -28,7 +28,7 @@ export const specialExecutions=[
   dimensions:[width(1000,...titanLimits.width),height(720,...titanLimits.height),depth(540,...titanLimits.depth),
    millimetres('face','Ширина выдвижного фасада',450,...titanLimits.face),millimetres('filler','Ширина бленды',50,40,100),
    millimetres('clearance','Проверяемая зона выдвижения перед фасадом',600,0,1800)],side:true},
- {id:'island',name:'Кухонный остров',description:'Два корпуса под общей столешницей, доступ со всех сторон',
+ {id:'island',name:'Кухонный остров',description:'Два корпуса под общей столешницей с отделкой тыльной стороны',
   dimensions:[width(1200,900,2400),height(858,780,1050),depth(650,600,900)]},
  {id:'peninsula',name:'Кухонный полуостров',description:'Корпуса под общей столешницей с примыканием к стене',
   dimensions:[width(1200,900,2400),height(858,780,1050),depth(650,600,900)],side:true},

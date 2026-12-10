@@ -49,6 +49,8 @@ def test_exportable_executions_use_standard_geometry(executions):
             [top] = [part for part in source.geometry['extraPanels'] if part['role']=='counter']
             assert [(e['span'],e['side'],e['thick'],e['clip']) for e in top['edges']]==[
                 ('length',0,1,True),('length',1,1,True),('width',0,1,True),('width',1,1,True)]
+        else:
+            assert source.modules[0]['size']==(900,460,380)
     bench = executions['shoe-bench']
     assert next(item for item in bench['items'] if item['item_id'].endswith(':top'))['blank_lamination']=='glued_18_18'
 

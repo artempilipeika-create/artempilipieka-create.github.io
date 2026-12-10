@@ -93,15 +93,19 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
     items = sorted(scene.get('items', []), key=lambda item: bool(item.get('kitchen_trim')))
     for item in items:
         context = item.get('assistant_carcass') or {}
+        spec = context.get('spec') or {}
         trim = item.get('kitchen_trim') or {}
         group_id = context.get('group_id') or trim.get('cabinet_id') or item['item_id']
         if group_id not in modules:
             module_name = context.get('name') or (item['name'].split(' · ')[0] if context else item['name'])
             modules[group_id] = {'name': module_name, 'tier': tiers[group_id],
-                 'size': tuple((context.get('spec') or {}).get(k) or item[k] for k in ('width', 'height', 'depth')),
+                 'size': tuple(spec.get(k) or item[k] for k in ('width', 'height', 'depth')),
                  'parts': [], 'items': []}
         module = modules[group_id]
         module['items'].append(item)
+        if item['item_id']==f'{group_id}:top' and (spec.get('dresser') or {}).get('topOverhang') is not None:
+            width, height, depth = module['size']
+            module['size'] = width, height, max(depth,item['depth'])
         panels = item_panels(item, geometry)
         if not panels:
             missing[group_id].append(item['name'])
@@ -457,10 +461,13 @@ def render(name, scene, materials, *, version=None, order=None, native_report=No
         page(1,'Сборка и обработка деталей')
         y = H-117
         y -= paragraph(c, 'Маркировка M1, M2 совпадает с порядком модулей проекта. Размеры указаны в миллиметрах.',40,y,W-80,12) + 10
-        status = ('Источник карт присадки — импортированная модель БАЗИС. '
-                  f'Проверено панелей {len(native_parts)}, отверстий {sum(len(p["holes"]) for p in native_parts)}. '
-                  'Начальная буква «П» отмечает позиции схемы проекта.'
-                  if native_parts else 'Листы присадки появятся в альбоме заказа после импорта модели в БАЗИС.')
+        status = 'Листы присадки появятся в альбоме заказа после импорта модели в БАЗИС.'
+        if native_parts:
+            status = ('Источник карт присадки — импортированная модель БАЗИС. '
+                      f'Проверено панелей {len(native_parts)}, отверстий {sum(len(p["holes"]) for p in native_parts)}. '
+                      'Начальная буква «П» отмечает позиции схемы проекта.')
+        elif any(item.get('blank_lamination')=='glued_18_18' for item in scene.get('items', ())):
+            status = 'Для деталей со склейкой ЛДСП 18 + 18 мм используйте деталировку Excel.'
         y -= paragraph(c,status,40,y,W-80,11,color=MUTED)+20
         if machining_index:
             y -= paragraph(c,'Карта обработок начинается с листа 2. Размеры на листах A3 указаны в миллиметрах.',
