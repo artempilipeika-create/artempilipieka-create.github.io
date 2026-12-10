@@ -44,6 +44,7 @@ def router(*,track_usage=False):
                         media_type='application/javascript', headers={'Content-Security-Policy':CSP})
     planner_files={
         'quick-intake.mjs','room-survey.mjs','module-installation.mjs',
+        'special-execution-edit.mjs','sink-legrabox.mjs','titan-fitting.mjs','special-finished-units.mjs',
         'edging.mjs',
         'ai-kitchen.mjs','ai-kitchen-project.mjs','kitchen-planning.mjs','kitchen-row.mjs','kitchen-workshop.mjs','kitchen-handles.mjs','kitchen-pickers.mjs','kitchen-layouts.mjs','kitchen-machines.mjs','kitchen-openings.mjs','kitchen-vitrine-anchors.json','kitchen-execution.mjs','kitchen-baskets.mjs','kitchen-basket-mesh.mjs','kitchen-baskets.json','kitchen-basket-meshes.json',
         'kitchen-option-images/basket-114062.webp','kitchen-option-images/basket-114063.webp','kitchen-option-images/basket-115610.webp','kitchen-option-images/basket-115611.webp','kitchen-filling-geometry.mjs','kitchen-filling-ui.mjs','ai-kitchen-ui.mjs','ai-kitchen.css',

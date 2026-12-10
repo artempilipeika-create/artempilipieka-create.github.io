@@ -181,7 +181,9 @@ function nativeBackJoints(panel,byId){
  return backRows(panel).map(({edge,kind,x,y,dx,dy,roll})=>{
    const upper=panel.item_id.endsWith(':mezz-back'),spec=panel.assistant_carcass.spec;
    const thickness=upper&&!spec.back?18:panel.item_id.endsWith(':rear-brace')?spec.thickness:spec.backThickness;
-   const hostId=panel.assistant_carcass.group_id+(upper?':mezz-':':')+edge,host=byId.get(hostId);
+   // The upper support of a base cabinet with a laminated back is its rear rail.
+   const hostKey=!upper&&edge==='top'&&spec.recipe==='base'?'rail-rear':edge;
+   const hostId=panel.assistant_carcass.group_id+(upper?':mezz-':':')+hostKey,host=byId.get(hostId);
    const mount={x:centre.x+x,z:centre.z-panel.depth/2+(kind==='confirmat'?panel.depth/2:9)},height=panel.elevation_mm+y;
    const at=host&&localPoint(host,angle),side=dx!==0;
    if(!host||host.rotation!==panel.rotation||host.blank_axis!==(side?'side':'horizontal')||

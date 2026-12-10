@@ -1,11 +1,35 @@
-import {buildReadySolution,readySolutions} from './ready-solutions.mjs?v=20261211-references';
-import {executionDraftReasons,executionReferences,titanInstructions} from './special-executions.mjs?v=20261211-references';
+import {buildReadySolution,readySolutions} from './ready-solutions.mjs?v=20261211-stage3-executions';
+import {executionDraftReasons,executionInputs,executionReferences,titanInstructions} from './special-executions.mjs?v=20261211-stage3-executions';
+import {prepareExecutionEdit,savedExecution} from './special-execution-edit.mjs';
+import {planSinkDrawer,sinkLegraboxDimensions,sinkLegraboxFasteners,sinkLegraboxFittings} from './sink-legrabox.mjs';
 
 const element=(tag,label)=>Object.assign(document.createElement(tag),label===undefined?{}:{textContent:label});
 function button(label,action){
  const el=element('button',label);
  el.type='button';el.className='secondary';el.onclick=action;
  return el;
+}
+
+function showSinkPlanning(form,solution){
+ const sizes=element('p'),catalogue=element('details'),fittings=element('ul');
+ sizes.setAttribute('aria-live','polite');
+ const fasteners=sinkLegraboxFasteners.map(({part,article,diameter,length})=>
+  `${part} — ${article?article+' · ':''}Ø${String(diameter).replace('.',',')} × ${length} мм`);
+ catalogue.append(element('summary','Комплект Blum DQBONY по каталогу'),
+  element('p','Схема Blum с двумя секциями. Комплект для сверки с рабочим образцом.'),fittings,
+  element('p',fasteners.join('. ')+'.'));
+ form.append(sizes,catalogue);
+ function update(){
+  const values=Object.fromEntries(new FormData(form));
+  fittings.replaceChildren(...sinkLegraboxFittings(Number(values.guideLength)).map(({article,name,quantity,unit})=>
+   element('li',`${name} · ${article} · ${quantity} ${unit}`)));
+  try{
+   const {bottomWidth,bottomDepth,leftWing,rightWing,frontWeb}=planSinkDrawer(executionInputs(solution,values));
+   const clearance=[leftWing,rightWing,frontWeb].map(value=>value.toLocaleString('ru-RU')).join(' / ');
+   sizes.textContent=`Дно ${bottomWidth} × ${bottomDepth} × ${sinkLegraboxDimensions.bottomThickness} мм. От выреза до края слева, справа и спереди ${clearance} мм.`;
+  }catch(error){sizes.textContent=error.message;}
+ }
+ form.addEventListener('change',update);update();
 }
 
 export class ReadySolutionsUI{
@@ -40,7 +64,8 @@ export class ReadySolutionsUI{
  }
  open(){
   if(this.dialog.open)return;
-  this.status.textContent='';this.dialog.showModal();
+  this.showCategory(this.grid.dataset.category);
+  this.dialog.showModal();
  }
  showCategory(category){
   if(this.pending)return;
@@ -57,7 +82,15 @@ export class ReadySolutionsUI{
    card.append(label);return card;
   }));
  }
- configure(solution){
+ editSelected(){
+  const {adapter,interaction}=this.app;
+  const saved=savedExecution(adapter.selected);
+  if(!saved||!interaction.editable()||this.pending||this.dialog.open)return;
+  this.showCategory('executions');
+  this.configure(saved.solution,{values:saved.values,groupId:saved.meta.group_id, selectedId:adapter.selected.item_id});
+  this.dialog.showModal();
+ }
+ configure(solution,edit=null){
   const form=element('form'),controls=element('div');controls.className='special-execution-fields';
   form.className='special-execution-form';
   form.append(element('h3',solution.name));
@@ -70,13 +103,15 @@ export class ReadySolutionsUI{
    if(field.choices){
     input.name=field.key;
     for(const choice of field.choices){const option=element('option',String(choice));option.value=choice;input.append(option);}
-    input.value=field.value;
-   }else Object.assign(input,{type:'number',name:field.key,required:true,min:field.min,max:field.max,value:field.value,step:1});
+    input.value=edit?.values[field.key]??field.value;
+   }else Object.assign(input,{type:'number',name:field.key,required:true,min:field.min,max:field.max,
+    value:edit?.values[field.key]??field.value,step:1});
    label.append(input);controls.append(label);
   }
   if(solution.side){
    const label=element('label','Сторона исполнения'),side=element('select');side.name='side';
    for(const [key,name] of [['left','Левое'],['right','Правое']]){const opt=element('option',name);opt.value=key;side.append(opt);}
+   side.value=edit?.values.side??'left';
    label.append(side);controls.append(label);
    if(solution.id==='corner-mechanism'){
     const link=element('a','Монтажная схема производителя');link.target='_blank';link.rel='noopener noreferrer';
@@ -84,13 +119,30 @@ export class ReadySolutionsUI{
    }
   }
   const actions=element('div');actions.className='special-execution-actions';
-  const submit=element('button','Создать проект');submit.type='submit';
-  actions.append(button('Назад к исполнениям',()=>this.showCategory('executions')),submit);
+  const submit=element('button',edit?'Применить к модулю':'Создать проект');submit.type='submit';
+  actions.append(button(edit?'Отмена':'Назад к исполнениям',()=>edit?this.dialog.close():this.showCategory('executions')),submit);
   const note=executionDraftReasons[solution.id];
   if(note)form.append(element('p',note));
-  form.append(controls,actions);
-  form.onsubmit=event=>{event.preventDefault();this.load('executions',solution.id,Object.fromEntries(new FormData(form)));};
+  form.append(controls);
+  if(solution.id==='sink-u-drawer')showSinkPlanning(form,solution);
+  form.append(actions);
+  form.onsubmit=event=>{
+   event.preventDefault();
+   const values=Object.fromEntries(new FormData(form));
+   if(edit)this.applyEdit(edit,values);else this.load('executions',solution.id,values);
+  };
   this.status.textContent='';this.grid.replaceChildren(form);
+ }
+ applyEdit(edit,values){
+  const app=this.app;
+  try{
+   const next=prepareExecutionEdit(app.adapter,edit.groupId,values,edit.selectedId);
+   if(!app.interaction.change('Размеры и исполнение',()=>{
+    app.adapter.state.items=next.items;app.adapter.select(next.selectedId);app.adapter.notify();
+   }))return;
+   this.dialog.close();
+   app.adapter.status('Исполнение обновлено. Изменение можно отменить одним шагом.');
+  }catch(error){this.status.textContent=error.message;}
  }
  async load(category,id,values){
   const app=this.app;

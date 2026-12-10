@@ -324,8 +324,15 @@ export class AIKitchenUI{
    else if(machine)grid.append(el('p',f.id==='base-dishwasher'?'Мебельные детали — наружный фасад и цоколь ряда. Внутренние корзины принадлежат машине.':'Под технику предусмотрен открытый канал сзади. Полки под приборами отступают от задней плоскости корпуса на 50 мм.'));
    else if(sink||corner&&f.workshop.sink)grid.append(el('p','За мойкой оставлен открытый проём для подвода воды и слива.'));
    else{
-    const mount=f.backMount,method=mount?.kind==='rabbet'?'quarter':mount?.layout??'overlay';
-    select('backMount','Задняя стенка',method,[['overlay','Накладная ЛХДФ 3 мм'],['sides','Паз в боковинах · ХДФ под гвозди'],['perimeter','Паз по кругу'],['quarter','Четверть']],v=>f.backMount=v==='overlay'?null:defaultBackMount(v==='quarter'?'right':v)).disabled=locked;
+    const mount=f.backMount,method=f.backThickness?'board':mount?.kind==='rabbet'?'quarter':mount?.layout??'overlay';
+    const options=[['overlay','Накладная ЛХДФ 3 мм'],['sides','Паз в боковинах · ХДФ под гвозди'],['perimeter','Паз по кругу'],['quarter','Четверть']];
+    if(f.id==='base-swing')options.push(['board','Вкладная ЛДСП 18 мм']);
+    select('backMount','Задняя стенка',method,options,v=>{
+     const usesBoard=v==='board';
+     if(usesBoard!==Boolean(f.backThickness)&&f.materials?.parts)delete f.materials.parts.back;
+     f.backThickness=usesBoard?18:undefined;
+     f.backMount=['overlay','board'].includes(v)?null:defaultBackMount(v==='quarter'?'right':v);
+    }).disabled=locked;
     if(mount&&!locked){
      const fields={...f,thickness:18,back:true,recipe:base?'base':'wall',bottomFit:base?'overlay':'inset'};
      backMountControls({fields,form:this.form,changed:()=>this.draw(),select:(parent,label,options,value,assign)=>{

@@ -80,12 +80,13 @@ export class CabinetControls{
      const [dx,dz]=this.offsets.map(i=>i.valueAsNumber);
      if(app.interaction.nudge(dx,dz))this.offsets.forEach(i=>i.value='0');
    }));
-   this.edit=button('Редактировать в конструкторе',()=>app.assistant?.open('update'));
+   const edit=()=>app.adapter.selected?.draft_execution?app.readySolutions?.editSelected():app.assistant?.open('update');
+   this.edit=button('Редактировать в конструкторе',edit);
    this.edit.id='cabinet-edit';this.edit.hidden=true;document.getElementById('planner-tools').append(this.edit);
    this.drawers=button('Шуфляды',()=>{app.scene.inspectWardrobe?.(app.adapter.selected);this.sync();});
    this.drawers.id='cabinet-drawers';this.drawers.hidden=true;document.getElementById('planner-tools').append(this.drawers);
    this.opening=new OpeningControls(app);this.openingChanged=()=>this.sync();
-   this.panelEdit=button('Редактировать шкаф',()=>app.assistant?.open('update'));
+   this.panelEdit=button('Редактировать шкаф',edit);
    this.panel.append(this.panelEdit);
    this.panel.append(button('Удалить шкаф',()=>app.interaction.remove()),button('Выбрать деталь',()=>{
      app.scene.cabinetSelection=null;app.sync();
@@ -117,8 +118,11 @@ export class CabinetControls{
    this.xray.setAttribute('aria-pressed',String(this.xrayEnabled));
    this.panel.hidden=!scene.cabinetSelection;this.choose.hidden=!id||!this.panel.hidden;
    this.part.hidden=!scene.xrayEnabled||!scene.pickedInterior;this.part.textContent=scene.pickedInterior?.name||'';
-   this.edit.hidden=!this.app.assistant?.button||!id||!it.assistant_carcass.spec.kitchenModel&&!['shelves','divided'].includes(it.assistant_carcass.spec.recipe);
-   this.panelEdit.hidden=this.edit.hidden;this.panelEdit.textContent=it?.assistant_carcass?.spec.desk?'Редактировать стол':it?.assistant_carcass?.spec.dresser?'Редактировать комод':'Редактировать шкаф';
+   const special=Boolean(it?.draft_execution&&this.app.readySolutions);
+   this.edit.hidden=!id||!special&&(!this.app.assistant?.button||!it.assistant_carcass.spec.kitchenModel&&!['shelves','divided'].includes(it.assistant_carcass.spec.recipe));
+   this.edit.textContent=special?'Размеры и исполнение':'Редактировать в конструкторе';
+   this.panelEdit.hidden=this.edit.hidden;this.panelEdit.textContent=special?this.edit.textContent:
+    it?.assistant_carcass?.spec.desk?'Редактировать стол':it?.assistant_carcass?.spec.dresser?'Редактировать комод':'Редактировать шкаф';
    scene.onWardrobeChanged=this.openingChanged;
    const members=id?adapter.items.filter(part=>cabinetId(part)===id):[];
    const hasDrawer=members.some(part=>drawerFacadeKey(leafKey(part)));

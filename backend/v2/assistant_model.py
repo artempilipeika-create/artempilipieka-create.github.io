@@ -1615,7 +1615,8 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Паз выходит за глубину задней царги 80 мм.')
             if not self.back or self.backThickness or (self.recipe not in ('shelves','divided') and not kitchen_back) or b.depth>=self.thickness or (b.offset or 0)+b.width>=self.depth or (b.kind=='rabbet' and b.offset) or (b.kind=='groove' and b.offset is None):
                 raise ValueError('Проверьте параметры посадки ХДФ 3 мм.')
-        if self.backThickness and (not self.back or self.recipe not in ('shelves','divided') or (self.backThickness>=16 and self.thickness<16)):
+        base_back = self.recipe=='base' and self.kitchenModel=='base-swing' and self.backThickness==18 and self.topFit is None
+        if self.backThickness and (not self.back or (self.recipe not in ('shelves','divided') and not base_back) or self.thickness<16):
             raise ValueError('Проверьте конструкцию и толщины панелей вкладной задней стенки.')
         if (self.feet or self.topFit or self.bottomFit) and not self.kitchenModel and self.recipe not in ('shelves','divided'):
             raise ValueError('Опоры и конструкция панелей задаются для шкафа.')

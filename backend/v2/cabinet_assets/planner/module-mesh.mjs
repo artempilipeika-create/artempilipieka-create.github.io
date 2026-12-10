@@ -20,6 +20,7 @@ import {buildRodMeshes,panelRods} from './wardrobe-rod-mesh.mjs';
 import primeDrawerMeshes from './prime-drawer-mesh.json' with {type:'json'};
 import primeDrawerProducts from './wardrobe-prime.json' with {type:'json'};
 import {drawerKit} from './workshop-drawer-kits.mjs';
+import {sinkBottomOutline,sinkLegraboxDimensions} from './sink-legrabox.mjs';
 function primeBank(it){
  const id=/:drawer-(\d+)-\d+-(?:side-left|side-right|bottom)$/.exec(it.item_id??'');
  const bank=id&&it.assistant_carcass?.spec?.drawerBanks?.[Number(id[1])];
@@ -381,6 +382,25 @@ export class MeshFactory{
     group.userData={itemId:it.item_id,ghost,visualApproximation:false};
     const W=it.width,H=it.height,D=it.depth,ax=it.blank_axis,code=blankEdgeCode(it,it.blank_edge_code||'0000');
     const ref=it.draft_execution,key=it.item_id?.split(':').at(-1);
+    if(ref?.kind==='sink-u-drawer'&&key==='u-base'){
+      const outline=sinkBottomOutline(W,D,ref),bottomKey=JSON.stringify(['sink-bottom',H,outline]);
+      const bottom=this.acquire(bottomKey,()=>{
+        const shape=new THREE.Shape(outline.map(([x,z])=>new THREE.Vector2(x*S,-z*S)));
+        const geometry=new THREE.ExtrudeGeometry(shape,{depth:H*S,bevelEnabled:false}).rotateX(-Math.PI/2);
+        physicalPanelUV(geometry,{x:W,y:H,z:D},'x');
+        return geometry;
+      });
+      this.mesh(group,'body',bottom,bottomKey,0,0,0,it.body_variant_id,ghost);
+      const {backHeight,sideHeight,sideThickness}=sinkLegraboxDimensions;
+      for(const sign of [-1,1]){
+        const outer=sign*W/2,inner=ref.cutout_offset+sign*ref.cutout_width/2;
+        this.box(group,'frame',sideThickness,sideHeight,D,outer+sign*(sideThickness/2-2),sideHeight/2,0,null,ghost);
+        this.box(group,'body',Math.abs(outer-inner)-3,backHeight,H,(outer+inner)/2,H+backHeight/2,-D/2+H/2,it.body_variant_id,ghost);
+      }
+      group.userData.visualApproximation=true;
+      this.position(group,it);
+      return group;
+    }
     if(ref?.kind==='laundry'&&['laundry-washer','laundry-dryer'].includes(key)){
       const depth=key==='laundry-washer'?(ref.washer_closed_depth??636):(ref.dryer_closed_depth??648);
       this.box(group,'whiteFoot',W,H,depth,0,H/2,D/2-depth/2,null,ghost,4);

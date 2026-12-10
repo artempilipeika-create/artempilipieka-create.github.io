@@ -20,7 +20,7 @@ const checks={
   'lift-data':['appliance',true], 'lift-load':['appliance',false],
   'gola-review':['manual',true], 'native-adjustment':['manual',true], 'native-legs':['manual',true],
   'native-identity':['article',false], 'counter-joint':['manual',true], 'counter-native':['manual',true],
-  'draft-execution':['manual',false], 'draft-opening':['collision',false],
+  'draft-execution':['manual',false], 'draft-opening':['collision',false], 'laundry-door-clearance':['collision',false],
   'plinth-row':['size',false], 'wall-finish':['size',false],
 };
 const selected=issues.flatMap(issue => {

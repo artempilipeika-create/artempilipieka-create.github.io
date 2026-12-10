@@ -267,7 +267,15 @@ class LaundryDraft(StrictModel):
     machine_width: int = Field(default=598, ge=450, le=750)
     washer_closed_depth: int = Field(default=636, ge=450, le=800)
     dryer_closed_depth: int = Field(default=648, ge=450, le=800)
+    washer_open_depth: int = Field(default=1073, ge=500, le=1450)
+    dryer_open_depth: int = Field(default=1096, ge=500, le=1450)
     service_gap: int = Field(default=50, ge=0, le=180)
+
+    @model_validator(mode='after')
+    def open_dimensions(self):
+        if self.washer_open_depth <= self.washer_closed_depth or self.dryer_open_depth <= self.dryer_closed_depth:
+            raise ValueError('Глубина с открытым люком должна быть больше глубины с закрытым люком.')
+        return self
 
 
 DraftExecution = Annotated[SinkDrawerDraft | CornerMechanismDraft | LaundryDraft, Field(discriminator='kind')]

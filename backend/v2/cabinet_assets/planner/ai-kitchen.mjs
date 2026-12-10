@@ -93,7 +93,8 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
    ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&!s?{cornerLayout:'auto'}:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:defaultWorkshop),
     drawerSystems:s?.drawerBanks?.[0]?.faces.map(face=>face.system??null)??[]}:{}),shelves,autoShelves,shelfFixing,...(id==='base-basket'?{basketArticle:s?.kitchenBasket?.article??'114062',basketCount:s?.kitchenBasket?.count??1}:{}),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:id==='base-corner'?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.article??'71B950A'):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
-   backMount:s?.backMount?{...s.backMount}:null,feet:s?.feet?.article??'86502',handle:id==='wall-loft'?'none':s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
+   backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
+   feet:s?.feet?.article??'86502',handle:id==='wall-loft'?'none':s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
    plinthHeight:s?.feet?.heightMm,worktopThickness:s?.kitchenWorktop?.thickness,
    kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition??null,edging:s?.edging,
    upperTop:s?.kitchenUpperTop??'open',topFiller:s?.surround?.cap?.height??0,wallFlush:s?.kitchenWallFlush??false,
@@ -137,7 +138,8 @@ export function kitchenSpec(f){
   if(!Number.isInteger(depth)||depth<200||depth>1200)throw Error('Глубина столешницы должна быть от 200 до 1200 мм.');
   if(f.worktopThickness!=null)s.kitchenWorktop={thickness:f.worktopThickness};
  }
- if(s.back&&f.backMount)s.backMount={...f.backMount};
+ if(s.back&&f.backThickness)s.backThickness=f.backThickness;
+ else if(s.back&&f.backMount)s.backMount={...f.backMount};
  if(f.edging)s.edging={...f.edging};
  if(f.kitchenOverrides?.length)s.kitchenOverrides=[...f.kitchenOverrides];
  if(f.handlePosition)s.kitchenHandlePosition={...f.handlePosition};

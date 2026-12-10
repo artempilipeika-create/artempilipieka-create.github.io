@@ -59,7 +59,8 @@ export function carcassSpec(input={}){
   if(s.gluedPanels!=null&&(!Array.isArray(s.gluedPanels)||s.gluedPanels.some(key=>!GLUE_PARTS.includes(key))||
      new Set(s.gluedPanels).size!==s.gluedPanels.length||s.gluedPanels.length&&(!((s.desk||s.dresser)&&s.thickness===18)||
      s.desk==='straight'&&s.gluedPanels.includes('bottom'))))throw Error('Проверьте детали для склейки ЛДСП 18 + 18 мм.');
-  if(s.backThickness!=null&&(!s.back||![16,18].includes(s.backThickness)||!['shelves','divided'].includes(s.recipe)))throw Error('Проверьте толщину вкладной задней стенки.');
+  const attachedBack=s.recipe==='base'&&s.kitchenModel==='base-swing'&&s.backThickness===18&&s.topFit==null;
+  if(s.backThickness!=null&&(!s.back||![16,18].includes(s.backThickness)||!(['shelves','divided'].includes(s.recipe)||attachedBack)))throw Error('Проверьте толщину вкладной задней стенки.');
   if(s.backThickness>=16&&s.thickness<16)throw Error('Для крепления вкладной стенки нужны боковины, дно и крыша толщиной от 16 мм.');
   if(s.sectionShelves!=null&&(!Array.isArray(s.sectionShelves)||s.sectionShelves.length!==s.sections||s.sectionShelves.some(n=>!Number.isInteger(n)||n<0||n>10)||Math.max(...s.sectionShelves)!==s.shelves||!s.kitchenModel&&!['shelves','divided'].includes(s.recipe)))throw Error('Проверьте количество полок в каждой секции.');
   if(recipe.id==='sink'&&(s.back||s.shelves||s.sections!==1))throw Error('У корпуса под мойку нет полок, перегородок и задней стенки.');

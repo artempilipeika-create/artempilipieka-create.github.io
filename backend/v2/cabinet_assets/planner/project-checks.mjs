@@ -49,6 +49,14 @@ function installedPulls(items,room,resolve){
     return pullBoxes(it,t?.production,parts).map(b=>({...extent(world(rectangle(b),it)),minY:elevation(it,room)+b.minY,maxY:elevation(it,room)+b.maxY,id:it.item_id,group:it.assistant_carcass?.group_id,name:'ручка · '+(it.assistant_carcass?.name??it.name)}));
   });
 }
+function referenceOpening(part,travel,room,obstacles){
+  const minZ=part.depth/2;
+  const polygon=world(rectangle({minX:-part.width/2,maxX:part.width/2,minZ,maxZ:minZ+travel}),part);
+  const floor=elevation(part,room),box={...extent(polygon),minY:floor,maxY:floor+part.height};
+  const obstacle=obstacles.find(other=>vertical(box,other)&&overlaps(box,other)&&polygonsOverlap(polygon,rectangle(other)));
+  if(obstacle)return 'объект «'+obstacle.name+'»';
+  return polygon.some(p=>Math.abs(p.x)>room.width/2+.5||Math.abs(p.z)>room.depth/2+.5)?'стену помещения':null;
+}
 export function openingCheck(it,template,items,room,parts=productionParts(it,template)||[],handles=installedPulls(items,room,item=>({production:globalThis.MF_FURNITURE_CORE.PRODUCTION_MODELS[item.bazis_id]}))){
   const own=it.assistant_carcass?.group_id;
   const obstacles=[...items.filter(x=>x.item_id!==it.item_id&&(!own||x.assistant_carcass?.group_id!==own)).map(x=>{
@@ -194,20 +202,27 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
     if(!draft||drafts.has(group??item.item_id))continue;
     drafts.add(group??item.item_id);
     add('draft-execution','error',executionDraftReasons[draft.kind],item);
-    if(draft.kind!=='corner-mechanism')continue;
-    const face=items.find(part=>part.item_id===group+':mechanism-face');
-    if(!face)continue;
-    if(draft.opening_clearance===0){add('draft-opening','error','Перед выдвижным фасадом нет свободного места.',face);continue;}
-    const minX=-face.width/2,maxX=face.width/2,minZ=face.depth/2,maxZ=minZ+draft.opening_clearance;
-    const polygon=world(rectangle({minX,maxX,minZ,maxZ}),face);
-    const box={...extent(polygon),minY:face.elevation_mm,maxY:face.elevation_mm+face.height};
+    if(!group||!['corner-mechanism','laundry'].includes(draft.kind))continue;
     const surrounding=items.filter(part=>part.assistant_carcass?.group_id!==group)
       .map(part=>({...bounds(part,room),name:part.assistant_carcass?.name??part.name}));
-    const obstacle=[...surrounding,...handles.filter(p=>p.group!==group),...solidFeatures(room)]
-      .find(part=>vertical(box,part)&&overlaps(box,part)&&polygonsOverlap(polygon,rectangle(part)));
-    if(obstacle)add('draft-opening','error','Зона выдвижения фасада пересекает: '+obstacle.name+'.',face);
-    else if(polygon.some(p=>Math.abs(p.x)>room.width/2+.5||Math.abs(p.z)>room.depth/2+.5))
-      add('draft-opening','error','Зона выдвижения фасада пересекает стену.',face);
+    const obstacles=[...surrounding,...handles.filter(p=>p.group!==group),...solidFeatures(room)];
+    if(draft.kind==='corner-mechanism'){
+      const face=items.find(part=>part.item_id===group+':mechanism-face');
+      if(!face)continue;
+      if(draft.opening_clearance===0){add('draft-opening','error','Перед выдвижным фасадом нет свободного места.',face);continue;}
+      const hit=referenceOpening(face,draft.opening_clearance,room,obstacles);
+      if(hit)add('draft-opening','error','Зона выдвижения фасада пересекает '+hit+'.',face);
+      continue;
+    }
+    for(const [key,openDefault,label] of [['washer',1073,'Стиральная машина'],['dryer',1096,'Сушильная машина']]){
+      const appliance=items.find(part=>part.item_id===group+':laundry-'+key);
+      if(!appliance)continue;
+      const travel=(draft[key+'_open_depth']??openDefault)-draft[key+'_closed_depth'];
+      if(!Number.isFinite(travel)||travel<=0)continue;
+      const hit=referenceOpening(appliance,travel,room,obstacles);
+      if(hit)add('laundry-door-clearance','error',label+' · зона открытого люка '+travel+' мм пересекает '+hit+'.',appliance,
+        'Проверен свободный объём перед техникой по введённым габаритам.');
+    }
   }
   const runs=kitchenRuns(items,room,material),assemblies=globalThis.MF_COUNTERTOPS.assemblies(runs);
   for(const a of assemblies){

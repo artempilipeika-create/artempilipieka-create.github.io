@@ -21,19 +21,16 @@ test('all six executions can build an editable scene and leave the open project 
   }
 });
 
-test('a sink cutout moves left and right without a piece crossing the plumbing gap',()=>{
-  const left=get('sink-u-drawer',{cutOffset:-40}),right=get('sink-u-drawer',{cutOffset:40});
-  assert.equal(part(left,'u-left').width,part(right,'u-right').width);
-  assert.equal(part(left,'u-right').width,part(right,'u-left').width);
-  for(const [scene,offset] of [[left,-40],[right,40]]){
-    const a=part(scene,'u-left'),b=part(scene,'u-right');
-    assert.equal(a.x+a.width/2,offset-120);
-    assert.equal(b.x-b.width/2,offset+120);
-    assert.equal(checkProject(scene,options).issues.filter(issue=>issue.code==='draft-execution').length,1);
-  }
+test('a sink execution keeps one editable bottom and requires a field check before release',()=>{
+  const scene=get('sink-u-drawer',{cutOffset:-40});
+  const bottom=part(scene,'u-base');
+  assert.deepEqual([bottom.width,bottom.depth,bottom.height],[729,490,16]);
+  assert.equal(bottom.draft_execution.cutout_offset,-40);
+  assert.deepEqual(scene.items.filter(item=>item.item_id.includes(':u-')).map(item=>item.item_id.split(':').at(-1)),
+    ['u-base','u-face']);
+  assert.equal(checkProject(scene,options).issues.filter(issue=>issue.code==='draft-execution').length,1);
   assert.throws(()=>get('sink-u-drawer',{cutOffset:200,width:600}),/сифон/);
-  assert.equal(part(left,'u-left').blank_thickness_mm,16);
-  assert.equal(part(left,'u-face').draft_execution.guide_length,500);
+  assert.equal(part(scene,'u-face').draft_execution.guide_length,500);
   assert.throws(()=>get('sink-u-drawer',{guideLength:550}),/монтажного запаса/);
 });
 

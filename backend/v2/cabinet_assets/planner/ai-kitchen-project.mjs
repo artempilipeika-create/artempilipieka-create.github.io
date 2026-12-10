@@ -145,7 +145,7 @@ export function applyKitchenParameters(adapter,parameters,existing){
     specs.set(id,kitchenSpec(next));
    }else{
     const spec=structuredClone(meta.spec);
-    if(p.back!=='module'&&spec.back){
+    if(p.back!=='module'&&spec.back&&!spec.backThickness){
      const b=projectBackMount(p.back,p.backOffset);
      if(b)spec.backMount=b;else delete spec.backMount;
     }
@@ -436,7 +436,8 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
   }
   const plan=prepareAssistantPlan(draft,{action:update?'update':'create',spec},{cabinetName:replaceSource?.name??name??target?.metadata.name,
    ...(replaceSource&&!update?{id:replaceSource.item_id}:{}),
-   rowPosition:requestedPosition,defaultMaterial:m.body,bodyMaterialId:m.body,frontMaterialId:m.front,metalMaterialId:m.drawer});
+   rowPosition:requestedPosition,defaultMaterial:m.body,bodyMaterialId:m.body,frontMaterialId:m.front,metalMaterialId:m.drawer,
+   backMaterialId:spec.backThickness?(m.parts.back??m.body):undefined});
   const gid=plan.items[0].assistant_carcass.group_id;
   const segments=splitPlinths(plan.next);
   if(draft.state.kitchenParameters?.lowerHeight!=null||spec.kitchenMaterials?.front===KITCHEN_OAK_FRONT)applyKitchenFinishes(segments,gid,m);

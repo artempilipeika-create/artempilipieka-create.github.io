@@ -6,7 +6,7 @@ import {startKitchenPlanning} from './kitchen-planning.mjs';
 import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {planReadyLayout,readyWardrobes} from './wardrobe-ready-layouts.mjs';
-import {buildSpecialExecution,specialExecutions} from './special-executions.mjs?v=20261211-references';
+import {buildSpecialExecution,specialExecutions} from './special-executions.mjs?v=20261211-stage3-executions';
 
 export const readySolutions={
  kitchens:readyKitchens,
@@ -36,9 +36,11 @@ function buildWardrobe(adapter,solution){
 export function buildReadySolution(adapter,category,id,values){
  const solution=readySolutions[category]?.find(item=>item.id===id);
  if(!solution)throw Error('Готовое решение не найдено.');
- const kitchen=category==='kitchens',scene={items:[],view_mode:'3d',displaySettings:presetSettings(kitchen?'warm':'studio'),room:{
+ const kitchen=category==='kitchens',projectRoom=category==='executions'?adapter.bridge.state?.()?.room:null;
+ const room=projectRoom?.setup_complete===true?structuredClone(projectRoom):{
   width:kitchen?3800:3400,depth:kitchen&&solution.corner?3200:3000,height:2700,features:[],setup_complete:true
- }};
+ };
+ const scene={items:[],view_mode:'3d',displaySettings:presetSettings(kitchen?'warm':'studio'),room};
  let selectedId=null;
  const draft=new StateAdapter({...adapter.bridge,supportsElevation:true,state:()=>scene,projectId:()=>null,
   selected:()=>scene.items.find(item=>item.item_id===selectedId),select:id=>{selectedId=id;},refresh(){}});
