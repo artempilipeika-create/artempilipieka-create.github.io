@@ -62,6 +62,7 @@ def test_hardware_and_edge_terms_keep_their_technical_meaning():
     assert 'Prowadnica podszufladowa PRIME by AKS 3D L-350' in text(rail, 'pl')
     edge = 'Кромка ПВХ дуб каньон (365 SWN) 22/1,0мм Cromlex DESIGN (бух.-0,1пог.км.)'
     assert text(edge, 'lt') == 'Kanjono ąžuolo PVC briauna (365 SWN) 22/1,0 mm Cromlex DESIGN (ritinys 0,1 ilg. km)'
+    assert text('Столешницы и дополнительные детали', 'lt') == 'Stalviršiai ir papildomos detalės'
 
 
 def test_registration_and_profile_share_one_language(api, settings, monkeypatch):
