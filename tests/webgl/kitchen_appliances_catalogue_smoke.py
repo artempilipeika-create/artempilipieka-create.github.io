@@ -80,10 +80,10 @@ def check_loft_opening(page, form):
         }""")
 
     form.get_by_role('button',name='Опустить фасад',exact=True).click()
-    page.wait_for_function('() => Math.abs(MF_PLANNER.aiKitchen.preview.entries.get("questionnaire-preview:door-left").group.rotation.x)<.001')
+    page.wait_for_function('() => Math.abs(MF_PLANNER.aiKitchen.preview.entries.get("questionnaire-preview:door-left").group.rotation.x)<1e-8')
     closed_top,closed_bottom=edges()
     form.get_by_role('button',name='Поднять фасад',exact=True).click()
-    page.wait_for_function('() => MF_PLANNER.aiKitchen.preview.entries.get("questionnaire-preview:door-left").group.rotation.x< -1.5707')
+    page.wait_for_function('() => Math.abs(MF_PLANNER.aiKitchen.preview.entries.get("questionnaire-preview:door-left").group.rotation.x+Math.PI/2)<1e-8')
     lifted_top,lifted_bottom=edges()
     assert abs(lifted_top-closed_top)<.00001
     assert abs(lifted_bottom-lifted_top)<.00001 and lifted_bottom>closed_bottom
