@@ -99,7 +99,7 @@ function cornerPlinthFoot(item,items,feet){
   (right?board.blank_plinth_joint?.end_mm>0:board.blank_plinth_joint?.start_mm<0));
  if(!board)return null;
  const {x:centre}=localPoint({x:board.x-item.x,z:board.z-item.z},rotation);
- const x=centre+(right?1:-1)*(board.width/2-20);
+ const x=centre+(right?1:-1)*(board.width/2-50);
  const z=Math.max(...feet.map(foot=>foot.z));
  if(Math.abs(x)>=item.width/2||feet.some(foot=>foot.x!==0&&Math.abs(foot.x-x)<.001&&Math.abs(foot.z-z)<.001))return null;
  return {host:'bottom',x,z,cornerPlinth:true};

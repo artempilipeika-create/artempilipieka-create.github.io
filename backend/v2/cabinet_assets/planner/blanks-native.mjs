@@ -19,7 +19,7 @@ import {nativeRods} from './wardrobe-rods.mjs';
 import {installedCuts,wardrobeHardware} from './wardrobe-aks-native.mjs';
 import {nativeDoorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {isLoftFront,loftHardwareNote,planLoftHardware} from './kitchen-loft-hardware.mjs';
-import {nativeFeet} from './wardrobe-feet.mjs?v=20261212-corner-foot';
+import {nativeFeet} from './wardrobe-feet.mjs?v=20261212-corner-foot-50';
 import {normalizeBlank,validateBlank,cuttingSize,detachCornerPlinth} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {fitSavedCornerPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {glassShelves} from './shelf-donors.mjs';

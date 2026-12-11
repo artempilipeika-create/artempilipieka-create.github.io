@@ -1,5 +1,5 @@
 import {cabinetId,cabinetEnvelope,isInterior} from './cabinet-actions.mjs';
-import {nativeFeet} from './wardrobe-feet.mjs?v=20261212-corner-foot';
+import {nativeFeet} from './wardrobe-feet.mjs?v=20261212-corner-foot-50';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {isEquipment} from './equipment-placement.mjs';
 import {bounds,elevation,tier,scopeMatches,productionParts,MM_TO_WORLD as S} from './furniture-core.mjs';

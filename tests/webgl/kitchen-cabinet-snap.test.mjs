@@ -38,7 +38,7 @@ const local=(it,r)=>rotateXZ(it.x,it.z,-r);
 const runBack=(a)=>kitchenRuns(a.items,a.room).map(r=>[r.members,local(r.position,r.rotation).z]);
 const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
 
-test('perpendicular plinths join with a foot 20 mm inside the shortened end and split on disconnection',()=>{
+test('perpendicular plinths join with a foot 50 mm inside the shortened end and split on disconnection',()=>{
  for(const [swing,rotation] of [['right',0],['left',90]]){
   const a=project(),sign=swing==='right'?1:-1;
   const offsets={profile:.5,surface:20,plinth:80};
@@ -68,7 +68,7 @@ test('perpendicular plinths join with a foot 20 mm inside the shortened end and 
    assert.deepEqual(panelFeet(bottom,items.filter(p=>p!==main)),stock);
    const feet=nativeFeet(items).filter(foot=>foot.host_blank_id===bottom.item_id),extra=feet.find(foot=>foot.name.startsWith('Дополнительная опора цоколя'));
    const end=m.x+sign*main.width/2,axis=local(extra.position,rotation);
-   assert.deepEqual([feet.length,extra.article,axis.x,axis.z,extra.position.y],[5,'86502',end-sign*20,-1048,100]);
+   assert.deepEqual([feet.length,extra.article,axis.x,axis.z,extra.position.y],[5,'86502',end-sign*50,-1048,100]);
   }
   dimensions(a.items);
   const bottom=a.items.find(p=>p.item_id===root+':bottom'),factory=new MeshFactory(a,()=>{});
@@ -91,7 +91,7 @@ test('perpendicular plinths join with a foot 20 mm inside the shortened end and 
 });
 
 test('a corner plinth foot clears the unchanged support rows by moving only the middle front one',()=>{
- function fitted(swing,rotation,depth){
+ function fitted(swing,rotation,depth,rearGap=112,worktopDepth=600){
   const a=project();a.room.depth=a.room.width;
   const sign=swing==='right'?1:-1;
   const root=add(a,'base-corner',{width:1050,depth,swing,handle:'92253',
@@ -99,7 +99,7 @@ test('a corner plinth foot clears the unchanged support rows by moving only the 
   {...rotateXZ(sign*1975,-1460.5,rotation),rotation,elevation_mm:0});
   a.select(root+':bottom');const current=selectedCarcass(a);
   saveKitchen(a,{current,fields:kitchenFields('base-corner',current.metadata.spec),
-   returnFields:{...standardFields(a,'base-swing'),width:500,depth:450,rearGap:112,handle:'92253'}});
+   returnFields:{...standardFields(a,'base-swing'),width:500,depth:450,rearGap,worktopDepth,handle:'92253'}});
   return {a,sign,bottom:a.items.find(p=>p.item_id===root+':bottom')};
  }
  for(const [swing,rotation] of [['right',0],['left',90]]){
@@ -107,15 +107,23 @@ test('a corner plinth foot clears the unchanged support rows by moving only the 
   const stock=panelFeet(bottom),installed=panelFeet(bottom,a.items),extra=installed.find(f=>f.cornerPlinth);
   const centre=stock.find(f=>f.x===0&&f.z===extra.z);
   assert.equal(stock.length,6);assert.equal(installed.length,7);
-  assert.equal(Math.abs(extra.x-centre.x),7);
+  assert.equal(Math.abs(extra.x-centre.x),37);
   const shifted=installed.find(f=>f.x===0&&f.z===centre.z-58);
   assert.ok(shifted);assert.equal(shifted.x,centre.x);
   assert.deepEqual(installed.filter(f=>f!==extra&&f!==shifted),stock.filter(f=>f!==centre));
   for(const [i,foot] of installed.entries())for(const other of installed.slice(i+1))
    assert.ok(Math.abs(foot.x-other.x)>=57.2||Math.abs(foot.z-other.z)>=58);
   const exported=nativeFeet(a.items).find(f=>f.host_blank_id===bottom.item_id&&f.name.startsWith('Дополнительная опора цоколя'));
-  assert.equal(local(exported.position,rotation).x,sign*1968);
+  assert.equal(local(exported.position,rotation).x,sign*1938);
  }
+ const clear=fitted('right',0,510,140,650);
+ const free=panelFeet(clear.bottom,clear.a.items);
+ assert.deepEqual(free.slice(0,-1),panelFeet(clear.bottom));
+ assert.equal(Math.abs(free.at(-1).x),65);
+ const close=fitted('right',0,510,35);
+ const crowded=panelFeet(close.bottom,close.a.items),front=crowded.at(-1);
+ assert.equal(Math.abs(front.x),40);
+ assert.ok(crowded.some(f=>f.x===0&&f.z===front.z-58));
  const {a,bottom}=fitted('right',0,200);
  assert.deepEqual(panelFeet(bottom,a.items),panelFeet(bottom));
  assert.throws(()=>nativeFeet(a.items),/Недостаточно места между передним и задним рядами опор/);

@@ -41,7 +41,7 @@ import meshes from './plinth-foot-meshes.json' with {type:'json'};
 import {plinthFoot} from './plinth-options.mjs';
 import decorMeshes from './decor-meshes.json' with {type:'json'};
 import {decorFoot,centralFoot} from './decor-feet.mjs';
-import {panelFeet} from './wardrobe-feet.mjs?v=20261212-corner-foot';
+import {panelFeet} from './wardrobe-feet.mjs?v=20261212-corner-foot-50';
 import {shelfSupportPlan} from './sekura.mjs';
 import {vertices as mystiVertices,indices as mystiIndices} from './mysti-mesh.mjs';
 import {vertices as supportVertices,indices as supportIndices} from './sekura-mesh.mjs';

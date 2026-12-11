@@ -2,7 +2,7 @@ import {PlannerWorkspace} from './workspace.mjs?v=20261209-compact-tools';
 import {StateAdapter} from './state-adapter.mjs?v=20261211-corner-plinth';
 import {History} from './history.mjs?v=20261211-material-prices';
 import {Interaction} from './interaction.mjs?v=20261211-corner-plinth';
-import {FallbackPlan} from './fallback.mjs?v=20261212-corner-foot';
+import {FallbackPlan} from './fallback.mjs?v=20261212-corner-foot-50';
 import {placementError,elevation,tier,kitchenSettings,dimensionPatch,rotateXZ,doorFamily,doorVariant,cornerVariantInfo,cornerVariant,tallVariantInfo,tallVariant,tallUpperShelves} from './furniture-core.mjs';
 const get=id=>document.getElementById(id);
 const make=(tag,id,text)=>{const el=document.createElement(tag);if(id)el.id=id;if(text!==undefined)el.textContent=text;return el;};
@@ -464,7 +464,7 @@ class PlannerApplication {
   async replaceRenderer(softwareOnly){
     // Keep the current scene and its controls available until both implementations load.
     const [native,softwareModule]=await Promise.allSettled([
-      import('./scene.mjs?v=20261212-corner-foot'),import('./canvas-renderer.mjs?v=steady-camera-2')
+      import('./scene.mjs?v=20261212-corner-foot-50'),import('./canvas-renderer.mjs?v=steady-camera-2')
     ]);
     const previous=this.scene,view=previous?.captureView?.(),oldMode=previous?.mode;
     const settings=previous&&{layer:previous.layer,clientView:previous.clientView,selectionScope:previous.selectionScope,
