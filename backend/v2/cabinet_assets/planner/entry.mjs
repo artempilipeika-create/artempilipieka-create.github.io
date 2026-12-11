@@ -2,7 +2,7 @@ import {PlannerWorkspace} from './workspace.mjs?v=20261209-compact-tools';
 import {StateAdapter} from './state-adapter.mjs?v=20261211-corner-plinth';
 import {History} from './history.mjs?v=20261211-material-prices';
 import {Interaction} from './interaction.mjs?v=20261211-corner-plinth';
-import {FallbackPlan} from './fallback.mjs';
+import {FallbackPlan} from './fallback.mjs?v=20261212-corner-foot';
 import {placementError,elevation,tier,kitchenSettings,dimensionPatch,rotateXZ,doorFamily,doorVariant,cornerVariantInfo,cornerVariant,tallVariantInfo,tallVariant,tallUpperShelves} from './furniture-core.mjs';
 const get=id=>document.getElementById(id);
 const make=(tag,id,text)=>{const el=document.createElement(tag);if(id)el.id=id;if(text!==undefined)el.textContent=text;return el;};
@@ -34,7 +34,7 @@ import {applyChanges} from './mobility.mjs';
 import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';
 import {ProjectSafety} from './project-safety.mjs?v=20261211-unified-upper';
 import {SceneDimensions} from './dimensions.mjs';
-import {BlanksUI} from './blanks-ui.mjs?v=20261211-corner-plinth';
+import {BlanksUI} from './blanks-ui.mjs?v=20261212-corner-foot';
 import {CabinetControls} from './cabinet-controls.mjs?v=20261211-stage3-executions';
 import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261211-corner-plinth';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs?v=20261209-kitchen-sizing';
@@ -464,7 +464,7 @@ class PlannerApplication {
   async replaceRenderer(softwareOnly){
     // Keep the current scene and its controls available until both implementations load.
     const [native,softwareModule]=await Promise.allSettled([
-      import('./scene.mjs?v=20261211-unified-upper'),import('./canvas-renderer.mjs?v=steady-camera-2')
+      import('./scene.mjs?v=20261212-corner-foot'),import('./canvas-renderer.mjs?v=steady-camera-2')
     ]);
     const previous=this.scene,view=previous?.captureView?.(),oldMode=previous?.mode;
     const settings=previous&&{layer:previous.layer,clientView:previous.clientView,selectionScope:previous.selectionScope,

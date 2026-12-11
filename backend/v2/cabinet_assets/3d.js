@@ -1819,7 +1819,6 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(hingeItems.some(it=>it.blind_hinge))payload.minimum_importer='9.9.55';
   if(blankItems.some(it=>it.blank?.full_perimeter))payload.minimum_importer='9.9.56';
   if(blankItems.some(it=>it.blank?.axis==='side'&&/:corner-strip-edge-face$/.test(it.blank_item_id)&&!Number.isInteger(it.blank.width)))payload.minimum_importer='9.9.57';
-  if(blankItems.some(it=>it.metal_drawer_materials))payload.minimum_importer='9.9.58';
   if(blankItems.some(it=>it.blank?.spacer_cuts?.some(cut=>cut.length===3)))payload.minimum_importer='9.9.59';
   if(fittingItems.some(it=>it.cargo_opening_mm))payload.minimum_importer='9.9.61';
   const layout=globalThis.MF_FURNITURE_CORE.assemblyModuleLayout(state.items,
@@ -1852,6 +1851,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
    /^kitchen-fascia-\d+$/.test(row.blank_item_id)&&row.blank?.width>1200))payload.minimum_importer='9.9.64';
   if(payload.items.some(row=>row.wardrobe_z1_front&&row.assembly_module))payload.minimum_importer='9.9.65';
   if(hingeItems.some(row=>row.kitchen_loft_hardware))payload.minimum_importer='9.9.67';
+  if(blankItems.some(row=>row.metal_drawer_materials))payload.minimum_importer='9.9.69';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

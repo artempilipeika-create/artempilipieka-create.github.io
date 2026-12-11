@@ -11,6 +11,7 @@ import {albumGeometry,albumProfiles} from './cabinet_assets/planner/album-geomet
 import {doorHardware} from './cabinet_assets/planner/wardrobe-door-layout.mjs';
 import {doorHinges} from './cabinet_assets/planner/wardrobe-hinges.mjs';
 import {feetCatalogue,panelFeet} from './cabinet_assets/planner/wardrobe-feet.mjs';
+import {fitSavedCornerPlinths} from './cabinet_assets/planner/wardrobe-plinth-runs.mjs';
 import {corniceOutline,kitchenUpperAccessoryPlans} from './cabinet_assets/planner/kitchen-top-trims.mjs';
 
 const round = value => Math.round(value * 1e5) / 1e5;
@@ -280,7 +281,7 @@ function productionViews(items,room,fixtures){
     if(item.module_type==='blank'&&item.assistant_carcass?.spec.feet){
       const fitting=feetCatalogue.find(f=>f.article===item.assistant_carcass.spec.feet.article);
       if(fitting){
-        for(const foot of panelFeet(item)){
+        for(const foot of panelFeet(item,items)){
           const offset=rotateXZ(foot.x,foot.z,item.rotation||0);
           feet.push({item:item.item_id,height:fitting.height,absolute:true,
             position:{x:item.x+offset.x,y:levels[item.item_id]-fitting.height/2,z:item.z+offset.z}});
@@ -317,4 +318,12 @@ function productionViews(items,room,fixtures){
   });
   return {room,levels,hinges,feet,profiles,niches,drawingNotes,shapes,equipment};
 }
-process.stdout.write(JSON.stringify(geometry(JSON.parse(readFileSync(0,'utf8')))));
+function cornerPlinthFeet(items){
+  fitSavedCornerPlinths(items);
+  return items.filter(it=>it.assistant_carcass?.spec.kitchenModel==='base-corner'&&
+    it.item_id===it.assistant_carcass.group_id+':bottom'&&
+    panelFeet(it,items).some(foot=>foot.cornerPlinth)).map(it=>it.item_id);
+}
+
+const scene=JSON.parse(readFileSync(0,'utf8'));
+process.stdout.write(JSON.stringify(scene.onlyCornerPlinthFeet?cornerPlinthFeet(scene.items):geometry(scene)));

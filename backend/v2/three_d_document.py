@@ -199,7 +199,7 @@ def with_installed_drawer_depths(items):
             yield it
 
 
-def hardware_for(it):
+def hardware_for(it, *, extra_plinth_foot=False):
     meta = it.get('assistant_carcass') or {}
     hutch = (meta.get('spec') or {}).get('deskHutch')
     if hutch and it.get('item_id', '').startswith(prefix := str(meta['group_id']) + ':hutch:'):
@@ -374,7 +374,7 @@ def hardware_for(it):
                 else:
                     rows.append(_row('Саморез 4×20',centre['screws'],'pcs',centre['screw']))
     elif leg and key=='bottom':
-        count=2*(2+inner)
+        count=2*(2+inner)+int(extra_plinth_foot)
         screw=leg['screw']
         rows=[*rows,_row('Опора '+leg['name']+' '+str(leg['height'])+' мм',count,'pcs',leg['article']),
               _row('Саморез '+('3,5×16' if screw=='20646' else '4×20'),count*leg['screws'],'pcs',screw)]
@@ -794,6 +794,13 @@ def render(name,scene,materials,preview_png=None,module_previews=None):
     story.extend([table,Spacer(1,3*mm),p('Предварительная 3D-спецификация. Далее каждый модуль расположен на отдельном листе, затем идёт сводная закупка. Цены заполняются по фактическому прайсу.','small'),PageBreak()])
     aggregate=OrderedDict()
     kits = project_lighting_kits(items)
+    extra_foot_hosts = set()
+    for it in items:
+        spec = (it.get('assistant_carcass') or {}).get('spec') or {}
+        if spec.get('kitchenModel')=='base-corner' and (spec.get('feet') or {}).get('article') in PLINTH_FEET:
+            from .kitchen_estimate import project_corner_plinth_feet
+            extra_foot_hosts.update(project_corner_plinth_feet(items))
+            break
     lighting_prices = {}
     def money(value):
         return 'Уточнить' if value is None else f'{value:.2f}'.replace('.', ',')
@@ -802,7 +809,7 @@ def render(name,scene,materials,preview_png=None,module_previews=None):
         story.append(p('Комплектация по модулям','title'))
         title=f"{i}. {it.get('name') or MODULES.get(it.get('module_type'),'Модуль')} · {it.get('width')} x {it.get('height')} x {it.get('depth')} мм"
         body=materials.get(str(it.get('body_variant_id')),'Не выбран');front='Стекло 4 мм / Z1' if (wall_special_variant(it) or {}).get('family','').startswith('vitrine') else 'Без фасада' if open_tall_variant(it) else 'Стекло 4 мм / Z1 чёрный' if vitrine_variant(it) else materials.get(str(it.get('front_variant_id')),'Не выбран')
-        hardware,note=hardware_for(it)
+        hardware,note=hardware_for(it,extra_plinth_foot=it.get('item_id') in extra_foot_hosts)
         if kit := kits.get(it.get('item_id')):
             hardware = [*hardware, *kit['rows']]
             mounting = [f"Группа {i}: {g['watts']:g} Вт, блок {g['rated']} Вт" for i, g in enumerate(kit['groups'], 1)]

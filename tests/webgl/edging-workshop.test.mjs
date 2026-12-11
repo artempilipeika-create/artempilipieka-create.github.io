@@ -10,6 +10,7 @@ import {deskSpec,newDesk} from '../../backend/v2/cabinet_assets/planner/desk-lay
 import {newDresser,syncDresser} from '../../backend/v2/cabinet_assets/planner/dresser-layout.mjs';
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {productionParts,PRODUCTION_MODELS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {metalDrawerSystems} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
 
 const items=spec=>new Map(buildCarcass(spec,{idPrefix:'qa'}).parts.map(({key,item})=>[key,item]));
 const edges=(parts,key)=>parts.get(key).blank_edge_code;
@@ -92,4 +93,53 @@ test('the BAZIS numbering pass copies the final position and preserves the posit
  assert.deepEqual(old,{ArtPos:'7.1',Designation:'Контрольный код'});
  assert.equal(props.get(panel).get('Позиция конструктора'),'M2-03');
  assert.equal(props.get(panel).get('Клей кромки'),'PUR');
+});
+
+test('pinned metal drawer helpers stay in the model and only real boards enter the verified BAZIS drilling report',()=>{
+ const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const functions=src.slice(src.indexOf('function panelMaterialKind'),src.indexOf('function childAt'))+
+  src.slice(src.indexOf('const DRAWER_SERVICE_PANELS'),src.indexOf('function importProject'));
+ function fixture(fail=null){
+  const wood=(Name,Thickness=16)=>({panel:true,Name,Thickness,MaterialName:'ЛДСП',GMin:{z:0},
+   Contour:{Min:{x:0,y:0},Max:{x:490,y:520}},ToObject:p=>p});
+  const lower=[wood('Полик'),wood('Задняя ст.')],upper=[wood('З/С AQ LineBox'),wood('Дно AQ LineBox')];
+  const helpers=[wood('Вертикальная1',1),wood('Вертикальная1',1),wood('Наполнение AQ LineBox',.1)];
+  const separate=wood('Вертикальная1',18);
+  const drawer1={Name:'Шуфляда 1',children:[...lower,...helpers.slice(0,2)]},drawer2={Name:'Шуфляда 2',children:[helpers[2],...upper]};
+  const cabinet={Name:'Тумба с шуфлядами',children:[drawer1,drawer2,separate]},model={children:[cabinet]};
+  const assembly_module={number:2,name:cabinet.Name,width:600};
+  const record=(obj,system)=>({obj,owners:[cabinet],item:{name:obj.Name,assembly_module,...(system?
+   {metal_drawer_materials:{},source_sha256:metalDrawerSystems[system].sha}:{})}});
+  const records=[record(drawer1,'legrabox-c'),record(drawer2,'aq-171'),record(separate)];
+  if(fail==='missing-board')drawer1.children.splice(1,1);
+  const panels=[...lower,...upper,separate],props=new Map(),drilled=[],log=[];
+  const walkPanels=(obj,visit)=>{if(obj.panel)visit(obj);else for(const child of obj.children)walkPanels(child,visit);};
+  const context=vm.createContext({model,records,furnitureObjects:[drawer1,drawer2,separate],log,
+   normalizePanelName:name=>name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(),protectedOpticalKind:()=>null,
+   asList:obj=>({Count:obj.children?.length??0,Objects:obj.children}),childAt:(list,index)=>list.Objects[index],isServiceFrame:()=>false,
+   objectTypeChecker:{ObjectIsPanel:obj=>!!obj.panel},
+   walkPanels,
+   historyOperations:{RegisterObjectChanging(){}},
+   objectData:{GetObjectUserProperties:obj=>props.get(obj)??new Map(),SetObjectUserProperties:(obj,value)=>props.set(obj,value)},
+   Action:{ArrangePositions(){panels.forEach((panel,index)=>{if(fail!=='no-position'||panel!==lower[0])panel.ArtPos=String(index+1);});return true;}},
+   fastenerOperations:{NewHoleDrilling:()=>({AddBody:panel=>drilled.push(panel),AddFasteners:obj=>assert.equal(obj,model),DrillHoles(){},
+    Bodies:{FindBodyInfo:()=>({Holes:{Count:0}})}})}
+  });
+  const report=()=>vm.runInContext(functions+`
+   const marks=prepareAssemblyMarks(records,furnitureObjects,log);
+   useHierarchicalPositions(model,marks,[],log);
+   verifyAssemblyMarks(marks.checks);
+   JSON.stringify(nativeDrilling(model,marks.parts));`,context);
+  return {report,drilled,panels,helpers,log};
+ }
+ const valid=fixture(),report=JSON.parse(valid.report());
+ assert.deepEqual(valid.drilled,valid.panels);
+ assert.deepEqual(report.panels.map(row=>row.mark),['1','2','3','4','5']);
+ assert.equal(report.panels.at(-1).name,'Вертикальная1'); // A real panel elsewhere with the same name is still numbered.
+ assert.ok(valid.helpers.every(panel=>panel.ArtPos===undefined));
+ assert.equal(valid.log.filter(line=>line.startsWith('МАРКИРОВКА ШУФЛЯДЫ:')).length,2);
+ assert.throws(fixture('missing-board').report,/дно и задняя стенка/);
+ const invalid=fixture('no-position');
+ assert.throws(invalid.report,/нет позиции детали/);
+ assert.equal(invalid.drilled.length,0);
 });

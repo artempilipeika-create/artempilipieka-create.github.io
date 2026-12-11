@@ -46,6 +46,11 @@ def project_geometry(scene, *, include_legacy=False, include_drawings=False, inc
     return geometry(json.dumps(state, sort_keys=True, separators=(',', ':')).encode())
 
 
+def project_corner_plinth_feet(items):
+    state = {'items': items, 'onlyCornerPlinthFeet': True}
+    return geometry(json.dumps(state, sort_keys=True, separators=(',', ':')).encode())
+
+
 def board_panel(part, owner, book, body_id=None):
     variant = part.get('variant')
     if not variant and part['role']=='drawer' and body_id:

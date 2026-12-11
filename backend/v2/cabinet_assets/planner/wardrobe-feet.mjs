@@ -1,9 +1,11 @@
-import {worldPoint} from './blank-bindings.mjs';
+import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {backTrim,backSideTrim,rearClearance} from './panel-machining.mjs';
 import {jointRows,dividerScheme} from './carcass-joints.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 
-import {plinthFeet,plinthPanel} from './plinth-options.mjs';
+import {plinthFeet,plinthFoot,plinthPanel} from './plinth-options.mjs';
+import {cornerSpec} from './furniture-core.mjs';
+import footMeshes from './plinth-foot-meshes.json' with {type:'json'};
 
 import {decorativeFeet,centralFoot,decorativePlan,turn} from './decor-feet.mjs';
 export const feetCatalogue=[{article:'118779',name:'Регулятор М6',category:'end',height:10,diameter:20,drillDepth:16,
@@ -70,7 +72,55 @@ function planAtDepth(spec,depth){
  return rows;
 }
 
-export function panelFeet(item){
+const plinthFootprints=new Map();
+function plinthFootprint(leg){
+ if(!plinthFootprints.has(leg.article)){
+  const asset=leg.mesh??(leg.socket?leg.file.slice(0,-5):leg.article);
+  const [positions]=footMeshes[asset]??[];
+  if(!positions)return {width:leg.radius*2,depth:leg.radius*2};
+  const vertices=new Int16Array(Uint8Array.from(atob(positions),v=>v.charCodeAt(0)).buffer);
+  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+  for(let i=0;i<vertices.length;i+=3){
+   minX=Math.min(minX,vertices[i]);maxX=Math.max(maxX,vertices[i]);
+   // The native foot's Y axis becomes Z in its installed position.
+   minZ=Math.min(minZ,vertices[i+1]);maxZ=Math.max(maxZ,vertices[i+1]);
+  }
+  plinthFootprints.set(leg.article,{width:(maxX-minX)/10,depth:(maxZ-minZ)/10});
+ }
+ return plinthFootprints.get(leg.article);
+}
+
+function cornerPlinthFoot(item,items,feet){
+ const meta=item.assistant_carcass,s=meta.spec,rotation=item.rotation||0;
+ if(s.kitchenModel!=='base-corner'||!plinthFoot(s)||!feet.length)return null;
+ const right=cornerSpec({...item,assemblyWallOffset:0})?.side==='right';
+ const board=items.find(board=>board.rotation===rotation&&board.elevation_mm===meta.position.elevation_mm&&
+  (board.item_id===meta.group_id+':plinth'||board.blank_plinth_run?.includes(meta.group_id))&&
+  (right?board.blank_plinth_joint?.end_mm>0:board.blank_plinth_joint?.start_mm<0));
+ if(!board)return null;
+ const {x:centre}=localPoint({x:board.x-item.x,z:board.z-item.z},rotation);
+ const x=centre+(right?1:-1)*(board.width/2-20);
+ const z=Math.max(...feet.map(foot=>foot.z));
+ if(Math.abs(x)>=item.width/2||feet.some(foot=>foot.x!==0&&Math.abs(foot.x-x)<.001&&Math.abs(foot.z-z)<.001))return null;
+ return {host:'bottom',x,z,cornerPlinth:true};
+}
+
+function clearCornerSupport(item,feet,corner,strict){
+ const centre=feet.find(foot=>foot.x===0&&foot.z===corner.z);
+ if(!centre)return [...feet,corner];
+ const {width,depth}=plinthFootprint(plinthFoot(item.assistant_carcass.spec));
+ if(Math.abs(centre.x-corner.x)>=width)return [...feet,corner];
+ const moved={...centre,z:centre.z-Math.ceil(depth*2)/2};
+ const rear=Math.min(...feet.map(foot=>foot.z));
+ const collides=feet.some(foot=>foot!==centre&&Math.abs(foot.x-moved.x)<width&&Math.abs(foot.z-moved.z)<depth);
+ if(moved.z<(corner.z+rear)/2||collides){
+  if(strict)throw Error(item.assistant_carcass.name+' · Недостаточно места между передним и задним рядами опор для дополнительной ножки цоколя.');
+  return feet;
+ }
+ return [...feet.map(foot=>foot===centre?moved:foot),corner];
+}
+
+export function panelFeet(item,items=[],{strict=false}={}){
  const meta=item.assistant_carcass;
  if(!meta?.spec.feet||item.module_type!=='blank')return [];
  const key=item.item_id.slice(meta.group_id.length+1);
@@ -82,15 +132,17 @@ export function panelFeet(item){
    else if(key.startsWith('divider-'))hostZ=(rearClearance(s)+(s.bottomFit==='none'?s.thickness:0)-(s.dividerSetback??0))/2;
    else hostZ=backSideTrim(s.backMount,key)/2;
  }
- return footPlan(s).filter(f=>f.host===key).map(f=>({...f,z:f.z-hostZ,x:key==='bottom'?f.x:0}));
+ const feet=footPlan(s).filter(f=>f.host===key).map(f=>({...f,z:f.z-hostZ,x:key==='bottom'?f.x:0}));
+ const corner=key==='bottom'&&cornerPlinthFoot(item,items,feet);
+ return corner?clearCornerSupport(item,feet,corner,strict):feet;
 }
-export function nativeFeet(items){
+export function nativeFeet(items,scene=items){
  const out=[];
- for(const it of items)for(const foot of panelFeet(it)){
+ for(const it of items)for(const foot of panelFeet(it,scene,{strict:true})){
    const selected=feetCatalogue.find(f=>f.article===it.assistant_carcass.spec.feet.article);
    const def=foot.centre?centralFoot(selected.height):selected;
    const p=worldPoint(foot,it.rotation||0);
-   out.push({article:def.article,name:(foot.centre?'Центральная опора · ':'')+def.name+(def.finish?' · '+def.finish:'')+' · '+def.height+' мм · '+it.name,host_blank_id:it.item_id,source_file:def.file,source_sha256:def.sha,
+   out.push({article:def.article,name:(foot.cornerPlinth?'Дополнительная опора цоколя · ':foot.centre?'Центральная опора · ':'')+def.name+(def.finish?' · '+def.finish:'')+' · '+def.height+' мм · '+it.name,host_blank_id:it.item_id,source_file:def.file,source_sha256:def.sha,
      ...(selected.category==='decor'?{decorative_support:true}:{}),rotation:((it.rotation||0)+(foot.yaw||0))%360,elastic_resize:false,position:{x:it.x+p.x,y:it.elevation_mm,z:it.z+p.z}});
  }
  return out;

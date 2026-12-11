@@ -1,5 +1,5 @@
 import {cabinetId,cabinetEnvelope,isInterior} from './cabinet-actions.mjs';
-import {nativeFeet} from './wardrobe-feet.mjs';
+import {nativeFeet} from './wardrobe-feet.mjs?v=20261212-corner-foot';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {isEquipment} from './equipment-placement.mjs';
 import {bounds,elevation,tier,scopeMatches,productionParts,MM_TO_WORLD as S} from './furniture-core.mjs';
@@ -52,7 +52,7 @@ export class FallbackPlan {
     if(this.xrayEnabled){
       const members=this.adapter.items.filter(it=>cabinetId(it)&&(this.layer==='all'||tier(it)===this.layer)),fittings=[];
       for(const member of members){
-        try{fittings.push(...(member.blank_axis==='front'?doorHinges(member,members):nativeFeet([member])));}
+        try{fittings.push(...(member.blank_axis==='front'?doorHinges(member,members):nativeFeet([member],this.adapter.items)));}
         catch{/* A manually edited panel can lose its mounting points. Keep drawing the other cabinets. */}
       }
       c.fillStyle='#34565c';for(const {position:p} of fittings){c.beginPath();c.arc(m.ox+(p.x-m.cx)*m.scale,m.oy+(p.z-m.cz)*m.scale,3,0,2*Math.PI);c.fill();}
