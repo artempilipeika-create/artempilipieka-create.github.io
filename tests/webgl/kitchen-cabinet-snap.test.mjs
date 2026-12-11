@@ -33,6 +33,36 @@ const local=(it,r)=>rotateXZ(it.x,it.z,-r);
 const runBack=(a)=>kitchenRuns(a.items,a.room).map(r=>[r.members,local(r.position,r.rotation).z]);
 const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
 
+test('a compact automatic corner saves and reopens without narrowing the door or changing a connected cabinet',()=>{
+ for(const swing of ['left','right']){
+  const a=project(),root=add(a,'base-corner',{swing,width:850},{x:0,z:-400,rotation:0,elevation_mm:0});
+  const part=(gid,key)=>a.items.find(p=>p.item_id===gid+':'+key);
+  const spec=()=>part(root,'left').assistant_carcass.spec;
+  function edit(patch,returnFields){
+   a.select(root+':left');const current=selectedCarcass(a);
+   return saveKitchen(a,{current,fields:{...kitchenFields('base-corner',spec()),...patch},returnFields});
+  }
+  assert.deepEqual([spec().width,spec().workshop.blind,part(root,'door-'+swing).width,part(root,'corner-filler').width],[850,550,297,120]);
+  a.restore(JSON.parse(JSON.stringify(a.snapshot())));
+  edit({width:830});assert.equal(spec().workshop.blind,530);
+  edit({width:1000,workshop:{...spec().workshop,blind:670,blindMode:'manual'}});
+  assert.throws(()=>edit({width:950}),/дверной проём 300–600/);
+  assert.equal(spec().workshop.blind,670);
+  edit({width:950,workshop:{...spec().workshop,blindMode:'auto'}},standardFields(a,'base-swing'));
+  const {id:mate}=cornerReturnFields(a,root);
+  assert.ok(mate);assert.equal(spec().workshop.blind,619.5);
+  assert.throws(()=>edit({width:919}),/от 920 до/);
+  edit({width:920});
+  assert.equal(part(mate,'left').depth,510);
+  assert.equal(kitchenRuns(a.items,a.room).find(r=>r.members.includes(root+':bottom')).corner_joints[0].return_id,mate+':bottom');
+  commitCabinet(a,mate,{dx:0,dz:250});
+  assert.equal(cornerReturnFields(a,root).id,null);
+  edit({width:850});assert.equal(spec().workshop.blind,550);
+  assert.equal(spec().workshop.returnDepth,undefined);
+  assert.equal(part(mate,'left').depth,510);
+ }
+});
+
 test('a workshop corner exposes 20 mm of the 120 mm false panel beyond the perpendicular closed door',()=>{
  for(const rotation of [0,90,180,270])for(const swing of ['left','right'])for(const sink of [false,true])for(const finish of ['edge','applied']){
   const a=project(),id=add(a,'base-corner',{swing,workshop:{blind:550,sink,cornerFinish:finish},shelves:sink?0:1,width:950,depth:450,worktopDepth:600},

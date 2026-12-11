@@ -674,6 +674,7 @@ class KitchenWorkshop(StrictModel):
     returnDepth: int | None = Field(default=None,ge=138,le=1200,strict=True,exclude_if=lambda v:v is None)
     returnProjection: float | None = Field(default=None,ge=0,le=100,strict=True,exclude_if=lambda v:v is None)
     cornerLayout: Literal['auto','profile','handles'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    blindMode: Literal['auto','manual'] | None = Field(default=None,exclude_if=lambda v:v is None)
     cornerFinish: Literal['edge','applied'] | None = Field(default=None,exclude_if=lambda v:v is None)
     edgeDepth: int | None = Field(default=None,strict=True,ge=1,le=1200,exclude_if=lambda v:v is None)
     blind: float | None = Field(default=None,ge=150,le=900,multiple_of=0.5,strict=True,exclude_if=lambda v:v is None)
@@ -998,7 +999,7 @@ class CarcassDesign(CarcassSpec):
         if kind=='tall-appliance':
             optional.add('alignment')
         if kind=='base-corner' and self.kitchenStandard in (4,5,6):
-            optional.add('cornerLayout')
+            optional |= {'cornerLayout','blindMode'}
         if kind=='base-corner' and self.kitchenStandard in (5,6):
             optional |= {'returnDepth','returnProjection'}
         if o.model_fields_set - optional != fields or o.pull and o.pull not in DOOR_HARDWARE:

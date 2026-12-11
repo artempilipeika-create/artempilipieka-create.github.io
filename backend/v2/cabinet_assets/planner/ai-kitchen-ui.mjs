@@ -1,17 +1,17 @@
-import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-constructive-fixes';
+import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
-import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine} from './ai-kitchen.mjs?v=20261211-constructive-fixes';
+import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261211-constructive-fixes';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261211-compact-corner';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
@@ -40,10 +40,10 @@ function productCard(url,label){
 const modelFor=id=>kitchenModels.find(m=>m.id===id);
 
 import {kitchenBaskets} from './kitchen-baskets.mjs';
-import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
-import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261211-constructive-fixes';
+import {cornerDesign,cornerBlindForWidth,cornerWidthRange,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs?v=20261211-compact-corner';
+import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-constructive-fixes';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-compact-corner';
 import {edgingControls} from './edging.mjs';
 
 function cabinetSizeLimits(id){
@@ -219,6 +219,11 @@ export class AIKitchenUI{
   this.manual=Boolean(this.fields.kitchenOverrides?.length);
   this.originalFields=structuredClone(this.fields);
   this.returnArm=id==='base-corner'&&current?cornerReturnFields(this.app.adapter,current.metadata.group_id):null;this.returnDirty=false;
+  if(this.returnArm?.library)this.fields.cornerBlindPinned=true;
+  else if(id==='base-corner'&&!this.returnArm?.id&&this.fields.workshop.blindMode==='auto'){
+   delete this.fields.workshop.returnDepth;
+   delete this.fields.workshop.returnProjection;
+  }
   this.returnOverhang=null;
   this.fixingScope='one';this.projectFixing=null;
   this.fixture=current?.items.find(it=>it.item_id.endsWith(':bottom'))?.worktop_fixture;
@@ -243,7 +248,7 @@ export class AIKitchenUI{
   const own=isWorkshop(f.id),corner=isCorner(f.id),tall=isTall(f.id),hasDoors=hasFurnitureDoor(f.id,f.workshop);
   const machine=['base-oven','base-dishwasher','tall-appliance','tall-fridge','tall-cargo'].includes(f.id);
   this.dialog.dataset.section=this.tab;
-  this.updateArmDrawing=null;this.cargoControls=null;this.form.replaceChildren();
+  this.updateArmDrawing=null;this.updateCornerWidth=null;this.cargoControls=null;this.form.replaceChildren();
   for(const b of this.tabs.children){
    if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':basket?'Корзины':own?'Наполнение':'Полки';
    b.hidden=(b.dataset.tab==='light'&&['base-dishwasher','base-oven','tall-fridge'].includes(f.id))||(b.dataset.tab==='handles'&&f.id==='tall-open');
@@ -364,8 +369,27 @@ export class AIKitchenUI{
    const supplier=el('a','Карточка '+basket.series+' '+basket.article+' у поставщика');supplier.href=basket.url;supplier.target='_blank';supplier.rel='noopener';this.form.append(supplier);
   }
   if(own&&['inside','size'].includes(this.tab)){
-   if(corner){number('blind','Глухая часть вместе с блендой, мм',f.workshop.blind,150,900,v=>f.workshop.blind=v,.5);
+   if(corner){const blind=number('blind','Глухая часть вместе с блендой, мм',f.workshop.blind,150,900,v=>f.workshop.blind=v,.5);
     if(f.id==='base-corner'){
+     const arm=this.returnArm;
+     if(!arm?.id&&!arm?.library&&!this.returnDirty){
+      select('blindMode','Расчёт глухой части',f.workshop.blindMode??'manual',[['auto','По ширине корпуса'],['manual','Задать вручную']],v=>{
+       f.workshop.blind=cornerBlindForWidth(f);
+       f.workshop.blindMode=v;
+       if(v==='auto'){delete f.workshop.returnDepth;delete f.workshop.returnProjection;}
+      });
+     }
+     const range=el('p');grid.append(range);
+     this.updateCornerWidth=()=>{
+      const attached=this.returnDirty||arm?.id||arm?.library;
+      const automatic=!attached&&f.workshop.blindMode==='auto';
+      const value=attached&&arm?.fields?blindFromReturn(f,arm.fields):cornerBlindForWidth(f);
+      blind.readOnly=Boolean(attached||automatic);
+      if(blind.readOnly)blind.value=Number.isFinite(value)?value:'';
+      const {min,max}=cornerWidthRange(value);
+      range.textContent=automatic?'Проём двери от 300 мм. Глухая часть подбирается под ширину корпуса.':
+       Number.isFinite(value)?'С этой глухой частью ширина корпуса от '+min+' до '+max+' мм.':'';
+     };
      select('cornerContent','Наполнение угла',f.workshop.sink?'sink':'shelf',[['shelf','С полкой'],['sink','Под мойку']],v=>{f.workshop.sink=v==='sink';f.shelves=f.workshop.sink?0:1;this.fixture=f.workshop.sink?defaultFixture('sink'):null;});
      select('cornerLayout','Положение угла',f.workshop.cornerLayout??'saved',[...(f.workshop.cornerLayout?[]:[['saved','Как в сохранённой тумбе']]),['auto','По выбранной ручке'],['profile','Под Gola или врезную ручку'],['handles','Двойная бленда 50 × 50 мм']],v=>{if(v==='saved')delete f.workshop.cornerLayout;else f.workshop.cornerLayout=v;});
      const handles=handleCorner(cornerDesign(f));
@@ -849,6 +873,7 @@ export class AIKitchenUI{
   else this.view.textContent=open?'Закрыть двери':'Открыть двери';
   this.saveButton.disabled=true;
   try{
+   this.updateCornerWidth?.();
    this.updateArmDrawing?.();
    const cargo=f.id==='tall-cargo'?kitchenCargoPlacement(this.app.adapter,f,this.current):null;
    if(cargo&&this.cargoControls){

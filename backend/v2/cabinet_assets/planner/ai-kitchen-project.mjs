@@ -1,12 +1,12 @@
 import {findAssistantCabinetPosition,prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-constructive-fixes';
-import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenFootHeight,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261211-constructive-fixes';
+import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenFootHeight,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
 import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,upperWorktopTop,kitchenGroup,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation,sourceProduction,productionParts} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
-import {cornerDesign,isCornerBodyBoard,isTall,sceneCapacity} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
+import {cornerDesign,cornerWidthRange,isCornerBodyBoard,isTall,sceneCapacity} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {cabinetEnvelope,cabinetPlacementItems} from './cabinet-actions.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageFits} from './tall-cargo.mjs';
@@ -146,9 +146,10 @@ export function applyKitchenParameters(adapter,parameters,existing){
    if(planned){
     fields.materials=kitchenMaterials({metadata:meta,items:group});
     const next=plannedCabinetFields(adapter,fields,p,carrier);
-    spec=kitchenSpec(next);
+    const cornerBlindPinned=cornerIds.has(id);
+    spec=kitchenSpec({...next,cornerBlindPinned});
     if(checkWorktop&&next.handle!==fields.handle&&worktopFitFromSpec(spec).overhang<0){
-     spec=kitchenSpec({...next,rearGap:fields.rearGap});
+     spec=kitchenSpec({...next,rearGap:fields.rearGap,cornerBlindPinned});
     }
    }else{
     spec=structuredClone(meta.spec);
@@ -635,8 +636,9 @@ export function blindFromReturn(corner,mate){
 }
 export function fitCornerOpening(fields,blind,mate){
  const opening=fields.width-blind;
- if(!Number.isFinite(blind)||blind<150||blind>900||opening<300||opening>600)
-  throw Error('При ширине корпуса '+fields.width+' мм глухая часть занимает '+blind+' мм, проём двери '+opening+' мм. Для проёма 300–600 мм задайте ширину корпуса от '+Math.ceil(blind+300)+' до '+Math.min(1200,Math.floor(blind+600))+' мм.');
+ if(!Number.isFinite(blind)||blind<150||blind>900)throw Error('Глухая часть угла должна быть 150–900 мм.');
+ const {min,max}=cornerWidthRange(blind);
+ if(opening<300||opening>600)throw Error('Глухая часть '+blind+' мм, проём двери '+opening+' мм. При текущем примыкании задайте ширину корпуса от '+min+' до '+max+' мм.');
  const workshop={...fields.workshop,blind};
  if(mate){
   workshop.returnDepth=mate.depth;
@@ -799,7 +801,8 @@ export function refitJoinedCorner(adapter,items,member){
  return draft.items;
 }
 export function saveKitchen(adapter,options){
- const {current,fields,returnFields,stamp}=options;
+ const {current,returnFields,stamp}=options;
+ let {fields}=options;
  if(!current){
   if(fields.id==='base-corner'&&options.replaceSource?.countertopEnabled!==false)validateCornerWorktop(fields,null,'Основная столешница');
   if(!isBase(fields.id)||!adapter.items.some(it=>it.assistant_carcass?.spec.kitchenModel==='base-corner'))return saveOneKitchen(adapter,options);
@@ -813,10 +816,16 @@ export function saveKitchen(adapter,options){
  if(stamp&&stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте карточку шкафа ещё раз.');
  const id=current.metadata.group_id;
  if(adapter.selected?.assistant_carcass?.group_id!==id)throw Error('Выбран другой шкаф. Откройте его карточку.');
+ const joined=fields.id==='base-corner'?cornerReturnFields(adapter,id):null;
+ if(joined?.library)fields={...fields,cornerBlindPinned:true};
+ else if(joined&&!joined.id&&!returnFields&&fields.workshop.blindMode==='auto'){
+  const {returnDepth,returnProjection,...workshop}=fields.workshop;
+  fields={...fields,workshop};
+ }
  const previous=fieldsForGroup(adapter,id);
  const mainWorktop=fields.id==='base-corner'&&cornerWorktopEnabled(adapter,id);
- if(fields.id==='base-corner'&&(returnFields||fields.swing===current.metadata.spec.front.swing)){
-  const joined=cornerReturnFields(adapter,id),mate=returnFields??(joined.id?joined.fields:null);
+ if(joined&&(returnFields||fields.swing===current.metadata.spec.front.swing)){
+  const mate=returnFields??(joined.id?joined.fields:null);
   if(returnFields&&joined.library)throw Error('Размеры библиотечного модуля задаются в его собственной карточке.');
   if(returnFields&&joined.worktopEnabled)validateCornerWorktop(returnFields,joined.id?joined.fields:null,'Примыкающая столешница');
   if(mate){
@@ -839,5 +848,5 @@ export function saveKitchen(adapter,options){
    }
   }
  }
- return saveOneKitchen(adapter,options);
+ return saveOneKitchen(adapter,{...options,fields});
 }

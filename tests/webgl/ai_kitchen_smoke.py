@@ -776,6 +776,31 @@ def corner_joint(page, projects, pid):
     restored=[p for p in scene['items'] if p['item_id'].startswith(ids['corner']+':corner-strip-edge-')]
     assert len(restored)==3 and all(p['depth']==50 and p['assistant_carcass']['spec']['kitchenStandard']==6 for p in restored)
     print('Verified both corner hands, the 50 mm face, backing and rear stop, their screws, old project upgrade and BAZIS export.',flush=True)
+    # A new standalone corner can use a compact width without manually editing the blind section.
+    ids['corner']=page.evaluate("""async()=>{
+      const {adapter,bridge,aiKitchen}=MF_PLANNER,s=bridge.snapshot();
+      s.scene.items=[];s.scene.selected_item_id=null;s.selectedId=null;
+      await bridge.loadSnapshot(s,bridge.projectMeta());
+      await aiKitchen.add('base-corner');
+      return adapter.selected.assistant_carcass.group_id;
+    }""")
+    edit('size')
+    form.locator('[name=width]').fill('850')
+    form.locator('[name=width]').press('Tab')
+    apply()
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    edit('size')
+    expect(form.locator('[name=width]')).to_have_value('850')
+    form.get_by_role('button',name='Закрыть',exact=True).click()
+    compact=next(p['assistant_carcass']['spec'] for p in projects.projects[pid]['scene']['items']
+                 if p['item_id']==ids['corner']+':bottom')
+    opening=compact['width']-compact['workshop']['blind']
+    assert compact['width']==850 and opening>=300
+    with page.expect_download() as downloaded:click_bazis_export(page)
+    parts=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))['items']
+    bottom=next(p for p in parts if p.get('blank_item_id')==ids['corner']+':bottom')
+    door=next(p for p in parts if p.get('blank_item_id','').startswith(ids['corner']+':door-'))
+    assert bottom['target']['width']==850 and door['target']['width']==opening-3
 
 
 def cabinet_drag(page, projects, pid):

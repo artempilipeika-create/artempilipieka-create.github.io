@@ -39,6 +39,7 @@ export function workshopOptions(id,stored={}){
  if(id==='base-corner'){
   o.cornerFinish=stored.cornerFinish??'edge';
   if(stored.cornerLayout)o.cornerLayout=stored.cornerLayout;
+  if(stored.blindMode)o.blindMode=stored.blindMode;
   o.edgeDepth=stored.edgeDepth??WORKSHOP_CORNER.edgeDepth;
   if(stored.returnDepth!=null)o.returnDepth=stored.returnDepth;
   if(stored.returnProjection!=null)o.returnProjection=stored.returnProjection;
@@ -125,6 +126,14 @@ export function workshopDrawerHeights(s,{lowerHeight,bottomOffset=0}={}){
 }
 export function cornerDesign(fields){
  return {kitchenModel:fields.id,kitchenStandard:6,workshop:{...fields.workshop,pull:fields.handle==='none'?null:fields.handle},front:{topProfile:fields.handle==='118124'}};
+}
+export function cornerBlindForWidth(fields){
+ const workshop=fields.workshop;
+ if(workshop?.blindMode!=='auto'||workshop.returnDepth!=null||fields.cornerBlindPinned)return workshop?.blind;
+ return Math.min(600,Math.max(150,fields.width-300));
+}
+export function cornerWidthRange(blind){
+ return {min:Math.ceil(blind+300),max:Math.min(1200,Math.floor(blind+600))};
 }
 export function cornerBodyFront(s){
  return s.workshop.blind-cornerReveal(s)-(s.workshop.returnProjection??s.thickness);
