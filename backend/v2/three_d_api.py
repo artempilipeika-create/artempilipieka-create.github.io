@@ -176,6 +176,7 @@ class KitchenFilling(StrictModel):
     kind: Literal['drawers-two','drawers-three','dryer','cargo']
     pull: str | None = Field(default=None,pattern=r'^[0-9]{5,6}$',exclude_if=lambda v:v is None)
     backMount: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
+    plinthEnabled: Literal[False] | None = Field(default=None,exclude_if=lambda v:v is None)
 
     @field_validator('pull')
     @classmethod

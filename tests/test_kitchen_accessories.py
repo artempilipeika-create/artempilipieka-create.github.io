@@ -33,6 +33,17 @@ def test_saved_plinth_settings_and_pdf(tmp_path):
  for patch in [dict(shape='bad'),dict(inset=-1),dict(width=0),dict(height=301)]:
   with pytest.raises(ValidationError):Scene(items=[a,b],plinths=[dict(plinth,**patch)])
 
+def test_native_cargo_preserves_a_disabled_plinth_when_reopened():
+ from backend.v2.three_d_cargo import VARIANTS
+ v=next(v for v in VARIANTS if v['brand']=='focus' and v['execution']=='standard')
+ cargo=dict(item(v),name='Карго',width=200,layout='drawers',drawers=1,kitchenFilling={'kind':'cargo'})
+ assert Scene(items=[cargo]).model_dump(mode='json')['items'][0]['kitchenFilling']=={'kind':'cargo'}
+ cargo['kitchenFilling']['plinthEnabled']=False
+ saved=Scene(items=[cargo])
+ reopened=Scene.model_validate_json(saved.model_dump_json())
+ assert reopened.items[0].kitchenFilling.plinthEnabled is False
+ assert (reopened.items[0].bazis_file,reopened.items[0].bazis_sha256)==(v['source_file'],v['source_sha256'])
+
 def test_served_assets_are_allowlisted_without_enabling_other_paths():
  from fastapi import FastAPI
  from fastapi.testclient import TestClient

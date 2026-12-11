@@ -67,8 +67,24 @@ export class AccessoryUI{
   const setting=(s.plinths||[]).find(p=>p.automatic);this.add.hidden=!!setting;
   const toggle=el('label','Цоколь по расстановке'),enabled=el('input');enabled.type='checkbox';enabled.checked=!!setting;enabled.setAttribute('aria-label','Цоколь по расстановке');toggle.prepend?toggle.prepend(enabled):toggle.append(enabled);this.auto.append(toggle);
   this.app.listen(enabled,'change',()=>this.change('Автоматический цоколь',()=>{
-   if(enabled.checked)this.automatic();else s.plinths=s.plinths.filter(p=>!p.automatic);
+   if(enabled.checked)this.automatic();else{
+    s.plinths=s.plinths.filter(p=>!p.automatic);
+    s.items=s.items.map(it=>A.supportsDefaultPlinth(it)?{...it,kitchenFilling:{...it.kitchenFilling,plinthEnabled:false}}:it);
+   }
   }));
+  if(!setting&&A.supportsDefaultPlinth(a.selected)&&!plans.some(p=>!p.automatic&&p.members.includes(a.selected.item_id))){
+   const selectedId=a.selected.item_id,label=el('label','Цоколь у выбранного модуля'),input=el('input');
+   input.type='checkbox';input.checked=a.selected.kitchenFilling.plinthEnabled!==false;
+   input.setAttribute('aria-label','Цоколь у выбранного модуля');label.append(input);this.auto.append(label);
+   this.app.listen(input,'change',()=>this.change('Участок цоколя',()=>{
+    s.items=s.items.map(it=>{
+     if(it.item_id!==selectedId)return it;
+     const kitchenFilling={...it.kitchenFilling};
+     if(input.checked)delete kitchenFilling.plinthEnabled;else kitchenFilling.plinthEnabled=false;
+     return {...it,kitchenFilling};
+    });
+   }));
+  }
   if(!setting&&s.plinths?.length)this.auto.append(el('p','Включение переведёт ручные цоколи на автоматический расчёт. Материалы сохранятся.'));
   if(setting){
    const autoPlans=plans.filter(p=>p.automatic),note=el('p',autoPlans.length?'Участки: '+autoPlans.map(p=>p.error||p.width+' × '+(p.height-3)+' × 18').join(' / ')+' мм.':'Добавьте нижние шкафы или пеналы — цоколь появится автоматически.');note.className='studio-hint';this.auto.append(note);

@@ -37,6 +37,7 @@
  function select(it,variant){const v=dishwashers.find(v=>v.variant===variant);if(!v)throw new Error('Не найдено исполнение посудомойки');return {...it,bazis_id:v.id,bazis_file:v.source_file,bazis_sha256:v.source_sha256,bazis_resize:true,handles:variant==='gola'?'handleless':'handles'};}
  const runFor=(state,id)=>C().kitchenRuns(state.items,state.room).find(r=>r.members.includes(id));
  const supportsPlinth=it=>Boolean(it&&(C().isKitchenModule(it)||C().isTallModule(it)&&it.base!=='wall'&&C().heights(it).base_height>3));
+  const supportsDefaultPlinth=it=>Boolean(it?.kitchenFilling&&it.module_type==='base_cabinet'&&it.base!=='wall'&&C().isKitchenModule(it));
  // Worktops follow the rear edge and cabinet tops. Plinths instead follow the
  // closed facade and support height, including tall cabinets of different depth.
  function plinthRuns(items,room,lookup=()=>null){
@@ -77,7 +78,7 @@
   const runs=C().kitchenRuns(state.items,state.room),used=new Set();
   return (state.plinths||[]).filter(e=>!e.automatic).map(e=>{
    const run=runs.find(r=>r.members.some(id=>e.members.includes(id)));
-   const error=message=>({id:e.id,error:message,members:e.members,parts:[]});
+    const error=message=>({id:e.id,error:message,members:[...new Set([...e.members,...(run?.members??[])])],parts:[]});
    if(!run)return error('Ряд для цоколя удалён. Удалите его карточку.');
    if(e.members.some(id=>state.items.some(it=>it.item_id===id)&&!run.members.includes(id)))return error('Ряд разделён. Удалите цоколь и добавьте его к новым участкам.');
    if(run.members.some(id=>used.has(id)))return error('Два цоколя привязаны к одному ряду. Удалите лишний.');
@@ -104,10 +105,12 @@
  // Automatic entries are style/settings, never frozen member lists. Rebuild from
  // current kitchen runs; each physical board uses the verified straight donor.
  function plans(state,lookup=()=>null){
-  const manual=manualPlans(state,lookup),entry=(state.plinths||[]).find(e=>e.automatic);
-  if(!entry)return manual;
+   const manual=manualPlans(state,lookup),explicit=(state.plinths||[]).find(e=>e.automatic);
+   const entry=explicit??{id:'kitchen-filling-plinth'};
   const excluded=new Set([...(entry.excluded_members||[]),...manual.flatMap(p=>p.members)]);
-  const items=state.items.filter(it=>!excluded.has(it.item_id)).map(it=>entry.material_id?{...it,plinthMaterialId:entry.material_id}:it);
+   const items=state.items.filter(it=>!excluded.has(it.item_id)&&(explicit||supportsDefaultPlinth(it)&&it.kitchenFilling.plinthEnabled!==false))
+    .map(it=>entry.material_id?{...it,plinthMaterialId:entry.material_id}:it);
+   if(!items.length)return manual;
   const runs=plinthRuns(items,state.room,lookup),source=variants.find(v=>v.kind==='plinth'&&v.variant==='straight'),out=[];
   for(const run of runs)for(const p of run.parts.filter(p=>p.role==='plinth'&&p.length>0)){
    const rotation=run.rotation;
@@ -136,5 +139,5 @@
  });}
  const names={straight:'Прямой',left:'Возврат слева',right:'Возврат справа',u:'П-образный'};
  function drawing(shape){const left=shape==='left'||shape==='u',right=shape==='right'||shape==='u';return '<svg viewBox="0 0 160 80" aria-hidden="true"><path d="M20 60H140'+(right?'V15':'')+(left?'M20 60V15':'')+'" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round"/><path d="M20 72H140" stroke="currentColor" opacity=".25"/><text x="80" y="35" text-anchor="middle" font-size="10" fill="currentColor">вид сверху</text></svg>';}
- root.MF_ACCESSORIES=Object.freeze({variants,dishwashers,info,model,dimensionError,parts,facades,profiles,hardware,select,panels,elastic,runFor,supportsPlinth,plinthRuns,plans,nativeItems,names,drawing});
+  root.MF_ACCESSORIES=Object.freeze({variants,dishwashers,info,model,dimensionError,parts,facades,profiles,hardware,select,panels,elastic,runFor,supportsPlinth,supportsDefaultPlinth,plinthRuns,plans,nativeItems,names,drawing});
 })(globalThis);

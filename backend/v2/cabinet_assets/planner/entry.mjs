@@ -28,7 +28,7 @@ import {PresentationUI} from './presentation-ui.mjs?v=20261209-compact-tools';
 import {ExecutionUI} from './execution-ui.mjs';
 import {changeModuleView} from './module-view.mjs';
 import {FinishCatalogue} from './finish-catalogue.mjs';
-import {AccessoryUI} from './accessory-ui.mjs?v=20261210-stage23';
+import {AccessoryUI} from './accessory-ui.mjs?v=20261211-native-plinth';
 import {MobilityUI} from './mobility-ui.mjs';
 import {applyChanges} from './mobility.mjs';
 import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';

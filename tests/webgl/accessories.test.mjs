@@ -43,6 +43,43 @@ test('Row resize, manual overrides, duplicate prevention and split-row errors',(
  s.items[1].x=2000;assert.match(A.plans(s)[0].error,/разделён/);
  const dup=state();dup.plinths.push({...dup.plinths[0],id:'q'});assert.match(A.plans(dup)[1].error,/Два цоколя/);assert.throws(()=>A.nativeItems(dup),/Два цоколя/);
 });
+test('Native kitchen filling gets one matching plinth on its standard legs unless explicitly covered or disabled',()=>{
+ const rotation=90,material='green18';
+ const filling=(kind,id,width,x)=>{
+  const p=C.PRODUCTION_MODELS[id];
+  return C.normalizeKitchen({item_id:kind,name:p.label,module_type:'base_cabinet',bazis_id:id,bazis_file:p.source_file,
+   bazis_sha256:p.source_sha256,bazis_resize:true,width,height:820,depth:510,body_height:720,base_height:100,
+   base:'legs',layout:'drawers',drawers:kind==='cargo'?1:2,handles:'handles',kitchenFilling:{kind},
+   kitchenOffsets:{profile:.5,surface:20,plinth:50},plinthMaterialId:material,rotation,...C.rotateXZ(x,0,rotation)});
+ };
+ const cargo=filling('cargo',globalThis.MF_CARGO.family.default_id,200,-100);
+ const dryer=filling('dryer',globalThis.MF_PULLOUT_DRYERS.family.default_id,600,300);
+ const untouched={...dryer,item_id:'original',kitchenFilling:undefined,...C.rotateXZ(900,0,rotation)};
+ const s={room,items:[cargo,dryer,untouched],plinths:[]},before=JSON.stringify(s);
+ const lookup=id=>({variant_id:id,name:'Test green',article:'G18'});
+ const [plan]=A.plans(s,lookup),[part]=plan.parts;
+ assert.deepEqual(plan.members,['cargo','dryer']);
+ assert.deepEqual([part.length,part.width,part.thickness],[800,97,18]);
+ assert.equal(plan.position.y+part.position.y-part.width/2,0);
+ const front=C.rotateXZ(plan.position.x,plan.position.z,-rotation).z+part.position.z+9;
+ assert.equal(510/2+C.sourceFrontProjection(cargo)-front,50);
+ const [native]=A.nativeItems(s,lookup);
+ assert.equal(native.source_sha256,A.variants.find(v=>v.kind==='plinth'&&v.variant==='straight').source_sha256);
+ assert.deepEqual(native.position,plan.position);
+ assert.deepEqual(native.construction.parts,[part]);
+ assert.equal(JSON.stringify(s),before);
+
+ const factory=new MeshFactory({room,state:s,material:lookup,template},()=>{}),mesh=factory.dress(s.items);
+ const boards=[];mesh.traverse(m=>{if(m.userData.productionPart==='plinth')boards.push(m.userData.part);});
+ assert.deepEqual(boards,[part]);factory.release(mesh);factory.dispose();
+ const disabled={...s,items:[{...cargo,kitchenFilling:{...cargo.kitchenFilling,plinthEnabled:false}},dryer,untouched]};
+ assert.deepEqual(A.plans(JSON.parse(JSON.stringify(disabled))).map(p=>p.members),[['dryer']]);
+ const manual={...s,items:[cargo,dryer],plinths:[{id:'p',members:['cargo'],shape:'straight'}]};
+ assert.deepEqual(A.plans(manual).map(p=>[p.id,p.width]),[['p',800]]);
+ manual.plinths[0].width=99;
+ const invalid=A.plans(manual);
+ assert.equal(invalid.length,1);assert.match(invalid[0].error,/Проверьте размеры/);
+});
 test('Served 9.9.2 importer assigns the explicit plinth material and accepts symmetric source frame',()=>{
  const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8'),c=vm.createContext({MF_MODERN_CABINETS:globalThis.MF_MODERN_CABINETS,MF_WALL_SPECIAL:globalThis.MF_WALL_SPECIAL,require:createRequire(import.meta.url),console,process});vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
  for(const shape of Object.keys(A.names)){const out=A.nativeItems(state(0,shape),id=>({name:id,thickness:18}))[0];assert.equal(c.materialPalette(out).body.name,'green18');assert.equal(c.panelMaterialKind('Цоколь',{Thickness:18},out),'body');const d=c.detectAxisMap({x:600,y:100,z:600},out.source_default);assert.equal(d.map.width,'x');assert.equal(d.map.depth,'z');}

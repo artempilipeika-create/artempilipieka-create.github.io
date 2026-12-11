@@ -11,7 +11,7 @@ import './upper-model.js?v=20261021-gola';
 import './gola-variants.js?v=20261021-gola';
 import './gola-model.js?v=20261021-gola';
 import './accessory-variants.js?v=20261021-accessories';
-import './accessories.js?v=20261021-accessories';
+import './accessories.js?v=20261211-native-plinth';
 import './pullout-dryer-variants.js';
 import './pullout-dryer-model.js';
 import './open-tall-variants.js';

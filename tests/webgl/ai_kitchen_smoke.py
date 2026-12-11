@@ -256,7 +256,7 @@ def scenario(page, projects, pid):
     assert sum(i['item_id'].startswith(drawer_prefix) and i['item_id'].endswith('-face') for i in scene['items'])==3
     # Start a separate empty room to exercise saved native filling sources at 820 mm.
     page.evaluate("""async()=>{const a=MF_PLANNER,s=a.bridge.snapshot();s.scene.items=[];
-      s.scene.selected_item_id=null;s.selectedId=null;await a.bridge.loadSnapshot(s,a.bridge.projectMeta());}""")
+      s.scene.plinths=[];s.scene.selected_item_id=null;s.selectedId=null;await a.bridge.loadSnapshot(s,a.bridge.projectMeta());}""")
     page.evaluate("()=>MF_PLANNER.workspace.panel('left',true)")
     fill=page.locator('#kitchen-filling-dialog')
     def edit_filling(item):
@@ -276,6 +276,14 @@ def scenario(page, projects, pid):
             page.locator('[data-ai-kitchen="'+kind+'"]').click()
         wait_for_state(page, 'k=>MF_PLANNER.adapter.selected?.kitchenFilling?.kind===k',kind)
         ids[kind]=page.evaluate('MF_PLANNER.adapter.selected.item_id')
+        if kind in ('cargo','dryer'):
+            wait_for_state(page, """id=>{
+              const {adapter,scene}=MF_PLANNER,it=adapter.items.find(x=>x.item_id===id);
+              const plan=MF_ACCESSORIES.plans(adapter.state).find(p=>p.members.includes(id));
+              const part=plan?.parts[0];let meshes=0;
+              scene.scene.traverse(m=>{if(m.isMesh&&m.userData.productionPart==='plinth'&&m.userData.part?.part_id===part?.part_id)meshes++;});
+              return meshes===1&&plan.position.y===0&&part.size.y===(it.legHeightMm??it.base_height)-3&&part.size.z===18;
+            }""",ids[kind])
         edit_filling(ids[kind])
         if kind=='cargo':
             photo=fill.locator('.kitchen-picture-choices').get_by_role('button',name='NORWING',exact=True)
@@ -304,6 +312,11 @@ def scenario(page, projects, pid):
     assert any(p['machining'] for p in custom['adjusted_panels'])
     assert any((r.get('construction') or {}).get('pullout_dryer') for r in payload['items'])
     assert any((r.get('construction') or {}).get('cargo') for r in payload['items'])
+    exported_plinths=[p['part_id'] for r in payload['items'] if r.get('construction',{}).get('key')=='row.plinth'
+                      for p in r['construction']['parts']]
+    for cabinet_id in (ids['cargo'],ids['dryer']):
+        part_id=page.evaluate('id=>MF_ACCESSORIES.plans(MF_PLANNER.adapter.state).find(p=>p.members.includes(id))?.parts[0]?.part_id',cabinet_id)
+        assert exported_plinths.count(part_id)==1
     saved=projects.projects[pid]['scene']
     native={it['item_id']:it for it in saved['items']}
     assert all(native[key]['countertopMaterialId']==WORKTOP_ID for key in ids.values())
