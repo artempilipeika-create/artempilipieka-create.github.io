@@ -65,13 +65,18 @@ export function resizeConnectedLayout(source,next,items,room,replacements){
   return items.filter(it=>component.has(it.item_id)).map(it=>updated.get(it.item_id));
 }
 
+export function straightLayoutMembers(id,joints){
+ const ids=new Set([id]);
+ for(const member of ids)for(const j of joints)if(j.kind==='straight'){
+  if(j.a===member)ids.add(j.b);else if(j.b===member)ids.add(j.a);
+ }
+ return ids;
+}
+
 // Walk one straight shoulder of an L without including cabinets along the other wall.
 export function connectedReturn(selected,items,room){
  if(!selected)return null;
- const joints=layoutJoints(items,room),ids=new Set([selected.item_id]);
- for(const id of ids)for(const j of joints)if(j.kind==='straight'){
-  if(j.a===id)ids.add(j.b);else if(j.b===id)ids.add(j.a);
- }
+ const joints=layoutJoints(items,room),ids=straightLayoutMembers(selected.item_id,joints);
  const joint=joints.find(j=>j.kind==='corner'&&ids.has(j.b));
  if(!joint)return null;
  const corner=items.find(it=>it.item_id===joint.a);

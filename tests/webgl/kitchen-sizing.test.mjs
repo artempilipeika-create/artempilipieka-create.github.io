@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {nativeDocument} from '../../backend/v2/constructor_native.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
-import {applyKitchenParameters,fitKitchenRowAdjustment,refitKitchenAfterRoomChange,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {applyKitchenParameters,cornerReturnFields,fitCornerOpening,blindFromReturn,fitKitchenRowAdjustment,refitKitchenAfterRoomChange,standardFields,saveKitchen,previewKitchenWallGaps} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {KITCHEN_PLANNING_DEFAULTS,kitchenUpperDimensions,projectKitchenFields,projectStockKitchen} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
-import {kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {surroundLayout} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
 import {kitchenWallOffset} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
-import {kitchenRowSpace,nextKitchenPosition} from '../../backend/v2/cabinet_assets/planner/kitchen-row-space.mjs';
+import {kitchenRowSpace,kitchenWallGaps,nextKitchenPosition} from '../../backend/v2/cabinet_assets/planner/kitchen-row-space.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from '../../backend/v2/cabinet_assets/planner/kitchen-loft.mjs';
 import {planLoftHardware} from '../../backend/v2/cabinet_assets/planner/kitchen-loft-hardware.mjs';
 import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
@@ -29,6 +30,44 @@ function add(a,id,values={}){
  const row=kitchenRowSpace(a.items,a.room,'A',id.startsWith('wall-')?'wall':'base');
  return saveKitchen(a,{fields:f,rowPosition:nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation),fixture:null});
 }
+
+test('width preview keeps the left edge, separates obstacles from walls, and measures both corner shoulders',()=>{
+ const a=project(4200);a.room.depth=3200;
+ function place(kind,x,z){
+  return saveKitchen(a,{fields:standardFields(a,kind),rowPosition:{x,z,rotation:0,elevation_mm:0}});
+ }
+ const cabinet=place('base-drawer-unit',-1100,-1272),neighbour=place('base-drawer-unit',-200,-1272);
+ a.select(cabinet+':bottom');const selected=selectedCarcass(a);
+ const preview=width=>{
+  const spec=kitchenSpec({...kitchenFields('base-drawer-unit',selected.metadata.spec),width});
+  return previewKitchenWallGaps(a,selected,spec,surroundLayout(spec))[0];
+ };
+ const before=structuredClone(a.items),clear=preview(750),over=preview(950);
+ assert.deepEqual([clear.wall,clear.left,clear.right,clear.nearest.right.gap],['A',700,2750,150]);
+ assert.deepEqual([over.right,over.nearest.right.gap],[2550,-50]);
+ assert.equal(over.nearest.right.name,a.items.find(p=>p.item_id===neighbour+':bottom').assistant_carcass.name);
+ assert.deepEqual(a.items,before);
+ const deep={item_id:'deep',x:0,z:0,elevation_mm:0,rotation:0,module_type:'blank',base:'wall',width:600,height:700,depth:700};
+ const shallow={...deep,item_id:'shallow',x:600,depth:200};
+ const column={name:'Колонна',minX:1000,maxX:1100,minZ:240,maxZ:300,minY:0,maxY:2200};
+ assert.deepEqual(kitchenWallGaps(a.room,deep,[deep,shallow],{obstacles:[column]}).nearest.right,{name:'Колонна',gap:700});
+ const end=place('base-drawer-unit',1570,-1272);
+ a.select(end+':bottom');const endSelection=selectedCarcass(a);
+ const wide=kitchenSpec({...kitchenFields('base-drawer-unit',endSelection.metadata.spec),width:1000});
+ assert.equal(previewKitchenWallGaps(a,endSelection,wide,surroundLayout(wide))[0].right,-170);
+
+ const corner=project(4200),root=saveKitchen(corner,{fields:standardFields(corner,'base-corner'),rowPosition:{x:0,z:-400,rotation:0,elevation_mm:0}});
+ saveKitchen(corner,{fields:standardFields(corner,'base-swing')});
+ corner.select(root+':bottom');const current=selectedCarcass(corner),mate=cornerReturnFields(corner,root).fields;
+ const fields={...kitchenFields('base-corner',current.metadata.spec),width:950};
+ const spec=kitchenSpec(fitCornerOpening(fields,blindFromReturn(fields,mate),mate));
+ const full=previewKitchenWallGaps(corner,current,spec,surroundLayout(spec));
+ const short=previewKitchenWallGaps(corner,current,spec,surroundLayout(spec),{...mate,width:500});
+ assert.deepEqual([full[0].wall,full[1].wall],['A','D']);
+ assert.deepEqual(short[0],full[0]);
+ assert.equal(short[1].left+short[1].right-full[1].left-full[1].right,100);
+ assert.equal(cornerReturnFields(corner,root).fields.width,600);
+});
 function addLoft(a,host,values={}){
  const p=a.state.kitchenParameters.upperMezzanine;
  const fields=kitchenLoftFields({...standardFields(a,'wall-loft'),height:p.height},kitchenLoftHosts(a).find(candidate=>candidate.id===host),p.projection);

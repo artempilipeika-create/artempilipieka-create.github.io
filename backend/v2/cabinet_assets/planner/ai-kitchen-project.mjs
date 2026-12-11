@@ -3,14 +3,15 @@ import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFie
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
-import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,upperWorktopTop,kitchenGroup,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation,sourceProduction,productionParts} from './furniture-core.mjs';
+import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,upperWorktopTop,kitchenGroup,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation,sourceProduction,productionParts,bounds,roomObstacles} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
 import {cornerDesign,cornerWidthRange,isCornerBodyBoard,isTall,resizeDetachedCorner,sceneCapacity} from './kitchen-workshop.mjs?v=20261211-compact-corner';
-import {cabinetEnvelope,cabinetPlacementItems} from './cabinet-actions.mjs';
+import {cabinetEnvelope,cabinetPlacementItems,resizedKitchenLayout} from './cabinet-actions.mjs?v=20261211-wall-gap';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageFits} from './tall-cargo.mjs';
-import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout} from './corner-layout.mjs';
+import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout,straightLayoutMembers} from './corner-layout.mjs?v=20261211-wall-gap';
+import {kitchenWallGaps} from './kitchen-row-space.mjs?v=20261211-wall-gap';
 import {projectBackMount} from './panel-machining.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
 import {fitKitchenTrims,putKitchenTrim,isKitchenPenal,sameKitchenTrim} from './kitchen-trims.mjs';
@@ -603,6 +604,45 @@ export function cornerReturnFields(adapter,corner){
  const fields=joint&&joint.a===corner?fieldsForGroup(adapter,joint.b):null;
  if(joint&&!fields)return {library:true};
  return {id:joint?.b??null,fields:fields??standardFields(adapter,'base-swing'),worktopEnabled:cornerWorktopEnabled(adapter,joint?.b)};
+}
+
+export function previewKitchenWallGaps(adapter,current,spec,box,returnFields){
+ const {room}=adapter,meta=current.metadata;
+ const members=cabinetPlacementItems(adapter.items.filter(it=>!it.kitchen_trim));
+ const source=members.find(it=>it.item_id===meta.group_id);
+ if(!source)return [];
+ const target=cabinetEnvelope({...meta,spec},spec.kitchenWorktop?.depth,box);
+ const joints=layoutJoints(members.map(it=>{
+  const id=it.assistant_carcass?.spec.kitchenModel;
+  return id?.startsWith('wall-')?{...it,module_type:'wall_cabinet'}:isTall(id)?{...it,module_type:'tall_cabinet'}:it;
+ }),room);
+ const editedReturn=joints.find(j=>j.kind==='corner'&&j.a===source.item_id);
+ const arm=editedReturn&&members.find(it=>it.item_id===editedReturn.b);
+ let returnTarget;
+ if(returnFields){
+  const returnMeta=arm?.assistant_carcass??{group_id:'return-width-preview',position:{x:0,z:0,elevation_mm:0,rotation:0}};
+  const returnSpec=kitchenSpec(returnFields);
+  returnTarget=cabinetEnvelope({...returnMeta,spec:returnSpec},returnSpec.kitchenWorktop?.depth);
+ }
+ const resized=returnTarget?resizeConnectedLayout(source,target,members,room,arm?new Map([[arm.item_id,returnTarget]]):undefined):
+  isBase(spec.kitchenModel)?resizedKitchenLayout(source,target,members,room):null;
+ const projected=new Map(members.map(it=>[it.item_id,it]));
+ for(const it of resized??[anchoredDimensions(source,target)])projected.set(it.item_id,it);
+ const ids=new Set((resized??[target]).map(it=>it.item_id));
+ let corner=joints.find(j=>j.kind==='corner'&&ids.has(j.a)&&ids.has(j.b));
+ if(returnTarget&&!arm){
+  const placed=cornerReturnPlacement(projected.get(source.item_id),returnTarget);
+  if(placed){projected.set(placed.item_id,placed);corner={a:source.item_id,b:placed.item_id};}
+ }
+ const saved=new Map(members.map(it=>[it.item_id,it])),features=roomObstacles(room);
+ return (corner?[corner.a,corner.b]:[source.item_id]).map(id=>{
+  const row=straightLayoutMembers(id,joints);
+  const subjects=resized?row:new Set([id]);
+  const obstacles=[...features,...members.filter(it=>!ids.has(it.item_id)&&!subjects.has(it.item_id)).map(it=>({...bounds(it,room),name:it.name}))];
+  return kitchenWallGaps(room,projected.get(id),[...row].map(member=>projected.get(member)),{
+   original:[...subjects].map(member=>saved.get(member)).filter(Boolean),subjects:[...subjects].map(member=>projected.get(member)),obstacles
+  });
+ });
 }
 function cornerWorktopEnabled(adapter,id){
  return adapter.items.find(p=>p.item_id===id+':bottom')?.countertopEnabled!==false;

@@ -35,6 +35,16 @@ export function cabinetPlacementItems(items){
  return loose;
 }
 
+export function resizedKitchenLayout(source,target,members,room){
+ const beforeCorner=cornerSpec(source),afterCorner=cornerSpec(target),meta=target.assistant_carcass;
+ // Keep the installed return on its wall when just the opening hand changes.
+ if(beforeCorner&&meta.spec.kitchenStandard>=4&&beforeCorner.side!==afterCorner.side){
+  const spec={...meta.spec,front:{...meta.spec.front,swing:beforeCorner.side}};
+  target={...target,assistant_carcass:{...meta,spec}};
+ }
+ return resizeConnectedLayout(source,target,members,room);
+}
+
 // Reconstruct touching runs from their saved positions so resizing a cabinet
 // keeps its 90° joint and translates every board on the connected return.
 export function resizedKitchenCorner(adapter,current,spec,box){
@@ -46,14 +56,7 @@ export function resizedKitchenCorner(adapter,current,spec,box){
  const target=cabinetEnvelope({...old,spec},spec.kitchenWorktop?.depth??depth,box);
  const beforeCorner=cornerSpec(source),afterCorner=cornerSpec(target);
  if(source.width===target.width&&source.depth===target.depth&&source.assemblyWallOffset===target.assemblyWallOffset&&source.assemblyFrontProjection===target.assemblyFrontProjection&&old.spec.depth===spec.depth&&old.spec.workshop?.blind===spec.workshop?.blind&&beforeCorner?.front_reveal_mm===afterCorner?.front_reveal_mm&&beforeCorner?.side_clearance_mm===afterCorner?.side_clearance_mm)return null;
- // On a handedness change the old return stays on its wall. Move it out by any
- // change in trim depth before fitting the mirrored boards into the same opening.
- let layoutTarget=target;
- if(beforeCorner&&spec.kitchenStandard>=4&&beforeCorner.side!==afterCorner.side){
-  const oldHand={...spec,front:{...spec.front,swing:beforeCorner.side}};
-  layoutTarget={...target,assistant_carcass:{...target.assistant_carcass,spec:oldHand}};
- }
- const changes=resizeConnectedLayout(source,layoutTarget,members,adapter.room);
+ const changes=resizedKitchenLayout(source,target,members,adapter.room);
  if(!changes)return null;
  const offsets=new Map();
  for(const it of changes){

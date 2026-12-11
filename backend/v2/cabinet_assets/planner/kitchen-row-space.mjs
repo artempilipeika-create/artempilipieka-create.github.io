@@ -2,7 +2,7 @@ import {isTall} from './kitchen-workshop.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems} from './assistant-model.mjs';
 import {isBase} from './ai-kitchen.mjs';
-import {kitchenSettings} from './furniture-core.mjs';
+import {bounds,kitchenSettings} from './furniture-core.mjs';
 import {rowWalls,wallLength} from './wardrobe-row.mjs';
 
 export function kitchenRowSpace(items,room,wall,tier,left=0,right=0){
@@ -28,4 +28,39 @@ export function nextKitchenPosition(row,width,depth,gap,elevation=0,center=null)
  const start=center==null?row.start:center-width/2;
  if(!Number.isFinite(width)||width<=0||start<row.start-.5||start+width>row.start+row.remaining+.5)throw Error('Модуль не помещается на свободном участке стены.');
  return {...worldPoint({x:start-row.span/2+width/2,z:-row.cross/2+depth/2+gap},row.rotation),rotation:row.rotation,elevation_mm:elevation};
+}
+
+export function kitchenWallGaps(room,anchor,members,{original=members,subjects=members,obstacles=[]}={}){
+ const rotation=anchor.rotation||0,wall=Object.keys(rowWalls).find(key=>rowWalls[key]===rotation);
+ const span=wallLength(room,wall),cross=rotation%180?room.width:room.depth;
+ const edges=items=>{
+  const intervals=items.map(it=>{
+   const {x}=localPoint(it,rotation);
+   return [x-it.width/2,x+it.width/2];
+  });
+  return [Math.min(...intervals.map(([start])=>start)),Math.max(...intervals.map(([,end])=>end))];
+ };
+ const [lo,hi]=edges(members);
+ const at=localPoint(anchor,rotation),rearOffset=anchor.assemblyWallOffset??kitchenSettings(anchor)?.rearServiceGapMm??0;
+ const atWall=Math.abs(at.z+cross/2-anchor.depth/2-rearOffset)<=2;
+ const axisBox=box=>{
+  const first=localPoint({x:box.minX,z:box.minZ},rotation),last=localPoint({x:box.maxX,z:box.maxZ},rotation);
+  return {...box,start:Math.min(first.x,last.x),end:Math.max(first.x,last.x),back:Math.min(first.z,last.z),front:Math.max(first.z,last.z)};
+ };
+ const bodies=subjects.map(it=>({itemId:it.item_id,...axisBox(bounds(it,room))}));
+ const previous=new Map(original.map(it=>[it.item_id,axisBox(bounds(it,room))])),nearest={};
+ for(const obstacle of obstacles){
+  const p=axisBox(obstacle);
+  // An obstacle beside a deeper section is measured from that section's edge.
+  const corridor=bodies.filter(b=>Math.min(p.maxY,b.maxY)-Math.max(p.minY,b.minY)>.5&&Math.min(p.front,b.front)-Math.max(p.back,b.back)>.5);
+  if(!corridor.length)continue;
+  const saved=corridor.map(b=>previous.get(b.itemId)??b);
+  const oldLo=Math.min(...saved.map(b=>b.start)),oldHi=Math.max(...saved.map(b=>b.end));
+  const side=p.end<=oldLo+.5?'left':p.start>=oldHi-.5?'right':null;
+  if(!side)continue;
+  const leftEdge=Math.min(...corridor.map(b=>b.start)),rightEdge=Math.max(...corridor.map(b=>b.end));
+  const gap=side==='left'?leftEdge-p.end:p.start-rightEdge;
+  if(gap<(nearest[side]?.gap??(side==='left'?span/2+leftEdge:span/2-rightEdge)))nearest[side]={name:p.name,gap};
+ }
+ return {wall,atWall,left:span/2+lo,right:span/2-hi,nearest};
 }
