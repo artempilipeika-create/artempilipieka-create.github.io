@@ -49,7 +49,7 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue .mf3d-module:visible').count()==len(MODELS)+16
+    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+16
     assert page.locator('#module-catalogue [data-ai-kitchen] img').evaluate_all("""async images =>
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();

@@ -407,6 +407,11 @@ function catalogueModelLabel(model){
   return model.label;
 }
 
+function nativeCatalogueScope(model){
+  const {modern,wall_special}=model.production??{};
+  return modern?.filling==='dryer'||(wall_special?.family==='hood'&&wall_special.fixed_native)?'kitchen':'mine';
+}
+
 const catalogueDefaultLimits = {w:[300,3000],h:[300,3000],d:[200,1200]};
 function catalogueDimension([min,max]){
   return min===max ? mmText(min) : mmText(min)+'–'+mmText(max);
@@ -449,6 +454,7 @@ function addCatalogueButton(root,opt){
   b.className='mf3d-module';
   b.type='button';
   b.dataset.category=opt.category||'other';
+  b.dataset.catalogueScope=root.dataset.catalogueScope;
   const model=opt.bazis?bazisById.get(opt.bazis):kitchenTemplates[opt.template];
   b.dataset.search=enrichCatalogueSearch(opt.label,opt.description,opt.search,model?.label,model?.source_file,model?.id,opt.template,opt.module);
   if(opt.module)b.dataset.module=opt.module;
@@ -477,7 +483,7 @@ function addCatalogueButton(root,opt){
   b.onclick=()=>opt.bazis?addBazisModule(opt.bazis):(opt.template?addTemplate(opt.template):addModule(opt.module));
   root.append(b);
 }
-let activeModuleFilter='all';
+let activeModuleFilter='all',activeCatalogueScope='mine';
 function categoryKey(t){
   if(t.module_type==='base_cabinet')return'base';
   if(t.module_type==='wall_cabinet')return'wall';
@@ -488,7 +494,7 @@ function applyCatalogueFilter(){
   const q=catalogueText($('module-search')?.value);
   for(const b of document.querySelectorAll('#module-catalogue .mf3d-module')){
     const cat=b.dataset.category||'other';
-    const inTab=Boolean(q)||activeModuleFilter==='all'||(activeModuleFilter==='kitchen'?cat!=='other':cat===activeModuleFilter);
+    const inTab=b.dataset.catalogueScope===activeCatalogueScope&&(activeModuleFilter==='all'||cat===activeModuleFilter);
     const search=b.dataset.search||'';
     const inSearch=matchesCatalogueText(search,q);
     b.hidden=!(inTab&&inSearch);
@@ -497,8 +503,20 @@ function applyCatalogueFilter(){
     group.hidden=!group.querySelector('.mf3d-module:not([hidden])');
   }
 }
+function setCatalogueScope(scope){
+  activeCatalogueScope=scope;
+  activeModuleFilter='all';
+  $('module-scopes').querySelectorAll('button').forEach(button=>{
+    button.setAttribute('aria-pressed',String(button.dataset.catalogueScope===scope));
+  });
+  applyCatalogueFilter();
+}
 function bindCatalogueControls(){
   $('module-search').oninput=applyCatalogueFilter;
+  $('module-scopes').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-catalogue-scope]');
+    if(button)setCatalogueScope(button.dataset.catalogueScope);
+  });
   $('module-tabs').addEventListener('click',event=>{
     const b=event.target.closest('[data-module-filter]');
     if(!b||!$('module-tabs').contains(b))return;
@@ -510,12 +528,14 @@ function bindCatalogueControls(){
 function renderModuleCatalogue(){
   const root=$('module-catalogue');
   root.replaceChildren();
-  const groups=new Map();
-  for(const [category,label] of [['base','Нижние модули'],['wall','Верхние модули'],['tall','Пеналы']]){
-    const group=document.createElement('div');
-    group.className='mf3d-module-group';group.dataset.category=category;
-    const heading=document.createElement('h3');heading.textContent=label;group.append(heading);
-    groups.set(category,group);root.append(group);
+  const groups={mine:new Map(),kitchen:new Map()};
+  for(const [scope,sections] of Object.entries(groups)){
+    for(const [category,label] of [['base','Нижние модули'],['wall','Верхние модули'],['mezzanine','Антресоли'],['tall','Пеналы']]){
+      const group=document.createElement('div');
+      group.className='mf3d-module-group';group.dataset.category=category;group.dataset.catalogueScope=scope;
+      const heading=document.createElement('h3');heading.textContent=label;group.append(heading);
+      sections.set(category,group);root.append(group);
+    }
   }
   for(const id of Object.keys(pilotProductionById)){
     const m=bazisById.get(id);if(!m)continue;
@@ -523,8 +543,8 @@ function renderModuleCatalogue(){
     const baseChoice=globalThis.MF_GOLA.baseChoice(id);
     if(baseChoice&&id!==globalThis.MF_GOLA.family(baseChoice).default_id)continue;
     const special=globalThis.MF_WALL_SPECIAL.choice(id);if(special&&id!==globalThis.MF_WALL_SPECIAL.family(special).default_id)continue;
-    if(special?.fixed_native){
-      addCatalogueButton(groups.get('wall'),{bazis:id,category:'wall',label:m.label,
+    if(special?.family==='hood'&&special.fixed_native){
+      addCatalogueButton(groups.kitchen.get('wall'),{bazis:id,category:'wall',label:m.label,
         description:special.description,search:'вытяжка встроенная ВМД2 '+special.source_file});
       continue;
     }
@@ -533,7 +553,7 @@ function renderModuleCatalogue(){
     if(modern&&['upper1','upper2'].includes(modern.family)){
       const dryer=globalThis.MF_MODERN_CABINETS.available(modern,{filling:'dryer'});
       if(dryer&&bazisById.has(dryer.id)){
-        addCatalogueButton(groups.get('wall'),{bazis:dryer.id,category:'wall',
+        addCatalogueButton(groups.kitchen.get('wall'),{bazis:dryer.id,category:'wall',
           label:'Верхний шкаф с сушкой · '+(dryer.door_count===1?'1 дверь':'2 двери'),
           description:'600 мм · AKS MOUNT или INOX · подбор исполнения в параметрах',
           preview:'/account/planner/kitchen-option-images/'+dryer.id.slice(6)+'.webp',
@@ -575,7 +595,7 @@ function renderModuleCatalogue(){
       :p.dryer?'Левое / правое · сушка AKS по ширине'
       :isWall?'Левое / правое · полки по высоте':'Левое / правое · полка · задник'):description;
     const search=modern?globalThis.MF_MODERN_CABINETS.variants.filter(v=>v.family===modern.family).map(v=>v.label+' '+v.source_file).join(' '):openTallChoice?(openTallChoice.wall?'верхний открытый ВМ ':'')+'открытый пенал полки ЛДСП 18 подсветка AQ LIRA 4 17.5':cargoChoice?(cargoChoice.waste?'мусорные контейнеры GEO X 350 400 450 ':'')+'карго корзина FOCUS NORWING NORWIG ICON Gola гола 150 200 300 400':dryerChoice?'выдвижная сушка NORWING FLAT LINE 600 700 800 900 AQ Slimbox Gola':baseChoice?'нижний шкаф полки мойка Gola гола ручки '+globalThis.MF_GOLA.baseChoices().filter(v=>v.door_count===baseChoice.door_count).map(v=>v.source_file||'').join(' '):upperChoice?globalThis.MF_UPPERS.variants.filter(v=>v.door_count===upperChoice.door_count).map(v=>v.label+' '+v.source_file).join(' '):drawerChoice?'ящики Gola гола обычные шариковые направляющие AQ LineBox Westline AKS Slimbox Evolution Push to open внутренний доводчик':p.vitrine?'витрина стекло подсветка Z1 LIRA 17.5 фрезеровка уплотнитель':p.tall?(p.tall.execution==='gola'?globalThis.MF_FURNITURE_CORE.TALL_GOLA_VARIANTS:p.tall.family==='appliance'?globalThis.MF_FURNITURE_CORE.APPLIANCE_TALL_VARIANTS:globalThis.MF_FURNITURE_CORE.TALL_VARIANTS).map(v=>v.label+' '+v.source_file).join(' '):p.corner?globalThis.MF_FURNITURE_CORE.CORNER_VARIANTS.map(v=>v.label+' '+v.source_file).join(' '):family?[family.left,family.right].map(k=>bazisById.get(k).label+' '+bazisById.get(k).source_file).join(' '):'';
-    addCatalogueButton(groups.get(categoryKey(m)),{bazis:id,category:categoryKey(m),label:cargoChoice?(cargoChoice.waste?globalThis.MF_CARGO.wasteFamily:globalThis.MF_CARGO.family).label:dryerChoice?globalThis.MF_PULLOUT_DRYERS.family.label:baseChoice?globalThis.MF_GOLA.family(baseChoice).label:upperChoice?globalThis.MF_UPPERS.family(upperChoice).label:drawerChoice?globalThis.MF_DRAWERS.family.label:p.tall?tallFamily.label:p.corner?cornerFamily.label:family?.label||m.label,description:familyDescription,search});
+    addCatalogueButton(groups.mine.get(categoryKey(m)),{bazis:id,category:categoryKey(m),label:cargoChoice?(cargoChoice.waste?globalThis.MF_CARGO.wasteFamily:globalThis.MF_CARGO.family).label:dryerChoice?globalThis.MF_PULLOUT_DRYERS.family.label:baseChoice?globalThis.MF_GOLA.family(baseChoice).label:upperChoice?globalThis.MF_UPPERS.family(upperChoice).label:drawerChoice?globalThis.MF_DRAWERS.family.label:p.tall?tallFamily.label:p.corner?cornerFamily.label:family?.label||m.label,description:familyDescription,search});
   }
   applyCatalogueFilter();
 }

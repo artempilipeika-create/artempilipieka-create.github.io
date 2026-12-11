@@ -6,7 +6,7 @@
 <title>Студия мебели · Martin Forest</title>
 <link rel="icon" href="/ui/favicon.svg">
 <link rel="stylesheet" href="/account/app.css"><link rel="stylesheet" href="/account/3d.css?v=20261125-full-album">
-<link rel="stylesheet" href="/account/3d-studio.css?v=20261210-stage23-catalogue">
+<link rel="stylesheet" href="/account/3d-studio.css?v=20261211-module-sections">
 <script defer src="/account/planner/corner-variants.js"></script>
 <script defer src="/account/planner/tall-variants.js?v=20261027-tall-gola"></script>
 <script defer src="/account/planner/vitrine-model.js?v=20261027-tall-gola"></script>
@@ -57,7 +57,7 @@
 <script defer src="/account/planner/constructor-access.js?v=20261208-assembly"></script>
 <script type="module" src="/account/planner/socket-native.mjs"></script>
 <script type="module" src="/account/planner/blanks-native.mjs?v=20261210-loft-hardware"></script>
-<script defer src="/account/catalogue-drilling.js?v=20261211-unified-upper"></script><script defer src="/account/3d.js?v=20261211-unified-upper"></script><script defer src="/account/3d-studio.js?v=20261211-unified-upper"></script>
+<script defer src="/account/catalogue-drilling.js?v=20261211-unified-upper"></script><script defer src="/account/3d.js?v=20261211-module-sections"></script><script defer src="/account/3d-studio.js?v=20261211-module-sections"></script>
 <link rel="stylesheet" href="/account/planner/planner.css">
 <link rel="stylesheet" href="/account/planner/blanks.css?v=20261106">
 <link rel="stylesheet" href="/account/planner/workspace.css?v=20261209-compact-tools">
@@ -73,7 +73,7 @@
 <link rel="stylesheet" href="/account/planner/ai-kitchen.css?v=20261210-sales-stage1">
 <link rel="stylesheet" href="/account/planner/ready-solutions.css?v=20261210-stage23">
 <link rel="stylesheet" href="/account/planner/project-sales.css">
-<script type="module" src="/account/planner/entry.mjs?v=20261211-unified-upper"></script>
+<script type="module" src="/account/planner/entry.mjs?v=20261211-module-sections"></script>
 <link rel="stylesheet" href="/account/planner/client-workspace.css?v=20261112">
 </head>
 <body class="mf-3d-page mf3d-studio" data-planner-requested="webgl">
@@ -119,9 +119,14 @@
    <button id="tab-projects" role="tab" aria-selected="false" aria-controls="pane-projects" tabindex="-1" data-studio-tab="projects" title="Сохранённые проекты">Проекты</button>
   </div>
   <section id="pane-catalog" class="mf3d-catalog-section studio-pane" role="tabpanel" aria-labelledby="tab-catalog">
-   <div class="mf3d-catalog-tools"><label class="studio-sr" for="module-search">Поиск по каталогу</label><input id="module-search" type="search" placeholder="Название, тип или файл БАЗИС…">
+   <div class="mf3d-catalog-tools">
+    <div id="module-scopes" class="studio-catalog-scopes" role="group" aria-label="Разделы каталога">
+     <button type="button" data-catalogue-scope="mine" aria-pressed="true">Мои</button>
+     <button type="button" data-catalogue-scope="kitchen" data-module-filter="ai" aria-pressed="false">Модули кухни</button>
+    </div>
+    <label class="studio-sr" for="module-search">Поиск по каталогу</label><input id="module-search" type="search" placeholder="Название, тип или файл БАЗИС…">
     <div id="module-tabs" class="mf3d-tabs" role="group" aria-label="Категории модулей">
-     <button type="button" class="active" data-module-filter="all" aria-pressed="true">Все</button><button type="button" data-module-filter="ai" aria-pressed="false">По размерам</button><button type="button" data-module-filter="base" aria-pressed="false">Нижние модули</button><button type="button" data-module-filter="wall" aria-pressed="false">Верхние модули</button><button type="button" data-module-filter="tall" aria-pressed="false">Пеналы</button><button type="button" data-module-filter="finishes" aria-pressed="false">Отделка кухни</button><button type="button" data-module-filter="communications" aria-pressed="false">Коммуникации</button>
+     <button type="button" class="active" data-module-filter="all" aria-pressed="true">Все</button><button type="button" data-module-filter="base" aria-pressed="false">Нижние модули</button><button type="button" data-module-filter="wall" aria-pressed="false">Верхние модули</button><button type="button" data-module-filter="mezzanine" aria-pressed="false" hidden>Антресоли</button><button type="button" data-module-filter="tall" aria-pressed="false">Пеналы</button><button type="button" data-module-filter="finishes" aria-pressed="false">Отделка кухни</button><button type="button" data-module-filter="communications" aria-pressed="false">Коммуникации</button>
     </div>
     <div class="studio-catalog-meta"><span id="studio-catalog-count">Каталог модулей</span><label><span class="studio-sr">Сортировка каталога</span><select id="studio-sort"><option value="default">По типу</option><option value="name">По названию</option><option value="width">По ширине</option></select></label></div>
    </div>

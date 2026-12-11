@@ -402,7 +402,7 @@ def photo_flow(page, projects, project_id):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    button(page.locator('#module-catalogue [data-category="ai"]').filter(has=page.get_by_role('heading')), 'Сделать по фото').click()
+    button(page.locator('[data-kitchen-catalogue-actions]'), 'Сделать по фото').click()
     photo=page.get_by_role('dialog',name='Сделать по фото')
     expect(photo.get_by_text('Пробных распознаваний по фото осталось: 3.')).to_be_visible()
     assert page.evaluate('()=>MF_PLANNER.adapter.items.length')==0

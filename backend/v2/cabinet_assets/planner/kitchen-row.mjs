@@ -349,8 +349,14 @@ export class KitchenRowUI{
    ['profile','От столешницы до фасада с Gola, мм',200],['surface','От столешницы до фасада с ручкой, мм',200],
    ['plinth','От фасада до цоколя, мм',300]
   ].map(([key,title,max])=>[key,mm(cabinetOffsets,title,initial[key],0,max,.5)]);
+  const catalogue=node('button','Модули кухни');catalogue.type='button';
+  catalogue.onclick=()=>{
+   d.close();
+   if(this.dialog.open)this.dialog.close();
+   globalThis.MF3D_STUDIO.openKitchenCatalogue();
+  };
   const save=node('button','Применить параметры кухни');save.type='submit';save.className='primary';status.setAttribute('role','status');
-  actions.append(status,save);
+  actions.append(status,catalogue,save);
   form.append(scroll,actions);
   form.onsubmit=async e=>{
    e.preventDefault();if(!form.reportValidity()||save.disabled)return;

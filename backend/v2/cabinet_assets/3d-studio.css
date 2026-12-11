@@ -51,3 +51,9 @@
 .mf3d-studio .studio-communications .mf3d-module,.studio-sockets-edit{grid-column:1/-1}
 .mf3d-studio .studio-socket-preview{object-fit:contain;max-height:220px}
 .mf3d-studio .studio-sockets-edit{font-size:12px;min-height:40px;margin-top:4px}
+
+.studio-catalog-scopes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:var(--s-soft);border-radius:8px}
+.mf3d-studio .studio-catalog-scopes button{min-height:38px;padding:6px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--s-green);font-size:13px}
+.mf3d-studio .studio-catalog-scopes button[aria-pressed=true]{border-color:var(--s-line);background:#fff;font-weight:600;box-shadow:0 1px 3px #17382b14}
+.kitchen-catalogue-actions:not([hidden]){display:flex;flex-wrap:wrap;gap:6px}
+.mf3d-studio .kitchen-catalogue-actions button{margin:0;padding:7px 10px;font-size:12px}

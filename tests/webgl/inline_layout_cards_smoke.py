@@ -97,8 +97,8 @@ def check_compact_actions(page, project_id):
     album.get_by_role('button', name='Закрыть').click()
 
     panel(page, 'left', 'catalog')
-    page.get_by_role('button', name='По размерам', exact=True).click()
-    expect(page.get_by_text('Кухонные модули по размерам', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Модули кухни', exact=True).click()
+    expect(page.locator('[data-kitchen-catalogue-actions]')).to_be_visible()
     close_panels(page)
 
 

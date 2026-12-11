@@ -30,16 +30,20 @@ test('Modern shelf and direct dryer cards replace catalogue entries while legacy
  const cards=[],node=()=>({dataset:{},append(){},replaceChildren(){}});
  const c=vm.createContext({MF_MODERN_CABINETS:globalThis.MF_MODERN_CABINETS,MF_WALL_SPECIAL:globalThis.MF_WALL_SPECIAL,document:{body:{dataset:{}},getElementById:node,createElement:node},structuredClone,MF_FURNITURE_CORE:core,MF_DRAWERS:globalThis.MF_DRAWERS,MF_UPPERS:U,MF_GOLA:globalThis.MF_GOLA});
  vm.runInContext(source.slice(0,source.indexOf('let user=null')),c);
- c.addCatalogueButton=(root,opt)=>cards.push(opt);c.applyCatalogueFilter=()=>{};c.categoryKey=t=>t.module_type==='base_cabinet'?'base':t.module_type==='wall_cabinet'?'wall':'tall';
+ c.addCatalogueButton=(root,opt)=>cards.push({...opt,scope:root.dataset.catalogueScope});c.applyCatalogueFilter=()=>{};c.categoryKey=t=>t.module_type==='base_cabinet'?'base':t.module_type==='wall_cabinet'?'wall':'tall';
  vm.runInContext(source.slice(source.indexOf('function renderModuleCatalogue()'),source.indexOf('async function loadProjects()')),c);c.renderModuleCatalogue();
  const M=globalThis.MF_MODERN_CABINETS,uppers=cards.filter(c=>['upper1','upper2'].includes(M.choice(c.bazis)?.family));
  const defaults=['upper1','upper2'].map(key=>M.choice(M.families[key].default_id));
  assert.deepEqual(uppers.map(c=>c.bazis).sort(),defaults.flatMap(v=>[v.id,M.available(v,{filling:'dryer'}).id]).sort());
  for(const card of uppers.filter(c=>M.choice(c.bazis).filling==='dryer')){
+  assert.equal(card.scope,'kitchen');
   assert.match(card.label,/с сушкой/);
   assert.match(card.search,/сушилка для посуды/);
   assert.equal(card.preview,'/account/planner/kitchen-option-images/'+card.bazis.slice(6)+'.webp');
  }
+ assert.ok(defaults.every(v=>uppers.some(card=>card.bazis===v.id&&card.scope==='mine')));
+ const hood=globalThis.MF_WALL_SPECIAL.families.hood.default_id;
+ assert.deepEqual(cards.filter(card=>card.bazis===hood).map(card=>card.scope),['kitchen']);
  assert.equal(cards.filter(c=>U.choice(c.bazis)).length,0);
  assert.equal(U.variants.length,18);assert.equal(U.all.filter(v=>v.legacy).length,6);
  for(const card of uppers)assert.ok(M.choice(card.bazis));

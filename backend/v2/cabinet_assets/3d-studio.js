@@ -91,6 +91,7 @@
     const it=defaultItem(opt),b=make('button','mf3d-module');b.type='button';
     const model=templateFor(it),defaults=model?.defaults||moduleDefs[opt.module]||moduleDefs.chest;
     b.dataset.category=itemGroup(it);
+    b.dataset.catalogueScope=root.dataset.catalogueScope;
     b.dataset.search=enrichCatalogueSearch(opt.label,opt.description,opt.search,model?.label,model?.source_file,model?.id,opt.template,opt.module);
     if(opt.module)b.dataset.module=opt.module;if(opt.template)b.dataset.template=opt.template;if(opt.bazis)b.dataset.bazis=opt.bazis;
     if(opt.exact)b.dataset.nativeExact='true';
@@ -134,16 +135,20 @@
     catalogue.set(b,{opt,it});root.append(b);
   };
   function nativeCatalogueGroup(root,query){
+    const key=[activeCatalogueScope,activeModuleFilter,query].join('|');
     const previous=root.querySelector('[data-native-search]');
-    if(previous?.dataset.nativeSearch===query)return previous;
+    if(previous?.dataset.nativeSearch===key)return previous;
     if(previous){
       previous.querySelectorAll('.mf3d-module').forEach(card=>catalogue.delete(card));
       previous.remove();
     }
-    const exact=exactCatalogueModels(query,bazisModules);
-    const models=exact.length?exact:dryerCatalogueModels(query,bazisModules);
+    if(!query)return null;
+    const candidates=bazisModules.filter(model=>nativeCatalogueScope(model)===activeCatalogueScope&&
+      (activeModuleFilter==='all'||categoryKey(model)===activeModuleFilter));
+    const exact=exactCatalogueModels(query,candidates);
+    const models=exact.length?exact:dryerCatalogueModels(query,candidates);
     if(!models.length)return null;
-    const group=make('div','mf3d-module-group');group.dataset.nativeSearch=query;
+    const group=make('div','mf3d-module-group');group.dataset.nativeSearch=key;group.dataset.catalogueScope=activeCatalogueScope;
     group.dataset.nativeSearchOnly=String(Boolean(exact.length));
     group.append(make('h3','',exact.length?'Исполнения БАЗИС':'Верхние шкафы с сушкой'));
     for(const [index,model] of models.entries()){
@@ -155,19 +160,27 @@
   }
   applyCatalogueFilter=function studioCatalogueFilter(){
     const q=catalogueText(get('module-search').value),root=get('module-catalogue');let count=0;
-    const finishing=activeModuleFilter==='finishes',blanks=activeModuleFilter==='blanks',finishMenu=get('kitchen-finishes-menu');if(finishMenu)finishMenu.hidden=!finishing;
+    const finishing=activeModuleFilter==='finishes',blanks=activeModuleFilter==='blanks',communications=activeModuleFilter==='communications';
+    const sharedTool=finishing||blanks||communications,kitchen=activeCatalogueScope==='kitchen';
+    const finishMenu=get('kitchen-finishes-menu');if(finishMenu)finishMenu.hidden=!finishing;
     const blanksMenu=get('mf-blank-catalog');if(blanksMenu)blanksMenu.hidden=!blanks;
     root.hidden=finishing||blanks;const footnote=get('pane-catalog').querySelector('.studio-footnote');if(footnote)footnote.hidden=finishing||blanks;
     get('module-search').disabled=finishing||blanks;get('studio-sort').closest('label').hidden=finishing||blanks;
     get('pane-catalog').dataset.category=activeModuleFilter;
-    const native=nativeCatalogueGroup(root,finishing||blanks?'':q);
+    const kitchenActions=root.querySelector('[data-kitchen-catalogue-actions]');
+    if(kitchenActions)kitchenActions.hidden=!kitchen||sharedTool;
+    get('module-tabs').querySelector('[data-module-filter="mezzanine"]').hidden=!kitchen||
+      !root.querySelector('[data-category="mezzanine"] .mf3d-module');
+    const native=nativeCatalogueGroup(root,sharedTool?'':q);
+    const suggestedIds=new Set(Array.from(native?.querySelectorAll('[data-bazis]')??[],card=>card.dataset.bazis));
     for(const b of root.querySelectorAll('.mf3d-module')){
-      const tags=new Set((b.dataset.tags||b.dataset.category||'other').split(' '));
-      const inTab=tags.has('ai')?activeModuleFilter==='ai':activeModuleFilter==='all'||(activeModuleFilter==='kitchen'?tags.has('base')||tags.has('wall')||tags.has('tall'):tags.has(activeModuleFilter));
+      const tags=(b.dataset.tags||b.dataset.category||'other').split(' ');
+      const inTab=communications?tags.includes('communications'):b.dataset.catalogueScope===activeCatalogueScope&&
+        (activeModuleFilter==='all'||tags.includes(activeModuleFilter));
       const search=b.dataset.search||'';
       const suggested=native?.contains(b);
-      const visible=native?.dataset.nativeSearchOnly==='true'?suggested:suggested||(q?matchesCatalogueText(search,q):inTab);
-      b.hidden=!visible;
+      const regularMatch=native?.dataset.nativeSearchOnly!=='true'&&!suggestedIds.has(b.dataset.bazis)&&matchesCatalogueText(search,q);
+      b.hidden=!inTab||!(suggested||regularMatch);
       if(!b.hidden)count++;
     }
     const sort=get('studio-sort').value;
@@ -248,10 +261,8 @@
     applyCatalogueFilter();
   };
   document.addEventListener('mf:ai-kitchen-ready',()=>{
-    if(new URLSearchParams(location.search).get('catalog')==='ai'){
-      activeModuleFilter='ai';showPane('catalog');togglePanel('library',true);
-    }
     renderModuleCatalogue();
+    if(new URLSearchParams(location.search).get('catalog')==='ai')openKitchenCatalogue();
   });
   function showPane(name,focus=false){
     const tabs=[...document.querySelectorAll('[data-studio-tab]')];
@@ -268,6 +279,13 @@
     if(on)document.body.classList.remove('studio-'+(which==='library'?'inspector':'library')+'-open');
     get('studio-toggle-library').setAttribute('aria-expanded',String(document.body.classList.contains('studio-library-open')));
     get('studio-toggle-inspector').setAttribute('aria-expanded',String(document.body.classList.contains('studio-inspector-open')));
+  }
+  function openKitchenCatalogue(){
+    showPane('catalog');
+    togglePanel('library',true);
+    get('module-search').value='';
+    setCatalogueScope('kitchen');
+    get('module-scopes').querySelector('[data-catalogue-scope="kitchen"]').focus();
   }
   get('studio-toggle-library').onclick=()=>togglePanel('library');
   get('studio-toggle-inspector').onclick=()=>togglePanel('inspector');
@@ -448,5 +466,5 @@
   // Auth startup may already have rendered the catalogue before this adapter loaded.
   renderModuleCatalogue();
   if(state){updateAll();fitRoom();if(baseline===null)baseline=digest();}
-  window.MF3D_STUDIO=Object.freeze({version:'1.0',baseCommit:'98d5a73c2c1f55f00494cb5208b4bfe52773739d',showPane,focusItem});
+  window.MF3D_STUDIO=Object.freeze({version:'1.0',baseCommit:'98d5a73c2c1f55f00494cb5208b4bfe52773739d',showPane,focusItem,openKitchenCatalogue});
 })();

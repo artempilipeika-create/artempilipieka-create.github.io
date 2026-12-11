@@ -11,8 +11,8 @@ const end=script.indexOf('/* module-catalogue:search-end */');
 const registry=JSON.parse(readFileSync(new URL('../../backend/v2/estimate_data/drilling.json',import.meta.url)));
 const hashes=Object.entries(registry).filter(([key,rows])=>key.startsWith('module:')&&rows.length)
   .map(([key])=>key.split(':')[1]);
-const {catalogueText,enrichCatalogueSearch,matchesCatalogueText,exactCatalogueModels,dryerCatalogueModels,catalogueModelLabel,catalogueCardFacts}=vm.runInNewContext(
-  script.slice(start,end)+';({catalogueText,enrichCatalogueSearch,matchesCatalogueText,exactCatalogueModels,dryerCatalogueModels,catalogueModelLabel,catalogueCardFacts});',
+const {catalogueText,enrichCatalogueSearch,matchesCatalogueText,exactCatalogueModels,dryerCatalogueModels,catalogueModelLabel,nativeCatalogueScope,catalogueCardFacts}=vm.runInNewContext(
+  script.slice(start,end)+';({catalogueText,enrichCatalogueSearch,matchesCatalogueText,exactCatalogueModels,dryerCatalogueModels,catalogueModelLabel,nativeCatalogueScope,catalogueCardFacts});',
   {MF_FURNITURE_CORE:globalThis.MF_FURNITURE_CORE,MF_CATALOGUE_DRILLING:hashes,mmText:n=>String(n).replace('.',',')});
 
 const models=Object.entries(PRODUCTION_MODELS).map(([id,production])=>({id,production,...production,
@@ -72,4 +72,19 @@ test('a purpose search offers source-pinned upper dryers as direct one- and two-
   assert.equal(inox.production.modern.door_count,2);
   assert.equal(inox.production.modern.dryer,'inox');
   assert.equal(dryerCatalogueModels('выдвижная сушка 700',models).length,0);
+});
+
+test('kitchen catalogue uses only the dedicated hood and upper dryers from the native library',()=>{
+  const definedHood=models.find(model=>model.production.wall_special?.family==='hood');
+  assert.ok(definedHood);
+  assert.equal(nativeCatalogueScope(definedHood),'kitchen');
+  const dryers=dryerCatalogueModels('сушка',models);
+  assert.equal(dryers.length,4);
+  assert.ok(dryers.every(model=>nativeCatalogueScope(model)==='kitchen'));
+
+  const originalUppers=models.filter(model=>['upper1','upper2'].includes(model.production.modern?.family)&&
+    model.production.modern.filling!=='dryer');
+  assert.ok(originalUppers.length>0);
+  assert.ok(originalUppers.every(model=>nativeCatalogueScope(model)==='mine'));
+  assert.ok(models.filter(model=>model.production.pullout_dryer).every(model=>nativeCatalogueScope(model)==='mine'));
 });

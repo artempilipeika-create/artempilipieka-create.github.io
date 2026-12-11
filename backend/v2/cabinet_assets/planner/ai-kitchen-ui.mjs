@@ -43,7 +43,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261210-loft-hardware';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-unified-upper';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-module-sections';
 import {edgingControls} from './edging.mjs';
 
 function cabinetSizeLimits(id){
@@ -111,16 +111,23 @@ export class AIKitchenUI{
   openLinkedCatalogue();
  }
  cards(root){
-  const group=el('div');group.className='mf3d-module-group';group.dataset.category='ai';group.append(el('h3','Кухонные модули по размерам'));
+  const sections=new Map([...root.querySelectorAll('.mf3d-module-group[data-catalogue-scope="kitchen"]')]
+   .map(group=>[group.dataset.category,group]));
+  const actions=el('div');actions.className='kitchen-catalogue-actions';actions.dataset.kitchenCatalogueActions='';
+  const parameters=button('Параметры кухни',()=>this.row.openParameters());parameters.className='ai-project-materials';
+  actions.append(parameters);
   if(this.app.bridge.assistantAccess?.()){
    const photo=button('Сделать по фото',async()=>{
     await this.app.assistant.started;
     this.app.assistant.photo?.show();
    });
-   photo.className='ai-project-materials';group.append(photo);
+   photo.className='ai-project-materials';actions.append(photo);
   }
   for(const m of [...visibleKitchenModels(),...fillingCards]){
-   const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';b.dataset.tags='ai';b.dataset.category='ai';b.dataset.aiKitchen=m.id;b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
+   const tier=m.id==='wall-loft'?'mezzanine':m.id.startsWith('wall-')?'wall':isTall(m.id)?'tall':'base';
+   const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';
+   b.dataset.category=tier;b.dataset.tags='ai '+tier;b.dataset.catalogueScope='kitchen';b.dataset.aiKitchen=m.id;
+   b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
    const visual=el('span');visual.className='studio-card-visual';
    const art=globalThis.MF_CHOICE_CARDS,drawer=m.id.startsWith('drawers-');
    const fallback=drawer?art.image('drawer-drawer-layout-'+m.id.slice(8),'execution-card-images'):art.image(m.photo);
@@ -128,15 +135,14 @@ export class AIKitchenUI{
    img.className='studio-preview studio-preview-tripo';visual.append(img);
    const copy=el('span');copy.className='mf3d-module-copy';copy.append(el('strong',m.name),el('span',m.description));
    const summary=el('small');summary.dataset.kitchenPreset=m.id;summary.hidden=true;copy.append(summary,cardFacts(m));
-   b.append(visual,copy);group.append(b);
+   b.append(visual,copy);sections.get(tier).append(b);
   }
   const finish=button('Материалы кухни',()=>{
    const a=this.app.adapter,last=a.selected?.assistant_carcass?.spec.kitchenModel?a.selected:a.items.findLast(it=>it.assistant_carcass?.spec.kitchenModel);
    if(!last){a.status('Сначала добавьте шкаф.');return;}
    a.select(last.item_id);this.edit('materials',true);
   });finish.className='ai-project-materials';
-  const parameters=button('Параметры кухни',()=>this.row.openParameters());parameters.className='ai-project-materials';
-  group.prepend(parameters);group.append(finish);root.append(group);this.updateCatalogParameters(group);
+  actions.append(finish);root.prepend(actions);this.updateCatalogParameters(root);
  }
  updateCatalogParameters(root=document){
   const p=this.app.adapter.state.kitchenParameters;
