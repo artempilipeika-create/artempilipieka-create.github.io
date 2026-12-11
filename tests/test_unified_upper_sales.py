@@ -1,3 +1,4 @@
+from collections import Counter
 from copy import deepcopy
 from datetime import date
 from decimal import Decimal
@@ -47,6 +48,7 @@ def test_three_upper_sources_survive_currency_switch_and_frozen_proposal(api, se
     def exchange(_conn, _currencies):
         return ExchangeRates(date(2026, 12, fx['day']), {
             'BYN': Decimal('1'), 'PLN': Decimal('0.8'), 'EUR': Decimal(fx['eur']),
+            'USD': Decimal('3'), 'RUB': Decimal('0.04'),
         })
 
     monkeypatch.setattr(wardrobe_estimate_api, 'rates_for', exchange)
@@ -82,10 +84,17 @@ def test_three_upper_sources_survive_currency_switch_and_frozen_proposal(api, se
         return next(row for row in quote['groups']['materials']['rows']
                     if row.get('price_edit', {}).get('key') == price['key'])
 
-    assert board_row(pln)['baseUnit'] == 120
-    assert board_row(eur)['baseUnit'] == 30
-    own_price = board_row(eur)['price_edit']
-    assert (own_price['amount'], own_price['currency'], own_price['source']) == ('120', 'PLN', 'account')
+    quotes = {'PLN': pln, 'EUR': eur}
+    for currency in ('BYN', 'USD', 'RUB'):
+        quotes[currency] = successful(api.post(preview, json={**reopened, 'estimateCurrency': currency}))
+    expected_units = {'BYN': 96, 'USD': 32, 'EUR': 30, 'PLN': 120, 'RUB': 2400}
+    for currency, expected in expected_units.items():
+        converted = quotes[currency]
+        assert converted['currency'] == currency
+        board_price = board_row(converted)
+        assert board_price['baseUnit'] == expected
+        own_price = board_price['price_edit']
+        assert (own_price['amount'], own_price['currency'], own_price['source']) == ('120', 'PLN', 'account')
 
     sales = path + '/sales'
     views = [image_url('#e7dec2'), image_url('#8fac9e')]
@@ -95,6 +104,7 @@ def test_three_upper_sources_survive_currency_switch_and_frozen_proposal(api, se
     quote = successful(api.post(sales + '/quotes', json={'variant': 'A'}), 201)
     public = '/api/v2' + quote['url']
     frozen = successful(api.get(public))
+    assert frozen['status'] == 'preliminary' and frozen['missing'] > 0
     assert (frozen['currency'], frozen['fx']['date'], frozen['total']) == ('EUR', '2026-12-11', eur['total'])
     assert {'manager', 'base', 'scene'}.isdisjoint(frozen)
     assert 'rates' not in frozen['fx']
@@ -110,6 +120,10 @@ def test_three_upper_sources_survive_currency_switch_and_frozen_proposal(api, se
     native = successful(native_reply)
     assert sha256(native_reply.content).hexdigest() == readiness['native_sha256']
     assert not native['skipped_non_bazis'] and len(native['items']) == 3
+    released_parts = native['production_release']['parts']
+    assert Counter(row['module_id'] for row in released_parts) == {
+        key: panels for key, _, _, _, _, _, panels in SOURCES
+    }
     by_sha = {item['source_sha256']: item for item in native['items']}
     for key, _, digest, file, dimensions, sides, panels in SOURCES:
         item = by_sha[digest]
