@@ -5,9 +5,9 @@ import {kitchenLayouts,applyKitchenLayout} from './kitchen-layouts.mjs?v=2026120
 import {insertKitchenCard,kitchenCards} from './ready-kitchens.mjs?v=20261209-kitchen-parameters';
 import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint} from './blank-bindings.mjs';
-import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs?v=20261211-constructive-fixes';
+import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261211-compact-corner';
-import {applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261211-compact-corner';
+import {applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenGroup,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs?v=20261210-loft-hardware';

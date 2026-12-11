@@ -1,6 +1,13 @@
 import {localPoint,worldPoint} from './blank-bindings.mjs';
-import {updateBlank} from './blanks-model.mjs';
+import {updateBlank} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {plinthFoot,plinthPanel} from './plinth-options.mjs';
+import {cabinetPlacementItems} from './cabinet-actions.mjs?v=20261211-corner-plinth';
+import {layoutJoints} from './corner-layout.mjs';
+import {cornerSpec} from './furniture-core.mjs';
+
+const isCarcassPlinth=it=>Boolean(it.assistant_carcass&&it.item_id===it.assistant_carcass.group_id+':plinth');
+const autoPlinth=it=>isCarcassPlinth(it)&&!it.production_note&&!it.blank_machining?.length&&!it.blank_hook&&!it.blank_binding&&it.blank_edge_code==='1111';
+const millimetres=value=>Math.round(value*1000)/1000;
 
 function span(item,start,width){
  const p=localPoint(item,item.rotation);
@@ -8,36 +15,73 @@ function span(item,start,width){
 }
 
 // Reconstruct editable cabinet segments before resizing a cabinet in an existing row.
-export function splitPlinths(items){
+export function splitPlinths(items,include=()=>true){
  // Earlier generated boards had either no clearance or a 2 mm clearance.
  items=items.map(item=>{
   const meta=item.assistant_carcass;
-  if(!meta||item.item_id!==meta.group_id+':plinth')return item;
+  if(!meta||item.item_id!==meta.group_id+':plinth'||!include(item))return item;
   const leg=plinthFoot(meta.spec);
   if(!leg||![0,2].includes(leg.height-item.height)||item.blank_width_mm!==item.height)return item;
   return updateBlank(item,{blank_width_mm:plinthPanel(meta.spec).height});
  });
- if(!items.some(it=>it.blank_plinth_run?.length))return items;
+ if(!items.some(it=>it.blank_plinth_run?.length||it.blank_plinth_joint))return items;
  const groups=new Map(items.filter(it=>it.assistant_carcass).map(it=>[it.assistant_carcass.group_id,it.assistant_carcass]));
  return items.flatMap(item=>{
-  if(!item.blank_plinth_run?.length)return [item];
-  const {blank_plinth_run:ids,...board}=item;
-  let start=localPoint(item,item.rotation).x-item.width/2;
+  if(!include(item)||!item.blank_plinth_run?.length&&!item.blank_plinth_joint)return [item];
+  const {blank_plinth_run:members,blank_plinth_joint:joint,...board}=item;
+  const ids=members??[board.assistant_carcass.group_id];
+  let start=localPoint(item,item.rotation).x-item.width/2+(joint?.start_mm??0);
   const segments=ids.map(id=>{
    const meta=groups.get(id),panel=meta&&plinthPanel(meta.spec);
    if(!panel)throw Error('Для общего цоколя отсутствует корпус. Восстановите шкаф в проекте.');
    const it=span({...board,item_id:id+':plinth',assistant_carcass:meta},start,panel.width);
    start+=panel.width;return it;
   });
-  if(segments.reduce((sum,it)=>sum+it.width,0)!==item.width)throw Error('Длина общего цоколя изменена вручную. Проверьте его перед пересборкой.');
+  const nominal=millimetres(item.width+(joint?.end_mm??0)-(joint?.start_mm??0));
+  if(segments.reduce((sum,it)=>sum+it.width,0)!==nominal)throw Error('Длина общего цоколя изменена вручную. Проверьте его перед пересборкой.');
   return segments;
  });
 }
 
+function fitCornerSegments(items){
+ const plinths=items.filter(it=>autoPlinth(it)&&!it.blank_plinth_joint&&!it.blank_plinth_run&&it.assistant_carcass.spec.kitchenModel?.startsWith('base-'));
+ if(!plinths.some(it=>it.assistant_carcass.spec.kitchenModel==='base-corner'))return items;
+ const members=cabinetPlacementItems(items),bodies=new Map(members.map(it=>[it.item_id,it]));
+ const byGroup=new Map(plinths.filter(it=>{
+  const meta=it.assistant_carcass,body=bodies.get(meta.group_id),panel=plinthPanel(meta.spec);
+  const p=localPoint(it,it.rotation),at=localPoint(meta.position,it.rotation);
+  return panel&&it.rotation===meta.position.rotation&&it.width===panel.width&&it.height===panel.height&&
+   Math.abs(p.x-(at.x+panel.x-body.assemblyCenter.x))<.001&&Math.abs(p.z-(at.z+panel.z-body.assemblyCenter.z))<.001;
+ }).map(it=>[it.assistant_carcass.group_id,it]));
+ const replacements=new Map();
+ function endFitting(it,side,limit){
+  const board=replacements.get(it)??it,old=board.blank_plinth_joint??{start_mm:0,end_mm:0};
+  const center=localPoint(board,board.rotation).x,start=center-board.width/2,end=center+board.width/2;
+  const lo=side<0?millimetres(limit):start,hi=side>0?millimetres(limit):end;
+  const width=millimetres(hi-lo);
+  if(width<100||width>3000)return null;
+  const adjusted=span(board,lo,width),startDelta=millimetres(start+old.start_mm-lo),endDelta=millimetres(end+old.end_mm-hi);
+  return startDelta||endDelta?{...adjusted,blank_plinth_joint:{start_mm:startDelta,end_mm:endDelta}}:adjusted;
+ }
+ for(const joint of layoutJoints(members).filter(j=>j.kind==='corner')){
+  const main=byGroup.get(joint.a),turn=byGroup.get(joint.b);
+  if(!main||!turn||main.elevation_mm!==turn.elevation_mm||main.height!==turn.height)continue;
+  const sign=cornerSpec(bodies.get(joint.a)).side==='right'?1:-1;
+  const mainEnd=localPoint(turn,main.rotation).x+sign*turn.depth/2;
+  const mainFront=localPoint(main,main.rotation).z+main.depth/2;
+  const jointPoint=worldPoint({x:mainEnd,z:mainFront},main.rotation);
+  const turnSide=((turn.rotation-main.rotation+360)%360)===90?-1:1;
+  const fittedMain=endFitting(main,sign,mainEnd),fittedTurn=endFitting(turn,turnSide,localPoint(jointPoint,turn.rotation).x);
+  if(fittedMain&&fittedTurn){replacements.set(main,fittedMain);replacements.set(turn,fittedTurn);}
+ }
+ return items.map(it=>replacements.get(it)??it);
+}
+
 export function joinPlinths(items){
+ items=fitCornerSegments(items);
  const rows=new Map(),replacements=new Map();
  for(const it of items){
-  if(!it.assistant_carcass||it.item_id!==it.assistant_carcass.group_id+':plinth'||it.production_note||it.blank_machining?.length||it.blank_hook||it.blank_edge_code!=='1111')continue;
+  if(!autoPlinth(it))continue;
   const p=localPoint(it,it.rotation);
   const row=JSON.stringify([it.rotation,p.z,it.elevation_mm,it.height,it.depth,it.body_variant_id,it.blank_edge_thickness_mm]);
   if(!rows.has(row))rows.set(row,[]);
@@ -47,14 +91,30 @@ export function joinPlinths(items){
   row.sort((a,b)=>a.start-b.start);
   let first,end,piece;
   for(const {it,start} of row){
-   if(!first||start!==end||start+it.width-first.start>3000){first={it,start};piece=it;}
+   if(!first||Math.abs(start-end)>.001||millimetres(start+it.width-first.start)>3000){first={it,start};piece=it;}
    else{
     const ids=piece.blank_plinth_run??[first.it.assistant_carcass.group_id];
-    piece={...span(first.it,first.start,start+it.width-first.start),blank_plinth_run:[...ids,it.assistant_carcass.group_id]};
+    const startDelta=piece.blank_plinth_joint?.start_mm??0,endDelta=it.blank_plinth_joint?.end_mm??0;
+    const {blank_plinth_joint,...board}=first.it;
+    piece={...span(board,first.start,millimetres(start+it.width-first.start)),blank_plinth_run:[...ids,it.assistant_carcass.group_id]};
+    if(startDelta||endDelta)piece.blank_plinth_joint={start_mm:startDelta,end_mm:endDelta};
     replacements.set(first.it,piece);replacements.set(it,null);
    }
    end=start+it.width;
   }
  }
  return items.flatMap(it=>replacements.has(it)?replacements.get(it)??[]:it);
+}
+
+export function fitSavedCornerPlinths(items){
+ if(!items.some(it=>it.assistant_carcass?.spec.kitchenModel==='base-corner'||it.blank_plinth_joint))return;
+ const groups=cabinetPlacementItems(items),byId=new Map(groups.map(it=>[it.item_id,it]));
+ const related=new Set(layoutJoints(groups).filter(j=>j.kind==='corner'&&
+  byId.get(j.a)?.assistant_carcass?.spec.kitchenModel==='base-corner'&&byId.get(j.b)?.assistant_carcass).flatMap(j=>[j.a,j.b]));
+ if(!related.size&&!items.some(it=>it.blank_plinth_joint))return;
+ try{
+  const next=joinPlinths(splitPlinths(items,it=>autoPlinth(it)&&
+   (it.blank_plinth_joint||related.has(it.assistant_carcass.group_id)||it.blank_plinth_run?.some(id=>related.has(id)))));
+  if(next.some(it=>it.blank_plinth_joint)||items.some(it=>it.blank_plinth_joint))items.splice(0,items.length,...next);
+ }catch{ /* A manually resized common board keeps its saved geometry. */ }
 }

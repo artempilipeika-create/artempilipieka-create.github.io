@@ -11,14 +11,14 @@ import {doorHinges} from './wardrobe-hinges.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
 import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions,compactCamInset} from './carcass-joints.mjs';
 import {choice,defaultShelf,shelfDescription} from './shelf-choices.mjs';
-import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs';
+import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {findSpace} from './placement.mjs';
-import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset,resizedKitchenCorner} from './cabinet-actions.mjs';
+import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset,resizedKitchenCorner} from './cabinet-actions.mjs?v=20261211-corner-plinth';
 export {kitchenPlacementItems,kitchenWallOffset};
 import {resolveBlankBindings,worldPoint} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {blankEdgeCode,withDefaultWorktop,withWorktopThickness} from './furniture-core.mjs';
-import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs';
+import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20261211-corner-plinth';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
 const optionalSpecKeys=['desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket',

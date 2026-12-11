@@ -1,11 +1,12 @@
 import {defaultLowerGola} from './kitchen-execution.mjs';
-import {cabinetId,cabinetPlacementItems,cabinetChange,commitCabinet} from './cabinet-actions.mjs';
+import {cabinetId,cabinetPlacementItems,cabinetChange,commitCabinet} from './cabinet-actions.mjs?v=20261211-corner-plinth';
 import {anchoredDimensions,resizeConnectedLayout} from './corner-layout.mjs';
 import {clone,MM_TO_WORLD,elevation,placementError,rightAnchoredWidth,dimensionPatch,kitchenSettings,isTallModule,tallRearExtension,tallWallPlacement,rotateXZ} from './furniture-core.mjs';
 import {snapItem,findSpace} from './placement.mjs';
 import {roomReady} from './room-plan.mjs';
 import {isEquipment} from './equipment-placement.mjs';
 import {movementTargets,translateItems,widthChange,validateChanges,applyChanges,replacement} from './mobility.mjs';
+import {detachCornerPlinth} from './blanks-model.mjs?v=20261211-corner-plinth';
 
 /** One furniture gesture, one history entry; previews never mutate project data. */
 export class Interaction {
@@ -236,7 +237,7 @@ export class Interaction {
     const source=this.adapter.selected;if(!source)return;
     if(source.kitchen_trim){this.adapter.status('Добавьте планку на выбранный торец кухонного модуля.');return;}
     this.change('Копирование модуля',()=>{
-      const draft={...clone(source),...(source.blank_binding?{blank_binding:null}:{}),item_id:crypto.randomUUID(),name:(source.name+' — копия').slice(0,160)};
+      const draft={...clone(detachCornerPlinth(source)),...(source.blank_binding?{blank_binding:null}:{}),item_id:crypto.randomUUID(),name:(source.name+' — копия').slice(0,160)};
       delete draft.assistant_carcass;delete draft.blank_plinth_run;delete draft.blank_gola_runs;
       const it=findSpace(draft,this.adapter.items,this.adapter.room,source,this.options());
       if(!it)throw new Error('Нет свободного места для копии.');

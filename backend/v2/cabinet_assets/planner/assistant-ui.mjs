@@ -11,7 +11,7 @@ import {prepareHeightFields,lowerBodyHeight,trimSides} from './wardrobe-trim-lay
 import {heightControl,updateHeights,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
-import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs';
+import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs?v=20261211-corner-plinth';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
@@ -28,7 +28,7 @@ import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
 import {footHeight,plinthFoot,plinthPanel,plinthClearanceMm} from './plinth-options.mjs';
 import {feetCatalogue} from './wardrobe-feet.mjs';
 import {fittingImage,jointPhotos} from './hardware-photos.mjs';
-import {sameAssistantSpec,selectedCarcass,assistantStamp,prepareAssistantPlan,applyAssistantPlan,fillingSummary} from './assistant-model.mjs';
+import {sameAssistantSpec,selectedCarcass,assistantStamp,prepareAssistantPlan,applyAssistantPlan,fillingSummary} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {jointOptions,jointQuantity,dividerScheme,minimumCamDepth,minimumDividerCamDepth,supportsCarcassJoints,defaultDividerJoints,compactCamInset} from './carcass-joints.mjs';
 import {prepareDrawerCovers,nicheOpenings,openingLabel} from './wardrobe-niches.mjs';

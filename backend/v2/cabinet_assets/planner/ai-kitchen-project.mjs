@@ -1,13 +1,13 @@
-import {findAssistantCabinetPosition,prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-constructive-fixes';
+import {findAssistantCabinetPosition,prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenFootHeight,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261211-compact-corner';
-import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs';
+import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {StateAdapter} from './state-adapter.mjs';
 import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,upperWorktopTop,kitchenGroup,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation,sourceProduction,productionParts,bounds,roomObstacles} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
 import {cornerDesign,cornerWidthRange,isCornerBodyBoard,isTall,resizeDetachedCorner,sceneCapacity} from './kitchen-workshop.mjs?v=20261211-compact-corner';
-import {cabinetEnvelope,cabinetPlacementItems,resizedKitchenLayout} from './cabinet-actions.mjs?v=20261211-wall-gap';
+import {cabinetEnvelope,cabinetPlacementItems,resizedKitchenLayout} from './cabinet-actions.mjs?v=20261211-corner-plinth';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageFits} from './tall-cargo.mjs';
 import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout,straightLayoutMembers} from './corner-layout.mjs?v=20261211-wall-gap';

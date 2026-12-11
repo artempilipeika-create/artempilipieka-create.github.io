@@ -66,7 +66,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const precise=value=>Number.isFinite(value)&&Math.abs(value*1000-Math.round(value*1000))<.000001;
   const door=b.axis==='front'&&(/:basket-face-[1-3]$/.test(input.item_id)||/:(?:mezz-door-|door-(?:(?:lower|upper|section-[0-3])-)?)(?:left|right)$/.test(input.item_id??''));
   const applianceDoor=door&&/^door-(lower|upper)-(left|right)$/.test(key);
-  if(!(drawerFace||trimPost||applianceDoor?precise(b.length):Number.isInteger(b.length*(door||post||hdf?2:1)))||b.length<minLength||b.length>3000)return 'Длина заготовки: от '+minLength+' до 3000 мм.';
+  if(!(drawerFace||trimPost||applianceDoor?precise(b.length):Number.isInteger(b.length*(input.blank_plinth_joint?4:door||post||hdf?2:1)))||b.length<minLength||b.length>3000)return 'Длина заготовки: от '+minLength+' до 3000 мм.';
   const maxWidth=kitchenFascia?2680:b.axis==='back'?3000:1200;
   if(!(trimFace?precise(b.width):Number.isInteger(b.width*(fittedWidth||b.axis==='front'||key==='corner-strip-edge-face'&&b.axis==='side'||b.axis==='side'&&input.blank_machining?.some(op=>op.kind==='rabbet')?2:1)))||b.width<minWidth||b.width>maxWidth)return 'Ширина заготовки: от '+minWidth+' до '+maxWidth+' мм.';
   if(input.assistant_carcass&&input.item_id===input.assistant_carcass.group_id+':plinth'&&b.code!=='1111')
@@ -157,9 +157,14 @@ export function cuttingSize(input){
   return {length:Math.round((b.length-b.edgeThickness*(n(2)+n(3)))*100)/100,
     width:Math.round((b.width-b.edgeThickness*(n(0)+n(1)))*100)/100};
 }
+export function detachCornerPlinth(source){
+ if(!source.blank_plinth_joint)return source;
+ const {assistant_carcass,blank_plinth_run,blank_plinth_joint,...detail}=source;
+ return updateBlank(detail,{blank_length_mm:Math.round(detail.blank_length_mm),x:Math.round(detail.x*2)/2,z:Math.round(detail.z*2)/2});
+}
 export function blankCopies(source,count,step,axis){
   if(!Number.isInteger(count)||count<1||count>30)throw Error('Количество копий: от 1 до 30.');
   if(!Number.isFinite(step)||!Number.isInteger(step*2)||step===0||!['x','z','elevation_mm'].includes(axis))throw Error('Укажите ненулевой шаг с точностью 0,5 мм и направление.');
-  const {assistant_carcass,blank_plinth_run,blank_gola_runs,...detail}=source;
-  return Array.from({length:count},(_,i)=>({...structuredClone(detail),...(axis!=='elevation_mm'?{blank_binding:null}:{}),item_id:crypto.randomUUID(),[axis]:(source[axis]||0)+step*(i+1)}));
+  const {assistant_carcass,blank_plinth_run,blank_gola_runs,...detail}=detachCornerPlinth(source);
+  return Array.from({length:count},(_,i)=>({...structuredClone(detail),...(axis!=='elevation_mm'?{blank_binding:null}:{}),item_id:crypto.randomUUID(),[axis]:(detail[axis]||0)+step*(i+1)}));
 }

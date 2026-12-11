@@ -18,6 +18,9 @@ import {nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe
 import {hingeCatalogue} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
 import {findSpace,snapItem} from '../../backend/v2/cabinet_assets/planner/placement.mjs';
 import {applyChanges} from '../../backend/v2/cabinet_assets/planner/mobility.mjs';
+import {fitSavedCornerPlinths,splitPlinths} from '../../backend/v2/cabinet_assets/planner/wardrobe-plinth-runs.mjs';
+import {surroundLayout} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
+import '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 
 function project(){
  let state={room:{width:5000,depth:3600,height:2700,setup_complete:true},items:[]};
@@ -32,6 +35,45 @@ function add(a,kind,fields={},position){
 const local=(it,r)=>rotateXZ(it.x,it.z,-r);
 const runBack=(a)=>kitchenRuns(a.items,a.room).map(r=>[r.members,local(r.position,r.rotation).z]);
 const snapOpts={threshold:40,autoRotate:false,allowElevation:false};
+
+test('perpendicular plinths join their finished faces and split back to full cabinet widths when disconnected',()=>{
+ for(const [swing,rotation] of [['right',0],['left',90]]){
+  const a=project(),sign=swing==='right'?1:-1;
+  const offsets={profile:.5,surface:20,plinth:80};
+  const stock=(id,patch)=>({...standardFields(a,id),handle:'92253',offsets,...patch});
+  function place(id,width,x){
+   const fields=stock(id,{width,swing});
+   const {centerZ}=surroundLayout(kitchenSpec(fields));
+   return saveKitchen(a,{fields,rowPosition:{...rotateXZ(x*sign,-1193+centerZ,rotation),rotation,elevation_mm:0},fixture:null});
+  }
+  place('base-sink',600,-391.5);place('base-drawer-unit',600,208.5);
+  const root=place('base-corner',800,908.5);
+  a.select(root+':left');const current=selectedCarcass(a);
+  saveKitchen(a,{current,fields:kitchenFields('base-corner',current.metadata.spec),
+   returnFields:stock('base-swing',{width:600,depth:300,worktopDepth:400,rearGap:12})});
+  const pick=items=>items.filter(p=>p.item_id.endsWith(':plinth'));
+  function dimensions(items){
+   const [main,turn]=pick(items).sort((a,b)=>b.width-a.width),m=local(main,rotation),r=local(turn,rotation);
+   assert.deepEqual([main.width,main.height,main.depth,main.blank_edge_code,main.blank_plinth_run.length],[1768,97,18,'1111',3]);
+   assert.deepEqual([turn.width,turn.height,turn.depth,turn.blank_edge_code],[730,97,18,'1111']);
+   assert.equal(sign*m.x+main.width/2,sign*r.x+turn.depth/2);
+   assert.equal(m.z+main.depth/2,r.z-turn.width/2);
+   const native=globalThis.MF_BLANKS_NATIVE.nativeItems([main,turn],()=>({name:'ЛДСП',thickness:18}));
+   assert.deepEqual(native.map(p=>[p.target.width,p.position.y,p.blank.edge_code]),[[1768,0,'1111'],[730,0,'1111']]);
+  }
+  dimensions(a.items);
+  const old=splitPlinths(a.items);
+  assert.deepEqual(pick(old).map(p=>p.width).sort((a,b)=>a-b),[600,600,600,800]);
+  fitSavedCornerPlinths(old);dimensions(old);
+  const reopened=structuredClone(old);
+  fitSavedCornerPlinths(old);assert.deepEqual(old,reopened);
+  a.restore({scene:{...a.state,items:old}});
+  const {id:mate}=cornerReturnFields(a,root),away=rotateXZ(0,250,rotation);
+  commitCabinet(a,mate,{dx:away.x,dz:away.z});
+  assert.deepEqual(pick(a.items).map(p=>p.width).sort((a,b)=>a-b),[600,2000]);
+  assert.ok(pick(a.items).every(p=>!p.blank_plinth_joint));
+ }
+});
 
 test('a compact automatic corner saves and reopens without narrowing the door or changing a connected cabinet',()=>{
  for(const swing of ['left','right']){

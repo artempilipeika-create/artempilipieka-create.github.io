@@ -4,7 +4,7 @@ import {choice,shelfDescription} from './shelf-choices.mjs';
 import {shelfMounting,shelfSupportPlan} from './sekura.mjs';
 import {defaultHookFace,hookHeightLimits} from './blank-hook.mjs';
 import {fittingPhotoUrl,fittingImage,jointPhotos} from './hardware-photos.mjs';
-import {blankItem,updateBlank,normalizeBlank,validateBlank,edgeMeters,blanksCSV,blankCopies,cuttingSize,SOURCE_EDGE_CODES,EDGES} from './blanks-model.mjs';
+import {blankItem,updateBlank,normalizeBlank,validateBlank,edgeMeters,blanksCSV,blankCopies,cuttingSize,SOURCE_EDGE_CODES,EDGES} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {findSpace} from './placement.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {CarcassUI} from './carcass-ui.mjs';

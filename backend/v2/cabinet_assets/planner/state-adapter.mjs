@@ -3,7 +3,7 @@ import {fitSourceCornerStrips} from './ai-kitchen-project.mjs';
 import {fixtureError} from './worktop-fixtures.mjs';
 import {resolveBlankBindings,assertRemovable} from './blank-bindings.mjs';
 import {applyChanges} from './mobility.mjs';
-import {validateBlank,geometryFromBlank,blankMaterialError} from './blanks-model.mjs';
+import {validateBlank,geometryFromBlank,blankMaterialError} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {projectBackMount} from './panel-machining.mjs';
 import {KITCHEN_PLANNING_DEFAULTS,projectStockKitchen,startKitchenPlanning} from './kitchen-planning.mjs';
 import {fillingClearanceError} from './kitchen-filling-geometry.mjs';
@@ -85,7 +85,7 @@ export class StateAdapter{
       if(checkMaterial&&it.body_variant_id){
         const mismatch=blankMaterialError(it,this.material(it.body_variant_id));if(mismatch)return mismatch;
       }
-      const precision=it.blank_axis==='front'||it.assistant_carcass||it.kitchen_trim?4:2;
+      const precision=it.blank_plinth_joint?8:it.blank_axis==='front'||it.assistant_carcass||it.kitchen_trim?4:2;
       if(!Number.isInteger(it.x*precision)||!Number.isInteger(it.z*precision)||![0,90,180,270].includes(it.rotation))return 'Положение с шагом 0,5 мм, поворот с шагом 90°';
       return placementError(it,items,this.room);
     }

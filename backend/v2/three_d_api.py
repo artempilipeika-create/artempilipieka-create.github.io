@@ -167,6 +167,10 @@ class BlankBinding(StrictModel):
     gap_right_mm: int=Field(default=0,ge=0,le=100,strict=True)
     depth_offset_mm: float=Field(default=0,ge=-1200,le=1200,multiple_of=0.25,allow_inf_nan=False)
 
+class PlinthJoint(StrictModel):
+    start_mm: float=Field(ge=-3000,le=3000,multiple_of=0.25,allow_inf_nan=False)
+    end_mm: float=Field(ge=-3000,le=3000,multiple_of=0.25,allow_inf_nan=False)
+
 # Bounds include the existing cargo-150 and horizontal-250 catalogue templates.
 class GolaCutLength(StrictModel):
     article: Literal['118124','118129']
@@ -293,12 +297,12 @@ class FurnitureItem(StrictModel):
     bazis_resize: bool=False
     name: str=Field(min_length=1,max_length=160)
     draft_execution: DraftExecution | None = Field(default=None, exclude_if=lambda value: value is None)
-    x: float=Field(default=0,ge=-12000,le=12000,multiple_of=0.25)
-    z: float=Field(default=0,ge=-12000,le=12000,multiple_of=0.25)
+    x: float=Field(default=0,ge=-12000,le=12000,multiple_of=0.125)
+    z: float=Field(default=0,ge=-12000,le=12000,multiple_of=0.125)
     upper_mount_offset_mm: int|None=Field(default=None,ge=-5000,le=5000,strict=True,exclude_if=lambda v:v is None)
     elevation_mm: Annotated[int,Field(strict=True)]|Annotated[float,Field(strict=True)]|None=Field(default=None,ge=0,le=5000)
     rotation: Literal[0,90,180,270]=0
-    width: int|float=Field(ge=1,le=3000,multiple_of=0.5)
+    width: int|float=Field(ge=1,le=3000,multiple_of=0.25)
     height: int|float=Field(ge=1,le=3000)
     body_height: int|float|None=Field(default=None,ge=1,le=3000)
     base_height: int|None=Field(default=None,ge=0,le=300)
@@ -338,6 +342,7 @@ class FurnitureItem(StrictModel):
     blank_shelf: ShelfValue|None=None
     blank_gola_runs: list[GolaCutLength]|None=Field(default=None,min_length=1,max_length=4096,exclude_if=lambda v:v is None)
     blank_plinth_run: list[UUID]|None=Field(default=None,min_length=2,max_length=100,exclude_if=lambda v:v is None)
+    blank_plinth_joint: PlinthJoint|None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenGolaReview: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenVitrineHinge: NativeZ1Hinge | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenBackMount: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -503,7 +508,8 @@ class FurnitureItem(StrictModel):
         if post and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров стойки 0,5 мм.')
         if hdf and any(v*2%1 for v in vertical):
             raise ValueError('Шаг размеров задней стенки 0,5 мм.')
-        if not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)%1 or ((self.elevation_mm or 0)*2)%1):
+        length_step=4 if self.blank_plinth_joint else 1
+        if not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)*length_step%1 or ((self.elevation_mm or 0)*2)%1):
             raise ValueError('Проверьте точность размеров детали.')
         if self.upper_mount_offset_mm is not None and self.module_type!='wall_cabinet':
             raise ValueError('Отметка навески относится к верхнему шкафу.')
@@ -526,7 +532,7 @@ class FurnitureItem(StrictModel):
             fitted_width=(group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back')) or (back_key=='right' and mount and mount.kind=='rabbet')
             width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else 1
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf else 1
-            if self.width*(2 if hdf else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
+            if self.width*(4 if self.blank_plinth_joint else 2 if hdf else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
         if self.assistant_carcass and self.assistant_carcass.spec.backThickness and self.item_id==str(self.assistant_carcass.group_id)+':back':
             expected_edges='1111' if edging and edging.mode=='premium' else ''.join('1' if i in required_edges else '0' for i in range(4))
@@ -538,6 +544,11 @@ class FurnitureItem(StrictModel):
         if self.blank_plinth_run and (not self.assistant_carcass or self.blank_plinth_run[0]!=self.assistant_carcass.group_id or
                                      self.item_id!=str(self.assistant_carcass.group_id)+':plinth' or len(set(self.blank_plinth_run))!=len(self.blank_plinth_run)):
             raise ValueError('Общий цоколь должен ссылаться на шкафы своего ряда.')
+        if self.blank_plinth_joint:
+            if not group or not (group.spec.kitchenModel or '').startswith('base-') or key!='plinth' or self.blank_axis!='back':
+                raise ValueError('Угловой стык доступен только для цоколя нижней кухонной тумбы.')
+        elif self.x*4%1 or self.z*4%1 or self.width*2%1:
+            raise ValueError('Координаты модуля имеют шаг 0,25 мм, ширина — 0,5 мм.')
         if self.blank_hook:
             if self.module_type!='blank' or self.blank_axis not in ('back','side'):
                 raise ValueError('Крючок доступен на вертикальной заготовке.')

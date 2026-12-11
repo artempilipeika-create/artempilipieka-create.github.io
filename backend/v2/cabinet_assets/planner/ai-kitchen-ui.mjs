@@ -11,7 +11,7 @@ import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitCornerOpening,previewKitchenWallGaps} from './ai-kitchen-project.mjs?v=20261211-wall-gap';
+import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitCornerOpening,previewKitchenWallGaps} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
@@ -20,7 +20,7 @@ import {fillingCards} from './kitchen-filling-geometry.mjs';
 import {KitchenFillingUI} from './kitchen-filling-ui.mjs?v=20261211-material-prices';
 import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
-import {selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-constructive-fixes';
+import {selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {alignedPenalFields,penalPicture,penalReferences} from './penal-fronts.mjs?v=20261211-constructive-fixes';
 import {drawerSystemCards} from './drawer-system-cards.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
@@ -43,7 +43,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,cornerBlindForWidth,cornerWidthRange,resizeDetachedCorner,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-compact-corner';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-corner-plinth';
 import {edgingControls} from './edging.mjs';
 
 function cabinetSizeLimits(id){

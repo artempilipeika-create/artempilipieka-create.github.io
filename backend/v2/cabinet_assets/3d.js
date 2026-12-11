@@ -252,6 +252,7 @@ function normalizeScene(s={}){
   globalThis.MF_BLANKS_NATIVE?.alignSavedTrimReturns?.(items);
   globalThis.MF_BLANKS_NATIVE?.fitSavedMezzanineBacks?.(items);
   globalThis.MF_BLANKS_NATIVE?.fitSavedKitchenDrawers?.(items);
+  globalThis.MF_BLANKS_NATIVE?.fitSavedCornerPlinths?.(items);
   return{
     schema_version:2,
     room:{width:+room.width||4200,depth:+room.depth||3200,height:+room.height||2700,setup_complete:room.setup_complete??null,survey:room.survey??null,features:Array.isArray(room.features)?room.features:[],
@@ -288,7 +289,7 @@ function scenePayload(){
     else if(state.materialIdentities?.[id])materialIdentities[id]=state.materialIdentities[id];
   }
   return{
-    module_type:first.module_type,width:first.width,height:first.height,depth:first.depth,layout:first.layout,
+    module_type:first.module_type,width:first.blank_plinth_joint?Math.round(first.width):first.width,height:first.height,depth:first.depth,layout:first.layout,
     drawers:first.drawers,base:first.base,handles:first.handles,body_variant_id:first.body_variant_id,
     front_variant_id:first.front_variant_id,view_mode:viewMode,schema_version:2,room:{...state.room},
     displaySettings:state.displaySettings||{},
@@ -890,7 +891,8 @@ function addModule(type,announce=true){
 function duplicateItem(){
   const src=selected();
   if(!src)return;
-  const copy={...src,item_id:uid(),name:src.name+' · копия',x:Math.min(12000,src.x+120),z:Math.min(12000,src.z+80)};
+  const model=globalThis.MF_BLANKS_NATIVE?.detachCornerPlinth?.(src)??src;
+  const copy={...model,item_id:uid(),name:src.name+' · копия',x:Math.min(12000,model.x+120),z:Math.min(12000,model.z+80)};
   state.items.push(copy);
   selectedId=copy.item_id;
   state.selected_item_id=selectedId;
