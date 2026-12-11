@@ -17,7 +17,7 @@ def check(live=False):
     app.include_router(cabinet_ui.router())
     app.include_router(presentation_ui.router())
     files = TestClient(app)
-    account = {'language':'ru','active':False}
+    account = {'language':'ru','currency':'BYN','active':False}
     address = 'localization-qa@example.invalid'
     password = 'Synthetic language only!'
 
@@ -31,16 +31,17 @@ def check(live=False):
             if not account['active']:
                 route.fulfill(status=401,json={'detail':{'code':'AUTH_REQUIRED'}})
             else:
-                route.fulfill(json={'language':account['language'],'roles':['client'],
+                route.fulfill(json={'language':account['language'],'currency':account['currency'],'roles':['client'],
                                     'account_status':'active','email_verified':True,
                                     'capabilities':{'draft_create':True}})
         elif path == '/api/v2/activity/presence':
             route.fulfill(status=204)
         elif path == '/api/v2/auth/register':
             submitted=request.post_data_json
-            assert submitted == {'email':address,'password':password,'language':'lt'}
+            assert submitted == {'email':address,'password':password,'language':'lt','currency':'EUR'}
             account['language']=submitted['language']
-            route.fulfill(status=201,json={'language':submitted['language']})
+            account['currency']=submitted['currency']
+            route.fulfill(status=201,json={'language':account['language'],'currency':account['currency']})
         elif path == '/api/v2/auth/login':
             account['active']=True
             route.fulfill(json={'language':account['language']})
@@ -68,7 +69,9 @@ def check(live=False):
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(origin+'/register')
             switch=page.locator('#register-language')
+            currency=page.locator('#register-currency')
             expect(switch.locator('option')).to_have_text(['Русский','Lietuvių','English','Polski'])
+            expect(currency).to_have_value('BYN')
             page.locator('#email').fill(address)
             page.locator('#password').fill(password)
             switch.select_option('lt')
@@ -76,6 +79,8 @@ def check(live=False):
             expect(page.locator('#form-title')).to_have_text('Registracija')
             expect(page.locator('#email')).to_have_value(address)
             expect(page.locator('#password')).to_have_value(password)
+            expect(currency).to_have_value('BYN')
+            currency.select_option('EUR')
             page.get_by_role('button',name='Sukurti paskyrą',exact=True).click()
             expect(page.locator('#registration-pending')).to_be_visible()
             page.locator('#password').fill(password)
