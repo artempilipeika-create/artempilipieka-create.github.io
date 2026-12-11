@@ -1,5 +1,5 @@
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
-import {checkProject} from './project-checks.mjs?v=20261211-stage3-executions';
+import {checkProject} from './project-checks.mjs?v=20261211-unified-upper';
 import {fitSavedCornerStrips} from './ai-kitchen-project.mjs';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
 const button=(text,fn)=>{const e=el('button',text,'secondary');e.type='button';e.onclick=fn;return e;};

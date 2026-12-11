@@ -22,7 +22,7 @@ rows=[];seen=set();files=[]
 for source in sorted(args.sources.glob('*.fr3d')):
  sha=hashlib.sha256(source.read_bytes()).hexdigest()
  if sha in exclude or sha in seen:continue
- seen.add(sha);t=load(source);m=child(t,'Model');panels=[];shelf_rules=[];rails=[]
+ seen.add(sha);t=load(source);m=child(t,'Model');panels=[];shelf_rules=[];rails=[];dryer_mounts=[]
  for n,mat,path in walk(m):
   v=vals(n);name=v.get('Name','')
   if v.get('Type')==4002 and v.get('Thick',0)>=1:
@@ -31,6 +31,8 @@ for source in sorted(args.sources.glob('*.fr3d')):
    axes=[int(np.argmax(np.abs(mat[:3,i]))) for i in range(3)]
    panels.append(dict(key='native-'+str(p['id']),name=name,role=role,lo=p['bounds']['lo'],size=p['bounds']['size'],thickness=p['thickness'],material_name=p['material'].split('\r')[0],axes=axes,cuts=p['cuts'],edges=[clean(c) for c in child(n,'Butts')['children']],texture_direction=v.get('TexDir')))
   if 'Шина для навесов' in path and v.get('Type')==2004:rails.append(dict(name=name,length=v.get('Thickness',0),matrix=r(mat)))
+  if v.get('Type')==3001 and (('113272/' in path and name=='10x12') or ('38402/' in path and name=='10x13')):
+   dryer_mounts.append(tuple(np.round(mat[:3,3],2).tolist()))
   if 'Параметрическая полка' in name:
    sc=scheme(n)
    if sc:shelf_rules.append(dict(name=name,rules=rules(sc),parameters={k:x for k,x in vals(sc).items() if k in ['StartIndent','EndIndent','PrimStep','SizeParam','AroundStep']},cached=kit(sc)))
@@ -42,13 +44,21 @@ for source in sorted(args.sources.glob('*.fr3d')):
  row['default_height']=450 if gas else row['native_frame']['size'][1]
  row['rear_inset_mm']=0 if groove or fridge else 3
  row['label']={'upper1':'ВМД1 · верхний шкаф','upper2':'ВМД2 · верхний шкаф','gaslift':'ВМД1 · газлифты','fridge':'ПН-600 · холодильник'}[family]
+ if dryer:
+  assert len(dryer_mounts)==len(set(dryer_mounts))==8,source.name
+  row['dryer_mounts']=sorted(dryer_mounts)
  rows.append(row);files.append(source)
 assert len(rows)==39,len(rows)
 assert len({(v['family'],v['side'],v['execution'],v['filling'],v['dryer'],v['back'],v['fridge_layout']) for v in rows})==len(rows)
+published=OUT/'modern-cabinet-variants.json'
+if published.is_file():
+ order={v['id']:i for i,v in enumerate(json.loads(published.read_text(encoding='utf-8')))}
+ rows.sort(key=lambda v:order.get(v['id'],len(order)))
 for suffix,content in [('json',json.dumps(rows,ensure_ascii=False,indent=2)),('js','globalThis.MF_MODERN_CABINET_VARIANTS = '+json.dumps(rows,ensure_ascii=False,separators=(',',':'))+';')]:
- (OUT/('modern-cabinet-variants.'+suffix)).write_text(content+'\n')
+ (OUT/('modern-cabinet-variants.'+suffix)).write_text(content+'\n',encoding='utf-8')
 source_dir=OUT/'modern-cabinet-sources';source_dir.mkdir(exist_ok=True)
-for p in files:shutil.copy2(p,source_dir/p.name)
+for p in files:
+ if p.resolve()!=(source_dir/p.name).resolve():shutil.copy2(p,source_dir/p.name)
 import sys
 sys.path.insert(0,str(ROOT))
 from backend.v2.modern_archive import build_archive

@@ -1,5 +1,5 @@
 from pathlib import Path
-import argparse, collections, hashlib, json, re, struct, zlib
+import argparse, collections, hashlib, json, math, re, struct, zlib
 import numpy as np
 class Reader:
  def __init__(self,b):
@@ -39,6 +39,35 @@ def contour(v):
    coords=struct.unpack_from('<dddd',b,i);i+=32;rows.append({'type':'line','points':np.array(coords).reshape(2,2).tolist()})
   else:raise ValueError(('unsupported curve',ty,len(b),i))
  assert i==len(b),(i,len(b));return rows
+
+def polygons(raw):
+ """Ordered outer outline and holes, with sampled native fillets for rendering."""
+ b=bytes.fromhex(raw['hex']);count=struct.unpack_from('<I',b)[0];i=4;segments=[]
+ for _ in range(count):
+  ty=b[i];i+=1
+  if ty==16:
+   seg=np.array(struct.unpack_from('<4d',b,i)).reshape(2,2);i+=32
+  elif ty==18:
+   center,start_point,end_point=np.array(struct.unpack_from('<6d',b,i)).reshape(3,2);i+=49
+   start=math.atan2(*(start_point-center)[::-1]);end=math.atan2(*(end_point-center)[::-1]);delta=(end-start+math.pi)%(2*math.pi)-math.pi
+   radius=np.linalg.norm(start_point-center);assert abs(radius-np.linalg.norm(end_point-center))<.01
+   seg=np.array([center+radius*np.array([math.cos(q),math.sin(q)]) for q in np.linspace(start,start+delta,max(3,math.ceil(abs(delta)*12)+1))])
+  else:raise ValueError(('unsupported profile segment',ty))
+  segments.append(seg)
+ assert i==len(b) or (len(b)-i==4*count and not any(b[i:]))
+ rings=[]
+ while segments:
+  chain=list(segments.pop(0))
+  while np.linalg.norm(chain[0]-chain[-1])>=.02:
+   distance,k,j=min((np.linalg.norm(chain[-1]-s[j]),k,j) for k,s in enumerate(segments) for j in [0,-1])
+   assert distance<.02,distance
+   s=segments.pop(k);chain.extend(s[1:] if j==0 else s[-2::-1])
+  rings.append(np.array(chain[:-1]))
+ def area(ring):
+  x,y=ring.T
+  return abs(np.dot(x,np.roll(y,-1))-np.dot(y,np.roll(x,-1)))
+ return sorted(rings,key=area,reverse=True)
+
 def tran(parent,n):
  tr=vals(child(n,'Trans'));x,y,z,w=[tr.get(k,0) for k in ['Rx','Ry','Rz','Rw']];a=np.eye(4)
  if tr:

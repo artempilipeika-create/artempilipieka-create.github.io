@@ -19,9 +19,20 @@ function parts(it,p=model(info(it)),lookup=()=>null){const v=p.modern,[W,H,D]=v.
  const count=shelfCount(it,v);for(let i=0;i<count;i++){const source=v.panels.find(s=>s.role==='shelf'),gap=source?W-source.size[0]:v.filling==='dryer'?36:38,rear=v.back==='groove'?14:0,depthClear=source?D-v.rear_inset_mm-source.size[2]:v.back==='groove'?15:0,size={x:it.width-gap,y:18,z:it.depth-depthClear},position={x:0,y:v.filling==='dryer'?Math.round(it.height*2/3):Math.round(it.height*(i+1)/(count+1)*2)/2-.5,z:-it.depth/2+rear+size.z/2},id=it.part_materials?.['shelf-'+(i+1)]||it.body_variant_id;result.push({key:'shelf-'+(i+1),part_id:it.item_id+':shelf-'+(i+1),module_id:it.item_id,name:'Полка',role:'shelf',type:'panel',size,position,length:size.x,width:size.z,thickness:18,orientation:{length_axis:'x',width_axis:'z',thickness_axis:'y'},material:{variant_id:id||null,name:id?lookup(id)?.name:null}});}
  return result;}
 function facades(it){return parts(it).filter(p=>p.role==='front').map(p=>p.facade);}
+function dryerRacks(it){
+ const v=info(it);if(!v?.dryer_mounts)return null;
+ const d=v.native_frame.size[2];
+ const usable=d-v.rear_inset_mm,zScale=it.depth/usable;
+ return {
+  series:v.dryer,
+  width:Math.max(...v.dryer_mounts.map(([x])=>x))-Math.min(...v.dryer_mounts.map(([x])=>x)),
+  levels:[...new Set(v.dryer_mounts.map(([,y])=>y))],
+  depths:[...new Set(v.dryer_mounts.map(([, ,z])=>z))].sort((a,b)=>a-b).map(z=>(z-v.rear_inset_mm)*zScale-it.depth/2)
+ };
+}
 function hardware(it){const v=info(it),items=v.hardware_items.map(h=>({...h})),count=shelfCount(it,v),sourceCount=v.panels.filter(p=>p.role==='shelf').length;for(const h of items){if(h.article==='PK 5.0X16B')h.quantity=4*count;if(v.filling==='dryer'&&h.name.startsWith('Конфермат'))h.quantity+=4*(count-sourceCount);}return {items,hinges_in_items:true,native_fixed_items:true,hinge_count:items.filter(h=>/Петля/.test(h.name)).reduce((n,h)=>n+h.quantity,0)};}
 function adjustment(it){const v=info(it),native=v.native_frame.size;return {kind:'modern_cabinet',requires_manual_native_adjustment:it.height!==native[1]||it.depth!==native[2]-v.rear_inset_mm,source_file:v.source_file,centers_from_bottom_mm:parts(it).filter(p=>p.role==='shelf').map(p=>p.position.y),note:v.family==='gaslift'?'Газлифты: целевая высота '+it.height+' мм; после эластичного изменения проверить крепления и ход фасада.':v.family==='fridge'?'Пенал без промежуточных полок и задней стенки. Монтаж и вентиляция — по инструкции выбранного холодильника.':'Задняя стенка '+(v.back==='groove'?'в пазу 4 × 5 мм; отступ 10 мм; навесы 806.':'накладная 3 мм.')+' После изменения размеров проверить полки и крепления в БАЗИС.'};}
 function brief(it){const v=info(it);return v?titles[v.family]+' · '+(v.filling==='dryer'?'Сушка '+v.dryer.toUpperCase()+' 600 · ':'')+adjustment(it).note:'';}
 function sync(it){const el=document.getElementById('modern-cabinet-controls');if(!el)return;const v=info(it);el.hidden=!v;if(!v)return;el.querySelector('h3').textContent=titles[v.family];for(const g of el.querySelectorAll('[data-modern-group]')){const k=g.dataset.modernGroup;g.hidden=k==='fridge_layout'?v.family!=='fridge':k==='side'?v.family!=='upper1':k==='filling'||k==='back'?!['upper1','upper2'].includes(v.family):k==='dryer'?!['upper1','upper2'].includes(v.family):v.family==='fridge';}for(const b of el.querySelectorAll('[data-modern-option]')){const key=b.dataset.modernOption,value=b.dataset.modernValue;b.disabled=!available(v,{[key]:value});b.setAttribute('aria-pressed',String(v[key]===value));}el.querySelector('.modern-note').textContent=brief(it);}
-root.MF_MODERN_CABINETS=Object.freeze({variants,choice,info,available,families,model,limits,dimensionError,select,parts,facades,hardware,shelfCount,adjustment,brief,sync});
+root.MF_MODERN_CABINETS=Object.freeze({variants,choice,info,available,families,model,limits,dimensionError,select,parts,facades,dryerRacks,hardware,shelfCount,adjustment,brief,sync});
 })(globalThis);

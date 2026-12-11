@@ -13,7 +13,7 @@ import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './w
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
 import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
-import {WardrobePreview} from './wardrobe-preview.mjs?v=20261210-loft-hardware';
+import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {rodControls,selectRod,wireRodDrag} from './wardrobe-rods-ui.mjs';
 import {activeCell,cellControls,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';

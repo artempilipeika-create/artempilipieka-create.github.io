@@ -8,7 +8,7 @@ import './choice-card-ui.js';
 import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine} from './ai-kitchen.mjs?v=20261210-loft-hardware';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {carcassSVG} from './carcass-ui.mjs';
-import {WardrobePreview} from './wardrobe-preview.mjs?v=20261210-loft-hardware';
+import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
 import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,blindFromReturn,fitCornerOpening} from './ai-kitchen-project.mjs?v=20261210-loft-hardware';
@@ -43,7 +43,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261210-loft-hardware';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261210-loft-hardware';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-unified-upper';
 import {edgingControls} from './edging.mjs';
 
 function cabinetSizeLimits(id){

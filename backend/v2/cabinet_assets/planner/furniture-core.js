@@ -56,7 +56,7 @@
     const p=PRODUCTION_MODELS[it.bazis_id];
     return {...withDefaultWorktop(it),
       body_variant_id:it.body_variant_id??DEFAULT_MATERIALS.body_variant_id,
-      front_variant_id:it.front_variant_id??(p?.vitrine||p?.open_tall||(p?.wall_special&&p.wall_special.family!=='corner')?null:DEFAULT_MATERIALS.front_variant_id),
+      front_variant_id:it.front_variant_id??(p?.vitrine||p?.open_tall||p?.wall_special?.family.startsWith('vitrine')?null:DEFAULT_MATERIALS.front_variant_id),
       ...(it.base==='wall'?{}:{plinthMaterialId:it.plinthMaterialId??DEFAULT_MATERIALS.plinthMaterialId})
     };
   }
@@ -623,7 +623,7 @@
   function isTallModule(it){return kitchenGroup(it)==='tall';}
   function cabinetFrontExtension(it){
     const p=sourceProduction(it);
-    if(p?.wall_special)return p.wall_special.family==='corner'?68:22.5;
+    if(p?.wall_special&&!p.wall_special.fixed_native)return p.wall_special.family==='corner'?68:22.5;
     if(p?.open_tall)return 0;
     if(p?.vitrine)return 22.5; // Outer face of Z1, including its 2 mm clearance.
     if(p?.facade)return (p.facade.clearance_mm??0)+(p.facade.thickness||18);
@@ -1271,7 +1271,8 @@
   }
   function bounds(it,room,includeFront=true){
     const points=[];
-    const extension=it.module_type==='blank'?0:includeFront?(root.MF_WALL_SPECIAL?.info(it)?(root.MF_WALL_SPECIAL.info(it).family==='corner'?68:22.5):VITRINE?.info(it)?22.5:cornerSpec(it)?.front_extension_mm||20):0;
+    const extension=it.module_type==='blank'||!includeFront?0:root.MF_WALL_SPECIAL?.info(it)?cabinetFrontExtension(it):
+      VITRINE?.info(it)?22.5:cornerSpec(it)?.front_extension_mm||20;
     for(const x of[-it.width/2,it.width/2])for(const z of[-it.depth/2-(includeFront?tallRearExtension(it):0),it.depth/2+extension]){
       const p=rotateXZ(x,z,it.rotation||0);points.push({x:p.x+it.x,z:p.z+it.z});
     }

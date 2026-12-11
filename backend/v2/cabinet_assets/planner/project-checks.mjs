@@ -182,7 +182,8 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
       }
     }else if(!it.bazis_id||!it.bazis_file||!it.bazis_sha256)add('native-source','warning','Нет исходного фрагмента: модуль не попадёт в автоматическую сборку БАЗИС.',it);
     else if(t?.id!==it.bazis_id||t.source_sha256!==it.bazis_sha256)add('native-identity','warning','Исходный фрагмент отличается от текущего каталога. Проверьте файл перед передачей в БАЗИС.',it);
-    const adjustment=t?.production?.vitrine?globalThis.MF_VITRINE.adjustment(it):tallShelfAdjustment(it,t?.production);
+    const adjustment=t?.production?.wall_special?.fixed_native?globalThis.MF_WALL_SPECIAL.adjustment(it):
+      t?.production?.vitrine?globalThis.MF_VITRINE.adjustment(it):tallShelfAdjustment(it,t?.production);
     if(adjustment?.requires_manual_native_adjustment)add('native-adjustment','warning',adjustment.note||'Полки нужно уточнить в БАЗИС.',it);
     const k=kitchenSettings(it);
     if(k&&t?.production&&k.legHeightMm!==t.production.base_height)add('native-legs','warning','Высота ножек изменена: проверить опоры и положение корпуса в БАЗИС.',it);

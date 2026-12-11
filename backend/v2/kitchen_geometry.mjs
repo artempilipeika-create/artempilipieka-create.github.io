@@ -53,7 +53,7 @@ function panelEdges(p, native) {
     return p.source_edges.map(e=>{
       const i=e.Elem, j=(i+1)%verts.length, points=[verts[i],verts[j]];
       if (!points.every(Boolean)) return null;
-      if (p.native_polygon) return {mm:round(pathLength(points)),thick:e.Thick,clip:false};
+      if (p.native_polygon?.front.length>4) return {mm:round(pathLength(points)),thick:e.Thick,clip:false};
       const axis=['x','y','z'].find((_,k)=>Math.abs(points[0][k]-points[1][k])>.01);
       const span=axis===a.length_axis?'length':'width';
       const across='xyz'.indexOf(span==='length'?a.width_axis:a.length_axis);
@@ -102,11 +102,14 @@ function summarizePanel(p,native,drawer,drawings=false,profileSource=false) {
     const mm=milledContourLength(contour);
     if(mm)cuts.push({key:'curveCut',name:'Вырез по контуру детали',mm:round(mm)});
   }
+  for(const hole of p.native_polygon?.holes||[]){
+    cuts.push({key:'curveCut',name:'Сквозной вырез по фрагменту БАЗИС',mm:round(pathLength([...hole.front,hole.front[0]]))});
+  }
   return {id:p.part_id,name:p.name,role:p.role,drawer,length:round(p.length),width:round(p.width),thickness:round(p.thickness),
     variant:p.material?.variant_id,materialName:p.material?.name,glass:p.optical_material==='glass',
     edges:panelEdges(p,native),cuts,...(drawings?{drawing:{
       key:p.key,axis:p.machining_axis,orientation:p.orientation,position:p.position,size:p.size,visualVariant:p.visual_variant_id,
-      operations:p.panel_machining||[],nativeOperations:p.machining||[],contour:contour||[],
+      operations:p.panel_machining||[],nativeOperations:p.native_cuts||p.machining||[],contour:contour||[],
       workshop:pinnedWorkshop(p,profileSource),nativePolygon:p.native_polygon||null,
     }}:{})};
 }

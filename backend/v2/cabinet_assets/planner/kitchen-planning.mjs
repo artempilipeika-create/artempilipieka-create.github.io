@@ -141,10 +141,11 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
 export function projectStockKitchen(item,prefs,room,lookup){
  if(prefs?.lowerHeight==null)return item;
  const lower=kitchenSettings(item),upper=item.module_type==='wall_cabinet';
+ const fixed=sourceProduction(item)?.wall_special?.fixed_native;
  let next={...item,body_variant_id:DEFAULT_MATERIALS.body_variant_id,front_variant_id:item.front_variant_id?(prefs.frontMaterialId??KITCHEN_OAK_FRONT):null};
  if(prefs.edging)next.edging={...prefs.edging};
  const back=lower?prefs.back:upper?prefs.upperBack:'module';
- if(back!=='module'&&sourceHasBack(item)){
+ if(!fixed&&back!=='module'&&sourceHasBack(item)){
   const mount=projectBackMount(back,lower?prefs.backOffset:prefs.upperBackOffset);
   if(mount)next.kitchenBackMount=mount;else delete next.kitchenBackMount;
  }
@@ -158,6 +159,10 @@ export function projectStockKitchen(item,prefs,room,lookup){
   else if(prefs.plinthHeight!=null||prefs.worktopThickness!=null)throw Error(next.name+' · '+problem);
  }else if(upper){
   const level=prefs.lowerHeight+prefs.apron;
+  if(fixed){
+   delete next.kitchenMezzanine;
+   return {...next,elevation_mm:level};
+  }
   const fitting=next.kitchenMezzanine&&prefs.upperMezzanine?{...prefs,upperMezzanine:next.kitchenMezzanine}:prefs;
   const height=prefs.upperLevelMode?kitchenUpperDimensions(fitting,room,level).height:prefs.upperTop==='ceiling'?room.height-level:prefs.upperHeight;
   const fit=dimensionPatch(next,{height,elevation_mm:level},room);

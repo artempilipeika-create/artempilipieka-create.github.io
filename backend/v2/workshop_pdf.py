@@ -22,7 +22,8 @@ GROOVE_INK = HexColor('#22677b')
 CUT = HexColor('#b64b31')
 CUT_FILL = HexColor('#f8ece6')
 
-TITLE = {'gola-relief':'Вырез под профиль GOLA', 'corner':'Ступенька углового узла'}
+TITLE = {'gola-relief':'Вырез под профиль GOLA', 'corner':'Ступенька углового узла',
+         'native-opening':'Сквозной вырез по фрагменту БАЗИС'}
 EDGE_LABELS = {'side':('ЗАД','ПЕРЕД','НИЗ','ВЕРХ'), 'horizontal':('ЗАД','ПЕРЕД','ЛЕВО','ПРАВО'),
                'front':('ЛЕВО','ПРАВО','НИЗ','ВЕРХ'), 'back':('ВЕРХ','НИЗ','ЛЕВО','ПРАВО')}
 
@@ -169,6 +170,9 @@ def workpiece_view(canvas, job, x, y, w, h, *, show_levels):
     for op in job['operations']:
         if 'outline' in op:
             a,b,c,d=op['bounds']
+            if op['kind']=='native-opening':
+                canvas.setStrokeColor(CUT)
+                canvas.drawPath(contour(canvas,op['outline'],point),stroke=1,fill=0)
             tx,ty=point(((a+c)/2,(b+d)/2))
             if op.get('profile'):
                 tx,_=point((a,(b+d)/2))

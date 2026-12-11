@@ -160,7 +160,7 @@ test('Missing profiles, changed orientation, rejected writes and later commit dr
 });
 
 test('New upper sources repair both mounting rails for the reported resize and 90 degree placement',()=>{
-  const catalogue=JSON.parse(read('backend/v2/cabinet_assets/planner/wall-special-variants.json'));
+  const catalogue=JSON.parse(read('backend/v2/cabinet_assets/planner/wall-special-variants.json')).filter(v=>!v.fixed_native);
   assert.deepEqual(upperMounts.map(f=>f.sha256).sort(),catalogue.map(f=>f.source_sha256).sort());
   for(const fixture of upperMounts) for(const rotation of [0,90,180,270]) {
     const corner=fixture.file.startsWith('ВМУ');

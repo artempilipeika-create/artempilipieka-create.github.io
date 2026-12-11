@@ -52,7 +52,7 @@ export class StateAdapter{
       !this.items.some(i=>kitchenGroup(i)||i.assistant_carcass?.spec.kitchenModel);
     const parameters=this.state?.kitchenParameters??(newKitchen?KITCHEN_PLANNING_DEFAULTS:KITCHEN_PARAMETERS);
     const back=projectBackMount(parameters.back);
-    if(back&&sourceHasBack(it))it.kitchenBackMount=back;
+    if(back&&!t?.production?.wall_special?.fixed_native&&sourceHasBack(it))it.kitchenBackMount=back;
     const draft=normalizeKitchen(withDefaultMaterials(sourceOffsets(it,parameters)));
     if(!kitchenGroup(it)||parameters.lowerHeight==null)return draft;
     const planned=projectStockKitchen(draft,parameters,this.room,id=>this.material(id));

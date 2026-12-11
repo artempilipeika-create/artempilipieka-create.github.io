@@ -861,6 +861,23 @@ export class MeshFactory{
         Object.assign(mesh.userData,{visualOnly:true,pulloutDryer:true,drawerIndex:2});
       }
     }
+    if(production?.modern?.filling==='dryer'){
+      const rack=globalThis.MF_MODERN_CABINETS.dryerRacks(it);
+      if(rack){
+        const [back,front]=rack.depths,depth=front-back,center=(front+back)/2;
+        const bar=(w,h,d,x,y,z)=>{
+          const mesh=this.box(group,'drawerMetal',w,h,d,x,y,z,null,ghost);
+          mesh.material=mesh.material.clone();
+          mesh.material.color.set(rack.series==='mount'?'#f0f0eb':'#b7bdc2');
+          mesh.userData.visualOnly=true;
+        };
+        // Schematic racks use the two pairs of mounting lines measured in the FR3D.
+        for(const y of rack.levels){
+          for(const z of rack.depths)bar(rack.width,4,4,0,y,z);
+          for(let x=-rack.width/2+12;x<rack.width/2;x+=24)bar(2,3,depth,x,y,center);
+        }
+      }
+    }
     if(production?.wall_special)this.wallSpecial(group,it,production,parts,ghost);
     if(production?.open_tall){
       const light=globalThis.MF_OPEN_TALL.metrics(it),profile=light.light_profile_stock_count>0;
@@ -921,10 +938,18 @@ export class MeshFactory{
   nativePolygon(group,part,ghost=false){
     const c=part.position,pol=part.native_polygon,a=pol.axes[0],b=pol.axes[1],front=pol.front,back=pol.back;
     const key='native-polygon:'+JSON.stringify(pol),geometry=this.acquire(key,()=>{
-      const flat=front.map(p=>new THREE.Vector2(p[a],p[b])),tris=THREE.ShapeUtils.triangulateShape(flat,[]),points=[];
+      const flatten=ring=>ring.map(p=>new THREE.Vector2(p[a],p[b]));
+      const holes=pol.holes??[],tris=THREE.ShapeUtils.triangulateShape(flatten(front),holes.map(h=>flatten(h.front))),points=[];
+      const frontFace=[...front,...holes.flatMap(h=>h.front)],backFace=[...back,...holes.flatMap(h=>h.back)];
       const vertex=(ring,i)=>{const q=ring[i];points.push((q[0]-c.x)*S,(q[1]-c.y)*S,(q[2]-c.z)*S);};
-      for(const t of tris){for(const i of t)vertex(front,i);for(const i of [...t].reverse())vertex(back,i);}
-      for(let i=0;i<front.length;i++){const j=(i+1)%front.length;for(const [ring,n]of [[front,i],[back,i],[back,j],[front,i],[back,j],[front,j]])vertex(ring,n);}
+      for(const t of tris){for(const i of t)vertex(frontFace,i);for(const i of [...t].reverse())vertex(backFace,i);}
+      const wall=(outer,inner)=>{for(let i=0;i<outer.length;i++){const j=(i+1)%outer.length;for(const [ring,n]of [[outer,i],[inner,i],[inner,j],[outer,i],[inner,j],[outer,j]])vertex(ring,n);}};
+      wall(front,back);
+      const outerClockwise=THREE.ShapeUtils.isClockWise(flatten(front));
+      for(const hole of holes){
+        const sameWinding=THREE.ShapeUtils.isClockWise(flatten(hole.front))===outerClockwise;
+        wall(sameWinding?hole.back:hole.front,sameWinding?hole.front:hole.back);
+      }
       const a3=new THREE.Vector3(...points.slice(0,3)),b3=new THREE.Vector3(...points.slice(3,6)),c3=new THREE.Vector3(...points.slice(6,9)),out=new THREE.Vector3(...back[0]).sub(new THREE.Vector3(...front[0]));
       if(b3.sub(a3).cross(c3.sub(a3)).dot(out)>0)for(let i=0;i<points.length;i+=9)for(let a=0;a<3;a++)[points[i+3+a],points[i+6+a]]=[points[i+6+a],points[i+3+a]];
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(points.length/3*2),2));g.computeVertexNormals();g.computeBoundingBox();physicalPanelUV(g,part.size,'x');return g;

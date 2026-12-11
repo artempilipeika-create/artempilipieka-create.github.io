@@ -1,7 +1,7 @@
 import {cabinetId,cabinetEnvelope,isInterior} from './cabinet-actions.mjs';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {MeshFactory,CataloguePreviews} from './module-mesh.mjs?v=20261211-stage3-executions';
+import {MeshFactory,CataloguePreviews} from './module-mesh.mjs?v=20261211-unified-upper';
 import {MM_TO_WORLD as S,bounds,elevation,tier,kitchenSettings,scopeMatches} from './furniture-core.mjs';
 import {RenderRooms} from './render-rooms.mjs';
 import {roomById} from './render-rooms/catalogue.mjs';
