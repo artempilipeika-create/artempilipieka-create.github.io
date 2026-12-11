@@ -63,6 +63,31 @@ test('a compact automatic corner saves and reopens without narrowing the door or
  }
 });
 
+test('switching a compact corner to the other hand and back retains the measured return datum',()=>{
+ const a=project(),root=add(a,'base-corner',{}, {x:0,z:-400,rotation:0,elevation_mm:0}),mate=add(a,'base-swing');
+ const part=(gid,key)=>a.items.find(p=>p.item_id===gid+':'+key);
+ const spec=()=>part(root,'left').assistant_carcass.spec;
+ const arm=()=>cornerReturnFields(a,root);
+ function edit(patch={},workshop={},returnFields){
+  a.select(root+':bottom');const current=selectedCarcass(a);
+  const fields={...kitchenFields('base-corner',spec()),...patch,workshop:{...spec().workshop,...workshop}};
+  return saveKitchen(a,{current,fields,returnFields});
+ }
+ edit({},{},{...arm().fields,depth:400,worktopDepth:500});
+ edit({shelves:0},{cornerFinish:'applied',sink:true});
+ edit({swing:'right',shelves:1},{cornerFinish:'edge',sink:false});
+ assert.equal(arm().id,null);
+ edit({swing:'left'});
+ assert.deepEqual([arm().id,spec().workshop.blind,spec().workshop.returnDepth],[mate,509.5,400]);
+ applyKitchenParameters(a,{...KITCHEN_PLANNING_DEFAULTS,back:'perimeter'},true);
+ a.restore(JSON.parse(JSON.stringify(a.snapshot())));
+ edit({},{cornerLayout:'handles'});
+ assert.deepEqual([arm().id,spec().workshop.blind,spec().workshop.returnDepth,part(mate,'left').depth],[mate,549.5,400,400]);
+ const runs=kitchenRuns(a.items,a.room);
+ assert.equal(runs.find(r=>r.members.includes(root+':bottom')).corner_joints[0].return_id,mate+':bottom');
+ assert.equal(runs.find(r=>r.members.includes(mate+':bottom')).countertopDepthMm,500);
+});
+
 test('a workshop corner exposes 20 mm of the 120 mm false panel beyond the perpendicular closed door',()=>{
  for(const rotation of [0,90,180,270])for(const swing of ['left','right'])for(const sink of [false,true])for(const finish of ['edge','applied']){
   const a=project(),id=add(a,'base-corner',{swing,workshop:{blind:550,sink,cornerFinish:finish},shelves:sink?0:1,width:950,depth:450,worktopDepth:600},

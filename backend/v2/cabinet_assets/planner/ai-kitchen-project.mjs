@@ -6,7 +6,7 @@ import {StateAdapter} from './state-adapter.mjs';
 import {KITCHEN_PARAMETERS,sourceOffsets,sourceHasBack,sourceFrontProjection,upperWorktopTop,kitchenGroup,assembledWorktopMember,cornerReturnPlacement,dimensionPatch,kitchenSettings,isKitchenModule,placementError,rotateXZ,cornerReveal,handleCorner,elevation,sourceProduction,productionParts} from './furniture-core.mjs';
 import {defaultFixture,fixturePlans} from './worktop-fixtures.mjs';
 
-import {cornerDesign,cornerWidthRange,isCornerBodyBoard,isTall,sceneCapacity} from './kitchen-workshop.mjs?v=20261211-compact-corner';
+import {cornerDesign,cornerWidthRange,isCornerBodyBoard,isTall,resizeDetachedCorner,sceneCapacity} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {cabinetEnvelope,cabinetPlacementItems} from './cabinet-actions.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageFits} from './tall-cargo.mjs';
@@ -818,10 +818,7 @@ export function saveKitchen(adapter,options){
  if(adapter.selected?.assistant_carcass?.group_id!==id)throw Error('Выбран другой шкаф. Откройте его карточку.');
  const joined=fields.id==='base-corner'?cornerReturnFields(adapter,id):null;
  if(joined?.library)fields={...fields,cornerBlindPinned:true};
- else if(joined&&!joined.id&&!returnFields&&fields.workshop.blindMode==='auto'){
-  const {returnDepth,returnProjection,...workshop}=fields.workshop;
-  fields={...fields,workshop};
- }
+ else if(joined&&!joined.id&&!returnFields)fields=resizeDetachedCorner(fields,current.metadata.spec.width);
  const previous=fieldsForGroup(adapter,id);
  const mainWorktop=fields.id==='base-corner'&&cornerWorktopEnabled(adapter,id);
  if(joined&&(returnFields||fields.swing===current.metadata.spec.front.swing)){

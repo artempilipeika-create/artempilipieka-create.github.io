@@ -594,7 +594,7 @@ def corner_joint(page, projects, pid):
     def apply():
         form.get_by_role('button',name='Применить изменения').click()
         if form.is_visible():
-            raise AssertionError(form.get_by_role('status').text_content())
+            raise AssertionError(form.locator('footer').get_by_role('status').text_content())
         expect(form).to_be_hidden()
         page.evaluate('()=>MF_PLANNER.bridge.save()')
         Scene.model_validate(projects.projects[pid]['scene'])

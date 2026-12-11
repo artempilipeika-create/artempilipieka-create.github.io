@@ -40,7 +40,7 @@ function productCard(url,label){
 const modelFor=id=>kitchenModels.find(m=>m.id===id);
 
 import {kitchenBaskets} from './kitchen-baskets.mjs';
-import {cornerDesign,cornerBlindForWidth,cornerWidthRange,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs?v=20261211-compact-corner';
+import {cornerDesign,cornerBlindForWidth,cornerWidthRange,resizeDetachedCorner,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {productSelect} from './kitchen-pickers.mjs';
 import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-compact-corner';
@@ -220,10 +220,6 @@ export class AIKitchenUI{
   this.originalFields=structuredClone(this.fields);
   this.returnArm=id==='base-corner'&&current?cornerReturnFields(this.app.adapter,current.metadata.group_id):null;this.returnDirty=false;
   if(this.returnArm?.library)this.fields.cornerBlindPinned=true;
-  else if(id==='base-corner'&&!this.returnArm?.id&&this.fields.workshop.blindMode==='auto'){
-   delete this.fields.workshop.returnDepth;
-   delete this.fields.workshop.returnProjection;
-  }
   this.returnOverhang=null;
   this.fixingScope='one';this.projectFixing=null;
   this.fixture=current?.items.find(it=>it.item_id.endsWith(':bottom'))?.worktop_fixture;
@@ -374,7 +370,7 @@ export class AIKitchenUI{
      const arm=this.returnArm;
      if(!arm?.id&&!arm?.library&&!this.returnDirty){
       select('blindMode','Расчёт глухой части',f.workshop.blindMode??'manual',[['auto','По ширине корпуса'],['manual','Задать вручную']],v=>{
-       f.workshop.blind=cornerBlindForWidth(f);
+       f.workshop.blind=cornerBlindForWidth(resizeDetachedCorner(f,this.current?.metadata.spec.width));
        f.workshop.blindMode=v;
        if(v==='auto'){delete f.workshop.returnDepth;delete f.workshop.returnProjection;}
       });
@@ -383,7 +379,8 @@ export class AIKitchenUI{
      this.updateCornerWidth=()=>{
       const attached=this.returnDirty||arm?.id||arm?.library;
       const automatic=!attached&&f.workshop.blindMode==='auto';
-      const value=attached&&arm?.fields?blindFromReturn(f,arm.fields):cornerBlindForWidth(f);
+      const basis=attached?f:resizeDetachedCorner(f,this.current?.metadata.spec.width);
+      const value=attached&&arm?.fields?blindFromReturn(f,arm.fields):cornerBlindForWidth(basis);
       blind.readOnly=Boolean(attached||automatic);
       if(blind.readOnly)blind.value=Number.isFinite(value)?value:'';
       const {min,max}=cornerWidthRange(value);
@@ -834,7 +831,8 @@ export class AIKitchenUI{
  }
  previewParts(){try{return this.build().parts;}catch{return [];}}
  build(){
-  const f=this.fields;
+  const f=this.returnDirty||this.returnArm?.id||this.returnArm?.library?this.fields:
+   resizeDetachedCorner(this.fields,this.current?.metadata.spec.width);
   if(f.id.startsWith('wall-')&&this.manual){
    if(f.upperTop==='ceiling')f.height=this.app.adapter.room.height-f.elevation;
    f.topFiller=f.upperTop==='filler'?this.app.adapter.room.height-f.elevation-f.height:0;

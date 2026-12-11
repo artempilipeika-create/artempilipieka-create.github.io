@@ -130,7 +130,13 @@ export function cornerDesign(fields){
 export function cornerBlindForWidth(fields){
  const workshop=fields.workshop;
  if(workshop?.blindMode!=='auto'||workshop.returnDepth!=null||fields.cornerBlindPinned)return workshop?.blind;
- return Math.min(600,Math.max(150,fields.width-300));
+ const min=Math.max(150,fields.width-600),max=Math.min(900,fields.width-300);
+ return Math.min(max,Math.max(min,workshop.blind??600));
+}
+export function resizeDetachedCorner(fields,previousWidth){
+ if(fields.id!=='base-corner'||fields.workshop?.blindMode!=='auto'||fields.width===previousWidth)return fields;
+ const {returnDepth,returnProjection,...workshop}=fields.workshop;
+ return {...fields,workshop};
 }
 export function cornerWidthRange(blind){
  return {min:Math.ceil(blind+300),max:Math.min(1200,Math.floor(blind+600))};
