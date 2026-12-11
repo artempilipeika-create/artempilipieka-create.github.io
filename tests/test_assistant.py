@@ -93,6 +93,23 @@ def generated_scene(spec=None,room_height=2700):
     console.log(JSON.stringify(scene));"""
     return json.loads(subprocess.check_output(['node','--input-type=module','-e',script,json.dumps(spec or SPEC),str(room_height)],cwd=Path(__file__).resolve().parents[1]))
 
+def test_appliance_tower_handle_preset_survives_scene_roundtrip():
+    pull={'article':'92253','edge':'top','from':'center','offset':0,'inset':0}
+    spec={**SPEC,'width':600,'height':2082,'depth':550,'shelves':1,'back':False,
+          'kitchenModel':'tall-appliance','kitchenStandard':8,'bottomFit':'overlay',
+          'kitchenPenalLowerHandle':pull,'workshop':{'ovenLevel':380,'microwave':True,'drawers':0},
+          'feet':{'layout':'width','article':'86502','front':75,'rear':50},
+          'front':{'swing':'left','offset':90,'autoHinges':True,
+                   'hinges':{'door-lower-left':{'article':'112595'},'door-upper-left':{'article':'112595'}},
+                   'handles':{'door-lower-left':{**pull},'door-upper-left':{**pull,'article':'92255','edge':'bottom'}}}}
+    scene=generated_scene(spec)
+    scene['kitchenParameters']={'profile':20,'surface':20,'plinth':50,'penalLowerHandle':pull}
+    saved=Scene.model_validate_json(Scene.model_validate(scene).model_dump_json()).model_dump(mode='json')
+    assert saved['kitchenParameters']['penalLowerHandle']==pull
+    stored=saved['items'][0]['assistant_carcass']['spec']
+    assert stored['kitchenPenalLowerHandle']==pull
+    assert stored['front']['handles']['door-upper-left']['article']=='92255'
+
 def test_generated_scene_metadata_survives_validation_and_assets_are_served():
     before=generated_scene()
     saved=Scene.model_validate(before).model_dump(mode='json')

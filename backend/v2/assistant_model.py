@@ -705,6 +705,10 @@ class KitchenPullPosition(StrictModel):
     inset: float = Field(ge=0,le=2500,multiple_of=0.5)
 
 
+class KitchenHandlePreset(KitchenPullPosition):
+    article: str = Field(min_length=1,max_length=32)
+
+
 class CarcassDesign(CarcassSpec):
     desk: Literal['straight','left','right','both','center'] | None = Field(default=None,exclude_if=lambda v:v is None)
     deskOverhang: int | None = Field(default=None, ge=0, le=200, strict=True, exclude_if=lambda v:v is None)
@@ -715,13 +719,14 @@ class CarcassDesign(CarcassSpec):
     depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
-    kitchenStandard: Literal[2,3,4,5,6,7] | None = Field(default=None, exclude_if=lambda v:v is None)
+    kitchenStandard: Literal[2,3,4,5,6,7,8] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenAutoShelves: StrictBool | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenLiftArticle: Literal['115816','115818','115812','115813','115817','118034'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet']] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenPenalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -1047,7 +1052,7 @@ class CarcassDesign(CarcassSpec):
             if a.lowerFaces:
                 gola=bool(self.front and self.front.topProfile)
                 expected_gap=30 if gola else 3
-                oven_gap=0 if self.kitchenStandard==7 else (30 if gola else 1.5)+18
+                oven_gap={7:0,8:self.thickness+30 if gola else 1.5}.get(self.kitchenStandard,(30 if gola else 1.5)+18)
                 if (len(a.lowerFaces)!=max(1,count) or
                     any(not 0<=low<high<=o.ovenLevel for low,high in a.lowerFaces) or
                     any(abs(low-prev[1]-expected_gap)>1 for prev,(low,_) in zip(a.lowerFaces,a.lowerFaces[1:])) or
@@ -1367,7 +1372,7 @@ class CarcassDesign(CarcassSpec):
         blind_corner=self.kitchenModel=='base-corner' and self.kitchenStandard in (4,5,6)
         if self.kitchenStandard in (4,5,6) and not blind_corner:
             raise ValueError('Это исполнение задано для угловой тумбы.')
-        if self.kitchenStandard==7 and self.kitchenModel!='tall-appliance':
+        if self.kitchenStandard in (7,8) and self.kitchenModel!='tall-appliance':
             raise ValueError('Это исполнение задано для пенала под технику.')
         if self.front and any((h.article in CORNER_HINGES)!=blind_corner for h in (self.front.hinges or {}).values()):
             raise ValueError('Фальшпетли устанавливаются на фальшпланку угловой тумбы.')
@@ -1552,7 +1557,7 @@ class CarcassDesign(CarcassSpec):
                             if index>=len(row) or row[index]!='board/'+self.drawerFixing:raise ValueError('Закрепите ограничивающие полки шуфляд.')
                     depth=self.depth-self.rear_clearance-(21 if inside else 0)
                     aligned=self.workshop and self.workshop.alignment and self.workshop.alignment.lowerFaces
-                    span=bank.span(bool(aligned) or self.kitchenStandard==7)
+                    span=bank.span(bool(aligned) or self.kitchenStandard in (7,8))
                     top=(bank.bottomOffset or 0)+span+(self.thickness if inside else 0)
                     if bank.railFamily=='concealed':
                         push=bank.opening=='push'

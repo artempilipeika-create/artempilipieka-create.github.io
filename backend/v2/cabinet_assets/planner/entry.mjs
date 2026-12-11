@@ -36,7 +36,7 @@ import {ProjectSafety} from './project-safety.mjs?v=20261211-unified-upper';
 import {SceneDimensions} from './dimensions.mjs';
 import {BlanksUI} from './blanks-ui.mjs?v=20261210-sales-stage1';
 import {CabinetControls} from './cabinet-controls.mjs?v=20261211-stage3-executions';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261211-module-sections';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261211-constructive-fixes';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs?v=20261209-kitchen-sizing';
 import {AssistantUI} from './assistant-ui.mjs?v=20261211-unified-upper';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs?v=20261211-stage3-executions';

@@ -1,7 +1,7 @@
 import {hingeCatalogue,hingeProduct} from './wardrobe-hinge-layout.mjs';
-import {carcassSpec} from './carcass-model.mjs';
+import {carcassSpec} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {backTrim} from './panel-machining.mjs';
-import {doorHardware} from './wardrobe-door-layout.mjs';
+import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {feetCatalogue} from './wardrobe-feet.mjs';
 import {choice} from './shelf-choices.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
@@ -10,11 +10,11 @@ import {lightingSystems} from './wardrobe-lighting.mjs';
 
 import {kitchenBaskets,basketLayout} from './kitchen-baskets.mjs';
 
-import {workshopModels,hasWorkshopDrawers,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop,usesAutomaticKitchenShelves,automaticKitchenShelves} from './kitchen-workshop.mjs';
-import {appliedKitchenPull,drawerPullSetting,kitchenHandleFamily,positionKitchenPull} from './kitchen-handles.mjs';
+import {workshopModels,hasWorkshopDrawers,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop,usesAutomaticKitchenShelves,automaticKitchenShelves,appliancePenalStandard,appliancePenalLowerGap} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
+import {appliedKitchenPull,drawerPullSetting,kitchenHandleFamily,penalLowerArticle,positionKitchenPull} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {upperPush} from './wardrobe-surround.mjs';
-export {kitchenPulls,kitchenRails} from './kitchen-handles.mjs';
+export {kitchenPulls,kitchenRails} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 export const kitchenFeet=feetCatalogue.filter(p=>['plinth','decor'].includes(p.category)&&!p.issue);
 export const isBase=id=>Boolean(id?.startsWith('base-'));
 export const isVitrine=id=>Boolean(id?.endsWith('-vitrine'));
@@ -80,7 +80,9 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
   cargoFloor:s?.workshop?.cargoFloor??!s,cargoAuto:s?.workshop?.cargoAuto??!s}:s?.workshop;
  const savedHinges=s?.front?.hinges?Object.fromEntries(Object.entries(s.front.hinges).filter(([,h])=>(id==='base-corner'?hingeCatalogue[h.article]?.kind==='blind':Boolean(hingeCatalogue[h.article]?.frame)===vitrine)).map(([key,h])=>[key,structuredClone(h)])):null;
  const source=s?.lighting??{},left=source.left,right=source.right,line=(left??right??source.bottom)?.[0];
- const pull=s?.front?.handles?.[firstDoor]??Object.values(s?.front?.handles??{})[0],shelves=s?.shelves??m.shelves;
+  const separatePenalPull=id==='tall-appliance'&&s?.kitchenPenalLowerHandle;
+  const pull=s?.front?.handles?.[separatePenalPull?'door-upper-'+(s.front.swing==='right'?'right':'left'):firstDoor]??
+   (separatePenalPull?null:Object.values(s?.front?.handles??{})[0]),shelves=s?.shelves??m.shelves;
  const autoShelves=usesAutomaticKitchenShelves(id)&&(!s||s.kitchenAutoShelves===true);
  const shelfFixing=s?.kitchenShelfFixing??projectFixing;
  const standard=shelfFixing&&!isVitrine(id)?'board/'+shelfFixing:shelfDefault(id);
@@ -90,11 +92,15 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
  return {id,width:s?.width??m.defaultWidth??600,height:(s?.height??m.height??720)+(upper?.height??0),depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
    ...(isBase(id)?{worktopDepth:worktopDepth??s?.kitchenWorktop?.depth??600,rearGap:s?assemblyRearGap(s,surroundLayout(s).frontProjection,worktopDepth):null,...(s?.kitchenWorktop?.offsets?{offsets:{...s.kitchenWorktop.offsets}}:{})}:{}),
-   ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&!s?{cornerLayout:'auto'}:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:defaultWorkshop),
+    ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&!s?{cornerLayout:'auto'}:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:defaultWorkshop),
     drawerSystems:s?.drawerBanks?.[0]?.faces.map(face=>face.system??null)??[]}:{}),shelves,autoShelves,shelfFixing,...(id==='base-basket'?{basketArticle:s?.kitchenBasket?.article??'114062',basketCount:s?.kitchenBasket?.count??1}:{}),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
+    ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?{drawerUnitReference:{height:s.height,gola:Boolean(s.front?.topProfile),
+      pull:s.front?.topProfile?'118124':s.workshop?.pull??'none',position:s.kitchenHandlePosition??null,bank:structuredClone(s.drawerBanks[0]),
+      ...(s.machining?{machining:structuredClone(s.machining)}:{})}}:{}),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:id==='base-corner'?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.article??'71B950A'):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
    backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
-   feet:s?.feet?.article??'86502',handle:id==='wall-loft'?'none':s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
+    feet:s?.feet?.article??'86502',handle:id==='wall-loft'?'none':separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(id==='base-basket'?'118124':vitrine?'none':'79080'),
+    ...(separatePenalPull?{penalLowerHandle:{...s.kitchenPenalLowerHandle}}:{}),
    plinthHeight:s?.feet?.heightMm,worktopThickness:s?.kitchenWorktop?.thickness,
    kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition??null,edging:s?.edging,
    upperTop:s?.kitchenUpperTop??'open',topFiller:s?.surround?.cap?.height??0,wallFlush:s?.kitchenWallFlush??false,
@@ -113,7 +119,7 @@ export function kitchenSpec(f){
  const base=isBase(f.id),floor=isFloor(f.id),tall=isTall(f.id),own=isWorkshop(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink'||f.id==='base-corner'&&f.workshop?.sink;
  const cargo=f.id==='tall-cargo',loft=f.id==='wall-loft',autoShelves=f.autoShelves&&usesAutomaticKitchenShelves(f.id);
  const alignedBottom=f.id==='tall-appliance'?f.workshop?.alignment?.lowerFaces?.at(-1)?.[1]:undefined;
- if(alignedBottom!=null)f={...f,workshop:{...f.workshop,ovenLevel:alignedBottom}};
+ if(alignedBottom!=null)f={...f,workshop:{...f.workshop,ovenLevel:alignedBottom+appliancePenalLowerGap(penalLowerArticle(f)==='118124')}};
  if(autoShelves)f={...f,shelves:automaticKitchenShelves(f.id,f.height,f.workshop)};
  if(cargo&&f.workshop.cargoFloor&&f.workshop.cargoAuto){
   const cargoMode=cargoStorageFits(f.height,18,f.workshop.cargo,'shelf',true)?'shelf':'center';
@@ -128,7 +134,7 @@ export function kitchenSpec(f){
  if(f.id==='base-basket'&&(!basket||f.shelves!==0))throw Error('Для корзин нужен свободный корпус.');
  if(f.width>600&&f.swing!=='pair'&&!basket?.attached&&doors&&!isCorner(f.id))throw Error('Для корпуса шире 600 мм выберите две двери.');
  if(f.width>1200)throw Error('Ширина модуля с двумя дверями до 1200 мм.');
- const s={kitchenModel:f.id,kitchenStandard:f.id==='base-corner'?5:f.id==='tall-appliance'?7:hasWorkshopDrawers(f.id)?3:2,...(autoShelves?{kitchenAutoShelves:true}:{}),...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
+ const s={kitchenModel:f.id,kitchenStandard:f.id==='base-corner'?5:f.id==='tall-appliance'?appliancePenalStandard:hasWorkshopDrawers(f.id)?3:2,...(autoShelves?{kitchenAutoShelves:true}:{}),...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
    shelfSetback:loft?50:isCorner(f.id)?66:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:sink?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
@@ -155,9 +161,18 @@ export function kitchenSpec(f){
   s.height-=height;
   s.surround={upper:{height,divider:false,leaves:1,side:f.swing==='right'?'right':'left',opening:'swing',push:upperPush()}};
  }
- const product=doorHardware[f.handle],family=kitchenHandleFamily(product);
- if(f.handle==='118124'&&(base||f.id==='tall-appliance'))s.front.topProfile=true;
- else if(f.handle!=='none'&&(glass||!family||family==='gola'))throw Error('Выберите ручку, подходящую к этому фасаду.');
+  const product=doorHardware[f.handle],family=kitchenHandleFamily(product);
+  const penal=f.id==='tall-appliance',separatePenalPull=penal&&f.penalLowerHandle;
+  const lowerPull=penal?penalLowerArticle(f):f.handle;
+  const lowerPosition=separatePenalPull?f.penalLowerHandle:f.handlePosition;
+  if(lowerPull==='118124'&&(base||penal))s.front.topProfile=true;
+  const allowedProfile=f.handle==='118124'&&(base||penal&&!separatePenalPull);
+  if(f.handle!=='none'&&!allowedProfile&&(glass||!family||family==='gola'))
+   throw Error('Выберите ручку, подходящую к этому фасаду.');
+  if(separatePenalPull){
+   if(lowerPull!=='none'&&!kitchenHandleFamily(doorHardware[lowerPull]))throw Error('Выберите ручку нижней части пенала.');
+   s.kitchenPenalLowerHandle={...f.penalLowerHandle};
+  }
  if(f.materials)s.kitchenMaterials=structuredClone(f.materials);
  if(!sink&&f.shelfFixing!=null){
    if(!Object.hasOwn(kitchenShelfFixings,f.shelfFixing))throw Error('Выберите крепление полки из ЛДСП.');
@@ -189,15 +204,17 @@ export function kitchenSpec(f){
    const fit=hingeProduct({hinges:{[key]:setting}},key);
    if((fit.kind==='blind')!==(f.id==='base-corner')||Boolean(fit.frame)!==glass||fit.kind==='half')throw Error('Для этой стойки нужна накладная или вкладная петля соответствующего фасада.');
    s.front.hinges[key]=setting;
-   if(!glass&&f.handle!=='none'&&!s.front.topProfile){
+    const lowerDoor=separatePenalPull&&key.startsWith('door-lower-');
+    const article=lowerDoor?lowerPull:f.handle;
+    if(!glass&&article!=='none'&&article!=='118124'){
     if(!['vertical','horizontal'].includes(f.orientation))throw Error('Выберите положение ручки на фасаде.');
-    const horizontal=f.orientation==='horizontal';
-    const edge=horizontal?(base?'top':'bottom'):(side==='left'?'right':'left');
-    const from=horizontal?(side==='left'?'end':'start'):(base?'end':'start');
-    const pull={article:f.handle,edge};
-    if(product.mount==='surface')Object.assign(pull,{from,offset:50,inset:50});
-    if(family==='monblan')Object.assign(pull,{from:'center',offset:0,inset:0});
-    (s.front.handles??={})[key]=positionKitchenPull(pull,f.handlePosition);
+     const horizontal=lowerDoor||f.orientation==='horizontal';
+     const edge=horizontal?(base||lowerDoor?'top':'bottom'):(side==='left'?'right':'left');
+     const from=horizontal?(side==='left'?'end':'start'):(base||lowerDoor?'end':'start');
+     const pull={article,edge},doorProduct=doorHardware[article];
+     if(doorProduct.mount==='surface')Object.assign(pull,{from,offset:50,inset:50});
+     if(kitchenHandleFamily(doorProduct)==='monblan')Object.assign(pull,{from:'center',offset:0,inset:0});
+     (s.front.handles??={})[key]=positionKitchenPull(pull,lowerDoor?lowerPosition:f.handlePosition);
    }
  }
  if(own){
@@ -205,11 +222,7 @@ export function kitchenSpec(f){
   if(!doors&&!s.front.topProfile)delete s.front;
   if(f.handle!=='none'&&f.handle!=='118124')s.workshop.pull=f.handle;else delete s.workshop.pull;
   if(handleCorner(s))s.kitchenStandard=6;
-  const heights=workshopDrawerHeights(s);
-  if(heights.length){
-   const pull=drawerPullSetting(f.handle,f.handlePosition);
-   s.drawerBanks=[{kind:'external',faces:heights.map((height,i)=>({height,...(pull?{handle:pull}:{}),...(f.drawerSystems?.[i]?{system:f.drawerSystems[i]}:{})}))}];
-  }
+  setKitchenDrawerBank(s,f,lowerPull,lowerPosition);
   validateWorkshop(s);
  }
  if(f.shelves)s.shelfChoices=[Array.from({length:f.shelves},(_,i)=>{
@@ -229,4 +242,34 @@ export function kitchenSpec(f){
  if(Object.keys(lighting).length){s.lighting=lighting;s.lightKit={control:f.workLight?'wave':'door'};}
  if(base)fitKitchenDatums(s,f.worktopDepth??600,f.offsets,f.rearGap??(f.offsets?null:legacyRearGap(f)),f.autoPlinth===true);
  carcassSpec(s);return s;
+}
+
+function setKitchenDrawerBank(s,f,article,position){
+ const reference=f.id==='base-drawer-unit'?f.drawerUnitReference:null;
+ const saved=reference?.bank;
+ const sameBody=reference&&reference.height===s.height&&reference.gola===Boolean(s.front?.topProfile);
+ const sameLayout=sameBody&&saved.faces.length===s.workshop.drawers;
+ const lowerHeight=sameBody&&saved.faces.length===2?saved.faces[0].height:null;
+ const offsets={lowerHeight,bottomOffset:saved?.bottomOffset};
+ const heights=sameLayout?saved.faces.map(face=>face.height):workshopDrawerHeights(s,offsets);
+ if(!heights.length)return;
+ const pull=drawerPullSetting(article,position);
+ const samePull=reference?.pull===article&&JSON.stringify(reference?.position)===JSON.stringify(position??null);
+ const {faces:_faces,...bank}=saved??{};
+ if(!sameLayout){
+  delete bank.height;
+  delete bank.layout;
+  delete bank.gap;
+ }
+ s.drawerBanks=[{kind:'external',...bank,faces:heights.map((height,index)=>{
+  const previous=saved?.faces[index];
+  const handle=samePull&&previous?previous.handle:pull;
+  return {height,...(previous?.width!=null?{width:previous.width}:{}),...(handle?{handle}:{}),
+   ...(f.drawerSystems?.[index]?{system:f.drawerSystems[index]}:{})};
+ })}];
+ const machining=Object.entries(reference?.machining??{}).filter(([key])=>{
+  const drawer=/^drawer-0-(\d+)-/.exec(key);
+  return !drawer||Number(drawer[1])<heights.length;
+ });
+ if(machining.length)s.machining=Object.fromEntries(machining);
 }

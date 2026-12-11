@@ -77,7 +77,7 @@ export function secureDoorShelf(s){
  for(const {section,shelf} of selected.matches)if(!['board/confirmat','board/cam_dowel'].includes(rows[section][shelf]))rows[section][shelf]='board/'+(s.drawerFixing??'cam_dowel');
  s.shelfChoices=rows;
 }
-import {workshopLeaves,workshopProfiles} from './kitchen-workshop.mjs';
+import {workshopLeaves,workshopProfiles} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {kitchenBaskets,basketMidProfiles} from './kitchen-baskets.mjs';
 function legacyProfiles(s){
  const f=s.front;if(!f)return [];
@@ -94,8 +94,8 @@ function legacyProfiles(s){
  }
  return profiles;
 }
-export function usesProfileEdge(f,key,edge){
- if(f?.topProfile&&edge==='top'&&!key.startsWith('door-lower-'))return true;
+export function usesProfileEdge(f,key,edge,kitchenModel){
+ if(f?.topProfile&&edge==='top'&&(kitchenModel==='tall-appliance'?key.startsWith('door-lower-'):!key.startsWith('door-lower-')))return true;
  return !!f?.division?.gola&&(key.startsWith('door-lower-')&&edge==='top'||key.startsWith('door-upper-')&&edge==='bottom');
 }
 const meetingEdge=(f,key,edge)=>catalogue[f.handles?.[key]?.article]?.family==='monblan'&&f.handles[key].edge===edge;

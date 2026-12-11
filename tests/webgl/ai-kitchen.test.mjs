@@ -23,6 +23,40 @@ function assemble(adapter,id,fields,action='create'){
  applyAssistantPlan(adapter,plan);
  return plan.items;
 }
+test('the project handles for the lower kitchen row and appliance tall unit are independent',()=>{
+ const a=project(),pull=(article,edge)=>({article,edge,from:'center',offset:0,inset:50});
+ const legacy={...KITCHEN_PLANNING_DEFAULTS,lowerHandle:pull('92253','top')};
+ applyKitchenParameters(a,legacy,true);
+ const add=(id,x,fields)=>saveKitchen(a,{fields,rowPosition:{x,z:-1150,rotation:0,elevation_mm:0}});
+ const lower=add('base-swing',-1200,standardFields(a,'base-swing'));
+ const door=add('tall-appliance',-300,{...standardFields(a,'tall-appliance'),handle:'92255',orientation:'horizontal',
+  workshop:{...standardFields(a,'tall-appliance').workshop,drawers:0}});
+ const drawers=add('tall-appliance',900,{...standardFields(a,'tall-appliance'),handle:'92255',orientation:'horizontal'});
+ const get=id=>a.items.find(it=>it.item_id===id+':left').assistant_carcass.spec;
+ assert.equal(get(door).front.handles['door-lower-left'].article,'92255');
+ assert.equal(get(drawers).drawerBanks[0].faces[0].handle.article,'92255');
+
+ const settings={...legacy,lowerHandle:pull('79080','top'),penalLowerHandle:pull('92253','top')};
+ applyKitchenParameters(a,settings,true);
+ assert.equal(get(lower).front.handles['door-left'].article,'79080');
+ for(const id of [door,drawers]){
+  assert.equal(get(id).front.handles['door-upper-left'].article,'92255');
+  assert.deepEqual(kitchenFields('tall-appliance',get(id)).penalLowerHandle,settings.penalLowerHandle);
+ }
+ assert.equal(get(door).front.handles['door-lower-left'].article,'92253');
+ assert.equal(get(drawers).drawerBanks[0].faces[0].handle.article,'92253');
+
+ applyKitchenParameters(a,{...settings,penalLowerHandle:pull('118124','top')},true);
+ for(const id of [door,drawers]){
+  assert.equal(get(id).front.topProfile,true);
+  assert.equal(get(id).front.handles['door-upper-left'].article,'92255');
+ }
+ assert.equal(get(door).front.handles['door-lower-left'],undefined);
+ assert.equal(get(drawers).drawerBanks[0].faces[0].handle,undefined);
+
+ applyKitchenParameters(a,{...settings,penalLowerHandle:null},true);
+ assert.equal(get(drawers).drawerBanks[0].faces[0].handle.article,'92255');
+});
 test('each kitchen cabinet supports zero to three removable shelves with the correct material and fittings',()=>{
  for(const model of kitchenModels.filter(m=>!m.defaultWidth&&!['base-basket','wall-loft'].includes(m.id)))for(let shelves=0;shelves<=(model.id==='base-sink'?0:3);shelves++){
   const fields={...kitchenFields(model.id),autoShelves:false,shelves,swing:'pair',width:800};
@@ -372,7 +406,9 @@ test('original workshop cabinets rebuild from boards, with a mirrored blind and 
   if(m.id==='tall-appliance'){
    const shelf=name=>c.items.find(it=>it.item_id.endsWith(':'+name)).elevation_mm;
    const front=c.items.find(it=>it.item_id.endsWith(':drawer-0-0-face'));
-   assert.equal(shelf('oven-support')+18,front.elevation_mm+front.height);
+   const door=c.items.find(it=>it.item_id.includes(':door-upper-'));
+   assert.equal(shelf('oven-support')+18-front.elevation_mm-front.height,1.5);
+   assert.equal(door.elevation_mm-shelf('appliance-cap'),1.5);
    assert.equal(shelf('micro-support')-shelf('oven-support')-18,595);
    assert.equal(shelf('appliance-cap')-shelf('micro-support')-18,380);
   }
@@ -443,6 +479,59 @@ test('kitchen drawer boxes and slides clear both lips of every Gola profile inde
   }
  }
 });
+
+test('three kitchen drawers keep the two-drawer bottom front and divide the remaining height above it',()=>{
+ for(const [handle,gap] of [['92253',3],['118124',30]])for(const height of [720,762]){
+  const fields={...kitchenFields('base-drawer-unit'),handle,height};
+  const model=drawers=>buildCarcass(kitchenSpec({...fields,workshop:{drawers}}));
+  const faces=built=>built.parts.filter(part=>/^drawer-0-\d-face$/.test(part.key)).map(part=>part.item);
+  const [bottomTwo,topTwo]=faces(model(2));
+  const three=model(3),[bottom,middle,top]=faces(three);
+  assert.deepEqual([bottom.elevation_mm,bottom.height],[bottomTwo.elevation_mm,bottomTwo.height]);
+  assert.equal(top.elevation_mm+top.height,topTwo.elevation_mm+topTwo.height);
+  assert.equal(middle.elevation_mm-bottom.elevation_mm-bottom.height,gap);
+  assert.equal(top.elevation_mm-middle.elevation_mm-middle.height,gap);
+  assert.ok(Math.abs(middle.height-top.height)<=1);
+  assert.deepEqual(three.drawerIssues,[]);
+ }
+});
+
+test('editing a saved drawer unit retains its lower face and manual work when adding a third drawer',()=>{
+ const a=project(),fields={...standardFields(a,'base-drawer-unit'),handle:'118124'};
+ const spec=kitchenSpec(fields),[lower,upper]=spec.drawerBanks[0].faces;
+ lower.height-=12;upper.height+=12;lower.width=590;
+ const cut={kind:'groove',edge:'y0',face:1,width:4,depth:5,offset:18};
+ const savedCut={...cut,offset:50};
+ spec.machining={'drawer-0-0-face':[savedCut]};
+ const plan=prepareAssistantPlan(a,{action:'create',spec},{id:'bank'});
+ applyAssistantPlan(a,plan);
+ const bottom=()=>a.items.find(item=>item.item_id==='bank:drawer-0-0-face');
+ const face=[bottom().elevation_mm,bottom().height,bottom().width];
+ bottom().blank_machining.push(cut);
+ const save=count=>{
+  const current=selectedCarcass(a),f=kitchenFields('base-drawer-unit',current.metadata.spec);
+  saveKitchen(a,{current,fields:{...f,workshop:{drawers:count}}});
+ };
+ save(2);
+ assert.deepEqual([bottom().elevation_mm,bottom().height,bottom().width],face);
+ save(3);
+ assert.deepEqual([bottom().elevation_mm,bottom().height,bottom().width],face);
+ assert.deepEqual(bottom().blank_machining,[savedCut,cut]);
+ assert.equal(selectedCarcass(a).metadata.spec.drawerBanks[0].faces.length,3);
+ save(2);
+ assert.equal(selectedCarcass(a).metadata.spec.drawerBanks[0].faces.length,2);
+});
+
+test('opening a previously saved three-drawer Gola unit keeps its existing fronts',()=>{
+ const a=project(),fields={...standardFields(a,'base-drawer-unit'),handle:'118124',workshop:{drawers:3}};
+ const spec=kitchenSpec(fields),heights=[209,209,210];
+ spec.drawerBanks[0].faces.forEach((face,i)=>{face.height=heights[i];});
+ applyAssistantPlan(a,prepareAssistantPlan(a,{action:'create',spec},{id:'old-drawers'}));
+ const current=selectedCarcass(a),reopened=kitchenFields('base-drawer-unit',current.metadata.spec);
+ saveKitchen(a,{current,fields:reopened});
+ assert.deepEqual(selectedCarcass(a).metadata.spec.drawerBanks[0].faces.map(face=>face.height),heights);
+});
+
 test('Gola oven preserves a 595 mm opening and a 20 mm finger recess, fitting the drawer and its slide under the platform',()=>{
  for(const height of [720,766,767,800,1100]){
   const spec=kitchenSpec({...standardFields(project(),'base-oven'),height});

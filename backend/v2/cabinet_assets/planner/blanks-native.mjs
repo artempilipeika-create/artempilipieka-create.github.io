@@ -1,7 +1,7 @@
 import {sinkBoard} from './furniture-core.mjs';
-import {retiredCornerBatten} from './kitchen-workshop.mjs';
-import {fitSavedKitchenDrawers} from './assistant-model.mjs';
-import {fitSavedCornerStrips} from './ai-kitchen-project.mjs';
+import {retiredCornerBatten} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
+import {fitSavedKitchenDrawers} from './assistant-model.mjs?v=20261211-constructive-fixes';
+import {fitSavedCornerStrips} from './ai-kitchen-project.mjs?v=20261211-constructive-fixes';
 import {dresserCableMarks} from './dresser-layout.mjs';
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
 import {worldPoint} from './blank-bindings.mjs';

@@ -1,8 +1,8 @@
 import {KITCHEN_PARAMETERS,DEFAULT_MATERIALS,dimensionPatch,dimensionError,kitchenGroup,kitchenSettings,sourceOffsets,sourceHasBack,sourceProduction,withWorktopThickness} from './furniture-core.mjs';
 import {plinthFeet} from './plinth-options.mjs';
 import {projectBackMount} from './panel-machining.mjs';
-import {kitchenHandleFamily} from './kitchen-handles.mjs';
-import {doorHardware} from './wardrobe-door-layout.mjs';
+import {kitchenHandleFamily} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
+import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {checkEdging} from './edging.mjs';
 import {KITCHEN_CORNICE_THICKNESS,topTrimSettings} from './kitchen-top-trims.mjs';
 
@@ -13,7 +13,7 @@ export const KITCHEN_HANDLE_DEFAULT={article:'79080',edge:'free',from:'center',o
 export const KITCHEN_MEZZANINE_DEFAULT=Object.freeze({height:400,projection:0});
 export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowerHeight:860,apron:600,upperHeight:720,upperTop:'ceiling',
  upperBack:'overlay',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
- frontMaterialId:KITCHEN_OAK_FRONT});
+ penalLowerHandle:null,frontMaterialId:KITCHEN_OAK_FRONT});
 export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet'];
 const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 
@@ -73,9 +73,10 @@ export function normalizeKitchenPlanning(parameters){
   if(offset!=null&&(!Number.isInteger(offset*2)||offset<0||offset>(lower&&back==='perimeter'?75.5:1195)))
    throw Error('Проверьте отступ от заднего торца до начала паза.');
  }
- for(const [name,base] of [['lowerHandle',true],['upperHandle',false]]){
+ for(const [name,supportsGola] of [['lowerHandle',true],['upperHandle',false],['penalLowerHandle',true]]){
+  if(name==='penalLowerHandle'&&prefs[name]==null)continue;
   const setting={...KITCHEN_HANDLE_DEFAULT,...prefs[name]},type=kitchenHandleFamily(doorHardware[setting.article]);
-  if(setting.article!=='none'&&(!type||!['surface','rail','monblan','inset',...(base?['gola']:[])].includes(type))||
+  if(setting.article!=='none'&&(!type||!['surface','rail','monblan','inset',...(supportsGola?['gola']:[])].includes(type))||
     !['free','top','bottom','left','right'].includes(setting.edge)||!['start','center','end'].includes(setting.from)||
     !['offset','inset'].every(k=>Number.isInteger(setting[k]*2)&&setting[k]>=0&&setting[k]<=2500))
    throw Error('Проверьте модель, сторону и отступы ручки в параметрах кухни.');
@@ -129,7 +130,11 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
   if(inherited('position')&&pull)result.handlePosition=['none','118124'].includes(pull.article)?null:
    {edge:pull.edge,from:pull.from,offset:pull.offset,inset:pull.inset};
  }
- if(fields.id.startsWith('tall-')&&inherited('handle')&&!fields.workshop?.alignment?.lower)result.handle='none';
+ if(fields.id==='tall-appliance'){
+  const pull=preferences.penalLowerHandle;
+  result.penalLowerHandle=pull?{...pull}:null;
+  if(pull&&result.handle==='118124')result.handle='none';
+ }else if(tall&&inherited('handle')&&!fields.workshop?.alignment?.lower)result.handle='none';
  if(fields.id==='tall-cargo'&&!fields.workshop.cargoFloor)result.workshop={...fields.workshop,cargoFloor:true,cargoAuto:true};
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),

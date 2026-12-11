@@ -86,9 +86,72 @@ test('two fronts in a Gola appliance tower reproduce the actual lower cabinet an
  const upperPenal=built.items.find(p=>p.item_id.startsWith('penal:door-upper-'));
  assert.equal(upperPenal.elevation_mm+upperPenal.height,upper.elevation_mm+upper.height);
  const supports=built.items.filter(p=>['oven-support','micro-support','appliance-cap'].some(k=>p.item_id.endsWith(k)));
- assert.equal(supports[0].elevation_mm+supports[0].height,Math.max(...fronts(refs).map(([y,height])=>y+height)));
+ const lowerTop=Math.max(...fronts(refs).map(([y,height])=>y+height));
+ assert.equal(supports[0].elevation_mm-lowerTop,30);
  assert.equal(supports[1].elevation_mm-supports[0].elevation_mm-supports[0].height,595);
  assert.equal(supports[2].elevation_mm-supports[1].elevation_mm-supports[1].height,380);
+ assert.equal(upperPenal.elevation_mm-supports[2].elevation_mm,1.5);
+ const profiles=globalThis.MF_BLANKS_NATIVE.doorHardwareItems(parts('penal',built.spec)).filter(row=>row.wardrobe_profile);
+ assert.deepEqual(profiles.map(row=>row.article),['118124','118129']);
+ assert.equal(profiles[0].position.y,supports[0].elevation_mm);
+});
+
+test('a lower oven tower door reserves the Gola grip below the oven shelf',()=>{
+ const fields={...kitchenFields('tall-appliance'),handle:'92255',orientation:'horizontal',
+  penalLowerHandle:{article:'118124',edge:'free',from:'center',offset:0,inset:0},
+  workshop:{drawers:0,microwave:false,ovenLevel:738}};
+ const items=parts('penal',kitchenSpec(fields));
+ const get=key=>items.find(p=>p.item_id==='penal:'+key);
+ const support=get('oven-support'),door=get('door-lower-left'),side=get('left');
+ const handleRows=globalThis.MF_BLANKS_NATIVE.doorHardwareItems(items);
+ const gola=handleRows.find(row=>row.article==='118124');
+ assert.equal(support.elevation_mm,gola.position.y);
+ assert.equal(gola.position.y-door.elevation_mm-door.height,30);
+ assert.equal(support.z+support.depth/2,side.z+side.depth/2);
+ assert.equal(get('appliance-cap').elevation_mm-support.elevation_mm-support.height,595);
+ assert.equal(handleRows.find(row=>row.article==='92255').host_blank_id,'penal:door-upper-left');
+});
+
+test('appliance tower drawer alignment keeps its own handle spacing',()=>{
+ const refs=parts('lower',kitchenSpec(planner('base-drawer-unit',{handle:'none'})));
+ const f=kitchenFields('tall-appliance');
+ f.handle='92255';f.workshop.drawers=2;f.workshop.alignment={lower:'lower'};
+ f.penalLowerHandle={article:'118124',edge:'top',from:'center',offset:0,inset:0};
+ const spec=kitchenSpec(alignedPenalFields(f,refs,100));
+ const built=buildCarcass(spec,{idPrefix:'penal'});
+ const [[refBottom],[refUpper,refHeight]]=fronts(refs);
+ const [[bottom,height],[upper,upperHeight]]=fronts(built.items);
+ assert.deepEqual([bottom,upper+upperHeight],[refBottom,refUpper+refHeight]);
+ assert.equal(upper-(bottom+height),30);
+ assert.equal(spec.front.handles['door-upper-left'].article,'92255');
+});
+
+test('the aligned appliance tower clears both MONBLAN pulls and exports their fittings at the adjusted edges',()=>{
+ const lower=kitchenSpec(planner('base-drawer-unit',{width:700,height:762,orientation:'horizontal',handle:'92255'}));
+ const fields=planner('tall-appliance',{orientation:'horizontal',handle:'92255',workshop:{drawers:1,microwave:true,alignment:{lower:'lower'}}});
+ const spec=kitchenSpec(alignedPenalFields(fields,parts('lower',lower),100));
+ const built=buildCarcass(spec,{idPrefix:'penal'});
+ const items=built.items.map(item=>({...item,assistant_carcass:{spec,group_id:'penal'}}));
+ const get=key=>items.find(item=>item.item_id==='penal:'+key);
+ const oven=get('oven-support'),micro=get('micro-support'),cap=get('appliance-cap');
+ const upper=get('door-upper-left'),drawer=get('drawer-0-0-face');
+ assert.deepEqual([oven.elevation_mm,micro.elevation_mm,cap.elevation_mm],[462,1075,1473]);
+ assert.deepEqual([upper.elevation_mm,upper.height,drawer.elevation_mm,drawer.height],[1474.5,624,101.5,377]);
+ assert.deepEqual([oven.depth,micro.depth,cap.depth],[497,500,497]);
+ assert.equal(upper.z-upper.depth/2-(cap.z+cap.depth/2),3);
+ assert.equal(drawer.z-drawer.depth/2-(oven.z+oven.depth/2),3);
+ assert.deepEqual(built.hingeConflicts,[]);
+ assert.deepEqual(built.drawerIssues,[]);
+ const native=globalThis.MF_BLANKS_NATIVE;
+ assert.deepEqual(native.doorHardwareItems(items).map(row=>[row.article,row.host_blank_id,row.position.y]),[
+  ['92255',upper.item_id,upper.elevation_mm],['92255',drawer.item_id,drawer.elevation_mm+drawer.height]
+ ]);
+ assert.equal(native.hingeItems(items).filter(row=>row.joined_panel_id===upper.item_id).length,2);
+ assert.equal(native.drawerItems(items).filter(row=>row.article==='114797').length,2);
+ const joints=nativeCarcassJoints(items);
+ for(const shelf of [oven,micro,cap]){
+  assert.equal(joints.filter(row=>row.joined_panel_id===shelf.item_id&&row.position.y===shelf.elevation_mm+shelf.height/2).length,4);
+ }
 });
 
 test('a change in depth selects the exact cached runner and preserves both finished fronts and materials',()=>{

@@ -1,13 +1,13 @@
-import {isTall} from './kitchen-workshop.mjs';
+import {isTall} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 export {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 import {kitchenLayouts,applyKitchenLayout} from './kitchen-layouts.mjs?v=20261209-kitchen-parameters';
 import {insertKitchenCard,kitchenCards} from './ready-kitchens.mjs?v=20261209-kitchen-parameters';
 import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint} from './blank-bindings.mjs';
-import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
-import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261210-loft-hardware';
-import {applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261210-loft-hardware';
+import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs?v=20261211-constructive-fixes';
+import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261211-constructive-fixes';
+import {applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261211-constructive-fixes';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenGroup,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs?v=20261210-loft-hardware';
@@ -15,8 +15,8 @@ import {rowWalls} from './wardrobe-row.mjs';
 import {addRowTrim,isKitchenPenal} from './kitchen-trims.mjs';
 import {kitchenRowCandidates} from './kitchen-row-adjustment.mjs';
 import {plinthClearanceMm,plinthFeet,plinthFoot} from './plinth-options.mjs';
-import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_MEZZANINE_DEFAULT,KITCHEN_OAK_FRONT,KITCHEN_OAK_TEXTURE,kitchenFinishName,fetchKitchenFinishes,startKitchenPlanning,kitchenUpperDimensions} from './kitchen-planning.mjs';
-import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs';
+import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_HANDLE_DEFAULT,KITCHEN_MEZZANINE_DEFAULT,KITCHEN_OAK_FRONT,KITCHEN_OAK_TEXTURE,kitchenFinishName,fetchKitchenFinishes,startKitchenPlanning,kitchenUpperDimensions} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
+import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {projectBackMount} from './panel-machining.mjs';
 import {edgingControls} from './edging.mjs';
 import {DEFAULT_TOP_TRIM,KITCHEN_CORNICE_THICKNESS} from './kitchen-top-trims.mjs';
@@ -208,25 +208,30 @@ export class KitchenRowUI{
    };
   }
   const backRows=[['module','По карточке корпуса'],['overlay','Накладная ХДФ'],['sides','В паз боковин'],['perimeter','В паз по кругу'],['quarter','В четверть обеих боковин']];
-  const body=(title,value,isLower)=>{
-   const container=open(title),box=fieldset(container,'Задняя стенка и положение ручки');
-   const back=select(box,isLower?'Задняя стенка нижнего ряда':'Задняя стенка верхнего ряда',backRows,value.back);
-   const inset=mm(box,'От заднего торца до начала паза, мм',value.backOffset??projectBackMount(value.back)?.offset??0,0,1195,.5);
-   const handles=kitchenPulls.filter(([,p])=>isLower||kitchenHandleCategory(p)!=='gola');
-   const handleCategory=select(box,'Категория ручки',Object.entries(kitchenHandleCategories).filter(([id])=>isLower||id!=='gola'),kitchenHandleCategory(handles.find(([sku])=>sku===value.pull.article)?.[1]));
-   const handle=select(box,isLower?'Ручка нижнего ряда':'Ручка верхнего ряда',[],null);
+  const body=(title,value,row)=>{
+   const isLower=row==='lower',penal=row==='penal',supportsGola=row!=='upper';
+   const container=open(title),box=fieldset(container,penal?'Ручка и её положение':'Задняя стенка и положение ручки');
+   const back=penal?null:select(box,isLower?'Задняя стенка нижнего ряда':'Задняя стенка верхнего ряда',backRows,value.back);
+   const inset=penal?null:mm(box,'От заднего торца до начала паза, мм',value.backOffset??projectBackMount(value.back)?.offset??0,0,1195,.5);
+   const handles=kitchenPulls.filter(([,p])=>supportsGola||kitchenHandleCategory(p)!=='gola');
+   const categories=Object.entries(kitchenHandleCategories).filter(([id])=>supportsGola||id!=='gola');
+   if(penal)categories.unshift(['module','По карточке пенала']);
+   const handleCategory=select(box,'Категория ручки',categories,value.pull?kitchenHandleCategory(handles.find(([sku])=>sku===value.pull.article)?.[1]):'module');
+   const handle=select(box,penal?'Ручка нижней части пенала':isLower?'Ручка нижнего ряда':'Ручка верхнего ряда',[],null);
+   const pull=value.pull??{...KITCHEN_HANDLE_DEFAULT,edge:'top'};
    const ref=node('figure');ref.className='kitchen-parameter-hardware';const photo=node('img'),caption=node('figcaption');photo.alt='';ref.append(photo,caption);box.append(ref);
-   const edge=select(box,'Торец ручки',[['free','Свободная сторона фасада'],['top','Сверху'],['bottom','Снизу'],['left','Слева'],['right','Справа']],value.pull.edge);
-   const from=select(box,'Вдоль выбранного торца',[['center','По центру'],['start','От начала'],['end','От конца']],value.pull.from);
-   const offset=mm(box,'От края до первого отверстия, мм',value.pull.offset,0,2500,.5);
-   const handleInset=mm(box,'От торца до оси ручки, мм',value.pull.inset,0,2500,.5);
+   const edge=select(box,'Торец ручки',[['free','Свободная сторона фасада'],['top','Сверху'],['bottom','Снизу'],['left','Слева'],['right','Справа']],pull.edge);
+   const from=select(box,'Вдоль выбранного торца',[['center','По центру'],['start','От начала'],['end','От конца']],pull.from);
+   const offset=mm(box,'От края до первого отверстия, мм',pull.offset,0,2500,.5);
+   const handleInset=mm(box,'От торца до оси ручки, мм',pull.inset,0,2500,.5);
    const drawing=node('canvas');drawing.width=360;drawing.height=100;drawing.setAttribute('role','img');box.append(drawing);
    function fillHandles(previous){
     const category=handleCategory.value;
-    const choices=category==='none'?[['none','Без ручки']]:handles.filter(([,p])=>kitchenHandleCategory(p)===category).map(([sku])=>[sku,kitchenHandleLabel(sku)]);
+    const choices=['module','none'].includes(category)?[[category,handleCategory.selectedOptions[0].text]]:
+     handles.filter(([,p])=>kitchenHandleCategory(p)===category).map(([sku])=>[sku,kitchenHandleLabel(sku)]);
     handle.replaceChildren(...choices.map(([id,text])=>new Option(text,id)));
     if(choices.some(([id])=>id===previous))handle.value=previous;
-    handle.disabled=category==='none';
+    handle.disabled=['module','none'].includes(category);
    }
    function backInput(reset){
     const mount=projectBackMount(back.value),grooved=mount?.kind==='groove';
@@ -234,25 +239,29 @@ export class KitchenRowUI{
     inset.max=isLower&&back.value==='perimeter'?'75.5':'1195';
     if(reset&&grooved)inset.value=mount.offset;
    }
-   fillHandles(value.pull.article);backInput(false);
-   back.onchange=()=>backInput(true);
+   fillHandles(pull.article);
+   if(back){backInput(false);back.onchange=()=>backInput(true);}
    handleCategory.onchange=()=>{
     fillHandles(handle.value);
-    if(handleCategory.value==='inset')edge.value=isLower?'top':'bottom';
+    if(handleCategory.value==='inset')edge.value=supportsGola?'top':'bottom';
    };
    const draw=()=>{
     const article=handle.value,product=handles.find(([sku])=>sku===article)?.[1],mode=kitchenHandleFamily(product);
     const art=Object.values(photos).find(p=>p.pictured_article===article)??Object.values(photos).find(p=>p.shared_image_articles?.includes(article));
-    const specific=article!=='none'&&mode!=='gola',placed=specific&&mode!=='inset';
+    const specific=Boolean(mode)&&mode!=='gola',placed=specific&&mode!=='inset';
     ref.hidden=!art;if(art){photo.src='/account/planner/door-photos/'+art.file;caption.textContent=kitchenHandleLabel(article,art)+((art.pictured_article!==article||art.shared_image_articles?.length>1)?' · фото серии':'');}
     edge.disabled=!specific;from.disabled=!placed;offset.disabled=!placed||from.value==='center';handleInset.disabled=!placed||mode==='monblan';
     edge.closest('label').hidden=!specific;
     for(const input of [from,offset,handleInset])input.closest('label').hidden=!placed;
-    const ctx=drawing.getContext('2d');ctx.clearRect(0,0,360,100);ctx.font='12px sans-serif';ctx.fillStyle='#52665a';ctx.fillText('Задняя стенка · вид сверху',16,15);
-    ctx.fillRect(20,27,9,65);ctx.fillRect(102,27,9,65);
-    const position=inset.disabled?{overlay:24,quarter:28,module:37}[back.value]:31+Math.min(46,(inset.valueAsNumber||0)*1.5);
-    ctx.fillStyle='#a1896b';ctx.fillRect(back.value==='overlay'?20:26,position,back.value==='overlay'?91:79,4);
-    if(!inset.disabled)ctx.fillText(inset.value+' мм',24,98);
+    drawing.hidden=article==='module';
+    const ctx=drawing.getContext('2d');ctx.clearRect(0,0,360,100);ctx.font='12px sans-serif';ctx.fillStyle='#52665a';ctx.save();
+    if(back){
+     ctx.fillText('Задняя стенка · вид сверху',16,15);
+     ctx.fillRect(20,27,9,65);ctx.fillRect(102,27,9,65);
+     const position=inset.disabled?{overlay:24,quarter:28,module:37}[back.value]:31+Math.min(46,(inset.valueAsNumber||0)*1.5);
+     ctx.fillStyle='#a1896b';ctx.fillRect(back.value==='overlay'?20:26,position,back.value==='overlay'?91:79,4);
+     if(!inset.disabled)ctx.fillText(inset.value+' мм',24,98);
+    }else ctx.translate(-60,0);
     ctx.fillStyle='#52665a';ctx.fillText('Фасад и ручка',178,15);
     ctx.fillStyle='#ded0b8';ctx.fillRect(184,25,120,67);
     ctx.fillStyle='#315746';
@@ -267,13 +276,16 @@ export class KitchenRowUI{
      if(vertical)ctx.fillRect(edge.value==='left'?192:292,25+67*along-9,3,18);
      else ctx.fillRect(184+120*along-9,edge.value==='top'?31:83,18,3);
     }
-    drawing.setAttribute('aria-label',back.selectedOptions[0].text+' · '+handle.selectedOptions[0].text);
+    ctx.restore();
+    drawing.setAttribute('aria-label',[back?.selectedOptions[0].text,handle.selectedOptions[0].text].filter(Boolean).join(' · '));
    };
    box.addEventListener('change',draw);container.addEventListener('toggle',draw);draw();
-   return ()=>({back:back.value,backOffset:inset.disabled?null:inset.valueAsNumber,pull:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value)}});
+   return ()=>({back:back?.value,backOffset:inset&&!inset.disabled?inset.valueAsNumber:null,
+    pull:handle.value==='module'?null:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value)}});
   };
-  const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},true);
-  const upper=body('Верхний ряд · корпус и ручка',{back:initial.upperBack,backOffset:initial.upperBackOffset,pull:initial.upperHandle},false);
+  const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},'lower');
+  const upper=body('Верхний ряд · корпус и ручка',{back:initial.upperBack,backOffset:initial.upperBackOffset,pull:initial.upperHandle},'upper');
+  const penal=body('Пенал под технику · нижняя ручка',{pull:initial.penalLowerHandle},'penal');
   const edging=edgingControls(construction,initial.edging);
   const fillers=fieldset(open('Проставки и зашивки'),'Участок кухни');
   const wallForTrim=select(fillers,'Стена проставки',Object.keys(rowWalls).map(w=>[w,'Стена '+w]),this.wall);
@@ -361,7 +373,8 @@ export class KitchenRowUI{
   form.onsubmit=async e=>{
    e.preventDefault();if(!form.reportValidity()||save.disabled)return;
    const low=lower(),high=upper(),values={...initial,
-    back:low.back,upperBack:high.back,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),lowerHandle:low.pull,upperHandle:high.pull,
+    back:low.back,upperBack:high.back,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
+    lowerHandle:low.pull,upperHandle:high.pull,penalLowerHandle:penal().pull,
     ...heightSettings(),
     ...Object.fromEntries(offsets.map(([k,i])=>[k,i.valueAsNumber]))};
    save.disabled=true;status.textContent='';

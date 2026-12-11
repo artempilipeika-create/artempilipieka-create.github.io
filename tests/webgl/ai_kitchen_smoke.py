@@ -49,7 +49,10 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+16
+    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+14
+    drawer_unit=page.locator('#module-catalogue [data-ai-kitchen="base-drawer-unit"]')
+    expect(drawer_unit).to_have_count(1)
+    expect(page.locator('#module-catalogue').locator('[data-ai-kitchen="drawers-two"],[data-ai-kitchen="drawers-three"]')).to_have_count(0)
     assert page.locator('#module-catalogue [data-ai-kitchen] img').evaluate_all("""async images =>
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
@@ -239,7 +242,19 @@ def scenario(page, projects, pid):
     open_card('base-swing');tab('handles');form.get_by_label('Тип ручки').select_option('gola')
     form.get_by_label('Модель ручки',exact=True).select_option('118124');scene=save()
     assert next(x for x in scene['items'] if x['item_id']==door['item_id'])['assistant_carcass']['spec']['front']['topProfile']
-    # Start a separate empty room to exercise actual native filling sources at 820 mm.
+    # One catalogue card provides both drawer counts.
+    page.evaluate("""async()=>{const a=MF_PLANNER,s=a.bridge.snapshot();s.scene.items=[];
+      s.scene.selected_item_id=null;s.selectedId=null;await a.bridge.loadSnapshot(s,a.bridge.projectMeta());}""")
+    page.evaluate("()=>MF_PLANNER.workspace.panel('left',true)")
+    drawer_unit.click()
+    wait_for_state(page, "()=>MF_PLANNER.adapter.items.some(i=>i.assistant_carcass?.spec.kitchenModel==='base-drawer-unit')")
+    open_card('base-drawer-unit');tab('inside')
+    count=form.get_by_label('Количество шуфляд',exact=True)
+    expect(count).to_have_value('2')
+    count.select_option('3');scene=save()
+    drawer_prefix=cabinet('base-drawer-unit')+':drawer-0-'
+    assert sum(i['item_id'].startswith(drawer_prefix) and i['item_id'].endswith('-face') for i in scene['items'])==3
+    # Start a separate empty room to exercise saved native filling sources at 820 mm.
     page.evaluate("""async()=>{const a=MF_PLANNER,s=a.bridge.snapshot();s.scene.items=[];
       s.scene.selected_item_id=null;s.selectedId=null;await a.bridge.loadSnapshot(s,a.bridge.projectMeta());}""")
     page.evaluate("()=>MF_PLANNER.workspace.panel('left',true)")
@@ -255,7 +270,10 @@ def scenario(page, projects, pid):
     ids={}
     for kind in ['drawers-three','drawers-two','dryer','cargo']:
         page.evaluate("()=>MF_PLANNER.workspace.panel('left',true)")
-        page.locator('[data-ai-kitchen="'+kind+'"]').click()
+        if kind.startswith('drawers-'):
+            page.evaluate('kind=>MF_PLANNER.aiKitchen.filling.add(kind)',kind)
+        else:
+            page.locator('[data-ai-kitchen="'+kind+'"]').click()
         wait_for_state(page, 'k=>MF_PLANNER.adapter.selected?.kitchenFilling?.kind===k',kind)
         ids[kind]=page.evaluate('MF_PLANNER.adapter.selected.item_id')
         edit_filling(ids[kind])

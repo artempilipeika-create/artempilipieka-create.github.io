@@ -1,4 +1,4 @@
-import {isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs';
+import {isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {basketLayout} from './kitchen-baskets.mjs';
 import {installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {applyLighting} from './wardrobe-lighting.mjs';
@@ -13,7 +13,7 @@ import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
 import {fittedPull,trimFace,validateEdgePull} from './wardrobe-edge-pulls.mjs';
-import {facadeLayout,hasFacadeProfiles,doorSide,usesProfileEdge,handlePlacement,drawerFacades,checkDrawerHandle} from './wardrobe-door-layout.mjs';
+import {facadeLayout,hasFacadeProfiles,doorSide,usesProfileEdge,handlePlacement,drawerFacades,checkDrawerHandle} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {clearProfileShelves,verifyProfileSupports} from './wardrobe-door-hardware.mjs';
 import {hingeLoad} from './wardrobe-fronts.mjs';
 import {minimumDividerCamDepth} from './carcass-joints.mjs';
@@ -70,7 +70,7 @@ export function carcassSpec(input={}){
 
 // Positions are measured from the inside face of the left side to the
 // left face of each divider. The last clear opening takes the remainder.
-import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,ovenLevel,ovenEnd} from './kitchen-workshop.mjs';
+import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,ovenLevel,ovenEnd,facadeOvenDatum} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 export function buildCarcass(input={},options={}){
   const s=carcassSpec(input),{width:W,height:H,depth:D,thickness:t}=s;
   validateWorkshop(s);
@@ -100,7 +100,7 @@ export function buildCarcass(input={},options={}){
     const grip=axis==='front'?fittedPull(s,key):null;
     if(grip){
       const board=trimFace(grip,L,B,x,y);
-      if(doorSide(key)&&(usesProfileEdge(s.front,key,grip.edge)||s.front?.edgeProfiles?.[key]?.some(h=>h.edge===grip.edge)))
+       if(doorSide(key)&&(usesProfileEdge(s.front,key,grip.edge,s.kitchenModel)||s.front?.edgeProfiles?.[key]?.some(h=>h.edge===grip.edge)))
         throw Error('Торец с профилем Gola уже занят. Выберите другой торец для врезной ручки.');
       const problem=validateEdgePull(grip,board.width,board.height,T,doorSide(key)&&installedSide(s.front,key));
       if(problem)throw Error(name+' · '+problem);
@@ -197,7 +197,7 @@ export function buildCarcass(input={},options={}){
     if(!Number.isInteger(below)||below<0||below>count)throw Error('Секция '+(section+1)+': проверьте число полок под блоком.');
     const thicknesses=Array.from({length:count},(_,i)=>choice(s.shelfChoices?.[section]?.[i]??defaultShelf,t).thickness);
     const floor=s.elevation+footHeight(s);
-    if(s.kitchenModel==='tall-appliance'&&s.kitchenStandard===7)return shelfUndersides(s,section,Math.ceil(ovenEnd(s)+t),topBottom,thicknesses,floor,true);
+    if(facadeOvenDatum(s))return shelfUndersides(s,section,Math.ceil(ovenEnd(s)+t),topBottom,thicknesses,floor,true);
     if(!below)return shelfUndersides(s,section,bank?.top??(noBottom?openingBase(s,section):bottomTop),topBottom,thicknesses,floor,Boolean(bank));
     const levels=s.shelfLevels?.[section]??Array(count).fill(null);
     const levelsIn=(start,end)=>({...s,shelfLevels:{[section]:levels.slice(start,end)}});
@@ -277,7 +277,7 @@ export function buildCarcass(input={},options={}){
       const thickness=leafDepth(s.front,door.key);
       hingeLoad(door.width,door.height,s.front.massKg,door.frame);
       const pull=handlePlacement(door,s.front.handles?.[door.key]);
-      if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
+      if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge,s.kitchenModel))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
       const row=door.key.includes('upper-')?' верхний':door.key.includes('lower-')?' нижний':'';
       add(door.key,door.label&&!s.dresser?(door.frame?'Витрина Z1 · ':'')+door.label:(s.dresser?'Секция '+(door.section+1)+' · ':'')+(door.frame?'Витрина Z1':'Фасад')+row+' · петли '+(door.side==='left'?'слева':'справа'),'front',door.height,door.width,thickness,
         door.left+door.width/2-W/2,door.bottom,D/2+(door.faceOffset??18)-thickness/2,'1111');

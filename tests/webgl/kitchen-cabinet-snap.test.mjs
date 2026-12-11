@@ -6,10 +6,11 @@ import {History} from '../../backend/v2/cabinet_assets/planner/history.mjs';
 import {cabinetChange,cabinetPlacementItems,commitCabinet} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
 import {kitchenFeet,kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {applyAssistantPlan,prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
-import {applyKitchenParameters,saveKitchen,standardFields,lowerMembers,blindFromReturn,fitSavedCornerStrips} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {applyKitchenParameters,saveKitchen,standardFields,lowerMembers,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitSavedCornerStrips} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {kitchenRowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
 import {applyKitchenLayout,kitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
+import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_HANDLE_DEFAULT} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 import {rotateXZ,kitchenRuns,MM_TO_WORLD,normalizeKitchen,PRODUCTION_MODELS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {boardProfileCuts,cornerFaceStep,nativeDoorHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-hardware.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
@@ -321,26 +322,89 @@ test('a shallower Gola corner keeps its selected countertop depth and moves its 
  const runs=kitchenRuns(a.items,a.room),main=runs.find(r=>r.members.includes(id+':bottom'));
  assert.equal(main.countertopDepthMm,600);assert.equal(main.corner_joints[0].front_reveal_mm,20);
 });
-test('a standard cabinet continues a shallow return and the return depth control resizes both while keeping their widths',()=>{
+test('a standard cabinet can continue a shallow return and resizing the return leaves the next cabinet depth alone',()=>{
  const a=project(),root=add(a,'base-corner',{width:750,workshop:{blind:300}});
  const part=(gid,key)=>a.items.find(p=>p.item_id===gid+':'+key);
- const ret={...standardFields(a,'base-swing'),depth:142,worktopDepth:200,rearGap:39.5,width:795,swing:'pair'};
+ const ret={...standardFields(a,'base-swing'),depth:142,worktopDepth:200,rearGap:19.5,width:795,swing:'pair'};
  function fit(r){
   a.select(part(root,'left').item_id);const c=selectedCarcass(a);
   saveKitchen(a,{current:c,fields:kitchenFields('base-corner',c.metadata.spec),returnFields:r});
  }
  fit(ret);
  const first=a.items.find(p=>p.assistant_carcass?.spec.kitchenModel==='base-swing').assistant_carcass.group_id;
- assert.equal(part(root,'left').assistant_carcass.spec.workshop.blind,219.5);
+ assert.equal(part(root,'left').assistant_carcass.spec.workshop.blind,199.5);
  a.select(part(first,'left').item_id);const next=add(a,'base-swing');
  const p1=part(first,'left'),p2=part(next,'left');assert.equal(p2.depth,142);assert.equal(p1.rotation,p2.rotation);
  let r=kitchenRuns(a.items,a.room).find(r=>r.members.includes(next+':bottom'));
  assert.equal(r.members.length,2);assert.equal(r.countertopDepthMm,200);
- fit({...ret,depth:162});
+ fit({...ret,depth:160});
  r=kitchenRuns(a.items,a.room).find(r=>r.members.includes(next+':bottom'));
  assert.equal(r.members.length,2);assert.equal(r.countertopDepthMm,200);
- assert.equal(part(next,'left').depth,162);assert.equal(part(first,'left').assistant_carcass.spec.width,795);
- assert.equal(part(root,'left').assistant_carcass.spec.workshop.blind,239.5);
+ assert.equal(part(next,'left').depth,142);assert.equal(part(first,'left').depth,160);
+ assert.equal(part(first,'left').assistant_carcass.spec.width,795);
+ assert.equal(part(root,'left').assistant_carcass.spec.workshop.blind,217.5);
+});
+
+test('a 500 mm return worktop requires fitting the body, while older negative overhangs can reopen',()=>{
+ const a=project(),root=add(a,'base-corner',{width:1050,handle:'92253',workshop:{blind:600,cornerFinish:'edge',cornerLayout:'handles'}});
+ const arm={...standardFields(a,'base-swing'),width:500,depth:450,rearGap:112,handle:'92253'};
+ function editCorner(returnFields){
+  a.select(root+':left');const current=selectedCarcass(a);
+  return saveKitchen(a,{current,fields:kitchenFields('base-corner',current.metadata.spec),returnFields});
+ }
+ editCorner(arm);
+ const {id:mate}=cornerReturnFields(a,root),saved=()=>cornerReturnFields(a,root).fields;
+ const part=(gid,key)=>a.items.find(p=>p.item_id===gid+':'+key);
+ const smaller={...saved(),worktopDepth:500};
+ assert.equal(cornerWorktopFit(saved()).overhang,20);
+ assert.equal(cornerWorktopFit(smaller).overhang,-80);
+ const before=structuredClone(a.items);
+ assert.throws(()=>editCorner(smaller),/на 80 мм/);
+ assert.deepEqual(a.items,before);
+ // Reopen a project written before this check, then verify both cabinet edit entry points.
+ for(const p of a.items.filter(it=>it.assistant_carcass?.group_id===mate)){
+  const {spec}=p.assistant_carcass;
+  p.assistant_carcass={...p.assistant_carcass,spec:{...spec,kitchenWorktop:{...spec.kitchenWorktop,depth:500}}};
+  if(p.item_id===mate+':bottom')p.countertopDepthMm=500;
+ }
+ a.restore(JSON.parse(JSON.stringify(a.snapshot())));
+ editCorner();
+ assert.equal(cornerWorktopFit(saved()).overhang,-80);
+ a.select(mate+':left');
+ assert.throws(()=>saveKitchen(a,{current:selectedCarcass(a),fields:{...saved(),depth:430}}),/на 60 мм/);
+ const {maxBodyDepth}=cornerWorktopFit(saved(),20);
+ editCorner({...saved(),depth:maxBodyDepth});
+ assert.equal(cornerWorktopFit(saved()).overhang,20);
+ assert.equal(part(root,'left').depth,510);
+ assert.equal(part(mate,'left').depth,350);
+ const runs=kitchenRuns(a.items,a.room);
+ assert.equal(runs.find(r=>r.members.includes(root+':bottom')).corner_joints[0].return_id,mate+':bottom');
+ assert.ok(globalThis.MF_COUNTERTOPS.nativeItems(runs).some(it=>it.rectangular_worktop&&it.target.depth===500));
+});
+
+test('changing the common handle does not introduce or deepen an existing corner worktop shortfall',()=>{
+ const a=project(),root=add(a,'base-corner',{width:1050});
+ a.select(root+':left');const current=selectedCarcass(a);
+ saveKitchen(a,{current,fields:kitchenFields('base-corner',current.metadata.spec),
+  returnFields:{...standardFields(a,'base-swing'),width:500,depth:470,worktopDepth:500,rearGap:11.5}});
+ const {id:mate}=cornerReturnFields(a,root),initial=a.snapshot();
+ const common={...KITCHEN_PLANNING_DEFAULTS,lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'none'}};
+ const check=overhang=>{
+  applyKitchenParameters(a,common,true);
+  const after=cornerReturnFields(a,root);
+  assert.equal(after.id,mate);assert.equal(after.fields.handle,'none');
+  assert.equal(after.fields.depth,470);assert.equal(after.fields.rearGap,11.5);
+  assert.equal(cornerWorktopFit(after.fields).overhang,overhang);
+ };
+ check(.5);
+ a.restore(initial);
+ for(const p of a.items.filter(it=>it.assistant_carcass?.group_id===mate)){
+  const {spec}=p.assistant_carcass;
+  p.assistant_carcass={...p.assistant_carcass,spec:{...spec,kitchenWorktop:{...spec.kitchenWorktop,depth:480}}};
+  if(p.item_id===mate+':bottom')p.countertopDepthMm=480;
+ }
+ assert.equal(cornerWorktopFit(cornerReturnFields(a,root).fields).overhang,-19.5);
+ check(-19.5);
 });
 
 test('corrected workshop corner uses the two parallel 18 mm boards and complementary 45° Gola cuts from the installed bodies',()=>{
@@ -378,11 +442,11 @@ test('corrected workshop corner uses the two parallel 18 mm boards and complemen
   edit(mate,{depth:400});verify(400,537.5,605.3);
   const physical=()=>a.items.map(p=>[p.item_id,p.x,p.z,p.width,p.depth,p.elevation_mm]).sort((a,b)=>a[0].localeCompare(b[0]));
   const before=physical();
-  edit(mate,{worktopDepth:480});edit(id,{worktopDepth:550});
+   edit(mate,{worktopDepth:500});edit(id,{worktopDepth:610});
   assert.deepEqual(physical(),before);
   a.restore(JSON.parse(JSON.stringify(a.snapshot())));verify(400,537.5,605.3);
   const runs=kitchenRuns(a.items,a.room);
-  assert.deepEqual(runs.map(r=>r.countertopDepthMm).sort(),[480,550]);
+   assert.deepEqual(runs.map(r=>r.countertopDepthMm).sort(),[500,610]);
   const away=rotateXZ(0,100,rotation);commitCabinet(a,mate,{dx:away.x,dz:away.z});
   assert.ok(nativeDoorHardware(a.items).filter(p=>p.wardrobe_profile).every(p=>!p.mitre_end));
   assert.equal(cornerFaceStep(part(id,'corner-filler'),a.items),null);
@@ -464,8 +528,14 @@ test('a saved 48.5 mm corner upgrades once, keeps its decors and fits the rear s
   const pick=(group,key)=>a.items.find(p=>p.item_id===group+':'+key);
   const oldFace=pick(id,'corner-strip-edge-face'),oldSide=structuredClone(pick(mate,'left'));
   oldFace.production_note='Сохранить заметку';oldFace.body_variant_id='local-front';
+  pick(id,'bottom').countertopDepthMm=575;
+  pick(mate,'bottom').countertopDepthMm=550;
   assert.equal(oldFace.depth,48.5);
   assert.deepEqual(fitSavedCornerStrips(a.items,a.room,a.bridge),{updated:1,warnings:[]});
+  const runs=kitchenRuns(a.items,a.room);
+  assert.equal(pick(id,'bottom').assistant_carcass.spec.kitchenWorktop.depth,575);
+  assert.equal(runs.find(r=>r.members.includes(id+':bottom')).countertopDepthMm,575);
+  assert.equal(runs.find(r=>r.members.includes(mate+':bottom')).countertopDepthMm,550);
   assert.equal(pick(id,'left').assistant_carcass.spec.workshop.blind,old.workshop.blind+1.5);
   assert.equal(pick(id,'corner-strip-edge-face').body_variant_id,'local-front');
   assert.equal(pick(id,'corner-strip-edge-face').production_note,'Сохранить заметку');

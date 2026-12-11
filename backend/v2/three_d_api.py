@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
 from .activity_api import note as activity_note
-from .assistant_model import AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenPullPosition, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .localization import document_language
 from .security import identity,error
@@ -194,10 +194,6 @@ def sink_board(recipe, thickness, frame, shelf):
     return recipe == 'sink' and (thickness or 0) >= 10 and not frame and (not shelf or shelf.startswith('board/'))
 
 
-class KitchenHandlePreset(KitchenPullPosition):
-    article: str = Field(min_length=1,max_length=32)
-
-
 class KitchenTopTrim(StrictModel):
     height: int | None = Field(default=None,ge=40,le=600,exclude_if=lambda value:value is None)
     width: int = Field(ge=40, le=250)
@@ -233,6 +229,7 @@ class KitchenParameters(KitchenCabinetOffsets):
     upperBack: Literal['module','overlay','sides','perimeter','quarter'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     upperHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
+    penalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     frontMaterialId: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
 
 class DrawerKitInstallation(StrictModel):
@@ -484,7 +481,7 @@ class FurnitureItem(StrictModel):
             raise ValueError('Врезная ручка детали должна совпадать с ручкой этого фасада в анкете.')
         if grip and self.blank_axis!='front':
             raise ValueError('Врезная ручка устанавливается в торец фасада.')
-        workshop_datum=group and group.spec.workshop and (group.spec.workshop.alignment or group.spec.kitchenStandard==7)
+        workshop_datum=group and group.spec.workshop and (group.spec.workshop.alignment or group.spec.kitchenStandard in (7,8))
         fitted=bool(self.blank_axis=='front' and drawer_face and (banks[slot].layout or individual or grip or workshop_datum) or grip and not group)
         vertical=[self.height,self.body_height or 0,self.blank_length_mm or 0,self.elevation_mm or 0]
         if fitted and any(abs(v-round(v,3))>1e-8 for v in vertical):

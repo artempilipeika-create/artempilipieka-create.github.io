@@ -1,4 +1,4 @@
-import {sceneCapacity,hasWorkshopDrawers,workshopDrawerHeights} from './kitchen-workshop.mjs';
+import {sceneCapacity,hasWorkshopDrawers,workshopDrawerHeights} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {backMountLabel,backTrim} from './panel-machining.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {surroundFace,surroundLayout} from './wardrobe-surround.mjs';
@@ -6,7 +6,7 @@ import {furnitureMeasures,sizeLines} from './photo-dimensions.mjs';
 import {drawerBottom,drawerMember} from './wardrobe-drawers.mjs';
 import {rodLabel} from './wardrobe-rods.mjs';
 import {isRightBank,levelOf} from './wardrobe-layout.mjs';
-import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
+import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
 import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions,compactCamInset} from './carcass-joints.mjs';
@@ -22,7 +22,7 @@ import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
 const optionalSpecKeys=['desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket',
- 'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenHandlePosition','kitchenUpperTop','kitchenWallFlush','clearLayout','drawerFixing','gapLocks','topGaps',
+ 'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','surround','overallHeight'];
 const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
  ...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,
@@ -223,7 +223,13 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    const original=originalItems.find(i=>i.item_id===previousId);
    const customName=original?.name!==old.name;
    if(customName)item.name=old.name;
-   if(!generated.blank_machining)delete item.blank_machining;
+    const generatedCuts=generated.blank_machining??[];
+    const manualCuts=spec.kitchenModel==='base-drawer-unit'?old.blank_machining?.filter(op=>{
+     const key=signature(op);
+     return ![...(original?.blank_machining??[]),...generatedCuts].some(cut=>signature(cut)===key);
+    }):null;
+    if(manualCuts?.length)item.blank_machining=[...generatedCuts,...manualCuts];
+    else if(!generated.blank_machining)delete item.blank_machining;
    if(!generated.blank_shelf)delete item.blank_shelf;
    if(!generated.blank_lamination)delete item.blank_lamination;
    if(!generated.blank_front_frame)delete item.blank_front_frame;

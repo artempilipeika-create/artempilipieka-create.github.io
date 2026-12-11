@@ -1,3 +1,6 @@
+import {appliancePenalLowerGap} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
+import {penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
+
 const round=n=>Math.round(n*1000)/1000;
 const intervals=fronts=>[...new Map(fronts.map(f=>[f.join('/'),f])).values()].sort((a,b)=>a[0]-b[0]);
 
@@ -31,7 +34,7 @@ export function penalReferences(items,exclude){
 export function alignedPenalFields(fields,items,floor,exclude){
  const saved=fields.workshop?.alignment;
  if(fields.id!=='tall-appliance'||!saved)return fields;
- const {lower,upper,index}=saved,n=fields.workshop.drawers,gola=fields.handle==='118124';
+ const {lower,upper,index}=saved,n=fields.workshop.drawers,gola=penalLowerArticle(fields)==='118124';
  const refs=penalReferences(items,exclude);
  const alignment={...(lower?{lower,index:index??0}:{}),...(upper?{upper}:{})};
  const workshop={...fields.workshop,alignment};
@@ -42,9 +45,13 @@ export function alignedPenalFields(fields,items,floor,exclude){
   if(!selected.length)throw Error(n===2?'Выберите тумбу с двумя наружными шуфлядами для привязки фасадов.':'Выберите шкаф с подходящим фасадом для привязки.');
   alignment.lowerFaces=selected.map(([a,b])=>[round(a-floor),round(b-floor)]);
   const [first,second]=alignment.lowerFaces;
-  if(first[0]<0||second&&Math.abs(second[0]-first[1]-(gola?30:3))>1)
-   throw Error(gola?'Для совпадения двух шуфляд нужен соседний шкаф со стыком Gola C 30 мм.':'Для совпадения двух шуфляд нужен соседний шкаф с межфасадным зазором 3 мм.');
-  workshop.ovenLevel=alignment.lowerFaces.at(-1)[1];
+  if(second){
+   const middle=(first[1]+second[0])/2,halfGap=gola?15:1.5;
+   first[1]=round(middle-halfGap);second[0]=round(middle+halfGap);
+  }
+  if(first[0]<0||alignment.lowerFaces.some(([bottom,top])=>bottom>=top))
+   throw Error('Для выравнивания выберите тумбу с фасадами подходящей высоты.');
+  workshop.ovenLevel=alignment.lowerFaces.at(-1)[1]+appliancePenalLowerGap(gola);
  }
  if(upper){
   const top=Math.max(...(refs.find(r=>r.id===upper)?.upper??[]).map(([,y])=>y));
