@@ -9,7 +9,10 @@ from pydantic import Field
 
 from .auth_api import StrictModel
 from .db import transaction
+from .estimate_market import EstimateMarket
 from .localization import document_language, language
+from .material_prices import load_prices
+from .pricing_currency import RatesUnavailable, default_currency, rates_for
 from .constructor_access import require_design
 from .sales_album import image_bytes
 from .security import error, identity, verified
@@ -39,6 +42,21 @@ def markup(conn, user):
     return Decimal(row['markup_bp'] if row else 0) / 100
 
 
+def pricing_market(conn, user, scene):
+    account = default_currency(user.get('currency'))
+    currency = default_currency(scene.get('estimateCurrency') or account)
+    return EstimateMarket(currency, account, load_prices(conn,user['user_id']), lambda currencies: rates_for(conn,currencies))
+
+
+def calculate_for_user(conn, user, scene, *, market=None, include_module_breakdown=False):
+    market = market if market is not None else pricing_market(conn, user, scene)
+    try:
+        return calculate(scene,markup(conn,user),rates=rates_for_catalogue(conn),market=market,
+                         include_module_breakdown=include_module_breakdown)
+    except RatesUnavailable:
+        error(503,'EXCHANGE_RATES_UNAVAILABLE')
+
+
 def issued_album_price(conn, project_id, version):
     row = conn.execute("""SELECT cost_date, amount, complete, pdf, selling_snapshot FROM mf_3d_estimates
         WHERE project_id=%s AND project_version=%s ORDER BY created_at DESC, estimate_id DESC LIMIT 1""",
@@ -58,8 +76,9 @@ def document_fingerprint(fingerprint, selected):
 
 def save_offer(conn, project, quote, pdf, selected=None):
     customer = customer_totals(quote)
+    money = {'currency':quote['currency'], 'fx':quote['fx']} if quote.get('fx') else {'currency':quote['currency']}
     snapshot = Jsonb({'name':project['name'], 'language':language(selected), 'base':quote['base'], 'markup':quote['markup'],
-                      'customer':customer, 'project_prices':project_prices(customer)})
+                      'customer':customer, 'project_prices':project_prices(customer), **money})
     return conn.execute('''INSERT INTO mf_3d_estimates
         (estimate_id,project_id,project_version,cost_date,fingerprint,amount,complete,pdf,selling_snapshot)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
@@ -97,18 +116,18 @@ def register(api, settings, own):
     @api.post('/3d-estimates/preview')
     def preview(body:Scene,request:Request):
         with transaction(settings) as conn:
-            percent=markup(conn,owner(conn,request))
-            rates=rates_for_catalogue(conn)
-        quote=calculate(body.model_dump(mode='json'),percent,rates=rates)
-        return {**quote, 'project_prices':project_prices(customer_totals(quote))}
+            user=owner(conn,request)
+            quote=calculate_for_user(conn,user,body.model_dump(mode='json'))
+        return {**quote, 'account_currency':default_currency(user.get('currency')),
+                'project_prices':project_prices(customer_totals(quote))}
 
     @api.post('/3d-estimates/client-preview')
     def client_preview(body:Scene,request:Request):
         with transaction(settings) as conn:
-            percent=markup(conn,owner(conn,request))
-            rates=rates_for_catalogue(conn)
-        price=project_prices(customer_totals(calculate(body.model_dump(mode='json'),percent,rates=rates)))
-        return {'total':price['with_hardware'], 'complete':price['complete']}
+            quote=calculate_for_user(conn,owner(conn,request),body.model_dump(mode='json'))
+        price=project_prices(customer_totals(quote))
+        return {'total':price['with_hardware'], 'complete':price['complete'],
+                **{key:price[key] for key in ('currency','fx') if key in price}}
 
     @api.get('/3d-projects/{project_id}/prices')
     def saved_prices(project_id:UUID,version:int,request:Request):
@@ -120,9 +139,8 @@ def register(api, settings, own):
             issued=issued_album_price(conn,project_id,version)
             if issued is not None:
                 return project_prices(issued)
-            percent=markup(conn,user)
-            rates=rates_for_catalogue(conn)
-        return project_prices(customer_totals(calculate(project['scene'],percent,rates=rates)))
+            quote=calculate_for_user(conn,user,project['scene'])
+        return project_prices(customer_totals(quote))
 
     @api.post('/3d-projects/{project_id}/estimates',status_code=201)
     def issue(project_id:UUID,body:Issue,request:Request):
@@ -133,7 +151,7 @@ def register(api, settings, own):
                 error(409,'PROJECT_3D_VERSION_CONFLICT')
             if not row['scene'].get('items'):
                 error(422,'ESTIMATE_EMPTY')
-            quote=calculate(row['scene'],markup(conn,user),rates=rates_for_catalogue(conn))
+            quote=calculate_for_user(conn,user,row['scene'])
             if quote['fingerprint']!=body.fingerprint:
                 error(409,'ESTIMATE_CHANGED')
             result=conn.execute('''SELECT estimate_id FROM mf_3d_estimates

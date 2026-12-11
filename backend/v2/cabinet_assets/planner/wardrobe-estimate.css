@@ -7,8 +7,10 @@
 #estimate-dialog header p,#estimate-dialog #estimate-status{font-size:13px;margin:3px 0;color:#536b5c}
 #estimate-dialog #estimate-status{margin:12px 0}
 #estimate-dialog #estimate-status:empty{margin:0}
-#estimate-installation-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:16px}
-#estimate-installation-form label{display:grid;gap:4px}#estimate-installation{width:160px}
+.estimate-settings{display:flex;flex-wrap:wrap;align-items:end;gap:12px 24px;margin-top:16px}
+.estimate-settings>label,#estimate-installation-form label{display:grid;gap:4px}
+#estimate-installation-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+#estimate-installation{width:160px}
 #estimate-dialog footer{margin-top:15px;flex-wrap:wrap}
 #estimate-dialog footer a,#estimate-history a,.estimate-row a{color:#176346;text-underline-offset:3px}
 .estimate-amounts{display:grid;grid-template-columns:1fr .65fr 1.2fr;margin:22px 0 16px;background:#f0f4ef;border-radius:10px;overflow:hidden}
@@ -25,6 +27,19 @@
 #estimate-history{padding-top:15px;font-size:13px}#estimate-history summary{cursor:pointer}#estimate-history a{display:block;margin:8px 0}
 @media(max-width:650px){#estimate-dialog{padding:16px}.estimate-amounts{grid-template-columns:1fr 1fr}.estimate-amounts>div:last-child{grid-column:1/-1}.mf3d-top-actions #estimate-open{font-size:11px;padding:6px 9px}}
 .estimate-row.with-photo{display:grid;grid-template-columns:44px 1fr auto}.estimate-row img{object-fit:contain;background:#fff;border-radius:6px}
+.estimate-row-amount{flex:none;justify-items:end}
+.estimate-row .estimate-edit-price{font-size:12px;padding:4px 8px;min-height:32px}
+#estimate-material-price{box-sizing:border-box;width:min(570px,94vw);padding:22px;border:1px solid #b8c7bb;border-radius:16px;color:#183b2c;background:#fff}
+#estimate-material-price::backdrop{background:rgb(14 37 27/.38)}
+#estimate-material-price header{position:static;display:flex;justify-content:space-between;align-items:start;gap:12px;height:auto;background:transparent;color:inherit;padding:0;box-shadow:none}
+#estimate-material-price h2{margin:0 0 4px;font-size:21px}
+#estimate-material-price p{margin:5px 0;color:#536b5c;font-size:13px}
+#estimate-material-status:empty{display:none}
+.estimate-price-fields{display:grid;grid-template-columns:1fr 1.15fr .8fr;gap:10px;margin:12px 0}
+.estimate-price-fields label{display:grid;gap:4px;min-width:0}
+.estimate-price-fields input,.estimate-price-fields select{box-sizing:border-box;width:100%;min-width:0}
+.estimate-price-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+@media(max-width:520px){.estimate-price-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.estimate-price-fields label:first-child{grid-column:1/-1}}
 
 .estimate-modules>summary{font-weight:700}.estimate-module{margin-bottom:.4rem}
 .estimate-drawer{padding:4px 6px 4px 34px;color:#4e6155;border:0}

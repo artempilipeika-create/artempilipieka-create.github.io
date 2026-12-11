@@ -1,6 +1,6 @@
 import {PlannerWorkspace} from './workspace.mjs?v=20261209-compact-tools';
 import {StateAdapter} from './state-adapter.mjs';
-import {History} from './history.mjs';
+import {History} from './history.mjs?v=20261211-material-prices';
 import {Interaction} from './interaction.mjs?v=20261210-stage23-catalogue';
 import {FallbackPlan} from './fallback.mjs';
 import {placementError,elevation,tier,kitchenSettings,dimensionPatch,rotateXZ,doorFamily,doorVariant,cornerVariantInfo,cornerVariant,tallVariantInfo,tallVariant,tallUpperShelves} from './furniture-core.mjs';
@@ -16,8 +16,8 @@ function waitReady(){return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{observer.disconnect();reject(new Error('Не удалось дождаться загрузки проекта. Проверьте вход в кабинет.'));},30000);
 });}
 
-import {WardrobeEstimateUI} from './wardrobe-estimate-ui.mjs';
-import {RoomPricingUI} from './room-pricing-ui.mjs';
+import {WardrobeEstimateUI} from './wardrobe-estimate-ui.mjs?v=20261211-material-prices';
+import {RoomPricingUI} from './room-pricing-ui.mjs?v=20261211-material-prices';
 import {RoomSetup} from './room-setup.mjs?v=20261210-stage23';
 import {EquipmentControls} from './equipment-controls.mjs';
 import {CountertopUI} from './countertop-ui.mjs?v=20261025-lively-cards';
@@ -36,12 +36,12 @@ import {ProjectSafety} from './project-safety.mjs?v=20261211-stage3-executions';
 import {SceneDimensions} from './dimensions.mjs';
 import {BlanksUI} from './blanks-ui.mjs?v=20261210-sales-stage1';
 import {CabinetControls} from './cabinet-controls.mjs?v=20261211-stage3-executions';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261211-stage3-executions';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261211-material-prices';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs?v=20261209-kitchen-sizing';
 import {AssistantUI} from './assistant-ui.mjs?v=20261210-stage23';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs?v=20261211-stage3-executions';
 import {QuickEstimate} from './quick-estimate.mjs?v=20261210-stage23';
-import {ProjectSalesUI} from './project-sales-ui.mjs';
+import {ProjectSalesUI} from './project-sales-ui.mjs?v=20261211-material-prices';
 
 class PlannerApplication {
   constructor(){this.version='1.0.0';this.ready=false;this.options={enabled:true,alignment:'front',wallOffset:0,autoRotate:true,allowElevation:false};}

@@ -17,7 +17,7 @@ import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
 import {defaultFixture} from './worktop-fixtures.mjs';
 import {fillingCards} from './kitchen-filling-geometry.mjs';
-import {KitchenFillingUI} from './kitchen-filling-ui.mjs?v=20261209-kitchen-parameters';
+import {KitchenFillingUI} from './kitchen-filling-ui.mjs?v=20261211-material-prices';
 import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs';

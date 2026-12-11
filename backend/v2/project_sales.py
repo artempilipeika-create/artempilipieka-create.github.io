@@ -19,8 +19,8 @@ from .events import record_event
 from .kitchen_estimate import SHARED, source_owner
 from .sales_album import image_bytes
 from .security import error, identity
-from .wardrobe_estimate import calculate, cents, customer_totals, project_prices, rates_for_catalogue
-from .wardrobe_estimate_api import can_price, markup
+from .wardrobe_estimate import cents, customer_currency, customer_totals, project_prices
+from .wardrobe_estimate_api import calculate_for_user, can_price, pricing_market
 
 
 Slot = Literal['A', 'B']
@@ -221,8 +221,8 @@ def apply_discount(quote, percent):
     quote['fingerprint'] = hashlib.sha256(json.dumps(quote, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def quote_scene(conn, settings, user, project_name, scene, *, discount_percent=0):
-    quote = calculate(scene, markup(conn, user), rates=rates_for_catalogue(conn), include_module_breakdown=True)
+def quote_scene(conn, settings, user, project_name, scene, *, discount_percent=0, market=None):
+    quote = calculate_for_user(conn,user,scene,market=market,include_module_breakdown=True)
     apply_discount(quote, discount_percent)
     quote['project_prices'] = project_prices(customer_totals(quote))
     return quote
@@ -269,7 +269,7 @@ def financial_summary(quote):
         'missing_rows': [{'name': row['name'], 'reason': row.get('reason') or 'Требуется цена',
                           'article': row.get('article')}
                          for group in quote['groups'].values() for row in group['rows'] if row['amount'] is None],
-    }
+    } | customer_currency(quote)
 
 
 def difference(a, b):
@@ -293,8 +293,13 @@ def compare_variants(variants, quotes, numbers):
     prices = {slot: module_prices(variants[slot]['scene'], quote) for slot, quote in quotes.items()}
     summaries = {slot: financial_summary(quote) for slot, quote in quotes.items()}
     delta = difference(summaries.get('A', {}).get('total'), summaries.get('B', {}).get('total'))
+    currency = next((quote['currency'] for quote in quotes.values()), 'BYN')
+    fx = next((summary['fx'] for summary in summaries.values() if summary.get('fx')), None)
+    result = {'variants': summaries, 'total_delta': delta, 'modules': [], 'currency':currency}
+    if fx:
+        result['fx'] = fx
     if set(variants) != {'A', 'B'}:
-        return {'variants': summaries, 'total_delta': delta, 'modules': []}
+        return result
     rows = []
     a, b = modules['A'], modules['B']
     for key in sorted(a.keys() | b.keys(), key=lambda key: numbers.get(key, 0)):
@@ -315,7 +320,7 @@ def compare_variants(variants, quotes, numbers):
         rows.append({'module_id': None, 'number': None, 'mark': '', 'name': 'Общие элементы',
                      'a': cost_a, 'b': cost_b, 'delta': shared_delta,
                      'changes': ['Столешница'] if top_changed else ['Общие материалы и работы']})
-    return {'variants': summaries, 'total_delta': delta, 'modules': rows}
+    return {**result, 'modules':rows}
 
 
 def require_revision(sales, revision):
@@ -439,9 +444,10 @@ def router(settings):
             user, project = managed_project(conn, settings, request, project_id)
             sales = load_sales(conn, project_id)
             variants = sales['variants']
+            market = pricing_market(conn,user,project['scene'])
             quotes = {slot: quote_scene(conn, settings, user, project['name'], value['scene'],
-                                        discount_percent=sales['card']['discount_percent'])
+                                        discount_percent=sales['card']['discount_percent'],market=market)
                       for slot, value in variants.items()}
-            return compare_variants(variants, quotes, sales['module_numbers'])
+            return {**compare_variants(variants, quotes, sales['module_numbers']), 'currency':market.currency}
 
     return api

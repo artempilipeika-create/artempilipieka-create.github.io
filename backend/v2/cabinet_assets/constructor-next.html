@@ -57,11 +57,11 @@
 <script defer src="/account/planner/constructor-access.js?v=20261208-assembly"></script>
 <script type="module" src="/account/planner/socket-native.mjs"></script>
 <script type="module" src="/account/planner/blanks-native.mjs?v=20261210-loft-hardware"></script>
-<script defer src="/account/catalogue-drilling.js?v=20261210-stage23"></script><script defer src="/account/3d.js?v=20261210-stage23-catalogue"></script><script defer src="/account/3d-studio.js?v=20261210-stage23-catalogue"></script>
+<script defer src="/account/catalogue-drilling.js?v=20261210-stage23"></script><script defer src="/account/3d.js?v=20261211-material-prices"></script><script defer src="/account/3d-studio.js?v=20261210-stage23-catalogue"></script>
 <link rel="stylesheet" href="/account/planner/planner.css">
 <link rel="stylesheet" href="/account/planner/blanks.css?v=20261106">
 <link rel="stylesheet" href="/account/planner/workspace.css?v=20261209-compact-tools">
-<link rel="stylesheet" href="/account/planner/wardrobe-estimate.css">
+<link rel="stylesheet" href="/account/planner/wardrobe-estimate.css?v=20261211-material-prices">
 <link rel="stylesheet" href="/account/planner/room-setup.css?v=20261210-stage23">
 <link rel="stylesheet" href="/account/planner/project-safety.css?v=20261125">
 <link rel="stylesheet" href="/account/planner/dimensions.css">
@@ -69,11 +69,11 @@
 <link rel="stylesheet" href="/account/planner/showroom.css?v=20261123-kitchen-oak">
 <link rel="stylesheet" href="/account/planner/surface-cards.css?v=20261025-lively-cards">
 <link rel="stylesheet" href="/account/planner/presentation.css">
-<script defer src="/account/planner/bridge.js?v=20261210-sales-stage1"></script>
+<script defer src="/account/planner/bridge.js?v=20261211-material-prices"></script>
 <link rel="stylesheet" href="/account/planner/ai-kitchen.css?v=20261210-sales-stage1">
 <link rel="stylesheet" href="/account/planner/ready-solutions.css?v=20261210-stage23">
 <link rel="stylesheet" href="/account/planner/project-sales.css">
-<script type="module" src="/account/planner/entry.mjs?v=20261211-stage3-executions"></script>
+<script type="module" src="/account/planner/entry.mjs?v=20261211-material-prices"></script>
 <link rel="stylesheet" href="/account/planner/client-workspace.css?v=20261112">
 </head>
 <body class="mf-3d-page mf3d-studio" data-planner-requested="webgl">
@@ -448,7 +448,23 @@
 </div>
 <dialog id="estimate-dialog" aria-labelledby="estimate-heading">
 <header><div><h2 id="estimate-heading">Смета проекта</h2><p id="estimate-date"></p></div><button type="button" id="estimate-close" class="secondary">Закрыть</button></header>
+<div class="estimate-settings">
+<label for="estimate-currency">Валюта сметы<select id="estimate-currency"><option value="">По профилю</option></select></label>
 <form id="estimate-installation-form"><label>Монтаж, BYN <input id="estimate-installation" type="number" min="0" max="999999.99" step="0.01" placeholder="Без монтажа"></label><button type="submit" class="secondary">Применить</button></form>
+</div>
 <div id="estimate-result"></div><p id="estimate-status" role="status"></p><button type="button" id="estimate-retry" hidden>Повторить расчёт</button>
-<footer><a href="/account#estimate-settings" target="_blank" rel="noopener">Моя наценка в кабинете</a><button id="estimate-pdf" type="button" disabled>Скачать смету · PDF</button></footer>
-<details id="estimate-history" hidden></details></dialog></body></html>
+<footer><a href="/account#material-prices" target="_blank" rel="noopener">Мой прайс</a><a href="/account#estimate-settings" target="_blank" rel="noopener">Моя наценка</a><button id="estimate-pdf" type="button" disabled>Скачать смету · PDF</button></footer>
+<details id="estimate-history" hidden></details></dialog>
+<dialog id="estimate-material-price" aria-labelledby="estimate-material-price-title">
+<header><div><h2 id="estimate-material-price-title">Цена материала</h2><p id="estimate-material-name"></p></div><button id="estimate-material-close" type="button" class="secondary">Закрыть</button></header>
+<form id="estimate-material-price-form">
+<div class="estimate-price-fields">
+<label>Закупочная цена<input id="estimate-material-amount" type="text" inputmode="decimal" maxlength="16" autocomplete="off"></label>
+<label for="estimate-material-currency">Валюта<select id="estimate-material-currency"></select></label>
+<label for="estimate-material-unit">Единица<select id="estimate-material-unit"></select></label>
+</div>
+<p id="estimate-material-source"></p>
+<p id="estimate-material-sheet-hint" hidden>Цена за лист пересчитывается в смете по площади расхода.</p>
+<p id="estimate-material-status" role="status" aria-live="polite"></p>
+<div class="estimate-price-actions"><button type="submit" value="account">Сохранить в мой прайс</button><button type="submit" value="project" class="secondary">Только для этой сметы</button><button id="estimate-material-reset" type="button" class="secondary" hidden>Сбросить свою цену</button></div>
+</form></dialog></body></html>

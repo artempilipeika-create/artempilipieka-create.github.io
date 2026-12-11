@@ -1,6 +1,6 @@
 import {defaultLowerGola} from './kitchen-execution.mjs';
 import {fetchKitchenFinishes} from './kitchen-planning.mjs';
-import {showModuleCost} from './wardrobe-estimate-ui.mjs';
+import {showModuleCost} from './wardrobe-estimate-ui.mjs?v=20261211-material-prices';
 import {fillingCards,fillingSource,fillingFamily,fillingCabinet,fillingClearanceError} from './kitchen-filling-geometry.mjs';
 import {kitchenPlacementItems,assistantStamp} from './assistant-model.mjs';
 import {lowerMembers} from './ai-kitchen-project.mjs';
@@ -184,7 +184,7 @@ export class KitchenFillingUI{
    try{
     const quote=await this.app.bridge.request('/3d-estimates/preview','POST',scene);
     if(this.priceKey!==key||!this.dialog.open)return;
-    showModuleCost(this.cost,quote.modules?.find(it=>it.id===item.item_id),'Нет расчёта для выбранного модуля.',false);
+    showModuleCost(this.cost,quote.modules?.find(it=>it.id===item.item_id),'Нет расчёта для выбранного модуля.',false,quote.currency);
    }catch{
     if(this.priceKey===key&&this.dialog.open)showModuleCost(this.cost,null,'Не удалось рассчитать стоимость.');
    }

@@ -5,6 +5,7 @@ from psycopg.errors import UniqueViolation
 from . import admin_mfa
 from .db import transaction
 from .localization import Language, DEFAULT_LANGUAGE, language, set_language_cookie
+from .pricing_currency import Currency, default_currency
 from .events import record_event
 from .security import (COOKIE, CLIENT_PERMISSIONS, admit_client_session, digest, error, grant, identity, network_bucket,
                        new_session, password_hash, password_valid, rate_limit, refresh_client_session, throttle_auth)
@@ -30,8 +31,13 @@ class LanguagePreference(StrictModel):
     language: Language
 
 
+class CurrencyPreference(StrictModel):
+    currency: Currency
+
+
 class Registration(Credentials):
     language: Language = DEFAULT_LANGUAGE
+    currency: Currency = 'BYN'
 
 
 class LoginCredentials(Credentials):
@@ -60,7 +66,7 @@ class EmailRequest(StrictModel):
 def user_dto(user):
     return {'user_id':str(user['user_id']), 'email':user['email'],'roles':sorted(user['roles']),
             'account_status':user['account_status'],'email_verified':bool(user['email_verified_at']),
-            'language':language(user.get('language')),
+            'language':language(user.get('language')), 'currency':default_currency(user.get('currency')),
             # Exact capabilities filled from current grants by /me; no secrets or session hash.
             'verification_required':not bool(user['email_verified_at'])}
 
@@ -75,8 +81,8 @@ def router(settings, policy):
         encoded = password_hash(body.password)
         try:
             with transaction(settings) as conn:
-                user = conn.execute('''INSERT INTO mf_users(user_id,email,password_hash,language) VALUES (%s,%s,%s,%s)
-                    RETURNING *''',(user_id,body.email,encoded,body.language)).fetchone()
+                user = conn.execute('''INSERT INTO mf_users(user_id,email,password_hash,language,currency)
+                    VALUES (%s,%s,%s,%s,%s) RETURNING *''',(user_id,body.email,encoded,body.language,body.currency)).fetchone()
                 conn.execute("INSERT INTO mf_user_roles VALUES (%s,'client')",(user_id,))
                 for permission in CLIENT_PERMISSIONS:
                     grant(conn,user_id=user_id,permission=permission,scope='own',actor=user_id)
@@ -143,6 +149,16 @@ def router(settings, policy):
             conn.execute('UPDATE mf_users SET language=%s, updated_at=now() WHERE user_id=%s',
                          (body.language, user['user_id']))
         set_language_cookie(response, body.language)
+        return body.model_dump()
+
+    @api.patch('/currency')
+    def save_currency(body: CurrencyPreference, request: Request):
+        with transaction(settings) as conn:
+            user = identity(conn, request)
+            if user['account_status'] != 'active':
+                error(403, 'ACCOUNT_BLOCKED')
+            conn.execute('UPDATE mf_users SET currency=%s, updated_at=now() WHERE user_id=%s',
+                         (body.currency, user['user_id']))
         return body.model_dump()
 
     @api.get('/me')

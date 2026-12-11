@@ -6,6 +6,8 @@ function controller(request){
   const ui=Object.create(ProjectSalesUI.prototype);
   Object.assign(ui,{
     project:'sales-project',request,
+    app:{adapter:{state:{estimateCurrency:'EUR'}}},
+    bridge:{estimateCurrency:()=> 'BYN'},
     valid:()=>true,
     fetchTab:async()=>{},
     content:{querySelector:()=>null},

@@ -2,6 +2,7 @@
 from psycopg.types.json import Jsonb
 
 from .events import record_event
+from .material_prices import without_private_prices
 
 ASSEMBLY_POSITION_ORDER = 'assembly_order_by_position'
 
@@ -18,7 +19,7 @@ def capture_scene(conn, order_id, source, project, release):
         ON CONFLICT (order_id) DO UPDATE SET project_id=excluded.project_id, project_version=excluded.project_version,
             project_name=excluded.project_name, scene=excluded.scene, catalogue_release_id=excluded.catalogue_release_id
             WHERE mf_constructor_order_handoffs.status='draft' ''',
-        (order_id, source.project_id, source.version, project['name'], Jsonb(project['scene']), release))
+        (order_id, source.project_id, source.version, project['name'], Jsonb(without_private_prices(project['scene'])), release))
 
 
 def order_handoff(conn, order_id):

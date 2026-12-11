@@ -78,3 +78,19 @@ def test_saved_survey_reopens_with_wall_photo_and_stays_private_on_shared_view(a
     assert shared.status_code == 200, shared.text
     assert 'measurements' not in shared.json()['scene']['room']
     assert shared.json()['scene']['room']['features'][0]['id'] == 'opening'
+
+
+def test_project_price_override_reopens_privately_and_currency_remains_saved(api, admin_user):
+    key = 'sheet:7febbb5a-a681-45bb-a9f1-bee3b809b233:18'
+    override = {key: {'amount': '120.50', 'currency': 'PLN', 'unit': 'sheet'}}
+    project = post(api, '/3d-projects', {'name': 'Проверка сметы',
+        'scene': {'estimateCurrency': 'EUR', 'materialPriceOverrides': override}}, status=201)
+    root = '/3d-projects/' + project['project_id']
+    reloaded = api.get('/api/v2' + root).json()['scene']
+    assert reloaded['estimateCurrency'] == 'EUR'
+    assert reloaded['materialPriceOverrides'] == override
+    address = post(api, root + '/shares', {}, status=201)['url']
+    api.cookies.clear()
+    shared = api.get('/api/v2/3d-shares/' + address.split('token=')[-1])
+    assert shared.status_code == 200, shared.text
+    assert 'materialPriceOverrides' not in shared.json()['scene']

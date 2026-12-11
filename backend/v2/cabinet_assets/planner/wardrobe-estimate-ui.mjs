@@ -1,7 +1,7 @@
+import {currencyOptions,estimateMoney,purchaseAmount,purchasePrice,purchaseUnits} from './pricing-currency.mjs';
+
 const byId=id=>document.getElementById(id);
-const money=value=>Number(value).toLocaleString('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2})+' BYN';
-const priceText=value=>value==null?'Уточняется':money(value);
-const date=value=>value.split('-').reverse().join('.');
+const date=value=>String(value??'').slice(0,10).split('-').reverse().join('.');
 function element(tag,text,cls){
   const node=document.createElement(tag);
   if(text!==undefined)node.textContent=text;
@@ -9,11 +9,11 @@ function element(tag,text,cls){
   return node;
 }
 
-export function showModuleCost(card, module, message='Считаем по деталям…', dimensions=true){
+export function showModuleCost(card, module, message='Считаем по деталям…', dimensions=true,currency='BYN'){
   card.dataset.priceStatus=module?(module.missing?'PARTIAL':'PRICED'):'PENDING';
   card.replaceChildren(element('h3','Стоимость модуля'));
   if(!module){card.append(element('p',message));return;}
-  const amount=row=>(row.missing?'Предварительно · ':'')+money(row.total);
+  const amount=row=>(row.missing?'Предварительно · ':'')+estimateMoney(row.total,currency);
   if(dimensions)card.append(element('p',module.name+' · '+[module.width,module.height,module.depth].join(' × ')+' мм'));
   card.append(element('strong',amount(module)));
   for(const drawer of module.drawers)card.append(element('p',drawer.name+' · '+amount(drawer)));
@@ -28,6 +28,17 @@ export class WardrobeEstimateUI{
     byId('estimate-pdf').onclick=()=>this.issue();
     byId('estimate-retry').onclick=()=>this.sync(true);
     this.installation=byId('estimate-installation');
+    this.currency=byId('estimate-currency');
+    currencyOptions(this.currency);
+    this.currency.onchange=()=>{
+      const selected=this.currency.value;
+      this.changePricing('Валюта сметы',scene=>{
+        if(selected)scene.estimateCurrency=selected;
+        else delete scene.estimateCurrency;
+      });
+    };
+    this.openGroups=new Set(['materials']);
+    this.setupPriceEditor();
     this.installation.oninput=()=>{byId('estimate-pdf').disabled=true;};
     byId('estimate-installation-form').onsubmit=event=>{
       event.preventDefault();
@@ -37,6 +48,101 @@ export class WardrobeEstimateUI{
     };
     this.onFocus=()=>{if(this.app.adapter.items.length)this.sync(true);};
     window.addEventListener('focus',this.onFocus);
+  }
+  changePricing(label,change){
+    if(!this.app.bridge.estimateAccess()||this.app.workspace?.isClient())return false;
+    this.app.interaction?.cancel();
+    this.app.history.run(label,()=>change(this.app.bridge.state()));
+    this.app.bridge.refresh();
+    return true;
+  }
+  setupPriceEditor(){
+    this.priceDialog=byId('estimate-material-price');
+    this.priceForm=byId('estimate-material-price-form');
+    this.priceAmount=byId('estimate-material-amount');
+    this.priceCurrency=byId('estimate-material-currency');
+    this.priceUnit=byId('estimate-material-unit');
+    this.priceUnit.onchange=()=>{byId('estimate-material-sheet-hint').hidden=this.priceUnit.value!=='sheet';};
+    this.priceReset=byId('estimate-material-reset');
+    this.priceStatus=byId('estimate-material-status');
+    this.priceClose=byId('estimate-material-close');
+    currencyOptions(this.priceCurrency);
+    this.priceClose.onclick=()=>this.priceDialog.close();
+    this.priceDialog.addEventListener('cancel',event=>{if(this.priceBusy)event.preventDefault();});
+    this.priceForm.onsubmit=event=>{
+      event.preventDefault();
+      this.saveMaterialPrice(event.submitter?.value??'account');
+    };
+    this.priceReset.onclick=()=>this.saveMaterialPrice(this.priceEdit.source,true);
+    this.priceDialog.addEventListener('close',()=>{if(!this.priceDialog.open)this.priceEdit=null;});
+    this.dialog.addEventListener('close',()=>{if(this.priceDialog.open)this.priceDialog.close();});
+    this.unsubscribe=this.app.bridge.subscribe?.(reason=>{
+      if(reason==='before-project'&&this.priceDialog.open)this.priceDialog.close();
+    });
+  }
+  editMaterial(row){
+    if(this.priceBusy||!this.dialog.open)return;
+    const edit=this.priceEdit={...row.price_edit,name:row.name,article:row.article,scene:this.app.bridge.state()};
+    byId('estimate-material-name').textContent=[row.name,row.article&&'арт. '+row.article].filter(Boolean).join(' · ');
+    this.priceAmount.value=edit.amount??'';
+    this.priceCurrency.value=edit.currency??this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN';
+    this.priceUnit.replaceChildren();
+    for(const unit of edit.allowed_units??[edit.unit])this.priceUnit.add(new Option(purchaseUnits[unit],unit));
+    this.priceUnit.value=edit.unit;
+    byId('estimate-material-sheet-hint').hidden=edit.unit!=='sheet';
+    this.priceReset.hidden=edit.source!=='account'&&edit.source!=='project';
+    byId('estimate-material-source').textContent={
+      account:'Сейчас используется цена из вашего прайса.',
+      project:'Сейчас используется цена для этой сметы.',
+      catalogue:'Сейчас используется общий прайс.',
+      missing:'Для материала ещё нет цены.',
+    }[edit.source]??'';
+    this.priceStatus.textContent='';
+    if(!this.priceDialog.open)this.priceDialog.showModal();
+    this.priceAmount.focus();
+    this.priceAmount.select();
+  }
+  async saveMaterialPrice(scope,reset=false){
+    const edit=this.priceEdit;
+    if(!edit||this.priceBusy)return;
+    const amount=reset?null:purchaseAmount(this.priceAmount.value);
+    if(!reset&&amount===null){
+      this.priceStatus.textContent='Укажите цену от 0 до 999 999 999,999999.';
+      this.priceAmount.focus();
+      return;
+    }
+    const saved={amount,currency:this.priceCurrency.value,unit:this.priceUnit.value};
+    this.priceBusy=true;
+    this.priceForm.inert=true;
+    this.priceClose.disabled=true;
+    this.priceStatus.textContent='Сохраняем цену…';
+    const stillCurrent=()=>this.priceEdit===edit&&this.app.bridge.state()===edit.scene;
+    try{
+      if(scope==='account'){
+        const {key,name,article}=edit;
+        const data=reset?{...saved,currency:edit.currency,unit:edit.unit}:saved;
+        await this.app.bridge.request('/account/material-prices','PUT',{key,name,article:article??null,...data});
+      }
+      if(!stillCurrent())return;
+      if(scope==='project'||edit.scene.materialPriceOverrides?.[edit.key]){
+        if(!this.changePricing('Цена материала',scene=>{
+          const next={...scene.materialPriceOverrides};
+          if(scope==='project'&&!reset)next[edit.key]=saved;
+          else delete next[edit.key];
+          if(Object.keys(next).length)scene.materialPriceOverrides=next;
+          else delete scene.materialPriceOverrides;
+        }))return;
+      }
+      this.openGroups.add('materials');
+      this.priceDialog.close();
+      this.sync(true);
+    }catch(error){
+      if(stillCurrent())this.priceStatus.textContent=error.issues?.[0]?.message||'Не удалось сохранить цену. Попробуйте ещё раз.';
+    }finally{
+      this.priceBusy=false;
+      this.priceForm.inert=false;
+      this.priceClose.disabled=false;
+    }
   }
   sync(force=false){
     const hasPanels=this.app.bridge.estimateAccess()&&this.app.adapter.items.length;
@@ -50,7 +156,9 @@ export class WardrobeEstimateUI{
       return;
     }
     const scene=this.app.bridge.payload();
-    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room,scene.installationCents]);
+    this.currency.value=scene.estimateCurrency??'';
+    this.currency.options[0].textContent='По профилю · '+(this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN');
+    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room,scene.installationCents,scene.estimateCurrency,scene.materialPriceOverrides]);
     if(!force&&key===this.key)return;
     this.key=key;this.quote=null;
     const id=++this.revision;
@@ -63,15 +171,20 @@ export class WardrobeEstimateUI{
         if(id!==this.revision)return;
         if(client){
           this.clientPrice.textContent=quote.total==null?'Стоимость проекта уточняется':
-            (quote.complete?'Стоимость проекта — ':'Предварительная стоимость — ')+money(quote.total);
+            (quote.complete?'Стоимость проекта — ':'Предварительная стоимость — ')+estimateMoney(quote.total,quote.currency);
           return;
         }
-        this.quote=quote;this.button.textContent=(quote.complete?'Смета · ':'Предварительно · ')+money(quote.total)+(quote.missing?' · уточнить '+quote.missing:'');
+        this.accountCurrency=quote.account_currency??this.accountCurrency;
+        this.currency.options[0].textContent='По профилю · '+(this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN');
+        this.quote=quote;this.button.textContent=(quote.complete?'Смета · ':'Предварительно · ')+estimateMoney(quote.total,quote.currency)+(quote.missing?' · уточнить '+quote.missing:'');
         this.render();
       }catch(e){
         if(id!==this.revision)return;
         if(client){this.clientPrice.textContent='Стоимость проекта уточняется';return;}
-        this.button.textContent='Смета · проверить';this.render('Не удалось рассчитать смету. '+(e.issues?.[0]?.message||'Повторите расчёт.'));
+        this.button.textContent='Смета · проверить';
+        this.render(e.message==='EXCHANGE_RATES_UNAVAILABLE'
+          ?'Курс валют пока недоступен. Повторите расчёт или выберите другую валюту.'
+          :'Не удалось рассчитать смету. '+(e.issues?.[0]?.message||'Повторите расчёт.'));
       }
     },force?0:300);
   }
@@ -91,8 +204,9 @@ export class WardrobeEstimateUI{
       root.append(element('summary','Выпущенные сметы · '+result.items.length));
       for(const row of result.items){
         const prices=row.project_prices;
-        const amounts=prices?'С фурнитурой — '+priceText(prices.with_hardware)+
-          ' · Без фурнитуры — '+priceText(prices.without_hardware):money(row.amount);
+        const money=value=>value==null?'Уточняется':estimateMoney(value,prices?.currency??row.currency);
+        const amounts=prices?'С фурнитурой — '+money(prices.with_hardware)+
+          ' · Без фурнитуры — '+money(prices.without_hardware):money(row.amount);
         const link=element('a',date(row.cost_date)+' · '+amounts+(row.complete?'':' · частичный расчёт')+' · версия '+row.project_version);
         link.href='/api/v2/3d-projects/'+pid+'/estimates/'+row.estimate_id+'.pdf';root.append(link);
       }
@@ -105,16 +219,20 @@ export class WardrobeEstimateUI{
     const applied=(this.app.bridge.state().installationCents||0);
     const pending=Math.round((this.installation.valueAsNumber||0)*100)!==applied;
     box.replaceChildren();byId('estimate-pdf').disabled=this.issuing||!quote||pending||!this.installation.validity.valid;
+    byId('estimate-date').textContent='';
     if(this.app.workspace?.isClient()){status.textContent='';return;}
     byId('estimate-retry').hidden=!error;
     status.textContent=error||(!quote?'Считаем по деталям проекта…':quote.missing?'Требуют уточнения: '+quote.missing+' поз. В сумме учтены позиции с известной стоимостью.':'');
     if(!quote)return;
-    byId('estimate-date').textContent='Расчёт на '+date(quote.date);
+    const money=value=>estimateMoney(value,quote.currency);
+    const priceText=value=>value==null?'Уточняется':money(value);
+    const exchange=quote.fx?.date?' · '+(quote.fx.stale?'Последний доступный курс НБРБ от ':'Курс НБРБ от ')+date(quote.fx.date):'';
+    byId('estimate-date').textContent='Расчёт на '+date(quote.date)+exchange;
     const amounts=element('div',undefined,'estimate-amounts');
     const projectTotal=quote.project_prices?.with_hardware;
     const margin=projectTotal==null?'': ' · '+money(projectTotal-quote.base);
     const percent=quote.markup.toLocaleString('ru-BY')+' %';
-    for(const [label,value] of [['Стоимость Martin Forest',money(quote.base)],['Моя наценка',percent+margin],[quote.complete?'Цена для клиента':'Рассчитано для клиента',priceText(projectTotal)]]){
+    for(const [label,value] of [['Себестоимость',money(quote.base)],['Моя наценка',percent+margin],[quote.complete?'Цена для клиента':'Рассчитано для клиента',priceText(projectTotal)]]){
       const group=element('div');group.append(element('span',label),element('strong',value));amounts.append(group);
     }
     box.append(amounts);
@@ -137,16 +255,25 @@ export class WardrobeEstimateUI{
       }
       box.append(section);
     }
-    for(const group of Object.values(quote.groups)){
+    for(const [key,group] of Object.entries(quote.groups)){
       const section=element('details',undefined,'estimate-section'),head=element('summary');
+      section.open=this.openGroups.has(key);
+      section.ontoggle=()=>{
+        if(!section.isConnected)return;
+        if(section.open)this.openGroups.add(key);
+        else this.openGroups.delete(key);
+      };
       head.append(element('strong',group.title),element('span',money(group.total)));
       if(group.missing)head.append(element('small','Уточнить '+group.missing));
       section.append(head);
       for(const row of group.rows){
         const line=element('div',undefined,'estimate-row'),label=element('div');
         label.append(element('strong',row.name));
+        const priceEdit=row.price_edit;
+        const own=priceEdit?.source==='project'?'Цена для этой сметы':priceEdit?.source==='account'?'Мой прайс':null;
+        const purchase=own&&priceEdit.amount!=null?purchasePrice(priceEdit.amount,priceEdit.currency,priceEdit.unit):null;
         const info=[row.article?'арт. '+row.article:null,row.qty==null?null:row.qty.toLocaleString('ru-BY',{maximumFractionDigits:4})+' '+row.unit,
-          row.photoSeries?'фото серии':null,row.reason].filter(Boolean).join(' · ');
+          row.photoSeries?'фото серии':null,own,purchase,row.reason].filter(Boolean).join(' · ');
         label.append(element('small',info));
         if(row.source){
           const source=/^https:\/\//.test(row.source)?element('a','Поставщик'):element('small',row.source);
@@ -158,7 +285,17 @@ export class WardrobeEstimateUI{
           const img=element('img');img.alt='';img.loading='lazy';img.width=44;img.height=44;
           img.src='/account/planner/'+row.photo;line.append(img);line.classList.add('with-photo');
         }
-        line.append(label,element('b',row.amount==null?'Уточняется':money(row.amount)));section.append(line);
+        const amount=element('div',undefined,'estimate-row-amount');
+        amount.append(element('b',priceText(row.amount)));
+        if(row.price_edit){
+          const edit=element('button',row.amount==null?'Указать цену':'Цена','secondary estimate-edit-price');
+          edit.type='button';
+          edit.setAttribute('aria-label',edit.textContent+' · '+row.name);
+          edit.setAttribute('aria-haspopup','dialog');
+          edit.onclick=()=>this.editMaterial(row);
+          amount.append(edit);
+        }
+        line.append(label,amount);section.append(line);
       }
       box.append(section);
     }
@@ -186,5 +323,6 @@ export class WardrobeEstimateUI{
   dispose(){
     clearTimeout(this.timer);this.revision++;
     window.removeEventListener('focus',this.onFocus);
+    this.unsubscribe?.();
   }
 }

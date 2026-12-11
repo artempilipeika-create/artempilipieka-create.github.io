@@ -112,7 +112,7 @@ def router(*,track_usage=False):
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'tall-cargo-kits.json').read_text()).values())
     planner_files.update('drawer-kit-photos/'+name for name in ('aq.webp','slimbox.webp','legrabox-m.jpeg','legrabox-c.jpeg','legrabox-f.jpeg','legrabox-inner-m.jpeg','legrabox-inner-c.jpeg'))
     planner_files.update({'ready-solutions.mjs', 'ready-solutions-ui.mjs', 'ready-solutions.css', 'ready-kitchens.mjs', 'special-executions.mjs',
-                          'kitchen-row-space.mjs', 'quick-estimate.mjs', 'project-sales-ui.mjs', 'project-sales.css'})
+                          'kitchen-row-space.mjs', 'quick-estimate.mjs', 'project-sales-ui.mjs', 'project-sales.css', 'pricing-currency.mjs'})
     planner_files.update(f'layout-card-images/{photo.name}' for photo in (root/'planner'/'layout-card-images').glob('*.webp'))
     planner_files.update(f'ready-solution-images/{photo.name}' for photo in (root/'planner'/'ready-solution-images').glob('*.webp'))
     planner_files.update('wardrobe-layout-images/'+name+'.webp' for name in ('hall','couple','business','utility','daily','deep'))

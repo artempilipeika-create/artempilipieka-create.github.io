@@ -7,7 +7,7 @@ from .catalogue_model import safe_item
 from .customer_hardware import module_rows
 from .kitchen_worktop import WORKTOP_ID, catalogue_worktop, with_default_worktops
 from .project_sales import module_prices, scene_modules
-from .wardrobe_estimate import customer_totals
+from .wardrobe_estimate import customer_currency, customer_totals
 
 MATERIAL_FIELDS = {
     'body_variant_id': 'Корпус', 'front_variant_id': 'Фасад', 'back_variant_id': 'Задняя стенка',
@@ -79,11 +79,11 @@ def projection(name, brand, number, variant, final, terms, scene, price, materia
     client = {
         'project_name': name, 'brand': brand, 'number': number, 'variant': variant,
         'variant_label': 'А' if variant == 'A' else 'Б', 'date': customer['date'],
-        'currency': 'BYN', 'status': 'final' if final else 'preliminary',
+        'currency': price.get('currency', 'BYN'), 'status': 'final' if final else 'preliminary',
         'total': customer['total'], 'missing': customer['missing'],
         'installation': (price['groups'].get('installation') or {}).get('total'),
         'installation_terms': terms, 'modules': modules, 'unpriced': unpriced,
-    }
+    } | customer_currency(price)
     return client, material_ids
 
 
@@ -91,6 +91,8 @@ def differences(previous, published):
     if not previous:
         return None
     a, b = previous['client'], published['client']
+    currency_before, currency_after = (offer.get('currency', 'BYN') for offer in (a, b))
+    comparable = currency_before == currency_after
     before = {m['number']: m for m in a['modules']}
     after = {m['number']: m for m in b['modules']}
     changed = []
@@ -104,7 +106,7 @@ def differences(previous, published):
                                    (published.get('material_ids') or {}).get(str(number)))
             if old.get(field) != new.get(field) or identifies_material:
                 fields[field] = {'before': old.get(field), 'after': new.get(field)}
-        delta = money_delta(old.get('total') if left else 0, new.get('total') if right else 0)
+        delta = money_delta(old.get('total') if left else 0, new.get('total') if right else 0) if comparable else None
         if fields or delta or old.get('missing') != new.get('missing') or not (left and right):
             changed.append({
                 'number': number, 'name': (right or left)['name'], 'change': (
@@ -112,8 +114,9 @@ def differences(previous, published):
                 'price_delta': delta, **fields,
             })
     return {
-        'previous_number': a['number'], 'total_delta': money_delta(a['total'], b['total']),
-        'installation_delta': money_delta(a.get('installation') or 0, b.get('installation') or 0),
+        'previous_number': a['number'], 'total_delta': money_delta(a['total'], b['total']) if comparable else None,
+        'installation_delta': money_delta(a.get('installation') or 0, b.get('installation') or 0) if comparable else None,
+        'currency_before': currency_before, 'currency_after': currency_after,
         'modules': changed,
     }
 

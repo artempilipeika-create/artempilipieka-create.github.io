@@ -1,4 +1,5 @@
 import {capturePresentation} from './presentation-capture.mjs';
+import {estimateMoney} from './pricing-currency.mjs';
 
 const slots=['A','B'];
 const slotName=slot=>slot==='A'?'А':'Б';
@@ -17,6 +18,7 @@ const errors={
   PROPOSAL_PRICE_QUESTIONS_OPEN:'Закройте вопросы, которые влияют на цену, или выпустите предварительное КП.',
   PROPOSAL_PRICE_INCOMPLETE:'В смете остались позиции без цены. Уточните их или выпустите предварительное КП.',
   PROPOSAL_TWO_VIEWS_REQUIRED:'Откройте комплектацию в конструкторе и сохраните её с двумя видами.',
+  EXCHANGE_RATES_UNAVAILABLE:'Курс валют пока недоступен. Повторите расчёт или выберите другую валюту в смете.',
   ESTIMATE_EMPTY:'Добавьте хотя бы один модуль в конструкторе.',
 };
 const cardFields=[
@@ -71,13 +73,6 @@ function section(title){
   const result=node('section',null,'mf-sales-section');
   result.append(node('h3',title));
   return result;
-}
-
-const formatter=new Intl.NumberFormat('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2});
-function money(value,{signed=false}={}){
-  if(value==null||value===''||!Number.isFinite(Number(value)))return '—';
-  const amount=Number(value);
-  return (signed&&amount>0?'+':'')+formatter.format(amount)+' BYN';
 }
 
 function dateLabel(value){
@@ -260,7 +255,7 @@ export class ProjectSalesUI{
     this.tab='card';this.setTabState();
     this.dialog.showModal();
     this.run(async generation=>{
-      if(!this.bridge.projectId())await this.app.safety.flush(true);
+      await this.app.safety.flush(true);
       if(!this.valid(generation))return;
       this.project=this.bridge.projectId();
       if(!this.project)throw Error('Сохраните проект и откройте карточку ещё раз.');
@@ -420,7 +415,10 @@ export class ProjectSalesUI{
       cards.append(card);
     }
     summary.append(cards);
-    const totals=section('Сравнение в BYN');
+    const totals=section('Сравнение в '+(comparison?.currency??'BYN'));
+    const fx=comparison?.fx;
+    if(fx?.date)totals.append(node('p',(fx.stale?'Последний доступный курс НБРБ от ':'Курс НБРБ от ')+
+      fx.date.split('-').reverse().join('.'),'mf-sales-hint'));
     totals.append(...this.comparisonContent(comparison));
     this.content.replaceChildren(summary,totals);
   }
@@ -428,6 +426,7 @@ export class ProjectSalesUI{
   comparisonContent(comparison){
     const result=[];
     const totals=slots.map(slot=>comparison?.variants?.[slot]);
+    const money=(value,options)=>estimateMoney(value,comparison?.currency,options);
     if(totals.some(Boolean)){
       result.push(table(['Комплектация','Расчёт','Монтаж','Цена для клиента'],totals.flatMap((variant,index)=>variant?
         [[slotName(slots[index]),variant.complete===false||variant.status==='preliminary'?'Предварительно':'Полный',
@@ -507,6 +506,10 @@ export class ProjectSalesUI{
     },{pending:'Удаляем черновик…',done:'Черновик комплектации удалён.'});
   }
 
+  quoteCurrency(){
+    return this.app.adapter.state.estimateCurrency??this.app.estimate?.accountCurrency??this.bridge.estimateCurrency?.()??'BYN';
+  }
+
   renderQuotes(quotes){
     const issue=section('Выпустить КП');
     const options=slots.filter(slot=>this.data.variants?.[slot]).map(slot=>[slot,'Комплектация '+slotName(slot)]);
@@ -538,7 +541,7 @@ export class ProjectSalesUI{
       const fields=node('div',null,'mf-sales-grid');
       fields.append(labeled('Комплектация',variant),labeled('Статус КП',mode),labeled('Условия монтажа',terms),renderLabel,removeRender);
       const send=button('Выпустить КП',null,{primary:true});send.type='submit';
-      form.append(fields,send);
+      form.append(fields,node('p','Валюта КП · '+this.quoteCurrency(),'mf-sales-hint'),send);
       form.onsubmit=event=>{
         event.preventDefault();
         this.publishQuote(variant.value,mode.value==='final',terms.value,this.issueDraft.renderFile);
@@ -564,7 +567,7 @@ export class ProjectSalesUI{
       const fields={variant,final,installation_terms:terms,views:saved.views,project_version:saved.project_version,
         ...(render?{render}:{})};
       // Reuse the same request ID when the response was lost after a successful publish.
-      const intent=JSON.stringify([this.project,variant,saved.project_version,saved.saved_at,final,terms,render]);
+      const intent=JSON.stringify([this.project,variant,saved.project_version,saved.saved_at,this.quoteCurrency(),final,terms,render]);
       if(this.pendingPublish?.intent!==intent)this.pendingPublish={intent,id:crypto.randomUUID()};
       const quote=await this.request('/quotes','POST',{...fields,request_id:this.pendingPublish.id});
       if(!this.valid(generation))return;
@@ -577,7 +580,10 @@ export class ProjectSalesUI{
   quoteRow(quote){
     const row=node('article',null,'mf-sales-box');
     row.dataset.quoteId=quote.id;
+    const money=(value,options)=>estimateMoney(value,quote.currency??quote.manager?.currency,options);
     const metadata=[quote.status==='preliminary'?'Предварительно':'Итоговая цена',money(quote.total),dateLabel(quote.created_at)];
+    const fx=quote.fx??quote.manager?.fx;
+    if(fx?.date)metadata.push((fx.stale?'Последний доступный курс НБРБ от ':'Курс НБРБ от ')+fx.date.split('-').reverse().join('.'));
     row.append(node('h4',quoteLabel(quote)),node('p',metadata.join(' · ')));
     if(quote.missing)row.append(node('p','Позиций без цены · '+quote.missing));
     if(quote.accepted_at)row.append(node('p','Согласовано '+dateLabel(quote.accepted_at)));
@@ -602,7 +608,9 @@ export class ProjectSalesUI{
     }
     if(quote.diff?.previous_number!=null){
       const diff=node('details');
-      diff.append(node('summary','Изменения к КП №'+quote.diff.previous_number+' · '+money(quote.diff.total_delta,{signed:true})));
+      const {currency_before:before,currency_after:after}=quote.diff;
+      const difference=before&&after&&before!==after?'Валюта '+before+' → '+after:money(quote.diff.total_delta,{signed:true});
+      diff.append(node('summary','Изменения к КП №'+quote.diff.previous_number+' · '+difference));
       const modules=quote.diff.modules||[];
       if(modules.length)diff.append(table(['Модуль','Размеры','Материалы','Фурнитура','Цена'],modules.map(module=>[
         [module.number,module.name].filter(Boolean).join(' · '),this.changeText(module.dimensions),

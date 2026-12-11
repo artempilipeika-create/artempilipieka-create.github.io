@@ -18,8 +18,10 @@ from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import sheet_estimator
 from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, STANDARD_GLUE_ALLOWANCE_MM, glue_tape_key
+from .estimate_market import stock_price_key
 from .execution_drafts import reference_geometry
 from .estimate_drilling import drill_key
+from .material_prices import GLASS_MATERIALS, glass_price_key
 from .sales_hardware import module_hardware, purchasing_rows
 from .three_d_document import WARDROBE_RODS, with_installed_drawer_depths
 from .wardrobe_lighting_kit import project_lighting_kits, pack_lengths
@@ -87,12 +89,14 @@ def rates_for_catalogue(conn, release=None):
 
 
 class Lines:
-    def __init__(self, breakdown=None):
+    def __init__(self, breakdown=None, market=None):
         self.breakdown = breakdown
+        self.market = market
         self.groups = {group: {} for group in GROUPS}
         self.glue_widths = {}
 
-    def add(self, group, key, name, qty, unit, rate=None, *, record=None, reason=None, article=None, photo=None):
+    def add(self, group, key, name, qty, unit, rate=None, *, record=None, reason=None, article=None, photo=None,
+            price_key=None, sheet_area=None):
         if qty == 0:
             return
         if self.breakdown:
@@ -107,6 +111,8 @@ class Lines:
                          rate=None if rate is None else decimal(rate), article=article, photo=photo,
                          source=record.get('source'), checked=record.get('date'), photoSeries=bool(record.get('photoSeries')),
                          reason=reason or ('Требуется цена' if rate is None else None))
+        if self.market is not None and price_key:
+            rows[key]['priceable'] = {'key': price_key, 'sheet_area': sheet_area}
 
     def owner(self, item):
         if self.breakdown:
@@ -116,8 +122,10 @@ class Lines:
         record = operations.get(key, {})
         self.add('work', key, record.get('name') or label or key, qty, record.get('unit', unit), record.get('price'), record=record)
 
-    def finish(self, markup, date, installation_cents=0):
+    def finish(self, markup, date, installation_cents=0, overrides=None):
         groups = {}
+        currency = self.market.currency if self.market is not None else 'BYN'
+        fx = self.market.apply(self.groups, overrides or {}, installation=installation_cents) if self.market is not None else None
         factor = 1 + decimal(markup) / 100
         base_total = Decimal(0)
         customer_total = Decimal(0)
@@ -143,14 +151,18 @@ class Lines:
             missing += count
             groups[key] = dict(title=title, rows=items, missing=count, base=float(base_total-base_before),
                                total=float(customer_total-customer_before))
-        result = dict(date=date, currency='BYN', markup=float(markup), groups=groups, missing=missing,
+        result = dict(date=date, currency=currency, markup=float(markup), groups=groups, missing=missing,
                       base=float(base_total), total=float(customer_total), complete=missing == 0)
+        if fx:
+            result['fx'] = fx
         if self.breakdown:
             result['modules'] = self.breakdown.finish(result)
         if self.glue_widths:
             result['glue_widths'] = self.glue_widths
         if installation_cents:
             installation = Decimal(installation_cents) / 100
+            if self.market is not None:
+                installation = cents(self.market.convert(installation, 'BYN'))
             row = dict(name=INSTALLATION_TITLE, qty=1, unit='услуга', unitPrice=float(installation),
                        amount=float(installation), article=None)
             groups['installation'] = dict(title=INSTALLATION_TITLE, rows=[row], missing=0,
@@ -187,7 +199,12 @@ def panel_costs(scene, book, lines):
             frame = item.get('blank_front_frame') == 'Z1'
             area = (length-decimal(27.5))*(width-decimal(27.5)) if frame else length*width
             glass = 'Стекло для фасада Z1' if frame else 'Стекло '+str(thickness)+' мм'
-            lines.add('materials', glass, glass, area/1000000, 'м²')
+            price_key = None
+            if lines.market:
+                facade = frame or item.get('estimate_role') == 'front'
+                price_key = glass_price_key(4 if frame else thickness, facade)
+            lines.add('materials', price_key or glass, GLASS_MATERIALS.get(price_key, glass),
+                      area/1000000, 'м²', price_key=price_key)
             if frame:
                 lines.add('hardware','frame-z1','Алюминиевый профиль Z1',(length+width)*2/1000,'м')
             continue
@@ -244,11 +261,16 @@ def panel_costs(scene, book, lines):
             if not tape:
                 tape='Кромка ПВХ '+str(match.get('width') or next(iter(widths),'—'))+' × '+str(match.get('thickness',edge_t))+' мм · '+label
             edge_id='edge:'+material_key+':'+str(thickness)+':'+str(decimal(match.get('thickness',edge_t)).normalize())
+            edit_key = stock_price_key('edge', variant, thickness, match.get('thickness', edge_t)) if lines.market else None
             if laminated:
                 tape_width = str(match.get('width') or DEFAULT_GLUE_EDGE_WIDTH_MM)
                 lines.glue_widths[glue_tape_key(variant, edge_t, article)] = tape_width
                 edge_id+=':'+tape_width+':'+str(match.get('article') or article)
-            lines.add('materials',edge_id,tape,edge_m,'м',match.get('price'),record=match,article=match.get('article') or article or None)
+                if lines.market:
+                    edit_key = stock_price_key('edge', variant, thickness, match.get('thickness', edge_t), tape_width,
+                                               article=str(match.get('article') or article))
+            lines.add('materials',edge_id,tape,edge_m,'м',match.get('price'),record=match,
+                      article=match.get('article') or article or None, price_key=edit_key)
             edge_key='edgeComplex' if min(width,length)<60 else 'edgeThick' if thickness>22 else 'edgeNormal'
             lines.work(operations,edge_key,edge_m)
         layers = 2 if laminated else 1
@@ -258,8 +280,12 @@ def panel_costs(scene, book, lines):
             lines.work(operations,'cut36',(length+width)/1000,'Чистовой рез склейки 36 мм')
         linear=board.get('price_unit')=='m' or board.get('family') in {'countertop','wall_panel'} and board.get('price') is None
         qty=layers*(raw_l/1000 if linear else raw_l*raw_w/1000000)
+        price_key = stock_price_key('sheet', variant, stock) if lines.market else None
+        sizes = book.get('sheetFormats',{}).get(variant) if price_key and not linear else None
+        sheet_area = decimal(sizes[0])*decimal(sizes[1])/1000000 if sizes else None
         lines.add('materials','sheet:'+material_key+':'+str(stock),label,qty,
-                  'м' if linear else 'м²',board.get('price'),record=board,article=board.get('bazis',{}).get('article'))
+                  'м' if linear else 'м²',board.get('price'),record=board,article=board.get('bazis',{}).get('article'),
+                  price_key=price_key, sheet_area=sheet_area if sheet_area else None)
         owners[item['item_id']]=item
         batches[(material_key,stock)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
                                                  qty=layers,grain='length',rotation=False))
@@ -433,7 +459,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                   reason=None if ok else 'Уточнить длину хлыста')
 
 
-def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdown=False):
+def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdown=False, market=None):
     scene = with_default_worktops(scene)
     book, prices, drilling = rates or ratebook()
     items = scene.get('items') or []
@@ -441,7 +467,7 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
         items = [item for item in items if not reference_geometry(item)]
         scene = {**scene, 'items': items}
     has_kitchen = any(kitchen.is_kitchen(it) for it in items) or bool(scene.get('wallPanels') or scene.get('plinths'))
-    lines = Lines(kitchen.Breakdown(items) if has_kitchen or include_module_breakdown else None)
+    lines = Lines(kitchen.Breakdown(items) if has_kitchen or include_module_breakdown else None, market)
     geometry = None
     if has_kitchen:
         geometry=kitchen.project_geometry(scene)
@@ -466,7 +492,16 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
         panel_costs(scene,book,lines)
     hardware_costs(scene,book,prices,drilling,lines,geometry)
     return lines.finish(markup, date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat(),
-                        scene.get('installationCents', 0))
+                        scene.get('installationCents', 0), scene.get('materialPriceOverrides'))
+
+
+def customer_currency(quote):
+    currency = quote.get('currency', 'BYN')
+    fx = quote.get('fx')
+    result = {'currency': currency} if currency != 'BYN' or fx else {}
+    if fx:
+        result['fx'] = {key: fx[key] for key in ('date','source','stale') if key in fx}
+    return result
 
 
 def customer_totals(quote):
@@ -478,7 +513,7 @@ def customer_totals(quote):
         has_price = has_price or priced
         groups[group['title']] = group['total'] if priced or not group['rows'] else None
     return dict(date=quote['date'], total=quote['total'] if has_price else None,
-                complete=has_price and quote['complete'], missing=quote['missing'], groups=groups)
+                complete=has_price and quote['complete'], missing=quote['missing'], groups=groups) | customer_currency(quote)
 
 
 def project_prices(price):
@@ -495,4 +530,4 @@ def project_prices(price):
         'without_hardware': float(without) if without is not None else None,
         'hardware': float(hardware) if hardware is not None else None,
         'complete': bool(price.get('complete')),
-    }
+    } | customer_currency(price)

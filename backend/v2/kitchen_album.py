@@ -107,13 +107,15 @@ def schedule_pages(items):
 def price_summary(price):
     """Customer amounts for the printed album and its matching screen preview."""
     price = price or {}
-    def byn(value):
-        return money(value) + ' BYN' if value is not None else 'Уточняется'
+    currency = price.get('currency', 'BYN')
+
+    def labeled(value):
+        return money(value) + ' ' + currency if value is not None else 'Уточняется'
 
     project = project_prices(price)
     total = project['with_hardware']
-    amount = byn(total)
-    amounts = {'material_work': byn(project['without_hardware']), 'hardware': byn(project['hardware'])}
+    amount = labeled(total)
+    amounts = {'material_work': labeled(project['without_hardware']), 'hardware': labeled(project['hardware'])}
     note = 'Предварительный расчёт' if total is not None and not project['complete'] else ''
     return dict(label='Стоимость проекта', amount=amount, total_label='Итого', note=note,
                 caption='Стоимость проекта — '+amount if total is not None else '',

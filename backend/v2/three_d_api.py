@@ -23,6 +23,8 @@ from .sales_album import render as render_sales, image_bytes as sales_image
 from .photo_brand import account_brand, branded_photo, download_name
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
 from . import wardrobe_estimate, wardrobe_estimate_api
+from .material_prices import MaterialPriceValue, material_price_key, material_price_unit, without_private_prices
+from .pricing_currency import Currency
 from .material_visuals import visual_metadata
 from .three_d_corner import corner_variant
 from .three_d_tall import tall_variant, GOLA_VARIANTS as TALL_GOLA_VARIANTS
@@ -992,6 +994,9 @@ class Scene(StrictModel):
     room: Room=Field(default_factory=Room)
     displaySettings: DisplaySettings=Field(default_factory=DisplaySettings)
     materialIdentities: dict[UUID,MaterialIdentity]=Field(default_factory=dict,max_length=500)
+    estimateCurrency: Currency | None = Field(default=None, exclude_if=lambda value: value is None)
+    materialPriceOverrides: dict[str, MaterialPriceValue] = Field(default_factory=dict, max_length=500,
+                                                                 exclude_if=lambda value: not value)
     items: list[FurnitureItem]=Field(default_factory=list,max_length=MAX_SCENE_ITEMS)
     selected_item_id: str|None=Field(default=None,max_length=80)
     production_note: str=Field(default='',max_length=2500)
@@ -1004,6 +1009,13 @@ class Scene(StrictModel):
     presentationViews: list[PresentationView]=Field(default_factory=list,max_length=6)
     albumSettings: AlbumSettings=Field(default_factory=AlbumSettings)
     upperMountingRule: Literal['worktop600']|None=None
+
+    @field_validator('materialPriceOverrides')
+    @classmethod
+    def price_override_keys(cls, values):
+        for key, value in values.items():
+            material_price_unit(material_price_key(key), value.unit)
+        return values
 
     @model_validator(mode='after')
     def wall_finish_placement(self):
@@ -1476,24 +1488,20 @@ def router(settings):
         from io import BytesIO
         from PIL import Image
 
-        visuals = {}
-        with transaction(settings) as conn:
-            user = identity(conn, request)
-            row = own(conn, user, project_id)
-            if row['version'] != body.version:
-                error(409, 'Проект изменился. Откройте альбом заново.')
-            materials = project_materials(conn, row['scene'], visuals)
-            price = None
-            priced = wardrobe_estimate_api.can_price(user)
-            if 'client' in user['roles'] or not priced:
-                price = wardrobe_estimate_api.issued_album_price(conn, project_id, row['version'])
-            percent = wardrobe_estimate_api.markup(conn, user) if price is None and priced else None
-            rates = wardrobe_estimate.rates_for_catalogue(conn) if percent is not None else None
-
         try:
-            offer = None
-            if percent is not None:
-                offer = wardrobe_estimate.calculate(row['scene'], percent, rates=rates)
+            visuals = {}
+            with transaction(settings) as conn:
+                user = identity(conn, request)
+                row = own(conn, user, project_id)
+                if row['version'] != body.version:
+                    error(409, 'Проект изменился. Откройте альбом заново.')
+                materials = project_materials(conn, row['scene'], visuals)
+                price = None
+                priced = wardrobe_estimate_api.can_price(user)
+                if 'client' in user['roles'] or not priced:
+                    price = wardrobe_estimate_api.issued_album_price(conn, project_id, row['version'])
+                offer = wardrobe_estimate_api.calculate_for_user(conn,user,row['scene']) if price is None and priced else None
+            if offer is not None:
                 price = wardrobe_estimate.customer_totals(offer)
             if isinstance(body, SalesAlbumRender):
                 hero = sales_image(body.hero_data_url)
@@ -1526,6 +1534,9 @@ def router(settings):
         except ValueError as exc:
             logging.getLogger(__name__).warning('Client album rejected: %s', str(exc))
             error(400, str(exc))
+        except (SubprocessError, OSError):
+            logging.getLogger(__name__).exception('Failed to build constructor client album')
+            error(503,'Не удалось подготовить альбом. Повторите скачивание.')
 
     @api.post('/3d-projects/{project_id}/sales-album/preflight')
     def sales_album_preflight(project_id:UUID,body:SalesAlbumPreflight,request:Request):
@@ -1669,7 +1680,7 @@ def router(settings):
                     AND p.archived_at IS NULL AND u.archived_at IS NULL''',(digest,)).fetchone()
             if not row or not can_design(conn,{**row,'roles':set(row['roles'])}):
                 error(404,'PROJECT_3D_SHARE_NOT_FOUND')
-            scene = row['scene']
+            scene = without_private_prices(row['scene'])
             if (room := scene.get('room')) and 'measurements' in room:
                 scene = {**scene, 'room': {key: value for key, value in room.items() if key != 'measurements'}}
             return {'name':row['name'],'scene':scene,'version':row['version'],'updated_at':row['updated_at'],'read_only':True}

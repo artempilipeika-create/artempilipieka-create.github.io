@@ -60,3 +60,14 @@ html{scroll-behavior:smooth}body{overflow-wrap:anywhere}header{background:var(--
 .activity-view .activity-metric strong{font-size:1.13rem;line-height:1.16;font-variant-numeric:tabular-nums}
 .activity-view .activity-metric span{font-size:.82rem;line-height:1.2}
 .activity-view .table-wrap td{overflow-wrap:anywhere;vertical-align:middle}
+
+.account-currency-form,.material-price-search{display:flex;flex-wrap:wrap;align-items:end;gap:12px;max-width:none;margin:20px 0}
+.account-currency-form label,.material-price-search label{margin:0}
+.account-currency-form select,.material-price-search input[type=search]{margin:6px 0 0}
+.material-price-search label:first-child{width:min(26rem,100%)}
+.material-price-search .check-label{min-height:44px}
+.material-price-list{display:grid;list-style:none;padding:0;margin:0;border-top:1px solid var(--rule)}
+.material-price-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.material-price-list li small{display:block;margin-top:3px}
+.material-price-list li button{min-width:120px}
+#material-price-title{margin-top:0}

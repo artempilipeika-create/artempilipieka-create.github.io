@@ -1,4 +1,5 @@
-import {showModuleCost} from './wardrobe-estimate-ui.mjs';
+import {showModuleCost} from './wardrobe-estimate-ui.mjs?v=20261211-material-prices';
+import {estimateMoney} from './pricing-currency.mjs';
 import {WALLS} from './room-plan.mjs';
 import {wallCoatings,roomById,wallCoating} from './render-rooms/catalogue.mjs';
 import {RenderRoomPicker} from './render-room-picker.mjs';
@@ -109,11 +110,10 @@ export class RoomPricingUI{
     this.module.hidden=!available||!it;
     this.kitchen.hidden=!available;
     if(!available)return;
-    const money=n=>n.toLocaleString('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2})+' BYN';
-    const label=m=>(m.missing?'Рассчитано · ':'')+money(m.total);
+    const label=m=>(m.missing?'Рассчитано · ':'')+estimateMoney(m.total,m.currency);
     const selected=quote?.modules?.find(m=>m.id===(it?.assistant_carcass?.group_id??it?.item_id));
     const waiting=error||'Считаем по деталям…';
-    showModuleCost(this.module,selected,waiting);
+    showModuleCost(this.module,selected,waiting,true,quote?.currency);
     this.kitchen.dataset.priceStatus=quote?(quote.complete?'PRICED':'PARTIAL'):'PENDING';
     this.kitchen.replaceChildren(el('h3','Стоимость кухни'),el('strong',quote?label(quote):waiting));
     if(quote){

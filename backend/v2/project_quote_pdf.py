@@ -1,4 +1,5 @@
 """Print the already published client projection, never current project data or cost."""
+from decimal import Decimal
 from html import escape
 from io import BytesIO
 
@@ -20,10 +21,10 @@ LINE = HexColor('#dce5df')
 PAPER = HexColor('#f2f6f2')
 
 
-def amount(value):
+def amount(value, currency='BYN'):
     if value is None:
         return 'Уточняется'
-    return f'{float(value):,.2f}'.replace(',', '\u00a0').replace('.', ',') + ' BYN'
+    return f'{Decimal(str(value)):,.2f}'.replace(',', '\u00a0').replace('.', ',') + ' ' + currency
 
 
 def dimensions(value):
@@ -47,6 +48,7 @@ def picture(data, width, height):
 
 def render(offer, images):
     fonts()
+    currency = offer.get('currency', 'BYN')
     stream = BytesIO()
     doc = SimpleDocTemplate(stream, pagesize=PAGE, leftMargin=MARGIN, rightMargin=MARGIN,
                             topMargin=82, bottomMargin=45, title=offer['project_name'],
@@ -73,7 +75,7 @@ def render(offer, images):
     status = 'Итоговая цена' if offer['status'] == 'final' else 'Предварительно'
     title_size = 23 if len(offer['project_name']) <= 35 else 20
     summary = Table(
-        [[paragraph(offer['project_name'], title_size, bold=True), paragraph(amount(offer['total']), 24, bold=True)],
+        [[paragraph(offer['project_name'], title_size, bold=True), paragraph(amount(offer['total'], currency), 24, bold=True)],
          [paragraph('Комплектация ' + offer['variant_label'], muted=True), paragraph(status, muted=True)]],
         colWidths=[WIDTH * .68, WIDTH * .32],
         style=[('BACKGROUND', (0, 0), (-1, -1), PAPER), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
@@ -87,7 +89,9 @@ def render(offer, images):
                          ('VALIGN', (0, 0), (-1, 0), 'MIDDLE')])
     story = [summary, Spacer(1, 13), views, Spacer(1, 13)]
     if offer['installation'] is not None:
-        story.extend([paragraph('Монтаж · ' + amount(offer['installation']), bold=True), Spacer(1, 4)])
+        story.extend([paragraph('Монтаж · ' + amount(offer['installation'], currency), bold=True), Spacer(1, 4)])
+    if fx_date := (offer.get('fx') or {}).get('date'):
+        story.extend([paragraph('Курс НБРБ · ' + fx_date, muted=True), Spacer(1, 4)])
     if offer['installation_terms']:
         story.extend([paragraph(offer['installation_terms']), Spacer(1, 8)])
     if offer['missing']:

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from backend.v2 import project_sales
+from backend.v2 import project_sales, wardrobe_estimate, wardrobe_estimate_api
 from tests.stage03.test_api import admin_user, api, post, settings
 from tests.test_wardrobe_estimate import BOARD, panel
 
@@ -20,7 +20,7 @@ def rates():
 
 
 def test_project_card_revisions_and_price_comparison(api, admin_user, monkeypatch):
-    monkeypatch.setattr(project_sales, 'rates_for_catalogue', lambda conn: rates())
+    monkeypatch.setattr(wardrobe_estimate_api, 'rates_for_catalogue', lambda conn: rates())
     two = [dict(panel(), item_id='top'), dict(panel(), item_id='bottom', name='Дно')]
     scene = {'items': two, 'installationCents': 12500}
     project = post(api, '/3d-projects', {'name': 'Пилот по комплектациям', 'scene': scene}, status=201)
@@ -67,8 +67,8 @@ def test_project_card_revisions_and_price_comparison(api, admin_user, monkeypatc
 def test_discount_preserves_rows_and_missing_prices():
     rates_data = rates()
     rates_data[0]['operations'].pop('pack')
-    quote = project_sales.calculate({'items': [panel()], 'installationCents': 1050}, 25,
-                                    '2026-12-10', rates_data, include_module_breakdown=True)
+    quote = wardrobe_estimate.calculate({'items': [panel()], 'installationCents': 1050}, 25,
+                                         '2026-12-10', rates_data, include_module_breakdown=True)
     old_total = quote['total']
     project_sales.apply_discount(quote, 12.5)
     assert quote['total'] < old_total

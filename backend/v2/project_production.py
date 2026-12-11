@@ -18,6 +18,7 @@ from .calculation_service import calculation_inputs, create as save_calculation
 from .constructor_document import materials_for_scene, render_document
 from .db import transaction
 from .domain_api import create_draft, require
+from .material_prices import without_private_prices
 from .security import error, identity, verified
 
 
@@ -177,7 +178,7 @@ def register(api, settings, own):
                                    prepared['optimistic_lock_version'],constructor_only=not cut)
             from psycopg.types.json import Jsonb
             from .constructor_orders import ASSEMBLY_POSITION_ORDER
-            scene = {**project['scene'], ASSEMBLY_POSITION_ORDER: True}
+            scene = {**without_private_prices(project['scene']), ASSEMBLY_POSITION_ORDER: True}
             conn.execute('''INSERT INTO mf_assembly_order_snapshots
                 (order_id,revision_id,project_version,project_name,scene) VALUES (%s,%s,%s,%s,%s)''',
                 (order_id,prepared['revision_id'],body.version,project['name'],Jsonb(scene)))

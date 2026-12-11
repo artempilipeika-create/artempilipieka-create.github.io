@@ -186,7 +186,7 @@
     if (next==='ru') index=null;
     else {
       if (!loaded.has(next)) {
-        const load=fetch('/ui/languages/'+next+'.json?v=20261210').then(response=>{
+        const load=fetch('/ui/languages/'+next+'.json?v=20261211-material-prices').then(response=>{
           if (!response.ok) throw new Error('Language catalogue unavailable');
           return response.json();
         }).then(localeIndex);

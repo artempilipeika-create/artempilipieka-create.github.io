@@ -111,9 +111,12 @@ def public_page(offer, url, *, nonce, accepted, has_render):
     status = 'Итоговая цена' if offer['status'] == 'final' else 'Предварительно'
     if offer['unpriced']:
         status += f" · уточнить {offer['missing']} поз."
+    currency = offer.get('currency', 'BYN')
+    fx_date = (offer.get('fx') or {}).get('date')
+    exchange = f'<p class="status">Курс НБРБ · {safe(fx_date)}</p>' if fx_date else ''
     installation = ''
     if offer['installation'] is not None:
-        installation = f'<p>Монтаж · {safe(amount(offer["installation"]))}</p>'
+        installation = f'<p>Монтаж · {safe(amount(offer["installation"], currency))}</p>'
     if offer['installation_terms']:
         installation += f'<p>{safe(offer["installation_terms"])}</p>'
     missing = ''
@@ -128,8 +131,8 @@ def public_page(offer, url, *, nonce, accepted, has_render):
 <title>КП № {offer['number']} · {safe(offer['project_name'])}</title><style nonce="{nonce}">{STYLE}</style></head>
 <body><main>
 <header><p><strong>{safe(offer['brand'])}</strong></p><p>КП № {offer['number']} · {safe(offer['date'])}</p>
-<h1>{safe(offer['project_name'])}</h1><p class="total">{safe(amount(offer['total']))}</p>
-<div class="details"><p>Комплектация {safe(offer['variant_label'])}</p><p class="status">{safe(status)}</p>{installation}</div>
+<h1>{safe(offer['project_name'])}</h1><p class="total">{safe(amount(offer['total'], currency))}</p>
+<div class="details"><p>Комплектация {safe(offer['variant_label'])}</p><p class="status">{safe(status)}</p>{exchange}{installation}</div>
 <p class="download"><a href="{safe(url)}/proposal.pdf">Скачать КП · PDF</a></p></header>
 <div class="views">{figure(1, 'Вид спереди')}{figure(2, 'Вид под углом')}</div>
 {figure(3, 'Фоторендер', 'render') if has_render else ''}

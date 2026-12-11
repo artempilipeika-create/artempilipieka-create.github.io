@@ -15,6 +15,7 @@ from .storage import VolumeStore
 from . import assistant_api
 from . import commercial_cut_api, constructor_order_api
 from . import activity_api
+from . import material_prices
 from . import project_sales, project_quotes, project_sales_release
 from .migrate import MIGRATIONS
 import hashlib
@@ -187,6 +188,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
             f"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"})
 
     app.include_router(auth_api.router(settings,policy))
+    app.include_router(material_prices.router(settings))
     app.include_router(activity_api.router(settings,policy))
     app.include_router(admin_mfa.router(settings,policy))
     app.include_router(domain_api.router(settings,policy))

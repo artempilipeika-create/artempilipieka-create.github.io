@@ -39,6 +39,8 @@ async function start(){
  const pricing=currentUser.account_status==='active'&&
    (staff?design&&currentUser.roles.some(r=>r==='manager'||r==='admin'):currentUser.email_verified);
  $('estimate-settings').hidden=!pricing;
+ $('material-prices').hidden=!pricing;
+ if(location.hash==='#material-prices'&&pricing){await materialPrices();return;}
  await workspaceStart();
  if(location.hash==='#language')showLanguagePreferences();
  if(location.hash==='#estimate-settings'&&pricing)await estimateSettings();
@@ -124,7 +126,7 @@ async function login(register=registrationMode){
  const f=new FormData($('login')),email=String(f.get('email')||'').trim(),password=f.get('password');
  try{
   if(register){
-   await api('/auth/register','POST',{email,password,language:globalThis.MF_I18N?.language||'ru'});
+   await api('/auth/register','POST',{email,password,language:globalThis.MF_I18N?.language||'ru',currency:f.get('currency')||'BYN'});
    $('login').reset();registrationMode=false;authMode();$('email').value=email;showVerificationPending(email);
    message('Письмо с подтверждением отправлено. До подтверждения email вход в кабинет закрыт.');
    return;
@@ -241,9 +243,9 @@ window.addEventListener('DOMContentLoaded',()=>{authMode();run(start);});
 async function estimateSettings(){
   const settings=await api('/account/estimate-settings');
   content.replaceChildren(node('h1','Моя наценка'));
-  const form=node('form'),label=node('label','Наценка к стоимости Martin Forest, %'),input=node('input');
+  const form=node('form'),label=node('label','Наценка к закупочной стоимости, %'),input=node('input');
   input.type='number';input.min='0';input.max='999999.99';input.step='0.01';input.required=true;input.value=settings.markup;
-  label.append(input);form.append(label,node('p','Процент прибавляется к общей стоимости материалов, фурнитуры и работ Martin Forest. Монтаж можно добавить отдельной суммой в смете проекта.'));
+  label.append(input);form.append(label,node('p','Наценка применяется к материалам, фурнитуре и работам в смете. Монтаж можно добавить отдельной суммой.'));
   const submit=node('button','Сохранить наценку');submit.type='submit';form.append(submit);
   form.onsubmit=event=>{event.preventDefault();run(async()=>{
     const saved=await api('/account/estimate-settings','PUT',{markup:input.valueAsNumber});
@@ -252,6 +254,103 @@ async function estimateSettings(){
   content.append(form);
 }
 $('estimate-settings').onclick=()=>run(estimateSettings);
+
+const priceUnits={sheet:'за лист',m2:'за м²',m:'за погонный метр'};
+const materialPriceRoute='/account/material-prices';
+function accountCurrency(label,value){
+ const options=Array.from($('register-currency').options,option=>[option.value,option.textContent]);
+ return selectField(label,'currency',options,value);
+}
+function editAccountPrice(item,refresh){
+ const dialog=node('dialog'),title=node('h2','Закупочная цена'),form=node('form');
+ title.id='material-price-title';dialog.setAttribute('aria-labelledby',title.id);
+ const material=node('p',[item.name,item.article].filter(Boolean).join(' · '));
+ material.setAttribute('data-mf-no-translate','');
+ const [amountLabel,amount]=field('Цена','amount','text',item.amount??'',true);
+ amount.inputMode='decimal';amount.autocomplete='off';amount.maxLength=16;
+ amount.pattern='[0-9]{1,9}([.,][0-9]{1,6})?';
+ const [currencyLabel,currency]=accountCurrency('Валюта цены',item.amount==null?currentUser.currency||'BYN':item.currency);
+ const [unitLabel,unit]=selectField('Единица расчёта','unit',item.units.map(unit=>[unit,priceUnits[unit]]),item.unit);
+ const actions=node('div',undefined,'actions'),save=node('button','Сохранить в мой прайс');
+ const cancel=node('button','Отмена','secondary');cancel.type='button';cancel.onclick=()=>dialog.close();
+ const reset=node('button','Убрать свою цену','secondary');reset.type='button';reset.hidden=item.amount==null;
+ const notice=node('p',undefined,'error-text');notice.setAttribute('role','status');
+ actions.append(cancel,reset,save);
+ form.append(amountLabel,currencyLabel,unitLabel,notice,actions);
+ dialog.append(title,material,form);
+ let pending=false;
+ async function store(amountValue){
+  if(pending)return;
+  pending=true;[save,reset,cancel].forEach(control=>{control.disabled=true;});
+  try{
+   const {key,name,article}=item;
+   await api(materialPriceRoute,'PUT',{key,name,article,amount:amountValue,currency:currency.value,unit:unit.value});
+  }catch(error){notice.textContent=error.message;return;}
+  finally{
+   pending=false;[save,reset,cancel].forEach(control=>{control.disabled=false;});
+  }
+  dialog.close();
+  await run(async()=>{await refresh();message(amountValue===null?'Своя цена убрана.':'Цена сохранена.');});
+ }
+ dialog.addEventListener('cancel',event=>{if(pending)event.preventDefault();});
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ form.onsubmit=event=>{event.preventDefault();void store(amount.value.trim().replace(',','.'));};
+ reset.onclick=()=>store(null);
+ document.body.append(dialog);dialog.showModal();amount.focus();
+}
+
+async function materialPrices(){
+ const pageSize=36;
+ heading('Мой прайс','Свои закупочные цены подставляются в новые сметы.');
+ const settings=node('form',undefined,'account-currency-form');
+ const [currencyLabel,currency]=accountCurrency('Валюта новых смет',currentUser.currency||'BYN');
+ const save=node('button','Сохранить валюту');settings.append(currencyLabel,save);
+ settings.onsubmit=event=>{
+  event.preventDefault();
+  run(async()=>{
+   const result=await api('/auth/currency','PATCH',{currency:currency.value});
+   currentUser.currency=currency.value=result.currency;
+   message('Валюта сохранена.');
+  });
+ };
+ const search=node('form',undefined,'material-price-search');
+ const [queryLabel,query]=field('Название или артикул','q','search');
+ query.maxLength=100;
+ const missingLabel=node('label','Без своей цены','check-label'),missing=node('input');missing.type='checkbox';
+ missingLabel.prepend(missing);
+ search.append(queryLabel,node('button','Найти','secondary'),missingLabel);
+ const results=node('div');results.id='material-price-results';
+ const pager=node('div',undefined,'actions');
+ let offset=0,searchTerm='';
+ async function refresh(next=offset){
+  const params=new URLSearchParams({q:searchTerm,missing:String(missing.checked),offset:String(next),limit:String(pageSize)});
+  const data=await api(materialPriceRoute+'?'+params);
+  if(!results.isConnected)return;
+  if(next>0&&data.items.length===0)return refresh(Math.max(0,next-pageSize));
+  offset=next;
+  results.replaceChildren();pager.replaceChildren();
+  if(!data.items.length){results.append(node('p','Материалы не найдены.','muted'));return;}
+  const listing=node('ul',undefined,'material-price-list');
+  for(const item of data.items){
+   const row=node('li'),description=node('div'),material=node('strong',item.name);
+   material.setAttribute('data-mf-no-translate','');
+   description.append(material);
+   if(item.article)description.append(node('small',item.article,'muted'));
+   const price=item.amount==null?'Указать цену':projectMoney(item.amount,item.currency,6)+' '+priceUnits[item.unit];
+   const edit=node('button',price,'secondary');edit.type='button';edit.onclick=()=>editAccountPrice(item,refresh);
+   edit.setAttribute('aria-label',(item.amount==null?'Указать цену':'Изменить цену')+' · '+item.name);
+   row.append(description,edit);listing.append(row);
+  }
+  results.append(listing);
+  if(offset>0)pager.append(button('Назад',()=>refresh(Math.max(0,offset-pageSize)),true));
+  if(offset+data.items.length<data.total)pager.append(button('Дальше',()=>refresh(offset+pageSize),true));
+ }
+ search.onsubmit=event=>{event.preventDefault();searchTerm=query.value.trim();run(()=>refresh(0));};
+ missing.onchange=()=>run(()=>refresh(0));
+ content.append(settings,search,results,pager);
+ await refresh();
+}
+$('material-prices').onclick=()=>run(materialPrices);
 
 async function customerProjects(){
   heading('Мои 3D-проекты');
@@ -267,8 +366,8 @@ async function customerProjects(){
   for(const item of items){
     const row=node('article',undefined,'order');
     row.append(link(item.name,'/constructor?project='+encodeURIComponent(item.project_id)),node('p',date(item.updated_at),'meta'));
-    const showPrices=({with_hardware,without_hardware,complete})=>[
-      node('p','С фурнитурой — '+projectMoney(with_hardware)+' · Без фурнитуры — '+projectMoney(without_hardware),'meta'),
+    const showPrices=({with_hardware,without_hardware,complete,currency})=>[
+      node('p','С фурнитурой — '+projectMoney(with_hardware,currency)+' · Без фурнитуры — '+projectMoney(without_hardware,currency),'meta'),
       ...(complete?[]:[node('p','Предварительный расчёт','muted')])
     ];
     if(item.project_prices)row.append(...showPrices(item.project_prices));
@@ -303,8 +402,9 @@ async function customerProjects(){
   if(selectedCard)selectedCard.scrollIntoView({block:'nearest'});
 }
 
-function projectMoney(value){
-  return value==null?'Уточняется':Number(value).toLocaleString('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2})+' BYN';
+function projectMoney(value,currency='BYN',precision=2){
+  return value==null?'Уточняется':Number(value).toLocaleString(globalThis.MF_I18N?.language||'ru-BY',
+    {minimumFractionDigits:2,maximumFractionDigits:precision})+' '+currency;
 }
 
 function productionPrice(estimate){

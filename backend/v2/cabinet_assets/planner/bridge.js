@@ -25,6 +25,7 @@
     selected:()=>selected(),
     projectId:()=>project?.project_id||null,
     userId:()=>user?.user_id,
+    estimateCurrency:()=>user?.currency??'BYN',
     assistantAccess:()=>globalThis.MF_CONSTRUCTOR_ACCESS?.canUseAssistant(user)||false,
     estimateAccess:()=>Boolean(user?.account_status==='active'&&(user.capabilities?.constructor_edit??user.capabilities?.draft_create)&&
       (user.roles?.some(r=>r==='manager'||r==='admin')||(user.roles?.includes('client')&&user.email_verified))),

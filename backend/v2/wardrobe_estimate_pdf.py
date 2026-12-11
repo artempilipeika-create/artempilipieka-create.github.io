@@ -73,6 +73,7 @@ def issued_price(pdf, date, total, complete):
 
 def render(name, scene, quote, hero=None):
     fonts()
+    currency = quote.get('currency', 'BYN')
     stream = BytesIO()
     c = Canvas(stream, pagesize=(W,H), pageCompression=1)
     c.setTitle('Смета · '+name)
@@ -176,11 +177,13 @@ def render(name, scene, quote, hero=None):
         line_art(M+36,bottom+25,visual_w-72,top-bottom-50)
     x=M+visual_w+34
     text(x,top-48,'СТОИМОСТЬ ПРОЕКТА' if quote['complete'] else 'РАССЧИТАНО ПО ЧАСТИ ПОЗИЦИЙ',14,GREEN,True)
-    amount=money(quote['total'])+' BYN'
+    amount=money(quote['total'])+' '+currency
     size=42
     while stringWidth(amount,'SalesBold',size)>W-M-x and size>20:
         size-=1
     text(x,top-116,amount,size,bold=True)
+    if fx_date := (quote.get('fx') or {}).get('date'):
+        text(x,top-145,'Курс НБРБ · '+fx_date,13,GRAY)
     y=top-192
     for group in groups.values():
         text(x,y,group['title'],16)
@@ -203,7 +206,7 @@ def render(name, scene, quote, hero=None):
             if heading:
                 rect(M,y-6,columns,23,PAPER)
             text(M+(12 if heading else 32),y,words(caption,columns-235,12,heading,1)[0],12,bold=heading)
-            text(W-M-12,y,('Рассчитано · ' if record['missing'] else '')+money(record['total'])+' BYN',12,GREEN,heading,True)
+            text(W-M-12,y,('Рассчитано · ' if record['missing'] else '')+money(record['total'])+' '+currency,12,GREEN,heading,True)
         c.showPage()
 
     start('Комплектация')
@@ -223,8 +226,8 @@ def render(name, scene, quote, hero=None):
             text(x+13,y+76-16*j,t,12,bold=True)
         text(x+13,y+37,'Арт. '+str(row['article'] or '—')+(' · фото серии' if row.get('photoSeries') else ''),10,GRAY)
         if row['qty'] is not None and row['unitPrice'] is not None:
-            text(x+13,y+15,number(row['qty'])+' '+row['unit']+' × '+number(row['unitPrice'],5)+' BYN',10,GRAY)
-        text(x+card_w-13,y+13,money(row['amount'])+(' BYN' if row['amount'] is not None else ''),14,GREEN,True,True)
+            text(x+13,y+15,number(row['qty'])+' '+row['unit']+' × '+number(row['unitPrice'],5)+' '+currency,10,GRAY)
+        text(x+card_w-13,y+13,money(row['amount'])+(' '+currency if row['amount'] is not None else ''),14,GREEN,True,True)
     if not chosen:
         text(M,H-204,'Для выбранной комплектации нет фотографий.',16,GRAY)
     c.showPage()
@@ -235,10 +238,10 @@ def render(name, scene, quote, hero=None):
         for idx in range(count):
             start(group['title'])
             text(M,H-131,group['title'],34,bold=True)
-            text(W-M,H-128,money(group['total'])+' BYN',27,GREEN,True,True)
+            text(W-M,H-128,money(group['total'])+' '+currency,27,GREEN,True,True)
             if group['missing']:
                 text(W-M,H-154,'Сумма известных позиций · уточнить '+str(group['missing']),12,GRAY,right=True)
-            labels=[(M+13,'Наименование / артикул'),(W*.64,'Количество'),(W*.79,'Цена, BYN'),(W-M-10,'Сумма, BYN')]
+            labels=[(M+13,'Наименование / артикул'),(W*.64,'Количество'),(W*.79,'Цена, '+currency),(W-M-10,'Сумма, '+currency)]
             rect(M,H-210,columns,34,INK)
             for j,(tx,label) in enumerate(labels):
                 text(tx,H-198,label,12,WHITE,True,j>0)

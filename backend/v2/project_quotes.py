@@ -33,6 +33,7 @@ TOKEN = re.compile(r'[A-Za-z0-9_-]{43}\Z')
 PICTURE = Annotated[str, Field(min_length=30, max_length=10_700_000)]
 SUMMARY = """quote_id AS id, number, variant, public_token, is_final, created_at, accepted_at,
              snapshot->'client'->'total' AS total, snapshot->'client'->'missing' AS missing,
+             snapshot->'client'->>'currency' AS currency, snapshot->'client'->'fx' AS fx,
              snapshot->'manager' AS manager, snapshot->'diff' AS diff"""
 COMMENT_FIELDS = 'comment_id AS id, module_number, text, created_at'
 PRIVATE = {'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer',
@@ -96,6 +97,8 @@ def response(row, comments):
         **{k: row[k] for k in ('id', 'number', 'variant', 'is_final', 'created_at',
                                'accepted_at', 'total', 'missing', 'manager', 'diff')},
         **urls(row['public_token']),
+        'currency': row.get('currency') or 'BYN',
+        **({'fx': row['fx']} if row.get('fx') else {}),
         'status': 'final' if row['is_final'] else 'preliminary',
         'comments': comments,
     }
@@ -126,10 +129,13 @@ def module_numbers(scene, sales, variant):
 
 
 def manager_price(quote, client):
+    currency = quote.get('currency', 'BYN')
     return {'base': quote['base'], 'markup': quote['markup'],
             'discount_percent': quote.get('discount_percent', 0),
             'discount': quote.get('discount_amount', 0), 'margin': quote.get('margin',
-                round(quote['total'] - (client['installation'] or 0) - quote['base'], 2))}
+                round(quote['total'] - (client['installation'] or 0) - quote['base'], 2)),
+            **({'currency':currency} if currency != 'BYN' or quote.get('fx') else {}),
+            **({'fx':quote['fx']} if quote.get('fx') else {})}
 
 
 def router(settings):
@@ -177,7 +183,8 @@ def router(settings):
             active = conn.execute('SELECT release_id FROM mf_catalogue_active WHERE singleton FOR SHARE').fetchone()
             release_id = active['release_id'] if active else None
             name = variant.get('name') or project['name']
-            quote = project_sales.quote_scene(conn, settings, user, name, scene,
+            price_scene = {**scene, 'estimateCurrency': project['scene'].get('estimateCurrency')}
+            quote = project_sales.quote_scene(conn, settings, user, name, price_scene,
                                                discount_percent=(sales.get('card') or {}).get('discount_percent', 0))
             if body.final and not customer_totals(quote)['complete']:
                 error(409, 'PROPOSAL_PRICE_INCOMPLETE')
