@@ -2658,7 +2658,7 @@ Object.assign(WARDROBE_FITTING_SOURCES,{
   "dryer-59857":{"article":"59857","sha":"e72f3a0e252af0a6c83ca0641857936b44e7bdb3d21db325b18aa93f9f36c06b","anchor":[381.5,0,147.5],"dryer":"NORWIG","opening":764,"pilots":8},
   "dryer-64379":{"article":"64379","sha":"afbfbf23c692573deedf244fbb4506f90045fde31666d1c58336716e293318fb","anchor":[431.5,0,147.5],"dryer":"NORWIG","opening":864,"pilots":8},
   "dryer-73007":{"article":"73007","sha":"756344c0b5e96f4b651600403f13b14dee01d64eb64c0f3e3c36cb9bf78eda62","anchor":[481.0,0,-140.0],"dryer":"INOX","opening":964,"pilots":8},
-  "dryer-39364":{"article":"39364","sha":"8d145fb64026413b7727e2f6aca6b80e511dcf4900612b659adff884d46eccb0","anchor":[232.5,0,-140.0],"dryer":"INOX","opening":464,"pilots":8},
+  "dryer-39364":{"article":"39364","sha":"8d145fb64026413b7727e2f6aca6b80e511dcf4900612b659adff884d46eccb0","anchor":[231.0,0,-140.0],"dryer":"INOX","opening":464,"pilots":8},
   "dryer-38402":{"article":"38402","sha":"2ed3679601c90015f8682428ad070c792ea469e92ee41ecd2d75f6763a3e8ed0","anchor":[281.0,0,-140.0],"dryer":"INOX","opening":564,"pilots":8},
   "dryer-32516":{"article":"32516","sha":"e6c5e87b91602c2b9902c8b6af50b1cc1c55cc5b5a07c06c0879913b5142fc40","anchor":[331.0,0,-140.0],"dryer":"INOX","opening":664,"pilots":8},
   "dryer-50508":{"article":"50508","sha":"dc891ee500a521221f59f34058a39a2fbcde0074fa3904cc4154d028db45fe2e","anchor":[381.0,0,-140.0],"dryer":"INOX","opening":764,"pilots":8},
@@ -2717,7 +2717,10 @@ function fitWallDryer(obj,item,rule){
       const dz=name==='front'?extend:name==='back'?-extend:0;
       if(side||dz){
         const at=profilePoint(obj,child,zero);
-        const point={x:at.x+(side?(at.x>half?delta:-delta):0),y:at.y,z:at.z+dz};
+        // INOX 500 has a 462 mm frame and holders. Only the two lower right
+        // pilot origins are at 465 mm. Register them to the same face as their holders.
+        const correct=rule.article==='39364'&&hole&&Math.abs(at.x-465)<.08&&Math.abs(at.y-37)<.08;
+        const point={x:(correct?462:at.x)+(side?(at.x>half?delta:-delta):0),y:at.y,z:at.z+dz};
         if(hole)checks.push({child,point});
         moves.push({child,point});
       }

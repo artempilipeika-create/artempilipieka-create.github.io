@@ -103,3 +103,22 @@ test('Save, reopen, resize and switch between a solid floor and a framed drying 
   assert.equal(a.items.filter(i=>i.item_id.includes(':shelf-')).length,Number(height>850));
  }
 });
+
+test('The two offset lower pilots of the INOX 500 source land on the same side as the upper pair',async()=>{
+ const vm=await import('node:vm'),{createRequire}=await import('node:module');
+ const source=readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const c=vm.createContext({require:createRequire(import.meta.url),process:{env:{}},historyOperations:{RegisterObjectChanging(){}}});
+ vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
+ const p=wallDryers.find(p=>p.article==='39364');
+ const {items}=build(p,720,250),item=nativeDryers(items)[0],objects=[];
+ const rule=vm.runInContext("WARDROBE_FITTING_SOURCES['dryer-39364']",c);
+ assert.equal(rule.anchor[0],231);
+ for(const side of ['left','right'])for(const [y,z] of p.holes){
+  const at={x:side==='left'?0:y===37?465:462,y,z:-z};
+  objects.push({Name:'10x13',at,side,ToGlobal:()=>at,TranslateGCS(delta){at.x+=delta.x;at.y+=delta.y;at.z+=delta.z;}});
+ }
+ const root={Count:objects.length,Objects:objects,ToGlobal:v=>v,ToObject:v=>v};
+ c.fitWallDryer(root,item,rule);
+ for(const {at,side} of objects)assert.equal(at.x-rule.anchor[0],side==='left'?-232:232);
+ assert.throws(()=>c.fitWallDryer({...root,Count:7},item,rule),/разметка/);
+});
