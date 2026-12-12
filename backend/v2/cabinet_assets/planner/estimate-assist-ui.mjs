@@ -43,22 +43,31 @@ export function assistActions(ui){
   return actions;
 }
 
-function review(ui,groups){
+function review(ui,groups,variant=null){
   const {app}=ui;
-  const {body,footer,status,close,current,quote,source,money}=panel(ui,'estimate-review','Уточнения сметы');
+  const panelTitle=variant?'Уточнения комплектации':'Уточнения сметы';
+  const {body,footer,status,close,current,quote:original,source:initial,money}=panel(ui,'estimate-review',panelTitle);
+  const quote=variant?.after??original,source=variant?.payload??initial;
   const controls=el('div','','assist-fields'),selected=new Set();
   const mode=el('select');
-  mode.append(new Option('Согласовать сумму','amount'),new Option('Уже учтено в другой строке','included'),new Option('Отменить согласование','reset'));
+  mode.append(new Option('Согласовать сумму','amount'),new Option('Уже учтено в другой строке','included'));
+  if(!variant)mode.append(new Option('Отменить согласование','reset'));
   const label=el('label','Решение');label.append(mode);controls.append(label);
   const value=field(controls,'За каждую строку, '+quote.currency,'0,00');
   const summary=el('p','','assist-summary');
+  if(variant)body.append(el('p','Уточнения сохранятся в проекте при применении этой комплектации.','assist-summary'));
   body.append(el('p','Выберите проверенные позиции. Сумма задаётся за всю строку по себестоимости. Наценка добавится при расчёте.'),controls,summary);
   let pending=null,revision=0;
   const apply=button('Пересчитать',async()=>{
     if(pending){
       if(!current())return;
-      if(!ui.quote||ui.quote.fingerprint!==quote.fingerprint){
+      if(!ui.quote||ui.quote.fingerprint!==original.fingerprint){
         status.textContent='Дождитесь обновления сметы. При изменении цен откройте уточнения заново.';
+        return;
+      }
+      if(variant){
+        close();
+        variant.confirm(pending);
         return;
       }
       if(ui.changePricing('Уточнения сметы',scene=>{scene.estimateDecisions=pending;})){
@@ -116,15 +125,15 @@ function review(ui,groups){
       if(row.review?.confirmed)detail.push(row.source,estimateMoney(row.base,quote.currency));
       if(check.disabled)detail.push('Сначала проверьте конструкцию');
       info.append(title,el('small',detail.filter(Boolean).join(' · ')));
-      for(const id of row.review?.itemIds??[]){
+      if(!variant)for(const id of row.review?.itemIds??[]){
         const it=app.adapter.items.find(i=>i.item_id===id);
         if(!it)continue;
         target.append(button('Показать · '+(it.assistant_carcass?.name??it.name),()=>{
           close();ui.dialog.close();app.adapter.select(id);app.scene.fit('selected');
         }));
       }
-      if(row.price_edit)target.append(button('Цена материала',()=>{close();ui.editMaterial(row);}));
-      if(!target.children.length&&check.disabled)target.append(button('Проверить проект',()=>{close();ui.dialog.close();app.safety.showChecks();}));
+      if(!variant&&row.price_edit)target.append(button('Цена материала',()=>{close();ui.editMaterial(row);}));
+      if(!variant&&!target.children.length&&check.disabled)target.append(button('Проверить проект',()=>{close();ui.dialog.close();app.safety.showChecks();}));
       if(target.children.length)info.append(target);
       line.append(info);section.append(line);
     }
@@ -147,15 +156,23 @@ function budget(ui){
   search.append(el('summary','Поиск декоров в каталоге'),filters);
   form.append(fields,el('small','Маржа — доля прибыли в цене мебели с фурнитурой после вычета себестоимости.'),search);
   const list=el('div'),apply=button('Применить к проекту',commit,true);
-  body.append(form,list);footer.append(apply);apply.disabled=true;
+  const resolve=button('Уточнить вариант');
+  resolve.hidden=true;
+  body.append(form,list);footer.append(resolve,apply);apply.disabled=true;
+  const reviewed=new Map();
   let revision=0,proposed=null,entries=[],budgetCents,minimum;
   function invalidate(){
     ++revision;proposed=null;run.disabled=false;apply.disabled=true;list.replaceChildren();status.textContent='';
+    resolve.hidden=true;reviewed.clear();
   }
   form.oninput=invalidate;
-  const variant=async choices=>{
+  const variant=async(choices,decisions)=>{
     const state=priceVariant(app.adapter,choices);
     const payload=proposalPayload(source,state,app.bridge);
+    if(decisions){
+      state.estimateDecisions=decisions;
+      payload.estimateDecisions=decisions;
+    }
     const after=await preview(ui,payload);
     return {state,payload,after,result:budgetResult(quote,after,budgetCents,minimum)};
   };
@@ -174,22 +191,38 @@ function budget(ui){
     }catch{if(request===revision){apply.disabled=false;status.textContent='Не удалось сверить цены. Повторите попытку.';}}
   }
   async function recalculate(){
-    const request=++revision,choices=entries.filter(item=>item.input.checked).map(item=>item.choice);
-    proposed=null;apply.disabled=true;
+    const request=++revision,selected=entries.filter(item=>item.input.checked);
+    const choices=selected.map(item=>item.choice);
+    const selection=selected.map(item=>entries.indexOf(item)).join(',');
+    proposed=null;apply.disabled=true;resolve.hidden=true;
     if(!choices.length){status.textContent='Отметьте замены для общего расчёта.';return;}
     status.textContent='Пересчитываем выбранные замены…';
     try{
-      const item=await variant(choices);
+      const item=await variant(choices,reviewed.get(selection));
       if(!current()||request!==revision)return;
       const {result:r}=item;
+      if(selected.length===1)showEntryPrice(selected[0],item);
       const lines=[(r.complete?'Цена':'Предварительно')+' · '+money(r.total)];
-      if(r.saving!=null)lines.push((r.saving>=0?'Экономия ':'Удорожание ')+money(Math.abs(r.saving)));
-      if(!r.complete)lines.push('Уточните позиции до проверки маржи. В исходной смете '+quote.missing+', в новой '+item.after.missing+'.');
-      else{
+      if(r.saving)lines.push((r.saving>0?'Экономия ':'Удорожание ')+money(Math.abs(r.saving)));
+      if(!r.complete){
+        lines.push('Для проверки маржи осталось уточнить позиций в исходной смете — '+quote.missing+', в новой — '+item.after.missing+'.');
+        const groups=reviewGroups(item.after,{unresolvedOnly:true});
+        if(quote.complete&&[...groups.values()].some(rows=>rows.some(row=>row.review?.editable))){
+          resolve.hidden=false;
+          resolve.onclick=()=>review(ui,groups,{
+            after:item.after,payload:item.payload,
+            confirm:decisions=>{
+              if(!current()||request!==revision)return;
+              reviewed.set(selection,decisions);
+              recalculate();
+            }
+          });
+        }
+      }else{
         lines.push('Маржа '+r.margin.toLocaleString('ru-BY',{maximumFractionDigits:2})+' %');
         if(!r.profitable)lines.push('Ниже минимальной маржи');
         if(r.total>budgetCents)lines.push('Сверх бюджета '+money(r.total-budgetCents));
-        if(r.saving<=0)lines.push('Экономии нет');
+        if(r.saving===0)lines.push('Экономии нет');
         if(r.eligible){
           lines.push('В бюджете');proposed=item;apply.disabled=false;
         }
@@ -197,21 +230,30 @@ function budget(ui){
       status.textContent=lines.join(' · ');
     }catch(error){if(request===revision)status.textContent=error.message;}
   }
+  function showEntryPrice({amount,hint},{after,result}){
+    const {saving}=result;
+    amount.classList.toggle('assist-saving',saving>0);
+    if(saving==null)amount.textContent='Требует уточнения';
+    else if(saving===0)amount.textContent='Цена та же';
+    else amount.textContent=(saving>0?'− ':'+ ')+money(Math.abs(saving));
+    hint.textContent='';
+    if(!result.complete)hint.textContent='Предварительный расчёт · уточнить '+after.missing+' поз.';
+    else if(!result.profitable)hint.textContent='Маржа ниже заданной';
+    hint.hidden=!hint.textContent;
+  }
   function addEntry(entry){
-    const {choice,result,input,after}=entry;
+    const {choice,input,after}=entry;
     const line=el('label','','assist-row'),detail=el('div');
-    const text=result.saving==null?'Требует уточнения':result.saving>0?'− '+money(result.saving):'+ '+money(-result.saving);
-    const amount=el('strong',text,result.saving>0?'assist-saving':'');
-    detail.append(el('strong',choice.title),el('small',choice.detail));
-    if(!result.complete)detail.append(el('small','Предварительный расчёт · уточнить '+after.missing+' поз.'));
-    else if(!result.profitable)detail.append(el('small','Маржа ниже заданной'));
+    entry.amount=el('strong');entry.hint=el('small');
+    showEntryPrice(entry,entry);
+    detail.append(el('strong',choice.title),el('small',choice.detail),entry.hint);
     line.append(input);
     if(choice.photo){
       const img=el('img');img.src='/account/planner/'+choice.photo;img.alt='';line.append(img);
       const kits=after.groups.hardware.rows.filter(row=>row.article&&row.unit==='компл.'&&row.name.toLowerCase().includes(choice.system==='aq-88'?'linebox':'slimbox'));
       if(choice.system&&kits.length)detail.append(el('small','Арт. '+kits.map(row=>row.article).join(', ')));
     }
-    line.append(detail,amount);list.append(line);
+    line.append(detail,entry.amount);list.append(line);
     input.onchange=()=>{
       if(input.checked)for(const other of entries)if(other!==entry&&other.choice.kind===choice.kind)other.input.checked=false;
       recalculate();
@@ -251,8 +293,11 @@ function budget(ui){
       const picked=suggestedChanges(entries,shortfall);
       for(const row of picked)row.input.checked=true;
       if(picked.length)await recalculate();
-      else status.textContent=shortfall<=0&&budgetResult(quote,quote,budgetCents,minimum).profitable?
-        'Текущая комплектация укладывается в бюджет и сохраняет маржу.':'Среди проверенных замен нет экономии с заданной маржой.';
+      else if(shortfall<=0&&budgetResult(quote,quote,budgetCents,minimum).profitable){
+        status.textContent='Текущая комплектация укладывается в бюджет и сохраняет маржу.';
+      }else if(entries.some(entry=>!entry.result.complete)){
+        status.textContent='Отметьте замену, чтобы уточнить её стоимость и проверить маржу.';
+      }else status.textContent='Среди проверенных замен нет экономии с заданной маржой.';
     }catch(error){if(request===revision){run.disabled=false;status.textContent=error.message;}}
   };
   target.focus();

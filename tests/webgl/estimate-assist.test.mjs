@@ -30,6 +30,10 @@ test('bulk review groups rows, preserves other decisions, and rejects unsafe par
   const first=row('first','edge'),second=row('second','edge'),cut=row('cut','cut',false);
   const groups=reviewGroups(quote(40,25,[first,second,cut,{amount:2},{amount:null}]));
   assert.deepEqual([...groups.keys()],['edge','cut','other']);
+  const confirmed={amount:12.3,review:{id:'saved',kind:'edge',editable:true,confirmed:true}};
+  const changed=quote(44,30,[first,confirmed]);
+  assert.deepEqual(reviewGroups(changed).get('edge'),[first,confirmed]);
+  assert.deepEqual(reviewGroups(changed,{unresolvedOnly:true}).get('edge'),[first]);
   const decisions=updateDecisions({},groups.get('edge'),'amount',' 20,53 ','BYN');
   assert.equal(decisions.second.amountCents,2053);
   assert.throws(()=>updateDecisions(decisions,[first,cut],'included','','BYN'));
@@ -46,6 +50,7 @@ test('budget compares whole cents excluding installation and enforces the exact 
   assert.deepEqual(value,{total:700000,saving:150000,margin:20,profitable:true,complete:true,eligible:true});
   assert.equal(budgetResult(before,quote(7000,5600.01),700000,2000).eligible,false);
   assert.equal(budgetResult(before,after,699999,2000).eligible,false);
+  assert.equal(budgetResult(before,quote(7000,null),700000,2000).eligible,false);
   assert.equal(budgetResult(before,{...after,currency:'USD'},700000,2000).saving,null);
   const missing=id=>({amount:null,review:{id}});
   assert.equal(budgetResult(quote(8500,6500,[missing('x')]),quote(7000,5600,[missing('y')]),700000,0).saving,null);
@@ -68,6 +73,11 @@ test('kitchen proposals rebuild drawers and shelves on a detached scene',async()
   const {choices}=await budgetChoices({adapter,bridge:{request:async()=>({items:[]}),material:()=>null,cacheMaterial(){}}});
   const shelf=choices.find(c=>c.kind==='shelf'),drawer=choices.find(c=>c.kind==='drawer');
   assert.ok(shelf&&drawer);
+  const current=adapter.state.kitchenParameters.frontMaterialId;
+  const swatches=[current,'alternative'].map(variant_id=>({variant_id,thickness:18}));
+  const bridge={request:async()=>({items:swatches}),material:()=>null,cacheMaterial(){}};
+  const catalogue=await budgetChoices({adapter,bridge},{front:'test'});
+  assert.deepEqual(catalogue.choices.filter(c=>c.kind==='front').map(c=>c.material.variant_id),['alternative']);
   const changed=project({state:priceVariant(adapter,[shelf,drawer])});
   const specById=(a,id)=>a.items.find(i=>i.assistant_carcass?.group_id===id).assistant_carcass.spec;
   for(const id of shelf.groups)assert.equal(specById(changed,id).shelves,specById(adapter,id).shelves-1);

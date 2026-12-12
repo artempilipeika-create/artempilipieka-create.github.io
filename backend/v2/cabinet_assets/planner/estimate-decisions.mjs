@@ -1,9 +1,9 @@
 export const reasons={price:'Отсутствует цена',edge:'Проверка кромления',drill:'Проверка присадки',cut:'Уточнение раскроя',other:'Конструкция и количество'};
 
-export function reviewGroups(quote){
+export function reviewGroups(quote,{unresolvedOnly=false}={}){
   const groups=new Map();
   for(const section of Object.values(quote.groups))for(const row of section.rows){
-    if(row.amount!=null&&!row.review)continue;
+    if(row.amount!=null&&(unresolvedOnly||!row.review))continue;
     const kind=row.review?.kind??'other';
     if(!groups.has(kind))groups.set(kind,[]);
     groups.get(kind).push(row);
@@ -33,9 +33,10 @@ export function updateDecisions(previous,rows,action,value,currency){
 
 export function budgetResult(before,after,budget,minimum){
   const price=quote=>quote.project_prices?.with_hardware==null?null:Math.round(quote.project_prices.with_hardware*100);
-  const initial=price(before),total=price(after),base=Math.round(after.base*100);
+  const initial=price(before),total=price(after);
+  const base=Number.isFinite(after.base)?Math.round(after.base*100):null;
   const complete=Boolean(before.complete&&after.complete&&before.currency===after.currency&&
-    initial!=null&&total>0&&Number.isSafeInteger(base)&&base>=0);
+    Number.isSafeInteger(initial)&&Number.isSafeInteger(total)&&total>0&&Number.isSafeInteger(base)&&base>=0);
   const missing=quote=>Object.values(quote.groups).flatMap(group=>group.rows.filter(row=>row.amount==null)
     .map(row=>row.review?.id??JSON.stringify([row.key,row.name,row.qty,row.reason]))).sort();
   const comparable=complete||initial!=null&&total!=null&&before.currency===after.currency&&

@@ -1,7 +1,7 @@
 import {StateAdapter} from './state-adapter.mjs';
 import {selectedCarcass} from './assistant-model.mjs';
 import {kitchenFields} from './ai-kitchen.mjs';
-import {saveKitchen,applyKitchenFacadeMaterial} from './ai-kitchen-project.mjs?v=20261212-smart-wall';
+import {saveKitchen,applyKitchenFacadeMaterial,materialRole} from './ai-kitchen-project.mjs?v=20261212-smart-wall';
 import {carriesWorktop,DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID} from './furniture-core.mjs';
 import {metalDrawerSystems} from './workshop-drawer-kits.mjs';
 
@@ -16,7 +16,7 @@ export function commitProposal(app,state,label){
   app.interaction?.cancel();
   app.history.run(label,()=>{
     const snapshot=app.adapter.snapshot();
-    for(const key of ['items','kitchenParameters','plinths'])if(key in state)snapshot.scene[key]=state[key];
+    for(const key of ['items','kitchenParameters','plinths','estimateDecisions'])if(key in state)snapshot.scene[key]=state[key];
     if(!state.items.some(it=>it.item_id===snapshot.selectedId)){
       snapshot.selectedId=state.items[0]?.item_id??null;
       snapshot.scene.selected_item_id=snapshot.selectedId;
@@ -94,6 +94,11 @@ export async function budgetChoices(app,query={}){
       photo:system?'drawer-kit-photos/'+(system==='aq-88'?'aq':'slimbox')+'.webp':'execution-card-images/drawer-drawer-system-ball.webp',
       detail:(system?metalDrawerSystems[system].finish+' · Фото серии':'Шариковые направляющие')+' · '+targets.map(m=>m.name+' '+m.spec.width+' мм').join(', ')});
   }
+  const fronts=items.filter(item=>{
+    const meta=item.assistant_carcass;
+    if(!meta?.spec.kitchenModel||item.blank_thickness_mm!==18)return false;
+    return materialRole(item.item_id.slice(meta.group_id.length+1),item)==='front';
+  });
   const tops=items.filter(carriesWorktop);
   const thickness=it=>it.countertopThicknessMm??it.worktop_thickness??38;
   const families=[['front','sheet',18,DEFAULT_MATERIALS.body_variant_id]];
@@ -103,8 +108,11 @@ export async function budgetChoices(app,query={}){
     const label=front?'Фасады':'Столешница';
     try{
       const materials=await finishes(app.bridge,family,mm,preferred,query[kind]??'');
-      const suitable=materials.filter(m=>front||tops.some(it=>it.countertopMaterialId!==m.variant_id)&&tops.every(it=>
-        Number(m.width)>=(it.countertopDepthMm??it.assistant_carcass?.spec.kitchenWorktop?.depth??600)&&Number(m.length)>0));
+      const suitable=materials.filter(m=>{
+        if(front)return fronts.some(it=>it.body_variant_id!==m.variant_id);
+        return tops.some(it=>it.countertopMaterialId!==m.variant_id)&&tops.every(it=>
+          Number(m.width)>=(it.countertopDepthMm??it.assistant_carcass?.spec.kitchenWorktop?.depth??600)&&Number(m.length)>0);
+      });
       for(const material of suitable.slice(0,3))choices.push({kind,material,title:label+' · '+name(material),
         detail:front?'Все кухонные фасады 18 мм, включая индивидуальные декоры.':'Все участки · '+[material.length,material.width,mm].join(' × ')+' мм'});
       if(!suitable.length)notes.push(label+' · нет совместимых вариантов по запросу.');
@@ -120,5 +128,5 @@ export function proposalPayload(source,state,bridge){
     const m=bridge.material(id);
     if(m)materialIdentities[id]={materialId:m.material_id??null,article:m.article??null,manufacturer:m.manufacturer||m.visual_identity?.manufacturer||null};
   }
-  return {...source,items:state.items,kitchenParameters:state.kitchenParameters,materialIdentities};
+  return {...source,items:state.items,kitchenParameters:state.kitchenParameters,plinths:state.plinths,materialIdentities};
 }

@@ -48,7 +48,9 @@ dialog.planner-assist[open] { display: flex; flex-direction: column; }
 .planner-assist button:disabled { opacity: .48; cursor: default; }
 .planner-assist button:enabled:hover, .assist-actions button:hover, .assist-tech:hover { border-color: #285d46; box-shadow: inset 0 0 0 1px #285d46; }
 .assist-fields { align-items: end; margin: 14px 0; }
-.assist-fields label { display: grid; flex: 1 1 150px; gap: 5px; font-size: 13px; }
+.planner-assist .assist-body form { width: 100%; max-width: none; }
+.planner-assist .assist-fields button { min-height: 38px; margin: 0; }
+.planner-assist .assist-fields label { margin: 0; min-width: 0; display: grid; flex: 1 1 150px; gap: 5px; font-size: 13px; }
 .assist-fields input, .assist-fields select { width: 100%; min-width: 0; color: inherit; background: white; border: 1px solid #b5c7bc; height: 38px; padding: 7px; border-radius: 7px; font-size: 15px; }
 .assist-summary { padding: 12px; background: #edf3eb; border-radius: 9px; }
 .assist-body details { margin: 6px 0; border-top: 1px solid #d9e3da; }
