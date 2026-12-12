@@ -919,6 +919,14 @@ if __name__=='__main__':
                 asset=page.request.get(ORIGIN+'/account/planner/'+name)
                 assert asset.ok and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
         scenario(page,projects,pid)
+    if a.live:
+        # The public custom domain must serve the same dryer assets as the tested build.
+        import urllib.request
+        for path in ('ai-kitchen.mjs','ai-kitchen-ui.mjs','wall-dryer.mjs','wall-dryer-mesh.mjs',
+                     'module-card-images/studio-wall-dryer.webp','wall-dryers.json','bazis-drawers-import.js'):
+            with urllib.request.urlopen('https://www.martinforest.by/account/planner/'+path,timeout=40) as response:
+                assert response.read()==(ROOT/'backend/v2/cabinet_assets/planner'/path).read_bytes(),path
+        print('Verified deployed dryer card, native importer and production meshes on www.martinforest.by',flush=True)
     exercise(a.live,wall_dryer)
     exercise(a.live,camera_views)
     exercise(a.live,check)
