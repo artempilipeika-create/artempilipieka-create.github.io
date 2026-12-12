@@ -131,8 +131,7 @@ export class AIKitchenUI{
    b.dataset.category=tier;b.dataset.tags='ai '+tier;b.dataset.catalogueScope='kitchen';b.dataset.aiKitchen=m.id;
    b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
    const visual=el('span');visual.className='studio-card-visual';
-   const art=globalThis.MF_CHOICE_CARDS,img=m.id==='wall-dryer'?el('img'):art.studioCard(m.id,undefined,art.image(m.photo));
-   if(m.id==='wall-dryer'){img.src='/account/planner/hardware-photos/38402.webp';img.alt='Сушка AKS INOX 600';img.loading='lazy';}
+   const art=globalThis.MF_CHOICE_CARDS,img=art.studioCard(m.id,undefined,art.image(m.photo));
    img.className='studio-preview studio-preview-tripo';visual.append(img);
    const copy=el('span');copy.className='mf3d-module-copy';copy.append(el('strong',m.name),el('span',m.description));
    const summary=el('small');summary.dataset.kitchenPreset=m.id;summary.hidden=true;copy.append(summary,cardFacts(m));
