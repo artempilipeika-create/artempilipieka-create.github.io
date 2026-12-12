@@ -1852,6 +1852,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(payload.items.some(row=>row.wardrobe_z1_front&&row.assembly_module))payload.minimum_importer='9.9.65';
   if(hingeItems.some(row=>row.kitchen_loft_hardware))payload.minimum_importer='9.9.67';
   if(blankItems.some(row=>row.metal_drawer_materials))payload.minimum_importer='9.9.69';
+  if(fittingItems.some(row=>row.dryer_holes))payload.minimum_importer='9.9.70';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
@@ -1869,6 +1870,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(hingeItems.some(it=>it.kitchen_loft_hardware))guidance.push('Для антресолей нужны отдельные фрагменты петель PRIME 112602 и газлифтов AKS из библиотеки БАЗИС.');
   if(doorHardware.length)guidance.push('Ручки и профили: '+doorHardware.length+' шт.');
   if(liraProfiles.length)guidance.push('Профили LIRA · '+liraProfiles.length+' отр. Фрагменты входят в комплект AKS.');
+  if(fittingItems.some(row=>row.dryer_holes))guidance.push('Для сушек выберите папку с исходными FR3D верхнего монтажа.');
   if(fittingItems.length)guidance.push('Механизмов наполнения AKS: '+fittingItems.length+'.');
   if(rodItems.length)guidance.push('Штанг с держателями: '+rodItems.length+'.');
   if(wardrobeDrawerItems.length)guidance.push('Шуфляды AKS экспортированы с родным крепежом.');

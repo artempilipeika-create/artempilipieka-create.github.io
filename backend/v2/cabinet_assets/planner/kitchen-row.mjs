@@ -1,3 +1,4 @@
+import {setDryerWidth} from './wall-dryer.mjs';
 import {isTall} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 export {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
@@ -506,7 +507,7 @@ export class KitchenRowUI{
     if(draft.module_type==='wall_cabinet'&&a.state.kitchenParameters?.lowerHeight==null)delete position.elevation_mm;
     const it={...draft,...position},error=a.validate(it);if(error)throw Error(error);a.insert(it);id=it.item_id;
    }else{
-    const fields=standardFields(a,this.model);fields.width=width;if(this.model==='base-basket'&&width===800)fields.basketArticle='114063';if(width>600&&!this.model.endsWith('-corner'))fields.swing='pair';
+    const fields=standardFields(a,this.model);fields.width=width;if(this.model==='wall-dryer')setDryerWidth(fields,width);if(this.model==='base-basket'&&width===800)fields.basketArticle='114063';if(width>600&&!this.model.endsWith('-corner'))fields.swing='pair';
     const spec=kitchenSpec(fields),box=surroundLayout(spec),position=nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation,center);
     const test={item_id:'row-preview',module_type:'blank',base:'wall',...position,width:box.width,depth:box.depth,height:box.height-box.minY,elevation_mm:spec.elevation+box.minY};
     const issue=placementError(test,kitchenPlacementItems(a.items),a.room);if(issue)throw Error(issue);

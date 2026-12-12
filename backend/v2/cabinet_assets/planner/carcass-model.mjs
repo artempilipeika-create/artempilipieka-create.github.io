@@ -156,8 +156,8 @@ export function buildCarcass(input={},options={}){
   const left=addSide('left'),right=addSide('right');
   const binding=(a,b,gap=0,z=0)=>({left_id:a.item_id,right_id:b.item_id,gap_left_mm:gap,gap_right_mm:gap,depth_offset_mm:z});
   const capBinding=binding(left,right,0,trim/2-left.z);
-  if(noBottom)add('rear-brace','Заднее ребро жёсткости','back',insideWidth,100,t,insideX,braceY,(-D+t)/2+rearClearance(s),'1100');
-  else {
+  if(noBottom&&!s.kitchenDryer)add('rear-brace','Заднее ребро жёсткости','back',insideWidth,100,t,insideX,braceY,(-D+t)/2+rearClearance(s),'1100');
+  else if(!noBottom){
     const recess=ovenBottomRecess(s),z=(trim-recess)/2;
     add('bottom','Дно','horizontal',s.bottom==='overlay'?W:insideWidth,D-trim-recess,bottomThickness,s.bottom==='overlay'?0:insideX,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
       s.bottom==='inset'?binding(left,right,0,z-left.z):null);

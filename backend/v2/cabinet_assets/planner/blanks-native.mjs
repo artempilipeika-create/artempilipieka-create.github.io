@@ -12,6 +12,7 @@ import {lightingSystems} from './wardrobe-lighting.mjs';
 import {nativeGrip} from './wardrobe-edge-pulls.mjs';
 import {assignCabinetBlocks} from './wardrobe-blocks.mjs';
 import {nativeDoorHardware,boardProfileCuts,horizontalProfileCuts,cornerFaceStep} from './wardrobe-door-hardware.mjs';
+import {nativeDryers} from './wall-dryer.mjs';
 import {nativeBaskets} from './kitchen-baskets.mjs';
 import {nativeTallCargo} from './tall-cargo.mjs';
 import {nativeFittings,fittingCatalogue} from './wardrobe-fittings.mjs';
@@ -102,4 +103,4 @@ function nativeItems(items,lookup,liraRows=[]){
  }
  return rows;
 }
-globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>isLoftFront(it)?planLoftHardware(it,items).parts:[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,topTrimNativeItems,blankNativeItem};
+globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeDryers(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>isLoftFront(it)?planLoftHardware(it,items).parts:[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,topTrimNativeItems,blankNativeItem};

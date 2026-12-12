@@ -182,3 +182,8 @@ dialog.kitchen-parameters{
 .kitchen-by-size label{display:grid;gap:4px;max-width:230px;padding:4px 0}
 .kitchen-by-size input{width:100%;padding:8px;color:#19392d;background:#fff;border:1px solid #acbbb3;border-radius:6px}
 .kitchen-parameters .kitchen-row-notes{margin-top:0}
+
+.ai-dryer-details{display:flex;align-items:center;gap:12px;background:#f1f6f3;color:#355449;border-radius:12px;padding:12px;line-height:1.55;font-size:13px}
+.ai-dryer-details img{width:clamp(54px,8vw,88px);aspect-ratio:1;object-fit:contain;background:white;border-radius:8px}
+.ai-dryer-details strong{color:#193d32}
+.ai-dryer-details div div:last-child{font-size:12px;font-variant-numeric:tabular-nums}

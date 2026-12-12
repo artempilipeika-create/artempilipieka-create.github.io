@@ -16,7 +16,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate,TableStyle,Spacer,PageBreak,KeepTogether,Image as RLImage
 import json
 from .localized_pdf import Canvas, Paragraph, Table
-from .assistant_model import ASSETS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS
+from .assistant_model import ASSETS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS, WALL_DRYERS
 from .document_renderer import FONTS
 from .three_d_corner import corner_variant
 from .three_d_cargo import cargo_variant, cargo_hardware, cargo_contents, cargo_adjustment
@@ -260,6 +260,10 @@ def hardware_for(it, *, extra_plinth_foot=False):
         rows=[*rows,_facade_handle_row({'article':spec['workshop']['pull']},it)]
     if key=='tall-cargo-face' and (p:=TALL_CARGO_KITS.get((spec.get('workshop') or {}).get('cargo'))):
         rows=[*rows,_row(f"{p['name']} {p['width']} PRIME by AKS, графит",1,'set',p['article'])]
+    if key=='top' and (dryer:=spec.get('kitchenDryer')):
+        p=WALL_DRYERS[dryer['article']]
+        label=f"Сушка для посуды {p['series']} {p['width']} мм, {p['finish']}"+(', с профилем' if p['profile'] else '')
+        rows=[*rows,_row(label,1,'set',dryer['article'])]
     if basket:=spec.get('kitchenBasket'):
         sku=basket['article']
         if key=='bottom':

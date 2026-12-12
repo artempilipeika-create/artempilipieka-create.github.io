@@ -7,6 +7,7 @@ import {splitAt,splitDrawer,levelOf,sectionOf,isRightBank} from './wardrobe-layo
 import {drawerHingeSpan,gapAxisRange,plateSpan,railSeat,spacerReachesHinge} from './wardrobe-hinge-fit.mjs';
 import {hingeLoad,hingeAxes} from './wardrobe-fronts.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
+import {dryerLayout} from './wall-dryer.mjs';
 import {sinkDoorHingeOffset} from './kitchen-workshop.mjs';
 
 // Prefer a usable inter-front gap for each nominal axis inside a drawer bank.
@@ -61,6 +62,10 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  const zero=door.elevation_mm,wall=at(host).x+sign*host.width/2,back=at(door).z-door.depth/2;
  const pivot=sign*(at(door).x-wall)-door.width/2+1.5;
  const blocked=[...shelves.map(([lo,hi])=>[lo-32,hi+32]),...opposing.map(([a,b])=>[a-1,b+1])];
+ if(spec.kitchenDryer){
+  // The door's zero is the bottom edge of the leaf. The fitting is referenced to the side.
+  for(const [a,b] of dryerLayout(spec).bands)blocked.push([host.elevation_mm-zero+a-25,host.elevation_mm-zero+b+25]);
+ }
  const parts=new Map(items.map(item=>[item.item_id,item])),banks=[];
  let hasDrawers=false;
  function block(low,high,span){
@@ -111,7 +116,11 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  // adjacent axes. In tight openings the measured hardware minimum still applies.
  const spacing=hasDrawers?Math.max(64,Math.floor(Math.min(step,2*offset))):64;
  const axes=fitAxes(ideal,low,high,blocked,banks,spacing)??(spacing>64?fitAxes(ideal,low,high,blocked,banks):null);
- if(axes)return axes;
+ if(axes){
+  if(spec.kitchenDryer&&(axes[0]!==130||axes.at(-1)!==door.height-130))
+    throw Error('Для петель в 130 мм от краёв фасада измените высоту шкафа или выберите другую сушку.');
+  return axes;
+ }
  const index=Math.max(0,ideal.findIndex(y=>blocked.some(([a,b])=>y>=a&&y<=b)));
  const error=Error('Секция '+(section+1)+', '+(side==='left'?'левая':'правая')+' дверь: нет свободного положения для комплекта из '+count+' петель.');
  error.hingeConflict={side,section,y:zero+ideal[index],index};throw error;
