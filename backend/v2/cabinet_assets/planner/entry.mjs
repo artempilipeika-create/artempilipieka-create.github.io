@@ -1,6 +1,6 @@
 import {PlannerWorkspace} from './workspace.mjs?v=20261209-compact-tools';
 import {StateAdapter} from './state-adapter.mjs?v=20261211-corner-plinth';
-import {History} from './history.mjs?v=20261211-material-prices';
+import {History} from './history.mjs?v=20261212-assist';
 import {Interaction} from './interaction.mjs?v=20261211-corner-plinth';
 import {FallbackPlan} from './fallback.mjs?v=20261212-corner-foot-50';
 import {placementError,elevation,tier,kitchenSettings,dimensionPatch,rotateXZ,doorFamily,doorVariant,cornerVariantInfo,cornerVariant,tallVariantInfo,tallVariant,tallUpperShelves} from './furniture-core.mjs';
@@ -16,7 +16,7 @@ function waitReady(){return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{observer.disconnect();reject(new Error('Не удалось дождаться загрузки проекта. Проверьте вход в кабинет.'));},30000);
 });}
 
-import {WardrobeEstimateUI} from './wardrobe-estimate-ui.mjs?v=20261211-material-prices';
+import {WardrobeEstimateUI} from './wardrobe-estimate-ui.mjs?v=20261212-assist';
 import {RoomPricingUI} from './room-pricing-ui.mjs?v=20261211-material-prices';
 import {RoomSetup} from './room-setup.mjs?v=20261212-smart-wall';
 import {EquipmentControls} from './equipment-controls.mjs';
@@ -32,7 +32,7 @@ import {AccessoryUI} from './accessory-ui.mjs?v=20261211-native-plinth';
 import {MobilityUI} from './mobility-ui.mjs';
 import {applyChanges} from './mobility.mjs';
 import {roomError,ROOM_APPLIANCES} from './room-plan.mjs';
-import {ProjectSafety} from './project-safety.mjs?v=20261211-unified-upper';
+import {ProjectSafety} from './project-safety.mjs?v=20261212-assist';
 import {SceneDimensions} from './dimensions.mjs';
 import {BlanksUI} from './blanks-ui.mjs?v=20261212-corner-foot';
 import {CabinetControls} from './cabinet-controls.mjs?v=20261211-stage3-executions';
@@ -402,6 +402,10 @@ class PlannerApplication {
         this.bridge.refresh();
       });
     };
+    const checks=document.createElement('button');
+    checks.type='button';checks.className='assist-tech secondary';checks.hidden=true;
+    errorBox.before(checks);
+    this.listen(checks,'click',()=>{commit();dialog.close();this.safety.showChecks();});
     const show=handoff=>{
       if(!this.adapter.state)return;
       input.value=this.adapter.state.production_note||'';
@@ -412,6 +416,14 @@ class PlannerApplication {
         kitDraft?'Создать черновик с комплектацией':'Подтвердить и перейти в заказ';
       const hint=get('production-brief-hardware-hint');
       if(hint)hint.hidden=!handoff||!kitDraft||client;
+      checks.hidden=client||!handoff||!this.safety;
+      if(!checks.hidden){
+        checks.textContent='Проверка технолога';
+        try{
+          const counts=this.safety.report().counts;
+          checks.textContent+=' · исправить '+counts.error+' · проверить '+counts.warning+' · уточнить '+counts.info;
+        }catch(error){this.adapter.status(error.message);}
+      }
       errorBox.hidden=true;errorBox.textContent='';render();if(!dialog.open)dialog.showModal();
     };
     this.listen(get('production-brief-button'),'click',()=>show(false));

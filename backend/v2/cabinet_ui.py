@@ -105,6 +105,8 @@ def router(*,track_usage=False):
     planner_files.update({'wardrobe-fittings.mjs','wardrobe-fitting-ui.mjs','wardrobe-fitting-mesh.mjs','wardrobe-fittings.json','wardrobe-fitting-meshes.json'})
     planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs'})
     planner_files.update({'voice-kitchen-intent.mjs','voice-kitchen-project.mjs','voice-kitchen-ui.mjs','voice-kitchen.css'})
+    planner_files.update({'estimate-decisions.mjs','project-proposal.mjs','estimate-assist-ui.mjs',
+                          'technology-preview.mjs','planner-assist.css'})
     fitting_cards=json.loads((ASSETS/'wardrobe-fittings.json').read_text()).values()
     planner_files.update('wardrobe-fitting-photos/'+part['photo']+'.webp' for p in fitting_cards for part in (p,*p.get('components',[])) if 'photo' in part)
     planner_files.update({'wardrobe-ready-layouts.mjs', 'wardrobe-ready-ui.mjs', 'dresser-layout.mjs', 'dresser-ui.mjs', 'questionnaire-showroom.mjs',

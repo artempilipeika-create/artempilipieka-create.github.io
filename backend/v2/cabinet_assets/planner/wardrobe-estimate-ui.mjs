@@ -1,5 +1,7 @@
 import {currencyOptions,estimateMoney,purchaseAmount,purchasePrice,purchaseUnits} from './pricing-currency.mjs';
 
+import {assistActions} from './estimate-assist-ui.mjs';
+
 const byId=id=>document.getElementById(id);
 const date=value=>String(value??'').slice(0,10).split('-').reverse().join('.');
 function element(tag,text,cls){
@@ -158,7 +160,7 @@ export class WardrobeEstimateUI{
     const scene=this.app.bridge.payload();
     this.currency.value=scene.estimateCurrency??'';
     this.currency.options[0].textContent='По профилю · '+(this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN');
-    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room,scene.installationCents,scene.estimateCurrency,scene.materialPriceOverrides]);
+    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room,scene.installationCents,scene.estimateCurrency,scene.materialPriceOverrides,scene.estimateDecisions]);
     if(!force&&key===this.key)return;
     this.key=key;this.quote=null;
     const id=++this.revision;
@@ -236,6 +238,9 @@ export class WardrobeEstimateUI{
       const group=element('div');group.append(element('span',label),element('strong',value));amounts.append(group);
     }
     box.append(amounts);
+    if(!pending&&this.installation.validity.valid&&this.app.bridge.quickEstimateAccess?.()&&!this.app.workspace?.isClient()){
+      box.append(assistActions(this));
+    }
     if(quote.project_prices)box.append(element('p','С фурнитурой — '+priceText(quote.project_prices.with_hardware)+
       ' · Без фурнитуры — '+priceText(quote.project_prices.without_hardware),'muted'));
     if(quote.modules?.length){

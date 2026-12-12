@@ -1,0 +1,82 @@
+.assist-actions, .assist-head, .assist-foot, .assist-fields, .assist-pick, .assist-row, .assist-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.assist-actions, .assist-links, .assist-fields, .assist-foot { flex-wrap: wrap; }
+.assist-actions { margin: 12px 0; }
+.assist-actions button { flex: 1 1 180px; }
+dialog.planner-assist {
+  box-sizing: border-box;
+  width: min(740px, calc(100vw - 24px));
+  max-width: none;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #d5dad3;
+  border-radius: 16px;
+  background: #fffefa;
+  color: #223b33;
+  box-shadow: 0 24px 70px #112e2540;
+  font: 14px/1.45 'Segoe UI', sans-serif;
+}
+dialog.planner-assist[open] { display: flex; flex-direction: column; }
+.planner-assist::backdrop { background: #0c251f66; }
+.planner-assist * { box-sizing: border-box; }
+.assist-head, .assist-foot { justify-content: space-between; padding: 14px 20px; }
+.assist-head { border-bottom: 1px solid #dee5dd; }
+.assist-head h2 { margin: 0; font: 23px/1.2 Georgia, serif; }
+.assist-body { overflow: auto; overscroll-behavior: contain; padding: 4px 20px 16px; }
+.assist-body p { margin: 12px 0; }
+.assist-foot { border-top: 1px solid #dee5dd; background: #f5f7f2; }
+.assist-status { flex: 1 1 235px; color: #324c41; overflow-wrap: anywhere; }
+.planner-assist button, .assist-actions button, .assist-tech {
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  padding: 8px 13px;
+  border: 1px solid #b5c7bc;
+  border-radius: 8px;
+  background: #fff;
+  color: #214f40;
+  font: 600 13px/1.35 'Segoe UI', sans-serif;
+  cursor: pointer;
+  white-space: normal;
+}
+.planner-assist button.assist-primary, .assist-actions button.assist-primary { background: #245240; border-color: #245240; color: white; }
+.planner-assist button:disabled { opacity: .48; cursor: default; }
+.planner-assist button:enabled:hover, .assist-actions button:hover, .assist-tech:hover { border-color: #285d46; box-shadow: inset 0 0 0 1px #285d46; }
+.assist-fields { align-items: end; margin: 14px 0; }
+.assist-fields label { display: grid; flex: 1 1 150px; gap: 5px; font-size: 13px; }
+.assist-fields input, .assist-fields select { width: 100%; min-width: 0; color: inherit; background: white; border: 1px solid #b5c7bc; height: 38px; padding: 7px; border-radius: 7px; font-size: 15px; }
+.assist-summary { padding: 12px; background: #edf3eb; border-radius: 9px; }
+.assist-body details { margin: 6px 0; border-top: 1px solid #d9e3da; }
+.assist-body summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+.assist-body .assist-pick { cursor: pointer; margin: 0; }
+.assist-body input[type=checkbox] { flex: 0 0 18px; width: 18px; height: 18px; margin: 0; accent-color: #245240; }
+.assist-body .assist-row { margin: 0; padding: 13px 0; border-bottom: 1px solid #e6e9e3; overflow-wrap: anywhere; }
+.assist-row > div { flex: 1; min-width: 0; }
+.assist-row img { width: 56px; height: 48px; object-fit: contain; border-radius: 6px; }
+.assist-row small { display: block; color: #53665e; margin: 4px 0; font-size: 13px; }
+.assist-row > strong { flex: 0 1 auto; max-width: 30%; text-align: right; }
+.assist-saving { color: #147046; }
+.assist-links { gap: 4px; }
+.assist-links button { font-size: 12px; min-height: 30px; padding: 5px 8px; }
+.assist-tech { margin: 8px 0; }
+.assist-diagram { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.assist-diagram figure { margin: 0; padding: 10px; background: #f3f5ef; border-radius: 10px; }
+.assist-diagram canvas { display: block; width: 100%; height: auto; }
+.assist-diagram figcaption { font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .assist-head, .assist-foot { padding: 10px 12px; }
+  .assist-body { padding: 2px 12px 12px; }
+  .assist-head h2 { font-size: 19px; }
+  .assist-foot button { flex: 1 0 100%; }
+  .assist-foot { max-height: 38dvh; overflow-y: auto; }
+  .assist-row { gap: 7px; }
+  .assist-row img { width: 38px; height: 38px; }
+  .assist-diagram { grid-template-columns: 1fr; }
+}
+
+.planner-assist [hidden], .assist-tech[hidden] { display: none; }

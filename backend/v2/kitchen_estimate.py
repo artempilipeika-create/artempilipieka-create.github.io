@@ -122,6 +122,9 @@ class Breakdown:
         for group_id,group in result['groups'].items():
             for row in group['rows']:
                 owners = self.quantities.get((group_id,row['key']),{})
+                if row.get('review', {}).get('confirmed') and None in owners.values():
+                    # No measured quantities. Apportion a confirmed lump sum once across its owners.
+                    owners = dict.fromkeys(owners, 1)
                 known = sum(q or 0 for q in owners.values())
                 cumulative = prev_base = prev_total = Decimal(0)
                 for owner, qty in owners.items():

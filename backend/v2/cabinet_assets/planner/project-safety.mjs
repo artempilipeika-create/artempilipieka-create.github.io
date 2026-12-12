@@ -1,5 +1,6 @@
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
-import {checkProject} from './project-checks.mjs?v=20261211-unified-upper';
+import {checkProject} from './project-checks.mjs?v=20261212-assist';
+import {showTechnology} from './technology-preview.mjs?v=20261212-assist';
 import {fitSavedCornerStrips} from './ai-kitchen-project.mjs';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
 const button=(text,fn)=>{const e=el('button',text,'secondary');e.type='button';e.onclick=fn;return e;};
@@ -135,6 +136,7 @@ export class ProjectSafety {
         this.checksDialog.close();this.app.adapter.select(issue.itemId);this.app.scene.fit('selected');
       }));
       else if(issue.code.startsWith('survey'))row.append(button('Открыть замер',()=>{this.checksDialog.close();this.app.roomSetup.open();}));
+      if(issue.fix&&!this.app.workspace?.isClient())info.append(button('Предпросмотр исправления',()=>showTechnology(this,issue)));
       this.checkList.append(row);
     }
     this.show(this.checksDialog);
@@ -232,7 +234,7 @@ export class ProjectSafety {
       finally{this.paused--;}
     }catch(error){this.bridge.status(message(error));}
   }
-  report(){return checkProject(this.bridge.state(),{template:this.bridge.template,material:this.bridge.material,estimate:this.app.estimate?.quote});}
+  report(scene=this.bridge.state()){return checkProject(scene,{template:this.bridge.template,material:this.bridge.material,estimate:this.app.estimate?.quote});}
   orderError(){
     if(!this.bridge.state().items.length)return 'Добавьте мебель в проект.';
     const issue=this.report().issues.find(issue=>issue.severity==='error');

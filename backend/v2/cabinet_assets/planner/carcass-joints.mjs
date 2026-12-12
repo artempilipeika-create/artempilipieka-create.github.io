@@ -332,8 +332,13 @@ function checkOpposingJoints(out,items){
   }
   function check(a,b,radius){
     if(a.rotation!==b.rotation && Math.hypot(a.position.y-b.position.y,
-       localPoint(a.position,a.rotation).z-localPoint(b.position,a.rotation).z)<4+radius)
-      throw Error('Встречная присадка в общей перегородке. Измените высоту полки или крепление соседней секции.');
+       localPoint(a.position,a.rotation).z-localPoint(b.position,a.rotation).z)<4+radius){
+      const shift=Math.ceil(4+radius-Math.abs(a.position.y-b.position.y));
+      const error=Error('Встречная присадка в общей перегородке. Разнесите оси по высоте ещё на '+shift+' мм или смените крепление соседней секции.');
+      error.drillConflict={id:a.host_blank_id,panels:[a.joined_panel_id,b.joined_panel_id],
+        y:a.position.y,otherY:b.position.y,distance:4+radius};
+      throw error;
+    }
   }
   for(const list of seats.values())for(let i=0;i<list.length;i++)for(const other of list.slice(i+1))check(list[i],other,4);
   for(const shelf of items){
@@ -341,7 +346,7 @@ function checkOpposingJoints(out,items){
     for(const mount of shelfSupportPlan(shelf,items).parts){
       const list=seats.get(mount.host);if(!list)continue;
       const q=worldPoint(mount,shelf.rotation);
-      const pt={rotation:((shelf.rotation||0)+(mount.side==='left'?0:180))%360,
+      const pt={joined_panel_id:shelf.item_id,rotation:((shelf.rotation||0)+(mount.side==='left'?0:180))%360,
         position:{x:shelf.x+q.x,z:shelf.z+q.z,y:shelf.elevation_mm+mount.y}};
       for(const a of list)check(a,pt,10);
     }

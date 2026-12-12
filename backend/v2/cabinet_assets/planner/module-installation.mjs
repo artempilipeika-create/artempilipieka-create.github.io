@@ -93,7 +93,7 @@ function envelope(parts,room){
 
 export function installationIssues(scene,plans=[]){
   const issues=[],room=scene.room;
-  const add=(code,severity,message,item)=>issues.push({code,severity,message,item});
+  const add=(code,severity,message,item,fix)=>issues.push({code,severity,message,item,...(fix?{fix}:{})});
   for(const parts of moduleRecords(scene.items||[]).values()){
     const item=primary(parts),{kinds,lift,mezzanine}=installationKinds(item),settings=item.installation_checks;
     const group=item.assistant_carcass,spec=group?.spec;
@@ -109,7 +109,7 @@ export function installationIssues(scene,plans=[]){
         doorHinges(part,parts);
       }catch(error){
         if(!error.hingeConflict)continue;
-        add('drawer-hinge','error',error.message,item);
+        add('drawer-hinge','error',error.message,item,{...error.hingeConflict,doorId:part.item_id});
       }
     }
     for(const kind of kinds){
@@ -130,7 +130,8 @@ export function installationIssues(scene,plans=[]){
           if(!finite(rule.plinth_setback)||!finite(rule.plinth_max_height))
             add('dishwasher-plinth-data','info','ПММ · укажите отступ и предельную высоту цоколя из монтажной схемы.',item);
           else if(plinth.setback+.5<rule.plinth_setback||plinth.height>rule.plinth_max_height+.5)
-            add('dishwasher-plinth','error',`Фасад ПММ и цоколь · по схеме высота до ${rule.plinth_max_height} мм, отступ от ${rule.plinth_setback} мм. В проекте высота ${format(plinth.height)} мм, отступ ${format(plinth.setback)} мм.`,item);
+            add('dishwasher-plinth','error',`Фасад ПММ и цоколь · по схеме высота до ${rule.plinth_max_height} мм, отступ от ${rule.plinth_setback} мм. В проекте высота ${format(plinth.height)} мм, отступ ${format(plinth.setback)} мм.`,item,
+              {...plinth,minSetback:rule.plinth_setback,maxHeight:rule.plinth_max_height});
         }
       }
       if(!completeNiche(actual))add('appliance-layout','info',`${name} · укажите размеры фактического проёма для сверки со схемой.`,item);

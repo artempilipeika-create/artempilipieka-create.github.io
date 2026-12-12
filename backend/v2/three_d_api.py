@@ -983,6 +983,18 @@ class KitchenRowMargins(StrictModel):
 MAX_SCENE_ITEMS = 400
 
 
+class EstimateDecision(StrictModel):
+    currency: Currency
+    amountCents: int = Field(ge=0, le=999999999, strict=True)
+    included: bool = Field(default=False, strict=True)
+
+    @model_validator(mode='after')
+    def explicit_zero(self):
+        if self.included != (self.amountCents == 0):
+            raise ValueError('Укажите сумму или подтвердите, что она уже учтена.')
+        return self
+
+
 class Scene(StrictModel):
     kitchenParameters: KitchenParameters | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
@@ -1004,6 +1016,8 @@ class Scene(StrictModel):
     displaySettings: DisplaySettings=Field(default_factory=DisplaySettings)
     materialIdentities: dict[UUID,MaterialIdentity]=Field(default_factory=dict,max_length=500)
     estimateCurrency: Currency | None = Field(default=None, exclude_if=lambda value: value is None)
+    estimateDecisions: dict[str, EstimateDecision] = Field(default_factory=dict, max_length=1000,
+                                                            exclude_if=lambda value: not value)
     materialPriceOverrides: dict[str, MaterialPriceValue] = Field(default_factory=dict, max_length=500,
                                                                  exclude_if=lambda value: not value)
     items: list[FurnitureItem]=Field(default_factory=list,max_length=MAX_SCENE_ITEMS)
@@ -1018,6 +1032,13 @@ class Scene(StrictModel):
     presentationViews: list[PresentationView]=Field(default_factory=list,max_length=6)
     albumSettings: AlbumSettings=Field(default_factory=AlbumSettings)
     upperMountingRule: Literal['worktop600']|None=None
+
+    @field_validator('estimateDecisions')
+    @classmethod
+    def estimate_decision_keys(cls, values):
+        if any(len(key) != 64 or any(c not in '0123456789abcdef' for c in key) for key in values):
+            raise ValueError('Неверный идентификатор позиции сметы.')
+        return values
 
     @field_validator('materialPriceOverrides')
     @classmethod

@@ -103,7 +103,7 @@ def load_prices(conn, user_id) -> dict:
 
 
 def without_private_prices(scene):
-    return {key: value for key, value in scene.items() if key != 'materialPriceOverrides'}
+    return {key: value for key, value in scene.items() if key not in ('materialPriceOverrides', 'estimateDecisions')}
 
 
 def _catalogue_materials(conn):

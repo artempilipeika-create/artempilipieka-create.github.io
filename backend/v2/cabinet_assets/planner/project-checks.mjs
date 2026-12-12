@@ -5,7 +5,8 @@ import {modulePriceBreakdown,kitchenPriceBreakdown} from './pricing.mjs';
 import {roomError,featureBox,FEATURES} from './room-plan.mjs';
 import {blankNativeItem} from './blanks-native.mjs';
 import {blankMaterialError} from './blanks-model.mjs';
-import {installationIssues} from './module-installation.mjs';
+import {installationIssues} from './module-installation.mjs?v=20261212-assist';
+import {nativeCarcassJoints} from './carcass-joints.mjs?v=20261212-assist';
 import {executionDraftReasons} from './special-executions.mjs';
 
 const rectangle=b=>[{x:b.minX,z:b.minZ},{x:b.maxX,z:b.minZ},{x:b.maxX,z:b.maxZ},{x:b.minX,z:b.maxZ}];
@@ -66,7 +67,21 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
     ...handles.filter(h=>h.id!==it.item_id&&(!own||h.group!==own)),...solidFeatures(room)];
   const collisions=new Map(),unknown=[];let checked=0;
   const inspect=(polygon,y,kind)=>{
-    if(polygon.some(p=>Math.abs(p.x)>room.width/2+.5||Math.abs(p.z)>room.depth/2+.5))collisions.set(kind+':wall',{kind,target:'стена помещения',targetId:null});
+    for(const point of polygon){
+      for(const axis of ['x','z']){
+        const half=(axis==='x'?room.width:room.depth)/2,over=Math.abs(point[axis])-half;
+        if(!(over>.5))continue;
+        const sign=Math.sign(point[axis]),key=kind+':wall:'+axis+sign;
+        const extra=Math.ceil(over);
+        if(collisions.get(key)?.fix.extra>=extra)continue;
+        const lateral=(axis==='x')===((it.rotation||0)%180===0);
+        const edge=(sign>0?'max':'min')+axis.toUpperCase();
+        const members=own?items.filter(i=>i.assistant_carcass?.group_id===own):[it];
+        const gap=half-Math.max(...members.map(i=>sign*bounds(i,room)[edge]));
+        const wall=axis==='x'?(sign>0?'B':'D'):(sign>0?'C':'A');
+        collisions.set(key,{kind,target:'стена помещения',targetId:null,fix:{extra,gap,lateral,wall}});
+      }
+    }
     const box={...extent(polygon),...y};
     for(const b of obstacles)if(vertical(y,b)&&overlaps(box,b)&&polygonsOverlap(polygon,rectangle(b)))collisions.set(kind+':'+b.id+':'+b.name,
       {kind,target:b.name,targetId:b.id,...(b.filler?{targetKind:'filler'}:{})});
@@ -133,8 +148,8 @@ export function kitchenOpeningReport(items,room,template){
 }
 export function checkProject(scene,{template,material=()=>null,priceList=null,estimate=null}){
   const issues=[],items=scene.items||[],room=scene.room;
-  const add=(code,severity,message,it=null,detail='')=>issues.push({id:code+':'+(it?.item_id||'project')+':'+issues.length,
-    code,severity,message,detail,itemId:it?.item_id||null,name:it?.assistant_carcass?.name||it?.name||'Проект'});
+  const add=(code,severity,message,it=null,detail='',fix)=>issues.push({id:code+':'+(it?.item_id||'project')+':'+issues.length,
+    code,severity,message,detail,...(fix?{fix}:{}),itemId:it?.item_id||null,name:it?.assistant_carcass?.name||it?.name||'Проект'});
   if(!items.length)add('empty','warning','В проекте ещё нет модулей.');
   const re=roomError(room);if(re)add('room','error',re);
   if(room.setup_complete!==true)add('survey','warning','Подтвердите размеры помещения в замере.');
@@ -142,7 +157,26 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
   if(room.measurements?.walls.length&&!room.measurements.confirmation)
     add('survey-confirmation','warning','Подробный замер стен и проёмов ещё ждёт подтверждения замерщика.');
   const plinthPlans=globalThis.MF_ACCESSORIES?.plans(scene,material)||[];
-  for(const issue of installationIssues(scene,plinthPlans))add(issue.code,issue.severity,issue.message,issue.item);
+  for(const issue of installationIssues(scene,plinthPlans))add(issue.code,issue.severity,issue.message,issue.item,'',issue.fix);
+  const dividers=new Map();
+  for(const item of items){
+    const group=item.assistant_carcass;
+    if(!(group?.spec?.sections>1))continue;
+    if(!dividers.has(group.group_id))dividers.set(group.group_id,[]);
+    dividers.get(group.group_id).push(item);
+  }
+  for(const parts of dividers.values()){
+    try{nativeCarcassJoints(parts);}catch(error){
+      const conflict=error.drillConflict;
+      if(conflict)add('opposing-drill','error',error.message,parts.find(i=>i.item_id===conflict.id),'',conflict);
+      else add('drill-check','warning','Проверьте присадку вручную.',parts[0],error.message);
+    }
+  }
+  for(const stock of estimate?.stockConflicts??[]){
+    const item=items.find(i=>i.item_id===stock.itemId);
+    if(item)add('stock-size','error',stock.name+' · деталь выходит за габариты листа.',item,
+      'Размер заготовки '+stock.length+' × '+stock.width+' мм. После обрезки доступно '+stock.usableLength+' × '+stock.usableWidth+' мм.',stock);
+  }
   const handles=installedPulls(items,room,template);
   let mechanisms=0;
   for(const it of items){
@@ -193,7 +227,8 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
       const path=hit.kind==='drawer'?'Зона выдвижения шуфляды':'Траектория фасада';
       add(hit.targetKind==='filler'?'opening-filler':'opening',hit.targetKind==='filler'?'error':'warning',
         hit.targetKind==='filler'?path+' пересекает бленду «'+hit.target+'».':path+' пересекает объект «'+hit.target+'».',it,
-        hit.kind==='drawer'?'Запас пространства рассчитан по длине направляющей. Уточните фактический ход.':'Проверено движение от закрытого положения до заданного угла.');
+        hit.kind==='drawer'?'Запас пространства рассчитан по длине направляющей. Уточните фактический ход.':'Проверено движение от закрытого положения до заданного угла.',
+        {kind:hit.kind,target:hit.target,...hit.fix});
     }
     for(const text of opening.unknown)add('opening-unknown','info',text,it);
   }

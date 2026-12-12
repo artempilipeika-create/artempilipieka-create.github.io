@@ -95,6 +95,9 @@ class Lines:
         self.market = market
         self.groups = {group: {} for group in GROUPS}
         self.glue_widths = {}
+        self.source = None
+        self.sources = defaultdict(list)
+        self.stock_conflicts = []
 
     def add(self, group, key, name, qty, unit, rate=None, *, record=None, reason=None, article=None, photo=None,
             price_key=None, sheet_area=None):
@@ -102,6 +105,7 @@ class Lines:
             return
         if self.breakdown:
             self.breakdown.track(group,key,qty)
+        self.sources[group, key].append((self.source, qty))
         rows = self.groups[group]
         if key in rows:
             row = rows[key]
@@ -116,14 +120,48 @@ class Lines:
             rows[key]['priceable'] = {'key': price_key, 'sheet_area': sheet_area}
 
     def owner(self, item):
+        self.source = None
+        if item is not None:
+            owner, drawer = kitchen.source_owner(item)
+            ident = item['item_id']
+            target = owner[1] if 'estimate_owner' in item else ident
+            self.source = (target, ident, item.get('name'), item.get('body_variant_id'),
+                           item.get('front_variant_id'), item.get('blank_edges'),
+                           *(item.get('blank_' + dim + '_mm') for dim in ('length', 'width', 'thickness')),
+                           *(item.get(dim) for dim in ('width', 'height', 'depth')), drawer)
         if self.breakdown:
-            self.breakdown.current = kitchen.source_owner(item)
+            self.breakdown.current = kitchen.source_owner(item) if item else (kitchen.SHARED, None)
+
+    def review(self, group, row, currency, decisions):
+        prefix = row['key'].partition(':')[0]
+        kind = {'edge-plan': 'edge', 'drilling-unverified': 'drill', 'cut-missing': 'cut'}.get(prefix)
+        if not kind:
+            kind = 'price' if row['qty'] is not None and row['rate'] is None else 'other'
+        sources = self.sources[group, row['key']]
+        identity = [currency, group, row['key'], row['name'], row['reason'], row['unit'], row['qty'], sources]
+        encoded = json.dumps(identity, default=str, sort_keys=True, ensure_ascii=False)
+        digest = hashlib.sha256(encoded.encode()).hexdigest()
+        targets = list(dict.fromkeys(source[0] for source, _ in sources if source and source[0]))
+        editable = kind != 'other' and not (kind == 'cut' and any(
+            conflict['key'] == row['key'] for conflict in self.stock_conflicts))
+        decision = decisions.get(digest) if editable else None
+        confirmed = bool(decision and decision['currency'] == currency)
+        review = dict(id=digest, kind=kind, itemIds=targets, editable=editable,
+                      reason=row['reason'], confirmed=confirmed)
+        if not confirmed:
+            return dict(row, review=review)
+        # A manager approves the entire row, including all its occurrences, in the estimate currency.
+        qty = row['qty'] if row['qty'] is not None else Decimal(1)
+        rate = decimal(decision['amountCents']) / 100 / qty
+        return dict(row, review=review, qty=qty, rate=rate, reason=None,
+                    unit=row['unit'] if row['qty'] is not None else 'позиция',
+                    source='Уже учтено' if decision['included'] else 'Согласовано для этой сметы')
 
     def work(self, operations, key, qty, label=None, unit='м'):
         record = operations.get(key, {})
         self.add('work', key, record.get('name') or label or key, qty, record.get('unit', unit), record.get('price'), record=record)
 
-    def finish(self, markup, date, installation_cents=0, overrides=None):
+    def finish(self, markup, date, installation_cents=0, overrides=None, decisions=None):
         groups = {}
         currency = self.market.currency if self.market is not None else 'BYN'
         fx = self.market.apply(self.groups, overrides or {}, installation=installation_cents) if self.market is not None else None
@@ -135,6 +173,8 @@ class Lines:
             items = []
             base_before, customer_before = base_total, customer_total
             for row in self.groups[key].values():
+                if row['reason'] or row['qty'] is None or row['rate'] is None:
+                    row = self.review(key, row, currency, decisions or {})
                 qty, rate = row['qty'], row['rate']
                 base = amount = None
                 if qty is not None and rate is not None and not row['reason']:
@@ -158,6 +198,8 @@ class Lines:
             result['fx'] = fx
         if self.breakdown:
             result['modules'] = self.breakdown.finish(result)
+        if self.stock_conflicts:
+            result['stockConflicts'] = self.stock_conflicts
         if self.glue_widths:
             result['glue_widths'] = self.glue_widths
         if installation_cents:
@@ -318,8 +360,17 @@ def panel_costs(scene, book, lines):
             except sheet_estimator.PlacementError:
                 pass
         for part in parts:
-            lines.owner(owners[part['detail_id']])
-            lines.add('work','cut-missing:'+variant+':'+str(thickness),'Раскрой · '+(decor_label(sheets.get(variant,{})) or 'плита '+str(thickness)+' мм'),
+            item = owners[part['detail_id']]
+            lines.owner(item)
+            key = 'cut-missing:'+variant+':'+str(thickness)
+            if sizes:
+                usable_l = decimal(sizes[0]) - CUT['trim_left_mm'] - CUT['trim_right_mm']
+                usable_w = decimal(sizes[1]) - CUT['trim_top_mm'] - CUT['trim_bottom_mm']
+                length, width = decimal(part['length']), decimal(part['width'])
+                if length > usable_l or width > usable_w:
+                    lines.stock_conflicts.append(dict(key=key, itemId=lines.source[0], name=item['name'],
+                        length=float(length), width=float(width), usableLength=float(usable_l), usableWidth=float(usable_w)))
+            lines.add('work',key,'Раскрой · '+(decor_label(sheets.get(variant,{})) or 'плита '+str(thickness)+' мм'),
                       None,'м',reason='Уточнить формат листа или карту раскроя')
 
 
@@ -451,6 +502,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             rate = decimal(product['price'])/decimal(product['pack']) if product else None
             lines.add('hardware',((article+'·'+name) if article=='05.0360' else (article or name))+':'+unit,name,qty,UNITS.get(unit,unit),rate,record=product,
                       article=article or None,photo=product.get('photo'),reason='Уточнить количество' if qty is None else None)
+    lines.owner(None)
     for article,pieces in cuts.items():
         product = prices.get(article,{})
         length = product.get('stockMm')
@@ -486,18 +538,19 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
                 panels.extend(kitchen.board_panel(p,owner,book,it.get('body_variant_id')) for p in module['panels'])
         panels.extend(kitchen.board_panel(p,kitchen.SHARED,book) for p in geometry['extraPanels'])
         panel_costs({**scene,'items':panels},book,lines)
+        by_id = {it['item_id']: it for it in items}
         for op in geometry['operations']:
-            lines.breakdown.current=lines.breakdown.by_item.get(op.get('item'),(kitchen.SHARED,None))
+            lines.owner(by_id.get(op.get('item')))
             qty=decimal(op['mm'])/1000 if 'mm' in op else op['qty']
             lines.work(book['operations'],op['key'],qty,op['name'],op.get('unit','м'))
-        lines.breakdown.current=(kitchen.SHARED,None)
+        lines.owner(None)
         for issue in geometry['issues']:
             lines.add('work','shared:'+issue,issue,None,'',reason='Уточнить конструкцию')
     else:
         panel_costs(scene,book,lines)
     hardware_costs(scene,book,prices,drilling,lines,geometry)
     return lines.finish(markup, date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat(),
-                        scene.get('installationCents', 0), scene.get('materialPriceOverrides'))
+                        scene.get('installationCents', 0), scene.get('materialPriceOverrides'), scene.get('estimateDecisions'))
 
 
 def customer_currency(quote):
