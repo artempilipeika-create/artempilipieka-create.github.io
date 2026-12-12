@@ -11,10 +11,11 @@ import {cabinetEnvelope,cabinetPlacementItems,resizedKitchenLayout} from './cabi
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageFits} from './tall-cargo.mjs';
 import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout,straightLayoutMembers} from './corner-layout.mjs?v=20261211-wall-gap';
-import {kitchenWallGaps} from './kitchen-row-space.mjs?v=20261211-wall-gap';
+import {kitchenRowSpace,kitchenWallGaps} from './kitchen-row-space.mjs?v=20261211-wall-gap';
+import {rowWalls,wallLength} from './wardrobe-row.mjs';
 import {projectBackMount} from './panel-machining.mjs';
-import {resolveBlankBindings} from './blank-bindings.mjs';
-import {fitKitchenTrims,putKitchenTrim,isKitchenPenal,sameKitchenTrim} from './kitchen-trims.mjs';
+import {localPoint,worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
+import {fitKitchenTrims,putKitchenTrim,isKitchenPenal,sameKitchenTrim,kitchenTrimAnchorId} from './kitchen-trims.mjs';
 import {kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
 import {planKitchenRowAdjustment} from './kitchen-row-adjustment.mjs';
 import {alignedPenalFields} from './penal-fronts.mjs?v=20261211-constructive-fixes';
@@ -237,15 +238,72 @@ export function applyKitchenParameters(adapter,parameters,existing){
  adapter.state.items=result;adapter.state.kitchenParameters=p;adapter.notify();
 }
 
-export function refitKitchenAfterRoomChange(adapter,room){
+// Recognise existing projects by geometry. Only a continuous, wall-to-wall run
+// with actual fillers on both ends can safely absorb a change of measurement.
+export function kitchenRoomAdjustment(adapter,room,preferred='right'){
+ const {items,room:before}=adapter;
+ if(before.width===room.width&&before.depth===room.depth)return null;
+ const trims=items.filter(it=>it.kitchen_trim?.mount==='wall');
+ if(trims.length<2)return null;
+ const rotation=trims[0].rotation||0,wall=Object.keys(rowWalls).find(key=>rowWalls[key]===rotation);
+ if(!wall)return null;
+ const {span,cross,members}=kitchenRowSpace(items,before,wall,'base');
+ if(!members.length||members.some((m,i)=>i&&m.start!==members[i-1].end))return null;
+ const ids=new Set(members.map(m=>m.id));
+ for(const tier of ['wall','mezzanine'])
+  for(const m of kitchenRowSpace(items,before,wall,tier).members)ids.add(m.id);
+ if(items.some(it=>kitchenTrimAnchorId(it)&&!ids.has(kitchenTrimAnchorId(it))||
+   it.assistant_carcass?.spec.kitchenModel?.endsWith('-corner')||sourceProduction(it)?.corner))return null;
+ const current={left:members[0].start,right:span-members.at(-1).end};
+ for(const [side,edge] of [['left',members[0]],['right',members.at(-1)]]){
+  const fitted=trims.filter(it=>it.kitchen_trim.side===side);
+  if(!fitted.some(it=>it.kitchen_trim.cabinet_id===edge.id))return null;
+  const sign=side==='left'?-1:1;
+  if(fitted.some(it=>it.width!==current[side]||sign*localPoint(it,rotation).x+it.width/2!==span/2))return null;
+ }
+ const delta=wallLength(room,wall)-span,depth=(rotation%180?room.width:room.depth)-cross;
+ const other=preferred==='right'?'left':'right';
+ const next={...current};
+ next[preferred]=Math.min(1200,Math.max(40,current[preferred]+delta));
+ next[other]+=delta-(next[preferred]-current[preferred]);
+ if(next[other]<40||next[other]>1200)
+  return {error:'Для этой расстановки нужны два добора от 40 до 1200 мм. Проверьте замер или измените состав кухни.'};
+ // The room origin is its centre. Keep offsets relative to the measured walls.
+ const shift=worldPoint({x:next.left-current.left-delta/2,z:-depth/2},rotation);
+ return {wall,ids,current,next,shift};
+}
+
+function moveFittedKitchen(items,{ids,next,shift}){
+ const moved=items.map(it=>{
+  if(!ids.has(kitchenTrimAnchorId(it)))return it;
+  const trim=it.kitchen_trim;
+  if(trim)return trim.mount==='wall'&&trim.width_mm!=null?
+   {...it,kitchen_trim:{...trim,width_mm:next[trim.side]}}:it;
+  const origin=it.assistant_carcass?.position??it;
+  return placeGroupPart(it,origin,{...origin,x:origin.x+shift.x,z:origin.z+shift.z});
+ });
+ return resolveBlankBindings(moved);
+}
+
+export function refitKitchenAfterRoomChange(adapter,room,adjustment=kitchenRoomAdjustment(adapter,room)){
+ if(adjustment?.error)throw Error(adjustment.error);
+ const items=adjustment?moveFittedKitchen(adapter.items,adjustment):adapter.items;
  const settings=adapter.state.kitchenParameters;
- if(room.height===adapter.room.height||
-    !(settings?.upperLevelMode==='ceiling'||!settings?.upperLevelMode&&settings?.upperTop==='ceiling')||
-    !adapter.items.some(it=>it.module_type==='wall_cabinet'||it.assistant_carcass?.spec.kitchenModel?.startsWith('wall-')))
-  return fitKitchenTrims(adapter.items,room);
- const draft=detachedAdapter(adapter,adapter.items,adapter.selected?.item_id);
+ const resizeUpper=room.height!==adapter.room.height&&
+    (settings?.upperLevelMode==='ceiling'||!settings?.upperLevelMode&&settings?.upperTop==='ceiling')&&
+    items.some(it=>it.module_type==='wall_cabinet'||it.assistant_carcass?.spec.kitchenModel?.startsWith('wall-'));
+ if(!adjustment&&!resizeUpper)return fitKitchenTrims(items,room);
+ const draft=detachedAdapter(adapter,items,adapter.selected?.item_id);
  draft.state.room=room;
- applyKitchenParameters(draft,settings,true);
+ if(resizeUpper)applyKitchenParameters(draft,settings,true);
+ else{
+  draft.state.items=fitKitchenTrims(items,room);
+  for(const it of draft.items){
+   const error=draft.validate(it,draft.items,{checkMaterial:false});
+   if(error)throw Error(it.name+' · '+error);
+  }
+  const issue=fixturePlans(draft.items,room).find(f=>f.error);if(issue)throw Error(issue.error);
+ }
  return draft.items;
 }
 

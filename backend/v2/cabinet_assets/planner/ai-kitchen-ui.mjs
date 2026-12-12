@@ -43,7 +43,7 @@ import {kitchenBaskets} from './kitchen-baskets.mjs';
 import {cornerDesign,cornerBlindForWidth,cornerWidthRange,resizeDetachedCorner,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {productSelect} from './kitchen-pickers.mjs';
-import {KitchenRowUI} from './kitchen-row.mjs?v=20261211-corner-plinth';
+import {KitchenRowUI} from './kitchen-row.mjs?v=20261212-smart-wall';
 import {edgingControls} from './edging.mjs';
 
 function cabinetSizeLimits(id){

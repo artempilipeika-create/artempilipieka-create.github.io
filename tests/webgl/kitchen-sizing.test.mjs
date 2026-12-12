@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {nativeDocument} from '../../backend/v2/constructor_native.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {applyKitchenLayout,quickKitchenLayouts} from '../../backend/v2/cabinet_assets/planner/kitchen-layouts.mjs';
+import {kitchenRoomAdjustment} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {applyKitchenParameters,cornerReturnFields,fitCornerOpening,blindFromReturn,fitKitchenRowAdjustment,refitKitchenAfterRoomChange,standardFields,saveKitchen,previewKitchenWallGaps} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {KITCHEN_PLANNING_DEFAULTS,kitchenUpperDimensions,projectKitchenFields,projectStockKitchen} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
@@ -30,6 +32,77 @@ function add(a,id,values={}){
  const row=kitchenRowSpace(a.items,a.room,'A',id.startsWith('wall-')?'wall':'base');
  return saveKitchen(a,{fields:f,rowPosition:nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation),fixture:null});
 }
+
+test('quick layouts retain equipment across size thresholds and always account for every millimetre',()=>{
+ for(let length=1600;length<=6000;length++){
+  const plans=quickKitchenLayouts(length);
+  assert.ok(plans.length);
+  assert.equal(new Set(plans.map(p=>p.key)).size,plans.length);
+  for(const plan of plans){
+   assert.equal(plan.lower.reduce((n,m)=>n+m.width,plan.left+plan.right),length);
+   assert.ok(plan.right>=40&&plan.right<=1200);
+  }
+  if(length>=2500)assert.equal(plans[0].key,'working-450');
+ }
+ for(const [width,key] of [[2799,'working-450'],[2849,'compact'],[2999,'tower-800'],[2999,'working-450'],[3000,'working-600']]){
+  const plan=quickKitchenLayouts(width).find(p=>p.key===key);
+  const [next]=quickKitchenLayouts(width+1,plan);
+  assert.deepEqual(next,{...plan,right:plan.right+1,length:width+1});
+  assert.deepEqual(quickKitchenLayouts(width,next)[0],plan);
+ }
+ const wide=quickKitchenLayouts(3000).find(p=>p.key==='working-600');
+ assert.deepEqual(quickKitchenLayouts(2985,wide)[0],{...wide,length:2985,left:45,right:40});
+ assert.equal(quickKitchenLayouts(2979,wide).some(p=>p.key===wide.key),false);
+});
+
+function measuredKitchen(length,key,wall='A'){
+ const a=project(length,2700,KITCHEN_PLANNING_DEFAULTS);
+ a.room.depth=length;
+ const plan=quickKitchenLayouts(length).find(p=>p.key===key);
+ applyKitchenLayout(a,kitchenRowSpace(a.items,a.room,wall,'base'),plan);
+ return a;
+}
+
+test('re-measurement keeps group IDs, fixtures, widths, saved edits and both rows fixed to the starting corner',()=>{
+ for(const [width,key,wall] of [[2799,'working-450','A'],[2849,'compact','B'],[2999,'tower-800','C'],[2999,'tower-800','D']]){
+  const a=measuredKitchen(width,key,wall),room={...a.room,width:width+1,depth:width+1};
+  a.items[0].name='Ручная подпись';
+  const before=structuredClone(a.items),fitted=refitKitchenAfterRoomChange(a,room);
+  assert.deepEqual(a.items,before);
+  assert.equal(fitted.length,before.length);
+  for(const it of fitted){
+   const old=before.find(p=>p.item_id===it.item_id);
+   assert.ok(old);
+   if(it.kitchen_trim){
+    const w=it.kitchen_trim.side==='right'?100:50;
+    assert.equal(it.width,w);assert.equal(it.kitchen_trim.width_mm,w);
+   }else{
+    assert.deepEqual(it.assistant_carcass.spec,old.assistant_carcass.spec);
+    assert.equal(it.name,old.name);
+    assert.equal(it.body_variant_id,old.body_variant_id);
+   }
+  }
+  for(const tier of ['base','wall'])assert.deepEqual(kitchenRowSpace(fitted,room,wall,tier).members,kitchenRowSpace(before,a.room,wall,tier).members);
+  const previous=a.room;a.state.room=room;a.state.items=fitted;
+  assert.deepEqual(refitKitchenAfterRoomChange(a,previous),before);
+ }
+});
+
+test('choose the left filler, share a reduction, reject impossible changes and leave partial rows alone',()=>{
+ const a=measuredKitchen(3000,'working-600'),before=structuredClone(a.items);
+ const change=width=>({...a.room,width});
+ const left=kitchenRoomAdjustment(a,change(3010),'left');
+ assert.deepEqual(left.next,{left:60,right:50});
+ const moved=refitKitchenAfterRoomChange(a,change(3010),left);
+ assert.equal(kitchenRowSpace(moved,change(3010),'A','base').members[0].start,60);
+ assert.deepEqual(kitchenRoomAdjustment(a,change(2985)).next,{left:45,right:40});
+ assert.deepEqual(kitchenRoomAdjustment(a,change(2980)).next,{left:40,right:40});
+ for(const width of [2979,5301])assert.throws(()=>refitKitchenAfterRoomChange(a,change(width)),/40.*1200/);
+ assert.deepEqual(a.items,before);
+ a.state.items=a.items.filter(it=>it.kitchen_trim?.side!=='right');
+ assert.equal(kitchenRoomAdjustment(a,change(3010)),null);
+ assert.deepEqual(refitKitchenAfterRoomChange(a,change(3010)),a.items);
+});
 
 test('width preview keeps the left edge, separates obstacles from walls, and measures both corner shoulders',()=>{
  const a=project(4200);a.room.depth=3200;

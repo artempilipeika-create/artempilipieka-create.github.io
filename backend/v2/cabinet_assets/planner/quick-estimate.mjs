@@ -1,6 +1,6 @@
 import {applyAssistantPlan,prepareAssistantPlan} from './assistant-model.mjs';
 import {DEFAULT_MATERIALS} from './furniture-core.mjs';
-import {applyKitchenLayout,quickKitchenLayouts} from './kitchen-layouts.mjs?v=20261210-quick-estimate';
+import {applyKitchenLayout,quickKitchenLayouts} from './kitchen-layouts.mjs?v=20261212-smart-wall';
 import {startKitchenPlanning} from './kitchen-planning.mjs';
 import {kitchenRowSpace} from './kitchen-row-space.mjs';
 import {resizePhotoBody} from './photo-dimensions.mjs';
@@ -15,6 +15,30 @@ const fields=[
 ];
 const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,handler)=>Object.assign(node('button',text),{type:'button',onclick:handler});
+function layoutLabel(plan){
+  if(plan.lower[0].tall)return 'С пеналом · Шуфляды '+plan.lower.find(m=>m.hob).width+' мм';
+  if(plan.key.startsWith('working-'))return 'Рабочая · Посудомойка '+plan.lower.find(m=>m.id==='base-dishwasher').width+' мм';
+  return plan.title;
+}
+function showLayout(root,plan){
+  root.replaceChildren();
+  if(!plan)return;
+  const rows=node('div');rows.className='quick-layout-rows';
+  rows.classList.toggle('long',plan.lower.length>6);
+  rows.append(node('small','Слева направо'),node('strong','Верхний ряд'),node('strong','Нижний ряд'));
+  for(const [index,units] of [plan.upper,plan.lower].entries()){
+    const band=node('div');band.className='kitchen-layout-band';
+    band.setAttribute('aria-label',index?'Нижний ряд':'Верхний ряд');
+    units.forEach((unit,i)=>{
+      const cell=node('span',unit?unit.label:plan.lower[i].hob?'Вытяжка':'Пенал');
+      cell.style.flexGrow=plan.lower[i].width;cell.classList.toggle('empty',!unit);
+      if(unit)cell.append(node('b',String(unit.width)));
+      band.append(cell);
+    });
+    rows.append(band);
+  }
+  root.append(rows,node('small','Доборы слева и справа · '+plan.left+' и '+plan.right+' мм'));
+}
 function size(label,min,max){
   const input=Object.assign(node('input'),{type:'number',min,max,step:1});
   const wrap=node('label',label+' в мм');wrap.append(input);
@@ -45,6 +69,10 @@ export class QuickEstimate {
     product.add(new Option('Шкаф','wardrobe'));
     const productLabel=node('label','Что рассчитываем');productLabel.append(product);
     const wall=size('Длина стены A',...kitchenWallRange);
+    const layout=node('section'),layoutLabelNode=node('label','Планировка'),choice=node('select'),preview=node('div');
+    layout.className='quick-layout';preview.setAttribute('aria-live','polite');
+    layoutLabelNode.append(choice);layout.append(layoutLabelNode,preview);
+    let selectedPlan=null,chosenKey='';
     const wardrobe=node('fieldset');
     wardrobe.append(node('legend','Укажите хотя бы два габарита шкафа'));
     const dimensions=fields.map(([key,label,min,max])=>{
@@ -52,10 +80,25 @@ export class QuickEstimate {
     });
     const assumptions=node('p'),status=node('p'),submit=node('button','Создать черновик');
     status.setAttribute('role','alert');submit.type='submit';
+    const updateLayout=()=>{
+      const plans=quickKitchenLayouts(wall.input.valueAsNumber,selectedPlan);
+      layout.hidden=product.value!=='kitchen'||!plans.length;
+      if(layout.hidden)return;
+      const current=chosenKey?plans.find(p=>p.key===chosenKey):plans[0];
+      choice.replaceChildren(...plans.map(p=>new Option(layoutLabel(p),p.key)));
+      if(!current)choice.prepend(new Option('Выберите другую планировку',''));
+      choice.value=current?.key??'';
+      if(current)selectedPlan=current;
+      else status.textContent='Выбранная планировка не помещается. Измените длину стены или выберите другой вариант.';
+      showLayout(preview,current);
+    };
+    choice.onchange=()=>{chosenKey=choice.value;status.textContent='';updateLayout();};
+    wall.input.oninput=()=>{status.textContent='';updateLayout();};
     const refresh=()=>{
       const kitchen=product.value==='kitchen',room=app.adapter.room;
       wall.wrap.hidden=!kitchen;wall.input.disabled=!kitchen;wall.input.required=kitchen;
       wardrobe.hidden=kitchen;wardrobe.disabled=kitchen;
+      updateLayout();
       const missing=dimensions.filter(([,input])=>!input.value);
       const defaultSize=missing.length===1?fields.find(([key])=>key===missing[0][0]):null;
       assumptions.textContent=kitchen?
@@ -72,13 +115,15 @@ export class QuickEstimate {
       try{
         const values=Object.fromEntries(dimensions.filter(([,input])=>input.value!=='').map(([key,input])=>[key,input.valueAsNumber]));
         if(product.value==='wardrobe'&&Object.keys(values).length<2)throw Error('Укажите хотя бы два габарита шкафа.');
-        this.create(product.value,wall.input.valueAsNumber,values,this.fromHomepage);
+        if(product.value==='kitchen'&&chosenKey&&!choice.value)throw Error('Выберите другую планировку');
+        this.create(product.value,wall.input.valueAsNumber,values,this.fromHomepage,selectedPlan);
       }catch(error){status.textContent=error.message;}
     };
-    form.append(productLabel,wall.wrap,wardrobe,assumptions,status,submit);
+    form.append(productLabel,wall.wrap,layout,wardrobe,assumptions,status,submit);
     dialog.append(head,form);document.body.append(dialog);
     this.open=initial=>{
       this.fromHomepage=Boolean(initial);
+      selectedPlan=null;chosenKey='';
       product.value=initial?.product??'kitchen';
       wall.input.value=initial?.values.wall??'';
       dimensions.forEach(([key,input])=>{input.value=initial?.values[key]??'';});
@@ -112,7 +157,7 @@ export class QuickEstimate {
     this.open(intake);
   }
   dispose(){this.dialog.remove();this.buttons.forEach(button=>button.remove());}
-  create(product,length,values,fromHomepage=false){
+  create(product,length,values,fromHomepage=false,selectedPlan=null){
     const {app}=this,a=app.adapter;
     const allowed=fromHomepage?app.bridge.estimateAccess():app.bridge.quickEstimateAccess()&&!app.workspace.isClient();
     if(a.items.length||!allowed)throw Error('Откройте пустой проект для быстрого расчёта.');
@@ -122,6 +167,10 @@ export class QuickEstimate {
     if(product==='kitchen'){
       plans=quickKitchenLayouts(length);
       if(!plans.length)throw Error('Укажите длину стены от 1600 до 6000 мм.');
+      if(selectedPlan){
+        if(selectedPlan.length!==length)throw Error('Проверьте длину стены.');
+        plans=[selectedPlan];
+      }
       if(previous.features?.length&&length!==previous.width)throw Error('Сначала скорректируйте длину стены в разделе «Комната», чтобы сохранить привязки.');
       room.width=length;
       if(!measured)notes.push('Уточнить глубину помещения '+room.depth+' мм и высоту потолка '+room.height+' мм.');

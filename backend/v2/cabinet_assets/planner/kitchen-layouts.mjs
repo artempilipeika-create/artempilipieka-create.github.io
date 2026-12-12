@@ -34,19 +34,34 @@ function arrange(title,length,fixed,preferred){
  const upper=lower.map(m=>m.tall||m.hob?null:unit('wall-swing','Верхний шкаф',m.width));
  return {title,length,left,right,lower,upper};
 }
-export function kitchenLayouts(length){
+export function kitchenLayouts(length,alternatives=false){
  if(!Number.isInteger(length)||length<1600||length>6000)return [];
  const drawers=(w,hob=false)=>unit('base-drawer-unit',hob?'Варочная над шуфлядами':'Шуфляды',w,{hob});
- const wide=length>=2800,storage=wide?800:450;
- const working=arrange('С рабочей поверхностью',length,[sink(),dish(wide?600:450),drawers(storage),oven(),null],300);
- const tower=arrange('С пеналом под технику',length,[tall(),null,drawers(wide?800:600,true),dish(450),sink()],450);
+ // Test the actual bill of widths. Crossing 2800 mm never rules out a 450 mm dishwasher.
+ const working=w=>arrange('С рабочей поверхностью',length,[sink(),dish(w),drawers(w===600?800:450),oven(),null],300);
+ const tower=w=>arrange('С пеналом под технику',length,[tall(),null,drawers(w,true),dish(450),sink()],450);
  const compact=arrange('Компактная с духовкой',length,[unit('base-sink','Мойка',500),dish(450),oven(),...(length>=1950?[null]:[])],600);
- return [working,tower,compact].filter(Boolean).filter(p=>p.right<=349);
+ // New quick estimates keep the 450 mm model as the default. The wider
+ // dishwasher is an explicit choice, even when both options fit.
+ const option=(key,plan)=>plan&&plan.right<=349?{...plan,key}:null;
+ const narrow=option('working-450',working(450)),wide=option('working-600',working(600));
+ const largeTower=option('tower-800',tower(800)),smallTower=option('tower-600',tower(600));
+ const choices=alternatives?[narrow,wide,largeTower,smallTower]:[wide??narrow,largeTower??smallTower];
+ return [...choices,option('compact',compact)].filter(Boolean);
 }
-export function quickKitchenLayouts(length){
+export function quickKitchenLayouts(length,previous=null){
  if(!Number.isInteger(length)||length<1600||length>6000)return [];
  const storage=arrange('Прямая кухня без техники',length,[null],1000);
- return [...kitchenLayouts(length),storage].filter(Boolean);
+ const plans=[...kitchenLayouts(length,true),{...storage,key:'storage'}];
+ if(previous){
+  const delta=length-previous.length,right=Math.max(40,previous.right+delta);
+  const left=previous.left+delta-(right-previous.right);
+  if(Math.abs(delta)<=50&&left>=40&&right<=349){
+   const retained={...previous,length,left,right};
+   return [retained,...plans.filter(p=>p.key!==retained.key)];
+  }
+ }
+ return plans;
 }
 export function applyKitchenLayout(adapter,wallRow,plan){
  if(plan.length>wallRow.remaining+.5)throw Error('Для этой расстановки недостаточно свободного места на стене.');

@@ -18,7 +18,7 @@ function waitReady(){return new Promise((resolve,reject)=>{
 
 import {WardrobeEstimateUI} from './wardrobe-estimate-ui.mjs?v=20261211-material-prices';
 import {RoomPricingUI} from './room-pricing-ui.mjs?v=20261211-material-prices';
-import {RoomSetup} from './room-setup.mjs?v=20261210-stage23';
+import {RoomSetup} from './room-setup.mjs?v=20261212-smart-wall';
 import {EquipmentControls} from './equipment-controls.mjs';
 import {CountertopUI} from './countertop-ui.mjs?v=20261025-lively-cards';
 import {WorktopFixtureUI} from './worktop-fixture-ui.mjs?v=20261210-stage23-catalogue';
@@ -36,11 +36,11 @@ import {ProjectSafety} from './project-safety.mjs?v=20261211-unified-upper';
 import {SceneDimensions} from './dimensions.mjs';
 import {BlanksUI} from './blanks-ui.mjs?v=20261212-corner-foot';
 import {CabinetControls} from './cabinet-controls.mjs?v=20261211-stage3-executions';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261211-corner-plinth';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261212-smart-wall';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs?v=20261209-kitchen-sizing';
 import {AssistantUI} from './assistant-ui.mjs?v=20261211-corner-plinth';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs?v=20261211-stage3-executions';
-import {QuickEstimate} from './quick-estimate.mjs?v=20261210-stage23';
+import {QuickEstimate} from './quick-estimate.mjs?v=20261212-smart-wall';
 import {ProjectSalesUI} from './project-sales-ui.mjs?v=20261211-material-prices';
 
 class PlannerApplication {

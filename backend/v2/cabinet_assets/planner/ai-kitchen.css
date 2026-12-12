@@ -86,6 +86,27 @@
 .quick-estimate-dialog fieldset,.quick-estimate-dialog form p{grid-column:1/-1}
 .quick-estimate-dialog fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
 .quick-estimate-dialog :is(label,fieldset)[hidden],.quick-estimate-dialog [role=alert]:empty{display:none}
+.quick-estimate-dialog .quick-layout:not([hidden]){display:grid;grid-column:1/-1;min-width:0;gap:10px}
+.quick-layout>label,.quick-layout select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.quick-layout>div{min-width:0;display:grid;gap:3px;container-type:inline-size}
+.quick-layout-rows{display:grid;gap:3px;grid-template-columns:repeat(2,minmax(0,1fr));font-size:12px;text-align:center}
+.quick-layout-rows>small{grid-column:1/-1}
+.quick-layout-rows .kitchen-layout-band{display:grid;grid-auto-rows:1fr}
+.quick-estimate-dialog .quick-layout-rows .kitchen-layout-band span{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:5px;line-height:1.25;gap:3px}
+.quick-layout .kitchen-layout-band b{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+.quick-layout small{margin-top:5px;color:#365847}
+@container (min-width:430px){
+ .quick-layout-rows:not(.long){grid-template-columns:minmax(0,1fr)}
+ .quick-layout-rows:not(.long)>:is(small,strong){display:none}
+ .quick-layout-rows:not(.long) .kitchen-layout-band{display:flex}
+ .quick-layout-rows:not(.long) .kitchen-layout-band span{min-width:66px;display:grid;align-content:center;justify-content:center;text-align:center;padding:4px 1px}
+}
+@media(max-width:540px){
+ body .quick-estimate-dialog{padding:16px}
+ .quick-estimate-dialog header{padding:12px 14px;flex-wrap:nowrap}
+ .quick-estimate-dialog #quick-estimate-title{font-size:21px}
+ .quick-estimate-dialog form p{margin:4px 0}
+}
 .kitchen-row-notes{margin-top:16px;padding:12px 14px;border-left:3px solid #977546;background:#f6f2e9}.kitchen-row-notes ul{margin:.5em 0 0;padding-left:1.3em}
 
 #ai-kitchen-dialog .ai-remove-cabinet{margin-left:auto;margin-right:8px;color:#fff4ec;background:#70413a;border:1px solid #bc9188} .kitchen-product-field{display:grid;gap:6px;margin:12px 0 6px;max-width:100%;font-weight:600}.kitchen-product-field select{width:100%;max-width:100%;min-height:40px;color:#19392d;background:#fff}.kitchen-current-product figure{display:flex;align-items:center;gap:12px;margin:6px 0;color:#16382b}.kitchen-current-product img{width:76px;height:60px;object-fit:contain}.kitchen-current-product figcaption{font-size:13px;font-weight:600;color:#16382b}#ai-kitchen-dialog button[hidden]{display:none}
