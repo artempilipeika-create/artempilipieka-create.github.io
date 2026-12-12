@@ -203,3 +203,16 @@ dialog.kitchen-parameters{
 .kitchen-by-size label{display:grid;gap:4px;max-width:230px;padding:4px 0}
 .kitchen-by-size input{width:100%;padding:8px;color:#19392d;background:#fff;border:1px solid #acbbb3;border-radius:6px}
 .kitchen-parameters .kitchen-row-notes{margin-top:0}
+
+.ai-dryer-details{display:flex;align-items:center;gap:12px;background:#f1f6f3;color:#355449;border-radius:12px;padding:12px;line-height:1.55;font-size:13px}
+.ai-dryer-details img{width:clamp(54px,8vw,88px);aspect-ratio:1;object-fit:contain;background:white;border-radius:8px}
+.ai-dryer-details strong{color:#193d32}
+.ai-dryer-details div div:last-child{font-size:12px;font-variant-numeric:tabular-nums}
+
+.ai-dryer-details img+small{display:block;font-size:10px;line-height:1.35}
+.ai-dryer-details>div:first-child:has(img){flex:0 0 min-content;text-align:center}
+
+.ai-dryer-details table{width:100%;margin:6px 0;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.ai-dryer-details caption{text-align:left;color:#355449;font-weight:600}
+.ai-dryer-details th,.ai-dryer-details td{border-bottom:1px solid #d2e0d9;text-align:left;padding:2px 6px 2px 0}
+@media(max-width:540px){.ai-dryer-details{display:block}.ai-dryer-details>div:first-child:has(img){float:right;margin-left:10px}.ai-dryer-details table{clear:both}}

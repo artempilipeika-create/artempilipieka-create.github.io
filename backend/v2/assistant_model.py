@@ -91,6 +91,7 @@ PLINTH_FEET = {row['article']: row for row in json.loads(
 )}
 
 ASSETS=Path(__file__).parent/'cabinet_assets/planner'
+WALL_DRYERS=json.loads((ASSETS/'wall-dryers.json').read_text(encoding='utf-8'))
 DECOR_FEET={row['article']:row for row in json.loads((ASSETS/'decor-feet.json').read_text()) if not row.get('issue')}
 DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
 
@@ -583,6 +584,11 @@ class WardrobeSurround(StrictModel):
     upper: SurroundUpper | None = Field(default=None, exclude_if=lambda v:v is None)
     cap: SurroundCap | None = Field(default=None, exclude_if=lambda v:v is None)
 
+class KitchenDryer(StrictModel):
+    article: str
+    gap: int=Field(ge=200,le=300,strict=True)
+
+
 class KitchenBasket(StrictModel):
     article: Literal['114062','114063','115610','115611']
     count: int=Field(ge=1,le=3)
@@ -730,8 +736,9 @@ class CarcassDesign(CarcassSpec):
     kitchenPenalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenDryer: KitchenDryer | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
-    kitchenModel: Literal['base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    kitchenModel: Literal['base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     overallHeight: int | None = Field(default=None, ge=200, le=5000, strict=True, exclude_if=lambda v:v is None)
     surround: WardrobeSurround | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1347,6 +1354,24 @@ class CarcassDesign(CarcassSpec):
                     raise ValueError('Для вывода кабелей нужна задняя стенка за открытой нишей.')
             if bool(self.front)!=any(b.kind in ('shelves','mixed') for b in bays):
                 raise ValueError('Для секции с полками нужны дверцы.')
+        dryer=self.kitchenDryer
+        if bool(dryer)!=(self.kitchenModel=='wall-dryer'):
+            raise ValueError('Укажите комплект сушки для верхнего шкафа.')
+        kit=WALL_DRYERS.get(dryer.article) if dryer else None
+        if dryer:
+            if not kit or kit['width']!=self.width or self.height<600 or not self.front or self.front.offset!=130:
+                raise ValueError('Проверьте размер шкафа, артикул сушки и отступ петель 130 мм.')
+            if (self.shelves!=int(self.height>850) or self.sectionShelves!=[self.shelves] or
+                self.topGaps!=([dryer.gap] if self.shelves else None) or self.kitchenAutoShelves or
+                self.shelfLevels!=([[None]] if self.shelves else None)):
+                raise ValueError('Над сушкой при высоте корпуса больше 850 мм нужна одна полка с проёмом 200–300 мм.')
+            inset=max((ceil(18+(2 if h.recess is None else h.recess)+(2 if h.push else 1))
+                       for h in (self.front.hinges or {}).values() if DOOR_HINGES[h.article]['kind']=='inset'),default=0)
+            free=self.depth-self.rear_clearance-inset
+            if free<kit['minDepth'] or kit['maxDepth'] and free>kit['maxDepth']:
+                raise ValueError('Полезная глубина не подходит для выбранной сушки.')
+            if kit['profile'] and self.lighting and self.lighting.get('bottom'):
+                raise ValueError('Для подсветки под шкафом нужно дно из ЛДСП.')
         basket=self.kitchenBasket
         attached=bool(basket and basket.article!='115611')
         if bool(basket)!=(self.kitchenModel=='base-basket'):
@@ -1391,7 +1416,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Антресоль проектируется отдельным корпусом с подъёмным фасадом.')
             if self.thickness != 18 or self.shelves > 3 or self.width > 1200 or self.width > 600 and self.front.swing != 'pair' and not attached:
                 raise ValueError('Кухонный корпус из плиты 18 мм допускает до трёх полок и до 600 мм на одну дверь.')
-            if bool(self.feet) != lower or self.bottomFit != ('overlay' if lower else None) or self.topFit:
+            if bool(self.feet) != lower or self.bottomFit != ('overlay' if lower else 'none' if dryer and kit['profile'] else None) or self.topFit:
                 raise ValueError('Проверьте дно, царги и опоры кухонного модуля ИИ.')
             if lower and (not self.joints or self.joints.top != 'confirmat'):
                 raise ValueError('Для царг нижнего модуля нужен конфирмат.')
@@ -1616,7 +1641,7 @@ class CarcassDesign(CarcassSpec):
             b=self.backMount
             if b.layout and (b.kind=='groove')!=(b.layout in ('sides','perimeter')):
                 raise ValueError('Выбранная обработка не соответствует посадке задней стенки.')
-            kitchen_back = own or self.kitchenModel in ('base-basket','base-swing','base-vitrine','wall-swing','wall-vitrine','wall-loft')
+            kitchen_back = own or self.kitchenModel in ('base-basket','base-swing','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft')
             if kitchen_back and self.recipe=='base' and b.layout=='perimeter' and (b.offset or 0)+b.width>=80:
                 raise ValueError('Паз выходит за глубину задней царги 80 мм.')
             if not self.back or self.backThickness or (self.recipe not in ('shelves','divided') and not kitchen_back) or b.depth>=self.thickness or (b.offset or 0)+b.width>=self.depth or (b.kind=='rabbet' and b.offset) or (b.kind=='groove' and b.offset is None):

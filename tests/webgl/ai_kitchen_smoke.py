@@ -22,6 +22,67 @@ def wait_for_state(page, expression, arg=None):
         page.wait_for_timeout(75)
 
 
+def wall_dryer(page, projects, pid):
+    """Use a new in-memory project. Only static assets come from the deployment in live mode."""
+    from backend.v2.three_d_api import Scene
+    from backend.v2.three_d_document import hardware_for
+
+    page.locator('#studio-toggle-library').click()
+    page.locator('[data-studio-tab="catalog"]').click()
+    page.locator('[data-module-filter="ai"]').click()
+    page.locator('#module-catalogue [data-ai-kitchen="wall-dryer"]').click()
+    form=page.locator('#ai-kitchen-dialog')
+    expect(form).to_be_visible()
+    expect(form.locator('[name=upperFilling]')).to_have_value('wall-dryer')
+    expect(form.locator('[name=dryerArticle]')).to_have_value('38402')
+    expect(form.locator('[name=dryerSeries] option')).to_have_count(6)
+    expect(form.locator('[name=dryerGap]')).to_have_count(0)
+    form.locator('[name=dryerSeries]').select_option('MOUNT')
+    form.locator('[name=dryerArticle]').select_option('113272')
+    form.get_by_role('button',name='Добавить в проект',exact=True).click()
+    expect(form).to_be_hidden()
+
+    def reopen(sku, gap):
+        page.evaluate('()=>MF_PLANNER.bridge.save()')
+        scene=projects.projects[pid]['scene']
+        Scene.model_validate(scene)
+        left=next(it for it in scene['items'] if it['item_id'].endswith(':left'))
+        spec=left['assistant_carcass']['spec']
+        assert spec['kitchenDryer']=={'article':sku,'gap':gap} and spec['front']['offset']==130
+        rows=[row for it in scene['items'] for row in hardware_for(it)[0] if row.get('article')==sku]
+        assert len(rows)==1 and rows[0]['qty']==1
+        page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+        wait_for_state(page, """([id,sku])=>MF_PLANNER.scene.entries.get(id)?.group.children.filter(
+            m=>m.userData.wallDryer&&m.userData.article===sku).length===3""",[left['item_id'],sku])
+        return scene['items'],left['item_id']
+
+    items,side=reopen('113272',250)
+    assert not any(':shelf-' in i['item_id'] for i in items)
+    page.evaluate("""id=>{const a=MF_PLANNER;a.adapter.select(id);
+      a.scene.cabinetSelection=a.adapter.selected.assistant_carcass.group_id;a.sync();a.aiKitchen.edit('size')}""",side)
+    manual=form.get_by_role('button',name='Ручной режим',exact=True)
+    if manual.is_visible():manual.click()
+    form.locator('[name=height]').fill('851')
+    form.locator('[data-tab=inside]').click()
+    expect(form.locator('[name=dryerGap]')).to_have_value('250')
+    form.locator('[name=dryerGap]').fill('267')
+    form.locator('[name=dryerSeries]').select_option('HUGO')
+    form.locator('[name=dryerArticle]').select_option('113233')
+    form.get_by_role('button',name='Применить изменения',exact=True).click()
+    expect(form).to_be_hidden()
+    items,_=reopen('113233',267)
+    assert not any(it['item_id'].endswith(':bottom') for it in items)
+    shelf,=[it for it in items if ':shelf-' in it['item_id']]
+    top=next(it for it in items if it['item_id'].endswith(':top'))
+    assert top['elevation_mm']-shelf['elevation_mm']-18==267
+    with page.expect_download() as downloaded:click_bazis_export(page)
+    payload=json.loads(Path(downloaded.value.path()).read_text())
+    dryer,=[row for row in payload['items'] if row.get('dryer_holes')]
+    assert dryer['article']=='113233' and len(dryer['dryer_holes'])==5
+    assert payload['minimum_importer']=='9.9.70'
+    print('Wall dryer 720 / 851, hinge offset, clear shelf gap, one fitting and native export verified',flush=True)
+
+
 def scenario(page, projects, pid):
     from backend.v2.three_d_api import Scene
     from backend.v2.kitchen_worktop import WORKTOP_ID
@@ -49,7 +110,7 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+14
+    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+15
     drawer_unit=page.locator('#module-catalogue [data-ai-kitchen="base-drawer-unit"]')
     expect(drawer_unit).to_have_count(1)
     expect(page.locator('#module-catalogue').locator('[data-ai-kitchen="drawers-two"],[data-ai-kitchen="drawers-three"]')).to_have_count(0)
@@ -854,10 +915,11 @@ if __name__=='__main__':
     a=p.parse_args()
     def check(page,projects,pid):
         if a.live:
-            for name in ['ai-kitchen.mjs','ai-kitchen-project.mjs','ai-kitchen-ui.mjs','ai-kitchen.css','furniture-core.js','module-mesh.mjs','materials/egger-f243-st76.webp']+['module-card-images/ai-'+key+'.webp' for key in MODELS]:
+            for name in ['ai-kitchen.mjs','ai-kitchen-project.mjs','ai-kitchen-ui.mjs','ai-kitchen.css','wall-dryer.mjs','wall-dryer-mesh.mjs','wall-dryers.json','module-card-images/studio-wall-dryer.webp','furniture-core.js','module-mesh.mjs','materials/egger-f243-st76.webp']+['module-card-images/ai-'+key+'.webp' for key in MODELS]:
                 asset=page.request.get(ORIGIN+'/account/planner/'+name)
                 assert asset.ok and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
         scenario(page,projects,pid)
+    exercise(a.live,wall_dryer)
     exercise(a.live,camera_views)
     exercise(a.live,check)
     exercise(a.live,kitchen_hardware)

@@ -10,7 +10,7 @@ function fixedWidth(item,tier){
  const type=item.assistant_carcass?.spec.kitchenModel,p=sourceProduction(item);
  if(type?.startsWith('tall-')||item.module_type==='tall_cabinet'||type?.endsWith('-corner')||p?.corner)return true;
  if(tier==='base')return ['base-oven','base-dishwasher'].includes(type)||Boolean(p?.dishwasher)||p?.carcass?.type==='oven_fixed_niche';
- return Boolean(p?.dryer||p?.modern?.filling==='dryer');
+ return Boolean(type==='wall-dryer'||p?.dryer||p?.modern?.filling==='dryer');
 }
 
 function facadeColumns(item,items,template){
