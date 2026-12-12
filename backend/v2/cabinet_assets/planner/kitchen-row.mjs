@@ -1,4 +1,4 @@
-import {setDryerWidth} from './wall-dryer.mjs';
+import {dryerWidths,setDryerWidth} from './wall-dryer.mjs';
 import {isTall} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
 export {kitchenRowSpace,nextKitchenPosition} from './kitchen-row-space.mjs';
@@ -477,7 +477,11 @@ export class KitchenRowUI{
   const src=native.find(([id])=>id===this.model);
   const draft=src?a.createDraft({bazis:this.model}):null;
   const w=draft?.width??models.find(m=>m.id===this.model)?.defaultWidth??600;
-  this.width=number('Ширина модуля, мм',w,()=>{});this.width.min=100;this.width.max=3000;
+  if(this.model==='wall-dryer'){
+   this.width=select('Ширина модуля, мм',dryerWidths.map(n=>[n,n]),w,()=>this.update());
+  }else{
+   this.width=number('Ширина модуля, мм',w,()=>{});this.width.min=100;this.width.max=3000;
+  }
   if(draft&&a.template(draft)?.production?.wall_special?.fixed_native)this.width.disabled=true;
   const hobs=a.items.filter(it=>it.worktop_fixture?.kind==='hob'&&(it.rotation||0)===rowWalls[this.wall]);
   this.hob=null;
@@ -488,7 +492,7 @@ export class KitchenRowUI{
  center(row){return this.hob?localPoint(this.hob,row.rotation).x+row.span/2+this.hob.worktop_fixture.offset_x:null;}
  update(){
   this.submit.disabled=true;this.list.replaceChildren();this.summary.textContent='';
-  try{const row=this.state(),w=this.width.valueAsNumber;
+  try{const row=this.state(),w=this.model==='wall-dryer'?Number(this.width.value):this.width.valueAsNumber;
    for(const m of row.members)this.list.append(node('li',m.name+' · '+Math.round(m.end-m.start)+' мм'));
    this.summary.textContent='Свободно справа '+Math.round(row.remaining)+' мм';
    nextKitchenPosition(row,w,0,0,0,this.center(row));
@@ -497,7 +501,7 @@ export class KitchenRowUI{
  }
  add(){
   if(!this.form.reportValidity()||this.submit.disabled)return;
-  const a=this.app.adapter,row=this.state(),width=this.width.valueAsNumber,center=this.center(row),start=center==null?row.start:center-width/2;
+  const a=this.app.adapter,row=this.state(),width=this.model==='wall-dryer'?Number(this.width.value):this.width.valueAsNumber,center=this.center(row),start=center==null?row.start:center-width/2;
   try{const done=this.kitchen.change('Добавить модуль в кухонный ряд',()=>{
    startKitchenPlanning(a);let id;
    if(this.model.startsWith('bazis.')){

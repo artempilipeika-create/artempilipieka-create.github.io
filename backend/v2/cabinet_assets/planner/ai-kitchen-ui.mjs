@@ -267,12 +267,16 @@ export class AIKitchenUI{
     p.finish+(p.series==='GRIDLI'?(p.profile?' · с профилем':' · без профиля'):'')+' · '+p.article]),v=>choose(dryerFor(v)));
   const info=el('div');info.className='ai-span ai-dryer-details';
   if(['INOX','MOUNT'].includes(kit.series)){
-   const img=el('img');img.src='/account/planner/hardware-photos/'+(kit.series==='INOX'?'38402':'113272')+'.webp';img.alt='Образец серии '+kit.series;info.append(img);
+   const pic=el('div'),img=el('img'),example=kit.series==='INOX'?'38402':'113272';
+   img.src='/account/planner/hardware-photos/'+example+'.webp';img.alt='Сушка '+kit.series+' 600 мм';
+   pic.append(img,el('small',(kit.article===example?'Арт. ':'Фото серии · ')+example));info.append(pic);
   }
   const caption=el('div');
   caption.append(el('strong',kit.series+' '+kit.width+' · '+(kit.profile?'нижняя рама вместо дна':'дно из ЛДСП 18 мм')),
    el('div',f.shelves?'Два яруса сушки и одна полка':'Два яруса сушки. Полка добавляется при высоте корпуса больше 850 мм.'));
-  this.dryerPositions=el('div');caption.append(this.dryerPositions);info.append(caption);grid.append(info);
+  this.dryerPositions=el('div');caption.append(this.dryerPositions);
+  if(kit.series==='INOX')caption.append(el('small','Шаг в БАЗИС 220 мм. Перед присадкой сверьте крепления с комплектом.'));
+  info.append(caption);grid.append(info);
   if(f.shelves){
    const gap=number('dryerGap','От низа крыши до верха полки, мм',f.dryerGap,200,300,v=>f.dryerGap=v);
    const presets=el('div');presets.className='ai-presets';
@@ -966,9 +970,15 @@ export class AIKitchenUI{
    if(this.dryerPositions)this.dryerPositions.textContent='';
    const b=this.build();
    if(this.dryerPositions){
-    const {levels,holes}=dryerLayout(b.spec);
-    const marks=[...new Set(holes.map(h=>Number(h.fromFront.toFixed(2))))].sort((a,b)=>a-b);
-    this.dryerPositions.textContent='Оси от низа корпуса '+levels.join(' / ')+' мм · от переднего торца '+marks.join(' / ')+' мм · петли 130 мм от краёв фасада.';
+    const {holes}=dryerLayout(b.spec);
+    const table=el('table'),head=el('tr');
+    table.append(el('caption','Присадка каждой боковины · Ø'+holes[0].diameter+' × '+holes[0].depth+' мм'));
+    head.append(el('th','От низа, мм'),el('th','От переднего торца, мм'));table.append(head);
+    for(const y of new Set(holes.map(h=>h.y))){
+     const marks=holes.filter(h=>h.y===y).map(h=>Number(h.fromFront.toFixed(2)).toLocaleString('ru-RU'));
+     const row=el('tr');row.append(el('td',y),el('td',marks.join(' и ')));table.append(row);
+    }
+    this.dryerPositions.replaceChildren(table,el('span','Петли в 130 мм от верхнего и нижнего краёв фасада.'));
    }
    if(f.autoShelves&&f.shelves!==b.spec.shelves){f.shelves=b.spec.shelves;if(this.tab==='inside'){this.render();return;}}
    if(this.wallGapInfo){
