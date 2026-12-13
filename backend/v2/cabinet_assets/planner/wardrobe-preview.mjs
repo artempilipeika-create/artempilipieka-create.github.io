@@ -42,7 +42,9 @@ export class WardrobePreview{
       const travel=Math.round(drawerStroke(this.adapter.items,groupId,key)*this.motion.limit);
       message='Ход в просмотре '+travel+' мм.'+(hit?' Препятствие — '+hit.obstacle+'.':'');
     }
-    this.select.value=key||'';this.drawerButton.textContent=key?'Задвинуть шуфляду':'Выдвинуть шуфляду';
+    this.select.value=key||'';
+    const noun=this.innerCount?'корзину':'шуфляду';
+    this.drawerButton.textContent=(key?'Задвинуть ':'Выдвинуть ')+noun;
     this.travelNotice.textContent=message;this.travelNotice.hidden=!message;
   }
   init(owner){
@@ -90,7 +92,8 @@ export class WardrobePreview{
         if(!e||e.key!==key){if(e)this.factory.release(e.group);e={key,group:this.factory.build(it)};this.entries.set(it.item_id,e);this.model.add(e.group);}
         this.factory.position(e.group,it);this.factory.updateAppearance(e.group,it);
       }
-      if(this.motion.requested&&!items.some(it=>drawerKey(it)===this.motion.requested))this.motion.requested=null;
+      if(this.motion.requested&&!items.some(it=>drawerKey(it)===this.motion.requested)&&
+         !this.motion.requested.startsWith('inner-basket-'))this.motion.requested=null;
       this.stamp=stamp;this.bounds=new THREE.Box3().makeEmpty();
       for(const it of items){
         const v=new THREE.Vector3(it.x*.001,it.elevation_mm*.001,it.z*.001);
@@ -116,16 +119,21 @@ export class WardrobePreview{
     this.slot=slot;
     if(built.spec.kitchenModel==='tall-cargo'&&interior&&this.motion.requested!=='cargo')this.motion.toggleDrawer('cargo');
     this.basket=Boolean(built.spec.kitchenBasket);
+    this.innerCount=interior&&built.spec.kitchenBasket?.article==='115611'?built.spec.kitchenBasket.count:0;
+    if(this.motion.requested?.startsWith('inner-basket-')&&Number(this.motion.requested.slice(13))>this.innerCount)this.motion.requested=null;
     if(this.basket&&interior&&!this.motion.requested){
       const faces=this.adapter.items.filter(it=>drawerKey(it)?.startsWith('basket-'));
       if(faces.length)this.motion.toggleDrawer(drawerKey(faces.at(-1)));
     }
-    const bank=interior?built.drawerBanks?.[slot]:null,count=bank?.faces.length||0;
-    if(this.select.dataset.bank!==slot+':'+count){
-      this.select.replaceChildren(new Option('Все шуфляды',''),...Array.from({length:count},(_,i)=>new Option('Шуфляда '+(i+1),slot+'-'+i)));
-      this.select.dataset.bank=slot+':'+count;
+    const bank=interior?built.drawerBanks?.[slot]:null,count=this.innerCount||bank?.faces.length||0;
+    const bankId=(this.innerCount?'basket':slot)+':'+count;
+    if(this.select.dataset.bank!==bankId){
+      this.select.setAttribute('aria-label',this.innerCount?'Корзина для просмотра':'Шуфляда для просмотра');
+      this.select.replaceChildren(new Option(this.innerCount?'Все корзины':'Все шуфляды',''),...Array.from({length:count},(_,i)=>
+        this.innerCount?new Option('Корзина '+(i+1),'inner-basket-'+(i+1)):new Option('Шуфляда '+(i+1),slot+'-'+i)));
+      this.select.dataset.bank=bankId;
     }
-    if(this.motion.requested&&!this.adapter.items.some(it=>drawerKey(it)===this.motion.requested))this.motion.requested=null;
+    if(this.motion.requested&&!this.innerCount&&!this.adapter.items.some(it=>drawerKey(it)===this.motion.requested))this.motion.requested=null;
     this.select.hidden=!count;this.drawerButton.hidden=!count;this.updateTravel();
     this.outline.visible=Boolean(bank);
     if(bank){
@@ -148,7 +156,8 @@ export class WardrobePreview{
     const hit=this.ray.intersectObject(this.model,true).find(h=>h.object.visible&&h.object.isMesh);
     const item=this.adapter.items.find(it=>it.item_id===hit?.object.userData.itemId);
     if(this.onPart&&item){this.onPart(item.item_id.slice(groupId.length+1));return;}
-    const key=drawerKey(item);if(key?.startsWith('basket-')){this.showDrawer(this.motion.requested===key?null:key);return;}
+    const key=hit?.object.userData.innerBasket?.key??drawerKey(item);
+    if(key?.startsWith('basket-')||key?.startsWith('inner-basket-')){this.showDrawer(this.motion.requested===key?null:key);return;}
     if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
     if(key==='cargo'||key==='hutch'){this.showDrawer(this.motion.requested===key?null:key);return;}
     const slot=Number(key.split('-')[0]);

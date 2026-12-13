@@ -217,6 +217,10 @@ function roomSolids(room){
  return solids;
 }
 export function drawerStroke(items,id,key){
+ if(key?.startsWith('inner-basket-')){
+  const spec=items.find(it=>it.item_id===id+':bottom')?.assistant_carcass?.spec;
+  return spec?.kitchenBasket?.article==='115611'&&Number(key.slice(13))<=spec.kitchenBasket.count?Math.min(400,spec.depth-30):0;
+ }
  if(key?.startsWith('basket-')){
   const face=items.find(it=>it.item_id===id+':basket-face-'+key.slice(7));
   if(!face)return 0;

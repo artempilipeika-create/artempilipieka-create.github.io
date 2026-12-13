@@ -123,3 +123,19 @@ test('Push 500 H116 only clears the middle opening after the obstructing Gola pr
  f.drawerSystems[1]='aq-88';f.depth=390;
  assert.equal(build().drawerBanks[0].faces[1].metal.kit.hardware[0].article,'12.0059');
 });
+
+test('inside ICON moves one tray only after opening the hinged door, leaving both slides on the cabinet',async()=>{
+ const {WardrobeMotion}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-motion.mjs');
+ const f=fields(kitchenBaskets['115611']);f.basketCount=2;
+ const it={item_id:'kit:bottom',assistant_carcass:{group_id:'kit',spec:kitchenSpec(f)}};
+ const group={userData:{},children:[1,2,null].map(i=>({position:{z:0},userData:i?{innerBasket:{key:'inner-basket-'+i,closed:0}}:{}}))};
+ const motion=new WardrobeMotion(),entries=new Map([[it.item_id,{group}]]);
+ const positions=()=>{motion.pose(entries,[it]);return group.children.map(p=>p.position.z);};
+ motion.show('kit');motion.toggleDrawer('inner-basket-2');
+ motion.step(0);motion.step(50);
+ assert.deepEqual(positions(),[0,0,0]);
+ motion.step(100,true);
+ assert.deepEqual(positions(),[0,.4,0]);
+ motion.close();motion.step(200,true);
+ assert.deepEqual(positions(),[0,0,0]);
+});

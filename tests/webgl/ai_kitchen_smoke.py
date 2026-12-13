@@ -149,7 +149,7 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+15
+    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+17
     drawer_unit=page.locator('#module-catalogue [data-ai-kitchen="base-drawer-unit"]')
     expect(drawer_unit).to_have_count(1)
     expect(page.locator('#module-catalogue').locator('[data-ai-kitchen="drawers-two"],[data-ai-kitchen="drawers-three"]')).to_have_count(0)
@@ -157,11 +157,15 @@ def scenario(page, projects, pid):
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
+            const kit={'base-cargo':'pullout-114066','base-geo':'pullout-122848','base-basket':'basket-114062'}[id];
+            if(kit)return img.getAttribute('src')==='/account/planner/kitchen-option-images/'+kit+'.webp'
+                && img.naturalWidth===560 && img.naturalHeight===560;
             return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261209-full-kitchen`
                 && img.naturalWidth>=640 && img.naturalWidth===img.naturalHeight;
         }))).every(Boolean)""")
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
     expect(page.locator('[data-ai-kitchen="base-dishwasher"]')).to_be_visible()
+    expect(page.locator('#module-catalogue [data-ai-kitchen="cargo"]')).to_have_count(0)
     for kind in ('base-basket','base-cargo','base-geo'):
         expect(page.locator(f'[data-ai-kitchen="{kind}"]')).to_have_count(1)
     form=page.locator('#ai-kitchen-dialog')

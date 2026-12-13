@@ -56,6 +56,13 @@ export class WardrobeMotion{
       const active=Boolean(this.id)&&it.assistant_carcass?.group_id===this.id;
       if(!active&&!g.userData.wardrobePosed)continue;
       if(g.userData.dishwasherDoor){poseDishwasher(g,active?smooth(this.door):0);g.userData.wardrobePosed=active;continue;}
+      if(it.item_id.endsWith(':bottom')&&it.assistant_carcass?.spec?.kitchenBasket){
+        for(const piece of g.children){
+          const inner=piece.userData.innerBasket;
+          if(inner)piece.position.z=inner.closed+(active&&inner.key===this.shown?travel:0);
+        }
+        g.userData.wardrobePosed=active;
+      }
       const leaf=viewingDoor(it),key=slidingKey(it);
       if(!leaf&&!key)continue;
       let angle=0,pitch=0,dx=0,dy=0,dz=0;

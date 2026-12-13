@@ -12,6 +12,7 @@ function part(factory,group,ghost,b,id,role,y,z){
  });
  const piece=factory.mesh(group,role,geometry,key,b.x,y,z,null,ghost);
  Object.assign(piece.userData,{article:b.p.article,basket:b.index+1,basketMount:b.p.mount});
+ if(!b.p.attached&&id===b.p.mesh)piece.userData.innerBasket={key:'inner-basket-'+(b.index+1),closed:piece.position.z};
 }
 export function buildBasketMeshes(factory,group,it,ghost){
  const g=it.assistant_carcass;
