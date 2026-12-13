@@ -36,7 +36,7 @@ import {ProjectSafety} from './project-safety.mjs?v=20261212-assist';
 import {SceneDimensions} from './dimensions.mjs';
 import {BlanksUI} from './blanks-ui.mjs?v=20261212-corner-foot';
 import {CabinetControls} from './cabinet-controls.mjs?v=20261211-stage3-executions';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261213-dryer-catalogue';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261213-penal-cornice';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs?v=20261209-kitchen-sizing';
 import {AssistantUI} from './assistant-ui.mjs?v=20261211-corner-plinth';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs?v=20261211-stage3-executions';
@@ -478,7 +478,7 @@ class PlannerApplication {
   async replaceRenderer(softwareOnly){
     // Keep the current scene and its controls available until both implementations load.
     const [native,softwareModule]=await Promise.allSettled([
-      import('./scene.mjs?v=20261213-feet-50'),import('./canvas-renderer.mjs?v=steady-camera-2')
+      import('./scene.mjs?v=20261213-penal-cornice'),import('./canvas-renderer.mjs?v=steady-camera-2')
     ]);
     const previous=this.scene,view=previous?.captureView?.(),oldMode=previous?.mode;
     const settings=previous&&{layer:previous.layer,clientView:previous.clientView,selectionScope:previous.selectionScope,

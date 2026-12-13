@@ -15,7 +15,7 @@ import {kitchenRowSpace,kitchenWallGaps} from './kitchen-row-space.mjs?v=2026121
 import {rowWalls,wallLength} from './wardrobe-row.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {localPoint,worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
-import {fitKitchenTrims,putKitchenTrim,isKitchenPenal,sameKitchenTrim,kitchenTrimAnchorId} from './kitchen-trims.mjs';
+import {fitKitchenTrims,putKitchenTrim,isKitchenPenal,sameKitchenTrim,kitchenTrimAnchorId,kitchenTrimDatums} from './kitchen-trims.mjs';
 import {kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
 import {planKitchenRowAdjustment} from './kitchen-row-adjustment.mjs';
 import {alignedPenalFields} from './penal-fronts.mjs?v=20261211-constructive-fixes';
@@ -452,10 +452,83 @@ export function kitchenCargoPlacement(adapter,fields,current=null,rowPosition=nu
  return {fields:{...fields,height:chosen?.height??fields.height,workshop},position,candidates,chosen};
 }
 
+// The references are whole cabinets, never the individual panels in a grouped carcass.
+export function tallAlignmentTargets(adapter,current=null,position=null){
+ const {items,room}=adapter,at=position??current?.metadata.position;
+ const rotation=at?.rotation??0,anchor=at?localPoint(at,rotation).x:0;
+ const top=[],seen=new Set();
+ for(const it of items){
+  const g=it.assistant_carcass;
+  if(g?!g.spec.kitchenModel?.startsWith('wall-'):it.module_type!=='wall_cabinet')continue;
+  const id=g?.group_id??it.item_id;
+  if(seen.has(id))continue;
+  seen.add(id);
+  const d=kitchenTrimDatums(it,'left',items,room);
+  top.push({id,name:g?.name??it.name,top:d.top,rotation:d.rotation,x:d.x+(g?.spec.width??it.width)/2});
+ }
+ const wall=-(rotation%180?room.width:room.depth)/2;
+ const front=lowerMembers(items).filter(m=>m.rotation===rotation).map(m=>({...m,x:(m.lo+m.hi)/2,fromWall:m.front-wall}));
+ const nearest=(a,b)=>Number(b.rotation===rotation)-Number(a.rotation===rotation)||Math.abs(a.x-anchor)-Math.abs(b.x-anchor);
+ return {top:top.sort(nearest),front:front.sort(nearest)};
+}
+
+function sideDepthForFront(spec,target){
+ const box=surroundLayout(spec);
+ // Size in whole millimetres. Keep any fractional clearance behind the back.
+ const depth=Math.floor(target.fromWall-box.frontProjection+box.minZ+spec.depth/2+.00001);
+ if(depth<200||depth>1200)throw Error('Для этой линии фасадов нужна глубина '+depth+' мм. Выберите тумбу у той же стены.');
+ return depth;
+}
+
+export function alignedTallSize(fields,targets){
+ const refs=fields.tallAlignment;
+ if(!refs)return fields;
+ const result={...fields};
+ const upper=targets.top.find(t=>t.id===refs.top),lower=targets.front.find(t=>t.id===refs.front);
+ if(upper){
+  result.height=upper.top-kitchenFootHeight(fields);
+  if(!Number.isInteger(result.height)||result.height<200||result.height>3000)
+   throw Error('Высота корпуса по выбранному шкафу '+result.height+' мм. Проверьте опоры и высоту верхнего шкафа.');
+ }
+ if(lower){
+  result.wallFlush=true;
+  result.depth=sideDepthForFront(kitchenSpec(result),lower);
+ }
+ return result;
+}
+
+export function alignTallFields(fields,targets,axis,id){
+ if(!isTall(fields.id)||!['top','front'].includes(axis)||!targets[axis].some(t=>t.id===id))
+  throw Error('Выберите шкаф для выравнивания пенала.');
+ const next={...fields,workshop:structuredClone(fields.workshop),tallAlignment:{...fields.tallAlignment,[axis]:id}};
+ if(axis==='top'){
+  // A chosen roof supersedes automatic cargo height or an appliance's door reference.
+  if(fields.id==='tall-cargo'){
+   next.workshop.cargoAlign='manual';delete next.workshop.cargoReference;
+  }
+  const link=next.workshop.alignment;
+  if(link?.upper){
+   delete link.upper;delete link.upperTop;
+   if(!link.lower)delete next.workshop.alignment;
+  }
+ }
+ const result=alignedTallSize(next,targets);
+ kitchenSpec(result);
+ return result;
+}
+
 // Keep the kitchen front line while extending an adjacent tall cabinet's sides to the wall.
 function flushTallCabinet(adapter,spec,position){
  const rotation=position.rotation??0,at=rotateXZ(position.x,position.z,-rotation);
  const box=surroundLayout(spec),rear=-(rotation%180?adapter.room.width:adapter.room.depth)/2;
+ if(spec.kitchenTallAlignment?.front){
+  const target=tallAlignmentTargets(adapter,null,position).front.find(t=>t.id===spec.kitchenTallAlignment.front);
+  if(!target)return null;
+  const depth=sideDepthForFront(spec,target);
+  const next={...spec,kitchenWallFlush:true,depth},fitted=surroundLayout(next);
+  const xyz=rotateXZ(at.x,target.front-depth/2-fitted.frontProjection+fitted.centerZ,rotation);
+  return {spec:next,position:{...position,...xyz,elevation_mm:spec.elevation}};
+ }
  if(Math.abs(at.z-box.depth/2-rear)>120)return null;
  const neighbour=lowerMembers(adapter.items).find(it=>it.rotation===rotation&&Math.abs(it.back-rear)<=1.01&&
   Math.min(Math.abs(it.lo-at.x-box.width/2),Math.abs(it.hi-at.x+box.width/2))<=1.01);
@@ -498,7 +571,11 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
   if(isTall(spec.kitchenModel)){
    const box=surroundLayout(spec);
    const fitAt=requestedPosition??target?.metadata.position??findAssistantCabinetPosition(draft,spec,box);
-   const flush=flushTallCabinet(draft,spec,fitAt);
+   // Don't reselect a neighbour when the user detaches the front or edits only the top.
+   const refs=spec.kitchenTallAlignment,previous=target?.metadata.spec;
+   const keepDepth=previous&&!refs?.front&&(refs?.top||previous.kitchenTallAlignment?.front||
+    (spec.kitchenWallFlush&&spec.depth!==previous.depth));
+   const flush=keepDepth?null:flushTallCabinet(draft,spec,fitAt);
    if(flush){spec=flush.spec;requestedPosition=flush.position;}
   }
   const plan=prepareAssistantPlan(draft,{action:update?'update':'create',spec},{cabinetName:replaceSource?.name??name??target?.metadata.name,
@@ -541,6 +618,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
   draft.select(draft.items.find(it=>it.assistant_carcass?.group_id===id)?.item_id);
   return selectedCarcass(draft);
  }
+ if(fields.tallAlignment)fields=alignedTallSize(fields,tallAlignmentTargets(draft,current,rowPosition));
  const input=projectFixing?{...fields,shelfFixing:projectFixing,shelfChoices:boardFixingChoices(fields.shelfChoices,projectFixing)}:fields;
  const cargo=input.id==='tall-cargo'?kitchenCargoPlacement(draft,input,current,rowPosition):null;
  if(cargo&&!owned)rowPosition=cargo.position;
@@ -637,6 +715,21 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
      !cargoStorageFits(fitted.fields.height,18,fields.workshop.cargo,fields.workshop.cargoMode,fields.workshop.cargoFloor))
    continue;
   apply(kitchenSpec(fitted.fields),id,meta.name);
+ }
+ // Follow the two explicit datums independently, including a moved upper row.
+ // A removed target never silently switches the tower to another neighbour.
+ for(const [id,meta] of kitchenGroups){
+  const refs=meta.spec.kitchenTallAlignment;
+  if(!refs||id===active)continue;
+  const before=tallAlignmentTargets(adapter,null,meta.position),after=tallAlignmentTargets(draft,null,meta.position);
+  const changed=['top','front'].some(axis=>{
+   const value=targets=>targets[axis].find(t=>t.id===refs[axis])?.[axis];
+   return refs[axis]&&value(after)!=null&&value(after)!==value(before);
+  });
+  if(!changed)continue;
+  const selected=selectedCarcassIfUpdating(id),s=selected.metadata.spec;
+  const next=alignedTallSize(kitchenFields(s.kitchenModel,s),after);
+  apply(kitchenSpec(next),id,meta.name);
  }
  const recolored=wholeKitchen&&materialRoles.includes('front')&&applyKitchenFacadeMaterial(draft,fields.materials.front);
  const issue=fixturePlans(draft.items,draft.room).find(f=>f.error);if(issue)throw Error(issue.error);

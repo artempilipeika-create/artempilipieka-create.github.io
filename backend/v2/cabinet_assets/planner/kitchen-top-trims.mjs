@@ -8,6 +8,8 @@ import {stockMezzaninePlans} from './kitchen-stock-mezzanine.mjs';
 export const DEFAULT_TOP_TRIM=Object.freeze({width:80,projection:20});
 export const KITCHEN_CORNICE_THICKNESS=18;
 const thickness=KITCHEN_CORNICE_THICKNESS,maxLength=KITCHEN_TRIM_SHEET-20;
+// Allow a mounting gap up to the standard 20 mm overhang without moving a cabinet.
+const maxMountingGap=DEFAULT_TOP_TRIM.projection;
 
 export function topTrimSettings(settings){
  const {width,projection}={...DEFAULT_TOP_TRIM,...settings};
@@ -44,7 +46,7 @@ function runs(rows,keys){
  const ordered=[...rows].sort((a,b)=>key(a).localeCompare(key(b))||a.lo-b.lo),result=[];
  for(const row of ordered){
   const last=result.at(-1);
-  if(last&&key(row)===key(last)&&Math.abs(last.hi-row.lo)<=1&&row.hi-last.lo<=maxLength){
+  if(last&&key(row)===key(last)&&row.lo>=last.hi-1&&row.lo-last.hi<=maxMountingGap&&row.hi-last.lo<=maxLength){
    last.hi=row.hi;last.roofs.push(...row.roofs);
   }else result.push({...row,roofs:[...row.roofs]});
  }
@@ -63,7 +65,7 @@ function closeCorners(spans,width,projection){
  const joints=[],reach=width+projection;
  for(const [i,a] of spans.entries())for(const b of spans.slice(i+1)){
   if(a.top!==b.top||Math.abs(a.rotation-b.rotation)%180!==90||
-     !a.roofs.some(ra=>b.roofs.some(rb=>adjacent(ra,rb,projection+18))))continue;
+     !a.roofs.some(ra=>b.roofs.some(rb=>adjacent(ra,rb,Math.max(maxMountingGap,projection+thickness)))))continue;
   const outer=crossing(a,b,projection),inner=crossing(a,b,projection-width);
   const ends=[a,b].map((s,k)=>Math.abs(s.lo-outer[k])<Math.abs(s.hi-outer[k])?'lo':'hi');
   const distances=ends.map((end,k)=>Math.min(Math.abs((k?b:a)[end]-outer[k]),Math.abs((k?b:a)[end]-inner[k])));
@@ -111,6 +113,10 @@ export function kitchenTopTrimPlans(items,room,preferences){
   const x=roof[side],span=roof.rotation%180?room.depth:room.width;
   if(x*sign+projection>span/2)continue;
   const exposedFrom=Math.round(Math.max(roof.rear,...finished.filter(other=>other!==roof&&other.top===roof.top).flatMap(other=>{
+   if(other.rotation===roof.rotation){
+    const gap=sign*((sign<0?other.hi:other.lo)-x);
+    return gap>=-1&&gap<=maxMountingGap&&other.rear<roof.face&&other.face>roof.rear?[other.face]:[];
+   }
    const points=other.bounds[0].flatMap(x=>other.bounds[1].map(z=>localPoint({x,z},roof.rotation)));
    const spans=points.map(p=>p.x),depths=points.map(p=>p.z),probe=x+sign*2;
    return probe>=Math.min(...spans)-1&&probe<=Math.max(...spans)+1&&Math.min(...depths)<roof.face?depths:[];
@@ -143,6 +149,27 @@ export function kitchenTopTrimPlans(items,room,preferences){
    });
   }).map(({s,start,along,ends},i)=>make(s,'kitchen-cornice-'+i,along,start,ends));
 }
+// Both 45° cuts and straight ends form convex polygons. Test the actual
+// outlines, not the rectangular blanks which overlap at every mitre.
+export function corniceConflict(plans){
+ const strips=plans.filter(p=>p.ends).map(({item:t,ends})=>{
+  const points=corniceOutline(t.depth,t.width,ends).map(({line:[u,v]})=>{
+   const p=worldPoint({x:v-t.width/2,z:u-t.depth/2},t.rotation);
+   return {x:t.x+p.x,z:t.z+p.z};
+  });
+  const spans=[p=>p.x,p=>p.z,p=>p.x+p.z,p=>p.x-p.z].map(axis=>{
+   const values=points.map(axis);return [Math.min(...values),Math.max(...values)];
+  });
+  return {t,spans};
+ });
+ for(const [i,a] of strips.entries())for(const b of strips.slice(i+1)){
+  if(Math.abs(a.t.elevation_mm-b.t.elevation_mm)>=thickness)continue;
+  if(a.spans.every(([lo,hi],k)=>Math.min(hi,b.spans[k][1])-Math.max(lo,b.spans[k][0])>.001))
+   return 'Пересекаются планки карниза длиной '+a.t.width+' и '+b.t.width+' мм. Проверьте зазор между шкафами и выступ карниза.';
+ }
+ return null;
+}
+
 export function kitchenUpperAccessoryPlans(items,room,preferences){
  return [...stockMezzaninePlans(items,room),...kitchenTopTrimPlans(items,room,preferences)];
 }

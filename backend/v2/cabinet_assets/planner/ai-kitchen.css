@@ -48,7 +48,18 @@
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) .ai-kitchen-tabs button:focus-visible{outline:2px solid #17694c;outline-offset:2px}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) .ai-kitchen-tabs button[aria-current="step"]{background:#245743;color:#fff;border-color:#245743}.ai-kitchen-grid{align-items:start;gap:12px}
 .ai-kitchen-grid h3{margin:8px 0 0;font-size:15px}.ai-span{grid-column:1/-1}.ai-kitchen-grid fieldset{border:1px solid #c9d7cd;border-radius:8px;padding:10px}
-.ai-kitchen-grid fieldset label{display:flex;align-items:center;gap:6px}.ai-kitchen-grid input[type=checkbox]{width:auto}
+.ai-kitchen-grid fieldset label{display:flex;align-items:center;gap:6px}
+#ai-kitchen-dialog .ai-tall-align{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;background:#f4f8f5}
+#ai-kitchen-dialog .ai-tall-align legend{font-weight:650;font-size:14px;padding:0 6px}
+#ai-kitchen-dialog .ai-tall-align>div{display:grid;gap:7px;min-width:0;align-content:start}
+#ai-kitchen-dialog .ai-tall-align label{display:grid;min-width:0}
+#ai-kitchen-dialog .ai-tall-align select{max-width:100%;text-overflow:ellipsis}
+#ai-kitchen-dialog .ai-tall-align button{margin:0;min-height:36px;font-size:13px;padding:6px 9px;white-space:normal;line-height:1.3}
+#ai-kitchen-dialog .ai-tall-align [data-tall-clear]{background:none;color:#295342;border:0;text-decoration:underline;min-height:26px;padding:0;justify-self:start}
+#ai-kitchen-dialog .ai-tall-align small{color:#496353;font-size:12px;line-height:1.4}
+#ai-kitchen-dialog .ai-tall-align .ai-align-error{color:#9e2f1e}
+@media(max-width:540px){#ai-kitchen-dialog .ai-tall-align{grid-template-columns:minmax(0,1fr)}}
+.ai-kitchen-grid input[type=checkbox]{width:auto}
 .ai-kitchen-grid .ai-shelf-fixings{min-width:0;margin:0}
 .ai-shelf-fixings legend{padding:0 4px;font-weight:600;font-size:13px}
 .ai-shelf-fixings>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}

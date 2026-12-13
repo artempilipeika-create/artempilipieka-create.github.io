@@ -12,7 +12,7 @@ import {doorHardware} from './cabinet_assets/planner/wardrobe-door-layout.mjs';
 import {doorHinges} from './cabinet_assets/planner/wardrobe-hinges.mjs';
 import {feetCatalogue,panelFeet} from './cabinet_assets/planner/wardrobe-feet.mjs';
 import {fitSavedCornerPlinths} from './cabinet_assets/planner/wardrobe-plinth-runs.mjs';
-import {corniceOutline,kitchenUpperAccessoryPlans} from './cabinet_assets/planner/kitchen-top-trims.mjs';
+import {corniceConflict,corniceOutline,kitchenUpperAccessoryPlans} from './cabinet_assets/planner/kitchen-top-trims.mjs';
 
 const round = value => Math.round(value * 1e5) / 1e5;
 // BAZIS readback confirms four clipped 1 mm tapes on this straight donor,
@@ -207,7 +207,10 @@ function geometry(scene) {
       extraPanels.push(panel);
     }
   }
-  for(const {item,ends} of kitchenUpperAccessoryPlans(items,room,scene.kitchenParameters)){
+  const topPlans=kitchenUpperAccessoryPlans(items,room,scene.kitchenParameters);
+  const conflict=corniceConflict(topPlans);
+  if(conflict)issues.push(conflict);
+  for(const {item,ends} of topPlans){
     const {item_id:id,name,blank_axis:axis,blank_length_mm:length,blank_width_mm:width,blank_thickness_mm:thickness}=item;
     if(item.elevation_mm+item.height>room.height){issues.push(name+' выше потолка. Проверьте высоту и положение шкафа.');continue;}
     const outline=ends&&(ends.left||ends.right)?corniceOutline(width,length,ends):[];

@@ -13,7 +13,7 @@ import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
-import {kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitCornerOpening,previewKitchenWallGaps} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
+import {tallAlignmentTargets,alignTallFields,alignedTallSize,kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitCornerOpening,previewKitchenWallGaps} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {defaultBackMount,rearProjection} from './panel-machining.mjs';
 import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
@@ -212,6 +212,7 @@ export class AIKitchenUI{
  open(current,tab='size',wholeKitchen=false,newId=null,replaceSource=null){
   if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
   this.app.workspace?.panel('right',false);
+  this.tallPicks={};
   this.previousShelves=null;this.current=current;this.replaceSource=replaceSource;const id=current?.metadata.spec.kitchenModel??newId;
   const carrier=current?.items.find(it=>it.countertopDepthMm!=null);
   this.fields=current?kitchenFields(id,current.metadata.spec,this.app.adapter.state.kitchenShelfFixing,carrier?.countertopDepthMm):standardFields(this.app.adapter,id);
@@ -325,6 +326,7 @@ export class AIKitchenUI{
   if(dryer)this.fields.shelves=Number(this.fields.height>850);
   const f=this.fields,base=isBase(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink',basket=selectedBasket(f);
   const own=isWorkshop(f.id),corner=isCorner(f.id),tall=isTall(f.id),hasDoors=hasFurnitureDoor(f.id,f.workshop);
+  this.tallTargets=tall?tallAlignmentTargets(this.app.adapter,this.current):null;
   const machine=['base-oven','base-dishwasher','tall-appliance','tall-fridge','tall-cargo'].includes(f.id);
   this.dialog.dataset.section=this.tab;
   this.updateArmDrawing=null;this.updateCornerWidth=null;this.cargoControls=null;this.wallGapInfo=null;this.form.replaceChildren();
@@ -374,7 +376,8 @@ export class AIKitchenUI{
      this.wallGapInfo=el('div');this.wallGapInfo.className='ai-span';this.wallGapInfo.dataset.kitchenWallGaps='';
      this.wallGapInfo.setAttribute('aria-live','polite');grid.append(this.wallGapInfo);
     }
-   number('depth',f.id==='base-corner'?'Глубина корпуса угловой тумбы, мм':'Глубина боковины, мм',f.depth,...depthLimits,v=>{f.depth=v;});
+   const depth=number('depth',f.id==='base-corner'?'Глубина корпуса угловой тумбы, мм':'Глубина боковины, мм',f.depth,...depthLimits,v=>{f.depth=v;});
+   depth.readOnly=Boolean(f.tallAlignment?.front);
    if(base){
     number('worktopDepth',f.id==='base-corner'?'Глубина столешницы основного ряда, мм':'Глубина столешницы, мм',f.worktopDepth,200,1200,v=>{f.worktopDepth=v;});
     if(f.offsets)number('plinthSetback','От закрытого фасада до цоколя, мм',f.offsets.plinth,0,300,v=>{f.offsets={...f.offsets,plinth:v};f.autoPlinth=false;},.5);
@@ -397,7 +400,7 @@ export class AIKitchenUI{
    }else{
     const height=number('height',f.id==='tall-cargo'?'Высота без опор, мм':'Высота корпуса, мм',
      f.height,...heightLimits,v=>f.height=v);
-    height.readOnly=locked||Boolean(f.workshop?.alignment?.upper);
+    height.readOnly=locked||Boolean(f.workshop?.alignment?.upper||f.tallAlignment?.top);
     if(isTall(f.id))grid.append(el('p','Низ корпуса на опорах '+kitchenFootHeight(f)+' мм'));
     else{
      number('elevation','Низ от пола, мм',f.elevation,0,4800,v=>f.elevation=v).readOnly=locked||f.id==='wall-loft'&&!this.current;
@@ -408,6 +411,7 @@ export class AIKitchenUI{
       ],v=>{f.upperTop=v;if(v==='ceiling')f.height=this.app.adapter.room.height-f.elevation;}).disabled=locked;
     }
    }
+   if(tall)this.tallControls(grid);
    if(f.id==='wall-loft'){
     select('swing','Подъёмные фасады',f.swing,[['left','Один фасад'],['pair','Два фасада']],v=>f.swing=v);
     select('loftLift','Газлифт',f.loftLift??'',[['','По высоте проёма'],...loftSpringOptions],v=>f.loftLift=v||undefined);
@@ -546,6 +550,7 @@ export class AIKitchenUI{
     const align=select('cargoAlign','Выравнивание верха',f.workshop.cargoAlign,[
      ['auto','По соседнему шкафу'],['manual','Высота вручную']
     ],v=>f.workshop.cargoAlign=v);
+    if(f.tallAlignment?.top)align.parentElement.hidden=true;
     const list=el('fieldset');list.className='ai-span';list.append(el('legend','Выдвижная колонна'));
     const cards=el('div');cards.className='ai-hinge-grid';
     for(const p of Object.values(tallCargo)){
@@ -820,13 +825,68 @@ export class AIKitchenUI{
   const ref=refs.find(r=>r.id===o.alignment?.lower),fronts=o.drawers?ref?.drawer:ref?.door;
   if(fronts?.length>1&&o.drawers!==2)
    select('referenceIndex','Фасад в выбранном шкафу',o.alignment.index??0,fronts.map(([low,high],i)=>[i,(i+1)+' · '+low+'–'+high+' мм от пола']),v=>o.alignment.index=Number(v));
-  select('referenceUpper','Верх пенала по навесному шкафу',o.alignment?.upper??'',
+  if(!f.tallAlignment?.top)select('referenceUpper','Верх пенала по навесному шкафу',o.alignment?.upper??'',
    [['','Задать высоту вручную'],...choices.filter(r=>r.upper.length).map(r=>[r.id,r.name])],v=>changeRef('upper',v));
   if(!o.alignment?.lower)number('ovenLevel','Низ ниши духовки от пола, мм',o.ovenLevel+floor,300+floor,1050+floor,v=>o.ovenLevel=v-floor,.5);
   else try{
    const aligned=alignedPenalFields(f,this.app.adapter.items,floor,this.current?.metadata.group_id);
    grid.append(el('p','Низ ниши духовки '+(aligned.workshop.ovenLevel+floor)+' мм от пола.'));
   }catch{/* The preview reports the incompatible reference. */}
+ }
+ tallControls(grid){
+  const f=this.fields,targets=this.tallTargets;
+  const panel=el('fieldset');panel.className='ai-span ai-tall-align';
+  panel.append(el('legend','Выравнивание пенала'));
+  for(const [axis,title,action,empty] of [
+   ['top','Верхний шкаф для выравнивания','Вровень с верхними','Добавьте верхний шкаф.'],
+   ['front','Нижний шкаф для линии фасадов','От стены до линии фасадов','Добавьте нижнюю тумбу, обращённую в ту же сторону.']
+  ]){
+   const list=targets[axis],key=f.tallAlignment?.[axis],active=list.find(t=>t.id===key);
+   const block=el('div'),label=el('label',title),select=el('select'),note=el('small');
+   select.name=axis==='top'?'tallAlignTop':'tallAlignFront';
+   select.setAttribute('aria-label',title);
+   const mm=value=>value.toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:2})+' мм';
+   for(const t of list){
+    const value=mm(axis==='top'?t.top:t.fromWall);
+    select.add(new Option(t.name+' · '+value,t.id));
+   }
+   if(!list.length)select.add(new Option('Нет подходящих шкафов',''));
+   const selected=this.tallPicks[axis]??key;
+   if(list.some(t=>t.id===selected))select.value=selected;
+   const apply=button(action,()=>{
+    try{
+     this.fields=alignTallFields(f,targets,axis,select.value);
+     this.tallPicks[axis]=select.value;
+     this.render();
+     this.form.querySelector('[data-tall-align="'+axis+'"]')?.focus({preventScroll:true});
+    }catch(error){note.textContent=error.message;note.classList.add('ai-align-error');}
+   });
+   apply.dataset.tallAlign=axis;
+   apply.disabled=select.disabled=!list.length;
+   label.append(select);note.setAttribute('role','status');
+   const refresh=()=>{
+    note.classList.remove('ai-align-error');
+    const candidate=list.find(t=>t.id===select.value);
+    const prefix=active&&select.value===key?'Привязано · ':'';
+    select.title=select.selectedOptions[0]?.textContent??'';
+    note.textContent=!list.length?empty:key&&!active?'Прежний шкаф недоступен. Размер сохранён.':
+     prefix+(axis==='top'?'Верх с опорами '+mm(candidate.top):'От стены '+mm(candidate.fromWall)+
+       (f.id==='tall-open'?' до торца корпуса':' до фасада'));
+   };
+   select.onchange=()=>{this.tallPicks[axis]=select.value;refresh();};refresh();
+   block.append(label,apply,note);
+   if(key){
+    const clear=button('Снять привязку',()=>{
+     delete f.tallAlignment[axis];delete this.tallPicks[axis];
+     if(!Object.keys(f.tallAlignment).length)delete f.tallAlignment;
+     this.render();
+    });
+    clear.dataset.tallClear=axis;clear.setAttribute('aria-label',axis==='top'?'Снять привязку высоты':'Снять привязку глубины');
+    block.append(clear);
+   }
+   panel.append(block);
+  }
+  grid.append(panel);
  }
  fixingCards(grid,title,selected,index=null){
   const f=this.fields,group=el('fieldset');group.className='ai-shelf-fixings ai-span';group.append(el('legend',title));
@@ -1058,6 +1118,13 @@ export class AIKitchenUI{
   this.status.classList.remove('dryer-error');
   this.wallGapInfo?.replaceChildren();
   try{
+   if(f.tallAlignment){
+    Object.assign(f,alignedTallSize(f,this.tallTargets));
+    for(const key of ['height','depth']){
+     const input=this.form.elements.namedItem(key);
+     if(input?.readOnly)input.value=String(f[key]);
+    }
+   }
    this.updateCornerWidth?.();
    this.updateArmDrawing?.();
    const cargo=f.id==='tall-cargo'?kitchenCargoPlacement(this.app.adapter,f,this.current):null;
@@ -1075,7 +1142,7 @@ export class AIKitchenUI{
     info.textContent=(cargo.chosen?'Верх по шкафу «'+cargo.chosen.name+'» · '+cargo.chosen.top+' мм от пола. ':'')+
      clear+' мм в свету над возможной полкой'+(enough?(separate?' · можно поставить полку или отдельный верхний модуль.':' · можно поставить одну верхнюю полку.'):' · фасад на всю высоту, без полки.');
     const height=this.form.elements.namedItem('height');
-    if(height){height.readOnly=Boolean(cargo.chosen);if(height.readOnly)height.value=String(cargo.fields.height);}
+    if(height){height.readOnly=Boolean(cargo.chosen||f.tallAlignment?.top);if(height.readOnly)height.value=String(cargo.fields.height);}
    }
    if(this.dryerPositions)this.dryerPositions.textContent='';
    const b=this.build();

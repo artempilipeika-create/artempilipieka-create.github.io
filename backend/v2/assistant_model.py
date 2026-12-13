@@ -669,6 +669,11 @@ class DeskHutch(StrictModel):
 WORKSHOP_KITCHEN = {'base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'}
 TALL_CARGO_KITS = json.loads((ASSETS/'tall-cargo-kits.json').read_text())
 
+class KitchenTallAlignment(StrictModel):
+    top: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
+    front: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
+
+
 class PenalAlignment(StrictModel):
     lower: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     upper: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
@@ -744,6 +749,7 @@ class CarcassDesign(CarcassSpec):
     kitchenPenalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenTallAlignment: KitchenTallAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenDryer: KitchenDryer | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenModel: Literal['base-cargo','base-geo','base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -1421,6 +1427,8 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте исполнение кухонного модуля.')
         if self.depth<200 and self.kitchenModel!='base-swing':
             raise ValueError('Уменьшенная глубина предусмотрена для распашной нижней тумбы.')
+        if self.kitchenTallAlignment and not (self.kitchenModel or '').startswith('tall-'):
+            raise ValueError('Выбор шкафа для выравнивания доступен только для кухонного пенала.')
         if self.kitchenWorktop and not (self.kitchenModel or '').startswith('base-'):
             raise ValueError('Столешница относится к нижней кухонной тумбе.')
         blind_corner=self.kitchenModel=='base-corner' and self.kitchenStandard in (4,5,6)

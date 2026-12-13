@@ -110,6 +110,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
    plinthHeight:s?.feet?.heightMm,worktopThickness:s?.kitchenWorktop?.thickness,
    kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition??null,edging:s?.edging,
    upperTop:s?.kitchenUpperTop??'open',topFiller:s?.surround?.cap?.height??0,wallFlush:s?.kitchenWallFlush??false,
+   ...(s?.kitchenTallAlignment?{tallAlignment:{...s.kitchenTallAlignment}}:{}),
    ...(id==='wall-loft'&&s?.kitchenLiftArticle?{loftLift:s.kitchenLiftArticle}:{}),
    ...(id.startsWith('wall-')&&s?.surround?.upper?{mezzanine:{height:s.surround.upper.height,projection:s.surround.upper.projection??0}}:{}),
    orientation:pull&&['top','bottom'].includes(pull.edge)?'horizontal':'vertical',
@@ -165,6 +166,7 @@ export function kitchenSpec(f){
   s.surround={...s.surround,upper:{height,projection,divider:false,leaves:f.swing==='pair'?2:1,side:'left',opening:'lift',push:upperPush()}};
  }
  if(f.wallFlush)s.kitchenWallFlush=true;
+ if(tall&&(f.tallAlignment?.top||f.tallAlignment?.front))s.kitchenTallAlignment={...f.tallAlignment};
  if(f.id==='tall-cargo'&&s.workshop.cargoMode==='upper'){
   const height=Math.floor(cargoStorageClearance(f.height,s.thickness,s.workshop.cargo,'upper',s.workshop.cargoFloor))+2*s.thickness;
   s.height-=height;
