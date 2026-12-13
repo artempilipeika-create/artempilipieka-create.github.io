@@ -162,7 +162,8 @@ def scenario(page, projects, pid):
         }))).every(Boolean)""")
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
     expect(page.locator('[data-ai-kitchen="base-dishwasher"]')).to_be_visible()
-    expect(page.locator('[data-ai-kitchen="base-basket"]')).to_have_count(0)
+    for kind in ('base-basket','base-cargo','base-geo'):
+        expect(page.locator(f'[data-ai-kitchen="{kind}"]')).to_have_count(1)
     form=page.locator('#ai-kitchen-dialog')
     custom='91518079-f405-4256-984c-c6a256c16960'
     page.route('**/api/v2/catalogue/materials?*',lambda route:route.fulfill(json={'items':[{'name':'Дуб для теста','variant_id':custom,'thickness':18,'kind':'material'}]}))
@@ -370,7 +371,7 @@ def scenario(page, projects, pid):
     ids={}
     for kind in ['drawers-three','drawers-two','dryer','cargo']:
         page.evaluate("()=>MF_PLANNER.workspace.panel('left',true)")
-        if kind.startswith('drawers-'):
+        if kind.startswith('drawers-') or kind=='cargo':
             page.evaluate('kind=>MF_PLANNER.aiKitchen.filling.add(kind)',kind)
         else:
             page.locator('[data-ai-kitchen="'+kind+'"]').click()

@@ -12,6 +12,8 @@ export const maxOpening=105; // PRIME by AKS 112595, manufacturer opening angle.
 export function slidingKey(item){
  const id=item?.item_id??'';
  if(id.endsWith(':tall-cargo-face'))return 'cargo';
+ const basket=/:basket-face-([1-3])$/.exec(id);
+ if(basket)return 'basket-'+basket[1];
  const drawer=/(?::(hutch))?:drawer-(\d+-\d+)-(?:face|front|rear|bottom|side-left|side-right)$/.exec(id);
  if(!drawer)return null;
  return drawer[1]?'hutch':drawer[2];
@@ -194,7 +196,7 @@ function shapes(it,angle=0,slide=0,group){
  const origin=point([pose.dx,pose.dy??0,pose.dz+slide],Math.cos(base),Math.sin(base),[it.x,it.elevation_mm??0,it.z]);
  const drawer=slidingKey(it);
  const name=door?viewingDoorLabel(it):drawer==='hutch'?'Шуфляда над столешницей':
-  drawer&&drawer!=='cargo'?'Шуфляда '+(Number(drawer.split('-')[1])+1):it.name||'Соседний корпус';
+  drawer?.startsWith('basket-')?'Корзина '+drawer.slice(7):drawer&&drawer!=='cargo'?'Шуфляда '+(Number(drawer.split('-')[1])+1):it.name||'Соседний корпус';
  const local=it.blank_axis==='front'?fronts(group):[];
  const stock={lo:[-it.width/2,0,-it.depth/2],hi:[it.width/2,it.height,it.depth/2]};
  return (local.length&&local.some(p=>!p.vertices)?local:[stock,...local]).map(part=>placed(part.label||name,part,base+pose.a,origin,pose.pitch));
@@ -215,6 +217,12 @@ function roomSolids(room){
  return solids;
 }
 export function drawerStroke(items,id,key){
+ if(key?.startsWith('basket-')){
+  const face=items.find(it=>it.item_id===id+':basket-face-'+key.slice(7));
+  if(!face)return 0;
+  const s=face.assistant_carcass.spec;
+  return Math.min(s.kitchenBasket.article.startsWith('12284')?440:400,s.depth-30);
+ }
  if(key==='cargo'){
   const cargo=items.find(it=>it.item_id===id+':tall-cargo-face');
   return cargo?Math.min(500,cargo.assistant_carcass.spec.depth-30):0;
@@ -242,7 +250,7 @@ export function clearanceSession(items,entries,room,motion){
  // Other cabinets may use integrated fronts, rather than individual door blanks.
  const neighboring=items.filter(it=>it.module_type!=='blank'&&!own(it)&&!it.assistant_carcass&&it.width&&it.depth&&it.height);
  const walls=roomSolids(room);
- const faces=items.filter(it=>slidingKey(it)&&it.item_id.endsWith('-face'));
+ const faces=items.filter(it=>slidingKey(it)&&(it.item_id.endsWith('-face')||it.item_id.includes(':basket-face-')));
  function first(movable,obstacles,v){
   let result=null;
   for(const a of movable)for(const b of obstacles){
@@ -255,7 +263,7 @@ export function clearanceSession(items,entries,room,motion){
   return items.filter(it=>own(it)&&slidingKey(it)===key).flatMap(it=>shapes(it,0,slide,group(it)));
  }
  function drawer(key){
-  const face=items.find(it=>own(it)&&it.item_id.endsWith(':drawer-'+key+'-face'));
+  const face=items.find(it=>own(it)&&(it.item_id.endsWith(':drawer-'+key+'-face')||key.startsWith('basket-')&&slidingKey(it)===key));
   if(!face)return null;
   const travel=drawerStroke(items,motion.id,key),yaw=-(face.rotation||0)*rad;
   const fixed=items.filter(it=>own(it)&&it.blank_axis==='side').flatMap(it=>fronts(group(it),true)

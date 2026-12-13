@@ -31,12 +31,17 @@ export function nativeMetalDrawers(items,resolveMaterial){
   if(Number(floorMaterial?.thickness)!==16||Number(rearMaterial?.thickness)!==16)
    throw Error(bottom.name+' · выберите материал ЛДСП 16 мм для дна и задней стенки.');
   const rotation=bottom.rotation??0,p=localPoint(bottom,rotation);
-  const centre={x:p.x-bone.x,z:p.z-bone.z-bone.d/2-install.depth/2};
+  // Direct fragments keep their runner depth. Only the universal donor
+  // changes its length when the cabinet depth changes.
+  const source=kit.fragment??product;
+  const depth=kit.fragment?source.frame[2]:install.depth;
+  const centre={x:p.x-bone.x,z:p.z-bone.z-bone.d/2-depth/2};
   rows.push({
    name:product.name+' · '+kit.length+' мм · '+bottom.name,blank_item_id:bottom.item_id,
-   source_file:product.source,source_sha256:product.sha,source_default:{width:product.frame[0],height:product.frame[1],depth:product.frame[2]},
-   target:{width:bottom.width+bone.deduction,height:size.nativeHeight,depth:install.depth},
+   source_file:source.source,source_sha256:source.sha,source_default:{width:source.frame[0],height:source.frame[1],depth:source.frame[2]},
+   target:{width:bottom.width+bone.deduction,height:kit.fragment?source.frame[1]:size.nativeHeight,depth},
    position:{...worldPoint(centre,rotation),y:bottom.elevation_mm-bone.y},rotation,elastic_resize:true,
+   ...(kit.fragment?{runner_article:kit.hardware[0].article}:{}),
    material_assignments:{body:floorMaterial,drawer:floorMaterial},metal_drawer_materials:{bottom:floorMaterial,rear:rearMaterial},
    production_note:[bottom.production_note,rear.production_note].filter(Boolean).join('\n')
   });

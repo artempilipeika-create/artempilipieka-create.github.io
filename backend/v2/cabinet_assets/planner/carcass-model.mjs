@@ -48,7 +48,7 @@ export function carcassSpec(input={}){
     shelfSetback:20,shelfGap:0,edgeThickness:1,edgePolicy:'front',...input};
   const sinkOffset=sinkDoorHingeOffset(s);
   if(s.front&&sinkOffset)s.front={...s.front,offset:sinkOffset};
-  for(const [key,min,max,label] of [['width',200,2400,'Ширина'],['height',s.kitchenModel==='wall-loft'?150:200,3000,'Высота'],['depth',s.kitchenModel==='base-swing'?138:200,1200,'Глубина'],
+  for(const [key,min,max,label] of [['width',s.kitchenModel==='base-cargo'?150:200,2400,'Ширина'],['height',s.kitchenModel==='wall-loft'?150:200,3000,'Высота'],['depth',s.kitchenModel==='base-swing'?138:200,1200,'Глубина'],
     ['thickness',10,40,'Толщина'],['shelves',0,10,'Количество полок'],['sections',1,4,'Количество секций'],
     ['elevation',0,5000,'Низ от пола'],['shelfSetback',0,100,'Отступ полки'],['shelfGap',0,10,'Зазор полки']])
     if(!Number.isInteger(s[key])||s[key]<min||s[key]>max)throw Error(label+': '+min+'–'+max+'.');
@@ -284,7 +284,7 @@ export function buildCarcass(input={},options={}){
     }
   }
   for(const basket of basketLayout(s))if(basket.p.attached)
-    add('basket-face-'+(basket.index+1),'Фасад выдвижной корзины '+(basket.index+1),'front',basket.high-basket.low,W-3,18,0,basket.low,D/2+9,'1111');
+    add('basket-face-'+(basket.index+1),basket.p.mount?'Фасад '+basket.p.series+' '+basket.p.article:'Фасад выдвижной корзины '+(basket.index+1),'front',basket.high-basket.low,W-3,18,0,basket.low,D/2+9,'1111');
   clearProfileShelves(s,parts,legHeight);
   const drawerIssues=[],hingeConflicts=[],hingeLocations=[],pushLocations={};
   if(s.front?.autoHinges||s.front?.hinges){

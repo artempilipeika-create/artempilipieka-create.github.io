@@ -227,3 +227,10 @@ dialog.kitchen-parameters{
 .ai-dryer-details caption{text-align:left;color:#355449;font-weight:600}
 .ai-dryer-details th,.ai-dryer-details td{border-bottom:1px solid #d2e0d9;text-align:left;padding:2px 6px 2px 0}
 @media(max-width:540px){.ai-dryer-details{display:block}.ai-dryer-details>div:first-child:has(img){float:right;margin-left:10px}.ai-dryer-details table{clear:both}}
+.ai-pullout-settings p{grid-column:1/-1;margin:2px 0;line-height:1.45}
+.ai-pullout-settings .ai-span button{margin-top:5px}
+.ai-pullout-grid{position:relative;max-height:clamp(215px,33vh,390px);overscroll-behavior:contain}
+.ai-pullout-grid button{min-width:0;white-space:normal;line-height:1.35}
+.ai-pullout-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #267359}
+.ai-pullout-info{line-height:1.45;overflow-wrap:anywhere;font-size:13px}
+.ai-pullout-info small{display:block}.ai-pullout-info a{display:inline-block;margin:8px 14px 0 0;color:#15553e;text-decoration:underline}

@@ -3,9 +3,10 @@ import argparse
 import hashlib
 import json
 import re
+import zlib
 from pathlib import Path
 
-from fr3d_reader import cached, child, frame, kit, load, rules, scheme, vals, walk
+from fr3d_reader import RichReader, hardware, panelinfo, cached, child, frame, kit, load, rules, scheme, vals, walk
 
 
 SOURCES = {
@@ -47,7 +48,40 @@ def board_role(name):
     return None
 
 
-def lengths(model):
+EXTERNAL_KITS = {
+    '117356': 'Slimbox Evolution L-500 H=116 белый PUSH TO OPEN ДСП16мм (117356).fr3d',
+    '12.0059': '12.0059 Ящик низкий AQ LineBox NL=350 H=88 белый.fr3d',
+}
+
+
+def external_kit(entry, directory):
+    # Resolve only known basenames inside the selected workshop library. Never
+    # follow paths or execute installation instructions embedded in a fragment.
+    name = vals(child(entry, 'PrimObj'))['File'].split('\\')[-1]
+    if not directory or name not in EXTERNAL_KITS.values():
+        return None
+    matches = list(directory.rglob(name))
+    if not matches or len({hashlib.sha256(f.read_bytes()).digest() for f in matches}) != 1:
+        raise ValueError(f'No unique source for {name}')
+    path = matches[0]
+    b = path.read_bytes()
+    reader = RichReader(zlib.decompress(b[b.index(b'\xff\x01x\x9c')+2:]))
+    t = reader.node()
+    if reader.i != len(reader.b):
+        raise ValueError(f'Incomplete fragment {name}')
+    model = child(t, 'Model')
+    bounds = frame(model)
+    panels = []
+    for node, transform, key in walk(model):
+        if vals(node).get('Type') == 4002 and vals(node).get('Thick', 0) >= 1:
+            panel = panelinfo(node, transform, key)
+            panels.append({'name': panel['name'], **panel['bounds']})
+    return {'frame': bounds, 'panels': panels, 'hardware': hardware(t),
+            'fragment': {'source': name, 'sha': hashlib.sha256(b).hexdigest(),
+                         'frame': bounds['size']}}
+
+
+def lengths(model, directory=None):
     output = []
     for entry in schemes(model, 4):
         raw = kit(entry)
@@ -57,8 +91,12 @@ def lengths(model):
             raise ValueError(f'No nominal runner length in {name}')
         result = {'length': int(number[1]), 'range': interval_from_rows(raw['rules'])}
         if raw.get('missing_cache'):
-            output.append({**result, 'missing': True})
-            continue
+            resolved = external_kit(entry, directory)
+            if not resolved:
+                output.append({**result, 'missing': True})
+                continue
+            raw.update(resolved)
+            result['fragment'] = resolved['fragment']
         width, height, depth = raw['frame']['size']
         axis_z = depth if depth > 100 else 0
         boards = {}
@@ -88,13 +126,13 @@ def lengths(model):
     return output
 
 
-def build(source_dir):
+def build(source_dir, directory=None):
     data = {}
     for key, (title, finish, file) in SOURCES.items():
         path = source_dir/file
         model = child(load(path), 'Model')
         outer = frame(model)
-        fixed_lengths = lengths(model)
+        fixed_lengths = lengths(model, directory)
         heights = [{'range': [0, 1000], 'nativeHeight': outer['size'][1], 'kits': fixed_lengths}]
         if key.startswith('slimbox'):
             heights = []
@@ -106,7 +144,7 @@ def build(source_dir):
                 if tuple(span) in seen:
                     continue
                 source = child(cached(entry), 'Model')
-                kits = lengths(source)
+                kits = lengths(source, directory)
                 if not kits:
                     continue
                 seen.add(tuple(span))
@@ -124,5 +162,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source_dir', type=Path)
     parser.add_argument('--output', type=Path, default=Path('backend/v2/cabinet_assets/planner/workshop-drawer-kits.json'))
+    parser.add_argument('--library', type=Path, help='Root of the supplied runner fragments')
     args = parser.parse_args()
-    args.output.write_text(json.dumps(build(args.source_dir),ensure_ascii=False,separators=(',',':'))+'\n')
+    args.output.write_text(json.dumps(build(args.source_dir, args.library),ensure_ascii=False,separators=(',',':'))+'\n')

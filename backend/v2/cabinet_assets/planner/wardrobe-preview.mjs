@@ -115,6 +115,11 @@ export class WardrobePreview{
     if(this.slot!==slot&&this.motion.requested?.split('-')[0]!==String(slot))this.motion.requested=null;
     this.slot=slot;
     if(built.spec.kitchenModel==='tall-cargo'&&interior&&this.motion.requested!=='cargo')this.motion.toggleDrawer('cargo');
+    this.basket=Boolean(built.spec.kitchenBasket);
+    if(this.basket&&interior&&!this.motion.requested){
+      const faces=this.adapter.items.filter(it=>drawerKey(it)?.startsWith('basket-'));
+      if(faces.length)this.motion.toggleDrawer(drawerKey(faces.at(-1)));
+    }
     const bank=interior?built.drawerBanks?.[slot]:null,count=bank?.faces.length||0;
     if(this.select.dataset.bank!==slot+':'+count){
       this.select.replaceChildren(new Option('Все шуфляды',''),...Array.from({length:count},(_,i)=>new Option('Шуфляда '+(i+1),slot+'-'+i)));
@@ -143,7 +148,8 @@ export class WardrobePreview{
     const hit=this.ray.intersectObject(this.model,true).find(h=>h.object.visible&&h.object.isMesh);
     const item=this.adapter.items.find(it=>it.item_id===hit?.object.userData.itemId);
     if(this.onPart&&item){this.onPart(item.item_id.slice(groupId.length+1));return;}
-    const key=drawerKey(item);if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
+    const key=drawerKey(item);if(key?.startsWith('basket-')){this.showDrawer(this.motion.requested===key?null:key);return;}
+    if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;
     if(key==='cargo'||key==='hutch'){this.showDrawer(this.motion.requested===key?null:key);return;}
     const slot=Number(key.split('-')[0]);
     this.showDrawer(this.motion.requested===key?null:key);this.onPick(sectionOf(slot),levelOf(slot),Number(isRightBank(slot)));
@@ -165,12 +171,12 @@ export class WardrobePreview{
       this.outline.visible=Boolean(selected);
       if(selected)this.outline.box.setFromObject(selected.group);
     }
-    const bounds=this.lifting?this.bounds.clone().expandByObject(this.model):this.bounds;
+    const bounds=this.lifting||this.basket?this.bounds.clone().expandByObject(this.model):this.bounds;
     const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());
     const aspect=w/h,tan=Math.tan(this.camera.fov*Math.PI/360);
     const distance=Math.max(size.y/.85,(size.x+size.z*.55)/(.81*aspect))/(2*tan)+size.z*.82;
     this.camera.aspect=aspect;this.camera.updateProjectionMatrix();
-    this.camera.position.copy(center).addScaledVector(new THREE.Vector3(.35,this.lifting?-.22:.16,1).normalize(),distance);
+    this.camera.position.copy(center).addScaledVector(new THREE.Vector3(this.basket ? .89:.35,this.lifting?-.22:this.basket ? .59:.16,1).normalize(),distance);
     this.camera.lookAt(center);this.camera.updateMatrixWorld();
     const renderer=owner.renderer,old=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
     try{

@@ -44,6 +44,8 @@ class CarcassSpec(StrictModel):
 
     @model_validator(mode='after')
     def construction(self):
+        if self.width < 200 and getattr(self, 'kitchenModel', None) != 'base-cargo':
+            raise ValueError('Ширина меньше 200 мм предусмотрена только для узкого карго.')
         if self.height < 200 and getattr(self, 'kitchenModel', None) != 'wall-loft':
             raise ValueError('Высота корпуса должна быть не меньше 200 мм.')
         if self.recipe == 'sink' and (self.back or self.shelves or self.sections != 1):
@@ -92,6 +94,8 @@ PLINTH_FEET = {row['article']: row for row in json.loads(
 )}
 
 ASSETS=Path(__file__).parent/'cabinet_assets/planner'
+KITCHEN_BASKETS=json.loads((ASSETS/'kitchen-baskets.json').read_text(encoding='utf-8'))
+KITCHEN_PULLOUTS=json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8'))
 WALL_DRYERS=json.loads((ASSETS/'wall-dryers.json').read_text(encoding='utf-8'))
 DECOR_FEET={row['article']:row for row in json.loads((ASSETS/'decor-feet.json').read_text()) if not row.get('issue')}
 DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
@@ -591,8 +595,10 @@ class KitchenDryer(StrictModel):
 
 
 class KitchenBasket(StrictModel):
-    article: Literal['114062','114063','115610','115611']
-    count: int=Field(ge=1,le=3)
+    article: str=Field(pattern=r'^[0-9]{5,6}$')
+    variant: str | None=Field(default=None,max_length=20,exclude_if=lambda v:v is None)
+    sinkDrop: int | None=Field(default=None,ge=1,le=3000,strict=True,exclude_if=lambda v:v is None)
+    count: int=Field(ge=1,le=3,strict=True)
     pull: str | None=Field(default=None,exclude_if=lambda v:v is None)
 
 
@@ -724,6 +730,7 @@ class CarcassDesign(CarcassSpec):
     deskHutch: DeskHutch | None = Field(default=None,exclude_if=lambda v:v is None)
     gluedPanels: list[Literal['top','bottom','left','right']] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     kitchenWorktop: KitchenWorktop | None = Field(default=None,exclude_if=lambda v:v is None)
+    width: int = Field(ge=150,le=2400,strict=True)
     depth: int = Field(ge=138,le=1200,strict=True)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -739,7 +746,7 @@ class CarcassDesign(CarcassSpec):
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenDryer: KitchenDryer | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
-    kitchenModel: Literal['base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    kitchenModel: Literal['base-cargo','base-geo','base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     overallHeight: int | None = Field(default=None, ge=200, le=5000, strict=True, exclude_if=lambda v:v is None)
     surround: WardrobeSurround | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1381,16 +1388,30 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Для подсветки под шкафом нужно дно из ЛДСП.')
         basket=self.kitchenBasket
         attached=bool(basket and basket.article!='115611')
-        if bool(basket)!=(self.kitchenModel=='base-basket'):
-            raise ValueError('Выберите комплект для корпуса с корзинами.')
+        if not basket and self.kitchenModel in ('base-basket','base-cargo','base-geo'):
+            raise ValueError('Выберите комплект для выдвижного фасада.')
         if basket:
-            focus=basket.article in ('114062','114063')
-            back=self.backMount
-            deduction=((back.offset or 0)+back.width) if back else 0
-            free_h=(self.height-2*self.thickness)//basket.count
-            if (self.width!=(800 if basket.article=='114063' else 600) or self.shelves or self.depth-deduction<(465 if focus else 480)
-                    or free_h<(173 if focus else 160)+(36.5 if attached and self.front and self.front.topProfile else 0)):
-                raise ValueError('Проверьте ширину и свободное место для выбранных корзин.')
+            sink=self.kitchenModel=='base-sink'
+            if basket.variant:
+                part=KITCHEN_PULLOUTS.get(basket.variant)
+                if (not part or part['article']!=basket.article or basket.count!=1 or
+                        (self.kitchenModel not in ('base-geo','base-sink') if part['series']=='GEO X' else self.kitchenModel!='base-cargo')):
+                    raise ValueError('Проверьте исполнение карго или контейнеров.')
+                if sink!=(basket.sinkDrop is not None):
+                    raise ValueError('Для контейнеров под мойкой укажите габарит чаши с сифоном.')
+                overhead=max(basket.sinkDrop or 0,117 if self.front and self.front.topProfile else 80) if sink else (
+                    57 if self.front and self.front.topProfile else self.thickness)
+                available=self.depth-(self.thickness if sink else self.rear_clearance)
+                if self.shelves or self.width!=part['width'] or available<part['depth'] or self.height-self.thickness-overhead<part['height']:
+                    raise ValueError('Не хватает места для выбранного карго или контейнеров. Проверьте ширину, глубину и высоту.')
+            else:
+                part=KITCHEN_BASKETS.get(basket.article)
+                if self.kitchenModel!='base-basket' or not part or basket.sinkDrop is not None:
+                    raise ValueError('Выберите корзину для соответствующего корпуса.')
+                need=max(part['height'],part['bounds'][1][1])+(36.5 if attached and self.front and self.front.topProfile else 0)
+                if (self.width!=part['width'] or self.shelves or self.depth-self.rear_clearance<part['depth'] or
+                        (self.height-2*self.thickness)//basket.count<ceil(need)):
+                    raise ValueError('Проверьте ширину и свободное место для выбранных корзин.')
             if attached and (not self.front or self.front.hinges or self.front.handles or self.front.autoHinges or
                     (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('mount')!='surface' and DOOR_HARDWARE.get(basket.pull,{}).get('family')!='monblan')):
                 raise ValueError('Для фасада корзины выберите профиль Gola или ручку.')
@@ -1648,7 +1669,7 @@ class CarcassDesign(CarcassSpec):
             b=self.backMount
             if b.layout and (b.kind=='groove')!=(b.layout in ('sides','perimeter')):
                 raise ValueError('Выбранная обработка не соответствует посадке задней стенки.')
-            kitchen_back = own or self.kitchenModel in ('base-basket','base-swing','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft')
+            kitchen_back = own or self.kitchenModel in ('base-cargo','base-geo','base-basket','base-swing','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft')
             if kitchen_back and self.recipe=='base' and b.layout=='perimeter' and (b.offset or 0)+b.width>=80:
                 raise ValueError('Паз выходит за глубину задней царги 80 мм.')
             if not self.back or self.backThickness or (self.recipe not in ('shelves','divided') and not kitchen_back) or b.depth>=self.thickness or (b.offset or 0)+b.width>=self.depth or (b.kind=='rabbet' and b.offset) or (b.kind=='groove' and b.offset is None):

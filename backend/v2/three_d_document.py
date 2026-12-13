@@ -16,7 +16,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate,TableStyle,Spacer,PageBreak,KeepTogether,Image as RLImage
 import json
 from .localized_pdf import Canvas, Paragraph, Table
-from .assistant_model import ASSETS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS, WALL_DRYERS
+from .assistant_model import ASSETS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS, WALL_DRYERS, KITCHEN_PULLOUTS
 from .document_renderer import FONTS
 from .three_d_corner import corner_variant
 from .three_d_cargo import cargo_variant, cargo_hardware, cargo_contents, cargo_adjustment
@@ -267,7 +267,15 @@ def hardware_for(it, *, extra_plinth_foot=False):
     if basket:=spec.get('kitchenBasket'):
         sku=basket['article']
         if key=='bottom':
-            rows=[*rows,_row('Выдвижная корзина '+('FOCUS' if sku.startswith('114') else 'ICON')+(' за дверью' if sku=='115611' else ' с креплением фасада'),basket['count'],'set',sku)]
+            if p:=KITCHEN_PULLOUTS.get(basket.get('variant')):
+                mount={'left':'слева','right':'справа','bottom':'на дно','both':'на боковины'}[p['mount']]
+                kind='Контейнеры' if 'litres' in p else 'Карго-органайзер' if p['series']=='FLAT LINE' else 'Карго'
+                label=f"{kind} {p['series']} {p['nominal']} мм, {p['finish']}, {mount}"
+                if 'litres' in p:label+=f", {p['litres']} л"
+                if 'soft' in p:label+=', с доводчиком' if p['soft'] else ', без доводчика'
+            else:
+                label='Выдвижная корзина '+('FOCUS' if sku.startswith('114') else 'ICON')+(' за дверью' if sku=='115611' else ' с креплением фасада')
+            rows=[*rows,_row(label,basket['count'],'set',sku)]
             if front.get('topProfile') and sku!='115611' and basket['count']>1:
                 seams=basket['count']-1
                 rows.extend([_row('Профиль Gola C между корзинами',seams*spec['width']/1000,'m','118129'),
@@ -537,7 +545,7 @@ def _panel_hardware(it):
         article = shelf.partition('/')[2]
         metadata = it.get('assistant_carcass') or {}
         cabinet_spec = metadata.get('spec') or {}
-        joint_key = 'top' if cabinet_spec.get('kitchenModel') in ('base-basket','base-swing','base-vitrine','base-drawer-unit','base-corner') and key in ('rail-front','rail-rear') else key
+        joint_key = 'top' if cabinet_spec.get('kitchenModel') in ('base-basket','base-cargo','base-geo','base-swing','base-vitrine','base-drawer-unit','base-corner') and key in ('rail-front','rail-rear') else key
         scheme = article if shelf else (cabinet_spec.get('joints') or {}).get(joint_key)
         if scheme == 'cam_dowel':
             return [_row('Эксцентриковая стяжка для плиты 18 мм',4),_row('Шкант деревянный 8×35',4,'pcs','39319')],None

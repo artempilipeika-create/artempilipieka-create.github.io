@@ -78,7 +78,7 @@ export function secureDoorShelf(s){
  s.shelfChoices=rows;
 }
 import {workshopLeaves,workshopProfiles} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
-import {kitchenBaskets,basketMidProfiles} from './kitchen-baskets.mjs';
+import {basketProduct,basketMidProfiles} from './kitchen-baskets.mjs';
 function legacyProfiles(s){
  const f=s.front;if(!f)return [];
  const installed=workshopProfiles(s);if(installed)return installed;
@@ -109,7 +109,7 @@ function bandLeaves(f,row,swing,a,b,low,high,center){
 }
 export function baseWardrobeDoors(s,banks=[]){
  const original=workshopLeaves(s);if(original)return original.length?adjustedHingeDoors(s,original):original;
- if(kitchenBaskets[s.kitchenBasket?.article]?.attached)return [];
+ if(basketProduct(s.kitchenBasket)?.attached)return [];
  const f=s.front;if(!f)return [];
  if(s.dresser)return dresserLeaves(s,sectionSpans(s),banks);
  const divisions=f.division;

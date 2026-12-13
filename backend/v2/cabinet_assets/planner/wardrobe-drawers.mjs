@@ -229,7 +229,14 @@ export function buildDrawerBoards(spec,banks,add){
    if(f.metal){
     const {system,kit,y,z,clearDepth,facadeHeight}=f.metal;
     const ceiling=f.boxTop??f.y+f.height;
-    if(y+kit.height>ceiling+.001)throw Error('Шуфляда '+(j+1)+' · '+f.metal.product.name+' пересекает верх проёма или Gola. Выберите более низкий борт.');
+    if(y+kit.height>ceiling+.001){
+     const gap=Math.ceil((y+kit.height-ceiling)*10)/10;
+     const gola=Boolean(spec.front?.topProfile);
+     const error=Error('Шуфляда '+(j+1)+' · '+f.metal.product.name+' — по высоте не хватает '+gap+
+       ' мм'+(gola?' между профилями Gola':' в проёме')+'. Выберите более низкий борт или увеличьте высоту фасада.');
+     if(gola&&system==='slimbox-push')error.pushWithoutGola=true;
+     throw error;
+    }
     if(!b.internal)add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
     for(const [role,p] of Object.entries(kit.boards)){
      const floor=role==='bottom',w=b.mountWidth-p.deduction;

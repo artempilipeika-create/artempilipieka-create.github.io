@@ -1855,6 +1855,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(hingeItems.some(row=>row.kitchen_loft_hardware))payload.minimum_importer='9.9.67';
   if(blankItems.some(row=>row.metal_drawer_materials))payload.minimum_importer='9.9.69';
   if(fittingItems.some(row=>row.dryer_holes))payload.minimum_importer='9.9.70';
+  const pullouts=fittingItems.some(row=>row.kitchen_opening_mm!=null)||blankItems.some(row=>row.runner_article);
+  if(pullouts)payload.minimum_importer='9.9.71';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
@@ -1873,6 +1875,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(doorHardware.length)guidance.push('Ручки и профили: '+doorHardware.length+' шт.');
   if(liraProfiles.length)guidance.push('Профили LIRA · '+liraProfiles.length+' отр. Фрагменты входят в комплект AKS.');
   if(fittingItems.some(row=>row.dryer_holes))guidance.push('Для сушек выберите папку с исходными FR3D верхнего монтажа.');
+  if(pullouts)guidance.push('Для фурнитуры выберите общую папку с исходными FR3D из «ИИ» и «Направляющие».');
+  if(fittingItems.some(row=>row.article==='36027'))guidance.push('NORWIG 36027 · выставьте задние стабилизаторы по шагу 7 инструкции AKS в проём 114 мм.');
   if(fittingItems.length)guidance.push('Механизмов наполнения AKS: '+fittingItems.length+'.');
   if(rodItems.length)guidance.push('Штанг с держателями: '+rodItems.length+'.');
   if(wardrobeDrawerItems.length)guidance.push('Шуфляды AKS экспортированы с родным крепежом.');
