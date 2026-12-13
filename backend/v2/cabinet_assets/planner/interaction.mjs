@@ -192,7 +192,11 @@ export class Interaction {
       if(before&&after?.item_id===before.item_id&&after.height!==oldHeight){
         this.scene.heightOffer={id:after.item_id,height:after.height};this.adapter.notify();
       }
-      return true;}catch(error){this.adapter.status(error.message);return false;}
+      return true;}catch(error){this.reportAddError(error);return false;}
+  }
+  reportAddError(error){
+    this.adapter.status(error.message);
+    if(error.dryerFit)this.onDryerIssue?.(error.message);
   }
   add(opt){return this.change('Добавление модуля',()=>{
     const draft=this.newCatalogueDraft(opt),placements=cabinetPlacementItems(this.adapter.items);
@@ -269,7 +273,7 @@ export class Interaction {
       this.catalogueDraft=this.newCatalogueDraft(this.cardOptions(card));this.dropAnchors={};this.dropResult=null;
       e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',card.getAttribute('aria-label')||'Модуль');
       this.scene.controls.enabled=false;
-    }catch(error){e.preventDefault();this.adapter.status(error.message);}
+    }catch(error){e.preventDefault();this.reportAddError(error);}
   }
   catalogueOver(e){
     if(this.editable()&&this.equipment?.catalogueOver(e))return;

@@ -7,6 +7,7 @@ from typing import Literal, Annotated
 from uuid import UUID
 from pydantic import ConfigDict, Field, StrictBool, model_validator
 from .auth_api import StrictModel
+from .wall_dryer_fit import dryer_height_error, dryer_depth_error
 
 
 def niche_slot(section, level, column=0):
@@ -1359,7 +1360,7 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Укажите комплект сушки для верхнего шкафа.')
         kit=WALL_DRYERS.get(dryer.article) if dryer else None
         if dryer:
-            if not kit or kit['width']!=self.width or self.height<600 or not self.front or self.front.offset!=130:
+            if not kit or kit['width']!=self.width or not self.front or self.front.offset!=130:
                 raise ValueError('Проверьте размер шкафа, артикул сушки и отступ петель 130 мм.')
             if (self.shelves!=int(self.height>850) or self.sectionShelves!=[self.shelves] or
                 self.topGaps!=([dryer.gap] if self.shelves else None) or self.kitchenAutoShelves or
@@ -1368,8 +1369,14 @@ class CarcassDesign(CarcassSpec):
             inset=max((ceil(18+(2 if h.recess is None else h.recess)+(2 if h.push else 1))
                        for h in (self.front.hinges or {}).values() if DOOR_HINGES[h.article]['kind']=='inset'),default=0)
             free=self.depth-self.rear_clearance-inset
-            if free<kit['minDepth'] or kit['maxDepth'] and free>kit['maxDepth']:
-                raise ValueError('Полезная глубина не подходит для выбранной сушки.')
+            upper=max(row[0] for row in kit['holes'])+(0 if kit['profile'] else self.thickness)
+            issue=dryer_height_error(kit['series'], upper, self.height, inset=bool(inset),
+                                     top_profile=self.front.topProfile,
+                                     shelf_drop=(dryer.gap+self.thickness) if self.shelves else 0)
+            if not issue:
+                issue=dryer_depth_error(kit['series'],self.depth,free,kit['minDepth'],kit['maxDepth'])
+            if issue:
+                raise ValueError(issue)
             if kit['profile'] and self.lighting and self.lighting.get('bottom'):
                 raise ValueError('Для подсветки под шкафом нужно дно из ЛДСП.')
         basket=self.kitchenBasket

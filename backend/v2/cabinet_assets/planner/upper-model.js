@@ -17,9 +17,10 @@
  };
  const family=v=>families.find(f=>f.door_count===v?.door_count)||null;
  const available=(v,patch)=>{const target={...v,...patch};return variants.find(x=>['door_count','side','filling','execution'].every(k=>x[k]===target[k]))||null;};
- const limits=v=>({w:[v.filling==='dryer'?400:300,v.door_count===1?600:v.filling==='dryer'?900:1200],h:[v.filling==='dryer'?600:300,1400],d:[250,500]});
+ const limits=v=>({w:[v.filling==='dryer'?400:300,v.door_count===1?600:v.filling==='dryer'?900:1200],h:[v.filling==='dryer'?root.MF_DRYER_FIT.stock(v).minimum:300,1400],d:[250,500]});
  function dimensionError(it,v=info(it)){
   if(!v)return 'Фрагмент верхнего шкафа не совпадает с проверенным исходником';
+  if(v.filling==='dryer'){const message=root.MF_DRYER_FIT.stockError(v,it);if(message)return message;}
   const l=limits(v);
   for(const [key,axis,label]of [['width','w','Ширина'],['height','h','Высота'],['depth','d','Глубина']])
    if(!Number.isInteger(it[key])||it[key]<l[axis][0]||it[key]>l[axis][1])return label+' верхнего шкафа: '+l[axis][0]+'–'+l[axis][1]+' мм';

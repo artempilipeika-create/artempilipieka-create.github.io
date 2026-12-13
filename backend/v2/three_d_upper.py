@@ -1,6 +1,7 @@
 """Exact upper donor identities shared with the browser; never substitute a source."""
 import json
 from pathlib import Path
+from .wall_dryer_fit import stock_dryer_error
 VARIANTS=json.loads((Path(__file__).parent/'cabinet_assets/planner/upper-variants.json').read_text())
 ARCHIVED=[old for v in VARIANTS for old in v.get('previous_sources',[])]
 BY_ID={v['id']:v for v in VARIANTS+ARCHIVED}
@@ -21,11 +22,11 @@ def upper_variant(it):
 
 def upper_error(it,v):
     bounds={'width':(400 if v['filling']=='dryer' else 300,600 if v['door_count']==1 else 900 if v['filling']=='dryer' else 1200),
-            'height':(600 if v['filling']=='dryer' else 300,1400),'depth':(250,500)}
+            'height':(300,1400),'depth':(250,500)}
     for key,(low,high) in bounds.items():
         if not low<=it[key]<=high:return f'Верхний шкаф: {key} — {low}–{high} мм'
     if v['filling']=='dryer' and it['width']%100:return 'Для сушки ширина модуля меняется с шагом 100 мм'
-    return ''
+    return stock_dryer_error(v,it) if v['filling']=='dryer' else ''
 
 def shelf_count(it,v):
     return (1 if it['height']>850 else 0) if v['filling']=='dryer' else (2 if it['height']>850 else 1)

@@ -1,7 +1,16 @@
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog){width:min(840px,94vw);max-height:91dvh;overflow:auto;padding:0;border:1px solid #b6c8bd;border-radius:15px;color:#173d32;background:#fafcf9}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog)::backdrop{background:#11221c70}
 #kitchen-trim-dialog{width:min(540px,94vw);max-height:91dvh;overflow:auto;padding:20px;border:1px solid #b6c8bd;border-radius:15px;color:#173d32;background:#fafcf9}
-#kitchen-trim-dialog::backdrop{background:#11221c70}
+#kitchen-trim-dialog::backdrop,#dryer-fit-dialog::backdrop{background:#11221c70}
+#dryer-fit-dialog{width:min(440px,92vw);box-sizing:border-box;padding:22px;border:1px solid #b6c8bd;border-radius:15px;color:#173d32;background:#fafcf9}
+#dryer-fit-dialog h2{margin:0;font-size:19px}
+#dryer-fit-dialog p{margin:12px 0 20px;font-size:15px;line-height:1.55;color:#294a3e}
+#ai-kitchen-dialog footer p.dryer-error{color:#743e16;font-size:14px;line-height:1.45}
+.ai-dryer-details button{margin-top:8px}
+#dryer-fit-dialog div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+#dryer-fit-dialog button{padding:10px 14px;border:1px solid #aebfb7;border-radius:8px;background:#fff;color:#173d32;cursor:pointer}
+#dryer-fit-dialog button:last-child{background:#17583f;color:#fff;border-color:#17583f}
+#dryer-fit-dialog button:hover{filter:brightness(.93)}
 #kitchen-trim-dialog :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #kitchen-trim-dialog .ai-kitchen-grid{margin-top:12px}
 #kitchen-trim-dialog .kitchen-trim-diagram{display:block;width:100%;max-width:420px;justify-self:center}

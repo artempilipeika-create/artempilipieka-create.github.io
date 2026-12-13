@@ -172,7 +172,15 @@ export function projectStockKitchen(item,prefs,room,lookup){
   const height=prefs.upperLevelMode?kitchenUpperDimensions(fitting,room,level).height:prefs.upperTop==='ceiling'?room.height-level:prefs.upperHeight;
   const fit=dimensionPatch(next,{height,elevation_mm:level},room);
   const issue=dimensionError(fit,null);
-  if(issue&&prefs.upperLevelMode)throw Error(issue);
+  if(issue){
+   const source=sourceProduction(next),v=source?.modern??source?.upper;
+   if(v?.filling==='dryer'){
+    const {stock,advice}=globalThis.MF_DRYER_FIT;
+    const message=issue+advice(stock(v).minimum-height,fitting);
+    throw Object.assign(Error(message),{dryerFit:true});
+   }
+   if(prefs.upperLevelMode)throw Error(issue);
+  }
   next=issue?{...next,elevation_mm:level}:fit;
   if(!prefs.upperMezzanine)delete next.kitchenMezzanine;
  }

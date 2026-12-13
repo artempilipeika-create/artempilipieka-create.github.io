@@ -1,4 +1,4 @@
-import {wallDryers,dryerWidths,dryerFor,dryerLayout,setDryerWidth} from './wall-dryer.mjs';
+import {wallDryers,dryerWidths,dryerFor,dryerFit,dryerLayout,dryerWidthAdvice,setDryerWidth} from './wall-dryer.mjs';
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
@@ -47,9 +47,10 @@ import {productSelect} from './kitchen-pickers.mjs';
 import {KitchenRowUI} from './kitchen-row.mjs?v=20261212-smart-wall';
 import {edgingControls} from './edging.mjs';
 
+const minDryerHeight=Math.min(...wallDryers.map(p=>dryerFit(p).minimum));
 function cabinetSizeLimits(id){
  const width=id==='base-dishwasher'?[450,600]:['base-oven','tall-appliance','tall-fridge'].includes(id)?[600,600]:[200,1200];
- const height=id==='wall-dryer'?[600,2400]:id==='wall-loft'?[150,1500]:id==='tall-cargo'?[200,3000]:[200,2400];
+ const height=id==='wall-dryer'?[minDryerHeight,2400]:id==='wall-loft'?[150,1500]:id==='tall-cargo'?[200,3000]:[200,2400];
  const depth=[id==='wall-dryer'?275:id==='base-swing'?138:200,1200];
  return {width,height,depth};
 }
@@ -157,6 +158,18 @@ export class AIKitchenUI{
    }
   }
  }
+ showDryerIssue(message){
+  if(document.querySelector('dialog[open]'))return;
+  const dialog=el('dialog'),title=el('h2','Сушка не помещается'),reason=el('p',message),actions=el('div');
+  dialog.id='dryer-fit-dialog';title.id='dryer-fit-title';reason.id='dryer-fit-reason';
+  dialog.setAttribute('aria-labelledby',title.id);dialog.setAttribute('aria-describedby',reason.id);
+  actions.append(button('Закрыть',()=>dialog.close()),button('Параметры кухни',()=>{
+   dialog.close();this.row.openParameters();
+  }));
+  dialog.append(title,reason,actions);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
+ }
  async add(id){
   const a=this.app.adapter,state=a.state;
   try{
@@ -253,7 +266,7 @@ export class AIKitchenUI{
   });
   filling.options[1].disabled=!available;
   if(!available){
-   const note=el('p','Для сушки выберите ширину корпуса '+dryerWidths.join(', ')+' мм на вкладке размеров.');
+   const note=el('p',dryerWidthAdvice(f.width));
    note.className='ai-span';grid.append(note);
   }
   if(!dryer)return;
@@ -946,6 +959,7 @@ export class AIKitchenUI{
   }else if(f.id==='tall-cargo')this.view.textContent=open?'Задвинуть колонну':'Выдвинуть колонну';
   else this.view.textContent=open?'Закрыть двери':'Открыть двери';
   this.saveButton.disabled=true;
+  this.status.classList.remove('dryer-error');
   this.wallGapInfo?.replaceChildren();
   try{
    this.updateCornerWidth?.();
@@ -970,7 +984,7 @@ export class AIKitchenUI{
    if(this.dryerPositions)this.dryerPositions.textContent='';
    const b=this.build();
    if(this.dryerPositions){
-    const {holes}=dryerLayout(b.spec);
+    const {holes,minimum}=dryerLayout(b.spec);
     const table=el('table'),head=el('tr');
     table.append(el('caption','Присадка каждой боковины · Ø'+holes[0].diameter+' × '+holes[0].depth+' мм'));
     head.append(el('th','От низа, мм'),el('th','От переднего торца, мм'));table.append(head);
@@ -978,7 +992,8 @@ export class AIKitchenUI{
      const marks=holes.filter(h=>h.y===y).map(h=>Number(h.fromFront.toFixed(2)).toLocaleString('ru-RU'));
      const row=el('tr');row.append(el('td',y),el('td',marks.join(' и ')));table.append(row);
     }
-    this.dryerPositions.replaceChildren(table,el('span','Петли в 130 мм от верхнего и нижнего краёв фасада.'));
+    this.dryerPositions.replaceChildren(table,el('span','Для этой сушки нужен корпус от '+minimum+
+     ' мм. Петли в 130 мм от краёв фасада.'));
    }
    if(f.autoShelves&&f.shelves!==b.spec.shelves){f.shelves=b.spec.shelves;if(this.tab==='inside'){this.render();return;}}
    if(this.wallGapInfo){
@@ -995,7 +1010,19 @@ export class AIKitchenUI{
    this.saveButton.disabled=!this.form.checkValidity();this.preview.selectedPart=this.tab==='materials'?this.partKey:null;this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true});
    this.drawing.hidden=!this.preview.root.hidden;
    if(!this.drawing.hidden)this.drawing.innerHTML=carcassSVG({...b,parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true);
-  }catch(error){this.preview.hide();this.drawing.hidden=true;this.status.textContent=error.message;}
+  }catch(error){
+   this.preview.hide();this.drawing.hidden=true;
+   const advice=error.dryerFit&&this.inherited&&!this.manual?globalThis.MF_DRYER_FIT.advice(error.deficit,this.planning):'';
+   this.status.textContent=error.message+advice;
+   if(error.dryerFit)this.status.classList.add('dryer-error');
+   if(error.dryerFit&&error.alternative&&this.dryerPositions){
+    const kit=error.alternative;
+    const change=button('Выбрать '+kit.series+' · '+kit.article,()=>{
+     this.fields.dryerArticle=kit.article;this.render();
+    });
+    this.dryerPositions.replaceChildren(change);
+   }
+  }
  }
  save(){
   if(this.saveButton.disabled||!this.form.reportValidity())return;

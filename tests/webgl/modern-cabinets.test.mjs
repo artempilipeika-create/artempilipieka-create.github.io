@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import vm from 'node:vm';
 import {createRequire} from 'node:module';
 import {PRODUCTION_MODELS,productionParts,productionHardware,facadeCells,dimensionError} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {projectStockKitchen} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
 import {hardwareArtwork} from '../../backend/v2/cabinet_assets/planner/hardware-photos.mjs';
@@ -13,6 +14,22 @@ const M=globalThis.MF_MODERN_CABINETS;
 const template=v=>({id:v.id,source_file:v.source_file,source_sha256:v.source_sha256,label:v.label,resize:true,production:PRODUCTION_MODELS[v.id],module_type:v.family==='fridge'?'tall_cabinet':'wall_cabinet',defaults:{w:600,h:v.default_height,d:v.native_frame.size[2]-v.rear_inset_mm,base:v.family==='fridge'?'plinth':'wall',layout:'doors',drawers:0}});
 const catalogue=M.variants.map(template),adapter=new StateAdapter({catalogue:{bazisModules:catalogue},state:()=>({items:[],room:{width:6000,height:3000,depth:6000}}),selected:()=>null,material:()=>null});
 const item=v=>adapter.createDraft({bazis:v.id});
+test('Stock dryers use their own FR3D mounting heights and keep the mezzanine unchanged',()=>{
+ const prefs={lowerHeight:900,apron:600,upperTop:'trim',upperLevelMode:'ceiling',upperMezzanine:{height:300,projection:0},upperBack:'module'};
+ for(const v of M.variants.filter(v=>v.filling==='dryer')){
+  const minimum=v.dryer==='mount'?547:496;
+  assert.equal(M.limits(v).h[0],minimum);
+  const add=height=>projectStockKitchen(item(v),prefs,{height:height+1818,width:2680,depth:3000},()=>template(v));
+  for(const height of [582,minimum]){
+   const it=add(height);
+   assert.equal(it.height,height);assert.equal(it.elevation_mm,1500);assert.equal(it.bazis_sha256,v.source_sha256);
+   assert.equal(dimensionError(it,null),'');
+   assert.ok(productionParts(it,template(v)).length>0);
+  }
+  assert.throws(()=>add(minimum-1),/петля.*не хватает 1 мм.*антресоли с 300 до 299 мм/);
+  assert.equal(prefs.upperMezzanine.height,300);
+ }
+});
 test('client preflight leaves unresolved native HDF for review and order never substitutes carcass LDSP',async()=>{
  const v=M.variants.find(v=>v.family==='upper1'&&v.dryer==='inox'),it=item(v);
  it.body_variant_id='body';it.front_variant_id='front';

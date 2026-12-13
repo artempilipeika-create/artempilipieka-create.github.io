@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {kitchenFields,kitchenSpec,visibleKitchenModels} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
-import {wallDryers,dryerWidths,dryerLayout,setDryerWidth,nativeDryers} from '../../backend/v2/cabinet_assets/planner/wall-dryer.mjs';
+import {wallDryers,dryerWidths,dryerFit,dryerLayout,setDryerWidth,nativeDryers} from '../../backend/v2/cabinet_assets/planner/wall-dryer.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {doorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
@@ -26,7 +26,7 @@ test('All 61 pinned two-tier sets fit 18 mm sides, including the 850 / 851 bound
  const source=readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
  for(const p of wallDryers){
   assert.ok(source.includes('"dryer-'+p.article+'":{"article":"'+p.article+'","sha":"'+p.sha+'"'));
-  for(const [height,gap,rotation] of [[720,250,0],[850,250,90],[851,300,180],[900,200,270],[1060,250,0]]){
+  for(const [height,gap,rotation] of [[582,250,0],[720,250,0],[850,250,90],[851,300,180],[900,200,270],[1060,250,0]]){
    const {spec,items,b}=build(p,height,gap,rotation);
    const get=key=>items.find(it=>it.item_id==='qa:'+key);
    assert.equal(spec.shelves,Number(height>850));
@@ -53,13 +53,35 @@ test('All 61 pinned two-tier sets fit 18 mm sides, including the 850 / 851 bound
   }
  }
 });
+test('Every catalogue kit can be assembled at its hinge limit, but not one millimetre below',()=>{
+ for(const p of wallDryers){
+  const {minimum}=dryerFit(p);
+  const {b,items}=build(p,minimum,250);
+  assert.deepEqual(b.hingeConflicts,[],p.article);
+  for(const door of items.filter(it=>it.item_id.includes(':door-'))){
+   const axes=doorHinges(door,items).map(h=>h.position.y-door.elevation_mm);
+   assert.equal(axes[0],130,p.article);
+   assert.equal(axes.at(-1),door.height-130,p.article);
+  }
+  assert.throws(()=>build(p,minimum-1,250),/не хватает 1 мм/,p.article);
+ }
+});
+test('Dryer fit reports the exact hinge or depth deficit and a compatible change',()=>{
+ const f={...kitchenFields('wall-dryer'),dryerArticle:'113272',height:582};
+ assert.equal(dryerLayout(kitchenSpec(f)).minimum,582);
+ assert.throws(()=>kitchenSpec({...f,height:581}),/петля.*не хватает 1 мм.*до 582 мм.*INOX/);
+ assert.equal(dryerLayout(kitchenSpec({...f,dryerArticle:'38402',height:496})).minimum,496);
+ assert.throws(()=>kitchenSpec({...f,dryerArticle:'38402',height:495}),/не хватает 1 мм.*до 496 мм/);
+ assert.throws(()=>kitchenSpec({...f,depth:290,backMount:{kind:'groove',layout:'sides',width:4,depth:8,offset:12}}),/не хватает 6 мм.*до 296 мм/);
+ assert.throws(()=>kitchenSpec({...f,dryerArticle:'59854',depth:326}),/превышение на 1 мм.*до 325 мм/);
+});
 test('Mounting patterns, back groove, SKU corrections and unsupported dimensions',()=>{
  const f=kitchenFields('wall-dryer');
  assert.deepEqual(dryerLayout(kitchenSpec(f)).holes.map(h=>[h.y,h.fromFront]),[[55,30],[55,250],[315,30],[315,250]]);
  assert.equal(f.dryerGap,250);
  assert.deepEqual(dryerLayout(kitchenSpec({...f,dryerArticle:'113272'})).levels,[83,413]);
  assert.deepEqual(wallDryers.filter(p=>p.series==='FOCUS').map(p=>p.article).sort(),['112527','112528','112529','112530']);
- assert.throws(()=>setDryerWidth(f,670),/ширину/);
+ assert.throws(()=>setDryerWidth(f,670),/не хватает 30 мм.*ширину 700 или 600 мм/);
  assert.throws(()=>kitchenSpec({...f,width:700,swing:'pair'}),/ширину/);
  assert.throws(()=>kitchenSpec({...f,height:860,dryerGap:301}),/проём/);
  assert.throws(()=>kitchenSpec({...f,depth:280,backMount:{kind:'groove',layout:'sides',width:4,depth:8,offset:12}}),/глубин/);
@@ -93,7 +115,7 @@ test('Save, reopen, resize and switch between a solid floor and a framed drying 
   select:id=>{state.selected_item_id=id;},refresh(){},material:()=>null});
  let a=reload({room:{width:5000,height:2700,depth:3600,setup_complete:true},items:[]});
  const id=saveKitchen(a,{fields:standardFields(a,'wall-dryer')});
- for(const [height,sku] of [[900,'113233'],[850,'113272'],[851,'38402']]){
+ for(const [height,sku] of [[582,'113272'],[900,'113233'],[850,'113272'],[851,'38402']]){
   a=reload(JSON.parse(JSON.stringify(a.state)));a.select(id+':left');
   const current=selectedCarcass(a),fields=kitchenFields('wall-dryer',current.metadata.spec);
   Object.assign(fields,{materials:kitchenMaterials(current),height,dryerArticle:sku,dryerGap:267});

@@ -1,7 +1,7 @@
 import {PlannerWorkspace} from './workspace.mjs?v=20261209-compact-tools';
 import {StateAdapter} from './state-adapter.mjs?v=20261211-corner-plinth';
 import {History} from './history.mjs?v=20261212-assist';
-import {Interaction} from './interaction.mjs?v=20261211-corner-plinth';
+import {Interaction} from './interaction.mjs?v=20261213-dryer-fit';
 import {FallbackPlan} from './fallback.mjs?v=20261212-corner-foot-50';
 import {placementError,elevation,tier,kitchenSettings,dimensionPatch,rotateXZ,doorFamily,doorVariant,cornerVariantInfo,cornerVariant,tallVariantInfo,tallVariant,tallUpperShelves} from './furniture-core.mjs';
 const get=id=>document.getElementById(id);
@@ -36,7 +36,7 @@ import {ProjectSafety} from './project-safety.mjs?v=20261212-assist';
 import {SceneDimensions} from './dimensions.mjs';
 import {BlanksUI} from './blanks-ui.mjs?v=20261212-corner-foot';
 import {CabinetControls} from './cabinet-controls.mjs?v=20261211-stage3-executions';
-import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261212-smart-wall';
+import {AIKitchenUI} from './ai-kitchen-ui.mjs?v=20261213-dryer-fit';
 import {KitchenTrimUI} from './kitchen-trim-ui.mjs?v=20261209-kitchen-sizing';
 import {AssistantUI} from './assistant-ui.mjs?v=20261211-corner-plinth';
 import {ReadySolutionsUI} from './ready-solutions-ui.mjs?v=20261211-stage3-executions';
@@ -515,6 +515,7 @@ class PlannerApplication {
     }
     this.scene.onVisualChanged=()=>this.roomPricing?.syncVisualNotice();
     this.interaction=new Interaction(this.scene,this.adapter,this.history,()=>this.options);this.interaction.equipment=this.equipment;
+    this.interaction.onDryerIssue=message=>this.aiKitchen.showDryerIssue(message);
     this.interaction.onTrimSelect=()=>this.workspace.panel('right',true);
     this.dimensions?.attach();
     if(view&&this.scene.restoreView)this.scene.restoreView(view);

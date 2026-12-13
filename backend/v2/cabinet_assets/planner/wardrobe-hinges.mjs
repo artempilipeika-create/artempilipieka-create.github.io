@@ -64,7 +64,8 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  const blocked=[...shelves.map(([lo,hi])=>[lo-32,hi+32]),...opposing.map(([a,b])=>[a-1,b+1])];
  if(spec.kitchenDryer){
   // The door's zero is the bottom edge of the leaf. The fitting is referenced to the side.
-  for(const [a,b] of dryerLayout(spec).bands)blocked.push([host.elevation_mm-zero+a-25,host.elevation_mm-zero+b+25]);
+  const {bands,hingeClearance}=dryerLayout(spec);
+  for(const [a,b] of bands)blocked.push([host.elevation_mm-zero+a-hingeClearance,host.elevation_mm-zero+b+hingeClearance]);
  }
  const parts=new Map(items.map(item=>[item.item_id,item])),banks=[];
  let hasDrawers=false;
@@ -117,7 +118,7 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  const spacing=hasDrawers?Math.max(64,Math.floor(Math.min(step,2*offset))):64;
  const axes=fitAxes(ideal,low,high,blocked,banks,spacing)??(spacing>64?fitAxes(ideal,low,high,blocked,banks):null);
  if(axes){
-  if(spec.kitchenDryer&&(axes[0]!==130||axes.at(-1)!==door.height-130))
+  if(spec.kitchenDryer&&(axes[0]!==globalThis.MF_DRYER_FIT.hingeOffset||axes.at(-1)!==door.height-globalThis.MF_DRYER_FIT.hingeOffset))
     throw Error('Для петель в 130 мм от краёв фасада измените высоту шкафа или выберите другую сушку.');
   return axes;
  }
