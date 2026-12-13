@@ -1629,6 +1629,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     skipped_non_bazis:missing.map(x=>({name:x.name,module_type:x.module_type})),
     items:bazisItems.map((it,index)=>{
       const src=templateFor(it),p=src?.production||null;
+      const legs=p?globalThis.MF_FURNITURE_CORE.kitchenLegs(it):null;
       const nativeDefault=p?.native_defaults||{width:src?.defaults.w,height:src?.defaults.h,depth:src?.defaults.d};
       return{
         index:index+1,
@@ -1685,7 +1686,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
           handles:it.handles,
           native_base_height_mm:p.base_height,
           kitchen:globalThis.MF_FURNITURE_CORE.kitchenSettings(it),
-          legs:globalThis.MF_FURNITURE_CORE.kitchenLegs(it)
+          legs,...(legs?.length?{foot_side_mm:globalThis.MF_FURNITURE_CORE.KITCHEN_FOOT_SIDE_MM}:{})
         }:null
       };
     })
@@ -1857,6 +1858,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.dryer_holes))payload.minimum_importer='9.9.70';
   const pullouts=fittingItems.some(row=>row.kitchen_opening_mm!=null)||blankItems.some(row=>row.runner_article);
   if(pullouts)payload.minimum_importer='9.9.71';
+  if(payload.items.some(row=>row.construction?.foot_side_mm!=null))payload.minimum_importer='9.9.72';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

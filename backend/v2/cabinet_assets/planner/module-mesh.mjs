@@ -6,7 +6,7 @@ import pushMeshes from './aks-push-meshes.json' with {type:'json'};
 import {pushProducts,pushRoll} from './wardrobe-push-layout.mjs';
 import {panelLightMeshes} from './wardrobe-lighting.mjs';
 import {machineBoardMeshes} from './panel-machining-mesh.mjs';
-import {blankEdgeCode} from './furniture-core.mjs';
+import {KITCHEN_FOOT_SIDE_MM,blankEdgeCode} from './furniture-core.mjs';
 import {groovedBoxes} from './wardrobe-edge-pulls.mjs';
 import {addFacadePull,buildDoorHardware,shapedProfilePanel} from './wardrobe-door-mesh.mjs';
 import {doorHandle,panelProfiles,cornerFaceStep,boardProfileCuts,horizontalProfileCuts} from './wardrobe-door-hardware.mjs';
@@ -42,7 +42,7 @@ import meshes from './plinth-foot-meshes.json' with {type:'json'};
 import {plinthFoot} from './plinth-options.mjs';
 import decorMeshes from './decor-meshes.json' with {type:'json'};
 import {decorFoot,centralFoot} from './decor-feet.mjs';
-import {panelFeet} from './wardrobe-feet.mjs?v=20261212-corner-foot-50';
+import {panelFeet} from './wardrobe-feet.mjs?v=20261213-feet-50';
 import {shelfSupportPlan} from './sekura.mjs';
 import {vertices as mystiVertices,indices as mystiIndices} from './mysti-mesh.mjs';
 import {vertices as supportVertices,indices as supportIndices} from './sekura-mesh.mjs';
@@ -784,7 +784,10 @@ export class MeshFactory{
     }
     const legs=kitchenLegs(it);
     if(legs)for(const leg of legs){this.foot(group,leg.position.x,leg.position.z,leg.height,ghost);group.children.at(-1).userData.hardware=leg;}
-    else if(base>0)for(const x of[-W/2+45,W/2-45])for(const z of[-D/2+45,D/2-95])this.foot(group,x,z,base,ghost);
+    else if(base>0){
+      const edge=W/2-(it.module_type==='base_cabinet'?KITCHEN_FOOT_SIDE_MM:45);
+      for(const x of[-edge,edge])for(const z of[-D/2+45,D/2-95])this.foot(group,x,z,base,ghost);
+    }
     if(!it.bazis_id&&it.layout==='niche'){
       const ratio=template?.front?.nicheRatio||.35,y=base+bodyH*(1-ratio);
       const inset=it.module_type==='wardrobe'?1:8;

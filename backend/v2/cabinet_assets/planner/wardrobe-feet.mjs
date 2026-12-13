@@ -4,7 +4,7 @@ import {jointRows,dividerScheme} from './carcass-joints.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 
 import {plinthFeet,plinthFoot,plinthPanel} from './plinth-options.mjs';
-import {cornerSpec} from './furniture-core.mjs';
+import {KITCHEN_FOOT_SIDE_MM,cornerSpec} from './furniture-core.mjs';
 import footMeshes from './plinth-foot-meshes.json' with {type:'json'};
 
 import {decorativeFeet,centralFoot,decorativePlan,turn} from './decor-feet.mjs';
@@ -37,17 +37,28 @@ function planAtDepth(spec,depth){
  if(!fitting)throw Error('Неизвестная модель опоры.');
  const {width,thickness:t}=spec,{front,rear}=spec.feet;
  if(![front,rear].every(n=>Number.isInteger(n*2)&&n>=10)||depth-front-rear<20)throw Error('Проверьте отступы опор: от края минимум 10 мм, между осями минимум 20 мм.');
- if(fitting.category==='decor')return decorativePlan({...spec,depth},fitting);
+ const sideInset=spec.kitchenModel?.startsWith('base-')?KITCHEN_FOOT_SIDE_MM:null;
+ if(fitting.category==='decor')return decorativePlan({...spec,depth},fitting,sideInset);
  if(fitting.plinth){
    const bottomInset=spec.bottomFit==='overlay'?0:t;
-   const margin=bottomInset+fitting.radius;
+   const margin=sideInset??(bottomInset+fitting.radius);
    if(front<30+t||rear<30||depth-front-rear<60)
      throw Error('Проверьте отступы для монтажной площадки и цоколя.');
    if(spec.bottomFit==='overlay'&&[spec.feet.left,spec.feet.right].includes('side'))
      throw Error('Для стойки до пола выберите дно между боковинами.');
    const xs=[margin,...innerAxes(spec).map(axis=>axis.x),width-margin];
-   if(xs.some((x,i)=>i&&x-xs[i-1]<2*fitting.radius))throw Error('Монтажные площадки опор пересекаются по ширине.');
-   return xs.flatMap(x=>[depth/2-front,-depth/2+rear].map(z=>({host:'bottom',x:x-width/2,z})));
+   const pad=sideInset==null?null:plinthFootprint(fitting);
+   if(pad&&margin<bottomInset+pad.width/2)throw Error('Монтажная площадка опоры выходит за край дна.');
+   const overlap=xs.some((x,i)=>i&&x-xs[i-1]<(pad?.width??2*fitting.radius));
+   if(overlap&&(!pad||xs.length!==2||width<=2*margin))throw Error('Монтажные площадки опор пересекаются по ширине.');
+   // Narrow cargo units keep both lateral axes. Stagger the right pair towards the middle.
+   const shift=overlap?Math.ceil(pad.depth*2)/2:0;
+   const missing=3*shift-(depth-front-rear);
+   if(missing>0)throw Error('Для четырёх опор с отступом '+margin+' мм не хватает '+missing+' мм по глубине. Увеличьте глубину или выберите другую опору.');
+   return xs.flatMap((x,i)=>{
+     const offset=i===1?shift:0;
+     return [depth/2-front-offset,-depth/2+rear+offset].map(z=>({host:'bottom',x:x-width/2,z}));
+   });
  }
  const specs=spec.joints?.bottom;
  const axes=[{x:t/2,key:'left',scheme:specs}];

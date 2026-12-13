@@ -1,7 +1,8 @@
 import {wallDryers,dryerWidths,dryerFor,dryerFit,dryerLayout,dryerWidthAdvice,setDryerWidth} from './wall-dryer.mjs';
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
-import {KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
+import {footPlan} from './wardrobe-feet.mjs';
+import {KITCHEN_FOOT_SIDE_MM,KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
@@ -637,6 +638,10 @@ export class AIKitchenUI{
   }
   if(this.tab==='hardware'){
    if(isFloor(f.id)&&f.id!=='base-dishwasher'){
+    if(base&&f.plinthHeight==null){
+     const note=el('p','От наружной боковины до оси крайней опоры — '+KITCHEN_FOOT_SIDE_MM+' мм.');
+     const stagger=el('span');stagger.dataset.footInset='';note.append(stagger);this.form.append(note);
+    }
     for(const [category,title] of [['plinth','Накладные под цоколь'],['decor','Декоративные опоры']]){
      const group=el('details');group.className='ai-feet';group.append(el('summary',title));const list=el('div');
      for(const p of kitchenFeet.filter(p=>p.category===category)){
@@ -1074,6 +1079,11 @@ export class AIKitchenUI{
    }
    if(this.dryerPositions)this.dryerPositions.textContent='';
    const b=this.build();
+   const note=this.form.querySelector('[data-foot-inset]');
+   if(note){
+    const zs=kitchenFoot(f.feet)?.plinth?new Set(footPlan(b.spec).map(row=>row.z)):null;
+    note.textContent=zs?.size===4?' Правые ножки сдвинуты к середине по глубине, чтобы площадки не пересекались.':'';
+   }
    if(f.id==='base-sink'&&b.spec.kitchenBasket&&this.fixture){
     const mount=b.items.find(it=>it.item_id.endsWith(':bottom'));
     const limit=mount.width-2*Math.abs(this.fixture.offset_x);

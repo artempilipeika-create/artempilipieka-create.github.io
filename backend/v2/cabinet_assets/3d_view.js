@@ -86,7 +86,7 @@ function buildItem(it){
       add(scaled,11/500,11/500,15.5/500,sign*(it.width/2-23.5)/500,(cy-8.5)/500,z/500,'#656766');
       add(scaled,15.5/500,1.5/500,15.5/500,sign*(it.width/2-25.75)/500,(cy+3.65)/500,z/500,'#656766');
     }
-    for(const x of [-it.width/2+45,it.width/2-45])for(const z of [-it.depth/2+45,it.depth/2-95])add(scaled,30/500,100/500,30/500,x/500,50/500,z/500,'#536158');
+    for(const x of [-it.width/2+50,it.width/2-50])for(const z of [-it.depth/2+45,it.depth/2-95])add(scaled,30/500,100/500,30/500,x/500,50/500,z/500,'#536158');
     return;
   }
   const S=1/500,W=it.width*S,H=it.height*S,D=it.depth*S,t=18*S,bc='#a47d59',fc='#78927e';

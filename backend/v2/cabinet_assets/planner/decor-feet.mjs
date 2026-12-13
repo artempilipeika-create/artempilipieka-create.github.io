@@ -9,7 +9,7 @@ export function turn([x,z],angle){
  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
  return [x*c-z*s,x*s+z*c];
 }
-export function decorativePlan(spec,leg){
+export function decorativePlan(spec,leg,sideInset=null){
  if(leg.issue)throw Error(leg.issue);
  const bottomWidth=spec.width-(spec.bottomFit==='overlay'?0:2*spec.thickness);
  const direction=Math.round(Math.atan2(leg.toe[1],leg.toe[0])*4/Math.PI)*45;
@@ -19,9 +19,11 @@ export function decorativePlan(spec,leg){
   const yaw=(target-direction+360)%360,points=leg.hull.map(p=>turn(p,yaw));
   const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
   const edge=end===1?spec.feet.front:spec.feet.rear;
-  const x=side*(bottomWidth/2-5)-(side===1?Math.max(...xs):Math.min(...xs));
+  // A decorative fitting's local origin can be offset from the centre of its shoe.
+  const x=sideInset==null?side*(bottomWidth/2-5)-(side===1?Math.max(...xs):Math.min(...xs)):
+    side*(spec.width/2-sideInset)-turn(leg.sole,yaw)[0];
   const z=end*(spec.depth/2-edge)-(end===1?Math.max(...zs):Math.min(...zs));
-  if(xs.some(v=>side*(x+v)<0)||zs.some(v=>end*(z+v)<0))
+  if(xs.some(v=>side*(x+v)<0||Math.abs(x+v)>bottomWidth/2)||zs.some(v=>end*(z+v)<0))
    throw Error('Для этой серии недостаточно места под дном. Проверьте ширину, глубину и отступы.');
   plan.push({host:'bottom',article:leg.article,x,z,yaw});
  }
