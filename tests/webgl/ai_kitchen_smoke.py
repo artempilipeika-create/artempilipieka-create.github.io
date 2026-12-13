@@ -853,14 +853,18 @@ def corner_joint(page, projects, pid):
     visible_back('rabbet')
     with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-    assert payload['minimum_importer']=='9.9.62' and payload['hierarchical_positions']
+    assert payload['minimum_importer']=='9.9.72' and payload['hierarchical_positions']
+    stock=next(row for row in payload['items'] if (row.get('construction') or {}).get('adjusted_panels'))
+    width=stock['target']['width']
+    c=stock['construction']
+    assert c['foot_side_mm']==50
+    assert sorted(leg['position']['x']+width/2 for leg in c['legs'])==[50,50,width-50,width-50]
     assert any(p.get('edging')=={'mode':'standard','adhesive':'eva'} for p in payload['items'])
     trims={p['blank_item_id'].split(':')[-1]:p for p in payload['items'] if p.get('blank_item_id','').startswith(ids['corner']+':corner-strip-edge-')}
     assert set(trims)=={'corner-strip-edge-face','corner-strip-edge-body','corner-strip-edge-end'}
     assert all(p['blank']['axis']=='side' and p['blank']['width']==p['target']['depth']==50 and p['blank']['edge_code']=='1111' for p in trims.values())
     screws=[p for p in payload['items'] if p.get('joined_panel_id')==trims['corner-strip-edge-face']['blank_item_id']]
     assert len(screws)==3 and all(p['article']=='12867' and p['host_blank_id']==trims['corner-strip-edge-body']['blank_item_id'] for p in screws)
-    c=next(p['construction'] for p in payload['items'] if p.get('construction',{} ) and p['construction'].get('adjusted_panels'))
     assert c['back']['kind']=='rabbet' and c['native_adjustment']['requires_manual_native_adjustment']
     assert {p['key'] for p in c['adjusted_panels'] if p['machining']}=={'side-L','side-P'}
     # Open a saved single-strip joint and exercise the real site migration before re-exporting.
