@@ -25,7 +25,7 @@ export const kitchenModels=Object.freeze([
  ...workshopModels,
  {id:'base-basket',name:'Шкаф с выдвижными корзинами',description:'FOCUS 600 / 800 · ICON 600',photo:'basket-114062',shelves:0,depth:510,elevation:0},
  {id:'wall-swing',name:'Верхний распашной',description:'ВМД1 / ВМД2 · полки из ЛДСП',photo:'ai-wall-swing',shelves:1,depth:317,elevation:1458},
- {id:'wall-dryer',name:'Верхний шкаф с сушкой',description:'INOX · MOUNT · HUGO · GRIDLI · NORWIG · FOCUS',photo:'ai-wall-swing',defaultWidth:600,shelves:0,depth:317,elevation:1458},
+ {id:'wall-dryer',name:'Верхний шкаф с сушкой',description:'1 или 2 двери · INOX · MOUNT · HUGO · GRIDLI · NORWIG · FOCUS',photo:'ai-wall-swing',defaultWidth:600,shelves:0,depth:317,elevation:1458},
  {id:'wall-loft',name:'Антресоль',description:'Отдельный шкаф над верхним рядом · подъёмный фасад',photo:'ai-wall-swing',shelves:0,depth:317,elevation:0},
  {id:'wall-vitrine',name:'Верхняя витрина Z1',description:'Рамочные фасады · полки из стекла или ЛДСП',photo:'ai-wall-vitrine',shelves:2,depth:317,elevation:1458}
 ]);

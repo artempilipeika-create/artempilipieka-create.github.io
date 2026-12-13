@@ -411,8 +411,8 @@ function catalogueModelLabel(model){
 }
 
 function nativeCatalogueScope(model){
-  const {modern,wall_special}=model.production??{};
-  return modern?.filling==='dryer'||(wall_special?.family==='hood'&&wall_special.fixed_native)?'kitchen':'mine';
+  const {wall_special}=model.production??{};
+  return wall_special?.family==='hood'&&wall_special.fixed_native?'kitchen':'mine';
 }
 
 const catalogueDefaultLimits = {w:[300,3000],h:[300,3000],d:[200,1200]};
@@ -556,7 +556,7 @@ function renderModuleCatalogue(){
     if(modern&&['upper1','upper2'].includes(modern.family)){
       const dryer=globalThis.MF_MODERN_CABINETS.available(modern,{filling:'dryer'});
       if(dryer&&bazisById.has(dryer.id)){
-        addCatalogueButton(groups.kitchen.get('wall'),{bazis:dryer.id,category:'wall',
+        addCatalogueButton(groups.mine.get('wall'),{bazis:dryer.id,category:'wall',
           label:'Верхний шкаф с сушкой · '+(dryer.door_count===1?'1 дверь':'2 двери'),
           description:'600 мм · AKS MOUNT или INOX · подбор исполнения в параметрах',
           preview:'/account/planner/kitchen-option-images/'+dryer.id.slice(6)+'.webp',

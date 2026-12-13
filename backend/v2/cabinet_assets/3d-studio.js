@@ -172,14 +172,18 @@
     get('module-tabs').querySelector('[data-module-filter="mezzanine"]').hidden=!kitchen||
       !root.querySelector('[data-category="mezzanine"] .mf3d-module');
     const native=nativeCatalogueGroup(root,sharedTool?'':q);
-    const suggestedIds=new Set(Array.from(native?.querySelectorAll('[data-bazis]')??[],card=>card.dataset.bazis));
+    // A purpose search supplies the matching BAZIS variants for these families.
+    // Generic cards also mention both series and would offer the wrong default.
+    const suggestedFamilies=new Set(Array.from(native?.querySelectorAll('[data-bazis]')??[],
+      card=>bazisById.get(card.dataset.bazis)?.production?.modern?.family).filter(Boolean));
     for(const b of root.querySelectorAll('.mf3d-module')){
       const tags=(b.dataset.tags||b.dataset.category||'other').split(' ');
       const inTab=communications?tags.includes('communications'):b.dataset.catalogueScope===activeCatalogueScope&&
         (activeModuleFilter==='all'||tags.includes(activeModuleFilter));
       const search=b.dataset.search||'';
       const suggested=native?.contains(b);
-      const regularMatch=native?.dataset.nativeSearchOnly!=='true'&&!suggestedIds.has(b.dataset.bazis)&&matchesCatalogueText(search,q);
+      const covered=suggestedFamilies.size&&suggestedFamilies.has(bazisById.get(b.dataset.bazis)?.production?.modern?.family);
+      const regularMatch=native?.dataset.nativeSearchOnly!=='true'&&!covered&&matchesCatalogueText(search,q);
       b.hidden=!inTab||!(suggested||regularMatch);
       if(!b.hidden)count++;
     }

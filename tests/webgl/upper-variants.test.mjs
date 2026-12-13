@@ -26,7 +26,7 @@ test('Corrected D2 replaces the current choice without rewriting saved source id
  assert.equal(models[previous.id].source_sha256,previous.source_sha256);
 });
 
-test('Modern shelf and direct dryer cards replace catalogue entries while legacy combinations stay readable',()=>{
+test('Both native upper dryer cards stay with their shelf models in Mine and retain their BAZIS images',()=>{
  const cards=[],node=()=>({dataset:{},append(){},replaceChildren(){}});
  const c=vm.createContext({MF_MODERN_CABINETS:globalThis.MF_MODERN_CABINETS,MF_WALL_SPECIAL:globalThis.MF_WALL_SPECIAL,document:{body:{dataset:{}},getElementById:node,createElement:node},structuredClone,MF_FURNITURE_CORE:core,MF_DRAWERS:globalThis.MF_DRAWERS,MF_UPPERS:U,MF_GOLA:globalThis.MF_GOLA});
  vm.runInContext(source.slice(0,source.indexOf('let user=null')),c);
@@ -36,7 +36,7 @@ test('Modern shelf and direct dryer cards replace catalogue entries while legacy
  const defaults=['upper1','upper2'].map(key=>M.choice(M.families[key].default_id));
  assert.deepEqual(uppers.map(c=>c.bazis).sort(),defaults.flatMap(v=>[v.id,M.available(v,{filling:'dryer'}).id]).sort());
  for(const card of uppers.filter(c=>M.choice(c.bazis).filling==='dryer')){
-  assert.equal(card.scope,'kitchen');
+  assert.equal(card.scope,'mine');
   assert.match(card.label,/с сушкой/);
   assert.match(card.search,/сушилка для посуды/);
   assert.equal(card.preview,'/account/planner/kitchen-option-images/'+card.bazis.slice(6)+'.webp');
