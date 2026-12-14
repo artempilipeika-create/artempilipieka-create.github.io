@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
 import assert from 'node:assert/strict';
 import {kitchenFields,kitchenSpec,kitchenHinges,kitchenRails,kitchenModels} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {prepareAssistantPlan,applyAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
@@ -37,6 +38,25 @@ test('Either or both drawers carry independent AKS kits with working fronts inst
   const spec=a.items[0].assistant_carcass.spec;
   assert.deepEqual(kitchenFields(f.id,spec).lowerDryers,f.lowerDryers);
   wardrobeHardware(a.items);
+  const factory=new MeshFactory(a);
+  function assembly(panel,expected){
+   const group=factory.build(panel);
+   try{
+    const pieces=group.children.filter(m=>m.userData.basket);
+    assert.deepEqual(pieces.map(m=>m.userData.article),expected);
+    for(const piece of pieces){
+     assert.ok(piece.visible);
+     piece.geometry.computeBoundingBox();
+     const {min,max}=piece.geometry.boundingBox.clone().translate(piece.position);
+     assert.ok(max.x-min.x>.4&&max.z-min.z>.25&&max.y-min.y>.01,p.article);
+     assert.ok(min.x>=-f.width/2000&&max.x<=f.width/2000,p.article);
+     assert.ok(max.z<=panel.depth/2000+.001&&min.z>=-spec.depth/1000-panel.depth/2000,p.article);
+    }
+    const empty={...spec,drawerBanks:[]};
+    assert.notEqual(factory.signature(panel),factory.signature({...panel,assistant_carcass:{...panel.assistant_carcass,spec:empty}}));
+   }finally{factory.release(group);}
+  }
+  assembly(a.items.find(it=>it.item_id===id+':bottom'),f.lowerDryers.filter(Boolean));
   for(const [i,dryer] of f.lowerDryers.entries()){
    const key=id+':drawer-0-'+i+'-';
    const boards=a.items.filter(it=>it.item_id.startsWith(key));
@@ -44,7 +64,9 @@ test('Either or both drawers carry independent AKS kits with working fronts inst
    assert.deepEqual(boards.map(it=>it.item_id),[key+'face']);
    assert.equal(parts.find(b=>b.basket_face_id===key+'face').article,dryer);
    assert.ok(drawerStroke(a.items,id,'0-'+i)>0);
+   assembly(boards[0],[dryer]);
   }
+  factory.dispose();
  }
 });
 test('Reject incompatible width and depth, including a one millimetre shortfall',()=>{

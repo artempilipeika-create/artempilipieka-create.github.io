@@ -119,6 +119,7 @@ export class WardrobePreview{
     this.slot=slot;
     if(built.spec.kitchenModel==='tall-cargo'&&interior&&this.motion.requested!=='cargo')this.motion.toggleDrawer('cargo');
     this.basket=Boolean(built.spec.kitchenBasket);
+    this.rack=interior&&built.spec.kitchenModel==='base-drawer-unit'&&built.spec.drawerBanks?.[0]?.faces.some(f=>f.dryer);
     this.innerCount=interior&&built.spec.kitchenBasket?.article==='115611'?built.spec.kitchenBasket.count:0;
     if(this.motion.requested?.startsWith('inner-basket-')&&Number(this.motion.requested.slice(13))>this.innerCount)this.motion.requested=null;
     if(this.basket&&interior&&!this.motion.requested){
@@ -180,12 +181,13 @@ export class WardrobePreview{
       this.outline.visible=Boolean(selected);
       if(selected)this.outline.box.setFromObject(selected.group);
     }
-    const bounds=this.lifting||this.basket?this.bounds.clone().expandByObject(this.model):this.bounds;
+    const sideView=this.basket||this.rack;
+    const bounds=this.lifting||sideView?this.bounds.clone().expandByObject(this.model):this.bounds;
     const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());
     const aspect=w/h,tan=Math.tan(this.camera.fov*Math.PI/360);
     const distance=Math.max(size.y/.85,(size.x+size.z*.55)/(.81*aspect))/(2*tan)+size.z*.82;
     this.camera.aspect=aspect;this.camera.updateProjectionMatrix();
-    this.camera.position.copy(center).addScaledVector(new THREE.Vector3(this.basket ? .89:.35,this.lifting?-.22:this.basket ? .59:.16,1).normalize(),distance);
+    this.camera.position.copy(center).addScaledVector(new THREE.Vector3(sideView ? .89:.35,this.lifting?-.22:sideView ? .59:.16,1).normalize(),distance);
     this.camera.lookAt(center);this.camera.updateMatrixWorld();
     const renderer=owner.renderer,old=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
     try{

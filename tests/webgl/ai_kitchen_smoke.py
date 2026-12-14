@@ -161,7 +161,8 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+17
+    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+16
+    expect(page.locator('#module-catalogue [data-ai-kitchen="dryer"]')).to_have_count(0)
     drawer_unit=page.locator('#module-catalogue [data-ai-kitchen="base-drawer-unit"]')
     expect(drawer_unit).to_have_count(1)
     expect(page.locator('#module-catalogue').locator('[data-ai-kitchen="drawers-two"],[data-ai-kitchen="drawers-three"]')).to_have_count(0)
@@ -387,10 +388,8 @@ def scenario(page, projects, pid):
     ids={}
     for kind in ['drawers-three','drawers-two','dryer','cargo']:
         page.evaluate("()=>MF_PLANNER.workspace.panel('left',true)")
-        if kind.startswith('drawers-') or kind=='cargo':
-            page.evaluate('kind=>MF_PLANNER.aiKitchen.filling.add(kind)',kind)
-        else:
-            page.locator('[data-ai-kitchen="'+kind+'"]').click()
+        # Removed catalogue cards still need their original editor for saved projects.
+        page.evaluate('kind=>MF_PLANNER.aiKitchen.filling.add(kind)',kind)
         wait_for_state(page, 'k=>MF_PLANNER.adapter.selected?.kitchenFilling?.kind===k',kind)
         ids[kind]=page.evaluate('MF_PLANNER.adapter.selected.item_id')
         if kind in ('cargo','dryer'):
