@@ -105,10 +105,29 @@ def check_one_card(page, attr, code):
         if code=='wall-loft':
             check_loft_opening(page,ai)
             ai.get_by_label('Газлифт',exact=True).select_option('115818')
+        if code=='wall-corner':
+            depth=ai.locator('[name=returnDepth]')
+            expect(depth).to_have_value('')
+            expect(save).to_be_disabled()
+            dom_click(ai.locator('.ai-turn-note').get_by_role('button',name='340 мм',exact=True))
+            expect(depth).to_have_value('340')
+            expect(ai.locator('.ai-turn-plan')).to_contain_text('До фасада 358 мм')
+            ai.locator('[name=swing]').select_option('right')
+            expect(depth).to_have_value('')
+            expect(save).to_be_disabled()
+            depth.fill('303')
+            expect(ai.locator('.ai-gap-scale')).to_be_visible()
+            expect(ai.locator('[data-kitchen-wall-gaps]')).to_contain_text('Свободно слева')
+            expect(save).to_be_enabled()
         dom_click(save)
         assert not ai.is_visible(), ai.locator('footer [role=status]').inner_text()
     before=furniture(page)
     assert before['items'] and before['meshes'], before['status']
+    if code=='wall-corner':
+        corner=before['items'][0]['assistant_carcass']['spec']
+        assert corner['workshop']['returnDepth']==303 and corner['workshop']['blind']==371
+        assert corner['front']['swing']=='right'
+        assert any(it['item_id'].endswith(':corner-strip-edge-face') and it['depth']==50 for it in before['items'])
     if any(it.get('assistant_carcass') for it in before['items']):
         if code=='wall-loft':
             loft=next(i for i in before['items'] if (i.get('assistant_carcass') or {}).get('spec',{}).get('kitchenModel')=='wall-loft')
