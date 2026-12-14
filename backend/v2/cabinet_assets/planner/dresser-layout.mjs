@@ -42,7 +42,7 @@ export function newDresser(preset){
    Object.assign(f,{width,height,depth,sectionShelves:Array(sections).fill(0)});
    setDresserLayout(f,Array(sections).fill('drawers'),drawers);
    if(elevation){
-     f.dresser.installation='wall';f.elevation=elevation;delete f.feet;
+     f.dresser.installation='wall';f.hanger='116404';f.elevation=elevation;delete f.feet;
    }
  }
  return f;

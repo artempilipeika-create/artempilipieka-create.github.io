@@ -1,3 +1,4 @@
+import {checkHanger,checkHangerSpace} from './cabinet-hangers.mjs';
 import {dryerLayout} from './wall-dryer.mjs';
 import {vmud,isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {edgeHandleSetback} from './kitchen-workshop.mjs';
@@ -311,6 +312,7 @@ export function buildCarcass(input={},options={}){
     }
   }
   lowerDryerLayout(s);
+  checkHanger(s);
   for(const basket of basketLayout(s))if(basket.p.attached)
     add('basket-face-'+(basket.index+1),basket.p.mount?'Фасад '+basket.p.series+' '+basket.p.article:'Фасад выдвижной корзины '+(basket.index+1),'front',basket.high-basket.low,W-3,18,0,basket.low,D/2+9,'1111');
   clearProfileShelves(s,parts,legHeight);
@@ -398,6 +400,7 @@ export function buildCarcass(input={},options={}){
   for(const key of Object.keys(s.doorFittings??{})){
     if(!parts.some(p=>p.key===key&&p.item.blank_axis==='front'&&!p.item.blank_front_frame))throw Error('Выравниватель FLAT требует глухую створку. Уберите его перед изменением фасадов.');
   }
+  if(s.hanger)checkHangerSpace(s,items,rack);
   const fittings=planFittings(s,installedLevels);
   const rods=planRods(s,installedLevels);
   return {spec:s,installedLevels,doors:leaves,profiles:runs,fittings,rods,rodIssues:rodWarnings(rods,s.thickness),drawerIssues,hingeConflicts,hingeLocations,pushLocations,drawerBanks:banks,parts:parts.map((p,i)=>({...p,item:items[i]})),items,

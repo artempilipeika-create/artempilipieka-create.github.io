@@ -236,7 +236,10 @@ test('a manually added row of lofts exports its own cabinet parts and one wide h
   {name:'QA',article:'QA',thickness:i.blank_thickness_mm}]));
  const model=JSON.parse(await nativeDocument({scene:{items:a.items,room:a.room,kitchenParameters:a.state.kitchenParameters},
   name:'QA',exportedAt:'2026-12-09T12:00:00Z',materials}));
- assert.equal(model.minimum_importer,'9.9.67');
+ assert.equal(model.minimum_importer,'9.9.74');
+ const hangers=model.items.filter(it=>it.fitting_id==='cabinet-hanger');
+ assert.equal(hangers.length,6);
+ assert.ok(hangers.every(it=>it.article==='123813')); // existing custom 10 mm groove
  for(const id of lofts){
   assert.ok(model.items.some(row=>row.blank_item_id===id+':door-left'));
   const rows=model.items.filter(row=>row.joined_panel_id===id+':door-left');

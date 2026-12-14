@@ -99,6 +99,7 @@ export function wardrobeSpec(f){
  if(f.desk)spec.desk=f.desk;
  if(f.edging)spec.edging={...f.edging};
  if(f.dresser)spec.dresser=structuredClone(f.dresser);
+ if(f.dresser?.installation==='wall'&&f.hanger)spec.hanger=f.hanger;
  if(f.gluedPanels?.length)spec.gluedPanels=[...f.gluedPanels];
  if(f.overallHeight!=null){
   if(!Number.isInteger(f.overallHeight)||f.overallHeight<200||f.overallHeight>5000)throw Error('Общая высота от пола должна быть от 200 до 5000 мм.');

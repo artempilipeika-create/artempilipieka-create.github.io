@@ -139,6 +139,11 @@ def router(*,track_usage=False):
                          for suffix in ('.json','.bin','-color.webp','-rm.webp','-normal.webp','-preview.webp'))
     planner_files.update({'refrigerators.mjs','kitchen-joint.mjs','drying-rack-sources.json'})
     import json
+    planner_files.update({'cabinet-hangers.mjs','cabinet-hanger-ui.mjs','cabinet-hanger-mesh.mjs',
+                          'cabinet-hangers.json','cabinet-hanger-geometry.json'})
+    for kit in json.loads((root/'planner'/'cabinet-hangers.json').read_text(encoding='utf-8')).values():
+        if kit.get('photo'):
+            planner_files.add(kit['photo'])
     for rack in json.loads((root/'planner'/'drying-rack-sources.json').read_text(encoding='utf-8')).values():
         if rack.get('photo'):
             planner_files.add(rack['photo'])

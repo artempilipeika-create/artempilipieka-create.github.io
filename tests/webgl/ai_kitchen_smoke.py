@@ -131,7 +131,8 @@ def wall_dryer(page, projects, pid):
     payload=json.loads(Path(downloaded.value.path()).read_text())
     dryer,=[row for row in payload['items'] if row.get('dryer_holes')]
     assert dryer['article']=='113233' and len(dryer['dryer_holes'])==5
-    assert payload['minimum_importer']=='9.9.70'
+    assert payload['minimum_importer']=='9.9.74'
+    assert any(it.get('fitting_id')=='cabinet-hanger' for it in payload['items'])
     print('Wall dryer 720 / 851, hinge offset, clear shelf gap, one fitting and native export verified',flush=True)
 
 

@@ -16,7 +16,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate,TableStyle,Spacer,PageBreak,KeepTogether,Image as RLImage
 import json
 from .localized_pdf import Canvas, Paragraph, Table
-from .assistant_model import ASSETS, LOWER_DRYERS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS, WALL_DRYERS, KITCHEN_PULLOUTS
+from .assistant_model import HANGERS, hanger_article, ASSETS, LOWER_DRYERS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS, WALL_DRYERS, KITCHEN_PULLOUTS
 from .document_renderer import FONTS
 from .three_d_corner import corner_variant
 from .three_d_cargo import cargo_variant, cargo_hardware, cargo_contents, cargo_adjustment
@@ -237,7 +237,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
     key=it.get('item_id','').removeprefix(str(meta.get('group_id'))+':')
     front=spec.get('front') or {}
     if spec.get('kitchenStandard') in (2,3,4,5,6):
-        if key=='top' and spec.get('kitchenModel','').startswith('wall-'):
+        if key=='top' and not spec.get('hanger') and spec.get('kitchenModel','').startswith('wall-'):
             rows=[*rows,_row('Навес простой, белый',2,'pcs','13198'),_row('Шуруп 3×30 мм, Zn',4)]
         if key=='rail-front' and (spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')):
             rows=[*rows,_row('Уголок №1 (литой)',4),_row('Шуруп 3,5×16 мм, Zn · уголки',8)]
@@ -260,6 +260,13 @@ def hardware_for(it, *, extra_plinth_foot=False):
         rows=[*rows,_facade_handle_row({'article':spec['workshop']['pull']},it)]
     if key=='tall-cargo-face' and (p:=TALL_CARGO_KITS.get((spec.get('workshop') or {}).get('cargo'))):
         rows=[*rows,_row(f"{p['name']} {p['width']} PRIME by AKS, графит",1,'set',p['article'])]
+    if (key=='top' or key=='mezz-top' and (spec.get('surround') or {}).get('upper')) and (code:=hanger_article(spec)):
+        kit=HANGERS[code]
+        rows=[*rows,_row('Навес AKS '+kit['label'],kit['qty'],'pcs' if code=='84457' else 'set',code)]
+        if kit['mount']=='rail':
+            rows.append(_row(HANGERS['123728']['label'],2,'pcs','123728'))
+        if code=='73641':
+            rows.append(_row('Саморез 3,5×16 мм',4,'pcs','20646'))
     if key=='top' and (dryer:=spec.get('kitchenDryer')):
         p=WALL_DRYERS[dryer['article']]
         label=f"Сушка для посуды {p['series']} {p['width']} мм, {p['finish']}"+(', с профилем' if p['profile'] else '')

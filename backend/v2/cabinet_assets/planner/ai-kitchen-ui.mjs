@@ -1,3 +1,5 @@
+import {hangerPicker} from './cabinet-hanger-ui.mjs';
+import {hangerCode,hangerBack,hangerProduct} from './cabinet-hangers.mjs';
 import rackSources from './drying-rack-sources.json' with {type:'json'};
 import {wallDryers,dryerWidths,dryerFor,dryerFit,dryerLayout,dryerWidthAdvice,setDryerBody,selectDryerKit} from './wall-dryer.mjs';
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
@@ -353,7 +355,7 @@ export class AIKitchenUI{
   this.tallTargets=tall?tallAlignmentTargets(this.app.adapter,this.current):null;
   const machine=['base-oven','base-dishwasher','tall-appliance','tall-fridge','tall-cargo'].includes(f.id);
   this.dialog.dataset.section=this.tab;
-  this.updateArmDrawing=null;this.updateCornerWidth=null;this.cargoControls=null;this.wallGapInfo=null;this.form.replaceChildren();
+  this.refreshHanger=null;this.updateArmDrawing=null;this.updateCornerWidth=null;this.cargoControls=null;this.wallGapInfo=null;this.form.replaceChildren();
   for(const b of this.tabs.children){
    if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':basket||own||dryer||f.id==='wall-swing'?'Наполнение':'Полки';
    b.hidden=(b.dataset.tab==='light'&&['base-dishwasher','base-oven','tall-fridge'].includes(f.id))||(b.dataset.tab==='handles'&&f.id==='tall-open');
@@ -466,10 +468,15 @@ export class AIKitchenUI{
      if(usesBoard!==Boolean(f.backThickness)&&f.materials?.parts)delete f.materials.parts.back;
      f.backThickness=usesBoard?18:undefined;
      f.backMount=['overlay','board'].includes(v)?null:defaultBackMount(v==='quarter'?'right':v);
+     if(f.id.startsWith('wall-')){
+      if(!f.hanger||(!['sides','perimeter'].includes(v)&&['63467','66754'].includes(f.hanger))||
+         v!=='overlay'&&f.hanger==='84457')f.hanger='auto';
+      f.backMount=hangerBack(f.backMount,f.hanger);
+     }
     }).disabled=locked;
     if(mount&&!locked){
      const fields={...f,thickness:18,back:true,recipe:base?'base':'wall',bottomFit:base?'overlay':'inset'};
-     backMountControls({fields,form:this.form,changed:()=>this.draw(),select:(parent,label,options,value,assign)=>{
+     backMountControls({fields,form:this.form,changed:()=>{this.refreshHanger?.();this.draw();},select:(parent,label,options,value,assign)=>{
       const node=el('label',label),control=el('select');control.setAttribute('aria-label',label);
       for(const [id,name] of options)control.add(new Option(name,id));control.value=value;
       control.onchange=()=>assign(control.value);node.append(control);parent.append(node);
@@ -724,6 +731,23 @@ export class AIKitchenUI{
     select('sink-finish','Исполнение мойки',this.fixture.finish,[['steel','Нержавеющая сталь'],['black','Чёрная']],v=>this.fixture.finish=v);
     select('faucet','Смеситель',this.fixture.faucet,[['arch','Высокий дуговой'],['angled','Г-образный'],['compact','Компактный']],v=>this.fixture.faucet=v);
    }
+  }
+  if(f.id.startsWith('wall-')&&['body','hardware'].includes(this.tab)){
+   const pickHanger=v=>{
+    f.hanger=v||null;
+    const before=f.backMount;
+    if(['63467','66754'].includes(v)&&before?.kind!=='groove')f.backMount=defaultBackMount('perimeter');
+    if(v==='84457')f.backMount=null;
+    f.backMount=hangerBack(f.backMount,v);
+    if(this.inherited)f.kitchenOverrides=[...new Set([...(f.kitchenOverrides??[]),'hanger',...(before!==f.backMount?['back']:[])])];
+    this.showOpen=true;this.render();
+   };
+   let ui=hangerPicker(this.form,f,pickHanger);
+   this.refreshHanger=()=>{
+    if(!ui.isConnected)return;
+    const updated=hangerPicker(document.createDocumentFragment(),f,pickHanger);
+    ui.replaceWith(updated);ui=updated;
+   };
   }
   if(this.tab==='hardware'){
    if(isFloor(f.id)&&f.id!=='base-dishwasher'){
@@ -1263,6 +1287,8 @@ export class AIKitchenUI{
    const art=c.scheme==='cam_dowel'?'cam':c.hardware.article;
    this.fitted.append(productCard(fittingPhotoUrl(art),shelfDescription(c,n)));
   }
+  const sku=hangerCode(f),hanger=hangerProduct(sku);
+  if(hanger?.photo)this.fitted.append(productCard('/account/planner/'+hanger.photo,hanger.label+' · '+sku));
   if(isFloor(f.id)&&f.id!=='base-dishwasher')this.fitted.append(productCard(fittingPhotoUrl(f.feet),kitchenFootHeight(f)+' мм · '+f.feet));
   if(f.light!=='off'||f.workLight){const p=hardwareArtwork(null,'vitrine','light_system',f.lightSystem);if(p)this.fitted.append(productCard(p.src,p.article+' · '+(f.lightSystem==='aq-4x8'?'AQ LED-LINE':'LIRA-1707')));}
   this.hingeSummary.textContent=(f.id==='wall-dryer'?'Петли · 130 мм от краёв фасада · ':'Петли · ')+(f.hingeSettings?.['door-'+this.hingeSide]?.article??f.hinge);

@@ -35,7 +35,7 @@ from .three_d_upper import upper_variant, upper_error, BY_ID as UPPER_BY_ID
 from .three_d_accessories import dishwasher, dishwasher_error, BY_ID as DISHWASHER_BY_ID
 from .three_d_gola import gola_variant, gola_error, BY_ID as GOLA_BY_ID
 from .three_d_room import Room
-from .assistant_model import metal_drawer_kit
+from .assistant_model import metal_drawer_kit, UpperHanger
 from .three_d_cargo import cargo_variant, cargo_error, BY_ID as CARGO_BY_ID
 from .three_d_wall_special import wall_special_variant, wall_special_error, BY_ID as WALL_SPECIAL_BY_ID
 from .three_d_open_tall import open_tall_variant, open_tall_error, BY_ID as OPEN_TALL_BY_ID
@@ -220,6 +220,7 @@ class KitchenMezzanine(StrictModel):
 
 
 class KitchenParameters(KitchenCabinetOffsets):
+    upperHanger: UpperHanger | None = Field(default=None,exclude_if=lambda v:v is None)
     back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
     backOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
     upperBackOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)

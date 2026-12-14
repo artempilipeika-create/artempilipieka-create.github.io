@@ -20,6 +20,7 @@ import {kitchenRowCandidates} from './kitchen-row-adjustment.mjs';
 import {plinthClearanceMm,plinthFeet,plinthFoot} from './plinth-options.mjs';
 import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_HANDLE_DEFAULT,KITCHEN_MEZZANINE_DEFAULT,KITCHEN_OAK_FRONT,KITCHEN_OAK_TEXTURE,kitchenFinishName,fetchKitchenFinishes,startKitchenPlanning,kitchenUpperDimensions} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
+import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {edgingControls} from './edging.mjs';
 import {DEFAULT_TOP_TRIM} from './kitchen-top-trims.mjs';
@@ -266,14 +267,31 @@ export class KitchenRowUI{
     if(choices.some(([id])=>id===previous))handle.value=previous;
     handle.disabled=['module','none'].includes(category);
    }
+   const wall={hanger:initial.upperHanger??'auto'};
+   let hangerUI;
+   function refreshHanger(){
+    if(row!=='upper')return;
+    wall.backMount=projectBackMount(back.value,inset.valueAsNumber);
+    hangerUI?.remove();
+    hangerUI=hangerPicker(container,wall,v=>{
+     wall.hanger=v;
+     if(['63467','66754'].includes(v)&&!['perimeter','sides'].includes(back.value))back.value='perimeter';
+     if(v==='84457')back.value='overlay';
+     backInput(false);
+     if(!inset.disabled&&['63467','66754','auto'].includes(v))inset.value=Math.max(Number(inset.value),v==='66754'?16:18);
+     refreshHanger();draw();
+    });
+   }
    function backInput(reset){
     const mount=projectBackMount(back.value),grooved=mount?.kind==='groove';
     inset.disabled=!grooved;inset.closest('label').hidden=!grooved;
     inset.max=isLower&&back.value==='perimeter'?'75.5':'1195';
-    if(reset&&grooved)inset.value=mount.offset;
+    if(reset&&row==='upper'&&(!grooved&&['63467','66754'].includes(wall.hanger)||back.value!=='overlay'&&wall.hanger==='84457'))wall.hanger='auto';
+    if(reset&&grooved)inset.value=row==='upper'&&['auto','63467','66754'].includes(wall.hanger)?18:mount.offset;
+    refreshHanger();
    }
    fillHandles(pull.article);
-   if(back){backInput(false);back.onchange=()=>backInput(true);}
+   if(back){backInput(false);back.onchange=()=>backInput(true);inset.addEventListener('change',refreshHanger);}
    handleCategory.onchange=()=>{
     fillHandles(handle.value);
     if(handleCategory.value==='inset')edge.value=supportsGola?'top':'bottom';
@@ -313,7 +331,7 @@ export class KitchenRowUI{
     drawing.setAttribute('aria-label',[back?.selectedOptions[0].text,handle.selectedOptions[0].text].filter(Boolean).join(' · '));
    };
    box.addEventListener('change',draw);container.addEventListener('toggle',draw);draw();
-   return ()=>({back:back?.value,backOffset:inset&&!inset.disabled?inset.valueAsNumber:null,
+   return ()=>({hanger:wall.hanger,back:back?.value,backOffset:inset&&!inset.disabled?inset.valueAsNumber:null,
     pull:handle.value==='module'?null:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value)}});
   };
   const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},'lower');
@@ -404,7 +422,7 @@ export class KitchenRowUI{
   form.onsubmit=async e=>{
    e.preventDefault();if(!form.reportValidity()||save.disabled)return;
    const low=lower(),high=upper(),values={...initial,
-    back:low.back,upperBack:high.back,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
+    back:low.back,upperBack:high.back,upperHanger:high.hanger,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
     lowerHandle:low.pull,upperHandle:high.pull,penalLowerHandle:penal().pull,
     ...heightSettings(),
     ...Object.fromEntries(offsets.map(([k,i])=>[k,i.valueAsNumber]))};

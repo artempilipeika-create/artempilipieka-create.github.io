@@ -2,7 +2,7 @@ import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {cabinetPlacementItems} from './cabinet-actions.mjs';
 import {kitchenTrimAnchor,kitchenTrimDatums} from './kitchen-trims.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
-import {rearProjection} from './panel-machining.mjs';
+import {projectBackMount,rearProjection} from './panel-machining.mjs';
 import {corniceHeight} from './kitchen-top-trims.mjs';
 
 function onRoof(loft,left,right){
@@ -36,7 +36,9 @@ export function kitchenLoftFields(fields,host,projection){
  const {left,right}=host,width=Math.floor(right.x-left.x);
  return {...fields,loftHost:host.id,width,height:Math.min(fields.height,host.clearance),
   depth:Math.round(left.front-left.rear-18+projection),elevation:Math.round(left.bodyTop),
-  backMount:host.backMount?{...host.backMount}:null,
+  backMount:fields.hanger==='84457'?null:
+   ['63467','66754'].includes(fields.hanger)&&!(host.backMount?.kind==='groove'&&host.backMount.offset>=18)?
+    projectBackMount('perimeter',18):host.backMount?{...host.backMount}:null,
   swing:width>600?'pair':fields.swing,handle:'none'};
 }
 

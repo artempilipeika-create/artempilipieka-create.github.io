@@ -260,3 +260,14 @@ dialog.kitchen-parameters{
 #ai-kitchen-dialog .ai-turn-note button{min-height:32px;padding:5px 9px;font-size:12px}
 .ai-turn-plan svg{display:block;margin:4px auto;max-width:350px;width:100%;height:auto}
 .ai-turn-plan p{text-align:center}
+
+.mf-hangers{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;grid-column:1/-1;min-width:0;margin:6px 0 14px}
+.mf-hangers select{width:100%;max-width:100%;min-width:0}
+.mf-hangers summary{cursor:pointer;padding:7px 0;font-weight:600}
+.mf-hangers details>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.mf-hangers button[data-hanger]{display:flex;align-items:center;gap:8px;min-width:0;text-align:left;white-space:normal;height:auto;padding:6px;line-height:1.28;font-size:12px;border:1px solid #c9d5ce;border-radius:10px;background:white;color:#243f35}
+.mf-hangers button[data-hanger][aria-pressed=true]{border-color:#13634d;box-shadow:inset 0 0 0 1px #13634d;background:#eff8f2}
+.mf-hangers button:disabled{opacity:.62}
+.mf-hangers img{width:52px;height:52px;object-fit:contain;flex-shrink:0;border-radius:6px;background:white}
+.mf-hangers .mf-hanger-price{font-size:13px;margin:0;line-height:1.5}
+.mf-hanger-price a{color:inherit;text-decoration:underline}

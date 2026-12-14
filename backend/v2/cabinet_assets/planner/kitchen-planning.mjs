@@ -1,5 +1,6 @@
 import {KITCHEN_PARAMETERS,DEFAULT_MATERIALS,dimensionPatch,dimensionError,kitchenGroup,kitchenSettings,sourceOffsets,sourceHasBack,sourceProduction,withWorktopThickness} from './furniture-core.mjs';
 import {plinthFeet} from './plinth-options.mjs';
+import {hangerCodes,hangerBack} from './cabinet-hangers.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
@@ -12,9 +13,9 @@ export const kitchenFinishName='Дуб Каньон 365 SWN';
 export const KITCHEN_HANDLE_DEFAULT={article:'79080',edge:'free',from:'center',offset:50,inset:50};
 export const KITCHEN_MEZZANINE_DEFAULT=Object.freeze({height:400,projection:0});
 export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowerHeight:860,apron:600,upperHeight:720,upperTop:'ceiling',
- upperBack:'overlay',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
+ upperBack:'overlay',upperHanger:'auto',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
  penalLowerHandle:null,frontMaterialId:KITCHEN_OAK_FRONT});
-export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet'];
+export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger'];
 const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 
 export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
@@ -40,7 +41,7 @@ export function startKitchenPlanning(adapter){
 
 export function kitchenManualOverrides(before,after){
  const fieldKeys={
-  height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],handle:['handle'],
+  height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle'],
   position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body'],edging:['edging'],feet:['feet','plinthHeight']
  };
  const values=(fields,keys)=>keys[0]==='materials'?fields.materials?.[keys[1]]:keys.map(k=>fields[k]??null);
@@ -49,6 +50,7 @@ export function kitchenManualOverrides(before,after){
 }
 export function normalizeKitchenPlanning(parameters){
  const prefs={...KITCHEN_PLANNING_DEFAULTS,...parameters};
+ if(!['auto',...hangerCodes].includes(prefs.upperHanger))throw Error('Выберите навес AKS верхнего ряда.');
  const mm=(key,low,high)=>Number.isInteger(prefs[key])&&prefs[key]>=low&&prefs[key]<=high;
  if(!mm('lowerHeight',600,1200)||!mm('apron',350,1000)||!mm('upperHeight',200,2000)||
     !['open','ceiling','filler','trim'].includes(prefs.upperTop)||!backMountOptions.includes(prefs.back)||!backMountOptions.includes(prefs.upperBack)||
@@ -125,6 +127,14 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
    throw Error('Для карниза не хватает '+missing+' мм. Уменьшите общую высоту шкафа до '+(result.height-missing)+' мм.');
   }
   if(inherited('back')&&preferences.upperBack!=='module')result.backMount=projectBackMount(preferences.upperBack,preferences.upperBackOffset);
+ }
+ if(upper||fields.id==='wall-loft'){
+  if(inherited('hanger')&&preferences.upperHanger)result.hanger=preferences.upperHanger;
+  if(inherited('back')&&result.hanger){
+   if(['63467','66754'].includes(result.hanger)&&result.backMount?.kind!=='groove')result.backMount=projectBackMount('perimeter',18);
+   if(result.hanger==='84457')result.backMount=null;
+   if(preferences.upperBackOffset==null||result.hanger!=='auto')result.backMount=hangerBack(result.backMount,result.hanger);
+  }
  }
  if(lower||upper){
   const pull=lower?preferences.lowerHandle:preferences.upperHandle;

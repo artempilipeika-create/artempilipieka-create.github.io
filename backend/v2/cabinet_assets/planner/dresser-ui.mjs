@@ -3,6 +3,7 @@ import {jointOptions} from './carcass-joints.mjs';
 import {nicheSlot,sectionWidths} from './wardrobe-layout.mjs';
 import {sectionSpans} from './wardrobe-door-layout.mjs';
 import {facadeHandleControls} from './wardrobe-door-ui.mjs';
+import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {defaultBackMount} from './panel-machining.mjs';
 import {backMountControls} from './panel-machining-ui.mjs';
 import {footHeight,plinthPanel} from './plinth-options.mjs';
@@ -173,8 +174,8 @@ function body(ui){
  name.setAttribute('aria-label','Название изделия');name.oninput=()=>{ui.cabinetName=name.value;ui.invalidate();};wrap.append(name);ui.form.append(wrap);
  const box=group(ui.form,'Установка');
  options(ui,box,'Тип установки',[['floor','Напольный'],['wall','Подвесной']],f.dresser.installation,v=>{
-   if(v==='wall'){ui.dresserFeet=f.feet;delete f.feet;f.elevation=ui.dresserElevation??300;}
-   else{ui.dresserElevation=f.elevation;f.elevation=0;f.feet=ui.dresserFeet??defaultDresserFoot();}
+   if(v==='wall'){f.hanger='116404';ui.dresserFeet=f.feet;delete f.feet;f.elevation=ui.dresserElevation??300;}
+   else{delete f.hanger;ui.dresserElevation=f.elevation;f.elevation=0;f.feet=ui.dresserFeet??defaultDresserFoot();}
    f.dresser.installation=v;
  });
  ui.number('width','Ширина, мм',200,2400);ui.number('height','Высота корпуса, мм',200,3000);ui.number('depth','Глубина корпуса, мм',200,1200);
@@ -194,6 +195,7 @@ function body(ui){
  options(ui,shell,'Задняя стенка',[['overlay','Накладная ХДФ'],['sides','В пазах боковин'],['perimeter','В пазу по кругу'],['rabbet','В четверти']],
    f.backMount?(f.backMount.kind==='groove'?back:'rabbet'):'overlay',v=>{if(v==='overlay')delete f.backMount;else f.backMount=defaultBackMount(v==='rabbet'?'both':v);});
  if(f.backMount)backMountControls(ui);
+ if(f.dresser.installation==='wall')hangerPicker(ui.form,f,v=>{f.hanger=v||null;ui.render();});
  ui.gluePanelControls(shell);
  const mounting=el('details');mounting.append(el('summary','Крепёж крышки, корпуса и стоек'));
  ui.jointQuestionnaire(mounting);ui.form.append(mounting);

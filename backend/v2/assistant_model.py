@@ -97,6 +97,16 @@ ASSETS=Path(__file__).parent/'cabinet_assets/planner'
 LOWER_DRYERS=json.loads((ASSETS/'lower-dryers.json').read_text(encoding='utf-8'))
 KITCHEN_BASKETS=json.loads((ASSETS/'kitchen-baskets.json').read_text(encoding='utf-8'))
 KITCHEN_PULLOUTS=json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8'))
+HANGERS=json.loads((ASSETS/'cabinet-hangers.json').read_text(encoding='utf-8'))
+UpperHanger=Literal['auto','123813','123814','126030','126032','126028','126029','63467','66754','105590','117919','73641','84457']
+
+def hanger_article(spec):
+    code=spec.get('hanger')
+    if code!='auto':
+        return code
+    mount=spec.get('backMount') or {}
+    return '63467' if mount.get('kind')=='groove' and mount['offset']>=18 else '123813'
+
 WALL_DRYERS=json.loads((ASSETS/'wall-dryers.json').read_text(encoding='utf-8'))
 DECOR_FEET={row['article']:row for row in json.loads((ASSETS/'decor-feet.json').read_text()) if not row.get('issue')}
 DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
@@ -751,12 +761,13 @@ class CarcassDesign(CarcassSpec):
     kitchenLiftArticle: Literal['115816','115818','115812','115813','115817','118034'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
-    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet']] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
+    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger']] | None = Field(default=None,max_length=11,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenPenalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenTallAlignment: KitchenTallAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
+    hanger: UpperHanger | Literal['116404'] | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenDryer: KitchenDryer | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenModel: Literal['base-cargo','base-geo','base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -1386,6 +1397,19 @@ class CarcassDesign(CarcassSpec):
                     raise ValueError('Для вывода кабелей нужна задняя стенка за открытой нишей.')
             if bool(self.front)!=any(b.kind in ('shelves','mixed') for b in bays):
                 raise ValueError('Для секции с полками нужны дверцы.')
+        if self.hanger:
+            dresser=self.dresser and self.dresser.installation=='wall'
+            upper=(self.kitchenModel or '').startswith('wall-')
+            if not self.back or self.backThickness or not (dresser if self.hanger=='116404' else upper):
+                raise ValueError('Навес не соответствует типу корпуса.')
+            if dresser and self.thickness<18:
+                raise ValueError('Для VOLAT INSIDE нужна боковина от 18 мм.')
+            groove=self.backMount and self.backMount.kind=='groove'
+            code='63467' if self.hanger=='auto' and groove and self.backMount.offset>=18 else self.hanger
+            if code in ('63467','66754') and (not groove or self.backMount.offset<(16 if code=='66754' else 18)):
+                raise ValueError('Проверьте отступ паза под выбранный навес.')
+            if code=='84457' and self.backMount:
+                raise ValueError('ПКМ-01 подходит для накладной ХДФ.')
         dryer=self.kitchenDryer
         if bool(dryer)!=(self.kitchenModel=='wall-dryer'):
             raise ValueError('Укажите комплект сушки для верхнего шкафа.')

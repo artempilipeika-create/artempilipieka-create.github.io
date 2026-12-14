@@ -1,0 +1,617 @@
+{
+  "63467": {
+    "label": "STARK PRIME · белый",
+    "price": 10.04,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "rail",
+    "file": "Навес кухонный регулируемый левый+правый + заглушки STARK AKS.fr3d",
+    "sha": "f58611e6dadc30713ad9282eea4af47d40c5d729939883a025dd45135c63b1fb",
+    "ref": 1000,
+    "dz": 20,
+    "dy": 0,
+    "window": [
+      16,
+      40
+    ],
+    "drills": [
+      [
+        35,
+        20,
+        5,
+        13
+      ],
+      [
+        35,
+        52,
+        5,
+        13
+      ]
+    ],
+    "source": "https://aks.by/64316-100029-p?OFFER_ID=100041",
+    "photo": "hardware-photos/63467.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/414/185/1854362086181360.webp",
+    "sha256": "3465619086927fa4d1711bea8dcf1d6084d72d5ac66265d201b71d2ebdc0b6de",
+    "scheme": "https://aks.by/upload/iblock/8ec/9sw3jebmdfsbsjz10y3lobux0gw4of5n.pdf"
+  },
+  "66754": {
+    "label": "TITAN · скрытый",
+    "price": 13.4,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "included",
+    "file": "Навес TITAN 150 kg белый.fr3d",
+    "sha": "4eaf3fbd95a960ba8bf2ca858808f1e8f2dfa68b70d88250916c83ded926ecd0",
+    "ref": 200,
+    "dz": 0,
+    "dy": 0,
+    "window": [
+      25,
+      72
+    ],
+    "drills": [
+      [
+        64,
+        6,
+        10,
+        12
+      ],
+      [
+        96,
+        6,
+        10,
+        12
+      ],
+      [
+        128,
+        6,
+        10,
+        12
+      ],
+      [
+        162,
+        6,
+        8,
+        12
+      ]
+    ],
+    "source": "https://aks.by/69659-102967-p?OFFER_ID=102970",
+    "photo": "hardware-photos/66754.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/103/720/7207113605539963.webp",
+    "sha256": "96fa812f19d51da514729ac8ec1a22d287841f879e4b29b7c8520fdaf2c3b6fc",
+    "scheme": "https://aks.by/upload/iblock/476/1orm8ac7ok4hkgyw6ummynvdddthgr02.pdf"
+  },
+  "73641": {
+    "label": "Трёхсоставной · белый",
+    "price": 1.52,
+    "pack": 1,
+    "qty": 2,
+    "kind": "extra",
+    "mount": "direct",
+    "file": "Навес регулируемый 3-составной белый.fr3d",
+    "sha": "32a59adaec3baa453c5f1d4b2cef39ebd9d009426c46baa9c112ed2727a88b05",
+    "ref": 200,
+    "dz": 0,
+    "dy": 0,
+    "window": [
+      30,
+      20
+    ],
+    "drills": [
+      [
+        20,
+        10,
+        3,
+        3
+      ],
+      [
+        20,
+        42,
+        3,
+        3
+      ]
+    ],
+    "source": "https://aks.by/80760-110439-p?OFFER_ID=110406",
+    "photo": "hardware-photos/73641.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/677/344/3446182644117744.webp",
+    "sha256": "683dfca9aabf36c75bd00b2a2464cc5683b2accd309b76bb8195bcf7a1b2029a",
+    "scheme": "https://aks.by/upload/iblock/549/0ltmfbxi9sqyo2q2vu68aoafxdjhrkvr.pdf"
+  },
+  "84457": {
+    "label": "ПКМ-01 · цинк",
+    "price": 415.34,
+    "pack": 1000,
+    "qty": 2,
+    "kind": "extra",
+    "mount": "direct",
+    "file": "Подвес ПКМ-01 левый + правый, AKS (84457).fr3d",
+    "sha": "206a616b8fef05234a75fd5c441b77c37d7073160cfba040bbc64cdd7dfb8639",
+    "ref": 100,
+    "dz": 0,
+    "dy": 0,
+    "window": [],
+    "drills": [
+      [
+        8.2,
+        9,
+        3,
+        3
+      ],
+      [
+        28.2,
+        9,
+        3,
+        3
+      ],
+      [
+        48.2,
+        9,
+        3,
+        3
+      ],
+      [
+        8.2,
+        29,
+        3,
+        3
+      ]
+    ],
+    "source": "https://aks.by/46694-84736-p?OFFER_ID=118494",
+    "photo": "hardware-photos/84457.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/378/809/8099882456260799.webp",
+    "sha256": "b212d66417e51a5bfd51dbe19602f62857e8c7542556ab91c523672ba1d009c6"
+  },
+  "105590": {
+    "label": "VOLAT MINI · белый",
+    "price": 25.57,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "included",
+    "file": "Навес VOLAT MINI 200kg белый.fr3d",
+    "sha": "9f2f221a2be8282c516b628b1329bf0a2be7d7e2382f1691172994e63892c989",
+    "ref": 200,
+    "dz": 0,
+    "dy": 0,
+    "window": [
+      22,
+      35
+    ],
+    "drills": [
+      [
+        62,
+        20,
+        10,
+        12
+      ],
+      [
+        62,
+        52,
+        10,
+        12
+      ],
+      [
+        62,
+        8,
+        2,
+        2
+      ],
+      [
+        62,
+        36,
+        2,
+        2
+      ]
+    ],
+    "source": "https://aks.by/111617-139091-p?OFFER_ID=139101",
+    "photo": "hardware-photos/105590.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/265/284/28494892463837.webp",
+    "sha256": "4a790a53fb9d24fe80acc419c4b51fc675b6dd5e3f276852659dcc2cfc4e774a",
+    "scheme": "https://aks.by/upload/iblock/20e/8ghz3jcc21a8f1ol4asyz98vl13mnnf3.pdf"
+  },
+  "106040": {
+    "label": "VOLAT · требуется сверка",
+    "price": null,
+    "pack": 1,
+    "qty": 1,
+    "kind": "dresser",
+    "mount": "included",
+    "file": "Навес VOLAT 240kg белый.fr3d",
+    "sha": "f8ef0f43d5dd1aa3aad284951e5e4ee6e2c9f99fcb6ed48909818af80c744e75",
+    "ref": 200,
+    "dz": 0,
+    "dy": 0,
+    "window": [
+      20,
+      30
+    ],
+    "drills": [
+      [
+        20,
+        20,
+        10,
+        12
+      ],
+      [
+        20,
+        52,
+        10,
+        12
+      ],
+      [
+        84,
+        20,
+        10,
+        12
+      ],
+      [
+        84,
+        52,
+        10,
+        12
+      ]
+    ]
+  },
+  "116404": {
+    "label": "VOLAT INSIDE PRIME · белый",
+    "price": 25.48,
+    "pack": 1,
+    "qty": 1,
+    "kind": "dresser",
+    "mount": "included",
+    "file": "Навес VOLAT INSIDE 240kg белый.fr3d",
+    "sha": "d5dc81772d3501fd187365fd3b37a2ef0106890a3680fce556c6ab2343235eda",
+    "ref": 200,
+    "dz": 0,
+    "dy": 0,
+    "window": [
+      14,
+      32
+    ],
+    "drills": [
+      [
+        20,
+        20,
+        10,
+        12
+      ],
+      [
+        20,
+        52,
+        10,
+        12
+      ],
+      [
+        84,
+        20,
+        10,
+        12
+      ],
+      [
+        84,
+        52,
+        10,
+        12
+      ],
+      [
+        20,
+        36,
+        2,
+        2
+      ],
+      [
+        84,
+        36,
+        2,
+        2
+      ]
+    ],
+    "source": "https://aks.by/121252-145261-p?OFFER_ID=145266",
+    "photo": "hardware-photos/116404.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/270/671/6718022672821690.webp",
+    "sha256": "af862cfaec8d520e5503bd73a95d028e8d425a7f2f867385e7900b474f2ef198",
+    "scheme": "https://aks.by/upload/iblock/269/iezyw94vnkp69se3exfo1ts1ebt925yx.pdf"
+  },
+  "117919": {
+    "label": "VOLAT MINI NEO · белый",
+    "price": 18.42,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "included",
+    "file": "Навес VOLAT MINI NEO 200kg белый.fr3d",
+    "sha": "649cf15fab9dd4a4cd21c69f6672065baf3f31f6094e6024d7fb93b507004b49",
+    "ref": 200,
+    "dz": 0,
+    "dy": 0,
+    "window": [
+      22,
+      35
+    ],
+    "drills": [
+      [
+        43,
+        20,
+        10,
+        12
+      ],
+      [
+        43,
+        52,
+        10,
+        12
+      ],
+      [
+        43,
+        8,
+        2,
+        2
+      ],
+      [
+        43,
+        36,
+        2,
+        2
+      ]
+    ],
+    "source": "https://aks.by/121261-145273-p?OFFER_ID=145274",
+    "photo": "hardware-photos/117919.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/224/690/690868377167453.webp",
+    "sha256": "6a177e11c8ad82aeec863a7f531515e7adf8051dd9dacf74a2c4dadca1c68593",
+    "scheme": "https://aks.by/upload/iblock/646/l7614uvj9dg9tvgsvndr991ncq00ct2y.pdf"
+  },
+  "123728": {
+    "label": "Шина AKS тип 2 · 58 мм",
+    "price": 1.04,
+    "pack": 1,
+    "qty": 2,
+    "kind": "kitchen",
+    "mount": "rail-only",
+    "source": "https://aks.by/127968-148663-p?OFFER_ID=148666",
+    "photo": "hardware-photos/123728.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/365/389/3899053714730582.webp",
+    "sha256": "af9b54363091546d8383c6e2a23cb86758752a887fef8f681e70d6b9035292fd"
+  },
+  "123813": {
+    "label": "ABS PRIME · белый",
+    "price": 6.42,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "rail",
+    "file": "Навес кухонный регулируемый ABS левый+правый + белые заглушки PRIME by AKS.fr3d",
+    "sha": "2f0b85e8fc067a05aac08ae39dd067b0e73b794549d153cccfe89eab3ed48a4e",
+    "ref": 1000,
+    "dz": 20,
+    "dy": 0,
+    "window": [
+      21,
+      40
+    ],
+    "drills": [
+      [
+        16,
+        18,
+        3,
+        2
+      ],
+      [
+        16,
+        50,
+        3,
+        2
+      ]
+    ],
+    "source": "https://aks.by/127967-148662-p?OFFER_ID=148664",
+    "photo": "hardware-photos/123813.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/300/499/4997041357631459.webp",
+    "sha256": "3cb685e0a688f308cd194a30d3e01c28a207c614577451684c60d5c0470f1f69",
+    "scheme": "https://aks.by/upload/iblock/878/2g49x05og0r3drm564ykgoii0s9vyqk6.pdf"
+  },
+  "123814": {
+    "label": "ABS PRIME · серый",
+    "price": 6.42,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "rail",
+    "file": "Навес кухонный регулируемый ABS левый+правый + серые заглушки PRIME by AKS.fr3d",
+    "sha": "520bc49c3bc3a56b46c8511bfb4973cd8a755a96a79fa87f0298ca9cac8d472f",
+    "ref": 1000,
+    "dz": 20,
+    "dy": 0,
+    "window": [
+      21,
+      40
+    ],
+    "drills": [
+      [
+        16,
+        18,
+        3,
+        2
+      ],
+      [
+        16,
+        50,
+        3,
+        2
+      ]
+    ],
+    "source": "https://aks.by/127967-148662-p?OFFER_ID=148665",
+    "photo": "hardware-photos/123814.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/144/437/437804921366335.webp",
+    "sha256": "95d76b3973318716a167bb395242ead4160f47e1e5279eb67f26c300276be12b",
+    "scheme": "https://aks.by/upload/iblock/701/amuv642k1wwgyive50kkcyze77v8sb75.pdf"
+  },
+  "126028": {
+    "label": "Простой · белый",
+    "price": 3.26,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "rail",
+    "file": "Навес кухонный регулируемый (простой) белый, AKS.fr3d",
+    "sha": "01856774df4df6d4845ef89de2a99918d9d3fa41b301d5e0f9653f2e986995c6",
+    "ref": 1000,
+    "dz": 19,
+    "dy": 0,
+    "window": [
+      20,
+      30
+    ],
+    "drills": [
+      [
+        28,
+        19,
+        2,
+        2
+      ],
+      [
+        28,
+        51,
+        2,
+        2
+      ]
+    ],
+    "source": "https://aks.by/131122-152819-p?OFFER_ID=152823",
+    "photo": "hardware-photos/126028.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/303/352/352622385445853.webp",
+    "sha256": "6c00902fef85026f5ab786c6c44890aa2787ad8b07053d3df55db547ad62930e",
+    "scheme": "https://aks.by/upload/iblock/b78/o01rkqq3ad4oph2yf2j1i2qlb4em6mzl.pdf"
+  },
+  "126029": {
+    "label": "Тип II · белый",
+    "price": 3.26,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "rail",
+    "file": "Навес кухонный регулируемый (тип II) белый AKS.fr3d",
+    "sha": "bd4135368905664a27aafee7333f4437a204e27db2832e4d2fb5e68676961f20",
+    "ref": 1000,
+    "dz": 19,
+    "dy": 0,
+    "window": [
+      20,
+      30
+    ],
+    "drills": [
+      [
+        28,
+        19,
+        2,
+        2
+      ],
+      [
+        28,
+        51,
+        2,
+        2
+      ]
+    ],
+    "source": "https://aks.by/131123-152820-p?OFFER_ID=152824",
+    "photo": "hardware-photos/126029.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/366/085/0857762384332588.webp",
+    "sha256": "6d11d735959d9265538f178568adf4593cc4f2b457f46fb354ac68b29f21d088",
+    "scheme": "https://aks.by/upload/iblock/439/oq6blly6yyqx8imknf0dmhjcu67m5lqz.pdf"
+  },
+  "126030": {
+    "label": "ABS PRIME на втулках · белый",
+    "price": 6.77,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "rail",
+    "file": "Навес кухонный регулируемый ABS на втулках левый+правый + белые заглушки PRIME by AKS.fr3d",
+    "sha": "512ea85b485427cf188767059c68f7235bfcf95a03bf534b7c43a9713a505c65",
+    "ref": 1000,
+    "dz": 18,
+    "dy": 2,
+    "window": [
+      21,
+      40
+    ],
+    "drills": [
+      [
+        25,
+        20,
+        10,
+        12
+      ],
+      [
+        25,
+        52,
+        10,
+        12
+      ],
+      [
+        16.5,
+        18,
+        2,
+        2
+      ],
+      [
+        16.5,
+        50,
+        2,
+        2
+      ]
+    ],
+    "source": "https://aks.by/131125-152821-p?OFFER_ID=152825",
+    "photo": "hardware-photos/126030.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/405/904/9045032679691650.webp",
+    "sha256": "084d6cbf1c5a12dd2c940d713dfa8163c0cc05fa95bc63c3faab5165d116cc2c",
+    "scheme": "https://aks.by/upload/iblock/ada/5092ni7jnb03pnn8m125srmsj2cf1mln.pdf"
+  },
+  "126032": {
+    "label": "ABS PRIME на втулках · серый",
+    "price": 6.77,
+    "pack": 1,
+    "qty": 1,
+    "kind": "kitchen",
+    "mount": "rail",
+    "file": "Навес кухонный регулируемый ABS на втулках левый+правый + серые заглушки PRIME by AKS.fr3d",
+    "sha": "d9be668a9509c3e8463a23ac4e116ec3131e7ccc729ccdaddce8c46e200b84fd",
+    "ref": 1000,
+    "dz": 18,
+    "dy": 2,
+    "window": [
+      21,
+      40
+    ],
+    "drills": [
+      [
+        25,
+        20,
+        10,
+        12
+      ],
+      [
+        25,
+        52,
+        10,
+        12
+      ],
+      [
+        16.5,
+        18,
+        2,
+        2
+      ],
+      [
+        16.5,
+        50,
+        2,
+        2
+      ]
+    ],
+    "source": "https://aks.by/131125-152821-p?OFFER_ID=152826",
+    "photo": "hardware-photos/126032.webp",
+    "url": "https://aks.by/upload/Sh/imageCache/335/464/4640351354732379.webp",
+    "sha256": "843671db44068f7508f7433e7c0a7170f32b8344fb0f0c01491f02c6790b9e84",
+    "scheme": "https://aks.by/upload/iblock/a3c/qyzv4ay15uki123ajzn6vj8rn122hcuz.pdf"
+  }
+}

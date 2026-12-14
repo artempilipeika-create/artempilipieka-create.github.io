@@ -23,7 +23,7 @@ from .execution_drafts import reference_geometry
 from .estimate_drilling import drill_key
 from .material_prices import GLASS_MATERIALS, glass_price_key
 from .sales_hardware import module_hardware, purchasing_rows
-from .assistant_model import WALL_DRYERS, LOWER_DRYERS
+from .assistant_model import HANGERS, hanger_article, WALL_DRYERS, LOWER_DRYERS
 from .three_d_document import WARDROBE_RODS, with_installed_drawer_depths
 from .wardrobe_lighting_kit import project_lighting_kits, pack_lengths
 
@@ -461,6 +461,14 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             product = prices.get(article,{})
             profile = drill_key(item,row,drilling)
             rule = [] if drawer in drawer_drilling else drilling.get(profile)
+            if panel_key in ('top','mezz-top') and (hanger:=hanger_article(spec)):
+                if article==hanger:
+                    config=HANGERS[article]
+                    rule=[dict(kind='blind',diameter=hole[2],count=2//config['qty']) for hole in config['drills']]
+                    if article=='73641':
+                        rule.append(dict(kind='through',diameter=5,count=1))
+                elif article in ('123728','20646'):
+                    rule=[]
             # One kit in the BOM, one mirrored drilling pattern on each side.
             if (panel_key=='top' and article==(spec.get('kitchenDryer') or {}).get('article')
                     and (rack:=WALL_DRYERS.get(article))):

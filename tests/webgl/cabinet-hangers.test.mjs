@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {hangerCode,hangerPlan,hangerProduct,hangerCost,hangerCodes,nativeHangers,hangerMachining} from '../../backend/v2/cabinet_assets/planner/cabinet-hangers.mjs';
+import {projectKitchenFields,normalizeKitchenPlanning} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
+import {newDresser,syncDresser} from '../../backend/v2/cabinet_assets/planner/dresser-layout.mjs';
+import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
+import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
+
+const groove={kind:'groove',layout:'perimeter',width:4,depth:5,offset:18};
+function placed(spec,rotation=0){
+ const group_id='qa',b=buildCarcass(spec,{idPrefix:group_id});
+ const position={x:212,z:237,rotation,elevation_mm:spec.elevation};
+ return placeCarcass(b,position).map(it=>({...it,assistant_carcass:{spec,group_id,position}}));
+}
+const upper=(values={},id='wall-swing')=>kitchenSpec({...kitchenFields(id),...values});
+test('new wall boxes follow the HDF, retain overrides and leave old projects unchanged',()=>{
+ const s=upper();
+ assert.equal(hangerCode(s),'123813');
+ assert.equal(hangerCode(upper({backMount:groove})),'63467');
+ assert.equal(hangerCode(upper({backMount:{...groove,layout:'sides',offset:8.5}})),'123813');
+ assert.equal(hangerCode(upper({backMount:groove,hanger:'123814'})),'123814');
+ const prior={...s};delete prior.hanger;
+ assert.equal(hangerCode(kitchenSpec(kitchenFields('wall-swing',prior))),null);
+ assert.throws(()=>placed(upper({hanger:'63467',backMount:{...groove,offset:12}})),/6 мм/);
+ for(const id of ['wall-swing','wall-vitrine','wall-loft','wall-dryer','wall-corner']){
+  const f=kitchenFields(id),prefs=normalizeKitchenPlanning({upperHanger:'123814'});
+  const selected=projectKitchenFields(f,prefs,{height:2700});
+  assert.equal(selected.hanger,'123814');
+  assert.equal(projectKitchenFields({...selected,hanger:'126030',kitchenOverrides:['hanger']},prefs,{height:2700}).hanger,'126030');
+  assert.equal(nativeHangers(placed(upper({},id)))[0].article,'123813');
+ }
+ assert.equal(hangerCost('123813').toFixed(2),'8.50');
+ assert.equal(hangerCost('63467').toFixed(2),'12.12');
+ assert.equal(hangerCost('105590'),25.57);
+ assert.equal(hangerCost('106040'),null);
+});
+test('original hanger meshes, handed drill patterns and HDF windows remain fixed at each wall rotation',()=>{
+ const hw=JSON.parse(readFileSync(new URL('../../backend/v2/estimate_data/hardware.json',import.meta.url)));
+ for(const code of hangerCodes){
+  const kit=hangerProduct(code);
+  assert.equal(hw[code].price,kit.price);
+  assert.equal(hw[code].source,kit.source);
+  const bytes=readFileSync(new URL('../../backend/v2/cabinet_assets/planner/'+kit.photo,import.meta.url));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),kit.sha256);
+  for(const angle of [0,90,180,270]){
+   const s=upper({width:850,swing:'pair',hanger:code,backMount:['66754','63467'].includes(code)?groove:null});
+   const items=placed(s,angle),rows=nativeHangers(items),row=rows[0];
+   assert.equal(rows.length,1);assert.equal(row.rotation,angle);
+   assert.equal(row.span_mm,code==='84457'?850:814);
+   assert.equal(row.source_sha256,kit.sha);
+   const get=k=>items.find(it=>it.item_id==='qa:'+k);
+   const back=get('back'),left=get('left'),right=get('right'),top=get('top');
+   const a=localPoint({...row.position},angle),b=localPoint(back,angle);
+   assert.ok(Math.abs(a.x-localPoint(left,angle).x-(code==='84457'?-9:9))<.01);
+   assert.ok(Math.abs(a.z-b.z-(code==='84457'||code==='66754'?-1.5:1.5)+kit.dz)<.01,code);
+   assert.equal(row.position.y,top.elevation_mm-kit.dy+(code==='84457'?18:0));
+   assert.deepEqual(hangerPlan(left).holes,hangerPlan(right).holes);
+   if(code==='63467')assert.deepEqual(hangerPlan(left).holes,[{down:53,fromRear:42,diameter:5,depth:13},{down:53,fromRear:74,diameter:5,depth:13}]);
+   if(code!=='84457')for(const cut of hangerMachining(back).hanger_windows){
+    assert.ok(cut.x>0&&cut.y>0&&cut.x+(cut.w??cut.r)<back.width&&cut.y+(cut.h??cut.r)<back.height);
+   }
+   if(!angle){
+    const factory=new MeshFactory({room:{width:4000,height:2700,depth:3500},items,material:()=>null});
+    for(const panel of [left,right,back]){
+     const group=factory.build(panel);
+     if(panel!==back)assert.ok(group.children.some(m=>m.userData.cabinetHanger===code));
+     else if(code!=='84457')assert.equal(group.children[0].geometry.parameters.shapes.holes.length,2);
+     factory.release(group);
+    }
+    factory.dispose();
+   }
+  }
+ }
+});
+test('hanging dresser and wall cupboard with extra mezzanine use independent pairs',()=>{
+ const dresser=wardrobeSpec(syncDresser(newDresser('hanging')));
+ assert.equal(nativeHangers(placed(dresser))[0].article,'116404');
+ assert.equal(nativeHangers(placed(wardrobeSpec(syncDresser(newDresser())))).length,0);
+ const boxes=placed(upper({height:1100,mezzanine:{height:300,projection:40}}));
+ const rows=nativeHangers(boxes);assert.equal(rows.length,2);
+ assert.equal(rows[1].position.y-rows[0].position.y,300);
+ assert.ok(rows[1].host_blank_id.endsWith(':mezz-left'));
+ assert.throws(()=>nativeHangers(boxes.filter(p=>p.item_id!=='qa:right')),/боковины/);
+});
+
+test('BAZIS positions each handed half without scaling the fragment, cuts both windows, and checks drilling',async()=>{
+ const vm=await import('node:vm'),{createRequire}=await import('node:module');
+ const source=readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const c=vm.createContext({require:createRequire(import.meta.url),process:{env:{}},historyOperations:{RegisterObjectChanging(){}}});
+ vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
+ for(const [code,d,h] of [['123813',3,2],['63467',5,13]]){
+  const items=placed(upper({hanger:code,backMount:code==='63467'?groove:null})),row=nativeHangers(items)[0];
+  const rule=vm.runInContext("WARDROBE_FITTING_SOURCES['hanger-"+code+"']",c);
+  assert.equal(rule.sha,row.source_sha256);
+  const objects=[];
+  for(const x of [0,rule.ref]){
+   for(const z of [40,72]){
+    const at={x,y:-35,z},hole={Diameter:2,Depth:2};
+    objects.push({Name:'2x2',Holes:{Count:1,Items:[hole]},at,ToGlobal:()=>at,TranslateGCS(delta){at.x+=delta.x;}});
+   }
+  }
+  const root={Count:objects.length,Objects:objects,ToGlobal:v=>v,ToObject:v=>v};
+  c.fitCabinetHanger(root,row,rule,[]);
+  assert.deepEqual(objects.map(o=>o.at.x),[0,0,564,564]);
+  for(const o of objects)assert.deepEqual(o.Holes.Items[0],{Diameter:d,Depth:h});
+  assert.throws(()=>c.fitCabinetHanger({...root,Count:3},row,rule,[]),/четыре/);
+  const edges=[],panel={Contour:{AddLine(...args){edges.push(args);}}};
+  const b=items.find(i=>i.item_id==='qa:back');
+  c.hangerWindows(panel,{axis:'back',...hangerMachining(b)},b.height,b.width,b.depth);
+  assert.equal(edges.length,8);
+  assert.equal(Math.max(...edges.slice(0,4).map(e=>e[0]))-Math.min(...edges.slice(0,4).map(e=>e[0])),40);
+ }
+});
+test('a shelf in the upper corner requires moving the shelf or switching hangers',()=>{
+ const spec=upper({hanger:'105590'});
+ spec.shelves=1;spec.sectionShelves=[1];spec.topGaps=[62];spec.shelfChoices=[['board/95388']];
+ assert.throws(()=>placed(spec),/Опустите деталь на 9 мм/);
+});
