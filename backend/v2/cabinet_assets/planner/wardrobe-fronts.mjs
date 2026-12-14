@@ -27,7 +27,7 @@ export const primeHinge={
 // Four aluminium mitres are measured at their long points. The pane is 4 mm glass.
 const Z1_KG_PER_MM=z1.front.estimatedKgPerMetre/1000;
 // Published AKS chart for a 35 mm cup and a door up to 600 mm wide.
-export function hingeLoad(width,height,massKg,frame){
+export function hingeLoad(width,height,massKg,frame,vmud=false){
  if(frame==='Z1'){
   const mass=massKg??(width-27.5)*(height-27.5)*.00001+2*(width+height)*Z1_KG_PER_MM;
   const level=[[750,6],[1500,12],[2000,17],[2500,22]].findIndex(([h,kg])=>height<=h&&mass<=kg);
@@ -37,7 +37,8 @@ export function hingeLoad(width,height,massKg,frame){
  const mass=massKg??width*height*18*700/1e9;
  const levels=[[900,8],[1600,13],[2000,17],[2400,22]];
  const level=levels.findIndex(([h,m])=>height<=h&&mass<=m);
- if(width>600)throw Error('Ширина створки '+String(width).replace('.',',')+' мм. Для петель PRIME допустимо до 600 мм на створку.');
+ // ВМУД1-1000 has a 626 mm leaf on blind-panel hinges, separate from PRIME overlay hinges.
+ if(width>(vmud?626:600))throw Error('Ширина створки '+String(width).replace('.',',')+' мм. Для петель PRIME допустимо до 600 мм на створку.');
  if(mass<=0||level<0)throw Error('Таблица AKS Ø35 охватывает створки до 600 × 2400 мм и до 22 кг. Проверьте размеры и массу одной створки.');
  return {mass,count:level+2};
 }

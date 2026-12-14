@@ -619,7 +619,9 @@ test('face-milled AKS end pulls use the flush 18 mm junction and route the door 
 });
 
 test('workshop wall corner uses the body finish on the blind return and front finish on the trim',()=>{
- const a=project(),id=add(a,'wall-corner'),get=key=>a.items.find(it=>it.item_id===id+':'+key);
+ const a=project(),fields=standardFields(a,'wall-corner');
+ fields.workshop.returnDepth=340;
+ const id=saveKitchen(a,{fields}),get=key=>a.items.find(it=>it.item_id===id+':'+key);
  const finishes=get('left').assistant_carcass.spec.kitchenMaterials;
  assert.equal(get('corner-blind').body_variant_id,finishes.body);
  assert.equal(get('corner-filler').body_variant_id,finishes.front);

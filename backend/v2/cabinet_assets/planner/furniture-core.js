@@ -413,8 +413,9 @@
   function cornerSpec(it){
     const wall=it?.assemblyWallOffset!=null&&it.assistant_carcass?.spec;
     if(wall?.kitchenModel==='wall-corner'&&wall.workshop.cornerFinish)return {
-      upper:true,assembledUpper:true,side:wall.front.swing==='right'?'left':'right',
-      return_face_mm:wall.workshop.blind-65,front_extension_mm:wall.thickness+(wall.workshop.cornerFinish==='edge'?64:wall.thickness)
+      upper:true,assembledUpper:true,side:wall.workshop.cornerFinish==='vmud'?wall.front.swing:wall.front.swing==='right'?'left':'right',
+      return_face_mm:wall.workshop.blind-(wall.workshop.cornerFinish==='vmud'?50:65),
+      front_extension_mm:wall.thickness+(wall.workshop.cornerFinish==='vmud'?50:wall.workshop.cornerFinish==='edge'?64:wall.thickness)
     };
     const s=assembledBaseDesign(it);
     if(s?.kitchenModel==='base-corner'&&s.kitchenStandard>=4){

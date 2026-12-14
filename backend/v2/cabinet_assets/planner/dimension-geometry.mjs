@@ -1,5 +1,6 @@
 import {bounds,elevation,heights,rotateXZ,tier,isTallModule,kitchenSettings} from './furniture-core.mjs';
-import {cabinetId,cabinetEnvelope} from './cabinet-actions.mjs';
+import {kitchenGapValues} from './kitchen-row-space.mjs';
+import {cabinetId,cabinetEnvelope,cabinetPlacementItems} from './cabinet-actions.mjs';
 
 export const formatMm=value=>Number.isInteger(value)?String(value):String(Math.round(value*10)/10).replace('.',',');
 export function dimensionValue(it,axis){return axis==='height'?heights(it).overall_height_with_worktop:it[axis];}
@@ -94,6 +95,25 @@ function objectMeasure(it,room,axis,selected=true,heightSide=-1){
   const level=axis==='elevation';
   return {id:it.item_id+':'+axis,itemId:it.item_id,axis,value:level?bottom:dimensionValue(it,axis),
     kind:level?'level':'module',title:level?'От пола до низа детали':it.name,readOnly:level||it.module_type==='blank',selected,a,b,out,offset:26};
+}
+
+export function kitchenGapLabel(gaps){
+  const label=n=>n<-.005?'не хватает '+formatMm(-n):formatMm(Math.max(0,n));
+  return 'Свободно слева '+label(gaps.left)+' мм · справа '+label(gaps.right)+' мм';
+}
+export function selectedKitchenGaps(it,items,room,margins){
+  if(!it?.assistant_carcass?.spec.kitchenModel&&!['base_cabinet','wall_cabinet','tall_cabinet'].includes(it?.module_type))return null;
+  if(it.blank_axis&&it.assistant_carcass)it=cabinetEnvelope(it.assistant_carcass);
+  const gaps=kitchenGapValues(room,it,cabinetPlacementItems(items),margins);
+  const y=elevation(it,room)+Math.min(140,it.height/2),z=it.depth/2,lines=[];
+  for(const [side,sign,name] of [['left',-1,'Слева'],['right',1,'Справа']]){
+    const value=gaps[side];
+    if(value<.01)continue;
+    const x=sign*it.width/2,a=local(it,x,y,z),b=local(it,x+sign*value,y,z);
+    lines.push({id:'space:'+it.item_id+':'+side,kind:'gap',itemId:it.item_id,value,selected:true,
+      title:'Свободно '+name.toLowerCase(),prefix:name+' ',a,b,out:local(it,x,y-180,z+200),offset:28});
+  }
+  return {...gaps,lines};
 }
 
 // Saved group identity is the only way to combine AI panels into a product.

@@ -10,7 +10,7 @@ import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261211-compact-corner';
-import {applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
+import {resolveUpperCorner,applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenGroup,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs?v=20261210-loft-hardware';
@@ -507,7 +507,7 @@ export class KitchenRowUI{
   select('Следующий модуль',opts,this.model,v=>{this.model=v;this.render();});
   const src=native.find(([id])=>id===this.model);
   const draft=src?a.createDraft({bazis:this.model}):null;
-  const w=draft?.width??models.find(m=>m.id===this.model)?.defaultWidth??600;
+  const w=this.model==='wall-corner'?1000:draft?.width??models.find(m=>m.id===this.model)?.defaultWidth??600;
   if(['base-basket','base-cargo','base-geo','wall-dryer'].includes(this.model)){
    const widths=this.model==='wall-dryer'?dryerWidths:pulloutWidths(this.model);
    this.width=select('Ширина модуля, мм',widths.map(n=>[n,n]),w,()=>this.update());
@@ -515,6 +515,14 @@ export class KitchenRowUI{
    this.width=number('Ширина модуля, мм',w,()=>{});this.width.min=100;this.width.max=3000;
   }
   if(draft&&a.template(draft)?.production?.wall_special?.fixed_native)this.width.disabled=true;
+  this.turnDepth=null;
+  if(this.model==='wall-corner'){
+   this.hand=select('ВМУД1 · сторона угла',[['left','Влево'],['right','Вправо']],this.state().members.length?'right':'left',()=>{
+    this.turnDepth.value='';this.update();
+   });
+   this.turnDepth=number('Какой глубины будет следующий верхний шкаф? С задней стенкой, без фасада, мм','',()=>{});
+   Object.assign(this.turnDepth,{min:200,max:832,placeholder:'Например, 303 или 340'});
+  }
   const hobs=a.items.filter(it=>it.worktop_fixture?.kind==='hob'&&(it.rotation||0)===rowWalls[this.wall]);
   this.hob=null;
   if(this.tier==='wall'&&hobs.length)select('Расположение',[['','Справа по ряду'],...hobs.map(it=>[it.item_id,'По оси варочной · '+it.name])],'',id=>{this.hob=hobs.find(it=>it.item_id===id);this.update();});
@@ -522,12 +530,35 @@ export class KitchenRowUI{
  }
  state(){const a=this.app.adapter;return kitchenRowSpace(a.items,a.room,this.wall,this.tier,this.left,this.right);}
  center(row){return this.hob?localPoint(this.hob,row.rotation).x+row.span/2+this.hob.worktop_fixture.offset_x:null;}
+ cornerForRow(row,width){
+  const a=this.app.adapter,fields=standardFields(a,'wall-corner');
+  fields.width=width;fields.swing=this.hand.value;
+  const o=fields.workshop;
+  delete o.returnReference;delete o.returnDepth;delete o.returnProjection;
+  const at=()=>{
+   const spec=kitchenSpec({...fields,width:1000,workshop:{...o,returnDepth:303,returnProjection:18}});
+   const box=surroundLayout(spec);
+   return nextKitchenPosition(row,width,box.depth,kitchenWallOffset(spec,box),spec.elevation,this.center(row));
+  };
+  resolveUpperCorner(a,fields,null,at());
+  if(o.returnReference)this.turnDepth.value=String(o.returnDepth);
+  else if(this.turnDepth.readOnly)this.turnDepth.value='';
+  this.turnDepth.readOnly=!!o.returnReference;
+  if(!o.returnReference)o.returnDepth=this.turnDepth.valueAsNumber;
+  return fields;
+ }
  update(){
   this.submit.disabled=true;this.list.replaceChildren();this.summary.textContent='';
   try{const row=this.state(),w=Number(this.width.value);
    for(const m of row.members)this.list.append(node('li',m.name+' · '+Math.round(m.end-m.start)+' мм'));
    this.summary.textContent='Свободно справа '+Math.round(row.remaining)+' мм';
    nextKitchenPosition(row,w,0,0,0,this.center(row));
+   if(this.turnDepth){
+    const fields=this.cornerForRow(row,w);
+    if(!this.turnDepth.checkValidity())throw Error('Укажите глубину следующего верхнего шкафа.');
+    kitchenSpec(fields);
+    if(fields.workshop.returnReference)this.summary.textContent+=' · по соседнему шкафу '+fields.workshop.returnDepth+' мм';
+   }
    this.summary.textContent+=' · после добавления '+Math.round(row.remaining-w-(this.center(row)==null?0:this.center(row)-w/2-row.start))+' мм';this.submit.disabled=false;
   }catch(e){this.summary.textContent+=(this.summary.textContent?' · ':'')+e.message;}
  }
@@ -543,7 +574,7 @@ export class KitchenRowUI{
     if(draft.module_type==='wall_cabinet'&&a.state.kitchenParameters?.lowerHeight==null)delete position.elevation_mm;
     const it={...draft,...position},error=a.validate(it);if(error)throw Error(error);a.insert(it);id=it.item_id;
    }else{
-    const fields=standardFields(a,this.model);fields.width=width;if(this.model==='wall-dryer')setDryerWidth(fields,width);if(fields.basketArticle){setBasketWidth(fields,width);if(width===450&&this.model==='base-geo')fields.depth=Math.max(525+(fields.backMount?.offset??0)+(fields.backMount?.width??0),fields.depth);}if(width>600&&!this.model.endsWith('-corner'))fields.swing='pair';
+    const fields=this.turnDepth?this.cornerForRow(row,width):standardFields(a,this.model);fields.width=width;if(this.model==='wall-dryer')setDryerWidth(fields,width);if(fields.basketArticle){setBasketWidth(fields,width);if(width===450&&this.model==='base-geo')fields.depth=Math.max(525+(fields.backMount?.offset??0)+(fields.backMount?.width??0),fields.depth);}if(width>600&&!this.model.endsWith('-corner'))fields.swing='pair';
     const spec=kitchenSpec(fields),box=surroundLayout(spec),position=nextKitchenPosition(row,box.width,box.depth,kitchenWallOffset(spec,box),spec.elevation,center);
     const test={item_id:'row-preview',module_type:'blank',base:'wall',...position,width:box.width,depth:box.depth,height:box.height-box.minY,elevation_mm:spec.elevation+box.minY};
     const issue=placementError(test,kitchenPlacementItems(a.items),a.room);if(issue)throw Error(issue);

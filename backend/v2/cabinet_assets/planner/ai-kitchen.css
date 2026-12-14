@@ -245,3 +245,18 @@ dialog.kitchen-parameters{
 .ai-pullout-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #267359}
 .ai-pullout-info{line-height:1.45;overflow-wrap:anywhere;font-size:13px}
 .ai-pullout-info small{display:block}.ai-pullout-info a{display:inline-block;margin:8px 14px 0 0;color:#15553e;text-decoration:underline}
+
+/* Width references stay beside the preview while the form scrolls. */
+#ai-kitchen-dialog [data-kitchen-wall-gaps]:not(:empty),.ai-turn-note{border:1px solid #cddcd1;border-radius:10px;padding:10px 12px;background:#f6faf7;color:#244a3a;font-size:13px}
+#ai-kitchen-dialog [data-kitchen-wall-gaps] p,.ai-turn-note p{margin:5px 0 0;font-size:12px}
+#ai-kitchen-dialog [data-kitchen-wall-gaps] button{margin:5px 0 0 8px;min-height:32px;padding:5px 10px}
+.ai-gap-result{font-size:15px;line-height:1.45;font-weight:700;margin-bottom:3px;color:#17553c}
+.ai-gap-scale:not(:empty){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:6px 1px 0;color:#764715;font-size:12px;font-variant-numeric:tabular-nums;text-align:center}
+.ai-gap-scale>div{border:solid #be9863;border-width:2px 1px 0;padding:4px 1px;border-radius:2px;background:#fff8eb}
+.ai-gap-scale>div:nth-child(2){background:#e8f2ed;border-color:#487e67;color:#184832}
+.ai-gap-scale strong{display:block;font-size:clamp(12px,1.15vw,16px);line-height:1.4}
+.ai-gap-scale .ai-gap-short,.ai-gap-result.dryer-error{color:#982726;background:#fff2ef}
+.ai-turn-note .ai-presets{margin:7px 0 3px;display:flex;gap:4px;flex-wrap:wrap}
+#ai-kitchen-dialog .ai-turn-note button{min-height:32px;padding:5px 9px;font-size:12px}
+.ai-turn-plan svg{display:block;margin:4px auto;max-width:350px;width:100%;height:auto}
+.ai-turn-plan p{text-align:center}

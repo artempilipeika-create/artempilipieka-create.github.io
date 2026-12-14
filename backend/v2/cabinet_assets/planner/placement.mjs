@@ -34,6 +34,11 @@ const verticalPeers=(a,b,room)=>{
   const ay=elevation(a,room),by=elevation(b,room);
   return Math.abs(ay-by)<180||(aw&&Math.abs((ay+a.height)-(by+b.height))<180);
 };
+function cornerAgainstMate(raw,other,side){
+  const rotation=((other.rotation||0)+(side==='right'?270:90))%360;
+  const offset=cornerReturnPlacement({...raw,x:0,z:0,rotation},other);
+  return offset&&{...raw,x:other.x-offset.x,z:other.z-offset.z,rotation};
+}
 function snapCorner(raw,items,room,options,previous,threshold){
   const moving=cornerSpec(raw);
   let best;
@@ -41,10 +46,8 @@ function snapCorner(raw,items,room,options,previous,threshold){
     if(other.item_id===raw.item_id||!verticalPeers(raw,other,room))continue;
     let corner=other,target;
     if(moving){
-      const rotation=((other.rotation||0)+(moving.side==='right'?270:90))%360;
-      const offset=cornerReturnPlacement({...raw,x:0,z:0,rotation},other);
-      if(!offset)continue;
-      target={...raw,x:other.x-offset.x,z:other.z-offset.z,rotation};
+      target=cornerAgainstMate(raw,other,moving.side);
+      if(!target)continue;
       corner=target;
     }else target=cornerReturnPlacement(other,raw);
     if(!target||options.autoRotate===false&&raw.rotation!==target.rotation)continue;
@@ -147,6 +150,19 @@ export function snapItem(raw,items,room,options={},previous={}){
 export function findSpace(draft,items,room,selected,options={}){
   const initial={...draft,elevation_mm:elevation(draft,room)};
   const starts=[],clearance=wallOffsetFor(initial,options);
+  // A row at right angles may have been installed first. Reuse its end only
+  // when the inverse joint puts the new corner flush against both walls.
+  if(assemblyModel(initial)==='wall-corner'&&initial.assistant_carcass.spec.workshop?.cornerFinish==='vmud'){
+    const side=cornerSpec(initial).side;
+    for(const peer of new Set([selected,...items])){
+      if(!peer||Math.abs(elevation(initial,room)-elevation(peer,room))>.6)continue;
+      const p=cornerAgainstMate(initial,peer,side);
+      if(!p)continue;
+      const at=rotateXZ(p.x,p.z,-p.rotation);
+      const span=p.rotation%180?room.depth:room.width,cross=p.rotation%180?room.width:room.depth;
+      if(Math.abs(at.z+(cross-p.depth)/2)<.6&&Math.abs(at.x+(side==='left'?1:-1)*(span-p.width)/2)<.6)starts.push(p);
+    }
+  }
   if(selected){
     const turned=cornerReturnPlacement(selected,initial);
     if(turned)starts.push(turned);

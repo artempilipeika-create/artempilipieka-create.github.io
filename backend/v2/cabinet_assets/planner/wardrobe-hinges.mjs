@@ -178,7 +178,7 @@ export function doorHinges(door,items){
   const angle=door.rotation,leaf=localPoint(door,angle),panel=localPoint(host,angle),sign=side==='left'?1:-1;
   const x=leaf.x-sign*door.width/2,z=panel.z-host.depth/2,plateX=x-sign*fit.plateAxis;
   if(Math.abs(leaf.z-door.depth/2-z)>.05||Math.abs(plateX-panel.x)>host.width/2-2)throw Error('Проверьте положение ответной планки на ФП.');
-  const {count}=hingeLoad(door.width,door.height,front.massKg);
+  const {count}=hingeLoad(door.width,door.height,front.massKg,null,door.assistant_carcass.spec.workshop?.cornerFinish==='vmud');
   const offset=Math.min(sinkDoorHingeOffset(spec)??spec.front.offset??90,Math.floor((door.height-64)/2));
   return blindHingeAxes(door,host,items,fit,side,x,z,count,offset).map(y=>({name:'Фальшпетля '+fit.label+' · '+fit.article,article:fit.article,blind_hinge:true,
    source_file:fit.file,source_sha256:fit.sha,door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,

@@ -44,7 +44,7 @@ function roofs(items,room){
   const front=left.z+extension;
   const points=[...new Set([left.x,right.x])].flatMap(x=>[left.rear,front].map(z=>worldPoint({x,z},rotation)));
   const turn=spec?.kitchenModel==='wall-corner'&&spec.workshop.cornerFinish;
-  result.set(id,{id,type,rotation,turn:turn&&{end:spec.front.swing==='right'?'lo':'hi',gap:turn==='edge'?82:36,blind:spec.workshop.blind},lo:Math.round(left.x),hi:Math.round(right.x),face:Math.round(front),
+  result.set(id,{id,type,rotation,turn:turn&&{end:(spec.front.swing==='right')===(turn!=='vmud')?'lo':'hi',gap:turn==='vmud'?68:turn==='edge'?82:36,face:spec.workshop.blind-(turn==='vmud'?50:65)},lo:Math.round(left.x),hi:Math.round(right.x),face:Math.round(front),
    rear:Math.round(left.rear),bottom:Math.round(left.y),base:Math.round(base),loft:spec?.kitchenModel==='wall-loft',bounds:['x','z'].map(k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))])});
  }
  const rows=[...result.values()];
@@ -55,7 +55,7 @@ function roofs(items,room){
   const [x,y]=crossing(a,b,0),end=a.turn.end;
   const side=Math.abs(b.lo-y)<Math.abs(b.hi-y)?'lo':'hi';
   const span=(x-a[end])*(end==='lo'?1:-1);
-  if(span<120||Math.abs(span-(a.turn.blind-65-thickness))>5||
+  if(span<120||Math.abs(span-(a.turn.face-thickness))>5||
      Math.abs((b[side]-y)*(side==='lo'?1:-1)-a.turn.gap)>1)continue;
   a[end]=x;b[side]=y;
   const point=worldPoint({x,z:a.face},a.rotation);

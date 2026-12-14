@@ -5,7 +5,7 @@ import {rearClearance} from './panel-machining.mjs';
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
- ['wall-corner','Верхний угловой','Глухой угол и переставные полки','wall-single',750,317,720,1],
+ ['wall-corner','Верхний угловой','ВМУД1 L / P · передняя планка по соседнему фасаду','wall-single',750,317,720,1],
  ['base-oven','Тумба под духовку','Ниша 595 мм, нижняя шуфляда по высоте корпуса','base-oven',600,550,720,0],
  ['base-dishwasher','Встроенная посудомойка','Фасад, откидная дверца и две корзины','dishwasher',600,550,720,0],
  ['base-drawer-unit','Тумба с шуфлядами','2 или 3 шуфляды · сушки NORWIG и FLAT LINE для двух','base-drawers',600,510,720,0],
@@ -98,7 +98,7 @@ export function automaticKitchenShelves(id,height,workshop){
 }
 export function validateWorkshop(s){
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
- if(isCorner(id)&&(!Number.isInteger(o.blind*2)||o.blind<150||s.width-o.blind<300||s.width-o.blind>600||!['left','right'].includes(s.front?.swing)))throw Error('Для глухого угла оставьте дверной проём 300–600 мм и выберите сторону петель.');
+ if(isCorner(id)&&(!Number.isInteger(o.blind*2)||o.blind<150||s.width-o.blind<300||s.width-o.blind>upperOpeningMax(o)||!['left','right'].includes(s.front?.swing)))throw Error('Для глухого угла оставьте дверной проём 300–'+upperOpeningMax(o)+' мм и выберите сторону петель.');
  if(id==='base-corner'&&s.kitchenStandard>=4&&(!['applied','edge'].includes(o.cornerFinish)||o.cornerFinish==='edge'&&(!Number.isInteger(o.edgeDepth)||o.edgeDepth<1||o.edgeDepth>s.depth)))throw Error('Проверьте исполнение и глубину бленды на торец.');
  if(['base-oven','tall-appliance','tall-fridge'].includes(id)&&s.width!==600)throw Error('Под эту компоновку техники нужна ширина 600 мм.');
  if(['base-oven','tall-appliance','base-dishwasher','tall-fridge'].includes(id)&&s.depth<550)throw Error('Этой компоновке техники нужна глубина от 550 мм.');
@@ -133,11 +133,14 @@ export function workshopDrawerHeights(s,{lowerHeight,bottomOffset=0}={}){
 export function cornerDesign(fields){
  return {kitchenModel:fields.id,kitchenStandard:6,workshop:{...fields.workshop,pull:fields.handle==='none'?null:fields.handle},front:{topProfile:fields.handle==='118124'}};
 }
+export const vmud=s=>(s?.kitchenModel??s?.id)==='wall-corner'&&s.workshop?.cornerFinish==='vmud';
+export const upperReveal=o=>o.cornerFinish==='vmud'?50:65;
+export const upperOpeningMax=o=>o.cornerFinish==='vmud'?629:600;
 export function upperBlind(fields){
  const o=fields.workshop;
  if(!o?.cornerFinish||o.blindMode!=='auto')return o?.blind;
  // Inside edge of the added return strip meets the closed return fascia.
- return Math.round(((o.returnDepth??fields.depth)+(o.returnProjection??18)+65)*2)/2;
+ return Math.round(((o.returnDepth??fields.depth)+(o.returnProjection??18)+upperReveal(o))*2)/2;
 }
 export function cornerBlindForWidth(fields){
  const workshop=fields.workshop;
@@ -229,7 +232,7 @@ export function workshopLeaves(s){
  const full=(key,bottom,top,left=1.5,right=s.width-1.5)=>({key,side,left,bottom,width:right-left,height:top-bottom});
  if(id==='tall-cargo')return [full('door-upper-'+side,cargoLayout(s).seam+1.5,s.height-1.5)];
  if(isCorner(id)){
-  const blindLeft=id==='base-corner'&&s.kitchenStandard>=4?side==='left':side==='right';
+  const blindLeft=vmud(s)||id==='base-corner'&&s.kitchenStandard>=4?side==='left':side==='right';
   return [full('door-'+side,1.5,s.height-(s.front.topProfile?30:1.5),blindLeft?o.blind+1.5:1.5,blindLeft?s.width-1.5:s.width-o.blind-1.5)];
  }
  if(id==='tall-appliance'){
@@ -256,7 +259,20 @@ export function workshopBoards(s,add,sides){
   const setback=Math.max(golaSetback,handleSetback);
   add(key,title,'horizontal',w-2*t,d-50-setback,t,0,bottom,(50-setback)/2,'1000',{left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:(50-setback)/2-sides.left.z},'board/confirmat');
  };
- if(isCorner(id)){
+ if(vmud(s)){
+  // Dimensions taken from the mirrored ВМУД1 L/P fragments. Distances start at
+  // the outside edge of the blind end. The second fascia is coplanar with the return door.
+  const blind=o.blind,shield=blind-120,face=blind-50,body=face-t,band=50;
+  if(shield<40||body-2*t<100)throw Error('Для планок угла увеличьте глубину примыкания.');
+  const sign=s.front.swing==='left'?-1:1,at=x=>sign*(w/2-x),z=d/2+t+band/2;
+  add('corner-blind','Глухой щит угла','front',h-3,shield,t,at(shield/2),1.5,d/2+t/2,'1111');
+  add('corner-filler','Фальшпланка под петли','front',h-3,120,t,at(blind-60),1.5,d/2+t/2,'1111');
+  add('corner-strip-edge-face','Лицевая бленда примыкания','side',h-3,band,t,at(face-t/2),1.5,z,'1111');
+  add('corner-strip-edge-body','Корпусная планка за блендой','side',h-1.5-t,band,t,at(body-t/2),t,z,'1111');
+  add('corner-strip-edge-end','Торцевая планка угла','side',h-1.5-t,band,t,at(t/2),t,z,'1111');
+  add('corner-insert-bottom','Вставка нижняя','horizontal',body,band,t,at(body/2),0,z,'1111');
+  add('corner-insert-top','Вставка верхняя','horizontal',body-2*t,band,t,at(body/2),h-1.5-t,z,'1111');
+ }else if(isCorner(id)){
   const current=id==='base-corner'&&s.kitchenStandard>=4;
   const sign=(s.front.swing==='left'?1:-1)*(current?-1:1),blind=o.blind;
   const top=s.front.topProfile?h-30:h-2;

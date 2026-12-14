@@ -75,7 +75,7 @@ export function middleDivider(s){
  return {index,x:axes[index]};
 }
 export function mountKey(s,key){
- if(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4)return 'corner-filler';
+ if(s.kitchenModel==='base-corner'&&s.kitchenStandard>=4||s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish==='vmud')return 'corner-filler';
  if(rowFrontMode(s.front?.swing)){
    const span=rowDoorSpans(s).find(leaf=>leaf.key===key),host=rowMount(s,span);
    if(!host)throw Error('Для петель у выбранного края фасада нужна стойка.');

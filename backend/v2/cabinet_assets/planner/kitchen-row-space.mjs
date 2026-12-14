@@ -2,7 +2,7 @@ import {isTall} from './kitchen-workshop.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems} from './assistant-model.mjs';
 import {isBase} from './ai-kitchen.mjs';
-import {bounds,kitchenSettings} from './furniture-core.mjs';
+import {bounds,kitchenSettings,roomObstacles} from './furniture-core.mjs';
 import {rowWalls,wallLength} from './wardrobe-row.mjs';
 
 export function kitchenRowSpace(items,room,wall,tier,left=0,right=0){
@@ -28,6 +28,23 @@ export function nextKitchenPosition(row,width,depth,gap,elevation=0,center=null)
  const start=center==null?row.start:center-width/2;
  if(!Number.isFinite(width)||width<=0||start<row.start-.5||start+width>row.start+row.remaining+.5)throw Error('Модуль не помещается на свободном участке стены.');
  return {...worldPoint({x:start-row.span/2+width/2,z:-row.cross/2+depth/2+gap},row.rotation),rotation:row.rotation,elevation_mm:elevation};
+}
+
+export function widthObstacles(room){
+ const features=(room.features??[]).map(f=>['window','door'].includes(f.kind)?
+  {...f,kind:'column',label:f.label||(f.kind==='window'?'Окно':'Дверь'),projection:Math.max(1,f.projection??0),elevation:f.elevation??0}:f);
+ return roomObstacles({...room,features});
+}
+
+export function kitchenGapValues(room,anchor,members,margins,{row=[anchor],original=row}={}){
+ const skip=new Set(row.map(it=>it.item_id));
+ const obstacles=[...widthObstacles(room),...members.filter(it=>!skip.has(it.item_id)&&!it.kitchen_trim).map(it=>({...bounds(it,room),name:it.name}))];
+ const g=kitchenWallGaps(room,anchor,row,{original,subjects:row,obstacles});
+ const model=anchor.assistant_carcass?.spec.kitchenModel;
+ const tier=model==='wall-loft'?'mezzanine':model?.startsWith('wall-')||anchor.module_type==='wall_cabinet'?'wall':'base';
+ const margin=g.atWall&&margins?.[g.wall+'-'+tier];
+ const free=side=>Math.min(g[side]-(margin?.[side]??0),g.nearest[side]?.gap??Infinity);
+ return {left:free('left'),right:free('right'),wall:g.wall,atWall:g.atWall};
 }
 
 export function kitchenWallGaps(room,anchor,members,{original=members,subjects=members,obstacles=[]}={}){

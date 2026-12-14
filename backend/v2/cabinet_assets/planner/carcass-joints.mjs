@@ -80,7 +80,8 @@ export function dividerEnds(it){
  const spec=it.assistant_carcass?.spec;
  const outerSide=['left','right'].find(side=>it.item_id===it.assistant_carcass?.group_id+':'+side);
  if(spec&&outerSide){
-   return ['bottom','top'].filter(level=>spec[level+'Fit']==='overlay'&&spec.joints?.[level]&&spec.joints[level]!=='none')
+   const stepped=spec.workshop?.cornerFinish==='vmud'&&!spec.backMount&&!spec.backThickness&&outerSide===spec.front.swing;
+   return ['bottom','top'].filter(level=>(spec[level+'Fit']==='overlay'||stepped&&level==='bottom')&&spec.joints?.[level]&&spec.joints[level]!=='none')
      .map(level=>({level,hostId:it.assistant_carcass.group_id+':'+level,scheme:spec.joints[level],outer:true,
        roll:level==='bottom'?90:-90,mirror:spec.joints[level]==='cam_dowel'&&((outerSide==='left')===(level==='top'))}));
  }
@@ -218,13 +219,14 @@ function canStaggerShelf(part){
 // Physical fasteners shared by WebGL and the BAZIS export. Return null for ordinary panels.
 export function cornerPanelJoints(panel,find,requireSides=true){
     const meta=panel.assistant_carcass,out=[];
-    if(meta?.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=6&&panel.item_id===meta.group_id+':corner-strip-edge-body'){
+    const turn=meta?.spec.workshop?.cornerFinish==='vmud';
+    if((turn||meta?.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=6)&&panel.item_id===meta.group_id+':corner-strip-edge-body'){
       const face=find(meta.group_id+':corner-strip-edge-face');
       if(!face)return [];
       const angle=panel.rotation||0,backAt=localPoint(panel,angle),faceAt=localPoint(face,angle);
       const delta=faceAt.x-backAt.x,sign=Math.sign(delta);
       if(face.rotation!==panel.rotation||panel.width!==18||face.width!==18||Math.abs(Math.abs(delta)-18)>.01||
-         Math.abs(faceAt.z-backAt.z)>.01||panel.depth!==face.depth||panel.height!==face.height||panel.elevation_mm!==face.elevation_mm)return [];
+         Math.abs(faceAt.z-backAt.z)>.01||panel.depth!==face.depth||(turn?Math.abs(panel.height+panel.elevation_mm-face.height-face.elevation_mm)>.01:panel.height!==face.height||panel.elevation_mm!==face.elevation_mm))return [];
       const entry=worldPoint({x:backAt.x-sign*panel.width/2,z:backAt.z},angle);
       const inset=Math.min(100,panel.height/4),source=aks.joints.face;
       for(const level of [inset,panel.height/2,panel.height-inset]){
@@ -234,7 +236,7 @@ export function cornerPanelJoints(panel,find,requireSides=true){
       }
       return out;
     }
-    if(meta?.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=3&&panel.item_id===meta.group_id+':corner-blind'){
+    if((turn||meta?.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=3)&&panel.item_id===meta.group_id+':corner-blind'){
       // The fixed shield overlays the front edge of the side at the blind end.
       // The other outer side borders the moving door and has no bearing here.
       const angle=panel.rotation||0,face=localPoint(panel,angle);
@@ -292,12 +294,14 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
     const binding=panel.blank_binding, angle=panel.rotation||0;
     const centre=localPoint(panel,angle);
     for (const side of ['left','right']) {
-      const host=byId.get(binding?.[side+'_id']), sign=side==='left'?-1:1;
+      const asymmetric=level==='bottom'&&meta.spec.workshop?.cornerFinish==='vmud'&&!meta.spec.backMount&&!meta.spec.backThickness;
+      if(asymmetric&&side===meta.spec.front.swing)continue;
+      const host=byId.get(asymmetric?meta.group_id+':'+side:binding?.[side+'_id']), sign=side==='left'?-1:1;
       const face=centre.x+sign*panel.width/2;
       if (!host || host.blank_axis!=='side' || ![16,18,25].includes(blankStockThickness(host)) || host.rotation!==panel.rotation ||
-          (binding['gap_'+side+'_mm']||0)!==0 ||
+          (binding?.['gap_'+side+'_mm']||0)!==0 ||
           Math.abs(localPoint(host,angle).x-sign*host.width/2-face)>0.01 ||
-          (binding.gola_flush?shelfBearing(panel,host).rear>-panel.depth/2+.01:Math.abs(centre.z-localPoint(host,angle).z)+panel.depth/2>host.depth/2+.01) ||
+          (binding?.gola_flush?shelfBearing(panel,host).rear>-panel.depth/2+.01:Math.abs(centre.z-localPoint(host,angle).z)+panel.depth/2>host.depth/2+.01) ||
           panel.elevation_mm<host.elevation_mm || panel.elevation_mm+panel.height>host.elevation_mm+host.height)
         throw Error(panel.name+' · проверьте толщину и привязку боковин.');
       function place(kind,z) {

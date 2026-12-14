@@ -117,6 +117,8 @@ export function backPanel(s){
   const bottom=s.bottom==='none'?0:bottomThickness,thickness=s.backThickness;
   return {length:innerWidth(s),width:h-topThickness-bottom,thickness,x:(leftThickness-rightThickness)/2,y:bottom,z:(thickness-d)/2};
  }
+ if(!b&&s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish==='vmud')
+   return {length:w-13,width:h-3,thickness:3,x:s.front.swing==='left'?5:-5,y:1.5,z:-(d+3)/2};
  if(!b){const inset=s.kitchenStandard>=2?2:1;return {length:w-2*inset,width:h-2*inset,thickness:3,x:0,y:inset,z:-(d+3)/2};}
  const grooved=b.kind==='groove',perimeter=grooved&&b.layout!=='sides';
  const bite=b.layout?b.depth-1:Math.floor(b.depth-1);

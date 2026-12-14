@@ -474,7 +474,7 @@ def _panel_hardware(it):
             else:h+=rise
         mass=spec['front'].get('massKg') or w*h*18*700/1e9
         for n,(limit,kg) in enumerate([(900,8),(1600,13),(2000,17),(2400,22)],2):
-            if w<=600 and h<=limit and mass<=kg:
+            if w<=(626 if (spec.get('workshop') or {}).get('cornerFinish')=='vmud' else 600) and h<=limit and mass<=kg:
                 from .assistant_model import DoorHingeSetting, DOOR_HINGES
                 setting=(spec['front'].get('hinges') or {}).get(key) or {}
                 sku=DoorHingeSetting.model_validate(setting).article if setting else '112595'
@@ -531,15 +531,16 @@ def _panel_hardware(it):
     meta=it.get('assistant_carcass') or {}
     spec=meta.get('spec') or {}
     sink_cabinet=spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')
-    if spec.get('kitchenModel')=='base-corner' and (spec.get('kitchenStandard') or 0)>=3 and key=='corner-blind':
+    vmud=spec.get('kitchenModel')=='wall-corner' and (spec.get('workshop') or {}).get('cornerFinish')=='vmud'
+    if (vmud or spec.get('kitchenModel')=='base-corner' and (spec.get('kitchenStandard') or 0)>=3) and key=='corner-blind':
         return [_row('Конфирмат 7×50',2)],None
-    if spec.get('kitchenModel')=='base-corner' and spec.get('kitchenStandard')==6 and key=='corner-strip-edge-body':
+    if (vmud or spec.get('kitchenModel')=='base-corner' and spec.get('kitchenStandard')==6) and key=='corner-strip-edge-body':
         return [_row('Шуруп универсальный AKS 5×30 · двойная бленда',3,'pcs','12867')],None
     if sink_cabinet and key in ('rail-front','rail-rear','rail-rear-lower'):
         count = 4 if spec.get('kitchenModel')=='base-corner' and key!='rail-front' else 2
         return [_row('Конфирмат 7×50',count)],None
     binding=it.get('blank_binding')
-    if it.get('module_type')=='blank' and it.get('blank_axis')=='horizontal' and (binding or (it.get('assistant_carcass') or {}).get('spec',{}).get(it.get('item_id','').rsplit(':',1)[-1]+'Fit')=='overlay'):
+    if it.get('module_type')=='blank' and it.get('blank_axis')=='horizontal' and (binding or vmud and key=='bottom' or (it.get('assistant_carcass') or {}).get('spec',{}).get(it.get('item_id','').rsplit(':',1)[-1]+'Fit')=='overlay'):
         binding=binding or {}
         key=it.get('item_id','').rsplit(':',1)[-1]
         fixed=':' in it.get('item_id','') and (key in ('bottom','top') or key.startswith('rail-'))

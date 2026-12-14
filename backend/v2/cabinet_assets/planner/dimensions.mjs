@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {MM_TO_WORLD,heights,elevation,tier} from './furniture-core.mjs';
-import {furnitureMeasures,clearanceDimensions,dimensionValue,dimensionEdit,formatMm} from './dimension-geometry.mjs';
+import {kitchenGapLabel,selectedKitchenGaps,furnitureMeasures,clearanceDimensions,dimensionValue,dimensionEdit,formatMm} from './dimension-geometry.mjs';
 import {roomDimensions} from './room-dimensions.mjs';
 import {roomReady} from './room-plan.mjs';
 const names={width:'Ширина',height:'Общая высота',depth:'Глубина',elevation:'От пола до низа'};
@@ -47,6 +47,7 @@ export class SceneDimensions{
     this.roomSummary.title='Показать всю комнату и размеры стен';this.roomSummary.onclick=()=>{app.interaction.cancel();app.scene.fit('room');};
     this.summary=element('div','dimension-summary');this.summary.hidden=true;this.overview.append(this.roomSummary,this.summary);
     this.subjectName=element('strong');this.subjectSize=element('span');this.summary.append(this.subjectName,this.subjectSize);
+    this.freeSpace=element('strong','dimension-free-space');this.summary.append(this.freeSpace);
     this.obstacles=document.querySelectorAll('#planner-workspace .mf3d-left,#planner-workspace .mf3d-right,#planner-workspace .studio-camera');
     document.querySelector('.mf3d-canvas-wrap').append(this.root);
     this.toggle=element('button','secondary','Размеры');this.toggle.type='button';this.toggle.id='planner-dimensions';this.toggle.setAttribute('aria-pressed','true');this.toggle.title='Показать или скрыть размерные линии';
@@ -88,6 +89,17 @@ export class SceneDimensions{
     const h=heights(it);
     this.hint.textContent=d.axis==='height'?(h.base_height||h.worktop_thickness?`Корпус ${h.body_height} + основание ${h.base_height} + столешница ${h.worktop_thickness} мм. Изменится высота корпуса; основание и толщина столешницы сохранятся.`:'Высота корпуса в миллиметрах.'):
       d.axis==='width'?'Левая сторона шкафа остаётся на месте, ширина изменяется вправо.':'Глубина корпуса без выступа фасада и свеса столешницы.';
+    this.input.oninput=null;
+    const gaps=d.axis==='width'&&selectedKitchenGaps(it,app.adapter.items,app.adapter.room,app.adapter.state.kitchenRowMargins);
+    if(gaps){
+      const hint=this.hint.textContent;
+      this.input.oninput=()=>{
+        const width=this.input.valueAsNumber;
+        const right=gaps.right+(Number.isFinite(width)&&!app.options.shiftNeighbours?it.width-width:0);
+        this.hint.textContent=hint+' '+kitchenGapLabel({...gaps,right});
+      };
+      this.input.oninput();
+    }
     this.input.step=d.axis==='depth'&&it.module_type==='tall_cabinet'?'0.5':'1';
     this.error.hidden=true;this.dialog.showModal();this.input.focus();this.input.select();
   }
@@ -143,6 +155,12 @@ export class SceneDimensions{
           values='Ш '+formatMm(subject.width)+' · В '+formatMm(dimensionValue(subject,'height'))+' · Г '+formatMm(subject.depth)+' мм';
         }
       }
+      const gaps=subject&&!subject.blank_axis&&selectedKitchenGaps(subject,items,room,app.adapter.state.kitchenRowMargins);
+      this.freeSpace.hidden=!gaps;
+      if(gaps){
+        this.freeSpace.textContent=kitchenGapLabel(gaps);
+        dims.push(...gaps.lines);
+      }
       this.subjectName.textContent=caption;this.subjectSize.textContent=values;
       const h=subject&&heights(subject);
       this.summary.title=h?.worktop_thickness?'Корпус '+formatMm(h.body_height)+' + опоры '+formatMm(h.base_height)+' + столешница '+formatMm(h.worktop_thickness)+' мм':caption;
@@ -180,9 +198,9 @@ export class SceneDimensions{
     label.dataset.kind=d.kind;label.dataset.axis=d.axis||'';label.dataset.itemId=d.itemId||'';label.dataset.dimensionId=d.id;
     const cls=' dimension-'+d.kind+(d.selected?' is-selected':'');
     label.className='dimension-label'+cls;path.setAttribute('class','dimension-line'+cls);
-    const dimension=d.kind==='run'?'Ряд ':d.kind==='gap'?'Зазор ':d.prefix??prefix[d.axis]??'';
+    const dimension=d.kind==='run'?'Ряд ':d.kind==='gap'?(d.prefix??'Зазор '):d.prefix??prefix[d.axis]??'';
     const value=formatMm(d.value);
-    label.textContent=dimension+value;
+    label.textContent=dimension+value+(d.kind==='gap'&&d.prefix?' мм':'');
     label.title=d.kind==='module'?(d.title||'Шкаф')+' · '+names[d.axis]+' '+value+' мм'+(editable?' · Нажмите для изменения':''):
       (d.title||(d.kind==='run'?'Габарит ряда':'Размер'))+' · '+value+' мм';
     if(editable){label.setAttribute('aria-label',label.title);label.disabled=preview||!this.app.interaction.editable();}

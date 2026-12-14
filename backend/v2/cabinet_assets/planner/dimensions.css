@@ -35,3 +35,6 @@
  #planner-workspace #planner-dimensions{display:block!important;font-size:10px;padding:5px 7px}
  .planner-client #planner-workspace #planner-dimensions{display:none!important}
 }
+
+.dimension-summary .dimension-free-space{color:#7a4911;font-variant-numeric:tabular-nums;flex-basis:100%}
+#cabinet-free-space{padding:8px 10px;margin:6px 0;border-radius:7px;background:#edf5ee;color:#17553c;font-weight:650;font-size:13px;font-variant-numeric:tabular-nums}

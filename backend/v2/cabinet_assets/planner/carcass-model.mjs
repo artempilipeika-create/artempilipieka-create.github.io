@@ -1,5 +1,5 @@
 import {dryerLayout} from './wall-dryer.mjs';
-import {isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
+import {vmud,isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {edgeHandleSetback} from './kitchen-workshop.mjs';
 import {basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
 import {installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
@@ -78,7 +78,9 @@ export function buildCarcass(input={},options={}){
   validateWorkshop(s);
   const topThickness=panelThickness(s,'top'),bottomThickness=panelThickness(s,'bottom');
   const leftThickness=panelThickness(s,'left'),rightThickness=panelThickness(s,'right');
-  const insideWidth=innerWidth(s),insideX=(leftThickness-rightThickness)/2;
+  const stepped=vmud(s)&&!s.backMount&&!s.backThickness?s.front.swing:null;
+  const shift=stepped==='left'?1:stepped==='right'?-1:0;
+  const insideWidth=innerWidth(s)-10*Math.abs(shift),insideX=(leftThickness-rightThickness)/2+5*shift;
   const rear=s.backThickness??0,noBottom=s.bottom==='none',braceY=s.desk?H-topThickness-100:(s.braceOffset??0);
   if(noBottom&&(!Number.isInteger(braceY)||braceY<0||braceY+100>H-t))throw Error('Проверьте высоту заднего ребра.');
   checkBackMount(s);
@@ -91,6 +93,7 @@ export function buildCarcass(input={},options={}){
   let shelfRuns=[];
   const installedLevels=new Map();
   const widths=sectionWidths(s);
+  if(stepped)widths[0]=insideWidth;
   if(s.drawerBanks?.some(b=>b?.layout))s.drawerBanks=fitNicheBanks(s,s.drawerBanks);
   const {doors:leaves,banks,runs}=facadeLayout(s,drawerSections(s,widths,Boolean(options.legacyDrawers)));
   fitWorkshopDrawerBoxes(s,banks,runs);
@@ -152,8 +155,9 @@ export function buildCarcass(input={},options={}){
   function addSide(key){
     const cutback=backSideTrim(mount,key);
     const left=key==='left',T=panelThickness(s,key);
-    return add(key,left?'Боковина левая':'Боковина правая','side',sideH+(floorSide(s,key)?legHeight:0),D-cutback,T,
-      (left?-1:1)*(W-T)/2,sideY,cutback/2,sideEdges);
+    const lift=key===stepped?bottomThickness:0;
+    return add(key,left?'Боковина левая':'Боковина правая','side',sideH-lift+(floorSide(s,key)?legHeight:0),D-cutback,T,
+      (left?-1:1)*((W-T)/2-(lift?10:0)),sideY+lift,cutback/2,sideEdges);
   }
   const left=addSide('left'),right=addSide('right');
   const binding=(a,b,gap=0,z=0)=>({left_id:a.item_id,right_id:b.item_id,gap_left_mm:gap,gap_right_mm:gap,depth_offset_mm:z});
@@ -168,7 +172,8 @@ export function buildCarcass(input={},options={}){
   if(noBottom&&!s.kitchenDryer)add('rear-brace','Заднее ребро жёсткости','back',insideWidth,100,t,insideX,braceY,(-D+t)/2+rearClearance(s),'1100');
   else if(!noBottom){
     const recess=Math.max(ovenBottomRecess(s),bottomHandle),z=(trim-recess)/2;
-    add('bottom','Дно','horizontal',s.bottom==='overlay'?W:insideWidth,D-trim-recess,bottomThickness,s.bottom==='overlay'?0:insideX,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
+    if(stepped)add('bottom','Дно','horizontal',W-t,D-trim-recess,bottomThickness,-shift*t/2,0,z,edge('1011'));
+    else add('bottom','Дно','horizontal',s.bottom==='overlay'?W:insideWidth,D-trim-recess,bottomThickness,s.bottom==='overlay'?0:insideX,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
       s.bottom==='inset'?binding(left,right,0,z-left.z):null);
   }
   const topOverhang=s.desk?s.deskOverhang:s.dresser?.topOverhang;
@@ -297,7 +302,7 @@ export function buildCarcass(input={},options={}){
     if(!['left','right','pair','triple','four'].includes(s.front.swing)||![90,120,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
     for(const door of leaves){
       const thickness=leafDepth(s.front,door.key);
-      hingeLoad(door.width,door.height,s.front.massKg,door.frame);
+      hingeLoad(door.width,door.height,s.front.massKg,door.frame,vmud(s));
       const pull=handlePlacement(door,s.front.handles?.[door.key]);
       if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge,s.kitchenModel))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
       const row=door.key.includes('upper-')?' верхний':door.key.includes('lower-')?' нижний':'';

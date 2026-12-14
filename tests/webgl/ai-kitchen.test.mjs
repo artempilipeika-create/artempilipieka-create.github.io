@@ -393,7 +393,9 @@ import {kitchenRowSpace as rowSpace} from '../../backend/v2/cabinet_assets/plann
 
 test('original workshop cabinets rebuild from boards, with a mirrored blind and fixed appliance openings',()=>{
  for(const m of workshopModels){
-  const a=project(),f=standardFields(a,m.id),id=saveKitchen(a,{fields:f});
+  const a=project(),f=standardFields(a,m.id);
+  if(m.id==='wall-corner')f.workshop.returnDepth=303;
+  const id=saveKitchen(a,{fields:f});
   const c=selectedCarcass(a);assert.ok(c);assert.equal(c.metadata.group_id,id);
   assert.ok(c.items.every(it=>it.module_type==='blank'&&!it.bazis_id));
   assert.equal(kitchenSpec(kitchenFields(m.id,c.metadata.spec)).kitchenModel,m.id);
@@ -414,7 +416,7 @@ test('original workshop cabinets rebuild from boards, with a mirrored blind and 
   }
   if(m.id==='base-corner'||m.id==='wall-corner'){
    const left=buildCarcass(kitchenSpec({...f,swing:'left'})),right=buildCarcass(kitchenSpec({...f,swing:'right'}));
-   for(const key of ['corner-blind','corner-filler',m.id==='base-corner'?'corner-strip-edge-face':'corner-return'])assert.equal(left.parts.find(p=>p.key===key).item.x,-right.parts.find(p=>p.key===key).item.x);
+   for(const key of ['corner-blind','corner-filler','corner-strip-edge-face'])assert.equal(left.parts.find(p=>p.key===key).item.x,-right.parts.find(p=>p.key===key).item.x);
   }
  }
 });

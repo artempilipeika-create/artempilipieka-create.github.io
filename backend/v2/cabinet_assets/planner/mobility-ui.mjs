@@ -1,3 +1,4 @@
+import {selectedKitchenGaps,kitchenGapLabel} from './dimension-geometry.mjs';
 import {cornerCandidates,layoutJoints} from './corner-layout.mjs';
 import {cornerReturnPlacement} from './furniture-core.mjs';
 import {applyChanges} from './mobility.mjs';
@@ -16,6 +17,8 @@ export class MobilityUI{
     const neighbour=el('label');neighbour.className='mf3d-mobility-check';this.shift=el('input',null,'move-neighbours');this.shift.type='checkbox';this.shift.checked=false;
     neighbour.append(this.shift,document.createTextNode(' При изменении ширины сдвигать соседей справа'));
     this.shift.onchange=()=>{app.options.shiftNeighbours=this.shift.checked;};
+    this.freeSpace=el('div',null,'cabinet-free-space');
+    document.getElementById('quick-widths').before(this.freeSpace);
     document.getElementById('quick-widths').after(neighbour);
     this.corner=el('section',null,'corner-connection');this.corner.className='mf3d-control-card';
     this.corner.append(el('h3','Угол 90°'));
@@ -32,6 +35,11 @@ export class MobilityUI{
   }
   sync(){
     const selected=this.app.adapter.selected,group=kitchenGroup(selected||{});
+    if(this.freeSpace){
+      const a=this.app.adapter,gaps=selectedKitchenGaps(selected,a.items,a.room,a.state.kitchenRowMargins);
+      this.freeSpace.hidden=!gaps;
+      if(gaps)this.freeSpace.textContent=kitchenGapLabel(gaps);
+    }
     this.section.hidden=!selected||!group;this.shift.disabled=!selected;
 
     const candidates=cornerCandidates(selected,this.app.adapter.items,this.app.adapter.room),previous=this.cornerSelect.value;

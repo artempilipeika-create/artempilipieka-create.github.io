@@ -498,6 +498,7 @@ class FurnitureItem(StrictModel):
         door=bool(self.blank_axis=='front' and group and group.spec.front and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key))
         aligned_door=bool(door and group.spec.workshop and group.spec.workshop.alignment and key.startswith(('door-upper-','door-lower-')))
         metal_board=self.blank_thickness_mm==16 and bool(re.fullmatch(r'drawer-\d+-\d+-(bottom|rear)',key))
+        upper_turn=bool(group and group.spec.kitchenModel=='wall-corner' and group.spec.workshop and group.spec.workshop.cornerFinish=='vmud' and key in ('back','corner-strip-edge-body','corner-strip-edge-face','corner-strip-edge-end','corner-insert-bottom','corner-insert-top'))
         precise_part=metal_board or key in ('oven-support','micro-support','appliance-cap') or aligned_door
         if precise_part and any(not on_grid(v,1000) for v in vertical):
             raise ValueError('Точность этой детали до 0,001 мм.')
@@ -511,8 +512,10 @@ class FurnitureItem(StrictModel):
         if post and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров стойки 0,5 мм.')
         if hdf and any(v*2%1 for v in vertical):
             raise ValueError('Шаг размеров задней стенки 0,5 мм.')
+        if upper_turn and any(not on_grid(v,2) for v in vertical):
+            raise ValueError('Шаг размеров планок ВМУД 0,5 мм.')
         length_step=4 if self.blank_plinth_joint else 1
-        if not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)*length_step%1 or ((self.elevation_mm or 0)*2)%1):
+        if not upper_turn and not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)*length_step%1 or ((self.elevation_mm or 0)*2)%1):
             raise ValueError('Проверьте точность размеров детали.')
         if self.upper_mount_offset_mm is not None and self.module_type!='wall_cabinet':
             raise ValueError('Отметка навески относится к верхнему шкафу.')
@@ -534,8 +537,8 @@ class FurnitureItem(StrictModel):
         else:
             fitted_width=(group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back')) or (back_key=='right' and mount and mount.kind=='rabbet')
             width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else 1
-            elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf else 1
-            if self.width*(4 if self.blank_plinth_joint else 2 if hdf else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
+            elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
+            if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
         if self.assistant_carcass and self.assistant_carcass.spec.backThickness and self.item_id==str(self.assistant_carcass.group_id)+':back':
             expected_edges='1111' if edging and edging.mode=='premium' else ''.join('1' if i in required_edges else '0' for i in range(4))
