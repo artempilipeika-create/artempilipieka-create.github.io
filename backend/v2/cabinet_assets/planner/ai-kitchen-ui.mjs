@@ -228,6 +228,7 @@ export class AIKitchenUI{
   if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
   this.app.workspace?.panel('right',false);
   this.tallPicks={};
+  this.measured=null;
   this.previousShelves=null;this.current=current;this.replaceSource=replaceSource;const id=current?.metadata.spec.kitchenModel??newId;
   const carrier=current?.items.find(it=>it.countertopDepthMm!=null);
   this.fields=current?kitchenFields(id,current.metadata.spec,this.app.adapter.state.kitchenShelfFixing,carrier?.countertopDepthMm):standardFields(this.app.adapter,id);
@@ -387,12 +388,20 @@ export class AIKitchenUI{
      this.fields=kitchenLoftFields(f,this.loftHosts.find(h=>h.id===id),this.loftProjection);
     });
    }
-   if(dryer)number('width','Ширина корпуса, мм',f.width,...widthLimits,v=>setDryerBody(f,v));
+   if(dryer)number('width','Ширина корпуса, мм',f.width,...widthLimits,v=>setDryerBody(f,v)).onchange=()=>this.render();
    else if(basket)select('width','Ширина корпуса, мм',f.width,pulloutWidths(f.id).map(n=>[n,n]),v=>setBasketWidth(f,Number(v)));
    else if(f.id==='tall-cargo')grid.append(el('p','Ширина корпуса '+f.width+' мм по выбранной колонне'));
    else if(f.id==='base-dishwasher')select('width','Ширина посудомойки, мм',f.width,widthLimits.map(n=>[n,n]),v=>f.width=Number(v));
    else if(['base-oven','tall-appliance','tall-fridge'].includes(f.id))grid.append(el('p','Ширина модуля 600 мм'));
-   else number('width','Ширина корпуса, мм',f.width,...widthLimits,v=>f.width=v);
+   else number('width','Ширина корпуса, мм',f.width,...widthLimits,v=>{
+    f.width=v;
+    if(v>600&&v<=widthLimits[1]&&f.swing!=='pair'&&hasDoors&&!corner&&!machine&&!basket?.attached&&f.id!=='wall-loft'){
+     const doors=this.form.elements.namedItem('swing');
+     if(doors?.querySelector('option[value=pair]')){
+      f.swing='pair';f.hingeSettings=null;doors.value=f.swing;
+     }
+    }
+   });
     {
      this.wallGapInfo=el('div');this.wallGapInfo.className='ai-span';this.wallGapInfo.dataset.kitchenWallGaps='';
      this.wallGapInfo.setAttribute('aria-live','polite');grid.append(this.wallGapInfo);
@@ -1229,6 +1238,7 @@ export class AIKitchenUI{
    }
    if(this.dryerPositions)this.dryerPositions.textContent='';
    const b=this.build();
+   this.measured={spec:b.spec,envelope:b.envelope};
    const note=this.form.querySelector('[data-foot-inset]');
    if(note){
     const zs=kitchenFoot(f.feet)?.plinth?new Set(footPlan(b.spec).map(row=>row.z)):null;
@@ -1281,6 +1291,14 @@ export class AIKitchenUI{
    if(!this.drawing.hidden)this.drawing.innerHTML=carcassSVG({...b,parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true);
   }catch(error){
    this.preview.hide();this.drawing.hidden=true;
+   // An incompatible kit can prevent building the interior. Measure the entered width independently.
+   const basis=this.measured;
+   if(this.wallGapInfo&&!this.wallGapInfo.hasChildNodes()&&basis?.spec.kitchenModel===f.id&&Number.isFinite(f.width)&&f.width>0){
+    const {spec,envelope}=basis,delta=f.width-spec.width;
+    try{
+     this.renderWallGaps({spec:{...spec,width:f.width},envelope:{...envelope,width:envelope.width+delta}});
+    }catch(reason){this.wallGapInfo.textContent='Свободное место · '+reason.message;}
+   }
    const advice=error.dryerFit&&this.inherited&&!this.manual?globalThis.MF_DRYER_FIT.advice(error.deficit,this.planning):'';
    this.status.textContent=error.message+advice;
    if(error.basketDepth){

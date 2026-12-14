@@ -75,6 +75,7 @@ def wall_dryer(page, projects, pid):
     form.locator('[name=dryerWidth]').select_option('800')
     expect(body).to_have_value('850')
     expect(form).to_contain_text('не хватает 50 мм')
+    expect(form.locator('[data-kitchen-wall-gaps]')).to_contain_text('Доступно для шкафа')
     expect(swing).to_have_value('pair')
     expect(swing).to_be_disabled()
     form.locator('[name=dryerWidth]').select_option('600')
