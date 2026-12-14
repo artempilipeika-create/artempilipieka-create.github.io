@@ -395,7 +395,7 @@ export class AIKitchenUI{
    else if(['base-oven','tall-appliance','tall-fridge'].includes(f.id))grid.append(el('p','Ширина модуля 600 мм'));
    else number('width','Ширина корпуса, мм',f.width,...widthLimits,v=>{
     f.width=v;
-    if(v>600&&v<=widthLimits[1]&&f.swing!=='pair'&&hasDoors&&!corner&&!machine&&!basket?.attached&&f.id!=='wall-loft'){
+    if(f.id==='wall-swing'&&v>600&&v<=widthLimits[1]&&f.swing!=='pair'){
      const doors=this.form.elements.namedItem('swing');
      if(doors?.querySelector('option[value=pair]')){
       f.swing='pair';f.hingeSettings=null;doors.value=f.swing;

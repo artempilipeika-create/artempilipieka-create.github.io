@@ -231,6 +231,7 @@ def scenario(page, projects, pid):
     open_card('base-swing')
     form.get_by_label('Ширина корпуса').fill('750')
     expect(form.get_by_role('button',name='Применить изменения')).to_be_disabled()
+    expect(form.locator('[data-kitchen-wall-gaps]')).to_contain_text('Доступно для шкафа')
     form.get_by_label('Ширина корпуса').fill('600')
     form.get_by_role('button',name='900 мм').click()
     form.locator('[name=heightScope]').select_option('row')
