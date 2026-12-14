@@ -36,9 +36,9 @@ export function hangerPicker(parent,f,onChoose){
   group.append(node('summary',name));const list=node('div');
   for(const k of keys){
    const v=hangerProduct(k),b=node('button');b.type='button';b.dataset.hanger=k;
-   b.setAttribute('aria-pressed',String(k===sku));b.disabled=v.price==null;
+   b.setAttribute('aria-pressed',String(k===sku));if(v.price==null){b.dataset.unavailable='true';b.disabled=true;}
    if(v.photo){const img=node('img');img.src='/account/planner/'+v.photo;img.alt='';img.loading='lazy';b.append(img);}
-   b.append(node('span',v.label+' · '+k));b.onclick=()=>onChoose(k);list.append(b);
+   b.append(node('span',v.label+' · '+k));if(v.price!=null)b.onclick=()=>onChoose(k);list.append(b);
   }
   group.append(list);box.append(group);
  }

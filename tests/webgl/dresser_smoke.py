@@ -220,6 +220,12 @@ def investor_furniture(page, projects, project_id):
         page.locator('#planner-dresser-'+key).click()
         expect(field(form,'Название изделия')).to_have_value(re.compile('^'+name+' '))
         expect(field(form,'Тип установки')).to_have_value(installation)
+        if installation=='wall':
+            expect(form.locator('[data-hanger="116404"]')).to_have_attribute('aria-pressed','true')
+            expect(form.locator('[data-hanger="106040"]')).to_be_disabled()
+            expect(form.locator('[data-hanger="63467"]')).to_have_count(0)
+        else:
+            expect(form.locator('.mf-hangers')).to_have_count(0)
         if key=='drawers-3':
             for position in ('top','bottom','left','right'):
                 form.locator(f'[data-glue-panel="{position}"]').check()
