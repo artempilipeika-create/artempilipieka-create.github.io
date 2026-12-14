@@ -46,7 +46,7 @@ export function jointQuantity(scheme,inset=100) {
 }
 
 export function jointRows(scheme,depth,isShelf,shallow=false,compact=false){
- // The 142 mm workshop cabinet uses two confirmats 50 mm from its finished ends.
+ // Both the 142 mm cabinet and the VMUD fragments have 50 mm end offsets.
  const inset=compact&&scheme==='cam_dowel'?compactCamInset(depth):
   shallow&&scheme==='confirmat'?50:isShelf||scheme==='confirmat'?70:100,rows=[];
  for(const direction of [-1,1]){
@@ -59,7 +59,7 @@ export function jointRows(scheme,depth,isShelf,shallow=false,compact=false){
 
 export function shelfJointRows(panel,host,scheme){
  const spec=panel.assistant_carcass?.spec,compact=Boolean(spec&&!spec.kitchenModel);
- const shallow=spec?.kitchenModel==='base-swing'&&spec.depth<200;
+ const shallow=spec?.workshop?.cornerFinish==='vmud'||spec?.kitchenModel==='base-swing'&&spec.depth<200;
  if(!panel.blank_binding?.gola_flush||!host)return jointRows(scheme,panel.depth,true,shallow,compact);
  const bearing=shelfBearing(panel,host);
  if(bearing.depth<(scheme==='cam_dowel'?minimumDividerCamDepth(spec):152))throw Error(panel.name+' · недостаточная глубина стойки для выбранного крепежа.');
@@ -111,7 +111,7 @@ export function dividerJointRows(it,host,{level,scheme,outer,roll,mirror}){
  // Attach a laminated upright through one layer, clear of the glue line.
  const x=scheme==='cam_dowel'||it.blank_lamination?camSide*(it.width/2-9):0;
  const shift=!outer&&spec?.kitchenDryer?.side?standardCamInset-minimumCamInset:0;
-  const rows=jointRows(scheme,bearing.depth,!outer,shallow,compact).map(row=>({...row,z:row.z+bearing.mid+Math.sign(row.z)*shift}));
+  const rows=jointRows(scheme,bearing.depth,!outer,shallow||spec?.workshop?.cornerFinish==='vmud',compact).map(row=>({...row,z:row.z+bearing.mid+Math.sign(row.z)*shift}));
  return {rows,x,camSide,depth:bearing.depth,shortenedCap,minimum:scheme==='cam_dowel'?(compact?minimumDividerCamDepth(spec):216):shallow?112:152};
 }
 
@@ -317,7 +317,7 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
         Math.abs(other.elevation_mm-panel.elevation_mm)<10&&(side==='left'||!canStaggerShelf(other))));
       // Two confirmats on each end of the 80 mm kitchen stretcher, 20 mm from each edge.
       const rows=rail?[-1,1].map(sign=>({kind:'confirmat',z:sign*(panel.depth/2-20)})):
-        shelfScheme?shelfJointRows(panel,host,scheme):jointRows(scheme,panel.depth,false);
+        shelfScheme?shelfJointRows(panel,host,scheme):jointRows(scheme,panel.depth,false,meta.spec.workshop?.cornerFinish==='vmud');
       for(const row of rows){
         // On a shared upright stagger facing fasteners without moving either shelf.
         const inset=opposite?16*Math.sign(row.z):0;

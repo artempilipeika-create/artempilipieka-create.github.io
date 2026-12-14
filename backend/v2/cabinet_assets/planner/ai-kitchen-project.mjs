@@ -424,6 +424,7 @@ export function standardFields(adapter,id){
  if(id==='wall-corner'){
   Object.assign(f,{width:1000,depth:300,height:820,hinge:'18845',autoShelves:false,shelves:1});
   Object.assign(f.workshop,{cornerFinish:'vmud',blindMode:'auto'});
+  if(!f.shelfFixing)f.shelfChoices=boardFixingChoices(f.shelfChoices,'confirmat');
  }
  const next=plannedCabinetFields(adapter,f,prefs?.lowerHeight==null?prefs:normalizeKitchenPlanning(prefs));
  if(id==='wall-corner'){
