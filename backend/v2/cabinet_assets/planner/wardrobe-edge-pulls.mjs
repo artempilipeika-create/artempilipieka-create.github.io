@@ -12,6 +12,12 @@ export function gripCut(h){
 
 export function fittedPull(spec,key){
  const drawer=/^drawer-(\d+)-(\d+)-face$/.exec(key);
+ const article=key.startsWith('basket-face-')?spec.kitchenBasket?.pull:
+  ['dishwasher-face','fridge-lower','fridge-upper','tall-cargo-face'].includes(key)?spec.workshop?.pull:null;
+ if(isEdgePull({article})){
+  const edge=spec.kitchenHandlePosition?.edge;
+  return {article,edge:edge&&edge!=='free'?edge:key==='fridge-upper'?'bottom':'top'};
+ }
  const value=drawer?spec.drawerBanks?.[+drawer[1]]?.faces?.[+drawer[2]]?.handle:spec.front?.handles?.[key];
  return isEdgePull(value)?value:null;
 }

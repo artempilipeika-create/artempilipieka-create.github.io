@@ -1,11 +1,12 @@
 import * as THREE from './vendor/three.module.js';
 import source from './kitchen-basket-meshes.json' with {type:'json'};
-import {basketLayout} from './kitchen-baskets.mjs';
+import rackMeshes from './lower-dryer-meshes.json' with {type:'json'};
+import {basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
 
 function part(factory,group,ghost,b,id,role,y,z){
  const key='kitchen-basket:'+id;
  const geometry=factory.acquire(key,()=>{
-  const [points,indices]=source[id].map(v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer);
+  const [points,indices]=(b.drawer?rackMeshes:source)[id].map(v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer);
   const mesh=new THREE.BufferGeometry();
   mesh.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(new Int16Array(points),v=>v*.0001),3));
   mesh.setIndex(new THREE.BufferAttribute(new Uint16Array(indices),1));mesh.computeVertexNormals();return mesh;
@@ -16,15 +17,15 @@ function part(factory,group,ghost,b,id,role,y,z){
 }
 export function buildBasketMeshes(factory,group,it,ghost){
  const g=it.assistant_carcass;
- if(!g?.spec.kitchenBasket)return;
+ if(!g?.spec.kitchenBasket&&g?.spec.kitchenModel!=='base-drawer-unit')return;
  const key=it.item_id.slice(g.group_id.length+1),bottom=key==='bottom';
- if(!bottom&&!key.startsWith('basket-face-'))return;
- for(const b of basketLayout(g.spec)){
+ if(!bottom&&!key.startsWith('basket-face-')&&!/^drawer-0-[01]-face$/.test(key))return;
+ for(const b of [...basketLayout(g.spec),...lowerDryerLayout(g.spec)]){
   const role=b.p.finish==='хром'?'chromeFoot':b.p.finish==='чёрный'?'pull-black':'pull-graphite';
   if(bottom){
    part(factory,group,ghost,b,b.p.rails,'chromeFoot',b.y,it.depth/2);
    if(!b.p.attached)part(factory,group,ghost,b,b.p.mesh,role,b.y,it.depth/2);
-  }else if(key==='basket-face-'+(b.index+1)){
+  }else if(key===(b.drawer?'drawer-0-'+b.index+'-face':'basket-face-'+(b.index+1))){
    // The moving basket shares the fascia transform. Its guides stay on the carcass.
    part(factory,group,ghost,b,b.p.mesh,role,b.y-b.low,-it.depth/2);
   }

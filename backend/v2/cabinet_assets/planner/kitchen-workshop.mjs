@@ -8,7 +8,7 @@ export const workshopModels = [
  ['wall-corner','Верхний угловой','Глухой угол и переставные полки','wall-single',750,317,720,1],
  ['base-oven','Тумба под духовку','Ниша 595 мм, нижняя шуфляда по высоте корпуса','base-oven',600,550,720,0],
  ['base-dishwasher','Встроенная посудомойка','Фасад, откидная дверца и две корзины','dishwasher',600,550,720,0],
- ['base-drawer-unit','Тумба с шуфлядами','Две или три наружные шуфляды','base-drawers',600,510,720,0],
+ ['base-drawer-unit','Тумба с шуфлядами','2 или 3 шуфляды · сушки NORWIG и FLAT LINE для двух','base-drawers',600,510,720,0],
  ['tall-appliance','Пенал под технику','Духовка, СВЧ, дверца или шуфляды снизу','tall-appliance',600,550,2000,0],
  ['tall-storage','Пенал с полками','Закрытые секции для хранения','tall-storage',600,510,2000,3],
  ['tall-cargo','Пенал с выдвижной колонной','FOCUS или ICON · ширина 300 / 400 мм','tall-storage',300,550,2000,0],
@@ -36,6 +36,10 @@ export const hasFurnitureDoor=(id,o)=>id==='tall-cargo'?o?.cargoMode==='shelf':!
 export function workshopOptions(id,stored={}){
  const o={};
  if(isCorner(id))Object.assign(o,{blind:stored.blind??(id==='base-corner'?600:320),...(id==='base-corner'?{sink:stored.sink??false}:{})});
+ if(id==='wall-corner'&&stored.cornerFinish){
+  for(const key of ['cornerFinish','blindMode','returnDepth','returnProjection','wallReference','returnReference'])
+   if(stored[key]!=null)o[key]=stored[key];
+ }
  if(id==='base-corner'){
   o.cornerFinish=stored.cornerFinish??'edge';
   if(stored.cornerLayout)o.cornerLayout=stored.cornerLayout;
@@ -113,19 +117,27 @@ export function workshopDrawerHeights(s,{lowerHeight,bottomOffset=0}={}){
  if(decorativeOvenGola(s))return ovenDrawerFits(s)?[ovenLevel(s)-3]:[];
  const gola=Boolean(s.front?.topProfile),top=id==='base-drawer-unit'?s.height-bottomOffset:ovenLevel(s);
  const gap=gola?30:3;
- const available=facadeOvenDatum(s)?top-1.5-gap*(n-1):Math.floor(top-(gola?30:3)-1.5-gap*(n-1));
+ // Both exposed edges share the 1.5 mm reveal used on the hinged doors.
+ const available=id==='base-drawer-unit'&&!gola?top-3-gap*(n-1):facadeOvenDatum(s)?top-1.5-gap*(n-1):Math.floor(top-(gola?30:3)-1.5-gap*(n-1));
  if(id==='base-drawer-unit'&&n===3){
-  const bottom=lowerHeight??Math.floor((available+gap)/2);
+  const bottom=lowerHeight??Math.floor((available+gap-(gola?0:1.5))/2);
   const middle=Math.floor((available-bottom)/2);
   return [bottom,middle,available-bottom-middle];
  }
  const shelfGap=revisedPenalDatum(s)?appliancePenalLowerGap(gola,s.thickness):0;
- const regular=Math.floor((available-(gola?shelfGap:0))/n);
+ // Keep existing lower seams for tower alignment. Only the highest front absorbs the remainder.
+ const regular=Math.floor((available-(gola?shelfGap:0)-(id==='base-drawer-unit'&&!gola?1.5:0))/n);
  const last=available-regular*(n-1)-shelfGap;
  return Array.from({length:n},(_,i)=>i===n-1?last:regular);
 }
 export function cornerDesign(fields){
  return {kitchenModel:fields.id,kitchenStandard:6,workshop:{...fields.workshop,pull:fields.handle==='none'?null:fields.handle},front:{topProfile:fields.handle==='118124'}};
+}
+export function upperBlind(fields){
+ const o=fields.workshop;
+ if(!o?.cornerFinish||o.blindMode!=='auto')return o?.blind;
+ // Inside edge of the added return strip meets the closed return fascia.
+ return Math.round(((o.returnDepth??fields.depth)+(o.returnProjection??18)+65)*2)/2;
 }
 export function cornerBlindForWidth(fields){
  const workshop=fields.workshop;
@@ -190,6 +202,7 @@ export function fitWorkshopDrawerBoxes(s,banks,runs){
     if(middle<(run.cutTop+run.cutBottom)/2)ceiling=Math.min(ceiling,run.cutBottom-drawerClearance);
     else floor=Math.max(floor,run.cutTop+drawerClearance);
    }
+   if(face.dryer)continue;
    if(face.metal){
     const {kit}=face.metal;
     face.metal.y=Math.max(face.metal.y,Math.ceil(floor));
@@ -231,7 +244,7 @@ export function workshopLeaves(s){
  }
  return null;
 }
-function edgeHandleSetback(handle,edge){
+export function edgeHandleSetback(handle,edge){
  const rearPlate=handleCatalogue[handle?.article]?.rearPlate;
  return handle?.edge===edge&&rearPlate ? Math.ceil(rearPlate+1) : 0;
 }
@@ -284,6 +297,14 @@ export function workshopBoards(s,add,sides){
    add('corner-blind','Глухая часть угла','front',top-2,blind-66,t,sign*(w/2-(blind-66)/2-1),2,d/2+t/2,'1111');
    add('corner-filler','Бленда угла','front',top-2,64,t,sign*(w/2-blind+33),2,d/2+t/2,'1111');
   }
+  if(id==='wall-corner'&&o.cornerFinish){
+   const line=blind-65;
+   if(o.cornerFinish==='edge'){
+    for(const [key,offset] of [['face',9],['body',27]])
+     add('corner-strip-edge-'+key,key==='face'?'Бленда поперёк щита':'Опорная планка бленды','side',h-4,64,t,
+      sign*(w/2-line+offset),2,d/2+t+32,'1111');
+   }else add('corner-strip-applied','Накладная бленда','front',h-4,64,t,sign*(w/2-line+32),2,d/2+t*1.5,'1111');
+  }
   if(!current)add('corner-return','Закладная бленды','side',h-t-(o.sink?118:t),46,t,sign*(w/2-blind+t/2),t,d/2-41,'1000');
  }
  if(id==='base-oven'||id==='tall-appliance'){
@@ -298,7 +319,7 @@ export function workshopBoards(s,add,sides){
    platform('appliance-cap','Полка над техникой',ovenEnd(s),upperSetback);
   }
  }
- if(id==='base-dishwasher')add('dishwasher-face','Фасад посудомойки','front',h-(s.front?.topProfile?32:4),w-3,18,0,2,d/2+9,'1111');
+ if(id==='base-dishwasher')add('dishwasher-face','Фасад посудомойки','front',h-(s.front?.topProfile?32:3),w-3,18,0,s.front?.topProfile?2:1.5,d/2+9,'1111');
  if(id==='tall-fridge'){
   add('fridge-lower','Нижний фасад холодильника','front',o.split-3,w-3,18,0,1.5,d/2+9,'1111');
   add('fridge-upper','Верхний фасад холодильника','front',h-o.split-3,w-3,18,0,o.split+1.5,d/2+9,'1111');

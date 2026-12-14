@@ -88,8 +88,8 @@ export function dividerEnds(it){
  if(partial&&spec){
    const section=Number(partial[2]),level=Number(partial[3]),count=spec.sectionShelves[section];
    const first=level?'shelf-'+section+'-'+(level-1):spec.bottomFit==='none'?(localBaseShelf(spec,section)?'shelf-base-'+section:null):'bottom';
-   const last=level<count?'shelf-'+section+'-'+level:'top';
-   return [[first,'bottom',90],[last,'top',-90]].filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme:spec.drawerFixing??'cam_dowel'}));
+   const last=spec.kitchenDryer?.full?'top':level<count?'shelf-'+section+'-'+level:'top';
+   return [[first,'bottom',90],[last,'top',-90]].filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme:spec.kitchenDryer?'cam_dowel':spec.drawerFixing??'cam_dowel'}));
  }
  const match=/^(.*):divider-(\d+)$/.exec(it.item_id);
  if(!match||(it.width!==18&&!spec?.dividerJoints))return [];
@@ -101,14 +101,16 @@ export function dividerEnds(it){
 
 export function dividerJointRows(it,host,{level,scheme,outer,roll,mirror}){
  const spec=it.assistant_carcass?.spec,bottom=level==='bottom';
- const shortenedCap=outer&&(backTrim(spec?.backMount)>0||spec?.kitchenModel==='tall-fridge'||bottom&&spec&&ovenBottomRecess(spec)>0);
+ const wrapped=bottom&&spec?.kitchenModel&&host&&it.depth-host.depth<=4&&it.depth>host.depth;
+ const shortenedCap=outer&&(wrapped||backTrim(spec?.backMount)>0||spec?.kitchenModel==='tall-fridge'||bottom&&spec&&ovenBottomRecess(spec)>0);
  const bearing=shortenedCap&&host?shelfBearing(it,host):{depth:it.depth,mid:0};
  const compact=spec&&!spec.kitchenModel&&(!outer||spec.dresser&&level==='top'&&bearing.depth<276);
  const shallow=spec?.kitchenModel==='base-swing'&&spec.depth<200;
  const camSide=(mirror?-1:1)*roll/90;
  // Attach a laminated upright through one layer, clear of the glue line.
  const x=scheme==='cam_dowel'||it.blank_lamination?camSide*(it.width/2-9):0;
- const rows=jointRows(scheme,bearing.depth,!outer,shallow,compact).map(row=>({...row,z:row.z+bearing.mid}));
+ const shift=!outer&&spec?.kitchenDryer?.side?standardCamInset-minimumCamInset:0;
+  const rows=jointRows(scheme,bearing.depth,!outer,shallow,compact).map(row=>({...row,z:row.z+bearing.mid+Math.sign(row.z)*shift}));
  return {rows,x,camSide,depth:bearing.depth,shortenedCap,minimum:scheme==='cam_dowel'?(compact?minimumDividerCamDepth(spec):216):shallow?112:152};
 }
 

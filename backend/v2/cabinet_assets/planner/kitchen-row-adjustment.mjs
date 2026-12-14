@@ -55,7 +55,7 @@ function hoodBoundary(adapter,row,side,otherBound){
 }
 
 export function planKitchenRowAdjustment(adapter,settings){
- const {wall,tier,side,mount,width,thickness,method,cabinetId,equal}=settings;
+ const {wall,tier,side,mount,width,thickness,method,cabinetId}=settings;
  const row=kitchenRowCandidates(adapter,settings);
  if(!row.members.length)throw Error('Поставьте шкафы в выбранном ряду у этой стены.');
  if(!['left','right'].includes(side)||!['wall','overlay'].includes(mount)||
@@ -63,7 +63,7 @@ export function planKitchenRowAdjustment(adapter,settings){
   throw Error('Введите ширину проставки от 40 мм, либо 0 для снятия.');
  const key=wall+'-'+tier,current=adapter.state.kitchenRowMargins?.[key]??{};
  const reserve=width>0?(mount==='wall'?width:thickness):0;
- const margins={left:current.left??0,right:current.right??0,[side]:reserve,equalFacades:Boolean(equal)};
+ const margins={left:current.left??0,right:current.right??0,[side]:reserve};
  const low=tier==='base'||side==='left'?0:hoodBoundary(adapter,row,side,0);
  const high=tier==='base'||side==='right'?row.span:hoodBoundary(adapter,row,side,row.span);
  const startLimit=Math.max(margins.left,low),endLimit=Math.min(row.span-margins.right,high);
@@ -76,16 +76,15 @@ export function planKitchenRowAdjustment(adapter,settings){
  const resizingFormerFullRow=columns>0&&(current[side]??0)>reserve&&Math.abs(span-oldSpan)<=columns;
  const needed=Math.ceil(span-(endLimit-startLimit));
  const deficit=resizingFormerFullRow?needed:Math.max(0,needed);
- if(deficit||equal){
+ if(deficit){
   if(!adjustable.length)throw Error('В этом участке вся ширина занята фиксированными модулями.');
-  if(method==='single'&&!equal){
+  if(method==='single'){
    const chosen=adjustable.find(m=>m.id===cabinetId);
    if(!chosen)throw Error('Выберите шкаф, который можно уменьшить.');
    widths.set(chosen.id,chosen.width-deficit);
   }else{
-   const free=adjustable.reduce((total,m)=>total+m.width-m.allowance,0)-deficit;
-   const facade=equal?Math.floor(free/columns):null,delta=Math.ceil(deficit/columns);
-   for(const m of adjustable)widths.set(m.id,equal?Math.floor(facade*m.columns.length+m.allowance):m.width-delta*m.columns.length);
+   const delta=Math.ceil(deficit/columns);
+   for(const m of adjustable)widths.set(m.id,m.width-delta*m.columns.length);
   }
  }
  const resize=members.map(m=>({...m,newWidth:widths.get(m.id)??m.width}));

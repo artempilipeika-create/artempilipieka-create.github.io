@@ -1,4 +1,4 @@
-import {sceneCapacity,hasWorkshopDrawers,workshopDrawerHeights} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
+import {edgeHandleSetback,sceneCapacity,hasWorkshopDrawers,workshopDrawerHeights} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {backMountLabel,backTrim} from './panel-machining.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {surroundFace,surroundLayout} from './wardrobe-surround.mjs';
@@ -47,13 +47,13 @@ export function selectedCarcass(adapter){
   throw Error('Размеры этого эскиза задаются при создании исполнения в разделе «Готовые решения».');
  const prefix=metadata.name??items.map(it=>it.name).find(n=>n.endsWith(' · Боковина правая')||n.endsWith(' · Боковина левая'))?.split(' · ').slice(0,-1).join(' · ')??'Корпус ИИ';
  let matchingItems;
- const matches=(legacyGlassGap=false,legacyDrawers=false,legacyGolaShelves=false)=>{
+ const matches=(legacyGlassGap=false,legacyDrawers=false,legacyGolaShelves=false,legacyCaps=false)=>{
   let expected;
-  try{expected=placeCarcass(buildCarcass(metadata.spec,{idPrefix:metadata.group_id,name:prefix,legacyGlassGap,legacyDrawers,legacyGolaShelves}),metadata.position);}catch{return false;}
+  try{expected=placeCarcass(buildCarcass(metadata.spec,{idPrefix:metadata.group_id,name:prefix,legacyGlassGap,legacyDrawers,legacyGolaShelves,legacyCaps}),metadata.position);}catch{return false;}
   if(items.length!==expected.length||expected.some(i=>geometry(items.find(p=>p.item_id===i.item_id)||{})!==geometry(i)))return false;
   matchingItems=expected;return true;
  };
- if(!matches()&&!(metadata.spec.drawerBanks&&matches(false,true))&&!(items.some(i=>/^[468]\//.test(i.blank_shelf))&&matches(true))&&
+ if(!matches()&&!(metadata.spec.kitchenModel&&matches(false,false,false,true))&&!(metadata.spec.drawerBanks&&matches(false,true))&&!(items.some(i=>/^[468]\//.test(i.blank_shelf))&&matches(true))&&
     !((metadata.spec.front?.topProfile||metadata.spec.front?.division?.gola||items.some(i=>i.blank_gola_runs?.length))&&
        !items.some(i=>i.blank_binding?.gola_flush)&&matches(false,false,true)))
   throw Error('Геометрия этого корпуса изменена вручную. Продолжите редактировать детали в параметрах или создайте новый корпус.');
@@ -67,15 +67,27 @@ export function fitSavedKitchenDrawers(items){
  const groups=new Map();
  for(const it of items){
   const meta=it.assistant_carcass,s=meta?.spec;
-  if(s?.kitchenStandard===2&&hasWorkshopDrawers(s.kitchenModel)&&s.drawerBanks?.some(Boolean))
+  if(!s?.kitchenModel)continue;
+  const caps=[...Object.values(s.front?.handles??{}),...(s.drawerBanks?.[0]?.faces??[]).map(f=>f.handle),{article:s.kitchenBasket?.pull}];
+  if(s.kitchenStandard===2&&hasWorkshopDrawers(s.kitchenModel)&&s.drawerBanks?.some(Boolean)||
+     s.kitchenModel==='base-drawer-unit'&&!s.front?.topProfile||caps.some(h=>edgeHandleSetback(h,h?.edge)))
    groups.set(meta.group_id,it);
  }
  const replacements=new Map();
  for(const [id,selected] of groups){
   let current;
   try{current=selectedCarcass({items,selected});}catch{continue;}
-  const {metadata,originalItems}=current,spec={...metadata.spec,kitchenStandard:3};
-  if(spec.kitchenModel==='base-oven'&&spec.front?.topProfile){
+  const {metadata,originalItems}=current,spec={...metadata.spec};
+  if(spec.kitchenStandard===2&&hasWorkshopDrawers(spec.kitchenModel))spec.kitchenStandard=3;
+  const bank=spec.drawerBanks?.[0];
+  if(spec.kitchenModel==='base-drawer-unit'&&bank&&!bank.layout&&!spec.front?.topProfile){
+   const sum=bank.faces.reduce((total,row)=>total+row.height,0),max=spec.height-(bank.bottomOffset??0);
+   if(sum===Math.floor(max-4.5-3*(bank.faces.length-1))){
+    const faces=bank.faces.map((row,index)=>index<bank.faces.length-1?row:{...row,height:row.height+max-3*bank.faces.length-sum});
+    spec.drawerBanks=[{...bank,faces}];
+   }
+  }
+  if(metadata.spec.kitchenStandard===2&&spec.kitchenModel==='base-oven'&&spec.front?.topProfile){
    const heights=workshopDrawerHeights(spec);
    if(heights.length){
     const bank=spec.drawerBanks[0];
@@ -88,6 +100,7 @@ export function fitSavedKitchenDrawers(items){
    if(built.drawerIssues.length)continue;
    rebuilt=new Map(placeCarcass(built,metadata.position).map(it=>[it.item_id,it]));
   }catch{continue;}
+  if(sameAssistantSpec(metadata.spec,spec)&&rebuilt.size===originalItems.length&&originalItems.every(it=>geometry(it)===geometry(rebuilt.get(it.item_id)??{})))continue;
   const removed=new Set(originalItems.filter(it=>!rebuilt.has(it.item_id)).map(it=>it.item_id));
   const reserved=items.some(it=>{
    if(removed.has(it.blank_binding?.left_id)||removed.has(it.blank_binding?.right_id))return true;

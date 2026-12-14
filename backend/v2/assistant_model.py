@@ -94,6 +94,7 @@ PLINTH_FEET = {row['article']: row for row in json.loads(
 )}
 
 ASSETS=Path(__file__).parent/'cabinet_assets/planner'
+LOWER_DRYERS=json.loads((ASSETS/'lower-dryers.json').read_text(encoding='utf-8'))
 KITCHEN_BASKETS=json.loads((ASSETS/'kitchen-baskets.json').read_text(encoding='utf-8'))
 KITCHEN_PULLOUTS=json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8'))
 WALL_DRYERS=json.loads((ASSETS/'wall-dryers.json').read_text(encoding='utf-8'))
@@ -334,6 +335,7 @@ def metal_drawer_kit(system, depth, height):
     return next((x for x in profile['kits'] if x['range'][0]<depth<=x['range'][1] and not x.get('missing')),None)
 
 class DrawerFace(StrictModel):
+    dryer: str | None=Field(default=None,pattern=r'^[0-9]{5,6}$',exclude_if=lambda v:v is None)
     system: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
     handle: FacadeFitting | None = Field(default=None,exclude_if=lambda v:v is None)
     height: StrictMillimetres | None = Field(ge=75,le=3000)
@@ -590,6 +592,9 @@ class WardrobeSurround(StrictModel):
     cap: SurroundCap | None = Field(default=None, exclude_if=lambda v:v is None)
 
 class KitchenDryer(StrictModel):
+    side: Literal['left','right'] | None=Field(default=None,exclude_if=lambda v:v is None)
+    full: bool | None=Field(default=None,strict=True,exclude_if=lambda v:v is None)
+    count: int | None=Field(default=None,strict=True,ge=1,le=5,exclude_if=lambda v:v is None)
     article: str
     gap: int=Field(ge=200,le=300,strict=True)
 
@@ -689,6 +694,8 @@ class KitchenWorkshop(StrictModel):
     cargoAlign: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     cargoReference: str | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     cargo: Literal['114070','114071','115608','115609'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    wallReference: str | None=Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
+    returnReference: str | None=Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     returnDepth: int | None = Field(default=None,ge=138,le=1200,strict=True,exclude_if=lambda v:v is None)
     returnProjection: float | None = Field(default=None,ge=0,le=100,strict=True,exclude_if=lambda v:v is None)
     cornerLayout: Literal['auto','profile','handles'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1013,6 +1020,12 @@ class CarcassDesign(CarcassSpec):
             if o.edgeDepth is None or o.edgeDepth>self.depth or not o.cornerFinish:
                 raise ValueError('Проверьте глубину бленды угла.')
         optional = {'pull'}
+        if kind=='wall-corner' and o.cornerFinish:
+            optional |= {'wallReference','returnReference','returnDepth','returnProjection','cornerFinish','blindMode'}
+            if o.blindMode=='auto':
+                expected=(o.returnDepth or self.depth)+(o.returnProjection if o.returnProjection is not None else 18)+65
+                if abs(expected-o.blind)>.251:
+                    raise ValueError('Глухая часть угла не совпадает с глубиной второго ряда.')
         if kind=='tall-cargo':
             optional |= {'cargoMode','cargoFloor','cargoAuto','cargoAlign','cargoReference'}
             if o.cargoReference and o.cargoAlign!='auto':
@@ -1373,8 +1386,16 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Укажите комплект сушки для верхнего шкафа.')
         kit=WALL_DRYERS.get(dryer.article) if dryer else None
         if dryer:
-            if not kit or kit['width']!=self.width or not self.front or self.front.offset!=130:
+            if not kit or not self.front or self.front.offset!=130:
                 raise ValueError('Проверьте размер шкафа, артикул сушки и отступ петель 130 мм.')
+            extra=self.width-kit['width']
+            if dryer.side:
+                top=self.height-18 if dryer.full else self.height-36-dryer.gap
+                if (extra<100 or dryer.full is None or not dryer.count or not dryer.full and not self.shelves
+                        or top-18<78*(dryer.count+1) or self.drawerFixing=='confirmat'):
+                    raise ValueError('Проверьте ширину отделения, стойку на эксцентриках и количество боковых полок.')
+            elif extra or dryer.full is not None or dryer.count is not None:
+                raise ValueError('При другой ширине шкафа выберите отделение с полками.')
             if (self.shelves!=int(self.height>850) or self.sectionShelves!=[self.shelves] or
                 self.topGaps!=([dryer.gap] if self.shelves else None) or self.kitchenAutoShelves or
                 self.shelfLevels!=([[None]] if self.shelves else None)):
@@ -1392,6 +1413,27 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError(issue)
             if kit['profile'] and self.lighting and self.lighting.get('bottom'):
                 raise ValueError('Для подсветки под шкафом нужно дно из ЛДСП.')
+        for slot,bank in enumerate(self.drawerBanks or []):
+            if not bank or not any(f.dryer for f in bank.faces):
+                continue
+            if (self.kitchenModel!='base-drawer-unit' or slot or self.thickness!=18 or len(bank.faces)!=2
+                    or bank.layout or bank.kind!='external' or bank.opening=='push'):
+                raise ValueError('Выдвижная сушка ставится в тумбу с двумя наружными шуфлядами.')
+            gola=bool(self.front and self.front.topProfile)
+            low=1.5+(bank.bottomOffset or 0)
+            for i,face in enumerate(bank.faces):
+                if not face.height:
+                    raise ValueError('Проверьте высоту фасада сушки.')
+                high=low+face.height
+                if face.dryer:
+                    kit=LOWER_DRYERS.get(face.dryer)
+                    bottom=ceil(max(18,low+(25 if gola and i else 0)))
+                    clearance=25 if gola and not i else 39 if getattr(face.handle,'edge',None)=='top' else 3
+                    ceiling=min(self.height-(60 if gola else 21),high-clearance)
+                    if (not kit or kit['width']!=self.width or face.system or face.width not in (None,self.width-3)
+                            or self.depth-self.rear_clearance<kit['depth'] or bottom+kit['height']>ceiling):
+                        raise ValueError('Проверьте артикул, размеры и свободное место для выдвижной сушки.')
+                low=high+(30 if gola else 3)
         basket=self.kitchenBasket
         attached=bool(basket and basket.article!='115611')
         if not basket and self.kitchenModel in ('base-basket','base-cargo','base-geo'):
@@ -1419,7 +1461,7 @@ class CarcassDesign(CarcassSpec):
                         (self.height-2*self.thickness)//basket.count<ceil(need)):
                     raise ValueError('Проверьте ширину и свободное место для выбранных корзин.')
             if attached and (not self.front or self.front.hinges or self.front.handles or self.front.autoHinges or
-                    (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('mount')!='surface' and DOOR_HARDWARE.get(basket.pull,{}).get('family')!='monblan')):
+                    (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('mount')!='surface' and DOOR_HARDWARE.get(basket.pull,{}).get('family')!='monblan' and basket.pull not in ('67698','75975'))):
                 raise ValueError('Для фасада корзины выберите профиль Gola или ручку.')
             if not attached and basket.pull:raise ValueError('Для внутренней корзины ручку устанавливают на дверь.')
         own = self.kitchenModel in WORKSHOP_KITCHEN

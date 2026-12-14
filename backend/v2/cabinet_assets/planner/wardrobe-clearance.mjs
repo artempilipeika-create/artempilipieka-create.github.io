@@ -232,6 +232,10 @@ export function drawerStroke(items,id,key){
   return cargo?Math.min(500,cargo.assistant_carcass.spec.depth-30):0;
  }
  if(key==='hutch')return items.find(it=>it.item_id===id+':hutch:drawer-0-0-side-left')?.depth??0;
+ if(/^0-[01]$/.test(key)){
+  const s=items.find(it=>it.item_id===id+':drawer-'+key+'-face')?.assistant_carcass?.spec;
+  if(s?.drawerBanks?.[0]?.faces?.[Number(key.at(-1))]?.dryer)return Math.min(400,s.depth-30);
+ }
  const floor=items.find(it=>it.item_id===id+':drawer-'+key+'-bottom');
  if(floor?.drawer_kit){
   const {system,depth,height}=floor.drawer_kit;

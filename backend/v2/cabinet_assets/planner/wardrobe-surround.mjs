@@ -28,7 +28,8 @@ export function surroundLayout(s,facades){
  const corner=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3;
  const cargoProjection=s.kitchenModel==='tall-cargo'&&s.workshop.cargoMode?18+(a.upper?CARGO_FRONT_GAP:0):0;
  const lower=Math.max(frontProjection(s),cargoProjection,corner||s.workshop&&['base-dishwasher','tall-fridge'].includes(s.kitchenModel)?18:0),sidePlane=s.depth/2+(s.front||lower?lower:(a.upper?upperDepth:18));
- const cornerDepth=corner?s.thickness+(handleCorner(s)?cornerReveal(s):s.kitchenStandard>=4&&s.workshop.cornerFinish==='edge'&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness):0;
+ const wallReturn=s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish;
+ const cornerDepth=wallReturn?s.thickness+(wallReturn==='edge'?64:s.thickness):corner?s.thickness+(handleCorner(s)?cornerReveal(s):s.kitchenStandard>=4&&s.workshop.cornerFinish==='edge'&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness):0;
  const topOverhang=(s.desk?s.deskOverhang:s.dresser?.topOverhang)??0;
  let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+Math.max(lower+topOverhang,cornerDepth),height=upperTop+(a.cap?.height??0);
  if(s.deskHutch)height=Math.max(height,bodyTop+s.deskHutch.height);

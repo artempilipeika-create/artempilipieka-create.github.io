@@ -1859,6 +1859,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   const pullouts=fittingItems.some(row=>row.kitchen_opening_mm!=null)||blankItems.some(row=>row.runner_article);
   if(pullouts)payload.minimum_importer='9.9.71';
   if(payload.items.some(row=>row.construction?.foot_side_mm!=null))payload.minimum_importer='9.9.72';
+  if(fittingItems.some(row=>row.wardrobe_fitting?.startsWith('kitchen-dryer-')))payload.minimum_importer='9.9.73';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

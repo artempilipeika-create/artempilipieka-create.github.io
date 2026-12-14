@@ -1,3 +1,4 @@
+import lower from './lower-dryers.json' with {type:'json'};
 import products from './kitchen-baskets.json' with {type:'json'};
 import pullouts from './kitchen-pullouts.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
@@ -69,18 +70,45 @@ export function basketMidProfiles(s){
   return {article:'118129',left:0,right:s.width,top:mid+36.5,cutTop:mid+37,cutBottom:mid-37,kind:'S'};
  });
 }
+export const lowerDryers=Object.values(lower);
+export function lowerDryerLayout(s){
+ const bank=s.kitchenModel==='base-drawer-unit'&&s.drawerBanks?.[0];
+ if(!bank||!bank.faces.some(f=>f.dryer))return [];
+ if(bank.faces.length!==2||bank.kind!=='external'||bank.layout||s.thickness!==18||bank.opening==='push')
+  throw Error('Для выдвижной сушки выберите две наружные шуфляды без Push.');
+ const gola=Boolean(s.front?.topProfile),rear=rearClearance(s),depth=s.depth-rear;
+ let next=1.5+(bank.bottomOffset??0);
+ return bank.faces.flatMap((f,index)=>{
+  const low=next,high=low+f.height;
+  next=high+(gola?30:3);
+  if(!f.dryer)return [];
+  const p=lower[f.dryer];
+  if(!p||f.system||!f.height||f.width!=null&&f.width!==s.width-3)throw Error('Для сушки нужен цельный фасад без короба.');
+  if(s.width!==p.width)throw Error('Для '+p.series+' '+p.article+' нужен корпус '+p.width+' мм.'+
+   (s.width<p.width?' Не хватает '+(p.width-s.width)+' мм.':' Выберите комплект по ширине или верните обычную шуфляду.'));
+  if(depth<p.depth)throw Object.assign(Error('Для '+p.series+' не хватает '+(p.depth-depth)+' мм по глубине. Увеличьте глубину до '+(p.depth+rear)+' мм.'),{basketDepth:p.depth+rear});
+  // Top of the bottom panel or the far side of the S profile, with 3 mm running clearance.
+  const y=Math.ceil(Math.max(18,low+(gola&&index?25:0)));
+  const ceiling=Math.min(s.height-(gola?60:21),high-(gola&&!index?25:f.handle?.edge==='top'?39:3));
+  if(y+p.height>ceiling){
+   const missing=Math.ceil(y+p.height-ceiling);
+   throw Error((index?'Верхняя':'Нижняя')+' сушка '+p.series+' · по высоте не хватает '+missing+' мм. Увеличьте высоту фасада или выберите обычную шуфляду.');
+  }
+  return [{p,index,y,low,high,x:18-s.width/2,z:s.depth/2,drawer:true}];
+ });
+}
 export function nativeBaskets(items){
  const ids=new Set(items.map(it=>it.item_id)),out=[];
  for(const it of items){
   const g=it.assistant_carcass;
-  if(!g?.spec.kitchenBasket||it.item_id!==g.group_id+':bottom')continue;
+  if(!g||it.item_id!==g.group_id+':bottom')continue;
   const rotation=it.rotation??0,at=localPoint(it,rotation);
-  for(const b of basketLayout(g.spec)){
+  for(const b of [...basketLayout(g.spec),...lowerDryerLayout(g.spec)]){
    const host=g.group_id+':'+(b.p.mount==='bottom'?'bottom':b.p.mount==='right'?'right':'left');
    const joined=g.group_id+':'+(b.p.mount==='right'?'left':'right');
-   const face=g.group_id+':basket-face-'+(b.index+1);
+   const face=g.group_id+(b.drawer?':drawer-0-'+b.index+'-face':':basket-face-'+(b.index+1));
    if(!ids.has(host)||!ids.has(joined)||(b.p.attached&&!ids.has(face)))throw Error('Проверьте корпус и фасад для '+b.p.article+'.');
-   out.push({name:basketLabel(b.p),article:b.p.article,wardrobe_fitting:'kitchen-'+(b.p.key??b.p.article),
+   out.push({name:b.drawer?'Сушка '+b.p.series+' '+b.p.width+' · '+b.p.finish:basketLabel(b.p),article:b.p.article,wardrobe_fitting:(b.drawer?'kitchen-dryer-':'kitchen-')+(b.p.key??b.p.article),
     fitting_id:'basket-'+(b.index+1),source_file:b.p.file,source_sha256:b.p.sha,host_blank_id:host,joined_panel_id:joined,rotation,
     kitchen_opening_mm:g.spec.width-2*g.spec.thickness,...(b.p.attached?{basket_face_id:face}:{}),
     position:{...worldPoint({x:at.x+b.x,z:at.z+it.depth/2},rotation),y:it.elevation_mm+b.y}});

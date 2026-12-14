@@ -46,7 +46,7 @@ def router(*,track_usage=False):
         'quick-intake.mjs','room-survey.mjs','module-installation.mjs',
         'special-execution-edit.mjs','sink-legrabox.mjs','titan-fitting.mjs','special-finished-units.mjs',
         'edging.mjs',
-        'ai-kitchen.mjs','ai-kitchen-project.mjs','kitchen-planning.mjs','kitchen-row.mjs','kitchen-workshop.mjs','kitchen-handles.mjs','kitchen-pickers.mjs','kitchen-layouts.mjs','kitchen-machines.mjs','kitchen-openings.mjs','kitchen-vitrine-anchors.json','kitchen-execution.mjs','kitchen-baskets.mjs','kitchen-basket-mesh.mjs','wall-dryers.json','wall-dryer.mjs','wall-dryer-mesh.mjs','kitchen-baskets.json','kitchen-basket-meshes.json',
+        'ai-kitchen.mjs','ai-kitchen-project.mjs','kitchen-planning.mjs','kitchen-row.mjs','kitchen-workshop.mjs','kitchen-handles.mjs','kitchen-pickers.mjs','kitchen-layouts.mjs','kitchen-machines.mjs','kitchen-openings.mjs','kitchen-vitrine-anchors.json','kitchen-execution.mjs','kitchen-baskets.mjs','kitchen-basket-mesh.mjs','wall-dryers.json','wall-dryer.mjs','wall-dryer-mesh.mjs','kitchen-baskets.json','kitchen-basket-meshes.json','lower-dryers.json','lower-dryer-meshes.json',
         'kitchen-option-images/basket-114062.webp','kitchen-option-images/basket-114063.webp','kitchen-option-images/basket-115610.webp','kitchen-option-images/basket-115611.webp','kitchen-filling-geometry.mjs','kitchen-filling-ui.mjs','ai-kitchen-ui.mjs','ai-kitchen.css',
         'constructor-access.js','client-workspace.css',
         'wall-special-variants.js','wall-special-variants.json','wall-special-model.js','wall-special-ui.js','corner-layout.mjs',
@@ -137,7 +137,11 @@ def router(*,track_usage=False):
     planner_files.update('appliance-assets/'+kind+'-tripo'+suffix
                          for kind in ('oven','microwave','sink','faucet','hood','gas_cooker','radiator','gas_boiler','water_heater','window',*FridgeKind.__args__)
                          for suffix in ('.json','.bin','-color.webp','-rm.webp','-normal.webp','-preview.webp'))
-    planner_files.add('refrigerators.mjs')
+    planner_files.update({'refrigerators.mjs','kitchen-joint.mjs','drying-rack-sources.json'})
+    import json
+    for rack in json.loads((root/'planner'/'drying-rack-sources.json').read_text(encoding='utf-8')).values():
+        if rack.get('photo'):
+            planner_files.add(rack['photo'])
     planner_files.update('hardware-photos/'+name for name in (
         '38402.webp', '114064.webp', '113647.webp', '113663.webp',
         '115622.webp',

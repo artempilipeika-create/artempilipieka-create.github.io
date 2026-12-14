@@ -4,7 +4,7 @@ import {projectBackMount} from './panel-machining.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {checkEdging} from './edging.mjs';
-import {KITCHEN_CORNICE_THICKNESS,topTrimSettings} from './kitchen-top-trims.mjs';
+import {corniceHeight,topTrimSettings} from './kitchen-top-trims.mjs';
 
 export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
@@ -20,7 +20,7 @@ const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
  const top=prefs.upperLevelMode==='height'?prefs.upperLine:room.height;
  const mezzanine=prefs.upperMezzanine?.height??0;
- const finish=prefs.upperTop==='trim'?KITCHEN_CORNICE_THICKNESS:0;
+ const finish=prefs.upperTop==='trim'?corniceHeight(prefs.upperTrim):0;
  const height=top-elevation-finish-mezzanine;
  if(!Number.isInteger(top)||!Number.isInteger(height)||top>room.height||height<200||height>2000)
   throw Error('Проверьте отметку верха, фартук и высоту антресоли. Для навесного корпуса нужно 200–2000 мм.');
@@ -120,13 +120,16 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
   const gap=room.height-result.elevation-result.height;
   result.topFiller=result.upperTop==='filler'?gap:0;
   if(result.upperTop==='filler'&&gap!==0&&(gap<40||gap>1200))throw Error('Для верхней фальшпанели оставьте от 40 до 1200 мм до потолка.');
-  if(result.upperTop==='trim'&&gap<KITCHEN_CORNICE_THICKNESS)
-   throw Error('Над шкафом требуется 18 мм под горизонтальный карниз.');
+  if(result.upperTop==='trim'&&gap<corniceHeight(preferences.upperTrim)){
+   const missing=corniceHeight(preferences.upperTrim)-gap;
+   throw Error('Для карниза не хватает '+missing+' мм. Уменьшите общую высоту шкафа до '+(result.height-missing)+' мм.');
+  }
   if(inherited('back')&&preferences.upperBack!=='module')result.backMount=projectBackMount(preferences.upperBack,preferences.upperBackOffset);
  }
  if(lower||upper){
   const pull=lower?preferences.lowerHandle:preferences.upperHandle;
   if(inherited('handle')&&pull)result.handle=fields.id.endsWith('-vitrine')&&pull.article!=='118124'?'none':pull.article;
+  if(inherited('position')&&pull&&['monblan','inset'].includes(kitchenHandleFamily(doorHardware[pull.article])))result.orientation='horizontal';
   if(inherited('position')&&pull)result.handlePosition=['none','118124'].includes(pull.article)?null:
    {edge:pull.edge,from:pull.from,offset:pull.offset,inset:pull.inset};
  }

@@ -6,7 +6,10 @@ const samePosition=(a,b)=>a.rotation===b.rotation&&near(a.x,b.x)&&near(a.z,b.z);
 const rearOffset=it=>it.assemblyWallOffset??kitchenSettings(it)?.rearServiceGapMm??tallRearExtension(it);
 const frontOffset=it=>it.assemblyWallOffset==null?cabinetFrontExtension(it):0;
 const local=it=>rotateXZ(it.x,it.z,-(it.rotation||0));
-const group=it=>it.assemblyWallOffset!=null&&it.assistant_carcass?.spec.kitchenModel?.startsWith('base-')?'lower':kitchenGroup(it);
+const group=it=>{
+ const model=it.assemblyWallOffset!=null&&it.assistant_carcass?.spec.kitchenModel;
+ return model&&model.startsWith('base-')?'lower':model&&model.startsWith('wall-')?'upper':kitchenGroup(it);
+};
 const peers=(a,b,room)=>group(a)&&group(a)===group(b)&&near(elevation(a,room),elevation(b,room));
 
 /** Reconstruct actual joints from saved coordinates. Deliberate gaps are never bridged. */

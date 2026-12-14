@@ -56,7 +56,7 @@ export function kitchenWallGaps(room,anchor,members,{original=members,subjects=m
   if(!corridor.length)continue;
   const saved=corridor.map(b=>previous.get(b.itemId)??b);
   const oldLo=Math.min(...saved.map(b=>b.start)),oldHi=Math.max(...saved.map(b=>b.end));
-  const side=p.end<=oldLo+.5?'left':p.start>=oldHi-.5?'right':null;
+  const side=p.end<=oldLo+.5?'left':p.start>=oldHi-.5?'right':p.start>=oldLo?'right':p.end<=oldHi?'left':null;
   if(!side)continue;
   const leftEdge=Math.min(...corridor.map(b=>b.start)),rightEdge=Math.max(...corridor.map(b=>b.end));
   const gap=side==='left'?leftEdge-p.end:p.start-rightEdge;

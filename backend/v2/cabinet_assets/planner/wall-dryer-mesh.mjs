@@ -50,13 +50,13 @@ function merged(emit){
 export function buildDryerMeshes(factory,group,it,ghost){
  const g=it.assistant_carcass;
  if(!g?.spec.kitchenDryer||it.item_id!==g.group_id+':left')return;
- const s=g.spec,{p,front,rear,center,y}=dryerLayout(s),depth=front-rear,span=s.width-2*s.thickness;
+ const s=g.spec,{p,front,rear,center,y,offset}=dryerLayout(s),depth=front-rear,span=p.width-2*s.thickness;
  const [plates,cups,trays,rackDepth,pitch]=dimensions(p),half=span/2,end=half-14,z=rackDepth/2;
  const metal=paints[p.finish]??'#c4cbd0';
  function piece(part,color,emit){
   const key=['wall-dryer',p.article,depth,part].join(':');
   const geo=factory.acquire(key,()=>merged(emit));
-  const mesh=factory.mesh(group,'drawerMetal',geo,key,(s.width-s.thickness)/2,y,it.depth/2-s.depth/2+center,null,ghost);
+  const mesh=factory.mesh(group,'drawerMetal',geo,key,offset,y,it.depth/2-s.depth/2+center,null,ghost);
   Object.assign(mesh.userData,{wallDryer:part,article:p.article,dryerColor:color});
  }
  piece('racks',metal,(rod,box)=>{

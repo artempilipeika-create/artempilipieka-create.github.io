@@ -260,6 +260,7 @@ export function wardrobeHardware(items){
    const cuts=spacers.map(p=>p?installedCuts(p,items):[]);
    let railFront,railLength;
    bank.faces.forEach((definition,index)=>{
+    if(definition.dryer)return;
     if(definition.system){
      const floor=get(prefix+index+'-bottom'),install=floor.drawer_kit;
      const {kit}=drawerKit(definition.system,install?.depth,install?.height);

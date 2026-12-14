@@ -35,7 +35,7 @@
       const shape=joints.length===0&&groupRuns.every(r=>(r.rotation-main.rotation)%180===0)?'straight':
         joints.length===1&&groupRuns.length===2?mainJoints[0]?.side||'custom':
         joints.length===2&&sides.size===2&&groupRuns.length===3?'u':'custom';
-      const joint=items.find(it=>it.item_id===mainJoints[0]?.corner_id)?.countertopJoint||items.find(it=>ids.includes(it.item_id))?.countertopJoint||'standard';
+      const joint=!joints.length?'standard':items.find(it=>it.item_id===mainJoints[0]?.corner_id)?.countertopJoint||items.find(it=>ids.includes(it.item_id))?.countertopJoint||'standard';
       const donor=source(shape,joint),thickness=first.part.thickness;
       const groupId='countertop:'+group.map(n=>n.part.part_id).sort().join('|');
       const midpoint=rotateXZ((x0+x1)/2,(z0+z1)/2,main.rotation);

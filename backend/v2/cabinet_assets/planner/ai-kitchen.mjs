@@ -9,8 +9,8 @@ import {assemblyRearGap,handleCorner} from './furniture-core.mjs';
 import {lightingSystems} from './wardrobe-lighting.mjs';
 
 import {configureDryer} from './wall-dryer.mjs';
-import {selectedBasket,basketLayout} from './kitchen-baskets.mjs';
-import {workshopModels,hasWorkshopDrawers,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop,usesAutomaticKitchenShelves,automaticKitchenShelves,appliancePenalStandard,appliancePenalLowerGap,cornerBlindForWidth} from './kitchen-workshop.mjs?v=20261211-compact-corner';
+import {selectedBasket,basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
+import {upperBlind,workshopModels,hasWorkshopDrawers,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop,usesAutomaticKitchenShelves,automaticKitchenShelves,appliancePenalStandard,appliancePenalLowerGap,cornerBlindForWidth} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {appliedKitchenPull,drawerPullSetting,kitchenHandleFamily,penalLowerArticle,positionKitchenPull} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {upperPush} from './wardrobe-surround.mjs';
@@ -93,9 +93,11 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  // Legacy clear-opening profiles had 8 mm at either end. Editing converts them
  // to the source workshop run, while preserving their original depth position.
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
- return {id,...(id==='wall-dryer'?{dryerArticle:s?.kitchenDryer?.article??'38402',dryerGap:s?.kitchenDryer?.gap??250}:{}),width:s?.width??m.defaultWidth??600,height:(s?.height??m.height??720)+(upper?.height??0),depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
+ return {id,...(id==='wall-dryer'?{dryerArticle:s?.kitchenDryer?.article??'38402',dryerGap:s?.kitchenDryer?.gap??250,
+    dryerSide:s?.kitchenDryer?.side??'right',dryerFull:s?.kitchenDryer?.full??false,dryerCount:s?.kitchenDryer?.count??1}:{}),width:s?.width??m.defaultWidth??600,height:(s?.height??m.height??720)+(upper?.height??0),depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
    ...(isBase(id)?{worktopDepth:worktopDepth??s?.kitchenWorktop?.depth??600,rearGap:s?assemblyRearGap(s,surroundLayout(s).frontProjection,worktopDepth):null,...(s?.kitchenWorktop?.offsets?{offsets:{...s.kitchenWorktop.offsets}}:{})}:{}),
    ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&!s?{cornerLayout:'auto',blindMode:'auto'}:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:defaultWorkshop),
+    lowerDryers:s?.drawerBanks?.[0]?.faces.map(face=>face.dryer??null)??[],
     drawerSystems:s?.drawerBanks?.[0]?.faces.map(face=>face.system??null)??[]}:{}),shelves,autoShelves,shelfFixing,...(['base-basket','base-cargo','base-geo'].includes(id)||s?.kitchenBasket?{
      basketKey:s?.kitchenBasket?.variant??({'base-cargo':'114066','base-geo':'122848'})[id],
      basketArticle:s?.kitchenBasket?.article??({'base-cargo':'114066','base-geo':'122848','base-basket':'114062'})[id],
@@ -123,6 +125,13 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
 export function kitchenSpec(f){
  const model=kitchenModels.find(m=>m.id===f.id);
  if(!model)throw Error('Выберите кухонный модуль.');
+ if(f.id==='wall-corner'&&f.workshop?.cornerFinish){
+  const blind=upperBlind(f);
+  if(blind>900||f.width-blind<300||f.width-blind>600)
+   throw Error('Для этой глубины угла нужна ширина от '+(blind+300)+' до '+Math.min(1200,blind+600)+' мм.'+
+    (blind>900?' Уменьшите глубину примыкания.':f.width<blind+300?' Не хватает '+(blind+300-f.width)+' мм.':' Уменьшите ширину корпуса.'));
+  f={...f,workshop:{...f.workshop,blind}};
+ }
  if(f.id==='base-corner'&&f.workshop?.blindMode==='auto')f={...f,workshop:{...f.workshop,blind:cornerBlindForWidth(f)}};
  const base=isBase(f.id),floor=isFloor(f.id),tall=isTall(f.id),own=isWorkshop(f.id),glass=isVitrine(f.id),sink=f.id==='base-sink'||f.id==='base-corner'&&f.workshop?.sink;
  const cargo=f.id==='tall-cargo',loft=f.id==='wall-loft',autoShelves=f.autoShelves&&usesAutomaticKitchenShelves(f.id);
@@ -202,7 +211,7 @@ export function kitchenSpec(f){
     delete s.front.autoHinges;delete s.front.hinges;
     if(f.handle==='none')throw Error('Для выдвижного фасада выберите Gola или ручку.');
     if(f.handle!=='118124'){
-     if(!appliedKitchenPull(product))throw Error('Выберите Gola или ручку для выдвижного фасада.');
+     if(!appliedKitchenPull(product)&&family!=='inset')throw Error('Выберите Gola или ручку для выдвижного фасада.');
      s.kitchenBasket.pull=f.handle;
     }
    }
@@ -236,6 +245,7 @@ export function kitchenSpec(f){
   if(handleCorner(s))s.kitchenStandard=6;
   setKitchenDrawerBank(s,f,lowerPull,lowerPosition);
   validateWorkshop(s);
+  lowerDryerLayout(s);
  }
  if(f.id==='wall-dryer')configureDryer(s,f);
  if(f.shelves)s.shelfChoices=[Array.from({length:f.shelves},(_,i)=>{
@@ -265,6 +275,11 @@ function setKitchenDrawerBank(s,f,article,position){
  const lowerHeight=sameBody&&saved.faces.length===2?saved.faces[0].height:null;
  const offsets={lowerHeight,bottomOffset:saved?.bottomOffset};
  const heights=sameLayout?saved.faces.map(face=>face.height):workshopDrawerHeights(s,offsets);
+ if(sameLayout&&!saved.layout&&!s.front?.topProfile){
+  const max=s.height-(saved.bottomOffset??0),total=heights.reduce((n,h)=>n+h,0);
+  // Repair only the old automatic allowance, keeping custom drawer seams intact.
+  if(total===Math.floor(max-4.5-3*(heights.length-1)))heights[heights.length-1]+=max-3*heights.length-total;
+ }
  if(!heights.length)return;
  const pull=drawerPullSetting(article,position);
  const samePull=reference?.pull===article&&JSON.stringify(reference?.position)===JSON.stringify(position??null);
@@ -276,9 +291,9 @@ function setKitchenDrawerBank(s,f,article,position){
  }
  s.drawerBanks=[{kind:'external',...bank,faces:heights.map((height,index)=>{
   const previous=saved?.faces[index];
-  const handle=samePull&&previous?previous.handle:pull;
+  const handle=samePull&&previous?.handle?.article===article?previous.handle:pull;
   return {height,...(previous?.width!=null?{width:previous.width}:{}),...(handle?{handle}:{}),
-   ...(f.drawerSystems?.[index]?{system:f.drawerSystems[index]}:{})};
+   ...(f.id==='base-drawer-unit'&&heights.length===2&&f.lowerDryers?.[index]?{dryer:f.lowerDryers[index]}:f.drawerSystems?.[index]?{system:f.drawerSystems[index]}:{})};
  })}];
  const machining=Object.entries(reference?.machining??{}).filter(([key])=>{
   const drawer=/^drawer-0-(\d+)-/.exec(key);

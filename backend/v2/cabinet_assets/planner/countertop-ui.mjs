@@ -1,4 +1,5 @@
 import './choice-card-ui.js';
+import {setKitchenJoint} from './kitchen-joint.mjs';
 import {kitchenSettings,kitchenRuns} from './furniture-core.mjs';
 const C=globalThis.MF_COUNTERTOPS;
 const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
@@ -15,8 +16,7 @@ export class CountertopUI{
       const diagram=el('span');diagram.className='surface-card-diagram';diagram.innerHTML=globalThis.MF_CHOICE_CARDS?.jointDetail(value)||C.drawing('left',value);diagram.setAttribute('aria-hidden','true');
       b.append(photo,el('strong',label),el('small',value==='euro'?'Фрезерованный переход':'Прямой стык'),diagram);choices.append(b);this.buttons.push(b);
       app.listen(b,'click',()=>app.interaction.change('Соединение столешницы',()=>{
-        app.adapter.state.countertopSettings={joint:value};
-        for(const item of app.adapter.items)if(kitchenSettings(item))item.countertopJoint=value;
+        setKitchenJoint(app.adapter,value);
         app.bridge.refresh();app.adapter.status(value==='euro'?'Еврозапил выбран для кухни и новых модулей':'Выбрано обычное соединение столешницы');
       }));
     }

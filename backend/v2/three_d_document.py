@@ -16,7 +16,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate,TableStyle,Spacer,PageBreak,KeepTogether,Image as RLImage
 import json
 from .localized_pdf import Canvas, Paragraph, Table
-from .assistant_model import ASSETS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS, WALL_DRYERS, KITCHEN_PULLOUTS
+from .assistant_model import ASSETS, LOWER_DRYERS, PLINTH_FEET, DECOR_FEET, DECOR_CENTRES, inner_foot_pairs, niche_address, metal_drawer_kit, TALL_CARGO_KITS, WALL_DRYERS, KITCHEN_PULLOUTS
 from .document_renderer import FONTS
 from .three_d_corner import corner_variant
 from .three_d_cargo import cargo_variant, cargo_hardware, cargo_contents, cargo_adjustment
@@ -309,6 +309,9 @@ def hardware_for(it, *, extra_plinth_foot=False):
             face=banks[slot]['faces'][number]
             handle=face.get('handle')
             if handle and handle['article'] not in ('118124','118129'):rows=[*rows,_facade_handle_row(handle,it)]
+            if article:=face.get('dryer'):
+                p=LOWER_DRYERS[article]
+                return [*rows,_row(f"Выдвижная сушка {p['series']} {p['width']} мм · {p['finish']} с направляющими",1,'set',article)],''
             if face.get('system'):
                 return rows,''
             depth=spec['depth']-(spec.get('backThickness') or 0)-(21 if banks[slot]['kind']=='internal' else 0)

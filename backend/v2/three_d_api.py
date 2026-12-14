@@ -200,12 +200,15 @@ def sink_board(recipe, thickness, frame, shelf):
 
 
 class KitchenTopTrim(StrictModel):
+    style: Literal['straight'] | None = Field(default=None, exclude_if=lambda value:value is None)
     height: int | None = Field(default=None,ge=40,le=600,exclude_if=lambda value:value is None)
     width: int = Field(ge=40, le=250)
     projection: int = Field(ge=0, le=232)
 
     @model_validator(mode='after')
     def supported_projection(self):
+        if self.style == 'straight' and (self.projection or (self.height or 0) < 78):
+            raise ValueError('Прямому карнизу нужны высота от 78 мм и нулевой выступ.')
         if self.width-self.projection<18:
             raise ValueError('На корпусе должно опираться не меньше 18 мм карниза.')
         return self
@@ -607,7 +610,8 @@ class FurnitureItem(StrictModel):
             short_toe=self.kitchen_trim and self.kitchen_trim.part==-1 and self.item_id.endswith(':kitchen-toe')
             if w<(10 if short_toe else 40) and not cap_upright:
                 raise ValueError('Ширина заготовки от 40 мм.')
-            if l<(40 if short_toe else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            bay_shelf=group and group.spec.kitchenDryer and group.spec.kitchenDryer.side and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-dryer-(?:floor|[0-4])', key)
+            if l<(40 if short_toe else 80 if bay_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
             if w>1200 and self.blank_axis!='back':

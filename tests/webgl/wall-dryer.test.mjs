@@ -82,7 +82,7 @@ test('Mounting patterns, back groove, SKU corrections and unsupported dimensions
  assert.deepEqual(dryerLayout(kitchenSpec({...f,dryerArticle:'113272'})).levels,[83,413]);
  assert.deepEqual(wallDryers.filter(p=>p.series==='FOCUS').map(p=>p.article).sort(),['112527','112528','112529','112530']);
  assert.throws(()=>setDryerWidth(f,670),/не хватает 30 мм.*ширину 700 или 600 мм/);
- assert.throws(()=>kitchenSpec({...f,width:700,swing:'pair'}),/ширину/);
+ assert.equal(kitchenSpec({...f,width:700,swing:'pair'}).kitchenDryer.side,'right');
  assert.throws(()=>kitchenSpec({...f,height:860,dryerGap:301}),/проём/);
  assert.throws(()=>kitchenSpec({...f,depth:280,backMount:{kind:'groove',layout:'sides',width:4,depth:8,offset:12}}),/глубин/);
  assert.throws(()=>kitchenSpec({...f,depth:326,dryerArticle:'59854'}),/275–325/);

@@ -62,7 +62,7 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  const zero=door.elevation_mm,wall=at(host).x+sign*host.width/2,back=at(door).z-door.depth/2;
  const pivot=sign*(at(door).x-wall)-door.width/2+1.5;
  const blocked=[...shelves.map(([lo,hi])=>[lo-32,hi+32]),...opposing.map(([a,b])=>[a-1,b+1])];
- if(spec.kitchenDryer){
+ if(spec.kitchenDryer&&spec.kitchenDryer.side!==side){
   // The door's zero is the bottom edge of the leaf. The fitting is referenced to the side.
   const {bands,hingeClearance}=dryerLayout(spec);
   for(const [a,b] of bands)blocked.push([host.elevation_mm-zero+a-hingeClearance,host.elevation_mm-zero+b+hingeClearance]);

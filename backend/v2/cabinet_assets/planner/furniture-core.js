@@ -411,6 +411,11 @@
       !handleCorner(s)&&(s.workshop.cornerLayout==='profile'||s.front?.topProfile||['67698','75975'].includes(s.workshop.pull));
   }
   function cornerSpec(it){
+    const wall=it?.assemblyWallOffset!=null&&it.assistant_carcass?.spec;
+    if(wall?.kitchenModel==='wall-corner'&&wall.workshop.cornerFinish)return {
+      upper:true,assembledUpper:true,side:wall.front.swing==='right'?'left':'right',
+      return_face_mm:wall.workshop.blind-65,front_extension_mm:wall.thickness+(wall.workshop.cornerFinish==='edge'?64:wall.thickness)
+    };
     const s=assembledBaseDesign(it);
     if(s?.kitchenModel==='base-corner'&&s.kitchenStandard>=4){
       const onEdge=s.workshop.cornerFinish==='edge';
@@ -447,11 +452,12 @@
   }
   function cornerReturnPlacement(corner,it){
     const c=cornerSpec(corner),mate=assembledBaseDesign(it);
-    if(!c||cornerSpec(it)||(c.upper?it.module_type!=='wall_cabinet':!mate&&!isKitchenModule(it)))return null;
+    const upperMate=it.assemblyWallOffset!=null&&['wall-swing','wall-dryer','wall-vitrine'].includes(it.assistant_carcass?.spec.kitchenModel);
+    if(!c||cornerSpec(it)||(c.upper?!upperMate&&it.module_type!=='wall_cabinet':!mate&&!isKitchenModule(it)))return null;
     const sign=c.side==='right'?-1:1;
-    const body=assembledBaseDesign(corner),w=body?.width??corner.width,d=body?.depth??corner.depth;
+    const body=c.assembledUpper?corner.assistant_carcass.spec:assembledBaseDesign(corner),w=body?.width??corner.width,d=body?.depth??corner.depth;
     const rearGap=it.assemblyWallOffset??it.assemblyRearGap??kitchenSettings(it)?.rearServiceGapMm??c.wall_gap_mm;
-    let fromSide=c.upper?c.return_face_mm-it.depth/2-cabinetFrontExtension(it):rearGap+it.depth/2;
+    let fromSide=c.assembledUpper?it.depth/2+(it.assemblyWallOffset??0):c.upper?c.return_face_mm-it.depth/2-(upperMate?0:cabinetFrontExtension(it)):rearGap+it.depth/2;
     if(c.front_reveal_mm!=null){
       // Along the blind face the closed return door sets the datum, independent of body depth.
       const projection=it.assemblyFrontProjection??(body.kitchenStandard>=6?sourceFrontProjection(it):cabinetFrontExtension(it));
@@ -461,7 +467,7 @@
     const x=sign*(-w/2+fromSide)-(corner.assemblyCenter?.x??0);
     const face=d/2+c.front_extension_mm-(corner.assemblyCenter?.z??0);
     const side=(mate?.width??it.width)/2-sign*(it.assemblyCenter?.x??0);
-    if(body){
+    if(body&&!c.assembledUpper){
       const bodyBack=fromSide-(it.assemblyCenter?.z??0)-(mate?.depth??it.depth)/2;
       const bodyFront=bodyBack+(mate?.depth??it.depth),blind=body.workshop.blind;
       if(bodyFront<=blind-c.filler_width_mm||bodyBack>=blind)return null;

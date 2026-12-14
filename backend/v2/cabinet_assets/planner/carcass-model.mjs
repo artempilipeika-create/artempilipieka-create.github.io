@@ -1,5 +1,7 @@
+import {dryerLayout} from './wall-dryer.mjs';
 import {isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
-import {basketLayout} from './kitchen-baskets.mjs';
+import {edgeHandleSetback} from './kitchen-workshop.mjs';
+import {basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
 import {installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {applyLighting} from './wardrobe-lighting.mjs';
 import {canMachine,checkBackMount,backPanel,backCut,backTrim,backSideTrim,rearClearance} from './panel-machining.mjs';
@@ -155,27 +157,34 @@ export function buildCarcass(input={},options={}){
   }
   const left=addSide('left'),right=addSide('right');
   const binding=(a,b,gap=0,z=0)=>({left_id:a.item_id,right_id:b.item_id,gap_left_mm:gap,gap_right_mm:gap,depth_offset_mm:z});
-  const capBinding=binding(left,right,0,trim/2-left.z);
+  const fitGrips=s.kitchenModel&&!options.legacyCaps;
+  const capGrips=top=>fitGrips?leaves.filter(d=>top?d.bottom+d.height>=H-t:d.bottom<t)
+   .map(d=>s.front?.handles?.[d.key]):[];
+  const topHandle=!fitGrips?0:Math.max(0,...capGrips(true).map(h=>edgeHandleSetback(h,'top')),
+   s.kitchenModel==='base-drawer-unit'?edgeHandleSetback(s.drawerBanks?.[0]?.faces.at(-1)?.handle,'top'):0,
+   edgeHandleSetback(s.kitchenBasket?.pull?{article:s.kitchenBasket.pull,edge:'top'}:null,'top'));
+  const bottomHandle=Math.max(0,...capGrips(false).map(h=>edgeHandleSetback(h,'bottom')));
+  const capBinding=binding(left,right,0,(trim-topHandle)/2-left.z);
   if(noBottom&&!s.kitchenDryer)add('rear-brace','Заднее ребро жёсткости','back',insideWidth,100,t,insideX,braceY,(-D+t)/2+rearClearance(s),'1100');
   else if(!noBottom){
-    const recess=ovenBottomRecess(s),z=(trim-recess)/2;
+    const recess=Math.max(ovenBottomRecess(s),bottomHandle),z=(trim-recess)/2;
     add('bottom','Дно','horizontal',s.bottom==='overlay'?W:insideWidth,D-trim-recess,bottomThickness,s.bottom==='overlay'?0:insideX,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
       s.bottom==='inset'?binding(left,right,0,z-left.z):null);
   }
   const topOverhang=s.desk?s.deskOverhang:s.dresser?.topOverhang;
   const topExtension=topOverhang!=null?frontProjection(s)+topOverhang:0;
-  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:insideWidth,D-trim+topExtension,
-    topThickness,s.top==='overlay'?0:insideX,topBottom,(trim+topExtension)/2,
+  if(['inset','overlay'].includes(s.top))add('top',s.desk?'Столешница':'Крыша','horizontal',s.top==='overlay'?W:insideWidth,D-trim+topExtension-topHandle,
+    topThickness,s.top==='overlay'?0:insideX,topBottom,(trim+topExtension-topHandle)/2,
     edge(s.top==='overlay'?'1111':'1000'),s.top==='inset'?capBinding:null);
   if(s.top==='rails'&&s.kitchenModel!=='base-oven'){
-    const frontInset=s.front?.topProfile?27:0,clearDepth=D-trim-frontInset;
+    const frontInset=s.front?.topProfile?27:topHandle,clearDepth=D-trim-frontInset;
     if(s.kitchenModel==='base-swing'&&clearDepth<160){
       const z=(trim-frontInset)/2;
       add('rail-rear','Царга на глубину корпуса','horizontal',W-2*t,clearDepth,t,0,H-t,z,edge('1000'),binding(left,right,0,z-left.z));
     }else for(const [key,z] of [['front',(D-80)/2-frontInset],['rear',-(D-80)/2+trim]])
       add('rail-'+key,'Царга '+(key==='front'?'передняя':'задняя'),'horizontal',W-2*t,80,t,0,H-t,z,edge(key==='front'?'1000':'0100'),binding(left,right,0,z-left.z));
   }
-  if(s.top==='sink')for(const [key,name,y,z] of [['front','передняя',s.front?.topProfile?H-117:H-80,(D-t)/2],['rear','задняя',H-80,-(D-t)/2],['rear-lower','задняя нижняя',t,-(D-t)/2]])
+  if(s.top==='sink')for(const [key,name,y,z] of [['front','передняя',s.front?.topProfile?H-117:H-80,(D-t)/2-topHandle],['rear','задняя',H-80,-(D-t)/2],['rear-lower','задняя нижняя',t,-(D-t)/2]])
     add('rail-'+key,'Царга '+name,'back',W-2*t,key==='front'&&s.front?.topProfile?60:80,t,0,y,z,edge('1100'));
   workshopBoards(s,add,{left,right});
   if(s.kitchenModel==='base-dishwasher')parts.splice(0,parts.findIndex(p=>p.key==='dishwasher-face'));
@@ -189,6 +198,18 @@ export function buildCarcass(input={},options={}){
   }
   supports.push(right);
   const openingX=(a,b)=>(a.x+a.width/2+b.x-b.width/2)/2;
+
+  const rack=s.kitchenDryer&&dryerLayout(s),bay=rack?.bay;
+  let post;
+  if(bay){
+    // Leave room for hinge plates without moving the fixed holes in the AKS kit.
+    const inset=Math.max(0,Math.min(18,Math.floor(Math.min(...rack.holes.map(h=>h.fromFront))-8)));
+    const centre=(innerRear-inset)/2,depth=D-innerRear-inset;
+    post=add('niche-0-0-divider','Стойка отделения с сушкой','side',bay.top-bay.base,depth,t,bay.mid,bay.base,centre,edge());
+    const [a,b]=bay.left?[left,post]:[post,right],at=openingX(a,b);
+    if(noBottom)add('shelf-dryer-floor','Дно отделения с полками','horizontal',bay.free,depth,t,at,0,centre,edge(),binding(a,b,0,centre-a.z),'board/cam_dowel');
+    bay.levels.forEach((y,i)=>add('shelf-dryer-'+i,'Полка сбоку от сушки '+(i+1),'horizontal',bay.free-2,depth,t,at,y,centre,edge(),binding(a,b,1,centre-a.z)));
+  }
 
   if(!options.legacyGolaShelves)shelfRuns=runs;
   const counts=s.sectionShelves??Array(s.sections).fill(s.shelves);
@@ -211,16 +232,17 @@ export function buildCarcass(input={},options={}){
   }
   for(let section=0;section<s.sections;section++)for(let i=0;i<counts[section];i++){
     const y=shelfYs[section][i];
-    const a=supports[section],b=supports[section+1];
+    const divided=bay&&s.kitchenDryer.full;
+    const a=divided&&bay.left?post:supports[section],b=divided&&!bay.left?post:supports[section+1];
     const value=s.shelfChoices?.[section]?.[i]??defaultShelf;
     const {kind,thickness,hardware,scheme}=choice(value,t);
     const kitchenGlass=s.kitchenStandard>=2&&kind==='glass';
-    const setback=kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback,centre=(innerRear-setback)/2;
+    const setback=divided?18:kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback,centre=(innerRear-setback)/2;
     const gap=scheme?0:Math.max(s.shelfGap,kitchenGlass?4:kind==='glass'&&!options.legacyGlassGap?1:0,fittingGap(hardware.article));
     if(scheme && D-innerRear-s.shelfSetback < (scheme==='cam_dowel'?minimumDividerCamDepth(s):s.kitchenModel==='base-swing'&&D<200?112:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
     const label=kind==='glass'?'Стекло '+thickness+' мм · полка ':'Полка ';
     add('shelf-'+section+'-'+i,label+(i+1)+(s.sections>1?' · секция '+(section+1):''),'horizontal',
-      widths[section]-2*gap,D-innerRear-setback,thickness,openingX(a,b),y,centre,kind==='glass'?'0000':edge(),binding(a,b,gap,centre-a.z),value===defaultShelf?null:value);
+      (divided?rack.p.width-2*t:widths[section])-2*gap,D-innerRear-setback,thickness,openingX(a,b),y,centre,kind==='glass'?'0000':edge(),binding(a,b,gap,centre-a.z),value===defaultShelf?null:value);
   }
   function checkOpenings(rooms){
     if(rooms.some(r=>r.top-r.bottom<60))throw Error('Над полкой с Gola не хватает места. Увеличьте высоту ниши до 60 мм.');
@@ -283,6 +305,7 @@ export function buildCarcass(input={},options={}){
         door.left+door.width/2-W/2,door.bottom,D/2+(door.faceOffset??18)-thickness/2,'1111');
     }
   }
+  lowerDryerLayout(s);
   for(const basket of basketLayout(s))if(basket.p.attached)
     add('basket-face-'+(basket.index+1),basket.p.mount?'Фасад '+basket.p.series+' '+basket.p.article:'Фасад выдвижной корзины '+(basket.index+1),'front',basket.high-basket.low,W-3,18,0,basket.low,D/2+9,'1111');
   clearProfileShelves(s,parts,legHeight);

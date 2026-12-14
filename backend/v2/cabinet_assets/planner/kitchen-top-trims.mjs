@@ -15,7 +15,17 @@ export function topTrimSettings(settings){
  const {width,projection}={...DEFAULT_TOP_TRIM,...settings};
  if(![width,projection].every(Number.isInteger)||width<40||width>250||projection<0||projection>width-thickness)
   throw Error('Проверьте ширину карниза и выступ. На корпусе должно опираться не меньше 18 мм карниза.');
+ if(settings?.style==='straight'){
+  const height=settings.height??80;
+  if(!Number.isInteger(height)||height<78||height>600)
+   throw Error('Для внутренней планки от 40 мм, основания 18 мм и отступа 20 мм требуется карниз от 78 до 600 мм.');
+  return {style:'straight',height,width,projection:0};
+ }
  return {width,projection};
+}
+
+export function corniceHeight(settings){
+ return topTrimSettings(settings).height??thickness;
 }
 
 function roofs(items,room){
@@ -33,10 +43,29 @@ function roofs(items,room){
    it.kitchenMezzanine?Math.round(sourceFrontProjection(it)+it.kitchenMezzanine.projection-20):0;
   const front=left.z+extension;
   const points=[...new Set([left.x,right.x])].flatMap(x=>[left.rear,front].map(z=>worldPoint({x,z},rotation)));
-  result.set(id,{id,type,rotation,lo:Math.round(left.x),hi:Math.round(right.x),face:Math.round(front),
+  const turn=spec?.kitchenModel==='wall-corner'&&spec.workshop.cornerFinish;
+  result.set(id,{id,type,rotation,turn:turn&&{end:spec.front.swing==='right'?'lo':'hi',gap:turn==='edge'?82:36,blind:spec.workshop.blind},lo:Math.round(left.x),hi:Math.round(right.x),face:Math.round(front),
    rear:Math.round(left.rear),bottom:Math.round(left.y),base:Math.round(base),loft:spec?.kitchenModel==='wall-loft',bounds:['x','z'].map(k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))])});
  }
- return [...result.values()];
+ const rows=[...result.values()];
+ // The return starts beyond the perpendicular filler. Meet at the body lines,
+ // not at the hidden end of the blind panel. Do not bridge detached rows.
+ for(const a of rows.filter(r=>r.turn))for(const b of rows){
+  if(b.type!=='upper'||b.top!==a.top||Math.abs(a.rotation-b.rotation)%180!==90)continue;
+  const [x,y]=crossing(a,b,0),end=a.turn.end;
+  const side=Math.abs(b.lo-y)<Math.abs(b.hi-y)?'lo':'hi';
+  const span=(x-a[end])*(end==='lo'?1:-1);
+  if(span<120||Math.abs(span-(a.turn.blind-65-thickness))>5||
+     Math.abs((b[side]-y)*(side==='lo'?1:-1)-a.turn.gap)>1)continue;
+  a[end]=x;b[side]=y;
+  const point=worldPoint({x,z:a.face},a.rotation);
+  for(const [i,key] of ['x','z'].entries()){
+   b.bounds[i][0]=Math.min(b.bounds[i][0],point[key]);
+   b.bounds[i][1]=Math.max(b.bounds[i][1],point[key]);
+  }
+  break;
+ }
+ return rows;
 }
 
 const adjacent=(a,b,tolerance)=>a.bounds.every(([lo,hi],i)=>lo<=b.bounds[i][1]+tolerance&&hi>=b.bounds[i][0]-tolerance);
@@ -97,7 +126,7 @@ export function corniceOutline(width,length,ends){
 
 export function kitchenTopTrimPlans(items,room,preferences){
  if(preferences?.upperTop!=='trim')return [];
- const {width,projection}=topTrimSettings(preferences.upperTrim);
+ const {width,projection,style,height}=topTrimSettings(preferences.upperTrim);
  const material=preferences.frontMaterialId??DEFAULT_MATERIALS.front_variant_id;
  const roofsAt=roofs(items,room);
  const finished=roofsAt.flatMap(roof=>{
@@ -127,6 +156,33 @@ export function kitchenTopTrimPlans(items,room,preferences){
   strips.push({rotation,lo:Math.min(a.x,b.x),hi:Math.max(a.x,b.x),face:a.z,top:roof.top,type:'tall',roofs:[roof]});
  }
  const bands=runs(strips,['rotation','face','top']).map(s=>({...s,corners:{}}));
+ if(style==='straight'){
+  // Butt joint. A single arm crosses the full depth of the other assembly.
+  closeCorners(bands,width+thickness,0);
+  return bands.flatMap((s,i)=>{
+   const limit=side=>{
+    const cut=s.corners[side];
+    if(!cut)return s[side];
+    return (side==='lo')===(s.rotation%180===0)?Math.min(cut.outer,cut.inner):Math.max(cut.outer,cut.inner);
+   };
+   const lo=limit('lo'),hi=limit('hi'),count=Math.ceil((hi-lo)/maxLength);
+   if(hi-lo<100)throw Error('Для прямого карниза нужен участок от 100 мм.');
+   return Array.from({length:count},(_,j)=>{
+    const from=lo+Math.round((hi-lo)*j/count),length=lo+Math.round((hi-lo)*(j+1)/count)-from;
+    const piece=(key,name,axis,across,offset,rise)=>{
+     const center=worldPoint({x:from+length/2,z:s.face-offset},s.rotation);
+     const item=blankItem({...center,item_id:'kitchen-straight-'+i+'-'+j+'-'+key,
+      name:'Прямой карниз · '+name,rotation:s.rotation,body_variant_id:material,edging:preferences.edging,
+      blank_axis:axis,blank_length_mm:length,blank_width_mm:across,blank_thickness_mm:thickness,
+      blank_edge_thickness_mm:1,blank_edge_code:'1111',elevation_mm:s.top+rise});
+     return {item,ends:{left:null,right:null},members:s.roofs.map(r=>r.id),tier:s.roofs.some(r=>r.type==='tall')?'tall':'wall'};
+    };
+    return [piece('face','Лицевая планка','back',height,thickness/2,0),
+     piece('inner','Внутренняя планка','back',height-thickness-20,1.5*thickness,thickness),
+     piece('support','Основание','horizontal',width,thickness+width/2,0)];
+   }).flat();
+  });
+ }
  closeCorners(bands,width,projection);
  const make=(s,id,along,lo,ends)=>{
   const center=worldPoint({x:lo+along/2,z:s.face+projection-width/2},s.rotation);
@@ -163,7 +219,7 @@ export function corniceConflict(plans){
   return {t,spans};
  });
  for(const [i,a] of strips.entries())for(const b of strips.slice(i+1)){
-  if(Math.abs(a.t.elevation_mm-b.t.elevation_mm)>=thickness)continue;
+  if(Math.min(a.t.elevation_mm+a.t.height,b.t.elevation_mm+b.t.height)<=Math.max(a.t.elevation_mm,b.t.elevation_mm))continue;
   if(a.spans.every(([lo,hi],k)=>Math.min(hi,b.spans[k][1])-Math.max(lo,b.spans[k][0])>.001))
    return 'Пересекаются планки карниза длиной '+a.t.width+' и '+b.t.width+' мм. Проверьте зазор между шкафами и выступ карниза.';
  }

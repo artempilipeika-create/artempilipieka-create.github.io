@@ -192,7 +192,8 @@ export function drawerSections(s,widths,legacy=false){
    if(!Number.isInteger(width*2)||width<40||width>maxWidth)throw Error('Секция '+n+', фасад '+(j+1)+': допустимая ширина 40–'+maxWidth+' мм.');
    const boxY=Math.round(Math.max(floor,bottom))+(concealed?railLift+stagger:13);
    const f={width,height,x:(lo+hi)/2,y:mm(bottom+frontEdgeGap),z:faceFront-9,boxY,hardwareBottom:concealed?boxY-railLift:boxY-3,railY:concealed?boxY-railLift+railRadius:boxY+40};
-   if(bank.faces[j].system){
+   if(bank.faces[j].dryer)f.dryer=bank.faces[j].dryer;
+   else if(bank.faces[j].system){
     const z=mountFront-(internal?0:bank.faces[j].system==='slimbox-push'?4:0);
     const depth=clearDepth+z-bodyFront;
     const metal=fitMetalDrawer(bank.faces[j].system,{clearDepth:depth,mountWidth,facadeHeight:height,inside:internal});
@@ -226,6 +227,10 @@ export function buildDrawerBoards(spec,banks,add){
   }
   b.faces.forEach((f,j)=>{
    const id=prefix+j+'-',name=' · шуфляда '+(j+1)+section,L=b.rail.length,W=b.mountWidth-27;
+   if(f.dryer){
+    add(id+'face','Фасад выдвижной сушки'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
+    return;
+   }
    if(f.metal){
     const {system,kit,y,z,clearDepth,facadeHeight}=f.metal;
     const ceiling=f.boxTop??f.y+f.height;

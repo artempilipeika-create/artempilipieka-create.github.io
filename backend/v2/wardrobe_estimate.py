@@ -23,7 +23,7 @@ from .execution_drafts import reference_geometry
 from .estimate_drilling import drill_key
 from .material_prices import GLASS_MATERIALS, glass_price_key
 from .sales_hardware import module_hardware, purchasing_rows
-from .assistant_model import WALL_DRYERS
+from .assistant_model import WALL_DRYERS, LOWER_DRYERS
 from .three_d_document import WARDROBE_RODS, with_installed_drawer_depths
 from .wardrobe_lighting_kit import project_lighting_kits, pack_lengths
 
@@ -465,6 +465,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             if (panel_key=='top' and article==(spec.get('kitchenDryer') or {}).get('article')
                     and (rack:=WALL_DRYERS.get(article))):
                 rule=[{'kind':'blind','diameter':rack['drill'][0],'count':2*len(rack['holes'])}]
+            if panel_key.startswith('drawer-') and panel_key.endswith('-face') and article in LOWER_DRYERS:
+                rule=[{'kind':'blind','diameter':3,'count':len(LOWER_DRYERS[article]['holes'])}]
             if measured and (article=='16181' or name.lower().startswith('гвозди')):
                 rule=[]
             if measured and rule is None:
@@ -502,7 +504,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 continue
             rate = decimal(product['price'])/decimal(product['pack']) if product else None
             lines.add('hardware',((article+'·'+name) if article=='05.0360' else (article or name))+':'+unit,name,qty,UNITS.get(unit,unit),rate,record=product,
-                      article=article or None,photo=product.get('photo'),reason='Уточнить количество' if qty is None else None)
+                      article=article or None,photo=product.get('photo'),reason='Уточнить количество' if qty is None else
+                      'Уточните цену AKS по артикулу '+article if rate is None and article in WALL_DRYERS else None)
     lines.owner(None)
     for article,pieces in cuts.items():
         product = prices.get(article,{})

@@ -49,7 +49,8 @@ export function resizedKitchenLayout(source,target,members,room){
 // keeps its 90° joint and translates every board on the connected return.
 export function resizedKitchenCorner(adapter,current,spec,box){
  const old=current.metadata;
- if(!spec.kitchenModel?.startsWith('base-'))return null;
+ if(!spec.kitchenModel?.startsWith('base-')&&!spec.kitchenModel?.startsWith('wall-'))return null;
+ if(spec.kitchenModel==='wall-corner'&&old.spec.front.swing!==spec.front.swing)return null;
  const members=cabinetPlacementItems(adapter.items.filter(it=>!it.kitchen_trim)),byId=new Map(members.map(it=>[it.item_id,it]));
  const source=byId.get(old.group_id);
  const depth=current.items.find(it=>it.countertopDepthMm!=null)?.countertopDepthMm;

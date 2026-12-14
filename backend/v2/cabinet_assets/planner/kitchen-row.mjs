@@ -1,3 +1,4 @@
+import {setKitchenJoint} from './kitchen-joint.mjs';
 import {pulloutWidths,setBasketWidth} from './kitchen-baskets.mjs';
 import {dryerWidths,setDryerWidth} from './wall-dryer.mjs';
 import {isTall} from './kitchen-workshop.mjs?v=20261211-compact-corner';
@@ -21,7 +22,7 @@ import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_HANDLE_DEFAULT,KITCHEN_MEZZANINE_DEFAU
 import {kitchenHandleCategories,kitchenHandleCategory,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {projectBackMount} from './panel-machining.mjs';
 import {edgingControls} from './edging.mjs';
-import {DEFAULT_TOP_TRIM,KITCHEN_CORNICE_THICKNESS} from './kitchen-top-trims.mjs';
+import {DEFAULT_TOP_TRIM} from './kitchen-top-trims.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 
 const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
@@ -97,17 +98,27 @@ export class KitchenRowUI{
    const b=node('button',size+' мм');b.type='button';b.onclick=()=>{apron.value=size;drawDimensions();};presets.append(b);
   }
   dimensions.append(presets);
+  const joint=select(dimensions,'Соединение столешницы',[
+   ['standard','Без еврозапила · прямой стык'],['euro','С еврозапилом']
+  ],state.countertopSettings?.joint??base?.countertopJoint??'standard');
+  const example=node('img');example.width=174;example.height=86;example.style.objectFit='contain';
+  const drawJoint=()=>{
+   example.alt=joint.selectedOptions[0].text;
+   example.src=globalThis.MF_CHOICE_CARDS?.image?.('countertop-'+joint.value)||
+     'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(globalThis.MF_COUNTERTOPS.drawing('left',joint.value));
+  };
+  joint.onchange=drawJoint;dimensions.append(example);drawJoint();
   const legacyTrim=initial.upperTop==='trim'||initial.upperTop==='filler';
   const trim={...DEFAULT_TOP_TRIM,...initial.upperTrim};
   const previousTrimHeight=initial.upperTrim?.height??(initial.upperLevelMode?0:95);
   const upperLevelMode=select(dimensions,'Общая отметка верха кухни',[
    ['ceiling','До потолка'],['height','Задать высоту верха']
   ],initial.upperLevelMode??(initial.upperTop==='open'||initial.upperTop==='trim'?'height':'ceiling'));
-  const upperLine=mm(dimensions,'От пола до верха кухни, мм',initial.upperLine??Math.min(height,initial.lowerHeight+initial.apron+initial.upperHeight+(legacyTrim?previousTrimHeight+KITCHEN_CORNICE_THICKNESS:0)),500,height);
+  const upperLine=mm(dimensions,'От пола до верха кухни, мм',initial.upperLine??Math.min(height,initial.lowerHeight+initial.apron+initial.upperHeight+(legacyTrim?(trim.style==='straight'?previousTrimHeight:previousTrimHeight+KITCHEN_CORNICE_THICKNESS):0)),500,height);
   const upperHeight=mm(dimensions,'Высота корпуса верхнего шкафа, мм',initial.upperHeight,200,2000);
   upperHeight.readOnly=true;
   const upperTop=select(dimensions,'Верх шкафов',[
-   ['open','Открытый торец'],['trim','Горизонтальный карниз']
+   ['open','Открытый торец'],['trim','Карниз']
   ],legacyTrim?'trim':'open');
   const mezzanine=fieldset(general,'Антресоль');
   const mezzOn=field(mezzanine,'Предусмотреть место для антресоли',Object.assign(node('input'),{type:'checkbox',checked:Boolean(initial.upperMezzanine)}));
@@ -120,10 +131,15 @@ export class KitchenRowUI{
   const mezzNote=node('p','Антресоль добавляется вручную из каталога над выбранным верхним шкафом.');
   mezzanine.append(mezzNote);
   const trimControls=fieldset(general,'Карниз на крыше верхнего ряда');
+  const trimStyle=select(trimControls,'Конструкция карниза',[['flat','Горизонтальный'],['straight','Прямой вертикальный']],trim.style??'flat');
+  const trimHeight=mm(trimControls,'Высота прямого карниза, мм',trim.style==='straight'?trim.height:80,78,600);
+  const cutaway=node('canvas');cutaway.width=258;cutaway.height=114;cutaway.setAttribute('role','img');
+  trimControls.append(cutaway);
   const trimWidth=mm(trimControls,'Ширина карниза, мм',trim.width,40,250);
   const trimProjection=mm(trimControls,'Выступ карниза от переднего торца, мм',trim.projection,0,232);
-  const trimFields=[trimWidth,trimProjection];
-  const topTrimValues=()=>({width:trimWidth.valueAsNumber,projection:trimProjection.valueAsNumber});
+  const topTrimValues=()=>trimStyle.value==='straight'?
+   {style:'straight',height:trimHeight.valueAsNumber,width:trimWidth.valueAsNumber,projection:0}:
+   {width:trimWidth.valueAsNumber,projection:trimProjection.valueAsNumber};
   const heightSettings=()=>({lowerHeight:lowerHeight.valueAsNumber,apron:apron.valueAsNumber,upperTop:upperTop.value,
    plinthHeight:planPlinth?plinth.valueAsNumber:null,worktopThickness:planWorktop?worktopThickness.valueAsNumber:null,
    upperLevelMode:upperLevelMode.value,upperLine:upperLevelMode.value==='height'?upperLine.valueAsNumber:null,
@@ -142,7 +158,22 @@ export class KitchenRowUI{
    }
    mezzNote.hidden=!mezzOn.checked;
    trimControls.hidden=!trimOn;
-   trimFields.forEach(input=>input.disabled=!trimOn);
+   const straight=trimStyle.value==='straight';
+   trimHeight.parentElement.hidden=!straight;trimProjection.parentElement.hidden=straight;
+   trimHeight.disabled=!trimOn||!straight;trimProjection.disabled=!trimOn||straight;
+   trimStyle.disabled=trimWidth.disabled=!trimOn;
+   if(trimOn){
+    const c=cutaway.getContext('2d'),t=topTrimValues(),h=t.height??18;
+    const k=Math.min(1,142/(t.width+18),82/h);
+    c.clearRect(0,0,258,114);c.fillStyle='#ddc8a9';c.fillRect(6,87,146,18);
+    c.fillStyle='#658673';c.fillRect(152+(t.projection-t.width-(straight?18:0))*k,87-18*k,t.width*k,18*k);
+    if(straight){
+     c.fillStyle='#94aa9d';c.fillRect(152-36*k,87-(h-20)*k,18*k,(h-38)*k);
+     c.fillStyle='#32664d';c.fillRect(152-18*k,87-h*k,18*k,h*k);
+    }
+    c.fillStyle='#345641';c.font='14px sans-serif';c.fillText(h+' мм',174,68);
+    cutaway.setAttribute('aria-label',trimStyle.selectedOptions[0].text+' · высота '+h+' мм');
+   }
    const worktop=lowerHeight.valueAsNumber,gap=apron.valueAsNumber,e=worktop+gap;
    const foot=plinth.valueAsNumber,topThickness=worktopThickness.valueAsNumber;
    const validBase=plinth.validity.valid&&worktopThickness.validity.valid&&lowerHeight.validity.valid;
@@ -299,7 +330,6 @@ export class KitchenRowUI{
   const resizeMode=select(fillers,'Как подогнать ряд',[
    ['spread','Распределить по фасадам'],['single','Уменьшить выбранный шкаф']
   ],'spread');
-  const equalFronts=field(fillers,'Одинаковые фасады',Object.assign(node('input'),{type:'checkbox'}));
   const selectedCabinet=select(fillers,'Шкаф для уменьшения',[],'');
   const tallStart=select(fillers,'Начало планки пенала',[['plinth','От верха цоколя'],['floor','От чистового пола']],'plinth');
   const tallJoints=field(fillers,'Отметки стыков пенала, мм от пола',Object.assign(node('input'),{placeholder:'Автоматически'}));
@@ -311,7 +341,7 @@ export class KitchenRowUI{
   const setup=width=>({wall:wallForTrim.value,tier:tierForTrim.value,side:sideForTrim.value,
    mount:mountForTrim.value,width:width??(mountForTrim.value==='wall'?widthForTrim.valueAsNumber:18),
    thickness:18,projection:projectionForTrim.valueAsNumber,method:resizeMode.value,
-   cabinetId:selectedCabinet.value,equal:equalFronts.checked,start:tallStart.value,
+   cabinetId:selectedCabinet.value,start:tallStart.value,
    joints:tallJoints.value.trim()?tallJoints.value.trim().split(/[\s,;]+/).map(Number):[]});
   const updateTrim=(reload=false)=>{
    preview.textContent='';
@@ -319,21 +349,20 @@ export class KitchenRowUI{
    try{members=kitchenRowCandidates(a,setup()).members;}catch(error){preview.textContent=error.message;}
    if(reload){
     const saved=a.state.kitchenRowMargins?.[wallForTrim.value+'-'+tierForTrim.value];
-    equalFronts.checked=Boolean(saved?.equalFacades);
     widthForTrim.value=Math.max(40,saved?.[sideForTrim.value]??50);
    }
    const chosen=selectedCabinet.value;
    selectedCabinet.replaceChildren(...members.filter(m=>!m.fixed).map(m=>new Option(m.name,m.id)));
    if([...selectedCabinet.options].some(o=>o.value===chosen))selectedCabinet.value=chosen;
    const end=sideForTrim.value==='left'?members[0]:members.at(-1),tall=isKitchenPenal(end?.item);
-   for(const [input,visible] of [[selectedCabinet,resizeMode.value==='single'&&!equalFronts.checked],
+   for(const [input,visible] of [[selectedCabinet,resizeMode.value==='single'],
       [widthForTrim,mountForTrim.value==='wall'],[projectionForTrim,mountForTrim.value==='overlay'],[tallStart,tall],[tallJoints,tall]]){
     input.disabled=!visible;input.parentElement.hidden=!visible;
    }
    for(const button of [previewButton,applyTrim,removeTrim])button.disabled=!members.length;
   };
   for(const control of [wallForTrim,tierForTrim,sideForTrim])control.onchange=()=>updateTrim(true);
-  for(const control of [mountForTrim,resizeMode,equalFronts])control.onchange=()=>updateTrim();
+  for(const control of [mountForTrim,resizeMode])control.onchange=()=>updateTrim();
   for(const control of [widthForTrim,projectionForTrim,tallStart,tallJoints,selectedCabinet])control.oninput=()=>{preview.textContent='';};
   previewButton.onclick=()=>{
    try{
@@ -386,6 +415,7 @@ export class KitchenRowUI{
     if(!d.open||a.state!==state)return;
     const ok=this.kitchen.change('Параметры кухни',()=>{
      applyKitchenParameters(a,values,true);
+     setKitchenJoint(a,joint.value);
      if(name.value.trim())titleField.value=name.value.trim();
      return true;
     });

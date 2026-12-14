@@ -3,7 +3,7 @@ import {cabinetPlacementItems} from './cabinet-actions.mjs';
 import {kitchenTrimAnchor,kitchenTrimDatums} from './kitchen-trims.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {rearProjection} from './panel-machining.mjs';
-import {KITCHEN_CORNICE_THICKNESS} from './kitchen-top-trims.mjs';
+import {corniceHeight} from './kitchen-top-trims.mjs';
 
 function onRoof(loft,left,right){
  if(loft.rotation!==left.rotation||Math.abs(loft.elevation_mm-left.bodyTop)>.5)return false;
@@ -14,7 +14,7 @@ function onRoof(loft,left,right){
 
 export function kitchenLoftHosts(adapter,exclude){
  const {items,room}=adapter,groups=cabinetPlacementItems(items);
- const top=room.height-(adapter.state.kitchenParameters?.upperTop==='trim'?KITCHEN_CORNICE_THICKNESS:0);
+ const top=room.height-(adapter.state.kitchenParameters?.upperTop==='trim'?corniceHeight(adapter.state.kitchenParameters.upperTrim):0);
  return groups.flatMap(group=>{
   const meta=group.assistant_carcass;
   const isUpper=meta?meta.spec.kitchenModel?.startsWith('wall-')&&meta.spec.kitchenModel!=='wall-loft':
