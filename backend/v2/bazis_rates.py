@@ -2,12 +2,13 @@
 from collections import defaultdict
 from decimal import Decimal
 
+from . import sheet_price_list
 from .bazis_catalogue import exact_code
 from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, LAMINATED_PANEL_MM
 
 
-def rate(item, *, area=False):
-    source = item.get('bazis_price')
+def rate(item, *, area=False, sheet_prices=None):
+    source = sheet_price_list.lookup(sheet_prices, item) or item.get('bazis_price')
     if source is None:
         return None
     result = {'entry_id': None, **source}
@@ -79,8 +80,8 @@ def with_glued_edges(book, conn=None, release=None):
             'mappedWideEdges': dict(mapped), 'wideEdgesByArticle': dict(articles)}
 
 
-def estimate_board(item):
-    price = rate(item)
+def estimate_board(item, sheet_prices=None):
+    price = rate(item, sheet_prices=sheet_prices)
     code = item.get('decor') or item.get('article') or ''
     if not code and item['family'] == 'HDF' and 'БЕЛЫЙ' in item['name'].upper():
         code = 'ЛХДФ БЕЛЫЙ'

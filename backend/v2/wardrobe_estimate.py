@@ -13,7 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import kitchen_estimate as kitchen
-from . import bazis_rates, catalogue
+from . import bazis_rates, catalogue, sheet_price_list
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import sheet_estimator
@@ -73,7 +73,8 @@ def rates_for_catalogue(conn, release=None):
         (materials if item['kind']=='material' else edges).append(item)
     if not materials and not edges:
         return bazis_rates.with_glued_edges(base,conn,release), prices, drilling
-    sheets = [bazis_rates.estimate_board(item) for item in materials]
+    sheet_prices = sheet_price_list.for_release(release)
+    sheets = [bazis_rates.estimate_board(item, sheet_prices) for item in materials]
     widths = {item['variant_id']: [item['length'], item['width']] for item in materials}
     standard = next((board for board in sheets if board['family']=='countertop'
                      and board['code']==WORKTOP['article'] and board['thickness']==38

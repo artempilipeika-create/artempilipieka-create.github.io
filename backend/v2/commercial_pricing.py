@@ -2,15 +2,18 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from . import bazis_rates, financial_profiles as profiles, kitchen_estimate, wardrobe_estimate
+from . import bazis_rates, financial_profiles as profiles, kitchen_estimate, sheet_price_list, wardrobe_estimate
 from .calculation_math import CATEGORIES, dec, money
 
 
 def published_prices(conn, defaults, release_id, at):
     prices = {}
+    sheet_prices = sheet_price_list.for_release(release_id)
+    # Include previously unpriced boards when a private list supplies their first price.
     for row in conn.execute("""SELECT item_id,snapshot FROM mf_catalogue_items
-        WHERE release_id=%s AND snapshot ? 'bazis_price'""", (release_id,)):
-        if price := bazis_rates.rate(row['snapshot'], area=True):
+        WHERE release_id=%s AND (snapshot ? 'bazis_price'
+            OR (%s AND kind='material' AND snapshot ? 'bazis_id'))""", (release_id, bool(sheet_prices))):
+        if price := bazis_rates.rate(row['snapshot'], area=True, sheet_prices=sheet_prices):
             prices[str(row['item_id'])] = price
     book = profiles.get(conn,'price',defaults['price_book_id']) if defaults['price_book_id'] else None
     if book and str(book['release_id'])==str(release_id) and profiles.effective(book,at):
@@ -36,6 +39,8 @@ def material_prices(material, price):
     if price is None or area<=0:
         return {'per_sheet':None, 'per_m2':None}
     amount=dec(price['amount'])
+    if price.get('sheet_amount') is not None:
+        return {'per_sheet':money(price['sheet_amount']), 'per_m2':money(amount)}
     return {'per_sheet':money(amount*area if price['unit']=='m2' else amount),
             'per_m2':money(amount if price['unit']=='m2' else amount/area)}
 

@@ -130,6 +130,10 @@ def calculate(inputs):
             line('materials','clean_sheets',detail_area,'m2',price_m2,
                  price_entry_id=price['entry_id'],material_key=material_key,source_unit=price['unit'],
                  estimated=True,gross=money(gross),**area)
+        elif price.get('sheet_amount') is not None:
+            # Use the quoted sheet total instead of multiplying an already rounded m² rate.
+            line('materials','clean_sheets',n,'sheet',dec(price['sheet_amount']),price_entry_id=price['entry_id'],
+                 material_key=material_key,source_unit='sheet',conversion_factor='1',estimated=True)
         else:
             sheet_price=dec(price['amount'])
             factor=dec(material['length'])*dec(material['width'])/1000000 if price['unit']=='m2' else Decimal(1)
