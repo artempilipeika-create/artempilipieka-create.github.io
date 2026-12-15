@@ -200,3 +200,13 @@ console.log(JSON.stringify({items:[corner,returning,...plan.items,...fridge.item
     assert any('Стык в плане' in page and 'Сечение по толщине' in page for page in plans)
     niches = next(page for page in plans if 'Пеналы · внутреннее устройство' in page)
     assert '564 × 595' in niches and '564 × 380' in niches and 'Пенал под холодильник' in niches
+
+
+def test_drawer_grain_matches_doors_for_wide_and_narrow_facades():
+    from types import SimpleNamespace
+    from backend.v2.production_drawing_overview import grain_axis
+
+    for suffix, axis, direction in [('drawer-0-0-face', 'front', 1), ('door-left', 'front', 1),
+                                     ('drawer-0-0-bottom', 'horizontal', 0), ('drawer-0-0-rear', 'back', 0)]:
+        panel = SimpleNamespace(part={'id':'group:'+suffix, 'role':'blank', 'drawing':{'axis':axis}})
+        assert grain_axis(panel, [(0,597),(0,173),(0,18)]) == direction

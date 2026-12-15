@@ -466,7 +466,7 @@ export class MeshFactory{
     const material=glass?'glass':ax==='front'?'front':'body';
     const t=Math.min(it.blank_edge_thickness_mm??1,(it.blank_thickness_mm||18)/3);
     const tapeAxes=ax==='front'?[[0,1],[0,0],[1,0],[1,1]]:ax==='side'?[[2,1],[2,0],[1,0],[1,1]]:ax==='horizontal'?[[2,1],[2,0],[0,0],[0,1]]:[[1,0],[1,1],[0,0],[0,1]];
-    const grain=ax==='side'||ax==='front'&&!/:drawer-\d+-\d+-face$/.test(it.item_id)?'y':'x';
+    const grain=ax==='side'||ax==='front'?'y':'x';
     const widthOffset=it.item_id.endsWith(':door-right')&&it.assistant_carcass?.spec?.front?.swing==='pair'?W+3:0;
     const solid=(lo,hi,taped)=>{
       const [w,h,d]=hi.map((v,i)=>v-lo[i]),[x,y,z]=hi.map((v,i)=>(v+lo[i])/2);

@@ -1842,12 +1842,21 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     const source=drawingItems.get(bazisItems[index]?.item_id||row.blank_item_id||
       row.host_blank_id||row.joined_panel_id||row.shelf_blank_id);
     if(source)row.assembly_module={...source,part:row.blank_item_id?source.part:null};
+    if(source&&row.metal_drawer_materials){
+      // A single native kit replaces two separately numbered drawing panels.
+      const rear=drawingItems.get(row.blank_item_id.replace(/-bottom$/,'-rear'));
+      if(!rear||rear.number!==source.number||!rear.part||rear.part===source.part)
+        throw Error('Проверьте дно и заднюю стенку шуфляды «'+row.name+'» в инструкции.');
+      row.assembly_module.rear_part=rear.part;
+    }
     const item=projectItems.get(source?.item);
     const edging=item?.edging??item?.assistant_carcass?.spec?.edging;
     if(edging&&(row.construction||row.blank?.edge_code?.includes('1')||row.wardrobe_trim))
       row.edging={...edging};
   }
-  payload.hierarchical_positions=true;
+  // Earlier importers honour false by keeping the constructor codes instead
+  // of replacing them with global BAZIS/ERP positions.
+  payload.hierarchical_positions=false;
   if(payload.items.some(row=>row.edging))payload.minimum_importer='9.9.62';
   if(payload.items.some(row=>row.blank?.cornice_mitre||/^kitchen-fascia-\d+$/.test(row.blank_item_id)))payload.minimum_importer='9.9.63';
   if(payload.items.some(row=>/:kitchen-toe$/.test(row.blank_item_id)||
@@ -1866,6 +1875,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
+  if(payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.79';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

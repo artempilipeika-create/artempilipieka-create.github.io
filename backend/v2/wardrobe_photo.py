@@ -49,7 +49,7 @@ def prompt(scene, materials, style):
             framed = p.get('blank_front_frame') == 'Z1'
             glass = (p.get('blank_shelf') or '').split('/')[0] in ('4', '6', '8')
             finish = 'Z1 / glass 4 mm' if framed else 'glass' if glass else p.get('body_variant_id')
-            grain = None if framed or glass else 'vertical' if axis == 'side' or axis == 'front' and not key.startswith('drawer-') else 'horizontal'
+            grain = None if framed or glass else 'vertical' if axis in ('side','front') else 'horizontal'
             x, z = local(p)
             cabinet['parts'].append([key, axis, p['width'], p['height'], p['depth'], x, p.get('elevation_mm', 0), z,
                                      finish, grain, bool(p.get('doors_open'))])

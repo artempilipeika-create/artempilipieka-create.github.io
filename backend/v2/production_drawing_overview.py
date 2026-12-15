@@ -3,7 +3,6 @@ from array import array
 from collections import defaultdict
 from dataclasses import replace
 from math import ceil, sqrt
-import re
 
 from PIL import Image, ImageColor
 from reportlab.lib.colors import white
@@ -198,8 +197,7 @@ def grain_axis(solid, bounds):
     drawing = solid.part.get('drawing',{})
     if solid.part.get('role')=='blank':
         axis = drawing.get('axis')
-        drawer_face = re.search(r':drawer-\d+-\d+-face$',solid.part['id'])
-        return 1 if axis=='side' or axis=='front' and not drawer_face else 0
+        return 1 if axis in ('side','front') else 0
     if drawing.get('nativePolygon'):
         return 0
     w,h,d = (hi-lo for lo,hi in bounds)

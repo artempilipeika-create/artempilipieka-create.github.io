@@ -868,7 +868,7 @@ def corner_joint(page, projects, pid):
     visible_back('rabbet')
     with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-    assert payload['minimum_importer']=='9.9.72' and payload['hierarchical_positions']
+    assert payload['minimum_importer']=='9.9.72' and payload['hierarchical_positions'] is False
     stock=next(row for row in payload['items'] if (row.get('construction') or {}).get('adjusted_panels'))
     width=stock['target']['width']
     c=stock['construction']

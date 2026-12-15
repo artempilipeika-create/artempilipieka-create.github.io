@@ -69,30 +69,41 @@ test('native cabinet shelves and sides receive the compatible physical edge plan
  assert.equal(parts.find(x=>x.role==='front').edge_plan.sides.length,4);
 });
 
-test('the BAZIS numbering pass copies the final position and preserves the positions of existing model objects',()=>{
+test('positions restart per module, keep full drawing marks, and never run the global BAZIS numbering command',()=>{
  const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
- const old={ArtPos:'7.1',Designation:'Контрольный код'},panel={ArtPos:'M2-03',Designation:'M2-03',Butts:{Count:2}};
- const cabinet={Name:'Верхний распашной 1',ArtPos:'M2',Designation:'M2'};
- const props=new WeakMap([[panel,new Map()],[cabinet,new Map()]]);
- const previous=[{obj:old,position:old.ArtPos,designation:old.Designation}];
- const checks=[{obj:cabinet,mark:'M2',block:true},{obj:panel,mark:'M2-03'}],parts=[{panel,mark:'M2-03',edging:edging('economy','pur')}];
- const log=[];
- const context=vm.createContext({model:{},previous,checks,parts,log,
-  Action:{ArrangePositions(mode){
-   assert.equal(mode,1);assert.equal(panel.ArtPos,'');assert.equal(cabinet.ArtPos,'M2');
-   cabinet.ArtPos=''; // The workshop's active BAZIS settings may skip assembly-unit positions.
-   panel.ArtPos='2.3';old.ArtPos='99';old.Designation='99';return true;
-  }},
-  historyOperations:{RegisterObjectChanging(){}},
-  objectData:{GetObjectUserProperties(obj){return props.get(obj);},SetObjectUserProperties(){}}
+ const old={ArtPos:'7.1',Designation:'Контрольный код'};
+ const wood=(Name,turned=false)=>({Name,Thickness:18,panel:true,Butts:{Count:2},ArtPos:'99',Designation:'99',
+  TextureOrientation:0,Build(){this.built=true;},ToGlobal:({x,y,z})=>({x:z,y:turned?x:y,z:turned?-y:x})});
+ const a=wood('Фасад верхний'),b=wood('Фасад нижний'),side=wood('Боковина'),door=wood('Фасад двери'),other=wood('Фасад нижний',true);
+ const first={Name:'Тумба 3',children:[{Name:'Шуфляды',children:[a,b]},side]},second={Name:'Тумба 7',children:[door,other]};
+ const records=[[first,3,3,a,'drawer-0-1-face'],[second,7,2,other,'drawer-0-0-face'],[first,3,1,side,'left'],
+  [first,3,2,b,'drawer-0-0-face'],[second,7,1,door,'door-left']].map(([owner,number,part,obj,key])=>({
+   obj,owners:[owner],item:{assembly_module:{number,part,item:'g:'+key},blank_item_id:'g:'+key,
+    blank:{axis:key==='left'?'side':'front'},edging:edging('economy','pur')}
+  }));
+ const props=new Map(),log=[];
+ const context=vm.createContext({old,records,log,TextureOrientation:{Vertical:2,Horizontal:1},
+  Action:{ArrangePositions(){throw Error('Global numbering must not run');}},
+  historyOperations:{RegisterObjectChanging(obj){assert.notEqual(obj,old);}},
+  objectData:{GetObjectUserProperties(obj){if(!props.has(obj))props.set(obj,new Map());return props.get(obj);},SetObjectUserProperties(){}},
+  asList:obj=>({Count:obj.children?.length??0,Objects:obj.children}),childAt:(list,index)=>list.Objects[index],
+  objectTypeChecker:{ObjectIsPanel:o=>o.panel},isServiceFrame:()=>false,walkPanels:(obj,visit)=>visit(obj)
  });
- vm.runInContext(src.slice(src.indexOf('function useHierarchicalPositions'),src.indexOf('function verifyAssemblyMarks'))+
-  'useHierarchicalPositions(model,{checks,parts},previous,log);markEdging(parts,log);',context);
- assert.deepEqual([panel.ArtPos,panel.Designation,parts[0].mark],['2.3','2.3','2.3']);
- assert.deepEqual([cabinet.ArtPos,cabinet.Designation],['M2','M2']);
+ vm.runInContext(src.slice(src.indexOf('function assemblyPanels'),src.indexOf('const RELEASE_EDGE_SIDES'))+
+  'const marks=prepareAssemblyMarks(records,[],log);markEdging(marks.parts,log);verifyAssemblyMarks(marks.checks);',context);
+ assert.deepEqual([side,b,a,door,other].map(o=>o.ArtPos),['1','2','3','1','2']);
+ assert.deepEqual([side,b,a,door,other].map(o=>o.Designation),['M3-01','M3-02','M3-03','M7-01','M7-02']);
+ assert.deepEqual([first.ArtPos,second.ArtPos],['M3','M7']);
  assert.deepEqual(old,{ArtPos:'7.1',Designation:'Контрольный код'});
- assert.equal(props.get(panel).get('Позиция конструктора'),'M2-03');
- assert.equal(props.get(panel).get('Клей кромки'),'PUR');
+ assert.equal(props.get(a).get('Позиция конструктора'),'M3-03');
+ assert.equal(props.get(a).get('Клей кромки'),'PUR');
+ assert.deepEqual([a,b,other,side,door].map(p=>p.TextureOrientation),[2,2,1,0,0]);
+ assert.ok(a.built&&b.built&&other.built&&!side.built&&!door.built);
+ assert.equal(a.Name,'M3_Фасад верхний');
+ a.TextureOrientation=1;
+ assert.throws(()=>vm.runInContext('verifyAssemblyMarks(marks.checks)',context),/текстура фасада/);
+ a.TextureOrientation=2;b.ArtPos='99';
+ assert.throws(()=>vm.runInContext('verifyAssemblyMarks(marks.checks)',context),/маркировку/);
 });
 
 test('pinned metal drawer helpers stay in the model and only real boards enter the verified BAZIS drilling report',()=>{
@@ -105,42 +116,67 @@ test('pinned metal drawer helpers stay in the model and only real boards enter t
    Contour:{Min:{x:0,y:0},Max:{x:490,y:520}},ToObject:p=>p});
   const lower=[wood('Полик'),wood('Задняя ст.')],upper=[wood('З/С AQ LineBox'),wood('Дно AQ LineBox')];
   const helpers=[wood('Вертикальная1',1),wood('Вертикальная1',1),wood('Наполнение AQ LineBox',.1)];
+  helpers[2].ArtPos='7';helpers[2].Designation='7';
   const separate=wood('Вертикальная1',18);
   const drawer1={Name:'Шуфляда 1',children:[...lower,...helpers.slice(0,2)]},drawer2={Name:'Шуфляда 2',children:[helpers[2],...upper]};
   const cabinet={Name:'Тумба с шуфлядами',children:[drawer1,drawer2,separate]},model={children:[cabinet]};
   const assembly_module={number:2,name:cabinet.Name,width:600};
   const record=(obj,system)=>({obj,owners:[cabinet],item:{name:obj.Name,assembly_module,...(system?
    {metal_drawer_materials:{},source_sha256:metalDrawerSystems[system].sha}:{})}});
-  const records=[record(drawer1,'legrabox-c'),record(drawer2,'aq-171'),record(separate)];
+  const records=[record(drawer1,'legrabox-c'),record(drawer2,'aq-203'),record(separate)];
   if(fail==='missing-board')drawer1.children.splice(1,1);
   const panels=[...lower,...upper,separate],props=new Map(),drilled=[],log=[];
   const walkPanels=(obj,visit)=>{if(obj.panel)visit(obj);else for(const child of obj.children)walkPanels(child,visit);};
-  const context=vm.createContext({model,records,furnitureObjects:[drawer1,drawer2,separate],log,
+  const context=vm.createContext({model,records,furnitureObjects:[drawer1,drawer2,separate],log,fail,panels,
    normalizePanelName:name=>name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(),protectedOpticalKind:()=>null,
    asList:obj=>({Count:obj.children?.length??0,Objects:obj.children}),childAt:(list,index)=>list.Objects[index],isServiceFrame:()=>false,
    objectTypeChecker:{ObjectIsPanel:obj=>!!obj.panel},
    walkPanels,
    historyOperations:{RegisterObjectChanging(){}},
    objectData:{GetObjectUserProperties:obj=>props.get(obj)??new Map(),SetObjectUserProperties:(obj,value)=>props.set(obj,value)},
-   Action:{ArrangePositions(){panels.forEach((panel,index)=>{if(fail!=='no-position'||panel!==lower[0])panel.ArtPos=String(index+1);});return true;}},
+   Action:{ArrangePositions(){throw Error('Global numbering must not run');}},
    fastenerOperations:{NewHoleDrilling:()=>({AddBody:panel=>drilled.push(panel),AddFasteners:obj=>assert.equal(obj,model),DrillHoles(){},
     Bodies:{FindBodyInfo:()=>({Holes:{Count:0}})}})}
   });
   const report=()=>vm.runInContext(functions+`
    const marks=prepareAssemblyMarks(records,furnitureObjects,log);
-   useHierarchicalPositions(model,marks,[],log);
+   if(fail==='no-position')panels[0].ArtPos='';
    verifyAssemblyMarks(marks.checks);
    JSON.stringify(nativeDrilling(model,marks.parts));`,context);
   return {report,drilled,panels,helpers,log};
  }
  const valid=fixture(),report=JSON.parse(valid.report());
  assert.deepEqual(valid.drilled,valid.panels);
- assert.deepEqual(report.panels.map(row=>row.mark),['1','2','3','4','5']);
+ assert.deepEqual(report.panels.map(row=>row.mark),['M2-01','M2-02','M2-03','M2-04','M2-05']);
+ assert.deepEqual(valid.panels.map(p=>p.ArtPos),['1','2','3','4','5']);
  assert.equal(report.panels.at(-1).name,'Вертикальная1'); // A real panel elsewhere with the same name is still numbered.
- assert.ok(valid.helpers.every(panel=>panel.ArtPos===undefined));
+ assert.ok(valid.helpers.every(panel=>!panel.ArtPos&&!panel.Designation));
  assert.equal(valid.log.filter(line=>line.startsWith('МАРКИРОВКА ШУФЛЯДЫ:')).length,2);
  assert.throws(fixture('missing-board').report,/дно и задняя стенка/);
  const invalid=fixture('no-position');
- assert.throws(invalid.report,/нет позиции детали/);
+ assert.throws(invalid.report,/маркировку/);
  assert.equal(invalid.drilled.length,0);
+});
+
+test('a metal kit honours independent drawing positions for rear and bottom even if the donor lists them in reverse',()=>{
+ const script=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const imports=script.slice(script.indexOf('function panelMaterialKind'),script.indexOf('function childAt'))+
+  script.slice(script.indexOf('function assemblyPanels'),script.indexOf('const RELEASE_EDGE_SIDES'));
+ const make=Name=>({Name,Thickness:16,panel:true});
+ const bottom1=make('Дно'),rear1=make('Задняя стенка'),bottom2=make('Дно'),rear2=make('Задняя стенка');
+ const cabinet={Name:'Тест',children:[]};
+ const record=(children,index,part,rear_part)=>{
+  const obj={children};cabinet.children.push(obj);
+  return {obj,owners:[cabinet],item:{metal_drawer_materials:{},blank_item_id:'a:drawer-0-'+index+'-bottom',
+   assembly_module:{number:3,part,rear_part}}};
+ };
+ const records=[record([rear2,bottom2],1,3,1),record([bottom1,rear1],0,2,4)];
+ const ctx=vm.createContext({records,DRAWER_SERVICE_PANELS:new Map(),normalizePanelName:s=>s.toLowerCase(),protectedOpticalKind:()=>null,
+  historyOperations:{RegisterObjectChanging(){}},objectTypeChecker:{ObjectIsPanel:o=>o.panel},isServiceFrame:()=>false,
+  objectData:{GetObjectUserProperties:o=>o.props??=new Map(),SetObjectUserProperties(){}},
+  asList:o=>({Objects:o.children,Count:o.children?.length??0}),childAt:(list,i)=>list.Objects[i],walkPanels:(obj,f)=>obj.children.forEach(f)});
+ const rows=vm.runInContext(imports+'const m=prepareAssemblyMarks(records,[]);verifyAssemblyMarks(m.checks);m.parts;',ctx);
+ assert.deepEqual(Array.from(rows,r=>[r.mark,r.item,r.panel.ArtPos]),[
+  ['M3-01','a:drawer-0-1-rear','1'],['M3-02','a:drawer-0-0-bottom','2'],
+  ['M3-03','a:drawer-0-1-bottom','3'],['M3-04','a:drawer-0-0-rear','4']]);
 });
