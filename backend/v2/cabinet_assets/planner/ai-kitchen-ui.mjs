@@ -689,7 +689,7 @@ export class AIKitchenUI{
       return;
      }
      control(parent,key,'Направляющая · '+label,length??'',
-      [['','Авто'+(allowed.length?' · '+Math.max(...allowed)+' мм':'')],...rows.map(n=>[n,n+' мм'+(allowed.includes(n)?'':' · не подходит')])],
+      [['','Авто'+(!length&&metal?' · '+metal.kit.length+' мм':'')],...rows.map(n=>[n,n+' мм'+(allowed.includes(n)?'':' · не подходит')])],
       v=>change(v?Number(v):null));
      if(length&&metal)parent.append(el('small','Запас за направляющей по монтажной схеме · '+Math.floor(metal.availableDepth-metal.clearDepth)+' мм'));
     };

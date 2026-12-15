@@ -279,7 +279,7 @@ export function kitchenSpec(f){
  // the bottom front. Never move a saved custom seam for a hardware swap.
  let standard=false;
  if(bank?.series&&s.kitchenModel==='base-drawer-unit'&&bank.faces.length===3&&
-    s.front.topProfile&&!bank.layout&&!bank.faces.some(face=>face.manualBox)){
+    s.front?.topProfile&&!bank.layout&&!bank.faces.some(face=>face.manualBox)){
   const split=workshopDrawerHeights(s,{bottomOffset:bank.bottomOffset});
   const matches=heights=>heights.every((h,i)=>h===bank.faces[i].height);
   standard=matches(split);

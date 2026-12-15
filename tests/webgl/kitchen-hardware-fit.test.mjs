@@ -43,6 +43,10 @@ for(const [series,largest,inside] of [['legrabox','legrabox-f','legrabox-inner-m
   assert.equal(pair.faces[0].metal.system,largest);
   assert.ok(pair.faces[1].metal.y+pair.faces[1].metal.kit.height+3<=pair.hidden.y);
   const three={...two,workshop:{...two.workshop,drawers:3}};
+  // With no Gola the cabinet has no front profile object at all.
+  const plain=bank({...three,handle:'none'});
+  assert.equal(plain.faces.length,3);
+  assert.ok(plain.faces.every(f=>f.metal.y+f.metal.kit.height<=f.boxTop));
   const b=bank(three);
   assert.equal(b.faces.length,3);
   assert.ok(b.faces.every(f=>f.metal.y+f.metal.kit.height<=f.boxTop));
