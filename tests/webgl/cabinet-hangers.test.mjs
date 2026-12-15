@@ -70,6 +70,14 @@ test('original hanger meshes, handed drill patterns and HDF windows remain fixed
      const group=factory.build(panel);
      if(panel!==back)assert.ok(group.children.some(m=>m.userData.cabinetHanger===code));
      else if(code!=='84457')assert.equal(group.children[0].geometry.parameters.shapes.holes.length,2);
+     if(code==='84457'&&panel!==back){
+      const mesh=group.children.find(m=>m.userData.cabinetHanger===code);
+      const {shapes}=mesh.geometry.parameters,sign=panel===left?1:-1;
+      assert.equal(shapes.holes.length,5);
+      assert.equal(Math.round(Math.max(...shapes.getPoints().map(p=>p.y))*10000),188);
+      assert.deepEqual(shapes.holes.slice(1).map(h=>[Math.round(h.curves[0].aX*1000),Math.round(h.curves[0].aY*10000)]),
+       [[9*sign,-82],[9*sign,-282],[9*sign,-482],[29*sign,-82]]);
+     }
      factory.release(group);
     }
     factory.dispose();

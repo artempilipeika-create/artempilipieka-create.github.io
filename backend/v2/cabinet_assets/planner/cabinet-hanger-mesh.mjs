@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import profiles from './cabinet-hanger-geometry.json' with {type:'json'};
-import {hangerPlan} from './cabinet-hangers.mjs';
+import {hangerPlan,hangerProduct} from './cabinet-hangers.mjs';
 
 // Left FR3D meshes, quantised to 0.02 mm. Both sides use a rigid transform
 // around their own side panel. Colour variants share a single source mesh.
@@ -20,11 +20,25 @@ function nativeShape([coordinates,indices],mirror){
  geometry.setIndex(new THREE.BufferAttribute(index,1));geometry.computeVertexNormals();
  return geometry;
 }
+// PKM-01 (84457): profile and slot from the supplied FR3D, relative
+// to the top outside corner. The hanger eye projects above the roof.
 function ear(right){
- const pts=[[0,0],[36,0],[36,16],[18,30],[18,52],[14,52],[14,75],[4,75],[4,52],[0,52]];
- const shape=new THREE.Shape(pts.map(([x,y])=>new THREE.Vector2((right?-x:x)*.001,(y-56)*.001)));
- for(const [x,y,r] of [[9,8,2],[9,28,2],[9,48,2],[29,8,2],[9,65,4]]){
-  const hole=new THREE.Path();hole.absarc((right?-x:x)*.001,-y*.001,r*.001,0,Math.PI*2);shape.holes.push(hole);
+ const shape=new THREE.Shape(),slot=new THREE.Path(),sx=right?-.001:.001;
+ const arc=(path,x,y,r,a,b)=>path.absarc(x*sx,y*.001,r*.001,
+  right?Math.PI-a:a,right?Math.PI-b:b,right?b>a:b<a);
+ const slope=Math.atan2(19.26,18.34)-Math.PI/2;
+ arc(shape,13,-53.2,3,-Math.PI/2,0);
+ arc(shape,19,-31.4,3,Math.PI,Math.PI+slope);
+ arc(shape,33,-8,3,slope,0);
+ arc(shape,33,15.8,3,0,Math.PI/2);
+ arc(shape,3,15.8,3,Math.PI/2,Math.PI);
+ arc(shape,3,-53.2,3,Math.PI,Math.PI*1.5);shape.closePath();
+ arc(slot,30,.8,1,-Math.PI/2,0);
+ arc(slot,30,11.8,1,0,Math.PI/2);
+ arc(slot,8,11.8,1,Math.PI/2,Math.PI);
+ arc(slot,8,.8,1,Math.PI,Math.PI*1.5);slot.closePath();shape.holes.push(slot);
+ for(const [down,x] of hangerProduct('84457').drills){
+  const hole=new THREE.Path();hole.absarc(sx*x,-down*.001,.002,0,Math.PI*2);shape.holes.push(hole);
  }
  return new THREE.ExtrudeGeometry(shape,{depth:.001,bevelEnabled:false}).translate(0,0,-.001);
 }

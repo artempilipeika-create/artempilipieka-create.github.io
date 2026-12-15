@@ -24,6 +24,7 @@ export function hangerPicker(parent,f,onChoose){
     rail?'Комплект '+amount(p.price)+' + две шины 123728 по '+amount(hangerProduct('123728').price):p.mount==='included'?'Планки входят в комплект':'Две штуки',
     sku==='63467'?'Боковины под евровинты, два окна 16 × 40 мм в ХДФ. Начало паза от 18 мм.':
     sku==='66754'?'Скрытый монтаж. ХДФ в пазу с отступом от 16 мм. Сверьте исполнение по схеме AKS.':
+    sku==='84457'?'Только с накладной ХДФ. Подвес выступает над крышкой на 18,8 мм. Проверьте зазор сверху.':
     wall?'Выборка под корпус навеса. Проверьте ход верхней шуфляды.':''
    ].filter(Boolean).join(' · ');
   if(p.scheme){const a=node('a',' Схема AKS');a.href=p.scheme;a.target='_blank';a.rel='noopener noreferrer';price.append(a);}
