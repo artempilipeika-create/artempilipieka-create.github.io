@@ -345,11 +345,14 @@ def hardware_for(it, *, extra_plinth_foot=False):
         if not kit:
             return rows,'Для этой шуфляды нет подходящего монтажного комплекта.'
         for r in kit['hardware']:
-            name = r['name']
+            row = _row(r['name'],r['quantity'],r['unit'],r['article'] or '')
             if 'cutDeduction' in r:
                 span = it['width'] + kit['boards']['bottom']['deduction']
-                name += f" · в размер {span - r['cutDeduction']:g} мм"
-            rows.append(_row(name,r['quantity'],r['unit'],r['article'] or ''))
+                cut = span - r['cutDeduction']
+                row['name'] += f" · в размер {cut:g} мм"
+                if install['system'].startswith('legrabox-'):
+                    row['cut_mm'] = cut
+            rows.append(row)
         return rows,''
     part=re.fullmatch(r'drawer-(\d+)-(\d+)-(bottom|rear|side-left|side-right)',key)
     if part:

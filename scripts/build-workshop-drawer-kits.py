@@ -78,10 +78,15 @@ def legrabox_parts(tree, width):
             name, article = row['Mat'].split('\r')
             parts.append(dict(name=name, article=article, quantity=1, unit='pcs',
                               cutDeduction=round(width - row['Thickness'], 3)))
-    parts.extend(it for it in hardware(tree) if (it['article'] or '').startswith('ZF7C70E2'))
-    parts.sort(key=lambda it: not it['article'].startswith('750.5501S'))
-    if not parts or not parts[0]['article'].startswith('750.5501S'):
-        raise ValueError('Missing LEGRABOX C 550 runner pair')
+    # Industrial 500 mm packs use handed components instead of a paired
+    # parent. Keep their two covers per side and the actual EXPANDO fittings.
+    parts.extend(dict(it, unit='pcs') for it in hardware(tree)
+                 if it['article'] and it['article'] != '-Отв.')
+    parts.sort(key=lambda it: not it['article'].startswith(('750.', '753.')))
+    for prefix in (('750.', '753.'), ('770',), ('ZB7',)):
+        selected = [it for it in parts if it['article'].startswith(prefix)]
+        if sum(it['quantity'] * (2 if it['unit']=='set' else 1) for it in selected) != 2:
+            raise ValueError(f'Incomplete LEGRABOX pair {prefix}')
     return parts
 
 
@@ -233,8 +238,9 @@ def lengths(model, directory=None):
             raise ValueError(f'Incomplete furniture boards in {name}')
         hardware = [dict(p, unit=p.get('unit', 'set' if p['name'].startswith(('Система ящиков','Внутренний ящик')) else 'pcs'))
                     for p in raw['hardware'] if p['article'] and p['article']!='-Отв.']
-        if name.startswith('LEGRABOX_pure_') and 'внутр.' in name and not raw.get('missing_cache'):
-            hardware = inner_parts(cached(entry), width)
+        if name.startswith('LEGRABOX_pure_') and not raw.get('missing_cache'):
+            parse = inner_parts if 'внутр.' in name else legrabox_parts
+            hardware = parse(cached(entry), width)
         if 'AQ LineBox' in name and '\r' in name:
             title, sku = name.rsplit('\r', 1)
             hardware.insert(0,{'name':title,'article':sku,'quantity':1,'unit':'set'})

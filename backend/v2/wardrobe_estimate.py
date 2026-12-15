@@ -405,6 +405,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
     items = scene.get('items') or []
     kits = project_lighting_kits(items)
     cuts = defaultdict(list)
+    drawer_profiles = set()
     operations = book['operations']
     for item in with_installed_drawer_depths(items):
         lines.owner(item)
@@ -455,6 +456,22 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.breakdown.current=(owner[0],drawer if drawer is not None else owner[1])
             article, name, qty, unit = row.get('article') or '', row['name'], row['qty'], row['unit']
             article = str(article).replace('\xa0',' ').strip()
+            legrabox = ((item.get('drawer_kit') or {}).get('system','').startswith('legrabox-')
+                        and article.startswith(('750.', '753.', '770', 'ZB7', 'ZF7', 'ZA7', 'ZI7', 'ZV7', 'ZR7')))
+            if legrabox:
+                # Full vendor codes distinguish a pair from a left or right part.
+                # These are purchases from the fitted kit, not individual drill patterns.
+                article = ' '.join(article.split())
+                product = prices.get(article,{})
+                if 'cut_mm' in row and qty == 1 and product.get('stockMm'):
+                    cuts[article].append((row['cut_mm'],item['item_id']))
+                    drawer_profiles.add(article)
+                    continue
+                rate = decimal(product['price'])/decimal(product['pack']) if product and 'cut_mm' not in row else None
+                lines.add('hardware',article+':'+unit,name,qty,UNITS.get(unit,unit),rate,record=product,
+                          article=article,photo=product.get('photo'),
+                          reason=None if rate is not None else 'Уточните цену и единицу поставки Blum · '+article)
+                continue
             if kitchen.is_kitchen(item) and re.search(r'blum|бл[юу]м|legrabox|леграбокс|tandembox|тандембокс|movento', name, re.I):
                 lines.add('hardware','blum:'+str(article or name),name,qty,UNITS.get(unit,unit),reason='BLUM пока не оценивается',article=article)
                 continue
@@ -526,6 +543,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
         lines.add('hardware',article+':stock',product.get('name') or 'Профиль · '+article,qty,'хлыст',
                   product.get('price'),record=product,article=article,photo=product.get('photo'),
                   reason=None if ok else 'Уточнить длину хлыста')
+        if lines.breakdown and article in drawer_profiles:
+            lines.breakdown.share_profile(article+':stock',pieces)
 
 
 def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdown=False, market=None):

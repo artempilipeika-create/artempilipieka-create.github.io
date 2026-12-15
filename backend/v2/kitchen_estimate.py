@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from threading import BoundedSemaphore
 
+from .assistant_model import metal_drawer_kit
 from .three_d_document import AKS_GUIDES
 from .three_d_drawers import drawer_variant, drawer_configuration
 from .three_d_cargo import cargo_variant
@@ -105,6 +106,20 @@ class Breakdown:
                 self.child_names[key]={1:'Нижняя шуфляда',2:'Выдвижная сушка'}
             meta = item.get('assistant_carcass') or {}
             dims = meta.get('spec') or item
+            install = item.get('drawer_kit') or {}
+            if isinstance(drawer, tuple) and install.get('system','').startswith('legrabox-'):
+                kit = metal_drawer_kit(install['system'],install['depth'],install['height'])
+                if kit:
+                    bank, number = drawer
+                    banks = dims.get('drawerBanks') or []
+                    hidden = banks[bank].get('hidden') if bank < len(banks) else None
+                    label = f'Шуфляда {number+1}'
+                    if hidden and number == len(banks[bank]['faces']):
+                        label = 'Скрытая за ' + ('верхним' if hidden['behind'] else 'нижним') + ' фасадом'
+                    elif install['system'].startswith('legrabox-inner-'):
+                        label = f'Внутренняя шуфляда {number+1}'
+                    self.child_names.setdefault(key,{})[drawer] = (
+                        f"{label} · LEGRABOX {install['system'][-1].upper()} {kit['length']} мм")
             self.owners.setdefault(key,dict(id=key[1],name=meta.get('name') or item['name'],
                                             width=dims.get('width'),height=dims.get('height'),depth=dims.get('depth')))
 
@@ -114,6 +129,14 @@ class Breakdown:
             amounts[self.current] = None
         else:
             amounts[self.current] = amounts.get(self.current,0) + Decimal(str(qty))
+
+    def share_profile(self, key, pieces):
+        # Price whole bars once. Use each drawer's cut length as its share of
+        # the rounded line, including when several cabinets share one bar.
+        weights = defaultdict(Decimal)
+        for length, item_id in pieces:
+            weights[self.by_item[item_id]] += Decimal(str(length))
+        self.quantities['hardware',key] = weights
 
     def finish(self, result):
         def entry():

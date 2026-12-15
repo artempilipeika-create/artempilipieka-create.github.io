@@ -64,6 +64,15 @@ def module_hardware(item):
 AQ_COMPONENTS = ('AQ LineBox Направляющая,', 'AQ LineBox Крепление задней стенки',
                  'AQ LineBox Царга', 'Заглушка AQ', 'Ограничитель высоты ящика AQ')
 
+# The source uses a boxed pair for F 500. Antarion sells this finish as
+# individual sides, without the two inner and two outer cover caps.
+LEGRABOX_F500_PARTS = (
+    ('770F5002S Z LI OG', 'LEGRABOX pure F 500 · левая царга · Серый Орион', 1),
+    ('770F5002S Z RE OG', 'LEGRABOX pure F 500 · правая царга · Серый Орион', 1),
+    ('ZA7.5700.BTABD V1000OG-M', 'LEGRABOX · внутренняя заглушка · Серый Орион', 2),
+    ('ZA7.0700.BLABD V1000OG-M', 'LEGRABOX · внешняя заглушка Blum · Серый Орион', 2),
+)
+
 
 def purchasing_rows(item, rows):
     """Project BOM stays intact; the sales ledger buys each drawer only once."""
@@ -71,6 +80,13 @@ def purchasing_rows(item, rows):
     notes = []
     item = refresh_dryer_source(item)
     variant = drawer_variant(item)
+    if (item.get('drawer_kit') or {}).get('system') == 'legrabox-f':
+        for i, row in enumerate(rows):
+            if row['unit']=='set' and ' '.join((row['article'] or '').split())=='770F5002S Z R+L V1 OG-M':
+                rows[i:i+1] = [dict(article=sku, name=name, unit='pcs',
+                                    qty=None if row['qty'] is None else n * row['qty'])
+                               for sku, name, n in LEGRABOX_F500_PARTS]
+                break
     if variant and variant.get('system') == 'aq':
         drawers, error = drawer_configuration(item, variant)
         if error:
