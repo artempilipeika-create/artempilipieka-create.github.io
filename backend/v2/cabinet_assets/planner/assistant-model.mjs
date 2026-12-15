@@ -18,6 +18,7 @@ export {kitchenPlacementItems,kitchenWallOffset};
 import {resolveBlankBindings,worldPoint} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {blankEdgeCode,withDefaultWorktop,withWorktopThickness} from './furniture-core.mjs';
+import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20261211-corner-plinth';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
@@ -284,8 +285,12 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   else if((generated.item_id.endsWith(':back')||generated.item_id.endsWith(':mezz-back')&&spec.back)){if(!spec.edging)item.blank_edge_code='0000';if(backMaterialId!==undefined)item.body_variant_id=backMaterialId;}
   else if(generated.blank_shelf&&!generated.blank_shelf.startsWith('board/'))item.body_variant_id=null;
   else if(drawerBottom(item.item_id)&&generated.blank_thickness_mm===3)item.body_variant_id=CARCASS_BACK_MATERIAL_ID;
-  else if(generated.blank_thickness_mm===16&&drawerMember(item.item_id,'\\d+-(bottom|rear)')){if(metalMaterialId!=null)item.body_variant_id=metalMaterialId;
-   else if(spec.kitchenModel&&generated.body_variant_id)item.body_variant_id=generated.body_variant_id;}
+  else if(generated.blank_thickness_mm===16&&drawerMember(item.item_id,'\\d+-(bottom|rear)')){
+   const previousKit=current?.items.find(i=>i.item_id===previousId?.replace(/-rear$/,'-bottom'))?.drawer_kit;
+   const automatic=previousKit&&old?.body_variant_id===defaultDrawerBoard(previousKit.system);
+   if(metalMaterialId!=null)item.body_variant_id=metalMaterialId;
+   else if((spec.kitchenModel||automatic)&&generated.body_variant_id)item.body_variant_id=generated.body_variant_id;
+  }
   else if(drawerMember(item.item_id,'.+')){if(drawerMaterialId!==undefined)item.body_variant_id=drawerMaterialId;else if(spec.thickness===18&&bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
   else if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;
   if(item.item_id===prefix+':rear-brace'){if(!spec.edging)item.blank_edge_code='1100';item.blank_edge_thickness_mm=1;}

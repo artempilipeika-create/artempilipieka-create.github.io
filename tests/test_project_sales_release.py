@@ -35,6 +35,31 @@ def test_continuous_marks_and_native_drawer_slots_match_in_custom_module_order()
     assert (meta['number'], meta['part'], meta['rear_part']) == (10,2,1)
 
 
+def test_shared_run_ids_and_continuous_positions_survive_production_release():
+    from backend.v2.assembly_documents import build_modules
+    from backend.v2.constructor_cutlist import part_identity
+
+    ids = ['plinth:'+str(uuid4()), 'kitchen:'+':'.join(str(uuid4()) for _ in range(4))+':counter:0']
+    marks = ['Ц1','СТ1']
+    geometry = {'moduleLayout':[], 'extraPanels':[dict(display_mark=mark,id=key) for mark,key in zip(marks,ids)]}
+    modules, missing = build_modules({'items':[]},geometry)
+    assert not missing
+    rows = [dict(module=m['mark'], module_id=None, position=p['mark'], part_id=part_identity(p))
+            for m in modules for p in m['parts']]
+    assert [r['position'] for r in rows] == ['Ц1-01','СТ1-02']
+    assert rows[-1]['part_id'] != ids[-1]
+    native = {'items':[
+        dict(name='Цоколь',construction={'key':'row.plinth','parts':[{'part_id':ids[0]}]},
+             assembly_module={'number':1,'display_mark':'Ц1'}),
+        dict(name='Столешница',construction={'key':'countertop','countertop':{'parts':[ids[1]]}},
+             assembly_module={'number':2,'display_mark':'СТ1'})]}
+    export = json.loads(release.align_native(native,rows,{}, {'number':1,'snapshot':{'project_version':1}}))
+    for item,row in zip(export['items'],rows):
+        meta = item['assembly_module']
+        assert meta['item'] == row['part_id']
+        assert meta['display_mark'] == row['module']
+
+
 def test_readiness_only_allows_a_confirmation_for_this_quotation():
     project = {'version':12}
     quote = {'quote_id':uuid4(),'number':4,'variant':'B','accepted_at':True,'is_final':True,

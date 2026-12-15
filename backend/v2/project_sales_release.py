@@ -287,12 +287,11 @@ def align_native(native, rows, scene, quote):
         construction = item.get('construction') or {}
         labels = [p.get('part_id') for p in construction.get('parts') or () if p.get('part_id')]
         part = by_id.get(item.get('blank_item_id'))
-        if part is None and len(labels)==1:
-            part = by_id.get(labels[0])
-        if part is None and construction.get('key')=='countertop':
-            ids = (construction.get('countertop') or {}).get('parts') or []
-            if len(ids) == 1:
-                part = by_id.get(ids[0])
+        if construction.get('key')=='countertop':
+            labels = (construction.get('countertop') or {}).get('parts') or []
+        if part is None and len(labels)==1 and labels[0]:
+            # Long run IDs are represented by a stable UUID in the released cut list.
+            part = by_id.get(constructor_cutlist.part_identity({'id':labels[0]}))
         if part is None and construction.get('key')=='countertop' and not (meta or {}).get('display_mark'):
             target = item['target']
             candidates = [row for row in rows if row['module_id'] is None and

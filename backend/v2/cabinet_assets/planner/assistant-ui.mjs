@@ -1,4 +1,4 @@
-import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
+import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {hingeCatalogue as wardrobeHinges} from './wardrobe-hinge-layout.mjs';
 import {lightKitControls,updateLightQuote} from './wardrobe-light-kit-ui.mjs';
 import {lightControls,pickLightPart} from './wardrobe-lighting-ui.mjs';
@@ -219,8 +219,16 @@ export class AssistantUI{
   const savedTop=this.isDesk&&c?.items.find(i=>i.item_id===c.metadata.group_id+':top')?.body_variant_id;
   if(!this.materials.front)this.loadMaterial('front',savedFront?.body_variant_id||savedTop||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.front_variant_id);
   if(!this.materials.drawer)this.loadMaterial('drawer',c?.items.find(i=>/:drawer-\d+-\d+-side-left$/.test(i.item_id))?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
-  // Existing panel assignments remain on the panels, not as one override for all kits.
-  if(!this.materials.metal&&c?.items.some(i=>i.drawer_kit))fetchDrawerBoardDefaults(this.app.bridge).then(()=>{if(!this.disposed&&this.dialog.open&&this.step===4)this.render();}).catch(()=>{});
+  const kits=c?.items.filter(i=>i.drawer_kit)||[];
+  if(!this.materials.metal&&kits.length){
+   // A saved uniform manual board also applies to a newly added pedestal.
+   // Preserve separate assignments when different kits use different boards.
+   const saved=kits[0].body_variant_id;
+   const sheets=c.items.filter(i=>i.blank_thickness_mm===16&&/:drawer-\d+-\d+-(bottom|rear)$/.test(i.item_id));
+   if(saved&&sheets.length&&sheets.every(i=>i.body_variant_id===saved)&&
+      kits.some(i=>defaultDrawerBoard(i.drawer_kit.system)!==saved))this.loadMaterial('metal',saved);
+   else fetchDrawerBoardDefaults(this.app.bridge).then(()=>{if(!this.disposed&&this.dialog.open&&this.step===4)this.render();}).catch(()=>{});
+  }
   if(!this.materials.back)this.loadMaterial('back',c?.items.find(i=>i.item_id.endsWith(':back'))?.body_variant_id||(s?.backThickness||photo?.fields?.backThickness?null:CARCASS_BACK_MATERIAL_ID));
  }
  async loadMaterial(role,id){
