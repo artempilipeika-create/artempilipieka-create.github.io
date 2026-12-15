@@ -108,6 +108,29 @@ test('positions continue across modules, keep full drawing marks, and never run 
  assert.throws(()=>vm.runInContext('verifyAssemblyMarks(marks.checks)',context),/маркировку/);
 });
 
+test('one continuous sequence counts identical panels, not blocks, in M1, M2, M10 order',()=>{
+ const script=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const imports=script.slice(script.indexOf('function assemblyPanels'),script.indexOf('const RELEASE_EDGE_SIDES'));
+ const run=release=>{
+  const records=[[10,1],[2,5],[1,10]].map(([number,count])=>{
+   const children=Array.from({length:count},()=>({Name:'Полка',Thickness:18,panel:true}));
+   return {obj:{Name:'Шкаф',children},owners:[],item:{assembly_module:{number}}};
+  });
+  const ctx={records,release,normalizePanelName:s=>s.toLowerCase(),historyOperations:{RegisterObjectChanging(){}},objectTypeChecker:{ObjectIsPanel:o=>o.panel},
+   isServiceFrame:()=>false,objectData:{GetObjectUserProperties:o=>o.props??=new Map(),SetObjectUserProperties(){}},
+   asList:o=>({Objects:o.children,Count:o.children?.length??0}),childAt:(list,i)=>list.Objects[i],walkPanels:(obj,f)=>obj.children.forEach(f)};
+  return vm.runInNewContext(imports+'const m=prepareAssemblyMarks(records,records.map(r=>r.obj),[],release);verifyAssemblyMarks(m.checks);m.parts;',ctx);
+ };
+ const rows=run();
+ assert.deepEqual(Array.from(rows,r=>r.panel.ArtPos),Array.from({length:16},(_,i)=>String(i+1)));
+ assert.deepEqual(Array.from(rows.slice(9),r=>r.mark),['M1-10','M2-11','M2-12','M2-13','M2-14','M2-15','M10-16']);
+ const parts=Array.from(rows,r=>({module:r.module,position:r.mark}));
+ assert.deepEqual(Array.from(run({parts}),r=>r.mark),parts.map(p=>p.position));
+ // An already issued drawing still needs its original lookup code for edge operations.
+ const old=run({parts:parts.map((p,i)=>({...p,position:p.module+'-'+String(i-(i<10?0:i<15?10:15)+1).padStart(2,'0')}))});
+ assert.deepEqual([old[10].mark,old[10].panel.ArtPos],['M2-01','11']);
+});
+
 test('pinned metal drawer helpers stay in the model and only real boards enter the verified BAZIS drilling report',()=>{
  const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
  const functions=src.slice(src.indexOf('function panelMaterialKind'),src.indexOf('function childAt'))+

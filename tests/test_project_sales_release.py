@@ -15,6 +15,26 @@ from tests.stage03.test_api import admin_user, api, login, post, publish, settin
 from tests.test_wardrobe_estimate import panel
 
 
+def test_continuous_marks_and_native_drawer_slots_match_in_custom_module_order():
+    from backend.v2.assembly_documents import build_modules
+
+    items = [dict(panel(), item_id=key, x=0, z=0, assistant_carcass={'group_id':group})
+             for key, group in [('d-rear', 'drawers'), ('base', 'body'), ('d-bottom', 'drawers')]]
+    scene = {'items':items}
+    geometry = {'moduleLayout':[{'id':k,'tier':'lower'} for k in ('drawers','body')]}
+    modules, missing = build_modules(scene, geometry, module_numbers={'drawers':10,'body':2})
+    assert not missing
+    rows = [dict(module=m['mark'], module_id=m['items'][0]['assistant_carcass']['group_id'],
+                 position=p['mark'], part_id=p['id']) for m in modules for p in m['parts']]
+    assert [r['position'] for r in rows] == ['M10-02','M10-03','M2-01']
+    native = {'items':[{'name':'Шуфляда','blank_item_id':'d-bottom','metal_drawer_materials':{'rear':'A'}}]}
+    quote = {'number':1, 'snapshot':{'project_version':1}}
+    export = json.loads(release.align_native(native, rows, scene, quote))
+    assert export['production_release']['parts'] == rows
+    meta = export['items'][0]['assembly_module']
+    assert (meta['number'], meta['part'], meta['rear_part']) == (10,2,1)
+
+
 def test_readiness_only_allows_a_confirmation_for_this_quotation():
     project = {'version':12}
     quote = {'quote_id':uuid4(),'number':4,'variant':'B','accepted_at':True,'is_final':True,

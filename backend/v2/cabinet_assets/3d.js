@@ -1864,8 +1864,9 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     const c=row.construction;
     const ids=c?.key==='countertop'?c.countertop.parts:c?.parts?.map(p=>p.part_id);
     const count=c?.countertop?.native_segments?1:ids?.length||1;
+    const id=row.blank_item_id||(ids?.length===1?ids[0]:null);
     row.assembly_module={number:modules.size+1,name:'Столешницы и дополнительные детали',
-      part:sharedSlot,item:row.blank_item_id||(ids?.length===1?ids[0]:null)};
+      part:sharedSlot,item:id?.length<=250?id:null};
     sharedSlot+=count;
   }
   // Prevent an ERP pass from merging or renumbering equal parts.
