@@ -111,6 +111,12 @@ export class KitchenFillingUI{
    if(family!=='cargo')option('system',systems,'Направляющие');
    if(family==='drawers'){
     option('opening',{soft:'С доводчиком',push:'Push to open'},'Открывание');
+    if(v.layout==='two'||globalThis.MF_DRAWERS.familyInfo(this.original)?.drawer_count===2)
+     grid.append(button('Добавить скрытую шуфляду',()=>{
+      this.dialog.close();this.kitchen.open(null,'inside',false,'base-drawer-unit',structuredClone(this.original));
+      const control=this.kitchen.form.elements.namedItem('hiddenDrawer');
+      if(control){control.value='1';control.dispatchEvent(new Event('change'));}
+     }));
     grid.append(button('Настроить Blum LEGRABOX',()=>{
      this.dialog.close();this.kitchen.open(null,'inside',false,'base-drawer-unit',structuredClone(this.original));
     }));

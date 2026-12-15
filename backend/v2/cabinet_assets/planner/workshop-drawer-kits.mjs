@@ -12,7 +12,7 @@ export function drawerKit(system,depth,height){
 export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside}){
  const {product,size,kit}=drawerKit(system,clearDepth,facadeHeight);
  if(!product||product.inside!==inside)throw Error('Выберите '+(inside?'внутреннюю':'наружную')+' систему для этой шуфляды.');
- if(!kit&&system.startsWith('legrabox')&&size&&Number.isFinite(clearDepth)){
+ if(!kit&&(system.startsWith('legrabox')||product.hiddenOnly)&&size&&Number.isFinite(clearDepth)){
   const minimum=Math.min(...size.kits.map(row=>row.range[0]))+1;
   if(clearDepth<minimum)throw Error(product.name+' · для самой короткой направляющей нужна полезная глубина от '+minimum+
     ' мм. Не хватает '+Math.ceil(minimum-clearDepth)+' мм. Увеличьте глубину корпуса или уменьшите отступ задней стенки.');
@@ -34,9 +34,9 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
 // A full-length guide never follows the overall depth of the cabinet.
 export function drawerLengthLabel(fit){
  const {kit,system,clearDepth,size}=fit;
- const article=kit.hardware.find(row=>row.unit==='set')?.article?.split(/\s/)[0];
+ const article=(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
  const label=kit.length+' мм'+(article?' · арт. '+article:'');
- if(system!=='legrabox-c'&&system!=='legrabox-inner-c')return label;
+ if(system!=='legrabox-c'&&system!=='legrabox-inner-c'&&system!=='legrabox-inner-m'&&!system.startsWith('aq-inner-'))return label;
  const next=size.kits.find(k=>k.length===550);
  const missing=next.range[0]+1-clearDepth;
  return label+' · полезная глубина '+Number(clearDepth.toFixed(1))+' мм'+
@@ -62,6 +62,7 @@ export function nativeMetalDrawers(items,resolveMaterial){
   // extend in negative Z. The other frames end at the front instead.
   const centre={x:p.x-bone.x,z:p.z-bone.z-bone.d/2+depth/2-(source.frontZ??depth)};
   rows.push({
+   ...(product.hiddenOnly||bottom.assistant_carcass?.spec?.drawerBanks?.[0]?.hidden&&bottom.item_id.endsWith(':drawer-0-2-bottom')?{hidden_drawer:true}:{}),
    name:product.name+' · '+kit.length+' мм · '+bottom.name,blank_item_id:bottom.item_id,
    source_file:source.source,source_sha256:source.sha,source_default:{width:source.frame[0],height:source.frame[1],depth:source.frame[2]},
    target:{width:bottom.width+bone.deduction,height:kit.fragment?source.frame[1]:size.nativeHeight,depth},

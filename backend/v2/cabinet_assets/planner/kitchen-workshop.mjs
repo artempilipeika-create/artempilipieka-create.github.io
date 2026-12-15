@@ -1,3 +1,4 @@
+import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
 import {cargoLayout} from './tall-cargo.mjs';
@@ -8,7 +9,7 @@ export const workshopModels = [
  ['wall-corner','Верхний угловой','ВМУД1 L / P · передняя планка по соседнему фасаду','wall-single',750,317,720,1],
  ['base-oven','Тумба под духовку','Ниша 595 мм, нижняя шуфляда по высоте корпуса','base-oven',600,550,720,0],
  ['base-dishwasher','Встроенная посудомойка','Фасад, откидная дверца и две корзины','dishwasher',600,550,720,0],
- ['base-drawer-unit','Тумба с шуфлядами','2 или 3 шуфляды · сушки NORWIG и FLAT LINE для двух','base-drawers',600,510,720,0],
+ ['base-drawer-unit','Тумба с шуфлядами','2 или 3 шуфляды · скрытая шуфляда · сушки NORWIG и FLAT LINE','base-drawers',600,510,720,0],
  ['tall-appliance','Пенал под технику','Духовка, СВЧ, дверца или шуфляды снизу','tall-appliance',600,550,2000,0],
  ['tall-storage','Пенал с полками','Закрытые секции для хранения','tall-storage',600,510,2000,3],
  ['tall-cargo','Пенал с выдвижной колонной','FOCUS или ICON · ширина 300 / 400 мм','tall-storage',300,550,2000,0],
@@ -185,11 +186,39 @@ export function workshopProfiles(s){
  for(const h of heights.slice(0,-1)){seam+=h+15;runs.push({kind:'S',article:'118129',left:0,right:width,top:seam+36.5,cutTop:seam+37,cutBottom:seam-37,sideCutHeight:73});seam+=15;}
  return runs;
 }
+// The hidden box travels on its own guides. Never insert a third facade into
+// bank.faces: the exterior seam, edge pulls, Gola runs and dryer indexes stay put.
+function fitHiddenDrawer(s,bank,face,ceiling,hidden){
+ const {behind,system}=hidden;
+ const aq=system.startsWith('aq-inner-');
+ if(!aq&&!['legrabox-inner-m','legrabox-inner-c'].includes(system))
+  throw Error('Выберите внутреннюю шуфляду LEGRABOX или AQ LineBox.');
+ // The AQ frame already includes its recessed front (NL + 23).
+ const setback=aq?0:3,depth=s.depth-rearClearance(s)-setback;
+ const metal=fitMetalDrawer(system,{clearDepth:depth,mountWidth:bank.mountWidth,facadeHeight:300,inside:true});
+ const kit=metal.kit;
+ // Leave room to grip the internal front. AQ's own frame already includes this space.
+ const span=aq?kit.height:Math.max(kit.height,(system==='legrabox-inner-m'?103:190)+30);
+ const top=Math.floor(Math.min(ceiling,face.y+face.height-drawerClearance));
+ const y=top-span;
+ const needed=face.metal?face.metal.y+face.metal.kit.height:
+  Math.max(face.boxY+(bank.rail.family==='concealed'?70:63),face.railY+bank.railRadius);
+ const shortage=Math.ceil(needed+drawerClearance-y);
+ if(shortage>0)throw Error('Скрытая шуфляда за '+(behind?'верхним':'нижним')+' фасадом · по высоте не хватает '+shortage+
+   ' мм. Выберите более низкий короб, другой фасад или увеличьте высоту тумбы.');
+ face.boxTop=Math.min(face.boxTop,y-drawerClearance);
+ bank.hidden={behind,y,height:span,boxTop:top,metal:{...metal,y,z:s.depth/2-setback,facadeHeight:span}};
+}
+
 // Fit the moving assembly between the actual profiles. Keep every facade on its original datum.
 export function fitWorkshopDrawerBoxes(s,banks,runs){
  if(!(s.kitchenStandard>=3&&hasWorkshopDrawers(s.kitchenModel)))return;
  for(const bank of banks){
   if(!bank)continue;
+  const hidden=s.drawerBanks[bank.slot].hidden;
+  if(hidden&&(s.kitchenModel!=='base-drawer-unit'||bank.slot!==0||bank.faces.length!==2||
+   bank.internal||![0,1].includes(hidden.behind)||bank.faces[hidden.behind].dryer))
+   throw Error('Скрытая шуфляда ставится над обычным коробом тумбы с двумя фасадами.');
   const profiles=runs.filter(r=>r.left<bank.right+s.width/2&&r.right>bank.left+s.width/2);
   for(const [index,face] of bank.faces.entries()){
    const openingTop=s.kitchenModel==='base-drawer-unit'?s.height:ovenLevel(s);
@@ -212,6 +241,7 @@ export function fitWorkshopDrawerBoxes(s,banks,runs){
     face.boxTop=ceiling;
     if(kit.boards.rear.y+kit.boards.rear.h-kit.boards.bottom.y>maxBoxHeight+.01)
      throw Error('Для кухонной шуфляды выберите комплект с коробом до 200 мм.');
+    if(hidden?.behind===index)fitHiddenDrawer(s,bank,face,ceiling,hidden);
     continue;
    }
    const lift=Math.max(0,Math.ceil(floor-face.hardwareBottom));
@@ -222,6 +252,7 @@ export function fitWorkshopDrawerBoxes(s,banks,runs){
    // The applied HDF bottom projects 3 mm below the sides on ball-bearing slides.
    const ball=bank.rail.family!=='concealed',appliedBottom=ball?3:0;
    face.boxTop=Math.min(face.boxTop??Infinity,ceiling,face.boxY+(ball?ballBoxHeight:maxBoxHeight)-appliedBottom);
+   if(hidden?.behind===index)fitHiddenDrawer(s,bank,face,ceiling,hidden);
   }
  }
 }

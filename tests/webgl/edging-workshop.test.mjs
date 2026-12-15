@@ -98,6 +98,7 @@ test('the BAZIS numbering pass copies the final position and preserves the posit
 test('pinned metal drawer helpers stay in the model and only real boards enter the verified BAZIS drilling report',()=>{
  const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
  const functions=src.slice(src.indexOf('function panelMaterialKind'),src.indexOf('function childAt'))+
+  src.slice(src.indexOf('const DIRECT_RUNNERS='),src.indexOf('function fitOpening('))+
   src.slice(src.indexOf('const DRAWER_SERVICE_PANELS'),src.indexOf('function importProject'));
  function fixture(fail=null){
   const wood=(Name,Thickness=16)=>({panel:true,Name,Thickness,MaterialName:'ЛДСП',GMin:{z:0},

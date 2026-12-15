@@ -98,6 +98,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
     dryerSide:s?.kitchenDryer?.side??'right',dryerFull:s?.kitchenDryer?.full??false,dryerCount:s?.kitchenDryer?.count??1}:{}),width:s?.width??m.defaultWidth??600,height:(s?.height??m.height??720)+(upper?.height??0),depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
    ...(isBase(id)?{worktopDepth:worktopDepth??s?.kitchenWorktop?.depth??600,rearGap:s?assemblyRearGap(s,surroundLayout(s).frontProjection,worktopDepth):null,...(s?.kitchenWorktop?.offsets?{offsets:{...s.kitchenWorktop.offsets}}:{})}:{}),
    ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&!s?{cornerLayout:'auto',blindMode:'auto'}:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:defaultWorkshop),
+    ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?.hidden?{hiddenDrawer:{...s.drawerBanks[0].hidden}}:{}),
     lowerDryers:s?.drawerBanks?.[0]?.faces.map(face=>face.dryer??null)??[],
     drawerSystems:s?.drawerBanks?.[0]?.faces.map(face=>face.system??null)??[]}:{}),shelves,autoShelves,shelfFixing,...(['base-basket','base-cargo','base-geo'].includes(id)||s?.kitchenBasket?{
      basketKey:s?.kitchenBasket?.variant??({'base-cargo':'114066','base-geo':'122848'})[id],
@@ -287,7 +288,14 @@ function setKitchenDrawerBank(s,f,article,position){
  if(!heights.length)return;
  const pull=drawerPullSetting(article,position);
  const samePull=reference?.pull===article&&JSON.stringify(reference?.position)===JSON.stringify(position??null);
- const {faces:_faces,...bank}=saved??{};
+ const {faces:_faces,hidden:oldHidden,...bank}=saved??{};
+ if(f.hiddenDrawer){
+  if(f.id!=='base-drawer-unit'||heights.length!==2||![0,1].includes(f.hiddenDrawer.behind))
+   throw Error('Для скрытой шуфляды выберите два наружных фасада.');
+  if(f.lowerDryers?.[f.hiddenDrawer.behind])
+   throw Error('За этим фасадом уже стоит сушка. Выберите другой фасад или замените сушку обычной шуфлядой.');
+  bank.hidden={...f.hiddenDrawer};
+ }
  if(!sameLayout){
   delete bank.height;
   delete bank.layout;
@@ -301,6 +309,8 @@ function setKitchenDrawerBank(s,f,article,position){
  })}];
  const machining=Object.entries(reference?.machining??{}).filter(([key])=>{
   const drawer=/^drawer-0-(\d+)-/.exec(key);
+  if(drawer?.[1]==='2'&&(bank.hidden||oldHidden))
+   return Boolean(bank.hidden&&oldHidden?.system===bank.hidden.system&&oldHidden.behind===bank.hidden.behind);
   return !drawer||Number(drawer[1])<heights.length;
  });
  if(machining.length)s.machining=Object.fromEntries(machining);

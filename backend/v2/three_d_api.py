@@ -414,7 +414,14 @@ class FurnitureItem(StrictModel):
             bank=banks[slot] if slot<len(banks) else None
             install=self.drawer_kit
             kit=metal_drawer_kit(install.system,install.depth,install.height)
-            if not bank or index>=len(bank.faces) or bank.faces[index].system!=install.system or not kit or abs(self.depth-kit['boards']['bottom']['d'])>.11:
+            hidden=bank and bank.hidden if index==2 and slot==0 else None
+            expected=hidden or (bank.faces[index] if bank and index<len(bank.faces) else None)
+            if hidden:
+                spec=group.spec
+                available=spec.depth-spec.rear_clearance-(0 if hidden.system.startswith('aq-') else 3)
+                if abs(install.depth-available)>.001 or not kit or abs(self.width+kit['boards']['bottom']['deduction']-(spec.width-2*spec.thickness))>.11:
+                    raise ValueError('Проверьте глубину и ширину скрытой шуфляды.')
+            if not expected or expected.system!=install.system or not kit or abs(self.depth-kit['boards']['bottom']['d'])>.11:
                 raise ValueError('Выберите подходящую систему шуфляды из БАЗИС.')
         trim=re.fullmatch(r'trim-(left|right)(?:-([2-9]|[1-9][0-9]+))?-(face|return|end)',key)
         trim_side=getattr(group.spec.surround,trim[1],None) if trim and group and self.item_id.startswith(str(group.group_id)+':') else None
@@ -603,11 +610,16 @@ class FurnitureItem(StrictModel):
                 if drawer:
                     section,index=map(int,drawer.group(1,2))
                     banks=self.assistant_carcass.spec.drawerBanks
-                    if section>=len(banks) or not banks[section] or index>=len(banks[section].faces):
+                    hidden=section==0 and index==2 and banks[0] and banks[0].hidden
+                    if hidden:
+                        if (t!=16 or drawer[3] not in ('bottom','rear') or
+                                drawer[3]=='bottom' and not self.drawer_kit or drawer[3]=='rear' and self.blank_axis!='back'):
+                            raise ValueError('У скрытой шуфляды только дно и задняя стенка ЛДСП 16 мм.')
+                    elif section>=len(banks) or not banks[section] or index>=len(banks[section].faces):
                         raise ValueError('Деталь шуфляды отсутствует в анкете шкафа.')
-                    if banks[section].railFamily=='concealed' and t!=18:
+                    if not hidden and banks[section].railFamily=='concealed' and t!=18:
                         raise ValueError('Для шуфляды PRIME нужна плита 18 мм.')
-                    if banks[section].railFamily=='concealed' and drawer[3] in ('bottom','side-left','side-right') and w not in (290,340,390,440,490,540):
+                    if not hidden and banks[section].railFamily=='concealed' and drawer[3] in ('bottom','side-left','side-right') and w not in (290,340,390,440,490,540):
                         raise ValueError('Глубина детали PRIME должна соответствовать выбранной длине направляющей.')
             trim_face=group and group.spec.surround and (key in ('trim-left-face','trim-right-face') or split_trim and trim[3]=='face') and self.blank_axis=='back'
             cap_upright=group and group.spec.surround and group.spec.surround.cap and key=='trim-cap-upright' and self.blank_axis=='back'

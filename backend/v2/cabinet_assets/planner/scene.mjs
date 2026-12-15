@@ -313,7 +313,7 @@ export class PlannerScene{
     const m=this.wardrobeMotion;
     if(m.id===id&&m.open){m.close();this.onWardrobeChanged?.();this.invalidate();return;}
     if(this.mode!=='3d')this.setView('3d');
-    m.reset();m.show(id);
+    m.reset();m.show(id);m.bindHidden(item.assistant_carcass?.spec?.drawerBanks?.[0]?.hidden);
     const members=this.adapter.items.filter(it=>cabinetId(it)===id);
     const leaves=members.filter(viewingDoor),picked=leaves.find(it=>it===item);
     m.defaultDegrees=0;m.leaf=(picked||leaves[0])?.item_id??null;
@@ -357,7 +357,7 @@ export class PlannerScene{
   }
   clickDrawer(item){
     const m=this.wardrobeMotion,key=drawerKey(item);
-    if(!m.open||cabinetId(item)!==m.id||!item.item_id.endsWith('-face')||!key)return false;
+    if(!m.open||cabinetId(item)!==m.id||(!item.item_id.endsWith('-face')&&!(m.hostKey&&key==='0-2'&&item.drawer_kit))||!key)return false;
     m.toggleDrawer(key);m.contact=null;m.message='';
     if(m.requested)this.checkDrawerTravel(this.wardrobeChecks(),key);
     this.onWardrobeChanged?.();this.invalidate();return true;

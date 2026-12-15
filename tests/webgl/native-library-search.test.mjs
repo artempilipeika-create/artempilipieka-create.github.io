@@ -324,3 +324,39 @@ test('Blum C 550 · lookup in a sibling library requires the pinned bytes and ex
   }
  }finally{f.cleanup();}
 });
+
+test('24 pinned internal LineBox donors resize across width, correct H88 NL450 on copies only and reject another SKU',async()=>{
+ const {metalDrawerSystems}=await import('../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs');
+ const {c}=runtime({app:os.tmpdir()});
+ const seen=new Set();
+ for(const product of Object.values(metalDrawerSystems).filter(p=>p.hiddenOnly)){
+  for(const kit of product.sizes[0].kits){
+   const {fragment:f,length}=kit,[width,height,depth]=f.frame;
+   const item={source_sha256:f.sha,runner_article:kit.hardware[0].article,source_file:f.source,
+    elastic_resize:true,source_default:{width,height,depth},target:{width:564,height,depth},
+    metal_drawer_materials:{bottom:{thickness:16},rear:{thickness:16}}};
+   const needsFix=length===450&&height===143;
+   const board=(Name,x,y)=>({Name,Thickness:16,Build(){},Contour:{Min:{x:0,y:-12-y},Max:{x,y:-12},
+    Clear(){this.Min={x:Infinity,y:Infinity};this.Max={x:-Infinity,y:-Infinity};},
+    AddLine(u,v){this.Min.x=Math.min(this.Min.x,u);this.Min.y=Math.min(this.Min.y,v);
+                 this.Max.x=Math.max(this.Max.x,u);this.Max.y=Math.max(this.Max.y,v);}}});
+   const panels=[board('Дно AQ LineBox',489,needsFix?431:length-10),board('З/С AQ LineBox',477,height===143?68:183),
+    {Name:'Наполнение AQ LineBox',Thickness:.1}];
+   const root={SetDefaultTransform(){},AsList(){return this;},Count:3,Objects:panels};
+   let size={x:164,y:height,z:depth};
+   c.objectTypeChecker={ObjectIsPanel:o=>panels.includes(o)};
+   c.elasticTransformation={GetObjectLocalSize:()=>size,ObjectIsElasticBlock:()=>true,ResizeObject:(_,v)=>{size=v;}};
+   c.applyProjectMaterials=()=>[];c.applyDonorEdging=()=>{};c.placeByFrame=()=>{};
+   const log=[];
+   c.placeDirectRunner(root,item,log);
+   assert.deepEqual({...size},{x:564,y:height,z:depth});
+   assert.equal(panels[0].Contour.Max.y,-12);
+   assert.equal(panels[0].Contour.Min.y,-12-(length-10));
+   assert.equal(log.some(line=>line.includes('431 → 440')),needsFix);
+   assert.equal(c.assemblyPanels(root,item,log).length,2);
+   assert.throws(()=>c.placeDirectRunner(root,{...item,runner_article:'other'},[]),/исходник/);
+   seen.add(f.sha);
+  }
+ }
+ assert.equal(seen.size,24);
+});

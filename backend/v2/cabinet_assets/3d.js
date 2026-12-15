@@ -1865,6 +1865,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     !Number.isInteger(row.blank.length)))payload.minimum_importer='9.9.75';
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
+  if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

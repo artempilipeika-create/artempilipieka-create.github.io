@@ -150,7 +150,7 @@ export class AIKitchenUI{
    const b=button('',()=>m.width?this.filling.add(m.id):this.add(m.id));b.className='mf3d-module';
    b.dataset.category=tier;b.dataset.tags='ai '+tier;b.dataset.catalogueScope='kitchen';b.dataset.aiKitchen=m.id;
    b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
-   if(m.id==='base-drawer-unit')b.dataset.search+=' нижняя выдвижная сушка '+lowerDryers.map(p=>p.article).join(' ');
+   if(m.id==='base-drawer-unit')b.dataset.search+=' скрытая внутренняя шуфляда Blum Legrabox AQ LineBox нижняя выдвижная сушка '+lowerDryers.map(p=>p.article).join(' ');
    if(m.id==='wall-dryer'){
     b.dataset.search+=' 1 дверь 2 двери одна две вмд1 вмд2 '+dryerWidths.join(' ')+' '+wallDryers.map(p=>p.article).join(' ');
    }
@@ -276,7 +276,7 @@ export class AIKitchenUI{
   this.fixture=this.fixture?structuredClone(this.fixture):null;
   this.stamp=assistantStamp(this.app.adapter);this.showOpen=!vmud(this.fields);this.tab=tab;
   this.heightScope='one';this.chosenIds=new Set();this.wholeKitchen=wholeKitchen;this.changedRoles=new Set();this.partKey=null;
-  this.hingeSide=this.fields.swing==='right'?'right':'left';this.hingeDetails.open=false;this.handlesOpen=false;this.previewDryer=null;this.explicitOrientation=false;
+  this.hingeSide=this.fields.swing==='right'?'right':'left';this.hingeDetails.open=false;this.handlesOpen=false;this.previewDryer=null;this.previewHidden=false;this.revealHidden=false;this.explicitOrientation=false;
   this.handleFamily='all';this.handlePitch='all';
   this.title.textContent=current?.metadata.name??replaceSource?.name??modelFor(id).name;
   this.dialog.querySelector('.ai-remove-cabinet').hidden=!current;
@@ -647,7 +647,7 @@ export class AIKitchenUI{
     }
     this.cargoControls={align,storage,info};
    }
-   if(f.id==='base-drawer-unit')select('drawers','Количество шуфляд',f.workshop.drawers,[[2,'Две'],[3,'Три']],v=>{f.workshop.drawers=Number(v);if(v==='3')f.lowerDryers=[];});
+   if(f.id==='base-drawer-unit')select('drawers','Количество шуфляд',f.workshop.drawers,[[2,'Две'],[3,'Три']],v=>{f.workshop.drawers=Number(v);if(v==='3'){f.lowerDryers=[];delete f.hiddenDrawer;this.previewHidden=false;}});
    if(this.tab==='inside'&&['base-drawer-unit','tall-appliance'].includes(f.id)){
     const list=el('div');list.className='ai-span';
     for(let i=0;i<f.workshop.drawers;i++){
@@ -658,6 +658,10 @@ export class AIKitchenUI{
       const choice=select('lowerDryer'+i,i?'Верхняя шуфляда':'Нижняя шуфляда',selected?.article??'',
        [['','Обычная шуфляда'],...kits.map(p=>[p.article,'Сушка '+p.series+' '+p.width+' · '+p.finish+' · '+p.article])],
        v=>{f.lowerDryers[i]=v||null;if(v){f.drawerSystems[i]=null;this.previewDryer=i;}});
+      if(f.hiddenDrawer?.behind===i){
+       for(const opt of Array.from(choice.options).slice(1))opt.disabled=true;
+       choice.options[0].textContent='Обычная · сверху скрытая шуфляда';
+      }
       list.append(choice.parentElement);
       if(!kits.length&&i===0)list.append(el('p','Сушки NORWIG подходят для ширины 600, 700 и 800 мм, FLAT LINE также для 900 мм.'));
       if(selected){
@@ -668,6 +672,7 @@ export class AIKitchenUI{
      }
      const fit=system=>{
       const drawerSystems=[];drawerSystems[i]=system;
+      if(f.hiddenDrawer&&f.hiddenDrawer.behind!==i)drawerSystems[f.hiddenDrawer.behind]=f.drawerSystems[f.hiddenDrawer.behind];
       const layout=f.id==='tall-appliance'?alignedPenalFields(f,this.app.adapter.items,kitchenFootHeight(f),this.current?.metadata.group_id):f;
       const s=kitchenSpec({...layout,drawerSystems});
       const metal=buildCarcass(s,{idPrefix:'fit'}).drawerBanks[0]?.faces[i]?.metal;
@@ -679,8 +684,36 @@ export class AIKitchenUI{
       this.form.querySelectorAll('.drawer-system-cards')[i-(i&&f.lowerDryers?.[0]?1:0)]?.setAttribute('open','');
      }});
     }
+    if(f.id==='base-drawer-unit'&&f.workshop.drawers===2){
+     const hidden=f.hiddenDrawer;
+     const location=select('hiddenDrawer','Скрытая шуфляда',hidden?String(hidden.behind):'',
+      [['','Нет'],['1','За верхним фасадом'],['0','За нижним фасадом']],v=>{
+       if(v==='')delete f.hiddenDrawer;
+       else f.hiddenDrawer={behind:Number(v),system:hidden?.system??'legrabox-inner-m'};
+       this.showOpen=true;this.previewDryer=null;
+       this.previewHidden=v!=='';this.revealHidden=this.previewHidden;
+      });
+     for(const i of [0,1])if(f.lowerDryers?.[i]){
+      const option=Array.from(location.options).find(o=>o.value===String(i));
+      option.disabled=true;option.textContent+=' · занято сушкой';
+     }
+     if(hidden){
+      const fit=system=>buildCarcass(kitchenSpec({...f,hiddenDrawer:{...hidden,system}}),{idPrefix:'hidden-fit'}).drawerBanks[0].hidden.metal;
+      const cards=drawerSystemCards(list,{inside:true,wood:false,hidden:true,alwaysOpen:true,
+       fit,selected:hidden.system,title:'Скрытая шуфляда · за '+(hidden.behind?'верхним':'нижним')+' фасадом',
+       apply:system=>{
+        hidden.system=system;this.showOpen=true;this.previewHidden=true;this.revealHidden=true;this.render();
+       }});
+      cards.dataset.hiddenDrawer='';
+      cards.append(el('p','Сначала выдвигается наружная шуфляда. Скрытая выдвигается отдельно, над её коробом.'));
+      if(this.revealHidden){
+       this.revealHidden=false;
+       requestAnimationFrame(()=>{if(cards.isConnected)cards.scrollIntoView({block:'nearest'});});
+      }
+     }else list.append(el('p','Можно оставить два фасада и добавить третью шуфляду внутри. Выберите фасад в поле «Скрытая шуфляда».'));
+    }
     grid.append(list);
-    if(f.drawerSystems.slice(0,f.workshop.drawers).some(Boolean)&&!f.materials.drawer){
+    if((f.hiddenDrawer||f.drawerSystems.slice(0,f.workshop.drawers).some(Boolean))&&!f.materials.drawer){
      const notice=el('div');notice.className='ai-span';
      notice.append(el('p','Для выгрузки в БАЗИС выберите ЛДСП 16 мм для дна и задней стенки.'),
       button('Выбрать ЛДСП 16 мм',()=>{this.tab='materials';this.render();
@@ -876,7 +909,7 @@ export class AIKitchenUI{
    select('scope','Материалы корпуса и фасадов',this.wholeKitchen?'all':'one',[['one','Этот шкаф'],['all','Все настраиваемые кухонные шкафы']],v=>this.wholeKitchen=v==='all');
    if(!locked||this.wholeKitchen)this.picker(grid,'Корпус',f.materials.body,18,m=>{f.materials.body=m;this.changedRoles.add('body');});
    else grid.append(el('p','Корпус: '+(this.app.adapter.material(f.materials.body)?.name??'Белый 605 PO')));
-   if(f.drawerSystems?.some(Boolean))
+   if(f.hiddenDrawer||f.drawerSystems?.some(Boolean))
     this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Выберите ЛДСП 16 мм');
    if((!glass||this.wholeKitchen)&&(!locked||this.wholeKitchen))this.picker(grid,'Фасады',f.materials.front,18,m=>{f.materials.front=m;this.changedRoles.add('front');});
    else grid.append(el('p',glass?'Фасады витрины · рамка Z1 и стекло.':'Фасады: '+(this.app.adapter.material(f.materials.front)?.name??'Дуб Каньон 365 SWN')));
@@ -1300,7 +1333,8 @@ export class AIKitchenUI{
   else if(f.id==='wall-loft'){
    const facade=f.swing==='pair'?'фасады':'фасад';
    this.view.textContent=(open?'Опустить ':'Поднять ')+facade;
-  }else if(f.id==='tall-cargo')this.view.textContent=open?'Задвинуть колонну':'Выдвинуть колонну';
+  }else if(f.id==='base-drawer-unit')this.view.textContent=open?'Закрыть шуфляды':'Показать шуфляды';
+  else if(f.id==='tall-cargo')this.view.textContent=open?'Задвинуть колонну':'Выдвинуть колонну';
   else this.view.textContent=open?'Закрыть двери':'Открыть двери';
   this.saveButton.disabled=true;
   this.form.querySelector('[data-pullout-fit]')?.remove();
@@ -1377,6 +1411,10 @@ export class AIKitchenUI{
    const needDepth=vmud(f)&&!Number.isInteger(f.workshop.returnDepth);
    if(needDepth)this.status.textContent='Укажите глубину следующего верхнего шкафа в разделе «Размеры».';
    this.saveButton.disabled=needDepth||!this.form.checkValidity();this.preview.selectedPart=this.tab==='materials'?this.partKey:null;this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true});
+   if(this.previewHidden&&f.hiddenDrawer&&this.preview.motion){
+    this.previewHidden=false;
+    this.preview.showDrawer('0-2');
+   }
    if(this.previewDryer!=null&&this.preview.motion){
     const i=this.previewDryer;this.previewDryer=null;
     this.preview.showDrawer('0-'+i);

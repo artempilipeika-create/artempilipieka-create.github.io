@@ -259,7 +259,8 @@ export function wardrobeHardware(items){
    const hinges=automatic?[]:panels.map((p,k)=>hostHinges(origin.assistant_carcass.group_id,p.item_id,items,sides[k]));
    const cuts=spacers.map(p=>p?installedCuts(p,items):[]);
    let railFront,railLength;
-   bank.faces.forEach((definition,index)=>{
+   const boxes=bank.hidden?[...bank.faces,bank.hidden]:bank.faces;
+   boxes.forEach((definition,index)=>{
     if(definition.dryer)return;
     if(definition.system){
      const floor=get(prefix+index+'-bottom'),install=floor.drawer_kit;

@@ -137,6 +137,8 @@ function drawerOf(id,group){
  return match?(hutch?'hutch:':'')+match[1]+'-'+match[2]:null;
 }
 function drawerName(key,g){
+ const hidden=g.spec?.drawerBanks?.[0]?.hidden;
+ if(key==='0-2'&&hidden)return 'Скрытая шуфляда за '+(hidden.behind?'верхним':'нижним')+' фасадом';
  if(key.startsWith('hutch:'))return 'Шуфляда над столешницей';
  const [slot,index]=key.split('-').map(Number),section=sectionOf(slot),level=levelOf(slot);
  const name='Шуфляда '+(index+1);

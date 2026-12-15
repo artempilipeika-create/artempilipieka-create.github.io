@@ -73,8 +73,9 @@ export class Interaction {
     if(hit?.applianceId&&this.equipment?.selectBuiltIn(hit.applianceId)){this.consume(e);return;}
     if(!hit?.id){this.scene.hover(null);return;}
     const it=this.adapter.items.find(x=>x.item_id===hit.id);if(!it)return;
-    if(!it.assistant_carcass?.spec.kitchenModel&&this.scene.wardrobeMotion?.open&&this.scene.wardrobeMotion.id===cabinetId(it)&&
-       (it.item_id.endsWith('-face')||/:door-(?:(?:upper|lower|section-[0-3])-)?(?:left|right)$/.test(it.item_id))){
+    const hidden=it.assistant_carcass?.spec.drawerBanks?.[0]?.hidden;
+    if((!it.assistant_carcass?.spec.kitchenModel||hidden)&&this.scene.wardrobeMotion?.open&&this.scene.wardrobeMotion.id===cabinetId(it)&&
+       (it.item_id.endsWith('-face')||hidden&&it.drawer_kit&&it.item_id.endsWith(':drawer-0-2-bottom')||/:door-(?:(?:upper|lower|section-[0-3])-)?(?:left|right)$/.test(it.item_id))){
       this.consume(e);this.gesture={pointerId:e.pointerId,drawer:it,x:e.clientX,y:e.clientY};
       this.canvas.setPointerCapture(e.pointerId);return;
     }

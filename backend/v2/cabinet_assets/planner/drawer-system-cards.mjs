@@ -20,20 +20,22 @@ export function updateDrawerSystemFits(box,fit){
  }
 }
 
-export function drawerSystemCards(parent,{inside=false,selected='',apply,wood=true,title='Система шуфляды',alwaysOpen=false,fit}){
+export function drawerSystemCards(parent,{inside=false,selected='',apply,wood=true,title='Система шуфляды',alwaysOpen=false,fit,hidden=false}){
  const box=el(alwaysOpen?'fieldset':'details');box.className='drawer-system-cards';
  const active=metalDrawerSystems[selected];
  const caption=active?.name??(wood?'Деревянный короб':'Выбрать систему');
  box.append(el(alwaysOpen?'legend':'summary',alwaysOpen?title:title+' · '+caption));
- if(alwaysOpen)box.append(el('p','Одна система для всех шуфляд в тумбах стола. Длина зависит от глубины корпуса.'));
+ if(alwaysOpen&&!hidden)box.append(el('p','Одна система для всех шуфляд в тумбах стола. Длина зависит от глубины корпуса.'));
  const list=el('div');list.className='drawer-system-grid';
- const products=Object.entries(metalDrawerSystems).filter(([,p])=>p.inside===inside);
+ const products=Object.entries(metalDrawerSystems).filter(([id,p])=>p.inside===inside&&
+  (hidden?Boolean(p.hiddenOnly||id.startsWith('legrabox-inner-')):!p.hiddenOnly));
  for(const [key,p] of [...(wood?[['',{name:'Деревянный короб',finish:'Шариковые направляющие'}]]:[]),...products]){
   const b=el('button');b.type='button';b.dataset.drawerSystem=key;b.setAttribute('aria-label',p.name+(key?'':' · '+p.finish));b.setAttribute('aria-pressed',String((selected??'')===key));
   const img=el('img');img.src=key?photo(key):root+'execution-card-images/drawer-drawer-system-ball.webp';img.alt='';img.loading=alwaysOpen?'eager':'lazy';
   img.addEventListener('error',()=>{img.hidden=true;},{once:true});
   b.append(img,el('strong',p.name),el('small',p.finish+(key?' · Фото серии':'')));
   if(fit&&key){const detail=el('small');detail.dataset.drawerFit='';b.append(detail);}
+  if(hidden)b.setAttribute('aria-label',p.name+' · '+p.finish);
   b.onclick=()=>apply(key||null);list.append(b);
  }
  box.append(list);parent.append(box);

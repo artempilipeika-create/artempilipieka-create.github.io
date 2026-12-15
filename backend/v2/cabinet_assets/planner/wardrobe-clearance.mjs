@@ -271,6 +271,13 @@ export function clearanceSession(items,entries,room,motion){
   return items.filter(it=>own(it)&&slidingKey(it)===key).flatMap(it=>shapes(it,0,slide,group(it)));
  }
  function drawer(key){
+  if(key==='0-2'&&motion.hostKey){
+   const stop=drawer(motion.hostKey);
+   motion.hostLimit=stop?.time??1;
+   const outside=drawerStroke(items,motion.id,motion.hostKey)*motion.hostLimit;
+   const inside=drawerStroke(items,motion.id,key);
+   return outside<inside?{time:outside/inside,obstacle:stop?.obstacle??'Наружный фасад'}:null;
+  }
   const face=items.find(it=>own(it)&&(it.item_id.endsWith(':drawer-'+key+'-face')||key.startsWith('basket-')&&slidingKey(it)===key));
   if(!face)return null;
   const travel=drawerStroke(items,motion.id,key),yaw=-(face.rotation||0)*rad;

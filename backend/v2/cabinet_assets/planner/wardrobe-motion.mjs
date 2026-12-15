@@ -13,6 +13,13 @@ export class WardrobeMotion{
     this.angles=new Map();this.defaultDegrees=90;this.leaf=null;this.drawer=null;
     this.contact=null;this.message='';this.limit=1;
     this.requested=null;this.shown=null;this.lastTime=null;this.changed=true;
+    this.hostKey=null;this.hostLimit=1;this.innerExtension=0;
+  }
+  bindHidden(hidden){
+    const key=hidden?'0-'+hidden.behind:null;
+    if(key===this.hostKey)return;
+    if(this.requested==='0-2'||this.shown==='0-2')this.requested=null;
+    this.innerExtension=0;this.hostKey=key;this.hostLimit=1;this.changed=true;
   }
   show(id){
     if(this.id!==id)this.reset();
@@ -25,30 +32,40 @@ export class WardrobeMotion{
   close(){this.open=false;this.requested=null;this.contact=null;this.message='';this.changed=true;}
   toggleDrawer(key,limit=1){
     if(!this.open||!key)return;
-    this.requested=this.requested===key?null:key;
+    this.requested=this.requested===key||this.requested==='0-2'&&key===this.hostKey?null:key;
     this.limit=Math.max(0,Math.min(1,limit));this.drawer=key;this.changed=true;
   }
   step(time,reduced=false){
     const dt=this.lastTime==null?0:Math.min(80,Math.max(0,time-this.lastTime));
-    const oldDoor=this.door,oldExtension=this.extension,oldShown=this.shown;
+    const oldDoor=this.door,oldExtension=this.extension,oldShown=this.shown,oldInner=this.innerExtension;
+    const inner=this.hostKey&&this.requested==='0-2';
+    const target=inner?this.hostKey:this.requested,limit=inner?this.hostLimit:this.limit;
+    // Keep the outside front open while the inner runner moves in either direction.
     if(reduced){
-      this.door=Number(this.open);this.shown=this.requested;this.extension=this.shown?this.limit:0;
+      this.door=Number(this.open);this.shown=target;this.extension=target?limit:0;
+      this.innerExtension=inner?this.limit:0;
+    }else if(!inner&&this.innerExtension){
+      this.innerExtension=advance(this.innerExtension,0,dt/300);
     }else{
       if(this.open||!this.extension)this.door=advance(this.door,Number(this.open),dt/380);
-      if(this.shown!==this.requested){
+      if(this.shown!==target){
         this.extension=advance(this.extension,0,dt/300);
-        if(!this.extension)this.shown=this.requested;
+        if(!this.extension)this.shown=target;
       }
-      if(this.shown&&this.shown===this.requested&&this.door===1)this.extension=advance(this.extension,this.limit,dt/300);
+      if(this.shown&&this.shown===target&&this.door===1){
+        if(inner&&this.extension===limit)this.innerExtension=advance(this.innerExtension,this.limit,dt/300);
+        else this.extension=advance(this.extension,limit,dt/300);
+      }
     }
     if(!this.open&&!this.door&&!this.extension)this.id=null;
-    this.dirty=this.changed||oldDoor!==this.door||oldExtension!==this.extension||oldShown!==this.shown;
+    this.dirty=this.changed||oldDoor!==this.door||oldExtension!==this.extension||oldShown!==this.shown||oldInner!==this.innerExtension;
     this.changed=false;
-    const moving=this.door!==Number(this.open)||this.shown!==this.requested||this.extension!==(this.requested?this.limit:0);
+    const moving=this.door!==Number(this.open)||this.shown!==target||this.extension!==(target?limit:0)||this.innerExtension!==(inner?this.limit:0);
     this.lastTime=moving?time:null;
     return moving;
   }
   pose(entries,items){
+    const innerTravel=this.innerExtension?drawerStroke(items,this.id,'0-2')*unit*this.innerExtension:0;
     const travel=this.shown?drawerStroke(items,this.id,this.shown)*unit*this.extension:0;
     for(const it of items){
       const g=entries.get(it.item_id)?.group;
@@ -70,7 +87,7 @@ export class WardrobeMotion{
         const p=hingePose(it,this.degrees(it.item_id)*smooth(this.door));
         angle=p.a;pitch=p.pitch??0;dx=p.dx*unit;dy=(p.dy??0)*unit;dz=p.dz*unit;
       }
-      const slide=active&&key&&key===this.shown?travel:0;
+      const slide=active&&key&&key===this.shown?travel:active&&key==='0-2'?innerTravel:0;
       if(key){
         dz+=slide;
         for(const part of g.children)if(part.userData.drawerRail)part.position.z=(part.userData.railClosedZ??0)+(part.userData.railTravel-1)*slide;

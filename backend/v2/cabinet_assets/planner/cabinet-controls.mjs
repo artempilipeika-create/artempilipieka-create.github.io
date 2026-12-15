@@ -35,7 +35,7 @@ class OpeningControls{
   this.drawer.onchange=()=>{app.scene.wardrobeMotion.drawer=this.drawer.value;app.cabinets?.sync();};
   this.extend=button('Выдвинуть шуфляду',()=>{
    const id=app.scene.wardrobeMotion.id+':drawer-'+this.drawer.value+'-face';
-   const face=app.adapter.items.find(it=>it.item_id===id);
+   const face=app.adapter.items.find(it=>it.item_id===id)??app.adapter.items.find(it=>it.item_id===id.replace(/-face$/,'-bottom')&&it.drawer_kit);
    if(face)app.scene.clickDrawer(face);
   });
   this.extend.id='wardrobe-opening-slide';this.root.append(this.extend);
@@ -51,11 +51,14 @@ class OpeningControls{
    const degrees=m.degrees(m.leaf),text=degrees.toLocaleString('ru-RU')+'°';
    this.range.max=angleLimit(leaves.find(it=>it.item_id===m.leaf));this.range.value=degrees;this.angle.value=text;this.range.setAttribute('aria-valuetext',text);
   }
-  selectOptions(this.drawer,drawers.map(it=>{
+  const options=drawers.map(it=>{
    const {slot,index}=drawerFacadeKey(leafKey(it)),section=sectionOf(slot),level=levelOf(slot);
    const side=splitAt(s,section,level)?.kind==='drawers'?(isRightBank(slot)?' справа':' слева'):'';
    return [slidingKey(it),'№ '+(index+1)+' · секция '+(section+1)+' · ниша '+(level+1)+side];
-  }),m.drawer);
+  });
+  const hidden=s.drawerBanks?.[0]?.hidden;
+  if(hidden)options.push(['0-2','Скрытая · за '+(hidden.behind?'верхним':'нижним')+' фасадом']);
+  selectOptions(this.drawer,options,m.drawer);
   this.extend.textContent=m.drawer&&m.drawer===m.requested?'Задвинуть шуфляду':'Выдвинуть шуфляду';
   this.result.textContent=m.message;this.result.hidden=!m.message;this.result.dataset.contact=String(Boolean(m.contact));
  }

@@ -118,6 +118,86 @@ def external_kit(entry, directory):
                          'frame': bounds['size'], **({'frontZ': 0, 'railY': 39} if blum else {})}}
 
 
+def inner_parts(tree, width, aq=False):
+    """Read paired sets and the two profiles which are cross-cut to the clear span."""
+    out, profiles = [], []
+    for node, _, _ in walk(child(tree, 'Model')):
+        row = vals(node)
+        if row.get('Type') == 4004:
+            name, article = row['Name'].split('\r')
+            out.append(dict(name=name, article=article, quantity=1, unit='set'))
+        if row.get('Type') == 2004:
+            name, article = row['Mat'].split('\r')
+            profiles.append(dict(name=name, article=article, quantity=1, unit='pcs',
+                                 cutDeduction=round(width - abs(row['Thickness']), 3)))
+    for row in hardware(tree):
+        if aq:
+            if row['name'].startswith('Соединитель передней панели'):
+                name, article = row['name'].rsplit(' (Артикул ', 1)
+                out.append(dict(name=name, article=article.rstrip(')'), quantity=row['quantity'], unit='pcs'))
+            if row['name']=='Шуруп 4х16':
+                out.append(dict(row, article='', unit='pcs'))
+        elif (row.get('article') or '').startswith(('750.', '753.', '770')):
+            # The two 500 mm kits encode separate left and right fittings.
+            out.append(dict(row, unit='pcs'))
+    if not aq:
+        out.sort(key=lambda it: not it['article'].startswith(('750.', '753.')))
+    if not out or not profiles or not out[0]['article'].startswith(('12.', '750.', '753.')):
+        raise ValueError('Missing inner drawer guides or cross profile')
+    return out + profiles
+
+
+def aq_inner_kits(source_dir):
+    groups = {}
+    for path in sorted(source_dir.rglob('LineBox*внутренний*.fr3d')):
+        match = re.fullmatch(r'LineBox NL=(\d+), H=(88|203) .*внутренний.*\.fr3d', path.name)
+        if not match or path.parent.name not in ('Белый', 'Графит'):
+            continue
+        length, height = map(int, match.groups())
+        key = f'aq-inner-{height}' + ('-graphite' if path.parent.name == 'Графит' else '')
+        raw = path.read_bytes()
+        reader = RichReader(zlib.decompress(raw[raw.index(b'\xff\x01x\x9c')+2:]))
+        tree = reader.node()
+        model = child(tree, 'Model')
+        dims = frame(model)
+        w, h, depth = dims['size']
+        if reader.i != len(reader.b) or dims['origin'] != [0,0,0] or w != 164 or depth != length+23:
+            raise ValueError(f'Unexpected mounting frame in {path.name}')
+        boards = {}
+        for node, mat, label in walk(model):
+            row = vals(node)
+            if row.get('Type')!=4002 or row.get('Thick', 0)<1:
+                continue
+            panel = panelinfo(node, mat, label)
+            role = board_role(panel['name'])
+            x,y,z = panel['bounds']['lo']
+            pw,ph,pd = panel['bounds']['size']
+            boards[role] = dict(deduction=round(w-pw,4), x=round(x+(pw-w)/2,4),
+                                y=y, z=round(z-depth,4), h=ph, d=pd)
+        # Both supplied H88/450 floors stop 9 mm short of the front panel.
+        # The LineBox sheet specifies NL-10 with the rear resting on the bottom.
+        # Mirror the importer's forward extension in the cutting list.
+        if (height, length)==(88,450) and boards['bottom']['d']==431 and boards['bottom']['z']==-458:
+            boards['bottom']['d'] = 440
+        parts = inner_parts(tree,w,True)
+        if (set(boards) != {'bottom','rear'} or boards['bottom']['d']!=length-10
+                or boards['rear']['h']!=height-20 or len(parts)!=(5 if height==203 else 4)):
+            raise ValueError(f'Unexpected components in {path.name}')
+        fragment = dict(source=path.name,sha=hashlib.sha256(raw).hexdigest(),frame=dims['size'])
+        # Open lower bound in drawerKit. The supplied frame includes the inner front.
+        groups.setdefault(key,[]).append(dict(length=length,range=[depth-1,depth+49 if length<550 else 1200],
+            minWidth=w,height=h,boards=boards,hardware=parts,fragment=fragment,name=path.stem))
+    if len(groups)!=4:
+        raise ValueError('Expected AQ LineBox H88/H203 in white and graphite')
+    for key in sorted(groups,key=lambda k:('203' in k,k)):
+        kits = sorted(groups[key],key=lambda it: -it['length'])
+        if [it['length'] for it in kits]!=[550,500,450,400,350,300]:
+            raise ValueError(f'Incomplete lengths for {key}')
+        title = 'AQ LineBox ' + ('H203 · внутренняя с релингом' if '203' in key else 'H88 · внутренняя')
+        yield key, dict(name=title,finish='Графит' if 'graphite' in key else 'Белый',inside=True,hiddenOnly=True,
+                        sizes=[dict(range=[0,1000], nativeHeight=kits[0]['height'], kits=kits)])
+
+
 def lengths(model, directory=None):
     output = []
     for entry in schemes(model, 4):
@@ -153,6 +233,8 @@ def lengths(model, directory=None):
             raise ValueError(f'Incomplete furniture boards in {name}')
         hardware = [dict(p, unit=p.get('unit', 'set' if p['name'].startswith(('Система ящиков','Внутренний ящик')) else 'pcs'))
                     for p in raw['hardware'] if p['article'] and p['article']!='-Отв.']
+        if name.startswith('LEGRABOX_pure_') and 'внутр.' in name and not raw.get('missing_cache'):
+            hardware = inner_parts(cached(entry), width)
         if 'AQ LineBox' in name and '\r' in name:
             title, sku = name.rsplit('\r', 1)
             hardware.insert(0,{'name':title,'article':sku,'quantity':1,'unit':'set'})
@@ -205,6 +287,7 @@ def build(source_dir, directory=None):
         data[key] = {'name': title, 'finish': finish, 'inside': 'inner' in key,
                      'source': file, 'sha': hashlib.sha256(path.read_bytes()).hexdigest(),
                      'frame': outer['size'], 'sizes': heights}
+    data.update(aq_inner_kits(source_dir))
     return data
 
 

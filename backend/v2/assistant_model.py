@@ -352,7 +352,14 @@ class DrawerFace(StrictModel):
     width: float | None = Field(default=None,ge=40,le=1200,multiple_of=.5,exclude_if=lambda v:v is None)
 
 
+class HiddenDrawer(StrictModel):
+    behind: int = Field(strict=True,ge=0,le=1)
+    system: Literal['legrabox-inner-m','legrabox-inner-c','aq-inner-88','aq-inner-88-graphite',
+                    'aq-inner-203','aq-inner-203-graphite']
+
+
 class DrawerBank(StrictModel):
+    hidden: HiddenDrawer | None = Field(default=None,exclude_if=lambda v:v is None)
     columnOpening: int | None = Field(default=None,ge=0,le=9,strict=True,exclude_if=lambda v:v is None)
     hingeClearanceMm: Literal[5] | None = Field(default=None,exclude_if=lambda v:v is None)
     hingeDepthFit: Literal['recessed'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -371,7 +378,8 @@ class DrawerBank(StrictModel):
     def span(self, aligned=False):
         if self.railFamily!='concealed' and (self.opening or self.faceFixing):
             raise ValueError('Выберите скрытый монтаж для этих параметров шуфляд.')
-        if any(f.system and (f.system not in METAL_DRAWER_KITS or METAL_DRAWER_KITS[f.system]['inside']!=(self.kind=='internal')) for f in self.faces):
+        if any(f.system and (f.system not in METAL_DRAWER_KITS or METAL_DRAWER_KITS[f.system].get('hiddenOnly')
+                            or METAL_DRAWER_KITS[f.system]['inside']!=(self.kind=='internal')) for f in self.faces):
             raise ValueError('Система шуфляды должна соответствовать типу фасада.')
         count = sum(f.height is None for f in self.faces)
         if self.coverFixing and (self.kind != 'internal' or not self.layout):
@@ -1443,6 +1451,16 @@ class CarcassDesign(CarcassSpec):
             if kit['profile'] and self.lighting and self.lighting.get('bottom'):
                 raise ValueError('Для подсветки под шкафом нужно дно из ЛДСП.')
         for slot,bank in enumerate(self.drawerBanks or []):
+            if bank and bank.hidden:
+                hidden=bank.hidden
+                if (self.kitchenModel!='base-drawer-unit' or slot or len(bank.faces)!=2 or bank.kind!='external'
+                        or bank.faces[hidden.behind].dryer or not bank.faces[hidden.behind].height):
+                    raise ValueError('Скрытая шуфляда требует двух наружных фасадов и отдельного короба без сушки.')
+                available=self.depth-self.rear_clearance-(0 if hidden.system.startswith('aq-') else 3)
+                kit=metal_drawer_kit(hidden.system,available,300)
+                if (not kit or kit['minWidth']>self.width-2*self.thickness or
+                        kit['height']+3>bank.faces[hidden.behind].height):
+                    raise ValueError('Недостаточно места для скрытой шуфляды.')
             if not bank or not any(f.dryer for f in bank.faces):
                 continue
             if (self.kitchenModel!='base-drawer-unit' or slot or self.thickness!=18 or len(bank.faces)!=2

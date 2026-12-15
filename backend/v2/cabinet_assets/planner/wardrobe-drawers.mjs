@@ -225,8 +225,10 @@ export function buildDrawerBoards(spec,banks,add){
   for(const [side,width,x] of [['left',b.spacerL,b.left+9],['right',b.spacerR,b.right-9]]){
    if(width)add(prefix+'spacer-'+side,'Проставка 18 мм '+(side==='left'?'слева':'справа')+section,'side',b.span,spacerDepth,18,x,b.base,spacerZ,'1000');
   }
-  b.faces.forEach((f,j)=>{
-   const id=prefix+j+'-',name=' · шуфляда '+(j+1)+section,L=b.rail.length,W=b.mountWidth-27;
+  const boxes=b.hidden?[...b.faces,b.hidden]:b.faces;
+  boxes.forEach((f,j)=>{
+   const id=prefix+j+'-',L=b.rail.length,W=b.mountWidth-27;
+   const name=f===b.hidden?' · скрытая шуфляда за '+(f.behind?'верхним':'нижним')+' фасадом':' · шуфляда '+(j+1)+section;
    if(f.dryer){
     add(id+'face','Фасад выдвижной сушки'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
     return;
@@ -242,7 +244,7 @@ export function buildDrawerBoards(spec,banks,add){
      if(gola&&system==='slimbox-push')error.pushWithoutGola=true;
      throw error;
     }
-    if(!b.internal)add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
+    if(!b.internal&&f!==b.hidden)add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
     for(const [role,p] of Object.entries(kit.boards)){
      const floor=role==='bottom',w=b.mountWidth-p.deduction;
      // Calibrated fragment origins can contain measurement noise below the project grid.

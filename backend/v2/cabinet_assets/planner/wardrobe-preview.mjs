@@ -117,6 +117,8 @@ export class WardrobePreview{
     }
     if(this.slot!==slot&&this.motion.requested?.split('-')[0]!==String(slot))this.motion.requested=null;
     this.slot=slot;
+    const hidden=interior?built.spec.drawerBanks?.[slot]?.hidden:null;
+    this.motion.bindHidden(hidden);
     if(built.spec.kitchenModel==='tall-cargo'&&interior&&this.motion.requested!=='cargo')this.motion.toggleDrawer('cargo');
     this.basket=Boolean(built.spec.kitchenBasket);
     this.rack=interior&&built.spec.kitchenModel==='base-drawer-unit'&&built.spec.drawerBanks?.[0]?.faces.some(f=>f.dryer);
@@ -127,11 +129,12 @@ export class WardrobePreview{
       if(faces.length)this.motion.toggleDrawer(drawerKey(faces.at(-1)));
     }
     const bank=interior?built.drawerBanks?.[slot]:null,count=this.innerCount||bank?.faces.length||0;
-    const bankId=(this.innerCount?'basket':slot)+':'+count+':'+(bank?.faces.map(f=>f.dryer??'').join(',')??'');
+    const bankId=(this.innerCount?'basket':slot)+':'+count+':'+(bank?.faces.map(f=>f.dryer??'').join(',')??'')+':'+(hidden?.behind??'');
     if(this.select.dataset.bank!==bankId){
       this.select.setAttribute('aria-label',this.innerCount?'Корзина для просмотра':'Шуфляда для просмотра');
       this.select.replaceChildren(new Option(this.innerCount?'Все корзины':'Все шуфляды',''),...Array.from({length:count},(_,i)=>
         this.innerCount?new Option('Корзина '+(i+1),'inner-basket-'+(i+1)):new Option(bank.faces[i].dryer?(i?'Верхняя':'Нижняя')+' сушка · '+bank.faces[i].dryer:'Шуфляда '+(i+1),slot+'-'+i)));
+      if(hidden)this.select.add(new Option('Скрытая · за '+(hidden.behind?'верхним':'нижним')+' фасадом','0-2'));
       this.select.dataset.bank=bankId;
     }
     if(this.motion.requested&&!this.innerCount&&!this.adapter.items.some(it=>drawerKey(it)===this.motion.requested))this.motion.requested=null;
