@@ -43,6 +43,7 @@ def catalogue():
             aliases[sku_text(part['vendorArticle'])] = sku
     blum = {p['article']:('hinge', p) for p in DOOR_HINGES.values() if p.get('brand') == 'Blum'}
     blum.update({p['article']:('plate', p) for p in BLUM_PLATES.values()})
+    blum.update({p['blindPlate']['article']:('plate',p['blindPlate']) for p in DOOR_HINGES.values() if p.get('blindPlate')})
     for sku, (_, fit) in blum.items():
         products[sku] = (fit['photo'].removeprefix('/account/planner/'), False)
 
@@ -123,11 +124,12 @@ def hinge_kits(parts):
         if brand == 'Blum':
             models = catalogue().blum
             h, p = models[hinge['article']][1], models[plate['article']][1]
-            kind = {'overlay':'накладная', 'half':'полунакладная', 'inset':'вкладная'}[h['kind']]
+            kind = {'overlay':'накладная', 'half':'полунакладная', 'inset':'вкладная', 'blind':'под фальшпанель'}[h['kind']]
             closing = {'soft':'с доводчиком', 'standard':'с пружиной', 'springless':'без пружины'}[h['closing']]
             name = f"Петля Blum {h['series']} {h['angle']}° · {kind}, {closing}"
             shape = 'прямая' if p['shape'] == 'straight' else 'крестообразная'
-            detail = f"Планка H0 {shape} · " + ('оникс' if finish == 'ONS' else 'никель')
+            height = 'H3' if h.get('blindPlate') else 'H0'
+            detail = f"Планка {height} {shape} · " + ('оникс' if finish == 'ONS' else 'никель')
         else:
             name, detail = 'Петля GTV · никель', 'Чашка и ответная планка 3D с саморезами'
         article = ' + '.join(p['article'] for p in (hinge, plate) if p['article'])

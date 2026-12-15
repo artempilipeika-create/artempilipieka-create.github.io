@@ -23,6 +23,16 @@ def door(owner, article, plate=None, push=False):
                 assistant_carcass={'group_id':owner, 'spec':{'front':{'hinges':{'door-right':setting}}}})
 
 
+def test_blum_blind_corner_has_its_own_cross_plate():
+    panel = door('corner', '79B9550')
+    panel['height'] = 730
+    rows = album_hardware.project_rows({'items':[panel]})
+    kit, = [r for r in rows if r['unit']=='set']
+    assert kit['article']=='79B9550 + 173L6130' and kit['qty']==2
+    assert 'H3' in kit['detail'] and 'под фальшпанель' in kit['name']
+    assert len(kit['images'])==2
+
+
 def test_fitted_hinge_and_plate_stay_together_across_doors():
     rows = album_hardware.project_rows({'items':[
         door('a','71B3550','173H7100'), door('b','71B3550','173H7100'),

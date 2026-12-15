@@ -7,6 +7,7 @@ import {drawerBottom,drawerMember} from './wardrobe-drawers.mjs';
 import {rodLabel} from './wardrobe-rods.mjs';
 import {isRightBank,levelOf} from './wardrobe-layout.mjs';
 import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
+import {lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
 import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions,compactCamInset} from './carcass-joints.mjs';
@@ -133,6 +134,34 @@ export function fitSavedKitchenDrawers(items){
   const next=items.flatMap(it=>!replacements.has(it.item_id)?[it]:replacements.get(it.item_id)?[{...it,...replacements.get(it.item_id)}]:[]);
   items.splice(0,items.length,...next);
  }
+ return replacements.size>0;
+}
+
+// Previous lower-corner defaults ignored lowerHinge. Only replace the factory
+// AKS 18845 in a verified cabinet. Other AKS versions were chosen explicitly.
+export function fitSavedBlindHinges(items,preferences){
+ if(preferences?.lowerHinge!=='71B3550')return false;
+ const seen=new Set(),patched=new Map();
+ for(const selected of items){
+  const meta=selected.assistant_carcass,s=meta?.spec;
+  if(s?.kitchenModel!=='base-corner'||!(s.kitchenStandard>=4)||seen.has(meta.group_id)||s.kitchenOverrides?.includes('hinge'))continue;
+  seen.add(meta.group_id);
+  const key='door-'+s.front?.swing;
+  if(s.front?.hinges?.[key]?.article!=='18845')continue;
+  const hinges={...s.front.hinges,[key]:{article:lowerBlindHinge(preferences.lowerHinge)}};
+  const spec={...s,front:{...s.front,hinges}};
+  try{
+   const {items:parts}=selectedCarcass({items,selected});
+   const door=parts.find(it=>it.item_id===meta.group_id+':'+key);
+   if(!door||!doorHinges({...door,assistant_carcass:{...meta,spec}},parts).length)continue;
+   patched.set(meta.group_id,{...meta,spec});
+  }catch{continue;}
+ }
+ for(const item of items){
+  const meta=patched.get(item.assistant_carcass?.group_id);
+  if(meta)item.assistant_carcass=meta;
+ }
+ return patched.size>0;
 }
 
 function validateWardrobePlan(adapter,next,items){

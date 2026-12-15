@@ -6,7 +6,7 @@ import {projectBackMount} from './panel-machining.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {drawerSeriesOptions} from './kitchen-drawer-fit.mjs';
-import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
+import {hingeCatalogue,lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
 import {checkEdging} from './edging.mjs';
 import {corniceHeight,topTrimSettings} from './kitchen-top-trims.mjs';
 
@@ -114,6 +114,10 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  if(lower){
   if(fields.id==='base-drawer-unit'&&inherited('drawers')&&preferences.lowerDrawers)
    result.drawerSeries=preferences.lowerDrawers;
+  if(fields.id==='base-corner'&&inherited('hinge')&&preferences.lowerHinge&&['18845','79B9550'].includes(fields.hinge)){
+   result.hinge=lowerBlindHinge(preferences.lowerHinge);
+   if(result.hinge!==fields.hinge)result.hingeSettings=null;
+  }
   if(['base-swing','base-sink','base-basket','base-geo','base-cargo'].includes(fields.id)&&inherited('hinge')&&preferences.lowerHinge){
    const compatible=setting=>!setting?.push&&hingeCatalogue[setting?.article]?.kind==='overlay';
    if(compatible({article:fields.hinge}))result.hinge=preferences.lowerHinge;

@@ -482,7 +482,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                           article=article,photo=product.get('photo'),
                           reason=None if rate is not None else 'Уточните цену и единицу поставки Blum · '+article)
                 continue
-            if kitchen.is_kitchen(item) and article not in ('71B3550','173H7100','175H3100') and re.search(r'blum|бл[юу]м|legrabox|леграбокс|tandembox|тандембокс|movento', name, re.I):
+            if kitchen.is_kitchen(item) and article not in ('71B3550','173H7100','175H3100','79B9550','173L6130') and re.search(r'blum|бл[юу]м|legrabox|леграбокс|tandembox|тандембокс|movento', name, re.I):
                 lines.add('hardware','blum:'+str(article or name),name,qty,UNITS.get(unit,unit),reason='BLUM пока не оценивается',article=article)
                 continue
             product = prices.get(article,{})

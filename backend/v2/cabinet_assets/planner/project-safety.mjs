@@ -1,6 +1,7 @@
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
 import {checkProject} from './project-checks.mjs?v=20261212-assist';
 import {showTechnology} from './technology-preview.mjs?v=20261212-assist';
+import {fitSavedKitchenDrawers,fitSavedBlindHinges} from './assistant-model.mjs';
 import {fitSavedCornerStrips} from './ai-kitchen-project.mjs';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
 const button=(text,fn)=>{const e=el('button',text,'secondary');e.type='button';e.onclick=fn;return e;};
@@ -32,11 +33,13 @@ export class ProjectSafety {
       persist:(data,dirty)=>{const key=this.prefix+data.id;if(dirty)localStorage.setItem(key,JSON.stringify(data));else localStorage.removeItem(key);if(data.meta)localStorage.setItem(this.lastKey,data.meta.project_id);},
       ack:row=>{if(this.engine===engine)this.bridge.acknowledge(row);},changed:()=>{if(this.engine===engine)this.renderStatus();}});
     this.engine=engine;this.renderStatus();this.updateDraftCount();
-    // Keep the loaded revision as the baseline so an explicit save also persists the upgraded corner.
+    // Capture the original revision before fitting old cabinets so Save persists the changes.
     const scene=this.bridge.state();
     if(scene?.items){
       const {updated,warnings}=fitSavedCornerStrips(scene.items,scene.room,this.bridge);
-      if(updated){engine.capture(this.snapshot());this.bridge.refresh();}
+      const drawers=fitSavedKitchenDrawers(scene.items);
+      const hinges=fitSavedBlindHinges(scene.items,scene.kitchenParameters);
+      if(updated||drawers||hinges){engine.capture(this.snapshot());this.bridge.refresh();}
       if(warnings.length)this.bridge.status('Проверьте бленду в карточке угла. '+warnings.join(' / '));
     }
   }

@@ -22,7 +22,14 @@ test('independent row defaults combine AKS doors and Blum drawers without replac
   assert.equal(kitchenSpec(apply(id)).front.hinges['door-left'].article,'71B3550');
   assert.equal(apply(id,{kitchenOverrides:['hinge']}).hinge,'112595');
  }
- for(const id of ['wall-swing','base-vitrine','base-corner'])assert.equal(apply(id).hinge,kitchenFields(id).hinge);
+ assert.equal(apply('base-corner').hinge,'79B9550');
+ assert.equal(apply('base-corner',{kitchenOverrides:['hinge']}).hinge,'18845');
+ assert.equal(apply('base-corner',{hinge:'65559'}).hinge,'65559');
+ const saved=kitchenFields('base-corner',kitchenSpec(apply('base-corner')));
+ const aks=apply('base-corner',saved,{...settings,lowerHinge:'112595'});
+ assert.equal(aks.hinge,'18845');
+ assert.equal(kitchenSpec(aks).front.hinges['door-'+aks.swing].article,'18845');
+ for(const id of ['wall-swing','base-vitrine'])assert.equal(apply(id).hinge,kitchenFields(id).hinge);
  const mixed={...settings,lowerHinge:'112595',lowerDrawers:'legrabox'};
  assert.equal(apply('base-swing',{},mixed).hinge,'112595');
  const f=apply('base-drawer-unit',{},mixed);

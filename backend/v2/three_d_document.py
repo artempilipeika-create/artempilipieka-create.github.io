@@ -72,6 +72,9 @@ UPPER_COMMON=[
 
 def _blum_hardware(fit, plate_sku, quantity):
     from .assistant_model import BLUM_PLATES
+    if fit.get('blindPlate'):
+        return [_row(f"Петля Blum {fit['series']} {fit['angle']}° под фальшпанель с доводчиком · {fit['finish']}",quantity,'pcs',fit['article']),
+                _row(f"Крестообразная ответная планка Blum H3 · {fit['finish']}",quantity,'pcs',fit['blindPlate']['article'])]
     kind={'overlay':'накладная','half':'полунакладная','inset':'вкладная'}[fit['kind']]
     closing={'soft':'с доводчиком','standard':'с пружиной','springless':'без пружины'}[fit['closing']]
     sku=plate_sku or ('175H3100' if fit.get('frame') else '173H7100')

@@ -1,6 +1,6 @@
 import {sinkBoard} from './furniture-core.mjs';
 import {retiredCornerBatten} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
-import {fitSavedKitchenDrawers} from './assistant-model.mjs?v=20261211-corner-plinth';
+import {fitSavedKitchenDrawers,fitSavedBlindHinges} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {fitSavedCornerStrips} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {dresserCableMarks} from './dresser-layout.mjs';
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
@@ -107,4 +107,4 @@ function nativeItems(items,lookup,liraRows=[]){
  }
  return rows;
 }
-globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeDryers(items),...nativeHangers(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>isLoftFront(it)?planLoftHardware(it,items).parts:[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,topTrimNativeItems,blankNativeItem};
+globalThis.MF_BLANKS_NATIVE={retiredCornerBatten,fitSavedKitchenDrawers,fitSavedBlindHinges,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeDryers(items),...nativeHangers(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>isLoftFront(it)?planLoftHardware(it,items).parts:[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,topTrimNativeItems,blankNativeItem};

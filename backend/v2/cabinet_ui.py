@@ -90,7 +90,10 @@ def router(*,track_usage=False):
     for family in ('hinges', 'boardHinges', 'plates'):
         planner_files.update(part['photo'].removeprefix('/account/planner/') for part in blum_catalogue[family])
     planner_files.update({'kitchen-corner-hinges.json','kitchen-corner-hinge-meshes.json','kitchen-option-images/ai-corner-joint-edge.webp','kitchen-option-images/ai-corner-joint-applied.webp'})
-    planner_files.update('shelf-images/'+p['article']+'.webp' for p in json.loads((ASSETS/'kitchen-corner-hinges.json').read_text()))
+    for p in json.loads((ASSETS/'kitchen-corner-hinges.json').read_text()):
+        planner_files.add('shelf-images/'+p['article']+'.webp')
+        if plate:=p.get('blindPlate'):
+            planner_files.add('shelf-images/'+plate['article']+'.webp')
     planner_files.update({'wardrobe-prime-hinges.json','wardrobe-prime-meshes.json','wardrobe-push-open.json','wardrobe-hinge-layout.mjs','wardrobe-hinge-fit.mjs','wardrobe-hinge-mesh.mjs','wardrobe-hinge-ui.mjs'})
     planner_files.update({'wardrobe-aks-push.json','aks-push-meshes.json','wardrobe-push-layout.mjs','wardrobe-push-ui.mjs','wardrobe-push-product-ui.mjs'})
     planner_files.update('shelf-images/'+sku+'.webp' for sku in json.loads((ASSETS/'wardrobe-aks-push.json').read_text()))

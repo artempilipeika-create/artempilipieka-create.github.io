@@ -46,5 +46,41 @@
     "boundsMm": [[-44.1, -30.3, -11.7], [63.6, 30.3, 27.3]],
     "supplier": "https://aksmebel.ru/product/petli-aks-90-pod-falshpanel-s-dovodchikom-samorezy-zaglushki--23633-p/",
     "label": "AKS H0 с заглушками"
+  },
+  {
+    "article": "79B9550",
+    "kind": "blind",
+    "series": "CLIP top BLUMOTION",
+    "closing": "soft",
+    "fixing": "screw",
+    "angle": 95,
+    "file": "Петля_ CLIP top_BLUMOTION, Фальш.,+ 90 град., Вкладн., 95 град., саморез, NI +Крестообр. отв. планка, саморез, ( H=3 ), NI.fr3d",
+    "sha": "a3283731f5390b690957bbb9aaf19c4df628775d59213797e1f06712bf423085",
+    "mesh": "79B9550",
+    "brand": "Blum",
+    "finish": "NI",
+    "plateAxis": 21.5,
+    "boundsMm": [
+      [
+        -47.4,
+        -28.6,
+        -12.9
+      ],
+      [
+        51.0,
+        28.5,
+        22.2
+      ]
+    ],
+    "supplier": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/09350503-clip-top-blumotion-petlya-pod-falshpanel-95-vkladnaya-chashka-petli-na-samorezy/",
+    "photo": "/account/planner/shelf-images/79B9550.webp",
+    "label": "Blum CLIP top BLUMOTION 95° · H3 173L6130",
+    "blindPlate": {
+      "article": "173L6130",
+      "shape": "cross",
+      "finish": "NI",
+      "supplier": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/01867833-clip-otvetnaya-planka-krest-3-mm-stal-na-samorezy/",
+      "photo": "/account/planner/shelf-images/173L6130.webp"
+    }
   }
 ]

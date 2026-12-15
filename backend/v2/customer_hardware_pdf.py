@@ -56,6 +56,9 @@ def pictures():
     for part in json.loads((ASSETS/'kitchen-corner-hinges.json').read_text()):
         images[part['article']]=ASSETS/'shelf-images'/(part['article']+'.webp')
         sources[part['article']]=part['supplier']
+        if plate:=part.get('blindPlate'):
+            images[plate['article']]=ASSETS/'shelf-images'/(plate['article']+'.webp')
+            sources[plate['article']]=plate['supplier']
     rods = json.loads((ASSETS / 'rod-photos' / 'sources.json').read_bytes())
     sources.update({sku:r['source'] for sku,r in rods.items() if r.get('source')})
     for article,part in fitting_photos().items():

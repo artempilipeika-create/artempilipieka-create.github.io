@@ -2407,5 +2407,24 @@
   "z1:71B970A": [],
   "z1:71T950A": [],
   "z1:71T960A": [],
-  "z1:71T970A": []
+  "z1:71T970A": [],
+  "173L6130": [
+    {
+      "count": 2,
+      "diameter": 2,
+      "kind": "blind"
+    }
+  ],
+  "79B9550": [
+    {
+      "count": 2,
+      "diameter": 2,
+      "kind": "blind"
+    },
+    {
+      "count": 1,
+      "diameter": 35,
+      "kind": "blind"
+    }
+  ]
 }

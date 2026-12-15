@@ -276,7 +276,7 @@ class DoorHingeSetting(StrictModel):
     def match_article(self):
         product=DOOR_HINGES.get(self.article)
         if not product:raise ValueError('Выберите петлю из каталога для этого фасада.')
-        if self.plate and (self.plate,product.get('finish')) not in BLUM_PLATES:
+        if self.plate and (product['kind']=='blind' or (self.plate,product.get('finish')) not in BLUM_PLATES):
             raise ValueError('Выберите ответную планку Blum в отделке петли.')
         if (self.recess is not None or self.central) and product['kind']!='inset':
             raise ValueError('Утопление и выбор стойки задаются для вкладной двери.')

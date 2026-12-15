@@ -5,7 +5,7 @@ import {Interaction} from '../../backend/v2/cabinet_assets/planner/interaction.m
 import {History} from '../../backend/v2/cabinet_assets/planner/history.mjs';
 import {cabinetChange,cabinetPlacementItems,commitCabinet} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
 import {kitchenFeet,kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
-import {applyAssistantPlan,prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
+import {applyAssistantPlan,prepareAssistantPlan,selectedCarcass,fitSavedBlindHinges} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {applyKitchenParameters,saveKitchen,standardFields,lowerMembers,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitSavedCornerStrips} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {kitchenRowSpace} from '../../backend/v2/cabinet_assets/planner/kitchen-row.mjs';
@@ -262,8 +262,24 @@ test('a saved earlier corner keeps its boards until rebuilt, and a native cabine
  assert.equal(snapItem({...joined,rotation:0},[corner],a.room,snapOpts).anchors.corner,undefined);
 });
 
+test('an existing corner follows Blum once, respects manual AKS and switches back with the kitchen',()=>{
+ for(const pinned of [false,true]){
+  const a=project(),id=add(a,'base-corner',{hinge:'18845',kitchenOverrides:pinned?['hinge']:[]},{x:0,z:0,elevation_mm:0,rotation:0});
+  const hinge=()=>nativeDoorHinges(a.items.find(it=>it.item_id.startsWith(id+':door-')),a.items)[0].article;
+  const settings={...KITCHEN_PLANNING_DEFAULTS,lowerHinge:'71B3550'};
+  assert.equal(hinge(),'18845');
+  assert.equal(fitSavedBlindHinges(a.items,settings),!pinned);
+  assert.equal(hinge(),pinned?'18845':'79B9550');
+  assert.equal(fitSavedBlindHinges(a.items,settings),false);
+  applyKitchenParameters(a,{...settings,lowerHinge:'112595'},true);
+  assert.equal(hinge(),'18845');
+  applyKitchenParameters(a,settings,true);
+  assert.equal(hinge(),pinned?'18845':'79B9550');
+ }
+});
+
 test('blind hinge fragment origins place the cup on the moving door and both plate screws inside the fixed face',()=>{
- for(const article of ['18845','117003','65559'])for(const swing of ['left','right'])for(const rotation of [0,90,180,270]){
+ for(const article of ['18845','117003','65559','79B9550'])for(const swing of ['left','right'])for(const rotation of [0,90,180,270]){
   const a=project(),id=add(a,'base-corner',{swing,hinge:article},{x:0,z:0,elevation_mm:0,rotation});
   const board=k=>a.items.find(p=>p.item_id===id+':'+k),door=board('door-'+swing),face=board('corner-filler'),sign=swing==='left'?1:-1;
   const hinges=nativeDoorHinges(door,a.items);
@@ -273,7 +289,7 @@ test('blind hinge fragment origins place the cup on the moving door and both pla
    assert.equal(h.host_blank_id,face.item_id);assert.equal(h.joined_panel_id,door.item_id);
    const p=local(h.position,rotation),lf=local(face,rotation),ld=local(door,rotation);
    assert.equal(p.x,ld.x-sign*door.width/2);assert.equal(p.z,lf.z-face.depth/2);
-   const plate=p.x-sign*(article==='18845'?37:28),cup=p.x+sign*(article==='18845'?24.5:25.5);
+   const plate=p.x-sign*(article==='18845'?37:article==='79B9550'?21.5:28),cup=p.x+sign*(article==='18845'?24.5:25.5);
    assert.ok(Math.abs(plate-lf.x)<face.width/2-2);assert.ok(Math.abs(cup-ld.x)<=door.width/2-17.5);
   }
  }
@@ -283,7 +299,7 @@ test('sink boards carry PVC around the perimeter and blind hinges clear the actu
  const {blankNativeItem,BLANK_SOURCES}=await import('../../backend/v2/cabinet_assets/planner/blanks-native.mjs');
  const {hingeGeometry}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-hinge-mesh.mjs');
  const material={name:'ЛДСП',thickness:18};
- for(const swing of ['left','right'])for(const article of ['18845','65559','117003'])for(const rotation of [0,90,180,270]){
+ for(const swing of ['left','right'])for(const article of ['18845','65559','117003','79B9550'])for(const rotation of [0,90,180,270]){
   for(const [height,depth] of [[650,400],[720,510],[900,490]]){
    const a=project(),id=add(a,'base-corner',{width:1050,height,depth,handle:'118124',swing,hinge:article,shelves:0,workshop:{sink:true}},
     {x:400,z:-250,elevation_mm:0,rotation});

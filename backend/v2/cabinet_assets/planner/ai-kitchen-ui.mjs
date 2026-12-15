@@ -876,7 +876,10 @@ export class AIKitchenUI{
     }
    }
    if(f.id==='base-corner'||vmud(f)){
-    const selected=select('cornerHinge','Фальшпетля',f.hinge,cornerHinges.map(p=>[p.article,p.label+' · '+p.article]),v=>{f.hinge=v;f.hingeSettings=null;});
+    const selected=select('cornerHinge','Фальшпетля',f.hinge,cornerHinges.map(p=>[p.article,p.label+' · '+p.article]),v=>{
+     f.hinge=v;f.hingeSettings=null;
+     if(this.inherited&&f.id==='base-corner')f.kitchenOverrides=[...new Set([...(f.kitchenOverrides??[]),'hinge'])];
+    });
     const fit=cornerHinges.find(p=>p.article===selected.value);
     const link=el('a');link.className='kitchen-current-product';link.href=fit.supplier;link.target='_blank';link.rel='noopener';
     const card=productCard('/account/planner/shelf-images/'+fit.article+'.webp',fit.label+' · '+fit.article);

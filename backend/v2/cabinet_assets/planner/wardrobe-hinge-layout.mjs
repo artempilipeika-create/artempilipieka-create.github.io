@@ -9,7 +9,15 @@ export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...
 export const blumPlates=z1.plates;
 export const kitchenZ1Default=Object.freeze({article:'71T950A-ONS',plate:'175H3100'});
 export const hingeBrand=fit=>fit?.brand??'AKS';
+export function lowerBlindHinge(lowerHinge){
+ return lowerHinge==='71B3550'?'79B9550':'18845';
+}
 export function withMountingPlate(fit,selection){
+ // This FR3D already carries the H3 cross plate and both sets of pilots.
+ if(fit?.kind==='blind'){
+  if(selection!=null)throw Error('Фальшпетля поставляется со своей ответной планкой.');
+  return fit;
+ }
  if(hingeBrand(fit)!=='Blum')return fit;
  const sku=selection??(fit.frame?'175H3100':'173H7100');
  const plate=blumPlates.find(p=>p.sku===sku&&p.finish===fit.finish);

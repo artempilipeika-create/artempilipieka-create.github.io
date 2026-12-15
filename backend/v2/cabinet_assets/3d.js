@@ -251,7 +251,10 @@ function normalizeScene(s={}){
   const items=saved.filter(it=>!globalThis.MF_BLANKS_NATIVE?.retiredCornerBatten?.(it)).map(x=>normalizeItem(x,room));
   globalThis.MF_BLANKS_NATIVE?.alignSavedTrimReturns?.(items);
   globalThis.MF_BLANKS_NATIVE?.fitSavedMezzanineBacks?.(items);
-  globalThis.MF_BLANKS_NATIVE?.fitSavedKitchenDrawers?.(items);
+  if(!globalThis.MF_PROJECT_SAFETY){
+    globalThis.MF_BLANKS_NATIVE?.fitSavedKitchenDrawers?.(items);
+    globalThis.MF_BLANKS_NATIVE?.fitSavedBlindHinges?.(items,s.kitchenParameters);
+  }
   globalThis.MF_BLANKS_NATIVE?.fitSavedCornerPlinths?.(items);
   return{
     schema_version:2,
@@ -1912,7 +1915,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
-  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.82';
+  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.83';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+
