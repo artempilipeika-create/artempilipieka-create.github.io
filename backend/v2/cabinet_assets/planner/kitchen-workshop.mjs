@@ -190,15 +190,15 @@ export function workshopProfiles(s){
 // bank.faces: the exterior seam, edge pulls, Gola runs and dryer indexes stay put.
 function fitHiddenDrawer(s,bank,face,ceiling,hidden){
  const {behind,system}=hidden;
- const aq=system.startsWith('aq-inner-');
- if(!aq&&!['legrabox-inner-m','legrabox-inner-c'].includes(system))
-  throw Error('Выберите внутреннюю шуфляду LEGRABOX или AQ LineBox.');
+ const aq=system.startsWith('aq-inner-'),slim=system==='slimbox-inner';
+ if(!aq&&!slim&&!['legrabox-inner-m','legrabox-inner-c'].includes(system))
+  throw Error('Выберите внутреннюю шуфляду LEGRABOX, AQ LineBox или Slimbox Evolution.');
  // The AQ frame already includes its recessed front (NL + 23).
  const setback=aq?0:3,depth=s.depth-rearClearance(s)-setback;
- const metal=fitMetalDrawer(system,{clearDepth:depth,mountWidth:bank.mountWidth,facadeHeight:300,inside:true});
+ const metal=fitMetalDrawer(system,{clearDepth:depth,mountWidth:bank.mountWidth,facadeHeight:slim?131:300,inside:true,guideLength:hidden.guideLength});
  const kit=metal.kit;
  // Leave room to grip the internal front. AQ's own frame already includes this space.
- const span=aq?kit.height:Math.max(kit.height,(system==='legrabox-inner-m'?103:190)+30);
+ const span=slim?131:aq?kit.height:Math.max(kit.height,(system==='legrabox-inner-m'?103:190)+30);
  const top=Math.floor(Math.min(ceiling,face.y+face.height-drawerClearance));
  const y=top-span;
  const needed=face.metal?face.metal.y+face.metal.kit.height:
@@ -236,11 +236,8 @@ export function fitWorkshopDrawerBoxes(s,banks,runs){
    }
    if(face.dryer)continue;
    if(face.metal){
-    const {kit}=face.metal;
     face.metal.y=Math.max(face.metal.y,Math.ceil(floor));
-    face.boxTop=ceiling;
-    if(kit.boards.rear.y+kit.boards.rear.h-kit.boards.bottom.y>maxBoxHeight+.01)
-     throw Error('Для кухонной шуфляды выберите комплект с коробом до 200 мм.');
+    face.boxTop=Math.min(ceiling,face.y+face.height-drawerClearance);
     if(hidden?.behind===index)fitHiddenDrawer(s,bank,face,ceiling,hidden);
     continue;
    }

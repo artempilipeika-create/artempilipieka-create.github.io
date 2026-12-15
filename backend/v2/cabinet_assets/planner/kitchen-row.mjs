@@ -1,3 +1,6 @@
+import {drawerSeriesOptions} from './kitchen-drawer-fit.mjs';
+import {drawerSeriesPhoto} from './drawer-system-cards.mjs';
+import {hingePhotoCard} from './hardware-photos.mjs';
 import {setKitchenJoint} from './kitchen-joint.mjs';
 import {pulloutWidths,setBasketWidth} from './kitchen-baskets.mjs';
 import {dryerWidths,setDryerWidth} from './wall-dryer.mjs';
@@ -335,6 +338,26 @@ export class KitchenRowUI{
     pull:handle.value==='module'?null:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value)}});
   };
   const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},'lower');
+  const hardware=fieldset(open('Нижний ряд · фурнитура'),'Петли и направляющие');
+  const hinge=select(hardware,'Петли нижнего ряда',[
+   ['','По модулю'],['112595','AKS PRIME 3D · 112595'],['71B3550','Blum CLIP top BLUMOTION · 71B3550']
+  ],initial.lowerHinge??'');
+  const hingePreview=node('div');hardware.append(hingePreview);
+  const runners=select(hardware,'Система шуфляд нижнего ряда',[['','По модулю'],...drawerSeriesOptions],initial.lowerDrawers??'');
+  const runnerBox=node('div'),runnerPreview=node('figure'),img=node('img'),description=node('figcaption');
+  runnerPreview.className='kitchen-parameter-hardware';img.alt='';runnerPreview.append(img,description);
+  const drawHardware=()=>{
+   const card=hingePhotoCard(hinge.value);hingePreview.hidden=!card;
+   if(card){card.className='kitchen-parameter-hardware';hingePreview.replaceChildren(card);}
+   runnerPreview.hidden=!runners.value;
+   if(!runnerPreview.hidden){
+    img.src=drawerSeriesPhoto(runners.value==='legrabox'?'legrabox-m':runners.value);
+    description.textContent=runners.selectedOptions[0].text+' · фото серии';
+   }
+  };
+  runnerBox.append(runnerPreview);
+  hardware.append(runnerBox,node('p','Можно сочетать разные марки. В тумбах с двумя и тремя фасадами высота и длина подбираются автоматически. Ручной выбор сохраняется.'));
+  hinge.onchange=runners.onchange=drawHardware;drawHardware();
   const upper=body('Верхний ряд · корпус и ручка',{back:initial.upperBack,backOffset:initial.upperBackOffset,pull:initial.upperHandle},'upper');
   const penal=body('Пенал под технику · нижняя ручка',{pull:initial.penalLowerHandle},'penal');
   const edging=edgingControls(construction,initial.edging);
@@ -423,13 +446,14 @@ export class KitchenRowUI{
    e.preventDefault();if(!form.reportValidity()||save.disabled)return;
    const low=lower(),high=upper(),values={...initial,
     back:low.back,upperBack:high.back,upperHanger:high.hanger,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
+    lowerHinge:hinge.value||undefined,lowerDrawers:runners.value||undefined,
     lowerHandle:low.pull,upperHandle:high.pull,penalLowerHandle:penal().pull,
     ...heightSettings(),
     ...Object.fromEntries(offsets.map(([k,i])=>[k,i.valueAsNumber]))};
    save.disabled=true;status.textContent='';
    try{
     values.upperHeight=kitchenUpperDimensions(values,a.room).height;
-    await fetchKitchenFinishes(this.app.bridge,values.frontMaterialId);
+    await fetchKitchenFinishes(this.app.bridge,values.frontMaterialId,values.lowerDrawers);
     if(!d.open||a.state!==state)return;
     const ok=this.kitchen.change('Параметры кухни',()=>{
      applyKitchenParameters(a,values,true);

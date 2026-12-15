@@ -196,7 +196,8 @@ export function drawerSections(s,widths,legacy=false){
    else if(bank.faces[j].system){
     const z=mountFront-(internal?0:bank.faces[j].system==='slimbox-push'?4:0);
     const depth=clearDepth+z-bodyFront;
-    const metal=fitMetalDrawer(bank.faces[j].system,{clearDepth:depth,mountWidth,facadeHeight:height,inside:internal});
+    const metal=fitMetalDrawer(bank.faces[j].system,{clearDepth:depth,mountWidth,facadeHeight:height,inside:internal,
+      guideLength:bank.faces[j].guideLength,boxHeight:bank.faces[j].boxHeight});
     const y=Math.max(floor,Math.ceil(bottom));
     f.metal={...metal,y,z};
     f.hardwareBottom=y;
@@ -241,7 +242,8 @@ export function buildDrawerBoards(spec,banks,add){
      const gola=Boolean(spec.front?.topProfile);
      const error=Error('Шуфляда '+(j+1)+' · '+f.metal.product.name+' — по высоте не хватает '+gap+
        ' мм'+(gola?' между профилями Gola':' в проёме')+'. Выберите более низкий борт или увеличьте высоту фасада.');
-     if(gola&&system==='slimbox-push')error.pushWithoutGola=true;
+     if(gola)error.drawerGap={index:j,mm:Math.ceil(gap)};
+      if(gola&&system==='slimbox-push')error.pushWithoutGola=true;
      throw error;
     }
     if(!b.internal&&f!==b.hidden)add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');

@@ -1,4 +1,5 @@
 import {hingeCatalogue,hingeProduct} from './wardrobe-hinge-layout.mjs';
+import {resolveDrawerFit} from './kitchen-drawer-fit.mjs';
 import {carcassSpec} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {backTrim} from './panel-machining.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
@@ -100,6 +101,10 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
    ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&!s?{cornerLayout:'auto',blindMode:'auto'}:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:defaultWorkshop),
     ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?.hidden?{hiddenDrawer:{...s.drawerBanks[0].hidden}}:{}),
     lowerDryers:s?.drawerBanks?.[0]?.faces.map(face=>face.dryer??null)??[],
+    drawerSeries:s?.drawerBanks?.[0]?.series??'',
+    drawerPins:s?.drawerBanks?.[0]?.faces.map(face=>Boolean(face.manualBox))??[],
+    drawerLengths:s?.drawerBanks?.[0]?.faces.map(face=>face.guideLength??null)??[],
+    drawerHeights:s?.drawerBanks?.[0]?.faces.map(face=>face.boxHeight??null)??[],
     drawerSystems:s?.drawerBanks?.[0]?.faces.map(face=>face.system??null)??[]}:{}),shelves,autoShelves,shelfFixing,...(['base-basket','base-cargo','base-geo'].includes(id)||s?.kitchenBasket?{
      basketKey:s?.kitchenBasket?.variant??({'base-cargo':'114066','base-geo':'122848'})[id],
      basketArticle:s?.kitchenBasket?.article??({'base-cargo':'114066','base-geo':'122848','base-basket':'114062'})[id],
@@ -269,6 +274,30 @@ export function kitchenSpec(f){
  if(['right','both'].includes(f.light))lighting.right=line(1,f.lightAxis,f.lightStart,f.lightEnd);
  if(Object.keys(lighting).length){s.lighting=lighting;s.lightKit={control:f.workLight?'wave':'door'};}
  if(base)fitKitchenDatums(s,f.worktopDepth??600,f.offsets,f.rearGap??(f.offsets?null:legacyRearGap(f)),f.autoPlinth===true);
+ const bank=s.drawerBanks?.[0];
+ // Only the standard, unedited three-front split may borrow space from
+ // the bottom front. Never move a saved custom seam for a hardware swap.
+ let standard=false;
+ if(bank?.series&&s.kitchenModel==='base-drawer-unit'&&bank.faces.length===3&&
+    s.front.topProfile&&!bank.layout&&!bank.faces.some(face=>face.manualBox)){
+  const split=workshopDrawerHeights(s,{bottomOffset:bank.bottomOffset});
+  const matches=heights=>heights.every((h,i)=>h===bank.faces[i].height);
+  standard=matches(split);
+  const oldSeries=f.drawerUnitReference?.bank.series;
+  if(!standard&&oldSeries&&oldSeries!==bank.series){
+   // A previous automatic split may have been adjusted for another brand.
+   // Replay it first, so that custom front heights are never mistaken for it.
+   const faces=bank.faces.map((face,i)=>({...face,height:split[i]}));
+   try{
+    resolveDrawerFit({...s,drawerBanks:[{...bank,series:oldSeries,faces}]},true);
+    if(matches(faces.map(face=>face.height))){
+     bank.faces.forEach((face,i)=>{face.height=split[i];});
+     standard=true;
+    }
+   }catch{/* An unrecognised layout must retain its original front heights. */}
+  }
+ }
+ resolveDrawerFit(s,standard);
  carcassSpec(s);return s;
 }
 
@@ -288,11 +317,12 @@ function setKitchenDrawerBank(s,f,article,position){
  if(!heights.length)return;
  const pull=drawerPullSetting(article,position);
  const samePull=reference?.pull===article&&JSON.stringify(reference?.position)===JSON.stringify(position??null);
- const {faces:_faces,hidden:oldHidden,...bank}=saved??{};
+ const {faces:_faces,hidden:oldHidden,series:_series,...bank}=saved??{};
+ if(f.drawerSeries)bank.series=f.drawerSeries;
  if(f.hiddenDrawer){
   if(f.id!=='base-drawer-unit'||heights.length!==2||![0,1].includes(f.hiddenDrawer.behind))
    throw Error('Для скрытой шуфляды выберите два наружных фасада.');
-  if(f.lowerDryers?.[f.hiddenDrawer.behind])
+  if(!f.hiddenDrawer.autoPosition&&f.lowerDryers?.[f.hiddenDrawer.behind])
    throw Error('За этим фасадом уже стоит сушка. Выберите другой фасад или замените сушку обычной шуфлядой.');
   bank.hidden={...f.hiddenDrawer};
  }
@@ -305,7 +335,11 @@ function setKitchenDrawerBank(s,f,article,position){
   const previous=saved?.faces[index];
   const handle=samePull&&previous?.handle?.article===article?previous.handle:pull;
   return {height,...(previous?.width!=null?{width:previous.width}:{}),...(handle?{handle}:{}),
-   ...(f.id==='base-drawer-unit'&&heights.length===2&&f.lowerDryers?.[index]?{dryer:f.lowerDryers[index]}:f.drawerSystems?.[index]?{system:f.drawerSystems[index]}:{})};
+   ...(f.id==='base-drawer-unit'&&heights.length===2&&f.lowerDryers?.[index]?{dryer:f.lowerDryers[index]}:{
+     ...(f.drawerSystems?.[index]?{system:f.drawerSystems[index]}:{}),
+     ...(f.drawerPins?.[index]?{manualBox:true}:{}),
+     ...(f.drawerLengths?.[index]?{guideLength:f.drawerLengths[index]}:{}),
+     ...(f.drawerHeights?.[index]?{boxHeight:f.drawerHeights[index]}:{})})};
  })}];
  const machining=Object.entries(reference?.machining??{}).filter(([key])=>{
   const drawer=/^drawer-0-(\d+)-/.exec(key);

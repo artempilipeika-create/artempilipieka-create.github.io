@@ -4,6 +4,8 @@ import {hangerCodes,hangerBack} from './cabinet-hangers.mjs';
 import {projectBackMount} from './panel-machining.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
+import {drawerSeriesOptions} from './kitchen-drawer-fit.mjs';
+import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {checkEdging} from './edging.mjs';
 import {corniceHeight,topTrimSettings} from './kitchen-top-trims.mjs';
 
@@ -15,7 +17,8 @@ export const KITCHEN_MEZZANINE_DEFAULT=Object.freeze({height:400,projection:0});
 export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowerHeight:860,apron:600,upperHeight:720,upperTop:'ceiling',
  upperBack:'overlay',upperHanger:'auto',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
  penalLowerHandle:null,frontMaterialId:KITCHEN_OAK_FRONT});
-export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger'];
+export const KITCHEN_DRAWER_BOARD='48643b1e-bccb-517a-85d1-a5368682088a'; // BYSPAN 16 мм, Белый 601 PE
+export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers'];
 const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 
 export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
@@ -28,8 +31,8 @@ export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+pr
  return {top,elevation,height,mezzanine,finish};
 }
 
-export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT){
- await Promise.all([DEFAULT_MATERIALS.body_variant_id,front].filter(id=>!bridge.material(id)).map(async id=>{
+export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT,drawers=null){
+ await Promise.all([DEFAULT_MATERIALS.body_variant_id,front,...(drawers?[KITCHEN_DRAWER_BOARD]:[])].filter(id=>!bridge.material(id)).map(async id=>{
   bridge.cacheMaterial(await bridge.request('/catalogue/materials/'+encodeURIComponent(id)));
  }));
 }
@@ -41,7 +44,7 @@ export function startKitchenPlanning(adapter){
 
 export function kitchenManualOverrides(before,after){
  const fieldKeys={
-  height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle'],
+  hinge:['hinge'],drawers:['drawerSeries'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle'],
   position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body'],edging:['edging'],feet:['feet','plinthHeight']
  };
  const values=(fields,keys)=>keys[0]==='materials'?fields.materials?.[keys[1]]:keys.map(k=>fields[k]??null);
@@ -50,6 +53,9 @@ export function kitchenManualOverrides(before,after){
 }
 export function normalizeKitchenPlanning(parameters){
  const prefs={...KITCHEN_PLANNING_DEFAULTS,...parameters};
+ if(prefs.lowerHinge&&!['112595','71B3550'].includes(prefs.lowerHinge)||
+    prefs.lowerDrawers&&!drawerSeriesOptions.some(([id])=>id===prefs.lowerDrawers))
+  throw Error('Выберите петли и серию шуфляд нижнего ряда.');
  if(!['auto',...hangerCodes].includes(prefs.upperHanger))throw Error('Выберите навес AKS верхнего ряда.');
  const mm=(key,low,high)=>Number.isInteger(prefs[key])&&prefs[key]>=low&&prefs[key]<=high;
  if(!mm('lowerHeight',600,1200)||!mm('apron',350,1000)||!mm('upperHeight',200,2000)||
@@ -104,6 +110,14 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
   if(tall&&inherited('height'))result.height+=feet-floor;
  }
  if(lower){
+  if(fields.id==='base-drawer-unit'&&inherited('drawers')&&preferences.lowerDrawers)
+   result.drawerSeries=preferences.lowerDrawers;
+  if(['base-swing','base-sink','base-basket','base-geo','base-cargo'].includes(fields.id)&&inherited('hinge')&&preferences.lowerHinge){
+   const compatible=setting=>!setting?.push&&hingeCatalogue[setting?.article]?.kind==='overlay';
+   if(compatible({article:fields.hinge}))result.hinge=preferences.lowerHinge;
+   if(fields.hingeSettings)result.hingeSettings=Object.fromEntries(Object.entries(fields.hingeSettings).map(([key,setting])=>
+    [key,compatible(setting)&&setting.article!==preferences.lowerHinge?{article:preferences.lowerHinge}:setting]));
+  }
   if(preferences.worktopThickness!=null)result.worktopThickness=preferences.worktopThickness;
   if(inherited('height'))result.height=preferences.lowerHeight-(result.worktopThickness??worktop)-floor;
   result.offsets={profile:preferences.profile,surface:preferences.surface,plinth:preferences.plinth};
@@ -152,6 +166,7 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),
   ...(inherited('body')?{body:DEFAULT_MATERIALS.body_variant_id}:{})};
+ if(result.drawerSeries&&!result.materials.drawer)result.materials.drawer=KITCHEN_DRAWER_BOARD;
  return result;
 }
 

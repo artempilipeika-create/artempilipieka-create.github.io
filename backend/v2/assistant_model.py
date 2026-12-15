@@ -344,7 +344,28 @@ def metal_drawer_kit(system, depth, height):
         return None
     return next((x for x in profile['kits'] if x['range'][0]<depth<=x['range'][1] and not x.get('missing')),None)
 
+KitchenDrawerSeries = Literal['legrabox','aq','slimbox','slimbox-push']
+GuideLength = Literal[300,350,400,450,500,550,650]
+
+
+def kitchen_guide_depth(system, available, height, length):
+    # BAZIS uses (min, max] for selecting the nominal length. For a pinned
+    # runner resize only the donor. The cabinet always retains its actual depth.
+    sizes=METAL_DRAWER_KITS.get(system,{}).get('sizes',[])
+    size=next((x for x in sizes if x['range'][0]<height<=x['range'][1]),None)
+    kits=[k for k in (size or {}).get('kits',[]) if not k.get('missing')]
+    if not length:
+        return min(available,max((k['range'][1] for k in kits),default=available))
+    kit=next((k for k in kits if k['length']==length),None)
+    if not kit or available<=kit['range'][0]:
+        raise ValueError('Выбранная направляющая не подходит для этого короба или глубины.')
+    return min(available,int(kit['range'][0])+1)
+
+
 class DrawerFace(StrictModel):
+    guideLength: GuideLength | None = Field(default=None,exclude_if=lambda v:v is None)
+    boxHeight: Literal[116,151,202,230] | None = Field(default=None,exclude_if=lambda v:v is None)
+    manualBox: StrictBool | None = Field(default=None,exclude_if=lambda v:v is None)
     dryer: str | None=Field(default=None,pattern=r'^[0-9]{5,6}$',exclude_if=lambda v:v is None)
     system: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
     handle: FacadeFitting | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -353,12 +374,16 @@ class DrawerFace(StrictModel):
 
 
 class HiddenDrawer(StrictModel):
+    autoPosition: StrictBool | None = Field(default=None,exclude_if=lambda v:v is None)
+    autoBox: StrictBool | None = Field(default=None,exclude_if=lambda v:v is None)
+    guideLength: GuideLength | None = Field(default=None,exclude_if=lambda v:v is None)
     behind: int = Field(strict=True,ge=0,le=1)
     system: Literal['legrabox-inner-m','legrabox-inner-c','aq-inner-88','aq-inner-88-graphite',
-                    'aq-inner-203','aq-inner-203-graphite']
+                    'aq-inner-203','aq-inner-203-graphite','slimbox-inner']
 
 
 class DrawerBank(StrictModel):
+    series: KitchenDrawerSeries | None = Field(default=None,exclude_if=lambda v:v is None)
     hidden: HiddenDrawer | None = Field(default=None,exclude_if=lambda v:v is None)
     columnOpening: int | None = Field(default=None,ge=0,le=9,strict=True,exclude_if=lambda v:v is None)
     hingeClearanceMm: Literal[5] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -769,7 +794,7 @@ class CarcassDesign(CarcassSpec):
     kitchenLiftArticle: Literal['115816','115818','115812','115813','115817','118034'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
-    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger']] | None = Field(default=None,max_length=11,exclude_if=lambda v:v is None)
+    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers']] | None = Field(default=None,max_length=13,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenPenalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1451,13 +1476,28 @@ class CarcassDesign(CarcassSpec):
             if kit['profile'] and self.lighting and self.lighting.get('bottom'):
                 raise ValueError('Для подсветки под шкафом нужно дно из ЛДСП.')
         for slot,bank in enumerate(self.drawerBanks or []):
+            if bank and (bank.series or any(f.guideLength or f.boxHeight or f.manualBox for f in bank.faces)):
+                if self.kitchenModel not in ('base-drawer-unit','tall-appliance') or slot or bank.kind!='external':
+                    raise ValueError('Автоподбор доступен для наружных шуфляд кухни.')
+                for face in bank.faces:
+                    if face.boxHeight and face.system not in ('slimbox','slimbox-push'):
+                        raise ValueError('Выберите высоту борта Slimbox Evolution.')
+                    if face.guideLength:
+                        available=self.depth-self.rear_clearance-(4 if face.system=='slimbox-push' else 0)
+                        kitchen_guide_depth(face.system,available,face.boxHeight or face.height or 0,face.guideLength)
+                    if bank.series and not face.manualBox and not face.dryer:
+                        if not face.system or not (face.system==bank.series or
+                                bank.series in ('aq','legrabox') and face.system.startswith(bank.series+'-')):
+                            raise ValueError('Проверьте серию шуфляд и ручной выбор короба.')
             if bank and bank.hidden:
                 hidden=bank.hidden
                 if (self.kitchenModel!='base-drawer-unit' or slot or len(bank.faces)!=2 or bank.kind!='external'
                         or bank.faces[hidden.behind].dryer or not bank.faces[hidden.behind].height):
                     raise ValueError('Скрытая шуфляда требует двух наружных фасадов и отдельного короба без сушки.')
                 available=self.depth-self.rear_clearance-(0 if hidden.system.startswith('aq-') else 3)
-                kit=metal_drawer_kit(hidden.system,available,300)
+                selector=131 if hidden.system=='slimbox-inner' else 300
+                depth=kitchen_guide_depth(hidden.system,available,selector,hidden.guideLength)
+                kit=metal_drawer_kit(hidden.system,depth,selector)
                 if (not kit or kit['minWidth']>self.width-2*self.thickness or
                         kit['height']+3>bank.faces[hidden.behind].height):
                     raise ValueError('Недостаточно места для скрытой шуфляды.')

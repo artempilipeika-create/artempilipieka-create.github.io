@@ -9,10 +9,27 @@ export function drawerKit(system,depth,height){
  return {product,size,kit:size?.kits.find(kit=>matches(kit.range,depth))};
 }
 
-export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside}){
- const {product,size,kit}=drawerKit(system,clearDepth,facadeHeight);
+// The original BAZIS templates switch kits on an open lower bound. Keep
+// their front datum fixed and reduce only the depth fed to the template.
+export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside,guideLength,boxHeight}){
+ const availableDepth=clearDepth,selector=boxHeight??facadeHeight;
+ const {product,size}=drawerKit(system,clearDepth,selector);
+ if(boxHeight!=null&&(!['slimbox','slimbox-push'].includes(system)||size?.nativeHeight!==boxHeight))
+  throw Error('Выберите высоту борта из серии Slimbox Evolution.');
+ const variants=size?.kits.filter(k=>!k.missing)??[];
+ if(guideLength!=null){
+  const wanted=variants.find(k=>k.length===guideLength);
+  if(!wanted)throw Error('Для этого короба нет направляющей '+guideLength+' мм. Выберите другую длину или «Авто».');
+  const minimum=Math.floor(wanted.range[0])+1;
+  if(clearDepth<=wanted.range[0])throw Error(product.name+' · для направляющей '+guideLength+' мм не хватает '+
+   Math.ceil(minimum-clearDepth)+' мм глубины. Выберите более короткую или верните «Авто».');
+  clearDepth=Math.min(clearDepth,minimum);
+ }else if(variants.length){
+  clearDepth=Math.min(clearDepth,Math.max(...variants.map(k=>k.range[1])));
+ }
+ const {kit}=drawerKit(system,clearDepth,selector);
  if(!product||product.inside!==inside)throw Error('Выберите '+(inside?'внутреннюю':'наружную')+' систему для этой шуфляды.');
- if(!kit&&(system.startsWith('legrabox')||product.hiddenOnly)&&size&&Number.isFinite(clearDepth)){
+ if(!kit&&size&&Number.isFinite(clearDepth)){
   const minimum=Math.min(...size.kits.map(row=>row.range[0]))+1;
   if(clearDepth<minimum)throw Error(product.name+' · для самой короткой направляющей нужна полезная глубина от '+minimum+
     ' мм. Не хватает '+Math.ceil(minimum-clearDepth)+' мм. Увеличьте глубину корпуса или уменьшите отступ задней стенки.');
@@ -27,13 +44,13 @@ export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside
   if(facadeHeight<kit.height)needs.push('по высоте '+Math.ceil(kit.height-facadeHeight)+' мм');
   throw Error(product.name+' · монтажный проём от '+kit.minWidth+' мм, высота от '+kit.height+' мм. Не хватает '+needs.join(', ')+'. Увеличьте проём или выберите другую систему.');
  }
- return {system,kit,size,product,clearDepth,mountWidth,facadeHeight};
+ return {system,kit,size,product,clearDepth,availableDepth,mountWidth,facadeHeight:selector};
 }
 
 // Depth is measured from the runner datum to the usable face of the back.
 // A full-length guide never follows the overall depth of the cabinet.
 export function drawerLengthLabel(fit){
- const {kit,system,clearDepth,size}=fit;
+ const {kit,system,availableDepth:clearDepth=fit.clearDepth,size}=fit;
  const article=(kit.hardware.find(row=>/^75[03]\./.test(row.article))??kit.hardware.find(row=>row.unit==='set'))?.article?.split(/\s/)[0];
  const label=kit.length+' мм'+(article?' · арт. '+article:'');
  if(system!=='legrabox-c'&&system!=='legrabox-inner-c'&&system!=='legrabox-inner-m'&&!system.startsWith('aq-inner-'))return label;

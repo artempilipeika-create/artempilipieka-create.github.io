@@ -11,7 +11,7 @@ import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
 import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine} from './ai-kitchen.mjs?v=20261211-compact-corner';
-import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
+import {previewDrawerFit,buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
@@ -27,12 +27,13 @@ import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {alignedPenalFields,penalPicture,penalReferences} from './penal-fronts.mjs?v=20261211-constructive-fixes';
+import {drawerSeriesOptions,slimHeights} from './kitchen-drawer-fit.mjs';
 import {drawerSystemCards} from './drawer-system-cards.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from './kitchen-loft.mjs';
 import {loftHardwareNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
-import {KITCHEN_MEZZANINE_DEFAULT,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
+import {KITCHEN_MEZZANINE_DEFAULT,KITCHEN_DRAWER_BOARD,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(text,action){
@@ -203,7 +204,7 @@ export class AIKitchenUI{
   const a=this.app.adapter,state=a.state;
   try{
    if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
-   await fetchKitchenFinishes(this.app.bridge,state.kitchenParameters?.frontMaterialId);
+   await fetchKitchenFinishes(this.app.bridge,state.kitchenParameters?.frontMaterialId,state.kitchenParameters?.lowerDrawers);
    if(a.state!==state)return;
    if(id==='wall-dryer'||pulloutModels.includes(id)){this.open(null,'inside',false,id);return;}
    if(['tall-appliance','tall-cargo','wall-loft','wall-corner'].includes(id)){this.open(null,'size',false,id);return;}
@@ -266,7 +267,7 @@ export class AIKitchenUI{
   }
   this.planning=this.app.adapter.state.kitchenParameters?.lowerHeight==null?null:normalizeKitchenPlanning(this.app.adapter.state.kitchenParameters);
   this.inherited=Boolean(this.planning&&!isTall(id)&&id!=='wall-loft'&&!replaceSource);
-  this.manual=Boolean(this.fields.kitchenOverrides?.length);
+  this.manual=Boolean(this.fields.kitchenOverrides?.length||this.fields.drawerPins?.some(Boolean)||this.fields.drawerLengths?.some(Boolean)||this.fields.hiddenDrawer?.guideLength);
   this.originalFields=structuredClone(this.fields);
   this.returnArm=id==='base-corner'&&current?cornerReturnFields(this.app.adapter,current.metadata.group_id):null;this.returnDirty=false;
   if(this.returnArm?.library)this.fields.cornerBlindPinned=true;
@@ -368,7 +369,9 @@ export class AIKitchenUI{
    if(!this.manual)options.append(button('Ручной режим',()=>{this.manual=true;this.render();}));
    if(this.manual)options.append(button('Вернуть параметры кухни',()=>{
     const a=this.app.adapter,carrier=this.current?.items.find(it=>it.countertopDepthMm!=null);
-    this.fields=plannedCabinetFields(a,{...f,kitchenOverrides:[]},this.planning,carrier);
+    const reset={...f,kitchenOverrides:[],drawerPins:[],drawerLengths:[],drawerHeights:[]};
+    if(f.hiddenDrawer)reset.hiddenDrawer={system:f.hiddenDrawer.system,behind:1,autoBox:true,autoPosition:true};
+    this.fields=plannedCabinetFields(a,reset,this.planning,carrier);
     this.originalFields=structuredClone(this.fields);this.manual=false;this.changedRoles.clear();this.render();
    }));
    this.form.append(options);
@@ -650,6 +653,49 @@ export class AIKitchenUI{
    if(f.id==='base-drawer-unit')select('drawers','Количество шуфляд',f.workshop.drawers,[[2,'Две'],[3,'Три']],v=>{f.workshop.drawers=Number(v);if(v==='3'){f.lowerDryers=[];delete f.hiddenDrawer;this.previewHidden=false;}});
    if(this.tab==='inside'&&['base-drawer-unit','tall-appliance'].includes(f.id)){
     const list=el('div');list.className='ai-span';
+    const layout=f.id==='tall-appliance'?alignedPenalFields(f,this.app.adapter.items,kitchenFootHeight(f),this.current?.metadata.group_id):f;
+    const trial=changes=>previewDrawerFit(kitchenSpec({...layout,...changes}));
+    let actual;
+    try{actual=trial({});}catch{/* Keep the controls available for correcting the size. */}
+    const control=(parent,...args)=>{
+     const input=select(...args);parent.append(input.parentElement);return input;
+    };
+    const manual=!locked;
+    const series=control(list,'drawerSeries','Система шуфляд тумбы',f.drawerSeries,
+     [['','Выбор по ящикам'],...drawerSeriesOptions],v=>{
+      f.drawerSeries=v;
+      if(!v&&actual)f.drawerSystems=actual.faces.map(face=>face.metal?.system??null);
+      if(v&&!f.materials.drawer)this.useDrawerBoard(f);
+      if(this.inherited)f.kitchenOverrides=[...new Set([...f.kitchenOverrides,'drawers'])];
+     });
+    series.disabled=!manual;
+    list.append(el('p',manual?'Для коммуникаций выберите направляющую короче. Глубина корпуса сохранится.':
+     'В режиме «Авто» используется самый высокий подходящий короб и самая длинная направляющая. Для изменения длины включите «Ручной режим».'));
+    const guide=(parent,key,label,metal,length,change,autoIndex)=>{
+     if(!metal&&!length)return;
+     const allowed=metal?.size.kits.filter(k=>!k.missing&&k.range[0]<metal.availableDepth).map(k=>k.length)??[];
+     // A short runner can require a smaller box in the same family.
+     if(manual&&autoIndex!=null&&metal){
+      for(const size of [300,350,400,450,500,550,650]){
+       if(allowed.includes(size)||size>=metal.availableDepth)continue;
+       const drawerLengths=[...f.drawerLengths];drawerLengths[autoIndex]=size;
+       try{if(trial({drawerLengths}).faces[autoIndex].metal.kit.length===size)allowed.push(size);}
+       catch{/* Unsupported length for this series or opening. */}
+      }
+     }
+     const rows=[...new Set([...allowed,...(length?[length]:[])])].sort((a,b)=>b-a);
+     if(!manual){
+      if(length)parent.append(el('p','Направляющая '+length+' мм · вручную'));
+      return;
+     }
+     control(parent,key,'Направляющая · '+label,length??'',
+      [['','Авто'+(allowed.length?' · '+Math.max(...allowed)+' мм':'')],...rows.map(n=>[n,n+' мм'+(allowed.includes(n)?'':' · не подходит')])],
+      v=>change(v?Number(v):null));
+     if(length&&metal)parent.append(el('small','Запас за направляющей по монтажной схеме · '+Math.floor(metal.availableDepth-metal.clearDepth)+' мм'));
+    };
+    const summary=metal=>metal?(' · '+metal.kit.length+' мм'+(metal.system.startsWith('slimbox')&&!metal.product.inside?
+     ' · H'+slimHeights.find(([height])=>height===metal.size.nativeHeight)[1]:'')):'';
+    const clearBox=i=>{f.drawerPins[i]=false;f.drawerSystems[i]=null;f.drawerHeights[i]=null;};
     for(let i=0;i<f.workshop.drawers;i++){
      if(f.id==='base-drawer-unit'&&f.workshop.drawers===2){
       f.lowerDryers??=[];
@@ -657,8 +703,8 @@ export class AIKitchenUI{
       const selected=kits.find(p=>p.article===f.lowerDryers[i]);
       const choice=select('lowerDryer'+i,i?'Верхняя шуфляда':'Нижняя шуфляда',selected?.article??'',
        [['','Обычная шуфляда'],...kits.map(p=>[p.article,'Сушка '+p.series+' '+p.width+' · '+p.finish+' · '+p.article])],
-       v=>{f.lowerDryers[i]=v||null;if(v){f.drawerSystems[i]=null;this.previewDryer=i;}});
-      if(f.hiddenDrawer?.behind===i){
+       v=>{f.lowerDryers[i]=v||null;if(v){clearBox(i);f.drawerLengths[i]=null;this.previewDryer=i;}});
+      if(!f.hiddenDrawer?.autoPosition&&f.hiddenDrawer?.behind===i){
        for(const opt of Array.from(choice.options).slice(1))opt.disabled=true;
        choice.options[0].textContent='Обычная · сверху скрытая шуфляда';
       }
@@ -670,26 +716,41 @@ export class AIKitchenUI{
        list.append(photo);continue;
       }
      }
+     const metal=actual?.faces[i]?.metal;
+     const active=metal?.system??f.drawerSystems[i],title='Шуфляда '+(i+1)+' снизу';
      const fit=system=>{
-      const drawerSystems=[];drawerSystems[i]=system;
-      if(f.hiddenDrawer&&f.hiddenDrawer.behind!==i)drawerSystems[f.hiddenDrawer.behind]=f.drawerSystems[f.hiddenDrawer.behind];
-      const layout=f.id==='tall-appliance'?alignedPenalFields(f,this.app.adapter.items,kitchenFootHeight(f),this.current?.metadata.group_id):f;
-      const s=kitchenSpec({...layout,drawerSystems});
-      const metal=buildCarcass(s,{idPrefix:'fit'}).drawerBanks[0]?.faces[i]?.metal;
-      if(!metal)throw Error('Проверьте размеры шуфляды.');
-      return metal;
+      const drawerSystems=[...f.drawerSystems],drawerPins=[...f.drawerPins],drawerHeights=[...f.drawerHeights];
+      drawerSystems[i]=system;drawerPins[i]=true;drawerHeights[i]=active===system?drawerHeights[i]:null;
+      const result=trial({drawerSystems,drawerPins,drawerHeights})?.faces[i]?.metal;
+      if(!result)throw Error('Проверьте размеры шуфляды.');
+      return result;
      };
-     drawerSystemCards(list,{fit,selected:f.drawerSystems[i],title:'Шуфляда '+(i+1)+' снизу',apply:system=>{
-      f.drawerSystems[i]=system;this.render();
-      this.form.querySelectorAll('.drawer-system-cards')[i-(i&&f.lowerDryers?.[0]?1:0)]?.setAttribute('open','');
+     const auto=f.drawerSeries&&!f.drawerPins[i];
+     const cards=drawerSystemCards(list,{fit,selected:active,title:title+(auto?' · Высота авто':'')+summary(metal)+(f.drawerLengths[i]?' вручную':''),apply:system=>{
+      if(system!==active)f.drawerHeights[i]=null;
+      if(!system)f.drawerLengths[i]=null;
+      f.drawerSystems[i]=system;f.drawerPins[i]=true;this.manual=true;this.render();
+      this.form.querySelector('[data-box-index="'+i+'"]')?.setAttribute('open','');
      }});
+     cards.dataset.boxIndex=i;
+     if(f.drawerSeries&&f.drawerPins[i])list.append(button('Авто · '+title,()=>{clearBox(i);this.render();}));
+     if(manual&&['slimbox','slimbox-push'].includes(active))control(list,'drawerHeight'+i,'Высота борта · '+title,
+      auto?'':f.drawerHeights[i]??'',[['','Авто'],...slimHeights.map(([value,h])=>[value,'H'+h])],v=>{
+       if(!v&&f.drawerSeries){clearBox(i);return;}
+       f.drawerSystems[i]=active;f.drawerPins[i]=true;f.drawerHeights[i]=v?Number(v):null;
+      });
+     guide(list,'guideLength'+i,title,metal,f.drawerLengths[i],v=>{f.drawerLengths[i]=v;},auto?i:null);
     }
     if(f.id==='base-drawer-unit'&&f.workshop.drawers===2){
      const hidden=f.hiddenDrawer;
-     const location=select('hiddenDrawer','Скрытая шуфляда',hidden?String(hidden.behind):'',
-      [['','Нет'],['1','За верхним фасадом'],['0','За нижним фасадом']],v=>{
+     const location=control(list,'hiddenDrawer','Скрытая шуфляда',hidden?.autoPosition?'auto':hidden?String(hidden.behind):'',
+      [['','Нет'],['auto','Авто · сначала за верхним'],['1','За верхним фасадом'],['0','За нижним фасадом']],v=>{
        if(v==='')delete f.hiddenDrawer;
-       else f.hiddenDrawer={behind:Number(v),system:hidden?.system??'legrabox-inner-m'};
+       else{
+        const {autoPosition,...settings}=hidden??{system:'legrabox-inner-m',autoBox:true};
+        f.hiddenDrawer={...settings,behind:v==='auto'?1:Number(v),...(v==='auto'?{autoPosition:true}:{})};
+        if(!f.materials.drawer&&(v==='auto'||f.drawerSeries))this.useDrawerBoard(f);
+       }
        this.showOpen=true;this.previewDryer=null;
        this.previewHidden=v!=='';this.revealHidden=this.previewHidden;
       });
@@ -698,13 +759,16 @@ export class AIKitchenUI{
       option.disabled=true;option.textContent+=' · занято сушкой';
      }
      if(hidden){
-      const fit=system=>buildCarcass(kitchenSpec({...f,hiddenDrawer:{...hidden,system}}),{idPrefix:'hidden-fit'}).drawerBanks[0].hidden.metal;
+      const chosen=actual?.hidden,metal=chosen?.metal;
+      const fit=system=>trial({hiddenDrawer:{...hidden,autoBox:false,system}}).hidden.metal;
       const cards=drawerSystemCards(list,{inside:true,wood:false,hidden:true,alwaysOpen:true,
-       fit,selected:hidden.system,title:'Скрытая шуфляда · за '+(hidden.behind?'верхним':'нижним')+' фасадом',
+       fit,selected:metal?.system??hidden.system,title:'Скрытая шуфляда · за '+((chosen?.behind??hidden.behind)?'верхним':'нижним')+' фасадом'+summary(metal),
        apply:system=>{
-        hidden.system=system;this.showOpen=true;this.previewHidden=true;this.revealHidden=true;this.render();
+        delete hidden.autoBox;hidden.system=system;this.showOpen=true;this.previewHidden=true;this.revealHidden=true;this.render();
        }});
       cards.dataset.hiddenDrawer='';
+      if(!hidden.autoBox)cards.append(button('Подобрать скрытый короб автоматически',()=>{hidden.autoBox=true;this.render();}));
+      guide(cards,'hiddenGuideLength','Скрытая шуфляда',metal,hidden.guideLength,v=>{if(v)hidden.guideLength=v;else delete hidden.guideLength;});
       cards.append(el('p','Сначала выдвигается наружная шуфляда. Скрытая выдвигается отдельно, над её коробом.'));
       if(this.revealHidden){
        this.revealHidden=false;
@@ -713,7 +777,7 @@ export class AIKitchenUI{
      }else list.append(el('p','Можно оставить два фасада и добавить третью шуфляду внутри. Выберите фасад в поле «Скрытая шуфляда».'));
     }
     grid.append(list);
-    if((f.hiddenDrawer||f.drawerSystems.slice(0,f.workshop.drawers).some(Boolean))&&!f.materials.drawer){
+    if((f.drawerSeries||f.hiddenDrawer||f.drawerSystems.slice(0,f.workshop.drawers).some(Boolean))&&!f.materials.drawer){
      const notice=el('div');notice.className='ai-span';
      notice.append(el('p','Для выгрузки в БАЗИС выберите ЛДСП 16 мм для дна и задней стенки.'),
       button('Выбрать ЛДСП 16 мм',()=>{this.tab='materials';this.render();
@@ -818,7 +882,11 @@ export class AIKitchenUI{
     if(keys.length>1)select('hinge-side','Створка',this.hingeKey,keys.map(k=>[k,k.includes('upper')?'Верхняя':k.includes('lower')?'Нижняя':k.endsWith('left')?'Левая':'Правая']),v=>this.hingeKey=v);
     const key=this.hingeKey;f.hingeSettings??={};for(const k of keys)f.hingeSettings[k]??={article:f.hinge};
     const front={swing:f.swing,hinges:f.hingeSettings};
-    const editor={fields:{front},changed:()=>{f.hinge=front.hinges[key].article;this.render();},select:(parent,label,options,value,apply)=>{
+    const editor={fields:{front},changed:()=>{
+      f.hinge=front.hinges[key].article;
+      if(this.inherited&&['base-swing','base-sink','base-basket','base-geo','base-cargo'].includes(f.id))f.kitchenOverrides=[...new Set([...f.kitchenOverrides,'hinge'])];
+      this.render();
+     },select:(parent,label,options,value,apply)=>{
      const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);for(const [id,title] of options)input.add(new Option(title,id));input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;}};
     const leaf={key,height:leaves?.find(p=>p.key===key)?.height??f.height};const clear=()=>{f.handle='none';};pushControls(editor,this.form,leaf,clear);hingeControls(editor,this.form,{sections:1,depth:f.depth,thickness:18},leaf,clear);
     for(const list of this.form.querySelectorAll('.wardrobe-prime-cards')){
@@ -909,7 +977,7 @@ export class AIKitchenUI{
    select('scope','Материалы корпуса и фасадов',this.wholeKitchen?'all':'one',[['one','Этот шкаф'],['all','Все настраиваемые кухонные шкафы']],v=>this.wholeKitchen=v==='all');
    if(!locked||this.wholeKitchen)this.picker(grid,'Корпус',f.materials.body,18,m=>{f.materials.body=m;this.changedRoles.add('body');});
    else grid.append(el('p','Корпус: '+(this.app.adapter.material(f.materials.body)?.name??'Белый 605 PO')));
-   if(f.hiddenDrawer||f.drawerSystems?.some(Boolean))
+   if(f.drawerSeries||f.hiddenDrawer||f.drawerSystems?.some(Boolean))
     this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Выберите ЛДСП 16 мм');
    if((!glass||this.wholeKitchen)&&(!locked||this.wholeKitchen))this.picker(grid,'Фасады',f.materials.front,18,m=>{f.materials.front=m;this.changedRoles.add('front');});
    else grid.append(el('p',glass?'Фасады витрины · рамка Z1 и стекло.':'Фасады: '+(this.app.adapter.material(f.materials.front)?.name??'Дуб Каньон 365 SWN')));
@@ -1291,6 +1359,14 @@ export class AIKitchenUI{
    }
    return lines;
   }));
+ }
+ async useDrawerBoard(fields){
+  try{
+   await fetchKitchenFinishes(this.app.bridge,fields.materials.front,true);
+   if(this.fields!==fields||fields.materials.drawer||!this.dialog.open)return;
+   fields.materials.drawer=KITCHEN_DRAWER_BOARD;
+   this.changedRoles.add('drawer');this.render();
+  }catch(error){if(this.fields===fields)this.status.textContent=error.message;}
  }
  previewParts(){try{return this.build().parts;}catch{return [];}}
  build(){

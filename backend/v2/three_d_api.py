@@ -35,7 +35,7 @@ from .three_d_upper import upper_variant, upper_error, BY_ID as UPPER_BY_ID
 from .three_d_accessories import dishwasher, dishwasher_error, BY_ID as DISHWASHER_BY_ID
 from .three_d_gola import gola_variant, gola_error, BY_ID as GOLA_BY_ID
 from .three_d_room import Room
-from .assistant_model import metal_drawer_kit, UpperHanger
+from .assistant_model import metal_drawer_kit, UpperHanger, KitchenDrawerSeries, kitchen_guide_depth
 from .three_d_cargo import cargo_variant, cargo_error, BY_ID as CARGO_BY_ID
 from .three_d_wall_special import wall_special_variant, wall_special_error, BY_ID as WALL_SPECIAL_BY_ID
 from .three_d_open_tall import open_tall_variant, open_tall_error, BY_ID as OPEN_TALL_BY_ID
@@ -220,6 +220,8 @@ class KitchenMezzanine(StrictModel):
 
 
 class KitchenParameters(KitchenCabinetOffsets):
+    lowerHinge: Literal['112595','71B3550'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    lowerDrawers: KitchenDrawerSeries | None = Field(default=None,exclude_if=lambda v:v is None)
     upperHanger: UpperHanger | None = Field(default=None,exclude_if=lambda v:v is None)
     back: Literal['module','overlay','sides','perimeter','quarter'] = 'module'
     backOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=0.5,exclude_if=lambda v:v is None)
@@ -419,8 +421,15 @@ class FurnitureItem(StrictModel):
             if hidden:
                 spec=group.spec
                 available=spec.depth-spec.rear_clearance-(0 if hidden.system.startswith('aq-') else 3)
-                if abs(install.depth-available)>.001 or not kit or abs(self.width+kit['boards']['bottom']['deduction']-(spec.width-2*spec.thickness))>.11:
+                depth=kitchen_guide_depth(hidden.system,available,install.height,hidden.guideLength)
+                if abs(install.depth-depth)>.001 or not kit or abs(self.width+kit['boards']['bottom']['deduction']-(spec.width-2*spec.thickness))>.11:
                     raise ValueError('Проверьте глубину и ширину скрытой шуфляды.')
+            elif expected and (expected.guideLength or expected.boxHeight or bank.series):
+                available=group.spec.depth-group.spec.rear_clearance-(4 if expected.system=='slimbox-push' else 0)
+                selector=expected.boxHeight or expected.height
+                if selector is None or abs(install.height-selector)>.001 or abs(install.depth-kitchen_guide_depth(
+                        expected.system,available,selector,expected.guideLength))>.001:
+                    raise ValueError('Длина направляющей или высота короба не соответствует параметрам шуфляды.')
             if not expected or expected.system!=install.system or not kit or abs(self.depth-kit['boards']['bottom']['d'])>.11:
                 raise ValueError('Выберите подходящую систему шуфляды из БАЗИС.')
         trim=re.fullmatch(r'trim-(left|right)(?:-([2-9]|[1-9][0-9]+))?-(face|return|end)',key)
