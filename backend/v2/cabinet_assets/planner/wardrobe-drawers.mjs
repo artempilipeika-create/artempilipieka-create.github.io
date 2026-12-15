@@ -88,7 +88,7 @@ function frontHeights(bank,n,minimum=100,aligned=false){
  });
 }
 
-export function drawerSections(s,widths,legacy=false){
+export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
  const banks=s.drawerBanks??Array(widths.length).fill(null);
  if(banks.length<widths.length||banks.length>88)throw Error('Проверьте количество ниш с шуфлядами.');
  return banks.map((bank,slot)=>{
@@ -200,7 +200,7 @@ export function drawerSections(s,widths,legacy=false){
     const metal=fitMetalDrawer(bank.faces[j].system,{clearDepth:depth,mountWidth,facadeHeight:height,inside:internal,
       guideLength:bank.faces[j].guideLength,boxHeight:bank.faces[j].boxHeight});
     // Workshop correction: external LEGRABOX C in the second drawer only.
-    const lift=!internal&&j===1&&metal.system==='legrabox-c'?5:0;
+    const lift=!legacyLegraboxC&&!internal&&j===1&&metal.system==='legrabox-c'?5:0;
     const y=Math.max(floor,Math.ceil(bottom))+lift;
     f.boxY+=lift;
     f.metal={...metal,y,z};

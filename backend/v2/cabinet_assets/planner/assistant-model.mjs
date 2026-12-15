@@ -40,6 +40,8 @@ const geometry=i=>signature([i.item_id,i.blank_axis,
 export const sameAssistantSpec=(a,b)=>signature(a)===signature(b);
 export const assistantStamp=adapter=>JSON.stringify([adapter.projectId,adapter.room,adapter.items,adapter.state?.kitchenShelfFixing,adapter.state?.kitchenParameters]);
 
+const secondLegraboxC=spec=>spec.drawerBanks?.some(bank=>bank?.kind==='external'&&bank.faces?.[1]?.system==='legrabox-c');
+
 export function selectedCarcass(adapter){
  const metadata=adapter.selected?.assistant_carcass;
  if(!metadata)return null;
@@ -48,15 +50,18 @@ export function selectedCarcass(adapter){
   throw Error('Размеры этого эскиза задаются при создании исполнения в разделе «Готовые решения».');
  const prefix=metadata.name??items.map(it=>it.name).find(n=>n.endsWith(' · Боковина правая')||n.endsWith(' · Боковина левая'))?.split(' · ').slice(0,-1).join(' · ')??'Корпус ИИ';
  let matchingItems;
- const matches=(legacyGlassGap=false,legacyDrawers=false,legacyGolaShelves=false,legacyCaps=false)=>{
+ const matches=(options={})=>{
   let expected;
-  try{expected=placeCarcass(buildCarcass(metadata.spec,{idPrefix:metadata.group_id,name:prefix,legacyGlassGap,legacyDrawers,legacyGolaShelves,legacyCaps}),metadata.position);}catch{return false;}
+  try{expected=placeCarcass(buildCarcass(metadata.spec,{idPrefix:metadata.group_id,name:prefix,...options}),metadata.position);}catch{return false;}
   if(items.length!==expected.length||expected.some(i=>geometry(items.find(p=>p.item_id===i.item_id)||{})!==geometry(i)))return false;
   matchingItems=expected;return true;
  };
- if(!matches()&&!(metadata.spec.kitchenModel&&matches(false,false,false,true))&&!(metadata.spec.drawerBanks&&matches(false,true))&&!(items.some(i=>/^[468]\//.test(i.blank_shelf))&&matches(true))&&
+ // Accept a pre-lift kitchen only if the entire cabinet matches the old generated layout.
+ if(!matches()&&!(metadata.spec.kitchenModel&&secondLegraboxC(metadata.spec)&&matches({legacyLegraboxC:true}))&&
+    !(metadata.spec.kitchenModel&&matches({legacyCaps:true}))&&!(metadata.spec.drawerBanks&&matches({legacyDrawers:true}))&&
+    !(items.some(i=>/^[468]\//.test(i.blank_shelf))&&matches({legacyGlassGap:true}))&&
     !((metadata.spec.front?.topProfile||metadata.spec.front?.division?.gola||items.some(i=>i.blank_gola_runs?.length))&&
-       !items.some(i=>i.blank_binding?.gola_flush)&&matches(false,false,true)))
+       !items.some(i=>i.blank_binding?.gola_flush)&&matches({legacyGolaShelves:true})))
   throw Error('Геометрия этого корпуса изменена вручную. Продолжите редактировать детали в параметрах или создайте новый корпус.');
  if(items.some(i=>signature(i.assistant_carcass)!==signature(metadata)))throw Error('Параметры деталей корпуса различаются. Продолжите ручное редактирование.');
  return {metadata,items,originalItems:matchingItems};
@@ -70,7 +75,7 @@ export function fitSavedKitchenDrawers(items){
   const meta=it.assistant_carcass,s=meta?.spec;
   if(!s?.kitchenModel)continue;
   const caps=[...Object.values(s.front?.handles??{}),...(s.drawerBanks?.[0]?.faces??[]).map(f=>f.handle),{article:s.kitchenBasket?.pull}];
-  if(s.kitchenStandard===2&&hasWorkshopDrawers(s.kitchenModel)&&s.drawerBanks?.some(Boolean)||
+  if(secondLegraboxC(s)||s.kitchenStandard===2&&hasWorkshopDrawers(s.kitchenModel)&&s.drawerBanks?.some(Boolean)||
      s.kitchenModel==='base-drawer-unit'&&!s.front?.topProfile||caps.some(h=>edgeHandleSetback(h,h?.edge)))
    groups.set(meta.group_id,it);
  }

@@ -5,6 +5,8 @@ import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-mode
 import {KITCHEN_PLANNING_DEFAULTS,projectKitchenFields} from '../../backend/v2/cabinet_assets/planner/kitchen-planning.mjs';
 import {fitMetalDrawer,nativeMetalDrawers} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
 
+import {prepareAssistantPlan,fitSavedKitchenDrawers,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
+
 const hiddenDrawer={behind:1,autoBox:true,autoPosition:true,system:'legrabox-inner-m'};
 function fields(drawerSeries,changes={}){
  const f=kitchenFields('base-drawer-unit');
@@ -118,4 +120,37 @@ test('second external Legrabox C rises five millimetres without moving its facad
  assert.equal(b.faces[0].metal.system,'legrabox-f');
  const rows=nativeMetalDrawers(build(f).items,()=>({thickness:16})).rows;
  assert.equal(rows.length,2);
+});
+
+test('Saved LEGRABOX C with a hidden M migrates once, only on exact legacy geometry',()=>{
+ const f=fields('legrabox',{handle:'75975',height:762,width:980,depth:510,hiddenDrawer,
+  backMount:{kind:'groove',layout:'sides',width:4,offset:20,depth:8}});
+ f.workshop.drawers=2;
+ const room={width:5000,depth:3600,height:2700,setup_complete:true};
+ const adapter={room,items:[],state:{items:[],room},validate:()=>null,template:()=>null,material:()=>({thickness:16})};
+ const {items}=prepareAssistantPlan(adapter,{action:'create',spec:kitchenSpec(f)},
+  {id:'test',cabinetName:'Test',metalMaterialId:'board16',rowPosition:{x:390,z:-945,elevation_mm:0,rotation:0}});
+ const rows=()=>nativeMetalDrawers(items,id=>({variant_id:id,thickness:16})).rows;
+ const expected=rows();
+ assert.deepEqual(expected.map(r=>[r.position.y,r.target.depth]),[[118,486],[485,486],[688,483]]);
+ const boards=items.filter(i=>/:drawer-0-1-(bottom|rear)$/.test(i.item_id));
+ assert.equal(boards.length,2);
+ for(const board of boards)board.elevation_mm-=5;
+ boards[0].production_note='custom';
+ boards[1].body_variant_id='manual16';
+ assert.deepEqual(rows().map(r=>r.position.y),[118,480,688]);
+ const manual=structuredClone(items);
+ manual.find(i=>i.item_id===boards[0].item_id).elevation_mm+=.5;
+ const untouched=structuredClone(manual);
+ fitSavedKitchenDrawers(manual);
+ assert.deepEqual(manual,untouched);
+ fitSavedKitchenDrawers(items);
+ assert.deepEqual(rows().map(r=>r.position),expected.map(r=>r.position));
+ assert.deepEqual(items.filter(i=>i.item_id.endsWith('-face')).map(i=>i.elevation_mm),[101.5,481.5]);
+ assert.equal(rows()[1].production_note,'custom');
+ assert.equal(rows()[1].metal_drawer_materials.rear.variant_id,'manual16');
+ assert.ok(selectedCarcass({items,selected:items[0]}));
+ const once=structuredClone(items);
+ fitSavedKitchenDrawers(items);
+ assert.deepEqual(items,once);
 });

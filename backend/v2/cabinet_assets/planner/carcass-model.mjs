@@ -76,8 +76,8 @@ export function carcassSpec(input={}){
 import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,ovenLevel,ovenEnd,facadeOvenDatum} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 // Use the very same opening, hardware and board checks as the finished
 // carcass, without manufacturing the rest of the cabinet at each trial.
-function fittedLayout(s,widths,legacy=false){
- const layout=facadeLayout(s,drawerSections(s,widths,legacy));
+function fittedLayout(s,widths,{legacyDrawers=false,legacyLegraboxC=false}={}){
+ const layout=facadeLayout(s,drawerSections(s,widths,legacyDrawers,legacyLegraboxC));
  fitWorkshopDrawerBoxes(s,layout.banks,layout.runs);
  return layout;
 }
@@ -111,7 +111,7 @@ export function buildCarcass(input={},options={}){
   const widths=sectionWidths(s);
   if(stepped)widths[0]=insideWidth;
   if(s.drawerBanks?.some(b=>b?.layout))s.drawerBanks=fitNicheBanks(s,s.drawerBanks);
-  const {doors:leaves,banks,runs}=fittedLayout(s,widths,Boolean(options.legacyDrawers));
+  const {doors:leaves,banks,runs}=fittedLayout(s,widths,options);
   const recessed=leaves.filter(d=>d.faceOffset<=0);
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{
     const mountCut=mount?backCut(s,key,floorSide(s,key)?legHeight:0):null;
