@@ -2,7 +2,7 @@
 from uuid import uuid4
 from datetime import datetime,timezone
 from psycopg.types.json import Jsonb
-from . import financial_profiles as fp,order_revisions as revisions
+from . import edging,financial_profiles as fp,order_revisions as revisions
 from .calculation_math import plain,hash_value,CATEGORIES
 from .calculation_engine import calculate,VERSION
 from .commercial_pricing import published_prices,estimate_terms
@@ -19,6 +19,8 @@ def calculation_inputs(conn,order,content,release,profile_id=None):
     discount,discount_origin=fp.discount_for(conn,order,defaults['discount_profile_id'])
     tariff_entries=conn.execute('SELECT * FROM mf_tariff_entries WHERE book_id=%s ORDER BY operation',(tariff['book_id'],)).fetchall()
     tariffs={r['operation']:r for r in tariff_entries} if fp.effective(tariff,at) else {}
+    if fp.effective(tariff,at):
+        edging.apply_defaults(tariffs,tariff['book_id'])
     discounts={k:discount[k] for k in CATEGORIES} if discount else None
     if content.get('commercial_cut'):
         discounts=estimate_terms(content,prices,tariffs,discounts)

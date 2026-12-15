@@ -2,7 +2,7 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from . import bazis_rates, financial_profiles as profiles, kitchen_estimate, sheet_price_list, wardrobe_estimate
+from . import bazis_rates, edging, financial_profiles as profiles, kitchen_estimate, sheet_price_list, wardrobe_estimate
 from .calculation_math import CATEGORIES, dec, money
 
 
@@ -87,7 +87,7 @@ def estimate_terms(revision, prices, tariffs, discount):
             prices[ident]={'entry_id':None, 'unit':'m', 'amount':str(row['price']), 'source':row.get('source')}
 
     for key,source in (('cutting_18','cut18'), ('cutting_hdf','cutHdf'), ('cutting_36','cut36'),
-                       ('edge_normal','edgeNormal'), ('edge_complex','edgeComplex'), ('edge_thick','edgeThick'),
+                       *edging.EDGE_OPERATIONS.items(),
                        ('glue','glue18x18'), ('glued_finish_cut','cut36'), ('packaging','pack')):
         if key not in tariffs and (rate:=book['operations'].get(source)) and rate.get('price') is not None:
             tariffs[key]={'entry_id':None, 'amount':str(rate['price']), 'source':rate.get('source')}

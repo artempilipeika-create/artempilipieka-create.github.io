@@ -24,6 +24,7 @@ from .cabinet_ui import CSP
 from .commercial_dimensions import STANDARD_GLUE_ALLOWANCE_MM
 from .constructor_document import materials_for_scene, render_document
 from .db import transaction
+from .edging import settings_for
 from .events import record_event
 from .localization import document_language
 from .project_sales import load_sales, managed_project
@@ -186,6 +187,9 @@ def part_rows(source, labels, edge_book=None, frozen_glue_widths=None):
             edges = [{**edge,'side_name':side} if edge else None for side,edge in zip(labels_by_edge,raw_edges)]
             notes = [part.get('productionNote'),item.get('production_note'),
                      'Проверить стороны кромления' if review else None]
+            setting = settings_for(item, part)
+            if setting and any(edges):
+                notes.append('Клей ' + setting['adhesive'].upper())
             if part.get('laminated'):
                 final = ' × '.join(f'{size:g}' for size in finished)
                 notes.append(f'Склейка 18 + 18 мм, две заготовки на деталь · готовый размер {final} мм')

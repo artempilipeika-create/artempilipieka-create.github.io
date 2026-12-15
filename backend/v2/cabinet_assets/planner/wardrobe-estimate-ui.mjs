@@ -160,7 +160,7 @@ export class WardrobeEstimateUI{
     const scene=this.app.bridge.payload();
     this.currency.value=scene.estimateCurrency??'';
     this.currency.options[0].textContent='По профилю · '+(this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN');
-    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.room,scene.installationCents,scene.estimateCurrency,scene.materialPriceOverrides,scene.estimateDecisions]);
+    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.kitchenParameters,scene.room,scene.installationCents,scene.estimateCurrency,scene.materialPriceOverrides,scene.estimateDecisions]);
     if(!force&&key===this.key)return;
     this.key=key;this.quote=null;
     const id=++this.revision;
@@ -277,7 +277,8 @@ export class WardrobeEstimateUI{
         const priceEdit=row.price_edit;
         const own=priceEdit?.source==='project'?'Цена для этой сметы':priceEdit?.source==='account'?'Мой прайс':null;
         const purchase=own&&priceEdit.amount!=null?purchasePrice(priceEdit.amount,priceEdit.currency,priceEdit.unit):null;
-        const info=[row.article?'арт. '+row.article:null,row.qty==null?null:row.qty.toLocaleString('ru-BY',{maximumFractionDigits:4})+' '+row.unit,
+        const edgeRate=key==='work'&&row.key?.startsWith('edge')&&row.unitPrice!=null?money(row.unitPrice)+'/м':null;
+        const info=[row.article?'арт. '+row.article:null,row.qty==null?null:row.qty.toLocaleString('ru-BY',{maximumFractionDigits:4})+' '+row.unit,edgeRate,
           row.photoSeries?'фото серии':null,own,purchase,row.reason].filter(Boolean).join(' · ');
         label.append(element('small',info));
         if(row.source){

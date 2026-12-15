@@ -52,6 +52,7 @@ class Detail(StrictModel):
     width: Positive
     qty: int=Field(strict=True,ge=1,le=5000)
     size_basis: Literal['finished','blank']='finished'
+    edge_adhesive: Literal['eva','pur']='eva'
     variant_id: UUID | None=None
     custom_customer: CustomerMaterial | None=None
     supply_source: Literal['company','customer']='company'
@@ -151,7 +152,9 @@ class ProductionProfile(VersionMetadata):
     policies: Policies
 
 class Tariff(StrictModel):
-    operation: Literal['cutting_18','glued_finish_cut','edge_normal','edge_complex','edge_thick','glue','packaging']
+    operation: Literal['cutting_18','glued_finish_cut','edge_normal','edge_complex','edge_thick',
+                       'edge_normal_pur','edge_complex_pur','edge_thick_pur','edge_complex_thick',
+                       'edge_complex_thick_pur','edge_postforming','edge_postforming_pur','glue','packaging']
     amount: Annotated[Exact,Field(ge=0,le=100000)]
     currency: Literal['BYN']
     tax_convention: str | None=Field(default=None,max_length=200)
@@ -159,7 +162,34 @@ class Tariff(StrictModel):
 class TariffBook(VersionMetadata):
     effective_from: datetime
     effective_to: datetime | None=None
-    entries: list[Tariff]=Field(min_length=1,max_length=7)
+    entries: list[Tariff]=Field(min_length=1,max_length=14)
+
+
+EdgeRate = Annotated[Exact, Field(gt=0, le=100000, decimal_places=2)]
+
+
+class EdgingRates(StrictModel):
+    expected_version: int = Field(strict=True, ge=1)
+    edge_normal: EdgeRate
+    edge_complex: EdgeRate
+    edge_thick: EdgeRate
+    edge_normal_pur: EdgeRate
+    edge_complex_pur: EdgeRate
+    edge_thick_pur: EdgeRate
+    edge_complex_thick: EdgeRate
+    edge_complex_thick_pur: EdgeRate
+    edge_postforming: EdgeRate
+    edge_postforming_pur: EdgeRate
+
+    @model_validator(mode='after')
+    def compare_glues(self):
+        for key in ('edge_normal', 'edge_thick'):
+            if getattr(self, key + '_pur') <= getattr(self, key):
+                raise ValueError('Тариф PUR должен быть выше соответствующего тарифа EVA.')
+        for key in ('edge_complex', 'edge_complex_thick', 'edge_postforming'):
+            if getattr(self, key + '_pur') < getattr(self, key):
+                raise ValueError('Тариф PUR не может быть ниже соответствующего тарифа EVA.')
+        return self
 
 class SalePrice(StrictModel):
     item_id: UUID

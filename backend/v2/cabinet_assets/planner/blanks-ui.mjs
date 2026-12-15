@@ -54,6 +54,7 @@ function formHtml(kind){
       <fieldset class="mf-blank-edges"><legend>Кромка ПВХ по торцам</legend>
         ${edgeSideNames.map((label,i)=>`<label><input type="checkbox" name="edge${i}" ${i===0?'checked':''}><span>${label}</span></label>`).join('')}
       </fieldset>
+      <label>Клей для кромки<select name="edgeAdhesive"><option value="eva">EVA</option><option value="pur">PUR</option></select></label>
       <label>Толщина ПВХ, мм<select name="edgeThickness"><option value="0.4">0,4 мм</option><option value="0.8">0,8 мм</option><option value="1" selected>1 мм · как в ваших FR3D</option><option value="2">2 мм</option><option value="3">3 мм</option></select></label>
       ${!catalog?`<div class="mf-blank-fields">
         <label>X, мм<input name="x" type="number" step="0.5" value="0"></label>
@@ -98,11 +99,13 @@ function formHtml(kind){
 function readForm(form){
   const code=EDGES.map((_,i)=>form.querySelector('[name="edge'+i+'"]').checked?'1':'0').join('');
   const hook=form.elements.hook;
+  const edging=form.blankItem?.edging??form.blankItem?.assistant_carcass?.spec?.edging;
   const offset=name=>form.elements[name].value===''?null:numberField(form,name);
   return {...(hook?{blank_hook:hook.value?{article:hook.value,count:numberField(form,'hookCount'),face:textField(form,'hookFace'),along_mm:offset('hookAlong'),height_mm:offset('hookHeight')}:null}:{}),blank_length_mm:numberField(form,'length'),blank_width_mm:numberField(form,'partWidth'),
     blank_thickness_mm:numberField(form,'thickness'),blank_axis:textField(form,'axis'),
     ...(form.dataset.kind==='catalog'?{name:textField(form,'partName')}:{}),
     blank_edge_code:code,blank_edge_thickness_mm:numberField(form,'edgeThickness'),
+    ...(edging||form.elements.edgeAdhesive.value==='pur'?{edging:{mode:edging?.mode??'standard',adhesive:form.elements.edgeAdhesive.value}}:{}),
     ...(form.dataset.kind==='inspector'?{x:numberField(form,'x'),z:numberField(form,'z'),
       elevation_mm:numberField(form,'elevation'),rotation:numberField(form,'rotation')}:{elevation_mm:0})};
 }
@@ -158,7 +161,8 @@ function draw(form,room){
   const cut=cuttingSize(v);form.querySelector('[data-blank-cut]').textContent=error?'':'Размер распила: '+cut.length+' × '+cut.width+' мм';
   const m=edgeMeters(v),count=v.blank_edge_code.split('1').length-1;
   form.querySelector('[data-blank-summary]').textContent=error?'':
-    v.blank_length_mm+' × '+v.blank_width_mm+' × '+v.blank_thickness_mm+' мм · '+count+' торц. · ПВХ '+m.toFixed(2)+' м';
+    v.blank_length_mm+' × '+v.blank_width_mm+' × '+v.blank_thickness_mm+' мм · '+count+' торц. · ПВХ '+m.toFixed(2)+' м'+
+    (count?' · '+form.elements.edgeAdhesive.value.toUpperCase()+(Math.min(v.blank_length_mm,v.blank_width_mm)<60?' · сложная оклейка':''):'');
   form.querySelector('[data-blank-source]').textContent=required.includes('1')?'Кромка на обязательных торцах учтена в распиле и экспорте БАЗИС.':'Кромка остаётся на выбранных торцах при повороте детали. В деталировке и БАЗИС толщина ПВХ вычитается из готового размера.';
   const box=form.querySelector('[data-blank-error]');
   box.textContent=error;box.hidden=!error;
@@ -166,6 +170,7 @@ function draw(form,room){
 }
 function values(form,item){
   const b=normalizeBlank(item);
+  form.elements.edgeAdhesive.value=(item.edging??item.assistant_carcass?.spec?.edging)?.adhesive??'eva';
   for(const [key,value] of [['length',b.length],['partWidth',b.width],['thickness',b.thickness],['axis',b.axis],['edgeThickness',b.edgeThickness],
     ['x',item.x],['z',item.z],['elevation',b.elevation],['rotation',item.rotation]]){
     const el=form.querySelector('[name="'+key+'"]');if(el)el.value=String(value??0);
