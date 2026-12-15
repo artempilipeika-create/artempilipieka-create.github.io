@@ -69,7 +69,7 @@ test('the BAZIS payload carries the same plan cut and requires the capable impor
  const cut=vm.runInNewContext(script.slice(script.indexOf('function corniceOutline'),script.indexOf('function cornerStepOutline'))+';corniceOutline;');
  const payload=JSON.parse(await nativeDocument({scene:{items:cabinets(550),room,kitchenParameters:settings},
   name:'QA кухня',exportedAt:'2026-12-09T12:00:00Z',materials:{[front]:{name:'Дуб Каньон',thickness:18,article:'365 SWN'}}}));
- assert.equal(payload.minimum_importer,'9.9.80');
+ assert.equal(payload.minimum_importer,'9.9.81');
  const rows=payload.items.filter(row=>row.blank?.cornice_mitre);
  assert.ok(rows.length>=3);
  for(const {blank,edging,material_assignments} of rows){
