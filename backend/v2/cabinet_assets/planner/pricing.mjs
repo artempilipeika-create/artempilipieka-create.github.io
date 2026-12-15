@@ -23,7 +23,7 @@ function panelRows(parts){
 }
 function priceRows(rows,rates){
   return rows.map(r=>{
-    const rate=rates?.[r.key];
+    const rate=rates?.[r.key]??r.catalogueRate;
     if(r.quantity===null)return r;
     if(!rate||rate.currency!=='BYN'||rate.unit!==r.unit||!Number.isSafeInteger(rate.unitPriceMinor)||rate.unitPriceMinor<0)return r;
     const amountMinor=Math.round(r.quantity*rate.unitPriceMinor);
@@ -88,6 +88,12 @@ export function kitchenPriceBreakdown(items,room,templateLookup,materialLookup=(
   for(const op of runs.flatMap(r=>r.countertop_operations||[])){
     if(!operations.has(op.key))operations.set(op.key,row(op.key,op.label,0,op.unit,'countertop joints'));
     operations.get(op.key).quantity+=op.quantity;
+    if(op.tie){
+      const tie=op.tie,key='hardware:'+tie.article;
+      if(!operations.has(key))operations.set(key,row(key,tie.name,0,'pcs',tie.source,{
+        article:tie.article,catalogueRate:{currency:'BYN',unit:'pcs',unitPriceMinor:tie.unitPriceMinor}}));
+      operations.get(key).quantity+=op.quantity*tie.quantity;
+    }
   }
   const extras=priceRows([...panelRows(parts).map(r=>({...r,source:'kitchenRuns',key:'shared:'+r.key})),...operations.values()],priceList?.rates);
   const summary=totals([...modules.map(m=>({status:m.totals.status,amountMinor:m.totals.costMinor})),...extras],priceList?.markupBasisPoints);

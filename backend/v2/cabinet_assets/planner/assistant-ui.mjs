@@ -1,3 +1,4 @@
+import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {hingeCatalogue as wardrobeHinges} from './wardrobe-hinge-layout.mjs';
 import {lightKitControls,updateLightQuote} from './wardrobe-light-kit-ui.mjs';
 import {lightControls,pickLightPart} from './wardrobe-lighting-ui.mjs';
@@ -218,7 +219,8 @@ export class AssistantUI{
   const savedTop=this.isDesk&&c?.items.find(i=>i.item_id===c.metadata.group_id+':top')?.body_variant_id;
   if(!this.materials.front)this.loadMaterial('front',savedFront?.body_variant_id||savedTop||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.front_variant_id);
   if(!this.materials.drawer)this.loadMaterial('drawer',c?.items.find(i=>/:drawer-\d+-\d+-side-left$/.test(i.item_id))?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
-  if(!this.materials.metal)this.loadMaterial('metal',c?.items.find(i=>i.drawer_kit)?.body_variant_id);
+  // Existing panel assignments remain on the panels, not as one override for all kits.
+  if(!this.materials.metal&&c?.items.some(i=>i.drawer_kit))fetchDrawerBoardDefaults(this.app.bridge).then(()=>{if(!this.disposed&&this.dialog.open&&this.step===4)this.render();}).catch(()=>{});
   if(!this.materials.back)this.loadMaterial('back',c?.items.find(i=>i.item_id.endsWith(':back'))?.body_variant_id||(s?.backThickness||photo?.fields?.backThickness?null:CARCASS_BACK_MATERIAL_ID));
  }
  async loadMaterial(role,id){
@@ -401,7 +403,7 @@ export class AssistantUI{
    if(step>=4&&this.previewBuilt?.rodIssues?.length)throw Error(this.previewBuilt.rodIssues.join(' '));
    if(step>=4&&this.previewBuilt?.drawerIssues?.length)throw Error(this.previewBuilt.drawerIssues.join(' '));
    if(step>=4){
-    if(this.isDesk&&s.drawerBanks?.some(bank=>bank?.faces.some(face=>face.system))&&Number(this.materials.metal?.thickness)!==16)
+    if(this.isDesk&&s.drawerBanks?.some(bank=>bank?.faces.some(face=>face.system))&&Number(this.materials.metal?.thickness)!==16&&this.previewBuilt?.parts.some(p=>p.item.blank_thickness_mm===16&&/:drawer-\d+-\d+-(bottom|rear)$/.test(p.item.item_id)&&!p.item.body_variant_id))
      throw Error('Выберите ЛДСП 16 мм для днищ и задних стенок шуфляд.');
     for(const role of ['body',...(s.back?['back']:[]),...(s.desk||s.front||hasSurround(s.surround)||s.drawerBanks?.some(Boolean)?['front']:[]),...(s.thickness!==18&&s.drawerBanks?.some(Boolean)?['drawer']:[])]){
      const error=questionnaireMaterialError(this.materials[role],role==='back'?(s.backThickness??3):role==='front'||role==='drawer'?18:s.thickness);
@@ -858,7 +860,7 @@ export class AssistantUI{
  }
  materialPicker(role,title,thickness){
   const card=el('fieldset');const activate=()=>{const view={body:'body',back:'back',front:'fronts',drawer:'sections',metal:'sections'}[role];if(this.view!==view){this.view=view;this.draw();}};
-  card.addEventListener('focusin',activate);card.addEventListener('click',activate);card.append(el('legend',title));const m=this.materials[role];card.append(el('p',m?m.name+' · '+m.thickness+' мм':'Материал не выбран'));
+  card.addEventListener('focusin',activate);card.addEventListener('click',activate);card.append(el('legend',title));const m=this.materials[role];card.append(el('p',m?m.name+' · '+m.thickness+' мм':role==='metal'?'Авто · по цвету комплекта':'Материал не выбран'));
   const label=el('label','Поиск: '+title),input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск: '+title);label.append(input);card.append(label);
   const results=el('div');results.className='assistant-material-results';
   const search=button('Найти материал',async()=>{const epoch=this.epoch,serial=++this.serial[role];search.disabled=true;results.textContent='Поиск…';
@@ -1033,6 +1035,12 @@ export class AssistantUI{
      this.render();
     }
    }catch(error){this.output.textContent=error.message;return;}
+  }
+  if(!this.materials.metal&&this.previewBuilt?.parts.some(p=>p.item.drawer_kit)){
+   const epoch=this.epoch;
+   try{await fetchDrawerBoardDefaults(this.app.bridge);}catch(error){this.output.textContent=error.message;return;}
+   if(this.disposed||epoch!==this.epoch)return;
+   this.draw();
   }
   const error=this.error(4);if(error){this.output.textContent=error;return;}
   if(this.photoPlan?.onDraftSave){

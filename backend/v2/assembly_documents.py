@@ -92,7 +92,22 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
     missing = defaultdict(list)
     tiers = {entry['id']: entry['tier'] for entry in geometry['moduleLayout']}
     items = sorted(scene.get('items', []), key=lambda item: bool(item.get('kitchen_trim')))
+    shared = {}
+    plinth_count = 0
+
+    def shared_module(mark):
+        name = 'Общий цоколь' if mark.startswith('Ц') else 'Общая столешница'
+        return shared.setdefault(mark, {'name': name, 'tier': 'shared', 'mark': mark,
+                                         'size': None, 'items': [], 'parts': []})
+
     for item in items:
+        if len(set(item.get('blank_plinth_run') or ())) > 1:
+            plinth_count += 1
+            module = shared_module(f'Ц{plinth_count}')
+            module['items'].append(item)
+            module['parts'].extend({**part, 'source_item_id': item['item_id']}
+                                   for part in item_panels(item, geometry) or ())
+            continue
         context = item.get('assistant_carcass') or {}
         spec = context.get('spec') or {}
         trim = item.get('kitchen_trim') or {}
@@ -112,10 +127,16 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
             missing[group_id].append(item['name'])
             continue
         module['parts'].extend({**part,'source_item_id':item['item_id']} for part in panels)
-    if geometry.get('extraPanels'):
-        modules[None] = {'name': 'Столешницы и дополнительные детали', 'tier': 'shared',
-                         'size': None, 'items': [], 'parts': geometry['extraPanels']}
-    order = list(modules) if legacy_module_order else list(tiers) + ([None] if None in modules else [])
+    other = []
+    for part in geometry.get('extraPanels') or ():
+        if mark := part.get('display_mark'):
+            shared_module(mark)['parts'].append(part)
+        else:
+            other.append(part)
+    if other:
+        modules[None] = {'name': 'Дополнительные детали', 'tier': 'shared',
+                         'size': None, 'items': [], 'parts': other}
+    order = list(modules) if legacy_module_order else [k for k in tiers if k in modules] + ([None] if None in modules else [])
     unavailable = []
     next_number = max(module_numbers.values(), default=0)+1 if module_numbers is not None else 1
     for group_id in order:
@@ -129,10 +150,11 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
     # Keep the display order, but number the boards in numeric module order,
     # including manually assigned nonconsecutive cabinet numbers.
     positions = count(1)
-    for module in sorted(modules.values(), key=lambda m: int(m['mark'][1:])):
+    accessories = sorted(shared.values(), key=lambda m: (m['mark'].startswith('СТ'), int(m['mark'].lstrip('ЦСТ'))))
+    for module in sorted(modules.values(), key=lambda m: int(m['mark'][1:])) + accessories:
         module['parts'] = [{**part, 'mark': f'{module["mark"]}-{next(positions):02d}'}
                            for part in module['parts']]
-    return [modules[group_id] for group_id in order], unavailable
+    return [modules[group_id] for group_id in order] + accessories, unavailable
 
 
 def merge_native(modules, native_parts, *, match_positions=False):

@@ -34,7 +34,7 @@ PROJECT = '/3d-projects/{project_id}/sales'
 CHECKS = Path(__file__).with_name('project_release_checks.mjs')
 ASSETS = Path(__file__).with_name('cabinet_assets')
 NATIVE_FILE = '01_BAZIS.mf-bazis.json'
-RELEASE_IMPORTER = '9.9.81'
+RELEASE_IMPORTER = '9.9.82'
 ARCHIVE_LIMIT = 48_000_000
 AXIS_SIDES = {'x': ('Лево','Право'), 'y': ('Низ','Верх'), 'z': ('Зад','Перед')}
 BLANK_SIDES = {
@@ -222,6 +222,10 @@ def hardware_rows(source):
         for item in customer_hardware.with_installed_drawer_depths(module['items']):
             for row, qty, unit, pack in customer_hardware.module_components(item):
                 add_hardware(summary,row,qty,unit,pack,module['mark'])
+    for op in source.geometry.get('operations', ()):
+        if tie := op.get('tie'):
+            qty = op['qty'] * tie['quantity']
+            add_hardware(summary,{**tie, 'qty':qty},qty,'шт.',1,None)
     items = customer_hardware.project_lighting_kits(source.scene['items'])
     owners = {item['item_id']:module['mark'] for module in source.modules for item in module['items']}
     for item_id, kit in items.items():
@@ -270,7 +274,7 @@ def native_source(conn, name, scene, release, quote):
 def align_native(native, rows, scene, quote):
     by_id = {row['part_id']:row for row in rows}
     owners = {item['item_id']:module_id(item) for item in scene.get('items', ())}
-    group_numbers = {row['module_id']:int(row['module'][1:]) for row in rows}
+    group_numbers = {row['module_id']:int(row['module'][1:]) for row in rows if row['module'].startswith('M')}
     # Assembly slots locate boards inside a fragment (some native boards
     # occupy implicit slots). The release keeps the full model-wide marks.
     slots = {}
@@ -286,14 +290,20 @@ def align_native(native, rows, scene, quote):
         if part is None and len(labels)==1:
             part = by_id.get(labels[0])
         if part is None and construction.get('key')=='countertop':
+            ids = (construction.get('countertop') or {}).get('parts') or []
+            if len(ids) == 1:
+                part = by_id.get(ids[0])
+        if part is None and construction.get('key')=='countertop' and not (meta or {}).get('display_mark'):
             target = item['target']
             candidates = [row for row in rows if row['module_id'] is None and
                           sorted(row['finished'])==sorted(Decimal(str(target[a])) for a in ('width','height','depth'))]
             part = candidates[0] if len(candidates)==1 else None
         if part:
             mark = part['position']
-            item['assembly_module'] = {**(meta or {}), 'name':(meta or {}).get('name') or item['name'],
-                                       'number':int(mark.split('-')[0][1:]), 'part':slots[mark],
+            code = part['module']
+            numbering = {'number':int(code[1:])} if code.startswith('M') else {'display_mark':code}
+            item['assembly_module'] = {**(meta or {}), **numbering, 'name':(meta or {}).get('name') or item['name'],
+                                       'part':slots[mark],
                                        'item':part['part_id']}
             if item.get('metal_drawer_materials') and item.get('blank_item_id','').endswith('-bottom'):
                 rear=by_id.get(item['blank_item_id'].removesuffix('-bottom')+'-rear')

@@ -8,8 +8,8 @@ from math import hypot
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MAX_BYTES = 8_000_000
-MODULE = r'^M[1-9][0-9]{0,4}$'
-MARK = r'^M[1-9][0-9]{0,4}-[0-9]{2,5}$'
+MODULE = r'^(?:M|Ц|СТ)[1-9][0-9]{0,4}$'
+MARK = r'^(?:M|Ц|СТ)[1-9][0-9]{0,4}-[0-9]{2,5}$'
 
 
 def digest(token):

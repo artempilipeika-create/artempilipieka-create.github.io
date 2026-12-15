@@ -749,7 +749,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    }
   }
   const resize=targets.delete(id);
-  if(resize||rebuiltShelves){
+  if(resize||rebuiltShelves||changeFinish&&materialRoles.includes('drawer')&&!materials.drawer&&spec.drawerBanks?.length){
    if(resize)spec.height=datum-(spec.feet.heightMm??kitchenFoot(spec.feet.article).height);
    apply(spec,id,meta.name);
   }else{

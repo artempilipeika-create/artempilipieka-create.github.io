@@ -1,6 +1,6 @@
 """Exercise the manager's questionnaire with an isolated browser project and local or published assets."""
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 import argparse
 import json
@@ -38,6 +38,12 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
     projects.projects[pid]['scene']['displaySettings']={'environmentPreset':'showroom','wallColor':'#eeeae2','floorMaterial':'concrete','lightingPreset':'neutral'}
     account={'user_id':str(uuid4()),'account_status':'active','roles':['manager'],'email_verified':True,'capabilities':{'draft_create':True,**(capabilities or {})}}
     errors=[]
+    # Representative catalogue records: distinct 16 mm finishes and stable IDs
+    # are used by the automatic drawer-board lookup, never live inventory.
+    drawer_boards=[
+        {'variant_id':'df751abe-1905-48be-8f81-680d26665f09','name':'ЛДСП EGGER W960 SM','thickness':16,'kind':'material'},
+        {'variant_id':'12d85c71-c083-4e31-b860-e3cd972c5189','name':'ЛДСП Серый QA','thickness':16,'kind':'material'},
+    ]
     def request(route):
         req=route.request
         path=urlparse(req.url).path
@@ -46,10 +52,15 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
         if projects.route(route,path):return
         if path=='/api/v2/auth/me' and req.method=='GET':route.fulfill(json=account);return
         if path=='/api/v2/3d-assistant/status' and req.method=='GET':route.fulfill(json={'available':False,'remaining':0});return
+        if path=='/api/v2/catalogue/materials' and req.method=='GET' and parse_qs(urlparse(req.url).query).get('thickness')==['16']:
+            route.fulfill(json={'items':drawer_boards});return
         if materials and path=='/api/v2/catalogue/materials' and req.method=='GET':
             route.fulfill(json={'items':list(materials)});return
         if path.startswith('/api/v2/catalogue/materials/') and req.method=='GET':
             key=path.rsplit('/',1)[1]
+            matching=next((m for m in drawer_boards if m['variant_id']==key),None)
+            if matching:
+                route.fulfill(json=matching);return
             from backend.v2.kitchen_worktop import WORKTOP_ID, catalogue_worktop
             if key==WORKTOP_ID:
                 route.fulfill(json=catalogue_worktop());return

@@ -15,6 +15,21 @@ export function countertopContour(part){
 function world(p,run){const a=run.rotation*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return[run.position.x+p[0]*c-p[1]*s,run.position.z+p[0]*s+p[1]*c];}
 
 /** Split exposed edges at actual contacts, including partial L/U returns and stock joins. */
+function tiePockets(part){
+  const ox=part.position.x-part.size.x/2,oz=part.position.z-part.size.z/2;
+  return (part.euro_bores||[]).map(({x,z,end_x,end_z})=>{
+    const dx=(end_x-x)/50,dz=(end_z-z)/50,r=17.5,half=4,start=Math.asin(half/r);
+    const point=(along,across)=>[ox+x+along*dx-across*dz,oz+z+along*dz+across*dx];
+    // Leave a subpixel gap to the adjacent ring for the underside triangulation.
+    const path=[point(49.95,half)];
+    for(let i=0;i<=28;i++){
+      const angle=start+(2*Math.PI-2*start)*i/28;
+      path.push(point(r*Math.cos(angle),r*Math.sin(angle)));
+    }
+    path.push(point(49.95,-half));
+    return path;
+  });
+}
 export function countertopSurfaces(runs){
   const nodes=runs.flatMap(run=>run.parts.filter(p=>p.role==='counter').map(part=>{
     const points=countertopContour(part),wp=points.map(p=>world(p,run));
@@ -41,7 +56,7 @@ export function countertopSurfaces(runs){
         if(contact?.owner)joints.push([start,end]);
       }
     });
-    surfaces.set(node.part,{points,radii,joints});
+    surfaces.set(node.part,{points,radii,joints,pockets:tiePockets(node.part)});
   });
   return surfaces;
 }
@@ -95,9 +110,20 @@ export function countertopGeometry(surface,thickness=38){
     for(let k=0;k<ys.length-1;k++){triangle(v(k,i),v(k,j),v(k+1,j));triangle(v(k,i),v(k+1,j),v(k+1,i));}
   }
   for(const [k,sign]of [[0,-1],[ys.length-1,1]]){
-    const ring=rings[k],holes=(surface.holes||[]).map(points=>points.map(([x,z])=>[x,ys[k],z])),all=[...ring,...holes.flat()];
+    const openings=sign<0?[...(surface.holes||[]),...(surface.pockets||[])]:surface.holes||[];
+    const ring=rings[k],holes=openings.map(points=>points.map(([x,z])=>[x,ys[k],z])),all=[...ring,...holes.flat()];
     const contour=ring.map(p=>new THREE.Vector2(p[0],p[2]));
     for(const face of THREE.ShapeUtils.triangulateShape(contour,holes.map(h=>h.map(p=>new THREE.Vector2(p[0],p[2])))))triangle(...face.map(i=>vertex(all[i],[0,sign,0],[all[i][2],all[i][0]])));
+  }
+  for(const pocket of surface.pockets||[]){
+    const floor=pocket.map(([x,z])=>vertex([x,20,z],[0,-1,0],[z,x]));
+    for(const face of THREE.ShapeUtils.triangulateShape(pocket.map(p=>new THREE.Vector2(...p)),[]))
+      triangle(...face.map(i=>floor[i]));
+    for(let i=0;i<pocket.length;i++){
+      const a=pocket[i],b=pocket[(i+1)%pocket.length],e=edge(a,b);
+      const side=(p,y)=>vertex([p[0],y,p[1]],[-e.n[0],0,-e.n[1]],[p[0]+p[1],y]);
+      triangle(side(a,0),side(b,0),side(b,20));triangle(side(a,0),side(b,20),side(a,20));
+    }
   }
   for(const hole of surface.holes||[])for(let i=0;i<hole.length;i++){
     const a=hole[i],b=hole[(i+1)%hole.length],e=edge(a,b),sign=area(hole)>0?-1:1,n=[e.n[0]*sign,0,e.n[1]*sign];
@@ -106,6 +132,6 @@ export function countertopGeometry(surface,thickness=38){
   }
   const g=new THREE.BufferGeometry();
   for(const [name,array,size]of [['position',positions,3],['normal',normals,3],['uv',uvs,2],['color',colors,3]])g.setAttribute(name,new THREE.Float32BufferAttribute(array,size));
-  g.computeBoundingBox();g.computeBoundingSphere();g.userData={visualOnly:true,profile:'postformed-38',frontRadiusMM:FRONT_RADIUS,thicknessMM:thickness,visualCutouts:surface.holes?.length||0};
+  g.computeBoundingBox();g.computeBoundingSphere();g.userData={visualOnly:true,profile:'postformed-38',frontRadiusMM:FRONT_RADIUS,thicknessMM:thickness,tiePockets:surface.pockets?.length||0,visualCutouts:surface.holes?.length||0};
   return g;
 }

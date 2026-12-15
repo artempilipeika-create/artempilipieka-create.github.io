@@ -1843,6 +1843,9 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     const source=drawingItems.get(bazisItems[index]?.item_id||row.blank_item_id||
       row.host_blank_id||row.joined_panel_id||row.shelf_blank_id);
     if(source)row.assembly_module={...source,part:row.blank_item_id?source.part:null};
+    if(source&&bazisItems[index]&&!row.cabinet_block&&modules.size>1){
+      row.cabinet_block={id:bazisItems[index].item_id,name:source.name,part_name:row.name||source.name};
+    }
     if(source&&row.metal_drawer_materials){
       // A single native kit replaces two separately numbered drawing panels.
       const rear=drawingItems.get(row.blank_item_id.replace(/-bottom$/,'-rear'));
@@ -1858,14 +1861,34 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   // These boards are the shared section of the drawings (kitchen_geometry).
   // part and rear_part are cabinet slots, not the finished ArtPos: the
   // importer counts physical boards after unfolding each native fragment.
-  const shared=[...countertops,...plinthItems,...topTrimItems,...wallPanelItems];
+  // A joined plinth has no cabinet owner even though its board ID belongs to one run member.
+  const joined=payload.items.filter(row=>{
+    const board=projectItems.get(row.blank_item_id);
+    return new Set(board?.blank_plinth_run||[]).size>1;
+  });
+  const special=[...new Set([...joined,...plinthItems,...countertops])];
+  let sharedNumber=modules.size,plinthNumber=0,worktopNumber=0;
+  for(const row of special){
+    const countertop=countertops.includes(row), display=countertop?'СТ'+(++worktopNumber):'Ц'+(++plinthNumber);
+    const name=countertop?'Общая столешница':'Общий цоколь';
+    const ids=row.construction?.countertop?.parts||row.construction?.parts?.map(p=>p.part_id);
+    const id=row.blank_item_id||(ids?.length===1?ids[0]:null);
+    row.assembly_module={number:++sharedNumber,name,part:1,item:id?.length<=250?id:null,display_mark:display};
+    row.cabinet_block={id:'shared:'+display,name,part_name:row.name||name};
+  }
+  for(const row of counter?.nativeEuroHoles?.(countertops)||[]){
+    row.index=payload.items.length+1;
+    payload.items.push(row);
+  }
+  const euroJoints=counter?.assemblies(payload.kitchen_production.runs).filter(a=>a.native_supported).reduce((s,a)=>s+a.euro_joint_count,0)||0;
+  if(euroJoints)payload.technical_notes.push('Еврозапил · '+euroJoints+' стык(а). Стяжка AKS 13267, 100 мм · '+(2*euroJoints)+' шт. Снизу на каждую стяжку два отверстия Ø35 × 20 мм и соединительный паз 8 × 20 мм.');
+  const shared=[...topTrimItems,...wallPanelItems];
   let sharedSlot=1;
   for(const row of shared){
-    const c=row.construction;
-    const ids=c?.key==='countertop'?c.countertop.parts:c?.parts?.map(p=>p.part_id);
-    const count=c?.countertop?.native_segments?1:ids?.length||1;
+    const ids=row.construction?.parts?.map(p=>p.part_id);
+    const count=ids?.length||1;
     const id=row.blank_item_id||(ids?.length===1?ids[0]:null);
-    row.assembly_module={number:modules.size+1,name:'Столешницы и дополнительные детали',
+    row.assembly_module={number:modules.size+1,name:'Дополнительные детали',
       part:sharedSlot,item:id?.length<=250?id:null};
     sharedSlot+=count;
   }
@@ -1889,8 +1912,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
-  if(modules.size>1||shared.length||payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.80';
-  if(countertops.some(p=>p.euro_worktop))payload.minimum_importer='9.9.81';
+  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.82';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+
@@ -2006,6 +2028,10 @@ async function start(){
   globalThis.MF_CONSTRUCTOR_ACCESS?.apply(user);
   const core=globalThis.MF_FURNITURE_CORE;
   await Promise.all([...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material));
+  try{
+    const {fetchDrawerBoardDefaults}=await import('/account/planner/drawer-board-defaults.mjs');
+    await fetchDrawerBoardDefaults({request:api,cacheMaterial:m=>materials.set(String(m.variant_id),m)});
+  }catch(error){console.warn('Автоподбор ЛДСП 16 мм: '+error.message);}
   bindCatalogueControls();
   renderModuleCatalogue();
   await loadProjects();

@@ -60,6 +60,11 @@ test('U-shaped euro tops retain their exact native export and production parts',
   for(const [part,s]of countertopSurfaces(runs))verifyGeometry(part,s).dispose();
   const f=new MeshFactory({room,material:()=>null,template:it=>({production:models[it.bazis_id]})},()=>{}),g=f.dress(items);let count=0;
   g.traverse(m=>{if(m.userData.part?.role==='counter'){count++;assert.equal(m.geometry.userData.profile,'postformed-38');assert.ok(m.material.isMeshPhysicalMaterial);}});
+  let cups=0;g.traverse(m=>{if(m.userData.part?.role==='counter'){
+    cups+=m.geometry.userData.tiePockets;
+    assert.ok(m.geometry.attributes.position.array.some((v,i)=>i%3===1&&Math.abs(v-.020)<1e-6));
+  }});
+  assert.equal(cups,8);
   assert.equal(count,3);assert.equal(JSON.stringify(globalThis.MF_COUNTERTOPS.nativeItems(kitchenRuns(items,room))),before);
   f.release(g);assert.ok([...f.pool.values()].every(v=>v.refs===0));f.dispose();
 });

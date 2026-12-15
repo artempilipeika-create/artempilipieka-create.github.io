@@ -24,7 +24,7 @@ test('independent row defaults combine AKS doors and Blum drawers without replac
  const mixed={...settings,lowerHinge:'112595',lowerDrawers:'legrabox'};
  assert.equal(apply('base-swing',{},mixed).hinge,'112595');
  const f=apply('base-drawer-unit',{},mixed);
- assert.ok(f.materials.drawer);
+ assert.equal(f.materials.drawer,undefined); // Automatic selection is per kit, not a manual override.
  assert.deepEqual(bank(f).faces.map(x=>x.metal.system),['legrabox-f','legrabox-f']);
  const stored=kitchenFields(f.id,kitchenSpec({...f,drawerPins:[true],drawerSystems:['legrabox-c'],drawerLengths:[400]}));
  const after=bank(apply(f.id,stored));
@@ -108,4 +108,14 @@ test('changing brand only rebalances a factory split, and shorter guides can red
  const small=bank(fields('legrabox',{drawerLengths:[350]}));
  assert.equal(small.faces[0].metal.system,'legrabox-c');
  assert.equal(small.faces[1].metal.system,'legrabox-f');
+});
+
+test('second external Legrabox C rises five millimetres without moving its facade',()=>{
+ const f=fields('legrabox',{drawerSystems:['legrabox-f','legrabox-c'],drawerPins:[true,true]});
+ const b=bank(f);
+ assert.equal(b.faces[1].metal.system,'legrabox-c');
+ assert.equal(b.faces[1].metal.y,Math.ceil(b.faces[1].y-1.5)+5);
+ assert.equal(b.faces[0].metal.system,'legrabox-f');
+ const rows=nativeMetalDrawers(build(f).items,()=>({thickness:16})).rows;
+ assert.equal(rows.length,2);
 });

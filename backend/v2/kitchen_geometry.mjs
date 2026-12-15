@@ -193,27 +193,42 @@ function geometry(scene) {
   }
   const runs=kitchenRuns(items,room,lookup);
   const surfaces=scene.includeProductionViews?countertopSurfaces(runs):null;
+  // Match physical fragments in the BAZIS export, including split-depth tops.
+  const worktopMarks=new Map();
+  if(scene.includeDrawings){
+    globalThis.MF_COUNTERTOPS.nativeItems(runs).forEach((row,index)=>{
+      for(const id of row.construction.countertop.parts)worktopMarks.set(id,'СТ'+(index+1));
+    });
+    let count=new Set(worktopMarks.values()).size;
+    for(const top of globalThis.MF_COUNTERTOPS.assemblies(runs))if(!top.native_supported){
+      for(const id of top.parts)worktopMarks.set(id,'СТ'+(++count));
+    }
+  }
   const tapedWorktops=new Set(globalThis.MF_COUNTERTOPS.assemblies(runs).flatMap(top=>
     top.native_supported&&top.shape==='straight'&&top.source?.source_sha256===STRAIGHT_38_WORKTOP_SHA?top.parts:[]));
   for(const run of runs){
     for(const p of run.parts.filter(p=>p.role==='counter')){
       const panel=summarizePanel(p,null,null,scene.includeDrawings);
       panel.edging=sharedEdging(p.module_ids??run.members);
+      if(worktopMarks.has(p.part_id))panel.display_mark=worktopMarks.get(p.part_id);
       if(tapedWorktops.has(p.part_id)){
         panel.edges=['length','width'].flatMap(span=>[0,1].map(side=>({span,side,thick:1,clip:true})));
         if(panel.drawing)panel.drawing.orientation={length_axis:'x',width_axis:'z',thickness_axis:'y'};
       }
       if(surfaces)Object.assign(panel.drawing,{frame:{position:run.position,rotation:run.rotation},
-        worktopContour:countertopContour(p),joints:surfaces.get(p)?.joints||[]});
+        worktopContour:countertopContour(p),euroBores:p.euro_bores||[],joints:surfaces.get(p)?.joints||[]});
       extraPanels.push(panel);
     }
-    for(const op of run.countertop_operations||[])operations.push({key:op.key,name:op.label,qty:op.quantity,unit:'шт.'});
+    for(const op of run.countertop_operations||[])operations.push({key:op.key,name:op.label,qty:op.quantity,unit:'шт.',...(op.tie?{tie:op.tie}:{})});
   }
+  let plinthCount=items.filter(it=>new Set(it.blank_plinth_run||[]).size>1).length;
   for(const plan of globalThis.MF_ACCESSORIES.plans(scene,lookup)){
+    const mark='Ц'+(++plinthCount);
     if(plan.error)issues.push(plan.error);
     else for(const p of plan.parts){
       const panel=summarizePanel({...p,role:'plinth',key:p.key||'plinth'},null,null,scene.includeDrawings);
       panel.edging=sharedEdging(plan.members);
+      if(scene.includeDrawings)panel.display_mark=mark;
       if(scene.includeProductionViews)panel.drawing.frame={position:plan.position,rotation:plan.rotation};
       extraPanels.push(panel);
     }

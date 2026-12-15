@@ -48,6 +48,9 @@ for(const side of ['left','right'])for(const rotation of [0,90,180,270])test(`Au
  const items=[a,b].map(it=>({...it,countertopJoint:'euro'})),e=groups(items)[0];
  assert.equal(e.shape,side);assert.equal(e.source.joint,'euro');assert.equal(e.euro_joint_count,1);assert.equal(e.native_supported,true);
  assert.ok(tops(items).every(p=>p.contour?.length>4));
+ assert.ok(tops(items).every(p=>p.euro_bores?.length===2));
+ assert.deepEqual(C.nativeEuroHoles(C.nativeItems(kitchenRuns(items,room))),[],'the native L donor already drills four cups');
+ assert.ok(tops([a,b]).every(p=>!p.euro_bores));
  const off=groups([a,{...b,countertopEnabled:false}]);assert.equal(off.length,1);assert.equal(off[0].shape,'straight');assert.equal(off[0].joint_count,0);
  const factory=new MeshFactory({room,template:it=>({production:models[it.bazis_id]}),material:()=>null},()=>{}),g=factory.dress(items);
  let count=0;g.traverse(m=>{if(m.userData.part?.role==='counter'){count++;assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}});assert.equal(count,2);factory.release(g);factory.dispose();
@@ -61,12 +64,16 @@ test('U shape has two real seams; unequal arms follow cabinets, and disabled mid
  assert.equal(groups(items).length,1);assert.equal(u.shape,'u');assert.equal(u.euro_joint_count,2);assert.equal(u.native_supported,true);
  const long=items.map((it,i)=>i===4?cornerReturnPlacement(items[2],{...it,width:900}):it);
  const uneven=groups(long)[0];assert.equal(uneven.shape,'u');assert.notEqual(uneven.arms.left,uneven.arms.right);assert.equal(uneven.native_supported,true);
+ assert.equal(C.nativeEuroHoles(C.nativeItems(kitchenRuns(long,room))).length,8);
  assert.equal(uneven.native_segments.length,3);assert.ok(uneven.native_segments.every(p=>p.euro_outline));
  const off=items.map((it,i)=>i===1?{...it,countertopEnabled:false}:it);assert.equal(groups(off).length,2);assert.deepEqual(groups(off).map(g=>g.shape).sort(),['left','right']);
 });
 test('Joint cost uses actual corner count once and validates unit/currency, without invented rates',()=>{
  const items=uKitchen().map(it=>({...it,countertopJoint:'euro'})),lookup=it=>({production:models[it.bazis_id]});
  const b=kitchenPriceBreakdown(items,room,lookup);const e=b.extras.find(r=>r.key==='operation:countertop-euro');
+ const ties=b.extras.find(r=>r.article==='13267');
+ assert.equal(ties.quantity,4);assert.equal(ties.amountMinor,848);
+ assert.ok(!kitchenPriceBreakdown(items.map(i=>({...i,countertopJoint:'standard'})),room,lookup).extras.some(r=>r.article==='13267'));
  assert.equal(e.quantity,2);assert.equal(e.unit,'joint');assert.equal(e.amountMinor,null);
  const priced=kitchenPriceBreakdown(items,room,lookup,()=>null,{rates:{'operation:countertop-euro':{unit:'joint',currency:'BYN',unitPriceMinor:12500}}});
  assert.equal(priced.extras.find(r=>r.key===e.key).amountMinor,25000);
@@ -98,6 +105,12 @@ test('Independent depths preserve the joint, worktop extent and the two real R15
   const area=p=>Math.abs(p.reduce((a,[x,y],i)=>{const [u,v]=p[(i+1)%p.length];return a+x*v-y*u;},0)/2);
   assert.ok(Math.abs(items.reduce((a,i)=>a+area(i.euro_worktop),0)-2380*d-596*b)<.01);
   assert.equal(main.countertop_operations.length,1);
+  const holes=C.nativeEuroHoles(items);
+  assert.equal(holes.length,4);
+  const coords=holes.map(h=>rotateXZ(h.position.x,h.position.z,-rotation));
+  assert.deepEqual(coords.map(h=>h.z).sort((a,b)=>a-b),[d-65,d-65,d+35,d+35]);
+  assert.deepEqual([...new Set(coords.map(h=>h.x))].sort((a,b)=>a-b),side==='left'?[-1090,-1190+b-100]:[1190-b+100,1090]);
+  assert.ok(holes.every(row=>row.position.y===862&&row.source_file==='Отверстия для еврозапила.fr3d'));
   for(const item of items){
    assert.equal(item.source_sha256,C.source('straight','standard').source_sha256);
    for(const direction of [1,-1]){
@@ -132,6 +145,29 @@ test('Importer rebuilds and checks the real arc and front notch on a transformed
   assert.throws(verify,/контур еврозапила/);
  }
 });
+test('Euro grooves use the bottom face and the native 8 × 20 section in both panel orientations',()=>{
+ const script=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const code=script.slice(script.indexOf('function addEuroGrooves('),script.indexOf('function fitEuroWorktop('));
+ const contour=()=>({Objects:[],get Count(){return this.Objects.length;},AddLine(x,y,u,v){this.Objects.push({Pos1:{x,y},Pos2:{x:u,y:v}});}});
+ const operations={cutType:{freeForm:1},AddCut(panel,CutType,Name){
+  const cut={Name,CutType,Trajectory:contour(),Contour:contour()};panel.Cuts.Cuts.push(cut);return cut;
+ }};
+ const check=script.slice(script.indexOf('function verifyPanelMachining('),script.indexOf('function resizeAndPlaceBlank('));
+ const {add,verify}=Function('panelOperations','vector',code+check+';return {add:addEuroGrooves,verify:verifyPanelMachining};')(operations,p=>p);
+ const item={target:{width:1000,depth:600},euro_bores:[100,500].map(x=>({x,z:535,end_x:x,end_z:585}))};
+ for(const reverse of [false,true]){
+  const panel={ToObject:p=>({x:p.x,y:-p.z,z:reverse?38-p.y:p.y}),Cuts:{Cuts:[],get Count(){return this.Cuts.length;}}};
+  const frame={min:{x:-900,y:0,z:-300}},root={ToGlobal:p=>p};
+  const cuts=add(root,panel,frame,item);
+  assert.equal(cuts.length,2);
+  cuts.forEach(verify);
+  assert.deepEqual(cuts[0].plan.line,[-800,-285,-800,-235]);
+  const low=reverse?18:0;
+  assert.deepEqual(cuts[1].plan.profile,[[-4,low],[4,low],[4,low+20],[-4,low+20]]);
+  assert.throws(()=>add(root,panel,frame,{...item,euro_bores:item.euro_bores.map(p=>({...p,z:510}))}),/стяжки/);
+ }
+});
+
 test('Straight rows over stock length export separate elastic pieces with no overlap',()=>{
  const items=Array.from({length:8},(_,i)=>item(undefined,{x:i*600})),runs=kitchenRuns(items,room),native=C.nativeItems(runs);
  assert.deepEqual(native.map(i=>i.target.width),[4100,700]);

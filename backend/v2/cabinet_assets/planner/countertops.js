@@ -4,6 +4,10 @@
   const variants=root.MF_COUNTERTOP_VARIANTS||[],names={straight:'Прямая',left:'Угол слева',right:'Угол справа',u:'П-образная',custom:'Составная'};
   const near=(a,b)=>Math.abs(a-b)<.1,round=x=>Math.round(x*1e6)/1e6;
   const source=(shape,joint)=>variants.find(v=>v.shape===shape&&v.joint===(shape==='straight'?'standard':joint));
+  // AKS offer 85520. The 38 mm workshop sample has two ties per seam,
+  // each with two blind 35 × 20 cups and an 8 × 20 channel underneath.
+  const euroTie=Object.freeze({article:'13267',name:'Стяжка для столешниц AKS L-100',length:100,
+    quantity:2,unitPriceMinor:212,source:'https://aks.by/46690-84732-p?OFFER_ID=85520',date:'2026-12-15'});
   function decorate(runs,items,core){
     const {rotateXZ}=core,nodes=[];
     for(const run of runs)for(const part of run.parts.filter(p=>p.role==='counter')){
@@ -64,18 +68,39 @@
       const regular=aligned&&near(depth,600)&&(!left||near(left,600))&&(!right||near(right,600));
       const euro=aligned&&joint==='euro'&&shape!=='straight'&&assembly.target.width>left+right;
       if(euro){
+        const bores=new Map(local.map(n=>[n,[]]));
+        for(const side of ['left','right']){
+          const arm=arms[side]?.[0];
+          if(!arm)continue;
+          const seam=slab.z1-15,span=armWidth(side),inset=Math.min(100,span/3);
+          if(arm.z1-seam<euroTie.length/2+17.5){
+            assembly.native_notes.push('Недостаточно места для стяжки AKS 100 мм. Удлините примыкание на '+Math.ceil(seam+67.5-arm.z1)+' мм.');
+            continue;
+          }
+          for(const px of [arm.x0+inset,arm.x1-inset]){
+            bores.get(slab).push([px,seam-euroTie.length/2,seam]);
+            bores.get(arm).push([px,seam+euroTie.length/2,seam]);
+          }
+        }
         const W=donor.source_default.width,D=donor.source_default.depth;
         for(const panel of donor.panels){
           const n=panel.role==='main'?slab:arms[panel.role][0];
+          const toRun=(x,z)=>{
+            const world=rotateXZ(x,z,main.rotation);
+            return rotateXZ(main.position.x+world.x-n.run.position.x,main.position.z+world.z-n.run.position.z,-n.run.rotation);
+          };
           n.part.contour=panel.points.map(([x,z])=>{
             const px=x===0?x0:x===W?x1:x<=W/2&&left?x0+left+x-600:x1-right+x-W+600;
             const pz=z===0?z0:z===D?n.z1:slab.z1+z-600;
-            const world=rotateXZ(px,pz,main.rotation);
-            const point=rotateXZ(main.position.x+world.x-n.run.position.x,main.position.z+world.z-n.run.position.z,-n.run.rotation);
+            const point=toRun(px,pz);
             return [round(point.x),round(point.z)];
           });
           const xs=n.part.contour.map(p=>p[0]),zs=n.part.contour.map(p=>p[1]);
           const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+          n.part.euro_bores=bores.get(n).map(([x,z,seam])=>{
+            const c=toRun(x,z),end=toRun(x,seam);
+            return {x:round(c.x-minX),z:round(c.z-minZ),end_x:round(end.x-minX),end_z:round(end.z-minZ)};
+          });
           Object.assign(n.part,{length:round(maxX-minX),width:round(maxZ-minZ),size:{x:round(maxX-minX),y:38,z:round(maxZ-minZ)},
             position:{x:round((minX+maxX)/2),y:n.part.position.y,z:round((minZ+maxZ)/2)}});
         }
@@ -87,7 +112,7 @@
           const {part,run}=n,p=rotateXZ(part.position.x,part.position.z,run.rotation);
           const minX=part.position.x-part.length/2,minZ=part.position.z-part.width/2;
           const outline=part.contour.map(([x,z])=>[round(x-minX),round(z-minZ)]);
-          return {source:straight,parts:[part.part_id],euro_outline:outline,
+          return {source:straight,parts:[part.part_id],euro_outline:outline,euro_bores:part.euro_bores,
             label:run===main?'Основной ряд · вырез':'Примыкающий ряд · скос',
             target:{width:part.length,height:38,depth:part.width},rotation:run.rotation,material:{...part.material},
             position:{x:round(run.position.x+p.x),y:round(part.position.y-19),z:round(run.position.z+p.z)}};
@@ -103,7 +128,7 @@
         assembly.native_supported=true;assembly.native_notes=[];
         assembly.native_segments=group.map(n=>{
           const p=rotateXZ(n.part.position.x,n.part.position.z,n.run.rotation);
-          return {target:{width:n.part.length,height:n.part.thickness,depth:n.part.width},rotation:n.run.rotation,
+          return {parts:[n.part.part_id],target:{width:n.part.length,height:n.part.thickness,depth:n.part.width},rotation:n.run.rotation,
             position:{x:round(n.run.position.x+p.x),y:round(n.part.position.y-n.part.thickness/2),z:round(n.run.position.z+p.z)},material:{...n.part.material}};
         });
       }
@@ -114,7 +139,7 @@
         assembly.native_supported=true;assembly.native_notes=[];
         assembly.native_segments=group.map(n=>{
           const p=rotateXZ(n.part.position.x,n.part.position.z,n.run.rotation);
-          return {source:straight,cut_to_depth:n.part.width!==600,label:n.run===main?'Основной ряд':'Примыкающий ряд',
+          return {source:straight,parts:[n.part.part_id],cut_to_depth:n.part.width!==600,label:n.run===main?'Основной ряд':'Примыкающий ряд',
             target:{width:n.part.length,height:38,depth:n.part.width},rotation:n.run.rotation,material:{...n.part.material},
             position:{x:round(n.run.position.x+p.x),y:round(n.part.position.y-19),z:round(n.run.position.z+p.z)}};
         });
@@ -122,19 +147,34 @@
       assembly.material={...first.part.material};
       for(const n of group){n.part.countertop_assembly_id=groupId;n.part.countertop_joint=joint;}
       (main.countertop_assemblies??=[]).push(assembly);
-      for(const j of joints)(j.run.countertop_operations??=[]).push({key:'operation:countertop-'+j.joint,label:j.joint==='euro'?'Еврозапил столешницы':'Обычный стык столешницы',quantity:1,unit:'joint',corner_id:j.corner_id,return_id:j.return_id});
+      for(const j of joints)(j.run.countertop_operations??=[]).push({...(j.joint==='euro'?{tie:euroTie}:{}),key:'operation:countertop-'+j.joint,label:j.joint==='euro'?'Еврозапил столешницы':'Обычный стык столешницы',quantity:1,unit:'joint',corner_id:j.corner_id,return_id:j.return_id});
     }
   }
   function assemblies(runs){return runs.flatMap(r=>r.countertop_assemblies||[]);}
   function nativeItems(runs){
     return assemblies(runs).filter(a=>a.native_supported).flatMap(a=>a.native_segments?a.native_segments.map(s=>({...a,...s})):a).map((a,i)=>({index:i+1,bazis_id:a.source.id,source_file:a.source.source_file,source_sha256:a.source.source_sha256,
-      source_default:a.source.source_default,elastic_resize:true,...(a.euro_outline?{euro_worktop:a.euro_outline}:{}),...(a.cut_to_depth?{rectangular_worktop:true}:{}),target:a.target,position:a.position,rotation:a.rotation,
+      source_default:a.source.source_default,elastic_resize:true,...(a.euro_outline?{euro_worktop:a.euro_outline,euro_bores:a.euro_bores}:{}),...(a.cut_to_depth?{rectangular_worktop:true}:{}),target:a.target,position:a.position,rotation:a.rotation,
       name:'Столешница · '+a.label+(a.joint==='euro'?' · еврозапил':''),production_note:'Автоматически по нижним шкафам. '+a.target.width+' × '+a.target.depth+' × '+a.target.height+' мм. '+(a.joint==='euro'?'Еврозапил: '+a.euro_joint_count+' стык(а).':'Обычное соединение.'),
       body_variant_id:a.material.variant_id,front_variant_id:null,construction:{key:'countertop',parts:[{role:'body',material:a.material,thickness:a.target.height}],countertop:a}}));
+  }
+  // Whole left/right/U donors already contain these fasteners. Only the
+  // individually rebuilt panels require the separate native hole fragment.
+  function nativeEuroHoles(items){
+    const rows=[];
+    for(const item of items)for(const hole of item.euro_bores||[]){
+      const offset=root.MF_FURNITURE_CORE.rotateXZ(hole.x-item.target.width/2,hole.z-item.target.depth/2,item.rotation);
+      const name='Стяжка AKS 13267 · отверстие Ø35 × 20';
+      rows.push({name,bazis_id:'worktop-euro-bore',source_file:'Отверстия для еврозапила.fr3d',
+        source_sha256:'3739ad5d65d64826482ea2d9bcb8bf86db3f3da5c71cfc7d74b2e3733445261f',
+        euro_drill:true,elastic_resize:false,rotation:item.rotation,
+        position:{x:round(item.position.x+offset.x),y:item.position.y,z:round(item.position.z+offset.z)},
+        cabinet_block:{...item.cabinet_block,part_name:name},assembly_module:{...item.assembly_module,part:null,item:null}});
+    }
+    return rows;
   }
   function drawing(shape='left',joint='standard'){
     const left=shape==='left'||shape==='u',right=shape==='right'||shape==='u';
     return '<svg viewBox="0 0 200 110" role="img" aria-label="'+names[shape]+'"><path d="M12 12H188V'+(right?98:42)+'H'+(right?158:188)+'V42H'+(left?42:12)+'V'+(left?98:42)+'H12Z" fill="#d9e0d5" stroke="#536158" stroke-width="2"/>'+[left?'left':null,right?'right':null].filter(Boolean).map(side=>'<path d="'+(side==='left'?(joint==='euro'?'M12 38H36Q39 38 42 42':'M12 42H42'):(joint==='euro'?'M158 42Q161 38 164 38H188':'M158 42H188'))+'" fill="none" stroke="#355742" stroke-width="2"/>').join('')+'</svg>';
   }
-  root.MF_COUNTERTOPS=Object.freeze({variants,names,source,decorate,assemblies,nativeItems,drawing});
+  root.MF_COUNTERTOPS=Object.freeze({variants,names,source,decorate,assemblies,nativeItems,nativeEuroHoles,euroTie,drawing});
 })(globalThis);

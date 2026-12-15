@@ -584,6 +584,12 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
             lines.owner(by_id.get(op.get('item')))
             qty=decimal(op['mm'])/1000 if 'mm' in op else op['qty']
             lines.work(book['operations'],op['key'],qty,op['name'],op.get('unit','м'))
+            if tie := op.get('tie'):
+                article = tie['article']
+                product = prices.get(article) or {}
+                rate = decimal(product['price'])/decimal(product['pack']) if product else None
+                lines.add('hardware',article+':pcs',tie['name'],qty*tie['quantity'],'шт.',rate,
+                          record=product,article=article,photo=product.get('photo'))
         lines.owner(None)
         for issue in geometry['issues']:
             lines.add('work','shared:'+issue,issue,None,'',reason='Уточнить конструкцию')

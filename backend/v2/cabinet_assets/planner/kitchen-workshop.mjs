@@ -236,7 +236,11 @@ export function fitWorkshopDrawerBoxes(s,banks,runs){
    }
    if(face.dryer)continue;
    if(face.metal){
-    face.metal.y=Math.max(face.metal.y,Math.ceil(floor));
+    const lift=Math.max(0,Math.ceil(floor)-face.metal.y);
+    face.metal.y+=lift;
+    face.hardwareBottom+=lift;
+    face.railY+=lift;
+    face.boxY+=lift;
     face.boxTop=Math.min(ceiling,face.y+face.height-drawerClearance);
     if(hidden?.behind===index)fitHiddenDrawer(s,bank,face,ceiling,hidden);
     continue;
