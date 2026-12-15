@@ -1861,6 +1861,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(payload.items.some(row=>row.construction?.foot_side_mm!=null))payload.minimum_importer='9.9.72';
   if(fittingItems.some(row=>row.wardrobe_fitting?.startsWith('kitchen-dryer-')))payload.minimum_importer='9.9.73';
   if(fittingItems.some(row=>row.fitting_id==='cabinet-hanger'))payload.minimum_importer='9.9.74';
+  if(blankItems.some(row=>row.blank?.axis==='side'&&/:corner-strip-edge-(?:body|end)$/.test(row.blank_item_id)&&
+    !Number.isInteger(row.blank.length)))payload.minimum_importer='9.9.75';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
@@ -1878,7 +1880,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(hingeItems.some(it=>it.kitchen_loft_hardware))guidance.push('Для антресолей нужны отдельные фрагменты петель PRIME 112602 и газлифтов AKS из библиотеки БАЗИС.');
   if(doorHardware.length)guidance.push('Ручки и профили: '+doorHardware.length+' шт.');
   if(liraProfiles.length)guidance.push('Профили LIRA · '+liraProfiles.length+' отр. Фрагменты входят в комплект AKS.');
-  if(fittingItems.some(row=>row.fitting_id==='cabinet-hanger'))guidance.push('Для навесов выберите импортёр 9.9.74 и папку «Навесы и шины AKS».');
+  if(fittingItems.some(row=>row.fitting_id==='cabinet-hanger'))guidance.push('Для навесов укажите папку «Навесы и шины AKS».');
   if(fittingItems.some(row=>row.dryer_holes))guidance.push('Для сушек выберите папку с исходными FR3D верхнего монтажа.');
   if(pullouts)guidance.push('Для фурнитуры выберите общую папку с исходными FR3D из «ИИ» и «Направляющие».');
   if(fittingItems.some(row=>row.article==='36027'))guidance.push('NORWIG 36027 · выставьте задние стабилизаторы по шагу 7 инструкции AKS в проём 114 мм.');

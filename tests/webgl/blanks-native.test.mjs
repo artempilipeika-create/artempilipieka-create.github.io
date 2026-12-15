@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {blankItem,cuttingSize} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
 import {BLANK_SOURCES,blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 import {newDresser,setDresserLayout,syncDresser} from '../../backend/v2/cabinet_assets/planner/dresser-layout.mjs';
@@ -44,6 +45,44 @@ test('BAZIS bands both returns of a sink false-panel step and the rounded Gola c
   assert.ok(panel.Contour.lines.length>=6);
   assert.deepEqual(panel.Butts.Butts.map(b=>b.ElemIndex),panel.Contour.lines.map((_,i)=>i));
   if(!stepped)assert.ok(panel.Contour.lines.some(points=>points.length===3));
+ }
+});
+
+test('VMUD preserves both half-mm returns and the three double fascia screws in BAZIS',()=>{
+ for(const swing of ['left','right'])for(const rotation of [0,90,180,270]){
+  const f=kitchenFields('wall-corner');
+  Object.assign(f,{swing,width:800,height:862,depth:317,handle:'none',hinge:'18845'});
+  Object.assign(f.workshop,{cornerFinish:'vmud',blindMode:'auto',returnDepth:317,returnProjection:18});
+  const spec=kitchenSpec(f),items=placeCarcass(buildCarcass(spec,{idPrefix:'turn'}),{x:350,z:-400,elevation_mm:1520,rotation})
+   .map(p=>({...p,assistant_carcass:{group_id:'turn',spec}}));
+  const loaded=new Set();
+  for(const key of ['face','body','end']){
+   const strip=items.find(p=>p.item_id==='turn:corner-strip-edge-'+key),row=blankNativeItem(strip,material,items);
+   const length=key==='face'?859:842.5;
+   const {c,obj,panel,frame}=setup('1111');
+   for(const minimum_importer of ['9.9.74','9.9.75'])
+    c.validateProjectExport({format:'martin-forest-bazis-native-v3',items:[row],minimum_importer},'turn.json');
+   c.resizeAndPlace(obj,row,[]);
+   assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,length,50]);
+   assert.deepEqual(row.blank.cut,{length:length-2,width:48});
+   assert.equal(panel.Butts.Count,4);
+   const centre=obj.ToGlobal({x:9,y:0,z:25});
+   for(const axis of ['x','y','z'])close(centre[axis],row.position[axis]);
+   loaded.add(row.blank_item_id);
+   if(key==='face')continue;
+   const invalid={...row,blank:{...row.blank,length:842.25},target:{...row.target,height:842.25}};
+   assert.throws(()=>c.resizeAndPlace(obj,invalid,[]),/Некорректные параметры заготовки/);
+   assert.throws(()=>c.resizeAndPlace(obj,{...row,blank_item_id:'turn:left'},[]),/Некорректные параметры заготовки/);
+  }
+  const screws=nativeCarcassJoints(items).filter(k=>k.article==='12867');
+  assert.equal(screws.length,3);
+  for(const screw of screws){
+   assert.ok(loaded.has(screw.host_blank_id)&&loaded.has(screw.joined_panel_id));
+   const {c,obj}=setup('1111');
+   c.resizeAndPlace(obj,screw,[]);
+   const anchor=obj.ToGlobal({x:0,y:0,z:0});
+   for(const k of ['x','y','z'])close(anchor[k],screw.position[k]);
+  }
  }
 });
 
