@@ -1,6 +1,7 @@
 """Commercial allow-list for a saved calculation and its recorded layout."""
 from .calculation_math import money, plain
 from .commercial_dimensions import rectangle_area_m2
+from . import edging
 
 TITLE='ПРЕДВАРИТЕЛЬНЫЙ РАСЧЁТ'
 DISCLAIMER='Стоимость рассчитана до фактического производственного раскроя. Окончательная стоимость подтверждается после проверки заказа специалистом Martin Forest и фактического раскроя.'
@@ -52,6 +53,8 @@ def project(calculation, *, number, name, customer, revision_number, date):
         elif l['category']=='services':
             if l['quantity'] is not None and str(l['quantity']).strip('0.')=='': continue
             title=OPERATIONS.get(l['operation'],'Производственная операция')
+            if l['operation'] in edging.EDGE_OPERATIONS and l.get('edge_adhesive'):
+                title=edging.title(l['operation'])
             services.append({'name':title,'quantity':l['quantity'],'unit':l['unit'],'unit_price':l['unit_price'],'amount':l['gross']})
             if l['state']!='complete': unresolved.append('Объём или тариф: '+title)
         elif l['state']!='complete':
@@ -72,7 +75,7 @@ def project(calculation, *, number, name, customer, revision_number, date):
             e=assignment.get('edge')
             sides[side]=({k:e.get(k) for k in ('name','article','width','thickness')} if e else None)
         backing=d.get('glue_backing') or {}
-        details.append({'number':index,'name':d.get('name',''),'comments':d.get('comments',''),
+        details.append({'number':index,'name':d.get('name',''),'comments':' · '.join(filter(None,(d.get('comments',''),edging.cut_note(d)))),
             'material':material(d.get('material') or {}),'length':d.get('length'),'width':d.get('width'),
             **({'size_basis':d.get('size_basis','finished')} if inputs['revision'].get('commercial_cut') else {}),
             'qty':d.get('qty'),'grain':d.get('grain'),'rotation':d.get('rotation'),'route':d.get('route','solid'),

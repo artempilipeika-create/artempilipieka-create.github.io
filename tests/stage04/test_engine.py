@@ -128,11 +128,12 @@ def test_cal16_solid36_not_glued_not_cut18():
     assert not r['manufacturing_recipes'] and not op(r,'cutting_18') and not op(r,'glued_finish_cut')
     assert any(r['code']=='NC-09_CUT_SCOPE_REQUIRED' for r in r['reasons'])
 
-def test_cal17_ambiguous_thick_complex_not_double_billed():
+def test_cal17_narrow_part_uses_complex_only_even_with_wide_tape():
     x,e=fixture();detail(x).update(length='40',width='500');e.update(width='43',thickness='2')
+    x['tariffs']['edge_complex_thick']={'amount':'15.61','entry_id':'test-wide'}
     detail(x)['edges']={'W1':{'edge':e,'supply_source':'company'}};r=calculate(x)
-    assert not op(r,'edge_complex') and not op(r,'edge_thick')
-    assert op(r,'edge_processing')[0]['state']=='needs_confirmation'
+    assert not op(r,'edge_thick') and not op(r,'edge_processing')
+    assert [line['gross'] for line in op(r,'edge_complex_thick')]==['7.81']
 
 def test_cal18_financial_input_injection_and_float_rejected():
     from pydantic import ValidationError

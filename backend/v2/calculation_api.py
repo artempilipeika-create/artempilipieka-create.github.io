@@ -1,12 +1,15 @@
 """Stage 4 structured API. No PDF, production transport, final price or new UI."""
 from uuid import UUID,uuid4
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from fastapi import APIRouter,Request
 from psycopg.errors import UniqueViolation
 from .db import transaction
 from .security import identity,verified,error
 from .domain_api import require,admin
 from .calculation_models import (RevisionRequest,CalculationRequest,RecalculateRequest,ReasonRequest,ProductionProfile,
-    TariffBook,PriceBook,DiscountProfile,Defaults,DiscountAssignment,OrderContext)
+    TariffBook,PriceBook,DiscountProfile,Defaults,DiscountAssignment,OrderContext,EdgingRates)
+from . import edging
 from . import order_revisions as revisions,calculation_service as calculations,financial_profiles as profiles
 from .calculation_math import plain
 from .constructor_access import require_commercial_cut, require_design
@@ -115,6 +118,44 @@ def router(settings,policy):
     def defaults_read(request:Request):
         with transaction(settings) as c:
             admin(c,request,'financial.profiles.manage');return plain(profiles.current(c))
+
+    @api.get('/financial/edging')
+    def edging_prices(request:Request):
+        with transaction(settings) as c:
+            admin(c,request,'financial.profiles.manage')
+            defaults=profiles.current(c)
+            return plain({'version':defaults['version'], 'rates':{**edging.DEFAULT_RATES, **edging.current_rates(c)}})
+
+    @api.put('/financial/edging')
+    def change_edging(body:EdgingRates,request:Request):
+        # Replace just the edging entries atomically. Keep all earlier books and quotes intact.
+        with transaction(settings) as c:
+            user=admin(c,request,'financial.profiles.manage')
+            actor=user['user_id']
+            defaults=c.execute('SELECT * FROM mf_calculation_defaults WHERE singleton FOR UPDATE').fetchone()
+            if defaults['version']!=body.expected_version:
+                error(412,'PROFILE_VERSION_CONFLICT')
+            parent=defaults['tariff_book_id']
+            book=profiles.get(c,'tariff',parent)
+            now=datetime.now(timezone.utc)
+            if not profiles.effective(book,now) or book['synthetic']:
+                error(409,'TARIFF_BOOK_INACTIVE')
+            rows=c.execute('SELECT * FROM mf_tariff_entries WHERE book_id=%s ORDER BY operation',(parent,)).fetchall()
+            entries={row['operation']:{k:row[k] for k in ('operation','amount','currency','tax_convention')} for row in rows}
+            for key,amount in body.model_dump(exclude={'expected_version'}).items():
+                entries.setdefault(key,dict(operation=key,currency='BYN'))['amount']=amount
+            reason='Обновление тарифов на оклейку EVA и PUR'
+            successor=TariffBook(supersedes=parent,source='Тарифы и профили Martin Forest',
+                source_date=now.astimezone(ZoneInfo('Europe/Minsk')).date(),reason=reason,
+                entries=list(entries.values()),effective_from=now,effective_to=book['effective_to'])
+            try:
+                new=profiles.publish(c,settings,actor,'tariff',successor)
+            except UniqueViolation:
+                error(409,'FINANCIAL_VERSION_CONFLICT')
+            selection=Defaults(**{k:defaults[k] for k in ('production_profile_id','price_book_id','discount_profile_id')},
+                               tariff_book_id=new['id'],expected_version=body.expected_version,reason=reason)
+            return profiles.activate(c,settings,actor,selection)
+
     @api.post('/financial/defaults')
     def defaults(body:Defaults,request:Request):
         with transaction(settings) as c:

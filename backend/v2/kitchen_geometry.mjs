@@ -161,6 +161,13 @@ function moduleGeometry(it,lookup,drawings) {
 function geometry(scene) {
   const {items,room}=scene, lookup=id=>scene.materialIdentities?.[id] || null;
   const modules={}, extraPanels=[],operations=[],issues=[],legacyPanels={},blankDrawings={};
+  const projectEdging=scene.kitchenParameters?.edging;
+  const memberEdging=new Map(items.map(it=>[it.item_id,it.edging??it.assistant_carcass?.spec?.edging??projectEdging]));
+  // Each shared physical panel gets one adhesive, even when it spans several modules.
+  function sharedEdging(members){
+    const choices=members.map(id=>memberEdging.get(id));
+    return choices.every(v=>v?.adhesive===choices[0]?.adhesive)?choices[0]:projectEdging;
+  }
   for (const it of items) {
     if(it.module_type==='blank') {
       if(scene.includeDrawings){
@@ -179,6 +186,8 @@ function geometry(scene) {
     }
     try {modules[it.item_id]=moduleGeometry(it,lookup,scene.includeDrawings);}
     catch {modules[it.item_id]=null;}
+    const edging=memberEdging.get(it.item_id);
+    if(edging)for(const panel of modules[it.item_id]?.panels??[])panel.edging=edging;
     if(scene.includeLegacy&&!modules[it.item_id]&&!it.bazis_sha256&&!it.bazis_file)
       legacyPanels[it.item_id]=globalThis.MF_FURNITURE_CORE.legacyCutParts(it);
   }
@@ -189,6 +198,7 @@ function geometry(scene) {
   for(const run of runs){
     for(const p of run.parts.filter(p=>p.role==='counter')){
       const panel=summarizePanel(p,null,null,scene.includeDrawings);
+      panel.edging=sharedEdging(p.module_ids??run.members);
       if(tapedWorktops.has(p.part_id)){
         panel.edges=['length','width'].flatMap(span=>[0,1].map(side=>({span,side,thick:1,clip:true})));
         if(panel.drawing)panel.drawing.orientation={length_axis:'x',width_axis:'z',thickness_axis:'y'};
@@ -203,6 +213,7 @@ function geometry(scene) {
     if(plan.error)issues.push(plan.error);
     else for(const p of plan.parts){
       const panel=summarizePanel({...p,role:'plinth',key:p.key||'plinth'},null,null,scene.includeDrawings);
+      panel.edging=sharedEdging(plan.members);
       if(scene.includeProductionViews)panel.drawing.frame={position:plan.position,rotation:plan.rotation};
       extraPanels.push(panel);
     }
@@ -210,7 +221,7 @@ function geometry(scene) {
   const topPlans=kitchenUpperAccessoryPlans(items,room,scene.kitchenParameters);
   const conflict=corniceConflict(topPlans);
   if(conflict)issues.push(conflict);
-  for(const {item,ends} of topPlans){
+  for(const {item,ends,members} of topPlans){
     const {item_id:id,name,blank_axis:axis,blank_length_mm:length,blank_width_mm:width,blank_thickness_mm:thickness}=item;
     if(item.elevation_mm+item.height>room.height){issues.push(name+' выше потолка. Проверьте высоту и положение шкафа.');continue;}
     const outline=ends&&(ends.left||ends.right)?corniceOutline(width,length,ends):[];
@@ -220,7 +231,7 @@ function geometry(scene) {
       position:{x:item.x,y:item.elevation_mm+item.height/2,z:item.z},rotation:item.rotation,
       operations:item.blank_machining??[],workshop:{axis,width,length,outline,through:[]}};
     extraPanels.push({id,name,role:id.includes(':mezz-')?'mezzanine':'trim',length,width,thickness,variant:item.body_variant_id,edges,cuts,
-      edging:item.edging,productionNote:item.production_note,...(scene.includeDrawings||scene.includeProductionViews?{drawing}:{})});
+      edging:item.edging??sharedEdging(members??[]),productionNote:item.production_note,...(scene.includeDrawings||scene.includeProductionViews?{drawing}:{})});
   }
   const fixtures=fixturePlans(items,room,runs);
   for(const f of fixtures){

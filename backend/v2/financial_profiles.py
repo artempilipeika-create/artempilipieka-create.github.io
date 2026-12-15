@@ -5,14 +5,17 @@ from psycopg.types.json import Jsonb
 from .calculation_math import plain,CATEGORIES
 from .events import record_event
 from .security import error
+from . import edging
 
 TABLES={'production':'mf_production_profiles','tariff':'mf_tariff_books','price':'mf_price_books','discount':'mf_discount_profiles'}
 IDS={'production':'profile_id','tariff':'book_id','price':'book_id','discount':'profile_id'}
 SCOPES={'cutting_18':{'thickness_mm':'18','basis':'profile_policy_required'},
         'glued_finish_cut':{'route':'glued_18_18','basis':'one_length_plus_one_width'},
-        'edge_normal':{'basis':'net_metres'},'edge_complex':{'basis':'net_metres','rule':'profile_complex_threshold'},
-        'edge_thick':{'basis':'net_metres','rule':'profile_policy_required'},
         'glue':{'route':'glued_18_18','basis':'profile_policy_required'},'packaging':{'basis':'finished_area'}}
+for _key in edging.EDGE_OPERATIONS:
+    SCOPES[_key]={'basis':'net_metres','adhesive':'pur' if _key.endswith('_pur') else 'eva'}
+    if _key.startswith('edge_complex'):
+        SCOPES[_key]['finished_side_lt_mm']=str(edging.NARROW_MM)
 
 def get(conn,kind,ident):
     row=conn.execute(f'SELECT * FROM {TABLES[kind]} WHERE {IDS[kind]}=%s',(ident,)).fetchone()

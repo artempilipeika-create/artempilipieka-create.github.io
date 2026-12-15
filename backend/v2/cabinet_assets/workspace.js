@@ -1,6 +1,7 @@
 'use strict';
 // Presentation adapters only. Prices, catalogue identity, validation and gates remain server-owned.
 const workspaceErrors={PERMISSION_DENIED:'Недостаточно прав для этого действия.',AUTH_REQUIRED:'Войдите в кабинет. Несохранённые поля остаются на странице.',BAZIS_RUN_REQUIRED:'Итоговый расчёт ещё не подтверждён производством.',BAZIS_CALIBRATION_REQUIRED:'Производственная проверка пока недоступна.',APPROVED_FINAL_REQUIRED:'Нужен согласованный итоговый расчёт.',DRAFT_REQUIRED:'Редактирование этого черновика уже закрыто.',PARENT_REVISION_CONFLICT:'Редакция изменилась. Откройте актуальную версию; ваши поля не сброшены.',EXACT_RELEASED_ITEM_REQUIRED:'Выберите точный материал из закреплённого каталога.',CATALOGUE_NOT_PUBLISHED:'Каталог пока не опубликован. Попробуйте позже.',TEMPLATE_OR_SHEET_MISMATCH:'Лист или заголовки не совпали с шаблоном. Проверьте настройки импорта.',INVALID_OR_UNSAFE_XLSX:'Не удалось прочитать XLSX. Проверьте формат файла.',STAFF_NOT_FOUND:'Сотрудник не найден.',SUBMITTED_REQUIRED:'В проверку можно взять только отправленный заказ.',
+ PROFILE_VERSION_CONFLICT:'Тарифы уже изменились. Откройте раздел заново перед сохранением.',
  CUSTOMER_NOT_FOUND:'Учётная запись недоступна. Обновите список пользователей.',
  CUSTOMER_EMAIL_IN_USE:'Этот email уже используется другой учётной записью. Освободите адрес перед восстановлением.',
  COMMERCIAL_CUT_ACCESS_REQUIRED:'Доступ к коммерческому распилу выдаёт администратор.',
@@ -120,7 +121,8 @@ function cutExcelColumns(){return new Promise(resolve=>{
 let catalogueMaterials=[],catalogueEdges=[],managerEditing=false;
 const sideNames=['L1','L2','W1','W2'];
 const grainNames={unknown:'Уточнить текстуру',length:'По длине',width:'По ширине',none:'Без текстуры'};
-function blankDetail(){return {detail_id:crypto.randomUUID(),name:'',comments:'',length:'',width:'',qty:1,variant_id:null,materialLabel:'Материал не выбран',supply_source:'company',rotation:false,grain:'unknown',route:'solid',glue_backing:null,packaging:false,edges:{},...(editorOrder?.commercial_cut?{size_basis:'blank'}:{})};}
+const edgeGlues=[['eva','EVA'],['pur','PUR']];
+function blankDetail(){return {detail_id:crypto.randomUUID(),edge_adhesive:'eva',name:'',comments:'',length:'',width:'',qty:1,variant_id:null,materialLabel:'Материал не выбран',supply_source:'company',rotation:false,grain:'unknown',route:'solid',glue_backing:null,packaging:false,edges:{},...(editorOrder?.commercial_cut?{size_basis:'blank'}:{})};}
 function edgeForRoute(material,route,preferred){
  const finished=MFEntry.finishedEdgeMaterial(material,route);
  if(preferred&&(route!=='glued_18_18'||MFEntry.compatible(finished,catalogueEdges.find(e=>e.edge_id===preferred)||{})))return preferred;
@@ -137,7 +139,13 @@ function fromRevision(d){
    supply_source:assignment?.supply_source||'company',unresolved:assignment?.state==='unresolved',
    selection_mode:assignment?.selection_mode||'manual'}];
  }));
- return {...blankDetail(),detail_id:d.detail_id,name:d.name||'',comments:d.comments||'',...(d.draft_row_id?{draft_row_id:d.draft_row_id,resolution_reason:d.resolution_reason||'Подтверждение деталировки в таблице'}:{}),length:d.length,width:d.width,qty:d.qty,...(d.size_basis?{size_basis:d.size_basis}:{}),variant_id:d.material?.variant_id||null,materialLabel:materialLabel(d.material),custom_customer:d.customer_material_key?{key:d.customer_material_key,article:d.material.article||'',manufacturer:d.material.manufacturer||'',name:d.material.name,thickness:d.material.thickness,length:d.material.length,width:d.material.width,reason:d.material.reason}:null,supply_source:d.supply_source,provided_sheets:d.provided_sheets,customer_reason:d.customer_reason,rotation:d.rotation,grain:d.grain,route:d.route,glue_backing:backingFromRevision(d.glue_backing),packaging:d.packaging,edges};
+ return {...blankDetail(),detail_id:d.detail_id,edge_adhesive:d.edge_adhesive||'eva',name:d.name||'',comments:d.comments||'',...(d.draft_row_id?{draft_row_id:d.draft_row_id,resolution_reason:d.resolution_reason||'Подтверждение деталировки в таблице'}:{}),length:d.length,width:d.width,qty:d.qty,...(d.size_basis?{size_basis:d.size_basis}:{}),variant_id:d.material?.variant_id||null,materialLabel:materialLabel(d.material),custom_customer:d.customer_material_key?{key:d.customer_material_key,article:d.material.article||'',manufacturer:d.material.manufacturer||'',name:d.material.name,thickness:d.material.thickness,length:d.material.length,width:d.material.width,reason:d.material.reason}:null,supply_source:d.supply_source,provided_sheets:d.provided_sheets,customer_reason:d.customer_reason,rotation:d.rotation,grain:d.grain,route:d.route,glue_backing:backingFromRevision(d.glue_backing),packaging:d.packaging,edges};
+}
+function importedEdging(comments,defaultGlue='eva'){
+ const notes=String(comments||'').split('·').map(s=>s.trim());
+ const label=notes.find(s=>/^Клей (PUR|EVA)$/i.test(s));
+ return label?{edge_adhesive:label.split(' ')[1].toLowerCase(),comments:notes.filter(s=>s!==label).join(' · ')}:
+  {edge_adhesive:defaultGlue,comments:String(comments||'')};
 }
 function fromImported(r){
  const s=r.snapshot,v=s.values||{},custom=s.resolution?.status==='custom_customer'?s.resolution.customer_material:null,m=custom||s.resolution?.selected;
@@ -152,7 +160,7 @@ function fromImported(r){
   }
   return [side,{edge_id:e.edge_id||null,supply_source:'company',unresolved:e.mark!=='none'&&!e.confirmed&&e.mode!=='manual_override',selection_mode:e.selection_mode||'manual'}];
  }));
- return {...blankDetail(),detail_id:r.draft_row_id,draft_row_id:r.draft_row_id,resolution_reason:'Подтверждение импортированной строки в таблице',name:String(v.name||''),comments:String(v.comments||''),length:v.length??'',width:v.width??'',qty:v.qty??'',...(cut?{size_basis:v.size_basis||'finished'}:{}),variant_id:m?.variant_id||null,materialLabel:materialLabel(m),grain:grainNames[v.texture]?v.texture:'unknown',rotation:v.rotation===true,route,...customer,
+ return {...blankDetail(),detail_id:r.draft_row_id,...importedEdging(v.comments,v.edge_adhesive),draft_row_id:r.draft_row_id,resolution_reason:'Подтверждение импортированной строки в таблице',name:String(v.name||''),length:v.length??'',width:v.width??'',qty:v.qty??'',...(cut?{size_basis:v.size_basis||'finished'}:{}),variant_id:m?.variant_id||null,materialLabel:materialLabel(m),grain:grainNames[v.texture]?v.texture:'unknown',rotation:v.rotation===true,route,...customer,
   edges,_source:'Excel: '+s.sheet+', строка '+s.row,_sourceRow:s.row,_sourcePosition:v.position??'',_sourceGlueText:glueText,_errors:(s.errors||[]).filter(e=>!sideNames.includes(e.field)||edges[e.field]?.unresolved),_materialSource:String(v.article||v.material||'Материал не указан')};
 }
 async function loadCatalogue(){
@@ -394,7 +402,7 @@ function groupedDetails(){
 function copyGroupMaterial(target,source){for(const k of ['variant_id','materialLabel','custom_customer','supply_source','provided_sheets','customer_reason','_group'])target[k]=structuredClone(source[k]);}
 function newGroupDetail(source){
  const r=blankDetail();if(!source)return r;
- copyGroupMaterial(r,source);r.grain=source.grain;r.rotation=source.rotation;r.route=source.route;
+ copyGroupMaterial(r,source);r.grain=source.grain;r.edge_adhesive=source.edge_adhesive||'eva';r.rotation=source.rotation;r.route=source.route;
  if(source._materialSource)r._materialSource=source._materialSource;
  if(source.size_basis)r.size_basis=source.size_basis;
  if(source.glue_backing){r.glue_backing=structuredClone(source.glue_backing);delete r.glue_backing.draft_row_id;delete r.glue_backing.resolution_reason;}
@@ -527,6 +535,12 @@ function renderMaterialGroup(group,gi){
    settings.append(edgeSettings);
   }else settings.append(edgePicker);
   const [gl,grain]=selectField('Текстура материала '+(gi+1),'group_grain',Object.entries(grainNames),first.grain);settings.append(gl);
+  const glues=new Set(group.rows.map(({r})=>r.edge_adhesive||'eva'));
+  const [glueLabel,glue]=selectField('Клей для всей группы '+(gi+1),'group_adhesive',
+   glues.size>1?[['','Разный'],...edgeGlues]:edgeGlues,glues.size>1?'':first.edge_adhesive||'eva');
+  if(glues.size>1)glue.options[0].disabled=true;
+  glue.onchange=()=>{for(const {r}of group.rows)r.edge_adhesive=glue.value;dirty=true;renderManual();};
+  settings.append(glueLabel);
   grain.onchange=()=>{for(const {r}of group.rows)r.grain=grain.value;dirty=true;renderManual();};
   if(first._materialSource)card.append(node('p','Из Excel: '+first._materialSource,'muted'));
   if(!cut)card.append(node('p','Материал и формат выбираются для всей группы. Выбор AUTO-кромки сразу применяется ко всем уже отмеченным кромлением сторонам этого материала; пустые стороны не меняются, ручные исключения сохраняются.','muted'));
@@ -557,6 +571,9 @@ function renderMaterialGroup(group,gi){
    const [label,basis]=selectField('Тип размера '+(index+1),'size_basis',[['blank','Заготовка'],['finished','С кромкой']],r.size_basis||'finished');
    basis.onchange=()=>{r.size_basis=basis.value;dirty=true;};routeBox.append(label);
   }
+  const [adhesiveLabel,adhesive]=selectField('Клей для кромки '+(index+1),'edge_adhesive',edgeGlues,r.edge_adhesive||'eva');
+  adhesiveLabel.classList.add('sr-label');routeBox.append(adhesiveLabel);
+  adhesive.onchange=()=>{r.edge_adhesive=adhesive.value;dirty=true;renderManual();};
   thickness.onchange=()=>{
    r.route=thickness.value;if(r.route==='solid')r.glue_backing=null;
    for(const side of sideNames)if(r.edges[side]?.selection_mode==='auto'){
@@ -577,7 +594,7 @@ function renderMaterialGroup(group,gi){
   const previous=editorOrder.commercial_cut?group.rows[rowIndex-1]?.r:manualRows[index-1];
   if(previous){
    if(!editorOrder.commercial_cut)actions.append(button('Материал ↑',()=>{for(const k of ['variant_id','materialLabel','custom_customer','supply_source','provided_sheets','customer_reason'])r[k]=structuredClone(previous[k]);dirty=true;renderManual();},true));
-   actions.append(button('Кромка ↑',()=>{r.edges=structuredClone(previous.edges);dirty=true;renderManual();},true));
+   actions.append(button('Кромка ↑',()=>{r.edges=structuredClone(previous.edges);r.edge_adhesive=previous.edge_adhesive||'eva';dirty=true;renderManual();},true));
   }
   actions.append(button('Удалить',async()=>{for(const rawId of [r.draft_row_id,r.glue_backing?.draft_row_id].filter(Boolean)){const fresh=await api('/orders/'+editorOrder.order_id);const res=await api('/orders/'+editorOrder.order_id+'/draft/rows/'+rawId+'/exclude','POST',{reason:'Удалено пользователем из таблицы деталировки'},{'If-Match':String(fresh.optimistic_lock_version)});editorOrder.optimistic_lock_version=res.optimistic_lock_version;}manualRows.splice(index,1);if(activeMaterialDetail===r.detail_id)activeMaterialDetail=(group.rows[rowIndex+1]||group.rows[rowIndex-1])?.r.detail_id;if(!manualRows.length)manualRows.push(blankDetail());dirty=true;renderManual();},true));
   const more=node('details');more.append(node('summary','Дополнительно'),button('Материал клиента, склейка, упаковка',()=>editRow(index),true));actions.append(more);cell(actions);body.append(tr);
@@ -645,7 +662,8 @@ function cutEstimatePanel(){
   await openEditor(editorOrder.order_id);message(cutSentLabel+' · '+editorOrder.number);
  });
  download.disabled=true;send.disabled=true;actions.append(download,send);
- section.append(node('h2','Предварительный расчёт'),summary,actions);return section;
+ const edges=node('details');edges.id='cut-edging';edges.hidden=true;
+ section.append(node('h2','Предварительный расчёт'),summary,actions,edges);return section;
 }
 
 function scheduleCutEstimate(){
@@ -653,6 +671,7 @@ function scheduleCutEstimate(){
  clearTimeout(cutEstimateTimer);
  const version=++cutEstimateVersion,summary=$('cut-estimate-value'),[download,send]=section.querySelectorAll('button');
  download.disabled=true;send.disabled=true;
+ const edges=$('cut-edging');edges.hidden=true;edges.replaceChildren();
  const rows=manualRows.filter(hasDetailInput);
  if(!rows.length){summary.textContent='Заполните деталировку.';return;}
  if(cutIssues().length){
@@ -668,6 +687,15 @@ function scheduleCutEstimate(){
    const invalid=estimate.completeness==='invalid';
    summary.textContent=invalid?'Проверьте размеры деталей, формат листа и ширину кромки.':amount===null?'Стоимость уточняется':
     (estimate.total===null?'Рассчитанная часть · ':'')+projectMoney(amount);
+   if(estimate.edging?.length){
+    edges.append(node('summary','Оклейка без стоимости ленты · до скидок'));
+    for(const row of estimate.edging){
+     const metres=Number(row.metres).toLocaleString('ru-RU',{maximumFractionDigits:6});
+     edges.append(node('p',row.name+' · '+metres+' м'+(row.amount==null?' · стоимость уточняется':
+      ' × '+projectMoney(row.rate)+' = '+projectMoney(row.amount))));
+    }
+    edges.hidden=false;
+   }
    download.disabled=false;send.disabled=invalid;
   }catch(e){if(version===cutEstimateVersion&&section.isConnected)summary.textContent=e.message;}
  },550);
@@ -1110,4 +1138,37 @@ async function staffCreate(){const f=node('form',undefined,'panel');const[el,ema
 async function grantForm(user){const f=node('form',undefined,'panel');const[pl,p]=field('Точное разрешение (без *)','permission','text','',true),[sl,s]=selectField('Область доступа','scope',[['assigned','Назначенные заказы'],['order','Конкретный заказ'],['job','Конкретное производственное задание']]),[il,id]=field('ID области (для конкретного объекта)','scope_id');const[rl,role]=selectField('Роль сотрудника','role',['manager','production','accounting','viewer','admin'].map(x=>[x,x]),user.role);f.append(node('h2','Доступ: '+user.email),rl,button('Изменить роль',async()=>{if(await confirmAction('Изменить роль сотрудника?',user.role+' → '+role.value)){await api('/admin/staff/'+user.user_id+'/role','PUT',{role:role.value});await staffList();}},true),pl,sl,il,node('button','Выдать точное разрешение'));f.onsubmit=e=>{e.preventDefault();run(async()=>{if(p.value.includes('*'))throw new Error('Wildcard-разрешения запрещены.');if(!await confirmAction('Выдать разрешение?',p.value+' / '+s.value))return;await api('/admin/staff/'+user.user_id+'/grants','POST',{permission:p.value,scope_type:s.value,scope_id:id.value||null});message('Разрешение сохранено.');});};$('staff-content').append(f);}
 async function auditList(){const d=await api('/admin/audit');$('staff-content').replaceChildren(node('h2','Журнал действий'),table(['Дата','Действие','Объект'],d.items.map(e=>[date(e.created_at),e.action,e.object_type])));}
 async function catalogueView(){const d=await api('/catalogue/releases'),area=$('staff-content');area.replaceChildren(node('h2','Каталог'),node('p','Материал выбирается по точной идентичности. Поиск не меняет назначения в заказах.'));area.append(picker('Найти материал','materials',d.active_release,(m)=>message(materialLabel(m))),table(['Релиз','Дата','Состояние'],d.items.map(r=>[r.release_id,date(r.created_at),r.release_id===d.active_release?'Активный':'Архивный'])));}
-async function financialView(){const d=await api('/financial/defaults');$('staff-content').replaceChildren(node('h2','Действующие версии расчёта'),node('p','Публикация новых цен и тарифов не входит в изменение дизайна. Старые расчёты используют закреплённые версии.','notice'),table(['Профиль','Версия'],[['Производственный профиль',d.production_profile_id],['Тарифы',d.tariff_book_id],['Цены',d.price_book_id],['Скидки',d.discount_profile_id]]));}
+async function financialView(){
+ const [d,prices]=await Promise.all([api('/financial/defaults'),api('/financial/edging')]);
+ const fields={},grid=table(['Оклейка','EVA, руб./м','PUR, руб./м'],[]);
+ const kinds=[['edge_normal','Прямая 22/23 мм'],['edge_thick','Прямая 42/43 мм'],
+  ['edge_complex','Сложная 22/23 мм'],['edge_complex_thick','Сложная 42/43 мм'],['edge_postforming','Постформинг по прямой']];
+ for(const [key,name] of kinds){
+  const tr=node('tr');tr.append(node('th',name));
+  for(const [suffix,glue] of [['','EVA'],['_pur','PUR']]){
+   const cell=node('td'),input=node('input');input.type='text';input.inputMode='decimal';input.size=9;
+   input.setAttribute('aria-label',name+' · '+glue);input.value=Number(prices.rates[key+suffix]).toFixed(2).replace('.',',');
+   fields[key+suffix]=input;cell.append(input);tr.append(cell);
+  }
+  grid.querySelector('tbody').append(tr);
+ }
+ const save=button('Сохранить тарифы оклейки',async()=>{
+  const data={expected_version:prices.version};
+  for(const [key,input] of Object.entries(fields)){
+   const value=input.value.trim().replace(',','.');
+   if(!/^\d{1,6}(?:\.\d{1,2})?$/.test(value)||Number(value)<=0||Number(value)>100000)
+    throw new Error('Проверьте цену в поле «'+input.getAttribute('aria-label')+'». Укажите рубли и копейки.');
+   data[key]=value;
+  }
+  for(const [key,name] of kinds){
+   const delta=Number(data[key+'_pur'])-Number(data[key]);
+   if(delta<0||(!delta&&['edge_normal','edge_thick'].includes(key)))
+    throw new Error('Проверьте тариф PUR для строки «'+name+'». Для прямой оклейки 23 и 43 мм он должен быть выше EVA.');
+  }
+  await api('/financial/edging','PUT',data);await financialView();message('Тарифы оклейки сохранены для новых расчётов.');
+ });
+ $('staff-content').replaceChildren(node('h2','Тарифы оклейки'),node('p',
+  'Работа за погонный метр без стоимости ленты. Если длина или ширина готовой детали меньше 60 мм, все её оклеенные стороны считаются по сложному тарифу.','muted'),
+  grid,save,node('p','Цены в ранее выданных расчётах не изменятся.','muted'),
+  node('h2','Действующие версии расчёта'),table(['Профиль','Версия'],[['Производственный профиль',d.production_profile_id],['Тарифы',d.tariff_book_id],['Цены',d.price_book_id],['Скидки',d.discount_profile_id]]));
+}
