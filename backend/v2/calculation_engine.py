@@ -4,14 +4,15 @@ from decimal import Decimal, ROUND_CEILING
 from .calculation_math import dec,money,plain,category_totals,ROUNDING_VERSION,CATEGORIES
 from .sheet_estimator import estimate,PlacementError
 from .commercial_dimensions import dimensions,material_area,rectangle_area_m2
+from . import edging
 
-VERSION='mf-preliminary-decimal-v3-cut-area'
+VERSION='mf-preliminary-decimal-v4-edging'
 
 def calculate(inputs):
     revision=inputs['revision'];profile=inputs['production_profile'];settings=profile['settings'];policies=profile['policies']
     commercial=revision.get('commercial_cut',False)
     tariffs=inputs['tariffs'];prices=inputs['prices'];discount=inputs.get('discount')
-    lines=[];plans=[];recipes=[];price_snapshots=[];issues=list(revision.get('issues',[]));materials={};edges={};processing=defaultdict(Decimal)
+    lines=[];plans=[];recipes=[];price_snapshots=[];issues=list(revision.get('issues',[]));materials={};edges={};processing=defaultdict(lambda:defaultdict(Decimal))
     def line(category,operation,quantity=None,unit=None,price=None,state='complete',reason=None,**snapshot):
         if state=='complete' and (quantity is None or price is None): state='incomplete';reason=reason or 'APPROVED_PRICE_REQUIRED'
         lines.append(plain({'category':category,'operation':operation,'quantity':quantity,'unit':unit,'unit_price':price,
@@ -90,23 +91,17 @@ def calculate(inputs):
             finished_thickness=dec(settings['glued_finished_thickness_mm']) if route=='glued_18_18' else thickness
             if dec(edge['width'])<finished_thickness:
                 blocked('services','edge_processing','EDGE_WIDTH_INCOMPATIBLE','invalid',detail_id=ident,side=side);continue
-            complex_part=min(l,w)<dec(settings['complex_edge_threshold_mm'])
-            # Both historically proposed thick tests are ambiguous (NC-02); no invented priority.
-            possible_thick=dec(edge['width'])>=42 or dec(edge['thickness'])>=Decimal('1.5')
-            classification=policies.get('edge_classification') or {}
-            explicit=classification.get(eid)
-            if explicit:
-                thick=explicit['thick']
-                op=explicit.get('complex_overlap') if thick and complex_part else ('edge_thick' if thick else ('edge_complex' if complex_part else 'edge_normal'))
-                if op not in {'edge_thick','edge_complex','edge_normal'}: op=None
-            elif commercial:
-                op='edge_complex' if complex_part else 'edge_thick' if dec(edge['width'])>=42 else 'edge_normal'
-            else:
-                auto_thick=dec(edge['width'])>=Decimal('42') and dec(edge['thickness'])>=Decimal('1.5')
-                if possible_thick: op=None if not auto_thick or complex_part else 'edge_thick'
-                else: op='edge_complex' if complex_part else 'edge_normal'
-            if op is None: blocked('services','edge_processing','NC-02_CLASSIFICATION_REQUIRED',detail_id=ident,side=side,net_metres=plain(net));continue
-            processing[(op,eid)]+=net
+            # Compare finished dimensions before glue-up allowances, once per taped side.
+            wide=dec(edge['width'])>=42
+            explicit=(policies.get('edge_classification') or {}).get(eid)
+            if min(l,w)>=edging.NARROW_MM and not commercial:
+                if explicit:
+                    wide=explicit['thick']
+                elif wide != (dec(edge['thickness'])>=Decimal('1.5')):
+                    blocked('services','edge_processing','NC-02_CLASSIFICATION_REQUIRED',detail_id=ident,side=side,net_metres=plain(net))
+                    continue
+            op=edging.operation(l,w,wide,detail.get('edge_adhesive','eva'),postforming=material.get('family')=='countertop')
+            processing[op][eid]+=net
     for (material_key,supply),group in sorted(materials.items()):
         material=group['material']
         try: plan=estimate({'length':material['length'],'width':material['width']},group['parts'],settings,include_offcuts=commercial)
@@ -162,7 +157,10 @@ def calculate(inputs):
         elif billable is None: blocked('edge_material','edge_material','NC-01_EDGE_CONSUMPTION_REQUIRED',**snap)
         else: line('edge_material','edge_material',billable,'m',price['amount'],price_entry_id=price['entry_id'],**snap)
         price_snapshots.append({'kind':'edge','item_key':eid,'price':price,'edge':group['edge'],'policy':policy,**snap})
-    for (op,eid),net in sorted(processing.items()): service(op,net,'m',edge_id=eid,basis='net_metres')
+    # One rounded service line per rate, like the 3D estimate. Preserve the tape breakdown.
+    for op,tapes in sorted(processing.items()):
+        service(op,sum(tapes.values()),'m',edge_id=next(iter(tapes)) if len(tapes)==1 else None,
+                metres_by_edge=dict(tapes),basis='net_metres',edge_adhesive='pur' if op.endswith('_pur') else 'eva')
     if not revision.get('details'): issues.append({'category':'materials','code':'NO_CALCULABLE_DETAILS','state':'incomplete'})
     for issue in issues: blocked(issue.get('category','materials'),'input',issue['code'],issue.get('state','needs_confirmation'))
     totals=category_totals(lines,discount)

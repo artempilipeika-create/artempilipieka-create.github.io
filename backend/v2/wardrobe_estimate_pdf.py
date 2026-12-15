@@ -235,6 +235,9 @@ def render(name, scene, quote, hero=None):
     for key,count in page_counts.items():
         group=groups[key]
         all_rows=group['rows']
+        if key=='work':
+            # Keep each adhesive visible even when the last page groups minor operations.
+            all_rows=sorted(all_rows, key=lambda row: not row.get('key','').startswith('edge'))
         for idx in range(count):
             start(group['title'])
             text(M,H-131,group['title'],34,bold=True)

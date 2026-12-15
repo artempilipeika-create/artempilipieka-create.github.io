@@ -10,6 +10,7 @@ import re
 import xml.etree.ElementTree as ET
 from .calculation_math import dec, plain, hash_value
 from .commercial_dimensions import BOARD_COLOUR_NAME
+from .edging import cut_note
 
 VERSION = 'mf-server-oblx-v1'
 SIDES = {'L1':'TopEdge_L1','L2':'BottomEdge_L2','W1':'LeftEdge_W1','W2':'RightEdge_W2'}
@@ -184,7 +185,7 @@ def export(manufacturing, display_number, *, cutting_order=None, order_comment='
                 if colour: values.append(('Width',number(max(dec(edge['width']),23))))
                 for k,v in values: field(n,k,v)
             rotation='Вращение разрешено.' if part['rotation_allowed'] else 'Вращение запрещено.'
-            comment=' '.join(filter(None,(data.get('comments','')[:950],rotation)))
+            comment=' '.join(filter(None,(cut_note(data),data.get('comments','')[:950],rotation)))
             for k,v in [('UserProperty',''),('Grove',''),('Comment',comment),
                         ('Priority','0'),('PlasticType','0'),('FrontPlastics',''),('BackPlastics','')]: field(d,k,v)
     return ET.tostring(root,encoding='utf-8',xml_declaration=True,short_empty_elements=True)

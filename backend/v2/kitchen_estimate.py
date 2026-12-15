@@ -68,7 +68,7 @@ def board_panel(part, owner, book, body_id=None):
                 variant = white['variantIds'][0]
     return dict(item_id=part['id'], name=part['name'], module_type='blank', body_variant_id=variant,
                 blank_length_mm=part['length'], blank_width_mm=part['width'], blank_thickness_mm=part['thickness'],
-                estimate_edges=part['edges'], estimate_cuts=part['cuts'], estimate_glass=part.get('glass'),
+                edging=part.get('edging'), estimate_edges=part['edges'], estimate_cuts=part['cuts'], estimate_glass=part.get('glass'),
                 estimate_role=part['role'], estimate_edge_review=part.get('edgeReview',False), estimate_owner=owner, estimate_drawer=part.get('drawer'))
 
 

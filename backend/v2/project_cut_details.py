@@ -1,7 +1,7 @@
 """Transfer the saved constructor panels to the commercial cut calculation."""
 from functools import lru_cache
 
-from . import bazis_rates, catalogue, kitchen_estimate, wardrobe_estimate
+from . import bazis_rates, catalogue, edging, kitchen_estimate, wardrobe_estimate
 from .calculation_math import dec
 from .commercial_dimensions import GLUED_FINISHED_SIZES, colour_edge
 from .constructor_cutlist import _decimal, panel_edges, part_identity, positioned_panels
@@ -102,7 +102,11 @@ def build(conn, project, release):
                     'clip': bool(edge.get('clip')),
                     'supply_source': 'company', 'state': 'confirmed',
                 }
+        setting = edging.settings_for(item, part)
+        if not setting and kitchen_estimate.is_kitchen(item):
+            setting = (project['scene'].get('kitchenParameters') or {}).get('edging')
         details.append(dict(detail_id=part_identity(part), bazis_position=part['mark'], name=name,
+                            edge_adhesive=(setting or {}).get('adhesive', 'eva'),
                             comments=' · '.join([*cut_note, note])[:950].strip(' ·'),
                             length=str(_decimal(part['length'])), width=str(_decimal(part['width'])),
                             qty=part.get('qty',1), material=material, size_basis='finished',

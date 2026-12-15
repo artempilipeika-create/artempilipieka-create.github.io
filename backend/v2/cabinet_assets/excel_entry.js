@@ -59,7 +59,7 @@ function pasteCutRows(group,material,defaultEdge,initial=''){
     'да':'length','по длине':'length','вдоль':'length','1':'length','true':'length','y':'length',length:'length',
     'по ширине':'width','поперёк':'width','поперек':'width',width:'width'};
    const inserted=parts.map((p,index)=>{
-    const r=newGroupDetail(first);r.name=p.name||'';r.comments=p.comments||'';
+    const r=newGroupDetail(first);r.name=p.name||'';Object.assign(r,importedEdging(p.comments,r.edge_adhesive));
     r.length=p.length.replace(',','.');r.width=p.width.replace(',','.');
     const qty=MFEntry.num(p.qty);r.qty=Number.isFinite(qty)?qty:p.qty;
     if(workshop){

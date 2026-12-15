@@ -13,7 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import kitchen_estimate as kitchen
-from . import bazis_rates, catalogue, sheet_price_list
+from . import bazis_rates, catalogue, edging, sheet_price_list
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import sheet_estimator
@@ -53,6 +53,7 @@ def ratebook():
     book = data_file('materials')
     if fragments:
         book.update(json.loads(gzip.decompress(base64.b64decode(''.join(fragments), validate=True))))
+    book = edging.with_rates(book, edging.DEFAULT_RATES, edging.SOURCE)
     prices = data_file('hardware')
     for sku, product in list(prices.items()):
         if vendor_article := product.get('vendorArticle'):
@@ -62,6 +63,7 @@ def ratebook():
 
 def rates_for_catalogue(conn, release=None):
     base, prices, drilling = ratebook()
+    base = edging.with_rates(base, edging.current_rates(conn))
     release = release or catalogue.active(conn)
     if not release:
         return base, prices, drilling
@@ -315,8 +317,16 @@ def panel_costs(scene, book, lines):
                                                article=str(match.get('article') or article))
             lines.add('materials',edge_id,tape,edge_m,'м',match.get('price'),record=match,
                       article=match.get('article') or article or None, price_key=edit_key)
-            edge_key='edgeComplex' if min(width,length)<60 else 'edgeThick' if thickness>22 else 'edgeNormal'
-            lines.work(operations,edge_key,edge_m)
+            # Charge only the net length for this tape. Procurement and clipping are separate.
+            wide = decimal(match['width']) >= 42 if match.get('width') else thickness > 22
+            setting = edging.settings_for(item) or {}
+            postforming = (item.get('estimate_role') == 'counter' or variant == str(WORKTOP_ID)
+                           or board.get('family') == 'countertop' or (board.get('bazis') or {}).get('family') == 'countertop')
+            op = edging.operation(length, width, wide, setting.get('adhesive', 'eva'), postforming=postforming)
+            edge_key = edging.EDGE_OPERATIONS[op]
+            record = operations.get(edge_key, {})
+            lines.add('work', edge_key, edging.title(op), edge_m, 'м', record.get('price'),
+                      record=record, reason=None if record.get('price') is not None else 'Требуется тариф на оклейку')
         layers = 2 if laminated else 1
         if laminated:
             raw_l,raw_w=length+2*STANDARD_GLUE_ALLOWANCE_MM,width+2*STANDARD_GLUE_ALLOWANCE_MM

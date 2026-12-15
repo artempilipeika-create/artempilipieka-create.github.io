@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import Field
 
-from . import catalogue, financial_profiles, wardrobe_estimate
+from . import catalogue, edging, financial_profiles, wardrobe_estimate
 from .auth_api import StrictModel
 from .calculation_engine import calculate
 from .calculation_math import plain
@@ -48,7 +48,7 @@ def workbook(name, details, columns=()):
         (length,width),_=dimensions(d)
         x1,x2,y1,y2=[mark if d['edges'].get(side,{}).get('edge') else None
                      for side,mark in zip(('L1','L2','W1','W2'),'xxyy')]
-        note=d.get('comments','')
+        note=' · '.join(filter(None,(d.get('comments',''),edging.cut_note(d))))
         if d['route']=='glued_18_18':
             note=' · '.join(filter(None,(note,'Склейка 18+18')))
         material_key=(material.get('variant_id') or d.get('customer_material_key') or material_name,d['supply_source'])
@@ -84,7 +84,11 @@ def router(settings):
             details=[normalize(conn,release,d,commercial=True) for d in body.details]
             inputs=plain(calculation_inputs(conn,order,{'commercial_cut':True,'details':details},release))
         result=calculate(inputs)
-        return {key:result[key] for key in ('total','calculated_part','currency','completeness','reasons')}
+        preview={key:result[key] for key in ('total','calculated_part','currency','completeness','reasons')}
+        preview['edging']=[{'name':edging.title(line['operation']), 'metres':line['quantity'],
+                            'rate':line['unit_price'], 'amount':line['gross']}
+                           for line in result['lines'] if line['operation'] in edging.EDGE_OPERATIONS]
+        return preview
 
     @api.get('/commercial-cut/materials')
     def price_list(request:Request,q:str=Query('',max_length=120),offset:int=Query(0,ge=0),limit:int=Query(40,ge=1,le=100)):

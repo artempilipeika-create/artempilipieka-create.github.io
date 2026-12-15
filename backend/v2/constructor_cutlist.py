@@ -13,6 +13,7 @@ from .kitchen_estimate import project_geometry
 from .kitchen_worktop import with_default_worktops
 from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, GLUED_FINISHED_SIZES, glue_tape_key
 from .bazis_rates import glued_edge
+from .edging import settings_for
 
 SHEET = 'Деталировка'
 HEADERS = ('№', 'длина (Х)', 'ширина (У)', 'кол-во', 'Х1', 'Х2', 'Y1', 'Y2', 'Примечание')
@@ -140,7 +141,7 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали после вычета кромки должен быть положительным.')
         notes = [value for value in (note, part.get('productionNote')) if value]
-        edging = item.get('edging') or (item.get('assistant_carcass') or {}).get('spec', {}).get('edging') or part.get('edging')
+        edging = settings_for(item, part)
         if edging and any(edge for edges in sides.values() for edge in edges):
             glue = 'PUR' if edging['adhesive'] == 'pur' else 'EVA'
             mode = {'economy': 'Эконом', 'standard': 'Средний', 'premium': 'Премиум'}[edging['mode']]
