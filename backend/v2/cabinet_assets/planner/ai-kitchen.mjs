@@ -1,4 +1,4 @@
-import {hingeCatalogue,hingeProduct} from './wardrobe-hinge-layout.mjs';
+import {hingeCatalogue,hingeProduct,kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {resolveDrawerFit} from './kitchen-drawer-fit.mjs';
 import {carcassSpec} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {backTrim} from './panel-machining.mjs';
@@ -96,6 +96,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  // to the source workshop run, while preserving their original depth position.
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
  return {id,...(id.startsWith('wall-')?{hanger:s?s.hanger??null:'auto'}:{}),...(id==='wall-dryer'?{dryerArticle:s?.kitchenDryer?.article??'38402',dryerGap:s?.kitchenDryer?.gap??250,
+    dryerFixings:Array.from({length:5},(_,i)=>s?.kitchenDryer?.fixings?.[i]??(i<s?.kitchenDryer?.count?'95388':shelfFixing??'95388')),
     dryerSide:s?.kitchenDryer?.side??'right',dryerFull:s?.kitchenDryer?.full??false,dryerCount:s?.kitchenDryer?.count??1}:{}),width:s?.width??m.defaultWidth??600,height:(s?.height??m.height??720)+(upper?.height??0),depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
    ...(isBase(id)?{worktopDepth:worktopDepth??s?.kitchenWorktop?.depth??600,rearGap:s?assemblyRearGap(s,surroundLayout(s).frontProjection,worktopDepth):null,...(s?.kitchenWorktop?.offsets?{offsets:{...s.kitchenWorktop.offsets}}:{})}:{}),
    ...(isWorkshop(id)?{workshop:workshopOptions(id,id==='base-corner'&&!s?{cornerLayout:'auto',blindMode:'auto'}:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?{...s.workshop,cornerFinish:'applied'}:defaultWorkshop),
@@ -112,7 +113,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
     ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?{drawerUnitReference:{height:s.height,gola:Boolean(s.front?.topProfile),
       pull:s.front?.topProfile?'118124':s.workshop?.pull??'none',position:s.kitchenHandlePosition??null,bank:structuredClone(s.drawerBanks[0]),
       ...(s.machining?{machining:structuredClone(s.machining)}:{})}}:{}),
-   swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.article??'71B950A'):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
+   swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.article??kitchenZ1Default.article):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
    backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
     feet:s?.feet?.article??'86502',handle:id==='wall-loft'?'none':separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080'),
     ...(separatePenalPull?{penalLowerHandle:{...s.kitchenPenalLowerHandle}}:{}),
@@ -232,6 +233,7 @@ export function kitchenSpec(f){
  for(const key of doorKeys){
    const side=key.endsWith('right')?'right':'left';
    const setting=f.id==='tall-cargo'?{article:'112595'}:f.hingeSettings?.[key]?structuredClone(f.hingeSettings[key]):{article:f.hinge};
+   if(glass&&setting.article===kitchenZ1Default.article&&setting.plate==null&&!f.hingeSettings?.[key])setting.plate=kitchenZ1Default.plate;
    const fit=hingeProduct({hinges:{[key]:setting}},key);
    if((fit.kind==='blind')!==(f.id==='base-corner'||vmud(f))||Boolean(fit.frame)!==glass||fit.kind==='half')throw Error('Для этой стойки нужна накладная или вкладная петля соответствующего фасада.');
    s.front.hinges[key]=setting;

@@ -27,8 +27,73 @@ export class WardrobePreview{
     header.append(title,this.select,this.drawerButton);this.canvas=element('canvas');this.canvas.setAttribute('aria-label','Открытый шкаф с внутренними фасадами');
     this.travelNotice=element('output');this.travelNotice.hidden=true;this.root.append(header,this.canvas,this.travelNotice);
     this.select.onchange=()=>this.showDrawer(this.select.value||null);
-    this.canvas.onclick=e=>this.pick(e);
+    this.setupView();
     this.resize=new ResizeObserver(()=>this.invalidate());this.resize.observe(this.canvas);
+  }
+  resetView(name='auto'){
+    this.preset=name;this.zoom=1;this.panX=this.panY=0;
+    this.yaw=name==='auto'?null:name==='side'?Math.PI/2:0;
+    this.pitch=name==='top'?Math.PI/2-.0001:0;
+    this.invalidate();
+  }
+  setupView(){
+    const bar=element('div');bar.className='mf-preview-views';this.root.insertBefore(bar,this.canvas);
+    const action=(label,fn)=>{
+      const b=element('button',label);b.type='button';b.onclick=fn;bar.append(b);return b;
+    };
+    for(const [id,label] of [['front','Спереди'],['side','Сбоку'],['top','Сверху'],['auto','Сброс']])
+      action(label,()=>this.resetView(id)).dataset.view=id;
+    this.toggleFaces=action('Скрыть фасады',()=>{
+      this.facesHidden=!this.facesHidden;this.invalidate();
+    });
+    this.toggleFaces.setAttribute('aria-pressed','false');
+    this.toggleFaces.hidden=true;
+    const c=this.canvas;
+    c.title='Вращение — потяните мышью. Приближение — колесо. Сдвиг — правая кнопка. Двойной щелчок — сброс.';
+    c.style.touchAction='none';
+    c.oncontextmenu=e=>e.preventDefault();
+    c.ondblclick=()=>this.resetView();
+    this.pointers=new Map();
+    const scale=ratio=>{
+      this.zoom=THREE.MathUtils.clamp(this.zoom*ratio,.45,6);
+      this.invalidate();
+    };
+    c.addEventListener('wheel',e=>{
+      e.preventDefault();e.stopPropagation();
+      scale(Math.exp(-Math.sign(e.deltaY)*.12));
+    },{passive:false});
+    c.onpointerdown=e=>{
+      if(![0,2].includes(e.button))return;
+      c.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2});
+      this.dragged=this.pointers.size>1||e.button===2;
+      c.style.cursor='grabbing';
+    };
+    c.onpointermove=e=>{
+      const p=this.pointers.get(e.pointerId);
+      if(!p||!this.camera)return;
+      const dx=e.clientX-p.x,dy=e.clientY-p.y;
+      if(!this.dragged&&Math.hypot(dx,dy)<5)return;
+      this.dragged=true;
+      const other=[...this.pointers.values()].find(q=>p!==q);
+      if(other){
+        const dist=Math.hypot(other.x-p.x,other.y-p.y);
+        if(dist>5)scale(Math.hypot(other.x-e.clientX,other.y-e.clientY)/dist);
+      }else if(p.pan){
+        this.panX-=dx/c.clientWidth;this.panY+=dy/c.clientHeight;
+      }else{
+        this.yaw=(this.yaw??this.defaultYaw)-dx*.009;
+        this.pitch=THREE.MathUtils.clamp((this.preset==='auto'?this.defaultPitch:this.pitch)+dy*.009,-1.5707,1.5707);
+        this.preset='orbit';
+      }
+      p.x=e.clientX;p.y=e.clientY;this.invalidate();
+    };
+    c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
+      this.pointers.delete(e.pointerId);
+      if(!this.pointers.size)c.style.cursor='';
+    };
+    c.onclick=e=>{if(!this.dragged&&this.adapter&&!this.root.hidden)this.pick(e);};
+    this.resetView();
   }
   showDrawer(key){
     const motion=this.motion;if(key!==motion.requested)motion.toggleDrawer(key||motion.requested);
@@ -108,6 +173,8 @@ export class WardrobePreview{
         poseDishwasher(dishwasher,0);
       }
     }
+    this.frontIds=new Set(this.adapter.items.filter(it=>it.blank_axis==='front'||/:(?:door-|mezz-door-|dishwasher-face|drawer-\d+-\d+-face)/.test(it.item_id)).map(it=>it.item_id));
+    this.toggleFaces.hidden=!this.frontIds.size||Boolean(built.spec.desk);
     this.lifting=built.spec.kitchenModel==='wall-loft'&&slot!=null;
     const interior=slot!=null;
     if(this.root.hidden||interior!==(this.slot!=null)){
@@ -157,7 +224,11 @@ export class WardrobePreview{
     if(this.slot==null&&!this.onPart)return;
     const rect=this.canvas.getBoundingClientRect();
     this.ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},this.camera);
-    const hit=this.ray.intersectObject(this.model,true).find(h=>h.object.visible&&h.object.isMesh);
+    const hit=this.ray.intersectObject(this.model,true).find(({object})=>{
+      if(!object.isMesh)return false;
+      for(let node=object;node;node=node.parent)if(!node.visible)return false;
+      return true;
+    });
     const item=this.adapter.items.find(it=>it.item_id===hit?.object.userData.itemId);
     if(this.onPart&&item){this.onPart(item.item_id.slice(groupId.length+1));return;}
     const key=hit?.object.userData.innerBasket?.key??drawerKey(item);
@@ -179,9 +250,12 @@ export class WardrobePreview{
     const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));
     if(this.target.width!==w||this.target.height!==h||!this.image){this.canvas.width=w;this.canvas.height=h;this.target.setSize(w,h);this.pixels=new Uint8Array(w*h*4);this.image=this.ctx.createImageData(w,h);}
     const moving=this.motion.step(time,owner.reducedMotion?.matches);this.motion.pose(this.entries,this.adapter.items);
+    this.toggleFaces.textContent=this.facesHidden?'Показать фасады':'Скрыть фасады';
+    this.toggleFaces.setAttribute('aria-pressed',String(Boolean(this.facesHidden)));
+    for(const id of this.frontIds)this.entries.get(id).group.visible=!this.facesHidden;
     if(this.onPart){
       const selected=this.entries.get(groupId+':'+this.selectedPart);
-      this.outline.visible=Boolean(selected);
+      this.outline.visible=Boolean(selected?.group.visible);
       if(selected)this.outline.box.setFromObject(selected.group);
     }
     const sideView=this.basket||this.rack;
@@ -189,8 +263,19 @@ export class WardrobePreview{
     const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());
     const aspect=w/h,tan=Math.tan(this.camera.fov*Math.PI/360);
     const distance=Math.max(size.y/.85,(size.x+size.z*.55)/(.81*aspect))/(2*tan)+size.z*.82;
-    this.camera.aspect=aspect;this.camera.updateProjectionMatrix();
-    this.camera.position.copy(center).addScaledVector(new THREE.Vector3(sideView ? .89:.35,this.lifting?-.22:sideView ? .59:.16,1).normalize(),distance);
+    this.camera.aspect=aspect;
+    const base=new THREE.Vector3(sideView ? .89:.35,this.lifting?-.22:sideView ? .59:.16,1).normalize();
+    this.defaultYaw=Math.atan2(base.x,base.z);this.defaultPitch=Math.asin(base.y);
+    const yaw=this.yaw??this.defaultYaw,pitch=this.yaw==null?this.defaultPitch:this.pitch;
+    const dir=new THREE.Vector3().setFromSphericalCoords(1,Math.PI/2-pitch,yaw);
+    const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),up=dir.clone().cross(right);
+    const sizeAlong=axis=>Math.abs(axis.x)*size.x+Math.abs(axis.y)*size.y+Math.abs(axis.z)*size.z;
+    const span=Math.max(sizeAlong(up),sizeAlong(right)/aspect);
+    const fit=span/(1.76*tan)+sizeAlong(dir)/2;
+    const range=this.yaw==null?distance:this.preset==='orbit'?Math.max(distance,fit):fit;
+    center.addScaledVector(right,this.panX*range*2*tan*aspect).addScaledVector(up,this.panY*range*2*tan);
+    this.camera.zoom=this.zoom;this.camera.updateProjectionMatrix();
+    this.camera.position.copy(center).addScaledVector(dir,range);
     this.camera.lookAt(center);this.camera.updateMatrixWorld();
     const renderer=owner.renderer,old=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
     try{
@@ -208,7 +293,8 @@ export class WardrobePreview{
     this.root.hidden=true;cancelAnimationFrame(this.frame);this.frame=0;this.nextPaint=0;this.motion.reset();
   }
   release(){
-    this.hide();for(const e of this.entries.values())this.factory.release(e.group);this.entries.clear();
+    this.hide();this.resetView();this.facesHidden=false;this.pointers.clear();this.dragged=false;
+    for(const e of this.entries.values())this.factory.release(e.group);this.entries.clear();
     this.factory?.dispose();this.outline?.geometry.dispose();this.outline?.material.dispose();this.target?.dispose();
     this.scene?.clear();this.owner=null;this.stamp=null;
   }

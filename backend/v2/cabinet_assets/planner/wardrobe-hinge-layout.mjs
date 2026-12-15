@@ -7,6 +7,7 @@ import {rowFrontMode,rowLeafKeys,rowOpening,rowInnerHinge,rowSupport,rowDoorSpan
 
 export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...z1.boardHinges,...z1.hinges].map(p=>[p.article,p]));
 export const blumPlates=z1.plates;
+export const kitchenZ1Default=Object.freeze({article:'71T950A-ONS',plate:'175H3100'});
 export const hingeBrand=fit=>fit?.brand??'AKS';
 export function withMountingPlate(fit,selection){
  if(hingeBrand(fit)!=='Blum')return fit;

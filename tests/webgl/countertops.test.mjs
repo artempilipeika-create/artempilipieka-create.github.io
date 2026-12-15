@@ -60,8 +60,8 @@ test('U shape has two real seams; unequal arms follow cabinets, and disabled mid
  const items=uKitchen().map(it=>({...it,countertopJoint:'euro'})),u=groups(items)[0];
  assert.equal(groups(items).length,1);assert.equal(u.shape,'u');assert.equal(u.euro_joint_count,2);assert.equal(u.native_supported,true);
  const long=items.map((it,i)=>i===4?cornerReturnPlacement(items[2],{...it,width:900}):it);
- const uneven=groups(long)[0];assert.equal(uneven.shape,'u');assert.notEqual(uneven.arms.left,uneven.arms.right);assert.equal(uneven.native_supported,false);
- assert.match(uneven.native_notes.join(' '),/разную длину/);
+ const uneven=groups(long)[0];assert.equal(uneven.shape,'u');assert.notEqual(uneven.arms.left,uneven.arms.right);assert.equal(uneven.native_supported,true);
+ assert.equal(uneven.native_segments.length,3);assert.ok(uneven.native_segments.every(p=>p.euro_outline));
  const off=items.map((it,i)=>i===1?{...it,countertopEnabled:false}:it);assert.equal(groups(off).length,2);assert.deepEqual(groups(off).map(g=>g.shape).sort(),['left','right']);
 });
 test('Joint cost uses actual corner count once and validates unit/currency, without invented rates',()=>{
@@ -76,6 +76,61 @@ test('Project joint preference applies to future cabinets; saved false stays fal
  const p=models['bazis.0211e4f77fc4'],adapter=new StateAdapter({state:()=>({countertopSettings:{joint:'euro'},items:[]}),catalogue:{bazisModules:[{id:'bazis.0211e4f77fc4',module_type:'base_cabinet',source_sha256:p.source_sha256,source_file:p.source_file,label:p.label,production:p,defaults:{w:600,h:820,d:510,layout:'doors',base:'plinth'}}]}});
  const draft=adapter.createDraft({bazis:'bazis.0211e4f77fc4'});assert.equal(draft.countertopJoint,'euro');assert.equal(draft.countertopEnabled,true);
  assert.equal(kitchenSettings(normalizeKitchen(JSON.parse(JSON.stringify({...draft,countertopEnabled:false})))).countertopEnabled,false);
+});
+
+// A deep main run and a shallow return, with the overlap already clipped by kitchenRuns.
+test('Independent depths preserve the joint, worktop extent and the two real R15 arcs in BAZIS',()=>{
+ const script=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const path=Function(script.slice(script.indexOf('function euroWorktopPath('),script.indexOf('function fitEuroWorktop('))+';return euroWorktopPath;')();
+ const C=globalThis.MF_COUNTERTOPS;
+ for(const side of ['left','right'])for(const rotation of [0,90,180,270])for(const [d,b] of [[600,469],[510,600],[495,363]]){
+  const sign=side==='left'?-1:1;
+  const make=(key,x,z,length,depth,r)=>{
+   const p=rotateXZ(x,z,rotation);
+   return {rotation:r,position:{...p,y:0},members:[key],parts:[{part_id:key,role:'counter',module_ids:[key],thickness:38,material:{variant_id:'test'},
+    size:{x:length,y:38,z:depth},position:{x:0,y:881,z:depth/2},length,width:depth}]};
+  };
+  const main=make('main',0,0,2380,d,rotation),arm=make('arm',sign*1190,d+298,596,b,(rotation+360+sign*90)%360);
+  main.corner_joints=[{corner_id:'main',return_id:'arm',side,joint:'euro',countertop_enabled:true}];
+  const runs=[arm,main];C.decorate(runs,runs.map(r=>({item_id:r.members[0],countertopJoint:'euro'})),globalThis.MF_FURNITURE_CORE);
+  const items=C.nativeItems(runs);assert.equal(items.length,2);
+  assert.deepEqual(items.map(i=>[i.target.width,i.target.depth]),[[611,b],[2380,d]]);
+  const area=p=>Math.abs(p.reduce((a,[x,y],i)=>{const [u,v]=p[(i+1)%p.length];return a+x*v-y*u;},0)/2);
+  assert.ok(Math.abs(items.reduce((a,i)=>a+area(i.euro_worktop),0)-2380*d-596*b)<.01);
+  assert.equal(main.countertop_operations.length,1);
+  for(const item of items){
+   assert.equal(item.source_sha256,C.source('straight','standard').source_sha256);
+   for(const direction of [1,-1]){
+    const segments=path(item.euro_worktop,item.target,direction);
+    assert.equal(segments.filter(s=>s.length===3).length,1);
+   }
+   assert.throws(()=>path(item.euro_worktop,{...item.target,depth:6000},1),/еврозапила/);
+  }
+ }
+});
+
+test('Importer rebuilds and checks the real arc and front notch on a transformed native worktop panel',()=>{
+ const script=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const fit=Function('historyOperations','profilePoint','distance','childAt','vector','PLACEMENT_TOLERANCE_MM',
+  script.slice(script.indexOf('function euroWorktopPath('),script.indexOf('function fitStraightWorktop('))+';return fitEuroWorktop;')(
+  {RegisterObjectChanging(){}},(_,panel,p)=>panel.ToGlobal(p),(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),(list,i)=>list.Objects[i],p=>p,.05);
+ const panels=C.source('left','euro').panels;
+ const frame={min:{x:-900,y:0,z:-300}},root={ToGlobal:p=>p};
+ for(const mirror of [1,-1])for(const src of panels){
+  const main=src.role==='main';
+  const panel={ToObject:p=>({x:p.x,y:mirror*p.z,z:p.y}),ToGlobal:p=>({x:p.x,y:p.z,z:p.y*mirror}),Build(){},
+    Contour:{Objects:[],get Count(){return this.Objects.length;},Clear(){this.Objects=[];},
+    AddLine(x,y,u,v){this.Objects.push({Pos1:{x,y},Pos2:{x:u,y:v}});},AddArc3(a,b,c){this.Objects.push({Pos1:a,Pos2:c,mid:b});}}};
+  const item={target:{width:main?2380:469,depth:main?600:611},
+   euro_worktop:src.points.map(([x,z])=>[x===0?0:x===1800?2380:x-131,z-(main?0:585)-(z===1200?4:0)])};
+  const ends=[[0,0],[1800,0],[1800,600],[0,600]].flatMap((p,i,ps)=>[p,ps[(i+1)%4]]).map(([x,z])=>({x:x-900,y:0,z:z-300}));
+  const verify=fit(root,panel,ends,frame,item);
+  verify();
+  const arc=panel.Contour.Objects.find(it=>it.mid);
+  assert.ok(Math.abs(Math.hypot(arc.Pos1.x-arc.Pos2.x,arc.Pos1.y-arc.Pos2.y)-30*Math.sin(Math.PI/8))<.0001);
+  arc.Pos2.x+=1;
+  assert.throws(verify,/контур еврозапила/);
+ }
 });
 test('Straight rows over stock length export separate elastic pieces with no overlap',()=>{
  const items=Array.from({length:8},(_,i)=>item(undefined,{x:i*600})),runs=kitchenRuns(items,room),native=C.nativeItems(runs);

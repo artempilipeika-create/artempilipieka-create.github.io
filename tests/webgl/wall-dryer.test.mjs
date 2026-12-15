@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {kitchenFields,kitchenSpec,visibleKitchenModels} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
-import {wallDryers,dryerWidths,dryerFit,dryerLayout,setDryerWidth,nativeDryers} from '../../backend/v2/cabinet_assets/planner/wall-dryer.mjs';
+import {wallDryers,dryerWidths,dryerFit,dryerGapLimit,dryerLayout,setDryerWidth,nativeDryers} from '../../backend/v2/cabinet_assets/planner/wall-dryer.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {doorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
@@ -83,7 +83,17 @@ test('Mounting patterns, back groove, SKU corrections and unsupported dimensions
  assert.deepEqual(wallDryers.filter(p=>p.series==='FOCUS').map(p=>p.article).sort(),['112527','112528','112529','112530']);
  assert.throws(()=>setDryerWidth(f,670),/не хватает 30 мм.*ширину 700 или 600 мм/);
  assert.equal(kitchenSpec({...f,width:700,swing:'pair'}).kitchenDryer.side,'right');
- assert.throws(()=>kitchenSpec({...f,height:860,dryerGap:301}),/проём/);
+ assert.equal(kitchenSpec({...f,height:860,dryerGap:301}).topGaps[0],301);
+ assert.equal(kitchenSpec({...f,height:1300,dryerGap:400}).topGaps[0],400);
+ for(const p of wallDryers){
+  const {max}=dryerGapLimit(p,1300,p.width,false);
+  const fields={...f,width:p.width,dryerArticle:p.article,height:1300,swing:'pair'};
+  assert.ok(max>=400);
+  const s=kitchenSpec({...fields,dryerGap:max});
+  assert.equal(dryerLayout(s).minimum,1300);
+  assert.throws(()=>kitchenSpec({...fields,dryerGap:max+1}),new RegExp('Не хватает 1 мм.*'+max+' мм'));
+ }
+ assert.throws(()=>kitchenSpec({...f,height:900,dryerArticle:'113272',dryerGap:400}),/Не хватает 49 мм.*351 мм/);
  assert.throws(()=>kitchenSpec({...f,depth:280,backMount:{kind:'groove',layout:'sides',width:4,depth:8,offset:12}}),/глубин/);
  assert.throws(()=>kitchenSpec({...f,depth:326,dryerArticle:'59854'}),/275–325/);
  assert.equal(dryerLayout(kitchenSpec({...f,depth:275,dryerArticle:'59854'})).center,0);

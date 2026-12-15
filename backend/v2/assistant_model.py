@@ -635,11 +635,12 @@ class WardrobeSurround(StrictModel):
     cap: SurroundCap | None = Field(default=None, exclude_if=lambda v:v is None)
 
 class KitchenDryer(StrictModel):
+    fixings: list[KitchenShelfFixing] | None=Field(default=None,min_length=1,max_length=5,exclude_if=lambda v:v is None)
     side: Literal['left','right'] | None=Field(default=None,exclude_if=lambda v:v is None)
     full: bool | None=Field(default=None,strict=True,exclude_if=lambda v:v is None)
     count: int | None=Field(default=None,strict=True,ge=1,le=5,exclude_if=lambda v:v is None)
     article: str
-    gap: int=Field(ge=200,le=300,strict=True)
+    gap: int=Field(ge=200,le=3000,strict=True)
 
 
 class KitchenBasket(StrictModel):
@@ -1450,6 +1451,8 @@ class CarcassDesign(CarcassSpec):
         if dryer:
             if not kit or not self.front or self.front.offset!=130:
                 raise ValueError('Проверьте размер шкафа, артикул сушки и отступ петель 130 мм.')
+            if dryer.fixings is not None and (not dryer.side or len(dryer.fixings)!=dryer.count):
+                raise ValueError('Укажите одно крепление для каждой боковой полки сушки.')
             extra=self.width-kit['width']
             if dryer.side:
                 top=self.height-18 if dryer.full else self.height-36-dryer.gap
@@ -1461,7 +1464,7 @@ class CarcassDesign(CarcassSpec):
             if (self.shelves!=int(self.height>850) or self.sectionShelves!=[self.shelves] or
                 self.topGaps!=([dryer.gap] if self.shelves else None) or self.kitchenAutoShelves or
                 self.shelfLevels!=([[None]] if self.shelves else None)):
-                raise ValueError('Над сушкой при высоте корпуса больше 850 мм нужна одна полка с проёмом 200–300 мм.')
+                raise ValueError('Над сушкой при высоте корпуса больше 850 мм нужна одна полка с проёмом от 200 мм по высоте сушки.')
             inset=max((ceil(18+(2 if h.recess is None else h.recess)+(2 if h.push else 1))
                        for h in (self.front.hinges or {}).values() if DOOR_HINGES[h.article]['kind']=='inset'),default=0)
             free=self.depth-self.rear_clearance-inset

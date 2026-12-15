@@ -128,6 +128,10 @@
 
 .assistant-visuals{display:grid;align-self:start;gap:10px;min-width:0}
 .wardrobe-live{min-width:0;overflow:hidden;border:1px solid #c2cfc5;border-radius:12px;background:#e6ece5}
+.wardrobe-live canvas[style]{cursor:grab}
+.wardrobe-live>.mf-preview-views{display:flex;flex-flow:row wrap;gap:4px;padding:3px 8px 6px;justify-content:center}
+.wardrobe-live .mf-preview-views button{font:inherit;font-size:12px;line-height:1.35;min-height:28px;padding:4px 7px;border-radius:7px;border:1px solid #bdcfc4;background:#fff;color:#254b40;cursor:pointer}
+.wardrobe-live .mf-preview-views button:is(:hover,[aria-pressed=true]){background:#215c4a;color:white}
 .wardrobe-live[hidden]{display:none}
 .wardrobe-live>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px}
 .wardrobe-live h3{margin:0;font-size:15px}

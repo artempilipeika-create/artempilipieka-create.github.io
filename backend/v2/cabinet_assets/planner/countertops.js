@@ -50,18 +50,26 @@
         (arms[side]??=[]).push(n);
       }
       for(const [side,ns]of Object.entries(arms))assembly.arms[side]=round(Math.max(...ns.map(n=>n.z1))-z0);
-      const regular=donor&&mainNodes.length===1&&near(mainNodes[0].z0,z0)&&near(mainNodes[0].z1-z0,600)&&
-        Object.values(arms).every(ns=>ns.length===1&&near(ns[0].x1-ns[0].x0,600)&&near(ns[0].z0,z0+600))&&
-        (shape==='straight'?group.length===1:shape==='u'?group.length===3:group.length===2)&&thickness===38;
-      if(regular&&joint==='euro'&&shape!=='straight'){
-        // Source contours retain their fixed 600 mm depth and 15 mm joint radius.
-        // Each return length follows its cabinets, including unequal U arms.
-        const planeX=donor.elastic_planes.find(p=>p.axis==='x').position,planeZ=donor.elastic_planes.find(p=>p.axis==='z').position;
+      // Map the donor's 15 mm seam to the actual front lines. Only the straight
+      // stretches change length. Both panels share the exact same arc samples.
+      const slab=mainNodes[0],depth=slab.z1-slab.z0;
+      const armWidth=side=>arms[side]?.[0]?round(arms[side][0].x1-arms[side][0].x0):0;
+      const left=armWidth('left'),right=armWidth('right');
+      const fits=d=>d>=200&&d<=1200;
+      const aligned=donor&&mainNodes.length===1&&near(slab.z0,z0)&&near(slab.x0,x0)&&near(slab.x1,x1)&&
+        fits(depth)&&thickness===38&&donor.panels.length===group.length&&
+        donor.panels.every(({role})=>role==='main'||(arms[role]?.length===1&&fits(armWidth(role))&&
+          near(arms[role][0].z0,slab.z1)&&arms[role][0].z1>slab.z1&&
+          (arms[role][0].run.rotation-main.rotation)%180!==0));
+      const regular=aligned&&near(depth,600)&&(!left||near(left,600))&&(!right||near(right,600));
+      const euro=aligned&&joint==='euro'&&shape!=='straight'&&assembly.target.width>left+right;
+      if(euro){
+        const W=donor.source_default.width,D=donor.source_default.depth;
         for(const panel of donor.panels){
-          const n=panel.role==='main'?mainNodes[0]:arms[panel.role]?.[0];if(!n)continue;
-          const depth=panel.role==='main'?assembly.target.depth:assembly.arms[panel.role];
+          const n=panel.role==='main'?slab:arms[panel.role][0];
           n.part.contour=panel.points.map(([x,z])=>{
-            const px=x0+x+(x>planeX?assembly.target.width-donor.source_default.width:0),pz=z0+z+(z>planeZ?depth-donor.source_default.depth:0);
+            const px=x===0?x0:x===W?x1:x<=W/2&&left?x0+left+x-600:x1-right+x-W+600;
+            const pz=z===0?z0:z===D?n.z1:slab.z1+z-600;
             const world=rotateXZ(px,pz,main.rotation);
             const point=rotateXZ(main.position.x+world.x-n.run.position.x,main.position.z+world.z-n.run.position.z,-n.run.rotation);
             return [round(point.x),round(point.z)];
@@ -72,11 +80,25 @@
             position:{x:round((minX+maxX)/2),y:n.part.position.y,z:round((minZ+maxZ)/2)}});
         }
       }
-      if(!regular)assembly.native_notes.push('Составная раскладка, отключённые участки, нестандартная глубина или толщина: размеры деталей переданы отдельно; исходный FR3D целиком не подставлен.');
-      if(regular&&shape==='u'&&!near(assembly.arms.left,assembly.arms.right))assembly.native_notes.push('Плечи имеют разную длину. Общая эластичность исходного П-фрагмента меняет оба плеча вместе; длины уточняются по деталям.');
+      if(euro&&(!regular||shape==='u'&&!near(assembly.arms.left,assembly.arms.right))&&
+          group.every(n=>n.part.length<=4100&&n.part.width<=1200)){
+        const straight=source('straight','standard');
+        assembly.native_segments=group.map(n=>{
+          const {part,run}=n,p=rotateXZ(part.position.x,part.position.z,run.rotation);
+          const minX=part.position.x-part.length/2,minZ=part.position.z-part.width/2;
+          const outline=part.contour.map(([x,z])=>[round(x-minX),round(z-minZ)]);
+          return {source:straight,parts:[part.part_id],euro_outline:outline,
+            label:run===main?'Основной ряд · вырез':'Примыкающий ряд · скос',
+            target:{width:part.length,height:38,depth:part.width},rotation:run.rotation,material:{...part.material},
+            position:{x:round(run.position.x+p.x),y:round(part.position.y-19),z:round(run.position.z+p.z)}};
+        });
+      }
+      if(!regular&&!assembly.native_segments)assembly.native_notes.push('Составная раскладка, отключённые участки, нестандартная глубина или толщина: размеры деталей переданы отдельно; исходный FR3D целиком не подставлен.');
+      if(!assembly.native_segments&&regular&&shape==='u'&&!near(assembly.arms.left,assembly.arms.right))assembly.native_notes.push('Плечи имеют разную длину. Общая эластичность исходного П-фрагмента меняет оба плеча вместе; длины уточняются по деталям.');
       if(group.some(n=>n.part.length>4100||n.part.width>4100))assembly.native_notes.push('Деталь длиннее заготовки 4100 мм: требуется дополнительное деление.');
-      if(new Set(group.map(n=>n.part.material.variant_id)).size>1)assembly.native_notes.push('На участках разные материалы: требуется раздельное назначение в БАЗИС.');
-      assembly.native_supported=regular&&!assembly.native_notes.length;
+      if(!assembly.native_segments&&new Set(group.map(n=>n.part.material.variant_id)).size>1)assembly.native_notes.push('На участках разные материалы: требуется раздельное назначение в БАЗИС.');
+      if(joint==='euro'&&!euro)assembly.native_notes.push('Проверьте примыкание и размеры участков '+group.map(({part:p})=>p.length+' × '+p.width+' × '+p.thickness+' мм').join(' и ')+'. Для автоматического еврозапила нужна толщина 38 мм и сплошное примыкание к переднему краю.');
+      assembly.native_supported=!!(regular||assembly.native_segments)&&!assembly.native_notes.length;
       if(shape==='straight'&&group.every(n=>near(n.part.width,600)&&n.part.thickness===38&&n.part.length<=4100)){
         assembly.native_supported=true;assembly.native_notes=[];
         assembly.native_segments=group.map(n=>{
@@ -106,7 +128,7 @@
   function assemblies(runs){return runs.flatMap(r=>r.countertop_assemblies||[]);}
   function nativeItems(runs){
     return assemblies(runs).filter(a=>a.native_supported).flatMap(a=>a.native_segments?a.native_segments.map(s=>({...a,...s})):a).map((a,i)=>({index:i+1,bazis_id:a.source.id,source_file:a.source.source_file,source_sha256:a.source.source_sha256,
-      source_default:a.source.source_default,elastic_resize:true,...(a.cut_to_depth?{rectangular_worktop:true}:{}),target:a.target,position:a.position,rotation:a.rotation,
+      source_default:a.source.source_default,elastic_resize:true,...(a.euro_outline?{euro_worktop:a.euro_outline}:{}),...(a.cut_to_depth?{rectangular_worktop:true}:{}),target:a.target,position:a.position,rotation:a.rotation,
       name:'Столешница · '+a.label+(a.joint==='euro'?' · еврозапил':''),production_note:'Автоматически по нижним шкафам. '+a.target.width+' × '+a.target.depth+' × '+a.target.height+' мм. '+(a.joint==='euro'?'Еврозапил: '+a.euro_joint_count+' стык(а).':'Обычное соединение.'),
       body_variant_id:a.material.variant_id,front_variant_id:null,construction:{key:'countertop',parts:[{role:'body',material:a.material,thickness:a.target.height}],countertop:a}}));
   }

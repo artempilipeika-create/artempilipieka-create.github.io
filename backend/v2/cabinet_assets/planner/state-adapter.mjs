@@ -1,3 +1,4 @@
+import {kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {sceneCapacity} from './kitchen-workshop.mjs';
 import {fitSourceCornerStrips} from './ai-kitchen-project.mjs';
 import {fixtureError} from './worktop-fixtures.mjs';
@@ -43,6 +44,9 @@ export class StateAdapter{
       Object.assign(it,{height:p.body_height+p.base_height,depth:p.scene_depth??it.depth,
         body_height:p.body_height,base_height:p.base_height,worktop_thickness:p.worktop_thickness,doors_open:false});
       it.shelves=clone(productionShelves(it,p));
+      // Only new, verified source variants. Keep explicit choices and existing projects intact.
+      const source=globalThis.MF_VITRINE?.info(it)??globalThis.MF_WALL_SPECIAL?.info(it);
+      if(source?.hardware_items?.some(h=>h.article?.startsWith('70T950A.TL')))it.kitchenVitrineHinge={...kitchenZ1Default};
     }else if(!opt.bazis){
       const base=it.base==='wall'?0:type==='base_cabinet'?100:it.base==='plinth'?80:60;
       Object.assign(it,{body_height:it.height-base,base_height:base,worktop_thickness:type==='base_cabinet'&&it.depth<=750?38:0});

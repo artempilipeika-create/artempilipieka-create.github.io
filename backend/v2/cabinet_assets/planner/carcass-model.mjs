@@ -228,7 +228,12 @@ export function buildCarcass(input={},options={}){
     post=add('niche-0-0-divider','Стойка отделения с сушкой','side',bay.top-bay.base,depth,t,bay.mid,bay.base,centre,edge());
     const [a,b]=bay.left?[left,post]:[post,right],at=openingX(a,b);
     if(noBottom)add('shelf-dryer-floor','Дно отделения с полками','horizontal',bay.free,depth,t,at,0,centre,edge(),binding(a,b,0,centre-a.z),'board/cam_dowel');
-    bay.levels.forEach((y,i)=>add('shelf-dryer-'+i,'Полка сбоку от сушки '+(i+1),'horizontal',bay.free-2,depth,t,at,y,centre,edge(),binding(a,b,1,centre-a.z)));
+    bay.levels.forEach((y,i)=>{
+      const value='board/'+(s.kitchenDryer.fixings?.[i]??'95388');
+      const gap=choice(value,t).scheme?0:1;
+      add('shelf-dryer-'+i,'Полка сбоку от сушки '+(i+1),'horizontal',bay.free-2*gap,depth,t,at,y,centre,edge(),
+        binding(a,b,gap,centre-a.z),value===defaultShelf?null:value);
+    });
   }
 
   if(!options.legacyGolaShelves)shelfRuns=runs;

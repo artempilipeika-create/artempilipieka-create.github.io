@@ -10,9 +10,9 @@ Pricing adds one operation per actual corner joint, with separate `operation:cou
 
 Supported native layouts at 600 mm strip depth and 38 mm thickness are included in `.mf-bazis.json` as additional native items, with exact source hashes and placement. Straight stock lengths over 4100 mm export separate pieces. Source files must be present in the operator's native fragment folder as usual.
 
-The original U donor's global elasticity changes both arms together. Unequal U arms render with their individual lengths, but the entire native U donor is not automatically imported in this case. Their dimensions, contours and a specific adjustment note remain in `kitchen_production` and the project note. The same explicit adjustment path covers nonstandard depth/thickness, fragmented corner layouts and mixed-material corner assemblies. No stretched donor is presented as exact when its elasticity cannot represent the requested geometry.
+For a 38 mm euro joint with different strip depths or unequal U arms, the importer builds one panel per strip from the pinned straight donor. The main panel runs to the end of the corner. The two sides of the R15 joint use the same donor samples, translated to the actual intersection of the front edges. The return blank includes the extra 15 mm. Importer 9.9.81 converts the shared samples back into native circular arcs, checks the contour endpoints and retains the original panel orientation.
 
-The existing BAZIS importer is unchanged. JSON export is verified; executing imports in the desktop BAZIS application requires that runtime and has not been performed here.
+Unsupported layouts, such as a fragmented corner or an unsupported thickness, still require adjustment. The constructor lists the affected dimensions before download. Straight runs and standard supported native corner assemblies keep their original import paths.
 
 ## Verification
 

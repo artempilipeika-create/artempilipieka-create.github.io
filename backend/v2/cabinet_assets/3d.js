@@ -1890,8 +1890,12 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
   if(modules.size>1||shared.length||payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.80';
+  if(countertops.some(p=>p.euro_worktop))payload.minimum_importer='9.9.81';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
+  if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+
+    pendingCountertops.map(a=>a.label+' · '+a.target.width+' × '+a.target.depth+' мм. '+a.native_notes.join(' ')).join('\n')+
+    '\nВыгрузить остальные детали?'))return;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
   const href=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=href;

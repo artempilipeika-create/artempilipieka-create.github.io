@@ -11,7 +11,7 @@ import {selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant
 import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 
-import {dividerEnds,dividerJointRows} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
+import {dividerEnds,dividerJointRows,nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 function build(p,width,side,full,height=862,count=1,rotation=90){
  const f={...kitchenFields('wall-dryer'),height,width,swing:'pair',dryerArticle:p.article,dryerSide:side,dryerFull:full,dryerCount:count};
  const spec=kitchenSpec(f),group_id='qa',b=buildCarcass(spec,{idPrefix:group_id});
@@ -41,6 +41,25 @@ test('Drying bay uses the actual kit width and moves its mounting holes to the c
   }
   for(const it of items.filter(it=>it.blank_axis==='front'))doorHinges(it,items);
   assert.deepEqual(kitchenSpec(kitchenFields('wall-dryer',spec)).kitchenDryer,spec.kitchenDryer);
+ }
+});
+test('M6: choice of fixing for each side shelf persists, moves drilling and keeps the post on cams',()=>{
+ for(const side of ['left','right'])for(const full of [true,false]){
+  const fields={...kitchenFields('wall-dryer'),height:1300,width:800,swing:'pair',dryerArticle:'38402',dryerGap:400,
+   dryerSide:side,dryerFull:full,dryerCount:3,dryerFixings:['confirmat','cam_dowel','95388']};
+  const spec=kitchenSpec(fields),group_id='qa',b=buildCarcass(spec,{idPrefix:group_id});
+  const position={x:2000,z:1000,rotation:90,elevation_mm:spec.elevation};
+  const items=placeCarcass(b,position).map(it=>({...it,assistant_carcass:{spec,group_id,position}}));
+  const pick=k=>items.find(it=>it.item_id==='qa:'+k);
+  assert.equal(pick('top').elevation_mm-pick('shelf-0-0').elevation_mm-18,400);
+  const joints=nativeCarcassJoints(items);
+  for(const [i,n] of [4,8,0].entries()){
+   const p=pick('shelf-dryer-'+i);
+   assert.equal(p.width,n?182:180);
+   assert.equal(joints.filter(it=>it.joined_panel_id===p.item_id).length,n);
+  }
+  assert.ok(dividerEnds(pick('niche-0-0-divider')).every(j=>j.scheme==='cam_dowel'));
+  assert.deepEqual(kitchenSpec(kitchenFields('wall-dryer',JSON.parse(JSON.stringify(spec)))).kitchenDryer,spec.kitchenDryer);
  }
 });
 test('Narrow and nonstandard widths keep their kit, give dimensions and reject a short bay',()=>{

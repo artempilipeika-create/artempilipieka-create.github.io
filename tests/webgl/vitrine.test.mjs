@@ -12,6 +12,26 @@ const item=v=>({item_id:'vitrine',name:'У окна',bazis_id:v.id,bazis_file:v.
   body_variant_id:'body',front_variant_id:null,glass_shelf_count:null});
 const template=it=>({production:models[it.bazis_id]});
 const parts=it=>productionParts(it,template(it));
+test('Original native Z1 sources get the onyx set on new drafts only',async()=>{
+ const {StateAdapter}=await import('../../backend/v2/cabinet_assets/planner/state-adapter.mjs');
+ const {nativeZ1Rows}=await import('../../backend/v2/cabinet_assets/planner/kitchen-execution.mjs');
+ const variants=[...V.variants,...globalThis.MF_WALL_SPECIAL.variants].filter(v=>
+   v.hardware_items?.some(h=>h.article?.startsWith('70T950A.TL')));
+ assert.ok(variants.length>=18);
+ for(const v of variants){
+  const p=models[v.id],wall=Boolean(p.wall_special);
+  const t={...v,production:p,module_type:wall?'wall_cabinet':'tall_cabinet',
+   defaults:{w:p.native_defaults.width,h:p.body_height,d:p.scene_depth,layout:'doors',base:wall?'wall':'legs'}};
+  const a=new StateAdapter({catalogue:{bazisModules:[t]},state:()=>({items:[]})});
+  const draft=a.createDraft({bazis:v.id});
+  assert.deepEqual(draft.kitchenVitrineHinge,{article:'71T950A-ONS',plate:'175H3100'});
+  const lines=nativeZ1Rows(draft,v.hardware_items);
+  assert.ok(lines.some(h=>h.article==='71T950A'));
+  assert.ok(lines.some(h=>h.article==='175H3100'));
+  assert.ok(!lines.some(h=>h.article==='09.0016'));
+  assert.equal(nativeZ1Rows(item(v),v.hardware_items),v.hardware_items);
+ }
+});
 for(const v of V.variants)test(`Z1 ${v.light_system} ${v.lighting}/${v.opening}: independently measured FR3D panels and cuts`,()=>{
   const it=item(v),actual=parts(it),expected=[...native[v.id]];
   assert.equal(actual.filter(p=>p.type==='panel').length,expected.length);

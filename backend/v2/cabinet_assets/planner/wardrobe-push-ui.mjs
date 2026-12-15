@@ -15,7 +15,7 @@ export function pushControls(ui,box,leaf,clearHandle){
    clearHandle(key);value.push=next;value.article=fit.article;
   }else{
    delete value.push;
-   if(current.push&&hingeProduct(f,key).frame)value.article='71B950A';
+   if(current.push&&hingeProduct(f,key).frame)Object.assign(value,ui.defaultFrame??{article:'71B950A'});
   }
   (f.hinges??={})[key]=value;ui.changed(true);
  }

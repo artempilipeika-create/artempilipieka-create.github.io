@@ -714,7 +714,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
   if(vmud(fields)&&!Number.isInteger(fields.workshop.returnDepth))throw Error('Укажите глубину следующего верхнего шкафа в разделе «Размеры».');
  }
  if(fields.tallAlignment)fields=alignedTallSize(fields,tallAlignmentTargets(draft,current,rowPosition));
- const input=projectFixing?{...fields,shelfFixing:projectFixing,shelfChoices:boardFixingChoices(fields.shelfChoices,projectFixing)}:fields;
+ const input=projectFixing?{...fields,shelfFixing:projectFixing,dryerFixings:Array(5).fill(projectFixing),shelfChoices:boardFixingChoices(fields.shelfChoices,projectFixing)}:fields;
  const cargo=input.id==='tall-cargo'?kitchenCargoPlacement(draft,input,current,rowPosition):null;
  if(cargo&&!owned)rowPosition=cargo.position;
  const activeFields=cargo?.fields??(input.id==='tall-appliance'&&input.workshop.alignment?
@@ -739,6 +739,14 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    const after=boardFixingChoices(before,projectFixing);
    rebuiltShelves=after.some((v,i)=>v!==before[i]);
    if(rebuiltShelves)spec.shelfChoices=[after];
+   if(spec.kitchenDryer?.side){
+    const d=spec.kitchenDryer;
+    if((d.fixings??Array(d.count).fill('95388')).some(code=>code!==projectFixing)){
+     spec.kitchenDryer={...d,fixings:Array(d.count).fill(projectFixing)};
+     if(projectFixing==='95388')delete spec.kitchenDryer.fixings;
+     rebuiltShelves=true;
+    }
+   }
   }
   const resize=targets.delete(id);
   if(resize||rebuiltShelves){

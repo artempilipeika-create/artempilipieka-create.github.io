@@ -55,13 +55,35 @@ export function dryerBay(s){
  const levels=Array.from({length:d.count},(_,i)=>Math.round(18+(i+1)*step));
  return {left,free,mid:(left?-1:1)*(p.width-s.width/2-9),base,top,levels};
 }
+// The clear gap above the shelf excludes both the roof and the shelf.
+export function dryerGapLimit(p,height,width,full,count=1){
+ const upper=dryerFit(p).levels.at(-1);
+ const rack=Math.floor(height-18-18-upper-100);
+ const bay=width>p.width&&!full?Math.floor(height-36-18-78*(count+1)):Infinity;
+ return {max:Math.min(rack,bay),reason:bay<rack?'для боковых полок мало места':'над верхним ярусом нужно оставить 100 мм от оси крепления'};
+}
 export function configureDryer(s,f){
  const p=dryerFor(f.dryerArticle);
  if(!p)throw Error('Выберите артикул сушки.');
  if(p.width>s.width)throw Error('Не хватает '+(p.width-s.width)+' мм по ширине. Увеличьте ширину до '+p.width+' мм или выберите меньшую сушку.');
  const gap=f.dryerGap??250;
- if(!Number.isInteger(gap)||gap<200||gap>300)throw Error('Укажите чистый проём над полкой от 200 до 300 мм.');
+ if(!Number.isInteger(gap)||gap<200||gap>3000)throw Error('Укажите чистый проём над полкой от 200 мм целым числом.');
+ if(s.shelves){
+  const {max,reason}=dryerGapLimit(p,s.height,s.width,f.dryerFull,f.dryerCount);
+  if(gap>max){
+   const deficit=gap-max;
+   const fix=max>=200?'Уменьшите проём до '+max+' мм или увеличьте высоту корпуса до '+(s.height+deficit)+' мм.':
+    'Увеличьте высоту корпуса до '+(s.height+deficit)+' мм.';
+   throw Object.assign(Error(p.series+' · арт. '+p.article+' · '+reason+'. Не хватает '+deficit+' мм. '+fix),
+    {dryerFit:true,deficit,maxGap:max});
+  }
+ }
  s.kitchenDryer={article:p.article,gap,...(p.width<s.width?{side:f.dryerSide??'right',full:!s.shelves||Boolean(f.dryerFull),count:f.dryerCount??1}:{})};
+ if(s.kitchenDryer.side){
+  const fixings=Array.from({length:s.kitchenDryer.count},(_,i)=>f.dryerFixings?.[i]??f.shelfFixing??'95388');
+  if(fixings.some(code=>!['95388','cam_dowel','confirmat'].includes(code)))throw Error('Выберите крепление боковой полки.');
+  if(fixings.some(code=>code!=='95388'))s.kitchenDryer.fixings=fixings;
+ }
  s.front.offset=globalThis.MF_DRYER_FIT.hingeOffset;
  if(s.shelves){s.topGaps=[gap];s.shelfLevels=[[null]];}
  if(p.profile){

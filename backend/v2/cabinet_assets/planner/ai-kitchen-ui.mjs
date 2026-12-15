@@ -1,12 +1,13 @@
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {hangerCode,hangerBack,hangerProduct} from './cabinet-hangers.mjs';
 import rackSources from './drying-rack-sources.json' with {type:'json'};
-import {wallDryers,dryerWidths,dryerFor,dryerFit,dryerLayout,dryerWidthAdvice,setDryerBody,selectDryerKit} from './wall-dryer.mjs';
+import {wallDryers,dryerWidths,dryerFor,dryerFit,dryerGapLimit,dryerLayout,dryerWidthAdvice,setDryerBody,selectDryerKit} from './wall-dryer.mjs';
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {footPlan} from './wardrobe-feet.mjs';
 import {KITCHEN_FOOT_SIDE_MM,KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
+import {kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
@@ -113,7 +114,9 @@ export class AIKitchenUI{
    if(this.tab==='handles')this.handlesOpen=!this.handlesOpen;else this.showOpen=!this.showOpen;
    this.draw();
   });this.drawing=el('div');this.drawing.className='ai-kitchen-drawing';this.gapScale=el('div');this.gapScale.className='ai-gap-scale';
-  aside.append(this.preview.root,this.drawing,this.gapScale,this.view);
+  this.shelfBox=el('section');this.shelfBox.className='ai-picked-shelf';this.shelfBox.hidden=true;
+  this.shelfBox.setAttribute('aria-label','Крепление выбранной полки');
+  aside.append(this.preview.root,this.shelfBox,this.drawing,this.gapScale,this.view);
   this.fitted=el('div');this.fitted.className='ai-fitted';aside.append(this.fitted);
   this.hingeDetails=el('details');this.hingeSummary=el('summary');this.choices=el('div');this.choices.className='ai-hinge-grid';this.hingeDetails.append(this.hingeSummary,this.choices);
   content.append(this.form,aside);const foot=el('footer');this.status=el('p');this.status.setAttribute('role','status');this.saveButton=button('',()=>this.save());this.saveButton.className='primary';
@@ -272,7 +275,7 @@ export class AIKitchenUI{
   this.returnArm=id==='base-corner'&&current?cornerReturnFields(this.app.adapter,current.metadata.group_id):null;this.returnDirty=false;
   if(this.returnArm?.library)this.fields.cornerBlindPinned=true;
   this.returnOverhang=null;
-  this.fixingScope='one';this.projectFixing=null;
+  this.shelfKey=null;this.shelfBox.hidden=true;this.fixingScope='one';this.projectFixing=null;
   this.fixture=current?.items.find(it=>it.item_id.endsWith(':bottom'))?.worktop_fixture;
   this.fixture=this.fixture?structuredClone(this.fixture):null;
   this.stamp=assistantStamp(this.app.adapter);this.showOpen=!vmud(this.fields);this.tab=tab;
@@ -287,7 +290,7 @@ export class AIKitchenUI{
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
  }
  switchTab(id){
-  this.tab=id;this.render();this.form.parentElement.scrollTop=0;
+  this.shelfKey=null;this.tab=id;this.render();this.form.parentElement.scrollTop=0;
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
  }
  dryerDoors(select){
@@ -342,9 +345,15 @@ export class AIKitchenUI{
   if(kit.series==='INOX')caption.append(el('small','Шаг в БАЗИС 220 мм. Перед присадкой сверьте крепления с комплектом.'));
   info.append(caption);grid.append(info);
   if(f.shelves){
-   const gap=number('dryerGap','От низа крыши до верха полки, мм',f.dryerGap,200,300,v=>f.dryerGap=v);
+   const {max}=dryerGapLimit(kit,f.height,f.width,f.dryerFull,f.dryerCount);
+   const gap=number('dryerGap','От низа крыши до верха полки, мм',f.dryerGap,200,max,v=>f.dryerGap=v);
+   gap.parentElement.append(el('small','По высоте корпуса · 200–'+max+' мм'));
    const presets=el('div');presets.className='ai-presets';
-   for(const mm of [200,250,300])presets.append(button(mm+' мм',()=>{gap.value=String(mm);f.dryerGap=mm;this.draw();}));
+   for(const mm of [200,250,300,400]){
+    const preset=button(mm+' мм',()=>{gap.value=String(mm);f.dryerGap=mm;this.draw();});
+    if(mm>max){preset.disabled=true;preset.title='Не хватает '+(mm-max)+' мм';}
+    presets.append(preset);
+   }
    grid.append(presets);
   }
  }
@@ -882,7 +891,7 @@ export class AIKitchenUI{
     if(keys.length>1)select('hinge-side','Створка',this.hingeKey,keys.map(k=>[k,k.includes('upper')?'Верхняя':k.includes('lower')?'Нижняя':k.endsWith('left')?'Левая':'Правая']),v=>this.hingeKey=v);
     const key=this.hingeKey;f.hingeSettings??={};for(const k of keys)f.hingeSettings[k]??={article:f.hinge};
     const front={swing:f.swing,hinges:f.hingeSettings};
-    const editor={fields:{front},changed:()=>{
+    const editor={fields:{front},defaultFrame:glass?kitchenZ1Default:null,changed:()=>{
       f.hinge=front.hinges[key].article;
       if(this.inherited&&['base-swing','base-sink','base-basket','base-geo','base-cargo'].includes(f.id))f.kitchenOverrides=[...new Set([...f.kitchenOverrides,'hinge'])];
       this.render();
@@ -947,7 +956,7 @@ export class AIKitchenUI{
       if(f.id==='base-corner')f.workshop.cornerLayout??='auto';
       for(const hinge of Object.values(f.hingeSettings??{}))if(hinge.push){
        delete hinge.push;
-       if(glass){hinge.article='71B950A';delete hinge.plate;}
+       if(glass)Object.assign(hinge,kitchenZ1Default);
       }
       if(['monblan','inset'].includes(type)&&!['monblan','inset'].includes(previous)&&!this.explicitOrientation)f.orientation='horizontal';
      });
@@ -1105,6 +1114,7 @@ export class AIKitchenUI{
     if(index!==null)f.shelfChoices[index]='board/'+code;
     else{
      f.shelfChoices=boardFixingChoices(f.shelfChoices,code);
+     f.dryerFixings=Array(5).fill(code);
      f.shelfFixing=code;
      if(this.fixingScope==='project')this.projectFixing=code;
     }
@@ -1142,7 +1152,62 @@ export class AIKitchenUI{
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);search();}};
   const go=button('Найти',search);card.append(input,go,matches);grid.append(card);
  }
+ shelfPanel(built){
+  const box=this.shelfBox,f=this.fields,key=this.shelfKey;
+  const match=/^shelf-(0|dryer)-(\d+)$/.exec(key);
+  const part=match&&built.parts.find(p=>p.key===key);
+  box.replaceChildren();box.hidden=!part;this.fitted.hidden=Boolean(part);
+  if(!part){this.shelfKey=null;return;}
+  const index=Number(match[2]),side=match[1]==='dryer',spec=built.spec;
+  const value=part.item.blank_shelf??'board/95388';
+  const [size,selected]=value.split('/'),board=size==='board';
+  const header=el('div'),name=side?'Боковая полка '+(index+1):spec.kitchenDryer?'Полка над сушкой':'Полка '+(index+1);
+  header.append(el('strong',name+' · '+(board?'ЛДСП 18 мм':'Стекло '+size+' мм')),
+    button('Готово',()=>{this.shelfKey=null;this.draw();}));
+  const row=el('div'),all=el('input');all.type='checkbox';all.checked=this.allShelves;
+  all.onchange=()=>this.allShelves=all.checked;
+  const scope=el('label');scope.append(all,document.createTextNode(board?' Все полки ЛДСП в шкафу':' Все стеклянные полки этой толщины'));
+  row.append(scope);
+  if(this.current&&materialRole(key,part.item))row.append(button('Материал',()=>this.editPartMaterial(key)));
+  const group=el('fieldset');group.className='ai-shelf-fixings';group.append(el('legend','Крепление'));
+  const cards=el('div');
+  const apply=code=>{
+   // Explicit local choices must not be overwritten by a pending project-wide change.
+   this.projectFixing=null;this.fixingScope='one';
+   if(all.checked&&board){
+    f.shelfFixing=code;f.shelfChoices=boardFixingChoices(f.shelfChoices,code);
+    f.dryerFixings=Array(5).fill(code);
+   }else if(all.checked){
+    f.shelfChoices=f.shelfChoices.map((v,i)=>i<spec.shelves&&v.startsWith(size+'/')?size+'/'+code:v);
+   }else if(side){
+    f.dryerFixings??=Array(5).fill(f.shelfFixing??'95388');f.dryerFixings[index]=code;
+   }else f.shelfChoices[index]=size+'/'+code;
+   this.render();
+   box.querySelector('[data-fixing="'+code+'"]')?.focus({preventScroll:true});
+  };
+  const options=board?Object.entries(kitchenShelfFixings):fittings.filter(p=>p.kind==='glass'&&p.sizes.includes(Number(size))).map(p=>[p.article,p.name+' · '+p.finish]);
+  for(const [code,label] of options){
+   const b=button('',()=>apply(code)),detail=board?({'95388':'SEKURA 2 · 95388',confirmat:'7×50 мм',cam_dowel:'Шкант 8×35 мм'})[code]:
+    ['арт. '+code,fittings.find(p=>p.article===code)?.detail].filter(Boolean).join(' · ');
+   b.dataset.fixing=code;b.setAttribute('aria-pressed',String(selected===code));
+   if(board)b.append(jointPhotos(code));
+   else{const photo=el('img');photo.src=fittingPhotoUrl(code);photo.alt='';b.append(photo);}
+   b.append(el('strong',label),el('small',detail));cards.append(b);
+  }
+  group.append(cards);box.append(header,group,row);
+ }
  pickPart(key){
+  if(/^shelf-(0|dryer)-\d+$/.test(key)){
+   this.shelfKey=key;this.allShelves=false;
+   this.draw();
+   this.shelfBox.scrollIntoView({block:'nearest'});
+   return;
+  }
+  if(!this.current){this.shelfKey=null;this.draw();return;}
+  this.editPartMaterial(key);
+ }
+ editPartMaterial(key){
+  this.shelfKey=null;
   if(!this.current)return;
   const part=this.previewParts().find(p=>p.key===key);if(!part||!materialRole(key,part.item))return;
   this.partKey=key;this.tab='materials';this.render();
@@ -1391,8 +1456,11 @@ export class AIKitchenUI{
  draw(){
   const f=this.fields,base=isBase(f.id);
   this.fitted.replaceChildren();const seen=new Set();
-  for(const value of f.shelfChoices.slice(0,f.shelves)){
-   if(seen.has(value))continue;seen.add(value);const c=choice(value,18),n=f.shelfChoices.slice(0,f.shelves).filter(v=>v===value).length;
+  const selectedShelves=f.shelfChoices.slice(0,f.shelves);
+  if(f.id==='wall-dryer'&&dryerFor(f.dryerArticle)?.width<f.width)
+   for(let i=0;i<(f.dryerCount??1);i++)selectedShelves.push('board/'+(f.dryerFixings?.[i]??f.shelfFixing??'95388'));
+  for(const value of selectedShelves){
+   if(seen.has(value))continue;seen.add(value);const c=choice(value,18),n=selectedShelves.filter(v=>v===value).length;
    const art=c.scheme==='cam_dowel'?'cam':c.hardware.article;
    this.fitted.append(productCard(fittingPhotoUrl(art),shelfDescription(c,n)));
   }
@@ -1486,7 +1554,8 @@ export class AIKitchenUI{
    if(f.id==='wall-loft')this.status.textContent+=' · '+loftHardwareNote(b.spec);
    const needDepth=vmud(f)&&!Number.isInteger(f.workshop.returnDepth);
    if(needDepth)this.status.textContent='Укажите глубину следующего верхнего шкафа в разделе «Размеры».';
-   this.saveButton.disabled=needDepth||!this.form.checkValidity();this.preview.selectedPart=this.tab==='materials'?this.partKey:null;this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true});
+   this.saveButton.disabled=needDepth||!this.form.checkValidity();this.shelfPanel(b);
+   this.preview.selectedPart=this.shelfKey??(this.tab==='materials'?this.partKey:null);this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true});
    if(this.previewHidden&&f.hiddenDrawer&&this.preview.motion){
     this.previewHidden=false;
     this.preview.showDrawer('0-2');
@@ -1533,6 +1602,8 @@ export class AIKitchenUI{
     fix.dataset.pulloutFit='sink';this.form.prepend(fix);
    }
    if(error.dryerFit||error.basketDepth||error.sinkWidth)this.status.classList.add('dryer-error');
+   if(error.maxGap>=200&&this.dryerPositions)this.dryerPositions.replaceChildren(
+    button('Установить '+error.maxGap+' мм',()=>{f.dryerGap=error.maxGap;this.render();}));
    if(error.dryerFit&&error.alternative&&this.dryerPositions){
     const kit=error.alternative;
     const change=button('Выбрать '+kit.series+' · '+kit.article,()=>{

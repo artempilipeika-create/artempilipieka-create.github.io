@@ -344,6 +344,18 @@ test('library lower bodies keep their bearing sides, actual shelf front and back
  assert.ok(count>=40);
 });
 
+test('All new kitchen vitrines use black sprung 95° CLIP top, straight H0 in the same finish',async()=>{
+ const {hingeProduct}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs');
+ for(const id of ['base-vitrine','wall-vitrine','tall-vitrine'])for(const swing of ['left','right','pair']){
+  const s=kitchenSpec({...kitchenFields(id),swing,width:600});
+  for(const key of Object.keys(s.front.hinges)){
+   const h=hingeProduct(s.front,key);
+   assert.equal(h.article,'71T950A-ONS');assert.equal(h.plate.sku,'175H3100');
+   assert.equal(h.plate.finish,'ONS');assert.equal(h.finish,'ONS');
+  }
+  assert.deepEqual(kitchenSpec(kitchenFields(id,s)).front.hinges,s.front.hinges);
+ }
+});
 test('Z1 keeps an individual hinge and plate on each leaf when reopening and resizing',()=>{
  const original=kitchenFields('base-vitrine');
  original.hingeSettings={'door-left':{article:'71B950A',plate:'173H7100'},'door-right':{article:'71T950A',plate:'175H3100'}};
