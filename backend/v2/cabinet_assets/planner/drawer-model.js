@@ -95,6 +95,11 @@
       // Inherit only the carcass appearance. An 18 mm SKU must never be emitted as
       // the purchasing/native material of a 16 mm board, including old bad overrides.
       if(s.role==='drawer'&&(id===it.body_variant_id||(mat?.thickness!=null&&Number(mat.thickness)!==16))){id=null;mat=null;}
+      if(s.role==='drawer'&&!id){
+        const automatic=globalThis.MF_DRAWER_BOARD_DEFAULTS?.defaultDrawerBoard('aq-88');
+        const found=automatic?lookup(automatic):null;
+        if(Number(found?.thickness)===16){id=automatic;mat=found;}
+      }
       const [length_axis,width_axis,thickness_axis]=s.axes.map(i=>['x','y','z'][i]);
       return {part_id:it.item_id+':'+s.key,module_id:it.item_id,key:s.key,name:s.name,role:s.role,type:'panel',size,position,
         length:size[length_axis],width:size[width_axis],thickness:size[thickness_axis],orientation:{length_axis,width_axis,thickness_axis},

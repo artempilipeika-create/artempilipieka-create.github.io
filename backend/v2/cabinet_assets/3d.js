@@ -1858,14 +1858,28 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   // These boards are the shared section of the drawings (kitchen_geometry).
   // part and rear_part are cabinet slots, not the finished ArtPos: the
   // importer counts physical boards after unfolding each native fragment.
-  const shared=[...countertops,...plinthItems,...topTrimItems,...wallPanelItems];
+  // A joined plinth has no cabinet owner even though its board ID belongs to one run member.
+  const joined=payload.items.filter(row=>{
+    const board=projectItems.get(row.blank_item_id);
+    return new Set(board?.blank_plinth_run||[]).size>1;
+  });
+  const special=[...new Set([...joined,...plinthItems,...countertops])];
+  let sharedNumber=modules.size,plinthNumber=0,worktopNumber=0;
+  for(const row of special){
+    const countertop=countertops.includes(row), display=countertop?'СТ'+(++worktopNumber):'Ц'+(++plinthNumber);
+    const name=countertop?'Общая столешница':'Общий цоколь';
+    const id=row.blank_item_id||row.assembly_module?.item;
+    row.assembly_module={number:++sharedNumber,name,part:1,item:id?.length<=250?id:null,display_mark:display};
+    row.cabinet_block={id:'shared:'+display,name,part_name:row.name||name};
+  }
+  const shared=[...topTrimItems,...wallPanelItems];
   let sharedSlot=1;
   for(const row of shared){
     const c=row.construction;
     const ids=c?.key==='countertop'?c.countertop.parts:c?.parts?.map(p=>p.part_id);
     const count=c?.countertop?.native_segments?1:ids?.length||1;
     const id=row.blank_item_id||(ids?.length===1?ids[0]:null);
-    row.assembly_module={number:modules.size+1,name:'Столешницы и дополнительные детали',
+    row.assembly_module={number:sharedNumber+1,name:'Столешницы и дополнительные детали',
       part:sharedSlot,item:id?.length<=250?id:null};
     sharedSlot+=count;
   }
@@ -1889,7 +1903,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
-  if(modules.size>1||shared.length||payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.80';
+  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.81';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
@@ -2002,6 +2016,10 @@ async function start(){
   globalThis.MF_CONSTRUCTOR_ACCESS?.apply(user);
   const core=globalThis.MF_FURNITURE_CORE;
   await Promise.all([...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material));
+  try{
+    const {fetchDrawerBoardDefaults}=await import('/account/planner/drawer-board-defaults.mjs');
+    await fetchDrawerBoardDefaults({request:api,cacheMaterial:m=>materials.set(String(m.variant_id),m)});
+  }catch(error){console.warn('Автоподбор ЛДСП 16 мм: '+error.message);}
   bindCatalogueControls();
   renderModuleCatalogue();
   await loadProjects();

@@ -1,3 +1,4 @@
+import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {hangerCode,hangerBack,hangerProduct} from './cabinet-hangers.mjs';
 import rackSources from './drying-rack-sources.json' with {type:'json'};
@@ -33,7 +34,7 @@ import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from './kitchen-loft.mjs';
 import {loftHardwareNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
-import {KITCHEN_MEZZANINE_DEFAULT,KITCHEN_DRAWER_BOARD,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
+import {KITCHEN_MEZZANINE_DEFAULT,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(text,action){
@@ -204,7 +205,7 @@ export class AIKitchenUI{
   const a=this.app.adapter,state=a.state;
   try{
    if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
-   await fetchKitchenFinishes(this.app.bridge,state.kitchenParameters?.frontMaterialId,state.kitchenParameters?.lowerDrawers);
+   await fetchKitchenFinishes(this.app.bridge,state.kitchenParameters?.frontMaterialId,state.kitchenParameters?.lowerDrawers||id==='base-drawer-unit');
    if(a.state!==state)return;
    if(id==='wall-dryer'||pulloutModels.includes(id)){this.open(null,'inside',false,id);return;}
    if(['tall-appliance','tall-cargo','wall-loft','wall-corner'].includes(id)){this.open(null,'size',false,id);return;}
@@ -779,7 +780,7 @@ export class AIKitchenUI{
     grid.append(list);
     if((f.drawerSeries||f.hiddenDrawer||f.drawerSystems.slice(0,f.workshop.drawers).some(Boolean))&&!f.materials.drawer){
      const notice=el('div');notice.className='ai-span';
-     notice.append(el('p','Для выгрузки в БАЗИС выберите ЛДСП 16 мм для дна и задней стенки.'),
+     notice.append(el('p','Авто: ЛДСП 16 мм по цвету каждого комплекта. При необходимости выберите свой материал.'),
       button('Выбрать ЛДСП 16 мм',()=>{this.tab='materials';this.render();
        this.form.querySelector('[aria-label="Поиск · Дно и задние стенки шуфляд"]')?.focus();}));
      grid.append(notice);
@@ -978,7 +979,7 @@ export class AIKitchenUI{
    if(!locked||this.wholeKitchen)this.picker(grid,'Корпус',f.materials.body,18,m=>{f.materials.body=m;this.changedRoles.add('body');});
    else grid.append(el('p','Корпус: '+(this.app.adapter.material(f.materials.body)?.name??'Белый 605 PO')));
    if(f.drawerSeries||f.hiddenDrawer||f.drawerSystems?.some(Boolean))
-    this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Выберите ЛДСП 16 мм');
+    this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Авто · по цвету комплекта');
    if((!glass||this.wholeKitchen)&&(!locked||this.wholeKitchen))this.picker(grid,'Фасады',f.materials.front,18,m=>{f.materials.front=m;this.changedRoles.add('front');});
    else grid.append(el('p',glass?'Фасады витрины · рамка Z1 и стекло.':'Фасады: '+(this.app.adapter.material(f.materials.front)?.name??'Дуб Каньон 365 SWN')));
    const parts=this.previewParts().filter(p=>materialRole(p.key,p.item));
@@ -1364,8 +1365,8 @@ export class AIKitchenUI{
   try{
    await fetchKitchenFinishes(this.app.bridge,fields.materials.front,true);
    if(this.fields!==fields||fields.materials.drawer||!this.dialog.open)return;
-   fields.materials.drawer=KITCHEN_DRAWER_BOARD;
-   this.changedRoles.add('drawer');this.render();
+   // Do not turn automatic selection into a manual, cabinet-wide override.
+   this.render();
   }catch(error){if(this.fields===fields)this.status.textContent=error.message;}
  }
  previewParts(){try{return this.build().parts;}catch{return [];}}
@@ -1542,9 +1543,13 @@ export class AIKitchenUI{
    }
   }
  }
- save(){
+ async save(){
   if(this.saveButton.disabled||!this.form.reportValidity())return;
+  const original=this.fields;
+  this.saveButton.disabled=true;
   try{
+   if(!original.materials.drawer&&(original.drawerSeries||original.hiddenDrawer||original.drawerSystems?.some(Boolean)))await fetchDrawerBoardDefaults(this.app.bridge);
+   if(this.fields!==original||!this.dialog.open)return;
    const a=this.app.adapter,id=this.current?.metadata.group_id,targets=this.heightScope==='row'?kitchenRow(lowerMembers(a.items),id).map(x=>x.id):this.heightScope==='selected'?[...this.chosenIds]:[];
    const fields=this.fields;
    if(this.inherited&&this.manual)fields.kitchenOverrides=kitchenManualOverrides(this.originalFields,fields);
@@ -1552,6 +1557,7 @@ export class AIKitchenUI{
     wholeKitchen:this.wholeKitchen,projectFixing:this.projectFixing,fixture:this.fixture,stamp:this.stamp,returnFields:this.returnDirty?this.returnArm.fields:null}));
    if(gid){this.dialog.close();this.app.scene.cabinetSelection=gid;this.app.sync();if(!id)this.app.scene.fit('selected');a.status(id||this.replaceSource?'Изменения применены.':fields.id==='wall-loft'?'Антресоль добавлена.':fields.id.startsWith('wall-')?'Верхний шкаф добавлен.':isBase(fields.id)?'Нижний шкаф добавлен.':'Пенал добавлен.');}
   }catch(error){this.status.textContent=error.message;}
+  finally{if(this.fields===original&&this.dialog.open)this.saveButton.disabled=false;}
  }
  dispose(){this.row.dispose();this.filling.dispose();this.events.abort();this.unsubscribe?.();this.preview.dispose();this.dialog.remove();}
 }

@@ -1,3 +1,4 @@
+import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {KITCHEN_PARAMETERS,DEFAULT_MATERIALS,dimensionPatch,dimensionError,kitchenGroup,kitchenSettings,sourceOffsets,sourceHasBack,sourceProduction,withWorktopThickness} from './furniture-core.mjs';
 import {plinthFeet} from './plinth-options.mjs';
 import {hangerCodes,hangerBack} from './cabinet-hangers.mjs';
@@ -32,9 +33,10 @@ export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+pr
 }
 
 export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT,drawers=null){
- await Promise.all([DEFAULT_MATERIALS.body_variant_id,front,...(drawers?[KITCHEN_DRAWER_BOARD]:[])].filter(id=>!bridge.material(id)).map(async id=>{
+ await Promise.all([DEFAULT_MATERIALS.body_variant_id,front].filter(id=>!bridge.material(id)).map(async id=>{
   bridge.cacheMaterial(await bridge.request('/catalogue/materials/'+encodeURIComponent(id)));
  }));
+ if(drawers)await fetchDrawerBoardDefaults(bridge);
 }
 
 export function startKitchenPlanning(adapter){
@@ -166,7 +168,7 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),
   ...(inherited('body')?{body:DEFAULT_MATERIALS.body_variant_id}:{})};
- if(result.drawerSeries&&!result.materials.drawer)result.materials.drawer=KITCHEN_DRAWER_BOARD;
+ // Drawer boards are selected per kit finish during construction; a stored manual choice is retained.
  return result;
 }
 

@@ -1,3 +1,4 @@
+import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {hingeBackClearance,plateSpan,spacerNotchDepth} from './wardrobe-hinge-fit.mjs';
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
@@ -198,7 +199,9 @@ export function drawerSections(s,widths,legacy=false){
     const depth=clearDepth+z-bodyFront;
     const metal=fitMetalDrawer(bank.faces[j].system,{clearDepth:depth,mountWidth,facadeHeight:height,inside:internal,
       guideLength:bank.faces[j].guideLength,boxHeight:bank.faces[j].boxHeight});
-    const y=Math.max(floor,Math.ceil(bottom));
+    // Workshop correction: external LEGRABOX C in the second drawer only.
+     // Translate the whole kit (boards, rails and fasteners), never the front.
+     const y=Math.max(floor,Math.ceil(bottom))+(!internal&&j===1&&metal.system==='legrabox-c'?5:0);
     f.metal={...metal,y,z};
     f.hardwareBottom=y;
     f.railY=y+(metal.kit.fragment?.railY??railRadius);
@@ -253,7 +256,8 @@ export function buildDrawerBoards(spec,banks,add){
      const x=Math.round((b.center+p.x)*2)/2,depth=Math.round((z+p.z+p.d/2)*2)/2;
      const board=add(id+role,(floor?'Дно':'Задняя стенка')+' ЛДСП 16 мм'+name,floor?'horizontal':'back',
       Math.round(w),Math.round(floor?p.d:p.h),16,x,mm(y+p.y),depth,'0000');
-     if(floor)board.drawer_kit={system,depth:clearDepth,height:facadeHeight};
+     if(!board.body_variant_id)board.body_variant_id=defaultDrawerBoard(system);
+      if(floor)board.drawer_kit={system,depth:clearDepth,height:facadeHeight};
     }
     return;
    }
