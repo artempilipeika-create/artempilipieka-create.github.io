@@ -344,7 +344,13 @@ def hardware_for(it, *, extra_plinth_foot=False):
         kit=metal_drawer_kit(install['system'],install['depth'],install['height'])
         if not kit:
             return rows,'Для этой шуфляды нет подходящего монтажного комплекта.'
-        return [*rows,*[_row(r['name'],r['quantity'],r['unit'],r['article'] or '') for r in kit['hardware']]],''
+        for r in kit['hardware']:
+            name = r['name']
+            if 'cutDeduction' in r:
+                span = it['width'] + kit['boards']['bottom']['deduction']
+                name += f" · в размер {span - r['cutDeduction']:g} мм"
+            rows.append(_row(name,r['quantity'],r['unit'],r['article'] or ''))
+        return rows,''
     part=re.fullmatch(r'drawer-(\d+)-(\d+)-(bottom|rear|side-left|side-right)',key)
     if part:
         slot,number=map(int,part.group(1,2))

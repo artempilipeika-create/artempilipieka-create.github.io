@@ -113,17 +113,30 @@ function hardwareDetails(box,current){
  if(current){
    const panel=el('details');panel.append(el('summary','Детали фурнитуры'));box.append(panel);box=panel;
    const {rail}=current,hidden=rail.family==='concealed',push=rail.opening==='push';
-   const sample=hidden?(push?'113663':'113647'):'114797',size=hidden?450:500;
-   const title=hidden?'PRIME by AKS · скрытый монтаж · '+(push?'Push to open':'с доводчиком'):'PRIME by AKS · шариковые Soft Close';
-   const photo=el('figure'),img=el('img');img.src='/account/planner/hardware-photos/'+sample+'.webp';img.alt=title+' · '+size+' мм · арт. '+sample;img.width=160;img.height=94;img.style.objectFit='contain';
-   if(hidden){
-    const link=el('a');link.href=rail.photoSource??'';link.target='_blank';link.rel='noopener noreferrer';
-    if(link.href&&rail.photoSource){link.append(img);photo.append(link);}
-   }
-   photo.append(...(img.parentElement?[]:[img]),el('figcaption',title+' · '+rail.length+' мм · арт. '+rail.article+(rail.length===size?'':' (на фото '+size+' мм, арт. '+sample+')')));box.append(photo);
-   box.append(el('p',hidden?'Короб '+(current.mountWidth-13)+' мм · боковины и дно ЛДСП 18 мм · боковой зазор 6,5 мм.':'Короб '+(current.mountWidth-27)+' мм · зазор по 13,5 мм на сторону.'));
+   const fit=current.faces[0]?.metal;
+   if(fit&&current.faces.every(face=>face.metal?.system===fit.system)){
+    const {bottom,rear}=fit.kit.boards;
+    box.append(el('p',fit.product.name+' · '+drawerLengthLabel(fit)),
+     el('p','ЛДСП 16 мм · дно '+(current.mountWidth-bottom.deduction)+' × '+bottom.d+
+       ' мм · задняя стенка '+(current.mountWidth-rear.deduction)+' × '+rear.h+' мм.'));
+    box.append(el('p','Комплектация одной шуфляды'));
+    for(const part of fit.kit.hardware){
+     const length=part.cutDeduction!=null?' · в размер '+(current.mountWidth-part.cutDeduction)+' мм':'';
+     box.append(el('p',part.name+' · '+part.article+length+' · '+part.quantity+(part.unit==='set'?' компл.':' шт.')));
+    }
+   }else{
+    const sample=hidden?(push?'113663':'113647'):'114797',size=hidden?450:500;
+    const title=hidden?'PRIME by AKS · скрытый монтаж · '+(push?'Push to open':'с доводчиком'):'PRIME by AKS · шариковые Soft Close';
+    const photo=el('figure'),img=el('img');img.src='/account/planner/hardware-photos/'+sample+'.webp';img.alt=title+' · '+size+' мм · арт. '+sample;img.width=160;img.height=94;img.style.objectFit='contain';
+    if(hidden){
+     const link=el('a');link.href=rail.photoSource??'';link.target='_blank';link.rel='noopener noreferrer';
+     if(link.href&&rail.photoSource){link.append(img);photo.append(link);}
+    }
+    photo.append(...(img.parentElement?[]:[img]),el('figcaption',title+' · '+rail.length+' мм · арт. '+rail.article+(rail.length===size?'':' (на фото '+size+' мм, арт. '+sample+')')));box.append(photo);
+    box.append(el('p',hidden?'Короб '+(current.mountWidth-13)+' мм · боковины и дно ЛДСП 18 мм · боковой зазор 6,5 мм.':'Короб '+(current.mountWidth-27)+' мм · зазор по 13,5 мм на сторону.'));
+     }
    if(current.hingeDepthFit)box.append(el('p','Блок утоплен на '+current.hingeSetback+' мм для прохода петель.'+
-    (current.railBeforeHinges!==rail.length?' Направляющая '+current.railBeforeHinges+' мм заменена на '+rail.length+' мм той же серии.':'')));
+    (current.railBeforeHinges!=null&&current.railBeforeHinges!==rail.length?' Направляющая '+current.railBeforeHinges+' мм заменена на '+rail.length+' мм той же серии.':'')));
    else if(current.hingeSetback)box.append(el('p','Зазор от закрытой двери до фасадов шуфляд — 5 мм для прохода чашки петли.'));
    if(hidden)box.append(el('p','Задние эксцентрики затягиваются с тыльной стороны. На каждый задний угол ставится один эксцентрик со шкантом, с высоты стенки '+joinery.twoVerticalPairsFrom+' мм — два эксцентрика со шкантом посередине, с '+joinery.secondRearDowelFrom+' мм — два эксцентрика и два шканта. Дно крепится к фасаду на эксцентрик со шкантом в обоих исполнениях.'));
    for(const [side,has] of [['left',current.spacerL],['right',current.spacerR]]){
@@ -245,7 +258,14 @@ function copyControls(ui,box,section,level){
  caption();group.append(go);box.append(group);
 }
 
-import {drawerSystemCards} from './drawer-system-cards.mjs';
+import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
+import {fitMetalDrawer,drawerLengthLabel} from './workshop-drawer-kits.mjs';
+
+function nicheDrawerFit(bank,system){
+ if(!bank)throw Error('Проверьте размеры ниши.');
+ return fitMetalDrawer(system,{clearDepth:bank.clearDepth,mountWidth:bank.mountWidth,
+  facadeHeight:Math.min(...bank.faces.map(face=>face.height)),inside:bank.internal});
+}
 
 export function drawerControls(ui,parent,section){
  const f=ui.fields,level=Math.min(ui.nicheIndex??0,f.sectionShelves[section]),zone=splitAt(f,section,level),shared=zone?.kind==='drawers';
@@ -304,7 +324,7 @@ export function drawerControls(ui,parent,section){
  });
  if(execution)execution.dataset.drawerKind='';
  if(!bank.faces.every(face=>face.system))railControls(ui,box,bank,set);
- drawerSystemCards(box,{inside:bank.kind==='internal',selected:bank.faces[0]?.system,apply:system=>{
+ drawerSystemCards(box,{inside:bank.kind==='internal',fit:system=>nicheDrawerFit(built,system),selected:bank.faces[0]?.system,apply:system=>{
   const next={...bank,faces:bank.faces.map(({system:old,...face})=>system?{...face,system}:face)};
   if(system){delete next.railFamily;delete next.opening;delete next.faceFixing;}
   set(next);
@@ -362,9 +382,11 @@ export function updateNicheResult(ui,built,error=''){
  const node=ui.form.querySelector('[data-bank-result]');if(!node)return;
  const slot=Number(node.dataset.bankResult),b=built?.drawerBanks?.[slot],bank=ui.fields.drawerBanks?.[slot];
  if(!b||!bank){node.textContent=error;return;}
+ const cards=node.closest('.niche-editor')?.querySelector('.drawer-system-cards');
+ if(cards)updateDrawerSystemFits(cards,system=>nicheDrawerFit(b,system));
  const hardware=ui.form.querySelector('[data-niche-hardware]');
  if(hardware){
-   const signature=JSON.stringify([b.rail.article,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeSetback,b.railBeforeHinges]);
+   const signature=JSON.stringify([b.rail.article,b.clearDepth,b.faces[0]?.metal?.system,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeSetback,b.railBeforeHinges]);
    if(hardware.dataset.signature!==signature){
      const open=hardware.querySelector('details')?.open;
      hardware.replaceChildren();hardwareDetails(hardware,b);hardware.dataset.signature=signature;
@@ -372,5 +394,5 @@ export function updateNicheResult(ui,built,error=''){
    }
  }
  const height=bank.layout==='equal'?b.faces[0].height:b.faces.at(-1).height;
- node.textContent='Ниша '+mmText(b.span)+' мм · '+(bank.layout==='equal'?'Высота каждого фасада':'Верхний фасад по остатку')+' '+mmText(height)+' мм'+(b.rail.family==='concealed'?' · PRIME '+b.rail.length+' мм · арт. '+b.rail.article:'');
+ node.textContent='Ниша '+mmText(b.span)+' мм · '+(bank.layout==='equal'?'Высота каждого фасада':'Верхний фасад по остатку')+' '+mmText(height)+' мм'+(b.faces[0]?.metal?' · '+drawerLengthLabel(b.faces[0].metal):b.rail.family==='concealed'?' · PRIME '+b.rail.length+' мм · арт. '+b.rail.article:'');
 }

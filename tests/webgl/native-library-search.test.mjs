@@ -273,3 +273,54 @@ test('a standard 38 mm worktop uses the measured rectangle for each narrower sho
   assert.throws(()=>c.fitStraightWorktop(root,{...item,source_sha256:'wrong'},[]),/столешниц/);
  }finally{f.cleanup();}
 });
+
+test('Blum C 550 · the two direct FR3D files only expand in width with two machined 16 mm boards',async()=>{
+ const {metalDrawerSystems}=await import('../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs');
+ const {c}=runtime({app:os.tmpdir()});
+ for(const key of ['legrabox-c','legrabox-inner-c']){
+  const {fragment}=metalDrawerSystems[key].sizes[0].kits.find(k=>k.length===550);
+  const height=key==='legrabox-c'?195:191;
+  const item={source_sha256:fragment.sha,runner_article:'750.5501S',source_file:fragment.source,
+   elastic_resize:true,source_default:{width:160,height,depth:10},target:{width:564,height,depth:10},
+   metal_drawer_materials:{bottom:{thickness:16},rear:{thickness:16}}};
+  const board=(Name,x,y)=>({Name,Thickness:16,Contour:{Min:{x:0,y:0},Max:{x,y}}});
+  const panels=[board('Полик',529,540),board('Задняя ст.',526,148)];
+  const root={SetDefaultTransform(){},AsList(){return this;},Count:2,Objects:panels};
+  let size={x:160,y:height,z:10},anchor;
+  c.objectTypeChecker={ObjectIsPanel:o=>panels.includes(o)};
+  c.elasticTransformation={GetObjectLocalSize:()=>size,ObjectIsElasticBlock:()=>true,
+    ResizeObject:(_,v)=>{size=v;}};
+  c.applyProjectMaterials=()=>[];c.applyDonorEdging=()=>{};
+  c.placeByFrame=(_,frame,i,log,v)=>{anchor=v;};
+  const log=[];
+  c.placeDirectRunner(root,item,log);
+  assert.deepEqual({...size},{x:564,y:height,z:10});
+  assert.deepEqual({...anchor},{x:282,y:0,z:5});
+  assert.match(log[0],/529 × 540.*526 × 148/);
+  assert.throws(()=>c.placeDirectRunner(root,{...item,target:{...item.target,depth:550}},[]),/исходник/);
+  panels[0].Contour.Max.y=490;
+  assert.throws(()=>c.placeDirectRunner(root,item,[]),/размеры дна/);
+ }
+});
+
+test('Blum C 550 · lookup in a sibling library requires the pinned bytes and exact runner identity',async()=>{
+ const {metalDrawerSystems}=await import('../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs');
+ const f=fixture();
+ try{
+  const {c}=runtime(f);
+  const root=path.join(f.temp,'#_Фрагменты','Kitchen','Modules');
+  for(const key of ['legrabox-c','legrabox-inner-c']){
+   const {fragment}=metalDrawerSystems[key].sizes[0].kits.find(k=>k.length===550);
+   const item={source_sha256:fragment.sha,source_file:fragment.source,runner_article:'750.5501S'};
+   const dir=path.join(f.temp,'#_Фрагменты','Крепеж_Фурнитура blum','Antarion','LEGRABOX',fragment.source.split(', L=')[0]+'_BLUMOTION_серый ОРИОН');
+   fs.mkdirSync(dir,{recursive:true});
+   const file=path.join(dir,fragment.source);
+   fs.writeFileSync(file,'Different revision');
+   const scan={files:[],roots:[root]};
+   assert.equal(c.resolveSourceFile(root,item,scan),'');
+   scan.hashes.set(file,fragment.sha);
+   assert.equal(c.resolveSourceFile(root,{...item,runner_article:'other'},scan),'');
+   assert.equal(c.resolveSourceFile(root,item,scan),file);
+  }
+ }finally{f.cleanup();}
+});

@@ -1,4 +1,4 @@
-import {metalDrawerSystems} from './workshop-drawer-kits.mjs';
+import {metalDrawerSystems,drawerLengthLabel} from './workshop-drawer-kits.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const root='/account/planner/';
@@ -11,9 +11,7 @@ export function updateDrawerSystemFits(box,fit){
  for(const card of box.querySelectorAll('button[data-drawer-system]:not([data-drawer-system=""])')){
   const detail=card.querySelector('[data-drawer-fit]');
   try{
-   const {kit}=fit(card.dataset.drawerSystem);
-   const article=kit.hardware.find(row=>row.unit==='set')?.article;
-   detail.textContent=kit.length+' мм'+(article?' · арт. '+article:'');
+   detail.textContent=drawerLengthLabel(fit(card.dataset.drawerSystem));
    card.dataset.unavailable='false';
   }catch(error){
    detail.textContent=error.message.replace(/^.*? · /,'');

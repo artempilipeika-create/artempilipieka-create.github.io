@@ -52,19 +52,55 @@ EXTERNAL_KITS = {
     '117356': 'Slimbox Evolution L-500 H=116 белый PUSH TO OPEN ДСП16мм (117356).fr3d',
     '12.0059': '12.0059 Ящик низкий AQ LineBox NL=350 H=88 белый.fr3d',
 }
+EXTERNAL_HASHES = {
+    EXTERNAL_KITS['117356']: '55c7079ffbc34c66d55015769508fc8f9849e47e55dc7b66e1b0ead60a05ec54',
+    EXTERNAL_KITS['12.0059']: '3b849cea131f05669af775e849cf31a0ebe0aa6d0cfb0ef009859bf7c316dcdd',
+}
+
+# These two universal LEGRABOX fragments point to a separate local Blum library.
+# Pin the layout as well as the name: the 10 mm reference frame is NOT the runner.
+LEGRABOX_C_550 = {
+    'LEGRABOX_pure_C, L=550_серый ОРИОН.fr3d': '19f2091dd5d9c342d3c7ce05f5032abc1d90cbf85bd8a4aad3929ec0f6dd88e6',
+    'LEGRABOX_pure_C внутр. ящик, релинг, L=550_серый ОРИОН.fr3d': '67e38305ff8a4e5bf59b3d6d09930e21b798dd51f05b3d4444e5ee9e9f57d9d8',
+}
+
+
+def legrabox_parts(tree, width):
+    # The supplier groups the left and right fittings into one purchased set
+    # (4004). Its children are generic assemblies, not extra billable fittings.
+    parts = []
+    for node, _, _ in walk(child(tree, 'Model')):
+        row = vals(node)
+        if row.get('Type') == 4004:
+            name, article = row['Name'].split('\r')
+            parts.append(dict(name=name, article=article, quantity=1, unit='set'))
+        if row.get('Type') == 2004:
+            name, article = row['Mat'].split('\r')
+            parts.append(dict(name=name, article=article, quantity=1, unit='pcs',
+                              cutDeduction=round(width - row['Thickness'], 3)))
+    parts.extend(it for it in hardware(tree) if (it['article'] or '').startswith('ZF7C70E2'))
+    parts.sort(key=lambda it: not it['article'].startswith('750.5501S'))
+    if not parts or not parts[0]['article'].startswith('750.5501S'):
+        raise ValueError('Missing LEGRABOX C 550 runner pair')
+    return parts
 
 
 def external_kit(entry, directory):
     # Resolve only known basenames inside the selected workshop library. Never
     # follow paths or execute installation instructions embedded in a fragment.
     name = vals(child(entry, 'PrimObj'))['File'].split('\\')[-1]
-    if not directory or name not in EXTERNAL_KITS.values():
+    expected = LEGRABOX_C_550.get(name) or EXTERNAL_HASHES.get(name)
+    if not directory or not expected:
         return None
-    matches = list(directory.rglob(name))
-    if not matches or len({hashlib.sha256(f.read_bytes()).digest() for f in matches}) != 1:
-        raise ValueError(f'No unique source for {name}')
-    path = matches[0]
-    b = path.read_bytes()
+    # The complete fittings library also contains other releases with
+    # identical basenames. Only the exact approved revision can be used.
+    for path in directory.rglob(name):
+        b = path.read_bytes()
+        if hashlib.sha256(b).hexdigest() == expected:
+            break
+    else:
+        raise ValueError(f'No verified source for {name}')
+    blum = name in LEGRABOX_C_550
     reader = RichReader(zlib.decompress(b[b.index(b'\xff\x01x\x9c')+2:]))
     t = reader.node()
     if reader.i != len(reader.b):
@@ -76,9 +112,10 @@ def external_kit(entry, directory):
         if vals(node).get('Type') == 4002 and vals(node).get('Thick', 0) >= 1:
             panel = panelinfo(node, transform, key)
             panels.append({'name': panel['name'], **panel['bounds']})
-    return {'frame': bounds, 'panels': panels, 'hardware': hardware(t),
+    fittings = legrabox_parts(t, bounds['size'][0]) if blum else hardware(t)
+    return {'frame': bounds, 'panels': panels, 'hardware': fittings,
             'fragment': {'source': name, 'sha': hashlib.sha256(b).hexdigest(),
-                         'frame': bounds['size']}}
+                         'frame': bounds['size'], **({'frontZ': 0, 'railY': 39} if blum else {})}}
 
 
 def lengths(model, directory=None):
@@ -114,7 +151,7 @@ def lengths(model, directory=None):
             }
         if set(boards) != {'bottom', 'rear'}:
             raise ValueError(f'Incomplete furniture boards in {name}')
-        hardware = [dict(p, unit='set' if p['name'].startswith(('Система ящиков','Внутренний ящик')) else 'pcs')
+        hardware = [dict(p, unit=p.get('unit', 'set' if p['name'].startswith(('Система ящиков','Внутренний ящик')) else 'pcs'))
                     for p in raw['hardware'] if p['article'] and p['article']!='-Отв.']
         if 'AQ LineBox' in name and '\r' in name:
             title, sku = name.rsplit('\r', 1)
@@ -130,9 +167,22 @@ def build(source_dir, directory=None):
     data = {}
     for key, (title, finish, file) in SOURCES.items():
         path = source_dir/file
+        if not path.is_file():
+            matches = list(source_dir.rglob(file))
+            if not matches or len({hashlib.sha256(f.read_bytes()).digest() for f in matches}) != 1:
+                raise ValueError(f'No unique universal source for {file}')
+            path = matches[0]
         model = child(load(path), 'Model')
         outer = frame(model)
         fixed_lengths = lengths(model, directory)
+        if key == 'legrabox-c':
+            # The external donor has a gap above 454 until the 450 runner
+            # becomes available (>464). Leave the extra space at the rear.
+            small = next(x for x in fixed_lengths if x['length'] == 400)
+            larger = next(x for x in fixed_lengths if x['length'] == 450)
+            if small['range'][1] < larger['range'][0]:
+                small['maxSourceDepth'] = small['range'][1]
+                small['range'][1] = larger['range'][0]
         heights = [{'range': [0, 1000], 'nativeHeight': outer['size'][1], 'kits': fixed_lengths}]
         if key.startswith('slimbox'):
             heights = []

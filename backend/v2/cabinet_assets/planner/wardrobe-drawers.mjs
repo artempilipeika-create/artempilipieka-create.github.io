@@ -152,7 +152,7 @@ export function drawerSections(s,widths,legacy=false){
   catch(error){throw Error('Секция '+n+' · ниша '+(levelOf(slot)+1)+'. '+error.message+' Выберите другую серию в разделе «Шуфляды» или измените глубину.');}
   let hingeSetback=0;
   const railBeforeHinges=rail?.length;
-  if(internal&&rail&&rowKeys.length&&bank.hingeDepthFit==='recessed'){
+  if(internal&&rowKeys.length&&bank.hingeDepthFit==='recessed'){
    // The whole fixed assembly must start behind the selected hinges.
    const faceClearance=Math.max(...rowKeys.map(key=>{
     const fit=hingeProduct(s.front,key);
@@ -161,13 +161,13 @@ export function drawerSections(s,widths,legacy=false){
    }));
    hingeSetback=Math.max(0,Math.ceil(faceClearance-setback-18-(push?4:0)));
    faceFront-=hingeSetback;bodyFront-=hingeSetback;clearDepth-=hingeSetback;
-   rail=concealed?concealedRail(clearDepth-(push?4:0),bank.opening):railForOpening(clearDepth,legacy);
+   if(!allMetal)rail=concealed?concealedRail(clearDepth-(push?4:0),bank.opening):railForOpening(clearDepth,legacy);
   }else if(internal&&bank.hingeClearanceMm&&rowKeys.length){
    const deepestDoor=Math.max(...rowKeys.map(key=>hingeProduct(s.front,key).kind==='inset'?
     leafDepth(s.front,key)+insetDepth(s.front,key):settingFor(s.front,key).push?-3:0));
    const shift=deepestDoor+bank.hingeClearanceMm-setback;
    // Retain the selected guide and its specified rear installation allowance.
-   if(shift>0&&rail&&clearDepth-shift-(push?4:0)>=rail.length+(concealed?3:5)){
+   if(shift>0&&(allMetal||rail&&clearDepth-shift-(push?4:0)>=rail.length+(concealed?3:5))){
     hingeSetback=shift;faceFront-=shift;bodyFront-=shift;clearDepth-=shift;
    }
   }
@@ -200,7 +200,7 @@ export function drawerSections(s,widths,legacy=false){
     const y=Math.max(floor,Math.ceil(bottom));
     f.metal={...metal,y,z};
     f.hardwareBottom=y;
-    f.railY=y+railRadius;
+    f.railY=y+(metal.kit.fragment?.railY??railRadius);
    }
    bottom=mm(bottom+height+(s.workshop&&s.front?.topProfile?30:bank.layout?bank.gap:3));return f;
   });

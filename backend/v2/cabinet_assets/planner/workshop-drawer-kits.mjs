@@ -12,12 +12,35 @@ export function drawerKit(system,depth,height){
 export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside}){
  const {product,size,kit}=drawerKit(system,clearDepth,facadeHeight);
  if(!product||product.inside!==inside)throw Error('Выберите '+(inside?'внутреннюю':'наружную')+' систему для этой шуфляды.');
+ if(!kit&&system.startsWith('legrabox')&&size&&Number.isFinite(clearDepth)){
+  const minimum=Math.min(...size.kits.map(row=>row.range[0]))+1;
+  if(clearDepth<minimum)throw Error(product.name+' · для самой короткой направляющей нужна полезная глубина от '+minimum+
+    ' мм. Не хватает '+Math.ceil(minimum-clearDepth)+' мм. Увеличьте глубину корпуса или уменьшите отступ задней стенки.');
+ }
  if(!kit||kit.missing){
   const found=kit?.missing?'Длина '+kit.length+' мм указана внешней ссылкой в БАЗИС.':'Доступная глубина '+Math.round(clearDepth)+' мм не подходит для этого комплекта.';
   throw Error(product.name+' · '+found);
  }
- if(mountWidth<kit.minWidth||facadeHeight<kit.height)throw Error(product.name+' · монтажный проём от '+kit.minWidth+' мм, высота от '+kit.height+' мм.');
+ if(mountWidth<kit.minWidth||facadeHeight<kit.height){
+  const needs=[];
+  if(mountWidth<kit.minWidth)needs.push('по ширине '+Math.ceil(kit.minWidth-mountWidth)+' мм');
+  if(facadeHeight<kit.height)needs.push('по высоте '+Math.ceil(kit.height-facadeHeight)+' мм');
+  throw Error(product.name+' · монтажный проём от '+kit.minWidth+' мм, высота от '+kit.height+' мм. Не хватает '+needs.join(', ')+'. Увеличьте проём или выберите другую систему.');
+ }
  return {system,kit,size,product,clearDepth,mountWidth,facadeHeight};
+}
+
+// Depth is measured from the runner datum to the usable face of the back.
+// A full-length guide never follows the overall depth of the cabinet.
+export function drawerLengthLabel(fit){
+ const {kit,system,clearDepth,size}=fit;
+ const article=kit.hardware.find(row=>row.unit==='set')?.article?.split(/\s/)[0];
+ const label=kit.length+' мм'+(article?' · арт. '+article:'');
+ if(system!=='legrabox-c'&&system!=='legrabox-inner-c')return label;
+ const next=size.kits.find(k=>k.length===550);
+ const missing=next.range[0]+1-clearDepth;
+ return label+' · полезная глубина '+Number(clearDepth.toFixed(1))+' мм'+
+  (kit.length<550&&missing>0?' · для 550 мм добавьте '+Math.ceil(missing)+' мм глубины':'');
 }
 
 export function nativeMetalDrawers(items,resolveMaterial){
@@ -34,14 +57,16 @@ export function nativeMetalDrawers(items,resolveMaterial){
   // Direct fragments keep their runner depth. Only the universal donor
   // changes its length when the cabinet depth changes.
   const source=kit.fragment??product;
-  const depth=kit.fragment?source.frame[2]:install.depth;
-  const centre={x:p.x-bone.x,z:p.z-bone.z-bone.d/2-depth/2};
+  const depth=kit.fragment?source.frame[2]:Math.min(install.depth,kit.maxSourceDepth??install.depth);
+  // LEGRABOX C's 10 mm service frame starts at the front. Its boards
+  // extend in negative Z. The other frames end at the front instead.
+  const centre={x:p.x-bone.x,z:p.z-bone.z-bone.d/2+depth/2-(source.frontZ??depth)};
   rows.push({
    name:product.name+' · '+kit.length+' мм · '+bottom.name,blank_item_id:bottom.item_id,
    source_file:source.source,source_sha256:source.sha,source_default:{width:source.frame[0],height:source.frame[1],depth:source.frame[2]},
    target:{width:bottom.width+bone.deduction,height:kit.fragment?source.frame[1]:size.nativeHeight,depth},
    position:{...worldPoint(centre,rotation),y:bottom.elevation_mm-bone.y},rotation,elastic_resize:true,
-   ...(kit.fragment?{runner_article:kit.hardware[0].article}:{}),
+   ...(kit.fragment?{runner_article:kit.hardware[0].article.split(/\s/)[0]}:{}),
    material_assignments:{body:floorMaterial,drawer:floorMaterial},metal_drawer_materials:{bottom:floorMaterial,rear:rearMaterial},
    production_note:[bottom.production_note,rear.production_note].filter(Boolean).join('\n')
   });

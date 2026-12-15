@@ -5,7 +5,8 @@ import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-mode
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {alignedPenalFields} from '../../backend/v2/cabinet_assets/planner/penal-fronts.mjs';
-import {fitMetalDrawer,nativeMetalDrawers,metalDrawerSystems} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
+import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {fitMetalDrawer,nativeMetalDrawers,metalDrawerSystems,drawerLengthLabel} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
 import '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 
 const planner=(id,changes={})=>({...kitchenFields(id),handle:'118124',...changes});
@@ -169,8 +170,17 @@ test('a change in depth selects the exact cached runner and preserves both finis
  assert.equal(exportRows.rows[0].source_sha256,metalDrawerSystems['legrabox-c'].sha);
  assert.equal(exportRows.rows[0].target.width,614);
  assert.equal(exportRows.rows[0].target.depth,550);
- assert.throws(()=>fitMetalDrawer('legrabox-c',{clearDepth:595,mountWidth:564,facadeHeight:329,inside:false}),/550 мм указана внешней ссылкой/);
- assert.throws(()=>shape(600,575),/550 мм указана внешней ссылкой/);
+ const longer=shape(600,575),row=nativeMetalDrawers(longer.items,()=>({thickness:16})).rows[0];
+ assert.equal(row.runner_article,'750.5501S');
+ assert.equal(floors(longer)[0].depth,540);
+ assert.deepEqual(fronts(longer.items),fronts(initial.items));
+ for(const depth of [455,464]){
+  const compact=shape(600,depth);
+  assert.equal(compact.drawerBanks[0].faces[0].metal.kit.length,400);
+  const [runner]=nativeMetalDrawers(compact.items,()=>({thickness:16})).rows;
+  assert.equal(runner.target.depth,454);
+  assert.equal(runner.position.z+runner.target.depth/2,compact.drawerBanks[0].faces[0].metal.z);
+ }
 });
 
 test('the verified AKS columns are distinct from low pull-out dryers',()=>{
@@ -183,4 +193,60 @@ test('the verified AKS columns are distinct from low pull-out dryers',()=>{
   assert.equal(built.items.filter(p=>p.item_id.endsWith(':tall-cargo-face')).length,1);
   assert.throws(()=>kitchenSpec({...fields,height:1800}),/1920–2250/);
  }
+});
+
+test('Blum C · original ranges select complete pinned pairs including 550 and explain the actual clear depth',()=>{
+ for(const [system,first,inside] of [['legrabox-c',565,false],['legrabox-inner-c',563,true]]){
+  const fit=clearDepth=>fitMetalDrawer(system,{clearDepth,mountWidth:564,facadeHeight:329,inside});
+  assert.deepEqual([first-1,first,first+99,first+100].map(d=>fit(d).kit.length),[500,550,550,650]);
+  assert.match(drawerLengthLabel(fit(first-5)),/для 550 мм добавьте 5 мм/);
+  assert.match(drawerLengthLabel(fit(first)),/550 мм · арт. 750.5501S/);
+  assert.throws(()=>fit(297),/Не хватает/);
+  const {kit}=fit(595);
+  assert.equal(kit.boards.bottom.z,inside?-543:-540);
+  assert.deepEqual(kit.fragment.frame,[160,inside?191:195,10]);
+  assert.equal(kit.hardware[0].unit,'set');
+ }
+});
+
+test('Blum C · direct 550 donor is mounted by its front plane for both executions at every rotation',()=>{
+ const seen=new Set();
+ for(const inside of [true,false]){
+  const system=inside?'legrabox-inner-c':'legrabox-c';
+  const fit=fitMetalDrawer(system,{clearDepth:595,mountWidth:564,facadeHeight:329,inside});
+  seen.add(fit.kit.fragment.sha);
+  for(const rotation of [0,90,180,270]){
+   const at={x:170,z:310},offset=inside?3:0;
+   const move=dz=>[{x:at.x,z:at.z+dz},{x:at.x-dz,z:at.z},{x:at.x,z:at.z-dz},{x:at.x+dz,z:at.z}][rotation/90];
+   const floor={item_id:'u:drawer-0-0-bottom',width:529,depth:540,elevation_mm:125.4,rotation,
+    ...move(-270-offset),drawer_kit:{system,depth:595,height:329}};
+   const rear={item_id:'u:drawer-0-0-rear'};
+   const {rows:[row],suppress}=nativeMetalDrawers([floor,rear],()=>({thickness:16}));
+   assert.equal(suppress.size,2);
+   assert.deepEqual(row.position,{...move(5),y:100});
+   assert.deepEqual(row.target,{width:564,height:inside?191:195,depth:10});
+   assert.equal(row.runner_article,'750.5501S');
+   assert.equal(row.source_sha256,fit.kit.fragment.sha);
+   assert.ok(row.source_file.includes('L=550'));
+   assert.equal(row.source_file.includes('внутр.'),inside);
+  }
+ }
+ assert.equal(seen.size,2);
+});
+
+test('Blum C · an inset back or a door changes available depth, not the board deductions',()=>{
+ const base={recipe:'shelves',width:600,height:2000,thickness:18,shelves:0,sections:1,back:true,elevation:0,
+  shelfSetback:20,shelfGap:0,edgeThickness:1,edgePolicy:'front',sectionShelves:[0],
+  drawerBanks:[{kind:'internal',faces:[{height:300,system:'legrabox-inner-c'}]}]};
+ const make=(depth,options={})=>buildCarcass(wardrobeSpec({...base,depth,...options}),{idPrefix:'bank',metalMaterialId:'board16'});
+ const built=make(600), b=built.drawerBanks[0], row=b.faces[0].metal;
+ assert.equal(row.kit.length,550);
+ assert.equal(row.clearDepth,579);
+ assert.equal(make(580).drawerBanks[0].faces[0].metal.kit.length,500);
+ assert.equal(make(600,{backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:18}}).drawerBanks[0].faces[0].metal.kit.length,500);
+ const floor=built.items.find(i=>i.drawer_kit);
+ assert.equal(floor.width,529);assert.equal(floor.depth,540);
+ assert.equal(floor.z+270,row.z-3);
+ assert.ok(!built.items.some(i=>i.item_id.endsWith('-face')));
+ assert.equal(nativeMetalDrawers(built.items,()=>({thickness:16})).rows[0].position.z,row.z+5);
 });

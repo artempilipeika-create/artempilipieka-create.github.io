@@ -517,14 +517,33 @@ export class MeshFactory{
     if(it.drawer_kit){
       const {system,depth,height}=it.drawer_kit,{product,kit}=drawerKit(system,depth,height);
       if(kit?.boards){
-        const bottom=kit.boards.bottom,rear=kit.boards.rear,sideHeight=rear.y+rear.h-bottom.y-4;
+        const bottom=kit.boards.bottom,rear=kit.boards.rear;
+        const blumC=system==='legrabox-c'||system==='legrabox-inner-c';
+        const sideHeight=blumC?177:rear.y+rear.h-bottom.y-4;
+        const front=-bottom.z-D/2;
         const finish=product.finish==='Белый'?'shelfSupport':'slideSteel';
         for(const sign of [-1,1]){
-          this.box(group,finish,12,sideHeight,D,sign*(W/2+4),sideHeight/2,0,null,ghost);
-          const guide=this.box(group,'railSteel',8,20,kit.length,sign*(W/2+11),-5,D/2-kit.length/2,null,ghost);
+          this.box(group,finish,blumC?12.8:12,sideHeight,D,sign*(W/2+(blumC?6.4:4)),
+            sideHeight/2-(blumC?13:0),0,null,ghost);
+          const guide=this.box(group,'railSteel',8,20,kit.length,sign*(W/2+11),-5,
+            (blumC?front:D/2)-kit.length/2,null,ghost);
           Object.assign(guide.userData,{drawerRail:true,railTravel:0,railClosedZ:guide.position.z,visualOnly:true});
         }
-        if(product.inside)this.box(group,finish,W,sideHeight,12,0,sideHeight/2,D/2+2,null,ghost);
+        if(system==='legrabox-inner-c'){
+          // Inner C uses a low front panel and a separate cross gallery.
+          // Both cut lengths change with the opening; the end brackets do not.
+          const span=W+bottom.deduction;
+          const part=(name,w,h,d,x,y,z)=>{
+            const m=this.box(group,finish,w,h,d,x,y-bottom.y,front+z,null,ghost,1);
+            Object.assign(m.userData,{legraboxPart:name,visualOnly:true});
+          };
+          part('front',span-126,98.33,11.94,0,52.04,-6.97);
+          part('gallery',span-90,16.8,11.6,0,180.65,-6.8);
+          for(const sign of [-1,1]){
+            part('holder',45.5,98.33,12,sign*(span/2-40.25),52.04,-7);
+            part('post',27.5,88,12,sign*(span/2-31.25),145.2,-7);
+          }
+        }else if(product.inside)this.box(group,finish,W,sideHeight,12,0,sideHeight/2,D/2+2,null,ghost);
       }
     }
     if(it.item_id.endsWith(':tall-cargo-face')){

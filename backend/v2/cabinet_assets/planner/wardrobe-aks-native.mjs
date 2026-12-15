@@ -266,7 +266,7 @@ export function wardrobeHardware(items){
      const {kit}=drawerKit(definition.system,install?.depth,install?.height);
      if(!kit?.boards)throw Error('Для шуфляды нужен проверенный комплект БАЗИС.');
      const panel=kit.boards.bottom;
-     railAxes.push(floor.elevation_mm-panel.y+22.5);
+     railAxes.push(floor.elevation_mm-panel.y+(kit.fragment?.railY??22.5));
      if(railLength==null){
       railLength=kit.length;railFront=at(floor).z-panel.z-panel.d/2;
      }
