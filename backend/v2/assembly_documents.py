@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import json
 import logging
 from io import BytesIO
+from itertools import count
 from math import cos, isfinite, radians, sin
 from subprocess import SubprocessError
 
@@ -124,9 +125,13 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
             next_number += 1
         module = modules[group_id]
         module['mark'] = f'M{number}'
-        module['parts'] = [{**part, 'mark': f'{module["mark"]}-{index:02d}'}
-                           for index, part in enumerate(module['parts'], 1)]
         unavailable.extend(f'{module["mark"]} · {name}' for name in missing[group_id])
+    # Keep the display order, but number the boards in numeric module order,
+    # including manually assigned nonconsecutive cabinet numbers.
+    positions = count(1)
+    for module in sorted(modules.values(), key=lambda m: int(m['mark'][1:])):
+        module['parts'] = [{**part, 'mark': f'{module["mark"]}-{next(positions):02d}'}
+                           for part in module['parts']]
     return [modules[group_id] for group_id in order], unavailable
 
 

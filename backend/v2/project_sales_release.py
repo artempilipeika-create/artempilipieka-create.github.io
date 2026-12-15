@@ -33,7 +33,7 @@ PROJECT = '/3d-projects/{project_id}/sales'
 CHECKS = Path(__file__).with_name('project_release_checks.mjs')
 ASSETS = Path(__file__).with_name('cabinet_assets')
 NATIVE_FILE = '01_BAZIS.mf-bazis.json'
-RELEASE_IMPORTER = '9.9.79'
+RELEASE_IMPORTER = '9.9.80'
 ARCHIVE_LIMIT = 48_000_000
 AXIS_SIDES = {'x': ('Лево','Право'), 'y': ('Низ','Верх'), 'z': ('Зад','Перед')}
 BLANK_SIDES = {
@@ -267,6 +267,13 @@ def align_native(native, rows, scene, quote):
     by_id = {row['part_id']:row for row in rows}
     owners = {item['item_id']:module_id(item) for item in scene.get('items', ())}
     group_numbers = {row['module_id']:int(row['module'][1:]) for row in rows}
+    # Assembly slots locate boards inside a fragment (some native boards
+    # occupy implicit slots). The release keeps the full model-wide marks.
+    slots = {}
+    counts = defaultdict(int)
+    for row in rows:
+        counts[row['module']] += 1
+        slots[row['position']] = counts[row['module']]
     for item in native['items']:
         meta = item.get('assembly_module')
         construction = item.get('construction') or {}
@@ -282,12 +289,12 @@ def align_native(native, rows, scene, quote):
         if part:
             mark = part['position']
             item['assembly_module'] = {**(meta or {}), 'name':(meta or {}).get('name') or item['name'],
-                                       'number':int(mark.split('-')[0][1:]), 'part':int(mark.rsplit('-',1)[1]),
+                                       'number':int(mark.split('-')[0][1:]), 'part':slots[mark],
                                        'item':part['part_id']}
             if item.get('metal_drawer_materials') and item.get('blank_item_id','').endswith('-bottom'):
                 rear=by_id.get(item['blank_item_id'].removesuffix('-bottom')+'-rear')
                 if rear and rear['module']==part['module']:
-                    item['assembly_module']['rear_part']=int(rear['position'].rsplit('-',1)[1])
+                    item['assembly_module']['rear_part']=slots[rear['position']]
         elif meta:
             group = owners.get(meta.get('item'))
             if group in group_numbers:

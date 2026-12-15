@@ -1581,7 +1581,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   }catch(error){status('Экспорт не создан: '+error.message);return;}
   const invalid=state.items.map(it=>globalThis.MF_FURNITURE_CORE.dimensionError(it,templateFor(it))).find(Boolean);
   if(invalid){status(invalid);return;}
-  let doorHardware=[],rodItems=[],fittingItems=[],wardrobeDrawerItems=[],hingeItems=[],blankItems=[],hookItems=[],supportItems=[],jointItems=[],footItems=[];
+  let doorHardware=[],rodItems=[],fittingItems=[],wardrobeDrawerItems=[],hingeItems=[],blankItems=[],topTrimItems=[],hookItems=[],supportItems=[],jointItems=[],footItems=[];
   try{
     if(state.items.some(it=>it.module_type==='blank')&&!globalThis.MF_BLANKS_NATIVE)throw Error('Обновите страницу: модуль заготовок не загружен.');
     doorHardware=globalThis.MF_BLANKS_NATIVE?.doorHardwareItems?.(state.items)||[];
@@ -1594,7 +1594,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     supportItems=globalThis.MF_BLANKS_NATIVE?.supportItems?.(state.items)||[];
     hookItems=globalThis.MF_BLANKS_NATIVE?.hookItems?.(state.items)||[];
     blankItems=globalThis.MF_BLANKS_NATIVE?.nativeItems(state.items,exportMaterialDescriptor,liraProfiles)||[];
-    blankItems.push(...globalThis.MF_BLANKS_NATIVE?.topTrimNativeItems?.(state,exportMaterialDescriptor)||[]);
+    topTrimItems=globalThis.MF_BLANKS_NATIVE?.topTrimNativeItems?.(state,exportMaterialDescriptor)||[];
+    blankItems.push(...topTrimItems);
   }catch(error){status('Экспорт не создан: '+error.message);return;}
   const bazisItems=state.items.filter(x=>x.bazis_file);
   const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank');
@@ -1854,8 +1855,20 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     if(edging&&(row.construction||row.blank?.edge_code?.includes('1')||row.wardrobe_trim))
       row.edging={...edging};
   }
-  // Earlier importers honour false by keeping the constructor codes instead
-  // of replacing them with global BAZIS/ERP positions.
+  // These boards are the shared section of the drawings (kitchen_geometry).
+  // part and rear_part are cabinet slots, not the finished ArtPos: the
+  // importer counts physical boards after unfolding each native fragment.
+  const shared=[...countertops,...plinthItems,...topTrimItems,...wallPanelItems];
+  let sharedSlot=1;
+  for(const row of shared){
+    const c=row.construction;
+    const ids=c?.key==='countertop'?c.countertop.parts:c?.parts?.map(p=>p.part_id);
+    const count=c?.countertop?.native_segments?1:ids?.length||1;
+    row.assembly_module={number:modules.size+1,name:'Столешницы и дополнительные детали',
+      part:sharedSlot,item:row.blank_item_id||(ids?.length===1?ids[0]:null)};
+    sharedSlot+=count;
+  }
+  // Prevent an ERP pass from merging or renumbering equal parts.
   payload.hierarchical_positions=false;
   if(payload.items.some(row=>row.edging))payload.minimum_importer='9.9.62';
   if(payload.items.some(row=>row.blank?.cornice_mitre||/^kitchen-fascia-\d+$/.test(row.blank_item_id)))payload.minimum_importer='9.9.63';
@@ -1875,7 +1888,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
-  if(payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.79';
+  if(modules.size>1||shared.length||payload.items.some(row=>row.assembly_module?.rear_part))payload.minimum_importer='9.9.80';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});

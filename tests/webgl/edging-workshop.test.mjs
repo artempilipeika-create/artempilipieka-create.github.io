@@ -69,14 +69,14 @@ test('native cabinet shelves and sides receive the compatible physical edge plan
  assert.equal(parts.find(x=>x.role==='front').edge_plan.sides.length,4);
 });
 
-test('positions restart per module, keep full drawing marks, and never run the global BAZIS numbering command',()=>{
+test('positions continue across modules, keep full drawing marks, and never run the global BAZIS numbering command',()=>{
  const src=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
  const old={ArtPos:'7.1',Designation:'Контрольный код'};
  const wood=(Name,turned=false)=>({Name,Thickness:18,panel:true,Butts:{Count:2},ArtPos:'99',Designation:'99',
   TextureOrientation:0,Build(){this.built=true;},ToGlobal:({x,y,z})=>({x:z,y:turned?x:y,z:turned?-y:x})});
  const a=wood('Фасад верхний'),b=wood('Фасад нижний'),side=wood('Боковина'),door=wood('Фасад двери'),other=wood('Фасад нижний',true);
  const first={Name:'Тумба 3',children:[{Name:'Шуфляды',children:[a,b]},side]},second={Name:'Тумба 7',children:[door,other]};
- const records=[[first,3,3,a,'drawer-0-1-face'],[second,7,2,other,'drawer-0-0-face'],[first,3,1,side,'left'],
+ const records=[[second,7,2,other,'drawer-0-0-face'],[first,3,3,a,'drawer-0-1-face'],[first,3,1,side,'left'],
   [first,3,2,b,'drawer-0-0-face'],[second,7,1,door,'door-left']].map(([owner,number,part,obj,key])=>({
    obj,owners:[owner],item:{assembly_module:{number,part,item:'g:'+key},blank_item_id:'g:'+key,
     blank:{axis:key==='left'?'side':'front'},edging:edging('economy','pur')}
@@ -91,11 +91,13 @@ test('positions restart per module, keep full drawing marks, and never run the g
  });
  vm.runInContext(src.slice(src.indexOf('function assemblyPanels'),src.indexOf('const RELEASE_EDGE_SIDES'))+
   'const marks=prepareAssemblyMarks(records,[],log);markEdging(marks.parts,log);verifyAssemblyMarks(marks.checks);',context);
- assert.deepEqual([side,b,a,door,other].map(o=>o.ArtPos),['1','2','3','1','2']);
- assert.deepEqual([side,b,a,door,other].map(o=>o.Designation),['M3-01','M3-02','M3-03','M7-01','M7-02']);
+ assert.deepEqual([side,b,a,door,other].map(o=>o.ArtPos),['1','2','3','4','5']);
+ assert.deepEqual([side,b,a,door,other].map(o=>o.Designation),['M3-01','M3-02','M3-03','M7-04','M7-05']);
  assert.deepEqual([first.ArtPos,second.ArtPos],['M3','M7']);
  assert.deepEqual(old,{ArtPos:'7.1',Designation:'Контрольный код'});
  assert.equal(props.get(a).get('Позиция конструктора'),'M3-03');
+ assert.equal(props.get(door).get('Позиция конструктора'),'M7-04');
+ assert.match(log.join('\n'),/ПОЗИЦИИ M3: 1–3[\s\S]*ПОЗИЦИИ M7: 4–5/);
  assert.equal(props.get(a).get('Клей кромки'),'PUR');
  assert.deepEqual([a,b,other,side,door].map(p=>p.TextureOrientation),[2,2,1,0,0]);
  assert.ok(a.built&&b.built&&other.built&&!side.built&&!door.built);

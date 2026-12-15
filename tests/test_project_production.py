@@ -46,7 +46,7 @@ def test_project_cut_routes_lamination_to_two_18_mm_blanks_and_wide_edge(api, se
     assert [row['route'] for row in details]==['solid','glued_18_18']
     assert [row['edges']['L1']['edge']['article'] for row in details]==['QA-GLUE-22','QA-GLUE-42']
     assert [row['detail_id'] for row in details]==[solid['item_id'],'glued']
-    assert {row['bazis_position'] for row in details}=={'M1-01','M2-01'}
+    assert {row['bazis_position'] for row in details}=={'M1-01','M2-02'}
     preview = post(api,'/3d-estimates/preview',project['scene'])
     edge = next(row for row in preview['groups']['materials']['rows'] if row.get('article')=='QA-GLUE-42')
     assert '42 × 1.8 мм' in edge['name']

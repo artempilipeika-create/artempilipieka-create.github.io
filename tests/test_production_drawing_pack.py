@@ -70,6 +70,11 @@ def test_module_numbers_match_position_in_drawings_and_native_export():
         page = PdfReader(BytesIO(archive.read(FILES[1]))).pages[0]
         marks = overview_marks(page)
         assert marks['M1'][0] < marks['M2'][0] and marks['M3'][1] > marks['M1'][1]
+    numbered = prepare(scene)
+    marks = [p['mark'] for m in numbered.modules for p in m['parts']]
+    assert [int(mark.split('-')[1]) for mark in marks] == list(range(1, len(marks)+1))
+    assert numbered.modules[1]['parts'][0]['mark'] == f"M2-{len(numbered.modules[0]['parts'])+1:02d}"
+    assert f'M3-{len(marks):02d}' in assembly[3]
     legacy = prepare(scene,legacy_module_order=True)
     assert [(m['mark'],m['items'][0]['item_id']) for m in legacy.modules] == [
         ('M1','upper'),('M2','right'),('M3','pinned-gola')]
