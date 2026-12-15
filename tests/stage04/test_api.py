@@ -140,15 +140,36 @@ def test_ord07_unapproved_master_incomplete_submit_review_and_final_gate(api,set
 
 def test_client_financial_injection_foreign_scope_and_block_revoke(api,settings,admin_user):
     _,release=publish(api);m=item(api,release)
-    email=uuid4().hex+'@example.invalid';user=post(api,'/auth/register',{'email':email,'password':PASSWORD},status=201)
+    # Registration sends verification mail and leaves the original browser session intact.
+    def verified_client():
+        email=uuid4().hex+'@example.invalid'
+        client=post(api,'/auth/register',{'email':email,'password':PASSWORD},status=201)
+        with transaction(settings) as db:
+            db.execute("UPDATE mf_users SET email_verified_at=now() WHERE user_id=%s",(client['user_id'],))
+        access=api.put('/api/v2/admin/customers/'+client['user_id']+'/access',
+                       json={'constructor':False,'commercial_cut':True,'excel_export':False})
+        assert access.status_code==200,access.text
+        return client,email
+    user,email=verified_client()
+    _,other=verified_client()
+    schedule=api.get('/api/v2/financial/edging').json()
+    login(api,email)
     o=order(api);r=revision(api,o,release,[request_detail(m)]);c=calc(api,o,r)
-    assert submit(api,o,r,c).status_code==403
+    # A previously logged-in customer with a pending email change cannot submit.
+    with transaction(settings) as db:
+        db.execute("UPDATE mf_users SET email_verified_at=NULL WHERE user_id=%s",(user['user_id'],))
+    refused=submit(api,o,r,c)
+    assert refused.status_code==403 and refused.json()['detail']['code']=='COMMERCIAL_CUT_ACCESS_REQUIRED'
+    with transaction(settings) as db:
+        db.execute("UPDATE mf_users SET email_verified_at=now() WHERE user_id=%s",(user['user_id'],))
     for key in ('preliminaryTotal','material_price','edge_price','discounts','tariff'):
         bad=api.post('/api/v2/orders/'+o['order_id']+'/calculations',json={'revision_id':r['revision_id'],key:'0'})
         assert bad.status_code==422
     assert api.post('/api/v2/orders/'+o['order_id']+'/discount-overrides',json={'profile_id':str(uuid4()),'reason':'Client override attempt'}).status_code==403
     assert api.get('/api/v2/financial/defaults').status_code==403
-    post(api,'/auth/register',{'email':uuid4().hex+'@example.invalid','password':PASSWORD},status=201)
+    assert api.get('/api/v2/financial/edging').status_code==403
+    assert api.put('/api/v2/financial/edging',json={**schedule['rates'],'expected_version':schedule['version']}).status_code==403
+    login(api,other)
     assert api.get('/api/v2/calculations/'+c['calculation_id']).status_code==403
     assert api.post('/api/v2/calculations/'+c['calculation_id']+'/recalculate',json={'reason':'Foreign attempt'}).status_code==403
     login(api,email)

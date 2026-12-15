@@ -1,11 +1,12 @@
 """Use the constructor catalogue, inspectors and local draft storage in Chromium."""
 import argparse
 import json
+import os
 from pathlib import Path
 
 from playwright.sync_api import expect
 
-from tests.webgl.wardrobe_niche_smoke import exercise
+from tests.webgl.wardrobe_niche_smoke import ORIGIN, ROOT, exercise
 from tests.webgl.navigation import click_bazis_export
 from backend.v2.three_d_api import Scene
 
@@ -320,12 +321,60 @@ def appliances_and_trims(page, projects, pid):
     print('Appliances: independent 3D selection, dimensions, two trim mounts, saved draft and BAZIS export',flush=True)
 
 
+def edging_prices(page, projects, pid):
+    """Only the deployed client assets are read in live mode, with an in-memory project."""
+    from backend.v2.three_d_api import Scene
+    from backend.v2.wardrobe_estimate import calculate
+
+    projects.projects[pid]['scene']['items']=[dict(
+        item_id='qa-strip',module_type='blank',name='Планка',width=1000,height=18,depth=50,
+        base='wall',layout='niche',drawers=0,handles='handleless',blank_axis='horizontal',
+        blank_length_mm=1000,blank_width_mm=50,blank_thickness_mm=18,blank_edge_thickness_mm=.8,
+        blank_edge_code='1111',edging={'mode':'standard','adhesive':'pur'})]
+    form=page.locator('#mf-blank-inspector')
+    glue=form.locator('select[name=edgeAdhesive]')
+
+    def reopen(adhesive):
+        page.evaluate('pid=>MF_PLANNER.bridge.open(pid)',pid)
+        page.evaluate('()=>{const p=MF_PLANNER;p.adapter.select("qa-strip");p.workspace.panel("right",true)}')
+        expect(glue).to_have_value(adhesive)
+
+    def verify(key,metres,amount):
+        page.evaluate('()=>MF_PLANNER.bridge.save()')
+        scene=Scene.model_validate(projects.projects[pid]['scene']).model_dump(mode='json')
+        rows=calculate(scene)['groups']['work']['rows']
+        assert [(r['key'],r['qty'],r['amount']) for r in rows if r['key'].startswith('edge')]==[(key,metres,amount)]
+
+    reopen('pur')
+    expect(form.locator('[data-blank-summary]')).to_contain_text('сложная оклейка')
+    glue.select_option('eva')
+    verify('edgeComplex',2.1,16.42)
+    reopen('eva')
+    width=form.locator('[name=partWidth]')
+    width.fill('60')
+    width.press('Tab')
+    verify('edgeNormal',2.12,4.75)
+    glue.select_option('pur')
+    verify('edgeNormalPur',2.12,5.75)
+    reopen('pur')
+    expect(form.locator('[data-blank-summary]')).not_to_contain_text('сложная оклейка')
+    print('PASS 50 and 60 mm strip, EVA and PUR, saved and reopened after edits',flush=True)
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--live',action='store_true')
     parser.add_argument('--suite',choices=('catalogue','equipment','all'),default='all')
     args=parser.parse_args()
     if args.suite in ('catalogue','all'):
+        live_edging = args.live or os.getenv('MF_QA_LIVE_KITCHEN')=='true'
+        def check_edging(page, projects, pid):
+            if live_edging:
+                for path in ('workspace.js','excel_entry.js','planner/blanks-ui.mjs','planner/wardrobe-estimate-ui.mjs'):
+                    response=page.request.get(ORIGIN+'/account/'+path)
+                    assert response.ok and response.body()==(ROOT/'backend/v2/cabinet_assets'/path).read_bytes(),path
+                print('PASS deployed edging scripts match checkout',flush=True)
+            edging_prices(page, projects, pid)
+        exercise(live_edging,check_edging)
         exercise(args.live,catalogue,materials=(DECOR,))
     if args.suite in ('equipment','all'):
         exercise(args.live,appliances_and_trims,materials=(DECOR,))
