@@ -100,6 +100,7 @@ export function nativeHangers(items){
    wardrobe_fitting:'hanger-'+a.article,fitting_id:'cabinet-hanger',rotation,elastic_resize:false,
    host_blank_id:it.item_id,joined_panel_id:right.item_id,back_blank_id:back.item_id,span_mm:a.span,
    hanger_rail:p.mount==='rail'?'123728':null,
+   ...(p.mount==='rail'?{hanger_rails:aksRailPair(a.article,a.span,a.fromRear-p.dz)}:{}),
    position:{...worldPoint({x,z:rear.z+(a.external||a.article==='66754'?-1:1)*back.depth/2-p.dz},rotation),
     y:roof.elevation_mm+(a.external?roof.height:0)-p.dy}});
  }
@@ -137,3 +138,31 @@ export function checkHangerSpace(s,items,rack){
   }
  }
 }
+
+// AKS 123728, dimensions in mm. Both pieces face the same wall. Coordinates
+// are relative to the pair's mounting origin, before the cabinet is rotated.
+// Hook seats are measured in the matching AKS fragments (left/right pair).
+function aksRailPair(article,span,wallDistance){
+ const seat=({
+  '63467':[20.32,-4.5], '123813':[28.2,6.04], '123814':[28.2,6.04],
+  '126030':[23.32,-.5], '126032':[23.32,-.5], '126028':[16,8.5], '126029':[16.02,8]
+ })[article];
+ if(!Array.isArray(seat)||!Number.isFinite(span)||span<116||!Number.isFinite(wallDistance))
+  throw Error('Проверьте ширину корпуса и артикул навесов для шины AKS 123728.');
+ // Use the rear edge of a recessed back. For overlay backs allow for the
+ // projection of the supplied hook. The wall plate itself never stretches.
+ const z=-Math.max(wallDistance,seat[1]);
+ return [0,span-58].map((x,i)=>({article:'123728',side:i?'right':'left',
+  size_mm:[58,30,7.5],thickness_mm:2,origin_mm:{x,y:-27-seat[0],z}}));
+}
+// Plate face, folded web (extruded along X) and lip with 3 mm end stops.
+// The two slots are 17.5 x 5 mm. All openings are in the metal only.
+function aksRailSections(){
+ return [
+  {at:[0,0,0],length:2,outline:[[0,0],[58,0],[58,15],[0,15]],
+   openings:[[4.5,22],[26.5,31.5],[36,53.5]]},
+  {at:[0,0,7.5],length:58,across:true,outline:[[7.5,15],[5.5,15],[0,16],[0,18.5],[2,18.5],[2,17.65],[7.5,16.65]]},
+  {at:[0,0,5.5],length:2,outline:[[0,18.5],[58,18.5],[58,30],[55,30],[55,27],[3,27],[3,30],[0,30]]}
+ ];
+}
+export {aksRailPair,aksRailSections};

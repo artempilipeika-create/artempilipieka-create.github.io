@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import profiles from './cabinet-hanger-geometry.json' with {type:'json'};
-import {hangerPlan,hangerProduct} from './cabinet-hangers.mjs';
+import {hangerPlan,hangerProduct,aksRailPair,aksRailSections} from './cabinet-hangers.mjs';
 
 // Left FR3D meshes, quantised to 0.02 mm. Both sides use a rigid transform
 // around their own side panel. Colour variants share a single source mesh.
@@ -42,9 +42,25 @@ function ear(right){
  }
  return new THREE.ExtrudeGeometry(shape,{depth:.001,bevelEnabled:false}).translate(0,0,-.001);
 }
+function railGeometry(section){
+ const shape=new THREE.Shape(section.outline.map(([x,y])=>new THREE.Vector2(x,y)));
+ shape.closePath();
+ for(const [a,b] of section.openings??[]){
+  const slot=new THREE.Path(),left=a+2.5,right=b-2.5;
+  if(left===right)slot.absarc(left,9.5,2.5,0,Math.PI*2);
+  else{
+   slot.absarc(left,9.5,2.5,Math.PI/2,Math.PI*1.5);
+   slot.absarc(right,9.5,2.5,-Math.PI/2,Math.PI/2);slot.closePath();
+  }
+  shape.holes.push(slot);
+ }
+ const geo=new THREE.ExtrudeGeometry(shape,{depth:section.length,bevelEnabled:false,curveSegments:12});
+ if(section.across)geo.rotateY(Math.PI/2);
+ return geo.translate(...section.at).scale(.001,.001,.001);
+}
 export function buildHangers(factory,group,it,ghost){
  const a=hangerPlan(it);if(!a?.side)return;
- const {article,p,originX}=a,right=a.side==='right',sign=right?-1:1;
+ const {article,p,originX}=a,right=a.side==='right';
  const role=({'123814':'123813','126032':'126030'})[article]??article;
  const y=it.height-a.top,z=-it.depth/2+a.fromRear;
  const finish=['123814','126032'].includes(article)?'#899093':'#f1f0eb';
@@ -55,10 +71,16 @@ export function buildHangers(factory,group,it,ghost){
   paint(factory.mesh(group,'drawerMetal',geo,key,originX,y-p.dy,z-p.dz,null,ghost),i||a.external||article==='66754'?'#9ca5a6':finish);
  }
  if(p.mount==='rail'){
-  const depth=article==='63467'?11:article==='123813'||article==='123814'?19:14;
-  const x=originX+sign*29;
-  paint(factory.box(group,'drawerMetal',58,25,2,x,y-22,z-depth,null,ghost),'#939b9e');
-  paint(factory.box(group,'drawerMetal',58,3,6,x,y-10,z-depth+3,null,ghost),'#b2b9bc');
+  const rail=aksRailPair(article,a.span,a.fromRear-p.dz)[right?1:0];
+  const at=rail.origin_mm;
+  for(const [i,piece] of aksRailSections().entries()){
+   const key='aks-123728-'+i;
+   const geo=factory.acquire(key,()=>railGeometry(piece));
+   const mesh=factory.mesh(group,'drawerMetal',geo,key,
+    originX+at.x-(right?a.span:0),y-p.dy+at.y,z-p.dz+at.z,null,ghost);
+   paint(mesh,'#a8b2bc');
+   if(mesh)Object.assign(mesh.userData,{hangerRail:rail.article,railSide:rail.side});
+  }
  }
 }
 export function hangerBackShape(factory,group,it,ghost){

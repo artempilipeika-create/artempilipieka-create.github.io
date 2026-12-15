@@ -78,6 +78,17 @@ test('original hanger meshes, handed drill patterns and HDF windows remain fixed
       assert.deepEqual(shapes.holes.slice(1).map(h=>[Math.round(h.curves[0].aX*1000),Math.round(h.curves[0].aY*10000)]),
        [[9*sign,-82],[9*sign,-282],[9*sign,-482],[29*sign,-82]]);
      }
+     if(panel!==back){
+      const rails=group.children.filter(m=>m.userData.hangerRail==='123728');
+      assert.equal(rails.length,kit.mount==='rail'?3:0);
+      if(rails.length){
+       assert.equal(rails[0].geometry.parameters.shapes.holes.length,3);
+       assert.equal(rails[0].userData.railSide,panel===left?'left':'right');
+       for(const m of rails)m.geometry.computeBoundingBox();
+       const bounds=(axis)=>Math.max(...rails.map(m=>m.geometry.boundingBox.max[axis]))-Math.min(...rails.map(m=>m.geometry.boundingBox.min[axis]));
+       for(const [axis,mm] of [['x',58],['y',30],['z',7.5]])assert.ok(Math.abs(bounds(axis)*1000-mm)<.01);
+      }
+     }
      factory.release(group);
     }
     factory.dispose();
@@ -128,4 +139,72 @@ test('a shelf in the upper corner requires moving the shelf or switching hangers
  const spec=upper({hanger:'105590'});
  spec.shelves=1;spec.sectionShelves=[1];spec.topGaps=[62];spec.shelfChoices=[['board/95388']];
  assert.throws(()=>placed(spec),/Опустите деталь на 9 мм/);
+});
+
+function railObject(parent){
+ const origin={x:0,y:0,z:0};
+ const o={Objects:[],get Count(){return this.Objects.length;},SetDefaultTransform(){},Build(){},
+  ToGlobal(v){
+   const p=this.cross?{x:v.z,y:v.y,z:-v.x}:v;
+   const q={x:p.x+origin.x,y:p.y+origin.y,z:p.z+origin.z};
+   return parent?parent.ToGlobal(q):q;
+  },
+  ToObject(v){
+   const p=parent?parent.ToObject(v):v;
+   return {x:p.x-origin.x,y:p.y-origin.y,z:p.z-origin.z};
+  },
+  TranslateGCS(v){for(const k of ['x','y','z'])origin[k]+=v[k];},
+  OrientGCS(z,y){assert.equal(z.x,1);assert.equal(y.y,1);this.cross=true;}
+ };
+ parent?.Objects.push(o);return o;
+}
+const railObjects3d={
+ NewAssembly(name,parent){return Object.assign(railObject(parent),{Name:name});},
+ NewExtrusionBody(width,height,depth,parent){
+  const paths=[];
+  return Object.assign(railObject(parent),{Thickness:depth,TriListsCount:1,
+   Contour:{paths,Clear(){paths.length=0;},AddLine(...args){paths.push(['line',...args]);},
+    AddArc3(...args){paths.push(['arc',...args]);},AddCircle(...args){paths.push(['circle',...args]);}}});
+ }
+};
+test('AKS 123728 · two purchased rails, mirrored positions, old and new exports, no extra parts for integrated kits',async()=>{
+ const vm=await import('node:vm'),{createRequire}=await import('node:module');
+ const source=readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const c=vm.createContext({require:createRequire(import.meta.url),process:{env:{}},objects3d:railObjects3d});
+ vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
+ const {aksRailSections}=await import('../../backend/v2/cabinet_assets/planner/cabinet-hangers.mjs');
+ assert.equal(JSON.stringify(aksRailSections()),JSON.stringify(c.aksRailSections()));
+ for(const code of hangerCodes)for(const rotation of [0,90,180,270]){
+  const spec=upper({width:800,swing:'pair',hanger:code,backMount:code==='84457'?null:{...groove,layout:'sides',offset:20}});
+  const parts=placed(spec,rotation),[row]=nativeHangers(parts);
+  const left=parts.find(p=>p.item_id===row.host_blank_id);
+  const host={blank_item_id:left.item_id,blank:{axis:'side'},rotation,target:{depth:left.depth},position:{x:left.x,z:left.z}};
+  if(hangerProduct(code).mount!=='rail'){
+   assert.equal(row.hanger_rails,undefined);
+   assert.equal(c.addHangerRails(railObject(),row,host,[]).length,0);
+   continue;
+  }
+  assert.equal(row.hanger_rails.length,2);
+  assert.deepEqual(row.hanger_rails.map(r=>r.origin_mm.x),[0,706]);
+  assert.ok(row.hanger_rails.every(r=>r.article==='123728'&&r.thickness_mm===2));
+  const old={...row};delete old.hanger_rails;
+  for(const payload of [row,old]){
+   const root=railObject(),pair=c.addHangerRails(root,payload,host,[]);
+   assert.equal(pair.length,2);assert.equal(root.Count,2);
+   for(const [i,check] of pair.entries()){
+    const name=check.assembly.Name,plate=check.parts[0].body;
+    assert.ok(name.endsWith('\r123728'));
+    assert.equal(JSON.stringify(check.origin),JSON.stringify(row.hanger_rails[i].origin_mm));
+    assert.equal(plate.Thickness,2);
+    assert.equal(check.parts[1].body.Thickness,58);
+    assert.deepEqual(plate.Contour.paths.filter(e=>e[0]==='circle'),[['circle',29,9.5,2.5]]);
+    assert.equal(plate.Contour.paths.filter(e=>e[0]==='arc').length,4);
+    if(code==='63467')assert.equal(row.position.y+check.origin.y+27,left.elevation_mm+left.height-18-20.32);
+   }
+   root.TranslateGCS({x:31,y:2,z:22});pair.forEach(p=>c.checkHangerRail(p));
+   pair[1].assembly.TranslateGCS({x:1,y:0,z:0});
+   assert.throws(()=>c.checkHangerRail(pair[1]),/положение/);
+  }
+  assert.throws(()=>c.addHangerRails(railObject(),{...row,hanger_rails:[]},host,[]),/Размеры/);
+ }
 });
