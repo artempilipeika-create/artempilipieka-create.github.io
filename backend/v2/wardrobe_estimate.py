@@ -651,6 +651,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             if 'sink-base' in boards:
                 width, depth = sink_drawers.sink_cutout(*boards['sink-base'][:2])
                 lines.work(operations, 'sink-u-cut', decimal(width + 2*depth) / 1000)
+        if (item.get('drawer_kit') or {}).get('system','').startswith('legrabox-'):
+            drill_costs(operations,lines,kitchen.legrabox_drilling(item),1)
         drawer_drilling=kitchen.metal_drawer_drilling(item) if measured else {}
         for index,holes in drawer_drilling.items():
             lines.breakdown.current=(owner[0],index)

@@ -29,12 +29,14 @@ def test_aks_kits_are_priced_per_article_only():
     for article in ('38402','131231'):
         spec=dict(kitchenModel='wall-dryer',kitchenDryer={'article':article},width=850,depth=317,thickness=18)
         rows=estimate(spec,['top'])['hardware']
-        row=rows[article+':set']
+        row, = [v for v in rows.values() if v['article']==article]
         assert row['qty']==1
         if article=='38402':
             assert row['rate']==Decimal('59.27')
         else:
-            assert row['rate'] is None and article in row['reason']
+            assert row['rate']==Decimal('45.61') and '122342' in row['reference']
+            assert 'АКС' in row['reference'] and row['reason'] is None
+            assert row['article']=='131231' and 'OFFER_ID=147601' in row['source']
 
 
 def test_two_lower_kits_include_guides_and_drilling_once_each():

@@ -480,6 +480,27 @@ def native_rule(item, row):
         return options[0]
     return None
 
+def legrabox_drilling(item):
+    """Board holes from the 32 signed drawer kits. One source at the drawer bottom."""
+    install = item.get('drawer_kit') or {}
+    system = install.get('system')
+    spec = (item.get('assistant_carcass') or {}).get('spec') or {}
+    if (not spec.get('kitchenModel') or item.get('bazis_file') or spec.get('sinkDrawer')
+            or not re.search(r':drawer-\d+-\d+-bottom$',item['item_id'])):
+        return []
+    # Runner, drawer bottom and back fasteners, then the external front anchors.
+    counts = {'legrabox-m':(12,4), 'legrabox-c':(16,6), 'legrabox-f':(16,10),
+              'legrabox-inner-m':(12,0), 'legrabox-inner-c':(16,0)}
+    if system not in counts:
+        return []
+    kit = metal_drawer_kit(system, install['depth'], install['height'])
+    if not kit:
+        return []
+    pilots, anchors = counts[system]
+    diameter = 3 if system=='legrabox-m' and kit['length']==300 else 2
+    return [dict(kind='blind',diameter=d,count=n) for d,n in ((diameter,pilots),(10,anchors)) if n]
+
+
 def metal_drawer_drilling(item):
     variant=drawer_variant(item)
     record=native_book().get(item.get('bazis_sha256'),{})

@@ -239,3 +239,34 @@ def test_audit_parts_skip_preview_sizes_and_match_z1_real_glass():
     row,=kitchen.audit_parts([part],top_book())
     assert row['size']==[1269.5,459.5,4] and row['edges']==[] and row['material']=='Стекло'
     assert row['id']==part['item_id']
+
+
+def test_all_32_legrabox_kits_charge_one_board_pattern_and_no_inner_face_holes():
+    cases=0
+    for system,definition in METAL_DRAWER_KITS.items():
+        if not system.startswith('legrabox-'):
+            continue
+        for size in definition['sizes']:
+            for kit in size['kits']:
+                install=dict(system=system,depth=kit['range'][0]+1,height=size['range'][0]+1)
+                item=dict(kitchen_part('drawer-0-0-bottom','base-drawer-unit'),drawer_kit=install)
+                rule=kitchen.legrabox_drilling(item)
+                expected={3 if system=='legrabox-m' and kit['length']==300 else 2:12 if system.endswith('-m') else 16}
+                if not definition.get('inside'):
+                    expected[10]={'m':4,'c':6,'f':10}[system[-1]]
+                assert {r['diameter']:r['count'] for r in rule}==expected
+                assert not kitchen.legrabox_drilling(dict(item,item_id='s:drawer-0-0-rear'))
+                assert not kitchen.legrabox_drilling(dict(item,bazis_file='source.fr3d'))
+                cases+=1
+    assert cases==32
+
+
+def test_native_three_legrabox_450_patterns_match_m3_and_price_once():
+    parts=[]
+    for i,(system,depth,height) in enumerate([('f',486,255),('c',486,190),('inner-m',483,110)]):
+        part=kitchen_part(f'drawer-0-{i}-bottom','base-drawer-unit')
+        parts.append(dict(part,drawer_kit=dict(system='legrabox-'+system,depth=depth,height=height)))
+    lines=estimate.Lines()
+    estimate.hardware_costs(dict(items=parts),*estimate.ratebook(),lines)
+    work=lines.finish(0,'2026-12-17')['groups']['work']['rows']
+    assert {r['key']:r['qty'] for r in work}=={'drill:2:blind':44,'drill:10:blind':16}
