@@ -1186,12 +1186,20 @@
             else sections.push({lo,hi,z,y,height,depth,id,stock,ids:[it.item_id]});
           }
           for(const s of sections){
-            // Stock is a physical limit, not the displayed length of the kitchen.
-            // Simple butt joints; production seam optimisation remains a later step.
-            const limit=s.stock||s.hi-s.lo;
-            for(let lo=s.lo;lo<s.hi;lo+=limit){
-              const hi=Math.min(lo+limit,s.hi),ids=run.members.filter(m=>m.hi>lo&&m.lo<hi).map(m=>m.it.item_id);
+            // The standard straight worktop needs 10 mm trimmed off each end.
+            // Split the shared production plan, so a seam never crosses a fixture.
+            const standard=role==='counter'&&s.id===DEFAULT_WORKTOP_ID&&s.stock===4100&&s.height===38&&
+              run.members.every(m=>m.assembledBase&&m.it.countertopStockLengthMm==null&&!cornerSpec(m.it));
+            const limit=standard?s.stock-20:s.stock||s.hi-s.lo;
+            for(let lo=s.lo;lo<s.hi;){
+              let hi=Math.min(lo+limit,s.hi);
+              if(standard&&hi<s.hi){
+                const ends=run.members.filter(m=>m.hi>lo&&m.hi<=hi);
+                hi=ends.at(-1)?.hi??hi;
+              }
+              const ids=run.members.filter(m=>m.hi>lo&&m.lo<hi).map(m=>m.it.item_id);
               add(role,lo,hi,s.z,s.depth,s.y,s.height,s.id,ids);
+              lo=hi;
             }
           }
         }

@@ -3,7 +3,7 @@ import {updateBlank} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {plinthFoot,plinthPanel} from './plinth-options.mjs';
 import {cabinetPlacementItems} from './cabinet-actions.mjs?v=20261211-corner-plinth';
 import {layoutJoints} from './corner-layout.mjs';
-import {cornerSpec} from './furniture-core.mjs';
+import {cornerSpec,DEFAULT_MATERIALS} from './furniture-core.mjs';
 
 const isCarcassPlinth=it=>Boolean(it.assistant_carcass&&it.item_id===it.assistant_carcass.group_id+':plinth');
 const autoPlinth=it=>isCarcassPlinth(it)&&!it.production_note&&!it.blank_machining?.length&&!it.blank_hook&&!it.blank_binding&&it.blank_edge_code==='1111';
@@ -91,7 +91,10 @@ export function joinPlinths(items){
   row.sort((a,b)=>a.start-b.start);
   let first,end,piece;
   for(const {it,start} of row){
-   if(!first||Math.abs(start-end)>.001||millimetres(start+it.width-first.start)>3000){first={it,start};piece=it;}
+   // Default kitchen plinths use BYSPAN 605 PO, 2800 mm less two 10 mm trims.
+   // Keep the joint on a cabinet boundary and leave edited boards alone.
+   const stock=it.body_variant_id===DEFAULT_MATERIALS.body_variant_id&&it.assistant_carcass.spec.kitchenModel?2780:3000;
+   if(!first||Math.abs(start-end)>.001||millimetres(start+it.width-first.start)>stock){first={it,start};piece=it;}
    else{
     const ids=piece.blank_plinth_run??[first.it.assistant_carcass.group_id];
     const startDelta=piece.blank_plinth_joint?.start_mm??0,endDelta=it.blank_plinth_joint?.end_mm??0;

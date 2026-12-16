@@ -251,7 +251,8 @@ function geometry(scene) {
   const fixtures=fixturePlans(items,room,runs);
   for(const f of fixtures){
     if(f.error)issues.push(f.error);
-    else operations.push({key:'worktop-cutout',name:'Вырез в столешнице',qty:1,unit:'шт.'});
+    else operations.push({key:f.kind+'-worktop-cutout',
+      name:'Вырез в столешнице под '+(f.kind==='sink'?'мойку':'варочную панель'),item:f.itemId,qty:1,unit:'шт.'});
   }
   for(const p of resolvedPanels(scene)){
     const err=resolvedFinishError(p,room);

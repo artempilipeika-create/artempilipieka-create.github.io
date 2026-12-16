@@ -63,6 +63,23 @@ function measuredKitchen(length,key,wall='A'){
  return a;
 }
 
+test('long ready kitchens split standard worktops and plinths at cabinet boundaries within trimmed stock',()=>{
+ for(const [length,wall] of [[3000,'A'],[4700,'B'],[4700,'C'],[4700,'D']]){
+  const a=measuredKitchen(length,'storage',wall);
+  const plinths=a.items.filter(it=>it.item_id.endsWith(':plinth'));
+  assert.ok(plinths.length>1&&plinths.every(it=>it.blank_length_mm<=2780));
+  const [run]=kitchenRuns(a.items,a.room),parts=run.parts.filter(p=>p.role==='counter');
+  assert.equal(parts.length,length===3000?1:2);
+  assert.equal(run.countertopStockLengthMm,4100);
+  assert.equal(parts.reduce((n,p)=>n+p.length,0),run.countertopActualLengthMm);
+  assert.equal(plinths.reduce((n,it)=>n+it.blank_length_mm,0),run.countertopActualLengthMm);
+  assert.ok(parts.every(p=>p.length>0&&p.length<=4080));
+  const owners=parts.flatMap(p=>p.module_ids);
+  assert.equal(new Set(owners).size,owners.length);
+  assert.deepEqual([...owners].sort(),[...run.members].sort());
+ }
+});
+
 test('re-measurement keeps group IDs, fixtures, widths, saved edits and both rows fixed to the starting corner',()=>{
  for(const [width,key,wall] of [[2799,'working-450','A'],[2849,'compact','B'],[2999,'tower-800','C'],[2999,'tower-800','D']]){
   const a=measuredKitchen(width,key,wall),room={...a.room,width:width+1,depth:width+1};

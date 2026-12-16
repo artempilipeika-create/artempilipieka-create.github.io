@@ -52,6 +52,12 @@ DRYER_D2={'bazis.1ac4fadd97b7'}
 def _row(name,qty,unit='pcs',article=''):
     return {'name':name,'qty':qty,'unit':unit,'article':article}
 
+def _sink_brackets(count):
+    # Local BAZIS card 32 has no vendor SKU. Each bracket uses two separate screws.
+    return [_row('Уголок №1 (литой)', count, 'pcs', 'MF-BAZIS-32'),
+            _row('Шуруп 3,5×16 мм, Zn · уголки', count * 2, 'pcs', '81320')]
+
+
 LOWER_COMMON=[
     _row('База для пластиковой ножки с упором под саморез',2,'pcs','05.0360'),
     _row('Ножка пластиковая без базы, высота 100 мм',2,'pcs','05.0360'),
@@ -261,8 +267,11 @@ def hardware_for(it, *, extra_plinth_foot=False):
     if spec.get('kitchenStandard') in (2,3,4,5,6):
         if key=='top' and not spec.get('hanger') and spec.get('kitchenModel','').startswith('wall-'):
             rows=[*rows,_row('Навес простой, белый',2,'pcs','13198'),_row('Шуруп 3×30 мм, Zn',4)]
-        if key=='rail-front' and (spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')):
-            rows=[*rows,_row('Уголок №1 (литой)',4),_row('Шуруп 3,5×16 мм, Zn · уголки',8)]
+        if key == 'rail-front':
+            if spec.get('kitchenModel') == 'base-sink' and not front.get('topProfile'):
+                rows = [*rows, *_sink_brackets(4)]
+            elif spec.get('kitchenModel') == 'base-corner' and (spec.get('workshop') or {}).get('sink'):
+                rows = [*rows, *_sink_brackets(6)]
     profile_carrier='dishwasher-face' if spec.get('kitchenModel')=='base-dishwasher' else 'bottom' if (spec.get('kitchenModel') or '').startswith('base-') else 'top'
     if key==profile_carrier and (it.get('blank_gola_runs') or front.get('topProfile') or (front.get('division') or {}).get('gola')):
         width=spec['width']; split=front.get('division') or {};scope=split.get('scope','all')
@@ -640,7 +649,7 @@ def _panel_hardware(it):
     if corner:
         return [_row(r['name'],r['quantity'],r['unit'],r.get('article','')) for r in corner['hardware_items']],None
     if bid in CORNER and it.get('bazis_sha256')==CORNER_SHA:
-        return [_row('Уголок №1 (литой)',6),_row('Шуруп 3.5х16 мм,Zn',12),_row('Конфермат 7х50 мм,Zn',10),
+        return [*_sink_brackets(6),_row('Конфермат 7х50 мм,Zn',10),
                 _row('Основание для кухонной опоры крепление Н5 под саморезы',3),
                 _row('Опора регулируемая Н100 мм без основания регулировка -5 +20 мм - черная',3),
                 _row('1031 Ножка пластиковая без базы, высота 100 мм',3),
@@ -655,7 +664,7 @@ def _panel_hardware(it):
               _row('Опора регулируемая Н100 мм без основания регулировка -5 +20 мм - черная',2),
               _row('Основание для кухонной опоры крепление Н5 под саморезы',2),
               _row('Петля накладная с доводчиком 48мм h2 clip-on PRIME (саморезы, заглушки) (упак.-2шт.)',2 if bid in SINK_D1 else 4),
-              _row('Площадка клипсы усиленной (06.152)',2),_row('Уголок №1 (литой)',4),_row('Шуруп 3.5х16 мм,Zn',8)]
+              _row('Площадка клипсы усиленной (06.152)',2),*_sink_brackets(4)]
         return rows,None
     if bid in OVEN:
         return [_row('Основание для кухонной опоры крепление Н5 под саморезы',4),

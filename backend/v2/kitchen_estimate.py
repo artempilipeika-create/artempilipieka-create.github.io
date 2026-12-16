@@ -8,8 +8,8 @@ from functools import lru_cache
 from pathlib import Path
 from threading import BoundedSemaphore
 
-from .assistant_model import metal_drawer_kit
-from .three_d_document import AKS_GUIDES
+from .assistant_model import KITCHEN_BASKETS, KITCHEN_PULLOUTS, TALL_CARGO_KITS, metal_drawer_kit
+from .three_d_document import AKS_GUIDES, LOFT_HARDWARE
 from .three_d_drawers import drawer_variant, drawer_configuration
 from .three_d_cargo import cargo_variant
 from .three_d_pullout_dryers import dryer_variant
@@ -271,6 +271,54 @@ def edge_options(board, thickness, board_thickness, exact):
 @lru_cache(maxsize=1)
 def native_book():
     return json.loads((ROOT/'estimate_data'/'kitchen_native.json').read_text())
+
+
+def fitting_rule(item, row, drilling):
+    """Board holes per purchased unit. A companion already covered by its kit returns []."""
+    article = row.get('article')
+    spec = (item.get('assistant_carcass') or {}).get('spec') or {}
+    model = spec.get('kitchenModel')
+    panel = item['item_id'].rpartition(':')[2]
+
+    def blind(diameter, count):
+        return dict(kind='blind', diameter=diameter, count=count)
+
+    if article == 'MF-BAZIS-32':
+        return [blind(3, 2)]
+    if article == '81320' and row['name'].endswith('· уголки'):
+        return []
+    if not model:
+        return None
+    if panel == 'bottom':
+        if (spec.get('feet') or {}).get('article') == '86502':
+            # 86502 includes four 29164 screws. Each screw has one Ø3 pilot.
+            if article == '86502':
+                return []
+            if article == '29164':
+                return [blind(3, 1)]
+        basket = spec.get('kitchenBasket') or {}
+        if article and article == basket.get('article'):
+            kit = KITCHEN_PULLOUTS.get(basket.get('variant')) or KITCHEN_BASKETS.get(article)
+            if kit and kit['article'] == article:
+                return [blind(3, len(kit['holes']))]
+    if panel == 'tall-cargo-face' and article in TALL_CARGO_KITS:
+        # Only the 16 board pilots, excluding through holes in the metal assembly.
+        return [blind(3, 16)]
+    if article == '48846' and item.get('blank_shelf') == '4/48846':
+        # The opposing Ø2 mark is coaxial with the Ø5 socket, outside the board.
+        return [blind(5, 1)]
+    if model in ('base-corner', 'wall-corner'):
+        if article == '18845':
+            return [blind(35, 1), blind(3, 4)]
+        if article == '12867' and panel == 'corner-strip-edge-body':
+            # Double blind strips use the same AKS face joint as drawer fronts.
+            return drilling.get('12867')
+    if model == 'wall-loft':
+        if article == LOFT_HARDWARE['hinge']['article']:
+            return [blind(35, 1), blind(3, 4)]
+        if article in LOFT_HARDWARE['springs']:
+            return [blind(3, 5)]
+    return None
 
 
 def native_rule(item, row):

@@ -135,6 +135,10 @@ def _catalogue_materials(conn):
     formats = book.get('sheetFormats', {})
     rows = {key: {'key':key,'name':name,'article':'','unit':'m2','units':['m2']}
             for key, name in GLASS_MATERIALS.items()}
+    for key, record in book.get('glassRates', {}).items():
+        if key in rows:
+            rows[key].update(catalogue_price=record.get('price'), checked=record.get('date'),
+                             supplier=record.get('source'))
     for board in book['sheets']:
         thickness = _dimension(board['thickness'])
         article = str(board.get('bazis', {}).get('article') or board.get('code') or '')

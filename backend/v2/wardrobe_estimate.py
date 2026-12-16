@@ -57,8 +57,31 @@ def ratebook():
     book['operations'].setdefault('sink-u-cut', dict(
         name='П-образный вырез под сифон · фрезеровка ЛДСП 16 мм', unit='м', price=11.60,
         date='2026-12-16', source='https://timbel.info/wp-content/uploads/2026/11/prajs-uslugi-14.09.26-gomelminsk-na-sajt.pdf#page=1'))
+    for key in ('glass:z1:4', 'glass:shelf:4'):
+        book.setdefault('glassRates', {}).setdefault(key, dict(
+            price=39, date='2026-11-03', source='https://timbel.info/wp-content/uploads/2026/11/prajs-timberland-.xlsx'))
+    operations = book['operations']
+    operations.setdefault('glass-cut-4', dict(
+        name='Распил стекла 4 мм по периметру', unit='м', price=0.64, date='2026-12-16',
+        source='https://timbel.info/wp-content/uploads/2026/11/prajs-uslugi-14.09.26-gomelminsk-na-sajt.pdf#page=2'))
+    operations.setdefault('drill:z1:6:blind', dict(
+        name='Присадка Ø6 · алюминиевая рамка Z-1', unit='шт.', price=0.44,
+        date='2026-12-16', source='Мартин Форест · присадка рамки Z-1'))
+    operations.setdefault('cutPostforming38', dict(
+        name='Раскрой постформинга 38 мм', unit='м', price=1.70,
+        date='2026-12-16', source='Мартин Форест · раскрой постформинга'))
+    for kind, title in [('sink', 'мойку'), ('hob', 'варочную панель')]:
+        operations[f'{kind}-worktop-cutout'] = dict(
+            name=f'Вырез в столешнице под {title} · входит в монтаж', unit='шт.', price=0,
+            date='2026-12-16', source='Мартин Форест · монтаж кухни')
+    # Timberland item 10, per board operation including VAT. Keep shop-specific tariffs.
+    for diameter in (2, 6, 10):
+        operations.setdefault(f'drill:{diameter}:blind', dict(
+            name=f'Присадка Ø{diameter}, глухое', unit='шт.', price=0.44, date='2026-12-16',
+            source='https://timbel.info/wp-content/uploads/2026/11/prajs-uslugi-14.09.26-gomelminsk-na-sajt.pdf#page=2'))
     book = edging.with_rates(book, edging.DEFAULT_RATES, edging.SOURCE)
     prices = data_file('hardware')
+    book.setdefault('frameZ1', prices['Z1'])
     for sku, product in list(prices.items()):
         if vendor_article := product.get('vendorArticle'):
             prices.setdefault(vendor_article, product)
@@ -92,7 +115,10 @@ def rates_for_catalogue(conn, release=None):
     previous = [{**board, 'variantIds': [i for i in board.get('variantIds', ()) if i not in updated]}
                 for board in base['sheets']]
     book = {**base, 'sheets': sheets+previous, 'sheetFormats': {**base.get('sheetFormats',{}), **widths},
-            'bazisEdges': bazis_rates.edge_index(edges)}
+            'bazisEdges': bazis_rates.edge_index(edges),
+            'worktopEdge': next((e for e in edges if e.get('bazis_id') == 46426
+                                 and e.get('article') == 'В цвет столешницы'
+                                 and decimal(e['width']) == 42 and decimal(e['thickness']) == 1), None)}
     return bazis_rates.with_glued_edges(book,conn,release), prices, drilling
 
 
@@ -252,16 +278,23 @@ def panel_costs(scene, book, lines):
         shelf = item.get('blank_shelf') or ''
         if item.get('estimate_glass') or item.get('blank_front_frame') == 'Z1' or (shelf and not shelf.startswith('board/')):
             frame = item.get('blank_front_frame') == 'Z1'
-            area = (length-decimal(27.5))*(width-decimal(27.5)) if frame else length*width
+            inset = decimal(27.5) if frame else Decimal(0)
+            glass_length, glass_width = length - inset, width - inset
+            area = glass_length * glass_width
             glass = 'Стекло для фасада Z1' if frame else 'Стекло '+str(thickness)+' мм'
-            price_key = None
-            if lines.market:
-                facade = frame or item.get('estimate_role') == 'front'
-                price_key = glass_price_key(4 if frame else thickness, facade)
+            facade = frame or item.get('estimate_role') == 'front'
+            glass_key = glass_price_key(4 if frame else thickness, facade)
+            price_key = glass_key if lines.market else None
+            # Ordinary 4 mm glass by net area. Do not apply a complete facade price to a frame.
+            record = book.get('glassRates', {}).get(glass_key, {})
             lines.add('materials', price_key or glass, GLASS_MATERIALS.get(price_key, glass),
-                      area/1000000, 'м²', price_key=price_key)
+                      area/1000000, 'м²', record.get('price'), record=record, price_key=price_key)
+            if glass_key in ('glass:z1:4', 'glass:shelf:4'):
+                lines.work(operations, 'glass-cut-4', (glass_length + glass_width) * 2 / 1000)
             if frame:
-                lines.add('hardware','frame-z1','Алюминиевый профиль Z1',(length+width)*2/1000,'м')
+                profile = book.get('frameZ1', {})
+                lines.add('hardware', 'frame-z1', profile.get('name', 'Алюминиевый профиль Z1'),
+                          (length+width)*2/1000, 'м', profile.get('price'), record=profile)
             continue
         variant = str(item.get('body_variant_id') or item.get('front_variant_id') or '')
         laminated = item.get('blank_lamination') == 'glued_18_18'
@@ -292,8 +325,10 @@ def panel_costs(scene, book, lines):
                 raw_w-=et
             if edge.get('clip') and edge.get('span')=='width':
                 raw_l-=et
+        worktop38 = (thickness == 38 and item.get('estimate_role') == 'counter'
+                     and (variant == str(WORKTOP_ID) or board.get('family') == 'countertop'))
         for (edge_t,article),edge_m in totals.items():
-            widths=(22,23) if thickness<=18 else (42,43) if thickness<=36 else ()
+            widths=(22,23) if thickness<=18 else (42,43) if thickness<=36 or worktop38 else ()
             if laminated:
                 selected = bazis_rates.glued_edge(book, variant, edge_t,article)
                 match = {**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
@@ -302,6 +337,8 @@ def panel_costs(scene, book, lines):
             elif 'bazis' in board:
                 selected = bazis_rates.matching_edge(board['bazis'], book['bazisEdges'], thickness=edge_t,
                             min_width=next(iter(widths),thickness))
+                if not selected and worktop38 and edge_t == 1:
+                    selected = book.get('worktopEdge')
                 match={**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
                 if 'amount' in match:
                     match['price']=match['amount']
@@ -311,11 +348,22 @@ def panel_costs(scene, book, lines):
                     candidates=kitchen.edge_options(board,edge_t,thickness,candidates)
                 match=max(candidates,key=lambda r:r['price'],default={})
             tape=match.get('name') if 'bazis' in board or laminated else None
-            if tape and laminated:
+            if tape and (laminated or worktop38):
                 tape += ' · '+str(match['width'])+' × '+str(match['thickness'])+' мм'
             if not tape:
                 tape='Кромка ПВХ '+str(match.get('width') or next(iter(widths),'—'))+' × '+str(match.get('thickness',edge_t))+' мм · '+label
             edge_id='edge:'+material_key+':'+str(thickness)+':'+str(decimal(match.get('thickness',edge_t)).normalize())
+            # Price reference only. Keep the 22×2 tape, stock deduction and work tariff as drawn.
+            model = ((item.get('assistant_carcass') or {}).get('spec') or {}).get('kitchenModel')
+            if (match.get('price') is None and thickness == 18 and edge_t == 2
+                    and model in ('wall-corner', 'base-corner')
+                    and item['item_id'].rpartition(':')[2] in ('corner-filler', 'corner-blind')
+                    and board.get('brand') == 'BYSPAN' and board.get('code') in ('605 PO', '605')
+                    and board.get('texture') == 'PO'):
+                match = dict(price='3.17213', width=22, thickness=2, date='2026-12-16',
+                             source='https://aks.by/130598-149801-p?OFFER_ID=149855')
+                tape = 'Кромка ПВХ 22 × 2 мм · BYSPAN 605 PO · ориентир по цене AKS 129253'
+                edge_id += ':corner-reference'
             edit_key = stock_price_key('edge', variant, thickness, match.get('thickness', edge_t)) if lines.market else None
             if laminated:
                 tape_width = str(match.get('width') or DEFAULT_GLUE_EDGE_WIDTH_MM)
@@ -350,7 +398,7 @@ def panel_costs(scene, book, lines):
                   'м' if linear else 'м²',board.get('price'),record=board,article=board.get('bazis',{}).get('article'),
                   price_key=price_key, sheet_area=sheet_area if sheet_area else None)
         owners[item['item_id']]=item
-        batches[(material_key,stock)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
+        batches[(material_key,stock,worktop38)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
                                                  qty=layers,grain='length',rotation=False))
         lines.work(operations,'pack',length*width/1000000,unit='м²')
         for cut in item.get('estimate_cuts',()):
@@ -366,13 +414,19 @@ def panel_costs(scene, book, lines):
         if grip:
             span = decimal(item['height'] if grip['edge'] in ('left','right') else item['width'])
             lines.work(operations,'mill16to18' if 16<=thickness<=18 else 'gripGroove',span/1000,'Фрезеровка под врезную ручку')
-    for (variant,thickness), parts in batches.items():
+    for (variant,thickness,worktop38), parts in batches.items():
         sizes = book.get('sheetFormats',{}).get(variant)
         rate_key = 'cutHdf' if thickness in (3,4) else 'cut18' if 10<=thickness<=18 else 'cut36' if thickness==36 else 'cut:'+str(thickness)
+        # A postformed strip has finished longitudinal edges. Trim its two ends only.
+        settings = CUT
+        if worktop38:
+            settings = {**CUT, 'trim_top_mm': 0, 'trim_bottom_mm': 0}
+            if rate_key not in operations:
+                rate_key = 'cutPostforming38'
         if sizes:
             try:
                 cuts={}
-                sheet_estimator.estimate(dict(length=str(sizes[0]),width=str(sizes[1])),parts,CUT,cut_by_detail=cuts)
+                sheet_estimator.estimate(dict(length=str(sizes[0]),width=str(sizes[1])),parts,settings,cut_by_detail=cuts)
                 for ident,metres in cuts.items():
                     lines.owner(owners[ident])
                     lines.work(operations,rate_key,metres,'Раскрой плиты '+str(thickness)+' мм')
@@ -384,8 +438,8 @@ def panel_costs(scene, book, lines):
             lines.owner(item)
             key = 'cut-missing:'+variant+':'+str(thickness)
             if sizes:
-                usable_l = decimal(sizes[0]) - CUT['trim_left_mm'] - CUT['trim_right_mm']
-                usable_w = decimal(sizes[1]) - CUT['trim_top_mm'] - CUT['trim_bottom_mm']
+                usable_l = decimal(sizes[0]) - settings['trim_left_mm'] - settings['trim_right_mm']
+                usable_w = decimal(sizes[1]) - settings['trim_top_mm'] - settings['trim_bottom_mm']
                 length, width = decimal(part['length']), decimal(part['width'])
                 if length > usable_l or width > usable_w:
                     lines.stock_conflicts.append(dict(key=key, itemId=lines.source[0], name=item['name'],
@@ -413,9 +467,11 @@ def rod_lengths(spec):
         yield rod['article'], width-product['cutAllowance'], product['holderArticle']
 
 
-def drill_costs(operations, lines, rule, qty):
+def drill_costs(operations, lines, rule, qty, *, frame=False):
     for hole in rule:
         key = 'drill:'+str(hole['diameter'])+':'+hole['kind']
+        if frame and key == 'drill:6:blind':
+            key = 'drill:z1:6:blind'
         kind = {'end':'торцевое','blind':'глухое','through':'сквозное'}[hole['kind']]
         lines.work(operations,key,decimal(qty)*hole['count'],'Присадка Ø'+str(hole['diameter'])+', '+kind,'шт.')
 
@@ -511,6 +567,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             product = prices.get(article,{})
             profile = drill_key(item,row,drilling)
             rule = [] if drawer in drawer_drilling else drilling.get(profile)
+            if rule is None and kitchen.is_kitchen(item):
+                rule = kitchen.fitting_rule(item, row, drilling)
             if row.get('hinge_fasteners'):
                 # Pilot holes are charged with the cup and mounting plate.
                 rule=[]
@@ -557,7 +615,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.add('work','drilling-unverified:'+(article or name),'Присадка · '+name,None,'шт.',
                           reason='Уточнить схему присадки')
             if rule is not None and qty is not None:
-                drill_costs(operations,lines,rule,qty)
+                drill_costs(operations, lines, rule, qty, frame=(profile or '').startswith('z1:'))
             if (profile or '').endswith('joint:cam') and not article:
                 continue
             if unit=='m' and product.get('stockMm') and qty is not None:
