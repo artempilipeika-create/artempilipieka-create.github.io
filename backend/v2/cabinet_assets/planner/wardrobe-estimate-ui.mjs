@@ -174,12 +174,12 @@ export class WardrobeEstimateUI{
         if(id!==this.revision)return;
         if(client){
           this.clientPrice.textContent=quote.total==null?'Стоимость проекта уточняется':
-            (quote.complete?'Стоимость проекта — ':'Предварительная стоимость — ')+estimateMoney(quote.total,quote.currency);
+            (quote.complete&&!quote.referenceCount?'Стоимость проекта — ':'Предварительная стоимость — ')+estimateMoney(quote.total,quote.currency);
           return;
         }
         this.accountCurrency=quote.account_currency??this.accountCurrency;
         this.currency.options[0].textContent='По профилю · '+(this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN');
-        this.quote=quote;this.button.textContent=(quote.complete?'Смета · ':'Предварительно · ')+estimateMoney(quote.total,quote.currency)+(quote.missing?' · уточнить '+quote.missing:'');
+        this.quote=quote;this.button.textContent=(quote.complete&&!quote.referenceCount?'Смета · ':'Предварительно · ')+estimateMoney(quote.total,quote.currency)+(quote.missing?' · уточнить '+quote.missing:'');
         this.render();
       }catch(e){
         if(id!==this.revision)return;
@@ -244,6 +244,8 @@ export class WardrobeEstimateUI{
     }
     if(quote.project_prices)box.append(element('p','С фурнитурой — '+priceText(quote.project_prices.with_hardware)+
       ' · Без фурнитуры — '+priceText(quote.project_prices.without_hardware),'muted'));
+    if(quote.referenceCount)box.append(element('p','Ориентировочные цены · '+quote.referenceCount+
+      ' поз. В строках указаны аналоги для расчёта. Выбранные изделия сохранены.','estimate-warning'));
     if(quote.modules?.length){
       const section=element('details',undefined,'estimate-section estimate-modules');
       section.open=true;section.append(element('summary','Стоимость по модулям'));

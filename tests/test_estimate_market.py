@@ -93,7 +93,7 @@ def test_foreign_pricing_persists_with_own_prices_and_frozen_documents(api, sett
     assert priced.status_code == 200, priced.text
     own_price_list = api.get(PRICE_API,params={'q':'Стекло'}).json()['items']
     glass = {row['key']: row for row in own_price_list if row['key'].startswith('glass:')}
-    assert set(glass) == {'glass:z1:4','glass:shelf:4','glass:shelf:6','glass:shelf:8'}
+    assert set(glass) == {'glass:cristallo:6','glass:z1:4','glass:shelf:4','glass:shelf:6','glass:shelf:8'}
     assert all(row['amount'] is None and row['units'] == ['m2'] for row in glass.values())
     assert api.put(PRICE_API,json={**private,'key':'glass:shelf:6','unit':'sheet'}).status_code == 422
     glass_price = api.put(PRICE_API,json={**private,'key':'glass:shelf:6','amount':'50'})

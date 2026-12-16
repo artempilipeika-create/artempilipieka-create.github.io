@@ -55,6 +55,7 @@ class EstimateMarket:
                         row['reason'] = None
                         row['source'] = 'Мой прайс' if source == 'account' else 'Цена для этой сметы'
                         row['checked'] = None
+                        row.pop('reference', None)
                     row['price_edit'] = {
                         'key': edit['key'], 'allowed_units': allowed,
                         'unit': override['unit'] if override else allowed[0],

@@ -8,7 +8,7 @@ import {magicCorners,magicSide,magicLayout,magicOpening} from './kitchen-magic-c
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {footPlan} from './wardrobe-feet.mjs';
-import {KITCHEN_FOOT_SIDE_MM,KITCHEN_PARAMETERS,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
+import {KITCHEN_FOOT_SIDE_MM,KITCHEN_PARAMETERS,DEFAULT_WORKTOP_ID,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
@@ -67,7 +67,8 @@ function rackPhoto(box,kit){
   pic.append(img,el('small',(kit.article===example.article?'Арт. ':'Фото серии · ')+example.article));box.append(pic);
  }
  if(!src?.photo){
-  const warning=el('strong','Арт. '+kit.article+' · цену AKS нужно уточнить. Сумма сметы неполная.');
+  const hint=/^131(?:229|23[0-4]|33[34678])$/.test(kit.article)?'При отсутствии своей цены смета покажет ориентир по другой отделке.':'Уточните цену AKS.';
+  const warning=el('strong','Арт. '+kit.article+' · '+hint);
   warning.className='dryer-error';box.append(warning);
  }
 }
@@ -240,6 +241,7 @@ export class AIKitchenUI{
   this.app.workspace?.panel('right',false);
   this.tallPicks={};
   this.measured=null;
+  this.worktopChoice=null;this.stockBox=null;
   this.previousShelves=null;this.current=current;this.replaceSource=replaceSource;const id=current?.metadata.spec.kitchenModel??newId;
   const carrier=current?.items.find(it=>it.countertopDepthMm!=null);
   this.fields=current?kitchenFields(id,current.metadata.spec,this.app.adapter.state.kitchenShelfFixing,carrier?.countertopDepthMm):standardFields(this.app.adapter,id);
@@ -432,6 +434,8 @@ export class AIKitchenUI{
    depth.readOnly=Boolean(f.tallAlignment?.front||f.workshop?.wallReference);
    if(base){
     number('worktopDepth',f.id==='base-corner'?'Глубина столешницы основного ряда, мм':'Глубина столешницы, мм',f.worktopDepth,200,1200,v=>{f.worktopDepth=v;});
+    this.stockBox=el('fieldset');this.stockBox.className='ai-picker ai-span';
+    this.stockBox.dataset.worktopStock='';grid.append(this.stockBox);
     if(f.offsets)number('plinthSetback','От закрытого фасада до цоколя, мм',f.offsets.plinth,0,300,v=>{f.offsets={...f.offsets,plinth:v};f.autoPlinth=false;},.5);
     number('worktopRear','От стены до заднего торца боковины, мм',kitchenBodyRearGap(f),0,300,v=>f.rearGap=v,.5);
     const h=kitchenFootHeight(f);
@@ -1206,6 +1210,72 @@ export class AIKitchenUI{
   }
   group.append(list);grid.append(group);
  }
+ stockPreview(){
+  const {bridge,adapter}=this.app,box=this.stockBox,f=this.fields;
+  const carrier=this.current?.items.find(i=>i.countertopDepthMm!=null)??this.replaceSource;
+  const choice=this.worktopChoice,id=choice?.variant_id??carrier?.countertopMaterialId??DEFAULT_WORKTOP_ID;
+  const material=choice??adapter.material(id);
+  const width=Number(material?.width)||(id===DEFAULT_WORKTOP_ID?600:0);
+  const length=Number(material?.length??carrier?.countertopStockLengthMm??4100);
+  const request={variant:id,width:f.worktopDepth,length:f.width,thickness:carrier?.countertopThicknessMm??38};
+  const key=JSON.stringify([request,width,length,carrier?.countertopEnabled]);
+  if(box.dataset.key===key)return;
+  box.dataset.key=key;
+  const shortage=f.worktopDepth-width,extra=f.width-length+20;
+  box.hidden=carrier?.countertopEnabled===false||!Number.isInteger(f.worktopDepth)||f.worktopDepth<200||
+    !Number.isInteger(f.width)||(!choice&&width>0&&shortage<=0&&extra<=0);
+  box.replaceChildren();if(box.hidden)return;
+  const title=material?.name??(id===DEFAULT_WORKTOP_ID?'EGGER F243 ST76':'Столешница проекта');
+  const message=el('strong',[title,width?length+' × '+width+' мм':'формат не загружен'].join(' · '));
+  const note=el('p');note.setAttribute('role','status');
+  box.append(el('legend','Формат столешницы'),message,note);
+  const texture=material?.visual?.preview_url??material?.visual?.texture_url;
+  if(texture?.startsWith('/')&&!texture.startsWith('//')){
+   const sample=el('img');sample.alt='Образец · '+title;sample.src=texture;
+   sample.width=56;sample.height=32;sample.loading='lazy';sample.style.objectFit='cover';
+   message.prepend(sample);
+  }
+  if(choice)box.append(button('Вернуть исходный материал',()=>{this.worktopChoice=null;this.stockPreview();}));
+  if(width&&shortage<=0&&extra<=0){
+   note.textContent='Подходит для этого шкафа. Изменение применится при сохранении. Длину общего ряда проверит смета.';return;
+  }
+  note.textContent=[width&&shortage>0?'По глубине не хватает '+shortage+' мм.':'',
+   extra>0?'После торцовки не хватает '+extra+' мм длины.':'',
+   'Можно выбрать заготовку или оставить декор для согласования спецзаказа в смете.'].filter(Boolean).join(' ');
+  if(!bridge.estimateAccess?.()||this.app.workspace?.isClient())return;
+  const status=el('small'),list=el('div');list.className='ai-material-results';
+  const live=()=>box.isConnected&&box.dataset.key===key&&this.fields===f;
+  const load=button('Подобрать формат',async()=>{
+   load.disabled=true;list.replaceChildren();status.textContent='Проверяем каталог…';
+   try{
+    const {estimateCurrency,materialPriceOverrides}=bridge.state();
+    const result=await bridge.request('/3d-estimates/worktop-options','POST',{...request,estimateCurrency,materialPriceOverrides});
+    if(!live())return;
+    status.textContent=result.choices.length?'Цена материала до наценки. Выбор изменит только этот шкаф.':'Подходящего формата нет. Согласуйте спецзаказ или измените размеры.';
+    for(const entry of result.choices){
+     const label=[entry.title,[entry.length,entry.width,entry.thickness].join(' × ')+' мм',
+      entry.sameDecor?'тот же декор':'смена декора',
+      entry.price==null?'цена по запросу':entry.price.toLocaleString('ru-BY')+' '+result.currency+'/'+entry.unit].join(' · ');
+     const pick=button(label,async()=>{
+      if(!live()||list.dataset.busy)return;
+      list.dataset.busy='1';status.textContent='Проверяем формат…';
+      try{
+       const item=await bridge.request('/catalogue/materials/'+encodeURIComponent(entry.id));
+       if(!live())return;
+       if(item.variant_id!==entry.id||['width','length','thickness'].some(k=>Number(item[k])!==entry[k]))
+        throw Error('Размеры в каталоге изменились. Повторите подбор.');
+       bridge.cacheMaterial(item);this.worktopChoice=item;this.stockPreview();
+      }catch(e){if(live())status.textContent=e.message||'Не удалось проверить материал.';}
+      finally{delete list.dataset.busy;}
+     });
+     list.append(pick);
+    }
+    load.hidden=!!result.choices.length;
+   }catch{if(live())status.textContent='Нет доступа к подбору. Материал сохранён без изменений.';}
+   finally{load.disabled=false;}
+  });
+  box.append(load,status,list);
+ }
  picker(grid,title,id,thickness,assign,refresh=()=>this.render(),fallbackLabel='Материал проекта'){
   const card=el('fieldset');card.className='ai-picker ai-span';card.append(el('legend',title));
   const material=this.app.adapter.material(id),defaultIds=globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
@@ -1534,6 +1604,7 @@ export class AIKitchenUI{
  }
  draw(){
   const f=this.fields,base=isBase(f.id);
+  if(base&&this.stockBox?.isConnected)this.stockPreview();
   this.fitted.replaceChildren();const seen=new Set();
   const selectedShelves=f.shelfChoices.slice(0,f.shelves);
   if(f.id==='wall-dryer'&&dryerFor(f.dryerArticle)?.width<f.width)
@@ -1725,7 +1796,7 @@ export class AIKitchenUI{
    const a=this.app.adapter,id=this.current?.metadata.group_id,targets=this.heightScope==='row'?kitchenRow(lowerMembers(a.items),id).map(x=>x.id):this.heightScope==='selected'?[...this.chosenIds]:[];
    const fields=this.fields;
    if(this.inherited&&this.manual)fields.kitchenOverrides=kitchenManualOverrides(this.originalFields,fields);
-   const gid=this.change('Параметры кухонных шкафов',()=>saveKitchen(a,{fields,current:this.current,replaceSource:this.replaceSource,heightIds:targets,materialRoles:[...this.changedRoles],
+   const gid=this.change('Параметры кухонных шкафов',()=>saveKitchen(a,{fields,worktopChoice:this.worktopChoice,current:this.current,replaceSource:this.replaceSource,heightIds:targets,materialRoles:[...this.changedRoles],
     wholeKitchen:this.wholeKitchen,projectFixing:this.projectFixing,fixture:this.fixture,stamp:this.stamp,returnFields:this.returnDirty?this.returnArm.fields:null}));
    if(gid){this.dialog.close();this.app.scene.cabinetSelection=gid;this.app.sync();if(!id)this.app.scene.fit('selected');a.status(id||this.replaceSource?'Изменения применены.':fields.id==='wall-loft'?'Антресоль добавлена.':fields.id.startsWith('wall-')?'Верхний шкаф добавлен.':isBase(fields.id)?'Нижний шкаф добавлен.':'Пенал добавлен.');}
   }catch(error){this.status.textContent=error.message;}

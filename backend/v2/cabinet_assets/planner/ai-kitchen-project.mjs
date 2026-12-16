@@ -637,7 +637,17 @@ function nextKitchenName(items,modelId){
  while(used.has(stem+' '+index))index++;
  return stem+' '+index;
 }
-function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightIds=[],materialRoles=[],wholeKitchen=false,projectFixing=null,fixture,stamp,rowPosition}){
+export function assignWorktop(items,id,fields,material){
+ const part=fields.id==='base-dishwasher'?'dishwasher-face':'bottom';
+ const it=items.find(v=>v.item_id===id+':'+part&&v.assistant_carcass?.spec.kitchenModel===fields.id);
+ if(!it||!isBase(fields.id)||it.countertopEnabled===false||!material.variant_id||
+    !(Number(material.thickness)===(it.countertopThicknessMm??38)&&Number(material.width)>=fields.worktopDepth&&
+      Number(material.length)-20>=fields.width))
+  throw Error('Размеры столешницы изменились. Подберите формат заново.');
+ it.countertopMaterialId=material.variant_id;
+ it.countertopStockLengthMm=Number(material.length);
+}
+function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightIds=[],materialRoles=[],wholeKitchen=false,projectFixing=null,fixture,stamp,rowPosition,worktopChoice}){
  if(stamp!==undefined&&stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте карточку шкафа заново.');
  const original=adapter.selected?.item_id,state={...adapter.state,items:structuredClone(adapter.items)};
  if(replaceSource){
@@ -722,6 +732,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  const activeSpec=kitchenSpec(activeFields);
  if(activeFields.id==='wall-loft'&&!owned)rowPosition=kitchenLoftPosition(draft,activeFields.loftHost,activeSpec);
  const active=apply(activeSpec,owned,current?.metadata.name,fixture,owned&&replaceSource?undefined:rowPosition),activeItem=selected;
+ if(worktopChoice)assignWorktop(draft.items,active,fields,worktopChoice);
  const datum=isBase(fields.id)?fields.height+kitchenFootHeight(fields):null;
  const targets=new Set(heightIds.filter(id=>id!==active));
  const kitchenGroups=new Map(draft.items.filter(p=>p.assistant_carcass?.spec.kitchenModel).map(p=>[p.assistant_carcass.group_id,p.assistant_carcass]));
@@ -1121,6 +1132,7 @@ function saveCornerPair(adapter,options,corner,cornerFields,mate,mateFields){
  if(!sceneCapacity(result))throw Error('В проекте поддерживается до 100 деталей и модулей.');
  for(const p of result){const error=adapter.validate(p,result);if(error)throw Error(p.name+' · '+error);}
  const issue=fixturePlans(result,adapter.room).find(f=>f.error);if(issue)throw Error(issue.error);
+ if(options.worktopChoice)assignWorktop(result,selected,selected===corner?cornerFields:mateFields,options.worktopChoice);
  const draft=detachedAdapter(adapter,result,result.find(p=>p.assistant_carcass?.group_id===selected).item_id);
  if(options.heightIds?.length||options.wholeKitchen||options.projectFixing)
   saveOneKitchen(draft,{...options,current:selectedCarcass(draft),stamp:undefined,fields:selected===corner?cornerFields:mateFields});

@@ -29,6 +29,8 @@ def hardware_price_key(article, unit):
 PriceAmount = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=6, allow_inf_nan=False)]
 _DIMENSION = re.compile(r'(?:0|[1-9][0-9]{0,3})(?:\.[0-9]{0,5}[1-9])?\Z')
 GLASS_MATERIALS = {
+    'glass:cristallo:6': 'Стекло CRISTALLO · 6 мм',
+    'glass:mirror:6': 'Зеркало CRISTALLO · 6 мм',
     'glass:z1:4': 'Стекло для фасада Z1 · 4 мм',
     **{f'glass:shelf:{thickness}':f'Стекло для полки · {thickness} мм' for thickness in (4,6,8)},
 }

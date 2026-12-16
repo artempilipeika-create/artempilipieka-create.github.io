@@ -9,6 +9,7 @@ from backend.v2.estimate_market import EstimateMarket
 from backend.v2.hardware_purchasing import hardware_catalogue
 from backend.v2.sales_hardware import purchasing_rows
 from backend.v2.three_d_document import hardware_for
+from tests.stage03.test_api import admin_user, api, settings
 from tests.test_kitchen_full_estimate import kitchen_part, panels, top_book, worktop
 
 
@@ -84,7 +85,8 @@ def test_missing_skus_accept_exact_prices_without_assuming_a_price_for_another_f
     estimate.hardware_costs(dict(items=[item]),*estimate.ratebook(),lines)
     result=lines.finish(0,'2026-12-17',overrides={'hardware:pcs:85881':dict(amount='12.34',unit='pcs',currency='BYN')})
     row=next(r for r in result['groups']['hardware']['rows'] if r['article']=='85881')
-    assert row['amount']==49.36 and row['reason'] is None
+    assert row['amount']==49.36 and row['reason'] is None and 'reference' not in row
+    assert 'ориентировочн' not in row['name']
 
 
 def test_inset_and_blind_patterns_and_joint_charges():
@@ -120,7 +122,7 @@ def test_wide_worktop_offers_only_cuttable_formats_and_keeps_source_choice():
 
 
 @pytest.mark.parametrize('kind,sku,thickness,holes', [
-    ('glass','71B4500C',6,{}), ('mirror','71B4500C',6,{}),
+    ('glass','71B4500C',8,{}), ('mirror','71B4500C',8,{}),
     ('thin','71B453T',12,{10:2}), ('fold','79T8500',18,{2:2,35:1}),
 ])
 def test_special_door_replaces_preview_panel_and_requires_an_approval(kind,sku,thickness,holes):
@@ -139,3 +141,101 @@ def test_special_door_replaces_preview_panel_and_requires_an_approval(kind,sku,t
     changed=panels(top_book(),item)
     new,=changed.groups['materials'].values()
     assert changed.review('materials',new,'BYN',approved)['reason']
+
+
+def test_all_reference_rates_keep_original_article_and_personal_price_priority():
+    refs=kitchen.reference_prices()
+    assert len(refs)==19 and kitchen.AKS_PRICE_REQUESTS<=refs.keys()
+    assert not kitchen.HETTICH_PRICE_REQUESTS & refs.keys()
+    assert not refs.keys() & estimate.ratebook()[1].keys()
+    for sku,ref in refs.items():
+        assert sku!=ref['article'] and ref['source'].startswith('https://aks.by/')
+        assert kitchen.reference_price(sku,'m')=={}
+        record=kitchen.reference_price(sku,ref['unit'])
+        assert record['price']>0 and ref['article'] in record['reference']
+    item=kitchen_part('bottom','base-swing',feet=dict(article='85881',layout='width'))
+    for mode in ('reference','account','catalogue'):
+        own={'hardware:pcs:85881':dict(amount='12.66',currency='BYN',unit='pcs')} if mode=='account' else {}
+        lines=estimate.Lines(market=EstimateMarket('BYN','BYN',own,None))
+        book,prices,drills=estimate.ratebook()
+        if mode=='catalogue':
+            prices={**prices,'85881':dict(price=13,pack=1)}
+        estimate.hardware_costs(dict(items=[item]),book,prices,drills,lines)
+        result=lines.finish(0,'2026-12-17')
+        row=next(r for r in result['groups']['hardware']['rows'] if r['article']=='85881')
+        assert row['amount']=={'reference':49.44,'account':50.64,'catalogue':52}[mode]
+        assert row['price_edit']['key']=='hardware:pcs:85881'
+        assert (mode=='reference')==('ориентировочная' in row['name'])==('114003' in row['name'])
+        assert result.get('referenceCount',0)==int(mode=='reference')
+
+
+@pytest.mark.parametrize('kind,price',[('glass',44),('mirror',60)])
+def test_cristallo_area_perimeter_and_no_cup(kind,price):
+    special=dict(kind=kind,material=kind,thickness=6)
+    item=kitchen_part('door-left','base-swing',front={'hinges':{'door-left':dict(special=special)}})
+    item.update(blank_width_mm=597, blank_length_mm=719)
+    lines=panels(top_book(),item)
+    q=lines.finish(0,'2026-12-17')
+    glass,=q['groups']['materials']['rows']
+    assert glass['qty']==.429243 and glass['baseUnit']==price and glass['reference']
+    assert q['referenceCount']==3
+    assert {r['key']:(r['qty'],r['amount']) for r in q['groups']['work']['rows']}=={
+        'cristallo-cut':(2.632,1.68),'cristallo-polish':(2.632,34.22)}
+    assert kitchen.fitting_rule(item,dict(article='71B4500C'),{})==[]
+
+
+def test_expando_only_raw_mdf_with_finishing_requested_and_no_default_edges():
+    book=top_book()
+    book['sheets'].append(dict(variantIds=['raw'],family='facade',name='МДФ',code='МДФ 12ММ',thickness=12,price=24))
+    book['sheetFormats']['raw']=[2800,2070]
+    special=dict(kind='thin',material='mdf',thickness=12)
+    item=kitchen_part('door-left','base-swing',front={'hinges':{'door-left':dict(special=special)}})
+    lines=panels(book,item)
+    material,=lines.groups['materials'].values()
+    assert material['rate']==24 and material['key']=='sheet:raw:12'
+    assert lines.groups['work']['cut18']['qty']>0
+    quote=lines.finish(0,'2026-12-17')
+    assert quote['missing']==1
+    finish,=[row for row in quote['groups']['work']['rows'] if row.get('review')]
+    assert finish['key'].startswith('thin-finish:') and finish['review']['editable']
+
+
+def test_worktop_prioritises_same_brand_decor_texture_and_prices_from_project():
+    from uuid import uuid4
+    book=top_book()
+    same,other=str(uuid4()),str(uuid4())
+    for sku,code,width in [(other,'F243 ST10',800),(same,'F243 ST76',900)]:
+        book['sheets'].append(dict(book['sheets'][0],variantIds=[sku],code=code))
+        book['sheetFormats'][sku]=[3050,width]
+    query=dict(variant=estimate.WORKTOP_ID,width=800,length=3030,thickness=38,
+               materialPriceOverrides={'sheet:'+same+':38':dict(amount='42.52',currency='BYN',unit='m')})
+    market=EstimateMarket('BYN','BYN',{},None)
+    a,b=estimate.design_worktops(book,query,market)['choices']
+    assert a['sameDecor'] and a['price']==42.52 and a['id']==same
+    assert not b['sameDecor'] and b['price']==100
+    assert estimate.design_worktops(book,dict(query,length=3031),market)['choices']==[]
+
+
+def test_worktop_query_resolves_actual_price_without_exposing_other_items(api,admin_user,monkeypatch):
+    from backend.v2 import wardrobe_estimate_api
+    from uuid import uuid4
+    book=top_book()
+    sku=str(uuid4())
+    book['sheets'].append(dict(book['sheets'][0],variantIds=[sku]))
+    book['sheetFormats'][sku]=[4100,800]
+    monkeypatch.setattr(wardrobe_estimate_api,'rates_for_catalogue',lambda conn:(book,{},{}))
+    url='/api/v2/3d-estimates/worktop-options'
+    query=dict(variant=estimate.WORKTOP_ID,width=800,length=600,thickness=38,estimateCurrency='BYN')
+    response=api.post(url,json=query)
+    assert response.status_code==200, response.text
+    choice,=response.json()['choices']
+    assert choice['price']==100 and choice['sameDecor'] and choice['id']==sku
+    assert api.post(url,json={**query,'width':0}).status_code==422
+
+
+def test_audit_parts_skip_preview_sizes_and_match_z1_real_glass():
+    part=kitchen_part('door-left','wall-vitrine')
+    part.update(blank_front_frame='Z1',blank_length_mm=1297,blank_width_mm=487)
+    row,=kitchen.audit_parts([part],top_book())
+    assert row['size']==[1269.5,459.5,4] and row['edges']==[] and row['material']=='Стекло'
+    assert row['id']==part['item_id']

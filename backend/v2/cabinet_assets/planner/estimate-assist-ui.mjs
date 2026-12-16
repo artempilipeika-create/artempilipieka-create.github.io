@@ -1,5 +1,5 @@
 import {estimateMoney} from './pricing-currency.mjs';
-import {budgetResult,readMoney,reasons,reviewGroups,suggestedChanges,updateDecisions} from './estimate-decisions.mjs';
+import {compareBazis,budgetResult,readMoney,reasons,reviewGroups,suggestedChanges,updateDecisions} from './estimate-decisions.mjs';
 import {budgetChoices,commitProposal,priceVariant,proposalPayload} from './project-proposal.mjs';
 
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
@@ -33,6 +33,39 @@ function panel(ui,id,title){
   return {dialog,body,status,footer,close,current,quote,source,money};
 }
 
+function bazisCheck(ui){
+  const {body,status,quote,current}=panel(ui,'estimate-bazis','Сверка с БАЗИС');
+  const input=el('input'),out=el('div');input.type='file';input.accept='.json';input.setAttribute('aria-label','Карта присадки БАЗИС');
+  body.append(el('p','Выберите файл .mf-drilling.json после импорта этой кухни в БАЗИС. Проверка выполняется здесь, файл остаётся на компьютере.'),input,out);
+  status.textContent='Сверка не меняет смету. Для проверки кромок нужна карта из выпуска для цеха.';
+  input.onchange=async()=>{
+    const file=input.files[0];out.replaceChildren();if(!file)return;
+    try{
+      if(file.size>8000000)throw Error('Размер файла превышает 8 МБ.');
+      const text=await file.text();
+      if(!current()||input.files[0]!==file)return;
+      const r=compareBazis(quote,JSON.parse(text.replace(/^\uFEFF/u,'')));
+      out.append(el('h3','Деталей в смете — '+r.planned+', в БАЗИС — '+r.actual),
+        el('p','Сопоставлено по идентификатору — '+r.matched+'. Материал совпал у '+r.materials+'. Проверены кромки у '+r.edgeChecks+' из '+r.planned+'.'),
+        el('h3','Присадка панелей по диаметрам'));
+      let diff=0;
+      for(const row of r.drills){
+        const delta=row.actual-row.estimate;
+        if(delta)diff++;
+        out.append(el(delta?'strong':'p','Ø'+row.d+' мм · в смете '+row.estimate+', в БАЗИС '+row.actual+
+          (delta?' · разница '+(delta>0?'+':'')+delta:'')+' шт.'),el('br'));
+      }
+      if(r.frame||r.pilots)out.append(el('p','Отдельно от панелей учитываются отверстия рамки Z1 ('+r.frame+') и метки Ø0,1 мм ('+r.pilots+').'));
+      if(r.issues.length)out.append(el('h3','Проверить позиции'));
+      for(const issue of r.issues.slice(0,100))out.append(el('p',issue));
+      if(r.issues.length>100)out.append(el('p','Ещё замечаний — '+(r.issues.length-100)));
+      out.append(el('p','Проверяются размеры, материалы, доступные кромки и количество отверстий по диаметру. Координаты, глубины и артикулы крепежа проверяются по производственной карте.'));
+      status.textContent='Замечаний по деталям — '+r.issues.length+'. Расхождений по диаметрам — '+diff+
+        (r.edgeChecks<r.planned?'. Часть кромок без проверки.':'.');
+    }catch(error){status.textContent=error instanceof SyntaxError?'Файл не читается. Выберите JSON из БАЗИС.':error.message;}
+  };
+}
+
 export function assistActions(ui){
   const actions=el('div','','assist-actions');
   const groups=reviewGroups(ui.quote);
@@ -40,6 +73,7 @@ export function assistActions(ui){
   if(ui.app.adapter.items.some(it=>it.assistant_carcass?.spec.kitchenModel)){
     actions.append(button('Подобрать под бюджет клиента',()=>budget(ui)));
   }
+  if(ui.quote.bazisParts?.length)actions.append(button('Сверить с БАЗИС',()=>bazisCheck(ui)));
   return actions;
 }
 
@@ -49,7 +83,7 @@ function worktopPicker(ui,plan,{current,close,quote,busy}){
   select.setAttribute('aria-label','Подходящий формат столешницы');
   for(const entry of plan.choices){
     const size=[entry.length,entry.width,entry.thickness].join(' × ')+' мм';
-    select.append(new Option(entry.title+' · '+size+(entry.priced?'':' · уточнить цену'),entry.id));
+    select.append(new Option(entry.title+' · '+size+(entry.sameDecor?' · тот же декор':'')+(entry.priced?'':' · уточнить цену'),entry.id));
   }
   let pending=null,revision=0;
   const valid=()=>current()&&ui.quote?.fingerprint===quote.fingerprint;

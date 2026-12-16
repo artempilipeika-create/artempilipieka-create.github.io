@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {localKitchenIntent,dictateKitchen} from '../../backend/v2/cabinet_assets/planner/voice-kitchen-intent.mjs';
 import {prepareKitchenCommand} from '../../backend/v2/cabinet_assets/planner/voice-kitchen-project.mjs';
-import {budgetResult,suggestedChanges,reviewGroups,readMoney,updateDecisions} from '../../backend/v2/cabinet_assets/planner/estimate-decisions.mjs';
+import {assignWorktop} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {compareBazis,budgetResult,suggestedChanges,reviewGroups,readMoney,updateDecisions} from '../../backend/v2/cabinet_assets/planner/estimate-decisions.mjs';
 import {budgetChoices,priceVariant} from '../../backend/v2/cabinet_assets/planner/project-proposal.mjs';
 import {technologyPlan,clearsIssue} from '../../backend/v2/cabinet_assets/planner/technology-preview.mjs';
 import {openingCheck,checkProject} from '../../backend/v2/cabinet_assets/planner/project-checks.mjs';
@@ -146,4 +147,36 @@ test('technology shows a measured filler, appliance plinth cut and sheet allowan
   assert.match(stock.after.replace(/\s/g,''),/3420×1320/);
   assert.equal(stock.nx,2);
   for(const plan of [filler,plinth,stock])assert.equal(plan.state,undefined);
+});
+
+test('BAZIS comparison uses item ids, local axes, verified edges and separates frame holes',()=>{
+ const part={id:'a:left',name:'Боковина',size:[704,510,18],article:'605 PO',edges:[{side:'Перед',thickness:1,clip:true}]};
+ const quote={bazisParts:[part],groups:{work:{rows:[{key:'drill:8:through',qty:1},{key:'drill:z1:6:blind',qty:4}]}}};
+ const panel={mark:'M1-01',item:part.id,name:part.name,size:[510,704.00001,18],material:'Белый\r605 PO',edges:part.edges,holes:[{diameter:8},{diameter:.1}]};
+ const check=p=>compareBazis(quote,{schema:1,panels:[p]});
+ const result=check(panel);
+ assert.deepEqual(result.issues,[]);
+ assert.equal(result.materials,1);
+ assert.equal(result.edgeChecks,1);
+ assert.equal(result.frame,4);
+ assert.equal(result.pilots,1);
+ assert.deepEqual(result.drills,[{d:8,estimate:1,actual:1}]);
+ assert.equal(check({...panel,edges:undefined}).edgeChecks,0);
+ assert.equal(check({...panel,size:[511,704,18],material:'605 PE',edges:[]}).issues.length,3);
+ assert.throws(()=>check({...panel,item:'other'}),/общих деталей/);
+ assert.throws(()=>compareBazis(quote,{schema:1,panels:[panel,panel]}),/повторная/);
+});
+
+test('cabinet editor keeps other worktops and validates depth, length trims and thickness before assigning',()=>{
+ const fields={id:'base-dishwasher',width:600,worktopDepth:800};
+ const sample={item_id:'a:dishwasher-face',assistant_carcass:{spec:{kitchenModel:fields.id}}};
+ const next={...sample,item_id:'b:dishwasher-face'};
+ const stock={variant_id:'wide',width:800,length:620,thickness:38};
+ const apply=m=>assignWorktop([sample,next],'a',fields,m);
+ for(const invalid of [{width:799},{thickness:28},{length:619}])assert.throws(()=>apply({...stock,...invalid}),/Подберите формат/);
+ assert.equal(sample.countertopMaterialId,undefined);
+ apply(stock);
+ assert.equal(sample.countertopMaterialId,'wide');
+ assert.equal(sample.countertopStockLengthMm,620);
+ assert.equal(next.countertopMaterialId,undefined);
 });

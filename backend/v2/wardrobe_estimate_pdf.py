@@ -176,7 +176,8 @@ def render(name, scene, quote, hero=None):
     elif scene.get('items'):
         line_art(M+36,bottom+25,visual_w-72,top-bottom-50)
     x=M+visual_w+34
-    text(x,top-48,'СТОИМОСТЬ ПРОЕКТА' if quote['complete'] else 'РАССЧИТАНО ПО ЧАСТИ ПОЗИЦИЙ',14,GREEN,True)
+    headline = 'СТОИМОСТЬ С ОРИЕНТИРАМИ' if quote.get('referenceCount') else 'СТОИМОСТЬ ПРОЕКТА'
+    text(x,top-48,headline if quote['complete'] else 'РАССЧИТАНО ПО ЧАСТИ ПОЗИЦИЙ',14,GREEN,True)
     amount=money(quote['total'])+' '+currency
     size=42
     while stringWidth(amount,'SalesBold',size)>W-M-x and size>20:
@@ -259,6 +260,10 @@ def render(name, scene, quote, hero=None):
                 if j%2==0:
                     rect(M,y-18,columns,45,PAPER)
                 display=row['name']+(' · '+str(row['article']) if row['article'] else '')
+                if row.get('reference'):
+                    # The column wraps to two lines. Keep the warning and ordered SKU visible.
+                    label=row['name'].partition(' · Цена ориентировочная')[0]
+                    display='Ориентир · '+(str(row['article'])+' · ' if row['article'] else '')+label
                 for n,t in enumerate(words(display,W*.51,12,False,2)):
                     text(M+13,y+3-n*14,t,12)
                 text(labels[1][0],y,number(row['qty'])+' '+row['unit'],12,right=True)

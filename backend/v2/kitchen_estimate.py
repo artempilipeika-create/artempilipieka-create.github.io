@@ -25,6 +25,20 @@ HETTICH_PRICE_REQUESTS = {'70152', '61852', '79693'}
 _PROCESSES = BoundedSemaphore(2)
 
 
+@lru_cache(maxsize=1)
+def reference_prices():
+    # Approved budget estimates only. Never populate the supplier or purchasing catalogue.
+    return json.loads((ROOT / 'estimate_data/kitchen_references.json').read_text('utf-8'))
+
+
+def reference_price(article, unit):
+    ref = reference_prices().get(article)
+    if not ref or ref['unit'] != unit:
+        return {}
+    return dict(price=ref['price'], pack=1, source=ref['source'], date='2026-12-17',
+                reference='АКС '+ref['article']+' · '+ref['label'])
+
+
 def is_kitchen(item):
     return item.get('module_type') in KITCHEN or bool(((item.get('assistant_carcass') or {}).get('spec') or {}).get('kitchenModel'))
 
@@ -76,6 +90,34 @@ def board_panel(part, owner, book, body_id=None):
                 edging=part.get('edging'), estimate_edges=part['edges'], estimate_cuts=part['cuts'], estimate_glass=part.get('glass'),
                 worktop_members=part.get('worktopMembers', []),
                 estimate_role=part['role'], estimate_edge_review=part.get('edgeReview',False), estimate_owner=owner, estimate_drawer=part.get('drawer'))
+
+
+def audit_parts(panels, book):
+    """Match the actual priced panels to BAZIS by stable item id, never by row number."""
+    from .project_sales_release import BLANK_SIDES
+    boards = {sku: board for board in book['sheets'] for sku in board.get('variantIds', [])}
+    for panel in panels:
+        if panel.get('module_type')!='blank':
+            continue
+        key = str(panel.get('body_variant_id') or panel.get('front_variant_id') or '')
+        board = boards.get(key, {})
+        length, width, thick = (float(panel['blank_'+prop+'_mm']) for prop in ('length','width','thickness'))
+        special = special_front(panel)
+        glass = bool(panel.get('estimate_glass') or panel.get('blank_shelf') and
+                     not panel['blank_shelf'].startswith('board/'))
+        if panel.get('blank_front_frame')=='Z1':
+            length, width, thick, glass = length-27.5, width-27.5, 4, True
+        edges = None
+        sides = BLANK_SIDES.get(panel.get('blank_axis'))
+        if glass:
+            edges = []
+        elif sides and 'estimate_edges' not in panel:
+            edges = [dict(side=side,thickness=panel.get('blank_edge_thickness_mm',1),clip=True)
+                     for side, bit in zip(sides,panel.get('blank_edge_code') or '0000') if bit=='1']
+        yield dict(id=panel['item_id'], name=panel['name'], size=[length,width,thick], edges=edges,
+                   material='Стекло' if glass else board.get('name'),
+                   article=None if glass else board.get('code') or (board.get('bazis') or {}).get('article'),
+                   preview=bool(special))
 
 
 def source_owner(item):
@@ -287,6 +329,37 @@ def special_front(item):
     door = item['item_id'].rpartition(':')[2]
     settings = ((spec.get('front') or {}).get('hinges') or {}).get(door) or {}
     return settings.get('special')
+
+
+def cristallo(lines, book, kind, length, width):
+    """Frameless fronts use finished outside dimensions, with no Z1 inset or PVC."""
+    mirror = kind == 'mirror'
+    key = 'glass:mirror:6' if mirror else 'glass:cristallo:6'
+    glass = book.get('glassRates', {}).get(key)
+    if not glass:
+        glass = dict(price=60 if mirror else 44, date='2026-12-17',
+                     source=('https://timbel.info/wp-content/uploads/2026/11/prajs-timberland-.xlsx'
+                             if mirror else 'https://steklohit.by/uslugi/rezka-stekla-i-zerkal'),
+                     reference='зеркалу 4 мм «Тимберлэнд»' if mirror else 'тарифу «Стеклохит» от 44 BYN/м²')
+    lines.add('materials', key, ('Зеркало' if mirror else 'Стекло')+' CRISTALLO · 6 мм',
+              length*width/1000000, 'м²', glass.get('price'), record=glass, price_key=key)
+    perimeter = (length+width)*2/1000
+    for op, label, default in (
+        ('cristallo-cut', 'Раскрой', dict(price=.64, reference='раскрою стекла 4 мм',
+             source=book['operations'].get('glass-cut-4', {}).get('source'))),
+        ('cristallo-polish', 'Полировка торцов', dict(price=13, reference='тарифу «Стеклохит» от 13 BYN/м',
+             source='https://steklohit.by/uslugi/obrabotka-kromki')),
+    ):
+        rate = book['operations'].get(op, dict(default, date='2026-12-17'))
+        lines.add('work', op, label+' · CRISTALLO 6 мм', perimeter, 'м', rate.get('price'), record=rate)
+
+
+def thin_mdf_variant(sheets, special):
+    if special['kind']!='thin' or special['material']!='mdf' or special['thickness']!=12:
+        return None
+    # Raw MDF only. Never substitute a wall panel or laminated stock by thickness.
+    return next((sku for sku, board in sheets.items() if board.get('family')=='facade'
+                 and board['thickness']==12 and re.sub(r'\s+', '', board.get('code') or '').upper()=='МДФ12ММ'), None)
 
 
 def special_front_quote(item, special):

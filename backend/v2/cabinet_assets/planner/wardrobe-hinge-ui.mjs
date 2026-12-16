@@ -107,6 +107,13 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
     glass:'CRISTALLO · площадка под стекло 70T4568C V25SMNI. Без сверления стекла.',
     mirror:'CRISTALLO · площадка под зеркало 70T4568C 500SANI. Уточните покрытие зеркала.',
     fold:'Межфасадная петля 79T8500 и планка 173L6100. В 3D показан габарит первой двери, кинематика сгиба не проверена.'};
+   if(s.kitchenModel){
+    if(['glass','mirror'].includes(special.kind)&&special.thickness===6)
+     detail[special.kind]+=' Смета учитывает площадь, раскрой и полировку по периметру. Приклейка входит в сборку. Цены ориентировочные.';
+    if(special.kind==='thin'&&special.thickness===12&&special.material==='mdf')
+     detail.thin+=' МДФ 12 мм без окраски. Для отделки плоскостей и торцов укажите цену в смете.';
+    if(special.kind==='fold')detail.fold+=' В смете согласуйте комплект обеих створок с обработкой.';
+   }
    section.append(el('p',detail[special.kind]),el('small','Эскиз для предварительной сметы. Выпуск заблокирован до проверки фасада и присадки.'));
    return;
   }

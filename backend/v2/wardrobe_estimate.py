@@ -159,6 +159,8 @@ class Lines:
                          rate=None if rate is None else decimal(rate), article=article, photo=photo,
                          source=record.get('source'), checked=record.get('date'), photoSeries=bool(record.get('photoSeries')),
                          reason=reason or ('Требуется цена' if rate is None else None))
+        if record.get('reference'):
+            rows[key]['reference'] = record['reference']
         if group=='hardware' and qty is not None:
             code = article or ('Z1' if key=='frame-z1' else None)
             if code=='05.0360':
@@ -235,6 +237,8 @@ class Lines:
                 item.update(qty=None if qty is None else float(qty), baseUnit=None if rate is None else float(rate),
                             unitPrice=None if rate is None else float((rate * factor).quantize(Decimal('.000001'))),
                             base=None if base is None else float(base), amount=None if amount is None else float(amount))
+                if item.get('reference'):
+                    item['name'] += ' · Цена ориентировочная по ' + item['reference']
                 items.append(item)
             count = sum(row['amount'] is None for row in items)
             missing += count
@@ -242,6 +246,9 @@ class Lines:
                                total=float(customer_total-customer_before))
         result = dict(date=date, currency=currency, markup=float(markup), groups=groups, missing=missing,
                       base=float(base_total), total=float(customer_total), complete=missing == 0)
+        references = sum(bool(r.get('reference')) for g in groups.values() for r in g['rows'])
+        if references:
+            result['referenceCount'] = references
         if fx:
             result['fx'] = fx
         if self.breakdown:
@@ -274,12 +281,15 @@ def worktop_formats(book, variant, length, width, thickness, settings):
     """Offer actual catalogue SKUs. Switching a decor always requires an explicit choice."""
     options = []
     formats = book.get('sheetFormats', {})
+    original = next((b for b in book['sheets'] if variant in b.get('variantIds', [])), {})
+    def decor(board):
+        return tuple(' '.join(str(board.get(k) or '').upper().split()) for k in ('brand', 'code', 'texture'))
     for board in book['sheets']:
         if board.get('family') != 'countertop' or decimal(board['thickness']) != thickness:
             continue
         for sku in board.get('variantIds', []):
             size = formats.get(sku)
-            if not size or sku == variant or sku == WORKTOP_ID:
+            if not size or sku == WORKTOP_ID or sku in original.get('variantIds', []):
                 continue
             l, w = map(decimal, size)
             if l - settings['trim_left_mm'] - settings['trim_right_mm'] < length or w < width:
@@ -287,8 +297,35 @@ def worktop_formats(book, variant, length, width, thickness, settings):
             title = ' '.join(filter(None, (board.get('brand'), board.get('code')))) or board.get('name')
             if title:
                 options.append(dict(id=sku, title=title, length=float(l), width=float(w),
-                                    thickness=float(thickness), priced=decimal(board.get('price') or 0)>0))
-    return sorted(options, key=lambda x: (not x['priced'], x['width'], x['length'], x['title'], x['id']))[:6]
+                                    thickness=float(thickness), priced=decimal(board.get('price') or 0)>0,
+                                    sameDecor=bool(board.get('code') and decor(board)==decor(original))))
+    return sorted(options, key=worktop_rank)[:6]
+
+
+def worktop_rank(x):
+    return not x['sameDecor'], not x['priced'], x['width'], x['length'], x['title'], x['id']
+
+
+def design_worktops(book, query, market):
+    """Single cabinet preview. The full quote rechecks the combined run and its cuts."""
+    thickness = decimal(query['thickness'])
+    options = worktop_formats(book, str(query['variant']), decimal(query['length']),
+                              decimal(query['width']), thickness, CUT)
+    boards = {sku: board for board in book['sheets'] for sku in board.get('variantIds', [])}
+    lines = Lines(market=market)
+    for entry in options:
+        sku = entry['id']
+        board = boards[sku]
+        linear = board.get('price_unit')=='m' or board.get('price') is None
+        lines.add('materials', sku, entry['title'], 1, 'м' if linear else 'м²', board.get('price'),
+                  price_key=stock_price_key('sheet', sku, thickness),
+                  sheet_area=None if linear else decimal(entry['length'])*decimal(entry['width'])/1000000)
+    market.apply(lines.groups, query.get('materialPriceOverrides', {}), installation=0)
+    for entry in options:
+        row = lines.groups['materials'][entry['id']]
+        rate = row['rate']
+        entry.update(price=float(rate) if rate is not None else None, priced=rate is not None, unit=row['unit'])
+    return dict(currency=market.currency, choices=sorted(options, key=worktop_rank))
 
 
 def worktop_conflict(book, variant, thickness, settings, parts, owners, usable_l, usable_w):
@@ -306,7 +343,8 @@ def worktop_conflict(book, variant, thickness, settings, parts, owners, usable_l
         why.append(f'По длине после торцовки не хватает {float(length-usable_l):g} мм')
     if options:
         first = options[0]
-        why.append(f"Подходит {first['title']} {first['length']:g} × {first['width']:g} мм. Согласуйте смену декора")
+        note = 'тот же декор' if first['sameDecor'] else 'согласуйте смену декора'
+        why.append(f"Подходит {first['title']} {first['length']:g} × {first['width']:g} мм · {note}")
     else:
         why.append('Выберите другой формат столешницы или измените размеры участка')
     return dict(variant=variant, members=members, choices=options, message='. '.join(why))
@@ -328,8 +366,18 @@ def panel_costs(scene, book, lines):
             continue
         length, width, thickness = (decimal(item['blank_'+v+'_mm']) for v in ('length','width','thickness'))
         if special := kitchen.special_front(item):
-            lines.add('materials', 'special-front:'+item['item_id'], **kitchen.special_front_quote(item, special))
-            continue
+            if special['kind'] in ('glass','mirror') and special['thickness']==6:
+                kitchen.cristallo(lines, book, special['kind'], length, width)
+                continue
+            if not (mdf := kitchen.thin_mdf_variant(sheets, special)):
+                lines.add('materials', 'special-front:'+item['item_id'], **kitchen.special_front_quote(item, special))
+                continue
+            thickness = decimal(special['thickness'])
+            item = dict(item, body_variant_id=mdf, blank_thickness_mm=12, estimate_edges=[],
+                        blank_machining=[], blank_edge_pull=None, blank_lamination=None)
+            lines.add('work', 'thin-finish:'+item['item_id'],
+                      f'Отделка МДФ 12 мм · EXPANDO T · {length:g} × {width:g} мм',
+                      1, 'шт.', reason='Укажите стоимость отделки плоскостей и торцов. Плита, распил и присадка учтены отдельно.')
         shelf = item.get('blank_shelf') or ''
         if item.get('estimate_glass') or item.get('blank_front_frame') == 'Z1' or (shelf and not shelf.startswith('board/')):
             frame = item.get('blank_front_frame') == 'Z1'
@@ -612,6 +660,9 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.breakdown.current=(owner[0],drawer if drawer is not None else owner[1])
             article, name, qty, unit = row.get('article') or '', row['name'], row['qty'], row['unit']
             article = str(article).replace('\xa0',' ').strip()
+            if article in ('70T4568C-V25SMNI','70T4568C-500SANI') and kitchen.special_front(item):
+                lines.add('work','cristallo-adhesive','Приклейка площадок CRISTALLO с клеем · входит в сборку',
+                          qty,'шт.',0,record={'source':'Входит в сборку'})
             legrabox = ((sink_face or (item.get('drawer_kit') or {}).get('system','').startswith('legrabox-'))
                         and article.startswith(('750.', '753.', '770', 'ZB7', 'ZF7', 'ZA7', 'ZI7', 'ZV7', 'ZR7')))
             if legrabox:
@@ -632,6 +683,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.add('hardware','blum:'+str(article or name),name,qty,UNITS.get(unit,unit),reason='Уточните цену Blum по артикулу '+article,article=article)
                 continue
             product = prices.get(article,{})
+            if not product and spec.get('kitchenModel'):
+                product = kitchen.reference_price(article, unit)
             mounted = (geometry or {}).get('pushMounts', {}).get(item['item_id'])
             if mounted and mounted['article']==article:
                 row = {**row, 'push_install': mounted['install']}
@@ -692,7 +745,11 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 cuts[article].append((float(decimal(qty)*1000),item['item_id']))
                 continue
             rate = decimal(product['price'])/decimal(product['pack']) if product else None
-            lines.add('hardware',((article+'·'+name) if article=='05.0360' else (article or name))+':'+unit,name,qty,UNITS.get(unit,unit),rate,record=product,
+            row_key = (article+'·'+name if article=='05.0360' else article or name)+':'+unit
+            # A native BAZIS item with the same SKU must keep its own price policy.
+            if product.get('reference'):
+                row_key += ':reference'
+            lines.add('hardware',row_key,name,qty,UNITS.get(unit,unit),rate,record=product,
                       article=article or None,photo=product.get('photo'),reason='Уточнить количество' if qty is None else
                       'Уточните цену AKS по артикулу '+article if rate is None and (
                           article in WALL_DRYERS or spec.get('kitchenModel') and article in kitchen.AKS_PRICE_REQUESTS) else
@@ -714,7 +771,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             lines.breakdown.share_profile(article+':stock',pieces)
 
 
-def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdown=False, market=None):
+def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdown=False, market=None, audit=None):
     scene = with_default_worktops(scene)
     book, prices, drilling = rates or ratebook()
     items = scene.get('items') or []
@@ -736,6 +793,10 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
                 panels.extend(kitchen.board_panel(p,owner,book,it.get('body_variant_id')) for p in module['panels'])
         panels.extend(kitchen.board_panel(p,kitchen.SHARED,book) for p in geometry['extraPanels'])
         panel_costs({**scene,'items':panels},book,lines)
+        if audit is not None and items and not geometry['issues'] and all(
+                (it.get('assistant_carcass') or {}).get('spec', {}).get('kitchenModel')
+                and not it.get('bazis_file') for it in items):
+            audit.extend(kitchen.audit_parts(panels, book))
         by_id = {it['item_id']: it for it in items}
         for op in geometry['operations']:
             lines.owner(by_id.get(op.get('item')))

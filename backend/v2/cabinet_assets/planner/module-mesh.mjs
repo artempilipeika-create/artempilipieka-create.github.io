@@ -85,6 +85,8 @@ export const VISUAL_FINISHES=Object.freeze({
   drawerMetal:{color:'#f4f4f1',roughness:.4,metalness:.3},
   glass:{color:'#f4faf7',roughness:.075,metalness:0},
   frame:{color:'#202321',roughness:.3,metalness:.72},
+  mirror:{color:'#e4ebee',roughness:.055,metalness:.94},
+  rawMdf:{color:'#be986d',roughness:.8,metalness:0},
   hinge:{color:'#b9bdc1',roughness:.32,metalness:.72},
   goldFoot:{color:'#b79755',roughness:.38,metalness:.65},
   chromeFoot:{color:'#c4c7ca',roughness:.43,metalness:.72},
@@ -177,7 +179,7 @@ export class MeshFactory{
       const brushed=['hinge','railSteel','slideSteel','lightProfile','lightAluminium','frame'].includes(role)&&!ghost&&!inspection;
       const Material=glass||counter||brushed||sheet&&!ghost&&!inspection&&optics.clearcoat>0?THREE.MeshPhysicalMaterial:THREE.MeshStandardMaterial;
       const m=new Material({...finish,color,roughness:id?visual.roughness:finish.roughness,
-        metalness:role.startsWith('pull-')||role.startsWith('sink')||['handle','frame','hinge','shelfSupport','lightProfile','lightAluminium','drawerMetal','railSteel','slideSteel'].includes(role)?finish.metalness:0,vertexColors:role==='front'||role==='counter'||glass,
+        metalness:role.startsWith('pull-')||role.startsWith('sink')||['handle','frame','mirror','hinge','shelfSupport','lightProfile','lightAluminium','drawerMetal','railSteel','slideSteel'].includes(role)?finish.metalness:0,vertexColors:role==='front'||role==='counter'||glass,
         transparent:ghost||inspection||role==='glass',opacity:ghost?.36:inspection?.16:role==='glass'?.22:1,depthWrite:!ghost&&!inspection&&role!=='glass',
         side:inspection||role==='glass'||role.startsWith('sink')?THREE.DoubleSide:THREE.FrontSide});
       if(brushed){m.anisotropy=role==='frame'?.22:.4;m.anisotropyRotation=Math.PI/2;m.envMapIntensity=role==='frame'?1.05:.94;}
@@ -517,7 +519,9 @@ export class MeshFactory{
     // used to shimmer when orbiting and incorrectly darkened light-coloured PVC.
     const panelStart=group.children.length;
     if(preview&&preview.kind!=='fold'){
-      const kind=preview.kind==='glass'?'glass':preview.kind==='mirror'?'frame':'front';
+      const kitchen=it.assistant_carcass.spec.kitchenModel;
+      const kind=preview.kind==='glass'?'glass':preview.kind==='mirror'?(kitchen?'mirror':'frame'):
+        kitchen&&preview.material==='mdf'&&preview.thickness===12?'rawMdf':'front';
       const depth=preview.thickness;
       this.box(group,kind,W,H,depth,0,H/2,(depth-D)/2,kind==='front'?it.body_variant_id:null,ghost,0);
     }else if(it.blank_front_frame==='Z1'){

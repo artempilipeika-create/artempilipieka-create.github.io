@@ -11,13 +11,22 @@ from .auth_api import StrictModel
 from .db import transaction
 from .estimate_market import EstimateMarket
 from .localization import document_language, language
-from .material_prices import load_prices
-from .pricing_currency import RatesUnavailable, default_currency, rates_for
+from .material_prices import load_prices, MaterialPriceValue
+from .pricing_currency import Currency, RatesUnavailable, default_currency, rates_for
 from .constructor_access import require_design
 from .sales_album import image_bytes
 from .security import error, identity, verified
-from .wardrobe_estimate import calculate, customer_totals, project_prices, rates_for_catalogue
+from .wardrobe_estimate import calculate, design_worktops, customer_totals, project_prices, rates_for_catalogue
 from .wardrobe_estimate_pdf import issued_price, render
+
+
+class WorktopQuery(StrictModel):
+    variant: UUID
+    length: int = Field(ge=1, le=12000)
+    width: int = Field(ge=200, le=1200)
+    thickness: int = Field(ge=1, le=100)
+    estimateCurrency: Currency | None = None
+    materialPriceOverrides: dict[str, MaterialPriceValue] = Field(default_factory=dict, max_length=500)
 
 
 class Terms(StrictModel):
@@ -48,13 +57,13 @@ def pricing_market(conn, user, scene):
     return EstimateMarket(currency, account, load_prices(conn,user['user_id']), lambda currencies: rates_for(conn,currencies))
 
 
-def calculate_for_user(conn, user, scene, *, market=None, include_module_breakdown=False):
+def calculate_for_user(conn, user, scene, *, market=None, include_module_breakdown=False, audit=None):
     if scene.get('estimateDecisions') and not set(user.get('roles', ())) & {'admin', 'manager'}:
         scene = {key: value for key, value in scene.items() if key != 'estimateDecisions'}
     market = market if market is not None else pricing_market(conn, user, scene)
     try:
         return calculate(scene,markup(conn,user),rates=rates_for_catalogue(conn),market=market,
-                         include_module_breakdown=include_module_breakdown)
+                         include_module_breakdown=include_module_breakdown, audit=audit)
     except RatesUnavailable:
         error(503,'EXCHANGE_RATES_UNAVAILABLE')
 
@@ -115,12 +124,25 @@ def register(api, settings, own):
                 ON CONFLICT (user_id) DO UPDATE SET markup_bp=EXCLUDED.markup_bp''',(user['user_id'],int(body.markup*100)))
             return {'markup':float(body.markup)}
 
+    @api.post('/3d-estimates/worktop-options')
+    def worktop_options(body:WorktopQuery,request:Request):
+        with transaction(settings) as conn:
+            user=owner(conn,request)
+            if not set(user['roles']) & {'admin', 'manager'}:
+                error(403,'MANAGER_ESTIMATE_REQUIRED')
+            query=body.model_dump(mode='json')
+            try:
+                return design_worktops(rates_for_catalogue(conn)[0], query, pricing_market(conn,user,query))
+            except RatesUnavailable:
+                error(503,'EXCHANGE_RATES_UNAVAILABLE')
+
     @api.post('/3d-estimates/preview')
     def preview(body:Scene,request:Request):
         with transaction(settings) as conn:
             user=owner(conn,request)
-            quote=calculate_for_user(conn,user,body.model_dump(mode='json'))
-        return {**quote, 'account_currency':default_currency(user.get('currency')),
+            audit=[] if set(user['roles']) & {'admin','manager'} else None
+            quote=calculate_for_user(conn,user,body.model_dump(mode='json'),audit=audit)
+        return {**quote, **({'bazisParts':audit} if audit else {}), 'account_currency':default_currency(user.get('currency')),
                 'project_prices':project_prices(customer_totals(quote))}
 
     @api.post('/3d-estimates/client-preview')
@@ -129,6 +151,7 @@ def register(api, settings, own):
             quote=calculate_for_user(conn,owner(conn,request),body.model_dump(mode='json'))
         price=project_prices(customer_totals(quote))
         return {'total':price['with_hardware'], 'complete':price['complete'],
+                **({'referenceCount':quote['referenceCount']} if quote.get('referenceCount') else {}),
                 **{key:price[key] for key in ('currency','fx') if key in price}}
 
     @api.get('/3d-projects/{project_id}/prices')
