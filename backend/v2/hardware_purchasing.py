@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .material_prices import hardware_price_key
+from .sink_drawers import KITS as SINK_KITS, sink_purchase_rows
 
 
 BASE = Path(__file__).parent
@@ -47,8 +48,8 @@ def hardware_catalogue():
     for group in ('boardHinges','hinges','plates'):
         for item in fittings[group]:
             add(item['article'], 'Blum ' + item['article'], 'pcs')
-    for kit in read('sink-drawer-kits').values():
-        for item in kit['hardware']:
+    for kit in SINK_KITS.values():
+        for item in sink_purchase_rows(kit['hardware']):
             add(item['article'], item['name'], item['unit'])
     for system in read('workshop-drawer-kits').values():
         for size in system['sizes']:

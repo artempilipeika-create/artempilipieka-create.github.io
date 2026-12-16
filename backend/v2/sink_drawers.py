@@ -1,8 +1,45 @@
 """Workshop LEGRABOX under-sink assemblies. All distances in millimetres."""
+from collections import Counter
 import json
 from pathlib import Path
 
 KITS = json.loads((Path(__file__).parent / 'cabinet_assets/planner/sink-drawer-kits.json').read_text('utf-8'))
+
+
+# Blum 03455919 (M 500) and 09402187 (M 350) include both kinds of cover.
+BLACK_M500_SIDES = ('770M5002S Z LI V20CS-M', '770M5002S Z RE V20CS-M')
+BLACK_M500_PAIR = '770M5002S Z R+L V1 CS-M'
+BLACK_M350_PAIR = '770M3502S Z R+L V1 CS-M'
+BLACK_COVERS = ('ZA7.0700.BLABD V1000CS-M', 'ZA7.5700.BTABD V1000CS-M')
+
+
+def sink_purchase_rows(rows):
+    """Match complete black M pairs within one drawer, preserving the workshop BOM."""
+    counts = Counter()
+    for row in rows:
+        if row['qty'] is not None and row['qty'] > 0:
+            counts[row['article'], row['unit']] += row['qty']
+    pairs = min(counts[sku, 'pcs'] for sku in BLACK_M500_SIDES)
+    included = 2 * (pairs + counts[BLACK_M350_PAIR, 'set'])
+    consume = {sku: pairs for sku in BLACK_M500_SIDES}
+    consume.update({sku: included for sku in BLACK_COVERS})
+    for row in rows:
+        sku, qty = row['article'], row['qty']
+        if row['unit'] != 'pcs' or not consume.get(sku) or qty is None or qty <= 0:
+            yield row
+            continue
+        covered = min(qty, consume[sku])
+        consume[sku] -= covered
+        if qty > covered:
+            yield dict(row, qty=qty-covered)
+    if pairs:
+        yield dict(article=BLACK_M500_PAIR, unit='set', qty=pairs,
+                   name='LEGRABOX pure M 500 · левая и правая царги с заглушками · Карбон чёрный матовый')
+
+
+def sink_cutout(bottom_width, bottom_depth):
+    """Open rear notch, leaving 111 mm per wing and a 138 mm front bridge."""
+    return bottom_width - 2*111, bottom_depth - 138
 
 
 def sink_plan(width, height, depth, q):

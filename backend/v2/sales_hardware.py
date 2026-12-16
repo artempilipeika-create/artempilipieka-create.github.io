@@ -7,6 +7,7 @@ from .wardrobe_lighting_kit import project_lighting_kits
 from .three_d_document import _facade_handle_row, hardware_for, drawer_slide_length, with_installed_drawer_depths
 from .three_d_pullout_dryers import refresh_dryer_source
 from .three_d_base import refresh_base_source
+from .sink_drawers import sink_purchase_rows
 from .three_d_drawers import drawer_variant, drawer_configuration
 
 LEGACY = json.loads(Path(__file__).with_name('sales_hardware.json').read_text())
@@ -96,6 +97,9 @@ def purchasing_rows(item, rows):
         rows.append(dict(name='Саморез 3,5×16 мм · петли и планки Blum',qty=screws,unit='pcs',
                          article='20646',hinge_fasteners=True))
     item = refresh_dryer_source(item)
+    spec = (item.get('assistant_carcass') or {}).get('spec') or {}
+    if spec.get('sinkDrawer') and item.get('item_id', '').endswith(':basket-face-1'):
+        rows = list(sink_purchase_rows(rows))
     variant = drawer_variant(item)
     if (item.get('drawer_kit') or {}).get('system') == 'legrabox-f':
         for i, row in enumerate(rows):

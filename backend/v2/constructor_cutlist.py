@@ -10,6 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import re
 
 from .kitchen_estimate import project_geometry
+from .sink_drawers import sink_cutout
 from .kitchen_worktop import with_default_worktops
 from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, GLUED_FINISHED_SIZES, glue_tape_key
 from .bazis_rates import glued_edge
@@ -44,7 +45,7 @@ def item_panels(item, geometry):
         ]
         extra = {}
         if ident.endswith(':sink-base') and (item.get('assistant_carcass') or {}).get('spec',{}).get('sinkDrawer'):
-            width, depth = item['blank_length_mm']-222, item['blank_width_mm']-138
+            width, depth = sink_cutout(item['blank_length_mm'], item['blank_width_mm'])
             extra['productionNote'] = (f'П-образный вырез по центру сзади {width:g} × {depth:g} мм. '
                                        'Боковые полосы 111 мм, перемычка спереди 138 мм.')
         return [dict(id=ident, name=item['name'], role='blank', cuts=[], **extra,

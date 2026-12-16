@@ -13,7 +13,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import kitchen_estimate as kitchen
-from . import bazis_rates, catalogue, edging, sheet_price_list
+from . import bazis_rates, catalogue, edging, sheet_price_list, sink_drawers
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
 from . import sheet_estimator
@@ -53,6 +53,10 @@ def ratebook():
     book = data_file('materials')
     if fragments:
         book.update(json.loads(gzip.decompress(base64.b64decode(''.join(fragments), validate=True))))
+    # Timberland, tariff 16 for 10–18 mm board. BYN per metre, VAT included.
+    book['operations'].setdefault('sink-u-cut', dict(
+        name='П-образный вырез под сифон · фрезеровка ЛДСП 16 мм', unit='м', price=11.60,
+        date='2026-12-16', source='https://timbel.info/wp-content/uploads/2026/11/prajs-uslugi-14.09.26-gomelminsk-na-sajt.pdf#page=1'))
     book = edging.with_rates(book, edging.DEFAULT_RATES, edging.SOURCE)
     prices = data_file('hardware')
     for sku, product in list(prices.items()):
@@ -469,14 +473,13 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 rows.append(dict(article=holder, name='Держатель штанги AKS · '+holder, unit='pcs', qty=2))
         sink_face=spec.get('sinkDrawer') and door_code=='basket-face-1'
         if sink_face:
-            from .sink_drawers import from_spec
-            _,sources,_=from_spec(spec)
+            boards,sources,_=sink_drawers.from_spec(spec)
             for source in sources:
                 drill_costs(operations,lines,[dict(diameter=int(d),kind='blind',count=n)
                     for d,n in source['holes'].items()],1)
-            if spec['sinkDrawer']['model']=='strip':
-                lines.add('work','sink-u-cut','П-образный вырез под сифон',1,'шт.',
-                          reason='Уточнить стоимость фрезеровки по контуру дна LEGRABOX C')
+            if 'sink-base' in boards:
+                width, depth = sink_drawers.sink_cutout(*boards['sink-base'][:2])
+                lines.work(operations, 'sink-u-cut', decimal(width + 2*depth) / 1000)
         drawer_drilling=kitchen.metal_drawer_drilling(item) if measured else {}
         for index,holes in drawer_drilling.items():
             lines.breakdown.current=(owner[0],index)
