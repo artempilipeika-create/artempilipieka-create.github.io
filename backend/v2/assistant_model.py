@@ -142,8 +142,9 @@ DOOR_HARDWARE = json.loads((ASSETS/'wardrobe-handle-catalogue.json').read_text()
 PRIME_HINGES = {p['article']:p for p in json.loads((ASSETS/'wardrobe-prime-hinges.json').read_text())}
 Z1_DATA = json.loads((ASSETS/'wardrobe-z1-data.json').read_text())
 Z1_HINGES = {p['article']:p for p in Z1_DATA['hinges']}
-BLUM_BOARD_HINGES = {p['article']:p for p in Z1_DATA['boardHinges']}
-BLUM_PLATES = {(p['sku'],p['finish']):p for p in Z1_DATA['plates']}
+BLUM_APPLICATIONS = json.loads((ASSETS/'blum-applications.json').read_text())
+BLUM_BOARD_HINGES = {p['article']:p for p in Z1_DATA['boardHinges']+BLUM_APPLICATIONS['hinges']}
+BLUM_PLATES = {(p['sku'],p['finish']):p for p in Z1_DATA['plates']+BLUM_APPLICATIONS['plates']}
 CORNER_HINGES = {p['article']: p for p in json.loads((ASSETS/'kitchen-corner-hinges.json').read_text())}
 DOOR_HINGES = PRIME_HINGES | BLUM_BOARD_HINGES | Z1_HINGES | CORNER_HINGES
 
@@ -265,9 +266,22 @@ class DoorPushSetting(StrictModel):
             raise ValueError('Выберите доступное исполнение типона AKS.')
         return self
 
+class SpecialFront(StrictModel):
+    kind: Literal['glass','mirror','thin','fold']
+    thickness: int = Field(ge=1,le=40,strict=True)
+    material: Literal['mdf','chipboard','compact','glass','mirror','other']
+    main: Literal['71B7550','170'] = '71B7550'
+
+
 class DoorHingeSetting(StrictModel):
     article: str
-    plate: Literal['175H3100','173H7100'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    automatic: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
+    manual: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
+    special: SpecialFront | None = Field(default=None, exclude_if=lambda v:v is None)
+    railWidth: int | None = Field(default=None,ge=1,le=600,strict=True,exclude_if=lambda v:v is None)
+    cover: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
+    limiter: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
+    plate: Literal['175H3100','173H7100','173L6100'] | None = Field(default=None,exclude_if=lambda v:v is None)
     recess: int | None = Field(default=None,ge=0,le=1140,strict=True,exclude_if=lambda v:v is None)
     central: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     push: DoorPushSetting | Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -276,6 +290,14 @@ class DoorHingeSetting(StrictModel):
     def match_article(self):
         product=DOOR_HINGES.get(self.article)
         if not product:raise ValueError('Выберите петлю из каталога для этого фасада.')
+        if self.special and (self.article!='71B3550' or self.push or self.plate or self.cover or self.limiter):
+            raise ValueError('Специальный фасад требует отдельной схемы петель.')
+        if self.railWidth and self.article!='71T0550':
+            raise ValueError('Ширина рамки задаётся для MINI.')
+        if self.cover and self.article not in ('71B3550','71B7550') or self.limiter and self.article!='71B7550':
+            raise ValueError('Аксессуары не подходят к петле.')
+        if self.plate and (self.plate=='173L6100') != (self.article=='71T0550'):
+            raise ValueError('Проверьте планку для MINI.')
         if self.plate and (product['kind']=='blind' or (self.plate,product.get('finish')) not in BLUM_PLATES):
             raise ValueError('Выберите ответную планку Blum в отделке петли.')
         if (self.recess is not None or self.central) and product['kind']!='inset':

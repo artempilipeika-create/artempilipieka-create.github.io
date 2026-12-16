@@ -64,7 +64,7 @@ html{scroll-behavior:smooth}body{overflow-wrap:anywhere}header{background:var(--
 .account-currency-form,.material-price-search{display:flex;flex-wrap:wrap;align-items:end;gap:12px;max-width:none;margin:20px 0}
 .account-currency-form label,.material-price-search label{margin:0}
 .account-currency-form select,.material-price-search input[type=search]{margin:6px 0 0}
-.material-price-search label:first-child{width:min(26rem,100%)}
+.material-price-search label:first-child{width:min(12rem,100%)}.material-price-search label:nth-child(2){width:min(24rem,100%)}.material-price-search [hidden]{display:none}
 .material-price-search .check-label{min-height:44px}
 .material-price-list{display:grid;list-style:none;padding:0;margin:0;border-top:1px solid var(--rule)}
 .material-price-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--rule)}

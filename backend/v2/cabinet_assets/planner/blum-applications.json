@@ -1,0 +1,211 @@
+{
+  "hinges": [
+    {
+      "article": "75B1550",
+      "sku": "75B1550",
+      "finish": "NI",
+      "brand": "Blum",
+      "file": "Петля_ CLIP top_ BLUMOTION, Накл., (двери от 15 мм.) 107 град. саморез, NI.fr3d",
+      "sha": "d25e43e22671d872d3d625dc82c0f9d2230674fc83aaef236068e2aa62e5b3e9",
+      "source_file": "Петля_ CLIP top_ BLUMOTION, Накл., (двери от 15 мм.) 107 град. саморез, NI.fr3d",
+      "sha256": "d25e43e22671d872d3d625dc82c0f9d2230674fc83aaef236068e2aa62e5b3e9",
+      "nativeSku": "75B1550 MB V250 NI",
+      "photo": "/account/planner/hardware-photos/75B1550-NI.webp",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/04243508-clip-top-blumotion-petlya-107-nakladnaya-chashka-petli-na-samorezy-gl-sverleniya-11-5-mm/",
+      "mesh": "75B1550",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000005094.JPG",
+      "kind": "overlay",
+      "series": "CLIP top BLUMOTION",
+      "closing": "soft",
+      "fixing": "screw",
+      "angle": 107,
+      "cupFromHostMm": 6.5,
+      "cupDiameter": 35,
+      "cupDepth": 11.5,
+      "armSpan": [
+        21.25,
+        8.38,
+        8.38
+      ],
+      "armDepth": 67.93,
+      "cupReach": 26.0,
+      "cupHalfHeight": 28.5,
+      "cupFlange": 3.2,
+      "defaultPlate": "175H3100",
+      "zeroProtrusion": false
+    },
+    {
+      "article": "71B7550",
+      "sku": "71B7550",
+      "finish": "NI",
+      "brand": "Blum",
+      "file": "Петля_ CLIP top_BLUMOTION, Накл., 155 град., саморез, NI.fr3d",
+      "sha": "ef20b6b3d3a434010a0b9127146bce3877b89954c669fe7cdf24322c25dbda6a",
+      "source_file": "Петля_ CLIP top_BLUMOTION, Накл., 155 град., саморез, NI.fr3d",
+      "sha256": "ef20b6b3d3a434010a0b9127146bce3877b89954c669fe7cdf24322c25dbda6a",
+      "nativeSku": "71B7550 MB V125 NI",
+      "photo": "/account/planner/hardware-photos/71B7550-NI.webp",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/01181769-clip-top-blumotion-petlya-s-uglom-otkryvaniya-155-nakladnaya-chashka-petli-na-samorezy/",
+      "mesh": "71B7550",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000022787.JPG",
+      "kind": "overlay",
+      "series": "CLIP top BLUMOTION",
+      "closing": "soft",
+      "fixing": "screw",
+      "angle": 155,
+      "cupFromHostMm": 6.5,
+      "cupDiameter": 35,
+      "cupDepth": 12,
+      "armSpan": [
+        54.72,
+        12.7,
+        12.7
+      ],
+      "armDepth": 73.42,
+      "cupReach": 26.5,
+      "cupHalfHeight": 28.5,
+      "cupFlange": 3.2,
+      "defaultPlate": "175H3100",
+      "zeroProtrusion": true
+    },
+    {
+      "article": "71T0550",
+      "sku": "71T0550",
+      "finish": "NI",
+      "brand": "Blum",
+      "file": "Петля_ CLIP top_МИНИ, D-26 мм., Накл., 94 град., саморез, NI.fr3d",
+      "sha": "77f06440f5ecaa16a02d6dc03130f4c0bfad21d6c9c8b46eb3a24cd6ffbeaade",
+      "source_file": "Петля_ CLIP top_МИНИ, D-26 мм., Накл., 94 град., саморез, NI.fr3d",
+      "sha256": "77f06440f5ecaa16a02d6dc03130f4c0bfad21d6c9c8b46eb3a24cd6ffbeaade",
+      "nativeSku": "71T0550 MB V50 NI",
+      "photo": "/account/planner/hardware-photos/71T0550-NI.webp",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/06457893-clip-top-petlya-mini-dlya-dsp-nakladnaya-chashka-petli-d-26-na-samorezy/",
+      "mesh": "71T0550",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000005792.JPG",
+      "kind": "overlay",
+      "series": "CLIP top MINI",
+      "closing": "standard",
+      "fixing": "screw",
+      "angle": 94,
+      "cupFromHostMm": 3,
+      "cupDiameter": 26,
+      "cupDepth": 12.5,
+      "armSpan": [
+        18.71,
+        8.57,
+        8.57
+      ],
+      "armDepth": 68.0,
+      "cupReach": 18.0,
+      "cupHalfHeight": 25.0,
+      "cupFlange": 3.4,
+      "defaultPlate": "173L6100",
+      "zeroProtrusion": false
+    }
+  ],
+  "plates": [
+    {
+      "article": "173L6100",
+      "sku": "173L6100",
+      "finish": "NI",
+      "brand": "Blum",
+      "file": "Крестообр. отв. планка петли_ CLIP top, саморез, NI.fr3d",
+      "sha": "feb8436907859f283fac8de452207c4bf0426644105394ed4d2559c4cb5f0871",
+      "source_file": "Крестообр. отв. планка петли_ CLIP top, саморез, NI.fr3d",
+      "sha256": "feb8436907859f283fac8de452207c4bf0426644105394ed4d2559c4cb5f0871",
+      "nativeSku": "173L6100 MPL V500 NI",
+      "photo": "/account/planner/hardware-photos/173L6100-NI.webp",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/07480175-clip-otvetnaya-planka-krest-0-mm-stal-na-samorezy/",
+      "mesh": "173L6100",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000004293.JPG",
+      "shape": "cross",
+      "height": 0,
+      "pilots": [
+        [
+          37,
+          -16
+        ],
+        [
+          37,
+          16
+        ]
+      ],
+      "plateSpan": [
+        -26.5,
+        26.5
+      ],
+      "plateReach": 8.5,
+      "plateDepth": 57.51
+    }
+  ],
+  "special": {
+    "fold": {
+      "article": "79T8500",
+      "series": "CLIP top петля для складных дверей -25-90°, чашка петли на саморезы",
+      "file": "Петля_ CLIP top, (для складных дверей), 60 град., саморез, NI.fr3d",
+      "sha": "134e19ab6a50b0c8a7917278253c172cb951a1f2485c505a2975e962824457bb",
+      "mesh": "fold",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/06466533-clip-top-petlya-dlya-skladnyh-dverey-25-90-chashka-petli-na-samorezy/",
+      "photo": "/account/planner/hardware-photos/79T8500-NI.webp",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000005807.JPG",
+      "plate": "173L6100",
+      "armSpan": [
+        20.38,
+        8.57,
+        8.57
+      ],
+      "armDepth": 55.0
+    },
+    "thin": {
+      "article": "71B453T",
+      "series": "CLIP top BLUMOTION петля для ТОНКИХ (8-14мм) фасадов 110°, накладная, чашка петли EXPANDO T",
+      "file": "Петля_ CLIP top_ BLUMOTION, (ТОНКИЕ ФАСАДЫ 8-14 мм.), 110 град. EXPANDO T, NI.fr3d",
+      "sha": "94e4f2bb745430446814e66b4ce5bdab0dbaf9820151aa1ebd3958a910316133",
+      "mesh": "thin",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/07021363-clip-top-blumotion-petlya-dlya-tonkih-8-14mm-fasadov-110-nakladnaya-chashka-petli-expando-t/",
+      "photo": "/account/planner/hardware-photos/71B453T-NI.webp",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000022788.JPG",
+      "plate": "175H3100",
+      "armSpan": [
+        48.12,
+        12.88,
+        12.88
+      ],
+      "armDepth": 77.0
+    },
+    "mirror": {
+      "article": "71B4500C",
+      "series": "CRISTALLO CLIP top BLUMOTION петля 110°, накладная",
+      "file": "Петля_ CLIP top_ BLUMOTION_CRISTALLO, 110 град., (Зеркало), NI.fr3d",
+      "sha": "1f8bdfc83c48157053f8e7b8b5c854891866500593ba9caaa6bff46c37971ec2",
+      "mesh": "mirror",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/02650369-cristallo-clip-top-blumotion-petlya-110-nakladnaya/",
+      "photo": "/account/planner/hardware-photos/71B4500C-NI.webp",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000022895.JPG",
+      "plate": "175H3100",
+      "armSpan": [
+        48.08,
+        12.88,
+        12.88
+      ],
+      "armDepth": 75.5
+    },
+    "glass": {
+      "article": "71B4500C",
+      "series": "CRISTALLO CLIP top BLUMOTION петля 110°, накладная",
+      "file": "Петля_ CLIP top_ BLUMOTION_CRISTALLO, 110 град., (Стекло, Зеркало), NI.fr3d",
+      "sha": "7a3d73975fe394a1501a4709afc64ec2462aaa2e6a19e9d505e5e60cf5f6104b",
+      "mesh": "glass",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/02650369-cristallo-clip-top-blumotion-petlya-110-nakladnaya/",
+      "photo": "/account/planner/hardware-photos/71B4500C-NI.webp",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000022895.JPG",
+      "plate": "175H3100",
+      "armSpan": [
+        48.08,
+        12.88,
+        12.88
+      ],
+      "armDepth": 75.5
+    }
+  }
+}

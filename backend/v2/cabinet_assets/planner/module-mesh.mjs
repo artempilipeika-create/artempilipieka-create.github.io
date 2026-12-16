@@ -462,6 +462,7 @@ export class MeshFactory{
       spans.push([a,b,D-depth]);low=b;
     }
     if(low<H)spans.push([low,H,D]);
+    const preview=it.assistant_carcass?.spec?.front?.hinges?.[it.item_id.split(':').at(-1)]?.special;
     const glass=it.blank_shelf&&!it.blank_shelf.startsWith('board/');
     const material=glass?'glass':ax==='front'?'front':'body';
     const t=Math.min(it.blank_edge_thickness_mm??1,(it.blank_thickness_mm||18)/3);
@@ -481,7 +482,11 @@ export class MeshFactory{
     // Cut the display core back under its four PVC strips. Coplanar overlays
     // used to shimmer when orbiting and incorrectly darkened light-coloured PVC.
     const panelStart=group.children.length;
-    if(it.blank_front_frame==='Z1'){
+    if(preview&&preview.kind!=='fold'){
+      const kind=preview.kind==='glass'?'glass':preview.kind==='mirror'?'frame':'front';
+      const depth=preview.thickness;
+      this.box(group,kind,W,H,depth,0,H/2,(depth-D)/2,kind==='front'?it.body_variant_id:null,ghost,0);
+    }else if(it.blank_front_frame==='Z1'){
       const w=W/2,rails=[[-w,0,1,0,W],[w,0,0,1,H],[w,H,-1,0,W],[-w,H,0,-1,H]];
       for(const [i,[x,y,dx,dy,length]] of rails.entries()){
         const key=['z1-rail',W,H,i].join(':');
@@ -597,7 +602,8 @@ export class MeshFactory{
       }
     }
     for(const hinge of this.visibleDoorHinges(it)){
-      const side=hinge.door_side==='left'?1:-1,asset=hingeCatalogue[hinge.hinge_variant??hinge.article].mesh;
+      const sample=hinge.previewApplication;
+      const side=hinge.door_side==='left'?1:-1,asset=sample&&sample!=='fold'?sample:hingeCatalogue[hinge.hinge_variant??hinge.article].mesh;
       const onHost=hinge.host_blank_id===it.item_id;
       const parts=onHost&&hinge.plate_sku?[['body',asset],['plate',hinge.plate_sku]]:[[onHost?'body':'cup',asset]];
       const at=localPoint({x:hinge.position.x-it.x,z:hinge.position.z-it.z},it.rotation);
@@ -605,7 +611,7 @@ export class MeshFactory{
         const key='hinge:'+source+':'+side+':'+part;
         const geometry=this.acquire(key,()=>hingeGeometry(source,side,part));
         const mesh=this.mesh(group,hinge.finish==='ONS'?'frame':'shelfSupport',geometry,key,at.x,hinge.position.y-it.elevation_mm,at.z,null,ghost);
-        Object.assign(mesh.userData,{article:part==='plate'?hinge.plate_sku:hinge.article,hingePart:part});
+        Object.assign(mesh.userData,{article:part==='plate'?hinge.plate_sku:sample==='thin'?'71B453T':['glass','mirror'].includes(sample)?'71B4500C':hinge.article,hingePart:part});
       }
     }
     for(const push of this.visiblePushes(it)){

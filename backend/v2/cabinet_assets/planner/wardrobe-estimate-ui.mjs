@@ -85,6 +85,7 @@ export class WardrobeEstimateUI{
   editMaterial(row){
     if(this.priceBusy||!this.dialog.open)return;
     const edit=this.priceEdit={...row.price_edit,name:row.name,article:row.article,scene:this.app.bridge.state()};
+    byId('estimate-material-price-title').textContent=edit.key.startsWith('hardware:')?'Цена фурнитуры':'Цена материала';
     byId('estimate-material-name').textContent=[row.name,row.article&&'арт. '+row.article].filter(Boolean).join(' · ');
     this.priceAmount.value=edit.amount??'';
     this.priceCurrency.value=edit.currency??this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN';
@@ -97,7 +98,7 @@ export class WardrobeEstimateUI{
       account:'Сейчас используется цена из вашего прайса.',
       project:'Сейчас используется цена для этой сметы.',
       catalogue:'Сейчас используется общий прайс.',
-      missing:'Для материала ещё нет цены.',
+      missing:'Для этой позиции ещё нет цены.',
     }[edit.source]??'';
     this.priceStatus.textContent='';
     if(!this.priceDialog.open)this.priceDialog.showModal();
@@ -127,7 +128,7 @@ export class WardrobeEstimateUI{
       }
       if(!stillCurrent())return;
       if(scope==='project'||edit.scene.materialPriceOverrides?.[edit.key]){
-        if(!this.changePricing('Цена материала',scene=>{
+        if(!this.changePricing(edit.key.startsWith('hardware:')?'Цена фурнитуры':'Цена материала',scene=>{
           const next={...scene.materialPriceOverrides};
           if(scope==='project'&&!reset)next[edit.key]=saved;
           else delete next[edit.key];
@@ -135,7 +136,7 @@ export class WardrobeEstimateUI{
           else delete scene.materialPriceOverrides;
         }))return;
       }
-      this.openGroups.add('materials');
+      this.openGroups.add(edit.key.startsWith('hardware:')?'hardware':'materials');
       this.priceDialog.close();
       this.sync(true);
     }catch(error){

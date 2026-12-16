@@ -1571,6 +1571,11 @@ async function exportBazisProjectReady(){
 }
 function exportBazisProject(liraProfiles=[], documentOptions=null){
   // Export is read-only: do not migrate source pins in the active scene.
+  const gate=globalThis.MF_BLANKS_NATIVE?.hardwareReadiness;
+  if(gate){
+    const failure=gate(state,globalThis.MF_PROJECT_SAFETY?.app?.scene?.entries).issues.find(issue=>issue.severity==='error');
+    if(failure){status('Проверка фурнитуры · '+failure.name+' · '+failure.message);return;}
+  }
   if(state.items.some(item=>item.draft_execution)){
     status('В проекте есть эскиз нового исполнения. Откройте «Проверить проект», чтобы увидеть условия выпуска в БАЗИС.');return;
   }
@@ -1915,7 +1920,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
-  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.84';
+  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.85';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+

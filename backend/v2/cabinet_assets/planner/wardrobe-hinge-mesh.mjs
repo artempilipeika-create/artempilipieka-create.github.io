@@ -3,14 +3,15 @@ import cornerMeshes from './kitchen-corner-hinge-meshes.json' with {type:'json'}
 import overlay from './prime-hinge-mesh.json' with {type:'json'};
 import models from './wardrobe-prime-meshes.json' with {type:'json'};
 
+import applicationMeshes from './blum-application-meshes.json' with {type:'json'};
 import z1 from './wardrobe-z1-meshes.json' with {type:'json'};
 const parts=new Map();
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
 function hingeParts(asset){
  if(parts.has(asset))return parts.get(asset);
- if(cornerMeshes[asset]){
+ if(cornerMeshes[asset]||applicationMeshes[asset]){
   const mesh={};
-  for(const [role,[v,f]] of Object.entries(cornerMeshes[asset])){
+  for(const [role,[v,f]] of Object.entries(cornerMeshes[asset]??applicationMeshes[asset])){
    mesh[role]={positions:Float32Array.from(new Int16Array(decode(v)),n=>n*.0001),indices:new Uint16Array(decode(f))};
   }
   parts.set(asset,mesh);return mesh;

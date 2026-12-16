@@ -72,6 +72,8 @@ def render_document(row, materials, *, legacy_module_order=False):
                          input=json.dumps(payload, ensure_ascii=False, default=str).encode(),
                          env={'PATH': os.defpath, 'LANG': 'C.UTF-8'},
                          capture_output=True, timeout=20, check=False)
+    if run.returncode and run.stderr.startswith('Проверка фурнитуры'.encode()):
+        raise ValueError(run.stderr.decode('utf-8',errors='replace')[:500])
     if run.returncode or not 0 < len(run.stdout) <= MAX_DOCUMENT_BYTES:
         raise ValueError('CONSTRUCTOR_EXPORT_FAILED')
     document = json.loads(run.stdout)

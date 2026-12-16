@@ -85,7 +85,10 @@ def router(*,track_usage=False):
         return Response((root/'planner/render-rooms/file-studio.html').read_bytes(),media_type='text/html',headers={'Content-Security-Policy':local_images})
     from .assistant_model import ASSETS
     import json
-    planner_files.update({'wardrobe-z1-data.json','wardrobe-z1-meshes.json'})
+    planner_files.update({'wardrobe-z1-data.json','wardrobe-z1-meshes.json','blum-applications.json',
+                          'blum-application-meshes.json','hardware-readiness.mjs'})
+    planner_files.update(v['photo'] for v in json.loads((ASSETS.parent.parent/'estimate_data/hardware.json').read_text()).values()
+                         if v.get('photo','').startswith('hardware-photos/') and (ASSETS/v['photo']).is_file())
     blum_catalogue = json.loads((ASSETS/'wardrobe-z1-data.json').read_text())
     for family in ('hinges', 'boardHinges', 'plates'):
         planner_files.update(part['photo'].removeprefix('/account/planner/') for part in blum_catalogue[family])

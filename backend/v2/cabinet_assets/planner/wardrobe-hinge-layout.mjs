@@ -1,12 +1,36 @@
 import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import catalogue from './wardrobe-prime-hinges.json' with {type:'json'};
+import {sectionOf} from './wardrobe-layout.mjs';
+import applications from './blum-applications.json' with {type:'json'};
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
 import pulls from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {rowFrontMode,rowLeafKeys,rowOpening,rowInnerHinge,rowSupport,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
 
-export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...z1.boardHinges,...z1.hinges].map(p=>[p.article,p]));
-export const blumPlates=z1.plates;
+export const hingeCatalogue=Object.fromEntries([...catalogue,...cornerHinges,...z1.boardHinges,...z1.hinges,...applications.hinges].map(p=>[p.article,p]));
+export const specialApplications=applications.special;
+export const blumPlates=[...z1.plates,...applications.plates];
+export const plateFits=(fit,plate)=>plate.finish===fit.finish&&(fit.article==='71T0550'?plate.sku==='173L6100':plate.sku!=='173L6100');
+export function internalPullout(s,key){
+ const side=installedSide(s.front,key);
+ const section=side==='right'?s.sections-1:0;
+ if(s.kitchenBasket&&!s.kitchenModel?.includes('cargo')&&s.kitchenModel!=='base-geo')return true;
+ return s.drawerBanks?.some((bank,i)=>bank?.kind==='internal'&&(s.sections===1||sectionOf(i)===section))??false;
+}
+export function applicationHinge(s,key){
+ return internalPullout(s,key)?'71B7550':'71B3550';
+}
+export function fitAutomaticHinges(s){
+ if(!s.front?.hinges)return;
+ const hinges={...s.front.hinges};let changed=false;
+ for(const [key,h] of Object.entries(hinges)){
+  if(!['71B3550','71B7550'].includes(h.article)||h.manual||h.push||h.special||h.cover||h.limiter)continue;
+  const article=applicationHinge(s,key);
+  if(article===h.article||h.article==='71B7550'&&!h.automatic)continue;
+  hinges[key]={article,...(article==='71B7550'?{automatic:true}:{})};changed=true;
+ }
+ if(changed)s.front={...s.front,hinges};
+}
 export const kitchenZ1Default=Object.freeze({article:'71T950A-ONS',plate:'175H3100'});
 export const hingeBrand=fit=>fit?.brand??'AKS';
 export function lowerBlindHinge(lowerHinge){
@@ -19,8 +43,8 @@ export function withMountingPlate(fit,selection){
   return fit;
  }
  if(hingeBrand(fit)!=='Blum')return fit;
- const sku=selection??(fit.frame?'175H3100':'173H7100');
- const plate=blumPlates.find(p=>p.sku===sku&&p.finish===fit.finish);
+ const sku=selection??fit.defaultPlate??(fit.frame?'175H3100':'173H7100');
+ const plate=blumPlates.find(p=>p.sku===sku&&plateFits(fit,p));
  if(!plate)throw Error('Для петли Blum выберите планку H0 в отделке петли.');
  return {...fit,plate,plateSpan:plate.plateSpan,plateReach:plate.plateReach,plateDepth:plate.plateDepth};
 }
@@ -53,7 +77,7 @@ export const compatibleHinge=(hinge,push)=>!push||hinge.closing==='springless';
 export function chooseHinge(kind,push,preferred,frame=hingeCatalogue[preferred]?.frame??'board',brand=frame==='Z1'?'Blum':hingeCatalogue[preferred]?.frame?'AKS':hingeBrand(hingeCatalogue[preferred])){
  const current=hingeCatalogue[preferred];
  if(hingeBrand(current)===brand&&current?.kind===kind&&(current.frame??'board')===frame&&compatibleHinge(current,push))return current;
- const score=p=>Number(p.fixing!==(current?.fixing??'screw'))*8+Number(p.closing!==(push?'springless':current?.closing??'soft'))*4+Number(p.series!==current?.series)*2+Number(p.finish==='ONS');
+ const score=p=>Number(Boolean(p.defaultPlate))*16+Number(p.fixing!==(current?.fixing??'screw'))*8+Number(p.closing!==(push?'springless':current?.closing??'soft'))*4+Number(p.series!==current?.series)*2+Number(p.finish==='ONS');
  return Object.values(hingeCatalogue).filter(p=>hingeBrand(p)===brand&&(p.frame??'board')===frame&&p.kind===kind&&compatibleHinge(p,push))
   .sort((a,b)=>score(a)-score(b)||a.article.localeCompare(b.article))[0];
 }
@@ -66,6 +90,11 @@ export function hingeProduct(f,key){
  const setting=settingFor(f,key),p=hingeCatalogue[setting.article];
  if(!p)throw Error('Выберите петлю из каталога для этого фасада.');
  if(!compatibleHinge(p,setting.push))throw Error('Для открывания нажатием выберите петлю без пружины.');
+ const extra=applications.special[setting.special?.kind];
+ if(extra){
+  if(setting.special.kind==='fold')return withMountingPlate(hingeCatalogue['71B7550'],'175H3100');
+  return {...withMountingPlate(p,extra.plate),armSpan:extra.armSpan,armDepth:extra.armDepth};
+ }
  return withMountingPlate(p,setting.plate);
 }
 export const onDivider=(f,key)=>rowFrontMode(f?.swing)?rowInnerHinge(f,key):hingeProduct(f,key).kind==='half'||settingFor(f,key).central===true;

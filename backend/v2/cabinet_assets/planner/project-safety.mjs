@@ -1,4 +1,5 @@
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
+import {hardwareReadiness,readinessLabels} from './hardware-readiness.mjs';
 import {checkProject} from './project-checks.mjs?v=20261212-assist';
 import {showTechnology} from './technology-preview.mjs?v=20261212-assist';
 import {fitSavedKitchenDrawers,fitSavedBlindHinges} from './assistant-model.mjs';
@@ -126,8 +127,15 @@ export class ProjectSafety {
   }
   showChecks(){
     let issues;
-    try{issues=this.report().issues;}catch(error){this.bridge.status(message(error));return;}
+    try{issues=this.fullReport();}catch(error){this.bridge.status(message(error));return;}
     this.checkList.replaceChildren();
+    const badges=el('div');badges.className='mf-readiness';badges.setAttribute('role','status');
+    for(const [name,value,state] of readinessLabels(this.bridge.state(),issues,this.app.estimate?.quote)){
+     const row=el('div',null,'mf-version-row');row.dataset.readiness=state;
+     const mark=el('strong',name);mark.style.color={ok:'#156445',warning:'#865311',error:'#a12a21'}[state];
+     row.append(mark,el('span',value));badges.append(row);
+    }
+    this.checkList.append(badges);
     if(!issues.length)this.checkList.append(el('p','Замечаний по текущему проекту нет.'));
     const severity={error:'Исправить',warning:'Проверить',info:'Уточнить'};
     for(const issue of issues){
@@ -238,9 +246,13 @@ export class ProjectSafety {
     }catch(error){this.bridge.status(message(error));}
   }
   report(scene=this.bridge.state()){return checkProject(scene,{template:this.bridge.template,material:this.bridge.material,estimate:this.app.estimate?.quote});}
+  fullReport(){
+    const report=this.report(),extra=hardwareReadiness(this.bridge.state(),this.app?.scene?.entries);
+    return [...extra.issues,...report.issues];
+  }
   orderError(){
     if(!this.bridge.state().items.length)return 'Добавьте мебель в проект.';
-    const issue=this.report().issues.find(issue=>issue.severity==='error');
+    const issue=this.fullReport().find(issue=>issue.severity==='error');
     return issue?[issue.name,issue.message].filter(Boolean).join(' · '):'';
   }
   dispose(){clearTimeout(this.timer);this.capture(false);this.unsubscribe?.();this.abort.abort();for(const d of document.querySelectorAll('.mf-project-dialog'))d.remove();delete window.MF_PROJECT_SAFETY;}

@@ -3,7 +3,7 @@ import {dryerLayout} from './wall-dryer.mjs';
 import {vmud,isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {edgeHandleSetback} from './kitchen-workshop.mjs';
 import {basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
-import {installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
+import {fitAutomaticHinges,installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {applyLighting} from './wardrobe-lighting.mjs';
 import {canMachine,checkBackMount,backPanel,backCut,backTrim,backSideTrim,rearClearance} from './panel-machining.mjs';
 import {aboveGola,installedOpenings} from './wardrobe-gola-shelves.mjs';
@@ -49,6 +49,7 @@ export function carcassSpec(input={}){
   const s={recipe:recipe.id,width:recipe.w,height:recipe.h,depth:recipe.d,thickness:18,
     shelves:recipe.shelves,sections:recipe.sections,back:recipe.back,elevation:0,
     shelfSetback:20,shelfGap:0,edgeThickness:1,edgePolicy:'front',...input};
+  fitAutomaticHinges(s);
   const sinkOffset=sinkDoorHingeOffset(s);
   if(s.front&&sinkOffset)s.front={...s.front,offset:sinkOffset};
   for(const [key,min,max,label] of [['width',s.kitchenModel==='base-cargo'?150:200,2400,'Ширина'],['height',s.kitchenModel==='wall-loft'?150:200,3000,'Высота'],['depth',s.kitchenModel==='base-swing'?138:200,1200,'Глубина'],

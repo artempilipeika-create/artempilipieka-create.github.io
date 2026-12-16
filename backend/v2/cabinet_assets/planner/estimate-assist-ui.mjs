@@ -132,7 +132,7 @@ function review(ui,groups,variant=null){
           close();ui.dialog.close();app.adapter.select(id);app.scene.fit('selected');
         }));
       }
-      if(!variant&&row.price_edit)target.append(button('Цена материала',()=>{close();ui.editMaterial(row);}));
+      if(!variant&&row.price_edit)target.append(button(row.price_edit.key.startsWith('hardware:')?'Цена фурнитуры':'Цена материала',()=>{close();ui.editMaterial(row);}));
       if(!variant&&!target.children.length&&check.disabled)target.append(button('Проверить проект',()=>{close();ui.dialog.close();app.safety.showChecks();}));
       if(target.children.length)info.append(target);
       line.append(info);section.append(line);

@@ -1,5 +1,5 @@
 import {chooseHinge,compatibleHinge} from './wardrobe-push-ui.mjs';
-import {hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
+import {specialApplications,plateFits,applicationHinge,hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
 
@@ -9,7 +9,7 @@ export function plateControls(section,fit,choose){
  const current=fit.plate,options=el('div');options.className='wardrobe-prime-cards';
  section.append(el('strong','Ответная планка на стойке'));
  options.setAttribute('role','group');options.setAttribute('aria-label','Ответная планка Blum');
- for(const plate of blumPlates.filter(p=>p.finish===fit.finish)){
+ for(const plate of blumPlates.filter(p=>plateFits(fit,p))){
   const name=(plate.shape==='cross'?'Крестообразная':'Прямая')+' H0 · '+plate.sku+' · '+plate.finish;
   const card=button('',()=>choose(plate.sku)),figure=el('figure'),img=el('img');
   card.dataset.plateArticle=plate.sku;card.setAttribute('aria-pressed',String(plate.sku===current.sku));
@@ -34,7 +34,8 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    if(selected)return;
    const fit=chooseHinge(product.kind,current.push,current.article,product.frame??'board',brand);
    if(!fit)return;
-   const value={...current,article:fit.article};delete value.plate;set(value);
+   const article=fit.article==='71B3550'?applicationHinge({...s,front:f},key):fit.article;
+   set({article,...(current.push?{push:current.push}:{}),...(current.recess!=null?{recess:current.recess}:{}),...(current.central?{central:true}:{})});
   });
   b.dataset.hingeBrand=brand;b.disabled=Boolean(product.frame&&brand==='AKS');b.setAttribute('aria-pressed',String(selected));brands.append(b);
  }
@@ -44,7 +45,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   if(rowFrontMode(f.swing)&&kind!=='inset'&&kind!==(rowInnerHinge(f,key)?'half':'overlay'))continue;
   const next=chooseHinge(kind,current.push,product.brand==='Blum'?current.article:({overlay:'112595',half:'112644',inset:'112650'})[kind]);
   const tab=button(label,()=>{
-   if(next&&product.kind!==kind){set({article:next.article,...(current.push?{push:current.push}:{}),...(current.plate?{plate:current.plate}:{})});}
+   if(next&&product.kind!==kind){set({article:next.article,...(current.push?{push:current.push}:{}),...(current.plate&&current.plate!=='173L6100'?{plate:current.plate}:{})});}
   });
   tab.dataset.hingeKind=kind;tab.setAttribute('aria-pressed',String(product.kind===kind));
   if(kind==='half'&&s.sections<2){tab.disabled=true;tab.title='Добавьте перегородку в разделе «Полки».';}
@@ -68,10 +69,65 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   product.kind==='half'?'Петли на перегородке '+(row?Number(mountKey(s,key).slice(8))+1:middleDivider(s).index+1)+' · заход '+((s.thickness-meetingGap(f,key,s))/2)+' мм.':
   'Петли на '+(side==='left'?'левой':'правой')+' боковине · заход '+(s.thickness-1.5)+' мм.'));
  if(s.sections<2)section.append(el('small','Для полунакладной петли добавьте перегородку в разделе «Полки».'));
+ if(product.brand==='Blum'&&product.kind==='overlay'&&!product.frame&&!current.push){
+  const automatic=applicationHinge({...s,front:f},key);
+  const pick=(title,choices,value,fn)=>{
+   const wrap=el('label',title),select=el('select');select.setAttribute('aria-label',title);
+   for(const [id,label] of choices)select.add(new Option(label,id));
+   select.value=value;select.onchange=()=>fn(select.value);wrap.append(select);section.append(wrap);
+  };
+  const measure=(title,value,fn)=>{
+   const wrap=el('label',title),input=el('input');input.type='number';input.min=1;input.step=1;input.value=value??'';
+   input.onchange=()=>{if(input.reportValidity())fn(input.valueAsNumber);};input.required=true;
+   wrap.append(input);section.append(wrap);
+  };
+  const special=current.special;
+  pick('Применение петли',[
+   ['auto','Авто · '+(automatic==='71B7550'?'155° · внутреннее выдвижение':'110° · распашной фасад')],
+   ['manual','Выбрать петлю вручную'],['mini','Узкая рамка · MINI Ø26'],
+   ['glass','Стекло без рамки · CRISTALLO'],['mirror','Зеркало · CRISTALLO'],
+   ['thin','Тонкий фасад · EXPANDO T'],['fold','Складные двери · 60°']
+  ],special?.kind??(current.article==='71T0550'?'mini':current.manual||!['71B3550','71B7550'].includes(current.article)?'manual':'auto'),kind=>{
+   if(kind==='auto')return set({article:automatic,...(automatic==='71B7550'?{automatic:true}:{})});
+   if(kind==='manual')return set({article:current.article,manual:true});
+   if(kind==='mini')return set({article:'71T0550',manual:true});
+   const glass=['glass','mirror'].includes(kind);
+   set({article:'71B3550',manual:true,special:{kind,material:glass?kind:kind==='thin'?'mdf':'chipboard',thickness:glass?6:kind==='thin'?12:18,main:'71B7550'}});
+  });
+  if(special){
+   const sample=specialApplications[special.kind],code=sample.article;
+   const change=patch=>set({...current,special:{...special,...patch}});
+   const fig=el('figure');fig.className='fitting-card';const image=el('img');
+   image.src=sample.photo;image.alt=code;image.loading='lazy';
+   fig.append(image,el('figcaption','Blum · '+code+' · никель · эскиз'));section.append(fig);
+   if(special.kind==='thin')pick('Материал тонкого фасада',[['mdf','МДФ'],['chipboard','ЛДСП'],['compact','Компакт-плита'],['other','Другой материал']],special.material,material=>change({material}));
+   if(special.kind==='fold')pick('Основная петля',[['71B7550','155° · 71B7550'],['170','170° · уточнить артикул']],special.main??'71B7550',main=>change({main}));
+   measure('Толщина фасада, мм',special.thickness,thickness=>change({thickness}));
+   const detail={thin:'EXPANDO T · 8–14 мм. По образцу два отверстия Ø10 × 6 мм. Уточните прочность материала.',
+    glass:'CRISTALLO · площадка под стекло 70T4568C V25SMNI. Без сверления стекла.',
+    mirror:'CRISTALLO · площадка под зеркало 70T4568C 500SANI. Уточните покрытие зеркала.',
+    fold:'Межфасадная петля 79T8500 и планка 173L6100. В 3D показан габарит первой двери, кинематика сгиба не проверена.'};
+   section.append(el('p',detail[special.kind]),el('small','Эскиз для предварительной сметы. Выпуск заблокирован до проверки фасада и присадки.'));
+   return;
+  }
+  if(current.article==='71T0550'){
+   measure('Ширина стойки рамки, мм',current.railWidth,railWidth=>set({...current,railWidth}));
+   section.append(el('small','MINI 94° · 71T0550 · чашка Ø26 × 12,5 мм. Требуется сплошное основание в зоне крепления.'));
+  }
+  function accessory(label,prop){
+   const wrap=el('label',label),input=el('input');input.type='checkbox';input.checked=Boolean(current[prop]);
+   input.onchange=()=>{const v={...current,manual:true};delete v.automatic;if(input.checked)v[prop]=true;else delete v[prop];set(v);};
+   wrap.className='hinge-option';wrap.prepend(input);section.append(wrap);
+  }
+  if(['71B3550','71B7550'].includes(current.article))accessory('Заглушка чашки на каждую петлю','cover');
+  if(current.article==='71B7550')accessory('Ограничитель до 92° · 70T7553.09','limiter');
+ }
  const options=el('div');options.className='wardrobe-prime-cards';options.setAttribute('role','group');options.setAttribute('aria-label','Модели петель');
  for(const fit of Object.values(hingeCatalogue).filter(p=>hingeBrand(p)===hingeBrand(product)&&p.frame===product.frame&&p.kind===product.kind&&compatibleHinge(p,current.push))){
   const card=button('',()=>{
-   if(fit.article!==current.article)set({...current,article:fit.article});
+   if(fit.article!==current.article)set({article:fit.article,manual:true,...(current.push?{push:current.push}:{}),
+    ...(current.recess!=null?{recess:current.recess}:{}),...(current.central?{central:true}:{}),
+    ...(current.plate&&plateFits(fit,{sku:current.plate,finish:fit.finish})?{plate:current.plate}:{})});
   });
   card.dataset.hingeArticle=fit.article;
   card.setAttribute('aria-label',fit.series+' '+fit.article+' '+closingNames[fit.closing]+' '+(fit.fixing==='euro'?'еврошурупы':'саморезы'));

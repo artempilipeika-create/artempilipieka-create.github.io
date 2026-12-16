@@ -119,7 +119,7 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
    if(result.hinge!==fields.hinge)result.hingeSettings=null;
   }
   if(['base-swing','base-sink','base-basket','base-geo','base-cargo'].includes(fields.id)&&inherited('hinge')&&preferences.lowerHinge){
-   const compatible=setting=>!setting?.push&&hingeCatalogue[setting?.article]?.kind==='overlay';
+   const compatible=setting=>!setting?.manual&&!setting?.special&&!setting?.push&&hingeCatalogue[setting?.article]?.kind==='overlay';
    if(compatible({article:fields.hinge}))result.hinge=preferences.lowerHinge;
    if(fields.hingeSettings)result.hingeSettings=Object.fromEntries(Object.entries(fields.hingeSettings).map(([key,setting])=>
     [key,compatible(setting)&&setting.article!==preferences.lowerHinge?{article:preferences.lowerHinge}:setting]));

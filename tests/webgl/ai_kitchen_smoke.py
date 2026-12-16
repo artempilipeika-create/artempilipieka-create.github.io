@@ -726,7 +726,7 @@ def corner_joint(page, projects, pid):
     def verify_gola(main):
         with page.expect_download() as downloaded:click_bazis_export(page)
         payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-        assert payload['minimum_importer']=='9.9.84'
+        assert payload['minimum_importer']=='9.9.85'
         parts=payload['items']
         assert sorted((p['span_mm'],p['mitre_end']) for p in parts if p.get('wardrobe_profile') and p['article']=='118124')==[(main,'left'),(662.8,'right')]
         blanks={p.get('blank_item_id'):p['blank'] for p in parts if p.get('blank')}
@@ -783,7 +783,7 @@ def corner_joint(page, projects, pid):
     form.get_by_role('button',name='Закрыть',exact=True).click()
     with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-    assert payload['minimum_importer']=='9.9.84'
+    assert payload['minimum_importer']=='9.9.85'
     parts=payload['items']
     boards={p['blank_item_id']:p for p in parts if p.get('blank') and p['blank_item_id'].startswith(ids['corner']+':')}
     assert all(p['blank']['edge_code']=='1111' for p in boards.values())
@@ -871,7 +871,7 @@ def corner_joint(page, projects, pid):
     visible_back('rabbet')
     with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-    assert payload['minimum_importer']=='9.9.84' and payload['hierarchical_positions'] is False
+    assert payload['minimum_importer']=='9.9.85' and payload['hierarchical_positions'] is False
     stock=next(row for row in payload['items'] if (row.get('construction') or {}).get('adjusted_panels'))
     width=stock['target']['width']
     c=stock['construction']

@@ -70,18 +70,42 @@ UPPER_COMMON=[
     _row('Гвозди 1,4x25 РМЗ',52),
 ]
 
-def _blum_hardware(fit, plate_sku, quantity):
+def _blum_hardware(fit, plate_sku, quantity, setting=None):
+    setting = setting or {}
+    special = setting.get('special')
+    if special:
+        kind = special['kind']
+        kit = {
+            'glass': ('71B4500C','70T4568C-V25SMNI','175H3100'),
+            'mirror': ('71B4500C','70T4568C-500SANI','175H3100'),
+            'thin': ('71B453T','175H3100'),
+            'fold': ('79T8500','173L6100','71B7550','175H3100'),
+        }[kind]
+        if kind=='fold' and special.get('main')=='170':
+            kit = ('79T8500','173L6100')
+        from .hardware_purchasing import hardware_catalogue
+        book = hardware_catalogue()
+        rows = [_row(book['hardware:pcs:'+sku]['name'],quantity,'pcs',sku) for sku in kit]
+        if kind=='fold' and special.get('main')=='170':
+            rows.append(_row('Петля 170° и планка · уточните артикул комплекта',quantity,'set'))
+        return rows
     from .assistant_model import BLUM_PLATES
     if fit.get('blindPlate'):
         return [_row(f"Петля Blum {fit['series']} {fit['angle']}° под фальшпанель с доводчиком · {fit['finish']}",quantity,'pcs',fit['article']),
                 _row(f"Крестообразная ответная планка Blum H3 · {fit['finish']}",quantity,'pcs',fit['blindPlate']['article'])]
     kind={'overlay':'накладная','half':'полунакладная','inset':'вкладная'}[fit['kind']]
     closing={'soft':'с доводчиком','standard':'с пружиной','springless':'без пружины'}[fit['closing']]
-    sku=plate_sku or ('175H3100' if fit.get('frame') else '173H7100')
+    sku=plate_sku or fit.get('defaultPlate') or ('175H3100' if fit.get('frame') else '173H7100')
     plate=BLUM_PLATES[(sku,fit['finish'])]
     shape='Прямая' if plate['shape']=='straight' else 'Крестообразная'
-    return [_row(f"Петля Blum {fit['series']} {fit['angle']}° {kind} {closing} · {fit['finish']}",quantity,'pcs',fit['sku']),
+    rows = [_row(f"Петля Blum {fit['series']} {fit['angle']}° {kind} {closing} · {fit['finish']}",quantity,'pcs',fit['sku']),
             _row(f"{shape} ответная планка Blum H0 · {fit['finish']}",quantity,'pcs',sku)]
+    if setting.get('cover'):
+        cap='70T7504' if fit['article']=='71B7550' else '70T3504'
+        rows.append(_row('Заглушка чашки Blum · никель',quantity,'pcs',cap))
+    if setting.get('limiter'):
+        rows.append(_row('Ограничитель Blum 155° до 92°',quantity,'pcs','70T7553.09'))
+    return rows
 
 
 def drawer_slide_length(depth):
@@ -495,14 +519,20 @@ def _panel_hardware(it):
             if grip['edge'] in ('left','right'):w+=rise
             else:h+=rise
         mass=spec['front'].get('massKg') or w*h*18*700/1e9
-        for n,(limit,kg) in enumerate([(900,8),(1600,13),(2000,17),(2400,22)],2):
+        from .assistant_model import DOOR_HINGES
+        selected=(spec['front'].get('hinges') or {}).get(key) or {}
+        model=DOOR_HINGES.get(selected.get('article'),{})
+        levels=([(750,6),(1500,12),(2000,17),(2400,22)]
+                if model.get('brand')=='Blum' and model['kind']!='blind'
+                else [(900,8),(1600,13),(2000,17),(2400,22)])
+        for n,(limit,kg) in enumerate(levels,2):
             if w<=(626 if (spec.get('workshop') or {}).get('cornerFinish')=='vmud' else 600) and h<=limit and mass<=kg:
                 from .assistant_model import DoorHingeSetting, DOOR_HINGES
                 setting=(spec['front'].get('hinges') or {}).get(key) or {}
                 sku=DoorHingeSetting.model_validate(setting).article if setting else '112595'
                 fitting=DOOR_HINGES[sku]
                 if fitting.get('brand')=='Blum':
-                    rows=_blum_hardware(fitting,setting.get('plate'),n)
+                    rows=_blum_hardware(fitting,setting.get('plate'),n,setting)
                 else:
                     kind={'overlay':'накладная','half':'полунакладная','inset':'вкладная','blind':'под фальшпанель'}[fitting['kind']]
                     fixing='еврошурупы' if fitting['fixing']=='euro' else 'саморезы'

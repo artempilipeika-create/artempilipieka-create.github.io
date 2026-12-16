@@ -1,0 +1,108 @@
+import {angleLimit,clearanceSession,drawerStroke,leafKey,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
+import {doorHinges} from './wardrobe-hinges.mjs';
+import {hingeProduct,settingFor} from './wardrobe-hinge-layout.mjs';
+import {localPoint} from './blank-bindings.mjs';
+import {nativeCarcassJoints} from './carcass-joints.mjs';
+import {nativeShelfSupports} from './sekura.mjs';
+
+const mm=n=>String(Math.ceil(n*10)/10).replace('.',',')+' мм';
+export function applicationError(setting,s){
+ const v=setting.special;
+ if(v){
+  if(v.kind==='thin'&&(v.thickness<8||v.thickness>14))
+   return 'EXPANDO T · толщина вне диапазона 8–14 мм на '+mm(Math.max(8-v.thickness,v.thickness-14))+'. Выберите допустимую толщину.';
+  return {thin:'EXPANDO T · подтвердите материал и карту обработки тонкого фасада.',
+   glass:'CRISTALLO · подтвердите стекло, клеевые площадки и схему фиксации.',
+   mirror:'CRISTALLO · подтвердите покрытие зеркала и клеевые площадки.',
+   fold:'Складные двери · проверьте обе створки, основную петлю и межфасадную присадку.'}[v.kind];
+ }
+ if(setting.article==='71T0550'){
+  if(!setting.railWidth)return 'MINI · укажите ширину сплошной стойки рамки.';
+  const span=s.thickness-1.5+18;
+  if(setting.railWidth<span)return 'MINI · до габарита чашки не хватает '+mm(span-setting.railWidth)+'. Расширьте стойку до '+mm(span)+' или больше.';
+ }
+ return '';
+}
+
+export function hardwareReadiness(scene,entries=null){
+ const items=scene.items??[],issues=[],groups=new Map();
+ let mechanisms=0;
+ function add(it,code,message,severity='error'){
+  issues.push({code,id:code+':'+it.item_id+':'+issues.length,itemId:it.item_id,
+   name:it.assistant_carcass?.name||it.name||'Модуль',message,severity});
+ }
+ for(const it of items){
+  const id=it.assistant_carcass?.group_id;if(!id)continue;
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push(it);
+ }
+ for(const [id,parts] of groups){
+  const s=parts[0].assistant_carcass.spec;
+  const leaves=parts.filter(p=>viewingDoor(p)&&p.blank_axis==='front'&&s?.front?.hinges?.[leafKey(p)]);
+  if(!leaves.length||s.kitchenModel==='wall-loft')continue;
+  const angles=new Map(),session=clearanceSession(items,entries,scene.room,{id,degrees:key=>angles.get(key)??0});
+  let fixed=[];
+  try{fixed=[...nativeCarcassJoints(parts),...nativeShelfSupports(parts)];}
+  catch(e){add(parts[0],'joint-conflict',e.message);}
+  for(const leaf of leaves){
+   const key=leafKey(leaf),choice=settingFor(s.front,key);
+   try{
+    const error=applicationError(choice,s);
+    if(error){add(leaf,'application',error);continue;}
+    const fit=hingeProduct(s.front,key),axes=doorHinges(leaf,parts);
+    if(!axes.length){add(leaf,'hinge-axes','Нет подтверждённых осей петель. Проверьте стойку и фасад.');continue;}
+    if(fit.cupDepth&&leaf.depth<=fit.cupDepth){
+     add(leaf,'cup','Чашка Ø'+fit.cupDiameter+' проходит насквозь. Нужен фасад толще '+mm(fit.cupDepth)+'.');
+    }
+    if(fit.plate)for(const h of axes){
+     const pos=localPoint(h.position,h.rotation);
+     for(const [dz,dy] of fit.plate.pilots)for(const part of fixed){
+      if(part.host_blank_id!==h.host_blank_id||!part.position)continue;
+      const other=localPoint(part.position,h.rotation);
+      const vertical=Math.abs(part.position.y-h.position.y-dy),depth=Math.abs(other.z-pos.z+dz);
+      // The confirmed Ø2 pilot must clear the Ø8 dowel or the Ø5 shelf pin.
+      const r=part.joint_part==='dowel'?5:part.shelf_blank_id?3.5:0;
+      if(r&&Math.hypot(vertical,depth)<r-.01)add(leaf,'pilot','Присадка планки '+fit.plate.sku+' пересекает крепление «'+part.name+'». Разнесите оси по высоте ещё на '+mm(Math.sqrt(r*r-depth*depth)-vertical)+'.');
+     }
+    }
+    const limit=angleLimit(leaf),result=session.swing(leaf,0,limit);
+    const degrees=Math.max(0,result.degrees);
+    angles.set(leaf.item_id,Math.min(90,degrees));mechanisms++;
+    if(result.contact&&degrees<limit-.1){
+     const needed=Math.min(90,limit);
+     const msg='Открывание до '+degrees+'° из '+limit+'° · '+result.contact.obstacle+'. ';
+     add(leaf,'swing',msg+(degrees<needed?'Измените сторону открывания или отступ до препятствия.':
+      'Проверьте ограничитель угла или измените сторону открывания.'),degrees<needed-.1?'error':'warning');
+    }
+   }catch(e){add(leaf,'hinge-fit',e.message);}
+  }
+  const moving=new Set(parts.filter(p=>p.item_id.endsWith('-face')&&s.drawerBanks?.[Number(slidingKey(p)?.split('-')[0])]?.kind==='internal').map(slidingKey).filter(Boolean));
+  if(s.workshop?.magicCorner)moving.add('magic');
+  if(s.kitchenBasket?.article==='115611')for(let i=1;i<=s.kitchenBasket.count;i++)moving.add('inner-basket-'+i);
+  for(const key of moving){
+   try{
+    const travel=drawerStroke(items,id,key),hit=session.drawer(key);mechanisms++;
+    if(hit&&hit.time<.9999){
+     const msg=key==='magic'?'Магический угол · траектория пересекает '+hit.obstacle:
+      (key.startsWith('inner')?'Корзина':'Шуфляда')+' · '+hit.obstacle+'. Для полного выдвижения не хватает '+mm(travel*(1-hit.time));
+     add(leaves[0],'travel',msg+'. Проверьте открывание, петли и боковой отступ.');
+    }
+   }catch(e){add(leaves[0],'travel',e.message);}
+  }
+ }
+ return {issues,mechanisms};
+}
+
+export function readinessLabels(scene,issues,quote){
+ const empty=!scene.items?.length;
+ const errors=issues.filter(i=>i.severity==='error');
+ const check=issues.some(i=>i.code==='swing'||i.code.startsWith('opening'));
+ const unverified=issues.some(i=>i.code==='application');
+ const geometry=errors.some(i=>!['application','draft-execution'].includes(i.code));
+ const draft=scene.items?.some(i=>i.draft_execution);
+ return [
+  ['Конструкция',empty?'Нет модулей':geometry?'Найдены ошибки':unverified?'Нужна проверка фасада':check?'Проверьте открывание':'Проверена',geometry?'error':empty||check||unverified?'warning':'ok'],
+  ['Смета',!quote?'Ожидает расчёта':quote.complete?'Рассчитана':'Предварительная'+(quote.missing?' · уточнить '+quote.missing:''),quote?.complete?'ok':'warning'],
+  ['Производство',empty?'Нет модулей':errors.length||draft?'Выпуск заблокирован':'Нет блокирующих ошибок',empty?'warning':errors.length||draft?'error':'ok']
+ ];
+}

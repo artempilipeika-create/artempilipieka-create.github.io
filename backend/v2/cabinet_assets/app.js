@@ -255,7 +255,7 @@ async function estimateSettings(){
 }
 $('estimate-settings').onclick=()=>run(estimateSettings);
 
-const priceUnits={sheet:'за лист',m2:'за м²',m:'за погонный метр'};
+const priceUnits={pcs:'за штуку',pair:'за пару',set:'за комплект',stock:'за хлыст',sheet:'за лист',m2:'за м²',m:'за погонный метр'};
 const materialPriceRoute='/account/material-prices';
 function accountCurrency(label,value){
  const options=Array.from($('register-currency').options,option=>[option.value,option.textContent]);
@@ -318,24 +318,32 @@ async function materialPrices(){
  query.maxLength=100;
  const missingLabel=node('label','Без своей цены','check-label'),missing=node('input');missing.type='checkbox';
  missingLabel.prepend(missing);
- search.append(queryLabel,node('button','Найти','secondary'),missingLabel);
+ const [sectionLabel,section]=selectField('Раздел','section',[['materials','Материалы'],['hardware','Фурнитура']],'materials');
+ const baseLabel=node('label','Без цены поставщика','check-label'),base=node('input');base.type='checkbox';
+ baseLabel.prepend(base);baseLabel.hidden=true;
+ search.append(sectionLabel,queryLabel,node('button','Найти','secondary'),missingLabel,baseLabel);
  const results=node('div');results.id='material-price-results';
  const pager=node('div',undefined,'actions');
- let offset=0,searchTerm='';
+ let offset=0,searchTerm='',sequence=0;
  async function refresh(next=offset){
-  const params=new URLSearchParams({q:searchTerm,missing:String(missing.checked),offset:String(next),limit:String(pageSize)});
+  const requestId=++sequence;
+  const params=new URLSearchParams({section:section.value,no_base:String(base.checked),q:searchTerm,missing:String(missing.checked),offset:String(next),limit:String(pageSize)});
   const data=await api(materialPriceRoute+'?'+params);
-  if(!results.isConnected)return;
+  if(!results.isConnected||requestId!==sequence)return;
   if(next>0&&data.items.length===0)return refresh(Math.max(0,next-pageSize));
   offset=next;
   results.replaceChildren();pager.replaceChildren();
-  if(!data.items.length){results.append(node('p','Материалы не найдены.','muted'));return;}
+  if(!data.items.length){results.append(node('p','По этому запросу ничего не найдено.','muted'));return;}
   const listing=node('ul',undefined,'material-price-list');
   for(const item of data.items){
    const row=node('li'),description=node('div'),material=node('strong',item.name);
    material.setAttribute('data-mf-no-translate','');
    description.append(material);
    if(item.article)description.append(node('small',item.article,'muted'));
+   if(section.value==='hardware'){
+    description.append(node('small',item.catalogue_price==null?'Требуется цена поставщика':[
+     'Общий каталог',projectMoney(item.catalogue_price,'BYN',6)+' '+priceUnits[item.unit],item.checked].filter(Boolean).join(' · '),'muted'));
+   }
    const price=item.amount==null?'Указать цену':projectMoney(item.amount,item.currency,6)+' '+priceUnits[item.unit];
    const edit=node('button',price,'secondary');edit.type='button';edit.onclick=()=>editAccountPrice(item,refresh);
    edit.setAttribute('aria-label',(item.amount==null?'Указать цену':'Изменить цену')+' · '+item.name);
@@ -346,7 +354,8 @@ async function materialPrices(){
   if(offset+data.items.length<data.total)pager.append(button('Дальше',()=>refresh(offset+pageSize),true));
  }
  search.onsubmit=event=>{event.preventDefault();searchTerm=query.value.trim();run(()=>refresh(0));};
- missing.onchange=()=>run(()=>refresh(0));
+ section.onchange=()=>{baseLabel.hidden=section.value!=='hardware';base.checked=false;search.requestSubmit();};
+ missing.onchange=base.onchange=()=>search.requestSubmit();
  content.append(settings,search,results,pager);
  await refresh();
 }

@@ -1,3 +1,4 @@
+import {basketLayout} from './kitchen-baskets.mjs';
 import {planAksPush} from './wardrobe-push-layout.mjs';
 import pushKit from './wardrobe-push-open.json' with {type:'json'};
 import {doorPushGap,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
@@ -67,6 +68,14 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
   const {bands,hingeClearance}=dryerLayout(spec);
   for(const [a,b] of bands)blocked.push([host.elevation_mm-zero+a-hingeClearance,host.elevation_mm-zero+b+hingeClearance]);
  }
+ if(spec.kitchenBasket?.article==='115611'){
+  const bottom=items.find(it=>it.item_id===group_id+':bottom');
+  if(bottom)for(const {y,p} of basketLayout(spec)){
+   const [lo,hi]=p.bounds,base=bottom.elevation_mm-zero+y;
+   const clear=side==='left'?lo[0]:spec.width-2*spec.thickness-hi[0];
+   if(clear<(fit.armSpan?.[0]??23)+1)blocked.push([base+lo[1]-32,base+hi[1]+32]);
+  }
+ }
  const parts=new Map(items.map(item=>[item.item_id,item])),banks=[];
  let hasDrawers=false;
  function block(low,high,span){
@@ -123,7 +132,7 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
   return axes;
  }
  const index=Math.max(0,ideal.findIndex(y=>blocked.some(([a,b])=>y>=a&&y<=b)));
- const error=Error('Секция '+(section+1)+', '+(side==='left'?'левая':'правая')+' дверь: нет свободного положения для комплекта из '+count+' петель.');
+ const error=Error('Секция '+(section+1)+', '+(side==='left'?'левая':'правая')+' дверь. Нет свободного положения для '+count+' петель. Измените высоту полки или уменьшите число выдвижных элементов.');
  error.hingeConflict={side,section,y:zero+ideal[index],index};throw error;
 }
 
@@ -196,7 +205,7 @@ export function doorHinges(door,items){
    throw Error('Проверьте положение фасада относительно выбранной стойки.');
  if(fit.plate?.pilots.some(([dz])=>z-dz+2>at.z+host.depth/2||z-dz-2<at.z-host.depth/2))throw Error('Крепление планки Blum выходит за глубину стойки.');
  if(!fit.plate&&(z-37+3>at.z+host.depth/2||z-37-3<at.z-host.depth/2))throw Error('Крепление петли выходит за глубину стойки.');
- const cupMargin=fit.cupFromHostMm+overlay-17.5;
+ const cupMargin=fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
  if(!fit.frame&&fit.kind!=='overlay'&&(cupMargin<3||cupMargin>7))throw Error('Эта толщина стойки требует другой планки или присадки PRIME. Проверьте наложение фасада.');
  const center=hostKey.startsWith('divider-');
  const section=center?Number(hostKey.slice('divider-'.length))+(side==='left'?1:0):side==='left'?0:spec.sections-1;
@@ -225,7 +234,7 @@ export function doorHinges(door,items){
    const top=roof.elevation_mm-group.spec.height+group.spec.thickness+run.top-door.elevation_mm;
    obstacles.push([top+(run.cutBottom-run.top),top+(run.cutTop-run.top)]);
  }
- const finished=finishedFaceSize(door),{count}=hingeLoad(finished.width,finished.height,front.massKg,fit.frame);
+ const finished=finishedFaceSize(door),{count}=hingeLoad(finished.width,finished.height,front.massKg,fit.frame,false,fit.brand);
  const axes=cargoUpper?hingeAxes(door.height,count,front.offset):
   front.autoHinges||front.hinges?automaticAxes(door,host,items,side,obstacles,count,section,opposing,fit):hingeAxes(door.height,count,front.offset,obstacles);
  const [plateLow,plateHigh]=fit.plate?plateSpan(fit,side):[-26,26];
@@ -234,6 +243,7 @@ export function doorHinges(door,items){
  const opening=settingFor(front,key).push;
  const native=opening&&opening!==true&&fit.pushNative?fit.pushNative:fit;
  return axes.map(y=>({
+   ...(settingFor(front,key).special?{previewApplication:settingFor(front,key).special.kind}:{}),
    name:'Петля '+(fit.plate?'Blum ':'')+fit.series+' · '+door.name,article:fit.sku??fit.article,source_file:native.file,source_sha256:native.sha,...(fit.plate?{...(fit.frame?{wardrobe_z1_hinge:true}:{}),hinge_variant:fit.article,plate_sku:fit.plate.sku,finish:fit.finish}:{}),
    door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,rotation:angle,
    position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false
@@ -244,6 +254,7 @@ export function doorHinges(door,items){
 // and its cabinet plate from two independently pinned workshop files.
 export function nativeDoorHinges(door,items){
  return doorHinges(door,items).flatMap(axis=>{
+  if(axis.previewApplication)throw Error('Для специального фасада требуется подтверждённая карта присадки.');
   if(!axis.plate_sku)return [axis];
   const plate=withMountingPlate(hingeCatalogue[axis.hinge_variant],axis.plate_sku).plate;
   const {wardrobe_z1_hinge,...common}=axis;

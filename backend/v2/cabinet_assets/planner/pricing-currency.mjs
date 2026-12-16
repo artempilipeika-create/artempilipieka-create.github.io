@@ -18,7 +18,7 @@ export function currencyOptions(select){
   for(const [code,name] of estimateCurrencies)select.add(new Option(name,code));
 }
 
-export const purchaseUnits={sheet:'за лист',m2:'за м²',m:'за пог. м'};
+export const purchaseUnits={pcs:'за штуку',pair:'за пару',set:'за комплект',stock:'за хлыст',sheet:'за лист',m2:'за м²',m:'за пог. м'};
 export const purchasePrice=(amount,currency,unit)=>unitFormatter.format(Number(amount))+' '+currency+' '+purchaseUnits[unit];
 
 export function purchaseAmount(value){

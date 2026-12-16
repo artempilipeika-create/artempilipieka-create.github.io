@@ -36,7 +36,7 @@ for(const recipe of CARCASSES)test('full download export: '+recipe.id,async()=>{
  const before=JSON.stringify(items),e=exporter(items);await e.context.exportBazisProjectReady();const {payload,message,filename}=await e.result();
  const supports=recipe.sections*recipe.shelves*4;
  const vertical=recipe.id==='divided'?4:0;
- assert.equal(payload.minimum_importer,'9.9.84');
+ assert.equal(payload.minimum_importer,'9.9.85');
  assert.equal(new Set(payload.items.slice(0,items.length).map(row=>row.assembly_module.number)).size,items.length);
  assert.equal(payload.items.length,items.length+supports+vertical);
  assert.equal(payload.items.filter(p=>p.article==='95388').length,supports);assert.equal(filename,'Carcass_QA.mf-bazis.json');

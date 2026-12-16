@@ -2,10 +2,10 @@
 from decimal import Decimal
 from uuid import UUID
 
-from .material_prices import material_price_key
+from .material_prices import material_price_key, HARDWARE_UNITS
 
 
-UNITS = {'м': 'm', 'м²': 'm2'}
+UNITS = {**HARDWARE_UNITS, 'м²': 'm2'}
 
 
 def stock_price_key(kind, variant, *dimensions, article=None):

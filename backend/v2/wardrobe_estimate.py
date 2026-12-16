@@ -21,7 +21,7 @@ from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, STANDARD_GLUE_ALL
 from .estimate_market import stock_price_key
 from .execution_drafts import reference_geometry
 from .estimate_drilling import drill_key
-from .material_prices import GLASS_MATERIALS, glass_price_key
+from .material_prices import GLASS_MATERIALS, glass_price_key, HARDWARE_UNITS, hardware_price_key
 from .sales_hardware import module_hardware, purchasing_rows
 from .assistant_model import HANGERS, hanger_article, WALL_DRYERS, LOWER_DRYERS
 from .three_d_document import WARDROBE_RODS, with_installed_drawer_depths
@@ -119,6 +119,11 @@ class Lines:
                          rate=None if rate is None else decimal(rate), article=article, photo=photo,
                          source=record.get('source'), checked=record.get('date'), photoSeries=bool(record.get('photoSeries')),
                          reason=reason or ('Требуется цена' if rate is None else None))
+        if group=='hardware' and qty is not None:
+            code = article or ('Z1' if key=='frame-z1' else None)
+            if code=='05.0360':
+                code += '/base' if 'база' in name.lower() else '/stem'
+            price_key = hardware_price_key(code, HARDWARE_UNITS.get(unit))
         if self.market is not None and price_key:
             rows[key]['priceable'] = {'key': price_key, 'sheet_area': sheet_area}
 
@@ -440,6 +445,11 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.add('hardware','lighting-fit','Комплект подсветки',None,'',reason='Уточнить длину подсветки')
         spec = (item.get('assistant_carcass') or {}).get('spec') or {}
         feet = spec.get('feet') or {}
+        door_code = item['item_id'].split(':')[-1]
+        setup = ((spec.get('front') or {}).get('hinges') or {}).get(door_code) or {}
+        if setup.get('special'):
+            lines.add('work','special-hinge:'+item['item_id'],'Специальный фасад · '+item.get('name',''),None,'шт.',
+                      reason='Предварительная комплектация. Требуется карта обработки фасада и проверка присадки.')
         panel_key = item['item_id'].rpartition(':')[2]
         if feet.get('article')=='118779' and spec.get('bottomFit')=='none' and panel_key.startswith('divider-'):
             positions=spec.get('dividerPositions') or []
@@ -482,12 +492,15 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                           article=article,photo=product.get('photo'),
                           reason=None if rate is not None else 'Уточните цену и единицу поставки Blum · '+article)
                 continue
-            if kitchen.is_kitchen(item) and article not in ('71B3550','173H7100','175H3100','79B9550','173L6130') and re.search(r'blum|бл[юу]м|legrabox|леграбокс|tandembox|тандембокс|movento', name, re.I):
-                lines.add('hardware','blum:'+str(article or name),name,qty,UNITS.get(unit,unit),reason='BLUM пока не оценивается',article=article)
+            if kitchen.is_kitchen(item) and article not in prices and re.search(r'blum|бл[юу]м|legrabox|леграбокс|tandembox|тандембокс|movento', name, re.I):
+                lines.add('hardware','blum:'+str(article or name),name,qty,UNITS.get(unit,unit),reason='Уточните цену Blum по артикулу '+article,article=article)
                 continue
             product = prices.get(article,{})
             profile = drill_key(item,row,drilling)
             rule = [] if drawer in drawer_drilling else drilling.get(profile)
+            if row.get('hinge_fasteners'):
+                # Pilot holes are charged with the cup and mounting plate.
+                rule=[]
             if panel_key in ('top','mezz-top') and (hanger:=hanger_article(spec)):
                 if article==hanger:
                     config=HANGERS[article]

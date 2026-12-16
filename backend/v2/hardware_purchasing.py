@@ -1,0 +1,62 @@
+"""Manager-facing purchasing catalogue. One row per SKU and purchase unit."""
+import json
+from functools import lru_cache
+from pathlib import Path
+
+from .material_prices import hardware_price_key
+
+
+BASE = Path(__file__).parent
+PLAN = BASE / 'cabinet_assets' / 'planner'
+
+
+@lru_cache(maxsize=1)
+def hardware_catalogue():
+    def read(name):
+        return json.loads((PLAN / (name + '.json')).read_text(encoding='utf-8'))
+
+    rates = json.loads((BASE / 'estimate_data/hardware.json').read_text(encoding='utf-8'))
+    rows = {}
+    seen = set()
+
+    def add(code, name, unit):
+        sku = ' '.join((code or '').split())
+        key = hardware_price_key(sku, unit)
+        if not key or key in rows:
+            return
+        seen.add(sku)
+        rate = rates.get(sku, {})
+        amount = rate.get('price')
+        if amount is not None and unit != 'stock':
+            amount = round(amount / rate['pack'], 6)
+        rows[key] = dict(key=key, name=rate.get('name') or name or sku, article=sku, unit=unit,
+                         units=[unit], catalogue_price=amount, checked=rate.get('date'),
+                         supplier=rate.get('source'))
+
+    add('Z1','Алюминиевый профиль Z1','m')
+    for code, item in read('hardware-supplements').items():
+        add(code, item['name'], item['unit'])
+    for family in ('wall-dryers', 'lower-dryers', 'tall-cargo-kits', 'kitchen-pullouts',
+                   'kitchen-baskets', 'kitchen-magic-corners', 'cabinet-hangers'):
+        for code, item in read(family).items():
+            add(item.get('article') or code, item.get('label') or item.get('name') or item.get('series'),
+                'pcs' if code in ('84457','123728') else 'set')
+    for item in read('kitchen-corner-hinges') + read('wardrobe-prime-hinges'):
+        add(item['article'], item['file'].removesuffix('.fr3d'), 'pcs')
+    fittings = read('wardrobe-z1-data')
+    for group in ('boardHinges','hinges','plates'):
+        for item in fittings[group]:
+            add(item['article'], 'Blum ' + item['article'], 'pcs')
+    for system in read('workshop-drawer-kits').values():
+        for size in system['sizes']:
+            for kit in size['kits']:
+                for item in kit['hardware']:
+                    code = ' '.join((item.get('article') or '').split())
+                    if code == '770F5002S Z R+L V1 OG-M':
+                        continue  # Purchased as two sides and covers in purchasing_rows().
+                    add(code, item['name'], 'stock' if rates.get(code,{}).get('stockMm') else item['unit'])
+    for sku, rate in rates.items():
+        if sku not in seen:
+            unit = 'stock' if rate.get('stockMm') else 'set' if rate['unit'].startswith('компл') else 'pcs'
+            add(sku, rate.get('name'), unit)
+    return rows

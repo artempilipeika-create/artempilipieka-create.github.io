@@ -14,7 +14,18 @@ from .pricing_currency import Currency, default_currency
 from .security import error, identity
 
 
-MaterialUnit = Literal['m', 'm2', 'sheet']
+MaterialUnit = Literal['m', 'm2', 'sheet', 'pcs', 'pair', 'set', 'stock']
+HARDWARE_UNITS = {'шт.':'pcs', 'пар':'pair', 'компл.':'set', 'хлыст':'stock', 'м':'m'}
+
+
+def hardware_price_key(article, unit):
+    sku = ' '.join(str(article or '').split())
+    if (unit not in HARDWARE_UNITS.values() or not sku or len(sku)>120 or
+            any(unicodedata.category(c).startswith('C') for c in sku)):
+        return None
+    return f'hardware:{unit}:{sku}'
+
+
 PriceAmount = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=6, allow_inf_nan=False)]
 _DIMENSION = re.compile(r'(?:0|[1-9][0-9]{0,3})(?:\.[0-9]{0,5}[1-9])?\Z')
 GLASS_MATERIALS = {
@@ -32,6 +43,11 @@ def _dimension_key(part):
 
 
 def material_price_key(value: str) -> str:
+    if value.startswith('hardware:'):
+        parts = value.split(':', 2)
+        if len(parts)!=3 or hardware_price_key(parts[2],parts[1])!=value:
+            raise ValueError('Некорректный артикул или единица фурнитуры')
+        return value
     if value in GLASS_MATERIALS:
         return value
     parts = value.split(':', 5)
@@ -49,6 +65,12 @@ def material_price_key(value: str) -> str:
 
 
 def material_price_unit(key, unit):
+    if key.startswith('hardware:'):
+        if unit!=key.split(':',2)[1]:
+            raise ValueError('Единица цены не совпадает с единицей закупки фурнитуры')
+        return unit
+    if unit not in ('m','m2','sheet'):
+        raise ValueError('Проверьте единицу материала')
     if key.startswith('edge:') and unit != 'm':
         raise ValueError('Цена кромки должна быть за погонный метр')
     if key in GLASS_MATERIALS and unit != 'm2':
@@ -132,6 +154,11 @@ def _catalogue_materials(conn):
     return rows
 
 
+def _catalogue_hardware():
+    from .hardware_purchasing import hardware_catalogue
+    return hardware_catalogue()
+
+
 def _row(key, available, saved, currency):
     row = {**(available or {'key': key, 'name': '', 'article': ''}), 'amount': None, 'currency': currency,
            **(saved or {})}
@@ -156,17 +183,24 @@ def router(settings):
         return user
 
     @api.get('')
-    def list_prices(request: Request, q: Annotated[str, Query(max_length=120)] = '', missing: bool = False,
+    def list_prices(request: Request, section: Literal['materials','hardware','all']='materials',
+                    no_base: bool=False, q: Annotated[str, Query(max_length=120)] = '', missing: bool = False,
                     offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=100)] = 36):
         with transaction(settings) as conn:
             user = owner(conn, request)
             own = load_prices(conn, user['user_id'])
-            available = _catalogue_materials(conn)
+            available = {} if section=='hardware' else _catalogue_materials(conn)
+            if section!='materials':
+                available.update(_catalogue_hardware())
+            if section!='all':
+                own = {k:v for k,v in own.items() if k.startswith('hardware:')==(section=='hardware')}
         needle = q.strip().casefold()
         currency = default_currency(user.get('currency'))
         rows = [_row(key, available.get(key), own.get(key), currency)
                 for key in available.keys() | own.keys() if not missing or key not in own]
         rows = [row for row in rows if needle in (row['name'] + ' ' + row['article']).casefold()]
+        if no_base:
+            rows = [r for r in rows if r['key'].startswith('hardware:') and r.get('catalogue_price') is None]
         rows.sort(key=lambda row: (row['name'].casefold(), row['article'].casefold(), row['key']))
         return {'total': len(rows), 'items': rows[offset:offset+limit]}
 
@@ -175,6 +209,11 @@ def router(settings):
         with transaction(settings) as conn:
             user = owner(conn, request)
             available = _catalogue_materials(conn).get(body.key) if body.key.startswith(('sheet:', 'glass:')) else None
+            if body.key.startswith('hardware:'):
+                available = _catalogue_hardware().get(body.key)
+                if body.article and ' '.join(body.article.split())!=body.key.split(':',2)[2] and not (
+                        body.article=='05.0360' and body.key in ('hardware:pcs:05.0360/base','hardware:pcs:05.0360/stem')):
+                    error(422,'HARDWARE_ARTICLE_INVALID')
             currency = default_currency(user.get('currency'))
             if body.amount is None:
                 conn.execute('DELETE FROM mf_material_prices WHERE user_id=%s AND material_key=%s',

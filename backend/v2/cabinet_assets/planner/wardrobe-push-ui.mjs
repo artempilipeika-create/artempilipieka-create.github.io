@@ -13,6 +13,8 @@ export function pushControls(ui,box,leaf,clearHandle){
    const fit=chooseHinge(hingeProduct(f,key).kind,next,current.article);
    if(!fit)return;
    clearHandle(key);value.push=next;value.article=fit.article;
+   for(const k of ['cover','limiter','railWidth','special','automatic'])delete value[k];
+   if(value.plate==='173L6100')delete value.plate;
   }else{
    delete value.push;
    if(current.push&&hingeProduct(f,key).frame)Object.assign(value,ui.defaultFrame??{article:'71B950A'});

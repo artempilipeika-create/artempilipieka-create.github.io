@@ -26,6 +26,7 @@ import {choice,fittings,shelfDescription} from './shelf-choices.mjs';
 import {defaultFixture} from './worktop-fixtures.mjs';
 import {fillingCards} from './kitchen-filling-geometry.mjs';
 import {KitchenFillingUI} from './kitchen-filling-ui.mjs?v=20261211-material-prices';
+import {fitAutomaticHinges} from './wardrobe-hinge-layout.mjs';
 import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
@@ -925,13 +926,15 @@ export class AIKitchenUI{
     if(keys.length>1)select('hinge-side','Створка',this.hingeKey,keys.map(k=>[k,k.includes('upper')?'Верхняя':k.includes('lower')?'Нижняя':k.endsWith('left')?'Левая':'Правая']),v=>this.hingeKey=v);
     const key=this.hingeKey;f.hingeSettings??={};for(const k of keys)f.hingeSettings[k]??={article:f.hinge};
     const front={swing:f.swing,hinges:f.hingeSettings};
+    const applicationSpec={sections:1,depth:f.depth,thickness:18,kitchenModel:f.id,kitchenBasket:basket,front};
+    fitAutomaticHinges(applicationSpec);if(applicationSpec.front!==front)f.hingeSettings=front.hinges=applicationSpec.front.hinges;
     const editor={fields:{front},defaultFrame:glass?kitchenZ1Default:null,changed:()=>{
       f.hinge=front.hinges[key].article;
       if(this.inherited&&['base-swing','base-sink','base-basket','base-geo','base-cargo'].includes(f.id))f.kitchenOverrides=[...new Set([...f.kitchenOverrides,'hinge'])];
       this.render();
      },select:(parent,label,options,value,apply)=>{
      const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);for(const [id,title] of options)input.add(new Option(title,id));input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;}};
-    const leaf={key,height:leaves?.find(p=>p.key===key)?.height??f.height};const clear=()=>{f.handle='none';};pushControls(editor,this.form,leaf,clear);hingeControls(editor,this.form,{sections:1,depth:f.depth,thickness:18},leaf,clear);
+    const leaf={key,height:leaves?.find(p=>p.key===key)?.height??f.height};const clear=()=>{f.handle='none';};pushControls(editor,this.form,leaf,clear);hingeControls(editor,this.form,applicationSpec,leaf,clear);
     for(const list of this.form.querySelectorAll('.wardrobe-prime-cards')){
      if(list.querySelector('[data-hinge-article]'))productSelect(list,'Модель петли','data-hinge-article',front.hinges[key].article);
      else if(list.querySelector('[data-plate-article]'))productSelect(list,'Ответная планка','data-plate-article',list.querySelector('[aria-pressed=true]')?.dataset.plateArticle);

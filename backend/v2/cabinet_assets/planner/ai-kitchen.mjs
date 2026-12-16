@@ -1,4 +1,4 @@
-import {hingeCatalogue,hingeProduct,kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
+import {fitAutomaticHinges,hingeCatalogue,hingeProduct,kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {resolveDrawerFit} from './kitchen-drawer-fit.mjs';
 import {carcassSpec} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {backTrim} from './panel-machining.mjs';
@@ -302,7 +302,7 @@ export function kitchenSpec(f){
   }
  }
  resolveDrawerFit(s,standard);
- carcassSpec(s);return s;
+ fitAutomaticHinges(s);carcassSpec(s);return s;
 }
 
 function setKitchenDrawerBank(s,f,article,position){

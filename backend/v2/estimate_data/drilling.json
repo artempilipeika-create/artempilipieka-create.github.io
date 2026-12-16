@@ -2401,11 +2401,29 @@
       "count": 1
     }
   ],
-  "z1:70T950A.TL": [],
-  "z1:71B950A": [],
+  "z1:70T950A.TL": [
+    {
+      "diameter": 6,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
+  "z1:71B950A": [
+    {
+      "diameter": 6,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
   "z1:71B960A": [],
   "z1:71B970A": [],
-  "z1:71T950A": [],
+  "z1:71T950A": [
+    {
+      "diameter": 6,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
   "z1:71T960A": [],
   "z1:71T970A": [],
   "173L6130": [
@@ -2440,5 +2458,136 @@
       "kind": "blind",
       "count": 4
     }
-  ]
+  ],
+  "175H3100": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
+  "173H7100": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
+  "175H3100-ONS": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
+  "173H7100-ONS": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
+  "173L6100": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
+  "71B3550": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    },
+    {
+      "diameter": 35,
+      "kind": "blind",
+      "count": 1
+    }
+  ],
+  "71B3550-ONS": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    },
+    {
+      "diameter": 35,
+      "kind": "blind",
+      "count": 1
+    }
+  ],
+  "71T3550": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    },
+    {
+      "diameter": 35,
+      "kind": "blind",
+      "count": 1
+    }
+  ],
+  "70T3550.TL": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    },
+    {
+      "diameter": 35,
+      "kind": "blind",
+      "count": 1
+    }
+  ],
+  "75B1550": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    },
+    {
+      "diameter": 35,
+      "kind": "blind",
+      "count": 1
+    }
+  ],
+  "71B7550": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    },
+    {
+      "diameter": 35,
+      "kind": "blind",
+      "count": 1
+    }
+  ],
+  "71T0550": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    },
+    {
+      "diameter": 26,
+      "kind": "blind",
+      "count": 1
+    }
+  ],
+  "z1:71T950A-ONS": [
+    {
+      "diameter": 6,
+      "kind": "blind",
+      "count": 2
+    }
+  ],
+  "70T3504": [],
+  "70T7504": [],
+  "70T7553.09": [],
+  "70T4568C-500SANI": [],
+  "70T4568C-V25SMNI": []
 }

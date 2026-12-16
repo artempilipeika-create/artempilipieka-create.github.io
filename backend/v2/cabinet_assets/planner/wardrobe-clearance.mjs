@@ -1,6 +1,7 @@
 // The drawing, the moving meshes and the clearance test share one hinge pivot.
 // All dimensions below are millimetres. Operating poses never alter saved parts.
 import * as THREE from './vendor/three.module.js';
+import {basketLayout} from './kitchen-baskets.mjs';
 import {magicLayout,magicOffset,magicStages} from './kitchen-magic-corner.mjs';
 import {wallPanels,WALLS} from './room-plan.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
@@ -26,7 +27,7 @@ const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSid
  mezzSide(it)&&it.assistant_carcass.spec.surround?.upper?.opening==='lift';
 export const viewingDoor=it=>doorSide(leafKey(it))||mezzSide(it);
 export const viewingDoorLabel=it=>mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);
-export const angleLimit=it=>it?.blank_front_frame==='Z1'?95:(mezzSide(it)||lifts(it))?90:
+export const angleLimit=it=>it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)]?.limiter?92:it?.blank_front_frame==='Z1'?95:(mezzSide(it)||lifts(it))?90:
  hingeCatalogue[it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)]?.article]?.angle??maxOpening;
 export function hingePose(it,degrees){
  const side=mezzSide(it);
@@ -300,6 +301,18 @@ export function clearanceSession(items,entries,room,motion){
  }
  function drawer(key){
   if(key==='magic')return magicTravel();
+  if(key.startsWith('inner-basket-')){
+   const bottom=items.find(it=>own(it)&&leafKey(it)==='bottom');
+   if(!bottom)throw Error('Для проверки корзины нужно дно.');
+   const s=bottom.assistant_carcass.spec;
+   const box=basketLayout(s)[Number(key.slice(13))-1];
+   if(!box||box.p.attached)throw Error('Проверьте тип внутренней корзины.');
+   const yaw=-(bottom.rotation||0)*rad,c=Math.cos(yaw),sn=Math.sin(yaw);
+   const origin=point([box.x,box.y,box.z],c,sn,[bottom.x,bottom.elevation_mm,bottom.z]);
+   const [lo,hi]=box.p.bounds;
+   return first([placed('Внутренняя корзина', {lo,hi},yaw,origin)],[...doors(),...walls,...neighboring.flatMap(it=>shapes(it))],
+    rotate([0,0,drawerStroke(items,motion.id,key)],c,sn));
+  }
   if(key==='0-2'&&motion.hostKey){
    const stop=drawer(motion.hostKey);
    motion.hostLimit=stop?.time??1;
