@@ -34,6 +34,7 @@ class OpeningControls{
   this.drawer=node('select');this.drawerRow=label('Шуфляда','wardrobe-opening-drawer',this.drawer);
   this.drawer.onchange=()=>{app.scene.wardrobeMotion.drawer=this.drawer.value;app.cabinets?.sync();};
   this.extend=button('Выдвинуть шуфляду',()=>{
+   if(this.magic){app.scene.toggleMagicCorner();return;}
    const id=app.scene.wardrobeMotion.id+':drawer-'+this.drawer.value+'-face';
    const face=app.adapter.items.find(it=>it.item_id===id)??app.adapter.items.find(it=>it.item_id===id.replace(/-face$/,'-bottom')&&it.drawer_kit);
    if(face)app.scene.clickDrawer(face);
@@ -45,7 +46,8 @@ class OpeningControls{
  sync(m,members,s){
   const leaves=members.filter(viewingDoor),drawers=members.filter(it=>drawerFacadeKey(leafKey(it)));
   this.leafRow.hidden=this.angleRow.hidden=!leaves.length;
-  this.drawerRow.hidden=this.extend.hidden=!drawers.length;
+  this.magic=Boolean(s.workshop?.magicCorner);
+  this.drawerRow.hidden=!drawers.length;this.extend.hidden=!drawers.length&&!this.magic;
   selectOptions(this.leaf,leaves.map(it=>[it.item_id,viewingDoorLabel(it)]),m.leaf);
   if(m.leaf){
    const degrees=m.degrees(m.leaf),text=degrees.toLocaleString('ru-RU')+'°';
@@ -59,7 +61,7 @@ class OpeningControls{
   const hidden=s.drawerBanks?.[0]?.hidden;
   if(hidden)options.push(['0-2','Скрытая · за '+(hidden.behind?'верхним':'нижним')+' фасадом']);
   selectOptions(this.drawer,options,m.drawer);
-  this.extend.textContent=m.drawer&&m.drawer===m.requested?'Задвинуть шуфляду':'Выдвинуть шуфляду';
+  this.extend.textContent=this.magic?(m.requested==='magic'?'Задвинуть корзины':'Выдвинуть корзины'):m.drawer&&m.drawer===m.requested?'Задвинуть шуфляду':'Выдвинуть шуфляду';
   this.result.textContent=m.message;this.result.hidden=!m.message;this.result.dataset.contact=String(Boolean(m.contact));
  }
 }

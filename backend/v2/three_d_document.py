@@ -261,6 +261,9 @@ def hardware_for(it, *, extra_plinth_foot=False):
             rows.extend([_row('Профиль Gola '+label+' · '+format(span,'g')+' мм',span/1000,'m',article),_row('Крепление профиля Gola · уголок с винтами',2,'pcs','118236'),_row('Саморез универсальный 4×16 мм для уголка Gola',4,'pcs','36936')])
     if key in ('dishwasher-face','fridge-lower','fridge-upper','tall-cargo-face') and (spec.get('workshop') or {}).get('pull'):
         rows=[*rows,_facade_handle_row({'article':spec['workshop']['pull']},it)]
+    if key=='bottom' and (magic:=(spec.get('workshop') or {}).get('magicCorner')):
+        series={'114073':'FOCUS','112515':'ICON'}[magic]
+        rows=[*rows,_row(f'Магический угол 900 {series}, графит PRIME by AKS',1,'set',magic)]
     if key=='tall-cargo-face' and (p:=TALL_CARGO_KITS.get((spec.get('workshop') or {}).get('cargo'))):
         rows=[*rows,_row(f"{p['name']} {p['width']} PRIME by AKS, графит",1,'set',p['article'])]
     if (key=='top' or key=='mezz-top' and (spec.get('surround') or {}).get('upper')) and (code:=hanger_article(spec)):

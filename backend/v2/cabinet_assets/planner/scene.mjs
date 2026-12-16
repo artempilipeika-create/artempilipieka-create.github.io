@@ -341,6 +341,9 @@ export class PlannerScene{
   setWardrobeAngle(value){
     const m=this.wardrobeMotion,item=this.adapter.items.find(it=>it.item_id===m.leaf);
     if(!m.open||!item||!Number.isFinite(value))return;
+    if(m.requested==='magic'||m.shown==='magic'&&m.extension>0){
+      m.message='Сначала задвиньте корзины.';this.onWardrobeChanged?.();return;
+    }
     const session=this.wardrobeChecks();
     const result=session.swing(item,m.degrees(m.leaf),Math.max(0,Math.min(angleLimit(item),value)));
     m.setDegrees(m.leaf,result.degrees);m.contact=null;m.message='';
@@ -352,8 +355,15 @@ export class PlannerScene{
     const m=this.wardrobeMotion,hit=session.drawer(key);
     m.limit=hit?.time??1;m.contact=hit;
     const travel=Math.round(drawerStroke(this.adapter.items,m.id,key)*m.limit);
-    const reach='Ход в просмотре '+travel+' мм.';
+    const reach=key==='magic'?(hit?'Ход корзин ограничен.':'Обе пары корзин выдвигаются свободно.'):'Ход в просмотре '+travel+' мм.';
     m.message=hit?reach+' Препятствие — '+hit.obstacle+'.':reach;
+  }
+  toggleMagicCorner(){
+    const m=this.wardrobeMotion;
+    if(!m.open||!this.adapter.items.some(it=>it.item_id===m.id+':bottom'&&it.assistant_carcass?.spec.workshop?.magicCorner))return;
+    m.toggleDrawer('magic');m.contact=null;m.message='';
+    if(m.requested)this.checkDrawerTravel(this.wardrobeChecks(),'magic');
+    this.onWardrobeChanged?.();this.invalidate();
   }
   clickDrawer(item){
     const m=this.wardrobeMotion,key=drawerKey(item);

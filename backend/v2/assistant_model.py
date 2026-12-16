@@ -742,6 +742,7 @@ class KitchenWorkshop(StrictModel):
     returnReference: str | None=Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     returnDepth: int | None = Field(default=None,ge=138,le=1200,strict=True,exclude_if=lambda v:v is None)
     returnProjection: float | None = Field(default=None,ge=0,le=100,strict=True,exclude_if=lambda v:v is None)
+    magicCorner: Literal['114073','112515'] | None = Field(default=None,exclude_if=lambda v:v is None)
     cornerLayout: Literal['auto','profile','handles'] | None = Field(default=None,exclude_if=lambda v:v is None)
     blindMode: Literal['auto','manual'] | None = Field(default=None,exclude_if=lambda v:v is None)
     cornerFinish: Literal['edge','applied','vmud'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1083,7 +1084,17 @@ class CarcassDesign(CarcassSpec):
         if kind=='tall-appliance':
             optional.add('alignment')
         if kind=='base-corner' and self.kitchenStandard in (4,5,6):
-            optional |= {'cornerLayout','blindMode'}
+            optional |= {'cornerLayout','blindMode','magicCorner'}
+            if o.magicCorner:
+                required_width=755 if o.magicCorner=='112515' else 750
+                required_opening=450
+                if o.magicCorner=='112515' and self.front and self.front.swing=='right':
+                    hinge=(self.front.hinges or {}).get('door-right')
+                    required_opening=453 if hinge and hinge.article=='79B9550' else 452
+                if (o.sink or self.shelves or self.thickness!=18 or self.width-2*self.thickness<required_width or
+                        self.width-o.blind-self.thickness<required_opening or self.height-2*self.thickness<650 or
+                        self.depth-self.rear_clearance<530):
+                    raise ValueError(f'Магическому углу нужен свободный корпус с проёмом от {required_opening} мм, глубиной от 530 мм и высотой внутри от 650 мм.')
         if kind=='base-corner' and self.kitchenStandard in (5,6):
             optional |= {'returnDepth','returnProjection'}
         if o.model_fields_set - optional != fields or o.pull and o.pull not in DOOR_HARDWARE:

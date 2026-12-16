@@ -1,3 +1,4 @@
+import {magicLayout} from './kitchen-magic-corner.mjs';
 import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
@@ -43,6 +44,7 @@ export function workshopOptions(id,stored={}){
  }
  if(id==='base-corner'){
   o.cornerFinish=stored.cornerFinish??'edge';
+  if(stored.magicCorner)o.magicCorner=stored.magicCorner;
   if(stored.cornerLayout)o.cornerLayout=stored.cornerLayout;
   if(stored.blindMode)o.blindMode=stored.blindMode;
   o.edgeDepth=stored.edgeDepth??WORKSHOP_CORNER.edgeDepth;
@@ -98,6 +100,7 @@ export function automaticKitchenShelves(id,height,workshop){
  return 1;
 }
 export function validateWorkshop(s){
+ if(s.workshop?.magicCorner)magicLayout(s);
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
  if(isCorner(id)&&(!Number.isInteger(o.blind*2)||o.blind<150||s.width-o.blind<300||s.width-o.blind>upperOpeningMax(o)||!['left','right'].includes(s.front?.swing)))throw Error('Для глухого угла оставьте дверной проём 300–'+upperOpeningMax(o)+' мм и выберите сторону петель.');
  if(id==='base-corner'&&s.kitchenStandard>=4&&(!['applied','edge'].includes(o.cornerFinish)||o.cornerFinish==='edge'&&(!Number.isInteger(o.edgeDepth)||o.edgeDepth<1||o.edgeDepth>s.depth)))throw Error('Проверьте исполнение и глубину бленды на торец.');

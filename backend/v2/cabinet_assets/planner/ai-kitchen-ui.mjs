@@ -3,6 +3,7 @@ import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {hangerCode,hangerBack,hangerProduct} from './cabinet-hangers.mjs';
 import rackSources from './drying-rack-sources.json' with {type:'json'};
 import {wallDryers,dryerWidths,dryerFor,dryerFit,dryerGapLimit,dryerLayout,dryerWidthAdvice,setDryerBody,selectDryerKit} from './wall-dryer.mjs';
+import {magicCorners,magicSide,magicLayout,magicOpening} from './kitchen-magic-corner.mjs';
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {footPlan} from './wardrobe-feet.mjs';
@@ -618,10 +619,39 @@ export class AIKitchenUI{
       blind.readOnly=Boolean(attached||automatic);
       if(blind.readOnly)blind.value=Number.isFinite(value)?value:'';
       const {min,max}=cornerWidthRange(value);
-      range.textContent=automatic?'Проём двери от 300 мм. Глухая часть подбирается под ширину корпуса.':
+      const required=magicOpening(f.workshop.magicCorner,f.swing,f.hingeSettings?.['door-'+f.swing]?.article??f.hinge);
+      range.textContent=f.workshop.magicCorner&&Number.isFinite(value)?'Чистый проём '+(f.width-value-18)+' мм. Для корзин нужно от '+required+' мм.':automatic?'Проём двери от 300 мм. Глухая часть подбирается под ширину корпуса.':
        Number.isFinite(value)?'С этой глухой частью ширина корпуса от '+min+' до '+max+' мм.':'';
      };
-     select('cornerContent','Наполнение угла',f.workshop.sink?'sink':'shelf',[['shelf','С полкой'],['sink','Под мойку']],v=>{f.workshop.sink=v==='sink';f.shelves=f.workshop.sink?0:1;this.fixture=f.workshop.sink?defaultFixture('sink'):null;});
+     const choose=v=>{
+      f.workshop.sink=v==='sink';f.shelves=v==='shelf'?1:0;
+      this.fixture=f.workshop.sink?defaultFixture('sink'):null;
+      if(magicCorners[v]){f.workshop.magicCorner=v;this.showOpen=true;}
+      else delete f.workshop.magicCorner;
+     };
+     const kits=[magicCorners['114073'],magicCorners['112515']],chosen=magicCorners[f.workshop.magicCorner];
+     select('cornerContent','Наполнение угла',f.workshop.magicCorner??(f.workshop.sink?'sink':'shelf'),
+      [['shelf','С полкой'],['sink','Под мойку'],...kits.map(p=>[p.article,'Магический угол '+p.series+' · '+p.article])],choose);
+     if(this.tab==='inside'){
+      const list=el('fieldset');list.className='ai-span';list.append(el('legend','Магические углы PRIME by AKS'));
+      const cards=el('div');cards.className='ai-hinge-grid';
+      for(const p of kits){
+       const card=button('',()=>{choose(p.article);this.render();});
+       card.dataset.magicCorner=p.article;card.setAttribute('aria-pressed',String(chosen===p));
+       card.append(productCard('/account/planner/'+p.photo,p.series+' 900 · графит · арт. '+p.article));cards.append(card);
+      }
+      list.append(cards);
+      const hand=magicSide(f.swing)==='left'?'слева':'справа';
+      const min=magicOpening(chosen?.article,f.swing,f.hingeSettings?.['door-'+f.swing]?.article??f.hinge);
+      list.append(el('p','Проём '+hand+'. Исполнение подбирается по стороне двери. Минимальный проём '+min+' мм'+(min>450?' с учётом петли':'')+', глубина внутри 530 мм, высота 650 мм.'));
+      if(chosen){
+       list.append(el('p','Крепление на дно · 4 отверстия Ø3 × 3 мм. От боковины внутри 29 и 615 мм, от переднего края 107 и 467 мм.'));
+       for(const [text,href] of [['Схема монтажа AKS',chosen.scheme],['Карточка поставщика',chosen.source]]){
+        const link=el('a',text);Object.assign(link,{href,target:'_blank',rel:'noopener'});list.append(link,' ');
+       }
+      }
+      grid.append(list);
+     }
      select('cornerLayout','Положение угла',f.workshop.cornerLayout??'saved',[...(f.workshop.cornerLayout?[]:[['saved','Как в сохранённой тумбе']]),['auto','По выбранной ручке'],['profile','Под Gola или врезную ручку'],['handles','Двойная бленда 50 × 50 мм']],v=>{if(v==='saved')delete f.workshop.cornerLayout;else f.workshop.cornerLayout=v;});
      const handles=handleCorner(cornerDesign(f));
      if(!handles){
@@ -800,13 +830,13 @@ export class AIKitchenUI{
    if(f.id==='tall-fridge')number('fridgeSplit','Стык фасадов от низа корпуса, мм',f.workshop.split,400,f.height-400,v=>f.workshop.split=v);
   }
   if(this.tab==='inside'&&(dryer||f.id==='wall-swing'))this.dryerControls(grid,select,number);
-  if(this.tab==='inside'&&(!dryer||f.shelves)&&!sink&&!basket&&(!machine||f.id==='tall-appliance')&&!['base-drawer-unit','tall-cargo'].includes(f.id)&&!f.workshop?.sink){
+  if(this.tab==='inside'&&(!dryer||f.shelves)&&!sink&&!basket&&(!machine||f.id==='tall-appliance')&&!['base-drawer-unit','tall-cargo'].includes(f.id)&&!f.workshop?.sink&&!f.workshop?.magicCorner){
    if(!dryer){
    const auto=usesAutomaticKitchenShelves(f.id);
    const count=select('shelves','Количество полок',f.autoShelves?'auto':f.shelves,[...(auto?[['auto','Автоматически по высоте']]:[]),...[0,1,2,3].map(n=>[n,n])],v=>{
     f.autoShelves=v==='auto';if(!f.autoShelves)f.shelves=Number(v);
    });
-   if(f.id!=='tall-appliance')kitchenPictureChoices(grid,count,value=>value==='auto'?null:'ai-'+f.id+'-shelves-'+value);
+   if(!corner&&f.id!=='tall-appliance')kitchenPictureChoices(grid,count,value=>value==='auto'?null:'ai-'+f.id+'-shelves-'+value);
    }
    select('fixingScope','Где изменить крепление ЛДСП',this.fixingScope,[['one','Отдельная полка'],['cabinet','Все полки этого шкафа'],['project','Все настраиваемые кухонные шкафы']],v=>{this.fixingScope=v;this.projectFixing=null;});
    if(this.fixingScope!=='one'){
@@ -1572,6 +1602,10 @@ export class AIKitchenUI{
     const i=this.previewDryer;this.previewDryer=null;
     this.preview.showDrawer('0-'+i);
    }
+   if(b.spec.workshop?.magicCorner){
+    const kit=magicLayout(b.spec);
+    this.preview.title.textContent=kit.p.series+' · '+(kit.side==='left'?'слева':'справа')+' · проём '+kit.opening+' мм';
+   }
    if(b.spec.kitchenBasket)this.preview.title.textContent=basketLabel(selectedBasket(f));
    if(b.spec.kitchenDryer){
     const kit=dryerFor(b.spec.kitchenDryer.article);
@@ -1591,6 +1625,17 @@ export class AIKitchenUI{
    }
    const advice=error.dryerFit&&this.inherited&&!this.manual?globalThis.MF_DRYER_FIT.advice(error.deficit,this.planning):'';
    this.status.textContent=error.message+advice;
+   if(error.magicFit){
+    const fit=error.magicFit;
+    const fix=button('Подогнать корпус до '+fit.width+' × '+fit.height+' × '+fit.depth+' мм (Ш × В × Г)',()=>{
+     if(f.depth!==fit.depth){
+      // Keep the facade plane when increasing usable depth into the rear void.
+      if(f.rearGap!=null||!f.offsets)f.rearGap=Math.max(0,kitchenBodyRearGap(f)-(fit.depth-f.depth));
+     }
+     Object.assign(f,fit);this.manual=true;this.render();
+    });
+    fix.dataset.pulloutFit='corner';this.form.prepend(fix);
+   }
    if(error.basketDepth){
     const fix=button('Установить глубину '+error.basketDepth+' мм',()=>{f.depth=error.basketDepth;this.render();});
     fix.dataset.pulloutFit='depth';this.form.prepend(fix);
@@ -1609,7 +1654,7 @@ export class AIKitchenUI{
     });
     fix.dataset.pulloutFit='sink';this.form.prepend(fix);
    }
-   if(error.dryerFit||error.basketDepth||error.sinkWidth)this.status.classList.add('dryer-error');
+   if(error.dryerFit||error.basketDepth||error.sinkWidth||error.magicFit)this.status.classList.add('dryer-error');
    if(error.maxGap>=200&&this.dryerPositions)this.dryerPositions.replaceChildren(
     button('Установить '+error.maxGap+' мм',()=>{f.dryerGap=error.maxGap;this.render();}));
    if(error.dryerFit&&error.alternative&&this.dryerPositions){

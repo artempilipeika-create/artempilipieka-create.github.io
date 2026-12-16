@@ -54,7 +54,9 @@ function legacyRearGap(f){
  return 600-model.depth-(isVitrine(f.id)?20.5:18)-.5;
 }
 export function kitchenBodyRearGap(f){
- return f.rearGap??(f.offsets?kitchenSpec(f).kitchenWorktop.rearGap:legacyRearGap(f));
+ // The size tab must remain editable while a corner kit is still too deep.
+ const body=f.workshop?.magicCorner?{...f,workshop:{...f.workshop,magicCorner:null}}:f;
+ return f.rearGap??(f.offsets?kitchenSpec(body).kitchenWorktop.rearGap:legacyRearGap(f));
 }
 export function fitKitchenDatums(spec,depth,offsets,rearGap,allowShallow=false){
  const projection=Math.max(spec.kitchenModel==='base-oven'?18:0,surroundLayout(spec).frontProjection);

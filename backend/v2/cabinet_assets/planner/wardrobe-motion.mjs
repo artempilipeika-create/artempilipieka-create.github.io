@@ -1,4 +1,5 @@
 // Runtime viewing poses in millimetres. The project items are read-only here.
+import {magicOffset} from './kitchen-magic-corner.mjs';
 import {drawerStroke,hingePose,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
 import {poseDishwasher} from './kitchen-machines.mjs';
 import {poseLoftHardware} from './kitchen-loft-mesh.mjs';
@@ -49,12 +50,12 @@ export class WardrobeMotion{
     }else{
       if(this.open||!this.extension)this.door=advance(this.door,Number(this.open),dt/380);
       if(this.shown!==target){
-        this.extension=advance(this.extension,0,dt/300);
+        this.extension=advance(this.extension,0,dt/(this.shown==='magic'?1350:300));
         if(!this.extension)this.shown=target;
       }
       if(this.shown&&this.shown===target&&this.door===1){
         if(inner&&this.extension===limit)this.innerExtension=advance(this.innerExtension,this.limit,dt/300);
-        else this.extension=advance(this.extension,limit,dt/300);
+        else this.extension=advance(this.extension,limit,dt/(this.shown==='magic'?1350:300));
       }
     }
     if(!this.open&&!this.door&&!this.extension)this.id=null;
@@ -73,8 +74,13 @@ export class WardrobeMotion{
       const active=Boolean(this.id)&&it.assistant_carcass?.group_id===this.id;
       if(!active&&!g.userData.wardrobePosed)continue;
       if(g.userData.dishwasherDoor){poseDishwasher(g,active?smooth(this.door):0);g.userData.wardrobePosed=active;continue;}
-      if(it.item_id.endsWith(':bottom')&&it.assistant_carcass?.spec?.kitchenBasket){
+      if(it.item_id.endsWith(':bottom')&&(it.assistant_carcass?.spec?.kitchenBasket||it.assistant_carcass?.spec?.workshop?.magicCorner)){
         for(const piece of g.children){
+          const corner=piece.userData.magicCorner;
+          if(corner){
+            const shift=magicOffset(corner.role,corner.sign,active&&this.shown==='magic'?this.extension:0);
+            piece.position.x=corner.x+shift.x*unit;piece.position.z=corner.z+shift.z*unit;
+          }
           const inner=piece.userData.innerBasket;
           if(inner)piece.position.z=inner.closed+(active&&inner.key===this.shown?travel:0);
         }

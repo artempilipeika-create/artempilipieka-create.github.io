@@ -1,6 +1,7 @@
 // The drawing, the moving meshes and the clearance test share one hinge pivot.
 // All dimensions below are millimetres. Operating poses never alter saved parts.
 import * as THREE from './vendor/three.module.js';
+import {magicLayout,magicOffset,magicStages} from './kitchen-magic-corner.mjs';
 import {wallPanels,WALLS} from './room-plan.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {hingeCatalogue,installedSide} from './wardrobe-hinge-layout.mjs';
@@ -217,6 +218,7 @@ function roomSolids(room){
  return solids;
 }
 export function drawerStroke(items,id,key){
+ if(key==='magic')return magicStages[0];
  if(key?.startsWith('inner-basket-')){
   const spec=items.find(it=>it.item_id===id+':bottom')?.assistant_carcass?.spec;
   return spec?.kitchenBasket?.article==='115611'&&Number(key.slice(13))<=spec.kitchenBasket.count?Math.min(400,spec.depth-30):0;
@@ -270,7 +272,34 @@ export function clearanceSession(items,entries,room,motion){
  function drawerPieces(key,slide){
   return items.filter(it=>own(it)&&slidingKey(it)===key).flatMap(it=>shapes(it,0,slide,group(it)));
  }
+ // Sweep the actual four basket envelopes and their frames. Use the same
+ // piecewise path as WardrobeMotion, including the transverse middle stage.
+ function magicTravel(){
+  const bottom=items.find(it=>own(it)&&it.item_id===motion.id+':bottom');
+  const kit=bottom&&magicLayout(bottom.assistant_carcass.spec);
+  if(!kit)return {time:0,obstacle:'Не найдено основание механизма'};
+  const yaw=-(bottom.rotation||0)*rad,c=Math.cos(yaw),s=Math.sin(yaw);
+  const pivot=point([kit.x,bottom.height-.096,bottom.depth/2],c,s,[bottom.x,bottom.elevation_mm,bottom.z]);
+  const stock=items.filter(it=>!viewingDoor(it)&&it.width&&it.height&&it.depth&&
+   (!own(it)||/:(left|right|corner-.*)$/.test(it.item_id)));
+  const obstacles=[...walls,...doors(),...stock.flatMap(it=>shapes(it,0,0,group(it)))];
+  const parts=[...kit.variant.baskets,...kit.variant.frames];
+  for(let stage=0;stage<3;stage++){
+   let stop=null;
+   for(const role of ['near','far']){
+    const a=magicOffset(role,kit.sign,stage/3),b=magicOffset(role,kit.sign,(stage+1)/3);
+    if(a.x===b.x&&a.z===b.z)continue;
+    const origin=point([a.x,0,a.z],c,s,pivot);
+    const moving=parts.filter(([r])=>r===role).map(([,lo,hi])=>placed(kit.p.series,{lo,hi},yaw,origin));
+    const hit=first(moving,obstacles,rotate([b.x-a.x,0,b.z-a.z],c,s));
+    if(hit&&(!stop||hit.time<stop.time))stop=hit;
+   }
+   if(stop)return {...stop,time:(stage+stop.time)/3};
+  }
+  return null;
+ }
  function drawer(key){
+  if(key==='magic')return magicTravel();
   if(key==='0-2'&&motion.hostKey){
    const stop=drawer(motion.hostKey);
    motion.hostLimit=stop?.time??1;

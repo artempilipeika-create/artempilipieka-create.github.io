@@ -1915,7 +1915,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
-  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.83';
+  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.84';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+
@@ -1936,6 +1936,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(hingeItems.some(it=>it.kitchen_loft_hardware))guidance.push('Для антресолей нужны отдельные фрагменты петель PRIME 112602 и газлифтов AKS из библиотеки БАЗИС.');
   if(doorHardware.length)guidance.push('Ручки и профили: '+doorHardware.length+' шт.');
   if(liraProfiles.length)guidance.push('Профили LIRA · '+liraProfiles.length+' отр. Фрагменты входят в комплект AKS.');
+  if(fittingItems.some(row=>row.fitting_id==='magic-corner'))guidance.push('Для магического угла выберите папку с фрагментами FOCUS и ICON от AKS.');
   if(fittingItems.some(row=>row.fitting_id==='cabinet-hanger'))guidance.push('Для навесов укажите папку «Навесы и шины AKS».');
   if(fittingItems.some(row=>row.dryer_holes))guidance.push('Для сушек выберите папку с исходными FR3D верхнего монтажа.');
   if(pullouts)guidance.push('Для фурнитуры выберите общую папку с исходными FR3D из «ИИ» и «Направляющие».');

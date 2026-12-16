@@ -1,3 +1,4 @@
+import {nativeMagicCorners} from './kitchen-magic-corner.mjs';
 import lower from './lower-dryers.json' with {type:'json'};
 import products from './kitchen-baskets.json' with {type:'json'};
 import pullouts from './kitchen-pullouts.json' with {type:'json'};
@@ -98,7 +99,7 @@ export function lowerDryerLayout(s){
  });
 }
 export function nativeBaskets(items){
- const ids=new Set(items.map(it=>it.item_id)),out=[];
+ const ids=new Set(items.map(it=>it.item_id)),out=nativeMagicCorners(items);
  for(const it of items){
   const g=it.assistant_carcass;
   if(!g||it.item_id!==g.group_id+':bottom')continue;

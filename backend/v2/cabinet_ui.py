@@ -106,6 +106,8 @@ def router(*,track_usage=False):
     for photo in door_photos.values():
         planner_files.update('door-photos/' + photo[key] for key in ('file', 'installation_file', 'section_file') if key in photo)
     planner_files.update({'wardrobe-fittings.mjs','wardrobe-fitting-ui.mjs','wardrobe-fitting-mesh.mjs','wardrobe-fittings.json','wardrobe-fitting-meshes.json'})
+    planner_files.update({'kitchen-magic-corner.mjs','kitchen-magic-corners.json','kitchen-magic-meshes.json',
+                          'shelf-images/114073.webp','shelf-images/112515.webp'})
     planner_files.add('kitchen-pullouts.json')
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8')).values())
     planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs'})
