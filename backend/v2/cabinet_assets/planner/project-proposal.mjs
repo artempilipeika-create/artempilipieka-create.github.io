@@ -51,7 +51,13 @@ export function priceVariant(adapter,choices){
     if(kind==='front'){
       if(!applyKitchenFacadeMaterial(copy,material.variant_id))throw Error('В проекте нет фасадов кухни 18 мм.');
     }else if(kind==='countertop'){
-      for(const item of copy.items.filter(carriesWorktop)){
+      const targets=copy.items.filter(it=>carriesWorktop(it)&&(!choice.plan||choice.plan.members.includes(it.item_id)));
+      if(choice.plan&&(targets.length!==choice.plan.members.length||targets.some(it=>
+        !it.assistant_carcass?.spec.kitchenModel||(it.countertopMaterialId??DEFAULT_WORKTOP_ID)!==choice.plan.variant||
+        (it.countertopThicknessMm??38)!==Number(material.thickness)))){
+        throw Error('Состав столешницы изменился. Откройте расчёт заново.');
+      }
+      for(const item of targets){
         item.countertopMaterialId=material.variant_id;
         item.countertopStockLengthMm=Number(material.length);
       }

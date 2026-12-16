@@ -438,6 +438,11 @@ def hardware_for(it, *, extra_plinth_foot=False):
             rows=[*rows,_row('Опора '+decor['name']+' · '+decor['finish']+' · '+str(decor['height'])+' мм',4,'pcs',decor['article'])]
             for screw in decor['screws']:
                 rows.append(_row(screw['name'],4*screw['quantity'],'pcs',screw['article']))
+            if spec.get('kitchenModel') and not decor['screws']:
+                # Some decorative FR3D feet carry only Ø3 × 3 pilot markers.
+                # STATE has three per foot. The other marker-only models have four.
+                pilots = 3 if decor['name']=='STATE' else 4
+                rows.append(_row('Саморез 4×16 мм · декоративные опоры',4*pilots,'pcs','36936'))
             if spec['width']>800:
                 centre=DECOR_CENTRES[str(decor['height'])]
                 rows.append(_row('Центральная опора · '+centre['name']+' · '+str(decor['height'])+' мм',1,'pcs',centre['article']))

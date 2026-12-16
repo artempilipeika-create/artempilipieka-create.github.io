@@ -9,7 +9,7 @@ import {blankWorkshop, pinnedWorkshop} from './workshop_panel_geometry.mjs';
 import {countertopContour, countertopSurfaces} from './cabinet_assets/planner/countertop-visuals.mjs';
 import {albumGeometry,albumProfiles} from './cabinet_assets/planner/album-geometry.mjs';
 import {doorHardware} from './cabinet_assets/planner/wardrobe-door-layout.mjs';
-import {doorHinges} from './cabinet_assets/planner/wardrobe-hinges.mjs';
+import {doorHinges,doorPush} from './cabinet_assets/planner/wardrobe-hinges.mjs';
 import {feetCatalogue,panelFeet} from './cabinet_assets/planner/wardrobe-feet.mjs';
 import {fitSavedCornerPlinths} from './cabinet_assets/planner/wardrobe-plinth-runs.mjs';
 import {corniceConflict,corniceOutline,kitchenUpperAccessoryPlans} from './cabinet_assets/planner/kitchen-top-trims.mjs';
@@ -160,7 +160,7 @@ function moduleGeometry(it,lookup,drawings) {
 }
 function geometry(scene) {
   const {items,room}=scene, lookup=id=>scene.materialIdentities?.[id] || null;
-  const modules={}, extraPanels=[],operations=[],issues=[],legacyPanels={},blankDrawings={};
+  const modules={}, extraPanels=[],operations=[],issues=[],legacyPanels={},blankDrawings={},pushMounts={};
   const projectEdging=scene.kitchenParameters?.edging;
   const memberEdging=new Map(items.map(it=>[it.item_id,it.edging??it.assistant_carcass?.spec?.edging??projectEdging]));
   // Each shared physical panel gets one adhesive, even when it spans several modules.
@@ -170,6 +170,19 @@ function geometry(scene) {
   }
   for (const it of items) {
     if(it.module_type==='blank') {
+      const spec=it.assistant_carcass?.spec;
+      if(spec?.kitchenModel && it.blank_axis==='front'){
+        const key=it.item_id.slice(it.assistant_carcass.group_id.length+1);
+        const push=key.startsWith('mezz-door-')?spec.surround?.upper?.push:spec.front?.hinges?.[key]?.push;
+        if(push?.article){
+          try{
+            const body=doorPush(it,items).find(part=>part.push_part==='body' && part.article===push.article);
+            if(body)pushMounts[it.item_id]={article:body.article,install:body.push_install};
+          }catch(error){
+            issues.push(it.name+' · '+error.message);
+          }
+        }
+      }
       if(scene.includeDrawings){
         try { blankDrawings[it.item_id]=blankWorkshop(it,items); }
         catch(error) { issues.push(it.name+': '+error.message); }
@@ -210,6 +223,9 @@ function geometry(scene) {
     for(const p of run.parts.filter(p=>p.role==='counter')){
       const panel=summarizePanel(p,null,null,scene.includeDrawings);
       panel.edging=sharedEdging(p.module_ids??run.members);
+      const members=p.module_ids??run.members;
+      if(members.length && members.every(id=>items.some(it=>it.item_id===id && it.assistant_carcass?.spec.kitchenModel)))
+        panel.worktopMembers=members;
       if(worktopMarks.has(p.part_id))panel.display_mark=worktopMarks.get(p.part_id);
       if(tapedWorktops.has(p.part_id)){
         panel.edges=['length','width'].flatMap(span=>[0,1].map(side=>({span,side,thick:1,clip:true})));
@@ -270,7 +286,7 @@ function geometry(scene) {
   const technical=scene.includeProductionViews?productionViews(items,room,fixtures):null;
   const moduleLayout=scene.includeDrawings||scene.includeModuleLayout?globalThis.MF_FURNITURE_CORE.assemblyModuleLayout(items)
     .map(({id,tier})=>({id,tier})):null;
-  return {modules,extraPanels,operations,issues,legacyPanels,...(moduleLayout?{moduleLayout}:{}),
+  return {modules,extraPanels,operations,issues,legacyPanels,...(Object.keys(pushMounts).length?{pushMounts}:{}),...(moduleLayout?{moduleLayout}:{}),
     ...(scene.includeDrawings?{blankDrawings}:{}),
     ...(technical?{technical}:{})};
 }

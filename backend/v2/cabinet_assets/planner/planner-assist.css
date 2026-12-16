@@ -59,6 +59,10 @@ dialog.planner-assist[open] { display: flex; flex-direction: column; }
 .assist-body input[type=checkbox] { flex: 0 0 18px; width: 18px; height: 18px; margin: 0; accent-color: #245240; }
 .assist-body .assist-row { margin: 0; padding: 13px 0; border-bottom: 1px solid #e6e9e3; overflow-wrap: anywhere; }
 .assist-row > div { flex: 1; min-width: 0; }
+.worktop-choice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.worktop-choice select { flex: 1 1 260px; min-width: 0; max-width: 100%; }
+.worktop-choice small { flex: 1 0 100%; }
+.worktop-choice small:empty { display: none; }
 .assist-row img { width: 56px; height: 48px; object-fit: contain; border-radius: 6px; }
 .assist-row small { display: block; color: #53665e; margin: 4px 0; font-size: 13px; }
 .assist-row > strong { flex: 0 1 auto; max-width: 30%; text-align: right; }

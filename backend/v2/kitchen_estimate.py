@@ -8,7 +8,10 @@ from functools import lru_cache
 from pathlib import Path
 from threading import BoundedSemaphore
 
-from .assistant_model import KITCHEN_BASKETS, KITCHEN_PULLOUTS, TALL_CARGO_KITS, metal_drawer_kit
+from .assistant_model import (
+    DECOR_CENTRES, DECOR_FEET, PLINTH_FEET, KITCHEN_BASKETS, KITCHEN_PULLOUTS,
+    TALL_CARGO_KITS, metal_drawer_kit,
+)
 from .three_d_document import AKS_GUIDES, LOFT_HARDWARE
 from .three_d_drawers import drawer_variant, drawer_configuration
 from .three_d_cargo import cargo_variant
@@ -17,6 +20,8 @@ from .three_d_pullout_dryers import dryer_variant
 ROOT = Path(__file__).parent
 KITCHEN = {'base_cabinet', 'wall_cabinet', 'tall_cabinet'}
 SHARED = ('shared', '')
+AKS_PRICE_REQUESTS = {'117806', '117360', '117833', '117831', '117818', '117837', '85881', '72255'}
+HETTICH_PRICE_REQUESTS = {'70152', '61852', '79693'}
 _PROCESSES = BoundedSemaphore(2)
 
 
@@ -69,6 +74,7 @@ def board_panel(part, owner, book, body_id=None):
     return dict(item_id=part['id'], name=part['name'], module_type='blank', body_variant_id=variant,
                 blank_length_mm=part['length'], blank_width_mm=part['width'], blank_thickness_mm=part['thickness'],
                 edging=part.get('edging'), estimate_edges=part['edges'], estimate_cuts=part['cuts'], estimate_glass=part.get('glass'),
+                worktop_members=part.get('worktopMembers', []),
                 estimate_role=part['role'], estimate_edge_review=part.get('edgeReview',False), estimate_owner=owner, estimate_drawer=part.get('drawer'))
 
 
@@ -273,6 +279,48 @@ def native_book():
     return json.loads((ROOT/'estimate_data'/'kitchen_native.json').read_text())
 
 
+def special_front(item):
+    meta = item.get('assistant_carcass') or {}
+    spec = meta.get('spec') or {}
+    if not spec.get('kitchenModel') or item.get('module_type')!='blank':
+        return None
+    door = item['item_id'].rpartition(':')[2]
+    settings = ((spec.get('front') or {}).get('hinges') or {}).get(door) or {}
+    return settings.get('special')
+
+
+def special_front_quote(item, special):
+    """Replace the 18 mm preview panel with one reviewable, finished-front purchase."""
+    kind, thickness = special['kind'], special['thickness']
+    size = f"{item['blank_length_mm']:g} × {item['blank_width_mm']:g} × {thickness:g} мм"
+    material = {'chipboard':'ЛДСП', 'mdf':'МДФ', 'compact':'компакт-плита', 'other':'другой материал',
+                'glass':'стекло', 'mirror':'зеркало'}[special['material']]
+    if kind=='fold':
+        title = 'Складной фасад · 79T8500 + '+('71T6550' if special.get('main')=='170' else '71B7550')
+        scope = 'Согласуйте обе створки с обработкой кромок по карте сгиба. Показан габарит первой створки'
+    elif kind=='thin':
+        title = 'Тонкий фасад · EXPANDO T'
+        if not 8 <= thickness <= 14:
+            return dict(name=title+' · '+size, reason='Выберите толщину от 8 до 14 мм и подтвердите материал',
+                        qty=None, unit='шт.')
+        scope = 'Согласуйте готовый фасад с обработкой торцов и проверьте прочность материала'
+        if not thin_board_rate(special):
+            scope += '. Включите по два отверстия Ø10 × 6 на петлю'
+    else:
+        title = 'CRISTALLO'
+        material = 'стекло' if kind=='glass' else 'зеркало'
+        scope = 'Согласуйте материал, раскрой, обработку торцов и приклейку площадок без сверления полотна'
+        if kind=='mirror':
+            scope += '. Проверьте покрытие зеркала'
+    return dict(name=f"{title} · {material} · {size} · {item['name']}",
+                reason=scope+'. Фурнитура и отдельно указанные работы уже учтены. До выпуска проверьте карту обработки',
+                qty=1, unit='компл.' if kind=='fold' else 'шт.')
+
+
+def thin_board_rate(special):
+    return special['material'] in ('chipboard','mdf') and 10 <= special['thickness'] <= 14
+
+
 def fitting_rule(item, row, drilling):
     """Board holes per purchased unit. A companion already covered by its kit returns []."""
     article = row.get('article')
@@ -289,12 +337,21 @@ def fitting_rule(item, row, drilling):
         return []
     if not model:
         return None
+    install = item.get('drawer_kit') or {}
+    if install.get('system', '').startswith(('aq-', 'slimbox')):
+        # FR3D: each fitted screw has one Ø3 pilot. The 0.1 mm marks and the
+        # holes in the metal sides are not drill operations on the boards.
+        kit = metal_drawer_kit(install['system'], install['depth'], install['height'])
+        if article and any(part['article']==article for part in (kit or {}).get('hardware', [])):
+            return [blind(3, 1)] if article=='81320' else []
     if panel == 'bottom':
-        if (spec.get('feet') or {}).get('article') == '86502':
-            # 86502 includes four 29164 screws. Each screw has one Ø3 pilot.
-            if article == '86502':
+        selected = (spec.get('feet') or {}).get('article')
+        foot = PLINTH_FEET.get(selected) or DECOR_FEET.get(selected)
+        if foot:
+            centre = DECOR_CENTRES.get(str(foot['height']), {}) if selected in DECOR_FEET and spec['width']>800 else {}
+            if article and article in (selected, centre.get('article'), centre.get('socket')):
                 return []
-            if article == '29164':
+            if article == '29164' and article in (foot.get('screw'), centre.get('screw')):
                 return [blind(3, 1)]
         basket = spec.get('kitchenBasket') or {}
         if article and article == basket.get('article'):
@@ -307,8 +364,22 @@ def fitting_rule(item, row, drilling):
     if article == '48846' and item.get('blank_shelf') == '4/48846':
         # The opposing Ø2 mark is coaxial with the Ø5 socket, outside the board.
         return [blind(5, 1)]
+    if special := special_front(item):
+        if article=='71B4500C' and special['kind'] in ('glass','mirror'):
+            return []  # CRISTALLO bonds to a pad. No glass boring.
+        if article=='71B453T' and special['kind']=='thin':
+            return [blind(10, 2)] if thin_board_rate(special) else []
+        if article=='79T8500' and special['kind']=='fold':
+            return [blind(35, 1), blind(2, 2)]
+    if article in ('112649', '112650'):
+        return [blind(35, 1), blind(3, 4)]
+    if article in ('113405', '113408'):
+        return [blind(35, 1), blind(3, 2), blind(5, 2)]
+    if article in ('71B3750', '71B3750-ONS', '71T3750', '70T3750.TL'):
+        # The Blum mounting plate is a separate purchase with its own profile.
+        return [blind(35, 1), blind(2, 2)]
     if model in ('base-corner', 'wall-corner'):
-        if article == '18845':
+        if article in ('18845', '65559', '117003'):
             return [blind(35, 1), blind(3, 4)]
         if article == '12867' and panel == 'corner-strip-edge-body':
             # Double blind strips use the same AKS face joint as drawer fronts.

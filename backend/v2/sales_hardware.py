@@ -81,7 +81,7 @@ def purchasing_rows(item, rows):
     notes = []
     # Keep the workshop assembly intact. Buy only the fasteners missing from
     # stand-alone Blum parts. Z1 cups use their own aluminium-frame fixing.
-    from .assistant_model import BLUM_PLATES, DOOR_HINGES
+    from .assistant_model import BLUM_PLATES, DOOR_HINGES, metal_drawer_kit
     screws = 0
     for row in rows:
         code = row.get('article') or ''
@@ -101,7 +101,21 @@ def purchasing_rows(item, rows):
     if spec.get('sinkDrawer') and item.get('item_id', '').endswith(':basket-face-1'):
         rows = list(sink_purchase_rows(rows))
     variant = drawer_variant(item)
-    if (item.get('drawer_kit') or {}).get('system') == 'legrabox-f':
+    install = item.get('drawer_kit') or {}
+    if spec.get('kitchenModel') and install.get('system', '').startswith('aq-'):
+        # The assistant gives each drawer its own floor item. A kit on another
+        # floor, even of the same length, must never remove this floor's guides.
+        kit = metal_drawer_kit(install['system'], install['depth'], install['height'])
+        parent = next((r for r in (kit or {}).get('hardware', []) if r['unit']=='set' and r['article']), None)
+        if parent and any(r['unit']=='set' and r.get('qty')==1 and r.get('article')==parent['article']
+                          and r['name']==parent['name'] for r in rows):
+            guide = 'AQ LineBox Направляющая, '+str(kit['length'])
+            rows = [r for r in rows if r.get('article') or r['name'] != guide]
+            if install['system'].startswith('aq-inner-'):
+                for row in rows:
+                    if not row.get('article') and row['name']=='Шуруп 4х16' and row['unit']=='pcs':
+                        row['article'] = '36936'
+    if install.get('system') == 'legrabox-f':
         for i, row in enumerate(rows):
             if row['unit']=='set' and ' '.join((row['article'] or '').split())=='770F5002S Z R+L V1 OG-M':
                 rows[i:i+1] = [dict(article=sku, name=name, unit='pcs',

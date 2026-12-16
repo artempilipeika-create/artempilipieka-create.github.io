@@ -175,7 +175,7 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
   for(const stock of estimate?.stockConflicts??[]){
     const item=items.find(i=>i.item_id===stock.itemId);
     if(item)add('stock-size','error',stock.name+' · деталь выходит за габариты листа.',item,
-      'Размер заготовки '+stock.length+' × '+stock.width+' мм. После обрезки доступно '+stock.usableLength+' × '+stock.usableWidth+' мм.',stock);
+      stock.worktop?.message??'Размер заготовки '+stock.length+' × '+stock.width+' мм. После обрезки доступно '+stock.usableLength+' × '+stock.usableWidth+' мм.',stock);
   }
   const handles=installedPulls(items,room,template);
   let mechanisms=0;

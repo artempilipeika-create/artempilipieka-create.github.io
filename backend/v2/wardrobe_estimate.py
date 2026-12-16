@@ -79,6 +79,16 @@ def ratebook():
         operations.setdefault(f'drill:{diameter}:blind', dict(
             name=f'Присадка Ø{diameter}, глухое', unit='шт.', price=0.44, date='2026-12-16',
             source='https://timbel.info/wp-content/uploads/2026/11/prajs-uslugi-14.09.26-gomelminsk-na-sajt.pdf#page=2'))
+    supplier = 'https://timbel.info/wp-content/uploads/2026/11/prajs-uslugi-14.09.26-gomelminsk-na-sajt.pdf#page=2'
+    for key, title, price in (
+        ('drill:26:blind', 'Чашка петли MINI Ø26', 2.13),
+        ('drill:3:through', 'Присадка Ø3, сквозное', 0.44),
+        ('operation:countertop-euro', 'Еврозапил постформинга · один стык', 46.12),
+    ):
+        operations.setdefault(key, dict(name=title, unit='шт.', price=price, date='2026-12-17', source=supplier))
+    operations['operation:countertop-standard'] = dict(
+        name='Обычный стык столешницы · входит в монтаж', unit='шт.', price=0,
+        date='2026-12-17', source='Мартин Форест · монтаж кухни')
     book = edging.with_rates(book, edging.DEFAULT_RATES, edging.SOURCE)
     prices = data_file('hardware')
     book.setdefault('frameZ1', prices['Z1'])
@@ -260,6 +270,48 @@ def decor_label(record):
                     record.get('texture'), record.get('name')) if s)
 
 
+def worktop_formats(book, variant, length, width, thickness, settings):
+    """Offer actual catalogue SKUs. Switching a decor always requires an explicit choice."""
+    options = []
+    formats = book.get('sheetFormats', {})
+    for board in book['sheets']:
+        if board.get('family') != 'countertop' or decimal(board['thickness']) != thickness:
+            continue
+        for sku in board.get('variantIds', []):
+            size = formats.get(sku)
+            if not size or sku == variant or sku == WORKTOP_ID:
+                continue
+            l, w = map(decimal, size)
+            if l - settings['trim_left_mm'] - settings['trim_right_mm'] < length or w < width:
+                continue
+            title = ' '.join(filter(None, (board.get('brand'), board.get('code')))) or board.get('name')
+            if title:
+                options.append(dict(id=sku, title=title, length=float(l), width=float(w),
+                                    thickness=float(thickness), priced=decimal(board.get('price') or 0)>0))
+    return sorted(options, key=lambda x: (not x['priced'], x['width'], x['length'], x['title'], x['id']))[:6]
+
+
+def worktop_conflict(book, variant, thickness, settings, parts, owners, usable_l, usable_w):
+    panels = [owners[p['detail_id']] for p in parts]
+    # Compare finished depths to the manufacturer's nominal sizes. The saw
+    # estimate itself still uses the net dimensions after clipping the tapes.
+    length = max(decimal(p['length']) for p in parts)
+    width = max(decimal(p['blank_width_mm']) for p in panels)
+    members = list(dict.fromkeys(mid for p in panels for mid in p.get('worktop_members', [])))
+    options = worktop_formats(book, variant, length, width, thickness, settings)
+    why = []
+    if width>usable_w:
+        why.append(f'Глубина {float(width):g} мм, ширина заготовки {float(usable_w):g} мм. Не хватает {float(width-usable_w):g} мм')
+    if length>usable_l:
+        why.append(f'По длине после торцовки не хватает {float(length-usable_l):g} мм')
+    if options:
+        first = options[0]
+        why.append(f"Подходит {first['title']} {first['length']:g} × {first['width']:g} мм. Согласуйте смену декора")
+    else:
+        why.append('Выберите другой формат столешницы или измените размеры участка')
+    return dict(variant=variant, members=members, choices=options, message='. '.join(why))
+
+
 def panel_costs(scene, book, lines):
     operations = book['operations']
     sheets = {v: row for row in book['sheets'] for v in row.get('variantIds', [])}
@@ -275,6 +327,9 @@ def panel_costs(scene, book, lines):
             lines.add('materials', 'unmeasured:'+item['item_id'], name, None, 'м²', reason='Нужна деталировка модуля')
             continue
         length, width, thickness = (decimal(item['blank_'+v+'_mm']) for v in ('length','width','thickness'))
+        if special := kitchen.special_front(item):
+            lines.add('materials', 'special-front:'+item['item_id'], **kitchen.special_front_quote(item, special))
+            continue
         shelf = item.get('blank_shelf') or ''
         if item.get('estimate_glass') or item.get('blank_front_frame') == 'Z1' or (shelf and not shelf.startswith('board/')):
             frame = item.get('blank_front_frame') == 'Z1'
@@ -396,7 +451,9 @@ def panel_costs(scene, book, lines):
         sheet_area = decimal(sizes[0])*decimal(sizes[1])/1000000 if sizes else None
         lines.add('materials','sheet:'+material_key+':'+str(stock),label,qty,
                   'м' if linear else 'м²',board.get('price'),record=board,article=board.get('bazis',{}).get('article'),
-                  price_key=price_key, sheet_area=sheet_area if sheet_area else None)
+                  price_key=price_key, sheet_area=sheet_area if sheet_area else None,
+                  reason='Согласуйте цену выбранного формата столешницы' if worktop38 and item.get('worktop_members')
+                  and board.get('price') is None else None)
         owners[item['item_id']]=item
         batches[(material_key,stock,worktop38)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
                                                  qty=layers,grain='length',rotation=False))
@@ -433,6 +490,12 @@ def panel_costs(scene, book, lines):
                 continue
             except sheet_estimator.PlacementError:
                 pass
+        suggestion = None
+        if sizes and worktop38 and all(owners[part['detail_id']].get('worktop_members') for part in parts):
+            usable_l = decimal(sizes[0]) - settings['trim_left_mm'] - settings['trim_right_mm']
+            usable_w = decimal(sizes[1])
+            if any(decimal(p['length'])>usable_l or decimal(p['width'])>usable_w for p in parts):
+                suggestion = worktop_conflict(book, variant, thickness, settings, parts, owners, usable_l, usable_w)
         for part in parts:
             item = owners[part['detail_id']]
             lines.owner(item)
@@ -442,10 +505,14 @@ def panel_costs(scene, book, lines):
                 usable_w = decimal(sizes[1]) - settings['trim_top_mm'] - settings['trim_bottom_mm']
                 length, width = decimal(part['length']), decimal(part['width'])
                 if length > usable_l or width > usable_w:
-                    lines.stock_conflicts.append(dict(key=key, itemId=lines.source[0], name=item['name'],
-                        length=float(length), width=float(width), usableLength=float(usable_l), usableWidth=float(usable_w)))
+                    members = item.get('worktop_members') or []
+                    conflict = dict(key=key, itemId=members[0] if members else lines.source[0], name=item['name'],
+                                    length=float(length), width=float(width), usableLength=float(usable_l), usableWidth=float(usable_w))
+                    if suggestion:
+                        conflict['worktop'] = suggestion
+                    lines.stock_conflicts.append(conflict)
             lines.add('work',key,'Раскрой · '+(decor_label(sheets.get(variant,{})) or 'плита '+str(thickness)+' мм'),
-                      None,'м',reason='Уточнить формат листа или карту раскроя')
+                      None,'м',reason=suggestion['message'] if suggestion else 'Уточнить формат листа или карту раскроя')
 
 
 
@@ -507,7 +574,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
         feet = spec.get('feet') or {}
         door_code = item['item_id'].split(':')[-1]
         setup = ((spec.get('front') or {}).get('hinges') or {}).get(door_code) or {}
-        if setup.get('special'):
+        if setup.get('special') and not kitchen.special_front(item):
             lines.add('work','special-hinge:'+item['item_id'],'Специальный фасад · '+item.get('name',''),None,'шт.',
                       reason='Предварительная комплектация. Требуется карта обработки фасада и проверка присадки.')
         panel_key = item['item_id'].rpartition(':')[2]
@@ -565,6 +632,9 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.add('hardware','blum:'+str(article or name),name,qty,UNITS.get(unit,unit),reason='Уточните цену Blum по артикулу '+article,article=article)
                 continue
             product = prices.get(article,{})
+            mounted = (geometry or {}).get('pushMounts', {}).get(item['item_id'])
+            if mounted and mounted['article']==article:
+                row = {**row, 'push_install': mounted['install']}
             profile = drill_key(item,row,drilling)
             rule = [] if drawer in drawer_drilling else drilling.get(profile)
             if rule is None and kitchen.is_kitchen(item):
@@ -624,7 +694,10 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             rate = decimal(product['price'])/decimal(product['pack']) if product else None
             lines.add('hardware',((article+'·'+name) if article=='05.0360' else (article or name))+':'+unit,name,qty,UNITS.get(unit,unit),rate,record=product,
                       article=article or None,photo=product.get('photo'),reason='Уточнить количество' if qty is None else
-                      'Уточните цену AKS по артикулу '+article if rate is None and article in WALL_DRYERS else None)
+                      'Уточните цену AKS по артикулу '+article if rate is None and (
+                          article in WALL_DRYERS or spec.get('kitchenModel') and article in kitchen.AKS_PRICE_REQUESTS) else
+                      'Уточните цену Hettich по артикулу '+article if rate is None and spec.get('kitchenModel')
+                      and article in kitchen.HETTICH_PRICE_REQUESTS else None)
     lines.owner(None)
     for article,pieces in cuts.items():
         product = prices.get(article,{})

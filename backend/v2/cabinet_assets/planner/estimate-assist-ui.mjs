@@ -43,6 +43,54 @@ export function assistActions(ui){
   return actions;
 }
 
+function worktopPicker(ui,plan,{current,close,quote,busy}){
+  const {app}=ui,box=el('div','','worktop-choice'),select=el('select'),note=el('small');
+  note.setAttribute('role','status');
+  select.setAttribute('aria-label','Подходящий формат столешницы');
+  for(const entry of plan.choices){
+    const size=[entry.length,entry.width,entry.thickness].join(' × ')+' мм';
+    select.append(new Option(entry.title+' · '+size+(entry.priced?'':' · уточнить цену'),entry.id));
+  }
+  let pending=null,revision=0;
+  const valid=()=>current()&&ui.quote?.fingerprint===quote.fingerprint;
+  const action=button('Проверить формат',async()=>{
+    if(!valid())return;
+    if(busy()){
+      note.textContent='Сначала примените или снимите выбранные уточнения сметы.';
+      return;
+    }
+    const request=++revision;
+    action.disabled=true;
+    try{
+      if(pending){
+        commitProposal(app,pending,'Смена формата столешницы');
+        close();ui.sync(true);
+        return;
+      }
+      const entry=plan.choices.find(v=>v.id===select.value);
+      const material=await app.bridge.request('/catalogue/materials/'+encodeURIComponent(entry.id));
+      if(!valid()||revision!==request)return;
+      if(material.variant_id!==entry.id||['length','width','thickness'].some(k=>Number(material[k])!==entry[k]))
+        throw Error('Формат изменился в каталоге. Пересчитайте смету.');
+      app.bridge.cacheMaterial(material);
+      const state=priceVariant(app.adapter,[{kind:'countertop',material,plan}]);
+      const result=await preview(ui,proposalPayload(app.bridge.payload(),state,app.bridge));
+      if(!valid()||revision!==request)return;
+      if(result.stockConflicts?.some(c=>c.worktop?.members.some(id=>plan.members.includes(id))||plan.members.includes(c.itemId)))
+        throw Error('Выбранная заготовка не подходит для всех участков. Проверьте раскрой.');
+      pending=state;
+      const total=estimateMoney(result.total,result.currency);
+      note.textContent=(result.complete?'Смета после замены · ':'Предварительно · ')+total+
+        (result.missing?' · осталось уточнить '+result.missing:'')+'. Изменится материал столешницы. Модулей в группе — '+plan.members.length+'.';
+      action.textContent='Применить формат';action.className='assist-primary';
+    }catch(error){note.textContent=error.message;}
+    finally{if(request===revision)action.disabled=false;}
+  });
+  select.onchange=()=>{++revision;pending=null;action.disabled=false;action.textContent='Проверить формат';action.className='secondary';note.textContent='';};
+  box.append(select,action,note);
+  return box;
+}
+
 function review(ui,groups,variant=null){
   const {app}=ui;
   const panelTitle=variant?'Уточнения комплектации':'Уточнения сметы';
@@ -56,7 +104,8 @@ function review(ui,groups,variant=null){
   const value=field(controls,'За каждую строку, '+quote.currency,'0,00');
   const summary=el('p','','assist-summary');
   if(variant)body.append(el('p','Уточнения сохранятся в проекте при применении этой комплектации.','assist-summary'));
-  body.append(el('p','Выберите проверенные позиции. Сумма задаётся за всю строку по себестоимости. Наценка добавится при расчёте.'),controls,summary);
+  const editable=[...groups.values()].some(rows=>rows.some(row=>row.review?.editable));
+  if(editable)body.append(el('p','Выберите проверенные позиции. Сумма задаётся за всю строку по себестоимости. Наценка добавится при расчёте.'),controls,summary);
   let pending=null,revision=0;
   const apply=button('Пересчитать',async()=>{
     if(pending){
@@ -92,7 +141,7 @@ function review(ui,groups,variant=null){
     }catch(error){if(request===revision)status.textContent=error.message;}
     finally{if(request===revision)apply.disabled=false;}
   },true);
-  footer.append(apply);
+  if(editable)footer.append(apply);
   function update(){
     ++revision;pending=null;apply.textContent='Пересчитать';apply.disabled=!selected.size;
     value.parentElement.hidden=mode.value!=='amount';
@@ -123,9 +172,14 @@ function review(ui,groups,variant=null){
       if(!check.disabled){boxes.push({input:check,row});check.onchange=()=>set(check,row);}
       const detail=[row.article,row.qty==null?'':row.qty+' '+row.unit,row.review?.reason??row.reason];
       if(row.review?.confirmed)detail.push(row.source,estimateMoney(row.base,quote.currency));
-      if(check.disabled)detail.push('Сначала проверьте конструкцию');
-      info.append(title,el('small',detail.filter(Boolean).join(' · ')));
-      if(!variant)for(const id of row.review?.itemIds??[]){
+      const plan=!variant&&quote.stockConflicts?.find(c=>c.key===row.key&&c.worktop)?.worktop;
+      if(check.disabled&&!plan)detail.push('Сначала проверьте конструкцию');
+      info.append(plan?el('strong',row.name):title,el('small',detail.filter(Boolean).join(' · ')));
+      if(plan?.choices.length){
+        section.open=true;
+        info.append(worktopPicker(ui,plan,{current,close,quote,busy:()=>selected.size>0}));
+      }
+      if(!variant)for(const id of plan?.members.slice(0,1)??row.review?.itemIds??[]){
         const it=app.adapter.items.find(i=>i.item_id===id);
         if(!it)continue;
         target.append(button('Показать · '+(it.assistant_carcass?.name??it.name),()=>{

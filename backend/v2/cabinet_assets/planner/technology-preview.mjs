@@ -144,6 +144,12 @@ export function technologyPlan(adapter,issue,report){
     const {length,width,usableLength,usableWidth}=fix;
     const nx=Math.ceil(length/usableLength),ny=Math.ceil(width/usableWidth);
     const size=(l,w)=>l.toLocaleString('ru-RU')+' × '+mm(w);
+    if(fix.worktop){
+      const option=fix.worktop.choices[0];
+      return {before:'Заготовка '+size(length,width),
+        after:option?option.title+' · '+size(option.length,option.width):'Подберите другой формат',
+        note:fix.worktop.message+'. Проверьте варианты в разделе «Уточнения сметы». У постформинга обрезают по 10 мм с двух торцов.'};
+    }
     return {before:'Заготовка '+size(length,width),after:'Лист от '+size(Math.ceil(length+20),Math.ceil(width+20)),nx,ny,
       note:'Подберите лист с запасом на обрезку по 10 мм с края. Если стык допустим, можно разделить деталь. Количество заготовок — '+nx*ny+', размер каждой до '+size(Math.ceil(length/nx),Math.ceil(width/ny))+'. Проверьте направление текстуры, опору под стыком и пропил 4,4 мм.'};
   }

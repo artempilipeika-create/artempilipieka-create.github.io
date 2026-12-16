@@ -22,6 +22,23 @@ function project(result=null){
 }
 const group=(a,id)=>a.items.find(i=>i.assistant_carcass?.spec.kitchenModel===id)?.assistant_carcass;
 
+test('worktop format preview is limited to the affected sections and rejects a stale choice',()=>{
+  const items=['a','b','c'].map(group_id=>({
+    item_id:group_id+':bottom',module_type:'blank',countertopMaterialId:'old',
+    countertopDepthMm:800,countertopThicknessMm:38,
+    assistant_carcass:{group_id,spec:{kitchenModel:'base-swing'}}
+  }));
+  const adapter=project({state:{items,room:{width:2600,height:2700,depth:3000}}});
+  const plan={variant:'old',members:['a:bottom','b:bottom']};
+  const choice={kind:'countertop',material:{variant_id:'wide',width:800,length:3050,thickness:38},plan};
+  const next=priceVariant(adapter,[choice]);
+  assert.deepEqual(next.items.map(i=>i.countertopMaterialId),['wide','wide','old']);
+  assert.equal(next.items[0].countertopStockLengthMm,3050);
+  assert.ok(items.every(i=>i.countertopMaterialId==='old'&&i.countertopStockLengthMm==null));
+  items[0].countertopMaterialId='manual';
+  assert.throws(()=>priceVariant(adapter,[choice]),/изменился/);
+});
+
 const quote=(price,base,rows=[])=>({base,currency:'BYN',complete:rows.length===0,
   project_prices:{with_hardware:price,with_installation:price+500},groups:{work:{rows}}});
 

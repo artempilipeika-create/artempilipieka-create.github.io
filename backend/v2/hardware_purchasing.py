@@ -42,6 +42,15 @@ def hardware_catalogue():
         for code, item in read(family).items():
             add(item.get('article') or code, item.get('label') or item.get('name') or item.get('series'),
                 'pcs' if code in ('84457','123728') else 'set')
+    for foot in read('decor-feet'):
+        add(foot['article'], f"Опора {foot['name']} · {foot['height']} мм · {foot['finish']}", 'pcs')
+    for centre in read('decor-centres').values():
+        if centre.get('socket'):
+            add(centre['article'], 'Центральная опора · '+centre['name'], 'pcs')
+            add(centre['socket'], 'Подпятник Hettich Planform под прикручивание', 'pcs')
+    for code, push in read('wardrobe-aks-push').items():
+        if code not in rates:
+            add(code, push['name'], 'pcs')
     for item in read('kitchen-corner-hinges') + read('wardrobe-prime-hinges'):
         add(item['article'], item['file'].removesuffix('.fr3d'), 'pcs')
     fittings = read('wardrobe-z1-data')
