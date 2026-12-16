@@ -56,20 +56,25 @@ def test_all_32_legrabox_kits_buy_one_pair_of_guides_sides_and_rear_holders():
 def test_two_fronts_and_one_hidden_drawer_reconcile_to_the_kopeck():
     items = [drawer('c'), drawer('m', slot=1), drawer('inner-m')]
     quote, rows = estimate(*items, markup=17)
-    assert quote['complete'] and quote['base'] == 1092.01
+    # Furniture purchase is unchanged. C, M and inner M add 22, 16 and 12 bores.
+    assert quote['complete'] and quote['groups']['hardware']['base'] == 1092.01
+    assert quote['groups']['work']['base'] == 22.00 and quote['base'] == 1114.01
     assert rows['750.5501S K R+L MP ZN']['qty'] == 3
     assert rows['770M5502S Z R+L V1 OG-M']['qty'] == 2
     assert rows['ZF7M70E2 FROB V500 ZN']['qty'] == 2
     drawers = quote['modules'][0]['drawers']
-    assert [d['base'] for d in drawers] == [358.70, 284.38, 448.93]
+    assert [d['base'] for d in drawers] == [368.38, 291.42, 454.21]
+    assert [Decimal(str(d['base'])) - holes*Decimal('0.44') for d,holes in zip(drawers,[22,16,12])] == [
+        Decimal('358.70'), Decimal('284.38'), Decimal('448.93')]
     assert 'Скрытая за верхним фасадом' in drawers[2]['name']
-    assert sum(Decimal(str(d['total'])) for d in drawers) == Decimal('1277.65')
+    assert sum(Decimal(str(d['total'])) for d in drawers) == Decimal('1303.39')
 
 
 def test_f500_retail_sides_and_caps_replace_only_the_purchased_set():
     item = drawer('f', 500)
     quote, rows = estimate(item)
-    assert quote['base'] == 467.68
+    assert quote['groups']['hardware']['base'] == 467.68
+    assert quote['groups']['work']['base'] == 11.44 and quote['base'] == 479.12
     assert '770F5002S Z R+L V1 OG-M' not in rows
     for side in ('LI', 'RE'):
         assert rows[f'770F5002S Z {side} OG']['base'] == 152.78
