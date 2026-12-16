@@ -327,6 +327,22 @@ export function clearanceSession(items,entries,room,motion){
    .map(p=>placed(p.label,p,-(it.rotation||0)*rad,[it.x,it.elevation_mm,it.z])));
   return first(drawerPieces(key,0),[...doors(),...fixed,...walls],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
  }
+ function wallAllowance(leaf,obstacle,target){
+  const wall=Object.keys(WALLS).find(id=>'Стена '+WALLS[id]===obstacle);
+  if(!wall||!room?.width||!room?.depth)return null;
+  const axis=wall==='b'||wall==='d'?0:2,sign=wall==='a'||wall==='d'?-1:1;
+  const border=(axis===0?room.width:room.depth)/2;
+  let gap=0;
+  // Measure the additional wall clearance for the swept leaf and its pull.
+  // Member extents give a conservative bound for an irregular handle.
+  for(let i=0;i<=Math.ceil(target);i++){
+   for(const body of shapes(leaf,Math.min(i,target),0,group(leaf))){
+    const extent=body.extent[axis];
+    gap=Math.max(gap,sign*extent[sign===1?1:0]-border);
+   }
+  }
+  return Math.ceil(gap);
+ }
  function swing(leaf,from,to){
   const movingDrawer=motion.shown&&motion.extension>0?drawerPieces(motion.shown,motion.extension*drawerStroke(items,motion.id,motion.shown)):[];
   const closedFaces=faces.filter(it=>!own(it)||slidingKey(it)!==motion.shown||!motion.extension);
@@ -350,5 +366,5 @@ export function clearanceSession(items,entries,room,motion){
   }
   return wasBlocked?{degrees:from,contact:initial}:{degrees:to,contact:null};
  }
- return {drawer,swing};
+ return {drawer,swing,wallAllowance};
 }

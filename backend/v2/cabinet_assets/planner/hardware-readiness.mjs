@@ -69,10 +69,16 @@ export function hardwareReadiness(scene,entries=null){
     const degrees=Math.max(0,result.degrees);
     angles.set(leaf.item_id,Math.min(90,degrees));mechanisms++;
     if(result.contact&&degrees<limit-.1){
-     const needed=Math.min(90,limit);
-     const msg='Открывание до '+degrees+'° из '+limit+'° · '+result.contact.obstacle+'. ';
-     add(leaf,'swing',msg+(degrees<needed?'Измените сторону открывания или отступ до препятствия.':
-      'Проверьте ограничитель угла или измените сторону открывания.'),degrees<needed-.1?'error':'warning');
+     const wall=session.wallAllowance(leaf,result.contact.obstacle,limit);
+     const needsTravel=s.workshop?.magicCorner||s.kitchenBasket?.article==='115611'||
+      s.drawerBanks?.some(bank=>bank?.kind==='internal');
+     // A wall can limit the usable angle of a plain swing door. A pullout
+     // needs a free path through the opening, checked again with the door in place.
+     const blocks=degrees<=0||((needsTravel||wall==null)&&degrees<Math.min(90,limit)-.1);
+     const msg='Открывание до '+String(degrees).replace('.',',')+'° из '+limit+'° · '+result.contact.obstacle+'. ';
+     const detail=wall>0?'Для полного угла добавьте со стороны стены '+mm(wall)+' или смените сторону открывания.':
+      blocks?'Проверьте положение препятствия, ручку и сторону открывания.':'Проверьте ограничитель угла или измените сторону открывания.';
+     add(leaf,'swing',msg+detail,blocks?'error':'warning');
     }
    }catch(e){add(leaf,'hinge-fit',e.message);}
   }

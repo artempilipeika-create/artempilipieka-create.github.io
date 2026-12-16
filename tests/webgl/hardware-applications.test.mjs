@@ -67,6 +67,15 @@ test('a manual selection cannot send a surrogate special door to BAZIS',()=>{
   assert.throws(()=>nativeDoorHinges(leaf,items),/специального фасада/);
  }
 });
+test('a swing door limited by the left wall reports the required extra clearance',()=>{
+ const {items,leaf}=cabinet({article:'75B1550',manual:true});
+ const room={width:5000,depth:3600,height:2700,setup_complete:true};
+ const shift=-room.width/2+leaf.width/2+1.5-leaf.x;
+ for(const it of items)it.x+=shift;
+ const result=hardwareReadiness({items,room});
+ assert.ok(result.issues.some(i=>i.code==='swing'&&i.severity==='warning'&&/Стена D.+\d+ мм/.test(i.message)),
+  JSON.stringify(result.issues));
+});
 test('a neighbouring obstacle blocks the door and unblocking fixes release',()=>{
  const {items,leaf}=cabinet({article:'75B1550',manual:true});
  const obstacle={item_id:'other',module_type:'cabinet',width:200,height:600,depth:160,
