@@ -8,8 +8,11 @@ import {rearClearance} from './panel-machining.mjs';
 export const kitchenBaskets=products;
 export const kitchenPullouts=pullouts;
 export const pulloutModel=p=>p.series==='GEO X'?'base-geo':p.mount?'base-cargo':'base-basket';
-export const pulloutChoices=id=>Object.values(id==='base-basket'?products:pullouts)
- .filter(p=>pulloutModel(p)===(id==='base-sink'?'base-geo':id));
+// Hide both GRIDLI mountings from new selection, keeping the exact saved side editable.
+const savedOnlyPullouts=new Set(['113503','105210']);
+export const pulloutChoices=(id,currentKey)=>Object.values(id==='base-basket'?products:pullouts)
+ .filter(p=>pulloutModel(p)===(id==='base-sink'?'base-geo':id)&&
+  (!savedOnlyPullouts.has(p.article)||p.key===currentKey));
 export const pulloutWidths=id=>[...new Set(pulloutChoices(id).map(p=>p.width))].sort((a,b)=>a-b);
 export const selectedBasket=f=>f.basketKey?pullouts[f.basketKey]:products[f.basketArticle];
 export const basketProduct=setting=>setting?.variant?pullouts[setting.variant]:products[setting?.article];
@@ -20,7 +23,7 @@ export function selectBasket(f,p){
  if(p.attached)f.swing='left';
 }
 export function setBasketWidth(f,width){
- const choices=pulloutChoices(f.id).filter(p=>p.width===width),current=selectedBasket(f);
+ const choices=pulloutChoices(f.id,f.basketKey).filter(p=>p.width===width),current=selectedBasket(f);
  const preferred=p=>Number(p.series===current?.series)*8+Number(p.mount===current?.mount)*4+
   Number(p.finish===current?.finish)*2+Number(p.soft===current?.soft);
  const match=choices.sort((a,b)=>preferred(b)-preferred(a))[0];

@@ -3,7 +3,7 @@ import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {hangerCode,hangerBack,hangerProduct} from './cabinet-hangers.mjs';
 import rackSources from './drying-rack-sources.json' with {type:'json'};
-import {wallDryers,dryerWidths,dryerFor,dryerFit,dryerGapLimit,dryerLayout,dryerWidthAdvice,setDryerBody,selectDryerKit} from './wall-dryer.mjs';
+import {dryerChoices,dryerWidths,dryerWidthsFor,dryerFor,dryerFit,dryerGapLimit,dryerLayout,dryerWidthAdvice,setDryerBody,selectDryerKit} from './wall-dryer.mjs';
 import {magicCorners,magicSide,magicLayout,magicOpening} from './kitchen-magic-corner.mjs';
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
@@ -60,7 +60,7 @@ import {edgingControls} from './edging.mjs';
 
 function rackPhoto(box,kit){
  const src=rackSources[kit.article];
- const example=src?.photo?kit:wallDryers.find(p=>p.series===kit.series&&p.profile===kit.profile&&rackSources[p.article]?.photo);
+ const example=src?.photo?kit:dryerChoices().find(p=>p.series===kit.series&&p.profile===kit.profile&&rackSources[p.article]?.photo);
  if(example){
   const pic=el('div'),img=el('img');
   img.src='/account/planner/'+rackSources[example.article].photo;img.alt='Сушка '+example.series+' '+example.width+' мм';
@@ -71,7 +71,7 @@ function rackPhoto(box,kit){
   warning.className='dryer-error';box.append(warning);
  }
 }
-const minDryerHeight=Math.min(...wallDryers.map(p=>dryerFit(p).minimum));
+const minDryerHeight=Math.min(...dryerChoices().map(p=>dryerFit(p).minimum));
 function cabinetSizeLimits(id){
  const width=id==='base-dishwasher'?[450,600]:['base-oven','tall-appliance','tall-fridge'].includes(id)?[600,600]:[200,1200];
  const height=id==='wall-dryer'?[minDryerHeight,2400]:id==='wall-loft'?[150,1500]:id==='tall-cargo'?[200,3000]:[200,2400];
@@ -160,7 +160,7 @@ export class AIKitchenUI{
    b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
    if(m.id==='base-drawer-unit')b.dataset.search+=' скрытая внутренняя шуфляда Blum Legrabox AQ LineBox нижняя выдвижная сушка '+lowerDryers.map(p=>p.article).join(' ');
    if(m.id==='wall-dryer'){
-    b.dataset.search+=' 1 дверь 2 двери одна две вмд1 вмд2 '+dryerWidths.join(' ')+' '+wallDryers.map(p=>p.article).join(' ');
+    b.dataset.search+=' 1 дверь 2 двери одна две вмд1 вмд2 '+dryerWidths.join(' ')+' '+dryerChoices().map(p=>p.article).join(' ');
    }
    const visual=el('span');visual.className='studio-card-visual';
    const art=globalThis.MF_CHOICE_CARDS;
@@ -306,7 +306,8 @@ export class AIKitchenUI{
   doors.disabled=wide;
  }
  dryerControls(grid,select,number){
-  const f=this.fields,dryer=f.id==='wall-dryer',best=dryerWidths.filter(w=>w===f.width||w+100<=f.width).at(-1),available=!!best;
+  const f=this.fields,dryer=f.id==='wall-dryer',widths=dryerWidthsFor(f.dryerArticle);
+  const best=widths.filter(w=>w===f.width||w+100<=f.width).at(-1),available=!!best;
   const filling=select('upperFilling','Наполнение',f.id,[['wall-swing','Полки'],['wall-dryer','Сушка']],v=>{
    f.id=v;this.title.textContent=modelFor(v).name;
    f.autoShelves=v==='wall-swing'&&usesAutomaticKitchenShelves(v);
@@ -325,7 +326,7 @@ export class AIKitchenUI{
   number('width','Ширина корпуса, мм',f.width,200,1200,v=>setDryerBody(f,v)).onchange=()=>this.render();
   this.wallGapInfo=el('div');this.wallGapInfo.className='ai-span';this.wallGapInfo.dataset.kitchenWallGaps='';
   this.wallGapInfo.setAttribute('aria-live','polite');grid.append(this.wallGapInfo);
-  select('dryerWidth','Ширина сушки, мм',kit.width,dryerWidths.map(n=>[n,n]),v=>selectDryerKit(f,Number(v)));
+  select('dryerWidth','Ширина сушки, мм',kit.width,widths.map(n=>[n,n]),v=>selectDryerKit(f,Number(v)));
   if(f.width>kit.width){
    select('dryerSide','Отделение с полками',f.dryerSide,[['left','Слева'],['right','Справа']],v=>f.dryerSide=v);
    select('dryerCount','Боковых полок',f.dryerCount,[1,2,3,4,5].map(n=>[n,n]),v=>f.dryerCount=Number(v));
@@ -333,7 +334,7 @@ export class AIKitchenUI{
    if(f.width>=kit.width+100)grid.append(el('p','Проём сушки '+(kit.width-36)+' мм · стойка 18 мм · под полки '+(f.width-kit.width-18)+' мм в свету.'));
   }
   this.dryerDoors(select);
-  const kits=wallDryers.filter(p=>p.width===kit.width);
+  const kits=dryerChoices(kit.article).filter(p=>p.width===kit.width);
   const choose=p=>{f.dryerArticle=p.article;if(p.profile)f.workLight=false;};
   const series=[...new Set(kits.map(p=>p.series))].sort();
   select('dryerSeries','Серия',kit.series,series.map(s=>[s,s]),v=>choose(kits.find(p=>p.series===v&&p.finish===kit.finish)??kits.find(p=>p.series===v)));
@@ -560,7 +561,7 @@ export class AIKitchenUI{
      select('pulloutWidth','Ширина корпуса, мм',f.width,pulloutWidths(f.id).map(n=>[n,n===151?'151 · проём 115':n]),v=>setBasketWidth(f,Number(v)));
     }
     const list=el('div');list.className='ai-hinge-grid ai-pullout-grid';
-    for(const p of pulloutChoices(f.id).filter(p=>!p.mount||p.width===f.width)){
+    for(const p of pulloutChoices(f.id,f.basketKey).filter(p=>!p.mount||p.width===f.width)){
      const label=basketLabel(p),card=button('',()=>change(p));
      card.dataset.basket=p.key??p.article;
      card.setAttribute('aria-pressed',String(p===basket));card.setAttribute('aria-label',label);

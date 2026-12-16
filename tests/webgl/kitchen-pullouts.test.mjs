@@ -6,7 +6,7 @@ import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-mode
 import {prepareAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {kitchenPullouts,kitchenBaskets,nativeBaskets,selectBasket,selectedBasket,
-  pulloutModel,pulloutWidths,basketLayout,setBasketWidth} from '../../backend/v2/cabinet_assets/planner/kitchen-baskets.mjs';
+  pulloutModel,pulloutChoices,pulloutWidths,basketLayout,setBasketWidth} from '../../backend/v2/cabinet_assets/planner/kitchen-baskets.mjs';
 import {fitMetalDrawer,nativeMetalDrawers} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
 import meshes from '../../backend/v2/cabinet_assets/planner/kitchen-basket-meshes.json' with {type:'json'};
 
@@ -27,6 +27,25 @@ function assemble(s){
  return prepareAssistantPlan(adapter,{action:'create',spec:s},{id:'kit',cabinetName:'Test'}).items;
 }
 
+test('New cargo selection omits three variants, while saved cabinets retain only their own variant',()=>{
+ const visible=pulloutChoices('base-cargo');
+ const hidden=Object.values(kitchenPullouts).filter(p=>pulloutModel(p)==='base-cargo'&&!visible.includes(p));
+ assert.deepEqual(hidden.map(p=>p.key).sort(),['105210','113503-left','113503-right']);
+ for(const p of hidden){
+  const saved=JSON.parse(JSON.stringify(kitchenSpec(fields(p))));
+  const f=kitchenFields('base-cargo',saved);
+  assert.deepEqual(pulloutChoices(f.id,f.basketKey).filter(q=>!visible.includes(q)),[p]);
+  setBasketWidth(f,p.width);
+  assert.equal(selectedBasket(f),p);
+  assert.deepEqual(kitchenSpec(f).kitchenBasket,saved.kitchenBasket);
+  const exported=nativeBaskets(assemble(kitchenSpec(f)))[0];
+  assert.equal(exported.wardrobe_fitting,'kitchen-'+p.key);
+  assert.equal(exported.source_sha256,p.sha);
+  setBasketWidth(f,p.width===300?200:300);
+  setBasketWidth(f,p.width);
+  assert.ok(visible.includes(selectedBasket(f)));
+ }
+});
 test('kitchen pull-outs have matching meshes, real source identifiers, mounting planes and photos',()=>{
  const all=[...Object.values(kitchenBaskets),...Object.values(kitchenPullouts)];
  assert.equal(all.length,48);

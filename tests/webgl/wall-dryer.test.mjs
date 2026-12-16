@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {kitchenFields,kitchenSpec,visibleKitchenModels} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
-import {wallDryers,dryerWidths,dryerFit,dryerGapLimit,dryerLayout,setDryerWidth,nativeDryers} from '../../backend/v2/cabinet_assets/planner/wall-dryer.mjs';
+import {wallDryers,dryerChoices,dryerWidths,dryerWidthsFor,dryerAtWidth,dryerFit,dryerGapLimit,dryerLayout,setDryerWidth,nativeDryers} from '../../backend/v2/cabinet_assets/planner/wall-dryer.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {doorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
@@ -19,10 +19,21 @@ function build(p,height,gap,rotation=0){
  const items=placeCarcass(b,position).map(it=>({...it,assistant_carcass:{spec,group_id,position}}));
  return {spec,items,b};
 }
+test('New rack choices exclude only NORWIG 450, including suggestions and row widths',()=>{
+ const offered=new Set(dryerChoices().map(p=>p.article));
+ assert.deepEqual(wallDryers.filter(p=>!offered.has(p.article)).map(p=>p.article),['123861']);
+ for(const code of '131229 131230 131231 131232 131233 131234 131333 131334 131336 131337 131338'.split(' ')){
+  assert.ok(offered.has(code),code);
+ }
+ assert.deepEqual(dryerWidths,[400,500,600,700,800,900,1000]);
+ assert.equal(dryerAtWidth(450,'38402'),undefined);
+ assert.throws(()=>setDryerWidth(kitchenFields('wall-dryer'),450),/50 мм.*500 или 400 мм/);
+ assert.deepEqual(dryerWidthsFor('123861'),[400,450,500,600,700,800,900,1000]);
+ assert.equal(dryerAtWidth(450,'123861').article,'123861');
+});
 test('All 61 pinned two-tier sets fit 18 mm sides, including the 850 / 851 boundary and both gap limits',()=>{
  assert.ok(visibleKitchenModels().some(m=>m.id==='wall-dryer'));
  assert.equal(new Set(wallDryers.map(p=>p.sha)).size,61);
- assert.deepEqual(dryerWidths,[400,450,500,600,700,800,900,1000]);
  const source=readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
  for(const p of wallDryers){
   assert.ok(source.includes('"dryer-'+p.article+'":{"article":"'+p.article+'","sha":"'+p.sha+'"'));

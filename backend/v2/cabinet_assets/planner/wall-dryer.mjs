@@ -7,11 +7,15 @@ import {localPoint,worldPoint} from './blank-bindings.mjs';
 // FR3D holes are [height above the fitting origin, distance back from its front].
 // In particular, the reference frames of INOX and FOCUS have zero depth.
 export const wallDryers=Object.entries(kits).map(([article,p])=>({...p,article}));
-export const dryerWidths=[...new Set(wallDryers.map(p=>p.width))].sort((a,b)=>a-b);
 export const dryerFor=article=>wallDryers.find(p=>p.article===article);
+// Keep the full source list for existing assemblies, machining and BAZIS export.
+// The 450 mm kit is only available to the cabinet already using it.
+export const dryerChoices=current=>wallDryers.filter(p=>p.article!=='123861'||p.article===current);
+export const dryerWidthsFor=current=>[...new Set(dryerChoices(current).map(p=>p.width))].sort((a,b)=>a-b);
+export const dryerWidths=dryerWidthsFor();
 export const dryerLabel=p=>p.series+' · '+p.finish+(p.series==='GRIDLI'?(p.profile?' · с профилем':' · без профиля'):'');
 export function dryerAtWidth(width,current){
- const choices=wallDryers.filter(p=>p.width===width),was=dryerFor(current);
+ const choices=dryerChoices(current).filter(p=>p.width===width),was=dryerFor(current);
  return choices.find(p=>was&&dryerLabel(was)===dryerLabel(p))??
   choices.find(p=>p.series===was?.series&&p.profile===was.profile)??choices.find(p=>p.series==='INOX')??
   choices.find(p=>p.series==='MOUNT'&&p.finish==='белый')??choices[0];
@@ -110,7 +114,7 @@ export function dryerLayout(s){
  const {heightError,depthError}=globalThis.MF_DRYER_FIT;
  const problem=heightError(fit,s.height)||depthError(p.series,s.depth,free,p.minDepth,p.maxDepth);
  if(problem){
-  const alternative=wallDryers.filter(other=>other.width===p.width&&other.profile===p.profile&&
+  const alternative=dryerChoices().filter(other=>other.width===p.width&&other.profile===p.profile&&
    !depthError(other.series,s.depth,free,other.minDepth,other.maxDepth)&&
    dryerFit(other,options).minimum<=s.height)
    .sort((a,b)=>dryerFit(a,options).minimum-dryerFit(b,options).minimum)[0];

@@ -61,6 +61,8 @@ def wall_dryer(page, projects, pid):
     expect(form).to_be_visible()
     expect(form.locator('[name=upperFilling]')).to_have_value('wall-dryer')
     expect(form.locator('[name=dryerArticle]')).to_have_value('38402')
+    expect(form.locator('[name=dryerWidth] option[value="450"]')).to_have_count(0)
+    assert '123861' not in cabinet.get_attribute('data-search')
     expect(form.locator('[name=dryerSeries] option')).to_have_count(6)
     expect(form.locator('[name=dryerGap]')).to_have_count(0)
     swing=form.locator('[name=swing]')
@@ -185,6 +187,16 @@ def scenario(page, projects, pid):
     for kind in ('base-basket','base-cargo','base-geo'):
         expect(page.locator(f'[data-ai-kitchen="{kind}"]')).to_have_count(1)
     form=page.locator('#ai-kitchen-dialog')
+    cargo=page.locator('[data-ai-kitchen="base-cargo"]')
+    assert all(term not in cargo.get_attribute('data-search') for term in ('105210','113503','flat line'))
+    cargo.click()
+    expect(form.locator('[data-basket^="113503-"]')).to_have_count(0)
+    expect(form.locator('[data-basket="113501-left"]')).to_be_visible()
+    form.locator('[name=pulloutWidth]').select_option('300')
+    expect(form.locator('[data-basket="105210"]')).to_have_count(0)
+    expect(form.locator('[data-basket="36029"]')).to_be_visible()
+    form.get_by_role('button',name='Закрыть',exact=True).click()
+    expect(form).to_be_hidden()
     custom='91518079-f405-4256-984c-c6a256c16960'
     page.route('**/api/v2/catalogue/materials?*',lambda route:route.fulfill(json={'items':[{'name':'Дуб для теста','variant_id':custom,'thickness':18,'kind':'material'}]}))
 

@@ -25,7 +25,7 @@ export const kitchenModels=Object.freeze([
  {id:'base-sink',name:'Нижний под мойку',description:'Три вертикальные царги · место под коммуникации',photo:'ai-base-sink',shelves:0,depth:510,elevation:0},
  {id:'base-vitrine',name:'Нижняя витрина Z1',description:'Рамочные фасады · полки из стекла или ЛДСП',photo:'ai-base-vitrine',shelves:2,depth:510,elevation:0},
  ...workshopModels,
- {id:'base-cargo',name:'Нижний шкаф с карго',description:'GRIDLI · FOCUS · ICON · NORWIG · органайзер FLAT LINE',photo:'cargo',defaultWidth:200,shelves:0,depth:510,elevation:0},
+ {id:'base-cargo',name:'Нижний шкаф с карго',description:'GRIDLI · FOCUS · ICON · NORWIG',photo:'cargo',defaultWidth:200,shelves:0,depth:510,elevation:0},
  {id:'base-geo',name:'Шкаф с контейнерами GEO X',description:'10 + 18 л · 2 × 18 л · 2 × 30 л',photo:'cargo',defaultWidth:400,shelves:0,depth:510,elevation:0},
  {id:'base-basket',name:'Шкаф с выдвижными корзинами',description:'FOCUS 600 / 800 · ICON 600',photo:'basket-114062',shelves:0,depth:510,elevation:0},
  {id:'wall-swing',name:'Верхний распашной',description:'ВМД1 / ВМД2 · полки из ЛДСП',photo:'ai-wall-swing',shelves:1,depth:317,elevation:1458},
