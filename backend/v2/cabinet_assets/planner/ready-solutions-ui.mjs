@@ -124,7 +124,13 @@ export class ReadySolutionsUI{
   const note=executionDraftReasons[solution.id];
   if(note)form.append(element('p',note));
   form.append(controls);
-  if(solution.id==='sink-u-drawer')showSinkPlanning(form,solution);
+  if(solution.id==='sink-u-drawer'){
+   showSinkPlanning(form,solution);
+   if(!edit&&this.app.aiKitchen){
+    form.append(element('p','Для выгрузки в БАЗИС выберите тумбу под мойку. В разделе «Мойка» доступны П-образная сборка C с планкой и парные секции M или C.'),
+     button('Открыть тумбу под мойку',()=>{this.dialog.close();this.app.aiKitchen.open(null,'inside',false,'base-sink');}));
+   }
+  }
   form.append(actions);
   form.onsubmit=event=>{
    event.preventDefault();

@@ -203,12 +203,13 @@ export function assignCabinetBlocks(rows,items) {
    const face=movingPart&&owner.parts.get(movingPart.replace(/^(hutch:)?(.*)$/,'$1drawer-$2-face'));
    if(face)related.push(face);
   }
-  row.name=board?.kitchen_trim?board.name:board?panelLabel(board,row.blank_item_id.slice(owner.id.length+1),owner):hardwareLabel(row,related);
+  if(!row.sink_kit)row.name=board?.kitchen_trim?board.name:board?panelLabel(board,row.blank_item_id.slice(owner.id.length+1),owner):hardwareLabel(row,related);
   if(row.wardrobe_trim)for(const part of row.wardrobe_trim.panels){
    const panel=itemsById.get(part.blank_item_id);
    part.name=panelLabel(panel,part.blank_item_id.slice(owner.id.length+1),owner);
   }
   row.cabinet_block={id:owner.id,name:owner.name,part_name:row.name};
+  if(row.sink_kit||row.sink_drawer_face)Object.assign(row.cabinet_block,{drawer_key:'under-sink',drawer_name:'LEGRABOX под мойку'});
   if(mezzanine)Object.assign(row.cabinet_block,{module_key:'mezzanine',module_name:'Антресоль'});
   if(hutch)Object.assign(row.cabinet_block,{module_key:'desk-hutch',module_name:'Надстройка над столешницей'});
   if(sameDrawer)Object.assign(row.cabinet_block,{drawer_key:drawer,drawer_name:drawerName(drawer,owner)});

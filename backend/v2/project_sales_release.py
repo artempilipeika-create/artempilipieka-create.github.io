@@ -34,7 +34,7 @@ PROJECT = '/3d-projects/{project_id}/sales'
 CHECKS = Path(__file__).with_name('project_release_checks.mjs')
 ASSETS = Path(__file__).with_name('cabinet_assets')
 NATIVE_FILE = '01_BAZIS.mf-bazis.json'
-RELEASE_IMPORTER = '9.9.85'
+RELEASE_IMPORTER = '9.9.86'
 ARCHIVE_LIMIT = 48_000_000
 AXIS_SIDES = {'x': ('Лево','Право'), 'y': ('Низ','Верх'), 'z': ('Зад','Перед')}
 BLANK_SIDES = {
@@ -304,7 +304,15 @@ def align_native(native, rows, scene, quote):
             item['assembly_module'] = {**(meta or {}), **numbering, 'name':(meta or {}).get('name') or item['name'],
                                        'part':slots[mark],
                                        'item':part['part_id']}
-            if item.get('metal_drawer_materials') and item.get('blank_item_id','').endswith('-bottom'):
+            if item.get('sink_parts'):
+                numbers = {}
+                for key, ident in item['sink_parts'].items():
+                    detail = by_id.get(ident)
+                    if not detail or detail['module'] != part['module']:
+                        raise ValueError('Позиции LEGRABOX под мойку не совпадают с деталировкой.')
+                    numbers[key] = slots[detail['position']]
+                item['assembly_module']['sink_parts'] = numbers
+            elif item.get('metal_drawer_materials') and item.get('blank_item_id','').endswith('-bottom'):
                 rear=by_id.get(item['blank_item_id'].removesuffix('-bottom')+'-rear')
                 if rear and rear['module']==part['module']:
                     item['assembly_module']['rear_part']=slots[rear['position']]

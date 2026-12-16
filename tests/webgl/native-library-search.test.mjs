@@ -46,6 +46,31 @@ function donor(root,name='Модуль.fr3d',bytes='exact donor'){
  return {file,item:{source_file:path.basename(name),source_sha256:digest(bytes)}};
 }
 
+test('long FR3D paths use one verified temporary file per native insertion',()=>{
+ const f=fixture(),{c}=runtime(f),owner={},paths=[],log=[];
+ try{
+  const deep=path.join(f.root,...Array(6).fill('Библиотека фрагментов и петель кухонных тумб'));
+  fs.mkdirSync(deep,{recursive:true});
+  const file=path.join(deep,'sample.fr3d'),bytes=Buffer.from('native fragment');
+  fs.writeFileSync(file,bytes);
+  const item={article:'79B9550',source_sha256:digest(bytes)};
+  c.modelIOOperations={LoadFastenerOrFragment(filename,target){
+   paths.push(filename);
+   assert.equal(target,owner);assert.ok(filename.length<260);
+   assert.deepEqual(fs.readFileSync(filename),bytes);return owner;
+  }};
+  for(let i=0;i<6;i++)assert.equal(c.loadWardrobeFragment(file,owner,item,log),owner);
+  assert.equal(new Set(paths).size,6);
+  assert.ok(paths.every(p=>!fs.existsSync(p)));
+  assert.equal(log.length,6);
+  assert.throws(()=>c.loadWardrobeFragment(file,owner,{...item,source_sha256:'a'.repeat(64)}),/SHA-256/);
+  c.modelIOOperations.LoadFastenerOrFragment=p=>{paths.push(p);throw Error('CAD refused');};
+  assert.throws(()=>c.loadWardrobeFragment(file,owner,item),/CAD refused/);
+  assert.equal(paths.length,7);
+  assert.ok(!fs.existsSync(paths.at(-1)));
+  assert.deepEqual(fs.readFileSync(file),bytes);
+ }finally{f.cleanup();}
+});
 test('Published and packaged importer are byte-identical',()=>{
  assert.equal(source,fs.readFileSync(new URL('../../tools/bazis_import/Martin_Forest_Import_v9_9_8_BLANKS.js',import.meta.url),'utf8'));
 });

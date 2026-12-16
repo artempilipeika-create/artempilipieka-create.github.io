@@ -47,6 +47,9 @@ def hardware_catalogue():
     for group in ('boardHinges','hinges','plates'):
         for item in fittings[group]:
             add(item['article'], 'Blum ' + item['article'], 'pcs')
+    for kit in read('sink-drawer-kits').values():
+        for item in kit['hardware']:
+            add(item['article'], item['name'], item['unit'])
     for system in read('workshop-drawer-kits').values():
         for size in system['sizes']:
             for kit in size['kits']:

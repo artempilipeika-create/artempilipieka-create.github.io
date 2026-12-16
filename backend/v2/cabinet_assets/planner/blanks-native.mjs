@@ -1,3 +1,4 @@
+import {includeSinkDrawers} from './sink-drawer-native.mjs';
 import {sinkBoard} from './furniture-core.mjs';
 import {retiredCornerBatten} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {fitSavedKitchenDrawers,fitSavedBlindHinges} from './assistant-model.mjs?v=20261211-corner-plinth';
@@ -65,7 +66,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
    rotation:it.rotation||0,production_note:it.production_note||''};
  }
  if(!material?.name||Number(material.thickness)!==b.thickness)throw Error(it.name+': выберите материал толщиной '+b.thickness+' мм.');
- return {name:it.name,blank_item_id:it.item_id,source_file:source.file,source_sha256:source.sha256,
+ return {name:it.name,blank_item_id:it.item_id,...(spec?.sinkDrawer&&key==='basket-face-1'?{sink_drawer_face:true}:{}),source_file:source.file,source_sha256:source.sha256,
  source_default:{width:18,height:600,depth:510},elastic_resize:false,
  target:{width:it.width,height:it.height,depth:it.depth},
  position:{x:it.x,y:b.elevation,z:it.z},rotation:it.rotation||0,
@@ -99,6 +100,7 @@ function nativeItems(items,lookup,liraRows=[]){
   articles.get(row.host_blank_id)[row.cut_index]=row.article;
  }
  const trim=nativeTrimRows(items,lookup),{rows,suppress}=nativeMetalDrawers(items,lookup);
+ includeSinkDrawers(items,lookup,rows,suppress);
  for(const it of items){
   if(it.module_type!=='blank'||suppress.has(it.item_id))continue;
   if(trim.has(it.item_id)){

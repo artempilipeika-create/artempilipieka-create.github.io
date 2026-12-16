@@ -24,7 +24,7 @@ import {KITCHEN_OAK_FRONT,normalizeKitchenPlanning,projectKitchenFields,projectS
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
- if(item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))return 'drawer';
+ if(item.blank_thickness_mm===16&&(/^drawer-\d+-\d+-(bottom|rear)$/.test(key)||key.startsWith('sink-')))return 'drawer';
  if(key==='back'||key==='mezz-back'&&item.blank_thickness_mm<=4||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
  if(isCornerBodyBoard(item.assistant_carcass?.spec,key))return 'body';
@@ -749,7 +749,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    }
   }
   const resize=targets.delete(id);
-  if(resize||rebuiltShelves||changeFinish&&materialRoles.includes('drawer')&&!materials.drawer&&spec.drawerBanks?.length){
+  if(resize||rebuiltShelves||changeFinish&&materialRoles.includes('drawer')&&!materials.drawer&&(spec.drawerBanks?.length||spec.sinkDrawer)){
    if(resize)spec.height=datum-(spec.feet.heightMm??kitchenFoot(spec.feet.article).height);
    apply(spec,id,meta.name);
   }else{

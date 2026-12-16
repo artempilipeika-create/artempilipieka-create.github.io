@@ -1,3 +1,4 @@
+import {sinkPlan} from './sink-drawer.mjs';
 import {fitAutomaticHinges,hingeCatalogue,hingeProduct,kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {resolveDrawerFit} from './kitchen-drawer-fit.mjs';
 import {carcassSpec} from './carcass-model.mjs?v=20261211-constructive-fixes';
@@ -108,7 +109,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
     drawerPins:s?.drawerBanks?.[0]?.faces.map(face=>Boolean(face.manualBox))??[],
     drawerLengths:s?.drawerBanks?.[0]?.faces.map(face=>face.guideLength??null)??[],
     drawerHeights:s?.drawerBanks?.[0]?.faces.map(face=>face.boxHeight??null)??[],
-    drawerSystems:s?.drawerBanks?.[0]?.faces.map(face=>face.system??null)??[]}:{}),shelves,autoShelves,shelfFixing,...(['base-basket','base-cargo','base-geo'].includes(id)||s?.kitchenBasket?{
+    drawerSystems:s?.drawerBanks?.[0]?.faces.map(face=>face.system??null)??[]}:{}),...(s?.sinkDrawer?{sinkDrawer:{...s.sinkDrawer}}:{}),shelves,autoShelves,shelfFixing,...(['base-basket','base-cargo','base-geo'].includes(id)||s?.kitchenBasket?{
      basketKey:s?.kitchenBasket?.variant??({'base-cargo':'114066','base-geo':'122848'})[id],
      basketArticle:s?.kitchenBasket?.article??({'base-cargo':'114066','base-geo':'122848','base-basket':'114062'})[id],
      basketCount:s?.kitchenBasket?.count??1,sinkDrop:s?.kitchenBasket?.sinkDrop}:{} ),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
@@ -168,7 +169,7 @@ export function kitchenSpec(f){
  const s={kitchenModel:f.id,kitchenStandard:f.id==='base-corner'?5:f.id==='tall-appliance'?appliancePenalStandard:hasWorkshopDrawers(f.id)?3:2,...(autoShelves?{kitchenAutoShelves:true}:{}),...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
    shelfSetback:loft?50:vmud(f)?0:isCorner(f.id)?66:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
-   front:{swing:f.swing,offset:sink?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
+   front:{swing:f.swing,offset:sink&&!f.sinkDrawer?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
  if(f.id.startsWith('wall-')&&f.hanger)s.hanger=f.hanger;
  if(loft&&f.loftLift)s.kitchenLiftArticle=f.loftLift;
  if(base){
@@ -217,6 +218,11 @@ export function kitchenSpec(f){
    const rear=foot.plinth?Math.max(30,Math.min(50,clearDepth-75-60)):10;
    s.bottomFit='overlay';s.feet={layout:'width',article:f.feet,front:foot.plinth?Math.min(75,clearDepth-rear-60):10,rear,
     ...(f.plinthHeight!=null?{heightMm:f.plinthHeight}:{})};
+ }
+ if(f.sinkDrawer){
+   if(basket||!s.front?.topProfile||f.swing!=='pair')throw Error('Для LEGRABOX под мойку выберите две нижние двери и профиль Gola.');
+   s.sinkDrawer={...f.sinkDrawer};
+   sinkPlan(s);
  }
  if(basket){
    s.kitchenBasket={article:basket.article,count:f.basketCount,...(basket.key?{variant:basket.key}:{}),...(sink?{sinkDrop:f.sinkDrop}:{})};

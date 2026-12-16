@@ -1854,7 +1854,14 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     if(source&&bazisItems[index]&&!row.cabinet_block&&modules.size>1){
       row.cabinet_block={id:bazisItems[index].item_id,name:source.name,part_name:row.name||source.name};
     }
-    if(source&&row.metal_drawer_materials){
+    if(source&&row.sink_parts){
+      row.assembly_module.sink_parts={};
+      for(const [key,id] of Object.entries(row.sink_parts)){
+        const part=drawingItems.get(id);
+        if(!part?.part||part.number!==source.number)throw Error('Проверьте детали LEGRABOX под мойку в инструкции.');
+        row.assembly_module.sink_parts[key]=part.part;
+      }
+    }else if(source&&row.metal_drawer_materials){
       // A single native kit replaces two separately numbered drawing panels.
       const rear=drawingItems.get(row.blank_item_id.replace(/-bottom$/,'-rear'));
       if(!rear||rear.number!==source.number||!rear.part||rear.part===source.part)
@@ -1920,7 +1927,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(fittingItems.some(row=>row.hanger_rail))payload.minimum_importer='9.9.76';
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
-  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.85';
+  if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.sink_kit||row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.86';
   const json=JSON.stringify(payload,null,2);
   if(documentOptions)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+

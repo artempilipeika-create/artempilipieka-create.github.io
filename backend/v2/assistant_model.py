@@ -665,6 +665,20 @@ class KitchenDryer(StrictModel):
     gap: int=Field(ge=200,le=3000,strict=True)
 
 
+class SinkDrawer(StrictModel):
+    model: Literal['strip','c','m']
+    finish: Literal['grey','white','black']
+    guide: int = Field(ge=0,le=550,strict=True)
+    bowl: int = Field(ge=1,le=2000,strict=True)
+    pipesWidth: int = Field(ge=1,le=1200,strict=True)
+    pipesDepth: int = Field(ge=1,le=1200,strict=True)
+    offset: int = Field(ge=-600,le=600,strict=True)
+    gap: int = Field(ge=1,le=100,strict=True)
+    left: int = Field(ge=0,le=155,strict=True)
+    right: int = Field(ge=0,le=155,strict=True)
+    measured: bool = Field(strict=True)
+
+
 class KitchenBasket(StrictModel):
     article: str=Field(pattern=r'^[0-9]{5,6}$')
     variant: str | None=Field(default=None,max_length=20,exclude_if=lambda v:v is None)
@@ -681,7 +695,7 @@ class KitchenMaterials(StrictModel):
         r'^(left|right|back|bottom|top|plinth|rail-(front|rear|rear-lower)|'
         r'door-((upper|lower)-)?(left|right)|shelf-0-[0-9]|drawer-0-[0-2]-(face|bottom|front|rear|side-left|side-right)|'
         r'corner-(blind|filler|return|insert-(top|bottom)|batten-lower|batten-upper|strip-(inner|end|edge-body|edge-end|edge-face))|oven-support|micro-support|appliance-cap|'
-        r'dishwasher-face|fridge-(lower|upper)|basket-face-[0-2]|tall-cargo-face)$'
+        r'sink-(base|bridge|(left|right)-(bottom|rear))|dishwasher-face|fridge-(lower|upper)|basket-face-[0-2]|tall-cargo-face)$'
     ))],UUID] = Field(default_factory=dict,max_length=64)
 
 
@@ -826,6 +840,7 @@ class CarcassDesign(CarcassSpec):
     kitchenTallAlignment: KitchenTallAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
     hanger: UpperHanger | Literal['116404'] | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenDryer: KitchenDryer | None=Field(default=None,exclude_if=lambda v:v is None)
+    sinkDrawer: SinkDrawer | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenModel: Literal['base-cargo','base-geo','base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -1557,6 +1572,13 @@ class CarcassDesign(CarcassSpec):
                             or self.depth-self.rear_clearance<kit['depth'] or bottom+kit['height']>ceiling):
                         raise ValueError('Проверьте артикул, размеры и свободное место для выдвижной сушки.')
                 low=high+(30 if gola else 3)
+        if self.sinkDrawer:
+            from .sink_drawers import sink_plan
+            if (self.kitchenModel!='base-sink' or self.kitchenBasket or self.drawerBanks or self.shelves or
+                    not self.front or self.front.swing!='pair' or not self.front.topProfile or self.front.division
+                    or self.front.offset!=90 or self.front.handles):
+                raise ValueError('Для LEGRABOX нужна тумба под мойку с парой дверей и профилем Gola.')
+            sink_plan(self.width,self.height,self.depth,self.sinkDrawer.model_dump())
         basket=self.kitchenBasket
         attached=bool(basket and basket.article!='115611')
         if not basket and self.kitchenModel in ('base-basket','base-cargo','base-geo'):

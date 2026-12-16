@@ -63,7 +63,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const turnPart=/^corner-(strip-edge-(body|face|end)|insert-(top|bottom))$/.test(key);
   const minLength=bayShelf?80:trimFace||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
   const drawerFace=b.axis==='front'&&(input.blank_edge_pull||drawerMember(input.item_id,'\\d+-face'));
-  const metalBoard=b.thickness===16&&drawerMember(input.item_id,'\\d+-(bottom|rear)');
+  const metalBoard=b.thickness===16&&(drawerMember(input.item_id,'\\d+-(bottom|rear)')||/^sink-(base|bridge|(left|right)-(bottom|rear))$/.test(key));
   const applianceShelf=/^(oven-support|micro-support|appliance-cap)$/.test(key);
   const precise=value=>Number.isFinite(value)&&Math.abs(value*1000-Math.round(value*1000))<.000001;
   const door=b.axis==='front'&&(/:basket-face-[1-3]$/.test(input.item_id)||/:(?:mezz-door-|door-(?:(?:lower|upper|section-[0-3])-)?)(?:left|right)$/.test(input.item_id??''));

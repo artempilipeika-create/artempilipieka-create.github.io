@@ -42,7 +42,12 @@ def item_panels(item, geometry):
                  thick=item.get('blank_edge_thickness_mm', 1))
             for index, bit in enumerate(marks) if bit == '1'
         ]
-        return [dict(id=ident, name=item['name'], role='blank', cuts=[],
+        extra = {}
+        if ident.endswith(':sink-base') and (item.get('assistant_carcass') or {}).get('spec',{}).get('sinkDrawer'):
+            width, depth = item['blank_length_mm']-222, item['blank_width_mm']-138
+            extra['productionNote'] = (f'П-образный вырез по центру сзади {width:g} × {depth:g} мм. '
+                                       'Боковые полосы 111 мм, перемычка спереди 138 мм.')
+        return [dict(id=ident, name=item['name'], role='blank', cuts=[], **extra,
                      length=item['blank_length_mm'], width=item['blank_width_mm'],
                      thickness=item['blank_thickness_mm'], variant=item.get('body_variant_id'),
                      laminated=item.get('blank_lamination')=='glued_18_18',

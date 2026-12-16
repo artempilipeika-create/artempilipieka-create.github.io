@@ -1,3 +1,4 @@
+import {sinkPlan} from './sink-drawer.mjs';
 import {dresserLeaves} from './dresser-layout.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {sectionSpans,sectionWidths,levelOf,isRightBank} from './wardrobe-layout.mjs';
@@ -83,6 +84,10 @@ function legacyProfiles(s){
  const f=s.front;if(!f)return [];
  const installed=workshopProfiles(s);if(installed)return installed;
  const profiles=basketMidProfiles(s);
+ if(s.sinkDrawer){
+  const mid=sinkPlan(s).seam;
+  profiles.push({article:'118129',left:0,right:s.width,top:mid+36.5,cutTop:mid+37,cutBottom:mid-37,kind:'S'});
+ }
  if(f.topProfile)profiles.push({article:'118124',left:0,right:s.width,top:s.height,cutTop:s.height,cutBottom:s.height-57,kind:'L'});
  if(f.division?.gola){
   const d=f.division,anchor=anchoredShelf(s);
@@ -113,7 +118,7 @@ export function baseWardrobeDoors(s,banks=[]){
  const f=s.front;if(!f)return [];
  if(s.dresser)return dresserLeaves(s,sectionSpans(s),banks);
  const divisions=f.division;
- const roof=f.topProfile?s.height-30:s.height-1.5;
+ const roof=s.sinkDrawer?sinkPlan(s).seam-15:f.topProfile?s.height-30:s.height-1.5;
  if(rowFrontMode(f.swing)){
   if(divisions)throw Error('Выберите фасады в один ряд или разделение по полке.');
   const spans=rowDoorSpans(s),axes=rowDividerAxes(s);

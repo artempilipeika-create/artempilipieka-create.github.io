@@ -485,7 +485,7 @@ class FurnitureItem(StrictModel):
         edging=self.edging or (group.spec.edging if group else None)
         economy=edging is not None and edging.mode=='economy'
         required_edges=set()
-        if self.module_type=='blank' and group and not edging and sink_board(group.spec.recipe, self.blank_thickness_mm, self.blank_front_frame, self.blank_shelf):
+        if self.module_type=='blank' and group and not edging and not (group.spec.sinkDrawer and key.startswith('sink-')) and sink_board(group.spec.recipe, self.blank_thickness_mm, self.blank_front_frame, self.blank_shelf):
             self.blank_edge_code='1111'
         if self.module_type=='blank' and self.blank_edge_code is not None:
             if not economy and self.blank_axis=='horizontal' and self.blank_binding:
@@ -514,12 +514,13 @@ class FurnitureItem(StrictModel):
             raise ValueError('Для фасада шуфляды допустима точность до 0,001 мм.')
         door=bool(self.blank_axis=='front' and group and group.spec.front and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key))
         aligned_door=bool(door and group.spec.workshop and group.spec.workshop.alignment and key.startswith(('door-upper-','door-lower-')))
-        metal_board=self.blank_thickness_mm==16 and bool(re.fullmatch(r'drawer-\d+-\d+-(bottom|rear)',key))
+        metal_board=self.blank_thickness_mm==16 and bool(re.fullmatch(r'drawer-\d+-\d+-(bottom|rear)',key)
+            or group and group.spec.sinkDrawer and re.fullmatch(r'sink-(base|bridge|(left|right)-(bottom|rear))',key))
         upper_turn=bool(group and group.spec.kitchenModel=='wall-corner' and group.spec.workshop and group.spec.workshop.cornerFinish=='vmud' and key in ('back','corner-strip-edge-body','corner-strip-edge-face','corner-strip-edge-end','corner-insert-bottom','corner-insert-top'))
         precise_part=metal_board or key in ('oven-support','micro-support','appliance-cap') or aligned_door
         if precise_part and any(not on_grid(v,1000) for v in vertical):
             raise ValueError('Точность этой детали до 0,001 мм.')
-        basket_face=bool(self.blank_axis=='front' and group and group.spec.kitchenBasket and re.fullmatch(r'basket-face-[1-3]',key))
+        basket_face=bool(self.blank_axis=='front' and group and (group.spec.kitchenBasket or group.spec.sinkDrawer) and re.fullmatch(r'basket-face-[1-3]',key))
         workshop_face=bool(group and group.spec.workshop and self.blank_axis=='front' and key in ('dishwasher-face','fridge-lower','fridge-upper','corner-blind','corner-filler','tall-cargo-face'))
         if (door and not aligned_door or basket_face or workshop_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
         post=bool(self.blank_axis=='side' and group and re.fullmatch(r'niche-\d+-\d+-divider',key))
@@ -1242,6 +1243,7 @@ def normalized_project_scene(scene):
         spec = group.get('spec') or {}
         model = spec.get('kitchenModel')
         if (item.get('module_type') == 'blank' and item.get('blank_edge_code') != '1111' and not (item.get('edging') or spec.get('edging'))
+                and not (spec.get('sinkDrawer') and ':sink-' in item.get('item_id',''))
                 and sink_board(spec.get('recipe'), item.get('blank_thickness_mm'), item.get('blank_front_frame'), item.get('blank_shelf'))):
             item = {**item, 'blank_edge_code': '1111'}
             updated_edges = True

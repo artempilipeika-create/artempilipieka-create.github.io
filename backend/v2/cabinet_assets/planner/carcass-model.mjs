@@ -1,3 +1,5 @@
+import {sinkPlan} from './sink-drawer.mjs';
+import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {checkHanger,checkHangerSpace} from './cabinet-hangers.mjs';
 import {dryerLayout} from './wall-dryer.mjs';
 import {vmud,isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
@@ -152,9 +154,10 @@ export function buildCarcass(input={},options={}){
       }
       if(binding)binding={...binding,depth_offset_mm:z-parts.find(p=>p.item.item_id===binding.left_id).item.z};
     }
-    const sinkBoard=!s.edging&&s.recipe==='sink'&&T>=10&&(!shelf||shelf.startsWith('board/'));
+    const underSink=s.sinkDrawer&&key.startsWith('sink-');
+    const sinkBoard=!underSink&&!s.edging&&s.recipe==='sink'&&T>=10&&(!shelf||shelf.startsWith('board/'));
     const thin=T<10||shelf&&!shelf.startsWith('board/');
-    const requiredEdges=framed||thin?'0000':axis==='front'||key==='plinth'||sinkBoard?'1111':key==='back'&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
+    const requiredEdges=underSink||framed||thin?'0000':axis==='front'||key==='plinth'||sinkBoard?'1111':key==='back'&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B,thickness:T,
       ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
       x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:axis==='front'?2:s.edgeThickness,
@@ -162,6 +165,7 @@ export function buildCarcass(input={},options={}){
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
+    if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
     const error=validateBlank(item,null,mount);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
   };
@@ -333,6 +337,11 @@ export function buildCarcass(input={},options={}){
   }
   lowerDryerLayout(s);
   checkHanger(s);
+  if(s.sinkDrawer){
+    const {boards,low,high}=sinkPlan(s);
+    add('basket-face-1','Фасад LEGRABOX под мойку','front',high-low,W-3,18,0,low,D/2+9,'1111');
+    for(const b of boards)add(b.key,b.name,b.axis,b.w,b.h,16,b.x,b.y,b.z,'0000');
+  }
   for(const basket of basketLayout(s))if(basket.p.attached)
     add('basket-face-'+(basket.index+1),basket.p.mount?'Фасад '+basket.p.series+' '+basket.p.article:'Фасад выдвижной корзины '+(basket.index+1),'front',basket.high-basket.low,W-3,18,0,basket.low,D/2+9,'1111');
   clearProfileShelves(s,parts,legHeight);

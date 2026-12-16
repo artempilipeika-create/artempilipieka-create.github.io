@@ -467,6 +467,16 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             for sku, length, holder in rod_lengths(spec):
                 cuts[sku].append((length,item['item_id']))
                 rows.append(dict(article=holder, name='Держатель штанги AKS · '+holder, unit='pcs', qty=2))
+        sink_face=spec.get('sinkDrawer') and door_code=='basket-face-1'
+        if sink_face:
+            from .sink_drawers import from_spec
+            _,sources,_=from_spec(spec)
+            for source in sources:
+                drill_costs(operations,lines,[dict(diameter=int(d),kind='blind',count=n)
+                    for d,n in source['holes'].items()],1)
+            if spec['sinkDrawer']['model']=='strip':
+                lines.add('work','sink-u-cut','П-образный вырез под сифон',1,'шт.',
+                          reason='Уточнить стоимость фрезеровки по контуру дна LEGRABOX C')
         drawer_drilling=kitchen.metal_drawer_drilling(item) if measured else {}
         for index,holes in drawer_drilling.items():
             lines.breakdown.current=(owner[0],index)
@@ -476,7 +486,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.breakdown.current=(owner[0],drawer if drawer is not None else owner[1])
             article, name, qty, unit = row.get('article') or '', row['name'], row['qty'], row['unit']
             article = str(article).replace('\xa0',' ').strip()
-            legrabox = ((item.get('drawer_kit') or {}).get('system','').startswith('legrabox-')
+            legrabox = ((sink_face or (item.get('drawer_kit') or {}).get('system','').startswith('legrabox-'))
                         and article.startswith(('750.', '753.', '770', 'ZB7', 'ZF7', 'ZA7', 'ZI7', 'ZV7', 'ZR7')))
             if legrabox:
                 # Full vendor codes distinguish a pair from a left or right part.

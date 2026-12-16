@@ -1,3 +1,4 @@
+import {sinkPlan,sinkFinishes,sinkTypes,sinkLengths,sinkSettings} from './sink-drawer.mjs';
 import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {hangerCode,hangerBack,hangerProduct} from './cabinet-hangers.mjs';
@@ -230,7 +231,7 @@ export class AIKitchenUI{
   if(this.app.adapter.selected?.kitchenFilling){this.filling.open(this.app.adapter.selected);return;}
   try{
    const c=selectedCarcass(this.app.adapter),id=c?.metadata.spec.kitchenModel;
-   if(id)this.open(c,tab??(id==='wall-dryer'||pulloutModels.includes(id)||c.metadata.spec.kitchenBasket?'inside':'size'),wholeKitchen);
+   if(id)this.open(c,tab??(id==='wall-dryer'||pulloutModels.includes(id)||c.metadata.spec.kitchenBasket||c.metadata.spec.sinkDrawer?'inside':'size'),wholeKitchen);
   }
   catch(error){this.app.adapter.status(error.message);}
  }
@@ -371,7 +372,7 @@ export class AIKitchenUI{
   this.refreshHanger=null;this.updateArmDrawing=null;this.updateCornerWidth=null;this.cargoControls=null;this.wallGapInfo=null;this.form.replaceChildren();
   for(const b of this.tabs.children){
    if(b.dataset.tab==='inside')b.textContent=sink?'Мойка':basket||own||dryer||f.id==='wall-swing'?'Наполнение':'Полки';
-   b.hidden=(b.dataset.tab==='light'&&['base-dishwasher','base-oven','tall-fridge'].includes(f.id))||(b.dataset.tab==='handles'&&f.id==='tall-open');
+   b.hidden=(b.dataset.tab==='light'&&['base-dishwasher','base-oven','tall-fridge'].includes(f.id))||(b.dataset.tab==='handles'&&(f.id==='tall-open'||Boolean(f.sinkDrawer)));
    if(b.dataset.tab===this.tab)b.setAttribute('aria-current','step');
    else b.removeAttribute('aria-current');
   }
@@ -392,7 +393,7 @@ export class AIKitchenUI{
   if(basket&&this.tab==='inside')grid.classList.add('ai-pullout-settings');
   const number=(key,name,value,min,max,change,step=1)=>{
    const i=el('input');i.type='number';Object.assign(i,{name:key,value,min,max,step,required:true});const label=el('label',name);i.setAttribute('aria-label',name);label.append(i);grid.append(label);
-   i.oninput=()=>{change(i.valueAsNumber);this.draw();};return i;
+   i.oninput=()=>{change(i.valueAsNumber);if(f.sinkDrawer&&['height','width','depth'].includes(key))f.sinkDrawer.measured=false;this.draw();};return i;
   };
   const select=(key,name,value,options,change)=>{
    const s=el('select');s.name=key;s.setAttribute('aria-label',name);
@@ -467,6 +468,7 @@ export class AIKitchenUI{
     select('loftLift','Газлифт',f.loftLift??'',[['','По высоте проёма'],...loftSpringOptions],v=>f.loftLift=v||undefined);
    }
    else if(dryer)this.dryerDoors(select);
+   else if(f.sinkDrawer)grid.append(el('small','Снизу две двери, сверху выдвижной фасад. Изменить исполнение можно в разделе «Мойка».'));
    else if(hasDoors&&!vmud(f)&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&!['tall-appliance','tall-cargo'].includes(f.id)?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;});
   }
   if(this.tab==='body'){
@@ -503,12 +505,47 @@ export class AIKitchenUI{
   if(this.tab==='inside'&&(basket||sink)){
    if(sink){
     const choices=pulloutChoices('base-sink');
-    select('sinkKit','Контейнеры под мойку',basket?.key??'',[['','Без контейнеров'],...choices.map(p=>[p.key,'GEO X '+p.width+' мм · '+p.litres+' л'])],key=>{
-     if(!key){delete f.basketKey;delete f.basketArticle;delete f.sinkDrop;delete f.basketCount;return;}
-     selectBasket(f,choices.find(p=>p.key===key));
-     if(!appliedKitchenPull(doorHardware[f.handle]))f.handle='118124';
-    });
-    if(!basket)grid.append(el('small','GEO X рассчитан на корпуса 350, 400 и 450 мм. При выборе меняется ширина тумбы.'));
+    const drawer=f.sinkDrawer;
+    const sinkKit=select('sinkKit','Наполнение под мойку',drawer?'blum-'+drawer.model:basket?.key??'',
+     [['','Свободно · распашные двери'],...Object.entries(sinkTypes).map(([v,name])=>['blum-'+v,name]),
+      ...choices.map(p=>[p.key,'GEO X '+p.width+' мм · '+p.litres+' л'])],key=>{
+      delete f.basketKey;delete f.basketArticle;delete f.sinkDrop;delete f.basketCount;delete f.sinkDrawer;
+      if(!key)return;
+      if(key.startsWith('blum-')){
+       f.sinkDrawer=sinkSettings(key.slice(5),drawer);
+       if(f.width<600)f.width=600;
+       Object.assign(f,{handle:'118124',swing:'pair',shelves:0,hingeSettings:null});
+       this.showOpen=true;
+       if(!f.materials.drawer)this.useDrawerBoard(f);
+       return;
+      }
+      selectBasket(f,choices.find(p=>p.key===key));
+      if(!appliedKitchenPull(doorHardware[f.handle]))f.handle='118124';
+     });
+    sinkKit.parentElement.classList.add('ai-span');
+    if(!basket&&!drawer)grid.append(el('small','LEGRABOX от 600 мм. GEO X для 350, 400 и 450 мм. При необходимости меняется ширина корпуса.'));
+    if(drawer){
+     const q=drawer;
+     const change=(k,v)=>{q[k]=v;q.measured=false;const c=this.form.elements.namedItem('sinkMeasured');if(c)c.checked=false;};
+     const note=el('small','Сверху выдвижной фасад, снизу две двери. Открывание за профиль Gola.');
+     note.className='ai-span';grid.append(note);
+     select('sinkFinish','Цвет LEGRABOX',q.finish,Object.entries(sinkFinishes),v=>{
+      change('finish',v);q.guide=0;if(!f.materials.drawer)this.useDrawerBoard(f);
+     });
+     select('sinkGuide','Направляющие, мм',q.guide,[[0,'Авто · максимальная длина'],...sinkLengths(q).map(n=>[n,n+' мм'])],v=>change('guide',Number(v)));
+     for(const [k,name,min,max] of [
+      ['bowl','Высота чаши от низа столешницы, мм',1,2000],['pipesWidth','Ширина сифона с трубами, мм',1,1200],
+      ['pipesDepth','До переднего края труб от задней плоскости корпуса, мм',1,1200],['offset','Смещение от центра, мм (− влево, + вправо)',-600,600],
+      ['gap','Запас с каждой стороны, мм',1,100]])number('sink-'+k,name,q[k],min,max,v=>change(k,v));
+     if(q.model==='m')for(const [k,side] of [['left','слева'],['right','справа']])
+      select('sink-'+k,'Дно '+side+', мм',q[k],[[0,'Авто'],...Array.from({length:31},(_,i)=>[i+125,i+125])],v=>change(k,Number(v)));
+     const report=el('p');report.className='ai-span';report.dataset.sinkReport='';report.setAttribute('aria-live','polite');
+     const label=el('label','Замеры чаши, сифона и труб проверены');label.className='ai-span ai-sink-confirm';
+     const confirm=el('input');confirm.type='checkbox';confirm.name='sinkMeasured';confirm.checked=q.measured;
+     confirm.onchange=()=>{q.measured=confirm.checked;this.draw();};label.prepend(confirm);
+     const help=el('small','Проект можно сохранить. Для выгрузки в БАЗИС подтвердите замеры.');
+     help.className='ai-span';grid.append(report,label,help);
+    }
    }
    if(basket){
     const change=p=>{
@@ -1023,7 +1060,7 @@ export class AIKitchenUI{
    select('scope','Материалы корпуса и фасадов',this.wholeKitchen?'all':'one',[['one','Этот шкаф'],['all','Все настраиваемые кухонные шкафы']],v=>this.wholeKitchen=v==='all');
    if(!locked||this.wholeKitchen)this.picker(grid,'Корпус',f.materials.body,18,m=>{f.materials.body=m;this.changedRoles.add('body');});
    else grid.append(el('p','Корпус: '+(this.app.adapter.material(f.materials.body)?.name??'Белый 605 PO')));
-   if(f.drawerSeries||f.hiddenDrawer||f.drawerSystems?.some(Boolean)){
+   if(f.sinkDrawer||f.drawerSeries||f.hiddenDrawer||f.drawerSystems?.some(Boolean)){
     this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Авто · по цвету комплекта');
     if(f.materials.drawer)grid.append(button('Вернуть подбор по цвету комплекта',()=>{
      delete f.materials.drawer;this.changedRoles.add('drawer');this.render();this.useDrawerBoard(f);
@@ -1553,19 +1590,26 @@ export class AIKitchenUI{
     if(height){height.readOnly=Boolean(cargo.chosen||f.tallAlignment?.top);if(height.readOnly)height.value=String(cargo.fields.height);}
    }
    if(this.dryerPositions)this.dryerPositions.textContent='';
+   const report=this.form.querySelector('[data-sink-report]');
+   if(report)report.textContent='';
    const b=this.build();
+   if(report&&b.spec.sinkDrawer){
+    const p=sinkPlan(b.spec);
+    report.textContent='Направляющие '+p.nl+' мм. '+(p.cut?'Вырез в дне '+p.cut.cutout_width+' × '+p.cut.cutout_depth+' мм. ':'Дно слева '+p.left+' мм, справа '+p.right+' мм. ')+
+     'Свободный проход '+p.clear+' × '+p.zLimit+' мм. Зазоры до труб слева '+p.clearanceLeft+' мм, справа '+p.clearanceRight+' мм.';
+   }
    this.measured={spec:b.spec,envelope:b.envelope};
    const note=this.form.querySelector('[data-foot-inset]');
    if(note){
     const zs=kitchenFoot(f.feet)?.plinth?new Set(footPlan(b.spec).map(row=>row.z)):null;
     note.textContent=zs?.size===4?' Правые ножки сдвинуты к середине по глубине, чтобы площадки не пересекались.':'';
    }
-   if(f.id==='base-sink'&&b.spec.kitchenBasket&&this.fixture){
+   if(f.id==='base-sink'&&(b.spec.kitchenBasket||b.spec.sinkDrawer)&&this.fixture){
     const mount=b.items.find(it=>it.item_id.endsWith(':bottom'));
     const limit=mount.width-2*Math.abs(this.fixture.offset_x);
     if(this.fixture.width>limit){
      const error=Error('Мойка '+this.fixture.width+' мм выходит за границы тумбы. С учётом смещения по ширине не хватает '+
-       (this.fixture.width-limit)+' мм. Выберите более узкую мойку, измените смещение или поставьте GEO X отдельно.');
+       (this.fixture.width-limit)+' мм. Выберите более узкую мойку или измените смещение.');
      error.sinkWidth=Math.min(this.fixture.width,mount.width,b.spec.width-50);throw error;
     }
    }
@@ -1596,7 +1640,7 @@ export class AIKitchenUI{
    const needDepth=vmud(f)&&!Number.isInteger(f.workshop.returnDepth);
    if(needDepth)this.status.textContent='Укажите глубину следующего верхнего шкафа в разделе «Размеры».';
    this.saveButton.disabled=needDepth||!this.form.checkValidity();this.shelfPanel(b);
-   this.preview.selectedPart=this.shelfKey??(this.tab==='materials'?this.partKey:null);this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true});
+   this.preview.selectedPart=this.shelfKey??(this.tab==='materials'?this.partKey:null);this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true,metal:Boolean(b.spec.sinkDrawer)});
    if(this.previewHidden&&f.hiddenDrawer&&this.preview.motion){
     this.previewHidden=false;
     this.preview.showDrawer('0-2');
@@ -1609,6 +1653,7 @@ export class AIKitchenUI{
     const kit=magicLayout(b.spec);
     this.preview.title.textContent=kit.p.series+' · '+(kit.side==='left'?'слева':'справа')+' · проём '+kit.opening+' мм';
    }
+   if(b.spec.sinkDrawer)this.preview.title.textContent=sinkTypes[b.spec.sinkDrawer.model];
    if(b.spec.kitchenBasket)this.preview.title.textContent=basketLabel(selectedBasket(f));
    if(b.spec.kitchenDryer){
     const kit=dryerFor(b.spec.kitchenDryer.article);
@@ -1674,7 +1719,7 @@ export class AIKitchenUI{
   const original=this.fields;
   this.saveButton.disabled=true;
   try{
-   if(!original.materials.drawer&&(original.drawerSeries||original.hiddenDrawer||original.drawerSystems?.some(Boolean)))await fetchDrawerBoardDefaults(this.app.bridge);
+   if(!original.materials.drawer&&(original.sinkDrawer||original.drawerSeries||original.hiddenDrawer||original.drawerSystems?.some(Boolean)))await fetchDrawerBoardDefaults(this.app.bridge);
    if(this.fields!==original||!this.dialog.open)return;
    const a=this.app.adapter,id=this.current?.metadata.group_id,targets=this.heightScope==='row'?kitchenRow(lowerMembers(a.items),id).map(x=>x.id):this.heightScope==='selected'?[...this.chosenIds]:[];
    const fields=this.fields;

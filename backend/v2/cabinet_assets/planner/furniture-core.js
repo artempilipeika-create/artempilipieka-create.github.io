@@ -699,6 +699,7 @@
   }
   function sinkBoard(it){
     return it.module_type==='blank'&&it.assistant_carcass?.spec?.recipe==='sink'&&it.blank_thickness_mm>=10&&
+      !(it.assistant_carcass.spec.sinkDrawer&&it.item_id?.includes(':sink-'))&&
       !(it.edging??it.assistant_carcass.spec.edging)&&!it.blank_front_frame&&(!it.blank_shelf||it.blank_shelf.startsWith('board/'));
   }
   function blankEdgeCode(it,code=it.blank_edge_code){

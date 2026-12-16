@@ -23,7 +23,7 @@ import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20261211-corner-plinth';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
-const optionalSpecKeys=['desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','kitchenDryer','hanger',
+const optionalSpecKeys=['desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','surround','overallHeight'];
 const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
@@ -319,6 +319,9 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   else if((generated.item_id.endsWith(':back')||generated.item_id.endsWith(':mezz-back')&&spec.back)){if(!spec.edging)item.blank_edge_code='0000';if(backMaterialId!==undefined)item.body_variant_id=backMaterialId;}
   else if(generated.blank_shelf&&!generated.blank_shelf.startsWith('board/'))item.body_variant_id=null;
   else if(drawerBottom(item.item_id)&&generated.blank_thickness_mm===3)item.body_variant_id=CARCASS_BACK_MATERIAL_ID;
+  else if(spec.sinkDrawer&&generated.blank_thickness_mm===16&&generated.item_id.startsWith(prefix+':sink-')){
+   item.body_variant_id=generated.body_variant_id;item.blank_edge_code='0000';
+  }
   else if(generated.blank_thickness_mm===16&&drawerMember(item.item_id,'\\d+-(bottom|rear)')){
    const previousKit=current?.items.find(i=>i.item_id===previousId?.replace(/-rear$/,'-bottom'))?.drawer_kit;
    const automatic=previousKit&&old?.body_variant_id===defaultDrawerBoard(previousKit.system);

@@ -1,0 +1,1359 @@
+{
+  "strip-white-450": {
+    "sha": "dba2b4ce58c8f1250d8412a65cf5bddb5f46bf88e8267ac3ee3a92648205beac",
+    "source": "LEGRABOX_pure_C под мойку с планкой, L=450_белый.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку с планкой_BLUMOTION_белый",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "strip",
+    "finish": "white",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "750.4501S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=450 мм, левая и правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "770C4502S Z R+L V1 SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=450 мм, левая и правая, белый шелк"
+      },
+      {
+        "article": "770M3002S Z R+L V1 SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=300 мм, левая и правая, белый шелк"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, белый шелк"
+      }
+    ],
+    "holes": {
+      "2": 24,
+      "10": 10
+    }
+  },
+  "strip-white-500": {
+    "sha": "1919c898cd15bcaa6452fc2ad92b75aae6a177a903f1ef63550a1fcd3c56e672",
+    "source": "LEGRABOX_pure_C под мойку с планкой, L=500_белый.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку с планкой_BLUMOTION_белый",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "strip",
+    "finish": "white",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "750.5001S K LI V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, левая"
+      },
+      {
+        "article": "750.5001S K RE V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "770M3502S Z R+L V1 SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=350 мм, левая и правая, белый шелк"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "770C5002S Z LI V10SW-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, ПРОМ. упаковка, белый шелк, левая"
+      },
+      {
+        "article": "770C5002S Z RE V10SW-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, ПРОМ. упаковка, белый шелк, правая"
+      }
+    ],
+    "holes": {
+      "2": 24,
+      "10": 10
+    }
+  },
+  "strip-black-500": {
+    "sha": "ca759aafdb1afadff5d27dd2aa99fdae5af067821a31706e68d41320c1aad79a",
+    "source": "LEGRABOX_pure_C под мойку с планкой, L=500_черный.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку с планкой_BLUMOTION_Карбон черный",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "strip",
+    "finish": "black",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "750.5001S K LI V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, левая"
+      },
+      {
+        "article": "750.5001S K RE V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, КАРБОН черный мат."
+      },
+      {
+        "article": "ZB7M000S HO-RW MP CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, КАРБОН черный мат."
+      },
+      {
+        "article": "770M3502S Z R+L V1 CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=350 мм, левая и правая, КАРБОН черный мат."
+      },
+      {
+        "article": "770C5002S Z LI V10CS-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, упаковка, КАРБОН черный мат., левая"
+      },
+      {
+        "article": "770C5002S Z RE V10CS-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, упаковка, КАРБОН черный мат., прaвая"
+      },
+      {
+        "article": "ZA7.0700.BLABD V1000CS-M",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX заглушка cнаружи симметричная с надписью blum, КАРБОН черный мат."
+      },
+      {
+        "article": "ZA7.5700.BTABD V1000CS-M",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX заглушка внутри симметричная, высота M/C/F/K, КАРБОН черный мат."
+      }
+    ],
+    "holes": {
+      "2": 24,
+      "10": 10
+    }
+  },
+  "strip-grey-450": {
+    "sha": "3e2c1c7e97a2823cc392ab960c15cbbd48ab9bac28eb4ddd386deb92017ef45a",
+    "source": "LEGRABOX_pure_C под мойку с планкой, L=450_серый ОРИОН.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку с планкой_BLUMOTION_серый ОРИОН",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "strip",
+    "finish": "grey",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "770C4502S Z R+L V1 OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=450 мм, левая и правая, серый ОРИОН"
+      },
+      {
+        "article": "750.4501S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=450 мм, левая и правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "770M3002S Z R+L V1 OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=300 мм, левая и правая, серый ОРИОН"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 24,
+      "10": 10
+    }
+  },
+  "strip-grey-500": {
+    "sha": "f7bd37a731eec9a66e9918b2c219e33632e34e24c5077c88ab39c76ada25a887",
+    "source": "LEGRABOX_pure_C под мойку с планкой, L=500_серый ОРИОН.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку с планкой_BLUMOTION_серый ОРИОН",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "strip",
+    "finish": "grey",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "750.5001S K LI V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, левая"
+      },
+      {
+        "article": "750.5001S K RE V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "770M3502S Z R+L V1 OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=350 мм, левая и правая, серый ОРИОН"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "770C5002S Z LI V10OG-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, ПРОМ. упаковка, серый ОРИОН, левая"
+      },
+      {
+        "article": "770C5002S Z RE V10OG-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, ПPОМ. упаковка, серый OРИОН, прaвая"
+      }
+    ],
+    "holes": {
+      "2": 24,
+      "10": 10
+    }
+  },
+  "c-white-450": {
+    "sha": "ae0c111808e83a71eff443eecad91405aa2608b1baa69295d25bb0785daed309",
+    "source": "LEGRABOX_pure_C под мойку, L=450_белый.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку_BLUMOTION_белый",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "c",
+    "finish": "white",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "750.4501S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=450 мм, левая и правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "770C4502S Z R+L V1 SW-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=450 мм, левая и правая, белый шелк"
+      }
+    ],
+    "holes": {
+      "2": 28,
+      "10": 12
+    }
+  },
+  "c-white-500": {
+    "sha": "8dbbbff01ccc72c10f30c139b30964716e3abdb86819195a48d17713a910d538",
+    "source": "LEGRABOX_pure_C под мойку, L=500_белый.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку_BLUMOTION_белый",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "c",
+    "finish": "white",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "750.5001S K LI V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, левая"
+      },
+      {
+        "article": "750.5001S K RE V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "770C5002S Z LI V10SW-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, ПРОМ. упаковка, белый шелк, левая"
+      },
+      {
+        "article": "770C5002S Z RE V10SW-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, ПРОМ. упаковка, белый шелк, правая"
+      }
+    ],
+    "holes": {
+      "2": 28,
+      "10": 12
+    }
+  },
+  "c-black-450": {
+    "sha": "4eabda47da20052a26067b52c4c8008a20bcc47e67cb54654e57bd3c102723f9",
+    "source": "LEGRABOX_pure_C под мойку, L=450_черный.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку_BLUMOTION_Карбон черный",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "c",
+    "finish": "black",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "750.4501S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=450 мм, левая и правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP CS-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, КАРБОН черный мат."
+      },
+      {
+        "article": "770C4502S Z R+L V1 CS-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=450 мм, левая и правая, КАРБОН черный мат."
+      }
+    ],
+    "holes": {
+      "10": 12,
+      "2": 28
+    }
+  },
+  "c-black-500": {
+    "sha": "3436547369460a5856f1a3c3da14311328c2ebc500352ff4581d2470fd596fc1",
+    "source": "LEGRABOX_pure_C под мойку, L=500_черный.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку_BLUMOTION_Карбон черный",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "c",
+    "finish": "black",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "750.5001S K LI V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, левая"
+      },
+      {
+        "article": "750.5001S K RE V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP CS-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, КАРБОН черный мат."
+      },
+      {
+        "article": "770C5002S Z LI V10CS-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, упаковка, КАРБОН черный мат., левая"
+      },
+      {
+        "article": "770C5002S Z RE V10CS-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, упаковка, КАРБОН черный мат., прaвая"
+      },
+      {
+        "article": "ZA7.0700.BLABD V1000CS-M",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX заглушка cнаружи симметричная с надписью blum, КАРБОН черный мат."
+      },
+      {
+        "article": "ZA7.5700.BTABD V1000CS-M",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX заглушка внутри симметричная, высота M/C/F/K, КАРБОН черный мат."
+      }
+    ],
+    "holes": {
+      "10": 12,
+      "2": 28
+    }
+  },
+  "c-grey-450": {
+    "sha": "79fe7d063e9c454fc5ae74f9a297cb079eb252c8ee436c371c96130bf8c7ff35",
+    "source": "LEGRABOX_pure_C под мойку, L=450_серый ОРИОН.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку_BLUMOTION_серый ОРИОН",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "c",
+    "finish": "grey",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "770C4502S Z R+L V1 OG-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=450 мм, левая и правая, серый ОРИОН"
+      },
+      {
+        "article": "750.4501S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=450 мм, левая и правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 28,
+      "10": 12
+    }
+  },
+  "c-grey-500": {
+    "sha": "d1474b6bd1b8af684b949e66f31bfff7077a1e6cb1545f2b40778b888b4a3956",
+    "source": "LEGRABOX_pure_C под мойку, L=500_серый ОРИОН.fr3d",
+    "folder": "LEGRABOX_pure_C под мойку_BLUMOTION_серый ОРИОН",
+    "frame": [
+      450,
+      195,
+      10
+    ],
+    "kind": "c",
+    "finish": "grey",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "750.5001S K LI V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, левая"
+      },
+      {
+        "article": "750.5001S K RE V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, правая"
+      },
+      {
+        "article": "ZB7C000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 2,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота C (193 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7C70E2 FROB V100 ZN",
+        "unit": "pcs",
+        "qty": 4,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота C, симметричное"
+      },
+      {
+        "article": "770C5002S Z LI V10OG-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, ПРОМ. упаковка, серый ОРИОН, левая"
+      },
+      {
+        "article": "770C5002S Z RE V10OG-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX pure царга высота C (177 мм), НД=500 мм, ПPОМ. упаковка, серый OРИОН, прaвая"
+      }
+    ],
+    "holes": {
+      "2": 28,
+      "10": 12
+    }
+  },
+  "m-white-350": {
+    "sha": "501fbc5f9f15896535988f3708a68b87d2473787d7118221dc28ebfb4011771e",
+    "source": "LEGRABOX_pure_M, L=350_белый.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_белый",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "white",
+    "length": 350,
+    "hardware": [
+      {
+        "article": "770M3502S Z R+L V1 SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=350 мм, левая и правая, белый шелк"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-white-400": {
+    "sha": "f5f1a5530924c2953f0319a7929da595526a50dcd5a6913c0132125316e19b7b",
+    "source": "LEGRABOX_pure_M, L=400_белый.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_белый",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "white",
+    "length": 400,
+    "hardware": [
+      {
+        "article": "770M4002S Z R+L V1 SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=400 мм, левая и правая, белый шелк"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-white-450": {
+    "sha": "e3c3d2057b52169e355d0cea1f7a1ea8fca685afdc3bef9ef5bbfa83aee3413c",
+    "source": "LEGRABOX_pure_M, L=450_белый.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_белый",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "white",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "770M4502S Z R+L V1 SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=450 мм, левая и правая, белый шелк"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-white-500": {
+    "sha": "10ddccb6cc1407cf9ca822602e1da9b91140128a450fc908bb3d3aa824f0c50b",
+    "source": "LEGRABOX_pure_M, L=500_белый(ПРОМ. УПАКОВКА).fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_белый",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "white",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "ZB7M000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZA7.0700.BLABD V1000SEIW",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX заглушка cнаружи симметричная с надписью blum, белый шелк"
+      },
+      {
+        "article": "ZA7.5700.BTABD V1000SEIW",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX заглушка внутри симметричная, высота M/C/F/K, белый шелк"
+      },
+      {
+        "article": "770M5002S Z LI V20SW-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=500 мм, ПРОМ. упаковка, белый шелк, левая"
+      },
+      {
+        "article": "770M5002S Z RE V20SW-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=500 мм, ПРОМ. упаковка, белый шелк, правая"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-white-550": {
+    "sha": "b7ec515f6e7a69d9225729a38b54d1a8761b1648335ad81d27ba4f5e3dbff082",
+    "source": "LEGRABOX_pure_M, L=550_белый.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_белый",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "white",
+    "length": 550,
+    "hardware": [
+      {
+        "article": "770M5502S Z R+L V1 SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=550 мм, левая и правая, белый шелк"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP SW-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, белый шелк"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-black-350": {
+    "sha": "b1183be4e49ecfa6a2dcef3139e673cbb15d3cae3d7e3699108cee8eb5c681a8",
+    "source": "LEGRABOX_pure_M, L=350_черный.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_Карбон черный",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "black",
+    "length": 350,
+    "hardware": [
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, КАРБОН черный мат."
+      },
+      {
+        "article": "770M3502S Z R+L V1 CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=350 мм, левая и правая, КАРБОН черный мат."
+      }
+    ],
+    "holes": {
+      "10": 4,
+      "2": 8
+    }
+  },
+  "m-black-400": {
+    "sha": "12e79c70e52709e24127e9da7f16d9ab30cd6bcc95416beedd0c0fda03e3e5c6",
+    "source": "LEGRABOX_pure_M, L=400_черный.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_Карбон черный",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "black",
+    "length": 400,
+    "hardware": [
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, КАРБОН черный мат."
+      },
+      {
+        "article": "770M4002S Z R+L V1 CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=400 мм, левая и правая, КАРБОН черный мат."
+      }
+    ],
+    "holes": {
+      "10": 4,
+      "2": 8
+    }
+  },
+  "m-black-450": {
+    "sha": "2f8ec8ff5a5a6dbe72e5548c3b38a501313a9595691509aebb4f91abcf41ab13",
+    "source": "LEGRABOX_pure_M, L=450_черный.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_Карбон черный",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "black",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, КАРБОН черный мат."
+      },
+      {
+        "article": "770M4502S Z R+L V1 CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=450 мм, левая и правая, КАРБОН черный мат."
+      }
+    ],
+    "holes": {
+      "10": 4,
+      "2": 8
+    }
+  },
+  "m-black-500": {
+    "sha": "978cb6b3f265f2d3636a4b3f2ec4d59a1c6b92c506d33fc3def4579125f786f1",
+    "source": "LEGRABOX_pure_M, L=500_черный (ПРОМ. УПАКОВКА).fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_Карбон черный",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "black",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP CS-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, КАРБОН черный мат."
+      },
+      {
+        "article": "770M5002S Z LI V20CS-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=500 мм, ПРОМ. упаковка, КАРБОН черный мат., левая"
+      },
+      {
+        "article": "770M5002S Z RE V20CS-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=500 мм, ПРОМ. упаковка, КАРБОН черный мат., правая"
+      },
+      {
+        "article": "ZA7.5700.BTABD V1000CS-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX заглушка внутри симметричная, высота M/C/F/K, КАРБОН черный мат."
+      },
+      {
+        "article": "ZA7.0700.BLABD V1000CS-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX заглушка cнаружи симметричная с надписью blum, КАРБОН черный мат."
+      }
+    ],
+    "holes": {
+      "10": 4,
+      "2": 8
+    }
+  },
+  "m-grey-350": {
+    "sha": "94af28c4c23e5d042535dfc9b9aa816fbd7160b0fa36d2df2d73b7df966858d7",
+    "source": "LEGRABOX_pure_M, L=350_серый ОРИОН.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_серый ОРИОН",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "grey",
+    "length": 350,
+    "hardware": [
+      {
+        "article": "770M3502S Z R+L V1 OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=350 мм, левая и правая, серый ОРИОН"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-grey-400": {
+    "sha": "9851aa8ce66b06eb7bbd9534db1892e7d4cd348d7859916cc1f0b501942756f3",
+    "source": "LEGRABOX_pure_M, L=400_серый ОРИОН.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_серый ОРИОН",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "grey",
+    "length": 400,
+    "hardware": [
+      {
+        "article": "770M4002S Z R+L V1 OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=400 мм, левая и правая, серый ОРИОН"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-grey-450": {
+    "sha": "a1703f3a253347b7b41f81cf1f777473a3aaefc7b70edac7809ed691b75e5ccc",
+    "source": "LEGRABOX_pure_M, L=450_серый ОРИОН.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_серый ОРИОН",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "grey",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "770M4502S Z R+L V1 OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=450 мм, левая и правая, серый ОРИОН"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-grey-500": {
+    "sha": "df91bcf6b9e27d8341784d787efd9ce3decf5151bd38b4ea8917f50b41f3eb0b",
+    "source": "LEGRABOX_pure_M, L=500_серый ОРИОН(ПРОМ. УПАКОВКА).fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_серый ОРИОН",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "grey",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "ZB7M000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      },
+      {
+        "article": "ZA7.5700.BTABD V1000OG-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX заглушка внутри симметричная, высота M/C/F/K, серый ОРИОН"
+      },
+      {
+        "article": "ZA7.0700.BLABD V1000OG-M",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX заглушка cнаружи симметричная с надписью blum, серый ОРИОН"
+      },
+      {
+        "article": "770M5002S Z LI V20OG-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=500 мм, ПРОМ. упаковка, серый ОРИОН, левая"
+      },
+      {
+        "article": "770M5002S Z RE V20OG-M",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=500 мм, ПРОМ. упаковка, серый ОРИОН, правая"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "m-grey-550": {
+    "sha": "6880f151a442305b13040fba2257e3a0b4836420ab4bfb9104ed6d781b8fa5b8",
+    "source": "LEGRABOX_pure_M, L=550_серый ОРИОН.fr3d",
+    "folder": "LEGRABOX_pure_M_BLUMOTION_серый ОРИОН",
+    "frame": [
+      160,
+      109,
+      10
+    ],
+    "kind": "m",
+    "finish": "grey",
+    "length": 550,
+    "hardware": [
+      {
+        "article": "770M5502S Z R+L V1 OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX pure царга, высота M (90,5 мм), НД=550 мм, левая и правая, серый ОРИОН"
+      },
+      {
+        "article": "ZB7M000S HO-RW MP OG-M",
+        "unit": "set",
+        "qty": 1,
+        "name": "LEGRABOX держатель задней стенки из ДСП, высота M (106 мм), левый и правый, серый ОРИОН"
+      },
+      {
+        "article": "ZF7M70E2 FROB V500 ZN",
+        "unit": "pcs",
+        "qty": 2,
+        "name": "LEGRABOX крепление фасада EXPANDO, высота M, симметричное"
+      }
+    ],
+    "holes": {
+      "2": 8,
+      "10": 4
+    }
+  },
+  "rail-zn-350": {
+    "sha": "d102b8a5b7c97425427bf65eeb13d8dcf29955c5d6ab1b9ced7b4047e28b8983",
+    "source": "Направляющая BLUMOTION_LEGRABOX, L=350,  40 кг..fr3d",
+    "folder": "Направляющая BLUMOTION_LEGRABOX",
+    "frame": [
+      160,
+      50,
+      10
+    ],
+    "kind": "rail",
+    "finish": "zn",
+    "length": 350,
+    "hardware": [
+      {
+        "article": "750.3501S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=350 мм, левая и правая"
+      }
+    ],
+    "holes": {
+      "2": 4
+    }
+  },
+  "rail-zn-400": {
+    "sha": "ac760e2722388151665bc053ab381d2f1deda074dbb35f18451672c6f1c3d345",
+    "source": "Направляющая BLUMOTION_LEGRABOX, L=400,  40 кг..fr3d",
+    "folder": "Направляющая BLUMOTION_LEGRABOX",
+    "frame": [
+      160,
+      50,
+      10
+    ],
+    "kind": "rail",
+    "finish": "zn",
+    "length": 400,
+    "hardware": [
+      {
+        "article": "750.4001S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=400 мм, левая и правая"
+      }
+    ],
+    "holes": {
+      "2": 4
+    }
+  },
+  "rail-zn-450": {
+    "sha": "68d85ad32e19fadcf575fde778c5a39ecf95b42d90523e5042235aee8c0a41bb",
+    "source": "Направляющая BLUMOTION_LEGRABOX, L=450,  40 кг..fr3d",
+    "folder": "Направляющая BLUMOTION_LEGRABOX",
+    "frame": [
+      160,
+      50,
+      10
+    ],
+    "kind": "rail",
+    "finish": "zn",
+    "length": 450,
+    "hardware": [
+      {
+        "article": "750.4501S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=450 мм, левая и правая"
+      }
+    ],
+    "holes": {
+      "2": 4
+    }
+  },
+  "rail-zn-500": {
+    "sha": "e79575589e4a769c44e971292fe8663115551874bffc3cc376ebbf43516daf64",
+    "source": "Направляющая BLUMOTION_LEGRABOX, L=500,  40 кг..fr3d",
+    "folder": "Направляющая BLUMOTION_LEGRABOX",
+    "frame": [
+      160,
+      50,
+      10
+    ],
+    "kind": "rail",
+    "finish": "zn",
+    "length": 500,
+    "hardware": [
+      {
+        "article": "750.5001S K LI V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, левая"
+      },
+      {
+        "article": "750.5001S K RE V12 ZN",
+        "unit": "pcs",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=500 мм, правая"
+      }
+    ],
+    "holes": {
+      "2": 4
+    }
+  },
+  "rail-zn-550": {
+    "sha": "b1097c8cd1649d5b3f603293ca58c8161b21a95b973963c93c8c462fae296b93",
+    "source": "Направляющая BLUMOTION_LEGRABOX, L=550,  40 кг..fr3d",
+    "folder": "Направляющая BLUMOTION_LEGRABOX",
+    "frame": [
+      160,
+      50,
+      10
+    ],
+    "kind": "rail",
+    "finish": "zn",
+    "length": 550,
+    "hardware": [
+      {
+        "article": "750.5501S K R+L MP ZN",
+        "unit": "set",
+        "qty": 1,
+        "name": "Направляющая LEGRABOX с BLUMOTION S, полное выдвижение, 40 кг, НД=550 мм, левая и правая"
+      }
+    ],
+    "holes": {
+      "2": 4
+    }
+  }
+}

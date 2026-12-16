@@ -1,3 +1,4 @@
+import {sinkPlan,sinkMeasureMessage} from './sink-drawer.mjs';
 import {angleLimit,clearanceSession,drawerStroke,leafKey,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {hingeProduct,settingFor} from './wardrobe-hinge-layout.mjs';
@@ -38,6 +39,10 @@ export function hardwareReadiness(scene,entries=null){
  }
  for(const [id,parts] of groups){
   const s=parts[0].assistant_carcass.spec;
+  if(s?.sinkDrawer){
+   try{sinkPlan(s);if(!s.sinkDrawer.measured)add(parts[0],'application',sinkMeasureMessage);}
+   catch(error){add(parts[0],'application',error.message);}
+  }
   const leaves=parts.filter(p=>viewingDoor(p)&&p.blank_axis==='front'&&s?.front?.hinges?.[leafKey(p)]);
   if(!leaves.length||s.kitchenModel==='wall-loft')continue;
   const angles=new Map(),session=clearanceSession(items,entries,scene.room,{id,degrees:key=>angles.get(key)??0});
@@ -84,6 +89,7 @@ export function hardwareReadiness(scene,entries=null){
   }
   const moving=new Set(parts.filter(p=>p.item_id.endsWith('-face')&&s.drawerBanks?.[Number(slidingKey(p)?.split('-')[0])]?.kind==='internal').map(slidingKey).filter(Boolean));
   if(s.workshop?.magicCorner)moving.add('magic');
+  if(s.sinkDrawer)moving.add('basket-1');
   if(s.kitchenBasket?.article==='115611')for(let i=1;i<=s.kitchenBasket.count;i++)moving.add('inner-basket-'+i);
   for(const key of moving){
    try{

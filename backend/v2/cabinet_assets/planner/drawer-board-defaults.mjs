@@ -5,6 +5,8 @@ const defaults=new Map();
 const requests=new WeakMap();
 const identity=m=>[m?.brand,m?.manufacturer,m?.name,m?.article,m?.decor,m?.code,m?.texture].filter(Boolean).join(' ');
 export function drawerBoardFinish(system){
+ if(system==='sink-white')return 'white';
+ if(system==='sink-grey'||system==='sink-black')return 'grey';
  const finish=catalogue[system]?.finish||'';
  return /орион|серый|графит/i.test(finish)?'grey':/белый/i.test(finish)?'white':null;
 }

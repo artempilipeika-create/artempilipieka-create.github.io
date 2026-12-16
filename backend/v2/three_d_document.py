@@ -272,6 +272,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
         own=spec.get('workshop') or {}
         if front.get('topProfile') and spec.get('kitchenModel') in ('tall-appliance','base-drawer-unit') and (own.get('drawers') or 0)>1:
             spans.extend([('118129','S (C)',width)]*(own['drawers']-1))
+        if spec.get('sinkDrawer'):spans.append(('118129','S (C)',width))
         if split.get('gola'):spans.append(('118129','S (C)',width if scope=='all' else half if scope=='left' else width-half))
         if it.get('blank_gola_runs'):
             spans=[(r['article'],'L' if r['article']=='118124' else 'S (C)',r['length_mm']) for r in it['blank_gola_runs']]
@@ -296,6 +297,12 @@ def hardware_for(it, *, extra_plinth_foot=False):
         p=WALL_DRYERS[dryer['article']]
         label=f"Сушка для посуды {p['series']} {p['width']} мм, {p['finish']}"+(', с профилем' if p['profile'] else '')
         rows=[*rows,_row(label,1,'set',dryer['article'])]
+    if spec.get('sinkDrawer') and key=='basket-face-1':
+        from .sink_drawers import from_spec
+        _,sources,_=from_spec(spec)
+        rows=list(rows)
+        for source in sources:
+            rows.extend(_row(r['name'],r['qty'],r['unit'],r['article']) for r in source['hardware'])
     if basket:=spec.get('kitchenBasket'):
         sku=basket['article']
         if key=='bottom':

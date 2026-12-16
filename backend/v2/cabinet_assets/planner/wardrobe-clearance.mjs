@@ -1,3 +1,4 @@
+import {sinkPlan} from './sink-drawer.mjs';
 // The drawing, the moving meshes and the clearance test share one hinge pivot.
 // All dimensions below are millimetres. Operating poses never alter saved parts.
 import * as THREE from './vendor/three.module.js';
@@ -14,6 +15,7 @@ export const maxOpening=105; // PRIME by AKS 112595, manufacturer opening angle.
 export function slidingKey(item){
  const id=item?.item_id??'';
  if(id.endsWith(':tall-cargo-face'))return 'cargo';
+ if(id.includes(':sink-')&&item.assistant_carcass?.spec?.sinkDrawer)return 'basket-1';
  const basket=/:basket-face-([1-3])$/.exec(id);
  if(basket)return 'basket-'+basket[1];
  const drawer=/(?::(hutch))?:drawer-(\d+-\d+)-(?:face|front|rear|bottom|side-left|side-right)$/.exec(id);
@@ -234,6 +236,7 @@ export function drawerStroke(items,id,key){
   const face=items.find(it=>it.item_id===id+':basket-face-'+key.slice(7));
   if(!face)return 0;
   const s=face.assistant_carcass.spec;
+  if(s.sinkDrawer)return sinkPlan(s).nl;
   return Math.min(s.kitchenBasket.article.startsWith('12284')?440:400,s.depth-30);
  }
  if(key==='cargo'){

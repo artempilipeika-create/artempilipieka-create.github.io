@@ -22,6 +22,11 @@
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) h2{font-size:21px;margin:0}
 .ai-kitchen-body{padding:18px 20px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:start}
 .ai-kitchen-grid,.ai-hinge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#ai-kitchen-dialog .ai-kitchen-grid .ai-sink-confirm{display:flex;gap:8px;align-items:center;cursor:pointer}
+#ai-kitchen-dialog .ai-sink-confirm input{accent-color:#16543f;width:18px;height:18px;min-height:0;margin:0;padding:0}
+#ai-kitchen-dialog [data-sink-report]{margin:0;padding:10px 12px;border-radius:8px;background:#e6f0ea;color:#164a36;font-size:13px;line-height:1.55}
+#ai-kitchen-dialog [data-sink-report]:empty{display:none}
+#ai-kitchen-dialog .ai-kitchen-grid:has([name=sinkMeasured]){row-gap:10px;align-content:start}
 .ai-kitchen-grid label{display:grid;gap:3px;font-size:13px;font-weight:600}
 .ai-kitchen-grid input,.ai-kitchen-grid select{width:100%;min-width:0}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) details{margin-top:14px}:is(#ai-kitchen-dialog,#kitchen-filling-dialog) summary{cursor:pointer;font-weight:650}

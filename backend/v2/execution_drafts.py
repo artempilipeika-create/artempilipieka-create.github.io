@@ -46,6 +46,9 @@ def require_complete_executions(scene):
     for item in scene.get('items') or ():
         meta = item.get('assistant_carcass') or {}
         if meta and meta.get('group_id') not in checked:
+            if (meta.get('spec') or {}).get('sinkDrawer'):
+                from .sink_drawers import check_sink_group
+                check_sink_group(scene,meta)
             reason = hinge_release_error(meta.get('spec') or {})
             if reason:
                 raise ValueError(f"{meta.get('name') or item.get('name') or 'Модуль'} · {reason}")

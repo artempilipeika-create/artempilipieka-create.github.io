@@ -23,7 +23,7 @@ export class WardrobePreview{
     const header=element('div'),title=element('h3','Шкаф в 3D');
     this.title=title;this.select=element('select');this.select.setAttribute('aria-label','Шуфляда для просмотра');
     this.drawerButton=element('button','Выдвинуть шуфляду');this.drawerButton.type='button';this.drawerButton.hidden=true;
-    this.drawerButton.onclick=()=>this.showDrawer(this.motion.requested?null:this.magic?'magic':this.select.value||this.select.options[1]?.value);
+    this.drawerButton.onclick=()=>this.showDrawer(this.motion.requested?null:this.sink?'basket-1':this.magic?'magic':this.select.value||this.select.options[1]?.value);
     header.append(title,this.select,this.drawerButton);this.canvas=element('canvas');this.canvas.setAttribute('aria-label','Открытый шкаф с внутренними фасадами');
     this.travelNotice=element('output');this.travelNotice.hidden=true;this.root.append(header,this.canvas,this.travelNotice);
     this.select.onchange=()=>this.showDrawer(this.select.value||null);
@@ -138,6 +138,7 @@ export class WardrobePreview{
     const materials=new Map(built.parts.map(({key,item})=>{
       const old=prior.get(key);
       const role=item.blank_axis==='front'||built.spec.desk&&key==='top'?'front':key==='back'||key==='mezz-back'&&built.spec.back?'back':
+       item.blank_thickness_mm===16&&key.startsWith('sink-')?'metal':
        item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key)?'metal':
        key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';
       const preserve=!changed[role]&&!(drawerBottom(item.item_id)&&item.blank_thickness_mm===3)&&(!item.blank_shelf||item.blank_shelf.startsWith('board/'));
@@ -189,7 +190,8 @@ export class WardrobePreview{
     if(built.spec.kitchenModel==='tall-cargo'&&interior&&this.motion.requested!=='cargo')this.motion.toggleDrawer('cargo');
     this.magic=interior&&Boolean(built.spec.workshop?.magicCorner);
     this.fromLeft=this.magic&&built.spec.front.swing==='right';
-    this.basket=Boolean(built.spec.kitchenBasket);
+    this.sink=interior&&Boolean(built.spec.sinkDrawer);
+    this.basket=Boolean(built.spec.kitchenBasket||built.spec.sinkDrawer);
     this.rack=interior&&built.spec.kitchenModel==='base-drawer-unit'&&built.spec.drawerBanks?.[0]?.faces.some(f=>f.dryer);
     this.innerCount=interior&&built.spec.kitchenBasket?.article==='115611'?built.spec.kitchenBasket.count:0;
     if(this.motion.requested?.startsWith('inner-basket-')&&Number(this.motion.requested.slice(13))>this.innerCount)this.motion.requested=null;
@@ -207,7 +209,7 @@ export class WardrobePreview{
       this.select.dataset.bank=bankId;
     }
     if(this.motion.requested&&!(this.magic&&this.motion.requested==='magic')&&!this.innerCount&&!this.adapter.items.some(it=>drawerKey(it)===this.motion.requested))this.motion.requested=null;
-    this.select.hidden=!count;this.drawerButton.hidden=!count&&!this.magic;this.updateTravel();
+    this.select.hidden=!count;this.drawerButton.hidden=!count&&!this.magic&&!this.sink;this.updateTravel();
     this.outline.visible=Boolean(bank);
     if(bank){
       const definition=built.spec.drawerBanks[slot];
