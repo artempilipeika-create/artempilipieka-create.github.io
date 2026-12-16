@@ -73,6 +73,10 @@ export function compareBazis(quote,report){
   const norm=s=>String(s??'').toUpperCase().replace(/\s+/gu,'');
   const tapes=list=>JSON.stringify(list.map(t=>[t.side,Math.round(t.thickness*100),t.clip]).sort());
   const add=(m,key,count)=>m.set(key,(m.get(key)??0)+count);
+  // The seam price includes two pockets per tie, independent of hinge drilling.
+  const ties=(quote.groups.hardware?.rows??[]).filter(r=>r.article==='13267')
+    .reduce((n,r)=>n+(r.qty??0),0);
+  const euro={estimate:2*ties,actual:0};
   let edgeChecks=0,matched=0,pilots=0,materials=0;
   for(const p of panels){
     if(!p?.mark||marks.has(p.mark)||!Array.isArray(p.size)||p.size.length!==3||
@@ -104,6 +108,11 @@ export function compareBazis(quote,report){
     for(const hole of p.holes){
       if(!Number.isFinite(hole?.diameter)||hole.diameter<=0)throw Error('Проверьте диаметры отверстий в карте.');
       if(hole.diameter===.1){pilots++;continue;}
+      if(part.id.includes(':counter:')&&hole.diameter===35){
+        if(Math.abs(hole.depth-20)<=.1)euro.actual++;
+        else issues.push(label+'для стяжки Ø35 нужна глубина 20 мм. Проверьте карту.');
+        continue;
+      }
       add(holes,hole.diameter,1);
     }
   }
@@ -117,5 +126,5 @@ export function compareBazis(quote,report){
   }
   const drills=[...new Set([...holes.keys(),...priced.keys()])].sort((a,b)=>a-b)
     .map(d=>({d,estimate:priced.get(d)??0,actual:holes.get(d)??0}));
-  return {matched,materials,planned:parts.length,actual:panels.length,edgeChecks,issues,drills,pilots,frame};
+  return {matched,materials,planned:parts.length,actual:panels.length,edgeChecks,issues,drills,pilots,frame,euro};
 }

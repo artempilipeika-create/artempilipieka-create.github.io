@@ -49,6 +49,12 @@ function bazisCheck(ui){
         el('p','Сопоставлено по идентификатору — '+r.matched+'. Материал совпал у '+r.materials+'. Проверены кромки у '+r.edgeChecks+' из '+r.planned+'.'),
         el('h3','Присадка панелей по диаметрам'));
       let diff=0;
+      if(r.euro.estimate||r.euro.actual){
+        const {estimate,actual}=r.euro;
+        if(estimate!==actual)diff++;
+        out.append(el(estimate===actual?'p':'strong','Еврозапил · Ø35 × 20 мм · по стяжкам AKS 13267 нужно '+estimate+
+          ', в карте БАЗИС '+actual+'. '+(estimate===actual?'Входит в цену стыка.':'Перед выпуском сверьте обе столешницы.')),el('br'));
+      }
       for(const row of r.drills){
         const delta=row.actual-row.estimate;
         if(delta)diff++;

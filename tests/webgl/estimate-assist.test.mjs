@@ -167,6 +167,15 @@ test('BAZIS comparison uses item ids, local axes, verified edges and separates f
  assert.throws(()=>compareBazis(quote,{schema:1,panels:[panel,panel]}),/повторная/);
 });
 
+test('eurojoint pockets are included in seam work and never mask missing hinge drilling',()=>{
+ const parts=['a','b'].map(id=>({id:id+':bottom:counter:0',size:[800,600,38],material:'КЕДР'}));
+ const quote={bazisParts:parts,groups:{work:{rows:[{key:'drill:35:blind',qty:2}]},hardware:{rows:[{article:'13267',qty:2}]}}};
+ const panels=parts.map((p,i)=>({...p,mark:'СТ'+(i+1)+'-01',item:p.id,holes:[{diameter:35,depth:20}]}));
+ const result=compareBazis(quote,{schema:1,panels});
+ assert.deepEqual(result.euro,{estimate:4,actual:2});
+ assert.deepEqual(result.drills,[{d:35,estimate:2,actual:0}]);
+});
+
 test('cabinet editor keeps other worktops and validates depth, length trims and thickness before assigning',()=>{
  const fields={id:'base-dishwasher',width:600,worktopDepth:800};
  const sample={item_id:'a:dishwasher-face',assistant_carcass:{spec:{kitchenModel:fields.id}}};
