@@ -101,6 +101,40 @@
       "cupFlange": 3.4,
       "defaultPlate": "173L6100",
       "zeroProtrusion": false
+    },
+    {
+      "article": "71T6550",
+      "sku": "71T6550",
+      "finish": "NI",
+      "brand": "Blum",
+      "file": "Петля_ CLIP top, Накл., 170 град., саморез, NI.fr3d",
+      "sha": "d79f4c5ad38a71b48bacda27bc21af15d46c2270b37afabcb7bfe909552d6c32",
+      "source_file": "Петля_ CLIP top, Накл., 170 град., саморез, NI.fr3d",
+      "sha256": "d79f4c5ad38a71b48bacda27bc21af15d46c2270b37afabcb7bfe909552d6c32",
+      "nativeSku": "71T6550 MB V125 NI",
+      "photo": "/account/planner/hardware-photos/71T6550-NI.webp",
+      "url": "https://antarion.by/catalog/blum/sistemy-petel/detali-i-prinadlezhnosti-dlya-sistem-petel/03703643-clip-top-petlya-s-uglom-otkryvaniya-170-nakladnaya-chashka-petli-na-samorezy/",
+      "mesh": "71T6550",
+      "photoSource": "https://antarion.by/upload/media_files_antarion/blum_media/pictures_blum_catalog/00000004895.JPG",
+      "kind": "overlay",
+      "series": "CLIP top",
+      "closing": "standard",
+      "fixing": "screw",
+      "angle": 170,
+      "cupFromHostMm": 6.5,
+      "cupDiameter": 35,
+      "cupDepth": 12,
+      "armSpan": [
+        54.88,
+        11.1,
+        11.1
+      ],
+      "armDepth": 68.69,
+      "cupReach": 35.5,
+      "cupHalfHeight": 28.5,
+      "cupFlange": 6.06,
+      "defaultPlate": "175H3100",
+      "zeroProtrusion": false
     }
   ],
   "plates": [

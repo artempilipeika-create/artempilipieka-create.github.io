@@ -6,7 +6,7 @@ import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner
 import {kitchenBaskets,selectBasket} from '../../backend/v2/cabinet_assets/planner/kitchen-baskets.mjs';
 import {applicationError,hardwareReadiness,readinessLabels} from '../../backend/v2/cabinet_assets/planner/hardware-readiness.mjs';
 import {hingeGeometry} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-mesh.mjs';
-import {nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
+import {doorHinges,nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 import {angleLimit} from '../../backend/v2/cabinet_assets/planner/wardrobe-clearance.mjs';
 import {fitAutomaticHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
 const importer=readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
@@ -35,7 +35,7 @@ test('Blum application changes only hinged fronts covering internal pullouts',()
   const result=hardwareReadiness({items});assert.deepEqual(result.issues,[]);assert.equal(result.mechanisms,3);
  }
 });
-for(const [article,plate] of [['75B1550','175H3100'],['71B7550','175H3100'],['71T0550','173L6100']])
+for(const [article,plate] of [['75B1550','175H3100'],['71T6550','175H3100'],['71B7550','175H3100'],['71T0550','173L6100']])
  test('exact native hinge with separate plate '+article,()=>{
   const {items,leaf}=cabinet({article,manual:true,...(article==='71T0550'?{railWidth:40}:{})});
   const rows=nativeDoorHinges(leaf,items);
@@ -64,6 +64,14 @@ test('a manual selection cannot send a surrogate special door to BAZIS',()=>{
  for(const kind of ['glass','mirror','thin','fold']){
   const {items,leaf}=cabinet({article:'71B3550',manual:true,special:{kind,material:'mdf',thickness:12,main:'71B7550'}});
   assert.equal(hardwareReadiness({items}).issues[0].severity,'error');
+  assert.throws(()=>nativeDoorHinges(leaf,items),/специального фасада/);
+ }
+});
+test('a folding preview uses the selected main hinge but never exports only the first leaf',()=>{
+ for(const [main,article,angle] of [['170','71T6550',170],['71B7550','71B7550',155]]){
+  const {items,leaf}=cabinet({article:'71B3550',manual:true,special:{kind:'fold',thickness:18,material:'chipboard',main}});
+  assert.equal(doorHinges(leaf,items)[0].article,article);
+  assert.equal(angleLimit(leaf),angle);
   assert.throws(()=>nativeDoorHinges(leaf,items),/специального фасада/);
  }
 });

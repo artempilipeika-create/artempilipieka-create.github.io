@@ -43,7 +43,7 @@ def test_account_and_project_hardware_are_independent():
     assert 'materialPriceOverrides' not in without_private_prices({'materialPriceOverrides':private})
 
 
-@pytest.mark.parametrize('sku,plate,fasteners', [('71B7550','175H3100',8),('75B1550','175H3100',8),
+@pytest.mark.parametrize('sku,plate,fasteners', [('71B7550','175H3100',8),('75B1550','175H3100',8),('71T6550','175H3100',8),
     ('71T0550','173L6100',8),('71B3550','173H7100',8),('71T950A-ONS','175H3100-ONS',4),('79B9550','173L6130',8)])
 def test_physical_parts_and_finishes(sku,plate,fasteners):
     fit=DOOR_HINGES[sku]
@@ -78,6 +78,15 @@ def test_purchasing_manifold_and_no_fictitious_kits():
     assert 'hardware:set:113495-left' not in book
     assert book['hardware:set:113495']['catalogue_price']==67.63
     assert 'hardware:set:770F5002S Z R+L V1 OG-M' not in book
+
+
+@pytest.mark.parametrize('choice,expected',[('170','71T6550'),('71B7550','71B7550')])
+def test_bifold_preview_purchases_only_the_selected_main_hinge(choice,expected):
+    setting = dict(article='71B3550',manual=True,special=dict(kind='fold',main=choice,thickness=18,material='chipboard'))
+    DoorHingeSetting.model_validate(setting)
+    rows,_=purchasing_rows({'module_type':'blank'},_blum_hardware(DOOR_HINGES['71B3550'],None,2,setting))
+    assert {r['article']:r['qty'] for r in rows}=={'79T8500':2,'173L6100':2,expected:2,'175H3100':2,'20646':16}
+    assert all(ratebook()[1][row['article']]['price']>0 for row in rows)
 
 
 def test_supplier_offer_never_uses_another_colour_or_package():

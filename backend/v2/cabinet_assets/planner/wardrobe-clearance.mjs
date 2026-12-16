@@ -27,8 +27,14 @@ const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSid
  mezzSide(it)&&it.assistant_carcass.spec.surround?.upper?.opening==='lift';
 export const viewingDoor=it=>doorSide(leafKey(it))||mezzSide(it);
 export const viewingDoorLabel=it=>mezzSide(it)?'Антресоль · '+(mezzSide(it)==='left'?'левый фасад':'правый фасад'):doorLabel(leafKey(it),it.assistant_carcass?.spec?.front);
-export const angleLimit=it=>it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)]?.limiter?92:it?.blank_front_frame==='Z1'?95:(mezzSide(it)||lifts(it))?90:
- hingeCatalogue[it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)]?.article]?.angle??maxOpening;
+export function angleLimit(it){
+ const choice=it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)];
+ if(choice?.limiter)return 92;
+ if(it?.blank_front_frame==='Z1')return 95;
+ if(mezzSide(it)||lifts(it))return 90;
+ if(choice?.special?.kind==='fold')return choice.special.main==='170'?170:155;
+ return hingeCatalogue[choice?.article]?.angle??maxOpening;
+}
 export function hingePose(it,degrees){
  const side=mezzSide(it);
  if(lifts(it)){

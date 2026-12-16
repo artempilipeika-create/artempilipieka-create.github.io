@@ -1880,6 +1880,7 @@ function z1OriginalItem(item) {
 }
 // Exact untouched, single-component workshop FR3Ds, keyed by SKU and finish.
 const BLUM_COMPONENTS={
+  "71T6550": ["71T6550","NI","hinge","Петля_ CLIP top, Накл., 170 град., саморез, NI.fr3d","d79f4c5ad38a71b48bacda27bc21af15d46c2270b37afabcb7bfe909552d6c32",false],
   "173L6100": ["173L6100","NI","plate","Крестообр. отв. планка петли_ CLIP top, саморез, NI.fr3d","feb8436907859f283fac8de452207c4bf0426644105394ed4d2559c4cb5f0871",false],
   "75B1550": ["75B1550","NI","hinge","Петля_ CLIP top_ BLUMOTION, Накл., (двери от 15 мм.) 107 град. саморез, NI.fr3d","d25e43e22671d872d3d625dc82c0f9d2230674fc83aaef236068e2aa62e5b3e9",false],
   "71B7550": ["71B7550","NI","hinge","Петля_ CLIP top_BLUMOTION, Накл., 155 град., саморез, NI.fr3d","ef20b6b3d3a434010a0b9127146bce3877b89954c669fe7cdf24322c25dbda6a",false],

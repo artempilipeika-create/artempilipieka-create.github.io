@@ -2589,5 +2589,17 @@
   "70T7504": [],
   "70T7553.09": [],
   "70T4568C-500SANI": [],
-  "70T4568C-V25SMNI": []
+  "70T4568C-V25SMNI": [],
+  "71T6550": [
+    {
+      "diameter": 2,
+      "kind": "blind",
+      "count": 2
+    },
+    {
+      "diameter": 35,
+      "kind": "blind",
+      "count": 1
+    }
+  ]
 }

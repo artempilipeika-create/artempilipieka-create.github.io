@@ -79,16 +79,11 @@ def _blum_hardware(fit, plate_sku, quantity, setting=None):
             'glass': ('71B4500C','70T4568C-V25SMNI','175H3100'),
             'mirror': ('71B4500C','70T4568C-500SANI','175H3100'),
             'thin': ('71B453T','175H3100'),
-            'fold': ('79T8500','173L6100','71B7550','175H3100'),
+            'fold': ('79T8500','173L6100','71T6550' if special.get('main')=='170' else '71B7550','175H3100'),
         }[kind]
-        if kind=='fold' and special.get('main')=='170':
-            kit = ('79T8500','173L6100')
         from .hardware_purchasing import hardware_catalogue
         book = hardware_catalogue()
-        rows = [_row(book['hardware:pcs:'+sku]['name'],quantity,'pcs',sku) for sku in kit]
-        if kind=='fold' and special.get('main')=='170':
-            rows.append(_row('Петля 170° и планка · уточните артикул комплекта',quantity,'set'))
-        return rows
+        return [_row(book['hardware:pcs:'+sku]['name'],quantity,'pcs',sku) for sku in kit]
     from .assistant_model import BLUM_PLATES
     if fit.get('blindPlate'):
         return [_row(f"Петля Blum {fit['series']} {fit['angle']}° под фальшпанель с доводчиком · {fit['finish']}",quantity,'pcs',fit['article']),

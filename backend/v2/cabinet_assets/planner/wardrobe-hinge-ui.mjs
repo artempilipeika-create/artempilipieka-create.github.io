@@ -101,7 +101,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    image.src=sample.photo;image.alt=code;image.loading='lazy';
    fig.append(image,el('figcaption','Blum · '+code+' · никель · эскиз'));section.append(fig);
    if(special.kind==='thin')pick('Материал тонкого фасада',[['mdf','МДФ'],['chipboard','ЛДСП'],['compact','Компакт-плита'],['other','Другой материал']],special.material,material=>change({material}));
-   if(special.kind==='fold')pick('Основная петля',[['71B7550','155° · 71B7550'],['170','170° · уточнить артикул']],special.main??'71B7550',main=>change({main}));
+   if(special.kind==='fold')pick('Основная петля',[['71B7550','155° · 71B7550'],['170','170° · 71T6550']],special.main??'71B7550',main=>change({main}));
    measure('Толщина фасада, мм',special.thickness,thickness=>change({thickness}));
    const detail={thin:'EXPANDO T · 8–14 мм. По образцу два отверстия Ø10 × 6 мм. Уточните прочность материала.',
     glass:'CRISTALLO · площадка под стекло 70T4568C V25SMNI. Без сверления стекла.',

@@ -92,7 +92,7 @@ export function hingeProduct(f,key){
  if(!compatibleHinge(p,setting.push))throw Error('Для открывания нажатием выберите петлю без пружины.');
  const extra=applications.special[setting.special?.kind];
  if(extra){
-  if(setting.special.kind==='fold')return withMountingPlate(hingeCatalogue['71B7550'],'175H3100');
+  if(setting.special.kind==='fold')return withMountingPlate(hingeCatalogue[setting.special.main==='170'?'71T6550':'71B7550'],'175H3100');
   return {...withMountingPlate(p,extra.plate),armSpan:extra.armSpan,armDepth:extra.armDepth};
  }
  return withMountingPlate(p,setting.plate);
