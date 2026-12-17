@@ -48,6 +48,31 @@ test('BAZIS bands both returns of a sink false-panel step and the rounded Gola c
  }
 });
 
+test('Fractional plinths and pull-out fronts reach BAZIS at full length with all four bands',()=>{
+ for(const [key,axis,length,partWidth,gauge] of [
+  ['plinth','back',2418.5,97,1],['plinth','back',1500.25,97,1],
+  ['basket-face-1','front',730.5,447,2],['basket-face-1','front',730.5,297,2],
+  ['basket-face-2','front',365.5,447,1],['dishwasher-face','front',719.5,597,1]
+ ]){
+  const it=blankItem({item_id:'qa:'+key,axis,length,partWidth,edges:'1111',blank_edge_thickness_mm:gauge});
+  if(key==='plinth')it.blank_plinth_joint=true;
+  const row=blankNativeItem(it,material),{c,obj,panel,frame}=setup('1111');
+  c.resizeAndPlace(obj,row,[]);
+  assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,length,partWidth]);
+  assert.equal(panel.Butts.Count,4);
+  assert.deepEqual(row.blank.cut,{length:length-2*gauge,width:partWidth-2*gauge});
+ }
+});
+test('Fractional lengths remain restricted by part and mounting axis in the importer',()=>{
+ for(const [key,axis,length] of [['basket-face-1','front',730.25],['plinth','back',920.125],['other','front',730.5],['basket-face-1','side',730.5]]){
+  const row=blankNativeItem(blankItem({item_id:'qa:'+key,axis,length:730,partWidth:297,edges:'1111'}),material);
+  row.blank.length=length;
+  const {c,obj,panel}=setup('1111');
+  assert.throws(()=>c.resizeAndPlace(obj,row,[]),/Некорректные параметры заготовки/);
+  assert.equal(panel.Contour.lines.length,0);
+ }
+});
+
 test('VMUD preserves both half-mm returns and the three double fascia screws in BAZIS',()=>{
  for(const swing of ['left','right'])for(const rotation of [0,90,180,270]){
   const f=kitchenFields('wall-corner');

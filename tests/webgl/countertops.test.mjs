@@ -168,6 +168,60 @@ test('Euro grooves use the bottom face and the native 8 × 20 section in both pa
  }
 });
 
+test('Fractional straight and right corner lengths use exact panel contours, including euro bores',()=>{
+ const straight=C.nativeItems(kitchenRuns([item(undefined,{width:600.5}),item(undefined,{x:600.25})],room));
+ assert.equal(straight[0].target.width,1200.5);
+ assert.equal(straight[0].rectangular_worktop,true);
+ for(const countertopJoint of ['standard','euro']){
+  const a={...corner('right'),countertopJoint};
+  a.width+=.5;
+  const items=[a,{...cornerReturnPlacement(a,item()),countertopJoint}];
+  const native=C.nativeItems(kitchenRuns(items,room));
+  assert.equal(native.length,2);
+  assert.ok(native.some(n=>n.target.width%1===.5));
+  if(countertopJoint==='euro'){
+   assert.ok(native.every(n=>n.euro_worktop));
+   assert.equal(C.nativeEuroHoles(native).length,4);
+  }else assert.ok(native.some(n=>n.rectangular_worktop));
+ }
+});
+
+test('Correct a truncated fractional worktop end without moving the seam or losing slots',()=>{
+ const script=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url),'utf8');
+ const code=script.slice(script.indexOf('const CORNER_TOP_SHAPES'),script.indexOf('function euroWorktopPath('));
+ const left={source_sha256:C.source('left','euro').source_sha256};
+ const panel=points=>{
+  const xy=([x,y])=>({x,y});
+  const Contour=points.map((p,i)=>({Pos1:xy(p),Pos2:xy(points[(i+1)%points.length])}));
+  return {Contour:Object.assign(Contour,{Count:Contour.length}),Cuts:{Count:2},Butts:{Count:3},Build(){},
+    ToObject:({x,y,z})=>({x,y:z,z:y})};
+ };
+ const main=panel([[0,0],[2950,0],[2950,600],[600,600],[580,585],[0,585]]);
+ const arm=panel([[0,585],[580,585],[600,600],[600,1217],[0,1217]]);
+ const frame={Width:2950,Depth:1217},root={ToGlobal:p=>p};
+ const readFrame=()=>({min:{x:0,y:0,z:0},size:{x:frame.Width,y:38,z:frame.Depth}});
+ const env={
+  readFrame,asList:()=>({Count:1,0:frame}),childAt:(list,i)=>list[i],isServiceFrame:c=>c===frame,
+  walkPanels:(_,fn)=>[main,arm].forEach(fn),historyOperations:{RegisterObjectChanging(){}},
+  profilePoint:(_,p,{x,y})=>({x,y:0,z:y}),vector:p=>p,PLACEMENT_TOLERANCE_MM:.05,
+  fmtSize:String,distance:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+ };
+ const fit=Function(...Object.keys(env),code+';return fitFractionalTop')(...Object.values(env));
+ const initial=readFrame(),goal={x:2950,y:38,z:1217.5};
+ const seam=JSON.stringify(arm.Contour.slice(0,2)),base=JSON.stringify(main.Contour);
+ assert.equal(fit(root,{},goal,initial,[]),initial);
+ assert.equal(fit(root,left,{...goal,z:1218.5},initial,[]),initial);
+ assert.equal(frame.Depth,1217);
+ assert.deepEqual(fit(root,left,goal,initial,[]).size,goal);
+ assert.equal(frame.Depth,1217.5);
+ assert.equal(JSON.stringify(main.Contour),base);
+ assert.equal(JSON.stringify(arm.Contour.slice(0,2)),seam);
+ assert.equal(arm.Contour[3].Pos1.y,1217.5);
+ assert.equal(arm.Contour[3].Pos2.y,1217.5);
+ arm.Build=()=>{arm.Cuts.Count=1;};
+ assert.throws(()=>fit(root,left,{...goal,z:1217.75},readFrame(),[]),/пазы или кромка/);
+});
+
 test('Straight rows over stock length export separate elastic pieces with no overlap',()=>{
  const items=Array.from({length:8},(_,i)=>item(undefined,{x:i*600})),runs=kitchenRuns(items,room),native=C.nativeItems(runs);
  assert.deepEqual(native.map(i=>i.target.width),[4100,700]);

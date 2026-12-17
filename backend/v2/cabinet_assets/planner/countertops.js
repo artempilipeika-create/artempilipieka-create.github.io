@@ -105,7 +105,10 @@
             position:{x:round((minX+maxX)/2),y:n.part.position.y,z:round((minZ+maxZ)/2)}});
         }
       }
-      if(euro&&(!regular||shape==='u'&&!near(assembly.arms.left,assembly.arms.right))&&
+      // With a right-hand joint, changing the width also moves the seam and its
+      // bores. Use the per-panel contours if the native elastic frame would round.
+      const splitWidth=regular&&!!right&&!Number.isInteger(assembly.target.width);
+      if(euro&&(!regular||splitWidth||shape==='u'&&!near(assembly.arms.left,assembly.arms.right))&&
           group.every(n=>n.part.length<=4100&&n.part.width<=1200)){
         const straight=source('straight','standard');
         assembly.native_segments=group.map(n=>{
@@ -128,18 +131,18 @@
         assembly.native_supported=true;assembly.native_notes=[];
         assembly.native_segments=group.map(n=>{
           const p=rotateXZ(n.part.position.x,n.part.position.z,n.run.rotation);
-          return {parts:[n.part.part_id],target:{width:n.part.length,height:n.part.thickness,depth:n.part.width},rotation:n.run.rotation,
+          return {parts:[n.part.part_id],...(!Number.isInteger(n.part.length)?{cut_to_depth:true}:{}),target:{width:n.part.length,height:n.part.thickness,depth:n.part.width},rotation:n.run.rotation,
             position:{x:round(n.run.position.x+p.x),y:round(n.part.position.y-n.part.thickness/2),z:round(n.run.position.z+p.z)},material:{...n.part.material}};
         });
       }
       const workshop=items.some(it=>ids.includes(it.item_id)&&it.assistant_carcass?.spec.kitchenWorktop);
-      if(workshop&&!assembly.native_supported&&joint==='standard'&&group.every(n=>n.part.thickness===38&&
+      if((splitWidth||workshop&&!assembly.native_supported)&&joint==='standard'&&group.every(n=>n.part.thickness===38&&
           !n.part.contour&&n.part.width>=200&&n.part.width<=1200&&n.part.length>0&&n.part.length<=4100)){
         const straight=source('straight','standard');
         assembly.native_supported=true;assembly.native_notes=[];
         assembly.native_segments=group.map(n=>{
           const p=rotateXZ(n.part.position.x,n.part.position.z,n.run.rotation);
-          return {source:straight,parts:[n.part.part_id],cut_to_depth:n.part.width!==600,label:n.run===main?'Основной ряд':'Примыкающий ряд',
+          return {source:straight,parts:[n.part.part_id],cut_to_depth:n.part.width!==600||!Number.isInteger(n.part.length),label:n.run===main?'Основной ряд':'Примыкающий ряд',
             target:{width:n.part.length,height:38,depth:n.part.width},rotation:n.run.rotation,material:{...n.part.material},
             position:{x:round(n.run.position.x+p.x),y:round(n.part.position.y-19),z:round(n.run.position.z+p.z)}};
         });
