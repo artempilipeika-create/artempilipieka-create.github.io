@@ -1188,6 +1188,7 @@ class AlbumModuleGeometry(StrictModel):
     shapes: list[AlbumShape]=Field(max_length=600)
 
 class SalesAlbumPreflight(StrictModel):
+    edition: Literal['legacy','r05']='legacy'
     include_hardware: bool=True
     version: int=Field(ge=1)
     elevation_geometry: list[AlbumModuleGeometry]|None=Field(default=None,max_length=MAX_SCENE_ITEMS)
@@ -1492,13 +1493,43 @@ def router(settings):
         activity_note(request, user, 'pdf', project_id)
         return Response(data,media_type='application/pdf',headers={'Content-Disposition':'attachment; filename=Martin_Forest_Komplektaciya.pdf','Cache-Control':'no-store'})
 
+    @api.get('/3d-projects/{project_id}/purchase.pdf')
+    def project_purchase(project_id:UUID,version:int,request:Request):
+        from .album_r05 import purchase
+        try:
+            visuals={}
+            with transaction(settings) as conn:
+                user=identity(conn,request)
+                require_design(conn,user)
+                row=own(conn,user,project_id)
+                if row['version']!=version:
+                    error(409,'Проект изменился. Откройте закупку заново.')
+                materials=project_materials(conn,row['scene'],visuals)
+                quote=None
+                if wardrobe_estimate_api.can_price(user):
+                    quote=wardrobe_estimate_api.calculate_for_user(conn,user,row['scene'])
+            with document_language(user.get('language')):
+                data=purchase(row['name'],row['scene'],materials,visuals,quote,
+                              account_brand(user.get('company_name')),version)
+        except ValueError as exc:
+            error(422,str(exc))
+        except (SubprocessError,OSError):
+            logging.getLogger(__name__).exception('Failed to build purchase document')
+            error(503,'Не удалось подготовить ведомость закупки.')
+        activity_note(request,user,'pdf',project_id)
+        return Response(data,media_type='application/pdf',headers={
+            'Content-Disposition':'attachment; filename=MF_04_Purchase_A3.pdf','Cache-Control':'private, no-store'})
+
+    @api.get('/3d-projects/{project_id}/assembly-book.pdf')
+    @api.get('/3d-projects/{project_id}/xray-2d.pdf')
     @api.get('/3d-projects/{project_id}/assembly.pdf')
     @api.get('/3d-projects/{project_id}/machining.pdf')
     @api.get('/3d-projects/{project_id}/drawing-package.zip')
     def project_assembly(project_id:UUID,version:int,request:Request):
         from .assembly_documents import response
         from . import production_drawing_pack
-        package=request.url.path.endswith('/drawing-package.zip')
+        book={'assembly-book.pdf':'assembly','xray-2d.pdf':'xray'}.get(request.url.path.rsplit('/',1)[-1])
+        package=bool(book) or request.url.path.endswith('/drawing-package.zip')
         with transaction(settings) as conn:
             user=identity(conn,request)
             if not can_export_assembly(conn,user):
@@ -1513,7 +1544,7 @@ def router(settings):
         activity_note(request, user, 'pdf', project_id)
         with document_language(user.get('language')):
             if package:
-                return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'])
+                return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'],book=book)
             return response(row['name'],row['scene'],materials,version=row['version'],
                             machining=request.url.path.endswith('/machining.pdf'))
 
@@ -1577,10 +1608,15 @@ def router(settings):
             geometry = None if body.elevation_geometry is None else [g.model_dump() for g in body.elevation_geometry]
             summary = kitchen_album.price_summary(price)
             with document_language(user.get('language')):
-                data = kitchen_album.render(row['name'], row['scene'], materials, hero, detail, photo,
-                                           material_visuals=visuals, elevation_geometry=geometry,
-                                           include_hardware=body.include_hardware, price=price, page_info=summary,
-                                           brand=account_brand(user.get('company_name')))
+                if body.edition=='r05':
+                    from .album_r05 import client as render_r05
+                    data=render_r05(row['name'],row['scene'],materials,visuals,hero,photo,price,offer,
+                                    summary,account_brand(user.get('company_name')),body.version)
+                else:
+                    data = kitchen_album.render(row['name'], row['scene'], materials, hero, detail, photo,
+                                               material_visuals=visuals, elevation_geometry=geometry,
+                                               include_hardware=body.include_hardware, price=price, page_info=summary,
+                                               brand=account_brand(user.get('company_name')))
             if offer is not None and isinstance(body, SalesAlbumRender):
                 from .wardrobe_estimate_pdf import render as render_estimate
 

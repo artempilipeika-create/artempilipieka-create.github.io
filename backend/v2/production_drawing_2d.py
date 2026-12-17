@@ -264,10 +264,17 @@ def hinge_sheet(c,rows):
           ('Модуль','Поз.','Ш × В','Наименование','Артикул','Высоты осей от пола','От низа фасада до оси'),rows)
 
 
-def render(name,reference,source,views,owners,labels):
+def render(name,reference,source,views,owners,labels,*,edition=False):
     album=Album('2D ЧЕРТЕЖИ',name,reference)
+    album.edition=edition
+    if edition:
+        album.kind='2D   /   ПРОЗРАЧНЫЕ ВИДЫ'
     album.add('План и схема расположения модулей','Расположение нижних и верхних шкафов. Позиции общие для комплекта.',
               plan,views,source)
+    if edition:
+        from .album_xray import front_grid, groups, add_views, HINT
+        album.add('Прозрачные виды модулей',HINT,front_grid,groups(views),(34,80,SPAN,650))
+        add_views(album,views)
     walls=defaultdict(list)
     for view in views:
         if view.tier!='shared':

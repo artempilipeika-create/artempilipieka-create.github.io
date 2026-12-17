@@ -801,12 +801,13 @@ async function openKitchenAlbumFlow(){
   const currentView=plannerScene?.mode==='3d'&&!plannerScene.isFallback?plannerScene.captureView():null;
   const albumView=plannerScene?.renderRooms?.id?currentView:null;
   let geometry;
-  const {openKitchenAlbum}=await import('/account/planner/kitchen-album-ui.mjs?v=20261210-render-capacity');
+  const {openKitchenAlbum}=await import('/account/planner/kitchen-album-ui.mjs?v=20261217-documents');
   const cleanSnapshot=()=>{const scene=scenePayload();delete scene.selected_item_id;delete scene.view_mode;
     return {id:project?.project_id,version:project?.version,name:$('project-name').value.trim(),user:user?.user_id,scene};};
   return openKitchenAlbum({
     save:async()=>{if(!state.items.length)throw Error('Добавьте мебель в проект.');await saveProject();},
     snapshot:cleanSnapshot,
+    workshopAllowed:$('download-drawing-package')?.hidden===false,
     setOrderNumber:value=>{state.albumSettings={order_number:value};updateAll();},
     hasCurrentView:Boolean(currentView),
     capture:async(mode,view='full')=>{
@@ -831,14 +832,14 @@ async function openKitchenAlbumFlow(){
 async function downloadHardwareReport(){
   if(!state.items.length)throw new Error('Добавьте мебель в проект.');
   await saveProject();
-  const r=await fetch('/api/v2/3d-projects/'+project.project_id+'/hardware.pdf?version='+project.version,
+  const r=await fetch('/api/v2/3d-projects/'+project.project_id+'/purchase.pdf?version='+project.version,
     {credentials:'same-origin',cache:'no-store'});
   if(!r.ok){
     const error=await r.json().catch(()=>({}));
     throw new Error(error.detail?.code||'Не удалось скачать комплектацию заказа.');
   }
   const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');
-  a.href=url;a.download='Martin_Forest_Komplektaciya.pdf';document.body.append(a);a.click();a.remove();
+  a.href=url;a.download='MF_04_Purchase_A3.pdf';document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),3000);
   status('Комплектация заказа готова.');
 }

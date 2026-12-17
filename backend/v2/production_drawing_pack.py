@@ -51,7 +51,7 @@ def drawing_materials(conn, scene, release):
 
 
 def render(name, scene, materials, stocks=None, *, version=None, order=None, native_report=None,
-           legacy_module_order=False, module_numbers=None, include_native_drilling=False):
+           legacy_module_order=False, module_numbers=None, include_native_drilling=False, book=None):
     fonts()
     stocks = {WORKTOP_ID: WORKTOP, **(stocks or {})}
     source = assembly_documents.prepare(scene, native_report, production=True,
@@ -76,6 +76,14 @@ def render(name, scene, materials, stocks=None, *, version=None, order=None, nat
         article = pinned.get('article') or material.get('article')
         return f'{brand} · {article}' if brand and article else label(part)
 
+    if book:
+        from .album_r05 import title_info
+        reference=order or title_info(scene,version)
+        if book == 'assembly':
+            return production_drawing_assembly.render(title, reference, views, assembly_label, finishes, source=source)
+        if book == 'xray':
+            return production_drawing_2d.render(title, reference, source, views, owners, label, edition=True)
+        raise ValueError('Неизвестный документ.')
     documents = (
         production_drawing_2d.render(title, reference, source, views, owners, label),
         production_drawing_assembly.render(title, reference, views, assembly_label, finishes),
@@ -99,6 +107,11 @@ def response(name, scene, materials, stocks, **context):
     except (OSError, SubprocessError):
         logging.getLogger(__name__).exception('Production drawing pack build failed')
         error(503, 'Не удалось подготовить комплект чертежей. Повторите скачивание.')
+    if book := context.get('book'):
+        filename = '02_Assembly' if book=='assembly' else '03_Xray_2D'
+        return Response(data, media_type='application/pdf',
+                        headers={'Content-Disposition': 'attachment; filename=MF_'+filename+'_A3.pdf',
+                                 'Cache-Control':'private, no-store', 'Content-Language':current_language.get()})
     return Response(data, media_type='application/zip',
                     headers={'Content-Disposition': 'attachment; filename=Martin_Forest_Production_A3.zip',
                              'Cache-Control': 'private, no-store', 'Content-Language': current_language.get()})

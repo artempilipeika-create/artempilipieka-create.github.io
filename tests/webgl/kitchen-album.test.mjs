@@ -166,3 +166,17 @@ test('wardrobe album chooses its reference for free and reuses the single confir
   assert.equal(h.exports[0].hero_data_url,photo);assert.equal(h.q('[data-pdf]').download,'Martin_Forest_Wardrobe_Album.pdf');
   h.q('[data-close]').onclick();await h.open();assert.equal(h.paid,1);assert.equal(h.q('[data-view-label]').hidden,true);
 });
+
+test('The approved five-page client layout accepts the free 3D view without a paid request',async()=>{
+  const h=harness();await h.open();
+  assert.equal(h.q('[data-assembly-book]').hidden,true);
+  assert.equal(h.q('[data-xray-book]').hidden,true);
+  assert.equal(h.q('[data-purchase-book]').disabled,false);
+  await h.q('[data-client-book]').onclick();
+  assert.equal(h.paid,0);
+  assert.equal(h.exports.length,1);
+  assert.equal(h.exports[0].hero_data_url,view);
+  assert.equal(h.exports[0].edition,'r05');
+  assert.equal(h.exports[0].photo,false);
+});
+

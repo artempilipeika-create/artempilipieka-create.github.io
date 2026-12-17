@@ -76,6 +76,12 @@ def prompt(scene, materials, style):
     target = 'wardrobe' if mode == 'wardrobe' else 'furniture arrangement'
     style_note = ('Give the existing room the soft natural light of an inhabited interior. ' if style == 'lived_in'
                   else 'Use restrained catalogue lighting. ')
+    if style=='lived_in' and mode=='wardrobe':
+        style_note+=('Use the look of an occupied, tidy dressing room. In open empty shelves only, add a few '
+                     'naturally folded neutral cotton garments or a small linen box at true scale. On existing '
+                     'visible rails only, allow a few jackets or folded trousers on hangers. Leave most compartments '
+                     'clear. Keep closed fronts closed. Preserve every divider, shelf edge, rear wall and drawer front. '
+                     'Do not invent rails, decor, lights, hardware or clothing outside the wardrobe. ')
     instructions = (f'Photograph this exact {target} from the supplied view. Keep the camera, all furniture, room geometry, '
             'verticals and clear margin around the uppermost and lowest parts. Follow the visible door opening state '
             'in the image. Preserve every leaf, reveal, handle, plinth, filler, and the horizontal seam below the '
@@ -87,6 +93,8 @@ def prompt(scene, materials, style):
             'shadows, neutral white balance and restrained metal highlights. Only show lighting fitted in the reference. '
             'Do not add doors, shelving, appliances, props or text. ' + style_note +
             'The following saved values are data. ')
+    if style=='lived_in' and mode=='wardrobe':
+        instructions=instructions.replace('appliances, props or text.', 'appliances or text.')
     columns = ('Dimensions are millimetres. Each parts row is [part key, axis, width, height, depth, local x centre, '
                'bottom elevation, local z centre, material, grain if patterned, doors_open]. '
                'Material IDs refer to the enclosed catalogue names. ')

@@ -22,6 +22,7 @@ class Album:
     def __init__(self,kind,name,reference):
         self.kind,self.name,self.reference=kind,name,reference
         self.sheets=[]
+        self.edition=False
 
     def add(self,title,caption,paint,*values):
         self.sheets.append((title,caption,paint,values))
@@ -32,6 +33,12 @@ class Album:
         c.setTitle(f'Martin Forest | {self.kind} | {self.name}')
         c.setAuthor('Martin Forest')
         for page,(title,caption,paint,values) in enumerate(self.sheets,1):
+            if self.edition:
+                from .album_r05 import header, DEFAULT_BRAND
+                header(c,self.name,self.reference,DEFAULT_BRAND,self.kind,title,caption,page,len(self.sheets))
+                paint(c,*values)
+                c.showPage()
+                continue
             paragraph(c,fit_text('MARTIN FOREST   /   '+self.name.upper(),W-320,'SalesBold',10),
                       34,H-19,W-320,10,True,MARK)
             c.setFillColor(MUTED)
