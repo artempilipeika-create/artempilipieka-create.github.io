@@ -598,20 +598,27 @@ test('corrected workshop corner uses the two parallel 18 mm boards and complemen
    const rails=nativeDoorHardware(a.items).filter(it=>it.wardrobe_profile&&it.article==='118124');
    assert.equal(rails.length,2);
    const main=rails.find(it=>it.host_blank_id?.startsWith(id+':')),arm=rails.find(it=>it!==main);
-   assert.deepEqual([main?.span_mm,arm.span_mm,main.mitre_end,arm.mitre_end],[mainLength,662.8,blindSide,outer]);
+   assert.deepEqual([main?.span_mm,arm.span_mm,main.mitre_end,arm.mitre_end],[mainLength,663,blindSide,outer]);
+   // Rounding is taken up at the square ends, never at the angled joint.
+   for(const [rail,carrier,exact] of [[main,part(id,'bottom'),978.5-depth+26.8],[arm,part(mate,'bottom'),600+36+26.8]]){
+    const fromCentre=local(rail.position,rail.rotation).x-local(carrier,rail.rotation).x;
+    const tip=fromCentre+(rail.mitre_end==='right'?rail.span_mm:0);
+    const expected=(rail.mitre_end==='left'?1:-1)*(carrier.width/2-exact);
+    assert.ok(Math.abs(tip-expected)<1e-6,JSON.stringify({tip,expected,rotation,swing,depth}));
+   }
   }
-  verify(510,427.5,495.3);
+  verify(510,427.5,495.5);
   const edit=(gid,patch)=>{
    a.select(part(gid,'left').item_id);
    const c=selectedCarcass(a);
    saveKitchen(a,{current:c,fields:{...kitchenFields(c.metadata.spec.kitchenModel,c.metadata.spec),...patch}});
   };
-  edit(mate,{depth:400});verify(400,537.5,605.3);
+  edit(mate,{depth:400});verify(400,537.5,605.5);
   const physical=()=>a.items.map(p=>[p.item_id,p.x,p.z,p.width,p.depth,p.elevation_mm]).sort((a,b)=>a[0].localeCompare(b[0]));
   const before=physical();
    edit(mate,{worktopDepth:500});edit(id,{worktopDepth:610});
   assert.deepEqual(physical(),before);
-  a.restore(JSON.parse(JSON.stringify(a.snapshot())));verify(400,537.5,605.3);
+  a.restore(JSON.parse(JSON.stringify(a.snapshot())));verify(400,537.5,605.5);
   const runs=kitchenRuns(a.items,a.room);
    assert.deepEqual(runs.map(r=>r.countertopDepthMm).sort(),[500,610]);
   const away=rotateXZ(0,100,rotation);commitCabinet(a,mate,{dx:away.x,dz:away.z});
