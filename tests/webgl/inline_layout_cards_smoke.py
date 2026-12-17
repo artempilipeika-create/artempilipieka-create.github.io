@@ -153,6 +153,16 @@ def check_album_downloads(page, pid):
 
 
 def verify_inline_cards(page, projects, project_id):
+    if os.getenv('MF_QA_LIVE')=='true':
+        from pathlib import Path
+        from hashlib import sha256
+        # Public, read-only static assets. All project API operations use isolated fixtures.
+        for resource in ('planner/kitchen-album-ui.mjs','3d.css'):
+            published=page.request.get('https://www.martinforest.by/account/'+resource,max_redirects=0)
+            assert published.status==200, (resource,published.status)
+            expected=Path('backend/v2/cabinet_assets',resource).read_bytes()
+            assert sha256(published.body()).digest()==sha256(expected).digest(), resource
+            print('Published album asset matches:',resource,flush=True)
     check_compact_actions(page, project_id)
     target, sibling = install_wardrobes(page)
     before = scene(page)
