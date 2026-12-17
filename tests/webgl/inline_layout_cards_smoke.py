@@ -217,8 +217,15 @@ def exercise_sizes(page,projects):
     inspector=page.locator('#mf-blank-inspector input[name="length"]')
     if not inspector.is_visible():
         panel(page,'right')
+    # The first board is placed against the left wall. Move its centre into
+    # the room before enlarging it so both ends have space to expand.
+    position=page.locator('#mf-blank-inspector input[name="x"]')
+    position.fill('0')
+    position.press('Tab')
+    assert scene(page).items[0].x == 0
     inspector.fill('600.5')
     inspector.press('Tab')
+    assert scene(page).items[0].blank_length_mm == 600.5
     page.evaluate('()=>MF_PLANNER.bridge.save()')
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
     item=scene(page).items[0]
