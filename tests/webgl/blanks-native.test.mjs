@@ -333,3 +333,17 @@ test('the importer mills through clipped PVC on each AKS edge and accepts existi
   assert.deepEqual([...c.edgeGripGroovePlan({...out.blank,edge_code:oldCode}).line],line);
  }
 });
+
+test('standalone half-mm blanks resize on the original donor and reject off-grid cuts',()=>{
+ for(const axis of ['back','side','horizontal','front']){
+  const item=blankItem({item_id:'panel',axis,length:500.5,partWidth:360.5,edges:'1111'});
+  const row=blankNativeItem(item,material);
+  assert.equal(row.blank.size_step_mm,.5);
+  const {c,obj,frame}=setup('1111');
+  c.resizeAndPlace(obj,row,[]);
+  assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,500.5,360.5]);
+  assert.deepEqual(row.blank.cut,{length:498.5,width:358.5});
+  const bad=structuredClone(row);bad.blank.width=360.3;
+  assert.throws(()=>c.resizeAndPlace(obj,bad,[]),/0,5 мм/);
+ }
+});

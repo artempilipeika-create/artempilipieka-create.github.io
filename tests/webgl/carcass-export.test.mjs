@@ -148,10 +148,10 @@ test('exports the real equal split from the lower facade edge through the downlo
  assert.equal(payload.minimum_importer,'9.9.44');assert.equal(halves.length,2);
  assert.deepEqual(halves.map(row=>row.source_file),['MF_Trim_Right.fr3d','MF_Trim_Right.fr3d']);
  assert.deepEqual(halves.map(row=>row.position.y),[part('door-left').elevation_mm,second.elevation_mm]);
- assert.equal(halves[0].target.height,halves[1].target.height);
+ assert.deepEqual(halves.map(p=>p.target.height),[1000,999.5]);
  assert.equal(halves[0].position.y+halves[0].target.height,halves[1].position.y);
  assert.equal(halves[1].position.y+halves[1].target.height,part('top').elevation_mm+part('top').height);
- assert.ok(!Number.isInteger(halves[0].target.height*2)&&Number.isInteger(halves[0].target.height*4));
+ assert.ok(halves.every(h=>Number.isInteger(h.target.height*2)));
  assert.deepEqual(halves.map(row=>row.wardrobe_trim.panels.length),[2,2]);
  assert.equal(halves[1].wardrobe_trim.panels.find(p=>p.role==='face').production_note,'Лицевой стык сверху');
  assert.equal(payload.items.filter(row=>row.blank_item_id?.includes(':trim-left')).length,0);

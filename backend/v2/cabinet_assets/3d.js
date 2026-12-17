@@ -1983,6 +1983,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     row.wardrobe_trim?.panels?.some(p=>p.material?.auto_edges)||row.blank_item_id?.endsWith(':back-right')))payload.minimum_importer='9.9.87';
   if(payload.items.some(row=>row.blank?.front_material||row.hinge_variant==='79T8500'||
     row.kitchen_loft_hardware&&row.joined_panel_id?.includes(':mezz-door-')))payload.minimum_importer='9.9.88';
+  if(payload.items.some(row=>row.blank?.size_step_mm===.5))payload.minimum_importer='9.9.89';
   if(editable){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');
