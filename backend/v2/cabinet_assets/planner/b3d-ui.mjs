@@ -56,7 +56,7 @@ export function openB3d(generate){
     dialog.append(design);
   }
   dialog.append(notice,el('h3','Мои модели'),list,
-    el('p','БАЗИС-Мебельщик 2025. Открытие в версии 2024 и старше не гарантируется.','b3d-muted'),
+    el('p','Модель создана в БАЗИС-Мебельщике 2025. В версии 2024 и более ранних она может не открыться.','b3d-muted'),
     el('p','Файлы хранятся 72 часа. Перед производством проверьте конструкцию и присадку.','b3d-muted'));
   document.body.append(dialog);
   dialog.showModal();
@@ -92,6 +92,10 @@ export function openB3d(generate){
       'Станция выключена. Задание будет ждать до 72 часов. Готовые модели можно скачать сейчас.';
     station.dataset.mode=mode;
     build.textContent=mode==='off'?'Поставить в очередь':'Собрать и скачать .b3d';
+    if(follow&&!jobs.some(job=>job.id===follow)){
+      follow='';
+      notice.textContent='Задание больше не доступно. При необходимости отправьте проект заново.';
+    }
     build.disabled=busy||!!follow;
     const signature=JSON.stringify(jobs);
     if(signature===previous)return;

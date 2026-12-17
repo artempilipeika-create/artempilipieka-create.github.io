@@ -53,10 +53,10 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         try:
             yield
         finally:
-            for task in (worker, backup_worker, activity_worker, b3d_worker):
-                if task:
-                    task.cancel()
-            for task in (task for task in (worker, backup_worker, activity_worker) if task):
+            tasks = [task for task in (worker, backup_worker, activity_worker, b3d_worker) if task]
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
                 with suppress(asyncio.CancelledError):
                     await task
 

@@ -70,9 +70,13 @@ def render_document(row, materials, *, legacy_module_order=False, editable_b3d=F
         'legacyModuleOrder': legacy_module_order,
         'editableB3d': editable_b3d,
     }
+    env = {'PATH': os.defpath, 'LANG': 'C.UTF-8'}
+    # Node needs SystemRoot for Windows cryptography. Keep application secrets out of the renderer.
+    if os.name == 'nt' and os.environ.get('SystemRoot'):
+        env['SystemRoot'] = os.environ['SystemRoot']
     run = subprocess.run([node, str(ROOT / 'constructor_native.mjs')],
                          input=json.dumps(payload, ensure_ascii=False, default=str).encode(),
-                         env={'PATH': os.defpath, 'LANG': 'C.UTF-8'},
+                         env=env,
                          capture_output=True, timeout=20, check=False)
     if run.returncode and run.stderr.startswith('Проверка фурнитуры'.encode()):
         raise ValueError(run.stderr.decode('utf-8',errors='replace')[:500])

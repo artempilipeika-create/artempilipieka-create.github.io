@@ -5,7 +5,9 @@
 #mf-b3d p{margin:4px 0 0;font-size:13px;white-space:normal;color:inherit}
 #mf-b3d a{color:#116146;font-weight:650;text-decoration:underline;text-underline-offset:3px}
 #mf-b3d button{cursor:pointer;min-height:36px;border-radius:10px;font:inherit;font-weight:650;border:0}
-#mf-b3d button.b3d-close{position:absolute;top:17px;right:17px;width:36px;background:#f1f5f2;color:#1a4939;font-size:21px;padding:0}
+#mf-b3d button.b3d-close{position:absolute;top:17px;right:17px;width:36px;height:36px;display:grid;place-items:center;transition:none;background:#f1f5f2;color:#1a4939;font-size:21px;line-height:1;padding:0}
+#mf-b3d button.b3d-close:hover{background:#dcece2}
+#mf-b3d :is(button,a,summary):focus-visible{outline:2px solid #1a4939;outline-offset:3px}
 #mf-b3d .b3d-station{margin-bottom:14px;background:#edf6ed;padding:12px 14px;border-radius:10px}
 #mf-b3d .b3d-station[data-mode=off]{background:#faf1df;color:#714800}
 #mf-b3d button.b3d-build{display:block;width:100%;padding:12px 16px;background:#184e3a;color:white}
