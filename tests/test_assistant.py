@@ -581,4 +581,5 @@ def test_saved_wardrobes_receive_workshop_pvc_on_reopen():
     assert parts['shelf-0-1']['blank_edge_code']=='1000' and parts['left']['blank_edge_code']=='0010'
     assert parts['back']['blank_edge_code']=='0000'
     from backend.v2.three_d_document import module_contents
-    assert 'торец под ручкой оклеить ПВХ 2 мм' in module_contents(parts['door-left'])
+    assert 'торец под ручкой оклеить ПВХ 1 мм' in module_contents(parts['door-left'])
+    assert 'торец под ручкой оклеить ПВХ 2 мм' in module_contents(dict(parts['door-left'],blank_edge_thickness_mm=2))

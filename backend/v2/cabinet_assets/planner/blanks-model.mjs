@@ -46,7 +46,7 @@ export function retainedBlankMaterial(item,previous,lookup){
 export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount){
   const b=normalizeBlank(input);
   if(input.blank_lamination&&b.thickness!==36)return 'Склейка 18 + 18 мм даёт готовую деталь 36 мм.';
-  const post=b.axis==='side'&&/:niche-\d+-\d+-divider$/.test(input.item_id);
+  const post=b.axis==='side'&&/:(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))$/.test(input.item_id);
   const key=input.item_id?.split(':').at(-1);
   const carcassKey=key==='back-right'?'back':key?.replace(/^mezz-/,'');
   const hdf=(mount?.layout||b.thickness===3)&&carcassKey==='back'&&b.axis==='back';
@@ -66,7 +66,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const metalBoard=b.thickness===16&&(drawerMember(input.item_id,'\\d+-(bottom|rear)')||/^sink-(base|bridge|(left|right)-(bottom|rear))$/.test(key));
   const applianceShelf=/^(oven-support|micro-support|appliance-cap)$/.test(key);
   const precise=value=>Number.isFinite(value)&&Math.abs(value*1000-Math.round(value*1000))<.000001;
-  const door=b.axis==='front'&&(/:basket-face-[1-3]$/.test(input.item_id)||/:(?:mezz-door-|door-(?:(?:lower|upper|section-[0-3])-)?)(?:left|right)$/.test(input.item_id??''));
+  const door=b.axis==='front'&&(/:basket-face-[1-3]$/.test(input.item_id)||/:(?:mezz-door-(?:[12]-)?|door-(?:(?:lower|upper|section-[0-3])-)?)(?:left|right)$/.test(input.item_id??''));
   const applianceDoor=door&&/^door-(lower|upper)-(left|right)$/.test(key);
   if(!(drawerFace||trimPost||applianceDoor?precise(b.length):Number.isInteger(b.length*(input.blank_plinth_joint?4:door||post||hdf||turnPart?2:1)))||b.length<minLength||b.length>3000)return 'Длина заготовки: от '+minLength+' до 3000 мм.';
   const maxWidth=kitchenFascia?2680:b.axis==='back'?3000:1200;
@@ -85,8 +85,11 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   }
   const framed=input.blank_front_frame==='Z1';
   if(framed&&(!door||b.thickness!==20.5||b.code!=='0000'||input.blank_edge_pull||input.blank_machining?.length||input.body_variant_id))return 'Для витрины Z1 нужны рамка 20,5 мм и стекло 4 мм.';
+  const raw=input.blank_front_material;
+  if(raw&&(!door||!['glass','mirror','mdf'].includes(raw)||b.thickness!==(raw==='mdf'?12:6)||b.code!=='0000'||framed||
+     input.body_variant_id||input.blank_edge_pull||input.blank_machining?.length))return 'Проверьте материал специального фасада без ПВХ.';
   const cornerTrim=key==='corner-strip-edge-end'||key==='corner-strip-edge-face';
-  if(!framed&&!input.kitchen_trim&&b.axis==='front'&&(b.code!=='1111'||b.edgeThickness!==(cornerTrim?1:2)||b.thickness!==18))return 'Для фасада нужна плита 18 мм и ПВХ 2 мм в круг.';
+  if(!framed&&!raw&&!input.kitchen_trim&&b.axis==='front'&&(b.code!=='1111'||!(cornerTrim?[1]:[1,2]).includes(b.edgeThickness)||b.thickness!==18))return 'Для фасада нужна плита 18 мм и ПВХ по всем торцам. На новых фасадах ПВХ 1 мм.';
   const machining=machiningError(input);if(machining)return machining;
   const thinBack=b.axis==='back'&&[3,4].includes(b.thickness)&&b.code==='0000';
   let glass=false;
@@ -97,7 +100,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
     }catch(e){return e.message;}
   }
   const thinBottom=drawerBottom(input.item_id)&&b.axis==='horizontal'&&b.thickness===3&&b.code==='0000';
-  if(!framed&&!glass&&!thinBack&&!thinBottom&&(!Number.isInteger(b.thickness)||b.thickness<10||b.thickness>40))return 'Толщина ЛДСП: от 10 до 40 мм; ХДФ: 3 или 4 мм, только задняя панель без ПВХ.';
+  if(!framed&&!raw&&!glass&&!thinBack&&!thinBottom&&(!Number.isInteger(b.thickness)||b.thickness<10||b.thickness>40))return 'Толщина ЛДСП: от 10 до 40 мм; ХДФ: 3 или 4 мм, только задняя панель без ПВХ.';
   if(!AXES.includes(b.axis))return 'Неизвестная ориентация заготовки.';
   if(!/^[01]{4}$/.test(b.code))return 'Код ПВХ должен содержать четыре цифры 0/1.';
   if(!(drawerFace||trimFace||trimPost||metalBoard||applianceShelf||applianceDoor?precise(b.elevation):Number.isInteger(b.elevation*(b.axis==='front'||turnPart||key==='back'&&b.axis==='back'&&b.thickness===3||post||hdf||input.blank_binding?.gola_flush?2:1)))||b.elevation<0||b.elevation>5000)return 'Проверьте высоту низа детали в мм.';
@@ -113,6 +116,7 @@ export function blankItem(input={}){
   return {
     ...dims,
     module_type:'blank',template_id:null,bazis_id:null,
+    ...(input.blank_front_material?{blank_front_material:input.blank_front_material}:{}),
     ...(input.blank_front_frame?{blank_front_frame:input.blank_front_frame}:{}),
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
     ...(input.blank_edge_pull?{blank_edge_pull:{...input.blank_edge_pull}}:{}),

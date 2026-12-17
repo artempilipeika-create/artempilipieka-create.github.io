@@ -171,7 +171,7 @@ function geometry(scene) {
   for (const it of items) {
     if(it.module_type==='blank') {
       const spec=it.assistant_carcass?.spec;
-      if(spec?.kitchenModel && it.blank_axis==='front'){
+      if(spec && it.blank_axis==='front'){
         const key=it.item_id.slice(it.assistant_carcass.group_id.length+1);
         const push=key.startsWith('mezz-door-')?spec.surround?.upper?.push:spec.front?.hinges?.[key]?.push;
         if(push?.article){

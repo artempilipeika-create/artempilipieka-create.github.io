@@ -11,7 +11,7 @@ export function overlayFronts({width,height,kitchenModel},count){
   const edgeGap=1.5,meetingGap=3;
   const leafWidth=(width-2*edgeGap-(count-1)*meetingGap)/count;
   const leafHeight=height-2*edgeGap;
-  const edges='1111',edgeThickness=2;
+  const edges='1111',edgeThickness=1;
   const cut=cuttingSize({length:leafHeight,partWidth:leafWidth,edges,blank_edge_thickness_mm:edgeThickness});
   return Array.from({length:count},(_,i)=>({
     left:edgeGap+i*(leafWidth+meetingGap),bottom:edgeGap,

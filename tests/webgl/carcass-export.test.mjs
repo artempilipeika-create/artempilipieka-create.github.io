@@ -125,7 +125,7 @@ test('downloads one pinned native trim per assembly and a separately grouped upp
   const upperDoor=upper.find(it=>it.blank_item_id===id+':mezz-door-left');
   assert.equal(upperDoor.name,'Левый фасад');
   assert.match(upperDoor.production_note,/Сохранить направление[\s\S]*Беспружинные петли/);
-  assert.equal(upper.filter(it=>it.prime_hinge).length,0);
+  assert.equal(upper.filter(it=>it.article==='112706').length,4);
  }
 });
 

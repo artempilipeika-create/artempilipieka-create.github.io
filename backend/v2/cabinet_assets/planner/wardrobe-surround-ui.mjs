@@ -1,6 +1,7 @@
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
+import {loftSpringOptions,upperLiftNote} from './kitchen-loft-hardware.mjs';
 import {trimSides,upperPush} from './wardrobe-surround.mjs';
 import {lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
@@ -82,7 +83,8 @@ export function surroundControls(ui){
  });
  if(a.upper){
   number(ui,upper,'Высота модуля, мм',a.upper,'height',150,1500);
-  select(ui,upper,'Перегородка',[['no','Без перегородки'],['yes','По центру']],a.upper.divider?'yes':'no',v=>{a.upper.divider=v==='yes';});
+  if(a.upper.leaves>2)upper.append(el('p','Перегородки под фурнитуру ставятся автоматически по стыкам фасадов.'));
+  else select(ui,upper,'Перегородка',[['no','Без перегородки'],['yes','По центру']],a.upper.divider?'yes':'no',v=>{a.upper.divider=v==='yes';});
   const rear=fields.back?(fields.backThickness?'вкладная ЛДСП '+fields.backThickness+' мм':'ХДФ 3 мм'):'вкладная ЛДСП 18 мм в цвет корпуса';
   upper.append(el('p','Отдельные дно, стойки, крыша и задняя стенка. Задняя стенка антресоли — '+rear+'.'));
  }
@@ -108,11 +110,18 @@ export function upperFrontTabs(ui){
 }
 export function upperFrontControls(ui){
  const u=ui.fields.surround.upper,box=section(ui.form,'Фасады антресоли');
- select(ui,box,'Количество створок',[[1,'Одна'],[2,'Две']],u.leaves,v=>{u.leaves=Number(v);});
- select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){delete u.frame;delete u.plate;}});
+ select(ui,box,'Количество створок',[[1,'Одна'],[2,'Две'],...(ui.fields.kitchenModel||u.frame?[]:[[3,'Три'],[4,'Четыре']])],u.leaves,v=>{u.leaves=Number(v);if(u.leaves>2)u.divider=false;});
+ select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;}});
  if(u.opening==='swing'&&u.leaves===1)select(ui,box,'Петли',[['left','Слева'],['right','Справа']],u.side,v=>{u.side=v;});
- if(u.opening==='swing')select(ui,box,'Тип фасада антресоли',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],u.frame??'board',v=>{if(v==='Z1')u.frame='Z1';else{delete u.frame;delete u.plate;}});
- box.append(el('p',u.frame?'TIP-ON · беспружинная Blum CLIP top 95° для узких рамок · арт. 70T950A.TL.':u.opening==='swing'?'Открывание нажатием · беспружинные петли. Артикул и присадка появятся после выбора модели петли.':'Открывание нажатием · типон на дне. Артикул и присадка газлифта появятся после выбора модели.'));
+ if(u.opening==='swing'&&u.leaves<=2)select(ui,box,'Тип фасада антресоли',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],u.frame??'board',v=>{if(v==='Z1')u.frame='Z1';else{delete u.frame;delete u.plate;}});
+ if(u.opening==='lift'&&!ui.fields.kitchenModel){
+  select(ui,box,'Газлифт AKS',[['auto','Авто · по массе и высоте'],...loftSpringOptions],u.spring??'auto',v=>{if(v==='auto')delete u.spring;else u.spring=v;});
+  toggle(ui,box,'Указать массу одной створки',Boolean(u.massKg),on=>{if(on)u.massKg=Math.min(22,Math.max(.1,Math.round((ui.fields.width/u.leaves-3)*(u.height-3)*.000126)/10));else delete u.massKg;});
+  if(u.massKg)number(ui,box,'Масса створки, кг',u,'massKg',.1,22,'.1');
+ }
+ box.append(el('p',u.frame?'TIP-ON · беспружинная Blum CLIP top 95° для узких рамок · арт. 70T950A.TL.':
+  u.opening==='swing'?'Открывание нажатием · беспружинные петли PRIME 3D · накладная 112706, на общей стойке полунакладная 112708.':
+  'PRIME 112706 на крыше, типон на дне. Подбор газлифта по массе. '+upperLiftNote(u,ui.fields.width)));
  if(u.frame)plateControls(box,withMountingPlate(hingeCatalogue['70T950A.TL'],u.plate),plate=>{u.plate=plate;ui.changed(true);});
  aksPushProductControls(ui,box,u.push,next=>{u.push=next;ui.changed(true);});
 }

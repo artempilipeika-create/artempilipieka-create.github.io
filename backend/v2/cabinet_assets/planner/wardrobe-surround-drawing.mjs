@@ -46,7 +46,8 @@ export function surroundDrawing(built,view){
    const x=X(it.x),y=Y(g.bodyTop+a.upper.height/2),dir=p.key.endsWith('left')?-1:1;
    art+=a.upper.opening==='lift'?line(x-5,y+3,x,y-3)+line(x,y-3,x+5,y+3):line(x-dir*3,y-4,x+dir*3,y)+line(x+dir*3,y,x-dir*3,y+4);
   }
-  if(a.upper.divider)art+='<path d="M'+fmt(X(0))+' '+fmt(Y(g.upperTop))+'V'+fmt(Y(g.bodyTop))+'" stroke="'+frame+'" stroke-dasharray="3 3"/>';
+  for(const p of built.parts.filter(p=>p.key.startsWith('mezz-divider')))
+    art+='<path d="M'+fmt(X(p.item.x))+' '+fmt(Y(g.upperTop))+'V'+fmt(Y(g.bodyTop))+'" stroke="'+frame+'" stroke-dasharray="3 3"/>';
  }
  for(const [side,t] of Object.entries(g.sides)){
   for(const [i,piece] of t.pieces.entries()){

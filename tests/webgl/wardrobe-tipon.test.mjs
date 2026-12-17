@@ -70,7 +70,10 @@ test('each separate upper door exports its real push mechanism and matching plat
    const items=placeCarcass(assembly,position).map(p=>({...p,assistant_carcass:group}));
    const rows=globalThis.MF_BLANKS_NATIVE.hingeItems(items);
    for(const door of items.filter(p=>p.blank_axis==='front')){
-    const parts=rows.filter(p=>p.joined_panel_id===door.item_id);
+    const attached=rows.filter(p=>p.joined_panel_id===door.item_id);
+    assert.equal(attached.filter(p=>p.article==='112706').length,2);
+    assert.equal(attached.filter(p=>p.kitchen_loft_hardware==='spring').length,opening==='lift'?(swing==='pair'?1:2):0);
+    const parts=attached.filter(p=>p.push_part);
     assert.deepEqual(parts.map(p=>[p.push_part,p.article]),[['body','72255'],['catch','72255']]);
     assert.equal(parts[0].host_blank_id,'qa:mezz-bottom');
     assert.equal(parts[0].source_sha256,pushProducts['72255'].mounts.bored.body.sha);
@@ -78,7 +81,7 @@ test('each separate upper door exports its real push mechanism and matching plat
     assert.equal(parts[1].source_sha256,pushProducts['72255'].mounts.bored.catch.sha);
     assert.equal(localPoint(door,rotation).z-door.depth/2-localPoint(parts[0].position,rotation).z,2);
    }
-   assert.equal(rows.length,swing==='pair'?4:2);
+   assert.equal(rows.filter(p=>p.push_part).length,swing==='pair'?4:2);
   }
  }
 });

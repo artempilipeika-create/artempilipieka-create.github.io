@@ -95,7 +95,7 @@ function markedDraft(adapter,group,kind,details,panels=[]){
 function panel(group,key,name,axis,length,width,x,z,elevation,thickness=18,material=DEFAULT_MATERIALS.body_variant_id){
  return blankItem({item_id:group.group_id+':'+key,name,blank_axis:axis,blank_length_mm:length,
   blank_width_mm:width,blank_thickness_mm:thickness,blank_edge_code:axis==='front'?'1111':'0000',
-  blank_edge_thickness_mm:axis==='front'?2:1,x,z,elevation_mm:elevation,
+  blank_edge_thickness_mm:1,x,z,elevation_mm:elevation,
   body_variant_id:material});
 }
 

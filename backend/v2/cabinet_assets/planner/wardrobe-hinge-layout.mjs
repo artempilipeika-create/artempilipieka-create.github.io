@@ -57,7 +57,21 @@ export function hingeName(article){
  return p?'Петля '+(p.brand==='Blum'?'Blum ':'')+p.series+(p.angle?' '+p.angle+'° ':' ')+hingeKinds[p.kind].toLowerCase()+' '+closingNames[p.closing]+' · '+(p.fixing==='euro'?'еврошурупы':'саморезы'):'';
 }
 export const frameDepth=20.5;
-export const leafDepth=(f,key)=>hingeCatalogue[settingFor(f,key).article]?.frame==='Z1'?frameDepth:18;
+export function productionFront(f,key){
+ const p=f?.hinges?.[key]?.special;
+ if(!p?.production)return null;
+ if(p.kind==='thin'&&p.material==='mdf'&&p.thickness===12||
+    ['glass','mirror'].includes(p.kind)&&p.material===p.kind&&p.thickness===6||
+    p.kind==='fold'&&p.material==='chipboard'&&p.thickness===18&&Number.isInteger(p.returnWidth)&&p.returnWidth>=160&&p.returnWidth<=600)return p;
+ throw Error('Проверьте материал, толщину фасада и ширину второй створки.');
+}
+export const foldExtension=50;
+export function specialMass(p,w,h){
+ if(!p)return undefined;
+ if(p.kind==='fold')return (w+p.returnWidth)*h*18*700/1e9;
+ return w*h*p.thickness*(p.kind==='thin'?800:2500)/1e9;
+}
+export const leafDepth=(f,key)=>productionFront(f,key)?.thickness??(hingeCatalogue[settingFor(f,key).article]?.frame==='Z1'?frameDepth:18);
 export function selectLeafFrame(front,key,frame){
  const current=settingFor(front,key),product=hingeProduct(front,key);
  const next=chooseHinge(product.kind,current.push,current.article,frame);
@@ -93,7 +107,8 @@ export function hingeProduct(f,key){
  const extra=applications.special[setting.special?.kind];
  if(extra){
   if(setting.special.kind==='fold')return withMountingPlate(hingeCatalogue[setting.special.main==='170'?'71T6550':'71B7550'],'175H3100');
-  return {...withMountingPlate(p,extra.plate),armSpan:extra.armSpan,armDepth:extra.armDepth};
+  return {...withMountingPlate(p,extra.plate),armSpan:extra.armSpan,armDepth:extra.armDepth,
+   ...(setting.special.production?{cupDepth:setting.special.kind==='thin'?6:0,cupDiameter:setting.special.kind==='thin'?10:0}:{})};
  }
  return withMountingPlate(p,setting.plate);
 }

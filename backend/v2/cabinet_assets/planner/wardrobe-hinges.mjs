@@ -1,7 +1,8 @@
+import {upperLeaves,upperPost} from './kitchen-loft-hardware.mjs';
 import {basketLayout} from './kitchen-baskets.mjs';
 import {planAksPush} from './wardrobe-push-layout.mjs';
 import pushKit from './wardrobe-push-open.json' with {type:'json'};
-import {doorPushGap,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
+import {doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
 import {doorSide,physicalProfiles} from './wardrobe-door-layout.mjs';
 import {splitAt,splitDrawer,levelOf,sectionOf,isRightBank} from './wardrobe-layout.mjs';
@@ -229,7 +230,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  const group=door.assistant_carcass;
  if(!group)return [];
  const spec=group.spec,sourceKey=door.item_id.slice(group.group_id.length+1);
- const upper=spec.surround?.upper,mezz=/^mezz-door-(left|right)$/.exec(sourceKey);
+ const upper=spec.surround?.upper,mezz=/^mezz-door-(?:[12]-)?(left|right)$/.exec(sourceKey);
  const cargoUpper=mezz&&upper&&spec.kitchenModel==='tall-cargo';
  const key=cargoUpper?'door-'+mezz[1]:sourceKey;
  const front=cargoUpper?{offset:70,hinges:{[key]:{article:chooseHinge('overlay',upper.push,'112595').article,push:upper.push}}}:spec.front;
@@ -242,6 +243,23 @@ export function doorHinges(door,items,constraintsOnly=false){
   const offset=Math.min(90,Math.floor((door.height-64)/2));
   return hingeAxes(door.height,count,offset).map(y=>({name:'Петля Blum · '+door.name,article:fit.article,article_sku:fit.sku,finish:fit.finish,
    source_file:fit.file,source_sha256:fit.sha,wardrobe_z1_hinge:true,hinge_variant:fit.article,plate_sku:fit.plate.sku,door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,
+   rotation:angle,position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false}));
+ }
+ if(mezz&&upper&&!spec.kitchenModel){
+  if(upper.opening==='lift')return [];
+  const panel=upperLeaves(spec.width,upper).find(p=>p.key===sourceKey);
+  if(!panel)throw Error('Проверьте число створок антресоли.');
+  const {side,index}=panel,post=upperPost(index+Number(side==='right'),upper.leaves);
+  const host=items.find(i=>i.item_id===group.group_id+':mezz-'+post);
+  if(!host||host.rotation!==door.rotation)throw Error('Не найдена опора для петли антресоли.');
+  const fit=hingeCatalogue[post.startsWith('divider')?'112708':'112706'];
+  const angle=door.rotation,wall=localPoint(host,angle),leaf=localPoint(door,angle);
+  const x=wall.x+(side==='left'?1:-1)*host.width/2,z=leaf.z-door.depth/2;
+  const {count}=hingeLoad(door.width,door.height);
+  const offset=Math.min(90,Math.floor((door.height-64)/2));
+  if(offset<42||door.width<100||Math.abs(x-leaf.x)>door.width/2||Math.abs(z-37-wall.z)>host.depth/2-4)throw Error('Проверьте положение стойки антресоли.');
+  return hingeAxes(door.height,count,offset).map(y=>({name:'Петля PRIME · '+door.name,article:fit.article,
+   source_file:fit.file,source_sha256:fit.sha,door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,
    rotation:angle,position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false}));
  }
  if(!front)return [];
@@ -303,7 +321,9 @@ export function doorHinges(door,items,constraintsOnly=false){
    const top=roof.elevation_mm-group.spec.height+group.spec.thickness+run.top-door.elevation_mm;
    obstacles.push([top+(run.cutBottom-run.top),top+(run.cutTop-run.top)]);
  }
- const finished=finishedFaceSize(door),{count}=hingeLoad(finished.width,finished.height,front.massKg,fit.frame,false,fit.brand);
+ const finished=finishedFaceSize(door),p=productionFront(front,key);
+ const mass=p?Math.max(front.massKg??0,specialMass(p,finished.width,finished.height)):front.massKg;
+ const {count}=hingeLoad(finished.width,finished.height,mass,fit.frame,false,fit.brand);
  const automatic=!cargoUpper&&(front.autoHinges||front.hinges);
  const constraints=automatic&&axisConstraints(door,host,items,side,obstacles,count,section,fit);
  if(constraintsOnly)return constraints&&{...constraints,opposed};
@@ -324,11 +344,38 @@ export function doorHinges(door,items,constraintsOnly=false){
 
 // Layout returns one axis per hinge. The native export installs the leaf fitting
 // and its cabinet plate from two independently pinned workshop files.
+export function foldingAxes(door,items,axes=doorHinges(door,items)){
+ const group=door.assistant_carcass;
+ if(!group)return [];
+ const key=door.item_id.slice(group.group_id.length+1),p=productionFront(group.spec.front,key);
+ if(p?.kind!=='fold')return [];
+ const id=group.group_id+':fold-return-'+key,other=items.find(it=>it.item_id===id);
+ const angle=door.rotation,leaf=localPoint(door,angle),side=installedSide(group.spec.front,key),sign=side==='left'?1:-1;
+ const x=leaf.x+sign*(door.width/2+19),z=leaf.z+10;
+ if(!other||other.rotation!==angle||other.blank_axis!=='side'||other.width!==18||other.height!==door.height||other.depth!==p.returnWidth||
+    other.elevation_mm!==door.elevation_mm||Math.abs(localPoint(other,angle).x+sign*9-x)>.01||
+    Math.abs(localPoint(other,angle).z-other.depth/2-z)>.01)throw Error('Проверьте положение второй створки под 79T8500.');
+ const fit=specialApplications.fold;
+ return axes.map(axis=>({...axis,host_blank_id:id,article:fit.article,hinge_variant:fit.article,
+  name:'Межфасадная петля 79T8500',source_file:fit.file,source_sha256:fit.sha,plate_sku:fit.plate,
+  position:{...worldPoint({x,z},angle),y:axis.position.y},previewApplication:'fold-joint'}));
+}
+
 export function nativeDoorHinges(door,items){
- return doorHinges(door,items).flatMap(axis=>{
-  if(axis.previewApplication)throw Error('Для специального фасада требуется подтверждённая карта присадки.');
+ const hinges=doorHinges(door,items);
+ if(!hinges.length)return [];
+ const group=door.assistant_carcass,key=door.item_id.slice(group.group_id.length+1),v=productionFront(group.spec.front,key);
+ if(v&&v.kind!=='fold'&&(door.blank_front_material!==v.material||door.depth!==v.thickness||door.blank_edge_code!=='0000'))throw Error('Проверьте материал и толщину фасада Blum.');
+ return [...hinges,...foldingAxes(door,items,hinges)].flatMap(({previewApplication,...axis})=>{
+  if(previewApplication&&!v)throw Error('Для специального фасада требуется подтверждённая карта присадки.');
   if(!axis.plate_sku)return [axis];
-  const plate=withMountingPlate(hingeCatalogue[axis.hinge_variant],axis.plate_sku).plate;
+  if(v&&v.kind!=='fold'){
+   const src=specialApplications[v.kind];
+   Object.assign(axis,{article:src.article,hinge_variant:src.article+(v.kind==='mirror'?'-mirror':''),
+    source_file:src.file,source_sha256:src.sha,name:'Петля Blum '+src.article+' · '+door.name});
+  }
+  const plate=blumPlates.find(p=>p.sku===axis.plate_sku&&p.finish===axis.finish);
+  if(!plate)throw Error('Не найдена планка Blum '+axis.plate_sku);
   const {wardrobe_z1_hinge,...common}=axis;
   return [{...axis,wardrobe_blum_part:'hinge',mount_blank_id:axis.joined_panel_id},
    {...common,name:'Ответная планка Blum '+plate.sku+' · '+door.name,article:plate.sku,
@@ -342,11 +389,11 @@ export function doorPush(door,items){
  const group=door.assistant_carcass;
  if(!group||door.blank_axis!=='front')return [];
  const key=door.item_id.slice(group.group_id.length+1),front=group.spec.front;
- const upper=group.spec.surround?.upper,mezzSide=/^mezz-door-(left|right)$/.exec(key)?.[1];
+ const upper=group.spec.surround?.upper,mezzSide=/^mezz-door-(?:[12]-)?(left|right)$/.exec(key)?.[1];
  if(upper&&mezzSide){
   if(upper.opening==='lift'&&group.spec.kitchenModel?.startsWith('wall-'))return [];
   const setup=upper.opening==='lift'?{...upper.push,support:'bottom'}:upper.push;
-  return planAksPush(door,items,setup,mezzSide,group.spec.kitchenModel==='tall-cargo'?doorHinges:()=>[]);
+  return planAksPush(door,items,setup,mezzSide,!group.spec.kitchenModel||group.spec.kitchenModel==='tall-cargo'?doorHinges:()=>[]);
  }
  if(!front||!doorSide(key)||!settingFor(front,key).push)return [];
  const setup=settingFor(front,key).push;

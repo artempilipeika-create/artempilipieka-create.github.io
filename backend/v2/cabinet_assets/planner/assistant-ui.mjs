@@ -884,7 +884,7 @@ export class AssistantUI{
  materialPicker(role,title,thickness){
   const card=el('fieldset');const activate=()=>{const view={body:'body',back:'back',front:'fronts',drawer:'sections',metal:'sections'}[role];if(this.view!==view){this.view=view;this.draw();}};
   card.addEventListener('focusin',activate);card.addEventListener('click',activate);card.append(el('legend',title));const m=this.materials[role];card.append(el('p',m?m.name+' · '+m.thickness+' мм':role==='metal'?'Авто · по цвету комплекта':'Материал не выбран'));
-  const tape=edgeCaption(m,role==='front'?2:role==='body'?this.fields.edgeThickness??1:null);
+  const tape=edgeCaption(m,role==='front'?1:role==='body'?this.fields.edgeThickness??1:null);
   if(tape)card.append(el('small',tape));
   const label=el('label','Поиск: '+title),input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск: '+title);label.append(input);card.append(label);
   const results=el('div');results.className='assistant-material-results';

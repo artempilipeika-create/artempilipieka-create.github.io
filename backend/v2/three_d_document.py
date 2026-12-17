@@ -476,6 +476,33 @@ def _facade_handle_row(handle,it):
         name=('Ручка-скоба AK700' if product['family']=='ak700' else 'Ручка торцевая MONBLAN')+' · '+str(product['pitch'])+' мм с крепежом'
     return _row(name,1,'set',article)
 
+def _upper_hardware(it, key, upper, article):
+    from .assistant_model import AKS_PUSH
+    rows = [_row(AKS_PUSH[article]['name'], 1, 'pcs', article)]
+    width, height = it['width'], it['height']
+    mass = upper.get('massKg') or width * height * 18 * 700 / 1e9
+    if upper['opening']=='swing':
+        count = next((i for i,(h,kg) in enumerate(((900,8),(1600,13),(2000,17),(2400,22)),2)
+                      if height<=h and mass<=kg), None)
+        if not count or width>600:
+            return rows, 'Проверьте габариты и массу створки антресоли.'
+        inner = key.startswith(('mezz-door-1-', 'mezz-door-2-'))
+        rows.append(_row('Петля PRIME 3D без пружины · '+('полунакладная' if inner else 'накладная'),
+                         count, 'pcs', '112708' if inner else '112706'))
+        return rows, None
+    rows.append(_row('Петля PRIME 3D без пружины · на крышу', 2, 'pcs', '112706'))
+    # Same per-leaf moment, order and bracket geometry as upperLiftPlan.
+    for count in ([2] if upper['leaves']==1 else [1,2]):
+        for sku, spring in sorted(LOFT_HARDWARE['springs'].items(), key=lambda p:(p[1]['mount'],p[1]['force'])):
+            mount = LOFT_HARDWARE['mounts'][spring['mount']]
+            if upper.get('spring') and upper['spring']!=sku or upper['height']-36<mount['clearHeight']:
+                continue
+            if spring['force']>=ceil(mass*9.81*height*1.1/(2*mount['movingDrop']*count)):
+                rows.append(_row(f"Газлифт AKS · {spring['force']} Н", count, 'pcs', sku))
+                return rows, None
+    return rows, 'Проверьте высоту проёма и усилие газлифтов антресоли.'
+
+
 def _panel_hardware(it):
     meta = it.get('assistant_carcass') or {}
     key=it.get('item_id','').removeprefix(str(meta.get('group_id'))+':')
@@ -507,12 +534,14 @@ def _panel_hardware(it):
         elif push:
             rows.extend([_row('Толкатель AQ ONE-PUSH',1,'pcs','09.0019'),_row('Адаптер AQ',1,'pcs','09.0020'),_row('Ответная планка AQ',1,'pcs','09.0021')])
         return rows,None
-    if upper and it.get('blank_axis')=='front' and key in ('mezz-door-left','mezz-door-right'):
+    if upper and it.get('blank_axis')=='front' and re.fullmatch(r'mezz-door-(?:[12]-)?(?:left|right)',key):
         from .assistant_model import AKS_PUSH
         article=upper['push']['article']
         if spec.get('kitchenModel')=='tall-cargo':
             return [_row(AKS_PUSH[article]['name'],1,'pcs',article),
                     _row('Петля накладная PRIME 3D без пружины',2,'pcs','112706')],None
+        if not spec.get('kitchenModel') and all(k in upper for k in ('height','leaves')) and 'width' in it and 'height' in it:
+            return _upper_hardware(it, key, upper, article)
         note=('Беспружинные петли и газлифт' if upper['opening']=='lift' else 'Беспружинные петли')+' · модель и присадка подбираются по образцу.'
         return [_row(AKS_PUSH[article]['name'],1,'pcs',article)],note
     if it.get('blank_axis')=='front' and spec.get('front') and re.fullmatch(r'door-(?:(?:lower|upper|section-[0-3])-)?(?:left|right)',key):
@@ -538,6 +567,10 @@ def _panel_hardware(it):
         from .assistant_model import DOOR_HINGES
         selected=(spec['front'].get('hinges') or {}).get(key) or {}
         model=DOOR_HINGES.get(selected.get('article'),{})
+        special=selected.get('special') or {}
+        if special.get('production'):
+            density={'thin':800,'fold':700,'glass':2500,'mirror':2500}[special['kind']]
+            mass=max(spec['front'].get('massKg') or 0, (w+(special.get('returnWidth') or 0))*h*special['thickness']*density/1e9)
         levels=([(750,6),(1500,12),(2000,17),(2400,22)]
                 if model.get('brand')=='Blum' and model['kind']!='blind'
                 else [(900,8),(1600,13),(2000,17),(2400,22)])
@@ -701,7 +734,15 @@ def _panel_hardware(it):
         return rows,None
     return [],None
 
+SPECIAL_MATERIALS={'glass':'Стекло 6 мм', 'mirror':'Зеркало 6 мм', 'mdf':'МДФ 12 мм'}
+
+
 def module_contents(it):
+    if kind:=it.get('blank_front_material'):
+        return (SPECIAL_MATERIALS[kind]+' · '+('EXPANDO T · два глухих Ø10 × 6 на петлю, отделка плоскостей и торцов.'
+                if kind=='mdf' else 'CRISTALLO · полировка по периметру, приклейка площадок без сверления.'))
+    if ':fold-return-door-' in it.get('item_id',''):
+        return 'Вторая створка · ответная планка 173L6100. Чашка 79T8500 на основной створке.'
     if it.get('blank_front_frame')=='Z1':
         return 'Распашная витрина. Петли закрепить в алюминиевой стойке Z1, выбранные ответные планки H0 — на стойке корпуса.'
     grip=it.get('blank_edge_pull')
@@ -715,7 +756,7 @@ def module_contents(it):
         depth=grip.get('grooveDepth') or product['trialGrooveDepth']
         kerf=f"Паз {width:g} × {depth:g} мм (ширина × глубина), ось 9 мм от лицевой пласти."
         if grip.get('grooveWidth') is None:kerf+=' Расчётная посадка, проверить на обрезке перед серией.'
-        return f"{edge} торец под ручкой оклеить ПВХ 2 мм. Глубина паза от готового торца. Длина отрезка ручки AKS {grip['article']} — {length:g} мм. {kerf}"
+        return f"{edge} торец под ручкой оклеить ПВХ {it.get('blank_edge_thickness_mm', 2):g} мм. Глубина паза от готового торца. Длина отрезка ручки AKS {grip['article']} — {length:g} мм. {kerf}"
     it=refresh_dryer_source(it)
     v=gola_variant(it) or dryer_variant(it) or cargo_variant(it);dish=dishwasher(it)
     gola_front=(v and v.get('execution')=='gola') or (dish and dish.get('variant')=='gola')
@@ -780,6 +821,8 @@ def module_contents(it):
     return 'состав определяется выбранным модулем'
 
 def module_materials(it,body,front,materials=None):
+    if kind:=it.get('blank_front_material'):
+        return [(SPECIAL_MATERIALS[kind],f"{it['height']:g} × {it['width']:g} мм")]
     if it.get('blank_front_frame')=='Z1':
         w,h=it['width'],it['height']
         return [('Профиль Z1',f"2 × {h:g} мм и 2 × {w:g} мм · рез 45°"),('Стекло 4 мм',f"{w-27.5:g} × {h-27.5:g} мм")]

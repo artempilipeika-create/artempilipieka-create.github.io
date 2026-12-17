@@ -333,6 +333,7 @@ class FurnitureItem(StrictModel):
     # Individual rectangular board; no inferred cabinet or fabricated BAZIS geometry.
     blank_length_mm: int|float|None=Field(default=None,ge=40,le=3000)
     blank_width_mm: int|float|None=Field(default=None,ge=10,le=3000)
+    blank_front_material: Literal['glass','mirror','mdf']|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_front_frame: Literal['Z1']|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_thickness_mm: int|float|None=Field(default=None,ge=3,le=40)
     blank_lamination: Literal['glued_18_18'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -526,7 +527,7 @@ class FurnitureItem(StrictModel):
         basket_face=bool(self.blank_axis=='front' and group and (group.spec.kitchenBasket or group.spec.sinkDrawer) and re.fullmatch(r'basket-face-[1-3]',key))
         workshop_face=bool(group and group.spec.workshop and self.blank_axis=='front' and key in ('dishwasher-face','fridge-lower','fridge-upper','corner-blind','corner-filler','tall-cargo-face'))
         if (door and not aligned_door or basket_face or workshop_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
-        post=bool(self.blank_axis=='side' and group and re.fullmatch(r'niche-\d+-\d+-divider',key))
+        post=bool(self.blank_axis=='side' and group and re.fullmatch(r'(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))',key))
         flush=bool(self.blank_binding and self.blank_binding.gola_flush)
         if flush and (not key.startswith('shelf-') or not (individual or group.spec.front and (group.spec.front.topProfile or group.spec.front.division and group.spec.front.division.gola))):
             raise ValueError('Вынос полки относится к выбранному профилю Gola.')
@@ -542,6 +543,11 @@ class FurnitureItem(StrictModel):
             raise ValueError('Отметка навески относится к верхнему шкафу.')
         upper=group.spec.surround.upper if group and group.spec.surround else None
         setup=(group.spec.front.hinges or {}).get(key) if door else None
+        raw=setup.special if setup and setup.special and setup.special.production and setup.special.kind!='fold' else None
+        if self.blank_front_material!=(raw.material if raw else None) or raw and (
+                self.module_type!='blank' or self.blank_thickness_mm!=raw.thickness or self.blank_edge_code!='0000'
+                or self.body_variant_id or self.blank_machining or self.blank_shelf or grip or self.blank_lamination):
+            raise ValueError('Специальный фасад должен соответствовать материалу петли и не иметь ПВХ.')
         framed=bool(setup and setup.article in Z1_HINGES or upper and upper.frame and re.fullmatch(r'mezz-door-(left|right)',key))
         if bool(self.blank_front_frame)!=framed or self.blank_front_frame and (
                 self.module_type!='blank' or self.blank_axis!='front' or self.blank_thickness_mm!=20.5 or self.blank_edge_code!='0000'
@@ -551,8 +557,8 @@ class FurnitureItem(StrictModel):
             raise ValueError('Укажите толщину плиты в целых миллиметрах.')
         if self.blank_axis=='front':
             corner_trim=bool(group and group.spec.kitchenModel=='base-corner' and group.spec.kitchenStandard in (5,6) and key in ('corner-strip-edge-end','corner-strip-edge-face'))
-            if not framed and not self.kitchen_trim and (self.module_type!='blank' or self.blank_edge_code!='1111' or self.blank_edge_thickness_mm!=(1 if corner_trim else 2) or self.blank_thickness_mm!=18):
-                raise ValueError('Для фасада нужна плита 18 мм и кромка ПВХ 2 мм по всем четырём торцам.')
+            if not framed and not raw and not self.kitchen_trim and (self.module_type!='blank' or self.blank_edge_code!='1111' or self.blank_edge_thickness_mm not in ((1,) if corner_trim else (1,2)) or self.blank_thickness_mm!=18):
+                raise ValueError('Для фасада нужна плита 18 мм и кромка ПВХ по всем четырём торцам. На новых фасадах ПВХ 1 мм.')
             if grip:
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
@@ -648,7 +654,7 @@ class FurnitureItem(StrictModel):
             glass=bool(self.blank_shelf and not self.blank_shelf.startswith('board/'))
             if glass and (self.blank_edge_code!='0000' or self.body_variant_id or int(self.blank_shelf.split('/')[0])!=t):
                 raise ValueError('Неверная толщина или материал стеклянной полки.')
-            if t<10 and not glass and not thin_bottom and not (t in (3,4) and self.blank_axis=='back' and self.blank_edge_code=='0000'):
+            if t<10 and not raw and not glass and not thin_bottom and not (t in (3,4) and self.blank_axis=='back' and self.blank_edge_code=='0000'):
                 raise ValueError('ХДФ 3/4 мм допустим только для задней панели без ПВХ')
             expected={'horizontal':(l,t,w),'side':(t,l,w),'back':(l,w,t),'front':(w,l,t)}[self.blank_axis]
             if (self.width,self.height,self.depth)!=expected:

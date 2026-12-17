@@ -324,11 +324,14 @@ def native_book():
 def special_front(item):
     meta = item.get('assistant_carcass') or {}
     spec = meta.get('spec') or {}
-    if not spec.get('kitchenModel') or item.get('module_type')!='blank':
+    if item.get('module_type')!='blank':
         return None
     door = item['item_id'].rpartition(':')[2]
     settings = ((spec.get('front') or {}).get('hinges') or {}).get(door) or {}
-    return settings.get('special')
+    special = settings.get('special')
+    if spec.get('kitchenModel') or special and special.get('production'):
+        return special
+    return None
 
 
 def cristallo(lines, book, kind, length, width):
@@ -408,7 +411,7 @@ def fitting_rule(item, row, drilling):
         return [blind(3, 2)]
     if article == '81320' and row['name'].endswith('· уголки'):
         return []
-    if not model:
+    if not model and not special_front(item) and not panel.startswith('mezz-door-'):
         return None
     install = item.get('drawer_kit') or {}
     if install.get('system', '').startswith(('aq-', 'slimbox')):
@@ -457,7 +460,7 @@ def fitting_rule(item, row, drilling):
         if article == '12867' and panel == 'corner-strip-edge-body':
             # Double blind strips use the same AKS face joint as drawer fronts.
             return drilling.get('12867')
-    if model == 'wall-loft':
+    if model == 'wall-loft' or panel.startswith('mezz-door-') and (spec.get('surround') or {}).get('upper'):
         if article == LOFT_HARDWARE['hinge']['article']:
             return [blind(35, 1), blind(3, 4)]
         if article in LOFT_HARDWARE['springs']:

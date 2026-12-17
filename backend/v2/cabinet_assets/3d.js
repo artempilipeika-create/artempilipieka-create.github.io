@@ -1350,6 +1350,8 @@ function buildBoxes(){
 }
 
 function cutlistItem(it){
+  if(it.blank_front_material)return [[it.name,it.height,it.width,1,'fixed',it,
+    {glass:'Стекло 6 мм',mirror:'Зеркало 6 мм',mdf:'МДФ 12 мм'}[it.blank_front_material]]];
   if(it.blank_front_frame==='Z1')return [
     [it.name+' · стекло',it.height-27.5,it.width-27.5,1,'fixed',it,'Стекло 4 мм'],
     [it.name+' · стойка',it.height,19,2,'fixed',it,'Профиль Z1, рез 45°'],
@@ -1976,6 +1978,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.sink_kit||row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.86';
   if(payload.items.some(row=>row.blank?.edge_material||Object.values(row.material_assignments??{}).some(m=>m?.auto_edges&&Object.keys(m.auto_edges).length)||
     row.wardrobe_trim?.panels?.some(p=>p.material?.auto_edges)||row.blank_item_id?.endsWith(':back-right')))payload.minimum_importer='9.9.87';
+  if(payload.items.some(row=>row.blank?.front_material||row.hinge_variant==='79T8500'||
+    row.kitchen_loft_hardware&&row.joined_panel_id?.includes(':mezz-door-')))payload.minimum_importer='9.9.88';
   if(editable){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');

@@ -121,6 +121,9 @@ def native_export(page, trims, doors, article, lift):
     if lift:
         assert all(r['host_blank_id'].endswith(':mezz-bottom') for r in pushes)
         assert not hinges
+        roof = [r for r in upper if r.get('kitchen_loft_hardware') == 'hinge']
+        assert len(roof) == 2 * len(doors) and all(r['article'] == '112706' for r in roof)
+        assert sum(r.get('kitchen_loft_hardware') == 'spring' for r in upper) >= len(doors)
     else:
         catalog = ROOT / 'backend/v2/cabinet_assets/planner/wardrobe-prime-hinges.json'
         closing = {hinge['article']: hinge['closing'] for hinge in json.loads(catalog.read_text())}

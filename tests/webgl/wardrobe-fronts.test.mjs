@@ -11,8 +11,8 @@ test('equal overlay fronts use finished carcass dimensions regardless of divider
     assert.equal(leaves.at(-1).left+leaves.at(-1).width,width-1.5);
     for(const leaf of leaves){
       assert.equal(leaf.bottom,1.5);assert.equal(leaf.height,2197);
-      assert.equal(leaf.edges,'1111');assert.equal(leaf.edgeThickness,2);
-      assert.deepEqual(leaf.cut,{length:2193,width:leaf.width-4});
+      assert.equal(leaf.edges,'1111');assert.equal(leaf.edgeThickness,1);
+      assert.deepEqual(leaf.cut,{length:2195,width:leaf.width-2});
     }
     if(count===2){
       assert.equal(leaves[0].width,leaves[1].width);

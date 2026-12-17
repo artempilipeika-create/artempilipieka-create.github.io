@@ -23,7 +23,7 @@ import {nativeRods} from './wardrobe-rods.mjs';
 import {installedCuts,wardrobeHardware} from './wardrobe-aks-native.mjs';
 import {hardwareReadiness} from './hardware-readiness.mjs';
 import {nativeDoorHinges,doorPush} from './wardrobe-hinges.mjs';
-import {isLoftFront,loftHardwareNote,planLoftHardware} from './kitchen-loft-hardware.mjs';
+import {isLoftFront,loftHardwareNote,upperLiftNote,planLoftHardware} from './kitchen-loft-hardware.mjs';
 import {nativeFeet} from './wardrobe-feet.mjs?v=20261213-feet-50';
 import {normalizeBlank,validateBlank,cuttingSize,detachCornerPlinth} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {fitSavedCornerPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
@@ -45,6 +45,10 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
    source_default:{width:600,height:700,depth:22},target:{width:it.width+4,height:it.height+4,depth:22},elastic_resize:true,
    position:{x:it.x+delta.x,y:it.elevation_mm-2,z:it.z+delta.z},rotation:it.rotation||0,production_note:it.production_note||''};
  }
+ if(it.blank_front_material){
+  const kind=it.blank_front_material;
+  material={name:{glass:'Стекло 6 мм',mirror:'Зеркало 6 мм',mdf:'МДФ 12 мм'}[kind],thickness:it.depth};
+ }
  const golaCuts=boardProfileCuts(it,items),shelfCuts=horizontalProfileCuts(it,items),step=cornerFaceStep(it,items);
  const spec=it.assistant_carcass?.spec;
  const cableMarks=spec?.dresser&&it.item_id.endsWith(':back')?dresserCableMarks(spec):[];
@@ -53,16 +57,20 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const tape=material?.auto_edges?.[b.edgeThickness];
  const stock=tape&&b.code.includes('1')&&Number(tape.width)>=b.thickness&&Number(tape.thickness)===b.edgeThickness?tape:null;
  const edgeNote=material?.auto_edges&&!stock&&b.code.includes('1')?'Кромка '+b.edgeThickness+' мм в цвет «'+material.name+'». Точный артикул согласовать.':'';
- const workshopNote=key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':
+ const workshopNote=it.blank_front_material==='mdf'?'МДФ 12 мм · EXPANDO T · два Ø10 × 6 на петлю. Окраска плоскостей и торцов.':
+  it.blank_front_material?'CRISTALLO · '+material.name+' · полировка четырёх торцов, приклейка площадок без сверления.':
+  key.startsWith('fold-return-door-')?'Складная пара · планка 173L6100, присадка 37 мм от ближнего торца.':
+  key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':
   key==='oven-support'?'Чистая ниша духовки 595 мм. Сверить глубину и вентиляцию с монтажной картой прибора.':
   key==='tall-cargo-face'?'Колонна PRIME by AKS · арт. '+spec.workshop.cargo+'.':
   key==='bottom'&&spec?.feet?.heightMm!=null?'Высота опор '+spec.feet.heightMm+' мм. Подберите опоры и присадку перед изготовлением.':'';
  const upper=spec?.surround?.upper;
  const loft=isLoftFront(it)?planLoftHardware(it,items):null;
- const upperNote=loft?
+ if(loft?.issue&&!spec.kitchenModel)throw Error(loft.issue);
+ const upperNote=loft?(spec.kitchenModel?
   ['Подъёмный фасад · верхние петли PRIME 112602.',loft.issue||loftHardwareNote(spec)].join(' '):
-  upper&&spec.kitchenModel!=='tall-cargo'&&/:mezz-door-(?:left|right)$/.test(it.item_id)?
-  (upper.opening==='lift'?'Беспружинные петли и газлифт':'Беспружинные петли')+' · модель и присадка подбираются по образцу.':'';
+  'Беспружинные петли PRIME 112706. '+upperLiftNote(upper,spec.width)):
+  upper&&!upper.frame&&!spec.kitchenModel&&/:mezz-door-/.test(it.item_id)?'Беспружинные петли PRIME 3D с планками.':'';
 
  if(it.blank_shelf&&!it.blank_shelf.startsWith('board/')){
   const donor=glassShelves[b.thickness];
@@ -81,7 +89,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   const article=liraArticles[i]??m.profile?.stock.find(s=>s.length_mm>=length)?.article??m.led_article;
   return m.label+(article?' · арт. '+article:'')+' · паз '+op.width+' × '+op.depth+' мм · длина '+length+' мм';
  }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка AKS '+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
- blank:{schema:1,...(stock?{edge_material:stock}:{}),...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
+ blank:{schema:1,...(it.blank_front_material?{front_material:it.blank_front_material}:{}),...(stock?{edge_material:stock}:{}),...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
  ...(it.blank_machining?.length?{machining:it.blank_machining}:{}),...(it.blank_edge_pull?{edge_grip:nativeGrip(it.blank_edge_pull)}:{}),...(step?{corner_step:step}:{}),
  ...(sinkBoard(it)&&(step||golaCuts.length||shelfCuts.length)?{full_perimeter:true}:{}),edge_code:b.code,edge_thickness:b.edgeThickness,finished_dimensions:true,...(shelfCuts.length?{gola_shelf_cuts:shelfCuts}:{}),...(golaCuts.length?{gola_cuts:golaCuts}:{}),
  ...(/:drawer-\d+-spacer-(left|right)$/.test(it.item_id)?{spacer_cuts:installedCuts(it,items)}:{}),cut:cuttingSize(it),edge_elements:[1,3,0,2]}};
@@ -115,4 +123,10 @@ function nativeItems(items,lookup,liraRows=[]){
  }
  return rows;
 }
-globalThis.MF_BLANKS_NATIVE={hardwareReadiness,retiredCornerBatten,fitSavedKitchenDrawers,fitSavedBlindHinges,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeDryers(items),...nativeHangers(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>isLoftFront(it)?planLoftHardware(it,items).parts:[...nativeDoorHinges(it,items),...doorPush(it,items)]),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,topTrimNativeItems,blankNativeItem};
+globalThis.MF_BLANKS_NATIVE={hardwareReadiness,retiredCornerBatten,fitSavedKitchenDrawers,fitSavedBlindHinges,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeDryers(items),...nativeHangers(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>{
+ if(!isLoftFront(it))return [...nativeDoorHinges(it,items),...doorPush(it,items)];
+ const {parts,issue}=planLoftHardware(it,items);
+ if(it.assistant_carcass.spec.kitchenModel)return parts;
+ if(issue)throw Error(issue);
+ return [...parts,...doorPush(it,items)];
+}),footItems:nativeFeet,jointItems:nativeCarcassJoints,supportItems:nativeShelfSupports,hookItems:items=>items.filter(it=>it.module_type==='blank'&&it.blank_hook).flatMap(it=>Array.from({length:it.blank_hook.count??1},(_,i)=>hookNativeItem(it,i))),nativeItems,topTrimNativeItems,blankNativeItem};

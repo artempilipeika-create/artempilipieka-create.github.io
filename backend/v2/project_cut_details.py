@@ -59,6 +59,11 @@ def build(conn, project, release):
         route = 'glued_18_18' if laminated else 'solid'
         thickness = _decimal(18 if laminated else part['thickness'])
         variant = part.get('variant')
+        if item.get('blank_front_material')=='mdf':
+            stock = {v: board for board in book['sheets'] for v in board.get('variantIds', [])}
+            variant = kitchen_estimate.thin_mdf_variant(stock, kitchen_estimate.special_front(item) or {})
+            if not variant:
+                raise ValueError('В каталоге отсутствует МДФ 12 мм без покрытия для EXPANDO T.')
         if part.get('role')=='counter' and variant in (None,WORKTOP_ID):
             variant = standard_worktop(thickness) if variant else None
             if not variant:

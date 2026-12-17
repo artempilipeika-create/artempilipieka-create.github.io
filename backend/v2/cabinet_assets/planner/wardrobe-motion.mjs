@@ -1,6 +1,6 @@
 // Runtime viewing poses in millimetres. The project items are read-only here.
 import {magicOffset} from './kitchen-magic-corner.mjs';
-import {drawerStroke,hingePose,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
+import {drawerStroke,foldPose,hingePose,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
 import {poseDishwasher} from './kitchen-machines.mjs';
 import {poseLoftHardware} from './kitchen-loft-mesh.mjs';
 export {slidingKey as drawerKey};
@@ -86,11 +86,12 @@ export class WardrobeMotion{
         }
         g.userData.wardrobePosed=active;
       }
-      const leaf=viewingDoor(it),key=slidingKey(it);
+      const main=it.item_id.includes(':fold-return-door-')&&items.find(p=>p.item_id===it.item_id.replace(':fold-return-',':'));
+      const leaf=main||viewingDoor(it),key=slidingKey(it);
       if(!leaf&&!key)continue;
       let angle=0,pitch=0,dx=0,dy=0,dz=0;
       if(leaf&&active){
-        const p=hingePose(it,this.degrees(it.item_id)*smooth(this.door));
+        const p=main?foldPose(main,it.depth,this.degrees(main.item_id)*smooth(this.door)):hingePose(it,this.degrees(it.item_id)*smooth(this.door));
         angle=p.a;pitch=p.pitch??0;dx=p.dx*unit;dy=(p.dy??0)*unit;dz=p.dz*unit;
       }
       const slide=active&&key&&key===this.shown?travel:active&&key==='0-2'?innerTravel:0;

@@ -24,7 +24,7 @@ export function slidingKey(item){
 }
 export const leafKey=it=>it?.assistant_carcass?it.item_id.slice(it.assistant_carcass.group_id.length+1):'';
 
-const mezzSide=it=>/^mezz-door-(left|right)$/.exec(leafKey(it))?.[1];
+const mezzSide=it=>/^mezz-door-(?:[12]-)?(left|right)$/.exec(leafKey(it))?.[1];
 const lifts=it=>it?.assistant_carcass?.spec?.kitchenModel==='wall-loft'&&doorSide(leafKey(it))||
  mezzSide(it)&&it.assistant_carcass.spec.surround?.upper?.opening==='lift';
 export const viewingDoor=it=>doorSide(leafKey(it))||mezzSide(it);
@@ -36,6 +36,15 @@ export function angleLimit(it){
  if(mezzSide(it)||lifts(it))return 90;
  if(choice?.special?.kind==='fold')return choice.special.main==='170'?170:155;
  return hingeCatalogue[choice?.article]?.angle??maxOpening;
+}
+// The return is a rigid leaf rotating about the moving corner of the main leaf.
+export function foldPose(main,width,degrees){
+ const p=hingePose(main,degrees),sign=leafKey(main).endsWith('-left')?1:-1;
+ const hingeX=sign*main.width/2,hingeZ=10,x=sign*10,z=width/2;
+ const a=p.a-sign*Math.min(60,Math.max(0,degrees))*rad;
+ const c=Math.cos(p.a),s=Math.sin(p.a),u=Math.cos(a),v=Math.sin(a);
+ return {a,dx:p.dx+(c-1)*hingeX+s*hingeZ+(u-1)*x+v*z,
+  dz:p.dz-s*hingeX+(c-1)*hingeZ-v*x+(u-1)*z};
 }
 export function hingePose(it,degrees){
  const side=mezzSide(it);
@@ -266,7 +275,17 @@ export function clearanceSession(items,entries,room,motion){
  const own=it=>it.assistant_carcass?.group_id===motion.id;
  const leaves=items.filter(viewingDoor);
  const trims=items.filter(it=>leafKey(it).startsWith('trim-')).flatMap(it=>shapes(it));
- const doors=(except)=>leaves.filter(it=>it!==except).flatMap(it=>shapes(it,own(it)?motion.degrees(it.item_id):0,0,group(it)));
+ const returns=new Map(items.filter(p=>p.item_id.includes(':fold-return-door-')).map(p=>[p.item_id.replace(':fold-return-',':'),p]));
+ function movingLeaf(it,angle){
+  const parts=shapes(it,angle,0,group(it)),second=returns.get(it.item_id);
+  if(second){
+   const pose=foldPose(it,second.depth,angle),base=-(it.rotation||0)*rad;
+   const origin=point([pose.dx,0,pose.dz],Math.cos(base),Math.sin(base),[second.x,second.elevation_mm,second.z]);
+   parts.push(placed('Складной фасад · вторая створка',{lo:[-9,0,-second.depth/2],hi:[9,second.height,second.depth/2]},base+pose.a,origin));
+  }
+  return parts;
+ }
+ const doors=(except)=>leaves.filter(it=>it!==except).flatMap(it=>movingLeaf(it,own(it)?motion.degrees(it.item_id):0));
  // Other cabinets may use integrated fronts, rather than individual door blanks.
  const neighboring=items.filter(it=>it.module_type!=='blank'&&!own(it)&&!it.assistant_carcass&&it.width&&it.depth&&it.height);
  const walls=roomSolids(room);
@@ -345,7 +364,7 @@ export function clearanceSession(items,entries,room,motion){
   // Measure the additional wall clearance for the swept leaf and its pull.
   // Member extents give a conservative bound for an irregular handle.
   for(let i=0;i<=Math.ceil(target);i++){
-   for(const body of shapes(leaf,Math.min(i,target),0,group(leaf))){
+   for(const body of movingLeaf(leaf,Math.min(i,target))){
     const extent=body.extent[axis];
     gap=Math.max(gap,sign*extent[sign===1?1:0]-border);
    }
@@ -356,12 +375,12 @@ export function clearanceSession(items,entries,room,motion){
   const movingDrawer=motion.shown&&motion.extension>0?drawerPieces(motion.shown,motion.extension*drawerStroke(items,motion.id,motion.shown)):[];
   const closedFaces=faces.filter(it=>!own(it)||slidingKey(it)!==motion.shown||!motion.extension);
   const obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...closedFaces.flatMap(it=>shapes(it,0,0,group(it))),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
-  const at=deg=>first(shapes(leaf,deg,0,group(leaf)),obstacles,zero);
+  const at=deg=>first(movingLeaf(leaf,deg),obstacles,zero);
   const distance=to-from;
   if(!distance)return {degrees:to,contact:at(to)};
   // Sample the sweep at sub-millimetre angular increments at the outer corner,
   // then refine the first contact to a hundredth of a degree.
-  const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)?leaf.height:leaf.width)));
+  const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)?leaf.height:leaf.width+2*(returns.get(leaf.item_id)?.depth??0))));
   const initial=at(from);let last=from,wasBlocked=Boolean(initial);
   for(let i=1;i<=steps;i++){
    const next=from+distance*i/steps,h=at(next);

@@ -80,6 +80,9 @@ def ratebook():
             name=f'Присадка Ø{diameter}, глухое', unit='шт.', price=0.44, date='2026-12-16',
             source='https://timbel.info/wp-content/uploads/2026/11/prajs-uslugi-14.09.26-gomelminsk-na-sajt.pdf#page=2'))
     supplier = 'https://timbel.info/wp-content/uploads/2026/11/prajs-uslugi-14.09.26-gomelminsk-na-sajt.pdf#page=2'
+    operations.setdefault('drill:25:blind', dict(
+        name='Присадка FLAT Ø25', unit='шт.', price=2.13, date='2026-12-17', source=supplier,
+        reference='фрезеровке чашки в плите'))
     for key, title, price in (
         ('drill:26:blind', 'Чашка петли MINI Ø26', 2.13),
         ('drill:3:through', 'Присадка Ø3, сквозное', 0.44),
@@ -370,7 +373,7 @@ def panel_costs(scene, book, lines):
             lines.add('materials', 'unmeasured:'+item['item_id'], name, None, 'м²', reason='Нужна деталировка модуля')
             continue
         length, width, thickness = (decimal(item['blank_'+v+'_mm']) for v in ('length','width','thickness'))
-        if special := kitchen.special_front(item):
+        if (special := kitchen.special_front(item)) and not (special.get('production') and special['kind']=='fold'):
             if special['kind'] in ('glass','mirror') and special['thickness']==6:
                 kitchen.cristallo(lines, book, special['kind'], length, width)
                 continue
@@ -380,9 +383,19 @@ def panel_costs(scene, book, lines):
             thickness = decimal(special['thickness'])
             item = dict(item, body_variant_id=mdf, blank_thickness_mm=12, estimate_edges=[],
                         blank_machining=[], blank_edge_pull=None, blank_lamination=None)
-            lines.add('work', 'thin-finish:'+item['item_id'],
-                      f'Отделка МДФ 12 мм · EXPANDO T · {length:g} × {width:g} мм',
-                      1, 'шт.', reason='Укажите стоимость отделки плоскостей и торцов. Плита, распил и присадка учтены отдельно.')
+            if special.get('production'):
+                for suffix, title, quantity, unit in (
+                    ('faces','Окраска двух плоскостей МДФ 12 мм',length*width*2/1000000,'м²'),
+                    ('ends','Окраска торцов МДФ 12 мм',(length+width)*2/1000,'м'),
+                ):
+                    key = 'thin-finish-'+suffix
+                    rate = operations.get(key, {})
+                    lines.add('work', key, title+' · EXPANDO T', quantity, unit, rate.get('price'), record=rate,
+                              reason=None if rate.get('price') is not None else 'Уточните тип покрытия и стоимость отделки без плиты и раскроя.')
+            else:
+                lines.add('work', 'thin-finish:'+item['item_id'],
+                          f'Отделка МДФ 12 мм · EXPANDO T · {length:g} × {width:g} мм',
+                          1, 'шт.', reason='Укажите стоимость отделки плоскостей и торцов. Плита, распил и присадка учтены отдельно.')
         shelf = item.get('blank_shelf') or ''
         if item.get('estimate_glass') or item.get('blank_front_frame') == 'Z1' or (shelf and not shelf.startswith('board/')):
             frame = item.get('blank_front_frame') == 'Z1'
@@ -603,6 +616,26 @@ def drill_costs(operations, lines, rule, qty, *, frame=False):
         lines.work(operations,key,decimal(qty)*hole['count'],'Присадка Ø'+str(hole['diameter'])+', '+kind,'шт.')
 
 
+# Approved analogues, per purchased unit. Keep the actual SKU and native model.
+WARDROBE_REFERENCES = {
+    '115593': ('115591', 312.52, 'BRUNO, верхнее крепление', '121184-145206-p?OFFER_ID=145207'),
+    '115594': ('115592', 312.52, 'BRUNO, верхнее крепление', '121184-145206-p?OFFER_ID=145208'),
+    '123799': ('123793', 315.01, 'VENTO 520–670 в другой отделке', '126318-147880-p?OFFER_ID=147882'),
+    '123800': ('123794', 315.01, 'VENTO 660–890 в другой отделке', '126318-147880-p?OFFER_ID=149628'),
+    '123801': ('123795', 315.01, 'VENTO 890–1210 в другой отделке', '126318-147880-p?OFFER_ID=149629'),
+    '112490': ('29304', 0.56, 'держатель овальной штанги, никель', '49520-90723-p?OFFER_ID=90738'),
+}
+
+
+def wardrobe_reference(item, article, unit):
+    if (item.get('module_type')!='blank' or not item.get('assistant_carcass') or
+            article not in WARDROBE_REFERENCES or unit!=('pcs' if article=='112490' else 'set')):
+        return {}
+    source, price, label, url = WARDROBE_REFERENCES[article]
+    return dict(price=price, pack=1, source='https://aks.by/'+url, date='2026-12-17',
+                reference='АКС '+source+' · '+label)
+
+
 def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
     items = scene.get('items') or []
     kits = project_lighting_kits(items)
@@ -697,14 +730,16 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.add('hardware','blum:'+str(article or name),name,qty,UNITS.get(unit,unit),reason='Уточните цену Blum по артикулу '+article,article=article)
                 continue
             product = prices.get(article,{})
-            if not product and spec.get('kitchenModel'):
+            if not product and (spec.get('kitchenModel') or article=='72255' and item.get('module_type')=='blank' and spec):
                 product = kitchen.reference_price(article, unit)
+            elif not product:
+                product = wardrobe_reference(item, article, unit)
             mounted = (geometry or {}).get('pushMounts', {}).get(item['item_id'])
             if mounted and mounted['article']==article:
                 row = {**row, 'push_install': mounted['install']}
             profile = drill_key(item,row,drilling)
             rule = [] if drawer in drawer_drilling else drilling.get(profile)
-            if rule is None and kitchen.is_kitchen(item):
+            if rule is None and (kitchen.is_kitchen(item) or kitchen.special_front(item) or panel_key.startswith('mezz-door-')):
                 rule = kitchen.fitting_rule(item, row, drilling)
             if row.get('hinge_fasteners'):
                 # Pilot holes are charged with the cup and mounting plate.
@@ -826,6 +861,18 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
         for issue in geometry['issues']:
             lines.add('work','shared:'+issue,issue,None,'',reason='Уточнить конструкцию')
     else:
+        def resolve_push(item):
+            spec = (item.get('assistant_carcass') or {}).get('spec') or {}
+            key = item['item_id'].rpartition(':')[2]
+            if item.get('blank_axis')!='front':
+                return False
+            if key.startswith('mezz-door-'):
+                push = ((spec.get('surround') or {}).get('upper') or {}).get('push')
+            else:
+                push = (((spec.get('front') or {}).get('hinges') or {}).get(key) or {}).get('push')
+            return isinstance(push, dict) and push.get('mount', 'auto')=='auto'
+        if any(resolve_push(i) for i in items):
+            geometry = {'pushMounts': kitchen.project_geometry(scene).get('pushMounts', {})}
         panel_costs(scene,book,lines)
     hardware_costs(scene,book,prices,drilling,lines,geometry)
     return lines.finish(markup, date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat(),

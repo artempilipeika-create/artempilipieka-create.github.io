@@ -1,7 +1,8 @@
 import {sinkPlan,sinkMeasureMessage} from './sink-drawer.mjs';
 import {angleLimit,clearanceSession,drawerStroke,leafKey,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
-import {doorHinges} from './wardrobe-hinges.mjs';
-import {hingeProduct,settingFor} from './wardrobe-hinge-layout.mjs';
+import {doorHinges,doorPush,foldingAxes} from './wardrobe-hinges.mjs';
+import {planLoftHardware} from './kitchen-loft-hardware.mjs';
+import {hingeProduct,settingFor,productionFront} from './wardrobe-hinge-layout.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {nativeCarcassJoints} from './carcass-joints.mjs';
 import {nativeShelfSupports} from './sekura.mjs';
@@ -10,6 +11,9 @@ const mm=n=>String(Math.ceil(n*10)/10).replace('.',',')+' мм';
 export function applicationError(setting,s){
  const v=setting.special;
  if(v){
+  if(v.production&&!s.kitchenModel){
+   try{productionFront({hinges:{check:setting}},'check');return '';}catch(error){return error.message;}
+  }
   if(v.kind==='thin'&&(v.thickness<8||v.thickness>14))
    return 'EXPANDO T · толщина вне диапазона 8–14 мм на '+mm(Math.max(8-v.thickness,v.thickness-14))+'. Выберите допустимую толщину.';
   return {thin:'EXPANDO T · подтвердите материал и карту обработки тонкого фасада.',
@@ -43,6 +47,21 @@ export function hardwareReadiness(scene,entries=null){
    try{sinkPlan(s);if(!s.sinkDrawer.measured)add(parts[0],'application',sinkMeasureMessage);}
    catch(error){add(parts[0],'application',error.message);}
   }
+  const upper=s.surround?.upper;
+  if(upper&&!s.kitchenModel&&!upper.frame){
+   const doors=parts.filter(p=>leafKey(p).startsWith('mezz-door-'));
+   if(doors.length!==upper.leaves)add(parts[0],'application','Проверьте количество створок антресоли.');
+   for(const door of doors){
+    try{
+     if(upper.opening==='lift'){
+      const plan=planLoftHardware(door,parts);
+      if(plan.issue)throw Error(plan.issue);
+     }else if(!doorHinges(door,parts).length)throw Error('Проверьте петли антресоли.');
+     if(!doorPush(door,parts).length)throw Error('Проверьте типон антресоли.');
+     mechanisms++;
+    }catch(error){add(door,'application',error.message);}
+   }
+  }
   const leaves=parts.filter(p=>viewingDoor(p)&&p.blank_axis==='front'&&s?.front?.hinges?.[leafKey(p)]);
   if(!leaves.length||s.kitchenModel==='wall-loft')continue;
   const angles=new Map(),session=clearanceSession(items,entries,scene.room,{id,degrees:key=>angles.get(key)??0});
@@ -55,6 +74,7 @@ export function hardwareReadiness(scene,entries=null){
     const error=applicationError(choice,s);
     if(error){add(leaf,'application',error);continue;}
     const fit=hingeProduct(s.front,key),axes=doorHinges(leaf,parts);
+    if(choice.special?.production&&choice.special.kind==='fold')foldingAxes(leaf,parts,axes);
     if(!axes.length){add(leaf,'hinge-axes','Нет подтверждённых осей петель. Проверьте стойку и фасад.');continue;}
     if(fit.cupDepth&&leaf.depth<=fit.cupDepth){
      add(leaf,'cup','Чашка Ø'+fit.cupDiameter+' проходит насквозь. Нужен фасад толще '+mm(fit.cupDepth)+'.');

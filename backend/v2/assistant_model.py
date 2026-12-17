@@ -271,6 +271,17 @@ class SpecialFront(StrictModel):
     thickness: int = Field(ge=1,le=40,strict=True)
     material: Literal['mdf','chipboard','compact','glass','mirror','other']
     main: Literal['71B7550','170'] = '71B7550'
+    production: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
+    returnWidth: int | None = Field(default=None, ge=160, le=600, strict=True, exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def approved_stock(self):
+        if bool(self.returnWidth) != bool(self.production and self.kind=='fold'):
+            raise ValueError('Ширину второй створки задают для складной пары.')
+        if self.production and (self.material,self.thickness)!={
+                'glass':('glass',6), 'mirror':('mirror',6), 'thin':('mdf',12), 'fold':('chipboard',18)}[self.kind]:
+            raise ValueError('Проверьте материал и толщину специального фасада.')
+        return self
 
 
 class DoorHingeSetting(StrictModel):
@@ -644,7 +655,9 @@ class SurroundSide(StrictModel):
 class SurroundUpper(StrictModel):
     height: int = Field(ge=150, le=1500, strict=True)
     divider: bool
-    leaves: Literal[1,2]
+    leaves: Literal[1,2,3,4]
+    spring: Literal['118034','115816','115818','115812','115813','115817'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    massKg: float | None = Field(default=None,ge=0.1,le=22,allow_inf_nan=False,exclude_if=lambda v:v is None)
     side: Literal['left','right']
     opening: Literal['swing','lift']
     projection: int | None = Field(default=None,ge=0,le=300,strict=True,exclude_if=lambda v:v is None)
@@ -654,6 +667,10 @@ class SurroundUpper(StrictModel):
 
     @model_validator(mode='after')
     def matching_hinges(self):
+        if self.leaves>2 and self.frame:
+            raise ValueError('Для антресоли с рамками Z1 выберите одну или две створки.')
+        if (self.spring or self.massKg) and self.opening!='lift':
+            raise ValueError('Газлифт относится к подъёмному фасаду.')
         if self.plate and not self.frame:
             raise ValueError('Ответная планка Blum антресоли требует рамочного фасада.')
         if self.frame and self.opening!='swing':
@@ -1347,6 +1364,14 @@ class CarcassDesign(CarcassSpec):
         if configured.keys()-{p[0] for p in leaves}:raise ValueError('Петля относится к отсутствующей створке.')
         for key,left,right,bottom,top in leaves:
             setup=configured.get(key)
+            if setup and setup.special and setup.special.production:
+                if (self.kitchenModel or key in handles or key in (f.edgeProfiles or {}) or f.topProfile or
+                        d and d.gola or key in (self.doorFittings or {})):
+                    raise ValueError('Для специального фасада уберите ручку, профиль и выравниватель.')
+                if setup.special.kind=='fold' and (self.thickness!=18 or f.swing not in ('left','right') or
+                        d or self.dresser or self.desk or self.width-3+50>600 or
+                        self.surround and getattr(self.surround,'right' if f.swing=='left' else 'left')):
+                    raise ValueError('Для складной пары выберите одну дверь корпуса 18 мм шириной до 553 мм без планки у сгиба.')
             if setup and isinstance(setup.push,DoorPushSetting) and (key in handles or key in (f.edgeProfiles or {}) or f.topProfile and not key.startswith('door-lower-') or d and d.gola and key.startswith(('door-upper-','door-lower-'))):
                 raise ValueError('Для этой створки выбран типон. Уберите ручку или профиль.')
             if setup and f.swing in ROW_FRONT_KEYS:
@@ -1726,6 +1751,8 @@ class CarcassDesign(CarcassSpec):
             kitchen_upper=self.kitchenModel and self.kitchenModel.startswith('wall-') and not (a.left or a.right)
             if self.thickness!=18 or self.recipe not in ('shelves','divided') and not kitchen_upper:
                 raise ValueError('Фальшпланки и антресоль предназначены для шкафа из плиты 18 мм.')
+            if a.upper and a.upper.leaves>2 and (self.kitchenModel or self.width//a.upper.leaves-3<160):
+                raise ValueError('Три или четыре створки доступны для шкафа при ширине створки от 160 мм.')
             if a.upper and self.width/a.upper.leaves-3>(600 if a.upper.opening=='swing' else 1200):
                 raise ValueError('Проверьте ширину створки антресоли.')
             if a.cap and a.cap.fit=='over':

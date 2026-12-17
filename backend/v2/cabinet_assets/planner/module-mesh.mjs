@@ -40,7 +40,7 @@ import aksCatalogue from './aks-wardrobe.json' with {type:'json'};
 import {drawerCamSeats,installedCuts} from './wardrobe-aks-native.mjs';
 import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {hingeGeometry} from './wardrobe-hinge-mesh.mjs';
-import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
+import {doorHinges,doorPush,foldingAxes} from './wardrobe-hinges.mjs';
 import {planLoftHardware} from './kitchen-loft-hardware.mjs';
 import {buildLoftHardware} from './kitchen-loft-mesh.mjs';
 import {localPoint} from './blank-bindings.mjs';
@@ -500,7 +500,7 @@ export class MeshFactory{
     if(low<H)spans.push([low,H,D]);
     const preview=it.assistant_carcass?.spec?.front?.hinges?.[it.item_id.split(':').at(-1)]?.special;
     const glass=it.blank_shelf&&!it.blank_shelf.startsWith('board/');
-    const material=glass?'glass':ax==='front'?'front':'body';
+    const material=glass?'glass':ax==='front'||it.item_id?.includes(':fold-return-door-')?'front':'body';
     const t=Math.min(it.blank_edge_thickness_mm??1,(it.blank_thickness_mm||18)/3);
     const tapeAxes=ax==='front'?[[0,1],[0,0],[1,0],[1,1]]:ax==='side'?[[2,1],[2,0],[1,0],[1,1]]:ax==='horizontal'?[[2,1],[2,0],[0,0],[0,1]]:[[1,0],[1,1],[0,0],[0,1]];
     const grain=ax==='side'||ax==='front'?'y':'x';
@@ -519,7 +519,7 @@ export class MeshFactory{
     // used to shimmer when orbiting and incorrectly darkened light-coloured PVC.
     const panelStart=group.children.length;
     if(preview&&preview.kind!=='fold'){
-      const kitchen=it.assistant_carcass.spec.kitchenModel;
+      const kitchen=it.assistant_carcass.spec.kitchenModel||preview.production;
       const kind=preview.kind==='glass'?'glass':preview.kind==='mirror'?(kitchen?'mirror':'frame'):
         kitchen&&preview.material==='mdf'&&preview.thickness===12?'rawMdf':'front';
       const depth=preview.thickness;
@@ -641,6 +641,17 @@ export class MeshFactory{
     }
     for(const hinge of this.visibleDoorHinges(it)){
       const sample=hinge.previewApplication;
+      if(sample==='fold-joint'){
+        const sign=hinge.door_side==='left'?1:-1,host=hinge.host_blank_id===it.item_id;
+        const at=localPoint({x:hinge.position.x-it.x,z:hinge.position.z-it.z},it.rotation);
+        for(const part of host?['plate']:['body','cup']){
+          const src=host?'173L6100':'fold',key='hinge:fold:'+sign+':'+part;
+          const geo=this.acquire(key,()=>hingeGeometry(src,sign,part).rotateX(Math.PI));
+          const mesh=this.mesh(group,'shelfSupport',geo,key,at.x,hinge.position.y-it.elevation_mm,at.z+(host?0:11.5),null,ghost);
+          Object.assign(mesh.userData,{article:host?'173L6100':'79T8500',hingePart:part});
+        }
+        continue;
+      }
       const side=hinge.door_side==='left'?1:-1,asset=sample&&sample!=='fold'?sample:hingeCatalogue[hinge.hinge_variant??hinge.article].mesh;
       const onHost=hinge.host_blank_id===it.item_id;
       const parts=onHost&&hinge.plate_sku?[['body',asset],['plate',hinge.plate_sku]]:[[onHost?'body':'cup',asset]];
@@ -1237,10 +1248,16 @@ export class MeshFactory{
   }
   visibleDoorHinges(it){
     const meta=it.assistant_carcass,items=this.adapter.items||[];
-    if(!meta?.spec.front&&!meta?.spec.surround?.upper?.frame)return [];
+    if(!meta?.spec.front&&!meta?.spec.surround?.upper)return [];
     const falsePanel=meta.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=4&&it.item_id===meta.group_id+':corner-filler';
-    if(it.blank_axis==='front'&&!falsePanel){try{return doorHinges(it,items);}catch{return [];}}
-    if(!falsePanel&&(it.blank_axis!=='side'||!/^(?:(?:mezz-)?(?:left|right)|divider-\d+)$/.test(it.item_id.slice(meta.group_id.length+1))))return [];
+    if(it.blank_axis==='front'&&!falsePanel){
+      try{const axes=doorHinges(it,items);return [...axes,...foldingAxes(it,items,axes)];}catch{return [];}
+    }
+    if(it.item_id.includes(':fold-return-door-')){
+      const main=items.find(i=>i.item_id===it.item_id.replace(':fold-return-',':'));
+      try{return main?foldingAxes(main,items):[];}catch{return [];}
+    }
+    if(!falsePanel&&(it.blank_axis!=='side'||!/^(?:mezz-)?(?:left|right|divider(?:-\d+)?)$/.test(it.item_id.slice(meta.group_id.length+1))))return [];
     return items.filter(p=>p.blank_axis==='front'&&p.assistant_carcass?.group_id===meta.group_id&&/^(?:mezz-)?door-/.test(p.item_id.slice(meta.group_id.length+1))).flatMap(door=>{
       try{return doorHinges(door,items).filter(h=>h.host_blank_id===it.item_id);}catch{return [];}
     });
@@ -1251,7 +1268,7 @@ export class MeshFactory{
     const items=this.adapter.items??[],prefix=meta.group_id+':';
     const upper=meta.spec.surround?.upper;
     const keys=it.item_id.startsWith(prefix+'mezz-')&&upper
-      ?(upper.leaves===2?['left','right']:[upper.side]).map(side=>'mezz-door-'+side)
+      ?items.filter(p=>p.item_id.startsWith(prefix+'mezz-door-')).map(p=>p.item_id.slice(prefix.length))
       :Object.keys(meta.spec.front?.hinges??{}).filter(key=>meta.spec.front.hinges[key].push);
     return keys.flatMap(key=>{
       const door=items.find(p=>p.item_id===prefix+key);

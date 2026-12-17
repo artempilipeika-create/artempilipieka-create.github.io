@@ -33,6 +33,11 @@ def _decimal(value):
 def item_panels(item, geometry):
     ident = item['item_id']
     if item['module_type'] == 'blank':
+        if raw:=item.get('blank_front_material'):
+            from .three_d_document import SPECIAL_MATERIALS
+            return [dict(id=ident, name=item['name'], length=item['height'], width=item['width'],
+                         thickness=item['depth'], materialName=SPECIAL_MATERIALS[raw].rsplit(' ',2)[0],
+                         glass=raw!='mdf', edges=[], role='blank', cuts=[])]
         if item.get('blank_front_frame') == 'Z1':
             return [dict(id=ident, name=item['name'], length=item['height']-27.5, width=item['width']-27.5,
                          thickness=4, materialName='Стекло', glass=True, edges=[])]

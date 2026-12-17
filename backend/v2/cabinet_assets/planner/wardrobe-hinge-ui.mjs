@@ -92,21 +92,40 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    if(kind==='manual')return set({article:current.article,manual:true});
    if(kind==='mini')return set({article:'71T0550',manual:true});
    const glass=['glass','mirror'].includes(kind);
-   set({article:'71B3550',manual:true,special:{kind,material:glass?kind:kind==='thin'?'mdf':'chipboard',thickness:glass?6:kind==='thin'?12:18,main:'71B7550'}});
+   if(!s.kitchenModel)clearHandle(key);
+   set({article:'71B3550',manual:true,special:{kind,material:glass?kind:kind==='thin'?'mdf':'chipboard',thickness:glass?6:kind==='thin'?12:18,main:'71B7550',
+    ...(!s.kitchenModel?{production:true,...(kind==='fold'?{returnWidth:300}:{})}:{})}});
   });
   if(special){
    const sample=specialApplications[special.kind],code=sample.article;
-   const change=patch=>set({...current,special:{...special,...patch}});
+   const change=patch=>{
+    const v={...special,...patch};
+    if(v.production&&(v.kind==='thin'&&(v.material!=='mdf'||v.thickness!==12)||['glass','mirror'].includes(v.kind)&&v.thickness!==6))delete v.production;
+    set({...current,special:v});
+   };
    const fig=el('figure');fig.className='fitting-card';const image=el('img');
    image.src=sample.photo;image.alt=code;image.loading='lazy';
-   fig.append(image,el('figcaption','Blum · '+code+' · никель · эскиз'));section.append(fig);
+   fig.append(image,el('figcaption','Blum · '+code+' · никель'+(special.production?'':' · эскиз')));section.append(fig);
    if(special.kind==='thin')pick('Материал тонкого фасада',[['mdf','МДФ'],['chipboard','ЛДСП'],['compact','Компакт-плита'],['other','Другой материал']],special.material,material=>change({material}));
    if(special.kind==='fold')pick('Основная петля',[['71B7550','155° · 71B7550'],['170','170° · 71T6550']],special.main??'71B7550',main=>change({main}));
-   measure('Толщина фасада, мм',special.thickness,thickness=>change({thickness}));
+   if(special.kind==='fold'&&special.production)measure('Ширина второй створки, мм',special.returnWidth,returnWidth=>change({returnWidth}));
+   if(special.kind!=='fold'||!special.production)measure('Толщина фасада, мм',special.thickness,thickness=>change({thickness}));
    const detail={thin:'EXPANDO T · 8–14 мм. По образцу два отверстия Ø10 × 6 мм. Уточните прочность материала.',
     glass:'CRISTALLO · площадка под стекло 70T4568C V25SMNI. Без сверления стекла.',
     mirror:'CRISTALLO · площадка под зеркало 70T4568C 500SANI. Уточните покрытие зеркала.',
     fold:'Межфасадная петля 79T8500 и планка 173L6100. В 3D показан габарит первой двери, кинематика сгиба не проверена.'};
+   if(special.production){
+    if(special.kind==='fold')detail.fold='Две створки ЛДСП 18 мм под прямым углом. Одинарная основная дверь с выносом 50 мм за боковину для петли 79T8500. На второй створке шириной 160–600 мм планка 173L6100. Сгиб до 60°. Размеры задайте с учётом выноса.';
+    else if(special.kind==='thin')detail.thin='МДФ 12 мм без ПВХ · EXPANDO T. Два Ø10 × 6 мм на петлю. В смете отдельно указаны площади окраски и длина торцов. Проверьте плотность МДФ.';
+    else detail[special.kind]+=' Стекло или зеркало 6 мм, раскрой и полировка по периметру. Приклейка входит в сборку. Цены ориентировочные.';
+    section.append(el('p',detail[special.kind]),el('small','Выгрузка с петлями Blum · '+code+' · планка '+sample.plate));
+    return;
+   }
+   if(!s.kitchenModel)section.append(button('Применить производственную схему',()=>{
+    clearHandle(key);
+    const kind=special.kind;
+    change({production:true,thickness:kind==='thin'?12:kind==='fold'?18:6,material:kind==='thin'?'mdf':kind==='fold'?'chipboard':kind,...(kind==='fold'?{returnWidth:300}:{})});
+   }));
    if(s.kitchenModel){
     if(['glass','mirror'].includes(special.kind)&&special.thickness===6)
      detail[special.kind]+=' Смета учитывает площадь, раскрой и полировку по периметру. Приклейка входит в сборку. Цены ориентировочные.';

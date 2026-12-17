@@ -1,3 +1,4 @@
+import prime from './wardrobe-prime-hinges.json' with {type:'json'};
 import kit from './kitchen-loft-hardware.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 
@@ -5,8 +6,55 @@ export const loftSpringOptions = Object.entries(kit.springs)
  .sort(([,a],[,b])=>a.mount.localeCompare(b.mount)||a.force-b.force)
  .map(([article,p])=>[article,'AKS '+p.force+' Н'+(p.mount==='short'?' · короткий':'')+' · '+article]);
 
+// Cabinet coordinates, left to right. Preserve the two original outer leaf IDs.
+export function upperLeaves(width,u){
+ const mark=i=>u.leaves<=2?width*i/u.leaves:Math.round(width*i/u.leaves);
+ return Array.from({length:u.leaves},(_,i)=>{
+  const side=u.leaves===1?u.side:i===0?'left':i===u.leaves-1?'right':u.leaves===4&&i===1?'right':'left';
+  const inner=i>0&&i<u.leaves-1;
+  return {index:i,side,key:'mezz-door-'+(inner?i+'-':'')+side,
+   width:mark(i+1)-mark(i)-3,x:(mark(i)+mark(i+1)-width)/2,
+   left:mark(i)-width/2,right:mark(i+1)-width/2};
+ });
+}
+export const upperPost=(i,n)=>i===0?'left':i===n?'right':i===n/2?'divider':'divider-'+i;
+
+// Estimate opening moment per spring. The installation drawing determines
+// the moving bracket's lever arm. Actual finished mass can be entered per leaf.
+export function upperLiftPlan(u,width){
+ const h=u.height-3,mass=u.massKg??width*h*18*700/1e9;
+ const allowed=Object.entries(kit.springs).filter(([id,s])=>u.height-36>=kit.mounts[s.mount].clearHeight&&
+  (!u.spring||u.spring===id)).sort(([,a],[,b])=>a.mount.localeCompare(b.mount)||a.force-b.force);
+ const choices=[];
+ for(const count of u.leaves===1?[2]:[1,2]){
+  for(const [article,spring] of allowed){
+   const mount=kit.mounts[spring.mount];
+   const needed=Math.ceil(mass*9.81*h*1.1/(2*mount.movingDrop*count));
+   if(spring.force>=needed)choices.push({article,spring,mount,count,mass,needed});
+  }
+ }
+ return choices[0]??null;
+}
+export function upperPosts(width,u){
+ const posts=new Map();
+ const add=(i,x)=>posts.set(upperPost(i,u.leaves),x);
+ if(u.divider&&u.leaves!==3)posts.set('divider',0);
+ for(const leaf of upperLeaves(width,u)){
+  const both=u.opening==='lift'&&upperLiftPlan(u,leaf.width)?.count===2;
+  if((both||leaf.side==='left')&&leaf.index)add(leaf.index,leaf.left);
+  if((both||leaf.side==='right')&&leaf.index<u.leaves-1)add(leaf.index+1,leaf.right);
+ }
+ return posts;
+}
+export function upperLiftNote(u,width){
+ const worst=Math.ceil(width/u.leaves)-3,plan=upperLiftPlan(u,worst);
+ if(!plan)return u.height-36<185?'Для короткого газлифта AKS нужен проём от 185 мм.':'Проверьте массу и высоту фасада. Усилия выбранных газлифтов недостаточно. Уменьшите створку или включите автоподбор.';
+ return 'На створку до '+worst+' мм · '+plan.mass.toFixed(2)+' кг · '+plan.count+' × AKS '+plan.article+' ('+plan.spring.force+' Н). Усилие расчётное, проверьте по массе готового фасада.';
+}
+
 export function isLoftFront(door){
  const meta=door.assistant_carcass;
+ if(door.blank_axis==='front'&&meta&&!meta.spec.kitchenModel&&meta.spec.surround?.upper?.opening==='lift'&&door.item_id.startsWith(meta.group_id+':mezz-door-'))return true;
  return door.blank_axis==='front'&&meta?.spec.kitchenModel==='wall-loft'&&
   /^door-(left|right)$/.test(door.item_id.slice(meta.group_id.length+1));
 }
@@ -27,7 +75,8 @@ export function loftHardwareNote(spec){
 export function planLoftHardware(door,items){
  if(!isLoftFront(door))return {parts:[],issue:''};
  const {group_id:id,spec}=door.assistant_carcass;
- const rotation=door.rotation??0, parts=[], prefix=id+':';
+ const upper=!spec.kitchenModel&&spec.surround?.upper;
+ const rotation=door.rotation??0, parts=[], prefix=id+(upper?':mezz-':':');
  const at=item=>localPoint(item,rotation);
  const roof=items.find(item=>item.item_id===prefix+'top');
  if(!roof||roof.rotation!==rotation)return {parts,issue:'Для петель подъёмного фасада нужна крыша.'};
@@ -40,20 +89,25 @@ export function planLoftHardware(door,items){
  const left=Math.max(low,leaf.x-door.width/2+margin),right=Math.min(high,leaf.x+door.width/2-margin);
  if(right-left<64)return {parts,issue:'Для двух верхних петель нужно больше места на крыше.'};
  const row=(source,role,x,host,extra)=>({
-  name:role==='hinge'?'Петля PRIME · 112602':'Газлифт AKS · '+source.article,article:source.article,
+  name:role==='hinge'?'Петля PRIME · '+source.article:'Газлифт AKS · '+source.article,article:source.article,
   source_file:source.file,source_sha256:source.sha,kitchen_loft_hardware:role,elastic_resize:false,
   host_blank_id:host.item_id,joined_panel_id:door.item_id,rotation,position:{...worldPoint({x,z},rotation),y},...extra
  });
- for(const x of [left,right])parts.push(row(kit.hinge,'hinge',x,roof));
- const choice=springPlan(spec);
+ const hinge=upper?prime.find(p=>p.article==='112706'):kit.hinge;
+ for(const x of [left,right])parts.push(row(hinge,'hinge',x,roof));
+ const choice=upper?upperLiftPlan(upper,door.width):springPlan(spec);
+ if(upper&&!choice)return {parts,issue:upperLiftNote(upper,spec.width)};
  if(!choice)return {parts,issue:loftHardwareNote(spec)};
- if(spec.shelves&&spec.shelfSetback<50)return {parts,issue:'Для газлифта нужен свободный отступ у переднего края полки 50 мм.'};
+ if(!upper&&spec.shelves&&spec.shelfSetback<50)return {parts,issue:'Для газлифта нужен свободный отступ у переднего края полки 50 мм.'};
  const {article,spring,mount}=choice;
  // The paired fronts share a carcass. Each gas spring mounts to its outer side.
- const sides=spec.front.swing==='pair'?[door.item_id.slice(prefix.length+5)]:['left','right'];
+ const panel=upper&&upperLeaves(spec.width,upper).find(p=>door.item_id===id+':'+p.key);
+ if(upper&&!panel)return {parts,issue:'Проверьте створки антресоли.'};
+ const sides=panel?(choice.count===2?['left','right']:[panel.side]):spec.front.swing==='pair'?[door.item_id.slice(prefix.length+5)]:['left','right'];
  let issue='';
  for(const side of sides){
-  const host=items.find(item=>item.item_id===prefix+side);
+  const post=panel?upperPost(panel.index+Number(side==='right'),upper.leaves):side;
+  const host=items.find(item=>item.item_id===prefix+post);
   if(!host||host.rotation!==rotation){issue='Для газлифта нужна боковина.';continue;}
   const wall=at(host),sign=side==='left'?1:-1,x=wall.x+sign*host.width/2;
   const fixedY=y-mount.fixedDrop,movingX=x+15*sign,movingY=y-mount.movingDrop;

@@ -281,6 +281,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(!generated.blank_shelf)delete item.blank_shelf;
    if(!generated.blank_lamination)delete item.blank_lamination;
    if(!generated.blank_front_frame)delete item.blank_front_frame;
+   if(!generated.blank_front_material)delete item.blank_front_material;
    if(!generated.blank_edge_pull)delete item.blank_edge_pull;
    if(!generated.blank_gola_runs)delete item.blank_gola_runs;
    if(!generated.drawer_kit)delete item.drawer_kit;
@@ -311,8 +312,14 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(donor)item.body_variant_id=retainedBlankMaterial(generated,donor,id=>adapter.material?.(id));
   }
   if(generated.item_id===prefix+':bottom'&&spec.kitchenModel==='base-corner'&&!spec.workshop.sink&&item.worktop_fixture?.kind==='sink')delete item.worktop_fixture;
-  if(generated.blank_front_frame){item.blank_edge_code='0000';item.body_variant_id=null;}
-  else if(generated.blank_axis==='front'){item.blank_edge_code=generated.blank_edge_code;item.blank_edge_thickness_mm=generated.blank_edge_thickness_mm;if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
+  if(generated.blank_front_frame||generated.blank_front_material){
+   item.blank_edge_code='0000';item.body_variant_id=null;delete item.blank_edge_overrides;delete item.blank_edge_pull;
+  }
+  else if(generated.item_id.includes(':fold-return-door-')){
+   item.blank_edge_code='1111';item.blank_edge_thickness_mm=1;
+   if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;
+  }
+  else if(generated.blank_axis==='front'){item.blank_edge_code=generated.blank_edge_code;item.blank_edge_thickness_mm=old?.blank_axis==='front'&&old.blank_edge_code==='1111'&&old.blank_edge_thickness_mm===2?2:generated.blank_edge_thickness_mm;if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.desk&&generated.item_id===prefix+':top'){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.deskHutch&&generated.item_id===prefix+':hutch:back'){if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
   else if(surroundFace(generated.item_id.slice(prefix.length+1))){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
