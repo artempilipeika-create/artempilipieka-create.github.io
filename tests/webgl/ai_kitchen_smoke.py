@@ -708,6 +708,13 @@ def workshop_layout(page, projects, pid):
     print('Single click, whole-cabinet deletion and undo passed',flush=True)
 
 def corner_joint(page, projects, pid):
+    def required_importer(payload):
+        half_parts = [p['blank'] for p in payload['items'] if (p.get('blank') or {}).get('size_step_mm') is not None]
+        for part in half_parts:
+            assert part['size_step_mm'] == .5
+            assert all((part[k] * 2) % 1 == 0 for k in ('length','width'))
+            assert any(part[k] % 1 == .5 for k in ('length','width'))
+        return '9.9.89' if half_parts else '9.9.86'
     from backend.v2.three_d_api import Scene
     ids=page.evaluate("""async () => {
         const {adapter}=MF_PLANNER;
@@ -738,9 +745,9 @@ def corner_joint(page, projects, pid):
     def verify_gola(main):
         with page.expect_download() as downloaded:click_bazis_export(page)
         payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-        assert payload['minimum_importer']=='9.9.86'
+        assert payload['minimum_importer']==required_importer(payload)
         parts=payload['items']
-        assert sorted((p['span_mm'],p['mitre_end']) for p in parts if p.get('wardrobe_profile') and p['article']=='118124')==[(main,'left'),(662.8,'right')]
+        assert sorted((p['span_mm'],p['mitre_end']) for p in parts if p.get('wardrobe_profile') and p['article']=='118124')==[(main,'left'),(663,'right')]
         blanks={p.get('blank_item_id'):p['blank'] for p in parts if p.get('blank')}
         assert not any(key.startswith(ids['corner']+':corner-batten-') for key in blanks)
         assert len([p for p in parts if p.get('blind_hinge') and p.get('host_blank_id')==ids['corner']+':corner-filler'])==2
@@ -748,7 +755,7 @@ def corner_joint(page, projects, pid):
         assert blanks[ids['corner']+':right']['gola_cuts'][0]['depth']==27
         assert blanks[ids['corner']+':corner-filler']['corner_step']=={'side':'left','height':27,'width':82}
         assert blanks[ids['corner']+':corner-strip-edge-face']['corner_step']['width']==31.5
-    verify_gola(495.3)
+    verify_gola(495.5)
     edit('size')
     form.locator('[name=returnDepth]').fill('400')
     form.locator('[name=returnDepth]').press('Tab')
@@ -769,7 +776,7 @@ def corner_joint(page, projects, pid):
     scene['selected_item_id']=ids['corner']+':corner-batten-upper'
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
     assert page.evaluate('()=>MF_PLANNER.adapter.selected.assistant_carcass.group_id')==ids['corner']
-    verify_gola(605.3)
+    verify_gola(605.5)
     edit('size')
     expect(form.get_by_label('Примыкание угла',exact=True)).to_have_value('edge')
     form.get_by_label('Примыкание угла',exact=True).select_option('applied')
@@ -795,7 +802,7 @@ def corner_joint(page, projects, pid):
     form.get_by_role('button',name='Закрыть',exact=True).click()
     with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-    assert payload['minimum_importer']=='9.9.86'
+    assert payload['minimum_importer']==required_importer(payload)
     parts=payload['items']
     boards={p['blank_item_id']:p for p in parts if p.get('blank') and p['blank_item_id'].startswith(ids['corner']+':')}
     assert all(p['blank']['edge_code']=='1111' for p in boards.values())
@@ -883,7 +890,7 @@ def corner_joint(page, projects, pid):
     visible_back('rabbet')
     with page.expect_download() as downloaded:click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
-    assert payload['minimum_importer']=='9.9.86' and payload['hierarchical_positions'] is False
+    assert payload['minimum_importer']==required_importer(payload) and payload['hierarchical_positions'] is False
     stock=next(row for row in payload['items'] if (row.get('construction') or {}).get('adjusted_panels'))
     width=stock['target']['width']
     c=stock['construction']
