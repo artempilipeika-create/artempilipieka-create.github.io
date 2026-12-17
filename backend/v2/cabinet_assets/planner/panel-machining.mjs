@@ -98,7 +98,17 @@ export function checkBackMount(s){
    b.kind==='groove'&&b.offset==null||s.recipe==='base'&&b.layout==='perimeter'&&b.offset+b.width>=80||(b.offset??0)+b.width>=s.depth||b.kind==='rabbet'&&(b.offset??0)!==0)
   throw Error('Проверьте посадку ХДФ 3 мм, глубину выборки и отступ от заднего торца.');
 }
-export function rearClearance(s){
+// Platforms are cut back for the appliance service space. Only the
+// cupboards above and below them have backs, never the appliance bay.
+export const applianceRearOffset=50;
+export function applianceUpperBack(o){
+ return o?.upperBack==='auto'?(o.upperVitrine?'board':'hdf'):o?.upperBack;
+}
+export function rearClearance(s,section='lower'){
+ if(s.kitchenModel==='tall-appliance'){
+  const type=section==='upper'?applianceUpperBack(s.workshop):s.workshop?.lowerBack?'hdf':null;
+  return type?applianceRearOffset+(type==='board'?18:4):0;
+ }
  const b=s.backMount;
  return b?Math.ceil(b.kind==='groove'?b.offset+b.width:backTrim(b)):s.backThickness??0;
 }

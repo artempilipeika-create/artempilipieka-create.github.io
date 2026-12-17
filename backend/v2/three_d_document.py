@@ -364,7 +364,8 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 return [*rows,_row(f"Выдвижная сушка {p['series']} {p['width']} мм · {p['finish']} с направляющими",1,'set',article)],''
             if face.get('system'):
                 return rows,''
-            depth=spec['depth']-(spec.get('backThickness') or 0)-(21 if banks[slot]['kind']=='internal' else 0)
+            rear=54 if spec.get('kitchenModel')=='tall-appliance' and (spec.get('workshop') or {}).get('lowerBack') else spec.get('backThickness') or 0
+            depth=spec['depth']-rear-(21 if banks[slot]['kind']=='internal' else 0)
             if 'installed_drawer_depth_mm' in it and banks[slot].get('railFamily')!='concealed':
                 length=it['installed_drawer_depth_mm']
                 if length is None or not float(length).is_integer() or str(int(length)) not in AKS_GUIDES:
@@ -519,12 +520,17 @@ def _panel_hardware(it):
     key=it.get('item_id','').removeprefix(str(meta.get('group_id'))+':')
     spec = meta.get('spec') or {}
     surround=spec.get('surround') or {}
-    if surround and it.get('module_type')=='blank' and re.fullmatch(r'trim-(?:cap|(?:left|right)(?:-[1-9]\d*)?)-face',key):
+    post=(it.get('kitchen_trim') or {}).get('component')=='post'
+    if post and it.get('blank_thickness_mm')!=18:
+        return [],'Для двойного добора этой толщины уточните крепление стойки.'
+    if post or surround and it.get('module_type')=='blank' and re.fullmatch(r'trim-(?:cap|(?:left|right)(?:-[1-9]\d*)?)-face',key):
         # Each complete native assembly has just one joint. Other boards and the
         # standalone end post do not add another set to the purchasing schedule.
         length=it['width'] if key=='trim-cap-face' else it['height']
         clear_span=length-2*TRIM_JOINT['symmetric_end_inset_mm']
         pairs=next((qty for limit,qty in TRIM_JOINT['pairs_by_clear_span'] if clear_span<=limit),None)
+        if post and pairs is None:
+            pairs=1+ceil(clear_span/600)
         if pairs is None:
             return [],'Эксцентрики для плиты 18 мм и шканты 8×35 (арт. '+TRIM_JOINT['dowel_article']+'). Для стыка '+str(length)+' мм количество пар указано в заметках сборки после импорта в БАЗИС.'
         return [_row('Эксцентриковая стяжка для плиты 18 мм',pairs),
@@ -624,7 +630,7 @@ def _panel_hardware(it):
         span=spec['height']-board('top')-(0 if spec.get('bottomFit')=='none' else board('bottom'))
         return [_row('Гвозди 1,4x25 РМЗ',1+ceil(max(0,span-100)/100),'pcs','16181')],None
     upper_back=key=='mezz-back' and upper and (spec.get('backThickness') or not spec.get('back'))
-    if upper_back or key=='back' and spec.get('backThickness'):
+    if upper_back or key=='back' and spec.get('backThickness') or key=='appliance-insert' and spec.get('kitchenModel')=='tall-appliance':
         # Two end cams, plus intermediate cams wherever a span exceeds 400 mm.
         per_side = max(2, 1 + ceil((it['height'] - 200) / 400))
         pairs = 2 * per_side + sum(1 + int((spec['width'] if not upper_back and spec.get(edge+'Fit')=='overlay' else it['width']) > 800)

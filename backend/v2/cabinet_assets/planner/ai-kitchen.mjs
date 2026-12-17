@@ -86,7 +86,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  const defaultWorkshop=cargo?{cargoMode:s?.workshop?.cargoMode??'center',cargoAlign:s?.workshop?.cargoAlign??(s?'manual':'auto'),cargoReference:s?.workshop?.cargoReference,cargo:s?.workshop?.cargo,
   cargoFloor:s?.workshop?.cargoFloor??!s,cargoAuto:s?.workshop?.cargoAuto??!s}:s?.workshop;
  const blindHinge=id==='base-corner'||vmud(s);
- const savedHinges=s?.front?.hinges?Object.fromEntries(Object.entries(s.front.hinges).filter(([,h])=>(blindHinge?hingeCatalogue[h.article]?.kind==='blind':Boolean(hingeCatalogue[h.article]?.frame)===vitrine)).map(([key,h])=>[key,structuredClone(h)])):null;
+ const savedHinges=s?.front?.hinges?Object.fromEntries(Object.entries(s.front.hinges).filter(([key,h])=>(blindHinge?hingeCatalogue[h.article]?.kind==='blind':Boolean(hingeCatalogue[h.article]?.frame)===(vitrine||Boolean(id==='tall-appliance'&&s.workshop?.upperVitrine&&key.startsWith('door-upper-'))))).map(([key,h])=>[key,structuredClone(h)])):null;
  const source=s?.lighting??{},left=source.left,right=source.right,line=(left??right??source.bottom)?.[0];
   const separatePenalPull=id==='tall-appliance'&&s?.kitchenPenalLowerHandle;
   const pull=s?.front?.handles?.[separatePenalPull?'door-upper-'+(s.front.swing==='right'?'right':'left'):firstDoor]??
@@ -116,7 +116,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
     ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?{drawerUnitReference:{height:s.height,gola:Boolean(s.front?.topProfile),
       pull:s.front?.topProfile?'118124':s.workshop?.pull??'none',position:s.kitchenHandlePosition??null,bank:structuredClone(s.drawerBanks[0]),
       ...(s.machining?{machining:structuredClone(s.machining)}:{})}}:{}),
-   swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.article??kitchenZ1Default.article):s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
+   swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.article??kitchenZ1Default.article):id==='tall-appliance'?savedHinges?.['door-lower-'+s?.front?.swing]?.article??(!s?.workshop?.upperVitrine?savedHinges?.['door-upper-'+s?.front?.swing]?.article:null)??'112595':s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
    backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
     feet:s?.feet?.article??'86502',handle:id==='wall-loft'?'none':separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080'),
     ...(separatePenalPull?{penalLowerHandle:{...s.kitchenPenalLowerHandle}}:{}),
@@ -240,14 +240,17 @@ export function kitchenSpec(f){
  const doorKeys=loft||basket?.attached||!doors?[]:(specialLeaves?.map(d=>d.key)??(f.swing==='pair'?['left','right']:[f.swing]).map(side=>'door-'+side));
  for(const key of doorKeys){
    const side=key.endsWith('right')?'right':'left';
-   const setting=f.id==='tall-cargo'?{article:'112595'}:f.hingeSettings?.[key]?structuredClone(f.hingeSettings[key]):{article:f.hinge};
-   if(glass&&setting.article===kitchenZ1Default.article&&setting.plate==null&&!f.hingeSettings?.[key])setting.plate=kitchenZ1Default.plate;
+   const upperFrame=penal&&s.workshop.upperVitrine&&key.startsWith('door-upper-');
+   const framed=glass||upperFrame,previous=f.hingeSettings?.[key];
+   const matching=previous&&(!penal||!key.startsWith('door-upper-')||Boolean(hingeCatalogue[previous.article]?.frame)===framed);
+   const setting=f.id==='tall-cargo'?{article:'112595'}:matching?structuredClone(previous):upperFrame?{...kitchenZ1Default}:{article:f.hinge};
+   if(framed&&setting.article===kitchenZ1Default.article&&setting.plate==null&&!matching)setting.plate=kitchenZ1Default.plate;
    const fit=hingeProduct({hinges:{[key]:setting}},key);
-   if((fit.kind==='blind')!==(f.id==='base-corner'||vmud(f))||Boolean(fit.frame)!==glass||fit.kind==='half')throw Error('Для этой стойки нужна накладная или вкладная петля соответствующего фасада.');
+   if((fit.kind==='blind')!==(f.id==='base-corner'||vmud(f))||Boolean(fit.frame)!==framed||fit.kind==='half')throw Error('Для этой стойки нужна накладная или вкладная петля соответствующего фасада.');
    s.front.hinges[key]=setting;
     const lowerDoor=separatePenalPull&&key.startsWith('door-lower-');
     const article=lowerDoor?lowerPull:f.handle;
-    if(!glass&&article!=='none'&&article!=='118124'){
+    if(!framed&&article!=='none'&&article!=='118124'){
     if(!['vertical','horizontal'].includes(f.orientation))throw Error('Выберите положение ручки на фасаде.');
      const horizontal=lowerDoor||f.orientation==='horizontal';
      const edge=horizontal?(base||lowerDoor?'top':'bottom'):(side==='left'?'right':'left');
@@ -270,7 +273,7 @@ export function kitchenSpec(f){
  if(f.id==='wall-dryer')configureDryer(s,f);
  if(f.shelves)s.shelfChoices=[Array.from({length:f.shelves},(_,i)=>{
    const value=f.shelfChoices?.[i]??shelfDefault(f.id),c=choice(value,18);
-   if(!glass&&c.kind==='glass')throw Error('Для распашного шкафа выберите полку из ЛДСП.');
+   if(!glass&&!s.workshop?.upperVitrine&&c.kind==='glass')throw Error('Для распашного шкафа выберите полку из ЛДСП.');
    return value;
  })];
  if(!['off','left','right','both'].includes(f.light)||!Object.hasOwn(lightingSystems,f.lightSystem))throw Error('Выберите вариант подсветки.');

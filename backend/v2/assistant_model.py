@@ -736,7 +736,7 @@ class KitchenMaterials(StrictModel):
     parts: dict[Annotated[str,Field(pattern=(
         r'^(left|right|back|bottom|top|plinth|rail-(front|rear|rear-lower)|'
         r'door-((upper|lower)-)?(left|right)|shelf-0-[0-9]|drawer-0-[0-2]-(face|bottom|front|rear|side-left|side-right)|'
-        r'corner-(blind|filler|return|insert-(top|bottom)|batten-lower|batten-upper|strip-(inner|end|edge-body|edge-end|edge-face))|oven-support|micro-support|appliance-cap|'
+        r'corner-(blind|filler|return|insert-(top|bottom)|batten-lower|batten-upper|strip-(inner|end|edge-body|edge-end|edge-face))|oven-support|micro-support|appliance-cap|appliance-back-(upper|lower)|appliance-insert|'
         r'sink-(base|bridge|(left|right)-(bottom|rear))|dishwasher-face|fridge-(lower|upper)|basket-face-[0-2]|tall-cargo-face)$'
     ))],UUID] = Field(default_factory=dict,max_length=64)
 
@@ -828,6 +828,9 @@ class KitchenWorkshop(StrictModel):
     blind: float | None = Field(default=None,ge=150,le=900,multiple_of=0.5,strict=True,exclude_if=lambda v:v is None)
     drawers: int | None = Field(default=None,ge=0,le=3,strict=True,exclude_if=lambda v:v is None)
     microwave: bool | None = Field(default=None,exclude_if=lambda v:v is None)
+    upperVitrine: bool | None = Field(default=None,strict=True,exclude_if=lambda v:v is None)
+    upperBack: Literal['auto','board','hdf'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    lowerBack: bool | None = Field(default=None,strict=True,exclude_if=lambda v:v is None)
     sink: bool | None = Field(default=None,exclude_if=lambda v:v is None)
     ovenLevel: float | None = Field(default=None,ge=300,le=1050,strict=True,exclude_if=lambda v:v is None)
     split: int | None = Field(default=None,ge=400,le=2000,strict=True,exclude_if=lambda v:v is None)
@@ -977,6 +980,8 @@ class CarcassDesign(CarcassSpec):
 
     @property
     def rear_clearance(self):
+        if self.kitchenModel=='tall-appliance' and self.workshop and self.workshop.lowerBack:
+            return 54
         b=self.backMount
         if b and b.layout in ('left','right','both'):
             return ceil(b.width)
@@ -1209,7 +1214,9 @@ class CarcassDesign(CarcassSpec):
             if o.cargoReference and o.cargoAlign!='auto':
                 raise ValueError('Автоматическая привязка требует выравнивания по соседнему шкафу.')
         if kind=='tall-appliance':
-            optional.add('alignment')
+            optional |= {'alignment','upperBack','upperVitrine','lowerBack'}
+            if o.upperVitrine and o.upperBack is None:
+                raise ValueError('Выберите заднюю стенку витрины над техникой.')
         if kind=='base-corner' and self.kitchenStandard in (4,5,6):
             optional |= {'cornerLayout','blindMode','magicCorner'}
             if o.magicCorner:
@@ -1292,7 +1299,9 @@ class CarcassDesign(CarcassSpec):
                       {'door-upper-'+side} if cargo_shelf else {'door-left','door-right'} if side=='pair' else {'door-'+side})
             if cargo_shelf and (side not in ('left','right') or any(h.article!='112595' or h.push for h in self.front.hinges.values())):
                 raise ValueError('Для верхней полки выберите сторону накладных петель.')
-            if set(self.front.hinges)!=expected or any((h.article in Z1_HINGES)!=(kind=='tall-vitrine') or DOOR_HINGES[h.article]['kind']=='half' for h in self.front.hinges.values()):
+            frames=expected if kind=='tall-vitrine' else {'door-upper-'+side} if kind=='tall-appliance' and o.upperVitrine else set()
+            if set(self.front.hinges)!=expected or any((h.article in Z1_HINGES)!=(key in frames) or DOOR_HINGES[h.article]['kind']=='half'
+                                                      for key,h in self.front.hinges.items()):
                 raise ValueError('Выберите совместимые петли для каждой створки.')
 
     def validate_door_layout(self,zones,drawer_pulls):

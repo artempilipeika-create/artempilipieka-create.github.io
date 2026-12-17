@@ -3,7 +3,7 @@ import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
 import {cargoLayout} from './tall-cargo.mjs';
-import {rearClearance} from './panel-machining.mjs';
+import {rearClearance,applianceRearOffset,applianceUpperBack} from './panel-machining.mjs';
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
@@ -53,7 +53,8 @@ export function workshopOptions(id,stored={}){
  }
  if(id==='base-drawer-unit')o.drawers=stored.drawers??2;
  if(appliancePenal(id)){
-  Object.assign(o,{drawers:stored.drawers??1,microwave:stored.microwave??true,ovenLevel:stored.ovenLevel??640});
+  Object.assign(o,{drawers:stored.drawers??1,microwave:stored.microwave??true,ovenLevel:stored.ovenLevel??640,
+   upperVitrine:stored.upperVitrine??false,upperBack:stored.upperBack??'auto',lowerBack:stored.lowerBack??false});
   if(stored.alignment)o.alignment=structuredClone(stored.alignment);
  }
  if(id==='tall-fridge')o.split=stored.split??820;
@@ -286,13 +287,36 @@ export function edgeHandleSetback(handle,edge){
  const rearPlate=handleCatalogue[handle?.article]?.rearPlate;
  return handle?.edge===edge&&rearPlate ? Math.ceil(rearPlate+1) : 0;
 }
+export function applianceBackPanels(s){
+ if(!appliancePenal(s.kitchenModel))return [];
+ const o=s.workshop,t=s.thickness,panels=[];
+ const segment=(key,title,type,bottom,top)=>{
+  if(!type)return;
+  const hdf=type==='hdf',thickness=hdf?3:18;
+  // A 3 mm panel enters each 5 mm groove by 4 mm. Keep the lower
+  // edge on its supporting shelf even after fractional facade alignment.
+  const height=Math.floor((top-bottom)*2+1e-6)/2;
+  const clearance=rearClearance(s,key);
+  panels.push({key:hdf?'appliance-back-'+key:'appliance-insert',title:'Задняя стенка · '+title+(hdf?' · ЛХДФ 3 мм':' · ЛДСП 18 мм'),
+   hdf,thickness,length:s.width-2*t+(hdf?8:0),bottom,height,z:-s.depth/2+clearance-thickness/2});
+ };
+ segment('upper',o.microwave?'над СВЧ':'над духовкой',applianceUpperBack(o),ovenEnd(s)+t,s.height-t);
+ if(o.lowerBack)segment('lower','под духовкой','hdf',t,ovenLevel(s)-t);
+ return panels;
+}
+export function applianceBackCuts(panels,key,bottom,height){
+ if(!['left','right'].includes(key))return [];
+ const mm=value=>Math.round(value*1000)/1000;
+ return panels.filter(p=>p.hdf).map(p=>({kind:'groove',edge:'x0',face:key==='left'?0:1,
+  offset:applianceRearOffset,width:4,depth:5,start:mm(p.bottom-bottom),end:mm(bottom+height-p.bottom-p.height)}));
+}
 export function workshopBoards(s,add,sides){
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
  const {width:w,depth:d,height:h,thickness:t}=s;
  const platform=(key,title,bottom,handleSetback=0)=>{
   const golaSetback=!revisedPenalDatum(s)&&s.front?.topProfile&&(facadeOvenDatum(s)||!o.alignment?.lowerFaces)&&!decorativeOvenGola(s)&&bottom===ovenLevel(s)-t?27:0;
   const setback=Math.max(golaSetback,handleSetback);
-  add(key,title,'horizontal',w-2*t,d-50-setback,t,0,bottom,(50-setback)/2,'1000',{left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:(50-setback)/2-sides.left.z},'board/confirmat');
+  add(key,title,'horizontal',w-2*t,d-applianceRearOffset-setback,t,0,bottom,(applianceRearOffset-setback)/2,'1000',{left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:(50-setback)/2-sides.left.z},'board/confirmat');
  };
  if(vmud(s)){
   // Dimensions taken from the mirrored ВМУД1 L/P fragments. Distances start at

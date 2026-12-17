@@ -25,7 +25,7 @@ const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
  if(item.blank_thickness_mm===16&&(/^drawer-\d+-\d+-(bottom|rear)$/.test(key)||key.startsWith('sink-')))return 'drawer';
- if(key==='back'||key==='mezz-back'&&item.blank_thickness_mm<=4||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
+ if(key==='back'||key.startsWith('appliance-back-')||key==='mezz-back'&&item.blank_thickness_mm<=4||(item.blank_thickness_mm===3&&/^drawer-\d+-\d+-bottom$/.test(key)))return 'back';
  if(key==='plinth')return 'plinth';
  if(isCornerBodyBoard(item.assistant_carcass?.spec,key))return 'body';
  if(key==='corner-strip-edge-face')return 'front';
@@ -251,7 +251,7 @@ export function applyKitchenParameters(adapter,parameters,existing){
 export function kitchenRoomAdjustment(adapter,room,preferred='right'){
  const {items,room:before}=adapter;
  if(before.width===room.width&&before.depth===room.depth)return null;
- const trims=items.filter(it=>it.kitchen_trim?.mount==='wall');
+ const trims=items.filter(it=>it.kitchen_trim?.mount==='wall'&&!it.kitchen_trim.component&&it.kitchen_trim.part!==-1);
  if(trims.length<2)return null;
  const rotation=trims[0].rotation||0,wall=Object.keys(rowWalls).find(key=>rowWalls[key]===rotation);
  if(!wall)return null;
@@ -325,7 +325,7 @@ export function fitKitchenRowAdjustment(adapter,settings){
    width_mm:settings.mount==='wall'?settings.width:null,height_mm:null,
    projection_mm:settings.mount==='overlay'?settings.projection:0,
    ...(tier==='tall'?{start:settings.start??'plinth',joints_mm:settings.joints??[]}:{} )};
- const oldTrim=parts.find(it=>it.kitchen_trim&&sameKitchenTrim(it.kitchen_trim,trim)&&(it.kitchen_trim.part??0)===0);
+ const oldTrim=parts.find(it=>it.kitchen_trim&&!it.kitchen_trim.component&&sameKitchenTrim(it.kitchen_trim,trim)&&(it.kitchen_trim.part??0)===0);
  for(const {item,id,width,newWidth,x,z} of plan.placements){
   if(width===newWidth&&x===item.x&&z===item.z)continue;
   const meta=item.assistant_carcass;

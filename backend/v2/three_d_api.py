@@ -124,6 +124,7 @@ class KitchenSideTrim(StrictModel):
     cabinet_id: str=Field(min_length=1,max_length=80)
     side: Literal['left','right']
     mount: Literal['overlay','wall']
+    component: Literal['liner','post']|None=Field(default=None,exclude_if=lambda v:v is None)
     width_mm: int|float|None=Field(default=None,ge=40,le=1200)
     height_mm: int|None=Field(default=None,ge=100,le=3000,strict=True)
     projection_mm: int=Field(default=0,ge=0,le=300,strict=True)
@@ -551,7 +552,8 @@ class FurnitureItem(StrictModel):
         metal_board=self.blank_thickness_mm==16 and bool(re.fullmatch(r'drawer-\d+-\d+-(bottom|rear)',key)
             or group and group.spec.sinkDrawer and re.fullmatch(r'sink-(base|bridge|(left|right)-(bottom|rear))',key))
         upper_turn=bool(group and group.spec.kitchenModel=='wall-corner' and group.spec.workshop and group.spec.workshop.cornerFinish=='vmud' and key in ('back','corner-strip-edge-body','corner-strip-edge-face','corner-strip-edge-end','corner-insert-bottom','corner-insert-top'))
-        precise_part=metal_board or key in ('oven-support','micro-support','appliance-cap') or aligned_door
+        appliance_back=bool(group and group.spec.kitchenModel=='tall-appliance' and key in ('appliance-back-upper','appliance-back-lower','appliance-insert'))
+        precise_part=metal_board or key in ('oven-support','micro-support','appliance-cap') or aligned_door or appliance_back
         if precise_part and any(not on_grid(v,1000) for v in vertical):
             raise ValueError('Точность этой детали до 0,001 мм.')
         basket_face=bool(self.blank_axis=='front' and group and (group.spec.kitchenBasket or group.spec.sinkDrawer) and re.fullmatch(r'basket-face-[1-3]',key))
@@ -598,7 +600,7 @@ class FurnitureItem(StrictModel):
             if grip:
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
-            fitted_width=(group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back','back-right')) or (back_key=='right' and mount and mount.kind=='rabbet')
+            fitted_width=appliance_back or (group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back','back-right')) or (back_key=='right' and mount and mount.kind=='rabbet')
             width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else panel_step
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
             if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else panel_step)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
@@ -634,10 +636,13 @@ class FurnitureItem(StrictModel):
         if self.kitchen_trim:
             trim_setup=self.kitchen_trim
             toe=trim_setup.part==-1
+            post=trim_setup.component=='post'
             if (self.module_type!='blank' or self.assistant_carcass or self.blank_binding or self.blank_shelf
-                or self.blank_axis!=('side' if trim_setup.mount=='overlay' and not toe else 'front')
+                or trim_setup.component and (trim_setup.mount!='wall' or toe)
+                or post and self.blank_width_mm!=80
+                or self.blank_axis!=('side' if post or trim_setup.mount=='overlay' and not toe else 'front')
                 or self.blank_thickness_mm is None or self.blank_thickness_mm<10
-                or trim_setup.width_mm is not None and (trim_setup.mount!='wall' or trim_setup.width_mm!=self.blank_width_mm)
+                or trim_setup.width_mm is not None and (trim_setup.mount!='wall' or not post and trim_setup.width_mm!=self.blank_width_mm)
                 or trim_setup.part is not None and trim_setup.tier!='tall'
                 or toe and (trim_setup.start!='plinth' or not self.item_id.endswith(':kitchen-toe'))
                 or trim_setup.tier!='tall' and trim_setup.height_mm is not None and trim_setup.height_mm!=self.blank_length_mm):
@@ -1162,10 +1167,13 @@ class Scene(StrictModel):
         trim_keys=set()
         for item in self.items:
             if trim:=item.kitchen_trim:
-                key=(trim.cabinet_id,trim.side,trim.tier=='mezzanine',trim.part or 0)
+                key=(trim.cabinet_id,trim.side,trim.tier=='mezzanine',trim.part or 0,trim.component)
                 if key[0] not in cabinet_ids or key in trim_keys:
                     raise ValueError('У кухонной планки должен быть модуль, по одной планке на торец.')
                 trim_keys.add(key)
+        for key in trim_keys:
+            if key[-1] and any((*key[:-1],component) not in trim_keys for component in (None,'liner','post')):
+                raise ValueError('У двойного добора должны быть лицевая планка, вторая планка и стойка.')
         if self.module_type!='blank' and (self.width<150 or self.height<250 or self.depth<200):
             raise ValueError('Размер меньше допустимого для модуля')
         if self.upperMountingRule == 'worktop600':

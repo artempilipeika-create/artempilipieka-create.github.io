@@ -291,7 +291,7 @@ def appliances_and_trims(page, projects, pid):
     page.evaluate('() => MF_PLANNER.bridge.save()')
     scene=Scene.model_validate(projects.projects[pid]['scene'])
     parts=[it for it in scene.items if it.kitchen_trim]
-    assert sorted((it.kitchen_trim.side,it.blank_axis,it.height) for it in parts)==[('left','front',722),('right','side',700)]
+    assert sorted((it.kitchen_trim.side,it.blank_axis,it.height) for it in parts)==[('left','front',722),('left','front',722),('left','side',722),('right','side',700)]
     assert next(it for it in scene.items if it.item_id==builtin).appliance_details.refrigerator.width==550
     from backend.v2.assembly_documents import prepare
     drawing=prepare(scene.model_dump(mode='json'))
@@ -301,11 +301,11 @@ def appliances_and_trims(page, projects, pid):
         click_bazis_export(page)
     payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
     exports=[it for it in payload['items'] if it.get('blank_item_id') in trim_ids]
-    assert len(exports)==2 and len({it['assembly_module']['number'] for it in exports})==1
+    assert len(exports)==4 and len({it['assembly_module']['number'] for it in exports})==1
     assert all(it['cabinet_block']['id'] == str(parts[0].kitchen_trim.cabinet_id) for it in exports)
     page.evaluate('pid => MF_PLANNER.bridge.open(pid)',pid)
     opened(page,pid)
-    assert len([p for p in furniture(page)['items'] if p.get('kitchen_trim')])==2
+    assert len([p for p in furniture(page)['items'] if p.get('kitchen_trim')])==4
     assert page.evaluate("""() => {
         const state=MF_PLANNER.adapter.state;
         return state.room.features.some(f=>f.kind==='gas_cooker' && f.width===555) &&

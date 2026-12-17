@@ -1151,7 +1151,22 @@
       const back=local.z-it.depth/2-k.rearServiceGapMm,top=level+it.height;
       const key=[rotation,mmNumber(back),top,k.countertopDepthMm,k.countertopThicknessMm].join('|');
       if(!groups.has(key))groups.set(key,[]);
-      groups.get(key).push({it,k,assembledBase,rotation,back,top,level,lo:local.x-it.width/2,hi:local.x+it.width/2});
+      const bodyLo=local.x-it.width/2,bodyHi=local.x+it.width/2;
+      let lo=bodyLo,hi=bodyHi;
+      if(k.countertopEnabled&&k.countertopThicknessMm>0){
+        const id=it.assistant_carcass?.group_id??it.item_id;
+        for(const panel of items){
+          const trim=panel.kitchen_trim;
+          if(trim?.cabinet_id!==id||trim.component||trim.part===-1||trim.tier==='mezzanine'||
+             (panel.rotation||0)!==rotation||Math.abs(panel.elevation_mm+panel.height-top)>.5)continue;
+          const p=rotateXZ(panel.x,panel.z,-rotation);
+          if(p.z-panel.depth/2>=back+k.countertopDepthMm||p.z+panel.depth/2<=back)continue;
+          // Cover the outer edge without moving the cabinet, its toe or the cutouts.
+          if(trim.side==='left'&&Math.abs(bodyLo-(p.x+panel.width/2))<=.5)lo=Math.min(lo,p.x-panel.width/2);
+          if(trim.side==='right'&&Math.abs(bodyHi-(p.x-panel.width/2))<=.5)hi=Math.max(hi,p.x+panel.width/2);
+        }
+      }
+      groups.get(key).push({it,k,assembledBase,rotation,back,top,level,lo,hi,bodyLo,bodyHi});
     }
     for(const members of groups.values()){
       members.sort((a,b)=>a.lo-b.lo);const contiguous=[];
@@ -1179,8 +1194,8 @@
             const y=role==='counter'?m.top+k.countertopThicknessMm/2:m.level+k.legHeightMm/2;
             const height=role==='counter'?k.countertopThicknessMm:k.legHeightMm,depth=role==='counter'?k.countertopDepthMm:18;
             const stock=role==='counter'?k.countertopStockLengthMm:null;
-            const c=cornerSpec(it),lo=m.lo+(role==='plinth'&&c?.side!=='right'?(c?.wall_gap_mm||0):0),
-              hi=m.hi-(role==='plinth'&&c?.side==='right'?c.wall_gap_mm:0);
+            const c=cornerSpec(it),lo=(role==='plinth'?m.bodyLo:m.lo)+(role==='plinth'&&c?.side!=='right'?(c?.wall_gap_mm||0):0),
+              hi=(role==='plinth'?m.bodyHi:m.hi)-(role==='plinth'&&c?.side==='right'?c.wall_gap_mm:0);
             const last=sections.at(-1);
             if(last&&last.hi===lo&&last.id===id&&last.z===z&&last.y===y&&last.height===height&&last.stock===stock){last.hi=hi;last.ids.push(it.item_id);}
             else sections.push({lo,hi,z,y,height,depth,id,stock,ids:[it.item_id]});
@@ -1319,12 +1334,16 @@
   // host panel. Permit only the intersection that actually lies inside that cut.
   function fittedBackOverlap(first,second,box,other){
     const group=first.assistant_carcass?.group_id;
-    if(!group||second.assistant_carcass?.group_id!==group||!first.assistant_carcass.spec.backMount)return false;
-    const backKeys=[':back',':mezz-back'];
+    if(!group||second.assistant_carcass?.group_id!==group)return false;
+    const spec=first.assistant_carcass.spec,appliance=spec.kitchenModel==='tall-appliance';
+    const kind=appliance?'groove':spec.backMount?.kind;
+    if(!kind)return false;
+    const backKeys=appliance?[':appliance-back-upper',':appliance-back-lower']:[':back',':mezz-back'];
     const back=backKeys.find(key=>first.item_id===group+key||second.item_id===group+key);
     if(!back)return false;
     const host=first.item_id===group+back?second:first;
     const hostKey=host.item_id.slice(group.length);
+    if(appliance&&![':left',':right'].includes(hostKey))return false;
     if(hostKey.startsWith(':mezz-')!==(back===':mezz-back')||
       !host.blank_machining||!['side','horizontal'].includes(host.blank_axis))return false;
     const side=host.blank_axis==='side',T=host.blank_thickness_mm;
@@ -1336,7 +1355,7 @@
           coords.push([p.z+host.depth/2,side?up:p.x+host.width/2,side?T/2-p.x:up]);
         }
     const inside=(v,lo,hi)=>v>=lo-.001&&v<=hi+.001;
-    return host.blank_machining.some(c=>c.kind===first.assistant_carcass.spec.backMount.kind&&c.edge==='x0'&&
+    return host.blank_machining.some(c=>c.kind===kind&&c.edge==='x0'&&
       coords.every(([u,v,t])=>inside(u,c.offset||0,(c.offset||0)+c.width)&&
         inside(v,c.start||0,host.blank_length_mm-(c.end||0))&&inside(c.face?T-t:t,0,c.depth)));
   }

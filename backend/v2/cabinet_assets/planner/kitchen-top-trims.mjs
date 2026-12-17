@@ -42,9 +42,18 @@ function roofs(items,room){
   const extension=spec?.surround?.upper?mezzanineGeometry(spec).extension:
    it.kitchenMezzanine?Math.round(sourceFrontProjection(it)+it.kitchenMezzanine.projection-20):0;
   const front=left.z+extension;
-  const points=[...new Set([left.x,right.x])].flatMap(x=>[left.rear,front].map(z=>worldPoint({x,z},rotation)));
+  const ends={lo:left.x,hi:right.x};
+  for(const panel of items){
+   const trim=panel.kitchen_trim;
+   if(trim?.cabinet_id!==id||trim.component||trim.part===-1||panel.rotation!==rotation||
+      Math.abs(panel.elevation_mm+panel.height-base)>.5)continue;
+   const sign=trim.side==='left'?-1:1,key=sign<0?'lo':'hi',x=localPoint(panel,rotation).x;
+   if(Math.abs(x-sign*panel.width/2-ends[key])<=.5)ends[key]=x+sign*panel.width/2;
+  }
+  const points=Object.values(ends).flatMap(x=>[left.rear,front].map(z=>worldPoint({x,z},rotation)));
   const turn=spec?.kitchenModel==='wall-corner'&&spec.workshop.cornerFinish;
-  result.set(id,{id,type,rotation,turn:turn&&{end:(spec.front.swing==='right')===(turn!=='vmud')?'lo':'hi',gap:turn==='vmud'?68:turn==='edge'?82:36,face:spec.workshop.blind-(turn==='vmud'?50:65)},lo:Math.round(left.x),hi:Math.round(right.x),face:Math.round(front),
+  result.set(id,{id,type,rotation,turn:turn&&{end:(spec.front.swing==='right')===(turn!=='vmud')?'lo':'hi',gap:turn==='vmud'?68:turn==='edge'?82:36,face:spec.workshop.blind-(turn==='vmud'?50:65)},lo:Math.round(ends.lo),hi:Math.round(ends.hi),face:Math.round(front),
+   facade:Math.round(left.mezz?left.z+left.mezz.frontOffset:left.front),
    rear:Math.round(left.rear),bottom:Math.round(left.y),base:Math.round(base),loft:spec?.kitchenModel==='wall-loft',bounds:['x','z'].map(k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))])});
  }
  const rows=[...result.values()];
@@ -109,7 +118,10 @@ function closeCorners(spans,width,projection){
    return Math.max(Math.abs(j.outer[i]-other.outer),Math.abs(j.inner[i]-other.inner))<100||
     Math.sign(j.outer[i]-other.outer)!==(end==='lo'?-1:1)||Math.sign(j.inner[i]-other.inner)!==(end==='lo'?-1:1);
   }))continue;
-  j.spans.forEach((s,i)=>{s.corners[j.ends[i]]={outer:j.outer[i],inner:j.inner[i]};});
+  // A front covers its side return in either orientation of the kitchen.
+  const primary=j.spans.findIndex(s=>!s.isReturn);
+  const through=j.spans.filter(s=>!s.isReturn).length===1?primary:j.spans.findIndex(s=>s.rotation%180===0);
+  j.spans.forEach((s,i)=>{s.corners[j.ends[i]]={outer:j.outer[i],inner:j.inner[i],through:i===through};});
  }
 }
 
@@ -135,12 +147,12 @@ export function kitchenTopTrimPlans(items,room,preferences){
   let exposed=[[roof.lo,roof.hi]];
   for(const other of above)exposed=exposed.flatMap(([lo,hi])=>other.lo>=hi||other.hi<=lo?
    [[lo,hi]]:[[lo,Math.min(hi,other.lo)],[Math.max(lo,other.hi),hi]].filter(([a,b])=>b-a>=100));
-  return exposed.map(([lo,hi])=>({...roof,lo,hi,top:roof.base}));
+  return exposed.map(([lo,hi])=>({...roof,lo,hi,top:roof.base,face:style==='straight'?roof.facade:roof.face}));
  });
  const strips=finished.map(r=>({...r,roofs:[r]}));
  for(const roof of finished.filter(r=>r.type==='tall'))for(const [side,sign] of [['lo',-1],['hi',1]]){
   const x=roof[side],span=roof.rotation%180?room.depth:room.width;
-  if(x*sign+projection>span/2)continue;
+  if(x*sign+projection>span/2||style==='straight'&&x*sign>=span/2-.5)continue;
   const exposedFrom=Math.round(Math.max(roof.rear,...finished.filter(other=>other!==roof&&other.top===roof.top).flatMap(other=>{
    if(other.rotation===roof.rotation){
     const gap=sign*((sign<0?other.hi:other.lo)-x);
@@ -153,34 +165,40 @@ export function kitchenTopTrimPlans(items,room,preferences){
   if(roof.face-exposedFrom<100)continue;
   const rotation=(roof.rotation+(sign<0?90:270))%360;
   const [a,b]=[exposedFrom,roof.face].map(z=>localPoint(worldPoint({x,z},roof.rotation),rotation));
-  strips.push({rotation,lo:Math.min(a.x,b.x),hi:Math.max(a.x,b.x),face:a.z,top:roof.top,type:'tall',roofs:[roof]});
+  strips.push({rotation,isReturn:true,lo:Math.min(a.x,b.x),hi:Math.max(a.x,b.x),face:a.z,top:roof.top,type:'tall',roofs:[roof]});
  }
  const bands=runs(strips,['rotation','face','top']).map(s=>({...s,corners:{}}));
  if(style==='straight'){
-  // Butt joint. A single arm crosses the full depth of the other assembly.
-  closeCorners(bands,width+thickness,0);
+  // At a butt joint each layer meets its counterpart. Terminating all
+  // three boards at the same coordinate leaves a hole behind the face.
+  const depth=width+thickness;
+  closeCorners(bands,depth,0);
   return bands.flatMap((s,i)=>{
-   const limit=side=>{
-    const cut=s.corners[side];
-    if(!cut)return s[side];
-    return (side==='lo')===(s.rotation%180===0)?Math.min(cut.outer,cut.inner):Math.max(cut.outer,cut.inner);
-   };
-   const lo=limit('lo'),hi=limit('hi'),count=Math.ceil((hi-lo)/maxLength);
-   if(hi-lo<100)throw Error('Для прямого карниза нужен участок от 100 мм.');
-   return Array.from({length:count},(_,j)=>{
-    const from=lo+Math.round((hi-lo)*j/count),length=lo+Math.round((hi-lo)*(j+1)/count)-from;
-    const piece=(key,name,axis,across,offset,rise)=>{
+   const piece=(key,name,axis,across,offset,rise)=>{
+    const limit=side=>{
+     const cut=s.corners[side];
+     if(!cut)return s[side];
+     const half=(axis==='horizontal'?across:thickness)/2;
+     const at=d=>cut.outer+(cut.inner-cut.outer)*d/depth;
+     const bound=(side==='lo')===cut.through?Math.min:Math.max;
+     return bound(at(offset-half),at(offset+half));
+    };
+    const lo=limit('lo'),hi=limit('hi'),count=Math.ceil((hi-lo)/maxLength);
+    if(hi-lo<100)throw Error('Для прямого карниза нужен участок от 100 мм.');
+    return Array.from({length:count},(_,j)=>{
+     const at=n=>lo+Math.round((hi-lo)*2*n/count)/2;
+     const from=at(j),length=at(j+1)-from;
      const center=worldPoint({x:from+length/2,z:s.face-offset},s.rotation);
      const item=blankItem({...center,item_id:'kitchen-straight-'+i+'-'+j+'-'+key,
       name:'Прямой карниз · '+name,rotation:s.rotation,body_variant_id:material,edging:preferences.edging,
       blank_axis:axis,blank_length_mm:length,blank_width_mm:across,blank_thickness_mm:thickness,
       blank_edge_thickness_mm:1,blank_edge_code:'1111',elevation_mm:s.top+rise});
      return {item,ends:{left:null,right:null},members:s.roofs.map(r=>r.id),tier:s.roofs.some(r=>r.type==='tall')?'tall':'wall'};
-    };
-    return [piece('face','Лицевая планка','back',height,thickness/2,0),
-     piece('inner','Внутренняя планка','back',height-thickness-20,1.5*thickness,thickness),
-     piece('support','Основание','horizontal',width,thickness+width/2,0)];
-   }).flat();
+    });
+   };
+   return [...piece('face','Лицевая планка','back',height,thickness/2,0),
+    ...piece('inner','Внутренняя планка','back',height-thickness-20,1.5*thickness,thickness),
+    ...piece('support','Основание','horizontal',width,thickness+width/2,0)];
   });
  }
  closeCorners(bands,width,projection);

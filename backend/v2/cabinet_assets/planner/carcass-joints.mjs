@@ -1,5 +1,6 @@
 import {ovenBottomRecess} from './kitchen-workshop.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
+import trimJoint from './wardrobe-trim-joint.json' with {type:'json'};
 import {horizontalProfileCuts} from './wardrobe-door-hardware.mjs';
 import {backTrim} from './panel-machining.mjs';
 import {anchoredShelf,hasFacadeProfiles} from './wardrobe-door-layout.mjs';
@@ -155,7 +156,8 @@ export function backRows(panel){
    return rows;
  }
  const upper=panel.item_id===meta?.group_id+':mezz-back'&&s?.surround?.upper;
- if(upper?!(s.back?s.backThickness:18):!s?.backThickness||panel.item_id!==meta.group_id+':back')return [];
+ const insert=s?.kitchenModel==='tall-appliance'&&panel.item_id===meta.group_id+':appliance-insert';
+ if(!insert&&(upper?!(s.back?s.backThickness:18):!s?.backThickness||panel.item_id!==meta.group_id+':back'))return [];
  const w=panel.width,h=panel.height,rows=[];
  function pair(edge,x,y,dx,dy,roll,alongX,alongY){
    rows.push({edge,kind:'cam',x,y,dx,dy,roll},
@@ -184,9 +186,10 @@ function nativeBackJoints(panel,byId){
  const angle=panel.rotation||0,centre=localPoint(panel,angle);
  return backRows(panel).map(({edge,kind,x,y,dx,dy,roll})=>{
    const upper=panel.item_id.endsWith(':mezz-back'),spec=panel.assistant_carcass.spec;
-   const thickness=upper&&!spec.back?18:panel.item_id.endsWith(':rear-brace')?spec.thickness:spec.backThickness;
+   const insert=panel.item_id.endsWith(':appliance-insert');
+   const thickness=insert||upper&&!spec.back?18:panel.item_id.endsWith(':rear-brace')?spec.thickness:spec.backThickness;
    // The upper support of a base cabinet with a laminated back is its rear rail.
-   const hostKey=!upper&&edge==='top'&&spec.recipe==='base'?'rail-rear':edge;
+   const hostKey=insert&&edge==='bottom'?'appliance-cap':!upper&&edge==='top'&&spec.recipe==='base'?'rail-rear':edge;
    const hostId=panel.assistant_carcass.group_id+(upper?':mezz-':':')+hostKey,host=byId.get(hostId);
    const mount={x:centre.x+x,z:centre.z-panel.depth/2+(kind==='confirmat'?panel.depth/2:9)},height=panel.elevation_mm+y;
    const at=host&&localPoint(host,angle),side=dx!==0;
@@ -288,6 +291,39 @@ export function cornerPanelJoints(panel,find,requireSides=true){
 }
 
 import {deskHutchComponent} from './desk-layout.mjs';
+// Vertical post meets the inner strip at its front end. Use the same
+// 18 mm cam and 8×35 dowel family as the workshop's side returns.
+export function kitchenPostRows(post){
+ if(post.kitchen_trim?.component!=='post'||post.width!==18)return [];
+ const inset=trimJoint.symmetric_end_inset_mm,span=post.height-2*inset;
+ const count=trimJoint.pairs_by_clear_span.find(([limit])=>span<=limit)?.[1]??(1+Math.ceil(span/600));
+ const rows=[];
+ for(let i=0;i<count;i++){
+  const y=count===1?Math.round(post.height/2)-16:Math.round((inset+i*span/(count-1))*10)/10;
+  rows.push({kind:'cam',y},{kind:'dowel',y:y+(y<=post.height/2?32:-32)});
+ }
+ return rows;
+}
+function kitchenPostJoints(post,byId){
+ const rows=kitchenPostRows(post);
+ if(!rows.length)return [];
+ const liner=byId.get(post.item_id.replace(/:kitchen-post$/,':kitchen-liner'));
+ const angle=post.rotation||0,at=localPoint(post,angle),right=post.kitchen_trim.side==='right';
+ const z=at.z+post.depth/2;
+ if(!liner||liner.kitchen_trim?.component!=='liner'||liner.depth!==18||liner.rotation!==post.rotation||
+    liner.elevation_mm!==post.elevation_mm||liner.height!==post.height||
+    Math.abs(localPoint(liner,angle).z-liner.depth/2-z)>.01||
+    Math.abs(localPoint(liner,angle).x-at.x)+post.width/2>liner.width/2+.01)
+  throw Error(post.name+' · проверьте примыкание стойки к внутренней планке.');
+ const point=worldPoint({x:at.x,z},angle);
+ return rows.map(({kind,y})=>{
+  const [source_file,source_sha256]=fittings[kind];
+  return {name:source_file.slice(0,-5)+' · '+post.name,joint_part:kind,joint_back_face:true,
+   joint_roll_deg:right?180:0,joined_panel_id:post.item_id,host_blank_id:liner.item_id,source_file,source_sha256,
+   rotation:(angle+(right?90:270))%360,position:{...point,y:post.elevation_mm+y},elastic_resize:false};
+ });
+}
+
 export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
   items=items.map(deskHutchComponent);
   const byId=new Map(items.map(it=>[it.item_id,it])),out=[];
@@ -335,7 +371,7 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
     }
   }
   if(checkOpposing)checkOpposingJoints(out,items);
-  for(const it of items)out.push(...dividerJoints(it,byId),...nativeBackJoints(it,byId));
+  for(const it of items)out.push(...dividerJoints(it,byId),...nativeBackJoints(it,byId),...kitchenPostJoints(it,byId));
   return out;
 }
 function checkOpposingJoints(out,items){

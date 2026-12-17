@@ -105,13 +105,29 @@ function fittedTrims(item,previous,anchor,items,room){
   const pieces=tower?kitchenTrimPieces(bottom,top,settings.joints_mm??[],datum.mezz?Math.round(datum.bodyTop):null):[{bottom,height:top-bottom}];
   const rows=pieces.map((piece,i)=>({
     ...item,
-    ...blankItem({...item,item_id:previous.find(it=>(it.kitchen_trim.part??0)===i)?.item_id??(i?item.item_id+':'+(i+1):item.item_id),
+    ...blankItem({...item,item_id:previous.find(it=>!it.kitchen_trim.component&&(it.kitchen_trim.part??0)===i)?.item_id??(i?item.item_id+':'+(i+1):item.item_id),
       name:label+' · '+side+' · '+(anchor.assistant_carcass?.name||anchor.name)+(pieces.length>1?' · часть '+(i+1):''),
       x:Math.round(x*4)/4,z:Math.round(z*4)/4,rotation:datum.rotation,elevation_mm:piece.bottom,
       blank_axis:wall?'front':'side',blank_length_mm:piece.height,blank_width_mm:partWidth,
     }),
     kitchen_trim:{...settings,...(tower?{part:i}:{})}
   }));
+  // Two parallel strips occupy one gap. The return butts against the rear
+  // strip, with its broad face on the side of the cabinet.
+  if(wall)for(const face of rows.slice()){
+    for(const component of ['liner','post']){
+      const post=component==='post',depth=post?80:t;
+      const pos=worldPoint({x:datum.x+datum.sign*(post?t:partWidth)/2,
+        z:front-(post?2:1)*t-depth/2},datum.rotation);
+      const old=previous.find(p=>p.kitchen_trim.component===component&&
+        (p.kitchen_trim.part??0)===(face.kitchen_trim.part??0));
+      const board=blankItem({...face,item_id:old?.item_id??face.item_id+':kitchen-'+component,
+        name:(post?'Боковая стойка 80 мм':'Вторая планка')+' · '+face.name,
+        x:Math.round(pos.x*4)/4,z:Math.round(pos.z*4)/4,blank_axis:post?'side':'front',
+        blank_width_mm:post?depth:partWidth});
+      rows.push({...board,kitchen_trim:{...face.kitchen_trim,component}});
+    }
+  }
   if(tower&&settings.start!=='floor'&&datum.plinth>=40&&datum.plinthZ!=null){
     const width=wall?partWidth:t;
     const pos=worldPoint({x:datum.x+datum.sign*width/2,z:datum.plinthZ},datum.rotation);
@@ -126,7 +142,7 @@ export function putKitchenTrim(adapter,settings,style={}){
   const items=adapter.items,anchor=kitchenTrimAnchor(items,settings.cabinet_id);
   if(!anchor)throw Error('Выберите кухонный модуль.');
   const previous=items.filter(it=>it.kitchen_trim&&sameKitchenTrim(it.kitchen_trim,settings));
-  const source=previous.find(it=>(it.kitchen_trim.part??0)===0)??{item_id:crypto.randomUUID(),blank_thickness_mm:18,blank_edge_thickness_mm:1,blank_edge_code:'1111',
+  const source=previous.find(it=>!it.kitchen_trim.component&&(it.kitchen_trim.part??0)===0)??{item_id:crypto.randomUUID(),blank_thickness_mm:18,blank_edge_thickness_mm:1,blank_edge_code:'1111',
     body_variant_id:anchor.assistant_carcass?.spec.kitchenMaterials?.body??anchor.body_variant_id??DEFAULT_MATERIALS.body_variant_id};
   const rows=fittedTrims({...source,...style,kitchen_trim:settings},previous,anchor,items,adapter.room);
   const next=items.filter(it=>!previous.includes(it)).concat(rows);
@@ -138,7 +154,7 @@ export function fitKitchenTrims(items,room){
   if(!items.some(it=>it.kitchen_trim))return items;
   const fitted=items.flatMap(it=>{
     if(!it.kitchen_trim)return [it];
-    if((it.kitchen_trim.part??0)!==0)return [];
+    if(it.kitchen_trim.component||(it.kitchen_trim.part??0)!==0)return [];
     const anchor=kitchenTrimAnchor(items,it.kitchen_trim.cabinet_id);
     if(!anchor)return [];
     if(it.kitchen_trim.tier==='mezzanine'&&!specMezzanine(anchor))return [];

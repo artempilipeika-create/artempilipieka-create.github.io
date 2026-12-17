@@ -72,7 +72,8 @@ test('long ready kitchens split standard worktops and plinths at cabinet boundar
   assert.equal(parts.length,length===3000?1:2);
   assert.equal(run.countertopStockLengthMm,4100);
   assert.equal(parts.reduce((n,p)=>n+p.length,0),run.countertopActualLengthMm);
-  assert.equal(plinths.reduce((n,it)=>n+it.blank_length_mm,0),run.countertopActualLengthMm);
+  assert.equal(run.countertopActualLengthMm,length);
+  assert.equal(plinths.reduce((n,it)=>n+it.blank_length_mm,0),length-100);
   assert.ok(parts.every(p=>p.length>0&&p.length<=4080));
   const owners=parts.flatMap(p=>p.module_ids);
   assert.equal(new Set(owners).size,owners.length);
@@ -92,7 +93,7 @@ test('re-measurement keeps group IDs, fixtures, widths, saved edits and both row
    assert.ok(old);
    if(it.kitchen_trim){
     const w=it.kitchen_trim.side==='right'?100:50;
-    assert.equal(it.width,w);assert.equal(it.kitchen_trim.width_mm,w);
+    assert.equal(it.width,it.kitchen_trim.component==='post'?18:w);assert.equal(it.kitchen_trim.width_mm,w);
    }else{
     assert.deepEqual(it.assistant_carcass.spec,old.assistant_carcass.spec);
     assert.equal(it.name,old.name);
@@ -234,13 +235,17 @@ test('a tall filler splits at the workshop datum, extends the toe kick and expor
  a.state.items.push(tower);
  const setup={cabinet_id:tower.item_id,side:'right',mount:'wall',tier:'tall',start:'plinth',width_mm:60,height_mm:null,projection_mm:0,joints_mm:[2200]};
  const trim=putKitchenTrim(a,setup);
- assert.deepEqual(trim.items.map(it=>[it.elevation_mm,it.height]),[[100,2100],[2200,650],[0,100]]);
+ assert.deepEqual(trim.items.filter(it=>!it.kitchen_trim.component).map(it=>[it.elevation_mm,it.height]),[[100,2100],[2200,650],[0,100]]);
  assert.deepEqual(kitchenTrimPieces(100,2850,[],2200),[{bottom:100,height:2100},{bottom:2200,height:650}]);
  assert.throws(()=>kitchenTrimPieces(0,3000,[2800]),/2700/);
  const model=JSON.parse(await nativeDocument({scene:{items:trim.next,room:a.room},name:'QA',exportedAt:'2026-12-09T12:00:00Z',
   materials:{[tower.body_variant_id]:{name:'Белый',article:'605 PO',thickness:18}}}));
  assert.equal(model.minimum_importer,'9.9.64');
- assert.equal(model.items.filter(p=>p.blank).length,3);
+ assert.equal(model.items.filter(p=>p.blank).length,7);
+ const [front,,liner,post]=trim.items;
+ assert.equal(front.z-front.depth/2,liner.z+liner.depth/2);
+ assert.equal(post.z+40,liner.z-liner.depth/2);
+ assert.deepEqual([front.width,liner.width,post.width,post.depth,post.x-post.width/2],[60,60,18,80,300]);
  a.state.items=trim.next;a.remove(trim.items[1].item_id);
  assert.deepEqual(a.items.map(i=>i.item_id),[tower.item_id]);
 });

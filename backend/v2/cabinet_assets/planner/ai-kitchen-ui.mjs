@@ -31,7 +31,7 @@ import {fitAutomaticHinges} from './wardrobe-hinge-layout.mjs';
 import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import {selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
-import {alignedPenalFields,penalPicture,penalReferences} from './penal-fronts.mjs?v=20261211-constructive-fixes';
+import {alignedPenalFields,penalPicture,penalSectionPicture,penalReferences} from './penal-fronts.mjs?v=20261211-constructive-fixes';
 import {drawerSeriesOptions,slimHeights} from './kitchen-drawer-fit.mjs';
 import {drawerSystemCards} from './drawer-system-cards.mjs';
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
@@ -706,6 +706,7 @@ export class AIKitchenUI{
      grid.append(el('p',handles?'Лицевая планка заподлицо с соседним фасадом, за ней вплотную стоит корпусная. Задний упор примыкает к заднему краю соседней боковины.':'Фальшпланка '+WORKSHOP_CORNER.fillerWidth+' мм. Её кромка выступает на '+WORKSHOP_CORNER.frontReveal+' мм от фасада соседнего ряда в сторону угловой двери. Бленда из ДСП 18 мм примыкает к боковине вплотную.'));
     }}
    if(f.id==='tall-appliance'){
+    if(this.tab==='inside')this.penalBackControls(grid);
     this.penalControls(grid,number,select);
    }
    if(f.id==='tall-cargo'){
@@ -890,7 +891,7 @@ export class AIKitchenUI{
    for(let i=0;i<f.shelves;i++){
     const [size,article]=f.shelfChoices[i].split('/'),board=size==='board',name='Полка '+(i+1);
     const title=el('h3',name);title.className='ai-span';grid.append(title);
-    if(glass)select('shelf-'+i,name+' · материал',size,[['board','ЛДСП 18 мм'],...['4','6','8'].map(n=>[n,'Стекло '+n+' мм'])],v=>{
+    if(glass||f.workshop?.upperVitrine)select('shelf-'+i,name+' · материал',size,[['board','ЛДСП 18 мм'],...['4','6','8'].map(n=>[n,'Стекло '+n+' мм'])],v=>{
      f.shelfChoices[i]=v==='board'?'board/'+(f.shelfFixing??'95388'):v+'/'+(fittings.some(p=>p.article===article&&p.kind==='glass'&&p.sizes.includes(Number(v)))?article:'48846');
     });
     if(!board){
@@ -966,12 +967,14 @@ export class AIKitchenUI{
     const keys=leaves?.map(d=>d.key)??(f.swing==='pair'?['left','right']:[f.swing]).map(side=>'door-'+side);
     if(!keys.includes(this.hingeKey))this.hingeKey=keys[0];
     if(keys.length>1)select('hinge-side','Створка',this.hingeKey,keys.map(k=>[k,k.includes('upper')?'Верхняя':k.includes('lower')?'Нижняя':k.endsWith('left')?'Левая':'Правая']),v=>this.hingeKey=v);
-    const key=this.hingeKey;f.hingeSettings??={};for(const k of keys)f.hingeSettings[k]??={article:f.hinge};
+    const key=this.hingeKey,frameKey=k=>Boolean(f.workshop?.upperVitrine&&k.startsWith('door-upper-'));
+    f.hingeSettings??={};
+    for(const k of keys)f.hingeSettings[k]??=frameKey(k)?{...kitchenZ1Default}:{article:f.hinge};
     const front={swing:f.swing,hinges:f.hingeSettings};
     const applicationSpec={sections:1,depth:f.depth,thickness:18,kitchenModel:f.id,kitchenBasket:basket,front};
     fitAutomaticHinges(applicationSpec);if(applicationSpec.front!==front)f.hingeSettings=front.hinges=applicationSpec.front.hinges;
-    const editor={fields:{front},defaultFrame:glass?kitchenZ1Default:null,changed:()=>{
-      f.hinge=front.hinges[key].article;
+    const editor={fields:{front},defaultFrame:glass||frameKey(key)?kitchenZ1Default:null,changed:()=>{
+      if(!frameKey(key))f.hinge=front.hinges[key].article;
       if(this.inherited&&['base-swing','base-sink','base-basket','base-geo','base-cargo'].includes(f.id))f.kitchenOverrides=[...new Set([...f.kitchenOverrides,'hinge'])];
       this.render();
      },select:(parent,label,options,value,apply)=>{
@@ -988,11 +991,12 @@ export class AIKitchenUI{
    grid.append(el('p',f.handle==='none'?'Без ручки':kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle))));
   }
   if(this.tab==='handles'&&!locked){
-   if(glass)grid.append(el('p','Витрина Z1 открывается за алюминиевую рамку.'));
+   if(glass||f.workshop?.upperVitrine)grid.append(el('p','Витрина Z1 открывается за алюминиевую рамку.'+
+      (f.workshop?.upperVitrine?' Ручка относится только к низу пенала.':'')));
     const separatePenalPull=f.id==='tall-appliance'&&f.penalLowerHandle;
     if(separatePenalPull)grid.append(el('p','Низ пенала задан в параметрах кухни · '+
      (separatePenalPull.article==='none'?'без ручки':kitchenHandleLabel(separatePenalPull.article))));
-   if(!glass||base){
+   if((!glass||base)&&!(separatePenalPull&&f.workshop.upperVitrine)){
     const drawers=f.id==='base-drawer-unit'||f.id==='base-oven';
     const canInset=hasDoors||drawers||basket?.attached||['base-dishwasher','tall-fridge','tall-cargo'].includes(f.id);
     const allowed=Object.keys(kitchenHandleFamilies).filter(type=>
@@ -1084,6 +1088,38 @@ export class AIKitchenUI{
    }
   }
   this.draw();
+ }
+ penalBackControls(grid){
+  const f=this.fields,o=f.workshop;
+  const group=(key,title,options,active)=>{
+   const wrap=el('fieldset');wrap.className='ai-span';wrap.append(el('legend',title));
+   const cards=el('div');cards.className='furniture-choice-grid';
+   for(const [value,label] of options){
+    const option={...o,[key]:value};
+    if(key==='upperVitrine')option.upperBack='auto';
+    const card=button('',()=>{
+     if(value===active)return;
+     o[key]=value;
+     if(key==='upperVitrine'){
+      o.upperBack='auto';
+      if(f.hingeSettings)delete f.hingeSettings['door-upper-'+f.swing];
+      if(!value)f.shelfChoices=f.shelfChoices.map(v=>v.startsWith('board/')?v:'board/'+(f.shelfFixing??'95388'));
+     }
+     this.render();
+     this.form.querySelector('[data-penal-back="'+key+'-'+value+'"]')?.focus({preventScroll:true});
+    });
+    card.dataset.penalBack=key+'-'+value;card.setAttribute('aria-pressed',String(value===active));
+    card.append(penalSectionPicture(option,key),el('strong',label));cards.append(card);
+   }
+   wrap.append(cards);grid.append(wrap);
+  };
+  group('upperVitrine','Фасад над техникой',[[false,'ЛДСП'],[true,'Витрина Z1']],o.upperVitrine);
+  group('upperBack','Задняя стенка над '+(o.microwave?'СВЧ':'духовкой'),
+   [['hdf','ЛХДФ 3 мм в паз'],['board','ЛДСП 18 мм на полке']],o.upperBack==='auto'?(o.upperVitrine?'board':'hdf'):o.upperBack);
+  group('lowerBack','Задняя стенка под духовкой',[[false,'Без стенки'],[true,'ЛХДФ 3 мм в паз']],o.lowerBack);
+  const note=el('p','Отступ от заднего края 50 мм. Ниши техники открыты.'+
+   (o.drawers&&o.lowerBack?' Для шуфляд доступно '+(f.depth-54)+' мм до стенки.':''));
+  note.className='ai-span';grid.append(note);
  }
  penalControls(grid,number,select){
   const f=this.fields,o=f.workshop,article=penalLowerArticle(f),gola=article==='118124',floor=kitchenFootHeight(f);

@@ -63,6 +63,32 @@ export function alignedPenalFields(fields,items,floor,exclude){
  return {...fields,height,workshop};
 }
 
+// Section looking at the cabinet from the side. The two rear panels
+// end at the platforms, leaving the oven and microwave unobstructed.
+export function penalSectionPicture(o,section){
+ const canvas=document.createElement('canvas');canvas.width=230;canvas.height=148;canvas.setAttribute('aria-hidden','true');
+ const c=canvas.getContext('2d'),rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+ const board=o.upperBack==='board'||o.upperBack==='auto'&&o.upperVitrine;
+ const middle=o.microwave?49:66,base=102,timber='#ae865a',accent='#17624d';
+ rect(0,0,230,148,'#f3efe7');
+ for(const y of [8,middle,base,135])rect(y===8||y===135?60:72,y,y===8||y===135?102:90,4,timber);
+ if(o.microwave)rect(72,69,90,3,timber);
+ for(const [y,h] of o.microwave?[[53,16],[72,30]]:[[70,32]]){
+  rect(86,y+1,76,h-2,'#83908c');rect(158,y+1,8,h-2,'#394942');
+ }
+ rect(72,12,board?8:3,middle-12,section==='upperBack'?accent:timber);
+ if(o.lowerBack)rect(72,106,3,29,section==='lowerBack'?accent:timber);
+ const start=o.lowerBack?80:63;
+ if(o.drawers)for(let i=0;i<o.drawers;i++){
+  const h=28/o.drawers;rect(start,108+i*h,159-start,h-4,'#c7ae89');
+ }
+ rect(163,106,4,29,timber);rect(163,9,5,middle-6,o.upperVitrine?'#456761':timber);
+ if(o.upperVitrine)rect(164,14,3,middle-16,'#cce8ec');
+ const y=section==='lowerBack'?119:28,x=section==='upperVitrine'?165:72;
+ c.strokeStyle=accent;c.lineWidth=2;c.strokeRect(x-7,y-12,19,24);
+ return canvas;
+}
+
 export function penalPicture(drawers,microwave,gola,handles){
  const canvas=document.createElement('canvas');canvas.width=230;canvas.height=148;canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d');ctx.fillStyle='#eeeae2';ctx.fillRect(0,0,230,148);

@@ -77,7 +77,7 @@ export function carcassSpec(input={}){
 
 // Positions are measured from the inside face of the left side to the
 // left face of each divider. The last clear opening takes the remainder.
-import {validateWorkshop,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,ovenLevel,ovenEnd,facadeOvenDatum} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
+import {validateWorkshop,applianceBackPanels,applianceBackCuts,workshopBoards,fitWorkshopDrawerBoxes,ovenBottomRecess,ovenLevel,ovenEnd,facadeOvenDatum} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 // Use the very same opening, hardware and board checks as the finished
 // carcass, without manufacturing the rest of the cabinet at each trial.
 function fittedLayout(s,widths,{legacyDrawers=false,legacyLegraboxC=false}={}){
@@ -105,7 +105,8 @@ export function buildCarcass(input={},options={}){
   if(noBottom&&(!Number.isInteger(braceY)||braceY<0||braceY+100>H-t))throw Error('Проверьте высоту заднего ребра.');
   checkBackMount(s);
   const mount=s.backMount,trim=s.kitchenModel==='tall-fridge'?50:backTrim(mount);
-  const innerRear=rearClearance(s)+(noBottom&&s.sections>1?t:0),shelfCentre=(innerRear-s.shelfSetback)/2;
+  const applianceBacks=applianceBackPanels(s);
+  const innerRear=rearClearance(s,'upper')+(noBottom&&s.sections>1?t:0),shelfCentre=(innerRear-s.shelfSetback)/2;
   const prefix=options.idPrefix||crypto.randomUUID(),parts=[];
   const plinth=plinthPanel(s),legHeight=s.feet?.article==='118779'?0:footHeight(s);
   const sideY=s.bottom==='overlay'?bottomThickness:0,sideH=H-sideY-(s.top==='overlay'?topThickness:0);
@@ -119,7 +120,7 @@ export function buildCarcass(input={},options={}){
   const recessed=leaves.filter(d=>d.faceOffset<=0);
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{
     const mountCut=mount?backCut(s,key,floorSide(s,key)?legHeight:0):null;
-    const machining=[...(mountCut?[mountCut]:[]),...(s.machining?.[key]??[])];
+    const machining=[...(mountCut?[mountCut]:[]),...applianceBackCuts(applianceBacks,key,y,L),...(s.machining?.[key]??[])];
     const framed=axis==='front'&&doorSide(key)&&T===20.5;
     const special=axis==='front'&&productionFront(s.front,key);
     const raw=special&&special.kind!=='fold';
@@ -167,7 +168,7 @@ export function buildCarcass(input={},options={}){
       x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness,
       ...(framed?{blank_front_frame:'Z1'}:{}),...(raw?{blank_front_material:special.material}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
-      ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
+      ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
     const error=validateBlank(item,null,mount);if(error)throw Error(name+': '+error);
@@ -216,6 +217,7 @@ export function buildCarcass(input={},options={}){
   if(s.top==='sink')for(const [key,name,y,z] of [['front','передняя',s.front?.topProfile?H-117:H-80,(D-t)/2-topHandle],['rear','задняя',H-80,-(D-t)/2],['rear-lower','задняя нижняя',t,-(D-t)/2]])
     add('rail-'+key,'Царга '+name,'back',W-2*t,key==='front'&&s.front?.topProfile?60:80,t,0,y,z,edge('1100'));
   workshopBoards(s,add,{left,right});
+  for(const p of applianceBacks)add(p.key,p.title,'back',p.length,p.height,p.thickness,0,p.bottom,p.z,'0000');
   if(s.kitchenModel==='base-dishwasher')parts.splice(0,parts.findIndex(p=>p.key==='dishwasher-face'));
   const installedDividers=new Set(leaves.map(d=>d.hostKey).filter(k=>k?.startsWith('divider-')));
   if(widths.some(w=>w-2*s.shelfGap<100))throw Error('Секции слишком узкие. Измените положение стойки, ширину шкафа или количество секций.');

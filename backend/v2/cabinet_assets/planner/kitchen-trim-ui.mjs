@@ -18,6 +18,8 @@ function trimDiagram(side,mount){
   ctx.strokeStyle='#4b6a5a';ctx.strokeRect(100,16,160,63);
   rect('#2b6b50',left?edge-(wall?48:12):edge,wall?67:16,wall?48:12,wall?12:68);
   if(wall){
+    rect('#568671',left?edge-48:edge,54,48,12);
+    rect('#93b6a4',left?edge-12:edge,18,12,35);
     const at=edge+(left?-48:48);
     rect('#799083',at-(left?3:0),16,3,68);
     ctx.fillStyle='#254638';ctx.font='12px system-ui';ctx.textAlign=left?'right':'left';
@@ -59,7 +61,7 @@ export class KitchenTrimUI{
   }
   load(){
     const key={cabinet_id:this.id,side:this.side.value,tier:this.tier};
-    const saved=this.adapter.items.find(it=>it.kitchen_trim&&sameKitchenTrim(it.kitchen_trim,key)&&(it.kitchen_trim.part??0)===0);
+    const saved=this.adapter.items.find(it=>it.kitchen_trim&&!it.kitchen_trim.component&&sameKitchenTrim(it.kitchen_trim,key)&&(it.kitchen_trim.part??0)===0);
     this.saved=saved;
     const anchor=this.anchor,datum=kitchenTrimDatums(anchor,this.side.value,this.adapter.items,this.adapter.room);
     this.settings={...key,mount:'overlay',height_mm:null,width_mm:50,projection_mm:18,start:'plinth',...saved?.kitchen_trim,tier:this.tier};
@@ -82,7 +84,7 @@ export class KitchenTrimUI{
       const input=el('input');Object.assign(input,{type:'number',name,value,min,max,step});
       input.oninput=()=>change(input.value===''?null:input.valueAsNumber);field(title,input);return input;
     };
-    choice('Установка','mount',[['overlay','На боковину'],['wall','До стены']],s.mount,v=>{s.mount=v;this.render();});
+    choice('Установка','mount',[['overlay','На боковину'],['wall','Двойной добор до стены']],s.mount,v=>{s.mount=v;this.render();});
     if(isKitchenPenal(this.anchor)||this.datum.mezz){
       const tiers=[['body','По корпусу'],...(isKitchenPenal(this.anchor)?[['tall','На всю высоту пенала']]:[]),
         ...(this.datum.mezz?[['mezzanine','По антресоли']]:[])];
@@ -106,6 +108,7 @@ export class KitchenTrimUI{
     }
     g.append(trimDiagram(s.side,s.mount));
     if(s.mount==='wall'){
+      const note=el('small','Две планки по '+style.blank_thickness_mm+' мм одна за другой. Стойка глубиной 80 мм примыкает к боковине.');note.className='ai-span';g.append(note);
       const fit=el('input');fit.type='checkbox';fit.checked=this.fullGap;fit.name='fitToWall';
       fit.onchange=()=>{this.fullGap=fit.checked;this.render();};
       field('По зазору до стены ('+Math.max(0,Math.floor(this.datum.gap*2)/2)+' мм)',fit);

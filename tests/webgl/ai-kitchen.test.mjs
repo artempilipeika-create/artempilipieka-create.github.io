@@ -455,14 +455,15 @@ test('ready kitchens include end fillers, fit the chosen length and reserve the 
   applyKitchenLayout(a,rowSpace(a.items,a.room,'B','base'),plan);
   assert.ok(a.items.every(it=>(it.assistant_carcass?.spec.kitchenModel||it.kitchen_trim)&&!it.bazis_id));
   const fillers=a.items.filter(it=>it.kitchen_trim);
-  assert.equal(fillers.length,2+Number(Boolean(plan.upper[0]))+Number(Boolean(plan.upper.at(-1))));
+  assert.equal(fillers.length,3*(2+Number(Boolean(plan.upper[0]))+Number(Boolean(plan.upper.at(-1)))));
   for(const item of fillers){
-   assert.equal(item.width,plan[item.kitchen_trim.side]);
-   assert.equal(item.blank_axis,'front');
+   const post=item.kitchen_trim.component==='post';
+   assert.equal(item.width,post?18:plan[item.kitchen_trim.side]);
+   assert.equal(item.blank_axis,post?'side':'front');
    assert.equal(a.validate(item,a.items),'');
   }
   const counters=kitchenRuns(a.items,a.room);assert.equal(counters.length,1);
-  assert.equal(counters[0].countertopActualLengthMm,3000-plan.left-plan.right-(plan.lower.find(m=>m.tall)?.width??0));
+  assert.equal(counters[0].countertopActualLengthMm,3000-(plan.lower[0].tall?plan.left:0)-(plan.lower.at(-1).tall?plan.right:0)-(plan.lower.find(m=>m.tall)?.width??0));
   for(const [i,m] of plan.lower.entries())assert.equal(Boolean(plan.upper[i]),!m.hob&&!m.tall);
   const before=JSON.stringify(a.items);assert.throws(()=>applyKitchenLayout(a,rowSpace(a.items,a.room,'B','base'),plan));assert.equal(JSON.stringify(a.items),before);
  }
