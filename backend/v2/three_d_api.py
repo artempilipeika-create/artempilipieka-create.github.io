@@ -291,6 +291,29 @@ class LaundryDraft(StrictModel):
 DraftExecution = Annotated[SinkDrawerDraft | CornerMechanismDraft | LaundryDraft, Field(discriminator='kind')]
 
 
+def kitchen_panel_grip(spec, key):
+    """Match fittedPull in wardrobe-edge-pulls.mjs for non-hinged kitchen fronts."""
+    models = {
+        'base-dishwasher': ('dishwasher-face',),
+        'tall-fridge': ('fridge-lower', 'fridge-upper'),
+        'tall-cargo': ('tall-cargo-face',),
+    }
+    basket = spec.kitchenBasket
+    if spec.workshop and key in models.get(spec.kitchenModel, ()):
+        article = spec.workshop.pull
+    elif (basket and re.fullmatch(r'basket-face-[1-3]', key)
+          and int(key[-1]) <= basket.count):
+        article = basket.pull
+    else:
+        return None
+    if article not in ('67698', '75975'):
+        return None
+    position = spec.kitchenHandlePosition
+    edge = position.edge if position and position.edge != 'free' else (
+        'bottom' if key == 'fridge-upper' else 'top')
+    return article, edge
+
+
 class FurnitureItem(StrictModel):
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -505,7 +528,14 @@ class FurnitureItem(StrictModel):
             self.blank_edge_code=''.join('1' if i in required_edges else bit for i,bit in enumerate(self.blank_edge_code))
         drawer_face=banks[slot].faces[index] if banks and slot<len(banks) and banks[slot] and index<len(banks[slot].faces) else None
         saved_handle=drawer_face.handle if drawer_face else (group.spec.front.handles or {}).get(key) if group and group.spec.front else None
-        if group and (grip is not None or isinstance(saved_handle,InsetEdgeGrip)) and (
+        # A workshop/basket stores the article and edge separately. Any custom
+        # groove belongs to this part and still passes the grip geometry checks.
+        kitchen_grip = kitchen_panel_grip(group.spec, key) if group else None
+        if kitchen_grip:
+            if (not self.item_id.startswith(str(group.group_id) + ':') or not grip
+                    or (grip.article, grip.edge) != kitchen_grip):
+                raise ValueError('Врезная ручка детали должна совпадать с ручкой этого фасада в анкете.')
+        elif group and (grip is not None or isinstance(saved_handle,InsetEdgeGrip)) and (
                 not self.item_id.startswith(str(group.group_id)+':') or grip!=saved_handle):
             raise ValueError('Врезная ручка детали должна совпадать с ручкой этого фасада в анкете.')
         if grip and self.blank_axis!='front':

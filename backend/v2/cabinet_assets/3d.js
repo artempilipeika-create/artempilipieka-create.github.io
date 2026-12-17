@@ -801,7 +801,7 @@ async function openKitchenAlbumFlow(){
   const currentView=plannerScene?.mode==='3d'&&!plannerScene.isFallback?plannerScene.captureView():null;
   let surfaces;
   let geometry;
-  const {openKitchenAlbum}=await import('/account/planner/kitchen-album-ui.mjs?v=20261217-photo-studio');
+  const {openKitchenAlbum}=await import('/account/planner/kitchen-album-ui.mjs?v=20261217-profile-save');
   const cleanSnapshot=()=>{const scene=scenePayload();delete scene.selected_item_id;delete scene.view_mode;
     return {id:project?.project_id,version:project?.version,name:$('project-name').value.trim(),user:user?.user_id,scene};};
   return openKitchenAlbum({

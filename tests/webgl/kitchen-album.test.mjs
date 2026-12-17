@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/kitchen-album-ui.mjs',import.meta.url),'utf8');
 const photo='data:image/jpeg;base64,cGFpZC1waG90bw==',view='data:image/png;base64,dmlldw==';
 const price={caption:'Стоимость заказа — 2 005,51 BYN',label:'Стоимость заказа',total_label:'Итого',amount:'2 005,51 BYN',groups:{hardware:'1 207,30 BYN',materials:'386,40 BYN',work:'411,81 BYN'},note:''};
-function harness({expectedStyle='lived_in',workshopAllowed=false,summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false}={}){
+function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false}={}){
   let dialog,paid=0,pdfAttempts=0,current=existing,version=1,timers=new Map(),serial=0;
   const exports=[],downloads=[],gets=[],requests=[],captures=[],state={id:'project',version:1,user:'owner',scene:{width:600,albumSettings:{order_number:"QA-125"}}};
   class Element{
@@ -31,7 +31,7 @@ function harness({expectedStyle='lived_in',workshopAllowed=false,summary=price,e
       return {ok:!pdfFails||pdfAttempts>1,headers:{get:key=>key==='X-MF-Album-Price'?JSON.stringify(summary):null},json:async()=>({}),blob:async()=>new Blob(['PDF'])};}
   });
   vm.runInContext(source.replace('export async function','async function'),context);
-  const options={workshopAllowed,hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle,style,thumbnail)=>{
+  const options={workshopAllowed,hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{if(saveIssue)throw saveIssue;state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle,style,thumbnail)=>{
       captures.push({mode,angle,style,thumbnail});
       return {hero:angle==='current'?'data:image/png;base64,Y3VycmVudA==':angle==='right'?'data:image/png;base64,cmlnaHQ=':view,detail:view,geometry:[{item_id:"a"}]};
     },
@@ -250,4 +250,33 @@ test('Approved edges support automatic PDF and a voluntary before/after comparis
   h.q('[data-split]').value=0;h.q('[data-split]').oninput();
   await h.q('[data-compare-toggle]').onclick();assert.equal(h.q('[data-compare]').hidden,true);
   assert.equal(h.paid,0);
+});
+
+test('Rejected edit names the rejected part, keeps free views and cannot use an older revision',async()=>{
+  const saveIssue=Object.assign(Error('VALIDATION_ERROR'),{status:422,issues:[
+    {item_index:8,message:'Модуль 9 · Параметры: Сверьте врезную ручку.'}
+  ]});
+  const h=harness({workshopAllowed:true,saveIssue,existing:{state:'ready',image_data_url:photo}});
+  h.state.scene.items=Array.from({length:9},(_,i)=>({name:i===8?'Фасад посудомойки':'Деталь',module_type:'blank'}));
+  await h.open();
+  assert.equal(h.q('[data-draft-warning]').hidden,false);
+  assert.match(h.q('[data-problem]').textContent,/Фасад посудомойки · Сверьте врезную ручку/);
+  assert.doesNotMatch(h.q('[data-message]').textContent,/VALIDATION_ERROR/);
+  assert.equal(h.captures.length,3);
+  assert.equal(h.q('[data-order]').disabled,true);
+  assert.equal(h.q('[data-consent]').disabled,true);
+  assert.equal(h.q('[data-create]').hidden,true);
+  assert.equal(h.q('[data-view-download]').hidden,false);
+  await h.q('[data-pick-right]').onclick();
+  assert.equal(h.q('[data-view]').value,'right');
+  assert.match(h.q('[data-preview-kind]').textContent,/Черновик/);
+  for(const name of ['client','xray','purchase','assembly']){
+    const b=h.q('[data-'+name+'-book]');
+    assert.equal(b.disabled,true);
+    await b.onclick();
+  }
+  await h.q('[data-create]').onclick();
+  assert.equal(h.paid+h.requests.length+h.exports.length+h.gets.length,0);
+  h.q('[data-return]').onclick();
+  assert.equal(h.d,null);
 });
