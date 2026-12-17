@@ -40,6 +40,9 @@ def test_bazis_publish_keeps_old_ids_and_prices_the_exact_decor(api, admin_user)
     assert now['name']=='ЛДСП BYSPAN 18 мм 621 PO'
     assert now['group']==['ЛДСП','BYSPAN','18 мм']
     assert 'bazis_price' not in now
+    assert now['auto_edges']['1']['article']=='129252'
+    assert set(now['auto_edges']['1'])=={'article','name','edge_id','width','thickness'}
+    assert api.get(f"/api/v2/catalogue/materials/{now['variant_id']}").json()['auto_edges']==now['auto_edges']
     assert api.get('/api/v2/catalogue/materials',params={'q':'621 PE'}).json()['total']==0
     old=api.get(f"/api/v2/catalogue/materials/{archived['variant_id']}").json()
     assert old['catalogue_release']==parent

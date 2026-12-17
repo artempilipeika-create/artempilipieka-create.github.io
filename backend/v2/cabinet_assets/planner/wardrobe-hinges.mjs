@@ -76,45 +76,51 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
    if(clear<(fit.armSpan?.[0]??23)+1)blocked.push([base+lo[1]-32,base+hi[1]+32]);
   }
  }
- const parts=new Map(items.map(item=>[item.item_id,item])),banks=[];
+ const parts=new Map(items.map(item=>[item.item_id,item])),banks=[],drawerBlocks=[],drawerGaps=[];
  let hasDrawers=false;
- function block(low,high,span){
-  if(span)blocked.push([low-zero-span[1],high-zero-span[0]]);
+ function block(low,high,span,slot,drawer,part){
+  if(!span)return;
+  const from=low-zero-span[1],to=high-zero-span[0];
+  blocked.push([from,to]);drawerBlocks.push({from,to,slot,drawer,part});
  }
- function movingPanel(p){
+ function movingPanel(p,slot,i,part){
   const edge=p.blank_edge_pull?.edge,finished=finishedFaceSize(p);
   const extra=finished.width-p.width,low=p.elevation_mm-(edge==='bottom'?finished.height-p.height:0);
   const x=at(p).x+(edge==='right'?extra/2:edge==='left'?-extra/2:0);
   const clear=sign*(x-wall)-finished.width/2,setback=back-at(p).z-p.depth/2;
-  block(low,low+finished.height,drawerHingeSpan(fit,side,clear,setback,pivot,door.depth,true));
-  return [low,low+finished.height];
+  const span=drawerHingeSpan(fit,side,clear,setback,pivot,door.depth,true);
+  block(low,low+finished.height,span,slot,i,part);
+  return [low,low+finished.height,span];
  }
  (spec.drawerBanks??[]).forEach((bank,slot)=>{
    if(bank?.kind!=='internal'||sectionOf(slot)!==section)return;
    if(splitDrawer(splitAt(spec,section,levelOf(slot)),bank)&&isRightBank(slot)!==(side==='right'))return;
    hasDrawers=true;
    const key=group_id+':drawer-'+slot+'-',spacer=parts.get(key+'spacer-'+side);
-   const gaps=[];let first,last;
+   const gaps=[];let first,last,prior;
    for(let i=0;i<bank.faces.length;i++){
      const face=parts.get(key+i+'-face'),box=parts.get(key+i+'-side-'+side);
      if(!face||!box)throw Error('Не найдены детали шуфляды для проверки петель.');
-     const [bottom,top]=movingPanel(face);movingPanel(box);
+     const [bottom,top,faceSpan]=movingPanel(face,slot,i,'внутренний фасад');movingPanel(box,slot,i,'боковина шуфляды');
      if(last!==undefined){
       const gap=gapAxisRange(fit,side,last-zero,bottom-zero);
       if(gap.low<=gap.high)gaps.push(gap);
+      const actual=bottom-last;
+      const required=Math.max(actual+gap.low-gap.high,(faceSpan?.[1]??0)-(prior?.[0]??0));
+      drawerGaps.push({actual,required,slot,at:gap.center,index:i});
      }
-     first??=bottom;last=top;
+     first??=bottom;last=top;prior=faceSpan;
      const seat=railSeat(bank,box),mount=spacer??host;
      const clear=sign*(at(mount).x-wall)+mount.width/2;
      const setback=back-at(box).z-box.depth/2;
      if(spacerReachesHinge(fit,back,back-setback)){
-       block(seat.bottom,seat.top,drawerHingeSpan(fit,side,clear,setback,pivot,door.depth,false));
+       block(seat.bottom,seat.top,drawerHingeSpan(fit,side,clear,setback,pivot,door.depth,false),slot,i,'направляющая');
      }
      if(spacer&&spacerReachesHinge(fit,back,at(spacer).z+spacer.depth/2)){
        // The rail may bridge the mouth of a spacer cut. Its first fixing,
        // 37 mm behind the leading edge, still needs solid board around it.
        const [low,high]=plateSpan(fit,side);
-       block(seat.screw-5,seat.screw+5,[low-2,high+2]);
+       block(seat.screw-5,seat.screw+5,[low-2,high+2],slot,i,'крепление направляющей');
      }
    }
    if(gaps.length)banks.push({low:first-zero,high:last-zero,gaps});
@@ -125,7 +131,7 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
  // Start with a spread that leaves room for both end offsets between
  // adjacent axes. In tight openings the measured hardware minimum still applies.
  const spacing=hasDrawers?Math.max(64,Math.floor(Math.min(step,2*offset))):64;
- return {ideal,low,high,blocked,banks,spacing,zero,section,side,count,id:door.item_id};
+ return {ideal,low,high,blocked,banks,drawerBlocks,drawerGaps,wall,spacing,zero,section,side,count,id:door.item_id};
 }
 
 function automaticAxes(door,items,own,opposing){
@@ -172,9 +178,28 @@ function automaticAxes(door,items,own,opposing){
     throw Error('Для петель в 130 мм от краёв фасада измените высоту шкафа или выберите другую сушку.');
   return axes;
  }
- const index=Math.max(0,ideal.findIndex(y=>blocked.some(([a,b])=>y>=a&&y<=b)));
- const error=Error('Секция '+(section+1)+', '+(side==='left'?'левая':'правая')+' дверь. Нет свободного положения для '+count+' петель. Измените высоту полки или уменьшите число выдвижных элементов.');
- error.hingeConflict={side,section,y:zero+ideal[index],index};throw error;
+ const chosen=[own,...row.filter(c=>c!==own)].find(c=>c.drawerBlocks.some(b=>c.ideal.some(y=>y>b.from&&y<b.to)))??own;
+ const target=chosen.ideal.find(y=>chosen.drawerBlocks.some(b=>y>b.from&&y<b.to))??
+  own.ideal.find(y=>blocked.some(([a,b])=>y>a&&y<b))??own.ideal[0];
+ const index=own.ideal.reduce((best,n,i)=>Math.abs(n-target)<Math.abs(own.ideal[best]-target)?i:best,0);
+ const hit=chosen.drawerBlocks.find(b=>target>b.from&&target<b.to);
+ const gap=hit&&chosen.drawerGaps.filter(g=>g.slot===hit.slot&&g.required>g.actual+.001)
+  .sort((a,b)=>Math.abs(a.at-target)-Math.abs(b.at-target))[0];
+ const mm=n=>Number(n.toFixed(3)).toLocaleString('ru-RU')+' мм';
+ const round=n=>Number(n.toFixed(3));
+ const details={side:chosen.side,section:chosen.section,y:zero+target,index,x:chosen.wall};
+ let message='Секция '+(chosen.section+1)+', '+(chosen.side==='left'?'левая':'правая')+' дверь. Нет свободного положения для '+chosen.count+' петель.';
+ if(hit){
+  const shift=Math.min(target-hit.from,hit.to-target);
+  Object.assign(details,{slot:hit.slot,drawer:hit.drawer,part:hit.part,shift:round(shift)});
+  message+=' Ось '+mm(details.y)+' от пола. Шуфляда '+(hit.drawer+1)+' · '+hit.part+'. До края запретной зоны '+mm(shift)+'.';
+  if(gap){
+   Object.assign(details,{gap:round(gap.actual),required:round(gap.required),shortage:round(gap.required-gap.actual)});
+   message+=' Между шуфлядами '+gap.index+' и '+(gap.index+1)+' зазор '+mm(gap.actual)+', при этой глубине для петли нужно '+mm(gap.required)+'. Не хватает '+mm(gap.required-gap.actual)+'.';
+  }
+  message+=' Проверьте другой отступ петель или заглубление блока. Наружные фасады останутся на месте.';
+ }else message+=' Измените высоту полки или проверьте расположение ответных планок.';
+ const error=Error(message);error.hingeConflict=details;throw error;
 }
 
 function blindHingeAxes(door,host,items,fit,side,x,z,count,offset){

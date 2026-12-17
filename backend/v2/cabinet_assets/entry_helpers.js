@@ -94,9 +94,15 @@ const MFEntry=(()=>{
   return new RegExp('(^|[^A-ZА-ЯЁ0-9])'+[...article].join('[\\s._-]*')+'($|[^A-ZА-ЯЁ0-9])').test(normalized);
  }
  function edgeCandidates(material,edges){
-  if(!material?.article||material.family==='customer')return [];
-  const legacy=legacyEdgeCandidates(material,edges),seen=new Set(legacy.map(e=>e.edge_id));
-  const article=key(String(material.article).replace(/\([^)]*\d+[^)]*(?:мм|mm)[^)]*\)/gi,''));
+  if((!material?.article&&!material?.decor)||material.family==='customer')return [];
+  const base=key(material.decor||material.article),structure=key(material.structure);
+  const decor=structure&&!base.endsWith(structure)?base+structure:base;
+  const preferred=material.auto_edges?.[1]?.edge_id;
+  const exact=edges.filter(e=>compatible(material,e)&&(preferred&&e.edge_id===preferred||decor&&e.decor_matches?.some(d=>key(d)===decor)))
+   .sort((a,b)=>Number(b.edge_id===preferred)-Number(a.edge_id===preferred)||num(a.width)-num(b.width)||Math.abs(num(a.thickness)-1)-Math.abs(num(b.thickness)-1));
+  const used=new Set(exact.map(e=>e.edge_id));
+  const legacy=[...exact,...legacyEdgeCandidates(material,edges).filter(e=>!used.has(e.edge_id))],seen=new Set(legacy.map(e=>e.edge_id));
+  const article=key(String(material.article||'').replace(/\([^)]*\d+[^)]*(?:мм|mm)[^)]*\)/gi,''));
   if(!article)return legacy;
   const heuristic=edges.filter(e=>!seen.has(e.edge_id)&&compatible(material,e)&&(!material.manufacturer||!e.manufacturer||key(material.manufacturer)===key(e.manufacturer))&&(key(e.article)===article||containsArticle(e.designation,article)))
    .sort((a,b)=>num(a.width)-num(b.width)||Math.abs((num(a.thickness)||1)-1)-Math.abs((num(b.thickness)||1)-1)||String(a.edge_id).localeCompare(String(b.edge_id)));

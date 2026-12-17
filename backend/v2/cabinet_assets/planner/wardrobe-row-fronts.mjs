@@ -74,7 +74,16 @@ export function widthSeams(s,keys){
  return plan.seams;
 }
 
-// Called on a draft only, when the user explicitly applies the new layout.
+// Only the supporting post follows an explicit width plan. Never partially
+// move posts if a width is temporarily invalid while the user is typing.
+export function refitFrontWidths(s){
+ if(!s.front?.widthMode)return;
+ const draft={...s,front:{...s.front}};
+ setFrontWidths(draft,s.front.widthMode,s.front.leafWidths);
+ if(draft.dividerPositions)s.dividerPositions=draft.dividerPositions;
+ if(draft.front.hingeDivider!=null)s.front.hingeDivider=draft.front.hingeDivider;
+}
+
 export function setFrontWidths(s,mode,values){
  const f=s.front;
  delete f.widthMode;delete f.leafWidths;

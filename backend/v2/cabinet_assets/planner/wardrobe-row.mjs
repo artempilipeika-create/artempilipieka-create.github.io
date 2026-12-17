@@ -7,6 +7,8 @@ import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-co
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {supportsCarcassJoints} from './carcass-joints.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
+import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
+import {lowerBodyHeight} from './wardrobe-trim-layout.mjs';
 
 export const rowWalls={A:0,B:90,C:180,D:270};
 const cabinetMinimum=200,automaticMaximum=1200;
@@ -88,13 +90,43 @@ export function appendWardrobe(room,row){
  if(width<cabinetMinimum)throw Error('Для следующего шкафа осталось меньше 200 мм.');
  const entry=newEntry(width,row.cabinets.at(-1),room);row.cabinets.push(entry);return entry;
 }
+export function resizeRowCabinet(entry,width){
+ const f=structuredClone(entry.fields);
+ f.width=width;
+ if(entry.autoFront)f.front.swing=defaultSwing(width);
+ refitFrontWidths(f);
+ surroundLayout(f);
+ entry.fields=f;
+}
+
+export function alignWardrobes(row,reference,axis){
+ const source=row.cabinets[reference]?.fields;
+ if(!source||!['height','depth'].includes(axis))throw Error('Выберите шкаф для выравнивания.');
+ const target=surroundLayout(source);
+ const drafts=row.cabinets.map(({fields},i)=>{
+  if(i===reference)return fields;
+  const f=structuredClone(fields);
+  try{
+   if(axis==='height'){
+    f.overallHeight=target.height+(source.elevation??0);
+    f.height=lowerBodyHeight(f);
+   }else f.depth+=target.depth-surroundLayout(f).depth;
+   const actual=surroundLayout(wardrobeSpec(f));
+   if(axis==='height'?actual.height+(f.elevation??0)!==f.overallHeight:actual.depth!==target.depth)
+    throw Error('Проверьте выступающие планки и антресоль.');
+   return f;
+  }catch(e){throw Error('Шкаф '+(i+1)+' · '+e.message);}
+ });
+ row.cabinets.forEach((c,i)=>{c.fields=drafts[i];});
+}
+
 export function equalWardrobes(room,row){
  const usable=wallLength(room,row.wall)-row.left-row.right;
  const units=row.cabinets.map(c=>({...c,fields:structuredClone(c.fields)}));
  const extra=units.reduce((sum,c)=>sum+envelopeWidth(c)-c.fields.width,0);
  const count=Math.max(1,units.length,Math.ceil((usable-extra)/automaticMaximum));
  while(units.length<count)units.push(newEntry(automaticMaximum,units.at(-1),room));
- const setWidth=(c,w)=>{c.fields.width=w;if(c.autoFront)c.fields.front.swing=defaultSwing(w);};
+ const setWidth=resizeRowCabinet;
  const total=w=>units.reduce((sum,c)=>sum+envelopeWidth({...c,fields:{...c.fields,width:w}}),0);
  let low=cabinetMinimum,high=automaticMaximum;
  if(total(low)>usable)throw Error('Шкафы и фальшпланки не помещаются в выбранном проёме.');

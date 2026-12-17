@@ -3,7 +3,7 @@ import {canLight} from './wardrobe-lighting.mjs';
 import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
 import {settingFor,usesDivider} from './wardrobe-hinge-layout.mjs';
-import {rowFrontMode} from './wardrobe-row-fronts.mjs';
+import {rowFrontMode,refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {footPlan} from './wardrobe-feet.mjs';
 import {lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -111,6 +111,7 @@ export function wardrobeSpec(f){
  if(f.surround&&Object.values(f.surround).some(Boolean))spec.surround=structuredClone(f.surround);
  if(f.machining&&Object.keys(f.machining).length)spec.machining=structuredClone(f.machining);
  if(f.back&&f.backMount)spec.backMount={...f.backMount};
+ if(f.backDivider!=null)spec.backDivider=f.backDivider;
  if(f.lighting&&Object.keys(f.lighting).length)spec.lighting=structuredClone(f.lighting);
  if(f.fittings?.length)spec.fittings=structuredClone(f.fittings);
  if(f.doorFittings&&f.front)spec.doorFittings=structuredClone(f.doorFittings);
@@ -136,6 +137,7 @@ export function wardrobeSpec(f){
  for(const key of ['topFit','bottomFit'])if(f[key]==='overlay')spec[key]='overlay';
  if(f.feet)spec.feet={layout:'width',article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];
+ refitFrontWidths(spec);
  if(f.joints)spec.joints={...f.joints,...(spec.bottomFit==='none'?{bottom:'none'}:{})};
  if(sections>1&&supportsCarcassJoints(spec)){
    const settings={...spec,dividerJoints:f.dividerJoints};resizeDividerChoices(settings);

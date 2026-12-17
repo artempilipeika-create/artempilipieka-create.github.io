@@ -27,6 +27,13 @@ export function carcassEdgingCode(s,key,axis,code){
  return code;
 }
 
+export function edgeCaption(board,thickness){
+ if(!board?.auto_edges||!thickness)return '';
+ const tape=board.auto_edges[Number(thickness)];
+ return tape?'Кромка автоматически · '+tape.name+(tape.article?' · арт. '+tape.article:'')+' · '+tape.width+' × '+tape.thickness+' мм':
+  'Кромка '+thickness+' мм · точного совпадения нет. Сохраним толщину, декор нужно согласовать.';
+}
+
 export function edgingControls(parent,initial,onChange=()=>{}){
  const section=document.createElement('details'),summary=document.createElement('summary');
  summary.textContent='Кромление';section.className='edging-settings';section.append(summary);

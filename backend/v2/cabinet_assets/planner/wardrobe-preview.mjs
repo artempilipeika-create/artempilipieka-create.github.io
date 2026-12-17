@@ -137,7 +137,7 @@ export class WardrobePreview{
     const prior=new Map(current?.items.map(it=>[it.item_id.slice(current.metadata.group_id.length+1),it])||[]);
     const materials=new Map(built.parts.map(({key,item})=>{
       const old=prior.get(key);
-      const role=item.blank_axis==='front'||built.spec.desk&&key==='top'?'front':key==='back'||key==='mezz-back'&&built.spec.back?'back':
+      const role=item.blank_axis==='front'||built.spec.desk&&key==='top'?'front':key==='back'||key==='back-right'||key==='mezz-back'&&built.spec.back?'back':
        item.blank_thickness_mm===16&&key.startsWith('sink-')?'metal':
        item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key)?'metal':
        key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';

@@ -8,6 +8,7 @@ import re
 from shutil import which
 import subprocess
 
+from .bazis_rates import describe_edges
 from .catalogue_model import safe_item
 from .catalogue import material_snapshots
 from .execution_drafts import require_complete_executions
@@ -39,6 +40,7 @@ def materials_for_scene(conn, scene, release, *, editable_b3d=False):
     variant_ids = [UUID(ident) for ident in ids - {WORKTOP_ID}]
     rows = material_snapshots(conn, release, variant_ids, include_archived=True)
     materials.update((key, safe_item(*row)) for key,row in rows.items())
+    describe_edges(conn, release, materials.values())
     if not editable_b3d and any(not (materials.get(ident, {}).get('name') or materials.get(ident, {}).get('article')) for ident in required):
         raise ValueError('CONSTRUCTOR_MATERIAL_UNAVAILABLE')
     return materials

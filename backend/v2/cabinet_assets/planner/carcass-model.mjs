@@ -7,6 +7,7 @@ import {edgeHandleSetback} from './kitchen-workshop.mjs';
 import {basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
 import {fitAutomaticHinges,installedSide,depthBehindDoor,mountKey,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {applyLighting} from './wardrobe-lighting.mjs';
+import {backPieces} from './wardrobe-back.mjs';
 import {canMachine,checkBackMount,backPanel,backCut,backTrim,backSideTrim,rearClearance} from './panel-machining.mjs';
 import {aboveGola,installedOpenings} from './wardrobe-gola-shelves.mjs';
 import {planFittings} from './wardrobe-fittings.mjs';
@@ -163,7 +164,7 @@ export function buildCarcass(input={},options={}){
       x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:axis==='front'?2:s.edgeThickness,
       ...(framed?{blank_front_frame:'Z1'}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
-      ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
+      ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'?options.frontMaterialId:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
     const error=validateBlank(item,null,mount);if(error)throw Error(name+': '+error);
@@ -396,7 +397,10 @@ export function buildCarcass(input={},options={}){
   }
   if(plinth)add('plinth','Цоколь','back',plinth.width,plinth.height,t,plinth.x,0,plinth.z,'1111');
   const back=backPanel(s);
-  if(back)add('back','Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ 3')+' мм','back',back.length,back.width,back.thickness,back.x,back.y,back.z,'0000');
+  for(const [i,p] of backPieces(s,back).entries()){
+    const suffix=s.backDivider==null?'':i?' · правая':' · левая';
+    add(i?'back-right':'back','Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ 3')+' мм'+suffix,'back',p.length,p.width,p.thickness,p.x,p.y,p.z,'0000');
+  }
   const envelope=surroundLayout(s,{doors:leaves,banks});
   const extras=surroundParts(s,envelope,prefix,options);
   parts.push(...extras);

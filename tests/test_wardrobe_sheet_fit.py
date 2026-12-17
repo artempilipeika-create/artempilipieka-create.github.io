@@ -58,6 +58,36 @@ def test_stock_error_only_on_oversize_panel_even_in_same_batch():
     assert {e['itemId'] for e in errors}=={'long','wide'}
 
 
+def test_split_hdf_needs_a_real_post_and_accounts_for_both_sides():
+    from backend.v2.three_d_document import _panel_hardware
+    spec={**SPEC,'recipe':'divided','width':2200,'height':2400,'sections':2,'backDivider':0}
+    assert CarcassDesign.model_validate(spec).model_dump()['backDivider']==0
+    for changes in (dict(backDivider=1),dict(back=False),dict(backThickness=18),dict(backDivider=False)):
+        with pytest.raises(ValidationError):
+            CarcassDesign.model_validate({**spec,**changes})
+    items=[{**rear(1099,2398,'join:'+k),'assistant_carcass':dict(group_id='join',spec=spec)}
+           for k in ('back','back-right')]
+    fasteners=[_panel_hardware(item)[0][0] for item in items]
+    assert all(r['article']=='16181' and r['qty']==24 for r in fasteners)
+    assert not we.calculate({'items':[rear(1099,2398,k) for k in ('left','right')]}).get('stockConflicts')
+
+
+def test_edge_identity_respects_structure_gauge_and_overrides():
+    from backend.v2.bazis_rates import edge_index, panel_edge
+    board=dict(decor='621',structure='PO',thickness='18')
+    def edge(key,code,t='1'):
+        return dict(article=key,edge_id=key,decor_matches=[code],width='22',thickness=t)
+    a,b,c=edge('A','621 PO'),edge('B','621 PE'),edge('C','621PO','1.8')
+    book={'bazisEdges':edge_index([a,b,c]),'edgesByArticle':{'B':[b]}}
+    assert panel_edge(book,board,'board',1)==a
+    assert panel_edge(book,board,'board',1.8)==c
+    assert panel_edge(book,board,'board',2) is None
+    assert panel_edge(book,board,'board',1,'B')==b
+    assert panel_edge(book,board,'board',1,'unknown') is None
+    book['mappedEdges']={'board':[c,b]}
+    assert panel_edge(book,board,'board',1)==b
+
+
 def test_widths_persist_and_follow_support():
     front=dict(swing='four',autoHinges=True,offset=90,widthMode='manual',
                leafWidths={'door-section-0-left':220,'door-section-0-right':274,'door-section-1-left':290})

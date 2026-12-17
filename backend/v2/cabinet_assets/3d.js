@@ -1222,7 +1222,10 @@ async function searchMaterial(input,results,kind){
       const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=url;img.onerror=()=>{swatch.replaceChildren(document.createTextNode('—'));};swatch.replaceChildren(img);
     }
     const text=document.createElement('span'),name=document.createElement('strong'),hint=document.createElement('small');
-    name.textContent=label(m);hint.textContent=materialVisualLabel(m);text.append(name,hint);b.append(swatch,text);
+    name.textContent=label(m);hint.textContent=materialVisualLabel(m);
+    const tape=m.auto_edges?.[kind==='front'?2:1];
+    if(tape&&['body','front','plinth'].includes(kind))hint.textContent+=' · Кромка '+(tape.article||tape.name)+' · '+tape.width+' × '+tape.thickness+' мм';
+    text.append(name,hint);b.append(swatch,text);
     b.onclick=()=>{
       const it=selected();
       if(!it)return;
@@ -1565,7 +1568,7 @@ function productionMaterialForBazis(id){
 function exportMaterialDescriptor(id){
   const m=productionMaterialForBazis(id);
   return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.name||null,
-    article:m.article||null,thickness:m.thickness||null}:null;
+    article:m.article||null,thickness:m.thickness||null,...(m.auto_edges?{auto_edges:m.auto_edges}:{})}:null;
 }
 async function exportBazisProjectReady(mode){
   const direct=mode==='b3d';
@@ -1970,6 +1973,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
   if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.sink_kit||row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.86';
+  if(payload.items.some(row=>row.blank?.edge_material||Object.values(row.material_assignments??{}).some(m=>m?.auto_edges&&Object.keys(m.auto_edges).length)||
+    row.wardrobe_trim?.panels?.some(p=>p.material?.auto_edges)||row.blank_item_id?.endsWith(':back-right')))payload.minimum_importer='9.9.87';
   if(editable){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');

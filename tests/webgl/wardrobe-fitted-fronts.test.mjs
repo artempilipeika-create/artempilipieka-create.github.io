@@ -7,6 +7,11 @@ import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carca
 import {setFrontWidths,widthBands} from '../../backend/v2/cabinet_assets/planner/wardrobe-row-fronts.mjs';
 import {doorHinges,nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 
+import {backFit,backPieces,seamNails} from '../../backend/v2/cabinet_assets/planner/wardrobe-back.mjs';
+import {alignmentChoices,alignedShelves,validateAlignment} from '../../backend/v2/cabinet_assets/planner/wardrobe-shelf-alignment.mjs';
+import {resizeRowCabinet,alignWardrobes} from '../../backend/v2/cabinet_assets/planner/wardrobe-row.mjs';
+import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
+
 const cabinet=()=>({width:1100,height:2400,depth:577,thickness:18,back:true,sections:1,sectionShelves:[3],
  front:{swing:'pair',offset:90}});
 function assembly(f,rotation=0){
@@ -16,6 +21,77 @@ function assembly(f,rotation=0){
  const panels=b.doors.map(d=>items.find(p=>p.item_id===group_id+':'+d.key));
  return {spec,items,panels,widths:panels.map(d=>d.width)};
 }
+test('1100 to 1200 refits supporting posts and preserves the fixed individual widths',()=>{
+ for(const mode of ['triple','four']){
+  const f=cabinet();setRowFront(f,mode);setFrontWidths(f,'equal');
+  const current={fields:structuredClone(f)};
+  resizeRowCabinet(current,1200);f.width=1200;
+  assert.deepEqual(assembly(f).widths,mode==='triple'?[397,397,397]:[297,297,297,297]);
+  assert.deepEqual(assembly(f).spec.dividerPositions,current.fields.dividerPositions);
+  const keys=widthBands(f.front)[0].keys;
+  setFrontWidths(f,'manual',Object.fromEntries(keys.slice(0,-1).map(k=>[k,310])));
+  f.width=1100;
+  assert.deepEqual(assembly(f).widths,mode==='triple'?[310,310,471]:[310,310,310,158]);
+ }
+});
+
+test('row alignment uses the actual top and front plane and retains shelves',()=>{
+ const first=cabinet(),second={...cabinet(),back:false,depth:484,height:2000,elevation:60};
+ const row={cabinets:[{fields:first},{fields:second}]};
+ alignWardrobes(row,0,'height');alignWardrobes(row,0,'depth');
+ const f=row.cabinets[1].fields;
+ assert.equal(f.height,2340);assert.equal(f.depth,580);
+ assert.deepEqual(f.sectionShelves,[3]);assert.equal(first.depth,577);
+});
+
+test('split only on a real post with both parts fitting, correct rotation, HDF and nail notes',()=>{
+ const f=cabinet();setRowFront(f,'four');
+ assert.equal(backFit(f).full,true);assert.equal(backFit(f).options.length,0);
+ f.width=2200;
+ const {options,full}=backFit(f);assert.equal(full,false);assert.equal(options[0].axis,1100);
+ assert.equal(backFit({...f,sections:1}).options.length,0);
+ assert.equal(backFit(f,{length:2800,width:2070,grain:'length'}).options.length,0);
+ assert.equal(backFit({...f,height:2900}).options.length,0);
+ f.backDivider=0;
+ const s=wardrobeSpec(f);
+ const b=buildCarcass(s,{idPrefix:'qa',backMaterialId:'hdf'});
+ const backs=b.parts.filter(p=>p.key.startsWith('back'));
+ assert.deepEqual(backs.map(p=>[p.item.width,p.item.height,p.item.body_variant_id]),[[1099,2398,'hdf'],[1099,2398,'hdf']]);
+ assert.equal(seamNails(s)[0].length,24);
+ for(const p of backs){
+  const row=blankNativeItem({...p.item,assistant_carcass:{spec:s,group_id:'qa'}},{name:'ХДФ',thickness:3});
+  assert.equal(row.blank.edge_code,'0000');assert.match(row.production_note,/16181, 24 шт/);
+ }
+ assert.throws(()=>backPieces({...s,backDivider:1}),/стойк/);
+ assert.throws(()=>backPieces({...s,backThickness:18}),/стойк/);
+});
+
+test('the nearest board can follow an existing shelf without moving locked or glass shelves',()=>{
+ const f={...cabinet(),sections:2,sectionShelves:[3,4]};
+ const unchanged=structuredClone(f);
+ const proposal=alignmentChoices(f)[0];
+ assert.equal(proposal.distance,119);
+ const {fields,section,shelf}=alignedShelves(f,proposal);
+ fields.front.division={scope:'all',below:'pair',above:'pair',section,shelf};
+ validateAlignment(fields);
+ const fitted=assembly(fields);
+ assert.equal(fitted.panels.length,4);
+ assert.ok(fitted.spec.shelfChoices.every(row=>row.includes('board/cam_dowel')));
+ assert.deepEqual(f,unchanged);
+ assert.equal(alignmentChoices({...f,gapLocks:[[0,1,2,3],[0,1,2,3,4]]}).length,0);
+ assert.equal(alignmentChoices({...f,shelfChoices:[Array(3).fill('4/48846'),[]]}).length,0);
+});
+
+test('drawer collision reports the real bank, hardware clearance and shortage',()=>{
+ const f={...cabinet(),width:600,height:800,depth:600,sectionShelves:[0],front:{swing:'left',offset:90},
+  drawerBanks:[{kind:'internal',layout:'equal',gap:3,faces:Array.from({length:3},()=>({height:null}))}]};
+ const b=buildCarcass(wardrobeSpec(f));
+ const c=b.hingeConflicts[0];
+ assert.equal(c.slot,0);assert.equal(c.gap,3);assert.ok(c.shift>0);
+ assert.equal(c.shortage,Number((c.required-3).toFixed(3)));
+ assert.match(b.drawerIssues[0],/Не хватает .* мм/);
+});
+
 test('equal and individual finished widths preserve gaps and use a real supporting post',()=>{
  for(const [mode,manual,expected] of [
   ['pair',[500],[500,594]],['triple',[300,344],[300,344,447]],['four',[220,274,290],[220,274,290,304]]

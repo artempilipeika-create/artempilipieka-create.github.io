@@ -1,3 +1,4 @@
+import {seamNote} from './wardrobe-back.mjs';
 import {includeSinkDrawers} from './sink-drawer-native.mjs';
 import {sinkBoard} from './furniture-core.mjs';
 import {retiredCornerBatten} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
@@ -48,6 +49,10 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const spec=it.assistant_carcass?.spec;
  const cableMarks=spec?.dresser&&it.item_id.endsWith(':back')?dresserCableMarks(spec):[];
  const key=it.item_id.split(':').at(-1);
+ const b=normalizeBlank(it),source=it.blank_edge_pull?BLANK_SOURCES['1111']:BLANK_SOURCES[b.code]||BLANK_SOURCES['1111'];
+ const tape=material?.auto_edges?.[b.edgeThickness];
+ const stock=tape&&b.code.includes('1')&&Number(tape.width)>=b.thickness&&Number(tape.thickness)===b.edgeThickness?tape:null;
+ const edgeNote=material?.auto_edges&&!stock&&b.code.includes('1')?'Кромка '+b.edgeThickness+' мм в цвет «'+material.name+'». Точный артикул согласовать.':'';
  const workshopNote=key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':
   key==='oven-support'?'Чистая ниша духовки 595 мм. Сверить глубину и вентиляцию с монтажной картой прибора.':
   key==='tall-cargo-face'?'Колонна PRIME by AKS · арт. '+spec.workshop.cargo+'.':
@@ -58,7 +63,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   ['Подъёмный фасад · верхние петли PRIME 112602.',loft.issue||loftHardwareNote(spec)].join(' '):
   upper&&spec.kitchenModel!=='tall-cargo'&&/:mezz-door-(?:left|right)$/.test(it.item_id)?
   (upper.opening==='lift'?'Беспружинные петли и газлифт':'Беспружинные петли')+' · модель и присадка подбираются по образцу.':'';
- const b=normalizeBlank(it),source=it.blank_edge_pull?BLANK_SOURCES['1111']:BLANK_SOURCES[b.code]||BLANK_SOURCES['1111'];
+
  if(it.blank_shelf&&!it.blank_shelf.startsWith('board/')){
   const donor=glassShelves[b.thickness];
   return {name:it.name,glass_shelf:true,blank_item_id:it.item_id,source_file:donor.file,source_sha256:donor.sha,
@@ -70,13 +75,13 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  source_default:{width:18,height:600,depth:510},elastic_resize:false,
  target:{width:it.width,height:it.height,depth:it.depth},
  position:{x:it.x,y:b.elevation,z:it.z},rotation:it.rotation||0,
- material_assignments:{body:material},production_note:[it.production_note,upperNote,workshopNote,...cableMarks.map(m=>'Вывод кабеля · секция '+(m.section+1)+'. Центр от левого края корпуса '+m.x+' мм, от низа корпуса '+m.y+' мм.'),...Object.entries(it.assistant_carcass?.spec.doorFittings??{}).filter(([k])=>it.item_id===it.assistant_carcass.group_id+':'+k).map(([,v])=>{const p=fittingCatalogue[v.variant];return p.name+' · AKS '+p.article+' · '+v.quantity+' шт. '+p.manual+' Фрагмент «'+p.file+'».';}),...(it.blank_machining??[]).map((op,i)=>{
+ material_assignments:{body:material},production_note:[it.production_note,edgeNote,spec?.backDivider!=null&&['back','back-right'].includes(key)?seamNote(spec,key==='back'?0:1):'',upperNote,workshopNote,...cableMarks.map(m=>'Вывод кабеля · секция '+(m.section+1)+'. Центр от левого края корпуса '+m.x+' мм, от низа корпуса '+m.y+' мм.'),...Object.entries(it.assistant_carcass?.spec.doorFittings??{}).filter(([k])=>it.item_id===it.assistant_carcass.group_id+':'+k).map(([,v])=>{const p=fittingCatalogue[v.variant];return p.name+' · AKS '+p.article+' · '+v.quantity+' шт. '+p.manual+' Фрагмент «'+p.file+'».';}),...(it.blank_machining??[]).map((op,i)=>{
   if(!op.lightSystem)return '';
   const m=lightingSystems[op.lightSystem],length=b.length-(op.start??0)-(op.end??0);
   const article=liraArticles[i]??m.profile?.stock.find(s=>s.length_mm>=length)?.article??m.led_article;
   return m.label+(article?' · арт. '+article:'')+' · паз '+op.width+' × '+op.depth+' мм · длина '+length+' мм';
  }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка AKS '+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
- blank:{schema:1,...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
+ blank:{schema:1,...(stock?{edge_material:stock}:{}),...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
  ...(it.blank_machining?.length?{machining:it.blank_machining}:{}),...(it.blank_edge_pull?{edge_grip:nativeGrip(it.blank_edge_pull)}:{}),...(step?{corner_step:step}:{}),
  ...(sinkBoard(it)&&(step||golaCuts.length||shelfCuts.length)?{full_perimeter:true}:{}),edge_code:b.code,edge_thickness:b.edgeThickness,finished_dimensions:true,...(shelfCuts.length?{gola_shelf_cuts:shelfCuts}:{}),...(golaCuts.length?{gola_cuts:golaCuts}:{}),
  ...(/:drawer-\d+-spacer-(left|right)$/.test(it.item_id)?{spacer_cuts:installedCuts(it,items)}:{}),cut:cuttingSize(it),edge_elements:[1,3,0,2]}};

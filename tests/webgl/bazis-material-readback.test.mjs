@@ -20,6 +20,18 @@ function runtime(options={}){
  });
  vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);return c;
 }
+test('catalogue tape survives native readback and does not replace a manual donor or another gauge',()=>{
+ const c=runtime(),p=panel('Боковина',18);
+ const band=(n,mm,Material)=>({ElemIndex:n,Thickness:mm,Width:22,ClipPanel:true,Material});
+ const placeholder='ПВХ В цвет корпуса\rЦвет корпуса';
+ p.Butts={Count:3,Butts:[band(0,1,placeholder),band(1,2,placeholder),band(3,1,'Ручная\rSKU')]};
+ const stock={article:'129252',name:'Кромка 605 PO',thickness:'1',width:'22'};
+ c.assignCatalogueEdges(p,{auto_edges:{1:stock,2:{...stock,thickness:'1.8'}}},[]);
+ assert.deepEqual(p.Butts.Butts.map(b=>b.Material),['Кромка 605 PO\r129252',placeholder,'Ручная\rSKU']);
+ assert.equal(p.Butts.Butts[0].Sign,'129252');
+ assert.deepEqual(p.Butts.Butts.map(b=>b.Thickness),[1,2,1]);
+ assert.ok(p.Butts.Butts.every(b=>b.ClipPanel));
+});
 function item(hash='ordinary'){
  return {name:'Модуль',source_sha256:hash,construction:{parts:[part('body',body),part('drawer',drawer),part('front',front),part('back',hdf)]}};
 }

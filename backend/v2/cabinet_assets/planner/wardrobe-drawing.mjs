@@ -5,6 +5,7 @@ import hardware from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {doorLabel,doorShelfOptions,baseWardrobeDoors,drawerFacades,handlePlacement,isFacadeProfile,surfacePullFinishes} from './wardrobe-door-layout.mjs';
 import {mm,mmText,nicheSlot} from './wardrobe-niches.mjs';
 import {sectionWidths} from './carcass-model.mjs';
+import {seamNails} from './wardrobe-back.mjs';
 import {backRows} from './carcass-joints.mjs';
 import {footPlan,feetCatalogue} from './wardrobe-feet.mjs';
 import {surroundDrawing} from './wardrobe-surround-drawing.mjs';
@@ -263,7 +264,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  }
  if(view==='fronts'||view==='sections'){
    for(const conflict of built.hingeConflicts??[]){
-     const px=X((conflict.side==='left'?-1:1)*(W/2-s.thickness/2)),py=Y(conflict.y-s.elevation+(s.feet?.article==='118779'?10:0));
+     const px=X(conflict.x??(conflict.side==='left'?-1:1)*(W/2-s.thickness/2)),py=Y(conflict.y-s.elevation+(s.feet?.article==='118779'?10:0));
      drawing+='<g role="img" aria-label="Конфликт петель · секция '+(conflict.section+1)+'">'+circle(px,py,7,'#fff0eb','#b53d2a')+
        '<text x="'+num(px)+'" y="'+num(py+4)+'" text-anchor="middle" fill="#8b2515" font-size="12">!</text></g>';
    }
@@ -299,6 +300,13 @@ function rear(built){
  if(!p)return openBack();
  const y=p.elevation_mm-s.elevation+(s.feet?.article==='118779'?10:0);
  d+=rect(X(p.x+p.width/2),Y(y+p.height),p.width*k,p.height*k,s.backThickness?'#ede3cf':'#f5f4ee');
+ const second=built.parts.find(p=>p.key==='back-right')?.item;
+ if(second){
+  d+=rect(X(second.x+second.width/2),Y(y+second.height),second.width*k,second.height*k,'#f5f4ee');
+  const seam=p.x+p.width/2;
+  for(const [side,levels] of seamNails(s).entries())for(const h of levels)
+   d+=circle(X(seam+(side?1:-1)*s.thickness/4),Y(h+footHeight(s)),1.1,accent);
+ }
  const meta={spec:s,group_id:p.item_id.slice(0,-5)};
  const rows=backRows({...p,assistant_carcass:meta});
  for(const r of rows){

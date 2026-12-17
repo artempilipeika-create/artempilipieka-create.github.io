@@ -426,7 +426,7 @@ def panel_costs(scene, book, lines):
             lines.add('materials','edge-plan:'+item['item_id'],name+' · схема кромления',None,'м',reason='Сверить оклейку с фрагментом БАЗИС')
         for edge in parts:
             et=decimal(edge['thick'])
-            article = (edge.get('article') or '') if laminated else ''
+            article = edge.get('article') or ''
             totals[et,article] += (
                 decimal(edge['mm'])/1000 if 'mm' in edge else dimensions[edge['span']]/1000)
             if edge.get('clip') and edge.get('span')=='length':
@@ -442,10 +442,10 @@ def panel_costs(scene, book, lines):
                 match = {**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
                 if 'amount' in match:
                     match['price']=match['amount']
-            elif 'bazis' in board:
-                selected = bazis_rates.matching_edge(board['bazis'], book['bazisEdges'], thickness=edge_t,
-                            min_width=next(iter(widths),thickness))
-                if not selected and worktop38 and edge_t == 1:
+            elif 'bazis' in board or article or book.get('mappedEdges', {}).get(variant):
+                selected = bazis_rates.panel_edge(book, board.get('bazis', {**board, 'thickness': thickness}),
+                                                  variant, edge_t, article)
+                if not selected and not article and worktop38 and edge_t == 1:
                     selected = book.get('worktopEdge')
                 match={**(selected or {}), **(bazis_rates.rate(selected or {}) or {})}
                 if 'amount' in match:
@@ -455,7 +455,7 @@ def panel_costs(scene, book, lines):
                 if lines.breakdown:
                     candidates=kitchen.edge_options(board,edge_t,thickness,candidates)
                 match=max(candidates,key=lambda r:r['price'],default={})
-            tape=match.get('name') if 'bazis' in board or laminated else None
+            tape=match.get('name') if 'bazis' in board or laminated or match.get('edge_id') else None
             if tape and (laminated or worktop38):
                 tape += ' · '+str(match['width'])+' × '+str(match['thickness'])+' мм'
             if not tape:
@@ -463,7 +463,7 @@ def panel_costs(scene, book, lines):
             edge_id='edge:'+material_key+':'+str(thickness)+':'+str(decimal(match.get('thickness',edge_t)).normalize())
             # Price reference only. Keep the 22×2 tape, stock deduction and work tariff as drawn.
             model = ((item.get('assistant_carcass') or {}).get('spec') or {}).get('kitchenModel')
-            if (match.get('price') is None and thickness == 18 and edge_t == 2
+            if (not article and match.get('price') is None and thickness == 18 and edge_t == 2
                     and model in ('wall-corner', 'base-corner')
                     and item['item_id'].rpartition(':')[2] in ('corner-filler', 'corner-blind')
                     and board.get('brand') == 'BYSPAN' and board.get('code') in ('605 PO', '605')
@@ -480,6 +480,10 @@ def panel_costs(scene, book, lines):
                 if lines.market:
                     edit_key = stock_price_key('edge', variant, thickness, match.get('thickness', edge_t), tape_width,
                                                article=str(match.get('article') or article))
+            elif article:
+                edge_id += ':' + article
+            if not match and 'bazis' in board:
+                tape += ' · нет точного совпадения в каталоге'
             lines.add('materials',edge_id,tape,edge_m,'м',match.get('price'),record=match,
                       article=match.get('article') or article or None, price_key=edit_key)
             # Charge only the net length for this tape. Procurement and clipping are separate.
@@ -719,7 +723,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 rule=[{'kind':'blind','diameter':rack['drill'][0],'count':2*len(rack['holes'])}]
             if panel_key.startswith('drawer-') and panel_key.endswith('-face') and article in LOWER_DRYERS:
                 rule=[{'kind':'blind','diameter':3,'count':len(LOWER_DRYERS[article]['holes'])}]
-            if measured and (article=='16181' or name.lower().startswith('гвозди')):
+            if (measured or spec.get('backDivider') is not None) and (article=='16181' or name.lower().startswith('гвозди')):
                 rule=[]
             if measured and rule is None:
                 rule=kitchen.native_rule(item,row)

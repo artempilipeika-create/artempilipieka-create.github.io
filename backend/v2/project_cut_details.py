@@ -14,7 +14,7 @@ def build(conn, project, release):
 
     details, warnings = [], set()
     book = wardrobe_estimate.rates_for_catalogue(conn,release)[0]
-    bazis_edges=book.get('bazisEdges',{})
+
 
     @lru_cache(maxsize=None)
     def material_for(variant):
@@ -31,24 +31,11 @@ def build(conn, project, release):
             if article:
                 raise ValueError(f'Кромка {article} отсутствует в каталоге для склейки 18 + 18.')
             return colour_edge(material,route,release,None,selected_tape=tape)
-        minimum = dec(material['thickness'])
-        # A recorded article takes priority. The board mapping must match the
-        # tape thickness specified for this side in the saved project.
-        mapped = conn.execute("""SELECT e.item_id FROM mf_catalogue_items e
-            LEFT JOIN mf_material_edge_mappings m ON m.edge_id=e.item_id AND m.variant_id=%s
-            WHERE e.release_id=%s AND e.kind='edge'
-              AND (e.snapshot->>'thickness')::numeric=%s AND (e.snapshot->>'width')::numeric>=%s
-              AND ((%s='' AND m.edge_id IS NOT NULL) OR e.snapshot->>'article'=%s)
-            ORDER BY coalesce(e.snapshot->>'article'=%s,false) DESC,(e.snapshot->>'thickness')::numeric=%s DESC,
-                m.version DESC NULLS LAST,e.item_id LIMIT 1""",
-            (variant,release,tape,minimum,article,article,article,tape)).fetchone()
-        if mapped:
-            return released(conn,release,mapped['item_id'],'edge')
+        selected=bazis_rates.panel_edge(book,material,variant,tape,article)
+        if selected:
+            return released(conn,release,selected['edge_id'],'edge')
         if article:
             raise ValueError(f'Кромка {article} отсутствует в каталоге для выбранной толщины.')
-        minimum=22 if minimum<=18 else 42 if minimum<=36 else None
-        if selected:=bazis_rates.matching_edge(material,bazis_edges,thickness=tape,min_width=minimum):
-            return released(conn,release,selected['edge_id'],'edge')
         return colour_edge(material,route,release,None,selected_tape=tape)
 
     @lru_cache(maxsize=None)

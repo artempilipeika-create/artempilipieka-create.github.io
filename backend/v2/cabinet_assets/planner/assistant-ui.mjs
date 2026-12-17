@@ -37,6 +37,9 @@ import {drawerControls,updateNicheResult} from './wardrobe-interior-ui.mjs';
 import {shelfQuestionnaire} from './shelf-questionnaire.mjs';
 import {shelfRows,choice,defaultShelf} from './shelf-choices.mjs';
 import {WARDROBE_STEPS,newWardrobe,resizeDividerChoices,wardrobeSpec,sectionWidths,questionnaireMaterialError,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
+import {edgeCaption} from './edging.mjs';
+import {backFitControls} from './wardrobe-back.mjs';
+import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {dresserTemplates,newDresser,syncDresser} from './dresser-layout.mjs';
 import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs?v=20261210-stage23';
 import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,deskWidthMinimum,maxCenterDrawerCount,maxCenterPedestalWidth,maxDeskOverhang,maxDeskWidth,minCenterPedestalWidth,newDesk,setDeskLayout} from './desk-layout.mjs';
@@ -235,7 +238,7 @@ export class AssistantUI{
   if(!id)return;const epoch=this.epoch,serial=++this.serial[role];
   try{const m=this.app.bridge.material(id)||await this.app.bridge.request('/catalogue/materials/'+encodeURIComponent(id));
    if(this.disposed||epoch!==this.epoch||serial!==this.serial[role])return;
-   this.app.bridge.cacheMaterial(m);this.materials[role]=m;if(this.step===4)this.render();else if(this.step===2&&this.interior==='drawer')this.draw();
+   this.app.bridge.cacheMaterial(m);this.materials[role]=m;if(this.step===4)this.render();else if(role==='back'||this.step===2&&this.interior==='drawer')this.draw();
   }catch{if(epoch===this.epoch&&serial===this.serial[role]&&this.step===4)this.render();}
  }
  pickShelf(event){
@@ -383,7 +386,10 @@ export class AssistantUI{
   this.invalidate();this.render();
  }
  changed(rebuild=false){
-  if(!this.isDresser&&!this.isDesk)this.fields.height=lowerBodyHeight(this.fields);
+  if(!this.isDresser&&!this.isDesk){
+   this.fields.height=lowerBodyHeight(this.fields);
+   try{refitFrontWidths(this.fields);}catch{/* The preview reports invalid sizes while typing. */}
+  }
   const old=this.layoutAnchor;
   if(old&&!this.isDresser){
     const changed=Object.keys({...old.fields,...this.fields}).filter(k=>!sameAssistantSpec(old.fields[k],this.fields[k]));
@@ -542,7 +548,7 @@ export class AssistantUI{
    this.select(this.form,'Задняя стенка',[['yes','Накладная ЛХДФ 3 мм'],['sides','Паз в боковинах · ХДФ под гвозди'],['quarter','Четверть'],['perimeter','Паз по кругу'],...previous,...[16,18].map(n=>[String(n),'Вкладная ЛДСП '+n+' мм']),['no','Без задней стенки']],this.fields.back?(method??this.fields.backThickness??'yes'):'no',v=>{
     if(v===method)return;
     const previousMaterial=this.materials.back;
-    this.fields.back=v!=='no';delete this.fields.backThickness;delete this.fields.backMount;
+    this.fields.back=v!=='no';delete this.fields.backThickness;delete this.fields.backMount;delete this.fields.backDivider;
     if(['sides','perimeter','quarter'].includes(v))this.fields.backMount=defaultBackMount(v==='quarter'?'right':v);
     if(['16','18'].includes(v))this.fields.backThickness=Number(v);
     this.serial.back++;this.materialChanged.back=true;this.materials.back=null;
@@ -628,6 +634,9 @@ export class AssistantUI{
    edgingControls(this.form,this.fields.edging,value=>{this.fields.edging=value;this.changed();});
   if(this.step<=2&&this.layoutUndo.length){
    const undo=button('Отменить изменение',()=>this.undoLayout());undo.className='cell-undo';this.form.append(undo);
+  }
+  if(!this.isDesk&&!this.isDresser&&[0,1,4].includes(this.step)){
+   const box=el('section');box.className='wardrobe-back-fit';this.form.append(box);
   }
   this.layoutAnchor=this.rememberLayout();this.draw(preview);this.controls();
   if(keep){
@@ -793,6 +802,11 @@ export class AssistantUI{
  }
  sectionPositions(parent){
   const f=this.fields;
+  if(f.front?.widthMode&&f.sections>1&&f.dividerPositions){
+   parent.append(el('p','Чистая ширина секций слева направо · '+sectionWidths(f).join(' / ')+' мм. Стык фасадов задаёт положение стойки.'),
+    button('Перейти на ширины по секциям',()=>{delete f.front.widthMode;delete f.front.leafWidths;this.changed(true);}));
+   return;
+  }
   if(f.sections>1)this.select(parent,'Положение внутренних стоек',[['center','Равные секции'],['manual','Вручную, мм']],f.dividerPositions?'manual':'center',mode=>{
    if(mode==='manual'){
     let start=0;
@@ -870,6 +884,8 @@ export class AssistantUI{
  materialPicker(role,title,thickness){
   const card=el('fieldset');const activate=()=>{const view={body:'body',back:'back',front:'fronts',drawer:'sections',metal:'sections'}[role];if(this.view!==view){this.view=view;this.draw();}};
   card.addEventListener('focusin',activate);card.addEventListener('click',activate);card.append(el('legend',title));const m=this.materials[role];card.append(el('p',m?m.name+' · '+m.thickness+' мм':role==='metal'?'Авто · по цвету комплекта':'Материал не выбран'));
+  const tape=edgeCaption(m,role==='front'?2:role==='body'?this.fields.edgeThickness??1:null);
+  if(tape)card.append(el('small',tape));
   const label=el('label','Поиск: '+title),input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск: '+title);label.append(input);card.append(label);
   const results=el('div');results.className='assistant-material-results';
   const search=button('Найти материал',async()=>{const epoch=this.epoch,serial=++this.serial[role];search.disabled=true;results.textContent='Поиск…';
@@ -893,6 +909,11 @@ export class AssistantUI{
   for(const a of sel.attributes)if(outline.getAttribute(a.name)!==a.value)outline.setAttribute(a.name,a.value);
  }
  draw(preview=buildPreview(this)){
+  const backBox=this.form.querySelector('.wardrobe-back-fit');
+  if(backBox?.className==='wardrobe-back-fit')backFitControls(backBox,this.fields,this.materials?.back,index=>{
+   if(index==null)delete this.fields.backDivider;else this.fields.backDivider=index;
+   this.view='back';this.changed(true);
+  });
   const photoMeasures=this.photoPlan&&this.form.querySelector('[data-photo-measures]');
   if(photoMeasures){
    const measures=preview.built?sizeLines(furnitureMeasures(preview.built.spec,preview.built.envelope)):[];
@@ -940,10 +961,11 @@ export class AssistantUI{
    this.paintDrawing(svg);
    this.dimensions.textContent='Ш '+built.width+' · В '+(built.spec.overallHeight??built.envelope.height)+' · Г '+(built.depth+(issue?18:0))+' мм';
    const rodIssue=this.form.querySelector('[data-rod-issues]');if(rodIssue){rodIssue.textContent=built.rodIssues.join(' ');rodIssue.hidden=!built.rodIssues.length;}
-   const splitAxes=built.drawerBanks?.some(b=>b?.internal)&&built.hingeLocations?.some((h,i,list)=>
+   const splitAxes=built.drawerBanks?.some(b=>b?.internal)&&built.hingeLocations?.find((h,i,list)=>
     list.some(other=>other.target===h.target&&other.y!==h.y));
+   const peer=splitAxes&&built.hingeLocations.find(h=>h.target===splitAxes.target&&h.y!==splitAxes.y);
    this.description.textContent=built.rodIssues.length?built.rodIssues.join(' '):built.drawerIssues.length?built.drawerIssues.join(' '):
-    splitAxes?'Часть петель смещена из-за шуфляд или встречного крепежа. Проверьте зазоры между шуфлядами и общую стойку.':
+    splitAxes?'Оси петель на высоте '+splitAxes.y+' и '+peer.y+' мм от пола. Разница '+Number(Math.abs(splitAxes.y-peer.y).toFixed(3))+' мм из-за шуфляд или встречного крепежа. Проверьте заглубление блока и отступ петель.':
     view==='sections'?'Нажмите на нишу или размер. Полку, штангу и перегородку можно перетащить.':caption;
    if(this.interior!=='rod'&&built.rods.length&&this.fields.depth<500)this.description.textContent+=' Глубина корпуса '+this.fields.depth+' мм. Проверьте место для плечиков перед фасадом.';
    updateNicheResult(this,built);

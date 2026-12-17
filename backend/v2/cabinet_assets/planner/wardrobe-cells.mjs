@@ -14,6 +14,7 @@ export function resizeSections(f,n){
  if(f.fittings?.some(m=>m.section>=n))throw Error('Уберите фурнитуру AKS из удаляемой секции.');
  const oldCount=f.sections;
  if(n===oldCount)return;
+ if(f.backDivider!=null&&f.backDivider>=n-1)throw Error('На удаляемой стойке стык ХДФ. Сначала верните цельную стенку.');
  const d=f.front?.division;
  const joined=d&&n>oldCount?anchoredShelf(f):null;
  if(d&&d.section>=n){
@@ -146,6 +147,7 @@ export function setClearWidth(f,cell,value){
  if(!Number.isInteger(value)||value<minimum||value>max)throw Error('Введите чистую ширину от '+minimum+' до '+max+' мм.');
  widths[other]+=widths[i]-value;widths[i]=value;
  if(local){zone.leftWidth=widths[0];return;}
+ if(f.front?.widthMode&&f.dividerPositions)throw Error('Чтобы двигать стойку вручную, выберите на шаге «Фасады» ширины «По секциям».');
  let x=0;
  f.dividerPositions=widths.slice(0,-1).map(w=>{x+=w;const edge=x;x+=f.thickness;return edge;});
 }

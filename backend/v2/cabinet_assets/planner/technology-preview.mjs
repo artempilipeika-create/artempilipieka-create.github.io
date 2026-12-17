@@ -68,42 +68,52 @@ function drillPlan(adapter,issue,report,meta){
 
 function hingePlan(adapter,issue,report,meta){
   const {section,y,doorId,index}=issue.fix;
-  const before='Секция '+(section+1)+' · расчётная ось '+mm(y);
-  const bank=meta?.spec.drawerBanks?.[section];
+  const slot=issue.fix.slot??section;
+  const before='Секция '+(section+1)+' · расчётная ось '+mm(y)+(issue.fix.shortage?' · не хватает '+mm(issue.fix.shortage):'');
+  const bank=meta?.spec.drawerBanks?.[slot];
   if(bank&&!meta.spec.kitchenModel){
     const variants=[];
-    if(bank.kind==='internal'&&bank.faces.every(face=>!face.system)){
-      if(!bank.hingeDepthFit)variants.push({recess:true});
-      if(bank.layout==='equal'&&bank.faces.every(face=>face.height==null)){
-        for(const gap of [10,20,30])if(gap>bank.gap)variants.push({gap},{gap,recess:true});
-      }
-    }
     if(meta.spec.front.autoHinges)for(const offset of [90,130,110]){
       if(offset!==meta.spec.front.offset)variants.push({offset});
+    }
+    if(bank.kind==='internal'&&bank.faces.every(face=>!face.system)){
+      if(!bank.hingeDepthFit)variants.push({clearance:true},{recess:true});
+      if(bank.layout==='equal'&&bank.faces.every(face=>face.height==null)){
+        for(const gap of [10,18,20,30])if(gap>bank.gap)variants.push({gap,clearance:true},{gap},{gap,recess:true});
+      }
     }
     for(const variant of variants){
       const trial=tryChange(adapter,issue,report,copy=>{
         const spec=structuredClone(meta.spec);
-        const {recess,gap,offset}=variant;
-        if(recess)spec.drawerBanks[section].hingeDepthFit='recessed';
-        if(gap)spec.drawerBanks[section].gap=gap;
+        const {recess,gap,offset,clearance}=variant;
+        if(recess)spec.drawerBanks[slot].hingeDepthFit='recessed';
+        if(clearance)spec.drawerBanks[slot].hingeClearanceMm=5;
+        if(gap)spec.drawerBanks[slot].gap=gap;
         if(offset)spec.front.offset=offset;
         rebuildWardrobe(copy,spec);
         const parts=copy.items.filter(it=>it.assistant_carcass?.group_id===meta.group_id);
+        // Only the affected bank behind the doors can be recessed or re-spaced.
+        const fronts=adapter.state.items.filter(p=>p.assistant_carcass?.group_id===meta.group_id&&p.blank_axis==='front'&&
+          !p.item_id.startsWith(meta.group_id+':drawer-'+slot+'-'));
+        for(const p of fronts){
+          const old=parts.find(it=>it.item_id===p.item_id);
+          if(!old||['x','z','elevation_mm','width','height','depth'].some(k=>p[k]!==old[k]))return null;
+        }
         const axis=doorHinges(parts.find(it=>it.item_id===doorId),parts)[index];
         if(!axis)return null;
         const changes=[];
-        if(gap)changes.push('Увеличить зазор между равными фасадами шуфляд с '+mm(bank.gap)+' до '+mm(gap)+'. Высота фасадов изменится.');
+        if(clearance)changes.push('Оставить 5 мм для прохода чашки за закрытой дверью.');
+        if(gap)changes.push('Зазор между внутренними шуфлядами с '+mm(bank.gap)+' до '+mm(gap)+'. Изменится только высота внутренних фасадов.');
         if(recess)changes.push('Заглубить внутренние шуфляды секции '+(section+1)+' и пересчитать длину направляющих. Проверьте полезную глубину.');
         if(offset)changes.push('Изменить базовый отступ петель корпуса с '+mm(meta.spec.front.offset)+' до '+mm(offset)+'.');
         return {before,after:'Петля '+(index+1)+' · ось '+mm(axis.position.y),recess,
-          note:changes.join(' ')+' Положение петель пересчитано с учётом ящиков.'};
+          note:changes.join(' ')+' Положение и размеры наружных фасадов сохранены.'};
       });
       if(trial)return trial;
     }
   }
   return {before,after:'Освободить зону петли '+(index+1),
-    note:'Сместите блок ящиков в секции '+(section+1)+' или измените высоту внутренних фасадов так, чтобы ось петли попала в свободный промежуток. Повторите проверку.'};
+    note:'Проверьте смещение блока в секции '+(section+1)+' и длину направляющих. Подтверждённого автоматического решения без перемещения наружных фасадов нет.'};
 }
 
 function openingPlan(adapter,issue,report,meta){

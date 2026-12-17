@@ -48,8 +48,8 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if(input.blank_lamination&&b.thickness!==36)return 'Склейка 18 + 18 мм даёт готовую деталь 36 мм.';
   const post=b.axis==='side'&&/:niche-\d+-\d+-divider$/.test(input.item_id);
   const key=input.item_id?.split(':').at(-1);
-  const carcassKey=key?.replace(/^mezz-/,'');
-  const hdf=mount?.layout&&carcassKey==='back'&&b.axis==='back';
+  const carcassKey=key==='back-right'?'back':key?.replace(/^mezz-/,'');
+  const hdf=(mount?.layout||b.thickness===3)&&carcassKey==='back'&&b.axis==='back';
   const fittedWidth=mount?.layout&&['top','bottom','left','right','back','divider'].includes(carcassKey);
   const sidePart=/^trim-(left|right)(?:-([2-9]|[1-9]\d+))?-(face|return|end)$/.exec(key);
   const trimFace=sidePart?.[3]==='face'&&b.axis==='back';

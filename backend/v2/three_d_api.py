@@ -452,7 +452,10 @@ class FurnitureItem(StrictModel):
         mount=group.spec.backMount if group else None
         preset=bool(mount and mount.layout)
         back_key=key.removeprefix('mezz-') if group and group.spec.surround and group.spec.surround.upper else key
-        hdf=bool(preset and back_key=='back' and self.blank_axis=='back')
+        split_back=group and group.spec.backDivider is not None and key in ('back','back-right')
+        if key=='back-right' and group and not split_back:
+            raise ValueError('Вторая часть ХДФ требует выбора стойки для стыка.')
+        hdf=bool((preset and back_key=='back' or split_back) and self.blank_axis=='back')
         if self.blank_binding and not preset and self.blank_binding.depth_offset_mm%0.5:
             raise ValueError('Для этой привязки допустим шаг 0,5 мм.')
         face=re.fullmatch(r'drawer-(\d+)-(\d+)-face',key)
@@ -553,7 +556,7 @@ class FurnitureItem(StrictModel):
             if grip:
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
-            fitted_width=(group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back')) or (back_key=='right' and mount and mount.kind=='rabbet')
+            fitted_width=(group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back','back-right')) or (back_key=='right' and mount and mount.kind=='rabbet')
             width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else 1
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
             if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
@@ -950,6 +953,30 @@ class PresentationView(StrictModel):
 class AlbumSettings(StrictModel):
     order_number: str=Field(default='',max_length=60)
 
+def _validate_back_seams(items):
+    from .blank_bindings import local_point
+
+    groups={}
+    for part in items:
+        meta=part.assistant_carcass
+        if meta and meta.spec.backDivider is not None:
+            groups.setdefault((meta.group_id,meta.spec.backDivider),{})[part.item_id]=part
+    for (group,index),parts in groups.items():
+        first,second,post=(parts.get(f'{group}:{key}') for key in ('back','back-right',f'divider-{index}'))
+        if not first or not second or not post or post.blank_axis!='side':
+            raise ValueError('Для стыка нужны обе части ХДФ и выбранная стойка.')
+        if (any(p.blank_axis!='back' or p.blank_thickness_mm!=3 or p.blank_edge_code!='0000'
+                or p.rotation!=post.rotation for p in (first,second))
+                or first.height!=second.height or first.elevation_mm!=second.elevation_mm
+                or first.body_variant_id!=second.body_variant_id):
+            raise ValueError('Обе части задней стенки должны быть из одного ХДФ 3 мм на общей высоте.')
+        x,z=local_point(post,post.rotation)
+        for part,side in ((first,1),(second,-1)):
+            px,pz=local_point(part,post.rotation)
+            if abs(px+side*part.width/2-x)>.001 or abs(pz+1.5-(z-post.depth/2))>.001:
+                raise ValueError('Стык ХДФ должен прилегать к оси выбранной стойки.')
+
+
 def _validate_trim_facade_levels(items):
     """The first side segment must reach the lowest finished exterior front on that side."""
     from .blank_bindings import local_point
@@ -1085,6 +1112,7 @@ class Scene(StrictModel):
             if singles+len(cabinets)>100:raise ValueError('В одном проекте поддерживается до 100 модулей.')
         from .blank_bindings import validate_bindings
         validate_bindings(self.items)
+        _validate_back_seams(self.items)
         _validate_trim_facade_levels(self.items)
         cabinet_ids={str(i.assistant_carcass.group_id) for i in self.items
                      if i.assistant_carcass and i.assistant_carcass.spec.kitchenModel}

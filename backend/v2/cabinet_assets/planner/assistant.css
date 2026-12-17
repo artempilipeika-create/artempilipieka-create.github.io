@@ -402,6 +402,8 @@
 dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .wardrobe-row-body{display:grid;gap:12px;padding:16px}
 .wardrobe-row-body small{color:#40584d}
+.wardrobe-back-fit:not([hidden]),.wardrobe-align-shelves:not([hidden]){display:grid;gap:7px;padding:12px;background:#f1f5ee;border-radius:8px;color:#234a39;font-size:13px}
+.wardrobe-back-fit p,.wardrobe-align-shelves p{margin:0}
 .wardrobe-row-body fieldset{border:1px solid #c7d4c8;border-radius:8px;padding:12px;min-width:0}
 .wardrobe-row-fields,.wardrobe-row-actions{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:end}
 .wardrobe-row-fields label{display:grid;gap:3px;font-size:.9rem}
@@ -413,7 +415,13 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .wardrobe-row-diagram{height:78px;display:flex;overflow:hidden;border:1px solid #83958a;border-radius:3px;background:#f4f6f2}
 .wardrobe-row-diagram>*{flex-basis:0;min-width:0}
 .wardrobe-row-diagram button{display:grid;gap:1px;background:#586b61;border:1px solid #344d41;padding:1px;border-radius:0;margin:0}
-.wardrobe-row-diagram button i{background:#e5eae4}
+.wardrobe-row-diagram button i{background:#e5eae4;box-shadow:inset 0 0 0 .5px #586b61}
+.wardrobe-row-body fieldset>*+*{margin-top:9px}
+.wardrobe-row-body fieldset>.wardrobe-row-actions{background:#f0f5f1;padding:9px;border-radius:6px}
+.wardrobe-row-body fieldset>.wardrobe-row-actions small{width:100%}
+.wardrobe-row-fields label,.wardrobe-row-body>*{min-width:0}
+.wardrobe-row-body .wardrobe-widths input{border:1px solid #a9b9af;border-radius:5px;padding:6px;font-size:14px}
+.wardrobe-row-body .wardrobe-widths input:read-only{background:#edf1ee}
 .wardrobe-row-diagram button[aria-pressed=true] i{background:#b5d4c3}
 .wardrobe-row-diagram .row-allowance{background:repeating-linear-gradient(120deg,#d6ded6 0 2px,#edf1eb 2px 6px)}
 

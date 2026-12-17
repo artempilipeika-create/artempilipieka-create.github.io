@@ -18,7 +18,7 @@ from .events import record_event
 from .files import save_private_file,read_verified
 from .storage import VolumeStore
 from .client_workbook import read_workbook
-from . import catalogue,import_service
+from . import bazis_rates,catalogue,import_service
 from .catalogue_model import matches,safe_item,fingerprint
 from .localization import language, text as localized_text
 from .bazis_catalogue import PROFILE as BAZIS_PROFILE, Snapshot as BazisSnapshot
@@ -242,8 +242,10 @@ def router(settings,policy):
                                          i.get('decor') or i.get('article') or i['name'],float(i['thickness'])))
             if thickness is not None:
                 found=[i for i in found if i.get('thickness') is not None and float(i['thickness'])==thickness]
+            page=found[offset:offset+limit]
+            bazis_rates.describe_edges(conn,version,page)
             return {'kind':'candidates','catalogue_release':version,
-                    'items':[_display_item(i,selected) for i in found[offset:offset+limit]],
+                    'items':[_display_item(i,selected) for i in page],
                     'total':len(found),'next_offset':offset+limit if len(found)>offset+limit else None}
 
     @api.get('/catalogue/edges')
@@ -281,8 +283,12 @@ def router(settings,policy):
             if release is None:
                 row=catalogue.material_snapshots(conn,version,[variant_id],include_archived=True).get(str(variant_id))
                 if row:
-                    return _display_item(safe_item(*row),selected)
-            return _display_item(catalogue.get_item(conn,version,variant_id,'material'),selected)
+                    card=safe_item(*row)
+                    bazis_rates.describe_edges(conn,version,[card])
+                    return _display_item(card,selected)
+            card=catalogue.get_item(conn,version,variant_id,'material')
+            bazis_rates.describe_edges(conn,version,[card])
+            return _display_item(card,selected)
 
     @api.get('/catalogue/releases')
     def releases(request:Request):

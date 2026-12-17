@@ -56,7 +56,7 @@ import {vmud,upperOpeningMax,cornerDesign,cornerBlindForWidth,cornerWidthRange,r
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {productSelect} from './kitchen-pickers.mjs';
 import {KitchenRowUI} from './kitchen-row.mjs?v=20261212-smart-wall';
-import {edgingControls} from './edging.mjs';
+import {edgingControls,edgeCaption} from './edging.mjs';
 
 function rackPhoto(box,kit){
  const src=rackSources[kit.article];
@@ -1281,6 +1281,8 @@ export class AIKitchenUI{
   const material=this.app.adapter.material(id),defaultIds=globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
   const known=id===defaultIds.body_variant_id?'BYSPAN 605 PO':id===defaultIds.front_variant_id?'Дуб Каньон 365 SWN':id===CARCASS_BACK_MATERIAL_ID?'ЛХДФ белый':fallbackLabel;
   const active=el('strong',material?.name??known);card.append(active);
+  const tape=edgeCaption(material,title==='Фасады'?2:title==='Корпус'?1:null);
+  if(tape)card.append(el('small',tape));
   const input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск · '+title);
   const matches=el('div');matches.className='ai-material-results';
   let sequence=0,timer;

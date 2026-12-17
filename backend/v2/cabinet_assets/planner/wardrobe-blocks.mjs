@@ -74,7 +74,7 @@ function stripPrefix(name,g) {
 
 function generatedLabel(key,base,group) {
  if(basicParts.get(key)===base)return true;
- if(key==='back')return /^Задняя стенка (?:ЛДСП (?:16|18)|ХДФ 3) мм$/.test(base);
+ if(key==='back'||key==='back-right')return /^Задняя стенка (?:ЛДСП (?:16|18)|ХДФ 3) мм(?: · (?:левая|правая))?$/.test(base);
  if(key.startsWith('rail-'))return base==='Царга '+({front:'передняя',rear:'задняя','rear-lower':'задняя нижняя'}[key.slice(5)]);
  let match=/^divider-(\d+)$/.exec(key);
  if(match)return base==='Перегородка '+(+match[1]+1);
