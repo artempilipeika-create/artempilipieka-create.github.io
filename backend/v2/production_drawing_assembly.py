@@ -27,9 +27,9 @@ def overview_steps(views):
     yield 'Разметьте помещение','Сверьте размеры стен и отметки от чистового пола по листам 2D.'
     floor_title = 'Соберите нижний ряд'
     if any(v.tier=='tall' for v in views):
-        floor_title += ' и установите пеналы'
+        floor_title = 'Соберите нижний ряд и пеналы' if any(v.tier=='lower' for v in views) else 'Выставьте шкафы в ряд'
     for layers,title,value in (
-        (('lower','tall'),floor_title,'Выставьте корпуса по привязкам. Проверьте уровни, стыки и ниши под технику.'),
+        (('lower','tall'),floor_title,'Выставьте корпуса по привязкам. Проверьте уровни и стыки соседних секций.'),
         (('upper',),'Закрепите верхний ряд','Привяжите низ шкафов к отметкам от чистового пола на развёртках.'),
         (('shared',),'Установите общие детали','Совместите панели по плану. Сверьте положение стыков и передних торцов.')):
         codes=', '.join(v.mark for v in views if v.tier in layers)
@@ -189,7 +189,7 @@ def module_steps(view):
         yield 'Сверьте позиции и габариты в таблице деталей.'
 
 
-def draw_module(c,view,chosen,hardware,first):
+def draw_module(c,view,chosen,hardware,first,edition=False):
     if chosen or first:
         band(c,'Разнесённая сборка',LEFT,TOP,RIGHT-LEFT-22)
     c.setStrokeColor(RULE)
@@ -235,7 +235,11 @@ def draw_module(c,view,chosen,hardware,first):
                                               ('Вид справа',right_project(view.frame)))):
             x=LEFT+idx*(width+16)
             band(c,heading,x,373,width)
-            measured_view(c,solids,project,(x+34,184,width-53,144))
+            if edition:
+                from .album_xray import transparent
+                transparent(c,view,solids,project,(x+34,184,width-53,144),idx==0,True)
+            else:
+                measured_view(c,solids,project,(x+34,184,width-53,144))
         band(c,'Порядок сборки',LEFT,149,RIGHT-LEFT-25)
         top=117
         for index,step in enumerate(module_steps(view),1):
@@ -243,10 +247,16 @@ def draw_module(c,view,chosen,hardware,first):
             top-=paragraph(c,step,LEFT+20,top,RIGHT-LEFT-46,8.5)+3
 
 
-def render(name,reference,views,labels,material=None):
+def render(name,reference,views,labels,material=None,*,source=None):
     album=Album('СБОРКА',name,reference)
+    album.edition=source is not None
+    if album.edition:
+        from .album_r05 import locations, assembly_checks
+        album.kind='Сборка и монтаж'
+        album.add('План и расположение модулей','Размеры в мм. Нажмите на модуль или этап сборки для перехода к чертежу.',locations,views,album)
+        assembly_checks(album,views,source)
     picture=illustration(views,OVERVIEW,material=material)
-    album.add('Сборочный чертёж кухни','Номера на общем виде совпадают с указателем и листами сборки.',
+    album.add('Очередность сборки' if album.edition else 'Сборочный чертёж кухни','Номера на общем виде совпадают с указателем и листами сборки.',
               overview,views,picture)
     for extra in range(24,len(views),36):
         album.add('Указатель модулей · продолжение','Позиции в порядке сборочных листов.',index,views[extra:extra+36],TOP)
@@ -262,7 +272,7 @@ def render(name,reference,views,labels,material=None):
             rows=rows[len(hardware):]
             title=f'{view.mark} · {view.name}'+(' · продолжение' if i else '')
             album.add(title,'Позиции и размеры по модели. Условные цвета показывают границы деталей.',
-                      draw_module,view,block,hardware,i==0)
+                      draw_module,view,block,hardware,i==0,album.edition)
         for hardware in paginate(rows,HARDWARE_WIDTHS,TOP-110):
             album.add(f'{view.mark} · {view.name} · фурнитура','Крепёж и фурнитура по спецификации модуля.',
                       draw_module,view,[],hardware,False)
@@ -272,4 +282,7 @@ def render(name,reference,views,labels,material=None):
         if reverse[1]:
             album.add('Общий вид с другой стороны','Дополнительные привязки модулей в сборе.',
                       lambda c:draw_overview(c,REVERSE_VIEW,*reverse))
+    if album.edition:
+        from .album_r05 import assembly_end
+        assembly_end(album,views)
     return album.pdf()

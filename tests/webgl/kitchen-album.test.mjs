@@ -6,9 +6,9 @@ import {randomUUID} from 'node:crypto';
 const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/kitchen-album-ui.mjs',import.meta.url),'utf8');
 const photo='data:image/jpeg;base64,cGFpZC1waG90bw==',view='data:image/png;base64,dmlldw==';
 const price={caption:'Стоимость заказа — 2 005,51 BYN',label:'Стоимость заказа',total_label:'Итого',amount:'2 005,51 BYN',groups:{hardware:'1 207,30 BYN',materials:'386,40 BYN',work:'411,81 BYN'},note:''};
-function harness({summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false}={}){
+function harness({workshopAllowed=false,summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false}={}){
   let dialog,paid=0,pdfAttempts=0,current=existing,version=1,timers=new Map(),serial=0;
-  const exports=[],requests=[],state={id:'project',version:1,user:'owner',scene:{width:600,albumSettings:{order_number:"QA-125"}}};
+  const exports=[],downloads=[],gets=[],requests=[],state={id:'project',version:1,user:'owner',scene:{width:600,albumSettings:{order_number:"QA-125"}}};
   class Element{
     constructor(){this.hidden=false;this.disabled=false;this.checked=false;this.parent={};this.dataset={};this.elements=new Map();}
     set innerHTML(html){this.html=html;for(const match of html.matchAll(/<[^>]+\b(data-[\w-]+)[^>]*>/g)){
@@ -16,20 +16,22 @@ function harness({summary=price,existing={state:'none'},pdfFails=false,renderPen
     }}
     querySelector(selector){assert.ok(this.elements.has(selector),selector);return this.elements.get(selector);}
     closest(){return this.parent;}
-    setAttribute(){} addEventListener(){} showModal(){} close(){} remove(){dialog=null;}
+    setAttribute(){} addEventListener(){} showModal(){} close(){} click(){downloads.push(this.download);} remove(){if(dialog===this)dialog=null;}
     scrollIntoView(){this.scrolled=true;}
     getContext(){return {fillRect(){},drawImage(){},getImageData(){return {data:[220,220,220,255]};}};}
   }
   const context=vm.createContext({Blob,Uint8Array,atob,structuredClone,crypto:{randomUUID},
     URL:{createObjectURL:()=>`blob:${++serial}`,revokeObjectURL(){}},
-    document:{createElement:()=>new Element(),body:{append:d=>{dialog=d;}},getElementById:()=>dialog},
+    document:{createElement:()=>new Element(),body:{append:d=>{if(!dialog)dialog=d;}},getElementById:()=>dialog},
     createImageBitmap:async()=>({width:1536,height:1024,close(){}}),
     setTimeout:fn=>{const id=++serial;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id),
-    fetch:async(url,opts)=>{assert.match(url,/sales-album.pdf$/);const body=JSON.parse(opts.body);exports.push(body);pdfAttempts++;
+    fetch:async(url,opts)=>{
+      if(!opts.method){gets.push(url);return {ok:true,blob:async()=>new Blob(['PDF'])};}
+      assert.match(url,/sales-album.pdf$/);const body=JSON.parse(opts.body);exports.push(body);pdfAttempts++;
       return {ok:!pdfFails||pdfAttempts>1,headers:{get:key=>key==='X-MF-Album-Price'?JSON.stringify(summary):null},json:async()=>({}),blob:async()=>new Blob(['PDF'])};}
   });
   vm.runInContext(source.replace('export async function','async function'),context);
-  const options={hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle)=>({hero:angle==='current'?'data:image/png;base64,Y3VycmVudA==':view,detail:view,geometry:[{item_id:"a"}]}),
+  const options={workshopAllowed,hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle)=>({hero:angle==='current'?'data:image/png;base64,Y3VycmVudA==':view,detail:view,geometry:[{item_id:"a"}]}),
     request:async(path,method='GET',body)=>{requests.push({path,method,body});
       if(path==='/3d-sales-capabilities')return {automatic_render:true};
       if(path.endsWith('/sales-album/preflight')){
@@ -42,7 +44,7 @@ function harness({summary=price,existing={state:'none'},pdfFails=false,renderPen
       if(retryFirst&&paid===1)return {state:'failed',message:'Сервис занят',retry_allowed:true};
       current=renderPending?{state:'pending'}:{state:'ready',image_data_url:photo};return current;
     }};
-  return {open:()=>context.openKitchenAlbum(options),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
+  return {downloads,gets,open:()=>context.openKitchenAlbum(options),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
     get paid(){return paid;},state,setResult:r=>current=r,tick:async()=>{const f=[...timers.values()][0];assert.ok(f);timers.clear();await f();}};
 }
 test('One consent creates one photo and automatically uses the original in the full client PDF',async()=>{
@@ -165,4 +167,33 @@ test('wardrobe album chooses its reference for free and reuses the single confir
   assert.equal(h.q('[data-photo]').href,photo);assert.equal(h.q('[data-photo]').download,'Martin_Forest_Wardrobe.jpg');
   assert.equal(h.exports[0].hero_data_url,photo);assert.equal(h.q('[data-pdf]').download,'Martin_Forest_Wardrobe_Album.pdf');
   h.q('[data-close]').onclick();await h.open();assert.equal(h.paid,1);assert.equal(h.q('[data-view-label]').hidden,true);
+});
+
+test('The approved five-page client layout accepts the free 3D view without a paid request',async()=>{
+  const h=harness();await h.open();
+  assert.equal(h.q('[data-assembly-book]').hidden,true);
+  assert.equal(h.q('[data-xray-book]').hidden,true);
+  assert.equal(h.q('[data-purchase-book]').disabled,false);
+  await h.q('[data-client-book]').onclick();
+  assert.equal(h.paid,0);
+  assert.equal(h.exports.length,1);
+  assert.equal(h.exports[0].hero_data_url,view);
+  assert.equal(h.exports[0].edition,'r05');
+  assert.equal(h.exports[0].photo,false);
+  assert.match(h.q('[data-message]').textContent,/Альбом готов/);
+  assert.deepEqual(h.downloads,['MF_01_Client_A3.pdf']);
+});
+
+
+test('Four documents use the same frozen revision and never trigger a paid photo',async()=>{
+  const h=harness({workshopAllowed:true});await h.open();
+  for(const key of ['client','assembly','xray','purchase']){
+    const button=h.q('[data-'+key+'-book]');
+    assert.equal(button.hidden,false);assert.equal(button.disabled,false);await button.onclick();
+  }
+  assert.deepEqual(h.gets,['assembly-book','xray-2d','purchase'].map(
+    s=>'/api/v2/3d-projects/project/'+s+'.pdf?version='+h.exports[0].version));
+  assert.deepEqual(h.downloads,['01_Client','02_Assembly','03_Xray_2D','04_Purchase'].map(n=>'MF_'+n+'_A3.pdf'));
+  h.state.version++;await h.q('[data-xray-book]').onclick();
+  assert.equal(h.gets.length,3);assert.equal(h.paid,0);
 });

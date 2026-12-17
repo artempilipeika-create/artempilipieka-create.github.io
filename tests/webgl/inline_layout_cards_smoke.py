@@ -1,5 +1,6 @@
 """Click the layout thumbnails in the live editor using isolated project storage."""
 import argparse
+import os
 import json
 
 from playwright.sync_api import expect
@@ -90,10 +91,12 @@ def check_compact_actions(page, project_id):
         expect(more.locator(selector)).to_be_hidden()
     for selector in ('#kitchen-row-open', '#planner-fit-room', '#presentation-open', '#to-order'):
         expect(page.locator(selector)).to_be_in_viewport()
-    expect(page.get_by_role('button', name='Фоторендер и альбом', exact=True)).to_have_count(1)
+    expect(page.get_by_role('button', name='Альбомы и фоторендер · A3', exact=True)).to_have_count(1)
     page.locator('#presentation-open').click()
     album = page.locator('#kitchen-album-dialog')
     expect(album).to_be_visible()
+    for key in ('client', 'assembly', 'xray', 'purchase'):
+        expect(album.locator(f'[data-{key}-book]')).to_be_visible()
     album.get_by_role('button', name='Закрыть').click()
 
     panel(page, 'left', 'catalog')
@@ -115,7 +118,7 @@ def check_export_menu(page, project_id):
         ('download-drawing-package', 'drawing-package.zip', '.zip'),
         ('download-machining', 'machining.pdf', '.pdf'),
         ('download-assembly', 'assembly.pdf', '.pdf'),
-        ('download-hardware', 'hardware.pdf', '.pdf'),
+        ('download-hardware', 'purchase.pdf', '.pdf'),
     ):
         address = f'**/api/v2/3d-projects/{project_id}/{suffix}?version=*'
         page.route(address, lambda route: route.fulfill(body='test download'))
@@ -124,6 +127,29 @@ def check_export_menu(page, project_id):
             exports.locator('#'+button).click()
         assert download.value.suggested_filename.endswith(extension) and download.value.path().read_bytes()==b'test download'
         expect(exports.locator('#'+button)).to_be_hidden()
+
+
+def check_album_downloads(page, pid):
+    """Only the PDF transport is stubbed. Exercise captures and real browser downloads."""
+    root = f'**/api/v2/3d-projects/{pid}/'
+    page.route(root+'sales-photo/reuse', lambda route: route.fulfill(json={'state':'none'}))
+    page.route(root+'sales-album/preflight', lambda route: route.fulfill(json={'ok':True}))
+    page.route('**/api/v2/3d-sales-capabilities', lambda route: route.fulfill(json={'automatic_render':False}))
+    page.route(root+'sales-album.pdf', lambda route: route.fulfill(body='test download',
+        content_type='application/pdf',headers={'X-MF-Album-Price':'{"pages":5}'}))
+    for book in ('assembly-book','xray-2d','purchase'):
+        page.route(root+book+'.pdf?version=*',lambda route:route.fulfill(body='test download',content_type='application/pdf'))
+    page.locator('#presentation-open').click()
+    album = page.locator('#kitchen-album-dialog')
+    for key, name in [('client','01_Client'),('assembly','02_Assembly'),('xray','03_Xray_2D'),('purchase','04_Purchase')]:
+        button=album.locator(f'[data-{key}-book]')
+        expect(button).to_be_enabled(timeout=40000)
+        with page.expect_download() as downloaded:
+            button.click()
+        assert downloaded.value.suggested_filename == 'MF_'+name+'_A3.pdf'
+        assert downloaded.value.path().read_bytes()==b'test download'
+    album.get_by_role('button',name='Закрыть').click()
+    print('All four A3 book downloads verified on one saved project',flush=True)
 
 
 def verify_inline_cards(page, projects, project_id):
@@ -214,6 +240,7 @@ def verify_inline_cards(page, projects, project_id):
         assert old.model_dump(exclude={'name'}) == new.model_dump(exclude={'name'})
         assert new.name == ('Моя боковина' if new.item_id == saved_kitchen[0]['item_id'] else old.name)
     check_export_menu(page, project_id)
+    check_album_downloads(page, project_id)
     page.set_viewport_size({'width': 390, 'height': 844})
     assert page.evaluate("""() => {
         const rect=selector=>document.querySelector(selector).getBoundingClientRect();
@@ -232,5 +259,6 @@ def verify_inline_cards(page, projects, project_id):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--live', action='store_true')
-    exercise(parser.parse_args().live, verify_inline_cards,
+    # In the published-assets suite only public static GETs reach the site.
+    exercise(parser.parse_args().live or os.getenv('MF_QA_LIVE')=='true', verify_inline_cards,
              capabilities={'constructor_excel_export': True, 'constructor_assembly_pdf': True})

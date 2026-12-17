@@ -46,7 +46,8 @@ def set_language_cookie(response, selected: Language) -> None:
 def dictionary(selected: Language) -> dict:
     if selected == DEFAULT_LANGUAGE:
         return {'messages': {}, 'templates': {}}
-    return json.loads((DICTIONARIES / f'{selected}.json').read_text(encoding='utf-8'))
+    from .album_terms import extend
+    return extend(json.loads((DICTIONARIES / f'{selected}.json').read_text(encoding='utf-8')), selected)
 
 
 def _case(value: str, original: str) -> str:
