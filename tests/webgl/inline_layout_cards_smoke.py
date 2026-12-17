@@ -177,9 +177,55 @@ def check_album_downloads(page, pid):
         assert downloaded.value.path().read_bytes()==b'test download'
     album.get_by_role('button',name='Закрыть').click()
     print('All four A3 book downloads verified on one saved project',flush=True)
+    # Reuse two local WebGL frames for a synthetic receipt. No model or billed
+    # endpoint is ever called and the response stays in this browser fixture.
+    if os.getenv('MF_QA_LIVE')=='true':
+        received=[]
+        def receipt(route):
+            ref=route.request.post_data_json['preview_data_url']
+            route.fulfill(json={'state':'ready','render_style':'premium','image_data_url':original,
+                'reference_data_url':ref,'geometry_check':{'state':'review','axes':['vertical']}})
+        def export_view(route):
+            received.append(route.request.post_data_json['photo'])
+            route.fulfill(body='test download',content_type='application/pdf',headers={'X-MF-Album-Price':'{"pages":5}'})
+        page.route(root+'sales-photo/reuse',receipt)
+        page.route(root+'sales-album.pdf',export_view)
+        page.locator('#presentation-open').click()
+        expect(album.locator('[data-accept]')).to_be_enabled(timeout=45000)
+        expect(album.locator('[data-diff]')).to_be_visible()
+        expect(album.locator('[data-client-book]')).to_be_disabled()
+        expect(album.locator('[data-create]')).to_be_hidden()
+        assert not received
+        expect(album.locator('[data-inspection]')).to_contain_text('стойки')
+        split=album.locator('[data-split]')
+        split.press('Home')
+        expect(split).to_have_value('0')
+        after=album.locator('[data-diff]').evaluate('c=>c.toDataURL("image/jpeg",.5)')
+        split.press('End')
+        expect(split).to_have_value('100')
+        assert after!=album.locator('[data-diff]').evaluate('c=>c.toDataURL("image/jpeg",.5)')
+        album.locator('[data-alternate]').click()
+        expect(album.locator('[data-pdf]')).to_be_visible(timeout=30000)
+        expect(album.locator('[data-client-book]')).to_be_enabled()
+        assert received==[False]
+        album.get_by_role('button',name='Закрыть').click()
+        print('Published viewer verified: review prevents auto-export, split works and free PDF uses WebGL',flush=True)
 
 
 def verify_inline_cards(page, projects, project_id):
+    if os.getenv('MF_QA_LIVE')=='true':
+        from pathlib import Path
+        from hashlib import sha256
+        # Public static GETs only. Project API calls use isolated fixtures.
+        landing=page.request.get('https://www.martinforest.by/constructor',max_redirects=0)
+        assert landing.status==200 and '3d.js?v=20261217-photo-studio' in landing.text(), landing.status
+        print('Published constructor entrypoint matches',flush=True)
+        for resource in ('planner/kitchen-album-ui.mjs','planner/presentation-capture.mjs','planner/scene.mjs','3d.js','3d.css'):
+            published=page.request.get('https://www.martinforest.by/account/'+resource+'?v=20261217-photo-studio',max_redirects=0)
+            assert published.status==200, (resource,published.status)
+            expected=Path('backend/v2/cabinet_assets',resource).read_bytes()
+            assert sha256(published.body()).digest()==sha256(expected).digest(), resource
+            print('Published album asset matches:',resource,flush=True)
     check_compact_actions(page, project_id)
     target, sibling = install_wardrobes(page)
     before = scene(page)
