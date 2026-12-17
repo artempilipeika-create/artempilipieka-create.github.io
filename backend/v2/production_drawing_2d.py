@@ -269,7 +269,7 @@ def render(name,reference,source,views,owners,labels,*,edition=False):
     album.edition=edition
     if edition:
         album.kind='2D   /   ПРОЗРАЧНЫЕ ВИДЫ'
-    album.add('План и схема расположения модулей','Расположение нижних и верхних шкафов. Позиции общие для комплекта.',
+    album.add('План и схема расположения модулей','Вид сверху. Номера модулей общие для всего комплекта.',
               plan,views,source)
     if edition:
         from .album_xray import front_grid, groups, add_views, HINT

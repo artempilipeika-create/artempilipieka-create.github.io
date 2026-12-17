@@ -97,7 +97,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   const build=async(preview=false)=>{
     assertSame();if(!preview&&!orderNumber()){say('Укажите номер заказа для обложки. Готовый рендер сохранён.');return;}say(preview?'Собираем пять листов по текущему проекту…':'Фоторендер готов. Автоматически помещаем его в PDF-альбом…');
     const r=await fetch(`/api/v2/3d-projects/${frozen.id}/sales-album.pdf`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:frozen.version,layout:'client',edition:'r05',include_hardware:true,elevation_geometry:views.geometry,hero_data_url:hero||views.hero,photo:Boolean(hero)})});
-    if(!r.ok){const b=await r.json().catch(()=>({}));throw Error(b.detail?.code||'Не удалось собрать PDF. Фоторендер сохранён; повторная сборка PDF бесплатна.');}
+    if(!r.ok){const b=await r.json().catch(()=>({}));throw Error(b.detail?.code||(hero?'Не удалось собрать PDF. Фоторендер сохранён. Повторная сборка PDF бесплатна.':'Не удалось собрать PDF. Повторите выгрузку для сохранённой версии.'));}
     const blob=await r.blob();assertSame();if(closed)return;
     const price=JSON.parse(r.headers.get('X-MF-Album-Price'));
     if(!price)throw Error('Не удалось получить стоимость заказа. Соберите PDF ещё раз.');
@@ -115,7 +115,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     q('[data-brand-header]').hidden=!brand.hidden;
     if(result.state==='none'){
       if(requested)throw Error('Сохранённый результат пока не найден. Новая платная генерация не запущена.');
-      say(automatic?'Проект сохранён. Подтвердите одну платную генерацию — дальше PDF соберётся автоматически.':'Сервис фоторендера сейчас недоступен. Ранее оплаченные изображения будут доступны после восстановления сервиса.');return;
+      say(automatic?'Проект сохранён. Выберите PDF выше или подтвердите платный фоторендер для обложки.':'Сервис фоторендера сейчас недоступен. Ранее оплаченные изображения будут доступны после восстановления сервиса.');return;
     }
     if(result.state==='failed'&&result.retry_allowed){
       requested=false;

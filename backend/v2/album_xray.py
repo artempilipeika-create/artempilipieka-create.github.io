@@ -12,7 +12,7 @@ BLUE = HexColor('#145D8A')
 OAK = HexColor('#985021')
 MINT = HexColor('#CCE1D9')
 TEAL = HexColor('#006F64')
-HINT = 'Синий — проёмы в свету. Зелёный пунктир — фасады. Коричневый — ящики. Размеры в мм.'
+HINT = 'Синий — проёмы в свету. Зелёный пунктир — фасады (Ш × В). Коричневый — ящики. Размеры в мм.'
 
 
 def parts(view):
@@ -192,7 +192,51 @@ def groups(views):
     for view in views:
         if view.tier != 'shared' and parts(view):
             walls[round(view.frame.angle%360,3)].append(view)
-    return list(walls.values()) or [[v] for v in views if parts(v)]
+    # Parallel, independent runs (for example an island and a wall) need
+    # separate elevations when their projections would hide one another.
+    runs=[]
+    for angle,wall in walls.items():
+        front=front_project(Frame(angle=angle))
+        side=right_project(Frame(angle=angle))
+        occupied=[]
+        for v in wall:
+            group=parts(v)
+            x,y,r,t=bounds(group,front)
+            z,_,back,_=bounds(group,side)
+            def overlaps(box):
+                a,b,u,w,start,end=box
+                return min(u,r)-max(a,x)>2 and min(t,w)-max(b,y)>2 and min(end,back)-max(start,z)<=2
+            for run,boxes in occupied:
+                if not any(map(overlaps,boxes)):
+                    break
+            else:
+                run,boxes=[],[]
+                occupied.append((run,boxes))
+                runs.append(run)
+            run.append(v)
+            boxes.append((x,y,r,t,z,back))
+    return runs or [[v] for v in views if parts(v)]
+
+
+def facade_sizes(c, view, point):
+    """Place a measured label inside each leaf with space clear of the dimension chains."""
+    for solid,(x,y,u,v) in projected(view):
+        if solid.kind!='front':
+            continue
+        a,b=point((x,y))
+        r,t=point((u,v))
+        value=number(u-x)+' × '+number(v-y)
+        width=c.stringWidth(value,'SalesBold',8)+6
+        if r-a < width+19 or t-b < 42:
+            continue
+        cx,cy=(a+r-8)/2,(b+t)/2
+        c.saveState()
+        c.setFillColor(white)
+        c.rect(cx-width/2,cy-5,width,11,stroke=0,fill=1)
+        c.setFillColor(TEAL)
+        c.setFont('SalesBold',8)
+        c.drawCentredString(cx,cy-2.8,value)
+        c.restoreState()
 
 
 def front_row(c, views, rect):
@@ -207,8 +251,8 @@ def front_row(c, views, rect):
     for view,solids in data:
         outlines(c,solids,project,point)
         x,y,u,v = bounds(solids,project)
-        local = front_project(view.frame)
         translate = lambda p: point(project(view.frame.world((*p,0))))
+        facade_sizes(c,view,translate)
         annotate(c,view,translate,8.5)
         a,b = point((x,y))
         r,t = point((u,v))
@@ -217,6 +261,22 @@ def front_row(c, views, rect):
         station = point((x,box[3]))[1] + (30 if view.tier == 'upper' else 12)
         stroke(c,a,station,r,station,number(u-x),size=9.5)
     dimensions(c,point,box,10,23,21)
+    # Vertical levels at the installation line are measured from finished floor.
+    right=point((box[2],box[1]))[0]
+    heights={height for _,g in data for height in bounds(g,project)[1::2]}
+    previous=-1e9
+    for level in sorted(heights):
+        y=point((box[2],level))[1]
+        if y-previous<12:
+            continue
+        c.setStrokeColor(MARK)
+        c.setLineWidth(.5)
+        c.line(right+2,y,right+11,y)
+        c.line(right+2,y,right+6,y+3)
+        c.setFont('SalesBold',8)
+        c.setFillColor(MARK)
+        c.drawString(right+13,y-3,('+' if level>0 else '')+number(level))
+        previous=y
 
 
 def front_grid(c, runs, rect):
@@ -225,7 +285,7 @@ def front_grid(c, runs, rect):
     rows = ceil(len(runs)/max(1,cols))
     for j,run in enumerate(runs):
         cw,ch = w/cols,h/rows
-        front_row(c,run,(x+cw*(j%cols)+37,y+h-ch*(j//cols+1)+36,cw-52,ch-88))
+        front_row(c,run,(x+cw*(j%cols)+37,y+h-ch*(j//cols+1)+36,max(1,cw-95),max(1,ch-88)))
 
 
 def per_module(c, view):

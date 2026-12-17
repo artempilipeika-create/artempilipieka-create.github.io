@@ -57,3 +57,53 @@ def test_project_produces_four_independent_a3_documents():
         assert any(term in page.extract_text() for page in document.pages)
         assert all(abs(float(p.mediabox.width)-1190.55)<.1 for p in document.pages)
 
+
+
+def test_saved_project_album_routes_enforce_version_and_access(monkeypatch, tmp_path):
+    import base64
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from backend.v2 import three_d_api as api
+    from tests.test_kitchen_album import image
+
+    pid=uuid4()
+    scene=workshop_scene()
+    scene['items']=scene['items'][:1]
+    row={'version':6,'name':'Кухня','scene':scene}
+    account={'user_id':'owner','roles':{'client'},'account_status':'active'}
+    class Database:
+        def execute(self,sql,params):
+            result=row if 'owner_user_id' in sql and params==(pid,'owner') else None
+            return SimpleNamespace(fetchone=lambda:result)
+    monkeypatch.setattr(api,'transaction',lambda _:nullcontext(Database()))
+    monkeypatch.setattr(api,'identity',lambda *_:account)
+    monkeypatch.setattr(api,'require_design',lambda *_:None)
+    monkeypatch.setattr(api,'activity_note',lambda *_:None)
+    monkeypatch.setattr(api.catalogue,'active',lambda *_:None)
+    monkeypatch.setattr(api.catalogue,'material_snapshots',lambda *a,**kw:{})
+    monkeypatch.setattr(api,'can_export_assembly',lambda _,user:user.get('drawings',False))
+    monkeypatch.setattr(api.wardrobe_estimate_api,'issued_album_price',lambda *a:None)
+    app=FastAPI()
+    app.include_router(api.router(SimpleNamespace(storage_root=tmp_path)))
+    client=TestClient(app)
+    prefix=f'/api/v2/3d-projects/{pid}/'
+    for book in ['assembly-book','xray-2d']:
+        assert client.get(prefix+book+'.pdf?version=6').status_code==403
+    assert client.get(prefix+'purchase.pdf?version=5').status_code==409
+    assert client.get(prefix.replace(str(pid),str(uuid4()))+'purchase.pdf?version=6').status_code==404
+    post={'version':6,'edition':'r05'}
+    assert client.post(prefix+'sales-album/preflight',json=post).status_code==200
+    post.update(layout='client',hero_data_url='data:image/jpeg;base64,'+base64.b64encode(image()).decode(),photo=False)
+    response=client.post(prefix+'sales-album.pdf',json=post)
+    assert response.status_code==200 and len(PdfReader(BytesIO(response.content)).pages)==5
+    for book in ['purchase','assembly-book','xray-2d']:
+        account['drawings']=book!='purchase'
+        url=prefix+book+'.pdf'
+        assert client.get(url+'?version=5').status_code==409
+        response=client.get(url+'?version=6')
+        assert response.status_code==200 and response.headers['content-type']=='application/pdf'
+        assert response.content.startswith(b'%PDF')
