@@ -467,7 +467,16 @@ def _facade_handle_row(handle,it):
     article=handle['article'];product=DOOR_HARDWARE[article]
     if product['family'] in ('insetL','insetC'):
         shape='L-образная' if product['family']=='insetL' else 'C-образная'
-        span=it['height'] if handle['edge'] in ('left','right') else it['width']
+        # Workshop appliances and pull-out baskets store just the SKU on
+        # the kit. The installed panel carries the edge used for machining.
+        grip = it.get('blank_edge_pull') or {}
+        edge = handle.get('edge') or (grip.get('edge') if grip.get('article') == article else None)
+        if not edge:
+            # Older saved panels may only have the kitchen placement preset.
+            # Both default placements (top or bottom) span the panel width.
+            spec = (it.get('assistant_carcass') or {}).get('spec') or {}
+            edge = (spec.get('kitchenHandlePosition') or {}).get('edge')
+        span=it['height'] if edge in ('left','right') else it['width']
         return _row('Ручка-профиль врезная AKS '+shape,span/1000,'m',article)
     if product.get('model'):
         model='Ручка рейлинговая' if product['family']=='rail' else 'Ручка-скоба '+product['model']
@@ -573,12 +582,6 @@ def _panel_hardware(it):
         _,section,level,_=key.split('-')
         ends=1+int(int(level)>0 or spec.get('bottomFit')!='none' or bool((dict(enumerate(spec.get('drawerBanks') or [])).get(int(section)))))
         return ([_row('Конфирмат 7×50',2*ends)] if spec.get('drawerFixing')=='confirmat' else [_row('Эксцентриковая стяжка',2*ends),_row('Шкант деревянный 8×35',2*ends,'pcs','39319')]),None
-    if spec.get('backDivider') is not None and key in ('back','back-right'):
-        # One staggered nail row per half, as shown in the rear view.
-        def board(key):
-            return 36 if key in (spec.get('gluedPanels') or ()) else spec['thickness']
-        span=spec['height']-board('top')-(0 if spec.get('bottomFit')=='none' else board('bottom'))
-        return [_row('Гвозди 1,4x25 РМЗ',1+ceil(max(0,span-100)/100),'pcs','16181')],None
     upper_back=key=='mezz-back' and upper and (spec.get('backThickness') or not spec.get('back'))
     if upper_back or key=='back' and spec.get('backThickness'):
         # Two end cams, plus intermediate cams wherever a span exceeds 400 mm.

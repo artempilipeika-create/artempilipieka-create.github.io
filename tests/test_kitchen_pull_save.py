@@ -12,6 +12,7 @@ import pytest
 
 from backend.v2 import sales_render
 from backend.v2.three_d_api import Scene
+from backend.v2.three_d_document import hardware_for
 from tests.stage03.test_api import settings, api, admin_user
 from tests.test_kitchen_album import image
 
@@ -55,6 +56,8 @@ def test_inset_dishwasher_in_a_kitchen_can_save_estimate_and_export(api, admin_u
     assert panel['item_id'].endswith(':dishwasher-face')
     assert panel['blank_edge_pull'] == {'article': '67698', 'edge': 'top'}
     assert (panel['width'], panel['height']) == (597, 684)
+    rows, _ = hardware_for(panel)
+    assert [(r['unit'], r['qty']) for r in rows if r.get('article') == '67698'] == [('m', .597)]
     created = api.post('/api/v2/3d-projects', json=project)
     assert created.status_code == 201, created.text[:400]
     url = '/api/v2/3d-projects/' + created.json()['project_id']
@@ -98,6 +101,10 @@ def test_special_front_profile_matches_article_and_edge(kind, width, edge, edges
     Scene.model_validate(saved)
     faces = [p for p in raw['items'] if p.get('blank_edge_pull')]
     assert [p['blank_edge_pull']['edge'] for p in faces] == edges
+    for part in faces:
+        rows, _ = hardware_for(part)
+        length = part['height'] if part['blank_edge_pull']['edge'] in ('left', 'right') else part['width']
+        assert [(r['unit'], r['qty']) for r in rows if r.get('article') == '75975'] == [('m', length / 1000)]
     face = faces[0]
     grip = face.pop('blank_edge_pull')
     with pytest.raises(ValidationError, match='Врезная ручка'):
