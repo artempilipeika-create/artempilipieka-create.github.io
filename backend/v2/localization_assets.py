@@ -1,10 +1,11 @@
 """Fixed localisation assets shared by public pages and the cabinet."""
 from functools import lru_cache
 import gzip
+import json
 
 from fastapi import HTTPException, Request, Response
 
-from .localization import DICTIONARIES, LANGUAGES
+from .localization import LANGUAGES, dictionary
 
 
 _SCRIPT = '<script defer src="/ui/i18n.js?v=20261211-material-prices"></script>'
@@ -28,7 +29,7 @@ def add_localization(page, *, public=False):
 
 @lru_cache(maxsize=3)
 def _language_bytes(language):
-    data = (DICTIONARIES / (language + '.json')).read_bytes()
+    data = json.dumps(dictionary(language),ensure_ascii=False,separators=(',',':')).encode('utf-8')
     return data, gzip.compress(data, mtime=0)
 
 

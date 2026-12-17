@@ -253,7 +253,7 @@ def render(name,reference,views,labels,material=None,*,source=None):
     if album.edition:
         from .album_r05 import locations, assembly_checks
         album.kind='Сборка и монтаж'
-        album.add('План и расположение модулей','Размеры в мм. Указатель позиций совпадает со спецификациями модулей.',locations,views)
+        album.add('План и расположение модулей','Размеры в мм. Нажмите на модуль или этап сборки для перехода к чертежу.',locations,views,album)
         assembly_checks(album,views,source)
     picture=illustration(views,OVERVIEW,material=material)
     album.add('Очередность сборки' if album.edition else 'Сборочный чертёж кухни','Номера на общем виде совпадают с указателем и листами сборки.',

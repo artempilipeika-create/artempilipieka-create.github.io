@@ -54,6 +54,9 @@ def test_project_produces_four_independent_a3_documents():
     for book,term in [('assembly','Монтаж и приёмка'),('xray','Прозрачные виды')]:
         contents=production_drawing_pack.render(name,scene,materials,book=book,version=5)
         document=PdfReader(BytesIO(contents))
+        if book=='assembly':
+            assert 'Очередность сборки' in document.pages[0].extract_text()
+            assert len(document.pages[0]['/Annots'])>=3
         assert len(document.pages)==len(document.outline)
         assert any(term in page.extract_text() for page in document.pages)
         assert all(abs(float(p.mediabox.width)-1190.55)<.1 for p in document.pages)

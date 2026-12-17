@@ -135,7 +135,37 @@ def cover(c,name,reference,brand,hero,views,photo,summary,finish,date):
     c.showPage()
 
 
-def locations(c,views):
+def assembly_index(c,album,x,width):
+    """Build the jump table from the final pagination, never from a sample order."""
+    steps={}
+    modules={}
+    for page,(title,_,paint,args) in enumerate(album.sheets,1):
+        if page==1:
+            continue
+        if paint.__name__=='draw_module':
+            modules.setdefault(args[0].mark,page)
+            name='Разнесённая сборка'
+        elif paint.__name__=='drawer_sheet':
+            name='Сборка ящиков'
+        elif paint.__name__=='overview':
+            name='Общий вид с номерами модулей'
+        elif paint.__name__=='index':
+            continue
+        else:
+            name=title
+        steps.setdefault(name,[]).append(page)
+    band(c,'Очередность сборки',x,343,width)
+    for i,(label,pages) in enumerate(steps.items()):
+        y=292-i*min(38,225/max(1,len(steps)))
+        text(c,x,y,label,11,True,INK,width-81)
+        number_text=f'{pages[0]:02d}' if len(pages)==1 else f'{pages[0]:02d}–{pages[-1]:02d}'
+        text(c,x+width-2,y,number_text,11,True,ACCENT,76,True)
+        rule(c,x,y-10,x+width)
+        c.linkRect('',f'sheet-{pages[0]}',(x,y-8,x+width,y+16),relative=0,thickness=0)
+    return modules
+
+
+def locations(c,views,album=None):
     groups=[[v for v in views if v.tier in tiers] for tiers in (('lower','tall'),('upper','tall'))]
     if not any(v.tier=='upper' for v in views) or not all(groups):
         band(c,'Вид сверху',LEFT,H-136,SPAN)
@@ -145,12 +175,16 @@ def locations(c,views):
             x=LEFT+i*570
             band(c,('Нижний ряд и пеналы','Верхний ряд и пеналы')[i],x,H-136,540)
             xr.plan(c,group,(x+50,410,457,236))
-    band(c,'Габариты модулей в сборе   /   Ш × В × Г, мм',LEFT,343,SPAN)
+    extent=662 if album else SPAN
+    modules=assembly_index(c,album,730,RIGHT-730) if album else {}
+    band(c,'Габариты модулей в сборе   /   Ш × В × Г, мм',LEFT,343,extent)
     actual=[v for v in views if v.tier!='shared'] or views
     cols=1 if len(actual)<=7 else 2 if len(actual)<=14 else 3
+    if album:
+        cols=1 if len(actual)<=15 else 2
     count=(len(actual)+cols-1)//cols
     h=min(36,245/max(1,count))
-    cw=(SPAN+20)/cols
+    cw=(extent+20)/cols
     for j,v in enumerate(actual[:cols*16]):
         col,idx=divmod(j,min(count,16))
         x=LEFT+col*cw
@@ -165,11 +199,13 @@ def locations(c,views):
         text(c,x+5,y,v.mark,size,True,white,27)
         text(c,x+44,y,v.name,size,True,INK,cw-212)
         text(c,x+cw-22,y,val,size,True,ACCENT,144,True)
+        if v.mark in modules:
+            c.linkRect('',f'sheet-{modules[v.mark]}',(x,y-4,x+cw-21,y+11),relative=0,thickness=0)
         if detail:
             text(c,x+cw-22,y-12,'В карточке модуля   /   '+' × '.join(map(number,nominal)),8,False,MUTED,cw-80,True)
         rule(c,x,y-(17 if detail else 5),x+cw-22)
     if len(actual)>cols*16:
-        text(c,LEFT,49,'Полный перечень модулей приведён в сборочном альбоме.',9,True,MARK)
+        text(c,LEFT,49,'Полный перечень модулей приведён в указателе сборочного альбома.',9,True,MARK,extent)
 
 
 def finishes(scene,materials,visuals):
