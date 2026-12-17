@@ -6,7 +6,7 @@ function albumSubject(items=[]){
  if(!wardrobe)return 'kitchen';
  return items.some(it=>!['blank','wardrobe'].includes(it.module_type)||spec(it)?.kitchenModel)?'mixed':'wardrobe';
 }
-export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNumber,hasCurrentView=false,workshopAllowed=false}){
+export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNumber,hasCurrentView=false,workshopAllowed=false,preferCurrent=false}){
   if(document.getElementById('kitchen-album-dialog'))return;
   const d=document.createElement('dialog');d.id='kitchen-album-dialog';d.className='mf-sales-dialog mf-kitchen-album';
   d.setAttribute('aria-labelledby','kitchen-album-title');
@@ -20,15 +20,42 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       <button type="button" class="secondary" data-purchase-book disabled><strong>04 · Закупка</strong><small>Артикулы, фасовки и цены</small></button>
     </nav>
     <p class="mf-docs-help">Документы A3 для одной версии. Выгрузка PDF не запускает платную генерацию.</p>
-    <label>Номер заказа для обложки<input data-order maxlength="60" autocomplete="off" placeholder="Например, МФ-2026-125"></label>
-    ${wardrobe?'<label data-view-label>Ракурс шкафа<select data-view><option value="full">Шкаф целиком</option>'+(hasCurrentView?'<option value="current">Текущий ракурс из 3D</option>':'')+'</select></label>':''}
-    <div class="mf-album-cover">
-      <canvas data-preview width="1200" height="849" aria-label="Рендер проекта"></canvas>
-      <span class="mf-album-cover-brand" data-mf-no-translate data-cover-brand hidden></span>
-      <span data-cover-price class="mf-album-cover-price" hidden></span>
+    <div class="mf-photo-stage">
+      <section class="mf-photo-paper" aria-label="Обложка альбома">
+        <div class="mf-album-cover">
+          <canvas data-preview width="1191" height="842" aria-label="Предпросмотр обложки A3"></canvas>
+          <span class="mf-album-cover-brand" data-cover-brand hidden></span>
+          <span data-cover-price class="mf-album-cover-price" hidden></span>
+        </div>
+        <div class="mf-compare" data-compare hidden>
+          <div class="mf-compare-label"><span>Исходная модель</span><span>Фоторендер</span></div>
+          <canvas data-diff width="1024" height="720" aria-label="Слева модель, справа фоторендер"></canvas>
+          <input type="range" min="0" max="100" value="50" data-split aria-label="Сравнить модель и фоторендер">
+        </div>
+        <div class="mf-paper-meta"><span>Обложка A3</span><span data-preview-kind>Бесплатный вид 3D</span></div>
+      </section>
+      <section class="mf-photo-options" aria-label="Настройка фоторендера">
+        <label>Номер заказа для обложки<input data-order maxlength="60" autocomplete="off" placeholder="Например, МФ-2026-125"></label>
+        <div data-angles>
+          <div class="mf-photo-kicker">Три бесплатных ракурса</div>
+          <div class="mf-angle-options">
+            <button type="button" class="secondary" data-pick-left><canvas data-img-left width="320" height="225" aria-hidden="true"></canvas><span>Слева</span></button>
+            <button type="button" class="secondary" data-pick-full><canvas data-img-full width="320" height="225" aria-hidden="true"></canvas><span>По центру</span></button>
+            <button type="button" class="secondary" data-pick-right><canvas data-img-right width="320" height="225" aria-hidden="true"></canvas><span>Справа</span></button>
+          </div>
+        </div>
+        <label data-view-label>${wardrobe?'Ракурс шкафа':'Ракурс проекта'}<select data-view><option value="full">По центру</option><option value="left">Слева</option><option value="right">Справа</option>${hasCurrentView?'<option value="current">Текущий ракурс из 3D</option>':''}</select></label>
+        <label>Стиль фоторендера<select data-style><option value="lived_in">Живой интерьер</option><option value="catalog">Каталожный</option><option value="premium">Премиум</option><option value="evening">Вечерний</option></select></label>
+        <p data-style-info></p>
+        <p data-material-note hidden></p>
+        <p class="mf-photo-check" data-inspection hidden></p>
+        <button type="button" data-compare-toggle class="secondary" hidden>Сравнить с 3D</button>
+        <button type="button" data-accept class="secondary" hidden>Сверил, использовать рендер</button>
+        <button type="button" data-alternate class="secondary" hidden>Взять 3D-вид для PDF</button>
+        <label class="mf-sales-check"><input data-consent type="checkbox">Разрешаю одну платную генерацию выбранного кадра.</label>
+      </section>
     </div>
     <ul class="mf-album-pages" aria-label="Содержание альбома"><li>Обложка</li><li>План модулей</li><li>Прозрачные 2D-чертежи с размерами</li><li data-hardware>Материалы и фурнитура</li><li>Стоимость и подписи</li></ul>
-    <label class="mf-sales-check"><input data-consent type="checkbox">Разрешаю одну платную генерацию фоторендера для альбома.</label>
     <p data-message role="status" aria-live="polite">Сохраняем проект и проверяем готовый фоторендер…</p>
     <div class="mf-sales-actions"><button data-create disabled>Создать фоторендер и PDF</button><button data-check class="secondary" hidden>Обновить статус</button><button data-build class="secondary" hidden>Собрать PDF из готового рендера</button><a data-view-download class="presentation-download" hidden>Скачать 3D-вид</a><a data-photo class="presentation-download" hidden>Скачать фоторендер</a><a data-pdf class="presentation-download" hidden>Скачать альбом · PDF</a></div>`;
   document.body.append(d);d.showModal();
@@ -38,6 +65,15 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     q('[data-message]').scrollIntoView?.({block:'nearest'});
   };
   let frozen,views,angle='full',hero=null,pdfURL=null,busy=true,automatic=false,closed=false,requested=false,timer=null;
+  let style='lived_in',cover=null,reference=null,review=false,useFree=false,splitFrames=null,geometryAllowed=true;
+  const angles=['left','full','right'];
+  if(preferCurrent&&hasCurrentView)angle='current';
+  const styleTips={
+    lived_in:'Мягкий дневной свет. В готовом фото появятся предметы интерьера на свободных местах.',
+    catalog:'Ровный свет и чистый интерьер без дополнительного декора.',
+    premium:'Направленный свет, выразительная фактура и мягкие отражения.',
+    evening:'Тёплый вечерний свет. Подсветка мебели только по проекту.'
+  };
   const orderNumber=()=>String(q('[data-order]').value||'').trim();
   const imageExtension=data=>data.startsWith('data:image/png;')?'png':data.startsWith('data:image/webp;')?'webp':'jpg';
   const same=()=>frozen&&JSON.stringify(snapshot())===JSON.stringify(frozen);
@@ -54,14 +90,14 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       el.disabled=busy||!frozen||el.hidden;
     }
     const client=q('[data-client-book]');
-    client.disabled=busy||!views?.hero;
-    if(client.children?.length)client.children[1].textContent=hero?'5 листов · с фоторендером':'5 листов · текущий вид 3D';
-    q('[data-create]').disabled=busy||requested||!automatic||!q('[data-consent]').checked||!frozen||!orderNumber();
+    client.disabled=busy||!views?.hero||(review&&!useFree);
+    if(client.children?.length)client.children[1].textContent=hero&&!useFree?'5 листов · с фоторендером':'5 листов · текущий вид 3D';
+    q('[data-create]').disabled=busy||requested||views?.surfaces==='loading'||!automatic||!q('[data-consent]').checked||!frozen||!orderNumber();
     q('[data-create]').hidden=requested||Boolean(hero);
     q('[data-consent]').disabled=busy||!automatic;
     q('[data-consent]').closest('label').hidden=requested||Boolean(hero);
     q('[data-check]').hidden=!requested||Boolean(hero);q('[data-check]').disabled=busy;
-    q('[data-build]').hidden=!hero||Boolean(pdfURL);q('[data-build]').disabled=busy||!orderNumber();
+    q('[data-build]').hidden=!hero||Boolean(pdfURL)||useFree||review;q('[data-build]').disabled=busy||!orderNumber();
     q('[data-order]').disabled=busy;
     q('[data-photo]').hidden=!hero;q('[data-pdf]').hidden=!pdfURL;
     const viewLink=q('[data-view-download]');
@@ -70,38 +106,117 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       viewLink.href=views.hero;
       viewLink.download='Martin_Forest_3D.'+imageExtension(views.hero);
     }
-    if(wardrobe){q('[data-view-label]').hidden=requested||Boolean(hero);q('[data-view]').disabled=busy||requested||Boolean(hero);}
+        const frozenPhoto=requested||Boolean(hero);
+    const fallback=views?.surfaces==='fallback';
+    q('[data-view-label]').hidden=frozenPhoto||fallback;
+    q('[data-view]').disabled=busy||frozenPhoto;
+    q('[data-style]').disabled=busy||frozenPhoto||fallback;
+    q('[data-style]').value=style;
+    q('[data-view]').value=angle;
+    q('[data-angles]').hidden=frozenPhoto||fallback;
+    for(const key of angles){
+      const button=q('[data-pick-'+key+']');
+      button.disabled=busy||frozenPhoto||fallback;
+      button.setAttribute('aria-pressed',String(key===angle));
+    }
+    q('[data-style-info]').textContent=hero?'Сохранённый фоторендер. Повторной оплаты нет.':styleTips[style];
+    const note={loading:'Текстуры загружаются. Откройте альбом после загрузки.',missing:'Для части деталей нет образца. Перед оплатой проверьте цвет в 3D.',color:'Часть материалов показана однотонным цветом без текстуры.',fallback:'Для выбора ракурса нужен режим 3D с WebGL.'}[views?.surfaces];
+    q('[data-material-note]').hidden=!note||Boolean(hero);
+    q('[data-material-note]').textContent=note||'';
+    q('[data-preview-kind]').textContent=hero&&!useFree?'Фоторендер':'Бесплатный вид 3D';
+    q('[data-compare-toggle]').hidden=!hero||!reference;
+    q('[data-compare-toggle]').disabled=busy;
+    q('[data-accept]').hidden=!review||useFree;
+    q('[data-accept]').disabled=busy;
+    q('[data-alternate]').hidden=!hero;
+    q('[data-alternate]').disabled=busy;
+    q('[data-alternate]').textContent=useFree?'Вернуть фоторендер':'Взять 3D-вид для PDF';
+
     d.setAttribute('aria-busy',String(busy));
   };
-  const close=()=>{closed=true;clearTimeout(timer);if(pdfURL)URL.revokeObjectURL(pdfURL);d.close();d.remove();};
+  const close=()=>{closed=true;clearTimeout(timer);splitFrames?.forEach(f=>f.close());splitFrames=null;if(pdfURL)URL.revokeObjectURL(pdfURL);d.close();d.remove();};
   q('[data-close]').onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close();});
   q('[data-consent]').onchange=refresh;
-  const draw=async data=>{
-    const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))]));
-    try{
-      if(closed)return;
-      const canvas=q('[data-preview]'),ctx=canvas.getContext('2d');ctx.fillStyle='#f6f3ed';ctx.fillRect(0,0,canvas.width,canvas.height);
-      const scale=Math.max(canvas.width/bitmap.width,canvas.height/bitmap.height),w=bitmap.width*scale,h=bitmap.height*scale;
-      ctx.drawImage(bitmap,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
-      const pixels=ctx.getImageData(canvas.width*.64,canvas.height*.90,canvas.width*.325,canvas.height*.06).data;
-      let luminance=0;
-      for(let i=0;i<pixels.length;i+=4)luminance+=.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2];
-      q('[data-cover-price]').dataset.ink=luminance/(pixels.length/4)>135?'dark':'light';
-    }finally{bitmap.close();}
-  };
+  const bitmapOf=data=>createImageBitmap(new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))]));
   const showPrice=price=>{
     const label=q('[data-cover-price]');
-    label.textContent=price?.caption||'';
-    label.hidden=!label.textContent;
+    label.textContent=price?.caption||'';label.hidden=!label.textContent;label.dataset.ink='dark';
+    if(price?.cover)cover=price.cover;
   };
+  const draw=async data=>{
+    const bitmap=await bitmapOf(data);
+    try{
+      if(closed)return;
+      // Same A3 coordinates, sidebar breakpoint and contain fit as album_r05.cover.
+      const canvas=q('[data-preview]'),ctx=canvas.getContext('2d');
+      const wide=bitmap.width/bitmap.height>=1.30,iw=wide?893:785,ih=wide?Math.min(649,iw*bitmap.height/bitmap.width):716;
+      const scale=Math.min(iw/bitmap.width,ih/bitmap.height),w=bitmap.width*scale,h=bitmap.height*scale;
+      const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+      const ink=(str,x,y,width,size,color='#123c34')=>{
+        ctx.fillStyle=color;ctx.font='600 '+size+'px Arial, sans-serif';ctx.fillText?.(String(str||''),x,y,width);
+      };
+      rect(0,0,1191,842,'#faf8f3');
+      if(!q('[data-cover-brand]').textContent||q('[data-cover-brand]').hidden)ink('MARTIN FOREST',34,35,428,18);
+      const photo=Boolean(hero&&!useFree);
+      ink(photo?'ФОТОРЕНДЕР':'ВИД ИЗ КОНСТРУКТОРА',928,34,220,14);
+      rect(34,55,wide?218:326,ih,'#123c34');
+      ctx.drawImage(bitmap,(wide?264:372)+(iw-w)/2,55+(ih-h)/2,w,h);
+      const left=wide?49:56,span=wide?188:281;
+      ink(orderNumber()?'Заказ № '+orderNumber():'Версия '+frozen.version,left,96,span,14,'#e7f1ec');
+      rect(left,128,54,1,'#e7f1ec');
+      const words=String(cover?.title||frozen.name||title).split(/\s+/);
+      let line='',yy=186;
+      for(const word of words){
+        if(line&&line.length+word.length>(wide?13:18)){ink(line,left,yy,span,wide?23:28,'white');line='';yy+=34;}
+        if(yy>350)break;
+        line+=(line?' ':'')+word;
+      }
+      ink(line,left,yy,span,wide?23:28,'white');
+      const dimY=wide?55+ih-160:432;
+      if(cover?.extent){
+        ink('Ш × В × Г, мм',left,dimY,span,13,'#c7e0d6');
+        ink(cover.extent,left,dimY+31,span,18,'white');
+        ink('Модулей в проекте  ·  '+cover.modules,left,dimY+63,span,14,'#e7f1ec');
+        ink(cover.finish,left,dimY+93,span,13,'#e7f1ec');
+      }
+      ['План и расположение','Прозрачные виды и размеры','Материалы и фурнитура','Комплектация и стоимость'].forEach((caption,i)=>{
+        const x=wide?34+281*i:56,y=wide?(55+ih+790)/2+5:594+i*46;
+        ink('0'+(i+2)+'   '+caption,x,y,wide?260:278,15,wide?'#123c34':'#e7f1ec');
+      });
+      rect(34,790,1123,1,'#bfccc6');ink('A3   /   01 из 05',34,819,230,14);
+    }finally{bitmap.close();}
+  };
+  const compare=async show=>{
+    if(show&&reference&&hero&&!splitFrames){
+      const frames=await Promise.all([bitmapOf(reference),bitmapOf(hero)]);
+      if(closed){frames.forEach(f=>f.close());return;}
+      splitFrames=frames;
+    }
+    q('[data-compare]').hidden=!show;
+    q('[data-preview]').closest('.mf-album-cover').hidden=show;
+    q('[data-compare-toggle]').textContent=show?'Показать обложку':'Сравнить с 3D';
+    if(show)paintSplit();
+  };
+  const paintSplit=()=>{
+    if(!splitFrames)return;
+    const c=q('[data-diff]'),ctx=c.getContext('2d');
+    const x=Math.round(c.width*Number(q('[data-split]').value||50)/100);
+    ctx.drawImage(splitFrames[1],0,0,c.width,c.height);
+    if(x>0)ctx.drawImage(splitFrames[0],0,0,x*splitFrames[0].width/c.width,splitFrames[0].height,0,0,x,c.height);
+    ctx.fillStyle='#fff';ctx.fillRect(x-2,0,4,c.height);
+    ctx.fillStyle='#123c34';ctx.fillRect(x-1,0,2,c.height);
+  };
+  q('[data-split]').oninput=paintSplit;
+  q('[data-compare-toggle]').onclick=()=>perform(()=>compare(q('[data-compare]').hidden),true);
+  const invalidatePDF=()=>{if(pdfURL)URL.revokeObjectURL(pdfURL);pdfURL=null;q('[data-pdf]').hidden=true;};
   const build=async(preview=false)=>{
-    assertSame();if(!preview&&!orderNumber()){say('Укажите номер заказа для обложки. Готовый рендер сохранён.');return;}say(preview?'Собираем пять листов по текущему проекту…':'Фоторендер готов. Автоматически помещаем его в PDF-альбом…');
-    const r=await fetch(`/api/v2/3d-projects/${frozen.id}/sales-album.pdf`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:frozen.version,layout:'client',edition:'r05',include_hardware:true,elevation_geometry:views.geometry,hero_data_url:hero||views.hero,photo:Boolean(hero)})});
+    assertSame();if(review&&!useFree){say('Сначала сверьте фоторендер с моделью.');return;}if(!preview&&!orderNumber()){say('Укажите номер заказа для обложки. Готовый рендер сохранён.');return;}say(preview?'Собираем пять листов по текущему проекту…':'Фоторендер готов. Автоматически помещаем его в PDF-альбом…');
+    const r=await fetch(`/api/v2/3d-projects/${frozen.id}/sales-album.pdf`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:frozen.version,layout:'client',edition:'r05',include_hardware:true,elevation_geometry:views.geometry,hero_data_url:hero&&!useFree?hero:views.hero,photo:Boolean(hero&&!useFree)})});
     if(!r.ok){const b=await r.json().catch(()=>({}));throw Error(b.detail?.code||(hero?'Не удалось собрать PDF. Фоторендер сохранён. Повторная сборка PDF бесплатна.':'Не удалось собрать PDF. Повторите выгрузку для сохранённой версии.'));}
     const blob=await r.blob();assertSame();if(closed)return;
     const price=JSON.parse(r.headers.get('X-MF-Album-Price'));
     if(!price)throw Error('Не удалось получить стоимость заказа. Соберите PDF ещё раз.');
-    showPrice(price);
+    showPrice(price);if(price.cover)await draw(hero&&!useFree?hero:views.hero);
     if(price.hardwarePages>1)q('[data-hardware]').textContent=`Фурнитура в проекте · ${price.hardwarePages} стр.`;
     if(pdfURL)URL.revokeObjectURL(pdfURL);pdfURL=URL.createObjectURL(blob);
     q('[data-pdf]').href=pdfURL;q('[data-pdf]').download=wardrobe?'Martin_Forest_Wardrobe_Album.pdf':mode==='mixed'?'Martin_Forest_Album.pdf':'Martin_Forest_Kitchen_Album.pdf';
@@ -135,7 +250,24 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       ? `/api/v2/3d-projects/${frozen.id}/sales-photo/${encodeURIComponent(result.request_id)}/image`
       : hero;
     photo.download=result.request_id?'Render.jpg':'Martin_Forest_'+(wardrobe?'Wardrobe':'Render')+'.'+imageExtension(hero);
-    await draw(hero);if(!closed)await build();
+    style=result.render_style||style;
+    reference=result.reference_data_url||null;
+    const check=result.geometry_check;
+    review=Boolean(check&&check.state!=='aligned');
+    const condition=q('[data-inspection]');
+    condition.hidden=!check;
+    condition.dataset.level=review?'review':'ok';
+    condition.textContent=check?.state==='aligned'?'Основные линии совпали. Вручную сверьте количество фасадов, ящиков, полок и расположение техники.':
+      check?.state==='review'?'Возможны отличия от модели. '+(check.axes?.includes('vertical')?'Проверьте стойки и двери. ':'')+
+      (check.axes?.includes('horizontal')?'Проверьте полки и ящики. ':'')+'Сравните изображение с 3D перед сборкой альбома.':
+      'Недостаточно контрастных линий для проверки. Сверьте изображение с 3D.';
+    await draw(hero);
+    if(review){
+      say('Рендер сохранён. Подтвердите результат после сверки или выберите бесплатный 3D-вид.');
+      if(reference&&!closed)await compare(true);
+      return;
+    }
+    if(!closed)await build();
   };
   const perform=async (action,keepTimer=false)=>{
     if(busy||closed)return;if(!keepTimer)clearTimeout(timer);busy=true;refresh();
@@ -146,7 +278,8 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     document.body.append(a);a.click();a.remove();
   };
   q('[data-client-book]').onclick=()=>perform(async()=>{
-    if(!pdfURL)await build(true);
+    if(review&&!useFree)return;
+    if(!pdfURL)await build(!hero||useFree);
     assertSame();
     if(!closed&&pdfURL)await file(pdfURL,'MF_01_Client_A3.pdf');
   },true);
@@ -169,25 +302,63 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   const poll=()=>{if(closed||hero||!requested)return;if(busy)timer=setTimeout(poll,1000);else return perform(check);};
   const check=async()=>{say('Проверяем сохранённый результат без новой генерации…');await consume(await request(`/3d-projects/${frozen.id}/sales-photo`));};
   q('[data-create]').onclick=()=>perform(async()=>{
-    if(requested||!automatic||!q('[data-consent]').checked||!orderNumber())return;
-    requested=true;refresh();say('Создаём один фоторендер в стиле «Живой интерьер», затем автоматически соберём PDF.');
-    await consume(await request(`/3d-projects/${frozen.id}/sales-photo`,'POST',{version:frozen.version,preview_data_url:views.hero,request_id:crypto.randomUUID(),paid_confirmed:true,render_style:'lived_in'}));
+    if(requested||views?.surfaces==='loading'||!automatic||!q('[data-consent]').checked||!orderNumber())return;
+    requested=true;refresh();say('Создаём один фоторендер. Затем сверим его с исходным видом.');
+    await consume(await request(`/3d-projects/${frozen.id}/sales-photo`,'POST',{version:frozen.version,preview_data_url:views.hero,request_id:crypto.randomUUID(),paid_confirmed:true,render_style:style}));
   });
   q('[data-order]').onchange=()=>perform(async()=>{
     if(pdfURL){URL.revokeObjectURL(pdfURL);pdfURL=null;showPrice(null);}
     const value=orderNumber();if(!value)throw Error('Укажите номер заказа для обложки.');
     if(typeof setOrderNumber!=='function')throw Error('Обновите страницу, чтобы сохранить номер заказа.');
     setOrderNumber(value);await save();frozen=structuredClone(snapshot());
-    if(hero)await build();else say('Номер заказа сохранён. Подтвердите одну генерацию фоторендера.');
+    if(hero&&!useFree&&!review)await build();else{await draw(hero&&!useFree?hero:views.hero);say('Номер заказа сохранён.');}
   });
-  if(wardrobe)q('[data-view]').onchange=()=>perform(async()=>{
-    const select=q('[data-view]'),chosen=select.value;
-    say('Готовим предпросмотр выбранного ракурса…');
-    try{
-      const next=await capture(mode,chosen);assertSame();if(pdfURL){URL.revokeObjectURL(pdfURL);pdfURL=null;showPrice(null);}await draw(next.hero);views=next;angle=chosen;
-      say('Ракурс готов. Для создания фоторендера подтвердите одну платную генерацию.');
-    }catch(error){select.value=angle;throw error;}
-  });
+  const refreshShots=async()=>{
+    if(views?.surfaces==='fallback'||closed)return;
+    for(const key of angles){
+      if(closed)return;
+      const preview=key===angle?views:await capture(mode,key,style,true);
+      if(closed)return;
+      // Use the same in-memory decoder as the cover. The editor only allows
+      // same-origin image URLs, and no camera frame should require an upload.
+      const bitmap=await bitmapOf(preview.hero);
+      try{
+        if(closed)return;
+        const tile=q('[data-img-'+key+']');
+        tile.getContext('2d').drawImage(bitmap,0,0,tile.width,tile.height);
+      }finally{bitmap.close();}
+    }
+  };
+  const changeShot=async(chosen,look)=>{
+    if(requested||hero||!frozen||busy)return;
+    return perform(async()=>{
+      say('Обновляем освещение и ракурс в 3D…');
+      q('[data-consent]').checked=false;
+      try{
+        const next=await capture(mode,chosen,look);assertSame();
+        if(closed)return;
+        if(!geometryAllowed)next.geometry=undefined;
+        await draw(next.hero);invalidatePDF();
+        const lightingChanged=style!==look;
+        views=next;angle=chosen;style=look;
+        if(lightingChanged)await refreshShots();
+        say('Ракурс готов. Выберите бесплатный PDF или подтвердите одну генерацию.');
+      }finally{
+        q('[data-view]').value=angle;q('[data-style]').value=style;
+      }
+    });
+  };
+  q('[data-view]').onchange=()=>changeShot(q('[data-view]').value,style);
+  q('[data-style]').onchange=()=>changeShot(angle,q('[data-style]').value);
+  for(const key of angles)q('[data-pick-'+key+']').onclick=()=>changeShot(key,style);
+  q('[data-accept]').onclick=()=>perform(async()=>{
+    review=false;useFree=false;invalidatePDF();await compare(false);await draw(hero);await build();
+  },true);
+  q('[data-alternate]').onclick=()=>perform(async()=>{
+    useFree=!useFree;invalidatePDF();await compare(false);await draw(useFree?views.hero:hero);
+    if(!useFree&&review){say('Сверьте детали с моделью перед сборкой PDF.');return;}
+    await build(useFree);
+  },true);
   q('[data-check]').onclick=()=>perform(check);
   q('[data-build]').onclick=()=>perform(build);
   q('[data-photo]').onclick=e=>{if(!hero||!same()){e.preventDefault();say('Проект изменился. Откройте альбом заново.');}};
@@ -195,22 +366,25 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   q('[data-pdf]').onclick=e=>{if(!same()||!pdfURL){e.preventDefault();say('Проект изменился. Откройте альбом заново для сохранённой версии.');}};
   refresh();
   try{
-    await save();if(closed)return;frozen=structuredClone(snapshot());views=await capture(mode);if(closed)return;await draw(views.hero);q('[data-order]').value=frozen.scene?.albumSettings?.order_number||'';
+    await save();if(closed)return;frozen=structuredClone(snapshot());views=await capture(mode,angle,style);if(closed)return;await draw(views.hero);q('[data-order]').value=frozen.scene?.albumSettings?.order_number||'';
     const result=await request(`/3d-projects/${frozen.id}/sales-photo/reuse`,'POST',{version:frozen.version,preview_data_url:views.hero});
     if(closed)return;
     // A missing provider/key must not prevent retrieval of an already paid image.
     if(result.state==='none'){
       say('Проверяем сборку PDF до платной генерации…');
       const preflight=`/3d-projects/${frozen.id}/sales-album/preflight`, options={version:frozen.version,edition:'r05',include_hardware:true};
+      let details;
       try{
-        await request(preflight,'POST',{...options,elevation_geometry:views.geometry});
+        details=await request(preflight,'POST',{...options,elevation_geometry:views.geometry});
       }catch(error){
         if(!views.geometry||![400,413,422].includes(error.status))throw error;
-        await request(preflight,'POST',options);
+        details=await request(preflight,'POST',options);geometryAllowed=false;
         views.geometry=undefined;
       }
+      if(details?.preview){showPrice(details.preview);await draw(views.hero);}
       const capabilities=await request('/3d-sales-capabilities');automatic=capabilities.automatic_render;
     }
     await consume(result);
+    if(!closed&&!hero&&!requested)await refreshShots();
   }catch(error){if(!closed)showError(error);}finally{busy=false;if(!closed)refresh();}
 }

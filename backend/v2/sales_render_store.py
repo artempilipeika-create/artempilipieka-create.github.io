@@ -9,6 +9,8 @@ import time
 from pathlib import Path
 from uuid import UUID
 
+from .photo_direction import STYLES
+
 
 class RenderNotStarted(ValueError):
     """The request stopped locally before sending anything to the provider."""
@@ -37,7 +39,7 @@ def read(root, owner, project, request_id):
 
 
 def once(root, owner, project, request_id, version, preview, generate, render_style='catalog', scene_key=None):
-    if render_style not in ('catalog', 'lived_in'):
+    if render_style not in STYLES:
         raise ValueError('Неизвестный стиль фоторендера')
     path = location(root, owner, project, request_id)
     # Retain the original signature for existing catalogue receipts.
@@ -66,6 +68,13 @@ def once(root, owner, project, request_id, version, preview, generate, render_st
         result = {'state': 'failed', 'message': str(exc), 'version': version}
     except Exception:
         result = {'state': 'uncertain', 'message': 'Ответ сервиса не сохранён. Автоматического повтора не будет. Проверьте расход перед новой генерацией.', 'version': version}
+    if result['state']=='ready' and isinstance(preview,str) and preview.startswith('data:image/'):
+        # Never lose the paid original if inspection is unavailable.
+        try:
+            from .render_compare import comparison
+            result.update(comparison(preview,result['image_data_url']))
+        except Exception:
+            result['geometry_check']={'state':'insufficient','axes':[]}
     result['render_style'] = render_style
     temporary = path / 'result.tmp'
     temporary.write_text(json.dumps(result), encoding='utf-8')
