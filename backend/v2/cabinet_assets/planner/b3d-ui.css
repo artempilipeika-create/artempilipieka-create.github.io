@@ -24,4 +24,6 @@
 #mf-b3d details.b3d-problem summary{cursor:pointer;font-weight:650}
 #mf-b3d details.b3d-problem ul{margin:6px 0;padding-left:17px}
 #mf-b3d article>div{flex:1 1 235px}
+#mf-b3d article.b3d-selected{padding:14px;border:1px solid #a2cbb5;border-radius:12px;background:#f3f9f6}
+#mf-b3d .b3d-selected div>small:first-child{color:#154c35;font-weight:650}
 #mf-b3d .b3d-muted{margin-top:15px}

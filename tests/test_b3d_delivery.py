@@ -6,7 +6,8 @@ import base64
 
 from fastapi.testclient import TestClient
 
-from backend.v2 import b3d_archive, b3d_station as api3d
+from backend.v2 import b3d_archive, b3d_notifications, b3d_station as api3d
+from backend.v2.db import transaction
 from backend.v2.three_d_base import BASE_SOURCE_REVISION
 from tests.stage03.test_api import PASSWORD, settings, api, admin_user, login, post, publish
 from tests.test_constructor_orders import create_client
@@ -76,7 +77,7 @@ def test_customer_b3d_queue_isolation_and_s3(api, settings, admin_user, monkeypa
     res = api.post(ROOT + 'jobs', json=data)
     assert res.status_code == 202, res.text
     ticket = res.json()
-    assert 'scope' not in ticket and 'digest' not in ticket
+    assert not {'scope', 'digest', 'notification'} & ticket.keys()
     assert api.post(ROOT + 'jobs', json=data).json()['id'] == ticket['id']
     url = ROOT + 'jobs/' + ticket['id'] + '/file'
     login(api, other)
@@ -116,8 +117,21 @@ def test_customer_b3d_queue_isolation_and_s3(api, settings, admin_user, monkeypa
     bucket = PrivateBucket()
     monkeypatch.setenv('MF_B3D_STORAGE', 's3')
     monkeypatch.setattr(b3d_archive, 'storage', lambda: (bucket, 'test-models'))
+    received = []
+
+    def fake_mail(build, key):
+        received.append(build(dict(sender_name='Martin Forest', sender='mf@example.invalid', reply_to='')))
+        assert key == 'mf-b3d-' + ticket['id']
+
+    assert not b3d_notifications.send_one(settings, 'https://testserver', send=fake_mail)
     api3d.archive_tick(settings)
     assert len(bucket.data) == 1
+    assert b3d_notifications.send_one(settings, 'https://testserver', send=fake_mail)
+    assert not b3d_notifications.send_one(settings, 'https://testserver', send=fake_mail)
+    assert len(received) == 1 and str(received[0]['To']) == customer
+    assert 'собрана частично' in str(received[0]['Subject'])
+    body = received[0].get_body(preferencelist=('plain',)).get_content()
+    assert 'https://testserver/account#b3d/' + ticket['id'] in body and 'Skipped test object' not in body
     login(api, admin_user['email'])
     headers = {'Cookie': f"mf_v2_session={api.cookies.get('mf_v2_session')}"}
     assert api.get(url).status_code == 404
@@ -142,7 +156,7 @@ def test_customer_b3d_queue_isolation_and_s3(api, settings, admin_user, monkeypa
     assert bucket.data == {}
 
 
-def test_staff_download_requires_explicit_personal_grant(api, admin_user, monkeypatch):
+def test_staff_download_requires_explicit_personal_grant(api, settings, admin_user, monkeypatch):
     monkeypatch.setenv('MF_B3D_OWNER_SHA256', api3d.digest(admin_user['email'].encode()))
     monkeypatch.setenv('MF_B3D_STATION_SHA256', api3d.digest(b'w' * 48))
     monkeypatch.setenv('MF_B3D_USERS', 'station')
@@ -164,5 +178,11 @@ def test_staff_download_requires_explicit_personal_grant(api, admin_user, monkey
     assert api.put(route, json={'b3d_download': True}).status_code == 403
     assert api.put(route, json={'b3d_download': True}, headers=headers).status_code == 200
     assert api.get(ROOT + 'jobs').status_code == 200
+    scope = api3d.user_scope(uid)
+    assert b3d_notifications.recipient(settings, scope, admin_user['user_id']) is None
+    with transaction(settings) as conn:
+        conn.execute('UPDATE mf_users SET email_verified_at=now() WHERE user_id=%s', (uid,))
+    assert b3d_notifications.recipient(settings, scope, None)['email'] == email
     assert api.put(route, json={'b3d_download': False}, headers=headers).status_code == 200
+    assert b3d_notifications.recipient(settings, scope, admin_user['user_id']) is None
     assert api.get(ROOT + 'jobs').status_code == 403

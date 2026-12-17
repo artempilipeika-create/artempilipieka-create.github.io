@@ -121,16 +121,27 @@ async function syncAccountB3d(account,openFromHash=false){
   $('mf-b3d')?.close();
   return;
  }
- if(existing)return;
- const showB3d=async()=>{
+ const showB3d=async(target='')=>{
   const {openB3d}=await import('/account/planner/b3d-ui.mjs');
-  if(files.isConnected)openB3d();
+  if(files.isConnected)openB3d(null,{target});
  };
- const files=button('БАЗИС .b3d',showB3d,true);
- files.id='b3d-account';
- $('three-d-link').after(files);
- if(openFromHash&&location.hash==='#b3d')await showB3d();
+ const files=existing||button('БАЗИС .b3d',showB3d,true);
+ if(!existing){
+  files.id='b3d-account';
+  $('three-d-link').after(files);
+ }
+ const link=/^#b3d(?:\/([a-f0-9]{32}))?$/.exec(location.hash);
+ if(openFromHash&&link){
+  const old=$('mf-b3d');
+  if(old){old.close();old.remove();}
+  await showB3d(link[1]);
+ }
 }
+window.addEventListener('hashchange',()=>{
+ if(currentUser&&!$('account').hidden&&currentUser.admin_mfa!=='required'&&location.hash.startsWith('#b3d')){
+  api('/auth/me').then(account=>syncAccountB3d(account,true)).catch(error=>message(error.message,true));
+ }
+});
 let refreshingSession=false;
 async function keepClientSession(){
  if(refreshingSession||!currentUser||document.hidden||$('account').hidden||currentUser.admin_mfa==='required')return;

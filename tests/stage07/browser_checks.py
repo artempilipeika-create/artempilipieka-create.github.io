@@ -194,6 +194,14 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
     page.context.clear_cookies()
     login_ui(page,email,api)
     expect(page.locator('#b3d-account')).to_be_visible()
+    from backend.v2 import b3d_station
+    with b3d_station.locked(settings) as root:
+        ticket=b3d_station.new_job(root,'Контрольная сборка','b'*64,1,scope=b3d_station.user_scope(customer))
+        b3d_station.fail(root,ticket,'verification')
+    page.goto('https://testserver/account#b3d/'+ticket['id'])
+    expect(page.locator('#mf-b3d .b3d-selected')).to_contain_text('Контрольная сборка')
+    expect(page.locator('#mf-b3d .b3d-selected .b3d-link')).to_have_count(0)
+    page.locator('#mf-b3d .b3d-close').click()
     name='Сохранённый 3D-черновик'
     scene={'items':[gola_item()],'room':{'setup_complete':True}}
     project=page.evaluate("""async body=>{

@@ -70,9 +70,13 @@ def user_scope(uid):
 
 def permitted_scopes(settings, scopes):
     """Recheck queued work before it leaves the site. No account IDs in the spool."""
+    return set(permitted_members(settings, scopes))
+
+
+def permitted_members(settings, scopes):
     if not scopes or not shared():
-        return set()
-    permitted = set()
+        return {}
+    permitted = {}
     with transaction(settings) as conn:
         rows = conn.execute("""SELECT u.user_id,u.account_status,u.email_verified_at,array_agg(r.role) AS roles
             FROM mf_users u JOIN mf_user_roles r USING(user_id)
@@ -84,7 +88,7 @@ def permitted_scopes(settings, scopes):
         for row in rows:
             scope = user_scope(row['user_id'])
             if scope in scopes and can_download_b3d(conn, dict(row, roles=set(row['roles']))):
-                permitted.add(scope)
+                permitted[scope] = row['user_id']
     return permitted
 
 
@@ -178,6 +182,12 @@ def cleanup(root):
             continue
         job = read(entry)
         if job['expires'] <= now:
+            if job['state'] in STAGES and job.get('notification'):
+                # Discard the input at the deadline. Keep the failed receipt for
+                # the notification and a link back to its explanation.
+                job['expires'] = int(now) + 86400
+                fail(root, job, 'queue_expired' if not job.get('started') else 'expired')
+                continue
             if job.get('archived') or job.get('archiving'):
                 # Retry the private object deletion outside the queue lock.
                 write(path(root, entry.stem, '.expired'), {'id': entry.stem})
@@ -365,7 +375,7 @@ def enqueue(settings, request, uid, scope, data):
                     return public(existing)
         job = new_job(root, name, digest(raw), len(data['items']), scope=scope)
         job.update(editable=editable, warnings=notes, partial=bool(notes), fingerprint=fingerprint,
-                   submitted=time.time_ns())
+                   submitted=time.time_ns(), notification={'status': 'pending'})
         write(path(root, job['id'], '.input'), raw)
         save(root, job)
         return public(job)

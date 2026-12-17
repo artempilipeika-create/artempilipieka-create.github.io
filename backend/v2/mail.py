@@ -22,6 +22,10 @@ class MailDeliveryError(RuntimeError):
     pass
 
 
+class MailRejected(MailDeliveryError):
+    """A permanent rejection must not be retried with the same message."""
+
+
 def provider_name():
     provider = os.environ.get('MF_EMAIL_PROVIDER', '').strip().lower()
     if provider not in {'fake', 'smtp', 'resend'}:
@@ -107,16 +111,20 @@ def _resend_config():
     return cfg
 
 
-def _verification_message(payload, cfg):
-    url = payload['url']
-    recipient = payload['to']
+def envelope(cfg, recipient, subject):
     msg = EmailMessage()
-    selected = language(payload.get('language'))
-    msg['Subject'] = text('Подтвердите email — Martin Forest', selected)
+    msg['Subject'] = subject
     msg['From'] = formataddr((cfg['sender_name'], cfg['sender']))
     msg['To'] = recipient
     if cfg['reply_to']:
         msg['Reply-To'] = cfg['reply_to']
+    return msg
+
+
+def _verification_message(payload, cfg):
+    url = payload['url']
+    selected = language(payload.get('language'))
+    msg = envelope(cfg, payload['to'], text('Подтвердите email — Martin Forest', selected))
     greetings = text('Здравствуйте!', selected)
     intro = text('Чтобы завершить регистрацию в Martin Forest, подтвердите адрес электронной почты.', selected)
     expiry = text('Ссылка действует ограниченное время.', selected)
@@ -139,8 +147,12 @@ def _verification_message(payload, cfg):
 def _send_resend(payload, delivery_id):
     cfg = _resend_config()
     msg = _verification_message(payload, cfg)
+    _resend_message(cfg, msg, 'mf-verification-'+str(delivery_id))
+
+
+def _resend_message(cfg, msg, key):
     body = {
-        'from': str(msg['From']), 'to': [payload['to']], 'subject': str(msg['Subject']),
+        'from': str(msg['From']), 'to': [str(msg['To'])], 'subject': str(msg['Subject']),
         'text': msg.get_body(preferencelist=('plain',)).get_content(),
         'html': msg.get_body(preferencelist=('html',)).get_content(),
     }
@@ -149,8 +161,10 @@ def _send_resend(payload, delivery_id):
     with httpx.Client(timeout=20, follow_redirects=False, trust_env=False) as client:
         response = client.post('https://api.resend.com/emails', json=body, headers={
             'Authorization': 'Bearer '+cfg['password'],
-            'Idempotency-Key': 'mf-verification-'+str(delivery_id),
+            'Idempotency-Key': key,
         })
+    if 400 <= response.status_code < 500 and response.status_code not in {408, 409, 429}:
+        raise MailRejected('RESEND_REJECTED')
     if response.status_code not in {200, 201} or not response.json().get('id'):
         raise MailDeliveryError('RESEND_DELIVERY_FAILED')
 
@@ -158,6 +172,10 @@ def _send_resend(payload, delivery_id):
 def _send_smtp(payload):
     cfg = _smtp_config()
     msg = _verification_message(payload, cfg)
+    _smtp_message(cfg, msg)
+
+
+def _smtp_message(cfg, msg):
     context = ssl.create_default_context()
     if cfg['security'] == 'ssl':
         smtp = smtplib.SMTP_SSL(cfg['host'], cfg['port'], timeout=20, context=context)
@@ -170,6 +188,30 @@ def _send_smtp(payload):
             smtp.ehlo()
         smtp.login(cfg['username'], cfg['password'])
         smtp.send_message(msg)
+
+
+def send_transactional(build, key):
+    """Render with the same sender and transport as account verification."""
+    provider = provider_name()
+    if provider == 'resend':
+        cfg = _resend_config()
+        _resend_message(cfg, build(cfg), key)
+    elif provider == 'smtp':
+        cfg = _smtp_config()
+        msg = build(cfg)
+        msg['Message-ID'] = f"<{key}@{cfg['sender'].rsplit('@', 1)[-1]}>"
+        try:
+            _smtp_message(cfg, msg)
+        except smtplib.SMTPResponseException as exc:
+            if 500 <= exc.smtp_code < 600:
+                raise MailRejected('SMTP_REJECTED') from None
+            raise
+        except smtplib.SMTPRecipientsRefused as exc:
+            if all(500 <= code < 600 for code, _ in exc.recipients.values()):
+                raise MailRejected('SMTP_REJECTED') from None
+            raise
+    else:
+        raise MailDeliveryError('MAIL_NOT_ENABLED')
 
 
 def deliver_verification(settings, policy, delivery_id):

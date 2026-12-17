@@ -34,7 +34,7 @@ async function request(body){
 function date(seconds){
   return new Date(seconds*1000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 }
-export function openB3d(generate){
+export function openB3d(generate,{target='',verified=true}={}){
   if(document.getElementById('mf-b3d'))return;
   const dialog=el('dialog'),heading=el('h2','Модели БАЗИС'),close=el('button','×','b3d-close');
   dialog.id='mf-b3d';
@@ -49,7 +49,9 @@ export function openB3d(generate){
   const notice=el('p','','b3d-notice'),list=el('section');
   notice.setAttribute('role','status');
   dialog.append(close,heading,station);
-  if(generate)dialog.append(build);
+  if(generate)dialog.append(build,el('p',verified?
+    'Когда сборка завершится, результат придёт на почту вашего аккаунта.':
+    'Подтвердите почту в кабинете, чтобы получать уведомления о сборке.','b3d-muted'));
   else{
     const design=el('a','Открыть конструктор →');
     design.href='/constructor';
@@ -101,9 +103,18 @@ export function openB3d(generate){
     if(signature===previous)return;
     previous=signature;
     list.replaceChildren();
+    if(target){
+      const selected=jobs.find(job=>job.id===target);
+      if(selected)jobs=[selected,...jobs.filter(job=>job.id!==target)];
+      else notice.textContent='Задание из письма недоступно. Проверьте аккаунт и срок хранения модели.';
+    }
     if(!jobs.length)list.append(el('p','Здесь появятся ваши модели.','b3d-muted'));
     for(const job of jobs){
       const row=el('article'),desc=el('div'),detail=el('p');
+      if(job.id===target){
+        row.className='b3d-selected';
+        desc.append(el('small','Задание из письма'));
+      }
       desc.append(el('strong',job.name),el('small',date(job.created)),detail);
       row.append(desc);
       list.append(row);
@@ -132,7 +143,8 @@ export function openB3d(generate){
           link.click();
         }
       }else if(job.state==='failed'){
-        detail.textContent=job.reason==='expired'?'Истекло время ожидания. Повторите сборку.':
+        detail.textContent=job.reason==='queue_expired'?'Станция не приступила к сборке за 72 часа. Отправьте проект повторно.':
+          job.reason==='expired'?'Истекло время ожидания. Повторите сборку.':
           'Не удалось создать файл БАЗИС. Проверьте исходные элементы проекта.';
         detail.className='b3d-problem';
         if(follow===job.id){follow='';build.disabled=false;notice.textContent='Сборка остановлена.';}

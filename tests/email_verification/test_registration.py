@@ -16,7 +16,7 @@ from backend.v2.app import create_app
 from backend.v2.config import Settings
 from backend.v2.db import connect, transaction
 from backend.v2.migrate import migrate
-from backend.v2.security import WebPolicy, COOKIE, password_hash
+from backend.v2.security import WebPolicy, COOKIE, grant, password_hash
 
 PASSWORD = 'Synthetic-registration-only-2026!'
 
@@ -74,6 +74,16 @@ def test_register_verify_once_login_draft_logout(ctx):
         assert sorted(pool.map(confirm, range(2))) == [200, 400]
     assert login(api, user['email']).status_code == 200
     assert api.get('/api/v2/auth/me').json()['email_verified']
+    # Confirming a mailbox does not grant commercial cutting or B3D access.
+    blocked = api.post('/api/v2/orders', json={'business_name': 'Synthetic verification draft'})
+    assert blocked.status_code == 403 and blocked.json()['detail']['code'] == 'COMMERCIAL_CUT_ACCESS_REQUIRED'
+    assert api.get('/api/v2/b3d/jobs').status_code == 403
+    with transaction(settings) as conn:
+        admin_id = uuid4()
+        conn.execute('INSERT INTO mf_users(user_id,email,email_verified_at) VALUES (%s,%s,now())',
+                     (admin_id, admin_id.hex + '@example.invalid'))
+        conn.execute("INSERT INTO mf_user_roles VALUES(%s,'admin')", (admin_id,))
+        grant(conn, user_id=user['user_id'], permission='commercial_cut.use', scope='own', actor=admin_id)
     assert api.post('/api/v2/orders', json={'business_name': 'Synthetic verification draft'}).status_code == 201
     assert api.post('/api/v2/auth/logout', json={}).status_code == 204
     assert api.get('/api/v2/auth/me').status_code == 401

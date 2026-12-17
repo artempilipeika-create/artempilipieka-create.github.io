@@ -42,18 +42,21 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         readiness(settings)
         VolumeStore(settings.storage_root)
         worker = None
+        notification_worker = None
         backup_worker = None
         activity_worker = asyncio.create_task(activity_api.maintain(settings)) if enabled else None
         b3d_worker = asyncio.create_task(b3d_station.maintain(settings)) if enabled and os.getenv('MF_B3D_STORAGE') == 's3' else None
         if enabled and dispatch_constructor_orders:
+            from .b3d_notifications import run_worker as run_notifications
             from .constructor_dispatch import run_worker
+            notification_worker = asyncio.create_task(run_notifications(settings, policy.public_origin or policy.origin))
             worker = asyncio.create_task(run_worker(settings, site_origin=policy.public_origin or policy.origin))
         if backup_target:
             backup_worker = asyncio.create_task(run_backup_worker(settings, backup_target))
         try:
             yield
         finally:
-            tasks = [task for task in (worker, backup_worker, activity_worker, b3d_worker) if task]
+            tasks = [task for task in (worker, backup_worker, activity_worker, b3d_worker, notification_worker) if task]
             for task in tasks:
                 task.cancel()
             for task in tasks:
