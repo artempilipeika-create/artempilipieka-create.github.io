@@ -6,13 +6,14 @@ DESIGN = 'constructor.use'
 EXCEL_EXPORT = 'constructor.excel.export'
 COMMERCIAL_CUT = 'commercial_cut.use'
 ASSEMBLY_PDF = 'constructor.assembly.pdf'
+B3D_DOWNLOAD = 'constructor.b3d.download'
 
 
 def customer_grants(conn, user_id):
     rows = conn.execute('''SELECT permission FROM mf_permission_grants
-        WHERE user_id=%s AND permission IN (%s,%s,%s,%s) AND scope_type='own'
+        WHERE user_id=%s AND permission IN (%s,%s,%s,%s,%s) AND scope_type='own'
         AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>statement_timestamp())''',
-        (user_id, DESIGN, EXCEL_EXPORT, COMMERCIAL_CUT, ASSEMBLY_PDF))
+        (user_id, DESIGN, EXCEL_EXPORT, COMMERCIAL_CUT, ASSEMBLY_PDF, B3D_DOWNLOAD))
     return {row['permission'] for row in rows}
 
 
@@ -33,6 +34,18 @@ def can_design(conn,user):
 
 def can_export(conn, user):
     return user['roles'] == {'admin'} and can_design(conn, user)
+
+
+def can_download_b3d(conn, user):
+    """Private downloads require their own grant, even for a manager or another admin."""
+    if user.get('account_status') != 'active' or user['roles'] not in ({'client'}, {'manager'}, {'admin'}):
+        return False
+    own = customer_grants(conn, user['user_id'])
+    if B3D_DOWNLOAD not in own:
+        return False
+    if user['roles'] == {'client'}:
+        return bool(user['email_verified_at']) and DESIGN in own
+    return can_design(conn, user)
 
 
 def can_export_excel(conn, user):

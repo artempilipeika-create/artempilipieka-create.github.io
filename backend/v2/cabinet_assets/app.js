@@ -35,17 +35,7 @@ async function start(){
  const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
  $('commercial-cut-link').hidden=!currentUser.capabilities.commercial_cut;
  $('three-d-link').hidden=!design;
- $('b3d-account')?.remove();
- if(design&&currentUser.capabilities.constructor_b3d===true){
-  const showB3d=async()=>{
-   const {openB3d}=await import('/account/planner/b3d-ui.mjs');
-   openB3d();
-  };
-  const files=button('БАЗИС .b3d',showB3d,true);
-  files.id='b3d-account';
-  $('three-d-link').after(files);
-  if(location.hash==='#b3d')await showB3d();
- }
+ await syncAccountB3d(currentUser,true);
  $('customer-projects').hidden=staff;
  const pricing=currentUser.account_status==='active'&&
    (staff?design&&currentUser.roles.some(r=>r==='manager'||r==='admin'):currentUser.email_verified);
@@ -123,11 +113,35 @@ function confirmAdminMfa({secret,version,authenticator_name='Martin Forest'}){
   });
  };
 }
-function keepClientSession(){
- if(currentUser?.roles.includes('client')&&!document.hidden)api('/auth/me').catch(()=>{});
+async function syncAccountB3d(account,openFromHash=false){
+ const existing=$('b3d-account');
+ if(account?.user_id!==currentUser?.user_id||!account?.capabilities?.constructor_edit||
+    account.capabilities.constructor_b3d!==true){
+  existing?.remove();
+  $('mf-b3d')?.close();
+  return;
+ }
+ if(existing)return;
+ const showB3d=async()=>{
+  const {openB3d}=await import('/account/planner/b3d-ui.mjs');
+  if(files.isConnected)openB3d();
+ };
+ const files=button('БАЗИС .b3d',showB3d,true);
+ files.id='b3d-account';
+ $('three-d-link').after(files);
+ if(openFromHash&&location.hash==='#b3d')await showB3d();
+}
+let refreshingSession=false;
+async function keepClientSession(){
+ if(refreshingSession||!currentUser||document.hidden||$('account').hidden||currentUser.admin_mfa==='required')return;
+ refreshingSession=true;
+ try{await syncAccountB3d(await api('/auth/me'));}
+ catch(error){if(error.status===401)await syncAccountB3d(null);}
+ finally{refreshingSession=false;}
 }
 window.setInterval(keepClientSession,60000);
 document.addEventListener('visibilitychange',keepClientSession);
+window.addEventListener('focus',keepClientSession);
 function showVerificationPending(email){
  pendingVerificationEmail=email;$('registration-pending').hidden=false;
  $('registration-pending-text').textContent='Мы отправили письмо на '+email+'. Перейдите по ссылке из письма, затем войдите в кабинет.';

@@ -213,11 +213,16 @@ def test_constructor_subscription_expires_in_an_existing_session(api, settings, 
 
 
 def test_native_order_is_frozen_private_and_sent_once(api, settings, admin_user, monkeypatch):
+    monkeypatch.setenv('MF_B3D_OWNER_SHA256', 'a' * 64)
+    monkeypatch.setenv('MF_B3D_STATION_SHA256', 'b' * 64)
+    monkeypatch.setenv('MF_B3D_USERS', 'station')
     _, release = publish(api)
     materials = api.get('/api/v2/catalogue/materials', params={'release': release, 'thickness': 18}).json()['items']
     assert materials
     variant = materials[0]['variant_id']
     order_id, name, sender, email = native_order(api, settings, admin_user, variant)
+    assert api.get('/api/v2/b3d/jobs').status_code == 403
+    assert not api.get('/api/v2/auth/me').json()['capabilities'].get('constructor_b3d')
     archive = '/api/v2/admin/constructor-orders'
     route = archive+'/'+order_id+'/file'
     assert api.get(archive).status_code == 403 and api.get(route).status_code == 403

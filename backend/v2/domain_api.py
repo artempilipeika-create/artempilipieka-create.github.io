@@ -14,7 +14,8 @@ from .files import read_verified
 from .calculation_models import SubmitRequest
 from . import order_revisions
 from .production_models import OrderApproval
-from .constructor_access import ASSEMBLY_PDF, COMMERCIAL_CUT, DESIGN, EXCEL_EXPORT, customer_grants, require_commercial_cut, require_design
+from .constructor_access import (ASSEMBLY_PDF, B3D_DOWNLOAD, COMMERCIAL_CUT, DESIGN, EXCEL_EXPORT,
+                                 can_design, customer_grants, require_commercial_cut, require_design)
 from .constructor_orders import order_handoff
 
 class Draft(StrictModel):
@@ -47,7 +48,12 @@ class CustomerAccess(StrictModel):
     commercial_cut: StrictBool | None = None
     excel_export: StrictBool | None = None
     assembly_pdf: StrictBool | None = None
+    b3d_download: StrictBool | None = None
     bazis_export: Literal[False] | None = None
+
+
+class StaffB3dAccess(StrictModel):
+    b3d_download: StrictBool
 
 
 def require(conn,user,permission,**scope):
@@ -271,7 +277,8 @@ def router(settings, policy):
                     access.constructor_configured,access.constructor_access_until,
                     %s=ANY(access.permissions) AS commercial_cut,
                     %s=ANY(access.permissions) AS excel_export,
-                    %s=ANY(access.permissions) AS assembly_pdf, false AS bazis_export
+                    %s=ANY(access.permissions) AS assembly_pdf,
+                    %s=ANY(access.permissions) AS b3d_download, false AS bazis_export
                 FROM mf_users u JOIN mf_user_roles r ON r.user_id=u.user_id AND r.role='client'
                 CROSS JOIN LATERAL (
                     SELECT coalesce(array_agg(permission) FILTER (
@@ -280,15 +287,15 @@ def router(settings, policy):
                         CASE WHEN count(*) FILTER (WHERE permission=%s AND expires_at IS NULL)=0
                             THEN max(expires_at) FILTER (WHERE permission=%s) END AS constructor_access_until
                     FROM mf_permission_grants WHERE user_id=u.user_id AND scope_type='own'
-                        AND permission IN (%s,%s,%s,%s) AND revoked_at IS NULL
+                        AND permission IN (%s,%s,%s,%s,%s) AND revoked_at IS NULL
                 ) access
                 WHERE strpos(lower(u.email),lower(%s))>0 AND (u.archived_at IS NOT NULL)=%s
                     AND (%s::uuid IS NULL OR (u.created_at,u.user_id) <
                         (SELECT created_at,user_id FROM mf_users WHERE user_id=%s))
                 ORDER BY u.created_at DESC,u.user_id DESC LIMIT 51''',
-                (DESIGN, COMMERCIAL_CUT, EXCEL_EXPORT, ASSEMBLY_PDF,
+                (DESIGN, COMMERCIAL_CUT, EXCEL_EXPORT, ASSEMBLY_PDF, B3D_DOWNLOAD,
                  DESIGN, DESIGN, DESIGN,
-                 DESIGN, COMMERCIAL_CUT, EXCEL_EXPORT, ASSEMBLY_PDF,
+                 DESIGN, COMMERCIAL_CUT, EXCEL_EXPORT, ASSEMBLY_PDF, B3D_DOWNLOAD,
                  q.strip(), archived, before, before)).fetchall()
             return {'items': rows[:50], 'next': rows[49]['user_id'] if len(rows) == 51 else None}
 
@@ -301,9 +308,12 @@ def router(settings, policy):
             current = customer_grants(conn, user_id)
             if body.assembly_pdf is True and not body.constructor:
                 error(422, 'ASSEMBLY_PDF_REQUIRES_CONSTRUCTOR')
+            if body.b3d_download is True and not body.constructor:
+                error(422, 'B3D_REQUIRES_CONSTRUCTOR')
             set_constructor_access(conn, settings, user['user_id'], user_id, body)
             for permission, enabled in ((COMMERCIAL_CUT, body.commercial_cut),
-                                        (EXCEL_EXPORT, body.excel_export), (ASSEMBLY_PDF, body.assembly_pdf)):
+                                        (EXCEL_EXPORT, body.excel_export), (ASSEMBLY_PDF, body.assembly_pdf),
+                                        (B3D_DOWNLOAD, body.b3d_download if body.constructor else False)):
                 if enabled is None or enabled == (permission in current):
                     continue
                 if enabled:
@@ -363,10 +373,40 @@ def router(settings, policy):
 
     @api.get('/admin/staff')
     def staff(request: Request):
+        from .b3d_station import owner_enabled
         with transaction(settings) as conn:
             admin(conn,request,'users.staff.create')
-            return {'items':conn.execute('''SELECT u.user_id,u.email,u.account_status,r.role FROM mf_users u
-                JOIN mf_user_roles r USING(user_id) WHERE r.role<>'client' ORDER BY u.created_at LIMIT 200''').fetchall()}
+            items = conn.execute('''SELECT u.user_id,u.email,u.account_status,r.role,
+                EXISTS (SELECT 1 FROM mf_permission_grants g WHERE g.user_id=u.user_id AND g.permission=%s
+                    AND g.scope_type='own' AND g.revoked_at IS NULL
+                    AND (g.expires_at IS NULL OR g.expires_at>statement_timestamp())) AS b3d_download
+                FROM mf_users u JOIN mf_user_roles r USING(user_id)
+                WHERE r.role<>'client' ORDER BY u.created_at LIMIT 200''',(B3D_DOWNLOAD,)).fetchall()
+            for item in items:
+                item['b3d_owner'] = owner_enabled(dict(item, roles={item['role']}))
+            return {'items':items}
+
+    @api.put('/admin/staff/{user_id}/b3d')
+    def staff_b3d(user_id: UUID, body: StaffB3dAccess, request: Request):
+        from .b3d_station import owner_enabled
+        with transaction(settings) as conn:
+            actor = admin(conn,request,'users.roles.write')
+            row, roles = staff_target(conn,user_id)
+            target = dict(row, roles=roles)
+            if roles not in ({'admin'}, {'manager'}) or owner_enabled(target) or row['archived_at']:
+                error(422,'INVALID_SCOPE')
+            if body.b3d_download and (row['account_status']!='active' or not can_design(conn,target)):
+                error(422,'B3D_REQUIRES_CONSTRUCTOR')
+            if body.b3d_download != (B3D_DOWNLOAD in customer_grants(conn,user_id)):
+                if body.b3d_download:
+                    grant(conn,user_id=user_id,permission=B3D_DOWNLOAD,scope='own',actor=actor['user_id'])
+                else:
+                    conn.execute("""UPDATE mf_permission_grants SET revoked_at=now() WHERE user_id=%s
+                        AND permission=%s AND scope_type='own' AND revoked_at IS NULL""",(user_id,B3D_DOWNLOAD))
+                record_event(conn,settings,actor=actor['user_id'],object_type='user',object_id=user_id,
+                             action='permission.granted' if body.b3d_download else 'permission.revoked',
+                             reason=B3D_DOWNLOAD)
+            return body.model_dump()
 
     @api.put('/admin/staff/{user_id}/role')
     def set_role(user_id: UUID, body: Role, request: Request):
@@ -385,6 +425,8 @@ def router(settings, policy):
         with transaction(settings) as conn:
             user = admin(conn,request,'users.roles.write')
             _, roles = staff_target(conn,user_id)
+            if body.permission == B3D_DOWNLOAD:
+                error(422,'INVALID_SCOPE')
             if '*' in body.permission or not conn.execute('SELECT 1 FROM mf_permissions WHERE permission=%s',(body.permission,)).fetchone():
                 error(422,'UNKNOWN_PERMISSION')
             if (body.scope_type=='all' and roles != {'admin'}) or ('service_agent' in roles):

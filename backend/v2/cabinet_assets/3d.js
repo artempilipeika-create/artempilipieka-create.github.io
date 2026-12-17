@@ -156,6 +156,34 @@ function closeConstructorAccess(){
   location.replace('/account#constructor-access');
 }
 
+function syncB3dAccess(account){
+  const existing=$('b3d-download');
+  if(account.user_id!==user.user_id||account.capabilities?.constructor_b3d!==true){
+    existing?.remove();
+    $('mf-b3d')?.close();
+    return;
+  }
+  if(existing)return;
+  const b3d=document.createElement('button');
+  b3d.type='button';b3d.id='b3d-download';b3d.textContent='БАЗИС .b3d';
+  b3d.onclick=async()=>{
+    const {openB3d}=await import('/account/planner/b3d-ui.mjs');
+    if(!b3d.isConnected)return;
+    openB3d(async()=>{
+      if(!state.items.length)throw Error('Добавьте в проект хотя бы один шкаф.');
+      if(account.capabilities.constructor_b3d_scene){
+        return JSON.stringify({name:$('project-name').value.trim()||'3D-проект',
+          project_id:project?.project_id||null,scene:scenePayload()});
+      }
+      $('status').textContent='';
+      const doc=await exportBazisProjectReady('b3d');
+      if(!doc)throw Error($('status').textContent||'Завершите подготовку проекта и повторите выгрузку.');
+      return doc;
+    });
+  };
+  $('planner-exports').before(b3d);
+}
+
 function watchConstructorAccess(){
   let pending=false;
   const check=async()=>{
@@ -164,6 +192,7 @@ function watchConstructorAccess(){
     try{
       const current=await api('/auth/me','GET',undefined,{},{timeoutMs:10000});
       if(current.capabilities?.constructor_edit===false)closeConstructorAccess();
+      else syncB3dAccess(current);
     }catch(error){
       if(error.status===401)location.replace('/login');
     }finally{pending=false;}
@@ -2060,27 +2089,9 @@ async function start(){
   }
   await globalThis.MF_I18N?.applyAccount(user);
   if(user.capabilities?.constructor_edit===false){closeConstructorAccess();return;}
-  if(user.roles?.includes('client'))watchConstructorAccess();
+  watchConstructorAccess();
   globalThis.MF_CONSTRUCTOR_ACCESS?.apply(user);
-  if(user.capabilities?.constructor_b3d===true&&!$('b3d-download')){
-    const b3d=document.createElement('button');
-    b3d.type='button';b3d.id='b3d-download';b3d.textContent='БАЗИС .b3d';
-    b3d.onclick=async()=>{
-      const {openB3d}=await import('/account/planner/b3d-ui.mjs');
-      openB3d(async()=>{
-        if(!state.items.length)throw Error('Добавьте в проект хотя бы один шкаф.');
-        if(user.capabilities.constructor_b3d_scene){
-          return JSON.stringify({name:$('project-name').value.trim()||'3D-проект',
-            project_id:project?.project_id||null,scene:scenePayload()});
-        }
-        $('status').textContent='';
-        const doc=await exportBazisProjectReady('b3d');
-        if(!doc)throw Error($('status').textContent||'Завершите подготовку проекта и повторите выгрузку.');
-        return doc;
-      });
-    };
-    $('planner-exports').before(b3d);
-  }
+  syncB3dAccess(user);
   const core=globalThis.MF_FURNITURE_CORE;
   await Promise.all([...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material));
   try{

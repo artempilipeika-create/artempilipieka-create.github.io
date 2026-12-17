@@ -1087,11 +1087,13 @@ async function customerList(query='', before='', archived=false){
   const constructor=checkbox('3D-конструктор',configured);
   const excel=checkbox('Деталировка Excel',user.excel_export);
   const assembly=checkbox('Схемы присадки и сборки PDF',user.assembly_pdf);
+  const b3d=checkbox('Скачивание БАЗИС (.b3d)',user.b3d_download);
+  b3d.parentElement.title='Только свои модели. Отправка заказа технологу доступна и без этой опции.';
   const deadline=user.constructor_access_until?new Date(user.constructor_access_until):null;
   const localDeadline=deadline?new Date(deadline.getTime()-deadline.getTimezoneOffset()*60000).toISOString().slice(0,16):'';
   const [untilLabel,until]=field('Доступ до','constructor_access_until','datetime-local',localDeadline);
   untilLabel.title='Местное время. Оставьте поле пустым для бессрочного доступа.';
-  const syncConstructorOptions=()=>{assembly.disabled=until.disabled=!constructor.checked;};
+  const syncConstructorOptions=()=>{assembly.disabled=b3d.disabled=until.disabled=!constructor.checked;};
   constructor.addEventListener('change',syncConstructorOptions);syncConstructorOptions();
   const disableNow=button('Отключить сейчас',async()=>{
    await api(customerUrl+'/access','PUT',{constructor:false});
@@ -1116,6 +1118,7 @@ async function customerList(query='', before='', archived=false){
     const body={commercial_cut:cut.checked,constructor:constructor.checked,excel_export:excel.checked};
     if(constructor.checked){
      body.assembly_pdf=assembly.checked;
+     if(b3d.checked!==Boolean(user.b3d_download))body.b3d_download=b3d.checked;
      body.constructor_access_until=until.value===localDeadline?user.constructor_access_until:
       (until.value?new Date(until.value).toISOString():null);
     }
@@ -1133,7 +1136,24 @@ async function customerList(query='', before='', archived=false){
 }
 async function staffQueue(after='',append=false){const area=$('staff-content'),d=await api('/orders?after='+encodeURIComponent(after));if(!append)area.replaceChildren(node('h2','Очередь заказов'));if(!d.items.length&&!append)area.append(node('p','Доступных заказов пока нет.','empty'));for(const o of d.items){const a=node('article',undefined,'order');a.append(node('h3',o.business_name||'Заказ'),node('p',statusLabels[o.workflow_status]||'Статус уточняется'));if(currentUser.roles.some(r=>['manager','admin'].includes(r)))a.append(link('Открыть деталировку','/editor?order='+encodeURIComponent(o.order_id),'button secondary'));if(o.workflow_status==='submitted'&&currentUser.roles.some(r=>['manager','admin'].includes(r)))a.append(button('Взять на проверку',async()=>{const reason=await reasonDialog('Начать проверку заказа?',o.business_name||'Заказ');if(!reason)return;await api('/orders/'+o.order_id+'/review','POST',{reason},{'If-Match':String(o.optimistic_lock_version)});await staffQueue();}));if(currentUser.roles.includes('admin'))a.append(button('Назначить менеджера',()=>assignmentForm(o),true));a.append(button('Файлы заказа',()=>staffOrderFiles(o),true));area.append(a);}if(d.next){const more=button('Показать ещё',async()=>{more.remove();await staffQueue(d.next,true);},true);area.append(more);}}
 async function assignmentForm(order){const staff=await api('/admin/staff'),area=$('staff-content'),form=node('form',undefined,'panel');const[l,s]=selectField('Менеджер','manager_id',[['','Без менеджера'],...staff.items.filter(u=>u.role==='manager'&&u.account_status==='active').map(u=>[u.user_id,u.email])],order.assigned_manager_id||'');const[rl,r]=field('Причина назначения','reason','text','',true);r.minLength=3;form.append(node('h2','Назначение менеджера'),l,rl,node('button','Сохранить назначение'));form.onsubmit=e=>{e.preventDefault();run(async()=>{await api('/orders/'+order.order_id+'/assign-manager','POST',{manager_id:s.value||null,reason:r.value});await staffQueue();message('Назначение сохранено.');});};area.append(form);}
-async function staffList(){const d=await api('/admin/staff'),area=$('staff-content');area.replaceChildren(node('h2','Сотрудники'),node('p','Роль ограничивает доступ; отдельные разрешения проверяются сервером.','muted'));const t=table(['Email','Роль','Состояние','Управление'],d.items.map(u=>[u.email,u.role,u.account_status==='active'?'Активен':'Заблокирован','']));t.querySelectorAll('tbody tr').forEach((tr,i)=>{const u=d.items[i];tr.lastChild.append(button(u.account_status==='active'?'Заблокировать':'Разблокировать',async()=>{const blocked=u.account_status==='active';if(!await confirmAction(blocked?'Заблокировать сотрудника?':'Разблокировать сотрудника?',u.email+(blocked?'. Активные сессии будут отозваны.':'. Выданные права будут проверяться заново.')))return;await api('/admin/staff/'+u.user_id+'/state','PUT',{status:blocked?'blocked':'active'});await staffList();},true),button('Роль и разрешения',()=>grantForm(u),true));});area.append(t,button('Добавить сотрудника',staffCreate,true));}
+async function staffList(){const d=await api('/admin/staff'),area=$('staff-content');area.replaceChildren(node('h2','Сотрудники'),node('p','Разрешение на скачивание .b3d действует только для своих проектов.','muted'));const t=table(['Email','Роль','Состояние','Управление'],d.items.map(u=>[u.email,u.role,u.account_status==='active'?'Активен':'Заблокирован','']));t.querySelectorAll('tbody tr').forEach((tr,i)=>{const u=d.items[i];tr.lastChild.append(button(u.account_status==='active'?'Заблокировать':'Разблокировать',async()=>{const blocked=u.account_status==='active';if(!await confirmAction(blocked?'Заблокировать сотрудника?':'Разблокировать сотрудника?',u.email+(blocked?'. Активные сессии будут отозваны.':'. Выданные права будут проверяться заново.')))return;await api('/admin/staff/'+u.user_id+'/state','PUT',{status:blocked?'blocked':'active'});await staffList();},true),button('Роль и разрешения',()=>grantForm(u),true));
+ if(u.b3d_owner){
+  tr.lastChild.append(node('span','БАЗИС .b3d · владелец','meta'));
+ }else if(['manager','admin'].includes(u.role)){
+  const toggle=button(u.b3d_download?'Отключить .b3d':'Разрешить .b3d',async()=>{
+   try{
+    await api('/admin/staff/'+u.user_id+'/b3d','PUT',{b3d_download:!u.b3d_download});
+   }catch(error){
+    if(error.status===422)throw Error('Проверьте, что сотрудник активен и имеет доступ к 3D-конструктору.');
+    throw error;
+   }
+   await staffList();
+   message(u.b3d_download?'Скачивание .b3d отключено.':'Скачивание .b3d разрешено.');
+  },true);
+  toggle.disabled=!u.b3d_download&&u.account_status!=='active';
+  tr.lastChild.append(toggle);
+ }
+});area.append(t,button('Добавить сотрудника',staffCreate,true));}
 async function staffCreate(){const f=node('form',undefined,'panel');const[el,email]=field('Email сотрудника','email','email','',true),[pl,password]=field('Временный пароль (от 12 символов)','password','password','',true);password.minLength=12;password.autocomplete='new-password';const[rl,role]=selectField('Роль','role',['manager','production','accounting','viewer','admin'].map(x=>[x,x]));f.append(node('h2','Новый сотрудник'),el,pl,rl,node('button','Создать сотрудника'));f.onsubmit=e=>{e.preventDefault();run(async()=>{await api('/admin/staff','POST',{email:email.value,password:password.value,role:role.value});password.value='';await staffList();message('Сотрудник создан. Разрешения выдаются отдельно.');});};$('staff-content').append(f);}
 async function grantForm(user){const f=node('form',undefined,'panel');const[pl,p]=field('Точное разрешение (без *)','permission','text','',true),[sl,s]=selectField('Область доступа','scope',[['assigned','Назначенные заказы'],['order','Конкретный заказ'],['job','Конкретное производственное задание']]),[il,id]=field('ID области (для конкретного объекта)','scope_id');const[rl,role]=selectField('Роль сотрудника','role',['manager','production','accounting','viewer','admin'].map(x=>[x,x]),user.role);f.append(node('h2','Доступ: '+user.email),rl,button('Изменить роль',async()=>{if(await confirmAction('Изменить роль сотрудника?',user.role+' → '+role.value)){await api('/admin/staff/'+user.user_id+'/role','PUT',{role:role.value});await staffList();}},true),pl,sl,il,node('button','Выдать точное разрешение'));f.onsubmit=e=>{e.preventDefault();run(async()=>{if(p.value.includes('*'))throw new Error('Wildcard-разрешения запрещены.');if(!await confirmAction('Выдать разрешение?',p.value+' / '+s.value))return;await api('/admin/staff/'+user.user_id+'/grants','POST',{permission:p.value,scope_type:s.value,scope_id:id.value||null});message('Разрешение сохранено.');});};$('staff-content').append(f);}
 async function auditList(){const d=await api('/admin/audit');$('staff-content').replaceChildren(node('h2','Журнал действий'),table(['Дата','Действие','Объект'],d.items.map(e=>[date(e.created_at),e.action,e.object_type])));}

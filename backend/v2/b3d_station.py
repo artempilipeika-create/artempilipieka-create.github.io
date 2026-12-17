@@ -24,7 +24,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 from . import b3d_archive, catalogue
-from .constructor_access import can_design, can_export
+from .constructor_access import B3D_DOWNLOAD, can_download_b3d, can_export
 from .db import transaction
 from .security import identity
 
@@ -64,14 +64,38 @@ def shared():
     return os.getenv('MF_B3D_USERS') == 'station' and all(SHA.fullmatch(v) for v in configuration())
 
 
+def user_scope(uid):
+    return digest(('mf-b3d-user/' + str(uid)).encode())
+
+
+def permitted_scopes(settings, scopes):
+    """Recheck queued work before it leaves the site. No account IDs in the spool."""
+    if not scopes or not shared():
+        return set()
+    permitted = set()
+    with transaction(settings) as conn:
+        rows = conn.execute("""SELECT u.user_id,u.account_status,u.email_verified_at,array_agg(r.role) AS roles
+            FROM mf_users u JOIN mf_user_roles r USING(user_id)
+            WHERE u.archived_at IS NULL AND u.account_status='active'
+            AND EXISTS (SELECT 1 FROM mf_permission_grants g WHERE g.user_id=u.user_id
+                AND g.permission=%s AND g.scope_type='own' AND g.revoked_at IS NULL
+                AND (g.expires_at IS NULL OR g.expires_at>statement_timestamp()))
+            GROUP BY u.user_id""", (B3D_DOWNLOAD,))
+        for row in rows:
+            scope = user_scope(row['user_id'])
+            if scope in scopes and can_download_b3d(conn, dict(row, roles=set(row['roles']))):
+                permitted.add(scope)
+    return permitted
+
+
 def browser(settings, request):
     with transaction(settings) as conn:
         user = identity(conn, request)
         uid = str(user['user_id'])
         if owner_enabled(user) and can_export(conn, user):
             return uid, ''
-        require(shared() and user.get('account_status') == 'active' and can_design(conn, user), 403)
-        return None, digest(('mf-b3d-user/' + uid).encode())
+        require(shared() and can_download_b3d(conn, user), 403)
+        return None, user_scope(uid)
 
 
 def scene_document(settings, request, scope, data):
@@ -89,7 +113,7 @@ def scene_document(settings, request, scope, data):
     try:
         with transaction(settings) as conn:
             user = identity(conn, request)
-            require(can_design(conn, user) and scope == digest(('mf-b3d-user/' + str(user['user_id'])).encode()), 403)
+            require(shared() and can_download_b3d(conn, user) and scope == user_scope(user['user_id']), 403)
             if pid:
                 require(conn.execute('''SELECT 1 FROM mf_3d_projects
                         WHERE project_id=%s AND owner_user_id=%s AND archived_at IS NULL''',
@@ -464,6 +488,12 @@ def router(settings):
                 ready.unlink(missing_ok=True)
             active = [j for j in jobs(root) if j['state'] in STAGES
                       and (not j.get('scope') or (shared() and direct))]
+            # Never send queued input to a workstation after a revocation. A build
+            # already in progress may finish but remains private behind browser().
+            pending = {j['scope'] for j in active if j.get('scope') and j['state'] == 'queued'}
+            if pending:
+                allowed = permitted_scopes(settings, pending) if status != 'off' else set()
+                active = [j for j in active if not j.get('scope') or j['state'] != 'queued' or j['scope'] in allowed]
             if not active:
                 return {'job': None}
             job = min(active, key=lambda j: (not j.get('started'), j.get('submitted', j['created'] * 10**9)))
@@ -490,6 +520,8 @@ def router(settings):
         with locked(settings) as root:
             job = find(root, key)
             require(not job['sample'] and job['state'] in STAGES and (not job.get('scope') or shared()), 409)
+            if job.get('scope'):
+                require(job.get('started') and job['scope'] in permitted_scopes(settings, {job['scope']}), 409)
             return FileResponse(path(root, key, '.input'), media_type='application/json')
 
     @api.post('/worker/{key}/part')

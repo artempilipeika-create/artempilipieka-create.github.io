@@ -161,6 +161,9 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
     publish(api)
     customer,email = create_client(settings,admin_user['user_id'],constructor=False)
     access = f'/api/v2/admin/customers/{customer}/access'
+    monkeypatch.setenv('MF_B3D_OWNER_SHA256','a'*64)
+    monkeypatch.setenv('MF_B3D_STATION_SHA256','b'*64)
+    monkeypatch.setenv('MF_B3D_USERS','station')
     monkeypatch.setattr(sales_render,'generate',lambda *a,**kw: pytest.fail('A blocked render contacted the provider'))
 
     def card():
@@ -172,7 +175,11 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
         return page.locator('form.order').filter(has_text=email)
 
     row=card()
+    b3d=row.get_by_label('Скачивание БАЗИС (.b3d)',exact=True)
+    expect(b3d).to_be_disabled()
+    expect(b3d).not_to_be_checked()
     row.get_by_label('3D-конструктор',exact=True).check()
+    b3d.check()
     until=(datetime.now(timezone.utc)+timedelta(days=1)).replace(second=0,microsecond=0)
     local_until=page.evaluate("""instant=>{
         const date=new Date(instant);
@@ -186,6 +193,7 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
 
     page.context.clear_cookies()
     login_ui(page,email,api)
+    expect(page.locator('#b3d-account')).to_be_visible()
     name='Сохранённый 3D-черновик'
     scene={'items':[gola_item()],'room':{'setup_complete':True}}
     project=page.evaluate("""async body=>{
@@ -199,6 +207,19 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
     page.goto(project_page)
     expect(page.locator('body')).to_have_attribute('data-planner-ready','true',timeout=45000)
     expect(page.locator('#project-name')).to_have_value(name)
+    download=page.locator('#b3d-download')
+    expect(download).to_be_visible()
+    download.click()
+    expect(page.locator('#mf-b3d')).to_be_visible()
+    assert api.put(access,json={'constructor':True,'b3d_download':False}).status_code==200
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(download).to_have_count(0,timeout=20000)
+    expect(page.locator('#mf-b3d')).to_have_count(0)
+    expect(page.locator('#project-name')).to_have_value(name)
+    expect(page).to_have_url(project_page)
+    assert api.put(access,json={'constructor':True,'b3d_download':True}).status_code==200
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(download).to_be_visible(timeout=20000)
     expired=(datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat()
     assert api.put(access,json={'constructor':True,'constructor_access_until':expired}).status_code==200
     version=project['version']
@@ -219,6 +240,7 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
             raise
     expect(page).to_have_url('https://testserver/account#constructor-access', timeout=15000)
     expect(page.locator('#content')).to_contain_text('Доступ к 3D-конструктору закрыт.')
+    expect(page.locator('#b3d-account')).to_have_count(0)
     page.goto(project_page)
     expect(page).to_have_url('https://testserver/account#constructor-access', timeout=15000)
     expect(page.locator('#content')).to_contain_text('Доступ к 3D-конструктору закрыт.')
@@ -231,6 +253,7 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
     row.get_by_role('button',name='Отключить сейчас',exact=True).click()
     expect(page.locator('#message')).to_have_text('Доступ к 3D-конструктору отключён.')
     expect(row.get_by_role('button',name='Отключить сейчас',exact=True)).to_be_disabled()
+    expect(row.get_by_label('Скачивание БАЗИС (.b3d)',exact=True)).not_to_be_checked()
     assert not api.get('/api/v2/admin/customers',params={'q':email}).json()['items'][0]['constructor_configured']
 
 @pytest.mark.parametrize('width',[360,768,1440])

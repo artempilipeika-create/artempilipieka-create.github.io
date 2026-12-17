@@ -164,7 +164,7 @@ def router(settings, policy):
     @api.get('/me')
     def me(request: Request):
         from .rbac import allowed
-        from .constructor_access import can_commercial_cut, can_design, can_export, can_export_assembly, can_export_excel
+        from .constructor_access import can_commercial_cut, can_design, can_download_b3d, can_export, can_export_assembly, can_export_excel
         with transaction(settings) as conn:
             user = identity(conn,request,allow_admin_setup=True)
             result = user_dto(user)
@@ -183,7 +183,7 @@ def router(settings, policy):
             from .b3d_station import owner_enabled, shared
             if result['capabilities']['constructor_bazis_export'] and owner_enabled(user):
                 result['capabilities']['constructor_b3d'] = True
-            elif shared() and result['capabilities']['constructor_edit'] and user['account_status'] == 'active':
+            elif shared() and result['capabilities']['constructor_edit'] and can_download_b3d(conn, user):
                 result['capabilities'].update(constructor_b3d=True, constructor_b3d_scene=True)
             return result
 
