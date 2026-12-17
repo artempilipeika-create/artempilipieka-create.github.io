@@ -77,7 +77,7 @@ def test_customer_b3d_queue_isolation_and_s3(api, settings, admin_user, monkeypa
     res = api.post(ROOT + 'jobs', json=data)
     assert res.status_code == 202, res.text
     ticket = res.json()
-    assert not {'scope', 'digest', 'notification'} & ticket.keys()
+    assert ticket['queued_offline'] and not {'scope', 'digest', 'notification', 'queue_notification'} & ticket.keys()
     assert api.post(ROOT + 'jobs', json=data).json()['id'] == ticket['id']
     url = ROOT + 'jobs/' + ticket['id'] + '/file'
     login(api, other)
@@ -121,16 +121,20 @@ def test_customer_b3d_queue_isolation_and_s3(api, settings, admin_user, monkeypa
 
     def fake_mail(build, key):
         received.append(build(dict(sender_name='Martin Forest', sender='mf@example.invalid', reply_to='')))
-        assert key == 'mf-b3d-' + ticket['id']
+        assert key == ('mf-b3d-queue-' if len(received) == 1 else 'mf-b3d-') + ticket['id']
 
+    # The station reconnected before the mail worker started. The receipt is
+    # still first and the result must wait for the private upload.
+    assert b3d_notifications.send_one(settings, 'https://testserver', send=fake_mail)
+    assert 'принята в очередь' in str(received[0]['Subject'])
     assert not b3d_notifications.send_one(settings, 'https://testserver', send=fake_mail)
     api3d.archive_tick(settings)
     assert len(bucket.data) == 1
     assert b3d_notifications.send_one(settings, 'https://testserver', send=fake_mail)
     assert not b3d_notifications.send_one(settings, 'https://testserver', send=fake_mail)
-    assert len(received) == 1 and str(received[0]['To']) == customer
-    assert 'собрана частично' in str(received[0]['Subject'])
-    body = received[0].get_body(preferencelist=('plain',)).get_content()
+    assert len(received) == 2 and all(str(m['To']) == customer for m in received)
+    assert 'собрана частично' in str(received[1]['Subject'])
+    body = received[1].get_body(preferencelist=('plain',)).get_content()
     assert 'https://testserver/account#b3d/' + ticket['id'] in body and 'Skipped test object' not in body
     login(api, admin_user['email'])
     headers = {'Cookie': f"mf_v2_session={api.cookies.get('mf_v2_session')}"}
@@ -146,6 +150,7 @@ def test_customer_b3d_queue_isolation_and_s3(api, settings, admin_user, monkeypa
     assert api.get('/api/v2/3d-projects/' + data['project_id']).status_code == 200
     set_download(customer_id, True)
     assert api.get(url).content == raw
+    assert not b3d_notifications.send_one(settings, 'https://testserver', send=fake_mail)
     assert api.put(access, json=dict(constructor=False), headers=headers).status_code == 200
     assert api.put(access, json=dict(constructor=True), headers=headers).status_code == 200
     assert api.get(url).status_code == 403

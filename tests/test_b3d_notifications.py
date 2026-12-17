@@ -1,6 +1,7 @@
 """Private B3D outcome notifications. All SMTP and HTTP delivery is simulated."""
 from types import SimpleNamespace
 import json
+import os
 import time
 
 import httpx
@@ -42,13 +43,18 @@ def test_new_owner_jobs_and_timeouts_only(api, settings, admin_user, clock):
             station.fail(root, old, 'verification')
     assert not notices.send_one(settings, ORIGIN, send=collect)
     job = api.post('/api/v2/b3d/jobs', json=PROJECT).json()
+    assert job['queued_offline']
+    assert notices.send_one(settings, ORIGIN, send=collect)
+    assert sent[0][1] == 'mf-b3d-queue-' + job['id']
+    assert 'принята в очередь' in str(sent[0][0]['Subject'])
+    assert 'Скачать до' not in sent[0][0].get_body(preferencelist=('plain',)).get_content()
     assert not notices.send_one(settings, ORIGIN, send=collect)
     with station.locked(settings) as root:
         fresh = station.find(root, job['id'])
         fresh.update(state='ready', archived=True, partial=False)
         station.save(root, fresh)
     assert notices.send_one(settings, ORIGIN, send=collect)
-    msg, key = sent[0]
+    msg, key = sent[1]
     assert key == 'mf-b3d-' + job['id'] and str(msg['To']) == admin_user['email']
     assert 'Модель БАЗИС готова' in str(msg['Subject'])
     html = msg.get_body(preferencelist=('html',)).get_content()
@@ -58,6 +64,8 @@ def test_new_owner_jobs_and_timeouts_only(api, settings, admin_user, clock):
     assert not notices.send_one(settings, ORIGIN, send=collect)
     for wait, label in [(station.TIMEOUT, 'Время сборки истекло'), (station.LIFETIME, '72 часа')]:
         current = api.post('/api/v2/b3d/jobs', json=PROJECT).json()
+        assert notices.send_one(settings, ORIGIN, send=collect)
+        assert sent[-1][1] == 'mf-b3d-queue-' + current['id']
         clock[0] += wait + 1
         assert notices.send_one(settings, ORIGIN, send=collect)
         msg, key = sent[-1]
@@ -65,7 +73,34 @@ def test_new_owner_jobs_and_timeouts_only(api, settings, admin_user, clock):
         body = msg.get_body(preferencelist=('plain',)).get_content()
         assert label in body and 'Скачать до' not in body
         assert not (root / (current['id'] + '.input')).exists()
-    assert len(sent) == 3
+    assert len(sent) == 6 and len({key for _,key in sent}) == 6
+
+
+def test_online_or_busy_jobs_stay_silent_after_disconnect(api, settings, admin_user, clock):
+    for mode, outcome in [('waiting', 'ready'), ('busy', 'partial'), ('waiting', 'failed')]:
+        with station.locked(settings, admin_user['user_id']) as root:
+            station.write(root / 'pulse', mode)
+            os.utime(root / 'pulse', (clock[0], clock[0]))
+        assert api.get('/api/v2/b3d/jobs').json()['station'] == mode
+        job = api.post('/api/v2/b3d/jobs', json=PROJECT).json()
+        assert job['queued_offline'] is False
+        assert not notices.claim(settings)
+        with station.locked(settings) as root:
+            station.write(root / 'pulse', 'off')
+            current = station.find(root, job['id'])
+            if outcome == 'failed':
+                station.fail(root, current, 'verification')
+            else:
+                current.update(state='ready', archived=True, partial=outcome == 'partial')
+                station.save(root, current)
+        assert not notices.claim(settings)
+
+    with station.locked(settings) as root:
+        station.write(root / 'pulse', 'waiting')
+        os.utime(root / 'pulse', (clock[0]-46, clock[0]-46))
+    assert api.get('/api/v2/b3d/jobs').json()['station'] == 'off'
+    assert api.post('/api/v2/b3d/jobs', json=PROJECT).json()['queued_offline']
+    assert notices.claim(settings)[2] == 'queue_notification'
 
 
 def test_revoking_during_retry_cancels_mail(api, settings, admin_user, clock):
@@ -74,7 +109,7 @@ def test_revoking_during_retry_cancels_mail(api, settings, admin_user, clock):
     assert api.put(access, json={'constructor':True, 'b3d_download':True}).status_code == 200
     with station.locked(settings) as root:
         job = station.new_job(root, 'Кухня', 'a'*64, 1, scope=station.user_scope(uid))
-        job.update(notification={'status':'pending'})
+        job.update(queued_offline=True, queue_notification={'status':'sent'}, notification={'status':'pending'})
         station.fail(root, job, 'verification')
     attempts = []
     def temporary_failure(build, key):
@@ -94,6 +129,7 @@ def test_revoking_during_retry_cancels_mail(api, settings, admin_user, clock):
 
 def test_claim_restart_retry_and_rejection(api, settings, clock):
     job = api.post('/api/v2/b3d/jobs', json=PROJECT).json()
+    assert notices.send_one(settings, ORIGIN, send=lambda build,key: None)
     with station.locked(settings) as root:
         station.fail(root, station.find(root, job['id']), 'verification')
     assert notices.claim(settings)
@@ -111,6 +147,7 @@ def test_claim_restart_retry_and_rejection(api, settings, clock):
     assert station.find(root, job['id'])['notification']['status'] == 'sent'
     assert not notices.send_one(settings, ORIGIN, send=send)
     job = api.post('/api/v2/b3d/jobs', json=PROJECT).json()
+    assert notices.send_one(settings, ORIGIN, send=lambda build,key: None)
     with station.locked(settings) as root:
         station.fail(root, station.find(root, job['id']), 'verification')
     def reject(build, key):
@@ -139,11 +176,12 @@ def test_resend_outcomes_and_privacy(monkeypatch, lang):
         return httpx.Response(200, json={'id':'synthetic'})
     client = httpx.Client
     monkeypatch.setattr(mail.httpx, 'Client', lambda **kwargs: client(transport=httpx.MockTransport(handler), **kwargs))
-    for idx, (state, partial) in enumerate([('ready', False), ('ready', True), ('failed', True)]):
+    for idx, (state, partial) in enumerate([('ready', False), ('ready', True), ('failed', True), ('queued', False)]):
         job = dict(state=state, partial=partial, name='Model 25', id=str(idx)*32, expected=8,
                    warnings=['do-not-include'], stats={'loaded':6}, expires=1900000000)
-        mail.send_transactional(lambda config: notices.message(job, user, ORIGIN, config), 'mf-b3d-' + job['id'])
-    assert len({m['subject'] for m in bodies}) == 3
+        mail.send_transactional(lambda config: notices.message(job, user, ORIGIN, config, queued=state=='queued'),
+                                'mf-b3d-' + job['id'])
+    assert len({m['subject'] for m in bodies}) == 4
     assert '6' in bodies[1]['text'] and '8' in bodies[1]['text']
     if lang != 'ru':
         assert not any('а' <= char.lower() <= 'я' for m in bodies for char in m['text'])

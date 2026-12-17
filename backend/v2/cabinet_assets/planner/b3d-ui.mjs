@@ -49,9 +49,8 @@ export function openB3d(generate,{target='',verified=true}={}){
   const notice=el('p','','b3d-notice'),list=el('section');
   notice.setAttribute('role','status');
   dialog.append(close,heading,station);
-  if(generate)dialog.append(build,el('p',verified?
-    'Когда сборка завершится, результат придёт на почту вашего аккаунта.':
-    'Подтвердите почту в кабинете, чтобы получать уведомления о сборке.','b3d-muted'));
+  const mailHint=el('p','','b3d-muted');
+  if(generate)dialog.append(build,mailHint);
   else{
     const design=el('a','Открыть конструктор →');
     design.href='/constructor';
@@ -94,6 +93,11 @@ export function openB3d(generate,{target='',verified=true}={}){
       'Станция выключена. Задание будет ждать до 72 часов. Готовые модели можно скачать сейчас.';
     station.dataset.mode=mode;
     build.textContent=mode==='off'?'Поставить в очередь':'Собрать и скачать .b3d';
+    const offline=jobs.find(job=>job.id===follow)?.queued_offline??(mode==='off');
+    mailHint.textContent=offline?(verified?
+      'Пришлём два письма. Первое — о постановке в очередь, второе — о результате сборки.':
+      'Подтвердите почту в кабинете, чтобы получать уведомления о сборке.'):
+      'Файл скачается автоматически в этом окне. Писем не будет.';
     if(follow&&!jobs.some(job=>job.id===follow)){
       follow='';
       notice.textContent='Задание больше не доступно. При необходимости отправьте проект заново.';
@@ -164,6 +168,7 @@ export function openB3d(generate,{target='',verified=true}={}){
       if(v!==version||!dialog.open)return;
       station.textContent=e.message;
       station.dataset.mode='off';
+      mailHint.textContent='';
       build.disabled=true;
       list.replaceChildren();
       previous='';
@@ -180,7 +185,8 @@ export function openB3d(generate,{target='',verified=true}={}){
       if(!dialog.open)return;
       const job=await request(json);
       follow=job.id;
-      notice.textContent='Скачивание начнётся автоматически. Окно можно закрыть и забрать файл позже в кабинете.';
+      notice.textContent=job.queued_offline?'Задание принято. Окно можно закрыть и забрать файл позже в кабинете.':
+        'Скачивание начнётся автоматически. Окно можно закрыть и забрать файл позже в кабинете.';
     }catch(e){notice.textContent=e.message;}
     finally{
       busy=false;

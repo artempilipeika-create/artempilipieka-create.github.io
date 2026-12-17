@@ -182,7 +182,7 @@ def cleanup(root):
             continue
         job = read(entry)
         if job['expires'] <= now:
-            if job['state'] in STAGES and job.get('notification'):
+            if job['state'] in STAGES and ('queued_offline' in job or job.get('notification')):
                 # Discard the input at the deadline. Keep the failed receipt for
                 # the notification and a link back to its explanation.
                 job['expires'] = int(now) + 86400
@@ -231,7 +231,17 @@ def find(root, key):
 def public(job):
     return {k: v for k, v in job.items() if k in (
         'name', 'id', 'created', 'expires', 'state', 'stats', 'hash', 'bytes', 'reason',
-        'warnings', 'partial', 'version', 'sample')}
+        'warnings', 'partial', 'version', 'sample', 'queued_offline')}
+
+
+def station_status(root, scope):
+    """Use exactly the same server-side heartbeat for the dialog and for admission."""
+    pulse = root / 'pulse'
+    if scope and not (root / 'direct').exists():
+        return 'off'
+    if not pulse.exists() or time.time() - pulse.stat().st_mtime >= 45:
+        return 'off'
+    return read(pulse)
 
 
 def new_job(root, name, sha, count, sample=False, scope=''):
@@ -375,7 +385,11 @@ def enqueue(settings, request, uid, scope, data):
                     return public(existing)
         job = new_job(root, name, digest(raw), len(data['items']), scope=scope)
         job.update(editable=editable, warnings=notes, partial=bool(notes), fingerprint=fingerprint,
-                   submitted=time.time_ns(), notification={'status': 'pending'})
+                   submitted=time.time_ns(), queued_offline=station_status(root, scope) == 'off')
+        # A busy station is online. Bind the choice to the original request,
+        # even if the machine changes state before the next mail worker tick.
+        if job['queued_offline']:
+            job.update(queue_notification={'status': 'pending'}, notification={'status': 'pending'})
         write(path(root, job['id'], '.input'), raw)
         save(root, job)
         return public(job)
@@ -431,10 +445,7 @@ def router(settings):
     def history(request: Request):
         uid, scope = browser(settings, request)
         with locked(settings, uid) as root:
-            pulse = root / 'pulse'
-            status = read(pulse) if pulse.exists() and time.time() - pulse.stat().st_mtime < 45 else 'off'
-            if scope and not (root / 'direct').exists():
-                status = 'off'
+            status = station_status(root, scope)
             return {'station': status, 'jobs': [public(j) for j in jobs(root) if j.get('scope', '') == scope]}
 
     @api.post('/jobs', status_code=202)

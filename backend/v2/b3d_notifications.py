@@ -1,4 +1,4 @@
-"""One private outcome email per new browser job, independent of any open tab."""
+"""One queue receipt and one outcome, only for jobs submitted while the station was offline."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 from html import escape
@@ -36,14 +36,20 @@ def recipient(settings, scope, owner_id):
         return user
 
 
-def message(job, user, origin, cfg):
+def message(job, user, origin, cfg, *, queued=False):
     lang = language(user['language'])
 
     def tr(value):
         return text(value, lang)
 
     lines = []
-    if job['state'] == 'failed':
+    if queued:
+        title = tr('Заявка на модель БАЗИС принята в очередь')
+        action = tr('Открыть задание')
+        lines.append(tr('В момент отправки станция БАЗИС была выключена. Сборка начнётся автоматически после её подключения.'))
+        lines.append(tr('Окно конструктора можно закрыть. О результате сборки сообщим отдельным письмом.'))
+        color = '#154c35'
+    elif job['state'] == 'failed':
         title = tr('Не удалось собрать модель БАЗИС')
         action = tr('Открыть задание')
         if job.get('reason') == 'queue_expired':
@@ -100,13 +106,17 @@ def claim(settings):
     with station.locked(settings) as root:
         now = int(time.time())
         for job in reversed(station.jobs(root)):
-            notice = job.get('notification', {})
-            if job['sample'] or notice.get('status') not in ('pending', 'sending') or notice.get('next', 0) > now:
+            if job['sample'] or not job.get('queued_offline'):
                 continue
-            if job['state'] == 'ready':
-                if b3d_archive.configured() and not job.get('archived'):
-                    continue
-            elif job['state'] != 'failed':
+            # A quick reconnection can finish the job before the first poll.
+            # Lease the receipt first, even if the outcome is already available.
+            queued = job.get('queue_notification', {}).get('status') in ('pending', 'sending')
+            field = 'queue_notification' if queued else 'notification'
+            notice = job.get(field, {})
+            if notice.get('status') not in ('pending', 'sending') or notice.get('next', 0) > now:
+                continue
+            ready = job['state'] == 'ready' and (not b3d_archive.configured() or job.get('archived'))
+            if not queued and not ready and job['state'] != 'failed':
                 continue
             if notice.get('attempt', 0) > len(RETRIES) or now - notice.get('first', now) >= 12 * 3600:
                 notice.update(status='failed')
@@ -117,7 +127,7 @@ def claim(settings):
             notice.setdefault('first', now)
             notice.update(status='sending', attempt=notice.get('attempt', 0) + 1, next=now + LEASE)
             station.save(root, job)
-            return job, uid
+            return job, uid, field
     return None
 
 
@@ -125,14 +135,16 @@ def send_one(settings, origin, *, send=mail.send_transactional):
     claimed = claim(settings)
     if not claimed:
         return False
-    job, owner_id = claimed
-    attempt = job['notification']['attempt']
+    job, owner_id, field = claimed
+    queued = field == 'queue_notification'
+    attempt = job[field]['attempt']
     # No disk lock or database transaction is held during the provider request.
     result = 'cancelled'
     try:
         user = recipient(settings, job.get('scope'), owner_id)
         if user and job['expires'] > time.time():
-            send(lambda cfg: message(job, user, origin, cfg), 'mf-b3d-' + job['id'])
+            key = ('mf-b3d-queue-' if queued else 'mf-b3d-') + job['id']
+            send(lambda cfg: message(job, user, origin, cfg, queued=queued), key)
             result = 'sent'
     except mail.MailRejected:
         result = 'failed'
@@ -141,8 +153,8 @@ def send_one(settings, origin, *, send=mail.send_transactional):
     with station.locked(settings) as root:
         if station.path(root, job['id'], '.json').exists():
             current = station.find(root, job['id'])
-            if current.get('notification') == job['notification']:
-                notice = current['notification']
+            if current.get(field) == job[field]:
+                notice = current[field]
                 notice.update(status=result)
                 if result == 'pending':
                     notice['next'] = int(time.time()) + RETRIES[attempt - 1]
@@ -155,7 +167,7 @@ def send_one(settings, origin, *, send=mail.send_transactional):
 async def run_worker(settings, origin):
     if mail.provider_name() == 'fake' or not all(station.SHA.fullmatch(v) for v in station.configuration()):
         return
-    logging.getLogger('uvicorn.error').info('B3D outcome notifications enabled')
+    logging.getLogger('uvicorn.error').info('B3D offline queue and outcome notifications enabled')
     while True:
         try:
             worked = await asyncio.to_thread(send_one, settings, origin)
