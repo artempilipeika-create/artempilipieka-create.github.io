@@ -139,10 +139,42 @@ def check_album_downloads(page, pid):
         content_type='application/pdf',headers={'X-MF-Album-Price':'{"pages":5}'}))
     for book in ('assembly-book','xray-2d','purchase'):
         page.route(root+book+'.pdf?version=*',lambda route:route.fulfill(body='test download',content_type='application/pdf'))
+    import time
+    start=time.monotonic()
+    page.evaluate("""() => {
+        window.qaPhotos=[];
+        const stamp=performance.now();
+        const record=(name)=>window.qaPhotos.push([name, Math.round(performance.now()-stamp)]);
+        const obs=new PerformanceObserver(list=>{
+            for (const item of list.getEntries()){
+                if (item.name.includes('presentation-capture.mjs')||item.name.includes('album-geometry.mjs')||
+                    item.name.includes('sales-photo/reuse')||item.name.includes('sales-album/preflight')){
+                    window.qaPhotos.push([item.name.split('/').slice(-1)[0].split('?')[0],Math.round(item.startTime-stamp),Math.round(item.duration)]);
+                }
+            }
+        });
+        obs.observe({type:'resource'});
+        const mutations=new MutationObserver(changes=>{
+            for(const change of changes) {
+                if(change.target.matches?.('[data-message]')) record('status');
+                if(change.attributeName==='aria-busy')record('busy '+change.target.getAttribute('aria-busy'));
+            }
+        });
+        mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-busy']});
+        const view=MF_PLANNER.scene;
+        const ext=view.renderer.getContext().getExtension('WEBGL_debug_renderer_info');
+        if(ext)record(view.renderer.getContext().getParameter(ext.UNMASKED_RENDERER_WEBGL));
+        record('open');
+    }""")
     page.locator('#presentation-open').click()
     album = page.locator('#kitchen-album-dialog')
-    # Three actual local cameras, with payment unavailable throughout the check.
-    expect(album.locator('[data-style]')).to_be_enabled(timeout=45000)
+    # Observe real readiness on busy runners with software-only WebGL.
+    try:
+        expect(album.locator('[data-style]')).to_be_enabled(timeout=135000)
+    finally:
+        print('WebGL preview, initial', round(time.monotonic()-start,1), 's. ',
+              album.locator('[data-message]').inner_text()[:130], 'Image timings:',
+              page.evaluate('''() => window.qaPhotos'''),flush=True)
     expect(album.locator('[data-style]')).to_have_value('lived_in')
     expect(album.locator('[data-style] option')).to_have_count(4)
     images=album.locator('[data-angles] canvas')
@@ -155,11 +187,15 @@ def check_album_downloads(page, pid):
         });
         return rendered && new Set(canvases.map(el=>el.toDataURL())).size===3;
     }""")
+    start=time.monotonic()
     album.locator('[data-pick-right]').click()
-    expect(album.locator('[data-view]')).to_have_value('right',timeout=40000)
+    expect(album.locator('[data-view]')).to_have_value('right',timeout=110000)
+    print('WebGL preview, right',round(time.monotonic()-start,1),'s',flush=True)
     original=album.locator('[data-view-download]').get_attribute('href')
+    start=time.monotonic()
     album.locator('[data-style]').select_option('evening')
-    expect(album).to_have_attribute('aria-busy','false',timeout=45000)
+    expect(album).to_have_attribute('aria-busy','false',timeout=135000)
+    print('WebGL preview, evening',round(time.monotonic()-start,1),'s',flush=True)
     assert original!=album.locator('[data-view-download]').get_attribute('href')
     expect(album.locator('[data-create]')).to_be_disabled()
     expect(album.locator('[data-consent]')).not_to_be_checked()
@@ -177,9 +213,152 @@ def check_album_downloads(page, pid):
         assert downloaded.value.path().read_bytes()==b'test download'
     album.get_by_role('button',name='Закрыть').click()
     print('All four A3 book downloads verified on one saved project',flush=True)
+    # Reuse two local WebGL frames for a synthetic receipt. No model or billed
+    # endpoint is ever called and the response stays in this browser fixture.
+    if os.getenv('MF_QA_LIVE')=='true':
+        received=[]
+        def receipt(route):
+            ref=route.request.post_data_json['preview_data_url']
+            route.fulfill(json={'state':'ready','render_style':'premium','image_data_url':original,
+                'reference_data_url':ref,'geometry_check':{'state':'review','axes':['vertical']}})
+        def export_view(route):
+            received.append(route.request.post_data_json['photo'])
+            route.fulfill(body='test download',content_type='application/pdf',headers={'X-MF-Album-Price':'{"pages":5}'})
+        page.route(root+'sales-photo/reuse',receipt)
+        page.route(root+'sales-album.pdf',export_view)
+        page.locator('#presentation-open').click()
+        expect(album.locator('[data-accept]')).to_be_enabled(timeout=110000)
+        expect(album.locator('[data-diff]')).to_be_visible()
+        expect(album.locator('[data-client-book]')).to_be_disabled()
+        expect(album.locator('[data-create]')).to_be_hidden()
+        assert not received
+        expect(album.locator('[data-inspection]')).to_contain_text('стойки')
+        split=album.locator('[data-split]')
+        split.press('Home')
+        expect(split).to_have_value('0')
+        after=album.locator('[data-diff]').evaluate('c=>c.toDataURL("image/jpeg",.5)')
+        split.press('End')
+        expect(split).to_have_value('100')
+        assert after!=album.locator('[data-diff]').evaluate('c=>c.toDataURL("image/jpeg",.5)')
+        album.locator('[data-alternate]').click()
+        expect(album.locator('[data-pdf]')).to_be_visible(timeout=30000)
+        expect(album.locator('[data-client-book]')).to_be_enabled()
+        assert received==[False]
+        album.get_by_role('button',name='Закрыть').click()
+        print('Published viewer verified: review prevents auto-export, split works and free PDF uses WebGL',flush=True)
+
+
+def install_profile_kitchen(page, projects):
+    from backend.v2.three_d_api import Update
+    from backend.v2.project_validation import project_validation_issues
+    from pydantic import ValidationError
+    import subprocess
+    from uuid import uuid4
+
+    scene_data=json.loads(subprocess.check_output(['node','--input-type=module','-e',"""
+import {kitchenFields,kitchenSpec} from './backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {saveKitchen} from './backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {StateAdapter} from './backend/v2/cabinet_assets/planner/state-adapter.mjs';
+const state={schema_version:2,room:{width:3000,height:2700,depth:3600,setup_complete:true},items:[]};
+const a=new StateAdapter({supportsElevation:true,state:()=>state,projectId:()=>null,
+ selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),
+ select:id=>{state.selected_item_id=id;},refresh(){},material:()=>null});
+let left=-1500;
+for(const [id,width,article,edge,depth] of JSON.parse(process.argv[1])){
+ const f=kitchenFields(id);
+ Object.assign(f,{width,handle:article,orientation:'horizontal'});
+ if(!id.startsWith('tall-'))f.height=722;
+ if(depth)f.depth=depth;
+ if(edge)f.handlePosition={edge,from:'center',offset:0,inset:0};
+ if(id==='base-drawer-unit'){f.workshop.drawers=3;f.drawerSeries='aq';}
+ if(id==='base-sink')f.swing='left';
+ const pos={x:left+width/2,z:-1450,rotation:0,elevation_mm:0};
+ saveKitchen(a,{fields:f,rowPosition:pos});left+=width;
+}
+process.stdout.write(JSON.stringify(state));
+""",json.dumps([['base-sink',600,'67698','top',510],['base-dishwasher',600,'67698','top',550],
+                  ['base-drawer-unit',900,'67698','top',510]])]))
+    pid=str(uuid4())
+    projects.projects[pid]={'project_id':pid,'version':1,'name':'QA kitchen','scene':scene_data}
+    url=f'/api/v2/3d-projects/{pid}'
+    validated=[]
+    def isolated_save(route):
+        if route.request.method=='PATCH':
+            accepted=Update.model_validate(route.request.post_data_json)
+            assert accepted.scene.items[8].item_id.endswith(':dishwasher-face')
+            assert accepted.scene.items[8].blank_edge_pull.article=='67698'
+            validated.append(True)
+        assert projects.route(route,url)
+    page.route("**"+url,isolated_save)
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    assert scene(page).items[8].item_id.endswith(':dishwasher-face')
+    # Generate the same safe error response on an invalid COPY. Replaying the
+    # failed save via the public module keeps expected 422s out of console logs.
+    negative=json.loads(json.dumps(projects.projects[pid]['scene']))
+    negative['items'][8]['blank_edge_pull']['article']='75975'
+    problems=[]
+    try:
+        Scene.model_validate(negative)
+    except ValidationError as error:
+        problems=project_validation_issues(error.errors())
+    assert problems and problems[0]['item_index']==8
+    # Reproduce an already open tab whose autosave and album both got a 422.
+    # Only the rejected write is simulated. Retry uses the browser's own
+    # save code with real validation and a project store isolated from users.
+    page.evaluate("""issues=>{
+        const engine=MF_PROJECT_SAFETY.engine;
+        window.qaRestoreSave=()=>{engine.send=MF_PLANNER.bridge.saveSnapshot;};
+        engine.send=async()=>{throw Object.assign(Error('VALIDATION_ERROR'),{status:422,issues});};
+    }""",problems)
+    page.locator('#project-name').fill('QA kitchen edited')
+    warning=page.locator('#project-save-warning')
+    expect(warning).to_be_visible(timeout=30000)
+    expect(page.locator('#studio-save-state')).to_have_text('Сохранено на устройстве')
+    page.locator('#presentation-open').click()
+    album=page.locator('#kitchen-album-dialog')
+    expect(album.locator('[data-draft-warning]')).to_be_visible(timeout=50000)
+    expect(album.locator('[data-problem]')).to_contain_text('Фасад посудомойки')
+    expect(album.locator('[data-style]')).to_be_enabled(timeout=135000)
+    expect(album.locator('[data-view-download]')).to_be_visible()
+    expect(album.locator('[data-create]')).to_be_hidden()
+    for doc in ('client','assembly','xray','purchase'):
+        expect(album.locator(f'[data-{doc}-book]')).to_be_disabled()
+    expect(album.locator('[data-angles] canvas')).to_have_count(3)
+    assert album.locator('[data-angles] canvas').evaluate_all("els=>new Set(els.map(e=>e.toDataURL())).size===3")
+    assert not validated
+    album.locator('[data-return]').click()
+    print('Published draft-only UI, affected part, free view and payment guard verified',flush=True)
+    page.evaluate('()=>window.qaRestoreSave()')
+    warning.get_by_role('button',name='Повторить',exact=True).click()
+    expect(warning).to_be_hidden(timeout=40000)
+    expect(page.locator('#studio-save-state')).to_have_attribute('data-dirty','false')
+    assert validated and projects.projects[pid]['version']>1
+    assert projects.projects[pid]['name']=='QA kitchen edited'
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    expect(page.locator('#project-name')).to_have_value('QA kitchen edited')
+    assert scene(page).items[8].blank_edge_pull.article=='67698'
+    print('Valid dishwasher profile saved, validated and reopened in an isolated kitchen',flush=True)
+    return pid
 
 
 def verify_inline_cards(page, projects, project_id):
+    if os.getenv('MF_QA_LIVE')=='true':
+        from pathlib import Path
+        from hashlib import sha256
+        # Public static GETs only. Project API calls use isolated fixtures.
+        landing=page.request.get('https://www.martinforest.by/constructor',max_redirects=0)
+        assert landing.status==200 and '3d.js?v=20261217-profile-save' in landing.text(), landing.status
+        exact=page.request.get('https://martin-forest-v2-staging-production.up.railway.app/constructor.html')
+        assert exact.status==200 and '3d.js?v=20261217-profile-save' in exact.text(), exact.status
+        print('Published constructor entrypoints match on both domains',flush=True)
+        for resource in ('planner/kitchen-album-ui.mjs','planner/presentation-capture.mjs','planner/scene.mjs','3d.js','3d.css'):
+            tag='20261217-profile-save' if resource in ('3d.js','planner/kitchen-album-ui.mjs') else '20261217-photo-studio'
+            if resource=='3d.js' and tag+'-wardrobes88' in landing.text():tag+='-wardrobes88'
+            published=page.request.get('https://www.martinforest.by/account/'+resource+'?v='+tag,max_redirects=0)
+            assert published.status==200, (resource,published.status)
+            expected=Path('backend/v2/cabinet_assets',resource).read_bytes()
+            assert sha256(published.body()).digest()==sha256(expected).digest(), resource
+            print('Published album asset matches:',resource,flush=True)
     check_compact_actions(page, project_id)
     target, sibling = install_wardrobes(page)
     before = scene(page)
@@ -267,7 +446,11 @@ def verify_inline_cards(page, projects, project_id):
         assert old.model_dump(exclude={'name'}) == new.model_dump(exclude={'name'})
         assert new.name == ('Моя боковина' if new.item_id == saved_kitchen[0]['item_id'] else old.name)
     check_export_menu(page, project_id)
-    check_album_downloads(page, project_id)
+    if os.getenv("MF_QA_LIVE")=="true":
+        kitchen_id=install_profile_kitchen(page,projects)
+        check_album_downloads(page,kitchen_id)
+    else:
+        check_album_downloads(page,project_id)
     page.set_viewport_size({'width': 390, 'height': 844})
     assert page.evaluate("""() => {
         const rect=selector=>document.querySelector(selector).getBoundingClientRect();

@@ -77,6 +77,16 @@ def test_inset_dishwasher_in_a_kitchen_can_save_estimate_and_export(api, admin_u
     assert response.status_code == 200, response.text[:400]
     assert len(PdfReader(BytesIO(response.content)).pages) == 5
 
+    # Use the same stored revision and a real test database for all four PDFs.
+    for book in ('assembly-book', 'xray-2d', 'purchase'):
+        doc = api.get(url + '/' + book + '.pdf', params={'version': opened['version']})
+        assert doc.status_code == 200, (book, doc.text[:300])
+        assert doc.headers['content-type'].startswith('application/pdf')
+        pages = PdfReader(BytesIO(doc.content)).pages
+        assert len(pages) >= 1
+        assert all(abs(float(p.mediabox.width)-1190.55)<.1 for p in pages), book
+        assert all(p.extract_text().strip() for p in pages), book
+
     invalid = deepcopy(project)
     invalid['scene']['items'][8]['blank_edge_pull']['article'] = '75975'
     bad = api.patch(url, json={**invalid, 'version': opened['version']})
