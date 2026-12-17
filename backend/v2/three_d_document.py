@@ -467,7 +467,16 @@ def _facade_handle_row(handle,it):
     article=handle['article'];product=DOOR_HARDWARE[article]
     if product['family'] in ('insetL','insetC'):
         shape='L-образная' if product['family']=='insetL' else 'C-образная'
-        span=it['height'] if handle['edge'] in ('left','right') else it['width']
+        # Workshop appliances and pull-out baskets store just the SKU on
+        # the kit. The installed panel carries the edge used for machining.
+        grip = it.get('blank_edge_pull') or {}
+        edge = handle.get('edge') or (grip.get('edge') if grip.get('article') == article else None)
+        if not edge:
+            # Older saved panels may only have the kitchen placement preset.
+            # Both default placements (top or bottom) span the panel width.
+            spec = (it.get('assistant_carcass') or {}).get('spec') or {}
+            edge = (spec.get('kitchenHandlePosition') or {}).get('edge')
+        span=it['height'] if edge in ('left','right') else it['width']
         return _row('Ручка-профиль врезная AKS '+shape,span/1000,'m',article)
     if product.get('model'):
         model='Ручка рейлинговая' if product['family']=='rail' else 'Ручка-скоба '+product['model']

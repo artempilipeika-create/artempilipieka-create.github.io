@@ -6,6 +6,16 @@ function albumSubject(items=[]){
  if(!wardrobe)return 'kitchen';
  return items.some(it=>!['blank','wardrobe'].includes(it.module_type)||spec(it)?.kitchenModel)?'mixed':'wardrobe';
 }
+function albumProblem(error,scene){
+  if(error?.message!=='VALIDATION_ERROR'&&!error?.issues?.length)return error.message;
+  const details=(error.issues||[]).slice(0,3).map(issue=>{
+    const item=Number.isInteger(issue.item_index)&&scene?.items?.[issue.item_index];
+    // The validation index refers to a part, not to the M1/M2/M3 cabinet number.
+    const reason=String(issue.message||'');
+    return item?.name?item.name+' · '+reason.replace(/^Модуль \d+ · /,'').replace(/^Параметры: /,''):reason;
+  }).filter(Boolean);
+  return details.join(' ')||'Проверьте размеры и комплектацию проекта.';
+}
 export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNumber,hasCurrentView=false,workshopAllowed=false,preferCurrent=false}){
   if(document.getElementById('kitchen-album-dialog'))return;
   const d=document.createElement('dialog');d.id='kitchen-album-dialog';d.className='mf-sales-dialog mf-kitchen-album';
@@ -13,6 +23,11 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   const mode=albumSubject(snapshot()?.scene?.items),wardrobe=mode==='wardrobe';
   const title={wardrobe:'Альбом шкафа',kitchen:'Альбом вашей кухни',mixed:'Альбом проекта'}[mode];
   d.innerHTML=`<div class="mf-sales-heading"><div><small data-brand-header>MARTIN FOREST</small><h2 id="kitchen-album-title">${title}</h2></div><button type="button" data-close aria-label="Закрыть">×</button></div>
+    <div data-draft-warning class="mf-photo-check" role="alert" hidden>
+      <strong>Не удалось сохранить проект на сервере</strong>
+      <p data-problem></p>
+      <button type="button" class="secondary" data-return>Вернуться к проекту</button>
+    </div>
     <nav class="mf-docs" aria-label="Документы проекта">
       <button type="button" class="secondary" data-client-book disabled><strong>01 · Для заказчика</strong><small>5 листов · текущий вид 3D</small></button>
       <button type="button" class="secondary" data-assembly-book disabled hidden><strong>02 · Сборка</strong><small>Детали, узлы и монтаж</small></button>
@@ -61,9 +76,10 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   document.body.append(d);d.showModal();
   const q=s=>d.querySelector(s),say=t=>q('[data-message]').textContent=t;
   const showError=error=>{
-    say(error.message);q('[data-message]').setAttribute('role','alert');
+    say(albumProblem(error,snapshot()?.scene));q('[data-message]').setAttribute('role','alert');
     q('[data-message]').scrollIntoView?.({block:'nearest'});
   };
+  let draftOnly=false;
   let frozen,views,angle='full',hero=null,pdfURL=null,busy=true,automatic=false,closed=false,requested=false,timer=null;
   let style='lived_in',cover=null,reference=null,review=false,useFree=false,splitFrames=null,geometryAllowed=true;
   const angles=['left','full','right'];
@@ -87,18 +103,18 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     for(const [key,,,restricted] of books){
       const el=q(key);
       el.hidden=restricted&&!workshopAllowed;
-      el.disabled=busy||!frozen||el.hidden;
+      el.disabled=draftOnly||busy||!frozen||el.hidden;
     }
     const client=q('[data-client-book]');
-    client.disabled=busy||!views?.hero||(review&&!useFree);
+    client.disabled=draftOnly||busy||!views?.hero||(review&&!useFree);
     if(client.children?.length)client.children[1].textContent=hero&&!useFree?'5 листов · с фоторендером':'5 листов · текущий вид 3D';
-    q('[data-create]').disabled=busy||requested||views?.surfaces==='loading'||!automatic||!q('[data-consent]').checked||!frozen||!orderNumber();
-    q('[data-create]').hidden=requested||Boolean(hero);
-    q('[data-consent]').disabled=busy||!automatic;
-    q('[data-consent]').closest('label').hidden=requested||Boolean(hero);
+    q('[data-create]').disabled=draftOnly||busy||requested||views?.surfaces==='loading'||!automatic||!q('[data-consent]').checked||!frozen||!orderNumber();
+    q('[data-create]').hidden=draftOnly||requested||Boolean(hero);
+    q('[data-consent]').disabled=draftOnly||busy||!automatic;
+    q('[data-consent]').closest('label').hidden=draftOnly||requested||Boolean(hero);
     q('[data-check]').hidden=!requested||Boolean(hero);q('[data-check]').disabled=busy;
     q('[data-build]').hidden=!hero||Boolean(pdfURL)||useFree||review;q('[data-build]').disabled=busy||!orderNumber();
-    q('[data-order]').disabled=busy;
+    q('[data-order]').disabled=draftOnly||busy;
     q('[data-photo]').hidden=!hero;q('[data-pdf]').hidden=!pdfURL;
     const viewLink=q('[data-view-download]');
     viewLink.hidden=!views?.hero||Boolean(hero);
@@ -106,7 +122,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       viewLink.href=views.hero;
       viewLink.download='Martin_Forest_3D.'+imageExtension(views.hero);
     }
-        const frozenPhoto=requested||Boolean(hero);
+    const frozenPhoto=requested||Boolean(hero)||!views?.hero;
     const fallback=views?.surfaces==='fallback';
     q('[data-view-label]').hidden=frozenPhoto||fallback;
     q('[data-view]').disabled=busy||frozenPhoto;
@@ -123,7 +139,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     const note={loading:'Текстуры загружаются. Откройте альбом после загрузки.',missing:'Для части деталей нет образца. Перед оплатой проверьте цвет в 3D.',color:'Часть материалов показана однотонным цветом без текстуры.',fallback:'Для выбора ракурса нужен режим 3D с WebGL.'}[views?.surfaces];
     q('[data-material-note]').hidden=!note||Boolean(hero);
     q('[data-material-note]').textContent=note||'';
-    q('[data-preview-kind]').textContent=hero&&!useFree?'Фоторендер':'Бесплатный вид 3D';
+    q('[data-preview-kind]').textContent=draftOnly?'Черновик на устройстве':hero&&!useFree?'Фоторендер':'Бесплатный вид 3D';
     q('[data-compare-toggle]').hidden=!hero||!reference;
     q('[data-compare-toggle]').disabled=busy;
     q('[data-accept]').hidden=!review||useFree;
@@ -135,6 +151,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     d.setAttribute('aria-busy',String(busy));
   };
   const close=()=>{closed=true;clearTimeout(timer);splitFrames?.forEach(f=>f.close());splitFrames=null;if(pdfURL)URL.revokeObjectURL(pdfURL);d.close();d.remove();};
+  q('[data-return]').onclick=close;
   q('[data-close]').onclick=close;d.addEventListener('cancel',e=>{e.preventDefault();close();});
   q('[data-consent]').onchange=refresh;
   const bitmapOf=data=>createImageBitmap(new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))]));
@@ -162,7 +179,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       rect(34,55,wide?218:326,ih,'#123c34');
       ctx.drawImage(bitmap,(wide?264:372)+(iw-w)/2,55+(ih-h)/2,w,h);
       const left=wide?49:56,span=wide?188:281;
-      ink(orderNumber()?'Заказ № '+orderNumber():'Версия '+frozen.version,left,96,span,14,'#e7f1ec');
+      ink(draftOnly?'Черновик':orderNumber()?'Заказ № '+orderNumber():'Версия '+frozen.version,left,96,span,14,'#e7f1ec');
       rect(left,128,54,1,'#e7f1ec');
       const words=String(cover?.title||frozen.name||title).split(/\s+/);
       let line='',yy=186;
@@ -210,6 +227,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   q('[data-compare-toggle]').onclick=()=>perform(()=>compare(q('[data-compare]').hidden),true);
   const invalidatePDF=()=>{if(pdfURL)URL.revokeObjectURL(pdfURL);pdfURL=null;q('[data-pdf]').hidden=true;};
   const build=async(preview=false)=>{
+    if(draftOnly)return;
     assertSame();if(review&&!useFree){say('Сначала сверьте фоторендер с моделью.');return;}if(!preview&&!orderNumber()){say('Укажите номер заказа для обложки. Готовый рендер сохранён.');return;}say(preview?'Собираем пять листов по текущему проекту…':'Фоторендер готов. Автоматически помещаем его в PDF-альбом…');
     const r=await fetch(`/api/v2/3d-projects/${frozen.id}/sales-album.pdf`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:frozen.version,layout:'client',edition:'r05',include_hardware:true,elevation_geometry:views.geometry,hero_data_url:hero&&!useFree?hero:views.hero,photo:Boolean(hero&&!useFree)})});
     if(!r.ok){const b=await r.json().catch(()=>({}));throw Error(b.detail?.code||(hero?'Не удалось собрать PDF. Фоторендер сохранён. Повторная сборка PDF бесплатна.':'Не удалось собрать PDF. Повторите выгрузку для сохранённой версии.'));}
@@ -278,14 +296,14 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     document.body.append(a);a.click();a.remove();
   };
   q('[data-client-book]').onclick=()=>perform(async()=>{
-    if(review&&!useFree)return;
+    if(draftOnly||review&&!useFree)return;
     if(!pdfURL)await build(!hero||useFree);
     assertSame();
     if(!closed&&pdfURL)await file(pdfURL,'MF_01_Client_A3.pdf');
   },true);
   for(const [key,path,name,restricted] of books){
     q(key).onclick=()=>perform(async()=>{
-      if(restricted&&!workshopAllowed)return;
+      if(draftOnly||restricted&&!workshopAllowed)return;
       say('Готовим PDF для версии '+frozen.version+'…');
       const response=await fetch('/api/v2/3d-projects/'+frozen.id+'/'+path+'?version='+frozen.version,
          {credentials:'same-origin',cache:'no-store'});
@@ -302,11 +320,12 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   const poll=()=>{if(closed||hero||!requested)return;if(busy)timer=setTimeout(poll,1000);else return perform(check);};
   const check=async()=>{say('Проверяем сохранённый результат без новой генерации…');await consume(await request(`/3d-projects/${frozen.id}/sales-photo`));};
   q('[data-create]').onclick=()=>perform(async()=>{
-    if(requested||views?.surfaces==='loading'||!automatic||!q('[data-consent]').checked||!orderNumber())return;
+    if(draftOnly||requested||views?.surfaces==='loading'||!automatic||!q('[data-consent]').checked||!orderNumber())return;
     requested=true;refresh();say('Создаём один фоторендер. Затем сверим его с исходным видом.');
     await consume(await request(`/3d-projects/${frozen.id}/sales-photo`,'POST',{version:frozen.version,preview_data_url:views.hero,request_id:crypto.randomUUID(),paid_confirmed:true,render_style:style}));
   });
   q('[data-order]').onchange=()=>perform(async()=>{
+    if(draftOnly)return;
     if(pdfURL){URL.revokeObjectURL(pdfURL);pdfURL=null;showPrice(null);}
     const value=orderNumber();if(!value)throw Error('Укажите номер заказа для обложки.');
     if(typeof setOrderNumber!=='function')throw Error('Обновите страницу, чтобы сохранить номер заказа.');
@@ -342,7 +361,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
         const lightingChanged=style!==look;
         views=next;angle=chosen;style=look;
         if(lightingChanged)await refreshShots();
-        say('Ракурс готов. Выберите бесплатный PDF или подтвердите одну генерацию.');
+        say(draftOnly?draftNotice:'Ракурс готов. Выберите бесплатный PDF или подтвердите одну генерацию.');
       }finally{
         q('[data-view]').value=angle;q('[data-style]').value=style;
       }
@@ -364,9 +383,29 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   q('[data-photo]').onclick=e=>{if(!hero||!same()){e.preventDefault();say('Проект изменился. Откройте альбом заново.');}};
   q('[data-view-download]').onclick=e=>{if(!views?.hero||!same())e.preventDefault();};
   q('[data-pdf]').onclick=e=>{if(!same()||!pdfURL){e.preventDefault();say('Проект изменился. Откройте альбом заново для сохранённой версии.');}};
+  const draftNotice='Можно выбрать и скачать бесплатный 3D-вид. Исправьте указанные параметры и заново откройте альбом для выгрузки PDF.';
   refresh();
   try{
-    await save();if(closed)return;frozen=structuredClone(snapshot());views=await capture(mode,angle,style);if(closed)return;await draw(views.hero);q('[data-order]').value=frozen.scene?.albumSettings?.order_number||'';
+    try{await save();}
+    catch(error){
+      if(closed)return;
+      if(error.status!==422&&error.message!=='VALIDATION_ERROR')throw error;
+      draftOnly=true;
+      q('[data-problem]').textContent=albumProblem(error,snapshot()?.scene);
+      q('[data-draft-warning]').dataset.level='review';
+      q('[data-draft-warning]').hidden=false;
+      say('Готовим бесплатные ракурсы с устройства…');
+      refresh();
+    }
+    if(closed)return;
+    frozen=structuredClone(snapshot());
+    q('[data-order]').value=frozen.scene?.albumSettings?.order_number||'';
+    views=await capture(mode,angle,style);
+    if(closed)return;
+    await draw(views.hero);
+    // A failed save must never look up an old receipt or send unsaved edits as
+    // a paid frame, estimate or production document for an older revision.
+    if(draftOnly){await refreshShots();if(!closed)say(draftNotice);return;}
     const result=await request(`/3d-projects/${frozen.id}/sales-photo/reuse`,'POST',{version:frozen.version,preview_data_url:views.hero});
     if(closed)return;
     // A missing provider/key must not prevent retrieval of an already paid image.
