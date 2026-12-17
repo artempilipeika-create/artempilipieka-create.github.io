@@ -158,8 +158,15 @@ def check_album_downloads(page, pid):
     album.locator('[data-pick-right]').click()
     expect(album.locator('[data-view]')).to_have_value('right',timeout=40000)
     original=album.locator('[data-view-download]').get_attribute('href')
+    shots = 'canvases => canvases.map(el => el.toDataURL())'
+    daylight = images.evaluate_all(shots)
     album.locator('[data-style]').select_option('evening')
-    expect(album).to_have_attribute('aria-busy','false',timeout=45000)
+    # Software WebGL redraws the full cover and both alternate angles in series.
+    expect(album).to_have_attribute('aria-busy','false',timeout=120000)
+    expect(album.locator('[data-style]')).to_have_value('evening')
+    evening = images.evaluate_all(shots)
+    assert len(set(evening)) == 3
+    assert all(a != b for a,b in zip(daylight,evening,strict=True))
     assert original!=album.locator('[data-view-download]').get_attribute('href')
     expect(album.locator('[data-create]')).to_be_disabled()
     expect(album.locator('[data-consent]')).not_to_be_checked()
