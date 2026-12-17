@@ -1,3 +1,4 @@
+import {halfMm} from './part-size.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {updateBlank} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {plinthFoot,plinthPanel} from './plinth-options.mjs';
@@ -57,8 +58,9 @@ function fitCornerSegments(items){
  function endFitting(it,side,limit){
   const board=replacements.get(it)??it,old=board.blank_plinth_joint??{start_mm:0,end_mm:0};
   const center=localPoint(board,board.rotation).x,start=center-board.width/2,end=center+board.width/2;
-  const lo=side<0?millimetres(limit):start,hi=side>0?millimetres(limit):end;
-  const width=millimetres(hi-lo);
+  // Keep the outside end fixed and take up fractional placement at the joint.
+  const width=halfMm(side<0?end-limit:limit-start);
+  const lo=side<0?end-width:start,hi=lo+width;
   if(width<100||width>3000)return null;
   const adjusted=span(board,lo,width),startDelta=millimetres(start+old.start_mm-lo),endDelta=millimetres(end+old.end_mm-hi);
   return startDelta||endDelta?{...adjusted,blank_plinth_joint:{start_mm:startDelta,end_mm:endDelta}}:adjusted;
@@ -99,7 +101,7 @@ export function joinPlinths(items){
     const ids=piece.blank_plinth_run??[first.it.assistant_carcass.group_id];
     const startDelta=piece.blank_plinth_joint?.start_mm??0,endDelta=it.blank_plinth_joint?.end_mm??0;
     const {blank_plinth_joint,...board}=first.it;
-    piece={...span(board,first.start,millimetres(start+it.width-first.start)),blank_plinth_run:[...ids,it.assistant_carcass.group_id]};
+    piece={...span(board,first.start,halfMm(start+it.width-first.start)),blank_plinth_run:[...ids,it.assistant_carcass.group_id]};
     if(startDelta||endDelta)piece.blank_plinth_joint={start_mm:startDelta,end_mm:endDelta};
     replacements.set(first.it,piece);replacements.set(it,null);
    }

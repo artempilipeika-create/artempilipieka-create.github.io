@@ -1,3 +1,4 @@
+import {onHalfMm,halfMm} from './part-size.mjs';
 import {machiningError} from './panel-machining.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
 import {isEdgePull,validateEdgePull} from './wardrobe-edge-pulls.mjs';
@@ -50,7 +51,6 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const key=input.item_id?.split(':').at(-1);
   const carcassKey=key==='back-right'?'back':key?.replace(/^mezz-/,'');
   const hdf=(mount?.layout||b.thickness===3)&&carcassKey==='back'&&b.axis==='back';
-  const fittedWidth=mount?.layout&&['top','bottom','left','right','back','divider'].includes(carcassKey);
   const sidePart=/^trim-(left|right)(?:-([2-9]|[1-9]\d+))?-(face|return|end)$/.exec(key);
   const trimFace=sidePart?.[3]==='face'&&b.axis==='back';
   const trimPost=sidePart&&sidePart[3]!=='face'&&b.axis==='side';
@@ -68,9 +68,9 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const precise=value=>Number.isFinite(value)&&Math.abs(value*1000-Math.round(value*1000))<.000001;
   const door=b.axis==='front'&&(/:basket-face-[1-3]$/.test(input.item_id)||/:(?:mezz-door-(?:[12]-)?|door-(?:(?:lower|upper|section-[0-3])-)?)(?:left|right)$/.test(input.item_id??''));
   const applianceDoor=door&&/^door-(lower|upper)-(left|right)$/.test(key);
-  if(!(drawerFace||trimPost||applianceDoor?precise(b.length):Number.isInteger(b.length*(input.blank_plinth_joint?4:door||post||hdf||turnPart?2:1)))||b.length<minLength||b.length>3000)return 'Длина заготовки: от '+minLength+' до 3000 мм.';
+  if(!(drawerFace||trimPost||applianceDoor?precise(b.length):onHalfMm(b.length))||b.length<minLength||b.length>3000)return 'Длина заготовки от '+minLength+' до 3000 мм с шагом 0,5 мм.';
   const maxWidth=kitchenFascia?2680:b.axis==='back'?3000:1200;
-  if(!(trimFace?precise(b.width):Number.isInteger(b.width*(fittedWidth||b.axis==='front'||key==='corner-strip-edge-face'&&b.axis==='side'||b.axis==='side'&&input.blank_machining?.some(op=>op.kind==='rabbet')?2:1)))||b.width<minWidth||b.width>maxWidth)return 'Ширина заготовки: от '+minWidth+' до '+maxWidth+' мм.';
+  if(!(trimFace?precise(b.width):onHalfMm(b.width))||b.width<minWidth||b.width>maxWidth)return 'Ширина заготовки от '+minWidth+' до '+maxWidth+' мм с шагом 0,5 мм.';
   if(input.assistant_carcass&&input.item_id===input.assistant_carcass.group_id+':plinth'&&b.code!=='1111')
     return 'У цоколя шкафа ПВХ обязателен по четырём торцам.';
   if(input.assistant_carcass?.spec?.backThickness&&input.item_id===input.assistant_carcass.group_id+':back'){
@@ -166,7 +166,7 @@ export function cuttingSize(input){
 export function detachCornerPlinth(source){
  if(!source.blank_plinth_joint)return source;
  const {assistant_carcass,blank_plinth_run,blank_plinth_joint,...detail}=source;
- return updateBlank(detail,{blank_length_mm:Math.round(detail.blank_length_mm),x:Math.round(detail.x*2)/2,z:Math.round(detail.z*2)/2});
+ return updateBlank(detail,{blank_length_mm:halfMm(detail.blank_length_mm),x:Math.round(detail.x*2)/2,z:Math.round(detail.z*2)/2});
 }
 export function blankCopies(source,count,step,axis){
   if(!Number.isInteger(count)||count<1||count>30)throw Error('Количество копий: от 1 до 30.');

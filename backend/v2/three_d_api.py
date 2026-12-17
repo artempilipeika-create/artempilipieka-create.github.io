@@ -566,8 +566,14 @@ class FurnitureItem(StrictModel):
             raise ValueError('Шаг размеров задней стенки 0,5 мм.')
         if upper_turn and any(not on_grid(v,2) for v in vertical):
             raise ValueError('Шаг размеров планок ВМУД 0,5 мм.')
-        length_step=4 if self.blank_plinth_joint else 1
-        if not upper_turn and not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height%1 or (self.body_height or 0)%1 or (self.blank_length_mm or 0)*length_step%1 or ((self.elevation_mm or 0)*2)%1):
+        # Loose parts and drawer spacers are sized independently of the
+        # whole-millimetre cabinet. Do not quantize thickness, XYZ or boring.
+        half_board=self.module_type=='blank' and (
+            not group and not self.kitchen_trim or
+            group and (drawer_face is not None or key.startswith('drawer-') and '-spacer-' in key))
+        panel_step=2 if half_board else 1
+        length_step=4 if self.blank_plinth_joint else panel_step
+        if not upper_turn and not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height*panel_step%1 or (self.body_height or 0)*panel_step%1 or (self.blank_length_mm or 0)*length_step%1 or ((self.elevation_mm or 0)*2)%1):
             raise ValueError('Проверьте точность размеров детали.')
         if self.upper_mount_offset_mm is not None and self.module_type!='wall_cabinet':
             raise ValueError('Отметка навески относится к верхнему шкафу.')
@@ -593,9 +599,9 @@ class FurnitureItem(StrictModel):
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
             fitted_width=(group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back','back-right')) or (back_key=='right' and mount and mount.kind=='rabbet')
-            width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else 1
+            width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else panel_step
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
-            if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else 1)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
+            if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else panel_step)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
         if self.assistant_carcass and self.assistant_carcass.spec.backThickness and self.item_id==str(self.assistant_carcass.group_id)+':back':
             expected_edges='1111' if edging and edging.mode=='premium' else ''.join('1' if i in required_edges else '0' for i in range(4))

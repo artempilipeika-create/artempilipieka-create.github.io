@@ -43,6 +43,7 @@ def router(*,track_usage=False):
         return Response('window.MF_CATALOGUE_DRILLING='+json.dumps(sorted(sources))+';',
                         media_type='application/javascript', headers={'Content-Security-Policy':CSP})
     planner_files={
+        'part-size.mjs',
         'quick-intake.mjs','room-survey.mjs','module-installation.mjs',
         'special-execution-edit.mjs','sink-legrabox.mjs','titan-fitting.mjs','special-finished-units.mjs',
         'edging.mjs',

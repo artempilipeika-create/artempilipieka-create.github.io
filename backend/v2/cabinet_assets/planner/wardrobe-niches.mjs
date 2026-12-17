@@ -1,3 +1,4 @@
+import {divideParts,halfMm,onHalfMm} from './part-size.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
 import {choice,defaultShelf,shelfRows} from './shelf-choices.mjs';
 import {columnOpenings,isRightBank,levelOf,openingBase,nicheSlot,panelThickness,sectionOf,splitAt,supportsNicheDivider} from './wardrobe-layout.mjs';
@@ -37,6 +38,10 @@ export function fitNicheBanks(spec,banks){
   const result=trimBanks(banks,spec.sections),openings=new Map();
   return result.map((bank,slot)=>{
     if(!bank)return null;
+    // At rebuild, upgrade editable dimensions from old projects without
+    // touching the stored parts merely because the project was opened.
+    if(bank.layout)bank={...bank,gap:bank.gap==null?bank.gap:halfMm(bank.gap),
+      faces:bank.faces.map(face=>face.height==null?face:{...face,height:halfMm(face.height)})};
     const section=sectionOf(slot),level=levelOf(slot);
     if(section>=spec.sections)throw Error('Проверьте секцию блока шуфляд.');
     if(bank.columnOpening!=null&&!bank.layout)throw Error('Привяжите блок шуфляд к проёму колонки.');
@@ -117,16 +122,16 @@ export function prepareDrawerCovers(spec){
 
 export function fittedFaceHeights(bank,section){
   const count=bank.faces.length,gap=bank.gap;
-  if(!Number.isFinite(gap)||gap<0||gap>3000||mm(gap)!==gap)throw Error('Секция '+section+': введите зазор от 0 до 3000 мм.');
+  if(!Number.isFinite(gap)||gap<0||gap>3000||!onHalfMm(gap))throw Error('Секция '+section+': введите зазор от 0 до 3000 мм с шагом 0,5 мм.');
   // Perimeter reveals remain independent of the gap between adjacent fronts.
   const available=mm(bank.height-frontEdgeGap-topReveal(bank)-gap*(count-1));
   const fixed=bank.faces.reduce((sum,face)=>sum+(face.height??0),0);
   const remaining=mm(available-fixed);
   if(bank.layout==='manual'&&bank.faces.filter(f=>f.height==null).length!==1)throw Error('Укажите один фасад по остатку.');
-  const equal=Math.floor((available/count+1e-9)*1000)/1000;
+  const equal=bank.layout==='equal'?divideParts(available,count):null;
   return bank.faces.map((face,i)=>{
-    const height=bank.layout==='equal'?equal:(face.height??remaining);
-    if(!Number.isFinite(height)||height<100||height>3000)throw Error('Секция '+section+', фасад '+(i+1)+': в нише нужно от 100 до 3000 мм на фасад с учётом зазоров.');
+    const height=equal?equal[i]:(face.height??remaining);
+    if(!onHalfMm(height)||height<100||height>3000)throw Error('Секция '+section+', фасад '+(i+1)+': в нише нужно от 100 до 3000 мм на фасад с учётом зазоров.');
     return height;
   });
 }

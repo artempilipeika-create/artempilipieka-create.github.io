@@ -410,6 +410,16 @@ def kitchen_guide_depth(system, available, height, length):
     return min(available,int(kit['range'][0])+1)
 
 
+def divided_panel_lengths(total, count):
+    """Match divideParts in part-size.mjs, including ties at a quarter millimetre."""
+    units = round(total * 2)
+    if abs(total * 2 - units) > 1e-7:
+        # Legacy gaps can use thousandths. Reading an older scene is lossless.
+        return [int(total * 1000 / count + 1e-6) / 1000] * count
+    boundaries = [(2 * units * i + count) // (2 * count) for i in range(count + 1)]
+    return [(b - a) / 2 for a, b in zip(boundaries, boundaries[1:])]
+
+
 class DrawerFace(StrictModel):
     guideLength: GuideLength | None = Field(default=None,exclude_if=lambda v:v is None)
     boxHeight: Literal[116,151,202,230] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -470,7 +480,7 @@ class DrawerBank(StrictModel):
             if not valid:
                 raise ValueError('Высоты фасадов с заданными зазорами не помещаются в нише.')
             return self.height
-        if self.columnOpening is not None or self.gap is not None or not aligned and any(f.height is not None and f.height%1 for f in self.faces):
+        if self.columnOpening is not None or self.gap is not None or not aligned and any(f.height is not None and f.height*2%1 for f in self.faces):
             raise ValueError('Проверьте размеры свободного блока шуфляд.')
         fixed = sum(f.height or 0 for f in self.faces) + 3*len(self.faces)
         if count:
@@ -738,7 +748,7 @@ class DresserBay(StrictModel):
     swing: Literal['auto','left','right','pair'] | None = Field(default=None,exclude_if=lambda v:v is None)
     shelfGaps: list[Annotated[int,Field(ge=60,le=2900)] | None] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     clearHeight: int | None = Field(default=None,ge=60,le=2900,strict=True,exclude_if=lambda v:v is None)
-    heights: list[Annotated[int,Field(ge=100,le=3000)] | None] | None = Field(default=None,max_length=24,exclude_if=lambda v:v is None)
+    heights: list[Annotated[StrictMillimetres,Field(ge=100,le=3000,multiple_of=.5)] | None] | None = Field(default=None,max_length=24,exclude_if=lambda v:v is None)
     gap: float | None = Field(default=None,ge=0,le=100,exclude_if=lambda v:v is None)
     fixing: Literal['board/95388','board/confirmat','board/cam_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
     partitionFixing: Literal['confirmat','cam_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1916,10 +1926,11 @@ class CarcassDesign(CarcassSpec):
                         total=span
                         if bank.layout:
                             remaining=round(total-1.5-(30 if bank.coverFixing else 1.5)-(bank.gap or 0)*(len(bank.faces)-1),3)
-                            automatic=(int(remaining*1000/len(bank.faces)+1e-6)/1000 if bank.layout=='equal' else round(remaining-sum(face.height or 0 for face in bank.faces),3))
+                            automatic=round(remaining-sum(face.height or 0 for face in bank.faces),3)
                         else:
                             automatic=total-3*len(bank.faces)-sum(face.height or 0 for face in bank.faces)
-                        heights=[face.height if face.height is not None else automatic for face in bank.faces]
+                        heights=(divided_panel_lengths(remaining,len(bank.faces)) if bank.layout=='equal' else
+                                 [face.height if face.height is not None else automatic for face in bank.faces])
                         rounding=round(remaining-sum(heights),3) if bank.coverFixing else 0
                         y=top-total+1.5+rounding
                         for face,height in zip(bank.faces,heights):

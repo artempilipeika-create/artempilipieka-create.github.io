@@ -60,3 +60,35 @@ def test_old_cabinets_retain_original_minimum_dimensions():
                    blank_axis=None, blank_edge_code=None)
     with pytest.raises(ValidationError):
         FurnitureItem.model_validate(values)
+
+
+@pytest.mark.parametrize('axis,dimensions', [
+    ('horizontal', (500.5, 18, 360.5)), ('side', (18, 500.5, 360.5)),
+    ('back', (500.5, 360.5, 18)), ('front', (360.5, 500.5, 18)),
+])
+def test_half_millimetre_panel_roundtrip(axis, dimensions):
+    w, h, d = dimensions
+    data = board(width=w, height=h, body_height=h, depth=d, blank_axis=axis,
+                 blank_length_mm=500.5, blank_width_mm=360.5, blank_edge_code='1111',
+                 blank_edge_thickness_mm=1 if axis=='front' else .8)
+    panel = FurnitureItem.model_validate(data)
+    assert FurnitureItem.model_validate_json(panel.model_dump_json()) == panel
+    assert panel.blank_edge_thickness_mm == data['blank_edge_thickness_mm']
+
+
+@pytest.mark.parametrize('length', [500.25, 500.3, 500.8])
+def test_free_panel_rejects_non_grid_dimensions(length):
+    with pytest.raises(ValidationError):
+        FurnitureItem.model_validate(board(blank_length_mm=length, width=length))
+
+
+def test_balanced_remainders_match_browser_rounding():
+    from backend.v2.assistant_model import divided_panel_lengths
+    assert divided_panel_lengths(659, 3) == [219.5, 220, 219.5]
+    assert divided_panel_lengths(356.5, 2) == [178.5, 178]
+    for count in range(1, 25):
+        for units in range(2 * count):
+            total = 100 * count + units / 2
+            parts = divided_panel_lengths(total, count)
+            assert all((part * 2).is_integer() for part in parts)
+            assert sum(parts) == total and max(parts) - min(parts) <= .5

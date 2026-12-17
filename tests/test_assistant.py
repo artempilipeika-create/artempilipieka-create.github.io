@@ -162,15 +162,17 @@ def test_cut_side_parts_and_finished_facade_anchor_roundtrip_through_saved_scene
     parts={row['item_id'].split(':')[-1]:row for row in rows}
     left=parts['trim-left-face'];next_left=parts['trim-left-2-face']
     assert left['elevation_mm']==parts['door-left']['elevation_mm']==151.5
-    assert left['height']==next_left['height']==1249.25
-    assert next_left['elevation_mm']==1400.75
+    assert (left['height'],next_left['height'])==(1249.5,1249)
+    assert left['height']+next_left['height']==2498.5
+    assert next_left['elevation_mm']==1401
     assert parts['trim-left-2-return']['height']==next_left['blank_width_mm']
     assert parts['trim-right-end']['elevation_mm']==0
     assert parts['trim-right-2-end']['elevation_mm']==2100
     assert parts['trim-cap-face']['blank_length_mm']==1032
     assert parts['trim-cap-face']['elevation_mm']+70==2720
     with pytest.raises(ValidationError,match='точность|размер'):
-        FurnitureItem.model_validate({**next_left,'item_id':next_left['item_id'].replace('trim-left-2-face','custom-board')})
+        FurnitureItem.model_validate({**next_left,'item_id':next_left['item_id'].replace('trim-left-2-face','custom-board'),
+                                      'height':1249.25,'body_height':1249.25,'blank_width_mm':1249.25})
     with pytest.raises(ValidationError,match='2780'):
         FurnitureItem.model_validate({**next_left,'height':2780.125,'blank_width_mm':2780.125,'body_height':2780.125})
     with pytest.raises(ValidationError,match='точность'):
@@ -488,7 +490,10 @@ def test_fitted_drawer_niches_save_reopen_edit_and_validate_geometric_bounds(api
     def face(data,index):
         return next(i for i in data['items'] if i['item_id'].endswith(':drawer-'+str(index)+'-0-face'))
     assert face(saved['scene'],0)['height']==127.5
-    assert face(saved['scene'],1)['height']==219.666
+    def section_heights(data):
+        return [next(i for i in data['items'] if i['item_id'].endswith(f':drawer-1-{idx}-face'))['height']
+                for idx in range(3)]
+    assert section_heights(saved['scene'])==[219.5,220,219.5]
     assert face(saved['scene'],3)['height']==274
     old=face(saved['scene'],0)['assistant_carcass']['spec']
     assert old['drawerBanks'][0]['gap']==30
@@ -497,7 +502,8 @@ def test_fitted_drawer_niches_save_reopen_edit_and_validate_geometric_bounds(api
     assert api.patch(url,json={'name':saved['name'],'version':saved['version'],'scene':revised}).status_code==200
     reopened=api.get(url).json()['scene']
     assert face(reopened,0)['height']==135
-    assert face(reopened,1)['height']==219.666
+    assert section_heights(reopened)==[219.5,220,219.5]
+    assert sum(section_heights(reopened))==659
     invalid=face(reopened,0)['assistant_carcass']['spec']
     invalid['drawerBanks'][0]['height']+=1
     with pytest.raises(ValidationError,match='геометрией ниши'):

@@ -1,3 +1,4 @@
+import {snapPartField} from './part-size.mjs';
 import {newBay,bayNames,hasDoor,hasDrawers,hasShelves,hasPartition,dresserSteps,dresserPresets,dresserCableMarks,defaultDresserFoot,defaultDresserOverhang,setDresserLayout,resizeDresser,setDresserWidth,syncDresser} from './dresser-layout.mjs';
 import {jointOptions} from './carcass-joints.mjs';
 import {nicheSlot,sectionWidths} from './wardrobe-layout.mjs';
@@ -20,7 +21,7 @@ function number(parent,label,value,min,max,change,{optional=false,step=1}={}){
  const wrap=el('label',label),input=el('input');
  Object.assign(input,{type:'number',value:value??'',min,max,step,required:!optional});
  input.setAttribute('aria-label',label);if(optional)input.placeholder='Автоматически';
- input.onchange=()=>{if(input.reportValidity())change(input.value===''?null:input.valueAsNumber);};
+ input.onchange=()=>{if(step===.5)snapPartField(input);if(input.reportValidity())change(input.value===''?null:input.valueAsNumber);};
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}};
  wrap.append(input);parent.append(wrap);
 }
@@ -243,7 +244,7 @@ function interior(ui){
    for(let j=b.drawers-1;j>=0;j--)number(custom,'Фасад '+(j+1)+' снизу, мм',b.heights?.[j],100,3000,v=>{
      b.heights=Array.from({length:b.drawers},(_,k)=>k===j?v:b.heights?.[k]??null);
      if(b.heights.every(x=>x==null))delete b.heights;ui.changed(true);
-   },{optional:true});
+   },{optional:true,step:.5});
    box.append(custom);rails(ui,box,b);
  }
  if(hasShelves(b)){

@@ -83,7 +83,7 @@ function frontHeights(bank,n,minimum=100,aligned=false){
  const remaining=bank.height-rows.reduce((sum,f)=>sum+(f?.height??0),0)-3*rows.length;
  return rows.map((f,i)=>{
   const h=f?.height??remaining;
-  if(!(aligned?Number.isFinite(h):Number.isInteger(h))||h<minimum||h>3000)throw Error('Секция '+n+', фасад '+(i+1)+': высота должна быть от 100 до 3000 мм.');
+  if(!(aligned?Number.isFinite(h):Number.isInteger(h*2))||h<minimum||h>3000)throw Error('Секция '+n+', фасад '+(i+1)+': высота должна быть от 100 до 3000 мм.');
   return h;
  });
 }
@@ -129,9 +129,8 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   const offset=bank.bottomOffset??0;
   if(!Number.isInteger(offset)||offset<0||offset>3000)throw Error('Положение блока задаётся в целых мм от 0 до 3000.');
   const base=(internal?s.thickness:0)+offset;
-  // Equal cuts round down to 0.001 mm. Keep the specified shelf clearance exact.
-  const rounding=bank.coverFixing?mm(bank.height-frontEdgeGap-coverClearance-bank.gap*(heights.length-1)-heights.reduce((sum,h)=>sum+h,0)):0;
-  let bottom=mm(base+rounding);
+  // Face sizes already include the remainder. Both end reveals stay fixed.
+  let bottom=mm(base);
   const seam=s.front?.hinges&&(usesDivider(s.front)||s.sections===2)?middleDivider(s).x:s.width/2;
   const rowKeys=row?rowSpans.filter(leaf=>leaf.right>left+s.width/2&&leaf.left<right+s.width/2).map(leaf=>leaf.key):['left','right'].flatMap(side=>{
    const key=bandKey(s.front,side,above);

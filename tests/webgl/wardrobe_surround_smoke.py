@@ -252,7 +252,7 @@ def surround_scenarios(page, projects, first_id):
     field(left, 'Высота детали, мм').fill('2780')
     expect(left_cuts).to_contain_text('в раскрой 2780 мм')
     field(left, 'Высота детали, мм').fill('2780.5')
-    expect(left_cuts).to_contain_text('в раскрой 1390,25 + 1390,25 мм')
+    expect(left_cuts).to_contain_text('в раскрой 1390,5 + 1390 мм')
     field(left, 'Высота боковой детали').select_option('assembly')
     field(form, 'Добавить отдельный модуль антресоли').check()
     field(form, 'Перегородка').select_option('yes')

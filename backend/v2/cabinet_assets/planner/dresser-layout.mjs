@@ -1,3 +1,4 @@
+import {divideParts,halfMm} from './part-size.mjs';
 import {nicheSlot,panelThickness,sectionSpans,sectionWidths} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
@@ -97,7 +98,7 @@ function handle(article,side){
    {article,edge:'top',from:'center',offset:0,inset:30,centerHeight:true};
 }
 function makeBank(f,b,i){
- const n=b.drawers,room=nicheOpenings(f,i)[0],gap=b.gap??3;
+ const n=b.drawers,room=nicheOpenings(f,i)[0],gap=halfMm(b.gap??3);
  if(!Number.isInteger(n)||n<1||n>24)throw Error('Проверьте количество шуфляд в секции '+(i+1)+'.');
  const bank={kind:'external',layout:'equal',gap,faces:Array.from({length:n},()=>({height:null}))};
  if(b.drawerSystem)bank.faces.forEach(face=>{face.system=b.drawerSystem;});
@@ -106,13 +107,16 @@ function makeBank(f,b,i){
  if(pull)bank.faces.forEach(face=>{face.handle={...pull};});
  const fixed=b.heights??[];
  if(fixed.some(v=>v!=null)){
-   const heights=Array.from({length:n},(_,j)=>fixed[j]??null);
+   const heights=Array.from({length:n},(_,j)=>fixed[j]==null?null:halfMm(fixed[j]));
    const usable=room.overlayTop-room.overlayBottom-3-gap*(n-1);
    const remainder=usable-heights.reduce((sum,v)=>sum+(v??0),0),free=heights.filter(v=>v==null).length;
    if(!free&&Math.abs(remainder)>.001)throw Error('Оставьте один фасад по остатку или укажите высоты на весь проём.');
    if(free&&remainder/free<100)throw Error('На каждый оставшийся фасад нужно минимум 100 мм.');
    const last=free?heights.lastIndexOf(null):n-1;
-   bank.layout='manual';bank.faces.forEach((face,j)=>{face.height=j===last?null:heights[j]??Math.floor(remainder/free*1000)/1000;});
+   const sizes=free?divideParts(remainder,free):[];
+   let index=0;
+   bank.layout='manual';
+   bank.faces.forEach((face,j)=>{face.height=j===last?null:heights[j]??sizes[index++];});
  }
  return bank;
 }
