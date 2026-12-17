@@ -67,6 +67,15 @@ test('frameless stock and EXPANDO T use real thickness, independent Blum fixture
  assert.throws(()=>build(application('thin','left',{thickness:14})),/материал/);
  assert.throws(()=>native.hingeItems(build(application('glass','left',{production:undefined}))),/присадки/);
 });
+test('folded return uses the same four 1 mm tapes as the main leaf even with economy edging',()=>{
+ for(const mode of ['economy','standard','premium']){
+  const items=build({...application('fold'),edging:{mode,adhesive:'eva'},edgeThickness:2});
+  const doors=items.filter(p=>p.item_id.includes('door-'));
+  assert.equal(doors.length,2);
+  assert.ok(doors.every(p=>p.blank_edge_code==='1111'&&p.blank_edge_thickness_mm===1));
+  assert.equal(items.find(p=>p.item_id==='qa:left').blank_edge_thickness_mm,2);
+ }
+});
 test('79T8500 keeps both cups in the primary leaf and directly supports the moving return',()=>{
  for(const side of ['left','right'])for(const rotation of [0,90,180,270]){
   const items=build(application('fold',side),rotation),sign=side==='left'?1:-1;
