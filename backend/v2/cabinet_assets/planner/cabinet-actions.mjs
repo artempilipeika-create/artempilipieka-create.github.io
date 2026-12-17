@@ -1,39 +1,15 @@
 import {refitJoinedCorner} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {sceneCapacity} from './kitchen-workshop.mjs';
-import {surroundLayout} from './wardrobe-surround.mjs';
+import {cabinetEnvelope,cabinetPlacementItems} from './wardrobe-surround.mjs';
+export {cabinetEnvelope,cabinetPlacementItems,kitchenWallOffset} from './wardrobe-surround.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {resolveBlankBindings} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {resizeConnectedLayout} from './corner-layout.mjs';
-import {rotateXZ,cornerSpec,assemblyRearGap,placementError,kitchenGroup,dimensionPatch,heights,elevation,mountedItems,upperWorktopTop} from './furniture-core.mjs';
+import {rotateXZ,cornerSpec,placementError,kitchenGroup,dimensionPatch,heights,elevation,mountedItems,upperWorktopTop} from './furniture-core.mjs';
 
 export const cabinetId=item=>item?.assistant_carcass?.group_id;
 export const isInterior=item=>Boolean(cabinetId(item)&&/^(shelf-|divider-|drawer-|niche-)/.test(item.item_id.slice(cabinetId(item).length+1)));
-
-// The position saved on the assembly is the centre of its full footprint,
-// including fronts, the back panel and any applied side trims.
-export function kitchenWallOffset(s,box,worktopDepth){
- if(s.kitchenModel?.startsWith('tall-'))return s.kitchenWallFlush?0:Math.max(0,600-box.depth-.5);
- if(!s.kitchenModel?.startsWith('base-'))return 0;
- const projection=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3?box.frontProjection:box.maxZ-s.depth/2;
- return assemblyRearGap(s,projection,worktopDepth)+box.minZ+s.depth/2;
-}
-export function cabinetEnvelope(meta,worktopDepth,box=surroundLayout(meta.spec)){
- return {...meta.position,item_id:meta.group_id,module_type:'blank',name:meta.name||'Шкаф',base:'wall',
-   assistant_carcass:meta,assemblyWallOffset:kitchenWallOffset(meta.spec,box,worktopDepth),assemblyCenter:{x:box.centerX,z:box.centerZ},assemblyFrontProjection:box.frontProjection,
-   width:box.width,height:box.height-box.minY,depth:box.depth,elevation_mm:meta.position.elevation_mm+box.minY};
-}
-export function cabinetPlacementItems(items){
- const groups=new Map(),loose=[];
- for(const item of items){
-   const meta=item.assistant_carcass;
-   if(!meta){loose.push(item);continue;}
-   if(!groups.has(meta.group_id)||item.countertopDepthMm!=null)
-     groups.set(meta.group_id,item);
- }
- for(const item of groups.values())loose.push(cabinetEnvelope(item.assistant_carcass,item.countertopDepthMm));
- return loose;
-}
 
 export function resizedKitchenLayout(source,target,members,room){
  const beforeCorner=cornerSpec(source),afterCorner=cornerSpec(target),meta=target.assistant_carcass;

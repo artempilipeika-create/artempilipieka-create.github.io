@@ -2,7 +2,7 @@ import {halfMm} from './part-size.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {updateBlank} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {plinthFoot,plinthPanel} from './plinth-options.mjs';
-import {cabinetPlacementItems} from './cabinet-actions.mjs?v=20261211-corner-plinth';
+import {cabinetPlacementItems} from './wardrobe-surround.mjs';
 import {layoutJoints} from './corner-layout.mjs';
 import {cornerSpec,DEFAULT_MATERIALS,plinthExtensions} from './furniture-core.mjs';
 

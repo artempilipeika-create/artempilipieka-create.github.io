@@ -1,5 +1,5 @@
 import {upperLeaves,upperPosts} from './kitchen-loft-hardware.mjs';
-import {blankEdgeCode,handleCorner,cornerReveal,flushCorner} from './furniture-core.mjs';
+import {assemblyRearGap,blankEdgeCode,handleCorner,cornerReveal,flushCorner} from './furniture-core.mjs';
 import {blankItem,validateBlank} from './blanks-model.mjs';
 import {footHeight} from './plinth-options.mjs';
 import {backPanel,backSideTrim,backTrim,backCut,rearProjection} from './panel-machining.mjs';
@@ -22,6 +22,31 @@ export function mezzanineGeometry(s){
  const extension=Math.round(front-s.depth/2-door-2);
  return {depth:s.depth+extension,extension,front,door};
 }
+// The position saved on the assembly is the centre of its full footprint,
+// including fronts, the back panel and any applied side trims.
+export function kitchenWallOffset(s,box,worktopDepth){
+ if(s.kitchenModel?.startsWith('tall-'))return s.kitchenWallFlush?0:Math.max(0,600-box.depth-.5);
+ if(!s.kitchenModel?.startsWith('base-'))return 0;
+ const projection=s.kitchenModel==='base-corner'&&s.kitchenStandard>=3?box.frontProjection:box.maxZ-s.depth/2;
+ return assemblyRearGap(s,projection,worktopDepth)+box.minZ+s.depth/2;
+}
+export function cabinetEnvelope(meta,worktopDepth,box=surroundLayout(meta.spec)){
+ return {...meta.position,item_id:meta.group_id,module_type:'blank',name:meta.name||'Шкаф',base:'wall',
+   assistant_carcass:meta,assemblyWallOffset:kitchenWallOffset(meta.spec,box,worktopDepth),assemblyCenter:{x:box.centerX,z:box.centerZ},assemblyFrontProjection:box.frontProjection,
+   width:box.width,height:box.height-box.minY,depth:box.depth,elevation_mm:meta.position.elevation_mm+box.minY};
+}
+export function cabinetPlacementItems(items){
+ const groups=new Map(),loose=[];
+ for(const item of items){
+   const meta=item.assistant_carcass;
+   if(!meta){loose.push(item);continue;}
+   if(!groups.has(meta.group_id)||item.countertopDepthMm!=null)
+     groups.set(meta.group_id,item);
+ }
+ for(const item of groups.values())loose.push(cabinetEnvelope(item.assistant_carcass,item.countertopDepthMm));
+ return loose;
+}
+
 export function surroundLayout(s,facades){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
  const mezzanine=mezzanineGeometry(s);
