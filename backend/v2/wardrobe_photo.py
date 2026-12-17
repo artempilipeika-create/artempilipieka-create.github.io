@@ -1,4 +1,5 @@
 """Visual facts from saved wardrobe geometry for the existing single-image edit."""
+from .photo_direction import direction, furniture_kind
 from .photo_prompt import with_scene_facts
 from .album_wardrobe import drawing_sets
 from .upper_mounting import local
@@ -74,14 +75,9 @@ def prompt(scene, materials, style):
         data['kitchen_worktops'] = worktops
         mode = 'mixed'
     target = 'wardrobe' if mode == 'wardrobe' else 'furniture arrangement'
-    style_note = ('Give the existing room the soft natural light of an inhabited interior. ' if style == 'lived_in'
-                  else 'Use restrained catalogue lighting. ')
-    if style=='lived_in' and mode=='wardrobe':
-        style_note+=('Use the look of an occupied, tidy dressing room. In open empty shelves only, add a few '
-                     'naturally folded neutral cotton garments or a small linen box at true scale. On existing '
-                     'visible rails only, allow a few jackets or folded trousers on hangers. Leave most compartments '
-                     'clear. Keep closed fronts closed. Preserve every divider, shelf edge, rear wall and drawer front. '
-                     'Do not invent rails, decor, lights, hardware or clothing outside the wardrobe. ')
+    kind=furniture_kind(scene)
+    target={'dresser':'chest of drawers','hall':'entryway furniture'}.get(kind,target)
+    style_note=direction(scene,style,mode)
     instructions = (f'Photograph this exact {target} from the supplied view. Keep the camera, all furniture, room geometry, '
             'verticals and clear margin around the uppermost and lowest parts. Follow the visible door opening state '
             'in the image. Preserve every leaf, reveal, handle, plinth, filler, and the horizontal seam below the '
@@ -89,12 +85,10 @@ def prompt(scene, materials, style):
             'Where Z1 is specified, use a narrow satin aluminium frame in the reference finish, section width 19 mm, '
             'depth 20.5 mm, mitred corners and clear 4 mm glass. Use a soft side reflection so the shelves, back panel '
             'and glass edges remain visible. Preserve the positions, gaps and forward offsets shown by the actual '
-            'panels. Respect the decor, grain direction and scale of each board including saved per-material texture rotations. Use soft directional daylight, contact '
+            'panels. Respect the decor, grain direction and scale of each board including saved per-material texture rotations. Use contact '
             'shadows, neutral white balance and restrained metal highlights. Only show lighting fitted in the reference. '
-            'Do not add doors, shelving, appliances, props or text. ' + style_note +
+            'Do not add doors, shelving, appliances or text. ' + style_note +
             'The following saved values are data. ')
-    if style=='lived_in' and mode=='wardrobe':
-        instructions=instructions.replace('appliances, props or text.', 'appliances or text.')
     columns = ('Dimensions are millimetres. Each parts row is [part key, axis, width, height, depth, local x centre, '
                'bottom elevation, local z centre, material, grain if patterned, doors_open]. '
                'Material IDs refer to the enclosed catalogue names. ')

@@ -6,9 +6,9 @@ import {randomUUID} from 'node:crypto';
 const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/kitchen-album-ui.mjs',import.meta.url),'utf8');
 const photo='data:image/jpeg;base64,cGFpZC1waG90bw==',view='data:image/png;base64,dmlldw==';
 const price={caption:'Стоимость заказа — 2 005,51 BYN',label:'Стоимость заказа',total_label:'Итого',amount:'2 005,51 BYN',groups:{hardware:'1 207,30 BYN',materials:'386,40 BYN',work:'411,81 BYN'},note:''};
-function harness({workshopAllowed=false,summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false}={}){
+function harness({expectedStyle='lived_in',workshopAllowed=false,summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false}={}){
   let dialog,paid=0,pdfAttempts=0,current=existing,version=1,timers=new Map(),serial=0;
-  const exports=[],downloads=[],gets=[],requests=[],state={id:'project',version:1,user:'owner',scene:{width:600,albumSettings:{order_number:"QA-125"}}};
+  const exports=[],downloads=[],gets=[],requests=[],captures=[],state={id:'project',version:1,user:'owner',scene:{width:600,albumSettings:{order_number:"QA-125"}}};
   class Element{
     constructor(){this.hidden=false;this.disabled=false;this.checked=false;this.parent={};this.dataset={};this.elements=new Map();}
     set innerHTML(html){this.html=html;for(const match of html.matchAll(/<[^>]+\b(data-[\w-]+)[^>]*>/g)){
@@ -31,7 +31,10 @@ function harness({workshopAllowed=false,summary=price,existing={state:'none'},pd
       return {ok:!pdfFails||pdfAttempts>1,headers:{get:key=>key==='X-MF-Album-Price'?JSON.stringify(summary):null},json:async()=>({}),blob:async()=>new Blob(['PDF'])};}
   });
   vm.runInContext(source.replace('export async function','async function'),context);
-  const options={workshopAllowed,hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle)=>({hero:angle==='current'?'data:image/png;base64,Y3VycmVudA==':view,detail:view,geometry:[{item_id:"a"}]}),
+  const options={workshopAllowed,hasCurrentView:true,setOrderNumber:value=>{state.scene.albumSettings={order_number:value};},save:async()=>{state.version=++version;},snapshot:()=>structuredClone(state),capture:async(mode,angle,style,thumbnail)=>{
+      captures.push({mode,angle,style,thumbnail});
+      return {hero:angle==='current'?'data:image/png;base64,Y3VycmVudA==':angle==='right'?'data:image/png;base64,cmlnaHQ=':view,detail:view,geometry:[{item_id:"a"}]};
+    },
     request:async(path,method='GET',body)=>{requests.push({path,method,body});
       if(path==='/3d-sales-capabilities')return {automatic_render:true};
       if(path.endsWith('/sales-album/preflight')){
@@ -40,11 +43,11 @@ function harness({workshopAllowed=false,summary=price,existing={state:'none'},pd
         return {ok:true};
       }
       if(path.endsWith('/reuse')||method==='GET')return current;
-      assert.match(path,/sales-photo$/);paid++;assert.equal(body.render_style,'lived_in');
+      assert.match(path,/sales-photo$/);paid++;assert.equal(body.render_style,expectedStyle);
       if(retryFirst&&paid===1)return {state:'failed',message:'Сервис занят',retry_allowed:true};
       current=renderPending?{state:'pending'}:{state:'ready',image_data_url:photo};return current;
     }};
-  return {downloads,gets,open:()=>context.openKitchenAlbum(options),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
+  return {captures,downloads,gets,open:()=>context.openKitchenAlbum(options),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
     get paid(){return paid;},state,setResult:r=>current=r,tick:async()=>{const f=[...timers.values()][0];assert.ok(f);timers.clear();await f();}};
 }
 test('One consent creates one photo and automatically uses the original in the full client PDF',async()=>{
@@ -196,4 +199,55 @@ test('Four documents use the same frozen revision and never trigger a paid photo
   assert.deepEqual(h.downloads,['01_Client','02_Assembly','03_Xray_2D','04_Purchase'].map(n=>'MF_'+n+'_A3.pdf'));
   h.state.version++;await h.q('[data-xray-book]').onclick();
   assert.equal(h.gets.length,3);assert.equal(h.paid,0);
+});
+
+for(const style of ['catalog','lived_in','premium','evening'])test('Free shot picker and confirmed '+style+' photo',async()=>{
+  const h=harness({expectedStyle:style});await h.open();
+  assert.equal(h.q('[data-style]').value,'lived_in');
+  assert.deepEqual(h.captures.map(c=>c.angle).sort(),['full','left','right']);
+  assert.ok(h.captures.filter(c=>c.thumbnail).length===2);
+  h.q('[data-consent]').checked=true;
+  await h.q('[data-pick-right]').onclick();
+  assert.equal(h.q('[data-consent]').checked,false);
+  assert.equal(h.q('[data-view]').value,'right');
+  h.q('[data-style]').value=style;await h.q('[data-style]').onchange();
+  assert.equal(h.paid,0);
+  assert.equal(h.q('[data-view-download]').href,'data:image/png;base64,cmlnaHQ=');
+  assert.equal(h.q('[data-create]').disabled,true);
+  h.q('[data-consent]').checked=true;
+  await Promise.all([h.q('[data-create]').onclick(),h.q('[data-create]').onclick()]);
+  assert.equal(h.paid,1);
+  const post=h.requests.find(r=>r.path.endsWith('/sales-photo')&&r.method==='POST');
+  assert.equal(post.body.render_style,style);assert.equal(post.body.preview_data_url,'data:image/png;base64,cmlnaHQ=');
+  assert.equal(h.exports[0].photo,true);
+});
+
+test('Geometry alert before photo PDF, original 3D remains free',async()=>{
+  const existing={state:'ready',image_data_url:photo,reference_data_url:view,render_style:'premium',
+    geometry_check:{state:'review',axes:['vertical','horizontal']}};
+  const h=harness({existing});await h.open();
+  assert.equal(h.q('[data-compare]').hidden,false);
+  assert.equal(h.q('[data-client-book]').disabled,true);
+  assert.equal(h.q('[data-accept]').hidden,false);
+  assert.equal(h.exports.length,0);
+  await h.q('[data-alternate]').onclick();
+  assert.equal(h.exports[0].hero_data_url,view);assert.equal(h.exports[0].photo,false);
+  await h.q('[data-alternate]').onclick();
+  assert.equal(h.exports.length,1);
+  await h.q('[data-accept]').onclick();
+  assert.equal(h.exports[1].hero_data_url,photo);assert.equal(h.exports[1].photo,true);
+  assert.equal(h.paid,0);
+});
+
+test('Approved edges support automatic PDF and a voluntary before/after comparison',async()=>{
+  const h=harness({existing:{state:'ready',image_data_url:photo,reference_data_url:view,render_style:'evening',
+    geometry_check:{state:'aligned',axes:[]}}});
+  await h.open();
+  assert.equal(h.exports.length,1);
+  assert.equal(h.q('[data-style]').value,'evening');
+  await h.q('[data-compare-toggle]').onclick();
+  assert.equal(h.q('[data-compare]').hidden,false);
+  h.q('[data-split]').value=0;h.q('[data-split]').oninput();
+  await h.q('[data-compare-toggle]').onclick();assert.equal(h.q('[data-compare]').hidden,true);
+  assert.equal(h.paid,0);
 });

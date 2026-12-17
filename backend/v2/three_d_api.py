@@ -1233,7 +1233,7 @@ class SalesPhotoRender(StrictModel):
     preview_data_url: str=Field(max_length=11_000_000)
     request_id: UUID
     paid_confirmed: Literal[True]
-    render_style: Literal['catalog','lived_in']='catalog'
+    render_style: Literal['catalog','lived_in','premium','evening']='catalog'
 
 class SalesPhotoLookup(StrictModel):
     version: int=Field(ge=1)
@@ -1665,8 +1665,8 @@ def router(settings):
 
     @api.post('/3d-projects/{project_id}/sales-album/preflight')
     def sales_album_preflight(project_id:UUID,body:SalesAlbumPreflight,request:Request):
-        client_album(project_id, body, request)
-        return {'ok':True}
+        _, summary, _ = client_album(project_id, body, request)
+        return {'ok':True, 'preview':summary} if body.edition=='r05' else {'ok':True}
 
     @api.post('/3d-projects/{project_id}/sales-album.pdf')
     def sales_album(project_id:UUID,body:SalesAlbumRender,request:Request):

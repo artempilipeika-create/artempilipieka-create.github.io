@@ -476,7 +476,7 @@ export class PlannerScene{
     }
     return {left,top,width:Math.max(120,right-left),height:Math.max(120,bottom-top)};
   }
-  fitKitchenForClient(view=this.clientView||'threeQuarter',{includeEquipment=false}={}){
+  fitKitchenForClient(view=this.clientView||'threeQuarter',{includeEquipment=false,albumAngle=null}={}){
     if(view==='room'&&this.renderRooms.room)return this.fitRenderRoom();
     // Kitchen, backsplash and wall profiles; exclude the room shell and labels.
     const box=new THREE.Box3();
@@ -491,8 +491,14 @@ export class PlannerScene{
     this.controls.object=this.camera;this.controls.enableRotate=true;this.controls.minPolarAngle=0;this.controls.maxPolarAngle=Math.PI*.495;
     this.camera.fov=32;this.camera.zoom=1;this.camera.clearViewOffset();this.resize();
     const center=box.getCenter(new THREE.Vector3()),axis=new THREE.Vector3(0,1,0);
-    const rotation=view==='wardrobe'?this.renderRotation():this.kitchenRotation();
-    const dir=(view==='wardrobe'?new THREE.Vector3(.32,0,1):view==='front'?new THREE.Vector3(.035,.055,1):view==='left'?new THREE.Vector3(-.6,.22,1):view==='right'?new THREE.Vector3(.6,.22,1):new THREE.Vector3(.38,.14,1)).applyAxisAngle(axis,-rotation*Math.PI/180).normalize();
+    const rotation=albumAngle||view==='wardrobe'?this.renderRotation():this.kitchenRotation();
+    // Fit all eight corners, including the outermost open leaves. For a return
+    // wall use a shallower angle to keep the opposite side in view.
+    const wrap=albumAngle&&new Set(this.adapter.items.map(it=>(it.assistant_carcass?.position?.rotation??it.rotation??0)%360)).size>1;
+    const side=albumAngle==='left'?-1:albumAngle==='right'?1:0;
+    const pitch=view==='wardrobe'?(box.max.y<1.6?.14:.018):.105;
+    const pose=albumAngle?new THREE.Vector3(side*(wrap?.295:.49),pitch,1):null;
+    const dir=(pose||(view==='wardrobe'?new THREE.Vector3(.32,0,1):view==='front'?new THREE.Vector3(.035,.055,1):view==='left'?new THREE.Vector3(-.6,.22,1):view==='right'?new THREE.Vector3(.6,.22,1):new THREE.Vector3(.38,.14,1))).applyAxisAngle(axis,-rotation*Math.PI/180).normalize();
     const right=axis.clone().cross(dir).normalize(),up=dir.clone().cross(right).normalize(),points=[];
     for(const x of[box.min.x,box.max.x])for(const y of[box.min.y,box.max.y])for(const z of[box.min.z,box.max.z]){
       const p=new THREE.Vector3(x,y,z).sub(center);points.push({x:p.dot(right),y:p.dot(up),z:p.dot(dir)});

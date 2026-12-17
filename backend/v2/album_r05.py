@@ -107,27 +107,57 @@ def cover(c,name,reference,brand,hero,views,photo,summary,finish,date):
     block(c,0,0,W,H,HexColor('#FAF8F3'))
     wordmark(c,brand,H-19,480,14)
     text(c,RIGHT,H-32,'АЛЬБОМ ЗАКАЗЧИКА     /     '+('ФОТОРЕНДЕР' if photo else 'ВИД ИЗ КОНСТРУКТОРА'),10,True,MUTED,560,True)
-    block(c,34,71,326,H-126,DEEP)
-    text(c,56,H-98,reference,11,True,PALE,282)
-    block(c,56,H-130,54,1,white)
-    size=28 if len(name)<=36 else 20 if len(name)<=70 else 15
-    paragraph(c,fit_text(name,265*5,'SalesBold',size),56,H-167,280,size,True,white)
-    text(c,56,410,'ГАБАРИТ   /   Ш × В × Г, мм',10,True,PALE)
-    text(c,56,377,xr.envelope(views),17,True,white,281)
-    text(c,56,347,'Модулей в проекте  ·  '+str(sum(v.tier!='shared' for v in views)),12,False,white,275)
-    if finish:
-        text(c,56,320,finish,11,True,PALE,275)
-    for i,caption in enumerate(('План и расположение','Прозрачные виды и размеры','Материалы и фурнитура','Комплектация и стоимость'),2):
-        y=248-(i-2)*46
-        rule(c,56,y+25,335)
-        text(c,56,y,f'{i:02d}',11,True,PALE)
-        text(c,93,y,caption,12.4,False,white,235)
-        text(c,323,y,'›',14,True,PALE)
-        c.linkRect('',f'sheet-{i}',(53,y-10,340,y+25),relative=0,thickness=0)
     image=ImageReader(BytesIO(hero))
-    # Fit the whole saved camera view so the ends of the run remain visible.
-    block(c,372,71,RIGHT-372,H-126,FOG)
-    c.drawImage(image,372,71,RIGHT-372,H-126,preserveAspectRatio=True,anchor='c',mask='auto')
+    iw,ih=image.getSize()
+    captions=('План и расположение','Прозрачные виды и размеры','Материалы и фурнитура','Комплектация и стоимость')
+    count=sum(v.tier!='shared' for v in views)
+    extent=xr.envelope(views)
+    summary['cover']={'extent':extent,'modules':count,'finish':str(finish or '')[:80],'title':name[:100]}
+    if iw/ih>=1.30:
+        # Keep the entire photograph. Widen it by moving the four links below
+        # the picture instead of cropping the ends or leaving horizontal bars.
+        image_width=RIGHT-264
+        image_height=min(H-193,image_width*ih/iw)
+        bottom=H-55-image_height
+        block(c,LEFT,bottom,218,image_height,DEEP)
+        text(c,LEFT+15,H-98,reference,10,True,PALE,188)
+        block(c,LEFT+15,H-130,54,1,white)
+        size=23 if len(name)<=36 else 18 if len(name)<=70 else 14
+        paragraph(c,fit_text(name,170*5,'SalesBold',size),LEFT+15,H-163,188,size,True,white)
+        text(c,LEFT+15,bottom+163,'ГАБАРИТ   /   Ш × В × Г, мм',9,True,PALE,188)
+        text(c,LEFT+15,bottom+135,extent,14,True,white,188)
+        text(c,LEFT+15,bottom+100,'Модулей в проекте  ·  '+str(count),11,False,white,188)
+        if finish:
+            paragraph(c,fit_text(finish,337,'SalesBold',10),LEFT+15,bottom+72,188,10,True,PALE)
+        c.drawImage(image,264,bottom,image_width,image_height,preserveAspectRatio=True,anchor='c',mask='auto')
+        width=SPAN/4
+        for i,caption in enumerate(captions,2):
+            x=LEFT+(i-2)*width
+            y=(bottom+52)/2-5
+            text(c,x,y,f'{i:02d}',13,True,ACCENT)
+            text(c,x+30,y,caption,12.5,True,DEEP,width-49)
+            c.linkRect('',f'sheet-{i}',(x,y-14,x+width-9,y+24),relative=0,thickness=0)
+    else:
+        block(c,34,71,326,H-126,DEEP)
+        text(c,56,H-98,reference,11,True,PALE,282)
+        block(c,56,H-130,54,1,white)
+        size=28 if len(name)<=36 else 20 if len(name)<=70 else 15
+        paragraph(c,fit_text(name,265*5,'SalesBold',size),56,H-167,280,size,True,white)
+        text(c,56,410,'ГАБАРИТ   /   Ш × В × Г, мм',10,True,PALE)
+        text(c,56,377,xr.envelope(views),17,True,white,281)
+        text(c,56,347,'Модулей в проекте  ·  '+str(sum(v.tier!='shared' for v in views)),12,False,white,275)
+        if finish:
+            text(c,56,320,finish,11,True,PALE,275)
+        for i,caption in enumerate(captions,2):
+            y=248-(i-2)*46
+            rule(c,56,y+25,335)
+            text(c,56,y,f'{i:02d}',11,True,PALE)
+            text(c,93,y,caption,12.4,False,white,235)
+            text(c,323,y,'›',14,True,PALE)
+            c.linkRect('',f'sheet-{i}',(53,y-10,340,y+25),relative=0,thickness=0)
+        # Fit the whole saved camera view so the ends of the run remain visible.
+        block(c,372,71,RIGHT-372,H-126,FOG)
+        c.drawImage(image,372,71,RIGHT-372,H-126,preserveAspectRatio=True,anchor='c',mask='auto')
     rule(c,LEFT,52,RIGHT)
     text(c,LEFT,24,'A3    /    01 из 05',10,True,DEEP)
     text(c,213,24,summary.get('note') or ('Смета от '+str(date) if date else ''),11,False,GOLD if summary.get('note') else MUTED,300)
