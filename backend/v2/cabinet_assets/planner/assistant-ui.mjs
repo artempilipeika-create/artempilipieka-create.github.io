@@ -406,6 +406,7 @@ export class AssistantUI{
   for(const [v,text,disabled]of choices){const o=el('option',text);o.value=v;o.disabled=Boolean(disabled);s.append(o);}s.value=String(value);s.onchange=()=>change(s.value);wrap.append(s);parent.append(wrap);return s;
  }
  error(step=this.step){
+  if(this.step===3&&this.form.querySelector('[data-pending-widths]'))return 'Нажмите «Применить ширины» или верните прежний режим ширины фасадов.';
   try{const s=this.spec();if(surroundLayout(s).height+s.elevation>this.app.adapter.room.height)throw Error((this.isDresser?'Комод':'Шкаф')+' выше помещения. Уменьшите высоту.');
    if(step>=4&&this.fields.drawerBanks?.some(b=>b?.kind==='internal'&&!b.layout))throw Error('В «Наполнении» откройте старый блок шуфляд и нажмите «Рассчитать по выбранной нише», чтобы задать полку и верхний зазор 30 мм.');
    if(step>=4&&this.previewBuilt?.rodIssues?.length)throw Error(this.previewBuilt.rodIssues.join(' '));
@@ -939,7 +940,11 @@ export class AssistantUI{
    this.paintDrawing(svg);
    this.dimensions.textContent='Ш '+built.width+' · В '+(built.spec.overallHeight??built.envelope.height)+' · Г '+(built.depth+(issue?18:0))+' мм';
    const rodIssue=this.form.querySelector('[data-rod-issues]');if(rodIssue){rodIssue.textContent=built.rodIssues.join(' ');rodIssue.hidden=!built.rodIssues.length;}
-   this.description.textContent=built.rodIssues.length?built.rodIssues.join(' '):built.drawerIssues.length?built.drawerIssues.join(' '):view==='sections'?'Нажмите на нишу или размер. Полку, штангу и перегородку можно перетащить.':caption;
+   const splitAxes=built.drawerBanks?.some(b=>b?.internal)&&built.hingeLocations?.some((h,i,list)=>
+    list.some(other=>other.target===h.target&&other.y!==h.y));
+   this.description.textContent=built.rodIssues.length?built.rodIssues.join(' '):built.drawerIssues.length?built.drawerIssues.join(' '):
+    splitAxes?'Часть петель смещена из-за шуфляд или встречного крепежа. Проверьте зазоры между шуфлядами и общую стойку.':
+    view==='sections'?'Нажмите на нишу или размер. Полку, штангу и перегородку можно перетащить.':caption;
    if(this.interior!=='rod'&&built.rods.length&&this.fields.depth<500)this.description.textContent+=' Глубина корпуса '+this.fields.depth+' мм. Проверьте место для плечиков перед фасадом.';
    updateNicheResult(this,built);
    if(issue&&warning){warning.textContent=issue;warning.hidden=false;}

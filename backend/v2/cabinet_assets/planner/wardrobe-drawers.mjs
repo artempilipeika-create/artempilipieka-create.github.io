@@ -291,7 +291,7 @@ export function buildDrawerBoards(spec,banks,add){
 export function doorZones(s,leaves,banks){
  if(!banks.some(b=>b&&!b.internal))return leaves;
  const reference=banks.find(Boolean);
- const seam=s.sections===2&&leaves.length===2?(s.nicheSplits?.some(z=>z.kind==='drawers')?
+ const seam=!s.front?.widthMode&&s.sections===2&&leaves.length===2?(s.nicheSplits?.some(z=>z.kind==='drawers')?
    (s.dividerPositions?.[0]??Math.ceil((s.width-3*s.thickness)/2))+1.5*s.thickness:
    (reference.section===0?reference.right+s.thickness/2:reference.left-s.thickness/2)+s.width/2):null;
  return leaves.map((l,i)=>{

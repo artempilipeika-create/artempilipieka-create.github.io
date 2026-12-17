@@ -16,7 +16,7 @@ from . import kitchen_estimate as kitchen
 from . import bazis_rates, catalogue, edging, sheet_price_list, sink_drawers
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .kitchen_worktop import with_default_worktops
-from . import sheet_estimator
+from . import constructor_stock, sheet_estimator
 from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, STANDARD_GLUE_ALLOWANCE_MM, glue_tape_key
 from .estimate_market import stock_price_key
 from .execution_drafts import reference_geometry
@@ -121,11 +121,16 @@ def rates_for_catalogue(conn, release=None):
     if standard:
         standard['variantIds'].append(WORKTOP_ID)
         widths[WORKTOP_ID] = ['4100','600']
+    replacement = constructor_stock.back_replacement(materials)
+    if replacement:
+        # Preserve the saved project and its personal price key.
+        next(s for s in sheets if replacement in s['variantIds'])['variantIds'].append(constructor_stock.WHITE_BACK)
+        widths[constructor_stock.WHITE_BACK] = widths[replacement]
     updated = set(widths)
     previous = [{**board, 'variantIds': [i for i in board.get('variantIds', ()) if i not in updated]}
                 for board in base['sheets']]
     book = {**base, 'sheets': sheets+previous, 'sheetFormats': {**base.get('sheetFormats',{}), **widths},
-            'bazisEdges': bazis_rates.edge_index(edges),
+            'backReplacement': replacement, 'bazisEdges': bazis_rates.edge_index(edges),
             'worktopEdge': next((e for e in edges if e.get('bazis_id') == 46426
                                  and e.get('article') == 'В цвет столешницы'
                                  and decimal(e['width']) == 42 and decimal(e['thickness']) == 1), None)}
@@ -503,8 +508,9 @@ def panel_costs(scene, book, lines):
                   reason='Согласуйте цену выбранного формата столешницы' if worktop38 and item.get('worktop_members')
                   and board.get('price') is None else None)
         owners[item['item_id']]=item
+        grain, rotation = constructor_stock.orientation(board)
         batches[(material_key,stock,worktop38)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
-                                                 qty=layers,grain='length',rotation=False))
+                                                 qty=layers,grain=grain,rotation=rotation))
         lines.work(operations,'pack',length*width/1000000,unit='м²')
         for cut in item.get('estimate_cuts',()):
             qty=None if cut['mm'] is None else decimal(cut['mm'])/1000
@@ -552,7 +558,9 @@ def panel_costs(scene, book, lines):
                 usable_l = decimal(sizes[0]) - settings['trim_left_mm'] - settings['trim_right_mm']
                 usable_w = decimal(sizes[1]) - settings['trim_top_mm'] - settings['trim_bottom_mm']
                 length, width = decimal(part['length']), decimal(part['width'])
-                if length > usable_l or width > usable_w:
+                fits = (part['grain'] != 'width' and length <= usable_l and width <= usable_w)
+                turned = (part['rotation'] and part['grain'] != 'length' and width <= usable_l and length <= usable_w)
+                if not (fits or turned):
                     members = item.get('worktop_members') or []
                     conflict = dict(key=key, itemId=members[0] if members else lines.source[0], name=item['name'],
                                     length=float(length), width=float(width), usableLength=float(usable_l), usableWidth=float(usable_w))

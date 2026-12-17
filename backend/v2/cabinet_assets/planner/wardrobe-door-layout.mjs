@@ -4,7 +4,7 @@ import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {sectionSpans,sectionWidths,levelOf,isRightBank} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {adjustedHingeDoors,middleDivider,usesDivider,hingeProduct,mountKey,insetDepth,leafDepth,settingFor,doorPushGap,rowGap} from './wardrobe-hinge-layout.mjs';
-import {rowFrontMode,rowDividerAxes,rowDoorSpans,rowLeafKeys,rowOpening} from './wardrobe-row-fronts.mjs';
+import {rowFrontMode,rowDividerAxes,rowDoorSpans,rowLeafKeys,rowOpening,widthSeams} from './wardrobe-row-fronts.mjs';
 import {overlayFronts} from './wardrobe-fronts.mjs';
 import {doorZones,drawerSections} from './wardrobe-drawers.mjs';
 import {isFacadeProfile,hasFacadeProfiles,planFacadeProfiles} from './wardrobe-facade-profiles.mjs';
@@ -139,8 +139,8 @@ export function baseWardrobeDoors(s,banks=[]){
  if(!divisions){
   const sides=f.swing==='pair'?['left','right']:[f.swing];
   let panels=overlayFronts(s,sides.length);
-  if(sides.length===2&&(usesDivider(f)||f.hinges&&s.sections===2)){
-   const x=middleDivider(s).x;
+  if(sides.length===2&&(f.widthMode||usesDivider(f)||f.hinges&&s.sections===2)){
+   const x=f.widthMode?widthSeams(s,['door-left','door-right'])[1]:middleDivider(s).x;
    panels=panels.map((p,i)=>({...p,left:i?x+1.5:1.5,width:(i?s.width-x:x)-3}));
   }else if(sides.length===1&&usesDivider(f)){
    const x=middleDivider(s).x,left=sides[0]==='left';
@@ -154,8 +154,9 @@ export function baseWardrobeDoors(s,banks=[]){
  if(partial&&[d.below,d.above].some(mode=>mode!=='open'&&mode!==d.scope))throw Error('Для разделённой створки выберите петли у наружной боковины.');
  const center=usesDivider(f)?middleDivider(s).x:s.sections===2?sectionSpans(s)[0].right:s.width/2;
  const a=anchor.left+1.5,b=anchor.right-1.5;
- const below=bandLeaves(f,'lower',d.below,a,b,1.5,mid,center);
- const above=bandLeaves(f,'upper',d.above,a,b,mid,roof,center);
+ const seam=(row,mode)=>mode==='pair'&&f.widthMode?widthSeams(s,['door-'+row+'-left','door-'+row+'-right'])[1]:center;
+ const below=bandLeaves(f,'lower',d.below,a,b,1.5,mid,seam('lower',d.below));
+ const above=bandLeaves(f,'upper',d.above,a,b,mid,roof,seam('upper',d.above));
  const overlap=(p,q)=>p.left<q.right&&q.left<p.right;
  for(const [band,other,edge,opposite] of [[below,above,'top','bottom'],[above,below,'bottom','top']])for(const p of band){
   const covered=other.filter(q=>overlap(q,p));

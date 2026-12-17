@@ -389,6 +389,14 @@
 .wardrobe-layout-cards button[aria-pressed=true]{border-color:#285441;background:#e1efe5;color:#183e2e}
 .wardrobe-layout-icon{display:grid;width:42px;height:32px;border:1px solid currentColor;background:currentColor;gap:1px}
 .wardrobe-layout-icon i{background:#e9eee8}
+.wardrobe-layout-icon>span{display:grid;gap:1px;min-height:0}
+.wardrobe-layout-icon .wardrobe-open-band{background:repeating-linear-gradient(135deg,#fff,#fff 3px,#d2ded7 3px,#d2ded7 4px)}
+.wardrobe-widths .wardrobe-width-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px;margin:5px 0 9px}
+.wardrobe-widths .wardrobe-width-row label{display:grid;gap:3px;min-width:0;font-size:12px}
+.wardrobe-widths .wardrobe-width-row input{min-width:0;width:100%;box-sizing:border-box;font-variant-numeric:tabular-nums}
+.wardrobe-widths input[readonly]{background:#edf1ee;color:#314f3f}
+.wardrobe-widths small{display:block;line-height:1.4;margin-top:5px}
+.wardrobe-widths [hidden]{display:none}
 .wardrobe-seam-pick{cursor:pointer}
 .wardrobe-seam-pick:focus-visible path:first-of-type{stroke:#1560a6;stroke-width:3}
 dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}

@@ -316,6 +316,9 @@ class DoorHingeSetting(StrictModel):
 
 
 class OverlayFront(StrictModel):
+    widthMode: Literal['equal','manual'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    leafWidths: dict[LeafKey,Annotated[float,Field(strict=True,gt=0,le=600,multiple_of=.5)]] | None = Field(
+        default=None,max_length=3,exclude_if=lambda v:v is None)
     hinges: dict[LeafKey,DoorHingeSetting] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
     hingeDivider: int | None = Field(default=None,ge=0,le=2,strict=True,exclude_if=lambda v:v is None)
     pairSide: Literal['left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -346,6 +349,18 @@ class OverlayFront(StrictModel):
 
     @model_validator(mode='after')
     def check_row_options(self):
+        if self.widthMode or self.leafWidths is not None:
+            d=self.division
+            if self.swing in ROW_FRONT_KEYS:
+                editable=set(self.row_keys()[:-1])
+            elif d:
+                editable={'door-'+row+'-left' for row,mode in [('lower',d.below),('upper',d.above)]
+                          if mode=='pair' and d.scope=='all'}
+            else:
+                editable={'door-left'} if self.swing=='pair' else set()
+            if not self.widthMode or not editable or (set(self.leafWidths or {})!=editable
+                    if self.widthMode=='manual' else self.leafWidths is not None):
+                raise ValueError('Задайте ширины всех створок, кроме последней в каждом ряду.')
         if self.pairSide is not None and self.swing!='triple' or self.rowOpenings and (
                 self.swing not in ROW_FRONT_KEYS or self.rowOpenings.keys()-set(self.row_keys())):
             raise ValueError('Выбор секции и стороны открывания должен относиться к фасадам в ряду.')
@@ -1076,8 +1091,55 @@ class CarcassDesign(CarcassSpec):
             return axes[f.hingeDivider] if f.hingeDivider is not None else min(axes,key=lambda x:abs(x-target))
         return self.clear_widths()[0]+1.5*self.thickness if self.sections==2 else self.width/2
 
+    def width_seams(self,keys):
+        """Match the planner's finished sizes and the whole-mm divider datum."""
+        f=self.front
+        hinges=f.hinges or {}
+        handles=f.handles or {}
+        def torc(key,edge):
+            h=handles.get(key)
+            return h and h.edge==edge and DOOR_HARDWARE.get(h.article,{}).get('family')=='monblan'
+        def inset(key):
+            return key in hinges and DOOR_HINGES[hinges[key].article]['kind']=='inset'
+        n=len(keys)
+        if n>2:
+            pivot=1 if f.swing=='triple' and f.pairSide=='right' else 2
+        else:
+            pivot=int(any(k in hinges and hinges[k].on_divider or self.sections==2 and inset(k) for k in keys))
+        def reveal(key,j):
+            if j in (0,n):
+                return 1.5+(self.thickness if inset(key) else 0)
+            if j==pivot and inset(key):
+                return 1.5+self.thickness/2
+            return 2 if torc(keys[j-1],'right') and torc(keys[j],'left') else 1.5
+        offsets=[(reveal(k,i),reveal(k,i+1)) for i,k in enumerate(keys)]
+        total=self.width-sum(a+b for a,b in offsets)
+        base=self.panel_thickness('left')+self.thickness/2
+        seams=[0]
+        used=0
+        for i,(a,b) in enumerate(offsets):
+            start=seams[-1]+a
+            if i==n-1:
+                end=self.width
+            elif f.widthMode=='manual':
+                end=start+f.leafWidths[keys[i]]+b
+            else:
+                target=start+total*(i+1)/n-used+b
+                end=base+int(target-base+.5) if i+1==pivot else int(target*2+.5)/2
+            width=end-start-b
+            if not 0<width<=600:
+                raise ValueError('Проверьте ширину фасада и остаток в ряду. Допустимо до 600 мм.')
+            used+=width
+            seams.append(end)
+        if pivot and seams[pivot]!=self.door_seam():
+            raise ValueError('Стык фасадов не совпадает с опорной стойкой.')
+        return seams
+
     def row_door_spans(self):
         keys=self.front.row_keys()
+        if self.front.widthMode:
+            seams=self.width_seams(keys)
+            return list(zip(keys,seams,seams[1:]))
         middle=self.door_seam()
         seams=[0]
         if 'door-section-0-right' in keys:seams.append(int(middle+.5)/2)
@@ -1219,7 +1281,8 @@ class CarcassDesign(CarcassSpec):
             prefix='door-'+(row+'-' if row else '')
             if mode!='pair':return [[prefix+mode,a,b,low,high]]
             gap=4 if torc(prefix+'left','right') and torc(prefix+'right','left') else 3
-            return [[prefix+'left',a,middle-gap/2,low,high],[prefix+'right',middle+gap/2,b,low,high]]
+            seam=self.width_seams([prefix+'left',prefix+'right'])[1] if f.widthMode else middle
+            return [[prefix+'left',a,seam-gap/2,low,high],[prefix+'right',seam+gap/2,b,low,high]]
         roof=self.height-(30 if f.topProfile else 1.5)
         if f.swing in ROW_FRONT_KEYS:
             if d or self.dresser or self.kitchenModel:raise ValueError('Раскладка в ряд относится к шкафу с распашными дверями.')
@@ -1430,6 +1493,9 @@ class CarcassDesign(CarcassSpec):
 
     @model_validator(mode='after')
     def section_layout(self):
+        if self.front and self.front.widthMode and (self.dresser or self.desk or self.kitchenModel
+                or self.recipe not in ('shelves','divided')):
+            raise ValueError('Настройка ширины створок относится к распашному шкафу.')
         if self.gluedPanels and (not (self.desk or self.dresser) or self.thickness!=18
                 or len(set(self.gluedPanels))!=len(self.gluedPanels) or self.desk=='straight' and 'bottom' in self.gluedPanels):
             raise ValueError('Проверьте детали для склейки ЛДСП 18 + 18 мм.')
@@ -1840,7 +1906,7 @@ class CarcassDesign(CarcassSpec):
                                     drawer_pulls.append(face.handle.bounds(cx-face_width/2,y,face_width,height))
                             y+=height+(bank.gap if bank.layout else 3)
                     zones.append((start,end,inside,top,top-span))
-            if not own and self.front and self.front.swing not in ROW_FRONT_KEYS and not self.front.division and not self.front.hinges and any(not z[2] for z in zones):
+            if not own and self.front and self.front.swing not in ROW_FRONT_KEYS and not self.front.division and not self.front.hinges and not self.front.widthMode and any(not z[2] for z in zones):
                 pair=self.front.swing=='pair'
                 seam=(self.thickness*1.5+widths[0] if pair and self.sections==2 else self.width/2)
                 spans=[(1.5,seam-1.5),(seam+1.5,self.width-1.5)] if pair else [(1.5,self.width-1.5)]
@@ -1854,7 +1920,7 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Проверьте размеры створки над блоком шуфляд.')
         if attached or own or self.kitchenModel=='wall-loft':
             pass  # These modules define the front geometry independently of the standard swing doors.
-        elif self.front and (self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
+        elif self.front and (self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
             self.validate_door_layout(zones,drawer_pulls)
         elif self.front and not any(b and b.kind=='external' for b in self.drawerBanks or []):
             count = 2 if self.front.swing=='pair' else 1

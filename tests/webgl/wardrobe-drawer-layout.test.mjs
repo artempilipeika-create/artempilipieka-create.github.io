@@ -145,11 +145,17 @@ test('automatic hinges clear existing shelves, full drawer fronts and rails in d
  for(const rotation of [0,90,180,270]){
    const position={x:1000,z:1200,elevation_mm:140,rotation};
    const items=placeCarcass(built,position).map(i=>({...i,assistant_carcass:{group_id:prefix,spec:s,position}}));
+   let common;
    for(const [section,side] of ['left','right'].entries()){
      const door=items.find(i=>i.item_id==='qa:door-'+side),hinges=doorHinges(door,items),bank=built.drawerBanks[section];
      assert.equal(hinges.length,4);
-     const mid=bank.faces[1].y-15;
-     assert.ok(Math.abs(hinges[0].position.y-position.elevation_mm-mid)<.001);
+     // The banks have different heights. Their individual gap centres conflict.
+     const axes=hinges.map(h=>h.position.y-position.elevation_mm);
+     common??=axes.slice(1);
+     assert.deepEqual(axes.slice(1),common);
+     assert.ok(Math.abs(axes[0]-(bank.faces[1].y-15))<.001);
+     for(const y of axes)for(const level of fields.shelfLevels.flat())
+       assert.ok(y<=level.mm-32||y>=level.mm+18+32);
      assert.equal(bank.hingeSetback,2);
      const host=items.find(p=>p.item_id==='qa:drawer-'+section+'-spacer-'+side);
      assert.deepEqual(installedCuts(host,items).map(row=>row.map(n=>Math.round(n*1000))),bank.cuts[side].map(row=>row.map(n=>Math.round(n*1000))));
@@ -157,6 +163,13 @@ test('automatic hinges clear existing shelves, full drawer fronts and rails in d
      assert.ok(bank.faces.every(f=>f.width===bank.mountWidth-3));
    }
    assert.equal(wardrobeHardware(items).filter(h=>h.aks_kind==='rail').length,12);
+ }
+ const aligned=wardrobeSpec({...fields,depth:300,sectionShelves:[1,1],shelfLevels:[[{mode:'floor',mm:621}],[{mode:'floor',mm:621}]],drawerBanks:[equal(3),equal(3)]});
+ const pair=buildCarcass(aligned,{idPrefix:prefix});
+ for(const [i,side] of ['left','right'].entries()){
+   const door=pair.items.find(p=>p.item_id===prefix+':door-'+side);
+   const [first]=doorHinges({...door,assistant_carcass:{group_id:prefix,spec:aligned}},pair.items);
+   assert.ok(Math.abs(first.position.y-(pair.drawerBanks[i].faces[1].y-15))<.001);
  }
  const shelfHit=wardrobeSpec({...fields,shelfLevels:[[{mode:'floor',mm:92},{mode:'floor',mm:600}],[{mode:'floor',mm:1450}]]});
  const b=buildCarcass(shelfHit,{idPrefix:prefix}),door=b.items.find(i=>i.item_id==='qa:door-left');

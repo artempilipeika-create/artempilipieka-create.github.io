@@ -3,6 +3,7 @@ import aks from './aks-wardrobe.json' with {type:'json'};
 import {horizontalProfileCuts} from './wardrobe-door-hardware.mjs';
 import {backTrim} from './panel-machining.mjs';
 import {anchoredShelf,hasFacadeProfiles} from './wardrobe-door-layout.mjs';
+import {rowFrontMode} from './wardrobe-row-fronts.mjs';
 import {nicheSlot,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {localBaseShelf} from './wardrobe-layout.mjs';
 import {localPoint,worldPoint,shelfBearing} from './blank-bindings.mjs';
@@ -213,7 +214,22 @@ function isDrawerCover(part){
 
 function canStaggerShelf(part){
   const spec=part.assistant_carcass?.spec,key=/:shelf-(\d+)-(\d+)$/.exec(part.item_id);
-  return Boolean(spec?.dresser&&fixedShelfScheme(part)||spec&&key&&supportsNicheDivider(spec,Number(key[1]),Number(key[2])))||isDrawerCover(part);
+  return Boolean(spec?.dresser&&fixedShelfScheme(part)||spec&&key&&(rowFrontMode(spec.front?.swing)||
+    supportsNicheDivider(spec,Number(key[1]),Number(key[2]))))||isDrawerCover(part);
+}
+
+// A fixed separator can survive changing 2+2 to a single row. The same
+// divider pattern must be used for the rendered fittings and the native drill.
+export function installedShelfRows(panel,host,scheme,side,items){
+ const rows=shelfJointRows(panel,host,scheme);
+ if(!host||!canStaggerShelf(panel)||!items.some(other=>
+    fixedShelfScheme(other)&&other.blank_binding?.[side==='left'?'right_id':'left_id']===host.item_id&&
+    Math.abs(other.elevation_mm-panel.elevation_mm)<10&&(side==='left'||!canStaggerShelf(other))))return rows;
+ const tight=rows.some(row=>Math.abs(row.z)<16+betweenPairs/2);
+ // Leave the original pattern for the opposing-joint validator if neither
+ // shift fits within the available edge margins.
+ if(tight&&rows.some(row=>panel.depth/2-Math.abs(row.z)<minimumCamInset+16))return rows;
+ return rows.map(row=>({...row,z:row.z+(tight?16:-16)*Math.sign(row.z)}));
 }
 
 // Physical fasteners shared by WebGL and the BAZIS export. Return null for ordinary panels.
@@ -312,17 +328,10 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
           host_blank_id:host.item_id,source_file,source_sha256,rotation:(angle+(side==='left'?0:180))%360,
           position:{x:point.x,y:panel.elevation_mm+offset,z:point.z},elastic_resize:false});
       }
-      const opposite=Boolean(shelfScheme&&canStaggerShelf(panel)&&items.some(other=>
-        fixedShelfScheme(other)&&other.blank_binding?.[side==='left'?'right_id':'left_id']===host.item_id&&
-        Math.abs(other.elevation_mm-panel.elevation_mm)<10&&(side==='left'||!canStaggerShelf(other))));
       // Two confirmats on each end of the 80 mm kitchen stretcher, 20 mm from each edge.
       const rows=rail?[-1,1].map(sign=>({kind:'confirmat',z:sign*(panel.depth/2-20)})):
-        shelfScheme?shelfJointRows(panel,host,scheme):jointRows(scheme,panel.depth,false,meta.spec.workshop?.cornerFinish==='vmud');
-      for(const row of rows){
-        // On a shared upright stagger facing fasteners without moving either shelf.
-        const inset=opposite?16*Math.sign(row.z):0;
-        place(row.kind,centre.z+row.z-inset);
-      }
+        shelfScheme?installedShelfRows(panel,host,scheme,side,items):jointRows(scheme,panel.depth,false,meta.spec.workshop?.cornerFinish==='vmud');
+      for(const row of rows)place(row.kind,centre.z+row.z);
     }
   }
   if(checkOpposing)checkOpposingJoints(out,items);

@@ -57,12 +57,12 @@ function fitAxes(ideal,lo,hi,blocked,banks,spacing=64){
  return axes;
 }
 
-function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
+function axisConstraints(door,host,items,side,shelves,count,section,fit){
  const {group_id,spec}=door.assistant_carcass;
  const sign=side==='left'?1:-1,at=p=>localPoint(p,door.rotation);
  const zero=door.elevation_mm,wall=at(host).x+sign*host.width/2,back=at(door).z-door.depth/2;
  const pivot=sign*(at(door).x-wall)-door.width/2+1.5;
- const blocked=[...shelves.map(([lo,hi])=>[lo-32,hi+32]),...opposing.map(([a,b])=>[a-1,b+1])];
+ const blocked=shelves.map(([lo,hi])=>[lo-32,hi+32]);
  if(spec.kitchenDryer&&spec.kitchenDryer.side!==side){
   // The door's zero is the bottom edge of the leaf. The fitting is referenced to the side.
   const {bands,hingeClearance}=dryerLayout(spec);
@@ -125,7 +125,48 @@ function automaticAxes(door,host,items,side,shelves,count,section,opposing,fit){
  // Start with a spread that leaves room for both end offsets between
  // adjacent axes. In tight openings the measured hardware minimum still applies.
  const spacing=hasDrawers?Math.max(64,Math.floor(Math.min(step,2*offset))):64;
- const axes=fitAxes(ideal,low,high,blocked,banks,spacing)??(spacing>64?fitAxes(ideal,low,high,blocked,banks):null);
+ return {ideal,low,high,blocked,banks,spacing,zero,section,side,count,id:door.item_id};
+}
+
+function automaticAxes(door,items,own,opposing){
+ const {group_id,spec}=door.assistant_carcass;
+ const {section,side,count,zero}=own, row=[own];
+ const differentBanks=spec.drawerBanks?.some(b=>b?.kind==='internal');
+ // On opposite faces, independent drawer gaps can make shared drilling
+ // impossible. Keep this plate out of the aligned group in that case.
+ if(differentBanks&&opposing.length)own.blocked.push(...opposing.map(([a,b])=>[a-1,b+1]));
+ else if(!spec.kitchenModel&&!spec.dresser&&!spec.desk&&['shelves','divided'].includes(spec.recipe)){
+  for(const p of items){
+   if(p.item_id===own.id||!p.item_id.startsWith(group_id+':door-')||p.blank_axis!=='front'||
+      p.rotation!==door.rotation||p.elevation_mm!==zero||p.height!==door.height||
+      !doorSide(p.item_id.slice(group_id.length+1)))continue;
+   const constraints=doorHinges({...p,assistant_carcass:door.assistant_carcass},items,true);
+   if(constraints?.ideal&&!(differentBanks&&constraints.opposed))row.push(constraints);
+  }
+ }
+ // Use one deterministic solution even if we started with the opposite leaf.
+ row.sort((a,b)=>b.count-a.count||(a.id<b.id?-1:1));
+ const {ideal}=row[0],low=Math.max(...row.map(c=>c.low)),high=Math.min(...row.map(c=>c.high));
+ const blocked=row.flatMap(c=>c.blocked),banks=row.flatMap(c=>c.banks),spacing=Math.max(...row.map(c=>c.spacing));
+ let axes=fitAxes(ideal,low,high,blocked,banks,spacing)??(spacing>64?fitAxes(ideal,low,high,blocked,banks):null);
+ if(axes&&axes.length>count)axes=own.ideal.map((_,i)=>axes[Math.round(i*(axes.length-1)/(count-1))]);
+ // An end hinge must not jump past the midpoint towards the next nominal
+ // hinge just to clear two incompatible drawer banks. Keep the aligned
+ // interior axes and use the local gap at that end where possible.
+ if(row.length>1&&differentBanks&&axes){
+  const halfStep=(own.ideal[1]-own.ideal[0])/2;
+  for(const i of [0,count-1]){
+   if(Math.abs(axes[i]-own.ideal[i])<=halfStep)continue;
+   const local=fitAxes(own.ideal,own.low,own.high,own.blocked,own.banks,own.spacing);
+   if(local&&Math.abs(local[i]-own.ideal[i])<Math.abs(axes[i]-own.ideal[i])&&
+      (i===0?axes[1]-local[i]:local[i]-axes[i-1])>=own.spacing)axes[i]=local[i];
+  }
+ }
+ // Only stagger the plate on the opposite face of a common divider.
+ if(axes&&opposing.length&&!differentBanks){
+  const avoid=[...own.blocked,...opposing.map(([a,b])=>[a-1,b+1])];
+  axes=fitAxes(axes,own.low,own.high,avoid,[],own.spacing)??fitAxes(axes,own.low,own.high,avoid,[]);
+ }
  if(axes){
   if(spec.kitchenDryer&&(axes[0]!==globalThis.MF_DRYER_FIT.hingeOffset||axes.at(-1)!==door.height-globalThis.MF_DRYER_FIT.hingeOffset))
     throw Error('Для петель в 130 мм от краёв фасада измените высоту шкафа или выберите другую сушку.');
@@ -157,7 +198,7 @@ function blindHingeAxes(door,host,items,fit,side,x,z,count,offset){
  return axes;
 }
 
-export function doorHinges(door,items){
+export function doorHinges(door,items,constraintsOnly=false){
  if(door.assistant_carcass?.spec?.kitchenModel==='wall-loft')return [];
  if(door.blank_axis!=='front')return [];
  const group=door.assistant_carcass;
@@ -210,6 +251,7 @@ export function doorHinges(door,items){
  const center=hostKey.startsWith('divider-');
  const section=center?Number(hostKey.slice('divider-'.length))+(side==='left'?1:0):side==='left'?0:spec.sections-1;
  const opposing=[];
+ let opposed=false;
  if(center&&side==='right')for(const peer of items){
   if(!peer.item_id.startsWith(group.group_id+':'))continue;
   const otherKey=peer.item_id.slice(group.group_id.length+1);
@@ -222,6 +264,8 @@ export function doorHinges(door,items){
   for(const [dz,dy] of pilots(fit))for(const [oz,oy] of pilots(other))
     if(Math.abs(z-dz-(otherZ-oz))<=5)offsets.add(oy-dy);
   if(!offsets.size)continue;
+  opposed=true;
+  if(constraintsOnly)break;
   for(const h of doorHinges({...peer,assistant_carcass:group},items))for(const dy of offsets){
    const y=h.position.y-door.elevation_mm+dy;opposing.push([y-5,y+5]);
   }
@@ -235,8 +279,11 @@ export function doorHinges(door,items){
    obstacles.push([top+(run.cutBottom-run.top),top+(run.cutTop-run.top)]);
  }
  const finished=finishedFaceSize(door),{count}=hingeLoad(finished.width,finished.height,front.massKg,fit.frame,false,fit.brand);
+ const automatic=!cargoUpper&&(front.autoHinges||front.hinges);
+ const constraints=automatic&&axisConstraints(door,host,items,side,obstacles,count,section,fit);
+ if(constraintsOnly)return constraints&&{...constraints,opposed};
  const axes=cargoUpper?hingeAxes(door.height,count,front.offset):
-  front.autoHinges||front.hinges?automaticAxes(door,host,items,side,obstacles,count,section,opposing,fit):hingeAxes(door.height,count,front.offset,obstacles);
+  automatic?automaticAxes(door,items,constraints,opposing):hingeAxes(door.height,count,front.offset,obstacles);
  const [plateLow,plateHigh]=fit.plate?plateSpan(fit,side):[-26,26];
  if(axes.some(y=>door.elevation_mm+y+plateLow<host.elevation_mm||door.elevation_mm+y+plateHigh>host.elevation_mm+host.height))
    throw Error('Ответная планка выходит за боковину. Проверьте высоту фасада.');

@@ -1,7 +1,7 @@
 """Transfer the saved constructor panels to the commercial cut calculation."""
 from functools import lru_cache
 
-from . import bazis_rates, catalogue, edging, kitchen_estimate, wardrobe_estimate
+from . import bazis_rates, catalogue, constructor_stock, edging, kitchen_estimate, wardrobe_estimate
 from .calculation_math import dec
 from .commercial_dimensions import GLUED_FINISHED_SIZES, colour_edge
 from .constructor_cutlist import _decimal, panel_edges, part_identity, positioned_panels
@@ -80,6 +80,8 @@ def build(conn, project, release):
         if not variant and part.get('id') and (part.get('role')=='drawer' or part.get('materialName')):
             variant = kitchen_estimate.board_panel(
                 part, kitchen_estimate.SHARED, book, part.get('bodyVariant'))['body_variant_id']
+        if variant == constructor_stock.WHITE_BACK and book.get('backReplacement'):
+            variant = book['backReplacement']
         material = material_for(variant)
         name = part['name'][:200]
         if not material or dec(material['thickness']) != thickness:
@@ -92,8 +94,7 @@ def build(conn, project, release):
         if any(cut.get('key') == 'curveCut' for cut in part.get('cuts', ())):
             cut_note.append('Размер прямоугольной заготовки. Контур по 3D-проекту')
             warnings.add('Для фигурных деталей указаны прямоугольные заготовки. Контуры мастерская проверит отдельно.')
-        grain = material.get('grain')
-        grain = grain if grain in ('none','length','width') else 'length'
+        grain, rotation = constructor_stock.orientation(material)
         edges = {}
         for side, edge in zip(('L1','L2','W1','W2'), sides['length']+sides['width']):
             if edge:
@@ -111,7 +112,7 @@ def build(conn, project, release):
                             length=str(_decimal(part['length'])), width=str(_decimal(part['width'])),
                             qty=part.get('qty',1), material=material, size_basis='finished',
                             supply_source='company', route=route, packaging=False,
-                            grain=grain, rotation=grain=='none', edges=edges))
+                            grain=grain, rotation=rotation, edges=edges))
     if not details:
         raise ValueError('В сохранённом проекте нет деталей для распила.')
     if len(details)>1000 or sum(d['qty'] for d in details)>10000:

@@ -140,9 +140,77 @@ def triple_scenario(page,projects,_pid):
     print('PASS both door splits and hands, persisted editing, physical divider and BAZIS hinge export',flush=True)
 
 
+def width_scenario(page,projects,_pid):
+    pid=str(uuid4())
+    projects.projects[pid]={'project_id':pid,'name':'QA Размеры створок','version':1,
+        'scene':{'schema_version':2,'room':{'width':3000,'height':2700,'depth':3000,'setup_complete':True},'items':[]}}
+    form=page.locator('#planner-assistant-dialog')
+    def open_form():
+        page.wait_for_function('()=>window.MF_PLANNER?.ready===true')
+        page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+        page.locator('#planner-assistant').click()
+        page.locator('#planner-wardrobe').click()
+    def button(name):return form.get_by_role('button',name=name,exact=True)
+    def field(name):return form.get_by_label(name,exact=True)
+    open_form()
+    field('Ширина, мм').fill('1100')
+    field('Общая высота шкафа от пола, мм').fill('2400')
+    button('2. Полки').click()
+    form.locator('[data-shelf-count="3"]').click()
+    button('4. Фасады').click()
+    field('Исполнение фасада').select_option('pair')
+    button('Индивидуальные').click()
+    field('Фасад 1, мм').fill('500')
+    expect(field('Фасад 2, мм')).to_have_value('594')
+    button('Применить ширины').click()
+    form.locator('[data-door-layout="quad"]').click()
+    field('Перегородка на стыке').select_option('0:1')
+    button('Индивидуальные').click()
+    field('Верх · Фасад 1, мм').fill('490')
+    expect(button('Применить ширины')).to_be_disabled()
+    field('Верх · Фасад 1, мм').fill('500')
+    field('Низ · Фасад 1, мм').fill('590')
+    expect(field('Верх · Фасад 2, мм')).to_have_value('594')
+    expect(field('Низ · Фасад 2, мм')).to_have_value('504')
+    button('Применить ширины').click()
+    finish(page,form)
+    def validate(expected):
+        scene=projects.projects[pid]['scene']
+        Scene.model_validate(scene)
+        panels=[it for it in scene['items'] if it.get('blank_axis')=='front']
+        assert sorted(it['width'] for it in panels)==sorted(expected)
+        return panels[0]['assistant_carcass']
+    original=validate([500,594,590,504])
+    assert original['spec']['front']['division']['shelf']==1
+    page.reload(wait_until='domcontentloaded')
+    open_form()
+    field('Действие со шкафом').select_option('update')
+    button('4. Фасады').click()
+    expect(field('Верх · Фасад 1, мм')).to_have_value('500')
+    expect(field('Низ · Фасад 1, мм')).to_have_value('590')
+    button('Одинаковые').click()
+    button('Применить ширины').click()
+    expect(field('Верх · Фасад 2, мм')).to_have_value('547')
+    field('Исполнение фасада').select_option('four')
+    button('Индивидуальные').click()
+    for i,w in enumerate([220,274,290],1):
+        field(f'Фасад {i}, мм').fill(str(w))
+    expect(field('Фасад 4, мм')).to_have_value('304')
+    button('Применить ширины').click()
+    finish(page,form,update=True)
+    edited=validate([220,274,290,304])
+    assert edited['group_id']==original['group_id'] and edited['spec']['dividerPositions']==[473]
+    with page.expect_download() as download:
+        click_bazis_export(page)
+    rows=json.loads(download.value.path().read_text(encoding='utf-8-sig'))['items']
+    assert len({r.get('joined_panel_id') for r in rows if r.get('door_side') and r.get('joined_panel_id','').startswith(edited['group_id']+':door-')})==4
+    print('PASS manual widths, both shelf rows, edit, support and native export',flush=True)
+
+
 if __name__=='__main__':
     ap=argparse.ArgumentParser()
     ap.add_argument('--live',action='store_true')
     live=ap.parse_args().live
     exercise(live,row_scenario)
     exercise(live,triple_scenario)
+    exercise(live,width_scenario,capabilities={'constructor_edit':True,'constructor_bazis_export':True})
