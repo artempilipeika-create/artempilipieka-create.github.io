@@ -1105,9 +1105,9 @@ class Scene(StrictModel):
                                     'A-mezzanine','B-mezzanine','C-mezzanine','D-mezzanine'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
     # Legacy single-module fields stay accepted so previously saved projects remain readable.
     module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
-    width: int=Field(default=1000,ge=1,le=3000)
-    height: int=Field(default=850,ge=1,le=3000)
-    depth: int=Field(default=450,ge=1,le=1200)
+    width: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=1000,ge=1,le=3000)
+    height: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=850,ge=1,le=3000)
+    depth: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=450,ge=1,le=1200)
     layout: Literal['drawers','doors','combo','niche']='combo'
     drawers: int=Field(default=3,ge=0,le=8)
     base: Literal['plinth','legs','wall']='plinth'
@@ -1150,6 +1150,17 @@ class Scene(StrictModel):
         for key, value in values.items():
             material_price_unit(material_price_key(key), value.unit)
         return values
+
+    @model_validator(mode='after')
+    def first_item_dimensions(self):
+        # scenePayload mirrors the first item for legacy readers. Fractional
+        # fields may only describe a real board with the same dimensions.
+        for key in ('width', 'height', 'depth'):
+            dimension = getattr(self, key)
+            if dimension % 1 and (self.module_type != 'blank' or not self.items
+                    or self.items[0].module_type != 'blank' or getattr(self.items[0], key) != dimension):
+                raise ValueError('Дробный размер проекта должен совпадать с первой деталью.')
+        return self
 
     @model_validator(mode='after')
     def wall_finish_placement(self):

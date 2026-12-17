@@ -74,6 +74,19 @@ def test_half_millimetre_panel_roundtrip(axis, dimensions):
     panel = FurnitureItem.model_validate(data)
     assert FurnitureItem.model_validate_json(panel.model_dump_json()) == panel
     assert panel.blank_edge_thickness_mm == data['blank_edge_thickness_mm']
+    payload = dict(module_type='blank', width=w, height=h, depth=d, items=[data])
+    saved = Scene.model_validate(payload).model_dump_json()
+    loaded = Scene.model_validate_json(saved)
+    assert (loaded.width, loaded.height, loaded.depth) == dimensions
+    assert loaded.items[0] == panel
+
+
+@pytest.mark.parametrize('value', [500.25, 500.3, 500.5, 500.8])
+def test_half_sizes_only_for_matching_first_panel(value):
+    with pytest.raises(ValidationError):
+        Scene(width=value)
+    with pytest.raises(ValidationError):
+        Scene(module_type='blank', width=value, items=[board()])
 
 
 @pytest.mark.parametrize('length', [500.25, 500.3, 500.8])

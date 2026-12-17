@@ -187,6 +187,59 @@ def check_album_downloads(page, pid):
     print('All four A3 book downloads verified on one saved project',flush=True)
 
 
+def exercise_sizes(page,projects):
+    from uuid import uuid4
+    pid=str(uuid4())
+    projects.projects[pid]={'project_id':pid, 'version':1, 'name':'QA boards', 'scene':{
+        'schema_version':2,'room':{'width':3000,'depth':3000,'height':2800,'setup_complete':True},'items':[]}}
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    panel(page,'left','catalog')
+    page.locator('#module-tabs [data-module-filter="blanks"]').click()
+    form=page.locator('#mf-blank-catalog')
+    form.get_by_role('button',name='Отдельная деталь',exact=True).click()
+    length=form.locator('input[name="length"]')
+    width=form.locator('input[name="partWidth"]')
+    for inp in (length,width):
+        expect(inp).to_have_attribute('step','0.5')
+    length.fill('500.3')
+    width.fill('500.8')
+    width.press('Tab')
+    expect(length).to_have_value('500.5')
+    expect(width).to_have_value('501')
+    form.locator('[data-blank-add]').click()
+    assert len(scene(page).items)==1, form.inner_text()[-240:]
+    print('Published manual panel snapped to 500.5 x 501',flush=True)
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    item=scene(page).items[0]
+    assert (item.blank_length_mm,item.blank_width_mm)==(500.5,501)
+    print('Published manual panel retained dimensions on reopen',flush=True)
+    inspector=page.locator('#mf-blank-inspector input[name="length"]')
+    if not inspector.is_visible():
+        panel(page,'right')
+    # The first board is placed against the left wall. Move its centre into
+    # the room before enlarging it so both ends have space to expand.
+    position=page.locator('#mf-blank-inspector input[name="x"]')
+    position.fill('0')
+    position.press('Tab')
+    assert scene(page).items[0].x == 0
+    inspector.fill('600.5')
+    inspector.press('Tab')
+    assert scene(page).items[0].blank_length_mm == 600.5
+    page.evaluate('()=>MF_PLANNER.bridge.save()')
+    page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+    item=scene(page).items[0]
+    assert (item.blank_length_mm,item.blank_width_mm,item.width,item.depth)==(600.5,501,600.5,501)
+    close_panels(page)
+    with page.expect_download() as downloaded:
+        click_bazis_export(page)
+    package=json.loads(downloaded.value.path().read_text(encoding='utf-8-sig'))
+    assert package['minimum_importer']=='9.9.90'
+    board=next(row['blank'] for row in package['items'] if row.get('blank'))
+    assert (board['length'],board['width'],board['size_step_mm'])==(600.5,501,.5)
+    print('Published manual panel input, snap 500.3 and 500.8, save, reopen, edit and BAZIS export verified',flush=True)
+
+
 def verify_inline_cards(page, projects, project_id):
     check_compact_actions(page, project_id)
     target, sibling = install_wardrobes(page)
@@ -276,6 +329,7 @@ def verify_inline_cards(page, projects, project_id):
         assert new.name == ('Моя боковина' if new.item_id == saved_kitchen[0]['item_id'] else old.name)
     check_export_menu(page, project_id)
     check_album_downloads(page, project_id)
+    exercise_sizes(page, projects)
     page.set_viewport_size({'width': 390, 'height': 844})
     assert page.evaluate("""() => {
         const rect=selector=>document.querySelector(selector).getBoundingClientRect();
