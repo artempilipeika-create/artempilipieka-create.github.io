@@ -3,6 +3,7 @@
 The native application runs on the owner's PC. No subprocess, path or URL
 from the request is used here. The station cannot download finished files.
 """
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -12,14 +13,18 @@ import re
 import shutil
 import threading
 import time
+import logging
+from datetime import datetime, timezone
+from urllib.parse import quote
 from contextlib import contextmanager
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
-from .constructor_access import can_export
+from . import b3d_archive, catalogue
+from .constructor_access import can_design, can_export
 from .db import transaction
 from .security import identity
 
@@ -30,6 +35,7 @@ MAX_FILE = 128 * 1024**2
 LIFETIME = 72 * 3600
 TIMEOUT = 15 * 60
 LOCK = threading.Lock()
+RENDER = threading.BoundedSemaphore(2)
 COUNTERS = ('loaded', 'fragments', 'panels', 'hardware', 'holes', 'edges', 'cuts', 'notes')
 STAGES = {'queued', 'checking', 'building', 'saving', 'reopening', 'uploading'}
 
@@ -54,11 +60,47 @@ def owner_enabled(user):
                 and hmac.compare_digest(owner, digest(user['email'].strip().lower().encode())))
 
 
+def shared():
+    return os.getenv('MF_B3D_USERS') == 'station' and all(SHA.fullmatch(v) for v in configuration())
+
+
 def browser(settings, request):
     with transaction(settings) as conn:
         user = identity(conn, request)
-        require(owner_enabled(user) and can_export(conn, user), 403)
-        return str(user['user_id'])
+        uid = str(user['user_id'])
+        if owner_enabled(user) and can_export(conn, user):
+            return uid, ''
+        require(shared() and user.get('account_status') == 'active' and can_design(conn, user), 403)
+        return None, digest(('mf-b3d-user/' + uid).encode())
+
+
+def scene_document(settings, request, scope, data):
+    """Public users supply a typed scene. Only site code chooses native operations."""
+    from .three_d_api import Create, normalized_project_scene
+    from .constructor_document import materials_for_scene, render_document
+    require(set(data) <= {'name', 'scene', 'project_id'}, 400)
+    try:
+        body = Create.model_validate({'name': data.get('name'), 'scene': data.get('scene')})
+        pid = UUID(str(data['project_id'])) if data.get('project_id') else None
+        scene = normalized_project_scene(body.scene.model_dump(mode='json'))
+    except (ValueError, KeyError, TypeError):
+        require(False, 422)
+    require(RENDER.acquire(blocking=False), 429)
+    try:
+        with transaction(settings) as conn:
+            user = identity(conn, request)
+            require(can_design(conn, user) and scope == digest(('mf-b3d-user/' + str(user['user_id'])).encode()), 403)
+            if pid:
+                require(conn.execute('''SELECT 1 FROM mf_3d_projects
+                        WHERE project_id=%s AND owner_user_id=%s AND archived_at IS NULL''',
+                                     (pid, user['user_id'])).fetchone(), 404)
+            materials = materials_for_scene(conn, scene, catalogue.active(conn), editable_b3d=True)
+        row = dict(project_name=body.name, scene=scene, submitted_at=datetime.now(timezone.utc))
+        return json.loads(render_document(row, materials, editable_b3d=True))
+    except (ValueError, TypeError, KeyError):
+        require(False, 422)
+    finally:
+        RENDER.release()
 
 
 def machine(request):
@@ -112,9 +154,13 @@ def cleanup(root):
             continue
         job = read(entry)
         if job['expires'] <= now:
+            if job.get('archived') or job.get('archiving'):
+                # Retry the private object deletion outside the queue lock.
+                write(path(root, entry.stem, '.expired'), {'id': entry.stem})
             for ext in ('.part', '.input', '.b3d', '.json'):
                 path(root, entry.stem, ext).unlink(missing_ok=True)
-        elif job['state'] in STAGES and job['created'] + TIMEOUT <= now:
+        elif job['state'] in STAGES and (job.get('started') or job['created']) + TIMEOUT <= now and (
+                job.get('started') or not job.get('editable')):
             fail(root, job, 'expired')
 
 
@@ -149,11 +195,14 @@ def find(root, key):
 
 
 def public(job):
-    return {k: v for k, v in job.items() if k not in ('digest', 'expected', 'sample')}
+    return {k: v for k, v in job.items() if k in (
+        'name', 'id', 'created', 'expires', 'state', 'stats', 'hash', 'bytes', 'reason',
+        'warnings', 'partial', 'version', 'sample')}
 
 
-def new_job(root, name, sha, count, sample=False):
-    current = jobs(root)
+def new_job(root, name, sha, count, sample=False, scope=''):
+    all_jobs = jobs(root)
+    current = [j for j in all_jobs if j.get('scope', '') == scope]
     if sample:
         previous = next((j for j in current if j['sample'] and j['state'] in STAGES | {'ready'}), None)
         if previous:
@@ -161,10 +210,12 @@ def new_job(root, name, sha, count, sample=False):
             return previous
     require(len([j for j in current if j['state'] in STAGES]) < 2, 429)
     require(len(current) < 30 and sum(j['state'] == 'ready' for j in current) < 10, 429)
+    require(len(all_jobs) < 2000 and sum(j['state'] in STAGES for j in all_jobs) < 80, 429)
     require(shutil.disk_usage(root).free > MAX_FILE * 2 + 100_000_000, 507)
     now = int(time.time())
     return {'id': uuid4().hex, 'name': name, 'digest': sha, 'created': now,
-            'expires': now + LIFETIME, 'state': 'queued', 'expected': count, 'sample': sample}
+            'expires': now + LIFETIME, 'state': 'queued', 'expected': count, 'sample': sample,
+            'scope': scope, 'version': 2025}
 
 
 def fail(root, job, reason):
@@ -209,6 +260,93 @@ def hash_file(source):
         return hashlib.file_digest(handle, 'sha256').hexdigest()
 
 
+def archive_tick(settings):
+    """Keep local results readable until their private upload is confirmed."""
+    if not b3d_archive.configured() or not all(SHA.fullmatch(v) for v in configuration()):
+        return
+    with locked(settings) as root:
+        expired = [f for f in root.glob('*.expired') if KEY.fullmatch(f.stem)]
+        waiting = [j for j in jobs(root) if j['state'] == 'ready' and not j.get('archived')]
+        job = waiting[-1] if waiting else None
+        if job:
+            job['archiving'] = True
+            save(root, job)
+    for marker in expired:
+        b3d_archive.remove({'id': marker.stem})
+        marker.unlink(missing_ok=True)
+    if not job:
+        return
+    file = path(root, job['id'], '.b3d')
+    require(file.is_file() and not file.is_symlink() and hash_file(file) == job['hash'], 409)
+    b3d_archive.store(job, file)
+    with locked(settings) as root:
+        if not path(root, job['id'], '.json').exists():
+            return
+        latest = find(root, job['id'])
+        if latest['state'] == 'ready' and latest['hash'] == job['hash']:
+            latest.update(archived=True, archiving=False)
+            save(root, latest)
+            file.unlink(missing_ok=True)
+
+
+async def maintain(settings):
+    while True:
+        try:
+            await asyncio.to_thread(archive_tick, settings)
+        except Exception as exc:
+            logging.getLogger(__name__).warning('Private B3D storage retry (%s)', type(exc).__name__)
+        await asyncio.sleep(25)
+
+
+def warnings(messages):
+    require(isinstance(messages, list))
+    return list(dict.fromkeys(' '.join(t.split())[:200] for t in messages[:60] if isinstance(t, str) and t.strip()))
+
+
+def editable_input(data):
+    """Missing native objects are explicitly reported. Never relax path or source checks."""
+    notes = warnings(data.pop('b3d_warnings', []))
+    skipped = data.pop('skipped_non_bazis', [])
+    require(isinstance(skipped, list) and isinstance(data.get('items'), list))
+    for obj in skipped:
+        require(isinstance(obj, dict))
+        notes.append('Нет фрагмента для «' + str(obj.get('name') or 'модуль')[:140] + '».')
+    kept = []
+    for item in data['items']:
+        require(isinstance(item, dict))
+        if not item.get('source_file') or not item.get('source_sha256'):
+            notes.append('Без исходного фрагмента — ' + str(item.get('name') or 'деталь')[:140])
+        else:
+            kept.append(item)
+    require(kept, 422)
+    data.update(skipped_non_bazis=[], items=kept)
+    return warnings(notes)
+
+
+def enqueue(settings, request, uid, scope, data):
+    if scope:
+        data = scene_document(settings, request, scope, data)
+        require(data.get('editable_b3d') is True, 422)
+    editable = data.get('editable_b3d') is True
+    notes = editable_input(data) if editable else []
+    raw = project(data)
+    name = str(data.get('project_name') or 'Мебель')[:100]
+    key = {k: v for k, v in data.items() if k != 'exported_at'}
+    fingerprint = digest(json.dumps([key, notes], sort_keys=True, ensure_ascii=False).encode())
+    with locked(settings, uid) as root:
+        if editable:
+            for existing in jobs(root):
+                if (existing.get('scope', '') == scope and existing.get('fingerprint') == fingerprint
+                        and (existing['state'] in STAGES or existing['state'] == 'ready' and not existing.get('partial'))):
+                    return public(existing)
+        job = new_job(root, name, digest(raw), len(data['items']), scope=scope)
+        job.update(editable=editable, warnings=notes, partial=bool(notes), fingerprint=fingerprint,
+                   submitted=time.time_ns())
+        write(path(root, job['id'], '.input'), raw)
+        save(root, job)
+        return public(job)
+
+
 def accept(root, job, data):
     require(job['state'] in STAGES and job['digest'] == data.get('digest'), 409)
     key = job['id']
@@ -217,8 +355,17 @@ def accept(root, job, data):
     require(type(size) is int and 2048 < size <= MAX_FILE and type(offset) is int
             and 0 <= offset < size and isinstance(sha, str) and SHA.fullmatch(sha))
     stats = {k: data.get(k) for k in COUNTERS}
-    require(all(type(v) is int and 0 <= v < 10_000_000 for v in stats.values())
-            and stats['loaded'] == job['expected'] and stats['panels'] and stats['fragments'])
+    require(all(type(v) is int and 0 <= v < 10_000_000 for v in stats.values()) and stats['fragments'])
+    extra = warnings(data.get('warnings', []))
+    if job.get('editable'):
+        require(0 < stats['loaded'] <= job['expected'])
+        if stats['loaded'] != job['expected']:
+            extra.insert(0, f"Перенесено {stats['loaded']} из {job['expected']} элементов.")
+        if offset == 0:
+            job['warnings'] = warnings(extra + job.get('warnings', []))
+            job['partial'] = bool(job['warnings'])
+    else:
+        require(stats['loaded'] == job['expected'] and stats['panels'] and not extra)
     try:
         block = base64.b64decode(data.get('data', ''), validate=True)
     except (ValueError, TypeError):
@@ -248,39 +395,45 @@ def router(settings):
 
     @api.get('/jobs')
     def history(request: Request):
-        uid = browser(settings, request)
+        uid, scope = browser(settings, request)
         with locked(settings, uid) as root:
             pulse = root / 'pulse'
             status = read(pulse) if pulse.exists() and time.time() - pulse.stat().st_mtime < 45 else 'off'
-            return {'station': status, 'jobs': [public(j) for j in jobs(root)]}
+            if scope and not (root / 'direct').exists():
+                status = 'off'
+            return {'station': status, 'jobs': [public(j) for j in jobs(root) if j.get('scope', '') == scope]}
 
     @api.post('/jobs', status_code=202)
     async def create(request: Request):
-        uid = browser(settings, request)
+        uid, scope = browser(settings, request)
         data = await body(request, 24_000_000)
-        raw = project(data)
-        name = str(data.get('project_name') or 'Мебель')[:100]
-        with locked(settings, uid) as root:
-            job = new_job(root, name, digest(raw), len(data['items']))
-            key = job['id']
-            write(path(root, key, '.input'), raw)
-            save(root, job)
-            return public(job)
+        return await asyncio.to_thread(enqueue, settings, request, uid, scope, data)
 
     @api.get('/jobs/{key}/file')
     def download(key: str, request: Request):
-        uid = browser(settings, request)
+        uid, scope = browser(settings, request)
         with locked(settings, uid) as root:
             job = find(root, key)
+            require(job.get('scope', '') == scope, 404)
             require(job['state'] == 'ready', 409)
             file = path(root, key, '.b3d')
-            require(file.is_file() and not file.is_symlink() and file.stat().st_size == job['bytes']
-                    and hash_file(file) == job['hash'], 409)
             name = 'Martin-Forest-25' if job['sample'] else re.sub(r'[^\w .-]', '', job['name']).strip(' .')[:70]
             if not job['sample']:
                 name = 'MF-' + (name or 'project') + '-' + key[:8]
-            return FileResponse(file, filename=name + '.b3d', media_type='application/octet-stream',
-                                headers={'Cache-Control': 'private, no-store', 'X-B3D-SHA256': job['hash']})
+            if job.get('partial'):
+                name += '-partial'
+            if not job.get('archived'):
+                require(file.is_file() and not file.is_symlink() and file.stat().st_size == job['bytes'], 409)
+                raw = file.read_bytes()
+        if job.get('archived'):
+            try:
+                raw = b3d_archive.download(job)
+            except Exception:
+                require(False, 503)
+        require(len(raw) == job['bytes'] and digest(raw) == job['hash'], 409)
+        return Response(raw, media_type='application/octet-stream', headers={
+            'Cache-Control': 'private, no-store', 'X-B3D-SHA256': job['hash'],
+            'Content-Disposition': "attachment; filename*=UTF-8''" + quote(name + '.b3d')})
 
     @api.post('/worker/sample')
     async def sample(request: Request):
@@ -303,10 +456,23 @@ def router(settings):
             pulse = root / 'pulse'
             if not pulse.exists() or pulse.stat().st_mtime < time.time() - 12 or read(pulse) != status:
                 write(pulse, status)
-            active = [j for j in jobs(root) if j['state'] in STAGES]
+            direct = data.get('reader') == 4
+            ready = root / 'direct'
+            if direct and not ready.exists():
+                write(ready, True)
+            if not direct:
+                ready.unlink(missing_ok=True)
+            active = [j for j in jobs(root) if j['state'] in STAGES
+                      and (not j.get('scope') or (shared() and direct))]
             if not active:
                 return {'job': None}
-            job = active[-1]
+            job = min(active, key=lambda j: (not j.get('started'), j.get('submitted', j['created'] * 10**9)))
+            if status == 'off' and not job.get('started') and job.get('editable'):
+                return {'job': None}
+            if status != 'off' and not job.get('started'):
+                job['started'] = int(time.time())
+                job['expires'] = max(job['expires'], job['started'] + TIMEOUT)
+                save(root, job)
             if job['id'] == data.get('id'):
                 state = data.get('state')
                 if state == 'failed':
@@ -315,21 +481,24 @@ def router(settings):
                 if state in STAGES and job['state'] != state:
                     job.update(state=state)
                     save(root, job)
-            return {'job': job}
+            return {'job': {**{k: job[k] for k in ('id', 'sample', 'digest', 'expected', 'state')},
+                            'temporary': bool(job.get('scope'))}}
 
     @api.post('/worker/{key}/project')
     def source(key: str, request: Request):
         machine(request)
         with locked(settings) as root:
             job = find(root, key)
-            require(not job['sample'] and job['state'] in STAGES, 409)
+            require(not job['sample'] and job['state'] in STAGES and (not job.get('scope') or shared()), 409)
             return FileResponse(path(root, key, '.input'), media_type='application/json')
 
     @api.post('/worker/{key}/part')
     async def upload(key: str, request: Request):
         machine(request)
-        data = await body(request, CHUNK * 4 // 3 + 2048)
+        data = await body(request, CHUNK * 4 // 3 + 200_000)
         with locked(settings) as root:
-            return accept(root, find(root, key), data)
+            job = find(root, key)
+            require(not job.get('scope') or shared(), 403)
+            return accept(root, job, data)
 
     return api

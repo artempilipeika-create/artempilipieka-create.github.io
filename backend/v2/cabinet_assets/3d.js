@@ -1560,36 +1560,46 @@ async function exportBazisProjectReady(mode){
       }
     }
     for(const [label,panels]of [['Цоколь',state.plinths||[]],['Стеновая панель',state.wallPanels||[]]])for(const p of panels)if(p.material_id){const m=materials.get(String(p.material_id));if(!m||!(m.name||m.article))missing.push(label+' · '+p.material_id);}
-    if(missing.length){status('Экспорт не создан: не удалось загрузить выбранные материалы. Повторите экспорт или выберите материал заново. '+[...new Set(missing)].join('; '));return;}
+    if(!direct&&missing.length){status('Экспорт не создан: не удалось загрузить выбранные материалы. Повторите экспорт или выберите материал заново. '+[...new Set(missing)].join('; '));return;}
+    const options=direct?{b3d:true,missingMaterials:missing}:null;
     if(state.items.some(it=>it.blank_machining?.some(c=>c.lightSystem))){
       const original=JSON.stringify(state.items);
       const profiles=await globalThis.MF_BLANKS_NATIVE.nativeLiraProfiles(state.items,api);
       if(original!==JSON.stringify(state.items))throw Error('Шкаф изменился во время расчёта профиля. Повторите экспорт.');
-      return exportBazisProject(profiles,direct?{b3d:true}:null);
+      return exportBazisProject(profiles,options);
     }
-    return exportBazisProject([],direct?{b3d:true}:null);
+    return exportBazisProject([],options);
   }catch(error){status('Экспорт не создан: '+(error.message||String(error)));}
   finally{button.disabled=false;}
 }
 function exportBazisProject(liraProfiles=[], documentOptions=null){
   // Export is read-only: do not migrate source pins in the active scene.
+  const editable=documentOptions?.b3d===true;
+  const notices=[];
+  function notice(text){
+    if(!text)return;
+    const message=String(text).slice(0,200);
+    if(!notices.includes(message)&&notices.length<40)notices.push(message);
+  }
+  for(const name of documentOptions?.missingMaterials||[])notice('Материал не найден. '+name);
   const gate=globalThis.MF_BLANKS_NATIVE?.hardwareReadiness;
-  if(gate){
+  if(gate&&!editable){
     const failure=gate(state,globalThis.MF_PROJECT_SAFETY?.app?.scene?.entries).issues.find(issue=>issue.severity==='error');
     if(failure){status('Проверка фурнитуры · '+failure.name+' · '+failure.message);return;}
   }
-  if(state.items.some(item=>item.draft_execution)){
+  if(!editable&&state.items.some(item=>item.draft_execution)){
     status('В проекте есть эскиз нового исполнения. Откройте «Проверить проект», чтобы увидеть условия выпуска в БАЗИС.');return;
   }
-  const briefError=globalThis.MF_PRODUCTION_NOTES?.validate(state);
+  const briefError=!editable&&globalThis.MF_PRODUCTION_NOTES?.validate(state);
   if(briefError){status(briefError);return;}
-  const plinthError=globalThis.MF_ACCESSORIES?.plans(state).find(p=>p.error)?.error;if(plinthError){status(plinthError);return;}
+  const plinthError=globalThis.MF_ACCESSORIES?.plans(state).find(p=>p.error)?.error;
+  if(plinthError){if(editable)notice(plinthError);else{status(plinthError);return;}}
   let wallPanelItems=[];
   try{
     if(state.wallPanels?.some(p=>p.kind==='skinali')&&!globalThis.MF_WALL_FINISHES?.nativeItems)throw Error('Модуль экспорта скинали не загружен. Обновите страницу и повторите экспорт.');
     wallPanelItems=globalThis.MF_WALL_FINISHES?.nativeItems(state,id=>materials.get(String(id)))||[];
-  }catch(error){status('Экспорт не создан: '+error.message);return;}
-  const invalid=state.items.map(it=>globalThis.MF_FURNITURE_CORE.dimensionError(it,templateFor(it))).find(Boolean);
+  }catch(error){if(editable)notice('Стеновые панели не перенесены. '+error.message);else{status('Экспорт не создан: '+error.message);return;}}
+  const invalid=!editable&&state.items.map(it=>globalThis.MF_FURNITURE_CORE.dimensionError(it,templateFor(it))).find(Boolean);
   if(invalid){status(invalid);return;}
   let doorHardware=[],rodItems=[],fittingItems=[],wardrobeDrawerItems=[],hingeItems=[],blankItems=[],topTrimItems=[],hookItems=[],supportItems=[],jointItems=[],footItems=[];
   try{
@@ -1614,15 +1624,15 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     try{
       if(!globalThis.MF_NATIVE_SOCKETS)throw Error('Обновите страницу для экспорта розеток.');
       socketItems=globalThis.MF_NATIVE_SOCKETS(state.room);
-    }catch(error){status('Экспорт не создан: '+error.message);return;}
+    }catch(error){if(editable)notice('Розетки не перенесены. '+error.message);else{status('Экспорт не создан: '+error.message);return;}}
   }
   if(!bazisItems.length&&!blankItems.length&&!socketItems.length){
+    if(editable)throw Error('В текущем проекте нет элементов для БАЗИС.');
     alert('В проекте нет модулей из раздела «Мои БАЗИС». Для родной модели .b3d нужны исходные .fr3d.');
     status('Экспорт БАЗИС: нет родных модулей.');
     return;
   }
-  if(documentOptions?.b3d&&missing.length)throw Error('Нет исходных фрагментов БАЗИС для модулей «'+missing.map(m=>m.name).join('», «')+'».');
-  if(missing.length&&!confirm(
+  if(!editable&&missing.length&&!confirm(
     'В проекте есть '+missing.length+' модулей без исходного .fr3d.\n\n'+
     'Они не смогут стать родными объектами БАЗИС и будут пропущены. Продолжить?'
   ))return;
@@ -1931,8 +1941,14 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(blankItems.some(row=>row.runner_article==='750.5501S'))payload.minimum_importer='9.9.77';
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
   if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.sink_kit||row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.86';
+  if(editable){
+    for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
+    for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');
+    for(const item of state.items.filter(i=>i.draft_execution))notice('Эскиз «'+item.name+'». Исполнение требует доработки.');
+    payload.editable_b3d=true;
+    payload.b3d_warnings=notices;
+  }
   const json=JSON.stringify(payload,null,2);
-  if(documentOptions?.b3d&&pendingCountertops.length)throw Error('Не подготовлены столешницы. '+pendingCountertops.map(p=>p.label+' · '+p.native_notes.join(' ')).join(' '));
   if(documentOptions)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+
     pendingCountertops.map(a=>a.label+' · '+a.target.width+' × '+a.target.depth+' мм. '+a.native_notes.join(' ')).join('\n')+
@@ -2053,6 +2069,10 @@ async function start(){
       const {openB3d}=await import('/account/planner/b3d-ui.mjs');
       openB3d(async()=>{
         if(!state.items.length)throw Error('Добавьте в проект хотя бы один шкаф.');
+        if(user.capabilities.constructor_b3d_scene){
+          return JSON.stringify({name:$('project-name').value.trim()||'3D-проект',
+            project_id:project?.project_id||null,scene:scenePayload()});
+        }
         $('status').textContent='';
         const doc=await exportBazisProjectReady('b3d');
         if(!doc)throw Error($('status').textContent||'Завершите подготовку проекта и повторите выгрузку.');

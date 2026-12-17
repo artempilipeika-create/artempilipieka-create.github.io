@@ -18,4 +18,8 @@
 #mf-b3d article a{flex-shrink:0;background:#e6f4ec;padding:10px 12px;border-radius:10px;text-decoration:none}
 #mf-b3d article a:hover{background:#d3eadd}
 #mf-b3d .b3d-problem{color:#953f1d}
+#mf-b3d details.b3d-problem{margin:8px 0 2px;background:#fff3e3;border-radius:8px;padding:8px 12px;font-size:13px}
+#mf-b3d details.b3d-problem summary{cursor:pointer;font-weight:650}
+#mf-b3d details.b3d-problem ul{margin:6px 0;padding-left:17px}
+#mf-b3d article>div{flex:1 1 235px}
 #mf-b3d .b3d-muted{margin-top:15px}

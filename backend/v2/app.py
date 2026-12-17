@@ -44,6 +44,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         worker = None
         backup_worker = None
         activity_worker = asyncio.create_task(activity_api.maintain(settings)) if enabled else None
+        b3d_worker = asyncio.create_task(b3d_station.maintain(settings)) if enabled and os.getenv('MF_B3D_STORAGE') == 's3' else None
         if enabled and dispatch_constructor_orders:
             from .constructor_dispatch import run_worker
             worker = asyncio.create_task(run_worker(settings, site_origin=policy.public_origin or policy.origin))
@@ -52,7 +53,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         try:
             yield
         finally:
-            for task in (worker, backup_worker, activity_worker):
+            for task in (worker, backup_worker, activity_worker, b3d_worker):
                 if task:
                     task.cancel()
             for task in (task for task in (worker, backup_worker, activity_worker) if task):

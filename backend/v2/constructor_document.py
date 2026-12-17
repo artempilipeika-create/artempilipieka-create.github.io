@@ -18,7 +18,7 @@ ROOT = Path(__file__).parent
 MAX_DOCUMENT_BYTES = 48_000_000
 
 
-def materials_for_scene(conn, scene, release):
+def materials_for_scene(conn, scene, release, *, editable_b3d=False):
     ids = set()
     required = set()
     for item in scene.get('items', ()):
@@ -39,7 +39,7 @@ def materials_for_scene(conn, scene, release):
     variant_ids = [UUID(ident) for ident in ids - {WORKTOP_ID}]
     rows = material_snapshots(conn, release, variant_ids, include_archived=True)
     materials.update((key, safe_item(*row)) for key,row in rows.items())
-    if any(not (materials.get(ident, {}).get('name') or materials.get(ident, {}).get('article')) for ident in required):
+    if not editable_b3d and any(not (materials.get(ident, {}).get('name') or materials.get(ident, {}).get('article')) for ident in required):
         raise ValueError('CONSTRUCTOR_MATERIAL_UNAVAILABLE')
     return materials
 
@@ -57,8 +57,9 @@ def lighting_for_scene(scene):
     return [lighting_quote(runs) for runs in groups.values()]
 
 
-def render_document(row, materials, *, legacy_module_order=False):
-    require_complete_executions(row['scene'])
+def render_document(row, materials, *, legacy_module_order=False, editable_b3d=False):
+    if not editable_b3d:
+        require_complete_executions(row['scene'])
     node = which('node')
     if not node:
         raise ValueError('CONSTRUCTOR_EXPORT_FAILED')
@@ -67,6 +68,7 @@ def render_document(row, materials, *, legacy_module_order=False):
         'exportedAt': row['submitted_at'].isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
         'lightingQuotes': lighting_for_scene(row['scene']),
         'legacyModuleOrder': legacy_module_order,
+        'editableB3d': editable_b3d,
     }
     run = subprocess.run([node, str(ROOT / 'constructor_native.mjs')],
                          input=json.dumps(payload, ensure_ascii=False, default=str).encode(),

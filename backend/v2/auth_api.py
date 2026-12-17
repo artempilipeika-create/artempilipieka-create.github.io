@@ -180,9 +180,11 @@ def router(settings, policy):
                                       'constructor_assembly_pdf':can_export_assembly(conn,user),
                                       'commercial_cut':can_commercial_cut(conn,user),
                                       'email_verification_request':user['account_status']=='active' and not user['email_verified_at']}
-            from .b3d_station import owner_enabled
+            from .b3d_station import owner_enabled, shared
             if result['capabilities']['constructor_bazis_export'] and owner_enabled(user):
                 result['capabilities']['constructor_b3d'] = True
+            elif shared() and result['capabilities']['constructor_edit'] and user['account_status'] == 'active':
+                result['capabilities'].update(constructor_b3d=True, constructor_b3d_scene=True)
             return result
 
     @api.post('/logout',status_code=204)

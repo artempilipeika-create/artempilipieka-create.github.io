@@ -5,7 +5,7 @@ document.head.append(style);
 const root='/api/v2/b3d/jobs';
 const labels={
   queued:'В очереди',checking:'Проверяем фрагменты',building:'БАЗИС собирает модель',
-  saving:'Сохраняем .b3d',reopening:'Сверяем модель после открытия',uploading:'Передаём файл в кабинет'
+  saving:'Сохраняем .b3d',reopening:'Открываем сохранённый файл',uploading:'Передаём файл в кабинет'
 };
 function el(tag,text,cls){
   const node=document.createElement(tag);
@@ -21,7 +21,9 @@ async function request(body){
   if(!response.ok){
     throw Error(({
       401:'Войдите в кабинет заново.',403:'Нет доступа к файлам БАЗИС.',
-      400:'Проверьте фрагменты и материалы. Сборка доступна только для полного проекта.',
+      400:'Не удалось прочитать данные проекта.',
+      404:'Этот проект недоступен. Откройте свой проект и повторите выгрузку.',
+      422:'Не удалось подготовить элементы для БАЗИС. Проверьте состав проекта.',
       413:'Проект превышает допустимый размер.',
       429:'Очередь или архив заполнены. Дождитесь окончания сборки или освобождения места.',
       507:'На сервере недостаточно места для новой модели.'
@@ -53,8 +55,9 @@ export function openB3d(generate){
     design.href='/constructor';
     dialog.append(design);
   }
-  dialog.append(notice,el('h3','Последние сборки'),list,
-    el('p','Готовые файлы доступны в этом кабинете 72 часа. Для скачивания станция может быть выключена.','b3d-muted'));
+  dialog.append(notice,el('h3','Мои модели'),list,
+    el('p','БАЗИС-Мебельщик 2025. Открытие в версии 2024 и старше не гарантируется.','b3d-muted'),
+    el('p','Файлы хранятся 72 часа. Перед производством проверьте конструкцию и присадку.','b3d-muted'));
   document.body.append(dialog);
   dialog.showModal();
   let timer,follow='',busy=false,version=0,previous='';
@@ -73,34 +76,46 @@ export function openB3d(generate){
       const link=el('a'),address=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
       link.href=address;
       const name=job.name.replace(/[^\p{L}\d ._-]/gu,'').trim().slice(0,70);
-      link.download=job.name==='Кухня №25'?'Martin-Forest-25.b3d':'MF-'+(name||'project')+'-'+job.id.slice(0,8)+'.b3d';
+      link.download=job.sample?'Martin-Forest-25.b3d':'MF-'+(name||'project')+'-'+job.id.slice(0,8)+(job.partial?'-partial':'')+'.b3d';
       document.body.append(link);
       link.click();
       link.remove();
       setTimeout(()=>URL.revokeObjectURL(address),60000);
-      notice.textContent='Файл проверен. Если браузер не начал скачивание, нажмите «Скачать .b3d».';
+      notice.textContent=job.partial?'Скачивается неполная модель. Подробности указаны рядом с файлом.':
+        'Модель готова. Если загрузка не началась, нажмите «Скачать .b3d».';
     }catch(error){notice.textContent=error instanceof TypeError?'Не удалось получить модель. Повторите скачивание.':error.message;}
     finally{transferring=false;}
   }
   function display({jobs,station:mode}){
-    station.textContent=mode==='waiting'?'Станция на ПК готова к сборке.':
-      mode==='busy'?'Станция на ПК собирает модель.':
-      'Станция не на связи. Для новой сборки запустите её на основном ПК и оставьте БАЗИС открытым.';
+    station.textContent=mode==='waiting'?'Станция готова к сборке.':
+      mode==='busy'?'Станция занята. Модели собираются по очереди.':
+      'Станция выключена. Задание будет ждать до 72 часов. Готовые модели можно скачать сейчас.';
     station.dataset.mode=mode;
-    build.disabled=busy||!!follow||mode==='off';
+    build.textContent=mode==='off'?'Поставить в очередь':'Собрать и скачать .b3d';
+    build.disabled=busy||!!follow;
     const signature=JSON.stringify(jobs);
     if(signature===previous)return;
     previous=signature;
     list.replaceChildren();
-    if(!jobs.length)list.append(el('p','Здесь появятся проверенные модели.','b3d-muted'));
+    if(!jobs.length)list.append(el('p','Здесь появятся ваши модели.','b3d-muted'));
     for(const job of jobs){
       const row=el('article'),desc=el('div'),detail=el('p');
       desc.append(el('strong',job.name),el('small',date(job.created)),detail);
       row.append(desc);
       list.append(row);
+      if(job.partial){
+        const warnings=el('details',null,'b3d-problem');
+        warnings.append(el('summary',job.state==='ready'?'Неполная модель':'Ограничения выгрузки'));
+        const reasons=el('ul');
+        for(const reason of job.warnings||[])reasons.append(el('li',reason));
+        warnings.append(reasons);
+        warnings.open=true;
+        desc.append(warnings);
+      }
       if(job.state==='ready'){
         const s=job.stats;
-        detail.textContent=[s.panels+' пан.',s.hardware+' креп.',s.holes+' отв.',(job.bytes/1048576).toFixed(1)+' МБ'].join(' · ');
+        detail.textContent=[s.panels+' пан.',s.hardware+' креп.',s.holes+' отв.',(job.bytes/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МБ'].join(' · ');
+        desc.append(el('small','Скачать до '+date(job.expires)));
         const link=el('a','Скачать .b3d','b3d-link');
         link.href=root+'/'+encodeURIComponent(job.id)+'/file';
         link.download='';
@@ -109,14 +124,14 @@ export function openB3d(generate){
         row.append(link);
         if(follow===job.id){
           follow='';
-          build.disabled=mode==='off';
+          build.disabled=false;
           link.click();
         }
       }else if(job.state==='failed'){
         detail.textContent=job.reason==='expired'?'Истекло время ожидания. Повторите сборку.':
-          'Станция не подтвердила комплектность. Проверьте фрагменты и журнал сборки на ПК.';
+          'Не удалось создать файл БАЗИС. Проверьте исходные элементы проекта.';
         detail.className='b3d-problem';
-        if(follow===job.id){follow='';build.disabled=mode==='off';notice.textContent='Сборка остановлена.';}
+        if(follow===job.id){follow='';build.disabled=false;notice.textContent='Сборка остановлена.';}
       }else{
         detail.textContent=labels[job.state]||'Ожидаем станцию';
       }
@@ -137,19 +152,19 @@ export function openB3d(generate){
       list.replaceChildren();
       previous='';
     }
-    if(v===version&&dialog.open)timer=setTimeout(refresh,follow?2500:6000);
+    if(v===version&&dialog.open)timer=setTimeout(refresh,follow&&station.dataset.mode!=='off'?2500:10000);
   }
   build.disabled=true;
   build.onclick=async()=>{
     if(busy||follow)return;
     busy=build.disabled=true;
-    notice.textContent='Проверяем проект…';
+    notice.textContent='Подготавливаем модель…';
     try{
       const json=await generate();
       if(!dialog.open)return;
       const job=await request(json);
       follow=job.id;
-      notice.textContent='После проверки файла загрузка начнётся автоматически. Окно можно закрыть и скачать файл позже.';
+      notice.textContent='Скачивание начнётся автоматически. Окно можно закрыть и забрать файл позже в кабинете.';
     }catch(e){notice.textContent=e.message;}
     finally{
       busy=false;
