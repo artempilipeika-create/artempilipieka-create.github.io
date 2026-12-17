@@ -8,6 +8,7 @@ import {validateBlank,geometryFromBlank,blankMaterialError} from './blanks-model
 import {projectBackMount} from './panel-machining.mjs';
 import {KITCHEN_PLANNING_DEFAULTS,projectStockKitchen,startKitchenPlanning} from './kitchen-planning.mjs';
 import {fillingClearanceError} from './kitchen-filling-geometry.mjs';
+import {refitTrimPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {sameKitchenTrim} from './kitchen-trims.mjs';
 import {KITCHEN_PARAMETERS,sourceHasBack,kitchenGroup,upperWorktopTop,productionParts,sourceOffsets,clone,elevation,mountedItems,tier,isTallModule,heights,dimensionError,placementError,normalizeKitchen,withDefaultMaterials,kitchenSettings,productionShelves,TALL_FAMILY,TALL_GOLA_FAMILY,APPLIANCE_TALL_FAMILY,tallDefaultId} from './furniture-core.mjs';
 export class StateAdapter{
@@ -77,8 +78,11 @@ export class StateAdapter{
   remove(id){
     assertRemovable(this.items,id);
     const idx=this.items.findIndex(x=>x.item_id===id),trim=this.items[idx]?.kitchen_trim;
-    if(idx>=0)this.state.items=this.items.filter(it=>it.item_id!==id&&it.kitchen_trim?.cabinet_id!==id&&
-      !(trim&&it.kitchen_trim&&sameKitchenTrim(it.kitchen_trim,trim)));
+    if(idx>=0){
+      const next=this.items.filter(it=>it.item_id!==id&&it.kitchen_trim?.cabinet_id!==id&&
+        !(trim&&it.kitchen_trim&&sameKitchenTrim(it.kitchen_trim,trim)));
+      this.state.items=trim?refitTrimPlinths(next):next;
+    }
     this.bridge.select(this.items[Math.min(idx,this.items.length-1)]?.item_id||null);
   }
   validate(it,items=this.items,{checkMaterial=true}={}){

@@ -3,6 +3,7 @@ import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {DEFAULT_MATERIALS,elevation,heights,kitchenGroup,mountedItems,placementError,sourceFrontProjection} from './furniture-core.mjs';
 import {footHeight,plinthPanel} from './plinth-options.mjs';
 import {frontProjection} from './wardrobe-drawers.mjs';
+import {refitTrimPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {mezzanineGeometry} from './wardrobe-surround.mjs';
 
 export const KITCHEN_TRIM_SHEET=2700;
@@ -145,9 +146,10 @@ export function putKitchenTrim(adapter,settings,style={}){
   const source=previous.find(it=>!it.kitchen_trim.component&&(it.kitchen_trim.part??0)===0)??{item_id:crypto.randomUUID(),blank_thickness_mm:18,blank_edge_thickness_mm:1,blank_edge_code:'1111',
     body_variant_id:anchor.assistant_carcass?.spec.kitchenMaterials?.body??anchor.body_variant_id??DEFAULT_MATERIALS.body_variant_id};
   const rows=fittedTrims({...source,...style,kitchen_trim:settings},previous,anchor,items,adapter.room);
-  const next=items.filter(it=>!previous.includes(it)).concat(rows);
-  for(const item of rows){const error=adapter.validate(item,next);if(error)throw Error(error);}
-  return {item:rows[0],items:rows,next};
+  const next=refitTrimPlinths(items.filter(it=>!previous.includes(it)).concat(rows));
+  const added=rows.filter(it=>next.includes(it));
+  for(const item of added){const error=adapter.validate(item,next);if(error)throw Error(error);}
+  return {item:added[0],items:added,next};
 }
 
 export function fitKitchenTrims(items,room){
@@ -161,11 +163,12 @@ export function fitKitchenTrims(items,room){
     const previous=items.filter(p=>p.kitchen_trim&&sameKitchenTrim(p.kitchen_trim,it.kitchen_trim));
     return fittedTrims(it,previous,anchor,items,room);
   });
-  for(const item of fitted.filter(it=>it.kitchen_trim)){
-    const error=validateBlank(item,room)||placementError(item,fitted,room);
+  const next=refitTrimPlinths(fitted);
+  for(const item of next.filter(it=>it.kitchen_trim)){
+    const error=validateBlank(item,room)||placementError(item,next,room);
     if(error)throw Error(item.name+' · '+error);
   }
-  return fitted;
+  return next;
 }
 
 export function addRowTrim(adapter,id,side,width){

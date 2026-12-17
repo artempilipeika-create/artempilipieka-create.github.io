@@ -668,6 +668,10 @@ def workshop_layout(page, projects, pid):
         data=with_default_worktops(clean.model_dump(mode='json'))
         projects.projects[pid]['scene']=data
         page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+        plinths=sorted((it for it in data['items'] if it['item_id'].endswith(':plinth')),key=lambda it:it['x'])
+        assert sum(it['width'] for it in plinths)==3000
+        assert all(a['x']+a['width']/2==b['x']-b['width']/2 for a,b in zip(plinths,plinths[1:]))
+        assert not any(it['item_id'].endswith(':kitchen-toe') for it in data['items'])
         return {it['item_id'].split(':')[-1]:it for it in data['items'] if ((it.get('assistant_carcass') or {}).get('spec') or {}).get('kitchenModel')=='tall-appliance'}
     def choose(key):
         b=form.locator('[data-penal-back="'+key+'"]')

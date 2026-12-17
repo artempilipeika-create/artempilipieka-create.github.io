@@ -4,7 +4,7 @@ import {updateBlank} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {plinthFoot,plinthPanel} from './plinth-options.mjs';
 import {cabinetPlacementItems} from './cabinet-actions.mjs?v=20261211-corner-plinth';
 import {layoutJoints} from './corner-layout.mjs';
-import {cornerSpec,DEFAULT_MATERIALS} from './furniture-core.mjs';
+import {cornerSpec,DEFAULT_MATERIALS,plinthExtensions} from './furniture-core.mjs';
 
 const isCarcassPlinth=it=>Boolean(it.assistant_carcass&&it.item_id===it.assistant_carcass.group_id+':plinth');
 const autoPlinth=it=>isCarcassPlinth(it)&&!it.production_note&&!it.blank_machining?.length&&!it.blank_hook&&!it.blank_binding&&it.blank_edge_code==='1111';
@@ -79,11 +79,41 @@ function fitCornerSegments(items){
  return items.map(it=>replacements.get(it)??it);
 }
 
-export function joinPlinths(items){
- items=fitCornerSegments(items);
+const kitchenPlinth=it=>autoPlinth(it)&&/^(base|tall)-/.test(it.assistant_carcass.spec.kitchenModel);
+const stockLength=it=>it.body_variant_id===DEFAULT_MATERIALS.body_variant_id&&it.assistant_carcass.spec.kitchenModel?2780:3000;
+
+function extendUnderTrims(items){
+ const trims=items.filter(it=>it.kitchen_trim);
+ if(!trims.length)return items;
+ const covered=new Set();
+ const fitted=items.map(it=>{
+  if(!kitchenPlinth(it)||it.blank_plinth_run)return it;
+  const {group_id:id,spec,position}=it.assistant_carcass,panel=plinthPanel(spec);
+  const start=it.blank_plinth_joint?.start_mm??0,end=it.blank_plinth_joint?.end_mm??0;
+  if(!panel||it.height!==panel.height||it.elevation_mm!==position.elevation_mm||
+     millimetres(it.width+end-start)!==panel.width)return it;
+  const x=localPoint(it,it.rotation).x,lo=x-it.width/2,hi=x+it.width/2;
+  const extra=plinthExtensions(trims,id,it.rotation,lo,hi,it.elevation_mm+plinthFoot(spec).height);
+  // A corner connection owns its end. Never lengthen through a floor-standing side.
+  const left=start||spec.feet.left==='side'?0:extra.left;
+  const right=end||spec.feet.right==='side'?0:extra.right;
+  if(!left&&!right)return it;
+  const width=millimetres(it.width+left+right);
+  if(width>stockLength(it))throw Error('Цоколь с доборами длиннее '+stockLength(it)+' мм. Разделите добор или уменьшите ширину.');
+  if(left)covered.add(id+':left');
+  if(right)covered.add(id+':right');
+  return {...span(it,lo-left,width),blank_plinth_joint:{start_mm:start+left,end_mm:end-right}};
+ });
+ // Earlier towers included a short duplicate under the first segment.
+ return covered.size?fitted.filter(it=>it.kitchen_trim?.part!==-1||
+  !covered.has(it.kitchen_trim.cabinet_id+':'+it.kitchen_trim.side)):items;
+}
+
+export function joinPlinths(items,include=autoPlinth){
+ items=extendUnderTrims(fitCornerSegments(items));
  const rows=new Map(),replacements=new Map();
  for(const it of items){
-  if(!autoPlinth(it))continue;
+  if(!include(it)||it.blank_plinth_run)continue;
   const p=localPoint(it,it.rotation);
   const row=JSON.stringify([it.rotation,p.z,it.elevation_mm,it.height,it.depth,it.body_variant_id,it.blank_edge_thickness_mm]);
   if(!rows.has(row))rows.set(row,[]);
@@ -95,8 +125,8 @@ export function joinPlinths(items){
   for(const {it,start} of row){
    // Default kitchen plinths use BYSPAN 605 PO, 2800 mm less two 10 mm trims.
    // Keep the joint on a cabinet boundary and leave edited boards alone.
-   const stock=it.body_variant_id===DEFAULT_MATERIALS.body_variant_id&&it.assistant_carcass.spec.kitchenModel?2780:3000;
-   if(!first||Math.abs(start-end)>.001||millimetres(start+it.width-first.start)>stock){first={it,start};piece=it;}
+   if(!first||piece.blank_plinth_joint?.end_mm||it.blank_plinth_joint?.start_mm||
+      Math.abs(start-end)>.001||millimetres(start+it.width-first.start)>stockLength(it)){first={it,start};piece=it;}
    else{
     const ids=piece.blank_plinth_run??[first.it.assistant_carcass.group_id];
     const startDelta=piece.blank_plinth_joint?.start_mm??0,endDelta=it.blank_plinth_joint?.end_mm??0;
@@ -111,7 +141,20 @@ export function joinPlinths(items){
  return items.flatMap(it=>replacements.has(it)?replacements.get(it)??[]:it);
 }
 
+// Rebuild from cabinet widths so repeated edits never accumulate an allowance.
+export function refitTrimPlinths(items){
+ if(!items.some(it=>it.kitchen_trim||it.blank_plinth_joint))return items;
+ return joinPlinths(splitPlinths(items,kitchenPlinth),kitchenPlinth);
+}
+
 export function fitSavedCornerPlinths(items){
+ if(items.some(it=>it.kitchen_trim)){
+  try{
+   const next=refitTrimPlinths(items);
+   if(next.some(it=>it.blank_plinth_joint)||items.some(it=>it.blank_plinth_joint))items.splice(0,items.length,...next);
+  }catch{ /* Preserve a manually resized common board on open. */ }
+  return;
+ }
  if(!items.some(it=>it.assistant_carcass?.spec.kitchenModel==='base-corner'||it.blank_plinth_joint))return;
  const groups=cabinetPlacementItems(items),byId=new Map(groups.map(it=>[it.item_id,it]));
  const related=new Set(layoutJoints(groups).filter(j=>j.kind==='corner'&&

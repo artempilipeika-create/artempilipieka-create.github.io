@@ -6,6 +6,7 @@ import {applyKitchenFacadeMaterial,applyKitchenParameters,kitchenMaterials,kitch
 import {selectedCarcass,fitSavedKitchenDrawers} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenFeet,isVitrine} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {putKitchenTrim,fitKitchenTrims} from '../../backend/v2/cabinet_assets/planner/kitchen-trims.mjs';
+import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
@@ -95,6 +96,32 @@ test('a double wall filler extends the top on either end without shifting a sink
   assert.equal(joints.length,4);
   assert.ok(joints.every(j=>j.host_blank_id.endsWith(':kitchen-liner')));
   assert.equal(putKitchenTrim(a,{cabinet_id:id,mount:'overlay',height_mm:600,side,projection_mm:18}).items.length,1);
+ }
+});
+
+test('base and tall plinth ends follow actual filler widths, preserving depth and respecting a floor-length trim',()=>{
+ for(const type of ['base-sink','tall-appliance','tall-vitrine'])for(const rotation of [0,90,180,270]){
+  const a=project(),id=saveKitchen(a,{fields:standardFields(a,type),rowPosition:{x:0,z:0,elevation_mm:0,rotation}});
+  const toe=()=>a.items.find(p=>p.item_id===id+':plinth'),original=toe(),datum=localPoint(original,rotation);
+  const tower=type.startsWith('tall-');
+  function add(side,width_mm,start='plinth'){
+   const setup={cabinet_id:id,mount:'wall',width_mm,side,projection_mm:0,...(tower?{tier:'tall',start,joints_mm:[1200]}:{})};
+   const result=putKitchenTrim(a,setup);
+   assert.ok(!result.next.some(p=>p.kitchen_trim?.part===-1));
+   a.state.items=result.next;
+  }
+  function check(left,right){
+   const p=toe(),pos=localPoint(p,rotation);
+   assert.deepEqual([p.width,p.blank_length_mm,p.height,p.depth,pos.x,pos.z,p.elevation_mm,p.blank_edge_code],
+    [original.width+left+right,original.width+left+right,original.height,original.depth,datum.x+(right-left)/2,datum.z,original.elevation_mm,'1111']);
+  }
+  add('right',50);check(0,50);
+  add('left',41.5);check(41.5,50);
+  add('right',68);check(41.5,68);
+  a.state.items=fitKitchenTrims(a.items,a.room);check(41.5,68);
+  if(tower){add('left',41.5,'floor');check(0,68);}
+  for(const s of ['left','right'])a.remove(a.items.find(p=>p.kitchen_trim?.side===s).item_id);
+  check(0,0);assert.ok(!toe().blank_plinth_joint);
  }
 });
 

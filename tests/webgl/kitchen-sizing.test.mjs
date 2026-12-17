@@ -17,6 +17,7 @@ import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.m
 import {WardrobeMotion} from '../../backend/v2/cabinet_assets/planner/wardrobe-motion.mjs';
 import {Vector3} from '../../backend/v2/cabinet_assets/planner/vendor/three.module.js';
 import {kitchenTopTrimPlans} from '../../backend/v2/cabinet_assets/planner/kitchen-top-trims.mjs';
+import {fitSavedCornerPlinths,splitPlinths} from '../../backend/v2/cabinet_assets/planner/wardrobe-plinth-runs.mjs';
 import {kitchenTrimPieces,putKitchenTrim} from '../../backend/v2/cabinet_assets/planner/kitchen-trims.mjs';
 import {stockMezzaninePlans} from '../../backend/v2/cabinet_assets/planner/kitchen-stock-mezzanine.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,kitchenRuns,sourceProduction} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
@@ -73,12 +74,30 @@ test('long ready kitchens split standard worktops and plinths at cabinet boundar
   assert.equal(run.countertopStockLengthMm,4100);
   assert.equal(parts.reduce((n,p)=>n+p.length,0),run.countertopActualLengthMm);
   assert.equal(run.countertopActualLengthMm,length);
-  assert.equal(plinths.reduce((n,it)=>n+it.blank_length_mm,0),length-100);
+  assert.equal(plinths.reduce((n,it)=>n+it.blank_length_mm,0),length);
   assert.ok(parts.every(p=>p.length>0&&p.length<=4080));
   const owners=parts.flatMap(p=>p.module_ids);
   assert.equal(new Set(owners).size,owners.length);
   assert.deepEqual([...owners].sort(),[...run.members].sort());
  }
+});
+
+test('an appliance tower and a shared plinth extend to both ends without changing their individual setbacks',()=>{
+ const a=measuredKitchen(3000,'tower-800');
+ const panels=()=>a.items.filter(p=>p.item_id.endsWith(':plinth')).sort((a,b)=>a.x-b.x);
+ const [first,last]=panels();
+ assert.equal(first.x-first.width/2,-1500);
+ assert.equal(last.x+last.width/2,1500);
+ assert.equal(panels().reduce((n,it)=>n+it.width,0),3000);
+ const old=a.items.filter(it=>!it.kitchen_trim);
+ const bare=splitPlinths(old);
+ for(const it of panels())assert.equal(bare.find(p=>p.item_id===it.item_id).z,it.z);
+ const legacy=[...bare,...a.items.filter(it=>it.kitchen_trim)];
+ fitSavedCornerPlinths(legacy);
+ const lengths=items=>items.filter(p=>p.item_id.endsWith(':plinth')).map(p=>[p.item_id,p.width,p.x,p.z]);
+ assert.deepEqual(lengths(legacy),lengths(a.items));
+ const checked=structuredClone(legacy);
+ fitSavedCornerPlinths(legacy);assert.deepEqual(legacy,checked);
 });
 
 test('re-measurement keeps group IDs, fixtures, widths, saved edits and both rows fixed to the starting corner',()=>{
@@ -117,7 +136,11 @@ test('choose the left filler, share a reduction, reject impossible changes and l
  assert.deepEqual(kitchenRoomAdjustment(a,change(2980)).next,{left:40,right:40});
  for(const width of [2979,5301])assert.throws(()=>refitKitchenAfterRoomChange(a,change(width)),/40.*1200/);
  assert.deepEqual(a.items,before);
- a.state.items=a.items.filter(it=>it.kitchen_trim?.side!=='right');
+ const right=()=>a.items.filter(it=>it.item_id.endsWith(':plinth')).sort((p,q)=>q.x-p.x)[0];
+ const original=right();
+ for(const it of a.items.filter(it=>it.kitchen_trim?.side==='right'&&!it.kitchen_trim.component))a.remove(it.item_id);
+ assert.equal(right().width,original.width-50);
+ assert.equal(right().z,original.z);
  assert.equal(kitchenRoomAdjustment(a,change(3010)),null);
  assert.deepEqual(refitKitchenAfterRoomChange(a,change(3010)),a.items);
 });

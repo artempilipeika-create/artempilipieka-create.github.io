@@ -49,7 +49,11 @@
   }
   for(const it of items.filter(it=>C().isTallModule(it)&&supportsPlinth(it))){
    const rotation=it.rotation||0,local=C().rotateXZ(it.x,it.z,-rotation),height=C().heights(it).base_height,id=it.plinthMaterialId||null,m=id?lookup(id):null;
-   strips.push({rotation,lo:local.x-it.width/2,hi:local.x+it.width/2,z:C().cabinetFrontDatum(it)-78,
+   const lo=local.x-it.width/2,hi=local.x+it.width/2;
+   const extra=C().plinthExtensions(items,it.item_id,rotation,lo,hi,C().elevation(it,room)+height);
+   // A legacy full-height end can already have its own, separately cut toe.
+   for(const p of items)if(p.kitchen_trim?.cabinet_id===it.item_id&&p.kitchen_trim.part===-1)extra[p.kitchen_trim.side]=0;
+   strips.push({rotation,lo:lo-extra.left,hi:hi+extra.right,z:C().cabinetFrontDatum(it)-78,
     y:C().elevation(it,room)+height/2,height,material:{variant_id:id,name:m?.name||null,article:m?.article||null},members:[it.item_id]});
   }
   const groups=new Map(),out=[];
@@ -108,7 +112,7 @@
    const manual=manualPlans(state,lookup),explicit=(state.plinths||[]).find(e=>e.automatic);
    const entry=explicit??{id:'kitchen-filling-plinth'};
   const excluded=new Set([...(entry.excluded_members||[]),...manual.flatMap(p=>p.members)]);
-   const items=state.items.filter(it=>!excluded.has(it.item_id)&&(explicit||supportsDefaultPlinth(it)&&it.kitchenFilling.plinthEnabled!==false))
+   const items=state.items.filter(it=>!excluded.has(it.item_id)&&(explicit||it.kitchen_trim||supportsDefaultPlinth(it)&&it.kitchenFilling.plinthEnabled!==false))
     .map(it=>entry.material_id?{...it,plinthMaterialId:entry.material_id}:it);
    if(!items.length)return manual;
   const runs=plinthRuns(items,state.room,lookup),source=variants.find(v=>v.kind==='plinth'&&v.variant==='straight'),out=[];

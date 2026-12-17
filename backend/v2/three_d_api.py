@@ -616,8 +616,12 @@ class FurnitureItem(StrictModel):
                                      self.item_id!=str(self.assistant_carcass.group_id)+':plinth' or len(set(self.blank_plinth_run))!=len(self.blank_plinth_run)):
             raise ValueError('Общий цоколь должен ссылаться на шкафы своего ряда.')
         if self.blank_plinth_joint:
-            if not group or not (group.spec.kitchenModel or '').startswith('base-') or key!='plinth' or self.blank_axis!='back':
-                raise ValueError('Угловой стык доступен только для цоколя нижней кухонной тумбы.')
+            model=(group.spec.kitchenModel or '') if group else ''
+            joint=self.blank_plinth_joint
+            # A tower only extends outwards under the fillers. Inner corner cuts remain base-only.
+            tower=model.startswith('tall-') and 0<=joint.start_mm<=1200 and -1200<=joint.end_mm<=0
+            if not (model.startswith('base-') or tower) or key!='plinth' or self.blank_axis!='back':
+                raise ValueError('Проверьте стык цоколя нижней кухонной тумбы или добор пенала.')
         elif self.x*4%1 or self.z*4%1 or self.width*2%1:
             raise ValueError('Координаты модуля имеют шаг 0,25 мм, ширина — 0,5 мм.')
         if self.blank_hook:

@@ -24,6 +24,26 @@ for(const rotation of [0,90,180,270])for(const gola of [false,true])test(`One ph
  const tops=C.kitchenRuns(s.items,room).flatMap(r=>r.parts.filter(p=>p.role==='counter'));assert.equal(tops.length,1);assert.equal(tops[0].length,600);
  const native=A.nativeItems(s);assert.equal(native.length,1);assert.equal(native[0].target.width,2400);assert.equal(native[0].construction.parts.length,1);assert.match(native[0].production_note,/закрытого фасада 69 мм/);assert.equal(JSON.stringify(s),before);
 });
+test('automatic source plinths cover the lowest filler once, independent of the worktop',()=>{
+ for(const rotation of [0,90,180,270]){
+  const s=scene(rotation),[lower,tall]=s.items;
+  s.items=[lower,tall];
+  const base=A.plans(s)[0];
+  const trim=(it,side,component)=>{
+   const p=C.rotateXZ(it.x,it.z,-rotation),width=component==='post'?18:50;
+   return {item_id:it.item_id+'-'+side+'-'+component,module_type:'blank',rotation,
+    ...C.rotateXZ(p.x+(side==='left'?-1:1)*(it.width+width)/2,p.z,rotation),height:200,width,depth:18,
+    elevation_mm:C.elevation(it,room)+C.heights(it).base_height,kitchen_trim:{cabinet_id:it.item_id,side,mount:'wall',component}};
+  };
+  for(const component of [undefined,'liner','post'])s.items.push(trim(lower,'left',component),trim(tall,'right',component));
+  const [p]=A.plans(s);
+  assert.equal(p.width,1300);
+  assert.deepEqual(p.position,base.position);
+  assert.equal(A.nativeItems(s)[0].target.width,1300);
+  s.plinths[0].excluded_members=['tall0'];
+  assert.equal(A.plans(s)[0].width,650);
+ }
+});
 test('All shelf, appliance and Z1 sources participate without depending on cabinet height or body depth',()=>{
  for(const v of [...C.TALL_VARIANTS,...C.APPLIANCE_TALL_VARIANTS,...C.VITRINE_VARIANTS,...globalThis.MF_OPEN_TALL.variants.filter(v=>!v.wall)]){
   const s=scene(),lower=s.items[0],tall=C.alignTallFront(item(v.id,{height:2600,x:600}),lower,room);s.items=[lower,tall];
