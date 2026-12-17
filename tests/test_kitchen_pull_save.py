@@ -77,6 +77,16 @@ def test_inset_dishwasher_in_a_kitchen_can_save_estimate_and_export(api, admin_u
     assert response.status_code == 200, response.text[:400]
     assert len(PdfReader(BytesIO(response.content)).pages) == 5
 
+    # Use the same stored revision and a real test database for all four PDFs.
+    for book in ('assembly-book', 'xray-2d', 'purchase'):
+        doc = api.get(url + '/' + book + '.pdf', params={'version': opened['version']})
+        assert doc.status_code == 200, (book, doc.text[:300])
+        assert doc.headers['content-type'].startswith('application/pdf')
+        pages = PdfReader(BytesIO(doc.content)).pages
+        assert len(pages) >= 1
+        assert all(abs(float(p.mediabox.width)-1190.55)<.1 for p in pages), book
+        assert all(p.extract_text().strip() for p in pages), book
+
     invalid = deepcopy(project)
     invalid['scene']['items'][8]['blank_edge_pull']['article'] = '75975'
     bad = api.patch(url, json={**invalid, 'version': opened['version']})
@@ -117,3 +127,32 @@ def test_special_front_profile_matches_article_and_edge(kind, width, edge, edges
     face['blank_edge_pull']['grooveDepth'] = 3000
     with pytest.raises(ValidationError):
         Scene.model_validate(raw)
+
+
+def test_half_sizes_stored_in_scene_and_cutlist(api,admin_user):
+    from zipfile import ZipFile
+    from xml.etree import ElementTree as ET
+    from decimal import Decimal
+    from tests.test_blanks import board
+    from backend.v2.constructor_cutlist import item_panels
+    import uuid
+    part=board(item_id=str(uuid.uuid4()), width=500.5,depth=360.5,blank_length_mm=500.5,
+               blank_width_mm=360.5, blank_edge_code='1111', blank_edge_thickness_mm=1)
+    data={'name':'QA sizes', 'scene':{'schema_version':2,'room':{
+        'width':3000,'height':2800,'depth':3000,'setup_complete':True},'items':[part]}}
+    data['scene'].update(module_type='blank', width=500.5, height=18, depth=360.5,
+                         layout='doors', drawers=0, base='wall', handles='handleless')
+    response=api.post('/api/v2/3d-projects',json=data)
+    assert response.status_code==201, response.text[:300]
+    url='/api/v2/3d-projects/'+response.json()['project_id']
+    saved=api.get(url).json()
+    assert (saved['scene']['width'],saved['scene']['depth'])==(500.5,360.5)
+    panel=item_panels(saved['scene']['items'][0],{})[0]
+    assert (panel['length'],panel['width'])==(500.5,360.5)
+    result=api.get(url+'/detalization.xlsx',params={'version':saved['version']})
+    assert result.status_code==200, result.text[:300]
+    with ZipFile(BytesIO(result.content)) as archive:
+        sheet=ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
+        numbers={Decimal(node.text) for node in sheet.findall('.//{*}v') if node.text}
+        # Finished size less 1 mm at both ends of each axis.
+        assert {Decimal('498.5'),Decimal('358.5')}<=numbers
