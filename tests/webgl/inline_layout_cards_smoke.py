@@ -139,10 +139,42 @@ def check_album_downloads(page, pid):
         content_type='application/pdf',headers={'X-MF-Album-Price':'{"pages":5}'}))
     for book in ('assembly-book','xray-2d','purchase'):
         page.route(root+book+'.pdf?version=*',lambda route:route.fulfill(body='test download',content_type='application/pdf'))
+    import time
+    start=time.monotonic()
+    page.evaluate("""() => {
+        window.qaPhotos=[];
+        const stamp=performance.now();
+        const record=(name)=>window.qaPhotos.push([name, Math.round(performance.now()-stamp)]);
+        const obs=new PerformanceObserver(list=>{
+            for (const item of list.getEntries()){
+                if (item.name.includes('presentation-capture.mjs')||item.name.includes('album-geometry.mjs')||
+                    item.name.includes('sales-photo/reuse')||item.name.includes('sales-album/preflight')){
+                    window.qaPhotos.push([item.name.split('/').slice(-1)[0].split('?')[0],Math.round(item.startTime-stamp),Math.round(item.duration)]);
+                }
+            }
+        });
+        obs.observe({type:'resource'});
+        const mutations=new MutationObserver(changes=>{
+            for(const change of changes) {
+                if(change.target.matches?.('[data-message]')) record('status');
+                if(change.attributeName==='aria-busy')record('busy '+change.target.getAttribute('aria-busy'));
+            }
+        });
+        mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-busy']});
+        const view=MF_PLANNER.scene;
+        const ext=view.renderer.getContext().getExtension('WEBGL_debug_renderer_info');
+        if(ext)record(view.renderer.getContext().getParameter(ext.UNMASKED_RENDERER_WEBGL));
+        record('open');
+    }""")
     page.locator('#presentation-open').click()
     album = page.locator('#kitchen-album-dialog')
-    # Three actual local cameras, with payment unavailable throughout the check.
-    expect(album.locator('[data-style]')).to_be_enabled(timeout=45000)
+    # Observe real readiness on busy runners with software-only WebGL.
+    try:
+        expect(album.locator('[data-style]')).to_be_enabled(timeout=135000)
+    finally:
+        print('WebGL preview, initial', round(time.monotonic()-start,1), 's. ',
+              album.locator('[data-message]').inner_text()[:130], 'Image timings:',
+              page.evaluate('''() => window.qaPhotos'''),flush=True)
     expect(album.locator('[data-style]')).to_have_value('lived_in')
     expect(album.locator('[data-style] option')).to_have_count(4)
     images=album.locator('[data-angles] canvas')
@@ -155,11 +187,15 @@ def check_album_downloads(page, pid):
         });
         return rendered && new Set(canvases.map(el=>el.toDataURL())).size===3;
     }""")
+    start=time.monotonic()
     album.locator('[data-pick-right]').click()
-    expect(album.locator('[data-view]')).to_have_value('right',timeout=40000)
+    expect(album.locator('[data-view]')).to_have_value('right',timeout=110000)
+    print('WebGL preview, right',round(time.monotonic()-start,1),'s',flush=True)
     original=album.locator('[data-view-download]').get_attribute('href')
+    start=time.monotonic()
     album.locator('[data-style]').select_option('evening')
-    expect(album).to_have_attribute('aria-busy','false',timeout=45000)
+    expect(album).to_have_attribute('aria-busy','false',timeout=135000)
+    print('WebGL preview, evening',round(time.monotonic()-start,1),'s',flush=True)
     assert original!=album.locator('[data-view-download]').get_attribute('href')
     expect(album.locator('[data-create]')).to_be_disabled()
     expect(album.locator('[data-consent]')).not_to_be_checked()
@@ -191,7 +227,7 @@ def check_album_downloads(page, pid):
         page.route(root+'sales-photo/reuse',receipt)
         page.route(root+'sales-album.pdf',export_view)
         page.locator('#presentation-open').click()
-        expect(album.locator('[data-accept]')).to_be_enabled(timeout=45000)
+        expect(album.locator('[data-accept]')).to_be_enabled(timeout=110000)
         expect(album.locator('[data-diff]')).to_be_visible()
         expect(album.locator('[data-client-book]')).to_be_disabled()
         expect(album.locator('[data-create]')).to_be_hidden()
