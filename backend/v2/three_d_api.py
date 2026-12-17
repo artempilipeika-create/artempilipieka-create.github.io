@@ -1544,7 +1544,7 @@ def router(settings):
         activity_note(request, user, 'pdf', project_id)
         with document_language(user.get('language')):
             if package:
-                return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'],book=book)
+                return production_drawing_pack.response(row['name'],row['scene'],materials,stocks,version=row['version'],book=book,edition=True)
             return response(row['name'],row['scene'],materials,version=row['version'],
                             machining=request.url.path.endswith('/machining.pdf'))
 

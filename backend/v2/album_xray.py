@@ -155,6 +155,16 @@ def transparent(c, view, solids, project, rect, front=True, short=False):
         annotate(c,view,point,7 if short else 9.5)
 
 
+def module_extent(view):
+    """External dimensions on the cabinet's axes, including its fronts and feet."""
+    solids=parts(view)
+    if not solids:
+        return None
+    x,y,r,t=bounds(solids,front_project(view.frame))
+    z,_,back,_=bounds(solids,right_project(view.frame))
+    return (r-x,t-y,back-z)
+
+
 def envelope(views):
     group = [s for v in views for s in parts(v)]
     if not group:
@@ -227,13 +237,13 @@ def facade_sizes(c, view, point):
         r,t=point((u,v))
         value=number(u-x)+' × '+number(v-y)
         width=c.stringWidth(value,'SalesBold',8)+6
-        if r-a < width+19 or t-b < 42:
+        if r-a < width+15 or t-b < (28 if solid.drawer is not None else 42):
             continue
         cx,cy=(a+r-8)/2,(b+t)/2
         c.saveState()
         c.setFillColor(white)
         c.rect(cx-width/2,cy-5,width,11,stroke=0,fill=1)
-        c.setFillColor(TEAL)
+        c.setFillColor(OAK if solid.drawer is not None else TEAL)
         c.setFont('SalesBold',8)
         c.drawCentredString(cx,cy-2.8,value)
         c.restoreState()
@@ -279,9 +289,34 @@ def front_row(c, views, rect):
         previous=y
 
 
+def filling_note(views):
+    notes=[]
+    for view in views:
+        levels=sorted({round(view.frame.center[1]+y,3) for solid,(x,y,u,v) in projected(view)
+                       if solid.kind=='shelf' and solid.drawer is None})
+        info=[]
+        if levels:
+            info.append('низ полок от пола '+' / '.join(map(number,levels)))
+        spec=next(((item.get('assistant_carcass') or {}).get('spec') for item in view.data.get('items',[])
+                   if ((item.get('assistant_carcass') or {}).get('spec') or {}).get('rods')),None)
+        if spec:
+            from .wardrobe_estimate import rod_lengths
+            try:
+                rods=[number(cut) for _,cut,_ in rod_lengths(spec)]
+                if rods:
+                    info.append('длина штанг '+' / '.join(rods))
+            except (KeyError,IndexError,TypeError,StopIteration,RuntimeError,ValueError):
+                info.append('размеры штанг уточнить')
+        if info:
+            notes.append(view.mark+'   '+'  ·  '.join(info))
+    return '      '.join(notes) or 'Отметки высоты справа даны от чистового пола.'
+
+
 def front_grid(c, runs, rect):
     x,y,w,h = rect
     cols = min(len(runs),max(1,ceil(sqrt(len(runs)*w/h/1.6))))
+    if len(runs)==3:
+        cols=3
     rows = ceil(len(runs)/max(1,cols))
     for j,run in enumerate(runs):
         cw,ch = w/cols,h/rows

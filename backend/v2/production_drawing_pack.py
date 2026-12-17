@@ -51,7 +51,7 @@ def drawing_materials(conn, scene, release):
 
 
 def render(name, scene, materials, stocks=None, *, version=None, order=None, native_report=None,
-           legacy_module_order=False, module_numbers=None, include_native_drilling=False, book=None):
+           legacy_module_order=False, module_numbers=None, include_native_drilling=False, book=None, edition=False):
     fonts()
     stocks = {WORKTOP_ID: WORKTOP, **(stocks or {})}
     source = assembly_documents.prepare(scene, native_report, production=True,
@@ -76,17 +76,18 @@ def render(name, scene, materials, stocks=None, *, version=None, order=None, nat
         article = pinned.get('article') or material.get('article')
         return f'{brand} · {article}' if brand and article else label(part)
 
-    if book:
+    if book or edition:
         from .album_r05 import title_info
         reference=order or title_info(scene,version)
         if book == 'assembly':
             return production_drawing_assembly.render(title, reference, views, assembly_label, finishes, source=source)
         if book == 'xray':
             return production_drawing_2d.render(title, reference, source, views, owners, label, edition=True)
-        raise ValueError('Неизвестный документ.')
+        if book:
+            raise ValueError('Неизвестный документ.')
     documents = (
-        production_drawing_2d.render(title, reference, source, views, owners, label),
-        production_drawing_assembly.render(title, reference, views, assembly_label, finishes),
+        production_drawing_2d.render(title, reference, source, views, owners, label, edition=edition),
+        production_drawing_assembly.render(title, reference, views, assembly_label, finishes, source=source if edition else None),
         assembly_documents.render(name, scene, materials, version=version, order=order,
                                   prepared=source, machining=True, allow_empty=True,
                                   native_report=native_report if include_native_drilling else None,

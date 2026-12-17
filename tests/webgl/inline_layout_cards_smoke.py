@@ -1,5 +1,6 @@
 """Click the layout thumbnails in the live editor using isolated project storage."""
 import argparse
+import os
 import json
 
 from playwright.sync_api import expect
@@ -258,5 +259,6 @@ def verify_inline_cards(page, projects, project_id):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--live', action='store_true')
-    exercise(parser.parse_args().live, verify_inline_cards,
+    # In the published-assets suite only public static GETs reach the site.
+    exercise(parser.parse_args().live or os.getenv('MF_QA_LIVE')=='true', verify_inline_cards,
              capabilities={'constructor_excel_export': True, 'constructor_assembly_pdf': True})

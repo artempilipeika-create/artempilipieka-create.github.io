@@ -15,6 +15,7 @@ def test_clear_openings_in_rotated_cabinet():
     for x,y,w,h in [(9,1000,18,2000),(791,1000,18,2000),(400,9,764,18),
                     (400,1991,764,18),(400,725,764,18)]:
         view.solids.append(prism({},'body',(x,y,0),(w,h,500),frame,(0,1,2)))
+    assert album_xray.module_extent(view)==(800,2000,500)
     assert album_xray.openings(view)==[(18,18,782,716),(18,734,782,1982)]
 
 
@@ -107,3 +108,12 @@ def test_saved_project_album_routes_enforce_version_and_access(monkeypatch, tmp_
         response=client.get(url+'?version=6')
         assert response.status_code==200 and response.headers['content-type']=='application/pdf'
         assert response.content.startswith(b'%PDF')
+
+    from zipfile import ZipFile
+    archive=client.get(prefix+'drawing-package.zip?version=6')
+    assert archive.status_code==200
+    with ZipFile(BytesIO(archive.content)) as bundle:
+        assert len(bundle.namelist())==3
+        for filename,term in zip(bundle.namelist(),['Прозрачные виды','Монтаж и приёмка','Карта обработок']):
+            doc=PdfReader(BytesIO(bundle.read(filename)))
+            assert any(term in page.extract_text() for page in doc.pages)

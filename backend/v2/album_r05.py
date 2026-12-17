@@ -66,11 +66,20 @@ def title_info(scene,version):
     return ('Заказ № '+order+'     /     ' if order else '')+'Версия '+str(version)
 
 
+def wordmark(c,brand,top,width,size):
+    offset=0
+    if brand==DEFAULT_BRAND:
+        for i,height in enumerate((8,15,12,17)):
+            block(c,LEFT+4.4*i,top-size,2.7,height,DEEP)
+        offset=24
+    draw_pdf_brand(c,brand,LEFT+offset,top,width-offset,size,DEEP)
+
+
 def header(c,name,reference,brand,kind,title,sub,page,total):
     key='sheet-'+str(page)
     c.bookmarkPage(key)
     c.addOutlineEntry(title,key)
-    draw_pdf_brand(c,brand,LEFT,H-18,350,12,DEEP)
+    wordmark(c,brand,H-18,350,12)
     text(c,401,H-29,kind.upper(),9.5,True,ACCENT,280)
     text(c,RIGHT,H-29,name+'   /   '+reference,9.5,True,MUTED,453,True)
     rule(c,LEFT,H-43,RIGHT)
@@ -92,10 +101,11 @@ def saved(scene):
     return source,views,owners
 
 
-def cover(c,name,reference,brand,hero,views,photo,summary):
+def cover(c,name,reference,brand,hero,views,photo,summary,finish,date):
     c.bookmarkPage('sheet-1')
     c.addOutlineEntry(name,'sheet-1')
-    draw_pdf_brand(c,brand,LEFT,H-19,480,14,DEEP)
+    block(c,0,0,W,H,HexColor('#FAF8F3'))
+    wordmark(c,brand,H-19,480,14)
     text(c,RIGHT,H-32,'АЛЬБОМ ЗАКАЗЧИКА     /     '+('ФОТОРЕНДЕР' if photo else 'ВИД ИЗ КОНСТРУКТОРА'),10,True,MUTED,560,True)
     block(c,34,71,326,H-126,DEEP)
     text(c,56,H-98,reference,11,True,PALE,282)
@@ -105,11 +115,14 @@ def cover(c,name,reference,brand,hero,views,photo,summary):
     text(c,56,410,'ГАБАРИТ   /   Ш × В × Г, мм',10,True,PALE)
     text(c,56,377,xr.envelope(views),17,True,white,281)
     text(c,56,347,'Модулей в проекте  ·  '+str(sum(v.tier!='shared' for v in views)),12,False,white,275)
+    if finish:
+        text(c,56,320,finish,11,True,PALE,275)
     for i,caption in enumerate(('План и расположение','Прозрачные виды и размеры','Материалы и фурнитура','Комплектация и стоимость'),2):
         y=248-(i-2)*46
         rule(c,56,y+25,335)
         text(c,56,y,f'{i:02d}',11,True,PALE)
         text(c,93,y,caption,12.4,False,white,235)
+        text(c,323,y,'›',14,True,PALE)
         c.linkRect('',f'sheet-{i}',(53,y-10,340,y+25),relative=0,thickness=0)
     image=ImageReader(BytesIO(hero))
     # Fit the whole saved camera view so the ends of the run remain visible.
@@ -117,7 +130,7 @@ def cover(c,name,reference,brand,hero,views,photo,summary):
     c.drawImage(image,372,71,RIGHT-372,H-126,preserveAspectRatio=True,anchor='c',mask='auto')
     rule(c,LEFT,52,RIGHT)
     text(c,LEFT,24,'A3    /    01 из 05',10,True,DEEP)
-    text(c,213,24,summary.get('note',''),11,False,GOLD,300)
+    text(c,213,24,summary.get('note') or ('Смета от '+str(date) if date else ''),11,False,GOLD if summary.get('note') else MUTED,300)
     text(c,RIGHT,24,'Стоимость проекта     '+summary['amount'],16,True,DEEP,620,True)
     c.showPage()
 
@@ -132,7 +145,7 @@ def locations(c,views):
             x=LEFT+i*570
             band(c,('Нижний ряд и пеналы','Верхний ряд и пеналы')[i],x,H-136,540)
             xr.plan(c,group,(x+50,410,457,236))
-    band(c,'Расположение модулей',LEFT,343,SPAN)
+    band(c,'Габариты модулей в сборе   /   Ш × В × Г, мм',LEFT,343,SPAN)
     actual=[v for v in views if v.tier!='shared'] or views
     cols=1 if len(actual)<=7 else 2 if len(actual)<=14 else 3
     count=(len(actual)+cols-1)//cols
@@ -143,13 +156,18 @@ def locations(c,views):
         x=LEFT+col*cw
         y=292-idx*max(h,15)
         size=11 if h>24 else 9
-        dim=v.data.get('size')
-        val=' × '.join(map(number,dim)) if dim and all(a is not None for a in dim) else xr.envelope([v])
+        dim=xr.module_extent(v)
+        val=' × '.join(map(number,dim)) if dim else 'Уточнить'
+        nominal=v.data.get('size')
+        detail=bool(h>=31 and dim and nominal and all(a is not None for a in nominal)
+                    and any(abs(a-b)>.1 for a,b in zip(nominal,dim)))
         block(c,x,y-3,36,size+5,DEEP)
         text(c,x+5,y,v.mark,size,True,white,27)
         text(c,x+44,y,v.name,size,True,INK,cw-212)
         text(c,x+cw-22,y,val,size,True,ACCENT,144,True)
-        rule(c,x,y-5,x+cw-22)
+        if detail:
+            text(c,x+cw-22,y-12,'В карточке модуля   /   '+' × '.join(map(number,nominal)),8,False,MUTED,cw-80,True)
+        rule(c,x,y-(17 if detail else 5),x+cw-22)
     if len(actual)>cols*16:
         text(c,LEFT,49,'Полный перечень модулей приведён в сборочном альбоме.',9,True,MARK)
 
@@ -313,20 +331,22 @@ def client(name,scene,materials,visuals,hero,photo,price,offer,summary,brand,ver
     c=Canvas(outputs,pagesize=(W,H),pageCompression=1)
     c.setTitle(brand+'   /   '+name)
     c.setAuthor(brand)
-    cover(c,name,ref,brand,hero,views,photo,summary)
+    stock_list=list(finishes(scene,materials,visuals))
+    finish=next((title for role,title,_ in stock_list if 'Корпус' in role and title!='Материал уточняется'),None)
+    cover(c,name,ref,brand,hero,views,photo,summary,finish,(price or {}).get('date'))
     def start(n,title,sub):
         header(c,name,ref,brand,'Альбом заказчика',title,sub,n,5)
     start(2,'План и расположение модулей','Вид сверху. Размеры модулей указаны в порядке Ш × В × Г, мм. Номера общие для всех четырёх документов.')
     locations(c,views)
     c.showPage()
     start(3,'Прозрачные виды и размеры',xr.HINT)
-    xr.front_grid(c,xr.groups(views),(34,80,SPAN,650))
-    text(c,LEFT,52,'Габариты сборки со всеми секциями   /   '+xr.envelope(views)+' мм',10,True,MARK,SPAN)
+    xr.front_grid(c,xr.groups(views),(34,102,SPAN,627))
+    text(c,LEFT,74,'Габариты сборки со всеми секциями   /   '+xr.envelope(views)+' мм',10,True,MARK,SPAN)
+    text(c,LEFT,52,xr.filling_note(views),10,False,MUTED,SPAN)
     c.showPage()
-    stocks=list(finishes(scene,materials,visuals))
     fittings=album_hardware.project_rows(source.scene)
     start(4,'Материалы и фурнитура','Образцы покрытий и комплектующие выбранной версии. Точный оттенок сверяйте по образцу.')
-    gallery(c,stocks,fittings)
+    gallery(c,stock_list,fittings)
     c.showPage()
     start(5,'Комплектация и стоимость заказа','Суммы в '+(price or {}).get('currency','BYN')+'   /   '+str((price or {}).get('date') or 'Цены уточняются'))
     cost(c,price,offer,fittings,summary)
@@ -381,7 +401,7 @@ def purchases(c,rows,offset,currency,subtotal,last):
         y=676-(j+1)*32
         if not j%2:
             block(c,LEFT,y,SPAN,32)
-        c.acroForm.checkbox(name='order_'+str(j+offset),tooltip=r['code'] or 'OK',x=43,y=y+9,size=13,
+        c.acroForm.checkbox(name='order_'+str(j+offset),tooltip=str(r['code'] or 'OK'),x=43,y=y+9,size=13,
                             buttonStyle='check',fillColor=white,borderWidth=.8,borderColor=MUTED,textColor=MARK)
         supplier(c,r['code'],69,y+11,96,r['src'])
         paragraph(c,fit_text(r['name'],645,'Sales',9.5),173,y+28,334,9.5)
@@ -427,8 +447,8 @@ def purchase(name,scene,materials,visuals,offer,brand,version):
     fittings=album_hardware.project_rows(source.scene)
     rows=[stock_line(r) for r in group_rows(offer,'hardware')]
     if not rows and fittings:
-        rows=[dict(name=r['name'],code=r['article'],src=None,need=measured(r['qty'],r['unit']),
-                   buy='Уточнить',rate='—',pack='—',total=None) for r in fittings]
+        rows=[stock_line(dict(name=r['name'],article=r.get('article'),qty=r['qty'],
+                              unit=wardrobe_estimate.UNITS.get(r['unit'],r['unit']))) for r in fittings]
     sub=sum((r['total'] for r in rows),Decimal(0)) if offer and all(r['total'] is not None for r in rows) else None
     pages=[]
     for start in range(0,max(1,len(rows)),16):
