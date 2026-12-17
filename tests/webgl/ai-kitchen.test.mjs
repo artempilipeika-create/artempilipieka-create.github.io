@@ -5,6 +5,7 @@ import {prepareAssistantPlan,applyAssistantPlan} from '../../backend/v2/cabinet_
 import {applyKitchenFacadeMaterial,applyKitchenParameters,kitchenMaterials,kitchenRow,lowerMembers,standardFields,saveKitchen} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {selectedCarcass,fitSavedKitchenDrawers} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {kitchenFeet,isVitrine} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {putKitchenTrim,fitKitchenTrims} from '../../backend/v2/cabinet_assets/planner/kitchen-trims.mjs';
 import {fixturePlans} from '../../backend/v2/cabinet_assets/planner/worktop-fixtures.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
@@ -23,6 +24,80 @@ function assemble(adapter,id,fields,action='create'){
  applyAssistantPlan(adapter,plan);
  return plan.items;
 }
+test('appliance panels stop at the two platforms, preserve the door heights and resize the lower drawer',()=>{
+ const make=(changes={})=>{
+  const a=project(),f=kitchenFields('tall-appliance');
+  Object.assign(f.workshop,changes);
+  const items=assemble(a,'t',f);
+  return Object.fromEntries(items.map(it=>[it.item_id.split(':').at(-1),it]));
+ };
+ for(const microwave of [false,true]){
+  const open=make({microwave}),both=make({microwave,lowerBack:true});
+  assert.equal(open['appliance-back-lower'],undefined);
+  assert.equal(open.left.blank_machining.length,1);
+  assert.equal(open['drawer-0-0-bottom'].depth,496);
+  assert.equal(both['drawer-0-0-bottom'].depth,446);
+  for(const key of ['drawer-0-0-face','door-upper-left','oven-support','appliance-cap'])
+   assert.deepEqual([open[key].elevation_mm,open[key].height],[both[key].elevation_mm,both[key].height]);
+  const upper=both['appliance-back-upper'],lower=both['appliance-back-lower'];
+  assert.equal(upper.elevation_mm,both['appliance-cap'].elevation_mm+18);
+  assert.equal(lower.elevation_mm+lower.height,both['oven-support'].elevation_mm);
+  assert.equal(upper.elevation_mm+upper.height,both.top.elevation_mm);
+  for(const [side,face] of [['left',0],['right',1]]){
+   const host=both[side];
+   assert.equal(host.blank_machining.length,2);
+   for(const [i,panel] of [upper,lower].entries()){
+    assert.deepEqual([panel.width,panel.depth,panel.blank_edge_code],[572,3,'0000']);
+    const op=host.blank_machining[i];
+    assert.deepEqual([op.kind,op.edge,op.face,op.offset,op.width,op.depth],['groove','x0',face,50,4,5]);
+    assert.equal(op.start+host.elevation_mm,panel.elevation_mm);
+    assert.equal(host.height-op.start-op.end,panel.height);
+   }
+  }
+ }
+});
+
+test('Z1 belongs to the upper leaf alone and its board is fastened to the cap, with manual HDF retained',()=>{
+ for(const swing of ['left','right']){
+  const a=project(),f=kitchenFields('tall-appliance');f.swing=swing;
+  Object.assign(f.workshop,{upperVitrine:true,drawers:0});
+  const items=assemble(a,'z',f),part=k=>items.find(p=>p.item_id==='z:'+k);
+  const insert=part('appliance-insert'),cap=part('appliance-cap');
+  assert.equal(part('door-upper-'+swing).blank_front_frame,'Z1');
+  assert.ok(!part('door-lower-'+swing).blank_front_frame);
+  assert.equal(insert.elevation_mm,cap.elevation_mm+cap.height);
+  assert.equal(insert.z-insert.depth/2,cap.z-cap.depth/2);
+  assert.equal(insert.z+insert.depth/2,part('shelf-0-0').z-part('shelf-0-0').depth/2);
+  assert.ok(!part('left').blank_machining?.length);
+  const joints=nativeCarcassJoints(items).filter(p=>p.joined_panel_id===insert.item_id);
+  assert.equal(joints.filter(p=>p.host_blank_id===cap.item_id).length,2);
+  assert.equal(joints.filter(p=>p.joint_part==='cam').length,6);
+  const edit=kitchenFields('tall-appliance',insert.assistant_carcass.spec);
+  edit.workshop.upperBack='hdf';
+  const saved=kitchenSpec(edit);
+  assert.equal(kitchenFields('tall-appliance',saved).workshop.upperBack,'hdf');
+  assert.equal(saved.front.hinges['door-upper-'+swing].article,'71T950A-ONS');
+  assert.ok(buildCarcass(saved).parts.some(p=>p.key==='appliance-back-upper'));
+ }
+});
+
+test('a double wall filler extends the top on either end without shifting a sink or duplicating the return',()=>{
+ for(const side of ['left','right'])for(const rotation of [0,90,180,270]){
+  const a=project(),id=saveKitchen(a,{fields:standardFields(a,'base-sink'),rowPosition:{x:0,z:0,elevation_mm:0,rotation}});
+  const before=fixturePlans(a.items,a.room)[0];
+  const tr=putKitchenTrim(a,{cabinet_id:id,mount:'wall',width_mm:50,side,projection_mm:0});
+  const items=fitKitchenTrims(tr.next,a.room),after=fixturePlans(items,a.room)[0];
+  assert.equal(items.length,a.items.length+3);
+  assert.equal(kitchenRuns(items,a.room)[0].countertopActualLengthMm,650);
+  assert.ok(!before.error&&!after.error);
+  assert.deepEqual([after.x,after.y,after.z],[before.x,before.y,before.z]);
+  const joints=nativeCarcassJoints(items).filter(j=>j.joined_panel_id?.endsWith(':kitchen-post'));
+  assert.equal(joints.length,4);
+  assert.ok(joints.every(j=>j.host_blank_id.endsWith(':kitchen-liner')));
+  assert.equal(putKitchenTrim(a,{cabinet_id:id,mount:'overlay',height_mm:600,side,projection_mm:18}).items.length,1);
+ }
+});
+
 test('the project handles for the lower kitchen row and appliance tall unit are independent',()=>{
  const a=project(),pull=(article,edge)=>({article,edge,from:'center',offset:0,inset:50});
  const legacy={...KITCHEN_PLANNING_DEFAULTS,lowerHandle:pull('92253','top')};

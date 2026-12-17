@@ -660,6 +660,40 @@ def workshop_layout(page, projects, pid):
     print('Placed full 3000 mm kitchen',flush=True)
     def edit(model,tab):
         page.evaluate('([model,tab])=>{const a=MF_PLANNER,i=a.adapter.items.find(i=>i.assistant_carcass?.spec.kitchenModel===model);a.adapter.select(i.item_id);a.aiKitchen.edit(tab)}',[model,tab]);expect(form).to_be_visible()
+    def apply():
+        form.get_by_role('button',name='Применить изменения').click()
+        expect(form).to_be_hidden()
+        page.evaluate('()=>MF_PLANNER.bridge.save()')
+        clean=Scene.model_validate(projects.projects[pid]['scene'])
+        data=with_default_worktops(clean.model_dump(mode='json'))
+        projects.projects[pid]['scene']=data
+        page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
+        return {it['item_id'].split(':')[-1]:it for it in data['items'] if ((it.get('assistant_carcass') or {}).get('spec') or {}).get('kitchenModel')=='tall-appliance'}
+    def choose(key):
+        b=form.locator('[data-penal-back="'+key+'"]')
+        b.click()
+        expect(b).to_have_attribute('aria-pressed','true')
+    edit('tall-appliance','inside')
+    choose('upperVitrine-true')
+    choose('lowerBack-true')
+    s=apply()
+    assert s['appliance-insert']['blank_thickness_mm']==18 and s['appliance-back-lower']['blank_thickness_mm']==3
+    assert next(t for k,t in s.items() if k.startswith('door-upper-'))['blank_front_frame']=='Z1'
+    print('Z1 and lower HDF',flush=True)
+    edit('tall-appliance','inside')
+    choose('upperBack-hdf')
+    s=apply()
+    assert 'appliance-insert' not in s and s['appliance-back-upper']['blank_thickness_mm']==3
+    assert len([m for m in s['left']['blank_machining'] if m['kind']=='groove' and m['offset']==50])==2
+    edit('tall-appliance','inside')
+    expect(form.locator('[data-penal-back="upperBack-hdf"]')).to_have_attribute('aria-pressed','true')
+    choose('upperVitrine-false')
+    choose('lowerBack-false')
+    s=apply()
+    assert 'appliance-back-lower' not in s and 'appliance-back-upper' in s
+    assert not next(t for k,t in s.items() if k.startswith('door-upper-')).get('blank_front_frame')
+    assert len([m for m in s['left']['blank_machining'] if m['kind']=='groove' and m['offset']==50])==1
+    print('Switching back to HDF and re-opening passed',flush=True)
     edit('tall-appliance','inside');form.get_by_role('button',name='Две шуфляды',exact=True).click();form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
     edit('base-dishwasher','size');expect(form.get_by_label('Ширина посудомойки, мм')).to_have_value('450')
     # Opening the form schedules a separate render of the selected cabinet.

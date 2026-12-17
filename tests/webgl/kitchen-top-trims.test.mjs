@@ -7,7 +7,7 @@ import {worldPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings
 import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {doorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
-import {corniceOutline,DEFAULT_TOP_TRIM,kitchenTopTrimPlans} from '../../backend/v2/cabinet_assets/planner/kitchen-top-trims.mjs';
+import {corniceConflict,corniceOutline,DEFAULT_TOP_TRIM,kitchenTopTrimPlans} from '../../backend/v2/cabinet_assets/planner/kitchen-top-trims.mjs';
 import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 
 const room={width:5000,depth:3600,height:2700,setup_complete:true};
@@ -61,6 +61,25 @@ test('the flat cornice rests on both roofs and meets the deeper tall unit at mat
   assert.ok(joints.size>=1&&[...joints.values()].every(count=>count===2));
  }
  assert.deepEqual(kitchenTopTrimPlans(cabinets(350),room,{...settings,upperTop:'open'}),[]);
+});
+
+test('straight cornice layers form separate butt joints at the tower in every orientation',()=>{
+ const pref={...settings,upperTrim:{style:'straight',height:80,width:80,projection:0}};
+ for(const rotation of [0,90,180,270]){
+  const [upper,tall]=cabinets(550).map(it=>({...it,...worldPoint(it,rotation),rotation}));
+  const plans=kitchenTopTrimPlans([tall],room,pref);
+  assert.equal(corniceConflict(plans),null);
+  const widths=angle=>plans.filter(p=>p.item.rotation===angle).map(p=>p.item.width);
+  assert.deepEqual(widths(rotation),[600,564,564]);
+  for(const angle of [(rotation+90)%360,(rotation+270)%360]){
+   const [face,inner,support]=widths(angle);
+   assert.equal(face-inner,18);
+   assert.equal(face-support,80);
+  }
+  const both=kitchenTopTrimPlans([upper,tall],room,pref);
+  assert.equal(corniceConflict(both),null);
+  assert.equal(both.length,12);
+ }
 });
 
 test('the BAZIS payload carries the same plan cut and requires the capable importer',async()=>{
