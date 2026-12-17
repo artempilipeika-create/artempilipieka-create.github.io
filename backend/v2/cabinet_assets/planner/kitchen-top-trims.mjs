@@ -28,7 +28,8 @@ export function corniceHeight(settings){
  return topTrimSettings(settings).height??thickness;
 }
 
-function roofs(items,room){
+function roofs(items,room,straight){
+ const datum=straight?v=>Math.round(2*v)/2:Math.round;
  const result=new Map();
  for(const it of items){
   if(it.kitchen_trim)continue;
@@ -52,9 +53,9 @@ function roofs(items,room){
   }
   const points=Object.values(ends).flatMap(x=>[left.rear,front].map(z=>worldPoint({x,z},rotation)));
   const turn=spec?.kitchenModel==='wall-corner'&&spec.workshop.cornerFinish;
-  result.set(id,{id,type,rotation,turn:turn&&{end:(spec.front.swing==='right')===(turn!=='vmud')?'lo':'hi',gap:turn==='vmud'?68:turn==='edge'?82:36,face:spec.workshop.blind-(turn==='vmud'?50:65)},lo:Math.round(ends.lo),hi:Math.round(ends.hi),face:Math.round(front),
-   facade:Math.round(left.mezz?left.z+left.mezz.frontOffset:left.front),
-   rear:Math.round(left.rear),bottom:Math.round(left.y),base:Math.round(base),loft:spec?.kitchenModel==='wall-loft',bounds:['x','z'].map(k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))])});
+  result.set(id,{id,type,rotation,turn:turn&&{end:(spec.front.swing==='right')===(turn!=='vmud')?'lo':'hi',gap:turn==='vmud'?68:turn==='edge'?82:36,face:spec.workshop.blind-(turn==='vmud'?50:65)},lo:datum(ends.lo),hi:datum(ends.hi),face:datum(front),
+   facade:datum(left.mezz?left.z+left.mezz.frontOffset:left.front),
+   rear:datum(left.rear),bottom:Math.round(left.y),base:Math.round(base),loft:spec?.kitchenModel==='wall-loft',bounds:['x','z'].map(k=>[Math.min(...points.map(p=>p[k])),Math.max(...points.map(p=>p[k]))])});
  }
  const rows=[...result.values()];
  // The return starts beyond the perpendicular filler. Meet at the body lines,
@@ -140,7 +141,7 @@ export function kitchenTopTrimPlans(items,room,preferences){
  if(preferences?.upperTop!=='trim')return [];
  const {width,projection,style,height}=topTrimSettings(preferences.upperTrim);
  const material=preferences.frontMaterialId??DEFAULT_MATERIALS.front_variant_id;
- const roofsAt=roofs(items,room);
+ const roofsAt=roofs(items,room,style==='straight');
  const finished=roofsAt.flatMap(roof=>{
   const above=roofsAt.filter(other=>other.loft&&other.rotation===roof.rotation&&
    other.bottom===roof.base&&other.lo<roof.hi&&other.hi>roof.lo&&adjacent(roof,other,1));
@@ -153,7 +154,7 @@ export function kitchenTopTrimPlans(items,room,preferences){
  for(const roof of finished.filter(r=>r.type==='tall'))for(const [side,sign] of [['lo',-1],['hi',1]]){
   const x=roof[side],span=roof.rotation%180?room.depth:room.width;
   if(x*sign+projection>span/2||style==='straight'&&x*sign>=span/2-.5)continue;
-  const exposedFrom=Math.round(Math.max(roof.rear,...finished.filter(other=>other!==roof&&other.top===roof.top).flatMap(other=>{
+  const exposedFrom=Math.max(roof.rear,...finished.filter(other=>other!==roof&&other.top===roof.top).flatMap(other=>{
    if(other.rotation===roof.rotation){
     const gap=sign*((sign<0?other.hi:other.lo)-x);
     return gap>=-1&&gap<=maxMountingGap&&other.rear<roof.face&&other.face>roof.rear?[other.face]:[];
@@ -161,7 +162,7 @@ export function kitchenTopTrimPlans(items,room,preferences){
    const points=other.bounds[0].flatMap(x=>other.bounds[1].map(z=>localPoint({x,z},roof.rotation)));
    const spans=points.map(p=>p.x),depths=points.map(p=>p.z),probe=x+sign*2;
    return probe>=Math.min(...spans)-1&&probe<=Math.max(...spans)+1&&Math.min(...depths)<roof.face?depths:[];
-  })));
+  }));
   if(roof.face-exposedFrom<100)continue;
   const rotation=(roof.rotation+(sign<0?90:270))%360;
   const [a,b]=[exposedFrom,roof.face].map(z=>localPoint(worldPoint({x,z},roof.rotation),rotation));

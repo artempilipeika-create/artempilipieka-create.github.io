@@ -82,6 +82,23 @@ test('straight cornice layers form separate butt joints at the tower in every or
  }
 });
 
+test('a straight cornice keeps the half-millimetre Z1 face and covers the double wall filler',()=>{
+ const pref={...settings,upperTrim:{style:'straight',height:80,width:80,projection:0}};
+ const tower=cabinets(550)[1];
+ const spec=kitchenSpec({...kitchenFields('tall-appliance'),workshop:{...kitchenFields('tall-appliance').workshop,upperVitrine:true}});
+ const meta={group_id:'glass',spec,position:{x:0,z:0,elevation_mm:0,rotation:0}};
+ const items=buildCarcass(spec,{idPrefix:'glass'}).parts.map(p=>({...p.item,assistant_carcass:meta}));
+ const door=items.find(it=>it.blank_front_frame==='Z1'),front=door.z+door.depth/2;
+ const top=items.find(it=>it.item_id==='glass:top');
+ const filler={...tower,item_id:'fill',width:50.5,x:325.25,height:spec.height,elevation_mm:top.elevation_mm+18-spec.height,
+  depth:18,z:front-9,kitchen_trim:{side:'right',cabinet_id:'glass',mount:'wall'}};
+ const panels=kitchenTopTrimPlans(items.concat(filler),room,pref);
+ const face=panels.find(p=>p.item.rotation===0).item;
+ assert.equal(face.z+face.depth/2,front);
+ assert.equal(face.width,650.5);
+ assert.equal(corniceConflict(panels),null);
+});
+
 test('the BAZIS payload carries the same plan cut and requires the capable importer',async()=>{
  const filename=new URL('../../backend/v2/cabinet_assets/planner/bazis-drawers-import.js',import.meta.url);
  const script=readFileSync(filename,'utf8');
