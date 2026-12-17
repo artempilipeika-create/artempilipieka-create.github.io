@@ -1538,13 +1538,15 @@ function exportMaterialDescriptor(id){
   return m?{variant_id:m.variant_id,material_id:m.material_id||null,name:m.name||null,
     article:m.article||null,thickness:m.thickness||null}:null;
 }
-async function exportBazisProjectReady(){
+async function exportBazisProjectReady(mode){
+  const direct=mode==='b3d';
   const button=$('export-bazis');
   if(button.disabled)return;
   button.disabled=true;
   try{
     const account=await api('/auth/me');
     const staffTools=globalThis.MF_CONSTRUCTOR_ACCESS?.apply(account);
+    if(direct&&account.capabilities?.constructor_b3d!==true)throw Error('Сборка .b3d недоступна для этого аккаунта.');
     if(!(account.capabilities?.constructor_bazis_export??staffTools)){status('Доступ к экспорту БАЗИС выдаёт администратор.');return;}
     if(account.roles?.includes('client'))await api('/3d-bazis-export/access');
     await hydrateMaterials();
@@ -1563,9 +1565,9 @@ async function exportBazisProjectReady(){
       const original=JSON.stringify(state.items);
       const profiles=await globalThis.MF_BLANKS_NATIVE.nativeLiraProfiles(state.items,api);
       if(original!==JSON.stringify(state.items))throw Error('Шкаф изменился во время расчёта профиля. Повторите экспорт.');
-      return exportBazisProject(profiles);
+      return exportBazisProject(profiles,direct?{b3d:true}:null);
     }
-    return exportBazisProject();
+    return exportBazisProject([],direct?{b3d:true}:null);
   }catch(error){status('Экспорт не создан: '+(error.message||String(error)));}
   finally{button.disabled=false;}
 }
@@ -1619,6 +1621,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     status('Экспорт БАЗИС: нет родных модулей.');
     return;
   }
+  if(documentOptions?.b3d&&missing.length)throw Error('Нет исходных фрагментов БАЗИС для модулей «'+missing.map(m=>m.name).join('», «')+'».');
   if(missing.length&&!confirm(
     'В проекте есть '+missing.length+' модулей без исходного .fr3d.\n\n'+
     'Они не смогут стать родными объектами БАЗИС и будут пропущены. Продолжить?'
@@ -1929,6 +1932,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(blankItems.some(row=>row.hidden_drawer))payload.minimum_importer='9.9.78';
   if(modules.size>1||shared.length||special.length||payload.items.some(row=>row.sink_kit||row.fitting_id==='magic-corner'||row.assembly_module?.rear_part||row.blind_hinge&&row.article==='79B9550'))payload.minimum_importer='9.9.86';
   const json=JSON.stringify(payload,null,2);
+  if(documentOptions?.b3d&&pendingCountertops.length)throw Error('Не подготовлены столешницы. '+pendingCountertops.map(p=>p.label+' · '+p.native_notes.join(' ')).join(' '));
   if(documentOptions)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+
     pendingCountertops.map(a=>a.label+' · '+a.target.width+' × '+a.target.depth+' мм. '+a.native_notes.join(' ')).join('\n')+
@@ -2042,6 +2046,21 @@ async function start(){
   if(user.capabilities?.constructor_edit===false){closeConstructorAccess();return;}
   if(user.roles?.includes('client'))watchConstructorAccess();
   globalThis.MF_CONSTRUCTOR_ACCESS?.apply(user);
+  if(user.capabilities?.constructor_b3d===true&&!$('b3d-download')){
+    const b3d=document.createElement('button');
+    b3d.type='button';b3d.id='b3d-download';b3d.textContent='БАЗИС .b3d';
+    b3d.onclick=async()=>{
+      const {openB3d}=await import('/account/planner/b3d-ui.mjs');
+      openB3d(async()=>{
+        if(!state.items.length)throw Error('Добавьте в проект хотя бы один шкаф.');
+        $('status').textContent='';
+        const doc=await exportBazisProjectReady('b3d');
+        if(!doc)throw Error($('status').textContent||'Завершите подготовку проекта и повторите выгрузку.');
+        return doc;
+      });
+    };
+    $('planner-exports').before(b3d);
+  }
   const core=globalThis.MF_FURNITURE_CORE;
   await Promise.all([...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material));
   try{

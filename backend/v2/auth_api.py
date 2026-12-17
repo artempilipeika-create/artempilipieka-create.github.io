@@ -180,6 +180,9 @@ def router(settings, policy):
                                       'constructor_assembly_pdf':can_export_assembly(conn,user),
                                       'commercial_cut':can_commercial_cut(conn,user),
                                       'email_verification_request':user['account_status']=='active' and not user['email_verified_at']}
+            from .b3d_station import owner_enabled
+            if result['capabilities']['constructor_bazis_export'] and owner_enabled(user):
+                result['capabilities']['constructor_b3d'] = True
             return result
 
     @api.post('/logout',status_code=204)

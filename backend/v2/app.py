@@ -187,7 +187,9 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         return HTMLResponse(html,headers={'Content-Security-Policy':
             f"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"})
 
+    from . import b3d_station
     app.include_router(auth_api.router(settings,policy))
+    app.include_router(b3d_station.router(settings))
     app.include_router(material_prices.router(settings))
     app.include_router(activity_api.router(settings,policy))
     app.include_router(admin_mfa.router(settings,policy))

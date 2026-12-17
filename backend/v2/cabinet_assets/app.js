@@ -35,6 +35,17 @@ async function start(){
  const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
  $('commercial-cut-link').hidden=!currentUser.capabilities.commercial_cut;
  $('three-d-link').hidden=!design;
+ $('b3d-account')?.remove();
+ if(design&&currentUser.capabilities.constructor_b3d===true){
+  const showB3d=async()=>{
+   const {openB3d}=await import('/account/planner/b3d-ui.mjs');
+   openB3d();
+  };
+  const files=button('БАЗИС .b3d',showB3d,true);
+  files.id='b3d-account';
+  $('three-d-link').after(files);
+  if(location.hash==='#b3d')await showB3d();
+ }
  $('customer-projects').hidden=staff;
  const pricing=currentUser.account_status==='active'&&
    (staff?design&&currentUser.roles.some(r=>r==='manager'||r==='admin'):currentUser.email_verified);
