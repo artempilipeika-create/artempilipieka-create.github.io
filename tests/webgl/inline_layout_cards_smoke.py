@@ -145,9 +145,16 @@ def check_album_downloads(page, pid):
     expect(album.locator('[data-style]')).to_be_enabled(timeout=45000)
     expect(album.locator('[data-style]')).to_have_value('lived_in')
     expect(album.locator('[data-style] option')).to_have_count(4)
-    images=album.locator('[data-angles] img')
+    images=album.locator('[data-angles] canvas')
     expect(images).to_have_count(3)
-    assert images.evaluate_all('async imgs=>{await Promise.all(imgs.map(el=>el.decode()));return new Set(imgs.map(el=>el.src)).size===3}')
+    assert images.evaluate_all("""canvases => {
+        const rendered = canvases.every(el => {
+            const frame=el.getContext('2d').getImageData(0,0,el.width,el.height);
+            const pixels=new Uint32Array(frame.data.buffer);
+            return el.clientWidth>0 && el.clientHeight>0 && new Set(pixels).size>30;
+        });
+        return rendered && new Set(canvases.map(el=>el.toDataURL())).size===3;
+    }""")
     album.locator('[data-pick-right]').click()
     expect(album.locator('[data-view]')).to_have_value('right',timeout=40000)
     original=album.locator('[data-view-download]').get_attribute('href')

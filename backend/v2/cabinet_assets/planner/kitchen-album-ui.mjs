@@ -39,9 +39,9 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
         <div data-angles>
           <div class="mf-photo-kicker">Три бесплатных ракурса</div>
           <div class="mf-angle-options">
-            <button type="button" class="secondary" data-pick-left><img alt="" data-img-left><span>Слева</span></button>
-            <button type="button" class="secondary" data-pick-full><img alt="" data-img-full><span>По центру</span></button>
-            <button type="button" class="secondary" data-pick-right><img alt="" data-img-right><span>Справа</span></button>
+            <button type="button" class="secondary" data-pick-left><canvas data-img-left width="320" height="225" aria-hidden="true"></canvas><span>Слева</span></button>
+            <button type="button" class="secondary" data-pick-full><canvas data-img-full width="320" height="225" aria-hidden="true"></canvas><span>По центру</span></button>
+            <button type="button" class="secondary" data-pick-right><canvas data-img-right width="320" height="225" aria-hidden="true"></canvas><span>Справа</span></button>
           </div>
         </div>
         <label data-view-label>${wardrobe?'Ракурс шкафа':'Ракурс проекта'}<select data-view><option value="full">По центру</option><option value="left">Слева</option><option value="right">Справа</option>${hasCurrentView?'<option value="current">Текущий ракурс из 3D</option>':''}</select></label>
@@ -318,7 +318,15 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     for(const key of angles){
       if(closed)return;
       const preview=key===angle?views:await capture(mode,key,style,true);
-      if(!closed)q('[data-img-'+key+']').src=preview.hero;
+      if(closed)return;
+      // Use the same in-memory decoder as the cover. The editor only allows
+      // same-origin image URLs, and no camera frame should require an upload.
+      const bitmap=await bitmapOf(preview.hero);
+      try{
+        if(closed)return;
+        const tile=q('[data-img-'+key+']');
+        tile.getContext('2d').drawImage(bitmap,0,0,tile.width,tile.height);
+      }finally{bitmap.close();}
     }
   };
   const changeShot=async(chosen,look)=>{

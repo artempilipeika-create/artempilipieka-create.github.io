@@ -93,7 +93,7 @@
 .mf-photo-options select,.mf-photo-options input[data-order]{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;background:#fff;color:#123c34;font-size:14px;padding:8px 10px;height:40px;border:1px solid #bfcdc4;border-radius:8px;margin:5px 0 0}
 .mf-kitchen-album .mf-angle-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:7px}
 .mf-kitchen-album .mf-angle-options .secondary{display:flex;flex-direction:column;align-items:stretch;width:100%;overflow:hidden;min-width:0;height:auto;padding:3px;border:1px solid #c8d5cb;border-radius:9px;background:white;color:#26443b;line-height:1.25;font-size:12px;text-align:center;white-space:normal}
-.mf-kitchen-album .mf-angle-options img{display:block;width:100%;aspect-ratio:64/45;border-radius:6px;object-fit:contain;background:#e6ebe7}
+.mf-kitchen-album .mf-angle-options canvas{display:block;width:100%;height:auto;max-height:none;aspect-ratio:64/45;border-radius:6px;object-fit:contain;background:#e6ebe7}
 .mf-kitchen-album .mf-angle-options span{padding:6px 0 3px}
 .mf-kitchen-album .mf-angle-options button[aria-pressed=true]{background:#123c34;color:white;border-color:#123c34}
 .mf-kitchen-album .mf-angle-options button:not(:disabled):hover{border-color:#057665;box-shadow:0 0 0 1px #057665}
