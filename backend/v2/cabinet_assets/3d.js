@@ -1987,6 +1987,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
       /:(?:plinth|basket-face-[1-3]|dishwasher-face|fridge-(?:lower|upper)|corner-blind|corner-filler|tall-cargo-face|door-(?:lower|upper)-(?:left|right))$/.test(row.blank_item_id)||
       row.construction?.key==='countertop'&&row.target&&(!Number.isInteger(row.target.depth)||!Number.isInteger(row.target.width))))
     payload.minimum_importer='9.9.89';
+  if(payload.items.some(row=>row.blank?.size_step_mm===.5))payload.minimum_importer='9.9.90';
   if(editable){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');

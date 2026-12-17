@@ -1,3 +1,4 @@
+import {divideParts,onHalfMm} from './part-size.mjs';
 import {footHeight,plinthPanel} from './plinth-options.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {drawerSections} from './wardrobe-drawers.mjs';
@@ -75,10 +76,13 @@ export function sideBottom(s,side,t,facades){
 }
 
 function equalPieces(low,high,count){
+ // Older, explicitly dimensioned sides may have a non-grid total. Keep
+ // their endpoints until the user edits them. All new totals use 0.5 mm.
+ const total=mm(high-low);
+ const sizes=onHalfMm(total)?divideParts(total,count):null;
  const pieces=[];let bottom=low;
  for(let i=1;i<=count;i++){
-  const offset=(high-low)*i/count;
-  const cut=i===count?high:mm(low+(count>2?Math.round(offset*4)/4:offset));
+  const cut=i===count?high:mm(sizes?bottom+sizes[i-1]:low+total*i/count);
   pieces.push({bottom,height:mm(cut-bottom)});bottom=cut;
  }
  return pieces;

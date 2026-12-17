@@ -142,7 +142,8 @@ def check_album_downloads(page, pid):
     page.locator('#presentation-open').click()
     album = page.locator('#kitchen-album-dialog')
     # Three actual local cameras, with payment unavailable throughout the check.
-    expect(album.locator('[data-style]')).to_be_enabled(timeout=45000)
+    # Initial preview also renders the full cover and all three views on SwiftShader.
+    expect(album.locator('[data-style]')).to_be_enabled(timeout=120000)
     expect(album.locator('[data-style]')).to_have_value('lived_in')
     expect(album.locator('[data-style] option')).to_have_count(4)
     images=album.locator('[data-angles] canvas')

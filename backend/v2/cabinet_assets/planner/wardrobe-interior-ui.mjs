@@ -1,3 +1,4 @@
+import {snapPartField} from './part-size.mjs';
 import {splitAt,sectionOf,levelOf,openingBase} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -19,6 +20,7 @@ function millimetres(parent,title,value,commit,{min=0,max=5000,step=1,refreshFie
  input.value=value??'';input.setAttribute('aria-label',title);
  const read=()=>input.value===''?null:input.valueAsNumber;
  function apply(finish){
+   if(finish&&step===.5)snapPartField(input);
    if(!input.validity.valid)return;
    const fieldset=input.closest('.assistant-fields');
    commit(read(),finish);
@@ -28,7 +30,11 @@ function millimetres(parent,title,value,commit,{min=0,max=5000,step=1,refreshFie
    }
  }
  input.oninput=()=>apply(refreshFields);
- input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(input.reportValidity())apply(true);}};
+ if(step===.5){
+   input.title='Шаг 0,5 мм';
+   input.onchange=()=>{if(snapPartField(input))apply(true);};
+ }
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(step===.5)snapPartField(input);if(input.reportValidity())apply(true);}};
  label.append(input);parent.append(label);return input;
 }
 export function selectShelf(ui,section,index){
@@ -88,13 +94,13 @@ function legacyControls(ui,parent,section){
  const equal=bank.faces.every(f=>f.height!=null&&f.height===bank.faces[0].height);
  const every=millimetres(box,'Одинаковая высота всех фасадов, мм',equal?bank.faces[0].height:null,(n,finished)=>{
   if(n!=null)update({...bank,height:undefined,faces:bank.faces.map(f=>({...f,height:n}))},finished);
- },{min:100,max:3000});every.placeholder='Задать всем';
+ },{min:100,max:3000,step:.5});every.placeholder='Задать всем';
  box.append(el('p','Фасады пронумерованы снизу вверх. Между фасадами 3 мм.'));
  if(bank.faces.some(f=>f.height==null))millimetres(box,'Общая высота блока с зазорами, мм',bank.height,(n,finished)=>{if(n!=null)update({...bank,height:n},finished);},{min:103,max:3000});
  bank.faces.forEach((face,j)=>{
    const row=el('fieldset');row.append(el('legend','Фасад '+(j+1)));box.append(row);
    function replace(changes,finished){update({...bank,faces:bank.faces.map((f,k)=>k===j?{...f,...changes}:f)},finished);}
-   millimetres(row,'Высота фасада '+(j+1)+', мм',face.height,(n,finished)=>{if(n!=null)replace({height:n},finished);},{min:100,max:3000});
+   millimetres(row,'Высота фасада '+(j+1)+', мм',face.height,(n,finished)=>{if(n!=null)replace({height:n},finished);},{min:100,max:3000,step:.5});
    const width=millimetres(row,'Ширина фасада '+(j+1)+', мм',face.width,(n,finished)=>{
     const next={...bank.faces[j]};if(n==null)delete next.width;else next.width=n;
     update({...bank,faces:bank.faces.map((f,k)=>k===j?next:f)},finished);
@@ -352,14 +358,14 @@ export function drawerControls(ui,parent,section){
    set({...bank,faces},done);
  },{min:1,max:24,refreshFields:true});countInput.required=true;countInput.dataset.nicheCount='';
  if(bank.faces.length>1){
-   const gap=millimetres(row,'Зазор между фасадами, мм',bank.gap,(n,done)=>{if(n!=null)set({...bank,gap:n},done);},{max:3000,step:.001});gap.required=true;
+   const gap=millimetres(row,'Зазор между фасадами, мм',bank.gap,(n,done)=>{if(n!=null)set({...bank,gap:n},done);},{max:3000,step:.5});gap.required=true;
  }
  if(bank.layout==='manual'){
    bank.faces.forEach((face,i)=>{
      if(i===bank.faces.length-1)return;
      const input=millimetres(box,'Высота фасада '+(i+1)+' снизу, мм',face.height,(n,done)=>{
        if(n!=null)set({...bank,faces:bank.faces.map((p,j)=>i===j?{...p,height:n}:p)},done);
-     },{min:100,max:3000,step:.001});input.required=true;
+     },{min:100,max:3000,step:.5});input.required=true;
    });
  }
  const result=el('p');result.className='niche-result';result.dataset.bankResult=String(slot);result.setAttribute('role','status');box.append(result);
@@ -393,6 +399,9 @@ export function updateNicheResult(ui,built,error=''){
      if(open)hardware.querySelector('details').open=true;
    }
  }
- const height=bank.layout==='equal'?b.faces[0].height:b.faces.at(-1).height;
- node.textContent='Ниша '+mmText(b.span)+' мм · '+(bank.layout==='equal'?'Высота каждого фасада':'Верхний фасад по остатку')+' '+mmText(height)+' мм'+(b.faces[0]?.metal?' · '+drawerLengthLabel(b.faces[0].metal):b.rail.family==='concealed'?' · PRIME '+b.rail.length+' мм · арт. '+b.rail.article:'');
+ const sizes=b.faces.map(f=>f.height);
+ const heights=bank.layout!=='equal'?'Верхний фасад по остатку '+mmText(sizes.at(-1)):
+   sizes.every(h=>h===sizes[0])?'Высота каждого фасада '+mmText(sizes[0]):
+   'Фасады снизу вверх '+sizes.map(mmText).join(' / ');
+ node.textContent='Ниша '+mmText(b.span)+' мм · '+heights+' мм'+(b.faces[0]?.metal?' · '+drawerLengthLabel(b.faces[0].metal):b.rail.family==='concealed'?' · PRIME '+b.rail.length+' мм · арт. '+b.rail.article:'');
 }

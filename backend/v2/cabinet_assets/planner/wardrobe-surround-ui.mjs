@@ -1,3 +1,4 @@
+import {snapPartField} from './part-size.mjs';
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -11,7 +12,12 @@ function number(ui,box,label,obj,key,min,max,step='1'){
  const wrap=el('label',label),input=el('input');
  Object.assign(input,{type:'number',min:String(min),max:String(max),step,value:String(obj[key])});
  input.setAttribute('aria-label',label);
- input.oninput=()=>{obj[key]=input.valueAsNumber;ui.changed();};
+ input.oninput=()=>{if(step==='0.5'&&input.validity.stepMismatch)return;obj[key]=input.valueAsNumber;ui.changed();};
+ if(step==='0.5'){
+  input.title='Шаг 0,5 мм';
+  input.onchange=()=>{if(snapPartField(input))input.oninput();};
+  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}};
+ }
  wrap.append(input);box.append(wrap);
 }
 function section(parent,title){
@@ -68,12 +74,12 @@ export function surroundControls(ui){
    }else t.bottom=0;
    t.start=v;
   });
-  if(t.start==='custom')number(ui,box,'Нижняя отметка от пола, мм',t,'bottom',0,4900,'0.001');
+  if(t.start==='custom')number(ui,box,'Нижняя отметка от пола, мм',t,'bottom',0,4900,'0.5');
   select(ui,box,'Высота боковой детали',[['assembly','По высоте шкафа в сборе'],['body','До крыши основного шкафа'],['full','До верха корпуса с антресолью'],['custom','Своя высота']],t.heightMode,v=>{
    if(v==='custom')t.height=ui.previewBuilt?.envelope.sides[side]?.h??Math.max(100,fields.height);else delete t.height;
    t.heightMode=v;
   });
-  if(t.heightMode==='custom')number(ui,box,'Высота детали, мм',t,'height',100,5000,'0.001');
+  if(t.heightMode==='custom')number(ui,box,'Высота детали, мм',t,'height',100,5000,'0.5');
   select(ui,box,'Стык планки',[['auto','Авто · цельная до 2780 мм'],['joint','По стыку с антресолью',!a.upper],['equal','На равные части']],t.split,v=>{t.split=v;});
   const result=el('p');result.dataset.trimResult=side;box.append(result);
  }

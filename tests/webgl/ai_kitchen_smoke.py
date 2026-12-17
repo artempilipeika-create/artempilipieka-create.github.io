@@ -737,6 +737,7 @@ def corner_joint(page, projects, pid):
     apply()
     def check_fractional_parts(payload, plinth, top):
         assert payload['minimum_importer']=='9.9.89'
+        assert all((part['blank'][k]*2)%1==0 for part in payload['items'] if part.get('blank') for k in ('length','width'))
         assert any((p.get('blank_item_id') or '').endswith(':plinth')
                    and p['blank']['length']==p['target']['width']==plinth for p in payload['items'])
         assert any(p.get('construction', {}).get('key')=='countertop'
@@ -746,7 +747,7 @@ def corner_joint(page, projects, pid):
         payload=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8-sig'))
         check_fractional_parts(payload,plinth,top)
         parts=payload['items']
-        assert sorted((p['span_mm'],p['mitre_end']) for p in parts if p.get('wardrobe_profile') and p['article']=='118124')==[(main,'left'),(662.8,'right')]
+        assert sorted((p['span_mm'],p['mitre_end']) for p in parts if p.get('wardrobe_profile') and p['article']=='118124')==[(main,'left'),(663,'right')]
         blanks={p.get('blank_item_id'):p['blank'] for p in parts if p.get('blank')}
         assert not any(key.startswith(ids['corner']+':corner-batten-') for key in blanks)
         assert len([p for p in parts if p.get('blind_hinge') and p.get('host_blank_id')==ids['corner']+':corner-filler'])==2
@@ -754,7 +755,7 @@ def corner_joint(page, projects, pid):
         assert blanks[ids['corner']+':right']['gola_cuts'][0]['depth']==27
         assert blanks[ids['corner']+':corner-filler']['corner_step']=={'side':'left','height':27,'width':82}
         assert blanks[ids['corner']+':corner-strip-edge-face']['corner_step']['width']==31.5
-    verify_gola(495.3,518.5,(1050,1217.5))
+    verify_gola(495.5,518.5,(1050,1217.5))
     edit('size')
     form.locator('[name=returnDepth]').fill('400')
     form.locator('[name=returnDepth]').press('Tab')
@@ -775,7 +776,7 @@ def corner_joint(page, projects, pid):
     scene['selected_item_id']=ids['corner']+':corner-batten-upper'
     page.evaluate('id=>MF_PLANNER.bridge.open(id)',pid)
     assert page.evaluate('()=>MF_PLANNER.adapter.selected.assistant_carcass.group_id')==ids['corner']
-    verify_gola(605.3,628.5,(617.5,500))
+    verify_gola(605.5,628.5,(617.5,500))
     edit('size')
     expect(form.get_by_label('Примыкание угла',exact=True)).to_have_value('edge')
     form.get_by_label('Примыкание угла',exact=True).select_option('applied')

@@ -183,7 +183,7 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             fixing=form.get_by_label('Крепёж полок у шуфляд и заднего ребра',exact=True)
             assert fixing.input_value()=='cam_dowel'
             fixing.select_option('confirmat');stable();fixing.select_option('cam_dowel')
-            expect(form.locator('[data-bank-result]')).to_contain_text('178,25')
+            expect(form.locator('[data-bank-result]')).to_contain_text('178,5 / 178 мм')
             for key in ['cover','between']:
                 assert form.locator(f'[data-drawer-dimension="{key}"]').get_attribute('data-mm')=='30'
             step(5);button('Проверить по размерам').click();button('Добавить в проект').click()
@@ -197,8 +197,9 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             assert tuple(map(int,payload['minimum_importer'].split('.')))>=required,payload['minimum_importer']
             panels={it['blank_item_id'].split(':')[-1]:it for it in payload['items'] if 'blank_item_id' in it}
             low,high=(panels[f'drawer-0-{n}-face'] for n in range(2))
+            assert [face['target']['height'] for face in (low,high)]==[178.5,178]
             for face in (low,high):
-                assert face['target']['height']==178.25 and face['target']['width']==725
+                assert face['target']['width']==725
                 assert sum(it.get('aks_kind')=='face' and it['joined_panel_id']==face['blank_item_id'] for it in payload['items'])==3
             assert high['position']['y']-low['position']['y']-low['target']['height']==30
             shelf=panels['shelf-0-0']
@@ -211,7 +212,7 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             with ZipFile(BytesIO(kit_bytes())) as kit:
                 for name,digest in {(it['source_file'],it['source_sha256']) for it in payload['items']}:
                     assert hashlib.sha256(kit.read('Martin Forest AKS/'+name)).hexdigest()==digest,name
-            print('PASS 800 × 2200, niche 418, two 725 × 178.25 fronts, 30 mm gaps, six front screws, both 19 mm spacer donors; download',len(payload['items']),'items',flush=True)
+            print('PASS 800 × 2200, niche 418, 725 × 178.5 and 725 × 178 fronts, 30 mm gaps, six front screws, both 19 mm spacer donors; download',len(payload['items']),'items',flush=True)
             layout_id=str(uuid4())
             projects.projects[layout_id]={'project_id':layout_id,'name':'QA · повторное редактирование','version':1,
                 'scene':{'schema_version':2,'room':{'width':5000,'height':2700,'depth':3600,'setup_complete':True},'items':[]}}

@@ -1,3 +1,4 @@
+import {snapPartField} from './part-size.mjs';
 import './blanks-native.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
 import {choice,shelfDescription} from './shelf-choices.mjs';
@@ -39,8 +40,8 @@ function formHtml(kind){
     <div class="mf-blank-form">
       ${catalog?`<label>Название детали<select name="partName"><option>Полка</option><option>Стойка</option><option>Крышка</option><option>Днище</option><option>Перегородка</option><option>Фасад</option></select></label>`:''}
       <div class="mf-blank-section-title">01 <span>Готовый размер с кромкой</span></div><div class="mf-blank-fields">
-        <label>Длина, мм<input name="length" type="number" min="100" max="3000" step="1" value="720" required></label>
-        <label>Ширина, мм<input name="partWidth" type="number" min="40" max="3000" step="1" value="400" required></label>
+        <label>Длина, мм<input name="length" type="number" min="100" max="3000" step="0.5" value="720" required></label>
+        <label>Ширина, мм<input name="partWidth" type="number" min="40" max="3000" step="0.5" value="400" required></label>
         <label>Толщина материала, мм<input name="thickness" type="number" min="3" max="40" step="1" value="18" required></label>
       </div>
       <label>Положение детали<select name="axis">
@@ -91,7 +92,7 @@ function formHtml(kind){
       ${catalog?`<button type="button" class="mf-blank-primary" data-blank-add>+ Добавить заготовку в 3D</button>
       <button type="button" class="secondary mf-blank-export" data-blank-export>Деталировка заготовок · CSV</button>
       <button type="button" class="mf-blank-primary" data-blank-bazis>Экспорт проекта в БАЗИС</button>
-      <div class="mf-blank-downloads"><a href="/account/planner/bazis-drawers-import.js?v=9.9.89" download="Martin_Forest_Import_v9_9_89.js">Скачать импортёр БАЗИС 9.9.89</a></div>`:''}
+      <div class="mf-blank-downloads"><a href="/account/planner/bazis-drawers-import.js?v=9.9.90" download="Martin_Forest_Import_v9_9_90.js">Скачать импортёр БАЗИС 9.9.90</a></div>`:''}
       ${!catalog?`<details class="mf-blank-repeat"><summary>Копировать с шагом</summary><div class="mf-blank-fields"><label>Копий<input name="copyCount" type="number" min="1" max="30" value="1"></label><label>Шаг, мм<input name="copyStep" type="number" step="0.5" value="300"></label></div><label>Направление<select name="copyAxis"><option value="elevation_mm">По высоте</option><option value="x">По X</option><option value="z">По Z</option></select></label><button type="button" data-blank-copy>Создать копии</button></details>`:''}
     </div>
   </div>`;
@@ -210,7 +211,12 @@ export class BlanksUI{
       form.elements.hookHeight?.addEventListener('keydown',e=>{
         if(e.key==='Enter'){e.preventDefault();e.target.blur();}
       });
+      for(const field of [form.elements.namedItem('length'),form.elements.namedItem('partWidth')]){
+        field.title='Шаг размера детали 0,5 мм';
+        field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();field.blur();}});
+      }
       form.addEventListener('change',e=>{
+        if(['length','partWidth'].includes(e.target.name))snapPartField(e.target);
         if(e.target.closest('.mf-blank-binding')&&e.target.name!=='bound'&&!form.querySelector('[name="bound"]').checked)return;
         if(form===this.inspector)this.commit(/^edge[0-3]$/.test(e.target.name));
         else draw(form,this.app.adapter.room);

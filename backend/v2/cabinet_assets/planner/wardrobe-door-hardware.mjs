@@ -1,3 +1,4 @@
+import {halfMm} from './part-size.mjs';
 import {assembledWorktopMember,cornerReturnPlacement,flushCorner} from './furniture-core.mjs';
 import {cornerBodyFront} from './kitchen-workshop.mjs';
 import {drawerPullSetting} from './kitchen-handles.mjs';
@@ -84,8 +85,11 @@ export function panelProfiles(item,items){
   if(joint&&run.kind==='L'&&run.top===frame.s.height){
    mitre=joint.main===joint.left?'left':'right';
    const extra=26.8+(joint.main?0:joint.bridge);
-   if(mitre==='left')x-=extra;
-   span=Math.round((span+extra)*1000)/1000;
+   // 26.8 is the exact section depth. Keep the two 45° mitres coincident:
+   // absorb only the off-grid remainder at the free, square end.
+   const exact=span+extra;
+   span=halfMm(exact);
+   x+=mitre==='left'?-extra:exact-span;
   }
   return {...run,...(main?{leftKey:'left',rightKey:'right'}:{}),mitre,x,y:frame.y+run.top-item.elevation_mm,z:frame.z-roof.z-(run.inset??0),span,
    mountX,mountSpan,mountDepth:run.kind==='L'?26.8:26.899};

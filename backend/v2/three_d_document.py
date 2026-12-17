@@ -3,7 +3,7 @@ from io import BytesIO
 from pathlib import Path
 from html import escape
 from collections import OrderedDict
-from math import ceil
+from math import ceil, floor
 import hashlib
 import re
 from reportlab.lib import colors
@@ -205,8 +205,10 @@ def _corner_gola_spans(items):
             z = delta[0]*front[0] + delta[1]*front[1] - other['width']/2
             bridge = 2*spec['thickness']
             if abs(x-turn) < .6 and abs(z-bridge) < .6:
-                spans[group] = round(spans[group] + 26.8, 3)
-                spans[mate] = round(other['width'] + bridge + 26.8, 3)
+                # Match panelProfiles: keep the measured section for the mitre,
+                # quote the actual half-millimetre long-edge cuts for both legs.
+                for part, span in ((group, spans[group]), (mate, other['width'] + bridge)):
+                    spans[part] = floor((span + 26.8) * 2 + .5) / 2
                 break
     return spans
 

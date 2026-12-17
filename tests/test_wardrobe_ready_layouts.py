@@ -28,7 +28,7 @@ def test_installed_drawer_pair_in_both_purchasing_views(side_depth, article):
     assert all('installed_drawer_depth_mm' not in p for p in parts)
 
 
-@pytest.mark.parametrize('depth,expected', [(510, 495.3), (400, 605.3)])
+@pytest.mark.parametrize('depth,expected', [(510, 495.5), (400, 605.5)])
 def test_installed_mitred_gola_lengths_in_purchasing(depth, expected):
     top={'topProfile': True, 'swing': 'left'}
     common={'height': 720, 'thickness': 18, 'sections': 1, 'front': top}
@@ -44,10 +44,10 @@ def test_installed_mitred_gola_lengths_in_purchasing(depth, expected):
            panel('arm', mate, 'left', (71.5+depth/2,1208.5),18,depth,270), panel('arm', mate, 'bottom',(71.5+depth/2,917.5),600,depth,270)]
     def cut_lengths():
         return [round(1000*r['qty'],3) for p in with_installed_drawer_depths(parts) for r in hardware_for(p)[0] if r['article']=='118124']
-    assert cut_lengths()==[expected,662.8]
+    assert cut_lengths()==[expected,663]
     for part in parts[2:]:
         part['z']+=100
-    assert cut_lengths()==[round(expected-26.8,3),600]
+    assert cut_lengths()==[978.5-depth,600]
 
 
 def test_paired_corner_trim_counts_three_concealed_face_screws_once():

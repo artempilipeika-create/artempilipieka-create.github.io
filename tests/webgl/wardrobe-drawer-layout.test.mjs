@@ -134,7 +134,7 @@ test('each opening owns its gap, equal fronts, manual remainder and unchanged sh
  const one=buildCarcass(wardrobeSpec({...fields,drawerBanks:[equal(1,246),null]}));
  assert.equal(one.drawerBanks[0].faces[0].height,571.5);
  const fractions=buildCarcass(wardrobeSpec({...fields,drawerBanks:[equal(4),null]}));
- assert.deepEqual(fractions.drawerBanks[0].faces.map(f=>f.height),[120.375,120.375,120.375,120.375]);
+ assert.deepEqual(fractions.drawerBanks[0].faces.map(f=>f.height),[120.5,120.5,120,120.5]);
  assert.throws(()=>wardrobeSpec({...fields,drawerBanks:[equal(5,100),null]}),/фасад/);
  assert.deepEqual(rows[0].faces,[{height:null},{height:null},{height:null}]);
 });
