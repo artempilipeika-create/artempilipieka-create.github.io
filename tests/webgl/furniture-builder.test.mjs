@@ -108,7 +108,7 @@ test('a lower oven tower door reserves the Gola grip below the oven shelf',()=>{
  const gola=handleRows.find(row=>row.article==='118124');
  assert.equal(support.elevation_mm,gola.position.y);
  assert.equal(gola.position.y-door.elevation_mm-door.height,30);
- assert.equal(support.z+support.depth/2,side.z+side.depth/2);
+ assert.equal(support.z+support.depth/2,side.z+side.depth/2-5);
  assert.equal(get('appliance-cap').elevation_mm-support.elevation_mm-support.height,595);
  assert.equal(handleRows.find(row=>row.article==='92255').host_blank_id,'penal:door-upper-left');
 });
@@ -138,9 +138,9 @@ test('the aligned appliance tower clears both MONBLAN pulls and exports their fi
  const upper=get('door-upper-left'),drawer=get('drawer-0-0-face');
  assert.deepEqual([oven.elevation_mm,micro.elevation_mm,cap.elevation_mm],[462,1075,1473]);
  assert.deepEqual([upper.elevation_mm,upper.height,drawer.elevation_mm,drawer.height],[1474.5,624,101.5,377]);
- assert.deepEqual([oven.depth,micro.depth,cap.depth],[497,500,497]);
- assert.equal(upper.z-upper.depth/2-(cap.z+cap.depth/2),3);
- assert.equal(drawer.z-drawer.depth/2-(oven.z+oven.depth/2),3);
+ assert.deepEqual([oven.depth,micro.depth,cap.depth],[495,495,495]);
+ assert.equal(upper.z-upper.depth/2-(cap.z+cap.depth/2),5);
+ assert.equal(drawer.z-drawer.depth/2-(oven.z+oven.depth/2),5);
  assert.deepEqual(built.hingeConflicts,[]);
  assert.deepEqual(built.drawerIssues,[]);
  const native=globalThis.MF_BLANKS_NATIVE;

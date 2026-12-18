@@ -3,6 +3,7 @@ import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
 import {handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
 import {cargoLayout} from './tall-cargo.mjs';
+import {SHELF_SETBACK} from './shelf-choices.mjs';
 import {rearClearance,applianceRearOffset,applianceUpperBack} from './panel-machining.mjs';
 // Positions are millimetres from the finished bottom of the cabinet body.
 export const workshopModels = [
@@ -315,7 +316,7 @@ export function workshopBoards(s,add,sides){
  const {width:w,depth:d,height:h,thickness:t}=s;
  const platform=(key,title,bottom,handleSetback=0)=>{
   const golaSetback=!revisedPenalDatum(s)&&s.front?.topProfile&&(facadeOvenDatum(s)||!o.alignment?.lowerFaces)&&!decorativeOvenGola(s)&&bottom===ovenLevel(s)-t?27:0;
-  const setback=Math.max(golaSetback,handleSetback);
+  const setback=Math.max(golaSetback,handleSetback,s.shelfSetback===SHELF_SETBACK?SHELF_SETBACK:0);
   add(key,title,'horizontal',w-2*t,d-applianceRearOffset-setback,t,0,bottom,(applianceRearOffset-setback)/2,'1000',{left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:(50-setback)/2-sides.left.z},'board/confirmat');
  };
  if(vmud(s)){
@@ -405,8 +406,9 @@ export function workshopBoards(s,add,sides){
    const rear=rearClearance(s),depth=d-rear,z=rear/2;
    const binding={left_id:sides.left.item_id,right_id:sides.right.item_id,gap_left_mm:0,gap_right_mm:0,depth_offset_mm:z-sides.left.z};
    if(bay.supported)add('cargo-lower-support','Опора нижней направляющей колонны','horizontal',w-2*t,depth,t,0,bay.lower-t,z,'1000',binding,'board/confirmat');
+   const inset=bay.shelfSetback;
    add('cargo-upper-support',o.cargoMode==='shelf'?'Закреплённая полка над колонной':'Опора верхней направляющей колонны',
-    'horizontal',w-2*t,depth,t,0,bay.upper,z,'1000',binding,'board/confirmat');
+    'horizontal',w-2*t,depth-inset,t,0,bay.upper,z-inset/2,'1000',{...binding,depth_offset_mm:binding.depth_offset_mm-inset/2},'board/confirmat');
   }
   add('tall-cargo-face','Фасад выдвижной колонны','front',bay.seam-3,w-3,18,0,1.5,d/2+9+bay.frontGap,'1111');
  }

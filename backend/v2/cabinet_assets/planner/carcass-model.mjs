@@ -16,7 +16,7 @@ export {sectionWidths} from './wardrobe-layout.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts} from './wardrobe-drawers.mjs';
 import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,drawerSupportKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
-import {doorHinges,doorPush} from './wardrobe-hinges.mjs';
+import {doorHinges,doorPush,fitBoredPushShelves} from './wardrobe-hinges.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
 import {fittedPull,trimFace,validateEdgePull} from './wardrobe-edge-pulls.mjs';
 import {facadeLayout,hasFacadeProfiles,doorSide,usesProfileEdge,handlePlacement,drawerFacades,checkDrawerHandle} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
@@ -32,7 +32,7 @@ import {deskHutchSpec} from './desk-layout.mjs';
 // Exact master.u2 catalogue identity: ЛХДФ 3ММ Белый, 2800х2070 мм.
 // Used only when adding new carcasses; saved/manual assignments stay unchanged.
 import {footHeight,plinthPanel,floorSide} from './plinth-options.mjs';
-import {choice,defaultShelf,designShelfGap,shelfSideGap} from './shelf-choices.mjs';
+import {choice,defaultShelf,designShelfGap,designShelfSetback,SHELF_SETBACK,shelfSideGap} from './shelf-choices.mjs';
 export const CARCASS_BACK_MATERIAL_ID='fb7b270e-66ad-5411-affc-5717b1adf0d6';
 
 // Construction families grounded in the user's Zhanna albums and native kitchen
@@ -51,7 +51,7 @@ export function carcassSpec(input={}){
   if(!recipe)throw Error('Выберите конструкцию корпуса.');
   const s={recipe:recipe.id,width:recipe.w,height:recipe.h,depth:recipe.d,thickness:18,
     shelves:recipe.shelves,sections:recipe.sections,back:recipe.back,elevation:0,
-    shelfSetback:20,shelfGap:designShelfGap(input),edgeThickness:1,edgePolicy:'front',...input};
+    shelfSetback:designShelfSetback(input),shelfGap:designShelfGap(input),edgeThickness:1,edgePolicy:'front',...input};
   fitAutomaticHinges(s);
   const sinkOffset=sinkDoorHingeOffset(s);
   if(s.front&&sinkOffset)s.front={...s.front,offset:sinkOffset};
@@ -136,9 +136,10 @@ export function buildCarcass(input={},options={}){
     if(shelfRuns.length&&/^shelf-(?:\d+-\d+|niche-\d+-\d+-[01]-\d+)$/.test(key)&&(!shelf||shelf.startsWith('board/'))){
       const datum=aboveGola(shelfRuns,x+(W-L)/2,L,y,T);
       if(datum!=null){
-        const extension=D/2-(z+B/2);
+        const setback=s.shelfSetback===SHELF_SETBACK?SHELF_SETBACK:0;
+        const extension=D/2-setback-(z+B/2);
         y=datum;B+=extension;z+=extension/2;
-        binding={...binding,depth_offset_mm:binding.depth_offset_mm+extension/2,gola_flush:true};
+        binding={...binding,depth_offset_mm:binding.depth_offset_mm+extension/2,gola_flush:true,...(setback?{gola_setback_mm:setback}:{})};
         installedLevels.set(key,{bottom:y,top:y+T});
       }
     }
@@ -273,9 +274,10 @@ export function buildCarcass(input={},options={}){
     const value=s.shelfChoices?.[section]?.[i]??defaultShelf;
     const selected=choice(value,t),{kind,thickness,scheme}=selected;
     const kitchenGlass=s.kitchenStandard>=2&&kind==='glass';
-    const setback=divided?18:kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback,centre=(innerRear-setback)/2;
+    const setback=divided?(s.shelfSetback===SHELF_SETBACK?D/2-post.z-post.depth/2:18):
+      kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback,centre=(innerRear-setback)/2;
     const gap=shelfSideGap(s,selected,options.legacyGlassGap);
-    if(scheme && D-innerRear-s.shelfSetback < (scheme==='cam_dowel'?minimumDividerCamDepth(s):s.kitchenModel==='base-swing'&&D<200?112:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
+    if(scheme && D-innerRear-setback < (scheme==='cam_dowel'?minimumDividerCamDepth(s):s.kitchenModel==='base-swing'&&D<200?112:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
     const label=kind==='glass'?'Стекло '+thickness+' мм · полка ':'Полка ';
     add('shelf-'+section+'-'+i,label+(i+1)+(s.sections>1?' · секция '+(section+1):''),'horizontal',
       (divided?rack.p.width-2*t:widths[section])-2*gap,D-innerRear-setback,thickness,openingX(a,b),y,centre,kind==='glass'?'0000':edge(),binding(a,b,gap,centre-a.z),value===defaultShelf?null:value);
@@ -307,7 +309,9 @@ export function buildCarcass(input={},options={}){
     const front=isDrawers?Math.max(...supported.map(b=>b.mountFront)):0;
     const depth=isDrawers?front-Math.min(...supported.map(b=>b.mountFront-b.rail.length)):D-innerRear-s.shelfSetback;
     const z=isDrawers?front-depth/2:shelfCentre;
-    const divider=add(id+'-divider','Перегородка '+(isDrawers?'между шуфлядами':'для полок')+' · секция '+(sec+1),'side',room.top-room.bottom,depth,18,mid,room.bottom,z,edge());
+    const postSetback=s.dividerSetback??s.shelfSetback;
+    const divider=add(id+'-divider','Перегородка '+(isDrawers?'между шуфлядами':'для полок')+' · секция '+(sec+1),'side',room.top-room.bottom,
+      isDrawers?depth:D-innerRear-postSetback,18,mid,room.bottom,isDrawers?z:(innerRear-postSetback)/2,edge());
     if(!isDrawers){
       if(zone.columns?.length!==2)throw Error('Укажите полки левой и правой части.');
       for(const [i,col] of zone.columns.entries()){
@@ -366,6 +370,7 @@ export function buildCarcass(input={},options={}){
   if(s.front?.autoHinges||s.front?.hinges){
     buildDrawerBoards(s,banks,add);
     const panels=parts.map(p=>p.item);
+    fitBoredPushShelves({spec:s,group_id:prefix},panels);
     const bySupport=new Map();
     for(const {key,item:door} of parts){
       const side=doorSide(key);if(!side)continue;
@@ -375,7 +380,8 @@ export function buildCarcass(input={},options={}){
         const push=doorPush(tagged,panels)[0];
         if(push?.push_install){
           const host=parts.find(p=>p.item.item_id===push.host_blank_id);
-          pushLocations[key]={host:host.label,style:push.push_install,height:push.push_height_mm};
+          pushLocations[key]={host:host.label,style:push.push_install,height:push.push_height_mm,
+            ...(host.item.blank_shelf?{shelfSetback:D/2-host.item.z-host.item.depth/2}:{})};
         }
         const offset=s.front.offset,step=(door.height-2*offset)/(axes.length-1);
         hingeLocations.push(...axes.map((h,i)=>({x:h.position.x,y:h.position.y,side:h.door_side,article:h.article,

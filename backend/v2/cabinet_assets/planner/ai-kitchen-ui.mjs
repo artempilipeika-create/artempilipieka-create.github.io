@@ -1381,7 +1381,8 @@ export class AIKitchenUI{
    else{const photo=el('img');photo.src=fittingPhotoUrl(code);photo.alt='';b.append(photo);}
    b.append(el('strong',label),el('small',detail));cards.append(b);
   }
-  group.append(cards);box.append(header,group,row);
+  const inset=spec.depth/2-part.item.z-part.item.depth/2;
+  group.append(cards);box.append(header,el('p','Глубина '+part.item.depth+' мм · отступ спереди '+inset+' мм'),group,row);
  }
  pickPart(key){
   if(/^shelf-(0|dryer)-\d+$/.test(key)){

@@ -33,7 +33,7 @@ function makeItem(door,host,style,side,part,source,config,pt){
   push_install:style,push_part:part,host_blank_id:host.item_id,joined_panel_id:door.item_id,
   rotation:door.rotation,position:{...worldPoint(pt,door.rotation),y:pt.y},elastic_resize:false};
 }
-export function planAksPush(door,items,setting,hingeSide,hingePlan){
+export function planAksPush(door,items,setting,hingeSide,hingePlan,{probe=false}={}){
  const cfg={...pushDefault,...setting},product=catalogue[cfg.article];
  if(!product||cfg.mount!=='auto'&&!product.mounts[cfg.mount])throw Error('Выберите доступное исполнение типона AKS.');
  const group=door.assistant_carcass,root=group.group_id+':',angle=door.rotation;
@@ -113,6 +113,7 @@ export function planAksPush(door,items,setting,hingeSide,hingePlan){
   }
  }
  candidates.sort((a,b)=>a.score-b.score);
+ if(probe&&!candidates.length)return [];
  if(!candidates.length)throw Error('Для типона '+cfg.article+' нет свободной опоры у края двери. Выберите другую высоту, закреплённую полку или накладной монтаж.');
  return candidates[0].parts;
 }

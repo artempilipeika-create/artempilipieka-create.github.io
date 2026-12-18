@@ -1,6 +1,7 @@
 import kits from './tall-cargo-kits.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {rearClearance} from './panel-machining.mjs';
+import {SHELF_SETBACK} from './shelf-choices.mjs';
 
 export const CARGO_STORAGE_MIN=200;
 export const CARGO_FRONT_GAP=2;
@@ -42,7 +43,9 @@ export function cargoLayout(s){
  if(mode==='upper'&&upperModule?.height!==Math.floor(clearAbove)+2*t)
   throw Error('Проверьте высоту отдельного верхнего модуля.');
  const seam=mode==='shelf'?layout.upper+t/2:h;
- return {...layout,p,upperSupport:layout.supported||shelf,clearAbove,seam,frontGap:mode==='upper'?CARGO_FRONT_GAP:0};
+ // depthMin applies to the opening. The guide keeps its facade datum.
+ const shelfSetback=mode==='shelf'&&s.shelfSetback===SHELF_SETBACK?SHELF_SETBACK:0;
+ return {...layout,p,upperSupport:layout.supported||shelf,clearAbove,seam,shelfSetback,frontGap:mode==='upper'?CARGO_FRONT_GAP:0};
 }
 
 export function nativeTallCargo(items){
@@ -50,12 +53,12 @@ export function nativeTallCargo(items){
  return items.flatMap(face=>{
   const g=face.assistant_carcass;
   if(g?.spec.kitchenModel!=='tall-cargo'||face.item_id!==g.group_id+':tall-cargo-face')return [];
-  const {p,lower,upper,supported,upperSupport,frontGap,seam}=cargoLayout(g.spec),get=key=>byId.get(g.group_id+':'+key);
+  const {p,lower,upper,supported,upperSupport,frontGap,seam,shelfSetback}=cargoLayout(g.spec),get=key=>byId.get(g.group_id+':'+key);
   const base=get('bottom'),bottom=supported?get('cargo-lower-support'):base,top=get(upperSupport?'cargo-upper-support':'top');
   const rotation=face.rotation??0,at=localPoint(face,rotation),close=(a,b)=>Math.abs(a-b)<.05;
   if(!base||!bottom||!top||[bottom,top].some(it=>it.rotation!==rotation||it.blank_axis!=='horizontal'||
-     !close(localPoint(it,rotation).x,at.x)||it.depth<g.spec.depth-rearClearance(g.spec)-.05||
-     !close(localPoint(it,rotation).z+it.depth/2,at.z-face.depth/2-frontGap))||
+     !close(localPoint(it,rotation).x,at.x)||it.depth<g.spec.depth-rearClearance(g.spec)-(it===top?shelfSetback:0)-.05||
+     !close(localPoint(it,rotation).z+it.depth/2,at.z-face.depth/2-frontGap-(it===top?shelfSetback:0)))||
      !close(bottom.elevation_mm+bottom.height,base.elevation_mm+lower)||
      !close(top.elevation_mm,base.elevation_mm+upper)||
      !close(face.elevation_mm,base.elevation_mm+1.5)||!close(face.elevation_mm+face.height,base.elevation_mm+seam-1.5))

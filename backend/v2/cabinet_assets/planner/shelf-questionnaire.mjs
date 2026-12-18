@@ -1,5 +1,5 @@
 import {rearClearance} from './panel-machining.mjs';
-import {choice,defaultShelf,designShelfGap,fittings,shelfRows,shelfDescription,shelfSideGap} from './shelf-choices.mjs';
+import {choice,defaultShelf,designShelfGap,designShelfSetback,fittings,shelfRows,shelfDescription,shelfSideGap} from './shelf-choices.mjs';
 import {nicheSlot} from './wardrobe-niches.mjs';
 import {sectionWidths,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {fittingImage,jointPhotos} from './hardware-photos.mjs';
@@ -12,6 +12,14 @@ export function shelfQuestionnaire(ui,parent,section){
  const indexes=row.map((_,i)=>i).filter(i=>!protectedCover(i)&&(scope==='all'||(scope==='top2'?i>=count-2:i===Number(scope))));
  const supportsDivider=indexes.some(i=>supportsNicheDivider(f,section,i));
  const values=indexes.map(i=>row[i]),sample=choice(values[0]||defaultShelf,f.thickness);
+ const selected=indexes.map(i=>ui.previewBuilt?.parts?.find(p=>p.key==='shelf-'+section+'-'+i)?.item);
+ const depths=new Set(selected.map(p=>p?.depth));
+ const insets=new Set(selected.filter(Boolean).map(p=>f.depth/2-p.z-p.depth/2));
+ if(insets.size===1&&depths.size===1){
+   parent.append(element('p','Глубина '+selected[0].depth+' мм · отступ спереди '+[...insets][0]+' мм'));
+ }else if(insets.size>1||depths.size>1){
+   parent.append(element('p','Глубина полок различается. Выберите отдельную полку для просмотра её размеров и присадки.'));
+ }
  const mixed=values.some(value=>value!==values[0]);
  const draft=supportsDivider?'board':ui.shelfDrafts[section]??(sample.kind==='board'?'board':String(sample.thickness));
  ui.select(parent,'Какие полки изменить',[['all','Все полки секции'],...(count>2?[['top2','Две верхние']]:[]),
@@ -48,8 +56,8 @@ export function shelfQuestionnaire(ui,parent,section){
      b.onclick=()=>set('board/'+(code==='holder'?(sample.kind==='board'&&!sample.scheme?sample.hardware.article:'95388'):code));methods.append(b);
    }
    parent.append(methods);
-   if(sample.scheme && !mixed){
-     const cam=sample.scheme==='cam_dowel',depth=f.depth-1-rearClearance(f);
+   if(sample.scheme && !mixed && depths.size===1){
+     const cam=sample.scheme==='cam_dowel',depth=selected[0]?.depth??(f.depth-designShelfSetback(f)-rearClearance(f));
      const inset=cam?compactCamInset(depth):70;
      const axes=cam?[inset,inset+32,depth-inset-32,depth-inset]:[inset,depth-inset];
      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');

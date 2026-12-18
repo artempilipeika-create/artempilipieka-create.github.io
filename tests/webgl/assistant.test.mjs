@@ -132,10 +132,10 @@ test('manual divider datums produce exact openings and front setbacks through sa
  const meta=selectedCarcass(a).metadata;assert.deepEqual(meta.spec.dividerPositions,[320,800]);
  const byKey=Object.fromEntries(a.items.map(it=>[it.item_id.split(':').pop(),it]));
  const side=byKey.left;for(const k of ['divider-0','divider-1','shelf-0-0','shelf-1-0','shelf-2-0']){
-  const part=byKey[k];assert.equal(part.depth,side.depth-1);
+  const part=byKey[k],setback=k.startsWith('shelf-')?5:1;assert.equal(part.depth,side.depth-setback);
   assert.equal(part.z-part.depth/2,side.z-side.depth/2);
-  assert.equal(part.z+part.depth/2,side.z+side.depth/2-1);
-  assert.equal(blankNativeItem(part,{name:'QA',thickness:18}).target.depth,576);
+  assert.equal(part.z+part.depth/2,side.z+side.depth/2-setback);
+  assert.equal(blankNativeItem(part,{name:'QA',thickness:18}).target.depth,577-setback);
  }
  assert.deepEqual([byKey['shelf-0-0'].width,byKey['shelf-1-0'].width,byKey['shelf-2-0'].width],[318,462,344]);
  for(const x of nativeCarcassJoints(a.items).filter(x=>x.joint_roll_deg))assert.equal(x.position.x,a.items.find(i=>i.item_id===x.joined_panel_id).x);

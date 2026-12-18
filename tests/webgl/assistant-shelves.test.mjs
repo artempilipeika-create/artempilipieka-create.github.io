@@ -13,13 +13,14 @@ test('finished removable shelves clear both sides by 1 mm before calculating the
   const panels=s=>buildCarcass(s,{idPrefix:'q'}).items;
   const items=panels(spec),shelf=items.find(i=>i.item_id==='q:shelf-0-0'),b=shelf.blank_binding;
   assert.equal(spec.shelfGap,1);
-  assert.deepEqual([shelf.width,shelf.depth,shelf.x,shelf.blank_edge_code],[1062,576,0,'1111']);
+  assert.deepEqual([shelf.width,shelf.depth,shelf.x,shelf.blank_edge_code],[1062,572,0,'1111']);
   assert.deepEqual([b.gap_left_mm,b.gap_right_mm],[1,1]);
   assert.deepEqual(resolveBlankBindings(items),items);
   const blank=blankNativeItem(shelf,{name:'ЛДСП',thickness:18},items);
   assert.equal(blank.target.width,1062);
   assert.equal(blank.blank.length,1062);
-  assert.deepEqual(blank.blank.cut,{length:1062-2*edgeThickness,width:576-2*edgeThickness});
+  assert.equal(blank.target.depth,572);
+  assert.deepEqual(blank.blank.cut,{length:1062-2*edgeThickness,width:572-2*edgeThickness});
   assert.deepEqual(blank.blank.cut,cuttingSize(shelf));
   const supports=nativeShelfSupports(items);
   assert.equal(supports.length,4);

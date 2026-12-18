@@ -1530,7 +1530,7 @@ class CarcassDesign(CarcassSpec):
             y=height-r.offset if r.anchor=='top' else r.offset
             min_y,max_y,min_z,max_z=profile['bounds']
             back=self.rear_clearance+(self.thickness if self.bottomFit=='none' and self.sections>1 else 0)
-            front=self.shelfSetback if zone else (self.dividerSetback or 1) if self.sections>1 else 0
+            front=(self.dividerSetback or self.shelfSetback) if zone else (self.dividerSetback or 1) if self.sections>1 else 0
             usable=self.depth-back-front
             z=usable/2 if r.fromBack is None else r.fromBack
             if y+min_y<0 or y+max_y>height or z+min_z<0 or z+max_z>usable:
@@ -2017,8 +2017,8 @@ class CarcassDesign(CarcassSpec):
                 minimum=divider_cam_depth if self.dresser and level=='top' else 276
                 if getattr(self.joints,level)=='cam_dowel' and cap_depth<minimum:
                     raise ValueError(f'Глубина для эксцентриков со шкантами от {minimum} мм.')
-        if self.dividerSetback is not None and (self.shelfSetback!=1 or self.recipe not in ('shelves','divided')):
-            raise ValueError('Отступ полки и внутренней стойки шкафа равен 1 мм.')
+        if self.dividerSetback is not None and (self.shelfSetback not in (1,5) or self.recipe not in ('shelves','divided')):
+            raise ValueError('Отступ полки шкафа 5 мм, внутренней стойки 1 мм. Для прежних моделей допустим отступ полки 1 мм.')
         if self.dividerPositions is not None:
             if self.recipe!='divided' or len(self.dividerPositions)!=self.sections-1:
                 raise ValueError('Задайте положение каждой внутренней стойки.')

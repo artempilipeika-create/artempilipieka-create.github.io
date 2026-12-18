@@ -288,9 +288,9 @@ test('source standards, mixed shelf construction and full-height light share the
  const parts=id=>buildCarcass(kitchenSpec(kitchenFields(id)),{idPrefix:id}).parts;
  const board=(p,k)=>p.find(x=>x.key===k).item;
  const lower=parts('base-swing'),upper=parts('wall-swing'),v=parts('wall-vitrine');
- assert.deepEqual([board(lower,'shelf-0-0').width,board(lower,'shelf-0-0').depth,board(lower,'back').width,board(lower,'back').height],[564,509,596,716]);
- assert.deepEqual([board(upper,'shelf-0-0').width,board(upper,'shelf-0-0').depth],[562,317]);
- assert.deepEqual([board(v,'shelf-0-0').width,board(v,'shelf-0-0').depth,board(v,'shelf-0-0').height],[556,316,4]);
+ assert.deepEqual([board(lower,'shelf-0-0').width,board(lower,'shelf-0-0').depth,board(lower,'back').width,board(lower,'back').height],[564,505,596,716]);
+ assert.deepEqual([board(upper,'shelf-0-0').width,board(upper,'shelf-0-0').depth],[562,312]);
+ assert.deepEqual([board(v,'shelf-0-0').width,board(v,'shelf-0-0').depth,board(v,'shelf-0-0').height],[556,312,4]);
  for(const side of ['left','right']){const p=board(v,side),op=p.blank_machining[0];assert.equal(op.start,9);assert.equal(op.end??0,0);assert.equal(p.blank_length_mm-op.start,711);assert.equal(op.offset+op.width/2,158.5);}
  const f=kitchenFields('base-vitrine');f.shelfChoices=['board/confirmat','6/48846','board/cam_dowel'];f.shelves=3;f.lightAxis=61;f.lightStart=7;f.lightEnd=0;
  const b=buildCarcass(kitchenSpec(f),{idPrefix:'m'});assert.deepEqual(b.parts.filter(p=>p.key.startsWith('shelf')).map(p=>p.item.blank_thickness_mm),[18,6,18]);
@@ -298,6 +298,32 @@ test('source standards, mixed shelf construction and full-height light share the
  assert.deepEqual(new Set(kitchenFeet.filter(p=>p.category==='plinth').map(p=>p.height)),new Set([60,100,120,150]));
  assert.ok(kitchenFeet.every(p=>p.height!==80));
 });
+test('shelf setbacks use the side front, preserve the back and respect local installation space',()=>{
+ for(const id of ['base-swing','base-corner','wall-corner','wall-swing','wall-vitrine','tall-storage','tall-vitrine','tall-open','tall-appliance','wall-loft','wall-dryer','tall-cargo']){
+  const f=standardFields(project(),id);
+  if(id==='wall-loft')Object.assign(f,{height:500,shelves:1});
+  if(id==='tall-cargo')Object.assign(f,{height:2350,workshop:{...f.workshop,cargoMode:'shelf',cargoAuto:false}});
+  if(id==='wall-dryer')Object.assign(f,{height:862,width:800,swing:'pair',dryerArticle:'38402',dryerSide:'right',dryerCount:1,dryerFull:false});
+  const spec=kitchenSpec(f),{parts}=buildCarcass(spec,{idPrefix:id});
+  const get=key=>parts.find(p=>p.key===key).item;
+  const shelves=parts.filter(p=>/^(shelf-.+|oven-support|micro-support|appliance-cap|cargo-upper-support)$/.test(p.key));
+  assert.ok(shelves.length,id);
+  for(const {item:p,key} of shelves){
+   const side=get('left'),inset=key.startsWith('shelf-dryer-')?18:id==='wall-loft'?50:5;
+   assert.equal(side.z+side.depth/2-p.z-p.depth/2,inset,id+' '+key);
+   assert.equal(p.depth,p.blank_width_mm);
+   if(key.startsWith('shelf-dryer-'))assert.equal(p.depth,get('niche-0-0-divider').depth);
+  }
+ }
+ const f=kitchenFields('wall-swing');
+ f.backMount={kind:'groove',layout:'sides',width:4,depth:5,offset:46};
+ const spec=kitchenSpec(f),get=s=>buildCarcass(s).parts.find(p=>p.key==='shelf-0-0').item;
+ const fresh=get(spec),saved=get({...spec,shelfSetback:0});
+ assert.equal(fresh.depth,spec.depth-50-5);
+ assert.equal(saved.depth,spec.depth-50);
+ assert.equal(fresh.z-fresh.depth/2,saved.z-saved.depth/2);
+});
+
 test('a standard sink, selectable installed heights and per-panel materials survive rebuilds',()=>{
  const a=project(),add=id=>saveKitchen(a,{fields:standardFields(a,id)}),one=add('base-swing'),two=add('base-sink'),three=add('base-vitrine');
  const members=lowerMembers(a.items);assert.deepEqual(kitchenRow(members,one).map(c=>c.id),[one,two,three]);

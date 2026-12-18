@@ -161,6 +161,7 @@ class BlankHook(StrictModel):
 
 class BlankBinding(StrictModel):
     gola_flush: Literal[True]|None=Field(default=None,exclude_if=lambda v:v is None)
+    gola_setback_mm: Literal[1,5]|None=Field(default=None,exclude_if=lambda v:v is None)
     mounting: Literal['sekura-95388','none']|None=None
     left_id: str=Field(min_length=1,max_length=80)
     right_id: str=Field(min_length=1,max_length=80)
@@ -561,6 +562,8 @@ class FurnitureItem(StrictModel):
         if (door and not aligned_door or basket_face or workshop_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
         post=bool(self.blank_axis=='side' and group and re.fullmatch(r'(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))',key))
         flush=bool(self.blank_binding and self.blank_binding.gola_flush)
+        if self.blank_binding and self.blank_binding.gola_setback_mm is not None and not flush:
+            raise ValueError('Уточните привязку полки к профилю Gola.')
         if flush and (not key.startswith('shelf-') or not (individual or group.spec.front and (group.spec.front.topProfile or group.spec.front.division and group.spec.front.division.gola))):
             raise ValueError('Вынос полки относится к выбранному профилю Gola.')
         if post and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров стойки 0,5 мм.')

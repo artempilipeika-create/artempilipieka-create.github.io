@@ -33,7 +33,7 @@ base нижний с горизонтальными царгами, sink мой�
 Все размеры мм, порядок ширина/высота/глубина. Глубина ЛДСП; накладной ХДФ добавляет 3мм.
 Если размер не указан и не определён контекстом, спроси (clarify). Не придумывай размеры по фото.
 Для нового корпуса: толщина18, полок4 (wall/base1, sink/cap0), секций1 (divided2),
-back true (sink/cap false), elevation0, shelfSetback20, shelfGap1 для shelves/divided (остальные 0), edgeThickness1,
+back true (sink/cap false), elevation0, shelfSetback5, shelfGap1 для shelves/divided (остальные 0), edgeThickness1,
 edgePolicy front (для sink — all, все торцы деталей ЛДСП). Для update сохраняй все не запрошенные параметры current.
 update только при наличии current. Если просят изменить существующий невыбранный шкаф, попроси выбрать его деталь.
 Фасады, фурнитура, техника, материалы по названию, фото и размещение по фото пока не поддержаны:

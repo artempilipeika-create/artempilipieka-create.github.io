@@ -543,12 +543,13 @@ def test_reopen_and_update_split_bottomless_wardrobe(api,admin_user):
     group=saved['scene']['items'][0]['assistant_carcass']['group_id']
     # A new wardrobe upgrades the old zero default. Only the removable shelves
     # inside the two columns lose width, never the boards supporting the drawers.
-    expected={**spec,'shelfGap':1}
+    expected={**spec,'shelfGap':1,'shelfSetback':5}
     assert all(i['assistant_carcass']['spec']==expected for i in saved['scene']['items'])
     shelves={i['item_id'].rsplit(':',1)[1]:i for i in saved['scene']['items'] if ':shelf-' in i['item_id']}
     for key,width in [('shelf-base-0',964),('shelf-0-0',964),('shelf-niche-0-1-0-0',423),('shelf-niche-0-1-1-0',519)]:
         shelf=shelves[key]
         assert shelf['width']==shelf['blank_length_mm']==width
+        assert shelf['depth']==shelf['blank_width_mm']==spec['depth']-5
         gap=1 if key.startswith('shelf-niche-') else 0
         assert shelf['blank_binding']['gap_left_mm']==shelf['blank_binding']['gap_right_mm']==gap
     face=next(i for i in saved['scene']['items'] if i['item_id'].endswith(':drawer-33-0-face'))

@@ -11,7 +11,7 @@ import {lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
 import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions,compactCamInset} from './carcass-joints.mjs';
-import {choice,defaultShelf,designShelfGap,shelfDescription} from './shelf-choices.mjs';
+import {choice,defaultShelf,designShelfGap,designShelfSetback,shelfDescription} from './shelf-choices.mjs';
 import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {findSpace} from './placement.mjs';
 import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset,resizedKitchenCorner} from './cabinet-actions.mjs?v=20261211-corner-plinth';
@@ -228,7 +228,10 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  const current=plan.action==='update'?selectedCarcass(adapter):null;
  if(plan.action==='update'&&!current)throw Error('Выберите деталь корпуса, созданного помощником.');
  const spec=cleanSpec(plan.spec),prefix=current?.metadata.group_id||id;
- if(!current||!sameAssistantSpec(spec,current.metadata.spec))spec.shelfGap=designShelfGap(spec);
+ if(!current||!sameAssistantSpec(spec,current.metadata.spec)){
+  spec.shelfGap=designShelfGap(spec);
+  spec.shelfSetback=designShelfSetback(spec);
+ }
  const first=current?.items.find(i=>i.item_id.endsWith(':left'));
  const names=wardrobeNames(adapter.items);
  const groupName=cabinetName?.trim()||names.get(prefix)||nextCabinetName(adapter.items,spec.desk?'Письменный стол':spec.dresser?'Комод':'Шкаф');

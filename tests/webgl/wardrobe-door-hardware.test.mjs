@@ -42,7 +42,7 @@ test('Gola S stays at 30 for both side machining heights and all rotations',()=>
   assert.equal(f.height-leaves[2].bottom-leaves[2].height,30);
   const shelf=board(panels,'shelf-0-0');
   assert.equal(shelf.elevation_mm,anchoredShelf(f).y+f.thickness/2+36.5);
-  assert.equal(shelf.depth,f.depth);assert.deepEqual(horizontalProfileCuts(shelf,panels),[]);
+  assert.equal(shelf.depth,f.depth-5);assert.deepEqual(horizontalProfileCuts(shelf,panels),[]);
   assert.equal(board(panels,'top').depth,f.depth-27);
   const native=nativeDoorHardware(panels),mounts=native.filter(p=>p.wardrobe_gola_mount);
   assert.equal(mounts.length,2);assert.ok(mounts.every(p=>p.span_mm===f.width-2*f.thickness&&p.rotation===yaw&&p.article==='118236'));
@@ -56,7 +56,7 @@ test('a partial S uses the centre support and only the selected outer upright',(
  assert.equal(wardrobeDoors(f).length,3);
  for(const p of profiles)assert.deepEqual([p.host_blank_id,p.joined_panel_id],['cab:left','cab:divider-0']);
  const left=board(items,'shelf-0-0'),right=board(items,'shelf-1-0');
- assert.equal(left.depth,f.depth);assert.equal(right.depth,f.depth-1);
+ assert.equal(left.depth,f.depth-5);assert.equal(right.depth,f.depth-5);
  assert.equal(left.elevation_mm-right.elevation_mm,45.5);
  const mounts=nativeCarcassJoints(items).filter(it=>it.joined_panel_id===left.item_id);
  assert.equal(mounts.length,8);assert.ok(mounts.every(p=>p.position.y===left.elevation_mm+9));
@@ -137,8 +137,9 @@ test('the L shelf meets the aluminium and the divider above it fits between actu
  f.front.offset=130;
  const spec=wardrobeSpec(f),built=buildCarcass(spec,{idPrefix:'cab'}),legacy=buildCarcass(spec,{idPrefix:'cab',legacyGolaShelves:true});
  const shelf=board(built.items,'shelf-0-0'),divider=board(built.items,'niche-0-1-divider');
- assert.deepEqual([shelf.width,shelf.depth,shelf.height,shelf.elevation_mm],[964,577,18,656.5]);
- assert.equal(shelf.z+shelf.depth/2,board(built.items,'left').z+spec.depth/2);
+ assert.deepEqual([shelf.width,shelf.depth,shelf.height,shelf.elevation_mm],[964,572,18,656.5]);
+ assert.equal(shelf.z+shelf.depth/2,board(built.items,'left').z+spec.depth/2-5);
+ assert.equal(divider.depth,576);
  assert.deepEqual([divider.elevation_mm,divider.height,divider.elevation_mm+divider.height],[674.5,1062.5,1737]);
  assert.deepEqual([...built.installedLevels.keys()],['shelf-0-0']);
  for(const key of ['shelf-0-1','shelf-niche-0-1-1-0','shelf-niche-0-1-1-1','door-left','door-right','drawer-0-0-face','drawer-0-1-face']){

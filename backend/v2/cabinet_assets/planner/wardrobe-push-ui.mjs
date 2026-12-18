@@ -39,6 +39,7 @@ export function pushControls(ui,box,leaf,clearHandle){
   input.onchange=()=>{if(input.reportValidity())update({...cfg,heightMm:input.valueAsNumber});};label.append(input);section.append(label);
  }
  const pos=ui.previewBuilt?.pushLocations?.[key];
- if(pos)section.append(node('p',pushMountNames[pos.style]+' · '+pos.host+' · '+Math.round(pos.height)+' мм от пола'));
+ if(pos)section.append(node('p',pushMountNames[pos.style]+' · '+pos.host+' · '+Math.round(pos.height)+' мм от пола'+
+  (pos.shelfSetback!=null?' · отступ полки спереди '+pos.shelfSetback+' мм':'')));
  section.append(node('small','Петля '+closingNames[hingeProduct(f,key).closing]+' · '+current.article+(product.tip==='magnet'?'. Стальная ответная планка входит в комплект.':'.')));
 }

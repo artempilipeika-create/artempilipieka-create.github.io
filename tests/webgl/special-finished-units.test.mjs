@@ -64,7 +64,7 @@ test('closed bench supports its glued seat in the middle and checks the actual p
  assert.equal(divider.elevation_mm,bottom.elevation_mm+bottom.height);
  assert.equal(divider.elevation_mm+divider.height,top.elevation_mm);
  const shelves=scene.items.filter(item=>/:shelf-\d+-\d+$/.test(item.item_id));
- assert.deepEqual(shelves.map(({width,depth})=>[width,depth]),[[423,340],[423,340]]);
+ assert.deepEqual(shelves.map(({width,depth})=>[width,depth]),[[423,336],[423,336]]);
  assert.equal(nativeCarcassJoints(scene.items).filter(j=>j.joined_panel_id===divider.item_id).length,8);
  const doors=scene.items.filter(i=>i.blank_axis==='front');
  assert.equal(doors.length,2);

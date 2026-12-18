@@ -28,6 +28,15 @@ export const fittings=[
  ['64149','АК045',chrome,'glass',[]]
 ].map(([article,name,finish,kind,sizes,detail=''])=>({article,name,finish,kind,sizes,detail}));
 export const defaultShelf='board/95388';
+// Measured to the finished front edge. The actual bored push host is fitted
+// after the doors and supports exist, never by changing the entire section.
+export const SHELF_SETBACK=5, BORED_PUSH_SETBACK=1;
+export function designShelfSetback(s){
+ if(s.kitchenModel==='wall-loft')return 50; // gas spring
+ if(s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish!=='vmud'||
+    s.kitchenModel==='base-corner'&&!(s.kitchenStandard>=4))return 66; // internal corner brace
+ return SHELF_SETBACK;
+}
 // Side clearances refer to the finished, edged shelf. A saved zero is kept
 // when reconstructing an existing scene, upgraded only when designing a wardrobe.
 export function designShelfGap(s){

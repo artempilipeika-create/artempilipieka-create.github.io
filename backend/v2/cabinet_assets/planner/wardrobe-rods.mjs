@@ -37,7 +37,7 @@ export function rodRoom(s,cell,levels){
    else{lhs=divider;left+=halves[0]+18;}
  }else if(cell.column!=null)throw Error('Для этой штанги нужна перегородка в выбранной нише.');
  const innerRear=rearClearance(s)+(s.bottomFit==='none'&&s.sections>1?s.thickness:0);
- const frontSetback=zone?(s.shelfSetback??1):s.sections>1?(s.dividerSetback??1):0;
+ const frontSetback=zone?(s.dividerSetback??s.shelfSetback??1):s.sections>1?(s.dividerSetback??1):0;
  return {left,width,low,high,lhs,rhs,rear:-s.depth/2+innerRear,usableDepth:s.depth-innerRear-frontSetback};
 }
 export function rodLimits(room,article,anchor){

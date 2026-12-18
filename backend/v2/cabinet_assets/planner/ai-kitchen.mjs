@@ -5,7 +5,7 @@ import {carcassSpec} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {backTrim} from './panel-machining.mjs';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {feetCatalogue} from './wardrobe-feet.mjs';
-import {choice} from './shelf-choices.mjs';
+import {choice,designShelfSetback} from './shelf-choices.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {assemblyRearGap,handleCorner} from './furniture-core.mjs';
 import {lightingSystems} from './wardrobe-lighting.mjs';
@@ -168,8 +168,9 @@ export function kitchenSpec(f){
  if(f.width>1200)throw Error('Ширина модуля с двумя дверями до 1200 мм.');
  const s={kitchenModel:f.id,kitchenStandard:f.id==='base-corner'?5:f.id==='tall-appliance'?appliancePenalStandard:hasWorkshopDrawers(f.id)?3:2,...(autoShelves?{kitchenAutoShelves:true}:{}),...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
-   shelfSetback:loft?50:vmud(f)?0:isCorner(f.id)?66:base?1:0,shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
+   shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:sink&&!f.sinkDrawer?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
+ s.shelfSetback=designShelfSetback(s);
  if(f.id.startsWith('wall-')&&f.hanger)s.hanger=f.hanger;
  if(loft&&f.loftLift)s.kitchenLiftArticle=f.loftLift;
  if(base){

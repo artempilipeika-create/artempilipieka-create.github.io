@@ -6,7 +6,7 @@ import {doorPush,doorHinges} from '../../backend/v2/cabinet_assets/planner/wardr
 import {pushProducts} from '../../backend/v2/cabinet_assets/planner/wardrobe-push-layout.mjs';
 import {chooseHinge} from '../../backend/v2/cabinet_assets/planner/wardrobe-push-ui.mjs';
 import {settingFor} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
-import '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
+import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 
 function cabinet({swing='left',angle=0,elevation=0,article='72258',mount='auto',support='auto',heightMm=1050,kind='overlay',...custom}={}){
@@ -115,6 +115,33 @@ test('two taller leaves use individual mounting faces and the selected plate kin
   const source=hinge.pushNative??hinge;
   assert.ok(doorHinges(panel('door-left'),items).every(h=>h.source_sha256===source.sha));
  }
+});
+
+test('only the drilled shelf moves to 1 mm, including the native blank and its 3 mm push fragment',()=>{
+ for(const angle of [0,90,180,270])for(const mount of ['auto','bored','surface'])for(const article of Object.keys(pushProducts).filter(a=>pushProducts[a].mounts.bored)){
+  const {panel,pushOn,items}=cabinet({angle,article,mount,support:'shelf',heightMm:1000,sectionShelves:[3],
+   shelfChoices:[['board/confirmat','board/cam_dowel','board/95388']]});
+  const [home]=pushOn('left'),side=panel('left'),front=p=>localPoint(p,angle).z+p.depth/2;
+  assert.equal(home.host_blank_id,panel('shelf-0-1').item_id);
+  assert.equal(home.push_install,mount==='surface'?'surface':'bored');
+  for(let i=0;i<3;i++){
+   const shelf=panel('shelf-0-'+i),inset=i===1&&mount!=='surface'?1:5;
+   assert.equal(front(side)-front(shelf),inset);
+   assert.equal(front(side)-side.depth,front(shelf)-shelf.depth);
+   assert.equal(shelf.blank_width_mm,580-inset);
+   const native=blankNativeItem(shelf,{name:'ЛДСП',thickness:18},items);
+   assert.equal(native.target.depth,580-inset);
+   assert.equal(localPoint(native.position,angle).z+native.target.depth/2,front(shelf));
+  }
+  if(mount!=='surface'){
+   assert.equal(home.push_gap_mm,3);
+   assert.equal(home.source_sha256,pushProducts[article].mounts.bored.bodyAt3.sha);
+   assert.equal(localPoint(home.position,angle).z,front(panel('shelf-0-1')));
+  }
+ }
+ const side=cabinet({support:'side',mount:'bored',shelfChoices:[['board/confirmat']]});
+ assert.equal(side.pushOn('left')[0].host_blank_id,side.panel('right').item_id);
+ assert.equal(side.panel('shelf-0-0').depth,575);
 });
 
 test('fixed shelf can carry the extended pin and the planner falls back to a surface adapter on a recessed support',()=>{

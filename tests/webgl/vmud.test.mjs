@@ -49,10 +49,10 @@ test('ВМУД1 L / P · 303 and 340 mm, matched to workshop fragments',()=>{
   assert.equal(get('back').width,987);
   assert.equal(get('top').width,954);
   const shelf=get('shelf-0-0');
-  assert.equal(shelf.depth,300);
+  assert.equal(shelf.depth,295);
   assert.equal(shelf.width,954);
   const screws=nativeCarcassJoints(parts).filter(k=>k.joined_panel_id===shelf.item_id&&k.joint_part==='confirmat');
-  assert.deepEqual(screws.map(k=>k.position.z-shelf.z).sort((a,b)=>a-b),[-100,-100,100,100]);
+  assert.deepEqual(screws.map(k=>shelf.depth/2-Math.abs(k.position.z-shelf.z)),[50,50,50,50]);
   assert.equal(parts.length,14);
   assert.equal(nativeCarcassJoints(parts).filter(k=>k.article==='12867').length,3);
   wardrobeHardware(a.items);

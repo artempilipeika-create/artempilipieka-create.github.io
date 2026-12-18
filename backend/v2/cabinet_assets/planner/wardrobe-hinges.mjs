@@ -1,6 +1,8 @@
 import {upperLeaves,upperPost} from './kitchen-loft-hardware.mjs';
 import {basketLayout} from './kitchen-baskets.mjs';
 import {planAksPush} from './wardrobe-push-layout.mjs';
+import {fixedShelfScheme,SHELF_SETBACK,BORED_PUSH_SETBACK} from './shelf-choices.mjs';
+import {updateBlank} from './blanks-model.mjs';
 import pushKit from './wardrobe-push-open.json' with {type:'json'};
 import {doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
@@ -381,6 +383,44 @@ export function nativeDoorHinges(door,items){
    {...common,name:'Ответная планка Blum '+plate.sku+' · '+door.name,article:plate.sku,
     wardrobe_blum_part:'plate',mount_blank_id:axis.host_blank_id,source_file:plate.file,source_sha256:plate.sha}];
  });
+}
+
+// Probe the real hardware planner before placement. Only a selected bored
+// host moves forward. Keep its rear edge and the attachment to its posts.
+export function fitBoredPushShelves(group,panels){
+ const s=group.spec;
+ if(s.shelfSetback!==SHELF_SETBACK)return;
+ const doors=panels.filter(p=>{
+  const key=p.item_id.slice(group.group_id.length+1);
+  if(p.blank_axis!=='front'||!doorSide(key))return false;
+  const push=settingFor(s.front,key).push;
+  return push&&push!==true&&push.mount!=='surface'&&push.support!=='side';
+ });
+ if(!doors.length)return;
+ const extension=SHELF_SETBACK-BORED_PUSH_SETBACK;
+ const hosts=new Map(),byId=new Map(panels.map(p=>[p.item_id,p]));
+ const trial=panels.map(p=>{
+  const b=p.blank_binding;
+  if(!b||p.blank_axis!=='horizontal'||p.height!==18||!fixedShelfScheme(p)||
+     !/:(shelf-.+|oven-support|micro-support|appliance-cap)$/.test(p.item_id)||
+     s.depth/2-p.z-p.depth/2!==SHELF_SETBACK)return p;
+  if([b.left_id,b.right_id].some(id=>{
+   const post=byId.get(id);
+   return !post||post.z+post.depth/2<s.depth/2-BORED_PUSH_SETBACK;
+  }))return p;
+  const fitted=updateBlank(p,{blank_width_mm:p.depth+extension,z:p.z+extension/2,
+   blank_binding:{...b,depth_offset_mm:b.depth_offset_mm+extension/2,...(b.gola_flush?{gola_setback_mm:BORED_PUSH_SETBACK}:{})}});
+  hosts.set(p.item_id,fitted);
+  return fitted;
+ });
+ if(!hosts.size)return;
+ for(const door of doors){
+  const key=door.item_id.slice(group.group_id.length+1);
+  const push=settingFor(s.front,key).push;
+  const [body]=planAksPush({...door,assistant_carcass:group},trial,push,installedSide(s.front,key),doorHinges,{probe:true});
+  if(body?.push_install==='bored'&&hosts.has(body.host_blank_id))
+   Object.assign(byId.get(body.host_blank_id),hosts.get(body.host_blank_id));
+ }
 }
 
 // Choose a board face that carries both adapter screws. The catch is attached

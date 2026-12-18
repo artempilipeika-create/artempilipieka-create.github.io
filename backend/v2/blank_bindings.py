@@ -36,8 +36,8 @@ def validate_bindings(items):
             prefix=item.item_id.rsplit(':',1)[0]+':'
             side=by_id.get(prefix+'left')
             if (not side or side.rotation!=item.rotation or not all(s.item_id.startswith(prefix) for s in (left,right)) or
-                    abs(z+item.depth/2-local_point(side,item.rotation)[1]-side.depth/2)>.001):
-                raise ValueError('Полка над Gola должна доходить до переднего торца боковины.')
+                    abs(z+item.depth/2+(binding.gola_setback_mm or 0)-local_point(side,item.rotation)[1]-side.depth/2)>.001):
+                raise ValueError('Проверьте отступ полки над Gola от переднего торца боковины.')
         for support, center_z in ((left, lz), (right, rz)):
             if (z - item.depth / 2 < center_z - support.depth / 2 or
                     (not binding.gola_flush and z + item.depth / 2 > center_z + support.depth / 2) or

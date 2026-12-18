@@ -9,7 +9,7 @@ import {lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 import {validateJoints,nativeCarcassJoints,jointOptions,defaultDividerJoints,minimumDividerCamDepth,supportsCarcassJoints} from './carcass-joints.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {choice,defaultShelf,designShelfGap,shelfRows} from './shelf-choices.mjs';
+import {choice,defaultShelf,designShelfGap,designShelfSetback,shelfRows} from './shelf-choices.mjs';
 import {fitNicheBanks,prepareDrawerCovers,secureNicheSupports} from './wardrobe-niches.mjs';
 export {sectionWidths} from './carcass-model.mjs';
 export const WARDROBE_STEPS=['Корпус','Полки','Наполнение','Фасады','Материалы'];
@@ -95,7 +95,7 @@ export function wardrobeSpec(f){
  const sections=Number(f.sections),counts=f.sectionShelves;
  if(!Number.isInteger(sections)||sections<1||sections>4||!Array.isArray(counts)||counts.length!==sections)throw Error('Выберите от одной до четырёх секций.');
  if(counts.some(n=>!Number.isInteger(n)||n<0||n>10))throw Error('В секции может быть от 0 до 10 полок.');
- const spec={recipe:sections===1?'shelves':'divided',width:Number(f.width),height:Number(f.height),depth:Number(f.depth),thickness:Number(f.thickness),shelves:Math.max(...counts),sections,sectionShelves:[...counts],back:f.back,elevation:f.elevation??0,shelfSetback:1,dividerSetback:1,shelfGap:designShelfGap(f),edgeThickness:f.edgeThickness??1,edgePolicy:f.edgePolicy??'front'};
+ const spec={recipe:sections===1?'shelves':'divided',width:Number(f.width),height:Number(f.height),depth:Number(f.depth),thickness:Number(f.thickness),shelves:Math.max(...counts),sections,sectionShelves:[...counts],back:f.back,elevation:f.elevation??0,shelfSetback:designShelfSetback(f),dividerSetback:1,shelfGap:designShelfGap(f),edgeThickness:f.edgeThickness??1,edgePolicy:f.edgePolicy??'front'};
  if(f.desk)spec.desk=f.desk;
  if(f.edging)spec.edging={...f.edging};
  if(f.dresser)spec.dresser=structuredClone(f.dresser);

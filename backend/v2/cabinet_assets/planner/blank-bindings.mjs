@@ -32,11 +32,12 @@ export function resolveBlankBindings(items,backMount){
     const minLength=/:shelf-dryer-(?:floor|[0-4])$/.test(item.item_id)?80:100;
     if(!Number.isInteger(length)||length<minLength||length>3000)fail('Между стойками нет места для полки длиной '+minLength+'–3000 мм. Проверьте порядок стоек.');
     const front=z+item.depth/2;
+    if(b.gola_setback_mm!=null&&(!b.gola_flush||![1,5].includes(b.gola_setback_mm)))fail('Проверьте отступ полки над Gola.');
     if(b.gola_flush){
       const prefix=item.item_id.slice(0,item.item_id.lastIndexOf(':')+1),side=byId.get(prefix+'left');
       if(!item.item_id.startsWith(prefix+'shelf-')||![left,right].every(i=>i.item_id.startsWith(prefix))||
-          !side||side.rotation!==item.rotation||Math.abs(front-localPoint(side,item.rotation).z-side.depth/2)>.001)
-        fail('Торец полки над Gola должен совпадать с передним торцом боковины.');
+          !side||side.rotation!==item.rotation||Math.abs(front+(b.gola_setback_mm??0)-localPoint(side,item.rotation).z-side.depth/2)>.001)
+        fail('Проверьте отступ полки над Gola от переднего торца боковины.');
     }
     for(const [support,p] of [[left,l],[right,r]]){
       if(z-item.depth/2<p.z-support.depth/2||(!b.gola_flush&&front>p.z+support.depth/2||z-item.depth/2>=p.z+support.depth/2)||
