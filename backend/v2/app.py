@@ -13,6 +13,7 @@ from .db import connect, check_identity
 from .daily_backup import run_worker as run_backup_worker
 from .storage import VolumeStore
 from . import assistant_api
+from . import wardrobe_library
 from . import commercial_cut_api, constructor_order_api
 from . import activity_api
 from . import material_prices
@@ -209,6 +210,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
     app.include_router(constructor_order_api.router(settings))
     app.include_router(commercial_cut_api.router(settings))
     app.include_router(assistant_api.router(settings))
+    app.include_router(wardrobe_library.router(settings))
     app.include_router(production_api.router(settings,policy))
     app.include_router(cabinet_ui.router(track_usage=enabled))
     if presentation_enabled:

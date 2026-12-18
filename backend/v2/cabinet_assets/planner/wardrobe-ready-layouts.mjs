@@ -31,6 +31,7 @@ export function recommendWardrobe({room='bedroom',people='one',things=[]}={}){
 }
 
 const scopedPart=(key,section)=>{
+ if(key==='shelf-base-'+section)return true;
  const shelf=/^shelf-(?:niche-)?(\d+)-/.exec(key),split=/^niche-(\d+)-/.exec(key),drawer=/^drawer-(\d+)-/.exec(key);
  return shelf?Number(shelf[1])===section:split?Number(split[1])===section:drawer?sectionOf(Number(drawer[1]))===section:false;
 };
@@ -43,7 +44,7 @@ export function sectionContents(f,i){
  return [[shelves,'полок'],[banks.reduce((sum,b)=>sum+b.faces.length,0),'шуфляд'],[rods,'штанг'],[fittings.length-fittedRods,'механизмов'],[splits.length,'перегородок']]
   .filter(([n])=>n).map(([n,word])=>word+' — '+n).join(', ');
 }
-function clearSection(f,section){
+export function clearSection(f,section){
  if(f.front?.division&&doorAnchorIndex(f,section)>=0)throw Error('Секция '+(section+1)+' задаёт стык распашных фасадов. Сначала перенесите стык на шаге «Фасады».');
  for(const prop of ['rods','fittings','nicheSplits'])if(f[prop])f[prop]=f[prop].filter(v=>v.section!==section);
  if(f.drawerBanks)f.drawerBanks=trimBanks(f.drawerBanks.map((v,i)=>sectionOf(i)===section?null:v),f.sections);

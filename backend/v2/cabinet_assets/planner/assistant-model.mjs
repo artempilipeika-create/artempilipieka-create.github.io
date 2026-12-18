@@ -223,7 +223,7 @@ export function findAssistantCabinetPosition(adapter,spec,box){
  return {...position,elevation_mm:spec.elevation};
 }
 
-export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,resetSideEdges=false,rowPosition,row}={}){
+export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaultMaterial=null,cabinetName,selectedMaterials={},bodyMaterialId,backMaterialId,frontMaterialId,drawerMaterialId,metalMaterialId,previousPartKeys,resetSideEdges=false,rowPosition,row,finishPanel}={}){
  if(!['create','update'].includes(plan.action)||!plan.spec)throw Error('Нет предложения для применения.');
  const current=plan.action==='update'?selectedCarcass(adapter):null;
  if(plan.action==='update'&&!current)throw Error('Выберите деталь корпуса, созданного помощником.');
@@ -340,6 +340,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   }
   else if(drawerMember(item.item_id,'.+')){if(drawerMaterialId!==undefined)item.body_variant_id=drawerMaterialId;else if(spec.thickness===18&&bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
   else if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;
+  if(finishPanel&&!current&&!spec.kitchenModel)finishPanel(item,item.item_id.slice(prefix.length+1));
   if(item.item_id===prefix+':rear-brace'){if(!spec.edging)item.blank_edge_code='1100';item.blank_edge_thickness_mm=1;}
   if(item.item_id===prefix+':plinth')item.blank_edge_code='1111';
   item.blank_edge_code=blankEdgeCode(item);

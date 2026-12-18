@@ -294,6 +294,8 @@ def router(*,track_usage=False):
     from . import estimate_photos
     planner_files.update(estimate_photos.names())
 
+    planner_files.update({'wardrobe-library.mjs', 'wardrobe-library-ui.mjs', 'wardrobe-library.css'})
+
     @api.get('/account/planner/{asset:path}')
     def planner_asset(asset:str):
         # Native production models are never public assets, including known archive URLs.

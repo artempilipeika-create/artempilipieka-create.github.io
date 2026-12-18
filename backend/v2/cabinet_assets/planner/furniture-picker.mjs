@@ -76,6 +76,10 @@ export function furniturePicker(ui){
     cards(dialog,'Выберите письменный стол',deskLayouts.map(([id,label])=>['planner-desk-'+id,label,deskCardPhoto(id),go('desk',id)]));
    }]
   ]);
+  if(ui.library){
+   const saved=button('Мои изделия · шкафы',()=>{dialog.close();ui.library.browse('wardrobe');});
+   saved.className='ward-library-picker';dialog.append(saved);
+  }
   if(!dialog.open){dialog.showModal();dialog.querySelector('#planner-wardrobe')?.focus();}
  };
  return {dialog,show};

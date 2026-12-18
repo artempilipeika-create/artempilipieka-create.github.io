@@ -1,0 +1,53 @@
+#wardrobe-library{
+ box-sizing:border-box;width:min(620px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 48px);
+ padding:0;border:1px solid #d5dfd7;border-radius:16px;background:#fcfcf9;color:#233f34;
+ font:14px/1.5 system-ui,sans-serif;box-shadow:0 12px 52px #0f312b33;overflow:auto;overscroll-behavior:contain
+}
+#wardrobe-library::backdrop{background:#17342c66}
+#wardrobe-library.wl-side{position:fixed;inset:122px auto auto 12px;width:min(410px,calc(100vw - 24px));max-height:calc(100dvh - 138px);margin:0;z-index:500}
+body:has(#wardrobe-library.wl-side[open]) #studio-empty-scene{visibility:hidden}
+#wardrobe-library *{box-sizing:border-box}
+#wardrobe-library header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:#fcfcf9;border-bottom:1px solid #d5dfd7}
+#wardrobe-library h2{font:600 21px/1.22 Georgia,serif;margin:0;color:#233f34}
+#wardrobe-library h3{font:600 15px/1.3 system-ui;margin:0;overflow-wrap:anywhere}
+#wardrobe-library p{font-size:13px;color:#405b50;line-height:1.55;margin:5px 0 10px;overflow-wrap:anywhere}
+#wardrobe-library small{font-size:12px;color:#466354}
+#wardrobe-library .wl-content{padding:12px 16px 16px}
+#wardrobe-library .wl-search{display:flex;gap:8px;align-items:center;margin:14px 0 6px}
+#wardrobe-library .wl-search button{flex:none;white-space:nowrap}
+#wardrobe-library label{display:block;font-weight:600}
+#wardrobe-library input{font:inherit;background:#fff;border:1px solid #b8c9bf;border-radius:8px;padding:9px 10px;color:inherit;width:100%;min-width:0}
+#wardrobe-library label input{margin:6px 0}
+#wardrobe-library article{display:flex;gap:12px;align-items:center;background:white;border:1px solid #dce5dc;border-radius:12px;padding:12px;margin:10px 0;flex-wrap:wrap}
+#wardrobe-library article[draggable=true]{cursor:grab}
+#wardrobe-library .wl-image{width:128px;border-radius:8px;background:#f4f6f1;flex:0 0 auto;overflow:hidden}
+#wardrobe-library .wl-image svg{display:block;width:100%;height:auto;max-height:200px}
+#wardrobe-library .wl-detail{flex:1 1 190px;min-width:0}
+#wardrobe-library .wl-detail .wl-actions{margin-bottom:0}
+#wardrobe-library .wl-actions button.wl-remove{padding:5px;border:none;background:none;color:#854739;font-size:12px}
+#wardrobe-library .wl-confirm{flex:1 0 100%;background:#f6f2e7;border-radius:10px;padding:10px}
+#wardrobe-library .wl-feedback{color:#8b451b;background:#fff3dc;border-radius:9px;padding:10px;margin:10px 16px 0}
+#wardrobe-library .wl-detail .wl-feedback{margin:6px 0}
+#wardrobe-library .wl-feedback:empty,.wl-actions[hidden],.wl-actions:empty{display:none!important}
+.wl-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}
+#planner-assistant-dialog .wl-actions button,#wardrobe-library button,.furniture-choice-dialog button.ward-library-picker{
+ border:1px solid #c9d8cc;border-radius:8px;background:#f4f7f2;color:#234c38;cursor:pointer;
+ font:500 13px/1.35 system-ui,sans-serif;white-space:normal;width:auto;min-height:36px;margin:0;padding:8px 11px
+}
+#planner-assistant-dialog .wl-actions button:hover,#wardrobe-library button:hover,.furniture-choice-dialog button.ward-library-picker:hover{background:#e5eee6}
+#wardrobe-library button.wl-primary{background:#1b513c;color:#fff;border-color:#1b513c}
+#wardrobe-library button.wl-primary:hover{background:#133c2c}
+#wardrobe-library button:focus-visible,#wardrobe-library input:focus-visible{outline:3px solid #6c9e8a;outline-offset:1px}
+#wardrobe-library[aria-busy] .wl-content{pointer-events:none;opacity:.72}
+#planner-assistant-dialog .wl-header{margin:0 auto 0 0}
+.furniture-choice-dialog button.ward-library-picker{width:100%;margin-top:12px;min-height:44px}
+body[data-room-ready=true] #room-setup .wl-intro,#room-setup:not([data-section=room]) .wl-intro{display:none}
+#room-setup .wl-intro{margin:12px 0 0}
+@media(max-width:680px){
+ #planner-assistant-dialog .assistant-head:has(.wl-header:not([hidden])){flex-wrap:wrap;gap:8px}
+ #planner-assistant-dialog .wl-header{flex:1 0 100%;order:3}
+ #wardrobe-library .wl-image{width:88px}
+ #wardrobe-library .wl-detail{flex-basis:160px}
+ #wardrobe-library .wl-content{padding:10px}
+}
+@media(pointer:coarse){#wardrobe-library button,#planner-assistant-dialog .wl-actions button{min-height:44px}}

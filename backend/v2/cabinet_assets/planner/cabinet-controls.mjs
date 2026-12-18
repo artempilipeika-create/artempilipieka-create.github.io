@@ -92,6 +92,12 @@ export class CabinetControls{
    this.drawers.id='cabinet-drawers';this.drawers.hidden=true;document.getElementById('planner-tools').append(this.drawers);
    this.opening=new OpeningControls(app);this.openingChanged=()=>this.sync();
    this.panelEdit=button('Редактировать шкаф',edit);
+   this.saveWardrobe=button('Сохранить шкаф',()=>{
+    const ui=app.assistant;
+    ui.open('update');
+    if(ui.dialog.open&&ui.current)ui.library.save('wardrobe');
+   });
+   this.panel.append(this.saveWardrobe);
    this.panel.append(this.panelEdit);
    this.panel.append(button('Удалить шкаф',()=>app.interaction.remove()),button('Выбрать деталь',()=>{
      app.scene.cabinetSelection=null;app.sync();
@@ -128,6 +134,7 @@ export class CabinetControls{
    this.edit.textContent=special?'Размеры и исполнение':'Редактировать в конструкторе';
    this.panelEdit.hidden=this.edit.hidden;this.panelEdit.textContent=special?this.edit.textContent:
     it?.assistant_carcass?.spec.desk?'Редактировать стол':it?.assistant_carcass?.spec.dresser?'Редактировать комод':'Редактировать шкаф';
+   this.saveWardrobe.hidden=special||this.edit.hidden||!this.app.assistant?.library?.supports(it?.assistant_carcass?.spec);
    scene.onWardrobeChanged=this.openingChanged;
    const members=id?adapter.items.filter(part=>cabinetId(part)===id):[];
    const hasDrawer=members.some(part=>drawerFacadeKey(leafKey(part)));
