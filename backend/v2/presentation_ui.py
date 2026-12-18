@@ -35,7 +35,8 @@ SEARCH_DESCRIPTIONS = {
     '/contacts/': 'Телефоны для консультаций, реквизиты и маршрут до Martin Forest в Мозыре, ул. Притыцкого, 46, ком. 17.',
     '/order/': 'Подготовьте размеры, материалы и схему кромления для заказа в Martin Forest.',
 }
-ASSETS={'site-v2.css':'text/css','site-nav.js':'application/javascript','favicon.svg':'image/svg+xml','panels.webp':'image/webp'}
+TEST_NOTICE = '<div class="mf-test-notice" role="note" lang="ru" translate="no"><strong>Проект находится в стадии разработки и тестирования.</strong> Все расчёты носят исключительно демонстрационный характер.</div>'
+ASSETS={'test-notice.css':'text/css','site-v2.css':'text/css','site-nav.js':'application/javascript','favicon.svg':'image/svg+xml','panels.webp':'image/webp'}
 ASSETS.update({
     'showroom/showroom.css':'text/css',
     'showroom/model.mjs':'application/javascript',
@@ -76,6 +77,8 @@ def router(public_origin: str = '', *, track_usage=False):
     def page_endpoint(url, path):
         def read(request: Request):
             page = visit_script(add_localization((ROOT/path).read_text(encoding='utf-8'), public=True), track_usage)
+            page = page.replace('</head>', '<link rel="stylesheet" href="/ui/test-notice.css"></head>', 1)
+            page = re.sub(r'<body\b[^>]*>', lambda match: match.group() + TEST_NOTICE, page, count=1)
             if not is_public_host(request, public_origin):
                 return Response(page, media_type='text/html', headers={'Content-Security-Policy':CSP})
             if url == '/index.html':

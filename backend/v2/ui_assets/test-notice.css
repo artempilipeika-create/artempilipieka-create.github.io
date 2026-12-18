@@ -1,0 +1,17 @@
+.mf-public .mf-test-notice {
+  background: #f9f4e7;
+  color: #293d32;
+  border-bottom: 1px solid #ded5bd;
+  padding: 12px 5vw;
+  text-align: center;
+  font: 400 14px/1.5 Manrope, Arial, sans-serif;
+  text-wrap: pretty;
+}
+.mf-public .mf-test-notice strong {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+@media (max-width: 640px) {
+  .mf-public .mf-test-notice { text-align: left; font-size: 13px; }
+}
