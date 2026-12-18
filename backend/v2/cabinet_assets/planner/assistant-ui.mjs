@@ -24,7 +24,7 @@ import {roomReady} from './room-plan.mjs';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
 import {fittingCatalogue} from './wardrobe-fittings.mjs';
 import {sectionPresetControls} from './wardrobe-section-presets.mjs';
-import {keysAfterInsertion,setClearWidth,setSectionShelfCount} from './wardrobe-cells.mjs';
+import {keysAfterInsertion,minimumClearWidth,setClearWidth,setSectionShelfCount} from './wardrobe-cells.mjs';
 import {GLUE_PARTS,nicheSlot,splitAt} from './wardrobe-layout.mjs';
 import {gapEditor,splitControls} from './wardrobe-zones-ui.mjs';
 import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
@@ -821,7 +821,7 @@ export class AssistantUI{
   });
   if(f.sections>1){
    const i=this.activeSection,wrap=el('label','Чистая ширина секции '+(i+1)+', мм'),input=el('input');
-   input.type='number';input.min=100;input.max=f.width-2*f.thickness;input.step=1;input.dataset.clearWidth='';input.value=sectionWidths(f)[i];
+   input.type='number';input.min=minimumClearWidth(f);input.max=f.width-2*f.thickness;input.step=1;input.dataset.clearWidth='';input.value=sectionWidths(f)[i];
    input.setAttribute('aria-label','Чистая ширина секции '+(i+1)+', мм');
    input.onchange=()=>{
     try{const draft=structuredClone(f);setClearWidth(draft,{section:i,level:0},input.valueAsNumber);wardrobeSpec(draft);

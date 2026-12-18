@@ -32,7 +32,7 @@ import {deskHutchSpec} from './desk-layout.mjs';
 // Exact master.u2 catalogue identity: ЛХДФ 3ММ Белый, 2800х2070 мм.
 // Used only when adding new carcasses; saved/manual assignments stay unchanged.
 import {footHeight,plinthPanel,floorSide} from './plinth-options.mjs';
-import {choice,defaultShelf,fittingGap} from './shelf-choices.mjs';
+import {choice,defaultShelf,designShelfGap,shelfSideGap} from './shelf-choices.mjs';
 export const CARCASS_BACK_MATERIAL_ID='fb7b270e-66ad-5411-affc-5717b1adf0d6';
 
 // Construction families grounded in the user's Zhanna albums and native kitchen
@@ -51,7 +51,7 @@ export function carcassSpec(input={}){
   if(!recipe)throw Error('Выберите конструкцию корпуса.');
   const s={recipe:recipe.id,width:recipe.w,height:recipe.h,depth:recipe.d,thickness:18,
     shelves:recipe.shelves,sections:recipe.sections,back:recipe.back,elevation:0,
-    shelfSetback:20,shelfGap:0,edgeThickness:1,edgePolicy:'front',...input};
+    shelfSetback:20,shelfGap:designShelfGap(input),edgeThickness:1,edgePolicy:'front',...input};
   fitAutomaticHinges(s);
   const sinkOffset=sinkDoorHingeOffset(s);
   if(s.front&&sinkOffset)s.front={...s.front,offset:sinkOffset};
@@ -271,10 +271,10 @@ export function buildCarcass(input={},options={}){
     const divided=bay&&s.kitchenDryer.full;
     const a=divided&&bay.left?post:supports[section],b=divided&&!bay.left?post:supports[section+1];
     const value=s.shelfChoices?.[section]?.[i]??defaultShelf;
-    const {kind,thickness,hardware,scheme}=choice(value,t);
+    const selected=choice(value,t),{kind,thickness,scheme}=selected;
     const kitchenGlass=s.kitchenStandard>=2&&kind==='glass';
     const setback=divided?18:kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback,centre=(innerRear-setback)/2;
-    const gap=scheme?0:Math.max(s.shelfGap,kitchenGlass?4:kind==='glass'&&!options.legacyGlassGap?1:0,fittingGap(hardware.article));
+    const gap=shelfSideGap(s,selected,options.legacyGlassGap);
     if(scheme && D-innerRear-s.shelfSetback < (scheme==='cam_dowel'?minimumDividerCamDepth(s):s.kitchenModel==='base-swing'&&D<200?112:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
     const label=kind==='glass'?'Стекло '+thickness+' мм · полка ':'Полка ';
     add('shelf-'+section+'-'+i,label+(i+1)+(s.sections>1?' · секция '+(section+1):''),'horizontal',
@@ -314,7 +314,7 @@ export function buildCarcass(input={},options={}){
         const bounds=columnOpenings(nominalRoom.bottom,nominalRoom.top,col,t),sides=i?[divider,b]:[a,divider];
         for(const [j,gap] of bounds.slice(0,-1).entries()){
           const value=col.choices?.[j]??defaultShelf,c=choice(value,t),glass=c.kind==='glass';
-          const clearance=c.scheme?0:Math.max(s.shelfGap,glass?1:0,fittingGap(c.hardware.article));
+          const clearance=shelfSideGap(s,c);
           add('shelf-'+id+'-'+i+'-'+j,'Полка '+(j+1)+(i?' справа':' слева')+' · ниша '+(zone.level+1),'horizontal',
             halves[i]-2*clearance,depth,c.thickness,leftEdge+(i?halves[0]+18:0)+halves[i]/2,gap.top,z,glass?'0000':edge(),
             binding(...sides,clearance,z-sides[0].z),value===defaultShelf?null:value);

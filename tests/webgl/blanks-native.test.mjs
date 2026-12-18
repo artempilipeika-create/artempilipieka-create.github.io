@@ -211,8 +211,8 @@ test('cut size subtracts only the two physically opposite edges; any four bits e
 // Use the rebuilt panel contour and the actual donor's local transform (not the
 // service frame) to check adjoining faces after the importer has placed them.
 for(const rotation of [0,90,180,270])for(const thickness of [16,18,25])
-test(`carcass shelves reach supports after native import: ${rotation}°, ${thickness} mm`,()=>{
- for(const shelfGap of [undefined,2])for(const edgePolicy of ['front','all']){
+test(`carcass shelves keep finished clearances after native import: ${rotation}°, ${thickness} mm`,()=>{
+ for(const shelfGap of [undefined,0,2])for(const edgePolicy of ['front','all']){
   const built=buildCarcass({recipe:'divided',width:1001,sections:3,thickness,edgePolicy,
     ...(shelfGap===undefined?{}:{shelfGap})});
   const items=placeCarcass(built,{x:-400,z:700,elevation_mm:100,rotation});
@@ -228,7 +228,7 @@ test(`carcass shelves reach supports after native import: ${rotation}°, ${thick
   }
   for(const shelf of items.filter(i=>i.blank_binding)){
    const b=shelf.blank_binding,p=imported.get(shelf.item_id);
-   const gap=shelf.name.includes('Полка')?(shelfGap??0):0;
+   const gap=shelf.name.includes('Полка')?(shelfGap??1):0;
    close(p.min-imported.get(b.left_id).max,gap);
    close(imported.get(b.right_id).min-p.max,gap);
   }

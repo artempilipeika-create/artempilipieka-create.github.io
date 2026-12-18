@@ -77,7 +77,7 @@ test('AI create, reload and edit use bound shelves and a single undo; retain mat
  p=prepareAssistantPlan(a,{action:'update',spec:{...spec,width:1000,shelves:5}});
  h.run('edit',()=>applyAssistantPlan(a,p));assert.equal(a.items.length,10);
  assert.equal(a.items[0].production_note,left.production_note);assert.equal(a.items[0].blank_edge_code,'1011');assert.equal(a.items[0].body_variant_id,'manual-material');
- assert.equal(a.items.find(i=>i.item_id.endsWith(':shelf-0-0')).blank_length_mm,964);
+ assert.equal(a.items.find(i=>i.item_id.endsWith(':shelf-0-0')).blank_length_mm,962);
  h.undo();assert.equal(a.items.length,9);assert.equal(selectedCarcass(a).metadata.spec.width,800);
 });
 test('stale proposals, invalid geometry and manual structural changes cannot overwrite work',()=>{
@@ -115,7 +115,8 @@ test('database JSON key order does not make a saved wardrobe look manually alter
  a.restore(reorder(a.snapshot()));assert.equal(selectedCarcass(a).items.length,9);
  const updated=prepareAssistantPlan(a,{action:'update',spec:{...spec,shelves:5}});
  applyAssistantPlan(a,updated);assert.equal(a.items.length,10);
- a.items.find(i=>i.blank_binding).blank_binding.gap_left_mm=1;
+ const binding=a.items.find(i=>i.blank_binding).blank_binding;
+ binding.gap_left_mm+=1;
  assert.throws(()=>selectedCarcass(a),/изменена вручную/);
 });
 
@@ -136,7 +137,7 @@ test('manual divider datums produce exact openings and front setbacks through sa
   assert.equal(part.z+part.depth/2,side.z+side.depth/2-1);
   assert.equal(blankNativeItem(part,{name:'QA',thickness:18}).target.depth,576);
  }
- assert.deepEqual([byKey['shelf-0-0'].width,byKey['shelf-1-0'].width,byKey['shelf-2-0'].width],[318,462,346]);
+ assert.deepEqual([byKey['shelf-0-0'].width,byKey['shelf-1-0'].width,byKey['shelf-2-0'].width],[318,462,344]);
  for(const x of nativeCarcassJoints(a.items).filter(x=>x.joint_roll_deg))assert.equal(x.position.x,a.items.find(i=>i.item_id===x.joined_panel_id).x);
  assert.throws(()=>wardrobeSpec({...design,dividerPositions:[810,800]}),/узкие/);
  const centered={...design};delete centered.dividerPositions;

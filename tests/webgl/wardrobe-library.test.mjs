@@ -11,6 +11,18 @@ import {captureFinishes,captureSection,checkedCabinet,copyWardrobe,fillSection,f
 const base=(extra={})=>({...newWardrobe(),clearLayout:true,...extra});
 const couple=()=>planReadyLayout(base({width:1850}),{id:'couple'}).fields;
 const target=()=>base({width:2320,height:2460,sections:4,sectionShelves:[1,0,2,0]});
+test('old zero-gap templates and section copies recalculate the finished shelf without rewriting the sample',()=>{
+ const old={...wardrobeSpec(base({sectionShelves:[1]})),shelfGap:0};
+ const record={kind:'wardrobe',spec:old};
+ const width=b=>b.parts.find(p=>p.key==='shelf-0-0').item.width;
+ assert.equal(width(checkedCabinet(old)),764);
+ const copied=wardrobeSpec(copyWardrobe(record));
+ assert.equal(width(checkedCabinet(copied)),762);
+ const filled=fillSection(base({width:1100,shelfGap:0}),0,captureSection(old,0));
+ assert.equal(width(filled.built),1062);
+ assert.equal(record.spec.shelfGap,0);
+ assert.equal(width(checkedCabinet(old)),764);
+});
 function project(){
  const state={room:{width:5200,depth:3400,height:2600,setup_complete:true},items:[]};
  return new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),

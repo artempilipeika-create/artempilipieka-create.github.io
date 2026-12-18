@@ -1,5 +1,5 @@
 import {sameRodCell} from './wardrobe-rods.mjs';
-import {cellGeometry,heightLimits,insertShelves,keysAfterInsertion,resizeSections,setClearHeight,setClearWidth,toggleHeightLock} from './wardrobe-cells.mjs';
+import {cellGeometry,heightLimits,insertShelves,keysAfterInsertion,minimumClearWidth,resizeSections,setClearHeight,setClearWidth,toggleHeightLock} from './wardrobe-cells.mjs';
 import {nicheSlot,sectionOf,splitAt} from './wardrobe-layout.mjs';
 import {installBank} from './wardrobe-interior-ui.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -98,7 +98,7 @@ export function cellControls(ui,parent){
    const lock=button(locked?'Снять фиксацию высоты':'Зафиксировать высоту',()=>change(ui,next=>toggleHeightLock(next,cell)));
    lock.className='cell-lock';lock.setAttribute('aria-pressed',String(locked));box.append(lock);
  }
- const widths=w.widths,i=w.widthIndex,other=i<widths.length-1?i+1:i-1,minWidth=w.local?100:100+2*(f.shelfGap??0);
+ const widths=w.widths,i=w.widthIndex,other=i<widths.length-1?i+1:i-1,minWidth=minimumClearWidth(f,w.local);
  sizeField(ui,box,{axis:'width',cell:widthCell,value:widths[i],min:minWidth,max:other<0?widths[i]:widths[i]+widths[other]-minWidth,
    reason:other<0?'Ширину задают боковины корпуса.':'',near:other<0?'':'Соседняя ширина '+widths[other]+' мм'});
  const bank=f.drawerBanks?.[nicheSlot(section,level,cell.column??0)];

@@ -6,7 +6,7 @@ import {sectionWidths} from './carcass-model.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {clearGaps,columnWidths,isRightBank,levelOf,nicheSlot,sectionOf,splitAt} from './wardrobe-layout.mjs';
 import {nicheOpenings,trimBanks} from './wardrobe-niches.mjs';
-import {defaultShelf,shelfRows} from './shelf-choices.mjs';
+import {defaultShelf,designShelfGap,shelfRows} from './shelf-choices.mjs';
 import {resizeDividerChoices} from './wardrobe-questionnaire.mjs';
 
 export function resizeSections(f,n){
@@ -139,10 +139,11 @@ export function cellGeometry(f,cell,levels){
    widthIndex:local?cell.column:section,local};
 }
 
+export const minimumClearWidth=(f,local=false)=>local?100:100+2*designShelfGap(f);
 export function setClearWidth(f,cell,value){
  const {widths,widthIndex:i,local,zone}=cellGeometry(f,cell);
  if(widths.length===1)throw Error('Ширина этого проёма задаётся шириной корпуса.');
- const other=i<widths.length-1?i+1:i-1,minimum=local?100:100+2*(f.shelfGap??0);
+ const other=i<widths.length-1?i+1:i-1,minimum=minimumClearWidth(f,local);
  const max=widths[i]+widths[other]-minimum;
  if(!Number.isInteger(value)||value<minimum||value>max)throw Error('Введите чистую ширину от '+minimum+' до '+max+' мм.');
  widths[other]+=widths[i]-value;widths[i]=value;

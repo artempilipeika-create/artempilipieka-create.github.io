@@ -1,7 +1,7 @@
 import {rearClearance} from './panel-machining.mjs';
-import {choice,defaultShelf,fittings,shelfRows,shelfDescription} from './shelf-choices.mjs';
+import {choice,defaultShelf,designShelfGap,fittings,shelfRows,shelfDescription,shelfSideGap} from './shelf-choices.mjs';
 import {nicheSlot} from './wardrobe-niches.mjs';
-import {supportsNicheDivider} from './wardrobe-layout.mjs';
+import {sectionWidths,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {fittingImage,jointPhotos} from './hardware-photos.mjs';
 import {compactCamInset} from './carcass-joints.mjs';
 const element=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
@@ -90,6 +90,11 @@ export function shelfQuestionnaire(ui,parent,section){
  const list=element('ul');list.className='shelf-schedule';
  const grouped=new Map();
  for(const value of row)grouped.set(value,(grouped.get(value)||0)+1);
- for(const [value,n] of grouped){const c=choice(value,f.thickness);list.append(element('li',(c.kind==='board'?'ЛДСП':'Стекло')+' '+c.thickness+' мм × '+n+' · '+shelfDescription(c,n)));}
+ const opening=sectionWidths(f)[section],shelfGap=designShelfGap(f);
+ for(const [value,n] of grouped){
+   const c=choice(value,f.thickness),gap=shelfSideGap({shelfGap},c);
+   const fit=' · готовая ширина '+(opening-2*gap)+' мм · '+(gap?'по '+gap+' мм с каждой стороны':'без боковых зазоров');
+   list.append(element('li',(c.kind==='board'?'ЛДСП':'Стекло')+' '+c.thickness+' мм × '+n+' · '+shelfDescription(c,n)+fit));
+ }
  parent.append(list);
 }

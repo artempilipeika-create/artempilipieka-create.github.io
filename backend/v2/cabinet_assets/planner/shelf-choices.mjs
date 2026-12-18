@@ -28,6 +28,19 @@ export const fittings=[
  ['64149','АК045',chrome,'glass',[]]
 ].map(([article,name,finish,kind,sizes,detail=''])=>({article,name,finish,kind,sizes,detail}));
 export const defaultShelf='board/95388';
+// Side clearances refer to the finished, edged shelf. A saved zero is kept
+// when reconstructing an existing scene, upgraded only when designing a wardrobe.
+export function designShelfGap(s){
+ const gap=s.shelfGap??0;
+ if(s.kitchenModel||s.workshop||s.desk||s.dresser||!['shelves','divided'].includes(s.recipe??'shelves'))return gap;
+ return gap===0?1:gap;
+}
+export const hiddenHolder=h=>h.name==='Casper'||h.name==='MYSTI';
+export function shelfSideGap(s,c,legacyGlassGap=false){
+ if(c.scheme||hiddenHolder(c.hardware))return 0;
+ const minGlass=c.kind!=='glass'?0:s.kitchenStandard>=2?4:legacyGlassGap?0:1;
+ return Math.max(s.shelfGap,minGlass,fittingGap(c.hardware.article));
+}
 export function choice(value,boardThickness){
  const [size,article]=String(value).split('/');
  const scheme=size==='board' && ['confirmat','cam_dowel'].includes(article) ? article : null;

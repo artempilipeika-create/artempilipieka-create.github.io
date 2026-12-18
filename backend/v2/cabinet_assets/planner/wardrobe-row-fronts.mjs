@@ -1,4 +1,5 @@
 import {sectionSpans,panelThickness,sectionWidths} from './wardrobe-layout.mjs';
+import {designShelfGap} from './shelf-choices.mjs';
 import {rowGap,onDivider,hingeProduct,middleDivider} from './wardrobe-hinge-layout.mjs';
 
 const firstLeft='door-section-0-left',firstRight='door-section-0-right';
@@ -102,7 +103,7 @@ export function setFrontWidths(s,mode,values){
   positions[index]=axis-plan.base;
   if(positions.length>1)f.hingeDivider=index;
   s.dividerPositions=positions;
-  if(sectionWidths(s).some(w=>w-2*(s.shelfGap??0)<100))throw Error('После смещения стойки нужно оставить не менее 100 мм для каждой полки.');
+  if(sectionWidths(s).some(w=>w-2*designShelfGap(s)<100))throw Error('После смещения стойки нужно оставить не менее 100 мм для каждой полки.');
  }
 }
 

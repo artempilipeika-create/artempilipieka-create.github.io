@@ -1,7 +1,7 @@
 // The fragment origin is the intersection of the bearing surface and the inner panel face.
 import {localPoint,worldPoint,shelfBearing} from './blank-bindings.mjs';
 import {holders} from './shelf-donors.mjs';
-import {choice} from './shelf-choices.mjs';
+import {choice,hiddenHolder} from './shelf-choices.mjs';
 import {shelfMounting} from './furniture-core.mjs';
 export {shelfMounting};
 export const SEKURA='sekura-95388';
@@ -14,7 +14,7 @@ export function shelfSupportPlan(it,items){
   const mounting=shelfMounting(it);
   if(mounting==='none')return {parts:[]};
   const h=choice(it.blank_shelf||'board/95388',it.blank_thickness_mm).hardware;
-  const hidden=['Casper','MYSTI'].includes(h.name);
+  const hidden=hiddenHolder(h);
   const topMounted=hidden && h.article!=='134762';
   const anchorY=topMounted?it.height:({'АК104':h.detail==='8–10 мм'?5:4,'АК133':4,'306':4.4}[h.name]??0);
   const parts=[],b=it.blank_binding, local=localPoint(it,it.rotation);

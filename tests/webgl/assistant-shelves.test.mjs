@@ -4,7 +4,43 @@ import {newWardrobe,resizeDividerChoices,wardrobeSpec} from '../../backend/v2/ca
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {nativeShelfSupports} from '../../backend/v2/cabinet_assets/planner/sekura.mjs';
 import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
+import {cuttingSize} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
+import {resolveBlankBindings} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 const base={width:1000,height:2200,depth:500,sections:2,sectionShelves:[2,3],back:false,thickness:18};
+test('finished removable shelves clear both sides by 1 mm before calculating the cut, with the same support axes',()=>{
+ for(const edgeThickness of [.4,1,2])for(const article of ['95388','70245','60714']){
+  const spec=wardrobeSpec({...newWardrobe(),width:1100,height:2400,sectionShelves:[1],edgeThickness,shelfChoices:[['board/'+article]]});
+  const panels=s=>buildCarcass(s,{idPrefix:'q'}).items;
+  const items=panels(spec),shelf=items.find(i=>i.item_id==='q:shelf-0-0'),b=shelf.blank_binding;
+  assert.equal(spec.shelfGap,1);
+  assert.deepEqual([shelf.width,shelf.depth,shelf.x,shelf.blank_edge_code],[1062,576,0,'1111']);
+  assert.deepEqual([b.gap_left_mm,b.gap_right_mm],[1,1]);
+  assert.deepEqual(resolveBlankBindings(items),items);
+  const blank=blankNativeItem(shelf,{name:'ЛДСП',thickness:18},items);
+  assert.equal(blank.target.width,1062);
+  assert.equal(blank.blank.length,1062);
+  assert.deepEqual(blank.blank.cut,{length:1062-2*edgeThickness,width:576-2*edgeThickness});
+  assert.deepEqual(blank.blank.cut,cuttingSize(shelf));
+  const supports=nativeShelfSupports(items);
+  assert.equal(supports.length,4);
+  assert.deepEqual(supports,nativeShelfSupports(panels({...spec,shelfGap:0})));
+ }
+});
+
+test('only loose shelves get play, with a larger manual gap kept and glass fittings respected',()=>{
+ const values=['board/95388','board/134286','board/134762','board/134763','board/confirmat','board/cam_dowel','6/80936','8/64145'];
+ for(const gap of [0,1,2]){
+  const spec=wardrobeSpec({...newWardrobe(),sectionShelves:[values.length],shelfChoices:[values],shelfGap:gap});
+  const items=buildCarcass(spec,{idPrefix:'q'}).items;
+  const gaps=[gap||1,0,0,0,0,0,8,3];
+  for(const [i,n] of gaps.entries()){
+   const shelf=items.find(it=>it.item_id==='q:shelf-0-'+i);
+   assert.deepEqual([shelf.width,shelf.blank_binding.gap_left_mm,shelf.blank_binding.gap_right_mm],[764-2*n,n,n]);
+  }
+  assert.equal(nativeShelfSupports(items).length,24);
+ }
+ for(const recipe of ['wall','base'])assert.equal(buildCarcass({recipe}).spec.shelfGap,0);
+});
 test('mixed questionnaire preserves shelf tops and exact native articles after a quarter turn',()=>{
  const choices=[['4/48846','board/134286'],['board/95388','6/80936','8/64145']];
  const simple=buildCarcass(wardrobeSpec(base),{idPrefix:'q'});

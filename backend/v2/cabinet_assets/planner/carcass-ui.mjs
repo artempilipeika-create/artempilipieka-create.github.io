@@ -2,6 +2,7 @@ import {CARCASSES,CARCASS_BACK_MATERIAL_ID,buildCarcass,placeCarcass,insertCarca
 import {cuttingSize} from './blanks-model.mjs';
 import {findSpace} from './placement.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
+import {designShelfGap} from './shelf-choices.mjs';
 
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const numeric=(name,label,value,min,max)=>`<label>${label}<input name="corpus-${name}" type="number" min="${min}" max="${max}" step="1" value="${value}" required></label>`;
@@ -49,8 +50,8 @@ export class CarcassUI{
         <details><summary>Материал, зазоры и кромка</summary><div class="mf-blank-form">
           ${numeric('thickness','Толщина ЛДСП, мм',18,10,40)}
           <p class="mf-blank-source">ЛДСП 18 мм — BYSPAN 605 PO; задняя стенка — белый ХДФ 3 мм. Материалы можно изменить у деталей после добавления. При другой толщине ЛДСП выберите подходящий материал перед экспортом.</p>
-          <div class="mf-blank-fields">${numeric('shelfGap','Зазор полки с каждой стороны, мм',0,0,10)}${numeric('shelfSetback','Отступ полки от переднего края, мм',1,0,100)}</div>
-          <p class="mf-blank-source">По умолчанию полки доходят до стоек. Для съёмных полок зазор можно задать вручную.</p>
+          <div class="mf-blank-fields">${numeric('shelfGap','Зазор полки с каждой стороны, мм',1,1,10)}${numeric('shelfSetback','Отступ полки от переднего края, мм',1,0,100)}</div>
+          <p class="mf-blank-source">Зазор измеряется от готового торца полки с кромкой до стойки. В распашных шкафах оставляем минимум 1 мм с каждой стороны.</p>
           <label>Начальная схема кромки<select name="corpus-edgePolicy"><option value="front">По конструкции · открытые торцы стоек</option><option value="all">Все торцы ЛДСП</option><option value="none">Без ПВХ</option></select></label>
           <label>Толщина ПВХ<select name="corpus-edgeThickness">${[.4,.8,1,2,3].map(v=>`<option value="${v}" ${v===1?'selected':''}>${v} мм</option>`).join('')}</select></label>
           <p class="mf-blank-source">Начальная схема — редактируемая настройка. Индексы рёбер E из альбомов не переносятся на другую деталь автоматически. Для мойки исходная схема без ПВХ.</p>
@@ -77,12 +78,17 @@ export class CarcassUI{
   spec(){
     const spec={recipe:this.recipe,back:this.field('back').value==='yes',edgePolicy:this.field('edgePolicy').value};
     for(const name of ['width','height','depth','thickness','shelves','sections','elevation','shelfGap','shelfSetback','edgeThickness'])spec[name]=Number(this.field(name).value);
-    if(this.recipe==='shelves'||this.recipe==='divided'){spec.shelfSetback=1;spec.dividerSetback=1;}
+    if(this.recipe==='shelves'||this.recipe==='divided'){
+      if(spec.shelfGap<1)throw Error('Для съёмной полки оставьте не менее 1 мм с каждой стороны.');
+      spec.shelfSetback=1;spec.dividerSetback=1;
+    }
     return spec;
   }
   choose(id){
     const r=CARCASSES.find(r=>r.id===id);this.recipe=id;this.edges={};
     const wardrobe=id==='shelves'||id==='divided';this.field('shelfSetback').value=wardrobe?1:20;this.field('shelfSetback').disabled=wardrobe;
+    const gap=this.field('shelfGap'),minimum=designShelfGap({recipe:id});
+    if(Number(gap.min)!==minimum){gap.min=minimum;gap.value=minimum;}
     for(const [key,value] of Object.entries({width:r.w,height:r.h,depth:r.d,shelves:r.shelves,sections:r.sections,elevation:0,back:r.back?'yes':'no',edgePolicy:r.id==='sink'?'all':'front'}))this.field(key).value=value;
     this.field('edgePolicy').disabled=id==='sink';
     for(const key of ['back','shelves','sections'])this.field(key).disabled=r.id==='sink'||key==='sections'&&['base','cap'].includes(r.id);

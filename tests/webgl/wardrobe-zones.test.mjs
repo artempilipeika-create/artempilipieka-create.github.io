@@ -32,7 +32,10 @@ test('bottomless wardrobe shares its rail divider and respects independent clear
     const panels=[0,1].map(i=>part('shelf-niche-0-1-'+n+'-'+i));
     assert.deepEqual([panels[0].elevation_mm-782,panels[1].elevation_mm-panels[0].elevation_mm-18,top-panels[1].elevation_mm-18],expected);
   }
-  assert.equal(part('shelf-niche-0-1-0-0').width,425);
+  const loose=part('shelf-niche-0-1-0-0');
+  assert.equal(loose.width,423);
+  assert.deepEqual([loose.blank_binding.gap_left_mm,loose.blank_binding.gap_right_mm],[1,1]);
+  assert.equal(part('shelf-0-0').width,part('top').width);
   const joints=nativeCarcassJoints(items);
   assert.equal(joints.filter(j=>j.joined_panel_id===part('rear-brace').item_id).length,4);
   assert.ok(joints.every(j=>items.some(it=>it.item_id===j.host_blank_id)));
