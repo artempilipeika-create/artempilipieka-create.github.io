@@ -112,9 +112,6 @@ def projection(conn,user,order):
     roles = user['roles']
     if roles & {'client','manager','admin'}:
         result.update({key:order[key] for key in ('business_name','preparation_mode','active_revision_id')})
-        if order_revisions.is_test_submission(conn,order['order_id']):
-            result['test_submission']=True
-            result['business_name']='[ТЕСТ] '+result['business_name']
         if order.get('commercial_cut'):
             result.update(commercial_cut=True,number=order['display_number'],cut_taken_at=order.get('cut_taken_at'),
                           cut_return_reason=order.get('cut_return_reason'))
@@ -229,7 +226,6 @@ def router(settings, policy):
             require(conn,user,'orders.approve',order_id=order_id)
             verified(user)
             from .production_final import approve as approve_exact
-            if order_revisions.is_test_submission(conn,order_id): error(409,'TEST_SUBMISSION_ONLY')
             return approve_exact(conn,settings,user,order_id,body)
 
     @api.get('/orders/{order_id}/history')
