@@ -88,6 +88,8 @@ def create(settings,user,order_id,body,key):
     with transaction(settings) as c:
         c.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,6))',(order_id,))
         staff(c,user,permission,order_id)
+        from .order_revisions import is_test_submission
+        if is_test_submission(c,order_id): error(409,'TEST_SUBMISSION_ONLY')
         old=c.execute('SELECT * FROM mf_production_jobs WHERE order_id=%s AND created_by=%s AND request_key=%s',
                       (order_id,user['user_id'],key)).fetchone()
         if old:

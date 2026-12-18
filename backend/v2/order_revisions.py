@@ -10,7 +10,7 @@ from .commercial_dimensions import colour_edge
 from . import catalogue,financial_profiles
 from .events import record_event
 from .security import error
-from .constructor_orders import capture_scene, order_handoff, queue_cut_handoff, queue_handoff
+from .constructor_orders import capture_scene, order_handoff
 
 
 def locked(conn,order_id,expected=None):
@@ -243,12 +243,12 @@ def submit(conn,settings,actor,order_id,body,key,expected,*,constructor_only=Fal
     updated=conn.execute("UPDATE mf_orders SET workflow_status='submitted',optimistic_lock_version=optimistic_lock_version+1,updated_at=now() WHERE order_id=%s RETURNING optimistic_lock_version",(order_id,)).fetchone()
     result=plain({'order_id':order_id,'revision_id':rid,'workflow_status':'submitted','calculation_id':body.preliminary_calculation_id,
         'calculation_state':calculation['completeness'] if calculation else 'calculation_not_available','production_ready':False,**updated})
-    if constructor_only and queue_handoff(conn, settings, order_id, rid, actor,
-                                         body.hardware_supply, body.hardware_note.strip()):
-        result['constructor_handoff']='pending'
-    if order.get('commercial_cut'):
-        queue_cut_handoff(conn,settings,current,revision,calculation,actor)
-        result['commercial_cut_handoff']='pending'
+    # Keep immutable submissions in the cabinet without enqueuing production or notifications.
+    result['test_submission']=True
     conn.execute('INSERT INTO mf_submission_receipts VALUES(%s,%s,%s,%s,%s,%s,%s,now(),%s)',(uuid4(),order_id,actor,key,request_hash,rid,Jsonb(result),Jsonb(plain(body.model_dump()))))
-    record_event(conn,settings,actor=actor,action='order.submitted',object_type='order',object_id=order_id,reason='Immutable manager review handoff; no job created',version=revision['revision_number'])
+    record_event(conn,settings,actor=actor,action='order.submitted',object_type='order',object_id=order_id,reason='Test submission saved without production dispatch',version=revision['revision_number'])
     return result
+
+
+def is_test_submission(conn, order_id):
+    return bool(conn.execute("SELECT 1 FROM mf_submission_receipts WHERE order_id=%s AND result->>'test_submission'='true' LIMIT 1", (order_id,)).fetchone())

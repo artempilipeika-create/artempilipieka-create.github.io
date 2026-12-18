@@ -13,28 +13,14 @@ from .localization_assets import add_localization
 from .activity_api import visit_script
 
 ROOT=Path(__file__).parent/'ui_assets'
-PAGES={'/':'index.html','/index.html':'index.html','/about/':'about/index.html',
-       '/services/':'services/index.html',
-       '/services/kromka/':'services/kromka/index.html','/how-it-works/':'how-it-works/index.html',
-       '/contacts/':'contacts/index.html','/order/':'order/index.html','/3d/':'3d/index.html'}
+PAGES={'/':'index.html','/index.html':'index.html','/3d/':'3d/index.html'}
 SITEMAP_PATH = '/sitemap.xml'
 CANONICAL_PATHS = tuple(path for path in PAGES if path != '/index.html')
 NOINDEX_META = '<meta name="robots" content="noindex,nofollow">'
 SEARCH_SITE_NAME = 'Martin Forest'
-SEARCH_TITLES = {
-    '/': 'Martin Forest (Мартин Форест) — проектирование мебели и кромкооблицовка в Мозыре',
-    '/about/': 'О компании — Martin Forest',
-    '/contacts/': 'Контакты — Martin Forest',
-}
-SEARCH_DESCRIPTIONS = {
-    '/': 'Martin Forest (Мартин Форест) в Мозыре. 3D-проектирование мебели и кромкооблицовка. Подготовьте заказ онлайн.',
-    '/about/': 'Martin Forest в Мозыре. Проектирование мебели, кромкооблицовка и проверка деталировки.',
-    '/services/': 'Услуги Martin Forest по проектированию мебели и кромкооблицовке. Выберите нужную обработку и подготовьте детали к заказу.',
-    '/services/kromka/': 'Кромкооблицовка мебельных деталей в Martin Forest. Как выбрать кромку и указать, какие торцы обработать.',
-    '/how-it-works/': 'Как оформить заказ в Martin Forest. От подготовки деталировки и проверки материалов до готовых деталей.',
-    '/contacts/': 'Телефоны для консультаций, реквизиты и маршрут до Martin Forest в Мозыре, ул. Притыцкого, 46, ком. 17.',
-    '/order/': 'Подготовьте размеры, материалы и схему кромления для заказа в Martin Forest.',
-}
+SEARCH_TITLES = {'/':'Конструктор мебели — Martin Forest','/3d/':'3D-студия мебели — Martin Forest'}
+SEARCH_DESCRIPTIONS = {'/':'Создайте проект кухни или шкафа в конструкторе Martin Forest.',
+                       '/3d/':'Рассмотрите мебельный модуль в 3D и начните свой проект.'}
 TEST_NOTICE = '<div class="mf-test-notice" role="note" lang="ru" translate="no"><strong>Проект находится в стадии разработки и тестирования.</strong> Все расчёты носят исключительно демонстрационный характер.</div>'
 ASSETS={'test-notice.css':'text/css','site-v2.css':'text/css','site-nav.js':'application/javascript','favicon.svg':'image/svg+xml','panels.webp':'image/webp'}
 ASSETS.update({
@@ -101,26 +87,8 @@ def router(public_origin: str = '', *, track_usage=False):
                     'alternateName': 'Мартин Форест',
                     'url': canonical_url,
                 }
-                company = {
-                    **website,
-                    '@type': 'Organization',
-                    'legalName': 'ЧПТУП «Мартин Форест»',
-
-                    'telephone': '+375292519695',
-                    'sameAs': [
-
-                        'https://flagma.by/2261778/',
-                    ],
-                    'address': {
-                        '@type': 'PostalAddress',
-                        'addressCountry': 'BY',
-                        'addressLocality': 'Мозырь',
-                        'streetAddress': 'ул. Притыцкого, д. 46, ком. 17',
-                    },
-                }
-                for entity in (website, company):
-                    data = json.dumps({'@context': 'https://schema.org', **entity}, ensure_ascii=False)
-                    tags += '<script type="application/ld+json">' + data.replace('<', '\\u003c') + '</script>'
+                data = json.dumps({'@context': 'https://schema.org', **website}, ensure_ascii=False)
+                tags += '<script type="application/ld+json">' + data.replace('<', '\\u003c') + '</script>'
                 if verification:
                     tags += f'<meta name="google-site-verification" content="{verification}">'
             return Response(page.replace('</head>', tags + '</head>', 1), media_type='text/html',
@@ -137,9 +105,15 @@ def router(public_origin: str = '', *, track_usage=False):
             raise HTTPException(404)
         return Response(sitemap_xml(public_origin), media_type='application/xml')
 
-    @api.api_route('/services/raspil/', methods=['GET', 'HEAD'], include_in_schema=False)
-    def retired_service():
-        return RedirectResponse('/services/', status_code=308)
+    def retired_page():
+        return RedirectResponse('/', status_code=302)
+
+    for retired in ('/services/', '/services/raspil/', '/services/kromka/', '/how-it-works/', '/about/', '/contacts/'):
+        api.add_api_route(retired, retired_page, methods=['GET','HEAD'], include_in_schema=False)
+
+    @api.api_route('/order/', methods=['GET','HEAD'], include_in_schema=False)
+    def test_account():
+        return RedirectResponse('/account', status_code=302)
 
     for url,path in PAGES.items():
         api.add_api_route(url,page_endpoint(url,path),methods=['GET','HEAD'])

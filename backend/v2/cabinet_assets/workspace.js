@@ -4,7 +4,7 @@ const workspaceErrors={PERMISSION_DENIED:'Недостаточно прав дл
  PROFILE_VERSION_CONFLICT:'Тарифы уже изменились. Откройте раздел заново перед сохранением.',
  CUSTOMER_NOT_FOUND:'Учётная запись недоступна. Обновите список пользователей.',
  CUSTOMER_EMAIL_IN_USE:'Этот email уже используется другой учётной записью. Освободите адрес перед восстановлением.',
- COMMERCIAL_CUT_ACCESS_REQUIRED:'Доступ к коммерческому распилу выдаёт администратор.',
+ COMMERCIAL_CUT_ACCESS_REQUIRED:'Доступ к тестовой деталировке выдаёт администратор.',
  EXCEL_EXPORT_ACCESS_REQUIRED:'Экспорт Excel недоступен для этого аккаунта.',
  CUT_EXPORT_DETAILS_INVALID:'Проверьте материал, размеры, текстуру и назначение кромок перед выгрузкой.',
  CUT_REVIEW_UNAVAILABLE:'Статус заявки уже изменился. Откройте её заново.',
@@ -51,14 +51,14 @@ async function editorStart(){
  history.replaceState(null,'','/commercial-cut');await commercialCut();
 }
 async function commercialCut(){
- if(!currentUser.capabilities.commercial_cut){heading('Коммерческий распил');content.append(node('p',workspaceErrors.COMMERCIAL_CUT_ACCESS_REQUIRED,'notice'));return;}
+ if(!currentUser.capabilities.commercial_cut){heading('Тестовая деталировка');content.append(node('p',workspaceErrors.COMMERCIAL_CUT_ACCESS_REQUIRED,'notice'));return;}
  if(new URLSearchParams(location.search).get('view')==='prices'){await cutPriceList();return;}
  resetEditor({commercial_cut:true,preparation_mode:'self_prepared',workflow_status:'draft',active_revision_id:null});
  await prepareDetails();await editorView();
 }
 async function saveCutOrderName(){
  if(!editorOrder.commercial_cut||editorOrder.workflow_status!=='draft')return;
- const name=cutOrderName.trim()||'Коммерческий распил';
+ const name=cutOrderName.trim()||'Тестовая деталировка';
  const body={business_name:name,preparation_mode:'self_prepared',commercial_cut:true};
  if(!editorOrder.order_id){
   Object.assign(editorOrder,await api('/orders','POST',body));
@@ -72,7 +72,7 @@ async function cutPriceList(){
  heading('Прайс на материалы');
  const form=node('form',undefined,'panel'),[label,search]=field('Декор или артикул','q','search');
  const result=node('div'),paging=node('div',undefined,'actions');form.append(label,node('button','Найти'));
- content.append(link('К коммерческому распилу','/commercial-cut','button secondary'),form,result,paging);
+ content.append(link('К тестовой деталировке','/commercial-cut','button secondary'),form,result,paging);
  async function read(offset=0){
   const page=await api('/commercial-cut/materials?q='+encodeURIComponent(search.value.trim())+'&offset='+offset);
   const money=n=>n==null?'Уточняется':Number(n).toLocaleString('ru-BY',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -198,14 +198,14 @@ async function managerPreparation(){
  const form=node('form',undefined,'panel'),[fl,file]=field('Прикрепить Excel','source','file');file.accept='.xlsx,.xls';
  const [cl,comment]=field('Комментарий менеджеру (необязательно)','comment','textarea');comment.maxLength=2000;
  form.append(node('p','Прикрепите файл с деталировкой. Менеджер проверит материалы и подготовит предварительный расчёт.'),fl,cl);
- const sources=await sourceList(form),send=node('button','Передать менеджеру');form.append(send);content.append(form);
+ const sources=await sourceList(form),send=node('button','Отправить тестовую заявку');form.append(send);content.append(form);
  let uploaded=sources.length>0;const key=crypto.randomUUID();
  form.onsubmit=e=>{e.preventDefault();run(async()=>{
   if(file.files[0]){await api('/orders/'+editorOrder.order_id+'/source','POST',await filePayload(file.files[0]));uploaded=true;file.value='';}
   if(!uploaded)throw new Error('Прикрепите Excel с деталировкой.');
   const fresh=await api('/orders/'+editorOrder.order_id);
   await api('/orders/'+editorOrder.order_id+'/submit','POST',{comment:comment.value.trim()||'Прошу менеджера подготовить деталировку и предварительный расчёт по приложенному Excel.'},{'If-Match':String(fresh.optimistic_lock_version),'Idempotency-Key':key});
-  dirty=false;await openEditor(editorOrder.order_id);message('Заявка и исходный Excel переданы менеджеру.');
+  dirty=false;await openEditor(editorOrder.order_id);message('Тестовая заявка отправлена.');
  });};
 }
 const hardwareSupplyNames={martin_forest:'С фурнитурой — комплектует Martin Forest',partner:'Без фурнитуры — комплектует партнёр'};
@@ -221,7 +221,7 @@ function constructorSupply(){
   note.maxLength=500;
   const cancel=node('button','Отмена','secondary');
   cancel.type='button';cancel.onclick=()=>d.close();
-  form.append(title,label,noteLabel,node('button','Отправить в работу'),cancel);
+  form.append(title,label,noteLabel,node('button','Отправить тестовую заявку'),cancel);
   let selected=null;
   form.onsubmit=event=>{event.preventDefault();selected={hardware_supply:choice.value,hardware_note:note.value.trim()};d.close();};
   d.addEventListener('close',()=>{d.remove();resolve(selected);},{once:true});
@@ -230,7 +230,7 @@ function constructorSupply(){
 }
 function constructorSubmitButton(){
  let key, lastBody;
- return button('Отправить в работу',async()=>{
+ return button('Отправить тестовую заявку',async()=>{
   const supply=await constructorSupply();
   if(!supply)return;
   if(dirty)await saveRevision(false);
@@ -240,11 +240,11 @@ function constructorSubmitButton(){
   if(lastBody!==signature){key=crypto.randomUUID();lastBody=signature;}
   await api('/orders/'+encodeURIComponent(id)+'/submit-constructor','POST',body,
    {'If-Match':String(editorOrder.optimistic_lock_version),'Idempotency-Key':key});
-  dirty=false;await openEditor(id);message('3D-заявка передана в Martin Forest.');
+  dirty=false;await openEditor(id);message('Тестовая заявка отправлена.');
  });
 }
 async function editorView(){
- heading(editorOrder.business_name||(editorOrder.commercial_cut?'Коммерческий распил':'Деталировка'));
+ heading(editorOrder.business_name||(editorOrder.commercial_cut?'Тестовая деталировка':'Деталировка'));
  if(editorOrder.order_id){
   const status=((editorOrder.commercial_cut||editorOrder.project_production_route)?cutReviewLabel(editorOrder):null)
     ||statusLabels[editorOrder.workflow_status]||'В обработке';
@@ -280,7 +280,7 @@ async function editorView(){
   tools.append(priceLink);content.append(extras);
   if(editorOrder.workflow_status==='draft'){
    const [label,name]=field('Название заказа','business_name','text',cutOrderName);label.classList.add('cut-order-name');
-   name.placeholder='Коммерческий распил';name.oninput=()=>{cutOrderName=name.value;dirty=true;};content.append(label);
+   name.placeholder='Тестовая деталировка';name.oninput=()=>{cutOrderName=name.value;dirty=true;};content.append(label);
    content.append(cutEstimatePanel());
   }
  }
@@ -770,7 +770,7 @@ async function showCalculation(id){
   if(c.state!=='complete'){const l=node('label','Передать менеджеру для проверки позиций, требующих уточнения');check=node('input');check.type='checkbox';l.prepend(check);content.append(l);}
   const constructor=editorOrder.constructor_handoff==='draft';
   let lastBody,key;
-  content.append(button(constructor?'Отправить в работу':'Отправить заявку',async()=>{
+  content.append(button('Отправить тестовую заявку',async()=>{
    const supply=constructor?await constructorSupply():{};
    if(!supply)return;
    const fresh=await api('/orders/'+editorOrder.order_id);
@@ -780,7 +780,7 @@ async function showCalculation(id){
    if(lastBody!==signature){key=crypto.randomUUID();lastBody=signature;}
    await api('/orders/'+editorOrder.order_id+(constructor?'/submit-constructor':'/submit'),'POST',body,
     {'If-Match':String(fresh.optimistic_lock_version),'Idempotency-Key':key});
-   await openEditor(editorOrder.order_id);message('Заявка передана менеджеру.');
+   await openEditor(editorOrder.order_id);message('Тестовая заявка отправлена.');
   }));
  }
  message('Предварительный расчёт создан. PDF доступен для просмотра и скачивания.');
@@ -972,6 +972,7 @@ async function partnerPrices(){
  else area.append(node('p','Выпущенных предложений пока нет.','muted'));
 }
 function cutReviewLabel(order){
+ if(order.test_submission)return 'Тестовая заявка';
  if(order.cut_return_reason)return 'Возвращена на доработку';
  if(order.cut_taken_at&&order.workflow_status==='review')return 'Принято в работу';
  if(order.workflow_status==='submitted')return 'Ожидает принятия';
@@ -1082,7 +1083,7 @@ async function customerList(query='', before='', archived=false){
    const label=node('label'),input=node('input');input.type='checkbox';input.checked=checked;
    label.append(input,title);controls.append(label);return input;
   };
-  const cut=checkbox('Коммерческий распил',user.commercial_cut);
+  const cut=checkbox('Тестовая деталировка',user.commercial_cut);
   const configured=user.constructor_configured??user.constructor;
   const constructor=checkbox('3D-конструктор',configured);
   const excel=checkbox('Деталировка Excel',user.excel_export);
