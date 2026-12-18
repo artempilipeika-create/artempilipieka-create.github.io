@@ -1,0 +1,113 @@
+"""Synthetic native panels only. No private templates or user models."""
+import hashlib
+import struct
+import zlib
+
+import pytest
+
+from backend.v2 import label_model, workshop_labels
+from tests.stage03.test_api import api, admin_user, settings
+from tests.test_constructor_orders import create_client
+from tests.stage03.test_api import login
+
+URL = '/api/v2/birki'
+HEADERS = {'Content-Type':'application/octet-stream','X-MF-Name':'private-order'}
+
+
+def sample():
+    def node(k,*children):
+        return k, None, children
+    def val(k,v):
+        return k, v, []
+    def obj(kind, name, *children):
+        return node('Obj', val('Type',kind), val('Name',name), *children)
+    xy = [(0,0),(371,0),(371,79),(0,79)]
+    contour = struct.pack('<I',4)+b''.join(struct.pack('<B4d',16,*a,*b) for a,b in zip(xy,xy[1:]+xy[:1]))
+    def panel(n):
+        return obj(4002,'М7_Задняя стенка',val('ID',n),val('ArtPos','121'),val('Thick',18),
+                   val('Mat','ЛДСП BYSPAN 396 WML private-memo'),val('Contour',contour),
+                   node('Butts',node('Butt',val('Elem',2),val('Thick',1))),
+                   node('Holes',node('Hole',val('X',50),val('Y',20),val('DirZ',1),
+                                      val('Radius',2.5),val('Depth',10))))
+    units = [obj(1005,'Ящик',node('Trans',val('Y',y),val('Rw',1)),panel(k+1))
+             for k,y in enumerate([20,190])]
+    tree = node('Root',node('Model',node('Objs',obj(4005,'private-client',*units),
+                                         obj(4005,'other-cabinet',panel(3)))))
+    names = []
+    def encode(item):
+        k,v,children = item
+        if k not in names:
+            names.append(k)
+        if isinstance(v,str):
+            t,b = 6,struct.pack('<I',len(v))+v.encode('utf-16le')
+        elif isinstance(v,bytes):
+            t,b = 7,struct.pack('<I',len(v))+v
+        elif v is None:
+            t,b = 0,b''
+        else:
+            t,b = 5,struct.pack('<d',v)
+        return struct.pack('<IIB',names.index(k),len(children),t)+b+b''.join(map(encode,children))
+    body = encode(tree)
+    header = struct.pack('<I',len(names))+b''.join(struct.pack('<I',len(n))+n.encode() for n in names)
+    return b'BZ85\x01\x00\x01\x00\x00\xff\x01'+zlib.compress(header+body)
+
+
+def test_native_geometry_and_read_limits(monkeypatch):
+    parts = label_model.parse(sample())
+    assert len(parts)==3 and parts[1]['matrix'][1][3]==190
+    assert parts[0]['edges'][0]['points']==[[371,79],[0,79]]
+    assert parts[0]['holes']==[(50,20,0,5,10,2,1)]
+    assert parts[0]['dim']==[371,79,18]
+    assert len(workshop_labels.public_view(parts,1)['parts'])==2
+    monkeypatch.setattr(label_model,'MAX_EXPANDED',100)
+    for data in (b'',b'BZ85',sample()[:-5],sample()):
+        with pytest.raises(ValueError):
+            label_model.parse(data)
+
+
+def test_labels_private_then_scoped_then_revoked(api,admin_user,settings,monkeypatch):
+    monkeypatch.setenv('MF_B3D_OWNER_SHA256',hashlib.sha256(admin_user['email'].encode()).hexdigest())
+    monkeypatch.setenv('MF_B3D_STATION_SHA256','d'*64)
+    monkeypatch.delenv('MF_B3D_STORAGE',raising=False)
+    assert api.get('/api/v2/auth/me').json()['capabilities']['workshop_labels']
+    assert api.post(URL,content=b'no',headers=HEADERS).status_code==422
+    assert api.post(URL,content=sample(),headers={**HEADERS,'Origin':'https://else.invalid'}).status_code==403
+    assert api.post(URL,json={}).status_code==415
+    def upload():
+        r = api.post(URL,content=sample(),headers=HEADERS)
+        assert r.status_code==201,r.text
+        target = URL+'/'+r.json()['release_id']
+        return target,api.get(target).json()['parts']
+    a,parts = upload()
+    def scan(i):
+        return api.post(URL+'/scan',json={'token':parts[i]['token']})
+    assert scan(0).status_code==404
+    assert api.get(a+'/qr/1').status_code==404
+    assert api.post(a+'/publish',json={}).status_code==200
+    assert api.get(a+'/qr/1').content.startswith(b'\x89PNG')
+    assert api.get(a+'/qr/4').status_code==404
+    b,new = upload()
+    assert len({p['token'] for p in parts+new})==6
+    assert api.post(b+'/publish',json={}).status_code==200
+    assert len(api.get(URL).json()['releases'])==2
+    api.cookies.clear()
+    assert api.get(a).status_code==api.get(URL).status_code==401
+    assert api.post(URL,content=sample(),headers=HEADERS).status_code==401
+    assert api.delete(a).status_code==401
+    for i in [0,1]:
+        res = scan(i)
+        assert res.status_code==200 and res.headers['Cache-Control']=='no-store'
+        public=res.json()['parts']
+        assert len(public)==2 and public[i]['selected'] and public[i]['copy']==i+1
+        assert public[i]['module']=='М7'
+        assert 'private' not in res.text and 'other-cabinet' not in res.text
+        assert all(not set(p).intersection({'raw','art','token','release_id','path','name','label'}) for p in public)
+    assert api.post(URL+'/scan',json={'token':'0'*22}).status_code==404
+    assert api.post(URL+'/scan',json={'token':'0'*520}).status_code==413
+    _,client = create_client(settings,admin_user['user_id'])
+    login(api,client)
+    assert api.get(a).status_code==api.delete(b).status_code==403
+    login(api,admin_user['email'])
+    assert api.delete(a).status_code==204
+    assert scan(0).status_code==404 and api.post(a+'/publish',json={}).status_code==404
+    assert api.post(URL+'/scan',json={'token':new[1]['token']}).status_code==200

@@ -34,7 +34,7 @@ async function request(body){
 function date(seconds){
   return new Date(seconds*1000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 }
-export function openB3d(generate,{target='',verified=true}={}){
+export function openB3d(generate,{target='',verified=true,labels:canLabel=false}={}){
   if(document.getElementById('mf-b3d'))return;
   const dialog=el('dialog'),heading=el('h2','Модели БАЗИС'),close=el('button','×','b3d-close');
   dialog.id='mf-b3d';
@@ -55,6 +55,11 @@ export function openB3d(generate,{target='',verified=true}={}){
     const design=el('a','Открыть конструктор →');
     design.href='/constructor';
     dialog.append(design);
+  }
+  if(canLabel){
+    const link=el('a','Бирки БАЗИС · загрузить проверенную модель ↗');
+    link.href='/birki';link.target='_blank';link.rel='noopener';
+    const row=el('p');row.append(link);dialog.append(row);
   }
   dialog.append(notice,el('h3','Мои модели'),list,
     el('p','Модель создана в БАЗИС-Мебельщике 2025. В версии 2024 и более ранних она может не открыться.','b3d-muted'),

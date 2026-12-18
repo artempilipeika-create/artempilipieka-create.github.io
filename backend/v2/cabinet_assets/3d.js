@@ -179,7 +179,7 @@ function syncB3dAccess(account){
       const doc=await exportBazisProjectReady('b3d');
       if(!doc)throw Error($('status').textContent||'Завершите подготовку проекта и повторите выгрузку.');
       return doc;
-    },{verified:account.email_verified});
+    },{verified:account.email_verified,labels:account.capabilities?.workshop_labels===true});
   };
   $('planner-exports').before(b3d);
 }

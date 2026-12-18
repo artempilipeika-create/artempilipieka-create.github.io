@@ -14,6 +14,7 @@ from .daily_backup import run_worker as run_backup_worker
 from .storage import VolumeStore
 from . import assistant_api
 from . import wardrobe_library
+from . import workshop_labels
 from . import commercial_cut_api, constructor_order_api
 from . import activity_api
 from . import material_prices
@@ -89,10 +90,13 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         if not agent_request and request.method in {'POST','PUT','PATCH','DELETE'} and request.url.path.startswith('/api/v2/'):
             if not policy.allows_origin(request.headers.get('origin')):
                 return JSONResponse({'detail':{'code':'ORIGIN_DENIED'}},status_code=403)
-            if request.method != 'DELETE' and request.headers.get('content-type','').split(';')[0] != 'application/json':
+            label_upload = request.method == 'POST' and request.url.path == workshop_labels.UPLOAD
+            if request.method != 'DELETE' and not label_upload and request.headers.get('content-type','').split(';')[0] != 'application/json':
                 return JSONResponse({'detail':{'code':'JSON_REQUIRED'}},status_code=415)
         body_limit = None
         if request.method=='POST':
+            if request.url.path.startswith(workshop_labels.UPLOAD + '/'):
+                body_limit = (512, 'LABEL_BODY_LIMIT')
             if request.url.path=='/api/v2/activity/presence':
                 body_limit = (512, 'ACTIVITY_BODY_LIMIT')
             elif request.url.path.startswith('/api/v2/orders/') and request.url.path.endswith('/attachments'):
@@ -195,6 +199,7 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
     from . import b3d_station
     app.include_router(auth_api.router(settings,policy))
     app.include_router(b3d_station.router(settings))
+    app.include_router(workshop_labels.router(settings))
     app.include_router(material_prices.router(settings))
     app.include_router(activity_api.router(settings,policy))
     app.include_router(admin_mfa.router(settings,policy))

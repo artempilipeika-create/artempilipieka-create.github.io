@@ -183,6 +183,7 @@ def router(settings, policy):
             from .b3d_station import owner_enabled, shared
             if result['capabilities']['constructor_bazis_export'] and owner_enabled(user):
                 result['capabilities']['constructor_b3d'] = True
+                result['capabilities']['workshop_labels'] = True
             elif shared() and result['capabilities']['constructor_edit'] and can_download_b3d(conn, user):
                 result['capabilities'].update(constructor_b3d=True, constructor_b3d_scene=True)
             return result

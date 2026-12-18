@@ -114,6 +114,14 @@ function confirmAdminMfa({secret,version,authenticator_name='Martin Forest'}){
  };
 }
 async function syncAccountB3d(account,openFromHash=false){
+ const mayLabel=account?.user_id===currentUser?.user_id&&account?.capabilities?.workshop_labels===true;
+ if(!mayLabel)$('mf-labels-link')?.remove();
+ else if(!$('mf-labels-link')){
+  const link=document.createElement('a');
+  link.id='mf-labels-link';link.href='/birki';link.textContent='Бирки БАЗИС';
+  link.className=$('three-d-link').className;
+  $('three-d-link').after(link);
+ }
  const existing=$('b3d-account');
  if(account?.user_id!==currentUser?.user_id||!account?.capabilities?.constructor_edit||
     account.capabilities.constructor_b3d!==true){
@@ -123,7 +131,7 @@ async function syncAccountB3d(account,openFromHash=false){
  }
  const showB3d=async(target='')=>{
   const {openB3d}=await import('/account/planner/b3d-ui.mjs');
-  if(files.isConnected)openB3d(null,{target});
+  if(files.isConnected)openB3d(null,{target,labels:mayLabel});
  };
  const files=existing||button('БАЗИС .b3d',showB3d,true);
  if(!existing){

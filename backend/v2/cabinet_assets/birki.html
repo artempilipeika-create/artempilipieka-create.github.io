@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бирки БАЗИС · Martin Forest</title>
+<link rel="stylesheet" href="/account/planner/birki.css">
+<script type="module" src="/account/planner/birki.mjs"></script>
+</head><body>
+<header><div class="wrap bar"><strong>Martin Forest</strong><span id="mode">Сборка изделия</span><a id="back" href="/account" hidden>Вернуться в кабинет</a></div></header>
+<main class="wrap">
+<p id="status" role="status" aria-live="polite">Загрузка…</p>
+<section id="manager" hidden>
+<div class="bar"><h1>Бирки БАЗИС</h1><button id="new" class="green">Загрузить .b3d</button></div>
+<form id="upload" class="box" hidden>
+<h2>Новый выпуск</h2>
+<p>Выбери доработанную модель из БАЗИС. Для каждой панели будет создан отдельный QR. Ссылки заработают после подтверждения.</p>
+<div class="row"><label>Модель до 96 МБ<input required type="file" id="model" accept=".b3d"></label>
+<label>Название в кабинете<input id="name" maxlength="120" required placeholder="Например, шкаф у окна"></label>
+<button type="submit" class="green">Проверить модель</button></div>
+</form>
+<label id="list" hidden>Сохранённые выпуски<select id="releases"></select></label>
+<section id="current" hidden>
+<div class="box">
+<div class="bar"><span id="summary"></span><span class="badge" id="state"></span></div>
+<p id="privacy"></p>
+<div class="row"><button id="publish" class="green">Открыть доступ по QR</button>
+<button id="disable" hidden>Отозвать все QR выпуска</button>
+<button id="bind" hidden>Подготовить .bir для печати</button></div>
+</div>
+<section class="box" id="bindings" hidden>
+<h2>Связать с раскроем</h2>
+<p>Выбери .bir из этого же раскроя. Сайт добавит ссылки в свободное поле «Примечание» в копии таблицы. В шаблоне QR выбери «Параметры» → «Примечание».</p>
+<input id="bir" type="file" accept=".bir" aria-label="Таблица бирок из раскроя">
+<div id="review"></div>
+</section>
+<div class="workspace">
+<aside class="box"><h2>Панели</h2>
+<label>Поиск<input type="search" id="search" placeholder="М7, 121 или название"></label>
+<div id="parts"></div>
+</aside>
+<div id="preview">
+<section id="item" class="box" hidden>
+<div class="bar"><div><h2 id="part-name"></h2><p id="part-label"></p></div><img id="qr" hidden alt="QR выбранной панели"></div>
+<div class="row" id="actions" hidden><a id="open" target="_blank" rel="noopener noreferrer">Открыть по QR ↗</a><button id="copy">Скопировать ссылку</button><button id="print">Печать 100 × 70 мм</button></div>
+</section>
+</div>
+</div></section>
+</section>
+<div id="viewer" hidden></div>
+<section id="slip" hidden></section>
+<noscript>Включите JavaScript для просмотра детали.</noscript>
+</main></body></html>
