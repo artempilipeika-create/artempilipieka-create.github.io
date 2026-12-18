@@ -155,7 +155,7 @@ $('print').onclick=async()=>{
 function review(){
   const host=$('review'),items=el('div','','matches'),report=el('p');
   const n=table.records.filter(t=>t.review).length;
-  const confirm=el('label','Проверил совпадающие позиции и расположение экземпляров.','confirm');
+  const confirm=el('label','Проверил наименования и расположение экземпляров.','confirm');
   const ok=el('input');ok.type='checkbox';confirm.prepend(ok);
   const generate=button('Скачать копию .bir с QR',()=>{
     try{
@@ -168,12 +168,13 @@ function review(){
   },'green');
   for(const [i,t] of table.records.entries()){
     if(!t.review)continue;
-    const label=el('label','Строка '+(i+2)+' · поз. '+t.row['Позиция в изделии']+' · экз. '+t.row['N п/п']+' · '+(t.row['Наименование']||''));
+    const label=el('label','Строка '+(i+2)+' · поз. '+(t.position||'—')+' · экз. '+(t.row['N п/п']||'—')+' · '+(t.title||'без наименования'));
+    if(t.reason)label.append(el('span',t.reason));
     if(!t.choices.length){
-      label.dataset.invalid='true';label.append(el('span','Нет совпадения по позиции, размерам, материалу и кромке. Сверьте версию .bir и модели.'));
+      label.dataset.invalid='true';
     }else{
       const selectPart=el('select');
-      selectPart.append(new Option('Выберите экземпляр',''),...t.choices.map(p=>new Option(card(p),String(p.no))));
+      selectPart.append(new Option('Выберите экземпляр',''),...t.choices.map(p=>new Option([p.name,card(p)].filter(Boolean).join(' · '),String(p.no))));
       selectPart.value=String(t.chosen?.no||'');
       selectPart.onchange=()=>{
         t.chosen=t.choices.find(p=>String(p.no)===selectPart.value);
@@ -183,21 +184,27 @@ function review(){
     }
     items.append(label);
   }
-  host.replaceChildren(el('p','В таблице '+table.records.length+' строк. Требуют сверки — '+n+'.'));
-  if(n)host.append(el('p','Для повторов предложен порядок снизу вверх. Проверьте его по раскрою. Если нужно, выберите другое место.','caption'),items,confirm);
+  const invalid=table.records.filter(t=>!t.choices.length).length;
+  host.replaceChildren(el('p','Строк в таблице — '+table.records.length+'. Сопоставлено автоматически — '+(table.records.length-n)+'.'));
+  if(n)host.append(el('p','Для повторов сверяйте расположение кнопкой «Показать место».','caption'),items);
+  if(invalid){
+    host.append(el('p','Не удалось сопоставить строк — '+invalid+'. Исправьте отмеченные строки или выберите другую версию раскроя.','warning'));
+    return;
+  }
+  if(n)host.append(confirm);
   host.append(generate,report);
 }
 $('bir').onchange=async e=>{
   const r=release,file=e.target.files[0];table=null;$('review').replaceChildren();
   if(!file)return;
   try{
-    if(!/\.bir$/i.test(file.name)||file.size>12*1024*1024)throw Error('Выберите файл .bir до 12 МБ.');
+    if(!/\.x?bir$/i.test(file.name)||file.size>12*1024*1024)throw Error('Выберите .bir или .xbir до 12 МБ.');
     const bytes=await file.arrayBuffer();
     if(r!==release||file!==$('bir').files[0])return;
     let text;
     try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
     catch{text=new TextDecoder('windows-1251').decode(bytes)}
-    table=readTable(text,r.parts);review();
+    table=readTable(text,r.parts,/\.xbir$/i.test(file.name));review();
   }catch(err){$('review').append(el('p',err.message,'warning'))}
 };
 async function scan(){

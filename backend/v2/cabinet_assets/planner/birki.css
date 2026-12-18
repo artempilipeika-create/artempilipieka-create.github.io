@@ -70,7 +70,7 @@ header,#status,#manager>form,#manager>.bar,#manager>#list,#current>.box,#current
 .wrap,.workspace,.box,#viewer{width:100%;max-width:none;padding:0!important;display:block;border:0}
 [data-ticket] #manager,[data-ticket] #viewer{display:none!important}
 [data-ticket] #slip{display:block!important;page:ticket;width:99mm;height:69mm;padding:3mm;font:10pt/1.32 Arial,sans-serif;color:black;overflow:hidden}
-#slip img{float:right;width:26mm;height:26mm;image-rendering:pixelated}
+#slip img{float:right;width:28mm;height:28mm;image-rendering:pixelated}
 #slip p{margin-bottom:1.4mm}
 #slip h2{font-size:15pt;margin-bottom:1mm}
 #slip .size{font-size:16pt;font-weight:bold;border-top:.4mm solid black;clear:both}

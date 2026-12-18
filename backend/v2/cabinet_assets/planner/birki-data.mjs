@@ -2,9 +2,20 @@
 export const urlFor = (release,part) => release.origin+'/b#'+part.token;
 const clean = v => String(v??'').trim().toUpperCase().replace(/[\s._-]+/g,'').replaceAll('М','M');
 const num = s => Number(String(s??'').trim().replace(',','.'));
+// Punctuation in part numbers is significant. 1.2 and 12 are different parts.
+const posKey=s=>String(s??'').normalize('NFC').trim().toUpperCase().replaceAll('М','M').replace(/\s+/g,' ');
+const nameKey=s=>posKey(s).replace(/[ _·–—-]+/g,' ').trim();
+const withoutModule=s=>s.replace(/^(?:M|СТ|Ц)\d{1,5} /,'');
+function byName(panels,title){
+  const key=nameKey(title);
+  if(!key)return [];
+  const named=panels.filter(p=>nameKey(p.name)===key||nameKey(p.label)===key);
+  if(named.length||withoutModule(key)!==key)return named;
+  return panels.filter(p=>withoutModule(nameKey(p.name))===key);
+}
 const near = (a,b) => Math.abs(a-b)<0.06;
 function code(text){
-  return clean(text).match(/[A-Z]?\d{3,5}(?:ST\d{1,2}|SM|WML|PE|PO|BS|PR|SU|MX|HG)/)?.[0];
+  return clean(text).match(/[A-Z]?\d{3,5}(?:ST\d{1,2}|SM|WML|SWN|SWO|PE|PO|BS|PR|SU|MX|HG)/)?.[0];
 }
 function edgesAgree(part,row,rotated){
   if(!['L1','W2','L2','W1'].every(s=>Object.hasOwn(row,'Кромка '+s+' толщ.')))return false;
@@ -19,16 +30,16 @@ function edgesAgree(part,row,rotated){
   // Different exports can rotate the material. Never infer the sign of a
   // rotation from the lengths alone. Require a consistent complete pattern.
   return (rotated?[1,3]:[0,2]).some(shift=>sides.every((s,j)=>{
-    const i=(j+shift)%4, tag=code(row['Кромка '+s+' поз.']||row['Кромка '+s+' обозн.']);
+    const i=(j+shift)%4, tag=code(row['Кромка '+s+' обозн.'])||code(row['Кромка '+s+' наим.'])||code(row['Кромка '+s+' поз.']);
     return near(num(row['Кромка '+s+' толщ.']),gauges[i])&&(!tag||!marks[i]||tag===marks[i]);
   }));
 }
 function candidates(row,parts){
-  const pos=clean(row['Позиция в изделии']),w=num(row['Длина детали']),h=num(row['Ширина детали']);
+  const w=num(row['Длина детали']),h=num(row['Ширина детали']);
   const sku=clean(row['Артикул материала']),mat=clean(row['Материал']);
-  if(!pos||!(w>0&&h>0)||(!sku&&!mat))return [];
+  if(!(w>0&&h>0)||(!sku&&!mat))return [];
   return parts.filter(p=>{
-    if(!p.pos||pos!==clean(p.pos)||!near(num(row['Толщина']),p.dim[2]))return false;
+    if(!near(num(row['Толщина']),p.dim[2]))return false;
     const [raw,article]=p.raw.split(/\r\n?|\n/);
     if(sku&&article&&clean(article)!==sku)return false;
     if(!(sku&&article&&clean(article)===sku)&&!(mat&&mat===clean(raw)))return false;
@@ -37,26 +48,71 @@ function candidates(row,parts){
            (near(a,h)&&near(b,w)&&edgesAgree(p,row,true));
   });
 }
-export function readTable(text,parts){
+// Native .xbir stores a tab-separated row under each XML Row. Do not allow
+// external definitions or convert embedded newlines into extra print records.
+function xbirText(text){
+  if(/<!DOCTYPE|<!ENTITY/i.test(text))throw Error('Объявления DTD и ENTITY в .xbir не поддерживаются.');
+  const xml=new DOMParser().parseFromString(text,'application/xml');
+  if(xml.documentElement.nodeName!=='Document'||xml.querySelector('parsererror'))throw Error('Проверьте формат .xbir.');
+  const cols=Array.from(xml.querySelectorAll('Document > Cols > Col'),(el,i)=>{
+    const key=el.getAttribute('Name');
+    if(Number(el.getAttribute('Index'))!==i+1||!key||/[\r\n\t]/.test(key))throw Error('Проверьте столбцы .xbir.');
+    return key;
+  });
+  const rows=Array.from(xml.querySelectorAll('Document > Rows > Row'),(el,i)=>{
+    if(el.childElementCount||/[\r\n]/.test(el.textContent))throw Error('Перенос строки в записи '+(i+1)+' файла .xbir.');
+    const v=el.textContent.split('\t');
+    if(v.length===cols.length+1&&v.at(-1)==='')v.pop();
+    return v.join('\t');
+  });
+  return [cols.join('\t'),...rows].join('\r\n');
+}
+export function readTable(text,parts,xml=false){
+  if(xml)text=xbirText(text);
   if(text.includes('\0'))throw Error('Для таблицы .bir выберите кодировку UTF-8.');
   const lines=text.replace(/^\uFEFF/,'').replace(/[\r\n]+$/,'').split(/\r\n|\n|\r/);
   const fields=lines.shift().split('\t');
-  const required=['Примечание','Позиция в изделии','N п/п','Длина детали','Ширина детали','Толщина'];
-  if(required.some(k=>fields.filter(v=>v===k).length!==1))throw Error('Проверьте таблицу БАЗИС. Нужны позиция в изделии, N п/п, размеры, толщина и поле «Примечание».');
+  const required=['Примечание','N п/п','Длина детали','Ширина детали','Толщина'];
+  if(fields.length>350||new Set(fields).size!==fields.length||required.some(k=>!fields.includes(k))||
+     !fields.some(k=>k==='Позиция в изделии'||k==='Позиция'))throw Error('Проверьте таблицу БАЗИС. Нужны позиция, N п/п, размеры, толщина и поле «Примечание».');
   if(!lines.length||lines.length>5000)throw Error('Нужна таблица от 1 до 5000 строк.');
-  const index=fields.indexOf('Примечание');
+  const index=fields.indexOf('Примечание'),aux=fields.indexOf('Доп. список');
+  const byPosition=new Map();
+  for(const p of parts){
+    const key=posKey(p.pos);
+    if(!key)continue;
+    if(!byPosition.has(key))byPosition.set(key,[]);
+    byPosition.get(key).push(p);
+  }
   const records=lines.map((s,i)=>{
     const values=s.split('\t');
     if(values.length!==fields.length)throw Error('Строка '+(i+2)+' не соответствует заголовку .bir.');
     const row=Object.fromEntries(fields.map((f,j)=>[f,values[j]]));
-    if(values[index].trim())throw Error('В строке '+(i+2)+' поле «Примечание» занято. Экспортируйте копию со свободным полем. Данные не изменены.');
+    const note=values[index].trim(),extra=values[aux]?.trim()||'';
+    if([note,extra].some(s=>/^(https?:\/\/|MFTEST-)/i.test(s)))throw Error('Строка '+(i+2)+' уже содержит ссылку или пробный QR. Выберите исходный раскрой.');
+    if(row['Обрезок']?.trim()&&row['Обрезок'].trim()!=='0')throw Error('Строка '+(i+2)+' — обрезок. Выберите таблицу деталей.');
+    // Keep the printable name and all machining fields. Older prepared files
+    // carry MFNAME|... in the auxiliary column and expect the URL in the note.
+    const target=aux>=0&&!extra?aux:index;
+    if(values[target].trim())throw Error('В строке '+(i+2)+' поле «Примечание» занято. Для ссылки нужно свободное поле «Доп. список».');
     if(num(row['Копий']||1)!==1)throw Error('В строке '+(i+2)+' несколько копий. Нужна отдельная строка на каждый экземпляр.');
-    const choices=candidates(row,parts);
-    let preferred=choices.filter(p=>clean(p.name)===clean(row['Наименование']));
-    if(!preferred.length)preferred=choices;
-    const matches=preferred.filter(p=>p.copy===num(row['N п/п']));
-    const chosen=preferred.length===1?preferred[0]:matches.length===1?matches[0]:null;
-    return {row,values,choices,chosen,review:choices.length!==1||chosen?.count>1||clean(row['Наименование'])!==clean(chosen?.name)};
+    const position=row['Позиция в изделии']?.trim()||row['Позиция']?.trim()||'';
+    const technical=row['Наименование']?.trim()||'';
+    const title=note||(extra.startsWith('MFNAME|')?extra.slice(7).trim():'')||technical;
+    const pool=byPosition.get(posKey(position))||[];
+    let named=byName(pool,title),fallback=false;
+    if(!named.length&&technical&&nameKey(technical)!==nameKey(title)){
+      named=byName(pool,technical);fallback=!!named.length;
+    }
+    const choices=candidates(row,named);
+    const matches=choices.filter(p=>p.copy===num(row['N п/п']));
+    const chosen=choices.length===1?choices[0]:matches.length===1?matches[0]:null;
+    const reason=!position?'Нет позиции детали в раскрое.':!pool.length?'В выпуске нет этой позиции.':
+      !title?'Нет наименования детали.':!named.length?'Наименование не совпадает с моделью для этой позиции.':
+      !choices.length?'Сверьте размеры, материал и кромку с моделью.':
+      fallback?'Подобрано по полю «Наименование» — '+technical+'. Проверьте подпись из примечания.':'';
+    return {row,values,target,choices,chosen,position,title,reason,
+      review:!!reason||choices.length!==1||chosen?.count>1||!row['Позиция в изделии']?.trim()};
   });
   return {fields,index,records};
 }
@@ -69,7 +125,8 @@ export function linkedTable(table,release,confirmed){
     if(seen.has(part.token))throw Error('Одна и та же панель выбрана дважды. Проверьте экземпляры.');
     if(rec.review&&!confirmed)throw Error('Подтвердите, что проверили совпадающие позиции и места установки.');
     seen.add(part.token);
-    const copy=rec.values.slice();copy[table.index]=urlFor(release,part);
+    if(!/^[A-Za-z0-9_-]{22}$/.test(part.token))throw Error('У детали отсутствует действующая ссылка.');
+    const copy=rec.values.slice();copy[rec.target]=urlFor(release,part);
     rows.push(copy.join('\t'));
   }
   return '\uFEFF'+rows.join('\r\n')+'\r\n';

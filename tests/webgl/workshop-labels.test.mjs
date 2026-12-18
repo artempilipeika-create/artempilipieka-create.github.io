@@ -40,3 +40,37 @@ test('Assembly projection highlights the actual panel in the lower or upper draw
   assert.match(projection(a,'unit',340),/#155fdd/);
   assert.notEqual(projection(a,'spin',340,1),projection(a,'spin',340,2));
 });
+
+const raw=(...lines)=>[[...fields,'Доп. список','Позиция'],...lines].map(a=>a.join('\t')).join('\r\n');
+test('Printed name and product position together distinguish identical blanks. Preserve notes.',()=>{
+  const panels=parts.map((p,i)=>({...p,name:i?'М7_полка':'М7_дно',count:1,copy:1}));
+  const input=[...row(1),'','121'];
+  input[0]='Полка';input[3]='';
+  const table=readTable(raw(input),panels);
+  assert.deepEqual(table.records[0].choices,[panels[1]]);
+  const copy=linkedTable(table,{...release,parts:panels},false).split('\r\n')[1].split('\t');
+  assert.equal(copy[14],urlFor(release,panels[1]));
+  copy[14]=''; assert.deepEqual(copy,input.map(String));
+  for(const [index,value] of [[0,'другая деталь'],[0,''],[1,'1.21'],[4,'402'],[7,'377 WML'],[10,'0.8']]){
+    const changed=input.slice();changed[index]=value;
+    assert.throws(()=>linkedTable(readTable(raw(changed),panels),{...release,parts:panels},true));
+  }
+});
+test('Original field, legacy MFNAME and manual review when print name differs',()=>{
+  const input=[...row(2),'','121'];
+  input[0]='Верхний ящик';
+  const t=readTable(raw(input),parts);
+  assert.ok(t.records[0].reason.includes('Наименование'));
+  assert.throws(()=>linkedTable(t,release,false),/Подтвердите/);
+  const copy=linkedTable(t,release,true).split('\r\n')[1].split('\t');
+  assert.equal(copy[0],input[0]);assert.equal(copy[14],urlFor(release,parts[1]));
+  assert.throws(()=>readTable(raw(copy),parts),/ссылку/);
+  input[0]='';input[14]='MFNAME|Верхний ящик';
+  const old=linkedTable(readTable(raw(input),parts),release,true).split('\r\n')[1].split('\t');
+  assert.equal(old[14],input[14]);assert.equal(old[0],urlFor(release,parts[1]));
+  input[0]='панель';assert.throws(()=>readTable(raw(input),parts),/занято/);
+  input[0]='';input[14]='';input[1]='';
+  assert.equal(readTable(raw(input),parts).records[0].chosen,parts[1]);
+  input[15]='';assert.equal(readTable(raw(input),parts).records[0].chosen,null);
+  assert.throws(()=>readTable('<!DOCTYPE Document><Document/>',parts,true),/DTD/);
+});
