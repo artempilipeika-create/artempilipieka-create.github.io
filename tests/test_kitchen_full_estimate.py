@@ -43,9 +43,10 @@ def test_worktop_factory_width_tape_and_saw_charge():
     assert not lines.stock_conflicts
     edge, sheet = lines.groups['materials'].values()
     assert (edge['qty'], edge['rate'], edge['article']) == (Decimal('2.4'), Decimal('.50'), 'В цвет столешницы')
-    assert sheet['qty'] == Decimal('.598')
+    assert sheet['qty'] == Decimal('.6')
     cut = lines.groups['work']['cutPostforming38']
-    assert cut['qty'] == Decimal('1.198') and estimate.cents(cut['qty'] * cut['rate']) == Decimal('2.04')
+    # A full-width top needs just one crosscut. There is no longitudinal cut.
+    assert cut['qty'] == Decimal('.6') and estimate.cents(cut['qty'] * cut['rate']) == Decimal('1.02')
     assert estimate.CUT['trim_top_mm'] == estimate.CUT['trim_bottom_mm'] == 10
     assert panels(book, worktop(width=603)).stock_conflicts[0]['usableWidth'] == 600
     assert panels(book, worktop(length=4083)).stock_conflicts[0]['usableLength'] == 4080

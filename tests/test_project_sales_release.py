@@ -123,10 +123,12 @@ def test_release_freezes_workshop_files_and_checks_native_drilling(api,settings,
     assert len(plan)==1 and plan[0]['position']=='M9-01'
     assert native.json()['hierarchical_positions'] is False
     assert [edge['side_name'] if edge else None for edge in plan[0]['edges']]==['Перед','Зад',None,None]
+    assert plan[0]['cut']==plan[0]['finished']
+    assert [float(edge['thick']) for edge in plan[0]['edges'] if edge]==[.8,.8]
     report = {'schema':1,'export_sha256':state['native_sha256'],
               'panels':[{'mark':'M9-01','module':'M9','item':part['item_id'],'name':part['name'],
              'material':'ЛДСП','size':list(map(float,plan[0]['finished'])),
-             'edges':[{'side':edge['side_name'],'thickness':edge['thick'],'clip':edge['clip']}
+             'edges':[{'side':edge['side_name'],'thickness':1,'clip':True}
                       for edge in plan[0]['edges'] if edge],
              'holes':[{'x':10,'y':20,'z':0,'dx':0,'dy':0,'dz':1,'diameter':5,'depth':12}]}]}
     request = {'quote_id':quote_id,'native_sha256':state['native_sha256'],'native_report':report}
@@ -134,6 +136,9 @@ def test_release_freezes_workshop_files_and_checks_native_drilling(api,settings,
     post(api,base+'/releases',{**request,'native_report':{**report,'export_sha256':'0'*64}},status=422)
     wrong_edge = {**report,'panels':[{**report['panels'][0],'edges':[]}]}
     post(api,base+'/releases',{**request,'native_report':wrong_edge},status=422)
+    wrong_gauge = {**report,'panels':[{**report['panels'][0],'edges':[
+        {**edge,'thickness':.8} for edge in report['panels'][0]['edges']]}]}
+    post(api,base+'/releases',{**request,'native_report':wrong_gauge},status=422)
     released = post(api,base+'/releases',request,status=201)
     assert released['number']==1 and released['native_verified']
     stored = api.get(released['download_url'])

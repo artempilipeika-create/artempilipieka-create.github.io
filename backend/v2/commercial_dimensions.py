@@ -30,7 +30,7 @@ def colour_edge(material, route, release, customer_key, *, selected_tape=None):
 
 def milling_gauge(thickness):
     """BAZIS workshop setting only. The catalogue tape keeps its actual gauge."""
-    return 2 if dec(thickness) == 2 else 1
+    return 2 if dec(str(thickness)) == 2 else 1
 
 
 def dimensions(detail):

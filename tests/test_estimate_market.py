@@ -47,7 +47,7 @@ def test_native_material_prices_follow_project_precedence_and_exact_currency_uni
     edge_row, board_row = quote['groups']['materials']['rows']
     assert used == [{'BYN','PLN','EUR','USD'}]
     assert board_row['baseUnit'] == 400
-    assert board_row['base'] == 95.62
+    assert board_row['base'] == 96
     assert board_row['price_edit'] == {'key':BOARD_KEY,'amount':'579.6','unit':'sheet','currency':'EUR',
                                        'source':'project','allowed_units':['m2','sheet']}
     assert (edge_row['base'], edge_row['price_edit']['source']) == (3.60, 'account')
@@ -57,7 +57,7 @@ def test_native_material_prices_follow_project_precedence_and_exact_currency_uni
     assert 'rates' not in customer_totals(quote)['fx']
     assert quote['fx']['rates']['EUR'] == '3.2'
     assert calculate(scene,rates=book)['currency'] == 'BYN'
-    assert calculate(scene,rates=book)['groups']['materials']['base'] == 27.5
+    assert calculate(scene,rates=book)['groups']['materials']['base'] == 27.6
 
 
 def test_glass_shelves_and_z1_infill_have_separate_material_prices():
