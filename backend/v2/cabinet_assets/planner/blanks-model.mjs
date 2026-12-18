@@ -161,9 +161,10 @@ export function blanksCSV(items,materialLookup=()=>null){
 }
 
 export function cuttingSize(input){
-  const b=normalizeBlank(input),n=i=>Number(b.code[i]);
-  return {length:Math.round((b.length-b.edgeThickness*(n(2)+n(3)))*100)/100,
-    width:Math.round((b.width-b.edgeThickness*(n(0)+n(1)))*100)/100};
+  // Every band has equal trim and pre-milling allowance. Do not round a
+  // finished dimension here: fractional shelves, plinths and fronts are valid.
+  const {length,width}=normalizeBlank(input);
+  return {length,width};
 }
 export function detachCornerPlinth(source){
  if(!source.blank_plinth_joint)return source;

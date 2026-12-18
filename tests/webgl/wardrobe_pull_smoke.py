@@ -75,7 +75,7 @@ def pulls(page, projects, project_id):
     with page.expect_download() as event:
         click_bazis_export(page)
     payload = json.loads(Path(event.value.path()).read_text())
-    assert payload['minimum_importer'] == '9.9.51'
+    assert payload['minimum_importer'] == '9.9.91'
     rows = [row for row in payload['items'] if row.get('wardrobe_catalogue_pull')]
     assert {(r['article'], r['handle_roll_deg'], r['host_blank_id'].rsplit(':',1)[-1]) for r in rows} == {
         ('89080', 90, 'door-left'), ('52188', 90, 'door-right')}

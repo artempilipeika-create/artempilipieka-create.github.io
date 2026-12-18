@@ -534,7 +534,7 @@ def z1_scenario(page, projects, seed):
     finish(page,form,update=True)
     Scene.model_validate(projects.projects[project_id]['scene'])
     payload=exported()
-    assert payload['minimum_importer']=='9.9.65'
+    assert payload['minimum_importer']=='9.9.91'
     rows=payload['items']
     lights=[r for r in rows if r.get('wardrobe_lira')]
     assert len(lights)==3 and {r['face'] for r in lights}=={0,1}
@@ -656,7 +656,7 @@ def section_presets(page, projects, project_id):
     assert edited['fittings']==saved['fittings']
     fitted=[r for r in payload['items'] if r.get('wardrobe_fitting')]
     assert len(fitted)==1 and fitted[0]['article']=='113950' and fitted[0]['host_blank_id'].endswith(':top')
-    assert payload['minimum_importer']=='9.9.52'
+    assert payload['minimum_importer']=='9.9.91'
     print('PASS installed GRIDLI with its photo, persisted source and native host panel',flush=True)
     print('PASS both section presets, undo, shelf and rod edits, saved wardrobe and native export', flush=True)
 

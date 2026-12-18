@@ -20,7 +20,7 @@ test('finished removable shelves clear both sides by 1 mm before calculating the
   assert.equal(blank.target.width,1062);
   assert.equal(blank.blank.length,1062);
   assert.equal(blank.target.depth,572);
-  assert.deepEqual(blank.blank.cut,{length:1062-2*edgeThickness,width:572-2*edgeThickness});
+  assert.deepEqual(blank.blank.cut,{length:1062,width:572});
   assert.deepEqual(blank.blank.cut,cuttingSize(shelf));
   const supports=nativeShelfSupports(items);
   assert.equal(supports.length,4);

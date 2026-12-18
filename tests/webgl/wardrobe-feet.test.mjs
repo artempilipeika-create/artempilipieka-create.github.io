@@ -44,7 +44,7 @@ test('every supplied kitchen foot raises the body and exports a four-edge plinth
   assert.equal(native.source_file,'Заготовка_6.ПВХ_в круг..fr3d');
   assert.equal(native.blank.edge_code,'1111');
   assert.equal(native.target.height,leg.height-3);
-  assert.equal(native.blank.cut.width,leg.height-3-2*spec.edgeThickness);
+  assert.equal(native.blank.cut.width,leg.height-3);
   assert.equal(bottom.elevation_mm-(panel.elevation_mm+panel.height),3);
   assert.equal(items[0].height,base.height+leg.height);
   const feet=nativeFeet(items);assert.equal(feet.length,4);

@@ -28,8 +28,17 @@ def colour_edge(material, route, release, customer_key, *, selected_tape=None):
                   'catalogue_release': release, 'board_colour': True})
 
 
+def milling_gauge(thickness):
+    """BAZIS workshop setting only. The catalogue tape keeps its actual gauge."""
+    return 2 if dec(thickness) == 2 else 1
+
+
 def dimensions(detail):
     length, width = dec(detail['length']), dec(detail['width'])
+    # Only new 3D production snapshots opt in. Keep manually entered cutting
+    # orders and previously sealed revisions on their original size basis.
+    if detail.get('matched_edge_milling'):
+        return (length, width), (length, width)
     allowances = {'length': Decimal(0), 'width': Decimal(0)}
     for side, assignment in detail['edges'].items():
         if (edge := assignment.get('edge')) and assignment.get('clip', True):

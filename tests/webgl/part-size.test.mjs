@@ -15,7 +15,7 @@ test('sizes are snapped at entry, coordinates, tape and cutting compensation kee
      blank_edge_thickness_mm:axis==='front'?1:.8});
    assert.equal(validateBlank(panel),'');
    assert.equal(panel.x,250.25);
-   if(axis!=='front')assert.equal(cuttingSize(panel).length,498.9);
+   assert.deepEqual(cuttingSize(panel),{length:500.5,width:360.5});
    assert.match(blanksCSV([panel],()=>null),/500[.,]5/);
  }
 });

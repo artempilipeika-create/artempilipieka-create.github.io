@@ -24,8 +24,8 @@ def test_measured_panel_and_fractional_edge():
     rates=(dict(sheets=[sheet],edges=[edge],operations=ops,sheetFormats={BOARD:[2800,2070]}),{}, {})
     q=calculate({'items':[panel()]},17.5,'2026-11-25',rates)
     material=q['groups']['materials']
-    assert q['complete'] and material['base']==27.50
-    assert [r['qty'] for r in material['rows']]==[1.2,.23904]
+    assert q['complete'] and material['base']==27.60
+    assert [r['qty'] for r in material['rows']]==[1.2,.24]
     assert q['total']==float((Decimal(str(q['base']))*Decimal('1.175')).quantize(Decimal('.01')))
     assert sum(Decimal(str(g['total'])) for g in q['groups'].values())==Decimal(str(q['total']))
     rates[0]['edges']=[]

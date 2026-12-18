@@ -145,12 +145,9 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         label = f'{title} - {thickness.normalize():f}мм'
         dims = {'length': _decimal(part['length']), 'width': _decimal(part['width'])}
         sides, review = panel_edges(part)
-        if not laminated:
-            for span, edges in sides.items():
-                other = 'width' if span == 'length' else 'length'
-                dims[other] -= sum(_decimal(edge['thick']) for edge in edges if edge and edge.get('clip'))
+        # Matching pre-milling and trimming cancel on every taped edge.
         if not all(value > 0 for value in dims.values()):
-            raise ValueError('Размер детали после вычета кромки должен быть положительным.')
+            raise ValueError('Размер детали для распила должен быть положительным.')
         notes = [value for value in (note, part.get('productionNote')) if value]
         edging = settings_for(item, part)
         if edging and any(edge for edges in sides.values() for edge in edges):

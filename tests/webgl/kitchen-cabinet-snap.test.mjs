@@ -318,8 +318,8 @@ test('sink boards carry PVC around the perimeter and blind hinges clear the actu
     assert.equal(p.blank_edge_code,'1111');assert.equal(loaded.blank_edge_code,'1111');
     const row=blankNativeItem(loaded,material,a.items);
     assert.equal(row.source_sha256,BLANK_SOURCES['1111'].sha256);
-    assert.equal(row.blank.cut.width,row.blank.width-2*row.blank.edge_thickness);
-    assert.equal(row.blank.cut.length,row.blank.length-2*row.blank.edge_thickness);
+    assert.equal(row.blank.cut.width,row.blank.width);
+    assert.equal(row.blank.cut.length,row.blank.length);
    }
   }
  }

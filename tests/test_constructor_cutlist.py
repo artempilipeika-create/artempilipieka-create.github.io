@@ -34,10 +34,10 @@ def test_workshop_sheet_has_exact_columns_and_printable_material_groups():
     assert values(2)[0] == 'Заказ Проверка'
     assert values(3) == ['Позиция', 'Наименование', 'Длина (Х)', 'Ширина (У)', 'Количество', 'Х1', 'Х2', 'Y1', 'Y2', 'Комментарий']
     assert values(4)[0] == 'Плита - 18мм'
-    assert values(5) == ['M1-01', 'Боковина левая', 599.2, 399.2, 1, 'x', None, None, 'y', 'Сверить текстуру']
-    assert values(6) == ['M2-02', 'Боковина правая', 599.2, 399.2, 1, 'x', None, None, 'y', 'Сверить текстуру']
+    assert values(5) == ['M1-01', 'Боковина левая', 600, 400, 1, 'x', None, None, 'y', 'Сверить текстуру']
+    assert values(6) == ['M2-02', 'Боковина правая', 600, 400, 1, 'x', None, None, 'y', 'Сверить текстуру']
     assert values(8)[0] == 'Плита - 16мм'
-    assert values(9) == ['M3-03', 'Полка', 599.2, 399.2, 1, 'x', None, None, 'y', '=Примечание']
+    assert values(9) == ['M3-03', 'Полка', 600, 400, 1, 'x', None, None, 'y', '=Примечание']
 
 
 def test_glued_workshop_row_keeps_finished_dimensions_when_imported():

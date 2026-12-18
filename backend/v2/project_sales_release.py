@@ -21,7 +21,7 @@ from . import assembly_documents, catalogue, constructor_cutlist, customer_hardw
 from .assembly_drilling import MAX_BYTES, Panel, Report
 from .auth_api import StrictModel
 from .cabinet_ui import CSP
-from .commercial_dimensions import STANDARD_GLUE_ALLOWANCE_MM
+from .commercial_dimensions import STANDARD_GLUE_ALLOWANCE_MM, milling_gauge
 from .constructor_document import materials_for_scene, render_document
 from .db import transaction
 from .edging import settings_for
@@ -34,7 +34,7 @@ PROJECT = '/3d-projects/{project_id}/sales'
 CHECKS = Path(__file__).with_name('project_release_checks.mjs')
 ASSETS = Path(__file__).with_name('cabinet_assets')
 NATIVE_FILE = '01_BAZIS.mf-bazis.json'
-RELEASE_IMPORTER = '9.9.90'
+RELEASE_IMPORTER = '9.9.91'
 ARCHIVE_LIMIT = 48_000_000
 AXIS_SIDES = {'x': ('Лево','Право'), 'y': ('Низ','Верх'), 'z': ('Зад','Перед')}
 BLANK_SIDES = {
@@ -174,15 +174,11 @@ def part_rows(source, labels, edge_book=None, frozen_glue_widths=None):
             cut = list(finished)
             sides, review = constructor_cutlist.panel_edges(part)
             raw_edges = sides['length']+sides['width']
-            if not part.get('laminated'):
-                for index, edge in enumerate(raw_edges):
-                    if edge and edge.get('clip'):
-                        cut[1 if index < 2 else 0] -= Decimal(str(edge['thick']))
-            else:
+            if part.get('laminated'):
                 allowance = 2*STANDARD_GLUE_ALLOWANCE_MM
                 cut = [finished[0]+allowance, finished[1]+allowance, Decimal('18')]
             if not all(value>0 for value in cut):
-                raise ValueError(f'Проверьте размеры заготовки {part["mark"]} после вычета кромки.')
+                raise ValueError(f'Проверьте размеры заготовки {part["mark"]} для распила.')
             labels_by_edge = edge_names(part)
             edges = [{**edge,'side_name':side} if edge else None for side,edge in zip(labels_by_edge,raw_edges)]
             notes = [part.get('productionNote'),item.get('production_note'),
@@ -419,7 +415,7 @@ def validate_drilling(body, native, parts):
                 abs(float(a)-float(b))>.1 for a,b in zip(actual,expected)):
             raise ValueError(f'Размеры или идентификатор позиции {panel["mark"]} в присадке отличаются от деталировки.')
         if not part['edge_review']:
-            expected_edges = Counter((edge['side_name'],round(edge['thick'],2),edge['clip'])
+            expected_edges = Counter((edge['side_name'],milling_gauge(edge['thick']),True)
                                      for edge in part['edges'] if edge)
             actual_edges = Counter((edge['side'],round(edge['thickness'],2),edge['clip']) for edge in panel['edges'])
             if expected_edges!=actual_edges:

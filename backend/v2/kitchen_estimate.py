@@ -16,6 +16,7 @@ from .three_d_document import AKS_GUIDES, LOFT_HARDWARE
 from .three_d_drawers import drawer_variant, drawer_configuration
 from .three_d_cargo import cargo_variant
 from .three_d_pullout_dryers import dryer_variant
+from .commercial_dimensions import milling_gauge
 
 ROOT = Path(__file__).parent
 KITCHEN = {'base_cabinet', 'wall_cabinet', 'tall_cabinet'}
@@ -112,7 +113,7 @@ def audit_parts(panels, book):
         if glass:
             edges = []
         elif sides and 'estimate_edges' not in panel:
-            edges = [dict(side=side,thickness=panel.get('blank_edge_thickness_mm',1),clip=True)
+            edges = [dict(side=side,thickness=milling_gauge(panel.get('blank_edge_thickness_mm',1)),clip=True)
                      for side, bit in zip(sides,panel.get('blank_edge_code') or '0000') if bit=='1']
         yield dict(id=panel['item_id'], name=panel['name'], size=[length,width,thick], edges=edges,
                    material='Стекло' if glass else board.get('name'),

@@ -92,7 +92,7 @@ function formHtml(kind){
       ${catalog?`<button type="button" class="mf-blank-primary" data-blank-add>+ Добавить заготовку в 3D</button>
       <button type="button" class="secondary mf-blank-export" data-blank-export>Деталировка заготовок · CSV</button>
       <button type="button" class="mf-blank-primary" data-blank-bazis>Экспорт проекта в БАЗИС</button>
-      <div class="mf-blank-downloads"><a href="/account/planner/bazis-drawers-import.js?v=9.9.90" download="Martin_Forest_Import_v9_9_90.js">Скачать импортёр БАЗИС 9.9.90</a></div>`:''}
+      <div class="mf-blank-downloads"><a href="/account/planner/bazis-drawers-import.js?v=9.9.91" download="Martin_Forest_Import_v9_9_91.js">Скачать импортёр БАЗИС 9.9.91</a></div>`:''}
       ${!catalog?`<details class="mf-blank-repeat"><summary>Копировать с шагом</summary><div class="mf-blank-fields"><label>Копий<input name="copyCount" type="number" min="1" max="30" value="1"></label><label>Шаг, мм<input name="copyStep" type="number" step="0.5" value="300"></label></div><label>Направление<select name="copyAxis"><option value="elevation_mm">По высоте</option><option value="x">По X</option><option value="z">По Z</option></select></label><button type="button" data-blank-copy>Создать копии</button></details>`:''}
     </div>
   </div>`;
@@ -164,7 +164,8 @@ function draw(form,room){
   form.querySelector('[data-blank-summary]').textContent=error?'':
     v.blank_length_mm+' × '+v.blank_width_mm+' × '+v.blank_thickness_mm+' мм · '+count+' торц. · ПВХ '+m.toFixed(2)+' м'+
     (count?' · '+form.elements.edgeAdhesive.value.toUpperCase()+(Math.min(v.blank_length_mm,v.blank_width_mm)<60?' · сложная оклейка':''):'');
-  form.querySelector('[data-blank-source]').textContent=required.includes('1')?'Кромка на обязательных торцах учтена в распиле и экспорте БАЗИС.':'Кромка остаётся на выбранных торцах при повороте детали. В деталировке и БАЗИС толщина ПВХ вычитается из готового размера.';
+  form.querySelector('[data-blank-source]').textContent=(required.includes('1')?'Обязательные торцы учтены. ':'')+
+    'Распил совпадает с готовым размером.'+(count?' Подрезка и прифуговка в БАЗИС по '+(v.blank_edge_thickness_mm===2?2:1)+' мм на оклеенный торец.':'');
   const box=form.querySelector('[data-blank-error]');
   box.textContent=error;box.hidden=!error;
   return !error;

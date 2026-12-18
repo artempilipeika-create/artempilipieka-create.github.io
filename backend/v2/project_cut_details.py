@@ -92,7 +92,7 @@ def build(conn, project, release):
             if edge:
                 edges[side] = {
                     'edge': edge_for(variant, _decimal(edge['thick']), edge.get('article') or '', route),
-                    'clip': bool(edge.get('clip')),
+                    'clip': True,
                     'supply_source': 'company', 'state': 'confirmed',
                 }
         setting = edging.settings_for(item, part)
@@ -102,7 +102,7 @@ def build(conn, project, release):
                             edge_adhesive=(setting or {}).get('adhesive', 'eva'),
                             comments=' · '.join([*cut_note, note])[:950].strip(' ·'),
                             length=str(_decimal(part['length'])), width=str(_decimal(part['width'])),
-                            qty=part.get('qty',1), material=material, size_basis='finished',
+                            qty=part.get('qty',1), material=material, size_basis='finished', matched_edge_milling=True,
                             supply_source='company', route=route, packaging=False,
                             grain=grain, rotation=rotation, edges=edges))
     if not details:

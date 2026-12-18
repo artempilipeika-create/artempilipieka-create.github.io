@@ -22,7 +22,7 @@ test('inset metal, four finished edges and actual cutter follow each selected fa
   const {board,hardware}=face(grip,side),native=blankNativeItem(board,material);
   const {width,height}=finishedFaceSize(board),vertical=['left','right'].includes(edge);
   assert.equal(width,397);assert.equal(height,1997);assert.equal(native.blank.edge_code,'1111');
-  assert.deepEqual(native.blank.cut,{width:board.width-2,length:board.height-2});
+  assert.deepEqual(native.blank.cut,{width:board.width,length:board.height});
   assert.equal(native.blank.edge_grip.groove_depth_mm,depth+.5);assert.equal(native.blank.edge_grip.groove_width_mm,2.4);
   assert.equal(hardware.length,1);assert.equal(hardware[0].span_mm,vertical?height:width);
   assert.equal(hardware[0].wardrobe_edge_pull,true);assert.equal(hardware[0].joined_panel_id,board.item_id);

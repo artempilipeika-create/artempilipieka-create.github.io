@@ -72,7 +72,7 @@ for(const [model,rot] of [['strip',0],['c',90],['m',180],['m',270]]){
   assert.equal(drawerStroke(items,id,'basket-1'),500);
   assert.equal(items.find(i=>i.item_id===id+':bottom').blank_edge_code,'1111');
   const native=await exportModel(),kits=native.items.filter(r=>r.sink_kit);
-  assert.equal(native.minimum_importer,'9.9.86');
+  assert.equal(native.minimum_importer,'9.9.91');
   assert.equal(kits.length,model==='m'?3:1);
   assert.equal(kits.filter(k=>k.sink_kit.startsWith('rail-')).length,model==='m'?1:0);
   assert.ok(kits.every(k=>k.rotation===rot&&k.cabinet_block.drawer_key==='under-sink'));

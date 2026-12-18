@@ -36,7 +36,7 @@ for(const recipe of CARCASSES)test('full download export: '+recipe.id,async()=>{
  const before=JSON.stringify(items),e=exporter(items);await e.context.exportBazisProjectReady();const {payload,message,filename}=await e.result();
  const supports=recipe.sections*recipe.shelves*4;
  const vertical=recipe.id==='divided'?4:0;
- assert.equal(payload.minimum_importer,'9.9.86');
+ assert.equal(payload.minimum_importer,'9.9.91');
  assert.equal(new Set(payload.items.slice(0,items.length).map(row=>row.assembly_module.number)).size,items.length);
  assert.equal(payload.items.length,items.length+supports+vertical);
  assert.equal(payload.items.filter(p=>p.article==='95388').length,supports);assert.equal(filename,'Carcass_QA.mf-bazis.json');
@@ -101,8 +101,8 @@ test('downloads one pinned native trim per assembly and a separately grouped upp
   const e=exporter(items);await e.context.exportBazisProjectReady();
   const {payload,message}=await e.result();
   assert.ok(payload,message);
-  assert.equal(payload.minimum_importer,'9.9.44');assert.equal(payload.format,'martin-forest-bazis-native-v21');
-  assert.match(message,/импортёр БАЗИС 9\.9\.44 или новее/);
+  assert.equal(payload.minimum_importer,'9.9.91');assert.equal(payload.format,'martin-forest-bazis-native-v21');
+  assert.match(message,/импортёр БАЗИС 9\.9\.91 или новее/);
   assert.doesNotMatch(message,/импортёр 9\.9\.1[678]/);
   const trims=payload.items.filter(it=>it.wardrobe_trim);
   assert.deepEqual(trims.map(it=>it.source_file),['MF_Trim_Right.fr3d','MF_Trim_End.fr3d','MF_Trim_Ceiling.fr3d']);
@@ -145,7 +145,7 @@ test('exports the real equal split from the lower facade edge through the downlo
  const e=exporter(items);await e.context.exportBazisProjectReady();
  const {payload,message}=await e.result();assert.ok(payload,message);
  const halves=payload.items.filter(it=>it.wardrobe_trim);
- assert.equal(payload.minimum_importer,'9.9.44');assert.equal(halves.length,2);
+ assert.equal(payload.minimum_importer,'9.9.91');assert.equal(halves.length,2);
  assert.deepEqual(halves.map(row=>row.source_file),['MF_Trim_Right.fr3d','MF_Trim_Right.fr3d']);
  assert.deepEqual(halves.map(row=>row.position.y),[part('door-left').elevation_mm,second.elevation_mm]);
  assert.deepEqual(halves.map(p=>p.target.height),[1000,999.5]);

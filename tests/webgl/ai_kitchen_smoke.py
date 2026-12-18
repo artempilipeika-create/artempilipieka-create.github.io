@@ -133,7 +133,7 @@ def wall_dryer(page, projects, pid):
     payload=json.loads(Path(downloaded.value.path()).read_text())
     dryer,=[row for row in payload['items'] if row.get('dryer_holes')]
     assert dryer['article']=='113233' and len(dryer['dryer_holes'])==5
-    assert payload['minimum_importer']=='9.9.76'
+    assert payload['minimum_importer']=='9.9.91'
     assert sum(len(row.get('hanger_rails',[])) for row in payload['items'])==2
     assert any(it.get('fitting_id')=='cabinet-hanger' for it in payload['items'])
     print('Wall dryer 720 / 851, hinge offset, clear shelf gap, one fitting and native export verified',flush=True)
@@ -774,7 +774,7 @@ def corner_joint(page, projects, pid):
     form.locator('[name=width]').press('Tab')
     apply()
     def check_fractional_parts(payload, plinth, top):
-        assert payload['minimum_importer']=='9.9.89'
+        assert payload['minimum_importer']=='9.9.91'
         assert all((part['blank'][k]*2)%1==0 for part in payload['items'] if part.get('blank') for k in ('length','width'))
         assert any((p.get('blank_item_id') or '').endswith(':plinth')
                    and p['blank']['length']==p['target']['width']==plinth for p in payload['items'])

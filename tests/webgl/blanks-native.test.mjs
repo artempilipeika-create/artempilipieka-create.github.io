@@ -32,6 +32,37 @@ function setup(code){
  vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
  return {c,obj,panel,frame};
 }
+test('Cutting keeps finished dimensions and BAZIS matches milling without changing the tape SKU',()=>{
+ for(const actual of [.4,.8,1,1.8,2,3])for(const code of ['0000','1000','1100','0011','1111']){
+  const {c,obj,panel}=setup(BLANK_SOURCES[code]?code:'1111');
+  const stock={name:'ПВХ QA',article:'SKU'+(actual*10),thickness:actual,width:22};
+  const item=blankItem({length:600,partWidth:400,axis:'horizontal',edges:code,blank_edge_thickness_mm:actual});
+  const row=blankNativeItem(item,{...material,auto_edges:{[actual]:stock}});
+  c.resizeAndPlace(obj,row,[]);
+  assert.deepEqual(row.blank.cut,{length:600,width:400});
+  assert.equal(row.blank.edge_thickness,actual);
+  assert.equal(panel.Butts.Count,code.split('1').length-1);
+  const gauge=actual===2?2:1;
+  for(const band of panel.Butts.Butts){
+   assert.ok(band.Material.includes(stock.article));
+   assert.deepEqual([band.Thickness,band.Allowance,band.ClipPanel],[gauge,gauge,true]);
+  }
+  const checks=c.applyEdgeMilling([{panel}]);
+  c.verifyEdgeMilling(checks,[]);
+  if(panel.Butts.Count){
+   panel.Butts.Butts[0].Allowance=0;
+   assert.throws(()=>c.verifyEdgeMilling(checks,[]),/прифуговку/);
+  }
+ }
+});
+test('Imported panels keep existing stock and receive matched milling on each edge',()=>{
+ const {c,panel}=setup('1100');
+ Object.assign(panel.Butts.Butts[0],{Material:'ПВХ 0,8\rA',Thickness:.8,Allowance:0,ClipPanel:false});
+ Object.assign(panel.Butts.Butts[1],{Material:'ПВХ 2\rB',Thickness:2,Allowance:0,ClipPanel:true});
+ c.verifyEdgeMilling(c.applyEdgeMilling([{panel}]),[]);
+ assert.deepEqual(panel.Butts.Butts.map(b=>[b.Material,b.Thickness,b.Allowance,b.ClipPanel]),
+  [['ПВХ 0,8\rA',1,1,true],['ПВХ 2\rB',2,2,true]]);
+});
 test('BAZIS bands both returns of a sink false-panel step and the rounded Gola cut on the sink side',()=>{
  for(const hand of ['left','right'])for(const kind of ['step','gola']){
   const stepped=kind==='step',part=stepped?'corner-filler':hand,{c,obj,panel}=setup('1111');
@@ -60,7 +91,7 @@ test('Fractional plinths and pull-out fronts reach BAZIS at full length with all
   c.resizeAndPlace(obj,row,[]);
   assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,length,partWidth]);
   assert.equal(panel.Butts.Count,4);
-  assert.deepEqual(row.blank.cut,{length:length-2*gauge,width:partWidth-2*gauge});
+  assert.deepEqual(row.blank.cut,{length,width:partWidth});
  }
 });
 test('Fractional lengths remain restricted by part and mounting axis in the importer',()=>{
@@ -89,7 +120,7 @@ test('VMUD preserves both half-mm returns and the three double fascia screws in 
     c.validateProjectExport({format:'martin-forest-bazis-native-v3',items:[row],minimum_importer},'turn.json');
    c.resizeAndPlace(obj,row,[]);
    assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,length,50]);
-   assert.deepEqual(row.blank.cut,{length:length-2,width:48});
+   assert.deepEqual(row.blank.cut,{length,width:50});
    assert.equal(panel.Butts.Count,4);
    const centre=obj.ToGlobal({x:9,y:0,z:25});
    for(const axis of ['x','y','z'])close(centre[axis],row.position[axis]);
@@ -136,7 +167,7 @@ test('9.9.57 still imports the 48.5 mm single-strip corner from previous exports
  }
 });
 
-test('9.9.57 builds three full-width 50 mm return strips with 48 mm cut sizes',()=>{
+test('9.9.57 builds three full-width 50 mm return strips with matching 50 mm cuts',()=>{
  for(const swing of ['left','right']){
   const f=kitchenFields('base-corner');
   Object.assign(f,{swing,handle:'118124',shelves:0});Object.assign(f.workshop,{sink:true,cornerLayout:'handles',returnDepth:400});
@@ -148,7 +179,7 @@ test('9.9.57 builds three full-width 50 mm return strips with 48 mm cut sizes',(
    const {c,obj,panel,frame}=setup('1111');
    c.resizeAndPlace(obj,row,[]);
    assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,688,50]);
-   assert.deepEqual(row.blank.cut,{length:686,width:48});
+   assert.deepEqual(row.blank.cut,{length:688,width:50});
    assert.deepEqual(panel.Butts.Butts.map(b=>[b.ElemIndex,b.Thickness,b.ClipPanel]),[0,1,2,3].map(i=>[i,1,true]));
    const centre=obj.ToGlobal({x:9,y:0,z:25});
    for(const axis of ['x','y','z'])close(centre[axis],row.position[axis]);
@@ -192,7 +223,7 @@ for(const code of Object.keys(BLANK_SOURCES))for(const axis of ['side','horizont
  assert.deepEqual(panel.Contour.lines,[[0,0,430,0],[430,0,430,764],[430,764,0,764],[0,764,0,0]]);
  assert.equal(frame.Height,764);assert.equal(frame.Depth,430);assert.equal(frame.Width,18);
  assert.equal(panel.Butts.Count,code.split('1').length-1);
- panel.Butts.Butts.forEach(e=>{assert.equal(e.ClipPanel,true);assert.equal(e.Thickness,2);assert.equal(e.Allowance,0);});
+ panel.Butts.Butts.forEach(e=>{assert.equal(e.ClipPanel,true);assert.equal(e.Thickness,2);assert.equal(e.Allowance,2);});
  const corners=[];for(const x of [0,18])for(const y of [0,764])for(const z of [0,430])corners.push(obj.ToGlobal({x,y,z}));
  const min=k=>Math.min(...corners.map(p=>p[k])),max=k=>Math.max(...corners.map(p=>p[k]));
  close(min('y'),650);close((min('x')+max('x'))/2,-1200);close((min('z')+max('z'))/2,345);
@@ -202,8 +233,8 @@ test('donor bytes match pins and unsupported source fails before mutation',()=>{
  for(const donor of Object.values(BLANK_SOURCES)){const bytes=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/blank-sources/'+donor.file,import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),donor.sha256);}
  const {c,obj,panel}=setup('1000'),out=blankNativeItem(blankItem(),material);out.source_sha256='bad';assert.throws(()=>c.resizeAndPlace(obj,out,[]),/исходник/);assert.equal(panel.Contour.lines.length,0);
 });
-test('cut size subtracts only the two physically opposite edges; any four bits export',()=>{
- assert.deepEqual(cuttingSize(blankItem({length:800,partWidth:500,edges:'1011',blank_edge_thickness_mm:2})),{length:796,width:498});
+test('cut size matches the finished dimensions on adjacent and opposite edges; any four bits export',()=>{
+ assert.deepEqual(cuttingSize(blankItem({length:800,partWidth:500,edges:'1011',blank_edge_thickness_mm:2})),{length:800,width:500});
  const out=blankNativeItem(blankItem({edges:'0101'}),material);assert.equal(out.source_sha256,BLANK_SOURCES['1111'].sha256);
  assert.throws(()=>blankNativeItem(blankItem(),null),/материал/);
 });
@@ -367,7 +398,7 @@ test('standalone half-mm blanks resize on the original donor and reject off-grid
   const {c,obj,frame}=setup('1111');
   c.resizeAndPlace(obj,row,[]);
   assert.deepEqual([frame.Width,frame.Height,frame.Depth],[18,500.5,360.5]);
-  assert.deepEqual(row.blank.cut,{length:498.5,width:358.5});
+  assert.deepEqual(row.blank.cut,{length:500.5,width:360.5});
   const bad=structuredClone(row);bad.blank.width=360.3;
   assert.throws(()=>c.resizeAndPlace(obj,bad,[]),/0,5 мм/);
  }

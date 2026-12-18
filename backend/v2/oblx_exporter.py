@@ -9,7 +9,7 @@ from decimal import Decimal
 import re
 import xml.etree.ElementTree as ET
 from .calculation_math import dec, plain, hash_value
-from .commercial_dimensions import BOARD_COLOUR_NAME
+from .commercial_dimensions import BOARD_COLOUR_NAME, milling_gauge
 from .edging import cut_note
 
 VERSION = 'mf-server-oblx-v1'
@@ -178,9 +178,10 @@ def export(manufacturing, display_number, *, cutting_order=None, order_comment='
                 colour=cutting_order is not None and edge and edge.get('board_colour')
                 name=BOARD_COLOUR_NAME if colour else edge['name'] if edge else ''
                 code=edge.get('article') if edge else ''
+                gauge=milling_gauge(edge['thickness']) if edge and data.get('matched_edge_milling') else edge['thickness'] if edge else 0
                 values=[('Name',name),('Code',code),('Sign',name if colour else code),
-                    ('Thickness',number(edge['thickness']) if edge else '0'),
-                    ('Allowance',number(edge['thickness']) if clip else '0'),('Overhung',p['edge_overhung'] if edge else '0'),
+                    ('Thickness',number(gauge)),
+                    ('Allowance',number(gauge) if clip else '0'),('Overhung',p['edge_overhung'] if edge else '0'),
                     ('Clip',p['edge_clip'] if clip else 'N'),('ButtType',p['edge_butt_type'] if edge else '2')]
                 if colour: values.append(('Width',number(max(dec(edge['width']),23))))
                 for k,v in values: field(n,k,v)

@@ -134,8 +134,7 @@ test('groove and rabbet require the matching external edge across faces, rotatio
    const target=kind==='miter'?'0000':mask;
    const out=blankNativeItem({...item,blank_edge_code:'0000'},board).blank;
    assert.equal(item.blank_edge_code,target);assert.equal(out.edge_code,target);
-   assert.equal(out.cut.width,target.slice(0,2).includes('1')?509.2:510);
-   assert.equal(out.cut.length,target.slice(2).includes('1')?599.2:600);
+   assert.deepEqual(out.cut,{length:600,width:510});
    assert.equal(out.machining[0].edge,edge);
   }
  }

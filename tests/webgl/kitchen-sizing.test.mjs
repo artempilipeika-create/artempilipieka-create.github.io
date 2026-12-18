@@ -263,7 +263,7 @@ test('a tall filler splits at the workshop datum, extends the toe kick and expor
  assert.throws(()=>kitchenTrimPieces(0,3000,[2800]),/2700/);
  const model=JSON.parse(await nativeDocument({scene:{items:trim.next,room:a.room},name:'QA',exportedAt:'2026-12-09T12:00:00Z',
   materials:{[tower.body_variant_id]:{name:'Белый',article:'605 PO',thickness:18}}}));
- assert.equal(model.minimum_importer,'9.9.64');
+ assert.equal(model.minimum_importer,'9.9.91');
  assert.equal(model.items.filter(p=>p.blank).length,7);
  const [front,,liner,post]=trim.items;
  assert.equal(front.z-front.depth/2,liner.z+liner.depth/2);
@@ -281,7 +281,7 @@ test('a manually added row of lofts exports its own cabinet parts and one wide h
   {name:'QA',article:'QA',thickness:i.blank_thickness_mm}]));
  const model=JSON.parse(await nativeDocument({scene:{items:a.items,room:a.room,kitchenParameters:a.state.kitchenParameters},
   name:'QA',exportedAt:'2026-12-09T12:00:00Z',materials}));
- assert.equal(model.minimum_importer,'9.9.86');
+ assert.equal(model.minimum_importer,'9.9.91');
  const hangers=model.items.filter(it=>it.fitting_id==='cabinet-hanger');
  assert.equal(hangers.length,6);
  assert.ok(hangers.every(it=>it.article==='123813')); // existing custom 10 mm groove

@@ -234,7 +234,7 @@ def exercise_sizes(page,projects):
     with page.expect_download() as downloaded:
         click_bazis_export(page)
     package=json.loads(downloaded.value.path().read_text(encoding='utf-8-sig'))
-    assert package['minimum_importer']=='9.9.90'
+    assert package['minimum_importer']=='9.9.91'
     board=next(row['blank'] for row in package['items'] if row.get('blank'))
     assert (board['length'],board['width'],board['size_step_mm'])==(600.5,501,.5)
     print('Published manual panel input, snap 500.3 and 500.8, save, reopen, edit and BAZIS export verified',flush=True)

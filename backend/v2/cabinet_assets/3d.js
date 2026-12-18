@@ -1988,6 +1988,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
       row.construction?.key==='countertop'&&row.target&&(!Number.isInteger(row.target.depth)||!Number.isInteger(row.target.width))))
     payload.minimum_importer='9.9.89';
   if(payload.items.some(row=>row.blank?.size_step_mm===.5))payload.minimum_importer='9.9.90';
+  if(payload.items.some(row=>row.blank?.edge_code?.includes('1')||row.wardrobe_trim||row.construction?.parts?.length))
+    payload.minimum_importer='9.9.91';
   if(editable){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');

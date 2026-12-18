@@ -442,10 +442,6 @@ def panel_costs(scene, book, lines):
             article = edge.get('article') or ''
             totals[et,article] += (
                 decimal(edge['mm'])/1000 if 'mm' in edge else dimensions[edge['span']]/1000)
-            if edge.get('clip') and edge.get('span')=='length':
-                raw_w-=et
-            if edge.get('clip') and edge.get('span')=='width':
-                raw_l-=et
         worktop38 = (thickness == 38 and item.get('estimate_role') == 'counter'
                      and (variant == str(WORKTOP_ID) or board.get('family') == 'countertop'))
         for (edge_t,article),edge_m in totals.items():

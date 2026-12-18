@@ -139,11 +139,14 @@ def test_saved_project_production_routes_and_independent_excel(api, settings, ad
     assert root.findtext('Order')==cutting['number']
     parts=root.findall('.//Detail')
     assert [p.findtext('Pos') for p in parts]==['1','2']
-    assert parts[0].findtext('Length')=='600' and parts[0].findtext('WithoutButWidth')=='399.6'
+    for part in parts:
+        assert part.findtext('Length')==part.findtext('WithoutButLength')=='600'
+        assert part.findtext('Width')==part.findtext('WithoutButWidth')=='400'
+    assert parts[0].findtext('TopEdge_L1/Thickness')==parts[0].findtext('TopEdge_L1/Allowance')=='1'
     assert parts[0].findtext('TopEdge_L1/Code')=='E-22' and not parts[0].findtext('BottomEdge_L2/Name')
     assert parts[1].findtext('RightEdge_W2/Name')=='В цвет плиты'
     assert parts[1].findtext('RightEdge_W2/Thickness')=='2'
-    assert parts[1].findtext('WithoutButLength')=='598'
+    assert parts[1].findtext('RightEdge_W2/Allowance')=='2'
     assert 'Сохранённое задание' in root.findtext('OrderComment')
 
     model,caption,drill_buttons,drill_message=deliveries['json']
