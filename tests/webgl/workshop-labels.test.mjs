@@ -74,3 +74,20 @@ test('Original field, legacy MFNAME and manual review when print name differs',(
   input[15]='';assert.equal(readTable(raw(input),parts).records[0].chosen,null);
   assert.throws(()=>readTable('<!DOCTYPE Document><Document/>',parts,true),/DTD/);
 });
+
+test('A mixed cutting list preserves unnumbered blanks and offcuts only with explicit consent',()=>{
+  const data=(...rs)=>[[...fields,'Обрезок'],...rs].map(r=>r.join('\t')).join('\r\n');
+  const blank=[...row(1),''];blank[1]='';blank[0]='Подрезать по чертежу';
+  const offcut=[...row(2),'Обрезок'];
+  const panel=[...row(2),''];
+  const table=readTable(data(blank,panel,offcut),parts);
+  assert.throws(()=>linkedTable(table,release,true),/без QR/);
+  assert.throws(()=>linkedTable(table,release,false,true),/Подтвердите/);
+  assert.throws(()=>linkedTable(readTable(data(blank,offcut),parts),release,true,true),/Нет деталей/);
+  const out=linkedTable(table,release,true,true).split('\r\n');
+  assert.equal(out[1],blank.join('\t'));
+  assert.equal(out[2].split('\t')[0],urlFor(release,parts[1]));
+  assert.equal(out[3],offcut.join('\t'));
+  panel[1]='999';
+  assert.throws(()=>linkedTable(readTable(data(blank,panel,offcut),parts),release,true,true),/подходящую деталь/);
+});

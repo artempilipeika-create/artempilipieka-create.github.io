@@ -90,15 +90,19 @@ export function readTable(text,parts,xml=false){
     const row=Object.fromEntries(fields.map((f,j)=>[f,values[j]]));
     const note=values[index].trim(),extra=values[aux]?.trim()||'';
     if([note,extra].some(s=>/^(https?:\/\/|MFTEST-)/i.test(s)))throw Error('Строка '+(i+2)+' уже содержит ссылку или пробный QR. Выберите исходный раскрой.');
-    if(row['Обрезок']?.trim()&&row['Обрезок'].trim()!=='0')throw Error('Строка '+(i+2)+' — обрезок. Выберите таблицу деталей.');
+    const offcut=!!row['Обрезок']?.trim()&&row['Обрезок'].trim()!=='0';
     // Keep the printable name and all machining fields. Older prepared files
     // carry MFNAME|... in the auxiliary column and expect the URL in the note.
     const target=aux>=0&&!extra?aux:index;
-    if(values[target].trim())throw Error('В строке '+(i+2)+' поле «Примечание» занято. Для ссылки нужно свободное поле «Доп. список».');
-    if(num(row['Копий']||1)!==1)throw Error('В строке '+(i+2)+' несколько копий. Нужна отдельная строка на каждый экземпляр.');
     const position=row['Позиция в изделии']?.trim()||row['Позиция']?.trim()||'';
     const technical=row['Наименование']?.trim()||'';
     const title=note||(extra.startsWith('MFNAME|')?extra.slice(7).trim():'')||technical;
+    // Keep the print queue in its original order, including remnants and
+    // grouped blanks with no individual position. Never guess a panel for them.
+    if(offcut||!position)return {row,values,position,title,choices:[],chosen:null,noQr:true,
+      reason:offcut?'Обрезок.':'Нет позиции детали в раскрое.'};
+    if(values[target].trim())throw Error('В строке '+(i+2)+' поле «Примечание» занято. Для ссылки нужно свободное поле «Доп. список».');
+    if(num(row['Копий']||1)!==1)throw Error('В строке '+(i+2)+' несколько копий. Нужна отдельная строка на каждый экземпляр.');
     const pool=byPosition.get(posKey(position))||[];
     let named=byName(pool,title),fallback=false;
     if(!named.length&&technical&&nameKey(technical)!==nameKey(title)){
@@ -107,7 +111,7 @@ export function readTable(text,parts,xml=false){
     const choices=candidates(row,named);
     const matches=choices.filter(p=>p.copy===num(row['N п/п']));
     const chosen=choices.length===1?choices[0]:matches.length===1?matches[0]:null;
-    const reason=!position?'Нет позиции детали в раскрое.':!pool.length?'В выпуске нет этой позиции.':
+    const reason=!pool.length?'В выпуске нет этой позиции.':
       !title?'Нет наименования детали.':!named.length?'Наименование не совпадает с моделью для этой позиции.':
       !choices.length?'Сверьте размеры, материал и кромку с моделью.':
       fallback?'Подобрано по полю «Наименование» — '+technical+'. Проверьте подпись из примечания.':'';
@@ -116,10 +120,14 @@ export function readTable(text,parts,xml=false){
   });
   return {fields,index,records};
 }
-export function linkedTable(table,release,confirmed){
+export function linkedTable(table,release,confirmed,keepUnlinked=false){
   if(!release.published_at||release.revoked_at)throw Error('Сначала откройте доступ по QR для проверенного выпуска.');
   const seen=new Set(),rows=[table.fields.join('\t')];
   for(const rec of table.records){
+    if(rec.noQr){
+      if(!keepUnlinked)throw Error('Подтвердите сохранение обрезков и строк без позиции без QR.');
+      rows.push(rec.values.join('\t'));continue;
+    }
     const part=rec.chosen;
     if(!part||!rec.choices.includes(part)||!release.parts.includes(part))throw Error('Для каждой строки нужно выбрать подходящую деталь.');
     if(seen.has(part.token))throw Error('Одна и та же панель выбрана дважды. Проверьте экземпляры.');
@@ -129,5 +137,6 @@ export function linkedTable(table,release,confirmed){
     const copy=rec.values.slice();copy[rec.target]=urlFor(release,part);
     rows.push(copy.join('\t'));
   }
+  if(!seen.size)throw Error('Нет деталей с позицией для привязки QR.');
   return '\uFEFF'+rows.join('\r\n')+'\r\n';
 }

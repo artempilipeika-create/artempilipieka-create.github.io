@@ -155,11 +155,14 @@ $('print').onclick=async()=>{
 function review(){
   const host=$('review'),items=el('div','','matches'),report=el('p');
   const n=table.records.filter(t=>t.review).length;
+  const missing=table.records.filter(t=>t.noQr).length;
+  const keep=el('label','Оставить строки без позиции и обрезки на своих местах без QR.','confirm');
+  const allow=el('input');allow.type='checkbox';keep.prepend(allow);
   const confirm=el('label','Проверил наименования и расположение экземпляров.','confirm');
   const ok=el('input');ok.type='checkbox';confirm.prepend(ok);
   const generate=button('Скачать копию .bir с QR',()=>{
     try{
-      const data=linkedTable(table,release,ok.checked);
+      const data=linkedTable(table,release,ok.checked,allow.checked);
       const a=el('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));
       a.download='MF-'+release.release_id.slice(0,8)+'-QR.bir';a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),30000);
@@ -167,10 +170,12 @@ function review(){
     }catch(e){report.className='warning';report.textContent=e.message}
   },'green');
   for(const [i,t] of table.records.entries()){
-    if(!t.review)continue;
+    if(!t.review&&!t.noQr)continue;
     const label=el('label','Строка '+(i+2)+' · поз. '+(t.position||'—')+' · экз. '+(t.row['N п/п']||'—')+' · '+(t.title||'без наименования'));
     if(t.reason)label.append(el('span',t.reason));
-    if(!t.choices.length){
+    if(t.noQr){
+      label.append(el('span','Печать без QR.'));
+    }else if(!t.choices.length){
       label.dataset.invalid='true';
     }else{
       const selectPart=el('select');
@@ -184,14 +189,20 @@ function review(){
     }
     items.append(label);
   }
-  const invalid=table.records.filter(t=>!t.choices.length).length;
-  host.replaceChildren(el('p','Строк в таблице — '+table.records.length+'. Сопоставлено автоматически — '+(table.records.length-n)+'.'));
-  if(n)host.append(el('p','Для повторов сверяйте расположение кнопкой «Показать место».','caption'),items);
+  const invalid=table.records.filter(t=>!t.noQr&&!t.choices.length).length;
+  host.replaceChildren(el('p','Строк в таблице — '+table.records.length+'. Сопоставлено автоматически — '+(table.records.length-n-missing)+'.'));
+  if(missing)host.append(el('p','Без QR — '+missing+'. Для привязки деталей без позиции проставьте позиции в БАЗИС и повторите раскрой.','caption'));
+  if(n)host.append(el('p','Для повторов сверяйте расположение кнопкой «Показать место».','caption'));
+  if(n||missing)host.append(items);
+  if(missing===table.records.length){
+    host.append(el('p','Нет деталей с позицией для привязки QR.','warning'));return;
+  }
   if(invalid){
     host.append(el('p','Не удалось сопоставить строк — '+invalid+'. Исправьте отмеченные строки или выберите другую версию раскроя.','warning'));
     return;
   }
   if(n)host.append(confirm);
+  if(missing)host.append(keep);
   host.append(generate,report);
 }
 $('bir').onchange=async e=>{
