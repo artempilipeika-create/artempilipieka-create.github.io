@@ -14,7 +14,7 @@ from .activity_api import visit_script
 
 ROOT=Path(__file__).parent/'ui_assets'
 PAGES={'/':'index.html','/index.html':'index.html','/about/':'about/index.html',
-       '/services/':'services/index.html','/services/raspil/':'services/raspil/index.html',
+       '/services/':'services/index.html',
        '/services/kromka/':'services/kromka/index.html','/how-it-works/':'how-it-works/index.html',
        '/contacts/':'contacts/index.html','/order/':'order/index.html','/3d/':'3d/index.html'}
 SITEMAP_PATH = '/sitemap.xml'
@@ -22,19 +22,18 @@ CANONICAL_PATHS = tuple(path for path in PAGES if path != '/index.html')
 NOINDEX_META = '<meta name="robots" content="noindex,nofollow">'
 SEARCH_SITE_NAME = 'Martin Forest'
 SEARCH_TITLES = {
-    '/': 'Martin Forest (Мартин Форест) — распил и кромкооблицовка в Мозыре',
+    '/': 'Martin Forest (Мартин Форест) — проектирование мебели и кромкооблицовка в Мозыре',
     '/about/': 'О компании — Martin Forest',
     '/contacts/': 'Контакты — Martin Forest',
 }
 SEARCH_DESCRIPTIONS = {
-    '/': 'Martin Forest (Мартин Форест) в Мозыре. Распил мебельных плит и кромкооблицовка по вашей деталировке. Подготовьте заказ онлайн.',
-    '/about/': 'Martin Forest в Мозыре. Распил ЛДСП, МДФ и ЛХДФ по вашим размерам, кромкооблицовка и проверка деталировки.',
-    '/services/': 'Услуги Martin Forest по распилу мебельных плит и кромкооблицовке. Выберите нужную обработку и подготовьте детали к заказу.',
-    '/services/raspil/': 'Распил мебельных плит по вашим размерам. Какие данные нужны Martin Forest для подготовки и проверки деталировки.',
+    '/': 'Martin Forest (Мартин Форест) в Мозыре. 3D-проектирование мебели и кромкооблицовка. Подготовьте заказ онлайн.',
+    '/about/': 'Martin Forest в Мозыре. Проектирование мебели, кромкооблицовка и проверка деталировки.',
+    '/services/': 'Услуги Martin Forest по проектированию мебели и кромкооблицовке. Выберите нужную обработку и подготовьте детали к заказу.',
     '/services/kromka/': 'Кромкооблицовка мебельных деталей в Martin Forest. Как выбрать кромку и указать, какие торцы обработать.',
     '/how-it-works/': 'Как оформить заказ в Martin Forest. От подготовки деталировки и проверки материалов до готовых деталей.',
-    '/contacts/': 'Телефоны для заказа распила и кромкооблицовки, реквизиты и маршрут до Martin Forest в Мозыре, ул. Притыцкого, 46, ком. 17.',
-    '/order/': 'Подготовьте заказ на распил и кромкооблицовку в Martin Forest. Введите размеры деталей или загрузите Excel для расчёта стоимости.',
+    '/contacts/': 'Телефоны для консультаций, реквизиты и маршрут до Martin Forest в Мозыре, ул. Притыцкого, 46, ком. 17.',
+    '/order/': 'Подготовьте размеры, материалы и схему кромления для заказа в Martin Forest.',
 }
 ASSETS={'site-v2.css':'text/css','site-nav.js':'application/javascript','favicon.svg':'image/svg+xml','panels.webp':'image/webp'}
 ASSETS.update({
@@ -103,10 +102,10 @@ def router(public_origin: str = '', *, track_usage=False):
                     **website,
                     '@type': 'Organization',
                     'legalName': 'ЧПТУП «Мартин Форест»',
-                    'taxID': '490942442',
+
                     'telephone': '+375292519695',
                     'sameAs': [
-                        'https://kartoteka.by/unp-490942442',
+
                         'https://flagma.by/2261778/',
                     ],
                     'address': {
@@ -134,6 +133,10 @@ def router(public_origin: str = '', *, track_usage=False):
         if not is_public_host(request, public_origin):
             raise HTTPException(404)
         return Response(sitemap_xml(public_origin), media_type='application/xml')
+
+    @api.api_route('/services/raspil/', methods=['GET', 'HEAD'], include_in_schema=False)
+    def retired_service():
+        return RedirectResponse('/services/', status_code=308)
 
     for url,path in PAGES.items():
         api.add_api_route(url,page_endpoint(url,path),methods=['GET','HEAD'])
