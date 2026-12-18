@@ -101,7 +101,7 @@ def check(live=False):
             page.reload()
             expect(page.locator('#orders')).to_have_text('Mano užsakymai')
             page.goto(origin+'/')
-            expect(page.locator('h1')).to_have_text('Plokščių pjovimas ir briaunų klijavimas')
+            expect(page.locator('h1')).to_have_text('Baldų projektavimas')
             assert not errors,errors
             print('Registration, switching all four languages, account reload and the public site verified.',flush=True)
         finally:

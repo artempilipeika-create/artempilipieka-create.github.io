@@ -1,5 +1,6 @@
 {
   "messages": {
+    "Проектирование мебели": "Furniture design",
     "Модель БАЗИС готова": "Your BAZIS model is ready",
     "Модель БАЗИС собрана частично": "Your BAZIS model is incomplete",
     "Не удалось собрать модель БАЗИС": "BAZIS could not build your model",
