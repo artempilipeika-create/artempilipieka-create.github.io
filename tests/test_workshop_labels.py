@@ -14,7 +14,7 @@ URL = '/api/v2/birki'
 HEADERS = {'Content-Type':'application/octet-stream','X-MF-Name':'private-order'}
 
 
-def sample():
+def sample(*,separate=False):
     def node(k,*children):
         return k, None, children
     def val(k,v):
@@ -24,7 +24,7 @@ def sample():
     xy = [(0,0),(371,0),(371,79),(0,79)]
     contour = struct.pack('<I',4)+b''.join(struct.pack('<B4d',16,*a,*b) for a,b in zip(xy,xy[1:]+xy[:1]))
     def panel(n):
-        return obj(4002,'М7_Задняя стенка',val('ID',n),val('ArtPos','121'),val('Thick',18),
+        return obj(4002,'М8_Дно' if separate and n==3 else 'М7_Задняя стенка',val('ID',n),val('ArtPos','121'),val('Thick',18),
                    val('Mat','ЛДСП BYSPAN 396 WML private-memo'),val('Contour',contour),
                    node('Butts',node('Butt',val('Elem',2),val('Thick',1))),
                    node('Holes',node('Hole',val('X',50),val('Y',20),val('DirZ',1),
@@ -111,3 +111,91 @@ def test_labels_private_then_scoped_then_revoked(api,admin_user,settings,monkeyp
     assert api.delete(a).status_code==204
     assert scan(0).status_code==404 and api.post(a+'/publish',json={}).status_code==404
     assert api.post(URL+'/scan',json={'token':new[1]['token']}).status_code==200
+
+
+def library(*models):
+    """Tiny synthetic OLE file, regular (not mini) streams, no client data."""
+    from backend.v2.label_library import MAGIC
+    header=bytearray(512)
+    header[:8]=MAGIC
+    struct.pack_into('<5H',header,24,62,3,65534,9,6)
+    end,empty=0xfffffffe,0xffffffff
+    struct.pack_into('<9I',header,40,0,1,1,0,4096,end,0,end,0)
+    struct.pack_into('<109I',header,76,0,*([empty]*108))
+    fat=[0xfffffffd,end]
+    directory=bytearray(512)
+    def entry(i,name,kind,child,sibling,start,size):
+        enc=(name+'\0').encode('utf-16le')
+        directory[i*128:i*128+len(enc)]=enc
+        struct.pack_into('<HBBIII',directory,i*128+64,len(enc),kind,1,empty,sibling,child)
+        struct.pack_into('<IQ',directory,i*128+116,start,size)
+    entry(0,'Root Entry',5,1,empty,end,0)
+    blocks=[]
+    for i,model in enumerate(models,1):
+        first=len(fat)
+        entry(i,f'File{i}.b3d',2,empty,i+1 if i<len(models) else empty,first,4096)
+        assert len(model)<=4096
+        blocks.append(model.ljust(4096,b'\0'))
+        fat.extend([*range(first+1,first+8),end])
+    return bytes(header)+struct.pack('<128I',*fat,*([empty]*(128-len(fat))))+bytes(directory)+b''.join(blocks)
+
+
+def test_library_position_and_copy_guards():
+    from backend.v2.label_library import print_rows, position
+    assert position(' 0012 ')=='12' and position('1.2')!='12'
+    parts=label_model.parse(sample())
+    for p in parts:
+        p['token']='A'*22
+    assert not print_rows(parts)
+    parts[2]['name']='М8_Дно'
+    assert [r['copy'] for r in print_rows(parts)]==[1,2,1]
+    parts[2]['pos']=''
+    assert len(print_rows(parts))==2
+
+
+def test_bln_station_scope_reprint_and_revocation(api,admin_user,settings,monkeypatch):
+    secret='k'*48
+    monkeypatch.setenv('MF_B3D_OWNER_SHA256',hashlib.sha256(admin_user['email'].encode()).hexdigest())
+    monkeypatch.setenv('MF_B3D_STATION_SHA256',hashlib.sha256(secret.encode()).hexdigest())
+    monkeypatch.delenv('MF_B3D_STORAGE',raising=False)
+    model=sample(separate=True)
+    lib=library(model)
+    assert api.post(URL,content=lib[:520],headers=HEADERS).status_code==422
+    multiple=library(sample(),model)
+    assert api.post(URL,content=multiple,headers=HEADERS).status_code==409
+    assert api.post(URL,content=multiple,headers={**HEADERS,'X-MF-Model':'3'}).status_code==422
+    def create(content):
+        r=api.post(URL,content=content,headers={**HEADERS,'X-MF-Model':'2'} if content==multiple else HEADERS)
+        assert r.status_code==201,r.text
+        return URL+'/'+r.json()['release_id']
+    first=create(multiple)
+    parts=api.get(first).json()['parts']
+    assert parts[0]['library']['eligible']==3 and parts[0]['library']['model']==2
+    assert api.post(first+'/print',json={}).status_code==404
+    def station(installed=''):
+        return api.post(URL+'/station',headers={'Authorization':'Bearer '+secret},json={'installed':installed})
+    assert station().status_code==403  # browser sessions cannot retrieve the print manifest
+    api.cookies.clear()
+    assert station().json()=={'version':''}
+    login(api,admin_user['email'])
+    assert api.post(first+'/publish',json={}).status_code==200
+    assert api.get(first+'/print').json()['state']=='waiting'
+    api.cookies.clear()
+    assert api.post(URL+'/station',json={}).status_code==403
+    manifest=station().json()
+    assert [r['token'] for r in manifest['rows']]==[p['token'] for p in parts]
+    assert all(not set(r)&{'path','art','matrix','holes'} for r in manifest['rows'])
+    assert station(manifest['version']).json()=={'version':manifest['version']}
+    public=api.post(URL+'/scan',json={'token':parts[1]['token']})
+    assert public.status_code==200 and 'private-order' not in public.text and 'library' not in public.text
+    login(api,admin_user['email'])
+    assert api.get(first+'/print').json()['state']=='installed'
+    second=create(lib)
+    assert api.post(second+'/publish',json={}).status_code==200
+    assert api.get(first+'/print').json()['state']=='inactive'
+    assert api.post(first+'/print',json={}).status_code==200
+    assert api.get(second+'/print').json()['state']=='inactive'
+    assert api.delete(first).status_code==204
+    api.cookies.clear()
+    assert station(manifest['version']).json()=={'version':''}
+    assert api.post(URL+'/scan',json={'token':parts[1]['token']}).status_code==404

@@ -17,7 +17,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 import segno
 
-from . import b3d_archive, label_model
+from . import b3d_archive, b3d_station, label_library, label_model
 from .b3d_station import owner_enabled
 from .cabinet_ui import CSP
 from .constructor_access import can_export
@@ -56,12 +56,20 @@ def archive(settings, rid, data, checksum):
 
 
 def save(settings, request, uid, name, data):
+    library = None
+    if data.startswith(label_library.MAGIC):
+        data, library = label_library.extract(data,request.headers.get('x-mf-model',''))
     try:
         parts = label_model.parse(data)
     except (ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError,struct.error,zlib.error):
         error(422,'LABEL_BAD_MODEL')
     for p in parts:
         p['token'] = secrets.token_urlsafe(16)
+    if library is not None:
+        # The BLN profile names its library using %Z (order). Only the extracted
+        # B3D is archived. This metadata never enters the public assembly view.
+        library.update(order=name, eligible=len(label_library.print_rows(parts)))
+        parts[0]['library'] = library
     if len(json.dumps(parts,ensure_ascii=False,allow_nan=False).encode()) > 10*1024**2:
         error(413,'LABEL_TOO_LARGE')
     rid = uuid4()
@@ -105,6 +113,31 @@ class Scan(BaseModel):
     token: str = Field(pattern=r'^[A-Za-z0-9_-]{22}$',min_length=22,max_length=22)
 
 
+class StationReceipt(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    installed: str = Field(default='',max_length=96,pattern=r'^[0-9a-f.:-]*$')
+
+
+def current_print(conn,uid):
+    # Keep only one active library per owner. A revoked release must never
+    # silently fall back to an older version of the same order.
+    return conn.execute("""SELECT release_id,revoked_at,parts->0->'library' AS meta
+        FROM mf_label_releases WHERE owner_id=%s AND published_at IS NOT NULL
+        AND parts->0->'library'->>'requested' IS NOT NULL
+        ORDER BY (parts->0->'library'->>'requested')::bigint DESC,release_id DESC LIMIT 1""",(uid,)).fetchone()
+
+
+def request_print(conn,uid,rid):
+    conn.execute("""UPDATE mf_label_releases SET parts=jsonb_set(parts,'{0,library,requested}',
+              to_jsonb((extract(epoch from clock_timestamp())*1000000)::bigint))
+          WHERE release_id=%s AND owner_id=%s AND published_at IS NOT NULL AND revoked_at IS NULL
+          AND parts->0->'library' IS NOT NULL""",(rid,uid))
+
+
+def version(row):
+    return row['release_id'].hex+'.'+str(row['meta']['requested'])
+
+
 def router(settings):
     api = APIRouter()
 
@@ -143,11 +176,36 @@ def router(settings):
                 if len(data)+len(chunk)>label_model.MAX_INPUT:
                     error(413,'LABEL_TOO_LARGE')
                 data.extend(chunk)
-                if len(data)>=4 and data[:4] != b'BZ85':
+                if len(data)>=4 and data[:4] not in (b'BZ85',label_library.MAGIC[:4]):
                     error(422,'LABEL_BAD_MODEL')
             return await asyncio.to_thread(save,settings,request,uid,name,bytes(data))
         finally:
             LOCK.release()
+
+    @api.post(UPLOAD+'/station')
+    def station(body:StationReceipt,request:Request):
+        b3d_station.machine(request)
+        uid=b3d_station.paired_user(settings)
+        with transaction(settings) as conn:
+            row=current_print(conn,uid)
+            if not row or row['revoked_at']:
+                return {'version':''}
+            current=version(row)
+            rid=row['release_id']
+            if body.installed==current:
+                if row['meta'].get('installed')!=current:
+                    conn.execute("""UPDATE mf_label_releases SET parts=jsonb_set(parts,'{0,library,installed}',to_jsonb(%s::text))
+                      WHERE owner_id=%s AND release_id=%s AND revoked_at IS NULL
+                      AND parts->0->'library'->>'requested'=%s""",
+                      (current,uid,rid,str(row['meta']['requested'])))
+                return {'version':current}
+            entry=conn.execute("""SELECT parts FROM mf_label_releases WHERE owner_id=%s
+                  AND release_id=%s AND published_at IS NOT NULL AND revoked_at IS NULL
+                  AND parts->0->'library'->>'requested'=%s""",
+                  (uid,rid,str(row['meta']['requested']))).fetchone()
+            if not entry:
+                return {'version':''}
+            return {'version':current,'order':row['meta']['order'],'rows':label_library.print_rows(entry['parts'])}
 
     @api.post(UPLOAD+'/scan')
     def scan(body:Scan):
@@ -180,7 +238,27 @@ def router(settings):
                 RETURNING published_at''',(rid,uid)).fetchone()
             if not row:
                 error(404,'LABEL_UNAVAILABLE')
+            request_print(conn,uid,rid)
             return row
+
+    @api.get(UPLOAD+'/{rid}/print')
+    def print_status(rid:UUID,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            row=current_print(conn,uid)
+            if not row or row['release_id']!=rid or row['revoked_at']:
+                return {'state':'inactive'}
+            return {'state':'installed' if row['meta'].get('installed')==version(row) else 'waiting'}
+
+    @api.post(UPLOAD+'/{rid}/print')
+    def switch_print(rid:UUID,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            request_print(conn,uid,rid)
+            row=current_print(conn,uid)
+            if not row or row['release_id']!=rid or row['revoked_at']:
+                error(404,'LABEL_UNAVAILABLE')
+            return {'state':'waiting'}
 
     @api.delete(UPLOAD+'/{rid}',status_code=204)
     def revoke(rid:UUID,request:Request):

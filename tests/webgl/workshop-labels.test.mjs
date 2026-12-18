@@ -91,3 +91,19 @@ test('A mixed cutting list preserves unnumbered blanks and offcuts only with exp
   panel[1]='999';
   assert.throws(()=>linkedTable(readTable(data(blank,panel,offcut),parts),release,true,true),/подходящую деталь/);
 });
+
+test('Printed position wins over designation. A turned side can be cut from the reverse face',()=>{
+  const fields2=[...fields,'Повернута','Обозначение в изделии','Доп. список','Кромка W1 обозн.'];
+  const record=['','0121',1,'Задняя стенка',79,371,18,'396 WML',0,0,1,1,'',1,'Повернута','ERP-18','','396 WML'];
+  const panel={...parts[0],count:1,art:'70412',edges:[
+    {...parts[0].edges[0],material:'ПВХ 396 WML'},
+    {points:[[0,79],[0,0]],th:1,material:'ПВХ 396 WML'}]};
+  const parse=values=>readTable([fields2,values].map(line=>line.join('\t')).join('\n'),[panel]).records[0];
+  assert.equal(parse(record).chosen,panel);
+  for(const [col,bad] of [[1,'ERP-18'],[14,''],[11,0],[11,2],[17,'377 WML'],[4,80],[6,16],[7,'377 WML']]){
+    const changed=record.slice();changed[col]=bad;
+    assert.equal(parse(changed).chosen,null);
+  }
+  const opposite=record.slice();opposite[8]=1;opposite[11]=0;
+  assert.equal(parse(opposite).chosen,null);
+});

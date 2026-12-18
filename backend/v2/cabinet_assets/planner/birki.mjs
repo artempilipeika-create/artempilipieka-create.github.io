@@ -4,6 +4,9 @@ import {readTable,linkedTable,urlFor} from './birki-data.mjs';
 const $=id=>document.getElementById(id);
 const api='/api/v2/birki';
 const messages={
+ LABEL_BAD_LIBRARY:'Не удалось прочитать .bln. Выберите сохранённую библиотеку документов БАЗИС.',
+ LABEL_NO_B3D:'В библиотеке нет модели .b3d. Сохраните её вместе с чертежами.',
+ LABEL_CHOOSE_MODEL:'В библиотеке несколько моделей. Выберите нужную и нажмите «Проверить модель».',
  LABEL_BAD_MODEL:'Не удалось разобрать модель. Проверьте, что это сохранённый .b3d БАЗИС с панелями и поддерживаемыми контурами.',
  LABEL_NAME:'Укажите название до 120 символов.',LABEL_BUSY:'Другая модель обрабатывается. Повторите через минуту.',
  LABEL_ARCHIVE:'Не удалось сохранить модель в закрытом хранилище. Выпуск не создан.',
@@ -16,14 +19,58 @@ function notify(t='',bad=false){
 async function request(path='',options={}){
   const response=await fetch(api+path,{cache:'no-store',...options});
   if(!response.ok){
-    const code=(await response.json().catch(()=>({}))).detail?.code;
+    const detail=(await response.json().catch(()=>({}))).detail;
+    const code=detail?.code;
     const err=Error(messages[code]||({401:'Для управления бирками войдите в кабинет.',403:'Выпуски бирок доступны владельцу станции.',404:messages.LABEL_UNAVAILABLE,413:'Превышен размер файла или сложность модели.',429:'Повторите через минуту.'})[response.status]||'Не удалось выполнить операцию. Проверьте связь с сайтом.');
+    if(code==='LABEL_CHOOSE_MODEL')err.sizes=detail.sizes;
     err.status=response.status;throw err;
   }
   return response.status===204?null:response.json();
 }
 const post=obj=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
 let release=null,dispose=()=>{},generation=0,part=null,table=null;
+let timer=0,checkNumber=0;
+async function stationStatus(r,send=false){
+  clearTimeout(timer);
+  const seq=++checkNumber;
+  const msg=$('print-message'),activate=$('activate-print');
+  if(send)activate.disabled=true;
+  let state='';
+  try{
+    const reply=await request('/'+r.release_id+'/print',send?post({}):{});
+    if(seq!==checkNumber||release!==r)return;
+    state=reply.state;
+    msg.dataset.ready=state==='installed'?'yes':'no';
+    msg.textContent=state==='installed'?'Станция обновила шаблон v5. Откройте его заново в БАЗИС и печатайте из раскроя.':
+      state==='waiting'?'Ожидаем подтверждения станции. Дождитесь обновления шаблона перед печатью.':
+      'Этот выпуск сейчас не выбран для печати. Передача на станцию заменит активный заказ в шаблоне.';
+    activate.hidden=state!=='inactive';
+  }catch{
+    if(seq!==checkNumber||release!==r)return;
+    msg.dataset.ready='no';
+    msg.textContent='Не удалось проверить станцию. Повторяем запрос…';
+  }finally{
+    if(seq===checkNumber&&release===r){
+      activate.disabled=false;
+      timer=setTimeout(()=>stationStatus(r),state==='waiting'?4000:20000);
+    }
+  }
+}
+function showLibrary(r,live){
+  const lib=r.parts[0]?.library;
+  $('automatic').hidden=!lib||!!r.revoked_at;
+  if($('automatic').hidden)return;
+  $('library-info').textContent='Заказ '+lib.order+' · '+lib.eligible+' из '+r.parts.length+' панелей для печати · чертежей в библиотеке — '+lib.drawings+'.';
+  const warning=$('not-numbered');
+  warning.hidden=lib.eligible===r.parts.length;
+  warning.textContent='Для '+(r.parts.length-lib.eligible)+' панелей нет однозначной привязки. Проверьте незаполненные поля и повторяющиеся позиции в разных модулях. Обозначение не заменяет позицию.';
+  $('activate-print').hidden=true;$('activate-print').disabled=false;
+  $('activate-print').onclick=()=>stationStatus(r,true);
+  $('print-message').dataset.ready='no';
+  $('print-message').textContent='Сверьте заказ и позиции. После открытия доступа станция заменит текущий заказ в шаблоне v5. Для одинаковых деталей выберите печать на каждый экземпляр.';
+  $('publish').hidden=!lib.eligible||live;
+  if(live)stationStatus(r);
+}
 function problem(e){
   notify(e.message||'Ошибка загрузки.',true);
   if(e.status===401||e.status===403){
@@ -32,6 +79,7 @@ function problem(e){
   }
 }
 function clear(){
+  clearTimeout(timer);checkNumber++;$('automatic').hidden=true;
   release=part=table=null;dispose();
   $('current').hidden=$('bindings').hidden=$('item').hidden=true;
   $('review').replaceChildren();$('parts').replaceChildren();$('search').value='';$('bir').value='';
@@ -92,6 +140,7 @@ async function openRelease(id,selected=1){
     'Сверьте панели с проверенной моделью. После открытия доступа любой, у кого есть QR, увидит сборочные данные этого изделия. Файл модели, имя заказа и заметки останутся закрыты.';
   $('publish').hidden=!!r.published_at||!!r.revoked_at;
   $('bind').hidden=$('disable').hidden=!live;
+  showLibrary(r,live);
   filter();select(r.parts[selected-1]||r.parts[0]);
 }
 async function list(id){
@@ -109,18 +158,30 @@ async function list(id){
 }
 $('model').onchange=()=>{
   const f=$('model').files[0];
-  if(f)$('name').value=f.name.replace(/\.b3d$/i,'').slice(0,120);
+  const library=!!f&&/\.bln$/i.test(f.name);
+  $('choose-model').hidden=true;$('model-index').replaceChildren();
+  $('order-caption').textContent=library?'Номер заказа в БАЗИС':'Название в кабинете';
+  $('order-help').hidden=!library;
+  if(f)$('name').value=f.name.replace(/\.(b3d|bln)$/i,'').slice(0,120);
 };
 $('upload').onsubmit=async e=>{
   e.preventDefault();
   const file=$('model').files[0];
-  if(!file||!/\.b3d$/i.test(file.name)||file.size>96*1024*1024){notify('Выберите файл .b3d до 96 МБ.',true);return}
+  if(!file||!/\.(b3d|bln)$/i.test(file.name)||file.size>96*1024*1024){notify('Выберите .bln или .b3d до 96 МБ.',true);return}
   const submit=e.target.querySelector('button');submit.disabled=true;
   notify('Сохраняем проверенную версию и читаем контуры панелей…');
   try{
-    const res=await request('',{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream','X-MF-Name':encodeURIComponent($('name').value.trim())}});
-    e.target.reset();await list(res.release_id);
-  }catch(err){problem(err)}finally{submit.disabled=false}
+    const headers={'Content-Type':'application/octet-stream','X-MF-Name':encodeURIComponent($('name').value.trim())};
+    if($('model-index').value)headers['X-MF-Model']=$('model-index').value;
+    const res=await request('',{method:'POST',body:file,headers});
+    e.target.reset();$('model').onchange();await list(res.release_id);
+  }catch(err){
+    if(err.sizes&&file===$('model').files[0]){
+      $('choose-model').hidden=false;
+      $('model-index').replaceChildren(...err.sizes.map((n,i)=>new Option('Модель '+(i+1)+' · '+(n/1048576).toFixed(2)+' МБ',String(i+1))));
+    }
+    problem(err);
+  }finally{submit.disabled=false}
 };
 $('releases').onchange=e=>openRelease(e.target.value).catch(problem);
 $('search').oninput=filter;

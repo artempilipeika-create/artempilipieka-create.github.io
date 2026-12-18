@@ -3,8 +3,9 @@ export const urlFor = (release,part) => release.origin+'/b#'+part.token;
 const clean = v => String(v??'').trim().toUpperCase().replace(/[\s._-]+/g,'').replaceAll('М','M');
 const num = s => Number(String(s??'').trim().replace(',','.'));
 // Punctuation in part numbers is significant. 1.2 and 12 are different parts.
-const posKey=s=>String(s??'').normalize('NFC').trim().toUpperCase().replaceAll('М','M').replace(/\s+/g,' ');
-const nameKey=s=>posKey(s).replace(/[ _·–—-]+/g,' ').trim();
+const normalize=s=>String(s??'').normalize('NFC').trim().toUpperCase().replaceAll('М','M').replace(/\s+/g,' ');
+const posKey=s=>normalize(s).replace(/^0+(?=\d+$)/,'');
+const nameKey=s=>normalize(s).replace(/[ _·–—-]+/g,' ').trim();
 const withoutModule=s=>s.replace(/^(?:M|СТ|Ц)\d{1,5} /,'');
 function byName(panels,title){
   const key=nameKey(title);
@@ -29,10 +30,13 @@ function edgesAgree(part,row,rotated){
   const sides=['L1','W2','L2','W1'];
   // Different exports can rotate the material. Never infer the sign of a
   // rotation from the lengths alone. Require a consistent complete pattern.
-  return (rotated?[1,3]:[0,2]).some(shift=>sides.every((s,j)=>{
-    const i=(j+shift)%4, tag=code(row['Кромка '+s+' обозн.'])||code(row['Кромка '+s+' наим.'])||code(row['Кромка '+s+' поз.']);
+  // A turned side panel may be shown from its back. Reflect the entire
+  // pattern only when both the export flag and swapped dimensions agree.
+  const directions=rotated&&!near(w,h)&&row['Повернута']?.trim()==='Повернута'?[1,-1]:[1];
+  return directions.some(dir=>(rotated?[1,3]:[0,2]).some(shift=>sides.every((s,j)=>{
+    const i=(4+dir*j+shift)%4, tag=code(row['Кромка '+s+' обозн.'])||code(row['Кромка '+s+' наим.'])||code(row['Кромка '+s+' поз.']);
     return near(num(row['Кромка '+s+' толщ.']),gauges[i])&&(!tag||!marks[i]||tag===marks[i]);
-  }));
+  })));
 }
 function candidates(row,parts){
   const w=num(row['Длина детали']),h=num(row['Ширина детали']);
@@ -109,11 +113,13 @@ export function readTable(text,parts,xml=false){
       named=byName(pool,technical);fallback=!!named.length;
     }
     const choices=candidates(row,named);
-    const matches=choices.filter(p=>p.copy===num(row['N п/п']));
-    const chosen=choices.length===1?choices[0]:matches.length===1?matches[0]:null;
+    const ordinal=num(row['N п/п']);
+    const matches=choices.filter(p=>p.copy===ordinal);
+    const chosen=matches.length===1?matches[0]:choices.length===1&&choices[0].count===1&&!ordinal?choices[0]:null;
     const reason=!pool.length?'В выпуске нет этой позиции.':
       !title?'Нет наименования детали.':!named.length?'Наименование не совпадает с моделью для этой позиции.':
       !choices.length?'Сверьте размеры, материал и кромку с моделью.':
+      !chosen?'Уточните экземпляр этой позиции.':
       fallback?'Подобрано по полю «Наименование» — '+technical+'. Проверьте подпись из примечания.':'';
     return {row,values,target,choices,chosen,position,title,reason,
       review:!!reason||choices.length!==1||chosen?.count>1||!row['Позиция в изделии']?.trim()};
