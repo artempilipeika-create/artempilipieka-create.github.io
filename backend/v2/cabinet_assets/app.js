@@ -451,7 +451,7 @@ async function customerProjects(){
     content.append(row);
     if(item.project_id===selected)selectedCard=row;
   }
-  if(items.length)content.append(link('Связаться с Martin Forest по обработке модели БАЗИС','/contacts/'));
+
   if(selectedCard)selectedCard.scrollIntoView({block:'nearest'});
 }
 

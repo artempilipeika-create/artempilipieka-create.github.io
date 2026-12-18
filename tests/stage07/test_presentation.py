@@ -1,7 +1,6 @@
 """Stage 7 presentation routes must not widen any private/business surface."""
 from pathlib import Path
 from html.parser import HTMLParser
-from urllib.parse import quote
 from uuid import uuid4
 from xml.etree import ElementTree
 import json
@@ -19,7 +18,9 @@ def test_public_pages_are_explicit_noindex_csp(api,path):
     r=api.get(path)
     assert r.status_code==200
     assert 'noindex' in r.headers['x-robots-tag'] and "default-src 'none'" in r.headers['content-security-policy']
-    assert 'Подготовить заказ' in r.text
+    assert 'href="/constructor"' in r.text
+    assert 'Проект находится в стадии разработки и тестирования.' in r.text
+    assert 'Все расчёты носят исключительно демонстрационный характер.' in r.text
     assert '/api/orders' not in r.text and 'scraps' not in r.text
     assert '<html lang="ru">' in r.text
 
@@ -47,9 +48,9 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
             assert 'noindex' not in page.text and f'<link rel="canonical" href="{url}">' in page.text
         homepage = browser.get('/')
         assert homepage.headers['strict-transport-security'] == 'max-age=31536000'
-        assert '<title>Martin Forest (Мартин Форест) — проектирование мебели и кромкооблицовка в Мозыре</title>' in homepage.text
+        assert '<title>Конструктор мебели — Martin Forest</title>' in homepage.text
         assert '<h1>Проектирование мебели</h1>' in homepage.text
-        assert 'Мартин Форест в Мозыре</p>' in homepage.text
+        assert '<p class="mf-eyebrow">Martin Forest</p>' in homepage.text
         assert '<meta property="og:site_name" content="Martin Forest">' in homepage.text
         structured_data = homepage.text.split('<script type="application/ld+json">', 1)[1].split('</script>', 1)[0]
         assert json.loads(structured_data) == {
@@ -59,13 +60,16 @@ def test_search_crawls_only_public_pages_on_the_canonical_host(settings, monkeyp
             'alternateName': 'Мартин Форест',
             'url': public + '/',
         }
-        company = homepage.text.split('<script type="application/ld+json">')[2].split('</script>', 1)[0]
-        company = json.loads(company)
-        assert (company['@type'], company['name'], company['url']) == ('Organization', 'Martin Forest', public + '/')
-        assert company['sameAs'] == ['https://flagma.by/2261778/']
-        assert 'taxID' not in company and 'kartoteka.by/unp-' not in homepage.text
-        assert company['address']['addressLocality'] == 'Мозырь'
-        assert 'application/ld+json' not in browser.get('/about/').text
+        assert homepage.text.count('<script type="application/ld+json">') == 1
+        for field in ('Organization', 'taxID', 'PostalAddress', 'kartoteka.by/unp-', 'flagma.by/'):
+            assert field not in homepage.text
+        assert 'application/ld+json' not in browser.get('/3d/').text
+        assert index_urls == [public + '/', public + '/3d/']
+        for path in ('/about/', '/contacts/', '/how-it-works/', '/services/', '/services/kromka/', '/services/raspil/', '/order/'):
+            for method in ('GET', 'HEAD'):
+                retired = browser.request(method, path, follow_redirects=False)
+                assert retired.status_code == 302
+                assert retired.headers['location'] == ('/account' if path == '/order/' else '/')
         assert f'name="google-site-verification" content="{token}"' in homepage.text
         assert browser.get('/index.html', follow_redirects=False).headers['location'] == '/'
         assert 'x-robots-tag' not in browser.head('/').headers
@@ -131,18 +135,13 @@ class Links(HTMLParser):
             if k in d:self.links.append(d[k])
 
 def test_public_links_resolve_to_explicit_routes():
-    known=set(PAGES)|{'/ui/'+s for s in ASSETS}|{'/login','/account','/editor','/commercial-cut','/constructor.html'}
-    destination = quote('Мозырь, ул. Притыцкого, 46, Беларусь')
-    directions = 'https://www.google.com/maps/dir/?api=1&destination=' + destination
+    known=set(PAGES)|{'/ui/'+s for s in ASSETS}|{'/login','/account','/constructor','/constructor.html'}
     for path in set(PAGES.values()):
         p=Links();p.feed((ROOT/path).read_text())
-        is_contacts = path == PAGES['/contacts/']
-        assert 'tel:+375292519695' in p.links
-        assert ('tel:+375295315315' in p.links) == is_contacts
-        if is_contacts:
-            assert p.links.count(directions) == 1
+        assert '/constructor' in p.links and '/3d/' in p.links
+        assert not any(link.startswith(('tel:', 'mailto:')) for link in p.links)
         for link in p.links:
-            if link.startswith(('tel:','#')) or (is_contacts and link == directions):
+            if link.startswith('#'):
                 continue
             assert link.split('?')[0] in known,(path,link)
 
