@@ -35,7 +35,7 @@ SEARCH_DESCRIPTIONS = {
     '/contacts/': 'Телефоны для консультаций, реквизиты и маршрут до Martin Forest в Мозыре, ул. Притыцкого, 46, ком. 17.',
     '/order/': 'Подготовьте размеры, материалы и схему кромления для заказа в Martin Forest.',
 }
-TEST_NOTICE = '<div class="mf-test-notice" role="note" lang="ru" translate="no"><strong>Проект находится в стадии разработки и тестирования.</strong> Все расчёты носят исключительно демонстрационный характер. Приём коммерческих заказов и оплата услуг временно недоступны.</div>'
+TEST_NOTICE = '<div class="mf-test-notice" role="note" lang="ru" translate="no"><strong>Проект находится в стадии разработки и тестирования.</strong> Все расчёты носят исключительно демонстрационный характер.</div>'
 ASSETS={'test-notice.css':'text/css','site-v2.css':'text/css','site-nav.js':'application/javascript','favicon.svg':'image/svg+xml','panels.webp':'image/webp'}
 ASSETS.update({
     'showroom/showroom.css':'text/css',
