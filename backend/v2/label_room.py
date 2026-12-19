@@ -136,6 +136,12 @@ def document(plan):
     s.fonts()
     album=s.Album('Карта помещения','БАЗИС','Монтаж')
     album.edition=True
+    add_map(album,plan)
+    return Response(album.pdf(),media_type='application/pdf',headers={
+        'Content-Disposition':'attachment; filename="MF-installation-plan-A3.pdf"','Cache-Control':'private, no-store'})
+
+
+def add_map(album,plan):
     entries=[]
     for n,q in enumerate(plan['units'],1):
         lines=describe(plan,q)
@@ -153,5 +159,3 @@ def document(plan):
                   'Указаны расстояния от стен и пола по введённым отступам.' if plan['base'] is not None
                   else 'Размеры от габарита мебели. Отступы от стен и пола не заданы.',
                   paint,plan,rows)
-    return Response(album.pdf(),media_type='application/pdf',headers={
-        'Content-Disposition':'attachment; filename="MF-installation-plan-A3.pdf"','Cache-Control':'private, no-store'})

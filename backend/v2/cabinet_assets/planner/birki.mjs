@@ -1,6 +1,8 @@
 import {el,button,viewScene,wholeScene,side,mm} from './birki-view.mjs';
 import {readTable,linkedTable,urlFor} from './birki-data.mjs';
 import {checks,roomPage,unitPage} from './birki-bench.mjs';
+import {field,savedFor,resume} from './birki-field.mjs';
+let closeField=()=>{};
 
 const $=id=>document.getElementById(id);
 const api='/api/v2/birki';
@@ -82,6 +84,7 @@ function problem(e){
   }
 }
 function clear(){
+  closeField();
   clearTimeout(timer);checkNumber++;$('automatic').hidden=true;
   release=part=table=null;dispose();
   $('current').hidden=$('bindings').hidden=$('item').hidden=true;
@@ -225,14 +228,15 @@ async function openRelease(id,selected=1){
   $('summary').textContent=r.count+' пан. · '+(r.source_bytes/1048576).toFixed(1)+' МБ · SHA-256 '+r.sha256.slice(0,12);
   $('state').textContent=r.revoked_at?'Ссылки отозваны':live?'QR активны':'Только проверка';
   $('privacy').textContent=r.revoked_at?'Старые QR отключены. Для новых ссылок создайте выпуск.':
-    live?'По QR видны деталь, сборочные листы её модуля и вся модель этого выпуска. Для заказчика используйте отдельную ссылку выше.':
-    'Любой владелец QR увидит деталь, сборочные листы модуля и всю модель. Исходный файл, имя заказа и заметки останутся закрыты.';
+      live?'По QR можно скачать чертежи всего выпуска и вести журнал. Для заказчика используйте отдельную ссылку выше.':
+      'Любой владелец QR увидит всю модель, сможет сохранить чертежи и менять отметки бригады. Исходный файл, имя заказа и заметки модели останутся закрыты.';
   approval(r);
   $('publish').hidden=!!r.published_at||!!r.revoked_at;
   $('bind').hidden=$('disable').hidden=!live;
   showLibrary(r,live);
   filter();select(r.parts[selected-1]||r.parts[0]);
   checks($('preflight'),r,{api,request,post,problem,pick:ownerPick,active:()=>r===release,refresh:()=>select(part)},part.no);
+  if(!r.revoked_at)closeField=field($('field-owner'),{rid:id,pick:part.no});
 }
 async function list(id){
   const data=await request();
@@ -371,6 +375,7 @@ $('bir').onchange=async e=>{
   }catch(err){$('review').append(el('p',err.message,'warning'))}
 };
 async function scan(pick=0,start='',mapFrom=null){
+  closeField();
   const hash=location.hash.slice(1),packing=hash.startsWith('unit.');
   const key=packing?hash.slice(5):hash,pass=++generation;
   const pack=start==='unit'||(!pick&&!start&&packing);
@@ -400,11 +405,25 @@ async function scan(pick=0,start='',mapFrom=null){
     scan(pick,'room',{selected,pack});
   };
   const root=$('viewer');
+  const cached=savedFor(key);
+  function journal(n,offline){
+    if(pass!==generation)return;
+    dispose();dispose=()=>{};notify();window.scrollTo(0,0);
+    closeField=field($('field'),{token:key,pick:n,offline,back:()=>scan(pick,start,mapFrom)});
+  }
+  function controls(bar,n){
+    const b=button('Монтаж · журнал и PDF',()=>journal(n),'green');
+    bar.append(b);
+    cached.then(pack=>resume(pack,key)).then(count=>{
+      if(count)b.textContent='Журнал · не отправлено '+count;
+    }).catch(()=>{});
+  }
   try{
     if(start==='room'){
       const plan=await load('/room');
       if(pass!==generation)return;
       notify();dispose=roomPage(root,plan,{pick:jump,download:()=>pdfSheet(key,'room'),done:()=>jump(pick,mapFrom?.pack?'unit':'')},mapFrom?.selected);
+      controls(root.querySelector('.room-page .row'),mapFrom?.selected);
       return;
     }
     if(pack){
@@ -412,6 +431,7 @@ async function scan(pick=0,start='',mapFrom=null){
       if(pass!==generation)return;
       const current=data.modules.find(q=>q.current);
       notify();dispose=unitPage(root,data,data.modules,{pick:jump,whole,room:room(current.pick),download:kind=>pdfSheet(key,kind,null,pick)});
+      controls(root.querySelector('.unit-actions'),current.pick);
       return;
     }
     const res=await load('/scan'+scope);
@@ -425,9 +445,19 @@ async function scan(pick=0,start='',mapFrom=null){
     const bar=el('div','','row controls route-bar');
     const first=res.parts.find(p=>!p.guide)||selected;
     bar.append(button('Сборка · '+selected.module,()=>jump(selected.pick,'unit')),button('Карта помещения',room(first.pick)));
+    controls(bar,selected.pick);
     if(pick)bar.append(button('К исходной бирке',()=>jump(0)));
     root.firstChild.querySelector('.bar').after(bar);
-  }catch(err){if(pass===generation)problem(err)}
+  }catch(err){
+    if(pass!==generation)return;
+    if(!err.status||err.status>=500){
+      const pack=await cached;
+      if(pass!==generation)return;
+      if(pack){journal(pick||pack.pick,pack);return}
+      if(!navigator.onLine){notify('Этот выпуск не сохранён. Откройте QR при подключении к сети и нажмите «Сохранить без интернета».',true);return}
+    }
+    problem(err);
+  }
 }
 if(location.pathname==='/b'){
   window.addEventListener('hashchange',()=>scan());scan();

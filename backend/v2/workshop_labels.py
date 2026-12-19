@@ -20,6 +20,7 @@ import segno
 from . import b3d_archive, b3d_station, label_library, label_machining, label_model, label_scene
 from . import label_hardware, label_marks, label_guide, label_sheets
 from . import label_route, label_room, label_preflight
+from . import label_folio, label_worklog
 from .b3d_station import owner_enabled
 from .cabinet_ui import CSP
 from .constructor_access import can_export
@@ -274,6 +275,11 @@ def router(settings):
         return Response((ASSETS/'birki.html').read_bytes(),media_type='text/html',
                         headers={'Content-Security-Policy':CSP,'Permissions-Policy':'camera=(), microphone=()'})
 
+    @api.get('/b/offline.js')
+    def offline_script():
+        return Response((ASSETS/'planner'/'birki-worker.js').read_bytes(),media_type='application/javascript',
+                        headers={'Content-Security-Policy':CSP,'Service-Worker-Allowed':'/b'})
+
     @api.get(UPLOAD)
     def listing(request:Request):
         with transaction(settings) as conn:
@@ -358,6 +364,24 @@ def router(settings):
         row,_=view_record(settings,qr=body.token)
         n=row['part_no'] if pick is None else label_route.choose(row['parts'],pick)['no']
         return label_route.listing(row['parts'],n)
+
+    @api.post(UPLOAD+'/kit')
+    def public_kit(body:Scan):
+        row,extra=view_record(settings,qr=body.token,machining=True)
+        return label_folio.catalog(row['release_id'],row['parts'],extra)
+
+    @api.get(UPLOAD+'/{rid}/kit')
+    def owner_kit(rid:UUID,request:Request):
+        row,extra=view_record(settings,rid=rid,request=request,machining=True)
+        return label_folio.catalog(row['release_id'],row['parts'],extra)
+
+    @api.post(UPLOAD+'/worklog')
+    def assembly_log(body:label_worklog.ScanBatch):
+        return label_worklog.sync(settings,body)
+
+    @api.post(UPLOAD+'/{rid}/worklog')
+    def owner_log(rid:UUID,request:Request,body:label_worklog.Batch):
+        return label_worklog.sync(settings,body,owner=owner,request=request,rid=rid)
 
     @api.get(UPLOAD+'/{rid}/slips')
     def package_slips(request:Request,rid:UUID,panel:int|None=None):
@@ -462,7 +486,9 @@ def router(settings):
     @api.post(UPLOAD+'/sheets/{kind}')
     def sheets_qr(kind:str,body:Scan,detail:int|None=None,pick:int|None=None):
         from .label_sheets import document
-        row,extra=view_record(settings,qr=body.token,machining=kind in ('assembly','unit','room'))
+        row,extra=view_record(settings,qr=body.token,machining=kind in ('assembly','unit','room','kit'))
+        if kind=='kit':
+            return label_folio.document(row['release_id'],row['parts'],extra)
         if pick is not None:
             row['part_no']=label_route.choose(row['parts'],pick)['no']
         if kind=='room':
@@ -477,7 +503,9 @@ def router(settings):
     @api.get(UPLOAD+'/{rid}/sheets/{kind}')
     def sheets_owner(rid:UUID,kind:str,request:Request,detail:int|None=None,panel:int|None=None):
         from .label_sheets import document
-        row,extra=view_record(settings,rid=rid,request=request,machining=kind in ('assembly','unit','room'))
+        row,extra=view_record(settings,rid=rid,request=request,machining=kind in ('assembly','unit','room','kit'))
+        if kind=='kit':
+            return label_folio.document(row['release_id'],row['parts'],extra)
         if kind=='room':
             return label_room.document(label_room.build(row['parts'],extra))
         if kind=='unit':

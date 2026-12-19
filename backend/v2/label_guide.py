@@ -200,7 +200,7 @@ def sequence(panels,data,joins):
     return steps
 
 
-def guide(group,selected,data,cuts):
+def guide(group,selected,data,cuts,*,with_cards=True):
     """Return local array indexes only. Never return archive keys or apartment coordinates."""
     by_no={p['no']:p for p in group}
     index={p['no']:i for i,p in enumerate(group)}
@@ -219,7 +219,7 @@ def guide(group,selected,data,cuts):
                 joins.append((a,b,dict(type='manual',name=METHODS[rule['method']]+' · технолог',size='',sku=''),[],None))
         notes.append('Ручные связи технолога не добавляют отверстий и количества крепежа.')
     from .label_mounts import cards
-    details=cards(panels,selected,data,joins,steps)
+    details=cards(panels,selected,data,joins,steps) if with_cards else []
     for step in steps:
         step['parts']=[index[n] for n in step['parts']]
     pairs={}

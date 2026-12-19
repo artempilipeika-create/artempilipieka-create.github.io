@@ -51,6 +51,7 @@ def router(*,track_usage=False):
         'kitchen-option-images/basket-114062.webp','kitchen-option-images/basket-114063.webp','kitchen-option-images/basket-115610.webp','kitchen-option-images/basket-115611.webp','kitchen-filling-geometry.mjs','kitchen-filling-ui.mjs','ai-kitchen-ui.mjs','ai-kitchen.css',
         'constructor-access.js','client-workspace.css','b3d-ui.mjs','b3d-ui.css',
         'birki.mjs','birki-view.mjs','birki-model.mjs','birki-data.mjs','birki-guide.mjs','birki-mounts.mjs','birki-bench.mjs','birki.css',
+        'birki-field.mjs','birki-log.mjs',
         'wall-special-variants.js','wall-special-variants.json','wall-special-model.js','wall-special-ui.js','corner-layout.mjs',
         'open-tall-variants.js','open-tall-variants.json','open-tall-model.js','open-tall-ui.js',
         'cargo-variants.js','cargo-variants.json','cargo-model.js','cargo-ui.js',

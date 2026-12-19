@@ -491,7 +491,7 @@ def first(c,view,chosen,links,mounts,milling=False):
         shelf=chosen['box'][1][0]-view['box'][1][0]
         text(c,x,219,'Низ полки над нижней точкой модуля',11,True,DEEP,width)
         text(c,x,186,exact(shelf)+' мм',21,True,BLUE,width)
-        text(c,x,155,'Это высота полки. Оси держателей показаны отдельно на листе 2.',10,False,MUTED,width)
+        text(c,x,155,'Это высота полки. Оси держателей показаны на следующем листе.',10,False,MUTED,width)
     note='На следующем листе показана разметка выбранного экземпляра.'
     if chosen['kind']=='guide':
         note='Условный контур наполнения. Не передавайте в распил или сверление.'
@@ -552,9 +552,9 @@ def manual(c,drawings,selected,continuation,milling=False):
     if continuation:
         check='Часть отверстий показана на третьем листе. До сверления сверьте оба листа, кромки и сторону входа в БАЗИС.'
     if any(label_marks.centre(h) for v in drawings for h in v.holes):
-        check=('Продолжение на листе 3. ' if continuation else '')+'Крест без окружности — только разметка центра. Диаметр и глубина сверления не заданы.'
+        check=('Продолжение на следующем листе. ' if continuation else '')+'Крест без окружности — только разметка центра. Диаметр и глубина сверления не заданы.'
     if milling:
-        check='Фрезеровка на листе 3. '+check
+        check='Фрезеровка на следующем листе. '+check
     text(c,LEFT+10,64,check,9.8,False,MUTED,SPAN-22)
 
 

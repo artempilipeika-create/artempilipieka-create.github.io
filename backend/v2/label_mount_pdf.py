@@ -120,6 +120,12 @@ def document(kind,parts,extra,selected,index):
     s.fonts()
     album=s.Album('Монтаж узла','БАЗИС','Бирка '+ref(target))
     album.edition=True
+    add_card(album,card)
+    return Response(album.pdf(),media_type='application/pdf',headers={
+        'Content-Disposition':'attachment; filename="MF-mount-A3.pdf"','Cache-Control':'private, no-store'})
+
+
+def add_card(album,card,module=None):
     intro=list(lines(card['notes'],s.SPAN-30,11.5))
     cols=[]
     for v in card['views']:
@@ -130,7 +136,7 @@ def document(kind,parts,extra,selected,index):
         error(413,'LABEL_DRAWING_SIZE')
     for j in range(0,max(len(cols),((len(intro)+3)//4)*2),2):
         section=intro[2*j:2*j+4] or intro[:4]
-        album.add(card['title'],'Монтажная схема · '+('выбранная деталь' if card['related'] else 'другой узел модуля'),
+        title=module+'   /   '+card['title'] if module else card['title']
+        caption='Монтажная схема · размеры в мм' if module else 'Монтажная схема · '+('выбранная деталь' if card['related'] else 'другой узел модуля')
+        album.add(title,caption,
                   paint,section,cols[j:j+2])
-    return Response(album.pdf(),media_type='application/pdf',headers={
-        'Content-Disposition':'attachment; filename="MF-mount-A3.pdf"','Cache-Control':'private, no-store'})

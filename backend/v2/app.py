@@ -96,7 +96,8 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
         body_limit = None
         if request.method=='POST':
             if request.url.path.startswith(workshop_labels.UPLOAD + '/'):
-                body_limit = (512, 'LABEL_BODY_LIMIT')
+                # Up to 40 queued notes of 600 characters, including JSON escaping.
+                body_limit = (160*1024 if request.url.path.endswith('/worklog') else 512, 'LABEL_BODY_LIMIT')
             if request.url.path=='/api/v2/activity/presence':
                 body_limit = (512, 'ACTIVITY_BODY_LIMIT')
             elif request.url.path.startswith('/api/v2/orders/') and request.url.path.endswith('/attachments'):

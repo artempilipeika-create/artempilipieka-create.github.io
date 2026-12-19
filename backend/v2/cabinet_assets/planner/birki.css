@@ -187,3 +187,34 @@ dialog>.bar{margin-bottom:14px}
   dialog{padding:8px 14px;max-height:100dvh}
   .full-figure canvas,.full-figure .spin{height:66dvh}
 }
+.field-log,.field-info,.field-tools,.field-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+.field-info,.field-form{background:#eff6f2;border-radius:12px;padding:14px}
+.field-total,.field-selected{font-weight:650;color:var(--green)}
+.field-selected{margin:8px 0}
+.field-log button,.field-log select{min-height:44px}
+.field-log details{border-block-start:1px solid var(--line);padding:10px 0}
+.field-log summary{cursor:pointer;padding:6px 0;color:var(--green);font-weight:650}
+.field-log .row{flex-wrap:wrap;gap:8px}
+.field-log .row a{padding:7px 0;margin-right:8px}
+.field-log ol{padding-left:22px}
+.field-log li,.field-log details p{margin-block:6px}
+.field-line,.field-fit,.field-part{display:flex;align-items:center;gap:10px;padding-block:9px;border-top:1px solid var(--line)}
+.field-line span,.field-fit span,.field-part span{min-width:0;flex:1}
+.field-line small{max-width:118px}
+.field-log small{display:block;font-size:13px}
+.field-part{cursor:pointer}
+.field-part input{width:22px;height:22px;accent-color:var(--green)}
+.field-part.chosen{background:#ecf4ff;border-left:3px solid var(--blue);padding-left:8px}
+.field-fit input{width:76px;padding:8px}
+.field-note,.field-conflict{border-left:3px solid #d88a21;background:#fff8e9;padding:12px;margin-top:8px}
+.field-note p{white-space:pre-wrap;margin:6px 0 12px}
+.field-form textarea{resize:vertical;min-width:0;padding:10px;font:inherit;border:1px solid #abbeb6;border-radius:8px}
+.field-form button{justify-self:start}
+@media(max-width:540px){
+  .field-log .row button,.field-log select,.field-line small{width:100%;max-width:100%}
+  .field-log input,.field-log textarea,.field-log select{font-size:16px}
+  .field-fit,.field-line{flex-wrap:wrap}
+  .field-fit span{flex-basis:100%}
+  .field-fit button{flex:1}
+  .field-line span{flex-basis:55%}
+}

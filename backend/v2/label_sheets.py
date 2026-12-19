@@ -586,7 +586,7 @@ def supplement(album,view):
                       drawer_page,drawings[i:i+2])
 
 
-def document(kind,parts,extra,selected=None,*,unit=False):
+def document(kind,parts,extra,selected=None,*,unit=False,append_to=None):
     if kind not in ('assembly','xray'):
         error(404,'LABEL_UNAVAILABLE')
     grouped=defaultdict(list)
@@ -600,7 +600,8 @@ def document(kind,parts,extra,selected=None,*,unit=False):
         error(413,'LABEL_DRAWING_SIZE')
     fonts()
     is_xray=kind=='xray'
-    album=Album('Прозрачные 2D-чертежи' if is_xray else 'Сборка и монтаж','БАЗИС','Размеры в мм')
+    album=append_to or Album('Прозрачные 2D-чертежи' if is_xray else 'Сборка и монтаж','БАЗИС','Размеры в мм')
+    start=len(album.sheets)
     album.edition=True
     groups=sorted(grouped.items(),key=lambda g:int(g[1][0]['module'][1:]) if re.fullmatch('М[0-9]+',g[1][0]['module']) else 100000)
     views=[module(items,extra,len(roots[root.split('/')[0]])==1) for root,items in groups]
@@ -628,13 +629,13 @@ def document(kind,parts,extra,selected=None,*,unit=False):
                           plan,views[j:j+22],links,details,True)
     for view in views:
         links[id(view)]=len(album.sheets)+1
-        spec=spec_rows(view['items'],extra,not selected and not unit)
+        spec=spec_rows(view['items'],extra,not selected and not unit and append_to is None)
         view['inventory']=extra.get(label_hardware.CACHE,{}).get(view['items'][0]['group'],{})
         hw=label_hardware.inventory(view['inventory'])
         levels=sorted((s for s in view['solids'] if s['kind'] not in ('hardware','profile')),
                       key=lambda x:x['box'][1][0])
         count=max(1,math.ceil(len(levels)/12)) if is_xray else max(1,math.ceil(len(spec)/14),math.ceil(len(hw)/9))
-        if count*sum(len(s['points']) for s in view['solids'])>240000 or len(album.sheets)+count>240:
+        if count*sum(len(s['points']) for s in view['solids'])>240000 or len(album.sheets)-start+count>240:
             error(413,'LABEL_DRAWING_SIZE')
         for i in range(count):
             subtitle=dimensions(extent(view['box']))+' мм   ·   Ширина × высота × глубина'
@@ -651,7 +652,9 @@ def document(kind,parts,extra,selected=None,*,unit=False):
             before=len(album.sheets)
             supplement(album,view)
             details[id(view)]=[(album.sheets[j][0].split('   /   ')[-1],j+1) for j in range(before,len(album.sheets))]
-            if len(album.sheets)>240:
+            if len(album.sheets)-start>240:
                 error(413,'LABEL_DRAWING_SIZE')
+    if append_to is not None:
+        return {view['items'][0]['group']:(links[id(view)],view) for view in views}
     return Response(album.pdf(),media_type='application/pdf',headers={
         'Content-Disposition':'inline; filename="MF-'+kind+'-A3.pdf"','Cache-Control':'private, no-store'})

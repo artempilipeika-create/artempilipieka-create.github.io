@@ -444,7 +444,7 @@ def cut_page(c,p,tr,batch,more):
     if any(isinstance(op,dict) and op['kind']=='check' for op in batch):
         note = 'Часть операций требует сверки в БАЗИС. Не выполняйте неподтверждённую обработку по этой карте.'
     if more:
-        note += ' Продолжение на листе 3.'
+        note += ' Продолжение на следующем листе.'
     text(c,LEFT+10,82,note,11,True,DEEP,SPAN-22)
     check='Размеры от готовых краёв детали. Сечения увеличены. Сверьте сторону и глубину в БАЗИС. Масштаб условный.'
     from . import label_marks
