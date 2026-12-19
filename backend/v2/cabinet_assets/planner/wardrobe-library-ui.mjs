@@ -278,7 +278,7 @@ export class WardrobeLibraryUI{
    const built=checkedCabinet(wardrobeSpec(fields));
    const materials=await resolveMaterials(this.app.bridge,record);
    if(!active())return;
-   this.popup.close();ui.open('create','wardrobe');
+   this.popup.close();ui.open('create','wardrobe',fields.coupeMS161?'ms161':null);
    // The default material lookup for a new questionnaire must not race the saved decor.
    ui.epoch++;
    this.product=record;this.source=record;

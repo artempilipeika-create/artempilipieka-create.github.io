@@ -49,6 +49,7 @@ function openCabinet(built,pick=null){
      polygon([point(x,y,Z),point(X,y,Z),point(X,Y,Z),point(x,Y,Z)],glass?'#d6e7e0':(key==='back'||key==='mezz-back')?'#dedbcc':wood)+lights+'</g>';
  }).join('');
 }
+import {msCabinetPlan,finishes} from './modus-ms161.mjs';
 function elevationView(built,view,section,front,selectedShelf,selection){
  const s=built.spec,H=built.height+footHeight(s),W=s.width;
  const zoom=view==='plinth',height=zoom?Math.min(H,Math.max(240,footHeight(s)+W*.22)):H;
@@ -276,6 +277,17 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      drawing+=line(x,Y(0)+2,x,257)+line(x,257,200+sign*98,257)+label(200+sign*98,279,plinthPanel(s)?floorSide(s,key)?'Стойка в пол':'До края / стены':'Без цоколя');
    }
  }
+ if(facade&&s.coupeMS161){
+   const plan=msCabinetPlan(s),color=finishes[plan.finish][1],openingTop=H-s.thickness;
+   for(const leaf of [...plan.leaves].sort((a,b)=>a.lane-b.lane)){
+     const x=X(-plan.B/2+leaf.x);
+     for(const p of leaf.pieces){
+       const tint={wood:'#cfaa83',mirror:'#a4b7c6',glass:'#d9eae9'}[p.kind];
+       drawing+=rect(x,Y(openingTop-plan.T+15+p.y+p.h),plan.W*k,p.h*k,tint,color);
+     }
+   }
+   drawing+=label(200,279,'MS 161 · '+plan.n+' ств. · '+plan.B+' × '+plan.T+' мм');
+ }
  return view==='sections'?'<g data-cabinet-art="">'+drawing+dimensions+handles+'</g>'+selectedOutline:drawing;
 }
 function underside(s){
@@ -329,7 +341,7 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
    plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · верхний зазор 3 мм':'Цоколь для этого исполнения отсутствует',
    back:s.backThickness?'ЛДСП '+s.backThickness+' мм · ● эксцентрик   ○ шкант':s.backMount?backMountLabel(s.backMount):s.back?'Накладная ЛХДФ 3 мм':'Открытый корпус без задней стенки',
-   fronts:front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+'Выберите дверь на схеме. Ручку можно перетащить.':'Открытый шкаф'};
+   fronts:s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+'Выберите дверь на схеме. Ручку можно перетащить.':'Открытый шкаф'};
  let box;
  if(view==='sections'&&selection?.editor){
    const scale=Math.min(328/s.width,258/(built.height+footHeight(s)));

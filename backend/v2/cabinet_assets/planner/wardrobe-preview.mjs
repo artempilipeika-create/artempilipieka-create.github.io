@@ -175,7 +175,8 @@ export class WardrobePreview{
       }
     }
     this.frontIds=new Set(this.adapter.items.filter(it=>it.blank_axis==='front'||/:(?:door-|mezz-door-|dishwasher-face|drawer-\d+-\d+-face)/.test(it.item_id)).map(it=>it.item_id));
-    this.toggleFaces.hidden=!this.frontIds.size||Boolean(built.spec.desk);
+    this.slidingKit=this.entries.get(groupId+':top')?.group.slidingKit;
+    this.toggleFaces.hidden=(!this.frontIds.size&&!this.slidingKit)||Boolean(built.spec.desk);
     this.lifting=built.spec.kitchenModel==='wall-loft'&&slot!=null;
     const interior=slot!=null;
     if(this.root.hidden||interior!==(this.slot!=null)){
@@ -258,6 +259,7 @@ export class WardrobePreview{
     this.toggleFaces.textContent=this.facesHidden?'Показать фасады':'Скрыть фасады';
     this.toggleFaces.setAttribute('aria-pressed',String(Boolean(this.facesHidden)));
     for(const id of this.frontIds)this.entries.get(id).group.visible=!this.facesHidden;
+    if(this.slidingKit)this.slidingKit.visible=!this.facesHidden&&this.slot==null;
     if(this.onPart){
       const selected=this.entries.get(groupId+':'+this.selectedPart);
       this.outline.visible=Boolean(selected?.group.visible);

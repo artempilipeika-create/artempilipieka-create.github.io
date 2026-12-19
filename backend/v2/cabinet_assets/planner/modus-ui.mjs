@@ -1,4 +1,4 @@
-import {msDefault,msPlan,tracks,finishes,inserts} from './modus-ms161.mjs';
+import {msDefault,msPlan,msOpening,msCabinetPlan,tracks,finishes,inserts} from './modus-ms161.mjs';
 import {findSpace} from './placement.mjs';
 
 const id=name=>document.getElementById(name);
@@ -28,6 +28,27 @@ function chart(plan,selected){
   });
   return frame;
 }
+export function cabinetDoorControls(ui){
+  const s=ui.fields,r=s.coupeMS161,opening=msOpening(s);
+  const box=document.createElement('fieldset');
+  const line=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;box.append(n);return n};
+  line('legend','Двери купе · Modus MS 161');
+  line('strong','Проём '+opening.width+' × '+opening.height+' мм');
+  line('p','Проём рассчитывается по корпусу. На направляющие и зазор оставлено 100 мм по глубине.');
+  try{
+    const p=msCabinetPlan(s);
+    line('p',p.n+' ств. · '+num(p.W)+' × '+p.H+' мм · '+finishes[p.finish][0]+' '+p.finish);
+    line('p',(p.system==='off'?'Без доводчика':'Доводчик '+p.system)+(p.includesLower?' · ролики в комплекте':' · '+p.rollers));
+    p.leaves.forEach((l,i)=>line('p',(i+1)+'. '+l.pieces.map(b=>b.name).join(' / ')));
+    if(s.drawerBanks?.some(Boolean))line('small','Проверьте, что при сдвиге дверей шуфляды выдвигаются полностью.');
+  }catch(e){line('p',e.message).setAttribute('role','alert');}
+  const b=line('button','Настроить двери и вставки');b.type='button';b.className='assistant-primary';b.dataset.coupeEdit='';
+  b.onclick=()=>ui.app.modus.open({...opening,modus_ms161:r},recipe=>{
+    s.coupeMS161=recipe;ui.changed(true);ui.form.querySelector('[data-coupe-edit]')?.focus();
+  });
+  ui.form.append(box);
+}
+
 export class ModusUI{
   constructor(app){
     this.app=app;
@@ -71,9 +92,9 @@ export class ModusUI{
       '<button data-ms-open type="button">Изменить двери и вставки</button>'+
       (id('b3d-download')?'<button data-ms-b3d type="button" class="secondary">БАЗИС .b3d</button>':'');
   }
-  open(it){
+  open(it,applyRecipe=null){
     if(it&&!it.modus_ms161)return;
-    this.original=it;
+    this.applyRecipe=applyRecipe;this.original=it;
     this.width=it?.width??Math.min(1800,Math.floor(this.app.adapter.room.width));
     this.height=it?.height??Math.min(2400,Math.floor(this.app.adapter.room.height));
     this.recipe=it?structuredClone(it.modus_ms161):msDefault();
@@ -116,10 +137,11 @@ export class ModusUI{
         </section>
         <section class="ms-results"><div class="ms-stage"></div><div class="ms-info"></div>
         <details><summary>Комплект и расход</summary><div class="ms-bom"></div></details>
-        <small>Глубина установки 80 мм. Корпус в комплект не входит. Масса расчётная. Перед изготовлением проверьте вес и посадку механизмов по <a href="https://modusline.by/documents.html" target="_blank" rel="noopener noreferrer">схеме Modus</a>.</small>
+        <small>${this.applyRecipe?'Размеры проёма заданы корпусом шкафа.':'Глубина установки 80 мм. Корпус в комплект не входит.'} Масса расчётная. Перед изготовлением проверьте вес и посадку механизмов по <a href="https://modusline.by/documents.html" target="_blank" rel="noopener noreferrer">схеме Modus</a>.</small>
         </section>
       </main>
       <footer><span role="alert"></span><button data-action="save">${this.original?'Применить':'Добавить в 3D'}</button></footer>`;
+    if(this.applyRecipe)for(const el of this.dialog.querySelectorAll('[name=width],[name=height]'))el.readOnly=true;
     this.preview();
   }
   preview(){
@@ -184,6 +206,9 @@ export class ModusUI{
     const {app,recipe,original,width,height}=this,a=app.adapter;
     try{
       msPlan(width,height,recipe);
+      if(this.applyRecipe){
+        const apply=this.applyRecipe;this.applyRecipe=null;this.dialog.close();apply(structuredClone(recipe));return;
+      }
       const draft={...original,item_id:original?.item_id||'ms161-'+crypto.randomUUID(),module_type:'modus_ms161',
         name:original?.name||'Двери купе · MS 161',width,height,depth:80,body_height:height,base_height:0,base:'plinth',layout:'doors',drawers:0,
         shelves:[],handles:'handleless',countertopEnabled:false,worktop_thickness:0,x:original?.x??0,z:original?.z??0,rotation:original?.rotation??0,modus_ms161:structuredClone(recipe)};

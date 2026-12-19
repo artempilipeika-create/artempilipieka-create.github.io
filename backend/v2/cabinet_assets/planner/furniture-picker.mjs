@@ -47,6 +47,31 @@ function dresserPicture({width,height,sections,drawers,elevation}){
   c.fillRect(left+4+i*bay,top+6+j*front,bay-2,front-2);
  return canvas;
 }
+// Front elevation with overlapping stiles and both tracks, in the same square as the other cards.
+function slidingWardrobe(){
+ const canvas=el('canvas');canvas.width=canvas.height=420;canvas.setAttribute('aria-hidden','true');
+ const c=canvas.getContext('2d');
+ const rect=(x,y,w,h,fill)=>{c.fillStyle=fill;c.fillRect(x,y,w,h);};
+ const grad=(x,y,u,v,a,b)=>{const g=c.createLinearGradient(x,y,u,v);g.addColorStop(0,a);g.addColorStop(1,b);return g;};
+ const metal='#272c2a';
+ rect(0,0,420,420,grad(0,0,360,360,'#faf9f6','#e4ded5'));
+ rect(0,342,420,78,'#d7cabc');
+ c.shadowColor='#43301e55';c.shadowBlur=22;c.shadowOffsetX=8;c.shadowOffsetY=8;
+ rect(50,42,320,322,'#b19b7c');c.shadowColor='transparent';
+ rect(50,42,320,312,'#efe5d3');
+ for(const i of [0,2]){
+  const x=58+i*100;
+  rect(x,50,104,296,metal);
+  rect(x+5,55,94,283,grad(x,0,x+100,0,'#ba916a','#d9b891'));
+  for(let n=0;n<31;n++)rect(x+6+3*n,55,1,283,'rgba(109,68,31,'+(.055+.055*Math.sin(n*17))+')');
+  rect(x+5,126,94,3,metal);
+ }
+ rect(155,49,110,299,metal);
+ rect(160,54,100,286,grad(160,60,260,307,'#d8e3e3','#98acb0'));
+ c.fillStyle='#ffffff63';c.beginPath();c.moveTo(160,200);c.lineTo(260,82);c.lineTo(260,121);c.lineTo(160,239);c.fill();
+ rect(58,346,304,3,'#9b9d97');rect(158,350,104,2,metal);
+ return canvas;
+}
 function cards(dialog,title,options){
  dialog.replaceChildren();
  const head=el('header');head.className='assistant-head';head.append(el('h2',title),button('Закрыть',()=>dialog.close()));
@@ -63,7 +88,8 @@ export function furniturePicker(ui){
  const go=(product,preset)=>()=>{dialog.close();ui.open('create',product,preset);};
  const show=()=>{
   cards(dialog,'Собрать мебель',[
-   ['planner-wardrobe','Шкаф',picture('wardrobe','hall'),go('wardrobe')],
+   ['planner-wardrobe','Распашной шкаф',picture('wardrobe','hall'),go('wardrobe')],
+   ['planner-coupe','Шкаф-купе',slidingWardrobe(),go('wardrobe','ms161')],
    ['planner-dresser','Комод',picture('dresser','dresser-classic-closed'),()=>{
     cards(dialog,'Выберите комод',[
      ['planner-dresser-standard','Комод',picture('dresser','dresser-classic-closed'),go('dresser')],

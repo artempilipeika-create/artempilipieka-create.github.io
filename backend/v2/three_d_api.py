@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
 from .activity_api import note as activity_note
-from .assistant_model import AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .localization import document_language
 from .security import identity,error
@@ -314,20 +314,6 @@ def kitchen_panel_grip(spec, key):
     edge = position.edge if position and position.edge != 'free' else (
         'bottom' if key == 'fridge-upper' else 'top')
     return article, edge
-
-
-class ModusPanel(StrictModel):
-    kind: Literal['wood', 'glass', 'mirror']
-    mm: float | None = Field(default=None, ge=50, le=3000, allow_inf_nan=False, strict=True)
-
-
-class ModusMS161(StrictModel):
-    pattern: Literal['01', '10', '010', '101', '0110', '1001', '0101', '1010', '01010', '10101']
-    finish: Literal['A25','A00','A06','A11','A16','A18','A19','A21','A29','A51','A59']
-    seal: Literal['BK','CL']
-    rollers: Literal['R3+','R4']
-    closer: Literal['off','auto','D1','D2','D3','D4']
-    leaves: list[Annotated[list[ModusPanel], Field(min_length=1, max_length=12)]] = Field(min_length=2, max_length=5)
 
 
 class FurnitureItem(StrictModel):
@@ -1203,6 +1189,20 @@ class Scene(StrictModel):
             if singles+len(cabinets)>100:raise ValueError('В одном проекте поддерживается до 100 модулей.')
         from .blank_bindings import validate_bindings
         validate_bindings(self.items)
+        sliding={}
+        for part in self.items:
+            c=part.assistant_carcass
+            if c and c.spec.coupeMS161:
+                initial,keys=sliding.setdefault(c.group_id,(c.spec,set()))
+                if c.spec!=initial or not part.item_id.startswith(str(c.group_id)+':'):
+                    raise ValueError('Параметры деталей шкафа-купе различаются.')
+                key=part.item_id.split(':',1)[1]
+                keys.add(key)
+                if key=='top' and (part.blank_axis!='horizontal' or part.height!=c.spec.thickness):
+                    raise ValueError('Для MS 161 нужна крыша шкафа.')
+        for spec,keys in sliding.values():
+            if not {'left','right','top'}<=keys or spec.bottomFit!='none' and 'bottom' not in keys:
+                raise ValueError('Проверьте границы проёма шкафа-купе.')
         _validate_back_seams(self.items)
         _validate_trim_facade_levels(self.items)
         cabinet_ids={str(i.assistant_carcass.group_id) for i in self.items

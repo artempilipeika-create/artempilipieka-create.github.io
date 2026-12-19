@@ -826,6 +826,15 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
     has_kitchen = any(kitchen.is_kitchen(it) for it in items) or bool(scene.get('wallPanels') or scene.get('plinths'))
     lines = Lines(kitchen.Breakdown(items) if has_kitchen or include_module_breakdown else None, market)
     kits = [it for it in items if it.get('module_type') == 'modus_ms161']
+    # One kit per opening. The recipe is shared by all carcass panels.
+    for panel in items:
+        group = panel.get('assistant_carcass') or {}
+        spec = group.get('spec') or {}
+        if spec.get('coupeMS161') and panel['item_id'] == str(group['group_id'])+':top':
+            t = spec['thickness']
+            kits.append({**panel, 'modus_ms161': spec['coupeMS161'],
+                         'width': spec['width']-2*t,
+                         'height': spec['height']-t*(1 if spec.get('bottomFit')=='none' else 2)})
     if kits:
         from .modus_estimate import add_kits
         add_kits(kits, lines, book['operations'], CUT)
