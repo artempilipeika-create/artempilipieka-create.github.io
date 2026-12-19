@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {panelRods} from './wardrobe-rod-mesh.mjs';
+import {cabinetKit,SLIDING_RESERVE} from './modus-ms161.mjs';
 import {featureBox} from './room-plan.mjs';
 import {footprint,offset,overlap} from './interior-layout.mjs';
 
@@ -52,6 +53,14 @@ export function surveyInterior(scene){
     const s={owner,w,d,h,x:it.x,z:it.z,y:mm(group.position.y),angle:it.rotation||0};
     const meta=it.assistant_carcass,spec=meta?.spec;
     const box=footprint(s);box.ignore=owner;obstacles.push(box);
+    if(spec?.coupeMS161){
+      const kit=cabinetKit(it);
+      if(kit){
+        const face={x:kit.x,z:kit.z,angle:kit.rotation};
+        obstacles.push(footprint({...face,...offset(face,0,(kit.depth-SLIDING_RESERVE)/2),
+          w:kit.width,d:SLIDING_RESERVE,y:kit.elevation_mm,h:kit.height}));
+      }
+    }
     if(!group.visible)continue;
     if(spec){
       const key=owner.slice(meta.group_id.length+1);
@@ -61,7 +70,10 @@ export function surveyInterior(scene){
       if(it.blank_axis==='horizontal'&&(key.startsWith('shelf-')||key==='bottom')&&
         (wall||(!spec.kitchenModel&&!spec.desk&&!spec.dresser&&spec.height>=1400))&&
         !(key==='bottom'&&spec.kitchenDryer)){
-        surfaces.push({...s,kind:wall||it.blank_shelf?.startsWith('glass/')?'glass':'shelf',y:s.y+h,w:w-32,d:d-28});
+        // MS 161 shelves are already recessed. Only the full-depth bottom carries the tracks.
+        const reserve=key==='bottom'&&spec.coupeMS161?SLIDING_RESERVE:0;
+        const kind=wall||it.blank_shelf?.startsWith('glass/')?'glass':'shelf';
+        surfaces.push(support(s,kind,0,h,-reserve/2,w-32,d-28-reserve));
       }
       if(spec.rods?.length&&key==='top'){
         for(const r of panelRods(it,items)){

@@ -109,3 +109,28 @@ test('the published collection contains 45 distinct full-colour meshes, each rea
  }
  assert.equal(distinct.size,45);
 });
+
+test('MS 161 keeps shoes and stacks clear of the tracks on all four walls',async()=>{
+ const {msDefault,SLIDING_RESERVE}=await import('../../backend/v2/cabinet_assets/planner/modus-ms161.mjs');
+ const {newWardrobe,wardrobeSpec}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs');
+ const {buildCarcass,placeCarcass}=await import('../../backend/v2/cabinet_assets/planner/carcass-model.mjs');
+ const {surveyInterior}=await import('../../backend/v2/cabinet_assets/planner/interior-survey.mjs');
+ const {arrangeInterior,footprint,offset,overlap}=await import('../../backend/v2/cabinet_assets/planner/interior-layout.mjs');
+ for(const depth of [400,450,600])for(const rotation of [0,90,180,270]){
+   const spec=wardrobeSpec({...newWardrobe(),width:1800,height:2200,depth,sections:2,
+     sectionShelves:[2,0],coupeMS161:{...msDefault(),pattern:'010',leaves:[1,2,3].map(()=>[{kind:'wood',mm:null}])}});
+   const built=buildCarcass(spec,{idPrefix:'qa'}),position={x:350,z:460,elevation_mm:0,rotation};
+   const items=placeCarcass(built,position).map(i=>({...i,assistant_carcass:{group_id:'qa',spec,position}}));
+   const entries=new Map(items.map(item=>{
+     const group=new THREE.Group();group.position.y=item.elevation_mm/1000;return [item.item_id,{group}];
+   }));
+   const adapter={items,room:{width:4200,depth:3600,height:2700,features:[]}};
+   const plan=arrangeInterior(surveyInterior({adapter,entries}));
+   const top=items.find(i=>i.item_id==='qa:top'),center={x:top.x,z:top.z,angle:rotation};
+   const tracks=footprint({...center,...offset(center,0,(depth-SLIDING_RESERVE)/2),
+     y:0,w:top.width,d:SLIDING_RESERVE,h:spec.height});
+   assert.ok(plan.every(p=>!overlap(footprint(p),tracks)));
+   assert.equal(plan.some(p=>p.id==='sneakers'||p.id==='boots'),depth>=450);
+   assert.equal(plan.some(p=>p.owner.startsWith('qa:shelf-')),depth>=450);
+ }
+});
