@@ -166,3 +166,19 @@
  }
  #planner-workspace .studio-menu-panel a{display:block}
 }
+
+/* Kept beside 3D in editing and client presentation, including narrow toolbars. */
+#planner-workspace .mf3d-stagebar #planner-interior:not([hidden]){
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex-shrink:0;
+ background:#eff5eb;color:#254d35;border:1px solid #b9d1b3;border-radius:7px;font-weight:650;
+}
+#planner-workspace #planner-interior:before{content:"";width:13px;height:13px;background:currentColor;clip-path:polygon(47% 0,58% 34%,100% 47%,58% 60%,47% 100%,34% 60%,0 47%,34% 34%)}
+#planner-workspace .mf3d-stagebar #planner-interior[aria-pressed="true"]{background:#21533c;color:white;border-color:#21533c}
+#planner-workspace #planner-interior:focus-visible{outline:2px solid #1864c7;outline-offset:2px}
+#planner-workspace #planner-interior[hidden]{display:none!important}
+#planner-workspace #planner-interior-gallery{
+ display:block;padding:9px 10px;text-align:center;border-radius:7px;background:#eff5eb;
+ color:#254d35;font-size:12px;line-height:1.45;font-weight:600;text-decoration:none
+}
+#planner-workspace #planner-interior-gallery:is(:hover,:focus-visible){background:#dcebd8;text-decoration:underline}
+@media(max-width:1250px){#planner-workspace .mf3d-stagebar{overflow-x:auto;scrollbar-width:thin}}

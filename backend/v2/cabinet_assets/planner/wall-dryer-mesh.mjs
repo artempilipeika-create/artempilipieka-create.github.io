@@ -58,6 +58,10 @@ export function buildDryerMeshes(factory,group,it,ghost){
   const geo=factory.acquire(key,()=>merged(emit));
   const mesh=factory.mesh(group,'drawerMetal',geo,key,offset,y,it.depth/2-s.depth/2+center,null,ghost);
   Object.assign(mesh.userData,{wallDryer:part,article:p.article,dryerColor:color});
+  if(part==='racks')mesh.userData.displayRacks=[
+    {width:span-30,depth:rackDepth,y:plates[0]+7,upper:false},
+    {width:span-30,depth:rackDepth,y:cups[0]+7,upper:true}
+  ];
  }
  piece('racks',metal,(rod,box)=>{
   const cross=(h,at,d=4)=>rod([-end,h,at],[end,h,at],d);

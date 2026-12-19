@@ -1,5 +1,5 @@
 import {ModusUI} from './modus-ui.mjs';
-import {PlannerWorkspace} from './workspace.mjs?v=20261209-compact-tools';
+import {PlannerWorkspace} from './workspace.mjs?v=20261220-interior-modus';
 import {StateAdapter} from './state-adapter.mjs?v=20261211-corner-plinth';
 import {History} from './history.mjs?v=20261212-assist';
 import {Interaction} from './interaction.mjs?v=20261213-dryer-fit';
@@ -479,7 +479,7 @@ class PlannerApplication {
   async replaceRenderer(softwareOnly){
     // Keep the current scene and its controls available until both implementations load.
     const [native,softwareModule]=await Promise.allSettled([
-      import('./scene.mjs?v=20261213-penal-cornice'),import('./canvas-renderer.mjs?v=steady-camera-2')
+      import('./scene.mjs?v=20261220-interior-modus'),import('./canvas-renderer.mjs?v=steady-camera-2')
     ]);
     const previous=this.scene,view=previous?.captureView?.(),oldMode=previous?.mode;
     const settings=previous&&{layer:previous.layer,clientView:previous.clientView,selectionScope:previous.selectionScope,

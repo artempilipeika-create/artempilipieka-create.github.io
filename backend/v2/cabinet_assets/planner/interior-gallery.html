@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Коллекция для интерьера · Martin Forest</title>
+<link rel="stylesheet" href="/account/planner/interior-gallery.css">
+<script type="module" src="/account/planner/interior-gallery.mjs"></script>
+</head><body>
+<header><a href="/">Martin Forest</a><a href="/constructor">В конструктор ↗</a></header>
+<main>
+<section>
+<p class="eyebrow">Интерьер / 45 моделей</p><h1>Коллекция предметов</h1>
+<p>Выберите предмет, чтобы рассмотреть его со всех сторон. В конструкторе кнопка «Оживить интерьер» расставит подходящие предметы по свободным местам.</p>
+<label for="group">Категория</label>
+<select id="group">
+<option value="appliance">Бытовая техника</option>
+<option value="kitchen">Кухонные аксессуары</option>
+<option value="wardrobe">Наполнение шкафов</option>
+<option value="furniture">Мебель</option>
+<option value="decor">Декор</option>
+<option value="plumbing">Мойки и смесители</option>
+</select>
+<nav aria-label="Предметы"></nav>
+</section>
+<figure>
+<div id="stage"><canvas aria-label="Трёхмерная модель предмета" tabindex="0"></canvas><output>Загружаем коллекцию…</output></div>
+<figcaption><div><h2 aria-live="polite"></h2><p id="dimensions"></p><p id="legend">Поверните модель мышью или пальцем</p></div>
+<div class="arrows"><button id="prev" aria-label="Предыдущий предмет">←</button><button id="next" aria-label="Следующий предмет">→</button></div>
+</figcaption></figure>
+</main><footer>Размеры указаны для визуализации. Для монтажа используйте чертежи производителя. Декор не входит в смету, деталировку и производственные файлы.</footer>
+</body></html>
