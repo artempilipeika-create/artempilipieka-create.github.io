@@ -114,6 +114,7 @@ function select(p){
   dispose=()=>{active=false;holder.replaceChildren()};
   request('/'+r.release_id+'/guide/'+p.no).then(res=>{
     if(active)dispose=viewScene(holder,res.parts,{guide:res.guide,whole:()=>$('whole').click(),
+      downloadMount:i=>{location.href=api+'/'+r.release_id+'/sheets/assembly?panel='+p.no+'&detail='+i},
       module:()=>request('/'+r.release_id+'/model?panel='+p.no)});
   }).catch(()=>{if(active)holder.replaceChildren(button('Повторить загрузку детали',()=>select(p)))});
 }
@@ -189,16 +190,16 @@ function approval(r){
     catch(e){if(e.name!=='AbortError'&&release===r)copy.click()}
   };
 }
-async function pdfSheet(key,kind){
+async function pdfSheet(key,kind,detail){
   const stamp=generation;
   notify('Готовим чертёж А3…');
   try{
-    const res=await fetch(api+'/sheets/'+kind,{...post({token:key}),credentials:'omit',cache:'no-store'});
+    const res=await fetch(api+'/sheets/'+kind+(detail==null?'':'?detail='+detail),{...post({token:key}),credentials:'omit',cache:'no-store'});
     if(!res.ok)throw Error('Не удалось подготовить лист. Проверьте доступ к выпуску.');
     const blob=await res.blob();
     if(stamp!==generation)return;
     const link=el('a');
-    link.href=URL.createObjectURL(blob);link.download='MF-'+kind+'-A3.pdf';
+    link.href=URL.createObjectURL(blob);link.download='MF-'+(detail==null?kind:'mount-'+(detail+1))+'-A3.pdf';
     document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000);notify();
   }catch(err){if(stamp===generation)notify(err.message,true)}
 }
@@ -380,6 +381,7 @@ async function scan(){
     if(pass!==generation)return;
     notify();dispose=viewScene($('viewer'),res.parts,{
       guide:res.guide,
+      downloadMount:i=>pdfSheet(key,'assembly',i),
       whole:()=>openWhole(()=>request('/model',{...post({token:key}),credentials:'omit'})),
       module:()=>request('/model?module=true',{...post({token:key}),credentials:'omit'}),
       sheets:kind=>pdfSheet(key,kind)

@@ -126,7 +126,9 @@ export function viewScene(root,parts,actions={}){
   body.append(menu);
   if(guide&&!p.guide){
     const tabs=el('div','','guide-tabs controls');
-    for(const [i,title] of ['Соединения','По шагам','Фурнитура'].entries()){
+    const choices=['Соединения','По шагам','Фурнитура'];
+    if(guide.cards?.length){choices.push('Монтаж');tabs.classList.add('with-mounts')}
+    for(const [i,title] of choices.entries()){
       const b=button(title,()=>go(4+i));
       tabs.append(b);
     }
@@ -150,7 +152,7 @@ export function viewScene(root,parts,actions={}){
     extra.hidden=s<4;extra.replaceChildren();
     if(s>=4){
       figure.replaceChildren();
-      cleanup=workshop(extra,parts,guide,s-4,{el,button,table,mm,machiningNote},()=>stamp===generation);
+      cleanup=workshop(extra,parts,guide,s-4,{el,button,table,mm,machiningNote,downloadMount:actions.downloadMount},()=>stamp===generation);
       return;
     }
     info.replaceChildren(el('h3',[

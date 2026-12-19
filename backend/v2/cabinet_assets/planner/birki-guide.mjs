@@ -1,4 +1,5 @@
 import {geometry,projection,show3d} from './birki-model.mjs';
+import {mounts} from './birki-mounts.mjs';
 
 const faces=[['W1','W2'],['L1','L2'],['Пласть 1','Пласть 2']];
 const names={pin:'Установите держатель в стойку. Опустите полку на опору.',
@@ -141,6 +142,8 @@ export function workshop(root,parts,guide,mode,ui,alive){
       figure.onpointermove=e=>{if(start!=null){yaw+=(e.clientX-start)*.01;start=e.clientX;draw()}};
       figure.onlostpointercapture=()=>{start=null};
     });
+  }else if(mode===3){
+    mounts(root,guide.cards,ui,label);
   }else if(mode===2){
     add(el('h3',selected.module+' · Фурнитура'),caption('По сохранённой модели. Единица учёта указана в последнем столбце.'));
     if(items.length)add(table(['Наименование','Артикул','Кол-во'],items.map(v=>[[v.name,v.size].filter(Boolean).join(' · '),v.sku||'—',v.qty+' '+v.unit])));

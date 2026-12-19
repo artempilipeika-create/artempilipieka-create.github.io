@@ -2,9 +2,9 @@
 from collections import Counter, defaultdict
 import re
 
-from . import label_model as model, label_marks
+from . import label_model as model, label_marks, label_install_native as native
 
-CACHE = 'assembly_v1'
+CACHE = 'assembly_v2'
 # Only controlled descriptions, dimensions and catalogue numbers leave the archive.
 TYPES = (
     ('confirmat', 'Конфирмат', r'конф[ие]рмат|евровинт'),
@@ -70,6 +70,10 @@ def identify(v):
             return None
         name='Ручка-профиль' if 'ручка' in label else 'Профиль'
         return dict(type='profile',name=name,sku=sku,size=f'{length:g} мм' if length else '',unit='шт.')
+    if obj in (3001,4001,4004):
+        device=native.device(v,sku)
+        if device:
+            return device
     if obj not in (3001,4001,4004) or obj==4004 and not sku:
         return None
     for key,name,pattern in PATTERNS:
@@ -106,7 +110,7 @@ def extract(tree,parts):
     groups={}
     for p in parts:
         roots[p['group'].split('/')[0]].add(p['group'])
-        groups.setdefault(p['group'],dict(items=[],unknown=0,ambiguous=False))
+        groups.setdefault(p['group'],dict(items=[],unknown=0,ambiguous=False,panels={}))
     owner={}
     products=[]
     families=defaultdict(list)
@@ -119,14 +123,17 @@ def extract(tree,parts):
         root=str(parents[0][0] if parents else serial)
         if bound:
             source=None
+            panel=parts[bound-1]
+            groups[panel['group']]['panels'][str(bound)]=native.panel_info(parents,str(v.get('Name','')))
         elif v.get('Type') in (3001,4001,4004,2004):
             info=identify(v)
             if info and (parent is None or info['type'] in FASTENERS and parent['type'] not in FASTENERS):
                 source=dict(info,refs=[])
+                native.specialise(source,parents,v,t)
                 if info['type']=='pin':
                     source['origin']=model.rounded(model.apply(t,(0,0,0)))
                 products.append((root,source))
-                if parent is not None and parent['type'] in ('hinge','angle','lift') and info['type']=='screw':
+                if parent is not None and parent['type'] in {'hinge','angle'} | native.DEVICES and info['type']=='screw':
                     families[('native',id(parent))].append(source)
                 elif len(parents)>1 and re.search('петл|уголок',parents[-1][1],re.I):
                     families[('block',parents[-1][0])].append(source)
@@ -136,7 +143,16 @@ def extract(tree,parts):
                     for key in roots.get(root,()):
                         groups[key]['unknown']+=1
         owner[serial]=source
+        if batch and source is None and not bound:
+            tag=' '.join(s for _,s in parents[-2:])
+            if re.search(r'стяжк[аи]\s+AKS\s+13267\b',tag,re.I):
+                source=dict(type='socket',name='Гнездо стяжки',size='',sku='13267',unit='шт.',refs=[])
+                products.append((root,source))
         if source is not None:
+            if source['type']=='hinge' and source['fit']['variant']=='Витрина':
+                for start,direction,r,depth,_,_ in batch:
+                    if r>.1 and depth>.2 and len(source.get('profileHoles',[]))<16:
+                        source.setdefault('profileHoles',[]).append([model.rounded(start),model.rounded(direction),r*2,depth])
             holes.extend(batch)
             sources.extend([source]*len(batch))
         if len(holes)>30000 or len(products)>12000:
@@ -181,7 +197,9 @@ def extract(tree,parts):
 
 def inventory(data):
     fields=('type','name','size','sku','unit')
-    counts=Counter(tuple(item[k] for k in fields) for item in data.get('items',()))
+    counts=Counter(tuple(item[k] for k in fields) for item in data.get('items',()) if item['type']!='socket')
+    if data.get('ties'):
+        counts[('tie','Стяжка столешницы','100 мм','13267','шт.')]+=data['ties']
     return [dict(zip(fields,values),qty=count) for values,count in
             sorted(counts.items(),key=lambda entry:entry[0][1:])]
 

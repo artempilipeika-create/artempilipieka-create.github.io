@@ -151,7 +151,7 @@ def sequence(panels,data,joins):
     captured={b for a,b,v,_,_ in joins if v['type']=='groove'}
     sides=[p for p in parts if p['kind'].startswith(('Боковина','Стойка','Перегородка')) and sheet.category(p)=='case']
     shelves=[p for p in parts if p['kind']=='Полка' and p['no'] not in fixed]
-    fronts=[p for p in parts if sheet.category(p)=='front']
+    fronts=[p for p in parts if sheet.category(p)=='front' or data.get('panels',{}).get(str(p['no']),{}).get('frameBox')]
     boxes=[p for p in parts if sheet.category(p)=='drawer']
     backs=[p for p in parts if sheet.role(p)=='Задняя стенка' and p['dim'][2]<=10 and sheet.category(p)=='case']
     inset=[p for p in parts if p['no'] in captured]
@@ -211,6 +211,8 @@ def guide(group,selected,data,cuts):
         return dict(steps=[],joints=[],items=hw.inventory(data),notes=notes+['Сложный модуль. Соединения и порядок сборки требуют проверки.'])
     joins=list(joints(panels,data,cuts))
     steps=sequence(group,data,joins)
+    from .label_mounts import cards
+    details=cards(panels,selected,data,joins,steps)
     for step in steps:
         step['parts']=[index[n] for n in step['parts']]
     pairs={}
@@ -223,4 +225,4 @@ def guide(group,selected,data,cuts):
         if op:
             mount['groove']=op
         row['mounts'].append(mount)
-    return dict(steps=steps,joints=list(pairs.values()),items=hw.inventory(data),notes=notes)
+    return dict(steps=steps,joints=list(pairs.values()),items=hw.inventory(data),notes=notes,cards=details)

@@ -379,15 +379,21 @@ def router(settings):
                 error(404,'LABEL_UNAVAILABLE')
 
     @api.post(UPLOAD+'/sheets/{kind}')
-    def sheets_qr(kind:str,body:Scan):
+    def sheets_qr(kind:str,body:Scan,detail:int|None=None):
         from .label_sheets import document
         row,extra=view_record(settings,qr=body.token,machining=kind=='assembly')
+        if detail is not None:
+            from .label_mount_pdf import document as installation
+            return installation(kind,row['parts'],extra,row['part_no'],detail)
         return document(kind,row['parts'],extra,row['part_no'])
 
     @api.get(UPLOAD+'/{rid}/sheets/{kind}')
-    def sheets_owner(rid:UUID,kind:str,request:Request):
+    def sheets_owner(rid:UUID,kind:str,request:Request,detail:int|None=None,panel:int|None=None):
         from .label_sheets import document
         row,extra=view_record(settings,rid=rid,request=request,machining=kind=='assembly')
+        if detail is not None:
+            from .label_mount_pdf import document as installation
+            return installation(kind,row['parts'],extra,panel,detail)
         return document(kind,row['parts'],extra)
 
     @api.get(UPLOAD+'/{rid}')

@@ -221,10 +221,11 @@ def extras(tree,parts):
                 visit(child,t,root)
     visit(tree.get('Model'),model.IDENTITY)
     model.check(len(positions)==len(parts))
-    from . import label_hardware
+    from . import label_hardware, label_install_joints
+    assemblies=label_install_joints.prepare(label_hardware.extract(tree,parts),parts,machining,profiles)
     return dict(grain=positions,profiles=profiles,meshes=meshes,instances=instances,skipped=missing,
                 fittings=[[*key,n] for key,n in fittings.items()]) | {
-                    label_machining.CACHE:machining,label_hardware.CACHE:label_hardware.extract(tree,parts)}
+                    label_machining.CACHE:machining,label_hardware.CACHE:assemblies}
 
 
 def whole(parts,extra,selected=None,*,single=False):
