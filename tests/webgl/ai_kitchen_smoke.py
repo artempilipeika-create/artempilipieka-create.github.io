@@ -1057,6 +1057,12 @@ if __name__=='__main__':
     a=p.parse_args()
     def check(page,projects,pid):
         if a.live:
+            for name in ['interior-gallery.mjs','interior-layout.mjs','interior-scene.mjs',
+                         'interior-catalog.mjs','interior-survey.mjs','interior-models.mjs',
+                         'canvas-renderer.mjs','workspace.mjs','mf-interior-45.bin']:
+                asset=page.request.get(ORIGIN+'/account/planner/'+name)
+                assert asset.ok and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
+            print('Published interior pack, toolbar, placement, gallery and software renderer match this revision',flush=True)
             for name in ['ai-kitchen.mjs','ai-kitchen-project.mjs','ai-kitchen-ui.mjs','ai-kitchen.css','wall-dryer.mjs','wall-dryer-mesh.mjs','wall-dryers.json','module-card-images/studio-wall-dryer.webp','furniture-core.js','module-mesh.mjs','materials/egger-f243-st76.webp']+['module-card-images/ai-'+key+'.webp' for key in MODELS]:
                 asset=page.request.get(ORIGIN+'/account/planner/'+name)
                 assert asset.ok and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
