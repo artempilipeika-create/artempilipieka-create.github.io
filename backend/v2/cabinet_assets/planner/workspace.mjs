@@ -21,7 +21,18 @@ export class PlannerWorkspace {
     const bar=document.querySelector('.mf3d-stagebar'),tools=get('planner-tools');
     const modes=document.querySelector('.mf3d-segment');
     // Move the existing nodes (and listeners), rather than duplicate controls.
-    bar.replaceChildren(get('studio-toggle-library'),modes,tools,get('reset-view'),get('planner-fit-room'),get('planner-client'),get('studio-toggle-inspector'));
+    const interior=button('planner-interior','Оживить интерьер','Оживить интерьер');
+    this.interiorButton=interior;
+    interior.setAttribute('aria-pressed','false');
+    on(interior,'click',()=>{
+      const v=this.app.scene;
+      if(!v?.interior)return;
+      if(v.xrayEnabled){this.app.adapter.status('Для декора выключите режим прозрачности.');return;}
+      if(v.mode!=='3d')this.app.setView('3d');
+      v.onInteriorChange=()=>this.paintInterior();
+      v.interior.toggle();
+    });
+    bar.replaceChildren(get('studio-toggle-library'),modes,interior,tools,get('reset-view'),get('planner-fit-room'),get('planner-client'),get('studio-toggle-inspector'));
     get('studio-toggle-library').setAttribute('aria-controls',this.library.id);
     get('studio-toggle-inspector').setAttribute('aria-controls',this.inspector.id);
     get('studio-toggle-library').onclick=()=>this.panel('left',!this.left,{focus:true});
@@ -162,7 +173,19 @@ export class PlannerWorkspace {
     const fit=this.get('reset-view');fit.textContent=on?'Показать всю кухню':'Общий вид';fit.title=on?'Показать всю кухню':'Показать кухню';fit.setAttribute('aria-label',fit.title);
     requestAnimationFrame(()=>{this.app.scene.resize();if(on)this.app.scene.fit('kitchen');else if(this.technicalView&&this.app.scene.restoreView){this.app.scene.restoreView(this.technicalView);this.app.bridge.view(this.technicalView.mode);}else this.app.scene.fit('kitchen');this.app.paintMode();});
   }
+  paintInterior(){
+    const b=this.interiorButton;
+    if(!b)return;
+    const i=this.app.scene?.interior;
+    b.hidden=!i;
+    b.setAttribute('aria-pressed',String(Boolean(i?.active)));
+    b.setAttribute('aria-busy',String(Boolean(i?.loading)));
+    const label=i?.loading?'Отменить загрузку':i?.active?'Скрыть декор':'Оживить интерьер';
+    b.textContent=label;b.setAttribute('aria-label',label);
+    b.title=i?.active?'Убрать предметы интерьера':i?.loading?'Отменить загрузку моделей':'Добавить предметы в 3D без изменения цены и деталей';
+  }
   paintCameraButtons(){
+    this.paintInterior();
     const client=this.isClient(),front=client&&this.app.scene.mode==='3d'&&this.app.scene.clientView==='front';
     for(const [id,label,title]of [['mode-3d',client?'Клиентский 3D':'3D',client?'Клиентский 3D':'3D'],['planner-front',client?'Фасадный':'Спереди',client?'Фасадный ракурс кухни':'Фронтальный вид']]){
       const b=this.get(id);b.textContent=label;b.setAttribute('aria-label',title);

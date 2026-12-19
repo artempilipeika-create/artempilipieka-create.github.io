@@ -82,6 +82,11 @@ def router(*,track_usage=False):
         'render-rooms/kitchen.glb','render-rooms/wardrobe.glb','render-rooms/file-studio.mjs','render-rooms/file-studio.css'})
     planner_files.update(f'render-rooms/{n:02d}.{ext}' for n in range(1,16) for ext in ('glb','webp'))
     planner_files.update({'interior-catalog.mjs','interior-pack.mjs','interior-studio.mjs','interior-studio.css'})
+    planner_files.update({'interior-scene.mjs','interior-layout.mjs','interior-survey.mjs','mf-interior-45.bin'})
+    planner_files.update({'interior-gallery.mjs','interior-gallery.css','interior-models.mjs'})
+    @api.get('/interior-models')
+    def interior_collection():
+        return Response((root/'planner/interior-gallery.html').read_bytes(),media_type='text/html',headers={'Content-Security-Policy':CSP})
     @api.get('/interior-studio')
     def interior_model_studio():
         local_images=CSP.replace("img-src 'self'", "img-src 'self' blob:").replace("connect-src 'self'", "connect-src 'self' blob:")
