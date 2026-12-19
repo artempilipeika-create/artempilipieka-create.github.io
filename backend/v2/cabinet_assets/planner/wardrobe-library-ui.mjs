@@ -79,7 +79,7 @@ function sectionSummary(record){
 }
 
 export class WardrobeLibraryUI{
- constructor(ui){
+ constructor(ui,footer){
   this.ui=ui;this.app=ui.app;this.token=0;this.supports=isWardrobe;
   this.style=Object.assign(node('link'),{rel:'stylesheet',href:'/account/planner/wardrobe-library.css'});
   document.head.append(this.style);
@@ -91,8 +91,13 @@ export class WardrobeLibraryUI{
     button('Сохранить шкаф',()=>this.save('wardrobe')));
   head.classList.add('wl-header');
   ui.dialog.querySelector('#assistant-title').after(head);
+  this.saveProduct=button('Сохранить изделие',()=>this.save('wardrobe'),'wl-save-product');
+  this.createRoom=button('Перейти к созданию помещения',()=>this.measureRoom(),'assistant-primary wl-create-room');
+  footer.append(this.saveProduct,this.createRoom);
+  this.events=new AbortController();
   const room=this.app.roomSetup?.dialog;
   if(room){
+   room.addEventListener('close',()=>this.returnToWardrobe(),{signal:this.events.signal});
    this.intro=group(button('Создать шкаф без помещения',()=>ui.open('create','wardrobe')),
     button('Мои изделия',()=>this.browse('wardrobe')));
    this.intro.classList.add('wl-intro');room.querySelector('header').append(this.intro);
@@ -100,13 +105,13 @@ export class WardrobeLibraryUI{
   this.unsubscribe=this.app.bridge.subscribe(reason=>{
    if(reason==='before-project'||reason==='project')this.reset();
   });
-  this.events=new AbortController();
   const canvas=this.app.scene.canvas;
   canvas.addEventListener('dragover',e=>this.dragOver(e),{signal:this.events.signal});
   canvas.addEventListener('drop',e=>this.drop(e),{signal:this.events.signal});
   canvas.addEventListener('dragleave',()=>{if(this.drag)this.app.scene.clearPreview();},{signal:this.events.signal});
  }
  reset(){
+  if(this.app.roomSetup)delete this.app.roomSetup.dialog.dataset.wardrobeReturn;
   this.token++;this.endDrag();this.popup.close();this.source=null;this.product=null;this.section=null;
  }
  dispose(){
@@ -116,10 +121,45 @@ export class WardrobeLibraryUI{
   const ui=this.ui;
   this.header.hidden=ui.isDresser||ui.isDesk||Boolean(ui.photoPlan?.onDraftSave);
   for(const b of this.header.children)b.disabled=ui.busy;
-  if(!this.header.hidden&&!roomReady(this.app.adapter.room)){
-   ui.manual.hidden=true;ui.send.hidden=true;ui.rowButton.hidden=true;
-   if(ui.step===4)ui.remaining.hidden=true;
+  const beforeRoom=!this.header.hidden&&!roomReady(this.app.adapter.room);
+  this.saveProduct.hidden=this.header.hidden||ui.step!==4;
+  this.createRoom.hidden=this.saveProduct.hidden||!beforeRoom;
+  this.saveProduct.disabled=this.createRoom.disabled=ui.busy;
+  if(beforeRoom){
+   ui.manual.hidden=ui.send.hidden=ui.rowButton.hidden=ui.apply.hidden=true;
+   if(ui.step===4){
+    ui.remaining.hidden=false;
+    ui.remaining.textContent='После замера вы вернётесь к этому шкафу. Сохранить его в «Моих изделиях» можно отдельно.';
+   }
   }
+ }
+ measureRoom(){
+  const ui=this.ui,setup=this.app.roomSetup;
+  if(ui.busy||this.createRoom.hidden||!validateInputs(ui))return;
+  if(roomReady(this.app.adapter.room)){ui.controls();return;}
+  // Keep the draft in its open wizard. Reuse an existing measurement form
+  // (including partially entered dimensions) if it was underneath the wizard.
+  const room=setup.dialog;
+  room.dataset.wardrobeReturn='';
+  if(room.open){
+   room.close();
+   room.showModal();
+   setup.fields.width.focus();
+  }else setup.open();
+ }
+ returnToWardrobe(){
+  const ui=this.ui,room=this.app.roomSetup.dialog;
+  // A re-shown native dialog can still deliver its previous queued close event.
+  if(room.open||!room.hasAttribute('data-wardrobe-return'))return;
+  delete room.dataset.wardrobeReturn;
+  if(!ui.dialog.open||ui.disposed)return;
+  ui.controls();
+  const ready=roomReady(this.app.adapter.room);
+  if(ready){
+   ui.draw();
+   ui.output.textContent='Комната создана. Проверьте размеры шкафа перед добавлением в проект.';
+  }
+  (ready?ui.manual:this.createRoom).focus();
  }
  sectionActions(parent){
   if(this.ui.photoPlan?.onDraftSave)return;

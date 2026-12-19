@@ -16,7 +16,7 @@ from backend.v2.wardrobe_library import Template
 from tests.webgl.navigation import click_bazis_export
 
 
-def scenario(page, projects, pid):
+def mock_library(page):
     rows = {}
     validator = TypeAdapter(Template)
 
@@ -40,6 +40,94 @@ def scenario(page, projects, pid):
         route.fulfill(json={'id': key, 'version': rows[key]['version']})
 
     page.route('**/api/v2/wardrobe-library**', library)
+    return rows
+
+
+def room_actions(page, projects, pid):
+    """Continue a design with and without the measurement dialog already open."""
+    rows = mock_library(page)
+    form = page.locator('#planner-assistant-dialog')
+    footer = form.locator('.assistant-footer')
+    save = button(footer, 'Сохранить изделие')
+    measure = button(footer, 'Перейти к созданию помещения')
+    room = page.locator('#room-setup')
+    popup = page.locator('#wardrobe-library')
+    for coupe in (False, True):
+        key = str(uuid4())
+        projects.projects[key] = dict(deepcopy(projects.projects[pid]), project_id=key)
+        projects.projects[key]['scene']['room']['setup_complete'] = False
+        page.evaluate('id=>MF_PLANNER.bridge.open(id)', key)
+        expect(room).to_be_visible()
+        if coupe:
+            room.locator('#room-setup-close').click()
+            page.locator('#planner-assistant').click()
+            page.locator('#planner-coupe').click()
+        else:
+            room.locator('#room-setup-width').fill('4960')
+            button(room, 'Создать шкаф без помещения').click()
+        expect(save).not_to_be_visible()
+        width = 1860 if coupe else 920
+        field(form, 'Ширина, мм').fill(str(width))
+        button(form, '2. Полки').click()
+        cell = form.locator('.wardrobe-figure .niche-target[data-section="0"][data-niche="0"]').first
+        cell.focus()
+        cell.press('Enter')
+        field(form, 'Добавить полок в нишу').select_option('2')
+        button(form, 'Добавить полки').click()
+        if coupe:
+            button(form, '4. Фасады').click()
+            form.locator('[data-coupe-edit]').click()
+            doors = page.locator('#ms161')
+            doors.locator('[data-count="3"]').click()
+            doors.locator('[name=finish]').select_option('A19')
+            doors.locator('[data-action=save]').click()
+        button(form, '5. Материалы').click()
+        expect(save).to_be_visible()
+        expect(measure).to_be_visible()
+        expect(button(footer, 'Проверить по размерам')).not_to_be_visible()
+        save.click()
+        popup.locator('input').fill('QA '+str(width))
+        button(popup, 'Сохранить').click()
+        expect(popup).to_be_hidden()
+        assert len(rows) == 1 + int(coupe)
+        assert not projects.projects[key]['scene']['items']
+        measure.click()
+        length = room.locator('#room-setup-width')
+        expect(length).to_be_focused()
+        if not coupe:
+            expect(length).to_have_value('4960')
+        room.locator('#room-setup-close').click()
+        expect(measure).to_be_focused()
+        measure.click()
+        length.fill('900')
+        room.locator('#room-setup-depth').fill('3500')
+        room.locator('#room-setup-height').fill('2750')
+        room.locator('#room-setup-apply').click()
+        expect(room.locator('#room-setup-error')).to_be_visible()
+        length.fill('4960')
+        room.locator('#room-setup-apply').click()
+        expect(room).not_to_be_visible()
+        expect(measure).not_to_be_visible()
+        expect(save).to_be_visible()
+        check = button(footer, 'Проверить по размерам')
+        expect(check).to_be_focused()
+        check.click()
+        button(footer, 'Добавить в проект').click()
+        expect(form).not_to_be_visible()
+        page.evaluate('() => MF_PLANNER.bridge.save()')
+        data = projects.projects[key]['scene']
+        Scene.model_validate(data)
+        assert data['room']['width'] == 4960 and data['room']['setup_complete']
+        spec = data['items'][0]['assistant_carcass']['spec']
+        assert spec['width'] == width and spec['sectionShelves'][0] == 2
+        if coupe:
+            assert spec['coupeMS161']['finish'] == 'A19' and len(spec['coupeMS161']['leaves']) == 3
+        assert len(rows) == 1 + int(coupe)
+        print('PASS wardrobe footer / room / return', width, flush=True)
+
+
+def scenario(page, projects, pid):
+    rows = mock_library(page)
     page.set_default_timeout(45000)
     page.set_default_navigation_timeout(90000)
     popup = page.locator('#wardrobe-library')
@@ -184,5 +272,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.live:
         qa.ORIGIN = 'https://www.martinforest.by'
+    qa.exercise(args.live, room_actions)
     qa.exercise(args.live, scenario)
     print('PASS wardrobe library', 'published assets' if args.live else 'local assets')

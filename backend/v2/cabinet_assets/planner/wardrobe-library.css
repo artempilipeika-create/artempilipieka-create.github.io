@@ -43,7 +43,12 @@ body:has(#wardrobe-library.wl-side[open]) #studio-empty-scene{visibility:hidden}
 .furniture-choice-dialog button.ward-library-picker{width:100%;margin-top:12px;min-height:44px}
 body[data-room-ready=true] #room-setup .wl-intro,#room-setup:not([data-section=room]) .wl-intro{display:none}
 #room-setup .wl-intro{margin:12px 0 0}
+#room-setup[data-wardrobe-return] .wl-intro,
+#room-setup[data-wardrobe-return] footer > button:not(#room-setup-apply){display:none}
+#planner-assistant-dialog .assistant-footer .wl-save-product{margin-inline-start:auto}
+#planner-assistant-dialog .assistant-footer .wl-create-room{max-width:100%;white-space:normal}
 @media(max-width:680px){
+ #planner-assistant-dialog .assistant-footer :is(.wl-save-product,.wl-create-room){width:100%;min-height:44px}
  #planner-assistant-dialog .assistant-head:has(.wl-header:not([hidden])){flex-wrap:wrap;gap:8px}
  #planner-assistant-dialog .wl-header{flex:1 0 100%;order:3}
  #wardrobe-library .wl-image{width:88px}

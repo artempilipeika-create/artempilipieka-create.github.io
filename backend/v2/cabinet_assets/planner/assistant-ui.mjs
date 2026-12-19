@@ -135,7 +135,7 @@ export class AssistantUI{
    this.rowEditor.open({id:editing?this.current.metadata.group_id:null,fields:this.fields,materials:materialIds,
     name:this.cabinetName,editOptions:editing||this.library?.source?this.materialOptions():null});
   });footer.append(this.rowButton);
-  this.library=new WardrobeLibraryUI(this);
+  this.library=new WardrobeLibraryUI(this,footer);
   this.app.cabinets?.sync();
   this.unsubscribe=this.app.bridge.subscribe(reason=>{if(reason==='before-project'||reason==='project'){this.epoch=(this.epoch||0)+1;this.pending=null;this.furniture.dialog.close();this.photo.dialog.close();this.dialog.close();if(this.rowEditor.dialog.open)this.rowEditor.dialog.close();}});
   const url=new URL(location.href);
@@ -1037,8 +1037,8 @@ export class AssistantUI{
   this.next.disabled=this.busy;this.previous.disabled=this.busy;this.mode.disabled=this.busy;this.steps.forEach(b=>b.disabled=this.busy);
   this.form.querySelectorAll('input,select,button').forEach(b=>b.disabled=this.busy||b.dataset.unavailable==='true');
   this.apply.hidden=!this.pending;this.apply.textContent=this.photoPlan?.onDraftSave?'Сохранить в черновике':this.mode.value==='update'?'Применить изменения':'Добавить в проект';
-  this.library?.sync();
   this.remaining.hidden=Boolean(this.fields.coupeMS161)||Boolean(this.photoPlan)||this.isDesk||this.isDresser;this.remaining.textContent=this.remaining.hidden?'':'Проверка ИИ запускается только по кнопке. Пробных обращений на сайте осталось: '+this.remainingCount+'.';
+  this.library?.sync();
  }
  materialOptions(){
   const selectedMaterials=Object.fromEntries(Object.entries(this.materials||{}).map(([role,m])=>[role,m?.variant_id]));

@@ -113,7 +113,7 @@ export class RoomSetup{
     });
     for(const k of ['width','depth','height'])document.getElementById('room-'+k).value=String(r[k]);
     this.dialog.close();this.app.scene.fit('room');this.app.adapter.status('Комната сохранена. Можно расставлять мебель.');
-    if(!this.wasReady){this.app.workspace.panel('left',true);window.MF3D_STUDIO.showPane('catalog');}
+    if(!this.wasReady&&!this.dialog.hasAttribute('data-wardrobe-return')){this.app.workspace.panel('left',true);window.MF3D_STUDIO.showPane('catalog');}
   }
   preview(){
     if(!this.draft)return;const r=this.readDimensions();this.surveyEditor.update(r);this.previewRoot.replaceChildren(el('h3','План замера'));
