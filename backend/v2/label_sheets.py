@@ -217,6 +217,11 @@ def explosion(c,src,rect,selected):
         move=[0,0,0]
         if s['kind']=='front':
             move[2]=step*1.65
+            if selected is not None:
+                # Lay out the door set alongside the case. Its surface should
+                # not hide the leaders pointing to the receiving side panels.
+                move[0]=-extent(total)[0]-step
+                move[1]=move[0]*.18+move[2]*.32
         elif s['kind'] not in ('hardware','profile'):
             move[axis]=step*(1 if at[axis]>center[axis] else -1)
         elif s['kind']=='profile':
@@ -241,7 +246,8 @@ def explosion(c,src,rect,selected):
         a,b=pts[:n],pts[n:]
         for j,q in enumerate([a,b]+[[a[i],a[(i+1)%n],b[(i+1)%n],b[i]] for i in range(n)]):
             tone=Color(*(.22+.78*v if j<2 else .13+.68*v for v in (rgb.red,rgb.green,rgb.blue)))
-            faces.append((sum(t[2] for t in q)/len(q),[point(t) for t in q],SKY if active else tone,BLUE if active else DEEP))
+            faces.append(((active,sum(t[2] for t in q)/len(q)),[point(t) for t in q],
+                          HexColor('#3897DB') if active else tone,BLUE if active else DEEP))
         pos=mark(panel)
         if pos=='—' or pos in tagged:
             continue
@@ -592,6 +598,11 @@ def document(kind,parts,extra,selected=None):
     album.edition=True
     groups=sorted(grouped.items(),key=lambda g:int(g[1][0]['module'][1:]) if re.fullmatch('М[0-9]+',g[1][0]['module']) else 100000)
     views=[module(items,extra,len(roots[root.split('/')[0]])==1) for root,items in groups]
+    if selected and not is_xray:
+        from .label_card import add_card
+        add_card(album,views[0],selected)
+        return Response(album.pdf(),media_type='application/pdf',headers={
+            'Content-Disposition':'inline; filename="MF-assembly-A3.pdf"','Cache-Control':'private, no-store'})
     links={}
     details={}
     if len(views)>1:

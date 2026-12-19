@@ -74,7 +74,12 @@ def test_customer_view_qr_owner_and_sheets(api,admin_user,settings,monkeypatch):
         response=fetch('sheets/'+kind,qr)
         assert response.status_code==200
         pdf=PdfReader(BytesIO(response.content))
-        assert len(pdf.pages)==1
+        assert len(pdf.pages)==(2 if kind=='assembly' else 1)
+        if kind=='assembly':
+            instructions=pdf.pages[1].extract_text()
+            assert 'Ручная присадка' in instructions and 'Ø5' in instructions
+            assert '121' in instructions and 'М8' not in instructions
+            assert 'private' not in instructions and 'Присадка фасадов' not in instructions
         page=pdf.pages[0]
         assert int(page.mediabox.width)==1190
         text=page.extract_text()
