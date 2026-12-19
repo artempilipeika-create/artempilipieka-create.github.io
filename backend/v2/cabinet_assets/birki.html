@@ -21,11 +21,24 @@
 </form>
 <label id="list" hidden>Сохранённые выпуски<select id="releases"></select></label>
 <section id="current" hidden>
+<section class="box showcase">
+<div class="bar"><h2>Вся модель</h2><button class="green" id="whole">Открыть в 3D</button></div>
+<div class="row"><span class="caption">Альбомы А3</span><a id="sheets-assembly" target="_blank" rel="noopener">Сборка и монтаж ↗</a><a id="sheets-xray" target="_blank" rel="noopener">Рентген 2D ↗</a></div>
+<div id="approval">
+<h3>Согласование с заказчиком</h3>
+<p class="caption">По отдельной ссылке можно без входа посмотреть весь проект в цвете и в рентгене. Чертежи, заметки и файл БАЗИС останутся в мастерской. Ответ заказчик пришлёт в мессенджере.</p>
+<div class="row"><button id="review-create">Создать ссылку заказчику</button>
+<a id="review-open" hidden target="_blank" rel="noopener noreferrer">Посмотреть как заказчик ↗</a>
+<button id="review-copy" hidden>Скопировать ссылку заказчику</button>
+<button id="review-share" hidden>Поделиться</button><button id="review-off" hidden>Отключить ссылку</button></div>
+<p role="status" id="review-message" class="caption"></p>
+</div>
+</section>
 <div class="box">
 <div class="bar"><span id="summary"></span><span class="badge" id="state"></span></div>
 <p id="privacy"></p>
 <div class="row"><button id="publish" class="green">Открыть доступ по QR</button>
-<button id="disable" hidden>Отозвать все QR выпуска</button>
+<button id="disable" hidden>Отозвать все ссылки выпуска</button>
 <button id="bind" hidden>Подготовить .bir для печати</button></div>
 <section id="automatic" class="automatic" hidden>
 <h2>Печать по позиции · MF Edge v5</h2>
@@ -55,6 +68,8 @@
 </div></section>
 </section>
 <div id="viewer" hidden></div>
+<div id="customer" hidden></div>
+<dialog id="scene-window" aria-label="Вся модель"><div class="bar"><h2>Вся модель</h2><button id="close-scene" type="button">Закрыть ×</button></div><div id="whole-view"></div></dialog>
 <section id="slip" hidden></section>
 <noscript>Включите JavaScript для просмотра детали.</noscript>
 </main></body></html>

@@ -63,7 +63,7 @@ function sheet(p,g){
   node.append(table(['Поз.','Панели узла','Размеры, мм'],g.rows.filter(r=>r.p.unit===p.unit).map(({p:q})=>[q.pos||'—',q.kind+(q.selected?' ✓':''),q.dim.map(mm).join(' × ')])));
   return node;
 }
-export function viewScene(root,parts){
+export function viewScene(root,parts,actions={}){
   const g=geometry(parts),p=g.picked.p;
   let step=0,cleanup=()=>{},generation=0;
   const captions=['Деталь','Узел','Чертёж','3D'];
@@ -85,7 +85,14 @@ export function viewScene(root,parts){
   foot.append(key,next);
   info.setAttribute('aria-live','polite');
   captions.forEach((v,i)=>menu.append(button(v,()=>go(i))));
-  body.append(headline,sub,menu,info,figure,moves,foot,docs);
+  if(actions.whole)headline.append(button('Вся модель',actions.whole,'green open-scene'));
+  body.append(headline,sub,menu,info,figure,moves,foot);
+  if(actions.sheets){
+    const downloads=el('div','','row controls');
+    downloads.append(el('span','Модуль · А3','caption'),button('Сборка и монтаж',()=>actions.sheets('assembly')),button('Рентген 2D',()=>actions.sheets('xray')));
+    body.append(downloads);
+  }
+  body.append(docs);
   root.replaceChildren(body);root.hidden=false;
   function go(s){
     const stamp=++generation;
@@ -101,12 +108,13 @@ export function viewScene(root,parts){
       'Вращай модель пальцем или мышью. Сведи два пальца для уменьшения.'
     ][s],'caption'));
     next.textContent=['К узлу →','К чертежу →','Показать в 3D →','К детали'][s];
+    key.classList.add('legend');
     key.textContent=s===0?(p.edges.length?'Кромка':'Контур детали'):p.kind+' · № '+(p.pos||'—');
     figure.replaceChildren();
     let yaw=-.48,pitch=.44,stop=()=>{};
     function draw(){
       if(stamp!==generation)return;
-      figure.innerHTML=s===0?diagram(p,figure.clientWidth):projection(g,['','unit','front','spin'][s],figure.clientWidth,yaw,pitch);
+      figure.innerHTML=s===0?diagram(p,figure.clientWidth):projection(g,['','unit','front',controls.mode][s],figure.clientWidth,yaw,pitch);
       if(s===3)figure.firstElementChild.classList.add('spin');
     }
     const observer=new ResizeObserver(draw);
@@ -121,15 +129,103 @@ export function viewScene(root,parts){
       controls.reset=()=>{yaw=-.48;pitch=.44;draw()};
       info.lastElementChild.textContent='Упрощённый режим · вращай модель пальцем или стрелками.';
     }
-    const controls={};
+    const controls={mode:'xray'};
     if(s!==3)flat();
     else{
-      moves.append(button('↶ Влево',()=>controls.move?.(-1)),button('Вправо ↷',()=>controls.move?.(1)),button('Исходный вид',()=>controls.reset?.()));
+      const modes=switches(controls,()=>{
+        key.textContent=controls.mode==='colour'?'Цвет материалов':p.kind+' · № '+(p.pos||'—');
+        key.classList.toggle('legend',controls.mode!=='colour');
+        if(figure.querySelector('svg'))draw();
+      });
+      moves.append(modes,button('↶ Влево',()=>controls.move?.(-1)),button('Вправо ↷',()=>controls.move?.(1)),button('Исходный вид',()=>controls.reset?.()));
       figure.textContent='Готовим модель…';
-      show3d(figure,g,controls,()=>stamp===generation).then(dispose=>{if(dispose){if(stamp===generation)stop=dispose;else dispose()}}).catch(()=>{if(stamp===generation)flat()});
+      const prepared=actions.module?actions.module().then(sceneData).catch(()=>g):Promise.resolve(g);
+      prepared.then(model=>{if(stamp===generation)return show3d(figure,model,controls,()=>stamp===generation)})
+        .then(dispose=>{if(dispose){if(stamp===generation)stop=dispose;else dispose()}})
+        .catch(()=>{if(stamp===generation)flat()});
     }
     cleanup=()=>{observer.disconnect();stop();figure.onpointerdown=figure.onpointermove=figure.onpointerup=figure.onpointercancel=figure.onlostpointercapture=null};
   }
   go(0);
   return ()=>{++generation;cleanup();root.replaceChildren();root.hidden=true};
+}
+
+function switches(controls,update){
+  const bar=el('div','','scene-modes');
+  bar.setAttribute('role','group');bar.setAttribute('aria-label','Вид модели');
+  for(const [code,title] of [['colour','В цвете'],['xray','Рентген']]){
+    const b=button(title,()=>{
+      controls.mode=code;
+      for(const q of bar.children)q.setAttribute('aria-pressed',String(q===b));
+      controls.change?.(code);update();
+    });
+    b.setAttribute('aria-pressed',String(code===controls.mode));
+    bar.append(b);
+  }
+  return bar;
+}
+
+function sceneData(data){
+  const parts=data.parts.map(p=>({...p,finish:data.palette[p.surface]}));
+  return {...geometry(parts),meshes:data.meshes,instances:data.instances};
+}
+
+export function wholeScene(root,data,guest=false){
+  let active=true,stop=()=>{};
+  const g=sceneData(data);
+  const parts=g.rows.map(r=>r.p);
+  const controls={mode:g.picked?'xray':'colour'};
+  const bar=el('div','','scene-bar'),figure=el('div','Готовим модель…','figure full-figure');
+  const help=el('p','','caption'),issue=el('p','','caption'),legend=el('div','','scene-materials');
+  const main=el('section','','model-stage');
+  const update=()=>{
+    const x=controls.mode==='xray';
+    help.textContent=x&&g.picked?'Синим выделена деталь с бирки.':'Вращайте модель пальцем или мышью. Разведите два пальца, чтобы приблизить.';
+    legend.hidden=x;
+  };
+  controls.warning=t=>{issue.textContent=t};
+  const modes=switches(controls,update);
+  const rotate=el('div','','scene-buttons');
+  rotate.append(button('Спереди',()=>controls.front?.()),button('Общий вид',()=>controls.reset?.()));
+  if(g.picked)rotate.append(button('К детали',()=>{modes.lastChild.click();controls.focus?.()}));
+  bar.append(modes,rotate);
+  const used=new Set(parts.filter(p=>!p.guide).map(p=>p.finish).filter(Boolean));
+  for(const f of used){
+    const tag=el('span','','scene-sample');
+    let swatch;
+    if(f.image){
+      swatch=el('img');swatch.alt='';swatch.src=f.image;
+      swatch.onerror=()=>{swatch.hidden=true};
+    }else{
+      swatch=el('canvas');swatch.width=swatch.height=30;
+      const ctx=swatch.getContext('2d');ctx.fillStyle=f.colour;ctx.fillRect(0,0,30,30);
+    }
+    const hint={sample:' · образец',tone:' · ориентир',missing:' · условно',colour:' · тон'}[f.source]||'';
+    tag.append(swatch,document.createTextNode(f.label+hint));legend.append(tag);
+  }
+  if(guest)main.append(el('h1','Модель для согласования'));
+  main.append(bar,figure,help,legend,issue);
+  if(data.incomplete)issue.textContent='Часть данных о фурнитуре или направлении рисунка недоступна.';
+  main.append(el('p','Тон на экране и масштаб рисунка могут отличаться от образца. Показана фурнитура с сохранённой 3D-геометрией.','caption'));
+  if(guest)main.append(el('p','Пришлите ответ или замечания в тот же чат, где получили ссылку.','scene-answer'));
+  root.hidden=false;root.replaceChildren(main);update();
+  show3d(figure,g,controls,()=>active).then(f=>{if(f){if(active)stop=f;else f()}}).catch(()=>{
+    if(!active)return;
+    let yaw=-.34,pitch=.32,drag;
+    const draw=()=>{
+      if(!active)return;
+      figure.innerHTML=projection(g,controls.mode,figure.clientWidth,yaw,pitch);
+      figure.firstElementChild.classList.add('spin');
+    };
+    issue.textContent='Упрощённый вид без WebGL. Показаны основные цвета и контуры панелей.';
+    controls.reset=()=>{yaw=-.34;pitch=.32;draw()};
+    controls.front=()=>{yaw=0;pitch=0;draw()};
+    controls.change=draw;
+    if(g.picked)rotate.lastChild.hidden=true;
+    figure.onpointerdown=e=>{drag=[e.clientX,e.clientY];figure.setPointerCapture(e.pointerId)};
+    figure.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch=Math.max(-1.3,Math.min(1.3,pitch+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];draw()};
+    figure.onlostpointercapture=figure.onpointerup=figure.onpointercancel=()=>{drag=null};
+    const ro=new ResizeObserver(draw);ro.observe(figure);draw();stop=()=>ro.disconnect();
+  });
+  return ()=>{active=false;stop();root.replaceChildren();root.hidden=true};
 }

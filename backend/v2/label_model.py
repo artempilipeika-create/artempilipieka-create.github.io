@@ -11,7 +11,7 @@ MAX_EXPANDED = 256 * 1024**2
 MAX_PARTS = 2400
 IDENTITY = ((1., 0., 0., 0.), (0., 1., 0., 0.), (0., 0., 1., 0.))
 _KEEP = frozenset('Type Name ID ArtPos FastID X Y Z Rx Ry Rz Rw Mat Thick Sign Elem Contour Trajectory '
-                  'DirX DirY DirZ Radius Depth DrillMode Value TexDir'.split())
+                  'DirX DirY DirZ Radius Depth DrillMode Value TexDir TexAngle Thickness TriData Color'.split())
 _BRANCHES = frozenset('Model FurnList Objs Obj Trans Butts Butt Holes Hole Cuts Cut Params User Var'.split())
 
 
@@ -79,7 +79,7 @@ class Reader:
             if keep:
                 if kind == 6:
                     value = block[:1024].tobytes().decode('utf-16le', 'replace').replace('\x00','')
-                elif key in ('Contour','Trajectory'):
+                elif key in ('Contour','Trajectory','TriData'):
                     value = block
         elif kind not in (0, 8):
             raise ValueError('B3D_FORMAT')
@@ -285,7 +285,7 @@ def _bores(part, holes):
             seen.add(bore)
 
 
-def parse(data):
+def parse(data, *, visual=None):
     tree = Reader(data).tree()
     hardware = {f.values.get('FastID'):f.get('Holes').children for f in tree.get('FurnList').children}
     parts, holes = [], []
@@ -328,4 +328,7 @@ def parse(data):
     for i, group in enumerate(groups.values(),1):
         for p in group:
             p['module'] = p['module'] or 'Изделие '+str(i)
+    if visual is not None:
+        from .label_scene import extras
+        visual.update(extras(tree, parts))
     return parts

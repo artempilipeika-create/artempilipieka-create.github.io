@@ -1,4 +1,4 @@
-import {el,button,viewScene,side,mm} from './birki-view.mjs';
+import {el,button,viewScene,wholeScene,side,mm} from './birki-view.mjs';
 import {readTable,linkedTable,urlFor} from './birki-data.mjs';
 
 const $=id=>document.getElementById(id);
@@ -109,7 +109,8 @@ function select(p){
     };
   }
   const peers=r.parts.filter(q=>q.group===p.group).map(q=>({...q,selected:q===p}));
-  dispose=viewScene($('viewer'),peers);
+  dispose=viewScene($('viewer'),peers,{whole:()=>$('whole').click(),
+    module:()=>request('/'+r.release_id+'/model?panel='+p.no)});
 }
 function filter(){
   const q=$('search').value.trim().toLowerCase().replaceAll('m','м');
@@ -125,6 +126,77 @@ function filter(){
   }));
   if(!results.length)$('parts').append(el('p','Нет совпадений'));
 }
+let sceneNumber=0,sceneOff=()=>{};
+const modal=$('scene-window');
+function endScene(){
+  sceneNumber++;sceneOff();sceneOff=()=>{};
+  $('whole-view').replaceChildren();
+}
+modal.onclose=()=>{if(!modal.open)endScene()};
+$('close-scene').onclick=()=>modal.close();
+async function openWhole(fetchModel){
+  endScene();
+  const stamp=sceneNumber,root=$('whole-view');
+  root.hidden=false;root.textContent='Готовим всю модель…';
+  modal.showModal();
+  try{
+    const data=await fetchModel();
+    if(stamp===sceneNumber&&modal.open)sceneOff=wholeScene(root,data);
+  }catch(err){
+    if(stamp===sceneNumber)root.textContent=err.message;
+  }
+}
+function approval(r){
+  const base='/'+r.release_id;
+  $('whole').onclick=()=>openWhole(()=>request(base+'/model'));
+  for(const kind of ['assembly','xray'])$('sheets-'+kind).href=api+base+'/sheets/'+kind;
+  const enabled=!!r.review_key;
+  const message=$('review-message'),create=$('review-create'),off=$('review-off'),copy=$('review-copy'),share=$('review-share');
+  message.textContent='';
+  $('approval').hidden=!!r.revoked_at;
+  create.hidden=enabled;
+  copy.hidden=off.hidden=$('review-open').hidden=!enabled;
+  share.hidden=!enabled||!navigator.share;
+  const url=enabled?r.origin+'/b#view.'+r.review_key:'';
+  if(enabled)$('review-open').href=url;
+  else $('review-open').removeAttribute('href');
+  async function toggle(remove){
+    if(release!==r)return;
+    if(remove&&!confirm('Отключить ссылку для заказчика? Напечатанные QR продолжат работать.'))return;
+    create.disabled=off.disabled=true;
+    try{
+      const data=await request(base+'/review',remove?{method:'DELETE'}:post({}));
+      if(release!==r)return;
+      r.review_key=data?.review_key;approval(r);
+      message.textContent=remove?'Ссылка отключена.':'Ссылка готова. Скопируйте её и отправьте заказчику в мессенджере.';
+    }catch(e){if(release===r)problem(e)}
+    finally{create.disabled=off.disabled=false}
+  }
+  create.onclick=()=>toggle(false);off.onclick=()=>toggle(true);
+  copy.onclick=async()=>{
+    if(!url||release!==r)return;
+    try{await navigator.clipboard.writeText(url);if(release===r)message.textContent='Ссылка заказчику скопирована.'}
+    catch{if(release===r)window.prompt('Ссылка заказчику',url)}
+  };
+  share.onclick=async()=>{
+    if(!url||release!==r)return;
+    try{await navigator.share({title:'Martin Forest',text:'Модель для согласования',url})}
+    catch(e){if(e.name!=='AbortError'&&release===r)copy.click()}
+  };
+}
+async function pdfSheet(key,kind){
+  const stamp=generation;
+  notify('Готовим чертёж А3…');
+  try{
+    const res=await fetch(api+'/sheets/'+kind,{...post({token:key}),credentials:'omit',cache:'no-store'});
+    if(!res.ok)throw Error('Не удалось подготовить лист. Проверьте доступ к выпуску.');
+    const blob=await res.blob();
+    if(stamp!==generation)return;
+    const link=el('a');
+    link.href=URL.createObjectURL(blob);link.download='MF-'+kind+'-A3.pdf';
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000);notify();
+  }catch(err){if(stamp===generation)notify(err.message,true)}
+}
 async function openRelease(id,selected=1){
   const pass=++generation;
   clear();notify('Открываем панели…');
@@ -136,8 +208,9 @@ async function openRelease(id,selected=1){
   $('summary').textContent=r.count+' пан. · '+(r.source_bytes/1048576).toFixed(1)+' МБ · SHA-256 '+r.sha256.slice(0,12);
   $('state').textContent=r.revoked_at?'Ссылки отозваны':live?'QR активны':'Только проверка';
   $('privacy').textContent=r.revoked_at?'Старые QR отключены. Для новых ссылок создайте выпуск.':
-    live?'По QR открываются сборочные данные одного изделия без входа. Для изменений создайте новый выпуск. Старые QR сохраняют прежнюю версию.':
-    'Сверьте панели с проверенной моделью. После открытия доступа любой, у кого есть QR, увидит сборочные данные этого изделия. Файл модели, имя заказа и заметки останутся закрыты.';
+    live?'По QR видны деталь, сборочные листы её модуля и вся модель этого выпуска. Для заказчика используйте отдельную ссылку выше.':
+    'Любой владелец QR увидит деталь, сборочные листы модуля и всю модель. Исходный файл, имя заказа и заметки останутся закрыты.';
+  approval(r);
   $('publish').hidden=!!r.published_at||!!r.revoked_at;
   $('bind').hidden=$('disable').hidden=!live;
   showLibrary(r,live);
@@ -281,12 +354,30 @@ $('bir').onchange=async e=>{
 };
 async function scan(){
   const key=location.hash.slice(1),pass=++generation;
+  if(modal.open)modal.close();
+  endScene();
+  const guest=key.startsWith('view.');
+  $('mode').textContent=guest?'Согласование':'Сборка изделия';
   dispose();notify('Открываем деталь…');
+  if(guest){
+    if(!/^view\.[A-Za-z0-9_-]{32}$/.test(key)){notify('Ссылка на модель неполная.',true);return}
+    notify('Открываем модель…');
+    try{
+      const data=await request('/review',{...post({token:key.slice(5)}),credentials:'omit'});
+      if(pass!==generation)return;
+      notify();dispose=wholeScene($('customer'),data,true);
+    }catch(e){if(pass===generation)notify(e.status===404?'Ссылка на согласование отключена или устарела.':e.message,true)}
+    return;
+  }
   if(!/^[A-Za-z0-9_-]{22}$/.test(key)){notify('Не хватает кода детали. Считайте QR целиком.',true);return}
   try{
     const res=await request('/scan',{...post({token:key}),credentials:'omit'});
     if(pass!==generation)return;
-    notify();dispose=viewScene($('viewer'),res.parts);
+    notify();dispose=viewScene($('viewer'),res.parts,{
+      whole:()=>openWhole(()=>request('/model',{...post({token:key}),credentials:'omit'})),
+      module:()=>request('/model?module=true',{...post({token:key}),credentials:'omit'}),
+      sheets:kind=>pdfSheet(key,kind)
+    });
   }catch(err){if(pass===generation)problem(err)}
 }
 if(location.pathname==='/b'){

@@ -17,7 +17,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 import segno
 
-from . import b3d_archive, b3d_station, label_library, label_model
+from . import b3d_archive, b3d_station, label_library, label_model, label_scene
 from .b3d_station import owner_enabled
 from .cabinet_ui import CSP
 from .constructor_access import can_export
@@ -60,7 +60,8 @@ def save(settings, request, uid, name, data):
     if data.startswith(label_library.MAGIC):
         data, library = label_library.extract(data,request.headers.get('x-mf-model',''))
     try:
-        parts = label_model.parse(data)
+        visuals = {}
+        parts = label_model.parse(data,visual=visuals)
     except (ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError,struct.error,zlib.error):
         error(422,'LABEL_BAD_MODEL')
     for p in parts:
@@ -78,15 +79,15 @@ def save(settings, request, uid, name, data):
         if uid != owner(conn, request):
             error(403,'LABEL_OWNER_ONLY')
         store = archive(settings,rid,data,checksum)
-        conn.execute('''INSERT INTO mf_label_releases(release_id,owner_id,name,sha256,source_bytes,store,parts)
-                        VALUES(%s,%s,%s,%s,%s,%s,%s)''',(rid,uid,name,checksum,len(data),store,Jsonb(parts)))
+        conn.execute('''INSERT INTO mf_label_releases(release_id,owner_id,name,sha256,source_bytes,store,parts,view_extras)
+                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s)''',(rid,uid,name,checksum,len(data),store,Jsonb(parts),Jsonb(visuals)))
         with conn.cursor() as cur:
             cur.executemany('INSERT INTO mf_label_links(digest,release_id,part_no) VALUES(%s,%s,%s)',
                             [(digest(p['token']),rid,p['no']) for p in parts])
     return {'release_id':str(rid),'count':len(parts)}
 
 
-def public_view(parts, selected):
+def public_view(parts, selected, grain=()):
     """Only assembly geometry for this unit. Do not copy model names, material notes, paths or link tokens."""
     target = parts[selected-1]
     result = []
@@ -95,6 +96,8 @@ def public_view(parts, selected):
         if part['group'] != target['group']:
             continue
         row = {key:part[key] for key in ('dim','rings','kind','matrix','drawer')}
+        row['finish'] = label_scene.coating(part)
+        row['grain'] = grain[part['no']-1] if part['no']<=len(grain) else 0
         row['unit'] = units.setdefault(part['unit'],len(units)+1)
         row['pos'] = part['pos'] if re.fullmatch(r'[МMЦСТ]?\d{1,6}(?:[ .-]\d{1,5})?',part['pos']) else ''
         if part['no'] == selected:
@@ -111,6 +114,74 @@ def public_view(parts, selected):
 class Scan(BaseModel):
     model_config = ConfigDict(extra='forbid')
     token: str = Field(pattern=r'^[A-Za-z0-9_-]{22}$',min_length=22,max_length=22)
+
+
+class CustomerView(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    token: str = Field(pattern=r'^[A-Za-z0-9_-]{32}$',min_length=32,max_length=32)
+
+
+def archived_model(settings,row):
+    rid=row['release_id'].hex
+    label_model.check(16<row['source_bytes']<=label_model.MAX_INPUT)
+    if row['store']=='s3':
+        client,bucket=b3d_archive.storage()
+        obj=client.get_object(Bucket=bucket,Key='workshop/v1/'+rid+'.b3d')
+        try:
+            b3d_archive.check({'bytes':row['source_bytes'],'hash':row['sha256']},obj)
+            data=obj['Body'].read(row['source_bytes']+1)
+        finally:
+            obj['Body'].close()
+    else:
+        data=VolumeStore(settings.storage_root).read('objects/'+rid[:2]+'/'+rid)
+    label_model.check(len(data)==row['source_bytes'] and hashlib.sha256(data).hexdigest()==row['sha256'])
+    return data
+
+
+def visual_data(settings, row):
+    """Recover old print runs from their own immutable archive, never the active order."""
+    if row['view_extras'] is not None:
+        return row['view_extras']
+    if not LOCK.acquire(timeout=3):
+        return {}
+    try:
+        with transaction(settings) as conn:
+            current=conn.execute('SELECT view_extras FROM mf_label_releases WHERE release_id=%s',
+                                 (row['release_id'],)).fetchone()
+            if current and current['view_extras'] is not None:
+                return current['view_extras']
+        try:
+            tree=label_model.Reader(archived_model(settings,row)).tree()
+            result=label_scene.extras(tree,row['parts'])
+        except Exception:
+            # Geometry already stored with the release remains available even
+            # during an object-store outage. Never cache an incomplete read.
+            return {}
+        with transaction(settings) as conn:
+            conn.execute('UPDATE mf_label_releases SET view_extras=%s WHERE release_id=%s AND view_extras IS NULL',
+                         (Jsonb(result),row['release_id']))
+        return result
+    finally:
+        LOCK.release()
+
+
+def view_record(settings, *, request=None, rid=None, qr=None, review=None):
+    fields='r.release_id,r.parts,r.store,r.source_bytes,r.sha256,r.view_extras'
+    with transaction(settings) as conn:
+        if qr is not None:
+            row=conn.execute('SELECT '+fields+''',l.part_no FROM mf_label_links l
+                    JOIN mf_label_releases r USING(release_id) WHERE l.digest=%s
+                    AND r.published_at IS NOT NULL AND r.revoked_at IS NULL''',(digest(qr),)).fetchone()
+        elif review is not None:
+            row=conn.execute('SELECT '+fields+''' FROM mf_label_releases r
+                    WHERE r.review_key=%s AND r.revoked_at IS NULL''',(review,)).fetchone()
+        else:
+            uid=owner(conn,request)
+            row=conn.execute('SELECT '+fields+''' FROM mf_label_releases r
+                    WHERE r.release_id=%s AND r.owner_id=%s''',(rid,uid)).fetchone()
+    if not row:
+        error(404,'LABEL_UNAVAILABLE')
+    return row,visual_data(settings,row)
 
 
 class StationReceipt(BaseModel):
@@ -210,23 +281,76 @@ def router(settings):
     @api.post(UPLOAD+'/scan')
     def scan(body:Scan):
         with transaction(settings) as conn:
-            row = conn.execute('''SELECT r.parts,l.part_no FROM mf_label_links l
+            row = conn.execute('''SELECT r.parts,l.part_no,r.view_extras->'grain' AS grain FROM mf_label_links l
                      JOIN mf_label_releases r USING(release_id)
                      WHERE l.digest=%s AND r.published_at IS NOT NULL AND r.revoked_at IS NULL''',
                      (digest(body.token),)).fetchone()
         if not row:
             error(404,'LABEL_UNAVAILABLE')
-        return public_view(row['parts'],row['part_no'])
+        return public_view(row['parts'],row['part_no'],row['grain'] or ())
+
+    @api.post(UPLOAD+'/model')
+    def qr_model(body:Scan,module:bool=False):
+        row,extra=view_record(settings,qr=body.token)
+        return label_scene.whole(row['parts'],extra,row['part_no'],single=module)
+
+    @api.post(UPLOAD+'/review')
+    def for_customer(body:CustomerView):
+        row,extra=view_record(settings,review=body.token)
+        return label_scene.whole(row['parts'],extra)
+
+    @api.get(UPLOAD+'/{rid}/model')
+    def for_owner(rid:UUID,request:Request,panel:int=0):
+        row,extra=view_record(settings,rid=rid,request=request)
+        if not 0<=panel<=len(row['parts']):
+            error(404,'LABEL_UNAVAILABLE')
+        return label_scene.whole(row['parts'],extra,panel or None,single=bool(panel))
+
+    @api.post(UPLOAD+'/{rid}/review')
+    def create_review(rid:UUID,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            row=conn.execute('''UPDATE mf_label_releases SET review_key=coalesce(review_key,%s)
+                      WHERE release_id=%s AND owner_id=%s AND revoked_at IS NULL RETURNING review_key''',
+                      (secrets.token_urlsafe(24),rid,uid)).fetchone()
+        if not row:
+            error(404,'LABEL_UNAVAILABLE')
+        return row
+
+    @api.delete(UPLOAD+'/{rid}/review',status_code=204)
+    def unshare(rid:UUID,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            if not conn.execute('''UPDATE mf_label_releases SET review_key=NULL
+                  WHERE release_id=%s AND owner_id=%s RETURNING release_id''',(rid,uid)).fetchone():
+                error(404,'LABEL_UNAVAILABLE')
+
+    @api.post(UPLOAD+'/sheets/{kind}')
+    def sheets_qr(kind:str,body:Scan):
+        from .label_sheets import document
+        row,extra=view_record(settings,qr=body.token)
+        return document(kind,row['parts'],extra,row['part_no'])
+
+    @api.get(UPLOAD+'/{rid}/sheets/{kind}')
+    def sheets_owner(rid:UUID,kind:str,request:Request):
+        from .label_sheets import document
+        row,extra=view_record(settings,rid=rid,request=request)
+        return document(kind,row['parts'],extra)
 
     @api.get(UPLOAD+'/{rid}')
     def detail(rid:UUID,request:Request):
         with transaction(settings) as conn:
             uid = owner(conn,request)
-            row = conn.execute('SELECT '+SUMMARY+',parts FROM mf_label_releases WHERE release_id=%s AND owner_id=%s',
+            row = conn.execute('SELECT '+SUMMARY+''',parts,review_key,view_extras->'grain' AS grain
+                FROM mf_label_releases WHERE release_id=%s AND owner_id=%s''',
                                (rid,uid)).fetchone()
         if not row:
             error(404,'LABEL_UNAVAILABLE')
         row['origin'] = request.app.state.policy.public_origin or request.app.state.policy.origin
+        grain=row.pop('grain') or []
+        for i,p in enumerate(row['parts']):
+            p['finish']=label_scene.coating(p)
+            p['grain']=grain[i] if i<len(grain) else 0
         return row
 
     @api.post(UPLOAD+'/{rid}/publish')
@@ -264,7 +388,7 @@ def router(settings):
     def revoke(rid:UUID,request:Request):
         with transaction(settings) as conn:
             uid = owner(conn,request)
-            if not conn.execute('''UPDATE mf_label_releases SET revoked_at=coalesce(revoked_at,now())
+            if not conn.execute('''UPDATE mf_label_releases SET revoked_at=coalesce(revoked_at,now()),review_key=NULL
                  WHERE release_id=%s AND owner_id=%s RETURNING release_id''',(rid,uid)).fetchone():
                 error(404,'LABEL_UNAVAILABLE')
             conn.execute('DELETE FROM mf_label_links WHERE release_id=%s',(rid,))
