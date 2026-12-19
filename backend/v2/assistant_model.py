@@ -861,7 +861,22 @@ class KitchenHandlePreset(KitchenPullPosition):
     article: str = Field(min_length=1,max_length=32)
 
 
+class ModusPanel(StrictModel):
+    kind: Literal['wood', 'glass', 'mirror']
+    mm: float | None = Field(default=None, ge=50, le=3000, allow_inf_nan=False, strict=True)
+
+
+class ModusMS161(StrictModel):
+    pattern: Literal['01', '10', '010', '101', '0110', '1001', '0101', '1010', '01010', '10101']
+    finish: Literal['A25','A00','A06','A11','A16','A18','A19','A21','A29','A51','A59']
+    seal: Literal['BK','CL']
+    rollers: Literal['R3+','R4']
+    closer: Literal['off','auto','D1','D2','D3','D4']
+    leaves: list[Annotated[list[ModusPanel], Field(min_length=1, max_length=12)]] = Field(min_length=2, max_length=5)
+
+
 class CarcassDesign(CarcassSpec):
+    coupeMS161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
     desk: Literal['straight','left','right','both','center'] | None = Field(default=None,exclude_if=lambda v:v is None)
     deskOverhang: int | None = Field(default=None, ge=0, le=200, strict=True, exclude_if=lambda v:v is None)
     deskPedestal: DeskPedestal | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1531,13 +1546,23 @@ class CarcassDesign(CarcassSpec):
             min_y,max_y,min_z,max_z=profile['bounds']
             back=self.rear_clearance+(self.thickness if self.bottomFit=='none' and self.sections>1 else 0)
             front=(self.dividerSetback or self.shelfSetback) if zone else (self.dividerSetback or 1) if self.sections>1 else 0
-            usable=self.depth-back-front
+            usable=self.depth-back-(100 if self.coupeMS161 else front)
             z=usable/2 if r.fromBack is None else r.fromBack
             if y+min_y<0 or y+max_y>height or z+min_z<0 or z+max_z>usable:
                 raise ValueError('Держатель штанги выходит за внутренние границы ниши.')
 
     @model_validator(mode='after')
     def section_layout(self):
+        if self.coupeMS161:
+            kit=self.coupeMS161
+            if (self.front or self.kitchenModel or self.desk or self.dresser or self.recipe not in ('shelves','divided')
+                    or len(kit.pattern)!=len(kit.leaves) or any(b and b.kind!='internal' for b in self.drawerBanks or [])):
+                raise ValueError('У шкафа-купе нет распашных дверей и наружных шуфляд.')
+            if self.bottomFit=='none' and (self.feet or self.elevation):
+                raise ValueError('Без дна нижняя направляющая должна опираться на пол.')
+            if (self.depth<300 or self.width-2*self.thickness<500 or
+                    self.height-self.thickness*(1 if self.bottomFit=='none' else 2)<500):
+                raise ValueError('Проверьте размеры проёма MS 161.')
         if self.front and self.front.widthMode and (self.dresser or self.desk or self.kitchenModel
                 or self.recipe not in ('shelves','divided')):
             raise ValueError('Настройка ширины створок относится к распашному шкафу.')
@@ -1918,7 +1943,7 @@ class CarcassDesign(CarcassSpec):
                     if self.drawerFixing and bank.layout:
                         for index in [shelf_index,*([shelf_index-1] if shelf_index else [])]:
                             if index>=len(row) or row[index]!='board/'+self.drawerFixing:raise ValueError('Закрепите ограничивающие полки шуфляд.')
-                    depth=self.depth-self.rear_clearance-(21 if inside else 0)
+                    depth=self.depth-self.rear_clearance-(21 if inside else 0)-(100 if self.coupeMS161 else 0)
                     aligned=self.workshop and self.workshop.alignment and self.workshop.alignment.lowerFaces
                     span=bank.span(bool(aligned) or self.kitchenStandard in (7,8))
                     top=(bank.bottomOffset or 0)+span+(self.thickness if inside else 0)
@@ -2030,7 +2055,7 @@ class CarcassDesign(CarcassSpec):
         if self.dividerJoints is not None:
             if self.thickness not in (16,18,25) or self.kitchenModel and self.thickness!=18 or self.recipe != 'divided' or len(self.dividerJoints) != self.sections - 1:
                 raise ValueError('Проверьте количество и толщину внутренних стоек.')
-            if self.depth-self.rear_clearance-(self.dividerSetback or 0) < divider_cam_depth and any('cam_dowel' in (row.top,row.bottom) for row in self.dividerJoints):
+            if self.depth-self.rear_clearance-(100 if self.coupeMS161 else self.dividerSetback or 0) < divider_cam_depth and any('cam_dowel' in (row.top,row.bottom) for row in self.dividerJoints):
                 raise ValueError(f'Для эксцентрика со шкантом в стойке нужна глубина от {divider_cam_depth} мм.')
         if self.shelfLevels is not None:
             if not self.sectionShelves or [len(row) for row in self.shelfLevels] != self.sectionShelves:
@@ -2043,7 +2068,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Проверьте выбор полок по секциям.')
             if any(not shelf_valid(value,self.thickness) for row in self.shelfChoices for value in row):
                 raise ValueError('Держатель не подходит к полке.')
-            depth = self.depth - self.shelfSetback - self.rear_clearance
+            depth = self.depth - self.shelfSetback - self.rear_clearance - (100 if self.coupeMS161 else 0)
             for row in self.shelfChoices:
                 if ('board/cam_dowel' in row and depth < divider_cam_depth) or ('board/confirmat' in row and depth < (112 if self.kitchenModel=='base-swing' and self.depth<200 else 152)):
                     raise ValueError('Для крепежа недостаточно глубины самой полки.')

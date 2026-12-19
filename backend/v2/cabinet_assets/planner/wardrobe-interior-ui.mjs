@@ -77,7 +77,7 @@ function legacyControls(ui,parent,section){
  }
  if(!bank){box.append(action('Добавить шуфляды',()=>update({kind:'internal',faces:[{height:197}]})));return;}
  railControls(ui,box,bank,update);
- ui.select(box,'Исполнение шуфляд',drawerExecutions,bank.kind,value=>update({...bank,kind:value}));
+ ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>update({...bank,kind:value}));
  millimetres(box,bank.kind==='internal'?'От верха дна шкафа до низа блока, мм':'Подъём блока от низа корпуса, мм',bank.bottomOffset??0,(n,finished)=>{
    if(n!=null)update({...bank,bottomOffset:n},finished);
  },{max:3000,refreshFields:true});
@@ -292,7 +292,7 @@ export function drawerControls(ui,parent,section){
  if(!bank){
    if(local){box.append(el('p','В выбранной колонке нет шуфляд.'));return;}
    let kind='internal',count=null;
-   ui.select(box,'Исполнение шуфляд',drawerExecutions,kind,value=>{kind=value;});
+   ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,kind,value=>{kind=value;});
    ui.select(box,'Сколько шуфляд поставить',[['auto','По высоте ниши'],...[1,2,3,4].map(n=>[n,String(n)])],'auto',value=>{count=value==='auto'?null:Number(value);});
    const note=el('p');note.dataset.drawerFeedback='';note.setAttribute('role','status');
    const add=action(pair?'Поставить шуфляды слева и справа':'Добавить шуфляды',()=>installBank(ui,section,level,null,false,kind,{count,pair}));add.dataset.addBank='';
@@ -323,7 +323,7 @@ export function drawerControls(ui,parent,section){
    ui.changed(finished);
  }
  const built=ui.previewBuilt?.drawerBanks?.[slot];
- const execution=ui.select(box,'Исполнение шуфляд',drawerExecutions,bank.kind,value=>{
+ const execution=ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>{
    const next={...bank,kind:value,faces:bank.faces.map(({system,...face})=>face)};
    if(value==='external')delete next.coverFixing;
    set(next);

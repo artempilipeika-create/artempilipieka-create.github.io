@@ -23,7 +23,8 @@ import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20261211-corner-plinth';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
-const optionalSpecKeys=['desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
+import {msCabinetPlan} from './modus-ms161.mjs';
+const optionalSpecKeys=['coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','backDivider','surround','overallHeight'];
 const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
@@ -186,6 +187,7 @@ export function fillingSummary(built){
   shelfParts.set(value,(shelfParts.get(value)??0)+1);
  }
  return [
+  ...(built.spec.coupeMS161?['Купе MS 161 · '+built.spec.coupeMS161.leaves.length+' ств. · '+built.spec.coupeMS161.finish]:[]),
   'Наполнение · полок '+shelves.length+' · штанг '+built.rods.length+' · шуфляд '+drawers,
   ...[...shelfParts].map(([value,count])=>'Полки '+count+' шт. · '+shelfDescription(choice(value,built.spec.thickness),count)),
   ...built.rods.map(rod=>'Секция '+(rod.section+1)+' · штанга AKS '+rodLabel(rod.article)+' · арт. '+rod.article+
@@ -228,6 +230,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  const current=plan.action==='update'?selectedCarcass(adapter):null;
  if(plan.action==='update'&&!current)throw Error('Выберите деталь корпуса, созданного помощником.');
  const spec=cleanSpec(plan.spec),prefix=current?.metadata.group_id||id;
+ if(spec.coupeMS161)msCabinetPlan(spec);
  if(!current||!sameAssistantSpec(spec,current.metadata.spec)){
   spec.shelfGap=designShelfGap(spec);
   spec.shelfSetback=designShelfSetback(spec);

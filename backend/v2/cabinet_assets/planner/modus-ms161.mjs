@@ -114,4 +114,37 @@ export function msNative(item){
   return {...upright,name:item.name,production_note:item.production_note||'',modus_ms161:item.modus_ms161,
     width:item.width,height:item.height,rotation:item.rotation,x:item.x,z:item.z};
 }
-globalThis.MF_MODUS_MS161={msPlan,msNative};
+// The opening belongs to one cabinet. Its roof anchors the tracks, even without
+// a bottom panel. The fixed reserve includes clearance behind the 80 mm rails.
+export const SLIDING_RESERVE=100;
+export function msOpening(s){
+  const t=s.thickness;
+  return {width:s.width-2*t,height:s.height-t-(s.bottomFit==='none'?0:t)};
+}
+export function msCabinetPlan(s){
+  const o=msOpening(s);
+  return msPlan(o.width,o.height,s.coupeMS161);
+}
+export function cabinetKit(top){
+  const c=top.assistant_carcass,s=c?.spec;
+  if(!s?.coupeMS161||top.item_id!==c.group_id+':top')return null;
+  const {width,height}=msOpening(s),rotation=top.rotation||0;
+  const d=top.depth/2-40;
+  const [dx,dz]=rotation===90?[-d,0]:rotation===180?[0,-d]:rotation===270?[d,0]:[0,d];
+  return {item_id:top.item_id,name:'Двери купе MS 161',width,height,depth:80,
+    x:top.x+dx,z:top.z+dz,rotation,elevation_mm:top.elevation_mm-height,
+    host_blank_id:top.item_id,modus_ms161:s.coupeMS161};
+}
+export function attachedKits(items){
+  const result=[],seen=new Set();
+  for(const item of items){
+    const c=item.assistant_carcass;
+    if(!c?.spec?.coupeMS161||seen.has(c.group_id))continue;
+    const top=items.find(it=>it.item_id===c.group_id+':top'&&it.assistant_carcass?.group_id===c.group_id);
+    const kit=top&&cabinetKit(top);
+    if(!kit||kit.elevation_mm<0)throw Error('Проверьте крышу шкафа-купе. Не удалось определить проём MS 161.');
+    seen.add(c.group_id);result.push(kit);
+  }
+  return result;
+}
+globalThis.MF_MODUS_MS161={msPlan,msNative,attachedKits};

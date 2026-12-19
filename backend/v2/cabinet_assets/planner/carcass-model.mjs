@@ -46,12 +46,20 @@ export const CARCASSES=Object.freeze([
   {id:'cap',name:'Тумба с крышкой',description:'Накладная крыша · дно между стойками',w:600,h:250,d:350,shelves:0,sections:1,back:false,top:'overlay',bottom:'inset'}
 ]);
 
+import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export function carcassSpec(input={}){
   const recipe=CARCASSES.find(r=>r.id===(input.recipe||'shelves'));
   if(!recipe)throw Error('Выберите конструкцию корпуса.');
   const s={recipe:recipe.id,width:recipe.w,height:recipe.h,depth:recipe.d,thickness:18,
     shelves:recipe.shelves,sections:recipe.sections,back:recipe.back,elevation:0,
     shelfSetback:designShelfSetback(input),shelfGap:designShelfGap(input),edgeThickness:1,edgePolicy:'front',...input};
+  if(s.coupeMS161){
+    if(s.front||s.desk||s.dresser||s.kitchenModel||!['shelves','divided'].includes(s.recipe))
+      throw Error('Купе MS 161 устанавливается в шкаф без распашных фасадов.');
+    if(s.depth<SLIDING_RESERVE+200)throw Error('Для купе нужна глубина корпуса от 300 мм.');
+    if(s.drawerBanks?.some(b=>b&&b.kind!=='internal'))throw Error('За дверями купе можно поставить только внутренние шуфляды.');
+    if(s.bottomFit==='none'&&(s.feet||s.elevation))throw Error('Без дна нижняя направляющая должна опираться на пол. Уберите опоры и подъём шкафа.');
+  }
   fitAutomaticHinges(s);
   const sinkOffset=sinkDoorHingeOffset(s);
   if(s.front&&sinkOffset)s.front={...s.front,offset:sinkOffset};
@@ -106,7 +114,8 @@ export function buildCarcass(input={},options={}){
   checkBackMount(s);
   const mount=s.backMount,trim=s.kitchenModel==='tall-fridge'?50:backTrim(mount);
   const applianceBacks=applianceBackPanels(s);
-  const innerRear=rearClearance(s,'upper')+(noBottom&&s.sections>1?t:0),shelfCentre=(innerRear-s.shelfSetback)/2;
+  const reserve=s.coupeMS161?SLIDING_RESERVE:0;
+  const innerRear=rearClearance(s,'upper')+(noBottom&&s.sections>1?t:0),shelfCentre=(innerRear-s.shelfSetback-reserve)/2;
   const prefix=options.idPrefix||crypto.randomUUID(),parts=[];
   const plinth=plinthPanel(s),legHeight=s.feet?.article==='118779'?0:footHeight(s);
   const sideY=s.bottom==='overlay'?bottomThickness:0,sideH=H-sideY-(s.top==='overlay'?topThickness:0);
@@ -224,7 +233,7 @@ export function buildCarcass(input={},options={}){
   if(widths.some(w=>w-2*s.shelfGap<100))throw Error('Секции слишком узкие. Измените положение стойки, ширину шкафа или количество секций.');
   const supports=[left];let x=-W/2+leftThickness;
   for(let i=0;i<s.sections-1;i++){
-    const dividerSetback=installedDividers.has('divider-'+i)?0:(s.dividerSetback??0);
+    const dividerSetback=reserve|| (installedDividers.has('divider-'+i)?0:(s.dividerSetback??0));
     const dividerY=noBottom?0:bottomTop;
     x+=widths[i];supports.push(add('divider-'+i,'Перегородка '+(i+1),'side',H-topThickness-dividerY,D-innerRear-dividerSetback,t,x+t/2,dividerY,(innerRear-dividerSetback)/2,edge()));x+=t;
   }
@@ -265,7 +274,7 @@ export function buildCarcass(input={},options={}){
   for(let section=0;section<s.sections;section++){
     if(!localBaseShelf(s,section))continue;
     const a=supports[section],b=supports[section+1],T=panelThickness(s,'shelf-base-'+section),y=openingBase(s,section)-T;
-    add('shelf-base-'+section,'Закреплённая полка под шуфлядами · секция '+(section+1),'horizontal',widths[section],D-innerRear-s.shelfSetback,T,openingX(a,b),y,shelfCentre,edge(),binding(a,b,0,shelfCentre-a.z),'board/'+(s.drawerFixing??'cam_dowel'));
+    add('shelf-base-'+section,'Закреплённая полка под шуфлядами · секция '+(section+1),'horizontal',widths[section],D-innerRear-s.shelfSetback-reserve,T,openingX(a,b),y,shelfCentre,edge(),binding(a,b,0,shelfCentre-a.z),'board/'+(s.drawerFixing??'cam_dowel'));
   }
   for(let section=0;section<s.sections;section++)for(let i=0;i<counts[section];i++){
     const y=shelfYs[section][i];
@@ -275,7 +284,7 @@ export function buildCarcass(input={},options={}){
     const selected=choice(value,t),{kind,thickness,scheme}=selected;
     const kitchenGlass=s.kitchenStandard>=2&&kind==='glass';
     const setback=divided?(s.shelfSetback===SHELF_SETBACK?D/2-post.z-post.depth/2:18):
-      kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback,centre=(innerRear-setback)/2;
+      kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback+reserve,centre=(innerRear-setback)/2;
     const gap=shelfSideGap(s,selected,options.legacyGlassGap);
     if(scheme && D-innerRear-setback < (scheme==='cam_dowel'?minimumDividerCamDepth(s):s.kitchenModel==='base-swing'&&D<200?112:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
     const label=kind==='glass'?'Стекло '+thickness+' мм · полка ':'Полка ';
@@ -307,9 +316,9 @@ export function buildCarcass(input={},options={}){
     if(isDrawers&&!bank)throw Error('Для общей стойки добавьте шуфляды в нишу.');
     const supported=isDrawers?[banks[slot],banks[nicheSlot(sec,zone.level,1)]].filter(Boolean):[];
     const front=isDrawers?Math.max(...supported.map(b=>b.mountFront)):0;
-    const depth=isDrawers?front-Math.min(...supported.map(b=>b.mountFront-b.rail.length)):D-innerRear-s.shelfSetback;
+    const depth=isDrawers?front-Math.min(...supported.map(b=>b.mountFront-b.rail.length)):D-innerRear-s.shelfSetback-reserve;
     const z=isDrawers?front-depth/2:shelfCentre;
-    const postSetback=s.dividerSetback??s.shelfSetback;
+    const postSetback=reserve||(s.dividerSetback??s.shelfSetback);
     const divider=add(id+'-divider','Перегородка '+(isDrawers?'между шуфлядами':'для полок')+' · секция '+(sec+1),'side',room.top-room.bottom,
       isDrawers?depth:D-innerRear-postSetback,18,mid,room.bottom,isDrawers?z:(innerRear-postSetback)/2,edge());
     if(!isDrawers){

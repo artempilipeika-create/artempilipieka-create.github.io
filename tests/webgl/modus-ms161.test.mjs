@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {msPlan,msDefault,tracks,finishes} from '../../backend/v2/cabinet_assets/planner/modus-ms161.mjs';
+import {msPlan,msDefault,tracks,finishes,msOpening,attachedKits} from '../../backend/v2/cabinet_assets/planner/modus-ms161.mjs';
+import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {nativeDocument} from '../../backend/v2/constructor_native.mjs';
 import {placementError} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 
@@ -95,4 +97,45 @@ test('native .b3d document carries recipe and placement, never a proxy board',as
   assert.equal(doc.items.length,1);const [row]=doc.items;
   assert.equal(row.source_file,'MS 161.fr3d');assert.equal(row.rotation,90);assert.equal(row.x,120);
   assert.deepEqual(row.modus_ms161,r);assert.equal(row.blank,undefined);
+});
+
+function wardrobe(rotation=0,params={}){
+  const spec=wardrobeSpec({...newWardrobe(),width:1800,depth:600,height:2200,sections:2,
+    sectionShelves:[2,0],coupeMS161:kit('010'),...params});
+  const built=buildCarcass(spec,{idPrefix:'qa',bodyMaterialId:'board18'});
+  const position={x:350,z:460,rotation,elevation_mm:0};
+  const items=placeCarcass(built,position).map(i=>({...i,assistant_carcass:{group_id:'qa',spec,position}}));
+  return {built,items,spec};
+}
+
+test('MS 161 keeps a 100 mm front reserve while the side panels retain their full depth',()=>{
+  const {items,spec}=wardrobe();
+  const part=k=>items.find(i=>i.item_id==='qa:'+k);
+  assert.equal(part('left').depth,600);
+  assert.equal(part('divider-0').depth,500);
+  assert.equal(part('shelf-0-0').depth,495);
+  assert.ok(!spec.front);
+  assert.deepEqual(msOpening(spec),{width:1764,height:2164});
+  assert.equal(msOpening({...spec,bottomFit:'none'}).height,2182);
+  assert.throws(()=>buildCarcass({...spec,front:{}}),/распашных/);
+  assert.throws(()=>buildCarcass({...spec,drawerBanks:[{kind:'external'}]}),/внутренние/);
+  assert.throws(()=>attachedKits(items.filter(i=>i!==part('top'))),/крышу/);
+});
+
+test('one MS 161 door assembly follows the roof, opening and floor on all four walls',()=>{
+  for(const [rotation,dx,dz] of [[0,0,260],[90,-260,0],[180,0,-260],[270,260,0]]){
+    const {items,spec}=wardrobe(rotation);
+    const top=items.find(i=>i.item_id==='qa:top');
+    const kits=attachedKits(items);
+    assert.equal(kits.length,1);
+    const [set]=kits;
+    assert.equal(set.host_blank_id,top.item_id);
+    assert.equal(set.rotation,rotation);
+    assert.equal(set.elevation_mm,18);
+    close(set.x,top.x+dx);close(set.z,top.z+dz);
+    assert.deepEqual(set.modus_ms161,spec.coupeMS161);
+    assert.equal(set.width,1764);
+  }
+  const {items}=wardrobe(0,{width:2000});
+  assert.equal(attachedKits(items)[0].width,1964);
 });

@@ -1667,6 +1667,10 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   }catch(error){status('Экспорт не создан: '+error.message);return;}
   const bazisItems=state.items.filter(x=>x.bazis_file);
   const coupe=state.items.filter(x=>x.module_type==='modus_ms161');
+  if(state.items.some(i=>i.assistant_carcass?.spec?.coupeMS161)){
+    try{coupe.push(...globalThis.MF_MODUS_MS161.attachedKits(state.items));}
+    catch(e){if(editable)throw e;status(e.message);return;}
+  }
   if(coupe.length&&!editable){status('Для MS 161 выберите «БАЗИС .b3d». Комплект собирается на станции.');return;}
   const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank'&&x.module_type!=='modus_ms161');
   let socketItems=[];
@@ -2006,7 +2010,16 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');
     for(const item of state.items.filter(i=>i.draft_execution))notice('Эскиз «'+item.name+'». Исполнение требует доработки.');
-    for(const it of coupe)payload.items.push({...globalThis.MF_MODUS_MS161.msNative(it),index:payload.items.length+1});
+    for(const it of coupe){
+      const kit=globalThis.MF_MODUS_MS161.msNative(it);
+      if(it.host_blank_id){
+        const host=payload.items.find(row=>row.blank_item_id===it.host_blank_id&&row.blank);
+        if(!host?.cabinet_block?.id)throw Error('Для MS 161 требуется крыша в составе шкафа.');
+        kit.host_blank_id=it.host_blank_id;
+        kit.elevation_mm=it.elevation_mm;
+      }
+      payload.items.push({...kit,index:payload.items.length+1});
+    }
     payload.editable_b3d=true;
     payload.b3d_warnings=notices;
   }

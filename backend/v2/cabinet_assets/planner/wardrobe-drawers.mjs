@@ -22,6 +22,7 @@ export function frontProjection(s){
  const faces=activeLeafKeys(s.front).map(key=>hingeProduct(s.front,key).kind==='inset'?0:leafDepth(s.front,key)+(settingFor(s.front,key).push?doorPushGap:0));
  return Math.max(ovenBottomRecess(s)?18:0,...faces,...(s.drawerBanks??[]).map(b=>b?.kind==='external'?18+(b.railFamily==='concealed'&&b.opening==='push'?4:0):0));
 }
+import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export const outerFront=s=>frontProjection(s)>0;
 export const drawerMember=(id,role)=>new RegExp(':drawer-\\d+-'+role+'$').test(id??'');
 export const drawerBottom=id=>drawerMember(id,'\\d+-bottom');
@@ -142,7 +143,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   const insetSetback=Math.max(0,...rowKeys.map(key=>depthBehindDoor(s,key)));
   const concealed=bank.railFamily==='concealed',allMetal=bank.faces.every(face=>face.system),push=concealed&&bank.opening==='push';
   if(concealed&&(mountWidth<(push?226:200)||(push&&mountWidth>1206)))throw Error('Проверьте монтажную ширину PRIME: '+(push?'226–1206 мм с синхронизатором.':'от 200 мм.'));
-  const setback=Math.max(3,insetSetback);
+  const setback=Math.max(3,insetSetback)+(s.coupeMS161?SLIDING_RESERVE:0);
   let faceFront=s.depth/2+(internal?-setback:18+(push?4:0));
   let bodyFront=faceFront-18,clearDepth=bodyFront+s.depth/2-rearClearance(s);
   let rail;

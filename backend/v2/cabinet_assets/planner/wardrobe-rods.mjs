@@ -13,6 +13,7 @@ export function rodLabel(article){
 export function sameRodCell(a,b){
  return a.section===b.section&&a.level===b.level&&(a.column??null)===(b.column??null)&&(a.column==null||a.opening===(b.opening??0));
 }
+import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export function rodRoom(s,cell,levels){
  const {section,level}=cell,widths=sectionWidths(s);
  if(!Number.isInteger(section)||section<0||section>=s.sections)throw Error('Выберите секцию для штанги.');
@@ -37,7 +38,7 @@ export function rodRoom(s,cell,levels){
    else{lhs=divider;left+=halves[0]+18;}
  }else if(cell.column!=null)throw Error('Для этой штанги нужна перегородка в выбранной нише.');
  const innerRear=rearClearance(s)+(s.bottomFit==='none'&&s.sections>1?s.thickness:0);
- const frontSetback=zone?(s.dividerSetback??s.shelfSetback??1):s.sections>1?(s.dividerSetback??1):0;
+ const frontSetback=s.coupeMS161?SLIDING_RESERVE:zone?(s.dividerSetback??s.shelfSetback??1):s.sections>1?(s.dividerSetback??1):0;
  return {left,width,low,high,lhs,rhs,rear:-s.depth/2+innerRear,usableDepth:s.depth-innerRear-frontSetback};
 }
 export function rodLimits(room,article,anchor){

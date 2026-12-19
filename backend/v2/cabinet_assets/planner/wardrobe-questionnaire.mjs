@@ -12,6 +12,7 @@ import {buildCarcass} from './carcass-model.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,shelfRows} from './shelf-choices.mjs';
 import {fitNicheBanks,prepareDrawerCovers,secureNicheSupports} from './wardrobe-niches.mjs';
 export {sectionWidths} from './carcass-model.mjs';
+import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export const WARDROBE_STEPS=['Корпус','Полки','Наполнение','Фасады','Материалы'];
 export const newWardrobe=()=>({width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true,
  joints:{top:'confirmat',bottom:'confirmat'},drawerFixing:'cam_dowel'});
@@ -96,6 +97,7 @@ export function wardrobeSpec(f){
  if(!Number.isInteger(sections)||sections<1||sections>4||!Array.isArray(counts)||counts.length!==sections)throw Error('Выберите от одной до четырёх секций.');
  if(counts.some(n=>!Number.isInteger(n)||n<0||n>10))throw Error('В секции может быть от 0 до 10 полок.');
  const spec={recipe:sections===1?'shelves':'divided',width:Number(f.width),height:Number(f.height),depth:Number(f.depth),thickness:Number(f.thickness),shelves:Math.max(...counts),sections,sectionShelves:[...counts],back:f.back,elevation:f.elevation??0,shelfSetback:designShelfSetback(f),dividerSetback:1,shelfGap:designShelfGap(f),edgeThickness:f.edgeThickness??1,edgePolicy:f.edgePolicy??'front'};
+ if(f.coupeMS161)spec.coupeMS161=structuredClone(f.coupeMS161);
  if(f.desk)spec.desk=f.desk;
  if(f.edging)spec.edging={...f.edging};
  if(f.dresser)spec.dresser=structuredClone(f.dresser);
@@ -145,7 +147,7 @@ export function wardrobeSpec(f){
      for(const scheme of [row.top,row.bottom]){
        if(!Object.hasOwn(jointOptions,scheme))throw Error('Выберите крепёж внутренней стойки '+(i+1)+'.');
        const minimum=minimumDividerCamDepth(spec);
-       if(scheme==='cam_dowel'&&spec.depth-rearClearance(spec)-spec.dividerSetback<minimum)throw Error('Стойка '+(i+1)+' · для эксцентрика со шкантом нужна глубина стойки от '+minimum+' мм.');
+       if(scheme==='cam_dowel'&&spec.depth-rearClearance(spec)-(spec.coupeMS161?SLIDING_RESERVE:spec.dividerSetback)<minimum)throw Error('Стойка '+(i+1)+' · для эксцентрика со шкантом нужна глубина стойки от '+minimum+' мм.');
      }
      return {...row};
    });

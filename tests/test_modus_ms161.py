@@ -1,6 +1,7 @@
 """One typed project from save/reopen to quotation and editable BAZIS queue."""
 from datetime import datetime, timezone
 import json
+import subprocess
 
 import pytest
 from pydantic import ValidationError
@@ -81,3 +82,37 @@ def test_soft_closer_not_charged_twice_or_assumed_free():
     assert rates['D1']['qty'] == 2 and 'R3+' not in rates
     assert quote['missing'] == 1 and not quote['complete']
     assert 'D1' in rates['D1']['reason']
+
+
+def test_coupe_from_wardrobe_questionnaire_is_one_cabinet_with_one_set_of_tracks():
+    # Build exactly the same panel list as the web questionnaire, including repeated design metadata.
+    script = """
+        import {newWardrobe,wardrobeSpec} from './backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+        import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './backend/v2/cabinet_assets/planner/carcass-model.mjs';
+        const spec=wardrobeSpec({...newWardrobe(),width:1800,height:2200,depth:600,
+            sections:2,sectionShelves:[2,0],coupeMS161:JSON.parse(process.argv[1])});
+        const bodyMaterialId='71118e45-0ce3-534b-ad68-db1238304f18';
+        const built=buildCarcass(spec,{idPrefix:'20000000-0000-4000-8000-000000000161',bodyMaterialId,backMaterialId:CARCASS_BACK_MATERIAL_ID});
+        const position={x:20,z:0,elevation_mm:0,rotation:90};
+        const items=placeCarcass(built,position).map(i=>({...i,assistant_carcass:{group_id:'20000000-0000-4000-8000-000000000161',name:'QA',spec,position}}));
+        console.log(JSON.stringify(items));
+    """
+    recipe = opening()['items'][0]['modus_ms161']
+    items = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script, json.dumps(recipe)]))
+    scene = Scene.model_validate(dict(schema_version=2, module_type='blank', width=18, height=2200, depth=600,
+                                      room=dict(width=5000, height=2700, depth=3800), items=items)).model_dump(mode='json')
+    saved = normalized_project_scene(scene)
+    assert all(i['assistant_carcass']['spec']['coupeMS161'] == recipe for i in saved['items'])
+    quote = calculate(saved, include_module_breakdown=True)
+    hardware = {r['article']: r['qty'] for r in quote['groups']['hardware']['rows']}
+    assert hardware['MS 161 A25'] == pytest.approx(6 * 2.124)
+    assert hardware['MS 310 A25'] == pytest.approx(1.764)
+    assert hardware['R3+'] == 3
+    materials = {i['body_variant_id']: dict(variant_id=i['body_variant_id'], kind='material',
+                 thickness=i['blank_thickness_mm'], name='QA', article='QA') for i in items if i.get('body_variant_id')}
+    row = dict(scene=saved, project_name='QA', submitted_at=datetime.now(timezone.utc))
+    doc = json.loads(render_document(row, materials, editable_b3d=True))
+    assert not editable_input(doc)
+    [doors] = [i for i in json.loads(project(doc))['items'] if i.get('modus_ms161')]
+    assert doors['host_blank_id'] == '20000000-0000-4000-8000-000000000161:top'
+    assert (doors['width'], doors['height'], doors['rotation'], doors['elevation_mm']) == (1764, 2164, 90, 18)
