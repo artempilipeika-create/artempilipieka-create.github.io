@@ -174,6 +174,37 @@ def check_one_card(page, attr, code):
 
 def catalogue(page, projects, pid):
     opened(page,pid)
+    gallery_url=page.locator('#planner-interior-gallery').evaluate('link=>link.href')
+    assert gallery_url.endswith('/interior-models')
+    gallery=page.context.new_page()
+    errors=[]
+    gallery.on('pageerror',lambda error:errors.append(str(error)))
+    try:
+        gallery.goto(gallery_url+'#washer')
+        expect(gallery.locator('h2')).to_have_text('Стиральная машина',timeout=30000)
+        gallery.locator('#next').click()
+        expect(gallery.locator('h2')).to_have_text('Сушильная машина')
+        # Reproduce devices where WebGL2 cannot be created. Only this test tab is affected.
+        gallery.add_init_script("""{
+          const get=HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext=function(type,...args){
+            return type==='webgl2'?null:get.call(this,type,...args);
+          };
+        }""")
+        gallery.set_viewport_size({'width':390,'height':820})
+        gallery.reload()
+        expect(gallery.locator('h2')).to_have_text('Сушильная машина',timeout=30000)
+        gallery.locator('#group').select_option('decor')
+        gallery.wait_for_function("""()=>{
+          const c=document.querySelector('canvas'),ctx=c.getContext('2d');
+          const data=ctx.getImageData(0,0,c.width,c.height).data;
+          for(let i=0;i<data.length;i+=40)if(data[i+1]>data[i]+16)return true;
+          return false;
+        }""",timeout=12000)
+        assert not errors,errors
+        print('Interior gallery: navigation and coloured canvas without WebGL verified',flush=True)
+    finally:
+        gallery.close()
     page.set_default_timeout(12000)
     page.locator('#module-catalogue [data-ai-kitchen]').first.wait_for(state='attached')
     cards=page.locator('#module-catalogue .mf3d-module').evaluate_all("""cards => cards.flatMap(b => {

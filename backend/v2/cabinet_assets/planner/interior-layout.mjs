@@ -42,7 +42,6 @@ export function arrangeInterior({room,surfaces=[],obstacles=[]}){
   let onTop=0,glass=0,pile=0,garment=0,seats=0;
   // Actual fixtures, overhead cupboards and other props reserve their footprint.
   for(const s of surfaces.filter(s=>s.kind==='counter')){
-    if(onTop>=6)break;
     const slots=Math.min(5,Math.max(1,Math.floor(s.w/525)));
     const menu=['espresso','plant','kettle','boards','jars','coffee','toaster','multicooker','mixer','mugs'];
     for(let i=0;i<slots&&onTop<6;i++){

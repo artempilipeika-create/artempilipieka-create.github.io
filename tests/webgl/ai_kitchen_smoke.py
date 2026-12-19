@@ -93,6 +93,21 @@ def wall_dryer(page, projects, pid):
     form.get_by_role('button',name='Добавить в проект',exact=True).click()
     expect(form).to_be_hidden()
 
+    # Exercise the actual toolbar, pack and rack positions before the save.
+    toggle=page.locator('#planner-interior')
+    expect(toggle).to_have_text('Оживить интерьер')
+    before=page.evaluate('()=>JSON.stringify(MF_PLANNER.adapter.items)')
+    toggle.click()
+    expect(toggle).to_have_text('Скрыть декор',timeout=45000)
+    models=page.evaluate('()=>MF_PLANNER.scene.interior.root.children.map(m=>m.userData.interiorModel)')
+    assert 'dryplates' in models and 'glasses' in models,models
+    assert before==page.evaluate('()=>JSON.stringify(MF_PLANNER.adapter.items)')
+    toggle.click()
+    expect(toggle).to_have_text('Оживить интерьер')
+    assert page.evaluate('()=>MF_PLANNER.scene.interior.root.children.length')==0
+    toggle.click()
+    expect(toggle).to_have_text('Скрыть декор')
+
     def reopen(sku, gap):
         page.evaluate('()=>MF_PLANNER.bridge.save()')
         scene=projects.projects[pid]['scene']
@@ -108,6 +123,9 @@ def wall_dryer(page, projects, pid):
         return scene['items'],left['item_id']
 
     items,side=reopen('113272',250)
+    expect(toggle).to_have_text('Оживить интерьер')
+    assert page.evaluate('()=>MF_PLANNER.scene.interior.root.children.length')==0
+    print('Verified placement of plates and glasses, hide, save and reopen without decor',flush=True)
     assert [it['item_id'].split(':')[-1] for it in items if ':door-' in it['item_id']]==['door-right']
     assert not any(':shelf-' in i['item_id'] for i in items)
     page.evaluate("""id=>{const a=MF_PLANNER;a.adapter.select(id);

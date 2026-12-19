@@ -4,12 +4,26 @@ import {loadInterior,interiorGeometry} from './interior-models.mjs';
 import {PROPS} from './interior-catalog.mjs';
 
 const $=q=>document.querySelector(q);
-const keys=Object.keys(PROPS),select=$('select'),canvas=$('canvas'),status=$('output');
+const keys=Object.keys(PROPS),select=$('select'),status=$('output');
+async function galleryRenderer(canvas){
+  try{
+    const context=canvas.getContext('webgl2',{alpha:true,antialias:true});
+    if(context){
+      const renderer=new THREE.WebGLRenderer({canvas,context,alpha:true,antialias:true});
+      renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+      renderer.outputColorSpace=THREE.SRGBColorSpace;
+      return renderer;
+    }
+  }catch{/* A partially initialized WebGL canvas cannot be reused for 2D. */}
+  const {CanvasRenderer}=await import('./canvas-renderer.mjs');
+  const replacement=canvas.cloneNode(false);
+  canvas.replaceWith(replacement);
+  return new CanvasRenderer(replacement);
+}
 async function openGallery(){
-  const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
-  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
-  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  const renderer=await galleryRenderer($('canvas')),canvas=$('canvas');
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(33,1,.005,30);
+  if(!renderer.isWebGLRenderer)scene.background=new THREE.Color('#eef0e9');
   const orbit=new OrbitControls(camera,canvas);
   orbit.enablePan=false;orbit.minDistance=.4;orbit.maxDistance=5;
   orbit.maxPolarAngle=Math.PI*.90;
@@ -18,7 +32,12 @@ async function openGallery(){
   light.position.set(-2,4,3);scene.add(light);
   const rim=new THREE.DirectionalLight('#f0f8ff',1.2);
   rim.position.set(3,3,-4);scene.add(rim);
-  const draw=()=>renderer.render(scene,camera);
+  let pending=false;
+  const draw=()=>{
+    if(pending)return;
+    pending=true;
+    requestAnimationFrame(()=>{pending=false;renderer.render(scene,camera);});
+  };
   orbit.addEventListener('change',draw);
   const size=()=>{
     if(!canvas.clientWidth||!canvas.clientHeight)return;
@@ -35,6 +54,7 @@ async function openGallery(){
     selected=id;select.value=p.kind;
     if(mesh){scene.remove(mesh);mesh.geometry.dispose();}
     mesh=new THREE.Mesh(interiorGeometry(pack.get(id)),mat);
+    mesh.userData.interiorModel=id;
     const f=1/Math.hypot(p.w,p.h,p.d);
     mesh.scale.set(p.w*f,p.h*f,p.d*f);mesh.position.y=-p.h*f/2;
     scene.add(mesh);camera.position.set(.66,.38,1.58);
@@ -71,4 +91,4 @@ async function openGallery(){
     if(Object.hasOwn(PROPS,id)&&id!==selected)show(id);
   });
 }
-openGallery().catch(()=>{status.hidden=false;status.textContent='Не удалось открыть коллекцию. Проверьте подключение и поддержку WebGL в браузере.';});
+openGallery().catch(()=>{status.hidden=false;status.textContent='Не удалось открыть коллекцию. Проверьте подключение и обновите страницу.';});

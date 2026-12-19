@@ -16,13 +16,17 @@ function nearIntersection(a, b) {
   const da = a.z + a.w, db = b.z + b.w;
   const t = da / (da - db);
   const lerp = key => a[key] + (b[key] - a[key]) * t;
-  return {x:lerp('x'), y:lerp('y'), z:lerp('z'), w:lerp('w'), u:lerp('u'), v:lerp('v'), shade:lerp('shade'), gloss:lerp('gloss')};
+  const out={x:lerp('x'), y:lerp('y'), z:lerp('z'), w:lerp('w'), u:lerp('u'), v:lerp('v'), shade:lerp('shade'), gloss:lerp('gloss')};
+  if(a.r!==undefined){out.r=lerp('r');out.g=lerp('g');out.b=lerp('b');}
+  return out;
 }
 
 function screen(vertex, frame) {
   const inv = 1 / vertex.w;
-  return {x:(1 + vertex.x * inv) * frame.width / 2, y:(1 - vertex.y * inv) * frame.height / 2,
+  const out={x:(1 + vertex.x * inv) * frame.width / 2, y:(1 - vertex.y * inv) * frame.height / 2,
     z:vertex.z * inv, inv, u:vertex.u * inv, v:vertex.v * inv, shade:vertex.shade, gloss:vertex.gloss};
+  if(vertex.r!==undefined){out.r=vertex.r*inv;out.g=vertex.g*inv;out.b=vertex.b*inv;}
+  return out;
 }
 
 function paint(frame, pixel, depth, ink, illumination, gloss, u, v) {
@@ -90,7 +94,7 @@ function fillTriangle(frame, a, b, c, ink, mirrored) {
   const longSlope=(high.x-low.x)/(high.y-low.y);
   const lowerSlope=middle.y===low.y?0:(middle.x-low.x)/(middle.y-low.y);
   const upperSlope=high.y===middle.y?0:(high.x-middle.x)/(high.y-middle.y);
-  const flat=!ink.textured && ink.opacity===1 && ink.alphaTest<=1
+  const flat=!ink.rgb && !ink.textured && ink.opacity===1 && ink.alphaTest<=1
     && a.shade===b.shade && a.shade===c.shade && a.gloss===b.gloss && a.gloss===c.gloss;
   const color=flat?(0xff000000 | byte(ink.b*a.shade+a.gloss)<<16 | byte(ink.g*a.shade+a.gloss)<<8 | byte(ink.r*a.shade+a.gloss))>>>0:0;
   const depthStep=(b.z-a.z)*stepB+(c.z-a.z)*stepC;
@@ -112,6 +116,12 @@ function fillTriangle(frame, a, b, c, ink, mirrored) {
     for (let x=start; x<=end; x++,pixel++,depth+=depthStep,wb+=stepB,wc+=stepC) {
       if (depth < -1.00001 || depth > 1 || (ink.depthTest && depth>frame.depth[pixel]+1e-7)) continue;
       const wa=1-wb-wc;
+      if(ink.rgb){
+        const inv=1/(wa*a.inv+wb*b.inv+wc*c.inv);
+        ink.r=(wa*a.r+wb*b.r+wc*c.r)*inv;
+        ink.g=(wa*a.g+wb*b.g+wc*c.g)*inv;
+        ink.b=(wa*a.b+wb*b.b+wc*c.b)*inv;
+      }
       let u=0, v=0;
       if (ink.textured) {
         const inv = 1/(wa*a.inv+wb*b.inv+wc*c.inv);
@@ -206,6 +216,7 @@ export class CanvasRenderer {
     this.target=null;
     this.targets=new WeakMap();
     this.textures=new WeakMap();
+    this.interiorColors=new WeakMap();
     this.matrix=new THREE.Matrix4();
     this.viewProjection=new THREE.Matrix4();
     this.frustum=new THREE.Frustum();
@@ -274,6 +285,18 @@ export class CanvasRenderer {
     this.matrix.multiplyMatrices(this.viewProjection,object.matrixWorld);
     const m=this.matrix.elements, vertices=this.vertices;
     const normals=geometry.attributes.normal, colors=material.vertexColors?geometry.attributes.color:null;
+    // Board vertex colours encode shading. Interior meshes instead carry the
+    // actual RGB sampled from their textures, shared by every instance.
+    let rgb=null;
+    if(colors && object.userData.interiorModel){
+      rgb=this.interiorColors.get(colors);
+      if(!rgb){
+        const tint=new THREE.Color();
+        rgb=new Uint32Array(colors.count);
+        for(let i=0;i<colors.count;i++)rgb[i]=tint.fromBufferAttribute(colors,i).getHex();
+        this.interiorColors.set(colors,rgb);
+      }
+    }
     const lit=normals && !material.isMeshBasicMaterial && !object.isLine;
     const metal=material.metalness||0, rough=material.roughness??1;
     const highlight=lit?metal*83+(1-rough)*(1-rough)*22:0;
@@ -290,9 +313,15 @@ export class CanvasRenderer {
         v.shade=.60+.10*(n.y*.5+.5)+.43*Math.max(0,n.dot(this.keyDirection))+.085*Math.max(0,n.dot(fill));
         if (highlight) v.gloss=highlight*Math.pow(Math.max(0,n.dot(this.halfLight)),power);
       }
-      if (colors) v.shade*=Math.sqrt(Math.max(0,.213*colors.getX(i)+.715*colors.getY(i)+.072*colors.getZ(i)));
+      if(rgb){
+        v.r=channel(rgb[i],16);v.g=channel(rgb[i],8);v.b=channel(rgb[i],0);
+      }else{
+        v.r=undefined;
+        if (colors) v.shade*=Math.sqrt(Math.max(0,.213*colors.getX(i)+.715*colors.getY(i)+.072*colors.getZ(i)));
+      }
     }
     const ink=this.ink(material), index=i=>indexed?indexed.getX(i):i;
+    ink.rgb=Boolean(rgb);
     ink.receiver=object.receiveShadow && !material.isMeshBasicMaterial;
     if (object.isLine) {
       for (let i=start; i+1<end; i+=object.isLineSegments?2:1) line(frame,vertices[index(i)],vertices[index(i+1)],ink);

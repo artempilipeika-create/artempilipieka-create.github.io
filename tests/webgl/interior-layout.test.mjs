@@ -46,3 +46,12 @@ test('empty plans stay empty and repeated toggles never accumulate props',()=>{
   assert.deepEqual(first,arrangeInterior(a));
   for(const [i,p] of first.entries())assert.ok(first.slice(i+1).every(q=>!overlap(footprint(p),footprint(q))));
 });
+
+test('the countertop decoration limit still allows stools behind a clear island',()=>{
+  const longRoom={width:8000,depth:5400,height:2700};
+  const surfaces=[{...counter,w:3200,x:-1800,z:-2400},{...counter,x:850,z:-2400},
+    {...counter,w:1250,x:0,z:0,island:true}];
+  const plan=arrangeInterior({room:longRoom,surfaces});
+  assert.equal(plan.filter(item=>item.id==='bar').length,2);
+  assert.equal(plan.filter(item=>item.y===858).length,6);
+});
