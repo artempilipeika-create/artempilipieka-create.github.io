@@ -195,10 +195,14 @@ def catalogue(page, projects, pid):
         gallery.reload()
         expect(gallery.locator('h2')).to_have_text('Сушильная машина',timeout=30000)
         gallery.locator('#group').select_option('decor')
+        expect(gallery.locator('h2')).to_have_text('Растение в кашпо')
+        # Olive leaves have nearly equal red and green, but much less blue.
         gallery.wait_for_function("""()=>{
           const c=document.querySelector('canvas'),ctx=c.getContext('2d');
           const data=ctx.getImageData(0,0,c.width,c.height).data;
-          for(let i=0;i<data.length;i+=40)if(data[i+1]>data[i]+16)return true;
+          let leafPixels=0;
+          for(let i=0;i<data.length;i+=40)
+            if(data[i+1]-data[i+2]>18 && ++leafPixels>=50)return true;
           return false;
         }""",timeout=12000)
         assert not errors,errors
