@@ -34,11 +34,12 @@ CLASSES = [
 @lru_cache(maxsize=1)
 def catalogue():
     result={}
-    for filename,kind in [('kitchen-magic-corners','magic'),('kitchen-baskets','basket'),
+    for filename,kind in [('kitchen-magic-corners','magic'),('kitchen-baskets','basket'),('tall-cargo-kits','cargo'),
                           ('kitchen-pullouts','cargo'),('wall-dryers','rack'),('lower-dryers','rack')]:
         path=Path(__file__).parent/'cabinet_assets/planner'/(filename+'.json')
-        for sku,row in json.loads(path.read_text('utf8')).items():
-            if row.get('series') and str(row.get('article',sku))==sku:
+        for key,row in json.loads(path.read_text('utf8')).items():
+            sku=str(row.get('article',key))
+            if row.get('series') and key in (sku,sku+'-left',sku+'-right'):
                 result[sku]=(kind,row['series'],row.get('width'))
     return result
 
@@ -46,6 +47,8 @@ def catalogue():
 def doc(kind,sku,series=''):
     if kind in DEVICES and sku in MANUALS:
         return MANUALS[sku]
+    if kind=='cargo' and sku and MANUALS.get(sku+'-left') and MANUALS[sku+'-left']==MANUALS.get(sku+'-right'):
+        return MANUALS[sku+'-left']
     if kind=='hinge':
         if sku=='9071205':
             return HETTICH

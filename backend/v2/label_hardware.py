@@ -47,6 +47,12 @@ def article(lines):
     if len(lines)<2:
         return ''
     value=lines[1].strip().upper()
+    # AKS catalogue numbers such as "112 521" can contain a grouping space.
+    # Keep BLUM's packaging suffixes and all unrelated article formats separate.
+    if re.fullmatch(r'\d{2,3}[ \u00a0\u202f]\d{3}',value):
+        compact=''.join(value.split())
+        if compact in native.catalogue() or compact in native.MANUALS:
+            return compact
     if re.fullmatch(r'806\xa0[A-Z0-9]{5,14}',value):
         return value.replace('\xa0',' ')
     if CODE.fullmatch(value):

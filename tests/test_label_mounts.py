@@ -83,6 +83,17 @@ def test_catalogue_uses_exact_codes_and_no_embedded_links():
     assert c['views'][0]['dots']==[[37,86,5,9]] and c['link']==native.MANUALS['38402']
 
 
+def test_sided_cargo_and_grouped_aks_skus(monkeypatch):
+    for code,kind in [('112\xa0521','cargo'),('112 512','cargo'),('122\u202f345','rack'),
+                      ('113495','cargo'),('114070','cargo'),('115609','cargo')]:
+        item=hw.identify(dict(Type=4001,Name='Комплект\r'+code))
+        assert item['type']==kind and item['sku']==''.join(code.split())
+    assert native.doc('cargo','113495')==native.MANUALS['113495-left']
+    monkeypatch.delitem(native.MANUALS,'113495-right')
+    assert not native.doc('cargo','113495')
+    assert hw.article(['Направляющая','750.4501S\xa0012'])=='750.4501S'
+
+
 def test_back_step_direction_and_additional_fasteners_not_invented():
     a,b=side(1,18,[]),side(2,618,[])
     back=panel(3,'Задняя стенка',[590,250,3],[[1,0,0,14],[0,1,0,10],[0,0,1,16.5]])
