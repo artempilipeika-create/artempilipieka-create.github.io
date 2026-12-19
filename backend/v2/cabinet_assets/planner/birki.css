@@ -52,6 +52,25 @@ input[type=file]::file-selector-button{border:0;border-radius:5px;font:inherit;c
 #review input[type=checkbox]{width:20px;flex:none}
 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .steps button{font-size:14px;padding-inline:5px}
+.guide-tabs{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-top:-8px}
+.guide-tabs button{font-size:14px;padding-inline:3px;overflow-wrap:anywhere}
+.guide,.guide-content,.guide-end{display:grid;gap:10px;min-width:0}
+.guide select{max-width:100%;width:100%;text-overflow:ellipsis}
+.guide .figure svg{max-height:350px}
+.guide-ends{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.guide-end{background:#edf5f1;color:#23483f;border-radius:8px;align-content:start;padding:10px;font-size:14px;overflow-wrap:anywhere}
+.guide-end.selected{background:#e8f2ff;color:#134c97}
+.guide table{table-layout:fixed}
+.guide td:last-child,.guide th:last-child{width:22%;text-align:right}
+.guide-paper{display:none}
+.guide button:disabled{cursor:default}
+@media(max-width:500px){
+  .guide-tabs button{font-size:13px}
+  .guide-ends{grid-template-columns:1fr}
+  .guide td,.guide th{font-size:13px}
+  .guide .figure{touch-action:pan-y}
+  .guide .figure:has(canvas){touch-action:none}
+}
 .figure{background:#f5f8fa;border-radius:12px;min-width:0;overflow:hidden}
 .figure svg,.figure canvas{width:100%;height:auto;display:block}
 .figure canvas,.figure .spin{height:clamp(260px,48vh,520px);touch-action:none;cursor:grab}
@@ -84,6 +103,12 @@ details{display:none}
 [data-document] #viewer details{display:block}
 [data-document] #viewer summary,[data-document] #viewer .box>div[aria-live]{display:none}
 [data-document] #viewer .box>.figure,[data-document] #viewer .box>.bar.controls,[data-document] #viewer .docs button{display:none}
+[data-document=guide] #viewer details,[data-document=guide] .guide .controls,
+[data-document=guide] .guide:has(.guide-paper)>:not(.guide-paper),
+[data-document=yes] #viewer .guide{display:none!important}
+[data-document=guide] .guide,.guide-paper{display:block}
+.guide-paper li,.guide-end{break-inside:avoid;margin-bottom:8px}
+.guide-end,.guide .figure{print-color-adjust:exact}
 }
 #current .showcase{gap:12px;background:linear-gradient(125deg,#fff,#f8fcf8)}
 .showcase .row{column-gap:18px}

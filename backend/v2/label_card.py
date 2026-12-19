@@ -1,11 +1,11 @@
 """Per-occurrence QR assembly. Draw only the bore entries belonging to that part or its proven mounts."""
-from collections import defaultdict
+from collections import defaultdict, Counter
 from dataclasses import dataclass
 from math import dist
 
 from reportlab.lib.colors import HexColor, white
 
-from . import label_sheets as sheet
+from . import label_sheets as sheet, label_marks
 from .album_r05 import text, block, rule, DEEP, ACCENT, FOG, GOLD, LEFT, RIGHT, SPAN
 from .label_model import apply
 from .production_drawing_layout import paint_polygon
@@ -17,7 +17,6 @@ SIDES = (('слева','справа'), ('снизу','сверху'), ('сза�
 EDGES = (('ЛЕВЫЙ КРАЙ','ПРАВЫЙ КРАЙ'), ('НИЗ','ВЕРХ'), ('ЗАД','ПЕРЕД'))
 LIGHT = HexColor('#A2B6B6')
 WASH = HexColor('#F4F8F7')
-COLORS = (BLUE, GOLD, ACCENT, HexColor('#773F85'))
 
 
 def ref(p):
@@ -51,7 +50,7 @@ def connections(view,target):
     """Match only within this module. Keep touching neighbours separate from fasteners."""
     tr=sheet.frame(view['items'])
     p=target['p']
-    own=[bore(p,h,tr) for h in p['holes']]
+    own=[bore(p,h,tr) for h in p['holes'] if not label_marks.centre(h)]
     if len(own)>256 or sum(len(s['p'].get('holes',())) for s in view['solids'])>30000:
         return [],[]
     box=target['box']
@@ -80,14 +79,14 @@ def connections(view,target):
             ours=keys(own)
             if not ours:
                 continue
-            for point in keys(bore(q,h,tr) for h in q['holes']):
+            for point in keys(bore(q,h,tr) for h in q['holes'] if not label_marks.centre(h)):
                 if any(dist(point,base)<.05 for base in ours):
                     hits.add(tuple(round(v,3) for v in point))
         if hits:
             links.append((ref(q),f"Совпадающих осей отверстий на стыке — {len(hits)}."))
     # Select shelf pins by the underside of this exact copy. Spare adjustment
     # rows have no holder at the hole and must not be included in this drawing.
-    if p['kind']=='Полка' and not own and abs(axes(p,tr)[2][1])>.999:
+    if p['kind']=='Полка' and not p['holes'] and abs(axes(p,tr)[2][1])>.999:
         for s in others:
             q=s['p']
             if not (q['kind'].startswith('Боковина') or q['kind'] in ('Перегородка','Стойка')):
@@ -97,7 +96,7 @@ def connections(view,target):
                 continue
             matches=[]
             for h in q['holes']:
-                if h[5]!=2:
+                if h[5]!=2 or label_marks.centre(h):
                     continue
                 a,b=bore(q,h,tr)
                 if (abs(a[1]-b[1])>.02 or abs(a[2]-b[2])>.02 or
@@ -217,6 +216,8 @@ def projection(p,axis,sign,holes,tr,other=False):
     return View(p,holes,axis,sign,base,u,du,v,dv,other,aligned)
 
 def operation(v,h):
+    if label_marks.centre(h):
+        return 'Только разметка'
     through=h[4]>=v.panel['dim'][v.axis]-.001
     return 'Ø'+exact(h[3])+(' сквозное' if through else ' глуб. '+exact(h[4]))
 
@@ -347,10 +348,15 @@ def diagram(c,v,rect):
     block(c,x,top-65,width,23,FOG)
     left=x+10
     for i,(name,pts) in enumerate(specs.items()):
-        c.setFillColor(COLORS[i])
-        c.circle(left+3,top-53,3.8,stroke=0,fill=1)
-        text(c,left+13,top-57,f'{name} мм   ·   {len(pts)} шт.' if 'сквоз' not in name else
-             f'{name}   ·   {len(pts)} шт.',10.6,True,COLORS[i],width/len(specs)-25)
+        mark_only=name=='Только разметка'
+        colour=GOLD if mark_only else (BLUE,ACCENT)[i]
+        c.setFillColor(colour)
+        if mark_only:
+            centre(c,left+3,top-57,'+',14,colour)
+        else:
+            c.circle(left+3,top-53,3.8,stroke=0,fill=1)
+        unit='' if mark_only or 'сквоз' in name else ' мм'
+        text(c,left+13,top-57,f'{name}{unit}   ·   {len(pts)} шт.',10.6,True,colour,width/len(specs)-25)
         left+=width/len(specs)
     text(c,x+3,top-81,'Отсчёт от угла 0     '+base_text+'     /     '+low_text,9.5,True,MUTED,width-4)
     # Front/back and mirror conversions affect both the panel contour and bores.
@@ -369,15 +375,17 @@ def diagram(c,v,rect):
     measure(c,u,b,sw,dx,False,reverse,pitch,font)
     measure(c,u,b,sh,dy,True,False,pitch,font)
     for hole in v.holes:
-        col=COLORS[list(specs).index(operation(v,hole))]
+        mark_only=label_marks.centre(hole)
+        col=GOLD if mark_only else (BLUE,ACCENT)[list(specs).index(operation(v,hole))]
         a,d=v.project(hole)
         px,py=u+a*zoom,b+d*zoom
-        r=max(1.7,hole[3]*zoom/2)
+        r=3 if mark_only else max(1.7,hole[3]*zoom/2)
         c.setFillColor(white)
         c.setStrokeColor(col)
         c.setLineWidth(1.25)
-        c.circle(px,py,r,stroke=1,fill=1)
-        c.setLineWidth(.7)
+        if not mark_only:
+            c.circle(px,py,r,stroke=1,fill=1)
+        c.setLineWidth(1.5 if mark_only else .7)
         c.line(px-r-1.6,py,px+r+1.6,py)
         c.line(px,py-r-1.6,px,py+r+1.6)
     bx=u+sw if reverse else u
@@ -427,7 +435,8 @@ def enlarged_cup(c,view,p,x,width):
         radius=scale*hole[3]/2
         c.setStrokeColor(GOLD if hole is cup else BLUE)
         c.setLineWidth(1.15)
-        c.circle(xx,yy,radius,fill=0,stroke=1)
+        if not label_marks.centre(hole):
+            c.circle(xx,yy,radius,fill=0,stroke=1)
         c.line(xx-radius-3,yy,xx+radius+3,yy)
         c.line(xx,yy-radius-3,xx,yy+radius+3)
     side=edge+direction*126
@@ -493,6 +502,8 @@ def first(c,view,chosen,links,mounts,milling=False):
     if milling:
         note=('На следующих листах показаны присадка и фрезеровка. Сверьте сторону обработки на каждом виде.'
               if p['holes'] or mounts else 'На следующем листе показана обработка детали. Отверстия на самой детали не распознаны.')
+    if p.get('technical') and chosen['kind']!='guide':
+        note=f"Служебных точек исключено — {p['technical']}. По ним не сверлить. "+note
     block(c,LEFT,57,SPAN,37,MINT)
     text(c,LEFT+10,71,note,11,True,DEEP,SPAN-18)
 
@@ -536,10 +547,10 @@ def manual(c,drawings,selected,continuation,milling=False):
         notice='Отмечены только места опор этого экземпляра. На полке сверлений нет. Размеры от угла 0 до центров, масштаб условный.'
     text(c,LEFT+10,81,notice,10.6,True,DEEP,SPAN-22)
     check='Перед работой сверьте кромки, сторону входа и глубину в БАЗИС.'
-    if any(h[4]<=1 for v in drawings for h in v.holes):
-        check='Глубина 1 мм взята из модели. Перед сверлением проверьте назначение этих точек, сторону входа и пазы в БАЗИС.'
     if continuation:
         check='Часть отверстий показана на третьем листе. До сверления сверьте оба листа, кромки и сторону входа в БАЗИС.'
+    if any(label_marks.centre(h) for v in drawings for h in v.holes):
+        check=('Продолжение на листе 3. ' if continuation else '')+'Крест без окружности — только разметка центра. Диаметр и глубина сверления не заданы.'
     if milling:
         check='Фрезеровка на листе 3. '+check
     text(c,LEFT+10,64,check,9.8,False,MUTED,SPAN-22)
@@ -564,6 +575,23 @@ def add_card(album,view,selected,cuts=None):
     dim=dimensions(p['dim'])+' мм'
     guide=chosen['kind']=='guide'
     links,mounts=([],[]) if guide else connections(view,chosen)
+    native=[]
+    proven=defaultdict(list)
+    for pair in view.get('guide',{}).get('joints',[]):
+        side=next(i for i,j in enumerate(pair['parts']) if view['items'][j]['no']!=selected)
+        other=view['items'][pair['parts'][side]]
+        counts=Counter()
+        for item in pair['mounts']:
+            desc=' '.join(t for t in (item['name'],item['size'],'арт. '+item['sku'] if item['sku'] else '') if t)
+            counts[desc]+=1
+            if (item['type']=='pin' and p['kind']=='Полка' and not p['holes']
+                    or item['type']=='hinge' and chosen['kind']=='front'):
+                proven[other['no']].extend(item['ends'][side])
+        native.append((ref(other),'   ·   '.join(f'{name} — {n}' for name,n in counts.items())))
+    if native:
+        links=native+[(a,b) for a,b in links if a not in {name for name,_ in native} and 'Соседняя' not in b]
+    if proven:
+        mounts=[(q,proven[q['no']]) for q in view['items'] if proven.get(q['no'])]
     drawings=[] if guide else operations(view,p,mounts)
     if not cuts and not guide and label_machining.needed(p):
         cuts=[dict(kind='check')]

@@ -255,14 +255,13 @@ def panel(n, t, parents, number):
                 holes=[], cuts=cuts)
 
 
-def _bores(part, holes):
+def intersections(part, holes):
     """Project native hole segments only where they actually cross a solid panel."""
     w,h,z = part['dim']
     mat = part['matrix']
     center = apply(mat,(w/2,h/2,z/2))
     reach = max(w,h,z) + 1
-    seen = set()
-    for origin, direction, radius, depth, bound, scope in holes:
+    for index,(origin, direction, radius, depth, bound, scope) in enumerate(holes):
         if bound is not None and bound != part['no']:
             continue
         if scope is not None and not part['group'].startswith(str(scope)+'/'):
@@ -284,28 +283,25 @@ def _bores(part, holes):
         if not inside(point[0]+d[0]*.05,point[1]+d[1]*.05,part['rings']):
             continue
         length = min(depth-a, (w,h,z)[axis])
-        bore = tuple(rounded([*point,2*radius,length,axis,1 if d[axis]>0 else -1]))
-        if bore not in seen:
-            part['holes'].append(bore)
-            seen.add(bore)
+        yield index,tuple(rounded([*point,2*radius,length,axis,1 if d[axis]>0 else -1]))
 
 
-def parse(data, *, visual=None):
-    tree = Reader(data).tree()
+def objects(tree):
+    """Same numbering for native hardware, archive upgrades and first import."""
     hardware = {f.values.get('FastID'):f.get('Holes').children for f in tree.get('FurnList').children}
-    parts, holes = [], []
-    visited = 0
+    visited = panels = 0
     def visit(n, t, parents):
-        nonlocal visited
+        nonlocal visited, panels
         t = compose(t,n.get('Trans').values)
         if n.key == 'Obj':
             visited += 1
             v = n.values
             bound = None
             if 'Contour' in v and 'Thick' in v and v.get('Type') == 4002:
-                check(len(parts) < MAX_PARTS)
-                parts.append(panel(n,t,parents,len(parts)+1))
-                bound = len(parts)
+                panels += 1
+                check(panels <= MAX_PARTS)
+                bound = panels
+            holes = []
             for q in hardware.get(v.get('FastID'),[]) + n.get('Holes').children:
                 hole = q.values
                 depth,r = hole.get('Depth',0),hole.get('Radius',0)
@@ -313,16 +309,26 @@ def parse(data, *, visual=None):
                     start = apply(t,[hole.get(k,0) for k in 'XYZ'])
                     direction = apply(t,[hole.get('Dir'+k,0) for k in 'XYZ'],False)
                     holes.append((start,direction,r,depth,bound,parents[0][0] if parents else None))
-                    check(len(holes) <= 30000)
+            yield n,t,parents,visited,bound,holes
             parents = parents+[(visited,str(v.get('Name',''))[:100])]
         for c in n.children:
             if c.key not in ('Butts','Trans','Params','Holes','Cuts','User'):
-                visit(c,t,parents)
-    visit(tree.get('Model'), IDENTITY, [])
+                yield from visit(c,t,parents)
+    yield from visit(tree.get('Model'), IDENTITY, [])
+
+
+def parse(data, *, visual=None):
+    tree = Reader(data).tree()
+    parts, holes = [], []
+    for n,t,parents,_,bound,batch in objects(tree):
+        if bound:
+            parts.append(panel(n,t,parents,bound))
+        holes.extend(batch)
+        check(len(holes) <= 30000)
     check(parts and len(parts)*len(holes) <= 12_000_000)
     groups = defaultdict(list)
     for p in parts:
-        _bores(p,holes)
+        p['holes'].extend(dict.fromkeys(b for _,b in intersections(p,holes)))
         groups[p['group']].append(p)
     totals = Counter((p['group'],p['pos']) for p in parts)
     seen = Counter()

@@ -63,6 +63,7 @@ def position(v):
 
 def print_rows(parts):
     """Positions may restart per cabinet. Panel name distinguishes those groups."""
+    from .label_marks import guide
     def key(p):
         return position(p['pos']),unicodedata.normalize('NFC',p['name']).strip().upper()
     counts = Counter((key(p),p['copy']) for p in parts)
@@ -70,7 +71,7 @@ def print_rows(parts):
     rows = []
     for p in parts:
         pos = position(p['pos'])
-        if not pos or key(p) in ambiguous or not p['name'].strip():
+        if not pos or key(p) in ambiguous or not p['name'].strip() or guide(p):
             continue
         board = p['raw'].splitlines()
         if not board or not board[0].strip():

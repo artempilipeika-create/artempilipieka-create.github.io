@@ -108,9 +108,14 @@ function select(p){
       catch{window.prompt('Ссылка для этой детали',url)}
     };
   }
-  const peers=r.parts.filter(q=>q.group===p.group).map(q=>({...q,selected:q===p}));
-  dispose=viewScene($('viewer'),peers,{whole:()=>$('whole').click(),
-    module:()=>request('/'+r.release_id+'/model?panel='+p.no)});
+  let active=true;
+  const holder=$('viewer');
+  holder.hidden=false;holder.replaceChildren(el('p','Открываем деталь…'));
+  dispose=()=>{active=false;holder.replaceChildren()};
+  request('/'+r.release_id+'/guide/'+p.no).then(res=>{
+    if(active)dispose=viewScene(holder,res.parts,{guide:res.guide,whole:()=>$('whole').click(),
+      module:()=>request('/'+r.release_id+'/model?panel='+p.no)});
+  }).catch(()=>{if(active)holder.replaceChildren(button('Повторить загрузку детали',()=>select(p)))});
 }
 function filter(){
   const q=$('search').value.trim().toLowerCase().replaceAll('m','м');
@@ -374,6 +379,7 @@ async function scan(){
     const res=await request('/scan',{...post({token:key}),credentials:'omit'});
     if(pass!==generation)return;
     notify();dispose=viewScene($('viewer'),res.parts,{
+      guide:res.guide,
       whole:()=>openWhole(()=>request('/model',{...post({token:key}),credentials:'omit'})),
       module:()=>request('/model?module=true',{...post({token:key}),credentials:'omit'}),
       sheets:kind=>pdfSheet(key,kind)

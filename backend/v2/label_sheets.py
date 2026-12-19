@@ -6,7 +6,7 @@ import re
 from fastapi import Response
 from reportlab.lib.colors import HexColor, white, Color
 
-from . import label_scene
+from . import label_scene, label_marks, label_hardware
 from .album_r05 import text, block, rule, DEEP, ACCENT, FOG, GOLD, LEFT, RIGHT, SPAN
 from .label_model import apply
 from .production_drawing_layout import Album, label, paint_polygon
@@ -49,7 +49,7 @@ def role(p):
     if p.get('profile'):
         return 'Профиль'
     name=p['name'].lower()
-    if p['dim'][2]<=.1 and 'наполнение' in p['raw'].lower():
+    if label_marks.guide(p):
         return 'Условный контур'
     if 'царг' in name:
         return 'Царга передняя' if 'перед' in name else 'Царга задняя' if 'зад' in name else 'Царга'
@@ -61,10 +61,10 @@ def role(p):
 def category(p):
     if p.get('profile'):
         return 'profile'
-    if p['kind'] in ('Фасад','Дверь'):
-        return 'front'
     if role(p)=='Условный контур':
         return 'guide'
+    if p['kind'] in ('Фасад','Дверь'):
+        return 'front'
     if p['drawer'] and (p['unit']!=p['group'].split('/')[0] or re.search('ящик|шуф|box',p['name'],re.I)):
         return 'drawer'
     return 'case'
@@ -308,6 +308,10 @@ def warning(c,view,selected):
     note='Размеры по модели в мм. Уровни отсчитаны от нижней точки модуля. Сверьте установочные зазоры.'
     if any(category(p)=='guide' for p in view['items']):
         note='Условный контур наполнения 0,1 мм исключить из распила. Сверьте габариты ящиков и крепления.'
+    if not selected and 'inventory' in view:
+        detail=' '.join(label_hardware.limits(view['inventory']))
+        if detail:
+            note=('Исключить условные контуры из распила. ' if any(category(p)=='guide' for p in view['items']) else '')+detail
     if selected:
         p=next(p for p in view['items'] if p['no']==selected)
         note='Поз. '+mark(p)+'   /   '+str(p['copy'])+' из '+str(p['count'])+'     ·     '+note
@@ -347,18 +351,18 @@ def assembly(c,view,items,attachments,selected,continuation):
             c.line(*[(cx,y+4,cx+29,y+4),(cx+29,y+4,cx+29,y+14),(cx,y+14,cx+29,y+14),(cx,y+4,cx,y+14)][side])
     text(c,R,y-17,'Д и Ш даны по направлению текстуры. Зелёная линия на схеме торцов обозначает кромку.',9,False,MUTED,RW)
     heading(c,R,378,RW,'Фурнитура и крепление','ОБЪЕКТЫ В МОДЕЛИ')
-    hw=[63,262,150,RW-475]
-    y=stripe(c,R,365,hw,['Поз.','Элемент','Длина профиля, мм','Шт.'],header=True)
+    hw=[238,147,98,RW-483]
+    y=stripe(c,R,365,hw,['Элемент','Артикул','Размер','Кол-во'],header=True)
     if not attachments:
         text(c,R,327,'На этом листе нет отдельных позиций фурнитуры.',10,False,MUTED,RW)
-    for i,(title,pos,length,count) in enumerate(attachments):
-        y=stripe(c,R,y,hw,[pos or '—',title,number(length) if length else '—',count],
-                 MINT if i%2==0 else white,height=17)
+    for i,row in enumerate(attachments):
+        y=stripe(c,R,y,hw,[row['name'],row['sku'] or '—',row['size'] or '—',str(row['qty'])+' '+row['unit']],
+                 MINT if i%2==0 else white,height=17,size=8.5)
     warning(c,view,selected)
     numbers=', '.join(dict.fromkeys(mark(s['p']) for s in cases if mark(s['p'])!='—'))
     fronts=', '.join(dict.fromkeys(mark(s['p']) for s in view['faces'] if mark(s['p'])!='—'))
-    sequence=[('Собрать корпус','Детали корпуса по позициям '+numbers+'. Проверьте диагонали.' if numbers else 'Сверьте габариты и положение детали.'),
-              ('Установить фурнитуру','Проверьте положение крепежа по присадке и монтажной схеме производителя.'),
+    sequence=[('Подготовить фурнитуру','Сверьте присадку, установите штоки, ответные планки и направляющие, если они есть.'),
+              ('Собрать корпус','Если стенка в пазах, вставьте до замыкания корпуса. Проверьте диагонали. Позиции '+numbers+'.' if numbers else 'Сверьте положение деталей.'),
               ('Установить ящики и фасады' if view['drawers'] else 'Проверить сборку',
                'Фасады по позициям '+fronts+'. Выставьте зазоры.' if fronts else 'Сверьте уровни, стыки и привязки к соседним модулям.')]
     for j,(title,desc) in enumerate(sequence):
@@ -466,17 +470,19 @@ def drilling(c,panels):
             px,py=u+a*scale,v+b*scale
             c.setStrokeColor(BLUE if axis==2 else GOLD)
             c.setLineWidth(1)
-            c.circle(px,py,max(1.7,d*scale/2),fill=0,stroke=1)
+            if not label_marks.centre((a,b,z,d,depth)):
+                c.circle(px,py,max(1.7,d*scale/2),fill=0,stroke=1)
             c.line(px-3,py,px+3,py)
             c.line(px,py-3,px,py+3)
         widths=[44,117,84,84,63,64,84]
         top=stripe(c,x,344,widths,['№','Вход','X','Y','Z','Ø','Глубина'],header=True)
         for k,(a,b,z,d,depth,axis,sign) in enumerate(holes):
             entry=('Торец X','Торец Y','Пласть')[int(axis)]+(' 1' if sign>0 else ' 2')
-            top=stripe(c,x,top,widths,[k+1+offset,entry,*map(number,(a,b,z,d,depth))],white if k%2 else FOG)
+            tool=['—','Метка'] if label_marks.centre(holes[k]) else [number(d),number(depth)]
+            top=stripe(c,x,top,widths,[k+1+offset,entry,*map(number,(a,b,z)),*tool],white if k%2 else FOG)
     block(c,LEFT,70,SPAN,43,MINT)
     text(c,LEFT+10,94,'Координаты от нижнего левого угла контура. Z от первой пласти. Синий маркер обозначает пласть, коричневый — торец.',10,True,DEEP,SPAN-18)
-    text(c,LEFT+10,78,'Отображены распознанные прямые отверстия модели. Перед сверлением проверьте сторону входа и выборки в БАЗИС.',9,False,MUTED,SPAN-18)
+    text(c,LEFT+10,78,'Крест без окружности — только разметка центра. Для этих точек диаметр и глубина сверления не заданы.',9,False,MUTED,SPAN-18)
 
 
 def supports(c,bottom,feet):
@@ -589,7 +595,7 @@ def document(kind,parts,extra,selected=None):
     for p in parts:
         roots[p['group'].split('/')[0]].add(p['group'])
         if target is None or target==p['group']:
-            grouped[p['group']].append(p)
+            grouped[p['group']].append(label_marks.prepare(p))
     if len(grouped)>150 or sum(len(p['rings'][0]) for items in grouped.values() for p in items)>120000:
         error(413,'LABEL_DRAWING_SIZE')
     fonts()
@@ -600,7 +606,10 @@ def document(kind,parts,extra,selected=None):
     views=[module(items,extra,len(roots[root.split('/')[0]])==1) for root,items in groups]
     if selected and not is_xray:
         from .label_card import add_card
+        from .label_guide import guide
         from .label_machining import CACHE
+        views[0]['guide']=guide([p for p in parts if p['group']==target],selected,
+                                extra.get(label_hardware.CACHE,{}).get(target,{}),extra.get(CACHE,{}))
         add_card(album,views[0],selected,extra.get(CACHE,{}).get(str(selected)))
         return Response(album.pdf(),media_type='application/pdf',headers={
             'Content-Disposition':'inline; filename="MF-assembly-A3.pdf"','Cache-Control':'private, no-store'})
@@ -616,7 +625,8 @@ def document(kind,parts,extra,selected=None):
     for view in views:
         links[id(view)]=len(album.sheets)+1
         spec=spec_rows(view['items'],extra,not selected)
-        hw=view['fittings']
+        view['inventory']=extra.get(label_hardware.CACHE,{}).get(view['items'][0]['group'],{})
+        hw=label_hardware.inventory(view['inventory'])
         levels=sorted((s for s in view['solids'] if s['kind'] not in ('hardware','profile')),
                       key=lambda x:x['box'][1][0])
         count=max(1,math.ceil(len(levels)/12)) if is_xray else max(1,math.ceil(len(spec)/14),math.ceil(len(hw)/9))

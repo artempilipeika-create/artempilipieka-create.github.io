@@ -1,4 +1,5 @@
 import {geometry,projection,show3d} from './birki-model.mjs';
+import {workshop} from './birki-guide.mjs';
 export const mm=v=>Number(v.toFixed(2)).toLocaleString('ru-RU',{useGrouping:false});
 export function el(tag,text='',cls=''){
   const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;
@@ -21,7 +22,10 @@ function diagram(part,width){
   let svg='<svg role="img" aria-label="Контур, кромка и видимая присадка" viewBox="0 0 '+W+' '+H+'"><path fill-rule="evenodd" d="'+path+'" stroke="#59727f" fill="#e1e9ee"/>';
   for(const band of part.edges)svg+='<polyline points="'+band.points.map(point).join(' ')+'" fill="none" stroke="#155bd4" stroke-width="4"/>';
   for(const cut of part.cuts)if(cut.length)svg+='<polyline points="'+cut.map(point).join(' ')+'" fill="#ffb356" fill-opacity="0.72" stroke="#924509" stroke-width="1.7"/>';
-  for(const [x,y,z,d] of part.holes)svg+='<circle cx="'+X(x)+'" cy="'+Y(y)+'" r="'+Math.max(2,d*k/2)+'" fill="white" stroke="#283d44" stroke-width="1.25" '+(z>.01?'stroke-dasharray="3 2"':'')+'/>';
+  for(const [x,y,z,d,depth] of part.holes){
+    if(depth<=1.001)svg+='<path d="M'+(X(x)-4)+' '+Y(y)+'h8m-4 -4v8" stroke="#ad5900" stroke-width="2"/>';
+    else svg+='<circle cx="'+X(x)+'" cy="'+Y(y)+'" r="'+Math.max(2,d*k/2)+'" fill="white" stroke="#283d44" stroke-width="1.25" '+(z>.01?'stroke-dasharray="3 2"':'')+'/>';
+  }
   function txt(x,y,text,angle=0){svg+='<text x="'+x+'" y="'+y+'" transform="rotate('+angle+' '+x+' '+y+')" text-anchor="middle" fill="#1e3944" font-size="12">'+text+'</text>'}
   const yy=Y(0)+15,xx=X(w)+14;
   svg+='<path stroke="#607883" d="M'+x0+' '+yy+'h'+(k*w)+'m0 -5v10M'+x0+' '+(yy-5)+'v10M'+xx+' '+y0+'v'+(k*h)+'m-5 0h10M'+(xx-5)+' '+y0+'h10"/>';
@@ -64,8 +68,9 @@ function sheet(p,g){
   node.append(el('h3','Присадка и пазы'));
   if(p.holes.length){
     node.append(el('p','Координаты в мм от нижнего левого угла контура. Z от первой пласти. Пунктиром показан вход с другой стороны.','caption'));
-    node.append(table(['Вход','X','Y','Z','Ø','Глуб.'],p.holes.map(([x,y,z,d,depth,axis,sign])=>[
-      axis===2?(sign>0?'Пласть 1':'Пласть 2'):axis===0?(sign>0?'W1':'W2'):(sign>0?'L1':'L2'),...[x,y,z,d,depth].map(mm)
+    node.append(table(['Вход','X','Y','Z','Ø','Глуб.'],p.holes.map(([x,y,z,d,depth,axis,sign],i)=>[
+      axis===2?(sign>0?'Пласть 1':'Пласть 2'):axis===0?(sign>0?'W1':'W2'):(sign>0?'L1':'L2'),...[x,y,z].map(mm),
+      ...(p.marks?.[i]?['—','Метка']: [mm(d),mm(depth)])
     ])));
   }else node.append(el('p','В модели не распознаны отверстия на этой панели.'));
   if(p.machining?.length){
@@ -80,7 +85,7 @@ function sheet(p,g){
     figure.innerHTML=projection(g,mode,500);
     node.append(figure);
   }
-  node.append(table(['Поз.','Панели узла','Размеры, мм'],g.rows.filter(r=>r.p.unit===p.unit).map(({p:q})=>[q.pos||'—',q.kind+(q.selected?' ✓':''),q.dim.map(mm).join(' × ')])));
+  node.append(table(['Поз.','Панели узла','Размеры, мм'],g.rows.filter(r=>!r.p.guide&&r.p.unit===p.unit).map(({p:q})=>[q.pos||'—',q.kind+(q.selected?' ✓':''),q.dim.map(mm).join(' × ')])));
   return node;
 }
 export function viewScene(root,parts,actions={}){
@@ -106,7 +111,28 @@ export function viewScene(root,parts,actions={}){
   info.setAttribute('aria-live','polite');
   captions.forEach((v,i)=>menu.append(button(v,()=>go(i))));
   if(actions.whole)headline.append(button('Вся модель',actions.whole,'green open-scene'));
-  body.append(headline,sub,menu,info,figure,moves,foot);
+  body.append(headline,sub);
+  if(p.guide)body.append(el('p','Условный контур наполнения. Не передавать в распил и присадку.','warning'));
+  else if(p.technical)body.append(el('p','Служебных точек исключено — '+p.technical+'. По ним не сверлить.','warning'));
+  const marks=p.marks?.filter(Boolean)||[];
+  const markNote=el('p','','warning');
+  if(marks.length){
+    markNote.textContent='Крест без окружности — только разметка. '+[...new Set(marks)].map(x=>x+' × '+marks.filter(v=>v===x).length).join(' · ')+'. Диаметр и глубина сверления не заданы.';
+    body.append(markNote);
+  }
+  const extra=el('section','','guide');
+  extra.hidden=true;
+  const guide=actions.guide;
+  body.append(menu);
+  if(guide&&!p.guide){
+    const tabs=el('div','','guide-tabs controls');
+    for(const [i,title] of ['Соединения','По шагам','Фурнитура'].entries()){
+      const b=button(title,()=>go(4+i));
+      tabs.append(b);
+    }
+    body.append(tabs);
+  }
+  body.append(info,figure,moves,foot,extra);
   if(actions.sheets){
     const downloads=el('div','','row controls');
     downloads.append(el('span','Модуль · А3','caption'),button('Сборка и монтаж',()=>actions.sheets('assembly')),button('Рентген 2D',()=>actions.sheets('xray')));
@@ -118,7 +144,15 @@ export function viewScene(root,parts,actions={}){
     const stamp=++generation;
     cleanup();step=s;
     moves.replaceChildren();moves.hidden=step!==3;
-    Array.from(menu.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===s)));
+    body.querySelectorAll('.steps button,.guide-tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===s)));
+    info.hidden=figure.hidden=foot.hidden=s>=4;
+    markNote.hidden=s>=4;
+    extra.hidden=s<4;extra.replaceChildren();
+    if(s>=4){
+      figure.replaceChildren();
+      cleanup=workshop(extra,parts,guide,s-4,{el,button,table,mm,machiningNote},()=>stamp===generation);
+      return;
+    }
     info.replaceChildren(el('h3',[
       'Кромка и расположение отверстий',unit,'Расположение в изделии',p.module+' · '+unit
     ][s]),el('p',[

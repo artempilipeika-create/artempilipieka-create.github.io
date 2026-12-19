@@ -446,5 +446,9 @@ def cut_page(c,p,tr,batch,more):
     if more:
         note += ' Продолжение на листе 3.'
     text(c,LEFT+10,82,note,11,True,DEEP,SPAN-22)
-    text(c,LEFT+10,64,'Размеры от готовых краёв детали. Сечения увеличены. Сверьте сторону и глубину в БАЗИС. Масштаб условный.',
+    check='Размеры от готовых краёв детали. Сечения увеличены. Сверьте сторону и глубину в БАЗИС. Масштаб условный.'
+    from . import label_marks
+    if any(label_marks.centre(h) for v in batch if isinstance(v,card.View) for h in v.holes):
+        check='Крест без окружности — только разметка центра. Для этих точек диаметр и глубина сверления не заданы.'
+    text(c,LEFT+10,64,check,
          10,False,MUTED,SPAN-22)

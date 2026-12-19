@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import segno
 
 from . import b3d_archive, b3d_station, label_library, label_machining, label_model, label_scene
+from . import label_hardware, label_marks, label_guide, label_sheets
 from .b3d_station import owner_enabled
 from .cabinet_ui import CSP
 from .constructor_access import can_export
@@ -87,25 +88,38 @@ def save(settings, request, uid, name, data):
     return {'release_id':str(rid),'count':len(parts)}
 
 
-def public_view(parts, selected, grain=(), machining=None):
+def public_view(parts, selected, grain=(), machining=None, *, assembly=None, cuts=None):
     """Only assembly geometry for this unit. Do not copy model names, material notes, paths or link tokens."""
     target = parts[selected-1]
     result = []
+    group = []
     units = {}
     for part in parts:
         if part['group'] != target['group']:
             continue
+        group.append(part)
         row = {key:part[key] for key in ('dim','rings','kind','matrix','drawer')}
+        row.update(kind=label_sheets.role(part),copy=part['copy'],count=part['count'])
+        if label_marks.guide(part):
+            row['guide']=True
         row['finish'] = label_scene.coating(part)
         row['grain'] = grain[part['no']-1] if part['no']<=len(grain) else 0
         row['unit'] = units.setdefault(part['unit'],len(units)+1)
         row['pos'] = part['pos'] if re.fullmatch(r'[МMЦСТ]?\d{1,6}(?:[ .-]\d{1,5})?',part['pos']) else ''
         if part['no'] == selected:
-            row.update({key:part[key] for key in ('holes','edges','module','material','copy','count')})
+            row.update({key:part[key] for key in ('edges','module','material')})
+            panel=label_marks.prepare(part)
+            row.update(holes=panel['holes'],technical=panel['technical'])
+            sources={}
+            for item in (assembly or {}).get('items',()):
+                for n,i in item['refs']:
+                    if n==selected and i<len(part['holes']) and label_marks.centre(part['holes'][i]):
+                        sources[tuple(part['holes'][i])]=item['name']
+            row['marks']=[sources.get(tuple(h),'Разметка') if label_marks.centre(h) else '' for h in row['holes']]
             # A native trajectory may run on the rear edge even when the
             # groove is well inside the board. Draw the finished footprint.
             row['cuts']=[]
-            if machining or label_machining.needed(part):
+            if not row.get('guide') and (machining or label_machining.needed(part)):
                 row['machining']=machining or [dict(kind='check')]
                 for op in row['machining']:
                     if 'box' in op:
@@ -117,7 +131,12 @@ def public_view(parts, selected, grain=(), machining=None):
     base = [r[3] for r in target['matrix']]
     for row in result:
         row['matrix'] = [r[:3]+[round(r[3]-offset,3)] for r,offset in zip(row['matrix'],base)]
-    return {'parts':result}
+    return {'parts':result,'guide':label_guide.guide(group,selected,assembly or {},cuts or {})}
+
+
+def instructions(parts,panel,grain,cuts,assemblies):
+    group=parts[panel-1]['group']
+    return public_view(parts,panel,grain or (),cuts.get(str(panel)),assembly=assemblies.get(group),cuts=cuts)
 
 
 class Scan(BaseModel):
@@ -150,7 +169,8 @@ def archived_model(settings,row):
 def visual_data(settings, row, *, machining=False):
     """Recover old print runs from their own immutable archive, never the active order."""
     def complete(data):
-        return data is not None and (not machining or label_machining.CACHE in data)
+        return data is not None and (not machining or
+                (label_machining.CACHE in data and label_hardware.CACHE in data))
     if complete(row['view_extras']):
         return row['view_extras']
     if not LOCK.acquire(timeout=3):
@@ -170,12 +190,11 @@ def visual_data(settings, row, *, machining=False):
             return row['view_extras'] or {}
         with transaction(settings) as conn:
             if current and current['view_extras'] is not None:
-                # Upgrade just the machining cache. Keep original grain, fittings,
-                # colour data, published tokens and the stored parts untouched.
-                addition={label_machining.CACHE:result[label_machining.CACHE]}
-                conn.execute('''UPDATE mf_label_releases SET view_extras=view_extras || %s
-                                WHERE release_id=%s AND NOT jsonb_exists(view_extras,%s)''',
-                             (Jsonb(addition),row['release_id'],label_machining.CACHE))
+                # Preserve even caches upgraded concurrently by another worker.
+                addition={k:result[k] for k in (label_machining.CACHE,label_hardware.CACHE)
+                          if k not in current['view_extras']}
+                conn.execute('''UPDATE mf_label_releases SET view_extras=%s::jsonb || view_extras
+                                WHERE release_id=%s''',(Jsonb(addition),row['release_id']))
                 return current['view_extras'] | addition
             conn.execute('UPDATE mf_label_releases SET view_extras=%s WHERE release_id=%s AND view_extras IS NULL',
                          (Jsonb(result),row['release_id']))
@@ -200,8 +219,7 @@ def view_record(settings, *, request=None, rid=None, qr=None, review=None, machi
                     WHERE r.release_id=%s AND r.owner_id=%s''',(rid,uid)).fetchone()
     if not row:
         error(404,'LABEL_UNAVAILABLE')
-    need=machining and qr is not None and label_machining.needed(row['parts'][row['part_no']-1])
-    return row,visual_data(settings,row,machining=need)
+    return row,visual_data(settings,row,machining=machining)
 
 
 class StationReceipt(BaseModel):
@@ -302,17 +320,27 @@ def router(settings):
     def scan(body:Scan):
         with transaction(settings) as conn:
             row = conn.execute('''SELECT r.parts,l.part_no,r.view_extras->'grain' AS grain,
-                     r.view_extras->(%s::text)->(l.part_no::text) AS machining FROM mf_label_links l
+                     r.view_extras->(%s::text) AS cuts,
+                     r.view_extras->(%s::text) AS assemblies FROM mf_label_links l
                      JOIN mf_label_releases r USING(release_id)
                      WHERE l.digest=%s AND r.published_at IS NOT NULL AND r.revoked_at IS NULL''',
-                     (label_machining.CACHE,digest(body.token))).fetchone()
+                     (label_machining.CACHE,label_hardware.CACHE,digest(body.token))).fetchone()
         if not row:
             error(404,'LABEL_UNAVAILABLE')
-        ops=row['machining']
-        if ops is None and label_machining.needed(row['parts'][row['part_no']-1]):
+        cuts,assemblies=row['cuts'],row['assemblies']
+        if cuts is None or assemblies is None:
             _,extra=view_record(settings,qr=body.token,machining=True)
-            ops=extra.get(label_machining.CACHE,{}).get(str(row['part_no']))
-        return public_view(row['parts'],row['part_no'],row['grain'] or (),ops)
+            cuts=extra.get(label_machining.CACHE,{})
+            assemblies=extra.get(label_hardware.CACHE,{})
+        return instructions(row['parts'],row['part_no'],row['grain'],cuts,assemblies)
+
+    @api.get(UPLOAD+'/{rid}/guide/{panel}')
+    def owner_guide(request:Request,rid:UUID,panel:int):
+        row,extra=view_record(settings,rid=rid,request=request,machining=True)
+        if not 1<=panel<=len(row['parts']):
+            error(404,'LABEL_UNAVAILABLE')
+        return instructions(row['parts'],panel,extra.get('grain'),extra.get(label_machining.CACHE,{}),
+                            extra.get(label_hardware.CACHE,{}))
 
     @api.post(UPLOAD+'/model')
     def qr_model(body:Scan,module:bool=False):
@@ -359,7 +387,7 @@ def router(settings):
     @api.get(UPLOAD+'/{rid}/sheets/{kind}')
     def sheets_owner(rid:UUID,kind:str,request:Request):
         from .label_sheets import document
-        row,extra=view_record(settings,rid=rid,request=request)
+        row,extra=view_record(settings,rid=rid,request=request,machining=kind=='assembly')
         return document(kind,row['parts'],extra)
 
     @api.get(UPLOAD+'/{rid}')
