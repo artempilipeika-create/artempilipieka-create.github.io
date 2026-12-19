@@ -86,3 +86,26 @@ test('load once, reject incomplete data, retry, and hide in technical and placem
  }
  await layer.toggle();await layer.toggle();assert.equal(calls,2);layer.dispose();
 });
+test('the published collection contains 45 distinct full-colour meshes, each ready to draw',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {createHash}=await import('node:crypto');
+ const {interiorFile,interiorGeometry}=await import('../../backend/v2/cabinet_assets/planner/interior-models.mjs');
+ const {readPack}=await import('../../backend/v2/cabinet_assets/planner/interior-pack.mjs');
+ const file=await readFile(new URL('../../backend/v2/cabinet_assets/planner/'+interiorFile,import.meta.url));
+ const data=readPack(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength));
+ assert.equal(data.size,45);
+ const distinct=new Set();
+ for(const id of Object.keys(PROPS)){
+   const record=data.get(id);
+   assert.ok(record,id);
+   distinct.add(createHash('sha256').update(record.vertices).update(record.faces).digest('hex'));
+   const mesh=interiorGeometry(record);
+   mesh.computeBoundingBox();
+   const span=mesh.boundingBox.getSize(new THREE.Vector3());
+   assert.ok(Math.min(span.x,span.y,span.z)>.9,id);
+   assert.ok(mesh.attributes.normal.array.every(Number.isFinite),id);
+   assert.equal(mesh.attributes.color.count,mesh.attributes.position.count,id);
+   mesh.dispose();
+ }
+ assert.equal(distinct.size,45);
+});

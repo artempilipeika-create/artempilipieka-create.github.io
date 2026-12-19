@@ -42,7 +42,7 @@ export const PROPS = Object.freeze({
   flowers: {label:'Ваза с ветками', w:285, h:408, d:245, kind:'decor'},
   sink: {label:'Мойка стальная', w:500, h:205, d:430, kind:'plumbing'},
   sinkround: {label:'Мойка круглая', w:465, h:190, d:465, kind:'plumbing'},
-  sinkwide: {label:'Мойка с крылом', w:780, h:205, d:485, kind:'plumbing'},
+  sinkwide: {label:'Мойка с двумя чашами', w:780, h:205, d:485, kind:'plumbing'},
   tap: {label:'Смеситель дуговой', w:98, h:375, d:235, kind:'plumbing'},
   tapblack: {label:'Смеситель Г-образный', w:100, h:312, d:253, kind:'plumbing'},
 });

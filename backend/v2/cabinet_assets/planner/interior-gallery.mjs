@@ -39,6 +39,7 @@ async function openGallery(){
     mesh.scale.set(p.w*f,p.h*f,p.d*f);mesh.position.y=-p.h*f/2;
     scene.add(mesh);camera.position.set(.66,.38,1.58);
     if(p.kind==='plumbing'&&id.startsWith('sink'))camera.position.y=1.25;
+    if(['coat','shirt','jacket','blouse','trousers'].includes(id))camera.position.set(1.58,.23,.55);
     camera.position.multiplyScalar(Math.max(1,1/camera.aspect));
     orbit.target.set(0,0,0);orbit.update();draw();
     $('h2').textContent=p.label;
