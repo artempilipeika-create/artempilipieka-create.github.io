@@ -316,11 +316,26 @@ def kitchen_panel_grip(spec, key):
     return article, edge
 
 
+class ModusPanel(StrictModel):
+    kind: Literal['wood', 'glass', 'mirror']
+    mm: float | None = Field(default=None, ge=50, le=3000, allow_inf_nan=False, strict=True)
+
+
+class ModusMS161(StrictModel):
+    pattern: Literal['01', '10', '010', '101', '0110', '1001', '0101', '1010', '01010', '10101']
+    finish: Literal['A25','A00','A06','A11','A16','A18','A19','A21','A29','A51','A59']
+    seal: Literal['BK','CL']
+    rollers: Literal['R3+','R4']
+    closer: Literal['off','auto','D1','D2','D3','D4']
+    leaves: list[Annotated[list[ModusPanel], Field(min_length=1, max_length=12)]] = Field(min_length=2, max_length=5)
+
+
 class FurnitureItem(StrictModel):
+    modus_ms161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     item_id: str=Field(min_length=1,max_length=80)
-    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
+    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161']='chest'
     template_id: str|None=Field(default=None,max_length=80)
     bazis_id: str|None=Field(default=None,max_length=80)
     bazis_file: str|None=Field(default=None,max_length=240)
@@ -333,7 +348,7 @@ class FurnitureItem(StrictModel):
     upper_mount_offset_mm: int|None=Field(default=None,ge=-5000,le=5000,strict=True,exclude_if=lambda v:v is None)
     elevation_mm: Annotated[int,Field(strict=True)]|Annotated[float,Field(strict=True)]|None=Field(default=None,ge=0,le=5000)
     rotation: Literal[0,90,180,270]=0
-    width: int|float=Field(ge=1,le=3000,multiple_of=0.25)
+    width: int|float=Field(ge=1,le=5800,multiple_of=0.25)
     height: int|float=Field(ge=1,le=3000)
     body_height: int|float|None=Field(default=None,ge=1,le=3000)
     base_height: int|None=Field(default=None,ge=0,le=300)
@@ -514,6 +529,8 @@ class FurnitureItem(StrictModel):
         edging=self.edging or (group.spec.edging if group else None)
         economy=edging is not None and edging.mode=='economy'
         required_edges=set()
+        if self.module_type != 'modus_ms161' and (self.width > 3000 or self.modus_ms161):
+            raise ValueError('Проверьте ширину и тип модуля.')
         if self.module_type=='blank' and group and not edging and not (group.spec.sinkDrawer and key.startswith('sink-')) and sink_board(group.spec.recipe, self.blank_thickness_mm, self.blank_front_frame, self.blank_shelf):
             self.blank_edge_code='1111'
         if self.module_type=='blank' and self.blank_edge_code is not None:
@@ -716,6 +733,15 @@ class FurnitureItem(StrictModel):
                     raise ValueError('Проверьте мойку и её положение на столешнице.')
             if self.shelves or self.drawers or self.plinthMaterialId:
                 raise ValueError('У отдельной детали нет корпусного наполнения')
+            return self
+        if self.module_type=='modus_ms161':
+            kit = self.modus_ms161
+            if (not kit or len(kit.pattern) != len(kit.leaves) or self.depth != 80 or self.width < 500 or
+                    self.height < 500 or self.height % 1 or self.width % 1 or self.drawers or self.shelves or
+                    self.base_height not in (0, None) or self.elevation_mm not in (None, 0) or
+                    self.body_height not in (None, self.height) or self.bazis_file or self.bazis_id or self.bazis_sha256 or
+                    self.worktop_fixture or self.layout != 'doors' or self.countertopEnabled or self.worktop_thickness):
+                raise ValueError('Проверьте проём, число створок и состав комплекта MS 161.')
             return self
         if self.countertopDepthMm is not None and self.countertopDepthMm<300:
             raise ValueError('Для этого модуля глубина столешницы от 300 мм.')
@@ -1111,8 +1137,8 @@ class Scene(StrictModel):
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
                                     'A-mezzanine','B-mezzanine','C-mezzanine','D-mezzanine'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
     # Legacy single-module fields stay accepted so previously saved projects remain readable.
-    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank']='chest'
-    width: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=1000,ge=1,le=3000)
+    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161']='chest'
+    width: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=1000,ge=1,le=5800)
     height: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=850,ge=1,le=3000)
     depth: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=450,ge=1,le=1200)
     layout: Literal['drawers','doors','combo','niche']='combo'
@@ -1192,7 +1218,10 @@ class Scene(StrictModel):
         for key in trim_keys:
             if key[-1] and any((*key[:-1],component) not in trim_keys for component in (None,'liner','post')):
                 raise ValueError('У двойного добора должны быть лицевая планка, вторая планка и стойка.')
-        if self.module_type!='blank' and (self.width<150 or self.height<250 or self.depth<200):
+        if self.module_type=='modus_ms161':
+            if not self.items or self.items[0].module_type!='modus_ms161' or self.width!=self.items[0].width or self.depth!=80:
+                raise ValueError('Размер проёма должен совпадать с параметрами купе.')
+        elif self.width>3000 or (self.module_type!='blank' and (self.width<150 or self.height<250 or self.depth<200)):
             raise ValueError('Размер меньше допустимого для модуля')
         if self.upperMountingRule == 'worktop600':
             from .upper_mounting import mounted_items
@@ -1200,7 +1229,7 @@ class Scene(StrictModel):
             for item, placed in zip(self.items, mounted):
                 if item.module_type == 'wall_cabinet': item.elevation_mm = placed['elevation_mm']
         for item in self.items:
-            if item.module_type=='blank' and (item.elevation_mm or 0)+item.height>self.room.height:
+            if item.module_type in ('blank','modus_ms161') and (item.elevation_mm or 0)+item.height>self.room.height:
                 raise ValueError('Верх заготовки выходит выше потолка.')
             if item.module_type=='wall_cabinet' and item.elevation_mm is not None and item.elevation_mm+item.height+(item.kitchenMezzanine.height if item.kitchenMezzanine else 0)>self.room.height:
                 raise ValueError('Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.')

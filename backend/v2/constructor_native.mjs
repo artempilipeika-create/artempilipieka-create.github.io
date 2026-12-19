@@ -6,6 +6,7 @@ import './cabinet_assets/planner/production-notes.js';
 import './cabinet_assets/planner/wall-finishes.mjs';
 import './cabinet_assets/planner/socket-native.mjs';
 import './cabinet_assets/planner/blanks-native.mjs';
+import './cabinet_assets/planner/modus-ms161.mjs';
 import {nativeLiraProfiles} from './cabinet_assets/planner/wardrobe-lira-native.mjs';
 
 const source = readFileSync(new URL('./cabinet_assets/3d.js', import.meta.url), 'utf8');

@@ -371,5 +371,16 @@ function cornerPlinthFeet(items){
     panelFeet(it,items).some(foot=>foot.cornerPlinth)).map(it=>it.item_id);
 }
 
+import {msPlan} from './cabinet_assets/planner/modus-ms161.mjs';
 const scene=JSON.parse(readFileSync(0,'utf8'));
-process.stdout.write(JSON.stringify(scene.onlyCornerPlinthFeet?cornerPlinthFeet(scene.items):geometry(scene)));
+if(scene.modusKits){
+  const bills=scene.modusKits.map(args=>{
+    try{
+      const plan=msPlan(...args);
+      return {lines:plan.lines,cuts:plan.leaves.flatMap(l=>l.pieces.map(({w,h,t})=>[w,h,t]))};
+    }catch(error){return {error:error.message}}
+  });
+  process.stdout.write(JSON.stringify(bills));
+}else{
+  process.stdout.write(JSON.stringify(scene.onlyCornerPlinthFeet?cornerPlinthFeet(scene.items):geometry(scene)));
+}

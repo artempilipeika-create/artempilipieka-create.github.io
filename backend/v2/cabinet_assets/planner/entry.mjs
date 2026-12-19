@@ -1,3 +1,4 @@
+import {ModusUI} from './modus-ui.mjs';
 import {PlannerWorkspace} from './workspace.mjs?v=20261209-compact-tools';
 import {StateAdapter} from './state-adapter.mjs?v=20261211-corner-plinth';
 import {History} from './history.mjs?v=20261212-assist';
@@ -57,7 +58,7 @@ class PlannerApplication {
     this.presentation=new PresentationUI(this);this.executions=new ExecutionUI(this);
     this.dimensions=new SceneDimensions(this);
     this.roomSetup=new RoomSetup(this);
-    this.blanks=new BlanksUI(this);this.cabinets=new CabinetControls(this);this.kitchenTrims=new KitchenTrimUI(this);
+    this.modus=new ModusUI(this);this.blanks=new BlanksUI(this);this.cabinets=new CabinetControls(this);this.kitchenTrims=new KitchenTrimUI(this);
     this.previousCount=this.adapter.items.length;
     this.unsubscribe=this.bridge.subscribe(reason=>{
       if(reason==='before-project'){
@@ -556,7 +557,7 @@ class PlannerApplication {
     this.voiceKitchen?.sync();
     this.projectSales?.sync();
     get('to-order').disabled=count===0;get('export-bazis').disabled=count===0;
-    this.cabinets?.sync();this.scene.sync();this.syncBrief();if(get('material-scope'))get('material-scope').value=this.scene.selectionScope||'module';this.roomPricing?.sync();this.estimate?.sync();this.roomSetup?.sync();this.countertops?.sync();this.worktopFixtures?.sync();this.accessories?.sync();this.wallFinishes?.sync();this.mobility?.sync();this.materialAppearance?.sync();this.blanks?.sync();
+    this.cabinets?.sync();this.scene.sync();this.syncBrief();if(get('material-scope'))get('material-scope').value=this.scene.selectionScope||'module';this.roomPricing?.sync();this.estimate?.sync();this.roomSetup?.sync();this.countertops?.sync();this.worktopFixtures?.sync();this.accessories?.sync();this.wallFinishes?.sync();this.mobility?.sync();this.materialAppearance?.sync();this.blanks?.sync();this.modus?.sync();
     if(count>this.previousCount)this.ensureSelectedVisible();
     if(!this.previousCount&&count)this.scene.fit('kitchen');this.previousCount=count;
     const selected=this.adapter.selected;
@@ -565,7 +566,7 @@ class PlannerApplication {
     if(selected)this.scene.highlight(placementError(selected,this.adapter.items,this.adapter.room));
     get('studio-empty-scene').hidden=Boolean(count||this.adapter.room.features?.some(f=>f.kind==='window'||ROOM_APPLIANCES.includes(f.kind)));this.paintMode();this.equipment?.sync();this.executions?.sync();
   }
-  dispose(){this.voiceKitchen?.dispose();this.readySolutions?.dispose();this.quickEstimate?.dispose();this.projectSales?.dispose();this.estimate?.dispose();this.aiKitchen?.dispose();this.assistant?.dispose();this.blanks?.dispose();this.executions?.dispose();this.equipment?.dispose();this.kitchenTrims?.dispose();this.presentation?.dispose();this.dimensions?.dispose();this.safety?.dispose();this.roomSetup?.dispose();this.workspace?.dispose();this.unsubscribe?.();this.uiAbort?.abort();this.interaction?.dispose();this.scene?.dispose();this.ready=false;document.body.dataset.plannerReady='false';}
+  dispose(){this.voiceKitchen?.dispose();this.readySolutions?.dispose();this.quickEstimate?.dispose();this.projectSales?.dispose();this.estimate?.dispose();this.aiKitchen?.dispose();this.assistant?.dispose();this.blanks?.dispose();this.modus?.dispose();this.executions?.dispose();this.equipment?.dispose();this.kitchenTrims?.dispose();this.presentation?.dispose();this.dimensions?.dispose();this.safety?.dispose();this.roomSetup?.dispose();this.workspace?.dispose();this.unsubscribe?.();this.uiAbort?.abort();this.interaction?.dispose();this.scene?.dispose();this.ready=false;document.body.dataset.plannerReady='false';}
 }
 export const planner=new PlannerApplication();
 window.MF_PLANNER=planner;

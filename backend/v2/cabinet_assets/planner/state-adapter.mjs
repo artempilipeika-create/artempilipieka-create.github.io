@@ -144,6 +144,11 @@ export class StateAdapter{
       if(shelf?.enabled!==false&&(it.width-shelf.width_clearance<=0||it.depth-shelf.depth_clearance<=0))return 'Полка не помещается в корпус';
     }
     if(elevation(it,this.room)+h.overall_height_with_worktop>this.room.height)return it.module_type==='wall_cabinet'?'Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.':'Столешница выходит за высоту помещения';
+    if(it.modus_ms161){
+      if(it.depth!==80||![0,90,180,270].includes(it.rotation))return 'У купе глубина 80 мм и поворот с шагом 90°.';
+      try{globalThis.MF_MODUS_MS161.msPlan(it.width,it.height,it.modus_ms161)}catch(e){return e.message}
+      return placementError(it,items,this.room);
+    }
     const t=this.template(it),limits=t?.limits||{w:[300,3000],h:[300,3000],d:[200,1200]};
     for(const [k,axis]of[['width','w'],['height','h'],['depth','d']]){
       const offset=axis==='h'&&kitchen&&production?kitchen.legHeightMm-production.base_height:0;

@@ -1,0 +1,117 @@
+// Same pure calculator is bundled by the workstation. Dimensions are millimetres.
+// Modus, narrow systems MS 161 (215/225/415), and closer instructions D1–D4.
+export const finishes={
+  A25:['Чёрный браш','#1b191b'], A00:['Серебро','#b9b5b2'], A06:['Шампань','#7a6d4e'],
+  A11:['Белый матовый','#d3d1d6'], A16:['Белый глянец','#f8f7f7'], A18:['Титан','#424241'],
+  A19:['Графит матовый','#888785'], A21:['Латунь','#856941'], A29:['Серебро браш','#b2aeae'],
+  A51:['Венге табако','#645040'], A59:['Шампань браш','#8c8470']
+};
+export const inserts={
+  wood:['Дуб Вотан · ЛДСП 10 мм','376 WML (10мм)',10,2070,2800,7],
+  glass:['Стекло 4 мм','стекло 4 мм',4,1605,2550,10],
+  mirror:['Зеркало 4 мм','зеркало 4 мм',4,1605,2550,10]
+};
+export const tracks={2:['01','10'],3:['010','101'],4:['0110','0101','1001','1010'],5:['01010','10101']};
+export const upright={source_file:'MS 161.fr3d',source_sha256:'17fd6954f2a2331b6b6b54e2506590c35f5cc3295e7348e47c0f88547fe77d7f'};
+const round=v=>Math.round(v*1000000)/1000000;
+function must(ok,msg){if(!ok)throw new Error(msg)}
+export function msDefault(){
+  return {pattern:'01',finish:'A25',seal:'BK',rollers:'R3+',closer:'off',
+    leaves:['wood','glass'].map(kind=>[{kind,mm:null}])};
+}
+function divide(rows,H,W,label){
+  const auto=rows.filter(v=>v.mm===null).length;
+  const left=H-rows.reduce((s,v)=>s+(v.mm??0),0);
+  must(auto?left>0:Math.abs(left)<0.00001,label+' · сумма высот должна быть '+H+' мм. Оставьте пустое поле для остатка.');
+  let y=H;
+  return rows.map(({kind,mm},i)=>{
+    const [name,code,t,maxW,maxH,kg]=inserts[kind],thin=t===4;
+    // User heights run between the outer edges of the door and divider centrelines.
+    // Outer deductions 5/3. At a shared divider deduct 4, 3 or 2 in total.
+    const top=thin?2.5:1.5,mid=thin?2:1,span=mm??(left/auto);
+    const bottom=i===rows.length-1?top:mid;
+    y-=span;
+    const w=round(W-2*top),h=round(span-(i?mid:top)-bottom);
+    must(h>=50,label+' · вставка '+(i+1)+' меньше 50 мм. Измените высоты.');
+    must(w<=maxW&&h<=maxH,label+' · '+name+' выходит за лист '+maxW+' × '+maxH+' мм. Разделите заполнение.');
+    return {kind,code,name,t,w,h,span:round(span),x:top,y:round(y+bottom),divider:i<rows.length-1?round(y):null,
+      kg:w*h*kg/1e6,seal:thin?round(2*(h+w-13.2)):0};
+  });
+}
+function build(W,T,recipe,system){
+  const H=T-({D1:41,D4:43}[system]||40),cut=round(W-25);
+  let edge=0;
+  const leaves=recipe.leaves.map((rows,i)=>{
+    const lane=+recipe.pattern[i],x=round(edge);
+    edge+=W-(recipe.pattern[i]!==recipe.pattern[i+1]?13:0);
+    const pieces=divide(rows,H,W,'Створка '+(i+1));
+    const dividers=pieces.filter(p=>p.divider!==null).map(p=>p.divider);
+    // Section areas in mm², aluminium 2700 kg/m³, nominal board 700 kg/m³.
+    const kg=round((143.619*2*H+(111.731+188.697+104.028*dividers.length)*cut)*.0000027+
+      pieces.reduce((sum,p)=>sum+p.kg,0)+.5);
+    return {lane,x,pieces,dividers,kg};
+  });
+  const n=leaves.length,weights=leaves.map(l=>l.kg),min=Math.min(...weights),max=Math.max(...weights);
+  const two=n===2;
+  if(system==='D1')must(two&&max<=30,'D1 · две створки весом до 30 кг каждая.');
+  if(system==='D2')must(two&&max<=35,'D2 · две створки весом до 35 кг каждая.');
+  if(system==='D3')must(two&&W>=450&&min>=15&&max<=30,'D3 · две створки от 450 мм, каждая от 15 до 30 кг.');
+  if(system==='D4')must(recipe.pattern==='010'&&W>=820&&min>=30&&max<=50,'D4 · три створки от 820 мм, средняя спереди. Вес каждой 30–50 кг.');
+  const devices=[],add=(kind,i,side=0)=>devices.push({kind,i,side});
+  if(system!=='off'){
+    for(let i=0;i<n;i++){
+      if(system==='D4'&&i===1){add('closer',i);add('centre',i);continue}
+      const outside=i===0?-1:1;
+      if(system==='D3'){add('closer',i,outside);add('plate',i,-outside);add('catch',i,-outside)}
+      else{
+        add('closer',i,outside);
+        if(system==='D4'||W>(system==='D1'?780:600)){add('closer',i,-outside);add('catch',i,-outside)}
+      }
+      add('catch',i,outside);
+    }
+    if(system==='D4'){add('stop',1);add('positioner',1)}
+  }
+  return {H,W,cut,leaves,system,devices,includesLower:['D1','D4'].includes(system)};
+}
+export function msPlan(B,T,r){
+  must(Number.isInteger(B)&&B>=500&&B<=5800&&Number.isInteger(T)&&T>=500&&T<=3000,'Проём от 500 до 5800 мм по ширине и до 3000 мм по высоте. Введите целые миллиметры.');
+  const n=r?.leaves?.length;
+  must(Array.isArray(r?.leaves)&&tracks[n]?.includes(r.pattern),'Выберите схему на 2–5 дверей.');
+  must(typeof r.finish==='string'&&Object.hasOwn(finishes,r.finish)&&['BK','CL'].includes(r.seal)&&
+    ['R3+','R4'].includes(r.rollers)&&['off','auto','D1','D2','D3','D4'].includes(r.closer),'Проверьте отделку и фурнитуру MS 161.');
+  for(const rows of r.leaves){
+    must(Array.isArray(rows)&&rows.length>=1&&rows.length<=12&&rows.every(p=>p&&typeof p.kind==='string'&&
+      Object.hasOwn(inserts,p.kind)&&(p.mm===null||Number.isFinite(p.mm)&&p.mm>=50&&p.mm<=3000)),'Для каждой створки задайте от 1 до 12 вставок. Высота зоны от 50 мм.');
+  }
+  const crossings=Array.from(r.pattern).slice(1).filter((v,i)=>v!==r.pattern[i]).length;
+  const W=round((B+13*crossings)/n);
+  must(W>=180,'Ширина створки меньше 180 мм. Уменьшите число дверей.');
+  let plan;
+  if(r.closer==='auto'){
+    const variants=n===2?(W>780?['D1','D2','D3']:['D3','D2','D1']):n===3?['D4']:[];
+    for(const mode of variants){
+      try{plan=build(W,T,r,mode);break}catch(e){if(!e.message.startsWith(mode))throw e}
+    }
+    must(plan,'Для этой схемы или массы нет подходящего доводчика. Выберите «Без доводчика» или измените створки.');
+  }else plan=build(W,T,r,r.closer);
+  const lines=[];
+  function line(code,title,unit,quantity,length=null){
+    if(quantity>0)lines.push({code,title,unit,quantity:round(quantity),length});
+  }
+  const bar=(sku,title,qty,length)=>line('MS '+sku+(sku===415?'':' '+r.finish),title,'м',qty*length/1000,length);
+  bar(310,'Верхняя направляющая',1,B);bar(320,'Нижняя направляющая',1,B);
+  bar(161,'Стойка',2*n,plan.H);bar(215,'Верхняя рамка',n,plan.cut);bar(225,'Нижняя рамка',n,plan.cut);
+  bar(415,'Разделитель · '+r.finish,plan.leaves.reduce((s,l)=>s+l.dividers.length,0),plan.cut);
+  const all=plan.leaves.flatMap(l=>l.pieces);
+  for(const [kind,[title,code]] of Object.entries(inserts))line(code,title,'м²',all.filter(p=>p.kind===kind).reduce((s,p)=>s+p.w*p.h,0)/1e6);
+  line('MS 10/4 '+r.seal,'Уплотнитель','м',all.reduce((s,p)=>s+p.seal,0)/1000);
+  if(!plan.includesLower)line(r.rollers,plan.system==='off'?'Ролики с крепежом':'Комплект для нижних роликов с крепежом','компл.',n);
+  if(plan.system!=='off')line(plan.system,'Мягкое закрывание'+(plan.includesLower?' с нижними роликами':''),'компл.',plan.system==='D4'?1:n);
+  return {...plan,B,T,n,crossings,lines,pattern:r.pattern,finish:r.finish,seal:r.seal,rollers:r.rollers};
+}
+export function msNative(item){
+  msPlan(item.width,item.height,item.modus_ms161);
+  return {...upright,name:item.name,production_note:item.production_note||'',modus_ms161:item.modus_ms161,
+    width:item.width,height:item.height,rotation:item.rotation,x:item.x,z:item.z};
+}
+globalThis.MF_MODUS_MS161={msPlan,msNative};

@@ -270,7 +270,7 @@ function normalizeItem(x,room){
     it.assistant_carcass={...group,name};
     if(it.name?.startsWith(stem)&&/^[1-9][0-9]*(?: · |$)/u.test(it.name.slice(stem.length)))it.name=it.name.slice(prefix.length);
   }else if(it.kitchenFilling?.kind&&it.name?.startsWith(prefix))it.name=it.name.slice(prefix.length);
-  if(!it.bazis_id&&!it.template_id)it.template_id=inferTemplate(it);
+  if(!it.bazis_id&&!it.template_id&&!it.modus_ms161)it.template_id=inferTemplate(it);
   return globalThis.MF_FURNITURE_CORE.normalizeKitchen(it,room);
 }
 function normalizeScene(s={}){
@@ -1011,6 +1011,12 @@ function renderFacadeSummary(it){
 async function syncControls(){
   const it=selected();
   $('item-controls').hidden=!it;
+  $('item-controls').classList.toggle('ms-active',Boolean(it?.modus_ms161));
+  if(it?.modus_ms161){
+    $('item-title').textContent=it.name;
+    if($('studio-item-name'))$('studio-item-name').value=it.name;
+    renderItems();return;
+  }
   if(!it){
     renderItems();
     return;
@@ -1353,6 +1359,10 @@ function buildBoxes(){
 }
 
 function cutlistItem(it){
+  if(it.modus_ms161){
+    const plan=globalThis.MF_MODUS_MS161.msPlan(it.width,it.height,it.modus_ms161);
+    return plan.leaves.flatMap((leaf,i)=>leaf.pieces.map((p,j)=>[it.name+' · '+(i+1)+'.'+(j+1),p.h,p.w,1,'fixed',it,p.name]));
+  }
   if(it.blank_front_material)return [[it.name,it.height,it.width,1,'fixed',it,
     {glass:'Стекло 6 мм',mirror:'Зеркало 6 мм',mdf:'МДФ 12 мм'}[it.blank_front_material]]];
   if(it.blank_front_frame==='Z1')return [
@@ -1656,7 +1666,9 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     blankItems.push(...topTrimItems);
   }catch(error){status('Экспорт не создан: '+error.message);return;}
   const bazisItems=state.items.filter(x=>x.bazis_file);
-  const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank');
+  const coupe=state.items.filter(x=>x.module_type==='modus_ms161');
+  if(coupe.length&&!editable){status('Для MS 161 выберите «БАЗИС .b3d». Комплект собирается на станции.');return;}
+  const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank'&&x.module_type!=='modus_ms161');
   let socketItems=[];
   if(state.room?.features?.some(f=>f.kind==='socket')){
     try{
@@ -1664,7 +1676,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
       socketItems=globalThis.MF_NATIVE_SOCKETS(state.room);
     }catch(error){if(editable)notice('Розетки не перенесены. '+error.message);else{status('Экспорт не создан: '+error.message);return;}}
   }
-  if(!bazisItems.length&&!blankItems.length&&!socketItems.length){
+  if(!bazisItems.length&&!blankItems.length&&!socketItems.length&&!coupe.length){
     if(editable)throw Error('В текущем проекте нет элементов для БАЗИС.');
     alert('В проекте нет модулей из раздела «Мои БАЗИС». Для родной модели .b3d нужны исходные .fr3d.');
     status('Экспорт БАЗИС: нет родных модулей.');
@@ -1994,6 +2006,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');
     for(const item of state.items.filter(i=>i.draft_execution))notice('Эскиз «'+item.name+'». Исполнение требует доработки.');
+    for(const it of coupe)payload.items.push({...globalThis.MF_MODUS_MS161.msNative(it),index:payload.items.length+1});
     payload.editable_b3d=true;
     payload.b3d_warnings=notices;
   }

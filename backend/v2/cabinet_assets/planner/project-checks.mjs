@@ -4,6 +4,7 @@ import {finishError,resolvedPanels,resolvedFinishError} from './wall-finishes.mj
 import {modulePriceBreakdown,kitchenPriceBreakdown} from './pricing.mjs';
 import {roomError,featureBox,FEATURES} from './room-plan.mjs';
 import {blankNativeItem} from './blanks-native.mjs';
+import {msPlan} from './modus-ms161.mjs';
 import {blankMaterialError} from './blanks-model.mjs';
 import {installationIssues} from './module-installation.mjs?v=20261212-assist';
 import {nativeCarcassJoints} from './carcass-joints.mjs?v=20261212-assist';
@@ -138,6 +139,7 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
 export function kitchenOpeningReport(items,room,template){
   const handles=installedPulls(items,room,template),result={checked:0,hits:[],unknown:[]};
   for(const it of items){
+    if(it.modus_ms161)continue;
     if(it.module_type==='blank'&&(!it.assistant_carcass?.spec.kitchenModel||it.blank_axis!=='front'))continue;
     const t=template(it),parts=productionParts(it,t)||[],r=openingCheck(it,t,items,room,parts,handles);
     const info={id:it.item_id,name:it.assistant_carcass?.name??it.name};result.checked+=r.checked;
@@ -185,6 +187,14 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
     if(dim)add('dimensions','error',dim,it);
     if(placement)add('placement','error',placement,it);
     for(const b of solidFeatures(room))if(overlaps(bounds(it,room),b))add('room-object','error','Модуль пересекает объект: '+b.name,it);
+    if(it.modus_ms161){
+      try{
+        const plan=msPlan(it.width,it.height,it.modus_ms161);
+        if(plan.system!=='off')add('modus-closer','warning','Проверьте фактический вес и монтаж доводчиков '+plan.system+'.',it,
+          'Механизмы показаны схематично. Регулировка и присадка по инструкции Modus.');
+      }catch(error){add('dimensions','error',error.message,it)}
+      continue;
+    }
     const blank=it.module_type==='blank';
     const glass=blank&&it.blank_shelf&&!it.blank_shelf.startsWith('board/');
     let needed;
