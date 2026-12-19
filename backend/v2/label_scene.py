@@ -6,7 +6,7 @@ import re
 import struct
 from PIL import Image
 
-from . import label_model as model, material_visuals as catalogue
+from . import label_machining, label_model as model, material_visuals as catalogue
 
 # The visual index is limited to shipped catalogue records. Uploaded text never
 # becomes an asset path, link, markup or a customer-facing material name.
@@ -158,6 +158,7 @@ def accessory(v,kind):
 def extras(tree,parts):
     """Bound visual complexity independently from drilling and cutting."""
     positions,profiles,meshes,instances=[],[],[],[]
+    machining={}
     indexed={}
     hardware={f.values.get('FastID'):f.values for f in tree.get('FurnList').children}
     remaining=60000
@@ -183,6 +184,9 @@ def extras(tree,parts):
                 key=(root,label,pos,round(abs(v.get('Thickness',0)),2) if kind==2004 else 0)
                 fittings[key]=fittings.get(key,0)+1
         if kind==4002 and 'Contour' in v and 'Thick' in v:
+            part=parts[len(positions)]
+            if label_machining.needed(part) or n.get('Cuts').children:
+                machining[str(part['no'])]=label_machining.read(n,part)
             positions.append(1 if v.get('TexDir')==1 else 2)
         elif kind==2004 and 'Contour' in v:
             try:
@@ -218,7 +222,7 @@ def extras(tree,parts):
     visit(tree.get('Model'),model.IDENTITY)
     model.check(len(positions)==len(parts))
     return dict(grain=positions,profiles=profiles,meshes=meshes,instances=instances,skipped=missing,
-                fittings=[[*key,n] for key,n in fittings.items()])
+                fittings=[[*key,n] for key,n in fittings.items()]) | {label_machining.CACHE:machining}
 
 
 def whole(parts,extra,selected=None,*,single=False):

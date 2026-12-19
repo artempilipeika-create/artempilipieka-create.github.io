@@ -20,7 +20,7 @@ function diagram(part,width){
   const path=part.rings.map(r=>'M'+r.map(point).join('L')+'Z').join(' ');
   let svg='<svg role="img" aria-label="Контур, кромка и видимая присадка" viewBox="0 0 '+W+' '+H+'"><path fill-rule="evenodd" d="'+path+'" stroke="#59727f" fill="#e1e9ee"/>';
   for(const band of part.edges)svg+='<polyline points="'+band.points.map(point).join(' ')+'" fill="none" stroke="#155bd4" stroke-width="4"/>';
-  for(const cut of part.cuts)if(cut.length)svg+='<polyline points="'+cut.map(point).join(' ')+'" fill="none" stroke="#ad6b19" stroke-width="2"/>';
+  for(const cut of part.cuts)if(cut.length)svg+='<polyline points="'+cut.map(point).join(' ')+'" fill="#ffb356" fill-opacity="0.72" stroke="#924509" stroke-width="1.7"/>';
   for(const [x,y,z,d] of part.holes)svg+='<circle cx="'+X(x)+'" cy="'+Y(y)+'" r="'+Math.max(2,d*k/2)+'" fill="white" stroke="#283d44" stroke-width="1.25" '+(z>.01?'stroke-dasharray="3 2"':'')+'/>';
   function txt(x,y,text,angle=0){svg+='<text x="'+x+'" y="'+y+'" transform="rotate('+angle+' '+x+' '+y+')" text-anchor="middle" fill="#1e3944" font-size="12">'+text+'</text>'}
   const yy=Y(0)+15,xx=X(w)+14;
@@ -39,6 +39,22 @@ function table(headers,rows){
   }
   return t;
 }
+function machiningNote(p,op){
+  if(op.kind==='outline')return 'Фрезеровка контура насквозь · '+mm(p.dim[2])+' мм. Размеры и радиусы на листе обработки.';
+  if(!op.box)return 'Сечение не подтверждено. До обработки сверьте исходную модель в БАЗИС.';
+  const labels={edge:'Паз в торце',groove:'Паз в пласти',rebate:'Четверть',bevel:'Запил 45°',window:'Сквозной вырез'};
+  const edges=[['W1','W2'],['L1','L2'],['Пласть 1','Пласть 2']];
+  const {axis,along,box,sign}=op,cross=3-axis-along;
+  const size=i=>mm(box[i][1]-box[i][0]);
+  const gap=Math.min(box[cross][0],p.dim[cross]-box[cross][1]);
+  const ref=box[cross][0]>p.dim[cross]-box[cross][1]?1:0;
+  const base=cross===2?'пласти '+(ref+1):edges[cross][ref];
+  const stops=edges[along][0]+' — '+mm(box[along][0])+' мм, от '+edges[along][1]+' — '+mm(p.dim[along]-box[along][1])+' мм';
+  const axisNote=['edge','groove'].includes(op.kind)?', до оси '+mm(gap+(box[cross][1]-box[cross][0])/2)+' мм':'';
+  return labels[op.kind]+' · '+edges[axis][sign<0?1:0]+'. Ширина '+size(cross)+' мм, '+
+    (op.kind==='window'?'насквозь ':'глубина ')+size(axis)+' мм, длина '+size(along)+' мм. '+
+    'Отступ от '+base+' — '+mm(gap)+' мм'+axisNote+'. По длине от '+stops+'.';
+}
 function sheet(p,g){
   const node=el('div','','docs');
   node.append(el('h3','Деталь · '+p.dim.map(mm).join(' × ')+' мм'));
@@ -52,7 +68,11 @@ function sheet(p,g){
       axis===2?(sign>0?'Пласть 1':'Пласть 2'):axis===0?(sign>0?'W1':'W2'):(sign>0?'L1':'L2'),...[x,y,z,d,depth].map(mm)
     ])));
   }else node.append(el('p','В модели не распознаны отверстия на этой панели.'));
-  if(p.cuts.length)node.append(el('p','Траектории пазов и выборок показаны охрой. '+(p.cuts.some(s=>!s.length)?'Часть траекторий доступна только в БАЗИС.':'')));
+  if(p.machining?.length){
+    node.append(el('h3','Пазы и фрезеровка'));
+    for(const op of p.machining)node.append(el('p',machiningNote(p,op)));
+    node.append(el('p','Чертёж с размерами доступен в разделе «Сборка и монтаж». Перед обработкой проверьте сторону входа.','caption'));
+  }else if(p.cuts.length)node.append(el('p','Сверьте сечения и глубину в БАЗИС.'));
   node.append(el('p','Схема для сборки. Показаны распознанные прямые сверления. Перед обработкой сверьте отверстия и выборки в БАЗИС.','caption'));
   node.append(el('h3','Узел и положение в изделии'));
   for(const mode of ['unit','front']){
@@ -109,7 +129,7 @@ export function viewScene(root,parts,actions={}){
     ][s],'caption'));
     next.textContent=['К узлу →','К чертежу →','Показать в 3D →','К детали'][s];
     key.classList.add('legend');
-    key.textContent=s===0?(p.edges.length?'Кромка':'Контур детали'):p.kind+' · № '+(p.pos||'—');
+    key.textContent=s===0?(p.edges.length?'Кромка':'Контур детали')+(p.cuts.length?' · оранжевым показаны выборки':''):p.kind+' · № '+(p.pos||'—');
     figure.replaceChildren();
     let yaw=-.48,pitch=.44,stop=()=>{};
     function draw(){

@@ -14,7 +14,7 @@ URL = '/api/v2/birki'
 HEADERS = {'Content-Type':'application/octet-stream','X-MF-Name':'private-order'}
 
 
-def sample(*,separate=False):
+def sample(*,separate=False,machining=False):
     def node(k,*children):
         return k, None, children
     def val(k,v):
@@ -24,7 +24,17 @@ def sample(*,separate=False):
     xy = [(0,0),(371,0),(371,79),(0,79)]
     contour = struct.pack('<I',4)+b''.join(struct.pack('<B4d',16,*a,*b) for a,b in zip(xy,xy[1:]+xy[:1]))
     def panel(n):
+        cuts=[]
+        if machining and n<3:
+            path=struct.pack('<IB4d',1,16,0,79,0,7)
+            lo,hi=(0,5) if n==1 else (13,18)
+            profile=[(16,lo),(20,lo),(20,hi),(16,hi)]
+            section=struct.pack('<I',4)+b''.join(struct.pack('<B4d',16,*a,*b)
+                                                 for a,b in zip(profile,profile[1:]+profile[:1]))
+            cuts.append(node('Cuts',node('Cut',val('Name','private-operation'),
+                                         val('Trajectory',path),val('Contour',section),val('Thickness',0))))
         return obj(4002,'М8_Дно' if separate and n==3 else 'М7_Задняя стенка',val('ID',n),val('ArtPos','121'),val('Thick',18),
+                   *cuts,
                    val('Mat','ЛДСП BYSPAN 396 WML private-memo'),val('Contour',contour),
                    node('Butts',node('Butt',val('Elem',2),val('Thick',1))),
                    node('Holes',node('Hole',val('X',50),val('Y',20),val('DirZ',1),

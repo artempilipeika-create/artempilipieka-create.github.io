@@ -442,7 +442,7 @@ def enlarged_cup(c,view,p,x,width):
     paragraph(c,'Положение каждой петли по высоте показано на листе разметки.',x+213,166,width-221,10,False,MUTED)
 
 
-def first(c,view,chosen,links,mounts):
+def first(c,view,chosen,links,mounts,milling=False):
     p=chosen['p']
     selected=p['no']
     solids=view['solids']
@@ -490,6 +490,9 @@ def first(c,view,chosen,links,mounts):
         note='В детали не распознаны отверстия. На втором листе показано её положение в модуле.'
     elif mounts:
         note='Для петель сверьте сторону открывания. Разметка фасада и отверстия под ответные планки показаны далее.'
+    if milling:
+        note=('На следующих листах показаны присадка и фрезеровка. Сверьте сторону обработки на каждом виде.'
+              if p['holes'] or mounts else 'На следующем листе показана обработка детали. Отверстия на самой детали не распознаны.')
     block(c,LEFT,57,SPAN,37,MINT)
     text(c,LEFT+10,71,note,11,True,DEEP,SPAN-18)
 
@@ -506,12 +509,12 @@ def placement(c,view,chosen,complex_layout=False):
     caption='Положение от границ модуля     ·     слева '+exact(a[0][0]-b[0][0])+' мм     ·     снизу '+exact(a[1][0]-b[1][0])+' мм     ·     от переднего края '+exact(b[2][1]-a[2][1])+' мм'
     text(c,LEFT+12,163,caption,12,True,BLUE,SPAN-22)
     warning=('Условный контур. Не передавайте в раскрой или присадку.' if chosen['kind']=='guide' else
-             'Слишком много групп отверстий для двух листов. Разметку нужно открыть в БАЗИС.' if complex_layout else
+             'Слишком много групп отверстий или выборок для двух листов. Разметку нужно открыть в БАЗИС.' if complex_layout else
              'Отверстия на этой детали не распознаны. Не переносите присадку с других позиций.')
     text(c,LEFT,110,warning,12,True,GOLD,SPAN)
     text(c,LEFT,85,'Перед установкой сверьте крепёж, пазы и способ соединения в БАЗИС.',11,False,MUTED,SPAN)
 
-def manual(c,drawings,selected,continuation):
+def manual(c,drawings,selected,continuation,milling=False):
     count=len(drawings)
     cols=1 if count==1 else 2
     rows=(count+cols-1)//cols
@@ -532,11 +535,13 @@ def manual(c,drawings,selected,continuation):
     if any(v.other for v in drawings) and selected['kind']=='Полка':
         notice='Отмечены только места опор этого экземпляра. На полке сверлений нет. Размеры от угла 0 до центров, масштаб условный.'
     text(c,LEFT+10,81,notice,10.6,True,DEEP,SPAN-22)
-    check='Перед работой сверьте кромки, сторону входа и глубину в БАЗИС. Пазы и фрезеровка на этой карте не показаны.'
+    check='Перед работой сверьте кромки, сторону входа и глубину в БАЗИС.'
     if any(h[4]<=1 for v in drawings for h in v.holes):
         check='Глубина 1 мм взята из модели. Перед сверлением проверьте назначение этих точек, сторону входа и пазы в БАЗИС.'
     if continuation:
         check='Часть отверстий показана на третьем листе. До сверления сверьте оба листа, кромки и сторону входа в БАЗИС.'
+    if milling:
+        check='Фрезеровка на листе 3. '+check
     text(c,LEFT+10,64,check,9.8,False,MUTED,SPAN-22)
 
 
@@ -544,7 +549,8 @@ def unavailable(c,view,chosen):
     placement(c,view,chosen,complex_layout=True)
 
 
-def add_card(album,view,selected):
+def add_card(album,view,selected,cuts=None):
+    from . import label_machining, label_milling
     chosen=next((s for s in view['solids'] if s['p'].get('no')==selected),None)
     if chosen is None:
         # 0.1 mm guides are suppressed in general views but may have a label.
@@ -559,9 +565,14 @@ def add_card(album,view,selected):
     guide=chosen['kind']=='guide'
     links,mounts=([],[]) if guide else connections(view,chosen)
     drawings=[] if guide else operations(view,p,mounts)
-    album.add(identity,dim+'    ·    Разнесённый вид и место установки',first,view,chosen,links,mounts)
+    if not cuts and not guide and label_machining.needed(p):
+        cuts=[dict(kind='check')]
+    album.add(identity,dim+'    ·    Разнесённый вид и место установки',first,view,chosen,links,mounts,bool(cuts) and not guide)
     if guide:
         album.add(identity,dim+'    ·    Условный контур. Не сверлить.',placement,view,chosen)
+        return
+    if cuts:
+        label_milling.pages(album,view,p,identity,dim,drawings,cuts)
         return
     if not drawings:
         album.add(identity,dim+'    ·    Установка в модуле',placement,view,chosen)

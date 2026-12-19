@@ -121,7 +121,7 @@ def compose(parent, tr):
             for i, row in enumerate(parent)]
 
 
-def segments(buf):
+def segments(buf, *, arcs=None):
     size = struct.unpack_from('<I', buf)[0]
     check(0 < size <= 2500)
     at = 4
@@ -141,6 +141,11 @@ def segments(buf):
             radius = math.hypot(u-x,v-y)
             check(abs(radius-math.hypot(a-x,b-y)) < .05)
             line = [(x+radius*math.cos(start+arc*k/16), y+radius*math.sin(start+arc*k/16)) for k in range(17)]
+            if arcs is not None:
+                # Preserve native centres and radii for dimensioning. Never fit a
+                # circle to the faceted polyline used for display.
+                check(0 < abs(arc) < math.pi and .001 <= radius < 1e6)
+                arcs.append(((x,y),radius,line[0],line[-1]))
         else:
             raise ValueError('B3D_CURVE')
         check(all(abs(x) < 1e6 and abs(y) < 1e6 for x,y in line))

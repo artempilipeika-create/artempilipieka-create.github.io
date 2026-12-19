@@ -600,7 +600,8 @@ def document(kind,parts,extra,selected=None):
     views=[module(items,extra,len(roots[root.split('/')[0]])==1) for root,items in groups]
     if selected and not is_xray:
         from .label_card import add_card
-        add_card(album,views[0],selected)
+        from .label_machining import CACHE
+        add_card(album,views[0],selected,extra.get(CACHE,{}).get(str(selected)))
         return Response(album.pdf(),media_type='application/pdf',headers={
             'Content-Disposition':'inline; filename="MF-assembly-A3.pdf"','Cache-Control':'private, no-store'})
     links={}
