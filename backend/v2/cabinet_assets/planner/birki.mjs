@@ -1,9 +1,12 @@
 import {el,button,viewScene,wholeScene,side,mm} from './birki-view.mjs';
 import {readTable,linkedTable,urlFor} from './birki-data.mjs';
+import {checks,roomPage,unitPage} from './birki-bench.mjs';
 
 const $=id=>document.getElementById(id);
 const api='/api/v2/birki';
 const messages={
+ LABEL_BAD_JOINT:'Проверьте две разные детали одного модуля и способ их соединения.',
+ LABEL_BAD_BASE:'Укажите три отступа от 0 до 100 000 мм.',
  LABEL_BAD_LIBRARY:'Не удалось прочитать .bln. Выберите сохранённую библиотеку документов БАЗИС.',
  LABEL_NO_B3D:'В библиотеке нет модели .b3d. Сохраните её вместе с чертежами.',
  LABEL_CHOOSE_MODEL:'В библиотеке несколько моделей. Выберите нужную и нажмите «Проверить модель».',
@@ -89,7 +92,12 @@ function card(p){
   const [x,y,z]=p.matrix.map(row=>mm(row[3]));
   return p.module+' · № '+(p.pos||'—')+(p.count>1?' · '+p.copy+'/'+p.count:'')+' · '+p.kind+' · панель '+p.no+' · X '+x+' / Y '+y+' / Z '+z+' мм';
 }
-function select(p){
+function ownerPick(n,start){
+  if(modal.open)modal.close();
+  select(release.parts[n-1],start);
+  $('item').scrollIntoView({block:'start'});
+}
+function select(p,start){
   part=p;
   const r=release;
   dispose();$('item').hidden=false;
@@ -113,9 +121,9 @@ function select(p){
   holder.hidden=false;holder.replaceChildren(el('p','Открываем деталь…'));
   dispose=()=>{active=false;holder.replaceChildren()};
   request('/'+r.release_id+'/guide/'+p.no).then(res=>{
-    if(active)dispose=viewScene(holder,res.parts,{guide:res.guide,whole:()=>$('whole').click(),
+    if(active)dispose=viewScene(holder,res.parts,{guide:res.guide,start,pick:ownerPick,whole:()=>$('whole').click(),
       downloadMount:i=>{location.href=api+'/'+r.release_id+'/sheets/assembly?panel='+p.no+'&detail='+i},
-      module:()=>request('/'+r.release_id+'/model?panel='+p.no)});
+      module:()=>request('/'+r.release_id+'/model?nav=true&panel='+p.no)});
   }).catch(()=>{if(active)holder.replaceChildren(button('Повторить загрузку детали',()=>select(p)))});
 }
 function filter(){
@@ -140,21 +148,21 @@ function endScene(){
 }
 modal.onclose=()=>{if(!modal.open)endScene()};
 $('close-scene').onclick=()=>modal.close();
-async function openWhole(fetchModel){
+async function openWhole(fetchModel,actions={}){
   endScene();
   const stamp=sceneNumber,root=$('whole-view');
   root.hidden=false;root.textContent='Готовим всю модель…';
   modal.showModal();
   try{
     const data=await fetchModel();
-    if(stamp===sceneNumber&&modal.open)sceneOff=wholeScene(root,data);
+    if(stamp===sceneNumber&&modal.open)sceneOff=wholeScene(root,data,false,actions);
   }catch(err){
     if(stamp===sceneNumber)root.textContent=err.message;
   }
 }
 function approval(r){
   const base='/'+r.release_id;
-  $('whole').onclick=()=>openWhole(()=>request(base+'/model'));
+  $('whole').onclick=()=>openWhole(()=>request(base+'/model?nav=true'),{pick:ownerPick});
   for(const kind of ['assembly','xray'])$('sheets-'+kind).href=api+base+'/sheets/'+kind;
   const enabled=!!r.review_key;
   const message=$('review-message'),create=$('review-create'),off=$('review-off'),copy=$('review-copy'),share=$('review-share');
@@ -190,11 +198,14 @@ function approval(r){
     catch(e){if(e.name!=='AbortError'&&release===r)copy.click()}
   };
 }
-async function pdfSheet(key,kind,detail){
+async function pdfSheet(key,kind,detail,pick){
   const stamp=generation;
   notify('Готовим чертёж А3…');
   try{
-    const res=await fetch(api+'/sheets/'+kind+(detail==null?'':'?detail='+detail),{...post({token:key}),credentials:'omit',cache:'no-store'});
+    const query=new URLSearchParams();
+    if(detail!=null)query.set('detail',detail);
+    if(pick)query.set('pick',pick);
+    const res=await fetch(api+'/sheets/'+kind+(query.size?'?'+query:''),{...post({token:key}),credentials:'omit',cache:'no-store'});
     if(!res.ok)throw Error('Не удалось подготовить лист. Проверьте доступ к выпуску.');
     const blob=await res.blob();
     if(stamp!==generation)return;
@@ -221,6 +232,7 @@ async function openRelease(id,selected=1){
   $('bind').hidden=$('disable').hidden=!live;
   showLibrary(r,live);
   filter();select(r.parts[selected-1]||r.parts[0]);
+  checks($('preflight'),r,{api,request,post,problem,pick:ownerPick,active:()=>r===release,refresh:()=>select(part)},part.no);
 }
 async function list(id){
   const data=await request();
@@ -358,12 +370,14 @@ $('bir').onchange=async e=>{
     table=readTable(text,r.parts,/\.xbir$/i.test(file.name));review();
   }catch(err){$('review').append(el('p',err.message,'warning'))}
 };
-async function scan(){
-  const key=location.hash.slice(1),pass=++generation;
+async function scan(pick=0,start='',mapFrom=null){
+  const hash=location.hash.slice(1),packing=hash.startsWith('unit.');
+  const key=packing?hash.slice(5):hash,pass=++generation;
+  const pack=start==='unit'||(!pick&&!start&&packing);
   if(modal.open)modal.close();
   endScene();
-  const guest=key.startsWith('view.');
-  $('mode').textContent=guest?'Согласование':'Сборка изделия';
+  const guest=hash.startsWith('view.');
+  $('mode').textContent=guest?'Согласование':pack?'Сборка модуля':'Сборка изделия';
   dispose();notify('Открываем деталь…');
   if(guest){
     if(!/^view\.[A-Za-z0-9_-]{32}$/.test(key)){notify('Ссылка на модель неполная.',true);return}
@@ -376,20 +390,47 @@ async function scan(){
     return;
   }
   if(!/^[A-Za-z0-9_-]{22}$/.test(key)){notify('Не хватает кода детали. Считайте QR целиком.',true);return}
+  const load=path=>request(path,{...post({token:key}),credentials:'omit'});
+  const jump=(n,mode='')=>{window.scrollTo(0,0);scan(n,mode)};
+  const scope=pick?'?pick='+pick:'';
+  const model=(module=false,unit=false)=>load('/model?nav=true&module='+module+'&unit='+unit+(pick?'&pick='+pick:''));
+  const whole=()=>openWhole(()=>model(false,pack),{pick:jump,highlightUnit:pack});
+  const room=selected=>()=>{
+    window.scrollTo(0,0);
+    scan(pick,'room',{selected,pack});
+  };
+  const root=$('viewer');
   try{
-    const res=await request('/scan',{...post({token:key}),credentials:'omit'});
+    if(start==='room'){
+      const plan=await load('/room');
+      if(pass!==generation)return;
+      notify();dispose=roomPage(root,plan,{pick:jump,download:()=>pdfSheet(key,'room'),done:()=>jump(pick,mapFrom?.pack?'unit':'')},mapFrom?.selected);
+      return;
+    }
+    if(pack){
+      const data=await model(true,true);
+      if(pass!==generation)return;
+      const current=data.modules.find(q=>q.current);
+      notify();dispose=unitPage(root,data,data.modules,{pick:jump,whole,room:room(current.pick),download:kind=>pdfSheet(key,kind,null,pick)});
+      return;
+    }
+    const res=await load('/scan'+scope);
     if(pass!==generation)return;
-    notify();dispose=viewScene($('viewer'),res.parts,{
-      guide:res.guide,
-      downloadMount:i=>pdfSheet(key,'assembly',i),
-      whole:()=>openWhole(()=>request('/model',{...post({token:key}),credentials:'omit'})),
-      module:()=>request('/model?module=true',{...post({token:key}),credentials:'omit'}),
-      sheets:kind=>pdfSheet(key,kind)
+    const selected=res.parts.find(p=>p.selected);
+    notify();dispose=viewScene(root,res.parts,{
+      guide:res.guide,start,pick:jump,
+      downloadMount:i=>pdfSheet(key,'assembly',i,pick),
+      whole,module:()=>model(true),sheets:kind=>pdfSheet(key,kind,null,pick)
     });
+    const bar=el('div','','row controls route-bar');
+    const first=res.parts.find(p=>!p.guide)||selected;
+    bar.append(button('Сборка · '+selected.module,()=>jump(selected.pick,'unit')),button('Карта помещения',room(first.pick)));
+    if(pick)bar.append(button('К исходной бирке',()=>jump(0)));
+    root.firstChild.querySelector('.bar').after(bar);
   }catch(err){if(pass===generation)problem(err)}
 }
 if(location.pathname==='/b'){
-  window.addEventListener('hashchange',scan);scan();
+  window.addEventListener('hashchange',()=>scan());scan();
 }else{
   $('back').hidden=false;$('mode').textContent='Мастерская';
   $('preview').append($('viewer'));

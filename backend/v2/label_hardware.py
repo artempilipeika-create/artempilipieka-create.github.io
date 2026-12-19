@@ -4,7 +4,7 @@ import re
 
 from . import label_model as model, label_marks, label_install_native as native
 
-CACHE = 'assembly_v2'
+CACHE = 'assembly_v3'
 # Only controlled descriptions, dimensions and catalogue numbers leave the archive.
 TYPES = (
     ('confirmat', 'Конфирмат', r'конф[ие]рмат|евровинт'),
@@ -136,6 +136,8 @@ def extract(tree,parts):
             if info and (parent is None or info['type'] in FASTENERS and parent['type'] not in FASTENERS):
                 source=dict(info,refs=[])
                 native.specialise(source,parents,v,t)
+                if info['type']=='rail':
+                    source['railAt']=model.rounded(model.apply(t,(0,0,0)))
                 if info['type']=='pin':
                     source['origin']=model.rounded(model.apply(t,(0,0,0)))
                 products.append((root,source))

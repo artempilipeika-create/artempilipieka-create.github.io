@@ -1,4 +1,4 @@
-import {geometry,projection,show3d} from './birki-model.mjs';
+import {geometry,projection,show3d,projectPick} from './birki-model.mjs';
 import {workshop} from './birki-guide.mjs';
 export const mm=v=>Number(v.toFixed(2)).toLocaleString('ru-RU',{useGrouping:false});
 export function el(tag,text='',cls=''){
@@ -32,7 +32,36 @@ function diagram(part,width){
   txt(W/2,yy+18,mm(w)+' мм');txt(xx+17,H/2,mm(h)+' мм',-90);
   txt(W/2,y0-14,'L2');
   txt(x0-17,H/2+4,'W1');
+  txt(W/2,Y(0)+11,'L1');txt(X(w)+15,y0-10,'W2');
+  svg+='<circle cx="'+x0+'" cy="'+Y(0)+'" r="4.3" fill="#08755a"/>';
+  txt(x0-10,Y(0)+11,'0');
+  if(part.grain&&Math.min(w,h)*k>18){
+    const a=part.grain===1?Math.min(w*k*.31,48):0,b=a?0:Math.min(h*k*.31,48);
+    svg+='<path d="M'+(W/2-a)+' '+(H/2+b)+'l'+(a*2)+' '+(-b*2)+(a?'l-7 -4m7 4l-7 4':'l-4 7m4 -7l4 7')+'" stroke="#126d56" stroke-width="2" fill="none"/>';
+  }
   return svg+'</svg>';
+}
+
+function compass(p){
+  const c=p.compass,wrap=el('section','','orientation');
+  wrap.append(el('strong','Ориентация · текстура '+c.grain),
+    el('p','Пласть 1 · '+c.faces[0]+'   /   Пласть 2 · '+c.faces[1]));
+  const edges=el('div','','edge-list');
+  for(const a of c.edges)edges.append(el('span',a.code+' · '+a.side+' · '+a.band));
+  wrap.append(edges,el('p',c.basis,'caption'));
+  if(c.curve.length)wrap.append(el('p','По контуру · '+c.curve.join(', ')));
+  if(!c.aligned)wrap.append(el('p','Перед модуля не подтверждён. Горизонтальные оси даны в системе модели.','caption'));
+  return wrap;
+}
+
+function flatPick(figure,pick){
+  if(!pick)return;
+  let down;
+  figure.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY,Number(e.target.dataset.pick)]},{capture:true});
+  figure.addEventListener('pointerup',e=>{
+    if(down?.[2]&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5)pick(down[2]);
+    down=null;
+  });
 }
 function table(headers,rows){
   const t=el('table');
@@ -134,7 +163,9 @@ export function viewScene(root,parts,actions={}){
     }
     body.append(tabs);
   }
-  body.append(info,figure,moves,foot,extra);
+  const how=p.compass?compass(p):el('div');
+  body.append(info,figure,moves,how,foot,extra);
+  flatPick(figure,actions.pick);
   if(actions.sheets){
     const downloads=el('div','','row controls');
     downloads.append(el('span','Модуль · А3','caption'),button('Сборка и монтаж',()=>actions.sheets('assembly')),button('Рентген 2D',()=>actions.sheets('xray')));
@@ -148,6 +179,7 @@ export function viewScene(root,parts,actions={}){
     moves.replaceChildren();moves.hidden=step!==3;
     body.querySelectorAll('.steps button,.guide-tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===s)));
     info.hidden=figure.hidden=foot.hidden=s>=4;
+    how.hidden=s>=4||!p.compass;
     markNote.hidden=s>=4;
     extra.hidden=s<4;extra.replaceChildren();
     if(s>=4){
@@ -158,10 +190,10 @@ export function viewScene(root,parts,actions={}){
     info.replaceChildren(el('h3',[
       'Кромка и расположение отверстий',unit,'Расположение в изделии',p.module+' · '+unit
     ][s]),el('p',[
-      p.edges.map(e=>side(p,e)+' · '+mm(e.th)+' мм').join(' / ')||'Кромка не указана в модели',
+      p.compass?'Синим показана кромка. Зелёная точка — начало измерений.':p.edges.map(e=>side(p,e)+' · '+mm(e.th)+' мм').join(' / ')||'Кромка не указана в модели',
       'Схема узла в разнесённом виде',
       'Вид спереди · '+g.position+' · внешние фасады скрыты',
-      'Вращай модель пальцем или мышью. Сведи два пальца для уменьшения.'
+      'Коснитесь панели, чтобы открыть чертёж. «П» — петля. Золотом показана кромка.'
     ][s],'caption'));
     next.textContent=['К узлу →','К чертежу →','Показать в 3D →','К детали'][s];
     key.classList.add('legend');
@@ -185,7 +217,7 @@ export function viewScene(root,parts,actions={}){
       controls.reset=()=>{yaw=-.48;pitch=.44;draw()};
       info.lastElementChild.textContent='Упрощённый режим · вращай модель пальцем или стрелками.';
     }
-    const controls={mode:'xray'};
+    const controls={mode:'xray',pick:actions.pick};
     if(s!==3)flat();
     else{
       const modes=switches(controls,()=>{
@@ -194,15 +226,22 @@ export function viewScene(root,parts,actions={}){
         if(figure.querySelector('svg'))draw();
       });
       moves.append(modes,button('↶ Влево',()=>controls.move?.(-1)),button('Вправо ↷',()=>controls.move?.(1)),button('Исходный вид',()=>controls.reset?.()));
+      const faces=[1,2].map(n=>button('Пласть '+n,()=>controls.face?.(n)));
+      if(p.compass)moves.append(...faces);
       figure.textContent='Готовим модель…';
       const prepared=actions.module?actions.module().then(sceneData).catch(()=>g):Promise.resolve(g);
       prepared.then(model=>{if(stamp===generation)return show3d(figure,model,controls,()=>stamp===generation)})
         .then(dispose=>{if(dispose){if(stamp===generation)stop=dispose;else dispose()}})
-        .catch(()=>{if(stamp===generation)flat()});
+        .catch(()=>{if(stamp===generation){for(const b of faces)b.hidden=true;flat()}});
     }
     cleanup=()=>{observer.disconnect();stop();figure.onpointerdown=figure.onpointermove=figure.onpointerup=figure.onpointercancel=figure.onlostpointercapture=null};
   }
-  go(0);
+  if(actions.start==='hinge'&&guide?.cards?.length){
+    go(7);
+    const idx=guide.cards.findIndex(c=>c.kind==='hinge'&&c.primary);
+    const sel=extra.querySelector('select');
+    if(idx>=0&&sel){sel.selectedIndex=idx;sel.onchange()}
+  }else go(actions.start==='steps'?5:actions.start==='hardware'?6:0);
   return ()=>{++generation;cleanup();root.replaceChildren();root.hidden=true};
 }
 
@@ -223,27 +262,27 @@ function switches(controls,update){
 
 function sceneData(data){
   const parts=data.parts.map(p=>({...p,finish:data.palette[p.surface]}));
-  return {...geometry(parts),meshes:data.meshes,instances:data.instances};
+  return {...geometry(parts),meshes:data.meshes,instances:data.instances,pins:data.pins};
 }
 
-export function wholeScene(root,data,guest=false){
+export function wholeScene(root,data,guest=false,actions={}){
   let active=true,stop=()=>{};
   const g=sceneData(data);
   const parts=g.rows.map(r=>r.p);
-  const controls={mode:g.picked?'xray':'colour'};
+  const controls={mode:g.picked||actions.unit?'xray':'colour',pick:projectPick(parts,actions.pick)};
   const bar=el('div','','scene-bar'),figure=el('div','Готовим модель…','figure full-figure');
   const help=el('p','','caption'),issue=el('p','','caption'),legend=el('div','','scene-materials');
   const main=el('section','','model-stage');
   const update=()=>{
     const x=controls.mode==='xray';
-    help.textContent=x&&g.picked?'Синим выделена деталь с бирки.':'Вращайте модель пальцем или мышью. Разведите два пальца, чтобы приблизить.';
+    help.textContent=x&&g.picked?(actions.highlightUnit?'Синим выделен выбранный модуль.':'Синим выделена выбранная деталь.'):'Вращайте модель пальцем или мышью. Разведите два пальца, чтобы приблизить.';
     legend.hidden=x;
   };
   controls.warning=t=>{issue.textContent=t};
   const modes=switches(controls,update);
   const rotate=el('div','','scene-buttons');
   rotate.append(button('Спереди',()=>controls.front?.()),button('Общий вид',()=>controls.reset?.()));
-  if(g.picked)rotate.append(button('К детали',()=>{modes.lastChild.click();controls.focus?.()}));
+  if(g.picked&&!actions.highlightUnit)rotate.append(button('К детали',()=>{modes.lastChild.click();controls.focus?.()}));
   bar.append(modes,rotate);
   const used=new Set(parts.filter(p=>!p.guide).map(p=>p.finish).filter(Boolean));
   for(const f of used){
@@ -261,10 +300,23 @@ export function wholeScene(root,data,guest=false){
   }
   if(guest)main.append(el('h1','Модель для согласования'));
   main.append(bar,figure,help,legend,issue);
+  if(actions.pick){
+    flatPick(figure,controls.pick);
+    main.insertBefore(el('p','Коснитесь детали для её чертежа. '+(parts.some(p=>p.neighbor)?'Нажмите на соседний шкаф для его сборки. ':'')+'В рентгене нажмите «П» для схемы петли.','caption'),figure);
+    if(data.modules?.length&&!actions.unit){
+      const modules=el('select');
+      modules.setAttribute('aria-label','Перейти к модулю');
+      modules.add(new Option('Открыть другой модуль…',''));
+      for(const q of data.modules)modules.add(new Option(q.code+' · '+q.count+' дет.',q.pick));
+      modules.onchange=()=>{if(modules.value)actions.pick(Number(modules.value),'unit')};
+      main.insertBefore(modules,bar);
+    }
+  }
   if(data.incomplete)issue.textContent='Часть данных о фурнитуре или направлении рисунка недоступна.';
   main.append(el('p','Тон на экране и масштаб рисунка могут отличаться от образца. Показана фурнитура с сохранённой 3D-геометрией.','caption'));
   if(guest)main.append(el('p','Пришлите ответ или замечания в тот же чат, где получили ссылку.','scene-answer'));
   root.hidden=false;root.replaceChildren(main);update();
+  if(actions.highlightUnit)help.textContent='Синим показан весь выбранный модуль.';
   show3d(figure,g,controls,()=>active).then(f=>{if(f){if(active)stop=f;else f()}}).catch(()=>{
     if(!active)return;
     let yaw=-.34,pitch=.32,drag;
@@ -277,7 +329,7 @@ export function wholeScene(root,data,guest=false){
     controls.reset=()=>{yaw=-.34;pitch=.32;draw()};
     controls.front=()=>{yaw=0;pitch=0;draw()};
     controls.change=draw;
-    if(g.picked)rotate.lastChild.hidden=true;
+    if(g.picked&&!actions.highlightUnit)rotate.lastChild.hidden=true;
     figure.onpointerdown=e=>{drag=[e.clientX,e.clientY];figure.setPointerCapture(e.pointerId)};
     figure.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.012;pitch=Math.max(-1.3,Math.min(1.3,pitch+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];draw()};
     figure.onlostpointercapture=figure.onpointerup=figure.onpointercancel=()=>{drag=null};

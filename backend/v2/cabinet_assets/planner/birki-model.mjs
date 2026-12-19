@@ -2,6 +2,11 @@
 export function vertex(p,x,y,z){
   return p.matrix.map(r=>r[0]*x+r[1]*y+r[2]*z+r[3]);
 }
+export function projectPick(parts,open){
+  if(!open)return;
+  const neighbors=new Set(parts.filter(p=>p.neighbor).map(p=>p.pick));
+  return (n,mode)=>open(n,mode||(neighbors.has(n)?'unit':''));
+}
 function bounds(points){
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   for(const v of points)for(let k=0;k<v.length;k++){
@@ -48,15 +53,15 @@ export function projection(g,mode,width=660,az=-.48,el=.44){
     for(const q of [a,b,...a.map((v,i)=>[v,a[(i+1)%a.length],b[(i+1)%b.length],b[i]])]){
       if(q.length<3)continue;
       const tone=p.finish?.colour||p.colour;
-      faces.push({q,s:!colour&&p.selected,tone:/^#[0-9a-f]{6}$/i.test(tone)?tone:'#e0e9ed',z:q.reduce((s,v)=>s+v[2],0)/q.length});
+      faces.push({q,pick:Number(p.pick)||0,s:!colour&&p.selected,tone:/^#[0-9a-f]{6}$/i.test(tone)?tone:'#e0e9ed',z:q.reduce((s,v)=>s+v[2],0)/q.length});
     }
   }
   const area=bounds(pts);
   const k=Math.min((W-38)/Math.max(area.size[0],1),(H-58)/Math.max(area.size[1],1));
   const px=x=>W/2+(x-area.mid[0])*k,py=y=>H/2+(y-area.mid[1])*k;
-  const path=faces.sort((a,b)=>Number(Boolean(a.s))-Number(Boolean(b.s))||a.z-b.z).map(({s,q,tone})=>{
+  const path=faces.sort((a,b)=>Number(Boolean(a.s))-Number(Boolean(b.s))||a.z-b.z).map(({s,q,tone,pick})=>{
     const xy=q.map(([x,y])=>px(x).toFixed(2)+','+py(y).toFixed(2)).join(' ');
-    return '<polygon points="'+xy+'" fill="'+(s?'#155fdd':tone)+'" fill-opacity="'+(colour?1:s?.9:group?.64:.16)+'" stroke="'+(s?'#0c48aa':'#525f64')+'" stroke-opacity="'+(s?1:group?.77:.43)+'" stroke-width="'+(s?1.45:.8)+'"/>';
+    return '<polygon data-pick="'+pick+'" points="'+xy+'" fill="'+(s?'#155fdd':tone)+'" fill-opacity="'+(colour?1:s?.9:group?.64:.16)+'" stroke="'+(s?'#0c48aa':'#525f64')+'" stroke-opacity="'+(s?1:group?.77:.43)+'" stroke-width="'+(s?1.45:.8)+'"/>';
   }).join('');
   if(colour||!at||!target?.pos)return '<svg role="img" aria-label="Общий вид" viewBox="0 0 '+W+' '+H+'">'+path+'</svg>';
   const x=px(at[0]),y=py(at[1]),tx=Math.max(40,Math.min(W-40,x+(x<W/2?39:-39))),ty=y>H/2?H-18:18;
@@ -102,7 +107,42 @@ export async function show3d(holder,g,controls,alive){
   scene.add(new THREE.HemisphereLight(0xfffefa,0xf5f7fa,2.13));
   const sun=new THREE.DirectionalLight(0xffffff,1.43);
   sun.position.set(Math.sin(g.turn+.76),1.2,Math.cos(g.turn+.76));scene.add(sun);
-  function render(){if(!dead&&alive())renderer.render(scene,camera)}
+  const pins=[];
+  function badge(point,name,select,cls){
+    const b=document.createElement(select?'button':'span');
+    b.className='scene-pin '+cls;
+    if(select){b.type='button';b.onclick=select;b.setAttribute('aria-label',name)}
+    b.textContent=select?'П':name;b.title=name;
+    holder.append(b);
+    pins.push({b,point:new THREE.Vector3(...point.map((v,i)=>v-g.box.mid[i])),hinge:!!select});
+  }
+  function render(){
+    if(dead||!alive())return;
+    renderer.render(scene,camera);
+    const occupied=[];
+    for(const {b,point,hinge} of pins){
+      const {x,y,z}=point.clone().project(camera);
+      const u=(x+1)*canvas.clientWidth/2,v=(1-y)*canvas.clientHeight/2;
+      b.hidden=(hinge&&mode==='colour')||Math.abs(z)>1||Math.abs(x)>1||Math.abs(y)>1;
+      if(b.hidden)continue;
+      // Keep hinge taps and the actual datum fixed. Place edge captions alongside busy corners.
+      const free=(x,y)=>!occupied.some(([a,c])=>Math.abs(x-a)<31&&Math.abs(y-c)<25);
+      let left=u,top=v;
+      if(!hinge&&!free(u,v)){
+        const offsets=[[0,-27],[0,27],[-33,0],[33,0]];
+        const spot=offsets.find(([dx,dy])=>u+dx>=15&&v+dy>=12&&u+dx<canvas.clientWidth-15&&v+dy<canvas.clientHeight-12&&free(u+dx,v+dy));
+        if(spot){left+=spot[0];top+=spot[1]}
+      }
+      b.hidden=!free(left,top);
+      if(!b.hidden){
+        b.style.left=left+'px';b.style.top=top+'px';occupied.push([left,top]);
+        if(!hinge){
+          b.style.setProperty('--pin-x',(u-left)+'px');
+          b.style.setProperty('--pin-y',(v-top)+'px');
+        }
+      }
+    }
+  }
   function finish(p){
     const f=p.finish||{},colour=f.colour||p.colour||'#b6beba';
     const key=[colour,f.image,!!f.glass,f.roughness,!!p.profile].join('|');
@@ -155,6 +195,7 @@ export async function show3d(holder,g,controls,alive){
     if(dead)return;
     dead=true;
     orbit.dispose();
+    pins.forEach(({b})=>b.remove());
     for(const obj of resources)obj.dispose();
     renderer.dispose();renderer.forceContextLoss();
   }
@@ -189,8 +230,53 @@ export async function show3d(holder,g,controls,alive){
       scene.add(mesh);solids.push({mesh,normal,p});
     }
   }catch(e){dispose();throw e}
+  if(controls.pick){
+    // Orbit gestures and two-finger zoom do not select a part.
+    const ray=new THREE.Raycaster(),start=new Map(),targets=new Map();
+    let moved=false;
+    for(const {mesh,p} of solids)if(p.pick&&!p.guide)targets.set(mesh,p);
+    canvas.addEventListener('pointerdown',e=>{
+      if(!start.size)moved=false;
+      start.set(e.pointerId,[e.clientX,e.clientY]);if(start.size>1)moved=true;
+    });
+    canvas.addEventListener('pointermove',e=>{
+      const a=start.get(e.pointerId);
+      if(a&&Math.hypot(e.clientX-a[0],e.clientY-a[1])>6)moved=true;
+    });
+    canvas.addEventListener('pointercancel',e=>start.delete(e.pointerId));
+    canvas.addEventListener('pointerup',e=>{
+      if(!start.delete(e.pointerId)||moved||dead||e.button!==0)return;
+      const rect=canvas.getBoundingClientRect();
+      ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera);
+      const hits=[...new Set(ray.intersectObjects([...targets.keys()],false).map(v=>targets.get(v.object)))];
+      if(mode==='xray')hits.sort((a,b)=>Number(!!a.front)-Number(!!b.front));
+      if(hits.length)controls.pick(hits[0].pick);
+    });
+    for(const pin of g.pins||[])badge(pin.point,pin.caption,()=>controls.pick(pin.pick,'hinge'),'hinge-pin');
+  }
+  const selected=g.picked?.p;
+  if(selected?.compass){
+    const [w,h,d]=selected.dim;
+    const pt=(a,b)=>vertex(selected,a,b,d);
+    badge(pt(0,0),'0',null,'zero-pin');
+    for(const [a,b,name] of [[w/2,0,'L1'],[w/2,h,'L2'],[0,h/2,'W1'],[w,h/2,'W2']])badge(pt(a,b),name,null,'axis-pin');
+    const ink=trace({color:0xfbb046,depthTest:false,transparent:true});
+    for(const band of selected.edges){
+      const line=new THREE.Line(keep(new THREE.BufferGeometry().setFromPoints(band.points.map(([a,b])=>
+        new THREE.Vector3(...pt(a,b).map((v,i)=>v-g.box.mid[i]))))),ink);
+      line.renderOrder=9;scene.add(line);
+    }
+    controls.face=side=>{
+      const local=(k,sign)=>new THREE.Vector3(...selected.matrix.map(r=>sign*r[k]));
+      orbit.target.set(...bounds(g.picked.xyz.flat()).mid.map((v,i)=>v-g.box.mid[i]));
+      camera.up.copy(local(1,1));
+      camera.position.copy(orbit.target).addScaledVector(local(2,side===2?1:-1),Math.max(w/camera.aspect,h)*2+d);
+      camera.lookAt(orbit.target);orbit.update();render();
+    };
+  }
   // Fit actual transformed vertices at the current aspect, including panoramic kitchens.
   function fit(front=false){
+    camera.up.set(0,1,0);
     const w=holder.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
     renderer.setSize(w,h,false);camera.aspect=w/h;

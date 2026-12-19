@@ -461,9 +461,11 @@ def first(c,view,chosen,links,mounts,milling=False):
         items=[s for s in items if s['kind']!='front' or (chosen['kind']=='drawer' and match_edges(chosen['box'],s['box']))]
     items.sort(key=lambda s:s is not chosen)
     sheet.heading(c,LEFT,697,625,'Сборка по позициям','РАЗНЕСЁННЫЙ ВИД')
-    sheet.explosion(c,items,(LEFT,175,625,485),selected)
-    block(c,LEFT,115,625,41,SKY)
-    text(c,LEFT+11,131,'Синим выделена деталь с бирки     /     '+ref(p),12,True,BLUE,600)
+    sheet.explosion(c,items,(LEFT,210,625,450),selected)
+    block(c,LEFT,172,625,28,SKY)
+    text(c,LEFT+11,181,'Синим выделена деталь с бирки     /     '+ref(p),12,True,BLUE,600)
+    from .label_compass import strip
+    strip(c,view,p)
     x=688
     width=RIGHT-x
     sheet.heading(c,x,697,width,'В собранном виде','СПЕРЕДИ')
@@ -587,7 +589,7 @@ def add_card(album,view,selected,cuts=None):
             if (item['type']=='pin' and p['kind']=='Полка' and not p['holes']
                     or item['type']=='hinge' and chosen['kind']=='front'):
                 proven[other['no']].extend(item['ends'][side])
-        native.append((ref(other),'   ·   '.join(f'{name} — {n}' for name,n in counts.items())))
+        native.append((ref(other),'   ·   '.join(name if name.endswith(' · технолог') else f'{name} — {n}' for name,n in counts.items())))
     if native:
         links=native+[(a,b) for a,b in links if a not in {name for name,_ in native} and 'Соседняя' not in b]
     if proven:

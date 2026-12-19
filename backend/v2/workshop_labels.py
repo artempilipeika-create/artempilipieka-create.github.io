@@ -19,6 +19,7 @@ import segno
 
 from . import b3d_archive, b3d_station, label_library, label_machining, label_model, label_scene
 from . import label_hardware, label_marks, label_guide, label_sheets
+from . import label_route, label_room, label_preflight
 from .b3d_station import owner_enabled
 from .cabinet_ui import CSP
 from .constructor_access import can_export
@@ -79,6 +80,7 @@ def save(settings, request, uid, name, data):
     with transaction(settings) as conn:
         if uid != owner(conn, request):
             error(403,'LABEL_OWNER_ONLY')
+        label_preflight.inherit(conn,uid,parts,visuals)
         store = archive(settings,rid,data,checksum)
         conn.execute('''INSERT INTO mf_label_releases(release_id,owner_id,name,sha256,source_bytes,store,parts,view_extras)
                         VALUES(%s,%s,%s,%s,%s,%s,%s,%s)''',(rid,uid,name,checksum,len(data),store,Jsonb(parts),Jsonb(visuals)))
@@ -99,7 +101,7 @@ def public_view(parts, selected, grain=(), machining=None, *, assembly=None, cut
             continue
         group.append(part)
         row = {key:part[key] for key in ('dim','rings','kind','matrix','drawer')}
-        row.update(kind=label_sheets.role(part),copy=part['copy'],count=part['count'])
+        row.update(kind=label_sheets.role(part),copy=part['copy'],count=part['count'],pick=part['no'])
         if label_marks.guide(part):
             row['guide']=True
         row['finish'] = label_scene.coating(part)
@@ -129,7 +131,10 @@ def public_view(parts, selected, grain=(), machining=None, *, assembly=None, cut
         result.append(row)
     # Centre coordinates on this product, never publish its placement in an apartment.
     base = [r[3] for r in target['matrix']]
+    from .label_compass import directions
     for row in result:
+        if row.get('selected'):
+            row['compass']=directions(group,target,row['grain'])
         row['matrix'] = [r[:3]+[round(r[3]-offset,3)] for r,offset in zip(row['matrix'],base)]
     return {'parts':result,'guide':label_guide.guide(group,selected,assembly or {},cuts or {})}
 
@@ -220,6 +225,19 @@ def view_record(settings, *, request=None, rid=None, qr=None, review=None, machi
     if not row:
         error(404,'LABEL_UNAVAILABLE')
     return row,visual_data(settings,row,machining=machining)
+
+
+class LinkChoice(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    a:int=Field(gt=0)
+    b:int=Field(gt=0)
+    method:str=Field(max_length=32)
+    reuse:bool=False
+
+
+class RoomBase(BaseModel):
+    model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
+    offsets:tuple[float,float,float]|None
 
 
 class StationReceipt(BaseModel):
@@ -317,7 +335,7 @@ def router(settings):
             return {'version':current,'order':row['meta']['order'],'rows':label_library.print_rows(entry['parts'])}
 
     @api.post(UPLOAD+'/scan')
-    def scan(body:Scan):
+    def scan(body:Scan,pick:int|None=None):
         with transaction(settings) as conn:
             row = conn.execute('''SELECT r.parts,l.part_no,r.view_extras->'grain' AS grain,
                      r.view_extras->(%s::text) AS cuts,
@@ -332,7 +350,67 @@ def router(settings):
             _,extra=view_record(settings,qr=body.token,machining=True)
             cuts=extra.get(label_machining.CACHE,{})
             assemblies=extra.get(label_hardware.CACHE,{})
-        return instructions(row['parts'],row['part_no'],row['grain'],cuts,assemblies)
+        number=row['part_no'] if pick is None else label_route.choose(row['parts'],pick)['no']
+        return instructions(row['parts'],number,row['grain'],cuts,assemblies)
+
+    @api.post(UPLOAD+'/units')
+    def units(body:Scan,pick:int|None=None):
+        row,_=view_record(settings,qr=body.token)
+        n=row['part_no'] if pick is None else label_route.choose(row['parts'],pick)['no']
+        return label_route.listing(row['parts'],n)
+
+    @api.get(UPLOAD+'/{rid}/slips')
+    def package_slips(request:Request,rid:UUID,panel:int|None=None):
+        row,_=view_record(settings,rid=rid,request=request)
+        with transaction(settings) as conn:
+            if not conn.execute('''SELECT 1 FROM mf_label_releases WHERE release_id=%s AND owner_id=%s
+                                 AND published_at IS NOT NULL AND revoked_at IS NULL''',(rid,owner(conn,request))).fetchone():
+                error(404,'LABEL_UNAVAILABLE')
+        origin=request.app.state.policy.public_origin or request.app.state.policy.origin
+        return label_route.slips(row['parts'],origin,panel)
+
+    @api.get(UPLOAD+'/{rid}/check')
+    def preflight(request:Request,rid:UUID):
+        row,extra=view_record(settings,rid=rid,request=request,machining=True)
+        return label_preflight.inspect(row['parts'],extra)
+
+    def change(request,rid,choice=None,base=None):
+        view_record(settings,rid=rid,request=request,machining=True)
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            row=conn.execute('''SELECT parts,view_extras FROM mf_label_releases
+                WHERE release_id=%s AND owner_id=%s AND revoked_at IS NULL FOR UPDATE''',(rid,uid)).fetchone()
+            if not row:
+                error(404,'LABEL_UNAVAILABLE')
+            extra=row['view_extras'] or {}
+            if choice:
+                label_preflight.edit(row['parts'],extra,choice.a,choice.b,choice.method,choice.reuse)
+            elif base.offsets is not None and not all(0<=d<=100000 for d in base.offsets):
+                error(422,'LABEL_BAD_BASE')
+            else:
+                extra['room_base']=base.offsets
+            fields={k:extra[k] for k in ('room_base','link_templates',label_hardware.CACHE) if k in extra}
+            conn.execute('''UPDATE mf_label_releases SET view_extras=coalesce(view_extras,'{}'::jsonb) || %s::jsonb
+                WHERE release_id=%s AND owner_id=%s''',(Jsonb(fields),rid,uid))
+        return label_preflight.inspect(row['parts'],extra)
+
+    @api.post(UPLOAD+'/{rid}/joint')
+    def confirm_joint(request:Request,rid:UUID,body:LinkChoice):
+        return change(request,rid,choice=body)
+
+    @api.post(UPLOAD+'/{rid}/datum')
+    def room_base(request:Request,rid:UUID,body:RoomBase):
+        return change(request,rid,base=body)
+
+    @api.post(UPLOAD+'/room')
+    def room(body:Scan):
+        row,extra=view_record(settings,qr=body.token,machining=True)
+        return label_room.build(row['parts'],extra)
+
+    @api.get(UPLOAD+'/{rid}/room')
+    def owner_room(request:Request,rid:UUID):
+        row,extra=view_record(settings,rid=rid,request=request,machining=True)
+        return label_room.build(row['parts'],extra)
 
     @api.get(UPLOAD+'/{rid}/guide/{panel}')
     def owner_guide(request:Request,rid:UUID,panel:int):
@@ -343,9 +421,11 @@ def router(settings):
                             extra.get(label_hardware.CACHE,{}))
 
     @api.post(UPLOAD+'/model')
-    def qr_model(body:Scan,module:bool=False):
-        row,extra=view_record(settings,qr=body.token)
-        return label_scene.whole(row['parts'],extra,row['part_no'],single=module)
+    def qr_model(body:Scan,module:bool=False,pick:int|None=None,nav:bool=False,unit:bool=False):
+        row,extra=view_record(settings,qr=body.token,machining=nav)
+        n=row['part_no'] if pick is None else label_route.choose(row['parts'],pick)['no']
+        model=label_scene.whole(row['parts'],extra,n,single=module)
+        return label_route.navigation(model,row['parts'],extra,n,single=module,unit=unit) if nav else model
 
     @api.post(UPLOAD+'/review')
     def for_customer(body:CustomerView):
@@ -353,11 +433,12 @@ def router(settings):
         return label_scene.whole(row['parts'],extra)
 
     @api.get(UPLOAD+'/{rid}/model')
-    def for_owner(rid:UUID,request:Request,panel:int=0):
-        row,extra=view_record(settings,rid=rid,request=request)
+    def for_owner(rid:UUID,request:Request,panel:int=0,nav:bool=False):
+        row,extra=view_record(settings,rid=rid,request=request,machining=nav)
         if not 0<=panel<=len(row['parts']):
             error(404,'LABEL_UNAVAILABLE')
-        return label_scene.whole(row['parts'],extra,panel or None,single=bool(panel))
+        model=label_scene.whole(row['parts'],extra,panel or None,single=bool(panel))
+        return label_route.navigation(model,row['parts'],extra,panel or 1,single=bool(panel)) if nav else model
 
     @api.post(UPLOAD+'/{rid}/review')
     def create_review(rid:UUID,request:Request):
@@ -379,9 +460,15 @@ def router(settings):
                 error(404,'LABEL_UNAVAILABLE')
 
     @api.post(UPLOAD+'/sheets/{kind}')
-    def sheets_qr(kind:str,body:Scan,detail:int|None=None):
+    def sheets_qr(kind:str,body:Scan,detail:int|None=None,pick:int|None=None):
         from .label_sheets import document
-        row,extra=view_record(settings,qr=body.token,machining=kind=='assembly')
+        row,extra=view_record(settings,qr=body.token,machining=kind in ('assembly','unit','room'))
+        if pick is not None:
+            row['part_no']=label_route.choose(row['parts'],pick)['no']
+        if kind=='room':
+            return label_room.document(label_room.build(row['parts'],extra))
+        if kind=='unit':
+            return document('assembly',row['parts'],extra,row['part_no'],unit=True)
         if detail is not None:
             from .label_mount_pdf import document as installation
             return installation(kind,row['parts'],extra,row['part_no'],detail)
@@ -390,7 +477,11 @@ def router(settings):
     @api.get(UPLOAD+'/{rid}/sheets/{kind}')
     def sheets_owner(rid:UUID,kind:str,request:Request,detail:int|None=None,panel:int|None=None):
         from .label_sheets import document
-        row,extra=view_record(settings,rid=rid,request=request,machining=kind=='assembly')
+        row,extra=view_record(settings,rid=rid,request=request,machining=kind in ('assembly','unit','room'))
+        if kind=='room':
+            return label_room.document(label_room.build(row['parts'],extra))
+        if kind=='unit':
+            return document('assembly',row['parts'],extra,label_route.choose(row['parts'],panel)['no'],unit=True)
         if detail is not None:
             from .label_mount_pdf import document as installation
             return installation(kind,row['parts'],extra,panel,detail)

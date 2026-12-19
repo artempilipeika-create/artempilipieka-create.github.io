@@ -211,6 +211,13 @@ def guide(group,selected,data,cuts):
         return dict(steps=[],joints=[],items=hw.inventory(data),notes=notes+['Сложный модуль. Соединения и порядок сборки требуют проверки.'])
     joins=list(joints(panels,data,cuts))
     steps=sequence(group,data,joins)
+    if data.get('manual'):
+        from .label_preflight import METHODS
+        for rule in data['manual']:
+            a,b=rule['a'],rule['b']
+            if a in index and b in index:
+                joins.append((a,b,dict(type='manual',name=METHODS[rule['method']]+' · технолог',size='',sku=''),[],None))
+        notes.append('Ручные связи технолога не добавляют отверстий и количества крепежа.')
     from .label_mounts import cards
     details=cards(panels,selected,data,joins,steps)
     for step in steps:

@@ -586,7 +586,7 @@ def supplement(album,view):
                       drawer_page,drawings[i:i+2])
 
 
-def document(kind,parts,extra,selected=None):
+def document(kind,parts,extra,selected=None,*,unit=False):
     if kind not in ('assembly','xray'):
         error(404,'LABEL_UNAVAILABLE')
     grouped=defaultdict(list)
@@ -604,12 +604,16 @@ def document(kind,parts,extra,selected=None):
     album.edition=True
     groups=sorted(grouped.items(),key=lambda g:int(g[1][0]['module'][1:]) if re.fullmatch('М[0-9]+',g[1][0]['module']) else 100000)
     views=[module(items,extra,len(roots[root.split('/')[0]])==1) for root,items in groups]
+    if selected and unit:
+        selected=None
     if selected and not is_xray:
         from .label_card import add_card
         from .label_guide import guide
         from .label_machining import CACHE
         views[0]['guide']=guide([p for p in parts if p['group']==target],selected,
                                 extra.get(label_hardware.CACHE,{}).get(target,{}),extra.get(CACHE,{}))
+        grain=extra.get('grain',[])
+        views[0]['label_grain']=grain[selected-1] if selected<=len(grain) else 0
         add_card(album,views[0],selected,extra.get(CACHE,{}).get(str(selected)))
         return Response(album.pdf(),media_type='application/pdf',headers={
             'Content-Disposition':'inline; filename="MF-assembly-A3.pdf"','Cache-Control':'private, no-store'})
@@ -624,7 +628,7 @@ def document(kind,parts,extra,selected=None):
                           plan,views[j:j+22],links,details,True)
     for view in views:
         links[id(view)]=len(album.sheets)+1
-        spec=spec_rows(view['items'],extra,not selected)
+        spec=spec_rows(view['items'],extra,not selected and not unit)
         view['inventory']=extra.get(label_hardware.CACHE,{}).get(view['items'][0]['group'],{})
         hw=label_hardware.inventory(view['inventory'])
         levels=sorted((s for s in view['solids'] if s['kind'] not in ('hardware','profile')),
