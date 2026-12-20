@@ -172,3 +172,49 @@ def test_modus_project_and_personal_price_replace_reference_only_for_selected_sk
         assert rows['modus-frame:MF 30']['baseUnit'] == 30.31
         assert rows['modus-frame:MF 30']['reference']
         assert 'modus-frame:MF 31' not in rows
+
+
+def test_handles_saved_cut_priced_and_exported_per_leaf():
+    data, materials = example(('MZ 01','MZ 13-01'))
+    options = [{'style':'MZR 02','row':1,'divs':[330]}, {'style':'MZ 13-01','center':320}]
+    for item in data['items']:
+        front = item['assistant_carcass']['spec']['front']
+        for k, opt in zip(('door-left','door-right'), options):
+            front['hinges'][k]['modusHandle'] = opt
+    scene = normalized_project_scene(Scene.model_validate_json(json.dumps(data)).model_dump(mode='json'))
+    doors = {p['blank_front_frame']: p for p in scene['items'] if p.get('blank_front_frame')}
+    pieces = item_panels(doors['MZ 01'], {})
+    assert [(p['width'],p['length']) for p in pieces] == [(370,310),(370,650)]
+    assert len({p['id'] for p in pieces}) == 2
+    from backend.v2.assembly_documents import drawing_panels
+    drawing = drawing_panels(doors['MZ 01'], {})
+    assert [p['drawing']['size']['y'] for p in drawing] == [310, 650]
+    assert [p['drawing']['position']['y']-doors['MZ 01']['elevation_mm'] for p in drawing] == [170,660]
+    assert [r['size'] for r in audit_parts([doors['MZ 01']], {'sheets': []})] == [[310,370,4],[650,370,4]]
+    assert len(item_panels(doors['MZ 13-01'], {})) == 1
+    estimate = calculate(scene, include_module_breakdown=True)
+    hardware = {r['article']: r for r in estimate['groups']['hardware']['rows']}
+    for sku, qty in [('MZS 01',.362), ('MZS 02',.282), ('MZS',2), ('MZR 02',1), ('MZ 13-01',1)]:
+        assert hardware[sku]['qty'] == pytest.approx(qty)
+    assert hardware['MZR 02']['reason'] and not estimate['complete']
+    assert hardware['MZ L black']['qty'] == pytest.approx(2*(370+960+362+395+995)/1000)
+    assert not any('drilling-unverified:MZ' in r['key'] for r in estimate['groups']['work']['rows'])
+    row = dict(scene=scene, project_name='Handle QA', submitted_at=datetime.now(timezone.utc))
+    doc = json.loads(render_document(row, materials, editable_b3d=True))
+    batch = json.loads(project(doc))['items']
+    handles = {p['modus_frame']['side']:p['modus_frame']['handle'] for p in batch if p.get('modus_frame')}
+    assert handles == dict(zip(('left','right'),options))
+
+
+def test_handles_reject_incompatible_settings_and_unsafe_offsets():
+    for sku, option in [('MF 35',dict(style='MZR 01',divs=[330],row=1)),
+                        ('MZ 01',dict(style='MZR 01',divs=[330],row=2)),
+                        ('MZ 01',dict(style='MZR 02',divs=[330],row=1,path='other')),
+                        ('MZ 13-01',dict(style='MZ 13-01',divs=[330]))]:
+        with pytest.raises(ValidationError):
+            DoorHingeSetting.model_validate(dict(article=FRAMES[sku]['article'],plate='175H3100',
+                                                 modusFrame=sku, modusHandle=option))
+    with pytest.raises(ValueError):
+        hinge_count('MZ 13-01',440,2300,None,dict(style='MZ 13-01',center=450))
+    with pytest.raises(ValueError):
+        hinge_count('MZ 04',440,720,None,dict(style='MZR 02',row=1,divs=[300,339]))

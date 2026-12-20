@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import assert from 'node:assert/strict';
 import {frameInfo,framePlan,frameSetting,frameCodes} from '../../backend/v2/cabinet_assets/planner/modus-frame.mjs';
@@ -77,4 +78,56 @@ test('Modus · kitchen retains different profiles when reopened',()=>{
   const items=place(again);
   assert.deepEqual(items.filter(p=>p.blank_front_frame).map(p=>p.blank_front_frame),['MF 35','MF 60']);
  }
+});
+
+test('MZR · mirror the grip, keep real cut lengths, glass and end clearances',()=>{
+ for(const [code,B,E] of [['MZ 01',19,19],['MZ 02',19,8],['MZ 04',50,15],['MZ 13',45,8]]){
+  for(const style of ['MZR 01','MZR 02']){
+   const option={style,divs:[330,650],row:1};
+   const plans=[false,true].map(right=>framePlan(code,440,1000,right,null,option));
+   assert.equal(plans[0].pull.x+80+plans[1].pull.x,440);
+   for(const p of plans){
+    assert.equal(p.pull.y,330);
+    assert.equal(p.pull.projection,style==='MZR 01'?28:15);
+    assert.equal(p.panes.length,3);
+    assert.equal(p.panes[1].height,310);
+    assert.equal(p.panes.reduce((sum,g)=>sum+g.height,0),p.glass.height-20);
+    assert.deepEqual(p.rails.filter(b=>b.sku==='MZS 01').map(b=>b.length),[440-2*B,440-2*B]);
+    assert.equal(p.rails.filter(b=>b.sku==='MZS 02').reduce((n,b)=>n+b.length,0),2*(440-2*E)-80);
+   }
+  }
+ }
+ const grip={style:'MZ 13-01',center:370};
+ for(const right of [false,true]){
+  const p=framePlan('MZ 13-01',440,1000,right,null,grip);
+  assert.equal(p.panes.length,1);
+  assert.equal(p.handle.y+p.handle.v*125,370);
+  assert.equal(p.bars[right?0:1].sku,grip.style);
+ }
+ assert.throws(()=>framePlan('MZ 13-01',400,2100,false,null,grip));
+ for(const divs of [[50],[980],[300,339],[300,200],[]])
+  assert.throws(()=>framePlan('MZ 04',400,1000,false,null,{style:'MZR 01',row:1,divs}));
+});
+
+test('MZR · preview, paired Blum axes and native order use the same physical leaf',()=>{
+ const option={style:'MZR 01',divs:[90,500],row:2};
+ const spec=wardrobe('MZ 01');
+ spec.front.hinges['door-left']=frameSetting('MZ 01',option);
+ const drawing=wardrobeDrawing(buildCarcass(spec,{idPrefix:id}),'fronts');
+ assert.match(drawing.svg,/data-modus-grip="door-left"/);
+ assert.doesNotMatch(drawing.svg,/data-modus-grip="door-right"/);
+ const items=place(spec,270),[left,right]=['left','right'].map(side=>items.find(p=>p.item_id.endsWith(':door-'+side)));
+ const axes=d=>nativeDoorHinges(d,items).filter(h=>h.wardrobe_blum_part==='hinge').map(h=>h.position.y-d.elevation_mm);
+ assert.equal(axes(left).length,3);
+ assert.deepEqual(axes(left),axes(right));
+ for(const y of axes(left))assert.ok(option.divs.every(axis=>Math.abs(axis-y)>55));
+ assert.deepEqual(blankNativeItem(left,null,items).modus_frame.handle,option);
+ assert.ok(!blankNativeItem(right,null,items).modus_frame.handle);
+ const meshes=[],boxes=[];
+ drawModusFrame({acquire:(k,g)=>g(),mesh:(g,m,geo)=>{geo.computeBoundingBox();meshes.push(geo.boundingBox);},
+  box:(g,m,w,h,t)=>boxes.push([m,w,h,t])},{},left,false,.001);
+ assert.equal(meshes.length,8);
+ assert.ok(meshes.every(b=>!b.isEmpty()&&Number.isFinite(b.max.z)));
+ assert.equal(boxes.filter(p=>p[0]==='glass').length,3);
+ assert.match(blanksCSV([left]),/MZS 02/);
 });

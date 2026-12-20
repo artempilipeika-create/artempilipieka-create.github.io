@@ -28,9 +28,9 @@ export const primeHinge={
 // Four aluminium mitres are measured at their long points. The pane is 4 mm glass.
 const Z1_KG_PER_MM=z1.front.estimatedKgPerMetre/1000;
 // Published AKS chart for a 35 mm cup and a door up to 600 mm wide.
-export function hingeLoad(width,height,massKg,frame,vmud=false,brand='AKS'){
+export function hingeLoad(width,height,massKg,frame,vmud=false,brand='AKS',option){
  if(frameInfo(frame)){
-  const {count,mass}=framePlan(frame,width,height,false,massKg);
+  const {count,mass}=framePlan(frame,width,height,false,massKg,option);
   return {count,mass};
  }
  if(frame==='Z1'){

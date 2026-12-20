@@ -107,3 +107,13 @@ def add_frame(lines, operations, code, width, height, glass_perimeter):
     add_work(lines, operations, 'modus-assembly',
              'Сборка рамки Modus · запилы, подготовка углов, установка стекла и расходники',
              1, 'шт.', byn('1500'))
+
+
+def add_dividers(lines, operations, code, width, option):
+    titles = {'MZS 01': 'Разделитель', 'MZS 02': 'Накладка'}
+    for sku, span in modus_frames.rails(code, float(width), option):
+        lines.add('hardware', 'modus-frame:'+sku, f'{titles[sku]} Modus {sku} · A25',
+                  Decimal(str(span))/1000, 'м', article=sku, reason=f'Уточните цену за метр {sku} A25.')
+    machining = operations.get('modus-divider', {})
+    lines.add('work', 'modus-divider', 'Присадка MZS · 8 отверстий с зенковкой по схеме на разделитель',
+              len(option['divs']), 'шт.', machining.get('price'), record=machining)

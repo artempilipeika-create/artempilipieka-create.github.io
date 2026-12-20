@@ -553,10 +553,14 @@ def _panel_hardware(it):
         setup={'article':'70T950A.TL','push':upper['push']} if mezz else main['hinges'][key]
         fit=DOOR_HINGES[setup['article']]
         if code:=setup.get('modusFrame'):
-            count=modus_frames.hinge_count(code,it['width'],it['height'],main.get('massKg'))
+            count=modus_frames.hinge_count(code,it['width'],it['height'],main.get('massKg'),setup.get('modusHandle'))
         else:
             count=z1_hinge_count(it['width'],it['height'],None if mezz else main.get('massKg'))
         rows=_blum_hardware(fit,upper.get('plate') if mezz else setup.get('plate'),count)
+        option=setup.get('modusHandle') or {}
+        if axes:=option.get('divs'):
+            rows.append(_row('Ручка Modus '+option['style']+' · 80 мм',1,'pcs',option['style']))
+            rows.append(_row('Крепление разделителя Modus с винтами',len(axes)*2,'pcs','MZS'))
         push=setup.get('push')
         if isinstance(push,dict):
             sku=push['article']
@@ -774,7 +778,14 @@ def module_contents(it):
     if ':fold-return-door-' in it.get('item_id',''):
         return 'Вторая створка · ответная планка 173L6100. Чашка 79T8500 на основной створке.'
     if (code:=it.get('blank_front_frame')) in modus_frames.FRAMES:
-        return 'Рамка Modus '+code+' · '+modus_frames.operations(code)
+        note='Рамка Modus '+code+' · '+modus_frames.operations(code)
+        option=modus_frames.handle(it)
+        if axes:=option.get('divs'):
+            note+=' Оси от низа '+', '.join(f'{y:g}' for y in axes)+' мм.'
+            note+=f" Ручка {option['style']} на № {option['row']} снизу со стороны открывания. Вставить с торца до установки стоек."
+        elif code=='MZ 13-01':
+            note+=f" Хват 250 мм на свободной стойке. Центр от низа {option.get('center',it['height']/2):g} мм."
+        return note
     if it.get('blank_front_frame')=='Z1':
         return 'Распашная витрина. Петли закрепить в алюминиевой стойке Z1, выбранные ответные планки H0 — на стойке корпуса.'
     grip=it.get('blank_edge_pull')
@@ -856,8 +867,8 @@ def module_materials(it,body,front,materials=None):
     if kind:=it.get('blank_front_material'):
         return [(SPECIAL_MATERIALS[kind],f"{it['height']:g} × {it['width']:g} мм")]
     if (code:=it.get('blank_front_frame')) in modus_frames.FRAMES:
-        pane_w,pane_h=modus_frames.glass_size(it)
-        rows=[('Стекло 4 мм',f"{pane_w:g} × {pane_h:g} мм")]
+        rows=[('Стекло 4 мм',f"{w:g} × {h:g} мм") for w,h in modus_frames.panes(it)]
+        rows.extend((f'Modus {sku}',f'{length:g} мм') for sku,length in modus_frames.rails(code,it['width'],modus_frames.handle(it)))
         return rows+[(f"Modus {p['sku']}",f"{length:g} мм") for p,length in modus_frames.members(code,it['width'],it['height'])]
     if it.get('blank_front_frame')=='Z1':
         w,h=it['width'],it['height']

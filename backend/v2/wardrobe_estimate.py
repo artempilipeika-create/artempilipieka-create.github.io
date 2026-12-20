@@ -403,6 +403,9 @@ def panel_costs(scene, book, lines):
             definition = modus_frames.FRAMES.get(frame)
             dx, dy = (definition['dx'],definition['dy']) if definition else (27.5,27.5) if frame else (0,0)
             glass_length, glass_width = length-decimal(dy), width-decimal(dx)
+            option = modus_frames.handle(item) if definition else {}
+            dividers = len(option.get('divs', []))
+            glass_length -= 10*dividers
             area = glass_length * glass_width
             glass = 'Стекло для фасада '+frame if frame else 'Стекло '+str(thickness)+' мм'
             facade = bool(frame) or item.get('estimate_role') == 'front'
@@ -413,11 +416,17 @@ def panel_costs(scene, book, lines):
             lines.add('materials', glass if definition else price_key or glass,
                       glass+' · 4 мм' if definition else GLASS_MATERIALS.get(price_key, glass),
                       area/1000000, 'м²', record.get('price'), record=record, price_key=price_key)
-            perimeter = (glass_length + glass_width) * 2 / 1000
+            perimeter = (glass_length + glass_width*(1+dividers)) * 2 / 1000
             if glass_key in ('glass:z1:4', 'glass:shelf:4'):
                 lines.work(operations, 'glass-cut-4', perimeter)
             if definition:
-                modus_frame_estimate.add_frame(lines, operations, frame, width, length, perimeter)
+                seal = perimeter
+                if dividers:
+                    # At a divider the seal stops at the back of each stile.
+                    bar, _ = modus_frames.DIVIDERS[frame]
+                    seal -= (glass_width-(width-2*bar))*2*dividers/1000
+                    modus_frame_estimate.add_dividers(lines, operations, frame, width, option)
+                modus_frame_estimate.add_frame(lines, operations, frame, width, length, seal)
             elif frame:
                 profile = book.get('frameZ1', {})
                 lines.add('hardware', 'frame-z1', profile.get('name', 'Алюминиевый профиль Z1'),
@@ -747,6 +756,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 # Pilot holes are charged with the cup and mounting plate.
                 rule=[]
             frame = modus_frames.FRAMES.get(item.get('blank_front_frame'))
+            if frame and article in ('MZS','MZR 01','MZR 02'):
+                rule = []  # Holes in the two stiles and the crossbar are quoted together.
             if frame and article == frame['article']:
                 # One machined hinge seat replaces the separate metal holes.
                 # The mounting plate still drills its two pilots in the cabinet.

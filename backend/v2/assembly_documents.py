@@ -84,7 +84,22 @@ def blank_panel(item, workshop):
 def drawing_panels(item, geometry):
     item_id = item['item_id']
     if item['module_type'] == 'blank':
-        return [blank_panel(item, geometry.get('blankDrawings', {}).get(item_id))]
+        panel = blank_panel(item, geometry.get('blankDrawings', {}).get(item_id))
+        if item.get('blank_front_frame'):
+            from .modus_frames import glass_parts
+            pieces = list(glass_parts(item))
+            if len(pieces) > 1:
+                result = []
+                height = (item['height']-sum(h for _, _, _, h in pieces)-10*(len(pieces)-1))/2
+                drawing = panel['drawing']
+                for key, name, w, h in pieces:
+                    center = (item.get('elevation_mm') or 0)+height+h/2
+                    view = dict(drawing, size=dict(x=w, y=h, z=4),
+                                position=dict(drawing['position'], y=center))
+                    result.append(dict(panel, id=key, name=name, width=w, length=h, drawing=view))
+                    height += h+10
+                return result
+        return [panel]
     native = geometry['modules'].get(item_id)
     return native['panels'] if native else geometry.get('legacyPanels', {}).get(item_id)
 

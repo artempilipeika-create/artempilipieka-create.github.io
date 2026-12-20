@@ -93,7 +93,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
     if(!modus||(input.assistant_carcass&&(setup?.modusFrame!==input.blank_front_frame||setup.article!==modus.article))||!door||b.thickness!==modus.depth||
        b.code!=='0000'||input.blank_edge_pull||input.blank_machining?.length||input.body_variant_id||input.blank_lamination)
       return 'Проверьте профиль, петлю и стекло 4 мм для Modus.';
-    try{framePlan(input.blank_front_frame,b.width,b.length);}catch(e){return e.message;}
+    try{framePlan(input.blank_front_frame,b.width,b.length,false,null,setup?.modusHandle);}catch(e){return e.message;}
   }
   if(framed&&!modus&&(!door||b.thickness!==20.5||b.code!=='0000'||input.blank_edge_pull||input.blank_machining?.length||input.body_variant_id))return 'Для витрины Z1 нужны рамка 20,5 мм и стекло 4 мм.';
   const raw=input.blank_front_material;

@@ -988,8 +988,8 @@ export class AIKitchenUI{
      const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);for(const [id,title] of options)input.add(new Option(title,id));input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;}};
     const leaf={key,height:leaves?.find(p=>p.key===key)?.height??f.height-3,width:f.width/(f.swing==='pair'?2:1)-3};
     const clear=()=>{f.handle='none';};
-    if(glass||frameKey(key))framePicker(editor,this.form,front.hinges[key].modusFrame??'Z1',code=>{
-     front.hinges[key]=code==='Z1'?{...kitchenZ1Default}:frameSetting(code);
+    if(glass||frameKey(key))framePicker(editor,this.form,front.hinges[key].modusFrame??'Z1',(code,option)=>{
+     front.hinges[key]=code==='Z1'?{...kitchenZ1Default}:frameSetting(code,option);
      if(glass)f.hinge=kitchenZ1Default.article;
      this.render();
     },leaf,true);
@@ -1009,7 +1009,11 @@ export class AIKitchenUI{
   }
   if(this.tab==='handles'&&!locked){
    const framedBrand=Object.values(f.hingeSettings??{}).some(s=>s.modusFrame)?'Modus':'Z1';
-   if(glass||f.workshop?.upperVitrine)grid.append(el('p','Витрина '+framedBrand+' открывается за алюминиевую рамку.'+
+   if(framedBrand==='Modus'){
+    const selected=Object.values(f.hingeSettings).filter(s=>s.modusFrame).map(s=>s.modusHandle?.style??s.modusFrame);
+    grid.append(el('p','Витрина Modus · '+selected.join(' / ')+'. Для каждой створки ручка выбирается вместе с профилем рамки.'));
+    grid.append(button('Профиль и ручка Modus',()=>this.switchTab('hardware')));
+   }else if(glass||f.workshop?.upperVitrine)grid.append(el('p','Витрина Z1 открывается за алюминиевую рамку.'+
       (f.workshop?.upperVitrine?' Ручка относится только к низу пенала.':'')));
     const separatePenalPull=f.id==='tall-appliance'&&f.penalLowerHandle;
     if(separatePenalPull)grid.append(el('p','Низ пенала задан в параметрах кухни · '+

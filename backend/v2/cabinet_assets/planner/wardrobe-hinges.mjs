@@ -182,6 +182,8 @@ function automaticAxes(door,items,own,opposing){
     throw Error('Для петель в 130 мм от краёв фасада измените высоту шкафа или выберите другую сушку.');
   return axes;
  }
+ if(row.some(c=>spec.front?.hinges?.[c.id.split(':').at(-1)]?.modusHandle?.divs))
+  throw Error('Нет места для петель Blum. Измените высоту разделителя или полки.');
  const chosen=[own,...row.filter(c=>c!==own)].find(c=>c.drawerBlocks.some(b=>c.ideal.some(y=>y>b.from&&y<b.to)))??own;
  const target=chosen.ideal.find(y=>chosen.drawerBlocks.some(b=>y>b.from&&y<b.to))??
   own.ideal.find(y=>blocked.some(([a,b])=>y>a&&y<b))??own.ideal[0];
@@ -327,9 +329,12 @@ export function doorHinges(door,items,constraintsOnly=false){
  }
  const finished=finishedFaceSize(door),p=productionFront(front,key);
  const mass=p?Math.max(front.massKg??0,specialMass(p,finished.width,finished.height)):front.massKg;
- const {count}=hingeLoad(finished.width,finished.height,mass,fit.frame,false,fit.brand);
+ const handle=settingFor(front,key).modusHandle;
+ const {count}=hingeLoad(finished.width,finished.height,mass,fit.frame,false,fit.brand,handle);
  const automatic=!cargoUpper&&(front.autoHinges||front.hinges);
  const constraints=automatic&&axisConstraints(door,host,items,side,obstacles,count,section,fit);
+ // Allow the paired layout to move both sets of hinges clear of the MZS fixings.
+ if(constraints)for(const y of handle?.divs??[])constraints.blocked.push([y-56,y+56]);
  if(constraintsOnly)return constraints&&{...constraints,opposed};
  const axes=cargoUpper?hingeAxes(door.height,count,front.offset):
   automatic?automaticAxes(door,items,constraints,opposing):hingeAxes(door.height,count,front.offset,obstacles);

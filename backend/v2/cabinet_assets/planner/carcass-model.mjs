@@ -357,7 +357,7 @@ export function buildCarcass(input={},options={}){
        throw Error('Для складной пары выберите одну основную дверь и корпус 18 мм без боковой планки со стороны сгиба.');
       const width=door.width+(fold?foldExtension:0),center=door.left+door.width/2-W/2+(fold?sign*foldExtension/2:0);
       if(fold&&width>600)throw Error('С учётом выноса 50 мм основная дверь шире 600 мм на '+(width-600)+' мм. Уменьшите корпус.');
-      hingeLoad(width,door.height,special?Math.max(s.front.massKg??0,specialMass(special,width,door.height)):s.front.massKg,door.frame,vmud(s),special?'Blum':'AKS');
+      hingeLoad(width,door.height,special?Math.max(s.front.massKg??0,specialMass(special,width,door.height)):s.front.massKg,door.frame,vmud(s),special?'Blum':'AKS',s.front.hinges?.[door.key]?.modusHandle);
       const pull=handlePlacement(door,s.front.handles?.[door.key]);
       if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge,s.kitchenModel))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
       const row=door.key.includes('upper-')?' верхний':door.key.includes('lower-')?' нижний':'';

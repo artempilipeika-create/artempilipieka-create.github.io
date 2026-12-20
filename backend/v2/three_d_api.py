@@ -606,7 +606,8 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Координаты рамки Modus задаются с шагом 0,05 мм.')
             if group.spec.thickness!=18:
                 raise ValueError('Для рамки Modus нужна боковина 18 мм.')
-            modus_frames.hinge_count(profile,self.width,self.height,group.spec.front.massKg)
+            modus_frames.hinge_count(profile,self.width,self.height,group.spec.front.massKg,
+                                     setup.modusHandle and setup.modusHandle.model_dump())
         elif self.depth*2%1 or self.x*8%1 or self.z*8%1:
             raise ValueError('Проверьте точность координат и глубину детали.')
         elif (self.blank_thickness_mm or 0)>40:

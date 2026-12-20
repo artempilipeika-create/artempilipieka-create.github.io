@@ -1,3 +1,5 @@
+import {framePlan} from './modus-frame.mjs';
+import {installedSide} from './wardrobe-hinge-layout.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
 import {backMountLabel,canMachine} from './panel-machining.mjs';
 import {isEdgePull,verticalEdge} from './wardrobe-edge-pulls.mjs';
@@ -132,6 +134,22 @@ function elevationView(built,view,section,front,selectedShelf,selection){
     if(support){drawing+='<rect pointer-events="none" x="'+num(X(support.x-support.width/2))+'" y="'+num(Y(support.elevation_mm-s.elevation+support.height))+'" width="'+num(support.width*k)+'" height="'+num(support.height*k)+'" fill="#277958" opacity=".32"/>';}
    }
    for(const leaf of leaves){
+    const setting=front.hinges?.[leaf.key];
+    if(setting?.modusHandle||setting?.modusFrame==='MZ 13-01'){
+     const side=installedSide(front,leaf.key)==='right';
+     let plan;
+     try{plan=framePlan(setting.modusFrame,leaf.width,leaf.height,side,null,setting.modusHandle);}
+     catch{continue;} // Invalid dimensions are explained alongside the editor.
+     const x=X(leaf.left-W/2),y=Y(footHeight(s)+leaf.bottom);
+     const mark=(left,bottom,w,h,fill)=>'<rect x="'+num(x+k*left)+'" y="'+num(y-k*(bottom+h))+
+      '" width="'+num(w*k)+'" height="'+num(h*k)+'" fill="'+fill+'"/>';
+     drawing+='<g pointer-events="none" data-modus-grip="'+leaf.key+'">';
+     for(const rail of plan.rails)if(rail.sku==='MZS 01')drawing+=mark(0,rail.y,leaf.width,19.3,'#222c29');
+     const {pull,handle}=plan;
+     if(pull)drawing+=mark(pull.x,pull.y-15,80,30,'#c45b12');
+     if(handle)drawing+=mark(side?0:leaf.width-45,Math.min(handle.y,handle.y+handle.v*250),45,250,'#c45b12');
+     drawing+='</g>';
+    }
     drawing+=handleDrawing(leaf,front.handles?.[leaf.key],leaf.label??doorLabel(leaf.key));
    }
    const d=front.division;
@@ -341,7 +359,8 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
    plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · верхний зазор 3 мм':'Цоколь для этого исполнения отсутствует',
    back:s.backThickness?'ЛДСП '+s.backThickness+' мм · ● эксцентрик   ○ шкант':s.backMount?backMountLabel(s.backMount):s.back?'Накладная ЛХДФ 3 мм':'Открытый корпус без задней стенки',
-   fronts:s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+'Выберите дверь на схеме. Ручку можно перетащить.':'Открытый шкаф'};
+   fronts:s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+(Object.values(front.hinges??{}).some(s=>s.modusFrame)?
+    'Выберите дверь на схеме. Ручка Modus настраивается в параметрах рамки.':'Выберите дверь на схеме. Ручку можно перетащить.'):'Открытый шкаф'};
  let box;
  if(view==='sections'&&selection?.editor){
    const scale=Math.min(328/s.width,258/(built.height+footHeight(s)));

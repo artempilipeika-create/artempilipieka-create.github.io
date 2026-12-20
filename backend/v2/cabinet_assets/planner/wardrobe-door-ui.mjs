@@ -442,14 +442,14 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    for(const field of ['handles','edgeProfiles'])if(f[field]){delete f[field][key];if(!Object.keys(f[field]).length)delete f[field];}
   };
   const current=hingeProduct(f,leaf.key);
-  const setFrame=code=>{
+  const setFrame=(code,option)=>{
    if(ui.fields.thickness!==18||rowFrontMode(f.swing)&&rowInnerHinge(f,leaf.key)){
     ui.render();
     ui.output.textContent='Для Modus выберите наружную боковину 18 мм со стороны петли.';
     return;
    }
    clearHandle(leaf.key);
-   (f.hinges??={})[leaf.key]=frameSetting(code);
+   (f.hinges??={})[leaf.key]=frameSetting(code,option);
    const fittings=ui.fields.doorFittings;
    if(fittings){delete fittings[leaf.key];if(!Object.keys(fittings).length)delete ui.fields.doorFittings;}
    ui.changed(true);
