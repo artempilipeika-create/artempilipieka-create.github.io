@@ -1,0 +1,32 @@
+name: Material map audit
+on:
+  push:
+    branches: [mf-qa-material-maps-20261221]
+permissions:
+  contents: read
+jobs:
+  material-maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      MF_EMAIL_PROVIDER: fake
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check full texture coverage and material rendering in Chromium
+        run: |
+          pip install -q -r backend/v2/requirements.txt playwright==1.58.0
+          if command -v google-chrome >/dev/null; then
+            export MF_QA_CHROME="$(command -v google-chrome)"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+          pip install -q Pillow numpy==2.5.4
+          node --test tests/webgl/surface-maps.test.mjs tests/webgl/materials.test.mjs tests/webgl/material-appearance.test.mjs
+          python tests/webgl/material_map_audit.py
+          python tests/webgl/material_map_smoke.py
