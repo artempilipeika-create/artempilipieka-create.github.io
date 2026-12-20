@@ -1,4 +1,5 @@
 import {frameCodes,frameInfo,framePlan,frameSetting} from './modus-frame.mjs';
+import {frameWorkshop} from './modus-workshop.mjs';
 import {sections} from './modus-frame-sections.mjs';
 import {dividerSeats} from './modus-handle.mjs';
 import {widthBands} from './wardrobe-row-fronts.mjs';
@@ -103,8 +104,26 @@ export function framePicker(ui,box,code,change,leaf,withZ1=false,mirror){
  const hint=document.createElement('small');
  hint.textContent='Накладная дверь на боковине 18 мм. '+(def.bias?'Стык 90°. ':'Запил 45°. ')+
   (['MZ 07','MZ 17'].includes(code)?'Зону склейки сделать непрозрачной. ':['MZ 10','MZ 12'].includes(code)?'Обработать торцы стекла и вклеить. ':'')+
-  'Смета включает сборку и обработку под каждую петлю. Ориентировочные цены отмечены. В БАЗИС фасонная выборка и зенковка выполняются отдельно.';
+  'Смета включает сборку и обработку под каждую петлю. Ориентировочные цены отмечены. В новой сборке .b3d станция формирует выборки и зенковки по осям крепежа.';
  content.append(svg,img,desc);area.append(content,hint);
+ const ops=frameWorkshop(code,def,leaf.width,leaf.height,right,[],option?.divs??[]);
+ const details=document.createElement('details'),label=document.createElement('summary');
+ details.dataset.modusWorkshop=code;
+ label.textContent='Обработка рамки · '+code;
+ details.append(label);
+ const corner=ops.bores.filter(b=>b.kind==='corner'||b.kind==='self'),joint=corner[0];
+ const lines=[
+  article==='71T950A-ONS'?'Blum · вырез 16,5 × 14 мм, боковое окно 10 × 42,1 мм, R5. Шаг 28 мм, зенковка Ø7.':
+  article==='71B950A'?'Blum · выборка R17,6, боковое окно 11,9 × 52,5 мм, R3. Шаг 44 мм.':
+  'Blum · чашка Ø35, центр в 23 мм от края, крепление Ø2 с шагом 45 мм.',
+  (def.bias?'Саморезы 3,5 × 30':'Уголки '+ops.fittings[0].sku+' · 4 шт.')+
+   ' Отверстия Ø'+String(joint.dia).replace('.',',')+' · '+corner.length+' шт. Зенковка Ø'+joint.rim+' × '+joint.angle+'°.'+
+   (joint.reference?' Размеры под выбранные винты расчётные. Проверьте посадку на образце.':''),
+  'В проекте проверьте открывание до стены, соседней мебели и наполнения.'
+ ];
+ if(option?.divs?.length)lines.splice(2,0,'На каждый MZS · 2 × Ø6 с фаской Ø7,5, 2 × Ø5 без фаски, 4 × Ø5,8 с фаской Ø8. Оси снизу в 17,5 и 26 мм от торцов.');
+ for(const text of lines){const row=document.createElement('p');row.textContent=text;details.append(row);}
+ area.append(details);
 }
 
 function handlePicker(ui,area,leaf,code,option,change,right){
@@ -177,7 +196,7 @@ function handlePicker(ui,area,leaf,code,option,change,right){
    const count=option.divs.length;
    message.textContent+=' Выступ ручки '+pull.projection+' мм. На створку учтены '+style+' · 1 шт., '+
     'MZS 01 · '+length('MZS 01')+', MZS 02 · '+length('MZS 02')+', крепления с винтами · '+(2*count)+
-    ' шт., отверстия с зенковкой · '+(8*count)+' шт.';
+    ' шт., отверстия · '+(8*count)+' шт., из них с зенковкой · '+(6*count)+' шт.';
   }else if(handle)message.textContent+=' Ручка входит в стоимость стойки MZ 13-01.';
  }catch(e){message.textContent=e.message;message.setAttribute('role','alert');}
 }

@@ -1,3 +1,4 @@
+import {pullPieces} from './modus-swing.mjs';
 import * as THREE from './vendor/three.module.js';
 import {sections} from './modus-frame-sections.mjs';
 import {handleFor} from './modus-handle.mjs';
@@ -27,15 +28,6 @@ export function drawModusFrame(view,group,it,ghost,S){
   view.mesh(group,'frame',geo,key,0,0,-D/2,null,ghost);
  }
  for(const p of panes)view.box(group,'glass',p.width,p.height,4,p.x+(p.width-W)/2,p.y+p.height/2,p.z+2-D/2,null,ghost,0);
- if(pull){
-  const piece=(x,y,z,w,h,d)=>view.box(group,'frame',w,h,d,pull.x+x+w/2-W/2,pull.y+y+h/2,pull.z+z+d/2-D/2,null,ghost,0);
-  piece(0,-9.65,-1.1,80,19.3,1.1);
-  if(pull.sku==='MZR 01'){
-   for(const x of [0,73])piece(x,-4,0,7,8,21);
-   piece(0,-4,21,80,8,7);
-  }else{
-   piece(0,-4,0,80,2.15,13);
-   piece(0,-4,13,80,8,2);
-  }
- }
+ for(const [x,y,z,w,h,d] of pullPieces(pull))
+  view.box(group,'frame',w,h,d,x+w/2-W/2,y+h/2,z+d/2-D/2,null,ghost,0);
 }

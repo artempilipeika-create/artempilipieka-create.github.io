@@ -248,7 +248,8 @@ export class ProjectSafety {
   report(scene=this.bridge.state()){return checkProject(scene,{template:this.bridge.template,material:this.bridge.material,estimate:this.app.estimate?.quote});}
   fullReport(){
     const report=this.report(),extra=hardwareReadiness(this.bridge.state(),this.app?.scene?.entries);
-    return [...extra.issues,...report.issues];
+    const swings=new Set(extra.issues.filter(i=>i.code==='swing').map(i=>i.itemId));
+    return [...extra.issues,...report.issues.filter(i=>i.code!=='modus-opening'||!swings.has(i.itemId))];
   }
   orderError(){
     if(!this.bridge.state().items.length)return 'Добавьте мебель в проект.';

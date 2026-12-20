@@ -218,6 +218,7 @@ def test_handles_saved_cut_priced_and_exported_per_leaf():
         assert hardware[sku]['qty'] == pytest.approx(qty)
     machining, = [r for r in estimate['groups']['work']['rows'] if r['key']=='modus-divider']
     assert machining['qty'] == 1 and machining['base'] == 13.33
+    assert '8 отверстий, из них 6 с зенковкой' in machining['name']
     parts = [hardware[sku] for sku in ('MZS 01','MZS 02','MZS','MZR 02')]
     assert [r['base'] for r in parts] == [3.71, .88, 3.50, 6.74]
     assert sum(Decimal(str(r['base'])) for r in [*parts, machining]) == Decimal('28.16')

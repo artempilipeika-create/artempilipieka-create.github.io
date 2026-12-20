@@ -10,7 +10,7 @@ HOURLY = Decimal('50')
 WORK = 'https://master-minsk.by/'
 DIVIDER_WORK = 'Обработка MZS'
 WORK_RATES = {
-    'modus-divider': (DIVIDER_WORK, 'Присадка MZS · 8 отверстий с зенковкой на разделитель', 8 * 2),
+    'modus-divider': (DIVIDER_WORK, 'Присадка MZS · 8 отверстий, из них 6 с зенковкой на разделитель', 8 * 2),
     'modus-hinge': ('Обработка Modus под петлю', 'Обработка рамки Modus под петлю Blum', 10),
     'modus-assembly': ('Сборка рамки Modus', 'Сборка рамки Modus · запилы, подготовка углов, установка стекла и расходники', 30),
 }

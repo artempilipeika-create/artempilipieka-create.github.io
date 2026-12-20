@@ -5,7 +5,9 @@ import {groupAccess,accessText} from './coupe-access.mjs';
 import * as THREE from './vendor/three.module.js';
 import {basketLayout} from './kitchen-baskets.mjs';
 import {magicLayout,magicOffset,magicStages} from './kitchen-magic-corner.mjs';
-import {wallPanels,WALLS} from './room-plan.mjs';
+import {frameInfo} from './modus-frame.mjs';
+import {hingeFace,frameSolids} from './modus-swing.mjs';
+import {featureBox,FEATURES,wallPanels,WALLS} from './room-plan.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {hingeCatalogue,installedSide} from './wardrobe-hinge-layout.mjs';
 import {doorLabel,doorSide} from './wardrobe-door-layout.mjs';
@@ -55,7 +57,7 @@ export function hingePose(it,degrees){
  }
  const sign=(side||installedSide(it.assistant_carcass?.spec?.front,leafKey(it)))==='left'?-1:1;
  const a=sign*degrees*rad,c=Math.cos(a),s=Math.sin(a);
- const x=sign*(it.width/2-1.5),z=it.depth/2;
+ const x=sign*(it.width/2-1.5),z=hingeFace(it);
  return {a,dx:x*(1-c)-z*s,dz:z*(1-c)+x*s};
 }
 
@@ -210,14 +212,16 @@ function meet(a,b,v){
  center[1]=(Math.max(ay[0],by[0])+Math.min(ay[1],by[1]))/2;
  return {time,point:center,moving:a.name,obstacle:b.name};
 }
-function shapes(it,angle=0,slide=0,group){
+function shapes(it,angle=0,slide=0,group,frame){
  const door=viewingDoor(it),base=-(it.rotation||0)*rad;
  const pose=door?hingePose(it,angle):{a:0,dx:0,dz:0};
  const origin=point([pose.dx,pose.dy??0,pose.dz+slide],Math.cos(base),Math.sin(base),[it.x,it.elevation_mm??0,it.z]);
  const drawer=slidingKey(it);
  const name=door?viewingDoorLabel(it):drawer==='hutch'?'Шуфляда над столешницей':
   drawer?.startsWith('basket-')?'Корзина '+drawer.slice(7):drawer&&drawer!=='cargo'?'Шуфляда '+(Number(drawer.split('-')[1])+1):it.name||'Соседний корпус';
- const local=it.blank_axis==='front'?fronts(group):[];
+ // Use the same physical pieces before and after the WebGL mesh is loaded.
+ // Hinge arms and plates have their own mounting/clearance checks.
+ const local=frame??(it.blank_axis==='front'?fronts(group):[]);
  const stock={lo:[-it.width/2,0,-it.depth/2],hi:[it.width/2,it.height,it.depth/2]};
  return (local.length&&local.some(p=>!p.vertices)?local:[stock,...local]).map(part=>placed(part.label||name,part,base+pose.a,origin,pose.pitch));
 }
@@ -277,8 +281,13 @@ export function clearanceSession(items,entries,room,motion){
  const leaves=items.filter(viewingDoor);
  const trims=items.filter(it=>leafKey(it).startsWith('trim-')).flatMap(it=>shapes(it));
  const returns=new Map(items.filter(p=>p.item_id.includes(':fold-return-door-')).map(p=>[p.item_id.replace(':fold-return-',':'),p]));
+ const frames=new Map();
+ for(const it of leaves)if(frameInfo(it.blank_front_frame)){
+  try{frames.set(it,frameSolids(it));}
+  catch{ /* invalid drafts use the stock envelope until the geometry is corrected */ }
+ }
  function movingLeaf(it,angle){
-  const parts=shapes(it,angle,0,group(it)),second=returns.get(it.item_id);
+  const parts=shapes(it,angle,0,group(it),frames.get(it)),second=returns.get(it.item_id);
   if(second){
    const pose=foldPose(it,second.depth,angle),base=-(it.rotation||0)*rad;
    const origin=point([pose.dx,0,pose.dz],Math.cos(base),Math.sin(base),[second.x,second.elevation_mm,second.z]);
@@ -290,6 +299,25 @@ export function clearanceSession(items,entries,room,motion){
  // Other cabinets may use integrated fronts, rather than individual door blanks.
  const neighboring=items.filter(it=>it.module_type!=='blank'&&!own(it)&&!it.assistant_carcass&&it.width&&it.depth&&it.height);
  const walls=roomSolids(room);
+ const fixedForFrames=[];
+ if(frames.size){
+  for(const it of items){
+   if(viewingDoor(it)||leafKey(it).startsWith('trim-')||slidingKey(it)||neighboring.includes(it))continue;
+   if(![it.width,it.height,it.depth].every(n=>n>0))continue;
+   for(const body of shapes(it)){
+    body.name=own(it)?'Наполнение · '+it.name:(it.assistant_carcass?.name||'Соседний модуль')+' · '+it.name;
+    fixedForFrames.push(body);
+   }
+  }
+  for(const f of room?.features??[]){
+   if(!(f.projection>0)||['window','door'].includes(f.kind))continue;
+   const b=featureBox(f,room);
+   fixedForFrames.push(placed(f.label||FEATURES[f.kind]?.[0]||'Выступ',
+    {lo:[-b.w/2,-b.h/2,-b.d/2],hi:[b.w/2,b.h/2,b.d/2]},0,[b.x,b.y,b.z]));
+  }
+  for(const b of motion.externalPulls??[])fixedForFrames.push(placed(b.name,
+   {lo:[b.minX,b.minY,b.minZ],hi:[b.maxX,b.maxY,b.maxZ]},0,zero));
+ }
  const faces=items.filter(it=>slidingKey(it)&&(it.item_id.endsWith('-face')||it.item_id.includes(':basket-face-')));
  function first(movable,obstacles,v){
   let result=null;
@@ -391,14 +419,27 @@ export function clearanceSession(items,entries,room,motion){
  function swing(leaf,from,to){
   const movingDrawer=motion.shown&&motion.extension>0?drawerPieces(motion.shown,motion.extension*drawerStroke(items,motion.id,motion.shown)):[];
   const closedFaces=faces.filter(it=>!own(it)||slidingKey(it)!==motion.shown||!motion.extension);
-  const obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...closedFaces.flatMap(it=>shapes(it,0,0,group(it))),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
+  let obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...closedFaces.flatMap(it=>shapes(it,0,0,group(it))),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
+  if(frames.has(leaf)){
+   // Include the cabinet's own fittings and extended internal drawers, not
+   // just the other visible doors. Prune distant bodies once per sweep.
+   const reach=leaf.width+2*leaf.depth+32,bottom=leaf.elevation_mm??0;
+   const otherDrawers=items.filter(it=>slidingKey(it)&&!faces.includes(it)&&
+    !(own(it)&&slidingKey(it)===motion.shown&&motion.extension));
+   obstacles.push(...fixedForFrames,...otherDrawers.flatMap(it=>shapes(it)));
+   obstacles=obstacles.filter(({extent:[x,y,z]})=>y[1]>bottom&&y[0]<bottom+leaf.height&&
+    x[0]<leaf.x+reach&&x[1]>leaf.x-reach&&z[0]<leaf.z+reach&&z[1]>leaf.z-reach);
+   if(!obstacles.length)return {degrees:to,contact:null};
+  }
   const at=deg=>first(movingLeaf(leaf,deg),obstacles,zero);
   const distance=to-from;
   if(!distance)return {degrees:to,contact:at(to)};
   // Sample the sweep at sub-millimetre angular increments at the outer corner,
   // then refine the first contact to a hundredth of a degree.
   const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)?leaf.height:leaf.width+2*(returns.get(leaf.item_id)?.depth??0))));
-  const initial=at(from);let last=from,wasBlocked=Boolean(initial);
+  const initial=at(from);
+  if(initial&&from===0&&to>0&&frames.has(leaf))return {degrees:0,contact:initial};
+  let last=from,wasBlocked=Boolean(initial);
   for(let i=1;i<=steps;i++){
    const next=from+distance*i/steps,h=at(next);
    if(!h){wasBlocked=false;last=next;continue;}

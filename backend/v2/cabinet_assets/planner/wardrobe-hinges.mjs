@@ -1,3 +1,5 @@
+import {frameInfo} from './modus-frame.mjs';
+import {frameWorkshop} from './modus-workshop.mjs';
 import {upperLeaves,upperPost} from './kitchen-loft-hardware.mjs';
 import {basketLayout} from './kitchen-baskets.mjs';
 import {planAksPush} from './wardrobe-push-layout.mjs';
@@ -130,7 +132,11 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
  });
  const sinkOffset=sinkDoorHingeOffset(spec),offset=sinkOffset??spec.front.offset,step=(door.height-2*offset)/(count-1);
  const ideal=Array.from({length:count},(_,i)=>sinkOffset&&i===count-1?door.height-offset:Math.round(offset+i*step));
- const endClearance=fit.backGap?49:31;
+ // Keep the entire pocket and bolt heads clear of each other at both ends.
+ // Last fixing centre + recess radius + half the hinge window (or cup).
+ const def=frameInfo(door.blank_front_frame);
+ const endClearance=!def?(fit.backGap?49:31):def.bias?54:
+  def.hingeStile.width>22?65:door.blank_front_frame.startsWith('MF 3')?66:def.article==='71B950A'?57:52;
  const low=Math.max(endClearance,host.elevation_mm-zero+26),high=Math.min(door.height-endClearance,host.elevation_mm+host.height-zero-26);
  // Start with a spread that leaves room for both end offsets between
  // adjacent axes. In tight openings the measured hardware minimum still applies.
@@ -338,6 +344,8 @@ export function doorHinges(door,items,constraintsOnly=false){
  if(constraintsOnly)return constraints&&{...constraints,opposed};
  const axes=cargoUpper?hingeAxes(door.height,count,front.offset):
   automatic?automaticAxes(door,items,constraints,opposing):hingeAxes(door.height,count,front.offset,obstacles);
+ const def=frameInfo(door.blank_front_frame);
+ if(def)frameWorkshop(door.blank_front_frame,def,door.width,door.height,side==='right',axes,handle?.divs);
  const [plateLow,plateHigh]=fit.plate?plateSpan(fit,side):[-26,26];
  if(axes.some(y=>door.elevation_mm+y+plateLow<host.elevation_mm||door.elevation_mm+y+plateHigh>host.elevation_mm+host.height))
    throw Error('Ответная планка выходит за боковину. Проверьте высоту фасада.');

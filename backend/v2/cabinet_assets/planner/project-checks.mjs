@@ -1,3 +1,5 @@
+import {angleLimit,clearanceSession,viewingDoor} from './wardrobe-clearance.mjs';
+import {frameInfo} from './modus-frame.mjs';
 import {integralFront,pullBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
 import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,placementError,dimensionError,kitchenRuns,kitchenSettings,tallShelfAdjustment} from './furniture-core.mjs';
 import {finishError,resolvedPanels,resolvedFinishError} from './wall-finishes.mjs';
@@ -61,6 +63,21 @@ function referenceOpening(part,travel,room,obstacles){
 }
 export function openingCheck(it,template,items,room,parts=productionParts(it,template)||[],handles=installedPulls(items,room,item=>({production:globalThis.MF_FURNITURE_CORE.PRODUCTION_MODELS[item.bazis_id]}))){
   const own=it.assistant_carcass?.group_id;
+  if(own&&viewingDoor(it)&&frameInfo(it.blank_front_frame)){
+    const motion={id:own,degrees:()=>0,externalPulls:handles.filter(h=>h.id!==it.item_id&&h.group!==own)};
+    const session=clearanceSession(items,null,room,motion),limit=angleLimit(it);
+    const {degrees,contact}=session.swing(it,0,limit);
+    const collisions=[];
+    if(contact){
+      const extra=session.wallAllowance(it,contact.obstacle,limit);
+      const text=contact.moving+' · '+String(degrees).replace('.',',')+'° из '+limit+'° · '+contact.obstacle;
+      const tip=extra>0?'Увеличьте зазор у стены минимум на '+extra+' мм или измените сторону открывания.':
+        'Проверьте положение препятствия, ручку и сторону открывания.';
+      collisions.push({kind:'door',target:contact.obstacle,targetId:null,text,tip,degrees,moving:contact.moving,
+        ...(extra>0?{fix:{extra,wall:contact.obstacle.split(' ')[1]}}:{})});
+    }
+    return {checked:1,collisions,unknown:[]};
+  }
   const obstacles=[...items.filter(x=>x.item_id!==it.item_id&&(!own||x.assistant_carcass?.group_id!==own)).map(x=>{
     const filler=isFiller(x);
     return {...bounds(x,room),id:x.item_id,name:filler?x.name:x.assistant_carcass?.name??x.name,filler};
@@ -143,7 +160,7 @@ export function kitchenOpeningReport(items,room,template){
     if(it.module_type==='blank'&&(!it.assistant_carcass?.spec.kitchenModel||it.blank_axis!=='front'))continue;
     const t=template(it),parts=productionParts(it,t)||[],r=openingCheck(it,t,items,room,parts,handles);
     const info={id:it.item_id,name:it.assistant_carcass?.name??it.name};result.checked+=r.checked;
-    result.hits.push(...r.collisions.map(c=>({...info,text:(c.kind==='drawer'?'Выдвижение':'Открывание')+' · '+c.target})));
+    result.hits.push(...r.collisions.map(c=>({...info,text:c.text??((c.kind==='drawer'?'Выдвижение':'Открывание')+' · '+c.target)})));
     result.unknown.push(...r.unknown.map(text=>({...info,text})));
   }
   return result;
@@ -234,6 +251,10 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
     if(blank&&it.blank_axis!=='front')continue;
     const opening=openingCheck(it,t,items,room,parts||[],handles);mechanisms+=opening.checked;
     for(const hit of opening.collisions){
+      if(hit.text){
+        add('modus-opening','warning',hit.text,it,hit.tip);
+        continue;
+      }
       const path=hit.kind==='drawer'?'Зона выдвижения шуфляды':'Траектория фасада';
       add(hit.targetKind==='filler'?'opening-filler':'opening',hit.targetKind==='filler'?'error':'warning',
         hit.targetKind==='filler'?path+' пересекает бленду «'+hit.target+'».':path+' пересекает объект «'+hit.target+'».',it,
