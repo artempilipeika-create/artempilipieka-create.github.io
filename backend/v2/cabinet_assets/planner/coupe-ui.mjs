@@ -70,7 +70,7 @@ function fixes(ui,box,row,rows){
      control.value=String(pads[key]??0);
      label.append(control);manual.append(label);controls.push(control);
    }
-   manual.append(node('small','50 мм — лицевая планка, опора под направляющую на всю длину и задняя перемычка. Нужны стойки 18 мм.'));
+   manual.append(node('small','50 мм — лицевая планка, опора под направляющую на всю длину и задняя перемычка. Нужны стойки 18 мм. Для обеих проставок используются саморезы AKS 5×30, арт. 12867.'));
  }
  if(row.status!=='ok'&&!choices.length)box.append(node('p','Автоматической замены нет. Проверьте разделение на секции, ход дверей и расположение наполнения.'));
  if(!select.options.length)return;

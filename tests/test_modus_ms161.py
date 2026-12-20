@@ -120,7 +120,9 @@ def test_coupe_from_wardrobe_questionnaire_is_one_cabinet_with_one_set_of_tracks
 
 def test_coupe_bank_is_saved_as_draft_but_blocked_for_production_until_fixed():
     from backend.v2.constructor_document import check_coupe_access
+    from backend.v2.estimate_drilling import drill_key
     from backend.v2.three_d_document import hardware_for
+    from backend.v2.wardrobe_estimate import ratebook
 
     script = """
         import {newWardrobe,wardrobeSpec} from './backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
@@ -154,9 +156,24 @@ def test_coupe_bank_is_saved_as_draft_but_blocked_for_production_until_fixed():
     by_key = {i['item_id'].split(':')[-1]: i for i in mixed['items']}
     assert by_key['drawer-1-0-face']['width'] == 505
     assert by_key['top']['assistant_carcass']['spec']['coupeMS161']['travel'] == recipe['travel']
-    for side, part, qty in [('left', 'Саморез 5×30 AKS · проставка', 6), ('right', 'Конфирмат 7×50', 12)]:
-        rows, _ = hardware_for(by_key['drawer-1-spacer-'+side])
-        assert sum(r['qty'] for r in rows if r['name'] == part) == qty
+    _, prices, drilling = ratebook()
+    assert '12867' in prices
+    for side, qty in [('left', 6), ('right', 12)]:
+        counted = 0
+        for key, item in by_key.items():
+            if not key.startswith('drawer-1-spacer-'+side):
+                continue
+            rows, _ = hardware_for(item)
+            assert not any('Конфирмат' in row['name'] for row in rows)
+            for row in rows:
+                if row['article'] != '12867':
+                    continue
+                assert row['unit'] == 'pcs'
+                profile = drilling[drill_key(item, row, drilling)]
+                assert sorted((h['kind'], h['diameter'], h['count']) for h in profile) == [
+                    ('blind', 5, 1), ('through', 5, 1)]
+                counted += row['qty']
+        assert counted == qty
     for item in mixed['items']:
         item['assistant_carcass']['spec']['coupeMS161']['travel'] = [[0, 0]] * 3
     with pytest.raises(ValueError, match='не освобождают проход'):

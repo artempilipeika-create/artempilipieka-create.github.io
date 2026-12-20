@@ -439,9 +439,8 @@ def hardware_for(it, *, extra_plinth_foot=False):
         banks=spec.get('drawerBanks') or []
         bank=banks[int(slot)] if int(slot)<len(banks) else None
         if bank and bank.get('coupe'+side.capitalize())==50:
-            rows=[*rows,_row('Конфирмат 7×50',2*count)]
-        else:
-            rows=[*rows,_row('Саморез 5×30 AKS · проставка',count,'pcs','12867')]
+            count*=2  # Each end cap is fixed to both the upright and the rail support.
+        rows=[*rows,_row('Саморез 5×30 AKS · проставка',count,'pcs','12867')]
     leg=PLINTH_FEET.get((spec.get('feet') or {}).get('article'))
     feet=spec.get('feet')
     inner=inner_foot_pairs(spec['width'],spec['sections'],feet.get('layout')) if feet else 0

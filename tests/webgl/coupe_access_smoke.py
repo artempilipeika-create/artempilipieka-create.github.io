@@ -74,6 +74,7 @@ def scenario(page, projects, pid):
     page.evaluate('id=>{const a=MF_PLANNER;a.adapter.select(id+":left");a.assistant.open("update")}',group)
     expect(panel).to_contain_text('50 / 50 мм')
     q.button(panel,'Проставки').click()
+    expect(panel).to_contain_text('AKS 5×30, арт. 12867')
     panel.get_by_label('Слева',exact=True).select_option('18')
     expect(panel).to_contain_text('505 мм')
     q.button(panel,'Применить').click()

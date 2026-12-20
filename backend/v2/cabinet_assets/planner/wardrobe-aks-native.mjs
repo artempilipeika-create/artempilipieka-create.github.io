@@ -241,6 +241,11 @@ export function wardrobeHardware(items){
     position:{...worldPoint({x,z},rotation),y},rotation,elastic_resize:false});
    return out.at(-1);
   };
+  // The drawer face screw starts at the head on the outer face of the first board, along local +Z.
+  const spacerScrew=(host,joined,x,y,z,yaw)=>{
+   const screw=add('face',aks.joints.face,'Шуруп AKS 5×30 · проставка 50 мм · '+joined.name,[host,joined],x,y,z);
+   Object.assign(screw,{article:'12867',rotation:(rotation+yaw)%360});
+  };
   const joint=(kind,host,joined,x,y,z,yaw,roll=0,back=false)=>{
    const [source_file,source_sha256]=fittings[kind];
    out.push({name:source_file.slice(0,-5)+' · '+joined.name,joint_part:kind,source_file,source_sha256,
@@ -322,14 +327,14 @@ export function wardrobeHardware(items){
     if(spec.coupeMS161)padRows.set(panels[k].item_id,[...occupied,...positions]);
     if(pad===50){
      const wall=panels[k],sign=k?-1:1,edge=at(wall).x+sign*wall.width/2;
-     if(wall.width!==18||!close(at(p).x,edge+sign*41))throw Error('Проверьте опору 50 мм и толщину стойки.');
+     if(wall.width!==18||p.width!==18||!close(at(p).x,edge+sign*41))throw Error('Проверьте опору 50 мм и толщину стойки.');
      for(const [end,dir] of [['nose',1],['heel',-1]]){
       const cap=get(prefix+'spacer-'+sides[k]+'-'+end),z=at(p).z+dir*p.depth/2;
       if(!close(at(cap).x,edge+sign*25)||!close(at(cap).z,z+dir*9)||cap.width!==50||cap.depth!==18||
          cap.height!==p.height||cap.elevation_mm!==p.elevation_mm)throw Error('Проверьте планки проставки 50 мм.');
       for(const y of positions){
-       joint('confirmat',wall,cap,edge,y,at(cap).z,0,k?180:0);
-       joint('confirmat',cap,p,at(p).x,y,z,dir===1?270:90);
+       spacerScrew(wall,cap,edge-sign*wall.width,y,at(cap).z,sign>0?270:90);
+       spacerScrew(cap,p,at(p).x,y,z+dir*cap.depth,dir===1?180:0);
       }
      }
      continue;

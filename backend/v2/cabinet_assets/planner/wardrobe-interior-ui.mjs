@@ -148,7 +148,7 @@ function hardwareDetails(box,current){
    for(const [side,has] of [['left',current.spacerL],['right',current.spacerR]]){
      if(!has)continue;
      if(has===50){
-       box.append(el('p','Проставка '+(side==='left'?'слева':'справа')+' · 50 мм. Лицевая и задняя планки, опора 18 мм на всю длину направляющей. Крепление конфирматами через стойку и планки.'));
+       box.append(el('p','Проставка '+(side==='left'?'слева':'справа')+' · 50 мм. Лицевая и задняя планки, опора 18 мм на всю длину направляющей. Саморезы AKS 5×30, арт. 12867, через стойку в планки и через планки в опору.'));
        continue;
      }
      spacerDrawing(box,current,side);

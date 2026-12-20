@@ -8,6 +8,7 @@ import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner
 import {sectionWidths} from '../../backend/v2/cabinet_assets/planner/wardrobe-layout.mjs';
 import {accessWindows,bestAccess,groupAccess,requireCoupeAccess} from '../../backend/v2/cabinet_assets/planner/coupe-access.mjs';
 import {wardrobeHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-aks-native.mjs';
+import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 import {validateBlank} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
 import {suggestions,evaluateLayout,sectionAccess,setPads} from '../../backend/v2/cabinet_assets/planner/coupe-options.mjs';
 import {clearanceSession} from '../../backend/v2/cabinet_assets/planner/wardrobe-clearance.mjs';
@@ -125,12 +126,50 @@ test('Spacers change the box, support and hardware together, including rear dept
     requireCoupeAccess(items);
     const hardware=wardrobeHardware(items);
     assert.equal(hardware.filter(i=>i.aks_kind==='spacer').length,pad===18?12:0);
-    assert.equal(hardware.filter(i=>i.joint_part==='confirmat'&&i.joined_panel_id.includes('spacer')).length,pad===50?24:0);
+    assert.equal(hardware.filter(i=>i.joint_part==='confirmat'&&i.joined_panel_id.includes('spacer')).length,0);
+    assert.equal(hardware.filter(i=>i.aks_kind==='bolt').length,24);
     const doc=JSON.parse(await nativeDocument(data));
     assert.deepEqual(doc.b3d_warnings,[]);
     assert.deepEqual(doc.skipped_non_bazis,[]);
     f.depth=590;
     assert.equal(evaluateLayout(f).built.drawerBanks[1].rail.length,pad===18?450:400);
+  }
+});
+
+test('50 mm spacers use the ball-slide face screws through each upright and both caps on every wall',async()=>{
+  for(const rotation of [0,90,180,270]){
+    const data=assembly(setPads(setup('010'),1,50,50),rotation);
+    const parts=new Map(data.scene.items.map(i=>[i.item_id,i]));
+    const {items}=JSON.parse(await nativeDocument(data));
+    const faces=items.filter(i=>i.aks_kind==='face'&&i.joined_panel_id.endsWith('-face'));
+    assert.equal(faces.length,9);
+    const screws=items.filter(i=>i.joined_panel_id?.includes('-spacer-'));
+    assert.equal(screws.length,24);
+    const joints=new Map();
+    for(const s of screws){
+      assert.equal(s.article,'12867');
+      assert.equal(s.aks_kind,'face');
+      assert.equal(s.source_file,faces[0].source_file);
+      assert.equal(s.source_sha256,faces[0].source_sha256);
+      const host=parts.get(s.host_blank_id),target=parts.get(s.joined_panel_id);
+      const entry=localPoint(s.position,rotation),from=localPoint(host,rotation),to=localPoint(target,rotation);
+      const [dx,dz]=[[0,1],[-1,0],[0,-1],[1,0]][((s.rotation+360-rotation)%360)/90];
+      // Check the head, the shared plane at 18 mm and the tip inside the receiving board.
+      for(const [axis,span,dir] of [['x','width',dx],['z','depth',dz]]){
+        if(dir){
+          close(entry[axis],from[axis]-dir*host[span]/2);
+          close(entry[axis]+dir*18,to[axis]-dir*target[span]/2);
+        }
+        assert.ok(Math.abs(entry[axis]+dir*30-to[axis])<target[span]/2);
+        assert.ok(Math.abs(entry[axis]+dir*9-from[axis])<host[span]/2);
+      }
+      for(const part of [host,target])assert.ok(s.position.y>part.elevation_mm&&s.position.y<part.elevation_mm+part.height);
+      const key=host.item_id+'>'+target.item_id;
+      if(!joints.has(key))joints.set(key,new Set());
+      joints.get(key).add(s.position.y);
+    }
+    assert.equal(joints.size,8);
+    for(const levels of joints.values())assert.equal(levels.size,3);
   }
 });
 
