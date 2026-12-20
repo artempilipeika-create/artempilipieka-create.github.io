@@ -1,4 +1,6 @@
-import {framePicker} from './modus-frame-ui.mjs';
+import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {buildCarcass} from './carcass-model.mjs';
+import {framePicker,checkMirror} from './modus-frame-ui.mjs';
 import {frameSetting} from './modus-frame.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
@@ -344,6 +346,17 @@ function localizeProfiles(f,doors,edited){
  delete f.topProfile;
  if(f.division){delete f.division.gola;delete f.division.cutHeight;}
 }
+function clearLeafHandle(f,leaves,key){
+ if(f.topProfile||f.division?.gola)localizeProfiles(f,leaves,key);
+ for(const field of ['handles','edgeProfiles'])if(f[field]){delete f[field][key];if(!Object.keys(f[field]).length)delete f[field];}
+}
+function applyFrame(fields,leaves,key,setting){
+ clearLeafHandle(fields.front,leaves,key);
+ (fields.front.hinges??={})[key]=setting;
+ const fittings=fields.doorFittings;
+ if(fittings){delete fittings[key];if(!Object.keys(fittings).length)delete fields.doorFittings;}
+}
+
 export function doorControls(ui){
  const f=ui.fields.front,d=f?.division,box=ui.form;
  if(f?.hingeDivider!=null&&f.hingeDivider>=ui.fields.sections-1)delete f.hingeDivider;
@@ -437,10 +450,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    }));
    if(openings.some(([, ,disabled])=>disabled))picker.append(el('small','Петли можно закрепить у края фасада, где есть стойка.'));
   }
-  const clearHandle=key=>{
-   if(f.topProfile||f.division?.gola)localizeProfiles(f,choices,key);
-   for(const field of ['handles','edgeProfiles'])if(f[field]){delete f[field][key];if(!Object.keys(f[field]).length)delete f[field];}
-  };
+  const clearHandle=key=>clearLeafHandle(f,choices,key);
   const current=hingeProduct(f,leaf.key);
   const setFrame=(code,option)=>{
    if(ui.fields.thickness!==18||rowFrontMode(f.swing)&&rowInnerHinge(f,leaf.key)){
@@ -448,10 +458,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
     ui.output.textContent='Для Modus выберите наружную боковину 18 мм со стороны петли.';
     return;
    }
-   clearHandle(leaf.key);
-   (f.hinges??={})[leaf.key]=frameSetting(code,option);
-   const fittings=ui.fields.doorFittings;
-   if(fittings){delete fittings[leaf.key];if(!Object.keys(fittings).length)delete ui.fields.doorFittings;}
+   applyFrame(ui.fields,choices,leaf.key,frameSetting(code,option));
    ui.changed(true);
   };
   const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1'],['Modus','Витрина · Modus с Blum']],current.backGap?'Modus':current.frame??'board',v=>{
@@ -464,7 +471,13 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    type.value=current.frame??'board';
   });type.dataset.doorFrame='';
   if(current.backGap){
-   framePicker(ui,box,current.frame,setFrame,leaf);
+   framePicker(ui,box,current.frame,setFrame,leaf,false,ui.isDesk?null:{leaves:raw,apply:(target,setting)=>{
+    if(box.querySelector('[data-pending-widths]'))throw Error('Сначала нажмите «Применить ширины».');
+    const draft=structuredClone(ui.fields);
+    applyFrame(draft,raw,target.key,setting);
+    checkMirror(buildCarcass(wardrobeSpec(draft)),leaf,target);
+    ui.fields=draft;ui.selectedDoor=target.key;ui.changed(true);
+   }});
    if(panel.querySelector('button'))box.append(panel.querySelector('button'));
    return;
   }

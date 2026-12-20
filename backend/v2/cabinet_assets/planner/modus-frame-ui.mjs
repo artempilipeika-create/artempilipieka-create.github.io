@@ -1,9 +1,64 @@
-import {frameCodes,frameInfo,framePlan} from './modus-frame.mjs';
+import {frameCodes,frameInfo,framePlan,frameSetting} from './modus-frame.mjs';
 import {sections} from './modus-frame-sections.mjs';
 import {dividerSeats} from './modus-handle.mjs';
-import {hingeCatalogue,installedSide} from './wardrobe-hinge-layout.mjs';
+import {widthBands} from './wardrobe-row-fronts.mjs';
+import {hingeCatalogue,installedSide,hingeProduct,onDivider} from './wardrobe-hinge-layout.mjs';
 
-export function framePicker(ui,box,code,change,leaf,withZ1=false){
+// Only mirror between the two outer leaves of the same horizontal band.
+export function mirrorKey(front,key){
+ const keys=widthBands(front).find(b=>b.keys.includes(key))?.keys;
+ if(!keys)return;
+ if(keys[0]===key)return keys.at(-1);
+ if(keys.at(-1)===key)return keys[0];
+}
+
+export function mirrorSetting(front,source,target){
+ const active=front.hinges?.[source.key],code=active?.modusFrame;
+ if(!code||!target||mirrorKey(front,source.key)!==target.key)
+  throw Error('Выберите парную створку Modus в этом же ряду.');
+ if([source,target].some(d=>onDivider(front,d.key)||hingeProduct(front,d.key).kind==='inset'))
+  throw Error('Для отражения нужны накладные петли на наружных боковинах.');
+ const option=structuredClone(active.modusHandle);
+ // Copy only manufacturing choices. Each leaf owns its geometry and bores.
+ for(const d of [source,target])
+  framePlan(code,d.width,d.height,installedSide(front,d.key)==='right',front.massKg,option);
+ return frameSetting(code,option);
+}
+
+export function checkMirror(built,source,target){
+ if(built.hingeConflicts.length)throw Error(built.drawerIssues.join(' ')||'Проверьте положение петель и шуфляд.');
+ for(const d of [source,target]){
+  const actual=built.doors.find(p=>p.key===d.key);
+  if(!actual||actual.width!==d.width||actual.height!==d.height)
+   throw Error('Изменились размеры фасадов. Проверьте зазоры и примените ширины ещё раз.');
+ }
+}
+
+function mirrorControl(area,front,leaf,{leaves,apply}){
+ const key=mirrorKey(front,leaf.key);
+ if(!key)return;
+ const target=leaves.find(p=>p.key===key);
+ const row=document.createElement('div'),button=document.createElement('button'),hint=document.createElement('small');
+ row.style.cssText='display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:10px 0';
+ button.type='button';button.textContent='Отзеркалить фасад';button.dataset.modusMirror=key;
+ hint.style.flex='1 1 175px';hint.setAttribute('role','status');
+ const side=key.endsWith('left')?'левую':'правую';
+ const name=key.startsWith('door-section-')?'крайнюю '+side:side;
+ try{
+  const setting=mirrorSetting(front,leaf,target);
+  hint.textContent='Заменить '+name+' створку · '+target.width+' × '+target.height+' мм. Размеры сохранятся.';
+  button.onclick=()=>{
+   try{apply(target,setting);}
+   catch(error){hint.setAttribute('role','alert');hint.textContent=error.message;}
+  };
+ }catch(error){
+  button.dataset.unavailable='true';button.disabled=true;
+  hint.textContent=(target?target.width+' × '+target.height+' мм. ':'')+error.message;
+ }
+ row.append(button,hint);area.append(row);
+}
+
+export function framePicker(ui,box,code,change,leaf,withZ1=false,mirror){
  const options=frameCodes.map(id=>[id,'Modus '+id]);
  if(withZ1)options.unshift(['Z1','Z1 · алюминиевая рамка']);
  const area=document.createElement('fieldset');
@@ -18,6 +73,7 @@ export function framePicker(ui,box,code,change,leaf,withZ1=false){
  const {freeStile,grip,article}=def;
  const front=ui.fields.front,option=front.hinges?.[leaf.key]?.modusHandle;
  const right=installedSide(front,leaf.key)==='right';
+ if(mirror)mirrorControl(area,front,leaf,mirror);
  if(code==='MZ 13-01'||Object.hasOwn(dividerSeats,code))handlePicker(ui,area,leaf,code,option,change,right);
  const sku=grip?.sku??freeStile.sku;
  const content=document.createElement('div');

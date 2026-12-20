@@ -1,5 +1,5 @@
 import {CabinetPreview} from './cabinet-preview.mjs';
-import {framePicker} from './modus-frame-ui.mjs';
+import {framePicker,checkMirror} from './modus-frame-ui.mjs';
 import {frameSetting} from './modus-frame.mjs';
 import {sinkPlan,sinkFinishes,sinkTypes,sinkLengths,sinkSettings} from './sink-drawer.mjs';
 import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
@@ -17,7 +17,7 @@ import {kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
-import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine} from './ai-kitchen.mjs?v=20261211-compact-corner';
+import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine,vitrineWidths} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {previewDrawerFit,buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-studio';
@@ -481,7 +481,22 @@ export class AIKitchenUI{
    }
    else if(dryer)this.dryerDoors(select);
    else if(f.sinkDrawer)grid.append(el('small','Снизу две двери, сверху выдвижной фасад. Изменить исполнение можно в разделе «Мойка».'));
-   else if(hasDoors&&!vmud(f)&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&!['tall-appliance','tall-cargo'].includes(f.id)?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;});
+   else if(hasDoors&&!vmud(f)&&!basket?.attached)select('swing','Открывание',f.swing,[['left','Петли слева'],['right','Петли справа'],...(!corner&&!['tall-appliance','tall-cargo'].includes(f.id)?[['pair','Две двери']]:[])],v=>{f.swing=v;f.hingeSettings=null;delete f.vitrineLeftWidth;});
+   if(glass&&f.swing==='pair'){
+    const manual=f.vitrineLeftWidth!=null;
+    select('vitrineWidths','Ширина створок',manual?'manual':'equal',[['equal','Одинаковые'],['manual','Индивидуальные']],v=>{
+     if(v==='manual')f.vitrineLeftWidth=vitrineWidths(f)[0];
+     else delete f.vitrineLeftWidth;
+    });
+    if(manual){
+     const update=()=>{right.value=vitrineWidths(f)[1];};
+     number('vitrineLeftWidth','Левая створка, мм',f.vitrineLeftWidth,.5,600,v=>{f.vitrineLeftWidth=v;update();},.5);
+     const right=number('vitrineRightWidth','Правая створка, мм',vitrineWidths(f)[1],.5,600,()=>{},.5);
+     right.readOnly=true;
+     this.form.elements.namedItem('width')?.addEventListener('input',update);
+     grid.append(el('small','Правая створка рассчитывается по остатку с учётом зазоров.'));
+    }
+   }
   }
   if(this.tab==='body'){
    edgingControls(this.form,f.edging,value=>{f.edging=value;this.draw();});
@@ -986,13 +1001,22 @@ export class AIKitchenUI{
       this.render();
      },select:(parent,label,options,value,apply)=>{
      const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);for(const [id,title] of options)input.add(new Option(title,id));input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;}};
-    const leaf={key,height:leaves?.find(p=>p.key===key)?.height??f.height-3,width:f.width/(f.swing==='pair'?2:1)-3};
+    const widths=glass&&f.swing==='pair'?vitrineWidths(f):null;
+    const fronts=leaves??keys.map((key,i)=>({key,height:f.height-3,width:widths?.[i]??f.width/(f.swing==='pair'?2:1)-3}));
+    const leaf=fronts.find(p=>p.key===key);
     const clear=()=>{f.handle='none';};
     if(glass||frameKey(key))framePicker(editor,this.form,front.hinges[key].modusFrame??'Z1',(code,option)=>{
      front.hinges[key]=code==='Z1'?{...kitchenZ1Default}:frameSetting(code,option);
      if(glass)f.hinge=kitchenZ1Default.article;
      this.render();
-    },leaf,true);
+    },leaf,true,widths&&{leaves:fronts,apply:(target,setting)=>{
+     const draft=structuredClone(f);
+     draft.hingeSettings[target.key]=setting;
+     draft.hinge=kitchenZ1Default.article;
+     checkMirror(buildCarcass(kitchenSpec(draft)),leaf,target);
+     f.hingeSettings=draft.hingeSettings;f.hinge=draft.hinge;
+     this.hingeKey=target.key;this.render();
+    }});
     if(!front.hinges[key].modusFrame){
      pushControls(editor,this.form,leaf,clear);
      hingeControls(editor,this.form,applicationSpec,leaf,clear);

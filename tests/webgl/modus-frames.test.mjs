@@ -2,6 +2,7 @@ import test from 'node:test';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import assert from 'node:assert/strict';
+import {mirrorKey,mirrorSetting,checkMirror} from '../../backend/v2/cabinet_assets/planner/modus-frame-ui.mjs';
 import {frameInfo,framePlan,frameSetting,frameCodes} from '../../backend/v2/cabinet_assets/planner/modus-frame.mjs';
 import {drawModusFrame} from '../../backend/v2/cabinet_assets/planner/modus-frame-mesh.mjs';
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
@@ -10,7 +11,7 @@ import {selectLeafFrame} from '../../backend/v2/cabinet_assets/planner/wardrobe-
 import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 import {nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
 import {blanksCSV,validateBlank} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
-import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+import {kitchenFields,kitchenSpec,vitrineWidths} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 
 const id='3b4c4804-3abe-420e-b0ff-519483511056';
 function place(spec,rotation=0){
@@ -130,4 +131,97 @@ test('MZR · preview, paired Blum axes and native order use the same physical le
  assert.ok(meshes.every(b=>!b.isEmpty()&&Number.isFinite(b.max.z)));
  assert.equal(boxes.filter(p=>p[0]==='glass').length,3);
  assert.match(blanksCSV([left]),/MZS 02/);
+});
+
+test('Mirror only across an actual pair or the outer sides of the same row',()=>{
+ const f={swing:'pair',division:{scope:'all',above:'pair',below:'pair'}};
+ assert.equal(mirrorKey(f,'door-lower-left'),'door-lower-right');
+ assert.equal(mirrorKey(f,'door-upper-right'),'door-upper-left');
+ f.division.below='left';
+ assert.equal(mirrorKey(f,'door-lower-left'),undefined);
+ assert.equal(mirrorKey({swing:'left'},'door-left'),undefined);
+ assert.equal(mirrorKey({swing:'pair'},'door-upper-left'),undefined);
+ for(const swing of ['triple','four']){
+  assert.equal(mirrorKey({swing},'door-section-0-left'),'door-section-1-right');
+  assert.equal(mirrorKey({swing},'door-section-0-right'),undefined);
+ }
+});
+
+test('Modus · asymmetric pair retains finished widths, independent dividers, opposite drilling and grip',()=>{
+ const spec=wardrobe('MZ 01'),f=spec.front;
+ const option={style:'MZR 02',divs:[90,600],row:2};
+ f.hinges['door-left']=frameSetting('MZ 01',option);
+ f.hinges['door-right']={article:'112595'};
+ f.widthMode='manual';f.leafWidths={'door-left':372.5};
+ const [left,right]=buildCarcass(spec).doors;
+ assert.deepEqual([left.width,right.width],[372.5,427.5]);
+ const before=structuredClone(f);
+ assert.throws(()=>mirrorSetting(f,left,{...right,width:451}),/450/);
+ assert.throws(()=>mirrorSetting(f,left,{...right,key:'door-upper-right'}),/парную/);
+ assert.deepEqual(f,before);
+ const copy=mirrorSetting(f,left,right);
+ assert.deepEqual(copy,f.hinges['door-left']);
+ assert.notEqual(copy.modusHandle.divs,option.divs);
+ f.hinges['door-right']=copy;
+ const built=buildCarcass(spec);
+ checkMirror(built,left,right);
+ assert.deepEqual(built.doors.map(p=>p.width),[372.5,427.5]);
+ const items=place(spec,90);
+ const levels=[];
+ for(const d of built.doors){
+  const leaf=items.find(p=>p.item_id.endsWith(':'+d.key));
+  const native=blankNativeItem(leaf,null,items).modus_frame;
+  assert.deepEqual([native.code,native.side,native.handle],['MZ 01',d.side,option]);
+  const hinges=nativeDoorHinges(leaf,items).filter(p=>p.wardrobe_blum_part==='hinge');
+  assert.equal(hinges.length,3);
+  assert.ok(hinges.every(h=>h.host_blank_id.endsWith(':'+d.side)));
+  levels.push(hinges.map(h=>h.position.y));
+  const plan=framePlan(native.code,d.width,d.height,d.side==='right',null,native.handle);
+  assert.ok(plan.panes.every(p=>p.width===d.width-30));
+  assert.deepEqual(plan.rails.filter(r=>r.sku==='MZS 01').map(r=>r.length),[d.width-38,d.width-38]);
+  assert.equal(plan.pull.x,d.side==='left'?d.width-99:19);
+  assert.equal(plan.pull.y,600);
+ }
+ assert.deepEqual(levels[0],levels[1]);
+ copy.modusHandle.divs[1]=500;
+ assert.equal(option.divs[1],600);
+});
+
+test('Modus · mirror all profiles right to left without scaling grip or copying the opposite leaf width',()=>{
+ for(const code of frameCodes){
+  const f=front(code);
+  const option=code==='MZ 13-01'?{style:code,center:320}:undefined;
+  f.hinges['door-right']=frameSetting(code,option);
+  const [a,b]=['right','left'].map((side,i)=>({key:'door-'+side,width:i?390:420,height:1000}));
+  const next=mirrorSetting(f,a,b);
+  assert.deepEqual(next,f.hinges[a.key]);
+  const plan=framePlan(next.modusFrame,b.width,b.height,false,null,next.modusHandle);
+  assert.equal(plan.glass.width,390-frameInfo(code).dx);
+  if(option)assert.deepEqual([plan.handle.x,plan.handle.y],[390,195]);
+ }
+});
+
+test('Kitchen vitrines · asymmetric widths persist, recalculate after resizing, no manual split for other cabinets',()=>{
+ for(const id of ['base-vitrine','wall-vitrine','tall-vitrine']){
+  const fields={...kitchenFields(id),swing:'pair',width:606,vitrineLeftWidth:260};
+  fields.hingeSettings={'door-left':frameSetting('MZ 04'),'door-right':frameSetting('MZ 13-01')};
+  assert.deepEqual(vitrineWidths(fields),[260,340]);
+  const spec=kitchenSpec(fields),[left,right]=buildCarcass(spec).doors;
+  assert.deepEqual([left.width,right.width],[260,340]);
+  fields.hingeSettings['door-left']=mirrorSetting(spec.front,right,left);
+  const saved=kitchenSpec(fields);
+  checkMirror(buildCarcass(saved),right,left);
+  const next=kitchenFields(id,saved);
+  assert.equal(next.vitrineLeftWidth,260);
+  assert.deepEqual(kitchenSpec(next).front,saved.front);
+  next.width=600;
+  assert.deepEqual(buildCarcass(kitchenSpec(next)).doors.map(p=>p.width),[260,334]);
+  next.vitrineLeftWidth=599;
+  assert.throws(()=>kitchenSpec(next),/остаток/);
+  delete next.vitrineLeftWidth;
+  assert.equal(kitchenSpec(next).front.widthMode,undefined);
+  assert.deepEqual(buildCarcass(kitchenSpec(next)).doors.map(p=>p.width),[297,297]);
+ }
+ const other={...kitchenFields('wall-swing'),swing:'pair',vitrineLeftWidth:260};
+ assert.equal(kitchenSpec(other).front.widthMode,undefined);
 });

@@ -1620,9 +1620,12 @@ class CarcassDesign(CarcassSpec):
             if (self.depth<300 or self.width-2*self.thickness<500 or
                     self.height-self.thickness*(1 if self.bottomFit=='none' else 2)<500):
                 raise ValueError('Проверьте размеры проёма Modus.')
-        if self.front and self.front.widthMode and (self.dresser or self.desk or self.kitchenModel
-                or self.recipe not in ('shelves','divided')):
-            raise ValueError('Настройка ширины створок относится к распашному шкафу.')
+        if self.front and self.front.widthMode:
+            vitrine_pair = (self.kitchenModel in ('base-vitrine','wall-vitrine','tall-vitrine')
+                            and self.front.swing == 'pair' and not self.front.division)
+            wardrobe = not self.kitchenModel and self.recipe in ('shelves','divided')
+            if self.dresser or self.desk or not (wardrobe or vitrine_pair):
+                raise ValueError('Ширину створок можно задать для распашного шкафа или двухдверной витрины.')
         if self.gluedPanels and (not (self.desk or self.dresser) or self.thickness!=18
                 or len(set(self.gluedPanels))!=len(self.gluedPanels) or self.desk=='straight' and 'bottom' in self.gluedPanels):
             raise ValueError('Проверьте детали для склейки ЛДСП 18 + 18 мм.')

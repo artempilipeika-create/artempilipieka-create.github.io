@@ -1,3 +1,4 @@
+import {setFrontWidths,widthPlan} from './wardrobe-row-fronts.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {fitAutomaticHinges,hingeCatalogue,hingeProduct,kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {resolveDrawerFit} from './kitchen-drawer-fit.mjs';
@@ -20,6 +21,11 @@ export {kitchenPulls,kitchenRails} from './kitchen-handles.mjs?v=20261211-constr
 export const kitchenFeet=feetCatalogue.filter(p=>['plinth','decor'].includes(p.category)&&!p.issue);
 export const isBase=id=>Boolean(id?.startsWith('base-'));
 export const isVitrine=id=>Boolean(id?.endsWith('-vitrine'));
+export function vitrineWidths(f){
+ const front={swing:'pair',hinges:f.hingeSettings};
+ return widthPlan({width:f.width,front,thickness:18,sections:1},['door-left','door-right'],
+   f.vitrineLeftWidth==null?'equal':'manual',{'door-left':f.vitrineLeftWidth}).widths;
+}
 export const kitchenModels=Object.freeze([
  {id:'base-swing',name:'Нижний распашной',description:'НМД1 / НМД2 · полки из ЛДСП',photo:'ai-base-swing',shelves:1,depth:510,elevation:0},
  {id:'base-sink',name:'Нижний под мойку',description:'Три вертикальные царги · место под коммуникации',photo:'ai-base-sink',shelves:0,depth:510,elevation:0},
@@ -116,6 +122,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
     ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?{drawerUnitReference:{height:s.height,gola:Boolean(s.front?.topProfile),
       pull:s.front?.topProfile?'118124':s.workshop?.pull??'none',position:s.kitchenHandlePosition??null,bank:structuredClone(s.drawerBanks[0]),
       ...(s.machining?{machining:structuredClone(s.machining)}:{})}}:{}),
+   ...(vitrine&&s?.front?.widthMode==='manual'?{vitrineLeftWidth:s.front.leafWidths['door-left']}:{}),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.modusFrame?kitchenZ1Default.article:savedHinges?.[firstDoor]?.article??kitchenZ1Default.article):id==='tall-appliance'?savedHinges?.['door-lower-'+s?.front?.swing]?.article??(!s?.workshop?.upperVitrine?savedHinges?.['door-upper-'+s?.front?.swing]?.article:null)??'112595':s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
    backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
     feet:s?.feet?.article??'86502',handle:id==='wall-loft'?'none':separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080'),
@@ -312,6 +319,8 @@ export function kitchenSpec(f){
   }
  }
  resolveDrawerFit(s,standard);
+ if(glass&&f.swing==='pair'&&f.vitrineLeftWidth!=null)
+  setFrontWidths(s,'manual',{'door-left':f.vitrineLeftWidth});
  fitAutomaticHinges(s);carcassSpec(s);return s;
 }
 

@@ -19,23 +19,33 @@ from backend.v2.three_d_document import module_materials
 from backend.v2.wardrobe_estimate import calculate
 
 
-def example(pair=None):
+def example(pair=None, *, vitrine=False):
     js = """
     import {wardrobeSpec} from './backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
     import {buildCarcass,placeCarcass} from './backend/v2/cabinet_assets/planner/carcass-model.mjs';
     import {frameSetting} from './backend/v2/cabinet_assets/planner/modus-frame.mjs';
     const hinges={'door-left':frameSetting(process.argv[1]),'door-right':frameSetting(process.argv[2])};
-    const spec=wardrobeSpec({width:806,height:1003,depth:570,thickness:18,sections:1,sectionShelves:[0],
+    import {kitchenFields,kitchenSpec} from './backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+    import {mirrorSetting} from './backend/v2/cabinet_assets/planner/modus-frame-ui.mjs';
+    function mirroredVitrine(){
+        hinges['door-left']=frameSetting('MZ 01',{style:'MZR 02',row:1,divs:[330]});
+        const fields={...kitchenFields('wall-vitrine'),width:806,height:1003,
+                      vitrineLeftWidth:372.5,hingeSettings:hinges};
+        const original=kitchenSpec(fields);
+        hinges['door-right']=mirrorSetting(original.front,...buildCarcass(original).doors);
+        return kitchenSpec(fields);
+    }
+    const spec=process.argv[3]==='vitrine'?mirroredVitrine():wardrobeSpec({width:806,height:1003,depth:570,thickness:18,sections:1,sectionShelves:[0],
         back:true,front:{swing:'pair',offset:90,autoHinges:true,hinges}});
     const group_id='ebd98a20-11cb-4a2d-b06f-2ae52719f782',position={x:850,z:970,rotation:90,elevation_mm:0};
     const built=buildCarcass(spec,{idPrefix:group_id});
     const items=placeCarcass(built,position).map(p=>({...p,assistant_carcass:{spec,group_id,position}}));
     console.log(JSON.stringify({schema_version:2,room:{width:5000,depth:3800,height:2700},items}));
     """
-    scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js, *(pair or ('MF 35','MF 60'))]))
+    scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js, *(pair or ('MF 35','MF 60')), 'vitrine' if vitrine else 'wardrobe']))
     materials = {}
     for it in scene['items']:
-        if not it.get('blank_front_frame'):
+        if not it.get('blank_front_frame') and it['blank_thickness_mm'] != 4:
             t = it['blank_thickness_mm']
             key = f'188922f2-7f38-47cc-a025-3a8b4618be{t:02}'
             it['body_variant_id'] = key
@@ -218,3 +228,28 @@ def test_handles_reject_incompatible_settings_and_unsafe_offsets():
         hinge_count('MZ 13-01',440,2300,None,dict(style='MZ 13-01',center=450))
     with pytest.raises(ValueError):
         hinge_count('MZ 04',440,720,None,dict(style='MZR 02',row=1,divs=[300,339]))
+
+
+def test_mirrored_vitrine_uses_each_finished_width_in_cut_list_estimate_and_station():
+    data, materials = example(vitrine=True)
+    saved = Scene.model_validate(data).model_dump(mode='json')
+    scene = normalized_project_scene(Scene.model_validate(saved).model_dump(mode='json'))
+    doors = {p['item_id'].split(':')[-1]: p for p in scene['items'] if p.get('blank_front_frame')}
+    assert set(doors) == {'door-left', 'door-right'}
+    for key, width in [('door-left', 372.5), ('door-right', 427.5)]:
+        leaf = doors[key]
+        assert leaf['width'] == width
+        assert [(p['width'], p['length']) for p in item_panels(leaf, {})] == [(width-30,310), (width-30,650)]
+    prices = {p['article']:p for p in calculate(scene)['groups']['hardware']['rows']}
+    for sku, qty in [('MZS 01', .724), ('MZS 02', .564), ('MZR 02', 2), ('MZS', 4)]:
+        assert prices[sku]['qty'] == pytest.approx(qty)
+    row = dict(scene=scene, project_name='Pair QA', submitted_at=datetime.now(timezone.utc))
+    doc = json.loads(render_document(row, materials, editable_b3d=True))
+    assert not editable_input(doc)
+    frames = [p['modus_frame'] for p in json.loads(project(doc))['items'] if p.get('modus_frame')]
+    assert sorted(p['side'] for p in frames) == ['left', 'right']
+    assert all(p['handle'] == {'style':'MZR 02','row':1,'divs':[330]} for p in frames)
+    for item in data['items']:
+        item['assistant_carcass']['spec']['front']['leafWidths']['door-left'] = 300
+    with pytest.raises(ValidationError, match='MZ 01'):
+        Scene.model_validate(data)
