@@ -42,6 +42,7 @@ test('Modus · all 26 layouts use measured axes in both hands and give printable
     const pages=framePages(s);
     assert.ok(pages.length>=2);
     assert.match(pages[1],/Оси петель/);
+    assert.match(pages[1],code==='MF 60'?/Торец нижней рейки/:/Нижний левый угол/);
     assert.doesNotMatch(pages.join(),/NaN|undefined|Infinity|<script/);
    }
   }

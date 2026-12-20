@@ -108,11 +108,68 @@ function table(x,y,w,title,rows,cols,step=31){
  });
  return out;
 }
+// Enlarged detail uses the very same drilling centres as the station.
+// On an offset stile the long point of the mitre is the local zero.
+function cornerDetail(s){
+ const left=s.ops.fittings[0],joint=s.ops.mills.find(m=>m.kind==='joint');
+ const square=s.plan.angle===90;
+ const title=square?'Торец нижней рейки · вид снизу':'Нижний левый угол · от длинной точки';
+ let v=rect(38,653,529,34,'#e6f0ee')+txt(50,676,title,16,teal,700);
+ if(square){
+  const pts=s.ops.bores.filter(t=>t.part===2&&t.kind==='self').map(t=>t.point).sort((a,b)=>a[0]-b[0]);
+  const X=d=>74+d*450/s.W;
+  v+=rect(74,765,450,50,'#f0f5f7',grey);
+  for(const [x] of pts)v+=dot(X(x),794,4,amber);
+  return v+dim(74,737,524,737,fmt(s.W))+
+   txt(50,859,'Оси от левой грани фасада, мм',16,grey)+
+   txt(50,886,pts.map(p=>fmt(p[0])).join('     /     '),18,ink,700)+
+   txt(50,922,'От задней плоскости '+fmt(pts[0][2])+' мм. Верх так же.',16,grey);
+ }
+ const [base]=left.point;
+ const points=left.points.map(([x,y])=>[mm(x-base),y]);
+ const span=joint?Math.max(joint.stile,joint.rail)+8:left.span*2;
+ const w=Math.max(joint?joint.w+4:0,...points.map(p=>p[0]))+span*.6;
+ const h=Math.max(joint?joint.h+4:0,...points.map(p=>p[1]))+span*.6;
+ const k=Math.min(245/w,176/h),x=115,y=892;
+ const X=d=>x+d*k,Y=d=>y-d*k;
+ v+=rect(x,Y(h),span*k,h*k,'#ebf2f5',grey)+rect(x,y-span*k,w*k,span*k,'#ebf2f5',grey);
+ if(joint){
+  for(const [u,z] of [[joint.w,joint.rail],[joint.stile,joint.h]])
+   v+=rect(X(4),Y(z+4),k*u,k*z,'#a9d8ca',teal);
+ }
+ v+=line(x,y,X(span),Y(span),ink,1.5);
+ const xs=new Set(),ys=new Set();
+ function measure(u,z){
+  const xx=X(u),yy=Y(z);
+  if(!xs.has(u)){
+   v+=line(xx,yy,xx,y+12,grey)+txt(xx,y+29,fmt(u),14,ink,600,'middle');xs.add(u);
+  }
+  if(!ys.has(z)){
+   v+=line(xx,yy,x-13,yy,grey)+txt(x-19,yy+5,fmt(z),14,ink,600,'end');ys.add(z);
+  }
+ }
+ for(const p of points)measure(...p);
+ if(!points.length&&joint){
+  measure(4,4);
+  v+=line(X(4+joint.w),Y(4),X(4+joint.w),y+12,grey)+txt(X(4+joint.w),y+29,fmt(4+joint.w),14,ink,600,'middle');
+  v+=line(X(4),Y(4+joint.h),x-13,Y(4+joint.h),grey)+txt(x-19,Y(4+joint.h)+5,fmt(4+joint.h),14,ink,600,'end');
+ }
+ for(const [u,z] of points)v+=dot(X(u),Y(z),4.3,amber);
+ v+=txt(364,738,'База запила',15,grey)+txt(364,761,base?'Отступ '+fmt(base)+' мм':'Внешний угол',16,ink,650);
+ if(joint)v+=txt(364,799,'Выборка с тыла',15,teal)+txt(364,823,'K 4 мм    /    R'+fmt(joint.r),16,ink,650);
+ if(points.length){
+  const t=s.ops.bores.find(t=>t.kind==='corner');
+  v+=txt(364,860,'Сверление',15,amber)+txt(364,883,'Ø'+fmt(t.dia)+'   /   Ø'+fmt(t.rim)+' × '+t.angle+'°'+(t.reference?' *':''),16,ink,650);
+ }
+ return v;
+}
+
 function elevation(s,marks){
  const {W,H,plan,axes,ops,glassParts,right}=s;
- const scale=Math.min(426/W,652/H),x=311-W*scale/2,y=861,a=x+W*scale,b=y-H*scale;
+ const scale=Math.min((marks?385:426)/W,(marks?406:652)/H),x=307-W*scale/2,y=marks?590:861,a=x+W*scale,b=y-H*scale;
+ const heightAxis=right?x-25:a+36;
  const X=d=>x+d*scale,Y=d=>y-d*scale;
- let v=rect(x,b,a-x,y-b,'#c7d7dc',ink)+dim(x,b-21,a,b-21,fmt(W))+dim(x-25,b,x-25,y,fmt(H));
+ let v=rect(x,b,a-x,y-b,'#c7d7dc',ink)+dim(x,b-21,a,b-21,fmt(W))+dim(heightAxis,b,heightAxis,y,fmt(H));
  for(const [i,p] of glassParts.entries()){
   const w=Math.max(1,p.width*scale-6),h=Math.max(1,p.height*scale-6),t=Y(p.y+p.height)+3;
   v+=rect(X(p.x)+3,t,w,h,s.selected===i?'#afdafa':'#f8fbfc',grey);
@@ -130,9 +187,11 @@ function elevation(s,marks){
   }
  }
  if(marks){
-  const inset=right?-1:1,edge=right?a:x,dx=edge+inset*Math.min(42,(a-x)*.24);
+  const inset=right?-1:1,edge=right?a:x,dx=edge+inset*Math.min(42,(a-x)*.46);
   for(const m of ops.mills){
-   if(m.kind==='joint'){
+   if(m.rear){
+    v+=rect(X(m.x-(right?0:m.rear.width)),Y(m.y+m.rear.height/2),scale*m.rear.width,scale*m.rear.height,'#83bdaf',teal);
+   }else if(m.kind==='joint'){
     const box=(w,h)=>rect(X(m.x+(m.a<0?-w:0)),Y(m.y+(m.b>0?h:0)),scale*w,scale*h,'#83bdaf',teal);
     v+=box(m.w,m.rail)+box(m.stile,m.h);
    }else if(m.kind==='pin'){
@@ -148,7 +207,8 @@ function elevation(s,marks){
   v+=line(edge,y,dx,y,blue);
   if((H-axes.at(-1))*scale>68)v+=dim(dx,Y(axes.at(-1)),dx,b,fmt(H-axes.at(-1)));
  }
- v+=txt(309,910,'Верх ↑     ·     '+s.side,18,ink,700,'middle')+txt(309,939,marks?'Синий — высота осей. Охра — сверление.':'Стёкла пронумерованы снизу вверх.',16,grey,400,'middle');
+ if(marks)v+=txt(307,630,'Синий — высота осей. Охра — сверление.',16,grey,400,'middle')+cornerDetail(s);
+ else v+=txt(307,910,'Верх ↑     ·     '+s.side,18,ink,700,'middle')+txt(307,939,'Стёкла пронумерованы снизу вверх.',16,grey,400,'middle');
  return v;
 }
 const head=s=>[s.tag+'   /   '+s.code+'   ·   '+size(s.W,s.H)+' мм',(s.unit?'Модуль с рамкой № '+s.unit+'     /     ':'')+s.side+'     /     '+s.finish+'  '+colors[s.finish][0]+'     /     '+s.article];
