@@ -59,6 +59,16 @@ test('MS 120 uses 50 mm for both horizontals and dividers. MS 128 takes 15 mm of
   }
 });
 
+test('horizontal seals fit between the two side seals for both glass and mirror',()=>{
+  for(const [sku,end] of [['161',6.6],['120',5],['155',4.5],['163',6.5],['165N',6]]){
+    const p=msPlan(1800,2400,make(sku));
+    const [board,mirror,glass]=p.leaves[0].pieces;
+    assert.equal(board.seal,0);
+    for(const piece of [glass,mirror])close(piece.seal,2*(piece.w+piece.h-2*end));
+    close(p.lines.find(l=>l.code==='MS 10/4 BK').quantity,2*(glass.seal+mirror.seal)/1000);
+  }
+});
+
 test('3D extrusions match the lengths, sight lines and section dimensions for every compatible combination',()=>{
   const cache=new Map();
   const factory={

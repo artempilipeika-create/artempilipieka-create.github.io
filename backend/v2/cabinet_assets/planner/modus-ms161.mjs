@@ -48,8 +48,11 @@ function divide(rows,H,W,label,s){
     const w=round(W-(thin?s.glass:s.board)),h=round(span-top-bottom);
     must(h>=50,label+' · вставка '+(i+1)+' меньше 50 мм. Измените высоты.');
     must(w<=maxW&&h<=maxH,label+' · '+name+' выходит за лист '+maxW+' × '+maxH+' мм. Разделите заполнение.');
-    return {kind,code,name,t,w,h,span:round(span),x:round((W-w)/2),y:round(y+bottom),divider:i<rows.length-1?round(y):null,
-      kg:w*h*kg/1e6,seal:thin?round(2*(h+w-13.2)):0};
+    // The full-height side seals occupy the two ends of the horizontal pieces.
+    // Match seal04 in the native library, including the 1 mm clearance.
+    const x=round((W-w)/2),sealEnd=thin?Math.min(6.6,Math.max(1.2,s.shorten/2-x-1)):0;
+    return {kind,code,name,t,w,h,span:round(span),x,y:round(y+bottom),divider:i<rows.length-1?round(y):null,
+      kg:w*h*kg/1e6,seal:thin?round(2*(h+w-2*sealEnd)):0};
   });
 }
 function build(W,T,recipe,system,s){
