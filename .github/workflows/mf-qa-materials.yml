@@ -1,0 +1,24 @@
+name: Material map audit
+on:
+  push:
+    branches: [mf-qa-visual-materials-20261221]
+permissions:
+  contents: read
+jobs:
+  material-maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MF_EMAIL_PROVIDER: fake
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check the catalogue with in-process asset requests
+        run: |
+          pip install -q -r backend/v2/requirements.txt Pillow
+          python tests/webgl/material_map_audit.py
