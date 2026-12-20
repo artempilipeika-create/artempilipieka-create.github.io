@@ -157,6 +157,23 @@ function railProfile(length,height,stage){
   const lip=stage==='fixed'?3.0:stage==='middle'?2.65:2.2;
   return combine([plate,...[-1,1].map(side=>panelGeometry(lip,1.45,span,.24).translate((1-lip/2)*S,side*(height/2-.72)*S,0))]);
 }
+// The saved shelf is keyed by id. Generated part records carry shelf_id.
+// A different shelf's material must never win through undefined === undefined.
+const shelfKey=s=>s.id??s.shelf_id;
+function surfaceVariant(item,{role,shelfId},part){
+  if(part)return part.visual_variant_id??part.material.variant_id;
+  switch(role){
+    case 'front':return item.module_type==='blank'?item.body_variant_id:item.front_variant_id;
+    case 'shelf':{
+      const shelf=shelfId==null?null:item.shelves?.find(s=>shelfKey(s)===shelfId);
+      return shelf?.material_variant_id??item.body_variant_id;
+    }
+    case 'plinth':return item.plinthMaterialId??item.body_variant_id;
+    case 'back':return item.back_variant_id??item.body_variant_id;
+    case 'body':return item.body_variant_id;
+    default:return null;
+  }
+}
 export class MeshFactory{
   constructor(adapter,invalidate,boardRelief=null){
     this.boardRelief=boardRelief;
@@ -272,7 +289,7 @@ export class MeshFactory{
       const panel=(part?.type==='panel'||['body','back','front','shelf','glass','plinth','counter'].includes(role))&&!m.userData.joint&&!m.userData.article&&!m.userData.frontAccessory;
       const xray=mode==='xray'&&panel,inspection=xray||mode==='inspection'&&shell;
       this.xrayOutline(m,xray);
-      const id=part?(part.visual_variant_id??part.material.variant_id):role==='front'?(it.module_type==='blank'?it.body_variant_id:it.front_variant_id):role==='shelf'?it.shelves?.find(s=>s.shelf_id===m.userData.shelfId)?.material_variant_id||it.body_variant_id:role==='plinth'?it.plinthMaterialId??it.body_variant_id:role==='back'?it.back_variant_id??it.body_variant_id:role==='body'?it.body_variant_id:null;
+      const id=surfaceVariant(it,m.userData,part);
       let material=this.material(role==='leg'?'handle':role,id,Boolean(group.userData.ghost),inspection);
       if(m.userData.wallDryer){
         const {wallDryer,dryerColor}=m.userData,key=['dish-rack',wallDryer,dryerColor,material.uuid].join(':');
@@ -928,7 +945,7 @@ export class MeshFactory{
       for(const shelf of it.shelves||[]){
         if(shelf.enabled===false)continue;
         const wardrobe=it.module_type==='wardrobe',inset=wardrobe?1:shelf.depth_clearance;
-        const m=this.box(group,'shelf',W-shelf.width_clearance,shelf.thickness,D-inset,0,base+shelf.offset_mm,(wardrobe?-1:1)*inset/2,shelf.material_variant_id||body,ghost);if(m)m.userData.shelfId=shelf.shelf_id;
+        const m=this.box(group,'shelf',W-shelf.width_clearance,shelf.thickness,D-inset,0,base+shelf.offset_mm,(wardrobe?-1:1)*inset/2,shelf.material_variant_id||body,ghost);if(m)m.userData.shelfId=shelfKey(shelf);
       }
     }
 

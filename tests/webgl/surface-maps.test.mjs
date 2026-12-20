@@ -76,6 +76,22 @@ test('legacy carcass, back, shelf, countertop and joined plinth retain independe
   for(const g of [group,dress,mixed])factory.release(g);
   factory.dispose();
 });
+test('shelves saved with distinct IDs keep their own decor when one changes',t=>{
+  mockMaps(t);
+  const item={...base,shelves:['low','middle','high'].map((id,i)=>({
+    id,enabled:true,width_clearance:36,depth_clearance:1,thickness:18,offset_mm:170*(i+1),material_variant_id:i===1?null:id
+  }))};
+  const factory=new MeshFactory(adapter([item]),()=>{}),group=factory.build(item);
+  const mapped=()=>Object.fromEntries(group.children.filter(m=>m.userData.role==='shelf').map(m=>[m.userData.shelfId,m.material.map?.name]));
+  factory.updateAppearance(group,item);
+  assert.deepEqual(mapped(),{low:'/tex-low.jpg',middle:'/tex-body.jpg',high:'/tex-high.jpg'});
+  const saved=JSON.parse(JSON.stringify(item));
+  saved.shelves[2].material_variant_id='new';
+  factory.updateAppearance(group,saved,'xray');
+  factory.updateAppearance(group,saved,'normal');
+  assert.deepEqual(mapped(),{low:'/tex-low.jpg',middle:'/tex-body.jpg',high:'/tex-new.jpg'});
+  factory.release(group);factory.dispose();
+});
 test('retry repairs all users of one texture without overwriting a later selection',async t=>{
   let retry,complete;
   t.mock.method(THREE.TextureLoader.prototype,'load',(url,ok,progress,fail)=>{
