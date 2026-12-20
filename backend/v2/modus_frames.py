@@ -9,7 +9,13 @@ FRAMES = json.loads((Path(__file__).parent / 'cabinet_assets/planner/modus-frame
 def glass_size(item):
     profile = FRAMES.get(item.get('blank_front_frame'))
     dx, dy = (profile['dx'], profile['dy']) if profile else (27.5, 27.5)
-    return round(item['width'] - dx, 3), round(item['height'] - dy, 3)
+    # A priced blank may still carry the 3D preview's bounding box.
+    # Use the same physical pair as panel_costs, including for legacy Z1.
+    if item.get('blank_width_mm') is not None and item.get('blank_length_mm') is not None:
+        width, height = float(item['blank_width_mm']), float(item['blank_length_mm'])
+    else:
+        width, height = item['width'], item['height']
+    return round(width - dx, 3), round(height - dy, 3)
 
 
 def members(code, width, height):

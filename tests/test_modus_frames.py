@@ -10,6 +10,7 @@ from backend.v2.assistant_model import DoorHingeSetting
 from backend.v2.b3d_station import editable_input, project
 from backend.v2.constructor_cutlist import item_panels
 from backend.v2.constructor_document import render_document
+from backend.v2.kitchen_estimate import audit_parts
 from backend.v2.modus_frames import FRAMES, hinge_count
 from backend.v2.three_d_api import Scene, normalized_project_scene
 from backend.v2.three_d_document import module_materials
@@ -73,6 +74,19 @@ def test_frame_glass_profiles_and_station():
     doors['MF 35']['blank_front_frame'] = 'Z1'
     with pytest.raises(ValidationError):
         Scene.model_validate(scene)
+
+
+@pytest.mark.parametrize('code', ['Z1', *FRAMES])
+def test_glass_audit_and_cutlist_use_blank_not_preview(code):
+    profile = FRAMES.get(code, {'dx': 27.5, 'dy': 27.5})
+    item = dict(item_id='s:door-left', name='Glass', module_type='blank', blank_front_frame=code,
+                width=600, height=18, blank_width_mm=400, blank_length_mm=1000, blank_thickness_mm=18)
+    row, = audit_parts([item], {'sheets': []})
+    pane, = item_panels(item, {})
+    assert row['size'] == [pane['length'], pane['width'], pane['thickness']] == [
+        round(1000 - profile['dy'], 3), round(400 - profile['dx'], 3), 4]
+    assert row['edges'] == pane['edges'] == []
+    assert row['material'] == 'Стекло'
 
 
 def test_blum_compatibility_and_limits():
