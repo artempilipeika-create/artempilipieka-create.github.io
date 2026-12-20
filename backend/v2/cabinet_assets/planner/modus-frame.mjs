@@ -1,9 +1,14 @@
 import {handleFor,handlePlan} from './modus-handle.mjs';
+import {selection,optionsFor,glass} from './modus-options.mjs';
 import frames from './modus-frames.json' with {type:'json'};
 
 export const frameCodes=Object.keys(frames);
 export const frameInfo=code=>Object.hasOwn(frames,code)?frames[code]:null;
-export const frameSetting=(code,option)=>({modusFrame:code,...(option?{modusHandle:option}:{}),article:frames[code].article,plate:'175H3100'});
+export const frameSetting=(code,option,options)=>{
+ const {article,mount}=selection(code,option,options);
+ return {modusFrame:code,...(option?{modusHandle:option}:{}),...(options?{modusOptions:options}:{}),
+  ...(mount==='inner'?{central:true}:{}),article,plate:'175H3100'};
+};
 const mm=n=>Math.round(n*1000)/1000;
 
 // Outside lengths in mm. MF 60 uses square butt joints. Its glass and its
@@ -34,8 +39,9 @@ export function framePlan(code,width,height,right=false,massKg,option){
 
 export function frameRows(it){
  const {bars,panes,rails,angle}=framePlan(it.blank_front_frame,it.width,it.height,false,null,handleFor(it));
- return [...panes.map((p,i)=>[panes.length>1?'Стекло '+(i+1)+' снизу':'Стекло',p.height,p.width,4,'Стекло 4 мм','']),
-  ...rails.map(p=>[p.sku==='MZS 01'?'Разделитель':'Накладка',p.length,p.width,p.depth,'Профиль Modus '+p.sku+', рез 90°',p.sku]),
-  ...bars.map((p,i)=>[(i<2?'Стойка ':'Перекладина ')+p.sku,p.length,p.width,p.depth,'Профиль Modus '+p.sku+', рез '+angle+'°',p.sku])];
+ const selected=optionsFor(it),suffix=selected.finish;
+ return [...panes.map((p,i)=>[panes.length>1?'Стекло '+(i+1)+' снизу':'Стекло',p.height,p.width,4,selected.glass[i]==='clear'?'Стекло 4 мм':glass[selected.glass[i]][0]+' 4 мм','']),
+  ...rails.map(p=>[p.sku==='MZS 01'?'Разделитель':'Накладка',p.length,p.width,p.depth,'Профиль Modus '+p.sku+' · '+suffix+', рез 90°',p.sku]),
+  ...bars.map((p,i)=>[(i<2?'Стойка ':'Перекладина ')+p.sku,p.length,p.width,p.depth,'Профиль Modus '+p.sku+' · '+suffix+', рез '+angle+'°',p.sku])];
 }
 globalThis.MF_MODUS_FRAME={frameRows};

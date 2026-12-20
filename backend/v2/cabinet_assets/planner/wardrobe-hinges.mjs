@@ -1,3 +1,4 @@
+import {resolveAxes} from './modus-options.mjs';
 import {frameInfo} from './modus-frame.mjs';
 import {frameWorkshop} from './modus-workshop.mjs';
 import {upperLeaves,upperPost} from './kitchen-loft-hardware.mjs';
@@ -293,8 +294,10 @@ export function doorHinges(door,items,constraintsOnly=false){
  const x=at.x+sign*host.width/2,z=leaf.z-door.depth/2;
  const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-meetingGap(front,key,spec))/2:host.width-1.5;
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
- if(fit.backGap&&(host.width!==18||hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus нужна наружная боковина 18 мм.');
- const expectedZ=outerAt.z+outer.depth/2+(fit.backGap??0)+(fit.kind==='inset'?-door.depth-insetDepth(front,key):settingFor(front,key).push?doorPushGap:0);
+ if(fit.backGap&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');
+ const inset=fit.kind==='inset';
+ const expectedZ=outerAt.z+outer.depth/2+(inset?-(frameInfo(fit.frame)?.hingeStile.depth??door.depth)-insetDepth(front,key):
+  (fit.backGap??0)+(settingFor(front,key).push?doorPushGap:0));
  // Previously saved AQ overlay doors can carry the original 3 mm seat.
  const oldAQ=settingFor(front,key).push===true&&fit.kind!=='inset'&&Math.abs(z-expectedZ-1)<.01;
  if((Math.abs(z-expectedZ)>.01&&!oldAQ)||Math.abs(leaf.x-sign*door.width/2-(x-sign*overlay))>.01)
@@ -335,7 +338,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  }
  const finished=finishedFaceSize(door),p=productionFront(front,key);
  const mass=p?Math.max(front.massKg??0,specialMass(p,finished.width,finished.height)):front.massKg;
- const handle=settingFor(front,key).modusHandle;
+ const handle=resolveAxes(fit.frame,door.height,settingFor(front,key).modusHandle);
  const {count}=hingeLoad(finished.width,finished.height,mass,fit.frame,false,fit.brand,handle);
  const automatic=!cargoUpper&&(front.autoHinges||front.hinges);
  const constraints=automatic&&axisConstraints(door,host,items,side,obstacles,count,section,fit);

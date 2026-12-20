@@ -1,3 +1,4 @@
+import {validSetup} from './modus-options.mjs';
 import {frameInfo,framePlan,frameRows} from './modus-frame.mjs';
 import {onHalfMm,halfMm} from './part-size.mjs';
 import {machiningError} from './panel-machining.mjs';
@@ -90,7 +91,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const framed=!!input.blank_front_frame,modus=frameInfo(input.blank_front_frame);
   if(framed&&input.blank_front_frame!=='Z1'){
     const setup=input.assistant_carcass?.spec?.front?.hinges?.[key];
-    if(!modus||(input.assistant_carcass&&(setup?.modusFrame!==input.blank_front_frame||setup.article!==modus.article))||!door||b.thickness!==modus.depth||
+    if(!modus||(input.assistant_carcass&&(setup?.modusFrame!==input.blank_front_frame||!validSetup(setup)))||!door||b.thickness!==modus.depth||
        b.code!=='0000'||input.blank_edge_pull||input.blank_machining?.length||input.body_variant_id||input.blank_lamination)
       return 'Проверьте профиль, петлю и стекло 4 мм для Modus.';
     try{framePlan(input.blank_front_frame,b.width,b.length,false,null,setup?.modusHandle);}catch(e){return e.message;}

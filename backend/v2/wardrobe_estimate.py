@@ -420,9 +420,21 @@ def panel_costs(scene, book, lines):
             price_key = glass_key if lines.market else None
             # Ordinary 4 mm glass by net area. Do not apply a complete facade price to a frame.
             record = book.get('glassRates', {}).get(glass_key, {})
-            lines.add('materials', glass if definition else price_key or glass,
-                      glass+' · 4 мм' if definition else GLASS_MATERIALS.get(price_key, glass),
-                      area/1000000, 'м²', record.get('price'), record=record, price_key=price_key)
+            if definition:
+                shade = modus_frames.finish(item)
+                for i,(w,h) in enumerate(modus_frames.panes(item)):
+                    filling = modus_frames.filling(item,i)
+                    name = glass if filling=='clear' else modus_frames.material(item,i)+' для фасада '+frame
+                    rate = record
+                    if filling=='mirror':
+                        rate = dict(price=60,source='Тимберлэнд · зеркало серебро 4 мм')
+                    elif filling!='clear':
+                        rate = dict(price=39,source='Ориентир для Modus 4 мм',reference='прозрачному стеклу 4 мм')
+                    lines.add('materials',name,name+' · 4 мм',decimal(w)*decimal(h)/1000000,'м²',
+                              rate.get('price'),record=rate,price_key=price_key if filling=='clear' else None)
+            else:
+                lines.add('materials',price_key or glass,GLASS_MATERIALS.get(price_key,glass),
+                          area/1000000,'м²',record.get('price'),record=record,price_key=price_key)
             perimeter = (glass_length + glass_width*(1+dividers)) * 2 / 1000
             if glass_key in ('glass:z1:4', 'glass:shelf:4'):
                 lines.work(operations, 'glass-cut-4', perimeter)
@@ -432,8 +444,8 @@ def panel_costs(scene, book, lines):
                     # At a divider the seal stops at the back of each stile.
                     bar, _ = modus_frames.DIVIDERS[frame]
                     seal -= (glass_width-(width-2*bar))*2*dividers/1000
-                    modus_frame_estimate.add_dividers(lines, operations, frame, width, option)
-                modus_frame_estimate.add_frame(lines, operations, frame, width, length, seal)
+                    modus_frame_estimate.add_dividers(lines, operations, frame, width, option, shade)
+                modus_frame_estimate.add_frame(lines, operations, frame, width, length, seal, shade)
             elif frame:
                 profile = book.get('frameZ1', {})
                 lines.add('hardware', 'frame-z1', profile.get('name', 'Алюминиевый профиль Z1'),
@@ -767,7 +779,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 if unit == 'pcs' and product.get('price') is None:
                     product = modus_frame_estimate.DIVIDER_RATES[article]
                 rule = []  # Holes in the two stiles and the crossbar are quoted together.
-            if frame and article == frame['article']:
+            if frame and article == modus_frames.setting(item).get('article',frame['article']):
                 # One machined hinge seat replaces the separate metal holes.
                 # The mounting plate still drills its two pilots in the cabinet.
                 modus_frame_estimate.add_hinge_machining(lines, operations, qty)
@@ -823,6 +835,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 continue
             rate = decimal(product['price'])/decimal(product['pack']) if product else None
             row_key = (article+'·'+name if article=='05.0360' else article or name)+':'+unit
+            if frame and article in ('MZR 01','MZR 02') and modus_frames.finish(item)!='A25':
+                row_key += ':'+modus_frames.finish(item)
             # A native BAZIS item with the same SKU must keep its own price policy.
             if product.get('reference'):
                 row_key += ':reference'

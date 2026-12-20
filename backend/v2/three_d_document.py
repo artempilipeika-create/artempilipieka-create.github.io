@@ -559,7 +559,9 @@ def _panel_hardware(it):
         rows=_blum_hardware(fit,upper.get('plate') if mezz else setup.get('plate'),count)
         option=setup.get('modusHandle') or {}
         if axes:=option.get('divs'):
-            rows.append(_row('Ручка Modus '+option['style']+' · 80 мм',1,'pcs',option['style']))
+            if option['style']!='MZS':
+                shade=' · '+modus_frames.finish(it) if setup.get('modusOptions') else ''
+                rows.append(_row('Ручка Modus '+option['style']+' · 80 мм'+shade,1,'pcs',option['style']))
             rows.append(_row('Крепление разделителя Modus с винтами',len(axes)*2,'pcs','MZS'))
         push=setup.get('push')
         if isinstance(push,dict):
@@ -778,11 +780,12 @@ def module_contents(it):
     if ':fold-return-door-' in it.get('item_id',''):
         return 'Вторая створка · ответная планка 173L6100. Чашка 79T8500 на основной створке.'
     if (code:=it.get('blank_front_frame')) in modus_frames.FRAMES:
-        note='Рамка Modus '+code+' · '+modus_frames.operations(code)
+        note='Рамка Modus '+code+' · '+modus_frames.finish(it)+' · '+modus_frames.operations(code)
         option=modus_frames.handle(it)
         if axes:=option.get('divs'):
             note+=' Оси от низа '+', '.join(f'{y:g}' for y in axes)+' мм.'
-            note+=f" Ручка {option['style']} на № {option['row']} снизу со стороны открывания. Вставить с торца до установки стоек."
+            if option['style']!='MZS':
+                note+=f" Ручка {option['style']} на № {option['row']} снизу со стороны открывания. Вставить с торца до установки стоек."
         elif code=='MZ 13-01':
             note+=f" Хват 250 мм на свободной стойке. Центр от низа {option.get('center',it['height']/2):g} мм."
         return note
@@ -867,9 +870,10 @@ def module_materials(it,body,front,materials=None):
     if kind:=it.get('blank_front_material'):
         return [(SPECIAL_MATERIALS[kind],f"{it['height']:g} × {it['width']:g} мм")]
     if (code:=it.get('blank_front_frame')) in modus_frames.FRAMES:
-        rows=[('Стекло 4 мм',f"{w:g} × {h:g} мм") for w,h in modus_frames.panes(it)]
-        rows.extend((f'Modus {sku}',f'{length:g} мм') for sku,length in modus_frames.rails(code,it['width'],modus_frames.handle(it)))
-        return rows+[(f"Modus {p['sku']}",f"{length:g} мм") for p,length in modus_frames.members(code,it['width'],it['height'])]
+        shade=' · '+modus_frames.finish(it) if modus_frames.setting(it).get('modusOptions') else ''
+        rows=[(modus_frames.material(it,i)+' 4 мм',f"{w:g} × {h:g} мм") for i,(w,h) in enumerate(modus_frames.panes(it))]
+        rows.extend((f'Modus {sku}'+shade,f'{length:g} мм') for sku,length in modus_frames.rails(code,it['width'],modus_frames.handle(it)))
+        return rows+[(f"Modus {p['sku']}"+shade,f"{length:g} мм") for p,length in modus_frames.members(code,it['width'],it['height'])]
     if it.get('blank_front_frame')=='Z1':
         w,h=it['width'],it['height']
         return [('Профиль Z1',f"2 × {h:g} мм и 2 × {w:g} мм · рез 45°"),('Стекло 4 мм',f"{w-27.5:g} × {h-27.5:g} мм")]

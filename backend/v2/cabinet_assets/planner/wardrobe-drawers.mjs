@@ -1,3 +1,4 @@
+import {insetPanelDepth} from './wardrobe-hinge-layout.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {hingeBackClearance,plateSpan,spacerNotchDepth} from './wardrobe-hinge-fit.mjs';
@@ -171,7 +172,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    // The whole fixed assembly must start behind the selected hinges.
    const faceClearance=Math.max(...rowKeys.map(key=>{
     const fit=hingeProduct(s.front,key);
-    const doorBack=fit.kind==='inset'?-leafDepth(s.front,key)-insetDepth(s.front,key):settingFor(s.front,key).push?doorPushGap:0;
+    const doorBack=fit.kind==='inset'?-insetPanelDepth(s.front,key)-insetDepth(s.front,key):settingFor(s.front,key).push?doorPushGap:0;
     return hingeBackClearance(fit)-doorBack;
    }));
    hingeSetback=Math.max(0,Math.ceil(faceClearance-setback-18-(push?4:0)));
@@ -179,7 +180,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    if(!allMetal)rail=concealed?concealedRail(clearDepth-(push?4:0),bank.opening):railForOpening(clearDepth,legacy);
   }else if(internal&&bank.hingeClearanceMm&&rowKeys.length){
    const deepestDoor=Math.max(...rowKeys.map(key=>hingeProduct(s.front,key).kind==='inset'?
-    leafDepth(s.front,key)+insetDepth(s.front,key):settingFor(s.front,key).push?-3:0));
+    insetPanelDepth(s.front,key)+insetDepth(s.front,key):settingFor(s.front,key).push?-3:0));
    const shift=deepestDoor+bank.hingeClearanceMm-setback;
    // Retain the selected guide and its specified rear installation allowance.
    if(shift>0&&(allMetal||rail&&clearDepth-shift-(push?4:0)>=rail.length+(concealed?3:5))){

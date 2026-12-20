@@ -1005,8 +1005,8 @@ export class AIKitchenUI{
     const fronts=leaves??keys.map((key,i)=>({key,height:f.height-3,width:widths?.[i]??f.width/(f.swing==='pair'?2:1)-3}));
     const leaf=fronts.find(p=>p.key===key);
     const clear=()=>{f.handle='none';};
-    if(glass||frameKey(key))framePicker(editor,this.form,front.hinges[key].modusFrame??'Z1',(code,option)=>{
-     front.hinges[key]=code==='Z1'?{...kitchenZ1Default}:frameSetting(code,option);
+    if(glass||frameKey(key))framePicker(editor,this.form,front.hinges[key].modusFrame??'Z1',(code,option,options)=>{
+     front.hinges[key]=code==='Z1'?{...kitchenZ1Default}:frameSetting(code,option,options);
      if(glass)f.hinge=kitchenZ1Default.article;
      this.render();
     },leaf,true,widths&&{leaves:fronts,apply:(target,setting)=>{

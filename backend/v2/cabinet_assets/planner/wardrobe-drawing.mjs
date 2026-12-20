@@ -1,3 +1,4 @@
+import {selection as frameSelection,colors as frameColors,glass as insertGlass} from './modus-options.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
@@ -135,7 +136,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    }
    for(const leaf of leaves){
     const setting=front.hinges?.[leaf.key];
-    if(setting?.modusHandle||setting?.modusFrame==='MZ 13-01'){
+    if(setting?.modusFrame){
      const side=installedSide(front,leaf.key)==='right';
      let plan;
      try{plan=framePlan(setting.modusFrame,leaf.width,leaf.height,side,null,setting.modusHandle);}
@@ -143,8 +144,15 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      const x=X(leaf.left-W/2),y=Y(footHeight(s)+leaf.bottom);
      const mark=(left,bottom,w,h,fill)=>'<rect x="'+num(x+k*left)+'" y="'+num(y-k*(bottom+h))+
       '" width="'+num(w*k)+'" height="'+num(h*k)+'" fill="'+fill+'"/>';
-     drawing+='<g pointer-events="none" data-modus-grip="'+leaf.key+'">';
-     for(const rail of plan.rails)if(rail.sku==='MZS 01')drawing+=mark(0,rail.y,leaf.width,19.3,'#222c29');
+     const attr=plan.pull||plan.handle?'data-modus-grip':'data-modus-outline';
+     drawing+='<g pointer-events="none" '+attr+'="'+leaf.key+'">';
+     const selected=frameSelection(setting.modusFrame,setting.modusHandle,setting.modusOptions);
+     const tone=frameColors[selected.finish][1];
+     drawing+='<g opacity="0.62">';
+     drawing+=mark(0,0,leaf.width,leaf.height,tone);
+     for(const [i,p] of plan.panes.entries())drawing+=mark(p.x,p.y,p.width,p.height,insertGlass[selected.glass[i]][1]);
+     drawing+='</g>';
+     for(const rail of plan.rails)if(rail.sku==='MZS 01')drawing+=mark(0,rail.y,leaf.width,19.3,tone);
      const {pull,handle}=plan;
      if(pull)drawing+=mark(pull.x,pull.y-15,80,30,'#c45b12');
      if(handle)drawing+=mark(side?0:leaf.width-45,Math.min(handle.y,handle.y+handle.v*250),45,250,'#c45b12');

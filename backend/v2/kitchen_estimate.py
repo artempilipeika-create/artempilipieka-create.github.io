@@ -107,9 +107,9 @@ def audit_parts(panels, book):
         glass = bool(panel.get('estimate_glass') or panel.get('blank_shelf') and
                      not panel['blank_shelf'].startswith('board/'))
         if panel.get('blank_front_frame'):
-            from .modus_frames import glass_parts
-            for key, name, w, h in glass_parts(panel):
-                yield dict(id=key, name=name, size=[h,w,4], edges=[], material='Стекло',article=None,preview=False)
+            from .modus_frames import glass_parts, material as glass_material
+            for i,(key, name, w, h) in enumerate(glass_parts(panel)):
+                yield dict(id=key, name=name, size=[h,w,4], edges=[], material=glass_material(panel,i),article=None,preview=False)
             continue
         edges = None
         sides = BLANK_SIDES.get(panel.get('blank_axis'))

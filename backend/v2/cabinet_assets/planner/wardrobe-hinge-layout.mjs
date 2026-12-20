@@ -1,3 +1,4 @@
+import {validSetup} from './modus-options.mjs';
 import {frameInfo} from './modus-frame.mjs';
 import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import catalogue from './wardrobe-prime-hinges.json' with {type:'json'};
@@ -25,7 +26,7 @@ export function fitAutomaticHinges(s){
  if(!s.front?.hinges)return;
  const hinges={...s.front.hinges};let changed=false;
  for(const [key,h] of Object.entries(hinges)){
-  if(!['71B3550','71B7550'].includes(h.article)||h.manual||h.push||h.special||h.cover||h.limiter)continue;
+  if(h.modusFrame||!['71B3550','71B7550'].includes(h.article)||h.manual||h.push||h.special||h.cover||h.limiter)continue;
   const article=applicationHinge(s,key);
   if(article===h.article||h.article==='71B7550'&&!h.automatic)continue;
   hinges[key]={article,...(article==='71B7550'?{automatic:true}:{})};changed=true;
@@ -111,7 +112,7 @@ export function hingeProduct(f,key){
  if(!compatibleHinge(p,setting.push))throw Error('Для открывания нажатием выберите петлю без пружины.');
  if(setting.modusFrame){
   const frame=frameInfo(setting.modusFrame);
-  if(!frame||frame.article!==p.article||setting.plate!=='175H3100'||setting.push||setting.central||setting.special)
+  if(!frame||!validSetup(setting))
    throw Error('Проверьте профиль и комплект Blum для рамки Modus.');
   return {...withMountingPlate(p,setting.plate),frame:setting.modusFrame,backGap:frame.gap};
  }
@@ -125,6 +126,8 @@ export function hingeProduct(f,key){
 }
 export const onDivider=(f,key)=>rowFrontMode(f?.swing)?rowInnerHinge(f,key):hingeProduct(f,key).kind==='half'||settingFor(f,key).central===true;
 export const installedSide=(f,key)=>rowFrontMode(f?.swing)?rowOpening(f,key):key.startsWith('door-section-')?nominalSide(key):onDivider(f,key)?(nominalSide(key)==='left'?'right':'left'):nominalSide(key);
+// The inset is measured to the face of the frame, excluding projecting pulls.
+export const insetPanelDepth=(f,key)=>frameInfo(settingFor(f,key).modusFrame)?.hingeStile.depth??leafDepth(f,key);
 export const insetDepth=(f,key)=>settingFor(f,key).recess??2;
 export const usesDivider=f=>Object.keys(f?.hinges??{}).some(key=>onDivider(f,key));
 export function dividerAxes(s){
@@ -197,7 +200,7 @@ export function adjustedHingeDoors(s,rows,anchor){
   }
   if(b<=a||high<=low)throw Error('Недостаточно места для выбранного фасада.');
   return {...p,side,left:a,width:b-a,bottom:low,height:high-low,
-   frame:fit.frame,faceOffset:inset?-insetDepth(f,p.key):leafDepth(f,p.key)+(fit.backGap??0)+(settingFor(f,p.key).push?doorPushGap:0),hostKey:mountKey(s,p.key)};
+   frame:fit.frame,faceOffset:inset?leafDepth(f,p.key)-insetPanelDepth(f,p.key)-insetDepth(f,p.key):leafDepth(f,p.key)+(fit.backGap??0)+(settingFor(f,p.key).push?doorPushGap:0),hostKey:mountKey(s,p.key)};
  });
 }
 export function bandKey(f,side,above){
@@ -211,5 +214,5 @@ export function bandKey(f,side,above){
 // The back of an inset door needs free space in front of the fittings it covers.
 export function depthBehindDoor(s,key){
  const setting=settingFor(s.front,key);
- return hingeProduct(s.front,key).kind==='inset'?Math.ceil(leafDepth(s.front,key)+insetDepth(s.front,key)+(setting.push?doorPushGap:1)):0;
+ return hingeProduct(s.front,key).kind==='inset'?Math.ceil(insetPanelDepth(s.front,key)+insetDepth(s.front,key)+(setting.push?doorPushGap:1)):0;
 }

@@ -2,8 +2,9 @@ import {frameCodes,frameInfo,framePlan,frameSetting} from './modus-frame.mjs';
 import {frameWorkshop} from './modus-workshop.mjs';
 import {sections} from './modus-frame-sections.mjs';
 import {dividerSeats} from './modus-handle.mjs';
-import {widthBands} from './wardrobe-row-fronts.mjs';
-import {hingeCatalogue,installedSide,hingeProduct,onDivider} from './wardrobe-hinge-layout.mjs';
+import {adaptOptions,colors,finishes,glass,mountNames,resolveAxes,selection} from './modus-options.mjs';
+import {widthBands,rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
+import {hingeCatalogue,installedSide,hingeProduct,onDivider,dividerAxes,middleDivider} from './wardrobe-hinge-layout.mjs';
 
 // Only mirror between the two outer leaves of the same horizontal band.
 export function mirrorKey(front,key){
@@ -23,7 +24,7 @@ export function mirrorSetting(front,source,target){
  // Copy only manufacturing choices. Each leaf owns its geometry and bores.
  for(const d of [source,target])
   framePlan(code,d.width,d.height,installedSide(front,d.key)==='right',front.massKg,option);
- return frameSetting(code,option);
+ return frameSetting(code,option,structuredClone(active.modusOptions));
 }
 
 export function checkMirror(built,source,target){
@@ -59,8 +60,62 @@ function mirrorControl(area,front,leaf,{leaves,apply}){
  row.append(button,hint);area.append(row);
 }
 
-export function framePicker(ui,box,code,change,leaf,withZ1=false,mirror){
- const options=frameCodes.map(id=>[id,'Modus '+id]);
+function optionControls(ui,area,code,option,leaf,value,change,mounts,withZ1){
+ const {finish,mount,glass:panes,article,black}=value;
+ const save=patch=>change(code,option,{finish,mount,glass:panes,...patch});
+ const add=(name,rows,current,key,apply)=>{
+  const input=ui.select(area,name,rows,current,apply);
+  input.dataset[key]='';
+  return input;
+ };
+ const list=finishes(code,option);
+ add('Отделка профиля',list.map(id=>[id,colors[id][0]+' · '+id]),finish,'modusFinish',v=>save({finish:v}));
+ const hint=document.createElement('small');
+ hint.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0 10px';
+ const chip=document.createElement('span');
+ chip.style.cssText='flex:none;width:24px;height:24px;border:1px solid #87958f;border-radius:4px;background:'+colors[finish][1];
+ const text=(option?.divs?'Рамка и '+(option.style==='MZS'?'разделители':'ручка с разделителями')+' · '+finish+'. Доступны общие отделки. ':'')+
+  (article.endsWith('-ONS')?'Петли и планки · чёрный оникс.':black?'Для этой посадки доступны петли и планки в никеле.':'Петли и планки · никель.');
+ hint.append(chip,text);area.append(hint);
+ add('Посадка фасада',mounts.map(k=>[k,mountNames[k]]),mount,'modusMount',v=>save({mount:v}));
+ if(!mounts.includes('half')&&code!=='MZ 07'&&!rowFrontMode(ui.fields.front.swing)&&!withZ1){
+  const note=document.createElement('small');note.textContent='Для полунакладной петли нужны парные двери и внутренняя перегородка.';area.append(note);
+ }
+ if(['inner','half'].includes(mount)&&!rowFrontMode(ui.fields.front.swing)){
+  const axes=dividerAxes(ui.fields);
+  add('Общая стойка',axes.map((x,i)=>[String(i),'Перегородка '+(i+1)+' · '+x+' мм от левого края']),
+      String(middleDivider(ui.fields).index),'modusPost',id=>{ui.fields.front.hingeDivider=Number(id);ui.changed(true);});
+ }
+ if(code==='MZ 07'){
+  const note=document.createElement('small');note.textContent='Для MZ 07 предусмотрена только накладная петля 71B950A.';area.append(note);
+ }
+ const items=Object.entries(glass).map(([id,[label]])=>[id,label+' · 4 мм']);
+ for(const [i,id] of panes.entries()){
+  const input=add(panes.length===1?'Заполнение':'Вставка '+(i+1)+' снизу',items,id,'modusGlass',v=>save({glass:panes.map((old,j)=>j===i?v:old)}));
+  input.dataset.modusGlass=String(i+1);
+ }
+ if(panes.some(id=>!['clear','mirror'].includes(id))){
+  const note=document.createElement('small');note.textContent='Графит, бронза и сатин · ориентир 39 BYN/м². Раскрой отдельно.';area.append(note);
+ }
+ if(panes.includes('mirror')&&['MZ 07','MZ 10','MZ 12','MZ 17'].includes(code)){
+  const note=document.createElement('small');note.textContent='Для вклейки зеркала проверьте совместимость клея с защитным покрытием.';area.append(note);
+ }
+}
+
+export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
+ const front=ui.fields.front,setup=front.hinges?.[leaf.key];
+ const option=resolveAxes(code,leaf.height,setup?.modusHandle);
+ const row=rowFrontMode(front.swing),inner=row&&rowInnerHinge(front,leaf.key);
+ const supportsPost=!withZ1&&!row&&ui.fields.sections>1&&!!mirrorKey(front,leaf.key);
+ const mounts=inner?['half','inset']:supportsPost?['overlay','half','inset','inner']:['overlay','inset'];
+ const change=(next,handle,override)=>{
+  if(next==='Z1')return applyChange(next);
+  const old=setup?.modusOptions;
+  if(!old&&!override&&!inner)return applyChange(next,handle);
+  const value=override??adaptOptions(next,handle,old,next==='MZ 07'?'overlay':old?.mount??mounts[0]);
+  applyChange(next,handle,value);
+ };
+ const options=frameCodes.map(id=>[id,'Modus '+id,inner&&id==='MZ 07']);
  if(withZ1)options.unshift(['Z1','Z1 · алюминиевая рамка']);
  const area=document.createElement('fieldset');
  box.append(area);
@@ -71,11 +126,13 @@ export function framePicker(ui,box,code,change,leaf,withZ1=false,mirror){
  picker.dataset.modusFrame='';
  const def=frameInfo(code);
  if(!def)return;
- const {freeStile,grip,article}=def;
- const front=ui.fields.front,option=front.hinges?.[leaf.key]?.modusHandle;
+ const {freeStile,grip}=def;
+ const selected=selection(code,option,setup?.modusOptions);
+ const {article,finish}=selected;
+ optionControls(ui,area,code,option,leaf,selected,change,code==='MZ 07'?['overlay']:mounts,withZ1);
  const right=installedSide(front,leaf.key)==='right';
  if(mirror)mirrorControl(area,front,leaf,mirror);
- if(code==='MZ 13-01'||Object.hasOwn(dividerSeats,code))handlePicker(ui,area,leaf,code,option,change,right);
+ if(code==='MZ 13-01'||Object.hasOwn(dividerSeats,code))handlePicker(ui,area,leaf,code,option,change,right,selected);
  const sku=grip?.sku??freeStile.sku;
  const content=document.createElement('div');
  content.style.cssText='display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px';
@@ -88,7 +145,7 @@ export function framePicker(ui,box,code,change,leaf,withZ1=false,mirror){
  svg.setAttribute('viewBox',[x,y,w,h].join(' '));
  svg.setAttribute('width',108);svg.setAttribute('height',86);
  svg.setAttribute('role','img');svg.setAttribute('aria-label','Сечение '+freeStile.sku);
- path.setAttribute('fill-rule','evenodd');path.setAttribute('fill','#233f36');
+ path.setAttribute('fill-rule','evenodd');path.setAttribute('fill',colors[finish][1]);path.setAttribute('stroke','#69756c');path.setAttribute('stroke-width','.13');
  path.setAttribute('d',sections[sku].map(loop=>'M'+loop.join(' ')+'Z').join(' '));
  svg.append(path);
  const img=document.createElement('img');img.src=hingeCatalogue[article].photo;
@@ -102,7 +159,7 @@ export function framePicker(ui,box,code,change,leaf,withZ1=false,mirror){
  }catch{desc.textContent='Стекло 4 мм. ';}
  desc.textContent+='Blum '+article+quantity+' и прямая планка 175H3100. Створка до '+def.maxW+' × '+def.maxH+' мм.';
  const hint=document.createElement('small');
- hint.textContent='Накладная дверь на боковине 18 мм. '+(def.bias?'Стык 90°. ':'Запил 45°. ')+
+ hint.textContent=mountNames[selected.mount]+' 18 мм. '+(def.bias?'Стык 90°. ':'Запил 45°. ')+
   (['MZ 07','MZ 17'].includes(code)?'Зону склейки сделать непрозрачной. ':['MZ 10','MZ 12'].includes(code)?'Обработать торцы стекла и вклеить. ':'')+
   'Смета включает сборку и обработку под каждую петлю. Ориентировочные цены отмечены. В новой сборке .b3d станция формирует выборки и зенковки по осям крепежа.';
  content.append(svg,img,desc);area.append(content,hint);
@@ -113,7 +170,7 @@ export function framePicker(ui,box,code,change,leaf,withZ1=false,mirror){
  details.append(label);
  const corner=ops.bores.filter(b=>b.kind==='corner'||b.kind==='self'),joint=corner[0];
  const lines=[
-  article==='71T950A-ONS'?'Blum · вырез 16,5 × 14 мм, боковое окно 10 × 42,1 мм, R5. Шаг 28 мм, зенковка Ø7.':
+  def.article==='71T950A-ONS'?'Blum · вырез 16,5 × 14 мм, боковое окно 10 × 42,1 мм, R5. Шаг 28 мм, зенковка Ø7.':
   article==='71B950A'?'Blum · выборка R17,6, боковое окно 11,9 × 52,5 мм, R3. Шаг 44 мм.':
   'Blum · чашка Ø35, центр в 23 мм от края, крепление Ø2 с шагом 45 мм.',
   (def.bias?'Саморезы 3,5 × 30':'Уголки '+ops.fittings[0].sku+' · 4 шт.')+
@@ -126,16 +183,17 @@ export function framePicker(ui,box,code,change,leaf,withZ1=false,mirror){
  area.append(details);
 }
 
-function handlePicker(ui,area,leaf,code,option,change,right){
+function handlePicker(ui,area,leaf,code,option,change,right,selected){
  const {width:W,height:H}=leaf;
  const integrated=code==='MZ 13-01',base=integrated?'MZ 13':code;
  const style=integrated?code:option?.style??'';
- const choices=[['','Без ручки · цельное стекло'],['MZR 02','На разделителе · зацеп MZR 02 · 80 мм'],
+ const choices=[['','Без ручки · цельное стекло'],['MZS','Разделители без ручки'],['MZR 02','На разделителе · зацеп MZR 02 · 80 мм'],
   ['MZR 01','На разделителе · скоба MZR 01 · 80 мм'],['MZ 13-01','В стойке · MZ 13-01 · 250 мм · цельное стекло']];
  const input=ui.select(area,'Ручка Modus',choices,style,value=>{
   if(value==='MZ 13-01')return change(value);
   if(!value)return change(base);
-  change(base,{style:value,divs:option?.divs??[Math.round(H/2)],row:option?.row??1});
+  change(base,{style:value,divs:option?.divs??[Math.round(H/2)],...(option?.even?{even:true}:{}),
+   ...(value==='MZS'?{}:{row:option?.row??1})});
  });
  input.dataset.modusHandle='';
  const hint=document.createElement('small');
@@ -149,7 +207,11 @@ function handlePicker(ui,area,leaf,code,option,change,right){
  hint.style.display=message.style.display='block';
  message.style.marginTop='4px';
  body.append(fields);area.append(body,hint,message);
- const set=values=>change(code,{...option,style,...values});
+ const set=values=>{
+  const result={...option,style,...values};
+  if(!result.even)delete result.even;
+  change(code,resolveAxes(code,H,result));
+ };
  function dimension(title,value,apply){
   const label=document.createElement('label'),field=document.createElement('input');
   label.textContent=title;field.type='number';field.step='0.001';field.required=true;field.min='0';field.max='2500';
@@ -162,19 +224,22 @@ function handlePicker(ui,area,leaf,code,option,change,right){
   ui.select(fields,'Высота ручки',[['auto','По центру'],['manual','Задать от низа']],mode,
     v=>change(code,v==='auto'?undefined:{style,center:H/2}));
   if(mode==='manual')dimension('Центр хвата от низа, мм',option.center,center=>set({center}));
-  hint.textContent='Стойка MZ 13-01 '+(right?'слева':'справа')+' · A25. Центр хвата '+(option?.center??H/2)+' мм от низа. Диапазон '+Math.max(170,H-1425)+'–'+Math.min(H-170,1425)+' мм.';
+  hint.textContent='Стойка MZ 13-01 '+(right?'слева':'справа')+' · '+selected.finish+'. Центр хвата '+(option?.center??H/2)+' мм от низа. Диапазон '+Math.max(170,H-1425)+'–'+Math.min(H-170,1425)+' мм.';
  }else{
   const {divs,row}=option;
   const list=n=>Array.from({length:n},(_,i)=>[String(i+1),String(i+1)]);
   const max=Math.min(12,Math.max(divs.length,1+Math.floor((H-2*(dividerSeats[code][0]+44))/40)));
   ui.select(fields,'Разделители, шт.',list(max),String(divs.length),v=>set({
-   divs:Array.from({length:+v},(_,i)=>Math.round(H*(i+1)/(+v+1))),row:Math.min(row,+v)}));
-  if(divs.length>1)ui.select(fields,'Ручка на № снизу',list(divs.length),String(row),v=>set({row:+v}));
-  divs.forEach((y,i)=>dimension('Ось '+(i+1)+' от низа, мм',y,v=>set({divs:divs.map((old,j)=>j===i?v:old)})));
-  hint.textContent='MZS 01 и накладка MZS 02 · A25. При смене количества оси распределятся поровну. Высоты можно изменить по одной.';
+   divs:Array.from({length:+v},(_,i)=>Math.round(H*(i+1)/(+v+1))),...(style==='MZS'?{}:{row:Math.min(row,+v)})}));
+  const spacing=ui.select(fields,'Распределение вставок',[['manual','Задать оси вручную'],['even','Равные вставки']],option.even?'even':'manual',
+   v=>set({even:v==='even'}));
+  spacing.dataset.modusSpacing='';
+  if(style!=='MZS'&&divs.length>1)ui.select(fields,'Ручка на № снизу',list(divs.length),String(row),v=>set({row:+v}));
+  if(!option.even)divs.forEach((y,i)=>dimension('Ось '+(i+1)+' от низа, мм',y,v=>set({divs:divs.map((old,j)=>j===i?v:old)})));
+  hint.textContent='MZS 01 и накладка MZS 02 · '+selected.finish+'. '+(option.even?'При изменении высоты вставки останутся равными. Оси от низа '+divs.join(' / ')+' мм.':'Высоты задаются снизу вверх.');
  }
  try{
-  const {rails,pull,handle}=framePlan(code,W,H,right,null,option);
+  const {rails,pull,handle,panes}=framePlan(code,W,H,right,null,option);
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
   svg.setAttribute('width','108');svg.setAttribute('height','148');svg.setAttribute('viewBox',[-8,-8,W+16,H+16].join(' '));
   svg.setAttribute('role','img');svg.setAttribute('aria-label','Вид спереди. Ручка '+style+(right?' слева':' справа'));
@@ -184,17 +249,19 @@ function handlePicker(ui,area,leaf,code,option,change,right){
    svg.append(p);
   };
   const B=dividerSeats[base][0];
-  box(0,0,W,H,'#202725');box(B,B,W-2*B,H-2*B,'#dfefef');
-  for(const p of rails)if(p.sku==='MZS 01')box(p.x,p.y,p.length,19.3,'#202725');
+  const tone=colors[selected.finish][1];
+  box(0,0,W,H,tone);
+  for(const [i,p] of panes.entries())box(B,p.y,W-2*B,p.height,glass[selected.glass[i]][1]);
+  for(const p of rails)if(p.sku==='MZS 01')box(p.x,p.y,p.length,19.3,tone);
   if(handle)box(right?0:W-B,(option?.center??H/2)-125,B,250,'#c45b12');
   if(pull)box(pull.x,pull.y-15,80,30,'#c45b12');
   body.prepend(svg);
-  message.textContent='Ручка выделена на схеме. Петли '+(right?'справа.':'слева.');
-  if(pull){
+  message.textContent=(style==='MZS'?'Без ручки. ':'Ручка выделена на схеме. ')+'Петли '+(right?'справа.':'слева.');
+  if(pull||style==='MZS'){
    const length=sku=>rails.reduce((sum,p)=>sum+(p.sku===sku?p.length:0),0)
     .toLocaleString('ru-BY',{maximumFractionDigits:3})+' мм';
    const count=option.divs.length;
-   message.textContent+=' Выступ ручки '+pull.projection+' мм. На створку учтены '+style+' · 1 шт., '+
+   message.textContent+=(pull?' Выступ ручки '+pull.projection+' мм. На створку учтены '+style+' · 1 шт., ':' На створку учтены ')+
     'MZS 01 · '+length('MZS 01')+', MZS 02 · '+length('MZS 02')+', крепления с винтами · '+(2*count)+
     ' шт., отверстия · '+(8*count)+' шт., из них с зенковкой · '+(6*count)+' шт.';
   }else if(handle)message.textContent+=' Ручка входит в стоимость стойки MZ 13-01.';

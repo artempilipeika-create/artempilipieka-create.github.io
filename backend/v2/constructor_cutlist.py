@@ -39,9 +39,9 @@ def item_panels(item, geometry):
                          thickness=item['depth'], materialName=SPECIAL_MATERIALS[raw].rsplit(' ',2)[0],
                          glass=raw!='mdf', edges=[], role='blank', cuts=[])]
         if item.get('blank_front_frame'):
-            from .modus_frames import glass_parts
-            return [dict(id=key, name=name, length=h, width=w, thickness=4, materialName='Стекло', glass=True, edges=[])
-                    for key, name, w, h in glass_parts(item)]
+            from .modus_frames import glass_parts, material as glass_material
+            return [dict(id=key, name=name, length=h, width=w, thickness=4, materialName=glass_material(item,i), glass=True, edges=[])
+                    for i,(key, name, w, h) in enumerate(glass_parts(item))]
         glass = bool(item.get('blank_shelf') and not item['blank_shelf'].startswith('board/'))
         marks = item.get('blank_edge_code') or '0000'
         edges = [] if glass else [

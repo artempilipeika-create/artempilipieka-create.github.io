@@ -3,7 +3,7 @@ import {dresserLeaves} from './dresser-layout.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {sectionSpans,sectionWidths,levelOf,isRightBank} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
-import {adjustedHingeDoors,middleDivider,usesDivider,hingeProduct,mountKey,insetDepth,leafDepth,settingFor,doorPushGap,rowGap} from './wardrobe-hinge-layout.mjs';
+import {adjustedHingeDoors,middleDivider,usesDivider,hingeProduct,mountKey,insetDepth,insetPanelDepth,leafDepth,settingFor,doorPushGap,rowGap} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,rowDividerAxes,rowDoorSpans,rowLeafKeys,rowOpening,widthSeams} from './wardrobe-row-fronts.mjs';
 import {overlayFronts} from './wardrobe-fronts.mjs';
 import {doorZones,drawerSections} from './wardrobe-drawers.mjs';
@@ -131,7 +131,7 @@ export function baseWardrobeDoors(s,banks=[]){
    if(b-a>600)throw Error('Фасад '+(i+1)+' шире 600 мм. Поставьте два фасада на широкую секцию или измените положение стойки.');
    const bottom=1.5+(inset&&s.bottomFit!=='none'?s.thickness:0);
    return {key,side,left:a,width:b-a,bottom,height:roof-bottom-(inset&&!f.topProfile?s.thickness:0),
-    frame:fit.frame,faceOffset:inset?-insetDepth(f,key):leafDepth(f,key)+(fit.backGap??0)+(settingFor(f,key).push?doorPushGap:0),
+    frame:fit.frame,faceOffset:inset?leafDepth(f,key)-insetPanelDepth(f,key)-insetDepth(f,key):leafDepth(f,key)+(fit.backGap??0)+(settingFor(f,key).push?doorPushGap:0),
     hostKey,label:doorLabel(key,f)};
   });
   return doorZones(s,leaves,banks).filter(leaf=>leaf.height>0);

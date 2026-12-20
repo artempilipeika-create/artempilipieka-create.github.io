@@ -88,6 +88,8 @@ def drawing_panels(item, geometry):
         if item.get('blank_front_frame'):
             from .modus_frames import glass_parts
             pieces = list(glass_parts(item))
+            if len(pieces) == 1:
+                panel['name'] = pieces[0][1]
             if len(pieces) > 1:
                 result = []
                 height = (item['height']-sum(h for _, _, _, h in pieces)-10*(len(pieces)-1))/2

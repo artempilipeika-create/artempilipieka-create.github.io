@@ -71,13 +71,18 @@ def _divider_rates():
 DIVIDER_RATES = _divider_rates()
 
 
-def add_frame(lines, operations, code, width, height, glass_perimeter):
+def profile_key(sku, finish):
+    default = 'A26' if sku.startswith('MF 3') else 'A25'
+    return 'modus-frame:'+sku+(':'+finish if finish != default else '')
+
+
+def add_frame(lines, operations, code, width, height, glass_perimeter, finish=None):
     """Charge net lengths. The handle stile already includes its integrated grip."""
     for member, span in modus_frames.members(code, float(width), float(height)):
         sku = member['sku']
         record = profile_price(sku)
-        finish = 'A26' if sku.startswith('MF 3') else 'A25'
-        lines.add('hardware', 'modus-frame:'+sku, f'Профиль Modus {sku} · {finish}',
+        finish = finish or modus_frames.CATALOG['profiles'][code][0]
+        lines.add('hardware', profile_key(sku, finish), f'Профиль Modus {sku} · {finish}',
                   Decimal(str(span))/1000, 'м', record.get('price'), article=sku, record=record)
 
     def part(article, name, qty, record, unit='шт.'):
@@ -114,9 +119,9 @@ def add_frame(lines, operations, code, width, height, glass_perimeter):
     add_work(lines, operations, 'modus-assembly', 1)
 
 
-def add_dividers(lines, operations, code, width, option):
+def add_dividers(lines, operations, code, width, option, finish='A25'):
     for sku, span in modus_frames.rails(code, float(width), option):
         rate = DIVIDER_RATES[sku]
-        lines.add('hardware', 'modus-frame:'+sku, rate['name'], Decimal(str(span))/1000, 'м',
+        lines.add('hardware', profile_key(sku, finish), rate['name'].replace('A25',finish), Decimal(str(span))/1000, 'м',
                   rate['price'], article=sku, record=rate)
     add_work(lines, operations, 'modus-divider', len(option['divs']))

@@ -1,6 +1,8 @@
+import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {framePicker,checkMirror} from './modus-frame-ui.mjs';
+import {adaptOptions} from './modus-options.mjs';
 import {frameSetting} from './modus-frame.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
@@ -132,6 +134,11 @@ function fitRowHinges(fields){
   if(f.rowOpenings?.[leaf.key]&&!rowMount(fields,leaf))delete f.rowOpenings[leaf.key];
   const current=settingFor(f,leaf.key),product=hingeProduct(f,leaf.key);
   const kind=rowInnerHinge(f,leaf.key)?'half':'overlay';
+  if(current.modusFrame){
+   const opt=adaptOptions(current.modusFrame,current.modusHandle,current.modusOptions,product.kind==='inset'?'inset':kind);
+   hinges[leaf.key]=frameSetting(current.modusFrame,current.modusHandle,opt);
+   continue;
+  }
   const fit=product.kind==='inset'?product:chooseHinge(kind,current.push,current.article);
   if(!fit)throw Error('Для этой стороны открывания нет подходящей петли с выбранным фасадом и толкателем.');
   hinges[leaf.key]={...current,article:fit.article};
@@ -452,13 +459,15 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
   }
   const clearHandle=key=>clearLeafHandle(f,choices,key);
   const current=hingeProduct(f,leaf.key);
-  const setFrame=(code,option)=>{
-   if(ui.fields.thickness!==18||rowFrontMode(f.swing)&&rowInnerHinge(f,leaf.key)){
+  const setFrame=(code,option,options)=>{
+   if(ui.fields.thickness!==18){
     ui.render();
-    ui.output.textContent='Для Modus выберите наружную боковину 18 мм со стороны петли.';
+    ui.output.textContent='Для Modus выберите толщину стойки 18 мм.';
     return;
    }
-   applyFrame(ui.fields,choices,leaf.key,frameSetting(code,option));
+   if(!options&&rowFrontMode(f.swing)&&rowInnerHinge(f,leaf.key))options=adaptOptions(code,option,{},'half');
+   applyFrame(ui.fields,choices,leaf.key,frameSetting(code,option,options));
+   if(!rowFrontMode(f.swing)&&!Object.values(f.hinges).some(s=>s.central||hingeCatalogue[s.article]?.kind==='half'))delete f.hingeDivider;
    ui.changed(true);
   };
   const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1'],['Modus','Витрина · Modus с Blum']],current.backGap?'Modus':current.frame??'board',v=>{

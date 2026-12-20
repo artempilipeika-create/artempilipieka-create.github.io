@@ -347,8 +347,8 @@ export function buildCarcass(input={},options={}){
     if(!['left','right','pair','triple','four'].includes(s.front.swing)||![90,120,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
     for(const door of leaves){
       const thickness=leafDepth(s.front,door.key);
-      if(s.front.hinges?.[door.key]?.modusFrame&&(t!==18||mountKey(s,door.key).startsWith('divider-')))
-        throw Error('Петли Modus ставятся на наружную боковину 18 мм.');
+      if(s.front.hinges?.[door.key]?.modusFrame&&t!==18)
+        throw Error('Для Modus нужна стойка 18 мм.');
       const special=productionFront(s.front,door.key);
       if(special&&(s.kitchenModel||s.front.handles?.[door.key]||s.front.edgeProfiles?.[door.key]||s.front.topProfile||s.front.division?.gola||s.doorFittings?.[door.key]))
        throw Error('Для специального фасада уберите ручку, профиль и выравниватель.');

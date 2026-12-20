@@ -19,7 +19,7 @@ from backend.v2.three_d_document import module_materials
 from backend.v2.wardrobe_estimate import calculate, ratebook
 
 
-def example(pair=None, *, vitrine=False):
+def example(pair=None, *, vitrine=False, settings=None):
     js = """
     import {wardrobeSpec} from './backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
     import {buildCarcass,placeCarcass} from './backend/v2/cabinet_assets/planner/carcass-model.mjs';
@@ -35,14 +35,15 @@ def example(pair=None, *, vitrine=False):
         hinges['door-right']=mirrorSetting(original.front,...buildCarcass(original).doors);
         return kitchenSpec(fields);
     }
-    const spec=process.argv[3]==='vitrine'?mirroredVitrine():wardrobeSpec({width:806,height:1003,depth:570,thickness:18,sections:1,sectionShelves:[0],
+    if(process.argv[4])Object.assign(hinges,JSON.parse(process.argv[4]));
+    const spec=process.argv[3]==='vitrine'?mirroredVitrine():wardrobeSpec({width:806,height:1003,depth:570,thickness:18,sections:process.argv[4]?2:1,sectionShelves:process.argv[4]?[1,1]:[0],
         back:true,front:{swing:'pair',offset:90,autoHinges:true,hinges}});
     const group_id='ebd98a20-11cb-4a2d-b06f-2ae52719f782',position={x:850,z:970,rotation:90,elevation_mm:0};
     const built=buildCarcass(spec,{idPrefix:group_id});
     const items=placeCarcass(built,position).map(p=>({...p,assistant_carcass:{spec,group_id,position}}));
     console.log(JSON.stringify({schema_version:2,room:{width:5000,depth:3800,height:2700},items}));
     """
-    scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js, *(pair or ('MF 35','MF 60')), 'vitrine' if vitrine else 'wardrobe']))
+    scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js, *(pair or ('MF 35','MF 60')), 'vitrine' if vitrine else 'wardrobe', json.dumps(settings) if settings else '']))
     materials = {}
     for it in scene['items']:
         if not it.get('blank_front_frame') and it['blank_thickness_mm'] != 4:
@@ -349,3 +350,50 @@ def test_supplier_origin_and_estimated_prices_are_separate_in_pdf():
     assert any(url.endswith('/kreplenie-dlya-razdelitelnogo-profilya.html') for url in links)
     assert all('.ru/' not in url for url in links)
     assert 'Модус Алюминий' in ' '.join(page.extract_text() for page in doc.pages)
+
+
+@pytest.mark.parametrize('mount,sku', [('overlay','71B3550'), ('half','71B3650'), ('inset','71B3750'), ('inner','71B3750')])
+def test_modus_custom_glass_mzs_divider_plate_and_documents(mount,sku):
+    options = dict(glass=['bronze','mirror','satin'], finish='A21',mount=mount)
+    setup = dict(modusFrame='MZ 13',plate='175H3100',article=sku,modusOptions=options,
+                 modusHandle=dict(style='MZS',divs=[245,560],even=True))
+    if mount == 'inner':
+        setup['central'] = True
+    data,materials = example(settings={'door-left':setup,'door-right':setup})
+    scene = normalized_project_scene(Scene.model_validate(data).model_dump(mode='json'))
+    doors = [p for p in scene['items'] if p.get('blank_front_frame')]
+    assert len(doors)==2
+    for door in doors:
+        parts=item_panels(door,{})
+        assert [p['materialName'] for p in parts]==['Стекло бронза','Зеркало серебро','Стекло сатин']
+        assert max(p['length'] for p in parts)-min(p['length'] for p in parts)<.00101
+        assert 'A21' in str(module_materials(door,None,None))
+    quote=calculate(scene,include_module_breakdown=True)
+    rows={r['key']:r for group in quote['groups'].values() for r in group['rows']}
+    assert rows['modus-hinge']['qty']==rows[sku+':pcs']['qty']==6
+    assert rows['MZS:pcs:reference']['qty']==8
+    assert not any('MZR' in key for key in rows)
+    assert rows['modus-frame:MZS 01:A21']['qty']>0
+    assert not any('присадка' in r['name'].lower() and r['reason'] for r in rows.values() if sku in r['name'])
+    for kind,rate in [('Стекло сатин',39),('Стекло бронза',39),('Зеркало серебро',60)]:
+        row=rows[kind+' для фасада MZ 13']
+        assert row['baseUnit']==rate and (rate==60 or row['reference'])
+    doc=json.loads(render_document(dict(scene=scene,project_name='Frame QA', submitted_at=datetime.now(timezone.utc)),materials,editable_b3d=True))
+    assert not editable_input(doc)
+    batch=json.loads(project(doc))['items']
+    frames=[r['modus_frame'] for r in batch if r.get('modus_frame')]
+    assert len(frames)==2 and all(r['options']==options and r['handle']['divs']!=[245,560] for r in frames)
+    assert len([r for r in batch if r.get('hinge_variant')==sku and r.get('wardrobe_blum_part')=='hinge'])==6
+
+
+def test_reject_inconsistent_modus_options():
+    base=dict(modusFrame='MZ 01',plate='175H3100',article='71T950A',
+              modusOptions=dict(glass=['graphite'],finish='A00',mount='overlay'))
+    assert DoorHingeSetting(**base).article=='71T950A'
+    for patch in [dict(article='71T950A-ONS'),dict(central=True),dict(modusFrame=None),
+                  dict(modusHandle=dict(style='MZS',divs=[250],row=1)),
+                  dict(modusHandle=dict(style='MZS',divs=[250])),
+                  *(dict(modusOptions={**base['modusOptions'],**changes}) for changes in
+                    [dict(glass=[]),dict(glass=['unknown']),dict(mount='half'),dict(finish='A99')])]:
+        with pytest.raises(ValidationError):
+            DoorHingeSetting(**{**base,**patch})

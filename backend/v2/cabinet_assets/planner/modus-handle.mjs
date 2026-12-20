@@ -1,13 +1,14 @@
+import {resolveAxes} from './modus-options.mjs';
 // Same lower-left datum as the native Modus MZ assembly. B is the full
 // extrusion width at the back. E is the visible lip over the glass.
 export const dividerSeats={'MZ 01':[19,19],'MZ 02':[19,8],'MZ 04':[50,15],'MZ 13':[45,8]};
-export const handleFor=it=>it.assistant_carcass?.spec?.front?.hinges?.[it.item_id?.split(':').at(-1)]?.modusHandle;
+export const handleFor=it=>resolveAxes(it.blank_front_frame,it.height,it.assistant_carcass?.spec?.front?.hinges?.[it.item_id?.split(':').at(-1)]?.modusHandle);
 const mm=n=>Math.round(n*1000)/1000;
 
 export function handlePlan(code,W,H,right,glass,depth,option){
  const panes=[glass],rails=[];
  if(!option)return {panes,rails,center:H/2};
- const {style,divs,row,center}=option;
+ const {style,divs,row,center}=resolveAxes(code,H,option);
  for(const y of [...(Array.isArray(divs)?divs:[]),center??0]){
   if(!Number.isFinite(y)||Math.abs(mm(y)-y)>1e-8)throw Error('Высоту задайте с точностью до 0,001 мм.');
  }
@@ -17,9 +18,9 @@ export function handlePlan(code,W,H,right,glass,depth,option){
   if(!Number.isFinite(y)||y<lo||y>hi)throw Error('Центр хвата MZ 13-01 должен быть на высоте '+lo+'–'+hi+' мм от низа.');
   return {panes,rails,center:y};
  }
- if(!['MZR 01','MZR 02'].includes(style)||!Object.hasOwn(dividerSeats,code)||center!=null)
+ if(!['MZR 01','MZR 02','MZS'].includes(style)||!Object.hasOwn(dividerSeats,code)||center!=null)
   throw Error('Для ручки на разделителе выберите MZ 01, 02, 04 или 13.');
- if(!Array.isArray(divs)||!divs.length||divs.length>12||!Number.isInteger(row)||row<1||row>divs.length)
+ if(!Array.isArray(divs)||!divs.length||divs.length>12||(style==='MZS'?row!=null:!Number.isInteger(row)||row<1||row>divs.length))
   throw Error('Выберите разделитель для ручки, считая снизу.');
  const [B,E]=dividerSeats[code],end=E+(B>19?80:0),start=right?end:W-end-80;
  const back=mm(depth-19.5);
@@ -42,5 +43,6 @@ export function handlePlan(code,W,H,right,glass,depth,option){
   bottom=mm(y+5);
  }
  panes.push({...glass,y:bottom,height:mm(H-glass.y-bottom)});
+ if(style==='MZS')return {rails,panes};
  return {rails,panes,pull:{sku:style,x:mm(start),y:divs[row-1],z:depth,length:80,projection:style==='MZR 01'?28:15}};
 }

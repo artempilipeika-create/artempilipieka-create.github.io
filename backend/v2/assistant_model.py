@@ -285,8 +285,15 @@ class SpecialFront(StrictModel):
         return self
 
 
+class ModusOptions(StrictModel):
+    finish: str = Field(pattern=r'^A[0-9]{2}$')
+    mount: Literal['overlay','half','inset','inner']
+    glass: list[str] = Field(min_length=1,max_length=13)
+
+
 class ModusHandle(StrictModel):
-    style: Literal['MZR 01','MZR 02','MZ 13-01']
+    style: Literal['MZR 01','MZR 02','MZ 13-01','MZS']
+    even: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     divs: list[Annotated[float, Field(gt=0,lt=2500,strict=True,allow_inf_nan=False)]] | None = Field(
         default=None,min_length=1,max_length=12,exclude_if=lambda v:v is None)
     row: int | None = Field(default=None,ge=1,le=12,strict=True,exclude_if=lambda v:v is None)
@@ -294,6 +301,7 @@ class ModusHandle(StrictModel):
 
 
 class DoorHingeSetting(StrictModel):
+    modusOptions: ModusOptions | None = Field(default=None,exclude_if=lambda v:v is None)
     modusHandle: ModusHandle | None = Field(default=None,exclude_if=lambda v:v is None)
     modusFrame: str | None = Field(default=None,min_length=5,max_length=8,exclude_if=lambda v:v is None)
     article: str
@@ -312,10 +320,12 @@ class DoorHingeSetting(StrictModel):
     def match_article(self):
         if self.modusHandle:
             modus_frames.check_option(self.modusFrame,self.modusHandle.model_dump())
-        if self.modusFrame:
-            profile=modus_frames.FRAMES.get(self.modusFrame)
-            if (not profile or profile['article']!=self.article or self.plate!='175H3100'
-                    or set(self.model_dump(exclude_none=True))-{'article','plate','modusFrame','modusHandle'}):
+        if self.modusFrame or self.modusOptions:
+            sku=modus_frames.choose_hinge(self.modusFrame,self.modusHandle.model_dump() if self.modusHandle else {},
+                                         self.modusOptions and self.modusOptions.model_dump())
+            if (sku!=self.article or self.plate!='175H3100'
+                    or bool(self.central)!=bool(self.modusOptions and self.modusOptions.mount=='inner')
+                    or set(self.model_dump(exclude_none=True))-{'article','plate','modusFrame','modusHandle','modusOptions','central'}):
                 raise ValueError('Проверьте комплект петли и планки для Modus.')
         product=DOOR_HINGES.get(self.article)
         if not product:raise ValueError('Выберите петлю из каталога для этого фасада.')
@@ -1494,8 +1504,8 @@ class CarcassDesign(CarcassSpec):
             if h<=0:continue
             framed=setup and (setup.modusFrame or setup.article in Z1_HINGES)
             if setup and setup.modusFrame:
-                if self.thickness!=18 or key in handles:
-                    raise ValueError('Для рамки Modus нужна наружная боковина 18 мм и открывание за рамку.')
+                if self.thickness!=18 or key in handles or setup.on_divider and (self.sections<2 or self.kitchenModel):
+                    raise ValueError('Для рамки Modus нужна совместимая стойка 18 мм и открывание за рамку.')
                 modus_frames.hinge_count(setup.modusFrame,right-left,h,f.massKg,setup.modusHandle and setup.modusHandle.model_dump())
             elif framed:
                 z1_hinge_count(right-left,h,f.massKg)
