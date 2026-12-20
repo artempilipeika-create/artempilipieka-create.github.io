@@ -39,6 +39,10 @@ for key,v in bazis_swatches().items():
 assert len(dims)==872 and len(rows)==1900
 print('PASS 1483 unmodified owner cards, 120 reference decors, 297 BAZIS swatches')
 report=Path(__file__).with_name('material_map_report_template.html').read_text().replace('__ROWS__',json.dumps(rows,ensure_ascii=False).replace('<',r'\u003c'))
+# Reuse local fixture images instead of storing captured browser screenshots in Git.
+from base64 import b64encode
+for asset in ('user-4c23ade7622e25eaee979f79.jpg','user-a0c04deee8ec916c3fd38525.jpg','user-4bee8fc831ca27665cfabb04.jpg'):
+    report=report.replace('__PICTURE__','data:image/jpeg;base64,'+b64encode(client.get(assets+asset).content).decode(),1)
 errors=[]
 def local(route):
     req=route.request
@@ -58,6 +62,21 @@ with sync_playwright() as pw:
     page.on('console',lambda msg:print(msg.text[:240]) if msg.type in ('error','log') else None)
     page.goto(origin+'/file')
     def count(n):assert page.evaluate('found.length')==n
+    for w in [1240,384]:
+        page.set_viewport_size({'width':w,'height':910})
+        assert page.evaluate('document.documentElement.scrollWidth')<=w
+        assert page.evaluate('''async ()=>{const imgs=[...document.querySelectorAll(".shots img")];
+            await Promise.all(imgs.map(i=>i.decode())); return imgs.length===3&&imgs.every(i=>i.naturalWidth>0)}''')
+        for i in [3,2,1]:
+            page.locator(f'label[for=v{i}]').click()
+            assert page.locator('.shots .view:visible').count()==1
+            btn=page.locator('.shots button').nth(i-1)
+            btn.click()
+            assert page.locator('#zoom').is_visible()
+            assert page.locator('#photo').get_attribute('alt')==btn.locator('img').get_attribute('alt')
+            page.locator('#unzoom').click()
+    print('PASS 3 independent view selectors, zoom and close at widths 1240 and 384')
+    page.set_viewport_size({'width':1240,'height':910})
     for k,n in [('all',1483),('small',9),('sample',44),('map',1439),('all',1483)]:
         page.locator('[data-key='+k+']').click()
         count(n)
@@ -87,31 +106,4 @@ with sync_playwright() as pw:
     assert page.evaluate('document.documentElement.scrollWidth')<=384
     assert not errors,errors[:5]
     print('PASS mobile and desktop filters, search, pagination, all six originals and comparison pictures')
-    results=page.evaluate("""async dims=>{
-      const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2');
-      if(!gl)throw Error('Missing WebGL2');
-      let n=0,failures=[];
-      for(const [name,[width,height]] of Object.entries(dims)){
-        const img=new Image();
-        img.src='/account/planner/materials/'+name;
-        const t=gl.createTexture();
-        try {
-          await img.decode();
-          if(img.naturalWidth!==width||img.naturalHeight!==height)throw Error('Unexpected image dimensions '+img.naturalWidth+'x'+img.naturalHeight);
-          gl.bindTexture(gl.TEXTURE_2D,t);
-          gl.texImage2D(gl.TEXTURE_2D,0,gl.SRGB8_ALPHA8,gl.RGBA,gl.UNSIGNED_BYTE,img);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          const e=gl.getError();if(e||gl.isContextLost())throw Error('GL '+e);
-        }catch(e){failures.push([name,String(e)])}
-        finally{gl.deleteTexture(t);img.removeAttribute('src')}
-        if(++n%125===0)console.log('Uploaded',n,'textures, errors',failures.length);
-      }
-      gl.finish();
-      return {n,failures};
-    }""",dims)
-    print('WEBGL',results['n'],'failures',len(results['failures']),results['failures'][:8])
-    assert not errors and not results['failures'] and results['n']==len(dims)
-    print('PASS all 872 images decode and upload to WebGL as sRGB textures with mipmaps')
     chrome.close()

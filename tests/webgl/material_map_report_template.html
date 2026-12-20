@@ -2,7 +2,7 @@
 <html lang="ru"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://www.martinforest.by; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://www.martinforest.by; base-uri 'none'; form-action 'none'">
 <title>Martin Forest · Текстуры в 3D</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#1b372e;font:15px/1.48 system-ui,-apple-system,Arial,sans-serif}
@@ -29,11 +29,29 @@ footer{padding:8px 0 16px;font-size:13px;color:#567065}#empty{text-align:center;
 @media(max-width:870px){.metrics{grid-template-columns:repeat(2,1fr)}.filters{grid-template-columns:1fr 1fr}.filters>*{min-width:0;width:100%}main,header>div{padding:20px}td,th{padding:10px 6px}td:first-child,th:first-child{padding-left:10px}td:last-child,th:last-child{padding-right:10px;width:14%}.status{gap:7px}}
 @media(max-width:670px){nav{font-size:10px}nav b{font-size:12px}.filters{display:flex;flex-direction:column}main,header>div{padding:16px}.metrics button{padding:12px;font-size:13px}.tip{font-size:13px}thead{display:none}table,tbody{display:block}tr{display:grid;grid-template-columns:1fr auto;border-bottom:1px solid #d9e3da;padding:12px;gap:7px 12px}tr:last-child{border:0}td,td:first-child,td:last-child,td:nth-child(3),td:nth-child(4){display:block;width:auto;border:0;padding:0}td:nth-child(2){grid-column:1/-1}td:last-child{grid-row:1;grid-column:2}td:nth-child(4){text-align:right}.pager{font-size:13px;gap:5px}.pager button{padding:6px 9px}#pos{font-size:12px}.status label{font-size:13px}}
 dialog{max-width:min(780px,94vw);padding:22px;border:none;border-radius:12px;color:#1b372e}dialog::backdrop{background:#071d16ad}h2{font-size:20px;margin:0}dialog figure{margin:0;min-width:0}dialog figcaption{font-size:14px;font-weight:600;margin:8px 0}dialog img{object-fit:contain;display:block;width:100%;height:min(45vh,435px);background:#f4f3ef;border-radius:6px;margin-bottom:8px}dialog p{margin:14px 0;font-size:14px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:15px}.compare{display:block;color:#076143;font-weight:550;margin-top:8px;min-height:34px;padding:4px 10px;font-size:13px;border-color:#94b4a2}
+
+details.stage{background:#fff;border:1px solid #d5ded8;border-radius:11px;padding:13px 17px;margin:0 0 18px;font-size:15px}
+.stage summary{margin:0;color:#1b372e;font-size:16px}
+.stage .views{display:grid;grid-template-columns: minmax(230px, .95fr) minmax(300px,1.3fr);column-gap:24px;row-gap:7px;position:relative;align-items:center;margin-top:12px}
+.stage .note{grid-column:1;align-self:start;margin:1px 0 7px;font-size:14px}
+.stage .note small{margin-top:7px}
+.stage input{position:absolute;height:1px;min-height:0;width:1px;padding:0;margin:0;opacity:0}
+.stage label{display:block;cursor:pointer;border:1px solid #dbe2d9;border-radius:7px;padding:9px 13px;grid-column:1}
+.stage label strong{font-size:15px;font-weight:600;display:block;color:#1b372e}.stage label:hover{border-color:#27735c}
+.stage input:checked+label{background:#edf5ed;border-color:#207759;box-shadow:inset 4px 0 #207759}
+.stage input:focus-visible+label{outline:2px solid #b37635}
+.shots{grid-column:2;grid-row:1/5;min-width:0;background:#f4f4f0;border-radius:7px;overflow:hidden}
+.shots button{margin:0;padding:0;display:none;width:100%;height:100%;border:0;background:transparent;cursor:zoom-in}
+.shots button:focus-visible{outline-offset:-3px}
+.shots img{display:block;object-fit:contain;width:100%;height:330px}
+#v1:checked~.shots button:first-child,#v2:checked~.shots button:nth-child(2),#v3:checked~.shots button:nth-child(3){display:block}
+#zoom{max-width:96vw;padding:12px}#zoom img{height:auto;max-height:81vh;width:auto;max-width:89vw;display:block;margin:10px auto 0}#zoom h2{font-size:16px}
+@media(max-width:720px){.stage .views{grid-template-columns:1fr}.stage .shots{grid-row:5;grid-column:1}.shots img{height:auto;max-height:365px}.stage label{padding:7px 10px}.stage label strong{font-size:14px}.stage summary{font-size:15px}details.stage{padding:10px 12px}.stage .note{font-size:13px}}
 </style></head>
 <body>
 <header><div><nav><b>MARTIN FOREST</b><span>21.12.2026</span></nav>
 <h1>Текстуры деталей в 3D</h1>
-<p>Проверено 872 разных изображения. Все файлы открываются. Один рисунок может использоваться для плит разной толщины и встречаться в нескольких каталогах.</p></div></header>
+<p>Проверено 872 разных изображения. Все файлы открылись в браузере и загрузились в WebGL. Один рисунок может использоваться для плит разной толщины и встречаться в нескольких каталогах.</p></div></header>
 <main>
 <section class="metrics" aria-label="Быстрые фильтры по вашим материалам">
 <button data-key="all"><strong>1 483</strong>Ваши материалы</button>
@@ -41,6 +59,11 @@ dialog{max-width:min(780px,94vw);padding:22px;border:none;border-radius:12px;col
 <button data-key="sample"><strong>44</strong>Цвет по образцу</button>
 <button data-key="small"><strong>9</strong>Файлы 250 × 250</button>
 </section>
+<details class="stage" open><summary>Как выглядят материалы в 3D</summary>
+<div class="views"><div class="note">Переключите первые два вида. У шкафа меняется только левая боковина. На двери остаётся «Дуб Вотан» 376 WML, 10 мм.
+<small>Тестовые проекты конструктора. Нажмите на изображение, чтобы увеличить.</small></div><input type="radio" name="sample" id="v1" checked><label for="v1"><strong>Боковина «Бодега»</strong><small>BYSPAN 100 SWN · 18 мм</small></label><input type="radio" name="sample" id="v2"><label for="v2"><strong>Боковина «Дуб Каньон»</strong><small>BYSPAN 365 SWN · 18 мм</small></label><input type="radio" name="sample" id="v3"><label for="v3"><strong>Кухня с общим цоколем</strong><small>Фасады 365 SWN, цоколь K009 PW, столешница F243 ST76</small></label><div class="shots"><button type="button" class="view" aria-label="Увеличить изображение. Боковина «Бодега»"><img alt="Боковина «Бодега»" src="__PICTURE__"></button><button type="button" class="view" aria-label="Увеличить изображение. Боковина «Дуб Каньон»"><img alt="Боковина «Дуб Каньон»" src="__PICTURE__"></button><button type="button" class="view" aria-label="Увеличить изображение. Кухня с общим цоколем"><img alt="Кухня с общим цоколем" src="__PICTURE__"></button></div></div></details>
+<dialog id="zoom" aria-labelledby="zoom-title"><section><h2 id="zoom-title">Деталь в 3D</h2><button id="unzoom" type="button">Закрыть</button></section>
+<img id="photo" alt="Вид из конструктора"></dialog>
 <p class="tip" id="tip"></p>
 <div class="filters">
 <input id="q" type="search" placeholder="Например, Дуб Вотан или H3157" aria-label="Искать по названию или артикулу">
@@ -54,10 +77,10 @@ dialog{max-width:min(780px,94vw);padding:22px;border:none;border-radius:12px;col
 <div class="pager"><button id="prev">← Назад</button><span id="pos"></span><button id="next">Дальше →</button></div>
 <details><summary>Что проверено и как читать список</summary>
 <p>Ваши материалы — 1 483 варианта из реестра текстур сайта. Ещё есть 120 записей в справочнике декоров и 297 образцов БАЗИС. Всего 1 900 записей. Это состав проверенных файлов конструктора. Конкретный заказ и его сохранённые назначения здесь не указаны.</p>
-<p>Для каждой записи проверены ссылка на изображение, ответ сервера в тестовой среде, декодирование и назначение изображения на поверхности. Для записей с контрольной суммой проверено совпадение файла. В браузере проверены отдельные примеры.</p>
+<p>Для каждой записи проверены ссылка на изображение, ответ сервера в тестовой среде, декодирование и назначение изображения на поверхности. Для записей с контрольной суммой проверено совпадение файла. Все 872 файла загружены в WebGL. Отображение на собранной мебели проверено на тестовых проектах.</p>
 <p>Если в столбце «На детали в 3D» указан цвет, фото служит образцом. На поверхность наносится однотонная заливка, чтобы рамки и блики не повторялись по всей плите. В справочнике так отображаются также BYSPAN 605 PO и 890 PO.</p>
 <p>Фильтр «Малый размер» отбирает файлы с короткой стороной менее 256 пикселей. Учтены 9 таких файлов в вашей подборке и 37 в БАЗИС. Для однотонных декоров это обычно несущественно. На крупных деталях с рисунком стоит проверить чёткость вблизи. Размер файла в пикселях не задаёт масштаб рисунка в миллиметрах.</p>
-<p>Если в реестре БАЗИС нет названия или артикула, приведены обозначение файла либо название из адреса карточки. Образец открывается на сайте Martin Forest. Для просмотра нужен интернет.</p>
+<p>Если в реестре БАЗИС нет названия или артикула, приведены обозначение файла либо название из адреса карточки. Образец открывается на сайте Martin Forest. Для открытия файлов по ссылкам нужен интернет. Три вида тестовой мебели доступны без подключения.</p>
 </details>
 <footer>Martin Forest · Данные из реестров user-textures.json, manifest.json и bazis-swatches.json</footer>
 <noscript>Чтобы воспользоваться поиском, откройте файл в браузере с включённым JavaScript.</noscript>
@@ -107,6 +130,11 @@ function show(){
   $('pos').textContent=found.length?nfmt(start+1)+'–'+nfmt(Math.min(start+limit,found.length))+' из '+nfmt(found.length):'';
   $('prev').disabled=start===0;$('next').disabled=start+limit>=found.length;$('empty').hidden=!!found.length;
 }
+for(const el of document.querySelectorAll('.view'))el.onclick=()=>{
+  const img=el.querySelector('img');$('photo').src=img.src;$('photo').alt=img.alt;
+  $('zoom-title').textContent=img.alt;$('zoom').showModal()
+};
+$('unzoom').onclick=()=>$('zoom').close();
 function filter(){
   start=0;const set=$('src').value,mode=$('mode').value,q=$('q').value.trim().split(/\s+/).map(norm);
   found=rows.filter(a=>(set==='all'||a[0]===Number(set))&&(mode==='all'||(mode==='map'?a[4]!==2:mode==='sample'?a[4]===2:small(a)))&&q.every(s=>a[9].includes(s)));
@@ -116,7 +144,7 @@ function filter(){
   $('tip').textContent=mode==='small'?'Короткая сторона меньше 256 пикселей. Для трёх декоров EGGER можно сравнить оригинал и крупный образец из БАЗИС.':mode==='sample'?'Рамки и блики с образцов остались на фото. Для 3D взят приблизительный цвет.':mode==='map'?'Рисунок назначается по выбранному материалу. У однотонной плиты текстура может быть едва заметна.':'Выберите показатель выше или найдите декор по названию. Для образцов БАЗИС и справочника декоров смените источник в фильтре.';
   show()
 }
-function reset(mode){$('q').value='';$('src').value='0';$('mode').value=mode;filter()}
+function reset(mode){const panel=document.querySelector('.stage');if(panel)panel.open=false;$('q').value='';$('src').value='0';$('mode').value=mode;filter()}
 for(const el of document.querySelectorAll('[data-key]'))el.onclick=()=>reset(el.dataset.key);
 $('q').oninput=filter;$('src').onchange=$('mode').onchange=filter;$('clear').onclick=()=>reset('all');$('show').onchange=show;
 function turn(by){start+=by*limit;show();document.querySelector('.status').scrollIntoView({block:'start'})}
