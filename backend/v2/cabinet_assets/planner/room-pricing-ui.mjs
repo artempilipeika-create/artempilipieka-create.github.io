@@ -121,17 +121,30 @@ export class RoomPricingUI{
     }
   }
   syncVisualNotice(){
-    const a=this.app.adapter,missing=new Set(),approximate=new Set(),sampleColors=new Set();
+    const a=this.app.adapter,missing=new Set(),approximate=new Set(),sampleColors=new Set(),failed=new Set();
     for(const item of a.items)for(const id of [item.body_variant_id,item.front_variant_id,item.back_variant_id,item.plinthMaterialId,item.countertopMaterialId,...Object.values(item.part_materials||{}),...(item.shelves||[]).map(s=>s.material_variant_id)]){
       if(!id)continue;const m=a.material(id);if(!m?.visual?.texture_url&&!m?.visual?.preview_url&&!m?.visual?.render_color)missing.add(id);
       if(m?.visual?.scale_confirmed===false)approximate.add(id);
       if(m?.visual?.color_confirmed===false)sampleColors.add(id);
     }
-    for(const root of [this.app.scene?.root,this.app.scene?.dressing])root?.traverse(m=>{if(m.material?.userData?.variantId&&m.material.userData.visualStatus==='MISSING_VISUAL')missing.add(m.material.userData.variantId);});
+    for(const root of [this.app.scene?.root,this.app.scene?.dressing,this.app.scene?.wallFinishes?.root])root?.traverse(m=>{
+      const info=m.material?.userData;
+      if(info?.textureFailed)failed.add(info.variantId||info.insertArticle);
+      else if(info?.variantId&&info.visualStatus==='MISSING_VISUAL')missing.add(info.variantId);
+    });
+    const describe=ids=>{
+      const labels=[...ids].map(id=>{
+        const m=a.material(id);
+        return m?.article||m?.name||a.state?.materialIdentities?.[id]?.article||'';
+      }).filter(Boolean);
+      return labels.length?' · '+[...new Set(labels)].slice(0,3).join(', '):'';
+    };
     const notices=[];
-    if(missing.size)notices.push('Без точного изображения: '+missing.size+' · показан нейтральный материал');
+    if(failed.size)notices.push('Не удалось загрузить текстуру'+describe(failed));
+    if(missing.size)notices.push('Без точного изображения: '+missing.size+describe(missing)+' · показан нейтральный материал');
     if(approximate.size)notices.push('Для '+approximate.size+' материалов масштаб рисунка ориентировочный');
     if(sampleColors.size)notices.push('Для '+sampleColors.size+' материалов показан приблизительный цвет по образцу');
+    this.visualNotice.title=[...new Set([...failed,...missing])].map(id=>a.material(id)?.name||a.state?.materialIdentities?.[id]?.article||'').filter(Boolean).join('\n');
     this.visualNotice.hidden=!notices.length;this.visualNotice.textContent=notices.join('. ');
   }
 }

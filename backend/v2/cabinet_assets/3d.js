@@ -218,14 +218,21 @@ function uid(){return crypto.randomUUID()}
 function mmNumber(v){return Math.round(Number(v)*10)/10}
 function mmText(v){return String(mmNumber(v)).replace('.',',')}
 function label(m){return m?[m.manufacturer,m.article,m.name,m.thickness?m.thickness+' мм':'',m.length&&m.width?m.length+'×'+m.width:''].filter(Boolean).join(' · '):'Материал не выбран'}
+// The inspector and the visible meshes may need the same card concurrently.
+const pendingMaterialCards=new Map();
 async function material(id){
   if(!id)return null;
-  if(materials.has(String(id)))return materials.get(String(id));
-  try{
-    const m=await api('/catalogue/materials/'+id);
-    materials.set(String(id),m);
-    return m;
-  }catch{return null}
+  const key=String(id);
+  if(materials.has(key))return materials.get(key);
+  if(!pendingMaterialCards.has(key)){
+    const request=api('/catalogue/materials/'+encodeURIComponent(key)).then(m=>{
+      // A newer explicit selection wins over a late catalogue response.
+      if(m&&String(m.variant_id)===key&&!materials.has(key))materials.set(key,m);
+      return materials.get(key)||null;
+    }).catch(()=>null).finally(()=>pendingMaterialCards.delete(key));
+    pendingMaterialCards.set(key,request);
+  }
+  return pendingMaterialCards.get(key);
 }
 function selected(){return state?.items.find(x=>x.item_id===selectedId)||null}
 /* native-order:template */

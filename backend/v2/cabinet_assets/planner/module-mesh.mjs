@@ -173,8 +173,46 @@ export class MeshFactory{
     this.contactMaterials={};
     for(const [kind,opacity]of [['floor',.14],['wall',.19]])this.contactMaterials[kind]=new THREE.MeshBasicMaterial({color:'#35443b',alphaMap:this.contactMap,transparent:true,opacity,depthWrite:false,toneMapped:false,side:THREE.DoubleSide});
   }
+  mapSurface(material,visual){
+    const rotation=visual.rotation+(visual.grain==='width'?90:0);
+    const key=JSON.stringify([visual.url,visual.size,rotation]);
+    const fallback=m=>{
+      m.map=null;m.color.set(m.userData.fallbackColor);
+      m.userData.visualSource=visual.color?'color':'fallback';
+      m.userData.visualStatus=visual.color?'COLOR_ONLY':'MISSING_VISUAL';
+      m.userData.textureFailed=true;m.needsUpdate=true;
+    };
+    if(!this.textures.has(key)){
+      const current=()=>!this.dead&&this.textures.get(key)===tx;
+      const ready=()=>{if(current())this.invalidate();};
+      const fail=()=>{
+        if(!current())return;
+        tx.userData.failed=true;
+        for(const m of this.materials.values())if(m.map===tx)fallback(m);
+        this.invalidate();
+      };
+      // Retry the same local asset once. Keep the texture object already shared
+      // by the panels so an old request cannot repaint a newly selected decor.
+      const retry=()=>setTimeout(()=>{
+        if(!current())return;
+        new THREE.ImageLoader().load(visual.url,image=>{
+          if(!current())return;
+          tx.image=image;tx.needsUpdate=true;ready();
+        },undefined,fail);
+      },450);
+      const tx=new THREE.TextureLoader().load(visual.url,ready,undefined,retry);
+      tx.colorSpace=THREE.SRGBColorSpace;tx.wrapS=tx.wrapT=THREE.RepeatWrapping;
+      tx.repeat.set(1000/visual.size[0],1000/visual.size[1]);
+      tx.rotation=rotation*Math.PI/180;tx.anisotropy=this.maxAnisotropy||4;
+      this.textures.set(key,tx);
+    }
+    const tx=this.textures.get(key);
+    if(tx.userData.failed)fallback(material);
+    else {material.map=tx;material.color.set('#ffffff');}
+  }
   material(role,id,ghost=false,inspection=false){
     const data=id?this.adapter.material(id):null,visual=materialVisual(data,this.adapter.state?.displaySettings?.materialAppearance?.[id]),finish=VISUAL_FINISHES[role]||VISUAL_FINISHES.body;
+    if(id&&!data&&!ghost)this.adapter.ensureVisual?.(id);
     const key=JSON.stringify([role,id||'',visual,ghost,inspection]);
     if(!this.materials.has(key)){
       const color=visual.color||(id?'#aeb2b0':finish.color);
@@ -193,20 +231,7 @@ export class MeshFactory{
         m.bumpMap=this.boardRelief;m.bumpScale=.00018;
       }
       m.userData={visualSource:visual.source,visualStatus:visual.status,variantId:id||null,fallbackColor:color,surfaceFinish:visual.finish};
-      if(visual.url&&!ghost&&!inspection){
-        const rotation=visual.rotation+(visual.grain==='width'?90:0),txKey=JSON.stringify([visual.url,visual.size,rotation]);
-        if(!this.textures.has(txKey)){
-          const tx=new THREE.TextureLoader().load(visual.url,()=>{if(!this.dead)this.invalidate();},undefined,()=>{
-            tx.userData.failed=true;
-            for(const mat of this.materials.values())if(mat.map===tx){mat.map=null;mat.color.set(mat.userData.fallbackColor);mat.userData.visualSource=visual.color?'color':'fallback';mat.userData.visualStatus=visual.color?'COLOR_ONLY':'MISSING_VISUAL';mat.needsUpdate=true;}
-            if(!this.dead)this.invalidate();
-          });
-          tx.colorSpace=THREE.SRGBColorSpace;tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1000/visual.size[0],1000/visual.size[1]);
-          tx.rotation=rotation*Math.PI/180;tx.anisotropy=this.maxAnisotropy||4;this.textures.set(txKey,tx);
-        }
-        const tx=this.textures.get(txKey);if(!tx.userData.failed){m.map=tx;m.color.set('#ffffff');}
-        else {m.userData.visualSource=visual.color?'color':'fallback';m.userData.visualStatus=visual.color?'COLOR_ONLY':'MISSING_VISUAL';}
-      }
+      if(visual.url&&!ghost&&!inspection)this.mapSurface(m,visual);
       this.materials.set(key,m);
     }
     return this.materials.get(key);
@@ -247,7 +272,7 @@ export class MeshFactory{
       const panel=(part?.type==='panel'||['body','back','front','shelf','glass','plinth','counter'].includes(role))&&!m.userData.joint&&!m.userData.article&&!m.userData.frontAccessory;
       const xray=mode==='xray'&&panel,inspection=xray||mode==='inspection'&&shell;
       this.xrayOutline(m,xray);
-      const id=part?(part.visual_variant_id??part.material.variant_id):role==='front'?(it.module_type==='blank'?it.body_variant_id:it.front_variant_id):role==='shelf'?it.shelves?.find(s=>s.shelf_id===m.userData.shelfId)?.material_variant_id||it.body_variant_id:['body','back'].includes(role)?it.body_variant_id:null;
+      const id=part?(part.visual_variant_id??part.material.variant_id):role==='front'?(it.module_type==='blank'?it.body_variant_id:it.front_variant_id):role==='shelf'?it.shelves?.find(s=>s.shelf_id===m.userData.shelfId)?.material_variant_id||it.body_variant_id:role==='plinth'?it.plinthMaterialId??it.body_variant_id:role==='back'?it.back_variant_id??it.body_variant_id:role==='body'?it.body_variant_id:null;
       let material=this.material(role==='leg'?'handle':role,id,Boolean(group.userData.ghost),inspection);
       if(m.userData.wallDryer){
         const {wallDryer,dryerColor}=m.userData,key=['dish-rack',wallDryer,dryerColor,material.uuid].join(':');
@@ -899,7 +924,7 @@ export class MeshFactory{
       this.box(group,'body',t,bodyH,D,W/2-t/2,base+bodyH/2,0,body,ghost);
       this.box(group,'body',W-2*t,t,D,0,H-t/2,0,body,ghost);
       this.box(group,'body',W-2*t,t,D,0,base+t/2,0,body,ghost);
-      if(!it.bazis_id)this.box(group,'back',W-2*t,bodyH-2*t,4,0,base+bodyH/2,-D/2+2,body,ghost);
+      if(!it.bazis_id)this.box(group,'back',W-2*t,bodyH-2*t,4,0,base+bodyH/2,-D/2+2,it.back_variant_id??body,ghost);
       for(const shelf of it.shelves||[]){
         if(shelf.enabled===false)continue;
         const wardrobe=it.module_type==='wardrobe',inset=wardrobe?1:shelf.depth_clearance;
@@ -908,8 +933,9 @@ export class MeshFactory{
     }
 
     if(!isKitchenModule(it)&&it.base==='plinth'&&base>2){
-      this.box(group,'plinth',W,base-2,18,0,base/2,D/2-60,null,ghost);
-      for(const sign of[-1,1])this.box(group,'plinth',18,base-2,D-100,sign*(W/2-9),base/2,-10,null,ghost);
+      const id=it.plinthMaterialId??body;
+      this.box(group,'plinth',W,base-2,18,0,base/2,D/2-60,id,ghost);
+      for(const sign of[-1,1])this.box(group,'plinth',18,base-2,D-100,sign*(W/2-9),base/2,-10,id,ghost);
     }
     const legs=kitchenLegs(it);
     if(legs)for(const leg of legs){this.foot(group,leg.position.x,leg.position.z,leg.height,ghost);group.children.at(-1).userData.hardware=leg;}
@@ -1241,12 +1267,16 @@ export class MeshFactory{
         }
         const alongSign=rotateXZ(1,0,f.it.rotation||0)[f.axis];
         const thickness=f.dims.worktop_thickness,base=f.dims.base_height;
+        // Legacy dressing meshes have no production part. Remember their own
+        // finish through a scene refresh, including display-mode transitions.
+        const plinthId=f.it.plinthMaterialId??f.it.body_variant_id;
         if(thickness>0)this.box(g,'counter',width+left+right,thickness,depth+36,alongSign*(right-left)/2,f.top+thickness/2,18,f.materialId);
-        if(f.it.base==='plinth'&&base>2&&run.members.length>1){
-          this.box(g,'plinth',width,base-2,18,0,elevation(f.it,this.adapter.room)+base/2,depth/2-60,null);
-          for(const sign of[-1,1])this.box(g,'plinth',18,base-2,depth-100,sign*(width/2-9),elevation(f.it,this.adapter.room)+base/2,-10,null);
+        if(f.it.base==='plinth'&&base>2&&run.members.length>1&&run.members.every(({it})=>(it.plinthMaterialId??it.body_variant_id)===plinthId)){
+          this.box(g,'plinth',width,base-2,18,0,elevation(f.it,this.adapter.room)+base/2,depth/2-60,plinthId);
+          for(const sign of[-1,1])this.box(g,'plinth',18,base-2,depth-100,sign*(width/2-9),elevation(f.it,this.adapter.room)+base/2,-10,plinthId);
           root.userData.mergedPlinthIds.push(...g.userData.members);
         }
+        for(const m of g.children)m.userData.surfaceVariantId=m.userData.role==='counter'?f.materialId:plinthId;
         g.position.set(center.x*S,0,center.z*S);g.rotation.y=-(center.rotation||0)*Math.PI/180;root.add(g);
       }
     }
