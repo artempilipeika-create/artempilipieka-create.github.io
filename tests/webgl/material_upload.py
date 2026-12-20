@@ -79,7 +79,8 @@ with sync_playwright() as pw:
     assert page.locator('.compare').count()==3
     for btn in page.locator('.compare').all():
         btn.click()
-        page.wait_for_function('document.querySelectorAll("dialog img").length===2&&[...document.querySelectorAll("dialog img")].every(i=>i.naturalWidth>0)')
+        assert page.evaluate('''async ()=>{const imgs=[...document.querySelectorAll("dialog img")];
+            await Promise.all(imgs.map(i=>i.decode())); return imgs.length===2&&imgs.every(i=>i.naturalWidth>0)}''')
         page.locator('#close').click()
     page.set_viewport_size({'width':384,'height':843})
     page.locator('[data-key=sample]').click()
