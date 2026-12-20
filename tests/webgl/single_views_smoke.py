@@ -59,6 +59,7 @@ def verify(page,projects,pid):
         before=state()
         assert before[:2]==[0,2] and before[3]['sectionShelves']==[2],before[:2]
         print('METRIC actual cabinet',[(k,before[3][k]) for k in ('width','height','depth')],height.input_value())
+        expect(form.locator('.wardrobe-live .coupe-size')).to_contain_text('Ш 800 · В 2200 · Г 580 мм')
         height.fill('701')
         for w,h in [(1920,940),(390,844)]:
             sizes(w,h)
@@ -118,7 +119,15 @@ def verify(page,projects,pid):
             original=state()
             scheme()
             expect(drawing.locator('.wardrobe-figure canvas' if kind=='desk' else '.dresser-front-view svg')).to_be_visible()
-            if preset in ('center','standard'):shot(kind)
+            if preset in ('center','standard'):
+                shot(kind)
+                sizes(390,844)
+                shot(kind+'-mobile')
+                expand.click()
+                model()
+                page.keyboard.press('Escape')
+                scheme()
+                sizes(1440,1000)
             model()
             assert original==state()
             button(form,'Закрыть').click()
