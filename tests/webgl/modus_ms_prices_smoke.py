@@ -108,6 +108,16 @@ def verify(page,projects,pid):
 def audit_ready():
     import json
     import subprocess
+    import runpy
+    from urllib.parse import urlsplit
+    opening = runpy.run_path('tests/test_modus_ms161.py')['opening']
+    standalone = opening('01', 1760)
+    standalone['height'] = standalone['items'][0]['height'] = standalone['items'][0]['body_height'] = 2782
+    standalone['room']['height'] = 2900
+    standalone['items'][0]['modus_ms161'].update(profile='163',crossbar='215',finish='A00',closer='D2',rollers='R4')
+    quote = amount(standalone)
+    assert quote['total'] == 789.17
+    print('PASS MS 163 D2 R4 standalone opening and cost breakdown',flush=True)
     js = """
         import {newWardrobe,wardrobeSpec} from './backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
         import {planReadyLayout,readyWardrobes} from './backend/v2/cabinet_assets/planner/wardrobe-ready-layouts.mjs';
@@ -132,6 +142,15 @@ def audit_ready():
                                         room=dict(width=5000,height=2700,depth=3800),items=items)).model_dump(mode='json')
         q=calculate(scene,market=EstimateMarket('BYN','BYN',{},None))
         print('READY',key,q['total'],'missing',[(r['key'],r['name'],r['reason']) for g in q['groups'].values() for r in g['rows'] if r['amount'] is None],flush=True)
+        assert q['complete'] and q['missing']==0
+        spec=items[0]['assistant_carcass']['spec']
+        breakdown={k:g['total'] for k,g in q['groups'].items()}
+        vendors=sorted({urlsplit(s).hostname for g in q['groups'].values() for r in g['rows']
+                        for s in (r.get('source'),(r.get('supplier') or {}).get('url')) if s and s.startswith('http')})
+        print('AUDIT',key,json.dumps(dict(cost=breakdown,vendors=vendors,dimensions=[spec[k] for k in ('width','height','depth')],parts=sum(len(g['rows']) for g in q['groups'].values())),ensure_ascii=False),flush=True)
+        assert round(sum(breakdown.values()),2)==q['total']
+        assert not any(v.endswith('.ru') for v in vendors)
+        assert any(r.get('article')=='MS 161 A25' for r in q['groups']['hardware']['rows'])
 
 
 if __name__=='__main__':
