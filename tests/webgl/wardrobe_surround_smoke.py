@@ -676,6 +676,7 @@ def ready_layouts(page, projects, project_id):
     expect(button(form, 'Заполнить секцию')).to_be_visible()
     live=form.locator('.wardrobe-live')
     expect(live.locator('canvas')).to_be_visible()
+    expect(form.locator('.assistant-drawing')).to_be_hidden()
     props=live.locator('[data-preview-props]')
     expect(props).to_have_attribute('aria-pressed','true',timeout=45000)
     page.wait_for_function('''()=>MF_PLANNER.assistant.livePreview.studio?.decor?.root.children
@@ -701,7 +702,6 @@ def ready_layouts(page, projects, project_id):
     field(form, 'Пальто и платья').check()
     field(form, 'Бельё и футболки').check()
     button(form, 'Показать подходящий шкаф').click()
-    expect(form.locator('.ready-result svg')).to_be_visible()
     portrait=form.locator('.ready-result .questionnaire-studio')
     try:
         expect(portrait).to_be_visible(timeout=20000)
@@ -709,6 +709,13 @@ def ready_layouts(page, projects, project_id):
         print('Wardrobe portrait:',portrait.get_attribute('data-preview-state'),flush=True)
         print('Preview warnings:',[m.text for m in page.console_messages() if m.type=='warning' and 'Questionnaire preview' in m.text],flush=True)
         raise
+    scheme=form.locator('.ready-result svg')
+    expect(scheme).to_be_hidden()
+    form.locator('.ready-result [data-layout-view="drawing"]').click()
+    expect(scheme).to_be_visible()
+    expect(portrait).to_be_hidden()
+    form.locator('.ready-result [data-layout-view="model"]').click()
+    expect(portrait).to_be_visible()
     expect(form.locator('.ready-result li')).to_have_count(3)
     expect(form.locator('.ready-result')).to_contain_text('Три шуфляды')
     button(form, 'Применить к шкафу').click()
@@ -772,6 +779,7 @@ def ready_layouts(page, projects, project_id):
     field(form, 'Сколько шуфляд поставить').select_option('2')
     button(form, 'Добавить шуфляды').click()
     expect(field(form, 'Количество шуфляд')).to_have_value('2')
+    form.locator('button[data-preview-mode="drawing"]').click()
     target=form.locator('.wardrobe-figure .niche-target[data-section="2"][data-niche="1"]')
     target.focus()
     target.press('Enter')
@@ -795,6 +803,7 @@ def ready_layouts(page, projects, project_id):
     assert len(fame)==1 and fame[0]['article']=='113750' and fame[0]['span_mm']==576
     form=reopen(page,project_id)
     button(form,'3. Наполнение').click()
+    form.locator('button[data-preview-mode="drawing"]').click()
     form.locator('.wardrobe-figure [data-fitting-id]').focus()
     form.locator('.wardrobe-figure [data-fitting-id]').press('Enter')
     expect(button(form,'Прямоугольная FAME')).to_have_attribute('aria-pressed','true')

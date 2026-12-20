@@ -30,6 +30,7 @@ def row_scenario(page, projects, pid):
     form.locator('[data-shelf-count="2"]').click()
     form.get_by_role('button',name='4. Фасады',exact=True).click()
     form.locator('[data-door-layout="quad"]').click()
+    form.locator('button[data-preview-mode="drawing"]').click()
     form.locator('.wardrobe-seam-pick[data-door-shelf-pick="0:1"] rect').click()
     expect(form.get_by_label('Перегородка на стыке')).to_have_value('0:1')
     expect(form.locator('[data-door-picker]')).to_have_value('door-lower-left')

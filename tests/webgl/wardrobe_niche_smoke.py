@@ -102,7 +102,11 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             form=page.locator('#planner-assistant-dialog')
             def button(label):return form.get_by_role('button',name=label,exact=True)
             def step(n):form.locator('.assistant-steps button').nth(n-1).click()
+            def show_drawing():
+                if not form.locator('.assistant-drawing').is_visible():
+                    form.locator('button[data-preview-mode="drawing"]').click()
             def choose(section,level,attr):
+                show_drawing()
                 selector='.niche-target' if attr=='data-niche' else '.shelf-target'
                 target=form.locator(f'.wardrobe-figure {selector}[data-section="{section}"][{attr}="{level}"]').first
                 target.focus();target.press('Enter')
@@ -244,6 +248,7 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             form.get_by_label('Полок в выбранной колонке').select_option('2')
             form.get_by_label('Нижний проём, мм',exact=True).fill('500')
             form.get_by_label('Нижний проём, мм',exact=True).press('Tab')
+            show_drawing()
             measure=form.locator('.wardrobe-figure [data-split-section="1"][data-column="1"][data-clear-level="1"]')
             measure.focus();measure.press('Enter')
             clear=form.get_by_label('Высота в свету, мм',exact=True);clear.fill('600');clear.press('Enter')

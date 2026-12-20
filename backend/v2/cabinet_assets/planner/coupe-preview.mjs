@@ -52,7 +52,7 @@ export class CoupePreview extends PreviewStage{
     super(ui.livePreview);this.ui=ui;this.visuals=visuals;
     this.bar=element('nav');this.bar.className='coupe-modes';this.bar.hidden=true;
     this.bar.setAttribute('aria-label','Вид шкафа-купе');
-    for(const [id,title] of [['inside','Наполнение'],['doors','Двери'],['drawing','Чертёж']]){
+    for(const [id,title] of [['inside','3D · Наполнение'],['doors','Двери'],['drawing','Чертёж']]){
       const b=button(title,()=>this.choose(id));b.dataset.coupeView=id;this.bar.append(b);
     }
     const p=this.live;

@@ -9,8 +9,8 @@ const picture=(file,fallback)=>globalThis.MF_CHOICE_CARDS.studioCard(file,'wardr
  '/account/planner/wardrobe-layout-images/'+fallback+'.webp');
 
 export function deskPicture(layout,hutch=false,built=null){
- const canvas=el('canvas');canvas.width=260;canvas.height=146;canvas.setAttribute('aria-hidden','true');
- const c=canvas.getContext('2d');c.fillStyle='#eeeae2';c.fillRect(0,0,260,146);
+ const canvas=el('canvas'),scale=built?4:1;canvas.width=260*scale;canvas.height=146*scale;canvas.setAttribute('aria-hidden','true');
+ const c=canvas.getContext('2d');c.scale(scale,scale);c.fillStyle='#eeeae2';c.fillRect(0,0,260,146);
  c.fillStyle='#a07850';c.fillRect(26,35,208,10);
  c.fillStyle='#f9f8f3';c.fillRect(33,45,11,69);c.fillRect(216,45,11,69);c.fillRect(44,45,172,12);
  if(hutch){c.fillRect(93,12,74,23);c.fillStyle='#a07850';c.fillRect(96,16,68,17);}

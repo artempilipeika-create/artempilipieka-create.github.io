@@ -254,25 +254,30 @@ def investor_furniture(page, projects, project_id):
 
 
 def check_preview_layout(page, form):
-    picture = form.locator('.wardrobe-figure .questionnaire-studio')
+    picture = form.locator('.wardrobe-live canvas')
     diagram = form.locator('.dresser-front-view svg')
     dimensions = form.locator('.assistant-drawing p').first
     original = page.viewport_size
     try:
         for width, height in ((1440, 900), (390, 844)):
             page.set_viewport_size({'width': width, 'height': height})
+            form.locator('button[data-preview-mode="inside"]').click()
             expect(picture).to_be_visible()
+            expect(diagram).to_be_hidden()
+            form.locator('button[data-preview-mode="drawing"]').click()
+            expect(picture).to_be_hidden()
             expect(diagram).to_be_visible()
             expect(dimensions).to_contain_text('Корпус')
-            photo, scheme, caption = [element.bounding_box() for element in (picture, diagram, dimensions)]
-            assert photo and scheme and caption, (width, photo, scheme, caption)
-            for visual in (photo, scheme):
-                assert visual['y'] + visual['height'] <= caption['y'] + 1, (width, visual, caption)
-            if width == 390:
-                assert photo['y'] + photo['height'] <= scheme['y'] + 1, (photo, scheme)
+            scheme, caption = [element.bounding_box() for element in (diagram, dimensions)]
+            assert scheme and caption and scheme['y'] + scheme['height'] <= caption['y'] + 1, (width, scheme, caption)
             button(form, 'Развернуть схему').click()
             expanded = diagram.bounding_box()
             assert expanded and expanded['height'] > scheme['height'] + 25, (width, scheme, expanded)
+            expect(picture).to_be_hidden()
+            form.locator('button[data-preview-mode="inside"]').click()
+            expect(picture).to_be_visible()
+            expect(diagram).to_be_hidden()
+            form.locator('button[data-preview-mode="drawing"]').click()
             button(form, 'Вернуться к анкете').click()
     finally:
         page.set_viewport_size(original)
@@ -301,6 +306,21 @@ def scenario(page, projects, project_id):
     button(form,'1. Корпус').click()
     button(form,'Пройти опрос').click()
     field(form,'Сколько нужно шуфляд?').select_option('3')
+    proposal=form.locator('.layout-preview')
+    portrait=proposal.locator('.questionnaire-studio')
+    expect(portrait).to_be_visible(timeout=20000)
+    expect(proposal.locator('svg')).to_be_hidden()
+    button(proposal,'Показать закрытый вариант').click()
+    expect(portrait).to_have_attribute('aria-label','Комод · с фасадами')
+    expect(portrait).to_be_visible()
+    closed=portrait.evaluate('(canvas) => canvas.toDataURL()')
+    button(proposal,'Открыть наполнение').click()
+    expect(portrait).to_have_attribute('aria-label','Комод · вид наполнения')
+    expect(portrait).to_be_visible()
+    assert portrait.evaluate('(canvas) => canvas.toDataURL()') != closed
+    proposal.locator('[data-layout-view="drawing"]').click()
+    expect(portrait).to_be_hidden()
+    expect(proposal.locator('svg')).to_be_visible()
     button(form,'Применить результат опроса').click()
     expect(field(form,'Наполнение секции')).to_have_value('drawers')
     button(form,'Секция 2').click()
@@ -312,13 +332,16 @@ def scenario(page, projects, project_id):
     form.locator('button[data-preview-mode="front"]').click()
     expect(form.locator('button[data-preview-mode="front"]')).to_have_attribute('aria-pressed','true')
     print('PASS dresser drawer in a different bay and swing front',flush=True)
-    portrait=form.locator('.wardrobe-figure .questionnaire-studio')
-    expect(portrait).to_be_visible()
-    closed=portrait.evaluate('(canvas) => canvas.toDataURL()')
+    expect(live).to_be_visible()
+    expect(form.locator('.assistant-drawing')).to_be_hidden()
+    form.locator('button[data-preview-mode="drawing"]').click()
+    expect(live).to_be_hidden()
+    button(form,'С фасадами').click()
+    diagram=form.locator('.dresser-front-view')
+    closed=diagram.inner_html()
     button(form,'Вид наполнения').click()
-    expect(portrait).to_have_attribute('aria-label','Комод · вид наполнения')
-    expect(portrait).to_be_visible()
-    assert portrait.evaluate('(canvas) => canvas.toDataURL()') != closed
+    expect(diagram).to_be_visible()
+    assert diagram.inner_html()!=closed
     check_preview_layout(page, form)
     finish(page,form)
     group,spec,parts=panels(projects,project_id)
@@ -634,6 +657,7 @@ def photo_cabinet_review(page,projects,project_id,reference=None):
     button(cards.nth(1),'Настроить').click()
     expect(form.locator('.photo-reference canvas')).to_be_visible()
     expect(form.locator('.rod-target')).to_have_count(1)
+    form.locator('button[data-preview-mode="drawing"]').click()
     drawing=form.locator('.wardrobe-figure svg')
     small=drawing.bounding_box()['height']
     button(form,'Развернуть схему').click()
