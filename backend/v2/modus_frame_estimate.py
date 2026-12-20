@@ -41,6 +41,45 @@ STOCK = {
 }
 ANALOGUES = {'MF 33': 'MF 31', 'MF 34': 'MF 32', 'MF 35': 'MF 31'}
 
+# Use the existing per-piece purchase editor for this service. Its cost still
+# belongs entirely to work and is independent of the two purchased fixings.
+DIVIDER_WORK = 'Обработка MZS'
+
+
+def _divider_rates():
+    def rate(title, price, reference, source, unit='pcs'):
+        return dict(name=title, price=price, pack=1, unit=unit, date=DATE,
+                    reference=reference, source=source)
+
+    rates = {
+        'MZR 01': rate('Ручка-скоба Modus MZR 01 · 80 мм', byn('465'),
+                       'аналогу 7232.0064.865 · скоба 80 мм',
+                       'https://www.furnitura-art.ru/mebelnye-ruchki-modern/'
+                       'ruchka-skoba-64-mm-material-tsamak-tsvet-chyernyy-matovyy-art-7232-0064-865/'),
+        'MZR 02': rate('Ручка-зацеп Modus MZR 02 · 80 мм', byn('200'),
+                       'аналогу Profile80Bl · профиль 80 мм', 'https://yohandle.com/handle-profile'),
+        'MZS': rate('Крепление разделителя Modus с винтами', byn('136'),
+                    'каталогу Modus РФ, курс НБРБ',
+                    'https://modusline.ru/catalog/furnitura/furnitura-dlya-fasadnyh-profilej/'
+                    'dopolnitelnaya-furnitura/kreplenie-dlya-razdelitelnogo-profilya.html'),
+        DIVIDER_WORK: rate('Присадка MZS · 8 отверстий с зенковкой на разделитель', byn(8 * 75),
+                           'тарифу ИДК за сверление алюминия · 8 отверстий',
+                           'https://idk-tomsk.ru/services/uslugi-po-obrabotke-alyuminievogo-profilya-i-sborke-izdeliy/'
+                           'podgotovka-i-sborka-ramok-iz-alyuminievogo-profilya-dlya-mebelnykh-fasadov/'),
+    }
+    # Same finish and alloy assumption. Scale the unrounded price per metre
+    # by linear mass, then charge only the cuts from rails(), as for the frame.
+    rubles, metres, product = STOCK['MZ 01']
+    area = Decimal(str(modus_frames.FRAMES['MZ 01']['rail']['area']))
+    for sku, title in [('MZS 01', 'Разделитель'), ('MZS 02', 'Накладка')]:
+        ratio = Decimal(str(modus_frames.DIVIDER_AREAS[sku])) / area
+        rates[sku] = rate(f'{title} Modus {sku} · A25', byn(Decimal(rubles) * ratio, metres),
+                          'массе алюминия относительно MZ 01 A25 · РФК', PROFILES + product + '/', 'm')
+    return rates
+
+
+DIVIDER_RATES = _divider_rates()
+
 
 def profile_price(sku):
     source = ANALOGUES.get(sku, sku)
@@ -110,10 +149,13 @@ def add_frame(lines, operations, code, width, height, glass_perimeter):
 
 
 def add_dividers(lines, operations, code, width, option):
-    titles = {'MZS 01': 'Разделитель', 'MZS 02': 'Накладка'}
     for sku, span in modus_frames.rails(code, float(width), option):
-        lines.add('hardware', 'modus-frame:'+sku, f'{titles[sku]} Modus {sku} · A25',
-                  Decimal(str(span))/1000, 'м', article=sku, reason=f'Уточните цену за метр {sku} A25.')
-    machining = operations.get('modus-divider', {})
-    lines.add('work', 'modus-divider', 'Присадка MZS · 8 отверстий с зенковкой по схеме на разделитель',
-              len(option['divs']), 'шт.', machining.get('price'), record=machining)
+        rate = DIVIDER_RATES[sku]
+        lines.add('hardware', 'modus-frame:'+sku, rate['name'], Decimal(str(span))/1000, 'м',
+                  rate['price'], article=sku, record=rate)
+    default = DIVIDER_RATES[DIVIDER_WORK]
+    machining = operations.get('modus-divider') or {}
+    if machining.get('price') is None:
+        machining = default
+    lines.add('work', 'modus-divider', default['name'], len(option['divs']), 'шт.',
+              machining['price'], record=machining, price_key='hardware:pcs:'+DIVIDER_WORK)
