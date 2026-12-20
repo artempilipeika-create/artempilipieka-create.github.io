@@ -20,6 +20,7 @@ export class StateAdapter{
   get projectId(){return this.bridge.projectId();}
   template(it){return this.bridge.template(it);}
   material(id){return this.bridge.material(id);}
+  ensureVisual(id){this.bridge.ensureVisual?.(id);}
   snapshot(){return clone(this.bridge.snapshot());}
   restore(value){this.bridge.restore(clone(value));}
   notify(){this.bridge.refresh();}

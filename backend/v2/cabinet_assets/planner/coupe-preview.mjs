@@ -1,17 +1,11 @@
-import * as THREE from './vendor/three.module.js';
 import {PreviewStage} from './preview-stage.mjs';
 import {sectionAccess} from './coupe-options.mjs';
 import {coupeReport,mmLabel} from './coupe-access.mjs';
-import {msCabinetPlan,msOpening,inserts} from './modus-ms161.mjs';
+import {msCabinetPlan,msOpening} from './modus-ms161.mjs';
 import {materialVisual} from './material-visuals.mjs';
 
-// The fixed 10 mm Modus recipe is independent of the selected 18 mm drawer front.
-// Pinned to the actual BYSPAN image in materials/user-textures.json. Its scan scale is approximate.
-export const oakInsert={
-  article:'376 WML (10мм)',thickness:10,
-  visual:{texture_url:'/account/planner/materials/user-4bee8fc831ca27665cfabb04.jpg',texture_size_mm:[1345.8574,1000]}
-};
-const oak=()=>inserts.wood[1]===oakInsert.article&&inserts.wood[2]===oakInsert.thickness;
+import {oakInsert,usesOakInsert} from './modus-mesh.mjs';
+export {oakInsert};
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(text,run){
   const b=element('button',text);
@@ -38,7 +32,7 @@ export function insertCard(ui){
     for(const [i,leaf] of plan.leaves.entries()){
       const line=element('p','Створка '+(i+1)+' · '+leaf.pieces.map(b=>b.name).join(' / '));
       for(const kind of new Set(leaf.pieces.map(b=>b.kind).reverse())){
-        const tile=kind==='wood'&&oak()?sample(oakInsert):sample({color:{glass:'#cadbdc',mirror:'#bbc4cd',board:'#f0f0ec'}[kind]});
+        const tile=kind==='wood'&&usesOakInsert()?sample(oakInsert):sample({color:{glass:'#cadbdc',mirror:'#bbc4cd',board:'#f0f0ec'}[kind]});
         tile.dataset.insert=kind;line.prepend(tile);
       }
       card.append(line);
@@ -146,7 +140,7 @@ export class CoupePreview extends PreviewStage{
       p.select.replaceChildren(new Option('Выберите ящик',''),...drawers.map(r=>new Option(r.label,r.key)));
       p.select.dataset.bank='coupe';
       p.select.hidden=p.drawerButton.hidden=!drawers.length;
-      this.frameLight();this.textureInserts();this.decor.view.adapter.items=p.adapter.items;
+      this.frameLight();this.decor.view.adapter.items=p.adapter.items;
       this.refreshThings();
     }
     p.toggleFaces.hidden=true;
@@ -160,28 +154,5 @@ export class CoupePreview extends PreviewStage{
       const technical=ui.step===1||ui.step===0&&ui.view!=='body'||ui.view==='upper-fronts';
       this.choose(ui.step===3&&ui.view==='fronts'?'doors':technical?'drawing':'inside');
     }else this.choose(this.mode);
-  }
-  textureInserts(){
-    const kit=this.live.slidingKit;
-    if(!kit||!oak()||!kit.children.some(m=>m.userData.modus?.kind==='wood'))return;
-    if(!this.oakMap){
-      const {url,size}=materialVisual(oakInsert);
-      const map=new THREE.TextureLoader().load(url,()=>{
-        if(this.oakMap===map){this.textureInserts();this.live.invalidate();}
-      },undefined,()=>{}); // Keep the existing warm fallback colour on failure.
-      map.wrapS=map.wrapT=THREE.RepeatWrapping;
-      map.repeat.set(1000/size[0],1000/size[1]);
-      map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
-      this.oakMap=map;
-    }
-    if(!this.oakMap.image)return;
-    for(const piece of kit.children){
-      if(piece.userData.modus?.kind!=='wood'||piece.material.map===this.oakMap)continue;
-      piece.material.map=this.oakMap;piece.material.color.set('#ffffff');piece.material.needsUpdate=true;
-    }
-  }
-  release(){
-    this.oakMap?.dispose();this.oakMap=null;
-    super.release();
   }
 }
