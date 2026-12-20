@@ -1,5 +1,5 @@
 """A dated wardrobe quotation, built from the same panel geometry and BOM as production."""
-from . import modus_frames
+from . import modus_frames, modus_frame_estimate
 import base64
 import gzip
 import hashlib
@@ -413,19 +413,11 @@ def panel_costs(scene, book, lines):
             lines.add('materials', glass if definition else price_key or glass,
                       glass+' · 4 мм' if definition else GLASS_MATERIALS.get(price_key, glass),
                       area/1000000, 'м²', record.get('price'), record=record, price_key=price_key)
+            perimeter = (glass_length + glass_width) * 2 / 1000
             if glass_key in ('glass:z1:4', 'glass:shelf:4'):
-                lines.work(operations, 'glass-cut-4', (glass_length + glass_width) * 2 / 1000)
+                lines.work(operations, 'glass-cut-4', perimeter)
             if definition:
-                for member, span in modus_frames.members(frame, float(width), float(length)):
-                    sku = member['sku']
-                    lines.add('hardware', 'modus-frame:'+sku, 'Профиль Modus '+sku, decimal(span)/1000,
-                              'м', article=sku, reason='Согласовать отделку и цену за погонный метр.')
-                square = bool(definition['bias'])
-                lines.add('hardware','modus-joints:'+frame,
-                          'Саморез М3,5×30 · '+frame if square else 'Комплект уголков Modus · '+frame,
-                          6 if square else 1, 'шт.' if square else 'компл.', reason='Уточнить цену крепежа рамки.')
-                lines.add('work','modus-machining:'+frame,'Обработка рамки '+frame+' и установка стекла',
-                          1,'шт.',reason=modus_frames.operations(frame)+' Уточнить цену обработки и расходников.')
+                modus_frame_estimate.add_frame(lines, operations, frame, width, length, perimeter)
             elif frame:
                 profile = book.get('frameZ1', {})
                 lines.add('hardware', 'frame-z1', profile.get('name', 'Алюминиевый профиль Z1'),
@@ -754,6 +746,12 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             if row.get('hinge_fasteners'):
                 # Pilot holes are charged with the cup and mounting plate.
                 rule=[]
+            frame = modus_frames.FRAMES.get(item.get('blank_front_frame'))
+            if frame and article == frame['article']:
+                # One machined hinge seat replaces the separate metal holes.
+                # The mounting plate still drills its two pilots in the cabinet.
+                modus_frame_estimate.add_hinge_machining(lines, operations, qty)
+                rule = []
             if panel_key in ('top','mezz-top') and (hanger:=hanger_article(spec)):
                 if article==hanger:
                     config=HANGERS[article]
@@ -796,8 +794,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             if rule is None and item.get('module_type')=='blank' and row not in (kit or {}).get('rows',[]):
                 lines.add('work','drilling-unverified:'+(article or name),'Присадка · '+name,None,'шт.',
                           reason='Уточнить схему присадки')
-            metal = item.get('blank_front_frame') in modus_frames.FRAMES and article.startswith('71')
-            if rule is not None and qty is not None and not metal:
+            if rule is not None and qty is not None:
                 drill_costs(operations, lines, rule, qty, frame=(profile or '').startswith('z1:'))
             if (profile or '').endswith('joint:cam') and not article:
                 continue

@@ -1,5 +1,6 @@
 """Use the browser's generator with synthetic boards, then use the real queue serializer."""
 from datetime import datetime, timezone
+from decimal import Decimal
 import json
 import subprocess
 
@@ -10,6 +11,7 @@ from backend.v2.assistant_model import DoorHingeSetting
 from backend.v2.b3d_station import editable_input, project
 from backend.v2.constructor_cutlist import item_panels
 from backend.v2.constructor_document import render_document
+from backend.v2.estimate_market import EstimateMarket
 from backend.v2.kitchen_estimate import audit_parts
 from backend.v2.modus_frames import FRAMES, hinge_count
 from backend.v2.three_d_api import Scene, normalized_project_scene
@@ -17,12 +19,12 @@ from backend.v2.three_d_document import module_materials
 from backend.v2.wardrobe_estimate import calculate
 
 
-def example():
+def example(pair=None):
     js = """
     import {wardrobeSpec} from './backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
     import {buildCarcass,placeCarcass} from './backend/v2/cabinet_assets/planner/carcass-model.mjs';
     import {frameSetting} from './backend/v2/cabinet_assets/planner/modus-frame.mjs';
-    const hinges={'door-left':frameSetting('MF 35'),'door-right':frameSetting('MF 60')};
+    const hinges={'door-left':frameSetting(process.argv[1]),'door-right':frameSetting(process.argv[2])};
     const spec=wardrobeSpec({width:806,height:1003,depth:570,thickness:18,sections:1,sectionShelves:[0],
         back:true,front:{swing:'pair',offset:90,autoHinges:true,hinges}});
     const group_id='ebd98a20-11cb-4a2d-b06f-2ae52719f782',position={x:850,z:970,rotation:90,elevation_mm:0};
@@ -30,7 +32,7 @@ def example():
     const items=placeCarcass(built,position).map(p=>({...p,assistant_carcass:{spec,group_id,position}}));
     console.log(JSON.stringify({schema_version:2,room:{width:5000,depth:3800,height:2700},items}));
     """
-    scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js]))
+    scene = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js, *(pair or ('MF 35','MF 60'))]))
     materials = {}
     for it in scene['items']:
         if not it.get('blank_front_frame'):
@@ -56,7 +58,7 @@ def test_frame_glass_profiles_and_station():
     assert not quote['complete'] and 'Z1' not in hardware
     for sku, qty in [('MF 30', 1.8), ('MF 35', 1), ('MF 62', .9864), ('MF 61', .9864), ('MF 60', .7938)]:
         assert hardware[sku]['qty'] == pytest.approx(qty)
-        assert hardware[sku]['reason']
+        assert hardware[sku]['amount'] > 0 and not hardware[sku]['reason']
     assert hardware['175H3100-ONS']['qty'] == 6
     assert hardware['71T950A-ONS']['qty'] == hardware['71B3550-ONS']['qty'] == 3
     row = dict(scene=scene, project_name='Frame QA', submitted_at=datetime.now(timezone.utc))
@@ -104,3 +106,69 @@ def test_blum_compatibility_and_limits():
                 DoorHingeSetting.model_validate({**setting, **bad})
     assert FRAMES['MZ 07']['article'] == '71B950A'
     assert hinge_count('MF 60', 400, 2200) == 5
+
+
+def quote_pair(code, overrides=None, personal=None):
+    data, _ = example((code, code))
+    # Price just the two framed leaves. The corpus in example() has invented board ids.
+    leaves = [p for p in data['items'] if p.get('blank_front_frame')]
+    quote = calculate(dict(items=leaves, materialPriceOverrides=overrides or {}), markup=15,
+                      market=EstimateMarket('BYN', 'BYN', personal or {}, None), include_module_breakdown=True)
+    assert quote['complete'] and quote['missing'] == 0
+    assert sum(Decimal(str(g['total'])) for g in quote['groups'].values()) == Decimal(str(quote['total']))
+    assert quote['modules'][0]['total'] == quote['total']
+    return {r['key']: r for g in quote['groups'].values() for r in g['rows']}
+
+
+@pytest.mark.parametrize('code', FRAMES)
+def test_price_each_modus_leaf_once_with_glass_fittings_and_machining(code):
+    rows = quote_pair(code)
+    assert all(r['amount'] > 0 and not r['reason'] for r in rows.values())
+    assert all(r['source'] and r['reference'] for k,r in rows.items() if k.startswith('modus-'))
+    assert rows['modus-assembly']['base'] == 109.86
+    assert rows['modus-hinge']['base'] == 43.92
+    assert rows['modus-hinge']['qty'] == rows[FRAMES[code]['article']+':pcs']['qty'] == 6
+    # The 12 pilots in the cabinet sides are separate. No second charge for metal or glass.
+    assert {k:r['qty'] for k,r in rows.items() if k.startswith('drill')} == {'drill:2:blind': 12}
+    assert {k for k in rows if k.startswith('modus-') and not k.startswith(('modus-frame:', 'modus-part:'))} == (
+        {'modus-hinge','modus-assembly'} | ({'modus-polish-4'} if code in ('MZ 10','MZ 12') else set()))
+    perimeter = (1400 - FRAMES[code]['dx'] - FRAMES[code]['dy']) * 4 / 1000
+    assert rows['glass-cut-4']['qty'] == pytest.approx(perimeter)
+    parts = {r['article']:r['qty'] for k,r in rows.items() if k.startswith('modus-part:')}
+    if code == 'MF 60':
+        assert parts == {'MF 60 3.5x30': 12}
+    else:
+        if code.startswith('MF'):
+            assert parts.pop('MF 30/31/32') == 8
+            assert parts.pop('MF 30 M4x8') == 32
+            assert rows['modus-part:MF 30 M4x8']['baseUnit'] == .05127
+        else:
+            assert parts.pop('СП01 MODUS' if code in ('MZ 01','MZ 02','MZ 07') else 'СП MODUS') == 8
+        if code in ('MZ 10','MZ 12'):
+            assert rows['modus-polish-4']['qty'] == pytest.approx(perimeter)
+            assert rows['modus-polish-4']['baseUnit'] == 13
+        else:
+            assert parts.pop('MZ 07/17' if code in ('MZ 07','MZ 17') else 'MZ L black') == pytest.approx(perimeter)
+        assert not parts
+    for k,r in rows.items():
+        if k.startswith('modus-frame:'):
+            assert r['article'] == k.split(':')[1] and r['unit'] == 'м'
+            assert r['baseUnit'] > 0 and r['price_edit']['key'] == 'hardware:m:'+r['article']
+    if code in ('MZ 09','MF 33','MF 34','MF 35'):
+        source, price = {'MZ 09':('MZ 09 A00',20.51), 'MF 33':('MF 31',73.32),
+                         'MF 34':('MF 32',39.98), 'MF 35':('MF 31',73.32)}[code]
+        row = rows['modus-frame:'+code]
+        assert row['baseUnit'] == price and source in row['reference'] and 'аналог' in row['name']
+
+
+def test_modus_project_and_personal_price_replace_reference_only_for_selected_sku():
+    key = 'hardware:m:MF 35'
+    account = {key:dict(unit='m', amount='49.5', currency='BYN')}
+    project = {key:dict(unit='m', amount='43.9', currency='BYN')}
+    for override, price in ((None,49.5), (project,43.9)):
+        rows = quote_pair('MF 35', override, account)
+        handle = rows['modus-frame:MF 35']
+        assert handle['baseUnit'] == price and handle['qty'] == 2 and 'reference' not in handle
+        assert rows['modus-frame:MF 30']['baseUnit'] == 30.31
+        assert rows['modus-frame:MF 30']['reference']
+        assert 'modus-frame:MF 31' not in rows

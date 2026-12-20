@@ -40,6 +40,6 @@ export function framePicker(ui,box,code,change,leaf,withZ1=false){
  const hint=document.createElement('small');
  hint.textContent='Накладная дверь на боковине 18 мм. '+(def.bias?'Стык 90°. ':'Запил 45°. ')+
   (['MZ 07','MZ 17'].includes(code)?'Зону склейки сделать непрозрачной. ':['MZ 10','MZ 12'].includes(code)?'Обработать торцы стекла и вклеить. ':'')+
-  'Проверить цену профиля и обработку металла. Фасонная выборка и зенковка выполняются отдельно.';
+  'Смета включает сборку и обработку под каждую петлю. Ориентировочные цены отмечены. В БАЗИС фасонная выборка и зенковка выполняются отдельно.';
  content.append(svg,img,desc);area.append(content,hint);
 }
