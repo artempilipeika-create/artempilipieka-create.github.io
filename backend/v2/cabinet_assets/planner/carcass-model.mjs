@@ -55,7 +55,7 @@ export function carcassSpec(input={}){
     shelfSetback:designShelfSetback(input),shelfGap:designShelfGap(input),edgeThickness:1,edgePolicy:'front',...input};
   if(s.coupeMS161){
     if(s.front||s.desk||s.dresser||s.kitchenModel||!['shelves','divided'].includes(s.recipe))
-      throw Error('Купе MS 161 устанавливается в шкаф без распашных фасадов.');
+      throw Error('Купе Modus устанавливается в шкаф без распашных фасадов.');
     if(s.depth<SLIDING_RESERVE+200)throw Error('Для купе нужна глубина корпуса от 300 мм.');
     if(s.drawerBanks?.some(b=>b&&b.kind!=='internal'))throw Error('За дверями купе можно поставить только внутренние шуфляды.');
     if(s.bottomFit==='none'&&(s.feet||s.elevation))throw Error('Без дна нижняя направляющая должна опираться на пол. Уберите опоры и подъём шкафа.');

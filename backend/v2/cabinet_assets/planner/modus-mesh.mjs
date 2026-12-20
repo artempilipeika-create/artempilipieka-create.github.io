@@ -1,5 +1,32 @@
 import * as THREE from './vendor/three.module.js';
 import {msPlan,finishes} from './modus-ms161.mjs';
+import {sections} from './modus-sections.mjs';
+
+// Orient each extrusion like its counterpart on the station. Lengths stay in
+// millimetres until the final conversion to Three.js world units.
+function extrude(s,sku,orientation,length){
+  const upright=orientation==='left'||orientation==='right';
+  const turn=['110','140','160'].includes(sku);
+  const points=sections[sku].map(loop=>{
+    const ring=[];
+    for(let i=0;i<loop.length;i+=2){
+      const x=loop[i],y=loop[i+1];
+      if(upright){
+        ring.push(new THREE.Vector2((turn?y:x)*(orientation==='left'?1:-1)*.001,-(turn?x:y)*.001));
+      }else{
+        const height=orientation==='top'?s.topH:s.lowH;
+        const a=['210','220','238','225N'].includes(sku)?height-x:x;
+        const b=sku==='215N'?25.7-y:y;
+        ring.push(new THREE.Vector2(-b*.001,a*(orientation==='top'?-1:1)*.001));
+      }
+    }
+    return ring;
+  });
+  const shape=new THREE.Shape(points[0]);
+  shape.holes=points.slice(1).map(r=>new THREE.Path(r));
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:length*.001,bevelEnabled:false,steps:1});
+  return upright?geo.rotateX(-Math.PI/2):geo.rotateY(Math.PI/2);
+}
 
 export function buildKit(factory,it,ghost){
   const g=new THREE.Group(),p=msPlan(it.width,it.height,it.modus_ms161),finish=finishes[p.finish][1];
@@ -12,22 +39,29 @@ export function buildKit(factory,it,ghost){
     paint(factory.box(g,kind==='wood'?'front':kind==='glass'?'glass':'frame',w,h,d,x+w/2-p.B/2,y+h/2,z+d/2-40,null,ghost,.35),kind,color,door);
   rect(0,p.T-1.6,0,p.B,1.6,79.8);
   for(const z of [0,39.1,78.2])rect(0,p.T-40,z,p.B,38.4,1.6);
-  rect(0,0,17.1,p.B,2,62);
-  for(const z of [27,66.1])rect(0,2,z,p.B,4.1,3.2);
+  const s=p.series;
+  rect(0,0,s.trackZ-11.45,p.B,2,62);
+  for(const z of [s.trackZ,s.trackZ+39.1])rect(0,2,z-1.6,p.B,4.1,3.2);
   for(const [i,l] of p.leaves.entries()){
-    const x=l.x,z=l.lane*39.1+3.35;
-    for(const offset of [0,p.W-13])rect(x+offset,15,z,13,p.H,34,'frame',finish,i);
-    rect(x+12.5,15,z+6.71,p.cut,51.5,25.5,'frame',finish,i);
-    rect(x+12.5,p.H-1,z+6.71,p.cut,16,25.5,'frame',finish,i);
-    for(const y of l.dividers)rect(x+12.5,15+y-8,z+7.335,p.cut,16,25.3,'frame',finish,i);
+    const x=l.x,z=l.lane*39.1+s.inset;
+    const member=(sku,orientation,length,dx,dy,dz)=>{
+      const key=['ms-section',sku,orientation,length].join('/');
+      const geo=factory.acquire(key,()=>extrude(s,sku,orientation,length));
+      paint(factory.mesh(g,'frame',geo,key,x+dx-p.B/2,15+dy,z+dz-40,null,ghost),'frame',finish,i);
+    };
+    member(s.sku,'left',p.H,0,0,0);
+    member(s.sku,'right',p.H,p.W,0,0);
+    member(s.lower,'base',p.cut,s.shorten/2,0,s.slot-s.slotZ);
+    member(s.upper,'top',p.cut,s.shorten/2,p.H,s.slot-s.slotZ);
+    for(const y of l.dividers)member(s.divider,'split',p.cut,s.shorten/2,y-s.splitH/2,s.slot-s.dividerZ);
     for(const b of l.pieces){
-      const tint={wood:'#b38b60',glass:'#acccce',mirror:'#bdc7d0'}[b.kind];
-      rect(x+b.x,15+b.y,z+12.835-b.t/2,b.w,b.h,b.t,b.kind,tint,i);
+      const tint={wood:'#b38b60',board:'#f0f0ec',glass:'#acccce',mirror:'#bdc7d0'}[b.kind];
+      rect(x+b.x,15+b.y,z+s.slot-b.t/2,b.w,b.h,b.t,b.kind,tint,i);
     }
     for(const side of [-1,1]){
       const key='modus-bottom-roller';
       const geo=factory.acquire(key,()=>new THREE.CylinderGeometry(.013,.013,.008,24).rotateX(Math.PI/2));
-      paint(factory.mesh(g,'frame',geo,key,x+(side===-1?42:p.W-42)-p.B/2,19,z+25.2-40,null,ghost),'wheel','#585957',i);
+      paint(factory.mesh(g,'frame',geo,key,x+(side===-1?42:p.W-42)-p.B/2,19,l.lane*39.1+s.trackZ-40,null,ghost),'wheel','#585957',i);
       if(!p.devices.some(d=>d.i===i&&(d.kind==='closer'||d.kind==='plate')&&(d.side===side||d.side===0))){
         rect(x+(side===-1?4:p.W-19),15+p.H,z+5,15,12,24,'wheel','#70716e',i);
       }

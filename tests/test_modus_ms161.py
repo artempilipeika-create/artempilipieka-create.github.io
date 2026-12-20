@@ -74,6 +74,50 @@ def test_old_size_limits_and_strict_recipe():
         Scene.model_validate(scene)
 
 
+@pytest.mark.parametrize('sku,bar,lower,split,cut,roller', [
+    ('120', '210', '220', '410', 863, 'R3+ · асимметричный Ø6'),
+    ('128', '238', '248', '428', 881, 'R3+ · асимметричный Ø6'),
+    ('150', '210', '220', '410', 844, 'R3+ · симметричный Ø6'),
+    ('162', '215N', '225N', '415N', 881.5, 'R3+ · узкий Ø6'),
+    ('165N', '213', '223', '413', 870, 'R3+'),
+])
+def test_modus_profile_quote_save_and_reload(sku, bar, lower, split, cut, roller):
+    scene = opening('01', 1800)
+    kit = scene['items'][0]['modus_ms161']
+    kind = 'board' if sku == '128' else 'wood'
+    kit.update(profile=sku, crossbar=bar, finish='A00',
+               leaves=[[dict(kind=kind, mm=None) for _ in range(2)] for _ in range(2)])
+    saved = normalized_project_scene(Scene.model_validate(scene).model_dump(mode='json'))
+    assert saved['items'][0]['modus_ms161'] == kit
+    quote = calculate(saved, include_module_breakdown=True)
+    assert quote['complete'] and quote['total'] > 0
+    hardware = {r['article']: r for r in quote['groups']['hardware']['rows']}
+    assert hardware['MS '+sku]['qty'] == pytest.approx(9.44)
+    assert hardware[roller]['qty'] == 2
+    for code in (bar, lower, split):
+        assert hardware['MS '+code]['qty'] == pytest.approx(cut * 2 / 1000)
+    assert [r['article'] for r in quote['groups']['materials']['rows']] == [
+        '605 SM' if sku == '128' else '376 WML (10мм)']
+    row = dict(scene=saved, project_name='Test', submitted_at=datetime.now(timezone.utc))
+    doc = json.loads(render_document(row, {}, editable_b3d=True))
+    assert not editable_input(doc)
+    [part] = json.loads(project(doc))['items']
+    assert part['source_file'] == f'MS {sku}.fr3d'
+    assert part['modus_ms161'] == kit
+
+
+@pytest.mark.parametrize('params', [
+    dict(profile='120', crossbar='238'), dict(profile='128', finish='A00'),
+    dict(profile='165N', closer='D1'), dict(profile='160', finish='A25'),
+    dict(profile='999'), dict(profile='161', crossbar='213'),
+])
+def test_modus_reject_incompatible_profile(params):
+    scene = opening('01', 1800)
+    scene['items'][0]['modus_ms161'].update(**params)
+    with pytest.raises(ValidationError):
+        Scene.model_validate(scene)
+
+
 def test_soft_closer_not_charged_twice_or_assumed_free():
     scene = opening('01', 1800)
     scene['items'][0]['modus_ms161']['closer'] = 'auto'

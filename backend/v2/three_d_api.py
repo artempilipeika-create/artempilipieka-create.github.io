@@ -734,7 +734,7 @@ class FurnitureItem(StrictModel):
                     self.base_height not in (0, None) or self.elevation_mm not in (None, 0) or
                     self.body_height not in (None, self.height) or self.bazis_file or self.bazis_id or self.bazis_sha256 or
                     self.worktop_fixture or self.layout != 'doors' or self.countertopEnabled or self.worktop_thickness):
-                raise ValueError('Проверьте проём, число створок и состав комплекта MS 161.')
+                raise ValueError('Проверьте проём, число створок и состав комплекта Modus.')
             return self
         if self.countertopDepthMm is not None and self.countertopDepthMm<300:
             raise ValueError('Для этого модуля глубина столешницы от 300 мм.')
@@ -1206,7 +1206,7 @@ class Scene(StrictModel):
                 key=part.item_id.split(':',1)[1]
                 keys.add(key)
                 if key=='top' and (part.blank_axis!='horizontal' or part.height!=c.spec.thickness):
-                    raise ValueError('Для MS 161 нужна крыша шкафа.')
+                    raise ValueError('Для купе Modus нужна крыша шкафа.')
         for spec,keys in sliding.values():
             if not {'left','right','top'}<=keys or spec.bottomFit!='none' and 'bottom' not in keys:
                 raise ValueError('Проверьте границы проёма шкафа-купе.')

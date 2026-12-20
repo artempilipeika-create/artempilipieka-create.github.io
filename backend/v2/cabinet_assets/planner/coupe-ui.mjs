@@ -115,7 +115,7 @@ export function renderAccess(ui,built){
  if(!rows.length&&ui.step!==2)return;
  panel.hidden=false;
  const bad=rows.filter(r=>r.status==='error').length,near=rows.filter(r=>r.status==='warning').length;
- const head=node('strong',bad?'Двери мешают выдвижению':near?'Малый зазор у профиля':'Ход дверей MS 161');
+ const head=node('strong',bad?'Двери мешают выдвижению':near?'Малый зазор у профиля':'Ход дверей MS '+(spec.coupeMS161.profile??'161'));
  head.setAttribute('role','status');
  panel.dataset.result=bad?'error':near?'warning':'ok';
  panel.append(head);

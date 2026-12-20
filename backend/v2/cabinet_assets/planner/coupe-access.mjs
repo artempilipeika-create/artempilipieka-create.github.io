@@ -79,7 +79,7 @@ export function coupeReport(spec,items,fittings){
  if(!spec?.coupeMS161)return [];
  const plan=msCabinetPlan(spec),windows=accessWindows(plan,spec.coupeMS161.travel);
  const top=items.find(it=>it.item_id.endsWith(':top'));
- if(!top)throw Error('Для проверки хода дверей MS 161 требуется крыша шкафа.');
+ if(!top)throw Error('Для проверки хода дверей Modus требуется крыша шкафа.');
  const rotation=top.rotation??0,origin=localPoint(top,rotation),rows=[];
  const grouped=new Map();
  for(const it of items){
@@ -112,10 +112,9 @@ export function coupeReport(spec,items,fittings){
      let travel=Infinity;
      for(const c of fit.contacts)for(const p of parts){
        if(p.hi<c.lo-eps||p.lo>c.hi+eps)continue;
-       // Rear face of the actual 34 mm upright on the two MS 310 tracks.
-       travel=Math.min(travel,Math.max(0,top.depth/2-80+3.35+c.lane*39.1-p.z));
+       travel=Math.min(travel,Math.max(0,top.depth/2-80+plan.series.inset+c.lane*39.1-p.z));
      }
-     rows.push({...fit,key,slot,index:j,section:sectionOf(slot),travel,
+     rows.push({...fit,key,slot,index:j,section:sectionOf(slot),travel,stileInset:plan.series.inset,
        label:'Секция '+(sectionOf(slot)+1)+' · ниша '+(levelOf(slot)+1)+' · шуфляда '+(j+1)});
    }
  }

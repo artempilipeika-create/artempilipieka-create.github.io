@@ -1,17 +1,38 @@
 import {msDefault,msPlan,msOpening,msCabinetPlan,tracks,finishes,inserts} from './modus-ms161.mjs';
+import {msSeries,profileGroups,msProfiles,msRails} from './modus-profiles.mjs';
+import {sections} from './modus-sections.mjs';
 import {findSpace} from './placement.mjs';
 
 const id=name=>document.getElementById(name);
 const num=v=>String(Number(v.toFixed(2))).replace('.',',');
 const opt=(v,label,selected)=>'<option value="'+v+'"'+(v===selected?' selected':'')+'>'+label+'</option>';
-const newPiece=()=>({kind:'wood',mm:null});
+const newPiece=r=>({kind:r.profile==='128'?'board':'wood',mm:null});
+const standardName=sku=>'Двери купе · MS '+sku;
+function sectionIcon(key){
+  const {width,depth}=msProfiles[key],turn=['110','140','160'].includes(key);
+  const path=sections[key].map(loop=>{
+    const points=[];
+    for(let i=0;i<loop.length;i+=2)points.push((turn?loop[i+1]:loop[i])+','+(turn?loop[i]:loop[i+1]));
+    return 'M'+points.join('L')+'Z';
+  }).join(' ');
+  return '<svg viewBox="-2 -2 '+(width+4)+' '+(depth+4)+'" aria-hidden="true"><path d="'+path+'" fill-rule="evenodd"/></svg>';
+}
+function profileCards(s){
+  return '<details class="ms-picker"><summary>'+sectionIcon(s.sku)+
+    '<span>Вертикальный профиль<b>MS '+s.sku+' · '+num(s.width)+' × '+num(s.depth)+' мм</b></span><i>Выбрать</i></summary>'+
+    profileGroups.map(([name,group])=>'<div class="ms-family"><b>'+name+'</b><div>'+group.map(k=>
+      '<button type="button" data-profile="'+k+'" aria-pressed="'+(s.sku===k)+'">'+sectionIcon(k)+'MS '+k+'</button>'
+    ).join('')+'</div></div>').join('')+
+    '<small>Сечения в плане. MS 128 использует только ЛДСП 18 мм и серебро A00. Высоты зон сохраняются.</small></details>';
+}
 const leafName=(pattern,i)=>(i+1)+' · '+(pattern[i]==='0'?'сзади':'спереди');
 function chart(plan,selected){
   const frame=document.createElement('div');
   frame.className='ms-frame';
   frame.style.setProperty('--metal',finishes[plan.finish][1]);
-  frame.style.width=Math.max(33,Math.min(100,plan.B/plan.T*100))+'%';
-  frame.style.height=Math.max(32,Math.min(100,plan.T/plan.B*135))+'%';
+  frame.style.setProperty('--stile',Math.max(.5,plan.series.shorten/2/plan.B*100)+'%');
+  frame.style.setProperty('--ratio',plan.B/plan.T);
+  frame.style.setProperty('--min-width',plan.n*32+'px');
   plan.leaves.forEach((l,i)=>{
     const lane=document.createElement('i'),door=document.createElement('button');
     door.className='ms-door';door.type='button';door.dataset.leaf=i;
@@ -32,12 +53,13 @@ export function cabinetDoorControls(ui){
   const s=ui.fields,r=s.coupeMS161,opening=msOpening(s);
   const box=document.createElement('fieldset');
   const line=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;box.append(n);return n};
-  line('legend','Двери купе · Modus MS 161');
+  line('legend','Двери купе · Modus MS '+(r.profile??'161'));
   line('strong','Проём '+opening.width+' × '+opening.height+' мм');
   line('p','Проём рассчитывается по корпусу. На направляющие и зазор оставлено 100 мм по глубине.');
   try{
     const p=msCabinetPlan(s);
     line('p',p.n+' ств. · '+num(p.W)+' × '+p.H+' мм · '+finishes[p.finish][0]+' '+p.finish);
+    line('p','Поперечины MS '+p.series.upper+' / '+p.series.lower+' · '+num(p.cut)+' мм. Перехлёст '+p.series.overlap+' мм.');
     line('p',(p.system==='off'?'Без доводчика':'Доводчик '+p.system)+(p.includesLower?' · ролики в комплекте':' · '+p.rollers));
     p.leaves.forEach((l,i)=>line('p',(i+1)+'. '+l.pieces.map(b=>b.name).join(' / ')));
       if(s.drawerBanks?.some(Boolean)||s.fittings?.length){
@@ -75,7 +97,7 @@ export class ModusUI{
   constructor(app){
     this.app=app;
     this.button=document.createElement('button');
-    this.button.type='button';this.button.id='ms161-add';this.button.textContent='＋  Двери купе · MS 161';
+    this.button.type='button';this.button.id='ms161-add';this.button.textContent='＋  Двери купе · Modus';
     id('module-scopes').after(this.button);
     this.card=document.createElement('section');this.card.id='ms161-card';this.card.hidden=true;
     id('template-info').before(this.card);
@@ -109,7 +131,7 @@ export class ModusUI{
     if(this.card.hidden)return;
     const plan=msPlan(it.width,it.height,it.modus_ms161);
     if(id('studio-item-type'))id('studio-item-type').textContent='Купе';
-    this.card.innerHTML='<strong>Купе MS 161 · '+plan.finish+'</strong><p>Проём '+plan.B+' × '+plan.T+' мм · '+plan.n+' ств.</p>'+
+    this.card.innerHTML='<strong>Купе MS '+plan.series.sku+' · '+plan.finish+'</strong><p>Проём '+plan.B+' × '+plan.T+' мм · '+plan.n+' ств.</p>'+
       '<p>Створка '+num(plan.W)+' × '+plan.H+' мм · '+(plan.system==='off'?plan.rollers:plan.system)+'</p>'+
       '<button data-ms-open type="button">Изменить двери и вставки</button>'+
       (id('b3d-download')?'<button data-ms-b3d type="button" class="secondary">БАЗИС .b3d</button>':'');
@@ -120,21 +142,49 @@ export class ModusUI{
     this.width=it?.width??Math.min(1800,Math.floor(this.app.adapter.room.width));
     this.height=it?.height??Math.min(2400,Math.floor(this.app.adapter.room.height));
     this.recipe=it?structuredClone(it.modus_ms161):msDefault();
-    this.active=0;this.savedLeaves=[];this.paint();this.dialog.showModal();
+    this.active=0;this.savedLeaves=[];this.previousInserts=[];this.profileMessage='';this.paint();this.dialog.showModal();
+    this.dialog.querySelector('main').scrollTop=0;
+  }
+  chooseProfile(sku){
+    const r=this.recipe,prev=msSeries(r),next=msSeries({profile:sku});
+    const changes=[];
+    if(prev.wide!==next.wide){
+      if(next.wide)this.previousInserts=structuredClone(r.leaves);
+      r.leaves.forEach((leaf,i)=>leaf.forEach((piece,j)=>{
+        piece.kind=next.wide?'board':this.previousInserts[i]?.[j]?.kind??'wood';
+      }));
+      this.savedLeaves=[];
+      changes.push(next.wide?'Все вставки заменены на ЛДСП 18 мм':'Проверьте заполнение каждой створки');
+    }
+    r.profile=sku;
+    if(!next.rails.includes(prev.upper))delete r.crossbar;
+    if(!next.tones.includes(r.finish)){
+      r.finish=next.tones[0];changes.push('Отделка изменена на '+finishes[r.finish][0]+' '+r.finish);
+    }
+    if((next.wide||sku==='165N')&&r.closer!=='off'){
+      r.closer='off';changes.push('Доводчик отключён, совместимость не подтверждена');
+    }
+    this.profileMessage=changes.join('. ');
+    this.paint();
+    this.dialog.querySelector('.ms-picker summary').focus();
+    this.dialog.querySelector('main').scrollTop=0;
   }
   paint(){
-    const r=this.recipe,n=r.leaves.length,i=this.active;
+    const r=this.recipe,n=r.leaves.length,i=this.active,s=msSeries(r);
+    const scroll=this.dialog.querySelector('main')?.scrollTop??0;
     const select=(name,title,options)=>'<label>'+title+'<select name="'+name+'">'+
-      Object.entries(options).map(([v,label])=>opt(v,label,r[name])).join('')+'</select></label>';
+      Object.entries(options).map(([v,label])=>opt(v,label,name==='crossbar'?s.upper:r[name])).join('')+'</select></label>';
     const row=(piece,j)=>'<div class="ms-row"><span>'+(j+1)+'</span><select name="kind" aria-label="Вставка '+(j+1)+'" data-row="'+j+'">'+
-      Object.entries(inserts).map(([k,[name]])=>opt(k,name,piece.kind)).join('')+'</select>'+
+      Object.entries(inserts).filter(([k])=>(k==='board')===s.wide).map(([k,[name]])=>opt(k,name,piece.kind)).join('')+'</select>'+
       '<input data-row="'+j+'" type="number" step="any" min="50" max="3000" aria-label="Высота зоны '+(j+1)+'" placeholder="Авто" value="'+(piece.mm??'')+'">'+
       '<button type="button" data-remove="'+j+'" aria-label="Удалить вставку '+(j+1)+'" '+(r.leaves[i].length===1?'disabled':'')+'>×</button></div>';
     this.dialog.innerHTML=`
-      <header><div><small>MODUS &nbsp; / &nbsp; MS 161</small><h2 id="ms161-title">Двери купе</h2></div>
+      <header><div><small>MODUS &nbsp; / &nbsp; MS ${s.sku}</small><h2 id="ms161-title">Двери купе</h2></div>
         <button type="button" data-action="exit" aria-label="Закрыть">×</button></header>
       <main>
         <section class="ms-design">
+          ${profileCards(s)}
+          ${this.profileMessage?'<p class="ms-change" role="status">'+this.profileMessage+'</p>':''}
           <div class="ms-fields">
             <label>Ширина проёма, мм<input name="width" type="number" min="500" max="5800" value="${this.width??''}"></label>
             <label>Высота проёма, мм<input name="height" type="number" min="500" max="3000" value="${this.height??''}"></label>
@@ -143,11 +193,13 @@ export class ModusUI{
           <div class="ms-layouts">${tracks[n].map(p=>'<button type="button" data-pattern="'+p+'" aria-label="'+[...p].map((v,i)=>leafName(p,i)).join(', ')+'" aria-pressed="'+(r.pattern===p)+'">'+[...p].map(v=>'<span class="ms-lane'+v+'"></span>').join('')+'</button>').join('')}</div>
           <small>Вид сверху. Нижняя линия ближе к вам.</small>
           <div class="ms-fields">
-            ${select('finish','Профили',Object.fromEntries(Object.entries(finishes).map(([k,[v]])=>[k,k+' · '+v])))}
-            ${select('seal','Уплотнитель 10/4',{BK:'Чёрный',CL:'Прозрачный'})}
-            ${select('closer','Мягкое закрывание',{off:'Без доводчика',auto:'Автоподбор',D1:'D1 · до 30 кг',D2:'D2 · до 35 кг',D3:'D3 · 15–30 кг',D4:'D4 · 30–50 кг'})}
+            ${select('finish','Отделка',Object.fromEntries(s.tones.map(k=>[k,k+' · '+finishes[k][0]])))}
+            ${select('crossbar','Поперечины и разделитель',Object.fromEntries(s.rails.map(k=>[k,'MS '+k+' / '+msRails[k].lower+' / '+msRails[k].divider])))}
+            ${select('closer','Мягкое закрывание',s.wide||s.sku==='165N'?{off:'Без доводчика'}:{off:'Без доводчика',auto:'Автоподбор',D1:'D1 · до 30 кг',D2:'D2 · до 35 кг',D3:'D3 · 15–30 кг',D4:'D4 · 30–50 кг'})}
             ${select('rollers','Комплект роликов',{'R3+':'R3+ · пластик',R4:'R4 · силикон'})}
+            ${s.wide?'':select('seal','Уплотнитель 10/4',{BK:'Чёрный',CL:'Прозрачный'})}
           </div>
+          <small>Комплект ${s.mode}, винт Ø${s.dia} мм. ${s.wide?'Ширина ЛДСП на 15 мм меньше створки.':s.sku==='120'?'Вычет на поперечины 50 мм.':''}</small>
           <h3>Заполнение сверху вниз</h3>
           <div class="ms-buttons">${r.leaves.map((l,j)=>'<button data-leaf="'+j+'" aria-pressed="'+(j===i)+'">'+(j+1)+'</button>').join('')}<small>${r.pattern[i]==='0'?'Задняя':'Передняя'} дорожка</small></div>
           <div class="ms-label">Материал <span>Зона, мм</span></div>
@@ -165,6 +217,7 @@ export class ModusUI{
       <footer><span role="alert"></span><button data-action="save">${this.original?'Применить':'Добавить в 3D'}</button></footer>`;
     if(this.applyRecipe)for(const el of this.dialog.querySelectorAll('[name=width],[name=height]'))el.readOnly=true;
     this.preview();
+    this.dialog.querySelector('main').scrollTop=scroll;
   }
   preview(){
     const el=s=>this.dialog.querySelector(s),err=el('[role=alert]'),save=el('[data-action=save]');
@@ -192,10 +245,13 @@ export class ModusUI{
       const close=p.system==='off'?p.rollers:p.system+' · '+(p.includesLower?'нижние ролики в комплекте':p.rollers)+
         (p.system==='D1'&&p.W<=780||p.system==='D2'&&p.W<=600?' · в одну сторону':'');
       el('.ms-info').innerHTML='<div class="ms-flex"><strong>Створка '+(i+1)+'</strong><b>'+num(p.W)+' × '+p.H+' мм</b></div>'+
-        '<p>≈ '+num(leaf.kg)+' кг · '+close+'</p><h3>Размеры вставок, мм</h3>'+
+        '<p>≈ '+num(leaf.kg)+' кг · '+close+'</p><p>Перехлёст '+p.series.overlap+' мм · поперечины '+num(p.cut)+' мм</p>'+
+        (!p.series.narrow&&p.H>(['140','150','155'].includes(p.series.sku)?2800:2650)?'<p class="ms-change">Проверьте допустимую высоту створки для этой серии.</p>':'')+
+        (p.leaves.some(l=>l.kg>60)?'<p class="ms-change">Расчётная масса створки превышает 60 кг. Проверьте комплект роликов.</p>':'')+
+        '<h3>Размеры вставок, мм</h3>'+
         leaf.pieces.map((b,j)=>'<div class="ms-flex"><span>'+(j+1)+'. '+b.name+'</span><b>'+num(b.w)+' × '+num(b.h)+'</b></div>').join('')+
         (p.system!=='off'?'<p>Зелёные отметки сверху · доводчики '+p.system+'. Эскиз без монтажной присадки.</p>':'')+
-        (leaf.dividers.length?'<p>Оси MS 415 от низа створки, мм · '+leaf.dividers.map(num).join(' / ')+'</p>':'');
+        (leaf.dividers.length?'<p>Оси MS '+p.series.divider+' от низа створки, мм · '+leaf.dividers.map(num).join(' / ')+'</p>':'');
       el('.ms-bom').innerHTML=p.lines.map(l=>'<div class="ms-flex"><span>'+l.code+(l.length?' · '+Math.round(l.quantity*1000/l.length)+' × '+num(l.length)+' мм':'')+'</span><b>'+num(l.quantity)+' '+l.unit+'</b></div>').join('');
     }catch(e){
       save.disabled=true;err.textContent=e.message;
@@ -207,17 +263,18 @@ export class ModusUI{
     const r=this.recipe,rows=r.leaves[this.active],d=b.dataset;
     if(d.action==='exit')return this.dialog.close();
     if(d.action==='save')return this.save();
+    if(d.profile)return this.chooseProfile(d.profile);
     if(d.count){
       const n=Number(d.count);
       if(n===r.leaves.length)return;
       r.leaves.forEach((l,i)=>{this.savedLeaves[i]=l});
-      r.leaves=Array.from({length:n},(_,i)=>this.savedLeaves[i]??[newPiece()]);
+      r.leaves=Array.from({length:n},(_,i)=>this.savedLeaves[i]??[newPiece(r)]);
       this.active=Math.min(this.active,n-1);r.pattern=tracks[n][0];
       if(r.travel)r.travel=r.leaves.map((_,i)=>r.travel[i]??[null,null]);
     }else if(d.pattern)r.pattern=d.pattern;
     else if(d.leaf!==undefined)this.active=Number(d.leaf);
     else if(d.remove!==undefined&&rows.length>1)rows.splice(Number(d.remove),1);
-    else if(d.action==='add'&&rows.length<12)rows.push(newPiece());
+    else if(d.action==='add'&&rows.length<12)rows.push(newPiece(r));
     else if(d.action==='equal')rows.forEach(x=>{x.mm=null});
     else if(d.action==='reverse')rows.reverse();
     else if(d.action==='copy')r.leaves=r.leaves.map(()=>structuredClone(rows));
@@ -228,12 +285,12 @@ export class ModusUI{
   save(){
     const {app,recipe,original,width,height}=this,a=app.adapter;
     try{
-      msPlan(width,height,recipe);
+      const {series}=msPlan(width,height,recipe);
       if(this.applyRecipe){
         const apply=this.applyRecipe;this.applyRecipe=null;this.dialog.close();apply(structuredClone(recipe));return;
       }
       const draft={...original,item_id:original?.item_id||'ms161-'+crypto.randomUUID(),module_type:'modus_ms161',
-        name:original?.name||'Двери купе · MS 161',width,height,depth:80,body_height:height,base_height:0,base:'plinth',layout:'doors',drawers:0,
+        name:original?.name&&original.name!==standardName(original.modus_ms161.profile??'161')?original.name:standardName(series.sku),width,height,depth:80,body_height:height,base_height:0,base:'plinth',layout:'doors',drawers:0,
         shelves:[],handles:'handleless',countertopEnabled:false,worktop_thickness:0,x:original?.x??0,z:original?.z??0,rotation:original?.rotation??0,modus_ms161:structuredClone(recipe)};
       if(original&&width!==original.width){
         const along=original.rotation%180?'z':'x';
@@ -246,7 +303,7 @@ export class ModusUI{
       const next=original?draft:findSpace(draft,a.items,a.room,a.selected,{enabled:true,alignment:'front',wallOffset:0,autoRotate:true});
       if(!next)throw Error('Для этого проёма нет места в комнате. Проверьте ширину и высоту.');
       const issue=a.validate(next);if(issue)throw Error(issue);
-      if(!app.interaction.change('Двери купе MS 161',()=>original?a.replace(next):a.insert(next)))throw Error(id('status').textContent||'Сначала завершите замер комнаты.');
+      if(!app.interaction.change(standardName(series.sku),()=>original?a.replace(next):a.insert(next)))throw Error(id('status').textContent||'Сначала завершите замер комнаты.');
       this.dialog.close();app.workspace?.panel('right',true,{focus:true});app.scene.fit('selected');
     }catch(e){this.dialog.querySelector('[role=alert]').textContent=e.message}
   }

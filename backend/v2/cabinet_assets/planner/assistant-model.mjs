@@ -189,7 +189,7 @@ export function fillingSummary(built){
   shelfParts.set(value,(shelfParts.get(value)??0)+1);
  }
  return [
-  ...(built.spec.coupeMS161?['Купе MS 161 · '+built.spec.coupeMS161.leaves.length+' ств. · '+built.spec.coupeMS161.finish]:[]),
+  ...(built.spec.coupeMS161?['Купе MS '+(built.spec.coupeMS161.profile??'161')+' · '+built.spec.coupeMS161.leaves.length+' ств. · '+built.spec.coupeMS161.finish]:[]),
   'Наполнение · полок '+shelves.length+' · штанг '+rods+' · шуфляд '+drawers,
   ...[...shelfParts].map(([value,count])=>'Полки '+count+' шт. · '+shelfDescription(choice(value,built.spec.thickness),count)),
   ...built.rods.map(rod=>'Секция '+(rod.section+1)+' · штанга AKS '+rodLabel(rod.article)+' · арт. '+rod.article+

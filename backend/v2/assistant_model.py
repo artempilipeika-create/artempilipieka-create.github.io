@@ -864,11 +864,14 @@ class KitchenHandlePreset(KitchenPullPosition):
 
 
 class ModusPanel(StrictModel):
-    kind: Literal['wood', 'glass', 'mirror']
+    kind: Literal['wood', 'glass', 'mirror', 'board']
     mm: float | None = Field(default=None, ge=50, le=3000, allow_inf_nan=False, strict=True)
 
 
 class ModusMS161(StrictModel):
+    # Keep both the original field names and the original JSON for older MS 161 projects.
+    profile: Literal['110','120','128','130','140','145','150','155','160','161','162','163','164','165','165N'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    crossbar: Literal['210','238','213','215','215N'] | None = Field(default=None, exclude_if=lambda v:v is None)
     travel: list[tuple[Annotated[int,Field(strict=True,ge=0,le=5800)] | None,
                        Annotated[int,Field(strict=True,ge=0,le=5800)] | None]] | None = Field(default=None,min_length=2,max_length=5,exclude_if=lambda v:v is None)
 
@@ -876,6 +879,23 @@ class ModusMS161(StrictModel):
     def travel_count(self):
         if self.travel is not None and len(self.travel)!=len(self.leaves):
             raise ValueError('Для каждой двери требуется своя пара ограничений хода.')
+        sku=self.profile or '161'
+        wide=sku=='128'
+        narrow=sku.startswith('16') and sku!='160'
+        rails=('238',) if wide else ('210',) if not narrow else (
+            ('215','215N') if sku in ('161','162') else ('215','213','215N'))
+        if self.crossbar is not None and self.crossbar not in rails:
+            raise ValueError(f'Поперечина не подходит для MS {sku}.')
+        if any((p.kind=='board')!=wide for leaf in self.leaves for p in leaf):
+            raise ValueError('Плита 18 мм применяется только с профилем MS 128.')
+        if sku in ('128','165N') and self.closer!='off':
+            raise ValueError(f'Для MS {sku} совместимость доводчика не подтверждена.')
+        tones={'128':('A00',),'160':('A00',),'165':('A00','A21','A25'),'165N':('A00','A21','A25')}
+        if (sku in tones and self.finish not in tones[sku] or
+                sku in ('110','140','145','150','155') and self.finish not in ('A00','A25') or
+                sku=='120' and self.finish in ('A18','A51') or sku=='130' and self.finish in ('A11','A18') or
+                sku=='163' and self.finish=='A51'):
+            raise ValueError(f'Проверьте отделку MS {sku}.')
         return self
 
     pattern: Literal['01', '10', '010', '101', '0110', '1001', '0101', '1010', '01010', '10101']
@@ -1573,7 +1593,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Без дна нижняя направляющая должна опираться на пол.')
             if (self.depth<300 or self.width-2*self.thickness<500 or
                     self.height-self.thickness*(1 if self.bottomFit=='none' else 2)<500):
-                raise ValueError('Проверьте размеры проёма MS 161.')
+                raise ValueError('Проверьте размеры проёма Modus.')
         if self.front and self.front.widthMode and (self.dresser or self.desk or self.kitchenModel
                 or self.recipe not in ('shelves','divided')):
             raise ValueError('Настройка ширины створок относится к распашному шкафу.')

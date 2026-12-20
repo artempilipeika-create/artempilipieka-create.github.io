@@ -282,11 +282,11 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    for(const leaf of [...plan.leaves].sort((a,b)=>a.lane-b.lane)){
      const x=X(-plan.B/2+leaf.x);
      for(const p of leaf.pieces){
-       const tint={wood:'#cfaa83',mirror:'#a4b7c6',glass:'#d9eae9'}[p.kind];
+       const tint={wood:'#cfaa83',board:'#f3f1e9',mirror:'#a4b7c6',glass:'#d9eae9'}[p.kind];
        drawing+=rect(x,Y(openingTop-plan.T+15+p.y+p.h),plan.W*k,p.h*k,tint,color);
      }
    }
-   drawing+=label(200,279,'MS 161 · '+plan.n+' ств. · '+plan.B+' × '+plan.T+' мм');
+   drawing+=label(200,279,'MS '+plan.series.sku+' · '+plan.n+' ств. · '+plan.B+' × '+plan.T+' мм');
  }
  return view==='sections'?'<g data-cabinet-art="">'+drawing+dimensions+handles+'</g>'+selectedOutline:drawing;
 }

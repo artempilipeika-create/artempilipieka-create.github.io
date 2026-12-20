@@ -540,7 +540,7 @@ export class AssistantUI{
    this.number('width','Ширина, мм',sliding?500+2*this.fields.thickness:200,2400);heightControl(this);this.number('depth','Глубина ЛДСП, мм',sliding?300:200,1200);
    if(sliding){
     const space=el('p');space.dataset.coupeDepth='';this.form.append(space);
-    this.form.append(el('small','На шаге «Фасады» выберите от 2 до 5 раздвижных дверей, вставки и фурнитуру MS 161.'));
+    this.form.append(el('small','На шаге «Фасады» выберите профиль Modus, от 2 до 5 раздвижных дверей, вставки и фурнитуру.'));
    }
    this.finishedDimensionControls();
    this.select(this.form,'Толщина корпуса, мм',[...new Set([16,18,25,this.fields.thickness])].map(n=>[n,n+' мм']),this.fields.thickness,v=>{this.fields.thickness=Number(v);resizeDividerChoices(this.fields);if(!supportsCarcassJoints(this.fields))delete this.fields.joints;this.fields.shelfChoices=shelfRows(this.fields).map(row=>row.map(value=>{try{choice(value,Number(v));return value;}catch{return defaultShelf;}}));this.shelfDrafts={};this.serial.body++;this.materials.body=null;this.materialChanged.body=true;this.changed();});

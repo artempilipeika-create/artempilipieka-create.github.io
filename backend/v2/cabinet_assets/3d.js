@@ -1677,7 +1677,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     try{coupe.push(...globalThis.MF_MODUS_MS161.attachedKits(state.items));}
     catch(e){if(editable)throw e;status(e.message);return;}
   }
-  if(coupe.length&&!editable){status('Для MS 161 выберите «БАЗИС .b3d». Комплект собирается на станции.');return;}
+  if(coupe.length&&!editable){status('Для купе Modus выберите «БАЗИС .b3d». Комплект собирается на станции.');return;}
   const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank'&&x.module_type!=='modus_ms161');
   let socketItems=[];
   if(state.room?.features?.some(f=>f.kind==='socket')){
@@ -2020,7 +2020,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
       const kit=globalThis.MF_MODUS_MS161.msNative(it);
       if(it.host_blank_id){
         const host=payload.items.find(row=>row.blank_item_id===it.host_blank_id&&row.blank);
-        if(!host?.cabinet_block?.id)throw Error('Для MS 161 требуется крыша в составе шкафа.');
+        if(!host?.cabinet_block?.id)throw Error('Для купе Modus требуется крыша в составе шкафа.');
         kit.host_blank_id=it.host_blank_id;
         kit.elevation_mm=it.elevation_mm;
       }

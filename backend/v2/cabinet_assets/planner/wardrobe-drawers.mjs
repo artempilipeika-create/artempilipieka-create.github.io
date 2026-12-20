@@ -116,7 +116,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   const hingeRight=row?rowHinge('right'):s.front?.fitInternalHinges?fittedHinge('right'):i===widths.length-1&&onSide('right');
   const pads=[bank.coupeLeft??0,bank.coupeRight??0];
   if(pads.some(Boolean)&&(!s.coupeMS161||!internal||pads.some(v=>![0,18,50].includes(v))))
-    throw Error('Проставки купе предназначены для внутренних шуфляд MS 161.');
+    throw Error('Проставки предназначены для внутренних шуфляд купе Modus MS 161 и других профилей MS.');
   if(pads.includes(50)&&s.thickness!==18)throw Error('Для узла 50 мм с креплением в торец нужны стойки 18 мм.');
   if(pads[0]===50&&i===0&&!rightBank&&panelThickness(s,'left')!==18||
      pads[1]===50&&i===widths.length-1&&(!shared||rightBank)&&panelThickness(s,'right')!==18)

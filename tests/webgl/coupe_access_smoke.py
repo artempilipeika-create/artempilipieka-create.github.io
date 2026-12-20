@@ -30,6 +30,20 @@ def scenario(page, projects, pid):
     expect(panel).not_to_contain_text('С обеих сторон')
     q.button(form,'4. Фасады').click()
     form.locator('[data-coupe-edit]').click()
+    dialog=page.locator('#ms161')
+    for sku in ('120','128','161'):
+        dialog.locator('.ms-picker summary').click()
+        expect(dialog.locator('[data-profile]')).to_have_count(15)
+        dialog.locator(f'[data-profile="{sku}"]').click()
+        expect(dialog.locator('.ms-picker summary')).to_contain_text('MS '+sku+' ·')
+        if sku=='120':
+            expect(dialog.locator('.ms-info')).to_contain_text('поперечины 845 мм')
+        if sku=='128':
+            expect(dialog.locator('[name=kind]').first).to_have_value('board')
+            expect(dialog.locator('[name=finish]')).to_have_value('A00')
+            expect(dialog.locator('.ms-info')).to_contain_text('880 ×')
+    dialog.locator('[name=finish]').select_option('A25')
+    expect(dialog.locator('[name=kind]').first).to_have_value('wood')
     page.locator('#ms161 [data-count="3"]').click()
     page.locator('#ms161 [data-action="save"]').click()
     expect(panel).to_contain_text('1,17 мм')

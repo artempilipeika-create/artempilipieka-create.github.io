@@ -356,13 +356,13 @@ export function clearanceSession(items,entries,room,motion){
   let blocked=null;
   if(face.assistant_carcass?.spec?.coupeMS161){
    const row=groupAccess(items.filter(own)).find(r=>r.key===key);
-   if(!row)throw Error('Не удалось проверить шуфляду MS 161.');
+   if(!row)throw Error('Не удалось проверить шуфляду купе Modus.');
    motion.coupeTarget=row;
    if(row.status==='error'&&row.travel<=travel){
     const top=items.find(it=>own(it)&&it.item_id.endsWith(':top'));
     const edge=row.contacts.reduce((a,b)=>a.lane<=b.lane?a:b);
     const x=(edge.lo+edge.hi-face.assistant_carcass.spec.width)/2+face.assistant_carcass.spec.thickness;
-    const z=top.depth/2-80+3.35+edge.lane*39.1;
+    const z=top.depth/2-80+row.stileInset+edge.lane*39.1;
     blocked={time:row.travel/Math.max(travel,1),moving:face.name,obstacle:accessText(row),
      point:point([x,face.height/2,z],Math.cos(yaw),Math.sin(yaw),[top.x,face.elevation_mm,top.z])};
    }
