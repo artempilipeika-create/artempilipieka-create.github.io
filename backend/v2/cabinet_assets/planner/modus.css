@@ -91,3 +91,95 @@
  #ms161 .ms-buttons small{font-size:11px}
  #ms161 [data-action=save]{padding:10px}
 }
+
+/* The sliding wardrobe shares one viewport with the editable elevation. */
+#planner-assistant-dialog[data-coupe] .assistant-visuals {
+  grid-template-columns:minmax(0,1fr);gap:8px;
+}
+#planner-assistant-dialog[data-coupe] .assistant-visuals:not(:has(.wardrobe-live:not([hidden]))) .coupe-modes,
+#planner-assistant-dialog[data-coupe] .assistant-visuals[data-coupe-mode=drawing] .wardrobe-live,
+#planner-assistant-dialog[data-coupe] .assistant-visuals:has(.wardrobe-live:not([hidden])) .cell-zoom,
+#planner-assistant-dialog[data-coupe] .assistant-visuals:not([data-coupe-mode=drawing]):has(.wardrobe-live:not([hidden])) .assistant-drawing {
+  display:none;
+}
+#planner-assistant-dialog[data-coupe] .coupe-modes {
+  display:flex;align-items:center;gap:4px;padding:4px;border-radius:12px;background:#eaf0eb;flex-wrap:wrap;
+}
+#planner-assistant-dialog[data-coupe] :is(.coupe-modes,.wardrobe-live) button {
+  margin:0;padding:7px 11px;font-size:13px;border:1px solid #c6d3cb;border-radius:8px;
+}
+#planner-assistant-dialog[data-coupe] .coupe-modes button:not([data-expand-coupe]) {
+  flex:1 1 auto;border-color:transparent;background:transparent;
+}
+#planner-assistant-dialog[data-coupe] .coupe-modes button[data-coupe-view][aria-pressed=true],
+#planner-assistant-dialog[data-coupe] .wardrobe-live button[aria-pressed=true] {
+  background:#20583f;color:#fff;border-color:#20583f;
+}
+#planner-assistant-dialog[data-coupe] :is(.coupe-modes,.wardrobe-live) button:hover {
+  box-shadow:inset 0 0 0 1px #49816a;
+}
+#planner-assistant-dialog[data-coupe] .wardrobe-live {
+  display:flex;flex-direction:column;background:#f5f3ee;border:1px solid #d5dad3;border-radius:14px;
+}
+#planner-assistant-dialog[data-coupe] .wardrobe-live canvas {
+  height:clamp(245px,50dvh,670px);cursor:grab;
+}
+#planner-assistant-dialog[data-coupe] .wardrobe-live>.mf-preview-views {
+  order:-2;justify-content:center;gap:5px;padding:10px 6px 0;
+}
+#planner-assistant-dialog[data-coupe] .wardrobe-live canvas {order:-1}
+#planner-assistant-dialog[data-coupe] .wardrobe-live h3,
+#planner-assistant-dialog[data-coupe] .wardrobe-live>div:first-child:has(select[hidden]) {display:none}
+#planner-assistant-dialog[data-coupe] .wardrobe-live>div:not(.mf-preview-views) {
+  flex-wrap:wrap;justify-content:center;gap:6px;padding:4px 8px;
+}
+#planner-assistant-dialog[data-coupe] .wardrobe-live .coupe-leaves {order:-1}
+#planner-assistant-dialog[data-coupe] .wardrobe-live select {
+  flex:1 1 125px;width:0;min-width:0;max-width:320px;font-size:13px;height:34px;
+}
+#planner-assistant-dialog[data-coupe] .wardrobe-live :is(output,.coupe-note:not(:empty)) {
+  font-size:13px;line-height:1.35;color:#67461a;background:#fff2d6;padding:6px 10px;text-align:center;
+}
+#planner-assistant-dialog[data-coupe] .coupe-size {
+  margin:8px 0 0;text-align:center;color:#244532;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;
+}
+#planner-assistant-dialog[data-coupe] .coupe-info {
+  padding:2px 8px 10px;text-align:center;font-size:12px;color:#516457;
+}
+#planner-assistant-dialog[data-coupe] .assistant-visuals[data-coupe-mode=drawing] .assistant-drawing {
+  height:auto;grid-template-rows:auto clamp(275px,54dvh,700px) auto auto;
+}
+#planner-assistant-dialog[data-coupe][data-zoom] .assistant-visuals .wardrobe-live canvas {
+  height:calc(100dvh - 295px);min-height:180px;
+}
+#planner-assistant-dialog[data-coupe][data-zoom] .assistant-visuals .assistant-drawing {
+  height:calc(100dvh - 96px);grid-template-rows:auto minmax(0,1fr) auto;
+}
+#planner-assistant-dialog[data-coupe] .coupe-board {
+  grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 10px;
+}
+#planner-assistant-dialog[data-coupe] .coupe-board :is(p,small,.assistant-material-results) {grid-column:1/-1}
+#planner-assistant-dialog[data-coupe] .coupe-board :is(p,.assistant-material-results button) {
+  display:flex;align-items:center;gap:10px;text-align:left;overflow-wrap:anywhere;
+}
+#planner-assistant-dialog[data-coupe] :is(.coupe-board,.coupe-inserts) p {margin:0;color:#253f32}
+#planner-assistant-dialog[data-coupe] .coupe-board label {font-size:0}
+#planner-assistant-dialog[data-coupe] .coupe-board input {margin:0;font-size:14px;min-height:38px}
+#planner-assistant-dialog[data-coupe] .coupe-board>button {font-size:13px;min-height:38px;margin:0}
+#planner-assistant-dialog[data-coupe] .coupe-board small {color:#57665c}
+#planner-assistant-dialog[data-coupe] .coupe-sample {
+  display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:8px;overflow:hidden;
+  color:#516457;background:#f2f4ef;border:1px solid #0002;
+}
+.coupe-sample img {width:100%;height:100%;object-fit:cover}
+@media(min-width:801px) {
+  #planner-assistant-dialog[data-coupe] .assistant-grid {grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)}
+}
+@media(max-width:800px) {
+  #planner-assistant-dialog[data-coupe][open] .assistant-visuals {position:static;gap:6px}
+  #planner-assistant-dialog[data-coupe] .wardrobe-live canvas {height:clamp(185px,33dvh,340px)}
+  #planner-assistant-dialog[data-coupe] :is(.coupe-modes,.wardrobe-live) button {padding:7px 6px;font-size:12px}
+  #planner-assistant-dialog[data-coupe] .assistant-visuals[data-coupe-mode=drawing] .assistant-drawing {
+    grid-template-rows:auto clamp(190px,33dvh,340px) auto;
+  }
+}
