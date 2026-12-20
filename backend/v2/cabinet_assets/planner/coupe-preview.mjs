@@ -2,9 +2,16 @@ import * as THREE from './vendor/three.module.js';
 import {InteriorScene} from './interior-scene.mjs';
 import {sectionAccess} from './coupe-options.mjs';
 import {coupeReport,mmLabel} from './coupe-access.mjs';
-import {msCabinetPlan,msOpening} from './modus-ms161.mjs';
+import {msCabinetPlan,msOpening,inserts} from './modus-ms161.mjs';
 import {materialVisual} from './material-visuals.mjs';
 
+// The fixed 10 mm Modus recipe is independent of the selected 18 mm drawer front.
+// Pinned to the actual BYSPAN image in materials/user-textures.json. Its scan scale is approximate.
+export const oakInsert={
+  article:'376 WML (10мм)',thickness:10,
+  visual:{texture_url:'/account/planner/materials/user-4bee8fc831ca27665cfabb04.jpg',texture_size_mm:[1345.8574,1000]}
+};
+const oak=()=>inserts.wood[1]===oakInsert.article&&inserts.wood[2]===oakInsert.thickness;
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(text,run){
   const b=element('button',text);
@@ -28,8 +35,14 @@ export function insertCard(ui){
   card.append(element('legend','Двери купе · Modus MS '+(r.profile??'161')));
   try{
     const plan=msCabinetPlan(s);
-    for(const [i,leaf] of plan.leaves.entries())
-      card.append(element('p','Створка '+(i+1)+' · '+leaf.pieces.map(b=>b.name).join(' / ')));
+    for(const [i,leaf] of plan.leaves.entries()){
+      const line=element('p','Створка '+(i+1)+' · '+leaf.pieces.map(b=>b.name).join(' / '));
+      for(const kind of new Set(leaf.pieces.map(b=>b.kind).reverse())){
+        const tile=kind==='wood'&&oak()?sample(oakInsert):sample({color:{glass:'#cadbdc',mirror:'#bbc4cd',board:'#f0f0ec'}[kind]});
+        tile.dataset.insert=kind;line.prepend(tile);
+      }
+      card.append(line);
+    }
   }catch(e){card.append(element('p',e.message));}
   const edit=button('Настроить двери и вставки',()=>{
     ui.coupePreview.choose('doors');
@@ -141,7 +154,7 @@ export class CoupePreview{
       p.select.replaceChildren(new Option('Выберите ящик',''),...drawers.map(r=>new Option(r.label,r.key)));
       p.select.dataset.bank='coupe';
       p.select.hidden=p.drawerButton.hidden=!drawers.length;
-      this.frameLight();this.decor.view.adapter.items=p.adapter.items;
+      this.frameLight();this.textureInserts();this.decor.view.adapter.items=p.adapter.items;
       this.refreshThings();
     }
     p.toggleFaces.hidden=true;
@@ -174,6 +187,25 @@ export class CoupePreview{
         this.indicator();
       }},onInteriorChange:()=>this.indicator()};
     this.decor=new InteriorScene(view);this.decor.pack=p.owner.interior?.pack;
+  }
+  textureInserts(){
+    const kit=this.live.slidingKit;
+    if(!kit||!oak()||!kit.children.some(m=>m.userData.modus?.kind==='wood'))return;
+    if(!this.oakMap){
+      const {url,size}=materialVisual(oakInsert);
+      const map=new THREE.TextureLoader().load(url,()=>{
+        if(this.oakMap===map){this.textureInserts();this.live.invalidate();}
+      },undefined,()=>{}); // Keep the existing warm fallback colour on failure.
+      map.wrapS=map.wrapT=THREE.RepeatWrapping;
+      map.repeat.set(1000/size[0],1000/size[1]);
+      map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+      this.oakMap=map;
+    }
+    if(!this.oakMap.image)return;
+    for(const piece of kit.children){
+      if(piece.userData.modus?.kind!=='wood'||piece.material.map===this.oakMap)continue;
+      piece.material.map=this.oakMap;piece.material.color.set('#ffffff');piece.material.needsUpdate=true;
+    }
   }
   frameLight(){
     const p=this.live,sun=p.sun,centre=p.bounds.getCenter(new THREE.Vector3());
@@ -215,6 +247,7 @@ export class CoupePreview{
   release(){
     this.decor?.dispose();this.decor=null;
     this.floor?.geometry.dispose();this.floor?.material.dispose();this.floor=null;
+    this.oakMap?.dispose();this.oakMap=null;
     this.hook?.dispose();this.steel?.dispose();this.hook=this.steel=null;
     this.live.sun?.shadow.dispose();this.live.sun=null;
   }

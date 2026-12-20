@@ -230,3 +230,16 @@ test('coupe preview uses the lower rail to limit the upper garments in a double 
  assert.ok(right.every(p=>p.y>rails[0].y+15||p.y+p.h<=rails[0].y+18));
  assert.ok(plan.some(p=>p.id==='coat'&&p.x<0));
 });
+
+test('the preview swatch is exactly the 10 mm Modus insert, not the internal front',async()=>{
+ const base='../../backend/v2/cabinet_assets/planner/';
+ const {oakInsert}=await import(base+'coupe-preview.mjs');
+ const {inserts}=await import(base+'modus-ms161.mjs');
+ const {readFileSync}=await import('node:fs');
+ const {variants}=JSON.parse(readFileSync(new URL(base+'materials/user-textures.json',import.meta.url)));
+ const record=Object.values(variants).find(v=>v.article===inserts.wood[1]&&v.thickness===inserts.wood[2]);
+ assert.equal(record.article,oakInsert.article);
+ assert.equal(record.thickness,oakInsert.thickness);
+ assert.equal(record.texture_url,oakInsert.visual.texture_url);
+ assert.deepEqual(record.texture_size_mm,oakInsert.visual.texture_size_mm);
+});
