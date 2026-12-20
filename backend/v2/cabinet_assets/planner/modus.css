@@ -118,7 +118,7 @@
 #planner-assistant-dialog[data-coupe] :is(.coupe-modes,.wardrobe-live) button:hover {
   box-shadow:inset 0 0 0 1px #49816a;
 }
-#planner-assistant-dialog[data-coupe] .wardrobe-live {
+#planner-assistant-dialog[data-coupe] .assistant-visuals:is([data-coupe-mode=doors],[data-coupe-mode=inside]) .wardrobe-live:not([hidden]) {
   display:flex;flex-direction:column;background:#f5f3ee;border:1px solid #d5dad3;border-radius:14px;
 }
 #planner-assistant-dialog[data-coupe] .wardrobe-live canvas {
@@ -131,7 +131,7 @@
 #planner-assistant-dialog[data-coupe] .wardrobe-live h3,
 #planner-assistant-dialog[data-coupe] .wardrobe-live>div:first-child:has(select[hidden]) {display:none}
 #planner-assistant-dialog[data-coupe] .wardrobe-live>div:not(.mf-preview-views) {
-  flex-wrap:wrap;justify-content:center;gap:6px;padding:4px 8px;
+  display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:4px 8px;
 }
 #planner-assistant-dialog[data-coupe] .wardrobe-live .coupe-leaves {order:-1}
 #planner-assistant-dialog[data-coupe] .wardrobe-live select {
@@ -146,13 +146,13 @@
 #planner-assistant-dialog[data-coupe] .coupe-info {
   padding:2px 8px 10px;text-align:center;font-size:12px;color:#516457;
 }
-#planner-assistant-dialog[data-coupe] .assistant-visuals[data-coupe-mode=drawing] .assistant-drawing {
+#planner-assistant-dialog[data-coupe] .assistant-visuals[data-coupe-mode=drawing]:has(.wardrobe-live) .assistant-drawing {
   height:auto;grid-template-rows:auto clamp(275px,54dvh,700px) auto auto;
 }
 #planner-assistant-dialog[data-coupe][data-zoom] .assistant-visuals .wardrobe-live canvas {
   height:calc(100dvh - 295px);min-height:180px;
 }
-#planner-assistant-dialog[data-coupe][data-zoom] .assistant-visuals .assistant-drawing {
+#planner-assistant-dialog.assistant-wizard[open][data-coupe][data-zoom] .assistant-visuals .assistant-drawing {
   height:calc(100dvh - 96px);grid-template-rows:auto minmax(0,1fr) auto;
 }
 #planner-assistant-dialog[data-coupe] .coupe-board {
@@ -179,7 +179,7 @@
   #planner-assistant-dialog[data-coupe][open] .assistant-visuals {position:static;gap:6px}
   #planner-assistant-dialog[data-coupe] .wardrobe-live canvas {height:clamp(185px,33dvh,340px)}
   #planner-assistant-dialog[data-coupe] :is(.coupe-modes,.wardrobe-live) button {padding:7px 6px;font-size:12px}
-  #planner-assistant-dialog[data-coupe] .assistant-visuals[data-coupe-mode=drawing] .assistant-drawing {
+  #planner-assistant-dialog[data-coupe] .assistant-visuals[data-coupe-mode=drawing]:has(.wardrobe-live) .assistant-drawing {
     grid-template-rows:auto clamp(190px,33dvh,340px) auto;
   }
 }

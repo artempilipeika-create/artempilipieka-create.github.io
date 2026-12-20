@@ -113,6 +113,7 @@ export class WardrobePreview{
     this.outline?.material.color.set(key&&this.motion.coupeTarget?.status==='error'?0xe33225:0x2376c5);
     const noun=this.coupe?'ящик':this.magic?'корзины':this.innerCount?'корзину':'шуфляду';
     this.drawerButton.textContent=(key?'Задвинуть ':'Выдвинуть ')+noun;
+    if(this.coupe)message=message.replace(/\.\.$/,'.');
     this.travelNotice.textContent=message;this.travelNotice.hidden=!message;
   }
   init(owner){

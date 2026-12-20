@@ -154,7 +154,6 @@ export class AssistantUI{
   this.isDresser=mode==='update'?Boolean(selected?.dresser):product==='dresser';
   this.isDesk=mode==='update'?Boolean(selected?.desk):product==='desk';
   this.isCoupe=mode==='update'?Boolean(selected?.coupeMS161):product==='wardrobe'&&preset==='ms161';
-  this.coupePreview.enable(this.isCoupe);
   this.preset=preset;
   this.photoPlan=photoPlan;
   const name=this.isDesk?'Письменный стол':this.isDresser?(photoPlan?.product==='bench'?'Банкетка':dresserName(preset)):this.isCoupe?'Шкаф-купе':'Шкаф';
@@ -176,6 +175,7 @@ export class AssistantUI{
   this.mode.value=mode==='update'?'update':'create';this.reset();this.dialog.showModal();this.steps[this.step??0].focus();
  }
  reset(){
+  this.coupePreview?.enable(this.isCoupe);
   this.library?.reset();
   this.epoch=(this.epoch||0)+1;this.serial.body++;this.serial.back++;this.serial.front++;this.serial.drawer++;this.serial.metal++;
   const c=this.mode.value==='update'?this.current:null,s=c?.metadata.spec;

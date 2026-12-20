@@ -56,6 +56,7 @@ export class CoupePreview{
       this.wanted=!(this.decor?.loading||this.decor?.active);this.note.textContent='';this.refreshThings();
     });
     this.things.dataset.coupeThings='';
+    this.things.title='Модели Tripo Studio для просмотра. Вещи не входят в заказ.';
     p.root.querySelector('.mf-preview-views').prepend(this.things);
     this.leaves=element('div');this.leaves.className='coupe-leaves';
     this.section=element('select');this.section.setAttribute('aria-label','Секция для доступа');
@@ -120,7 +121,12 @@ export class CoupePreview{
     this.updateSlide();p.invalidate();
   }
   drawer(key){
-    this.sliding=false;if(key)this.choose('doors');else this.updateSlide();
+    this.sliding=false;
+    if(key){
+      const drawer=this.drawers.find(row=>row.key===key);
+      if(drawer)this.section.selectedIndex=drawer.section;
+      this.choose('doors');
+    }else this.updateSlide();
   }
   sync(built,changed){
     const p=this.live,ui=this.ui;
@@ -131,7 +137,7 @@ export class CoupePreview{
       const old=this.section.selectedIndex;
       this.section.replaceChildren(...this.access.map((_,i)=>new Option('Секция '+(i+1),String(i))));
       if(old>=0&&old<this.access.length)this.section.selectedIndex=old;
-      const drawers=coupeReport(built.spec,built.items,built.fittings).filter(row=>row.slot!=null);
+      const drawers=this.drawers=coupeReport(built.spec,built.items,built.fittings).filter(row=>row.slot!=null);
       p.select.replaceChildren(new Option('Выберите ящик',''),...drawers.map(r=>new Option(r.label,r.key)));
       p.select.dataset.bank='coupe';
       p.select.hidden=p.drawerButton.hidden=!drawers.length;
@@ -180,6 +186,20 @@ export class CoupePreview{
   indicator(){
     const layer=this.decor;if(!layer)return;
     layer.visibility();
+    // Thin metal hooks are incomplete on some of the compact Tripo meshes.
+    // The top of each garment is registered 18 mm above its rail centre.
+    for(const mesh of layer.root.children){
+      if(mesh.userData.support!=='rail'||mesh.children.length)continue;
+      if(!this.hook){
+        const path=new THREE.CatmullRomCurve3([[-19,0],[-13,14],[0,18],[15,11],[17,-10],[0,-39],[0,-115]]
+          .map(([z,y])=>new THREE.Vector3(0,y*.001,z*.001)));
+        this.hook=new THREE.TubeGeometry(path,24,.0023,6,false);
+        this.steel=new THREE.MeshStandardMaterial({color:'#817869',metalness:.48,roughness:.36});
+      }
+      const hook=new THREE.Mesh(this.hook,this.steel);
+      hook.position.y=1-.018/mesh.scale.y;
+      hook.scale.set(1,1,1).divide(mesh.scale);mesh.add(hook);
+    }
     const count=layer.root.children.length;
     this.things.textContent=layer.loading?'Загрузка вещей…':'С вещами';
     this.things.setAttribute('aria-pressed',String(Boolean(layer.active&&count||layer.loading)));
@@ -195,6 +215,7 @@ export class CoupePreview{
   release(){
     this.decor?.dispose();this.decor=null;
     this.floor?.geometry.dispose();this.floor?.material.dispose();this.floor=null;
+    this.hook?.dispose();this.steel?.dispose();this.hook=this.steel=null;
     this.live.sun?.shadow.dispose();this.live.sun=null;
   }
 }
