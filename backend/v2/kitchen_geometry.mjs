@@ -378,7 +378,8 @@ if(scene.modusKits){
   const bills=scene.modusKits.map(args=>{
     try{
       const plan=msPlan(...args);
-      return {lines:plan.lines,areas:msAreas,cuts:plan.leaves.flatMap(l=>l.pieces.map(({w,h,t})=>[w,h,t]))};
+      return {lines:plan.lines,areas:msAreas,cuts:plan.leaves.flatMap(l=>l.pieces.map(({w,h,t})=>[w,h,t])),
+        doorHeight:plan.H,system:plan.system,divisions:plan.leaves.map(l=>l.dividers.length)};
     }catch(error){return {error:error.message}}
   });
   process.stdout.write(JSON.stringify(bills));

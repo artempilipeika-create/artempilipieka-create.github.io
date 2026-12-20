@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .material_prices import hardware_price_key
+from .modus_estimate import MS_PURCHASES
 from .modus_frame_estimate import DIVIDER_RATES
 from .sink_drawers import KITS as SINK_KITS, sink_purchase_rows
 
@@ -37,10 +38,11 @@ def hardware_catalogue():
                          supplier=supplier.get('url') or (rate.get('source') if not rate.get('reference') else None))
 
     add('Z1','Алюминиевый профиль Z1','m')
-    for sku, estimate in DIVIDER_RATES.items():
+    for sku, estimate in {**DIVIDER_RATES, **MS_PURCHASES}.items():
         if rates.get(sku, {}).get('price') is None:
+            suffix = ' · ориентир по '+estimate['reference'] if estimate.get('reference') else ''
             rates[sku] = dict(estimate, price=float(estimate['price']),
-                              name=estimate['name']+' · ориентир по '+estimate['reference'])
+                              name=estimate['name']+suffix)
         add(sku, estimate['name'], estimate['unit'])
     for code, item in read('hardware-supplements').items():
         add(code, item['name'], item['unit'])
