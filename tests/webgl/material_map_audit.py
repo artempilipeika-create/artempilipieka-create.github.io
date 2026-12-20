@@ -39,6 +39,11 @@ def audit():
                     k=min(w,h)
                     counts['<128' if k<128 else '128–255' if k<256 else '256–511' if k<512 else '512–1023' if k<1024 else '1024+']+=1
                     if k<256: issues.append((a,w,h,photos.get(a)))
+                    if a in ["user-c5e852f01d90b11f00349829.png","bazis-f950a9be64b8d88f43f029de.webp","user-3f80f2f1d630068c7c60866b.png","bazis-cb2644a0ffed148f0e6f1728.webp","user-1a43651bbbbbf6634b4295bf.png","bazis-aa857c0cd5327a096f591bcd.webp"]:
+                        import numpy as np
+                        rgb=np.asarray(im,dtype=float)[:,:,:3]
+                        gradients=[abs(np.diff(rgb,axis=i)).mean() for i in [0,1]]
+                        print('COMPARE',a,(w,h),rgb.mean(axis=(0,1)).round(1).tolist(),round(gradients[1]/gradients[0],3))
                     checked[a]=(w,h)
             except Exception as e:
                 errors.append([group,a,repr(e)])

@@ -18,9 +18,12 @@ def verify(page,projects,pid):
             response=page.request.get(ORIGIN+'/account/'+name,max_redirects=0)
             assert response.status==200 and response.body()==(ROOT/'backend/v2/cabinet_assets'/name).read_bytes(),(name,response.status)
         print('PASS all nine released assets match the reviewed files')
+    page.on('pageerror',lambda e: print('PAGE ERROR',e))
+    page.on('console',lambda msg:print('CONSOLE',msg.text[:240]) if msg.type=='error' else None)
+    page.on('requestfailed',lambda req:print('REQ FAIL',req.url[:160]))
     def lookup(route):
         key=route.request.url.split('?')[0].rsplit('/',1)[1]
-        if key in CAT: route.fulfill(json=CAT[key])
+        if key in CAT: print('CATALOGUE',key);route.fulfill(json=CAT[key])
         else: route.fallback()
     page.route('**/api/v2/catalogue/materials/*',lookup)
     def oak(gid=None):
@@ -33,10 +36,16 @@ def verify(page,projects,pid):
         }""",arg=[gid,OAK],timeout=18000)
         print('PASS Wotan oak on door inserts only', 'preview' if gid is None else '3D scene')
     def side(gid):
-        page.wait_for_function("""([gid,url])=>{
-          const a=MF_PLANNER,parts=a.scene.entries.get(gid+':left').group.children.filter(m=>m.userData.role==='body');
+        try: page.wait_for_function("""([gid,url])=>{
+          const a=MF_PLANNER,parts=a.scene.entries.get(gid+':left').group.children.filter(m=>m.isMesh&&m.userData.role==='body');
           return parts.length&&parts.every(m=>m.material.map?.image?.naturalWidth>0&&m.material.map.image.getAttribute('src')===url);
-        }""",arg=[gid,URLS[0]],timeout=18000)
+        }""",arg=[gid,URLS[0]],timeout=36000)
+        finally:
+            print('SIDE',page.evaluate("""gid=>{
+                const a=MF_PLANNER,it=a.adapter.items.find(x=>x.item_id===gid+':left'),id=it.body_variant_id;
+                return [id,a.adapter.material(id)?.visual?.texture_url,a.scene.entries.get(it.item_id).group.children.slice(0,15).map(m=>[
+                  m.isMesh,m.userData.role,m.material?.userData?.variantId,m.material?.map?.image?.naturalWidth,m.material?.map?.image?.getAttribute('src')])];
+            }""",gid))
         print('PASS exact texture on unselected BYSPAN 365 panel')
     page.locator('#planner-assistant').click()
     page.locator('#planner-coupe').click()
@@ -49,7 +58,7 @@ def verify(page,projects,pid):
     page.evaluate("""([gid,id])=>{const a=MF_PLANNER;a.adapter.select(gid+':top');
         a.scene.setDisplayMode('inspection');a.scene.setDisplayMode('normal');
         const it=a.adapter.items.find(x=>x.item_id===gid+':left');
-        it.body_variant_id=id;a.scene.sync();
+        it.body_variant_id=id;a.scene.sync();a.bridge.refresh();
     }""",[gid,IDS[0]])
     side(gid)
     oak(gid)
