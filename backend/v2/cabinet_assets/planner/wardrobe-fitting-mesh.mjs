@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import shapes from './wardrobe-fitting-meshes.json' with {type:'json'};
-import {panelFittings} from './wardrobe-fittings.mjs';
+import {isFittedRod,panelFittings} from './wardrobe-fittings.mjs';
 
 function outlines(loops,depth){
  const paths=loops.map(loop=>{
@@ -45,8 +45,17 @@ export function buildFittingMeshes(factory,group,it,ghost){
      const key='wardrobe-fitting:'+r.variant+':'+i+(p.stretch?':'+delta:'');
      const g=factory.acquire(key,()=>originalMesh(p,delta,r.p.pitch));
      const role=r.p.series==='Доски'&&p.color==='graphite'?'ironingGrey':roles[p.color];
-     const mesh=factory.mesh(group,role,g,key,r.x-ax+(p.f??0)*delta,r.y-ay-(it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness),r.z-az,null,ghost);
+     const roof=it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness;
+     const mesh=factory.mesh(group,role,g,key,r.x-ax+(p.f??0)*delta,r.y-ay-roof,r.z-az,null,ghost);
      mesh.userData.article=r.p.article;mesh.userData.fittingId=r.id;
+     if(p.stretch&&isFittedRod(r)){
+       // Only the continuous bar can carry hangers. The two holder types have different drops.
+       if(!g.boundingBox)g.computeBoundingBox();
+       const bar=g.boundingBox,room=r.room;
+       const hook=r.y-ay+bar.max.y*1000+3;
+       mesh.userData.displayRail={left:room.left,width:room.width,z:r.z,
+         rear:room.rear,usableDepth:room.usableDepth,y:hook-roof,clear:hook-room.low-12};
+     }
    }
  }
 }

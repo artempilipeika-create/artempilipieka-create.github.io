@@ -31,6 +31,8 @@ def furniture_menu(page, projects, project_id):
     page.locator('#planner-assistant').click()
     picker=page.get_by_role('dialog',name='Собрать мебель')
     expect(picker.locator('button strong')).to_have_text(['Распашной шкаф','Шкаф-купе','Комод','Письменный стол'])
+    expect(picker.locator('.furniture-choice-grid > button > img')).to_have_count(4)
+    expect(picker.locator('#planner-coupe img')).to_have_attribute('src',re.compile(r'/wardrobe-layout-images/studio-coupe\.webp(?:\?.*)?$'))
     assert picker.locator('img').evaluate_all(
         'async images => (await Promise.all(images.map(async img => {await img.decode();return img.naturalWidth>0 && img.src.includes("/studio-")}))).every(Boolean)')
     page.locator('#planner-coupe').click()

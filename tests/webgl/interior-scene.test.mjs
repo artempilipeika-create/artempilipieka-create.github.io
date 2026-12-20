@@ -134,3 +134,75 @@ test('MS 161 keeps shoes and stacks clear of the tracks on all four walls',async
    assert.equal(plan.some(p=>p.owner.startsWith('qa:shelf-')),depth>=450);
  }
 });
+
+test('a wardrobe inspection reveals the full MS 161 interior, then restores the doors on close, reset or switch',async()=>{
+ const {WardrobeMotion}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-motion.mjs');
+ const motion=new WardrobeMotion(),items=[],entries=new Map();
+ for(const group_id of ['left','right']){
+   const item_id=group_id+':top',group=new THREE.Group();
+   group.slidingKit=new THREE.Group();group.add(group.slidingKit);
+   items.push({item_id,assistant_carcass:{group_id,spec:{coupeMS161:{}}}});
+   entries.set(item_id,{group});
+ }
+ const before=JSON.stringify(items);
+ function check(left,right){
+   motion.step(0,true);motion.pose(entries,items);
+   assert.deepEqual([...entries.values()].map(({group})=>group.slidingKit.visible),[left,right]);
+   assert.ok([...entries.values()].every(({group})=>group.visible));
+   assert.equal(JSON.stringify(items),before);
+ }
+ motion.show('left');check(false,true);
+ motion.toggleDrawer('0-0',0);
+ motion.coupeTarget={key:'0-0',shift:[0,120],contacts:[{i:0}]};
+ check(true,true);
+ motion.toggleDrawer('0-0');check(false,true);
+ motion.show('right');check(true,false);
+ motion.close();check(true,true);
+ motion.show('left');check(false,true);
+ motion.reset();check(true,true);
+});
+
+test('both FAME mounts use the actual bar for Tripo hangers in hinged and sliding cabinets',async()=>{
+ const {msDefault}=await import('../../backend/v2/cabinet_assets/planner/modus-ms161.mjs');
+ const {newWardrobe,wardrobeSpec}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs');
+ const {buildCarcass,placeCarcass}=await import('../../backend/v2/cabinet_assets/planner/carcass-model.mjs');
+ const {surveyInterior}=await import('../../backend/v2/cabinet_assets/planner/interior-survey.mjs');
+ const {arrangeInterior,overlap,footprint}=await import('../../backend/v2/cabinet_assets/planner/interior-layout.mjs');
+ const {defaultFitting,fittingCatalogue}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs');
+ const {fillingSummary}=await import('../../backend/v2/cabinet_assets/planner/assistant-model.mjs');
+ const {buildFittingMeshes}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-fitting-mesh.mjs');
+ const variants=Object.keys(fittingCatalogue).filter(id=>fittingCatalogue[id].category==='rods');
+ assert.ok(variants.includes('113750-side')&&variants.includes('113750-top'));
+ for(const sliding of [true,false])for(const variant of variants)for(const rotation of [0,90,180,270]){
+   const f=defaultFitting(variant,{section:0,level:0});
+   const spec=wardrobeSpec({...newWardrobe(),width:1800,depth:600,sections:2,sectionShelves:[0,2],
+     fittings:[f],...(sliding?{coupeMS161:msDefault()}:{})});
+   const build=buildCarcass(spec,{idPrefix:'qa'}),position={x:170,z:80,rotation,elevation_mm:0};
+   assert.ok(fillingSummary(build).includes('Наполнение · полок 2 · штанг 1 · шуфляд 0'));
+   const items=placeCarcass(build,position).map(i=>({...i,assistant_carcass:{group_id:'qa',spec,position}}));
+   const snapshot=JSON.stringify(items);
+   const adapter={items,room:{width:4200,depth:3600,height:2700,features:[]}};
+   const entries=new Map(items.map(item=>{
+     const group=new THREE.Group();group.position.y=item.elevation_mm/1000;return [item.item_id,{group}];
+   }));
+   const factory={adapter,acquire:(key,build)=>build(),mesh(group,role,geom,key,x,y,z){
+     const m=new THREE.Mesh(geom);m.position.set(x/1000,y/1000,z/1000);group.add(m);return m;
+   }};
+   const top=items.find(i=>i.item_id==='qa:top'),g=entries.get(top.item_id).group;
+   buildFittingMeshes(factory,g,top,false);
+   const survey=surveyInterior({adapter,entries}),rails=survey.surfaces.filter(s=>s.kind==='rail');
+   assert.equal(rails.length,1);
+   const bar=g.children.find(m=>m.userData.displayRail);
+   g.updateMatrixWorld(true);
+   const barTop=new THREE.Box3().setFromObject(bar).max.y*1000;
+   assert.ok(Math.abs(rails[0].y-barTop-3)<.1);
+   const plan=arrangeInterior(survey),garments=plan.filter(p=>p.support==='rail');
+   assert.ok(garments.length>=3);
+   for(const p of garments){
+     assert.ok(Math.abs(p.y+p.h-rails[0].y)<.1);
+     assert.ok(survey.obstacles.every(b=>!overlap(b,footprint(p))));
+   }
+   assert.equal(JSON.stringify(items),snapshot);
+   for(const m of g.children){m.geometry.dispose();m.material.dispose();}
+ }
+});

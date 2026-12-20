@@ -39,7 +39,13 @@ export class InteriorScene {
         this.reset();status('Нет подходящих свободных мест. Проверьте столешницу, полки или штангу.');return;
       }
       const inside=this.root.children.every(m=>['rack','shelf','glass','rail'].includes(m.userData.support));
-      status('Добавлено предметов — '+this.root.children.length+'. '+(inside?'Откройте фасады, чтобы увидеть наполнение. ':'')+'Стоимость и деталировка сохранены.');
+      const selected=v.adapter.selected?.assistant_carcass;
+      const coupe=selected?.spec?.coupeMS161&&v.mode==='3d'&&
+        this.root.children.some(m=>m.userData.owner?.startsWith(selected.group_id+':'));
+      const hint=coupe&&v.wardrobeMotion?.open&&v.wardrobeMotion.id===selected.group_id?''
+        :coupe?'Нажмите «Показать наполнение», чтобы увидеть вещи в шкафу-купе. '
+        :inside?'Откройте фасады, чтобы увидеть наполнение. ':'';
+      status('Добавлено предметов — '+this.root.children.length+'. '+hint+'Стоимость и деталировка сохранены.');
     }catch(e){
       if(stamp===this.stamp){this.reset();status('Не удалось загрузить декор. Проверьте подключение и повторите.');}
     }finally{
@@ -60,7 +66,7 @@ export class InteriorScene {
     for(const item of plan){
       if(!this.geometry.has(item.id))this.geometry.set(item.id,interiorGeometry(this.pack.get(item.id)));
       const m=new THREE.Mesh(this.geometry.get(item.id),this.material);
-      m.name=PROPS[item.id].label;m.userData={visualOnly:true,interiorModel:item.id,support:item.support};
+      m.name=PROPS[item.id].label;m.userData={visualOnly:true,interiorModel:item.id,support:item.support,owner:item.owner};
       m.scale.set(item.w*.001,item.h*.001,item.d*.001);
       m.rotation.y=-item.angle*Math.PI/180;m.position.set(item.x*.001,item.y*.001,item.z*.001);
       m.castShadow=true;m.receiveShadow=true;this.root.add(m);
