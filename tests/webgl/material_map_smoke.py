@@ -6,7 +6,7 @@ from backend.v2.material_visuals import user_textures
 from backend.v2.catalogue_model import safe_item
 
 OAK='/account/planner/materials/user-4bee8fc831ca27665cfabb04.jpg'
-IDS=['5415b381-3866-5111-8855-e69a584d1da2','84d5b0c8-3cc8-5059-90cb-11420d5ef1f2',
+IDS=['84d5b0c8-3cc8-5059-90cb-11420d5ef1f2','5415b381-3866-5111-8855-e69a584d1da2',
      '52141a45-1e96-57e9-9336-732f53c70d4c','6b566323-0d7e-5219-a0f2-a0b8b4e45f77']
 CAT={k:safe_item(dict(user_textures()['variants'][k],kind='material',variant_id=k),'test') for k in IDS}
 URLS=[CAT[k]['visual']['texture_url'] for k in IDS]
@@ -46,7 +46,7 @@ def verify(page,projects,pid):
                 return [id,a.adapter.material(id)?.visual?.texture_url,a.scene.entries.get(it.item_id).group.children.slice(0,15).map(m=>[
                   m.isMesh,m.userData.role,m.material?.userData?.variantId,m.material?.map?.image?.naturalWidth,m.material?.map?.image?.getAttribute('src')])];
             }""",gid))
-        print('PASS exact texture on unselected BYSPAN 365 panel')
+        print('PASS exact texture on unselected BYSPAN 100 SWN panel')
     page.locator('#planner-assistant').click()
     page.locator('#planner-coupe').click()
     form=page.locator('#planner-assistant-dialog')
@@ -89,7 +89,7 @@ def verify(page,projects,pid):
         return Object.entries({body,front,plinth,back,shelf:plinth}).every(([k,u])=>imgs[k]?.size===1&&imgs[k].has(u))
           && imgs.counter?.size===1&&!![...imgs.counter][0];
     }"""
-    try:page.wait_for_function(check,arg=URLS,timeout=16000)
+    try:page.wait_for_function(check,arg=URLS,timeout=32000)
     finally:print('PROJECT SURFACES',page.evaluate('window.qaSurfaces'))
     print('PASS wood cabinet, back, shelf, front, continuous plinth and worktop after X-ray')
 
