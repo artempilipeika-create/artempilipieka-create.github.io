@@ -138,11 +138,18 @@ export class CabinetControls{
    scene.onWardrobeChanged=this.openingChanged;
    const members=id?adapter.items.filter(part=>cabinetId(part)===id):[];
    const hasDrawer=members.some(part=>drawerFacadeKey(leafKey(part)));
-   this.drawers.hidden=!(hasDrawer||members.some(viewingDoor))||!scene.inspectWardrobe||scene.mode!=='3d';
+   const coupe=Boolean(id&&it.assistant_carcass.spec.coupeMS161);
+   this.drawers.hidden=!(coupe||hasDrawer||members.some(viewingDoor))||!scene.inspectWardrobe||scene.mode!=='3d';
    const open=Boolean(id&&scene.wardrobeMotion?.id===id&&scene.wardrobeMotion.open);
-   this.drawers.setAttribute('aria-pressed',String(open));this.drawers.textContent=open?'Закрыть шкаф':hasDrawer?'Шуфляды':'Открывание';
-   this.drawers.title=open?'Закрыть шкаф':'Изменить угол открывания дверей'+(hasDrawer?' и проверить ход шуфляды':'');
-   this.opening.root.hidden=!open||this.drawers.hidden;
+   this.drawers.setAttribute('aria-pressed',String(open));
+   if(coupe){
+     this.drawers.textContent=open?'Показать двери':'Показать наполнение';
+     this.drawers.title=open?'Вернуть двери купе':'Временно скрыть двери купе и показать все секции';
+   }else{
+     this.drawers.textContent=open?'Закрыть шкаф':hasDrawer?'Шуфляды':'Открывание';
+     this.drawers.title=open?'Закрыть шкаф':'Изменить угол открывания дверей'+(hasDrawer?' и проверить ход шуфляды':'');
+   }
+   this.opening.root.hidden=!open||this.drawers.hidden||(coupe&&!hasDrawer);
    if(!this.opening.root.hidden)this.opening.sync(scene.wardrobeMotion,members,it.assistant_carcass.spec);
    document.getElementById('item-controls').classList.toggle('whole-cabinet',!this.panel.hidden);
    if(!this.panel.hidden){

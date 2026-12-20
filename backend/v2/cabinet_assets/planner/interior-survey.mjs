@@ -15,6 +15,10 @@ function objectBox(m){
 function support(s,kind,x,y,z,w,d,extra={}){
   return {...offset(s,x,z),kind,y:s.y+y,w,d,owner:s.owner,angle:s.angle,...extra};
 }
+function rail(s,r,y,clear){
+  const depth=2*Math.min(r.z-r.rear,r.rear+r.usableDepth-r.z)-22;
+  return support(s,'rail',r.left+r.width/2,y,r.z,r.width-28,depth,{clear});
+}
 function scanCounters(scene,surfaces,obstacles){
   for(const g of scene.dressing?.children||[]){
     if(g.userData.role==='worktop-fixture'){
@@ -77,12 +81,12 @@ export function surveyInterior(scene){
       }
       if(spec.rods?.length&&key==='top'){
         for(const r of panelRods(it,items)){
-          const depth=2*Math.min(r.z-r.rear,r.rear+r.usableDepth-r.z)-22;
-          surfaces.push(support(s,'rail',r.left+r.width/2,r.y-(spec.height-spec.thickness)+18,r.z,
-            r.width-28,depth,{clear:r.y-r.low-12}));
+          surfaces.push(rail(s,r,r.y-(spec.height-spec.thickness)+18,r.y-r.low-12));
         }
       }
       for(const m of group.children){
+        const rod=m.userData.displayRail;
+        if(rod&&m.visible)surfaces.push(rail(s,rod,rod.y,rod.clear));
         const racks=m.userData.displayRacks;if(!racks)continue;
         for(const r of racks)surfaces.push(support(s,'rack',mm(m.position.x),mm(m.position.y)+r.y,
           mm(m.position.z),r.width,r.depth,{upper:r.upper}));

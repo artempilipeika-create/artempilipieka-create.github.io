@@ -47,7 +47,7 @@ function dresserPicture({width,height,sections,drawers,elevation}){
   c.fillRect(left+4+i*bay,top+6+j*front,bay-2,front-2);
  return canvas;
 }
-// Front elevation with overlapping stiles and both tracks, in the same square as the other cards.
+// Offline fallback only. The main card uses the same studio as the hinged wardrobe.
 function slidingWardrobe(){
  const canvas=el('canvas');canvas.width=canvas.height=420;canvas.setAttribute('aria-hidden','true');
  const c=canvas.getContext('2d');
@@ -89,7 +89,7 @@ export function furniturePicker(ui){
  const show=()=>{
   cards(dialog,'Собрать мебель',[
    ['planner-wardrobe','Распашной шкаф',picture('wardrobe','hall'),go('wardrobe')],
-   ['planner-coupe','Шкаф-купе',slidingWardrobe(),go('wardrobe','ms161')],
+   ['planner-coupe','Шкаф-купе',globalThis.MF_CHOICE_CARDS.studioCard('coupe','wardrobe-layout-images',slidingWardrobe),go('wardrobe','ms161')],
    ['planner-dresser','Комод',picture('dresser','dresser-classic-closed'),()=>{
     cards(dialog,'Выберите комод',[
      ['planner-dresser-standard','Комод',picture('dresser','dresser-classic-closed'),go('dresser')],

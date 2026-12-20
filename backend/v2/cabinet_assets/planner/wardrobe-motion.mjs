@@ -99,6 +99,8 @@ export class WardrobeMotion{
       if(!active&&!g.userData.wardrobePosed)continue;
       if(g.slidingKit){
         const kit=g.slidingKit;
+        // Show the actual sliding path and any blocked leaves during drawer checks.
+        kit.visible=!(active&&this.open&&!this.coupeTarget);
         for(const piece of kit.children){
           const d=piece.userData.modus;
           if(!d||d.door<0)continue;
