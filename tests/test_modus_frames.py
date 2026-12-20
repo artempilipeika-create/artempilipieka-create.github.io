@@ -140,8 +140,8 @@ def test_price_each_modus_leaf_once_with_glass_fittings_and_machining(code):
     rows = quote_pair(code)
     assert all(r['amount'] > 0 and not r['reason'] for r in rows.values())
     assert all(r['source'] and r['reference'] for k,r in rows.items() if k.startswith('modus-'))
-    assert rows['modus-assembly']['base'] == 109.86
-    assert rows['modus-hinge']['base'] == 43.92
+    assert rows['modus-assembly']['base'] == 50.00
+    assert rows['modus-hinge']['base'] == 49.98
     assert rows['modus-hinge']['qty'] == rows[FRAMES[code]['article']+':pcs']['qty'] == 6
     # The 12 pilots in the cabinet sides are separate. No second charge for metal or glass.
     assert {k:r['qty'] for k,r in rows.items() if k.startswith('drill')} == {'drill:2:blind': 12}
@@ -156,7 +156,7 @@ def test_price_each_modus_leaf_once_with_glass_fittings_and_machining(code):
         if code.startswith('MF'):
             assert parts.pop('MF 30/31/32') == 8
             assert parts.pop('MF 30 M4x8') == 32
-            assert rows['modus-part:MF 30 M4x8']['baseUnit'] == .05127
+            assert rows['modus-part:MF 30 M4x8']['baseUnit'] == .0308
         else:
             assert parts.pop('СП01 MODUS' if code in ('MZ 01','MZ 02','MZ 07') else 'СП MODUS') == 8
         if code in ('MZ 10','MZ 12'):
@@ -169,11 +169,16 @@ def test_price_each_modus_leaf_once_with_glass_fittings_and_machining(code):
         if k.startswith('modus-frame:'):
             assert r['article'] == k.split(':')[1] and r['unit'] == 'м'
             assert r['baseUnit'] > 0 and r['price_edit']['key'] == 'hardware:m:'+r['article']
+    for key, row in rows.items():
+        if key.startswith('modus-frame:'):
+            assert row['supplier']['url'].startswith('https://modusline.by/catalog/fasadnye-profili-modus/')
+            assert row['source'].startswith('https://aks.by/') and '36017' in row['reference']
     if code in ('MZ 09','MF 33','MF 34','MF 35'):
-        source, price = {'MZ 09':('MZ 09 A00',20.51), 'MF 33':('MF 31',73.32),
-                         'MF 34':('MF 32',39.98), 'MF 35':('MF 31',73.32)}[code]
+        price = {'MZ 09':22.91, 'MF 33':25.84, 'MF 34':29.17, 'MF 35':20.78}[code]
         row = rows['modus-frame:'+code]
-        assert row['baseUnit'] == price and source in row['reference'] and 'аналог' in row['name']
+        assert row['baseUnit'] == price and 'сечению' in row['reference']
+    assert rows['modus-hinge']['price_edit']['key']=='hardware:pcs:Обработка Modus под петлю'
+    assert rows['modus-assembly']['price_edit']['key']=='hardware:pcs:Сборка рамки Modus'
 
 
 def test_modus_project_and_personal_price_replace_reference_only_for_selected_sku():
@@ -184,7 +189,7 @@ def test_modus_project_and_personal_price_replace_reference_only_for_selected_sk
         rows = quote_pair('MF 35', override, account)
         handle = rows['modus-frame:MF 35']
         assert handle['baseUnit'] == price and handle['qty'] == 2 and 'reference' not in handle
-        assert rows['modus-frame:MF 30']['baseUnit'] == 30.31
+        assert rows['modus-frame:MF 30']['baseUnit'] == 20.67
         assert rows['modus-frame:MF 30']['reference']
         assert 'modus-frame:MF 31' not in rows
 
@@ -212,10 +217,10 @@ def test_handles_saved_cut_priced_and_exported_per_leaf():
     for sku, qty in [('MZS 01',.362), ('MZS 02',.282), ('MZS',2), ('MZR 02',1), ('MZ 13-01',1)]:
         assert hardware[sku]['qty'] == pytest.approx(qty)
     machining, = [r for r in estimate['groups']['work']['rows'] if r['key']=='modus-divider']
-    assert machining['qty'] == 1 and machining['base'] == 21.97
+    assert machining['qty'] == 1 and machining['base'] == 13.33
     parts = [hardware[sku] for sku in ('MZS 01','MZS 02','MZS','MZR 02')]
-    assert [r['base'] for r in parts] == [4.39, 1.04, 9.96, 7.32]
-    assert sum(Decimal(str(r['base'])) for r in [*parts, machining]) == Decimal('44.68')
+    assert [r['base'] for r in parts] == [3.71, .88, 3.50, 6.74]
+    assert sum(Decimal(str(r['base'])) for r in [*parts, machining]) == Decimal('28.16')
     assert all(r['reference'] and not r['reason'] for r in [*parts, machining])
     assert 'MZR 01' not in hardware
     assert hardware['MZ L black']['qty'] == pytest.approx(2*(370+960+362+395+995)/1000)
@@ -236,9 +241,9 @@ def test_price_three_dividers_two_handles_and_no_duplicate_drilling(code, bar, l
     })
     by_article = {r['article']: r for r in rows.values()}
     for article, unit, count, price in [
-        ('MZR 01','pcs',1,17.03), ('MZR 02','pcs',1,7.32), ('MZS','pcs',6,4.98),
-        ('MZS 01','m',3*(400-2*bar)/1000,12.12), ('MZS 02','m',(3*(400-2*lip)-160)/1000,3.70),
-        ('Обработка MZS','pcs',3,21.97),
+        ('MZR 01','pcs',1,4.09), ('MZR 02','pcs',1,6.74), ('MZS','pcs',6,1.75),
+        ('MZS 01','m',3*(400-2*bar)/1000,10.25), ('MZS 02','m',(3*(400-2*lip)-160)/1000,3.13),
+        ('Обработка MZS','pcs',3,13.33),
     ]:
         row = rows['modus-divider'] if article=='Обработка MZS' else by_article[article]
         assert row['qty'] == pytest.approx(count)
@@ -248,6 +253,13 @@ def test_price_three_dividers_two_handles_and_no_duplicate_drilling(code, bar, l
         assert row['price_edit']['key'] == key and row['price_edit']['allowed_units'] == [unit]
         entry = hardware_catalogue()[key]
         assert entry['unit'] == unit and entry['catalogue_price'] == price
+        if article != 'Обработка MZS':
+            assert row['supplier']['name']=='Модус Алюминий'
+            assert row['supplier']['url']==entry['supplier']
+            assert entry['supplier'].startswith('https://modusline.by/catalog/')
+            assert row['source'].startswith('https://aks.by/')
+        else:
+            assert 'supplier' not in row and '16 мин' in row['reference']
     assert {k:r['qty'] for k,r in rows.items() if k.startswith('drill')} == {'drill:2:blind': 12}
 
 
@@ -266,8 +278,10 @@ def test_divider_project_account_and_workshop_rates_include_zero():
         assert rows['modus-frame:MZS 02']['reference']
         assert rows['MZS:pcs:reference']['base'] == 12
         handle = rows['MZR 01:pcs:reference']
-        assert handle['baseUnit'] == (25 if override else 17.03)
+        assert handle['baseUnit'] == (25 if override else 4.09)
         assert bool(handle.get('reference')) == (not override)
+        assert handle['supplier']['url'].endswith('/ruchka-dlya-razdelitelnogo-profilya.html')
+        assert rows['MZS:pcs:reference']['supplier']['url'].endswith('/kreplenie-dlya-razdelitelnogo-profilya.html')
     book, prices, drilling = ratebook()
     custom = dict(book, operations={**book['operations'], 'modus-divider':dict(price=0)})
     prices = {**prices, 'MZR 01':dict(price=30,pack=2)}
@@ -306,7 +320,7 @@ def test_mirrored_vitrine_uses_each_finished_width_in_cut_list_estimate_and_stat
         assert prices[sku]['qty'] == pytest.approx(qty)
         assert prices[sku]['base'] > 0 and not prices[sku]['reason']
     machining, = [r for r in groups['work']['rows'] if r['key']=='modus-divider']
-    assert machining['qty'] == 2 and machining['base'] == 43.94
+    assert machining['qty'] == 2 and machining['base'] == 26.66
     row = dict(scene=scene, project_name='Pair QA', submitted_at=datetime.now(timezone.utc))
     doc = json.loads(render_document(row, materials, editable_b3d=True))
     assert not editable_input(doc)
@@ -317,3 +331,20 @@ def test_mirrored_vitrine_uses_each_finished_width_in_cut_list_estimate_and_stat
         item['assistant_carcass']['spec']['front']['leafWidths']['door-left'] = 300
     with pytest.raises(ValidationError, match='MZ 01'):
         Scene.model_validate(data)
+
+
+def test_supplier_origin_and_estimated_prices_are_separate_in_pdf():
+    from io import BytesIO
+    from pypdf import PdfReader
+    from backend.v2.wardrobe_estimate_pdf import render
+    scene, _ = example(('MZ 01','MZ 01'))
+    for item in scene['items']:
+        item['assistant_carcass']['spec']['front']['hinges']['door-left']['modusHandle'] = dict(
+            style='MZR 02', divs=[330], row=1)
+    quote = calculate(scene,market=EstimateMarket('BYN','BYN',{},None))
+    doc = PdfReader(BytesIO(render('QA',scene,quote)))
+    links = [ann.get_object().get('/A',{}).get('/URI','') for page in doc.pages for ann in page.get('/Annots',[])]
+    assert any(url.endswith('/ruchka-dlya-razdelitelnogo-profilya-1.html') for url in links)
+    assert any(url.endswith('/kreplenie-dlya-razdelitelnogo-profilya.html') for url in links)
+    assert all('.ru/' not in url for url in links)
+    assert 'Модус Алюминий' in ' '.join(page.extract_text() for page in doc.pages)

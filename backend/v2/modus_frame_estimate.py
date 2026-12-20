@@ -1,114 +1,78 @@
-"""Glass doors with Blum hinges. Dated public estimates, not supplier contracts."""
-from decimal import Decimal, ROUND_HALF_UP
+"""Indicative costs for framed leaves, in BYN before markup."""
+from decimal import Decimal
 
-from . import modus_frames
+from . import modus_by as by, modus_frames
 
-
-DATE = '2026-12-20'
-# https://api.nbrb.by/exrates/rates/RUB?parammode=2&ondate=2026-12-20
-RUB = Decimal('3.6622') / 100
-RF = 'https://vologda.rusfk.ru/catalog/alyuminievyy_profil_razlichnogo_naznacheniya/profil_fasadnyy/'
-PROFILES = RF + 'profil_chernyy_matovyy_brash_okraska/'
-FITTINGS = RF + 'furnitura_dlya_fasadnogo_profilya/'
-FTECH = 'https://ftech.su/catalog/alyuminievye_sistemy_modus/ramochnyy_fasadnyy_profil/37681/'
-METAL_SCREW = 'https://1001krep.ru/samorez-din-7982-h-potaynoy-shlits-phillips-3-5x30mm-artikul-65349'
-WORK = 'https://basis-vrn.ru/dveri-kupe-na-zakaz/'
 POLISH = 'https://steklohit.by/uslugi/obrabotka-kromki'
-
-
-def byn(rubles, metres='1', precision='0.01'):
-    return (Decimal(rubles) * RUB / Decimal(metres)).quantize(Decimal(precision), rounding=ROUND_HALF_UP)
-
-
-# Price in RUB per stock length, length in metres, public product card.
-STOCK = {
-    'MZ 01': ('2909.40', '6', '112911'),
-    'MZ 02': ('2598.70', '6', '114816'),
-    'MZ 04': ('4914', '6', '114877'),
-    'MZ 07': ('2359.50', '6', '119575'),
-    'MZ 09': ('3360', '6', '37681'),
-    'MZ 10': ('4561.70', '6', '120516'),
-    'MZ 12': ('3753.10', '6', '121351'),
-    'MZ 13': ('4722.90', '6', '112908'),
-    'MZ 13-01': ('4001.40', '2.85', '120953'),
-    'MZ 17': ('4521.40', '6', '125797'),
-    'MF 30': ('4552.60', '5.5', '113196'),
-    'MF 31': ('5705.70', '2.85', '113197'),
-    'MF 32': ('6004.70', '5.5', '121284'),
-    'MF 60': ('3399.50', '6', '121270'),
-    'MF 61': ('4201.60', '6', '121866'),
-    'MF 62': ('6496.10', '6', '121867'),
-}
-ANALOGUES = {'MF 33': 'MF 31', 'MF 34': 'MF 32', 'MF 35': 'MF 31'}
-
-# Use the existing per-piece purchase editor for this service. Its cost still
-# belongs entirely to work and is independent of the two purchased fixings.
+SCREWS = 'https://mshop.by/catalog/vint-s-potajnoj-golovkoj-zip-lok'
+# A local hourly benchmark, not a workshop quote. Time allowances are estimates.
+HOURLY = Decimal('50')
+WORK = 'https://master-minsk.by/'
 DIVIDER_WORK = 'Обработка MZS'
+WORK_RATES = {
+    'modus-divider': (DIVIDER_WORK, 'Присадка MZS · 8 отверстий с зенковкой на разделитель', 8 * 2),
+    'modus-hinge': ('Обработка Modus под петлю', 'Обработка рамки Modus под петлю Blum', 10),
+    'modus-assembly': ('Сборка рамки Modus', 'Сборка рамки Modus · запилы, подготовка углов, установка стекла и расходники', 30),
+}
+
+
+def work_rate(key):
+    code, title, minutes = WORK_RATES[key]
+    rate = by.quote(by.money(HOURLY * minutes / 60),
+                    f'трудоёмкости · {minutes} мин при {HOURLY} BYN/ч · ориентир по Минску', WORK)
+    return dict(rate, name=title, pack=1, unit='pcs')
+
+
+def add_work(lines, operations, key, qty):
+    code, title, _ = WORK_RATES[key]
+    record = operations.get(key) or {}
+    if record.get('price') is None:
+        record = work_rate(key)
+    lines.add('work', key, title, qty, 'шт.', record['price'], record=record, price_key='hardware:pcs:'+code)
+
+
+def add_hinge_machining(lines, operations, qty):
+    add_work(lines, operations, 'modus-hinge', qty)
+
+
+# Estimate MZ 01 at AKS's per-metre Z-1 rate, then scale by relative section
+# area within the Modus range. The selected profile and its finish never change.
+AREAS = {member['sku']: member['area'] for frame in modus_frames.FRAMES.values()
+         for member in (frame['hingeStile'], frame['freeStile'], frame['rail'])}
+AREAS.update(modus_frames.DIVIDER_AREAS)
+
+
+def profile_price(sku):
+    if sku not in AREAS:
+        return {}
+    rate = by.aks('Z1', 'Z-1, пересчёт по сечению относительно MZ 01', by.FRAME_CARDS[sku])
+    rate['price'] = by.money(rate['price'] * Decimal(str(AREAS[sku])) / Decimal(str(AREAS['MZ 01'])))
+    return rate
 
 
 def _divider_rates():
-    def rate(title, price, reference, source, unit='pcs'):
-        return dict(name=title, price=price, pack=1, unit=unit, date=DATE,
-                    reference=reference, source=source)
+    def item(name, record, unit='pcs'):
+        return dict(record, name=name, unit=unit, pack=1)
 
-    rates = {
-        'MZR 01': rate('Ручка-скоба Modus MZR 01 · 80 мм', byn('465'),
-                       'аналогу 7232.0064.865 · скоба 80 мм',
-                       'https://www.furnitura-art.ru/mebelnye-ruchki-modern/'
-                       'ruchka-skoba-64-mm-material-tsamak-tsvet-chyernyy-matovyy-art-7232-0064-865/'),
-        'MZR 02': rate('Ручка-зацеп Modus MZR 02 · 80 мм', byn('200'),
-                       'аналогу Profile80Bl · профиль 80 мм', 'https://yohandle.com/handle-profile'),
-        'MZS': rate('Крепление разделителя Modus с винтами', byn('136'),
-                    'каталогу Modus РФ, курс НБРБ',
-                    'https://modusline.ru/catalog/furnitura/furnitura-dlya-fasadnyh-profilej/'
-                    'dopolnitelnaya-furnitura/kreplenie-dlya-razdelitelnogo-profilya.html'),
-        DIVIDER_WORK: rate('Присадка MZS · 8 отверстий с зенковкой на разделитель', byn(8 * 75),
-                           'тарифу ИДК за сверление алюминия · 8 отверстий',
-                           'https://idk-tomsk.ru/services/uslugi-po-obrabotke-alyuminievogo-profilya-i-sborke-izdeliy/'
-                           'podgotovka-i-sborka-ramok-iz-alyuminievogo-profilya-dlya-mebelnykh-fasadov/'),
+    return {
+        'MZR 01': item('Ручка-скоба Modus MZR 01 · 80 мм',
+                       by.aks('116548', 'скоба AK700 128 мм', by.MZ+'ruchka-dlya-razdelitelnogo-profilya.html')),
+        'MZR 02': item('Ручка-зацеп Modus MZR 02 · 80 мм',
+                       by.aks('92253', 'накладная MONBLAN 150 мм', by.MZ+'ruchka-dlya-razdelitelnogo-profilya-1.html')),
+        'MZS': item('Крепление разделителя Modus с винтами',
+                    by.aks('118236', 'крепление профиля с винтами',
+                           by.FITTINGS+'kreplenie-dlya-razdelitelnogo-profilya.html')),
+        'MZS 01': item('Разделитель Modus MZS 01 · A25', profile_price('MZS 01'), 'm'),
+        'MZS 02': item('Накладка Modus MZS 02 · A25', profile_price('MZS 02'), 'm'),
+        **{code: work_rate(key) for key, (code, _, _) in WORK_RATES.items()},
     }
-    # Same finish and alloy assumption. Scale the unrounded price per metre
-    # by linear mass, then charge only the cuts from rails(), as for the frame.
-    rubles, metres, product = STOCK['MZ 01']
-    area = Decimal(str(modus_frames.FRAMES['MZ 01']['rail']['area']))
-    for sku, title in [('MZS 01', 'Разделитель'), ('MZS 02', 'Накладка')]:
-        ratio = Decimal(str(modus_frames.DIVIDER_AREAS[sku])) / area
-        rates[sku] = rate(f'{title} Modus {sku} · A25', byn(Decimal(rubles) * ratio, metres),
-                          'массе алюминия относительно MZ 01 A25 · РФК', PROFILES + product + '/', 'm')
-    return rates
 
 
 DIVIDER_RATES = _divider_rates()
 
 
-def profile_price(sku):
-    source = ANALOGUES.get(sku, sku)
-    if source not in STOCK:
-        return {}
-    price, length, product = STOCK[source]
-    reference = 'каталогу РФК, курс НБРБ'
-    link = PROFILES + product + '/'
-    if sku == 'MZ 09':
-        link, reference = FTECH, 'аналогу MZ 09 A00 · серебро'
-    elif source != sku:
-        reference = f'аналогу {source} A26'
-    return dict(price=byn(price, length), date=DATE, source=link, reference=reference)
-
-
-def add_work(lines, operations, key, title, qty, unit, price, source=WORK):
-    # Keep a workshop-specific rate when entered, including an explicit zero.
-    record = operations.get(key, dict(price=price, source=source, date=DATE,
-        reference='тарифу «Стеклохит»' if source == POLISH else 'тарифу «Базис Воронеж», курс НБРБ'))
-    lines.add('work', key, title, qty, unit, record.get('price'), record=record)
-
-
-def add_hinge_machining(lines, operations, qty):
-    add_work(lines, operations, 'modus-hinge', 'Обработка рамки Modus под петлю Blum',
-             qty, 'шт.', byn('200'))
-
-
 def add_frame(lines, operations, code, width, height, glass_perimeter):
-    """Lengths are net cuts. The grip on a handle stile is already part of its price."""
+    """Charge net lengths. The handle stile already includes its integrated grip."""
     for member, span in modus_frames.members(code, float(width), float(height)):
         sku = member['sku']
         record = profile_price(sku)
@@ -116,36 +80,38 @@ def add_frame(lines, operations, code, width, height, glass_perimeter):
         lines.add('hardware', 'modus-frame:'+sku, f'Профиль Modus {sku} · {finish}',
                   Decimal(str(span))/1000, 'м', record.get('price'), article=sku, record=record)
 
-    def part(article, name, qty, rubles, product, *, unit='шт.', reference=None):
-        source = METAL_SCREW if product == '65349' else FITTINGS + product + '/'
-        record = dict(date=DATE, source=source, reference=reference or 'каталогу РФК, курс НБРБ')
-        price = byn(rubles, precision='0.00001' if Decimal(rubles) < 2 else '0.01')
-        lines.add('hardware', 'modus-part:'+article, name, qty, unit, price, article=article, record=record)
+    def part(article, name, qty, record, unit='шт.'):
+        lines.add('hardware', 'modus-part:'+article, name, qty, unit, record['price'], article=article, record=record)
 
     if code == 'MF 60':
-        part('MF 60 3.5x30', 'Саморез по металлу 3,5×30 мм · MF 60', 6, '1.17', '65349',
-             reference='саморезу DIN 7982 · 65349')
+        part('MF 60 3.5x30', 'Саморез по металлу 3,5×30 мм · MF 60', 6,
+             by.aks('12867', 'универсальный саморез 5×30, только оценка цены'))
     elif code.startswith('MF 3'):
-        part('MF 30/31/32', 'Литой уголок Modus · серия MF 30', 4, '239.20', '114842')
-        part('MF 30 M4x8', 'Винт к литому уголку · серия MF 30', 16, '1.40', '123569',
-             reference='аналогу M4×8 · 16.0029')
-    elif code in ('MZ 01', 'MZ 02', 'MZ 07'):
-        part('СП01 MODUS', 'Узкий уголок Modus с крепежом', 4, '101.40', '112913')
+        part('MF 30/31/32', 'Литой уголок Modus · серия MF 30', 4,
+             by.aks('118236', 'металлический уголок для профиля',
+                    by.FITTINGS+'ugolok-dlya-sborki-profilej-mf-30-i-mf-31-litoj.html'))
+        part('MF 30 M4x8', 'Винт к литому уголку · серия MF 30', 16,
+             by.quote(Decimal('1.54') / 50, 'винту М4×8 STARFIX · упаковка 50 шт.', SCREWS, SCREWS))
     else:
-        part('СП MODUS', 'Широкий уголок Modus с крепежом', 4, '143', '112914')
+        narrow = code in ('MZ 01','MZ 02','MZ 07')
+        part('СП01 MODUS' if narrow else 'СП MODUS',
+             ('Узкий' if narrow else 'Широкий')+' уголок Modus с крепежом', 4,
+             by.aks('118236', 'металлический уголок для профиля с винтами',
+                    by.FITTINGS+('ugolok-uzkij.html' if narrow else 'ugolok-shirokij.html')))
 
     if code in ('MZ 10', 'MZ 12'):
-        add_work(lines, operations, 'modus-polish-4', 'Полировка стекла 4 мм · MZ 10 и MZ 12',
-                 glass_perimeter, 'м', Decimal('13'), POLISH)
-    elif code in ('MZ 07', 'MZ 17'):
-        part('MZ 07/17', 'Прозрачный уплотнитель Modus MZ 07/17', glass_perimeter, '45.50', '115234', unit='м')
+        rate = operations.get('modus-polish-4') or {}
+        if rate.get('price') is None:
+            rate = by.quote(Decimal('13'), 'тарифу «Стеклохит» от 13 BYN/м', POLISH, POLISH)
+        lines.add('work', 'modus-polish-4', 'Полировка стекла 4 мм · MZ 10 и MZ 12',
+                  glass_perimeter, 'м', rate['price'], record=rate)
     elif code != 'MF 60':
-        part('MZ L black', 'Уплотнитель MZ · чёрный', glass_perimeter, '41.60', '96555',
-             unit='м', reference='чёрному L-образному уплотнителю для алюминиевых фасадов')
-
-    add_work(lines, operations, 'modus-assembly',
-             'Сборка рамки Modus · запилы, подготовка углов, установка стекла и расходники',
-             1, 'шт.', byn('1500'))
+        clear = code in ('MZ 07','MZ 17')
+        url = by.FITTINGS+('uplotnitel-mz-07-17.html' if clear else 'uplotnitel-mz.html')
+        part('MZ 07/17' if clear else 'MZ L black',
+             'Прозрачный уплотнитель Modus MZ 07/17' if clear else 'Уплотнитель MZ · чёрный',
+             glass_perimeter, by.quote(Decimal('3'), 'аналогу Furnitura-Shop · уплотнитель 4 мм', by.SEAL, url), 'м')
+    add_work(lines, operations, 'modus-assembly', 1)
 
 
 def add_dividers(lines, operations, code, width, option):
@@ -153,9 +119,4 @@ def add_dividers(lines, operations, code, width, option):
         rate = DIVIDER_RATES[sku]
         lines.add('hardware', 'modus-frame:'+sku, rate['name'], Decimal(str(span))/1000, 'м',
                   rate['price'], article=sku, record=rate)
-    default = DIVIDER_RATES[DIVIDER_WORK]
-    machining = operations.get('modus-divider') or {}
-    if machining.get('price') is None:
-        machining = default
-    lines.add('work', 'modus-divider', default['name'], len(option['divs']), 'шт.',
-              machining['price'], record=machining, price_key='hardware:pcs:'+DIVIDER_WORK)
+    add_work(lines, operations, 'modus-divider', len(option['divs']))
