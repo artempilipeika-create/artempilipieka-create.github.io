@@ -16,6 +16,17 @@ def scenario(page, projects, pid):
                 raise AssertionError((expression,form.locator('.wardrobe-live').inner_text()))
             page.wait_for_timeout(100)
 
+    if '--live' in sys.argv:
+        # Compare actual public preview code with the revision under test. Only fetch static assets.
+        root=Path('backend/v2/cabinet_assets/planner')
+        for asset in ('coupe-preview.mjs','wardrobe-preview.mjs','assistant-ui.mjs','modus.css','interior-survey.mjs'):
+            deployed=page.evaluate("""async asset=>{
+                const response=await fetch('/account/planner/'+asset,{cache:'no-store'});
+                if(!response.ok)throw new Error('Public asset '+asset+' HTTP '+response.status);
+                return response.text();
+            }""",asset)
+            assert deployed.replace('\r\n','\n')==(root/asset).read_text(encoding='utf-8'), asset
+        print('PASS published sliding wardrobe scripts and styles match the tested revision',flush=True)
     q.mock_library(page)
     page.emulate_media(reduced_motion='reduce')
     page.set_default_timeout(30000)
