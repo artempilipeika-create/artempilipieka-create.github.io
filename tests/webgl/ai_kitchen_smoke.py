@@ -1074,7 +1074,7 @@ if __name__=='__main__':
                 asset=page.request.get(ORIGIN+'/account/planner/'+name)
                 assert asset.ok and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
         scenario(page,projects,pid)
-    exercise(a.live,wall_dryer)
+    exercise(a.live or os.environ.get('MF_QA_LIVE') == 'true', wall_dryer)
     exercise(a.live,camera_views)
     exercise(a.live,check)
     exercise(a.live,kitchen_hardware)

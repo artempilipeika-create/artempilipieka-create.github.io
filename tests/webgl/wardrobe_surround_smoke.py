@@ -825,6 +825,15 @@ if __name__ == '__main__':
         surround_scenarios(page, projects, first_id)
         z1_scenario(page, projects, first_id)
 
-    exercise(args.live, ready_layouts)
+    def verify_previews(page, projects, pid):
+        if args.live:
+            for name in ('cabinet-preview.mjs', 'preview-stage.mjs', 'wardrobe-preview.mjs', 'coupe-preview.mjs',
+                         'assistant-ui.mjs', 'dresser-ui.mjs', 'ai-kitchen-ui.mjs', 'interior-survey.mjs', 'entry.mjs', 'modus.css'):
+                response = page.request.get(ORIGIN + '/account/planner/' + name, max_redirects=0)
+                assert response.status == 200 and response.body() == (ROOT / 'backend/v2/cabinet_assets/planner' / name).read_bytes(), name
+            print('PASS deployed wardrobe, dresser and kitchen previews match the tested revision', flush=True)
+        ready_layouts(page, projects, pid)
+
+    exercise(args.live, verify_previews)
     exercise(args.live, run)
     exercise(args.live, section_presets)
