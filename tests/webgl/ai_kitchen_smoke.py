@@ -1067,6 +1067,7 @@ def cabinet_drag(page, projects, pid):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--live',action='store_true')
+    p.add_argument('--group',choices=['all', 'modules', 'layout'],default='all')
     a=p.parse_args()
     def check(page,projects,pid):
         if a.live:
@@ -1074,10 +1075,12 @@ if __name__=='__main__':
                 asset=page.request.get(ORIGIN+'/account/planner/'+name)
                 assert asset.ok and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
         scenario(page,projects,pid)
-    exercise(a.live or os.environ.get('MF_QA_LIVE') == 'true', wall_dryer)
-    exercise(a.live,camera_views)
-    exercise(a.live,check)
-    exercise(a.live,kitchen_hardware)
-    exercise(a.live,workshop_layout)
-    exercise(a.live,cabinet_drag)
-    exercise(a.live,corner_joint)
+    if a.group in ('all', 'modules'):
+        exercise(a.live or os.environ.get('MF_QA_LIVE') == 'true', wall_dryer)
+        exercise(a.live,camera_views)
+        exercise(a.live,check)
+        exercise(a.live,kitchen_hardware)
+    if a.group in ('all', 'layout'):
+        exercise(a.live,workshop_layout)
+        exercise(a.live,cabinet_drag)
+        exercise(a.live or os.environ.get('MF_QA_LIVE') == 'true', corner_joint)
