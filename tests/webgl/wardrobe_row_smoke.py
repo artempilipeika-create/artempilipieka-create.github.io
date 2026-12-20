@@ -214,3 +214,6 @@ if __name__=='__main__':
     exercise(live,row_scenario)
     exercise(live,triple_scenario)
     exercise(live,width_scenario,capabilities={'constructor_edit':True,'constructor_bazis_export':True})
+    # Sliding wardrobes use the same isolated project and release checks.
+    from coupe_access_smoke import scenario as coupe_scenario
+    exercise(live,coupe_scenario)

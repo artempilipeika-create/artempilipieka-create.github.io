@@ -1,4 +1,5 @@
 import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
+import {CoupePreview,sample,insertCard} from './coupe-preview.mjs';
 import {renderAccess} from './coupe-ui.mjs';
 import {hingeCatalogue as wardrobeHinges} from './wardrobe-hinge-layout.mjs';
 import {lightKitControls,updateLightQuote} from './wardrobe-light-kit-ui.mjs';
@@ -15,7 +16,7 @@ import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './w
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
 import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs?v=20261211-corner-plinth';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
-import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
+import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-coupe';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {rodControls,selectRod,wireRodDrag} from './wardrobe-rods-ui.mjs';
 import {activeCell,cellControls,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';
@@ -118,6 +119,7 @@ export class AssistantUI{
    this.activeSection=section;this.nicheIndex=level;this.column=column;this.render();
   });
   visuals.append(this.livePreview.root,aside);grid.append(this.form,visuals);
+  this.coupePreview=new CoupePreview(this,visuals);
   this.dialog.addEventListener('cancel',event=>{if(this.diagramExpanded){event.preventDefault();this.zoomDiagram(false);}});
   this.dialog.addEventListener('close',()=>{
    this.livePreview.release();
@@ -173,6 +175,7 @@ export class AssistantUI{
   this.mode.value=mode==='update'?'update':'create';this.reset();this.dialog.showModal();this.steps[this.step??0].focus();
  }
  reset(){
+  this.coupePreview?.enable(this.isCoupe);
   this.library?.reset();
   this.epoch=(this.epoch||0)+1;this.serial.body++;this.serial.back++;this.serial.front++;this.serial.drawer++;this.serial.metal++;
   const c=this.mode.value==='update'?this.current:null,s=c?.metadata.spec;
@@ -248,7 +251,7 @@ export class AssistantUI{
   if(!id)return;const epoch=this.epoch,serial=++this.serial[role];
   try{const m=this.app.bridge.material(id)||await this.app.bridge.request('/catalogue/materials/'+encodeURIComponent(id));
    if(this.disposed||epoch!==this.epoch||serial!==this.serial[role])return;
-   this.app.bridge.cacheMaterial(m);this.materials[role]=m;if(this.step===4)this.render();else if(role==='back'||this.step===2&&this.interior==='drawer')this.draw();
+   this.app.bridge.cacheMaterial(m);this.materials[role]=m;if(this.step===4)this.render();else if(this.isCoupe||role==='back'||this.step===2&&this.interior==='drawer')this.draw();
   }catch{if(epoch===this.epoch&&serial===this.serial[role]&&this.step===4)this.render();}
  }
  pickShelf(event){
@@ -384,7 +387,12 @@ export class AssistantUI{
   if(expanded)this.formScroll=this.dialog.scrollTop;
   this.diagramExpanded=expanded;this.dialog.toggleAttribute('data-zoom',expanded);
   this.zoom.textContent=expanded?'Вернуться к анкете':'Развернуть схему';this.zoom.setAttribute('aria-expanded',String(expanded));
-  if(this.dialog.open&&(expanded||wasExpanded)){this.dialog.scrollTop=expanded?0:this.formScroll??0;this.zoom.focus({preventScroll:true});}
+  const useBar=this.isCoupe&&!this.livePreview.root.hidden;
+  if(this.isCoupe)this.coupePreview.expanded(expanded);
+  if(this.dialog.open&&(expanded||wasExpanded)){
+   this.dialog.scrollTop=expanded?0:this.formScroll??0;
+   (useBar?this.coupePreview.enlarge:this.zoom).focus({preventScroll:true});
+  }
  }
  rememberLayout(){
   return {fields:structuredClone(this.fields),keys:this.sourceKeys,section:this.activeSection,level:this.nicheIndex,column:this.column,gap:this.gapIndex,interior:this.interior};
@@ -639,10 +647,11 @@ export class AssistantUI{
     label.append(input,document.createTextNode('Пересчитать кромку обеих стоек по конструкции'));this.form.append(label);
    }
    const deskDrawers=this.isDesk&&this.fields.desk!=='straight';
+   if(this.isCoupe)insertCard(this);
    this.materialPicker('body','Материал корпуса',Number(this.fields.thickness));
    if(this.fields.drawerBanks?.some(Boolean)&&this.fields.thickness!==18)this.materialPicker('drawer','Короба и проставки шуфляд',18);
    if(this.isDesk||this.fields.front||hasSurround(this.fields.surround)||this.fields.drawerBanks?.some(Boolean))
-    this.materialPicker('front',this.isDesk?'Материал столешницы и фасадов':'Материал фасадов',18);
+    this.materialPicker('front',this.isDesk?'Материал столешницы и фасадов':this.isCoupe?'Внутренние фасады и доборы':'Материал фасадов',18);
    if(this.fields.back)this.materialPicker('back','Задняя стенка',this.fields.backThickness??3);
    if((deskDrawers&&deskDrawerSystem(this.fields))||(!this.isDesk&&this.fields.drawerBanks?.some(b=>b?.faces.some(f=>f.system)))||this.fields.dresser?.bays.some(b=>b.drawerSystem))
     this.materialPicker('metal','Днища и задние стенки шуфляд',16);
@@ -900,8 +909,14 @@ export class AssistantUI{
   }
  }
  materialPicker(role,title,thickness){
-  const card=el('fieldset');const activate=()=>{const view={body:'body',back:'back',front:'fronts',drawer:'sections',metal:'sections'}[role];if(this.view!==view){this.view=view;this.draw();}};
+  const card=el('fieldset');const activate=()=>{
+   if(this.isCoupe){if(this.coupePreview.mode==='doors')this.coupePreview.choose('inside');return;}
+   const view={body:'body',back:'back',front:'fronts',drawer:'sections',metal:'sections'}[role];if(this.view!==view){this.view=view;this.draw();}};
   card.addEventListener('focusin',activate);card.addEventListener('click',activate);card.append(el('legend',title));const m=this.materials[role];card.append(el('p',m?m.name+' · '+m.thickness+' мм':role==='metal'?'Авто · по цвету комплекта':'Материал не выбран'));
+  if(this.isCoupe){
+   card.className='coupe-board';card.dataset.board=role;
+   const name=card.querySelector('p');name.prepend(sample(m));
+  }
   const tape=edgeCaption(m,role==='front'?1:role==='body'?this.fields.edgeThickness??1:null);
   if(tape)card.append(el('small',tape));
   const label=el('label','Поиск: '+title),input=el('input');input.type='search';input.placeholder='Название или артикул';input.setAttribute('aria-label','Поиск: '+title);label.append(input);card.append(label);
@@ -909,7 +924,11 @@ export class AssistantUI{
   const search=button('Найти материал',async()=>{const epoch=this.epoch,serial=++this.serial[role];search.disabled=true;results.textContent='Поиск…';
    try{const matches=await searchQuestionnaireMaterials(this.app.bridge,input.value,thickness);if(this.disposed||epoch!==this.epoch||serial!==this.serial[role]||this.step!==4)return;
     results.replaceChildren();
-    for(const material of matches)results.append(button(material.name+' · '+material.thickness+' мм',()=>{this.serial[role]++;this.materials[role]=material;this.materialChanged[role]=true;this.app.bridge.cacheMaterial(material);this.changed();this.render();}));
+    for(const material of matches){
+     const choice=button(material.name+' · '+material.thickness+' мм',()=>{this.serial[role]++;this.materials[role]=material;this.materialChanged[role]=true;this.app.bridge.cacheMaterial(material);this.changed();this.render();});
+     if(this.isCoupe)choice.prepend(sample(material));
+     results.append(choice);
+    }
     if(!matches.length)results.textContent='Нет подходящего материала '+thickness+' мм. Уточните название или артикул.';
    }catch{results.textContent='Поиск не выполнен. Попробуйте ещё раз.';}finally{search.disabled=false;}
   });input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search.click();}};card.append(search,results);this.form.append(card);
@@ -961,7 +980,8 @@ export class AssistantUI{
    return;
   }
   if(this.isDresser){drawDresser(this,preview);return;}
-  const view=this.step===0&&this.view==='body'?(hasSurround(this.fields.surround)?'surround':'sections'):this.view;
+  const view=this.isCoupe&&(this.step===4||this.step===3&&this.view==='fronts')?'sections':
+   this.step===0&&this.view==='body'?(hasSurround(this.fields.surround)?'surround':'sections'):this.view;
   updateHeights(this,preview.built);
   const space=this.form.querySelector('[data-coupe-depth]');
   if(space)space.textContent='Двери и зазор · '+SLIDING_RESERVE+' мм. На наполнение до учёта задней стенки · '+Math.max(0,this.fields.depth-SLIDING_RESERVE)+' мм.';
@@ -997,8 +1017,8 @@ export class AssistantUI{
     const drawers=this.step===2&&this.interior==='drawer',facades=this.step===3&&view==='fronts';
     const fittings=this.step===2&&(this.interior==='fitting'&&built.fittings.length||this.interior==='rod'&&built.fittings.some(f=>f.p.category==='rods'&&f.section===cell.section&&f.level===cell.level));
     const photoInterior=this.step===2&&Boolean(this.photoPlan?.fields);
-    const visible=photoInterior||fittings||(drawers||facades)&&(built.spec.front||built.spec.coupeMS161||built.drawerBanks?.some(Boolean));
-    const previewSlot=drawers?slot:photoInterior||fittings?-1:this.inspectInternalFronts?drawerFacadeKey(this.selectedDoor)?.slot:null;
+    const visible=this.isCoupe||photoInterior||fittings||(drawers||facades)&&(built.spec.front||built.spec.coupeMS161||built.drawerBanks?.some(Boolean));
+    const previewSlot=this.isCoupe?-1:drawers?slot:photoInterior||fittings?-1:this.inspectInternalFronts?drawerFacadeKey(this.selectedDoor)?.slot:null;
     try{this.livePreview.sync(visible?built:null,previewSlot,this.mode.value==='update'?this.current:null,this.materialChanged);}
     catch{this.livePreview.release();}
    }

@@ -1,5 +1,6 @@
-"""Exercise MS 161 against the local, in-memory constructor API."""
+"""Exercise MS 161 against the in-memory constructor API with local or published assets."""
 import sys
+from time import monotonic
 from pathlib import Path
 sys.path.insert(0, str(Path.cwd()))
 
@@ -8,8 +9,16 @@ import wardrobe_library_smoke as q
 from backend.v2.constructor_document import check_coupe_access
 
 def scenario(page, projects, pid):
+    def wait_state(expression,timeout=30000):
+        deadline=monotonic()+timeout/1000
+        while not page.evaluate('Boolean('+expression+')'):
+            if monotonic()>deadline:
+                raise AssertionError((expression,form.locator('.wardrobe-live').inner_text()))
+            page.wait_for_timeout(100)
+
     q.mock_library(page)
-    page.set_default_timeout(12000)
+    page.emulate_media(reduced_motion='reduce')
+    page.set_default_timeout(30000)
     page.set_viewport_size(dict(width=1512, height=920))
     page.on('pageerror', lambda error: print('JS error', error, flush=True))
     form=page.locator('#planner-assistant-dialog')
@@ -21,8 +30,44 @@ def scenario(page, projects, pid):
     page.locator('#room-setup-close').click()
     page.locator('#planner-assistant').click()
     page.locator('#planner-coupe').click()
+    live=form.locator('.wardrobe-live')
+    preview='MF_PLANNER.assistant.livePreview'
+    modes=form.locator('.coupe-modes')
+    expect(live.locator('canvas')).to_be_visible(timeout=20000)
+    expect(live.locator('.coupe-size')).to_contain_text('1800')
+    wait_state(preview+'.image && !'+preview+'.slidingKit.visible')
+    q.button(modes,'Чертёж').click()
+    expect(live).to_be_hidden()
+    expect(form.locator('.wardrobe-figure svg').first).to_be_visible()
+    assert form.locator('.wardrobe-figure').bounding_box()['height']>360
+    q.button(modes,'Двери').click()
+    live.locator('[data-coupe-slide]').click()
+    wait_state(preview+'.slidingKit.visible && '+preview+'.motion.coupePose.some(x=>Math.abs(x)>1)')
+    wait_state(preview+'.slidingKit.children.some(m=>m.userData.modus?.kind==="wood" && m.material.map?.image?.width>0)')
+    q.button(modes,'Развернуть').click()
+    expect(live).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(form).to_be_visible()
+    expect(modes.locator('[data-expand-coupe]')).to_have_attribute('aria-expanded','false')
     q.button(form,'Выбрать готовое наполнение').click()
     q.button(form,'Шкаф для двоих').click()
+    layer=preview+'.coupe.decor'
+    wait_state(layer+'.active && '+layer+'.root.visible && '+layer+
+                           '.root.children.some(m=>m.userData.support==="rail")',timeout=45000)
+    assert page.evaluate(layer+'.pack.size')==45
+    assert page.evaluate(layer+'.root.children.every(m=>m.userData.visualOnly)')
+    print('PASS 3D, section travel, drawing, Tripo pack, props',page.evaluate(layer+'.root.children.length'),flush=True)
+    state=page.evaluate('JSON.stringify(MF_PLANNER.assistant.fields)')
+    live.locator('[data-coupe-things]').click()
+    assert page.evaluate(layer+'.root.children.length')==0
+    live.locator('[data-coupe-things]').click()
+    assert page.evaluate(layer+'.root.children.length')>0
+    assert page.evaluate('JSON.stringify(MF_PLANNER.assistant.fields)')==state
+    expect(live.locator('select[aria-label="Шуфляда для просмотра"] option')).to_have_count(4)
+    page.set_viewport_size(dict(width=390,height=844))
+    expect(live.locator('canvas')).to_be_visible()
+    assert live.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.set_viewport_size(dict(width=1512,height=920))
     panel=form.locator('.coupe-access')
     expect(panel).to_contain_text('293 мм')
     q.button(panel,'Предложить исправление').click()
@@ -57,12 +102,16 @@ def scenario(page, projects, pid):
     expect(panel).to_have_attribute('data-result','ok')
     q.button(panel,'Проверить в 3D').click()
     expect(form.locator('.wardrobe-live')).to_contain_text('Ход в просмотре 450 мм')
+    wait_state(preview+'.motion.extension===1')
     q.button(form,'4. Фасады').click()
     form.get_by_text('Ограничители хода дверей',exact=True).click()
     travel=form.get_by_label('Дверь 2 влево')
     travel.fill('0')
     travel.press('Tab')
     q.button(form,'5. Материалы').click()
+    expect(live).to_be_visible()
+    expect(form.locator('.coupe-inserts')).to_contain_text('Modus MS 161')
+    expect(form.locator('[data-board=body] .coupe-sample')).to_be_visible()
     q.button(form.locator('.assistant-footer'),'Перейти к созданию помещения').click()
     for x,t in [('width','4400'),('depth','3400'),('height','2750')]:
         page.locator('#room-setup-'+x).fill(t)
@@ -109,4 +158,4 @@ def scenario(page, projects, pid):
     print('PASS MS 161 preview, 50 mm spacer, limits, room, saved scene and production check')
 
 if __name__=='__main__':
-    q.qa.exercise(False,scenario)
+    q.qa.exercise('--live' in sys.argv,scenario)

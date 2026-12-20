@@ -80,8 +80,15 @@ export function surveyInterior(scene){
         surfaces.push(support(s,kind,0,h,-reserve/2,w-32,d-28-reserve));
       }
       if(spec.rods?.length&&key==='top'){
-        for(const r of panelRods(it,items)){
-          surfaces.push(rail(s,r,r.y-(spec.height-spec.thickness)+18,r.y-r.low-12));
+        const rods=panelRods(it,items);
+        for(const r of rods){
+          let clear=r.y-r.low-12;
+          // Two hanging levels can share one opening without an intervening shelf.
+          if(spec.coupeMS161)for(const other of rods){
+            if(other.y<r.y&&other.left<r.left+r.width&&other.left+other.width>r.left)
+              clear=Math.min(clear,r.y-other.y-35);
+          }
+          surfaces.push(rail(s,r,r.y-(spec.height-spec.thickness)+18,clear));
         }
       }
       for(const m of group.children){

@@ -206,3 +206,40 @@ test('both FAME mounts use the actual bar for Tripo hangers in hinged and slidin
    for(const m of g.children){m.geometry.dispose();m.material.dispose();}
  }
 });
+
+test('coupe preview uses the lower rail to limit the upper garments in a double hanging section',async()=>{
+ const base='../../backend/v2/cabinet_assets/planner/';
+ const {newWardrobe,wardrobeSpec}=await import(base+'wardrobe-questionnaire.mjs');
+ const {planReadyLayout}=await import(base+'wardrobe-ready-layouts.mjs');
+ const {buildCarcass,placeCarcass}=await import(base+'carcass-model.mjs');
+ const {msDefault}=await import(base+'modus-ms161.mjs');
+ const {surveyInterior}=await import(base+'interior-survey.mjs');
+ const {arrangeInterior}=await import(base+'interior-layout.mjs');
+ const {fields}=planReadyLayout({...newWardrobe(),width:1800,depth:600,coupeMS161:msDefault()},{id:'couple'});
+ const spec=wardrobeSpec(fields),built=buildCarcass(spec,{idPrefix:'qa'});
+ const position={x:0,z:0,elevation_mm:0,rotation:0};
+ const items=placeCarcass(built,position).map(it=>({...it,assistant_carcass:{spec,group_id:'qa',position}}));
+ const entries=new Map(items.map(item=>{
+   const group=new THREE.Group();group.position.y=item.elevation_mm/1000;return [item.item_id,{group}];
+ }));
+ const plan=arrangeInterior(surveyInterior({entries,adapter:{items,room:{width:5000,height:2600,depth:4000}}}));
+ const rails=built.rods.filter(r=>r.section===2).sort((a,b)=>a.y-b.y);
+ assert.equal(rails.length,2);
+ const right=plan.filter(p=>p.support==='rail'&&p.x>0);
+ assert.ok(right.some(p=>p.y<rails[0].y)&&right.some(p=>p.y>rails[0].y));
+ assert.ok(right.every(p=>p.y>rails[0].y+15||p.y+p.h<=rails[0].y+18));
+ assert.ok(plan.some(p=>p.id==='coat'&&p.x<0));
+});
+
+test('the preview swatch is exactly the 10 mm Modus insert, not the internal front',async()=>{
+ const base='../../backend/v2/cabinet_assets/planner/';
+ const {oakInsert}=await import(base+'coupe-preview.mjs');
+ const {inserts}=await import(base+'modus-ms161.mjs');
+ const {readFileSync}=await import('node:fs');
+ const {variants}=JSON.parse(readFileSync(new URL(base+'materials/user-textures.json',import.meta.url)));
+ const record=Object.values(variants).find(v=>v.article===inserts.wood[1]&&v.thickness===inserts.wood[2]);
+ assert.equal(record.article,oakInsert.article);
+ assert.equal(record.thickness,oakInsert.thickness);
+ assert.equal(record.texture_url,oakInsert.visual.texture_url);
+ assert.deepEqual(record.texture_size_mm,oakInsert.visual.texture_size_mm);
+});
