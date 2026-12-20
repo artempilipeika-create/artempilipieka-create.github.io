@@ -11,6 +11,7 @@ WORK = 'https://master-minsk.by/'
 DIVIDER_WORK = 'Обработка MZS'
 WORK_RATES = {
     'modus-divider': (DIVIDER_WORK, 'Присадка MZS · 8 отверстий, из них 6 с зенковкой на разделитель', 8 * 2),
+    'modus-factory-hinge': ('Обработка петли MF', 'Фрезеровка посадки Modus · корпус и рамка', 10),
     'modus-hinge': ('Обработка Modus под петлю', 'Обработка рамки Modus под петлю Blum', 10),
     'modus-assembly': ('Сборка рамки Modus', 'Сборка рамки Modus · запилы, подготовка углов, установка стекла и расходники', 30),
 }
@@ -37,7 +38,7 @@ def add_hinge_machining(lines, operations, qty):
 
 # Estimate MZ 01 at AKS's per-metre Z-1 rate, then scale by relative section
 # area within the Modus range. The selected profile and its finish never change.
-AREAS = {member['sku']: member['area'] for frame in modus_frames.FRAMES.values()
+AREAS = {member['sku']: member['area'] for frame in modus_frames.ALL_FRAMES.values()
          for member in (frame['hingeStile'], frame['freeStile'], frame['rail'])}
 AREAS.update(modus_frames.DIVIDER_AREAS)
 
@@ -45,7 +46,7 @@ AREAS.update(modus_frames.DIVIDER_AREAS)
 def profile_price(sku):
     if sku not in AREAS:
         return {}
-    rate = by.aks('Z1', 'Z-1, пересчёт по сечению относительно MZ 01', by.FRAME_CARDS[sku])
+    rate = by.aks('Z1', 'Z-1, пересчёт по сечению относительно MZ 01', by.FRAME_CARDS.get(sku, by.MF.rstrip('/')))
     rate['price'] = by.money(rate['price'] * Decimal(str(AREAS[sku])) / Decimal(str(AREAS['MZ 01'])))
     return rate
 
@@ -91,6 +92,14 @@ def add_frame(lines, operations, code, width, height, glass_perimeter, finish=No
     if code == 'MF 60':
         part('MF 60 3.5x30', 'Саморез по металлу 3,5×30 мм · MF 60', 6,
              by.aks('12867', 'универсальный саморез 5×30, только оценка цены'))
+    elif code in modus_frames.FACTORY:
+        family = modus_frames.FACTORY[code]['factory']
+        cast = family in ('MF 50','MF 70')
+        part('Уголок '+family, 'Уголок Modus '+family+(' · литой' if cast else ' · 2 левых и 2 правых с крепежом'),
+             4, by.aks('118236','уголок для профиля',by.MF.rstrip('/')))
+        if cast:
+            part('Винт '+family,'Винт литого уголка '+family,16,
+                 by.quote(Decimal('1.54') / 50, 'винту М4×8 STARFIX · упаковка 50 шт.', SCREWS, SCREWS))
     elif code.startswith('MF 3'):
         part('MF 30/31/32', 'Литой уголок Modus · серия MF 30', 4,
              by.aks('118236', 'металлический уголок для профиля',

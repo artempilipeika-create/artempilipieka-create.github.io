@@ -470,7 +470,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    if(!rowFrontMode(f.swing)&&!Object.values(f.hinges).some(s=>s.central||hingeCatalogue[s.article]?.kind==='half'))delete f.hingeDivider;
    ui.changed(true);
   };
-  const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1'],['Modus','Витрина · Modus с Blum']],current.backGap?'Modus':current.frame??'board',v=>{
+  const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1'],['Modus','Витрина · Modus']],current.backGap?'Modus':current.frame??'board',v=>{
    if(v==='Modus')return setFrame(leaf.width<=450&&leaf.height<=2200?'MZ 01':'MZ 04');
    if(selectLeafFrame(f,leaf.key,v)){
     if(v==='Z1'&&ui.fields.doorFittings){delete ui.fields.doorFittings[leaf.key];if(!Object.keys(ui.fields.doorFittings).length)delete ui.fields.doorFittings;}

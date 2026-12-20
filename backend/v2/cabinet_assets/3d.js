@@ -2301,6 +2301,14 @@ for(const [id,file,title] of [
   const button=$(id);
   if(button)button.onclick=()=>downloadWorkshopDocument(button,file,title);
 }
+const frameSheets=$('download-modus');
+if(frameSheets)frameSheets.onclick=async()=>{
+  if(frameSheets.hidden)return;
+  try{
+    const {openProduction,projectFrames}=await import('/account/planner/modus-production.mjs');
+    openProduction(await projectFrames(state.items));
+  }catch(error){status(error.message);}
+};
 $('copy-share').onclick=()=>copyShare();
 $('download-hardware').onclick=()=>downloadHardwareReport().catch(e=>status(e.message));
 $('download-spec').onclick=()=>openKitchenAlbumFlow().catch(e=>status(e.message));

@@ -381,6 +381,25 @@ export function buildCarcass(input={},options={}){
   const drawerIssues=[],hingeConflicts=[],hingeLocations=[],pushLocations={};
   if(s.front?.autoHinges||s.front?.hinges){
     buildDrawerBoards(s,banks,add);
+  // A 12 mm slot at 13 mm from the outside would break through an 18 mm
+  // cap. Bond a local 18 mm pad before routing the assembled double panel.
+  for(const d of leaves){
+    if(!/^MF 1[012]$/.test(s.front?.hinges?.[d.key]?.modusFrame))continue;
+    if(Math.abs(d.bottom-2)>.01||Math.abs(d.height-H+4)>.01||!['inset','overlay'].includes(s.top)||noBottom)
+      throw Error('MF 10 · нужна цельная дверь с зазором 2 мм, сплошная крыша и дно.');
+    const left=d.side==='left',x=(left?-1:1)*(W/2-t-80),z=D/2-40;
+    for(const high of [false,true]){
+      const host=high?'top':'bottom',board=parts.find(p=>p.key===host)?.item;
+      if(!board||board.height!==18||Math.abs(board.z+board.depth/2-D/2)>.01||Math.abs(x-board.x)+80>board.width/2+.01)
+        throw Error('MF 10 · не хватает сплошной опоры под петлю на крыше или дне.');
+      const y=high?H-36:18,bottom=y+legHeight+s.elevation;
+      const clash=parts.find(({item:p})=>Math.abs(p.x-x)<p.width/2+79.99&&Math.abs(z-p.z)<p.depth/2+39.99&&
+          p.elevation_mm<bottom+17.99&&p.elevation_mm+p.height>bottom+.01);
+      if(clash)throw Error('MF 10 · усилению '+(high?'сверху':'снизу')+' мешает '+clash.label+'. Освободите 160 × 80 × 18 мм.');
+      add('mf-pad-'+host+'-'+d.side,'Усиление MF 10 · '+(high?'под крышей':'над дном')+(left?' слева':' справа'),
+        'horizontal',160,80,18,x,y,z,edge('1000'));
+    }
+  }
     const panels=parts.map(p=>p.item);
     fitBoredPushShelves({spec:s,group_id:prefix},panels);
     const bySupport=new Map();

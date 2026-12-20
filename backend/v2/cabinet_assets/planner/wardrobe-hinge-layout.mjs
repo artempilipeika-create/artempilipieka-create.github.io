@@ -108,6 +108,12 @@ export function settingFor(front,key){
 }
 export function hingeProduct(f,key){
  const setting=settingFor(f,key),p=hingeCatalogue[setting.article];
+ const def=frameInfo(setting.modusFrame);
+ if(def?.factory){
+  if(!validSetup(setting))throw Error('Проверьте комплект петель Modus.');
+  return {brand:'Modus',kind:'overlay',frame:setting.modusFrame,factory:def.factory,article:def.article,
+   angle:def.angle,series:def.factory,closing:'soft',backGap:def.gap,armDepth:0,armSpan:0};
+ }
  if(!p)throw Error('Выберите петлю из каталога для этого фасада.');
  if(!compatibleHinge(p,setting.push))throw Error('Для открывания нажатием выберите петлю без пружины.');
  if(setting.modusFrame){
@@ -183,6 +189,12 @@ export function adjustedHingeDoors(s,rows,anchor){
  return rows.map(p=>{
   const fit=hingeProduct(f,p.key),side=installedSide(f,p.key),inset=fit.kind==='inset';
   let a=p.left,b=a+p.width,low=p.bottom,high=low+p.height;
+  if(fit.factory==='MF 10'){
+   if(near(a,1.5))a=2;
+   if(near(b,s.width-1.5))b=s.width-2;
+   if(near(low,1.5))low=2;
+   if(near(high,s.height-1.5))high=s.height-2;
+  }
   if(onDivider(f,p.key)){
    const reveal=inset?1.5:meetingGap(f,p.key)/2;
    if(nominalSide(p.key)==='left')b=center-reveal;

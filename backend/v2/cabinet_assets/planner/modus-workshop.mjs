@@ -1,7 +1,9 @@
+import {factoryWork} from './modus-factory.mjs';
 // Millimetres from the lower left of the leaf, looking at its front.
 // +Z goes from the cabinet towards the room. Keep this numeric plan portable
 // so the BAZIS station can derive it from its validated doors and hinge axes.
 export function frameWorkshop(code,def,W,H,right,axes,divs=[]){
+ if(def.factory)return factoryWork(code,def,W,H,right);
  const mm=n=>Math.round(n*1000)/1000;
  const mills=[],bores=[],fittings=[];
  const inward=[0,0,1],hinge=+right,face=def.hingeStile.width;

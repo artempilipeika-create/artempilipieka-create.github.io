@@ -35,6 +35,7 @@ export const viewingDoorLabel=it=>mezzSide(it)?'Антресоль · '+(mezzSid
 export function angleLimit(it){
  const choice=it?.assistant_carcass?.spec?.front?.hinges?.[leafKey(it)];
  if(choice?.limiter)return 92;
+ if(frameInfo(choice?.modusFrame)?.factory)return frameInfo(choice.modusFrame).angle;
  if(it?.blank_front_frame==='Z1')return 95;
  if(mezzSide(it)||lifts(it))return 90;
  if(choice?.special?.kind==='fold')return choice.special.main==='170'?170:155;

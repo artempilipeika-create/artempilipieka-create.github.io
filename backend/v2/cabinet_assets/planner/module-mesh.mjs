@@ -662,6 +662,15 @@ export class MeshFactory{
         }
         continue;
       }
+      if(hinge.factory){
+        const host=hinge.host_blank_id===it.item_id,cap=['MF 10','MF 20'].includes(hinge.factory);
+        const at=localPoint({x:hinge.position.x-it.x,z:hinge.position.z-it.z},it.rotation);
+        const side=hinge.door_side==='left'?1:-1,ten=hinge.factory==='MF 10';
+        const w=cap?(ten?108:57.5):12,h=cap?(ten?12:10):36,d=host?(cap?(ten?47:42):35):8;
+        const m=this.box(group,'shelfSupport',w,h,d,at.x+(cap?0:side*(host?-6:4)),hinge.position.y-it.elevation_mm,at.z+(host?-d/2:d/2),null,ghost,1);
+        Object.assign(m.userData,{article:hinge.article,hingePart:host?'body':'leaf'});
+        continue;
+      }
       const side=hinge.door_side==='left'?1:-1,asset=sample&&sample!=='fold'?sample:hingeCatalogue[hinge.hinge_variant??hinge.article].mesh;
       const onHost=hinge.host_blank_id===it.item_id;
       const parts=onHost&&hinge.plate_sku?[['body',asset],['plate',hinge.plate_sku]]:[[onHost?'body':'cup',asset]];

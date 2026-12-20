@@ -596,7 +596,7 @@ class FurnitureItem(StrictModel):
         profile=setup.modusFrame if setup else None
         z1=setup and setup.article in Z1_HINGES or upper and upper.frame and re.fullmatch(r'mezz-door-(left|right)',key)
         framed=profile or ('Z1' if z1 else None)
-        depth=modus_frames.FRAMES[profile]['depth'] if profile else 20.5
+        depth=modus_frames.ALL_FRAMES[profile]['depth'] if profile else 20.5
         if self.blank_front_frame!=framed or framed and (
                 self.module_type!='blank' or self.blank_axis!='front' or self.blank_thickness_mm!=depth or self.blank_edge_code!='0000'
                 or self.body_variant_id or self.blank_machining or self.blank_lamination or self.blank_shelf or grip):

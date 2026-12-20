@@ -1,4 +1,6 @@
-import {frameCodes,frameInfo,framePlan,frameSetting} from './modus-frame.mjs';
+import {factoryInfo,allowedGlass} from './modus-options.mjs';
+import {factoryNote} from './modus-factory.mjs';
+import {allFrameCodes as frameCodes,frameInfo,framePlan,frameSetting} from './modus-frame.mjs';
 import {frameWorkshop} from './modus-workshop.mjs';
 import {sections} from './modus-frame-sections.mjs';
 import {dividerSeats} from './modus-handle.mjs';
@@ -31,6 +33,18 @@ export function checkMirror(built,source,target){
  if(built.hingeConflicts.length)throw Error(built.drawerIssues.join(' ')||'Проверьте положение петель и шуфляд.');
  for(const d of [source,target]){
   const actual=built.doors.find(p=>p.key===d.key);
+  // MF 10 changes only the outside reveals from 1.5 to 2 mm. Keep the
+  // meeting edge fixed, including for a pair of different widths.
+  if(actual&&d===target){
+   const ten=p=>Number(factoryInfo(p.frame)?.factory==='MF 10');
+   const delta=(ten(actual)-ten(d))*.5;
+   if(delta){
+    const shift=target.left<source.left?delta:0;
+    const rise=actual.bottom-d.bottom,drop=d.height-actual.height-rise;
+    if(actual.left===d.left+shift&&actual.width===d.width-delta&&
+       [0,delta].includes(rise)&&[0,delta].includes(drop))continue;
+   }
+  }
   if(!actual||actual.width!==d.width||actual.height!==d.height)
    throw Error('Изменились размеры фасадов. Проверьте зазоры и примените ширины ещё раз.');
  }
@@ -48,7 +62,7 @@ function mirrorControl(area,front,leaf,{leaves,apply}){
  const name=key.startsWith('door-section-')?'крайнюю '+side:side;
  try{
   const setting=mirrorSetting(front,leaf,target);
-  hint.textContent='Заменить '+name+' створку · '+target.width+' × '+target.height+' мм. Размеры сохранятся.';
+  hint.textContent='Заменить '+name+' створку · '+target.width+' × '+target.height+' мм. '+(factoryInfo(setting.modusFrame)?.factory==='MF 10'||factoryInfo(target.frame)?.factory==='MF 10'?'Внешние зазоры пересчитаются по профилю.':'Размеры сохранятся.');
   button.onclick=()=>{
    try{apply(target,setting);}
    catch(error){hint.setAttribute('role','alert');hint.textContent=error.message;}
@@ -75,10 +89,10 @@ function optionControls(ui,area,code,option,leaf,value,change,mounts,withZ1){
  const chip=document.createElement('span');
  chip.style.cssText='flex:none;width:24px;height:24px;border:1px solid #87958f;border-radius:4px;background:'+colors[finish][1];
  const text=(option?.divs?'Рамка и '+(option.style==='MZS'?'разделители':'ручка с разделителями')+' · '+finish+'. Доступны общие отделки. ':'')+
-  (article.endsWith('-ONS')?'Петли и планки · чёрный оникс.':black?'Для этой посадки доступны петли и планки в никеле.':'Петли и планки · никель.');
+  (factoryInfo(code)?'Петли Modus · '+factoryInfo(code).factory:article.endsWith('-ONS')?'Петли и планки · чёрный оникс.':black?'Для этой посадки доступны петли и планки в никеле.':'Петли и планки · никель.');
  hint.append(chip,text);area.append(hint);
  add('Посадка фасада',mounts.map(k=>[k,mountNames[k]]),mount,'modusMount',v=>save({mount:v}));
- if(!mounts.includes('half')&&code!=='MZ 07'&&!rowFrontMode(ui.fields.front.swing)&&!withZ1){
+ if(!factoryInfo(code)&&!mounts.includes('half')&&code!=='MZ 07'&&!rowFrontMode(ui.fields.front.swing)&&!withZ1){
   const note=document.createElement('small');note.textContent='Для полунакладной петли нужны парные двери и внутренняя перегородка.';area.append(note);
  }
  if(['inner','half'].includes(mount)&&!rowFrontMode(ui.fields.front.swing)){
@@ -89,12 +103,12 @@ function optionControls(ui,area,code,option,leaf,value,change,mounts,withZ1){
  if(code==='MZ 07'){
   const note=document.createElement('small');note.textContent='Для MZ 07 предусмотрена только накладная петля 71B950A.';area.append(note);
  }
- const items=Object.entries(glass).map(([id,[label]])=>[id,label+' · 4 мм']);
+ const items=Object.entries(glass).filter(([id])=>allowedGlass(code,id)).map(([id,[label]])=>[id,label+' · 4 мм']);
  for(const [i,id] of panes.entries()){
   const input=add(panes.length===1?'Заполнение':'Вставка '+(i+1)+' снизу',items,id,'modusGlass',v=>save({glass:panes.map((old,j)=>j===i?v:old)}));
   input.dataset.modusGlass=String(i+1);
  }
- if(panes.some(id=>!['clear','mirror'].includes(id))){
+ if(panes.some(id=>!['clear','mirror','tempered'].includes(id))){
   const note=document.createElement('small');note.textContent='Графит, бронза и сатин · ориентир 39 BYN/м². Раскрой отдельно.';area.append(note);
  }
  if(panes.includes('mirror')&&['MZ 07','MZ 10','MZ 12','MZ 17'].includes(code)){
@@ -115,7 +129,7 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
   const value=override??adaptOptions(next,handle,old,next==='MZ 07'?'overlay':old?.mount??mounts[0]);
   applyChange(next,handle,value);
  };
- const options=frameCodes.map(id=>[id,'Modus '+id,inner&&id==='MZ 07']);
+ const options=frameCodes.map(id=>[id,'Modus '+id,inner&&(id==='MZ 07'||!!factoryInfo(id))]);
  if(withZ1)options.unshift(['Z1','Z1 · алюминиевая рамка']);
  const area=document.createElement('fieldset');
  box.append(area);
@@ -129,7 +143,7 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
  const {freeStile,grip}=def;
  const selected=selection(code,option,setup?.modusOptions);
  const {article,finish}=selected;
- optionControls(ui,area,code,option,leaf,selected,change,code==='MZ 07'?['overlay']:mounts,withZ1);
+ optionControls(ui,area,code,option,leaf,selected,change,def.factory||code==='MZ 07'?['overlay']:mounts,withZ1);
  const right=installedSide(front,leaf.key)==='right';
  if(mirror)mirrorControl(area,front,leaf,mirror);
  if(code==='MZ 13-01'||Object.hasOwn(dividerSeats,code))handlePicker(ui,area,leaf,code,option,change,right,selected);
@@ -148,6 +162,24 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
  path.setAttribute('fill-rule','evenodd');path.setAttribute('fill',colors[finish][1]);path.setAttribute('stroke','#69756c');path.setAttribute('stroke-width','.13');
  path.setAttribute('d',sections[sku].map(loop=>'M'+loop.join(' ')+'Z').join(' '));
  svg.append(path);
+ if(def.factory){
+  const photo={'MF 10':'10','MF 20':'20-chernyj','MF 50':'50-chernyj-latun'}[def.factory];
+  content.append(svg);
+  if(photo){
+   const source=document.createElement('a');
+   source.href='https://modusline.by/catalog/furnitura/furnitura-dlya-fasadnyh-profilej/petli-dlya-fasadov/komplekt-petel-serii-mf-'+photo+'.html';
+   source.target='_blank';source.rel='noreferrer';
+   source.textContent='Фото серии Modus ↗';content.append(source);
+  }
+  const desc=document.createElement('div');desc.style.flex='1 1 155px';
+  desc.textContent='Modus '+def.factory+' · '+def.angle+'° · '+(code==='MF 70'?'PIN':'верхняя и нижняя')+' · '+finish;
+  content.append(desc);area.append(content);
+  const info=document.createElement('p');
+  info.textContent='Ширина '+def.minW+'–'+def.maxW+' мм, высота '+def.minH+'–'+def.maxH+' мм. '+factoryNote(code,def)+
+    (code==='MF 70'?' Стекло от 37 BYN/м², ориентир.':'')+' Цена петель по запросу. До выпуска проверьте посадку на образце.';
+  info.dataset.modusWorkshop=code;area.append(info);
+  return;
+ }
  const img=document.createElement('img');img.src=hingeCatalogue[article].photo;
  img.alt='Петля Blum '+article;img.width=88;img.height=80;img.style.objectFit='contain';
  const desc=document.createElement('div');desc.style.flex='1 1 155px';

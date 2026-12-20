@@ -247,12 +247,16 @@ def panel(n, t, parents, number):
         except (ValueError,TypeError,KeyError,IndexError,struct.error):
             cuts.append([])
     assembly = ' · '.join(a[1] for a in parents)
+    frame = None
+    if 'MF.Рамка' in props:
+        from .modus_frames import read_card
+        frame = read_card(props['MF.Рамка'],w,h,thick)
     return dict(no=number, name=name, pos=pos, art=str(v.get('ID','')), raw=raw[:160], path=assembly[:600],
                 label=label[:140], module=module, group=key, unit=unit,
                 drawer=bool(re.search('короб под направ|шуф|ящик',assembly.lower())),
                 kind=title(name), material=material(raw), matrix=matrix, dim=rounded((w,h,thick)),
                 rings=[[xy(p) for p in ring] for ring in rings], edges=bands,
-                holes=[], cuts=cuts)
+                holes=[], cuts=cuts, **({'frame':frame} if frame else {}))
 
 
 def intersections(part, holes):

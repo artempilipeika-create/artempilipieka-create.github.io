@@ -1,3 +1,4 @@
+import {factoryWork} from './modus-factory.mjs';
 import {resolveAxes} from './modus-options.mjs';
 import {frameInfo} from './modus-frame.mjs';
 import {frameWorkshop} from './modus-workshop.mjs';
@@ -292,7 +293,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  if(!host||host.blank_axis!=='side'||host.rotation!==door.rotation)throw Error('Проверьте стойку крепления выбранной двери.');
  const angle=door.rotation,sign=side==='left'?1:-1,at=localPoint(host,angle),leaf=localPoint(door,angle);
  const x=at.x+sign*host.width/2,z=leaf.z-door.depth/2;
- const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-meetingGap(front,key,spec))/2:host.width-1.5;
+ const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-meetingGap(front,key,spec))/2:host.width-(fit.factory==='MF 10'?2:1.5);
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
  if(fit.backGap&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');
  const inset=fit.kind==='inset';
@@ -340,6 +341,30 @@ export function doorHinges(door,items,constraintsOnly=false){
  const mass=p?Math.max(front.massKg??0,specialMass(p,finished.width,finished.height)):front.massKg;
  const handle=resolveAxes(fit.frame,door.height,settingFor(front,key).modusHandle);
  const {count}=hingeLoad(finished.width,finished.height,mass,fit.frame,false,fit.brand,handle);
+ if(fit.factory){
+   if(constraintsOnly)return null;
+   const def=frameInfo(fit.frame),{seats}=factoryWork(fit.frame,def,door.width,door.height,side==='right');
+   const horizontal=['MF 10','MF 20'].includes(fit.factory);
+   return seats.map(seat=>{
+    const support=items.find(p=>p.item_id===group.group_id+':'+seat.host)??
+     (seat.host==='top'&&fit.factory==='MF 20'&&items.find(p=>p.item_id===group.group_id+':rail-front'));
+    const y=door.elevation_mm+seat.y,room=worldPoint({x:horizontal?x+sign*(seat.offset-overlay+seat.w/2):x,z:z-def.gap},angle);
+    if(!support||support.rotation!==door.rotation)throw Error(fit.frame+' · нужна опора под петлю. Проверьте крышу и дно.');
+    const loc=localPoint(support,angle);
+    if(horizontal){
+     const pad=items.find(i=>i.item_id===support.item_id.replace(':'+seat.host,':mf-pad-'+seat.host+'-'+side));
+     if(support.blank_axis!=='horizontal'||support.height!==18||support.depth<seat.depth||
+        Math.abs(loc.z+support.depth/2-z+def.gap)>.05||Math.abs(localPoint(room,angle).x-loc.x)+seat.w/2>support.width/2||
+        fit.factory==='MF 10'&&(!pad||pad.height!==18||pad.width!==160||pad.depth!==80)||
+        y-seat.h/2<support.elevation_mm-(pad&&seat.host==='top'?18:0)||y+seat.h/2>support.elevation_mm+support.height+(pad&&seat.host==='bottom'?18:0))
+      throw Error(fit.frame+' · паз скрытой петли выходит за опору. Нужна дверь на всю высоту корпуса.');
+    }else if(y-30<host.elevation_mm||y+30>host.elevation_mm+host.height||
+      obstacles.some(([a,b])=>seat.y>=a-30&&seat.y<=b+30))
+       throw Error(fit.frame+' · окно петли пересекает полку или выходит за стойку. Ось от низа '+seat.y+' мм.');
+    return {article:def.article,name:def.article,factory:fit.factory,door_side:side,host_blank_id:support.item_id,
+     joined_panel_id:door.item_id,rotation:angle,position:{...room,y}};
+   });
+ }
  const automatic=!cargoUpper&&(front.autoHinges||front.hinges);
  const constraints=automatic&&axisConstraints(door,host,items,side,obstacles,count,section,fit);
  // Allow the paired layout to move both sets of hinges clear of the MZS fixings.
@@ -383,7 +408,7 @@ export function foldingAxes(door,items,axes=doorHinges(door,items)){
 
 export function nativeDoorHinges(door,items){
  const hinges=doorHinges(door,items);
- if(!hinges.length)return [];
+ if(!hinges.length||hinges[0].factory)return []; // Built inside the Modus frame, no loose Blum parts.
  const group=door.assistant_carcass,key=door.item_id.slice(group.group_id.length+1),v=productionFront(group.spec.front,key);
  if(v&&v.kind!=='fold'&&(door.blank_front_material!==v.material||door.depth!==v.thickness||door.blank_edge_code!=='0000'))throw Error('Проверьте материал и толщину фасада Blum.');
  return [...hinges,...foldingAxes(door,items,hinges)].flatMap(({previewApplication,...axis})=>{

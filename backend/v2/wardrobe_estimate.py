@@ -415,7 +415,7 @@ def panel_costs(scene, book, lines):
         shelf = item.get('blank_shelf') or ''
         if item.get('estimate_glass') or item.get('blank_front_frame') or (shelf and not shelf.startswith('board/')):
             frame = item.get('blank_front_frame')
-            definition = modus_frames.FRAMES.get(frame)
+            definition = modus_frames.ALL_FRAMES.get(frame)
             dx, dy = (definition['dx'],definition['dy']) if definition else (27.5,27.5) if frame else (0,0)
             glass_length, glass_width = length-decimal(dy), width-decimal(dx)
             option = modus_frames.handle(item) if definition else {}
@@ -434,7 +434,10 @@ def panel_costs(scene, book, lines):
                     filling = modus_frames.filling(item,i)
                     name = glass if filling=='clear' else modus_frames.material(item,i)+' для фасада '+frame
                     rate = record
-                    if filling=='mirror':
+                    if filling=='tempered':
+                        url='https://steklohit.by/produkcziya/zakalennoe-steklo'
+                        rate=modus_by.quote(Decimal('37'),'Стеклохит · закалённое стекло 4 мм от 37 BYN/м², рез до закалки',url,url)
+                    elif filling=='mirror':
                         rate = dict(price=60,source='Тимберлэнд · зеркало серебро 4 мм')
                     elif filling!='clear':
                         rate = dict(price=39,source='Ориентир для Modus 4 мм',reference='прозрачному стеклу 4 мм')
@@ -745,6 +748,14 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 lines.breakdown.current=(owner[0],drawer if drawer is not None else owner[1])
             article, name, qty, unit = row.get('article') or '', row['name'], row['qty'], row['unit']
             article = str(article).replace('\xa0',' ').strip()
+            fcode=item.get('blank_front_frame')
+            if fcode in modus_frames.FACTORY and article==modus_frames.FACTORY[fcode]['article']:
+                price=prices.get(article) or {}
+                lines.add('hardware',article+':pcs',name,qty,'шт.' if fcode=='MF 70' else 'компл.',
+                          price.get('price'),article=article,record=price,
+                          reason=None if price.get('price') is not None else 'Запросите цену Modus · '+name)
+                modus_frame_estimate.add_work(lines,operations,'modus-factory-hinge',qty if fcode=='MF 70' else qty*2)
+                continue
             if article in ('70T4568C-V25SMNI','70T4568C-500SANI') and kitchen.special_front(item):
                 lines.add('work','cristallo-adhesive','Приклейка площадок CRISTALLO с клеем · входит в сборку',
                           qty,'шт.',0,record={'source':'Входит в сборку'})
@@ -782,7 +793,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             if row.get('hinge_fasteners'):
                 # Pilot holes are charged with the cup and mounting plate.
                 rule=[]
-            frame = modus_frames.FRAMES.get(item.get('blank_front_frame'))
+            frame = modus_frames.ALL_FRAMES.get(item.get('blank_front_frame'))
             if frame and article in ('MZS','MZR 01','MZR 02'):
                 if unit == 'pcs' and product.get('price') is None:
                     product = modus_frame_estimate.DIVIDER_RATES[article]

@@ -36,7 +36,7 @@ def example(pair=None, *, vitrine=False, settings=None):
         return kitchenSpec(fields);
     }
     if(process.argv[4])Object.assign(hinges,JSON.parse(process.argv[4]));
-    const spec=process.argv[3]==='vitrine'?mirroredVitrine():wardrobeSpec({width:806,height:1003,depth:570,thickness:18,sections:process.argv[4]?2:1,sectionShelves:process.argv[4]?[1,1]:[0],
+    const spec=process.argv[3]==='vitrine'?mirroredVitrine():wardrobeSpec({width:806,height:process.argv.includes("MF 50")?2103:1003,depth:570,thickness:18,sections:process.argv[4]?2:1,sectionShelves:process.argv[4]?[1,1]:[0],
         back:true,front:{swing:'pair',offset:90,autoHinges:true,hinges}});
     const group_id='ebd98a20-11cb-4a2d-b06f-2ae52719f782',position={x:850,z:970,rotation:90,elevation_mm:0};
     const built=buildCarcass(spec,{idPrefix:group_id});
@@ -397,3 +397,53 @@ def test_reject_inconsistent_modus_options():
                     [dict(glass=[]),dict(glass=['unknown']),dict(mount='half'),dict(finish='A99')])]:
         with pytest.raises(ValidationError):
             DoorHingeSetting(**{**base,**patch})
+
+
+@pytest.mark.parametrize('code', ['MF 10','MF 11','MF 12','MF 20','MF 21','MF 22','MF 25','MF 50','MF 70'])
+def test_special_frames_document_pricing_and_worker(code):
+    from backend.v2.modus_frames import FACTORY
+    profile = FACTORY[code]
+    data,materials = example([code,code])
+    scene = normalized_project_scene(Scene.model_validate(data).model_dump(mode='json'))
+    doors = [i for i in scene['items'] if i.get('blank_front_frame')]
+    assert len(doors)==2
+    assert len([p for p in scene['items'] if ':mf-pad-' in p['item_id']])==(4 if profile['factory']=='MF 10' else 0)
+    with pytest.raises(ValidationError):
+        DoorHingeSetting.model_validate(dict(article=profile['article'],modusFrame=code,plate='175H3100'))
+    with pytest.raises(ValidationError):
+        DoorHingeSetting.model_validate(dict(article=profile['article']))
+    quote=calculate(scene,include_module_breakdown=True)
+    hardware={r['article']:r for r in quote['groups']['hardware']['rows']}
+    assert hardware[profile['article']]['reason'] and not quote['complete']
+    assert hardware[profile['rail']['sku']]['amount'] > 0
+    assert not any(k.startswith(('71B','71T','175H')) for k in hardware)
+    if code=='MF 70':
+        [glass]=[r for r in quote['groups']['materials']['rows'] if 'закал' in r['name'].lower()]
+        assert glass['reference'] and glass['amount']>0
+    doc=json.loads(render_document(dict(scene=scene,project_name='Frame QA',submitted_at=datetime.now(timezone.utc)),materials,editable_b3d=True))
+    assert not editable_input(doc)
+    batch=json.loads(project(doc))['items']
+    assert not any(p.get('wardrobe_blum_part') for p in batch)
+    assert {p['modus_frame']['side'] for p in batch if p.get('modus_frame')}=={'left','right'}
+    for d in doors:
+        [glass]=item_panels(d,{})
+        assert glass['length']==pytest.approx(d['height']-profile['dy'])
+        assert glass['width']==pytest.approx(d['width']-profile['dx'])
+
+
+def test_qr_frame_rebuilds_public_dimensions_only():
+    from backend.v2.modus_frames import read_card
+    source = [1, 'MF 10', 439.5, 719, 'left', 'A26', 'overlay', ['clear'], [11,708], '', [], 0, 0, 0]
+    def parse(data, w=431.5):
+        return read_card(json.dumps(data), w, 711, 4)
+    parsed = parse(source)
+    assert parsed == dict(code='MF 10', width=439.5, height=719, right=False, selected=0,
+                          options=dict(mount='overlay',finish='A26',glass=['clear']),
+                          axes=[11,708], handle=None)
+    assert parse(source, w=427) is None
+    assert parse({'name':'test'}) is None
+    for i,bad in [(0,True), (1,'other'), (4,'name'), (5,[]), (7,['test']),
+                  (8,[13,706]),(8,[11,11]),(9,'MZS'),(12,True),(13,1)]:
+        row = source.copy()
+        row[i] = bad
+        assert parse(row) is None

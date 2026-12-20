@@ -44,7 +44,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  if(it.blank_lamination)throw Error(it.name+' · для склейки 18 + 18 мм выберите «Раскрой» или скачайте деталировку Excel.');
  const profile=frameInfo(it.blank_front_frame);
  if(profile){
-  if(!it.assistant_carcass)throw Error('Для рамки Modus нужна боковина шкафа с петлями Blum.');
+  if(!it.assistant_carcass)throw Error('Для рамки Modus нужен корпус с опорами под петли.');
   const side=frameSide(it.assistant_carcass.spec.front,it.item_id.split(':').at(-1));
   return {name:it.name,blank_item_id:it.item_id,source_file:profile.file,source_sha256:profile.sha,
    modus_frame:{code:it.blank_front_frame,side,...(choicesFor(it)?{options:choicesFor(it)}:{}),...(handleFor(it)?{handle:handleFor(it)}:{})},target:{width:it.width,height:it.height,depth:it.depth},

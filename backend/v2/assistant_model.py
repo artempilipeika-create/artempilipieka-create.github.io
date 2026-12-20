@@ -147,7 +147,9 @@ BLUM_APPLICATIONS = json.loads((ASSETS/'blum-applications.json').read_text())
 BLUM_BOARD_HINGES = {p['article']:p for p in Z1_DATA['boardHinges']+BLUM_APPLICATIONS['hinges']}
 BLUM_PLATES = {(p['sku'],p['finish']):p for p in Z1_DATA['plates']+BLUM_APPLICATIONS['plates']}
 CORNER_HINGES = {p['article']: p for p in json.loads((ASSETS/'kitchen-corner-hinges.json').read_text())}
-DOOR_HINGES = PRIME_HINGES | BLUM_BOARD_HINGES | Z1_HINGES | CORNER_HINGES
+FACTORY_HINGES = {p['article']: dict(kind='overlay', brand='Modus', closing='soft', angle=p['angle'])
+                  for p in modus_frames.FACTORY.values()}
+DOOR_HINGES = PRIME_HINGES | BLUM_BOARD_HINGES | Z1_HINGES | CORNER_HINGES | FACTORY_HINGES
 
 
 def z1_hinge_count(width,height,mass=None):
@@ -323,10 +325,12 @@ class DoorHingeSetting(StrictModel):
         if self.modusFrame or self.modusOptions:
             sku=modus_frames.choose_hinge(self.modusFrame,self.modusHandle.model_dump() if self.modusHandle else {},
                                          self.modusOptions and self.modusOptions.model_dump())
-            if (sku!=self.article or self.plate!='175H3100'
+            if (sku!=self.article or self.plate!=(None if self.modusFrame in modus_frames.FACTORY else '175H3100')
                     or bool(self.central)!=bool(self.modusOptions and self.modusOptions.mount=='inner')
                     or set(self.model_dump(exclude_none=True))-{'article','plate','modusFrame','modusHandle','modusOptions','central'}):
                 raise ValueError('Проверьте комплект петли и планки для Modus.')
+        if self.article in FACTORY_HINGES and self.modusFrame not in modus_frames.FACTORY:
+            raise ValueError('Для специальной петли выберите её рамку Modus.')
         product=DOOR_HINGES.get(self.article)
         if not product:raise ValueError('Выберите петлю из каталога для этого фасада.')
         if self.special and (self.article!='71B3550' or self.push or self.plate or self.cover or self.limiter):
@@ -1003,7 +1007,7 @@ class CarcassDesign(CarcassSpec):
                 hinge=(front.hinges or {}).get(key)
                 if not hinge or DOOR_HINGES[hinge.article]['kind']!='inset':
                     if hinge and hinge.modusFrame:
-                        frame=modus_frames.FRAMES[hinge.modusFrame]
+                        frame=modus_frames.ALL_FRAMES[hinge.modusFrame]
                         projection=max(projection,frame['depth']+frame['gap'])
                         continue
                     projection=max(projection,(20.5 if hinge and hinge.article in Z1_HINGES else 18)+(2 if hinge and hinge.push else 0))
@@ -1509,7 +1513,7 @@ class CarcassDesign(CarcassSpec):
                 modus_frames.hinge_count(setup.modusFrame,right-left,h,f.massKg,setup.modusHandle and setup.modusHandle.model_dump())
             elif framed:
                 z1_hinge_count(right-left,h,f.massKg)
-            if right-left>600 or not (126 if f.autoHinges or framed else 2*f.offset+64)<=h<=(2500 if framed else 2400):
+            if right-left>600 or not (126 if f.autoHinges or framed else 2*f.offset+64)<=h<=(modus_frames.ALL_FRAMES[setup.modusFrame]['maxH'] if setup and setup.modusFrame else 2500 if framed else 2400):
                 if f.swing in ROW_FRONT_KEYS and right-left>600:
                     raise ValueError('Фасад в ряду шире 600 мм. Поставьте два фасада на широкую секцию или измените положение стойки.')
                 raise ValueError('Проверьте размеры выбранной створки и отступ петель.')

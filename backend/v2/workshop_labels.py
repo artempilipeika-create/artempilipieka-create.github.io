@@ -107,6 +107,8 @@ def public_view(parts, selected, grain=(), machining=None, *, assembly=None, cut
             row['guide']=True
         row['finish'] = label_scene.coating(part)
         row['grain'] = grain[part['no']-1] if part['no']<=len(grain) else 0
+        if part.get('frame') and (part['no']==selected or not target.get('frame') and part['frame']['selected']==0):
+            row['frame']=part['frame']
         row['unit'] = units.setdefault(part['unit'],len(units)+1)
         row['pos'] = part['pos'] if re.fullmatch(r'[МMЦСТ]?\d{1,6}(?:[ .-]\d{1,5})?',part['pos']) else ''
         if part['no'] == selected:

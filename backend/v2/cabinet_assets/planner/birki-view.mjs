@@ -166,6 +166,16 @@ export function viewScene(root,parts,actions={}){
   const how=p.compass?compass(p):el('div');
   body.append(info,figure,moves,how,foot,extra);
   flatPick(figure,actions.pick);
+  const cards=parts.flatMap(q=>q.frame?[q.frame]:[]);
+  if(cards.length){
+    const show=button(p.frame?'Чертёж рамки · '+p.frame.code:'Чертежи рамок модуля',async()=>{
+      try{
+        const {openProduction}=await import('./modus-production.mjs');
+        openProduction(cards,{qr:true});
+      }catch(e){show.after(el('p',e.message,'warning'));}
+    },'green');
+    show.dataset.modusCard='';body.append(show);
+  }
   if(actions.sheets){
     const downloads=el('div','','row controls');
     downloads.append(el('span','Модуль · А3','caption'),button('Сборка и монтаж',()=>actions.sheets('assembly')),button('Рентген 2D',()=>actions.sheets('xray')));

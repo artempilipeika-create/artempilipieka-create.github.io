@@ -556,6 +556,10 @@ def _panel_hardware(it):
             count=modus_frames.hinge_count(code,it['width'],it['height'],main.get('massKg'),setup.get('modusHandle'))
         else:
             count=z1_hinge_count(it['width'],it['height'],None if mezz else main.get('massKg'))
+        if code in modus_frames.FACTORY:
+            family = modus_frames.FACTORY[code]['factory']
+            return [_row(('Петля PIN Modus MF 70' if code=='MF 70' else 'Комплект петель Modus '+family+' · 2 шт.'),
+                         count if code=='MF 70' else 1,'pcs',setup['article'])],None
         rows=_blum_hardware(fit,upper.get('plate') if mezz else setup.get('plate'),count)
         option=setup.get('modusHandle') or {}
         if axes:=option.get('divs'):
@@ -779,7 +783,7 @@ def module_contents(it):
                 if kind=='mdf' else 'CRISTALLO · полировка по периметру, приклейка площадок без сверления.'))
     if ':fold-return-door-' in it.get('item_id',''):
         return 'Вторая створка · ответная планка 173L6100. Чашка 79T8500 на основной створке.'
-    if (code:=it.get('blank_front_frame')) in modus_frames.FRAMES:
+    if (code:=it.get('blank_front_frame')) in modus_frames.ALL_FRAMES:
         note='Рамка Modus '+code+' · '+modus_frames.finish(it)+' · '+modus_frames.operations(code)
         option=modus_frames.handle(it)
         if axes:=option.get('divs'):
@@ -869,7 +873,7 @@ def module_contents(it):
 def module_materials(it,body,front,materials=None):
     if kind:=it.get('blank_front_material'):
         return [(SPECIAL_MATERIALS[kind],f"{it['height']:g} × {it['width']:g} мм")]
-    if (code:=it.get('blank_front_frame')) in modus_frames.FRAMES:
+    if (code:=it.get('blank_front_frame')) in modus_frames.ALL_FRAMES:
         shade=' · '+modus_frames.finish(it) if modus_frames.setting(it).get('modusOptions') else ''
         rows=[(modus_frames.material(it,i)+' 4 мм',f"{w:g} × {h:g} мм") for i,(w,h) in enumerate(modus_frames.panes(it))]
         rows.extend((f'Modus {sku}'+shade,f'{length:g} мм') for sku,length in modus_frames.rails(code,it['width'],modus_frames.handle(it)))

@@ -1,11 +1,13 @@
 import {handleFor,handlePlan} from './modus-handle.mjs';
-import {selection,optionsFor,glass} from './modus-options.mjs';
+import {factoryInfo,factoryCodes,selection,optionsFor,glass} from './modus-options.mjs';
 import frames from './modus-frames.json' with {type:'json'};
 
 export const frameCodes=Object.keys(frames);
-export const frameInfo=code=>Object.hasOwn(frames,code)?frames[code]:null;
+export const allFrameCodes=[...frameCodes,...factoryCodes];
+export const frameInfo=code=>Object.hasOwn(frames,code)?frames[code]:factoryInfo(code);
 export const frameSetting=(code,option,options)=>{
  const {article,mount}=selection(code,option,options);
+ if(factoryInfo(code))return {modusFrame:code,article,...(options?{modusOptions:options}:{})};
  return {modusFrame:code,...(option?{modusHandle:option}:{}),...(options?{modusOptions:options}:{}),
   ...(mount==='inner'?{central:true}:{}),article,plate:'175H3100'};
 };
@@ -17,8 +19,8 @@ export function framePlan(code,width,height,right=false,massKg,option){
  const def=frameInfo(code);
  if(!def)throw Error('Выберите профиль Modus.');
  const {maxW,maxH,minH,dx,dy,gx,gz,bias,start,end,hingeStile,freeStile,rail,grip}=def;
- if(!(width>=200&&width<=maxW&&height>=minH&&height<=maxH))
-  throw Error(code+' · ширина створки 200–'+maxW+' мм, высота '+minH+'–'+maxH+' мм. Измените габариты или профиль.');
+ if(!(width>=(def.minW??200)&&width<=maxW&&height>=minH&&height<=maxH))
+  throw Error(code+' · ширина створки '+(def.minW??200)+'–'+maxW+' мм, высота '+minH+'–'+maxH+' мм. Измените габариты или профиль.');
  const [a,b,l,r]=right?[end,start,freeStile,hingeStile]:[start,end,hingeStile,freeStile];
  const stileLength=mm(height-2*bias),railLength=mm(width-a-b);
  const bars=[
@@ -32,7 +34,8 @@ export function framePlan(code,width,height,right=false,massKg,option){
  const handle=grip?{...bars[right?0:1],...grip,length:250,y:center+(right?125:-125)}:null;
  const volume=[...bars,...rails].reduce((sum,p)=>sum+p.area*p.length,(grip?.area??0)*250);
  const mass=Math.max(massKg??0,glass.width*panes.reduce((sum,p)=>sum+p.height,0)*.00001+volume*.0000027);
- const count=2+[[750,6],[1500,12],[2000,17],[2500,22]].findIndex(([h,m])=>height<=h&&mass<=m);
+ if(def.limitKg&&mass>def.limitKg)throw Error(code+' · масса створки превышает '+def.limitKg+' кг.');
+ const count=def.factory?(code==='MF 70'?Math.max(2,Math.ceil(height/750)):2):2+[[750,6],[1500,12],[2000,17],[2500,22]].findIndex(([h,m])=>height<=h&&mass<=m);
  if(count<2)throw Error(code+' · масса створки превышает диапазон петель Blum.');
  return {def,bars,handle,glass,panes,rails,pull,count,mass,angle:bias?90:45};
 }

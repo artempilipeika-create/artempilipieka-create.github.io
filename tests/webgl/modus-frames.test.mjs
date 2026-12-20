@@ -23,7 +23,7 @@ const wardrobe=code=>wardrobeSpec({width:806,height:1003,depth:570,thickness:18,
 
 test('Modus · only the 17 verified Blum combinations, both hands and all four room rotations',()=>{
  assert.equal(frameCodes.length,17);
- for(const code of ['MF 10','MF 20','MF 50','MF 70','constructor','__proto__'])assert.equal(frameInfo(code),null);
+ for(const code of ['MF 24','MF 99','constructor','__proto__'])assert.equal(frameInfo(code),null);
  for(const [i,code] of frameCodes.entries()){
   const items=place(wardrobe(code),90*(i%4));
   const adapter=new StateAdapter({state:()=>({items,room:{width:6000,depth:4500,height:3000}}),material:()=>null});
@@ -62,7 +62,7 @@ test('Modus · dimensions, handed MF 60, grip, mass and return to existing Z1',(
  assert.throws(()=>framePlan('MF 35',400,379));
  assert.throws(()=>framePlan('MZ 07',451,1000));
  assert.throws(()=>framePlan('MZ 07',450,1501));
- assert.throws(()=>framePlan('MF 10',400,1000));
+ assert.throws(()=>framePlan('MF 10',299,1000));
  assert.equal(framePlan('MZ 01',400,1000,false,18).count,5);
  const f=front('MF 60');
  assert.ok(selectLeafFrame(f,'door-left','Z1'));

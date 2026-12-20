@@ -1,5 +1,10 @@
 import catalog from './modus-options.json' with {type:'json'};
-import frames from './modus-frames.json' with {type:'json'};
+import blum from './modus-frames.json' with {type:'json'};
+import factory from './modus-factory.json' with {type:'json'};
+const frames={...blum,...factory};
+export const factoryInfo=code=>Object.hasOwn(factory,code)?factory[code]:null;
+export const factoryCodes=Object.keys(factory);
+export const allowedGlass=(code,id)=>code==='MF 70'?id==='tempered':id!=='tempered';
 
 export const {colors,glass}=catalog;
 export const choicesFor=it=>it.assistant_carcass?.spec?.front?.hinges?.[it.item_id?.split(':').at(-1)]?.modusOptions;
@@ -14,7 +19,11 @@ export const panelCount=handle=>(handle?.divs?.length??0)+1;
 export function adaptOptions(code,handle,previous={},mount=previous.mount??'overlay'){
  const allowed=finishes(code,handle);
  const finish=allowed.includes(previous.finish)?previous.finish:allowed[0];
- const glass=Array.from({length:panelCount(handle)},(_,i)=>previous.glass?.[i]??previous.glass?.at(-1)??'clear');
+ const glass=Array.from({length:panelCount(handle)},(_,i)=>{
+  const prior=previous.glass?.[i]??previous.glass?.at(-1)??'clear';
+  return allowedGlass(code,prior)?prior:code==='MF 70'?'tempered':'clear';
+ });
+ if(factoryInfo(code))mount='overlay';
  return {finish,glass,mount};
 }
 
@@ -25,6 +34,12 @@ export function selection(code,handle,options){
  if(!finishes(code,handle).includes(finish))throw Error('Отделка недоступна для выбранного профиля и разделителей.');
  if(!Array.isArray(panes)||panes.length!==panelCount(handle)||panes.some(id=>!Object.hasOwn(glass,id)))
   throw Error('Укажите заполнение 4 мм для каждой вставки.');
+ const def=factoryInfo(code);
+ if(panes.some(id=>!allowedGlass(code,id)))throw Error('Для MF 70 требуется закалённое стекло 4 мм.');
+ if(def){
+  if(mount!=='overlay'||handle)throw Error('Для '+code+' требуется накладной фасад без разделителей.');
+  return {...selected,article:def.article,black:finish==='A25'||finish==='A26'};
+ }
  const base=kinds(code)[mount==='inner'?'inset':mount];
  if(!Object.hasOwn(mountNames,mount)||!base)throw Error(code+' · с этой посадкой нет совместимой петли Blum.');
  const black=finish==='A25'||finish==='A26';
@@ -34,7 +49,7 @@ export function selection(code,handle,options){
 
 export function validSetup(s){
  const {article,mount}=selection(s.modusFrame,s.modusHandle,s.modusOptions);
- return article===s.article&&s.plate==='175H3100'&&!!s.central===(mount==='inner')&&!s.push&&!s.special;
+ return article===s.article&&(factoryInfo(s.modusFrame)?s.plate==null:s.plate==='175H3100')&&!!s.central===(mount==='inner')&&!s.push&&!s.special;
 }
 
 export function optionsFor(it){
