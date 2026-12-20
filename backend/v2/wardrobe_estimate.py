@@ -1,5 +1,5 @@
 """A dated wardrobe quotation, built from the same panel geometry and BOM as production."""
-from . import modus_frames, modus_frame_estimate
+from . import modus_by, modus_frames, modus_frame_estimate
 import base64
 import gzip
 import hashlib
@@ -170,6 +170,13 @@ class Lines:
                          reason=reason or ('Требуется цена' if rate is None else None))
         if record.get('reference'):
             rows[key]['reference'] = record['reference']
+        # A local supplier card remains available even when the manager replaces
+        # the reference rate. A price analogue alone is not an order link.
+        vendor = record.get('supplier')
+        if not vendor and not record.get('reference'):
+            vendor = modus_by.supplier(record.get('source'))
+        if vendor:
+            rows[key]['supplier'] = vendor
         if group=='hardware' and qty is not None:
             code = article or ('Z1' if key=='frame-z1' else None)
             if code=='05.0360':

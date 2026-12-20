@@ -372,12 +372,13 @@ function cornerPlinthFeet(items){
 }
 
 import {msPlan} from './cabinet_assets/planner/modus-ms161.mjs';
+import {areas as msAreas} from './cabinet_assets/planner/modus-pins.mjs';
 const scene=JSON.parse(readFileSync(0,'utf8'));
 if(scene.modusKits){
   const bills=scene.modusKits.map(args=>{
     try{
       const plan=msPlan(...args);
-      return {lines:plan.lines,cuts:plan.leaves.flatMap(l=>l.pieces.map(({w,h,t})=>[w,h,t]))};
+      return {lines:plan.lines,areas:msAreas,cuts:plan.leaves.flatMap(l=>l.pieces.map(({w,h,t})=>[w,h,t]))};
     }catch(error){return {error:error.message}}
   });
   process.stdout.write(JSON.stringify(bills));

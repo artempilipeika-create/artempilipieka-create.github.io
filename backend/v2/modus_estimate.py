@@ -3,39 +3,57 @@ import json
 from decimal import Decimal
 
 from . import kitchen_estimate, sheet_estimator
+from . import modus_by as by
 
-# Indicative public supply prices converted to BYN per metre, in kopecks.
-# In order: stile, upper/lower horizontals, upper/lower tracks.
-_PROFILES = ('161', '215', '225', '310', '320')
-_RATES = {
-    'A25': (2370, 1861, 3175, 3623, 1490),
-    'A00': (1915, 1504, 2566, 1761, 1204),
-    'A06': (1739, 1385, 2347, 1299, 1224),
-    'A11': (2259, 1776, 3028, 3880, 1419),
-    'A16': (1989, 1566, 2666, 2433, 1356),
-    'A18': (2054, 1609, 2752, 3193, 1481),
-    'A19': (2382, 1876, 3195, 2547, 1552),
-    'A21': (2425, 1919, 3237, 4256, 1723),
-    'A29': (2573, 1828, 3123, 2561, 1614),
-    'A51': (1975, 1557, 2652, 2661, 1266),
-    'A59': (2742, 1909, 3247, 3317, 1723),
-}
-_PRICES = {f'MS {code} {finish}': cost for finish, prices in _RATES.items()
-           for code, cost in zip(_PROFILES, prices, strict=True)}
-_PRICES.update({'MS 415': 1381, 'MS 10/4 BK': 212, 'MS 10/4 CL': 157,
-                'R3+': 1719, 'R4': 1852, '376 WML (10мм)': 1979,
-                'стекло 4 мм': 3900, 'зеркало 4 мм': 6000})
-# Same indicative 19 December rate book as the BAZIS material library, per metre.
-_BASE = {
-    '110':1961, '120':1545, '130':2151, '140':2675, '145':1439, '150':3855, '155':2000,
-    '160':1985, '162':1839, '163':1975, '164':1873, '210':1020, '220':1645, '213':1571,
-    '223':2704, '410':1028, '413':1590, '215N':1562, '225N':2661, '415N':1462,
-}
-_ANALOGUES={'128':'120','165':'161','165N':'161','238':'215','248':'225','428':'415'}
-_PRICES.update({'MS '+k:v for k,v in _BASE.items()})
-_PRICES.update({'605 SM':1634, 'R3+ · симметричный Ø6':1571, 'R4 · симметричный Ø6':1785,
-                'R3+ · асимметричный Ø6':1762, 'R4 · асимметричный Ø6':2047,
-                'R3+ · узкий Ø6':1657})
+# Belarusian estimates only. Product links are always for the selected Modus
+# family. Different colours use the same benchmark until a private price is set.
+STILE = by.SHOP+'profil-senator-senator-vertikalnyj-otkrytyj-53-metra-chernyj-brashirovannyj/'
+CROSS = by.SHOP+'profil-senator-senator-soedinitelnyj-chernyj-brashirovannyj/'
+TOP = by.SHOP+'napravlyayushhaya-senator-senator-verhnyaya-chernyj-brashirovannyj/'
+BOTTOM = by.SHOP+'napravlyayushhaya-nizhnyaya-tipa-senator/'
+ROLLER = by.SHOP+'sistema-razdvizhnykh-dverey-tipa-senator-roli/'
+HEAVY = by.SHOP+'senator-zakrytyy-usilennyy-sistema-r/'
+GLASS = 'https://4dom.by/uslugi/rezka-stekla-i-zerkal/'
+
+
+def ms_rate(code, areas):
+    card = by.ms_card(code)
+
+    def estimate(price, basis, link):
+        return by.quote(price, 'аналогу Furnitura-Shop · '+basis, link, card)
+
+    if code.startswith('MS 10/4 '):
+        return estimate(3, 'уплотнитель 10/4', by.SEAL)
+    if code.startswith('MS '):
+        sku = code.split()[1]
+        if sku == '310':
+            return estimate('39.50', 'верхняя направляющая SENATOR, чёрный браш', TOP)
+        if sku == '320':
+            return estimate('17.50', 'нижняя направляющая SENATOR', BOTTOM)
+        if sku in areas:
+            # Use section measurements from the same model as the weight test.
+            # One MS 120 metre is budgeted like a metre of the open SENATOR
+            # stile. Use the same convention for the dividing bar MS 410.
+            divider = sku.startswith('4')
+            base = '410' if divider else '120'
+            rate = Decimal('12.50') if divider else Decimal('109.50') / Decimal('5.3')
+            scaled = rate * Decimal(str(areas[sku])) / Decimal(str(areas[base]))
+            return estimate(by.money(scaled), 'SENATOR, по сечению относительно MS '+base,
+                            CROSS if divider else STILE)
+    if code.startswith(('R3+', 'R4')):
+        heavy = code.startswith('R4')
+        return estimate(20 if heavy else 15, 'ролики SENATOR'+(' усиленные' if heavy else ''),
+                        HEAVY if heavy else ROLLER)
+    if code in ('стекло 4 мм','зеркало 4 мм'):
+        return by.quote(45 if code=='стекло 4 мм' else 62, 'начальной цене «Пресман» · 4dom', GLASS, GLASS)
+    if code in ('376 WML (10мм)', '605 SM'):
+        # Internal BYSPAN board catalogue. The 10 mm insert remains 10 mm.
+        if code == '376 WML (10мм)':
+            return by.quote('19.79', 'каталогу МФ · 376 WML 18 мм как ориентир для 10 мм', 'Каталог МФ · 1479')
+        return dict(price=16, date=by.DATE, source='Каталог МФ · 1502')
+    # No public Belarusian price for the exact closer set. Preserve the
+    # purchase link and the explicit request for a price, including D4 per set.
+    return dict(supplier=by.supplier(card), source=None, price=None)
 
 
 def add_kits(items, lines, operations, settings):
@@ -61,29 +79,12 @@ def add_kits(items, lines, operations, settings):
                 owners[key] = item
         for row in kit['lines']:
             code, unit = row['code'], row['unit']
-            cost = _PRICES.get(code)
-            sku=code.removeprefix('MS ') if code.startswith('MS ') else ''
-            if sku in _ANALOGUES:
-                alt='MS '+_ANALOGUES[sku]
-                cost=_PRICES.get(alt+' '+finish,_PRICES.get(alt))
-            if code=='R3+ · узкий Ø6' and series=='145':
-                cost=1971
-            rate = Decimal(cost)/100 if cost is not None else None
-            record = {'date': '2026-12-19', 'source': 'Modus MS '+series}
-            if rate is not None and unit != 'м²':
-                record['reference'] = {
-                    'MS 310 A51': 'MS 310C A51',
-                    'MS 415': 'базовому MS 415 без учёта отделки',
-                    'MS 10/4 BK': 'чёрному аналогу 10/4',
-                    'MS 10/4 CL': 'прозрачному аналогу 10/4',
-                }.get(code, 'каталогу РФ в пересчёте по курсу НБРБ')
-                if sku in _BASE:
-                    record['reference']='базовой цене MS '+sku+' без уточнения отделки'
-                if sku in _ANALOGUES:
-                    record['reference']='аналогу MS '+_ANALOGUES[sku]
+            record = ms_rate(code, kit['areas'])
+            rate = record['price']
+            sku = code.removeprefix('MS ') if code.startswith('MS ') else ''
             group = 'materials' if unit == 'м²' else 'hardware'
             key = 'ms161:'+code
-            if sku in _BASE or sku in _ANALOGUES or code=='MS 415':
+            if sku in kit['areas']:
                 key += ':'+finish
             if ' · узкий Ø6' in code and series=='145':
                 key += ':145'

@@ -10,6 +10,27 @@ function element(tag,text,cls){
   if(cls)node.className=cls;
   return node;
 }
+function externalLink(title,url){
+  const link=element('a',title);
+  link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  return link;
+}
+
+function priceLinks(label,row){
+  const vendor=row.supplier, source=row.source;
+  const dateSuffix=row.checked?' · '+date(row.checked):'';
+  if(vendor?.url?.startsWith('https://')){
+    label.append(externalLink(vendor.name+(source===vendor.url?dateSuffix:''),vendor.url));
+    if(source===vendor.url)return;
+  }
+  if(!source)return;
+  if(!source.startsWith('https://')){
+    if(!['project','account'].includes(row.price_edit?.source))label.append(element('small',source+dateSuffix));
+    return;
+  }
+  const caption=row.reference?'Источник оценки':'Источник цены';
+  label.append(externalLink(caption+' · '+source.split('/')[2]+dateSuffix,source));
+}
 
 export function showModuleCost(card, module, message='Считаем по деталям…', dimensions=true,currency='BYN'){
   card.dataset.priceStatus=module?(module.missing?'PARTIAL':'PRICED'):'PENDING';
@@ -246,7 +267,13 @@ export class WardrobeEstimateUI{
     if(quote.project_prices)box.append(element('p','С фурнитурой — '+priceText(quote.project_prices.with_hardware)+
       ' · Без фурнитуры — '+priceText(quote.project_prices.without_hardware),'muted'));
     if(quote.referenceCount)box.append(element('p','Ориентировочные цены · '+quote.referenceCount+
-      ' поз. В строках указаны аналоги для расчёта. Выбранные изделия сохранены.','estimate-warning'));
+      ' поз. Для расчёта использованы аналоги или оценка работы. В заказе остаются выбранные изделия.','estimate-warning'));
+    if(quote.groups.hardware?.rows.some(row=>row.supplier?.url?.startsWith('https://modusline.by/'))){
+      const local=element('p','Modus в Беларуси · ');
+      local.append(externalLink('Точки продаж по городам','https://modusline.by/partners.html'),
+        document.createTextNode(' · '),externalLink('Отдел продаж','https://modusline.by/contacts.html'));
+      box.append(local);
+    }
     if(quote.modules?.length){
       const section=element('details',undefined,'estimate-section estimate-modules');
       section.open=true;section.append(element('summary','Стоимость по модулям'));
@@ -286,12 +313,7 @@ export class WardrobeEstimateUI{
         const info=[row.article?'арт. '+row.article:null,row.qty==null?null:row.qty.toLocaleString('ru-BY',{maximumFractionDigits:4})+' '+row.unit,edgeRate,
           row.photoSeries?'фото серии':null,own,purchase,row.reason].filter(Boolean).join(' · ');
         label.append(element('small',info));
-        if(row.source){
-          const source=/^https:\/\//.test(row.source)?element('a',row.reference?'Источник оценки':'Поставщик'):element('small',row.source);
-          if(source.tagName==='A'){source.href=row.source;source.target='_blank';source.rel='noopener noreferrer';}
-          if(row.checked)source.append(document.createTextNode(' · '+date(row.checked)));
-          label.append(source);
-        }
+        priceLinks(label,row);
         if(row.photo&&!row.photo.includes('://')){
           const img=element('img');img.alt='';img.loading='lazy';img.width=44;img.height=44;
           img.src='/account/planner/'+row.photo;line.append(img);line.classList.add('with-photo');

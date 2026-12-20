@@ -264,8 +264,13 @@ def render(name, scene, quote, hero=None):
                     # The column wraps to two lines. Keep the warning and ordered SKU visible.
                     label=row['name'].partition(' · Цена ориентировочная')[0]
                     display='Ориентир · '+(str(row['article'])+' · ' if row['article'] else '')+label
+                vendor = row.get('supplier')
+                if vendor and key=='hardware':
+                    display += ' · '+vendor['name']
                 for n,t in enumerate(words(display,W*.51,12,False,2)):
                     text(M+13,y+3-n*14,t,12)
+                    if vendor and key=='hardware':
+                        c.linkURL(vendor['url'], (M+13,y-n*14,M+13+W*.51,y+14-n*14), relative=0)
                 text(labels[1][0],y,number(row['qty'])+' '+row['unit'],12,right=True)
                 unit=row['unitPrice']
                 text(labels[2][0],y,number(unit,5) if unit is not None else '—',12,right=True)

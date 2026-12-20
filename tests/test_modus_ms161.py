@@ -222,3 +222,19 @@ def test_coupe_bank_is_saved_as_draft_but_blocked_for_production_until_fixed():
         item['assistant_carcass']['spec']['coupeMS161']['travel'] = [[0, 0]] * 3
     with pytest.raises(ValueError, match='не освобождают проход'):
         check_coupe_access(mixed)
+
+
+def test_belarusian_ms_supplier_and_local_price_have_distinct_links():
+    from backend.v2.estimate_market import EstimateMarket
+    scene = opening('01', 1800)
+    scene['materialPriceOverrides'] = {'hardware:m:MS 161 A25':dict(unit='m', amount='22', currency='BYN')}
+    rows = calculate(scene, market=EstimateMarket('BYN','BYN',{},None))['groups']['hardware']['rows']
+    assert all(r['supplier']['url'].startswith('https://modusline.by/catalog/') for r in rows)
+    by_code = {r['article']: r for r in rows}
+    assert by_code['MS 161 A25']['baseUnit']==22 and 'reference' not in by_code['MS 161 A25']
+    assert by_code['MS 161 A25']['supplier']['url'].endswith('/profil-vertikalnyj-3.html')
+    assert by_code['MS 310 A25']['baseUnit']==39.50 and by_code['MS 320 A25']['baseUnit']==17.50
+    assert by_code['R3+']['baseUnit']==15
+    for code, row in by_code.items():
+        if code!='MS 161 A25':
+            assert row['source'].startswith('https://furnitura-shop.by/') and 'аналогу' in row['reference']

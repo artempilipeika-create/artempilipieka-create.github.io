@@ -31,15 +31,16 @@ def hardware_catalogue():
         amount = rate.get('price')
         if amount is not None and unit != 'stock':
             amount = round(amount / rate['pack'], 6)
+        supplier = rate.get('supplier') or {}
         rows[key] = dict(key=key, name=rate.get('name') or name or sku, article=sku, unit=unit,
                          units=[unit], catalogue_price=amount, checked=rate.get('date'),
-                         supplier=rate.get('source'))
+                         supplier=supplier.get('url') or (rate.get('source') if not rate.get('reference') else None))
 
     add('Z1','Алюминиевый профиль Z1','m')
     for sku, estimate in DIVIDER_RATES.items():
         if rates.get(sku, {}).get('price') is None:
             rates[sku] = dict(estimate, price=float(estimate['price']),
-                              name=estimate['name']+' · ориентировочная цена')
+                              name=estimate['name']+' · ориентир по '+estimate['reference'])
         add(sku, estimate['name'], estimate['unit'])
     for code, item in read('hardware-supplements').items():
         add(code, item['name'], item['unit'])
