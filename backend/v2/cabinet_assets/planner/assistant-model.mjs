@@ -5,6 +5,7 @@ import {surroundFace,surroundLayout} from './wardrobe-surround.mjs';
 import {furnitureMeasures,sizeLines} from './photo-dimensions.mjs';
 import {drawerBottom,drawerMember} from './wardrobe-drawers.mjs';
 import {rodLabel} from './wardrobe-rods.mjs';
+import {isFittedRod} from './wardrobe-fittings.mjs';
 import {isRightBank,levelOf} from './wardrobe-layout.mjs';
 import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
@@ -179,6 +180,7 @@ function validateWardrobePlan(adapter,next,items){
 
 export function fillingSummary(built){
  const shelves=built.parts.filter(part=>part.key.startsWith('shelf-'));
+ const rods=built.rods.length+built.fittings.filter(isFittedRod).length;
  const banks=built.drawerBanks.filter(Boolean);
  const drawers=banks.reduce((count,bank)=>count+bank.faces.length,built.spec.deskHutch?1:0);
  const shelfParts=new Map();
@@ -188,7 +190,7 @@ export function fillingSummary(built){
  }
  return [
   ...(built.spec.coupeMS161?['Купе MS 161 · '+built.spec.coupeMS161.leaves.length+' ств. · '+built.spec.coupeMS161.finish]:[]),
-  'Наполнение · полок '+shelves.length+' · штанг '+built.rods.length+' · шуфляд '+drawers,
+  'Наполнение · полок '+shelves.length+' · штанг '+rods+' · шуфляд '+drawers,
   ...[...shelfParts].map(([value,count])=>'Полки '+count+' шт. · '+shelfDescription(choice(value,built.spec.thickness),count)),
   ...built.rods.map(rod=>'Секция '+(rod.section+1)+' · штанга AKS '+rodLabel(rod.article)+' · арт. '+rod.article+
    ' · '+rod.cut+' мм · 2 держателя'),

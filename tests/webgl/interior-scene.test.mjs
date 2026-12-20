@@ -168,13 +168,17 @@ test('both FAME mounts use the actual bar for Tripo hangers in hinged and slidin
  const {buildCarcass,placeCarcass}=await import('../../backend/v2/cabinet_assets/planner/carcass-model.mjs');
  const {surveyInterior}=await import('../../backend/v2/cabinet_assets/planner/interior-survey.mjs');
  const {arrangeInterior,overlap,footprint}=await import('../../backend/v2/cabinet_assets/planner/interior-layout.mjs');
- const {defaultFitting}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs');
+ const {defaultFitting,fittingCatalogue}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs');
+ const {fillingSummary}=await import('../../backend/v2/cabinet_assets/planner/assistant-model.mjs');
  const {buildFittingMeshes}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-fitting-mesh.mjs');
- for(const sliding of [true,false])for(const mount of ['side','top'])for(const rotation of [0,90,180,270]){
-   const f=defaultFitting('113750-'+mount,{section:0,level:0});
-   const spec=wardrobeSpec({...newWardrobe(),width:1700,depth:600,sections:2,sectionShelves:[0,2],
+ const variants=Object.keys(fittingCatalogue).filter(id=>fittingCatalogue[id].category==='rods');
+ assert.ok(variants.includes('113750-side')&&variants.includes('113750-top'));
+ for(const sliding of [true,false])for(const variant of variants)for(const rotation of [0,90,180,270]){
+   const f=defaultFitting(variant,{section:0,level:0});
+   const spec=wardrobeSpec({...newWardrobe(),width:1800,depth:600,sections:2,sectionShelves:[0,2],
      fittings:[f],...(sliding?{coupeMS161:msDefault()}:{})});
    const build=buildCarcass(spec,{idPrefix:'qa'}),position={x:170,z:80,rotation,elevation_mm:0};
+   assert.ok(fillingSummary(build).includes('Наполнение · полок 2 · штанг 1 · шуфляд 0'));
    const items=placeCarcass(build,position).map(i=>({...i,assistant_carcass:{group_id:'qa',spec,position}}));
    const snapshot=JSON.stringify(items);
    const adapter={items,room:{width:4200,depth:3600,height:2700,features:[]}};
