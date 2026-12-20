@@ -102,6 +102,9 @@ export class CabinetPreview extends PreviewStage{
   syncFurniture(built,slot,changed){
     const p=this.live,ui=this.ui,dresser=!!built.spec.dresser;
     const context=ui.step+'/'+ui.view+'/'+Boolean(ui.inspectInternalFronts);
+    // A replacement layout can reuse the same slot number for a different drawer.
+    // Repainting the same assembly must keep the user's current pose.
+    if((changed||this.context!==context)&&(p.motion.requested||p.motion.shown))p.motion.reset();
     const technical=!dresser&&(ui.step===1||ui.step===0&&ui.view!=='body'||ui.view==='upper-fronts');
     // Keep direct editing of shelf positions, hinges and sections beside the model.
     this.visuals.toggleAttribute('data-preview-pair',!technical&&(ui.step===2||ui.step===3||dresser&&ui.step===1));

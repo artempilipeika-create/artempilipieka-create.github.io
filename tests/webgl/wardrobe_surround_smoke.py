@@ -719,6 +719,8 @@ def ready_layouts(page, projects, project_id):
     button(form, 'Две высокие шуфляды').click()
     expect(form.locator('.ready-section-list .ready-result')).to_contain_text('Секция 2')
     button(form, 'Применить к секции').click()
+    expect(live.get_by_label('Шуфляда для просмотра', exact=True)).to_have_value('')
+    expect(button(live, 'Выдвинуть шуфляду')).to_be_visible()
     button(form, 'Выдвинуть шуфляду').click()
     expect(form.locator('.wardrobe-live output')).to_contain_text('Ход в просмотре')
     button(form, 'Задвинуть шуфляду').click()
