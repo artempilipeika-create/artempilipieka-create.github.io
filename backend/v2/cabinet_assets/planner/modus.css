@@ -245,7 +245,7 @@
 #planner-assistant-dialog [data-showroom][data-preview-mode=drawing]:has(.wardrobe-live:not([hidden])) .cell-zoom {
   display:none;
 }
-#planner-assistant-dialog:not([data-zoom]) [data-showroom][data-preview-mode=drawing] .assistant-drawing:not(:has(.dresser-front-view)) {
+#planner-assistant-dialog.assistant-wizard[open]:not([data-zoom]) [data-showroom][data-preview-mode=drawing] .assistant-drawing:not(:has(.dresser-front-view)) {
   grid-template-rows:auto clamp(275px,54dvh,700px) auto auto;
 }
 #planner-assistant-dialog:not([data-zoom]) [data-showroom][data-preview-pair] {--mf-size:clamp(180px,27dvh,370px)}
@@ -268,7 +268,7 @@
   :is(#planner-assistant-dialog,#ai-kitchen-dialog) [data-showroom] :is(.cabinet-modes,.wardrobe-live) button {
     font-size:12px;padding:5px 6px;
   }
-  #planner-assistant-dialog:not([data-zoom]) [data-showroom][data-preview-mode=drawing] .assistant-drawing:not(:has(.dresser-front-view)) {
+  #planner-assistant-dialog.assistant-wizard[open]:not([data-zoom]) [data-showroom][data-preview-mode=drawing] .assistant-drawing:not(:has(.dresser-front-view)) {
     grid-template-rows:auto clamp(180px,33dvh,335px) auto;
   }
   #ai-kitchen-dialog .ai-kitchen-body>aside[data-showroom] {box-sizing:border-box}

@@ -52,7 +52,7 @@ export class CabinetPreview extends PreviewStage{
     p.studio=on?this:null;
     this.visuals.toggleAttribute('data-showroom',on);
     this.ui.dialog.toggleAttribute('data-showroom',on);
-    this.bar.hidden=this.things.hidden=this.note.hidden=this.info.hidden=this.sizes.hidden=!on;
+    this.bar.hidden=!on;this.mount(on);
     this.context=this.mode=this.lastStamp=null;this.wanted=true;this.note.textContent='';
     this.big=false;this.enlarge.textContent='Развернуть';this.enlarge.setAttribute('aria-expanded','false');
     delete this.visuals.dataset.previewMode;
@@ -83,7 +83,12 @@ export class CabinetPreview extends PreviewStage{
     for(const [key,b] of this.buttons)b.setAttribute('aria-pressed',String(key===mode));
     if(this.kitchen){
       this.ui.drawing.hidden=mode!=='drawing'&&!p.root.hidden;
+      if(!this.ui.drawing.hidden&&this.makeDrawing){
+        this.ui.drawing.innerHTML=this.makeDrawing();this.makeDrawing=null;
+      }
     }else if(mode!=='drawing'){
+      p.toggleFaces.hidden=mode!=='inside'||!p.frontIds.size;
+      if(mode==='front')p.facesHidden=false;
       const m=p.motion;
       if(mode==='inside'){
         if(!m.open)m.show(id);
@@ -97,7 +102,10 @@ export class CabinetPreview extends PreviewStage{
     if(!key)return;
     if(this.kitchen){
       if(this.mode==='drawing')this.choose('model');
-    }else if(this.mode!=='inside'||!this.live.motion.open)this.choose('inside');
+    }else{
+      this.live.facesHidden=false;
+      if(this.mode!=='inside'||!this.live.motion.open)this.choose('inside');
+    }
   }
   syncFurniture(built,slot,changed){
     const p=this.live,ui=this.ui,dresser=!!built.spec.dresser;
@@ -118,7 +126,7 @@ export class CabinetPreview extends PreviewStage{
       p.select.dataset.bank='cabinet';this.lastSlot=slot;
     }
     p.select.hidden=p.drawerButton.hidden=!this.rows.length;
-    p.toggleFaces.hidden=true;p.facesHidden=false;p.outline.visible=false;
+    p.outline.visible=false;
     p.magic=p.sink=p.basket=p.rack=p.fromLeft=false;p.innerCount=0;
     const initial=technical?'drawing':hasFront&&!ui.inspectInternalFronts&&
       (ui.step===3||ui.step===4&&ui.view==='fronts'||dresser&&ui.step!==2)?'front':'inside';
@@ -131,10 +139,11 @@ export class CabinetPreview extends PreviewStage{
     this.details.textContent=built.drawerIssues?.[0]||built.rodIssues?.[0]||parts.filter(Boolean).join(' · ');
     this.decorate(built,changed);
   }
-  syncKitchen(built,open){
+  syncKitchen(built,open,makeDrawing){
     const p=this.live;
+    this.makeDrawing=makeDrawing;
     if(p.root.hidden){
-      this.ui.drawing.hidden=false;
+      this.ui.drawing.innerHTML=makeDrawing();this.ui.drawing.hidden=false;
       if(this.big)this.expand(false);
       return;
     }
@@ -163,6 +172,6 @@ export class CabinetPreview extends PreviewStage{
     else{this.decor.reset();this.note.textContent='';}
   }
   release(){
-    super.release();this.lastStamp=null;this.context=null;this.mode=null;this.lastSlot=null;
+    super.release();this.makeDrawing=null;this.lastStamp=null;this.context=null;this.mode=null;this.lastSlot=null;
   }
 }

@@ -79,7 +79,8 @@ export class CoupePreview extends PreviewStage{
     if(p.owner)p.release();
     p.coupe=on?this:null;
     this.ui.dialog.toggleAttribute('data-coupe',on);
-    this.bar.hidden=this.things.hidden=this.leaves.hidden=this.sizes.hidden=this.info.hidden=this.note.hidden=!on;
+    this.bar.hidden=this.leaves.hidden=!on;
+    this.mount(on);
     this.context=null;this.mode='inside';this.sliding=false;this.wanted=true;this.note.textContent='';
     delete this.visuals.dataset.coupeMode;
     if(on)this.visuals.insertBefore(this.ui.railNotice,p.root);

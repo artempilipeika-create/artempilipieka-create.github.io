@@ -1788,8 +1788,8 @@ export class AIKitchenUI{
     const kit=dryerFor(b.spec.kitchenDryer.article);
     this.preview.title.textContent='Сушка '+kit.series+' · '+kit.width+' мм · арт. '+kit.article;
    }
-   this.drawing.innerHTML=carcassSVG({...b,parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true);
-   this.cabinetPreview.syncKitchen(b,open);
+   this.cabinetPreview.syncKitchen(b,open,()=>carcassSVG({...b,
+     parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true));
   }catch(error){
    this.preview.hide();this.drawing.hidden=true;
    if(this.cabinetPreview.big)this.cabinetPreview.expand(false);

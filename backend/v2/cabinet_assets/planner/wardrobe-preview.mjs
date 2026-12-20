@@ -274,9 +274,12 @@ export class WardrobePreview{
     if(time<this.nextPaint){this.invalidate();return;}
     const rect=this.canvas.getBoundingClientRect();
     if(rect.width<1||rect.height<1)return;
-    const limit=this.coupe||this.studio?.big?1440:1024;
-    const scale=this.coupe||this.studio?Math.min(Math.max(1.25,devicePixelRatio||1),2,limit/Math.max(rect.width,rect.height)):
-      Math.min(devicePixelRatio||1,1.4,640/Math.max(rect.width,rect.height));
+    // Reading every supersampled frame back from the GPU is expensive while
+    // changing the cabinet. Reserve the high-resolution target for close inspection.
+    const detailed=this.coupe||this.studio?.big;
+    const compactKitchen=this.studio?.kitchen&&!detailed;
+    const limit=detailed?1440:this.studio&&!compactKitchen?820:640;
+    const scale=Math.min(Math.max(detailed?1.25:1,devicePixelRatio||1),detailed?2:1.4,limit/Math.max(rect.width,rect.height));
     const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));
     if(this.target.width!==w||this.target.height!==h||!this.image){this.canvas.width=w;this.canvas.height=h;this.target.setSize(w,h);this.pixels=new Uint8Array(w*h*4);this.image=this.ctx.createImageData(w,h);}
     const moving=this.motion.step(time,owner.reducedMotion?.matches);this.motion.pose(this.entries,this.adapter.items);
@@ -327,7 +330,7 @@ export class WardrobePreview{
     this.renderCamera=camera;
     const renderer=owner.renderer,old=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled,dirty=renderer.shadowMap.needsUpdate;
     try{
-      renderer.shadowMap.enabled=Boolean(this.coupe||this.studio);
+      renderer.shadowMap.enabled=Boolean(detailed||this.studio&&!compactKitchen);
       if(renderer.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;
       renderer.setRenderTarget(this.target);renderer.render(this.scene,camera);
       renderer.readRenderTargetPixels(this.target,0,0,w,h,this.pixels);

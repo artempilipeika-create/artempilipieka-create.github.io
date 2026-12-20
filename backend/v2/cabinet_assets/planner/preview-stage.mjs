@@ -1,5 +1,8 @@
 import * as THREE from './vendor/three.module.js';
 import {InteriorScene} from './interior-scene.mjs';
+// Share the decoded vertex data while the same WebGL scene is alive.
+// Meshes, materials, transforms and abort controllers stay local to each preview.
+const loadedPacks=new WeakMap();
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(text,run){
   const b=element('button',text);
@@ -17,19 +20,29 @@ export class PreviewStage{
       this.note.textContent='';this.refreshThings();
     });
     this.things.title='Модели Tripo Studio для просмотра. Предметы не входят в заказ.';
-    live.root.querySelector('.mf-preview-views').prepend(this.things);
     this.note=element('small');this.note.className='coupe-note';this.note.setAttribute('role','status');
     this.sizes=element('p');this.sizes.className='coupe-size';
     this.info=element('small');this.info.className='coupe-info';
-    live.root.append(this.note,this.sizes,this.info);
     this.emptyText='Добавьте полки или штангу, чтобы разместить вещи.';
     this.propText='С вещами';
+  }
+  // A single canvas serves the sliding and hinged questionnaires. Keep only the
+  // active preview's captions and buttons in the DOM, including for screen readers.
+  mount(on){
+    const root=this.live.root;
+    if(on){
+      root.querySelector('.mf-preview-views').prepend(this.things);
+      root.append(this.note,this.sizes,this.info);
+      this.things.hidden=false;
+    }else{
+      for(const node of [this.things,this.note,this.sizes,this.info])node.remove();
+    }
   }
   initScene(){
     const p=this.live;
     p.scene.background.set('#f5f3ee');p.scene.environmentIntensity=.58;
     const sun=p.sun;sun.color.set('#fffaf3');sun.castShadow=true;
-    sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00006;sun.shadow.normalBias=.0006;
+    const mapSize=p.coupe?1024:512;sun.shadow.mapSize.set(mapSize,mapSize);sun.shadow.bias=-.00006;sun.shadow.normalBias=.0006;
     sun.shadow.intensity=.52;sun.shadow.radius=4;
     this.floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.ShadowMaterial({opacity:.34}));
     this.floor.rotation.x=-Math.PI/2;this.floor.receiveShadow=true;
@@ -42,7 +55,7 @@ export class PreviewStage{
         if(!message.startsWith('Нет '))this.wanted=false;
         this.indicator();
       }},onInteriorChange:()=>this.indicator()};
-    this.decor=new InteriorScene(view);this.decor.pack=p.owner.interior?.pack;
+    this.decor=new InteriorScene(view);this.decor.pack=p.owner.interior?.pack??loadedPacks.get(p.owner);
   }
   frameLight(){
     const p=this.live,sun=p.sun,centre=p.bounds.getCenter(new THREE.Vector3());
@@ -54,6 +67,7 @@ export class PreviewStage{
   }
   indicator(){
     const layer=this.decor;if(!layer)return;
+    if(layer.pack&&this.live.owner)loadedPacks.set(this.live.owner,layer.pack);
     layer.visibility();
     // Thin metal hooks are incomplete on some of the compact Tripo meshes.
     // The top of each garment is registered 18 mm above its rail centre.
