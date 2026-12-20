@@ -28,7 +28,8 @@ def record(group,a,art,title,v):
     how=2 if v.get('map_to_surface')==False or v.get('visual_status')=='USER_PREVIEW' else 0 if v.get('texture_url') else 1
     rows.append([group,a,' '.join(art.split()),' '.join(title.split()),how,*dims[a],v.get('render_color',''),v.get('thickness',0)])
 for k,v in user_textures()['variants'].items():
-    card=safe_item(dict(v,kind='material',variant_id=k),'local')
+    raw={field:v[field] for field in ('article','name','material_id','thickness','length','width')}
+    card=safe_item(dict(raw,kind='material',variant_id=k),'local')
     assert card['visual']==exact_user_texture(dict(v,variant_id=k)),v['article']
     record(0,v['asset'],v['article'],v['name'],v)
 for key,v in manifest()['decors'].items():
