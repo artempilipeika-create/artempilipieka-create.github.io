@@ -10,7 +10,7 @@ import {backMountControls} from './panel-machining-ui.mjs';
 import {footHeight,plinthPanel} from './plinth-options.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {showroomSnapshot} from './questionnaire-showroom.mjs';
+import {layoutPreview,showroomSnapshot} from './questionnaire-showroom.mjs';
 
 export {dresserSteps};
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
@@ -100,8 +100,7 @@ export function drawDresser(ui,preview){
    b.setAttribute('aria-pressed',String(ui.dresserClosed===closed));layers.append(b);
  }
  const graph=el('div');graph.className='dresser-front-view';graph.innerHTML=drawing(built,ui.activeSection,true,ui.dresserClosed);
- const portrait=showroomSnapshot(built,ui,{open:!ui.dresserClosed,section:ui.activeSection});
- ui.drawing.replaceChildren(layers,portrait,graph);
+ ui.drawing.replaceChildren(layers,graph);
  ui.updateRailNotice(built);
  const s=built.spec;
  ui.dimensions.textContent='Корпус '+s.width+' × '+s.height+' × '+s.depth+' мм'+(s.dresser.installation==='wall'?' · низ на '+s.elevation+' мм от пола':' · с опорами '+(s.height+footHeight(s))+' мм');
@@ -122,7 +121,7 @@ function previewLayout(ui,host,kinds,count,singleDoors){
    photo.replaceChildren(showroomSnapshot(built,ui,{open}));fig.innerHTML=drawing(built,-1,false,!open);
    toggle.textContent=open?'Показать закрытый вариант':'Открыть наполнение';
  }
- host.append(photo,toggle,fig);render();
+ render();host.append(layoutPreview(photo,fig,toggle));
  return built;
 }
 function routes(ui){

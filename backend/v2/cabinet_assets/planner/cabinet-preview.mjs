@@ -28,7 +28,7 @@ export class CabinetPreview extends PreviewStage{
     this.bar=element('div');this.bar.className='cabinet-modes';
     this.bar.setAttribute('role','group');this.bar.setAttribute('aria-label','Вид изделия');
     const modes=kitchen?[['model','3D'],['drawing','Чертёж']]:
-      [['inside','Наполнение'],['front','Фасады'],['drawing','Чертёж']];
+      [['inside','3D'],['front','Фасады'],['drawing','Чертёж']];
     this.buttons=new Map();
     for(const [key,text] of modes){
       const b=action(text,()=>this.choose(key,true));
@@ -56,7 +56,6 @@ export class CabinetPreview extends PreviewStage{
     this.context=this.mode=this.lastStamp=null;this.wanted=true;this.note.textContent='';
     this.big=false;this.enlarge.textContent='Развернуть';this.enlarge.setAttribute('aria-expanded','false');
     delete this.visuals.dataset.previewMode;
-    this.visuals.removeAttribute('data-preview-pair');
     this.ui.dialog.removeAttribute('data-preview-expanded');
     if(on&&!this.kitchen)this.bar.after(this.ui.railNotice);
   }
@@ -86,7 +85,7 @@ export class CabinetPreview extends PreviewStage{
       if(!this.ui.drawing.hidden&&this.makeDrawing){
         this.ui.drawing.innerHTML=this.makeDrawing();this.makeDrawing=null;
       }
-    }else if(mode!=='drawing'){
+    }else if(mode!=='drawing'&&!this.ui.isDesk){
       p.toggleFaces.hidden=mode!=='inside'||!p.frontIds.size;
       if(mode==='front')p.facesHidden=false;
       const m=p.motion;
@@ -109,18 +108,28 @@ export class CabinetPreview extends PreviewStage{
   }
   syncFurniture(built,slot,changed){
     const p=this.live,ui=this.ui,dresser=!!built.spec.dresser;
+    const inside=this.buttons.get('inside'),front=this.buttons.get('front');
+    this.buttons.get('drawing').textContent=ui.isDesk?'Схема':'Чертёж';
+    if(ui.isDesk){
+      inside.textContent='3D';front.hidden=this.things.hidden=true;
+      p.canvas.setAttribute('aria-label','Письменный стол в 3D');
+      p.select.hidden=p.drawerButton.hidden=p.toggleFaces.hidden=true;
+      p.outline.visible=false;
+      this.sizes.textContent=ui.dimensions.textContent;
+      this.details.textContent=this.propCount.textContent='';
+      this.choose(this.mode??'inside');
+      return;
+    }
     const context=ui.step+'/'+ui.view+'/'+Boolean(ui.inspectInternalFronts);
     // A replacement layout can reuse the same slot number for a different drawer.
     // Repainting the same assembly must keep the user's current pose.
     if((changed||this.context!==context)&&(p.motion.requested||p.motion.shown))p.motion.reset();
     const technical=!dresser&&(ui.step===1||ui.step===0&&ui.view!=='body'||ui.view==='upper-fronts');
-    // Keep direct editing of shelf positions, hinges and sections beside the model.
-    this.visuals.toggleAttribute('data-preview-pair',!technical&&(ui.step===2||ui.step===3||dresser&&ui.step===1));
     this.hasLeaves=p.adapter.items.some(viewingDoor);
     this.rows=previewDrawers(built.drawerBanks,slot);
     const hasFront=this.hasLeaves||this.rows.length>0;
-    this.buttons.get('front').disabled=!hasFront;
-    this.buttons.get('front').title=hasFront?'':'Выберите фасады на четвёртом шаге';
+    front.hidden=!hasFront;
+    inside.textContent=hasFront?'3D · Наполнение':'3D';
     if(changed||this.lastSlot!==slot||p.select.dataset.bank!=='cabinet'){
       p.select.replaceChildren(new Option('Выберите шуфляду',''),...this.rows.map(r=>new Option(r.label,r.key)));
       p.select.dataset.bank='cabinet';this.lastSlot=slot;
@@ -130,7 +139,7 @@ export class CabinetPreview extends PreviewStage{
     p.magic=p.sink=p.basket=p.rack=p.fromLeft=false;p.innerCount=0;
     const initial=technical?'drawing':hasFront&&!ui.inspectInternalFronts&&
       (ui.step===3||ui.step===4&&ui.view==='fronts'||dresser&&ui.step!==2)?'front':'inside';
-    if(this.context!==context||this.mode==='front'&&!hasFront||!this.hadFront&&hasFront&&ui.step===3)this.mode=initial;
+    if(this.context!==context||this.mode==='front'&&!hasFront||this.mode!=='drawing'&&!this.hadFront&&hasFront&&ui.step===3)this.mode=initial;
     this.hadFront=hasFront;
     this.context=context;
     this.choose(this.mode);

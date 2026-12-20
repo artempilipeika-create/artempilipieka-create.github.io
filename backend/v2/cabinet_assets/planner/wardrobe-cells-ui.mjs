@@ -122,6 +122,8 @@ export function cellControls(ui,parent){
 }
 
 export function selectCell(ui,{section,level,column=0,opening=0},axis,wholeWidth=false){
+ const preview=ui.isCoupe?ui.coupePreview:ui.cabinetPreview;
+ const fromDrawing=ui.step===1&&preview?.mode==='drawing';
  if(ui.step===1)ui.interior='cell';
  ui.zoomDiagram(false);ui.activeSection=section;ui.nicheIndex=level;ui.column=column;ui.gapIndex=splitAt(ui.fields,section,level)?.columns?opening:level;
  ui.levelIndex=level;ui.shelfScopes[section]=String(level);ui.step=2;ui.view='sections';ui.wholeWidth=wholeWidth;
@@ -132,6 +134,8 @@ export function selectCell(ui,{section,level,column=0,opening=0},axis,wholeWidth
  else if(bank?.columnOpening===opening||bank&&bank.columnOpening==null||ui.interior==='drawer'&&!splitAt(ui.fields,section,level)?.columns)ui.interior='drawer';
  else if(ui.interior!=='fitting')ui.interior=rods.length||ui.interior==='rod'?'rod':'cell';
  ui.render();
+ // Selecting an opening in the elevation also enters the filling step.
+ if(fromDrawing)preview.choose('drawing');
  const field=ui.form.querySelector(axis?'[data-cell-size="'+axis+'"]':'.cell-editor legend, .niche-editor legend');
  if(axis){field?.focus({preventScroll:true});if(field&&!field.readOnly)field.select();}
  else if(field){field.tabIndex=-1;field.focus({preventScroll:true});}

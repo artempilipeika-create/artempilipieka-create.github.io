@@ -212,7 +212,6 @@
  #planner-assistant-dialog[data-cell-view] .wardrobe-figure [data-clear-level] text{font-size:12px}
  #planner-assistant-dialog[data-cell-view][data-zoom] .assistant-drawing{grid-template-rows:auto minmax(250px,56dvh) auto}
  #planner-assistant-dialog[data-cell-view][data-zoom] .assistant-visuals{grid-template-columns:1fr}
- #planner-assistant-dialog[data-cell-view][data-zoom] .wardrobe-live{display:none}
  #planner-assistant-dialog[data-interior] .assistant-fields :is(legend,input,button,select){scroll-margin-top:calc(27dvh + 83px)}
 }
 #planner-assistant-dialog .rod-editor{display:grid;gap:10px;min-width:0}
@@ -328,7 +327,8 @@
 }
 #planner-assistant-dialog.assistant-wizard[data-zoom]{width:calc(100vw - 12px);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);padding:12px}
 #planner-assistant-dialog[data-zoom]>:not(.assistant-grid),
-#planner-assistant-dialog[data-zoom] :is(.assistant-fields,.wardrobe-live){display:none}
+#planner-assistant-dialog[data-zoom] .assistant-fields,
+#planner-assistant-dialog[data-zoom]:not([data-preview-expanded],[data-coupe]) .wardrobe-live{display:none}
 #planner-assistant-dialog[data-zoom] .assistant-grid,#planner-assistant-dialog[data-zoom] .assistant-visuals{display:block;position:static}
 #planner-assistant-dialog.assistant-wizard[open][data-zoom] .assistant-visuals .assistant-drawing{
  height:calc(100dvh - 40px);min-height:0;grid-template-rows:auto minmax(0,1fr) auto;
@@ -381,27 +381,27 @@
 .dresser-cards strong{font-size:.87rem}
 .dresser-scheme{width:100%;padding:5px 0}
 #planner-assistant-dialog .wardrobe-figure [data-dresser-section]{cursor:pointer}
-/* Size the dresser preview to its photo, diagram and controls before placing the dimensions. */
 #planner-assistant-dialog .assistant-drawing:has(.dresser-front-view){
-  display:flex;
-  flex-direction:column;
-  height:auto;
-  min-height:0;
+  display:flex;flex-direction:column;height:auto;min-height:0;
 }
-#planner-assistant-dialog .wardrobe-figure:has(>.dresser-front-view){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:center;padding:4px}
-#planner-assistant-dialog .wardrobe-figure:has(>.dresser-front-view)>.wardrobe-subsections,
-#planner-assistant-dialog .questionnaire-studio[hidden]+.dresser-front-view{grid-column:1 / -1}
+#planner-assistant-dialog .wardrobe-figure:has(>.dresser-front-view){
+  display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-items:center;padding:4px;
+}
 #planner-assistant-dialog .dresser-front-view{min-width:0}
-#planner-assistant-dialog .dresser-front-view svg{width:100%;height:clamp(112px,17dvh,170px)}
-#planner-assistant-dialog[data-zoom] .dresser-front-view svg{height:clamp(190px,45dvh,480px)}
-@media(max-width:640px){
- #planner-assistant-dialog .wardrobe-figure:has(>.dresser-front-view){grid-template-columns:minmax(0,1fr)}
-}
-@media(min-width:801px) and (min-height:740px){
- #planner-assistant-dialog .assistant-visuals:has(.wardrobe-live[hidden]) .wardrobe-figure:has(>.dresser-front-view){grid-template-columns:minmax(0,1fr)}
-}
-@media(max-width:800px){
- #planner-assistant-dialog .assistant-visuals:has(.wardrobe-figure>.dresser-front-view){grid-template-columns:minmax(0,1fr);position:static}
+#planner-assistant-dialog .dresser-front-view svg{display:block;width:100%;height:clamp(180px,calc(var(--mf-size,45dvh) - 48px),600px)}
+#planner-assistant-dialog[data-zoom] .dresser-front-view svg{height:clamp(190px,calc(100dvh - 260px),1150px)}
+
+#planner-assistant-dialog .layout-preview{min-width:0;margin:8px 0}
+#planner-assistant-dialog .layout-modes{display:flex;flex-wrap:wrap;gap:4px;padding:4px;margin-bottom:6px;background:#eaf0eb;border-radius:12px}
+#planner-assistant-dialog .layout-modes button{min-height:32px;margin:0;padding:5px 10px;font-size:13px;border-radius:8px}
+#planner-assistant-dialog .layout-modes [data-layout-view]{flex:1;background:transparent;border-color:transparent}
+#planner-assistant-dialog .layout-modes [aria-pressed=true]{color:white;background:#20583f}
+#planner-assistant-dialog .layout-preview:not(:has(.questionnaire-studio:not([hidden]),.questionnaire-reference)) :is(.layout-modes,.questionnaire-photo,.questionnaire-pose),
+#planner-assistant-dialog .layout-preview[data-layout-mode=model]:has(.questionnaire-studio:not([hidden]),.questionnaire-reference) .layout-drawing,
+#planner-assistant-dialog .layout-preview[data-layout-mode=drawing] :is(.questionnaire-photo,.questionnaire-pose){display:none}
+#planner-assistant-dialog .layout-preview .layout-drawing svg{height:clamp(160px,30dvh,288px);max-width:100%}
+#planner-assistant-dialog .layout-preview[data-large] :is(.questionnaire-studio,.questionnaire-reference,.layout-drawing svg){
+  height:55dvh;max-height:none;width:100%;object-fit:contain;
 }
 
 .wardrobe-layout-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -520,6 +520,5 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 .desk-handle-settings summary{cursor:pointer;font-weight:650}
 .desk-handle-settings .wardrobe-door-editor{min-width:0}
 #planner-assistant-dialog[data-desk] .wardrobe-figure canvas{height:100%;object-fit:contain;pointer-events:none}
-#planner-assistant-dialog[data-desk] .assistant-visuals:has(.wardrobe-live:not([hidden])) .assistant-drawing{display:none}
 .finished-dimensions .finished-size-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-block:8px}
 .finished-dimensions ul{margin-block:8px;padding-inline-start:20px}

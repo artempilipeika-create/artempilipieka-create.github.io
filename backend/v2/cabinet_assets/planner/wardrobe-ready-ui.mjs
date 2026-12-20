@@ -2,7 +2,7 @@ import {planReadyLayout,readyWardrobes,readySections,recommendWardrobe,layoutSou
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {wardrobeDrawing} from './wardrobe-drawing.mjs';
-import {showroomSnapshot} from './questionnaire-showroom.mjs';
+import {layoutPreview,showroomSnapshot} from './questionnaire-showroom.mjs';
 import './choice-card-ui.js';
 
 const el=(tag,label='')=>Object.assign(document.createElement(tag),{textContent:label});
@@ -49,7 +49,7 @@ function preview(ui,host,request){
   const section=request.section??0;
   const title=whole?(request.name??readyWardrobes[request.id].name):readySections[request.id];
   const heading=el('h4',title);host.append(heading);
-  const picture=el('div');picture.className='questionnaire-photo';host.append(picture);
+  const picture=el('div');picture.className='questionnaire-photo';
   let open=true;
   const show=()=>{
    const snapshot=showroomSnapshot(built,ui,{open,section:whole?null:section});
@@ -61,12 +61,14 @@ function preview(ui,host,request){
    }
   };
   show();
+  let toggle;
   if(built.doors.length||built.drawerBanks.some(Boolean)){
-   const toggle=button('С фасадами',()=>{open=!open;toggle.textContent=open?'С фасадами':'Вид наполнения';show();});
-   toggle.className='questionnaire-pose';host.append(toggle);
+   toggle=button('С фасадами',()=>{open=!open;toggle.textContent=open?'С фасадами':'Вид наполнения';show();});
+   toggle.className='questionnaire-pose';
   }
   const visual=el('div');visual.className='ready-layout-figure';
-  const {svg}=wardrobeDrawing(built,'sections',section,null,null,{dimensions:true});visual.innerHTML=svg;host.append(visual);
+  const {svg}=wardrobeDrawing(built,'sections',section,null,null,{dimensions:true});visual.innerHTML=svg;
+  host.append(layoutPreview(picture,visual,toggle));
   const spec=el('ul');spec.className='ready-layout-spec';
   plan.kinds.forEach((kind,i)=>{const s=whole?i:section;spec.append(el('li','Секция '+(s+1)+' · '+plan.widths[s]+' мм в свету · '+readySections[kind]));});host.append(spec);
   for(const note of plan.notes)host.append(el('p',note));

@@ -168,3 +168,33 @@ export function showroomSnapshot(built,ui,{open=true,section=null}={}){
   requestAnimationFrame(render);
   return canvas;
 }
+
+// A suggested layout is independent of the editable product preview.
+// Until the snapshot (or reference) is available, keep its drawing usable.
+export function layoutPreview(photo,drawing,pose){
+  const root=document.createElement('div'),bar=document.createElement('div');
+  root.className='layout-preview';drawing.classList.add('layout-drawing');
+  bar.className='layout-modes';
+  bar.setAttribute('role','group');bar.setAttribute('aria-label','Вид предложенного варианта');
+  const control=(text,run)=>{
+    const button=document.createElement('button');
+    button.type='button';button.textContent=text;button.onclick=run;
+    bar.append(button);return button;
+  };
+  const select=mode=>{
+    root.dataset.layoutMode=mode;
+    for(const button of bar.querySelectorAll('[data-layout-view]'))
+      button.setAttribute('aria-pressed',String(button.dataset.layoutView===mode));
+  };
+  for(const [key,text] of [['model','3D'],['drawing','Чертёж']])
+    control(text,()=>select(key)).dataset.layoutView=key;
+  const expand=control('Увеличить',()=>{
+    const large=root.toggleAttribute('data-large');
+    expand.textContent=large?'Уменьшить':'Увеличить';
+    expand.setAttribute('aria-expanded',String(large));
+  });
+  expand.setAttribute('aria-expanded','false');
+  root.append(bar,photo);if(pose)root.append(pose);
+  root.append(drawing);select('model');
+  return root;
+}

@@ -178,7 +178,7 @@ export class AssistantUI{
  }
  reset(){
   this.coupePreview?.enable(this.isCoupe);
-  this.cabinetPreview?.enable(!this.isCoupe&&!this.isDesk);
+  this.cabinetPreview?.enable(!this.isCoupe);
   this.library?.reset();
   this.epoch=(this.epoch||0)+1;this.serial.body++;this.serial.back++;this.serial.front++;this.serial.drawer++;this.serial.metal++;
   const c=this.mode.value==='update'?this.current:null,s=c?.metadata.spec;
