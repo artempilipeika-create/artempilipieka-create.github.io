@@ -19,6 +19,26 @@
   shareProject=async function(){await saveProject();return oldShare();};
   duplicateProject=async function(){if(window.MF_PROJECT_SAFETY)return window.MF_PROJECT_SAFETY.duplicate();await saveProject();return oldCopy();};
   downloadSpec=async function(){await saveProject();return oldPdf();};
+  // Unselected parts (shelves, backs, assembled worktops) can be introduced
+  // after hydration. Re-read the current scene when their cards arrive.
+  const loadingVisuals=new Set(),recentMisses=new Set();
+  let visualFrame=0;
+  function ensureVisual(id){
+    if(!id||materials.has(String(id))||loadingVisuals.has(id)||recentMisses.has(id))return;
+    loadingVisuals.add(id);
+    material(id).then(card=>{
+      loadingVisuals.delete(id);
+      if(!card){
+        recentMisses.add(id);
+        setTimeout(()=>recentMisses.delete(id),30000);
+        return;
+      }
+      if(!visualFrame)visualFrame=requestAnimationFrame(()=>{
+        visualFrame=0;
+        if(state)emit('visual');
+      });
+    });
+  }
   const bridge={
     supportsElevation:true,
     state:()=>state,
@@ -47,7 +67,7 @@
     reloadProjects:loadProjects,
     catalogue:{templates:kitchenTemplates,bazisModules,moduleDefs},
     template:item=>templateFor(item),
-    material:id=>materials.get(String(id))||null,
+    material:id=>materials.get(String(id))||null,ensureVisual,
     cacheMaterial:m=>materials.set(String(m.variant_id),m),
     facadeCells:item=>facadeCells(item),
     status:message=>status(message),

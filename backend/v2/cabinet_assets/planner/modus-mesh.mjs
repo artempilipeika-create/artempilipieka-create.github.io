@@ -1,6 +1,16 @@
 import * as THREE from './vendor/three.module.js';
-import {msPlan,finishes} from './modus-ms161.mjs';
+import {msPlan,finishes,inserts} from './modus-ms161.mjs';
 import {sections} from './modus-sections.mjs';
+
+import {materialVisual} from './material-visuals.mjs';
+
+// The fixed 10 mm Modus recipe is independent of the selected 18 mm drawer front.
+// Pinned to the actual BYSPAN image in materials/user-textures.json. Its scan scale is approximate.
+export const oakInsert={
+  article:'376 WML (10мм)',thickness:10,
+  visual:{texture_url:'/account/planner/materials/user-4bee8fc831ca27665cfabb04.jpg',texture_size_mm:[1345.8574,1000]}
+};
+export const usesOakInsert=()=>inserts.wood[1]===oakInsert.article&&inserts.wood[2]===oakInsert.thickness;
 
 // Orient each extrusion like its counterpart on the station. Lengths stay in
 // millimetres until the final conversion to Three.js world units.
@@ -93,6 +103,13 @@ export function kitAppearance(factory,g,mode){
       const opacity=ghost?.46:inspect?.26:glass?.36:1;
       const mat=new THREE.MeshStandardMaterial({color,opacity,transparent:opacity<1,depthWrite:opacity===1,
         metalness:mirror?.9:metal?.5:.03,roughness:mirror?.07:glass?.16:metal?.36:.68,side:THREE.DoubleSide});
+      // Both the editor and the questionnaire build these very same leaves.
+      // Keep glass, profiles, x-ray mode and placement ghosts independent.
+      if(kind==='wood'&&!ghost&&!inspect&&usesOakInsert()&&typeof document!=='undefined'){
+        const visual=materialVisual(oakInsert);
+        Object.assign(mat.userData,{fallbackColor:color,visualSource:visual.source,visualStatus:visual.status,insertArticle:oakInsert.article});
+        factory.mapSurface(mat,visual);
+      }
       factory.materials.set(key,mat);
     }
     const mat=factory.materials.get(key),visible=mode!=='facadesHidden'||door===-1;

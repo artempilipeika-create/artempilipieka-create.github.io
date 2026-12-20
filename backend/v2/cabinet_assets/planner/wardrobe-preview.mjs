@@ -148,7 +148,11 @@ export class WardrobePreview{
       const preserve=!changed[role]&&!(drawerBottom(item.item_id)&&item.blank_thickness_mm===3)&&(!item.blank_shelf||item.blank_shelf.startsWith('board/'));
       return [item.item_id,preserve?retainedBlankMaterial(item,old,id=>this.app.adapter.material(id)):item.body_variant_id];
     }));
-    const stamp=JSON.stringify([built.spec,[...materials.values()]]);
+    // A cached placeholder can become a textured catalogue card without
+    // changing the variant ID, including during reopening of saved cabinets.
+    const cards=[...new Set(materials.values())].filter(Boolean).map(id=>[
+      id,this.app.adapter.material(id)?.visual,this.app.adapter.state?.displaySettings?.materialAppearance?.[id]]);
+    const stamp=JSON.stringify([built.spec,[...materials.values()],cards]);
     this.title.textContent=built.spec.desk?'Письменный стол в 3D':built.spec.dresser?'Комод в 3D':'Шкаф в 3D';
     const rebuilt=this.stamp!==stamp;
     if(rebuilt){
