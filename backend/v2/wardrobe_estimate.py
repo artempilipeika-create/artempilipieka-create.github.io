@@ -148,6 +148,7 @@ class Lines:
         self.groups = {group: {} for group in GROUPS}
         self.glue_widths = {}
         self.source = None
+        self.coupe_body = False
         self.sources = defaultdict(list)
         self.stock_conflicts = []
 
@@ -187,6 +188,7 @@ class Lines:
 
     def owner(self, item):
         self.source = None
+        self.coupe_body = bool(item and ((item.get('assistant_carcass') or {}).get('spec') or {}).get('coupeMS161'))
         if item is not None:
             owner, drawer = kitchen.source_owner(item)
             ident = item['item_id']
@@ -225,6 +227,12 @@ class Lines:
 
     def work(self, operations, key, qty, label=None, unit='м'):
         record = operations.get(key, {})
+        if self.coupe_body and record.get('price') is None:
+            from .modus_estimate import cabinet_work_rate
+            if fallback := cabinet_work_rate(key):
+                # Do not let a wardrobe-specific fallback resolve another
+                # module's unpriced work when the two share a project.
+                key, record = 'ms-body:'+key, fallback
         self.add('work', key, record.get('name') or label or key, qty, record.get('unit', unit), record.get('price'), record=record)
 
     def finish(self, markup, date, installation_cents=0, overrides=None, decisions=None):

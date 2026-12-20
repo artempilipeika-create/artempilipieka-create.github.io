@@ -38,7 +38,13 @@ def test_mixed_kit_and_queue():
     assert hardware['MS 10/4 BK']['qty'] > 0
     assert hardware['R3+']['qty'] == 5
     assert len(quote['groups']['materials']['rows']) == 3
-    assert {r['key'] for r in quote['groups']['work']['rows']} == {'cut18', 'glass-cut-4'}
+    works = {r['key']:r for r in quote['groups']['work']['rows']}
+    assert set(works) == {'cut18', 'glass-cut-4', 'ms-assembly-simple', 'ms-assembly-1-2'}
+    assert works['ms-assembly-simple']['qty'] == 4 and works['ms-assembly-simple']['base'] == 62.76
+    assert works['ms-assembly-1-2']['qty'] == 1 and works['ms-assembly-1-2']['base'] == 31.94
+    assert hardware['Стопор MS']['qty'] == 5
+    assert hardware['Ворс MS']['qty'] == 4.72 and hardware['Зажим MS']['qty'] == 4
+    assert 'fs00249' not in hardware
     row = dict(scene=scene, project_name='Test', submitted_at=datetime.now(timezone.utc))
     doc = json.loads(render_document(row, {}, editable_b3d=True))
     editable_input(doc)
@@ -118,14 +124,77 @@ def test_modus_reject_incompatible_profile(params):
         Scene.model_validate(scene)
 
 
-def test_soft_closer_not_charged_twice_or_assumed_free():
-    scene = opening('01', 1800)
-    scene['items'][0]['modus_ms161']['closer'] = 'auto'
-    quote = calculate(Scene.model_validate(scene).model_dump(mode='json'))
+@pytest.mark.parametrize('choice,selected,price,quantity,rollers', [
+    ('auto', 'D1', 142.39, 2, 0), ('D1', 'D1', 142.39, 2, 0),
+    ('D2', 'D2', 127.39, 2, 2), ('D3', 'D3', 127.39, 2, 2),
+    ('D4', 'D4', 442.17, 1, 0), ('auto', 'D4', 442.17, 1, 0),
+])
+def test_soft_closer_not_charged_twice_or_assumed_free(choice, selected, price, quantity, rollers):
+    from backend.v2.estimate_market import EstimateMarket
+    scene = opening('010', 3420) if selected=='D4' else opening('01', 1800)
+    kit = scene['items'][0]['modus_ms161']
+    if selected == 'D4':
+        kit['leaves'] = [[dict(kind='mirror', mm=None)]] * 3
+    kit['closer'] = choice
+    scene = Scene.model_validate(scene).model_dump(mode='json')
+    quote = calculate(scene, market=EstimateMarket('BYN','BYN',{},None), include_module_breakdown=True)
     rates = {r['article']: r for r in quote['groups']['hardware']['rows']}
-    assert rates['D1']['qty'] == 2 and 'R3+' not in rates
-    assert quote['missing'] == 1 and not quote['complete']
-    assert 'D1' in rates['D1']['reason']
+    assert quote['complete'] and quote['missing'] == 0 and quote['referenceCount']
+    assert rates.keys() & {'D1','D2','D3','D4'} == {selected}
+    row = rates[selected]
+    assert row['qty'] == quantity and row['baseUnit'] == price and row['unit'] == 'компл.'
+    assert row['price_edit']['key'] == 'hardware:set:'+selected
+    assert row['source'].startswith('https://new-design.by/') and 'KIT 0197' in row['reference']
+    assert row['supplier']['url'].startswith('https://modusline.by/') and row['supplier']['url'].endswith('.html')
+    assert 'Стопор MS' not in rates and 'R4' not in rates
+    assert rates.get('R3+', {}).get('qty', 0) == rollers
+    assert rates['Ворс MS']['qty'] == {'D1':4.718,'D4':4.714}.get(selected,4.72)
+    assert all(r['amount'] > 0 for g in quote['groups'].values() for r in g['rows'])
+    override = {row['price_edit']['key']:dict(unit='set',amount='51.20',currency='BYN')}
+    quote = calculate(dict(scene,materialPriceOverrides=override), market=EstimateMarket('BYN','BYN',{},None))
+    changed, = [r for r in quote['groups']['hardware']['rows'] if r['article']==selected]
+    assert changed['base'] == 51.2*quantity and 'reference' not in changed
+    assert changed['supplier']==row['supplier'] and changed['price_edit']['source']=='project'
+
+
+def test_ms_workshop_rates_and_accessories_in_private_catalogue():
+    from backend.v2.hardware_purchasing import hardware_catalogue
+    from backend.v2.modus_estimate import MS_PURCHASES
+    book = hardware_catalogue()
+    for code, record in MS_PURCHASES.items():
+        row = book['hardware:'+record['unit']+':'+code]
+        assert row['catalogue_price'] == float(record['price']) > 0
+        assert row['supplier'].startswith(('https://modusline.by/','https://furnitura-shop.by/','https://timbel.info/'))
+        assert ('ориентир' in row['name']) == ('reference' in record)
+    assert len({book['hardware:set:D'+str(n)]['supplier'] for n in range(1,5)}) == 4
+
+
+def test_each_leaf_has_one_assembly_rate_even_with_mixed_insert_counts():
+    from backend.v2.estimate_market import EstimateMarket
+    scene = opening('0110', 3300)
+    kit = scene['items'][0]['modus_ms161']
+    kit['leaves'] = [[dict(kind='glass', mm=None)]*n for n in (1,2,3,4)]
+    scene = Scene.model_validate(scene).model_dump(mode='json')
+    quote = calculate(scene, market=EstimateMarket('BYN','BYN',{},None))
+    assert quote['complete']
+    work = {r['key']:r for r in quote['groups']['work']['rows'] if r['key'].startswith('ms-assembly')}
+    assert {k:(v['qty'],v['base']) for k,v in work.items()} == {
+        'ms-assembly-simple':(1,15.69), 'ms-assembly-1-2':(2,63.88), 'ms-assembly-3-plus':(1,48.39)}
+    assert all(r['source'].startswith('https://timbel.info/') and 'reference' not in r for r in work.values())
+    edit = work['ms-assembly-1-2']['price_edit']['key']
+    personal = {edit:dict(unit='pcs',amount='20.50',currency='BYN')}
+    quote = calculate(scene, market=EstimateMarket('BYN','BYN',personal,None))
+    assert next(r for r in quote['groups']['work']['rows'] if r['key']=='ms-assembly-1-2')['base']==41
+
+
+def test_unknown_ms_item_and_incompatible_closer_still_require_review():
+    from backend.v2.modus_estimate import ms_rate
+    assert ms_rate('D5', {})['price'] is None
+    scene = opening('010', 2400)
+    scene['items'][0]['modus_ms161']['closer'] = 'D4'
+    quote = calculate(scene)
+    assert not quote['complete']
+    assert 'D4' in quote['groups']['work']['rows'][0]['reason']
 
 
 def test_coupe_from_wardrobe_questionnaire_is_one_cabinet_with_one_set_of_tracks():
@@ -152,6 +221,10 @@ def test_coupe_from_wardrobe_questionnaire_is_one_cabinet_with_one_set_of_tracks
     assert hardware['MS 161 A25'] == pytest.approx(6 * 2.124)
     assert hardware['MS 310 A25'] == pytest.approx(1.764)
     assert hardware['R3+'] == 3
+    assert hardware['fs00249'] == 50 and hardware['Стопор MS'] == 3
+    assert hardware['Зажим MS'] == 4 and hardware['Ворс MS'] == pytest.approx(2*2.124)
+    assert next(r for r in quote['groups']['work']['rows'] if r['key']=='ms-assembly-simple')['qty']==3
+    assert quote['complete'], [(r['name'],r['reason']) for g in quote['groups'].values() for r in g['rows'] if r['reason']]
     materials = {i['body_variant_id']: dict(variant_id=i['body_variant_id'], kind='material',
                  thickness=i['blank_thickness_mm'], name='QA', article='QA') for i in items if i.get('body_variant_id')}
     row = dict(scene=saved, project_name='QA', submitted_at=datetime.now(timezone.utc))
@@ -236,5 +309,70 @@ def test_belarusian_ms_supplier_and_local_price_have_distinct_links():
     assert by_code['MS 310 A25']['baseUnit']==39.50 and by_code['MS 320 A25']['baseUnit']==17.50
     assert by_code['R3+']['baseUnit']==15
     for code, row in by_code.items():
-        if code!='MS 161 A25':
+        if code=='Зажим MS':
+            assert row['source'].startswith('https://aks.by/') and '124677' in row['reference']
+        elif code!='MS 161 A25':
             assert row['source'].startswith('https://furnitura-shop.by/') and 'аналогу' in row['reference']
+
+
+def test_all_supported_ms_catalogue_combinations_have_local_rates_and_order_cards():
+    from urllib.parse import urlparse
+    from backend.v2.modus_estimate import ms_rate
+    script = """
+        import {msProfiles,msSeries} from './backend/v2/cabinet_assets/planner/modus-profiles.mjs';
+        import {msPlan,tracks} from './backend/v2/cabinet_assets/planner/modus-ms161.mjs';
+        import {areas} from './backend/v2/cabinet_assets/planner/modus-pins.mjs';
+        const rows=new Map();
+        for(const profile of Object.keys(msProfiles)){
+          const {tones,rails,wide}=msSeries({profile});
+          for(const crossbar of rails) for(const finish of tones) for(const rollers of ['R3+','R4'])
+          for(const seal of ['BK','CL']) for(const pattern of Object.values(tracks).flat()){
+            const kinds=wide?['board','board']:['wood','mirror','glass'];
+            const leaves=Array.from(pattern,()=>kinds.map(kind=>({kind,mm:null})));
+            const p=msPlan(800*pattern.length,2400,{profile,crossbar,finish,rollers,seal,pattern,leaves,closer:'off'});
+            for(const l of p.lines)rows.set(l.code+':'+finish,[l.code,finish,l.unit]);
+          }
+        }
+        console.log(JSON.stringify({areas,rows:[...rows.values()]}));
+    """
+    data = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script]))
+    assert len(data['rows']) > 200
+    for code, finish, unit in data['rows']:
+        record = ms_rate(code, data['areas'], finish)
+        assert float(record['price']) > 0, (code, finish)
+        if unit != 'м²':
+            assert urlparse(record['source']).hostname == 'furnitura-shop.by'
+            assert urlparse(record['supplier']['url']).hostname == 'modusline.by'
+            assert record['supplier']['url'].endswith('.html'), code
+
+
+def test_ms163_silver_d2_and_r4_two_door_opening():
+    scene = opening('01', 1760)
+    scene['height'] = scene['items'][0]['height'] = scene['items'][0]['body_height'] = 2782
+    scene['room']['height'] = 2900
+    scene['items'][0]['modus_ms161'].update(profile='163',crossbar='215',finish='A00',closer='D2',rollers='R4')
+    quote = calculate(Scene.model_validate(scene).model_dump(mode='json'))
+    assert quote['complete'] and quote['missing']==0
+    rows = {r['article']:r for r in quote['groups']['hardware']['rows']}
+    assert rows['D2']['qty']==2 and rows['R4']['qty']==2 and 'Стопор MS' not in rows
+    assert rows['MS 310 A00']['baseUnit']==29.5 and rows['Ворс MS']['qty']==5.484
+    assert rows['Зажим MS']['qty']==4 and rows['MS 163']['qty']==10.968
+    assert next(r for r in quote['groups']['work']['rows'] if r['key']=='ms-assembly-simple')['base']==31.38
+
+
+def test_ms_body_operations_preserve_workshop_prices_and_scope():
+    from backend.v2.wardrobe_estimate import Lines
+    bill = Lines()
+    bill.owner(dict(item_id='qa-top', module_type='blank',
+                    assistant_carcass={'group_id':'cab', 'spec':{'coupeMS161':{'pattern':'01'}}}))
+    rates = {'drill:8:blind':dict(price=0.56), 'drill:5:end':dict(price=0)}
+    for key in ('cutHdf','drill:5:blind','drill:8:blind','drill:5:end','drill:99:through'):
+        bill.work(rates, key, 2)
+    bill.owner(None)
+    bill.work({},'cutHdf',1)
+    quote = bill.finish(0, '2026-12-21')
+    rows = {r['key']:r for r in quote['groups']['work']['rows']}
+    assert rows['ms-body:cutHdf']['base']==1.60 and rows['ms-body:cutHdf']['source'].endswith('#page=1')
+    assert rows['ms-body:drill:5:blind']['base']==.88
+    assert rows['drill:8:blind']['base']==1.12 and rows['drill:5:end']['base']==0
+    assert quote['missing']==2 and rows['cutHdf']['reason'] and rows['drill:99:through']['reason']

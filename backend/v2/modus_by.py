@@ -41,7 +41,7 @@ def money(value):
 # The same dated Belarusian price snapshot used for regular fittings.
 def _aks():
     data = json.loads((Path(__file__).parent / 'estimate_data/hardware.json').read_text('utf8'))
-    return {sku: data[sku] for sku in ('Z1','116548','92253','118236','12867')}
+    return {sku: data[sku] for sku in ('Z1','116548','92253','118236','12867','124677')}
 
 
 AKS = _aks()
@@ -83,16 +83,32 @@ MS_CARDS = {
 }
 
 
+MS_ACCESSORIES = KITS+'dopolnitelnaya-furnitura/'
+MS_CLOSERS = {
+    'D1': 'dovodchik-premium-sistema-myagkogo-zakryvaniya-modus',
+    'D2': 'dovodchik-standart-sistema-myagkogo-zakryvaniya-modus',
+    'D3': 'sistema-myagkogo-zakryvaniya-modus-d3',
+    'D4': 'sistema-myagkogo-zakryvaniya-modus-1',
+}
+MS_ROLLERS = {
+    # The slug for the symmetric R3+ ends in "-r4" in the Belarusian catalogue.
+    'R3+': ('simmetrichnyh-rolikov-r4', 'asimmetrichnyh-rolikov-2', 'asimmetrichnyh-rolikov-dlya-uzkoj-sistemy'),
+    'R4': ('simmetrichnyh-rolikov', 'asimmetrichnyh-rolikov', 'asimmetrichnyh-rolikov-dlya-uzkoj-sistemy-1'),
+}
+
+
 def ms_card(code):
+    if code in MS_CLOSERS:
+        return KITS+'sistemy-myagkogo-zakryvaniya/'+MS_CLOSERS[code]+'.html'
+    if code.split(' ')[0] in MS_ROLLERS:
+        # Ø5 is the narrow variant and is written without a suffix in the BOM.
+        index = 0 if ' · симметричный' in code else 1 if ' · асимметричный' in code else 2
+        return KITS+'komplekty-rolikov/komplekt-'+MS_ROLLERS[code.split(' ')[0]][index]+'.html'
     if code.startswith('MS 10/4'):
-        return KITS+'dopolnitelnaya-furnitura/uplotnitel-ms.html'
+        return MS_ACCESSORIES+'uplotnitel-ms.html'
     if code.startswith('MS '):
         sku = code.split()[1]
         if sku in ('310','320'):
             return MS+('napravlyayucshaya-verhnyaya.html' if sku=='310' else 'napravlyayucshaya-nizhnyaya.html')
         return MS+'profil-'+MS_CARDS[sku]+'.html' if sku in MS_CARDS else MS.rstrip('/')
-    if code.startswith(('R3+', 'R4')):
-        return KITS+'komplekty-rolikov'
-    if code in ('D1','D2','D3','D4'):
-        return KITS+'sistemy-myagkogo-zakryvaniya'
     return None
