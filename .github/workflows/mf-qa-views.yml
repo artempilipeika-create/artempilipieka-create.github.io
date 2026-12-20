@@ -1,0 +1,35 @@
+name: Single view check
+on:
+  push:
+    branches: [mf-qa-single-views-modus-20261221]
+permissions:
+  contents: read
+jobs:
+  single-views:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      MF_EMAIL_PROVIDER: fake
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check single views in Chromium on desktop and phone
+        run: |
+          pip install -q -r backend/v2/requirements.txt playwright==1.58.0
+          if command -v google-chrome >/dev/null; then
+            export MF_QA_CHROME="$(command -v google-chrome)"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+          python tests/webgl/single_views_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-views
+          path: view-test/*.png
+          retention-days: 1
