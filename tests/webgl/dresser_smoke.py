@@ -422,6 +422,8 @@ def scenario(page, projects, project_id):
     expect(field(form,'Тип установки')).to_have_value('wall')
     expect(field(form,'От пола до низа корпуса, мм')).to_have_value('330')
     button(form,'3. Наполнение').click()
+    form.locator('button[data-preview-mode="drawing"]').click()
+    expect(form.locator('[data-dresser-section="1"]')).to_be_visible()
     form.locator('[data-dresser-section="1"]').focus()
     form.locator('[data-dresser-section="1"]').press('Enter')
     expect(field(form,'Вывод кабелей в задней стенке')).to_have_value('center')
