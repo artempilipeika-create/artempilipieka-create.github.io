@@ -27,6 +27,7 @@ def members(code, width, height):
 
 
 DIVIDERS = {'MZ 01': (19, 19), 'MZ 02': (19, 8), 'MZ 04': (50, 15), 'MZ 13': (45, 8)}
+DIVIDER_AREAS = {'MZS 01': 78.81767, 'MZS 02': 24.04514}  # aluminium section, mm²
 
 
 def handle(item):
@@ -99,8 +100,7 @@ def hinge_count(code, width, height, mass=None, option=None):
             if (axes[0] <= edge or axes[-1] >= height-edge or
                     any(b-a <= 39 for a, b in zip(axes, axes[1:]))):
                 raise ValueError('Проверьте отступ разделителей от уголков и расстояние между осями.')
-            areas = {'MZS 01': 78.81767, 'MZS 02': 24.04514}
-            volume += sum(areas[sku]*span for sku, span in rails(code, width, option))
+            volume += sum(DIVIDER_AREAS[sku]*span for sku, span in rails(code, width, option))
         else:
             center = option.get('center', height/2)
             if not max(170, height-1425) <= center <= min(height-170, 1425):

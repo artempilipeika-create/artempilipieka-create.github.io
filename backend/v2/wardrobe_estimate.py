@@ -757,6 +757,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
                 rule=[]
             frame = modus_frames.FRAMES.get(item.get('blank_front_frame'))
             if frame and article in ('MZS','MZR 01','MZR 02'):
+                if unit == 'pcs' and product.get('price') is None:
+                    product = modus_frame_estimate.DIVIDER_RATES[article]
                 rule = []  # Holes in the two stiles and the crossbar are quoted together.
             if frame and article == frame['article']:
                 # One machined hinge seat replaces the separate metal holes.

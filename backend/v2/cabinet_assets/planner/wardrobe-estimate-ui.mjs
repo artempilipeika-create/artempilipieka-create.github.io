@@ -82,10 +82,11 @@ export class WardrobeEstimateUI{
       if(reason==='before-project'&&this.priceDialog.open)this.priceDialog.close();
     });
   }
-  editMaterial(row){
+  editMaterial(row,group){
     if(this.priceBusy||!this.dialog.open)return;
-    const edit=this.priceEdit={...row.price_edit,name:row.name,article:row.article,scene:this.app.bridge.state()};
-    byId('estimate-material-price-title').textContent=edit.key.startsWith('hardware:')?'Цена фурнитуры':'Цена материала';
+    const title=group==='work'?'Стоимость обработки':group==='hardware'?'Цена фурнитуры':'Цена материала';
+    const edit=this.priceEdit={...row.price_edit,group,title,name:row.name,article:row.article,scene:this.app.bridge.state()};
+    byId('estimate-material-price-title').textContent=title;
     byId('estimate-material-name').textContent=[row.name,row.article&&'арт. '+row.article].filter(Boolean).join(' · ');
     this.priceAmount.value=edit.amount??'';
     this.priceCurrency.value=edit.currency??this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN';
@@ -97,7 +98,7 @@ export class WardrobeEstimateUI{
     byId('estimate-material-source').textContent={
       account:'Сейчас используется цена из вашего прайса.',
       project:'Сейчас используется цена для этой сметы.',
-      catalogue:'Сейчас используется общий прайс.',
+      catalogue:row.reference?'Сейчас используется ориентировочная цена.':'Сейчас используется общий прайс.',
       missing:'Для этой позиции ещё нет цены.',
     }[edit.source]??'';
     this.priceStatus.textContent='';
@@ -128,7 +129,7 @@ export class WardrobeEstimateUI{
       }
       if(!stillCurrent())return;
       if(scope==='project'||edit.scene.materialPriceOverrides?.[edit.key]){
-        if(!this.changePricing(edit.key.startsWith('hardware:')?'Цена фурнитуры':'Цена материала',scene=>{
+        if(!this.changePricing(edit.title,scene=>{
           const next={...scene.materialPriceOverrides};
           if(scope==='project'&&!reset)next[edit.key]=saved;
           else delete next[edit.key];
@@ -136,7 +137,7 @@ export class WardrobeEstimateUI{
           else delete scene.materialPriceOverrides;
         }))return;
       }
-      this.openGroups.add(edit.key.startsWith('hardware:')?'hardware':'materials');
+      this.openGroups.add(edit.group);
       this.priceDialog.close();
       this.sync(true);
     }catch(error){
@@ -279,13 +280,14 @@ export class WardrobeEstimateUI{
         label.append(element('strong',row.name));
         const priceEdit=row.price_edit;
         const own=priceEdit?.source==='project'?'Цена для этой сметы':priceEdit?.source==='account'?'Мой прайс':null;
-        const purchase=own&&priceEdit.amount!=null?purchasePrice(priceEdit.amount,priceEdit.currency,priceEdit.unit):null;
+        const purchase=own&&priceEdit.amount!=null?purchasePrice(priceEdit.amount,priceEdit.currency,priceEdit.unit):
+          row.reference&&priceEdit&&row.baseUnit!=null?'До наценки · '+purchasePrice(row.baseUnit,quote.currency,priceEdit.unit):null;
         const edgeRate=key==='work'&&row.key?.startsWith('edge')&&row.unitPrice!=null?money(row.unitPrice)+'/м':null;
         const info=[row.article?'арт. '+row.article:null,row.qty==null?null:row.qty.toLocaleString('ru-BY',{maximumFractionDigits:4})+' '+row.unit,edgeRate,
           row.photoSeries?'фото серии':null,own,purchase,row.reason].filter(Boolean).join(' · ');
         label.append(element('small',info));
         if(row.source){
-          const source=/^https:\/\//.test(row.source)?element('a','Поставщик'):element('small',row.source);
+          const source=/^https:\/\//.test(row.source)?element('a',row.reference?'Источник оценки':'Поставщик'):element('small',row.source);
           if(source.tagName==='A'){source.href=row.source;source.target='_blank';source.rel='noopener noreferrer';}
           if(row.checked)source.append(document.createTextNode(' · '+date(row.checked)));
           label.append(source);
@@ -301,7 +303,7 @@ export class WardrobeEstimateUI{
           edit.type='button';
           edit.setAttribute('aria-label',edit.textContent+' · '+row.name);
           edit.setAttribute('aria-haspopup','dialog');
-          edit.onclick=()=>this.editMaterial(row);
+          edit.onclick=()=>this.editMaterial(row,key);
           amount.append(edit);
         }
         line.append(label,amount);section.append(line);

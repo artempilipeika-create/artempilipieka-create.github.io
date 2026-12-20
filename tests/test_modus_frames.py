@@ -16,7 +16,7 @@ from backend.v2.kitchen_estimate import audit_parts
 from backend.v2.modus_frames import FRAMES, hinge_count
 from backend.v2.three_d_api import Scene, normalized_project_scene
 from backend.v2.three_d_document import module_materials
-from backend.v2.wardrobe_estimate import calculate
+from backend.v2.wardrobe_estimate import calculate, ratebook
 
 
 def example(pair=None, *, vitrine=False):
@@ -118,11 +118,16 @@ def test_blum_compatibility_and_limits():
     assert hinge_count('MF 60', 400, 2200) == 5
 
 
-def quote_pair(code, overrides=None, personal=None):
+def quote_pair(code, overrides=None, personal=None, *, handles=None, rates=None):
     data, _ = example((code, code))
+    if handles:
+        for item in data['items']:
+            hinges = item['assistant_carcass']['spec']['front']['hinges']
+            for key, option in handles.items():
+                hinges[key]['modusHandle'] = option
     # Price just the two framed leaves. The corpus in example() has invented board ids.
     leaves = [p for p in data['items'] if p.get('blank_front_frame')]
-    quote = calculate(dict(items=leaves, materialPriceOverrides=overrides or {}), markup=15,
+    quote = calculate(dict(items=leaves, materialPriceOverrides=overrides or {}), markup=15, rates=rates,
                       market=EstimateMarket('BYN', 'BYN', personal or {}, None), include_module_breakdown=True)
     assert quote['complete'] and quote['missing'] == 0
     assert sum(Decimal(str(g['total'])) for g in quote['groups'].values()) == Decimal(str(quote['total']))
@@ -206,7 +211,13 @@ def test_handles_saved_cut_priced_and_exported_per_leaf():
     hardware = {r['article']: r for r in estimate['groups']['hardware']['rows']}
     for sku, qty in [('MZS 01',.362), ('MZS 02',.282), ('MZS',2), ('MZR 02',1), ('MZ 13-01',1)]:
         assert hardware[sku]['qty'] == pytest.approx(qty)
-    assert hardware['MZR 02']['reason'] and not estimate['complete']
+    machining, = [r for r in estimate['groups']['work']['rows'] if r['key']=='modus-divider']
+    assert machining['qty'] == 1 and machining['base'] == 21.97
+    parts = [hardware[sku] for sku in ('MZS 01','MZS 02','MZS','MZR 02')]
+    assert [r['base'] for r in parts] == [4.39, 1.04, 9.96, 7.32]
+    assert sum(Decimal(str(r['base'])) for r in [*parts, machining]) == Decimal('44.68')
+    assert all(r['reference'] and not r['reason'] for r in [*parts, machining])
+    assert 'MZR 01' not in hardware
     assert hardware['MZ L black']['qty'] == pytest.approx(2*(370+960+362+395+995)/1000)
     assert not any('drilling-unverified:MZ' in r['key'] for r in estimate['groups']['work']['rows'])
     row = dict(scene=scene, project_name='Handle QA', submitted_at=datetime.now(timezone.utc))
@@ -214,6 +225,55 @@ def test_handles_saved_cut_priced_and_exported_per_leaf():
     batch = json.loads(project(doc))['items']
     handles = {p['modus_frame']['side']:p['modus_frame']['handle'] for p in batch if p.get('modus_frame')}
     assert handles == dict(zip(('left','right'),options))
+
+
+@pytest.mark.parametrize('code,bar,lip', [('MZ 01',19,19), ('MZ 02',19,8), ('MZ 04',50,15), ('MZ 13',45,8)])
+def test_price_three_dividers_two_handles_and_no_duplicate_drilling(code, bar, lip):
+    from backend.v2.hardware_purchasing import hardware_catalogue
+    rows = quote_pair(code, handles={
+        'door-left': dict(style='MZR 01', divs=[330,650], row=2),
+        'door-right': dict(style='MZR 02', divs=[330], row=1),
+    })
+    by_article = {r['article']: r for r in rows.values()}
+    for article, unit, count, price in [
+        ('MZR 01','pcs',1,17.03), ('MZR 02','pcs',1,7.32), ('MZS','pcs',6,4.98),
+        ('MZS 01','m',3*(400-2*bar)/1000,12.12), ('MZS 02','m',(3*(400-2*lip)-160)/1000,3.70),
+        ('Обработка MZS','pcs',3,21.97),
+    ]:
+        row = rows['modus-divider'] if article=='Обработка MZS' else by_article[article]
+        assert row['qty'] == pytest.approx(count)
+        assert row['baseUnit'] == price and row['unitPrice'] == pytest.approx(price * 1.15)
+        assert row['source'] and row['reference'] and 'Цена ориентировочная' in row['name']
+        key = f'hardware:{unit}:{article}'
+        assert row['price_edit']['key'] == key and row['price_edit']['allowed_units'] == [unit]
+        entry = hardware_catalogue()[key]
+        assert entry['unit'] == unit and entry['catalogue_price'] == price
+    assert {k:r['qty'] for k,r in rows.items() if k.startswith('drill')} == {'drill:2:blind': 12}
+
+
+def test_divider_project_account_and_workshop_rates_include_zero():
+    handles = {'door-left':dict(style='MZR 01',divs=[330,650],row=1)}
+    work = 'hardware:pcs:Обработка MZS'
+    account = {work:dict(unit='pcs',amount='9',currency='BYN'),
+               'hardware:m:MZS 01':dict(unit='m',amount='20',currency='BYN'),
+               'hardware:pcs:MZS':dict(unit='pcs',amount='3',currency='BYN')}
+    project = {work:dict(unit='pcs',amount='0',currency='BYN'),
+               'hardware:pcs:MZR 01':dict(unit='pcs',amount='25',currency='BYN')}
+    for override, cost in [(project,0), (None,18)]:
+        rows = quote_pair('MZ 01', override, account, handles=handles)
+        assert rows['modus-divider']['base'] == cost and 'reference' not in rows['modus-divider']
+        assert rows['modus-frame:MZS 01']['baseUnit'] == 20
+        assert rows['modus-frame:MZS 02']['reference']
+        assert rows['MZS:pcs:reference']['base'] == 12
+        handle = rows['MZR 01:pcs:reference']
+        assert handle['baseUnit'] == (25 if override else 17.03)
+        assert bool(handle.get('reference')) == (not override)
+    book, prices, drilling = ratebook()
+    custom = dict(book, operations={**book['operations'], 'modus-divider':dict(price=0)})
+    prices = {**prices, 'MZR 01':dict(price=30,pack=2)}
+    rows = quote_pair('MZ 01', handles=handles, rates=(custom,prices,drilling))
+    assert rows['modus-divider']['base'] == 0 and 'reference' not in rows['modus-divider']
+    assert rows['MZR 01:pcs']['baseUnit'] == 15
 
 
 def test_handles_reject_incompatible_settings_and_unsafe_offsets():
@@ -240,9 +300,13 @@ def test_mirrored_vitrine_uses_each_finished_width_in_cut_list_estimate_and_stat
         leaf = doors[key]
         assert leaf['width'] == width
         assert [(p['width'], p['length']) for p in item_panels(leaf, {})] == [(width-30,310), (width-30,650)]
-    prices = {p['article']:p for p in calculate(scene)['groups']['hardware']['rows']}
+    groups = calculate(scene)['groups']
+    prices = {p['article']:p for p in groups['hardware']['rows']}
     for sku, qty in [('MZS 01', .724), ('MZS 02', .564), ('MZR 02', 2), ('MZS', 4)]:
         assert prices[sku]['qty'] == pytest.approx(qty)
+        assert prices[sku]['base'] > 0 and not prices[sku]['reason']
+    machining, = [r for r in groups['work']['rows'] if r['key']=='modus-divider']
+    assert machining['qty'] == 2 and machining['base'] == 43.94
     row = dict(scene=scene, project_name='Pair QA', submitted_at=datetime.now(timezone.utc))
     doc = json.loads(render_document(row, materials, editable_b3d=True))
     assert not editable_input(doc)

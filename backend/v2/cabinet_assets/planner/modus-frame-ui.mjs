@@ -170,7 +170,14 @@ function handlePicker(ui,area,leaf,code,option,change,right){
   if(handle)box(right?0:W-B,(option?.center??H/2)-125,B,250,'#c45b12');
   if(pull)box(pull.x,pull.y-15,80,30,'#c45b12');
   body.prepend(svg);
-  message.textContent='Ручка выделена на схеме. Петли '+(right?'справа.':'слева.')+
-   (pull?' Выступ ручки '+pull.projection+' мм. Цены MZR, MZS и обработки разделителя уточните в смете.':'');
+  message.textContent='Ручка выделена на схеме. Петли '+(right?'справа.':'слева.');
+  if(pull){
+   const length=sku=>rails.reduce((sum,p)=>sum+(p.sku===sku?p.length:0),0)
+    .toLocaleString('ru-BY',{maximumFractionDigits:3})+' мм';
+   const count=option.divs.length;
+   message.textContent+=' Выступ ручки '+pull.projection+' мм. На створку учтены '+style+' · 1 шт., '+
+    'MZS 01 · '+length('MZS 01')+', MZS 02 · '+length('MZS 02')+', крепления с винтами · '+(2*count)+
+    ' шт., отверстия с зенковкой · '+(8*count)+' шт.';
+  }else if(handle)message.textContent+=' Ручка входит в стоимость стойки MZ 13-01.';
  }catch(e){message.textContent=e.message;message.setAttribute('role','alert');}
 }
