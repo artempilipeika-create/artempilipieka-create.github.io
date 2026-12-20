@@ -441,6 +441,8 @@ class HiddenDrawer(StrictModel):
 
 
 class DrawerBank(StrictModel):
+    coupeLeft: Literal[18,50] | None = Field(default=None,exclude_if=lambda v:v is None)
+    coupeRight: Literal[18,50] | None = Field(default=None,exclude_if=lambda v:v is None)
     series: KitchenDrawerSeries | None = Field(default=None,exclude_if=lambda v:v is None)
     hidden: HiddenDrawer | None = Field(default=None,exclude_if=lambda v:v is None)
     columnOpening: int | None = Field(default=None,ge=0,le=9,strict=True,exclude_if=lambda v:v is None)
@@ -867,6 +869,15 @@ class ModusPanel(StrictModel):
 
 
 class ModusMS161(StrictModel):
+    travel: list[tuple[Annotated[int,Field(strict=True,ge=0,le=5800)] | None,
+                       Annotated[int,Field(strict=True,ge=0,le=5800)] | None]] | None = Field(default=None,min_length=2,max_length=5,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def travel_count(self):
+        if self.travel is not None and len(self.travel)!=len(self.leaves):
+            raise ValueError('Для каждой двери требуется своя пара ограничений хода.')
+        return self
+
     pattern: Literal['01', '10', '010', '101', '0110', '1001', '0101', '1010', '01010', '10101']
     finish: Literal['A25','A00','A06','A11','A16','A18','A19','A21','A29','A51','A59']
     seal: Literal['BK','CL']
@@ -1934,6 +1945,17 @@ class CarcassDesign(CarcassSpec):
                                     post=self.door_divider_axes().index(self.door_seam())
                                     if side=='left' and i==post and (not shared or right_bank):right=18
                                     if side=='right' and i==post+1 and not right_bank:left=18
+                    pads=(bank.coupeLeft,bank.coupeRight)
+                    if any(pads):
+                        if not self.coupeMS161 or not inside or (50 in pads and self.thickness!=18):
+                            raise ValueError('Проверьте проставки и толщину стоек шкафа-купе.')
+                        left,right=bank.coupeLeft or 0,bank.coupeRight or 0
+                        if ((left==50 and i==0 and not right_bank and self.panel_thickness('left')!=18)
+                                or (right==50 and i==len(widths)-1 and (not shared or right_bank)
+                                    and self.panel_thickness('right')!=18)):
+                            raise ValueError('Для проставки в торец нужна боковина 18 мм.')
+                        if w-left-right<163:
+                            raise ValueError('После установки проставок недостаточно места для направляющих.')
                     coverage_left=self.panel_thickness('left') if i==0 else self.thickness/2
                     coverage_right=self.panel_thickness('right') if i==self.sections-1 else self.thickness/2
                     max_width=(w-left-right if inside else w+coverage_left+coverage_right)-3
@@ -1943,7 +1965,7 @@ class CarcassDesign(CarcassSpec):
                     if self.drawerFixing and bank.layout:
                         for index in [shelf_index,*([shelf_index-1] if shelf_index else [])]:
                             if index>=len(row) or row[index]!='board/'+self.drawerFixing:raise ValueError('Закрепите ограничивающие полки шуфляд.')
-                    depth=self.depth-self.rear_clearance-(21 if inside else 0)-(100 if self.coupeMS161 else 0)
+                    depth=self.depth-self.rear_clearance-(21 if inside else 0)-(100 if self.coupeMS161 else 0)-(18 if 50 in pads else 0)
                     aligned=self.workshop and self.workshop.alignment and self.workshop.alignment.lowerFaces
                     span=bank.span(bool(aligned) or self.kitchenStandard in (7,8))
                     top=(bank.bottomOffset or 0)+span+(self.thickness if inside else 0)

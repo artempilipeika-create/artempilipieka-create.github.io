@@ -114,8 +114,15 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   });
   const hingeLeft=row?rowHinge('left'):s.front?.fitInternalHinges?fittedHinge('left'):i===0&&onSide('left');
   const hingeRight=row?rowHinge('right'):s.front?.fitInternalHinges?fittedHinge('right'):i===widths.length-1&&onSide('right');
-  const spacerL=internal&&!rightBank&&hingeLeft?18:0;
-  const spacerR=internal&&(!shared||rightBank)&&hingeRight?18:0;
+  const pads=[bank.coupeLeft??0,bank.coupeRight??0];
+  if(pads.some(Boolean)&&(!s.coupeMS161||!internal||pads.some(v=>![0,18,50].includes(v))))
+    throw Error('Проставки купе предназначены для внутренних шуфляд MS 161.');
+  if(pads.includes(50)&&s.thickness!==18)throw Error('Для узла 50 мм с креплением в торец нужны стойки 18 мм.');
+  if(pads[0]===50&&i===0&&!rightBank&&panelThickness(s,'left')!==18||
+     pads[1]===50&&i===widths.length-1&&(!shared||rightBank)&&panelThickness(s,'right')!==18)
+    throw Error('Для проставки в торец нужна боковина 18 мм. На удвоенной боковине выберите проставку плашмя.');
+  const spacerL=pads[0]||(internal&&!rightBank&&hingeLeft?18:0);
+  const spacerR=pads[1]||(internal&&(!shared||rightBank)&&hingeRight?18:0);
   const mountWidth=clear-spacerL-spacerR;
   if(mountWidth<163)throw Error('Секция '+n+': монтажный проём AKS должен быть от 163 мм.');
   const center=(left+spacerL+right-spacerR)/2;
@@ -123,7 +130,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   let hi=internal?right-spacerR:right+(i===widths.length-1?panelThickness(s,'right'):s.thickness/2);
   if(shared){
    const overlap=split.edge==='overlay'?9:0;
-   if(rightBank)lo=left-overlap;else hi=right+overlap;
+   if(rightBank)lo=left+(spacerL||-overlap);else hi=right-(spacerR||-overlap);
    if(bank.columnOpening!=null&&!internal){lo=left;hi=right;}
   }
   const maxWidth=hi-lo-3,heights=frontHeights(bank,n,s.kitchenModel==='base-oven'?75:100,Boolean(s.workshop?.alignment?.lowerFaces)||facadeOvenDatum(s));
@@ -145,7 +152,8 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   if(concealed&&(mountWidth<(push?226:200)||(push&&mountWidth>1206)))throw Error('Проверьте монтажную ширину PRIME: '+(push?'226–1206 мм с синхронизатором.':'от 200 мм.'));
   const setback=Math.max(3,insetSetback)+(s.coupeMS161?SLIDING_RESERVE:0);
   let faceFront=s.depth/2+(internal?-setback:18+(push?4:0));
-  let bodyFront=faceFront-18,clearDepth=bodyFront+s.depth/2-rearClearance(s);
+  // The return behind the guide occupies another 18 mm, once on both sides.
+  let bodyFront=faceFront-18,clearDepth=bodyFront+s.depth/2-rearClearance(s)-(pads.includes(50)?18:0);
   let rail;
   try{
    rail=allMetal?null:concealed?concealedRail(clearDepth-(push?4:0),bank.opening):railForOpening(clearDepth,legacy);
@@ -226,9 +234,19 @@ export function buildDrawerBoards(spec,banks,add){
  for(const b of banks){
   if(!b)continue;
   const prefix='drawer-'+b.slot+'-',section=' · секция '+(b.section+1);
-  const spacerDepth=b.legacy?Math.floor(b.clearDepth):b.rail.length,spacerZ=(b.mountFront??b.bodyFront)-spacerDepth/2;
-  for(const [side,width,x] of [['left',b.spacerL,b.left+9],['right',b.spacerR,b.right-9]]){
-   if(width)add(prefix+'spacer-'+side,'Проставка 18 мм '+(side==='left'?'слева':'справа')+section,'side',b.span,spacerDepth,18,x,b.base,spacerZ,'1000');
+  const spacerDepth=b.legacy?Math.floor(b.clearDepth):spec.coupeMS161?Math.max(b.rail.length,...b.faces.map(f=>f.metal?.kit.length??0)):b.rail.length;
+  const spacerZ=(b.mountFront??b.bodyFront)-spacerDepth/2;
+  for(const [side,width,edge,sign] of [['left',b.spacerL,b.left,1],['right',b.spacerR,b.right,-1]]){
+   if(!width)continue;
+   const key=prefix+'spacer-'+side,suffix=(side==='left'?' слева':' справа')+section;
+   add(key,(width===50?'Опора направляющих 18 мм':'Проставка 18 мм')+suffix,'side',b.span,spacerDepth,18,edge+sign*(width-9),b.base,spacerZ,'1000');
+   if(width===50){
+    const x=edge+sign*width/2;
+    for(const [end,dir] of [['nose',1],['heel',-1]]){
+     add(key+'-'+end,(dir===1?'Лицевая планка':'Задняя перемычка')+' 50 мм'+suffix,
+       'back',width,b.span,18,x,b.base,spacerZ+dir*(spacerDepth/2+9),dir===1?'1111':'0000');
+    }
+   }
   }
   const boxes=b.hidden?[...b.faces,b.hidden]:b.faces;
   boxes.forEach((f,j)=>{

@@ -37,16 +37,22 @@ export function buildKit(factory,it,ghost){
       rect(x+left,15+p.H,z+10,w,12,14,'wheel','#545854',i);
     }
   }
+  g.markBlocked=doors=>{
+    if((g.blocked??[]).join()===doors.join())return;
+    g.blocked=doors;kitAppearance(factory,g,g.kitMode);
+  };
   kitAppearance(factory,g,'normal');factory.position(g,it);
   return g;
 }
 
 export function kitAppearance(factory,g,mode){
+  g.kitMode=mode;
   const ghost=g.userData.ghost,inspect=['xray','inspection'].includes(mode);
   let changed=false;
   for(const m of g.children){
     if(!m.userData.modus)continue;
-    const {color,kind,door}=m.userData.modus;
+    const {kind,door}=m.userData.modus;
+    const color=kind==='frame'&&g.blocked?.includes(door)?'#ed3228':m.userData.modus.color;
     const key=['ms161',color,kind,ghost,inspect].join('/');
     if(!factory.materials.has(key)){
       const mirror=kind==='mirror',glass=kind==='glass',metal=kind==='frame'||kind==='rail';

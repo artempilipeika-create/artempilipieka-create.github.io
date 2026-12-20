@@ -697,7 +697,14 @@ class FurnitureItem(StrictModel):
             if w<(10 if short_toe else 40) and not cap_upright:
                 raise ValueError('Ширина заготовки от 40 мм.')
             bay_shelf=group and group.spec.kitchenDryer and group.spec.kitchenDryer.side and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-dryer-(?:floor|[0-4])', key)
-            if l<(40 if short_toe else 80 if bay_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            pad = group and group.spec.coupeMS161 and re.fullmatch(r'drawer-(\d+)-spacer-(left|right)-(nose|heel)', key)
+            if pad:
+                banks = group.spec.drawerBanks or []
+                slot = int(pad[1])
+                if (slot >= len(banks) or not banks[slot] or getattr(banks[slot], 'coupe'+pad[2].capitalize()) != 50
+                        or self.blank_axis != 'back' or l != 50 or t != 18):
+                    raise ValueError('Проверьте планку проставки купе 50 × 18 мм.')
+            if l<(40 if short_toe else 50 if pad else 80 if bay_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
             if w>1200 and self.blank_axis!='back':

@@ -6,6 +6,7 @@ import {hingeProduct,settingFor,productionFront} from './wardrobe-hinge-layout.m
 import {localPoint} from './blank-bindings.mjs';
 import {nativeCarcassJoints} from './carcass-joints.mjs';
 import {nativeShelfSupports} from './sekura.mjs';
+import {groupAccess,accessText} from './coupe-access.mjs';
 
 const mm=n=>String(Math.ceil(n*10)/10).replace('.',',')+' мм';
 export function applicationError(setting,s){
@@ -43,6 +44,16 @@ export function hardwareReadiness(scene,entries=null){
  }
  for(const [id,parts] of groups){
   const s=parts[0].assistant_carcass.spec;
+  if(s?.coupeMS161){
+   try{
+    for(const row of groupAccess(parts)){
+     mechanisms++;
+     if(row.status==='ok')continue;
+     const owner=parts.find(p=>p.item_id===id+':drawer-'+row.key+'-face')??parts[0];
+     add(owner,'opening-coupe',accessText(row),row.status);
+    }
+   }catch(error){add(parts[0],'opening-coupe',error.message);}
+  }
   if(s?.sinkDrawer){
    try{sinkPlan(s);if(!s.sinkDrawer.measured)add(parts[0],'application',sinkMeasureMessage);}
    catch(error){add(parts[0],'application',error.message);}

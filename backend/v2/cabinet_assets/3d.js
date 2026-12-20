@@ -172,6 +172,8 @@ function syncB3dAccess(account){
     openB3d(async()=>{
       if(!state.items.length)throw Error('Добавьте в проект хотя бы один шкаф.');
       if(account.capabilities.constructor_b3d_scene){
+        if(state.items.some(it=>it.assistant_carcass?.spec?.coupeMS161))
+          globalThis.MF_COUPE_ACCESS.requireCoupeAccess(state.items);
         return JSON.stringify({name:$('project-name').value.trim()||'3D-проект',
           project_id:project?.project_id||null,scene:scenePayload()});
       }
@@ -1631,6 +1633,10 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   }
   for(const name of documentOptions?.missingMaterials||[])notice('Материал не найден. '+name);
   const gate=globalThis.MF_BLANKS_NATIVE?.hardwareReadiness;
+  if(editable&&state.items.some(p=>p.assistant_carcass?.spec?.coupeMS161)){
+    try{globalThis.MF_COUPE_ACCESS.requireCoupeAccess(state.items);}
+    catch(e){status('Проверка фурнитуры · '+e.message);return;}
+  }
   if(gate&&!editable){
     const failure=gate(state,globalThis.MF_PROJECT_SAFETY?.app?.scene?.entries).issues.find(issue=>issue.severity==='error');
     if(failure){status('Проверка фурнитуры · '+failure.name+' · '+failure.message);return;}

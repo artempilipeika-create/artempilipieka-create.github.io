@@ -1,4 +1,5 @@
 import {sinkPlan} from './sink-drawer.mjs';
+import {groupAccess,accessText} from './coupe-access.mjs';
 // The drawing, the moving meshes and the clearance test share one hinge pivot.
 // All dimensions below are millimetres. Operating poses never alter saved parts.
 import * as THREE from './vendor/three.module.js';
@@ -348,12 +349,28 @@ export function clearanceSession(items,entries,room,motion){
    const inside=drawerStroke(items,motion.id,key);
    return outside<inside?{time:outside/inside,obstacle:stop?.obstacle??'Наружный фасад'}:null;
   }
-  const face=items.find(it=>own(it)&&(it.item_id.endsWith(':drawer-'+key+'-face')||key.startsWith('basket-')&&slidingKey(it)===key));
+  const face=items.find(it=>own(it)&&(it.item_id.endsWith(':drawer-'+key+'-face')||key.startsWith('basket-')&&slidingKey(it)===key))
+    ??items.find(it=>own(it)&&it.assistant_carcass.spec?.coupeMS161&&it.drawer_kit&&slidingKey(it)===key);
   if(!face)return null;
   const travel=drawerStroke(items,motion.id,key),yaw=-(face.rotation||0)*rad;
+  let blocked=null;
+  if(face.assistant_carcass?.spec?.coupeMS161){
+   const row=groupAccess(items.filter(own)).find(r=>r.key===key);
+   if(!row)throw Error('Не удалось проверить шуфляду MS 161.');
+   motion.coupeTarget=row;
+   if(row.status==='error'&&row.travel<=travel){
+    const top=items.find(it=>own(it)&&it.item_id.endsWith(':top'));
+    const edge=row.contacts.reduce((a,b)=>a.lane<=b.lane?a:b);
+    const x=(edge.lo+edge.hi-face.assistant_carcass.spec.width)/2+face.assistant_carcass.spec.thickness;
+    const z=top.depth/2-80+3.35+edge.lane*39.1;
+    blocked={time:row.travel/Math.max(travel,1),moving:face.name,obstacle:accessText(row),
+     point:point([x,face.height/2,z],Math.cos(yaw),Math.sin(yaw),[top.x,face.elevation_mm,top.z])};
+   }
+  }
   const fixed=items.filter(it=>own(it)&&it.blank_axis==='side').flatMap(it=>fronts(group(it),true)
    .map(p=>placed(p.label,p,-(it.rotation||0)*rad,[it.x,it.elevation_mm,it.z])));
-  return first(drawerPieces(key,0),[...doors(),...fixed,...walls],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
+  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...walls],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
+  return blocked&&(!hit||blocked.time<=hit.time)?blocked:hit;
  }
  function wallAllowance(leaf,obstacle,target){
   const wall=Object.keys(WALLS).find(id=>'Стена '+WALLS[id]===obstacle);

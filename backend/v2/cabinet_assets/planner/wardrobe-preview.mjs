@@ -96,6 +96,7 @@ export class WardrobePreview{
     this.resetView();
   }
   showDrawer(key){
+    if(key&&this.slidingKit)this.facesHidden=false;
     const motion=this.motion;if(key!==motion.requested)motion.toggleDrawer(key||motion.requested);
     this.updateTravel();this.invalidate();
   }
@@ -108,6 +109,7 @@ export class WardrobePreview{
       message=key==='magic'?(hit?'Ход ограничен. Препятствие — '+hit.obstacle+'.':'Обе пары корзин выдвигаются свободно.'):'Ход в просмотре '+travel+' мм.'+(hit?' Препятствие — '+hit.obstacle+'.':'');
     }
     this.select.value=key||'';
+    this.outline?.material.color.set(key&&this.motion.coupeTarget?.status==='error'?0xe33225:0x2376c5);
     const noun=this.magic?'корзины':this.innerCount?'корзину':'шуфляду';
     this.drawerButton.textContent=(key?'Задвинуть ':'Выдвинуть ')+noun;
     this.travelNotice.textContent=message;this.travelNotice.hidden=!message;
@@ -259,7 +261,7 @@ export class WardrobePreview{
     this.toggleFaces.textContent=this.facesHidden?'Показать фасады':'Скрыть фасады';
     this.toggleFaces.setAttribute('aria-pressed',String(Boolean(this.facesHidden)));
     for(const id of this.frontIds)this.entries.get(id).group.visible=!this.facesHidden;
-    if(this.slidingKit)this.slidingKit.visible=!this.facesHidden&&this.slot==null;
+    if(this.slidingKit)this.slidingKit.visible=!this.facesHidden&&(this.slot==null||!!this.motion.coupeTarget);
     if(this.onPart){
       const selected=this.entries.get(groupId+':'+this.selectedPart);
       this.outline.visible=Boolean(selected?.group.visible);

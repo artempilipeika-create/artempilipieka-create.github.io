@@ -77,6 +77,9 @@ export function msPlan(B,T,r){
   must(Number.isInteger(B)&&B>=500&&B<=5800&&Number.isInteger(T)&&T>=500&&T<=3000,'Проём от 500 до 5800 мм по ширине и до 3000 мм по высоте. Введите целые миллиметры.');
   const n=r?.leaves?.length;
   must(Array.isArray(r?.leaves)&&tracks[n]?.includes(r.pattern),'Выберите схему на 2–5 дверей.');
+  if(r.travel!=null)must(Array.isArray(r.travel)&&r.travel.length===n&&r.travel.every(pair=>
+    Array.isArray(pair)&&pair.length===2&&pair.every(t=>t===null||Number.isInteger(t)&&t>=0&&t<=5800)),
+    'Задайте допустимый ход каждой двери влево и вправо в целых мм.');
   must(typeof r.finish==='string'&&Object.hasOwn(finishes,r.finish)&&['BK','CL'].includes(r.seal)&&
     ['R3+','R4'].includes(r.rollers)&&['off','auto','D1','D2','D3','D4'].includes(r.closer),'Проверьте отделку и фурнитуру MS 161.');
   for(const rows of r.leaves){

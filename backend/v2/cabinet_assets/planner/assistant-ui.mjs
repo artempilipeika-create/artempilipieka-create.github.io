@@ -1,4 +1,5 @@
 import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
+import {renderAccess} from './coupe-ui.mjs';
 import {hingeCatalogue as wardrobeHinges} from './wardrobe-hinge-layout.mjs';
 import {lightKitControls,updateLightQuote} from './wardrobe-light-kit-ui.mjs';
 import {lightControls,pickLightPart} from './wardrobe-lighting-ui.mjs';
@@ -127,7 +128,8 @@ export class AssistantUI{
   this.manual=button('Проверить по размерам',()=>this.ask(false));this.manual.className='assistant-primary';
   this.send=button('Проверить с ИИ',()=>this.ask());this.send.className='assistant-primary';this.apply=button('Добавить в проект',()=>this.commit());this.apply.className='assistant-primary';this.apply.hidden=true;
   footer.append(this.previous,this.next,this.manual,this.send,this.apply);this.remaining=el('p');this.remaining.className='assistant-hint';
-  this.dialog.append(head,this.mode,this.nav,grid,this.output,this.summary,footer,this.remaining);document.body.append(this.dialog);
+  this.coupePanel=el('section');this.coupePanel.className='coupe-access';this.coupePanel.hidden=true;
+  this.dialog.append(head,this.mode,this.nav,this.coupePanel,grid,this.output,this.summary,footer,this.remaining);document.body.append(this.dialog);
   this.rowEditor=new WardrobeRowUI(this);
   this.rowButton=button('Ряд шкафов',()=>{
    const materialIds=Object.fromEntries(Object.entries(this.materials).filter(([,m])=>m?.variant_id).map(([k,m])=>[k+'MaterialId',m.variant_id]));
@@ -925,6 +927,7 @@ export class AssistantUI{
   for(const a of sel.attributes)if(outline.getAttribute(a.name)!==a.value)outline.setAttribute(a.name,a.value);
  }
  draw(preview=buildPreview(this)){
+  if(this.coupePanel)this.coupePanel.hidden=true;
   const backBox=this.form.querySelector('.wardrobe-back-fit');
   if(backBox?.className==='wardrobe-back-fit')backFitControls(backBox,this.fields,this.materials?.back,index=>{
    if(index==null)delete this.fields.backDivider;else this.fields.backDivider=index;
@@ -969,6 +972,7 @@ export class AssistantUI{
    if(preview.error)throw preview.error;
    const {built,issue}=preview;
    this.previewBuilt=built;
+   if(this.coupePanel)renderAccess(this,built);
    if(this.railNotice)this.updateRailNotice(built);this.refreshReady?.();
    if(view==='lighting')updateLightQuote(this,built,issue);
    const cell=activeCell(this),slot=nicheSlot(cell.section,cell.level,cell.column??0);

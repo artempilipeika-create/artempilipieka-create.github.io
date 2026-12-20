@@ -366,6 +366,10 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 return rows,''
             rear=54 if spec.get('kitchenModel')=='tall-appliance' and (spec.get('workshop') or {}).get('lowerBack') else spec.get('backThickness') or 0
             depth=spec['depth']-rear-(21 if banks[slot]['kind']=='internal' else 0)
+            if spec.get('coupeMS161'):
+                depth-=100
+                if 50 in (banks[slot].get('coupeLeft'),banks[slot].get('coupeRight')):
+                    depth-=18
             if 'installed_drawer_depth_mm' in it and banks[slot].get('railFamily')!='concealed':
                 length=it['installed_drawer_depth_mm']
                 if length is None or not float(length).is_integer() or str(int(length)) not in AKS_GUIDES:
@@ -431,7 +435,13 @@ def hardware_for(it, *, extra_plinth_foot=False):
     spacer=re.fullmatch(r'drawer-(\d+)-spacer-(left|right)',key)
     if spacer and it.get('height'):
         count=2*max(2,ceil((it['height']-50)/320)+1)
-        rows=[*rows,_row('Саморез 5×30 AKS · проставка',count,'pcs','12867')]
+        slot,side=spacer.groups()
+        banks=spec.get('drawerBanks') or []
+        bank=banks[int(slot)] if int(slot)<len(banks) else None
+        if bank and bank.get('coupe'+side.capitalize())==50:
+            rows=[*rows,_row('Конфирмат 7×50',2*count)]
+        else:
+            rows=[*rows,_row('Саморез 5×30 AKS · проставка',count,'pcs','12867')]
     leg=PLINTH_FEET.get((spec.get('feet') or {}).get('article'))
     feet=spec.get('feet')
     inner=inner_foot_pairs(spec['width'],spec['sections'],feet.get('layout')) if feet else 0

@@ -7,6 +7,7 @@ import './cabinet_assets/planner/wall-finishes.mjs';
 import './cabinet_assets/planner/socket-native.mjs';
 import './cabinet_assets/planner/blanks-native.mjs';
 import './cabinet_assets/planner/modus-ms161.mjs';
+import {requireCoupeAccess} from './cabinet_assets/planner/coupe-access.mjs';
 import {nativeLiraProfiles} from './cabinet_assets/planner/wardrobe-lira-native.mjs';
 
 const source = readFileSync(new URL('./cabinet_assets/3d.js', import.meta.url), 'utf8');
@@ -55,7 +56,9 @@ export async function nativeDocument({scene, name, exportedAt, materials, lighti
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    process.stdout.write(await nativeDocument(JSON.parse(readFileSync(0, 'utf8'))));
+    const data=JSON.parse(readFileSync(0, 'utf8'));
+    if(process.argv[2]==='--coupe-access')requireCoupeAccess(data);
+    else process.stdout.write(await nativeDocument(data));
   } catch (error) {
     process.stderr.write(String(error.message).slice(0, 1000));
     process.exitCode = 1;

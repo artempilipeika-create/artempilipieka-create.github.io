@@ -59,6 +59,31 @@ def lighting_for_scene(scene):
     return [lighting_quote(runs) for runs in groups.values()]
 
 
+def _renderer_env():
+    env = {'PATH': os.defpath, 'LANG': 'C.UTF-8'}
+    if os.name == 'nt' and os.environ.get('SystemRoot'):
+        env['SystemRoot'] = os.environ['SystemRoot']
+    return env
+
+
+def check_coupe_access(scene):
+    items = [it for it in scene.get('items', ())
+             if ((it.get('assistant_carcass') or {}).get('spec') or {}).get('coupeMS161')]
+    if not items:
+        return
+    node = which('node')
+    if not node:
+        raise OSError('Node unavailable')
+    run = subprocess.run([node, str(ROOT / 'constructor_native.mjs'), '--coupe-access'],
+                         input=json.dumps(items, ensure_ascii=False, default=str).encode(),
+                         env=_renderer_env(), capture_output=True, timeout=15, check=False)
+    if run.returncode:
+        reason = run.stderr.decode('utf-8', errors='replace')[:500]
+        if run.returncode != 1 or '\n' in reason or not reason.strip():
+            raise OSError('MS 161 check failed')
+        raise ValueError('Проверка фурнитуры · ' + reason)
+
+
 def render_document(row, materials, *, legacy_module_order=False, editable_b3d=False):
     if not editable_b3d:
         require_complete_executions(row['scene'])
@@ -72,13 +97,9 @@ def render_document(row, materials, *, legacy_module_order=False, editable_b3d=F
         'legacyModuleOrder': legacy_module_order,
         'editableB3d': editable_b3d,
     }
-    env = {'PATH': os.defpath, 'LANG': 'C.UTF-8'}
-    # Node needs SystemRoot for Windows cryptography. Keep application secrets out of the renderer.
-    if os.name == 'nt' and os.environ.get('SystemRoot'):
-        env['SystemRoot'] = os.environ['SystemRoot']
     run = subprocess.run([node, str(ROOT / 'constructor_native.mjs')],
                          input=json.dumps(payload, ensure_ascii=False, default=str).encode(),
-                         env=env,
+                         env=_renderer_env(),
                          capture_output=True, timeout=20, check=False)
     if run.returncode and run.stderr.startswith('Проверка фурнитуры'.encode()):
         raise ValueError(run.stderr.decode('utf-8',errors='replace')[:500])

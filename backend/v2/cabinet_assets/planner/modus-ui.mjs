@@ -40,7 +40,29 @@ export function cabinetDoorControls(ui){
     line('p',p.n+' ств. · '+num(p.W)+' × '+p.H+' мм · '+finishes[p.finish][0]+' '+p.finish);
     line('p',(p.system==='off'?'Без доводчика':'Доводчик '+p.system)+(p.includesLower?' · ролики в комплекте':' · '+p.rollers));
     p.leaves.forEach((l,i)=>line('p',(i+1)+'. '+l.pieces.map(b=>b.name).join(' / ')));
-    if(s.drawerBanks?.some(Boolean))line('small','Проверьте, что при сдвиге дверей шуфляды выдвигаются полностью.');
+      if(s.drawerBanks?.some(Boolean)||s.fittings?.length){
+        const limits=line('details','');
+        const summary=document.createElement('summary');summary.textContent='Ограничители хода дверей';limits.append(summary);
+        const info=document.createElement('p');
+        info.textContent='Максимальный сдвиг от закрытого положения, мм. Пустое поле — до края дорожки или соседней двери. Учитывайте стопоры и доводчики.';limits.append(info);
+        for(const [i,leaf] of p.leaves.entries()){
+          const row=document.createElement('div');row.className='ms-flex';
+          for(const [k,direction] of ['влево','вправо'].entries()){
+            const label=document.createElement('label'),input=document.createElement('input');
+            label.textContent='Дверь '+(i+1)+' '+direction;
+            Object.assign(input,{type:'number',min:0,max:5800,step:1,value:r.travel?.[i]?.[k]??'',placeholder:'Авто'});
+            input.onchange=()=>{
+              if(!input.reportValidity())return;
+              r.travel??=p.leaves.map(()=>[null,null]);
+              r.travel[i][k]=input.value===''?null:input.valueAsNumber;
+              if(r.travel.every(pair=>pair.every(v=>v==null)))delete r.travel;
+              ui.changed();
+            };
+            label.append(input);row.append(label);
+          }
+          limits.append(row);
+        }
+      }
   }catch(e){line('p',e.message).setAttribute('role','alert');}
   const b=line('button','Настроить двери и вставки');b.type='button';b.className='assistant-primary';b.dataset.coupeEdit='';
   b.onclick=()=>ui.app.modus.open({...opening,modus_ms161:r},recipe=>{
@@ -191,6 +213,7 @@ export class ModusUI{
       r.leaves.forEach((l,i)=>{this.savedLeaves[i]=l});
       r.leaves=Array.from({length:n},(_,i)=>this.savedLeaves[i]??[newPiece()]);
       this.active=Math.min(this.active,n-1);r.pattern=tracks[n][0];
+      if(r.travel)r.travel=r.leaves.map((_,i)=>r.travel[i]??[null,null]);
     }else if(d.pattern)r.pattern=d.pattern;
     else if(d.leaf!==undefined)this.active=Number(d.leaf);
     else if(d.remove!==undefined&&rows.length>1)rows.splice(Number(d.remove),1);

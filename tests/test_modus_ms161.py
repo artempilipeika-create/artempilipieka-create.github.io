@@ -116,3 +116,48 @@ def test_coupe_from_wardrobe_questionnaire_is_one_cabinet_with_one_set_of_tracks
     [doors] = [i for i in json.loads(project(doc))['items'] if i.get('modus_ms161')]
     assert doors['host_blank_id'] == '20000000-0000-4000-8000-000000000161:top'
     assert (doors['width'], doors['height'], doors['rotation'], doors['elevation_mm']) == (1764, 2164, 90, 18)
+
+
+def test_coupe_bank_is_saved_as_draft_but_blocked_for_production_until_fixed():
+    from backend.v2.constructor_document import check_coupe_access
+    from backend.v2.three_d_document import hardware_for
+
+    script = """
+        import {newWardrobe,wardrobeSpec} from './backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+        import {planReadyLayout} from './backend/v2/cabinet_assets/planner/wardrobe-ready-layouts.mjs';
+        import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './backend/v2/cabinet_assets/planner/carcass-model.mjs';
+        const group_id='20000000-0000-4000-8000-000000000161';
+        const bodyMaterialId='71118e45-0ce3-534b-ad68-db1238304f18';
+        const coupeMS161=JSON.parse(process.argv[1]);
+        const {fields}=planReadyLayout({...newWardrobe(),width:1800,height:2200,depth:600,coupeMS161},{id:'couple'});
+        Object.assign(fields.drawerBanks[1],JSON.parse(process.argv[2]));
+        const spec=wardrobeSpec(fields),position={x:20,z:0,elevation_mm:0,rotation:90};
+        const built=buildCarcass(spec,{idPrefix:group_id,bodyMaterialId,frontMaterialId:bodyMaterialId,backMaterialId:CARCASS_BACK_MATERIAL_ID});
+        const items=placeCarcass(built,position).map(i=>({...i,assistant_carcass:{group_id,name:'QA',spec,position}}));
+        console.log(JSON.stringify(items));
+    """
+    recipe = opening()['items'][0]['modus_ms161']
+    recipe['travel'] = [[None, None], [0, None], [None, None]]
+
+    def saved(pads):
+        items = json.loads(subprocess.check_output(
+            ['node', '--input-type=module', '-e', script, json.dumps(recipe), json.dumps(pads)]))
+        value = Scene.model_validate(dict(schema_version=2, module_type='blank', width=18, height=2200, depth=600,
+                                          room=dict(width=5000, height=2700, depth=3800), items=items))
+        return normalized_project_scene(value.model_dump(mode='json'))
+
+    draft = saved({})
+    with pytest.raises(ValueError, match='Секция 2.*упор'):
+        check_coupe_access(draft)
+    mixed = saved(dict(coupeLeft=18, coupeRight=50))
+    check_coupe_access(mixed)
+    by_key = {i['item_id'].split(':')[-1]: i for i in mixed['items']}
+    assert by_key['drawer-1-0-face']['width'] == 505
+    assert by_key['top']['assistant_carcass']['spec']['coupeMS161']['travel'] == recipe['travel']
+    for side, part, qty in [('left', 'Саморез 5×30 AKS · проставка', 6), ('right', 'Конфирмат 7×50', 12)]:
+        rows, _ = hardware_for(by_key['drawer-1-spacer-'+side])
+        assert sum(r['qty'] for r in rows if r['name'] == part) == qty
+    for item in mixed['items']:
+        item['assistant_carcass']['spec']['coupeMS161']['travel'] = [[0, 0]] * 3
+    with pytest.raises(ValueError, match='не освобождают проход'):
+        check_coupe_access(mixed)

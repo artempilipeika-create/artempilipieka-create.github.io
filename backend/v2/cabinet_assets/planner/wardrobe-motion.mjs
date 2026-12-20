@@ -15,6 +15,7 @@ export class WardrobeMotion{
     this.contact=null;this.message='';this.limit=1;
     this.requested=null;this.shown=null;this.lastTime=null;this.changed=true;
     this.hostKey=null;this.hostLimit=1;this.innerExtension=0;
+    this.coupeTarget=null;this.coupePose=[];this.coupeBlocked=[];
   }
   bindHidden(hidden){
     const key=hidden?'0-'+hidden.behind:null;
@@ -38,6 +39,7 @@ export class WardrobeMotion{
   }
   step(time,reduced=false){
     const dt=this.lastTime==null?0:Math.min(80,Math.max(0,time-this.lastTime));
+    if(this.coupeTarget)return this.stepCoupe(time,dt,reduced);
     const oldDoor=this.door,oldExtension=this.extension,oldShown=this.shown,oldInner=this.innerExtension;
     const inner=this.hostKey&&this.requested==='0-2';
     const target=inner?this.hostKey:this.requested,limit=inner?this.hostLimit:this.limit;
@@ -65,6 +67,28 @@ export class WardrobeMotion{
     this.lastTime=moving?time:null;
     return moving;
   }
+  stepCoupe(time,dt,reduced){
+    const row=this.coupeTarget,goal=this.open&&this.requested===row.key?row:null;
+    const shift=row.shift.map((v,i)=>goal?v:0);
+    const delta=shift.map((v,i)=>v-(this.coupePose[i]??0)),distance=Math.max(0,...delta.map(Math.abs));
+    const key=goal?.key??null;
+    // Keep both tracks stationary until the old drawer has retracted. Use
+    // a common interpolation fraction so adjacent doors cannot overtake.
+    if(!reduced&&this.extension&&(key!==this.shown||distance>.0001)){
+      this.extension=advance(this.extension,0,dt/300);
+    }else{
+      const progress=reduced||distance<.0001?1:Math.min(1,dt*2/distance);
+      this.coupePose=shift.map((v,i)=>progress===1?v:v-delta[i]*(1-progress));
+      this.coupeBlocked=goal?.contacts.map(c=>c.i)??[];
+      this.shown=progress===1?key:null;
+      this.extension=advance(this.extension,this.shown?this.limit:0,reduced?1:dt/300);
+    }
+    this.door=Number(this.open);this.dirty=true;this.changed=false;
+    const moving=this.shown!==key||this.extension!==(goal?this.limit:0)||shift.some((v,i)=>this.coupePose[i]!==v);
+    if(!moving&&!goal){this.coupeTarget=null;if(!this.open)this.id=null;}
+    this.lastTime=moving?time:null;
+    return moving;
+  }
   pose(entries,items){
     const innerTravel=this.innerExtension?drawerStroke(items,this.id,'0-2')*unit*this.innerExtension:0;
     const travel=this.shown?drawerStroke(items,this.id,this.shown)*unit*this.extension:0;
@@ -73,6 +97,17 @@ export class WardrobeMotion{
       if(!g)continue;
       const active=Boolean(this.id)&&it.assistant_carcass?.group_id===this.id;
       if(!active&&!g.userData.wardrobePosed)continue;
+      if(g.slidingKit){
+        const kit=g.slidingKit;
+        for(const piece of kit.children){
+          const d=piece.userData.modus;
+          if(!d||d.door<0)continue;
+          d.home??=piece.position.x;
+          piece.position.x=d.home+(active?(this.coupePose[d.door]??0)*unit:0);
+        }
+        kit.markBlocked?.(active?this.coupeBlocked:[]);
+        g.userData.wardrobePosed=active;
+      }
       if(g.userData.dishwasherDoor){poseDishwasher(g,active?smooth(this.door):0);g.userData.wardrobePosed=active;continue;}
       if(it.item_id.endsWith(':bottom')&&(it.assistant_carcass?.spec?.kitchenBasket||it.assistant_carcass?.spec?.workshop?.magicCorner)){
         for(const piece of g.children){

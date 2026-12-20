@@ -147,6 +147,10 @@ function hardwareDetails(box,current){
    if(hidden)box.append(el('p','Задние эксцентрики затягиваются с тыльной стороны. На каждый задний угол ставится один эксцентрик со шкантом, с высоты стенки '+joinery.twoVerticalPairsFrom+' мм — два эксцентрика со шкантом посередине, с '+joinery.secondRearDowelFrom+' мм — два эксцентрика и два шканта. Дно крепится к фасаду на эксцентрик со шкантом в обоих исполнениях.'));
    for(const [side,has] of [['left',current.spacerL],['right',current.spacerR]]){
      if(!has)continue;
+     if(has===50){
+       box.append(el('p','Проставка '+(side==='left'?'слева':'справа')+' · 50 мм. Лицевая и задняя планки, опора 18 мм на всю длину направляющей. Крепление конфирматами через стойку и планки.'));
+       continue;
+     }
      spacerDrawing(box,current,side);
      const axes=current.hingeAxes?.[side]??[];
      if(axes.length)box.append(el('p','Оси петель от низа '+(side==='left'?'левой':'правой')+' проставки, мм — '+axes.map(mmText).join(', ')+'.'));

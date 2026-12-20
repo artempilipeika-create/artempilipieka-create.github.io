@@ -371,7 +371,7 @@ export class PlannerScene{
   }
   clickDrawer(item){
     const m=this.wardrobeMotion,key=drawerKey(item);
-    if(!m.open||cabinetId(item)!==m.id||(!item.item_id.endsWith('-face')&&!(m.hostKey&&key==='0-2'&&item.drawer_kit))||!key)return false;
+    if(!m.open||cabinetId(item)!==m.id||(!item.item_id.endsWith('-face')&&!(item.drawer_kit&&(m.hostKey&&key==='0-2'||item.assistant_carcass?.spec?.coupeMS161)))||!key)return false;
     m.toggleDrawer(key);m.contact=null;m.message='';
     if(m.requested)this.checkDrawerTravel(this.wardrobeChecks(),key);
     this.onWardrobeChanged?.();this.invalidate();return true;

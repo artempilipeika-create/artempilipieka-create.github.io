@@ -15,7 +15,7 @@ from .calculation_engine import calculate
 from .calculation_math import hash_value, money, plain
 from .calculation_models import ConstructorSource, ConstructorSubmit, RevisionRequest, SubmitRequest
 from .calculation_service import calculation_inputs, create as save_calculation
-from .constructor_document import materials_for_scene, render_document
+from .constructor_document import check_coupe_access, materials_for_scene, render_document
 from .db import transaction
 from .domain_api import create_draft, require
 from .material_prices import without_private_prices
@@ -94,6 +94,7 @@ def register(api, settings, own):
 
     def prepare(conn, project, choice, release):
         try:
+            check_coupe_access(project['scene'])
             if choice.route=='cut':
                 if release is None:
                     error(409,'CATALOGUE_NOT_PUBLISHED')

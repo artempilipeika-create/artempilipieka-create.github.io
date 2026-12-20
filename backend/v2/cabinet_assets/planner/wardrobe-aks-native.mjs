@@ -249,6 +249,7 @@ export function wardrobeHardware(items){
   };
   const automatic=Boolean(spec.front?.autoHinges||spec.front?.hinges);
   const sharedSeats=new Map();
+  const padRows=new Map();
   spec.drawerBanks.forEach((bank,slot)=>{
    if(!bank)return;
    const section=sectionOf(slot),prefix='drawer-'+slot+'-',railAxes=[],sides=['left','right'];
@@ -313,9 +314,28 @@ export function wardrobeHardware(items){
     faceScrews(face,fore,at,add,front,y+left.height/2);
    });
    for(const [k,p] of spacers.entries()){
+    const pad=bank[k?'coupeRight':'coupeLeft'];
+    if(pad&&!p)throw Error('Для направляющей нужна проставка. Пересоберите секцию '+(section+1)+'.');
     if(!p)continue;
+    const occupied=padRows.get(panels[k].item_id)??[];
+    const positions=screwRows(p.elevation_mm,p.height,[...railAxes,...occupied]);
+    if(spec.coupeMS161)padRows.set(panels[k].item_id,[...occupied,...positions]);
+    if(pad===50){
+     const wall=panels[k],sign=k?-1:1,edge=at(wall).x+sign*wall.width/2;
+     if(wall.width!==18||!close(at(p).x,edge+sign*41))throw Error('Проверьте опору 50 мм и толщину стойки.');
+     for(const [end,dir] of [['nose',1],['heel',-1]]){
+      const cap=get(prefix+'spacer-'+sides[k]+'-'+end),z=at(p).z+dir*p.depth/2;
+      if(!close(at(cap).x,edge+sign*25)||!close(at(cap).z,z+dir*9)||cap.width!==50||cap.depth!==18||
+         cap.height!==p.height||cap.elevation_mm!==p.elevation_mm)throw Error('Проверьте планки проставки 50 мм.');
+      for(const y of positions){
+       joint('confirmat',wall,cap,edge,y,at(cap).z,0,k?180:0);
+       joint('confirmat',cap,p,at(p).x,y,z,dir===1?270:90);
+      }
+     }
+     continue;
+    }
     const x=at(p).x+(k?-1:1)*p.width/2;
-    for(const y of screwRows(p.elevation_mm,p.height,railAxes))for(const z of [railFront-75,railFront-railLength+40]){
+    for(const y of positions)for(const z of [railFront-75,railFront-railLength+40]){
      add('spacer',aks.joints[k?'spacerRight':'spacerLeft'],'AKS 12867 · '+p.name,[p,panels[k]],x,y,z);
     }
    }
