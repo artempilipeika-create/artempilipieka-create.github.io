@@ -90,6 +90,19 @@ def wall_dryer(page, projects, pid):
     form.locator('[name=dryerSeries]').select_option('MOUNT')
     form.locator('[name=dryerArticle]').select_option('113272')
     assert form.locator('.ai-dryer-details table').inner_text()!=original
+    page.wait_for_function('''()=>{
+      const props=MF_PLANNER.aiKitchen.preview.studio?.decor?.root.children;
+      return props&&['dryplates','glasses'].every(id=>props.some(m=>m.userData.visualOnly&&m.userData.interiorModel===id));
+    }''',timeout=45000)
+    form.locator('button[data-preview-mode="drawing"]').click()
+    expect(form.locator('.ai-kitchen-drawing svg').first).to_be_visible()
+    expect(form.locator('.wardrobe-live')).to_be_hidden()
+    form.locator('button[data-preview-mode="model"]').click()
+    form.locator('[data-expand-preview]').click()
+    expect(form.locator('.wardrobe-live canvas')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(form.locator('[data-expand-preview]')).to_have_attribute('aria-expanded','false')
+    print('PASS kitchen preview, Tripo plates and glasses, drawing and zoom',flush=True)
     form.get_by_role('button',name='Добавить в проект',exact=True).click()
     expect(form).to_be_hidden()
 

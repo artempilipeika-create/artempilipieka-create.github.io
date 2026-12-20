@@ -94,7 +94,9 @@ export function drawDresser(ui,preview){
  if(!built){ui.livePreview?.hide();ui.drawing.replaceChildren();ui.description.textContent=error?.message??'Проверьте размеры секций.';ui.dimensions.textContent='';ui.railNotice.hidden=true;return;}
  const layers=el('div');layers.className='wardrobe-subsections';
  for(const [closed,name] of [[true,'С фасадами'],[false,'Вид наполнения']]){
-   const b=button(name,()=>{ui.dresserClosed=closed;drawDresser(ui,preview);});
+   const b=button(name,()=>{ui.dresserClosed=closed;drawDresser(ui,preview);
+     if(ui.livePreview?.studio?.mode!=='drawing')ui.livePreview?.studio?.choose(closed?'front':'inside',true);
+   });
    b.setAttribute('aria-pressed',String(ui.dresserClosed===closed));layers.append(b);
  }
  const graph=el('div');graph.className='dresser-front-view';graph.innerHTML=drawing(built,ui.activeSection,true,ui.dresserClosed);
@@ -105,7 +107,7 @@ export function drawDresser(ui,preview){
  ui.dimensions.textContent='Корпус '+s.width+' × '+s.height+' × '+s.depth+' мм'+(s.dresser.installation==='wall'?' · низ на '+s.elevation+' мм от пола':' · с опорами '+(s.height+footHeight(s))+' мм');
  ui.description.textContent=built.drawerIssues.join(' ');
  const slot=nicheSlot(ui.activeSection,0);
- try{ui.livePreview?.sync(ui.step===2||ui.step===3?built:null,built.drawerBanks[slot]?slot:null,ui.mode.value==='update'?ui.current:null,ui.materialChanged);}
+ try{ui.livePreview?.sync(built,slot,ui.mode.value==='update'?ui.current:null,ui.materialChanged);}
  catch{ui.livePreview?.release();}
 }
 function dresserImage(id,installation,open){

@@ -69,14 +69,16 @@ export function surveyInterior(scene){
     if(spec){
       const key=owner.slice(meta.group_id.length+1);
       const wall=spec.recipe==='wall'||spec.kitchenModel?.startsWith('wall-')||spec.kitchenDryer;
+      const dishShelf=scene.questionnaire&&/^(base|wall)-(swing|vitrine)$/.test(spec.kitchenModel)&&
+        !spec.workshop?.magicCorner&&!spec.sinkDrawer&&!spec.kitchenBasket;
       if(key==='top'&&(spec.desk||spec.dresser||spec.recipe==='cap')&&s.y+h<1550)
         surfaces.push({...s,kind:spec.desk?'desk':'top',y:s.y+h});
       if(it.blank_axis==='horizontal'&&(key.startsWith('shelf-')||key==='bottom')&&
-        (wall||(!spec.kitchenModel&&!spec.desk&&!spec.dresser&&spec.height>=1400))&&
+        (wall||dishShelf||(!spec.kitchenModel&&!spec.desk&&!spec.dresser&&(scene.questionnaire||spec.height>=1400)))&&
         !(key==='bottom'&&spec.kitchenDryer)){
         // MS 161 shelves are already recessed. Only the full-depth bottom carries the tracks.
         const reserve=key==='bottom'&&spec.coupeMS161?SLIDING_RESERVE:0;
-        const kind=wall||it.blank_shelf?.startsWith('glass/')?'glass':'shelf';
+        const kind=wall||dishShelf||it.blank_shelf?.startsWith('glass/')?'glass':'shelf';
         surfaces.push(support(s,kind,0,h,-reserve/2,w-32,d-28-reserve));
       }
       if(spec.rods?.length&&key==='top'){
@@ -84,7 +86,7 @@ export function surveyInterior(scene){
         for(const r of rods){
           let clear=r.y-r.low-12;
           // Two hanging levels can share one opening without an intervening shelf.
-          if(spec.coupeMS161)for(const other of rods){
+          if(spec.coupeMS161||scene.questionnaire)for(const other of rods){
             if(other.y<r.y&&other.left<r.left+r.width&&other.left+other.width>r.left)
               clear=Math.min(clear,r.y-other.y-35);
           }

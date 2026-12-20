@@ -96,7 +96,7 @@ export class WardrobePreview{
     this.resetView();
   }
   showDrawer(key){
-    this.coupe?.drawer(key);
+    this.coupe?.drawer(key);this.studio?.drawer(key);
     if(key&&this.slidingKit)this.facesHidden=false;
     const motion=this.motion;if(key!==motion.requested)motion.toggleDrawer(key||motion.requested);
     this.updateTravel();this.invalidate();
@@ -190,6 +190,12 @@ export class WardrobePreview{
       if(interior)this.motion.show(groupId);
       this.canvas.setAttribute('aria-label',built.spec.dresser?'Комод с выбранным наполнением':interior?'Открытый шкаф с внутренними фасадами':'Шкаф с выбранной фурнитурой');
     }
+    if(this.studio&&!this.studio.kitchen){
+      this.slot=slot;
+      this.studio.syncFurniture(built,slot,rebuilt);
+      if(this.studio.ui.step===2&&this.studio.ui.interior==='drawer')this.markBank(built,slot,built.drawerBanks?.[slot]);
+      this.root.hidden=false;this.invalidate();return;
+    }
     if(this.coupe){
       this.slot=slot;this.outline.visible=false;
       this.innerCount=0;this.magic=this.sink=this.fromLeft=this.basket=this.rack=false;
@@ -224,6 +230,10 @@ export class WardrobePreview{
     }
     if(this.motion.requested&&!(this.magic&&this.motion.requested==='magic')&&!this.innerCount&&!this.adapter.items.some(it=>drawerKey(it)===this.motion.requested))this.motion.requested=null;
     this.select.hidden=!count;this.drawerButton.hidden=!count&&!this.magic&&!this.sink;this.updateTravel();
+    this.markBank(built,slot,bank);
+    this.root.hidden=false;this.invalidate();
+  }
+  markBank(built,slot,bank){
     this.outline.visible=Boolean(bank);
     if(bank){
       const definition=built.spec.drawerBanks[slot];
@@ -236,7 +246,6 @@ export class WardrobePreview{
       this.outline.box.min.set(bank.left*.001,bottom*.001,front);
       this.outline.box.max.set(bank.right*.001,top*.001,front+.0003);
     }
-    this.root.hidden=false;this.invalidate();
   }
   pick(e){
     if(this.slot==null&&!this.onPart)return;
@@ -265,7 +274,8 @@ export class WardrobePreview{
     if(time<this.nextPaint){this.invalidate();return;}
     const rect=this.canvas.getBoundingClientRect();
     if(rect.width<1||rect.height<1)return;
-    const scale=this.coupe?Math.min(Math.max(1.25,devicePixelRatio||1),2,1440/Math.max(rect.width,rect.height)):
+    const limit=this.coupe||this.studio?.big?1440:1024;
+    const scale=this.coupe||this.studio?Math.min(Math.max(1.25,devicePixelRatio||1),2,limit/Math.max(rect.width,rect.height)):
       Math.min(devicePixelRatio||1,1.4,640/Math.max(rect.width,rect.height));
     const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));
     if(this.target.width!==w||this.target.height!==h||!this.image){this.canvas.width=w;this.canvas.height=h;this.target.setSize(w,h);this.pixels=new Uint8Array(w*h*4);this.image=this.ctx.createImageData(w,h);}
@@ -280,7 +290,14 @@ export class WardrobePreview{
       if(selected)this.outline.box.setFromObject(selected.group);
     }
     const sideView=this.basket||this.rack||this.magic;
-    const bounds=this.lifting||sideView?this.bounds.clone().expandByObject(this.model):this.bounds;
+    let bounds=this.lifting||sideView?this.bounds.clone().expandByObject(this.model):this.bounds;
+    // Include raised lids, extended drawers and the objects above a dresser.
+    if(this.studio){
+      if(bounds===this.bounds&&(this.motion.door||this.motion.extension))bounds=bounds.clone().expandByObject(this.model);
+      const props=this.studio.decor?.root;
+      if(props?.visible&&props.children.some(m=>m.userData.support==='top'))
+        bounds=bounds.clone().expandByObject(props);
+    }
     const center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());
     const aspect=w/h,tan=Math.tan(this.camera.fov*Math.PI/360);
     const distance=Math.max(size.y/.85,(size.x+size.z*.55)/(.81*aspect))/(2*tan)+size.z*.82;
@@ -300,7 +317,7 @@ export class WardrobePreview{
     this.camera.lookAt(center);this.camera.updateMatrixWorld();
     // Keep the front elevation parallel even when zooming into a shelf.
     let camera=this.camera;
-    if(this.coupe&&this.preset==='front'){
+    if((this.coupe||this.studio)&&this.preset==='front'){
       camera=this.parallel??=new THREE.OrthographicCamera();
       const half=span/1.76;
       Object.assign(camera,{top:half,bottom:-half,left:-half*aspect,right:half*aspect,near:.01,far:40,zoom:this.zoom});
@@ -310,8 +327,8 @@ export class WardrobePreview{
     this.renderCamera=camera;
     const renderer=owner.renderer,old=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled,dirty=renderer.shadowMap.needsUpdate;
     try{
-      renderer.shadowMap.enabled=Boolean(this.coupe);
-      if(this.coupe)renderer.shadowMap.needsUpdate=true;
+      renderer.shadowMap.enabled=Boolean(this.coupe||this.studio);
+      if(renderer.shadowMap.enabled)renderer.shadowMap.needsUpdate=true;
       renderer.setRenderTarget(this.target);renderer.render(this.scene,camera);
       renderer.readRenderTargetPixels(this.target,0,0,w,h,this.pixels);
       const stride=w*4;
@@ -329,7 +346,7 @@ export class WardrobePreview{
     this.hide();this.resetView();this.facesHidden=false;this.pointers.clear();this.dragged=false;
     for(const e of this.entries.values())this.factory.release(e.group);this.entries.clear();
     this.factory?.dispose();this.outline?.geometry.dispose();this.outline?.material.dispose();this.target?.dispose();
-    this.coupe?.release();this.renderCamera=null;
+    this.coupe?.release();this.studio?.release();this.renderCamera=null;
     this.scene?.clear();this.owner=null;this.stamp=null;
   }
   dispose(){this.release();this.resize.disconnect();this.root.remove();}

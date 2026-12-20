@@ -1,3 +1,4 @@
+import {CabinetPreview} from './cabinet-preview.mjs';
 import {framePicker} from './modus-frame-ui.mjs';
 import {frameSetting} from './modus-frame.mjs';
 import {sinkPlan,sinkFinishes,sinkTypes,sinkLengths,sinkSettings} from './sink-drawer.mjs';
@@ -19,7 +20,7 @@ import './choice-card-ui.js';
 import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {previewDrawerFit,buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {carcassSVG} from './carcass-ui.mjs';
-import {WardrobePreview} from './wardrobe-preview.mjs?v=20261211-unified-upper';
+import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-studio';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
 import {hingePhotoCard,fittingPhotoUrl,hardwareArtwork,jointPhotos} from './hardware-photos.mjs';
 import {resolveUpperCorner,upperCornerTargets,alignUpperCorner,tallAlignmentTargets,alignTallFields,alignedTallSize,kitchenMaterials,materialRole,lowerMembers,kitchenRow,standardFields,plannedCabinetFields,saveKitchen,kitchenCargoPlacement,cornerReturnFields,cornerWorktopFit,blindFromReturn,fitCornerOpening,previewKitchenSpace,previewKitchenWallGaps} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
@@ -118,12 +119,14 @@ export class AIKitchenUI{
   }
   const aside=el('aside');this.preview=new WardrobePreview(app,()=>{});this.showOpen=true;this.preview.onPart=key=>this.pickPart(key);
   this.view=button('Закрыть двери',()=>{
+   this.cabinetPreview.mode='model';
    if(this.tab==='handles')this.handlesOpen=!this.handlesOpen;else this.showOpen=!this.showOpen;
    this.draw();
   });this.drawing=el('div');this.drawing.className='ai-kitchen-drawing';this.gapScale=el('div');this.gapScale.className='ai-gap-scale';
   this.shelfBox=el('section');this.shelfBox.className='ai-picked-shelf';this.shelfBox.hidden=true;
   this.shelfBox.setAttribute('aria-label','Крепление выбранной полки');
   aside.append(this.preview.root,this.shelfBox,this.drawing,this.gapScale,this.view);
+  this.cabinetPreview=new CabinetPreview(this,aside,true);
   this.fitted=el('div');this.fitted.className='ai-fitted';aside.append(this.fitted);
   this.hingeDetails=el('details');this.hingeSummary=el('summary');this.choices=el('div');this.choices.className='ai-hinge-grid';this.hingeDetails.append(this.hingeSummary,this.choices);
   content.append(this.form,aside);const foot=el('footer');this.status=el('p');this.status.setAttribute('role','status');this.saveButton=button('',()=>this.save());this.saveButton.className='primary';
@@ -286,6 +289,7 @@ export class AIKitchenUI{
   this.shelfKey=null;this.shelfBox.hidden=true;this.fixingScope='one';this.projectFixing=null;
   this.fixture=current?.items.find(it=>it.item_id.endsWith(':bottom'))?.worktop_fixture;
   this.fixture=this.fixture?structuredClone(this.fixture):null;
+  this.cabinetPreview.enable(true);
   this.stamp=assistantStamp(this.app.adapter);this.showOpen=!vmud(this.fields);this.tab=tab;
   this.heightScope='one';this.chosenIds=new Set();this.wholeKitchen=wholeKitchen;this.changedRoles=new Set();this.partKey=null;
   this.hingeSide=this.fields.swing==='right'?'right':'left';this.hingeDetails.open=false;this.handlesOpen=false;this.previewDryer=null;this.previewHidden=false;this.revealHidden=false;this.explicitOrientation=false;
@@ -298,6 +302,7 @@ export class AIKitchenUI{
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
  }
  switchTab(id){
+  this.cabinetPreview.mode='model';
   this.shelfKey=null;this.tab=id;this.render();this.form.parentElement.scrollTop=0;
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
  }
@@ -1783,10 +1788,11 @@ export class AIKitchenUI{
     const kit=dryerFor(b.spec.kitchenDryer.article);
     this.preview.title.textContent='Сушка '+kit.series+' · '+kit.width+' мм · арт. '+kit.article;
    }
-   this.drawing.hidden=!this.preview.root.hidden;
-   if(!this.drawing.hidden)this.drawing.innerHTML=carcassSVG({...b,parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true);
+   this.drawing.innerHTML=carcassSVG({...b,parts:open?b.parts.filter(p=>!p.key.startsWith('door-')):b.parts},true);
+   this.cabinetPreview.syncKitchen(b,open);
   }catch(error){
    this.preview.hide();this.drawing.hidden=true;
+   if(this.cabinetPreview.big)this.cabinetPreview.expand(false);
    // An incompatible kit can prevent building the interior. Measure the entered width independently.
    const basis=this.measured;
    if(this.wallGapInfo&&!this.wallGapInfo.hasChildNodes()&&basis?.spec.kitchenModel===f.id&&Number.isFinite(f.width)&&f.width>0){

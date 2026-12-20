@@ -243,3 +243,30 @@ test('the preview swatch is exactly the 10 mm Modus insert, not the internal fro
  assert.equal(record.texture_url,oakInsert.visual.texture_url);
  assert.deepEqual(record.texture_size_mm,oakInsert.visual.texture_size_mm);
 });
+
+test('cabinet menu preserves sparse drawer IDs, the active bank and the right column',async()=>{
+ const {previewDrawers}=await import('../../backend/v2/cabinet_assets/planner/cabinet-preview.mjs');
+ const banks=[];
+ banks[0]={faces:[{},{}]};banks[35]={faces:[{}]};banks[79]={faces:[{}]};
+ const snapshot=JSON.stringify(banks);
+ const rows=previewDrawers(banks,79);
+ assert.deepEqual(rows.map(r=>r.key),['79-0','0-0','0-1','35-0']);
+ assert.match(rows[0].label,/Секция 4 · ниша 3 · справа/);
+ assert.equal(JSON.stringify(banks),snapshot);
+});
+
+test('dish placement in a base unit is limited to the questionnaire and avoids installed equipment',async()=>{
+ const {surveyInterior}=await import('../../backend/v2/cabinet_assets/planner/interior-survey.mjs');
+ const {arrangeInterior}=await import('../../backend/v2/cabinet_assets/planner/interior-layout.mjs');
+ const spec={kitchenModel:'base-swing',height:720};
+ const bottom={item_id:'qa:bottom',blank_axis:'horizontal',assistant_carcass:{spec,group_id:'qa'},
+   x:0,z:0,height:18,width:560,depth:480,rotation:0};
+ const view={adapter:{items:[bottom],room:{width:3000,height:2600,depth:2600}},
+   entries:new Map([[bottom.item_id,{group:new THREE.Group()}]])};
+ assert.equal(arrangeInterior(surveyInterior(view)).length,0);
+ view.questionnaire=true;
+ const placed=arrangeInterior(surveyInterior(view));
+ assert.ok(placed.length>0&&placed.every(p=>PROPS[p.id].kind==='kitchen'));
+ spec.kitchenBasket={article:'115611'};
+ assert.deepEqual(arrangeInterior(surveyInterior(view)),[]);
+});

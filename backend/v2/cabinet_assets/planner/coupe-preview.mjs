@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {InteriorScene} from './interior-scene.mjs';
+import {PreviewStage} from './preview-stage.mjs';
 import {sectionAccess} from './coupe-options.mjs';
 import {coupeReport,mmLabel} from './coupe-access.mjs';
 import {msCabinetPlan,msOpening,inserts} from './modus-ms161.mjs';
@@ -53,9 +53,9 @@ export function insertCard(ui){
   edit.dataset.inserts='';card.append(edit);ui.form.append(card);
 }
 
-export class CoupePreview{
+export class CoupePreview extends PreviewStage{
   constructor(ui,visuals){
-    this.ui=ui;this.live=ui.livePreview;this.visuals=visuals;
+    super(ui.livePreview);this.ui=ui;this.visuals=visuals;
     this.bar=element('nav');this.bar.className='coupe-modes';this.bar.hidden=true;
     this.bar.setAttribute('aria-label','Вид шкафа-купе');
     for(const [id,title] of [['inside','Наполнение'],['doors','Двери'],['drawing','Чертёж']]){
@@ -65,22 +65,13 @@ export class CoupePreview{
     this.enlarge=button('Развернуть',()=>ui.zoomDiagram(!ui.diagramExpanded));
     this.enlarge.dataset.expandCoupe='';this.bar.append(this.enlarge);
     visuals.prepend(this.bar);
-    this.things=button('С вещами',()=>{
-      this.wanted=!(this.decor?.loading||this.decor?.active);this.note.textContent='';this.refreshThings();
-    });
     this.things.dataset.coupeThings='';
-    this.things.title='Модели Tripo Studio для просмотра. Вещи не входят в заказ.';
-    p.root.querySelector('.mf-preview-views').prepend(this.things);
     this.leaves=element('div');this.leaves.className='coupe-leaves';
     this.section=element('select');this.section.setAttribute('aria-label','Секция для доступа');
     this.section.onchange=()=>this.slide(true);
     this.shift=button('Сдвинуть двери',()=>this.slide(!this.sliding));
     this.shift.dataset.coupeSlide='';this.leaves.append(this.section,this.shift);
-    this.note=element('small');this.note.className='coupe-note';this.note.setAttribute('role','status');
-    this.sizes=element('p');this.sizes.className='coupe-size';
-    this.info=element('small');this.info.className='coupe-info';
     p.root.insertBefore(this.leaves,p.canvas.nextSibling);
-    p.root.append(this.note,this.sizes,this.info);
     this.enable(false);
   }
   enable(on){
@@ -169,25 +160,6 @@ export class CoupePreview{
       this.choose(ui.step===3&&ui.view==='fronts'?'doors':technical?'drawing':'inside');
     }else this.choose(this.mode);
   }
-  initScene(){
-    const p=this.live;
-    p.scene.background.set('#f5f3ee');p.scene.environmentIntensity=.58;
-    const sun=p.sun;sun.color.set('#fffaf3');sun.castShadow=true;
-    sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.00006;sun.shadow.normalBias=.0006;
-    sun.shadow.intensity=.52;sun.shadow.radius=4;
-    this.floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.ShadowMaterial({opacity:.34}));
-    this.floor.rotation.x=-Math.PI/2;this.floor.receiveShadow=true;
-    p.scene.add(sun.target,this.floor);
-    // Spatial probes use only the edited cabinet, never the room behind the dialog.
-    const view={scene:p.scene,entries:p.entries,mode:'3d',renderer:{shadowMap:{}},invalidate:()=>p.invalidate(),
-      adapter:{room:{width:20000,height:12000,depth:20000},items:[],status:message=>{
-        if(this.decor?.active)return;
-        this.note.textContent=message.startsWith('Нет ')?'Добавьте полки или штангу, чтобы разместить вещи.':message;
-        if(!message.startsWith('Нет '))this.wanted=false;
-        this.indicator();
-      }},onInteriorChange:()=>this.indicator()};
-    this.decor=new InteriorScene(view);this.decor.pack=p.owner.interior?.pack;
-  }
   textureInserts(){
     const kit=this.live.slidingKit;
     if(!kit||!oak()||!kit.children.some(m=>m.userData.modus?.kind==='wood'))return;
@@ -207,48 +179,8 @@ export class CoupePreview{
       piece.material.map=this.oakMap;piece.material.color.set('#ffffff');piece.material.needsUpdate=true;
     }
   }
-  frameLight(){
-    const p=this.live,sun=p.sun,centre=p.bounds.getCenter(new THREE.Vector3());
-    const half=p.bounds.getSize(new THREE.Vector3()).length()*.6;
-    sun.target.position.copy(centre);
-    sun.position.copy(centre).addScaledVector(new THREE.Vector3(-1.9,2.7,4.2),half);
-    Object.assign(sun.shadow.camera,{left:-half,right:half,top:half,bottom:-half,near:.01,far:half*10});
-    sun.shadow.camera.updateProjectionMatrix();this.floor.position.y=p.bounds.min.y-.001;
-  }
-  indicator(){
-    const layer=this.decor;if(!layer)return;
-    layer.visibility();
-    // Thin metal hooks are incomplete on some of the compact Tripo meshes.
-    // The top of each garment is registered 18 mm above its rail centre.
-    for(const mesh of layer.root.children){
-      if(mesh.userData.support!=='rail'||mesh.children.length)continue;
-      if(!this.hook){
-        const path=new THREE.CatmullRomCurve3([[-19,0],[-13,14],[0,18],[15,11],[17,-10],[0,-39],[0,-115]]
-          .map(([z,y])=>new THREE.Vector3(0,y*.001,z*.001)));
-        this.hook=new THREE.TubeGeometry(path,24,.0023,6,false);
-        this.steel=new THREE.MeshStandardMaterial({color:'#817869',metalness:.48,roughness:.36});
-      }
-      const hook=new THREE.Mesh(this.hook,this.steel);
-      hook.position.y=1-.018/mesh.scale.y;
-      hook.scale.set(1,1,1).divide(mesh.scale);mesh.add(hook);
-    }
-    const count=layer.root.children.length;
-    this.things.textContent=layer.loading?'Загрузка вещей…':'С вещами';
-    this.things.setAttribute('aria-pressed',String(Boolean(layer.active&&count||layer.loading)));
-    if(layer.loading||count)this.note.textContent='';
-    else if(layer.active)this.note.textContent='Добавьте полки или штангу, чтобы разместить вещи.';
-  }
-  refreshThings(){
-    const layer=this.decor;
-    if(!this.wanted){layer.reset();this.note.textContent='';return;}
-    if(layer.active){layer.sync();this.indicator();}
-    else if(!layer.loading)layer.toggle();
-  }
   release(){
-    this.decor?.dispose();this.decor=null;
-    this.floor?.geometry.dispose();this.floor?.material.dispose();this.floor=null;
     this.oakMap?.dispose();this.oakMap=null;
-    this.hook?.dispose();this.steel?.dispose();this.hook=this.steel=null;
-    this.live.sun?.shadow.dispose();this.live.sun=null;
+    super.release();
   }
 }

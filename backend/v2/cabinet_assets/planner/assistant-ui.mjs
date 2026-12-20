@@ -1,3 +1,4 @@
+import {CabinetPreview} from './cabinet-preview.mjs';
 import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {CoupePreview,sample,insertCard} from './coupe-preview.mjs';
 import {renderAccess} from './coupe-ui.mjs';
@@ -16,7 +17,7 @@ import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './w
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
 import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs?v=20261211-corner-plinth';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
-import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-coupe';
+import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-studio';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {rodControls,selectRod,wireRodDrag} from './wardrobe-rods-ui.mjs';
 import {activeCell,cellControls,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';
@@ -45,7 +46,7 @@ import {edgeCaption} from './edging.mjs';
 import {backFitControls} from './wardrobe-back.mjs';
 import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {dresserTemplates,newDresser,syncDresser} from './dresser-layout.mjs';
-import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs?v=20261210-stage23';
+import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs?v=20261220-studio';
 import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,deskWidthMinimum,maxCenterDrawerCount,maxCenterPedestalWidth,maxDeskOverhang,maxDeskWidth,minCenterPedestalWidth,newDesk,setDeskLayout} from './desk-layout.mjs';
 import {deskCardPhoto,deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
 import {photoDraftDialog,referenceFields,seedPhotoHandles} from './photo-draft.mjs';
@@ -120,7 +121,8 @@ export class AssistantUI{
   });
   visuals.append(this.livePreview.root,aside);grid.append(this.form,visuals);
   this.coupePreview=new CoupePreview(this,visuals);
-  this.dialog.addEventListener('cancel',event=>{if(this.diagramExpanded){event.preventDefault();this.zoomDiagram(false);}});
+  this.cabinetPreview=new CabinetPreview(this,visuals);
+  this.dialog.addEventListener('cancel',event=>{if(this.diagramExpanded){event.preventDefault();if(this.cabinetPreview.big)this.cabinetPreview.expand(false);else this.zoomDiagram(false);}});
   this.dialog.addEventListener('close',()=>{
    this.livePreview.release();
    if(!this.dialog.open){this.photoPlan?.reference?.remove();this.photoPlan=null;}
@@ -176,6 +178,7 @@ export class AssistantUI{
  }
  reset(){
   this.coupePreview?.enable(this.isCoupe);
+  this.cabinetPreview?.enable(!this.isCoupe&&!this.isDesk);
   this.library?.reset();
   this.epoch=(this.epoch||0)+1;this.serial.body++;this.serial.back++;this.serial.front++;this.serial.drawer++;this.serial.metal++;
   const c=this.mode.value==='update'?this.current:null,s=c?.metadata.spec;
@@ -251,7 +254,7 @@ export class AssistantUI{
   if(!id)return;const epoch=this.epoch,serial=++this.serial[role];
   try{const m=this.app.bridge.material(id)||await this.app.bridge.request('/catalogue/materials/'+encodeURIComponent(id));
    if(this.disposed||epoch!==this.epoch||serial!==this.serial[role])return;
-   this.app.bridge.cacheMaterial(m);this.materials[role]=m;if(this.step===4)this.render();else if(this.isCoupe||role==='back'||this.step===2&&this.interior==='drawer')this.draw();
+   this.app.bridge.cacheMaterial(m);this.materials[role]=m;if(this.step===4)this.render();else if(!this.isDesk||role==='back')this.draw();
   }catch{if(epoch===this.epoch&&serial===this.serial[role]&&this.step===4)this.render();}
  }
  pickShelf(event){
@@ -383,6 +386,7 @@ export class AssistantUI{
  }
  invalidate(){this.pending=null;this.apply.hidden=true;this.summary.hidden=true;this.output.textContent='';}
  zoomDiagram(expanded){
+  if(!expanded&&this.cabinetPreview?.big){this.cabinetPreview.expand(false);return;}
   const wasExpanded=this.diagramExpanded;
   if(expanded)this.formScroll=this.dialog.scrollTop;
   this.diagramExpanded=expanded;this.dialog.toggleAttribute('data-zoom',expanded);
@@ -391,7 +395,7 @@ export class AssistantUI{
   if(this.isCoupe)this.coupePreview.expanded(expanded);
   if(this.dialog.open&&(expanded||wasExpanded)){
    this.dialog.scrollTop=expanded?0:this.formScroll??0;
-   (useBar?this.coupePreview.enlarge:this.zoom).focus({preventScroll:true});
+   (useBar?this.coupePreview.enlarge:this.cabinetPreview?.big?this.cabinetPreview.enlarge:this.zoom).focus({preventScroll:true});
   }
  }
  rememberLayout(){
@@ -913,7 +917,7 @@ export class AssistantUI{
    if(this.isCoupe){if(this.coupePreview.mode==='doors')this.coupePreview.choose('inside');return;}
    const view={body:'body',back:'back',front:'fronts',drawer:'sections',metal:'sections'}[role];if(this.view!==view){this.view=view;this.draw();}};
   card.addEventListener('focusin',activate);card.addEventListener('click',activate);card.append(el('legend',title));const m=this.materials[role];card.append(el('p',m?m.name+' · '+m.thickness+' мм':role==='metal'?'Авто · по цвету комплекта':'Материал не выбран'));
-  if(this.isCoupe){
+  if(!this.isDesk){
    card.className='coupe-board';card.dataset.board=role;
    const name=card.querySelector('p');name.prepend(sample(m));
   }
@@ -926,7 +930,7 @@ export class AssistantUI{
     results.replaceChildren();
     for(const material of matches){
      const choice=button(material.name+' · '+material.thickness+' мм',()=>{this.serial[role]++;this.materials[role]=material;this.materialChanged[role]=true;this.app.bridge.cacheMaterial(material);this.changed();this.render();});
-     if(this.isCoupe)choice.prepend(sample(material));
+     if(!this.isDesk)choice.prepend(sample(material));
      results.append(choice);
     }
     if(!matches.length)results.textContent='Нет подходящего материала '+thickness+' мм. Уточните название или артикул.';
@@ -1014,12 +1018,8 @@ export class AssistantUI{
    if(issue&&warning){warning.textContent=issue;warning.hidden=false;}
    else if(issue)this.description.textContent=issue;
    if(this.livePreview){
-    const drawers=this.step===2&&this.interior==='drawer',facades=this.step===3&&view==='fronts';
-    const fittings=this.step===2&&(this.interior==='fitting'&&built.fittings.length||this.interior==='rod'&&built.fittings.some(f=>f.p.category==='rods'&&f.section===cell.section&&f.level===cell.level));
-    const photoInterior=this.step===2&&Boolean(this.photoPlan?.fields);
-    const visible=this.isCoupe||photoInterior||fittings||(drawers||facades)&&(built.spec.front||built.spec.coupeMS161||built.drawerBanks?.some(Boolean));
-    const previewSlot=this.isCoupe?-1:drawers?slot:photoInterior||fittings?-1:this.inspectInternalFronts?drawerFacadeKey(this.selectedDoor)?.slot:null;
-    try{this.livePreview.sync(visible?built:null,previewSlot,this.mode.value==='update'?this.current:null,this.materialChanged);}
+    const previewSlot=this.isCoupe?-1:this.inspectInternalFronts?drawerFacadeKey(this.selectedDoor)?.slot??slot:slot;
+    try{this.livePreview.sync(built,previewSlot,this.mode.value==='update'?this.current:null,this.materialChanged);}
     catch{this.livePreview.release();}
    }
   }catch(e){
