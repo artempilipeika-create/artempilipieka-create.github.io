@@ -38,8 +38,10 @@ def item_panels(item, geometry):
             return [dict(id=ident, name=item['name'], length=item['height'], width=item['width'],
                          thickness=item['depth'], materialName=SPECIAL_MATERIALS[raw].rsplit(' ',2)[0],
                          glass=raw!='mdf', edges=[], role='blank', cuts=[])]
-        if item.get('blank_front_frame') == 'Z1':
-            return [dict(id=ident, name=item['name'], length=item['height']-27.5, width=item['width']-27.5,
+        if item.get('blank_front_frame'):
+            from .modus_frames import glass_size
+            glass_w,glass_h=glass_size(item)
+            return [dict(id=ident, name=item['name'], length=glass_h, width=glass_w,
                          thickness=4, materialName='Стекло', glass=True, edges=[])]
         glass = bool(item.get('blank_shelf') and not item['blank_shelf'].startswith('board/'))
         marks = item.get('blank_edge_code') or '0000'

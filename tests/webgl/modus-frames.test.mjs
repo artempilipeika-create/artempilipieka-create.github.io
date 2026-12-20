@@ -1,0 +1,80 @@
+import test from 'node:test';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import assert from 'node:assert/strict';
+import {frameInfo,framePlan,frameSetting,frameCodes} from '../../backend/v2/cabinet_assets/planner/modus-frame.mjs';
+import {drawModusFrame} from '../../backend/v2/cabinet_assets/planner/modus-frame-mesh.mjs';
+import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {selectLeafFrame} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinge-layout.mjs';
+import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
+import {nativeDoorHinges} from '../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs';
+import {blanksCSV,validateBlank} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
+import {kitchenFields,kitchenSpec} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
+
+const id='3b4c4804-3abe-420e-b0ff-519483511056';
+function place(spec,rotation=0){
+ const built=buildCarcass(spec,{idPrefix:id}),position={x:850,z:970,rotation,elevation_mm:0};
+ return placeCarcass(built,position).map(p=>({...p,assistant_carcass:{spec,group_id:id,position}}));
+}
+const front=code=>({swing:'pair',offset:90,autoHinges:true,hinges:{'door-left':frameSetting(code),'door-right':frameSetting(code)}});
+const wardrobe=code=>wardrobeSpec({width:806,height:1003,depth:570,thickness:18,sections:2,sectionShelves:[1,1],back:true,front:front(code)});
+
+test('Modus · only the 17 verified Blum combinations, both hands and all four room rotations',()=>{
+ assert.equal(frameCodes.length,17);
+ for(const code of ['MF 10','MF 20','MF 50','MF 70','constructor','__proto__'])assert.equal(frameInfo(code),null);
+ for(const [i,code] of frameCodes.entries()){
+  const items=place(wardrobe(code),90*(i%4));
+  const adapter=new StateAdapter({state:()=>({items,room:{width:6000,depth:4500,height:3000}}),material:()=>null});
+  for(const item of items)assert.equal(adapter.validate(item,items),'');
+  const def=frameInfo(code),plan=framePlan(code,400,1000);
+  for(const side of ['left','right']){
+   const door=items.find(it=>it.item_id.endsWith(':door-'+side));
+   assert.equal(door.blank_front_frame,code);
+   assert.deepEqual([door.width,door.height,door.depth,door.blank_edge_code,door.body_variant_id],[400,1000,def.depth,'0000',null]);
+   assert.ok(!validateBlank(door),validateBlank(door));
+   const b=blankNativeItem(door,null,items);
+   assert.deepEqual(b.modus_frame,{code,side});
+   assert.match(b.source_file,/^[^\\/]+\.fr3d$/);
+   assert.match(b.source_sha256,/^[a-f0-9]{64}$/);
+   assert.equal(blanksCSV([door]).trim().split('\n').length,6);
+   const rows=nativeDoorHinges(door,items);
+   assert.equal(rows.length,2*plan.count);
+   assert.ok(rows.every((r,j)=>r.door_side===side&&r.article===(j%2?'175H3100':def.article.split('-')[0])));
+   const meshes=[];
+   drawModusFrame({acquire:(k,g)=>g(),mesh:(g,m,geo)=>{geo.computeBoundingBox();meshes.push(geo.boundingBox);},
+    box:(g,m,w,h,t)=>assert.deepEqual([w,h,t],[plan.glass.width,plan.glass.height,4])},{},door,false,.001);
+   assert.equal(meshes.length,def.grip?5:4);
+   assert.ok(meshes.every(b=>!b.isEmpty()&&Number.isFinite(b.max.z)));
+   assert.ok(validateBlank({...door,blank_thickness_mm:18}));
+  }
+ }
+});
+test('Modus · dimensions, handed MF 60, grip, mass and return to existing Z1',()=>{
+ const l=framePlan('MF 60',400,1000),r=framePlan('MF 60',400,1000,true);
+ assert.deepEqual(l.bars.map(b=>b.length),[986.4,986.4,396.9,396.9]);
+ assert.deepEqual([l.glass.width,l.glass.height,l.glass.x,r.glass.x,l.glass.z],[334,994,51.5,14.5,3.1]);
+ assert.equal(r.bars[1].sku,'MF 62');
+ assert.equal(framePlan('MF 32',400,1000).bars[2].length,378.8);
+ assert.equal(framePlan('MZ 07',400,1000).def.article,'71B950A');
+ assert.equal(framePlan('MF 35',400,1000).handle.length,250);
+ assert.throws(()=>framePlan('MF 35',400,379));
+ assert.throws(()=>framePlan('MZ 07',451,1000));
+ assert.throws(()=>framePlan('MZ 07',450,1501));
+ assert.throws(()=>framePlan('MF 10',400,1000));
+ assert.equal(framePlan('MZ 01',400,1000,false,18).count,5);
+ const f=front('MF 60');
+ assert.ok(selectLeafFrame(f,'door-left','Z1'));
+ assert.deepEqual(f.hinges['door-left'],{article:'71T950A-ONS',plate:'175H3100'});
+ assert.ok(selectLeafFrame(f,'door-right','board'));
+ assert.equal(f.hinges['door-right'].modusFrame,undefined);
+});
+test('Modus · kitchen retains different profiles when reopened',()=>{
+ for(const id of ['base-vitrine','wall-vitrine']){
+  const fields=kitchenFields(id);
+  fields.hingeSettings={'door-left':frameSetting('MF 35'),'door-right':frameSetting('MF 60')};
+  const spec=kitchenSpec(fields),again=kitchenSpec(kitchenFields(id,spec));
+  assert.deepEqual(again.front.hinges,fields.hingeSettings);
+  const items=place(again);
+  assert.deepEqual(items.filter(p=>p.blank_front_frame).map(p=>p.blank_front_frame),['MF 35','MF 60']);
+ }
+});

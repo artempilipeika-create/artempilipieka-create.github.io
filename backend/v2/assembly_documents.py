@@ -59,9 +59,11 @@ ENDPOINTS = ('x0', 'x1', 'y0', 'y1')
 def blank_panel(item, workshop):
     glass = item.get('blank_shelf') and not item['blank_shelf'].startswith('board/')
     glass = glass or item.get('blank_front_material') in ('glass','mirror')
-    z1 = item.get('blank_front_frame') == 'Z1'
+    z1 = bool(item.get('blank_front_frame'))
     if z1:
-        width, length, thickness = item['width'] - 27.5, item['height'] - 27.5, 4
+        from .modus_frames import glass_size
+        width, length = glass_size(item)
+        thickness = 4
     else:
         width, length, thickness = (item[f'blank_{k}_mm'] for k in ('width', 'length', 'thickness'))
     front=((item.get('assistant_carcass') or {}).get('spec') or {}).get('front') or {}

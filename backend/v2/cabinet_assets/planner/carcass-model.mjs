@@ -130,7 +130,8 @@ export function buildCarcass(input={},options={}){
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{
     const mountCut=mount?backCut(s,key,floorSide(s,key)?legHeight:0):null;
     const machining=[...(mountCut?[mountCut]:[]),...applianceBackCuts(applianceBacks,key,y,L),...(s.machining?.[key]??[])];
-    const framed=axis==='front'&&doorSide(key)&&T===20.5;
+    const modusFrame=axis==='front'&&s.front?.hinges?.[key]?.modusFrame;
+    const framed=modusFrame||axis==='front'&&doorSide(key)&&T===20.5;
     const special=axis==='front'&&productionFront(s.front,key);
     const raw=special&&special.kind!=='fold';
     const grip=axis==='front'?fittedPull(s,key):null;
@@ -176,7 +177,7 @@ export function buildCarcass(input={},options={}){
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B,thickness:T,
       ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
       x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness,
-      ...(framed?{blank_front_frame:'Z1'}:{}),...(raw?{blank_front_material:special.material}:{}),
+      ...(framed?{blank_front_frame:modusFrame||'Z1'}:{}),...(raw?{blank_front_material:special.material}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
@@ -346,6 +347,8 @@ export function buildCarcass(input={},options={}){
     if(!['left','right','pair','triple','four'].includes(s.front.swing)||![90,120,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
     for(const door of leaves){
       const thickness=leafDepth(s.front,door.key);
+      if(s.front.hinges?.[door.key]?.modusFrame&&(t!==18||mountKey(s,door.key).startsWith('divider-')))
+        throw Error('Петли Modus ставятся на наружную боковину 18 мм.');
       const special=productionFront(s.front,door.key);
       if(special&&(s.kitchenModel||s.front.handles?.[door.key]||s.front.edgeProfiles?.[door.key]||s.front.topProfile||s.front.division?.gola||s.doorFittings?.[door.key]))
        throw Error('Для специального фасада уберите ручку, профиль и выравниватель.');
@@ -358,7 +361,7 @@ export function buildCarcass(input={},options={}){
       const pull=handlePlacement(door,s.front.handles?.[door.key]);
       if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge,s.kitchenModel))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
       const row=door.key.includes('upper-')?' верхний':door.key.includes('lower-')?' нижний':'';
-      add(door.key,door.label&&!s.dresser?(door.frame?'Витрина Z1 · ':'')+door.label:(s.dresser?'Секция '+(door.section+1)+' · ':'')+(door.frame?'Витрина Z1':'Фасад')+row+' · петли '+(door.side==='left'?'слева':'справа'),'front',door.height,width,thickness,
+      add(door.key,door.label&&!s.dresser?(door.frame?'Витрина '+door.frame+' · ':'')+door.label:(s.dresser?'Секция '+(door.section+1)+' · ':'')+(door.frame?'Витрина '+door.frame:'Фасад')+row+' · петли '+(door.side==='left'?'слева':'справа'),'front',door.height,width,thickness,
         center,door.bottom,D/2+(door.faceOffset??18)-thickness/2,'1111');
       // 19 mm from the rear face to the return datum in the paired Blum fragment.
       if(fold)add('fold-return-'+door.key,'Складной фасад · вторая створка','side',door.height,special.returnWidth,18,

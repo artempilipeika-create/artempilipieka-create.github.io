@@ -1367,6 +1367,8 @@ function cutlistItem(it){
   }
   if(it.blank_front_material)return [[it.name,it.height,it.width,1,'fixed',it,
     {glass:'Стекло 6 мм',mirror:'Зеркало 6 мм',mdf:'МДФ 12 мм'}[it.blank_front_material]]];
+  if(it.blank_front_frame&&it.blank_front_frame!=='Z1')return globalThis.MF_MODUS_FRAME.frameRows(it).map(
+    ([name,h,w,t,material])=>[it.name+' · '+name,h,w,1,'fixed',it,material]);
   if(it.blank_front_frame==='Z1')return [
     [it.name+' · стекло',it.height-27.5,it.width-27.5,1,'fixed',it,'Стекло 4 мм'],
     [it.name+' · стойка',it.height,19,2,'fixed',it,'Профиль Z1, рез 45°'],
@@ -1676,6 +1678,9 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(state.items.some(i=>i.assistant_carcass?.spec?.coupeMS161)){
     try{coupe.push(...globalThis.MF_MODUS_MS161.attachedKits(state.items));}
     catch(e){if(editable)throw e;status(e.message);return;}
+  }
+  if(!editable&&state.items.some(it=>it.blank_front_frame&&it.blank_front_frame!=='Z1')){
+    status('Для рамок Modus выберите «БАЗИС .b3d». Петли и профили устанавливает станция.');return;
   }
   if(coupe.length&&!editable){status('Для купе Modus выберите «БАЗИС .b3d». Комплект собирается на станции.');return;}
   const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank'&&x.module_type!=='modus_ms161');

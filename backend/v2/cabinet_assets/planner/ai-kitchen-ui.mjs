@@ -1,3 +1,5 @@
+import {framePicker} from './modus-frame-ui.mjs';
+import {frameSetting} from './modus-frame.mjs';
 import {sinkPlan,sinkFinishes,sinkTypes,sinkLengths,sinkSettings} from './sink-drawer.mjs';
 import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
@@ -979,7 +981,17 @@ export class AIKitchenUI{
       this.render();
      },select:(parent,label,options,value,apply)=>{
      const wrap=el('label',label),input=el('select');input.setAttribute('aria-label',label);for(const [id,title] of options)input.add(new Option(title,id));input.value=value;input.onchange=()=>apply(input.value);wrap.append(input);parent.append(wrap);return input;}};
-    const leaf={key,height:leaves?.find(p=>p.key===key)?.height??f.height};const clear=()=>{f.handle='none';};pushControls(editor,this.form,leaf,clear);hingeControls(editor,this.form,applicationSpec,leaf,clear);
+    const leaf={key,height:leaves?.find(p=>p.key===key)?.height??f.height-3,width:f.width/(f.swing==='pair'?2:1)-3};
+    const clear=()=>{f.handle='none';};
+    if(glass||frameKey(key))framePicker(editor,this.form,front.hinges[key].modusFrame??'Z1',code=>{
+     front.hinges[key]=code==='Z1'?{...kitchenZ1Default}:frameSetting(code);
+     if(glass)f.hinge=kitchenZ1Default.article;
+     this.render();
+    },leaf,true);
+    if(!front.hinges[key].modusFrame){
+     pushControls(editor,this.form,leaf,clear);
+     hingeControls(editor,this.form,applicationSpec,leaf,clear);
+    }
     for(const list of this.form.querySelectorAll('.wardrobe-prime-cards')){
      if(list.querySelector('[data-hinge-article]'))productSelect(list,'Модель петли','data-hinge-article',front.hinges[key].article);
      else if(list.querySelector('[data-plate-article]'))productSelect(list,'Ответная планка','data-plate-article',list.querySelector('[aria-pressed=true]')?.dataset.plateArticle);
@@ -991,7 +1003,8 @@ export class AIKitchenUI{
    grid.append(el('p',f.handle==='none'?'Без ручки':kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle))));
   }
   if(this.tab==='handles'&&!locked){
-   if(glass||f.workshop?.upperVitrine)grid.append(el('p','Витрина Z1 открывается за алюминиевую рамку.'+
+   const framedBrand=Object.values(f.hingeSettings??{}).some(s=>s.modusFrame)?'Modus':'Z1';
+   if(glass||f.workshop?.upperVitrine)grid.append(el('p','Витрина '+framedBrand+' открывается за алюминиевую рамку.'+
       (f.workshop?.upperVitrine?' Ручка относится только к низу пенала.':'')));
     const separatePenalPull=f.id==='tall-appliance'&&f.penalLowerHandle;
     if(separatePenalPull)grid.append(el('p','Низ пенала задан в параметрах кухни · '+
@@ -1076,7 +1089,7 @@ export class AIKitchenUI{
     }));
    }
    if((!glass||this.wholeKitchen)&&(!locked||this.wholeKitchen))this.picker(grid,'Фасады',f.materials.front,18,m=>{f.materials.front=m;this.changedRoles.add('front');});
-   else grid.append(el('p',glass?'Фасады витрины · рамка Z1 и стекло.':'Фасады: '+(this.app.adapter.material(f.materials.front)?.name??'Дуб Каньон 365 SWN')));
+   else grid.append(el('p',glass?'Фасады витрины · алюминиевая рамка и стекло.':'Фасады: '+(this.app.adapter.material(f.materials.front)?.name??'Дуб Каньон 365 SWN')));
    const parts=this.previewParts().filter(p=>materialRole(p.key,p.item));
    const key=this.partKey&&parts.some(p=>p.key===this.partKey)?this.partKey:'';
    select('part','Отдельная деталь',key,[['','Выберите на модели или из списка'],...parts.map(p=>[p.key,p.label])],v=>this.partKey=v);
@@ -1113,7 +1126,7 @@ export class AIKitchenUI{
    }
    wrap.append(cards);grid.append(wrap);
   };
-  group('upperVitrine','Фасад над техникой',[[false,'ЛДСП'],[true,'Витрина Z1']],o.upperVitrine);
+  group('upperVitrine','Фасад над техникой',[[false,'ЛДСП'],[true,'Витрина Z1 / Modus']],o.upperVitrine);
   group('upperBack','Задняя стенка над '+(o.microwave?'СВЧ':'духовкой'),
    [['hdf','ЛХДФ 3 мм в паз'],['board','ЛДСП 18 мм на полке']],o.upperBack==='auto'?(o.upperVitrine?'board':'hdf'):o.upperBack);
   group('lowerBack','Задняя стенка под духовкой',[[false,'Без стенки'],[true,'ЛХДФ 3 мм в паз']],o.lowerBack);

@@ -1,4 +1,5 @@
 """Authenticated user-owned 3D furniture projects. No production side effects."""
+from . import modus_frames
 from typing import Literal,Annotated
 from uuid import UUID,uuid4,uuid5
 import base64,binascii,hashlib,secrets,json,logging,re
@@ -329,8 +330,8 @@ class FurnitureItem(StrictModel):
     bazis_resize: bool=False
     name: str=Field(min_length=1,max_length=160)
     draft_execution: DraftExecution | None = Field(default=None, exclude_if=lambda value: value is None)
-    x: float=Field(default=0,ge=-12000,le=12000,multiple_of=0.125)
-    z: float=Field(default=0,ge=-12000,le=12000,multiple_of=0.125)
+    x: float=Field(default=0,ge=-12000,le=12000,allow_inf_nan=False)
+    z: float=Field(default=0,ge=-12000,le=12000,allow_inf_nan=False)
     upper_mount_offset_mm: int|None=Field(default=None,ge=-5000,le=5000,strict=True,exclude_if=lambda v:v is None)
     elevation_mm: Annotated[int,Field(strict=True)]|Annotated[float,Field(strict=True)]|None=Field(default=None,ge=0,le=5000)
     rotation: Literal[0,90,180,270]=0
@@ -348,7 +349,7 @@ class FurnitureItem(StrictModel):
     countertopMaterialId: UUID|None=None
     countertopEnabled: bool=True
     countertopJoint: Literal['standard','euro']='standard'
-    depth: int|float=Field(ge=1,le=1200,multiple_of=0.5,allow_inf_nan=False)
+    depth: int|float=Field(ge=1,le=1200,allow_inf_nan=False)
     layout: Literal['drawers','doors','combo','niche']='doors'
     drawers: int=Field(default=2,ge=0,le=8)
     base: Literal['plinth','legs','wall']='plinth'
@@ -360,8 +361,8 @@ class FurnitureItem(StrictModel):
     blank_length_mm: int|float|None=Field(default=None,ge=40,le=3000)
     blank_width_mm: int|float|None=Field(default=None,ge=10,le=3000)
     blank_front_material: Literal['glass','mirror','mdf']|None=Field(default=None,exclude_if=lambda v:v is None)
-    blank_front_frame: Literal['Z1']|None=Field(default=None,exclude_if=lambda v:v is None)
-    blank_thickness_mm: int|float|None=Field(default=None,ge=3,le=40)
+    blank_front_frame: str|None=Field(default=None,min_length=2,max_length=8,exclude_if=lambda v:v is None)
+    blank_thickness_mm: int|float|None=Field(default=None,ge=3,le=48)
     blank_lamination: Literal['glued_18_18'] | None = Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_thickness_mm: float=Field(default=1,ge=0.4,le=3,allow_inf_nan=False)
     blank_axis: Literal['horizontal','side','back','front']|None=None
@@ -592,11 +593,24 @@ class FurnitureItem(StrictModel):
                 self.module_type!='blank' or self.blank_thickness_mm!=raw.thickness or self.blank_edge_code!='0000'
                 or self.body_variant_id or self.blank_machining or self.blank_shelf or grip or self.blank_lamination):
             raise ValueError('Специальный фасад должен соответствовать материалу петли и не иметь ПВХ.')
-        framed=bool(setup and setup.article in Z1_HINGES or upper and upper.frame and re.fullmatch(r'mezz-door-(left|right)',key))
-        if bool(self.blank_front_frame)!=framed or self.blank_front_frame and (
-                self.module_type!='blank' or self.blank_axis!='front' or self.blank_thickness_mm!=20.5 or self.blank_edge_code!='0000'
-                or self.body_variant_id or self.blank_machining or grip):
-            raise ValueError('Фасад витрины должен соответствовать рамке Z1 и петлям в анкете.')
+        profile=setup.modusFrame if setup else None
+        z1=setup and setup.article in Z1_HINGES or upper and upper.frame and re.fullmatch(r'mezz-door-(left|right)',key)
+        framed=profile or ('Z1' if z1 else None)
+        depth=modus_frames.FRAMES[profile]['depth'] if profile else 20.5
+        if self.blank_front_frame!=framed or framed and (
+                self.module_type!='blank' or self.blank_axis!='front' or self.blank_thickness_mm!=depth or self.blank_edge_code!='0000'
+                or self.body_variant_id or self.blank_machining or self.blank_lamination or self.blank_shelf or grip):
+            raise ValueError('Фасад витрины должен соответствовать рамке и петлям в анкете.')
+        if profile:
+            if any(abs(v*20-round(v*20))>1e-6 for v in (self.x,self.z)):
+                raise ValueError('Координаты рамки Modus задаются с шагом 0,05 мм.')
+            if group.spec.thickness!=18:
+                raise ValueError('Для рамки Modus нужна боковина 18 мм.')
+            modus_frames.hinge_count(profile,self.width,self.height,group.spec.front.massKg)
+        elif self.depth*2%1 or self.x*8%1 or self.z*8%1:
+            raise ValueError('Проверьте точность координат и глубину детали.')
+        elif (self.blank_thickness_mm or 0)>40:
+            raise ValueError('Толщина плиты не должна превышать 40 мм.')
         if self.blank_thickness_mm is not None and not framed and self.blank_thickness_mm%1:
             raise ValueError('Укажите толщину плиты в целых миллиметрах.')
         if self.blank_axis=='front':
@@ -628,7 +642,7 @@ class FurnitureItem(StrictModel):
             tower=model.startswith('tall-') and 0<=joint.start_mm<=1200 and -1200<=joint.end_mm<=0
             if not (model.startswith('base-') or tower) or key!='plinth' or self.blank_axis!='back':
                 raise ValueError('Проверьте стык цоколя нижней кухонной тумбы или добор пенала.')
-        elif self.x*4%1 or self.z*4%1 or self.width*2%1:
+        elif (not profile and (self.x*4%1 or self.z*4%1)) or self.width*2%1:
             raise ValueError('Координаты модуля имеют шаг 0,25 мм, ширина — 0,5 мм.')
         if self.blank_hook:
             if self.module_type!='blank' or self.blank_axis not in ('back','side'):

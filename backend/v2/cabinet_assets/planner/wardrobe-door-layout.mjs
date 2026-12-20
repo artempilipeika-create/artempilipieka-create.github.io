@@ -131,7 +131,7 @@ export function baseWardrobeDoors(s,banks=[]){
    if(b-a>600)throw Error('Фасад '+(i+1)+' шире 600 мм. Поставьте два фасада на широкую секцию или измените положение стойки.');
    const bottom=1.5+(inset&&s.bottomFit!=='none'?s.thickness:0);
    return {key,side,left:a,width:b-a,bottom,height:roof-bottom-(inset&&!f.topProfile?s.thickness:0),
-    frame:fit.frame,faceOffset:inset?-insetDepth(f,key):leafDepth(f,key)+(settingFor(f,key).push?doorPushGap:0),
+    frame:fit.frame,faceOffset:inset?-insetDepth(f,key):leafDepth(f,key)+(fit.backGap??0)+(settingFor(f,key).push?doorPushGap:0),
     hostKey,label:doorLabel(key,f)};
   });
   return doorZones(s,leaves,banks).filter(leaf=>leaf.height>0);

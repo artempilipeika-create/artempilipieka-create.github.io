@@ -1,3 +1,4 @@
+import {frameInfo} from './modus-frame.mjs';
 import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import catalogue from './wardrobe-prime-hinges.json' with {type:'json'};
 import {sectionOf} from './wardrobe-layout.mjs';
@@ -71,9 +72,13 @@ export function specialMass(p,w,h){
  if(p.kind==='fold')return (w+p.returnWidth)*h*18*700/1e9;
  return w*h*p.thickness*(p.kind==='thin'?800:2500)/1e9;
 }
-export const leafDepth=(f,key)=>productionFront(f,key)?.thickness??(hingeCatalogue[settingFor(f,key).article]?.frame==='Z1'?frameDepth:18);
+export const leafDepth=(f,key)=>frameInfo(settingFor(f,key).modusFrame)?.depth??productionFront(f,key)?.thickness??(hingeCatalogue[settingFor(f,key).article]?.frame==='Z1'?frameDepth:18);
 export function selectLeafFrame(front,key,frame){
  const current=settingFor(front,key),product=hingeProduct(front,key);
+ if(current.modusFrame){
+  front.hinges[key]=frame==='Z1'?{...kitchenZ1Default}:{...defaultSetting};
+  return true;
+ }
  const next=chooseHinge(product.kind,current.push,current.article,frame);
  if(!next)return false;
  const setting={...current,article:next.article};
@@ -104,6 +109,12 @@ export function hingeProduct(f,key){
  const setting=settingFor(f,key),p=hingeCatalogue[setting.article];
  if(!p)throw Error('Выберите петлю из каталога для этого фасада.');
  if(!compatibleHinge(p,setting.push))throw Error('Для открывания нажатием выберите петлю без пружины.');
+ if(setting.modusFrame){
+  const frame=frameInfo(setting.modusFrame);
+  if(!frame||frame.article!==p.article||setting.plate!=='175H3100'||setting.push||setting.central||setting.special)
+   throw Error('Проверьте профиль и комплект Blum для рамки Modus.');
+  return {...withMountingPlate(p,setting.plate),frame:setting.modusFrame,backGap:frame.gap};
+ }
  const extra=applications.special[setting.special?.kind];
  if(extra){
   if(setting.special.kind==='fold')return withMountingPlate(hingeCatalogue[setting.special.main==='170'?'71T6550':'71B7550'],'175H3100');
@@ -186,7 +197,7 @@ export function adjustedHingeDoors(s,rows,anchor){
   }
   if(b<=a||high<=low)throw Error('Недостаточно места для выбранного фасада.');
   return {...p,side,left:a,width:b-a,bottom:low,height:high-low,
-   frame:fit.frame,faceOffset:inset?-insetDepth(f,p.key):leafDepth(f,p.key)+(settingFor(f,p.key).push?doorPushGap:0),hostKey:mountKey(s,p.key)};
+   frame:fit.frame,faceOffset:inset?-insetDepth(f,p.key):leafDepth(f,p.key)+(fit.backGap??0)+(settingFor(f,p.key).push?doorPushGap:0),hostKey:mountKey(s,p.key)};
  });
 }
 export function bandKey(f,side,above){

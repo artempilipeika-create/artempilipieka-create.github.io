@@ -1,3 +1,5 @@
+import {drawModusFrame} from './modus-frame-mesh.mjs';
+import {frameInfo} from './modus-frame.mjs';
 import {cabinetKit} from './modus-ms161.mjs';
 import {buildKit,kitAppearance} from './modus-mesh.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
@@ -529,6 +531,8 @@ export class MeshFactory{
         kitchen&&preview.material==='mdf'&&preview.thickness===12?'rawMdf':'front';
       const depth=preview.thickness;
       this.box(group,kind,W,H,depth,0,H/2,(depth-D)/2,kind==='front'?it.body_variant_id:null,ghost,0);
+    }else if(it.blank_front_frame&&it.blank_front_frame!=='Z1'){
+      drawModusFrame(this,group,it,ghost,S);
     }else if(it.blank_front_frame==='Z1'){
       const w=W/2,rails=[[-w,0,1,0,W],[w,0,0,1,H],[w,H,-1,0,W],[-w,H,0,-1,H]];
       for(const [i,[x,y,dx,dy,length]] of rails.entries()){
@@ -664,7 +668,9 @@ export class MeshFactory{
       for(const [part,source] of parts){
         const key='hinge:'+source+':'+side+':'+part;
         const geometry=this.acquire(key,()=>hingeGeometry(source,side,part));
-        const mesh=this.mesh(group,hinge.finish==='ONS'?'frame':'shelfSupport',geometry,key,at.x,hinge.position.y-it.elevation_mm,at.z,null,ghost);
+        const frame=frameInfo(it.assistant_carcass?.spec?.front?.hinges?.[hinge.joined_panel_id?.split(':').at(-1)]?.modusFrame);
+        const shift=frame&&part!=='plate'?side*(frame.seat-16.5):0;
+        const mesh=this.mesh(group,hinge.finish==='ONS'?'frame':'shelfSupport',geometry,key,at.x+shift,hinge.position.y-it.elevation_mm,at.z,null,ghost);
         Object.assign(mesh.userData,{article:part==='plate'?hinge.plate_sku:sample==='thin'?'71B453T':['glass','mirror'].includes(sample)?'71B4500C':hinge.article,hingePart:part});
       }
     }

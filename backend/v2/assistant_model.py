@@ -7,6 +7,7 @@ from typing import Literal, Annotated
 from uuid import UUID
 from pydantic import ConfigDict, Field, StrictBool, model_validator
 from .auth_api import StrictModel
+from . import modus_frames
 from .wall_dryer_fit import dryer_height_error, dryer_depth_error
 
 
@@ -285,6 +286,7 @@ class SpecialFront(StrictModel):
 
 
 class DoorHingeSetting(StrictModel):
+    modusFrame: str | None = Field(default=None,min_length=5,max_length=8,exclude_if=lambda v:v is None)
     article: str
     automatic: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
     manual: Literal[True] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -299,6 +301,11 @@ class DoorHingeSetting(StrictModel):
 
     @model_validator(mode='after')
     def match_article(self):
+        if self.modusFrame:
+            profile=modus_frames.FRAMES.get(self.modusFrame)
+            if (not profile or profile['article']!=self.article or self.plate!='175H3100'
+                    or set(self.model_dump(exclude_none=True))-{'article','plate','modusFrame'}):
+                raise ValueError('Проверьте комплект петли и планки для Modus.')
         product=DOOR_HINGES.get(self.article)
         if not product:raise ValueError('Выберите петлю из каталога для этого фасада.')
         if self.special and (self.article!='71B3550' or self.push or self.plate or self.cover or self.limiter):
@@ -974,6 +981,10 @@ class CarcassDesign(CarcassSpec):
             for key in keys:
                 hinge=(front.hinges or {}).get(key)
                 if not hinge or DOOR_HINGES[hinge.article]['kind']!='inset':
+                    if hinge and hinge.modusFrame:
+                        frame=modus_frames.FRAMES[hinge.modusFrame]
+                        projection=max(projection,frame['depth']+frame['gap'])
+                        continue
                     projection=max(projection,(20.5 if hinge and hinge.article in Z1_HINGES else 18)+(2 if hinge and hinge.push else 0))
         cap_plane=(22.5 if self.surround.upper.frame else 20) if self.surround.upper else projection if front or projection else 18
         return side.projection>cap_plane-100 and side.projection-side.depth<cap_plane
@@ -1346,7 +1357,7 @@ class CarcassDesign(CarcassSpec):
             if cargo_shelf and (side not in ('left','right') or any(h.article!='112595' or h.push for h in self.front.hinges.values())):
                 raise ValueError('Для верхней полки выберите сторону накладных петель.')
             frames=expected if kind=='tall-vitrine' else {'door-upper-'+side} if kind=='tall-appliance' and o.upperVitrine else set()
-            if set(self.front.hinges)!=expected or any((h.article in Z1_HINGES)!=(key in frames) or DOOR_HINGES[h.article]['kind']=='half'
+            if set(self.front.hinges)!=expected or any(bool(h.modusFrame or h.article in Z1_HINGES)!=(key in frames) or DOOR_HINGES[h.article]['kind']=='half'
                                                       for key,h in self.front.hinges.items()):
                 raise ValueError('Выберите совместимые петли для каждой створки.')
 
@@ -1424,7 +1435,7 @@ class CarcassDesign(CarcassSpec):
                 left=end
         configured=f.hinges or {}
         for key in self.doorFittings or {}:
-            if key not in {p[0] for p in leaves} or key in configured and configured[key].article in Z1_HINGES:
+            if key not in {p[0] for p in leaves} or key in configured and (configured[key].modusFrame or configured[key].article in Z1_HINGES):
                 raise ValueError('Выравниватель FLAT требует глухую створку.')
         if configured.keys()-{p[0] for p in leaves}:raise ValueError('Петля относится к отсутствующей створке.')
         for key,left,right,bottom,top in leaves:
@@ -1470,8 +1481,12 @@ class CarcassDesign(CarcassSpec):
                 if not inside and a<right and b>left and start<top and end>bottom:bottom=max(bottom,end+1.5)
             h=top-bottom
             if h<=0:continue
-            framed=setup and setup.article in Z1_HINGES
-            if framed:
+            framed=setup and (setup.modusFrame or setup.article in Z1_HINGES)
+            if setup and setup.modusFrame:
+                if self.thickness!=18 or key in handles:
+                    raise ValueError('Для рамки Modus нужна наружная боковина 18 мм и открывание за рамку.')
+                modus_frames.hinge_count(setup.modusFrame,right-left,h,f.massKg)
+            elif framed:
                 z1_hinge_count(right-left,h,f.massKg)
             if right-left>600 or not (126 if f.autoHinges or framed else 2*f.offset+64)<=h<=(2500 if framed else 2400):
                 if f.swing in ROW_FRONT_KEYS and right-left>600:
@@ -1815,7 +1830,7 @@ class CarcassDesign(CarcassSpec):
             active = ('left','right') if self.front.swing == 'pair' else (self.front.swing,)
             for side in (() if loft or attached else active):
                 fitting = self.front.hinges.get('door-'+side)
-                if not fitting or (fitting.article in Z1_HINGES) != want_glass or DOOR_HINGES[fitting.article]['kind'] == 'half':
+                if not fitting or bool(fitting.modusFrame or fitting.article in Z1_HINGES) != want_glass or DOOR_HINGES[fitting.article]['kind'] == 'half':
                     raise ValueError('Выберите подходящие к фасаду и боковине петли.')
             if not want_glass and any(not value.startswith('board/') for row in self.shelfChoices or [] for value in row):
                 raise ValueError('Для распашного шкафа выберите полки из ЛДСП.')

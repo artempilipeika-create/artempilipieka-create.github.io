@@ -159,7 +159,7 @@ def part_solid(part, item, technical):
         if item['module_type']=='blank':
             frame=Frame(center,angle)
             center=(0,0,0)
-            if item.get('blank_front_frame')=='Z1':
+            if item.get('blank_front_frame'):
                 size=part['width'],part['length'],part['thickness']
         else:
             frame=Frame((item['x'],technical['levels'][item['item_id']],item['z']),angle)

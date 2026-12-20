@@ -19,7 +19,13 @@ export function concealedRail(depth,opening='soft'){
 export const drawerSource='Мульти ящик AKS_доводчика.fr3d';
 
 export function frontProjection(s){
- const faces=activeLeafKeys(s.front).map(key=>hingeProduct(s.front,key).kind==='inset'?0:leafDepth(s.front,key)+(settingFor(s.front,key).push?doorPushGap:0));
+ const faces=activeLeafKeys(s.front).map(key=>{
+  const fit=hingeProduct(s.front,key),depth=leafDepth(s.front,key);
+  // Keep the cabinet datum on the 0.25 mm grid. Only round the clearance
+  // envelope up, never the metal section or the hinge's installation gap.
+  if(fit.backGap)return Math.ceil((depth+fit.backGap)*2)/2;
+  return fit.kind==='inset'?0:depth+(settingFor(s.front,key).push?doorPushGap:0);
+ });
  return Math.max(ovenBottomRecess(s)?18:0,...faces,...(s.drawerBanks??[]).map(b=>b?.kind==='external'?18+(b.railFamily==='concealed'&&b.opening==='push'?4:0):0));
 }
 import {SLIDING_RESERVE} from './modus-ms161.mjs';

@@ -1,3 +1,5 @@
+import {framePicker} from './modus-frame-ui.mjs';
+import {frameSetting} from './modus-frame.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {activeLeafKeys,nominalSide,installedSide,hingeProduct,selectLeafFrame,settingFor,chooseHinge} from './wardrobe-hinge-layout.mjs';
@@ -440,7 +442,20 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    for(const field of ['handles','edgeProfiles'])if(f[field]){delete f[field][key];if(!Object.keys(f[field]).length)delete f[field];}
   };
   const current=hingeProduct(f,leaf.key);
-  const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],current.frame??'board',v=>{
+  const setFrame=code=>{
+   if(ui.fields.thickness!==18||rowFrontMode(f.swing)&&rowInnerHinge(f,leaf.key)){
+    ui.render();
+    ui.output.textContent='Для Modus выберите наружную боковину 18 мм со стороны петли.';
+    return;
+   }
+   clearHandle(leaf.key);
+   (f.hinges??={})[leaf.key]=frameSetting(code);
+   const fittings=ui.fields.doorFittings;
+   if(fittings){delete fittings[leaf.key];if(!Object.keys(fittings).length)delete ui.fields.doorFittings;}
+   ui.changed(true);
+  };
+  const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1'],['Modus','Витрина · Modus с Blum']],current.backGap?'Modus':current.frame??'board',v=>{
+   if(v==='Modus')return setFrame(leaf.width<=450&&leaf.height<=2200?'MZ 01':'MZ 04');
    if(selectLeafFrame(f,leaf.key,v)){
     if(v==='Z1'&&ui.fields.doorFittings){delete ui.fields.doorFittings[leaf.key];if(!Object.keys(ui.fields.doorFittings).length)delete ui.fields.doorFittings;}
     ui.changed(true);return;
@@ -448,6 +463,11 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    ui.output.textContent='Для рамки Z1 с TIP-ON есть накладная беспружинная петля. Выберите накладную посадку или открывание рукой.';
    type.value=current.frame??'board';
   });type.dataset.doorFrame='';
+  if(current.backGap){
+   framePicker(ui,box,current.frame,setFrame,leaf);
+   if(panel.querySelector('button'))box.append(panel.querySelector('button'));
+   return;
+  }
   doorFittingControls(ui,box,leaf,Boolean(current.frame));
   pushControls(ui,box,leaf,clearHandle);
   hingeControls(ui,box,spec,leaf,clearHandle);

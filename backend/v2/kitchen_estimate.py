@@ -106,8 +106,10 @@ def audit_parts(panels, book):
         special = special_front(panel)
         glass = bool(panel.get('estimate_glass') or panel.get('blank_shelf') and
                      not panel['blank_shelf'].startswith('board/'))
-        if panel.get('blank_front_frame')=='Z1':
-            length, width, thick, glass = length-27.5, width-27.5, 4, True
+        if panel.get('blank_front_frame'):
+            from .modus_frames import glass_size
+            width, length = glass_size(panel)
+            thick, glass = 4, True
         edges = None
         sides = BLANK_SIDES.get(panel.get('blank_axis'))
         if glass:

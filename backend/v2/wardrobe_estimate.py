@@ -1,4 +1,5 @@
 """A dated wardrobe quotation, built from the same panel geometry and BOM as production."""
+from . import modus_frames
 import base64
 import gzip
 import hashlib
@@ -397,22 +398,35 @@ def panel_costs(scene, book, lines):
                           f'Отделка МДФ 12 мм · EXPANDO T · {length:g} × {width:g} мм',
                           1, 'шт.', reason='Укажите стоимость отделки плоскостей и торцов. Плита, распил и присадка учтены отдельно.')
         shelf = item.get('blank_shelf') or ''
-        if item.get('estimate_glass') or item.get('blank_front_frame') == 'Z1' or (shelf and not shelf.startswith('board/')):
-            frame = item.get('blank_front_frame') == 'Z1'
-            inset = decimal(27.5) if frame else Decimal(0)
-            glass_length, glass_width = length - inset, width - inset
+        if item.get('estimate_glass') or item.get('blank_front_frame') or (shelf and not shelf.startswith('board/')):
+            frame = item.get('blank_front_frame')
+            definition = modus_frames.FRAMES.get(frame)
+            dx, dy = (definition['dx'],definition['dy']) if definition else (27.5,27.5) if frame else (0,0)
+            glass_length, glass_width = length-decimal(dy), width-decimal(dx)
             area = glass_length * glass_width
-            glass = 'Стекло для фасада Z1' if frame else 'Стекло '+str(thickness)+' мм'
-            facade = frame or item.get('estimate_role') == 'front'
+            glass = 'Стекло для фасада '+frame if frame else 'Стекло '+str(thickness)+' мм'
+            facade = bool(frame) or item.get('estimate_role') == 'front'
             glass_key = glass_price_key(4 if frame else thickness, facade)
             price_key = glass_key if lines.market else None
             # Ordinary 4 mm glass by net area. Do not apply a complete facade price to a frame.
             record = book.get('glassRates', {}).get(glass_key, {})
-            lines.add('materials', price_key or glass, GLASS_MATERIALS.get(price_key, glass),
+            lines.add('materials', glass if definition else price_key or glass,
+                      glass+' · 4 мм' if definition else GLASS_MATERIALS.get(price_key, glass),
                       area/1000000, 'м²', record.get('price'), record=record, price_key=price_key)
             if glass_key in ('glass:z1:4', 'glass:shelf:4'):
                 lines.work(operations, 'glass-cut-4', (glass_length + glass_width) * 2 / 1000)
-            if frame:
+            if definition:
+                for member, span in modus_frames.members(frame, float(width), float(length)):
+                    sku = member['sku']
+                    lines.add('hardware', 'modus-frame:'+sku, 'Профиль Modus '+sku, decimal(span)/1000,
+                              'м', article=sku, reason='Согласовать отделку и цену за погонный метр.')
+                square = bool(definition['bias'])
+                lines.add('hardware','modus-joints:'+frame,
+                          'Саморез М3,5×30 · '+frame if square else 'Комплект уголков Modus · '+frame,
+                          6 if square else 1, 'шт.' if square else 'компл.', reason='Уточнить цену крепежа рамки.')
+                lines.add('work','modus-machining:'+frame,'Обработка рамки '+frame+' и установка стекла',
+                          1,'шт.',reason=modus_frames.operations(frame)+' Уточнить цену обработки и расходников.')
+            elif frame:
                 profile = book.get('frameZ1', {})
                 lines.add('hardware', 'frame-z1', profile.get('name', 'Алюминиевый профиль Z1'),
                           (length+width)*2/1000, 'м', profile.get('price'), record=profile)
@@ -782,7 +796,8 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             if rule is None and item.get('module_type')=='blank' and row not in (kit or {}).get('rows',[]):
                 lines.add('work','drilling-unverified:'+(article or name),'Присадка · '+name,None,'шт.',
                           reason='Уточнить схему присадки')
-            if rule is not None and qty is not None:
+            metal = item.get('blank_front_frame') in modus_frames.FRAMES and article.startswith('71')
+            if rule is not None and qty is not None and not metal:
                 drill_costs(operations, lines, rule, qty, frame=(profile or '').startswith('z1:'))
             if (profile or '').endswith('joint:cam') and not article:
                 continue

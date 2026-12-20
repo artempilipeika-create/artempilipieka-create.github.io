@@ -1,3 +1,4 @@
+import {frameInfo,framePlan,frameRows} from './modus-frame.mjs';
 import {onHalfMm,halfMm} from './part-size.mjs';
 import {machiningError} from './panel-machining.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
@@ -86,8 +87,15 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
     const issue=validateEdgePull(h,b.width,b.length,b.thickness);
     if(issue)return issue;
   }
-  const framed=input.blank_front_frame==='Z1';
-  if(framed&&(!door||b.thickness!==20.5||b.code!=='0000'||input.blank_edge_pull||input.blank_machining?.length||input.body_variant_id))return 'Для витрины Z1 нужны рамка 20,5 мм и стекло 4 мм.';
+  const framed=!!input.blank_front_frame,modus=frameInfo(input.blank_front_frame);
+  if(framed&&input.blank_front_frame!=='Z1'){
+    const setup=input.assistant_carcass?.spec?.front?.hinges?.[key];
+    if(!modus||(input.assistant_carcass&&(setup?.modusFrame!==input.blank_front_frame||setup.article!==modus.article))||!door||b.thickness!==modus.depth||
+       b.code!=='0000'||input.blank_edge_pull||input.blank_machining?.length||input.body_variant_id||input.blank_lamination)
+      return 'Проверьте профиль, петлю и стекло 4 мм для Modus.';
+    try{framePlan(input.blank_front_frame,b.width,b.length);}catch(e){return e.message;}
+  }
+  if(framed&&!modus&&(!door||b.thickness!==20.5||b.code!=='0000'||input.blank_edge_pull||input.blank_machining?.length||input.body_variant_id))return 'Для витрины Z1 нужны рамка 20,5 мм и стекло 4 мм.';
   const raw=input.blank_front_material;
   if(raw&&(!door||!['glass','mirror','mdf'].includes(raw)||b.thickness!==(raw==='mdf'?12:6)||b.code!=='0000'||framed||
      input.body_variant_id||input.blank_edge_pull||input.blank_machining?.length))return 'Проверьте материал специального фасада без ПВХ.';
@@ -149,6 +157,8 @@ export function blanksCSV(items,materialLookup=()=>null){
   const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const header=['Название','Длина, мм','Ширина, мм','Толщина, мм','Кромка 1','Кромка 2','Кромка 3','Кромка 4','Код ПВХ','ПВХ, м','Материал','Артикул','Материал (ID)','Распил длина, мм','Распил ширина, мм','ПВХ толщина, мм'];
   const rows=items.filter(it=>it.module_type==='blank').flatMap(it=>{
+    if(frameInfo(it.blank_front_frame))return frameRows(it).map(([name,h,w,t,material,sku])=>
+      [it.name+' · '+name,h,w,t,0,0,0,0,'0000','0,00',material,sku,'',h,w,'']);
     if(it.blank_front_frame==='Z1'){
       const glassH=it.height-27.5,glassW=it.width-27.5;
       const row=(name,h,w,t,material,sku)=>[it.name+' · '+name,h,w,t,0,0,0,0,'0000','0,00',material,sku,'',h,w,''];

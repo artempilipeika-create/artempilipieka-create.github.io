@@ -130,7 +130,8 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
  });
  const sinkOffset=sinkDoorHingeOffset(spec),offset=sinkOffset??spec.front.offset,step=(door.height-2*offset)/(count-1);
  const ideal=Array.from({length:count},(_,i)=>sinkOffset&&i===count-1?door.height-offset:Math.round(offset+i*step));
- const low=Math.max(31,host.elevation_mm-zero+26),high=Math.min(door.height-31,host.elevation_mm+host.height-zero-26);
+ const endClearance=fit.backGap?49:31;
+ const low=Math.max(endClearance,host.elevation_mm-zero+26),high=Math.min(door.height-endClearance,host.elevation_mm+host.height-zero-26);
  // Start with a spread that leaves room for both end offsets between
  // adjacent axes. In tight openings the measured hardware minimum still applies.
  const spacing=hasDrawers?Math.max(64,Math.floor(Math.min(step,2*offset))):64;
@@ -284,7 +285,8 @@ export function doorHinges(door,items,constraintsOnly=false){
  const x=at.x+sign*host.width/2,z=leaf.z-door.depth/2;
  const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-meetingGap(front,key,spec))/2:host.width-1.5;
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
- const expectedZ=outerAt.z+outer.depth/2+(fit.kind==='inset'?-door.depth-insetDepth(front,key):settingFor(front,key).push?doorPushGap:0);
+ if(fit.backGap&&(host.width!==18||hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus нужна наружная боковина 18 мм.');
+ const expectedZ=outerAt.z+outer.depth/2+(fit.backGap??0)+(fit.kind==='inset'?-door.depth-insetDepth(front,key):settingFor(front,key).push?doorPushGap:0);
  // Previously saved AQ overlay doors can carry the original 3 mm seat.
  const oldAQ=settingFor(front,key).push===true&&fit.kind!=='inset'&&Math.abs(z-expectedZ-1)<.01;
  if((Math.abs(z-expectedZ)>.01&&!oldAQ)||Math.abs(leaf.x-sign*door.width/2-(x-sign*overlay))>.01)
@@ -338,7 +340,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  const native=opening&&opening!==true&&fit.pushNative?fit.pushNative:fit;
  return axes.map(y=>({
    ...(settingFor(front,key).special?{previewApplication:settingFor(front,key).special.kind}:{}),
-   name:'Петля '+(fit.plate?'Blum ':'')+fit.series+' · '+door.name,article:fit.sku??fit.article,source_file:native.file,source_sha256:native.sha,...(fit.plate?{...(fit.frame?{wardrobe_z1_hinge:true}:{}),hinge_variant:fit.article,plate_sku:fit.plate.sku,finish:fit.finish}:{}),
+   name:'Петля '+(fit.plate?'Blum ':'')+fit.series+' · '+door.name,article:fit.sku??fit.article,source_file:native.file,source_sha256:native.sha,...(fit.plate?{...(hingeCatalogue[fit.article]?.frame?{wardrobe_z1_hinge:true}:{}),hinge_variant:fit.article,plate_sku:fit.plate.sku,finish:fit.finish}:{}),
    door_side:side,host_blank_id:host.item_id,joined_panel_id:door.item_id,rotation:angle,
    position:{...worldPoint({x,z},angle),y:door.elevation_mm+y},elastic_resize:false
  }));

@@ -93,8 +93,10 @@ export class StateAdapter{
       if(checkMaterial&&it.body_variant_id){
         const mismatch=blankMaterialError(it,this.material(it.body_variant_id));if(mismatch)return mismatch;
       }
-      const precision=it.blank_plinth_joint?8:it.blank_axis==='front'||it.assistant_carcass||it.kitchen_trim?4:2;
-      if(!Number.isInteger(it.x*precision)||!Number.isInteger(it.z*precision)||![0,90,180,270].includes(it.rotation))return 'Положение с шагом 0,5 мм, поворот с шагом 90°';
+      const metal=it.blank_front_frame&&it.blank_front_frame!=='Z1';
+      const precision=metal?20:it.blank_plinth_joint?8:it.blank_axis==='front'||it.assistant_carcass||it.kitchen_trim?4:2;
+      const aligned=v=>metal?Math.abs(v*precision-Math.round(v*precision))<1e-6:Number.isInteger(v*precision);
+      if(!aligned(it.x)||!aligned(it.z)||![0,90,180,270].includes(it.rotation))return 'Положение с шагом '+String(1/precision).replace('.',',')+' мм, поворот с шагом 90°';
       return placementError(it,items,this.room);
     }
     const tall=isTallModule(it);

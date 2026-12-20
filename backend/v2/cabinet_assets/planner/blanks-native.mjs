@@ -1,3 +1,5 @@
+import {installedSide as frameSide} from './wardrobe-hinge-layout.mjs';
+import {frameInfo} from './modus-frame.mjs';
 import {seamNote} from './wardrobe-back.mjs';
 import {includeSinkDrawers} from './sink-drawer-native.mjs';
 import {sinkBoard} from './furniture-core.mjs';
@@ -38,6 +40,14 @@ export const BLANK_SOURCES={"0000": {"file": "Заготовка_1.Без ПВХ
 export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const error=validateBlank(it);if(error)throw Error(error);
  if(it.blank_lamination)throw Error(it.name+' · для склейки 18 + 18 мм выберите «Раскрой» или скачайте деталировку Excel.');
+ const profile=frameInfo(it.blank_front_frame);
+ if(profile){
+  if(!it.assistant_carcass)throw Error('Для рамки Modus нужна боковина шкафа с петлями Blum.');
+  const side=frameSide(it.assistant_carcass.spec.front,it.item_id.split(':').at(-1));
+  return {name:it.name,blank_item_id:it.item_id,source_file:profile.file,source_sha256:profile.sha,
+   modus_frame:{code:it.blank_front_frame,side},target:{width:it.width,height:it.height,depth:it.depth},
+   position:{x:it.x,y:it.elevation_mm,z:it.z},rotation:it.rotation||0,production_note:it.production_note||''};
+ }
  if(it.blank_front_frame==='Z1'){
   // BAZIS's nominal envelope has 2 mm on each edge of the physical frame.
   const delta=worldPoint({x:0,z:.75},it.rotation||0);

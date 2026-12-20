@@ -1,4 +1,5 @@
 """Production-oriented PDF specification for a saved 3D project."""
+from . import modus_frames
 from io import BytesIO
 from pathlib import Path
 from html import escape
@@ -545,13 +546,16 @@ def _panel_hardware(it):
         return [_row('Эксцентриковая стяжка для плиты 18 мм',pairs),
                 _row('Шкант деревянный 8×35',pairs,'pcs',TRIM_JOINT['dowel_article'])],None
     upper=surround.get('upper')
-    if it.get('blank_front_frame')=='Z1':
-        from .assistant_model import AKS_PUSH, Z1_HINGES, z1_hinge_count
+    if it.get('blank_front_frame'):
+        from .assistant_model import AKS_PUSH, DOOR_HINGES, z1_hinge_count
         main=spec.get('front') or {}
         mezz=key.startswith('mezz-door-')
         setup={'article':'70T950A.TL','push':upper['push']} if mezz else main['hinges'][key]
-        fit=Z1_HINGES[setup['article']]
-        count=z1_hinge_count(it['width'],it['height'],None if mezz else main.get('massKg'))
+        fit=DOOR_HINGES[setup['article']]
+        if code:=setup.get('modusFrame'):
+            count=modus_frames.hinge_count(code,it['width'],it['height'],main.get('massKg'))
+        else:
+            count=z1_hinge_count(it['width'],it['height'],None if mezz else main.get('massKg'))
         rows=_blum_hardware(fit,upper.get('plate') if mezz else setup.get('plate'),count)
         push=setup.get('push')
         if isinstance(push,dict):
@@ -769,6 +773,8 @@ def module_contents(it):
                 if kind=='mdf' else 'CRISTALLO · полировка по периметру, приклейка площадок без сверления.'))
     if ':fold-return-door-' in it.get('item_id',''):
         return 'Вторая створка · ответная планка 173L6100. Чашка 79T8500 на основной створке.'
+    if (code:=it.get('blank_front_frame')) in modus_frames.FRAMES:
+        return 'Рамка Modus '+code+' · '+modus_frames.operations(code)
     if it.get('blank_front_frame')=='Z1':
         return 'Распашная витрина. Петли закрепить в алюминиевой стойке Z1, выбранные ответные планки H0 — на стойке корпуса.'
     grip=it.get('blank_edge_pull')
@@ -849,6 +855,10 @@ def module_contents(it):
 def module_materials(it,body,front,materials=None):
     if kind:=it.get('blank_front_material'):
         return [(SPECIAL_MATERIALS[kind],f"{it['height']:g} × {it['width']:g} мм")]
+    if (code:=it.get('blank_front_frame')) in modus_frames.FRAMES:
+        pane_w,pane_h=modus_frames.glass_size(it)
+        rows=[('Стекло 4 мм',f"{pane_w:g} × {pane_h:g} мм")]
+        return rows+[(f"Modus {p['sku']}",f"{length:g} мм") for p,length in modus_frames.members(code,it['width'],it['height'])]
     if it.get('blank_front_frame')=='Z1':
         w,h=it['width'],it['height']
         return [('Профиль Z1',f"2 × {h:g} мм и 2 × {w:g} мм · рез 45°"),('Стекло 4 мм',f"{w-27.5:g} × {h-27.5:g} мм")]
