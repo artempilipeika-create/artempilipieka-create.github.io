@@ -146,11 +146,14 @@ def audit_ready():
         spec=items[0]['assistant_carcass']['spec']
         breakdown={k:g['total'] for k,g in q['groups'].items()}
         vendors=sorted({urlsplit(s).hostname for g in q['groups'].values() for r in g['rows']
-                        for s in (r.get('source'),(r.get('supplier') or {}).get('url')) if s and s.startswith('http')})
+                        for s in (r.get('source'),r['supplier'].get('url') if isinstance(r.get('supplier'),dict) else r.get('supplier')) if s and s.startswith('http')})
+        print('PLAIN',key,sorted({(k,r.get('supplier')) for k,g in q['groups'].items() for r in g['rows'] if isinstance(r.get('supplier'),str)}),flush=True)
         print('AUDIT',key,json.dumps(dict(cost=breakdown,vendors=vendors,dimensions=[spec[k] for k in ('width','height','depth')],parts=sum(len(g['rows']) for g in q['groups'].values())),ensure_ascii=False),flush=True)
         assert round(sum(breakdown.values()),2)==q['total']
         assert not any(v.endswith('.ru') for v in vendors)
         assert any(r.get('article')=='MS 161 A25' for r in q['groups']['hardware']['rows'])
+        doc=PdfReader(BytesIO(render('QA',scene,q)))
+        assert not any('.ru/' in a.get_object().get('/A',{}).get('/URI','') for p in doc.pages for a in p.get('/Annots',[]))
 
 
 if __name__=='__main__':
