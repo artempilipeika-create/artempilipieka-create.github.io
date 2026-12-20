@@ -212,7 +212,6 @@
  #planner-assistant-dialog[data-cell-view] .wardrobe-figure [data-clear-level] text{font-size:12px}
  #planner-assistant-dialog[data-cell-view][data-zoom] .assistant-drawing{grid-template-rows:auto minmax(250px,56dvh) auto}
  #planner-assistant-dialog[data-cell-view][data-zoom] .assistant-visuals{grid-template-columns:1fr}
- #planner-assistant-dialog[data-cell-view][data-zoom] .wardrobe-live{display:none}
  #planner-assistant-dialog[data-interior] .assistant-fields :is(legend,input,button,select){scroll-margin-top:calc(27dvh + 83px)}
 }
 #planner-assistant-dialog .rod-editor{display:grid;gap:10px;min-width:0}
@@ -328,7 +327,8 @@
 }
 #planner-assistant-dialog.assistant-wizard[data-zoom]{width:calc(100vw - 12px);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);padding:12px}
 #planner-assistant-dialog[data-zoom]>:not(.assistant-grid),
-#planner-assistant-dialog[data-zoom] :is(.assistant-fields,.wardrobe-live){display:none}
+#planner-assistant-dialog[data-zoom] .assistant-fields,
+#planner-assistant-dialog[data-zoom]:not([data-preview-expanded],[data-coupe]) .wardrobe-live{display:none}
 #planner-assistant-dialog[data-zoom] .assistant-grid,#planner-assistant-dialog[data-zoom] .assistant-visuals{display:block;position:static}
 #planner-assistant-dialog.assistant-wizard[open][data-zoom] .assistant-visuals .assistant-drawing{
  height:calc(100dvh - 40px);min-height:0;grid-template-rows:auto minmax(0,1fr) auto;
