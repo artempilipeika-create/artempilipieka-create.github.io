@@ -29,4 +29,4 @@ jobs:
           pip install -q Pillow numpy==2.5.4
           node --test tests/webgl/modus-options.test.mjs tests/webgl/surface-maps.test.mjs tests/webgl/materials.test.mjs tests/webgl/material-appearance.test.mjs
           python tests/webgl/material_map_audit.py
-          python tests/webgl/material_map_smoke.py
+          python tests/webgl/material_map_smoke.py --live
