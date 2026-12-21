@@ -1,3 +1,4 @@
+import {gapControls,customGaps} from './facade-gaps.mjs';
 import {installedChoices} from './kitchen-installed-ui.mjs';
 import {isTW,kbLower} from './kitchen-installed.mjs';
 import {kbChoices} from './kitchen-upper-kb-ui.mjs';
@@ -51,7 +52,7 @@ import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {kitchenLoftFields,kitchenLoftHosts} from './kitchen-loft.mjs';
 import {loftHardwareNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
-import {KITCHEN_MEZZANINE_DEFAULT,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
+import {KITCHEN_MEZZANINE_DEFAULT,currentKitchenSetup,fetchKitchenFinishes,kitchenManualOverrides,normalizeKitchenPlanning,startKitchenPlanning} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(text,action){
@@ -227,7 +228,8 @@ export class AIKitchenUI{
   const a=this.app.adapter,state=a.state;
   try{
    if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
-   await fetchKitchenFinishes(this.app.bridge,state.kitchenParameters?.frontMaterialId,state.kitchenParameters?.lowerDrawers||id==='base-drawer-unit',state.kitchenParameters?.upperKB);
+   const planned=currentKitchenSetup(a);
+   await fetchKitchenFinishes(this.app.bridge,planned?.frontMaterialId,planned?.lowerDrawers||id==='base-drawer-unit',planned?.upperKB);
    if(a.state!==state)return;
    if(id==='wall-dryer'||pulloutModels.includes(id)){this.open(null,'inside',false,id);return;}
    if(['tall-appliance','tall-cargo','wall-loft','wall-corner'].includes(id)){this.open(null,'size',false,id);return;}
@@ -289,7 +291,8 @@ export class AIKitchenUI{
    this.fields.workshop={...this.fields.workshop,cargoFloor:true,cargoAuto:true};
    this.fields.handle='none';
   }
-  this.planning=this.app.adapter.state.kitchenParameters?.lowerHeight==null?null:normalizeKitchenPlanning(this.app.adapter.state.kitchenParameters);
+  const effective=currentKitchenSetup(this.app.adapter);
+  this.planning=effective?.lowerHeight==null?null:normalizeKitchenPlanning(effective);
   this.inherited=Boolean(this.planning&&!isTall(id)&&id!=='wall-loft'&&!replaceSource);
   this.manual=Boolean(this.fields.kitchenOverrides?.length||this.fields.drawerPins?.some(Boolean)||this.fields.drawerLengths?.some(Boolean)||this.fields.hiddenDrawer?.guideLength);
   this.originalFields=structuredClone(this.fields);
@@ -429,6 +432,7 @@ export class AIKitchenUI{
    const read=assemblyOptions(this.form,build,{title:'Конструктив и крепёж корпуса',fit:fitsFor(f.id),
     rails:base,depth:f.depth,base:base||isTall(f.id)?'overlay':'inset',
     change:()=>{f.build=read();this.draw();}});
+   gapControls(this.form,'Зазоры фасадов',f.facadeGaps,g=>{f.facadeGaps=customGaps(g);this.draw();});
   }
   const grid=el('div');grid.className='ai-kitchen-grid';this.form.append(grid);
   if(basket&&this.tab==='inside')grid.classList.add('ai-pullout-settings');
@@ -2002,13 +2006,19 @@ export class AIKitchenUI{
    if(this.fields!==original||!this.dialog.open)return;
    const a=this.app.adapter,id=this.current?.metadata.group_id,targets=this.heightScope==='row'?kitchenRow(lowerMembers(a.items),id).map(x=>x.id):this.heightScope==='selected'?[...this.chosenIds]:[];
    const fields=this.fields;
-   if(this.inherited&&this.manual)fields.kitchenOverrides=kitchenManualOverrides(this.originalFields,fields);
+   if(this.inherited){
+    const changes=kitchenManualOverrides(this.originalFields,fields);
+    fields.kitchenOverrides=this.manual?changes:changes.filter(k=>['gaps','construction'].includes(k));
+   }
    if(isTall(fields.id)&&this.planning){
-    const changed=kitchenManualOverrides(this.originalFields,fields).filter(k=>['handle','position'].includes(k));
+    const changed=kitchenManualOverrides(this.originalFields,fields).filter(k=>['handle','position','gaps','construction'].includes(k));
     if(changed.length)fields.kitchenOverrides=[...new Set([...(fields.kitchenOverrides??[]),...changed])];
    }
-   const gid=this.change('Параметры кухонных шкафов',()=>saveKitchen(a,{fields,worktopChoice:this.worktopChoice,current:this.current,replaceSource:this.replaceSource,heightIds:targets,materialRoles:[...this.changedRoles],
-    wholeKitchen:this.wholeKitchen,projectFixing:this.projectFixing,fixture:this.fixture,stamp:this.stamp,returnFields:this.returnDirty?this.returnArm.fields:null}));
+   const gid=this.change('Параметры кухонных шкафов',()=>{
+    if(!this.current&&!this.replaceSource&&this.planning&&!a.state.kitchenParameters)startKitchenPlanning(a);
+    return saveKitchen(a,{fields,worktopChoice:this.worktopChoice,current:this.current,replaceSource:this.replaceSource,heightIds:targets,materialRoles:[...this.changedRoles],
+    wholeKitchen:this.wholeKitchen,projectFixing:this.projectFixing,fixture:this.fixture,stamp:this.stamp,returnFields:this.returnDirty?this.returnArm.fields:null});
+   });
    if(gid){this.dialog.close();this.app.scene.cabinetSelection=gid;this.app.sync();if(!id)this.app.scene.fit('selected');a.status(id||this.replaceSource?'Изменения применены.':fields.id==='wall-loft'?'Антресоль добавлена.':fields.id.startsWith('wall-')?'Верхний шкаф добавлен.':isBase(fields.id)?'Нижний шкаф добавлен.':'Пенал добавлен.');}
   }catch(error){this.status.textContent=error.message;}
   finally{if(this.fields===original&&this.dialog.open)this.saveButton.disabled=false;}

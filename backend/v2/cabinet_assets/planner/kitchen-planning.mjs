@@ -1,3 +1,4 @@
+import {customGaps} from './facade-gaps.mjs';
 import {dryerFor} from './wall-dryer.mjs';
 import {kbFields,kbFit,kbModel,kbThickness} from './kitchen-upper-kb.mjs';
 import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
@@ -22,7 +23,7 @@ export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowe
  upperBack:'overlay',upperHanger:'auto',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
  penalLowerHandle:null,frontMaterialId:KITCHEN_OAK_FRONT});
 export const KITCHEN_DRAWER_BOARD='48643b1e-bccb-517a-85d1-a5368682088a'; // BYSPAN 16 мм, Белый 601 PE
-export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction'];
+export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction','gaps'];
 const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 
 export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
@@ -42,6 +43,13 @@ export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT,drawer
  if(drawers)await fetchDrawerBoardDefaults(bridge);
 }
 
+// Reading a fresh order must not write to the scene until the user adds a module.
+export function currentKitchenSetup(adapter){
+ if(adapter.state.kitchenParameters)return adapter.state.kitchenParameters;
+ if(!globalThis.MF_CASE_DEFAULTS?.some(r=>r.product==='kitchen'&&r.part==='production'))return null;
+ if(adapter.items.some(it=>it.assistant_carcass?.spec.kitchenModel||kitchenGroup(it)))return null;
+ return newKitchenSettings(KITCHEN_PLANNING_DEFAULTS);
+}
 export function startKitchenPlanning(adapter){
  if(adapter.state.kitchenParameters||adapter.items.some(it=>it.assistant_carcass?.spec.kitchenModel||kitchenGroup(it)))return;
  adapter.state.kitchenParameters=newKitchenSettings(KITCHEN_PLANNING_DEFAULTS);
@@ -49,7 +57,7 @@ export function startKitchenPlanning(adapter){
 
 export function kitchenManualOverrides(before,after){
  const fieldKeys={
-  construction:['build'],hinge:['hinge'],drawers:['drawerSeries'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle','kitchenKB'],
+  gaps:['facadeGaps'],construction:['build'],hinge:['hinge'],drawers:['drawerSeries'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle','kitchenKB'],
   position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body'],edging:['edging'],feet:['feet','plinthHeight']
  };
  const values=(fields,keys)=>keys[0]==='materials'?fields.materials?.[keys[1]]:keys.map(k=>fields[k]??null);
@@ -105,7 +113,11 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  const result={...fields};
  const lower=fields.id.startsWith('base-'),upper=fields.id.startsWith('wall-')&&fields.id!=='wall-loft',tall=fields.id.startsWith('tall-');
  const inherited=key=>!fields.kitchenOverrides?.includes(key);
- const build=preferences.builds?.[lower?'lower':tall?'tall':'upper'];
+ const tier=lower?'lower':tall?'tall':'upper',build=preferences.builds?.[tier];
+ if(inherited('gaps')&&preferences.facadeGaps){
+  const g=customGaps(preferences.facadeGaps[tier]);
+  if(g)result.facadeGaps=g;else delete result.facadeGaps;
+ }
  if(build&&inherited('construction'))result.build=structuredClone(build);
  if(preferences.edging&&inherited('edging'))result.edging={...preferences.edging};
  const leg=plinthFeet.find(p=>p.article===fields.feet);

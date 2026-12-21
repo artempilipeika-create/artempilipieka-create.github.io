@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
 from .activity_api import note as activity_note
-from .assistant_model import KitchenRows, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, UpperKB, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import KitchenRows, KitchenGaps, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, UpperKB, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .localization import document_language
 from .security import identity,error
@@ -224,6 +224,7 @@ class KitchenMezzanine(StrictModel):
 
 
 class KitchenParameters(KitchenCabinetOffsets):
+    facadeGaps: KitchenGaps | None = Field(default=None,exclude_if=lambda v:v is None)
     builds: KitchenRows | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHinge: Literal['112595','71B3550'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerDrawers: KitchenDrawerSeries | None = Field(default=None,exclude_if=lambda v:v is None)

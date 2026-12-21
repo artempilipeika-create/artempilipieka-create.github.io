@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Request
 from pydantic import Field, StringConstraints, model_validator
 
-from .assistant_model import (Assembly, CarcassJoints, EdgingSettings, KitchenCabinetOffsets, KitchenDrawerSeries,
+from .assistant_model import (KitchenGaps, FacadeGaps, Assembly, CarcassJoints, EdgingSettings, KitchenCabinetOffsets, KitchenDrawerSeries,
                               KitchenHandlePreset, UpperKB, PullGroup, RearMount, UpperHanger, WardrobeFeet, DOOR_HINGES, METAL_DRAWER_KITS)
 from .auth_api import StrictModel
 from .db import transaction
@@ -14,7 +14,7 @@ from .security import error
 from .wardrobe_library import Version, owner
 
 Product = Literal['wardrobe', 'coupe', 'dresser', 'bedside', 'desk', 'kitchen']
-Part = Literal['case', 'joints', 'hardware']
+Part = Literal['case', 'joints', 'hardware', 'production']
 Row = Literal['lower','upper','tall']
 Fit = Literal['inset','overlay']
 Rear = Literal['module','overlay','sides','perimeter','quarter']
@@ -93,6 +93,32 @@ class KitchenHardware(StrictModel):
     penalLowerHandle: KitchenHandlePreset | None = None
 
 
+class ProductProfile(StrictModel):
+    case: Cabinet
+    joints: Fasteners
+    hardware: Hardware
+    facadeGaps: FacadeGaps | None = None
+
+
+class KitchenProfile(StrictModel):
+    case: KitchenCase
+    joints: KitchenJoints
+    hardware: KitchenHardware
+    plinthHeight: int = Field(ge=60,le=300,strict=True)
+    worktopThickness: int = Field(ge=12,le=100,strict=True)
+    frontMaterialId: UUID
+    facadeGaps: KitchenGaps
+
+    @model_validator(mode='after')
+    def complete(self):
+        tiers={'lower','upper','tall'}
+        if any(set(group)!=tiers for group in (self.facadeGaps,self.case.builds,self.joints.builds)):
+            raise ValueError('Укажите все три ряда кухни.')
+        if self.case.back=='perimeter' and (self.case.backOffset or 0)>75.5:
+            raise ValueError('Проверьте паз нижнего ряда.')
+        return self
+
+
 class Preset(StrictModel):
     product: Product
     part: Part
@@ -105,6 +131,7 @@ class Preset(StrictModel):
         models = {'case': Cabinet, 'joints': Fasteners, 'hardware': Hardware}
         if self.product=='kitchen':
             models = {'case': KitchenCase, 'joints': KitchenJoints, 'hardware': KitchenHardware}
+        models['production'] = KitchenProfile if self.product=='kitchen' else ProductProfile
         data = models[self.part].model_validate(self.settings)
         self.settings = data.model_dump(mode='json',exclude_unset=True,by_alias=True)
         if not self.settings or '\x00' in self.name or '\\u0000' in json.dumps(self.settings):

@@ -35,12 +35,18 @@ async function start(){
  const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
  $('commercial-cut-link').hidden=!currentUser.capabilities.commercial_cut;
  $('three-d-link').hidden=!design;
+ const productionAccess=!!(design&&currentUser.account_status==='active'&&currentUser.email_verified);
+ $('my-production').hidden=!productionAccess;
  await syncAccountB3d(currentUser,true);
  $('customer-projects').hidden=staff;
  const pricing=currentUser.account_status==='active'&&
    (staff?design&&currentUser.roles.some(r=>r==='manager'||r==='admin'):currentUser.email_verified);
  $('estimate-settings').hidden=!pricing;
  $('material-prices').hidden=!pricing;
+ if(productionAccess&&/^#production(?:-|$)/.test(location.hash)){
+  await openMyProduction(location.hash.slice('#production-'.length));
+  return;
+ }
  if(location.hash==='#material-prices'&&pricing){await materialPrices();return;}
  await workspaceStart();
  if(location.hash==='#language')showLanguagePreferences();
@@ -205,6 +211,18 @@ $('resend-verification').onclick=()=>run(async()=>{
 $('logout').onclick=()=>run(async()=>{await api('/auth/logout','POST',{});content.replaceChildren();currentUser=null;await start();});
 $('verify').onclick=()=>run(async()=>{await api('/auth/email-verification/request','POST',{});message('Письмо с подтверждением отправлено. Проверьте почту и папку «Спам».');});
 $('orders').onclick=()=>run(()=>currentUser.roles.includes('client')?list():staffHome());
+async function openMyProduction(product){
+ heading('Моё производство','Сохраните свои правила сборки. В конструкторе выбирайте вариант и меняйте его для конкретного заказа.');
+ const root=node('div');root.id='mf-production';content.append(root);
+ if(!$('production-style')){
+  const sheet=node('link');
+  Object.assign(sheet,{id:'production-style',rel:'stylesheet',href:'/account/planner/production.css'});
+  document.head.append(sheet);
+ }
+ const {productionPage}=await import('/account/planner/production-ui.mjs');
+ if(root.isConnected)await productionPage(root,api,product);
+}
+$('my-production').onclick=()=>run(()=>openMyProduction('kitchen'));
 $('customer-projects').onclick=()=>run(customerProjects);
 $('profile').onclick=()=>run(async()=>{const p=await api('/account/profile');content.replaceChildren(node('h1','Данные клиента'));const f=node('form');for(const [key,label]of[['display_name','Имя клиента'],['company_name','Компания']]){const l=node('label',label),i=node('input');i.name=key;i.maxLength=200;i.value=p[key];l.append(i);f.append(l);}const save=node('button','Сохранить');f.append(save);f.onsubmit=e=>{e.preventDefault();run(async()=>{await api('/account/profile','PATCH',Object.fromEntries(new FormData(f)));message('Данные сохранены. Ранее созданные документы не изменены.');});};content.append(f);});
 function showLanguagePreferences(){

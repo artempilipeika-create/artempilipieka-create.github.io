@@ -1,3 +1,4 @@
+import {customGaps,drawerGaps} from './facade-gaps.mjs';
 import {kbFit,kbModel,kbThickness} from './kitchen-upper-kb.mjs';
 import {setFrontWidths,widthPlan} from './wardrobe-row-fronts.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
@@ -121,12 +122,13 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
      basketKey:s?.kitchenBasket?.variant??({'base-cargo':'114066','base-geo':'122848'})[id],
      basketArticle:s?.kitchenBasket?.article??({'base-cargo':'114066','base-geo':'122848','base-basket':'114062'})[id],
      basketCount:s?.kitchenBasket?.count??1,sinkDrop:s?.kitchenBasket?.sinkDrop}:{} ),shelfChoices:Array.from({length:3},(_,i)=>s&&i<shelves?(s.shelfChoices?.[0]?.[i]??'board/95388'):standard),
-    ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?{drawerUnitReference:{height:s.height,gola:Boolean(s.front?.topProfile),
+    ...(id==='base-drawer-unit'&&s?.drawerBanks?.[0]?{drawerUnitReference:{height:s.height,gaps:drawerGaps(s),gola:Boolean(s.front?.topProfile),
       pull:s.front?.topProfile?'118124':s.workshop?.pull??'none',position:s.kitchenHandlePosition??null,bank:structuredClone(s.drawerBanks[0]),
       ...(s.machining?{machining:structuredClone(s.machining)}:{})}}:{}),
    ...(vitrine&&s?.front?.widthMode==='manual'?{vitrineLeftWidth:s.front.leafWidths['door-left']}:{}),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.modusFrame?kitchenZ1Default.article:savedHinges?.[firstDoor]?.article??kitchenZ1Default.article):id==='tall-appliance'?savedHinges?.['door-lower-'+s?.front?.swing]?.article??(!s?.workshop?.upperVitrine?savedHinges?.['door-upper-'+s?.front?.swing]?.article:null)??'112595':s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
-   ...(s?.kitchenModusFit?{kitchenModusFit:structuredClone(s.kitchenModusFit)}:{}),
+   ...(s?.facadeGaps?{facadeGaps:structuredClone(s.facadeGaps)}:{}),
+    ...(s?.kitchenModusFit?{kitchenModusFit:structuredClone(s.kitchenModusFit)}:{}),
    ...(s?.kitchenKB?{kitchenKB:{...s.kitchenKB},bodyThickness:s.thickness}:{}),
    backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
     feet:s?.feet?.article??'86502',...(s?.kitchenPullMap?{pullMap:structuredClone(s.kitchenPullMap),drawerUnitHadExceptions:true}:{}),handle:id==='wall-loft'?'none':s?.kitchenBasePull??(separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080')),
@@ -197,6 +199,7 @@ export function kitchenSpec(f){
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
    shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:sink&&!f.sinkDrawer?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
+ if(customGaps(f.facadeGaps))s.facadeGaps=customGaps(f.facadeGaps);
  if(f.kitchenModusFit)s.kitchenModusFit=structuredClone(f.kitchenModusFit);
  s.shelfSetback=designShelfSetback(s);
  if(f.id.startsWith('wall-')&&f.hanger)s.hanger=f.hanger;
@@ -366,12 +369,12 @@ export function kitchenSpec(f){
 function setKitchenDrawerBank(s,f,article,position){
  const reference=f.id==='base-drawer-unit'?f.drawerUnitReference:null;
  const saved=reference?.bank;
- const sameBody=reference&&reference.height===s.height&&reference.gola===Boolean(s.front?.topProfile);
+ const sameBody=reference&&JSON.stringify(reference.gaps??null)===JSON.stringify(drawerGaps(s))&&reference.height===s.height&&reference.gola===Boolean(s.front?.topProfile);
  const sameLayout=sameBody&&saved.faces.length===s.workshop.drawers;
  const lowerHeight=sameBody&&saved.faces.length===2?saved.faces[0].height:null;
  const offsets={lowerHeight,bottomOffset:saved?.bottomOffset};
  const heights=sameLayout?saved.faces.map(face=>face.height):workshopDrawerHeights(s,offsets);
- if(sameLayout&&!saved.layout&&!s.front?.topProfile){
+ if(sameLayout&&!saved.layout&&!s.front?.topProfile&&!drawerGaps(s)){
   const max=s.height-(saved.bottomOffset??0),total=heights.reduce((n,h)=>n+h,0);
   // Repair only the old automatic allowance, keeping custom drawer seams intact.
   if(total===Math.floor(max-4.5-3*(heights.length-1)))heights[heights.length-1]+=max-3*heights.length-total;

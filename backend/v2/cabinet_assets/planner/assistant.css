@@ -575,3 +575,14 @@ details.case-joints small{display:block;color:#465d50;font-size:12px;line-height
 .article-results:not([hidden]){display:grid;gap:4px;max-height:255px;overflow:auto;overscroll-behavior:contain;padding:7px;border-radius:9px;background:#edf3ee;font-size:13px}
 dialog .article-results button{white-space:normal;text-align:left;width:100%;height:auto;margin:0;overflow-wrap:anywhere;line-height:1.4}
 .article-results small{display:block;color:#43604f;font-size:12px}
+
+.production-choose{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 12px;border-radius:10px;background:#edf5ee;font-size:13px}
+.production-choose a,.production-picker a{color:#215841;text-underline-offset:3px}
+.production-choose small{flex-basis:100%}
+.production-choose button[data-production],#planner-assistant-dialog .production-choose button{width:auto;margin:0;color:white;background:#1a523e;border:1px solid #1a523e;padding:8px 13px;border-radius:7px}
+.production-picker>div{display:grid;gap:8px;margin-bottom:16px}
+.production-gaps{grid-column:1/-1;margin:8px 0}
+.production-gap-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.production-gap-grid label,.production-gaps small{display:block}
+.production-gap-grid input{width:100%;box-sizing:border-box}
+.production-gaps canvas{margin:8px auto;display:block}

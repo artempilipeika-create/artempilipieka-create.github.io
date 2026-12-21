@@ -538,7 +538,12 @@ class DrawerBank(StrictModel):
     faces: list[DrawerFace] = Field(min_length=1,max_length=24)
     height: int | None = Field(default=None,ge=103,le=3000,strict=True,exclude_if=lambda v:v is None)
 
-    def span(self, aligned=False):
+    def clearance(self, reveals=None):
+        if reveals is None:
+            return 3 * len(self.faces)
+        return reveals.bottom + reveals.top + reveals.between * (len(self.faces)-1)
+
+    def span(self, aligned=False, reveals=None):
         if self.railFamily!='concealed' and (self.opening or self.faceFixing):
             raise ValueError('Выберите скрытый монтаж для этих параметров шуфляд.')
         if any(f.system and (f.system not in METAL_DRAWER_KITS or METAL_DRAWER_KITS[f.system].get('hiddenOnly')
@@ -562,7 +567,7 @@ class DrawerBank(StrictModel):
             return self.height
         if self.columnOpening is not None or self.gap is not None or not aligned and any(f.height is not None and f.height*2%1 for f in self.faces):
             raise ValueError('Проверьте размеры свободного блока шуфляд.')
-        fixed = sum(f.height or 0 for f in self.faces) + 3*len(self.faces)
+        fixed = sum(f.height or 0 for f in self.faces) + self.clearance(reveals)
         if count:
             if count != 1 or self.height is None or not 100 <= self.height-fixed <= 3000:
                 raise ValueError('Проверьте общую высоту и фасад по остатку.')
@@ -1073,7 +1078,18 @@ class PullGroup(StrictModel):
         return self
 
 
+class FacadeGaps(StrictModel):
+    side: float = Field(ge=1,le=10,multiple_of=0.5,strict=True)
+    top: float = Field(ge=1,le=10,multiple_of=0.5,strict=True)
+    bottom: float = Field(ge=1,le=10,multiple_of=0.5,strict=True)
+    between: int = Field(ge=2,le=12,strict=True)
+
+
+KitchenGaps = dict[Literal['upper','lower','tall'], FacadeGaps]
+
+
 class CarcassDesign(CarcassSpec):
+    facadeGaps: FacadeGaps | None = Field(default=None,exclude_if=lambda v:v is None)
     handleGroups: dict[Literal['doors','upper','drawers'],PullGroup] | None = Field(default=None,exclude_if=lambda v:v is None)
     coupeMS161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
     desk: Literal['straight','left','right','both','center'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1091,7 +1107,7 @@ class CarcassDesign(CarcassSpec):
     kitchenLiftArticle: Literal['115816','115818','115812','115813','115817','118034'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
-    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction']] | None = Field(default=None,max_length=14,exclude_if=lambda v:v is None)
+    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction','gaps']] | None = Field(default=None,max_length=15,exclude_if=lambda v:v is None)
     kitchenPullMap: dict[Annotated[str,Field(pattern=r'^(door-(left|right)|drawer-0-[0-9]-face)$')],KitchenHandlePreset] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     kitchenBasePull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
     kitchenModusFit: InstalledProfile | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1920,7 +1936,8 @@ class CarcassDesign(CarcassSpec):
                     or bank.layout or bank.kind!='external' or bank.opening=='push'):
                 raise ValueError('Выдвижная сушка ставится в тумбу с двумя наружными шуфлядами.')
             gola=bool(self.front and self.front.topProfile)
-            low=1.5+(bank.bottomOffset or 0)
+            reveals = self.facadeGaps if not gola else None
+            low=(reveals.bottom if reveals else 1.5)+(bank.bottomOffset or 0)
             for i,face in enumerate(bank.faces):
                 if not face.height:
                     raise ValueError('Проверьте высоту фасада сушки.')
@@ -1930,10 +1947,10 @@ class CarcassDesign(CarcassSpec):
                     bottom=ceil(max(18,low+(25 if gola and i else 0)))
                     clearance=25 if gola and not i else 39 if getattr(face.handle,'edge',None)=='top' else 3
                     ceiling=min(self.height-(60 if gola else 21),high-clearance)
-                    if (not kit or kit['width']!=self.width or face.system or face.width not in (None,self.width-3)
+                    if (not kit or kit['width']!=self.width or face.system or face.width not in (None,self.width-(2*reveals.side if reveals else 3))
                             or self.depth-self.rear_clearance<kit['depth'] or bottom+kit['height']>ceiling):
                         raise ValueError('Проверьте артикул, размеры и свободное место для выдвижной сушки.')
-                low=high+(30 if gola else 3)
+                low=high+(30 if gola else reveals.between if reveals else 3)
         if self.sinkDrawer:
             from .sink_drawers import sink_plan
             if (self.kitchenModel!='base-sink' or self.kitchenBasket or self.drawerBanks or self.shelves or
@@ -2194,7 +2211,11 @@ class CarcassDesign(CarcassSpec):
                             if index>=len(row) or row[index]!='board/'+self.drawerFixing:raise ValueError('Закрепите ограничивающие полки шуфляд.')
                     depth=self.depth-self.rear_clearance-(21 if inside else 0)-(100 if self.coupeMS161 else 0)-(18 if 50 in pads else 0)
                     aligned=self.workshop and self.workshop.alignment and self.workshop.alignment.lowerFaces
-                    span=bank.span(bool(aligned) or self.kitchenStandard in (7,8))
+                    reveals = (self.facadeGaps if self.kitchenModel=='base-drawer-unit' and not inside
+                               and not bank.layout and not aligned and not (self.front and self.front.topProfile) else None)
+                    if reveals:
+                        max_width += 3 - 2*reveals.side
+                    span=bank.span(bool(aligned) or self.kitchenStandard in (7,8), reveals)
                     top=(bank.bottomOffset or 0)+span+(self.thickness if inside else 0)
                     if bank.railFamily=='concealed':
                         push=bank.opening=='push'
@@ -2211,11 +2232,11 @@ class CarcassDesign(CarcassSpec):
                             remaining=round(total-1.5-(30 if bank.coverFixing else 1.5)-(bank.gap or 0)*(len(bank.faces)-1),3)
                             automatic=round(remaining-sum(face.height or 0 for face in bank.faces),3)
                         else:
-                            automatic=total-3*len(bank.faces)-sum(face.height or 0 for face in bank.faces)
+                            automatic=total-bank.clearance(reveals)-sum(face.height or 0 for face in bank.faces)
                         heights=(divided_panel_lengths(remaining,len(bank.faces)) if bank.layout=='equal' else
                                  [face.height if face.height is not None else automatic for face in bank.faces])
                         rounding=round(remaining-sum(heights),3) if bank.coverFixing else 0
-                        y=top-total+1.5+rounding
+                        y=top-total+(reveals.bottom if reveals else 1.5)+rounding
                         for face,height in zip(bank.faces,heights):
                             if isinstance(face.handle,InsetEdgeGrip):
                                 face.handle.check_size(face.width or max_width,height,finished=True)
@@ -2226,7 +2247,7 @@ class CarcassDesign(CarcassSpec):
                                     cx=(start+left+end-right)/2
                                     if shared:cx+=(9 if zone.edge=='overlay' else 0)*(-.5 if right_bank else .5)
                                     drawer_pulls.append(face.handle.bounds(cx-face_width/2,y,face_width,height,self.body_floor))
-                            y+=height+(bank.gap if bank.layout else 3)
+                            y+=height+(bank.gap if bank.layout else reveals.between if reveals else 3)
                     zones.append((start,end,inside,top,top-span))
             if not own and self.front and self.front.swing not in ROW_FRONT_KEYS and not self.front.division and not self.front.hinges and not self.front.widthMode and any(not z[2] for z in zones):
                 pair=self.front.swing=='pair'

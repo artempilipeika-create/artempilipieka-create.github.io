@@ -1,6 +1,7 @@
 import {element as node,personalBar,productOf,useSettings,collectSettings} from './case-settings.mjs';
 import {jointOptions,jointRows} from './carcass-joints.mjs';
 import {endMethod,makeRows,paired,usesCam} from './case-fasteners.mjs';
+import {gapControls,customGaps} from './facade-gaps.mjs';
 import {jointPhotos} from './hardware-photos.mjs';
 
 const choices=Object.entries(jointOptions).filter(([id])=>id!=='none');
@@ -97,6 +98,7 @@ export function productControls(ui){
   }
   ui.changed(true);
  });
+ if(product==='wardrobe')gapControls(ui.form,'Зазоры фасадов',f.facadeGaps,g=>{f.facadeGaps=customGaps(g);ui.changed();});
  const defaultJoints=ui.isDesk?{top:'cam_dowel',bottom:'none'}:{top:'confirmat',bottom:'confirmat'};
  assemblyOptions(ui.form,{...f.assembly,...(f.joints??defaultJoints),topFit:f.topFit,bottomFit:f.bottomFit},{
   depth:f.depth,desk:ui.isDesk,dresser:ui.isDresser,change:(value,batch)=>{

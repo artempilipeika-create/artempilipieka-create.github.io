@@ -1,3 +1,4 @@
+import {drawerGaps} from './facade-gaps.mjs';
 import {magicLayout} from './kitchen-magic-corner.mjs';
 import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
 import handleCatalogue from './pull-catalogue.mjs';
@@ -122,9 +123,9 @@ export function workshopDrawerHeights(s,{lowerHeight,bottomOffset=0}={}){
  if(o.alignment?.lowerFaces)return o.alignment.lowerFaces.map(([low,high])=>Math.round((high-low)*1000)/1000);
  if(decorativeOvenGola(s))return ovenDrawerFits(s)?[ovenLevel(s)-3]:[];
  const gola=Boolean(s.front?.topProfile),top=id==='base-drawer-unit'?s.height-bottomOffset:ovenLevel(s);
- const gap=gola?30:3;
- // Both exposed edges share the 1.5 mm reveal used on the hinged doors.
- const available=id==='base-drawer-unit'&&!gola?top-3-gap*(n-1):facadeOvenDatum(s)?top-1.5-gap*(n-1):Math.floor(top-(gola?30:3)-1.5-gap*(n-1));
+ const g=drawerGaps(s),gap=gola?30:g?.between??3;
+ // Keep the outside reveals independent of the gaps between faces.
+ const available=id==='base-drawer-unit'&&!gola?top-(g?g.bottom+g.top:3)-gap*(n-1):facadeOvenDatum(s)?top-1.5-gap*(n-1):Math.floor(top-(gola?30:3)-1.5-gap*(n-1));
  if(id==='base-drawer-unit'&&n===3){
   const bottom=lowerHeight??Math.floor((available+gap-(gola?0:1.5))/2);
   const middle=Math.floor((available-bottom)/2);

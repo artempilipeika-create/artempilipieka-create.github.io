@@ -1,3 +1,4 @@
+import {drawerGaps} from './facade-gaps.mjs';
 import {insetPanelDepth} from './wardrobe-hinge-layout.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
@@ -82,13 +83,14 @@ export function drawerFit(b,axes,bank){
  return {cuts,issues};
 }
 
-function frontHeights(bank,n,minimum=100,aligned=false){
+function frontHeights(bank,n,minimum=100,aligned=false,reveals=null){
  const rows=bank.faces;
  if(!Array.isArray(rows)||!rows.length||rows.length>24)throw Error('Секция '+n+': проверьте количество шуфляд.');
  if(bank.layout)return fittedFaceHeights(bank,n);
  const autos=rows.filter(f=>f?.height==null).length;
  if(autos>1||autos&&(!Number.isInteger(bank.height)||bank.height<100))throw Error('Секция '+n+': для остатка задайте высоту блока.');
- const remaining=bank.height-rows.reduce((sum,f)=>sum+(f?.height??0),0)-3*rows.length;
+ const clearance=reveals?reveals.bottom+reveals.top+reveals.between*(rows.length-1):3*rows.length;
+ const remaining=bank.height-rows.reduce((sum,f)=>sum+(f?.height??0),0)-clearance;
  return rows.map((f,i)=>{
   const h=f?.height??remaining;
   if(!(aligned?Number.isFinite(h):Number.isInteger(h*2))||h<minimum||h>3000)throw Error('Секция '+n+', фасад '+(i+1)+': высота должна быть от 100 до 3000 мм.');
@@ -140,7 +142,8 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    if(rightBank)lo=left+(spacerL||-overlap);else hi=right-(spacerR||-overlap);
    if(bank.columnOpening!=null&&!internal){lo=left;hi=right;}
   }
-  const maxWidth=hi-lo-3,heights=frontHeights(bank,n,s.kitchenModel==='base-oven'?75:100,Boolean(s.workshop?.alignment?.lowerFaces)||facadeOvenDatum(s));
+  const reveals=internal?null:drawerGaps(s);
+  const maxWidth=hi-lo-2*(reveals?.side??1.5),heights=frontHeights(bank,n,s.kitchenModel==='base-oven'?75:100,Boolean(s.workshop?.alignment?.lowerFaces)||facadeOvenDatum(s),reveals);
   const offset=bank.bottomOffset??0;
   if(!Number.isInteger(offset)||offset<0||offset>3000)throw Error('Положение блока задаётся в целых мм от 0 до 3000.');
   const base=(internal?s.thickness:0)+offset;
@@ -207,7 +210,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    const width=bank.faces[j].width??maxWidth;
    if(!Number.isInteger(width*2)||width<40||width>maxWidth)throw Error('Секция '+n+', фасад '+(j+1)+': допустимая ширина 40–'+maxWidth+' мм.');
    const boxY=Math.round(Math.max(floor,bottom))+(concealed?railLift+stagger:13);
-   const f={width,height,x:(lo+hi)/2,y:mm(bottom+frontEdgeGap),z:faceFront-9,boxY,hardwareBottom:concealed?boxY-railLift:boxY-3,railY:concealed?boxY-railLift+railRadius:boxY+40};
+   const f={width,height,x:(lo+hi)/2,y:mm(bottom+(reveals?.bottom??frontEdgeGap)),z:faceFront-9,boxY,hardwareBottom:concealed?boxY-railLift:boxY-3,railY:concealed?boxY-railLift+railRadius:boxY+40};
    if(bank.faces[j].dryer)f.dryer=bank.faces[j].dryer;
    else if(bank.faces[j].system){
     const z=mountFront-(internal?0:bank.faces[j].system==='slimbox-push'?4:0);
@@ -222,7 +225,9 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
     f.hardwareBottom=y;
     f.railY=y+(metal.kit.fragment?.railY??railRadius);
    }
-   bottom=mm(bottom+height+(s.workshop&&s.front?.topProfile?30:bank.layout?bank.gap:3));return f;
+   const step=reveals?(j===heights.length-1?reveals.top+reveals.bottom:reveals.between):
+    s.workshop&&s.front?.topProfile?30:bank.layout?bank.gap:3;
+   bottom=mm(bottom+height+step);return f;
   });
   // The exterior front overlaps the roof or shelf, while the box travels beneath it.
   if(s.dresser&&!internal)faces.at(-1).boxTop=nicheOpenings(s,i)[levelOf(slot)].top-3;

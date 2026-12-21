@@ -133,7 +133,7 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
    if(gaps.length)banks.push({low:first-zero,high:last-zero,gaps});
  });
  const sinkOffset=sinkDoorHingeOffset(spec),offset=sinkOffset??spec.front.offset,step=(door.height-2*offset)/(count-1);
- const ideal=Array.from({length:count},(_,i)=>(sinkOffset||spec.kitchenKB)&&i===count-1?door.height-offset:Math.round(offset+i*step));
+ const ideal=Array.from({length:count},(_,i)=>(sinkOffset||spec.kitchenKB||spec.facadeGaps)&&i===count-1?door.height-offset:Math.round(offset+i*step));
  // Keep the entire pocket and bolt heads clear of each other at both ends.
  // Last fixing centre + recess radius + half the hinge window (or cup).
  const def=frameInfo(door.blank_front_frame);
@@ -293,7 +293,12 @@ export function doorHinges(door,items,constraintsOnly=false){
  if(!host||host.blank_axis!=='side'||host.rotation!==door.rotation)throw Error('Проверьте стойку крепления выбранной двери.');
  const angle=door.rotation,sign=side==='left'?1:-1,at=localPoint(host,angle),leaf=localPoint(door,angle);
  const x=at.x+sign*host.width/2,z=leaf.z-door.depth/2;
- const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-meetingGap(front,key,spec))/2:host.width-(fit.factory==='MF 10'?2:1.5);
+ const regular=!cargoUpper&&!spec.dresser&&!fit.frame&&!settingFor(front,key).special;
+ const gaps=regular?spec.facadeGaps:null;
+ const meeting=fit.kind==='half'?meetingGap(front,key,spec):0;
+ const split=meeting===4?Math.max(4,gaps?.between??4):gaps?.between??meeting;
+ const sideGap=fit.factory==='MF 10'?2:gaps?.side??1.5;
+ const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-split)/2:host.width-sideGap;
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
  if(fit.backGap&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');
  const inset=fit.kind==='inset';
@@ -306,6 +311,8 @@ export function doorHinges(door,items,constraintsOnly=false){
  if(fit.plate?.pilots.some(([dz])=>z-dz+2>at.z+host.depth/2||z-dz-2<at.z-host.depth/2))throw Error('Крепление планки Blum выходит за глубину стойки.');
  if(!fit.plate&&(z-37+3>at.z+host.depth/2||z-37-3<at.z-host.depth/2))throw Error('Крепление петли выходит за глубину стойки.');
  const cupMargin=fit.cupFromHostMm+overlay-(fit.cupDiameter??35)/2;
+ if(gaps&&fit.kind==='overlay'&&sideGap!==1.5&&(cupMargin<3||cupMargin>7))
+   throw Error('Боковой зазор '+sideGap+' мм не подходит для петли '+fit.article+'. Проверьте отступ чашки и толщину стойки.');
  if(!fit.frame&&fit.kind!=='overlay'&&(cupMargin<3||cupMargin>7))throw Error('Эта толщина стойки требует другой планки или присадки PRIME. Проверьте наложение фасада.');
  const center=hostKey.startsWith('divider-');
  const section=center?Number(hostKey.slice('divider-'.length))+(side==='left'?1:0):side==='left'?0:spec.sections-1;

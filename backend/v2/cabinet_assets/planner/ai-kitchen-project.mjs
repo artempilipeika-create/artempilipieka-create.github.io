@@ -20,7 +20,7 @@ import {kitchenTopTrimPlans} from './kitchen-top-trims.mjs';
 import {planKitchenRowAdjustment} from './kitchen-row-adjustment.mjs';
 import {alignedPenalFields} from './penal-fronts.mjs?v=20261211-constructive-fixes';
 import {kitchenLoftPosition,kitchenLoftSupport} from './kitchen-loft.mjs';
-import {KITCHEN_OAK_FRONT,normalizeKitchenPlanning,projectKitchenFields,projectStockKitchen} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
+import {KITCHEN_OAK_FRONT,currentKitchenSetup,normalizeKitchenPlanning,projectKitchenFields,projectStockKitchen} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 const defaults=()=>globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS;
 export function materialRole(key,item){
  if(item.blank_front_frame||item.blank_shelf&&!item.blank_shelf.startsWith('board/'))return null;
@@ -420,7 +420,7 @@ export function standardFields(adapter,id){
  }
  f.materials=kitchenMaterials(null);
  f.materials.front=KITCHEN_OAK_FRONT;
- const prefs=adapter.state.kitchenParameters;
+ const prefs=currentKitchenSetup(adapter);
  if(id==='wall-corner'){
   Object.assign(f,{width:1000,depth:300,height:820,hinge:'18845',autoShelves:false,shelves:1});
   Object.assign(f.workshop,{cornerFinish:'vmud',blindMode:'auto'});

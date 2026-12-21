@@ -22,6 +22,11 @@ export function kitchenSettingsFor(p,part){
  return result;
 }
 export function mergeKitchenSettings(p,part,data){
+ if(part==='production'){
+  const result=categories.reduce((v,k)=>mergeKitchenSettings(v,k,data[k]),p);
+  Object.assign(result,copy(data,['plinthHeight','worktopThickness','frontMaterialId','facadeGaps']));
+  return result;
+ }
  const result={...without(p,kitchenKeys[part]),...structuredClone(data)};
  if(part!=='hardware'){
   result.builds={};
@@ -32,7 +37,19 @@ export function mergeKitchenSettings(p,part,data){
  }
  return result;
 }
-const preferred=(product)=>globalThis.MF_CASE_DEFAULTS?.filter(p=>p.product===product)??[];
+import {categories,prefer,profilePicker} from './production-profile.mjs';
+import {standardGaps} from './facade-gaps.mjs';
+const preferred=product=>prefer(globalThis.MF_CASE_DEFAULTS,product);
+export function kitchenProfile(p){
+ const groups=Object.fromEntries(categories.map(k=>[k,kitchenSettingsFor(p,k)]));
+ return {...groups,plinthHeight:p.plinthHeight??100,worktopThickness:p.worktopThickness??38,frontMaterialId:p.frontMaterialId,
+  facadeGaps:Object.fromEntries(tiers.map(k=>[k,{...standardGaps,...p.facadeGaps?.[k]}]))};
+}
+export function productProfile(f){
+ const groups=Object.fromEntries(categories.map(k=>[k,collectSettings(f,k)]));
+ if(f.facadeGaps)groups.facadeGaps=structuredClone(f.facadeGaps);
+ return groups;
+}
 export function newKitchenSettings(base){
  return preferred('kitchen').reduce((p,d)=>mergeKitchenSettings(p,d.part,d.settings),structuredClone(base));
 }
@@ -68,6 +85,11 @@ export function assignHinges(f){
  }
 }
 export function useSettings(fields,part,data){
+ if(part==='production'){
+  const result=categories.reduce((v,k)=>useSettings(v,k,data[k]),fields);
+  if(data.facadeGaps)result.facadeGaps=structuredClone(data.facadeGaps);else delete result.facadeGaps;
+  return result;
+ }
  const f=structuredClone(fields),p=structuredClone(data);
  if(part==='case'){
   const keys=f.desk?['edging','edgePolicy','edgeThickness']:f.dresser?caseKeys.filter(k=>k!=='topFit'):caseKeys;
@@ -118,6 +140,7 @@ export function button(text,run){
  const b=element('button',text);b.type='button';b.onclick=run;return b;
 }
 export function personalBar(parent,bridge,product,get,apply){
+ profilePicker(parent,bridge,product,apply);
  const block=element('section');block.className='case-presets';
  block.append(element('strong','Мои настройки'));
  for(const [key,title] of Object.entries(names)){
