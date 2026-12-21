@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from backend.v2.assistant_model import FacadeHandle, InsetEdgeGrip, KitchenHandlePreset, MODUS_PULLS, SurroundUpper
-from backend.v2.three_d_document import _facade_handle_row, _upper_hardware
+from backend.v2.three_d_document import _facade_handle_row, _upper_hardware, module_contents
 
 
 def test_modus_cut_length_and_installation_units():
@@ -13,6 +13,9 @@ def test_modus_cut_length_and_installation_units():
         assert row['article'] == sku
         if part['family'] == 'insetTW':
             InsetEdgeGrip.model_validate(h).check_size(597, 820)
+            note = module_contents(dict(item, blank_edge_pull=h))
+            assert f"ручки Modus {sku} — 820 мм" in note
+            assert f"ось {part['grooveCenterFromFace']:g} мм от лицевой пласти" in note
             assert (row['qty'], row['unit']) == (0.82, 'm')
             assert _facade_handle_row(dict(h, edge='bottom'), item)['qty'] == 0.597
         else:

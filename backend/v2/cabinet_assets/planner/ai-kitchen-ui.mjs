@@ -1126,6 +1126,11 @@ export class AIKitchenUI{
       const fallback=doorHardware[f.handle]?{article:f.handle,...f.handlePosition}:null;
       if(fallback?.edge==='free')fallback.edge=side;
       const read=gripSelector(body,choice??fallback,side,true);
+      for(const field of body.querySelectorAll('[aria-label]')){
+       const caption=label+' · '+field.getAttribute('aria-label');
+       field.setAttribute('aria-label',caption);
+       field.parentNode.firstChild.textContent=caption;
+      }
       body.append(button('Установить на фасад',()=>{
        try{
         const pick=read();

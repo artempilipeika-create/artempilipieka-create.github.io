@@ -8,7 +8,7 @@ function modusMesh(h){
  const p=h.part,s=profiles.profiles[p.series],length=h.span??p.length;
  // Native sections are drawn for the bottom edge. Keep depth facing out on all four edges.
  const sectionYZ=s.section[0].map(([y,z])=>h.edgePull?[s.sub-y,z-p.backOffset-18]:
-  h.back?[-y,z-1.3]:[y-s.width/2,z]);
+  h.back?[1.27-y,z-1.35]:[y-s.width/2,z]);
  return profileMesh({article:h.article,span:length,sectionYZ}).translate(-length*.0005,0,0);
 }
 function handleMesh(sku){
