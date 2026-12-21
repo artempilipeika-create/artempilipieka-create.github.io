@@ -85,7 +85,7 @@ def triple_scenario(page,projects,_pid):
         page.locator('#planner-wardrobe').click()
     def button(name):return form.get_by_role('button',name=name,exact=True)
     def field(name):return form.get_by_label(name,exact=True)
-    def check_export(key,side):
+    def check_export(key,side,top):
         stored=projects.projects[pid]['scene']
         Scene.model_validate(stored)
         meta=stored['items'][0]['assistant_carcass']
@@ -98,8 +98,14 @@ def triple_scenario(page,projects,_pid):
         hinges=[row for row in rows if row.get('joined_panel_id')==group+':'+key and row.get('door_side')]
         assert hinges and all(row['door_side']==side and row['host_blank_id']==group+':divider-0' for row in hinges)
         roof=[row for row in rows if row.get('host_blank_id')==group+':top' and row.get('joint_part')]
-        assert sorted(row['joint_part'] for row in roof if row['joined_panel_id']==group+':divider-0')==['cam','cam','dowel','dowel']
-        assert len([row for row in roof if row['joint_part']=='confirmat'])==4
+        assert meta['spec']['dividerJoints']==[{'top':top,'bottom':'confirmat'}]
+        divider=[row for row in roof if row['joined_panel_id']==group+':divider-0']
+        expected=['confirmat','confirmat'] if top=='confirmat' else ['cam','cam','dowel','dowel']
+        assert sorted(row['joint_part'] for row in divider)==expected
+        assert sorted(row['joint_part'] for row in roof if row not in divider)==['confirmat']*4
+        if top=='cam_dowel':
+            axes=sorted(row['position']['z'] for row in divider)
+            assert axes[1]-axes[0]==axes[3]-axes[2]==32
         return meta
 
     open_form()
@@ -120,7 +126,7 @@ def triple_scenario(page,projects,_pid):
     field('Выбранный фасад').select_option('door-section-0-left')
     field('Сторона открывания').select_option('right')
     finish(page,form)
-    first=check_export('door-section-0-left','right')
+    first=check_export('door-section-0-left','right','confirmat')
 
     page.reload(wait_until='domcontentloaded')
     open_form()
@@ -131,12 +137,16 @@ def triple_scenario(page,projects,_pid):
     expect(field('Сторона открывания')).to_have_value('right')
     button('1. Корпус').click()
     field('Ширина, мм').fill('1100')
+    button('3. Наполнение').click()
+    form.get_by_text('Крепёж полок, корпуса и стоек',exact=True).click()
+    expect(field('Стойка 1 · крепление сверху')).to_have_value('confirmat')
+    field('Стойка 1 · крепление сверху').select_option('cam_dowel')
     button('4. Фасады').click()
     field('Два фасада в секции').select_option('left')
     field('Выбранный фасад').select_option('door-section-1-right')
     field('Сторона открывания').select_option('left')
     finish(page,form,update=True)
-    edited=check_export('door-section-1-right','left')
+    edited=check_export('door-section-1-right','left','cam_dowel')
     assert edited['group_id']==first['group_id'] and edited['spec']['front']['pairSide']=='left'
     print('PASS both door splits and hands, persisted editing, physical divider and BAZIS hinge export',flush=True)
 
