@@ -1,3 +1,4 @@
+import {trimFields,pullFields,openingChange} from './modus-opening-ui.mjs';
 import {msDefault,msPlan,msOpening,msCabinetPlan,tracks,finishes,inserts} from './modus-ms161.mjs';
 import {msSeries,profileGroups,msProfiles,msRails} from './modus-profiles.mjs';
 import {sections} from './modus-sections.mjs';
@@ -29,6 +30,13 @@ const leafName=(pattern,i)=>(i+1)+' · '+(pattern[i]==='0'?'сзади':'спе�
 function chart(plan,selected){
   const frame=document.createElement('div');
   frame.className='ms-frame';
+  if(plan.opening?.panels.length){
+    const t=plan.opening;
+    frame.style.boxShadow=['left','top','right','bottom'].map((side,i)=>{
+      const d=t[side]===18?3:t[side]===100?10:0;
+      return [[-d,0],[0,-d],[d,0],[0,d]][i].map(n=>n+'px').join(' ')+' 0 #b89a78';
+    }).join(',');
+  }
   frame.style.setProperty('--metal',finishes[plan.finish][1]);
   frame.style.setProperty('--stile',Math.max(.5,plan.series.shorten/2/plan.B*100)+'%');
   frame.style.setProperty('--ratio',plan.B/plan.T);
@@ -43,6 +51,15 @@ function chart(plan,selected){
     for(const p of l.pieces){
       const span=document.createElement('span');span.className='ms-'+p.kind;
       span.style.flex=String(p.span);door.append(span);
+    }
+    const handle=plan.pulls?.find(h=>h.i===i);
+    if(handle){
+      const shape=document.createElement('i');
+      const color={A26:'#141818',A21:'#be984c',A00:'#cecece'}[handle.color];
+      shape.style.cssText='box-sizing:border-box;position:absolute;z-index:3;display:block;min-width:5px;min-height:8px;pointer-events:none;'+
+       'border:2px solid '+color+';border-radius:'+(handle.sku==='RTS 02'?'50%':'1px')+';left:'+(handle.x-l.x)*100/plan.W+'%;'+
+       'bottom:'+handle.y*100/plan.T+'%;width:'+handle.w*100/plan.W+'%;height:'+handle.h*100/plan.T+'%';
+      door.append(shape);
     }
     const label=document.createElement('b');label.textContent=i+1;door.append(label);
     frame.append(door,lane);
@@ -114,11 +131,13 @@ export class ModusUI{
       if(t.type!=='number')return;
       const val=t.value===''&&!t.validity.badInput?null:t.valueAsNumber;
       if(t.name==='width'||t.name==='height')this[t.name]=val;
+      else if(t.name.startsWith('rts-'))this.recipe.pulls[this.active][t.name.slice(4)]=val;
       else this.recipe.leaves[this.active][Number(t.dataset.row)].mm=val;
       this.preview();
     });
     this.dialog.addEventListener('change',e=>{
       const t=e.target;if(t.tagName!=='SELECT')return;
+      if(openingChange(this.recipe,this.active,t))return this.paint();
       if(t.name==='kind')this.recipe.leaves[this.active][Number(t.dataset.row)].kind=t.value;
       else this.recipe[t.name]=t.value;
       this.paint();
@@ -189,6 +208,7 @@ export class ModusUI{
             <label>Ширина проёма, мм<input name="width" type="number" min="500" max="5800" value="${this.width??''}"></label>
             <label>Высота проёма, мм<input name="height" type="number" min="500" max="3000" value="${this.height??''}"></label>
           </div>
+          ${this.applyRecipe?'':trimFields(r)}
           <div class="ms-flex"><strong>Створки</strong><div class="ms-buttons">${[2,3,4,5].map(v=>'<button data-count="'+v+'" aria-pressed="'+(n===v)+'">'+v+'</button>').join('')}</div></div>
           <div class="ms-layouts">${tracks[n].map(p=>'<button type="button" data-pattern="'+p+'" aria-label="'+[...p].map((v,i)=>leafName(p,i)).join(', ')+'" aria-pressed="'+(r.pattern===p)+'">'+[...p].map(v=>'<span class="ms-lane'+v+'"></span>').join('')+'</button>').join('')}</div>
           <small>Вид сверху. Нижняя линия ближе к вам.</small>
@@ -208,10 +228,11 @@ export class ModusUI{
           <div class="ms-actions"><button data-action="add" ${r.leaves[i].length>=12?'disabled':''}>＋ Вставка</button>
             <button data-action="equal">Поровну</button><button data-action="reverse">Перевернуть</button></div>
           <div class="ms-actions"><button data-action="align">Выровнять стыки у всех</button><button data-action="copy">Повторить на всех</button></div>
+          ${pullFields(r,i,!this.applyRecipe)}
         </section>
         <section class="ms-results"><div class="ms-stage"></div><div class="ms-info"></div>
         <details><summary>Комплект и расход</summary><div class="ms-bom"></div></details>
-        <small>${this.applyRecipe?'Размеры проёма заданы корпусом шкафа.':'Глубина установки 80 мм. Корпус в комплект не входит.'} Масса расчётная. Перед изготовлением проверьте вес и посадку механизмов по <a href="https://modusline.by/documents.html" target="_blank" rel="noopener noreferrer">схеме Modus</a>.</small>
+        <small>${this.applyRecipe?'Размеры проёма заданы корпусом шкафа.':'Направляющие 80 мм, планки 100 мм. Корпус в комплект не входит.'} Масса расчётная. Перед изготовлением проверьте вес и посадку механизмов по <a href="https://modusline.by/documents.html" target="_blank" rel="noopener noreferrer">схеме Modus</a>.</small>
         </section>
       </main>
       <footer><span role="alert"></span><button data-action="save">${this.original?'Применить':'Добавить в 3D'}</button></footer>`;
@@ -245,6 +266,7 @@ export class ModusUI{
       const close=p.system==='off'?p.rollers:p.system+' · '+(p.includesLower?'нижние ролики в комплекте':p.rollers)+
         (p.system==='D1'&&p.W<=780||p.system==='D2'&&p.W<=600?' · в одну сторону':'');
       el('.ms-info').innerHTML='<div class="ms-flex"><strong>Створка '+(i+1)+'</strong><b>'+num(p.W)+' × '+p.H+' мм</b></div>'+
+        (p.opening.panels.length?'<p>Чистый проём <b>'+p.B+' × '+p.T+' мм</b> · глубина 100 мм</p>':'')+
         '<p>≈ '+num(leaf.kg)+' кг · '+close+'</p><p>Перехлёст '+p.series.overlap+' мм · поперечины '+num(p.cut)+' мм</p>'+
         (!p.series.narrow&&p.H>(['140','150','155'].includes(p.series.sku)?2800:2650)?'<p class="ms-change">Проверьте допустимую высоту створки для этой серии.</p>':'')+
         (p.leaves.some(l=>l.kg>60)?'<p class="ms-change">Расчётная масса створки превышает 60 кг. Проверьте комплект роликов.</p>':'')+
@@ -270,6 +292,7 @@ export class ModusUI{
       r.leaves.forEach((l,i)=>{this.savedLeaves[i]=l});
       r.leaves=Array.from({length:n},(_,i)=>this.savedLeaves[i]??[newPiece(r)]);
       this.active=Math.min(this.active,n-1);r.pattern=tracks[n][0];
+      if(r.pulls){r.pulls=r.leaves.map((_,i)=>r.pulls[i]??null);if(!r.pulls.some(Boolean))delete r.pulls;}
       if(r.travel)r.travel=r.leaves.map((_,i)=>r.travel[i]??[null,null]);
     }else if(d.pattern)r.pattern=d.pattern;
     else if(d.leaf!==undefined)this.active=Number(d.leaf);
@@ -285,12 +308,12 @@ export class ModusUI{
   save(){
     const {app,recipe,original,width,height}=this,a=app.adapter;
     try{
-      const {series}=msPlan(width,height,recipe);
+      const {series,opening}=msPlan(width,height,recipe);
       if(this.applyRecipe){
         const apply=this.applyRecipe;this.applyRecipe=null;this.dialog.close();apply(structuredClone(recipe));return;
       }
       const draft={...original,item_id:original?.item_id||'ms161-'+crypto.randomUUID(),module_type:'modus_ms161',
-        name:original?.name&&original.name!==standardName(original.modus_ms161.profile??'161')?original.name:standardName(series.sku),width,height,depth:80,body_height:height,base_height:0,base:'plinth',layout:'doors',drawers:0,
+        name:original?.name&&original.name!==standardName(original.modus_ms161.profile??'161')?original.name:standardName(series.sku),width,height,depth:opening.depth,body_height:height,base_height:0,base:'plinth',layout:'doors',drawers:0,
         shelves:[],handles:'handleless',countertopEnabled:false,worktop_thickness:0,x:original?.x??0,z:original?.z??0,rotation:original?.rotation??0,modus_ms161:structuredClone(recipe)};
       if(original&&width!==original.width){
         const along=original.rotation%180?'z':'x';

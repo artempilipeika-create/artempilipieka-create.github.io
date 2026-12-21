@@ -81,6 +81,7 @@ export function secureDoorShelf(s){
 }
 import {workshopLeaves,workshopProfiles} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {basketProduct,basketMidProfiles} from './kitchen-baskets.mjs';
+import {lowerRuns} from './kitchen-installed.mjs';
 function legacyProfiles(s){
  const f=s.front;if(!f)return [];
  const installed=workshopProfiles(s);if(installed)return installed;
@@ -202,7 +203,7 @@ export function facadeLayout(s,banks){
  installedRuns.set(s,{stamp:JSON.stringify(s),runs});return {doors:adjusted,banks:fitted,runs};
 }
 export function physicalProfiles(s){
- if(!hasFacadeProfiles(s))return legacyProfiles(s);
+ if(!hasFacadeProfiles(s))return lowerRuns(s,legacyProfiles(s));
  const cached=installedRuns.get(s);
  return cached?.stamp===JSON.stringify(s)?cached.runs:facadeLayout(s,drawerSections(s,sectionWidths(s))).runs;
 }

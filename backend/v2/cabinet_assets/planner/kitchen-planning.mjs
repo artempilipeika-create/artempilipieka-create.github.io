@@ -183,7 +183,11 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),
   ...(inherited('body')?{body:DEFAULT_MATERIALS.body_variant_id}:{})};
- if(upper&&kbModel(fields.id)){
+ if(fields.kitchenModusFit){
+  result.kitchenModusFit=structuredClone(fields.kitchenModusFit);
+  result.handle=fields.handle;result.handlePosition=null;
+  if(fields.kitchenModusFit.sku.startsWith('TW '))result.materials.front=fields.materials.front;
+ }else if(upper&&kbModel(fields.id)){
   const use=inherited('handle')&&!(fields.hingeSettings&&Object.values(fields.hingeSettings).some(h=>h.push||h.modusHandle));
   const requested=preferences.upperKB;
   const compatible=(!requested||requested.sku!=='KB 94'||fields.id==='wall-swing')&&

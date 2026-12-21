@@ -27,6 +27,10 @@ function csv07(a){
  return '\ufeff'+lines.map(a=>a.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\r\n')+'\r\n';
 }
 
+import {fittedParts} from './wardrobe-door-hardware.mjs';
+import {attachedKits,msPlan} from './modus-ms161.mjs';
+import {rts,rtsColors} from './modus-opening.mjs';
+
 export async function openKitchenModus(app,exportAllowed){
  const existing=document.querySelector('dialog[data-modus-kitchen]');
  if(existing)return;
@@ -47,7 +51,11 @@ export async function openKitchenModus(app,exportAllowed){
 <div class="drawing"><div id="preview"><canvas id="canvas" aria-label="Перетаскивайте мышью для поворота профиля"></canvas><div class="over" id="previewTitle">Образец профиля</div><div class="over under" id="rotate">Потяни, чтобы повернуть</div></div><div><div class="over">Сечение, мм</div><svg id="section" viewBox="0 0 300 290" aria-label="Сечение в миллиметрах"></svg></div></div>
 <div class="metrics" id="metrics"></div>
 <div class="sheet"><div class="detail"><div><h2>Подготовка</h2><div id="ops"></div></div><div><h2><span id="bomTitle">Комплектация</span></h2><table><tbody id="bom"></tbody></table></div></div><div id="alerts"></div></div></div></article>
-</div><section class="saved">
+</div>
+<details class="saved"><summary><b>Купе · накладные ручки RTS 01–04</b></summary>
+<p>Здесь можно добавить запасные ручки в ведомость. Ручки на створках задаются в разделе «Двери купе» отдельно.
+<a href="https://modusline.by/site/files/1/modus_2026_tehnicheskoe-opisanie-nakladnyh-ruchek-serii-rts.pdf" target="_blank" rel="noopener">Фото и схемы Modus</a></p>
+<div id="rtslibrary"></div></details><section class="saved">
  <div class="row"><h2 id="total"></h2><div id="order">
  <button class="compact" id="projectcsv">Ведомость CSV</button>
  <button class="compact" id="jobfile" title="Откройте файл в скрипте MF_Modus_Kitchen_07 на ПК с БАЗИС">Для БАЗИС · Modus 07</button>
@@ -65,6 +73,45 @@ let group=0, sku='TW 06',current=null, scheme='outer',lit=false,showFit=false;
 let THREE,cam,scene,stage,renderer,yaw,angle,zoom;
 const tray=$('entries'),initial=app.bridge.state(), all=()=>initial.items||[];
  let rows=structuredClone(initial.kitchenModus??[]),edit=-1,draft=null;
+ const extras={...initial.rtsSchedule};
+ function installed(){
+  const result=[];
+  for(const item of all())for(const part of fittedParts(item,all())){
+    result.push([part.sku+' '+part.color,'1','шт.',mm(part.span),part.note]);
+  }
+  for(const it of [...all().filter(i=>i.modus_ms161),...attachedKits(all())]){
+    const p=msPlan(it.width,it.height,it.modus_ms161);
+    for(const a of p.pulls)result.push([a.sku+' '+a.color,'1','шт.',mm(a.h),
+     'Створка '+(a.i+1)+' · '+a.fix+' · '+(a.side==='left'?'слева':'справа')+' '+a.offset+' мм · высота центра '+a.height+' мм']);
+    for(const a of p.opening.panels)result.push(['Отбойник · '+a.name,'1','шт.',mm(a.length),'ЛДСП '+a.partWidth+' × 18 мм']);
+  }
+  return result;
+ }
+ for(const [code,h] of Object.entries(rts)){
+  const group=document.createElement('fieldset'),title=document.createElement('legend');
+  title.textContent=code+' · '+h.label+' · '+h.fix+(h.special?' · только TS / TSL':' · купе');
+  group.append(title);group.className='row';
+  for(const color of h.colors){
+   const key=code+' '+color,label=document.createElement('label'),input=document.createElement('input');
+   label.textContent=color+' · '+rtsColors[color]+', шт.';
+   Object.assign(input,{type:'number',min:0,max:100,step:1,value:extras[key]??0});
+   input.oninput=()=>{
+    if(input.value==='')delete extras[key];
+    else if(input.valueAsNumber===0)delete extras[key];
+    else extras[key]=input.valueAsNumber;
+    listRows();
+   };
+   label.append(input);group.append(label);
+  }
+  $('rtslibrary').append(group);
+ }
+ function extraLines(){
+  return Object.entries(extras).map(([key,n])=>{
+   const a=rts[key.slice(0,6)];
+   if(!a||!Number.isInteger(n)||n<1||n>100)throw Error('RTS · укажите целое количество от 0 до 100.');
+   return '"'+key+'";"'+n+' шт.";"'+a.label+'";"'+a.fix+'";"'+(a.special?'Только TS / TSL':'Купе')+'"';
+  });
+ }
  const canSave=()=>app.bridge.productionTools()&&!app.workspace?.isClient();
  const canBazis=()=>canSave()&&exportAllowed();
  const hostField=$('target'),qty=$('qty'),message=$('message');
@@ -90,7 +137,8 @@ const tray=$('entries'),initial=app.bridge.state(), all=()=>initial.items||[];
  function listRows(){
    tray.replaceChildren();$('total').textContent='В проекте · '+rows.length;
    $('order').hidden=!rows.length;
-   $('done').disabled=!rows.length&&!initial.kitchenModus?.length;
+   $('done').disabled=!rows.length&&!initial.kitchenModus?.length&&!initial.rtsSchedule&&!Object.keys(extras).length;
+   if(Object.keys(extras).length)$('total').textContent+=' · RTS '+Object.values(extras).reduce((a,b)=>a+b,0)+' шт.';
    $('done').textContent=rows.length||!initial.kitchenModus?.length?'Применить к проекту':'Удалить ведомость';
    let invalid=false,blockReason='';
    for(const [i,row] of rows.entries()){
@@ -117,8 +165,26 @@ const tray=$('entries'),initial=app.bridge.state(), all=()=>initial.items||[];
      remove.onclick=()=>{rows.splice(i,1);if(edit===i)edit=-1;else if(edit>i)edit--;notify();listRows()};
      line.append(desc,editBtn,remove);tray.append(line);
    }
+   let mounted=[];
+   try{
+    mounted=installed();
+    if(mounted.length){
+     const label=document.createElement('h3');label.textContent='Из модели · '+mounted.length;tray.append(label);
+     for(const row of mounted){
+      const text=document.createElement('p');text.textContent=row[4].includes(row[0])?row[4]:row[0]+' · '+row[3]+' мм · '+row[4];
+      tray.append(text);
+     }
+    }
+   }catch(e){invalid=true;error(e.message)}
+   $('jobfile').hidden=!canBazis()||!rows.length;
    $('jobfile').disabled=invalid||Boolean(blockReason);
-   $('projectcsv').disabled=invalid;
+   $('projectcsv').disabled=invalid||(!rows.length&&!Object.keys(extras).length&&!mounted.length);
+   $('projectcsv').parentElement.hidden=!rows.length&&!Object.keys(extras).length&&!mounted.length;
+   if(Object.keys(extras).length){
+    $('jobfile').disabled=invalid||Boolean(blockReason)||!rows.length;
+    try{for(const t of extraLines()){const el=document.createElement('p');el.textContent=t.replaceAll('"','').replaceAll(';',' · ');tray.append(el)}}
+    catch(e){$('projectcsv').disabled=true;error(e.message)}
+   }
  }
  function fileDownload(name,data,type){
    const link=document.createElement('a');link.download=name;
@@ -128,9 +194,11 @@ const tray=$('entries'),initial=app.bridge.state(), all=()=>initial.items||[];
  function commit(){
    if(app.bridge.state()!==initial)throw Error('Проект изменился. Откройте расчёт снова.');
    if(app.workspace?.isClient())throw Error('Расчёт доступен в техническом режиме.');
-   if(JSON.stringify(rows)!==JSON.stringify(initial.kitchenModus??[])){
+   extraLines();
+   if(JSON.stringify(extras)!==JSON.stringify(initial.rtsSchedule??{})||JSON.stringify(rows)!==JSON.stringify(initial.kitchenModus??[])){
      app.interaction?.cancel();
      app.history.run('Ручки и профили Modus',()=>{
+       if(Object.keys(extras).length)initial.rtsSchedule={...extras};else delete initial.rtsSchedule;
        if(rows.length)initial.kitchenModus=structuredClone(rows);else delete initial.kitchenModus;
      });
      app.bridge.refresh();
@@ -158,6 +226,10 @@ const tray=$('entries'),initial=app.bridge.state(), all=()=>initial.items||[];
        const {result:r,lines}=resolveKitchenProfile(catalogue,row,all());
        return '"№ '+(i+1)+'";"'+row.count+' шт.";"Длина на единицу";"'+mm(r.cut)+'";"'+r.code+'"\r\n'+csv07({layout:{...r,bom:lines}}).slice(1);
      });
+     const mounted=installed();
+     if(mounted.length)parts.push('"Из модели";"Количество";"Единица";"Длина, мм";"Монтаж"',
+       ...mounted.map(r=>r.map(s=>'"'+s.replaceAll('"','""')+'"').join(';')));
+     parts.push(...extraLines());
      fileDownload('Modus-кухня.csv','\ufeff'+parts.join('\r\n'),'text/csv;charset=utf-8');
    }catch(e){error(e.message)}
  };

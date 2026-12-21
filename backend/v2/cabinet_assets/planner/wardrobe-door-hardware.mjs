@@ -24,6 +24,7 @@ export function doorHandle(item){
  const setting=face?group.spec.drawerBanks?.[face.slot]?.faces[face.index]?.handle:doorSide(key)&&group.spec.front?.handles?.[key];
  return isEdgePull(setting)?installedEdgePull(item,setting):handlePlacement(item,setting);
 }
+import {lowerLayout,tallLayout,twLayout,twLoss,kbTall,isTW} from './kitchen-installed.mjs';
 const profileCarrier=s=>s.kitchenModel==='base-dishwasher'?'dishwasher-face':s.kitchenModel?.startsWith('base-')?'bottom':'top';
 function cabinetFrame(item,items){
  const g=item.assistant_carcass,s=g?.spec;
@@ -85,14 +86,20 @@ export function panelProfiles(item,items){
   const mountX=main?frame.x-roof.x+t:x+left,mountSpan=main?frame.s.width-2*t:span-left-right;
   if(joint&&run.kind==='L'&&run.top===frame.s.height){
    mitre=joint.main===joint.left?'left':'right';
-   const extra=26.8+(joint.main?0:joint.bridge);
+   const extra=(run.kb?26:26.8)+(joint.main?0:joint.bridge);
    // 26.8 is the exact section depth. Keep the two 45° mitres coincident:
    // absorb only the off-grid remainder at the free, square end.
    const exact=span+extra;
    span=halfMm(exact);
    x+=mitre==='left'?-extra:exact-span;
   }
-  return {...run,...(main?{leftKey:'left',rightKey:'right'}:{}),mitre,x,y:frame.y+run.top-item.elevation_mm,z:frame.z-roof.z-(run.inset??0),span,
+  const kb=run.kb?lowerLayout(frame.s,run,span,mitre):null;
+  if(kb){
+    span=kb.fit.cut;x+=kb.fit.start;
+    const ends=kb.fit.ops.filter(o=>o.type==='mitre');
+    mitre=ends.length===2?'both':ends[0]?.at??null;
+  }
+  return {...run,...(kb?{installedKB:kb}:{}),...(main?{leftKey:'left',rightKey:'right'}:{}),mitre,x,y:frame.y+run.top-item.elevation_mm,z:frame.z-roof.z-(run.inset??0),span,
    mountX,mountSpan,mountDepth:run.kind==='L'?26.8:26.899};
  });
 }
@@ -103,7 +110,7 @@ export function boardProfileCuts(item,items){
  const p=localPoint(item,item.rotation),x=p.x-frame.x;
  const cuts=[];
  for(const run of physicalProfiles(frame.s)){
-  const depth=27+(run.inset??0)-(frame.z-p.z-item.depth/2);
+  const depth=(run.kbDepth??27)+(run.inset??0)-(frame.z-p.z-item.depth/2);
   if(depth<=0||x+item.width/2<=run.left||x-item.width/2>=run.right)continue;
   // The cut can be shorter than the clearance used to place the drawer hardware.
   const cutInset=run.sideCutHeight==null?0:(run.cutTop-run.cutBottom-run.sideCutHeight)/2;
@@ -136,7 +143,7 @@ export function golaOutline(width,height,cuts){
  for(const c of cuts){
   const {depth,rawLow:lo,rawHigh:hi,kind}=c;
   if(![depth,lo,hi].every(Number.isFinite)||depth<=0||depth>=width||
-     !(kind==='S'&&[73,74].includes(hi-lo)||kind==='L'&&hi-lo===57)||lo<last)throw Error('Проверьте вырезы Gola на стойке.');
+     !(kind==='S'&&[73,74].includes(hi-lo)||kind==='L'&&hi-lo===57||depth<=25&&(kind==='S'&&[72,74.5].includes(hi-lo)||kind==='L'&&hi-lo===57.5))||lo<last)throw Error('Проверьте вырезы Gola на стойке.');
   const back=width-depth,cx=back+radius;
   const offset=depth<radius?radius-Math.sqrt(radius*radius-(radius-depth)**2):0;
   vertical(width,last,lo+offset,0);
@@ -249,6 +256,7 @@ export function nativeDoorHardware(items){
     host_blank_id:item.item_id,joined_panel_id:item.item_id,rotation,handle_roll_deg:h.angle,edge:h.edge,position:{...worldPoint(at,rotation),y:item.elevation_mm+h.y},elastic_resize:false});
   }
   for(const run of panelProfiles(item,items)){
+   if(run.installedKB)continue;
    const product=doorHardware[run.article],bracket=doorHardware['118236'];
    const supports=sectionSpans(g.spec).slice(0,-1);
    const divider=x=>':divider-'+supports.findIndex(s=>Math.abs(s.right-x)<.001);
@@ -261,4 +269,36 @@ export function nativeDoorHardware(items){
   }
  }
  return result;
+}
+
+// One set of mounted profiles for the scene, production schedule and native document.
+// Local axes are aligned with the carrier panel's bottom centre.
+export function fittedParts(item,items){
+ const m=item.assistant_carcass,s=m?.spec,fit=s?.kitchenModusFit;
+ if(!fit)return [];
+ const key=item.item_id.slice(m.group_id.length+1);
+ if(isTW(fit)){
+  if(!['door-left','door-right'].includes(key))return [];
+  const {fit:r,glassHeight,edge}=twLayout(s,item.width,item.height+twLoss(fit));
+  return [{sku:r.sku,color:r.shade,edge,glassHeight,span:item.width,x:-item.width/2,
+   y:edge==='top'?item.height:0,z:item.depth/2-(r.sku==='TW 08'?16.35:16.34),note:r.code+
+    ' · паз 2 × 10 мм · ось 6,5 мм от лица · стекло 4 мм, '+item.width+' × '+glassHeight+' мм · пробная посадка'}];
+ }
+ if(kbTall(s.kitchenModel)){
+  if(key!=='bottom')return [];
+  return tallLayout(s).map(({fit:r,base,side})=>{
+    const ref=s.width/2;
+    const x=side*(ref+(r.sku==='KB 81'?-18.5:r.sku==='KB 82'?30:-30));
+    return {sku:r.sku,color:r.shade,span:r.cut,side,x,y:base,z:item.depth/2+(r.sku==='KB 80'?16.3:12),
+      note:r.code+' · '+r.cut+' мм · '+(side===1?'справа':'слева')+(r.sku==='KB 80'?' · у духовки':' · зазор 30 мм · Ø4,2, ось 20,5 мм, по месту')};
+  });
+ }
+ return panelProfiles(item,items).filter(row=>row.installedKB).map(run=>{
+   const {fit:r,ends}=run.installedKB;
+   const details=r.bom.slice(1).map(l=>l.code+' × '+l.qty+' '+l.unit);
+   const op=r.ops.find(o=>o.type==='brackets');
+   return {sku:r.sku,color:r.shade,span:run.span,x:run.x,y:run.y,z:run.z-25,ends,light:Boolean(r.light),
+      mitre:run.mitre, note:r.code+' · '+r.cut+' мм · вырез '+r.p.recess.slice(0,2).join(' × ')+' R5 · крепление 48 и 66 мм от переднего торца, '+op.fromTop+
+       ' мм от верха выборки'+(run.mitre?' · запил 45°':'')+' · '+details.concat(r.warnings).join(' · ')};
+ });
 }

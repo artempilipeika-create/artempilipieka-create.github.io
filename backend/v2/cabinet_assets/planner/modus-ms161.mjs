@@ -1,4 +1,5 @@
 // Same pure calculator is bundled by the workstation. Dimensions are millimetres.
+import {clearOpening,attachPulls} from './modus-opening.mjs';
 import {msSeries} from './modus-profiles.mjs';
 import {stilePins,areas} from './modus-pins.mjs';
 export const finishes={
@@ -92,6 +93,8 @@ function build(W,T,recipe,system,s){
 }
 export function msPlan(B,T,r){
   must(Number.isInteger(B)&&B>=500&&B<=5800&&Number.isInteger(T)&&T>=500&&T<=3000,'Проём от 500 до 5800 мм по ширине и до 3000 мм по высоте. Введите целые миллиметры.');
+  const opening=clearOpening(B,T,r?.returns);
+  B=opening.B;T=opening.T;
   const n=r?.leaves?.length;
   must(Array.isArray(r?.leaves)&&tracks[n]?.includes(r.pattern),'Выберите схему на 2–5 дверей.');
   if(r.travel!=null)must(Array.isArray(r.travel)&&r.travel.length===n&&r.travel.every(pair=>
@@ -135,7 +138,10 @@ export function msPlan(B,T,r){
   const rollerCode=series.dia===5?r.rollers:r.rollers+' · '+series.mode+' Ø'+series.dia;
   if(!plan.includesLower)line(rollerCode,plan.system==='off'?'Ролики с крепежом':'Комплект для нижних роликов с крепежом','компл.',n);
   if(plan.system!=='off')line(plan.system,'Мягкое закрывание'+(plan.includesLower?' с нижними роликами':''),'компл.',plan.system==='D4'?1:n);
-  return {...plan,B,T,n,series,crossings,lines,pattern:r.pattern,finish:r.finish,seal:r.seal,rollers:r.rollers};
+  const pulls=attachPulls(plan,r,series,opening);
+  for(const a of pulls)line(a.sku+' '+a.color+' · ств. '+(a.i+1),a.fix,'шт.',1);
+  for(const a of opening.panels)line(a.name+' · '+a.length+' × '+a.partWidth+' × 18','ЛДСП · отбойник','шт.',1);
+  return {...plan,opening,pulls,B,T,n,series,crossings,lines,pattern:r.pattern,finish:r.finish,seal:r.seal,rollers:r.rollers};
 }
 export function msNative(item){
   const {series}=msPlan(item.width,item.height,item.modus_ms161);
@@ -150,6 +156,7 @@ export function msOpening(s){
   return {width:s.width-2*t,height:s.height-t-(s.bottomFit==='none'?0:t)};
 }
 export function msCabinetPlan(s){
+  must(!s.coupeMS161.returns,'Отбойники применяются только в отдельном проёме.');
   const o=msOpening(s);
   return msPlan(o.width,o.height,s.coupeMS161);
 }
@@ -175,4 +182,4 @@ export function attachedKits(items){
   }
   return result;
 }
-globalThis.MF_MODUS_MS161={msPlan,msNative,attachedKits};
+globalThis.MF_MODUS_MS161={clearOpening,msPlan,msNative,attachedKits};

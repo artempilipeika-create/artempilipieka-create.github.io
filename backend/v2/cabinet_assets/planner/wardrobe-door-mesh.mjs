@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import meshes from './wardrobe-handle-meshes.json' with {type:'json'};
 import {doorHardware} from './wardrobe-door-layout.mjs';
-import {doorHandle,panelProfiles,cornerFaceStep,cornerStepOutline,boardProfileCuts,golaOutline,horizontalProfileCuts,gripShelfOutline} from './wardrobe-door-hardware.mjs';
+import {doorHandle,panelProfiles,fittedParts,cornerFaceStep,cornerStepOutline,boardProfileCuts,golaOutline,horizontalProfileCuts,gripShelfOutline} from './wardrobe-door-hardware.mjs';
 
 import profiles from './modus-kitchen.json' with {type:'json'};
 function modusMesh(h){
@@ -44,9 +44,68 @@ export function addFacadePull(factory,group,item,h,ghost,origin={x:0,y:0,z:0}){
   mesh.rotateOnWorldAxis(new THREE.Vector3(0,0,1),h.angle*Math.PI/180);
   Object.assign(mesh.userData,{frontAccessory:true,article:h.article});
 }
+// A closed shape may have inner walls. Do not fill the hollow mounting chambers.
+function kbSection(piece,a,dy=0,dz=0){
+ const vertical=Boolean(a.side),tw=Boolean(a.edge);
+ const paths=piece.section.map((path,i)=>{
+  const line=i?new THREE.Path():new THREE.Shape();
+  for(const [index,[u,v]] of path.entries()){
+   const x=vertical?a.side*u:-(v+dz);
+   const y=vertical?v:tw?(a.edge==='top'?1:-1)*(piece.sub-u):u+dy-piece.width;
+   line[index?'lineTo':'moveTo'](x*.001,y*.001);
+  }
+  line.closePath();return line;
+ });
+ paths[0].holes=paths.slice(1);
+ const g=new THREE.ExtrudeGeometry(paths[0],{depth:a.span*.001,bevelEnabled:false});
+ if(vertical)return g.rotateX(-Math.PI/2);
+ g.rotateY(Math.PI/2);
+ if(a.mitre){
+  const pos=g.attributes.position;
+  for(let i=0;i<pos.count;i++){
+   const left=pos.getX(i)<a.span*.0005;
+   if(a.mitre==='both'||a.mitre===(left?'left':'right')){
+    const shift=pos.getZ(i);
+    pos.setX(i,left?shift:a.span*.001-shift);
+   }
+  }
+  g.computeVertexNormals();
+ }
+ return g;
+}
+function addInstalled(factory,group,item,ghost){
+ const shade={A00:'#bdbdbd',A25:'#242527',A26:'#212121',A11:'#ececea',A16:'#fafafa',A21:'#bb995e',A18:'#7e756e',A04:'#949899'};
+ for(const a of fittedParts(item,factory.adapter.items||[])){
+   const p=profiles.profiles[a.sku];
+   function add(section,dy,dz,color){
+    const key=['kb',a.sku,a.side,a.edge,a.span,a.mitre,dy,dz].join(':');
+    const m=factory.mesh(group,'frame',factory.acquire(key,()=>kbSection(section,a,dy,dz)),key,a.x,a.y,a.z,null,ghost);
+    const matKey='installed-modus:'+color;
+    if(!ghost){
+     if(!factory.materials.has(matKey))factory.materials.set(matKey,new THREE.MeshStandardMaterial({color,metalness:.45,roughness:.43,side:THREE.DoubleSide}));
+     m.material=factory.materials.get(matKey);
+    }
+    Object.assign(m.userData,{article:a.sku+' '+a.color,productionPart:a.note,frontAccessory:Boolean(a.edge)});
+   }
+   add(p,0,0,shade[a.color]);
+   if(a.light)for(const diffuser of p.diffusers){
+    add(diffuser,diffuser.at[0]-p.width+diffuser.width,diffuser.at[1],'#f4f4ec');
+   }
+   if(a.edge){
+    const sheet=factory.box(group,'glass',item.width,a.glassHeight,4,0,a.glassHeight/2+(a.edge==='bottom'?1.3:0),10,null,ghost,.1);
+    sheet.userData.frontAccessory=true;
+   }
+   a.ends?.forEach((value,i)=>{
+    if(!value.startsWith('cap'))return;
+    factory.box(group,'frame',2,p.width,p.depth,a.x+(i?a.span+1:-1),a.y-p.width/2,a.z+p.depth/2,null,ghost,.3);
+   });
+ }
+}
 export function buildDoorHardware(factory,group,item,ghost){
+ if(item.assistant_carcass?.spec?.kitchenModusFit)addInstalled(factory,group,item,ghost);
  const h=doorHandle(item);if(h)addFacadePull(factory,group,item,h,ghost);
  for(const run of panelProfiles(item,factory.adapter.items||[])){
+  if(run.installedKB)continue;
   const key='wardrobe-profile:'+run.article+':'+run.span+':'+(run.mitre??'square');
   const mesh=factory.mesh(group,'frame',factory.acquire(key,()=>profileMesh(run)),key,run.x,run.y,run.z,null,ghost);
   Object.assign(mesh.userData,{golaProfile:run.kind,article:run.article});

@@ -74,6 +74,10 @@ def ingest(conn,settings,actor,file_id,workbook,namespace,profile):
     bazis=profile.get('mode')==PROFILE
     if bazis:
         records,classes=normalize_snapshot(workbook['snapshot'],workbook['sha256'],namespace,previous)
+        for record in records:
+            item=record['normalized']
+            if visual:=workbook.get('board_visuals',{}).get(item.get('bazis_id')):
+                item['visual']=visual
     else:
         records,classes=normalize_master(workbook,namespace)
     known={r['source_key']:r for r in conn.execute('''SELECT source_key,identity_signature FROM mf_catalogue_source_mappings

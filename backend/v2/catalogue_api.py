@@ -18,7 +18,7 @@ from .events import record_event
 from .files import save_private_file,read_verified
 from .storage import VolumeStore
 from .client_workbook import read_workbook
-from . import bazis_rates,catalogue,import_service
+from . import bazis_rates,catalogue,import_service,sheet_import
 from .catalogue_model import matches,safe_item,fingerprint
 from .localization import language, text as localized_text
 from .bazis_catalogue import PROFILE as BAZIS_PROFILE, Snapshot as BazisSnapshot
@@ -303,6 +303,37 @@ def router(settings,policy):
             data=catalogue.cache_bytes(conn,release_id)
             return Response(data,media_type='application/javascript',headers={'ETag':'"'+hashlib.sha256(data).hexdigest()+'"',
                 'X-Catalogue-Release':str(release_id),'X-Content-SHA256':hashlib.sha256(data).hexdigest()})
+
+    @api.get('/catalogue/boards')
+    def board_access(request:Request):
+        with transaction(settings) as conn:
+            user=admin(conn,request,'catalogue.import')
+            require(conn,user,'catalogue.publish')
+            return {'active':catalogue.active(conn)}
+
+    @api.post('/catalogue/boards')
+    def board_append(body:sheet_import.BoardBatch,request:Request):
+        with transaction(settings) as conn:
+            user=admin(conn,request,'catalogue.import')
+            require(conn,user,'catalogue.publish')
+            return sheet_import.apply(conn,settings,user['user_id'],body)
+
+    @api.get('/catalogue/board-texture/{fid}.{ext}')
+    def board_texture(fid:UUID,ext:Literal['jpg','png'],request:Request):
+        with transaction(settings) as conn:
+            from .constructor_access import manager_grant
+            user=identity(conn,request)
+            if not manager_grant(conn,user,'catalogue.read'):
+                require(conn,user,'catalogue.read')
+            mime='image/jpeg' if ext=='jpg' else 'image/png'
+            if not conn.execute('''SELECT 1 FROM mf_files WHERE file_id=%s AND kind='internal' AND classification='internal'
+                                  AND original_name=%s AND mime_type=%s AND status='ready' AND size_bytes<=525000
+                                  AND EXISTS (SELECT 1 FROM mf_catalogue_items
+                                  WHERE snapshot->'visual'->>'texture_url'=%s)''',
+                                (fid,'sheet-visual.'+ext,mime,f'/api/v2/catalogue/board-texture/{fid}.{ext}')).fetchone():
+                error(404,'TEXTURE_NOT_FOUND')
+            return Response(read_verified(conn,VolumeStore(settings.storage_root),fid),media_type=mime,
+                            headers={'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'})
 
     @api.post('/catalogue/imports',status_code=201)
     def ingest(body:MasterUpload,request:Request):

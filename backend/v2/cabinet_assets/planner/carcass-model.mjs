@@ -1,3 +1,4 @@
+import {twLayout} from './kitchen-installed.mjs';
 import {kbInset} from './kitchen-upper-kb.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
@@ -183,7 +184,7 @@ export function buildCarcass(input={},options={}){
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
-    const error=validateBlank(item,null,mount,s.kitchenKB);if(error)throw Error(name+': '+error);
+    const error=validateBlank(item,null,mount,s.kitchenKB,s.kitchenModusFit);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
   };
   const edge=(special='1000')=>!s.edging&&s.edgePolicy==='all'?'1111':!s.edging&&s.edgePolicy==='none'?'0000':special;
@@ -347,7 +348,8 @@ export function buildCarcass(input={},options={}){
   if(s.front){
     if(!['left','right','pair','triple','four'].includes(s.front.swing)||![90,120,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
     for(const door of leaves){
-      const thickness=leafDepth(s.front,door.key);
+      const tw=twLayout(s,door.width,door.height);
+      const thickness=tw?16:leafDepth(s.front,door.key);
       if(s.front.hinges?.[door.key]?.modusFrame&&t!==18)
         throw Error('Для Modus нужна стойка 18 мм.');
       const special=productionFront(s.front,door.key);
@@ -362,8 +364,9 @@ export function buildCarcass(input={},options={}){
       const pull=handlePlacement(door,s.front.handles?.[door.key],s.elevation+legHeight+door.bottom);
       if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge,s.kitchenModel))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
       const row=door.key.includes('upper-')?' верхний':door.key.includes('lower-')?' нижний':'';
-      add(door.key,door.label&&!s.dresser?(door.frame?'Витрина '+door.frame+' · ':'')+door.label:(s.dresser?'Секция '+(door.section+1)+' · ':'')+(door.frame?'Витрина '+door.frame:'Фасад')+row+' · петли '+(door.side==='left'?'слева':'справа'),'front',door.height,width,thickness,
-        center,door.bottom,D/2+(door.faceOffset??18)-thickness/2,'1111');
+      add(door.key,door.label&&!s.dresser?(door.frame?'Витрина '+door.frame+' · ':'')+door.label:(s.dresser?'Секция '+(door.section+1)+' · ':'')+(door.frame?'Витрина '+door.frame:'Фасад')+row+' · петли '+(door.side==='left'?'слева':'справа'),'front',tw?.fit.panel.height??door.height,width,thickness,
+        center,door.bottom+(tw?.edge==='bottom'?tw.fit.p.sub:0),D/2+(tw?16:door.faceOffset??18)-thickness/2,
+        '1111');
       // 19 mm from the rear face to the return datum in the paired Blum fragment.
       if(fold)add('fold-return-'+door.key,'Складной фасад · вторая створка','side',door.height,special.returnWidth,18,
         center+sign*(width/2+10),door.bottom,D/2+19+special.returnWidth/2,'1111');

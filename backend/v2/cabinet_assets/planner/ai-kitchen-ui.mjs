@@ -1,6 +1,8 @@
+import {installedChoices} from './kitchen-installed-ui.mjs';
+import {isTW,kbLower} from './kitchen-installed.mjs';
 import {kbChoices} from './kitchen-upper-kb-ui.mjs';
 import {kbFields,kbModel} from './kitchen-upper-kb.mjs';
-import {KITCHEN_DRAWER_BOARD} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
+import {KITCHEN_DRAWER_BOARD,KITCHEN_OAK_FRONT} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 import {CabinetPreview} from './cabinet-preview.mjs';
 import {framePicker,checkMirror} from './modus-frame-ui.mjs';
 import {frameSetting} from './modus-frame.mjs';
@@ -301,7 +303,7 @@ export class AIKitchenUI{
   this.stamp=assistantStamp(this.app.adapter);this.showOpen=!vmud(this.fields);this.tab=tab;
   this.heightScope='one';this.chosenIds=new Set();this.wholeKitchen=wholeKitchen;this.changedRoles=new Set();this.partKey=null;
   this.hingeSide=this.fields.swing==='right'?'right':'left';this.hingeDetails.open=false;this.handlesOpen=false;this.previewDryer=null;this.previewHidden=false;this.revealHidden=false;this.explicitOrientation=false;
-  this.pullBrand=this.fields.kitchenKB?'Modus':brandOf(this.fields.handle);this.handleFamily='all';this.handlePitch='all';
+  this.beforeTW=null;this.pullBrand=this.fields.kitchenKB||this.fields.kitchenModusFit?'Modus':brandOf(this.fields.handle);this.handleFamily='all';this.handlePitch='all';
   this.title.textContent=current?.metadata.name??replaceSource?.name??modelFor(id).name;
   this.dialog.querySelector('.ai-remove-cabinet').hidden=!current;
   this.trims.hidden=!current;
@@ -417,7 +419,7 @@ export class AIKitchenUI{
     const reset={...f,pullMap:null,kitchenOverrides:[],drawerPins:[],drawerLengths:[],drawerHeights:[]};
     if(f.hiddenDrawer)reset.hiddenDrawer={system:f.hiddenDrawer.system,behind:1,autoBox:true,autoPosition:true};
     this.fields=plannedCabinetFields(a,reset,this.planning,carrier);
-    this.pullBrand=this.fields.kitchenKB?'Modus':brandOf(this.fields.handle);this.handleFamily='all';this.originalFields=structuredClone(this.fields);this.manual=false;this.changedRoles.clear();this.render();
+    this.beforeTW=null;this.pullBrand=this.fields.kitchenKB||this.fields.kitchenModusFit?'Modus':brandOf(this.fields.handle);this.handleFamily='all';this.originalFields=structuredClone(this.fields);this.manual=false;this.changedRoles.clear();this.render();
    }));
    this.form.append(options);
   }
@@ -1058,7 +1060,28 @@ export class AIKitchenUI{
    const handles=button('Ручки на фасаде',()=>this.switchTab('handles'));handles.className='ai-handles-link';this.form.append(handles);
   }
   const showKB=kbModel(f.id)&&!(dryer&&dryerFor(f.dryerArticle).profile);
-  if(this.tab==='handles'&&showKB&&(f.kitchenKB||!locked&&(glass||this.pullBrand==='Modus'))){
+  if(this.tab==='handles'&&!locked&&!glass&&!f.kitchenKB&&(this.pullBrand==='Modus'||f.kitchenModusFit)){
+   installedChoices(grid,f,async mode=>{
+    const token=this.kbRequest=(this.kbRequest??0)+1;
+    try{
+     if(mode&&(Object.keys(f.pullMap??{}).length||f.penalLowerHandle))throw Error('Сначала снимите индивидуальные ручки фасадов.');
+     const glassPanel=isTW(mode),prev=isTW(f.kitchenModusFit);
+     if(prev!==glassPanel){
+      if(this.wholeKitchen||Object.keys(f.materials.parts??{}).some(k=>k.startsWith('door-')))
+       throw Error('Выберите один шкаф и снимите индивидуальные материалы створок.');
+      const front=glassPanel?KITCHEN_DRAWER_BOARD:this.beforeTW??KITCHEN_OAK_FRONT;
+      if(glassPanel)this.beforeTW=f.materials.front;
+      await fetchKitchenFinishes(this.app.bridge,glassPanel?f.materials.front:front,true);
+      if(this.fields!==f||token!==this.kbRequest||!this.dialog.open)return;
+      f.materials.front=front;this.changedRoles.add('front');
+     }
+     if(mode)f.kitchenModusFit=mode;else delete f.kitchenModusFit;
+     f.handle=mode&&kbLower(f.id)&&!glassPanel?'118124':'none';f.handlePosition=null;
+     this.render();
+    }catch(error){this.status.textContent=error.message}
+   });
+  }
+  if(this.tab==='handles'&&showKB&&!f.kitchenModusFit&&(f.kitchenKB||!locked&&(glass||this.pullBrand==='Modus'))){
    kbChoices(grid,f.kitchenKB,async choice=>{
     const token=this.kbRequest=(this.kbRequest??0)+1;
     try{
@@ -1075,7 +1098,7 @@ export class AIKitchenUI{
   if(this.tab==='handles'&&locked&&!f.kitchenKB){
    grid.append(el('p',f.handle==='none'?'Без ручки':kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle))));
   }
-  if(this.tab==='handles'&&!locked&&!f.kitchenKB){
+  if(this.tab==='handles'&&!locked&&!f.kitchenKB&&!f.kitchenModusFit){
    const framedBrand=Object.values(f.hingeSettings??{}).some(s=>s.modusFrame)?'Modus':'Z1';
    if(framedBrand==='Modus'){
     const selected=Object.values(f.hingeSettings).filter(s=>s.modusFrame).map(s=>s.modusHandle?.style??s.modusFrame);
@@ -1219,7 +1242,7 @@ export class AIKitchenUI{
      delete f.materials.drawer;this.changedRoles.add('drawer');this.render();this.useDrawerBoard(f);
     }));
    }
-   if((!glass||this.wholeKitchen)&&(!locked||this.wholeKitchen))this.picker(grid,'Фасады',f.materials.front,18,m=>{f.materials.front=m;this.changedRoles.add('front');});
+   if((!glass||this.wholeKitchen)&&(!locked||this.wholeKitchen))this.picker(grid,'Фасады',f.materials.front,isTW(f.kitchenModusFit)?16:18,m=>{f.materials.front=m;this.changedRoles.add('front');});
    else grid.append(el('p',glass?'Фасады витрины · алюминиевая рамка и стекло.':'Фасады: '+(this.app.adapter.material(f.materials.front)?.name??'Дуб Каньон 365 SWN')));
    const parts=this.previewParts().filter(p=>materialRole(p.key,p.item));
    const key=this.partKey&&parts.some(p=>p.key===this.partKey)?this.partKey:'';

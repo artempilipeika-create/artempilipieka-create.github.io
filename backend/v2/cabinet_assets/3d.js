@@ -309,6 +309,7 @@ function normalizeScene(s={}){
     installationCents:s.installationCents||0,
     countertopSettings:s.countertopSettings||{joint:'standard'},
     ...(s.kitchenParameters?{kitchenParameters:s.kitchenParameters}:{}),
+    ...(s.rtsSchedule?{rtsSchedule:s.rtsSchedule}:{}),
     ...(s.kitchenModus?.length?{kitchenModus:s.kitchenModus}:{}),
     ...(s.kitchenRowMargins?{kitchenRowMargins:s.kitchenRowMargins}:{}),
     ...(s.kitchenShelfFixing?{kitchenShelfFixing:s.kitchenShelfFixing}:{}),
@@ -346,6 +347,7 @@ function scenePayload(){
     ...(state.installationCents ? {installationCents:state.installationCents} : {}),
     countertopSettings:state.countertopSettings||{joint:'standard'},
     ...(state.kitchenParameters?{kitchenParameters:state.kitchenParameters}:{}),
+    ...(state.rtsSchedule?{rtsSchedule:state.rtsSchedule}:{}),
     ...(state.kitchenModus?.length?{kitchenModus:state.kitchenModus}:{}),
     ...(state.kitchenRowMargins?{kitchenRowMargins:state.kitchenRowMargins}:{}),
     ...(state.kitchenShelfFixing?{kitchenShelfFixing:state.kitchenShelfFixing}:{}),
@@ -1373,8 +1375,10 @@ function buildBoxes(){
 function cutlistItem(it){
   if(it.modus_ms161){
     const plan=globalThis.MF_MODUS_MS161.msPlan(it.width,it.height,it.modus_ms161);
-    return plan.leaves.flatMap((leaf,i)=>leaf.pieces.map((p,j)=>[it.name+' · '+(i+1)+'.'+(j+1),p.h,p.w,1,'fixed',it,p.name]));
+    return plan.leaves.flatMap((leaf,i)=>leaf.pieces.map((p,j)=>[it.name+' · '+(i+1)+'.'+(j+1),p.h,p.w,1,'fixed',it,p.name])).concat(plan.opening.panels.map(a=>[it.name+' · отбойник '+a.name,a.length,a.partWidth,1,'fixed',it,'ЛДСП 18 мм']));
   }
+  if(it.blank_axis==='front'&&it.assistant_carcass?.spec?.kitchenModusFit?.sku.startsWith('TW ')&&/:door-(left|right)$/.test(it.item_id))
+    return [[it.name+' · основа',it.height,it.width,1,'body',it],[it.name+' · облицовка',+(it.height-1.3).toFixed(3),it.width,1,'fixed',it,'Стекло 4 мм']];
   if(it.blank_front_material)return [[it.name,it.height,it.width,1,'fixed',it,
     {glass:'Стекло 6 мм',mirror:'Зеркало 6 мм',mdf:'МДФ 12 мм'}[it.blank_front_material]]];
   if(it.blank_front_frame&&it.blank_front_frame!=='Z1')return globalThis.MF_MODUS_FRAME.frameRows(it).map(
@@ -1684,7 +1688,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     blankItems.push(...topTrimItems);
   }catch(error){status('Экспорт не создан: '+error.message);return;}
   const bazisItems=state.items.filter(x=>x.bazis_file);
-  if(!editable&&(doorHardware.some(h=>h.modus_pull)||blankItems.some(i=>i.blank?.kb_upper))){
+  if(!editable&&(doorHardware.some(h=>h.modus_pull)||blankItems.some(i=>i.blank?.kb_upper||i.blank?.modus_components))){
     status('Для ручек Modus выберите «БАЗИС .b3d». Присадку и пазы создаёт станция.');return;
   }
   const coupe=state.items.filter(x=>x.module_type==='modus_ms161');

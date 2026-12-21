@@ -81,6 +81,27 @@ export function buildKit(factory,it,ghost){
       rect(x+left,15+p.H,z+10,w,12,14,'wheel','#545854',i);
     }
   }
+  for(const a of p.pulls){
+    const tone={A26:'#252626',A00:'#c8c8c8',A21:'#b49459'}[a.color];
+    if(a.sku==='RTS 02'){
+      const key='modus-rts02',shape=new THREE.Shape();
+      shape.absarc(0,0,.05,0,2*Math.PI,false);
+      const hole=new THREE.Path();hole.absarc(0,0,.04,0,2*Math.PI,true);shape.holes.push(hole);
+      const geo=factory.acquire(key,()=>new THREE.ExtrudeGeometry(shape,{depth:.0115,bevelEnabled:false,curveSegments:36}));
+      paint(factory.mesh(g,'frame',geo,key,a.x+50-p.B/2,a.y+50,a.z-40,null,ghost),'frame',tone,a.i);
+    }else{
+      for(const dx of [0,a.w-5])rect(a.x+dx,a.y,a.z,5,a.h,a.d,'frame',tone,a.i);
+      for(const dy of [0,a.h-5])rect(a.x+5,a.y+dy,a.z,a.w-10,5,a.d,'frame',tone,a.i);
+    }
+  }
+  const o=p.opening;
+  if(o.panels.length){
+    for(const node of g.children){
+      node.position.x+=(o.left-o.right)*.0005;
+      node.position.y+=o.bottom*.001;
+    }
+    for(const a of o.panels)rect(a.x+(p.B-it.width)/2,a.y,a.z-10,a.w,a.h,a.d,'board','#eeeeea');
+  }
   g.markBlocked=doors=>{
     if((g.blocked??[]).join()===doors.join())return;
     g.blocked=doors;kitAppearance(factory,g,g.kitMode);

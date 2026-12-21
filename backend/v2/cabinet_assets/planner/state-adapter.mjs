@@ -149,7 +149,7 @@ export class StateAdapter{
     }
     if(elevation(it,this.room)+h.overall_height_with_worktop>this.room.height)return it.module_type==='wall_cabinet'?'Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.':'Столешница выходит за высоту помещения';
     if(it.modus_ms161){
-      if(it.depth!==80||![0,90,180,270].includes(it.rotation))return 'У купе глубина 80 мм и поворот с шагом 90°.';
+      if(it.depth!==(Object.values(it.modus_ms161?.returns??{}).some(v=>v==='angle'||v==='strip')?100:80)||![0,90,180,270].includes(it.rotation))return 'У купе глубина 80 мм, с отбойниками 100 мм и поворот с шагом 90°.';
       try{globalThis.MF_MODUS_MS161.msPlan(it.width,it.height,it.modus_ms161)}catch(e){return e.message}
       return placementError(it,items,this.room);
     }

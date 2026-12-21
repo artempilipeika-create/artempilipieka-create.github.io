@@ -934,6 +934,32 @@ class KitchenWorktop(StrictModel):
     thickness: int | None = Field(default=None,ge=12,le=100,strict=True,exclude_if=lambda v:v is None)
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
+class InstalledProfile(StrictModel):
+    sku: Literal['KB 92','KB 96','KB 81','KB 82','TW 08','TW 09']
+    color: Literal['A25','A26','A00','A16','A11','A18','A04','A21']
+    side: Literal['left','right'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    compensator: Literal['A00','A26'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    light: bool = Field(default=False, strict=True, exclude_if=lambda v:not v)
+    ends: list[Literal['plain','capInside','capOutside','cornerInside','cornerOutside']] | None = Field(
+        default=None, min_length=2, max_length=2, exclude_if=lambda v:v is None)
+
+    def check_fit(self, spec):
+        from .modus_kitchen import CATALOG
+        p = CATALOG[self.sku]
+        lower, tall = p['group']=='lower', p['group']=='vertical'
+        model = spec.kitchenModel or ''
+        front = spec.front
+        if (self.color not in p['colors'] or self.light and self.sku!='KB 96'
+                or spec.kitchenKB or spec.kitchenPullMap or spec.kitchenPenalLowerHandle or spec.kitchenHandlePosition
+                or front and (front.handles or any(h.push or h.modusHandle or h.modusFrame for h in (front.hinges or {}).values()))
+                or bool(front and front.topProfile)!=lower or (self.side is not None)!=tall
+                or self.ends and not lower or self.compensator and model!='tall-appliance'
+                or lower and (not model.startswith('base-') or model=='base-vitrine')
+                or tall and model not in ('tall-fridge','tall-appliance','tall-storage','tall-cargo')
+                or p['group']=='tw' and (not front or model not in ('base-swing','wall-swing'))):
+            raise ValueError('Проверьте модель, сторону, отделку и совместимость профиля Modus.')
+
+
 class UpperKB(StrictModel):
     sku: Literal['KB 93','KB 94','KB 97']
     mount: Literal['false','bottom']
@@ -975,7 +1001,27 @@ class ModusPanel(StrictModel):
     mm: float | None = Field(default=None, ge=50, le=3000, allow_inf_nan=False, strict=True)
 
 
+class AppliedRTS(StrictModel):
+    sku: Literal['RTS 01', 'RTS 02']
+    color: Literal['A00','A21','A26']
+    side: Literal['left','right']
+    height: int = Field(strict=True,ge=1,le=3000)
+    offset: int = Field(strict=True,ge=1,le=3000)
+
+    @model_validator(mode='after')
+    def approved(self):
+        if self.sku=='RTS 02' and self.color=='A00':
+            raise ValueError('RTS 02 выпускается в A21 и A26.')
+        return self
+
+
 class ModusMS161(StrictModel):
+    returns: dict[Literal['left','right','top','bottom'], Literal['strip','angle']] | None = Field(default=None,min_length=1,exclude_if=lambda v:v is None)
+    pulls: list[AppliedRTS | None] | None = Field(default=None,min_length=2,max_length=5,exclude_if=lambda v:v is None)
+
+    def setback(self, side):
+        return {'angle':100,'strip':18,None:0}[(self.returns or {}).get(side)]
+
     # Keep both the original field names and the original JSON for older MS 161 projects.
     profile: Literal['110','120','128','130','140','145','150','155','160','161','162','163','164','165','165N'] | None = Field(default=None, exclude_if=lambda v:v is None)
     crossbar: Literal['210','238','213','215','215N'] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -984,6 +1030,8 @@ class ModusMS161(StrictModel):
 
     @model_validator(mode='after')
     def travel_count(self):
+        if self.pulls and len(self.pulls)!=len(self.leaves):
+            raise ValueError('Для каждой створки укажите ручку или её отсутствие.')
         if self.travel is not None and len(self.travel)!=len(self.leaves):
             raise ValueError('Для каждой двери требуется своя пара ограничений хода.')
         sku=self.profile or '161'
@@ -1046,6 +1094,7 @@ class CarcassDesign(CarcassSpec):
     kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction']] | None = Field(default=None,max_length=14,exclude_if=lambda v:v is None)
     kitchenPullMap: dict[Annotated[str,Field(pattern=r'^(door-(left|right)|drawer-0-[0-9]-face)$')],KitchenHandlePreset] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     kitchenBasePull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
+    kitchenModusFit: InstalledProfile | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenKB: UpperKB | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenPenalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1727,6 +1776,8 @@ class CarcassDesign(CarcassSpec):
     def section_layout(self):
         if self.coupeMS161:
             kit=self.coupeMS161
+            if kit.returns:
+                raise ValueError('Отбойники применяются только в отдельном проёме.')
             if (self.front or self.kitchenModel or self.desk or self.dresser or self.recipe not in ('shelves','divided')
                     or len(kit.pattern)!=len(kit.leaves) or any(b and b.kind!='internal' for b in self.drawerBanks or [])):
                 raise ValueError('У шкафа-купе нет распашных дверей и наружных шуфляд.')
@@ -1920,6 +1971,8 @@ class CarcassDesign(CarcassSpec):
                     (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('mount')!='surface' and DOOR_HARDWARE.get(basket.pull,{}).get('family')!='monblan' and DOOR_HARDWARE.get(basket.pull,{}).get('family') not in ('insetL','insetC','insetTW'))):
                 raise ValueError('Для фасада корзины выберите профиль Gola или ручку.')
             if not attached and basket.pull:raise ValueError('Для внутренней корзины ручку устанавливают на дверь.')
+        if self.kitchenModusFit:
+            self.kitchenModusFit.check_fit(self)
         kb=self.kitchenKB
         if kb:
             if (self.kitchenModel not in ('wall-swing','wall-vitrine','wall-dryer') or self.bottomFit=='none'

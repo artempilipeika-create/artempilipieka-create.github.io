@@ -126,6 +126,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
       ...(s.machining?{machining:structuredClone(s.machining)}:{})}}:{}),
    ...(vitrine&&s?.front?.widthMode==='manual'?{vitrineLeftWidth:s.front.leafWidths['door-left']}:{}),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.modusFrame?kitchenZ1Default.article:savedHinges?.[firstDoor]?.article??kitchenZ1Default.article):id==='tall-appliance'?savedHinges?.['door-lower-'+s?.front?.swing]?.article??(!s?.workshop?.upperVitrine?savedHinges?.['door-upper-'+s?.front?.swing]?.article:null)??'112595':s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
+   ...(s?.kitchenModusFit?{kitchenModusFit:structuredClone(s.kitchenModusFit)}:{}),
    ...(s?.kitchenKB?{kitchenKB:{...s.kitchenKB},bodyThickness:s.thickness}:{}),
    backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
     feet:s?.feet?.article??'86502',...(s?.kitchenPullMap?{pullMap:structuredClone(s.kitchenPullMap),drawerUnitHadExceptions:true}:{}),handle:id==='wall-loft'?'none':s?.kitchenBasePull??(separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080')),
@@ -143,7 +144,12 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
    underAxis:source.bottom?source.bottom[0].offset+lightingSystems[source.bottom[0].system].groove_width_mm/2:50,
    materials:s?.kitchenMaterials?structuredClone(s.kitchenMaterials):null};
 }
+import {checkInstalled,tallLayout,isTW,kbLower} from './kitchen-installed.mjs';
 export function kitchenSpec(f){
+ if(f.kitchenModusFit){
+  const lower=kbLower(f.id)&&!isTW(f.kitchenModusFit);
+  f={...f,handle:lower?'118124':'none',handlePosition:null};
+ }
  const model=kitchenModels.find(m=>m.id===f.id);
  if(!model)throw Error('Выберите кухонный модуль.');
  if(f.id==='wall-corner'&&f.workshop?.cornerFinish){
@@ -191,6 +197,7 @@ export function kitchenSpec(f){
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
    shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:sink&&!f.sinkDrawer?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
+ if(f.kitchenModusFit)s.kitchenModusFit=structuredClone(f.kitchenModusFit);
  s.shelfSetback=designShelfSetback(s);
  if(f.id.startsWith('wall-')&&f.hanger)s.hanger=f.hanger;
  if(loft&&f.loftLift)s.kitchenLiftArticle=f.loftLift;
@@ -349,6 +356,9 @@ export function kitchenSpec(f){
  resolveDrawerFit(s,standard);
  if(glass&&f.swing==='pair'&&f.vitrineLeftWidth!=null)
   setFrontWidths(s,'manual',{'door-left':f.vitrineLeftWidth});
+ if(isTW(s.kitchenModusFit)&&Object.values(s.front?.hinges??{}).some(h=>hingeCatalogue[h.article]?.kind==='inset'))
+  throw Error('Для TW используйте накладную петлю.');
+ checkInstalled(s);tallLayout(s);
  applyKitchenBuild(s,f.build);
  fitAutomaticHinges(s);carcassSpec(s);return s;
 }

@@ -636,7 +636,10 @@ class FurnitureItem(StrictModel):
             raise ValueError('Укажите толщину плиты в целых миллиметрах.')
         if self.blank_axis=='front':
             corner_trim=bool(group and group.spec.kitchenModel=='base-corner' and group.spec.kitchenStandard in (5,6) and key in ('corner-strip-edge-end','corner-strip-edge-face'))
-            if not framed and not raw and not self.kitchen_trim and (self.module_type!='blank' or self.blank_edge_code!='1111' or self.blank_edge_thickness_mm not in ((1,) if corner_trim else (1,2)) or self.blank_thickness_mm!=18):
+            tw=bool(door and key in ('door-left','door-right') and group.spec.kitchenModusFit and group.spec.kitchenModusFit.sku in ('TW 08','TW 09'))
+            if tw and (self.blank_thickness_mm!=16 or self.blank_edge_code!='1111' or self.blank_edge_thickness_mm!=1 or grip or framed or raw):
+                raise ValueError('Для TW 08 и 09 требуется основа 16 мм и ПВХ 1 мм.')
+            if not tw and not framed and not raw and not self.kitchen_trim and (self.module_type!='blank' or self.blank_edge_code!='1111' or self.blank_edge_thickness_mm not in ((1,) if corner_trim else (1,2)) or self.blank_thickness_mm!=18):
                 raise ValueError('Для фасада нужна плита 18 мм и кромка ПВХ по всем четырём торцам. На новых фасадах ПВХ 1 мм.')
             if grip:
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
@@ -764,7 +767,9 @@ class FurnitureItem(StrictModel):
             return self
         if self.module_type=='modus_ms161':
             kit = self.modus_ms161
-            if (not kit or len(kit.pattern) != len(kit.leaves) or self.depth != 80 or self.width < 500 or
+            if (not kit or len(kit.pattern) != len(kit.leaves) or self.depth != (100 if kit.returns else 80) or
+                    self.width-kit.setback('left')-kit.setback('right') < 500 or
+                    self.height-kit.setback('top')-kit.setback('bottom') < 500 or
                     self.height < 500 or self.height % 1 or self.width % 1 or self.drawers or self.shelves or
                     self.base_height not in (0, None) or self.elevation_mm not in (None, 0) or
                     self.body_height not in (None, self.height) or self.bazis_file or self.bazis_id or self.bazis_sha256 or
@@ -1161,6 +1166,8 @@ class EstimateDecision(StrictModel):
 
 
 class Scene(StrictModel):
+    rtsSchedule: dict[Literal['RTS 01 A00','RTS 01 A21','RTS 01 A26','RTS 02 A21','RTS 02 A26','RTS 03 A26','RTS 04 A26'],
+                      Annotated[int,Field(strict=True,ge=1,le=100)]] | None = Field(default=None,min_length=1,exclude_if=lambda v:v is None)
     kitchenModus: list[KitchenModus] | None = Field(default=None,min_length=1,max_length=150,exclude_if=lambda v:v is None)
     kitchenParameters: KitchenParameters | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
@@ -1262,7 +1269,7 @@ class Scene(StrictModel):
             if key[-1] and any((*key[:-1],component) not in trim_keys for component in (None,'liner','post')):
                 raise ValueError('У двойного добора должны быть лицевая планка, вторая планка и стойка.')
         if self.module_type=='modus_ms161':
-            if not self.items or self.items[0].module_type!='modus_ms161' or self.width!=self.items[0].width or self.depth!=80:
+            if not self.items or self.items[0].module_type!='modus_ms161' or self.width!=self.items[0].width or self.depth!=self.items[0].depth:
                 raise ValueError('Размер проёма должен совпадать с параметрами купе.')
         elif self.width>3000 or (self.module_type!='blank' and (self.width<150 or self.height<250 or self.depth<200)):
             raise ValueError('Размер меньше допустимого для модуля')

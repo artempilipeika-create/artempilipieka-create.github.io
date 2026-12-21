@@ -18,7 +18,7 @@ import {nativeLiraProfiles} from './wardrobe-lira-native.mjs';
 import {lightingSystems} from './wardrobe-lighting.mjs';
 import {nativeGrip} from './wardrobe-edge-pulls.mjs';
 import {assignCabinetBlocks} from './wardrobe-blocks.mjs';
-import {nativeDoorHardware,boardProfileCuts,horizontalProfileCuts,cornerFaceStep} from './wardrobe-door-hardware.mjs';
+import {nativeDoorHardware,boardProfileCuts,fittedParts,horizontalProfileCuts,cornerFaceStep} from './wardrobe-door-hardware.mjs';
 import {nativeHangers,hangerMachining} from './cabinet-hangers.mjs';
 import {nativeDryers} from './wall-dryer.mjs';
 import {nativeBaskets} from './kitchen-baskets.mjs';
@@ -138,6 +138,11 @@ function nativeItems(items,lookup,liraRows=[]){
    if(row)rows.push(row);
   }else{
    const row=blankNativeItem(it,lookup(it.body_variant_id),items,articles.get(it.item_id));
+   const mounted=fittedParts(it,items);
+   if(mounted.length){
+     row.blank.modus_components=mounted.map(({note,...part})=>part);
+     row.production_note=[row.production_note,...mounted.map(m=>m.note)].filter(Boolean).join('\n');
+   }
    const profile=profiles.get(it.item_id);
    if(profile){
     row.blank.kb_upper=nativeKB(profile);

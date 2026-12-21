@@ -46,7 +46,7 @@ export function retainedBlankMaterial(item,previous,lookup){
   if(blankMaterialError(item,lookup(saved))&&selected&&Number(lookup(selected)?.thickness)===blankStockThickness(item))return selected;
   return saved;
 }
-export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount,kb=input.assistant_carcass?.spec.kitchenKB){
+export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount,kb=input.assistant_carcass?.spec.kitchenKB,installed=input.assistant_carcass?.spec.kitchenModusFit){
   const b=normalizeBlank(input);
   if(input.blank_lamination&&b.thickness!==36)return 'Склейка 18 + 18 мм даёт готовую деталь 36 мм.';
   const post=b.axis==='side'&&/:(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))$/.test(input.item_id);
@@ -102,7 +102,9 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if(raw&&(!door||!['glass','mirror','mdf'].includes(raw)||b.thickness!==(raw==='mdf'?12:6)||b.code!=='0000'||framed||
      input.body_variant_id||input.blank_edge_pull||input.blank_machining?.length))return 'Проверьте материал специального фасада без ПВХ.';
   const cornerTrim=key==='corner-strip-edge-end'||key==='corner-strip-edge-face';
-  if(!framed&&!raw&&!input.kitchen_trim&&b.axis==='front'&&(b.code!=='1111'||!(cornerTrim?[1]:[1,2]).includes(b.edgeThickness)||b.thickness!==18))return 'Для фасада нужна плита 18 мм и ПВХ по всем торцам. На новых фасадах ПВХ 1 мм.';
+  const tw=door&&/^door-(left|right)$/.test(key)&&['TW 08','TW 09'].includes(installed?.sku);
+  if(tw&&(b.code!=='1111'||b.thickness!==16||b.edgeThickness!==1||input.blank_edge_pull||framed||raw))return 'TW 08 / 09 · нужна плита 16 мм с ПВХ 1 мм.';
+  if(!tw&&!framed&&!raw&&!input.kitchen_trim&&b.axis==='front'&&(b.code!=='1111'||!(cornerTrim?[1]:[1,2]).includes(b.edgeThickness)||b.thickness!==18))return 'Для фасада нужна плита 18 мм и ПВХ по всем торцам. На новых фасадах ПВХ 1 мм.';
   const machining=machiningError(input);if(machining)return machining;
   const thinBack=b.axis==='back'&&[3,4].includes(b.thickness)&&b.code==='0000';
   let glass=false;

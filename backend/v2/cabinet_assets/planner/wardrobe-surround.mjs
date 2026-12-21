@@ -58,6 +58,11 @@ export function surroundLayout(s,facades){
  const cornerDepth=wallReturn?s.thickness+(wallReturn==='vmud'?50:wallReturn==='edge'?64:s.thickness):corner?s.thickness+(handleCorner(s)?cornerReveal(s):s.kitchenStandard>=4&&s.workshop.cornerFinish==='edge'&&!flushCorner(s)?s.workshop.edgeDepth:s.thickness):0;
  const topOverhang=(s.desk?s.deskOverhang:s.dresser?.topOverhang)??0;
  let minX=-s.width/2,maxX=s.width/2,minZ=-s.depth/2-rearProjection(s),maxZ=s.depth/2+Math.max(lower+topOverhang,cornerDepth),height=upperTop+(a.cap?.height??0);
+ // Leave the full 30 mm outside the carcass. An adjacent cabinet must not consume this gap.
+ if(['KB 81','KB 82'].includes(s.kitchenModusFit?.sku)){
+  if(s.kitchenModusFit.side==='left')minX-=30;else maxX+=30;
+ }
+ if(s.kitchenModusFit?.sku.startsWith('TW '))maxZ=Math.max(maxZ,s.depth/2+20);
  for(const key of Object.keys(s.front?.hinges??{})){
   const special=productionFront(s.front,key);
   if(special?.kind!=='fold')continue;
