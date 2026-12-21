@@ -11,7 +11,7 @@ import {cabinetEnvelope,cabinetPlacementItems,resizedKitchenLayout} from './cabi
 import tallCargo from './tall-cargo-kits.json' with {type:'json'};
 import {cargoStorageFits} from './tall-cargo.mjs';
 import {anchoredDimensions,connectedReturn,layoutJoints,resizeConnectedLayout,straightLayoutMembers} from './corner-layout.mjs?v=20261211-wall-gap';
-import {kitchenRowSpace,kitchenWallGaps,widthObstacles,kitchenGapValues} from './kitchen-row-space.mjs?v=20261211-wall-gap';
+import {kitchenRowSpace,kitchenWallGaps,widthObstacles,kitchenGapValues,withApplianceEnds} from './kitchen-row-space.mjs?v=20261211-wall-gap';
 import {rowWalls,wallLength} from './wardrobe-row.mjs';
 import {rearProjection,projectBackMount} from './panel-machining.mjs';
 import {localPoint,worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
@@ -917,9 +917,10 @@ export function previewKitchenSpace(adapter,current,spec,box,replace=null){
  const previousRow=source?members.filter(p=>row.some(r=>r.item_id===p.item_id)):row;
  const projected=new Map(members.map(p=>[p.item_id,p]));
  for(const p of moved??[it])projected.set(p.item_id,p);
- const peers=[...projected.values()],margins=adapter.state.kitchenRowMargins;
- const roomForWidth=kitchenGapValues(room,it,peers,margins,{row,original:previousRow});
- const gaps=row.length===1?roomForWidth:kitchenGapValues(room,it,peers,margins,{original:source?[source]:[it]});
+ const measured=unit=>withApplianceEnds(unit,adapter.items);
+ const peers=[...projected.values()].map(measured),margins=adapter.state.kitchenRowMargins;
+ const roomForWidth=kitchenGapValues(room,measured(it),peers,margins,{row:row.map(measured),original:previousRow.map(measured)});
+ const gaps=row.length===1?roomForWidth:kitchenGapValues(room,measured(it),peers,margins,{original:[measured(source??it)]});
  const after=cornerSpec(target)?.side==='right'?roomForWidth.left:roomForWidth.right;
  return {...gaps,after,available:Math.floor(spec.width+after+.001)};
 }
@@ -952,11 +953,13 @@ export function previewKitchenWallGaps(adapter,current,spec,box,returnFields){
   const placed=cornerReturnPlacement(projected.get(source.item_id),returnTarget);
   if(placed){projected.set(placed.item_id,placed);corner={a:source.item_id,b:placed.item_id};}
  }
- const saved=new Map(members.map(it=>[it.item_id,it])),features=widthObstacles(room);
+ const measured=unit=>withApplianceEnds(unit,adapter.items);
+ for(const [key,unit] of projected)projected.set(key,measured(unit));
+ const saved=new Map(members.map(it=>[it.item_id,measured(it)])),features=widthObstacles(room);
  return (corner?[corner.a,corner.b]:[source.item_id]).map(id=>{
   const row=straightLayoutMembers(id,joints);
   const subjects=resized?row:new Set([id]);
-  const obstacles=[...features,...members.filter(it=>!ids.has(it.item_id)&&!subjects.has(it.item_id)).map(it=>({...bounds(it,room),name:it.name}))];
+  const obstacles=[...features,...members.filter(it=>!ids.has(it.item_id)&&!subjects.has(it.item_id)).map(it=>({...bounds(measured(it),room),name:it.name}))];
   return kitchenWallGaps(room,projected.get(id),[...row].map(member=>projected.get(member)),{
    original:[...subjects].map(member=>saved.get(member)).filter(Boolean),subjects:[...subjects].map(member=>projected.get(member)),obstacles
   });

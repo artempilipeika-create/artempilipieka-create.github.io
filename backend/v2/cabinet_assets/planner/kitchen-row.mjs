@@ -485,7 +485,10 @@ export class KitchenRowUI{
   this.submit.disabled=true;this.list.replaceChildren();this.summary.textContent='';
   try{const row=this.state(),w=Number(this.width.value);
    for(const m of row.members)this.list.append(node('li',m.name+' · '+Math.round(m.end-m.start)+' мм'));
-   this.summary.textContent='Свободно справа '+Math.round(row.remaining)+' мм';
+   const endId=row.members.at(-1)?.id;
+   const removable=endId&&this.app.adapter.items.find(p=>p.kitchen_trim?.appliance&&p.kitchen_trim.cabinet_id===endId&&p.kitchen_trim.side==='right');
+   this.summary.textContent=removable?'Для следующего модуля '+Math.round(row.remaining)+' мм · при установке вплотную снимется боковина '+removable.blank_thickness_mm+' мм':
+     'Свободно справа '+Math.round(row.remaining)+' мм';
    const appliance=this.model==='base-dishwasher',thickness=appliance?(standardFields(this.app.adapter,this.model).bodyThickness??18):0;
    const leftStop=appliance&&!row.members.length&&!this.left?thickness:0;
    const rightStop=appliance&&!(this.right&&Math.abs(row.remaining-w-leftStop)<=.5)?thickness:0;
@@ -520,7 +523,9 @@ export class KitchenRowUI{
     id=saveKitchen(a,{fields,rowPosition:position});
    }
    if(!row.members.length&&Math.abs(start-this.left)<=.5)addRowTrim(a,id,'left',this.left);
-   if(Math.abs(start+width-(row.span-this.right))<=.5)addRowTrim(a,id,'right',this.right);
+   const leftEnd=a.items.find(p=>p.kitchen_trim?.appliance&&p.kitchen_trim.cabinet_id===id&&p.kitchen_trim.side==='left');
+   const actualStart=leftEnd?Math.max(start,leftEnd.blank_thickness_mm):start;
+   if(Math.abs(actualStart+width-(row.span-this.right))<=.5)addRowTrim(a,id,'right',this.right);
    const key=this.wall+'-'+this.tier;
    a.state.kitchenRowMargins={...a.state.kitchenRowMargins,[key]:{...a.state.kitchenRowMargins?.[key],left:this.left,right:this.right}};
    return true;

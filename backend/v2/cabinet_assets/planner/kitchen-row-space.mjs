@@ -36,6 +36,20 @@ export function widthObstacles(room){
  return roomObstacles({...room,features});
 }
 
+// Snap to the opening so a neighbour can replace a removable end, but
+// measure free wall space from the outside of the installed end panel.
+export function withApplianceEnds(unit,panels){
+ let left=0,right=0;
+ for(const p of panels){
+  const end=p.kitchen_trim;
+  if(!end?.appliance||end.cabinet_id!==unit.item_id)continue;
+  if(end.side==='left')left=p.blank_thickness_mm;
+  else if(end.side==='right')right=p.blank_thickness_mm;
+ }
+ if(!left&&!right)return unit;
+ const shift=worldPoint({x:(right-left)/2,z:0},unit.rotation||0);
+ return {...unit,x:unit.x+shift.x,z:unit.z+shift.z,width:unit.width+left+right};
+}
 export function kitchenGapValues(room,anchor,members,margins,{row=[anchor],original=row}={}){
  const skip=new Set(row.map(it=>it.item_id));
  const obstacles=[...widthObstacles(room),...members.filter(it=>!skip.has(it.item_id)&&!it.kitchen_trim).map(it=>({...bounds(it,room),name:it.name}))];

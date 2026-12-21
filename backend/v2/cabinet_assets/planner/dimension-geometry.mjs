@@ -1,5 +1,5 @@
 import {bounds,elevation,heights,rotateXZ,tier,isTallModule,kitchenSettings} from './furniture-core.mjs';
-import {kitchenGapValues} from './kitchen-row-space.mjs';
+import {kitchenGapValues,withApplianceEnds} from './kitchen-row-space.mjs';
 import {cabinetId,cabinetEnvelope,cabinetPlacementItems} from './cabinet-actions.mjs';
 
 export const formatMm=value=>Number.isInteger(value)?String(value):String(Math.round(value*10)/10).replace('.',',');
@@ -110,7 +110,8 @@ export function kitchenGapLabel(gaps){
 export function selectedKitchenGaps(it,items,room,margins){
   if(!it?.assistant_carcass?.spec.kitchenModel&&!['base_cabinet','wall_cabinet','tall_cabinet'].includes(it?.module_type))return null;
   if(it.blank_axis&&it.assistant_carcass)it=cabinetEnvelope(it.assistant_carcass);
-  const gaps=kitchenGapValues(room,it,cabinetPlacementItems(items),margins);
+  it=withApplianceEnds(it,items);
+  const gaps=kitchenGapValues(room,it,cabinetPlacementItems(items).map(unit=>withApplianceEnds(unit,items)),margins);
   const y=elevation(it,room)+Math.min(140,it.height/2),z=it.depth/2,lines=[];
   for(const [side,sign,name] of [['left',-1,'Слева'],['right',1,'Справа']]){
     const value=gaps[side];

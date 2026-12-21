@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sample,exportScene} from './kitchen-appliance-sample.mjs';
 import {kitchenRuns} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
-import {furnitureMeasures} from '../../backend/v2/cabinet_assets/planner/dimension-geometry.mjs';
+import {previewKitchenSpace,previewKitchenWallGaps} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
+import {surroundLayout} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
+import {furnitureMeasures,selectedKitchenGaps} from '../../backend/v2/cabinet_assets/planner/dimension-geometry.mjs';
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 import {cabinetChange} from '../../backend/v2/cabinet_assets/planner/cabinet-actions.mjs';
 import {putKitchenTrim,fitKitchenTrims} from '../../backend/v2/cabinet_assets/planner/kitchen-trims.mjs';
@@ -21,6 +23,12 @@ test('450/600 clear dishwasher opening, both ends and intermediate, all four wal
   assert.equal(at(right)-at(left)-18,width);
   const overall=()=>furnitureMeasures(a.items,a.room,{}).dims.find(d=>d.kind==='run')?.value;
   assert.equal(overall(),width+36);
+  const door=a.items.find(p=>p.item_id===id+':dishwasher-face');
+  const current={metadata:door.assistant_carcass},s=current.metadata.spec,box=surroundLayout(s);
+  for(const gap of [selectedKitchenGaps(door,a.items,a.room),previewKitchenSpace(a,current,s,box),previewKitchenWallGaps(a,current,s,box)[0]]){
+   assert.equal(gap.left,0);
+   assert.equal(gap.right,(wall==='A'||wall==='C'?a.room.width:a.room.depth)-width-36);
+  }
   assert.equal(kitchenRuns(a.items,a.room)[0].countertopActualLengthMm,width+36);
   for(const p of ends(a)){
    assert.equal(p.elevation_mm,0);
