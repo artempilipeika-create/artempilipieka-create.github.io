@@ -123,6 +123,7 @@ class InstallationChecks(StrictModel):
 
 
 class KitchenSideTrim(StrictModel):
+    appliance: Literal[True]|None=Field(default=None,exclude_if=lambda v:v is None)
     cabinet_id: str=Field(min_length=1,max_length=80)
     side: Literal['left','right']
     mount: Literal['overlay','wall']
@@ -601,7 +602,7 @@ class FurnitureItem(StrictModel):
         if precise_part and any(not on_grid(v,1000) for v in vertical):
             raise ValueError('Точность этой детали до 0,001 мм.')
         basket_face=bool(self.blank_axis=='front' and group and (group.spec.kitchenBasket or group.spec.sinkDrawer) and re.fullmatch(r'basket-face-[1-3]',key))
-        workshop_face=bool(group and group.spec.workshop and self.blank_axis=='front' and key in ('dishwasher-face','fridge-lower','fridge-upper','corner-blind','corner-filler','tall-cargo-face'))
+        workshop_face=bool(group and group.spec.workshop and self.blank_axis=='front' and key in ('oven-fixed','dishwasher-face','fridge-lower','fridge-upper','corner-blind','corner-filler','tall-cargo-face'))
         if (door and not aligned_door or basket_face or workshop_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
         post=bool(self.blank_axis=='side' and group and re.fullmatch(r'(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))',key))
         flush=bool(self.blank_binding and self.blank_binding.gola_flush)
@@ -709,7 +710,8 @@ class FurnitureItem(StrictModel):
             post=trim_setup.component=='post'
             if (self.module_type!='blank' or self.assistant_carcass or self.blank_binding or self.blank_shelf
                 or trim_setup.component and (trim_setup.mount!='wall' or toe)
-                or post and self.blank_width_mm!=80
+                or post and self.blank_width_mm!=80 and not 100<=self.blank_width_mm<=1200
+                or trim_setup.appliance and (trim_setup.mount!='overlay' or trim_setup.start!='floor' or self.blank_edge_code!='1111')
                 or self.blank_axis!=('side' if post or trim_setup.mount=='overlay' and not toe else 'front')
                 or self.blank_thickness_mm is None or self.blank_thickness_mm<10
                 or trim_setup.width_mm is not None and (trim_setup.mount!='wall' or not post and trim_setup.width_mm!=self.blank_width_mm)
@@ -766,7 +768,7 @@ class FurnitureItem(StrictModel):
                 if (slot >= len(banks) or not banks[slot] or getattr(banks[slot], 'coupe'+pad[2].capitalize()) != 50
                         or self.blank_axis != 'back' or l != 50 or t != 18):
                     raise ValueError('Проверьте планку проставки купе 50 × 18 мм.')
-            if l<(40 if short_toe or duct_side else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            if l<(40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
             if w>1200 and self.blank_axis!='back':
@@ -1285,6 +1287,12 @@ class Scene(StrictModel):
         trim_keys=set()
         for item in self.items:
             if trim:=item.kitchen_trim:
+                if trim.appliance or trim.component=='post' and item.blank_width_mm!=80:
+                    owner = next((p for p in self.items if p.item_id==trim.cabinet_id+':dishwasher-face'
+                                  or p.item_id==trim.cabinet_id and p.module_type=='base_cabinet'),None)
+                    if owner is None or not (owner.assistant_carcass and owner.assistant_carcass.spec.kitchenModel=='base-dishwasher'
+                                            or dishwasher(owner.model_dump())):
+                        raise ValueError('Боковина до пола должна быть привязана к посудомойке.')
                 key=(trim.cabinet_id,trim.side,trim.tier=='mezzanine',trim.part or 0,trim.component)
                 if key[0] not in cabinet_ids or key in trim_keys:
                     raise ValueError('У кухонной планки должен быть модуль, по одной планке на торец.')

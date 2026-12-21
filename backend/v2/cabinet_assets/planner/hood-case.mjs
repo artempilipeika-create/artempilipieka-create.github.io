@@ -178,7 +178,7 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
   if(!turn&&inlet)for(const [i,at] of levels.entries()){
    for(const [side,lo,hi,pair] of [['left',t,a0-t,[left,hosts[0]]],['right',a1+t,W-t,[hosts[1],right]]]){
     if(hi-lo<82)fail('Полке у короба нужно 82 мм с зазорами. Уменьшите ширину канала или уберите полки.');
-    slab('shelf-vent-'+side+'-'+i,'Съёмная полка у короба '+(side==='left'?'слева ':'справа ')+(i+1),lo,hi,at,rear,end,pair,null,1);
+    slab('shelf-vent-'+side+'-'+i,'Полка на конфирматах у короба '+(side==='left'?'слева ':'справа ')+(i+1),lo,hi,at,rear,end,pair,'board/confirmat');
    }
   }
  }

@@ -49,6 +49,7 @@ function moveSink(a,direction){
  const offsets=new Map([[pair[0].id,pair[1].end-pair[1].start],[pair[1].id,pair[0].start-pair[0].end]]);
  const moved=splitPlinths(a.items).map(it=>{
   const trim=it.kitchen_trim;
+  if(trim?.appliance)return it;
   if(trim&&swaps.has(trim.cabinet_id)){
    if(trim.mount!=='wall'||trim.tier==='tall')stop('Проверьте торцевые планки перед переносом.');
    return {...it,kitchen_trim:{...trim,cabinet_id:swaps.get(trim.cabinet_id)}};

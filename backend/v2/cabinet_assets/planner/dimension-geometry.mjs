@@ -34,10 +34,11 @@ export function dimensionRuns(items,room){
 // Overall installation extent along each rear line. Deliberate gaps count, and
 // a perpendicular cabinet contributes its footprint only where it meets that
 // line. An island or an opposite wall must not enlarge another wall's total.
-export function overallDimensions(items,room,atBase=false){
+export function overallDimensions(items,room,atBase=false,ends=[]){
   const groups=[];
   for(const it of items){
-    const back=backDatum(it),rotation=it.rotation||0,level=elevation(it,room),top=level+dimensionValue(it,'height');
+    // Different body depths still share a wall when the worktop spans an appliance.
+    const back=backDatum(it)-(ends.length&&it.assistant_carcass?.spec.kitchenModel?.startsWith('base-')?it.assemblyWallOffset??0:0),rotation=it.rotation||0,level=elevation(it,room),top=level+dimensionValue(it,'height');
     let g=groups.find(g=>g.rotation===rotation&&g.tier===tier(it)&&Math.abs(g.back-back)<.6);
     if(!g){g={rotation,tier:tier(it),back,items:[],top};groups.push(g);}
     g.items.push(it);g.top=Math.max(g.top,top);
@@ -47,7 +48,12 @@ export function overallDimensions(items,room,atBase=false){
     const points=it=>{
       const k=kitchenSettings(it),rear=k?-it.depth/2-k.rearServiceGapMm:-it.depth/2;
       const front=k&&k.countertopEnabled?rear+k.countertopDepthMm:it.depth/2;
-      return [-it.width/2,it.width/2].flatMap(x=>[rear,front].map(z=>local(it,x,0,z)));
+      const corners=[-it.width/2,it.width/2].flatMap(x=>[rear,front].map(z=>local(it,x,0,z)));
+      for(const end of ends)if(end.kitchen_trim.cabinet_id===it.item_id){
+        for(const x of [-end.width/2,end.width/2])for(const z of [-end.depth/2,end.depth/2])
+          corners.push(local(end,x,0,z));
+      }
+      return corners;
     };
     const interval=(it,axis)=>{const values=points(it).map(p=>dot(p,axis));return [Math.min(...values),Math.max(...values)];};
     let lo=Math.min(...g.items.map(it=>interval(it,u)[0])),hi=Math.max(...g.items.map(it=>interval(it,u)[1]));
@@ -58,7 +64,7 @@ export function overallDimensions(items,room,atBase=false){
         members.push(it);lo=Math.min(lo,left);hi=Math.max(hi,right);g.top=Math.max(g.top,elevation(it,room)+dimensionValue(it,'height'));
       }
     }
-    if(members.length<2)return [];
+    if(members.length<2&&!ends.some(p=>p.kitchen_trim.cabinet_id===members[0].item_id))return [];
     const datum=atBase?Math.max(...g.items.map(it=>interval(it,n)[1])):g.back;
     const y=atBase?Math.min(...g.items.map(it=>elevation(it,room))):g.top;
     const outward=atBase?1:-1;
@@ -67,7 +73,7 @@ export function overallDimensions(items,room,atBase=false){
       a:point(lo,y),b:point(hi,y),out:point((lo+hi)/2,y-outward*200,datum+outward*200),offset:atBase?27:60}];
   });
 }
-export function sceneDimensions(items,room,selectedId,runs=dimensionRuns(items,room),rowAtBase=false){
+export function sceneDimensions(items,room,selectedId,runs=dimensionRuns(items,room),rowAtBase=false,ends=[]){
   const result=[];
   for(const run of runs){
     const top=Math.max(...run.items.map(it=>elevation(it,room)+dimensionValue(it,'height')));
@@ -81,7 +87,7 @@ export function sceneDimensions(items,room,selectedId,runs=dimensionRuns(items,r
     result.push({id:representative.item_id+':height',itemId:representative.item_id,axis:'height',value:height,kind:'module',selected:representative.item_id===selectedId,
       a:point(run.lo,level),b:point(run.lo,level+height),out:point(run.lo-200,level+height/2),offset:32});
   }
-  return result.concat(overallDimensions(items,room,rowAtBase));
+  return result.concat(overallDimensions(items,room,rowAtBase,ends));
 }
 
 function objectMeasure(it,room,axis,selected=true,heightSide=-1){
@@ -137,7 +143,10 @@ export function furnitureMeasures(items,room,{scope='products',mode='3d',selecte
     return {dims,subject:it,detail:true};
   }
   const units=[...products.values()],runs=dimensionRuns(units,room);
-  const dims=sceneDimensions(units,room,product?.item_id,runs,true).filter(d=>d.axis!=='height');
+  // Keep the editable appliance width clear, include the floor ends in the overall line only.
+  const ends=items.filter(i=>i.kitchen_trim&&(i.kitchen_trim.appliance||
+    products.get(i.kitchen_trim.cabinet_id)?.assistant_carcass?.spec.kitchenModel==='base-dishwasher'));
+  const dims=sceneDimensions(units,room,product?.item_id,runs,true,ends).filter(d=>d.axis!=='height');
   for(const dim of dims){
     const it=products.get(dim.itemId);
     if(it){dim.readOnly=it.module_type==='blank';dim.title=it.name;}

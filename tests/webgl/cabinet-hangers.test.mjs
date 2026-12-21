@@ -12,6 +12,20 @@ import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.m
 import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
 
 const groove={kind:'groove',layout:'perimeter',width:4,depth:5,offset:18};
+test('ABS PRIME overlay HDF keeps the AKS 18 + 32 pattern and a separate working hook',()=>{
+ for(const hanger of ['auto','123813','123814'])for(const angle of [0,90,180,270]){
+  const items=placed(upper({hanger,backMount:null}),angle);
+  const side=items.find(p=>p.item_id==='qa:left'),plan=hangerPlan(side);
+  const rear=localPoint(side,angle).z-side.depth/2;
+  assert.equal(plan.fromRear,0);
+  assert.deepEqual(plan.holes.map(b=>[b.fromRear,b.down-plan.top,b.diameter,b.depth]),[[18,16,3,2],[50,16,3,2]]);
+  assert.ok(plan.windows.every(w=>w.w===21&&w.h===40));
+  const [kit]=nativeHangers(items),reach=rear-localPoint(kit.position,angle).z;
+  assert.ok(reach>=17&&reach<=37);
+  assert.equal(kit.hanger_rails.length,2);
+  assert.ok(kit.hanger_rails.every(r=>r.article==='123728'&&r.origin_mm.z<0));
+ }
+});
 function placed(spec,rotation=0){
  const group_id='qa',b=buildCarcass(spec,{idPrefix:group_id});
  const position={x:212,z:237,rotation,elevation_mm:spec.elevation};

@@ -155,7 +155,7 @@ export function showDuct(ui,draft,owner,previous=null,fromEditor=false){
   const rows=proposal.panels.filter(p=>p.assistant_carcass.group_id===b.id&&p.elevation_mm>=b.base&&p.elevation_mm<b.top);
   const holes=rows.filter(p=>p.blank_vent).map(p=>p.name.split(' · ').slice(1).join(' · ')||p.name);
   info.append(el('strong','Изменения по модулям'),buttons,el('div',b.code+' · '+b.name),el('div',holes.length?'Вырезы Ø'+entry.run.diameter+' мм — '+holes.join(', '):'Сквозных вырезов нет',sub));
-  const extra=b.spec.kitchenHood&&!b.loft?(entry.run.exit==='top'?'Съёмные полки на полкодержателях. ':'Полки на конфирматах. '):'';
+  const extra=b.spec.kitchenHood&&!b.loft?'Корпус, полки и зашивка на конфирматах 7×50. ':'';
   info.append(el('div',extra+(entry.run.cover==='horizon'?'Верхний горизонт и навесы опущены.':'Глубина зашивки '+entry.run.coverDepth+' мм.'),sub));
   if(manual&&entry.run.exit!=='top')select(info,'Зашивка только в '+b.code,styles,entry.run.cover,v=>{choice.overrides[b.code]=v;render();});
  }

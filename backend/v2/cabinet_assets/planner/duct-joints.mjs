@@ -1,0 +1,98 @@
+import {localPoint,worldPoint} from './blank-bindings.mjs';
+
+// Each bearing edge gets two 7x50 screws. Directions point from the
+// outer face of the host towards the end grain of the joined board.
+const suffix=p=>p.item_id.slice(p.assistant_carcass.group_id.length+1);
+const isScreen=k=>/^vent-(mezz-)?(face\d+|screen)$/.test(k);
+const isPost=k=>/^vent-(mezz-)?[lr]\d+$/.test(k);
+export function ductJointPanel(p){
+ const s=p.assistant_carcass?.spec;
+ if(!s?.kitchenHood&&!s?.kitchenVent)return false;
+ const k=suffix(p);
+ if(isScreen(k)||isPost(k)||/^hood-(left|right|face)$/.test(k))return true;
+ if(/^shelf-(hood|vent)-/.test(k))return p.blank_shelf==='board/confirmat';
+ return !!s.kitchenHood&&(/^(mezz-)?top$/.test(k)||k==='mezz-bottom'||s.topFit==='overlay'&&/^(left|right)$/.test(k));
+}
+const eps=.02;
+function bounds(p){
+ const {x,z}=localPoint(p,p.rotation||0),y=p.elevation_mm;
+ return {p,lo:[x-p.width/2,y,z-p.depth/2],hi:[x+p.width/2,y+p.height,z+p.depth/2]};
+}
+function clearsCut(box,path){
+ const cut=box.p.blank_vent;
+ if(!cut)return true;
+ // Project the whole screw into the cut plane, including its buried tip.
+ const gap=(axis,center)=>Math.max(0,path.lo[axis]-center,center-path.hi[axis]);
+ const side=box.p.blank_axis==='side',back=box.p.blank_axis==='back';
+ const u=back?gap(1,box.hi[1]-cut.u):gap(2,box.lo[2]+cut.u);
+ const v=side?gap(1,box.lo[1]+cut.v):gap(0,box.lo[0]+cut.v);
+ return Math.hypot(u,v)>=cut.diameter/2+8;
+}
+function drill(at,axis,sign,t){
+ const a=at.slice(),b=at.slice();
+ a[axis]-=sign*t;b[axis]+=sign*(50-t);
+ return {lo:a.map((x,i)=>Math.min(x,b[i])),hi:a.map((x,i)=>Math.max(x,b[i]))};
+}
+function clearsOther(a,b){
+ return Math.hypot(...a.lo.map((v,i)=>Math.max(0,v-b.hi[i],b.lo[i]-a.hi[i])))>=12;
+}
+function edges(k,s){
+ if(k==='left'||k==='right')return [[1,1]];
+ if(k==='top'&&s.topFit==='overlay')return [];
+ if(isPost(k))return [[1,-1],[1,1]];
+ if(/^hood-(left|right)$/.test(k))return [[1,1]];
+ const ends=[[0,-1],[0,1]];
+ if(isScreen(k))ends.push([1,-1],[1,1]);
+ if(k==='hood-face')ends.push([1,1]);
+ return ends;
+}
+
+export function ductJoints(items,strict=true){
+ const groups=new Map(),out=[];
+ for(const p of items){
+  const g=p.assistant_carcass;
+  if(!g?.spec.kitchenHood&&!g?.spec.kitchenVent)continue;
+  if(!groups.has(g.group_id))groups.set(g.group_id,[]);
+  groups.get(g.group_id).push(p);
+ }
+ for(const list of groups.values()){
+  const boxes=list.map(bounds),paths=[];
+  const selected=boxes.filter(b=>ductJointPanel(b.p)).sort((a,b)=>
+   (a.p.blank_axis==='back')-(b.p.blank_axis==='back')||suffix(a.p).localeCompare(suffix(b.p),'en'));
+  for(const joined of selected){
+   const {p,lo,hi}=joined,k=suffix(p),angle=p.rotation||0;
+   const face=p.blank_axis==='back';
+   for(const [axis,end] of edges(k,p.assistant_carcass.spec)){
+    const sign=-end,seat=end<0?lo[axis]:hi[axis],along=face?1-axis:2,across=3-axis-along;
+    const host=boxes.find(b=>b.p.rotation===p.rotation&&b.p.blank_axis===(axis?'horizontal':'side')&&
+     Math.abs((sign>0?b.hi:b.lo)[axis]-seat)<eps&&b.lo[across]<=lo[across]+eps&&
+     b.hi[across]>=hi[across]-eps&&Math.min(hi[along],b.hi[along])-Math.max(lo[along],b.lo[along])>=40-eps);
+    if(!host){
+     if(!strict)continue;
+     throw Error(p.name+' · нет опоры для конфирматов. Перестройте канал.');
+    }
+    const t=host.p.blank_thickness_mm;
+    const start=Math.max(lo[along],host.lo[along]),finish=Math.min(hi[along],host.hi[along]),span=finish-start;
+    const inset=Math.min(50,Math.floor(span/4));
+    for(const dir of [1,-1]){
+     let fitted=false;
+     for(let step=0;step<span;step++){
+      const delta=inset+(step%2?1:-1)*Math.ceil(step/2);
+      if(delta<10||delta>span/2-6)continue;
+      const at=[];at[axis]=seat;at[across]=(lo[across]+hi[across])/2;
+      at[along]=dir>0?start+delta:finish-delta;
+      const path=drill(at,axis,sign,t);
+      if(!clearsCut(host,path)||!clearsCut(joined,path)||!paths.every(b=>clearsOther(path,b)))continue;
+      const point=worldPoint({x:at[0],z:at[2]},angle);
+      out.push({name:'Конфирмат 7×50 · '+p.name,joint_part:'confirmat',host_blank_id:host.p.item_id,
+       joined_panel_id:p.item_id,rotation:(angle+(!axis&&sign<0?180:0))%360,
+       ...(axis?{joint_roll_deg:sign*90}:{}),position:{...point,y:at[1]},elastic_resize:false});
+      paths.push(path);fitted=true;break;
+     }
+     if(!fitted&&strict)throw Error(p.name+' · крепёж пересекает вырез или встречную присадку. Измените размеры короба.');
+    }
+   }
+  }
+ }
+ return out;
+}

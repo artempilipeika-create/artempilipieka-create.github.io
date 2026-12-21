@@ -442,8 +442,8 @@ export class KitchenRowUI{
   const src=native.find(([id])=>id===this.model);
   const draft=src?a.createDraft({bazis:this.model}):null;
   const w=this.model==='wall-corner'?1000:draft?.width??models.find(m=>m.id===this.model)?.defaultWidth??600;
-  if(['base-basket','base-cargo','base-geo','wall-dryer'].includes(this.model)){
-   const widths=this.model==='wall-dryer'?dryerWidths:pulloutWidths(this.model);
+  if(['base-basket','base-cargo','base-geo','wall-dryer','base-dishwasher'].includes(this.model)){
+   const widths=this.model==='base-dishwasher'?[450,600]:this.model==='wall-dryer'?dryerWidths:pulloutWidths(this.model);
    this.width=select('Ширина модуля, мм',widths.map(n=>[n,n]),w,()=>this.update());
   }else{
    this.width=number('Ширина модуля, мм',w,()=>{});this.width.min=100;this.width.max=3000;
@@ -486,6 +486,11 @@ export class KitchenRowUI{
   try{const row=this.state(),w=Number(this.width.value);
    for(const m of row.members)this.list.append(node('li',m.name+' · '+Math.round(m.end-m.start)+' мм'));
    this.summary.textContent='Свободно справа '+Math.round(row.remaining)+' мм';
+   const appliance=this.model==='base-dishwasher',thickness=appliance?(standardFields(this.app.adapter,this.model).bodyThickness??18):0;
+   const leftStop=appliance&&!row.members.length&&!this.left?thickness:0;
+   const rightStop=appliance&&!(this.right&&Math.abs(row.remaining-w-leftStop)<=.5)?thickness:0;
+   if(appliance&&row.remaining<w+leftStop+rightStop)throw Error('Для проёма '+w+' мм и наружных боковин нужно '+(w+leftStop+rightStop)+' мм.');
+   if(leftStop+rightStop)this.summary.textContent+=' · боковины до пола +'+(leftStop+rightStop)+' мм';
    nextKitchenPosition(row,w,0,0,0,this.center(row));
    if(this.turnDepth){
     const fields=this.cornerForRow(row,w);
@@ -493,7 +498,7 @@ export class KitchenRowUI{
     kitchenSpec(fields);
     if(fields.workshop.returnReference)this.summary.textContent+=' · по соседнему шкафу '+fields.workshop.returnDepth+' мм';
    }
-   this.summary.textContent+=' · после добавления '+Math.round(row.remaining-w-(this.center(row)==null?0:this.center(row)-w/2-row.start))+' мм';this.submit.disabled=false;
+   this.summary.textContent+=' · после добавления '+Math.round(row.remaining-w-leftStop-rightStop-(this.center(row)==null?0:this.center(row)-w/2-row.start))+' мм';this.submit.disabled=false;
   }catch(e){this.summary.textContent+=(this.summary.textContent?' · ':'')+e.message;}
  }
  add(){

@@ -1133,7 +1133,7 @@
         projection=Math.max(s.kitchenModel==='base-oven'?18:0,...facades.map(p=>local(p).z+p.depth/2-bodyFront));
       }
     }
-    const leg=item.elevation_mm-meta.position.elevation_mm-(dishwasher?2:0);
+    const leg=item.elevation_mm-meta.position.elevation_mm-(dishwasher?(s.front?.topProfile?2:1.5):0);
     return {...item,...rotateXZ(center,bodyFront-depth/2,rotation),width,depth,
       countertopDepthMm:item.countertopDepthMm??s.kitchenWorktop?.depth,assemblyFrontProjection:projection,assemblyRearGap:assemblyRearGap(s,s.front?.topProfile?projection:0,item.countertopDepthMm),elevation_mm:meta.position.elevation_mm,
       base_height:leg,height:s.height+leg,worktop_thickness:38};

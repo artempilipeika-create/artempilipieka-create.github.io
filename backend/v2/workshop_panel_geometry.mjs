@@ -70,6 +70,13 @@ export function blankWorkshop(item,items){
       shape.through=[{kind:'corner',bounds,outline:rectangle(...bounds)}];
     }
   }
+  if(item.blank_vent){
+    // u and v use the same origin as the BAZIS panel contour, including
+    // the inverted first axis on a back panel. Preserve the exact radius.
+    const {u,v,diameter}=item.blank_vent,r=diameter/2;
+    shape.through.push({kind:'vent',u,v,diameter,bounds:[u-r,v-r,u+r,v+r],
+      outline:[{arc:[u-r,v,u,v-r,u+r,v]},{arc:[u+r,v,u,v+r,u-r,v]}]});
+  }
   return shape;
 }
 

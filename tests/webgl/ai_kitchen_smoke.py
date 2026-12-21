@@ -239,7 +239,7 @@ def scenario(page, projects, pid):
             const kit={'base-cargo':'pullout-114066','base-geo':'pullout-122848','base-basket':'basket-114062'}[id];
             if(kit)return img.getAttribute('src')==='/account/planner/kitchen-option-images/'+kit+'.webp'
                 && img.naturalWidth===560 && img.naturalHeight===560;
-            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261209-full-kitchen`
+            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261222-kitchen-21`
                 && img.naturalWidth>=640 && img.naturalWidth===img.naturalHeight;
         }))).every(Boolean)""")
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
@@ -699,7 +699,9 @@ def kitchen_hardware(page,projects,pid):
  edit('base-dishwasher','size');form.get_by_label('Ширина посудомойки, мм').select_option('450');form.get_by_role('button',name='Применить изменения').click();expect(form).to_be_hidden()
  page.evaluate('()=>MF_PLANNER.bridge.save()')
  scene=projects.projects[pid]['scene'];Scene.model_validate(scene)
- specs={i['assistant_carcass']['spec']['kitchenModel']:i['assistant_carcass']['spec'] for i in scene['items']}
+ specs={i['assistant_carcass']['spec']['kitchenModel']:i['assistant_carcass']['spec'] for i in scene['items'] if i.get('assistant_carcass')}
+ ends=[i for i in scene['items'] if (i.get('kitchen_trim') or {}).get('appliance')]
+ assert len(ends)==1 and ends[0]['kitchen_trim']['side']=='right' and ends[0]['elevation_mm']==0
  assert specs['base-vitrine']['front']['hinges']['door-right']['plate']=='173H7100'
  assert specs['base-dishwasher']['width']==450
  assert scene['kitchenRowMargins']['A-base']['right']==50

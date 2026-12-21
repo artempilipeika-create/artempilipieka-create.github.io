@@ -69,7 +69,7 @@ const modelFor=id=>visibleKitchenModels().find(m=>m.id===id);
 
 import {lowerDryers,selectedBasket,selectBasket,basketLabel,pulloutChoices,pulloutWidths,setBasketWidth} from './kitchen-baskets.mjs';
 const pulloutModels=['base-basket','base-cargo','base-geo'];
-import {vmud,upperOpeningMax,cornerDesign,cornerBlindForWidth,cornerWidthRange,resizeDetachedCorner,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs?v=20261211-compact-corner';
+import {ovenPlan,vmud,upperOpeningMax,cornerDesign,cornerBlindForWidth,cornerWidthRange,resizeDetachedCorner,isWorkshop,isCorner,isTall,isFloor,hasFurnitureDoor,workshopLeaves,usesAutomaticKitchenShelves} from './kitchen-workshop.mjs?v=20261211-compact-corner';
 import {visibleKitchenModels} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {productSelect} from './kitchen-pickers.mjs';
 import {KitchenRowUI} from './kitchen-row.mjs?v=20261212-smart-wall';
@@ -461,6 +461,7 @@ export class AIKitchenUI{
   };
   if(vmud(f)&&['size','inside'].includes(this.tab))this.upperTurn(grid,number,select);
   if(this.tab==='size'){
+   if(f.id==='base-oven')this.ovenChoices(grid);
    const {width:widthLimits,height:heightLimits,depth:depthLimits}=cabinetSizeLimits(f.id);
    if(f.id==='wall-loft'&&!this.current){
     select('loftHost','На крышку шкафа',f.loftHost,this.loftHosts.map(h=>[h.id,h.name]),id=>{
@@ -549,7 +550,7 @@ export class AIKitchenUI{
   if(this.tab==='body'){
    edgingControls(this.form,f.edging,value=>{f.edging=value;this.draw();});
    if(f.id==='tall-cargo')grid.append(el('p','Нижняя направляющая крепится к дну. Верхняя крепится к крыше или к единственной верхней полке.'));
-   else if(machine)grid.append(el('p',f.id==='base-dishwasher'?'Мебельные детали — наружный фасад и цоколь ряда. Внутренние корзины принадлежат машине.':'Под технику предусмотрен открытый канал сзади. Полки под приборами отступают от задней плоскости корпуса на 50 мм.'));
+   else if(machine)grid.append(el('p',f.id==='base-dishwasher'?'На краю ряда добавляется наружная боковина до пола. Чистый проём техники сохраняется.':'Под технику предусмотрен открытый канал сзади. Полки под приборами отступают от задней плоскости корпуса на 50 мм.'));
    else if(sink||corner&&f.workshop.sink)grid.append(el('p','За мойкой оставлен открытый проём для подвода воды и слива.'));
    else{
     const mount=f.backMount,method=f.backThickness?'board':mount?.kind==='rabbet'?'quarter':mount?.layout??'overlay';
@@ -1825,6 +1826,27 @@ export class AIKitchenUI{
   for(const {key,item} of built.parts){if(materialRole(key,item)&&m.parts[key])item.body_variant_id=m.parts[key];}
   return built;
  }
+ ovenChoices(grid){
+  const box=el('fieldset');box.className='ai-span';box.append(el('legend','Компоновка духовки'));
+  const row=el('div');row.className='kitchen-picture-choices';
+  for(const [layout,title] of [['oven-top','Духовка сверху · шуфляда снизу'],['drawer-top','Духовка снизу · шуфляда сверху'],['closed-top','Духовка снизу · закрытая ниша сверху']]){
+   const upper=layout!=='oven-top',fixed=layout==='closed-top',y=upper?29:9,p=upper?9:88;
+   const active=(this.fields.workshop.ovenLayout??'oven-top')===layout;
+   const button=el('button');
+   button.type='button';button.dataset.ovenLayout=layout;button.setAttribute('aria-pressed',String(active));
+   button.innerHTML=`<svg viewBox="0 0 116 118" width="100%" height="110" aria-hidden="true">
+    <path d="M12 6h92v102H12z" fill="#dac7a7" stroke="#76674e"/><path d="M8 3h100v5H8zM15 108h86v7H15z" fill="#646561"/>
+    <g transform="translate(14 ${y})"><rect width="88" height="77" rx="1" fill="#282d30"/>
+     <path d="M0 0h88v14H0z" fill="#919796"/><circle cx="10" cy="7" r="4" fill="#272b2c"/><circle cx="78" cy="7" r="4" fill="#272b2c"/>
+     <rect x="10" y="29" width="68" height="39" rx="5" fill="#4a5558"/><path d="M8 20h72" stroke="#ddd" stroke-width="3"/></g>
+    <g transform="translate(14 ${p})"><rect width="88" height="18" fill="${fixed?'#d7c3a3':'#9dc8b6'}" stroke="#43584f"/>
+     ${fixed?'':'<path d="M31 6h26" stroke="#15493b" stroke-width="3"/>'}</g></svg>`;
+   button.append(el('span',title));button.onclick=()=>{this.fields.workshop.ovenLayout=layout;this.render();};row.append(button);
+  }
+  const hint=el('p');hint.dataset.ovenHint='';hint.setAttribute('aria-live','polite');
+  box.append(row,hint,el('small','Сзади полки оставлен канал 50 мм. Сверьте вентиляцию и размеры ниши с монтажной картой духовки. Если направляющие не помещаются, ставится неподвижный фасад.'));
+  grid.append(box);
+ }
  draw(){
   const f=this.fields,base=isBase(f.id);
   if(base&&this.stockBox?.isConnected)this.stockPreview();
@@ -1934,6 +1956,13 @@ export class AIKitchenUI{
    const lights=b.parts.flatMap(({key,item})=>(item.blank_machining??[]).filter(op=>op.lightSystem).map(op=>({key,length:item.blank_length_mm-(op.start??0)-(op.end??0)})));
    const side=lights.find(p=>p.key!=='bottom'),under=lights.find(p=>p.key==='bottom');
    this.status.textContent=[base?'Корпус '+f.height+' мм + опоры '+kitchenFootHeight(f)+' мм = '+b.envelope.height+' мм':'Корпус '+f.width+' × '+(cargo?.fields.height??f.height)+' × '+(f.depth+rearProjection(b.spec))+' мм',side?'Боковой профиль '+side.length+' мм':null,under?'Под дном '+under.length+' мм':null,this.projectFixing?'Все настраиваемые кухонные шкафы · '+kitchenShelfFixings[this.projectFixing]:null].filter(Boolean).join(' · ');
+   if(f.id==='base-oven'){
+    const p=ovenPlan(b.spec);
+    const info=(p.fixed?(f.workshop.ovenLayout==='closed-top'?'Закрытая ниша':'Шуфляда по высоте не проходит. Установлен фальшфасад'):'Шуфляда')+
+     (p.upper?' сверху':' снизу')+' · фасад '+p.height+' мм · ниша 595 мм.';
+    this.status.textContent=info+' '+this.status.textContent;
+    const hint=this.form.querySelector('[data-oven-hint]');if(hint)hint.textContent=info;
+   }
    if(f.id==='wall-loft')this.status.textContent+=' · '+loftHardwareNote(b.spec);
    const needDepth=vmud(f)&&!Number.isInteger(f.workshop.returnDepth);
    if(needDepth)this.status.textContent='Укажите глубину следующего верхнего шкафа в разделе «Размеры».';

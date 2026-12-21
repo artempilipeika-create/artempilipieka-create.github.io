@@ -566,6 +566,24 @@ def _panel_hardware(it):
     key=it.get('item_id','').removeprefix(str(meta.get('group_id'))+':')
     spec = meta.get('spec') or {}
     surround=spec.get('surround') or {}
+    if key=='oven-batten' and spec.get('kitchenModel')=='base-oven':
+        return [_row('Конфирмат 7×50',4),_row('Шуруп AKS 5×30 · фальшфасад',4,'pcs','12867')],None
+    if spec.get('kitchenHood') or spec.get('kitchenVent'):
+        # Two screws per contacting edge in duct-joints.mjs. Legacy loose shelves
+        # keep their supplied fittings until the duct is rebuilt.
+        count = 0
+        if key in ('hood-left','hood-right'):
+            count = 2
+        elif key == 'hood-face':
+            count = 6
+        elif re.fullmatch(r'vent-(?:mezz-)?(?:face\d+|screen)',key):
+            count = 8
+        elif (re.fullmatch(r'vent-(?:mezz-)?[lr]\d+',key)
+              or key.startswith(('shelf-vent-', 'shelf-hood-')) and it.get('blank_shelf') == 'board/confirmat'
+              or spec.get('kitchenHood') and key in ('mezz-bottom','mezz-top','top')):
+            count = 4
+        if count:
+            return [_row('Конфирмат 7×50', count)], None
     post=(it.get('kitchen_trim') or {}).get('component')=='post'
     if post and it.get('blank_thickness_mm')!=18:
         return [],'Для двойного добора этой толщины уточните крепление стойки.'

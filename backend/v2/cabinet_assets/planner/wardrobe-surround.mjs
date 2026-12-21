@@ -39,7 +39,7 @@ export function cabinetPlacementItems(items){
  const groups=new Map(),loose=[];
  for(const item of items){
    const meta=item.assistant_carcass;
-   if(!meta){loose.push(item);continue;}
+   if(!meta){if(!item.kitchen_trim?.appliance)loose.push(item);continue;}
    if(!groups.has(meta.group_id)||item.countertopDepthMm!=null)
      groups.set(meta.group_id,item);
  }

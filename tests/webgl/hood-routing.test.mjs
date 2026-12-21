@@ -14,6 +14,55 @@ import {hangerPlan} from '../../backend/v2/cabinet_assets/planner/cabinet-hanger
 import {newVentilation} from '../../backend/v2/cabinet_assets/planner/shaft-editor.mjs';
 const suffix=p=>p.item_id.split(':').at(-1);
 const hole=p=>p.blank_vent;
+import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
+import {nativeShelfSupports} from '../../backend/v2/cabinet_assets/planner/sekura.mjs';
+import {localPoint} from '../../backend/v2/cabinet_assets/planner/blank-bindings.mjs';
+import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
+import {ductJoints} from '../../backend/v2/cabinet_assets/planner/duct-joints.mjs';
+test('duct screw tips stay clear even when their entry points miss the hole',()=>{
+ const meta={group_id:'qa',spec:{kitchenHood:{}}};
+ const board=(key,axis,x,width)=>({item_id:'qa:'+key,assistant_carcass:meta,blank_axis:axis,blank_thickness_mm:18,
+   x,z:0,elevation_mm:0,width,height:axis==='side'?600:18,depth:330,rotation:0});
+ const shelf={...board('shelf-vent-fixed-0','horizontal',0,564),blank_shelf:'board/confirmat',blank_vent:{u:90,v:90,diameter:160}};
+ const screws=ductJoints([shelf,board('left','side',-291,18),board('right','side',291,18)]);
+ assert.equal(screws.length,4);
+ for(const j of screws.filter(j=>j.position.x<0))
+   assert.ok(Math.hypot(j.position.z+165-90,90-32)>=88);
+});
+test('duct end drilling and fasteners match on every wall, clear bores and opposing axes',()=>{
+ for(const rot of [0,90,180,270])for(const [y,target,cover] of [[2250,'slot','box'],[2600,'slot','box'],[2250,'slot','horizon'],[2200,'','box']]){
+  const {a,owner}=setup({rot,y});
+  const project=routeDraft(a,owner,{target,cover});
+  const group=project.items.filter(p=>p.assistant_carcass?.group_id===owner);
+  const screws=nativeCarcassJoints(group);
+  assert.ok(screws.length>=20);
+  assert.equal(nativeShelfSupports(group).length,0);
+  assert.ok(group.filter(p=>suffix(p).startsWith('shelf-')).every(p=>p.blank_shelf==='board/confirmat'&&p.blank_binding.gap_left_mm===0&&p.blank_binding.gap_right_mm===0));
+  for(const panel of group.filter(p=>/^(?:hood-|vent-|shelf-)/.test(suffix(p))))
+   assert.ok(screws.some(j=>j.joined_panel_id===panel.item_id),panel.name);
+  for(const [i,screw] of screws.entries()){
+   assert.equal(screw.joint_part,'confirmat');
+   const point=localPoint(screw.position,rot);
+   const host=group.find(b=>b.item_id===screw.host_blank_id);
+   if(host.blank_vent){
+    const c=localPoint(host,rot),{u,v,diameter}=host.blank_vent;
+    const second=host.blank_axis==='side'?screw.position.y-host.elevation_mm:point.x-c.x+host.width/2;
+    assert.ok(Math.hypot(point.z-c.z+host.depth/2-u,second-v)>=diameter/2+8);
+   }
+   for(const other of screws.slice(i+1)){
+    if(other.host_blank_id!==screw.host_blank_id)continue;
+    const q=localPoint(other.position,rot);
+    assert.ok(Math.hypot(point.z-q.z,host.blank_axis==='side'?screw.position.y-other.position.y:point.x-q.x)>=12);
+   }
+  }
+  if(!rot){
+   const factory=new MeshFactory({room:a.room,items:group,material:()=>null});
+   const visible=group.flatMap(p=>factory.build(p).children.filter(m=>m.userData.joint==='confirmat'));
+   assert.equal(visible.length,screws.length);
+   factory.dispose();
+  }
+ }
+});
 test('the dedicated hood card and previously saved adjustable hoods share the same fields',()=>{
  const cards=visibleKitchenModels().filter(m=>m.id==='wall-hood');
  assert.equal(cards.length,1);

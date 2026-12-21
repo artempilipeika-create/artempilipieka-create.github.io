@@ -10,8 +10,8 @@ import {rearClearance,applianceRearOffset,applianceUpperBack} from './panel-mach
 export const workshopModels = [
  ['base-corner','Угловая тумба','Глухой угол, бленда, левое или правое открывание','base-corner',1050,510,720,1],
  ['wall-corner','Верхний угловой','ВМУД1 L / P · передняя планка по соседнему фасаду','wall-single',750,317,720,1],
- ['base-oven','Тумба под духовку','Ниша 595 мм, нижняя шуфляда по высоте корпуса','base-oven',600,550,720,0],
- ['base-dishwasher','Встроенная посудомойка','Фасад, откидная дверца и две корзины','dishwasher',600,550,720,0],
+ ['base-oven','Тумба под духовку','Ниша 595 мм · шуфляда сверху, снизу или закрытая ниша','base-oven',600,550,720,0],
+ ['base-dishwasher','Встроенная посудомойка','Проём 450 / 600 мм · наружная боковина до пола','dishwasher',600,550,720,0],
  ['base-drawer-unit','Тумба с шуфлядами','2 или 3 шуфляды · скрытая шуфляда · сушки NORWIG и FLAT LINE','base-drawers',600,510,720,0],
  ['tall-appliance','Пенал под технику','Духовка, СВЧ, дверца или шуфляды снизу','tall-appliance',600,550,2000,0],
  ['tall-storage','Пенал с полками','Закрытые секции для хранения','tall-storage',600,510,2000,3],
@@ -53,6 +53,7 @@ export function workshopOptions(id,stored={}){
   if(stored.returnDepth!=null)o.returnDepth=stored.returnDepth;
   if(stored.returnProjection!=null)o.returnProjection=stored.returnProjection;
  }
+ if(id==='base-oven')o.ovenLayout=stored.ovenLayout??'oven-top';
  if(id==='base-drawer-unit')o.drawers=stored.drawers??2;
  if(appliancePenal(id)){
   Object.assign(o,{drawers:stored.drawers??1,microwave:stored.microwave??true,ovenLevel:stored.ovenLevel??640,
@@ -80,8 +81,23 @@ export const appliancePenalLowerGap=(gola,thickness=18)=>gola?thickness+30:appli
 export const facadeOvenDatum=s=>appliancePenal(s.kitchenModel)&&s.kitchenStandard>=7;
 const revisedPenalDatum=s=>appliancePenal(s.kitchenModel)&&s.kitchenStandard>=appliancePenalStandard;
 const decorativeOvenGola=s=>s.kitchenStandard>=3&&s.kitchenModel==='base-oven'&&Boolean(s.front?.topProfile);
-export const ovenBottomRecess=s=>decorativeOvenGola(s)?20:0;
+export const upperOvenFront=s=>s.kitchenModel==='base-oven'&&['drawer-top','closed-top'].includes(s.workshop?.ovenLayout);
+export function ovenPlan(s){
+ const t=s.thickness,gola=decorativeOvenGola(s),upper=upperOvenFront(s);
+ const start=upper?t+595:0,limit=s.height-(gola?57:0)-(upper?0:595);
+ const bottom=start+1.5,top=limit+(upper&&gola?27:0)-1.5;
+ const height=top-bottom,product=handleCatalogue[s.workshop?.pull];
+ const grip=product?.edgeRise??(product?.family==='monblan'?16.9:0);
+ // Guide centre, half-height and running clearance. The upper bank
+ // travels above the separator, the lower one below the oven platform.
+ const boxY=start+t+13,railTop=boxY+40+22.5;
+ const headroom=Math.min(limit-(upper?0:t),grip?top-grip:Infinity)-drawerClearance;
+ const fixed=s.workshop?.ovenLayout==='closed-top'||height-grip<75||railTop>headroom;
+ return {upper,gola,start,limit,bottom,height,fixed,boxY};
+}
+export const ovenBottomRecess=s=>s.kitchenModel==='base-oven'&&!upperOvenFront(s)&&(decorativeOvenGola(s)||s.workshop?.ovenLayout&&ovenPlan(s).fixed)?20:0;
 export function ovenLevel(s){
+ if(upperOvenFront(s))return s.thickness;
  return s.kitchenModel==='base-oven'?s.height-595-(decorativeOvenGola(s)?57:0):s.workshop.ovenLevel;
 }
 // The shallow drawer must clear the underside of the oven support with its runner installed.
@@ -110,7 +126,11 @@ export function validateWorkshop(s){
  if(['base-oven','tall-appliance','tall-fridge'].includes(id)&&s.width!==600)throw Error('Под эту компоновку техники нужна ширина 600 мм.');
  if(['base-oven','tall-appliance','base-dishwasher','tall-fridge'].includes(id)&&s.depth<550)throw Error('Этой компоновке техники нужна глубина от 550 мм.');
  if(id==='base-dishwasher'&&![450,600].includes(s.width))throw Error('Выберите посудомойку 450 или 600 мм.');
- if(id==='base-oven'&&ovenLevel(s)<(decorativeOvenGola(s)?2*s.thickness:120))throw Error('Над нижней шуфлядой нужно сохранить нишу духовки 595 мм.');
+ if(id==='base-oven'&&o.ovenLayout){
+  if(!['oven-top','drawer-top','closed-top'].includes(o.ovenLayout))throw Error('Выберите компоновку духовки.');
+  const p=ovenPlan(s),minimum=595+s.thickness+44+(p.gola?57:0);
+  if(s.height<minimum)throw Error('Для ниши 595 мм, полки и скрытого крепления фальшфасада нужна высота от '+minimum+' мм. Не хватает '+(minimum-s.height)+' мм.');
+ }else if(id==='base-oven'&&ovenLevel(s)<(decorativeOvenGola(s)?2*s.thickness:120))throw Error('Над нижней шуфлядой нужно сохранить нишу духовки 595 мм.');
  if(appliancePenal(id)&&(o.ovenLevel<300||o.ovenLevel>1050||ovenEnd(s)+18+150>s.height||![0,1,2].includes(o.drawers)))throw Error('При этой высоте фасадов проверьте место для ниши духовки 595 мм'+(o.microwave?' и СВЧ 380 мм.':'.'));
  if(id==='base-drawer-unit'&&![2,3].includes(o.drawers))throw Error('Выберите две или три шуфляды.');
  if(id==='tall-cargo')cargoLayout(s);
@@ -121,6 +141,10 @@ export function workshopDrawerHeights(s,{lowerHeight,bottomOffset=0}={}){
  const id=s.kitchenModel,n=id==='base-oven'?1:['base-drawer-unit','tall-appliance'].includes(id)?o.drawers:0;
  if(!n)return [];
  if(o.alignment?.lowerFaces)return o.alignment.lowerFaces.map(([low,high])=>Math.round((high-low)*1000)/1000);
+ if(id==='base-oven'&&o.ovenLayout){
+  const plan=ovenPlan(s);
+  return plan.fixed?[]:[plan.height];
+ }
  if(decorativeOvenGola(s))return ovenDrawerFits(s)?[ovenLevel(s)-3]:[];
  const gola=Boolean(s.front?.topProfile),top=id==='base-drawer-unit'?s.height-bottomOffset:ovenLevel(s);
  const g=drawerGaps(s),gap=gola?30:g?.between??3;
@@ -228,7 +252,7 @@ export function fitWorkshopDrawerBoxes(s,banks,runs){
   const profiles=runs.filter(r=>r.left<bank.right+s.width/2&&r.right>bank.left+s.width/2);
   for(const [index,face] of bank.faces.entries()){
    const openingTop=s.kitchenModel==='base-drawer-unit'?s.height:ovenLevel(s);
-   let ceiling=openingTop-s.thickness-drawerClearance,floor=-Infinity;
+   let ceiling=(upperOvenFront(s)?s.height:openingTop-s.thickness)-drawerClearance,floor=-Infinity;
    const handle=s.drawerBanks[bank.slot].faces[index].handle,product=handleCatalogue[handle?.article];
    if(handle?.edge==='top'&&(product?.edgeRise||product?.family==='monblan')){
     // A fitted edge profile replaces the top strip of the front. MONBLAN wraps behind it.
@@ -388,7 +412,17 @@ export function workshopBoards(s,add,sides){
   const side=s.front?.swing==='right'?'right':'left';
   const lowerPull=s.drawerBanks?.[0]?.faces.at(-1)?.handle??s.front?.handles?.['door-lower-'+side];
   const lowerSetback=revisedPenalDatum(s)?edgeHandleSetback(lowerPull,'top'):0;
-  platform('oven-support','Полка под духовку',ovenLevel(s)-t,lowerSetback);
+  const layout=id==='base-oven'&&o.ovenLayout?ovenPlan(s):null;
+  if(layout?.upper)platform('oven-support','Полка над духовкой',ovenEnd(s),layout.fixed?20:0);
+  else platform('oven-support','Полка под духовку',ovenLevel(s)-t,lowerSetback);
+  if(layout?.fixed){
+   // The batten is set behind the fascia, clear of the horizontal Gola,
+   // the opening and the 50 mm ventilation chase behind the shelf.
+   const space=layout.limit-layout.start-(layout.upper?0:t);
+   const batten=Math.min(80,space-4);
+   add('oven-batten','Планка скрытого крепления фальшфасада','back',w-2*t,batten,t,0,layout.start+2,(d-t)/2,'1100');
+   add('oven-fixed','Фальшфасад '+(layout.upper?'над духовкой':'под духовкой'),'front',layout.height,w-3,18,0,layout.bottom,d/2+9,'1111');
+  }
   if(id==='tall-appliance'){
    if(o.microwave)platform('micro-support','Полка под СВЧ',ovenLevel(s)+595);
    const upperPull=s.front?.handles?.['door-upper-'+side];

@@ -136,6 +136,8 @@ def hatch(canvas, path, box, spacing=6):
 def through_title(cut):
     if cut['kind']=='gola':
         return 'Вырез GOLA '+cut['profile']
+    if cut['kind']=='vent':
+        return 'Воздуховод Ø'+number(cut['diameter'])+' мм'
     return TITLE[cut['kind']]
 
 
@@ -170,7 +172,7 @@ def workpiece_view(canvas, job, x, y, w, h, *, show_levels):
     for op in job['operations']:
         if 'outline' in op:
             a,b,c,d=op['bounds']
-            if op['kind']=='native-opening':
+            if op['kind'] in ('vent','native-opening'):
                 canvas.setStrokeColor(CUT)
                 canvas.drawPath(contour(canvas,op['outline'],point),stroke=1,fill=0)
             tx,ty=point(((a+c)/2,(b+d)/2))
@@ -420,6 +422,11 @@ def draw_sheet(canvas, jobs, selected, materials, material_name):
                 detail=op['profile']+' · '+('верхний угол' if top_edge else 'вырез в переднем торце')
                 lines=[f'Нижняя грань {number(low)} мм от низа.',
                        f'Верхняя грань {number(high)} мм от низа.']
+            elif op['kind']=='vent':
+                detail=through_title(op)
+                a,_,b,_=EDGE_LABELS[shape['axis']]
+                lines=[f'Центр по ширине от кромки «{a}» {number(op["u"])} мм.',
+                       f'По длине от кромки «{b}» {number(op["v"])} мм.']
             elif op['kind']=='gola-relief':
                 detail=through_title(op)
                 lines=[f'От края детали {number(low)} и {number(high)} мм.']

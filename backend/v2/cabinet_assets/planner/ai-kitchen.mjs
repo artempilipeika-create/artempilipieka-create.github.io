@@ -382,6 +382,10 @@ export function kitchenSpec(f){
   throw Error('Для TW используйте накладную петлю.');
  checkInstalled(s);tallLayout(s);
  applyKitchenBuild(s,f.build);
+ if(s.kitchenHood){
+  s.joints={top:'confirmat',bottom:'confirmat'};
+  delete s.assembly;
+ }
  fitAutomaticHinges(s);carcassSpec(s);return s;
 }
 
@@ -403,6 +407,7 @@ function setKitchenDrawerBank(s,f,article,position){
  const pull=drawerPullSetting(article,position);
  const samePull=reference?.pull===article&&JSON.stringify(reference?.position)===JSON.stringify(position??null);
  const {faces:_faces,hidden:oldHidden,series:_series,...bank}=saved??{};
+ if(f.id==='base-oven'&&['drawer-top','closed-top'].includes(s.workshop.ovenLayout))bank.bottomOffset=s.thickness+595;
  if(f.drawerSeries)bank.series=f.drawerSeries;
  if(f.hiddenDrawer){
   if(f.id!=='base-drawer-unit'||heights.length!==2||![0,1].includes(f.hiddenDrawer.behind))

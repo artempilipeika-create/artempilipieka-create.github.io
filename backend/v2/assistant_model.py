@@ -866,7 +866,7 @@ class KitchenMaterials(StrictModel):
     parts: dict[Annotated[str,Field(pattern=(
         r'^(left|right|back|bottom|top|plinth|rail-(front|rear|rear-lower)|'
         r'door-((upper|lower)-)?(left|right)|shelf-0-[0-9]|drawer-0-[0-2]-(face|bottom|front|rear|side-left|side-right)|'
-        r'corner-(blind|filler|return|insert-(top|bottom)|batten-lower|batten-upper|strip-(inner|end|edge-body|edge-end|edge-face))|oven-support|micro-support|appliance-cap|appliance-back-(upper|lower)|appliance-insert|'
+        r'corner-(blind|filler|return|insert-(top|bottom)|batten-lower|batten-upper|strip-(inner|end|edge-body|edge-end|edge-face))|oven-(support|fixed|batten)|micro-support|appliance-cap|appliance-back-(upper|lower)|appliance-insert|'
         r'sink-(base|bridge|(left|right)-(bottom|rear))|dishwasher-face|fridge-(lower|upper)|basket-face-[0-2]|tall-cargo-face)$'
     ))],UUID] = Field(default_factory=dict,max_length=64)
 
@@ -939,6 +939,7 @@ class PenalAlignment(StrictModel):
     upperTop: float | None = Field(default=None,ge=200,le=3000,exclude_if=lambda v:v is None)
 
 class KitchenWorkshop(StrictModel):
+    ovenLayout: Literal['oven-top','drawer-top','closed-top'] | None = Field(default=None, exclude_if=lambda v:v is None)
     alignment: PenalAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
     cargoMode: Literal['center','shelf','upper'] | None = Field(default=None,exclude_if=lambda v:v is None)
     cargoFloor: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1489,6 +1490,8 @@ class CarcassDesign(CarcassSpec):
             if o.edgeDepth is None or o.edgeDepth>self.depth or not o.cornerFinish:
                 raise ValueError('Проверьте глубину бленды угла.')
         optional = {'pull'}
+        if kind == 'base-oven':
+            optional.add('ovenLayout')
         vmud=kind=='wall-corner' and o.cornerFinish=='vmud'
         if o.cornerFinish=='vmud' and not vmud:
             raise ValueError('Исполнение ВМУД предусмотрено только для верхнего угла.')
@@ -1530,6 +1533,8 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте размеры модуля под технику.')
         decorative_gola = kind=='base-oven' and self.kitchenStandard==3 and self.front and self.front.topProfile
         min_oven_body = 595+57+2*self.thickness if decorative_gola else 715
+        if o.ovenLayout:
+            min_oven_body = 595+self.thickness+44+(57 if decorative_gola else 0)
         if kind=='base-oven' and self.height<min_oven_body or kind=='tall-appliance' and (o.drawers>2 or o.ovenLevel+595+(398 if o.microwave else 0)+168>self.height):
             raise ValueError('Ниша духовки 595 мм и секции должны помещаться в корпусе.')
         if kind=='tall-fridge' and o.split>self.height-400 or kind=='base-drawer-unit' and o.drawers not in (2,3):
@@ -1559,7 +1564,20 @@ class CarcassDesign(CarcassSpec):
                 ):
                     raise ValueError('Проверьте высоту и фасад верхнего модуля.')
         count=1 if kind=='base-oven' else o.drawers or 0
-        if decorative_gola:
+        if o.ovenLayout:
+            upper = o.ovenLayout != 'oven-top'
+            start = self.thickness+595 if upper else 0
+            limit = self.height-(57 if decorative_gola else 0)-(0 if upper else 595)
+            face_height = limit-start-3+(27 if decorative_gola and upper else 0)
+            grip = DOOR_HARDWARE.get(o.pull) or {}
+            rise = grip.get('edgeRise') or (16.9 if grip.get('family')=='monblan' else 0)
+            ceiling = min(limit-(0 if upper else self.thickness),start+1.5+face_height-rise if rise else limit)
+            count = int(o.ovenLayout!='closed-top' and face_height-rise>=75 and
+                        start+self.thickness+13+40+22.5+3<=ceiling)
+            if count and self.drawerBanks and (b:=self.drawerBanks[0]):
+                if (b.bottomOffset or 0)!=start or not b.faces or b.faces[0].height!=face_height:
+                    raise ValueError('Пересоберите шуфляду по высоте ниши духовки.')
+        elif decorative_gola:
             platform = self.height-57-595
             # Bottom, slide centre and half the slide height, plus the clearance under the oven shelf.
             count = int(platform-3>=75 and self.thickness+13+40+22.5+3<=platform-self.thickness)

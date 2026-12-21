@@ -11,6 +11,7 @@ import {defaultFixture, roundedOutline} from '../backend/v2/cabinet_assets/plann
 import {buildWorktopFixture} from '../backend/v2/cabinet_assets/planner/worktop-fixture-mesh.mjs';
 import {countertopGeometry} from '../backend/v2/cabinet_assets/planner/countertop-visuals.mjs';
 import {buildApplianceFront,trimApplianceBody} from '../backend/v2/cabinet_assets/planner/appliance-finish.mjs';
+import {fitKitchenTrims} from '../backend/v2/cabinet_assets/planner/kitchen-trims.mjs';
 import {newHood,hoodDimensions} from '../backend/v2/cabinet_assets/planner/hood-case.mjs';
 import {standardFields} from '../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {alignedPenalFields} from '../backend/v2/cabinet_assets/planner/penal-fronts.mjs';
@@ -41,7 +42,7 @@ export function installCardAppliances(factory,kinds) {
 function addWorktop(group, factory, spec, sink) {
   const height = spec.height+footHeight(spec);
   const {depth,rearGap}=spec.kitchenWorktop;
-  const rear=-spec.depth/2-rearGap,front=rear+depth,half=spec.width/2;
+  const rear=-spec.depth/2-rearGap,front=rear+depth,half=spec.width/2+(spec.kitchenModel==='base-dishwasher'?spec.thickness:0);
   const points = [[-half,rear],[half,rear],[half,front],[-half,front]];
   const surface = {points, radii:[.35,.65,4,.65]};
   if (sink) {
@@ -60,9 +61,10 @@ function addWorktop(group, factory, spec, sink) {
 function renderCard(spec,id,visit,{wall=false,sink=false,open=0,slide=0,openLower=false}={}) {
   const built=buildCarcass(spec,{idPrefix:id});
   const metadata={group_id:id,spec:built.spec,position:reference};
-  const items=placeCarcass(built,reference).map(it=>({...it,assistant_carcass:metadata}));
+  const panels=placeCarcass(built,reference).map(it=>({...it,assistant_carcass:metadata}));
+  const items=spec.kitchenModel==='base-dishwasher'?fitKitchenTrims(panels,room):panels;
   const factory=new MeshFactory({room,items,state:{items,room},material:()=>null,template:()=>null},()=>{});
-  if(spec.kitchenModel==='base-oven')installCardAppliances(factory,['oven']);
+  // Lower oven cards use the exact parametric aperture and fixed or moving front.
   if(spec.kitchenModel==='tall-appliance')installCardAppliances(factory,spec.workshop.microwave?['oven','microwave']:['oven']);
   const root=new THREE.Group(), entries=new Map();
   for (const it of items) {

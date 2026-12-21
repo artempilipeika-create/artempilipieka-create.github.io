@@ -47,8 +47,8 @@ def drill_key(item, row, drilling) -> str | None:
         surface = "face" if owner == "bottom" else "end" if owner in {"left", "right"} or re.fullmatch(r"divider-\d+", owner) else None
         key = f"foot:{article}:{surface}"
         return key if surface and key in drilling else None
-    if article == "12867" and not owner.startswith("drawer-"):
-        # The 5×30 screw in a drawer face or spacer has two verified board operations.
+    if article == "12867" and not owner.startswith("drawer-") and owner != "oven-batten":
+        # The 5×30 screw in a drawer face, oven batten or spacer has two verified board operations.
         return None
     if article == "09.0021" and is_frame:
         return "09.0021:z1" if "09.0021:z1" in drilling else None

@@ -1,3 +1,4 @@
+import {ductJointPanel,ductJoints} from './duct-joints.mjs';
 import {makeRows,endMethod,paired,usesCam,fixedMethod} from './case-fasteners.mjs';
 import {ovenBottomRecess} from './kitchen-workshop.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
@@ -82,6 +83,7 @@ export function dividerScheme(spec,index){
 }
 
 export function dividerEnds(it){
+ if(ductJointPanel(it))return [];
  if(it?.module_type!=='blank'||it.blank_axis!=='side'||![16,18,25].includes(blankStockThickness(it)))return [];
  const spec=it.assistant_carcass?.spec;
  const outerSide=['left','right'].find(side=>it.item_id===it.assistant_carcass?.group_id+':'+side);
@@ -248,6 +250,32 @@ export function installedShelfRows(panel,host,scheme,side,items){
 // Physical fasteners shared by WebGL and the BAZIS export. Return null for ordinary panels.
 export function cornerPanelJoints(panel,find,requireSides=true){
     const meta=panel.assistant_carcass,out=[];
+    if(meta?.spec.kitchenModel==='base-oven'&&panel.item_id===meta.group_id+':oven-batten'){
+      const angle=panel.rotation||0,at=localPoint(panel,angle);
+      const face=find(meta.group_id+':oven-fixed');
+      if(!face||face.rotation!==panel.rotation||Math.abs(localPoint(face,angle).z-face.depth/2-at.z-panel.depth/2)>.01){
+        if(!requireSides)return [];
+        throw Error('Проверьте примыкание планки к фальшфасаду духовки.');
+      }
+      const source=aks.joints.face;
+      for(const sign of [-1,1]){
+        const side=find(meta.group_id+(sign<0?':left':':right'));
+        if(!side&&!requireSides)continue;
+        const x=at.x+sign*panel.width/2;
+        if(!side||side.rotation!==panel.rotation||Math.abs(localPoint(side,angle).x-sign*side.width/2-x)>.01)
+          throw Error('Проверьте боковины у фальшфасада духовки.');
+        const y0=Math.max(side.elevation_mm,panel.elevation_mm),y1=panel.elevation_mm+panel.height;
+        if(y1-y0<24)throw Error('Для крепления планки фальшфасада недостаточно места.');
+        const [source_file,source_sha256]=fittings.confirmat;
+        for(const y of [y0+6,y1-6])out.push({name:'Конфирмат 7×50 · '+panel.name,joint_part:'confirmat',
+          host_blank_id:side.item_id,joined_panel_id:panel.item_id,source_file,source_sha256,
+          position:{...worldPoint({x,z:at.z},angle),y},rotation:(angle+(sign>0?180:0))%360,elastic_resize:false});
+        for(const y of [panel.elevation_mm+10,y1-10])out.push({name:'Шуруп AKS 5×30 · '+face.name,article:'12867',aks_kind:'face',
+          host_blank_id:panel.item_id,joined_panel_id:face.item_id,source_file:source.file,source_sha256:source.sha,
+          position:{...worldPoint({x:x-sign*75,z:at.z-panel.depth/2},angle),y},rotation:angle,elastic_resize:false});
+      }
+      return out;
+    }
     const turn=meta?.spec.workshop?.cornerFinish==='vmud';
     if((turn||meta?.spec.kitchenModel==='base-corner'&&meta.spec.kitchenStandard>=6)&&panel.item_id===meta.group_id+':corner-strip-edge-body'){
       const face=find(meta.group_id+':corner-strip-edge-face');
@@ -339,6 +367,7 @@ function kitchenPostJoints(post,byId){
 }
 
 export function horizontalRows(panel,host,side,items){
+ if(ductJointPanel(panel))return [];
  const spec=panel.assistant_carcass?.spec,shelf=fixedShelfScheme(panel);
  if(shelf)return installedShelfRows(panel,host,shelf,side,items);
  if(!spec?.joints||!panel.blank_binding||panel.blank_axis!=='horizontal')return [];
@@ -354,6 +383,7 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
   const byId=new Map(items.map(it=>[it.item_id,it])),out=[];
   for (const panel of items) {
     const meta=panel.assistant_carcass;
+    if(ductJointPanel(panel))continue;
     const fasteners=cornerPanelJoints(panel,id=>byId.get(id));
     if(fasteners){out.push(...fasteners);continue;}
     const shelfScheme=fixedShelfScheme(panel);
@@ -396,6 +426,11 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
     }
   }
   if(checkOpposing)checkOpposingJoints(out,items);
+  for(const joint of ductJoints(items)){
+    const stock=blankStockThickness(byId.get(joint.host_blank_id));
+    const [source_file,source_sha256]=shelfConfirmats[stock]??fittings.confirmat;
+    out.push({...joint,source_file,source_sha256});
+  }
   for(const it of items)out.push(...dividerJoints(it,byId),...nativeBackJoints(it,byId),...kitchenPostJoints(it,byId));
   return out;
 }

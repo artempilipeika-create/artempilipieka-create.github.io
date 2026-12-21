@@ -74,6 +74,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   it.blank_front_material?'CRISTALLO · '+material.name+' · полировка четырёх торцов, приклейка площадок без сверления.':
   key.startsWith('fold-return-door-')?'Складная пара · планка 173L6100, присадка 37 мм от ближнего торца.':
   key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':
+  key==='oven-fixed'?'Неподвижный фасад. Изнутри через планку, 4 шурупа 5×30. Сверить вентиляцию с картой духовки.':
   key==='oven-support'?'Чистая ниша духовки 595 мм. Сверить глубину и вентиляцию с монтажной картой прибора.':
   key==='tall-cargo-face'?'Колонна PRIME by AKS · арт. '+spec.workshop.cargo+'.':
   key==='bottom'&&spec?.feet?.heightMm!=null?'Высота опор '+spec.feet.heightMm+' мм. Подберите опоры и присадку перед изготовлением.':'';

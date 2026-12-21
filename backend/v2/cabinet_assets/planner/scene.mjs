@@ -207,11 +207,16 @@ export class PlannerScene{
     this.renderRooms.select(display.renderRoomId);
     if(this.renderRooms.id)this.renderRooms.place(this.adapter.room,this.renderRotation());
     const roomKey=JSON.stringify([this.adapter.room,this.adapter.state?.wallPanels,allSegments(this.adapter.state),finishSettings(display)]);if(this.roomKey!==roomKey){this.roomKey=roomKey;this.roomMesh();this.setPresentation(document.body.classList.contains('planner-client'));}
+    // A built-in appliance has several real blanks. Switch all its fronts together,
+    // including the machine attached to the bottom rather than to the selected blank.
+    const selected=this.adapter.selected,selectedSpec=selected?.assistant_carcass?.spec;
+    const applianceGroup=this.selectionScope==='module'&&(selectedSpec?.kitchenHood||['base-oven','base-dishwasher'].includes(selectedSpec?.kitchenModel))
+      ?cabinetId(selected):null;
     for(const it of this.adapter.items){
       const signature=this.factory.signature(it);let entry=this.entries.get(it.item_id);
       if(!entry||entry.group.parent!==this.root||entry.signature!==signature){if(entry)this.factory.release(entry.group);entry={group:this.factory.build(it),signature};this.entries.set(it.item_id,entry);this.root.add(entry.group);this.renderer.shadowMap.needsUpdate=true;}
       this.factory.position(entry.group,it);entry.group.visible=this.layer==='all'||tier(it)===this.layer;
-      const groupedDisplay=this.selectionScope!=='module'&&scopeMatches(it,this.selectionScope);
+      const groupedDisplay=applianceGroup?cabinetId(it)===applianceGroup:this.selectionScope!=='module'&&scopeMatches(it,this.selectionScope);
       const mode=this.xrayEnabled?'xray':(groupedDisplay||it.item_id===this.displayItemId?this.displayMode:'normal');
       if(this.factory.updateAppearance(entry.group,it,mode))this.renderer.shadowMap.needsUpdate=true;
     }

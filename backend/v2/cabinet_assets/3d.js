@@ -2036,6 +2036,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     if(problem)throw Error(problem);
     payload.minimum_importer='9.9.92';
   }
+  if(payload.items.some(row=>row.blank?.axis==='front'&&row.blank.length<100&&
+      /:(?:oven-fixed|drawer-0-0-face)$/.test(row.blank_item_id)))payload.minimum_importer='9.9.93';
   if(editable){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');

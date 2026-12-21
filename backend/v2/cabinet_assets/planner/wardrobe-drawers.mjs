@@ -4,7 +4,7 @@ import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
 import {hingeBackClearance,plateSpan,spacerNotchDepth} from './wardrobe-hinge-fit.mjs';
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
-import {ovenBottomRecess,facadeOvenDatum} from './kitchen-workshop.mjs';
+import {ovenBottomRecess,facadeOvenDatum,upperOvenFront} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
 import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
@@ -209,7 +209,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    for(let k=at-1;k>=0&&banks[columns[k]]?.railFamily==='concealed';k--)adjacent++;
    stagger=adjacent%2*8;
   }
-  const floor=s.bottomFit==='none'?s.thickness:panelThickness(s,'bottom');
+  const floor=upperOvenFront(s)?base+s.thickness:s.bottomFit==='none'?s.thickness:panelThickness(s,'bottom');
   const faces=heights.map((height,j)=>{
    const aligned=s.workshop?.alignment?.lowerFaces?.[j];
    if(aligned)bottom=mm(aligned[0]-frontEdgeGap);

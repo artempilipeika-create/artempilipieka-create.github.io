@@ -52,6 +52,7 @@ import {buildLoftHardware} from './kitchen-loft-mesh.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {corniceOutline,kitchenUpperAccessoryPlans} from './kitchen-top-trims.mjs';
 import {fixedShelfScheme} from './shelf-choices.mjs';
+import {ductJointPanel,ductJoints} from './duct-joints.mjs';
 import {horizontalRows,dividerEnds,dividerJointRows,backRows,kitchenPostRows,cornerPanelJoints} from './carcass-joints.mjs';
 import meshes from './plinth-foot-meshes.json' with {type:'json'};
 import {plinthFoot} from './plinth-options.mjs';
@@ -274,7 +275,7 @@ export class MeshFactory{
       if(m.userData.role==='door-pivot'){const visible=mode!=='facadesHidden';if(m.visible!==visible){m.visible=visible;changed=true;}}
       const appliance=m.userData.appliance;
       const showAppliance=mode==='normal'||mode==='xray'||mode==='facadesHidden'&&fridgeKind(appliance);
-      if(m.userData.role==='appliance-slot'&&m.visible!==showAppliance){m.visible=showAppliance;changed=true;}
+      if((m.userData.role==='appliance-slot'||m.userData.role==='dishwasher-door')&&m.visible!==showAppliance){m.visible=showAppliance;changed=true;}
       if(!m.isMesh)return;
       if(m.userData.blankEdge){
         const face=m.userData.role==='front';
@@ -802,6 +803,22 @@ export class MeshFactory{
         return g;
       });
       this.mesh(group,'shelfSupport',geometry,key,x,y,z,null,ghost).userData.joint='cam';
+    }
+    if(ductJointPanel(it)){
+      const members=(this.adapter.items??[]).filter(p=>p.assistant_carcass?.group_id===it.assistant_carcass.group_id);
+      for(const screw of ductJoints(members,false)){
+        if(screw.joined_panel_id!==it.item_id)continue;
+        const t=members.find(p=>p.item_id===screw.host_blank_id).blank_thickness_mm;
+        const at=localPoint({x:screw.position.x-it.x,z:screw.position.z-it.z},it.rotation);
+        const key='duct:confirmat-'+t;
+        const geometry=this.acquire(key,()=>combine([
+          new THREE.CylinderGeometry(3.5*S,3.5*S,50*S,16).rotateZ(Math.PI/2).translate((25-t)*S,0,0),
+          new THREE.CylinderGeometry(5*S,5*S,1.5*S,20).rotateZ(Math.PI/2).translate(-t*S,0,0)
+        ]));
+        const bolt=this.mesh(group,'shelfSupport',geometry,key,at.x,screw.position.y-it.elevation_mm,at.z,null,ghost);
+        bolt.rotation.z=screw.joint_roll_deg?screw.joint_roll_deg*Math.PI/180:(screw.rotation===it.rotation?0:Math.PI);
+        bolt.userData.joint='confirmat';
+      }
     }
     const cornerScrews=cornerPanelJoints(it,id=>this.adapter.items?.find(p=>p.item_id===id),false);
     for(const screw of cornerScrews??[]){

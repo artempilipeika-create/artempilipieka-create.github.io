@@ -18,7 +18,7 @@ import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-co
 import {findSpace} from './placement.mjs';
 import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset,resizedKitchenCorner} from './cabinet-actions.mjs?v=20261211-corner-plinth';
 export {kitchenPlacementItems,kitchenWallOffset};
-import {resolveBlankBindings,worldPoint} from './blank-bindings.mjs';
+import {resolveBlankBindings,worldPoint,localPoint} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {blankEdgeCode,withDefaultWorktop,withWorktopThickness} from './furniture-core.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
@@ -262,6 +262,15 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  }
  if(!position)position=findAssistantCabinetPosition(adapter,built.spec,built.envelope);
  position=Object.fromEntries(['x','z','elevation_mm','rotation'].map(k=>[k,position[k]??0]));
+ if(!current&&spec.kitchenModel==='base-dishwasher'){
+  const rotation=position.rotation,room=adapter.room,half=(rotation%180?room.depth:room.width)/2;
+  const x=localPoint(position,rotation).x,limit=half-spec.width/2-spec.thickness;
+  if(limit<0)throw Error('Для посудомойки с двумя боковинами нужно '+(spec.width+2*spec.thickness)+' мм.');
+  if(Math.abs(x)>limit&&Math.abs(x)<=half-spec.width/2+.01){
+   const delta=worldPoint({x:Math.sign(x)*limit-x,z:0},rotation);
+   position.x+=delta.x;position.z+=delta.z;
+  }
+ }
  const metadata={group_id:prefix,name:groupName,spec,position};
  if(row??current?.metadata.row)metadata.row={...(row??current.metadata.row)};
  const movedIds=new Map();
