@@ -120,7 +120,7 @@ export function showDuct(ui,draft,owner,previous=null,fromEditor=false){
    if(!proposal||ui.app.adapter!==a)return;
    const id=ui.change('Короб вытяжки',()=>commitHood(a,proposal,stamp));
    if(!id)return;
-   d.close();if(fromEditor)ui.dialog.close();
+   d.close();d.remove();if(fromEditor)ui.dialog.close();
    ui.app.scene.cabinetSelection=id;ui.app.sync();ui.app.scene.fit('selected');
    a.status('Короб построен. Вырезов Ø'+proposal.model.source.spec.kitchenHood.diameter+' мм — '+proposal.cuts+'.');
   }catch(e){error.textContent=e.message;}

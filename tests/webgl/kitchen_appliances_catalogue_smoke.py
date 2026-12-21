@@ -97,10 +97,22 @@ def check_one_card(page, attr, code):
             const a=MF_PLANNER.adapter;
             saveKitchen(a,{fields:{...standardFields(a,'wall-swing'), height:720}});
         }""")
-    dom_click(page.locator(f'#module-catalogue [data-{attr}="{code}"]').first)
+    card=page.locator(f'#module-catalogue [data-{attr}="{code}"]').first
+    hood=card.get_attribute('data-ai-kitchen')=='wall-hood'
+    dom_click(card)
     page.wait_for_function('() => document.getElementById("ai-kitchen-dialog").open || MF_PLANNER.adapter.items.length>0')
     ai=page.locator('#ai-kitchen-dialog')
     save=ai.locator('footer .primary')
+    def apply_card():
+        dom_click(save)
+        if hood:
+            route=page.locator('#hood-route-dialog')
+            expect(route).to_contain_text('Вертикально вверх')
+            expect(route.locator('svg')).to_be_visible()
+            dom_click(route.get_by_role('button',name='Применить',exact=True))
+            expect(route).to_have_count(0)
+            assert page.evaluate('MF_PLANNER.adapter.items.filter(p=>p.blank_vent?.diameter===160).length')==2
+        assert not ai.is_visible(), ai.locator('footer [role=status]').inner_text()
     if ai.is_visible():
         if code=='wall-loft':
             check_loft_opening(page,ai)
@@ -119,8 +131,10 @@ def check_one_card(page, attr, code):
             expect(ai.locator('.ai-gap-scale')).to_be_visible()
             expect(ai.locator('[data-kitchen-wall-gaps]')).to_contain_text('Свободно слева')
             expect(save).to_be_enabled()
-        dom_click(save)
-        assert not ai.is_visible(), ai.locator('footer [role=status]').inner_text()
+        if hood:
+            expect(ai.locator('[name=hoodDiameter]')).to_have_value('160')
+            expect(ai.locator('[name=hoodHinge]')).to_have_value('both')
+        apply_card()
     before=furniture(page)
     assert before['items'] and before['meshes'], before['status']
     if code=='wall-corner':
@@ -149,8 +163,7 @@ def check_one_card(page, attr, code):
         dom_click(picker.get_by_role('button',name='Найти',exact=True))
         dom_click(picker.get_by_role('button',name='QA Decor 18 · 18 мм',exact=True))
         assert not save.is_disabled(), ai.locator('footer [role=status]').inner_text()
-        dom_click(save)
-        assert not ai.is_visible(), ai.locator('footer [role=status]').inner_text()
+        apply_card()
     else:
         tested_foot=page.evaluate("""() => {
             const a=MF_PLANNER.adapter,i=a.selected,input=document.getElementById('leg-height');

@@ -206,6 +206,8 @@ def scenario(page, projects, pid):
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
+            if(id==='wall-hood')return img.getAttribute('src')==='/account/planner/module-card-images/wall-special-0f723ea56bc9.webp?v=20261209-full-kitchen'
+                && img.naturalWidth===480 && img.naturalHeight===352;
             const kit={'base-cargo':'pullout-114066','base-geo':'pullout-122848','base-basket':'basket-114062'}[id];
             if(kit)return img.getAttribute('src')==='/account/planner/kitchen-option-images/'+kit+'.webp'
                 && img.naturalWidth===560 && img.naturalHeight===560;

@@ -134,7 +134,9 @@
     b.onclick=()=>{if(!state)return;opt.bazis?addBazisModule(opt.bazis):opt.template?addTemplate(opt.template):addModule(opt.module);b.classList.add('studio-added');};
     if(opt.adjustHood){
       b.dataset.aiKitchen='wall-hood';b.dataset.width='600';b.dataset.category='wall';
-      b.title=opt.label;b.setAttribute('aria-label','Добавить '+opt.label);copy.lastChild.textContent=opt.description;
+      b.title=opt.label;b.setAttribute('aria-label','Добавить '+opt.label);
+      copy.replaceChildren(make('strong','',opt.label),make('span','',opt.description));
+      if(visual.querySelector('img'))visual.querySelector('img').alt='ВМД2 с зашивкой вытяжки';
       b.onclick=()=>document.dispatchEvent(new Event('mf:hood-add'));
     }
     catalogue.set(b,{opt,it});root.append(b);
