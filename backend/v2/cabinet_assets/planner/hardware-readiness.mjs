@@ -68,7 +68,7 @@ export function hardwareReadiness(scene,entries=null){
       const plan=planLoftHardware(door,parts);
       if(plan.issue)throw Error(plan.issue);
      }else if(!doorHinges(door,parts).length)throw Error('Проверьте петли антресоли.');
-     if(!doorPush(door,parts).length)throw Error('Проверьте типон антресоли.');
+     if(!upper.handle&&!doorPush(door,parts).length)throw Error('Проверьте типон антресоли.');
      mechanisms++;
     }catch(error){add(door,'application',error.message);}
    }

@@ -678,6 +678,7 @@ def wardrobe_reference(item, article, unit):
 
 
 def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
+    from .assistant_model import MODUS_PULLS
     items = scene.get('items') or []
     kits = project_lighting_kits(items)
     cuts = defaultdict(list)
@@ -749,6 +750,16 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             article, name, qty, unit = row.get('article') or '', row['name'], row['qty'], row['unit']
             article = str(article).replace('\xa0',' ').strip()
             fcode=item.get('blank_front_frame')
+            if article in MODUS_PULLS:
+                product=MODUS_PULLS[article]
+                price=prices.get(article) or {}
+                lines.add('hardware',article+':'+unit,name,qty,'м' if unit=='m' else 'шт.',
+                          price.get('price'),article=article,record=price,
+                          reason=None if price.get('price') is not None else 'Запросите цену ручки Modus · '+article)
+                if product.get('fix'):
+                    rt=product.get('mount')=='surface'
+                    drill_costs(operations,lines,[dict(diameter=5 if rt else 3, kind='through' if rt else 'blind',count=len(product['fix']))],qty)
+                continue
             if fcode in modus_frames.FACTORY and article==modus_frames.FACTORY[fcode]['article']:
                 price=prices.get(article) or {}
                 lines.add('hardware',article+':pcs',name,qty,'шт.' if fcode=='MF 70' else 'компл.',

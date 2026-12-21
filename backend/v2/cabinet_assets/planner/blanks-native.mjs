@@ -82,7 +82,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const upperNote=loft?(spec.kitchenModel?
   ['Подъёмный фасад · верхние петли PRIME 112602.',loft.issue||loftHardwareNote(spec)].join(' '):
   'Беспружинные петли PRIME 112706. '+upperLiftNote(upper,spec.width)):
-  upper&&!upper.frame&&!spec.kitchenModel&&/:mezz-door-/.test(it.item_id)?'Беспружинные петли PRIME 3D с планками.':'';
+  upper&&!upper.handle&&!upper.frame&&!spec.kitchenModel&&/:mezz-door-/.test(it.item_id)?'Беспружинные петли PRIME 3D с планками.':'';
 
  if(it.blank_shelf&&!it.blank_shelf.startsWith('board/')){
   const donor=glassShelves[b.thickness];
@@ -100,7 +100,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   const m=lightingSystems[op.lightSystem],length=b.length-(op.start??0)-(op.end??0);
   const article=liraArticles[i]??m.profile?.stock.find(s=>s.length_mm>=length)?.article??m.led_article;
   return m.label+(article?' · арт. '+article:'')+' · паз '+op.width+' × '+op.depth+' мм · длина '+length+' мм';
- }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка AKS '+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
+ }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка '+(it.blank_edge_pull.article.startsWith('TW ')?'Modus ':'AKS ')+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
  blank:{schema:1,...((!spec||/:drawer-\d+-spacer-(left|right)$/.test(it.item_id))&&
    (b.length%1||b.width%1)&&Number.isInteger(2*b.length)&&Number.isInteger(2*b.width)?{size_step_mm:.5}:{}),
  ...(it.blank_front_material?{front_material:it.blank_front_material}:{}),...(stock?{edge_material:stock}:{}),...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,

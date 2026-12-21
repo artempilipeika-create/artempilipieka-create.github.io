@@ -92,11 +92,13 @@ function fitDrawerHingeDepths(spec,group_id){
  return fitted;
 }
 
+import {refreshPullGroups} from './handle-groups.mjs';
 export function wardrobeSpec(f){
  const sections=Number(f.sections),counts=f.sectionShelves;
  if(!Number.isInteger(sections)||sections<1||sections>4||!Array.isArray(counts)||counts.length!==sections)throw Error('Выберите от одной до четырёх секций.');
  if(counts.some(n=>!Number.isInteger(n)||n<0||n>10))throw Error('В секции может быть от 0 до 10 полок.');
  const spec={recipe:sections===1?'shelves':'divided',width:Number(f.width),height:Number(f.height),depth:Number(f.depth),thickness:Number(f.thickness),shelves:Math.max(...counts),sections,sectionShelves:[...counts],back:f.back,elevation:f.elevation??0,shelfSetback:designShelfSetback(f),dividerSetback:1,shelfGap:designShelfGap(f),edgeThickness:f.edgeThickness??1,edgePolicy:f.edgePolicy??'front'};
+ if(f.handleGroups)spec.handleGroups=structuredClone(f.handleGroups);
  if(f.coupeMS161)spec.coupeMS161=structuredClone(f.coupeMS161);
  if(f.desk)spec.desk=f.desk;
  if(f.edging)spec.edging={...f.edging};
@@ -162,6 +164,7 @@ export function wardrobeSpec(f){
  for(const row of rows)for(const value of row)choice(value,spec.thickness);
  if(!rows.some(row=>row.some(value=>value!==defaultShelf)))delete spec.shelfChoices;
  if(spec.drawerBanks)spec.drawerBanks=fitNicheBanks(spec,spec.drawerBanks);
+ refreshPullGroups(spec);
  const group_id='questionnaire';
  const built=fitDrawerHingeDepths(spec,group_id);
  if(spec.lighting){

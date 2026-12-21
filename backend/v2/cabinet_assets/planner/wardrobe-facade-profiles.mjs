@@ -1,6 +1,6 @@
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {levelOf,isRightBank,splitAt} from './wardrobe-layout.mjs';
-import catalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
+import catalogue from './pull-catalogue.mjs';
 import {nicheOpenings,mm} from './wardrobe-niches.mjs';
 
 export const isFacadeProfile=h=>h?.article==='118124'||h?.article==='118129';

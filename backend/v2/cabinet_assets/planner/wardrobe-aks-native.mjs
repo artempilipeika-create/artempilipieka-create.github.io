@@ -1,5 +1,5 @@
 import {hingeCatalogue,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
-import pullCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
+import pullCatalogue from './pull-catalogue.mjs';
 import {splitAt,splitDrawer,levelOf,splitKey,sectionOf,isRightBank,drawerSupportKey} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import prime from './wardrobe-prime.json' with {type:'json'};

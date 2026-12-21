@@ -42,7 +42,7 @@ def private_rod_sources():
 def private_handle_sources(required):
     result = {}
     for article, product in DOOR_HARDWARE.items():
-        if product.get('model'):
+        if product.get('model') or product.get('modus'):
             continue
         data = os.environ.get(f'MF_WARDROBE_HANDLE_{article}_FR3D')
         if not data:

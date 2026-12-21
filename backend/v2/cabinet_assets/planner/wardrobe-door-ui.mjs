@@ -1,4 +1,5 @@
 import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
+import {flagPullOverride,groupControls} from './handle-groups.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {framePicker,checkMirror} from './modus-frame-ui.mjs';
@@ -444,6 +445,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
   const inside=btn(ui.inspectInternalFronts?'Показать двери':'Показать внутренние шуфляды',()=>{ui.inspectInternalFronts=!ui.inspectInternalFronts;ui.selectedDoor=choices.find(q=>ui.inspectInternalFronts?q.internal:q.slot==null)?.key;ui.render();});
   inside.setAttribute('aria-pressed',String(!!ui.inspectInternalFronts));panel.append(inside);
  }
+ groupControls(ui,box,raw,leaf);
  const drawer=leaf.slot==null?null:ui.fields.drawerBanks[leaf.slot].faces[leaf.index];
  if(!drawer&&!ui.isDresser){
   if(rowFrontMode(f.swing)){
@@ -520,6 +522,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
   apply({...h,cutHeight:height});
  }
  const apply=value=>{
+  flagPullOverride(ui.fields,leaf);
   if(!drawer&&(f.topProfile||f.division?.gola))localizeProfiles(f,raw,leaf.key);
   if(!drawer&&f.edgeProfiles){delete f.edgeProfiles[leaf.key];if(!Object.keys(f.edgeProfiles).length)delete f.edgeProfiles;}
   const target=drawer??(f.handles??={}),key=drawer?'handle':leaf.key;
@@ -550,14 +553,16 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
   }
   else if(isEdgePull({article}))value={article,edge:drawer?'top':leaf.side==='left'?'right':'left'};
   else if(family!=='none'){
-   value=isSurfacePull(doorHardware[own?.article])&&isSurfacePull(doorHardware[article])?{...own,article}:defaultHandle(leaf,article);
+   value=!modern&&isSurfacePull(doorHardware[own?.article])&&isSurfacePull(doorHardware[article])?{...own,article}:defaultHandle(leaf,article);
    try{handlePlacement(leaf,value);}catch(error){ui.output.textContent=error.message;return;}
   }
   apply(value);
  }
- familyCards(ui,panel,h,choose,edges,leaf.key,!drawer&&hingeProduct(f,leaf.key).frame);
+ const modern=Boolean(doorHardware[h?.article]?.modus||h?.floorHeight!=null);
+ if(modern)panel.querySelector('legend').textContent='Другие варианты AKS и Gola';
+ familyCards(ui,panel,modern?null:h,choose,edges,leaf.key,!drawer&&hingeProduct(f,leaf.key).frame);
  const none=btn('Без отдельной ручки',()=>choose('none'));none.dataset.handleFamily='none';none.setAttribute('aria-pressed',String(!h));none.className='wardrobe-handle-none';panel.append(none);
- if(h&&categories.find(([,label,ids])=>ids.includes(familyOf(h)))?.[0]===ui.handleCategory&&
+ if(h&&!modern&&categories.find(([,label,ids])=>ids.includes(familyOf(h)))?.[0]===ui.handleCategory&&
     (ui.handleCategory!=='surface'||ui.bracketSeries===familyOf(h))){
   if(isFacadeProfile(h)){
    if(own){
@@ -576,7 +581,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
     const selected=el('strong','На фасаде · '+product.model+' · '+product.finish+' · AKS '+h.article);
     selected.className='wardrobe-pull-selected';panel.append(selected);
    }else{
-    const products=Object.entries(doorHardware).filter(([,p])=>p.family===familyOf(h)).sort(([,a],[,b])=>a.pitch-b.pitch);
+    const products=Object.entries(doorHardware).filter(([,p])=>!p.modus&&p.family===familyOf(h)).sort(([,a],[,b])=>a.pitch-b.pitch);
     ui.select(panel,'Размер ручки',products.map(([article,p])=>[article,(surface?p.pitch:p.pitch+' / '+p.length)+' мм · '+article]),h.article,article=>apply({...h,article})).dataset.handleArticle='';
    }
    if(!surface)ui.select(panel,'Торец установки',[['left','Левая'],['right','Правая'],['top','Верхняя'],['bottom','Нижняя']].filter(([e])=>drawer||!usesProfileEdge(f,leaf.key,e)),h.edge,v=>apply({...h,edge:v})).dataset.handleEdge='';
@@ -623,7 +628,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
     if(isSurfacePull(doorHardware[h.article])){
      try{handlePlacement(pair,placement);}catch(error){ui.output.textContent=error.message;return;}
     }
-    f.handles[pair.key]=placement;ui.changed(true);
+    flagPullOverride(ui.fields,pair);f.handles[pair.key]=placement;ui.changed(true);
    });
    mirror.dataset.handleMirror='';panel.append(mirror);
   }
@@ -639,12 +644,14 @@ export function wireHandleDrag(ui){
   const key=hit.dataset.dragHandle,face=drawerFacadeKey(key),banks=ui.previewBuilt?.drawerBanks??[];
   const h=face?ui.fields.drawerBanks?.[face.slot]?.faces[face.index]?.handle:ui.fields.front?.handles?.[key];if(!h)return;
   const leaf=(face?drawerFacades(formSpec(ui),banks):wardrobeDoors(formSpec(ui),banks)).find(l=>l.key===key);if(!leaf)return;
-  const pos=handlePlacement(leaf,h),svg=hit.ownerSVGElement,scale=Number(hit.dataset.scale);
+  const base=(ui.fields.elevation??0)+footHeight(ui.fields)+leaf.bottom;
+  const pos=handlePlacement(leaf,h,base),svg=hit.ownerSVGElement,scale=Number(hit.dataset.scale);
   const inv=svg.getScreenCTM().inverse(),pt=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(inv);
   const start=pt(event);
   event.preventDefault();event.stopPropagation();host.setPointerCapture(event.pointerId);
   const move=e=>{
    if(e.pointerId!==event.pointerId)return;
+   flagPullOverride(ui.fields,leaf);
    const p=pt(e),x=pos.x+(p.x-start.x)/scale,y=pos.y-(p.y-start.y)/scale;
    const span=pos.vertical?leaf.height:leaf.width,along=pos.vertical?y:x,surface=isSurfacePull(pos.part);
    const center=Math.max(pos.part.length/2,Math.min(span-pos.part.length/2,along));
@@ -658,6 +665,10 @@ export function wireHandleDrag(ui){
     const inset=h.edge==='left'?x:h.edge==='right'?leaf.width-x:h.edge==='top'?leaf.height-y:y;
     const margin=Math.max(6,pullHalfWidth(pos.part));
     h.inset=Math.max(margin,Math.min((pos.vertical?leaf.width:leaf.height)-margin,Math.round(inset*2)/2));
+   }
+   if(h.floorHeight!=null){
+    const horizontalY=h.edge==='top'?leaf.height-h.inset:h.inset;
+    h.floorHeight=base+(pos.vertical?center:horizontalY);
    }
    ui.invalidate();ui.draw();
   };

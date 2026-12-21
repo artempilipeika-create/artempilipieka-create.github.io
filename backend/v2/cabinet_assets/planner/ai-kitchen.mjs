@@ -14,7 +14,7 @@ import {lightingSystems} from './wardrobe-lighting.mjs';
 import {configureDryer} from './wall-dryer.mjs';
 import {selectedBasket,basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
 import {vmud,upperOpeningMax,upperBlind,workshopModels,hasWorkshopDrawers,isWorkshop,isFloor,isTall,isCorner,workshopOptions,workshopLeaves,workshopDrawerHeights,hasFurnitureDoor,validateWorkshop,usesAutomaticKitchenShelves,automaticKitchenShelves,appliancePenalStandard,appliancePenalLowerGap,cornerBlindForWidth} from './kitchen-workshop.mjs?v=20261211-compact-corner';
-import {appliedKitchenPull,drawerPullSetting,kitchenHandleFamily,penalLowerArticle,positionKitchenPull} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
+import {appliedKitchenPull,localPull,drawerPullSetting,kitchenHandleFamily,penalLowerArticle,positionKitchenPull} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {cargoStorageClearance,cargoStorageFits} from './tall-cargo.mjs';
 import {upperPush} from './wardrobe-surround.mjs';
 export {kitchenPulls,kitchenRails} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
@@ -125,10 +125,10 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
    ...(vitrine&&s?.front?.widthMode==='manual'?{vitrineLeftWidth:s.front.leafWidths['door-left']}:{}),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.modusFrame?kitchenZ1Default.article:savedHinges?.[firstDoor]?.article??kitchenZ1Default.article):id==='tall-appliance'?savedHinges?.['door-lower-'+s?.front?.swing]?.article??(!s?.workshop?.upperVitrine?savedHinges?.['door-upper-'+s?.front?.swing]?.article:null)??'112595':s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
    backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
-    feet:s?.feet?.article??'86502',handle:id==='wall-loft'?'none':separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080'),
+    feet:s?.feet?.article??'86502',...(s?.kitchenPullMap?{pullMap:structuredClone(s.kitchenPullMap),drawerUnitHadExceptions:true}:{}),handle:id==='wall-loft'?'none':s?.kitchenBasePull??(separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080')),
     ...(separatePenalPull?{penalLowerHandle:{...s.kitchenPenalLowerHandle}}:{}),
    plinthHeight:s?.feet?.heightMm,worktopThickness:s?.kitchenWorktop?.thickness,
-   kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition??null,edging:s?.edging,
+   kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition?{...s.kitchenHandlePosition}:null,edging:s?.edging,
    upperTop:s?.kitchenUpperTop??'open',topFiller:s?.surround?.cap?.height??0,wallFlush:s?.kitchenWallFlush??false,
    ...(s?.kitchenTallAlignment?{tallAlignment:{...s.kitchenTallAlignment}}:{}),
    ...(id==='wall-loft'&&s?.kitchenLiftArticle?{loftLift:s.kitchenLiftArticle}:{}),
@@ -278,6 +278,19 @@ export function kitchenSpec(f){
   validateWorkshop(s);
   lowerDryerLayout(s);
  }
+ if(f.pullMap&&f.handle!=='118124'&&!glass){
+  for(const [key,preset] of Object.entries(f.pullMap)){
+   const index=/^drawer-0-([0-9])-face$/.exec(key)?.[1];
+   const drawer=index!=null&&s.drawerBanks?.[0]?.faces[index];
+   if(!drawer&&(!doorKeys.includes(key)||s.front.hinges[key]?.push||s.front.hinges[key]?.modusFrame))continue;
+   const h=localPull(preset,drawer?'top':key.endsWith('left')?'right':'left');
+   if(drawer){if(h)drawer.handle=h;else delete drawer.handle;}
+   else if(h)(s.front.handles??={})[key]=h;
+   else if(s.front.handles)delete s.front.handles[key];
+   (s.kitchenPullMap??={})[key]={...preset};
+   s.kitchenBasePull=f.handle;
+  }
+ }
  if(f.id==='wall-dryer')configureDryer(s,f);
  if(f.shelves)s.shelfChoices=[Array.from({length:f.shelves},(_,i)=>{
    const value=f.shelfChoices?.[i]??shelfDefault(f.id),c=choice(value,18);
@@ -356,7 +369,7 @@ function setKitchenDrawerBank(s,f,article,position){
  }
  s.drawerBanks=[{kind:'external',...bank,faces:heights.map((height,index)=>{
   const previous=saved?.faces[index];
-  const handle=samePull&&previous?.handle?.article===article?previous.handle:pull;
+  const handle=samePull&&!f.drawerUnitHadExceptions&&previous?.handle?.article===article?previous.handle:pull;
   return {height,...(previous?.width!=null?{width:previous.width}:{}),...(handle?{handle}:{}),
    ...(f.id==='base-drawer-unit'&&heights.length===2&&f.lowerDryers?.[index]?{dryer:f.lowerDryers[index]}:{
      ...(f.drawerSystems?.[index]?{system:f.drawerSystems[index]}:{}),

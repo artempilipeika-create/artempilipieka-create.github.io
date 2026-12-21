@@ -83,10 +83,11 @@ export function normalizeKitchenPlanning(parameters){
   if(offset!=null&&(!Number.isInteger(offset*2)||offset<0||offset>(lower&&back==='perimeter'?75.5:1195)))
    throw Error('Проверьте отступ от заднего торца до начала паза.');
  }
- for(const [name,supportsGola] of [['lowerHandle',true],['upperHandle',false],['penalLowerHandle',true]]){
-  if(name==='penalLowerHandle'&&prefs[name]==null)continue;
+ for(const [name,supportsGola] of [['lowerHandle',true],['upperHandle',false],['tallHandle',false],['penalLowerHandle',true]]){
+  if(['penalLowerHandle','tallHandle'].includes(name)&&prefs[name]==null)continue;
   const setting={...KITCHEN_HANDLE_DEFAULT,...prefs[name]},type=kitchenHandleFamily(doorHardware[setting.article]);
-  if(setting.article!=='none'&&(!type||!['surface','rail','monblan','inset',...(supportsGola?['gola']:[])].includes(type))||
+  if(setting.floorHeight!=null&&(!Number.isFinite(setting.floorHeight)||setting.floorHeight<0||setting.floorHeight>8000)||
+    setting.article!=='none'&&(!type||!['surface','rail','monblan','inset',...(supportsGola?['gola']:[])].includes(type))||
     !['free','top','bottom','left','right'].includes(setting.edge)||!['start','center','end'].includes(setting.from)||
     !['offset','inset'].every(k=>Number.isInteger(setting[k]*2)&&setting[k]>=0&&setting[k]<=2500))
    throw Error('Проверьте модель, сторону и отступы ручки в параметрах кухни.');
@@ -156,18 +157,22 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
    if(preferences.upperBackOffset==null||result.hanger!=='auto')result.backMount=hangerBack(result.backMount,result.hanger);
   }
  }
- if(lower||upper){
-  const pull=lower?preferences.lowerHandle:preferences.upperHandle;
+ if(lower||upper||tall&&preferences.tallHandle){
+  const pull=lower?preferences.lowerHandle:tall?preferences.tallHandle:preferences.upperHandle;
+  const keepPush=Object.values(fields.hingeSettings??{}).some(h=>h.push);
+  if(!keepPush){
   if(inherited('handle')&&pull)result.handle=fields.id.endsWith('-vitrine')&&pull.article!=='118124'?'none':pull.article;
-  if(inherited('position')&&pull&&['monblan','inset'].includes(kitchenHandleFamily(doorHardware[pull.article])))result.orientation='horizontal';
-  if(inherited('position')&&pull)result.handlePosition=['none','118124'].includes(pull.article)?null:
-   {edge:pull.edge,from:pull.from,offset:pull.offset,inset:pull.inset};
+  if(inherited('handle')&&inherited('position')&&pull&&['monblan','inset'].includes(kitchenHandleFamily(doorHardware[pull.article])))result.orientation=tall&&pull.edge==='free'?'vertical':'horizontal';
+  if(inherited('handle')&&inherited('position')&&pull&&doorHardware[pull.article]?.mount==='surface'&&pull.edge==='free')result.orientation='vertical';
+  if(inherited('position')&&pull&&inherited('handle'))result.handlePosition=['none','118124'].includes(pull.article)?null:
+   {edge:pull.edge,from:pull.from,offset:pull.offset,inset:pull.inset,...(pull.floorHeight!=null?{floorHeight:pull.floorHeight}:{})};
+  }
  }
  if(fields.id==='tall-appliance'){
   const pull=preferences.penalLowerHandle;
   result.penalLowerHandle=pull?{...pull}:null;
   if(pull&&result.handle==='118124')result.handle='none';
- }else if(tall&&inherited('handle')&&!fields.workshop?.alignment?.lower)result.handle='none';
+ }else if(tall&&!preferences.tallHandle&&inherited('handle')&&!fields.workshop?.alignment?.lower)result.handle='none';
  if(fields.id==='tall-cargo'&&!fields.workshop.cargoFloor)result.workshop={...fields.workshop,cargoFloor:true,cargoAuto:true};
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),

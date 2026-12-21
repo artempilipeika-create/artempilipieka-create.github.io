@@ -478,7 +478,10 @@ def hardware_for(it, *, extra_plinth_foot=False):
 def _facade_handle_row(handle,it):
     from .assistant_model import DOOR_HARDWARE
     article=handle['article'];product=DOOR_HARDWARE[article]
-    if product['family'] in ('insetL','insetC'):
+    if product.get('modus') and product['family']!='insetTW':
+        test='Ø5 сквозное · М4' if product.get('mount')=='surface' else 'Ø3 × 3 с тыла'
+        return _row('Ручка Modus '+article+' · '+test+' · цеховая проба',1,'pcs',article)
+    if product['family'] in ('insetL','insetC','insetTW'):
         shape='L-образная' if product['family']=='insetL' else 'C-образная'
         # Workshop appliances and pull-out baskets store just the SKU on
         # the kit. The installed panel carries the edge used for machining.
@@ -490,6 +493,8 @@ def _facade_handle_row(handle,it):
             spec = (it.get('assistant_carcass') or {}).get('spec') or {}
             edge = (spec.get('kitchenHandlePosition') or {}).get('edge')
         span=it['height'] if edge in ('left','right') else it['width']
+        if product.get('modus'):
+            return _row('Торцевая ручка Modus '+article,span/1000,'m',article)
         return _row('Ручка-профиль врезная AKS '+shape,span/1000,'m',article)
     if product.get('model'):
         model='Ручка рейлинговая' if product['family']=='rail' else 'Ручка-скоба '+product['model']
@@ -500,7 +505,7 @@ def _facade_handle_row(handle,it):
 
 def _upper_hardware(it, key, upper, article):
     from .assistant_model import AKS_PUSH
-    rows = [_row(AKS_PUSH[article]['name'], 1, 'pcs', article)]
+    rows = [_facade_handle_row(upper['handle'],it)] if upper.get('handle') else [_row(AKS_PUSH[article]['name'], 1, 'pcs', article)]
     width, height = it['width'], it['height']
     mass = upper.get('massKg') or width * height * 18 * 700 / 1e9
     if upper['opening']=='swing':
@@ -509,6 +514,10 @@ def _upper_hardware(it, key, upper, article):
         if not count or width>600:
             return rows, 'Проверьте габариты и массу створки антресоли.'
         inner = key.startswith(('mezz-door-1-', 'mezz-door-2-'))
+        if upper.get('handle'):
+            rows.append(_row('Петля PRIME 3D · '+('полунакладная' if inner else 'накладная'),
+                             count, 'pcs', '112644' if inner else '112595'))
+            return rows,None
         rows.append(_row('Петля PRIME 3D без пружины · '+('полунакладная' if inner else 'накладная'),
                          count, 'pcs', '112708' if inner else '112706'))
         return rows, None
@@ -576,7 +585,7 @@ def _panel_hardware(it):
         return rows,None
     if upper and it.get('blank_axis')=='front' and re.fullmatch(r'mezz-door-(?:[12]-)?(?:left|right)',key):
         from .assistant_model import AKS_PUSH
-        article=upper['push']['article']
+        article=(upper.get('push') or {}).get('article')
         if spec.get('kitchenModel')=='tall-cargo':
             return [_row(AKS_PUSH[article]['name'],1,'pcs',article),
                     _row('Петля накладная PRIME 3D без пружины',2,'pcs','112706')],None

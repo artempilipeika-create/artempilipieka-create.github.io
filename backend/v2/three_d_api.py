@@ -244,6 +244,7 @@ class KitchenParameters(KitchenCabinetOffsets):
     upperBack: Literal['module','overlay','sides','perimeter','quarter'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     upperHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
+    tallHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     penalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     frontMaterialId: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
 
@@ -310,7 +311,7 @@ def kitchen_panel_grip(spec, key):
         article = basket.pull
     else:
         return None
-    if article not in ('67698', '75975'):
+    if DOOR_HARDWARE.get(article,{}).get('family') not in ('insetL','insetC','insetTW'):
         return None
     position = spec.kitchenHandlePosition
     edge = position.edge if position and position.edge != 'free' else (
@@ -513,6 +514,10 @@ class FurnitureItem(StrictModel):
                     cut.offset is None or abs(cut.offset-offset)>.00001 or setting.fullPanel and
                     ((cut.start or 0)!=(setting.start or 0) or (cut.end or 0)!=(setting.end or 0))):
                     raise ValueError('Положение паза подсветки должно совпадать с анкетой шкафа.')
+        if group and key.startswith('mezz-door-') and group.spec.surround and group.spec.surround.upper and group.spec.surround.upper.handle:
+            if group.spec.kitchenModel:
+                raise ValueError('Для антресоли кухни сохраните штатное открывание.')
+            group.spec.surround.upper.handle.check_size(self.width,self.height,self.elevation_mm)
         grip=self.blank_edge_pull
         edging=self.edging or (group.spec.edging if group else None)
         economy=edging is not None and edging.mode=='economy'

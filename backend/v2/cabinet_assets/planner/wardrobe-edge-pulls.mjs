@@ -1,7 +1,7 @@
-import catalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
+import catalogue from './pull-catalogue.mjs';
 
 const roll={top:0,bottom:180,left:90,right:-90};
-export const isEdgePull=h=>h?.article==='67698'||h?.article==='75975';
+export const isEdgePull=h=>h?.article==='67698'||h?.article==='75975'||catalogue[h?.article]?.family==='insetTW';
 export const verticalEdge=edge=>edge==='left'||edge==='right';
 
 export function gripCut(h){
@@ -25,11 +25,11 @@ export function fittedPull(spec,key){
 export function validateEdgePull(h,width,height,thickness,hingeSide){
  const part=catalogue[h.article],vertical=verticalEdge(h.edge);
  if(!isEdgePull(h)||!Object.hasOwn(roll,h.edge)||thickness!==part.facadeThickness)
-  return 'Врезной профиль AKS рассчитан на торец фасада 18 мм.';
+  return 'Врезной профиль рассчитан на торец фасада 18 мм.';
  if(hingeSide&&h.edge===hingeSide)return 'На этом торце установлены петли. Выберите свободный торец фасада для врезной ручки.';
  if((vertical?height:width)>part.usableLength)return 'Длина профиля превышает полезную длину хлыста '+part.usableLength+' мм.';
  const available=vertical?width:height;
- if(available<40)return 'После установки профиля осталось слишком мало плиты для фасада.';
+ if(available-part.edgeRise<40)return 'После установки профиля осталось слишком мало плиты для фасада.';
  const {grooveWidth:w,grooveDepth:d}=gripCut(h);
  if(!Number.isFinite(w)||w<=0||w>=thickness||!Number.isFinite(d)||d<part.shankDepth||d>=available-2)
   return 'Проверьте ширину паза и глубину от '+part.shankDepth+' мм по рабочему инструменту.';
@@ -69,13 +69,13 @@ export function groovedBoxes(low,high,board,grip){
  const axis=verticalEdge(grip.edge)?0:1,positive=grip.edge==='right'||grip.edge==='top';
  const end=axis===0?(positive?board.width/2:-board.width/2):(positive?board.height:0);
  const stop=end+(positive?-1:1)*grip.grooveDepth;
- const boxes=[];
+ const boxes=[],shift=catalogue[grip.article].modus?9-catalogue[grip.article].grooveCenterFromFace:0;
  function add(a,b){if(a.every((n,i)=>n<b[i]))boxes.push([a,b]);}
  const wholeLow=[...low],wholeHigh=[...high],tipLow=[...low],tipHigh=[...high];
  if(positive){wholeHigh[axis]=Math.min(high[axis],stop);tipLow[axis]=Math.max(low[axis],stop);}
  else{wholeLow[axis]=Math.max(low[axis],stop);tipHigh[axis]=Math.min(high[axis],stop);}
  add(wholeLow,wholeHigh);
- add(tipLow,[tipHigh[0],tipHigh[1],Math.min(tipHigh[2],-grip.grooveWidth/2)]);
- add([tipLow[0],tipLow[1],Math.max(tipLow[2],grip.grooveWidth/2)],tipHigh);
+ add(tipLow,[tipHigh[0],tipHigh[1],Math.min(tipHigh[2],shift-grip.grooveWidth/2)]);
+ add([tipLow[0],tipLow[1],Math.max(tipLow[2],shift+grip.grooveWidth/2)],tipHigh);
  return boxes;
 }

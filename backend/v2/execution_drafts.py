@@ -55,7 +55,7 @@ def check_special_group(scene, meta):
         if len(doors)!=upper['leaves']:
             raise ValueError('Проверьте количество створок антресоли.')
         for door in doors:
-            _, error=_upper_hardware(door, door['item_id'][len(prefix):], upper, upper['push']['article'])
+            _, error=_upper_hardware(door, door['item_id'][len(prefix):], upper, (upper.get('push') or {}).get('article'))
             if error:
                 raise ValueError(error)
     for key, setting in ((spec.get('front') or {}).get('hinges') or {}).items():

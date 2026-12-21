@@ -265,7 +265,7 @@ export function doorHinges(door,items,constraintsOnly=false){
   const {side,index}=panel,post=upperPost(index+Number(side==='right'),upper.leaves);
   const host=items.find(i=>i.item_id===group.group_id+':mezz-'+post);
   if(!host||host.rotation!==door.rotation)throw Error('Не найдена опора для петли антресоли.');
-  const fit=hingeCatalogue[post.startsWith('divider')?'112708':'112706'];
+  const fit=hingeCatalogue[post.startsWith('divider')?(upper.handle?'112644':'112708'):(upper.handle?'112595':'112706')];
   const angle=door.rotation,wall=localPoint(host,angle),leaf=localPoint(door,angle);
   const x=wall.x+(side==='left'?1:-1)*host.width/2,z=leaf.z-door.depth/2;
   const {count}=hingeLoad(door.width,door.height);
@@ -474,6 +474,7 @@ export function doorPush(door,items){
  const key=door.item_id.slice(group.group_id.length+1),front=group.spec.front;
  const upper=group.spec.surround?.upper,mezzSide=/^mezz-door-(?:[12]-)?(left|right)$/.exec(key)?.[1];
  if(upper&&mezzSide){
+  if(upper.handle)return [];
   if(upper.opening==='lift'&&group.spec.kitchenModel?.startsWith('wall-'))return [];
   const setup=upper.opening==='lift'?{...upper.push,support:'bottom'}:upper.push;
   return planAksPush(door,items,setup,mezzSide,!group.spec.kitchenModel||group.spec.kitchenModel==='tall-cargo'?doorHinges:()=>[]);

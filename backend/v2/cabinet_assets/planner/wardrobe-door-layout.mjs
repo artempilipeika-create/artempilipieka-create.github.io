@@ -9,8 +9,9 @@ import {overlayFronts} from './wardrobe-fronts.mjs';
 import {doorZones,drawerSections} from './wardrobe-drawers.mjs';
 import {isFacadeProfile,hasFacadeProfiles,planFacadeProfiles} from './wardrobe-facade-profiles.mjs';
 export {isFacadeProfile,hasFacadeProfiles,sectionSpans};
-import catalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
+import catalogue from './pull-catalogue.mjs';
 
+import {resolveFloor} from './pull-catalogue.mjs';
 export const doorHardware=catalogue;
 export const surfacePullFinishes=Object.freeze({
   'black':{color:'#343639',roughness:.48,metalness:.38},
@@ -230,7 +231,8 @@ export function checkDrawerHandle(face,h,leaves){
  }
 }
 
-export function handlePlacement(door,setting){
+export function handlePlacement(door,setting,base){
+ setting=resolveFloor(door,setting,base);
  if(!setting||isFacadeProfile(setting)||isEdgePull(setting))return null;
  const part=catalogue[setting.article];
  const surface=isSurfacePull(part);

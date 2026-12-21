@@ -1,6 +1,6 @@
 import {magicLayout} from './kitchen-magic-corner.mjs';
 import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
-import handleCatalogue from './wardrobe-handle-catalogue.json' with {type:'json'};
+import handleCatalogue from './pull-catalogue.mjs';
 import {handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER} from './furniture-core.mjs';
 import {cargoLayout} from './tall-cargo.mjs';
 import {SHELF_SETBACK} from './shelf-choices.mjs';

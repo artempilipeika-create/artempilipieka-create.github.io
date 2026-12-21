@@ -5,7 +5,7 @@ import catalogue from './wardrobe-prime-hinges.json' with {type:'json'};
 import {sectionOf} from './wardrobe-layout.mjs';
 import applications from './blum-applications.json' with {type:'json'};
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
-import pulls from './wardrobe-handle-catalogue.json' with {type:'json'};
+import pulls from './pull-catalogue.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {rowFrontMode,rowLeafKeys,rowOpening,rowInnerHinge,rowSupport,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
 

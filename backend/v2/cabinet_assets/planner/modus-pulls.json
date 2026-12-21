@@ -1,0 +1,1257 @@
+{
+ "TW 04 A26": {
+  "article": "TW 04 A26",
+  "modus": "TW 04",
+  "series": "TW 04",
+  "file": "TW 04 A26.fr3d",
+  "sha": "bb908ce0eb55de889a93b17ca3830f24f7707e397aedd03f1effd76edebff9f8",
+  "color": "A26",
+  "finish": "Чёрный",
+  "finishKey": "black",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 9.5,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.24
+ },
+ "TW 04 A00": {
+  "article": "TW 04 A00",
+  "modus": "TW 04",
+  "series": "TW 04",
+  "file": "TW 04 A26.fr3d",
+  "sha": "bb908ce0eb55de889a93b17ca3830f24f7707e397aedd03f1effd76edebff9f8",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 9.5,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.24
+ },
+ "TW 05 A26": {
+  "article": "TW 05 A26",
+  "modus": "TW 05",
+  "series": "TW 05",
+  "file": "TW 05 A26.fr3d",
+  "sha": "531c9206c78f06615f601fffcf974cec217671eaa993d1b884bed72870e35441",
+  "color": "A26",
+  "finish": "Чёрный",
+  "finishKey": "black",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 31,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.21
+ },
+ "TW 05 A00": {
+  "article": "TW 05 A00",
+  "modus": "TW 05",
+  "series": "TW 05",
+  "file": "TW 05 A26.fr3d",
+  "sha": "531c9206c78f06615f601fffcf974cec217671eaa993d1b884bed72870e35441",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 31,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.21
+ },
+ "TW 05 A11": {
+  "article": "TW 05 A11",
+  "modus": "TW 05",
+  "series": "TW 05",
+  "file": "TW 05 A26.fr3d",
+  "sha": "531c9206c78f06615f601fffcf974cec217671eaa993d1b884bed72870e35441",
+  "color": "A11",
+  "finish": "Белый матовый",
+  "finishKey": "plastic",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 31,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.21
+ },
+ "TW 05 A21": {
+  "article": "TW 05 A21",
+  "modus": "TW 05",
+  "series": "TW 05",
+  "file": "TW 05 A26.fr3d",
+  "sha": "531c9206c78f06615f601fffcf974cec217671eaa993d1b884bed72870e35441",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 31,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.21
+ },
+ "TW 06 A26": {
+  "article": "TW 06 A26",
+  "modus": "TW 06",
+  "series": "TW 06",
+  "file": "TW 06 A26.fr3d",
+  "sha": "29bbec77be66ac639150ee55f768556d5199651acf1f9813626db28fcd8ccd7e",
+  "color": "A26",
+  "finish": "Чёрный",
+  "finishKey": "black",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 28,
+  "shankDepth": 10,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 10,
+  "grooveCenterFromFace": 9.8,
+  "backOffset": 1.725
+ },
+ "TW 07 A26": {
+  "article": "TW 07 A26",
+  "modus": "TW 07",
+  "series": "TW 07",
+  "file": "TW 07 A26.fr3d",
+  "sha": "3f99924f6e1a4040fc5e97af654400bcb45c3b7234d655cad5cc62e04952ad74",
+  "color": "A26",
+  "finish": "Чёрный",
+  "finishKey": "black",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 36,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.2
+ },
+ "TW 07 A00": {
+  "article": "TW 07 A00",
+  "modus": "TW 07",
+  "series": "TW 07",
+  "file": "TW 07 A26.fr3d",
+  "sha": "3f99924f6e1a4040fc5e97af654400bcb45c3b7234d655cad5cc62e04952ad74",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 36,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.2
+ },
+ "TW 07 A11": {
+  "article": "TW 07 A11",
+  "modus": "TW 07",
+  "series": "TW 07",
+  "file": "TW 07 A26.fr3d",
+  "sha": "3f99924f6e1a4040fc5e97af654400bcb45c3b7234d655cad5cc62e04952ad74",
+  "color": "A11",
+  "finish": "Белый матовый",
+  "finishKey": "plastic",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 36,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.2
+ },
+ "TW 07 A21": {
+  "article": "TW 07 A21",
+  "modus": "TW 07",
+  "series": "TW 07",
+  "file": "TW 07 A26.fr3d",
+  "sha": "3f99924f6e1a4040fc5e97af654400bcb45c3b7234d655cad5cc62e04952ad74",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "insetTW",
+  "stockLength": 5000,
+  "usableLength": 5000,
+  "facadeThickness": 18,
+  "edgeRise": 36,
+  "shankDepth": 13,
+  "trialGrooveWidth": 3,
+  "trialGrooveDepth": 13,
+  "grooveCenterFromFace": 8.5,
+  "backOffset": 0.2
+ },
+ "RP 01 × 60 A25": {
+  "article": "RP 01 × 60 A25",
+  "modus": "RP 01 × 60",
+  "series": "RP 01",
+  "file": "RP 01 × 60 A25.fr3d",
+  "sha": "7574a22bb28b7bbcc6eb2a61bc50632906a1836694bb685600b96337ff8ba133",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 60 A00": {
+  "article": "RP 01 × 60 A00",
+  "modus": "RP 01 × 60",
+  "series": "RP 01",
+  "file": "RP 01 × 60 A25.fr3d",
+  "sha": "7574a22bb28b7bbcc6eb2a61bc50632906a1836694bb685600b96337ff8ba133",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 60 A21": {
+  "article": "RP 01 × 60 A21",
+  "modus": "RP 01 × 60",
+  "series": "RP 01",
+  "file": "RP 01 × 60 A25.fr3d",
+  "sha": "7574a22bb28b7bbcc6eb2a61bc50632906a1836694bb685600b96337ff8ba133",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 200 A25": {
+  "article": "RP 01 × 200 A25",
+  "modus": "RP 01 × 200",
+  "series": "RP 01",
+  "file": "RP 01 × 200 A25.fr3d",
+  "sha": "924ccbcea555a349fd46e21a5567ed1ecbb40cd79633b818bf8195a5148becc6",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 200 A00": {
+  "article": "RP 01 × 200 A00",
+  "modus": "RP 01 × 200",
+  "series": "RP 01",
+  "file": "RP 01 × 200 A25.fr3d",
+  "sha": "924ccbcea555a349fd46e21a5567ed1ecbb40cd79633b818bf8195a5148becc6",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 200 A21": {
+  "article": "RP 01 × 200 A21",
+  "modus": "RP 01 × 200",
+  "series": "RP 01",
+  "file": "RP 01 × 200 A25.fr3d",
+  "sha": "924ccbcea555a349fd46e21a5567ed1ecbb40cd79633b818bf8195a5148becc6",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 450 A25": {
+  "article": "RP 01 × 450 A25",
+  "modus": "RP 01 × 450",
+  "series": "RP 01",
+  "file": "RP 01 × 450 A25.fr3d",
+  "sha": "bf2a802ec1008e5db49dc765ce3d1db89d1dc580d220bc8846f2021c07d8bbda",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 450 A00": {
+  "article": "RP 01 × 450 A00",
+  "modus": "RP 01 × 450",
+  "series": "RP 01",
+  "file": "RP 01 × 450 A25.fr3d",
+  "sha": "bf2a802ec1008e5db49dc765ce3d1db89d1dc580d220bc8846f2021c07d8bbda",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 450 A21": {
+  "article": "RP 01 × 450 A21",
+  "modus": "RP 01 × 450",
+  "series": "RP 01",
+  "file": "RP 01 × 450 A25.fr3d",
+  "sha": "bf2a802ec1008e5db49dc765ce3d1db89d1dc580d220bc8846f2021c07d8bbda",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 1100 A25": {
+  "article": "RP 01 × 1100 A25",
+  "modus": "RP 01 × 1100",
+  "series": "RP 01",
+  "file": "RP 01 × 1100 A25.fr3d",
+  "sha": "98634fb9b03a15ce42d436d7d7b08e2ebdefa34d3e76ad1f9dcb1ddb2d7490e1",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 1100 A00": {
+  "article": "RP 01 × 1100 A00",
+  "modus": "RP 01 × 1100",
+  "series": "RP 01",
+  "file": "RP 01 × 1100 A25.fr3d",
+  "sha": "98634fb9b03a15ce42d436d7d7b08e2ebdefa34d3e76ad1f9dcb1ddb2d7490e1",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 7.5
+ },
+ "RP 01 × 1100 A21": {
+  "article": "RP 01 × 1100 A21",
+  "modus": "RP 01 × 1100",
+  "series": "RP 01",
+  "file": "RP 01 × 1100 A25.fr3d",
+  "sha": "98634fb9b03a15ce42d436d7d7b08e2ebdefa34d3e76ad1f9dcb1ddb2d7490e1",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 7.5
+ },
+ "RP 02 × 60 A25": {
+  "article": "RP 02 × 60 A25",
+  "modus": "RP 02 × 60",
+  "series": "RP 02",
+  "file": "RP 02 × 60 A25.fr3d",
+  "sha": "35cdb6333820782cf3f895e7d357af7aac80d63f8ca14254c7f7e4f64b02b266",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 60 A00": {
+  "article": "RP 02 × 60 A00",
+  "modus": "RP 02 × 60",
+  "series": "RP 02",
+  "file": "RP 02 × 60 A25.fr3d",
+  "sha": "35cdb6333820782cf3f895e7d357af7aac80d63f8ca14254c7f7e4f64b02b266",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 60 A21": {
+  "article": "RP 02 × 60 A21",
+  "modus": "RP 02 × 60",
+  "series": "RP 02",
+  "file": "RP 02 × 60 A25.fr3d",
+  "sha": "35cdb6333820782cf3f895e7d357af7aac80d63f8ca14254c7f7e4f64b02b266",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 200 A25": {
+  "article": "RP 02 × 200 A25",
+  "modus": "RP 02 × 200",
+  "series": "RP 02",
+  "file": "RP 02 × 200 A25.fr3d",
+  "sha": "fc9d791e4c774aaec8a36ec79ca2d75500c902cdb530896f417c38c8c34cbe66",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 200 A00": {
+  "article": "RP 02 × 200 A00",
+  "modus": "RP 02 × 200",
+  "series": "RP 02",
+  "file": "RP 02 × 200 A25.fr3d",
+  "sha": "fc9d791e4c774aaec8a36ec79ca2d75500c902cdb530896f417c38c8c34cbe66",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 200 A21": {
+  "article": "RP 02 × 200 A21",
+  "modus": "RP 02 × 200",
+  "series": "RP 02",
+  "file": "RP 02 × 200 A25.fr3d",
+  "sha": "fc9d791e4c774aaec8a36ec79ca2d75500c902cdb530896f417c38c8c34cbe66",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 450 A25": {
+  "article": "RP 02 × 450 A25",
+  "modus": "RP 02 × 450",
+  "series": "RP 02",
+  "file": "RP 02 × 450 A25.fr3d",
+  "sha": "9c51c7e70257e49f225473ad3c4249006284d1fbe4d30b371ec959a66cc5cf1c",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 450 A00": {
+  "article": "RP 02 × 450 A00",
+  "modus": "RP 02 × 450",
+  "series": "RP 02",
+  "file": "RP 02 × 450 A25.fr3d",
+  "sha": "9c51c7e70257e49f225473ad3c4249006284d1fbe4d30b371ec959a66cc5cf1c",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 450 A21": {
+  "article": "RP 02 × 450 A21",
+  "modus": "RP 02 × 450",
+  "series": "RP 02",
+  "file": "RP 02 × 450 A25.fr3d",
+  "sha": "9c51c7e70257e49f225473ad3c4249006284d1fbe4d30b371ec959a66cc5cf1c",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 1100 A25": {
+  "article": "RP 02 × 1100 A25",
+  "modus": "RP 02 × 1100",
+  "series": "RP 02",
+  "file": "RP 02 × 1100 A25.fr3d",
+  "sha": "a47afa1efcbfb1b5a36bd3a23ccbccb7c339b3fa79a34a083d18f62c2dbc352b",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 1100 A00": {
+  "article": "RP 02 × 1100 A00",
+  "modus": "RP 02 × 1100",
+  "series": "RP 02",
+  "file": "RP 02 × 1100 A25.fr3d",
+  "sha": "a47afa1efcbfb1b5a36bd3a23ccbccb7c339b3fa79a34a083d18f62c2dbc352b",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 8.3
+ },
+ "RP 02 × 1100 A21": {
+  "article": "RP 02 × 1100 A21",
+  "modus": "RP 02 × 1100",
+  "series": "RP 02",
+  "file": "RP 02 × 1100 A25.fr3d",
+  "sha": "a47afa1efcbfb1b5a36bd3a23ccbccb7c339b3fa79a34a083d18f62c2dbc352b",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 8.3
+ },
+ "RP 03 × 60 A25": {
+  "article": "RP 03 × 60 A25",
+  "modus": "RP 03 × 60",
+  "series": "RP 03",
+  "file": "RP 03 × 60 A25.fr3d",
+  "sha": "2b5d45842fec7e1a08648fd2f7b88f746300bf588d35ff538a7d520b47e3becf",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 60 A00": {
+  "article": "RP 03 × 60 A00",
+  "modus": "RP 03 × 60",
+  "series": "RP 03",
+  "file": "RP 03 × 60 A25.fr3d",
+  "sha": "2b5d45842fec7e1a08648fd2f7b88f746300bf588d35ff538a7d520b47e3becf",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 60 A21": {
+  "article": "RP 03 × 60 A21",
+  "modus": "RP 03 × 60",
+  "series": "RP 03",
+  "file": "RP 03 × 60 A25.fr3d",
+  "sha": "2b5d45842fec7e1a08648fd2f7b88f746300bf588d35ff538a7d520b47e3becf",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 60,
+  "pitch": 32,
+  "fix": [
+   14,
+   46
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 200 A25": {
+  "article": "RP 03 × 200 A25",
+  "modus": "RP 03 × 200",
+  "series": "RP 03",
+  "file": "RP 03 × 200 A25.fr3d",
+  "sha": "4ad54b40808c4d2628c5b825bd7192e2a7257e6575fe1dc5a5c04f792e0f6116",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 200 A00": {
+  "article": "RP 03 × 200 A00",
+  "modus": "RP 03 × 200",
+  "series": "RP 03",
+  "file": "RP 03 × 200 A25.fr3d",
+  "sha": "4ad54b40808c4d2628c5b825bd7192e2a7257e6575fe1dc5a5c04f792e0f6116",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 200 A21": {
+  "article": "RP 03 × 200 A21",
+  "modus": "RP 03 × 200",
+  "series": "RP 03",
+  "file": "RP 03 × 200 A25.fr3d",
+  "sha": "4ad54b40808c4d2628c5b825bd7192e2a7257e6575fe1dc5a5c04f792e0f6116",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 200,
+  "pitch": 160,
+  "fix": [
+   20,
+   180
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 450 A25": {
+  "article": "RP 03 × 450 A25",
+  "modus": "RP 03 × 450",
+  "series": "RP 03",
+  "file": "RP 03 × 450 A25.fr3d",
+  "sha": "fdd28d7861917597886b802db5f451bd096a28bdf98b5a4e6cb3ecb525ae8616",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 450 A00": {
+  "article": "RP 03 × 450 A00",
+  "modus": "RP 03 × 450",
+  "series": "RP 03",
+  "file": "RP 03 × 450 A25.fr3d",
+  "sha": "fdd28d7861917597886b802db5f451bd096a28bdf98b5a4e6cb3ecb525ae8616",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 450 A21": {
+  "article": "RP 03 × 450 A21",
+  "modus": "RP 03 × 450",
+  "series": "RP 03",
+  "file": "RP 03 × 450 A25.fr3d",
+  "sha": "fdd28d7861917597886b802db5f451bd096a28bdf98b5a4e6cb3ecb525ae8616",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 450,
+  "pitch": 384,
+  "fix": [
+   33,
+   225,
+   417
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 1100 A25": {
+  "article": "RP 03 × 1100 A25",
+  "modus": "RP 03 × 1100",
+  "series": "RP 03",
+  "file": "RP 03 × 1100 A25.fr3d",
+  "sha": "a51217dca82ec436eefa293bd283c243a509f94862f81676c81273260b3c4b76",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 1100 A00": {
+  "article": "RP 03 × 1100 A00",
+  "modus": "RP 03 × 1100",
+  "series": "RP 03",
+  "file": "RP 03 × 1100 A25.fr3d",
+  "sha": "a51217dca82ec436eefa293bd283c243a509f94862f81676c81273260b3c4b76",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 7.5
+ },
+ "RP 03 × 1100 A21": {
+  "article": "RP 03 × 1100 A21",
+  "modus": "RP 03 × 1100",
+  "series": "RP 03",
+  "file": "RP 03 × 1100 A25.fr3d",
+  "sha": "a51217dca82ec436eefa293bd283c243a509f94862f81676c81273260b3c4b76",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "monblan",
+  "length": 1100,
+  "pitch": 1056,
+  "fix": [
+   22,
+   374,
+   726,
+   1078
+  ],
+  "fromLip": 7.5
+ },
+ "RT 200 A26": {
+  "article": "RT 200 A26",
+  "modus": "RT 200",
+  "series": "RT",
+  "file": "RT 200 A26.fr3d",
+  "sha": "584a3b6a491766d01ec72ed0294e21bd79e83b5282262ebaef845e2d886c32d1",
+  "color": "A26",
+  "finish": "Чёрный",
+  "finishKey": "black",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 96,
+  "length": 200,
+  "bounds": [
+   [
+    -100.0,
+    -8.75,
+    0
+   ],
+   [
+    100.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   52.0,
+   148.0
+  ]
+ },
+ "RT 200 A21": {
+  "article": "RT 200 A21",
+  "modus": "RT 200",
+  "series": "RT",
+  "file": "RT 200 A26.fr3d",
+  "sha": "584a3b6a491766d01ec72ed0294e21bd79e83b5282262ebaef845e2d886c32d1",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 96,
+  "length": 200,
+  "bounds": [
+   [
+    -100.0,
+    -8.75,
+    0
+   ],
+   [
+    100.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   52.0,
+   148.0
+  ]
+ },
+ "RT 450 A25": {
+  "article": "RT 450 A25",
+  "modus": "RT 450",
+  "series": "RT",
+  "file": "RT 450 A25.fr3d",
+  "sha": "054dcbec826b53b049e599a170229668d9c5ec8bf03184a782dc4d4f72f891cb",
+  "color": "A25",
+  "finish": "Чёрный браш",
+  "finishKey": "black",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 288,
+  "length": 446,
+  "bounds": [
+   [
+    -223.0,
+    -8.75,
+    0
+   ],
+   [
+    223.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   79.0,
+   367.0
+  ]
+ },
+ "RT 450 A26": {
+  "article": "RT 450 A26",
+  "modus": "RT 450",
+  "series": "RT",
+  "file": "RT 450 A25.fr3d",
+  "sha": "054dcbec826b53b049e599a170229668d9c5ec8bf03184a782dc4d4f72f891cb",
+  "color": "A26",
+  "finish": "Чёрный",
+  "finishKey": "black",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 288,
+  "length": 446,
+  "bounds": [
+   [
+    -223.0,
+    -8.75,
+    0
+   ],
+   [
+    223.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   79.0,
+   367.0
+  ]
+ },
+ "RT 450 A21": {
+  "article": "RT 450 A21",
+  "modus": "RT 450",
+  "series": "RT",
+  "file": "RT 450 A25.fr3d",
+  "sha": "054dcbec826b53b049e599a170229668d9c5ec8bf03184a782dc4d4f72f891cb",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 288,
+  "length": 446,
+  "bounds": [
+   [
+    -223.0,
+    -8.75,
+    0
+   ],
+   [
+    223.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   79.0,
+   367.0
+  ]
+ },
+ "RT 450 A00": {
+  "article": "RT 450 A00",
+  "modus": "RT 450",
+  "series": "RT",
+  "file": "RT 450 A25.fr3d",
+  "sha": "054dcbec826b53b049e599a170229668d9c5ec8bf03184a782dc4d4f72f891cb",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 288,
+  "length": 446,
+  "bounds": [
+   [
+    -223.0,
+    -8.75,
+    0
+   ],
+   [
+    223.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   79.0,
+   367.0
+  ]
+ },
+ "RT 600 A26": {
+  "article": "RT 600 A26",
+  "modus": "RT 600",
+  "series": "RT",
+  "file": "RT 600 A26.fr3d",
+  "sha": "dd755eba403b2df474db747219545ce6aa08c59bd88d27774e36719712c0fc6c",
+  "color": "A26",
+  "finish": "Чёрный",
+  "finishKey": "black",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 448,
+  "length": 596,
+  "bounds": [
+   [
+    -298.0,
+    -8.75,
+    0
+   ],
+   [
+    298.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   74.0,
+   522.0
+  ]
+ },
+ "RT 600 A21": {
+  "article": "RT 600 A21",
+  "modus": "RT 600",
+  "series": "RT",
+  "file": "RT 600 A26.fr3d",
+  "sha": "dd755eba403b2df474db747219545ce6aa08c59bd88d27774e36719712c0fc6c",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 448,
+  "length": 596,
+  "bounds": [
+   [
+    -298.0,
+    -8.75,
+    0
+   ],
+   [
+    298.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   74.0,
+   522.0
+  ]
+ },
+ "RT 600 A00": {
+  "article": "RT 600 A00",
+  "modus": "RT 600",
+  "series": "RT",
+  "file": "RT 600 A26.fr3d",
+  "sha": "dd755eba403b2df474db747219545ce6aa08c59bd88d27774e36719712c0fc6c",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 448,
+  "length": 596,
+  "bounds": [
+   [
+    -298.0,
+    -8.75,
+    0
+   ],
+   [
+    298.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   74.0,
+   522.0
+  ]
+ },
+ "RT 1000 A26": {
+  "article": "RT 1000 A26",
+  "modus": "RT 1000",
+  "series": "RT",
+  "file": "RT 1000 A26.fr3d",
+  "sha": "f7332591c8ecbb858244a5ac60022f518af1a3ee4937ce48a8e71431a4ac9cee",
+  "color": "A26",
+  "finish": "Чёрный",
+  "finishKey": "black",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 832,
+  "length": 996,
+  "bounds": [
+   [
+    -498.0,
+    -8.75,
+    0
+   ],
+   [
+    498.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   82.0,
+   914.0
+  ]
+ },
+ "RT 1000 A21": {
+  "article": "RT 1000 A21",
+  "modus": "RT 1000",
+  "series": "RT",
+  "file": "RT 1000 A26.fr3d",
+  "sha": "f7332591c8ecbb858244a5ac60022f518af1a3ee4937ce48a8e71431a4ac9cee",
+  "color": "A21",
+  "finish": "Латунь",
+  "finishKey": "brushedGold",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 832,
+  "length": 996,
+  "bounds": [
+   [
+    -498.0,
+    -8.75,
+    0
+   ],
+   [
+    498.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   82.0,
+   914.0
+  ]
+ },
+ "RT 1000 A00": {
+  "article": "RT 1000 A00",
+  "modus": "RT 1000",
+  "series": "RT",
+  "file": "RT 1000 A26.fr3d",
+  "sha": "f7332591c8ecbb858244a5ac60022f518af1a3ee4937ce48a8e71431a4ac9cee",
+  "color": "A00",
+  "finish": "Серебро",
+  "finishKey": "mattChrome",
+  "family": "RT",
+  "mount": "surface",
+  "pitch": 832,
+  "length": 996,
+  "bounds": [
+   [
+    -498.0,
+    -8.75,
+    0
+   ],
+   [
+    498.0,
+    8.75,
+    23
+   ]
+  ],
+  "fix": [
+   82.0,
+   914.0
+  ]
+ }
+}

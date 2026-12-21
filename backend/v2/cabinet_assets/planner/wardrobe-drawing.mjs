@@ -4,7 +4,7 @@ import {installedSide} from './wardrobe-hinge-layout.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
 import {backMountLabel,canMachine} from './panel-machining.mjs';
 import {isEdgePull,verticalEdge} from './wardrobe-edge-pulls.mjs';
-import hardware from './wardrobe-handle-catalogue.json' with {type:'json'};
+import hardware from './pull-catalogue.mjs';
 import {doorLabel,doorShelfOptions,baseWardrobeDoors,drawerFacades,handlePlacement,isFacadeProfile,surfacePullFinishes} from './wardrobe-door-layout.mjs';
 import {mm,mmText,nicheSlot} from './wardrobe-niches.mjs';
 import {sectionWidths} from './carcass-model.mjs';
@@ -95,13 +95,13 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      const rise=hardware[setting.article].edgeRise,e=setting.edge,vertical=verticalEdge(e);
      const x=X(leaf.left-W/2+(e==='right'?leaf.width-rise:0));
      const y=Y(footHeight(s)+leaf.bottom+(e==='bottom'?rise:leaf.height));
-     return '<rect data-inset-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" x="'+num(x)+'" y="'+num(y)+'" width="'+num(k*(vertical?rise:leaf.width))+'" height="'+num(k*(vertical?leaf.height:rise))+'" fill="#363a39"><title>Врезная ручка AKS '+setting.article+'</title></rect>';
+     return '<rect data-inset-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" x="'+num(x)+'" y="'+num(y)+'" width="'+num(k*(vertical?rise:leaf.width))+'" height="'+num(k*(vertical?leaf.height:rise))+'" fill="#363a39"><title>Врезная ручка '+(hardware[setting.article].modus?'Modus ':'AKS ')+setting.article+'</title></rect>';
    }
    if(isFacadeProfile(setting)){
      const y=Y(footHeight(s)+leaf.bottom+(setting.edge==='top'?leaf.height:0)),x=X(leaf.left-W/2);
      return '<path data-profile-edge="'+leaf.key+'" pointer-events="none" d="M'+num(x)+' '+num(y)+'h'+num(leaf.width*k)+'" stroke="#293630" stroke-width="3"/>';
    }
-   let h;try{h=handlePlacement(leaf,setting);}catch{return '';}
+   let h;try{h=handlePlacement(leaf,setting,(s.elevation??0)+footHeight(s)+leaf.bottom);}catch{return '';}
    const cx=X(leaf.left-W/2+h.x),cy=Y(footHeight(s)+leaf.bottom+h.y);
    const half=h.part.length*k/2,dx=h.vertical?0:half,dy=h.vertical?half:0;
    const path='M'+num(cx-dx)+' '+num(cy-dy)+'L'+num(cx+dx)+' '+num(cy+dy);

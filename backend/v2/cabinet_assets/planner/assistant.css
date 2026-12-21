@@ -522,3 +522,15 @@ dialog.wardrobe-row-dialog{width:min(650px,94vw);max-height:90vh;overflow:auto}
 #planner-assistant-dialog[data-desk] .wardrobe-figure canvas{height:100%;object-fit:contain;pointer-events:none}
 .finished-dimensions .finished-size-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-block:8px}
 .finished-dimensions ul{margin-block:8px;padding-inline-start:20px}
+
+.pull-groups{display:grid;gap:6px;min-width:0;margin:10px 0;padding:10px;border:1px solid #c9d7cd;border-radius:12px}
+.pull-groups legend{font-weight:700}
+.pull-groups details{min-width:0;border:1px solid #d6e0d9;background:#fff;border-radius:8px;padding:8px}
+.pull-groups summary{font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.pull-groups details[open] summary{color:#18513f;margin-bottom:8px}
+.pull-groups details>div{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+.pull-groups label,.pull-groups select,.pull-groups input{min-width:0;max-width:100%}
+.pull-groups small{grid-column:1/-1;line-height:1.35}
+.pull-groups button{background:#1d523f;color:white;align-self:end;border-radius:7px;min-height:36px}
+.pull-groups small[role=alert]{color:#8f3614}
+.pull-groups small:empty,.pull-groups [hidden]{display:none!important}

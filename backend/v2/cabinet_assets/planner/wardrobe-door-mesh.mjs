@@ -3,6 +3,14 @@ import meshes from './wardrobe-handle-meshes.json' with {type:'json'};
 import {doorHardware} from './wardrobe-door-layout.mjs';
 import {doorHandle,panelProfiles,cornerFaceStep,cornerStepOutline,boardProfileCuts,golaOutline,horizontalProfileCuts,gripShelfOutline} from './wardrobe-door-hardware.mjs';
 
+import profiles from './modus-kitchen.json' with {type:'json'};
+function modusMesh(h){
+ const p=h.part,s=profiles.profiles[p.series],length=h.span??p.length;
+ // Native sections are drawn for the bottom edge. Keep depth facing out on all four edges.
+ const sectionYZ=s.section[0].map(([y,z])=>h.edgePull?[s.sub-y,z-p.backOffset-18]:
+  h.back?[-y,z-1.3]:[y-s.width/2,z]);
+ return profileMesh({article:h.article,span:length,sectionYZ}).translate(-length*.0005,0,0);
+}
 function handleMesh(sku){
  const [xyz,idx,normals]=meshes[sku].map(v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer);
  const g=new THREE.BufferGeometry();
@@ -11,7 +19,7 @@ function handleMesh(sku){
  g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx),1));return g;
 }
 function profileMesh(run){
- const section=doorHardware[run.article].sectionYZ,shape=new THREE.Shape();
+ const section=run.sectionYZ??doorHardware[run.article].sectionYZ,shape=new THREE.Shape();
  section.forEach(([y,z],i)=>{if(i)shape.lineTo(-z*.001,y*.001);else shape.moveTo(-z*.001,y*.001);});shape.closePath();
  const geometry=new THREE.ExtrudeGeometry(shape,{depth:run.span*.001,bevelEnabled:false}).rotateY(Math.PI/2);
  if(run.mitre){
@@ -31,8 +39,8 @@ export function addFacadePull(factory,group,item,h,ghost,origin={x:0,y:0,z:0}){
   const geometryArticle=h.part.mesh??h.article;
   const key='wardrobe-handle:'+geometryArticle+(h.edgePull?':'+h.span:'');
   const role=h.part.finishKey?'pull-'+h.part.finishKey:'frame';
-  const mesh=factory.mesh(group,role,factory.acquire(key,()=>h.edgePull?profileMesh(h).translate(-h.span*.0005,0,0):handleMesh(geometryArticle)),key,origin.x+h.x-item.width/2,origin.y+h.y,origin.z+(h.back?-1:1)*item.depth/2,null,ghost);
-  if(h.back)mesh.rotateY(Math.PI);
+  const mesh=factory.mesh(group,role,factory.acquire(key,()=>h.part.modus?modusMesh(h):h.edgePull?profileMesh(h).translate(-h.span*.0005,0,0):handleMesh(geometryArticle)),key,origin.x+h.x-item.width/2,origin.y+h.y,origin.z+(h.back?-1:1)*item.depth/2,null,ghost);
+  if(h.back&&!h.part.modus)mesh.rotateY(Math.PI);
   mesh.rotateOnWorldAxis(new THREE.Vector3(0,0,1),h.angle*Math.PI/180);
   Object.assign(mesh.userData,{frontAccessory:true,article:h.article});
 }

@@ -1,3 +1,4 @@
+import {gripSelector,pullSetting} from './handle-groups.mjs';
 import {snapPartField} from './part-size.mjs';
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
@@ -117,13 +118,34 @@ export function upperFrontTabs(ui){
 export function upperFrontControls(ui){
  const u=ui.fields.surround.upper,box=section(ui.form,'Фасады антресоли');
  select(ui,box,'Количество створок',[[1,'Одна'],[2,'Две'],...(ui.fields.kitchenModel||u.frame?[]:[[3,'Три'],[4,'Четыре']])],u.leaves,v=>{u.leaves=Number(v);if(u.leaves>2)u.divider=false;});
- select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;}});
+ select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){if(u.handle){delete u.handle;u.push=upperPush();}delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;}});
  if(u.opening==='swing'&&u.leaves===1)select(ui,box,'Петли',[['left','Слева'],['right','Справа']],u.side,v=>{u.side=v;});
- if(u.opening==='swing'&&u.leaves<=2)select(ui,box,'Тип фасада антресоли',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],u.frame??'board',v=>{if(v==='Z1')u.frame='Z1';else{delete u.frame;delete u.plate;}});
+ if(u.opening==='swing'&&u.leaves<=2)select(ui,box,'Тип фасада антресоли',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],u.frame??'board',v=>{if(v==='Z1'){u.frame='Z1';if(u.handle){delete u.handle;u.push=upperPush();}}else{delete u.frame;delete u.plate;}});
  if(u.opening==='lift'&&!ui.fields.kitchenModel){
   select(ui,box,'Газлифт AKS',[['auto','Авто · по массе и высоте'],...loftSpringOptions],u.spring??'auto',v=>{if(v==='auto')delete u.spring;else u.spring=v;});
   toggle(ui,box,'Указать массу одной створки',Boolean(u.massKg),on=>{if(on)u.massKg=Math.min(22,Math.max(.1,Math.round((ui.fields.width/u.leaves-3)*(u.height-3)*.000126)/10));else delete u.massKg;});
   if(u.massKg)number(ui,box,'Масса створки, кг',u,'massKg',.1,22,'.1');
+ }
+ if(!u.frame&&u.opening==='swing'&&!ui.fields.kitchenModel){
+  const handles=el('details');handles.open=Boolean(u.handle);
+  handles.append(el('summary',u.handle?'Ручки антресоли · '+u.handle.article:'Ручки антресоли · вместо открывания нажатием'));
+  const read=gripSelector(handles,u.handle,'bottom',false,false);
+  const set=el('button','Применить к антресоли');set.type='button';
+  set.onclick=()=>{
+   try{
+    const p=read();
+    if(p.article==='none'){delete u.handle;u.push??=upperPush();}
+    else {u.handle=pullSetting({},p.article,p.floorHeight,'bottom');delete u.push;}
+    ui.changed(true);
+   }catch(e){ui.output.textContent=e.message;}
+  };
+  handles.append(set);box.append(handles);
+  if(u.handle){
+   const reset=el('button','Вернуть открывание нажатием');reset.type='button';
+   reset.onclick=()=>{delete u.handle;u.push=upperPush();ui.changed(true);};
+   box.append(el('p','Накладная ручка на каждой створке · петли PRIME 3D с пружиной.'),reset);
+   return;
+  }
  }
  box.append(el('p',u.frame?'TIP-ON · беспружинная Blum CLIP top 95° для узких рамок · арт. 70T950A.TL.':
   u.opening==='swing'?'Открывание нажатием · беспружинные петли PRIME 3D · накладная 112706, на общей стойке полунакладная 112708.':

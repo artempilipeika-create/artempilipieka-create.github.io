@@ -139,7 +139,8 @@ def inner_foot_pairs(width, sections, layout):
     return sections - 1 or int(width > 900)
 
 
-DOOR_HARDWARE = json.loads((ASSETS/'wardrobe-handle-catalogue.json').read_text())
+MODUS_PULLS = json.loads((ASSETS/'modus-pulls.json').read_text('utf8'))
+DOOR_HARDWARE = {**json.loads((ASSETS/'wardrobe-handle-catalogue.json').read_text()), **MODUS_PULLS}
 PRIME_HINGES = {p['article']:p for p in json.loads((ASSETS/'wardrobe-prime-hinges.json').read_text())}
 Z1_DATA = json.loads((ASSETS/'wardrobe-z1-data.json').read_text())
 Z1_HINGES = {p['article']:p for p in Z1_DATA['hinges']}
@@ -168,7 +169,17 @@ ROW_FRONT_KEYS = {
 
 class FacadeHandle(StrictModel):
     model_config = ConfigDict(serialize_by_alias=True)
-    article: str = Field(min_length=5,max_length=6,pattern=r'^[0-9]+$')
+    article: str = Field(min_length=5,max_length=32)
+    floorHeight: float | None = Field(default=None,ge=0,le=8000,allow_inf_nan=False,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def pull_type(self):
+        p = DOOR_HARDWARE.get(self.article,{})
+        if p.get('mount')!='surface' and p.get('family')!='monblan':
+            raise ValueError('Проверьте артикул ручки фасада.')
+        if self.floorHeight is not None and (self.centerHeight or p.get('family')=='monblan' and self.edge in ('top','bottom')):
+            raise ValueError('Выберите один способ задания высоты ручки.')
+        return self
     edge: Literal['left','right','top','bottom']
     along: Literal['center','start','end'] = Field(alias='from')
     offset: float = Field(ge=0,le=3000)
@@ -176,7 +187,7 @@ class FacadeHandle(StrictModel):
 
     centerHeight: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
 
-    def check_size(self,width,height):
+    def check_size(self,width,height,base=0):
         product=DOOR_HARDWARE.get(self.article,{})
         pull=product.get('mount')=='surface'
         if not pull and product.get('family')!='monblan':
@@ -188,11 +199,16 @@ class FacadeHandle(StrictModel):
         if self.centerHeight and (vertical or not pull):
             raise ValueError('Центр по высоте задан для другой ориентации ручки.')
         inset=other/2 if self.centerHeight else self.inset
+        if self.floorHeight is not None:
+            if vertical:
+                center=self.floorHeight-base
+            else:
+                inset=self.floorHeight-base
         margin=max(6, max(abs(point[1]) for point in product['bounds'])) if pull else 0
         if center<product['length']/2-.001 or center+product['length']/2>span+.001 or pull and not margin<=inset<=other-margin:
             raise ValueError('Ручка выходит за край фасада.')
 
-    def bounds(self,left,bottom,width,height):
+    def bounds(self,left,bottom,width,height,floor=0):
         product=DOOR_HARDWARE[self.article]
         vertical=self.edge in ('left','right')
         pull=product.get('mount')=='surface'
@@ -202,6 +218,7 @@ class FacadeHandle(StrictModel):
         inset=(height/2 if self.centerHeight else self.inset) if pull else 0
         x=left+(inset if self.edge=='left' else width-inset) if vertical else left+along
         y=bottom+along if vertical else bottom+(inset if self.edge=='bottom' else height-inset)
+        if self.floorHeight is not None:y=self.floorHeight-floor
         half=product['length']/2
         cross=max(abs(point[1]) for point in product['bounds']) if pull else 16.9
         dx,dy=(cross,half) if vertical else (half,cross)
@@ -219,13 +236,18 @@ class FacadeProfile(StrictModel):
         return self
 
 class InsetEdgeGrip(StrictModel):
-    article: Literal['67698','75975']
+    article: str = Field(min_length=5,max_length=32)
     edge: Literal['left','right','top','bottom']
     grooveWidth: float | None = Field(default=None,gt=0,lt=18,strict=True,allow_inf_nan=False,exclude_if=lambda v:v is None)
     grooveDepth: float | None = Field(default=None,gt=0,strict=True,allow_inf_nan=False,exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def groove(self):
+        p=DOOR_HARDWARE.get(self.article, {})
+        if p.get('family') not in ('insetL','insetC','insetTW'):
+            raise ValueError('Проверьте артикул врезной ручки.')
+        if p.get('modus') and self.grooveWidth is not None and (self.grooveWidth,self.grooveDepth)!=(p['trialGrooveWidth'],p['trialGrooveDepth']):
+            raise ValueError('Паз должен соответствовать профилю Modus.')
         if (self.grooveWidth is None) != (self.grooveDepth is None):
             raise ValueError('Для фрезеровки укажите и ширину, и глубину паза.')
         if self.grooveDepth is not None and self.grooveDepth < DOOR_HARDWARE[self.article]['shankDepth']:
@@ -707,10 +729,15 @@ class SurroundUpper(StrictModel):
     projection: int | None = Field(default=None,ge=0,le=300,strict=True,exclude_if=lambda v:v is None)
     plate: Literal['175H3100','173H7100'] | None = Field(default=None,exclude_if=lambda v:v is None)
     frame: Literal['Z1'] | None = Field(default=None,exclude_if=lambda v:v is None)
-    push: DoorPushSetting
+    push: DoorPushSetting | None = Field(default=None,exclude_if=lambda v:v is None)
+    handle: FacadeHandle | None = Field(default=None,exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def matching_hinges(self):
+        if bool(self.handle)==bool(self.push) or self.handle and (
+            self.frame or self.opening!='swing' or self.handle.edge!='bottom'
+            or DOOR_HARDWARE[self.handle.article].get('mount')!='surface'):
+            raise ValueError('Выберите открывание антресоли или накладную ручку на распашной створке.')
         if self.leaves>2 and self.frame:
             raise ValueError('Для антресоли с рамками Z1 выберите одну или две створки.')
         if (self.spring or self.massKg) and self.opening!='lift':
@@ -884,6 +911,7 @@ class KitchenWorktop(StrictModel):
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
 class KitchenPullPosition(StrictModel):
+    floorHeight: float | None = Field(default=None,ge=0,le=8000,allow_inf_nan=False,exclude_if=lambda v:v is None)
     model_config = ConfigDict(serialize_by_alias=True)
     edge: Literal['free','top','bottom','left','right']
     from_: Literal['start','center','end'] = Field(alias='from')
@@ -893,6 +921,12 @@ class KitchenPullPosition(StrictModel):
 
 class KitchenHandlePreset(KitchenPullPosition):
     article: str = Field(min_length=1,max_length=32)
+
+    @model_validator(mode='after')
+    def known_pull(self):
+        if self.article!='none' and self.article not in DOOR_HARDWARE:
+            raise ValueError('Выберите ручку из каталога.')
+        return self
 
 
 class ModusPanel(StrictModel):
@@ -938,7 +972,20 @@ class ModusMS161(StrictModel):
     leaves: list[Annotated[list[ModusPanel], Field(min_length=1, max_length=12)]] = Field(min_length=2, max_length=5)
 
 
+class PullGroup(StrictModel):
+    article: str = Field(min_length=1,max_length=32)
+    floorHeight: float | None = Field(default=None,ge=0,le=8000,allow_inf_nan=False,exclude_if=lambda v:v is None)
+    manual: list[Annotated[str,Field(pattern=r'^(door-[a-z0-9-]+|drawer-[0-9]+-[0-9]+-face)$',max_length=48)]] = Field(default_factory=list,max_length=100)
+
+    @model_validator(mode='after')
+    def known(self):
+        if self.article!='none' and self.article not in DOOR_HARDWARE:
+            raise ValueError('Проверьте модель ручки в группе.')
+        return self
+
+
 class CarcassDesign(CarcassSpec):
+    handleGroups: dict[Literal['doors','upper','drawers'],PullGroup] | None = Field(default=None,exclude_if=lambda v:v is None)
     coupeMS161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
     desk: Literal['straight','left','right','both','center'] | None = Field(default=None,exclude_if=lambda v:v is None)
     deskOverhang: int | None = Field(default=None, ge=0, le=200, strict=True, exclude_if=lambda v:v is None)
@@ -956,6 +1003,8 @@ class CarcassDesign(CarcassSpec):
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers']] | None = Field(default=None,max_length=13,exclude_if=lambda v:v is None)
+    kitchenPullMap: dict[Annotated[str,Field(pattern=r'^(door-(left|right)|drawer-0-[0-9]-face)$')],KitchenHandlePreset] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
+    kitchenBasePull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenPenalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1532,7 +1581,7 @@ class CarcassDesign(CarcassSpec):
                 if (f.topProfile and not key.startswith('door-lower-') and torc(key,'top') or
                         d and d.gola and (key.startswith('door-lower-') and torc(key,'top') or key.startswith('door-upper-') and torc(key,'bottom'))):
                     raise ValueError('Кромку с профилем Gola оставьте свободной от торцевой ручки.')
-                if isinstance(handle,FacadeHandle):handle.check_size(right-left,h)
+                if isinstance(handle,FacadeHandle):handle.check_size(right-left,h,self.body_floor+bottom)
             if any(a<right and b>left and lo<top and hi>bottom for a,b,lo,hi in drawer_pulls):
                 raise ValueError('Ручка внутренней шуфляды упирается в закрытую дверь.')
 
@@ -1816,7 +1865,7 @@ class CarcassDesign(CarcassSpec):
                         (self.height-2*self.thickness)//basket.count<ceil(need)):
                     raise ValueError('Проверьте ширину и свободное место для выбранных корзин.')
             if attached and (not self.front or self.front.hinges or self.front.handles or self.front.autoHinges or
-                    (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('mount')!='surface' and DOOR_HARDWARE.get(basket.pull,{}).get('family')!='monblan' and basket.pull not in ('67698','75975'))):
+                    (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('mount')!='surface' and DOOR_HARDWARE.get(basket.pull,{}).get('family')!='monblan' and DOOR_HARDWARE.get(basket.pull,{}).get('family') not in ('insetL','insetC','insetTW'))):
                 raise ValueError('Для фасада корзины выберите профиль Gola или ручку.')
             if not attached and basket.pull:raise ValueError('Для внутренней корзины ручку устанавливают на дверь.')
         own = self.kitchenModel in WORKSHOP_KITCHEN
@@ -2057,11 +2106,11 @@ class CarcassDesign(CarcassSpec):
                                 face.handle.check_size(face.width or max_width,height,finished=True)
                             if isinstance(face.handle,FacadeHandle):
                                 face_width=face.width or max_width
-                                face.handle.check_size(face_width,height)
+                                face.handle.check_size(face_width,height,self.body_floor+y)
                                 if inside and self.front:
                                     cx=(start+left+end-right)/2
                                     if shared:cx+=(9 if zone.edge=='overlay' else 0)*(-.5 if right_bank else .5)
-                                    drawer_pulls.append(face.handle.bounds(cx-face_width/2,y,face_width,height))
+                                    drawer_pulls.append(face.handle.bounds(cx-face_width/2,y,face_width,height,self.body_floor))
                             y+=height+(bank.gap if bank.layout else 3)
                     zones.append((start,end,inside,top,top-span))
             if not own and self.front and self.front.swing not in ROW_FRONT_KEYS and not self.front.division and not self.front.hinges and not self.front.widthMode and any(not z[2] for z in zones):

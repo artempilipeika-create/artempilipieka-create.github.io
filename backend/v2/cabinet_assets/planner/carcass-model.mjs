@@ -342,7 +342,7 @@ export function buildCarcass(input={},options={}){
     if(!roof)throw Error('Для установки профиля Gola нужна крыша шкафа.');
     roof.item.blank_gola_runs=runs.map(r=>({article:r.article,length_mm:r.right-r.left}));
   }
-  for(const face of drawerFacades(s,banks))checkDrawerHandle(face,s.drawerBanks[face.slot].faces[face.index].handle,leaves);
+  for(const face of drawerFacades(s,banks))checkDrawerHandle({...face,elevation_mm:s.elevation+legHeight+face.bottom},s.drawerBanks[face.slot].faces[face.index].handle,leaves);
   if(s.front){
     if(!['left','right','pair','triple','four'].includes(s.front.swing)||![90,120,130].includes(s.front.offset))throw Error('Выберите сторону открывания и отступ петель.');
     for(const door of leaves){
@@ -358,7 +358,7 @@ export function buildCarcass(input={},options={}){
       const width=door.width+(fold?foldExtension:0),center=door.left+door.width/2-W/2+(fold?sign*foldExtension/2:0);
       if(fold&&width>600)throw Error('С учётом выноса 50 мм основная дверь шире 600 мм на '+(width-600)+' мм. Уменьшите корпус.');
       hingeLoad(width,door.height,special?Math.max(s.front.massKg??0,specialMass(special,width,door.height)):s.front.massKg,door.frame,vmud(s),special?'Blum':'AKS',s.front.hinges?.[door.key]?.modusHandle);
-      const pull=handlePlacement(door,s.front.handles?.[door.key]);
+      const pull=handlePlacement(door,s.front.handles?.[door.key],s.elevation+legHeight+door.bottom);
       if(pull?.back&&usesProfileEdge(s.front,door.key,pull.edge,s.kitchenModel))throw Error('Кромку с профилем Gola оставьте свободной от торцевой ручки.');
       const row=door.key.includes('upper-')?' верхний':door.key.includes('lower-')?' нижний':'';
       add(door.key,door.label&&!s.dresser?(door.frame?'Витрина '+door.frame+' · ':'')+door.label:(s.dresser?'Секция '+(door.section+1)+' · ':'')+(door.frame?'Витрина '+door.frame:'Фасад')+row+' · петли '+(door.side==='left'?'слева':'справа'),'front',door.height,width,thickness,
@@ -468,6 +468,7 @@ export function buildCarcass(input={},options={}){
   if(s.surround?.upper){
     const panels=parts.map(p=>p.item);
     for(const p of extras.filter(p=>p.key.startsWith('mezz-door-'))){
+      if(s.surround.upper.handle)handlePlacement(p.item,s.surround.upper.handle);
       const push=doorPush({...p.item,assistant_carcass:{spec:s,group_id:prefix}},panels)[0];
       if(push)pushLocations[p.key]={host:parts.find(host=>host.item.item_id===push.host_blank_id)?.label,style:push.push_install,height:push.push_height_mm};
     }

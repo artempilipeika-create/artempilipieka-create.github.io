@@ -76,7 +76,7 @@ def router(*,track_usage=False):
         'studio-environment.mjs','studio-render.mjs','state-adapter.mjs','history.mjs','scene.mjs','client-camera.mjs','module-mesh.mjs','modus-ms161.mjs','modus-mesh.mjs','modus-ui.mjs','modus.css','vitrine-visuals.mjs','countertop-visuals.mjs','placement.mjs','mobility.mjs','mobility-ui.mjs',
         'modus-profiles.mjs','modus-pins.mjs','modus-sections.mjs',
         'modus-factory.json','modus-factory.mjs','modus-production.mjs','modus-stock.mjs',
-        'modus-kitchen.json','modus-kitchen.css','modus-kitchen.mjs','modus-kitchen-ui.mjs',
+        'modus-pulls.json','pull-catalogue.mjs','handle-groups.mjs','modus-kitchen.json','modus-kitchen.css','modus-kitchen.mjs','modus-kitchen-ui.mjs',
         'modus-options.json','modus-options.mjs','modus-frames.json','modus-frame.mjs','modus-handle.mjs','modus-frame-mesh.mjs','modus-frame-sections.mjs','modus-frame-ui.mjs','modus-workshop.mjs','modus-swing.mjs',
         'interaction.mjs','material-visuals.mjs','room-state.mjs','room-daylight.mjs','room-interiors.mjs','room-pricing-ui.mjs','wardrobe-estimate-ui.mjs','wardrobe-estimate.css','room-plan.mjs','room-setup.mjs','room-mesh.mjs','room-setup.css','pricing.mjs','workspace.mjs','workspace.css','planner.css','vendor/three.module.js','vendor/three.core.min.js',
         'vendor/OrbitControls.js','vendor/THREE-LICENSE.txt','vendor/manifest.json',
