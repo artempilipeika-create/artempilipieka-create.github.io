@@ -41,7 +41,14 @@ export const kitchenModels=Object.freeze([
  {id:'wall-loft',name:'Антресоль',description:'Отдельный шкаф над верхним рядом · подъёмный фасад',photo:'ai-wall-swing',shelves:0,depth:317,elevation:0},
  {id:'wall-vitrine',name:'Верхняя витрина Z1 / Modus',description:'Рамочные фасады · полки из стекла или ЛДСП',photo:'ai-wall-vitrine',shelves:2,depth:317,elevation:1458}
 ]);
-export const visibleKitchenModels=()=>kitchenModels.slice();
+// A separate entry point for the adjustable hood. Saved cabinets still use
+// wall-swing + kitchenHood, including those created before the card existed.
+const hoodCard=Object.freeze({
+ id:'wall-hood',name:'Шкаф под вытяжку · ВМД2',
+ description:'Боковые отсеки · короб вверх, влево или вправо · проход через антресоль',
+ defaultWidth:600
+});
+export const visibleKitchenModels=()=>[hoodCard,...kitchenModels];
 export const kitchenFoot=article=>kitchenFeet.find(p=>p.article===article);
 export const kitchenFootHeight=fields=>fields.plinthHeight??kitchenFoot(fields.feet).height;
 export const shelfDefault=id=>isVitrine(id)?'4/48846':isBase(id)?'board/confirmat':'board/95388';

@@ -346,6 +346,9 @@ def load_mesh(gid):
     mesh.polygons.add(ni // 3)
     mesh.polygons.foreach_set("loop_start", np.arange(0, ni, 3, dtype=np.int32))
     mesh.update(calc_edges=True)
+    # Validate hardware triangles before assigning split normals in Blender 4.5.
+    mesh.validate()
+    mesh.update()
     if normals is not None:
         mesh.polygons.foreach_set("use_smooth", np.ones(ni // 3, dtype=bool))
         mesh.normals_split_custom_set_from_vertices(normals[used].tolist())
@@ -418,8 +421,13 @@ for num, (shot_id, files) in enumerate(groups.items(), 1):
     radius = np.maximum(np.abs(offsets @ np.array(right)), np.abs(offsets @ np.array(up)))
     distance = max(offsets @ np.array(direction) + 1.17 * radius / half_angle)
     camera.location = center + direction * distance
+    # Show the roof outlet and the underside of the raised, open hood together.
+    hood = shot["source"] == "studio-wall-hood"
+    camera.data.type = "ORTHO" if hood else "PERSP"
+    if hood:
+        camera.data.ortho_scale = extent * 1.105
     point(camera, center)
-    floor.location.z = lower[2] - (extent * 0.29 if shot["wall"] else 0.0006)
+    floor.location.z = lower[2] - (extent * (1.3 if hood else 0.29) if shot["wall"] else 0.0006)
     wall.location.y = upper[1] + (0.016 if shot["wall"] else 0.13)
     scale = max(0.85, extent * 0.93)
     for obj, xyz, energy in [

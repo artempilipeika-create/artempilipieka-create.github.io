@@ -43,7 +43,8 @@ test('Both native upper dryer cards stay with their shelf models in Mine and ret
  }
  assert.ok(defaults.every(v=>uppers.some(card=>card.bazis===v.id&&card.scope==='mine')));
  const hood=globalThis.MF_WALL_SPECIAL.families.hood.default_id;
- assert.deepEqual(cards.filter(card=>card.bazis===hood).map(card=>card.scope),['kitchen']);
+ assert.equal(cards.some(card=>card.bazis===hood),false);
+ assert.ok(models[hood].source_sha256,'the legacy hood must still load for saved projects');
  assert.equal(cards.filter(c=>U.choice(c.bazis)).length,0);
  assert.equal(U.variants.length,18);assert.equal(U.all.filter(v=>v.legacy).length,6);
  for(const card of uppers)assert.ok(M.choice(card.bazis));

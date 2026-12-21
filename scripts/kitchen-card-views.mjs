@@ -11,6 +11,7 @@ import {defaultFixture, roundedOutline} from '../backend/v2/cabinet_assets/plann
 import {buildWorktopFixture} from '../backend/v2/cabinet_assets/planner/worktop-fixture-mesh.mjs';
 import {countertopGeometry} from '../backend/v2/cabinet_assets/planner/countertop-visuals.mjs';
 import {buildApplianceFront,trimApplianceBody} from '../backend/v2/cabinet_assets/planner/appliance-finish.mjs';
+import {newHood,hoodDimensions} from '../backend/v2/cabinet_assets/planner/hood-case.mjs';
 import {standardFields} from '../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {alignedPenalFields} from '../backend/v2/cabinet_assets/planner/penal-fronts.mjs';
 import {deskLayouts,deskSpec,newDesk} from '../backend/v2/cabinet_assets/planner/desk-layout.mjs';
@@ -92,7 +93,7 @@ function renderCard(spec,id,visit,{wall=false,sink=false,open=0,slide=0,openLowe
     }
     motion.step(0,true);motion.pose(entries,items);
   }
-  visit(root,{wall,sink,tall:spec.height>1500});
+  visit(root,{wall,sink,tall:spec.height>1500},items);
   factory.dispose();
 }
 
@@ -117,7 +118,41 @@ export function visitKitchenCards(visit, includeFillings=false) {
   }
 }
 
+// A short outlet above the roof and the visible pull-out lip beneath the
+// front screen identify the appliance. These details belong only to the photo.
+function hoodCard(visit) {
+  const fields=standardFields({items:[],state:{}},'wall-swing');
+  fields.kitchenHood=newHood(fields.width);
+  fields.autoShelves=false;
+  fields.shelves=0;
+  const spec=kitchenSpec(fields), h=spec.kitchenHood, {x,z}=hoodDimensions(spec);
+  renderCard(spec,'studio-wall-hood',(root,view,items)=>{
+    const steel=new THREE.MeshStandardMaterial({color:0xbfc4c6,metalness:.68,roughness:.36,side:THREE.DoubleSide});
+    const dark=new THREE.MeshStandardMaterial({color:0x282e30,metalness:.27,roughness:.4});
+    const side=items.find(item=>item.item_id.endsWith(':left'));
+    const cx=x-spec.width/2, front=side.z+side.depth/2, cz=front-spec.depth+z;
+    function fit(geometry,material,x,y,z){
+      const mesh=new THREE.Mesh(geometry,material);
+      mesh.position.set(x/1000,y/1000,z/1000);
+      root.add(mesh);
+    }
+    const box=(material,w,h,d,x,y,z)=>fit(new THREE.BoxGeometry(w/1000,h/1000,d/1000),material,x,y,z);
+    const lip=h.bay-4;
+    box(steel,lip,32,spec.depth+12,cx,-16,front-spec.depth/2+12);
+    box(dark,lip-2,3,spec.depth+12,cx,-33.5,front-spec.depth/2+12);
+    box(dark,lip-24,7,1,cx,-6,front+18);
+    for(let i=0;i<5;i++)box(dark,12,5,2,cx+lip/2-122+18*i,-20,front+19);
+    const r=(h.diameter-4)/2000;
+    for(const [radius,y,height] of [[r,41,82],[r+.003,4,8],[r+.002,78,5]]){
+      const pipe=new THREE.CylinderGeometry(radius,radius,height/1000,64,1,true);
+      fit(pipe,steel,cx,spec.height+y,cz);
+    }
+    visit('module-card-images','studio-wall-hood',root,view);
+  },{wall:true,open:95});
+}
+
 export function visitStudioCards(visit){
+  hoodCard(visit);
   const catalogue={items:[],state:{}};
   const kitchen=id=>standardFields(catalogue,id);
   const card=(folder,name,spec,options)=>renderCard(spec,name,(root,view)=>visit(folder,name,root,view),options);

@@ -8,11 +8,24 @@ import {hoodRow,routeIssue} from '../../backend/v2/cabinet_assets/planner/hood-r
 import {routeDraft,proposals,previewHood,commitHood} from '../../backend/v2/cabinet_assets/planner/hood-project.mjs';
 import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 import {assistantStamp} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
+import {visibleKitchenModels,kitchenFields} from '../../backend/v2/cabinet_assets/planner/ai-kitchen.mjs';
 import {standardFields} from '../../backend/v2/cabinet_assets/planner/ai-kitchen-project.mjs';
 import {hangerPlan} from '../../backend/v2/cabinet_assets/planner/cabinet-hangers.mjs';
 import {newVentilation} from '../../backend/v2/cabinet_assets/planner/shaft-editor.mjs';
 const suffix=p=>p.item_id.split(':').at(-1);
 const hole=p=>p.blank_vent;
+test('the dedicated hood card and previously saved adjustable hoods share the same fields',()=>{
+ const cards=visibleKitchenModels().filter(m=>m.id==='wall-hood');
+ assert.equal(cards.length,1);
+ assert.match(cards[0].name,/вытяжку · ВМД2/);
+ const {a,owner}=setup({edge:'right'});
+ const spec=hoodRow(a.items,owner).source.spec;
+ const fields=kitchenFields(spec.kitchenModel,spec);
+ assert.equal(fields.id,'wall-swing');
+ assert.deepEqual(fields.kitchenHood,spec.kitchenHood);
+ fields.kitchenHood.diameter=140;
+ assert.equal(spec.kitchenHood.diameter,160);
+});
 test('existing upper swing card creates a detached upward Ø160 hood by default',()=>{
  const {a}=setup();a.state.items=[];a.room.features=[];
  const f=standardFields(a,'wall-swing');enableHood(f);

@@ -22,6 +22,35 @@ def wait_for_state(page, expression, arg=None):
         page.wait_for_timeout(75)
 
 
+def check_hood_card(page):
+    search=page.locator('#module-search')
+    hood=page.locator('#module-catalogue [data-ai-kitchen="wall-hood"]')
+    legacy=page.locator('#module-catalogue [data-bazis="bazis.0f723ea56bc9"]')
+    expect(hood).to_have_count(1)
+    assert hood.get_attribute('data-bazis') is None
+    page.locator('#module-tabs [data-module-filter="wall"]').click()
+    for query in ('вытяжка','Шкаф под вытяжку','воздуховод','ВМД2-600','ВМД2'):
+        search.fill(query)
+        expect(legacy).to_have_count(0)
+        expect(hood).to_be_visible()
+        expect(page.locator('#module-catalogue .mf3d-module:visible').first).to_have_attribute('data-ai-kitchen','wall-hood')
+    count=page.evaluate('MF_PLANNER.adapter.items.length')
+    hood.click()
+    form=page.locator('#ai-kitchen-dialog')
+    expect(form).to_be_visible()
+    expect(form.locator('[name=upperFilling]')).to_have_value('hood')
+    expect(form.locator('[name=hoodDiameter]')).to_have_value('160')
+    expect(form.locator('[name=hoodHinge]')).to_have_value('both')
+    expect(form.locator('footer .primary')).to_have_text('Построить короб до вентиляции')
+    form.get_by_role('button',name='Закрыть',exact=True).click()
+    assert page.evaluate('MF_PLANNER.adapter.items.length')==count
+    for query in ('ВМД2-600. Под вытяжку без дна.fr3d','bazis.0f723ea56bc9'):
+        search.fill(query)
+        expect(legacy).to_have_count(0)
+    search.fill('')
+    page.locator('#module-tabs [data-module-filter="all"]').click()
+
+
 def wall_dryer(page, projects, pid):
     """Use a new in-memory project. Only static assets come from the deployment in live mode."""
     from backend.v2.three_d_api import Scene
@@ -198,6 +227,7 @@ def scenario(page, projects, pid):
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
     assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+17
+    check_hood_card(page)
     expect(page.locator('#module-catalogue [data-ai-kitchen="dryer"]')).to_have_count(0)
     drawer_unit=page.locator('#module-catalogue [data-ai-kitchen="base-drawer-unit"]')
     expect(drawer_unit).to_have_count(1)
@@ -206,8 +236,6 @@ def scenario(page, projects, pid):
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
-            if(id==='wall-hood')return img.getAttribute('src')==='/account/planner/module-card-images/wall-special-0f723ea56bc9.webp?v=20261209-full-kitchen'
-                && img.naturalWidth===480 && img.naturalHeight===352;
             const kit={'base-cargo':'pullout-114066','base-geo':'pullout-122848','base-basket':'basket-114062'}[id];
             if(kit)return img.getAttribute('src')==='/account/planner/kitchen-option-images/'+kit+'.webp'
                 && img.naturalWidth===560 && img.naturalHeight===560;

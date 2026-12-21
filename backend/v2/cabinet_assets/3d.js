@@ -457,7 +457,8 @@ function catalogueModelLabel(model){
 
 function nativeCatalogueScope(model){
   const {wall_special}=model.production??{};
-  return wall_special?.family==='hood'&&wall_special.fixed_native?'kitchen':'mine';
+  // Fixed hoods remain addressable by saved projects, never by catalogue search.
+  return wall_special?.family==='hood'&&wall_special.fixed_native?null:'mine';
 }
 
 const catalogueDefaultLimits = {w:[300,3000],h:[300,3000],d:[200,1200]};
@@ -522,14 +523,13 @@ function addCatalogueButton(root,opt){
   const defaults=model?.defaults||moduleDefs[opt.module];
   if(defaults){
     const meta=document.createElement('span');meta.className='studio-card-facts';
-    for(const fact of opt.adjustHood?['Ширина и положение на выбор','Выход вверх или в сторону · Ø160 мм']:catalogueCardFacts(model,defaults,opt.exact)){
+    for(const fact of catalogueCardFacts(model,defaults,opt.exact)){
       const line=document.createElement('span');line.textContent=fact;meta.append(line);
     }
     copy.append(meta);
   }
   b.append(icon,copy);
   b.onclick=()=>opt.bazis?addBazisModule(opt.bazis):(opt.template?addTemplate(opt.template):addModule(opt.module));
-  if(opt.adjustHood){b.dataset.aiKitchen='wall-hood';b.onclick=()=>document.dispatchEvent(new Event('mf:hood-add'));}
   root.append(b);
 }
 let activeModuleFilter='all',activeCatalogueScope='mine';
@@ -592,11 +592,7 @@ function renderModuleCatalogue(){
     const baseChoice=globalThis.MF_GOLA.baseChoice(id);
     if(baseChoice&&id!==globalThis.MF_GOLA.family(baseChoice).default_id)continue;
     const special=globalThis.MF_WALL_SPECIAL.choice(id);if(special&&id!==globalThis.MF_WALL_SPECIAL.family(special).default_id)continue;
-    if(special?.family==='hood'&&special.fixed_native){
-      addCatalogueButton(groups.kitchen.get('wall'),{bazis:id,category:'wall',adjustHood:true,label:'Шкаф под вытяжку · ВМД2',
-        description:'Вытяжка, боковые отсеки и короб до вентиляции',search:'вытяжка воздуховод вентиляция встроенная ВМД2 '+special.source_file});
-      continue;
-    }
+    if(special?.family==='hood'&&special.fixed_native)continue;
     const modern=globalThis.MF_MODERN_CABINETS.choice(id);
     if(modern&&id!==globalThis.MF_MODERN_CABINETS.families[modern.family].default_id)continue;
     if(modern&&['upper1','upper2'].includes(modern.family)){

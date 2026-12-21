@@ -29,7 +29,7 @@ import {kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
-import {boardFixingChoices,kitchenShelfFixings,kitchenModels,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine,vitrineWidths} from './ai-kitchen.mjs?v=20261211-compact-corner';
+import {boardFixingChoices,kitchenShelfFixings,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine,vitrineWidths} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {previewDrawerFit,buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-studio';
@@ -65,7 +65,7 @@ const railPhotosByArticle=new Map(Object.values(railPhotos).map(p=>[p.pictured_a
 function productCard(url,label){
  const fig=el('figure'),img=el('img');img.src=url;img.alt=label;img.loading='lazy';fig.append(img,el('figcaption',label));return fig;
 }
-const modelFor=id=>kitchenModels.find(m=>m.id===id);
+const modelFor=id=>visibleKitchenModels().find(m=>m.id===id);
 
 import {lowerDryers,selectedBasket,selectBasket,basketLabel,pulloutChoices,pulloutWidths,setBasketWidth} from './kitchen-baskets.mjs';
 const pulloutModels=['base-basket','base-cargo','base-geo'];
@@ -103,7 +103,7 @@ function cardFacts(model){
  const isFilling=Boolean(model.width);
  const widthText=pulloutModels.includes(id)?pulloutWidths(id).join(' / '):id==='wall-dryer'?dryerWidths.join(' / '):id==='wall-loft'?format(width)+' по крыше':id==='tall-cargo'?'по комплекту':
   id==='base-dishwasher'?width.join(' / '):format(width);
- const sizes=isFilling?'Размеры по выбранному корпусу':
+ const sizes=id==='wall-hood'?'Ш 300–1200 мм · вырез Ø160 мм, регулируется':isFilling?'Размеры по выбранному корпусу':
   'Ш '+widthText+' · В корпуса '+format(height)+' · Г '+format(depth)+' мм';
  const opening=id==='wall-loft'?'Вверх, подъёмное':id==='base-dishwasher'?'Вниз, откидное':
   id==='base-basket'?'С фасадом или за дверью':isFilling||['base-drawer-unit','base-geo','base-cargo'].includes(id)?'Выдвижное':id==='tall-cargo'?'Выдвижная колонна':
@@ -155,7 +155,6 @@ export class AIKitchenUI{
 
   });
   document.getElementById('room-setup')?.addEventListener('close',openLinkedCatalogue,{signal:this.events.signal});
-  document.addEventListener('mf:hood-add',()=>this.add('wall-hood'),{signal:this.events.signal});
   document.addEventListener('mf:ai-kitchen-catalogue',e=>this.cards(e.detail),{signal:this.events.signal});
   document.dispatchEvent(new Event('mf:ai-kitchen-ready'));
   openLinkedCatalogue();
@@ -180,13 +179,15 @@ export class AIKitchenUI{
    b.dataset.category=tier;b.dataset.tags='ai '+tier;b.dataset.catalogueScope='kitchen';b.dataset.aiKitchen=m.id;
    b.dataset.width=String(m.width??m.defaultWidth??600);b.dataset.search=(m.name+' '+m.description).toLowerCase();b.setAttribute('aria-label',m.name);
    if(m.id==='base-drawer-unit')b.dataset.search+=' скрытая внутренняя шуфляда Blum Legrabox AQ LineBox нижняя выдвижная сушка '+lowerDryers.map(p=>p.article).join(' ');
+   if(m.id==='wall-hood')b.dataset.search+=' вмд2-600 вмд 2 вытяжка вытяжки встраиваемая встроенная телескопическая воздуховод вентшахта зашивка вентиляция';
    if(m.id==='wall-dryer'){
     b.dataset.search+=' 1 дверь 2 двери одна две вмд1 вмд2 '+dryerWidths.join(' ')+' '+dryerChoices().map(p=>p.article).join(' ');
    }
    const visual=el('span');visual.className='studio-card-visual';
    const art=globalThis.MF_CHOICE_CARDS;
    const sample=pulloutModels.includes(m.id)?selectedBasket(kitchenFields(m.id)):null;
-   const img=sample?el('img'):art.studioCard(m.id,undefined,art.image(m.photo));
+   const img=sample?el('img'):art.studioCard(m.id,undefined,m.photo&&art.image(m.photo));
+   if(m.id==='wall-hood')img.alt='Вытяжка под открытым шкафом, полки по обе стороны короба';
    if(sample){
     img.src='/account/planner/'+sample.photo;img.alt=m.name;img.loading='lazy';img.style.objectFit='contain';
     b.dataset.search+=' '+pulloutChoices(m.id).map(basketLabel).join(' ').toLowerCase();
@@ -1854,7 +1855,7 @@ export class AIKitchenUI{
   else this.view.textContent=open?'Закрыть двери':'Открыть двери';
   this.saveButton.disabled=true;
   this.saveButton.textContent=this.fields.kitchenHood?'Построить короб до вентиляции':this.current||this.replaceSource?'Применить изменения':'Добавить в проект';
-  if(this.fields.kitchenHood)this.title.textContent='Шкаф под вытяжку · ВМД2';
+  if(this.fields.kitchenHood)this.title.textContent=modelFor('wall-hood').name;
   this.form.querySelector('[data-pullout-fit]')?.remove();
   this.status.classList.remove('dryer-error');
   this.wallGapInfo?.replaceChildren();this.gapScale.replaceChildren();

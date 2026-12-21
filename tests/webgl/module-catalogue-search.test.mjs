@@ -74,14 +74,19 @@ test('a purpose search offers source-pinned upper dryers as direct one- and two-
   assert.equal(dryerCatalogueModels('выдвижная сушка 700',models).length,0);
 });
 
-test('native upper dryers belong to Mine, including purpose and exact searches, while the fixed hood stays in Kitchen',()=>{
+test('native upper dryers belong to Mine, while the legacy hood stays out of both catalogues',()=>{
   const definedHood=models.find(model=>model.production.wall_special?.family==='hood');
   assert.ok(definedHood);
-  assert.equal(nativeCatalogueScope(definedHood),'kitchen');
+  assert.equal(nativeCatalogueScope(definedHood),null);
   const dryers=dryerCatalogueModels('сушка',models);
   assert.equal(dryers.length,4);
   const mine=models.filter(m=>nativeCatalogueScope(m)==='mine');
   const kitchen=models.filter(m=>nativeCatalogueScope(m)==='kitchen');
+  for(const scope of [mine,kitchen]){
+    for(const query of [definedHood.id,definedHood.source_file,'ВМД2','ВМД2-600']){
+      assert.ok(!exactCatalogueModels(catalogueText(query),scope).includes(definedHood));
+    }
+  }
   assert.ok(dryers.every(model=>mine.includes(model)));
   for(const query of ['сушка','сушка inox 2 двери','mount 600']){
     assert.ok(dryerCatalogueModels(query,mine).length);

@@ -102,7 +102,7 @@
     const copy=make('span','mf3d-module-copy');copy.append(make('strong','',opt.label),make('span','',descriptionFor(it,opt.description)));
     const meta=make('span','studio-card-meta');
     const facts=make('span','studio-card-facts');
-    for(const fact of opt.adjustHood?['Ширина и положение на выбор','Выход вверх или в сторону · Ø160 мм']:catalogueCardFacts(model,defaults,opt.exact))facts.append(make('span','',fact));
+    for(const fact of catalogueCardFacts(model,defaults,opt.exact))facts.append(make('span','',fact));
     meta.append(facts);
     if(opt.bazis)meta.append(make('span','studio-source','БАЗИС'));
     const visual=make('span','studio-card-visual');
@@ -132,13 +132,6 @@
     }
     b.append(meta);
     b.onclick=()=>{if(!state)return;opt.bazis?addBazisModule(opt.bazis):opt.template?addTemplate(opt.template):addModule(opt.module);b.classList.add('studio-added');};
-    if(opt.adjustHood){
-      b.dataset.aiKitchen='wall-hood';b.dataset.width='600';b.dataset.category='wall';
-      b.title=opt.label;b.setAttribute('aria-label','Добавить '+opt.label);
-      copy.replaceChildren(make('strong','',opt.label),make('span','',opt.description));
-      if(visual.querySelector('img'))visual.querySelector('img').alt='ВМД2 с зашивкой вытяжки';
-      b.onclick=()=>document.dispatchEvent(new Event('mf:hood-add'));
-    }
     catalogue.set(b,{opt,it});root.append(b);
   };
   function nativeCatalogueGroup(root,query){
