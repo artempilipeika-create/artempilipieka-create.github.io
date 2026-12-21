@@ -99,6 +99,7 @@ export function wardrobeSpec(f){
  if(!Number.isInteger(sections)||sections<1||sections>4||!Array.isArray(counts)||counts.length!==sections)throw Error('Выберите от одной до четырёх секций.');
  if(counts.some(n=>!Number.isInteger(n)||n<0||n>10))throw Error('В секции может быть от 0 до 10 полок.');
  const spec={recipe:sections===1?'shelves':'divided',width:Number(f.width),height:Number(f.height),depth:Number(f.depth),thickness:Number(f.thickness),shelves:Math.max(...counts),sections,sectionShelves:[...counts],back:f.back,elevation:f.elevation??0,shelfSetback:designShelfSetback(f),dividerSetback:1,shelfGap:designShelfGap(f),edgeThickness:f.edgeThickness??1,edgePolicy:f.edgePolicy??'front'};
+ if(f.workRules)spec.workRules=structuredClone(f.workRules);
  if(f.facadeGaps&&!f.coupeMS161&&!f.desk&&!f.dresser)spec.facadeGaps=structuredClone(f.facadeGaps);
  if(f.handleGroups)spec.handleGroups=structuredClone(f.handleGroups);
  if(f.coupeMS161)spec.coupeMS161=structuredClone(f.coupeMS161);

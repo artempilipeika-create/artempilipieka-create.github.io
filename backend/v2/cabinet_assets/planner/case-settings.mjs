@@ -1,7 +1,8 @@
 import {activeLeafKeys,hingeCatalogue,hingeProduct,settingFor} from './wardrobe-hinge-layout.mjs';
 import {standardBuild} from './case-fasteners.mjs';
 
-const caseKeys=['thickness','back','backThickness','backMount','edging','edgePolicy','edgeThickness','topFit','bottomFit','braceOffset'];
+import {applySizes} from './workshop-rules.mjs';
+const caseKeys=['workRules','thickness','back','backThickness','backMount','edging','edgePolicy','edgeThickness','topFit','bottomFit','braceOffset'];
 const kitchenKeys={
  case:['profile','surface','plinth','back','upperBack','backOffset','upperBackOffset','edging'],
  hardware:['lowerHinge','lowerDrawers','upperHanger','lowerHandle','upperHandle','upperKB','tallHandle','penalLowerHandle'],
@@ -24,7 +25,8 @@ export function kitchenSettingsFor(p,part){
 export function mergeKitchenSettings(p,part,data){
  if(part==='production'){
   const result=categories.reduce((v,k)=>mergeKitchenSettings(v,k,data[k]),p);
-  Object.assign(result,copy(data,['plinthHeight','worktopThickness','frontMaterialId','facadeGaps']));
+  delete result.standards;
+  Object.assign(result,copy(data,['plinthHeight','worktopThickness','frontMaterialId','facadeGaps','standards']));
   return result;
  }
  const result={...without(p,kitchenKeys[part]),...structuredClone(data)};
@@ -42,7 +44,7 @@ import {standardGaps} from './facade-gaps.mjs';
 const preferred=product=>prefer(globalThis.MF_CASE_DEFAULTS,product);
 export function kitchenProfile(p){
  const groups=Object.fromEntries(categories.map(k=>[k,kitchenSettingsFor(p,k)]));
- return {...groups,plinthHeight:p.plinthHeight??100,worktopThickness:p.worktopThickness??38,frontMaterialId:p.frontMaterialId,
+ return {...groups,...(p.standards?{standards:structuredClone(p.standards)}:{}),plinthHeight:p.plinthHeight??100,worktopThickness:p.worktopThickness??38,frontMaterialId:p.frontMaterialId,
   facadeGaps:Object.fromEntries(tiers.map(k=>[k,{...standardGaps,...p.facadeGaps?.[k]}]))};
 }
 export function productProfile(f){
@@ -51,7 +53,7 @@ export function productProfile(f){
  return groups;
 }
 export function newKitchenSettings(base){
- return preferred('kitchen').reduce((p,d)=>mergeKitchenSettings(p,d.part,d.settings),structuredClone(base));
+ return applySizes(preferred('kitchen').reduce((p,d)=>mergeKitchenSettings(p,d.part,d.settings),structuredClone(base)));
 }
 
 export function productOf(ui){
@@ -92,7 +94,7 @@ export function useSettings(fields,part,data){
  }
  const f=structuredClone(fields),p=structuredClone(data);
  if(part==='case'){
-  const keys=f.desk?['edging','edgePolicy','edgeThickness']:f.dresser?caseKeys.filter(k=>k!=='topFit'):caseKeys;
+  const keys=f.desk?['edging','edgePolicy','edgeThickness','workRules']:f.dresser?caseKeys.filter(k=>k!=='topFit'):caseKeys;
   for(const k of keys){delete f[k];if(p[k]!=null)f[k]=p[k];}
  }else if(part==='joints'){
   f.assembly=p.assembly;f.joints=p.joints;f.drawerFixing=p.drawerFixing;

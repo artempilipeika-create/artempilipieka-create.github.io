@@ -169,10 +169,10 @@ export function applyKitchenParameters(adapter,parameters,existing){
   if(source.assistant_carcass)continue;
   const k=kitchenSettings(source);
   if(!k){
-   if(planned&&['lower','upper','tall'].includes(kitchenGroup(source)))updated.set(source.item_id,projectStockKitchen(source,p,adapter.room,id=>adapter.material(id)));
+   if(planned&&['lower','upper','tall'].includes(kitchenGroup(source)))updated.set(source.item_id,projectStockKitchen(source,p,adapter.room,id=>adapter.material(id),adapter.state.kitchenParameters??{}));
    continue;
   }
-  const next=planned?projectStockKitchen(source,p,adapter.room,id=>adapter.material(id)):sourceOffsets(source,p);
+  const next=planned?projectStockKitchen(source,p,adapter.room,id=>adapter.material(id),adapter.state.kitchenParameters??{}):sourceOffsets(source,p);
   if(p.back!=='module'&&(next.kitchenFilling||sourceHasBack(next))){
    const b=projectBackMount(p.back,p.backOffset);
    if(next.kitchenFilling){
@@ -372,14 +372,17 @@ function applyKitchenFinishes(items,id,materials){
  for(const it of items){
   if(it.assistant_carcass?.group_id!==id)continue;
   const key=it.item_id.slice(id.length+1),role=materialRole(key,it);
+  const rules=it.assistant_carcass.spec.workRules;
   if(materials.parts[key])it.body_variant_id=materials.parts[key];
+  else if(rules?.rear?.material&&role==='back'&&!key.startsWith('drawer-')&&rules.rear.thickness===it.blank_thickness_mm)it.body_variant_id=rules.rear.material;
+  else if(rules?.drawer?.bottom&&/^drawer-\d+-\d+-bottom$/.test(key)&&!it.assistant_carcass.spec.kitchenOverrides?.includes('drawers'))it.body_variant_id=rules.drawer.bottom;
   else if((it.blank_thickness_mm===18||role==='body'&&it.assistant_carcass.spec.thickness===16&&it.blank_thickness_mm===16)&&['body','front'].includes(role))it.body_variant_id=materials[role];
  }
 }
 
 export function plannedCabinetFields(adapter,fields,prefs,carrier){
  return projectKitchenFields(fields,prefs,adapter.room,{feet:kitchenFootHeight(fields),
-  worktop:carrier?.countertopThicknessMm??38});
+  worktop:carrier?.countertopThicknessMm??38,previous:adapter.state.kitchenParameters});
 }
 
 function refitPlannedPenals(adapter,items,preferences){
@@ -690,7 +693,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    else if(isCornerBodyBoard(spec,key)||key==='corner-strip-edge-face')it.body_variant_id=m[role];
    else if(['back','plinth'].includes(role)){
     const previous=target?.items.find(p=>p.item_id===it.item_id);
-    if(previous&&!target.metadata.spec.kitchenMaterials?.parts?.[key])it.body_variant_id=previous.body_variant_id;
+    if(previous&&!target.metadata.spec.kitchenMaterials?.parts?.[key]&&previous.blank_thickness_mm===it.blank_thickness_mm&&!(role==='back'&&(spec.workRules?.rear?.material||spec.workRules?.drawer?.bottom)))it.body_variant_id=previous.body_variant_id;
    }
    if(isBase(spec.kitchenModel)&&draft.state.countertopSettings?.joint&&
       key===(spec.kitchenModel==='base-dishwasher'?'dishwasher-face':'bottom'))

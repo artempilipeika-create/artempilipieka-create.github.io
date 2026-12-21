@@ -1,7 +1,7 @@
 import {applyAssistantPlan,prepareAssistantPlan} from './assistant-model.mjs';
 import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 import {applyKitchenLayout,quickKitchenLayouts} from './kitchen-layouts.mjs?v=20261212-smart-wall';
-import {startKitchenPlanning} from './kitchen-planning.mjs';
+import {startKitchenPlanning,currentKitchenSetup} from './kitchen-planning.mjs';
 import {kitchenRowSpace} from './kitchen-row-space.mjs';
 import {resizePhotoBody} from './photo-dimensions.mjs';
 import {roomError,roomReady} from './room-plan.mjs';
@@ -81,7 +81,7 @@ export class QuickEstimate {
     const assumptions=node('p'),status=node('p'),submit=node('button','Создать черновик');
     status.setAttribute('role','alert');submit.type='submit';
     const updateLayout=()=>{
-      const plans=quickKitchenLayouts(wall.input.valueAsNumber,selectedPlan);
+      const plans=quickKitchenLayouts(wall.input.valueAsNumber,selectedPlan,currentKitchenSetup(app.adapter)?.standards?.step);
       layout.hidden=product.value!=='kitchen'||!plans.length;
       if(layout.hidden)return;
       const current=chosenKey?plans.find(p=>p.key===chosenKey):plans[0];
@@ -165,7 +165,7 @@ export class QuickEstimate {
     let draft,plans;
     const notes=['Черновик быстрого расчёта'];
     if(product==='kitchen'){
-      plans=quickKitchenLayouts(length);
+      plans=quickKitchenLayouts(length,null,currentKitchenSetup(a)?.standards?.step);
       if(!plans.length)throw Error('Укажите длину стены от 1600 до 6000 мм.');
       if(selectedPlan){
         if(selectedPlan.length!==length)throw Error('Проверьте длину стены.');

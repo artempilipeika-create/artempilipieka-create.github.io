@@ -13,6 +13,7 @@ import {hingeCatalogue,lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
 import {checkEdging} from './edging.mjs';
 import {corniceHeight,topTrimSettings} from './kitchen-top-trims.mjs';
 
+import {applyTier,fetchBoards} from './workshop-rules.mjs';
 import {newKitchenSettings} from './case-settings.mjs';
 export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
@@ -23,7 +24,7 @@ export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowe
  upperBack:'overlay',upperHanger:'auto',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
  penalLowerHandle:null,frontMaterialId:KITCHEN_OAK_FRONT});
 export const KITCHEN_DRAWER_BOARD='48643b1e-bccb-517a-85d1-a5368682088a'; // BYSPAN 16 мм, Белый 601 PE
-export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction','gaps'];
+export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction','gaps','depth','shelf','lift','worktopDepth'];
 const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 
 export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
@@ -36,7 +37,8 @@ export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+pr
  return {top,elevation,height,mezzanine,finish};
 }
 
-export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT,drawers=null,kb=null){
+export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT,drawers=null,kb=null,standards=null){
+ await fetchBoards(bridge,standards);
  await Promise.all([DEFAULT_MATERIALS.body_variant_id,front,...(kb?.sku==='KB 94'?[KITCHEN_DRAWER_BOARD]:[])].filter(id=>!bridge.material(id)).map(async id=>{
   bridge.cacheMaterial(await bridge.request('/catalogue/materials/'+encodeURIComponent(id)));
  }));
@@ -57,7 +59,7 @@ export function startKitchenPlanning(adapter){
 
 export function kitchenManualOverrides(before,after){
  const fieldKeys={
-  gaps:['facadeGaps'],construction:['build'],hinge:['hinge'],drawers:['drawerSeries'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle','kitchenKB'],
+  depth:['depth'],shelf:['shelfFixing','shelfChoices'],lift:['loftLift'],worktopDepth:['worktopDepth'],gaps:['facadeGaps'],construction:['build'],hinge:['hinge','hingeSettings'],drawers:['drawerSeries','drawerPins','drawerHeights','drawerSystems','drawerLengths'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle','kitchenKB'],
   position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body'],edging:['edging'],feet:['feet','plinthHeight']
  };
  const values=(fields,keys)=>keys[0]==='materials'?fields.materials?.[keys[1]]:keys.map(k=>fields[k]??null);
@@ -108,7 +110,7 @@ export function normalizeKitchenPlanning(parameters){
  return prefs;
 }
 
-export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}={}){
+export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38,previous=null}={}){
  if(preferences?.lowerHeight==null)return fields;
  const result={...fields};
  const lower=fields.id.startsWith('base-'),upper=fields.id.startsWith('wall-')&&fields.id!=='wall-loft',tall=fields.id.startsWith('tall-');
@@ -131,7 +133,7 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
   if(tall&&inherited('height'))result.height+=feet-floor;
  }
  if(lower){
-  if(fields.id==='base-drawer-unit'&&inherited('drawers')&&preferences.lowerDrawers)
+  if(fields.id==='base-drawer-unit'&&inherited('drawers')&&inherited('drawerRule')&&preferences.lowerDrawers)
    result.drawerSeries=preferences.lowerDrawers;
   if(fields.id==='base-corner'&&inherited('hinge')&&preferences.lowerHinge&&['18845','79B9550'].includes(fields.hinge)){
    result.hinge=lowerBlindHinge(preferences.lowerHinge);
@@ -194,7 +196,7 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  if(fields.id==='tall-cargo'&&!fields.workshop.cargoFloor)result.workshop={...fields.workshop,cargoFloor:true,cargoAuto:true};
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),
-  ...(inherited('body')?{body:DEFAULT_MATERIALS.body_variant_id}:{})};
+  ...(inherited('body')&&!fields.materials.body?{body:DEFAULT_MATERIALS.body_variant_id}:{})};
  if(fields.kitchenModusFit){
   result.kitchenModusFit=structuredClone(fields.kitchenModusFit);
   result.handle=fields.handle;result.handlePosition=null;
@@ -213,15 +215,23 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
   }
  }
  // Drawer boards are selected per kit finish during construction; a stored manual choice is retained.
- return result;
+ return applyTier(result,preferences,fields,previous);
 }
 
 // Native library fragments retain their exact source and its supported dimensions.
-export function projectStockKitchen(item,prefs,room,lookup){
+export function projectStockKitchen(item,prefs,room,lookup,previous=null){
  if(prefs?.lowerHeight==null)return item;
  const lower=kitchenSettings(item),upper=item.module_type==='wall_cabinet';
  const fixed=sourceProduction(item)?.wall_special?.fixed_native;
- let next={...item,body_variant_id:DEFAULT_MATERIALS.body_variant_id,front_variant_id:item.front_variant_id?(prefs.frontMaterialId??KITCHEN_OAK_FRONT):null};
+ const tier=lower?'lower':upper?'upper':'tall';
+ const board=p=>p?.standards?.[tier]?.body;
+ // Library items have no kitchenOverrides. Only replace inherited values.
+ const oldBody=board(previous),newBody=board(prefs);
+ const inheritedBody=!previous||!item.body_variant_id||item.body_variant_id===(oldBody?.id??DEFAULT_MATERIALS.body_variant_id);
+ const inheritedFront=!previous||item.front_variant_id===(previous.frontMaterialId??KITCHEN_OAK_FRONT);
+ const nextBody=newBody?.thickness===18?newBody.id:DEFAULT_MATERIALS.body_variant_id;
+ let next={...item,body_variant_id:inheritedBody?nextBody:item.body_variant_id,
+  front_variant_id:item.front_variant_id&&inheritedFront?(prefs.frontMaterialId??KITCHEN_OAK_FRONT):item.front_variant_id??null};
  if(prefs.edging)next.edging={...prefs.edging};
  const back=lower?prefs.back:upper?prefs.upperBack:'module';
  if(!fixed&&back!=='module'&&sourceHasBack(item)){

@@ -26,10 +26,10 @@ import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
 import {msCabinetPlan} from './modus-ms161.mjs';
-const optionalSpecKeys=['facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
+const optionalSpecKeys=['workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','backDivider','surround','overallHeight'];
-const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
+export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
  ...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,
  ...(s.feet?{feet:s.feet}:{}),...(s.topFit?{topFit:s.topFit}:{}),...(s.bottomFit?{bottomFit:s.bottomFit}:{}),
  ...(s.dividerSetback!=null?{dividerSetback:s.dividerSetback}:{}),...(s.dividerPositions?{dividerPositions:s.dividerPositions}:{}),
@@ -314,7 +314,9 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
      item.blank_edge_code=[...old.blank_edge_code].map((bit,i)=>previousRequired[i]==='1'?generated.blank_edge_code[i]:bit).join('');
     }
    }
-   if(spec.edgeThickness===current.metadata.spec.edgeThickness)item.blank_edge_thickness_mm=old.blank_edge_thickness_mm;
+   if(spec.edgeThickness===current.metadata.spec.edgeThickness&&
+      (original?.blank_edge_thickness_mm!==old.blank_edge_thickness_mm||JSON.stringify(spec.edging?.groups)===JSON.stringify(current.metadata.spec.edging?.groups)))
+    item.blank_edge_thickness_mm=old.blank_edge_thickness_mm;
   }
   if(!old&&current){
    const firstSegment=generated.item_id.replace(/(:trim-(?:left|right))-\d+-(face|return|end)$/,'$1-$2');

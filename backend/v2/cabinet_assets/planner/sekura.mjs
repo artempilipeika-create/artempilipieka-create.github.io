@@ -7,6 +7,13 @@ export {shelfMounting};
 export const SEKURA='sekura-95388';
 function rows(it,host){
   const bearing=it.blank_binding?.gola_flush?shelfBearing(it,host):{rear:-it.depth/2,front:it.depth/2,depth:it.depth};
+  const rule=it.assistant_carcass?.spec?.workRules?.shelf;
+  if(rule&&(!it.blank_shelf||it.blank_shelf==='board/95388')){
+    const perSide=rule.count/2,free=bearing.depth-rule.front-rule.rear;
+    if(![2,3,4].includes(perSide)||Math.min(rule.front,rule.rear)<12||free<32*(perSide-1))
+      throw Error('Для '+rule.count+' полкодержателей измените отступы. Между осями оставьте не менее 32 мм.');
+    return Array.from({length:perSide},(_,i)=>bearing.rear+rule.rear+Math.round(2*free*i/(perSide-1))/2);
+  }
   const inset=Math.min(37,bearing.depth/4);
   return [bearing.rear+inset,bearing.front-inset];
 }
@@ -37,9 +44,9 @@ export function shelfSupportPlan(it,items){
       const opposite=items.filter(p=>shelfMounting(p)!=='none'&&p.blank_binding?.right_id===host.item_id&&Math.abs((p.elevation_mm||0)-(it.elevation_mm||0))<(p.blank_shelf||it.blank_shelf?32:5))
         .flatMap(p=>rows(p,host).map(z=>localPoint(p,p.rotation).z-local.z+z));
       if(opposite.length){
-        for(let i=0;i<2;i++){
+        for(let i=0;i<centers.length;i++){
           const direction=i===0?1:-1;
-          const fits=z=>z>=bearing.rear+3.95&&z<=bearing.front-3.95 && (i===0?z<=-3.95:z>=3.95) && opposite.every(v=>Math.abs(v-z)>(it.blank_shelf||items.some(p=>p.blank_shelf&&p.blank_binding?.right_id===host.item_id)?25:5));
+          const fits=z=>z>=bearing.rear+3.95&&z<=bearing.front-3.95 && (centers.length===2?(i===0?z<=-3.95:z>=3.95):centers.every((c,j)=>i===j||Math.abs(c-z)>=32)) && opposite.every(v=>Math.abs(v-z)>(it.blank_shelf||items.some(p=>p.blank_shelf&&p.blank_binding?.right_id===host.item_id)?25:5));
           if(!fits(centers[i])){
             const candidates=[32,8,16,24,-8,-16,-24,-32].map(d=>centers[i]+d*direction);
             const found=candidates.find(fits);if(found===undefined)return {parts:[],error:'Недостаточно места для встречных отверстий в перегородке.'};

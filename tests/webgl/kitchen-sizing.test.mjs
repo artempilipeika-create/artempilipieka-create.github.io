@@ -386,3 +386,21 @@ test('project plinth and worktop settings preserve the library donor and resize 
  assert.equal(result.bazis_sha256,base.bazis_sha256);
  assert.deepEqual([result.body_height,result.base_height,result.worktop_thickness,result.height],[674,150,36,824]);
 });
+
+test('VMD2 keeps separately assigned finishes after plinth is changed from 50 to 65',()=>{
+ const a=project(1800,2700);
+ const id='bazis.1ac4fadd97b7',model=sourceProduction({bazis_id:id});
+ const draft={item_id:'dryer',name:'Шкаф с сушкой',module_type:'wall_cabinet',width:600,height:720,depth:317,
+  x:0,z:-1541.5,rotation:0,elevation_mm:1458,base:'wall',base_height:0,body_height:720,shelves:[],
+  bazis_id:id,bazis_file:model.source_file,bazis_sha256:model.source_sha256,layout:'doors',drawers:0,handles:'handles'};
+ a.state.items.push(draft);
+ const body='00000000-0000-4000-8000-000000000001',front='00000000-0000-4000-8000-000000000002';
+ Object.assign(draft,{body_variant_id:body,front_variant_id:front});
+ const old={...KITCHEN_PLANNING_DEFAULTS,plinth:50,upperHeight:720,upperTop:'open',lowerHeight:858,apron:600};
+ a.state.kitchenParameters=old;
+ applyKitchenParameters(a,{...old,plinth:65},true);
+ const current=a.items.find(it=>it.item_id==='dryer');
+ assert.equal(current.body_variant_id,body);
+ assert.equal(current.front_variant_id,front);
+ assert.equal(current.bazis_sha256,draft.bazis_sha256);
+});

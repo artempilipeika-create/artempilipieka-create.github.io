@@ -190,6 +190,12 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
     hingeSetback=shift;faceFront-=shift;bodyFront-=shift;clearDepth-=shift;
    }
   }
+  const standard=!s.kitchenOverrides?.includes('drawers')&&['base-drawer-unit','tall-appliance'].includes(s.kitchenModel)?s.workRules?.drawer:null;
+  if(!allMetal&&standard?.length&&['ball','prime','prime-push'].includes(standard.family)){
+   if(standard.length>rail.length)throw Error('Направляющая '+standard.length+' мм не помещается. Доступно '+rail.length+' мм.');
+   rail=concealed?concealedRail(standard.length+3,bank.opening):railForOpening(standard.length+5,legacy);
+   if(rail.length!==standard.length)throw Error('Для этой направляющей нет выбранной длины.');
+  }
   const mountFront=bodyFront-(push?4:0),railLift=push?20:17,railRadius=concealed?(push?23.5:23):22.5;
   // Separate opposing screw axes on an 18 mm partition while keeping facade heights fixed.
   let stagger=0;
@@ -292,7 +298,11 @@ export function buildDrawerBoards(spec,banks,add){
     }
     return;
    }
-   const y=f.boxY,h=Math.floor(Math.min(f.y+f.height-10,f.boxTop??Infinity)-y),z=b.bodyFront-L/2;
+   const d=!spec.kitchenOverrides?.includes('drawers')&&['base-drawer-unit','tall-appliance'].includes(spec.kitchenModel)?spec.workRules?.drawer:null;
+   const wood=['ball','prime','prime-push'].includes(d?.family);
+   const y=f.boxY,available=Math.floor(Math.min(f.y+f.height-(wood?d.clearance:10),f.boxTop??Infinity)-y),z=b.bodyFront-L/2;
+   const h=wood&&d.side||available;
+   if(h>available)throw Error('Шуфляда '+(j+1)+' · высота боковины '+h+' мм, с учётом зазора доступно '+available+' мм.');
    if(b.rail.family==='concealed'){
     const depth=L-10,outer=b.mountWidth-13,inner=outer-36,cz=b.bodyFront-depth/2;
     if(h<70)throw Error('Шуфляда '+(j+1)+section+': для короба PRIME увеличьте высоту фасада.');

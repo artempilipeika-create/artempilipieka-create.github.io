@@ -6,7 +6,7 @@ import {resolveBlankBindings,assertRemovable} from './blank-bindings.mjs';
 import {applyChanges} from './mobility.mjs';
 import {validateBlank,geometryFromBlank,blankMaterialError} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {projectBackMount} from './panel-machining.mjs';
-import {KITCHEN_PLANNING_DEFAULTS,projectStockKitchen,startKitchenPlanning} from './kitchen-planning.mjs';
+import {KITCHEN_PLANNING_DEFAULTS,currentKitchenSetup,projectStockKitchen,startKitchenPlanning} from './kitchen-planning.mjs';
 import {fillingClearanceError} from './kitchen-filling-geometry.mjs';
 import {refitTrimPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {sameKitchenTrim} from './kitchen-trims.mjs';
@@ -56,7 +56,7 @@ export class StateAdapter{
     if(type==='base_cabinet')it.countertopJoint=this.state?.countertopSettings?.joint||'standard';
     const newKitchen=this.room.setup_complete===true&&kitchenGroup(it)&&
       !this.items.some(i=>kitchenGroup(i)||i.assistant_carcass?.spec.kitchenModel);
-    const parameters=this.state?.kitchenParameters??(newKitchen?KITCHEN_PLANNING_DEFAULTS:KITCHEN_PARAMETERS);
+    const parameters=this.state?.kitchenParameters??(newKitchen?currentKitchenSetup(this)??KITCHEN_PLANNING_DEFAULTS:KITCHEN_PARAMETERS);
     const back=projectBackMount(parameters.back);
     if(back&&!t?.production?.wall_special?.fixed_native&&sourceHasBack(it))it.kitchenBackMount=back;
     const draft=normalizeKitchen(withDefaultMaterials(sourceOffsets(it,parameters)));

@@ -62,3 +62,36 @@ def test_private_library_across_sessions_and_concurrent_edits(api, settings, adm
     assert api.delete(target[:-1] + '2').status_code == 200
     assert not api.get(products).json()['items']
     assert len(api.get(ROOT + '?kind=section').json()['items']) == 1
+
+
+def test_kitchen_library_matches_wardrobe_ownership_and_version_checks(api, settings, admin_user):
+    _, owner = create_client(settings, admin_user['user_id'])
+    _, other = create_client(settings, admin_user['user_id'])
+    login(api, owner)
+    url = ROOT + '?kind=kitchen'
+    spec = dict(recipe='base', width=600, height=722, depth=510, thickness=18, shelves=1, sections=1,
+                back=True, elevation=0, shelfSetback=5, shelfGap=1, edgeThickness=1, edgePolicy='front',
+                kitchenModel='base-swing', kitchenStandard=2, clearLayout=True, sectionShelves=[1],
+                kitchenMaterials=dict(body=str(uuid4()), front=str(uuid4()), parts={}),
+                kitchenWorktop=dict(depth=600, rearGap=71.5, fixedRear=True, offsets=dict(profile=.5, surface=20, plinth=50)),
+                feet=dict(layout='width', article='86502', front=80, rear=50), bottomFit='overlay',
+                joints=dict(top='confirmat', bottom='confirmat'), shelfChoices=[['board/confirmat']],
+                front=dict(swing='left', offset=90, autoHinges=True,
+                           hinges={'door-left': {'article': '112595'}}, topProfile=True))
+    module = dict(kind='kitchen', name='Нижняя 600', spec=spec)
+    assert api.post(ROOT, json={**module, 'spec': WARDROBE['spec']}).status_code == 422
+    assert api.post(ROOT, json={**module, 'project_id': str(uuid4())}).status_code == 422
+    created = api.post(ROOT, json=module)
+    assert created.status_code == 201, created.text
+    ref = created.json()
+    target = ROOT + '/' + ref['id'] + '?version=1'
+    assert api.get(url + '&q=600').json()['items'] == [{**module, **ref}]
+    assert not api.get(ROOT + '?kind=wardrobe').json()['items']
+    login(api, other)
+    assert not api.get(url).json()['items']
+    assert api.put(target, json=module).status_code == 409
+    assert api.delete(target).status_code == 409
+    login(api, owner)
+    assert api.put(target, json={**module, 'name': 'Мой образец'}).json()['version'] == 2
+    assert api.delete(target).status_code == 409
+    assert api.delete(target[:-1] + '2').status_code == 200

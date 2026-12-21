@@ -87,3 +87,37 @@
 .case-axes i{display:block;position:absolute;top:50%;transform:translate(-50%,-50%);width:9px;height:9px;background:#254739;border-radius:100%}
 .case-axes .dowel{background:#a66a2c;width:6px;height:6px}.case-axes .cam{outline:2px solid #87978b}
 .case-joint-note img{max-width:120px;max-height:80px;object-fit:contain}
+
+:is(#mf-production,dialog) .ws-block{min-width:0;grid-column:1/-1;margin:8px 0}
+:is(#mf-production,dialog) fieldset.ws-block{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:10px;padding:12px;border:1px solid #d5e0d8;border-radius:10px;margin:8px 0}
+:is(#mf-production,dialog) fieldset.ws-block>fieldset.ws-block{border:0;margin:0;padding:2px}
+:is(#mf-production,dialog) .ws-block legend{font-weight:600;max-width:100%;padding:0 6px}
+:is(#mf-production,dialog) .ws-block legend label,:is(#mf-production,dialog) .rule-band label{display:flex;align-items:center;gap:7px;cursor:pointer}
+:is(#mf-production,dialog) .ws-block :is(label,select,input,button){min-width:0;max-width:100%;box-sizing:border-box}
+:is(#mf-production,dialog) .ws-block :is(input:not([type=checkbox]),select){width:100%}
+:is(#mf-production,dialog) :is(.ws-block,.rule-band) input[type=checkbox]{width:17px;height:17px;flex:none;accent-color:#174d3c}
+:is(#mf-production,dialog) .ws-block :is(small,canvas,output,.production-matches,.ws-photo){grid-column:1/-1;max-width:100%;overflow-wrap:anywhere}
+:is(#mf-production,dialog) .ws-block canvas{margin:auto;display:block}
+:is(#mf-production,dialog) .ws-photo:empty{display:none}
+:is(#mf-production,dialog) .ws-photo img{width:128px;height:82px;object-fit:contain;display:block}
+:is(#mf-production,dialog) .ws-steps{display:flex;flex-wrap:wrap;gap:6px;align-items:end}
+:is(#mf-production,dialog) .ws-steps button{width:auto;padding:6px 9px}
+:is(#mf-production,dialog) .ws-block [hidden]{display:none!important}
+:is(#mf-production,dialog) fieldset.rule-band{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0;padding:8px;border:1px solid #d2e0d3;border-radius:8px}
+:is(#mf-production,dialog) .rule-band select{max-width:115px}
+:is(#mf-production,dialog) .rule-band:disabled>:not(legend){display:none}
+.ws-rules .ws-block summary{cursor:pointer;line-height:1.55}
+:is(#mf-production,dialog) fieldset.ws-block>button{align-self:end;height:44px}
+:is(#mf-production,dialog) fieldset.ws-block>label{align-self:end}
+:is(#mf-production,dialog) .ws-block output{word-break:normal}
+
+dialog.kitchen-library{box-sizing:border-box;width:min(560px,95vw);max-height:85dvh;border:1px solid #ccd9cd;border-radius:16px;padding:18px;color:#183a2d}
+dialog.kitchen-library::backdrop{background:#17362970}
+.kitchen-library :is(header,article,form){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kitchen-library h2,.kitchen-library article div,.kitchen-library input{flex:1;min-width:125px;margin:0;overflow-wrap:anywhere}
+.kitchen-library small{display:block;color:#546959}
+.kitchen-library article{padding:10px 0;border-top:1px solid #dfe7df}
+.kitchen-library form{margin-top:16px}
+.kitchen-library :is(button,input){min-height:40px;padding:8px 12px;border:1px solid #b6ccbc;border-radius:8px;background:white;color:inherit}
+.kitchen-library button{cursor:pointer}
+.kitchen-library :is(button[type=submit],article button:first-of-type){background:#184e3a;color:white}

@@ -12,6 +12,15 @@ export function checkEdging(edging){
   throw Error('Выберите режим кромления и тип клея.');
 }
 
+export const bandNames={side:'Боковины',base:'Дно и крыша',partition:'Перегородки',rail:'Царги и рёбра',shelf:'Полки',drawer:'Стенки шуфляд',bottom:'Дно шуфляд из ЛДСП',back:'Задняя стенка из ЛДСП',front:'Фасады из ЛДСП',trim:'Доборы и фальшпланки'};
+export function bandRule(s,key,axis){
+ const groups=s.edging?.groups;if(!groups||key==='plinth'||key.startsWith('corner-strip-edge-'))return;
+ const k=key.replace(/^mezz-/,'');
+ const group=axis==='front'?'front':k.startsWith('drawer-')?k.endsWith('-bottom')?'bottom':'drawer':
+  k.startsWith('shelf-')?'shelf':k.startsWith('trim-')?'trim':k.startsWith('rail-')||k.includes('brace')?'rail':
+  k.startsWith('back')?'back':k.includes('divider')?'partition':axis==='side'?'side':'base';
+ return groups[group];
+}
 export function carcassEdgingCode(s,key,axis,code){
  const mode=s.edging?.mode;
  if(!mode)return code;
@@ -46,7 +55,29 @@ export function edgingControls(parent,initial,onChange=()=>{}){
  };
  const mode=makeSelect('Режим кромления',edgingModes,'mode');
  const adhesive=makeSelect('Клей для кромки',edgingAdhesives,'adhesive');
- const value=()=>({mode:mode.value,adhesive:adhesive.value});
+ const box=document.createElement('details'),head=document.createElement('summary');
+ head.textContent='Своя схема по группам деталей';box.append(head);
+ const note=document.createElement('small');note.textContent='Торцы указаны по детали. Съёмные полки, фасады и обязательные торцы у пазов сохраняют защиту. Толщина действует на выбранные торцы группы.';box.append(note);
+ const rows=[];
+ for(const [key,title] of Object.entries(bandNames)){
+  const value=initial?.groups?.[key],row=document.createElement('fieldset'),caption=document.createElement('legend'),on=document.createElement('input');
+  on.type='checkbox';on.checked=!!value;on.setAttribute('aria-label','Своя схема · '+title);
+  caption.append(on,' '+title);row.append(caption);row.className='rule-band';
+  const face=key==='front',bits=edgeSideNames.map((text,i)=>{
+   const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=face||(value?.edges??'1111')[i]==='1';
+   c.disabled=face;l.append(c,' '+text);row.append(l);return c;
+  });
+  const size=document.createElement('select');size.setAttribute('aria-label','Толщина ПВХ · '+title);
+  for(const t of face?[1,2]:[.4,.8,1,2,3])size.add(new Option(String(t).replace('.',',')+' мм',t));
+  size.value=value?.thickness??1;row.append(size);box.append(row);
+  on.onchange=()=>{row.disabled=!on.checked;};on.onchange();
+  rows.push(()=>on.checked?[key,{edges:bits.map(v=>+v.checked).join(''),thickness:Number(size.value)}]:null);
+ }
+ section.append(box);
+ const value=()=>{
+  const groups=Object.fromEntries(rows.map(read=>read()).filter(Boolean));
+  return {mode:mode.value,adhesive:adhesive.value,...(Object.keys(groups).length?{groups}:{})};
+ };
  section.addEventListener('change',()=>onChange(value()));
  parent.append(section);
  return value;

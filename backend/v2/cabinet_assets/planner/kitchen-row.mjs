@@ -1,3 +1,5 @@
+import {openModules} from './kitchen-library.mjs';
+import {applySizes} from './workshop-rules.mjs';
 import {kitchenChoices,facadeSelector} from './production-kitchen.mjs';
 import {articleSearch} from './article-picker.mjs';
 import {personalBar,mergeKitchenSettings,newKitchenSettings,kitchenSettingsFor} from './case-settings.mjs';
@@ -32,7 +34,8 @@ export class KitchenRowUI{
   document.getElementById('reset-view').before(this.button);
   const d=this.dialog=node('dialog');d.id='kitchen-row-gallery';d.className='kitchen-row-dialog';d.setAttribute('aria-label','Собрать кухню');
   const head=node('header');head.append(node('h2','Собрать кухню'));
-  const parameters=node('button','Параметры кухни');parameters.type='button';parameters.onclick=()=>this.openParameters();head.append(parameters);this.parameters=parameters;const close=node('button','Закрыть');close.onclick=()=>d.close();head.append(close);
+  const parameters=node('button','Параметры кухни');parameters.type='button';parameters.onclick=()=>this.openParameters();head.append(parameters);
+  const mine=node('button','Мои модули');mine.type='button';mine.onclick=()=>openModules(this.kitchen,d);head.append(mine);this.parameters=parameters;const close=node('button','Закрыть');close.onclick=()=>d.close();head.append(close);
   this.form=node('form');this.form.onsubmit=e=>{e.preventDefault();this.add();};
   this.notes=node('aside');const notes=this.notes;notes.className='kitchen-row-notes';notes.setAttribute('aria-label','Напоминание по исходникам Gola');
   notes.append(node('strong','Добавить два фрагмента БАЗИС с Gola'));
@@ -237,7 +240,7 @@ export class KitchenRowUI{
     }catch(error){status.textContent=error.message;}finally{recolor.disabled=false;}
    };
   }
-  const readProduction=kitchenChoices(construction,initial);
+  const readProduction=kitchenChoices(construction,initial,path=>this.app.bridge.request(path));
   const fillers=fieldset(open('Проставки и зашивки'),'Участок кухни');
   const wallForTrim=select(fillers,'Стена проставки',Object.keys(rowWalls).map(w=>[w,'Стена '+w]),this.wall);
   const tierForTrim=select(fillers,'Ряд проставки',[['base','Нижний'],['wall','Верхний'],['mezzanine','Антресоль']],this.tier);
@@ -319,17 +322,28 @@ export class KitchenRowUI{
   if(draft?.applied)account.append(node('strong','Выбран вариант «'+draft.applied+'»'));
   personalBar(account,this.app.bridge,'kitchen',part=>kitchenSettingsFor(readValues(),part),(part,settings,chosen)=>{
    const values=mergeKitchenSettings(readValues(),part,settings);
+   if(part==='production'&&values.standards){
+    // Leave dimensions already entered for this customer intact.
+    const sizes=structuredClone(values.standards);
+    if(lowerHeight.valueAsNumber!==initial.lowerHeight&&sizes.lower)delete sizes.lower.height;
+    if(apron.valueAsNumber!==initial.apron)delete sizes.apron;
+    if(upperLine.valueAsNumber!==initial.upperLine&&initial.upperLine!=null&&sizes.upper)delete sizes.upper.height;
+    if(mezzOn.checked!==Boolean(initial.upperMezzanine)||mezzOn.checked&&mezzHeight.valueAsNumber!==initial.upperMezzanine?.height){
+     delete sizes.loft;delete sizes.projection;
+    }
+    Object.assign(values,applySizes({...values,standards:sizes}),{standards:settings.standards});
+   }
    d.close();this.openParameters({values,name:name.value,joint:joint.value,applied:chosen??draft?.applied});
   });
   articleSearch(account,form);
   form.append(scroll,actions);
   form.onsubmit=async e=>{
    e.preventDefault();if(!form.reportValidity()||save.disabled)return;
-   const values=readValues();
    save.disabled=true;status.textContent='';
    try{
+    const values=readValues();
     values.upperHeight=kitchenUpperDimensions(values,a.room).height;
-    await fetchKitchenFinishes(this.app.bridge,values.frontMaterialId,values.lowerDrawers,values.upperKB);
+    await fetchKitchenFinishes(this.app.bridge,values.frontMaterialId,values.lowerDrawers,values.upperKB,values.standards);
     if(!d.open||a.state!==state)return;
     const ok=this.kitchen.change('Параметры кухни',()=>{
      applyKitchenParameters(a,values,true);
@@ -366,7 +380,9 @@ export class KitchenRowUI{
   const options=node('div');options.className='kitchen-layout-options';this.sizePlans.replaceChildren(label,options);
   const update=()=>{
    const length=input.valueAsNumber;this.planLength=Number.isFinite(length)?length:null;options.replaceChildren();
-   const proposals=input.checkValidity()?kitchenLayouts(length):[];
+   const step=currentKitchenSetup(a)?.standards?.step??50;
+   const proposals=input.checkValidity()?kitchenLayouts(length,false,step):[];
+   options.append(node('small','Шаг доборных тумб · '+step+' мм. Размеры техники сохраняются.'));
    if(!proposals.length){options.append(node('p','Для этой длины на выбранной стене нет готовой расстановки. Можно добавить шкафы по одному.'));return;}
    for(const plan of proposals){
     const card=node('article');card.append(node('strong',plan.title));

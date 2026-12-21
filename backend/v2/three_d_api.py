@@ -223,7 +223,11 @@ class KitchenMezzanine(StrictModel):
     projection: int = Field(ge=0,le=300,strict=True)
 
 
+from .production_standards import KitchenStandards
+
+
 class KitchenParameters(KitchenCabinetOffsets):
+    standards: KitchenStandards | None = Field(default=None, exclude_if=lambda v:v is None)
     facadeGaps: KitchenGaps | None = Field(default=None,exclude_if=lambda v:v is None)
     builds: KitchenRows | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHinge: Literal['112595','71B3550'] | None = Field(default=None,exclude_if=lambda v:v is None)

@@ -85,3 +85,44 @@ def test_drawer_heights_include_the_actual_perimeter_and_seams():
     assert bank.span() == 722
     assert bank.span(reveals=FacadeGaps(side=1, top=1, bottom=1, between=2)) == 720
     assert bank.span(reveals=FacadeGaps(side=2, top=2.5, bottom=3, between=4)) == 725.5
+
+
+def test_kitchen_standards_are_preserved_across_login_and_are_isolated(api, settings, admin_user):
+    _, user = create_client(settings, admin_user['user_id'])
+    _, other = create_client(settings, admin_user['user_id'])
+    login(api, user)
+    original = profile()
+    rules = dict(
+        step=25, apron=575, projection=5, worktopDepth=620,
+        lower=dict(height=710, depth=510, body=dict(id=str(uuid4()), thickness=16),
+                   shelf=dict(setback=5, gap=1, fixing='95388', count=6, front=32, rear=37)),
+        upper=dict(height=720, depth=320, hinge='71B3550', push='72255',
+                   rear=dict(layout='row', thickness=4, material=str(uuid4()), width=5, depth=6, offset=18)),
+        tall=dict(height=2250, drawer=dict(family='prime', length=450, side=96, clearance=15,
+                                          fixing='plank', bottom=str(uuid4()))),
+        loft=dict(height=340, lift='115818'))
+    original['settings']['standards'] = rules
+    original['settings']['case']['edging'] = dict(mode='standard', adhesive='eva', groups={'side': dict(edges='1011', thickness=.8)})
+    saved = api.post(ROOT, json=original)
+    assert saved.status_code == 201, saved.text
+    login(api, other)
+    assert api.get(LIST).json()['items'] == []
+    login(api, user)
+    loaded = api.get(LIST).json()['items'][0]['settings']
+    assert loaded['standards'] == rules
+    assert loaded['case']['edging'] == original['settings']['case']['edging']
+
+
+@pytest.mark.parametrize('bad', [
+    {'step': 0}, {'step': 301}, {'step': 0.5},
+    {'upper': {'body': {'id': str(uuid4()), 'thickness': 10}}},
+    {'upper': {'rear': dict(layout='row', thickness=4, material=str(uuid4()), width=3, depth=6, offset=18)}},
+    {'upper': {'hinge': 'not supported'}},
+    {'lower': {'drawer': dict(family='aq', length=450, side=90, clearance=10, fixing='auto')}},
+    {'tall': {'shelf': dict(setback=5, gap=1, fixing='95388', count=5, front=32, rear=37)}},
+])
+def test_bad_production_settings_are_rejected(bad):
+    candidate = profile()
+    candidate['settings']['standards'] = bad
+    with pytest.raises(ValidationError):
+        Preset.model_validate(candidate)

@@ -36,7 +36,7 @@ export function kitchenLoftFields(fields,host,projection){
  const {left,right}=host,width=Math.floor(right.x-left.x);
  return {...fields,loftHost:host.id,width,height:Math.min(fields.height,host.clearance),
   depth:Math.round(left.front-left.rear-18+projection),elevation:Math.round(left.bodyTop),
-  backMount:fields.hanger==='84457'?null:
+  backMount:fields.workRules?.rear&&fields.workRules.rear.layout!=='module'?fields.backMount:fields.hanger==='84457'?null:
    ['63467','66754'].includes(fields.hanger)&&!(host.backMount?.kind==='groove'&&host.backMount.offset>=18)?
     projectBackMount('perimeter',18):host.backMount?{...host.backMount}:null,
   swing:width>600?'pair':fields.swing,handle:'none'};

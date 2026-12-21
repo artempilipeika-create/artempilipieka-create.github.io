@@ -103,8 +103,12 @@ const runnerOptions={
   ['slimbox','Slimbox'],['slimbox-push','Slimbox PUSH'],...[88,120,171,203].map(n=>['aq-'+n,'AQ LineBox '+n])],
  internal:[['legrabox-inner-m','Blum LEGRABOX M'],['legrabox-inner-c','Blum LEGRABOX C'],['slimbox-inner','Slimbox']]
 };
-export function productChoices(parent,f,product){
+import {shelfEditor,rearEditor} from './standards-editor.mjs';
+import {mountFromRule} from './workshop-rules.mjs';
+export function productChoices(parent,f,product,request){
  const body=f.desk?null:bodyFields(parent,f);
+ const shelf=!f.desk?shelfEditor(parent,f.workRules?.shelf):null;
+ const rear=!f.desk?rearEditor(parent,f.workRules?.rear,request,'wardrobe'):null;
  const fasten=assemblyOptions(parent,{...f.assembly,...f.joints,topFit:f.topFit,bottomFit:f.bottomFit},
   {desk:!!f.desk,dresser:!!f.dresser,depth:f.depth});
  const edge=edgingControls(parent,f.edging);
@@ -122,6 +126,9 @@ export function productChoices(parent,f,product){
  return ()=>{
   const result=structuredClone(f);
   body?.(result);result.edging=edge();
+  const sr=shelf?.(),rr=rear?.();
+  if(sr||rr)result.workRules={...(sr?{shelf:sr}:{}),...(rr?{rear:rr}:{})};else delete result.workRules;
+  if(rr&&result.back&&result.backMount)result.backMount=mountFromRule(rr,result.backMount);
   const {top,bottom,topFit,bottomFit,...assembly}=fasten();
   result.joints={top,bottom:f.desk||result.bottomFit==='none'?'none':bottom};result.assembly=assembly;
   result.drawerFixing=methods.value;

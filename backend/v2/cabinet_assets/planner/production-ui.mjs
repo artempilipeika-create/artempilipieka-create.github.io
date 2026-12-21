@@ -16,9 +16,14 @@ function kitchenEditor(parent,initial,api){
  const height=lengthField(size,'Высота цоколя, мм',initial.plinthHeight??100,60,300);
  const thickness=lengthField(size,'Толщина столешницы, мм',initial.worktopThickness??38,12,100);
  const front=facadeSelector(common,initial.frontMaterialId,api);
- const read=kitchenChoices(parent,initial);
+ const read=kitchenChoices(parent,initial,api,true);
  parent.append(node('small','Зазоры применяются к обычным накладным фасадам. Для техники, рамок и профильных ручек сохраняются монтажные ограничения.'));
- return ()=>kitchenProfile({...initial,...read(),plinthHeight:height.valueAsNumber,worktopThickness:thickness.valueAsNumber,frontMaterialId:front.read()});
+ return ()=>{
+  const p={...initial,...read(),plinthHeight:height.valueAsNumber,worktopThickness:thickness.valueAsNumber,frontMaterialId:front.read()};
+  const lower=p.standards?.lower?.height,top=lower+p.plinthHeight+p.worktopThickness;
+  if(lower&&(top<600||top>1200))throw Error('Высота тумбы с опорами и столешницей должна быть от 600 до 1200 мм. Сейчас '+top+' мм.');
+  return kitchenProfile(p);
+ };
 }
 function library(root,api){
  const area=el('section','mp-panel'),list=el('div','mp-stack'),tabs=el('div','mp-tabs');
@@ -27,10 +32,10 @@ function library(root,api){
  let kind='wardrobe',serial=0;
  const find=node('button','Найти');find.type='submit';form.append(q,find);
  form.onsubmit=e=>{e.preventDefault();show(0);};
- for(const [id,title] of [['wardrobe','Шкафы'],['section','Наполнение секций']]){
+ for(const [id,title] of [['wardrobe','Шкафы'],['kitchen','Кухонные модули'],['section','Наполнение секций']]){
   const b=action(title,()=>{kind=id;q.value='';show(0);});b.dataset.kind=id;tabs.append(b);
  }
- area.append(tabs,form,list,node('p','Чтобы вставить копию, откройте «Собрать мебель» в конструкторе. Наполнение выбирается в нужной секции шкафа.'));
+ area.append(tabs,form,list,node('p','Чтобы вставить копию, откройте «Собрать мебель» в конструкторе. Модули кухни доступны в «Собрать кухню» → «Мои модули». Наполнение выбирается в нужной секции шкафа.'));
  root.append(area);
  async function show(offset){
   for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.kind===kind));
@@ -102,7 +107,7 @@ export async function productionPage(root,api,initial){
    const defaultLabel=el('label','mp-check'),pref=node('input');
    pref.type='checkbox';pref.checked=!!editing?.preferred;
    defaultLabel.append(pref,node('span','По умолчанию для новых изделий'));
-   const hint=node('small','Размеры задаются в проекте. Сохранение здесь не меняет готовые заказы.');
+   const hint=node('small',kitchen?'Пустые размеры можно задать в проекте. Изменения в заказе не затрагивают этот вариант.':'Размеры задаются в проекте. Сохранение здесь не меняет готовые заказы.');
    const status=el('div','mp-status',message);status.setAttribute('role','status');
    const controls=el('div','mp-stack'),search=node('div');
    form.append(head,defaultLabel,hint,status);
@@ -140,7 +145,7 @@ export async function productionPage(root,api,initial){
    form.append(actions);
    function render(){
     controls.replaceChildren();search.replaceChildren();
-    read=kitchen?kitchenEditor(controls,initial,api):productChoices(controls,initial,product);
+    read=kitchen?kitchenEditor(controls,initial,api):productChoices(controls,initial,product,api);
     articleSearch(search,controls);
    }
    render();

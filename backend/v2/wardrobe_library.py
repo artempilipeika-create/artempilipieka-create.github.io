@@ -15,7 +15,7 @@ from .constructor_access import require_design
 from .db import transaction
 from .security import error, identity, verified
 
-Kind = Literal['wardrobe', 'section']
+Kind = Literal['wardrobe', 'section', 'kitchen']
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Version = Annotated[int, Field(ge=1, le=2147483647)]
 Level = Annotated[int, Field(ge=0, le=10, strict=True)]
@@ -89,7 +89,19 @@ class Section(StrictModel):
         return self
 
 
-Template = Annotated[Wardrobe | Section, Field(discriminator='kind')]
+class KitchenModule(StrictModel):
+    kind: Literal['kitchen']
+    name: Name
+    spec: CarcassDesign
+
+    @model_validator(mode='after')
+    def module_only(self):
+        if not self.spec.kitchenModel or not self.spec.kitchenMaterials or self.spec.desk or self.spec.dresser:
+            raise ValueError('Нужен кухонный модуль с материалами.')
+        return self
+
+
+Template = Annotated[Wardrobe | Section | KitchenModule, Field(discriminator='kind')]
 PAGE_SIZE = 12
 
 

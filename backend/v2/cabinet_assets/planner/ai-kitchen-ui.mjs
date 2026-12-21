@@ -1,3 +1,4 @@
+import {saveModule,moduleFields} from './kitchen-library.mjs';
 import {gapControls,customGaps} from './facade-gaps.mjs';
 import {installedChoices} from './kitchen-installed-ui.mjs';
 import {isTW,kbLower} from './kitchen-installed.mjs';
@@ -120,7 +121,7 @@ export class AIKitchenUI{
   this.trims=el('div');this.trims.className='kitchen-trim-actions';
   for(const [side,label] of [['left','Фальшпланка слева'],['right','Фальшпланка справа']])
    this.trims.append(button(label,()=>{this.dialog.close();this.app.kitchenTrims.open(side);}));
-  head.append(this.title,this.trims,remove,button('Закрыть',()=>this.dialog.close()));
+  head.append(this.title,button('Сохранить модуль',()=>saveModule(this)),this.trims,remove,button('Закрыть',()=>this.dialog.close()));
   const content=el('div');content.className='ai-kitchen-body';this.form=el('form');this.form.onsubmit=e=>{e.preventDefault();this.save();};
   this.tabs=el('nav');this.tabs.className='ai-kitchen-tabs';this.tabs.setAttribute('aria-label','Параметры шкафа');
   this.form.id='ai-kitchen-fields';
@@ -253,7 +254,8 @@ export class AIKitchenUI{
   }
   catch(error){this.app.adapter.status(error.message);}
  }
- open(current,tab='size',wholeKitchen=false,newId=null,replaceSource=null){
+ open(current,tab='size',wholeKitchen=false,newId=null,replaceSource=null,template=null){
+  this.moduleSource=template;
   if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
   this.app.workspace?.panel('right',false);
   this.tallPicks={};
@@ -261,7 +263,7 @@ export class AIKitchenUI{
   this.worktopChoice=null;this.stockBox=null;
   this.previousShelves=null;this.current=current;this.replaceSource=replaceSource;const id=current?.metadata.spec.kitchenModel??newId;
   const carrier=current?.items.find(it=>it.countertopDepthMm!=null);
-  this.fields=current?kitchenFields(id,current.metadata.spec,this.app.adapter.state.kitchenShelfFixing,carrier?.countertopDepthMm):standardFields(this.app.adapter,id);
+  this.fields=current?kitchenFields(id,current.metadata.spec,this.app.adapter.state.kitchenShelfFixing,carrier?.countertopDepthMm):template?moduleFields(template.spec,currentKitchenSetup(this.app.adapter)):standardFields(this.app.adapter,id);
   if(current)this.fields.materials=kitchenMaterials(current);
   if(current&&vmud(this.fields))resolveUpperCorner(this.app.adapter,this.fields,current);
   if(id==='wall-loft'&&!current){
@@ -271,7 +273,7 @@ export class AIKitchenUI{
    const host=this.loftHosts.find(h=>h.id===(selected?.assistant_carcass?.group_id??selected?.item_id))??this.loftHosts[0];
    const setup=this.app.adapter.state.kitchenParameters?.upperMezzanine??KITCHEN_MEZZANINE_DEFAULT;
    this.loftProjection=setup.projection;
-   this.fields=kitchenLoftFields({...this.fields,height:setup.height},host,this.loftProjection);
+   this.fields=kitchenLoftFields({...this.fields,height:template?this.fields.height:setup.height},host,this.loftProjection);
   }else this.loftHosts=[];
   for(const tab of ['handles','hardware','light'])this.tabs.querySelector('[data-tab='+tab+']').hidden=id==='wall-loft';
   if(id==='wall-loft'&&['handles','hardware','light'].includes(tab))tab='size';
@@ -2010,8 +2012,8 @@ export class AIKitchenUI{
     const changes=kitchenManualOverrides(this.originalFields,fields);
     fields.kitchenOverrides=this.manual?changes:changes.filter(k=>['gaps','construction'].includes(k));
    }
-   if(isTall(fields.id)&&this.planning){
-    const changed=kitchenManualOverrides(this.originalFields,fields).filter(k=>['handle','position','gaps','construction'].includes(k));
+   if((isTall(fields.id)||fields.id==='wall-loft')&&this.planning){
+    const changed=kitchenManualOverrides(this.originalFields,fields);
     if(changed.length)fields.kitchenOverrides=[...new Set([...(fields.kitchenOverrides??[]),...changed])];
    }
    const gid=this.change('Параметры кухонных шкафов',()=>{

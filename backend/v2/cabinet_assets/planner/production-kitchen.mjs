@@ -13,7 +13,8 @@ import {edgingControls} from './edging.mjs';
 import photos from './door-photos/sources.json' with {type:'json'};
 import {gapControls} from './facade-gaps.mjs';
 const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
-export function kitchenChoices(construction,initial){
+import {standardsEditor} from './standards-editor.mjs';
+export function kitchenChoices(construction,initial,request,account=false){
   const fieldset=(parent,title)=>{const box=node('fieldset');box.append(node('legend',title));parent.append(box);return box;};
   const field=(parent,title,input)=>{
    const label=node('label',title);label.append(input);parent.append(label);input.setAttribute('aria-label',title);return input;
@@ -149,6 +150,7 @@ export function kitchenChoices(construction,initial){
     kb:handle.value==='kb'?kb.read():undefined,
     pull:handle.value==='kb'?{...KITCHEN_HANDLE_DEFAULT,article:'none',edge:'bottom'}:handle.value==='module'?null:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})}});
   };
+  const standards=standardsEditor(construction,initial.standards,request,account);
   const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},'lower');
   const hardware=fieldset(open('Нижний ряд · фурнитура'),'Петли и направляющие');
   const hinge=select(hardware,'Петли нижнего ряда',[
@@ -189,7 +191,13 @@ export function kitchenChoices(construction,initial){
   const gaps=[['lower','Нижние тумбы'],['upper','Верхние шкафы'],['tall','Пеналы']].map(([key,title])=>
    [key,gapControls(construction,title+' · зазоры фасадов',initial.facadeGaps?.[key])]);
   return ()=>{
-   const low=lower(),high=upper();return {builds:Object.fromEntries(builds.map(([tier,read])=>[tier,read()])),
+   const low=lower(),high=upper(),rules=standards();
+   for(const [k,selection] of [['lower',low],['upper',high]]){
+    const tier=rules[k],r=tier?.rear;
+    if(r&&selection.back==='perimeter'&&k==='lower'&&selection.backOffset+r.width>=80)throw Error('Паз нижнего ряда выходит за ширину царги 80 мм.');
+    if(tier?.body&&selection.kb&&tier.body.thickness!==(selection.kb.sku==='KB 94'?16:18))throw Error('Толщина корпуса несовместима с '+selection.kb.sku+'.');
+   }
+   return {standards:rules,builds:Object.fromEntries(builds.map(([tier,read])=>[tier,read()])),
     back:low.back,upperBack:high.back,upperHanger:high.hanger,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
     lowerHinge:hinge.value||undefined,lowerDrawers:runners.value||undefined,
     lowerHandle:low.pull,upperHandle:high.pull,upperKB:high.kb,tallHandle:tall().pull,penalLowerHandle:penal().pull,

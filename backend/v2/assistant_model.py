@@ -22,7 +22,11 @@ def niche_address(slot):
     return 3, (slot - 66) % 11, slot >= 77
 
 
+from .production_standards import EdgeGroups, WorkshopRules
+
+
 class EdgingSettings(StrictModel):
+    groups: EdgeGroups | None = Field(default=None, exclude_if=lambda v:v is None)
     mode: Literal['economy', 'standard', 'premium']
     adhesive: Literal['eva', 'pur']
 
@@ -1089,6 +1093,7 @@ KitchenGaps = dict[Literal['upper','lower','tall'], FacadeGaps]
 
 
 class CarcassDesign(CarcassSpec):
+    workRules: WorkshopRules | None = Field(default=None, exclude_if=lambda v:v is None)
     facadeGaps: FacadeGaps | None = Field(default=None,exclude_if=lambda v:v is None)
     handleGroups: dict[Literal['doors','upper','drawers'],PullGroup] | None = Field(default=None,exclude_if=lambda v:v is None)
     coupeMS161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1107,7 +1112,7 @@ class CarcassDesign(CarcassSpec):
     kitchenLiftArticle: Literal['115816','115818','115812','115813','115817','118034'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
-    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction','gaps']] | None = Field(default=None,max_length=15,exclude_if=lambda v:v is None)
+    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction','gaps','depth','shelf','lift','worktopDepth','drawerRule']] | None = Field(default=None,max_length=20,exclude_if=lambda v:v is None)
     kitchenPullMap: dict[Annotated[str,Field(pattern=r'^(door-(left|right)|drawer-0-[0-9]-face)$')],KitchenHandlePreset] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     kitchenBasePull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
     kitchenModusFit: InstalledProfile | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1436,7 +1441,7 @@ class CarcassDesign(CarcassSpec):
         sink = kind == 'base-corner' and o.sink
         floor = not kind.startswith('wall-')
         recipe = 'sink' if sink else 'base' if kind.startswith('base-') else 'shelves' if kind.startswith('tall-') else 'wall'
-        if (self.recipe != recipe or self.thickness != 18 or self.width > 1200 or self.sections != 1 or
+        if (self.recipe != recipe or self.thickness not in ((16, 18) if kind in ('tall-storage','tall-open') else (18,)) or self.width > 1200 or self.sections != 1 or
                 self.back != (not sink and not appliance) or bool(self.feet) != floor or not self.allowed_caps('overlay' if floor else None)):
             raise ValueError('Проверьте корпус, установку и заднюю стенку модуля.')
         fields = {'base-corner': {'blind','sink'}, 'wall-corner': {'blind'}, 'tall-appliance': {'ovenLevel','microwave','drawers'},
@@ -2029,8 +2034,10 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Проверьте корпус, фасады и петли кухонного модуля ИИ.')
             if loft and (self.front.hinges or self.front.handles or self.front.topProfile or self.surround):
                 raise ValueError('Антресоль проектируется отдельным корпусом с подъёмным фасадом.')
-            if self.thickness != (16 if kb and kb.sku=='KB 94' else 18) or self.shelves > 3 or self.width > 1200 or self.width > 600 and self.front.swing != 'pair' and not attached:
-                raise ValueError('Кухонный корпус из плиты 18 мм допускает до трёх полок и до 600 мм на одну дверь.')
+            allowed_boards = (16,18) if (self.kitchenModel in ('base-swing','base-sink','wall-swing') and not kb
+                              and not self.sinkDrawer and not self.kitchenBasket and not self.kitchenModusFit and not self.surround) else (16 if kb and kb.sku=='KB 94' else 18,)
+            if self.thickness not in allowed_boards or self.shelves > 3 or self.width > 1200 or self.width > 600 and self.front.swing != 'pair' and not attached:
+                raise ValueError('Проверьте толщину корпуса, допустимы до трёх полок и до 600 мм на одну дверь.')
             if bool(self.feet) != lower or not self.allowed_caps('overlay' if lower else 'none' if dryer and kit['profile'] else None):
                 raise ValueError('Проверьте дно, царги и опоры кухонного модуля ИИ.')
             if lower and (not self.joints or self.joints.top == 'none'):
@@ -2306,7 +2313,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Дно должно быть толще 16 мм для выбранной муфты.')
         divider_cam_depth=216 if self.kitchenModel else 176
         if self.joints:
-            if self.thickness not in (16,18,25) or self.kitchenModel and self.thickness!=18 and not self.kitchenKB or not self.kitchenModel and self.recipe not in ('shelves','divided'):
+            if self.thickness not in (16,18,25) or self.kitchenModel and self.thickness!=18 and not (self.thickness==16 and self.kitchenModel in ('base-swing','base-sink','wall-swing','tall-storage','tall-open')) or not self.kitchenModel and self.recipe not in ('shelves','divided'):
                 raise ValueError('Проверьте толщину деталей корпуса для выбранного крепежа.')
             for level in ('top','bottom'):
                 minimum=divider_cam_depth if self.dresser and level=='top' else 276
@@ -2323,7 +2330,7 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Крепёж не помещается на торце. Измените отступ или количество точек.')
                 elif getattr(self.joints,level)=='cam_dowel' and cap_depth<minimum:
                     raise ValueError(f'Глубина для эксцентриков со шкантами от {minimum} мм.')
-        if self.dividerSetback is not None and (self.shelfSetback not in (1,5) or self.recipe not in ('shelves','divided')):
+        if self.dividerSetback is not None and (self.shelfSetback not in (1,5) and not (self.workRules and self.workRules.shelf) or self.recipe not in ('shelves','divided')):
             raise ValueError('Отступ полки шкафа 5 мм, внутренней стойки 1 мм. Для прежних моделей допустим отступ полки 1 мм.')
         if self.dividerPositions is not None:
             if self.recipe!='divided' or len(self.dividerPositions)!=self.sections-1:

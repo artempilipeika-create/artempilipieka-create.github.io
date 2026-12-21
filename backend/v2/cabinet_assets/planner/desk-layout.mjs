@@ -96,7 +96,7 @@ export function deskSpec(fields){
  if(!Number.isInteger(deskOverhang)||deskOverhang<0||deskOverhang>maxDeskOverhang)
   throw Error('Выступ столешницы задаётся в целых мм от 0 до '+maxDeskOverhang+'.');
  const center=desk==='center',sections=center||desk==='both'?3:desk==='straight'?1:2,sectionShelves=Array(sections).fill(0);
- const f={width,height,depth,thickness,desk,gluedPanels:fields.gluedPanels,edging:fields.edging,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
+ const f={width,height,depth,thickness,desk,workRules:fields.workRules,gluedPanels:fields.gluedPanels,edging:fields.edging,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
   clearLayout:true,drawerFixing:fields.drawerFixing??'confirmat',assembly:fields.assembly,joints:{top:fields.joints?.top??'cam_dowel',bottom:'none'}};
  if(sections>1){
   const heights=deskFrontHeights(fields);

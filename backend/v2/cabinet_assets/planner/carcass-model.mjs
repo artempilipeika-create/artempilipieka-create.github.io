@@ -27,7 +27,7 @@ import {hingeLoad} from './wardrobe-fronts.mjs';
 import {minimumDividerCamDepth} from './carcass-joints.mjs';
 import {surroundLayout,surroundParts,surroundPart} from './wardrobe-surround.mjs';
 import {blankItem,validateBlank,edgeMeters} from './blanks-model.mjs';
-import {carcassEdgingCode,checkEdging} from './edging.mjs';
+import {carcassEdgingCode,checkEdging,bandRule} from './edging.mjs';
 import {worldPoint,resolveBlankBindings} from './blank-bindings.mjs';
 import {deskHutchSpec} from './desk-layout.mjs';
 
@@ -179,14 +179,18 @@ export function buildCarcass(input={},options={}){
     const sinkBoard=!underSink&&!s.edging&&s.recipe==='sink'&&T>=10&&(!shelf||shelf.startsWith('board/'));
     const thin=T<10||shelf&&!shelf.startsWith('board/');
     const isFace=axis==='front'||key.startsWith('fold-return-door-');
-    const requiredEdges=underSink||framed||raw||thin?'0000':isFace||key==='plinth'||sinkBoard?'1111':key==='back'&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
+    const band=thin||framed||raw||grip||underSink||s.kitchenModusFit&&isFace?null:bandRule(s,key,axis);
+    const requiredEdges=underSink||framed||raw||thin?'0000':isFace||key==='plinth'||sinkBoard?'1111':key==='back'&&!band&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B,thickness:T,
       ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
-      x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness,
+      x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??band?.edges??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:band?.thickness??(isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness),
       ...(framed?{blank_front_frame:modusFrame||'Z1'}:{}),...(raw?{blank_front_material:special.material}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
-    if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
+    const rules=s.workRules;
+    if((key==='back'||key==='back-right'||key.startsWith('appliance-back-'))&&rules?.rear?.material&&rules.rear.thickness===T)item.body_variant_id=rules.rear.material;
+    if(/^drawer-\d+-\d+-bottom$/.test(key)&&rules?.drawer?.bottom&&T===(rules.drawer.family==='ball'?3:rules.drawer.family.startsWith('prime')?18:16))item.body_variant_id=rules.drawer.bottom;
+    else if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??(rules?.drawer?.family&&!['module','prime','prime-push','ball'].includes(rules.drawer.family)?rules.drawer.bottom:null)??null;
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
     const error=validateBlank(item,null,mount,s.kitchenKB,s.kitchenModusFit);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
@@ -290,7 +294,7 @@ export function buildCarcass(input={},options={}){
     const value=s.shelfChoices?.[section]?.[i]??defaultShelf;
     const selected=choice(value,t),{kind,thickness,scheme}=selected;
     const kitchenGlass=s.kitchenStandard>=2&&kind==='glass';
-    const setback=divided?(s.shelfSetback===SHELF_SETBACK?D/2-post.z-post.depth/2:18):
+    const setback=divided?(s.workRules?.shelf?Math.max(s.shelfSetback,D/2-post.z-post.depth/2):s.shelfSetback===SHELF_SETBACK?D/2-post.z-post.depth/2:18):
       kitchenGlass?Math.max(1,s.shelfSetback):s.shelfSetback+reserve,centre=(innerRear-setback)/2;
     const gap=shelfSideGap(s,selected,options.legacyGlassGap);
     if(scheme && D-innerRear-setback < (scheme==='cam_dowel'?minimumDividerCamDepth(s):s.kitchenModel==='base-swing'&&D<200?112:152))throw Error('Для выбранного крепежа недостаточно глубины полки после отступа.');
@@ -460,7 +464,7 @@ export function buildCarcass(input={},options={}){
   const back=backPanel(s);
   for(const [i,p] of backPieces(s,back).entries()){
     const suffix=s.backDivider==null?'':i?' · правая':' · левая';
-    add(i?'back-right':'back','Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ 3')+' мм'+suffix,'back',p.length,p.width,p.thickness,p.x,p.y,p.z,'0000');
+    add(i?'back-right':'back','Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ '+p.thickness)+' мм'+suffix,'back',p.length,p.width,p.thickness,p.x,p.y,p.z,'0000');
   }
   const envelope=surroundLayout(s,{doors:leaves,banks});
   const extras=surroundParts(s,envelope,prefix,options);

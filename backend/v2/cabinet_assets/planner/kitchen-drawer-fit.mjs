@@ -29,7 +29,10 @@ function fitAt(s,bank,behind,standard){
  }
  for(const face of bank.faces){
   if(!bank.series||face.manualBox||face.dryer)continue;
-  const variants=outside(bank.series).filter(({system,boxHeight})=>!face.guideLength||
+  const d=!s.kitchenOverrides?.includes('drawers')?s.workRules?.drawer:null;
+  const height=d?.family===bank.series?d.side:0;
+  const variants=outside(bank.series).filter(({system,boxHeight})=>!height||
+    (boxHeight??({'legrabox-m':90,'legrabox-c':177,'legrabox-f':241})[system]??Number(system.slice(3)))===height).filter(({system,boxHeight})=>!face.guideLength||
    metalDrawerSystems[system].sizes.some(size=>(!boxHeight||size.nativeHeight===boxHeight)&&
      size.kits.some(k=>!k.missing&&k.length===face.guideLength)));
   if(!variants.length)throw Error('В выбранной серии нет направляющей '+face.guideLength+' мм. Измените длину или верните «Авто».');

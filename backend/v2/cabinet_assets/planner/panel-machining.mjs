@@ -88,15 +88,19 @@ export function backSideTrim(b,side){
  if(!b.layout)return side==='right'?-b.width:0;
  return side===b.layout||b.layout==='both'?0:b.width;
 }
+export function thinBack(s){
+ const t=s.workRules?.rear?.thickness;
+ return t===4&&s.kitchenModel!=='tall-appliance'?4:3;
+}
 export function checkBackMount(s){
  const b=s.backMount;if(!b)return;
  const layouts=b.kind==='groove'?['sides','perimeter']:['left','right','both'];
  if(!s.back||s.backThickness||!['groove','rabbet'].includes(b.kind)||
    (b.layout!=null&&!layouts.includes(b.layout))||
    ![b.width,b.depth,b.offset??0].every(v=>Number.isFinite(v)&&Number.isInteger(v*2))||
-   b.width<3||b.depth<=1||b.depth>=s.thickness||(b.offset??0)<0||
+   b.width<thinBack(s)||b.depth<=1||b.depth>=s.thickness||(b.offset??0)<0||
    b.kind==='groove'&&b.offset==null||s.recipe==='base'&&b.layout==='perimeter'&&b.offset+b.width>=80||(b.offset??0)+b.width>=s.depth||b.kind==='rabbet'&&(b.offset??0)!==0)
-  throw Error('Проверьте посадку ХДФ 3 мм, глубину выборки и отступ от заднего торца.');
+  throw Error('Проверьте посадку ХДФ, глубину выборки и отступ от заднего торца.');
 }
 // Platforms are cut back for the appliance service space. Only the
 // cupboards above and below them have backs, never the appliance bay.
@@ -114,7 +118,7 @@ export function rearClearance(s,section='lower'){
 }
 export function rearProjection(s){
  if(s.backMount)return s.backMount.kind==='rabbet'&&!s.backMount.layout?s.backMount.width:0;
- return s.back&&!s.backThickness?3:0;
+ return s.back&&!s.backThickness?thinBack(s):0;
 }
 
 // Finished size and centre in carcass coordinates, shared by each separate box.
@@ -129,14 +133,15 @@ export function backPanel(s){
  }
  if(!b&&s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish==='vmud')
    return {length:w-13,width:h-3,thickness:3,x:s.front.swing==='left'?5:-5,y:1.5,z:-(d+3)/2};
- if(!b){const inset=s.kitchenStandard>=2?2:1;return {length:w-2*inset,width:h-2*inset,thickness:3,x:0,y:inset,z:-(d+3)/2};}
+ const sheet=thinBack(s);
+ if(!b){const inset=s.kitchenStandard>=2?2:1;return {length:w-2*inset,width:h-2*inset,thickness:sheet,x:0,y:inset,z:-(d+sheet)/2};}
  const grooved=b.kind==='groove',perimeter=grooved&&b.layout!=='sides';
  const bite=b.layout?b.depth-1:Math.floor(b.depth-1);
  const bottom=perimeter&&s.bottom!=='none'?bottomThickness-bite:1,top=perimeter?h-topThickness+bite:h-1;
  const left=-w/2+(grooved||b.layout==='left'||b.layout==='both'?leftThickness-bite:1);
  const right=w/2-(b.layout==='left'?1:rightThickness-bite);
- const innerFace=b.layout?(b.offset??0)+b.width:grooved?b.offset+(b.width+3)/2:0;
- return {length:right-left,width:top-bottom,thickness:3,x:(left+right)/2,y:bottom,z:-d/2+innerFace-1.5};
+ const innerFace=b.layout?(b.offset??0)+b.width:grooved?b.offset+(b.width+sheet)/2:0;
+ return {length:right-left,width:top-bottom,thickness:sheet,x:(left+right)/2,y:bottom,z:-d/2+innerFace-sheet/2};
 }
 
 export function backCut(s,key,legExtension){

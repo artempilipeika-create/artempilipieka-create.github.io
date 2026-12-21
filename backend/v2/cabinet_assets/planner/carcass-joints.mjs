@@ -29,7 +29,7 @@ const shelfConfirmats = {
   16: ['MF_confirmat_7x50_side_16.fr3d','fcb9117249ea0270cdb9bf4e9fb0a7a1396a4d567fe66413743b1d3ae174551c'],
   25: ['MF_confirmat_7x50_side_25.fr3d','4a150593daa0c051c43999785038ee084a2f38cbdde758fede483902e4933b72']
 };
-export const supportsCarcassJoints=s=>[16,18,25].includes(s.thickness)&&(!s.kitchenModel||s.thickness===18||s.kitchenKB?.sku==='KB 94'&&s.thickness===16);
+export const supportsCarcassJoints=s=>[16,18,25].includes(s.thickness)&&(!s.kitchenModel||s.thickness===18||['base-swing','base-sink','wall-swing','tall-storage','tall-open'].includes(s.kitchenModel)&&s.thickness===16);
 export const defaultDividerJoints=f=>({
  top:f?.assembly?.dividerTop??'cam_dowel',
  bottom:f?.assembly?.dividerBottom??'cam_dowel'

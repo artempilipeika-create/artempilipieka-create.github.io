@@ -12,6 +12,7 @@ from .auth_api import StrictModel
 from .db import transaction
 from .security import error
 from .wardrobe_library import Version, owner
+from .production_standards import KitchenStandards, WorkshopRules
 
 Product = Literal['wardrobe', 'coupe', 'dresser', 'bedside', 'desk', 'kitchen']
 Part = Literal['case', 'joints', 'hardware', 'production']
@@ -26,6 +27,7 @@ class FitSettings(StrictModel):
 
 
 class Cabinet(StrictModel):
+    workRules: WorkshopRules | None = None
     thickness: Literal[16,18,25]
     topFit: Fit = 'inset'
     bottomFit: Literal['inset','overlay','none'] = 'inset'
@@ -101,6 +103,7 @@ class ProductProfile(StrictModel):
 
 
 class KitchenProfile(StrictModel):
+    standards: KitchenStandards | None = None
     case: KitchenCase
     joints: KitchenJoints
     hardware: KitchenHardware
@@ -114,6 +117,9 @@ class KitchenProfile(StrictModel):
         tiers={'lower','upper','tall'}
         if any(set(group)!=tiers for group in (self.facadeGaps,self.case.builds,self.joints.builds)):
             raise ValueError('Укажите все три ряда кухни.')
+        if self.standards and self.standards.lower and self.standards.lower.height is not None:
+            if not 600 <= self.standards.lower.height + self.plinthHeight + self.worktopThickness <= 1200:
+                raise ValueError('Проверьте высоту тумбы с опорами и столешницей.')
         if self.case.back=='perimeter' and (self.case.backOffset or 0)>75.5:
             raise ValueError('Проверьте паз нижнего ряда.')
         return self

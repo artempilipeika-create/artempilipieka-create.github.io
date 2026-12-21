@@ -32,14 +32,15 @@ export const defaultShelf='board/95388';
 // after the doors and supports exist, never by changing the entire section.
 export const SHELF_SETBACK=5, BORED_PUSH_SETBACK=1;
 export function designShelfSetback(s){
- if(s.kitchenModel==='wall-loft')return 50; // gas spring
+ if(s.kitchenModel==='wall-loft')return Math.max(50,s.workRules?.shelf?.setback??0); // gas spring
  if(s.kitchenModel==='wall-corner'&&s.workshop?.cornerFinish!=='vmud'||
-    s.kitchenModel==='base-corner'&&!(s.kitchenStandard>=4))return 66; // internal corner brace
- return SHELF_SETBACK;
+    s.kitchenModel==='base-corner'&&!(s.kitchenStandard>=4))return Math.max(66,s.workRules?.shelf?.setback??0); // internal corner brace
+ return s.workRules?.shelf?.setback??SHELF_SETBACK;
 }
 // Side clearances refer to the finished, edged shelf. A saved zero is kept
 // when reconstructing an existing scene, upgraded only when designing a wardrobe.
 export function designShelfGap(s){
+ if(s.workRules?.shelf)return s.workRules.shelf.gap;
  const gap=s.shelfGap??0;
  if(s.kitchenModel||s.workshop||s.desk||s.dresser||!['shelves','divided'].includes(s.recipe??'shelves'))return gap;
  return gap===0?1:gap;
@@ -66,7 +67,7 @@ export function choice(value,boardThickness){
  return {kind,thickness,hardware};
 }
 export function shelfRows(fields){
- return fields.sectionShelves.map((count,section)=>Array.from({length:count},(_,i)=>fields.shelfChoices?.[section]?.[i]||defaultShelf));
+ return fields.sectionShelves.map((count,section)=>Array.from({length:count},(_,i)=>fields.shelfChoices?.[section]?.[i]||(fields.workRules?.shelf?.fixing&&fields.workRules.shelf.fixing!=='module'?'board/'+fields.workRules.shelf.fixing:defaultShelf)));
 }
 export function fittingGap(article){
  // Minimum whole-mm clearance to the back of the slot, measured in each FR3D.
