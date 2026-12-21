@@ -29,6 +29,9 @@ export function measuredFeatures(scene){
       box(group,f.width+2*trim,trim,14,0,(f.height+trim)/2,1,'#dfded7');
     }else if(ROOM_APPLIANCES.includes(f.kind)){
       const fallback=equipmentFallback(f.kind,scene.factory.geometry);fallback.scale.set(f.width*S,f.height*S,Math.max(1,f.projection)*S);group.add(fallback);attachRoomEquipment(scene,group,f,fallback);
+    }else if(f.kind==='ventilation'&&f.width===f.height){
+      const bore=new THREE.Mesh(new THREE.CylinderGeometry(f.width*S/2,f.width*S/2,.01,48),new THREE.MeshStandardMaterial({color:'#34423f'}));
+      bore.rotation.x=Math.PI/2;bore.userData={ownMaterial:true,ownGeometry:true};group.add(bore);
     }else if(f.kind==='shaft'||f.kind==='column'){
       const solid=box(group,f.width,f.height,f.projection,0,0,0,wallCoating(settings,wall)?.color||settings.wallColor);solid.castShadow=true;solid.receiveShadow=true;solid.material.roughness=.92;
       if(f.elevation===0){const depth=f.projection,trimHeight=Math.min(65,f.height),y=-f.height/2+trimHeight/2;

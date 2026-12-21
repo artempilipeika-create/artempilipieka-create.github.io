@@ -70,6 +70,16 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
  const zero=door.elevation_mm,wall=at(host).x+sign*host.width/2,back=at(door).z-door.depth/2;
  const pivot=sign*(at(door).x-wall)-door.width/2+1.5;
  const blocked=shelves.map(([lo,hi])=>[lo-32,hi+32]);
+ if(spec.kitchenHood||spec.kitchenVent){
+  for(const p of items){
+   if(!p.item_id.startsWith(group_id+':'))continue;
+   const k=p.item_id.slice(group_id.length+1);
+   if(!/^(?:hood-|vent-|shelf-vent-|top$)/.test(k))continue;
+   const c=at(p),near=Math.abs(c.x-wall)-p.width/2;
+   if(near>Math.max(45,fit.armSpan?.[0]??0)||c.z+p.depth/2<back-85)continue;
+   blocked.push([p.elevation_mm-zero-32,p.elevation_mm+p.height-zero+32]);
+  }
+ }
  if(spec.kitchenDryer&&spec.kitchenDryer.side!==side){
   // The door's zero is the bottom edge of the leaf. The fitting is referenced to the side.
   const {bands,hingeClearance}=dryerLayout(spec);
@@ -153,7 +163,7 @@ function automaticAxes(door,items,own,opposing){
  // On opposite faces, independent drawer gaps can make shared drilling
  // impossible. Keep this plate out of the aligned group in that case.
  if(differentBanks&&opposing.length)own.blocked.push(...opposing.map(([a,b])=>[a-1,b+1]));
- else if(!spec.kitchenModel&&!spec.dresser&&!spec.desk&&['shelves','divided'].includes(spec.recipe)){
+ else if(spec.kitchenHood?.symmetric||!spec.kitchenModel&&!spec.dresser&&!spec.desk&&['shelves','divided'].includes(spec.recipe)){
   for(const p of items){
    if(p.item_id===own.id||!p.item_id.startsWith(group_id+':door-')||p.blank_axis!=='front'||
       p.rotation!==door.rotation||p.elevation_mm!==zero||p.height!==door.height||

@@ -58,17 +58,20 @@ function subtract(polys,tool){
 }
 function cutter(item,op){
  const W=item.blank_width_mm,L=item.blank_length_mm,T=item.blank_thickness_mm;
- const {line:[x,y,a,b],profile}=panelMachiningPlan(op,W,L,T),span=Math.hypot(a-x,b-y);
+ const circle=op===item.blank_vent;
+ const {line:[x,y,a,b],profile}=circle?{line:[op.u,op.v,op.u,op.v+1]}:panelMachiningPlan(op,W,L,T),span=Math.hypot(a-x,b-y);
  function point(x,y,z){
   const p={side:[T/2-z,y,x-W/2],horizontal:[y-L/2,z,x-W/2],front:[x-W/2,y,z-T/2],back:[y-L/2,W-x,z-T/2]}[item.blank_axis];
   return new THREE.Vector3(...p).multiplyScalar(.001);
  }
- const rings=[[x,y],[a,b]].map(([i,j])=>profile.map(([u,v])=>point(i-(b-y)*u/span,j+(a-x)*u/span,v)));
+ const rings=circle?[-1,T+1].map(z=>Array.from({length:48},(_,i)=>{
+  const theta=i*Math.PI/24;return point(x+Math.cos(theta)*op.diameter/2,y+Math.sin(theta)*op.diameter/2,z);
+ })):[[x,y],[a,b]].map(([i,j])=>profile.map(([u,v])=>point(i-(b-y)*u/span,j+(a-x)*u/span,v)));
  const polys=[rings[0].slice(),rings[1].slice()];
- for(let i=0;i<profile.length;i++){
-  const j=(i+1)%profile.length;polys.push([rings[0][i],rings[0][j],rings[1][j],rings[1][i]]);
+ for(let i=0;i<rings[0].length;i++){
+  const j=(i+1)%rings[0].length;polys.push([rings[0][i],rings[0][j],rings[1][j],rings[1][i]]);
  }
- const center=new THREE.Vector3();for(const p of rings.flat())center.add(p);center.divideScalar(2*profile.length);
+ const center=new THREE.Vector3();for(const p of rings.flat())center.add(p);center.divideScalar(2*rings[0].length);
  for(const face of polys)if(facePlane(face).distanceToPoint(center)>0)face.reverse();
  return polys;
 }
@@ -91,7 +94,8 @@ export function carvedGeometry(source,position,tools){
  return geometry;
 }
 export function machineBoardMeshes(factory,item,meshes,grain){
- const tools=item.blank_machining.map(op=>cutter(item,op));
+ const tools=(item.blank_machining??[]).map(op=>cutter(item,op));
+ if(item.blank_vent)tools.push(cutter(item,item.blank_vent));
  const boxes=tools.map(p=>new THREE.Box3().setFromPoints(p.flat()));
  for(const mesh of meshes){
   const original=mesh.geometry,oldKey=mesh.userData.geometryKey;
@@ -99,7 +103,7 @@ export function machineBoardMeshes(factory,item,meshes,grain){
   original.computeBoundingBox();
   const bounds=original.boundingBox.clone().translate(mesh.position);
   const active=tools.filter((_,i)=>boxes[i].intersectsBox(bounds));if(!active.length)continue;
-  const key=JSON.stringify(['machining',oldKey,mesh.position.toArray(),item.blank_axis,item.width,item.height,item.depth,item.blank_machining]);
+  const key=JSON.stringify(['machining',oldKey,mesh.position.toArray(),item.blank_axis,item.width,item.height,item.depth,item.blank_machining,item.blank_vent]);
   mesh.geometry=factory.acquire(key,()=>{
    const g=carvedGeometry(original,mesh.position,active);
    if(g.attributes.position.count)physicalPanelUV(g,{x:item.width,y:item.height,z:item.depth},grain,

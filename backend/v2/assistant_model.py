@@ -792,6 +792,42 @@ class WardrobeSurround(StrictModel):
     upper: SurroundUpper | None = Field(default=None, exclude_if=lambda v:v is None)
     cap: SurroundCap | None = Field(default=None, exclude_if=lambda v:v is None)
 
+class KitchenHood(StrictModel):
+    kind: Literal['builtIn','telescopic','custom']
+    bay: int = Field(strict=True,ge=300,le=1200)
+    align: Literal['left','center','right','custom']
+    offset: int = Field(strict=True,ge=0,le=1200)
+    rise: int = Field(strict=True,ge=120,le=2200)
+    diameter: int = Field(strict=True,ge=80,le=315)
+    channel: int = Field(strict=True,ge=90,le=1200)
+    coverDepth: int = Field(strict=True,ge=100,le=1200)
+    levels: int = Field(strict=True,ge=0,le=3)
+    fullShelves: bool = Field(strict=True)
+    symmetric: bool = Field(strict=True)
+
+
+class DuctSegment(StrictModel):
+    tier: Literal['body','mezz']
+    entry: Literal['hood','bottom','left','right']
+    exit: Literal['top','left','right','back']
+    cover: Literal['box','horizon']
+    diameter: int = Field(strict=True,ge=80,le=315)
+    channel: int = Field(strict=True,ge=90,le=1200)
+    coverDepth: float = Field(ge=100,le=1200)
+    x: float = Field(ge=0,le=1200)
+    y: float = Field(ge=0,le=3000)
+    z: float = Field(ge=0,le=1200)
+    outlet: float | None = Field(default=None,ge=0,le=1200,exclude_if=lambda v:v is None)
+
+
+class KitchenVent(StrictModel):
+    owner: str = Field(min_length=1,max_length=80)
+    target: str = Field(max_length=80)
+    cover: Literal['box','horizon']
+    height: int = Field(strict=True,ge=0,le=5000)
+    runs: list[DuctSegment] = Field(min_length=1,max_length=2)
+
+
 class KitchenDryer(StrictModel):
     fixings: list[KitchenShelfFixing] | None=Field(default=None,min_length=1,max_length=5,exclude_if=lambda v:v is None)
     side: Literal['left','right'] | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -1123,6 +1159,8 @@ class CarcassDesign(CarcassSpec):
     kitchenWallFlush: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenTallAlignment: KitchenTallAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
     hanger: UpperHanger | Literal['116404'] | None=Field(default=None,exclude_if=lambda v:v is None)
+    kitchenHood: KitchenHood | None = Field(default=None,exclude_if=lambda v:v is None)
+    kitchenVent: KitchenVent | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenDryer: KitchenDryer | None=Field(default=None,exclude_if=lambda v:v is None)
     sinkDrawer: SinkDrawer | None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenBasket: KitchenBasket | None=Field(default=None,exclude_if=lambda v:v is None)
@@ -1875,6 +1913,33 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Проверьте отступ паза под выбранный навес.')
             if code=='84457' and self.backMount:
                 raise ValueError('ПКМ-01 подходит для накладной ХДФ.')
+        hood=self.kitchenHood
+        if hood:
+            space=self.width-hood.bay
+            offset={'left':0,'right':space,'center':space//2,'custom':hood.offset}[hood.align]
+            rear=(self.backMount.offset or 0)+self.backMount.width if self.backMount and self.backMount.kind=='groove' else 0
+            if (self.kitchenModel!='wall-swing' or self.sections!=1 or self.shelves or self.kitchenKB or self.kitchenModusFit
+                    or self.bottomFit=='overlay' or (self.lighting or {}).get('bottom')
+                    or any(v and v<80+self.thickness for v in (offset,space-offset))
+                    or not hood.diameter+10<=hood.channel<=hood.bay-4*self.thickness
+                    or not rear+hood.diameter+self.thickness+10<=hood.coverDepth<=self.depth-5
+                    or hood.rise>self.height-2*self.thickness-100):
+                raise ValueError('Проверьте нишу вытяжки, размер канала и боковые отделения.')
+        if self.kitchenVent:
+            runs=self.kitchenVent.runs
+            if (self.kitchenModel not in ('wall-swing','wall-loft','wall-dryer','wall-vitrine')
+                    or len({r.tier for r in runs})!=len(runs)
+                    or bool(hood)!=any(r.entry=='hood' for r in runs)):
+                raise ValueError('Проверьте состав шкафов на пути вентиляции.')
+            for r in runs:
+                upper=self.surround and self.surround.upper if r.tier=='mezz' else None
+                if (r.tier=='mezz' and not upper or r.entry==r.exit or r.x>self.width
+                        or r.entry=='hood' and (not hood or upper or r.diameter!=hood.diameter or r.x!=offset+hood.bay/2)
+                        or r.exit=='top' and (r.y!=0 or r.entry not in ('hood','bottom'))
+                        or r.exit!='top' and not r.diameter/2<r.y<(upper.height if upper else self.height)-r.diameter/2
+                        or r.z<r.diameter/2+3 or r.z+r.diameter/2+self.thickness+3>r.coverDepth
+                        or r.outlet is not None and (r.exit!='back' or r.outlet>self.width)):
+                    raise ValueError('Вырез воздуховода выходит за пределы корпуса.')
         dryer=self.kitchenDryer
         if bool(dryer)!=(self.kitchenModel=='wall-dryer'):
             raise ValueError('Укажите комплект сушки для верхнего шкафа.')

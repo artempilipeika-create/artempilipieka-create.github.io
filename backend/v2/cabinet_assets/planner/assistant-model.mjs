@@ -26,7 +26,7 @@ import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
 import {msCabinetPlan} from './modus-ms161.mjs';
-const optionalSpecKeys=['workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
+const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','backDivider','surround','overallHeight'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
@@ -38,7 +38,7 @@ export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...
 // PostgreSQL JSONB may reorder object keys without changing their values.
 const ordered=v=>Array.isArray(v)?v.map(ordered):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
 const signature=v=>JSON.stringify(ordered(v));
-const geometry=i=>signature([i.item_id,i.blank_axis,
+const geometry=i=>signature([i.item_id,i.blank_axis,i.blank_vent??null,
  ...['x','z','rotation','elevation_mm','width','height','depth','blank_length_mm','blank_width_mm','blank_thickness_mm'].map(k=>i[k]==null?null:Number(i[k])),
  i.blank_binding?Object.fromEntries(Object.entries(i.blank_binding).filter(([key])=>key!=='mounting')):null]);
 export const sameAssistantSpec=(a,b)=>signature(a)===signature(b);
@@ -289,6 +289,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
     if(manualCuts?.length)item.blank_machining=[...generatedCuts,...manualCuts];
     else if(!generated.blank_machining)delete item.blank_machining;
    if(!generated.blank_shelf)delete item.blank_shelf;
+   if(!generated.blank_vent)delete item.blank_vent;
    if(!generated.blank_lamination)delete item.blank_lamination;
    if(!generated.blank_front_frame)delete item.blank_front_frame;
    if(!generated.blank_front_material)delete item.blank_front_material;

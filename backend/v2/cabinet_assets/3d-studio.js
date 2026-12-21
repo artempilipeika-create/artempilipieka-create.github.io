@@ -102,7 +102,7 @@
     const copy=make('span','mf3d-module-copy');copy.append(make('strong','',opt.label),make('span','',descriptionFor(it,opt.description)));
     const meta=make('span','studio-card-meta');
     const facts=make('span','studio-card-facts');
-    for(const fact of catalogueCardFacts(model,defaults,opt.exact))facts.append(make('span','',fact));
+    for(const fact of opt.adjustHood?['Ширина и положение на выбор','Выход вверх или в сторону · Ø160 мм']:catalogueCardFacts(model,defaults,opt.exact))facts.append(make('span','',fact));
     meta.append(facts);
     if(opt.bazis)meta.append(make('span','studio-source','БАЗИС'));
     const visual=make('span','studio-card-visual');
@@ -132,6 +132,11 @@
     }
     b.append(meta);
     b.onclick=()=>{if(!state)return;opt.bazis?addBazisModule(opt.bazis):opt.template?addTemplate(opt.template):addModule(opt.module);b.classList.add('studio-added');};
+    if(opt.adjustHood){
+      b.dataset.aiKitchen='wall-hood';b.dataset.width='600';b.dataset.category='wall';
+      b.title=opt.label;b.setAttribute('aria-label','Добавить '+opt.label);copy.lastChild.textContent=opt.description;
+      b.onclick=()=>document.dispatchEvent(new Event('mf:hood-add'));
+    }
     catalogue.set(b,{opt,it});root.append(b);
   };
   function nativeCatalogueGroup(root,query){
@@ -206,8 +211,9 @@
       group.append(make('h3','','Коммуникации'));
       for(const [kind,label,description,metaText,editLabel,search]of [
         ['socket','Розетка с заземлением','На стене или вентшахте — с привязкой по замеру.','1–4 розетки · размеры рамки изменяются','Расположение розеток','розетка розетки блок двойная тройная четверная с заземлением белая электричество tripo'],
+        ['ventilation','Отверстие вентиляции в стене','Подключение вытяжки прямо в стену.','Диаметр и высота оси от пола','Отверстия вентиляции','вентиляция отверстие вытяжка канал воздуховод труба'],
         ['shaft','Вентшахта / выступ стены','Выступ внутрь комнаты: у угла или на любом участке стены.','Ширина, глубина и высота по замеру','Расположение вентшахт','вентшахта вентшахты вент шахта вентиляция короб выступ стена']]){
-        const b=make('button','mf3d-module');b.type='button';b.dataset.category='communications';b.dataset.tags='communications';b.dataset.roomFeature=kind;b.dataset.width=kind==='shaft'?'600':'86';
+        const b=make('button','mf3d-module');b.type='button';b.dataset.category='communications';b.dataset.tags='communications';b.dataset.roomFeature=kind;b.dataset.width=kind==='shaft'?'600':kind==='ventilation'?'160':'86';
         b.dataset.search=search+' коммуникации';b.setAttribute('aria-label','Добавить: '+label);
         const visual=make('span','studio-card-visual');
         if(kind==='socket'){
@@ -215,6 +221,10 @@
         }else{
           const picture=document.createElementNS('http://www.w3.org/2000/svg','svg');picture.setAttribute('viewBox','0 0 600 400');picture.setAttribute('class','studio-preview studio-shaft-preview');picture.setAttribute('role','img');picture.setAttribute('aria-label','Вентшахта выступает из стены в комнату');
           picture.innerHTML='<rect width="600" height="400" fill="#efede6"/><path d="M65 326 340 380 535 313 258 260Z" fill="#d5d0c2"/><path d="M65 80 340 133 340 380 65 326Z" fill="#e3e0d7"/><path d="M340 133 535 66 535 313 340 380Z" fill="#f5f2e9"/><path d="M238 73 320 89 381 68 300 52Z" fill="#fbf9f1"/><path d="M238 73 320 89 320 344 238 328Z" fill="#d4d1c6"/><path d="M320 89 381 68 381 323 320 344Z" fill="#ede9df"/><path d="m238 328 82 16 61-21" fill="none" stroke="#a6aa9a" stroke-width="3"/>';
+          if(kind==='ventilation'){
+            picture.setAttribute('aria-label','Круглый выход воздуховода на стене');
+            picture.innerHTML='<rect width="600" height="400" fill="#efede6"/><path d="M75 64H525V336H75Z" fill="#e1ddd2"/><circle cx="300" cy="200" r="95" fill="#51645f" stroke="#fffdf5" stroke-width="15"/><circle cx="300" cy="200" r="75" fill="#354a43"/><path d="M170 200H430M300 70V330" stroke="#a8b9b1" stroke-dasharray="14 6" stroke-width="3"/>';
+          }
           visual.append(picture);
         }
         visual.append(make('span','studio-card-category','Коммуникации'),make('span','studio-card-add','+'));

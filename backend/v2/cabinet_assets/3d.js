@@ -522,13 +522,14 @@ function addCatalogueButton(root,opt){
   const defaults=model?.defaults||moduleDefs[opt.module];
   if(defaults){
     const meta=document.createElement('span');meta.className='studio-card-facts';
-    for(const fact of catalogueCardFacts(model,defaults,opt.exact)){
+    for(const fact of opt.adjustHood?['Ширина и положение на выбор','Выход вверх или в сторону · Ø160 мм']:catalogueCardFacts(model,defaults,opt.exact)){
       const line=document.createElement('span');line.textContent=fact;meta.append(line);
     }
     copy.append(meta);
   }
   b.append(icon,copy);
   b.onclick=()=>opt.bazis?addBazisModule(opt.bazis):(opt.template?addTemplate(opt.template):addModule(opt.module));
+  if(opt.adjustHood){b.dataset.aiKitchen='wall-hood';b.onclick=()=>document.dispatchEvent(new Event('mf:hood-add'));}
   root.append(b);
 }
 let activeModuleFilter='all',activeCatalogueScope='mine';
@@ -592,8 +593,8 @@ function renderModuleCatalogue(){
     if(baseChoice&&id!==globalThis.MF_GOLA.family(baseChoice).default_id)continue;
     const special=globalThis.MF_WALL_SPECIAL.choice(id);if(special&&id!==globalThis.MF_WALL_SPECIAL.family(special).default_id)continue;
     if(special?.family==='hood'&&special.fixed_native){
-      addCatalogueButton(groups.kitchen.get('wall'),{bazis:id,category:'wall',label:m.label,
-        description:special.description,search:'вытяжка встроенная ВМД2 '+special.source_file});
+      addCatalogueButton(groups.kitchen.get('wall'),{bazis:id,category:'wall',adjustHood:true,label:'Шкаф под вытяжку · ВМД2',
+        description:'Вытяжка, боковые отсеки и короб до вентиляции',search:'вытяжка воздуховод вентиляция встроенная ВМД2 '+special.source_file});
       continue;
     }
     const modern=globalThis.MF_MODERN_CABINETS.choice(id);
@@ -2034,6 +2035,11 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(payload.items.some(row=>row.blank?.size_step_mm===.5))payload.minimum_importer='9.9.90';
   if(payload.items.some(row=>row.blank?.edge_code?.includes('1')||row.wardrobe_trim||row.construction?.parts?.length))
     payload.minimum_importer='9.9.91';
+  if(state.items.some(it=>it.blank_vent)){
+    const problem=globalThis.MF_BLANKS_NATIVE?.routeIssue?.(state.items,state.room);
+    if(problem)throw Error(problem);
+    payload.minimum_importer='9.9.92';
+  }
   if(editable){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');

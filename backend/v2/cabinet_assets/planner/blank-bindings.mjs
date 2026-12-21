@@ -31,7 +31,7 @@ export function resolveBlankBindings(items,backMount,profile){
     const l=localPoint(left,left.rotation),r=localPoint(right,left.rotation);
     const start=l.x+left.width/2+b.gap_left_mm,end=r.x-right.width/2-b.gap_right_mm;
     const length=end-start,z=l.z+b.depth_offset_mm;
-    const minLength=/:shelf-dryer-(?:floor|[0-4])$/.test(item.item_id)?80:100;
+    const minLength=/:shelf-(?:dryer-(?:floor|[0-4])|(?:hood-floor|vent)-(?:left|right)(?:-\d+)?)$/.test(item.item_id)?80:100;
     if(!Number.isInteger(length)||length<minLength||length>3000)fail('Между стойками нет места для полки длиной '+minLength+'–3000 мм. Проверьте порядок стоек.');
     const front=z+item.depth/2;
     if(b.gola_setback_mm!=null&&(!b.gola_flush||![1,5].includes(b.gola_setback_mm)))fail('Проверьте отступ полки над Gola.');

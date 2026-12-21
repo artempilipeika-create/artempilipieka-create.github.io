@@ -319,7 +319,8 @@ def align_native(native, rows, scene, quote):
     # Keep the workshop positions through import. BAZIS's optional automatic
     # renumbering can replace them with sequential integers from local preferences.
     native['hierarchical_positions'] = False
-    native['minimum_importer'] = RELEASE_IMPORTER
+    if native.get('minimum_importer') != '9.9.92':
+        native['minimum_importer'] = RELEASE_IMPORTER
     native['production_release'] = {
         'quote_number':quote['number'], 'project_version':quote['snapshot']['project_version'],
         'parts':rows,
@@ -387,7 +388,7 @@ def packages(conn, project, workspace, quote):
         native = align_native(archive_source[-1],archive_source[-2],scene,quote)
         data['native_url'] = f'/api/v2/3d-projects/{project["project_id"]}/sales/native?quote_id={quote["quote_id"]}'
         data['native_sha256'] = sha256(native).hexdigest()
-        data['importer_version'] = RELEASE_IMPORTER
+        data['importer_version'] = json.loads(native)['minimum_importer']
         return data,archive_source,native
     return data,archive_source,None
 

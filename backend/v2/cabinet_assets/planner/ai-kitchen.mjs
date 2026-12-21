@@ -107,7 +107,8 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  // Legacy clear-opening profiles had 8 mm at either end. Editing converts them
  // to the source workshop run, while preserving their original depth position.
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
- return {id,...(id.startsWith('wall-')?{hanger:s?s.hanger??null:'auto'}:{}),...(id==='wall-dryer'?{dryerArticle:s?.kitchenDryer?.article??'38402',dryerGap:s?.kitchenDryer?.gap??250,
+ return {id,...(s?.kitchenHood?{kitchenHood:structuredClone(s.kitchenHood)}:{}),
+   ...(s?.kitchenVent?{kitchenVent:structuredClone(s.kitchenVent)}:{}),...(id.startsWith('wall-')?{hanger:s?s.hanger??null:'auto'}:{}),...(id==='wall-dryer'?{dryerArticle:s?.kitchenDryer?.article??'38402',dryerGap:s?.kitchenDryer?.gap??250,
     dryerFixings:Array.from({length:5},(_,i)=>s?.kitchenDryer?.fixings?.[i]??(i<s?.kitchenDryer?.count?'95388':shelfFixing??'95388')),
     dryerSide:s?.kitchenDryer?.side??'right',dryerFull:s?.kitchenDryer?.full??false,dryerCount:s?.kitchenDryer?.count??1}:{}),width:s?.width??m.defaultWidth??600,height:(s?.height??m.height??720)+(upper?.height??0),depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
    ...(isBase(id)?{worktopDepth:worktopDepth??s?.kitchenWorktop?.depth??600,rearGap:s?assemblyRearGap(s,surroundLayout(s).frontProjection,worktopDepth):null,...(s?.kitchenWorktop?.offsets?{offsets:{...s.kitchenWorktop.offsets}}:{})}:{}),
@@ -150,6 +151,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
 }
 import {checkInstalled,tallLayout,isTW,kbLower} from './kitchen-installed.mjs';
 export function kitchenSpec(f){
+ if(f.kitchenHood)f={...f,shelves:0,autoShelves:false};
  if(f.kitchenModusFit){
   const lower=kbLower(f.id)&&!isTW(f.kitchenModusFit);
   f={...f,handle:lower?'118124':'none',handlePosition:null};
@@ -201,6 +203,8 @@ export function kitchenSpec(f){
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
    shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:sink&&!f.sinkDrawer?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
+ if(f.kitchenHood)s.kitchenHood=structuredClone(f.kitchenHood);
+ if(f.kitchenVent)s.kitchenVent=structuredClone(f.kitchenVent);
  if(customGaps(f.facadeGaps))s.facadeGaps=customGaps(f.facadeGaps);
  if(f.kitchenModusFit)s.kitchenModusFit=structuredClone(f.kitchenModusFit);
  if(f.workRules){

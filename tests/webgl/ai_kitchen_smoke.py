@@ -197,7 +197,7 @@ def scenario(page, projects, pid):
     page.locator('#studio-toggle-library').click()
     page.locator('[data-studio-tab="catalog"]').click()
     page.locator('[data-module-filter="ai"]').click()
-    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+16
+    assert page.locator('#module-catalogue [data-ai-kitchen]:visible').count()==len(MODELS)+17
     expect(page.locator('#module-catalogue [data-ai-kitchen="dryer"]')).to_have_count(0)
     drawer_unit=page.locator('#module-catalogue [data-ai-kitchen="base-drawer-unit"]')
     expect(drawer_unit).to_have_count(1)

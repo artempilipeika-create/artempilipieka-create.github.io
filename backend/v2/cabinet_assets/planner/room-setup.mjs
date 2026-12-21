@@ -39,6 +39,8 @@ export class RoomSetup{
     app.listen(document,'mf:room-required',()=>{if(!this.dialog.open)this.open();});
     app.listen(document,'mf:socket-add',()=>this.openSockets(true));
     app.listen(document,'mf:sockets-edit',()=>this.openSockets(false));
+    app.listen(document,'mf:ventilation-add',()=>this.openShafts(true,'ventilation'));
+    app.listen(document,'mf:ventilations-edit',()=>this.openShafts(false,'ventilation'));
     app.listen(document,'mf:shaft-add',()=>this.openShafts(true));
     app.listen(document,'mf:shafts-edit',()=>this.openShafts(false));
     app.listen(document,'mf:room-equipment-edit',()=>this.openEquipment());
@@ -73,12 +75,12 @@ export class RoomSetup{
     if(kind)this.equipment.add(kind);else this.equipment.render(this.draft.features.find(f=>Object.hasOwn(EQUIPMENT,f.kind))?.id);
     this.equipment.list.querySelector('details[open] select')?.focus();this.dialog.scrollTop=0;
   }
-  openShafts(add=false){
+  openShafts(add=false,kind='shaft'){
     this.open();
-    if(!this.wasReady){this.error('Сначала укажите размеры комнаты, затем добавьте вентшахту ниже.');return;}
-    this.dialog.dataset.section='shafts';document.getElementById('room-setup-title').textContent='Расположение вентшахт';
+    if(!this.wasReady){this.error('Сначала укажите размеры комнаты, затем добавьте вентиляцию ниже.');return;}
+    this.dialog.dataset.section='shafts';document.getElementById('room-setup-title').textContent=kind==='shaft'?'Расположение вентшахт':'Отверстия вентиляции';
     document.getElementById('room-setup-eyebrow').textContent='КОММУНИКАЦИИ';this.apply.textContent='Сохранить расположение';
-    if(add)this.shafts.add();else this.shafts.render(this.draft.features.find(f=>f.kind==='shaft')?.id);
+    if(add)this.shafts.add(kind);else this.shafts.render(this.draft.features.find(f=>f.kind===kind)?.id);
     this.shafts.list.querySelector('details[open] select')?.focus();this.dialog.scrollTop=0;
   }
   projectChanged(){if(this.dialog.open)this.dialog.close();if(!roomReady(this.app.adapter.room))this.open();}

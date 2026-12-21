@@ -1,3 +1,4 @@
+import {routeIssue} from './cabinet_assets/planner/hood-route.mjs';
 import {kitchenKBPlans} from './cabinet_assets/planner/kitchen-upper-kb.mjs';
 // Server-side projection of the same pinned, elastic parts used by the planner and BAZIS export.
 import {readFileSync} from 'node:fs';
@@ -272,6 +273,8 @@ function geometry(scene) {
     extraPanels.push({id,name,role:id.includes(':mezz-')?'mezzanine':'trim',length,width,thickness,variant:item.body_variant_id,edges,cuts,
       edging:item.edging??sharedEdging(members??[]),productionNote:item.production_note,...(scene.includeDrawings||scene.includeProductionViews?{drawing}:{})});
   }
+  const ventIssue=routeIssue(items,room);
+  if(ventIssue)issues.push(ventIssue);
   const fixtures=fixturePlans(items,room,runs);
   for(const f of fixtures){
     if(f.error)issues.push(f.error);

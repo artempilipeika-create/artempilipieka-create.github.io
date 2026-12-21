@@ -64,7 +64,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const bayShelf=b.axis==='horizontal'&&/^shelf-dryer-(?:floor|[0-4])$/.test(key);
   const turnPart=/^corner-(strip-edge-(body|face|end)|insert-(top|bottom))$/.test(key);
   const returnStrip=b.axis==='back'&&b.length===50&&b.thickness===18&&/^drawer-\d+-spacer-(left|right)-(nose|heel)$/.test(key);
-  const minLength=bayShelf?80:trimFace||returnStrip||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
+  const minLength=/^vent-(?:mezz-)?[lr]\d$/.test(key)?40:bayShelf||/^shelf-(?:hood-floor|vent)-(?:left|right)(?:-\d+)?$/.test(key)?80:trimFace||returnStrip||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
   const drawerFace=b.axis==='front'&&(input.blank_edge_pull||drawerMember(input.item_id,'\\d+-face'));
   const metalBoard=b.thickness===16&&(drawerMember(input.item_id,'\\d+-(bottom|rear)')||/^sink-(base|bridge|(left|right)-(bottom|rear))$/.test(key));
   const applianceShelf=/^(oven-support|micro-support|appliance-cap|appliance-back-(upper|lower)|appliance-insert)$/.test(key);
@@ -133,6 +133,7 @@ export function blankItem(input={}){
     module_type:'blank',template_id:null,bazis_id:null,
     ...(input.blank_front_material?{blank_front_material:input.blank_front_material}:{}),
     ...(input.blank_front_frame?{blank_front_frame:input.blank_front_frame}:{}),
+    ...(input.blank_vent?{blank_vent:{...input.blank_vent}}:{}),
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
     ...(input.blank_edge_pull?{blank_edge_pull:{...input.blank_edge_pull}}:{}),
     ...(input.blank_shelf?{blank_shelf:input.blank_shelf}:{}),

@@ -552,7 +552,7 @@ class PlannerApplication {
     if(!this.scene)return;const count=this.adapter.items.length;
     const selectedId=this.adapter.state?.selected_item_id;
     if(selectedId&&!this.adapter.items.some(it=>it.item_id===selectedId)){this.adapter.select(null);return;}
-    this.kitchenTrims?.sync();
+    this.kitchenTrims?.sync();this.aiKitchen?.syncDuct?.();
     this.quickEstimate?.sync();
     this.voiceKitchen?.sync();
     this.projectSales?.sync();

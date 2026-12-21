@@ -57,12 +57,14 @@ export function hangerPlan(it){
  const box=extra?{...s,height:s.surround.upper.height,kitchenModel:'wall-loft',bottom:'inset'}:s;
  const back=backPanel(box),inset=back.z+back.thickness/2+s.depth/2;
  const outside=article==='84457',titan=article==='66754';
- const top=(box.topFit==='overlay'&&!extra?0:t)-(outside?t:0);
+ const duct=s.kitchenVent?.runs.find(r=>r.tier===(extra?'mezz':'body')&&r.cover==='horizon'&&r.exit!=='top');
+ const drop=duct?box.height-t-Math.floor(duct.y-duct.diameter/2-8-t):0;
+ const top=(box.topFit==='overlay'&&!extra?0:t)-(outside?t:0)+drop;
  const x0=left-(outside?t:0),x1=right+(outside?t:0);
  const fromRear=inset-(outside||titan?3:0)-backSideTrim(box.backMount,side??'left');
  // The PKM hooks are on the outside rear face, not on the side planes.
  const holes=outside?[]:p.drills.map(([down,z,diameter,depth])=>({down:top+down,fromRear:titan?inset-3-z:fromRear+z,diameter,depth}));
- const plane=box.height-t,offset=back.length/2-back.x;
+ const plane=box.height-drop-t,offset=back.length/2-back.x;
  const windows=outside?[]:[left,right].map((x,i)=>{
   const edge=offset+x,high=plane-back.y;
   if(titan)return {x:edge+(i?-17:17),y:high-72,r:12.5};
@@ -114,6 +116,14 @@ const envelopes={
  '126028':[39,19,61],'126029':[39,19,61],'63467':[47,20,79],
  '105590':[71,26,62],'117919':[52,26,62],'116404':[94,4,97],'73641':[39,49,50]
 };
+export function checkDuctHangers(s,run,ceiling,over){
+ const article=hangerCode(s),size=envelopes[article];
+ if(!article||run.cover==='horizon'||run.exit==='top')return;
+ const drop=size?.[0]??(article==='66754'?85:0);
+ // 'over' already contains 8 mm clearance. The nearest point of the
+ // duct must still clear the hanger by at least 3 mm.
+ if(over-8+3>ceiling-drop)throw Error('Воздуховод попадает на навес '+article+'. Опустите ось или верхний горизонт.');
+}
 export function checkHangerSpace(s,items,rack){
  const article=hangerCode(s),size=envelopes[article];if(!size)return;
  const [drop,inward,depth]=size;

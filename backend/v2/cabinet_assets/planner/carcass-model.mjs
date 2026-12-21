@@ -3,6 +3,7 @@ import {kbInset} from './kitchen-upper-kb.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {checkHanger,checkHangerSpace} from './cabinet-hangers.mjs';
+import {installDuct} from './hood-case.mjs';
 import {dryerLayout} from './wall-dryer.mjs';
 import {vmud,isCornerBodyBoard,sceneCapacity,sinkDoorHingeOffset} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {edgeHandleSetback} from './kitchen-workshop.mjs';
@@ -180,7 +181,7 @@ export function buildCarcass(input={},options={}){
     const thin=T<10||shelf&&!shelf.startsWith('board/');
     const isFace=axis==='front'||key.startsWith('fold-return-door-');
     const band=thin||framed||raw||grip||underSink||s.kitchenModusFit&&isFace?null:bandRule(s,key,axis);
-    const requiredEdges=underSink||framed||raw||thin?'0000':isFace||key==='plinth'||sinkBoard?'1111':key==='back'&&!band&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
+    const requiredEdges=/^(?:hood-|vent-|shelf-(?:hood|vent)-)/.test(key)?'1111':underSink||framed||raw||thin?'0000':isFace||key==='plinth'||sinkBoard?'1111':key==='back'&&!band&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B,thickness:T,
       ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
       x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??band?.edges??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:band?.thickness??(isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness),
@@ -216,7 +217,7 @@ export function buildCarcass(input={},options={}){
   const bottomHandle=Math.max(kbInset(s),...capGrips(false).map(h=>edgeHandleSetback(h,'bottom')));
   const capBinding=binding(left,right,0,(trim-topHandle)/2-left.z);
   if(noBottom&&!s.kitchenDryer)add('rear-brace','Заднее ребро жёсткости','back',insideWidth,100,t,insideX,braceY,(-D+t)/2+rearClearance(s),'1100');
-  else if(!noBottom){
+  else if(!noBottom&&!s.kitchenHood){
     const recess=Math.max(ovenBottomRecess(s),bottomHandle),z=(trim-recess)/2;
     if(stepped)add('bottom','Дно','horizontal',W-t,D-trim-recess,bottomThickness,-shift*t/2,0,z,edge('1011'));
     else add('bottom','Дно','horizontal',s.bottom==='overlay'?W:insideWidth,D-trim-recess,bottomThickness,s.bottom==='overlay'?0:insideX,0,z,edge(s.bottomFit==='overlay'?'1011':'1000'),
@@ -380,6 +381,15 @@ export function buildCarcass(input={},options={}){
         center+sign*(width/2+10),door.bottom,D/2+19+special.returnWidth/2,'1111');
     }
   }
+  const addBack=()=>{
+   const back=backPanel(s);
+   for(const [i,p] of backPieces(s,back).entries()){
+    const suffix=s.backDivider==null?'':i?' · правая':' · левая';
+    add(i?'back-right':'back','Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ '+p.thickness)+' мм'+suffix,'back',p.length,p.width,p.thickness,p.x,p.y,p.z,'0000');
+   }
+  };
+  if(s.kitchenVent)addBack();
+  installDuct(s,parts,add,binding);
   lowerDryerLayout(s);
   checkHanger(s);
   if(s.sinkDrawer){
@@ -461,14 +471,11 @@ export function buildCarcass(input={},options={}){
     buildDrawerBoards(s,banks,add);
   }
   if(plinth)add('plinth','Цоколь','back',plinth.width,plinth.height,t,plinth.x,0,plinth.z,'1111');
-  const back=backPanel(s);
-  for(const [i,p] of backPieces(s,back).entries()){
-    const suffix=s.backDivider==null?'':i?' · правая':' · левая';
-    add(i?'back-right':'back','Задняя стенка '+(rear?'ЛДСП '+rear:'ХДФ '+p.thickness)+' мм'+suffix,'back',p.length,p.width,p.thickness,p.x,p.y,p.z,'0000');
-  }
+  if(!s.kitchenVent)addBack();
   const envelope=surroundLayout(s,{doors:leaves,banks});
   const extras=surroundParts(s,envelope,prefix,options);
   parts.push(...extras);
+  installDuct(s,parts,add,binding,true);
   if(s.deskHutch){
     const hutch=buildCarcass(deskHutchSpec(s),{...options,idPrefix:prefix+':hutch',name:(options.name??s.label)+' · Надстройка',
       backMaterialId:options.bodyMaterialId});

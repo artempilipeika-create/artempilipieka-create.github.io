@@ -326,6 +326,12 @@ def kitchen_panel_grip(spec, key):
     return article, edge
 
 
+class VentCut(StrictModel):
+    u: float = Field(ge=0,le=3000)
+    v: float = Field(ge=0,le=3000)
+    diameter: int = Field(ge=80,le=315,strict=True)
+
+
 class FurnitureItem(StrictModel):
     modus_ms161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -377,6 +383,7 @@ class FurnitureItem(StrictModel):
     blank_axis: Literal['horizontal','side','back','front']|None=None
     blank_edge_code: str|None=Field(default=None,pattern=r'^[01]{4}$')
     blank_edge_overrides: str|None=Field(default=None,pattern=r'^[01-]{4}$',exclude_if=lambda v:v is None)
+    blank_vent: VentCut|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_machining: PanelCutList|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_pull: InsetEdgeGrip|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_binding: BlankBinding|None=None
@@ -513,6 +520,16 @@ class FurnitureItem(StrictModel):
         if self.blank_gola_runs and (key!='top' or not individual or self.blank_axis!='horizontal' or any(r.length_mm>group.spec.width for r in self.blank_gola_runs)):
             raise ValueError('Проверьте длины профилей Gola этого шкафа.')
         if individual and key=='top' and not self.blank_gola_runs:raise ValueError('В раскрое шкафа отсутствует выбранный профиль Gola.')
+        if self.blank_vent:
+            hole=self.blank_vent
+            hood=group and group.spec.kitchenHood
+            route=group and group.spec.kitchenVent
+            allowed={r.diameter for r in route.runs} if route else {hood.diameter} if hood else set()
+            if (self.module_type!='blank' or hole.diameter not in allowed or not self.blank_width_mm or not self.blank_length_mm
+                    or self.blank_axis not in ('horizontal','side','back')
+                    or not re.fullmatch(r'(?:(?:mezz-)?(?:top|bottom|back|left|right)|shelf-vent-(?:hood-cap|(?:mezz-)?floor|fixed-[0-2]))',key)
+                    or min(hole.u,hole.v,self.blank_width_mm-hole.u,self.blank_length_mm-hole.v)<hole.diameter/2+3):
+                raise ValueError('Проверьте вырез под воздуховод и его привязку к модулю.')
         if self.blank_machining:
             if self.module_type!='blank' or (self.blank_thickness_mm or 0)<10 or not self.blank_length_mm or not self.blank_width_mm or self.blank_shelf and not self.blank_shelf.startswith('board/'):
                 raise ValueError('Обработка требует плиты с заданными размерами.')
@@ -736,6 +753,8 @@ class FurnitureItem(StrictModel):
                         raise ValueError('Глубина детали PRIME должна соответствовать выбранной длине направляющей.')
             trim_face=group and group.spec.surround and (key in ('trim-left-face','trim-right-face') or split_trim and trim[3]=='face') and self.blank_axis=='back'
             cap_upright=group and group.spec.surround and group.spec.surround.cap and key=='trim-cap-upright' and self.blank_axis=='back'
+            duct_side=group and group.spec.kitchenVent and self.blank_axis=='side' and re.fullmatch(r'vent-(?:mezz-)?[lr][0-3]',key)
+            hood_shelf=group and group.spec.kitchenHood and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-(?:hood-floor|vent)-(?:left|right)(?:-[0-2])?',key)
             short_toe=self.kitchen_trim and self.kitchen_trim.part==-1 and self.item_id.endswith(':kitchen-toe')
             if w<(10 if short_toe else 40) and not cap_upright:
                 raise ValueError('Ширина заготовки от 40 мм.')
@@ -747,7 +766,7 @@ class FurnitureItem(StrictModel):
                 if (slot >= len(banks) or not banks[slot] or getattr(banks[slot], 'coupe'+pad[2].capitalize()) != 50
                         or self.blank_axis != 'back' or l != 50 or t != 18):
                     raise ValueError('Проверьте планку проставки купе 50 × 18 мм.')
-            if l<(40 if short_toe else 50 if pad else 80 if bay_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            if l<(40 if short_toe or duct_side else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
             if w>1200 and self.blank_axis!='back':

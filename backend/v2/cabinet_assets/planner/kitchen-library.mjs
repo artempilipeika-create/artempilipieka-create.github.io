@@ -14,6 +14,7 @@ export function moduleSnapshot(raw){
  if(!s.kitchenModel||!s.kitchenMaterials)throw Error('Для сохранения выберите кухонный модуль с материалами.');
  // A library entry describes the cabinet, never its neighbours or the room.
  delete s.kitchenTallAlignment;
+ delete s.kitchenVent;
  if(s.workshop)delete s.workshop.alignment;
  delete s.kitchenUpperTop;
  // Preserve the saved drawer rule and its fitted dimensions. A manual box

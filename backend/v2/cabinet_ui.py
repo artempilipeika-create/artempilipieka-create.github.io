@@ -48,7 +48,7 @@ def router(*,track_usage=False):
         'part-size.mjs','production-ui.mjs','production-kitchen.mjs','standards-editor.mjs','workshop-rules.mjs','kitchen-library.mjs','production-product.mjs','production-profile.mjs','production.css','facade-gaps.mjs',
         'quick-intake.mjs','room-survey.mjs','module-installation.mjs',
         'special-execution-edit.mjs','sink-legrabox.mjs','titan-fitting.mjs','special-finished-units.mjs',
-        'edging.mjs',
+        'edging.mjs','hood-case.mjs','hood-route.mjs','hood-project.mjs','hood-ui.mjs','hood-mesh.mjs',
         'ai-kitchen.mjs','ai-kitchen-project.mjs','kitchen-planning.mjs','drawer-board-defaults.mjs','kitchen-row.mjs','kitchen-workshop.mjs','kitchen-drawer-fit.mjs','kitchen-handles.mjs','kitchen-pickers.mjs','kitchen-layouts.mjs','kitchen-machines.mjs','kitchen-openings.mjs','kitchen-vitrine-anchors.json','kitchen-execution.mjs','kitchen-baskets.mjs','kitchen-basket-mesh.mjs','wall-dryers.json','wall-dryer.mjs','wall-dryer-mesh.mjs','kitchen-baskets.json','kitchen-basket-meshes.json','lower-dryers.json','lower-dryer-meshes.json',
         'kitchen-option-images/basket-114062.webp','kitchen-option-images/basket-114063.webp','kitchen-option-images/basket-115610.webp','kitchen-option-images/basket-115611.webp','kitchen-filling-geometry.mjs','kitchen-filling-ui.mjs','ai-kitchen-ui.mjs','ai-kitchen.css',
         'constructor-access.js','client-workspace.css','b3d-ui.mjs','b3d-ui.css',
