@@ -61,7 +61,8 @@ export function nativeTallCargo(items){
   const {p,lower,upper,supported,upperSupport,frontGap,seam,shelfSetback}=cargoLayout(g.spec),get=key=>byId.get(g.group_id+':'+key);
   const base=get('bottom'),bottom=supported?get('cargo-lower-support'):base,top=get(upperSupport?'cargo-upper-support':'top');
   const rotation=face.rotation??0,at=localPoint(face,rotation),close=(a,b)=>Math.abs(a-b)<.05;
-  at.x+=cargoCenterOffset(g.spec);
+  const offset=cargoCenterOffset(g.spec);
+  if(offset)at.x+=offset;
   if(!base||!bottom||!top||[bottom,top].some(it=>it.rotation!==rotation||it.blank_axis!=='horizontal'||
      !close(localPoint(it,rotation).x,at.x)||it.depth<g.spec.depth-rearClearance(g.spec)-(it===top?shelfSetback:0)-.05||
      !close(localPoint(it,rotation).z+it.depth/2,at.z-face.depth/2-frontGap-(it===top?shelfSetback:0)))||
