@@ -309,6 +309,7 @@ function normalizeScene(s={}){
     installationCents:s.installationCents||0,
     countertopSettings:s.countertopSettings||{joint:'standard'},
     ...(s.kitchenParameters?{kitchenParameters:s.kitchenParameters}:{}),
+    ...(s.kitchenModus?.length?{kitchenModus:s.kitchenModus}:{}),
     ...(s.kitchenRowMargins?{kitchenRowMargins:s.kitchenRowMargins}:{}),
     ...(s.kitchenShelfFixing?{kitchenShelfFixing:s.kitchenShelfFixing}:{}),
     plinths:s.plinths||[],
@@ -345,6 +346,7 @@ function scenePayload(){
     ...(state.installationCents ? {installationCents:state.installationCents} : {}),
     countertopSettings:state.countertopSettings||{joint:'standard'},
     ...(state.kitchenParameters?{kitchenParameters:state.kitchenParameters}:{}),
+    ...(state.kitchenModus?.length?{kitchenModus:state.kitchenModus}:{}),
     ...(state.kitchenRowMargins?{kitchenRowMargins:state.kitchenRowMargins}:{}),
     ...(state.kitchenShelfFixing?{kitchenShelfFixing:state.kitchenShelfFixing}:{}),
     plinths:state.plinths||[],
@@ -2309,6 +2311,16 @@ for(const [id,file,title] of [
   if(button)button.onclick=()=>downloadWorkshopDocument(button,file,title);
 }
 const frameSheets=$('download-modus');
+const kitchenModus=$('kitchen-modus');
+if(kitchenModus)kitchenModus.onclick=async()=>{
+  kitchenModus.closest('details').open=false;
+  try{
+    const app=globalThis.MF_PLANNER;
+    if(!app?.bridge||app.workspace?.isClient())throw Error('Для настройки ручек откройте технический режим.');
+    const {openKitchenModus}=await import('/account/planner/modus-kitchen-ui.mjs');
+    await openKitchenModus(app,()=>Boolean(globalThis.MF_CONSTRUCTOR_ACCESS?.canExport(user)));
+  }catch(error){status(error.message);}
+};
 if(frameSheets)frameSheets.onclick=async()=>{
   if(frameSheets.hidden)return;
   try{

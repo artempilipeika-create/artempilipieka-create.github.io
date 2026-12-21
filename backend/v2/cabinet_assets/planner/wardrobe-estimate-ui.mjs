@@ -183,7 +183,7 @@ export class WardrobeEstimateUI{
     const scene=this.app.bridge.payload();
     this.currency.value=scene.estimateCurrency??'';
     this.currency.options[0].textContent='По профилю · '+(this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN');
-    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.kitchenParameters,scene.room,scene.installationCents,scene.estimateCurrency,scene.materialPriceOverrides,scene.estimateDecisions]);
+    const key=JSON.stringify([client,this.app.bridge.projectId(),scene.items,scene.materialIdentities,scene.plinths,scene.wallPanels,scene.countertopSettings,scene.kitchenParameters,scene.kitchenModus,scene.room,scene.installationCents,scene.estimateCurrency,scene.materialPriceOverrides,scene.estimateDecisions]);
     if(!force&&key===this.key)return;
     this.key=key;this.quote=null;
     const id=++this.revision;

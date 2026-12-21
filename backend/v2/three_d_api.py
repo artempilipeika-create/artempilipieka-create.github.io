@@ -1,5 +1,6 @@
 """Authenticated user-owned 3D furniture projects. No production side effects."""
 from . import modus_frames
+from .modus_kitchen import KitchenModus
 from typing import Literal,Annotated
 from uuid import UUID,uuid4,uuid5
 import base64,binascii,hashlib,secrets,json,logging,re
@@ -1141,6 +1142,7 @@ class EstimateDecision(StrictModel):
 
 
 class Scene(StrictModel):
+    kitchenModus: list[KitchenModus] | None = Field(default=None,min_length=1,max_length=150,exclude_if=lambda v:v is None)
     kitchenParameters: KitchenParameters | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
                                     'A-mezzanine','B-mezzanine','C-mezzanine','D-mezzanine'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
