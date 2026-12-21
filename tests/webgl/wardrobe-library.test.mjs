@@ -74,7 +74,7 @@ test('three drawers move from bay two to four, fit new height and width, and rem
  assert.equal(slot,66);
  assert.equal(first.built.drawerBanks[slot].faces.length,3);
  assert.deepEqual(first.fields.sectionShelves,[1,0,2,4]);
- assert.equal(first.fields.shelfChoices[3][0],'board/cam_dowel');
+ assert.equal(first.fields.shelfChoices[3][0],'board/confirmat');
  const next=fillSection(first.fields,0,record);
  assert.equal(next.fields.drawerBanks[0].faces.length,3);
  assert.notEqual(next.fields.drawerBanks[0],next.fields.drawerBanks[slot]);

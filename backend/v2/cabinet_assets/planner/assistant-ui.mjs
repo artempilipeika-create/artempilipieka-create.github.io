@@ -33,10 +33,15 @@ import {gapEditor,splitControls} from './wardrobe-zones-ui.mjs';
 import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
 import {footHeight,plinthFoot,plinthPanel,plinthClearanceMm} from './plinth-options.mjs';
 import {feetCatalogue} from './wardrobe-feet.mjs';
+import {productControls} from './case-controls.mjs';
+import {newSettings,assignHinges} from './case-settings.mjs';
+import {articleSearch,pullIndex} from './article-picker.mjs';
+import {rodCatalogue,rodLabel} from './wardrobe-rods.mjs';
+import {fittings as shelfHolders} from './shelf-choices.mjs';
 import {fittingImage,jointPhotos} from './hardware-photos.mjs';
 import {sameAssistantSpec,selectedCarcass,assistantStamp,prepareAssistantPlan,applyAssistantPlan,fillingSummary} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
-import {jointOptions,jointQuantity,dividerScheme,minimumCamDepth,minimumDividerCamDepth,supportsCarcassJoints,defaultDividerJoints,compactCamInset} from './carcass-joints.mjs';
+import {jointOptions,jointRows,dividerScheme,minimumCamDepth,minimumDividerCamDepth,supportsCarcassJoints,defaultDividerJoints} from './carcass-joints.mjs';
 import {prepareDrawerCovers,nicheOpenings,openingLabel} from './wardrobe-niches.mjs';
 import {drawerControls,updateNicheResult} from './wardrobe-interior-ui.mjs';
 import {shelfQuestionnaire} from './shelf-questionnaire.mjs';
@@ -190,6 +195,7 @@ export class AssistantUI{
    newWardrobe();
   if(!s&&this.isCoupe)Object.assign(this.fields,{width:1800,depth:600,sections:2,sectionShelves:[0,0],coupeMS161:msDefault()});
   if(photo)this.fields=photo.fields?structuredClone(photo.fields):referenceFields(this.fields,photo);
+  if(!s&&!photo)this.fields=newSettings(this,this.fields);
   this.photoHandlesPending=Boolean(photo);
   if(this.isDesk){
    this.fields.deskDrawerSystem=deskDrawerSystem(this.fields);
@@ -248,7 +254,7 @@ export class AssistantUI{
       kits.some(i=>defaultDrawerBoard(i.drawer_kit.system)!==saved))this.loadMaterial('metal',saved);
    else fetchDrawerBoardDefaults(this.app.bridge).then(()=>{if(!this.disposed&&this.dialog.open&&this.step===4)this.render();}).catch(()=>{});
   }
-  if(!this.materials.back)this.loadMaterial('back',c?.items.find(i=>i.item_id.endsWith(':back'))?.body_variant_id||(s?.backThickness||photo?.fields?.backThickness?null:CARCASS_BACK_MATERIAL_ID));
+  if(!this.materials.back)this.loadMaterial('back',c?.items.find(i=>i.item_id.endsWith(':back'))?.body_variant_id||(this.fields.backThickness?null:CARCASS_BACK_MATERIAL_ID));
  }
  async loadMaterial(role,id){
   if(!id)return;const epoch=this.epoch,serial=++this.serial[role];
@@ -452,6 +458,30 @@ export class AssistantUI{
   }catch(e){return e.message;}
  }
  go(index){if(this.busy||index<0||index>4)return;const invalid=this.form?.querySelector?.('input:invalid');if(invalid){invalid.reportValidity();return;}if(!this.isDresser&&index>this.step && !(index===3&&(this.fields.front||this.fields.drawerBanks?.some(Boolean)||trimSides.some(side=>this.fields.surround?.[side]?.start==='facade'))) && !(index===1&&this.fields.dividerPositions) && !(index===2 && (this.fields.joints||this.fields.dividerJoints||this.fields.shelfChoices||this.fields.shelfLevels||this.fields.drawerBanks||this.fields.rods?.length))){const e=this.error();if(e){this.output.textContent=e;return;}}this.step=index;this.view=['body','sections','sections','fronts','body'][index];this.render();this.steps[index].focus();}
+ *hardwareDirectory(){
+  if(this.isDesk||this.isDresser)return;
+  const visit=(index,part)=>()=>{
+   this.go(index);
+   if(this.step!==index||!part)return;
+   if(index===0)this.view=part;else this.interior=part;
+   this.render();
+  };
+  if(this.step!==3&&!this.isCoupe){
+   for(const [code,label] of pullIndex())yield [code,label,'Фасады · Ручки',visit(3)];
+   for(const p of Object.values(wardrobeHinges))if(p.kind!=='blind')yield [p.article,'Петля '+p.series,'Фасады · Петли',visit(3)];
+  }
+  if(this.step!==0||this.view!=='feet')for(const p of feetCatalogue)if(!p.issue)
+   yield [p.article,p.name+' '+(p.finish??''),'Корпус · Опоры',visit(0,'feet')];
+  for(const p of Object.values(fittingCatalogue)){
+   const part=p.mount==='door'?'front':p.category==='rods'?'rod':'fitting',step=part==='front'?3:2;
+   if(step===3&&this.isCoupe||this.step===step&&(step===3||this.interior===part))continue;
+   yield [p.article,p.name,step===3?'Фасады':part==='rod'?'Штанги':'Наполнение · Фурнитура AKS',visit(step,step===2?part:null)];
+  }
+  if(this.step!==2||this.interior!=='shelf')for(const p of shelfHolders)if(p.sizes.length||p.article==='95388')
+   yield [p.article,p.name+' · '+p.finish,'Наполнение · Полки',visit(2,'shelf')];
+  if(this.step!==2||this.interior!=='rod')for(const code of Object.keys(rodCatalogue))
+   yield [code,'Штанга '+rodLabel(code),'Наполнение · Штанги',visit(2,'rod')];
+ }
  groupTabs(){
   const nav=el('nav');nav.className='wardrobe-subsections';nav.setAttribute('aria-label','Подразделы корпуса');
   for(const key of ['body','surround','feet','plinth','back','lighting','machining']){
@@ -480,8 +510,11 @@ export class AssistantUI{
   this.dialog.toggleAttribute('data-cell-view',cellView);
   const scroll=this.dialog.scrollTop,focused=document.activeElement;
   const focus=keep&&this.form.contains(focused)?{tag:focused.localName,label:focused.getAttribute('aria-label')||focused.textContent}:null;
+  assignHinges(this.fields);
   const expanded=keep?[...this.form.querySelectorAll('details[open]')].map(d=>d.firstElementChild.textContent):[];
   this.refreshReady=null;this.form.replaceChildren();this.steps.forEach((b,i)=>{b.setAttribute('aria-current',i===this.step?'step':'false');b.disabled=this.busy;});this.form.append(el('h3',this.isDesk?(this.step===4?'Материалы':'Размеры стола'):(this.isDresser?dresserSteps:WARDROBE_STEPS)[this.step]));
+  if(this.step===0&&!this.photoPlan?.onDraftSave)productControls(this);
+  articleSearch(this.form,this.form,()=>this.hardwareDirectory());
   if((this.step===0||this.step===2&&this.photoPlan?.fields)&&this.mode.value==='create'&&this.photoPlan){
    const note=el('div');note.className='photo-draft-note';
    note.append(el('strong','Черновик по фото'),el('p',this.photoPlan.fields?
@@ -888,17 +921,21 @@ export class AssistantUI{
    box.append(jointPhotos(value));
    const ns='http://www.w3.org/2000/svg',diagram=document.createElementNS(ns,'svg');
    diagram.setAttribute('class','joint-layout');diagram.setAttribute('viewBox','0 0 500 28');diagram.setAttribute('aria-hidden','true');
-   const cam=value==='cam_dowel',inset=cam?this.isDresser&&key==='top'&&depth<276?compactCamInset(depth):100:70;
-   const positions=cam?[inset,inset+32,depth-inset-32,depth-inset]:[inset,depth-inset];
+   const scheme=f.assembly?.visibleLeft||f.assembly?.visibleRight?'cam_dowel':value;
+   let points;
+   try{points=jointRows(scheme,depth,false,false,this.isDresser&&key==='top'&&depth<276,f.assembly).sort((a,b)=>b.z-a.z);}
+   catch(e){box.append(el('small',e.message));continue;}
+   const positions=points.map(p=>Math.round((depth/2-p.z)*100)/100);
    for(const [i,z] of positions.entries()){
-    const isDowel=cam&&(i===1||i===2);
+    const isDowel=points[i].kind==='dowel';
     const x=500*z/depth,dot=document.createElementNS(ns,'circle');
     dot.setAttribute('cx',x);dot.setAttribute('cy','14');dot.setAttribute('r',isDowel?'3.5':'5.5');
     dot.setAttribute('fill',isDowel?'#a57440':'#315e4d');diagram.append(dot);
    }
-   box.append(diagram,el('small',jointQuantity(value,inset)),el('small','Оси от переднего края, мм: '+positions.join(' · ')));
+   const side=f.assembly?.visibleLeft||f.assembly?.visibleRight?'Видимая стойка':'На торец';
+   box.append(diagram,el('small',side+' · '+jointOptions[scheme]+(scheme.endsWith('_dowel')?' · шаг пары 32 мм':'')),el('small','Оси от переднего края, мм: '+positions.join(' · ')));
   }
-  const standings=Array.from({length:f.sections-1},(_,i)=>f.dividerJoints?.[i]??defaultDividerJoints());
+  const standings=Array.from({length:f.sections-1},(_,i)=>f.dividerJoints?.[i]??defaultDividerJoints(f));
   for(const [i,settings] of standings.entries()){
    const group=el('fieldset'),number=i+1;
    group.append(el('legend','Внутренняя стойка '+number+' · между секциями '+number+' и '+(number+1)));

@@ -1,3 +1,4 @@
+import {articleSearch} from './article-picker.mjs';
 import {defaultLowerGola} from './kitchen-execution.mjs';
 import {fetchKitchenFinishes} from './kitchen-planning.mjs';
 import {showModuleCost} from './wardrobe-estimate-ui.mjs?v=20261211-material-prices';
@@ -98,6 +99,7 @@ export class KitchenFillingUI{
  render(){
   const d=this.draft,{family,variant:v,variants}=fillingFamily(d),o=d.kitchenFilling;
   this.form.replaceChildren();for(const b of this.tabs.children){if(b.dataset.tab===this.tab)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');}
+  articleSearch(this.form);
   const grid=node('div');grid.className='ai-kitchen-grid';this.form.append(grid);
   if(this.tab==='inside'){
    const option=(key,names,title)=>{

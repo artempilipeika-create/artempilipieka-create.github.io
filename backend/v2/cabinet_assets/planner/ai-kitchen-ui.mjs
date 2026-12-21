@@ -9,6 +9,9 @@ import rackSources from './drying-rack-sources.json' with {type:'json'};
 import {dryerChoices,dryerWidths,dryerWidthsFor,dryerFor,dryerFit,dryerGapLimit,dryerLayout,dryerWidthAdvice,setDryerBody,selectDryerKit} from './wall-dryer.mjs';
 import {magicCorners,magicSide,magicLayout,magicOpening} from './kitchen-magic-corner.mjs';
 import {kitchenBodyRearGap} from './ai-kitchen.mjs?v=20261211-compact-corner';
+import {articleSearch,articleChoices,pullIndex} from './article-picker.mjs';
+import {assemblyOptions} from './case-controls.mjs';
+import {fitsFor,standardBuild} from './case-fasteners.mjs';
 import {gripSelector} from './handle-groups.mjs';
 import {brandOf} from './pull-catalogue.mjs';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,selectablePulls as kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
@@ -303,6 +306,20 @@ export class AIKitchenUI{
   this.form.parentElement.scrollTop=0;
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
  }
+ *hardwareDirectory(){
+  const id=this.fields.id;
+  if(this.tab!=='handles'&&!this.tabs.querySelector('[data-tab=handles]').hidden&&!isVitrine(id)){
+   for(const [code,label] of pullIndex())yield [code,label,'Ручки',()=>this.switchTab('handles')];
+  }
+  if(this.tab!=='hardware'){
+   for(const p of kitchenHinges(id))yield [p.article,'Петля '+p.series,'Фурнитура · Петли',()=>this.switchTab('hardware')];
+   if(!id.startsWith('wall-'))for(const p of kitchenFeet)yield [p.article,p.name+' '+(p.finish??''),'Фурнитура · Опоры',()=>this.switchTab('hardware')];
+  }
+  if(this.tab!=='inside'){
+   const products=['wall-dryer','wall-swing'].includes(id)?dryerChoices():['base-geo','base-basket','base-cargo'].includes(id)?pulloutChoices(id):[];
+   for(const p of products)if(p.article)yield [p.article,[p.series,p.finish,p.width].filter(Boolean).join(' · '),'Наполнение',()=>this.switchTab('inside')];
+  }
+ }
  switchTab(id){
   this.cabinetPreview.mode='model';
   this.shelfKey=null;this.tab=id;this.render();this.form.parentElement.scrollTop=0;
@@ -400,6 +417,13 @@ export class AIKitchenUI{
     this.pullBrand=brandOf(this.fields.handle);this.handleFamily='all';this.originalFields=structuredClone(this.fields);this.manual=false;this.changedRoles.clear();this.render();
    }));
    this.form.append(options);
+  }
+  articleSearch(this.form,this.form,()=>this.hardwareDirectory());
+  if(this.tab==='body'){
+   const build=f.build??standardBuild();
+   const read=assemblyOptions(this.form,build,{title:'Конструктив и крепёж корпуса',fit:fitsFor(f.id),
+    rails:base,depth:f.depth,base:base||isTall(f.id)?'overlay':'inset',
+    change:()=>{f.build=read();this.draw();}});
   }
   const grid=el('div');grid.className='ai-kitchen-grid';this.form.append(grid);
   if(basket&&this.tab==='inside')grid.classList.add('ai-pullout-settings');
@@ -1094,6 +1118,14 @@ export class AIKitchenUI{
      const title=el('h3',family==='rail'?'Рейлинговые ручки AKS':typeLabel(family));
      title.id='ai-handles-title';group.setAttribute('aria-labelledby',title.id);group.append(title);
     }
+    if(!glass)articleChoices(group,kitchenPulls.filter(([,p])=>allowed.includes(kitchenHandleFamily(p))&&
+      !((drawers||basket?.attached||['base-dishwasher','tall-fridge'].includes(f.id))&&p.length>f.width-3))
+     .map(([code])=>[code,kitchenHandleLabel(code),()=>{
+      this.pullBrand=brandOf(code);this.handleFamily='all';this.handlePitch='all';this.render();
+      const model=this.form.querySelector('.ai-handle-catalogue select');
+      if(!model||![...model.options].some(o=>o.value===code&&!o.disabled))throw Error('Эта ручка не подходит.');
+      model.value=code;model.dispatchEvent(new Event('change'));
+     }]));
     const current=el('p');current.dataset.selectedHandle='';current.setAttribute('role','status');
     const cards=el('div');cards.className='ai-hinge-grid ai-handle-grid';
     const none=button(glass?'Открывание за рамку':'Без ручки',()=>{f.handle='none';f.handlePosition=null;});

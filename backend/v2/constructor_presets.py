@@ -1,0 +1,176 @@
+"""Account-owned construction choices. No project, customer, scene or panel identities."""
+import json
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Request
+from pydantic import Field, StringConstraints, model_validator
+
+from .assistant_model import (Assembly, CarcassJoints, EdgingSettings, KitchenCabinetOffsets, KitchenDrawerSeries,
+                              KitchenHandlePreset, PullGroup, RearMount, UpperHanger, WardrobeFeet, DOOR_HINGES, METAL_DRAWER_KITS)
+from .auth_api import StrictModel
+from .db import transaction
+from .security import error
+from .wardrobe_library import Version, owner
+
+Product = Literal['wardrobe', 'coupe', 'dresser', 'bedside', 'desk', 'kitchen']
+Part = Literal['case', 'joints', 'hardware']
+Row = Literal['lower','upper','tall']
+Fit = Literal['inset','overlay']
+Rear = Literal['module','overlay','sides','perimeter','quarter']
+
+
+class FitSettings(StrictModel):
+    topFit: Fit | None = None
+    bottomFit: Fit | None = None
+
+
+class Cabinet(StrictModel):
+    thickness: Literal[16,18,25]
+    topFit: Fit = 'inset'
+    bottomFit: Literal['inset','overlay','none'] = 'inset'
+    back: bool
+    backMount: RearMount | None = None
+    backThickness: Literal[16,18,25] | None = None
+    edgePolicy: Literal['front','all','none'] = 'front'
+    edgeThickness: Literal[0.4,0.8,1,2,3] = 1
+    edging: EdgingSettings | None = None
+    braceOffset: int | None = Field(default=None,ge=0,le=3000)
+
+
+class Fasteners(StrictModel):
+    joints: CarcassJoints
+    assembly: Assembly
+    dividerJoints: list[CarcassJoints] = Field(default_factory=list,max_length=3)
+    drawerFixing: Literal['cam_dowel','confirmat'] = 'confirmat'
+
+
+class Hardware(StrictModel):
+    feet: WardrobeFeet | None = None
+    handleGroups: dict[Literal['doors','upper','drawers'],PullGroup] = Field(default_factory=dict)
+    hinges: dict[Literal['overlay','half','inset'],Annotated[str,Field(max_length=32)]] = Field(default_factory=dict)
+    systems: dict[Literal['internal','external'],Annotated[str,Field(max_length=32)]] = Field(default_factory=dict)
+
+    @model_validator(mode='after')
+    def known(self):
+        for kind, code in self.hinges.items():
+            if code not in DOOR_HINGES or DOOR_HINGES[code]['kind'] != kind or DOOR_HINGES[code].get('frame'):
+                raise ValueError('Проверьте петли.')
+        for kind, code in self.systems.items():
+            kit=METAL_DRAWER_KITS.get(code)
+            if not kit or kit.get('hiddenOnly') or kit['inside']!=(kind=='internal'):
+                raise ValueError('Проверьте систему шуфляд.')
+        if any(group.manual for group in self.handleGroups.values()):
+            raise ValueError('Вариант хранит общие назначения, без привязки к отдельным деталям.')
+        return self
+
+
+class KitchenCase(KitchenCabinetOffsets):
+    back: Rear
+    upperBack: Rear
+    backOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=.5)
+    upperBackOffset: float | None = Field(default=None,ge=0,le=1195,multiple_of=.5)
+    edging: EdgingSettings | None = None
+    builds: dict[Row,FitSettings]
+
+
+class KitchenEnd(Assembly, CarcassJoints):
+    pass
+
+
+class KitchenJoints(StrictModel):
+    builds: dict[Row,KitchenEnd]
+
+
+class KitchenHardware(StrictModel):
+    lowerHinge: Literal['112595','71B3550'] | None = None
+    lowerDrawers: KitchenDrawerSeries | None = None
+    upperHanger: UpperHanger | None = None
+    lowerHandle: KitchenHandlePreset | None = None
+    upperHandle: KitchenHandlePreset | None = None
+    tallHandle: KitchenHandlePreset | None = None
+    penalLowerHandle: KitchenHandlePreset | None = None
+
+
+class Preset(StrictModel):
+    product: Product
+    part: Part
+    name: Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=80)]
+    preferred: bool = Field(default=False, strict=True)
+    settings: dict = Field(max_length=20)
+
+    @model_validator(mode='after')
+    def bounded(self):
+        models = {'case': Cabinet, 'joints': Fasteners, 'hardware': Hardware}
+        if self.product=='kitchen':
+            models = {'case': KitchenCase, 'joints': KitchenJoints, 'hardware': KitchenHardware}
+        data = models[self.part].model_validate(self.settings)
+        self.settings = data.model_dump(mode='json',exclude_unset=True,by_alias=True)
+        if not self.settings or '\x00' in self.name or '\\u0000' in json.dumps(self.settings):
+            raise ValueError('Проверьте имя и настройки.')
+        return self
+
+
+def defaults(conn, uid):
+    return conn.execute('''SELECT product, part, settings FROM mf_constructor_presets
+        WHERE owner_user_id=%s AND preferred ORDER BY product,part''',(uid,)).fetchall()
+
+
+def prepare(conn, uid, item, entry=None):
+    # Serialize preference changes per account, including first use of a category.
+    conn.execute('SELECT user_id FROM mf_users WHERE user_id=%s FOR UPDATE',(uid,))
+    args=(uid,item.product,item.part)
+    if entry is None and conn.execute('''SELECT count(*) AS n FROM mf_constructor_presets
+        WHERE owner_user_id=%s AND product=%s AND part=%s''',args).fetchone()['n'] >= 100:
+        error(409,'PRESET_LIMIT')
+    if item.preferred:
+        conn.execute('''UPDATE mf_constructor_presets SET preferred=false, version=version+1
+            WHERE owner_user_id=%s AND product=%s AND part=%s AND preferred AND id<>%s''',
+                     (*args,entry or UUID(int=0)))
+    return (*args,item.name,json.dumps(item.settings,allow_nan=False),item.preferred)
+
+
+def router(settings):
+    api=APIRouter(prefix='/api/v2/constructor-presets')
+
+    @api.get('')
+    def listing(request:Request,product:Product,part:Part):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            rows=conn.execute('''SELECT id,product,part,name,settings,preferred,version FROM mf_constructor_presets
+                WHERE owner_user_id=%s AND product=%s AND part=%s
+                ORDER BY preferred DESC, updated_at DESC,id''',(uid,product,part)).fetchall()
+            return {'items':rows}
+
+    @api.post('',status_code=201)
+    def create(item:Preset,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            values=prepare(conn,uid,item)
+            return conn.execute('''INSERT INTO mf_constructor_presets
+                (id,owner_user_id,product,part,name,settings,preferred) VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s)
+                RETURNING id,version''',(uuid4(),*values)).fetchone()
+
+    @api.put('/{entry}')
+    def replace(entry:UUID,version:Version,item:Preset,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            _,_,_,name,data,preferred=prepare(conn,uid,item,entry)
+            row=conn.execute('''UPDATE mf_constructor_presets SET name=%s,settings=%s::jsonb,preferred=%s,
+                updated_at=now(),version=version+1 WHERE id=%s AND owner_user_id=%s AND product=%s
+                AND part=%s AND version=%s RETURNING id,version''',
+                (name,data,preferred,entry,uid,item.product,item.part,version)).fetchone()
+            if not row:
+                error(409,'PRESET_CHANGED')
+            return row
+
+    @api.delete('/{entry}')
+    def delete(entry:UUID,version:Version,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            row=conn.execute('''DELETE FROM mf_constructor_presets WHERE id=%s AND owner_user_id=%s
+                AND version=%s RETURNING id''',(entry,uid,version)).fetchone()
+            if not row:
+                error(409,'PRESET_CHANGED')
+            return row
+    return api

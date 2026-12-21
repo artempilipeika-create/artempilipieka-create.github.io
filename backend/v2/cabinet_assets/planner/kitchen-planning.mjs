@@ -10,6 +10,7 @@ import {hingeCatalogue,lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
 import {checkEdging} from './edging.mjs';
 import {corniceHeight,topTrimSettings} from './kitchen-top-trims.mjs';
 
+import {newKitchenSettings} from './case-settings.mjs';
 export const KITCHEN_OAK_FRONT=DEFAULT_MATERIALS.front_variant_id;
 export const KITCHEN_OAK_TEXTURE='/account/planner/materials/user-a0c04deee8ec916c3fd38525.jpg';
 export const kitchenFinishName='Дуб Каньон 365 SWN';
@@ -19,7 +20,7 @@ export const KITCHEN_PLANNING_DEFAULTS=Object.freeze({...KITCHEN_PARAMETERS,lowe
  upperBack:'overlay',upperHanger:'auto',lowerHandle:{...KITCHEN_HANDLE_DEFAULT,article:'118124',edge:'top'},upperHandle:{...KITCHEN_HANDLE_DEFAULT,edge:'bottom'},
  penalLowerHandle:null,frontMaterialId:KITCHEN_OAK_FRONT});
 export const KITCHEN_DRAWER_BOARD='48643b1e-bccb-517a-85d1-a5368682088a'; // BYSPAN 16 мм, Белый 601 PE
-export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers'];
+export const KITCHEN_MANUAL_FIELDS=['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction'];
 const backMountOptions=['module','overlay','sides','perimeter','quarter'];
 
 export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+prefs.apron){
@@ -41,12 +42,12 @@ export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT,drawer
 
 export function startKitchenPlanning(adapter){
  if(adapter.state.kitchenParameters||adapter.items.some(it=>it.assistant_carcass?.spec.kitchenModel||kitchenGroup(it)))return;
- adapter.state.kitchenParameters=structuredClone(KITCHEN_PLANNING_DEFAULTS);
+ adapter.state.kitchenParameters=newKitchenSettings(KITCHEN_PLANNING_DEFAULTS);
 }
 
 export function kitchenManualOverrides(before,after){
  const fieldKeys={
-  hinge:['hinge'],drawers:['drawerSeries'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle'],
+  construction:['build'],hinge:['hinge'],drawers:['drawerSeries'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle'],
   position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body'],edging:['edging'],feet:['feet','plinthHeight']
  };
  const values=(fields,keys)=>keys[0]==='materials'?fields.materials?.[keys[1]]:keys.map(k=>fields[k]??null);
@@ -101,6 +102,8 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  const result={...fields};
  const lower=fields.id.startsWith('base-'),upper=fields.id.startsWith('wall-')&&fields.id!=='wall-loft',tall=fields.id.startsWith('tall-');
  const inherited=key=>!fields.kitchenOverrides?.includes(key);
+ const build=preferences.builds?.[lower?'lower':tall?'tall':'upper'];
+ if(build&&inherited('construction'))result.build=structuredClone(build);
  if(preferences.edging&&inherited('edging'))result.edging={...preferences.edging};
  const leg=plinthFeet.find(p=>p.article===fields.feet);
  let floor=feet;

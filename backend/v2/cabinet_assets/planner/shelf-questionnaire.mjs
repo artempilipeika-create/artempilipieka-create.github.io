@@ -3,7 +3,9 @@ import {choice,defaultShelf,designShelfGap,designShelfSetback,fittings,shelfRows
 import {nicheSlot} from './wardrobe-niches.mjs';
 import {sectionWidths,supportsNicheDivider} from './wardrobe-layout.mjs';
 import {fittingImage,jointPhotos} from './hardware-photos.mjs';
-import {compactCamInset} from './carcass-joints.mjs';
+import {jointRows,jointOptions} from './carcass-joints.mjs';
+import {endMethod,fixedMethod} from './case-fasteners.mjs';
+import {articleChoices} from './article-picker.mjs';
 const element=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
 export function shelfQuestionnaire(ui,parent,section){
  const f=ui.fields,count=f.sectionShelves[section],rows=shelfRows(f),row=rows[section];
@@ -57,20 +59,26 @@ export function shelfQuestionnaire(ui,parent,section){
    }
    parent.append(methods);
    if(sample.scheme && !mixed && depths.size===1){
-     const cam=sample.scheme==='cam_dowel',depth=selected[0]?.depth??(f.depth-designShelfSetback(f)-rearClearance(f));
-     const inset=cam?compactCamInset(depth):70;
-     const axes=cam?[inset,inset+32,depth-inset-32,depth-inset]:[inset,depth-inset];
+     const depth=selected[0]?.depth??(f.depth-designShelfSetback(f)-rearClearance(f));
+     const methods=['left','right'].map((side,i)=>endMethod(f,fixedMethod(f,sample.scheme),section===(i?f.sections-1:0)?side:null));
+     let sides;
+     try{sides=methods.map(method=>jointRows(method,depth,true,false,true,f.assembly).sort((a,b)=>b.z-a.z));}
+     catch(e){parent.append(element('p',e.message));return;}
      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
      svg.setAttribute('viewBox','0 0 400 72');svg.setAttribute('role','img');svg.setAttribute('aria-label','Расположение крепежа на обоих торцах полки, вид снизу');
      const shape=(tag,attrs)=>{const n=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);};
      shape('rect',{x:8,y:8,width:384,height:56,fill:'#efe2cd',stroke:'#7a6958'});
-     for(const y of [8,64])for(const [i,axis] of axes.entries()){
-       const dowel=cam&&(i===1||i===2),x=8+384*axis/depth;
-       shape('line',{x1:x,x2:x,y1:y-5,y2:y+5,stroke:dowel?'#a26f3d':'#315e4d','stroke-width':4});
-       if(cam&&!dowel)shape('circle',{cx:x,cy:y===8?16:56,r:4,fill:'#315e4d'});
+     for(const [i,y] of [8,64].entries())for(const {kind,z} of sides[i]){
+       const x=8+384*(depth/2-z)/depth;
+       shape('line',{x1:x,x2:x,y1:y-5,y2:y+5,stroke:kind==='dowel'?'#a26f3d':'#315e4d','stroke-width':4});
+       if(kind==='cam')shape('circle',{cx:x,cy:y===8?16:56,r:4,fill:'#315e4d'});
      }
      parent.append(svg);
-     parent.append(element('p',shelfDescription(sample,1)+' на полку. Оси от переднего края полки, мм: '+axes.join(' · ')+(cam?'. Чашки снизу.':'.')));
+     for(const [i,points] of sides.entries()){
+       if(i&&methods[0]===methods[1])break;
+       const side=methods[0]===methods[1]?'Оба торца':i?'Справа':'Слева';
+       parent.append(element('p',side+' · '+jointOptions[methods[i]]+' · оси от переднего края, мм '+points.map(p=>Math.round((depth/2-p.z)*100)/100).join(' · ')));
+     }
    }
  }
  const grid=element('div');grid.className='shelf-options';grid.setAttribute('role','group');grid.setAttribute('aria-label','Полкодержатели');
@@ -81,6 +89,7 @@ export function shelfQuestionnaire(ui,parent,section){
    const selected=variants.find(h=>h.article===sample.hardware.article);
    const h=selected??variants[0],active=!mixed&&Boolean(selected);
    const card=element('div'),b=element('button');b.type='button';b.setAttribute('aria-pressed',String(active));
+   articleChoices(card,variants.map(p=>[p.article,family+' · '+p.finish,()=>set(draft+'/'+p.article)]));
    b.setAttribute('aria-label',family+' · '+h.finish+' · '+h.article);
    const img=fittingImage(h.article,family+' · '+h.finish+' · '+h.article);
    b.append(img,element('strong',family),element('small',h.finish+' · '+h.article));b.onclick=()=>set(draft+'/'+h.article);card.append(b);

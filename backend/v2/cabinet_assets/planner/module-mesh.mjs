@@ -50,7 +50,7 @@ import {buildLoftHardware} from './kitchen-loft-mesh.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {corniceOutline,kitchenUpperAccessoryPlans} from './kitchen-top-trims.mjs';
 import {fixedShelfScheme} from './shelf-choices.mjs';
-import {installedShelfRows,dividerEnds,dividerJointRows,backRows,kitchenPostRows,cornerPanelJoints} from './carcass-joints.mjs';
+import {horizontalRows,dividerEnds,dividerJointRows,backRows,kitchenPostRows,cornerPanelJoints} from './carcass-joints.mjs';
 import meshes from './plinth-foot-meshes.json' with {type:'json'};
 import {plinthFoot} from './plinth-options.mjs';
 import decorMeshes from './decor-meshes.json' with {type:'json'};
@@ -853,7 +853,7 @@ export class MeshFactory{
       }
     }
     const shelfScheme=fixedShelfScheme(it);
-    if(shelfScheme)for(const sign of [-1,1])for(const row of installedShelfRows(it,this.adapter.items?.find(p=>p.item_id===it.blank_binding?.[sign<0?'left_id':'right_id']),shelfScheme,sign<0?'left':'right',this.adapter.items??[])){
+    if(shelfScheme||it.assistant_carcass?.spec.joints)for(const sign of [-1,1])for(const row of horizontalRows(it,this.adapter.items?.find(p=>p.item_id===it.blank_binding?.[sign<0?'left_id':'right_id']),sign<0?'left':'right',this.adapter.items??[])){
       const x=sign*W/2;
       if(row.kind==='cam'){
         const key='joint:cam-cup';

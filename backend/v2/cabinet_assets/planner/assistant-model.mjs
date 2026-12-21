@@ -11,6 +11,7 @@ import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-mode
 import {lowerBlindHinge} from './wardrobe-hinge-layout.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
+import {endMethod} from './case-fasteners.mjs';
 import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions,compactCamInset} from './carcass-joints.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,shelfDescription} from './shelf-choices.mjs';
 import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
@@ -25,7 +26,7 @@ import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
 import {msCabinetPlan} from './modus-ms161.mjs';
-const optionalSpecKeys=['kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
+const optionalSpecKeys=['assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','backDivider','surround','overallHeight'];
 const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
@@ -397,7 +398,11 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    const ends=dividerScheme(spec,i);
    return 'Стойка '+(i+1)+' · сверху: '+jointOptions[ends.top]+(spec.bottomFit==='none'?'':' · снизу: '+jointOptions[ends.bottom]);
   }),
-  ...(spec.joints?[(spec.dresser?'Крышка':'Крыша')+' · '+jointQuantity(spec.joints.top,
+  ...(spec.joints&&(spec.assembly?.visibleLeft||spec.assembly?.visibleRight||spec.assembly?.count||spec.assembly?.front||spec.assembly?.rear)?
+   ['top','bottom'].filter(k=>!(k==='bottom'&&spec.bottomFit==='none')).map(k=>
+    (k==='bottom'?'Дно':spec.dresser?'Крышка':'Крыша')+' · '+['left','right'].map(side=>
+     (side==='left'?'слева — ':'справа — ')+jointOptions[endMethod(spec,spec.joints[k],side)]).join(', ')):
+    spec.joints?[(spec.dresser?'Крышка':'Крыша')+' · '+jointQuantity(spec.joints.top,
     spec.dresser&&spec.depth-backTrim(spec.backMount)<276?compactCamInset(spec.depth-backTrim(spec.backMount)):100),
     ...(spec.bottomFit==='none'?[]:['Дно · '+jointQuantity(spec.joints.bottom)])]:[]),
   ...(spec.bottomFit==='none'&&spec.kitchenDryer?['Нижняя рама сушки вместо дна']:spec.bottomFit==='none'?['Без дна · заднее ребро 100 мм · кромка 1 мм по двум длинным торцам']:[])];

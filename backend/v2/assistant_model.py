@@ -85,9 +85,33 @@ def shelf_valid(value, thickness):
 
 ShelfValue = Annotated[str, Field(max_length=15)]
 KitchenShelfFixing = Literal['95388', 'confirmat', 'cam_dowel']
+JointMethod = Literal['none','confirmat','confirmat_dowel','cam','cam_dowel']
+
+
 class CarcassJoints(StrictModel):
-    top: Literal['none','confirmat','cam_dowel']
-    bottom: Literal['none','confirmat','cam_dowel']
+    top: JointMethod
+    bottom: JointMethod
+
+
+class Assembly(StrictModel):
+    visibleLeft: bool = Field(default=False, strict=True)
+    visibleRight: bool = Field(default=False, strict=True)
+    fixed: Literal['confirmat','cam_dowel','confirmat_dowel','cam'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    dividerTop: JointMethod | None = Field(default=None, exclude_if=lambda v:v is None)
+    dividerBottom: JointMethod | None = Field(default=None, exclude_if=lambda v:v is None)
+    front: int | None = Field(default=None, ge=20, le=500, strict=True, exclude_if=lambda v:v is None)
+    rear: int | None = Field(default=None, ge=20, le=500, strict=True, exclude_if=lambda v:v is None)
+    count: int | None = Field(default=None, ge=2, le=6, strict=True, exclude_if=lambda v:v is None)
+
+
+class KitchenBuild(Assembly):
+    top: JointMethod = 'confirmat'
+    bottom: JointMethod = 'confirmat'
+    topFit: Literal['inset','overlay'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    bottomFit: Literal['inset','overlay'] | None = Field(default=None, exclude_if=lambda v:v is None)
+
+
+KitchenRows = dict[Literal['upper','lower','tall'], KitchenBuild]
 
 
 PLINTH_FEET = {row['article']: row for row in json.loads(
@@ -1002,7 +1026,7 @@ class CarcassDesign(CarcassSpec):
     kitchenLiftArticle: Literal['115816','115818','115812','115813','115817','118034'] | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenShelfFixing: KitchenShelfFixing | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenMaterials: KitchenMaterials | None = Field(default=None, exclude_if=lambda v:v is None)
-    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers']] | None = Field(default=None,max_length=13,exclude_if=lambda v:v is None)
+    kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction']] | None = Field(default=None,max_length=14,exclude_if=lambda v:v is None)
     kitchenPullMap: dict[Annotated[str,Field(pattern=r'^(door-(left|right)|drawer-0-[0-9]-face)$')],KitchenHandlePreset] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     kitchenBasePull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1132,8 +1156,9 @@ class CarcassDesign(CarcassSpec):
     front: OverlayFront | None = Field(default=None,exclude_if=lambda v:v is None)
     backThickness: Literal[16,18] | None = Field(default=None,exclude_if=lambda v:v is None)
     topFit: Literal['overlay'] | None = Field(default=None,exclude_if=lambda v:v is None)
-    bottomFit: Literal['overlay','none'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    bottomFit: Literal['overlay','inset','none'] | None = Field(default=None,exclude_if=lambda v:v is None)
     feet: WardrobeFeet | None = Field(default=None,exclude_if=lambda v:v is None)
+    assembly: Assembly | None = Field(default=None,exclude_if=lambda v:v is None)
     joints: CarcassJoints | None = Field(default=None,exclude_if=lambda v:v is None)
     dividerSetback: Literal[1] | None = Field(default=None,exclude_if=lambda v:v is None)
     dividerPositions: list[Annotated[int, Field(ge=0,le=2400,strict=True)]] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
@@ -1312,6 +1337,15 @@ class CarcassDesign(CarcassSpec):
         seams.append(self.width)
         return list(zip(keys,seams,seams[1:]))
 
+    def allowed_caps(self, usual):
+        if self.topFit and self.kitchenModel not in ('wall-swing','wall-vitrine','tall-appliance','tall-cargo','tall-fridge'):
+            return False
+        if self.bottomFit == usual:
+            return True
+        if self.kitchenModel in ('base-swing','base-vitrine','base-drawer-unit','tall-appliance','tall-cargo','tall-fridge'):
+            return self.bottomFit == 'inset'
+        return self.kitchenModel in ('wall-swing','wall-vitrine') and self.bottomFit == 'overlay'
+
     def validate_workshop(self):
         kind, o = self.kitchenModel, self.workshop
         corner = kind in ('base-corner','wall-corner')
@@ -1320,7 +1354,7 @@ class CarcassDesign(CarcassSpec):
         floor = not kind.startswith('wall-')
         recipe = 'sink' if sink else 'base' if kind.startswith('base-') else 'shelves' if kind.startswith('tall-') else 'wall'
         if (self.recipe != recipe or self.thickness != 18 or self.width > 1200 or self.sections != 1 or
-                self.back != (not sink and not appliance) or bool(self.feet) != floor or self.bottomFit != ('overlay' if floor else None)):
+                self.back != (not sink and not appliance) or bool(self.feet) != floor or not self.allowed_caps('overlay' if floor else None)):
             raise ValueError('Проверьте корпус, установку и заднюю стенку модуля.')
         fields = {'base-corner': {'blind','sink'}, 'wall-corner': {'blind'}, 'tall-appliance': {'ovenLevel','microwave','drawers'},
                   'tall-fridge': {'split'}, 'base-drawer-unit': {'drawers'}, 'tall-cargo': {'cargo'}}.get(kind,set())
@@ -1899,10 +1933,10 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Антресоль проектируется отдельным корпусом с подъёмным фасадом.')
             if self.thickness != 18 or self.shelves > 3 or self.width > 1200 or self.width > 600 and self.front.swing != 'pair' and not attached:
                 raise ValueError('Кухонный корпус из плиты 18 мм допускает до трёх полок и до 600 мм на одну дверь.')
-            if bool(self.feet) != lower or self.bottomFit != ('overlay' if lower else 'none' if dryer and kit['profile'] else None) or self.topFit:
+            if bool(self.feet) != lower or not self.allowed_caps('overlay' if lower else 'none' if dryer and kit['profile'] else None):
                 raise ValueError('Проверьте дно, царги и опоры кухонного модуля ИИ.')
-            if lower and (not self.joints or self.joints.top != 'confirmat'):
-                raise ValueError('Для царг нижнего модуля нужен конфирмат.')
+            if lower and (not self.joints or self.joints.top == 'none'):
+                raise ValueError('Выберите крепёж царг нижнего модуля.')
             want_glass = self.kitchenModel.endswith('-vitrine')
             active = ('left','right') if self.front.swing == 'pair' else (self.front.swing,)
             for side in (() if loft or attached else active):
@@ -2174,7 +2208,18 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Проверьте толщину деталей корпуса для выбранного крепежа.')
             for level in ('top','bottom'):
                 minimum=divider_cam_depth if self.dresser and level=='top' else 276
-                if getattr(self.joints,level)=='cam_dowel' and cap_depth<minimum:
+                if self.kitchenModel and level=='top' and self.recipe in ('base','sink'):
+                    continue
+                method=getattr(self.joints,level)
+                if self.assembly and method!='none':
+                    paired=method.endswith('_dowel') or self.assembly.visibleLeft or self.assembly.visibleRight
+                    inset=100 if method.startswith('cam') or self.assembly.visibleLeft or self.assembly.visibleRight else 70
+                    if self.dresser and level=='top' and cap_depth<276:
+                        inset=min(70,(cap_depth-12)//2-32)
+                    span=cap_depth-(self.assembly.front or inset)-(self.assembly.rear or inset)
+                    if span < (76+44*((self.assembly.count or 2)-2) if paired else 12*((self.assembly.count or 2)-1)):
+                        raise ValueError('Крепёж не помещается на торце. Измените отступ или количество точек.')
+                elif getattr(self.joints,level)=='cam_dowel' and cap_depth<minimum:
                     raise ValueError(f'Глубина для эксцентриков со шкантами от {minimum} мм.')
         if self.dividerSetback is not None and (self.shelfSetback not in (1,5) or self.recipe not in ('shelves','divided')):
             raise ValueError('Отступ полки шкафа 5 мм, внутренней стойки 1 мм. Для прежних моделей допустим отступ полки 1 мм.')

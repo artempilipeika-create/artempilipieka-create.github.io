@@ -46,7 +46,7 @@ export function buildShoeBench(adapter,name,p,buildCase){
  const topOverhang=3,doorThickness=18;
  const dimensions={...p,depth:p.depth-topOverhang-doorThickness};
  const fields=syncDresser({...dimensions,thickness:18,bottomFit:'overlay',backThickness:18,
-  gluedPanels:['top'],joints:{top:'cam_dowel',bottom:'confirmat'},
+  gluedPanels:['top'],joints:{top:'cam_dowel',bottom:'confirmat'},assembly:{dividerTop:'cam_dowel',dividerBottom:'cam_dowel'},
   dresser:{installation:'floor',topOverhang,bays:[
    {kind:'shelves',shelves:1,swing:'left',doorPull:'79080'},
    {kind:'shelves',shelves:1,swing:'right',doorPull:'79080'},

@@ -1,5 +1,6 @@
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {backTrim,backSideTrim,rearClearance} from './panel-machining.mjs';
+import {endMethod} from './case-fasteners.mjs';
 import {jointRows,dividerScheme} from './carcass-joints.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 
@@ -74,7 +75,7 @@ function planAtDepth(spec,depth){
    for(const z of [depth/2-front,-depth/2+rear]){
      if(axis.scheme&&axis.scheme!=='none'){
        const inset=axis.divider?(spec.dividerSetback??0):0;
-       if(jointRows(axis.scheme,depth-inset,Boolean(axis.divider)).some(row=>Math.abs(z-(row.z-inset/2))<9))
+       if(jointRows(endMethod(spec,axis.scheme,axis.key),depth-inset,Boolean(axis.divider),false,!!axis.divider,spec.assembly).some(row=>Math.abs(z-(row.z-inset/2))<9))
          throw Error('Опора совпадает с присадкой дна. Измените передний или задний отступ.');
      }
      rows.push({host,x:axis.x-width/2,z});

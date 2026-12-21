@@ -98,7 +98,7 @@ export function photoWardrobeFields(fields,plan){
  if(width<widthMin||height<heightMin)
   throw Error('Для распознанного наполнения нужны ширина от '+widthMin+' мм и высота от '+heightMin+' мм. Измените размеры корпуса.');
  Object.assign(fields,{width,height,depth:dimensions.depth??fields.depth,sections:sections.length,
-  sectionShelves:sections.map(s=>s.shelves.length),clearLayout:true,drawerFixing:'cam_dowel'});
+  sectionShelves:sections.map(s=>s.shelves.length),clearLayout:true,assembly:{dividerTop:'confirmat',dividerBottom:'confirmat'},drawerFixing:'confirmat'});
  if((doors===3||doors===4)&&fields.sections===1)
   throw Error('Для трёх или четырёх распашных дверей нужна опорная стойка. Уточните положение стойки на фото наполнения.');
  const widths=distribute(width-(sections.length+1)*t,sections.map(s=>s.width),widthMinimums);

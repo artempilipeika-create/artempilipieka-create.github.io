@@ -4,7 +4,7 @@ import {planRods,sameRodCell} from './wardrobe-rods.mjs';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(el('button',text),{type:'button',onclick});
 function card(key,p,select){
- const b=button('',select);b.dataset.fittingVariant=key;b.setAttribute('aria-label',p.name+' · AKS '+p.article);
+ const b=button('',select);b.dataset.fittingVariant=key;b.dataset.sku=p.article;b.setAttribute('aria-label',p.name+' · AKS '+p.article);
  const img=new Image();img.src='/account/planner/wardrobe-fitting-photos/'+p.photo+'.webp';img.alt='';img.loading='lazy';
  const photos=el('span');photos.className='wardrobe-fitting-photos';photos.append(img);
  for(const component of p.components??[])if(component.photo){

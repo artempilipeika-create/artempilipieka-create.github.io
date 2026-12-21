@@ -15,10 +15,10 @@ export {sectionWidths} from './carcass-model.mjs';
 import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export const WARDROBE_STEPS=['Корпус','Полки','Наполнение','Фасады','Материалы'];
 export const newWardrobe=()=>({width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true,
- joints:{top:'confirmat',bottom:'confirmat'},drawerFixing:'cam_dowel'});
+ joints:{top:'confirmat',bottom:'confirmat'},assembly:{dividerTop:'confirmat',dividerBottom:'confirmat'},drawerFixing:'confirmat'});
 export function resizeDividerChoices(fields){
  if(!supportsCarcassJoints(fields)||fields.sections<=1){delete fields.dividerJoints;return;}
- fields.dividerJoints=Array.from({length:fields.sections-1},(_,i)=>fields.dividerJoints?.[i]??defaultDividerJoints());
+ fields.dividerJoints=Array.from({length:fields.sections-1},(_,i)=>fields.dividerJoints?.[i]??defaultDividerJoints(fields));
 }
 function hingesInGaps(built,bank){
  const zero=built.spec.elevation+(built.spec.feet?.article==='118779'?0:footHeight(built.spec));
@@ -92,6 +92,7 @@ function fitDrawerHingeDepths(spec,group_id){
  return fitted;
 }
 
+import {assignHinges} from './case-settings.mjs';
 import {refreshPullGroups} from './handle-groups.mjs';
 export function wardrobeSpec(f){
  const sections=Number(f.sections),counts=f.sectionShelves;
@@ -134,6 +135,7 @@ export function wardrobeSpec(f){
  if(f.front){
    spec.front={...f.front,autoHinges:true};
    if(f.front.hinges)spec.front.hinges=Object.fromEntries(Object.keys(f.front.hinges).map(key=>[key,settingFor(f.front,key)]));
+   assignHinges({front:spec.front,savedHinges:f.savedHinges});
    delete spec.front.fitInternalHinges;
    if(!rowFrontMode(f.front.swing)&&f.drawerBanks?.some(bank=>bank?.kind==='internal')&&usesDivider(f.front))spec.front.fitInternalHinges=true;
  }
@@ -142,6 +144,7 @@ export function wardrobeSpec(f){
  if(f.feet)spec.feet={layout:'width',article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];
  refitFrontWidths(spec);
+ if(f.assembly)spec.assembly=structuredClone(f.assembly);
  if(f.joints)spec.joints={...f.joints,...(spec.bottomFit==='none'?{bottom:'none'}:{})};
  if(sections>1&&supportsCarcassJoints(spec)){
    const settings={...spec,dividerJoints:f.dividerJoints};resizeDividerChoices(settings);

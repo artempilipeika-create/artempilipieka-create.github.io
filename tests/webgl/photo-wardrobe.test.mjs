@@ -19,10 +19,10 @@ function cabinet(index,dimensions={}){
  const built=build(),meta={group_id:'photo',spec:built.spec};
  const items=built.items.map(i=>({...i,assistant_carcass:meta}));
  assert.deepEqual(built.spec.joints,{top:'confirmat',bottom:'confirmat'});
- assert.ok(built.spec.dividerJoints.every(j=>j.top==='cam_dowel'&&j.bottom==='cam_dowel'));
+ assert.ok(built.spec.dividerJoints.every(j=>j.top==='confirmat'&&j.bottom==='confirmat'));
  for(const {section,level} of built.spec.nicheSplits??[]){
   const shelves=built.spec.shelfChoices[section];
-  for(const i of [level-1,level])if(i>=0&&i<shelves.length)assert.equal(shelves[i],'board/cam_dowel');
+  for(const i of [level-1,level])if(i>=0&&i<shelves.length)assert.equal(shelves[i],'board/confirmat');
  }
  assert.deepEqual(built.drawerIssues,[]);
  assert.deepEqual(built.rodIssues,[]);
@@ -84,7 +84,7 @@ test('a partial partition preserves two and four drawers below separate shelves 
  assert(built.rods.some(rod=>rod.section===1&&rod.column===0&&rod.opening===1&&rod.y>banks[0].top));
  const shelves=built.parts.filter(p=>p.key.startsWith('shelf-niche'));
  assert.equal(shelves.length,6);
- assert.deepEqual(built.spec.nicheSplits[0].columns.map(col=>col.choices[0]),['board/cam_dowel','board/cam_dowel']);
+ assert.deepEqual(built.spec.nicheSplits[0].columns.map(col=>col.choices[0]),['board/confirmat','board/confirmat']);
  assert.equal(wardrobeHardware(items).filter(h=>h.aks_kind==='rail').length,12);
  assert.equal(nativeDoorHardware(items).filter(h=>h.article==='127170').length,6);
  for(const [column,bank] of banks.entries()){

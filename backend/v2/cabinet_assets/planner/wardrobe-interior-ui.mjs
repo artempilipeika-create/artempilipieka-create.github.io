@@ -228,6 +228,8 @@ export function installBank(ui,section,level,template,convert=false,kind=templat
    if(!template&&count>capacity)throw Error('Секция '+(section+1)+', ниша '+(level+1)+'. Для выбранных шуфляд мало высоты. Помещается '+Math.max(0,capacity)+'.');
    const banks=trimBanks(f.drawerBanks??[],f.sections);
    banks[slot]=template?structuredClone(template):{kind,layout:'equal',gap,faces:Array.from({length:count},()=>({height:null}))};
+   const system=f.savedSystems?.[kind];
+   if(!template&&system)for(const face of banks[slot].faces)face.system=system;
    delete banks[slot].height;delete banks[slot].bottomOffset;delete banks[slot].shelvesBelow;
    if(options.pair){
      f.nicheSplits.push({kind:'drawers',section,level,edge:'open',...(zone.leftWidth!=null?{leftWidth:zone.leftWidth}:{})});

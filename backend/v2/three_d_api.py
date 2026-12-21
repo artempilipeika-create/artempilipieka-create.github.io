@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
 from .activity_api import note as activity_note
-from .assistant_model import ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import KitchenRows, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .localization import document_language
 from .security import identity,error
@@ -224,6 +224,7 @@ class KitchenMezzanine(StrictModel):
 
 
 class KitchenParameters(KitchenCabinetOffsets):
+    builds: KitchenRows | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHinge: Literal['112595','71B3550'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerDrawers: KitchenDrawerSeries | None = Field(default=None,exclude_if=lambda v:v is None)
     upperHanger: UpperHanger | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1468,7 +1469,9 @@ def router(settings):
                 ) production ON true
                 WHERE p.owner_user_id=%s AND p.archived_at IS NULL ORDER BY p.updated_at DESC,p.project_id''',
                               (user['user_id'],)).fetchall()
-            return {'items':[projection(r) for r in rows]}
+            from .constructor_presets import defaults
+            preferred=defaults(conn,user['user_id']) if user['email_verified_at'] else []
+            return {'items':[projection(r) for r in rows], **({'constructorDefaults':preferred} if preferred else {})}
 
     # mf_3d_projects.module_type is a legacy storage discriminator (chest only).
     # Actual furniture types are preserved, unchanged, in the scene JSON.

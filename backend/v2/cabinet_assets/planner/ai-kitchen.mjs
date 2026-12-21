@@ -84,6 +84,7 @@ export function fitKitchenDatums(spec,depth,offsets,rearGap,allowShallow=false){
   spec.feet={...spec.feet,front,rear};
  }
 }
+import {kitchenBuild,applyKitchenBuild} from './case-fasteners.mjs';
 export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  const m=kitchenModels.find(model=>model.id===id);
  if(!m)throw Error('Выберите кухонный модуль.');
@@ -128,7 +129,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
     feet:s?.feet?.article??'86502',...(s?.kitchenPullMap?{pullMap:structuredClone(s.kitchenPullMap),drawerUnitHadExceptions:true}:{}),handle:id==='wall-loft'?'none':s?.kitchenBasePull??(separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080')),
     ...(separatePenalPull?{penalLowerHandle:{...s.kitchenPenalLowerHandle}}:{}),
    plinthHeight:s?.feet?.heightMm,worktopThickness:s?.kitchenWorktop?.thickness,
-   kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition?{...s.kitchenHandlePosition}:null,edging:s?.edging,
+   ...(s?{build:kitchenBuild(s)}:{}),kitchenOverrides:s?.kitchenOverrides??[],handlePosition:s?.kitchenHandlePosition?{...s.kitchenHandlePosition}:null,edging:s?.edging,
    upperTop:s?.kitchenUpperTop??'open',topFiller:s?.surround?.cap?.height??0,wallFlush:s?.kitchenWallFlush??false,
    ...(s?.kitchenTallAlignment?{tallAlignment:{...s.kitchenTallAlignment}}:{}),
    ...(id==='wall-loft'&&s?.kitchenLiftArticle?{loftLift:s.kitchenLiftArticle}:{}),
@@ -334,6 +335,7 @@ export function kitchenSpec(f){
  resolveDrawerFit(s,standard);
  if(glass&&f.swing==='pair'&&f.vitrineLeftWidth!=null)
   setFrontWidths(s,'manual',{'door-left':f.vitrineLeftWidth});
+ applyKitchenBuild(s,f.build);
  fitAutomaticHinges(s);carcassSpec(s);return s;
 }
 

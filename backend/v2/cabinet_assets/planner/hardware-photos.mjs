@@ -160,7 +160,8 @@ export function fittingImage(article,name){
 }
 export function jointPhotos(scheme){
  const strip=document.createElement('span');strip.className='fitting-photos';
- const parts=scheme==='cam_dowel'?[['cam','Эксцентрик'],['dowel','Шкант 8×35']]:
+ const parts=scheme==='confirmat_dowel'?[['confirmat','Конфирмат 7×50'],['dowel','Шкант 8×35']]:
+   scheme==='cam'?[['cam','Эксцентрик']]:scheme==='cam_dowel'?[['cam','Эксцентрик'],['dowel','Шкант 8×35']]:
    scheme==='confirmat'?[['confirmat','Конфирмат 7×50']]:[['95388','Полкодержатель SEKURA 2 · арт. 95388']];
  for(const [article,name] of parts)strip.append(fittingImage(article,name));
  return strip;

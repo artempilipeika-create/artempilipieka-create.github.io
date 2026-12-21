@@ -1,3 +1,6 @@
+import {assemblyOptions} from './case-controls.mjs';
+import {articleSearch,rowPullChoices} from './article-picker.mjs';
+import {personalBar,mergeKitchenSettings,newKitchenSettings,kitchenSettingsFor} from './case-settings.mjs';
 import {drawerSeriesOptions} from './kitchen-drawer-fit.mjs';
 import {drawerSeriesPhoto} from './drawer-system-cards.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
@@ -52,8 +55,8 @@ export class KitchenRowUI{
   loft.onclick=()=>{d.close();this.kitchen.add('wall-loft');};
   d.append(head,this.plans,this.bySize,manual,loft,check,this.conflicts);document.body.append(d);
  }
- openParameters(){
-  const a=this.app.adapter,state=a.state,d=node('dialog'),initial={...KITCHEN_PLANNING_DEFAULTS,...state.kitchenParameters};
+ openParameters(draft=null){
+  const a=this.app.adapter,state=a.state,d=node('dialog'),initial=draft?.values??(state.kitchenParameters?{...KITCHEN_PLANNING_DEFAULTS,...state.kitchenParameters}:newKitchenSettings(KITCHEN_PLANNING_DEFAULTS));
   const titleField=document.getElementById('project-name'),form=node('form'),status=node('p');
   d.className='kitchen-parameters';d.setAttribute('aria-label','Параметры кухни');
   const head=node('header'),close=node('button','Закрыть');close.type='button';close.onclick=()=>d.close();
@@ -307,6 +310,7 @@ export class KitchenRowUI{
     fillHandles(reset?null:pull.article);
     if(reset){edge.value='free';from.value='center';anchor.value='local';}
    }
+   rowPullChoices(brand,handleCategory,handle,handles);
    categoriesForBrand(false);
    brand.onchange=()=>categoriesForBrand(true);
    if(back){backInput(false);back.onchange=()=>backInput(true);inset.addEventListener('change',refreshHanger);}
@@ -468,15 +472,32 @@ export class KitchenRowUI{
   };
   const save=node('button','Применить параметры кухни');save.type='submit';save.className='primary';status.setAttribute('role','status');
   actions.append(status,catalogue,save);
-  form.append(scroll,actions);
-  form.onsubmit=async e=>{
-   e.preventDefault();if(!form.reportValidity()||save.disabled)return;
-   const low=lower(),high=upper(),values={...initial,
+  if(draft){name.value=draft.name;joint.value=draft.joint;drawJoint();}
+  const builds=[['lower','Нижние тумбы'],['upper','Верхние шкафы'],['tall','Пеналы']].map(([tier,title])=>{
+   const read=assemblyOptions(construction,initial.builds?.[tier],{
+    title:title+' · конструктив и крепёж',fit:{bottom:true,top:tier!=='lower'},
+    rails:tier==='lower',depth:tier==='upper'?317:510,base:tier==='upper'?'inset':'overlay'
+   });
+   return [tier,read];
+  });
+  const readValues=()=>{
+   const low=lower(),high=upper();return {...initial,builds:Object.fromEntries(builds.map(([tier,read])=>[tier,read()])),
     back:low.back,upperBack:high.back,upperHanger:high.hanger,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
     lowerHinge:hinge.value||undefined,lowerDrawers:runners.value||undefined,
     lowerHandle:low.pull,upperHandle:high.pull,tallHandle:tall().pull,penalLowerHandle:penal().pull,
     ...heightSettings(),
     ...Object.fromEntries(offsets.map(([k,i])=>[k,i.valueAsNumber]))};
+  };
+  const account=node('div');construction.prepend(account);
+  personalBar(account,this.app.bridge,'kitchen',part=>kitchenSettingsFor(readValues(),part),(part,settings)=>{
+   const values=mergeKitchenSettings(readValues(),part,settings);
+   d.close();this.openParameters({values,name:name.value,joint:joint.value});
+  });
+  articleSearch(account,form);
+  form.append(scroll,actions);
+  form.onsubmit=async e=>{
+   e.preventDefault();if(!form.reportValidity()||save.disabled)return;
+   const values=readValues();
    save.disabled=true;status.textContent='';
    try{
     values.upperHeight=kitchenUpperDimensions(values,a.room).height;

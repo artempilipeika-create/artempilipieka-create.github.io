@@ -1,3 +1,4 @@
+import {articleChoices} from './article-picker.mjs';
 import photos from './rod-photos/sources.json' with {type:'json'};
 import {newRod,planRods,rodCatalogue,rodFinish,rodLabel,rodLimits,rodRoom,sameRodCell} from './wardrobe-rods.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
@@ -51,6 +52,7 @@ export function rodControls(ui,parent,cell){
  const picture=el('img');picture.src='/account/planner/wardrobe-fitting-photos/'+shown.photo+'.webp';picture.alt='';
  fameButton.append(picture,el('strong','Прямоугольная FAME'),el('small',shown.name.split(' · ')[0].replace('Штанга FAME ','')+' · арт. '+shown.article));
  fameButton.setAttribute('aria-pressed',String(Boolean(fame)));families.append(fameButton);
+ articleChoices(families,order.map(code=>[code,'Штанга '+rodLabel(code),()=>{ui.rodFamily='classic';edit({article:code});}]));
  box.append(families);
  if(fame){fittingControls(ui,box,cell,true);return;}
  if(list.length>1)ui.select(box,'Штанга в нише',list.map((r,i)=>[r.id,'Штанга '+(i+1)+' · '+r.offset+' мм '+(r.anchor==='top'?'от верха':'от низа')]),rod.id,v=>{ui.rodId=v;ui.render();});

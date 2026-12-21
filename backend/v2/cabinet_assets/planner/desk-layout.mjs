@@ -97,7 +97,7 @@ export function deskSpec(fields){
   throw Error('Выступ столешницы задаётся в целых мм от 0 до '+maxDeskOverhang+'.');
  const center=desk==='center',sections=center||desk==='both'?3:desk==='straight'?1:2,sectionShelves=Array(sections).fill(0);
  const f={width,height,depth,thickness,desk,gluedPanels:fields.gluedPanels,edging:fields.edging,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
-  clearLayout:true,drawerFixing:'confirmat',joints:{top:'cam_dowel',bottom:'none'}};
+  clearLayout:true,drawerFixing:fields.drawerFixing??'confirmat',assembly:fields.assembly,joints:{top:fields.joints?.top??'cam_dowel',bottom:'none'}};
  if(sections>1){
   const heights=deskFrontHeights(fields);
   const seat=innerWidth(f)-thickness-sidePedestalWidth,system=deskDrawerSystem(fields);
@@ -105,7 +105,7 @@ export function deskSpec(fields){
    const outer=fields.deskPedestal.width,left=Math.floor((innerWidth(f)-outer)/2);
    f.dividerPositions=[left,left+outer-thickness];
   }else f.dividerPositions=desk==='both'?[sidePedestalWidth,seat]:[desk==='left'?sidePedestalWidth:seat];
-  f.dividerJoints=Array.from({length:sections-1},()=>({top:'cam_dowel',bottom:'none'}));
+  f.dividerJoints=Array.from({length:sections-1},(_,i)=>({top:fields.dividerJoints?.[i]?.top??f.joints.top,bottom:'none'}));
   if(system)deskDrawerFit(fields,system);
   f.drawerBanks=Array(sections).fill(null);
   const bottomOffset=center?height-panelThickness(f,'top')-heights.reduce((sum,h)=>sum+h+drawerGap,0):drawerBase;

@@ -1,3 +1,4 @@
+import {articleChoices} from './article-picker.mjs';
 import pulls,{brandOf,floorAllowed,upright,modusLabel} from './pull-catalogue.mjs';
 import {baseWardrobeDoors,drawerFacades,handlePlacement,mirrorHandle,isFacadeProfile} from './wardrobe-door-layout.mjs';
 import {hingeProduct} from './wardrobe-hinge-layout.mjs';
@@ -119,6 +120,9 @@ export function gripSelector(box,initial,defaultEdge,individual=false,allowInset
   model.parentNode.hidden=model.disabled=!choices.length;
   update();
  }
+ articleChoices(model,entries.filter(([,p])=>allowInset||p.mount==='surface').map(([code])=>[code,kitchenHandleLabel(code),()=>{
+  brand.value=brandOf(code);list();model.value=code;update();
+ }]));
  brand.onchange=list;model.onchange=anchor.onchange=update;if(edge)edge.onchange=update;list();
  return ()=>{
   if(!floor.disabled&&!Number.isFinite(floor.valueAsNumber))throw Error('Укажите высоту центра от пола.');

@@ -155,11 +155,11 @@ test('new wardrobe keeps separate roof joints and fixes only the shelf supportin
  const spec=wardrobeSpec(f),items=buildCarcass(spec,{idPrefix:'w'}).items.map(it=>({...it,assistant_carcass:{spec,group_id:'w'}}));
  const joints=nativeCarcassJoints(items);
  assert.deepEqual(spec.joints,{top:'confirmat',bottom:'confirmat'});
- assert.deepEqual(spec.dividerJoints,[{top:'cam_dowel',bottom:'cam_dowel'}]);
- assert.deepEqual(spec.shelfChoices,[['board/cam_dowel','board/95388'],['board/95388']]);
- assert.deepEqual(new Set(joints.filter(j=>j.host_blank_id==='w:top'&&j.joined_panel_id==='w:divider-0').map(j=>j.joint_part)),new Set(['cam','dowel']));
- assert.equal(joints.filter(j=>j.joint_part==='confirmat'&&j.host_blank_id==='w:top').length,4);
+ assert.deepEqual(spec.dividerJoints,[{top:'confirmat',bottom:'confirmat'}]);
+ assert.deepEqual(spec.shelfChoices,[['board/confirmat','board/95388'],['board/95388']]);
+ assert.deepEqual(new Set(joints.filter(j=>j.host_blank_id==='w:top'&&j.joined_panel_id==='w:divider-0').map(j=>j.joint_part)),new Set(['confirmat']));
+ assert.equal(joints.filter(j=>j.joint_part==='confirmat'&&j.host_blank_id==='w:top').length,6);
  assert.equal(nativeShelfSupports(items).length,8);
- f.shelfChoices=[['board/confirmat','board/95388'],['board/95388']];
- assert.equal(wardrobeSpec(f).shelfChoices[0][0],'board/confirmat');
+ f.shelfChoices=[['board/cam_dowel','board/95388'],['board/95388']];
+ assert.equal(wardrobeSpec(f).shelfChoices[0][0],'board/cam_dowel');
 });

@@ -1,3 +1,4 @@
+import {articleChoices} from './article-picker.mjs';
 import {chooseHinge,compatibleHinge} from './wardrobe-push-ui.mjs';
 import {specialApplications,plateFits,applicationHinge,hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
@@ -149,12 +150,15 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   if(current.article==='71B7550')accessory('Ограничитель до 92° · 70T7553.09','limiter');
  }
  const options=el('div');options.className='wardrobe-prime-cards';options.setAttribute('role','group');options.setAttribute('aria-label','Модели петель');
- for(const fit of Object.values(hingeCatalogue).filter(p=>hingeBrand(p)===hingeBrand(product)&&p.frame===product.frame&&p.kind===product.kind&&compatibleHinge(p,current.push))){
-  const card=button('',()=>{
+ const available=Object.values(hingeCatalogue).filter(p=>p.frame===product.frame&&p.kind===product.kind&&compatibleHinge(p,current.push));
+ function pick(fit){
    if(fit.article!==current.article)set({article:fit.article,manual:true,...(current.push?{push:current.push}:{}),
     ...(current.recess!=null?{recess:current.recess}:{}),...(current.central?{central:true}:{}),
     ...(current.plate&&plateFits(fit,{sku:current.plate,finish:fit.finish})?{plate:current.plate}:{})});
-  });
+ }
+ articleChoices(section,available.map(fit=>[fit.article,fit.series+' · '+fit.article+' · '+closingNames[fit.closing],()=>pick(fit)]));
+ for(const fit of available.filter(p=>hingeBrand(p)===hingeBrand(product))){
+  const card=button('',()=>pick(fit));
   card.dataset.hingeArticle=fit.article;
   card.setAttribute('aria-label',fit.series+' '+fit.article+' '+closingNames[fit.closing]+' '+(fit.fixing==='euro'?'еврошурупы':'саморезы'));
   card.setAttribute('aria-pressed',String(fit.article===current.article));card.append(hingePhotoCard(fit.article));options.append(card);

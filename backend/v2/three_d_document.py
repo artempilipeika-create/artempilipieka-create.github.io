@@ -230,6 +230,33 @@ def with_installed_drawer_depths(items):
             yield it
 
 
+def _fasteners(spec, ends, *, rail=False, single=False):
+    # Counts refer to one bearing edge. Short rails have space for one pair.
+    rule = spec.get('assembly') or {}
+    screws = cams = pins = 0
+    for side, method in ends:
+        if not method or method == 'none':
+            continue
+        if side in ('left','right') and rule.get('visible'+side.title()):
+            method = 'cam_dowel'
+        pair = method.endswith('_dowel')
+        count = (1 if pair or single else 2) if rail else (rule.get('count') or 2)
+        if method.startswith('cam'):
+            cams += count
+        else:
+            screws += count
+        if pair:
+            pins += count
+    rows = []
+    if screws:
+        rows.append(_row('Конфирмат 7×50',screws))
+    if cams:
+        rows.append(_row('Эксцентриковая стяжка для плиты 18 мм',cams))
+    if pins:
+        rows.append(_row('Шкант деревянный 8×35',pins,'pcs','39319'))
+    return rows, None
+
+
 def hardware_for(it, *, extra_plinth_foot=False):
     meta = it.get('assistant_carcass') or {}
     hutch = (meta.get('spec') or {}).get('deskHutch')
@@ -650,11 +677,13 @@ def _panel_hardware(it):
                 return rows,None
         raise ValueError('Створка выходит за пределы таблицы AKS Ø35.')
     if key=='rear-brace':
-        return ([_row('Конфирмат 7×50',4)] if spec.get('drawerFixing')=='confirmat' else [_row('Эксцентриковая стяжка',2),_row('Шкант деревянный 8×35',2,'pcs','39319')]),None
+        method=(spec.get('assembly') or {}).get('fixed') or spec.get('drawerFixing') or 'cam_dowel'
+        return _fasteners(spec, [('left',method),('right',method)], rail=True)
     if key.startswith('niche-') and key.endswith('-divider'):
         _,section,level,_=key.split('-')
-        ends=1+int(int(level)>0 or spec.get('bottomFit')!='none' or bool((dict(enumerate(spec.get('drawerBanks') or [])).get(int(section)))))
-        return ([_row('Конфирмат 7×50',2*ends)] if spec.get('drawerFixing')=='confirmat' else [_row('Эксцентриковая стяжка',2*ends),_row('Шкант деревянный 8×35',2*ends,'pcs','39319')]),None
+        ends=1+int(int(level)>0 or spec.get('bottomFit')!='none' or bool(dict(enumerate(spec.get('drawerBanks') or [])).get(int(section))))
+        method='cam_dowel' if spec.get('kitchenDryer') else (spec.get('assembly') or {}).get('fixed') or spec.get('drawerFixing') or 'cam_dowel'
+        return _fasteners(spec, [(None,method)]*ends)
     if spec.get('backDivider') is not None and key in ('back','back-right'):
         # One staggered nail row per half, as shown in the rear view.
         def board(key):
@@ -678,12 +707,7 @@ def _panel_hardware(it):
             legacy=spec.get('joints') or {}
             ends={end:'cam_dowel' if legacy.get(end)=='cam_dowel' else 'confirmat' for end in ('top','bottom')}
         actual=[scheme for end,scheme in ends.items() if end=='top' or spec.get('bottomFit')!='none']
-        pairs=sum(scheme=='cam_dowel' for scheme in actual)
-        confirmats=2*sum(scheme=='confirmat' for scheme in actual)
-        rows=[]
-        if confirmats:rows.append(_row('Конфирмат 7×50',confirmats))
-        if pairs:rows.extend([_row('Эксцентриковая стяжка для плиты 18 мм',2*pairs),_row('Шкант деревянный 8×35',2*pairs,'pcs','39319')])
-        return rows,None
+        return _fasteners(spec, [(None,method) for method in actual])
     meta=it.get('assistant_carcass') or {}
     spec=meta.get('spec') or {}
     sink_cabinet=spec.get('kitchenModel')=='base-sink' or spec.get('kitchenModel')=='base-corner' and (spec.get('workshop') or {}).get('sink')
@@ -693,8 +717,9 @@ def _panel_hardware(it):
     if (vmud or spec.get('kitchenModel')=='base-corner' and spec.get('kitchenStandard')==6) and key=='corner-strip-edge-body':
         return [_row('Шуруп универсальный AKS 5×30 · двойная бленда',3,'pcs','12867')],None
     if sink_cabinet and key in ('rail-front','rail-rear','rail-rear-lower'):
-        count = 4 if spec.get('kitchenModel')=='base-corner' and key!='rail-front' else 2
-        return [_row('Конфирмат 7×50',count)],None
+        single = spec.get('kitchenModel')!='base-corner' or key=='rail-front'
+        method = (spec.get('joints') or {}).get('top','confirmat')
+        return _fasteners(spec,[('left',method),('right',method)],rail=True,single=single)
     binding=it.get('blank_binding')
     if it.get('module_type')=='blank' and it.get('blank_axis')=='horizontal' and (binding or vmud and key=='bottom' or (it.get('assistant_carcass') or {}).get('spec',{}).get(it.get('item_id','').rsplit(':',1)[-1]+'Fit')=='overlay'):
         binding=binding or {}
@@ -707,10 +732,14 @@ def _panel_hardware(it):
         cabinet_spec = metadata.get('spec') or {}
         joint_key = 'top' if cabinet_spec.get('kitchenModel') in ('base-basket','base-cargo','base-geo','base-swing','base-vitrine','base-drawer-unit','base-corner') and key in ('rail-front','rail-rear') else key
         scheme = article if shelf else (cabinet_spec.get('joints') or {}).get(joint_key)
-        if scheme == 'cam_dowel':
-            return [_row('Эксцентриковая стяжка для плиты 18 мм',4),_row('Шкант деревянный 8×35',4,'pcs','39319')],None
-        if scheme == 'confirmat':
-            return [_row('Конфирмат 7×50',4)],None
+        if scheme in ('cam','cam_dowel','confirmat','confirmat_dowel'):
+            if shelf:
+                scheme=(cabinet_spec.get('assembly') or {}).get('fixed') or scheme
+            ends=[]
+            for side in ('left','right'):
+                visible_end=not shelf or binding.get(side+'_id')==str(metadata.get('group_id'))+':'+side
+                ends.append((side if visible_end else None,scheme))
+            return _fasteners(cabinet_spec,ends,rail=key.startswith('rail-'))
         if article:
             names={'95388':'SEKURA 2','60714':'SEKURA 6','70245':'SEKURA 6','134286':'Casper',
                    '134762':'MYSTI 12×22','134763':'MYSTI 14×16','80936':'АК133','103819':'АК133',

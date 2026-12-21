@@ -649,6 +649,7 @@ function renderModuleCatalogue(){
 async function loadProjects(){
   const d=await api('/3d-projects');
   projects=d.items;
+  globalThis.MF_CASE_DEFAULTS=structuredClone(d.constructorDefaults??[]);
   renderProjects();
 }
 function renderProjects(){
