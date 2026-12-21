@@ -48,7 +48,7 @@ export function collectSettings(f,part){
  }
  const hinges={},handleGroups={},systems={...f.savedSystems};
  for(const k of Object.keys(f.handleGroups??{}))handleGroups[k]=copy(f.handleGroups[k],['article','floorHeight']);
- if(f.front)for(const key of activeLeafKeys(f.front)){
+ if(f.front&&!f.dresser)for(const key of activeLeafKeys(f.front)){
   const setting=settingFor(f.front,key),fit=hingeProduct(f.front,key);
   if(!setting.push&&!setting.special&&!fit.frame&&['overlay','half','inset'].includes(fit.kind))hinges[fit.kind]??=setting.article;
  }
@@ -82,6 +82,10 @@ export function useSettings(fields,part,data){
    if(p.feet)f.feet=p.feet;else delete f.feet;
   }
   f.savedSystems=p.systems;f.savedHinges=p.hinges;
+  if(f.dresser&&p.systems?.external){
+   for(const bay of f.dresser.bays)if(['drawers','mixed'].includes(bay.kind)&&!bay.drawerSystem&&!bay.rail)
+    bay.drawerSystem=p.systems.external;
+  }
   if(f.desk)f.deskDrawerSystem=p.systems?.external??null;
   if(!f.coupeMS161&&!f.desk&&!f.dresser){
    for(const [k,g] of Object.entries(p.handleGroups??{})){
@@ -124,7 +128,10 @@ export function personalBar(parent,bridge,product,get,apply){
   const dialog=element('dialog');dialog.className='case-picker';dialog.setAttribute('aria-label','Мои настройки · '+names[part]);
   const list=element('select'),name=element('input'),preferred=element('input'),label=element('label'),message=element('p');
   const help=element('p',part==='case'?'Дно, крыша, плита, кромка и задняя стенка. Размеры и наполнение сохранятся.':
-   part==='hardware'?'Ручки, петли, опоры и направляющие. Ручные исключения сохраняются.':'Крепёж соединений, видимые стойки и расположение отверстий.');
+   part==='hardware'?['dresser','bedside'].includes(product)?'Опоры и системы новых шуфляд. Ручные назначения сохраняются.':
+    product==='desk'?'Система направляющих для шуфляд стола.':
+    product==='coupe'?'Опоры и системы новых шуфляд. Настройки раздвижных дверей сохраняются.':
+    'Группы ручек, петли, опоры и направляющие. Ручные исключения сохраняются.':'Крепёж соединений, видимые стойки и расположение отверстий.');
   const field=(t,e)=>{const l=element('label',t);e.setAttribute('aria-label',t);l.append(e);return l;};
   message.setAttribute('role','status');name.maxLength=80;name.placeholder='Например, для спальни';
   preferred.type='checkbox';label.append(preferred,' По умолчанию для новых изделий');

@@ -42,7 +42,15 @@ test('new partitions use confirmats, legacy fallback and concealed dresser tops 
  const spec=wardrobeSpec({...newWardrobe(),width:1200,sections:2,sectionShelves:[0,0]});
  assert.deepEqual(spec.dividerJoints,[{top:'confirmat',bottom:'confirmat'}]);
  assert.deepEqual(defaultDividerJoints({}),{top:'cam_dowel',bottom:'cam_dowel'});
- for(const key of [undefined,'bedside'])assert.deepEqual(newDresser(key).joints,{top:'cam_dowel',bottom:'confirmat'});
+ for(const key of [undefined,'bedside']){
+  const dresser=newDresser(key);
+  assert.deepEqual(dresser.joints,{top:'cam_dowel',bottom:'confirmat'});
+  assert.deepEqual(defaultDividerJoints(dresser),{top:'cam_dowel',bottom:'cam_dowel'});
+ }
+ const dresser=newDresser();
+ const fitted=useSettings(dresser,'hardware',{systems:{external:'legrabox-c'}});
+ assert.equal(fitted.dresser.bays[0].drawerSystem,'legrabox-c');
+ assert.equal(dresser.dresser.bays[0].drawerSystem,undefined);
  assert.ok(native(spec).every(r=>r.joint_part==='confirmat'));
 });
 

@@ -185,8 +185,9 @@ def exercise(live=False, scenario=None, materials=(), capabilities=None):
             gap.fill('30');stable()
             form.get_by_text('Крепёж полок, корпуса и стоек',exact=True).click()
             fixing=form.get_by_label('Крепёж полок у шуфляд и заднего ребра',exact=True)
-            assert fixing.input_value()=='cam_dowel'
-            fixing.select_option('confirmat');stable();fixing.select_option('cam_dowel')
+            assert fixing.input_value()=='confirmat'
+            fixing.select_option('cam_dowel');stable();fixing.select_option('confirmat');stable()
+            fixing.select_option('cam_dowel')
             expect(form.locator('[data-bank-result]')).to_contain_text('178,5 / 178 мм')
             for key in ['cover','between']:
                 assert form.locator(f'[data-drawer-dimension="{key}"]').get_attribute('data-mm')=='30'

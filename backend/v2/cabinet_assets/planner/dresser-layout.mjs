@@ -35,7 +35,7 @@ export function newBay(kind,count){
 }
 export function newDresser(preset){
  const f={width:1000,height:750,depth:450,thickness:18,topFit:'overlay',back:true,elevation:0,feet:defaultDresserFoot(),
-   sections:1,sectionShelves:[0],clearLayout:true,joints:{top:'cam_dowel',bottom:'confirmat'},assembly:{dividerTop:'cam_dowel',dividerBottom:'confirmat'},
+   sections:1,sectionShelves:[0],clearLayout:true,joints:{top:'cam_dowel',bottom:'confirmat'},assembly:{dividerTop:'cam_dowel',dividerBottom:'cam_dowel'},
    dresser:{installation:'floor',topOverhang:defaultDresserOverhang,bays:[newBay('drawers')]}};
  const template=Object.hasOwn(dresserTemplates,preset)?dresserTemplates[preset]:null;
  if(template){
