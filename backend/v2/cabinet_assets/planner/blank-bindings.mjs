@@ -13,7 +13,7 @@ export function shelfBearing(panel,host){
   const front=Math.min(panel.depth/2,offset+host.depth/2);
   return {rear,front,depth:front-rear,mid:(front+rear)/2};
 }
-export function resolveBlankBindings(items,backMount){
+export function resolveBlankBindings(items,backMount,profile){
   const byId=new Map(items.map(it=>[it.item_id,it]));
   return items.map(item=>{
     const b=item.blank_binding;if(!b)return item;
@@ -23,8 +23,10 @@ export function resolveBlankBindings(items,backMount){
     if(!left||!right||left===right||[left,right].some(it=>it.module_type!=='blank'||it.blank_axis!=='side'||it.blank_binding))
       fail('Выберите две разные боковые стойки.');
     if(left.rotation!==right.rotation||item.rotation!==left.rotation)fail('Полка и обе стойки должны иметь одинаковый поворот.');
+    const kb=(item.assistant_carcass?.spec.kitchenKB??profile)?.mount==='bottom'&&item.item_id.endsWith(':bottom');
+    const exact=v=>Math.abs(v*20-Math.round(v*20))<.00001;
     const mount=item.assistant_carcass?.spec.backMount??backMount;
-    if(![b.gap_left_mm,b.gap_right_mm].every(v=>Number.isInteger(v)&&v>=0&&v<=100)||!Number.isFinite(b.depth_offset_mm)||!Number.isInteger(b.depth_offset_mm*(mount?.layout?4:2))||Math.abs(b.depth_offset_mm)>1200)
+    if(![b.gap_left_mm,b.gap_right_mm].every(v=>Number.isInteger(v)&&v>=0&&v<=100)||!Number.isFinite(b.depth_offset_mm)||!(kb?exact(b.depth_offset_mm):Number.isInteger(b.depth_offset_mm*(mount?.layout?4:2)))||Math.abs(b.depth_offset_mm)>1200)
       fail('Зазоры: целые мм от 0 до 100; смещение по глубине: шаг 0,5 мм.');
     const l=localPoint(left,left.rotation),r=localPoint(right,left.rotation);
     const start=l.x+left.width/2+b.gap_left_mm,end=r.x-right.width/2-b.gap_right_mm;
@@ -40,15 +42,15 @@ export function resolveBlankBindings(items,backMount){
         fail('Проверьте отступ полки над Gola от переднего торца боковины.');
     }
     for(const [support,p] of [[left,l],[right,r]]){
-      if(z-item.depth/2<p.z-support.depth/2||(!b.gola_flush&&front>p.z+support.depth/2||z-item.depth/2>=p.z+support.depth/2)||
+      if(z-item.depth/2<p.z-support.depth/2-.00001||(!b.gola_flush&&front>p.z+support.depth/2||z-item.depth/2>=p.z+support.depth/2)||
         (item.elevation_mm||0)<(support.elevation_mm||0)||(item.elevation_mm||0)+item.height>(support.elevation_mm||0)+support.height)
         fail('Полка выходит за глубину или высоту опорной стойки.');
     }
     const position=worldPoint({x:(start+end)/2,z},left.rotation);
     // A cabinet keeps its wall datum when a 20.5 mm frame is exchanged for board.
     const grid=item.assistant_carcass||mount?4:2;
-    if(!Number.isInteger(position.x*grid)||!Number.isInteger(position.z*grid))fail('Уточните положение полки с шагом '+(grid===4?'0,25':'0,5')+' мм.');
-    return updateBlank(item,{blank_length_mm:length,...position});
+    if(kb?!exact(position.x)||!exact(position.z):!Number.isInteger(position.x*grid)||!Number.isInteger(position.z*grid))fail('Уточните положение полки с шагом '+(grid===4?'0,25':'0,5')+' мм.');
+    return updateBlank(item,{blank_length_mm:length,...(kb?{x:Math.round(position.x*20)/20,z:Math.round(position.z*20)/20}:position)});
   });
 }
 export function assertRemovable(items,id){

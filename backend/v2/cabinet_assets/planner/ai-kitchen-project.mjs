@@ -373,7 +373,7 @@ function applyKitchenFinishes(items,id,materials){
   if(it.assistant_carcass?.group_id!==id)continue;
   const key=it.item_id.slice(id.length+1),role=materialRole(key,it);
   if(materials.parts[key])it.body_variant_id=materials.parts[key];
-  else if(it.blank_thickness_mm===18&&['body','front'].includes(role))it.body_variant_id=materials[role];
+  else if((it.blank_thickness_mm===18||role==='body'&&it.assistant_carcass.spec.thickness===16&&it.blank_thickness_mm===16)&&['body','front'].includes(role))it.body_variant_id=materials[role];
  }
 }
 
@@ -738,10 +738,12 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
  const kitchenGroups=new Map(draft.items.filter(p=>p.assistant_carcass?.spec.kitchenModel).map(p=>[p.assistant_carcass.group_id,p.assistant_carcass]));
  for(const [id,meta] of kitchenGroups){
   const fixShelves=Boolean(projectFixing&&meta.spec.kitchenModel!=='base-sink');
-  const changeFinish=wholeKitchen&&materialRoles.length>0;
+  // Only propagate sheet choices to cabinets built from the same thickness.
+  const roles=wholeKitchen?materialRoles.filter(role=>role!=='body'||meta.spec.thickness===activeSpec.thickness):[];
+  const changeFinish=roles.length>0;
   if(id===active||!(targets.has(id)||changeFinish||fixShelves))continue;
   const c=selectedCarcassIfUpdating(id),materials=kitchenMaterials(c);
-  if(changeFinish)for(const role of materialRoles)materials[role]=fields.materials[role];
+  if(changeFinish)for(const role of roles)materials[role]=fields.materials[role];
   const spec={...meta.spec,kitchenMaterials:materials};
   let rebuiltShelves=false;
   if(fixShelves){
@@ -760,7 +762,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    }
   }
   const resize=targets.delete(id);
-  if(resize||rebuiltShelves||changeFinish&&materialRoles.includes('drawer')&&!materials.drawer&&(spec.drawerBanks?.length||spec.sinkDrawer)){
+  if(resize||rebuiltShelves||changeFinish&&roles.includes('drawer')&&!materials.drawer&&(spec.drawerBanks?.length||spec.sinkDrawer)){
    if(resize)spec.height=datum-(spec.feet.heightMm??kitchenFoot(spec.feet.article).height);
    apply(spec,id,meta.name);
   }else{
@@ -768,7 +770,7 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
    draft.state.items=draft.items.map(it=>{
     if(it.assistant_carcass?.group_id!==id)return it;
     const key=it.item_id.slice(id.length+1),role=materialRole(key,it);
-    return {...it,assistant_carcass:metadata,body_variant_id:changeFinish&&materialRoles.includes(role)?materials.parts[key]??materials[role]:it.body_variant_id};
+    return {...it,assistant_carcass:metadata,body_variant_id:changeFinish&&roles.includes(role)?materials.parts[key]??materials[role]:it.body_variant_id};
    });
   }
  }

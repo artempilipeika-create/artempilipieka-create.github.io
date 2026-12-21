@@ -1,3 +1,5 @@
+import {kitchenKBPlans} from './kitchen-upper-kb.mjs';
+import {kbFinishes} from './kitchen-upper-kb-ui.mjs';
 import {drawModusFrame,frameMaterial} from './modus-frame-mesh.mjs';
 import {frameInfo} from './modus-frame.mjs';
 import {cabinetKit} from './modus-ms161.mjs';
@@ -1244,6 +1246,25 @@ export class MeshFactory{
         mesh=this.nativePolygon(g,part);
       }else mesh=this.box(g,'front',size.x,size.y,size.z,0,size.y/2,0,material.variant_id);
       mesh.userData.part=part;
+      g.position.set(item.x*S,item.elevation_mm*S,item.z*S);g.rotation.y=-item.rotation*Math.PI/180;root.add(g);
+    }
+    for(const {item,fit,members,tier} of kitchenKBPlans(items)){
+      const {layout,origin}=fit,{p,cut,shade}=layout;
+      const g=new THREE.Group();g.userData={tier,members,productionRun:true};
+      const extrude=(q,color,y=0,z=0,light=false)=>{
+        const paths=q.section.map((ring,i)=>{
+          const a=i?new THREE.Path():new THREE.Shape();
+          ring.forEach(([u,v],k)=>a[k?'lineTo':'moveTo'](u*S,v*S));a.closePath();return a;
+        });
+        paths[0].holes.push(...paths.slice(1));
+        const geo=new THREE.ExtrudeGeometry(paths[0],{steps:1,depth:cut*S,bevelEnabled:false});
+        const mat=new THREE.MeshStandardMaterial({color,roughness:.43,metalness:light?0:.28,emissive:light?0xffdf98:0,side:THREE.DoubleSide});
+        const m=new THREE.Mesh(geo,mat);m.quaternion.set(.5,.5,.5,.5);
+        m.position.set(-cut*S/2,(y-origin)*S,(item.depth/2-(p.depth-p.sub)+z)*S);
+        m.userData.productionPart=layout.code;g.add(m);
+      };
+      extrude(p,kbFinishes[shade][1]);
+      if(layout.light)for(const d of p.diffusers)extrude(d,'#f9f8f2',...d.at,true);
       g.position.set(item.x*S,item.elevation_mm*S,item.z*S);g.rotation.y=-item.rotation*Math.PI/180;root.add(g);
     }
     const plans=kitchenRuns(items,this.adapter.room,id=>this.adapter.material(id)),surfaces=countertopSurfaces(plans);

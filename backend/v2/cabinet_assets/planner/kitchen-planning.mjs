@@ -1,3 +1,5 @@
+import {dryerFor} from './wall-dryer.mjs';
+import {kbFields,kbFit,kbModel,kbThickness} from './kitchen-upper-kb.mjs';
 import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {KITCHEN_PARAMETERS,DEFAULT_MATERIALS,dimensionPatch,dimensionError,kitchenGroup,kitchenSettings,sourceOffsets,sourceHasBack,sourceProduction,withWorktopThickness} from './furniture-core.mjs';
 import {plinthFeet} from './plinth-options.mjs';
@@ -33,8 +35,8 @@ export function kitchenUpperDimensions(prefs,room,elevation=prefs.lowerHeight+pr
  return {top,elevation,height,mezzanine,finish};
 }
 
-export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT,drawers=null){
- await Promise.all([DEFAULT_MATERIALS.body_variant_id,front].filter(id=>!bridge.material(id)).map(async id=>{
+export async function fetchKitchenFinishes(bridge,front=KITCHEN_OAK_FRONT,drawers=null,kb=null){
+ await Promise.all([DEFAULT_MATERIALS.body_variant_id,front,...(kb?.sku==='KB 94'?[KITCHEN_DRAWER_BOARD]:[])].filter(id=>!bridge.material(id)).map(async id=>{
   bridge.cacheMaterial(await bridge.request('/catalogue/materials/'+encodeURIComponent(id)));
  }));
  if(drawers)await fetchDrawerBoardDefaults(bridge);
@@ -47,7 +49,7 @@ export function startKitchenPlanning(adapter){
 
 export function kitchenManualOverrides(before,after){
  const fieldKeys={
-  construction:['build'],hinge:['hinge'],drawers:['drawerSeries'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle'],
+  construction:['build'],hinge:['hinge'],drawers:['drawerSeries'],height:['height'],elevation:['elevation'],top:['upperTop'],back:['backMount'],hanger:['hanger'],handle:['handle','kitchenKB'],
   position:['handlePosition','orientation'],front:['materials','front'],body:['materials','body'],edging:['edging'],feet:['feet','plinthHeight']
  };
  const values=(fields,keys)=>keys[0]==='materials'?fields.materials?.[keys[1]]:keys.map(k=>fields[k]??null);
@@ -94,6 +96,7 @@ export function normalizeKitchenPlanning(parameters){
    throw Error('Проверьте модель, сторону и отступы ручки в параметрах кухни.');
   prefs[name]=setting;
  }
+ if(prefs.upperKB)kbFit(prefs.upperKB,kbThickness(prefs.upperKB.sku),600,317);
  return prefs;
 }
 
@@ -180,6 +183,19 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38}
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),
   ...(inherited('body')?{body:DEFAULT_MATERIALS.body_variant_id}:{})};
+ if(upper&&kbModel(fields.id)){
+  const use=inherited('handle')&&!(fields.hingeSettings&&Object.values(fields.hingeSettings).some(h=>h.push||h.modusHandle));
+  const requested=preferences.upperKB;
+  const compatible=(!requested||requested.sku!=='KB 94'||fields.id==='wall-swing')&&
+   !(fields.id==='wall-dryer'&&dryerFor(fields.dryerArticle)?.profile);
+  const kb=use?(compatible?requested:null):fields.kitchenKB;
+  if(kb||fields.kitchenKB){
+   if(kb&&inherited('body')===false&&kbThickness(kb.sku)!==(fields.bodyThickness??18))
+    throw Error('В шкафу выбран индивидуальный материал корпуса. Согласуйте его толщину в карточке шкафа.');
+   kbFields(result,kb,KITCHEN_DRAWER_BOARD,DEFAULT_MATERIALS.body_variant_id);
+   if(kb?.sku==='KB 94'&&inherited('body'))result.materials.body=KITCHEN_DRAWER_BOARD;
+  }
+ }
  // Drawer boards are selected per kit finish during construction; a stored manual choice is retained.
  return result;
 }

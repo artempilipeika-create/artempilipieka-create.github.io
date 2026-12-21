@@ -46,7 +46,7 @@ export function retainedBlankMaterial(item,previous,lookup){
   if(blankMaterialError(item,lookup(saved))&&selected&&Number(lookup(selected)?.thickness)===blankStockThickness(item))return selected;
   return saved;
 }
-export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount){
+export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount,kb=input.assistant_carcass?.spec.kitchenKB){
   const b=normalizeBlank(input);
   if(input.blank_lamination&&b.thickness!==36)return 'Склейка 18 + 18 мм даёт готовую деталь 36 мм.';
   const post=b.axis==='side'&&/:(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))$/.test(input.item_id);
@@ -75,7 +75,8 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const legacyPlinth=input.blank_plinth_joint&&b.axis==='back'&&key==='plinth'&&b.code==='1111';
   if(!(drawerFace||trimPost||applianceDoor?precise(b.length):legacyPlinth?Number.isInteger(4*b.length):onHalfMm(b.length))||b.length<minLength||b.length>3000)return 'Длина заготовки от '+minLength+' до 3000 мм с шагом 0,5 мм.';
   const maxWidth=kitchenFascia?2680:b.axis==='back'?3000:1200;
-  if(!(trimFace?precise(b.width):onHalfMm(b.width))||b.width<minWidth||b.width>maxWidth)return 'Ширина заготовки от '+minWidth+' до '+maxWidth+' мм с шагом 0,5 мм.';
+  const kbBottom=b.axis==='horizontal'&&(kb?.mount==='bottom'&&key==='bottom'||/^kitchen-false-bottom-/.test(input.item_id))&&[16,18].includes(b.thickness)&&precise(b.width)&&[2,7].includes(Math.round(b.width*10)%10)&&Math.abs(b.width*10-Math.round(b.width*10))<1e-6;
+  if(!kbBottom&&!(trimFace?precise(b.width):onHalfMm(b.width))||b.width<minWidth||b.width>maxWidth)return 'Ширина заготовки от '+minWidth+' до '+maxWidth+' мм с шагом 0,5 мм.';
   if(input.assistant_carcass&&input.item_id===input.assistant_carcass.group_id+':plinth'&&b.code!=='1111')
     return 'У цоколя шкафа ПВХ обязателен по четырём торцам.';
   if(input.assistant_carcass?.spec?.backThickness&&input.item_id===input.assistant_carcass.group_id+':back'){
@@ -115,7 +116,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if(!framed&&!raw&&!glass&&!thinBack&&!thinBottom&&(!Number.isInteger(b.thickness)||b.thickness<10||b.thickness>40))return 'Толщина ЛДСП: от 10 до 40 мм; ХДФ: 3 или 4 мм, только задняя панель без ПВХ.';
   if(!AXES.includes(b.axis))return 'Неизвестная ориентация заготовки.';
   if(!/^[01]{4}$/.test(b.code))return 'Код ПВХ должен содержать четыре цифры 0/1.';
-  if(!(drawerFace||trimFace||trimPost||metalBoard||applianceShelf||applianceDoor?precise(b.elevation):Number.isInteger(b.elevation*(b.axis==='front'||turnPart||key==='back'&&b.axis==='back'&&b.thickness===3||post||hdf||input.blank_binding?.gola_flush?2:1)))||b.elevation<0||b.elevation>5000)return 'Проверьте высоту низа детали в мм.';
+  if(!(drawerFace||trimFace||trimPost||metalBoard||applianceShelf||applianceDoor?precise(b.elevation):Number.isInteger(b.elevation*(b.axis==='front'||turnPart||key==='back'&&b.axis==='back'&&b.thickness===3||post||hdf||/^kitchen-false-bottom-/.test(input.item_id)||input.blank_binding?.gola_flush?2:1)))||b.elevation<0||b.elevation>5000)return 'Проверьте высоту низа детали в мм.';
   if(!Number.isFinite(b.edgeThickness)||b.edgeThickness<0.4||b.edgeThickness>3)return 'Толщина ПВХ: от 0,4 до 3 мм.';
   const d=geometryFromBlank(b.length,b.width,b.thickness,b.axis);
   const hardwareError=hookError({...input,...d,blank_axis:b.axis});

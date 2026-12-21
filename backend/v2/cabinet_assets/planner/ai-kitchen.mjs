@@ -1,3 +1,4 @@
+import {kbFit,kbModel,kbThickness} from './kitchen-upper-kb.mjs';
 import {setFrontWidths,widthPlan} from './wardrobe-row-fronts.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {fitAutomaticHinges,hingeCatalogue,hingeProduct,kitchenZ1Default} from './wardrobe-hinge-layout.mjs';
@@ -125,6 +126,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
       ...(s.machining?{machining:structuredClone(s.machining)}:{})}}:{}),
    ...(vitrine&&s?.front?.widthMode==='manual'?{vitrineLeftWidth:s.front.leafWidths['door-left']}:{}),
    swing:id==='base-corner'&&s&&(s.kitchenStandard??2)<4?(s.front.swing==='left'?'right':'left'):s?.front?.swing??upper?.side??(vitrine&&!isTall(id)?'pair':'left'),hinge:blindHinge?(savedHinges?.[firstDoor]?.article??'18845'):vitrine?(savedHinges?.[firstDoor]?.modusFrame?kitchenZ1Default.article:savedHinges?.[firstDoor]?.article??kitchenZ1Default.article):id==='tall-appliance'?savedHinges?.['door-lower-'+s?.front?.swing]?.article??(!s?.workshop?.upperVitrine?savedHinges?.['door-upper-'+s?.front?.swing]?.article:null)??'112595':s?hingeProduct(s.front,firstDoor).article:'112595',hingeSettings:savedHinges,
+   ...(s?.kitchenKB?{kitchenKB:{...s.kitchenKB},bodyThickness:s.thickness}:{}),
    backMount:s?.backMount?{...s.backMount}:null,backThickness:s?.backThickness,
     feet:s?.feet?.article??'86502',...(s?.kitchenPullMap?{pullMap:structuredClone(s.kitchenPullMap),drawerUnitHadExceptions:true}:{}),handle:id==='wall-loft'?'none':s?.kitchenBasePull??(separatePenalPull?(pull?.article??'none'):s?(s.front?.topProfile?'118124':s.workshop?.pull??s.kitchenBasket?.pull??pull?.article??'none'):(['base-basket','base-cargo','base-geo'].includes(id)?'118124':vitrine?'none':'79080')),
     ...(separatePenalPull?{penalLowerHandle:{...s.kitchenPenalLowerHandle}}:{}),
@@ -169,12 +171,23 @@ export function kitchenSpec(f){
  const appliance=['base-oven','base-dishwasher','tall-appliance','tall-fridge'].includes(f.id);
  if(!Number.isInteger(f.shelves)||f.shelves<0||f.shelves>3||sink&&f.shelves)throw Error(sink?'В шкафу под мойку оставьте место для коммуникаций.':'Выберите от нуля до трёх полок.');
  if(!['left','right','pair'].includes(f.swing)||!kitchenHinges(vmud(f)?'base-corner':f.id).some(p=>p.article===f.hinge))throw Error('Выберите совместимую петлю и сторону открывания.');
+ const kb=f.kitchenKB;
+ if(kb){
+  if(!kbModel(f.id)||f.elevation<20)throw Error('Для профиля KB нужен прямой верхний шкаф с местом под свес 20 мм.');
+  if(f.handle!=='none'||f.handlePosition||Object.keys(f.pullMap??{}).length||Object.values(f.hingeSettings??{}).some(h=>h.push||h.modusHandle))
+   throw Error('Уберите ручку фасада или открывание нажатием перед установкой KB.');
+  if(hingeCatalogue[f.hinge]?.kind==='inset'||Object.values(f.hingeSettings??{}).some(h=>hingeCatalogue[h.article]?.kind==='inset'))
+   throw Error('Свес фасада на 20 мм под профиль KB требует накладных петель.');
+  if(f.workLight)throw Error('Выберите подсветку в профиле KB или отдельный паз в дне.');
+  if(kb.sku==='KB 94'&&f.id!=='wall-swing')throw Error('Для KB 94 выберите прямой распашной верхний шкаф с корпусом 16 мм.');
+  kbFit(kb,f.bodyThickness??kbThickness(kb.sku),f.width,f.depth);
+ }
  const needsBasket=['base-basket','base-cargo','base-geo'].includes(f.id)||f.id==='base-sink'&&f.basketKey;
  const basket=needsBasket?selectedBasket(f):null;
  if(needsBasket&&(!basket||f.shelves!==0))throw Error('Для корзин нужен свободный корпус.');
  if(f.width>600&&f.swing!=='pair'&&!basket?.attached&&doors&&!isCorner(f.id))throw Error('Для корпуса шире 600 мм выберите две двери.');
  if(f.width>1200)throw Error('Ширина модуля с двумя дверями до 1200 мм.');
- const s={kitchenModel:f.id,kitchenStandard:f.id==='base-corner'?5:f.id==='tall-appliance'?appliancePenalStandard:hasWorkshopDrawers(f.id)?3:2,...(autoShelves?{kitchenAutoShelves:true}:{}),...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:18,shelves:f.shelves,
+ const s={kitchenModel:f.id,kitchenStandard:f.id==='base-corner'?5:f.id==='tall-appliance'?appliancePenalStandard:hasWorkshopDrawers(f.id)?3:2,...(autoShelves?{kitchenAutoShelves:true}:{}),...(own?{workshop:workshopOptions(f.id,f.workshop)}:{}),recipe:sink?'sink':base?'base':tall?'shelves':'wall',width:f.width,height:f.height,depth:f.depth,thickness:kb?kbThickness(kb.sku):18,...(kb?{kitchenKB:{...kb}}:{}),shelves:f.shelves,
    sections:1,sectionShelves:[f.shelves],clearLayout:true,back:!sink&&!appliance,elevation:floor?0:f.elevation,
    shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:sink&&!f.sinkDrawer?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
@@ -293,6 +306,7 @@ export function kitchenSpec(f){
   }
  }
  if(f.id==='wall-dryer')configureDryer(s,f);
+ if(kb&&s.bottomFit==='none')throw Error('Сушка с открытым низом требует свободной вентиляции. Выберите модуль с дном или уберите KB.');
  if(f.shelves)s.shelfChoices=[Array.from({length:f.shelves},(_,i)=>{
    const value=f.shelfChoices?.[i]??shelfDefault(f.id),c=choice(value,18);
    if(!glass&&!s.workshop?.upperVitrine&&c.kind==='glass')throw Error('Для распашного шкафа выберите полку из ЛДСП.');

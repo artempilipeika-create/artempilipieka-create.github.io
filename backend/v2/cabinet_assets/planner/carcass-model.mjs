@@ -1,3 +1,4 @@
+import {kbInset} from './kitchen-upper-kb.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {checkHanger,checkHangerSpace} from './cabinet-hangers.mjs';
@@ -182,7 +183,7 @@ export function buildCarcass(input={},options={}){
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
     if(T===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key))item.body_variant_id=options.metalMaterialId??null;
     if(underSink)item.body_variant_id=options.metalMaterialId??defaultDrawerBoard('sink-'+s.sinkDrawer.finish);
-    const error=validateBlank(item,null,mount);if(error)throw Error(name+': '+error);
+    const error=validateBlank(item,null,mount,s.kitchenKB);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;
   };
   const edge=(special='1000')=>!s.edging&&s.edgePolicy==='all'?'1111':!s.edging&&s.edgePolicy==='none'?'0000':special;
@@ -203,7 +204,7 @@ export function buildCarcass(input={},options={}){
   const topHandle=!fitGrips?0:Math.max(0,...capGrips(true).map(h=>edgeHandleSetback(h,'top')),
    s.kitchenModel==='base-drawer-unit'?edgeHandleSetback(s.drawerBanks?.[0]?.faces.at(-1)?.handle,'top'):0,
    edgeHandleSetback(s.kitchenBasket?.pull?{article:s.kitchenBasket.pull,edge:'top'}:null,'top'));
-  const bottomHandle=Math.max(0,...capGrips(false).map(h=>edgeHandleSetback(h,'bottom')));
+  const bottomHandle=Math.max(kbInset(s),...capGrips(false).map(h=>edgeHandleSetback(h,'bottom')));
   const capBinding=binding(left,right,0,(trim-topHandle)/2-left.z);
   if(noBottom&&!s.kitchenDryer)add('rear-brace','Заднее ребро жёсткости','back',insideWidth,100,t,insideX,braceY,(-D+t)/2+rearClearance(s),'1100');
   else if(!noBottom){
@@ -475,7 +476,7 @@ export function buildCarcass(input={},options={}){
   }
   if(s.lighting)applyLighting(parts,s.lighting);
   verifyProfileSupports(s,parts,runs,s.elevation+legHeight);
-  const items=resolveBlankBindings(parts.map(p=>p.item),mount);
+  const items=resolveBlankBindings(parts.map(p=>p.item),mount,s.kitchenKB);
   if(installedLevels.size){
     const drawers=parts.filter(p=>/^drawer-\d+-\d+-(?:face|side-left|side-right|front|rear|bottom)$/.test(p.key));
     for(const {label,item} of parts.filter(p=>p.item.blank_binding?.gola_flush))for(const {item:d} of drawers){

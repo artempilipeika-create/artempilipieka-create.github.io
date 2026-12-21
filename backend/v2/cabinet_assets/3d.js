@@ -1684,7 +1684,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     blankItems.push(...topTrimItems);
   }catch(error){status('Экспорт не создан: '+error.message);return;}
   const bazisItems=state.items.filter(x=>x.bazis_file);
-  if(!editable&&doorHardware.some(h=>h.modus_pull)){
+  if(!editable&&(doorHardware.some(h=>h.modus_pull)||blankItems.some(i=>i.blank?.kb_upper))){
     status('Для ручек Modus выберите «БАЗИС .b3d». Присадку и пазы создаёт станция.');return;
   }
   const coupe=state.items.filter(x=>x.module_type==='modus_ms161');

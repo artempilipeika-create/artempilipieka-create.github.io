@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
 from .activity_api import note as activity_note
-from .assistant_model import KitchenRows, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import KitchenRows, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, UpperKB, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .localization import document_language
 from .security import identity,error
@@ -169,7 +169,7 @@ class BlankBinding(StrictModel):
     right_id: str=Field(min_length=1,max_length=80)
     gap_left_mm: int=Field(default=0,ge=0,le=100,strict=True)
     gap_right_mm: int=Field(default=0,ge=0,le=100,strict=True)
-    depth_offset_mm: float=Field(default=0,ge=-1200,le=1200,multiple_of=0.25,allow_inf_nan=False)
+    depth_offset_mm: float=Field(default=0,ge=-1200,le=1200,multiple_of=0.05,allow_inf_nan=False)
 
 class PlinthJoint(StrictModel):
     start_mm: float=Field(ge=-3000,le=3000,multiple_of=0.25,allow_inf_nan=False)
@@ -244,6 +244,7 @@ class KitchenParameters(KitchenCabinetOffsets):
     upperTrim: KitchenTopTrim | None = Field(default=None,exclude_if=lambda v:v is None)
     upperBack: Literal['module','overlay','sides','perimeter','quarter'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
+    upperKB: UpperKB | None = Field(default=None,exclude_if=lambda v:v is None)
     upperHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     tallHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     penalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -476,7 +477,16 @@ class FurnitureItem(StrictModel):
         def on_grid(value,scale):
             scaled=(value or 0)*scale
             return abs(scaled-round(scaled))<1e-6 if scale==1000 else scaled%1==0
-        if not on_grid(self.blank_width_mm,split_scale if split_trim and self.blank_axis=='back' else 2):
+        kb_bottom=group and group.spec.kitchenKB and key=='bottom'
+        if kb_bottom:
+            spec=group.spec
+            rear=spec.backMount
+            trim=(rear.offset or 0)+rear.width if rear and rear.layout and rear.layout!='perimeter' else 0
+            depth=spec.depth-trim-spec.kitchenKB.setback
+            if (self.blank_axis!='horizontal' or self.blank_thickness_mm!=spec.thickness
+                    or abs((self.blank_width_mm or 0)-depth)>.0001):
+                raise ValueError('Проверьте вычет профиля KB из глубины дна.')
+        if not kb_bottom and not on_grid(self.blank_width_mm,split_scale if split_trim and self.blank_axis=='back' else 2):
             raise ValueError('Проверьте точность ширины заготовки.')
         if split_trim and (not 100<=self.height<=2780 or any(not on_grid(v,split_scale) for v in (self.height,self.body_height,self.blank_length_mm,self.elevation_mm))):
             raise ValueError('Проверьте точность раскроя и высоту каждой части боковой планки от 100 до 2780 мм.')
@@ -487,7 +497,7 @@ class FurnitureItem(StrictModel):
         if key=='back-right' and group and not split_back:
             raise ValueError('Вторая часть ХДФ требует выбора стойки для стыка.')
         hdf=bool((preset and back_key=='back' or split_back) and self.blank_axis=='back')
-        if self.blank_binding and not preset and self.blank_binding.depth_offset_mm%0.5:
+        if self.blank_binding and not kb_bottom and not on_grid(self.blank_binding.depth_offset_mm,4 if preset else 2):
             raise ValueError('Для этой привязки допустим шаг 0,5 мм.')
         face=re.fullmatch(r'drawer-(\d+)-(\d+)-face',key)
         banks=group.spec.drawerBanks if group and face else None
@@ -615,6 +625,9 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Для рамки Modus нужна боковина 18 мм.')
             modus_frames.hinge_count(profile,self.width,self.height,group.spec.front.massKg,
                                      setup.modusHandle and setup.modusHandle.model_dump())
+        elif kb_bottom:
+            if not all(on_grid(v,20) for v in (self.x,self.z,self.depth)):
+                raise ValueError('Проверьте координаты установки KB.')
         elif self.depth*2%1 or self.x*8%1 or self.z*8%1:
             raise ValueError('Проверьте точность координат и глубину детали.')
         elif (self.blank_thickness_mm or 0)>40:
@@ -629,7 +642,7 @@ class FurnitureItem(StrictModel):
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
             fitted_width=appliance_back or (group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back','back-right')) or (back_key=='right' and mount and mount.kind=='rabbet')
-            width_step=split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else panel_step
+            width_step=split_scale if kb_bottom else split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else panel_step
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
             if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else panel_step)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
@@ -650,7 +663,7 @@ class FurnitureItem(StrictModel):
             tower=model.startswith('tall-') and 0<=joint.start_mm<=1200 and -1200<=joint.end_mm<=0
             if not (model.startswith('base-') or tower) or key!='plinth' or self.blank_axis!='back':
                 raise ValueError('Проверьте стык цоколя нижней кухонной тумбы или добор пенала.')
-        elif (not profile and (self.x*4%1 or self.z*4%1)) or self.width*2%1:
+        elif (not profile and not kb_bottom and (self.x*4%1 or self.z*4%1)) or self.width*2%1:
             raise ValueError('Координаты модуля имеют шаг 0,25 мм, ширина — 0,5 мм.')
         if self.blank_hook:
             if self.module_type!='blank' or self.blank_axis not in ('back','side'):

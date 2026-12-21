@@ -1,3 +1,4 @@
+import {kitchenKBPlans,nativeKB} from './kitchen-upper-kb.mjs';
 import {choicesFor} from './modus-options.mjs';
 import {installedSide as frameSide} from './wardrobe-hinge-layout.mjs';
 import {handleFor} from './modus-handle.mjs';
@@ -112,15 +113,17 @@ function topTrimNativeItems(state,lookup){
  const plans=kitchenUpperAccessoryPlans(state.items,state.room,state.kitchenParameters);
  const conflict=corniceConflict(plans);
  if(conflict)throw Error(conflict);
- return plans.map(({item,ends})=>{
+ return plans.map(({item,ends,kb,fit})=>{
   if(item.elevation_mm+item.height>state.room.height)throw Error(item.name+' выше потолка. Проверьте высоту и положение шкафа.');
   const row=blankNativeItem(item,lookup(item.body_variant_id));
+  if(kb)row.blank.kb_upper=nativeKB({kb,fit});
   if(ends?.left||ends?.right)row.blank.cornice_mitre=ends;
   if(item.edging)row.edging={...item.edging};
   return row;
  });
 }
 function nativeItems(items,lookup,liraRows=[]){
+ const profiles=new Map(kitchenKBPlans(items).filter(p=>!p.falseBottom).map(p=>[p.item.item_id,p]));
  const articles=new Map();
  for(const row of liraRows){
   if(!articles.has(row.host_blank_id))articles.set(row.host_blank_id,[]);
@@ -133,7 +136,15 @@ function nativeItems(items,lookup,liraRows=[]){
   if(trim.has(it.item_id)){
    const row=trim.get(it.item_id);
    if(row)rows.push(row);
-  }else rows.push(blankNativeItem(it,lookup(it.body_variant_id),items,articles.get(it.item_id)));
+  }else{
+   const row=blankNativeItem(it,lookup(it.body_variant_id),items,articles.get(it.item_id));
+   const profile=profiles.get(it.item_id);
+   if(profile){
+    row.blank.kb_upper=nativeKB(profile);
+    row.production_note=[row.production_note,profile.fit.note].filter(Boolean).join('\n');
+   }
+   rows.push(row);
+  }
  }
  return rows;
 }

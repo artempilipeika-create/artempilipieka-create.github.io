@@ -1,3 +1,4 @@
+import {kitchenKBPlans} from './kitchen-upper-kb.mjs';
 import {blankItem} from './blanks-model.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {DEFAULT_MATERIALS,kitchenGroup,sourceFrontProjection} from './furniture-core.mjs';
@@ -246,5 +247,5 @@ export function corniceConflict(plans){
 }
 
 export function kitchenUpperAccessoryPlans(items,room,preferences){
- return [...stockMezzaninePlans(items,room),...kitchenTopTrimPlans(items,room,preferences)];
+ return [...stockMezzaninePlans(items,room),...kitchenTopTrimPlans(items,room,preferences),...kitchenKBPlans(items).filter(p=>p.falseBottom)];
 }

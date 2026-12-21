@@ -1,3 +1,4 @@
+import {kitchenKBPlans} from './cabinet_assets/planner/kitchen-upper-kb.mjs';
 // Server-side projection of the same pinned, elastic parts used by the planner and BAZIS export.
 import {readFileSync} from 'node:fs';
 import {sourceProduction, productionParts, kitchenRuns, kitchenLegs, elevation, rotateXZ} from './cabinet_assets/planner/furniture-core.mjs';
@@ -249,10 +250,17 @@ function geometry(scene) {
       extraPanels.push(panel);
     }
   }
+  const upperKB=kitchenKBPlans(items).map(({item,kb,fit,members,falseBottom})=>{
+    const host=falseBottom?members[0]+':bottom':item.item_id;
+    const r=fit.layout;
+    if(!falseBottom&&blankDrawings[host])blankDrawings[host].kbGroove=fit.groove;
+    return {sku:r.sku,color:r.shade,span:r.cut,thickness:r.panel.thickness,depth:r.panel.finished,
+      host,light:!!kb.light,mount:kb.mount,board:item.item_id,note:fit.note};
+  });
   const topPlans=kitchenUpperAccessoryPlans(items,room,scene.kitchenParameters);
   const conflict=corniceConflict(topPlans);
   if(conflict)issues.push(conflict);
-  for(const {item,ends,members} of topPlans){
+  for(const {item,ends,members,fit} of topPlans){
     const {item_id:id,name,blank_axis:axis,blank_length_mm:length,blank_width_mm:width,blank_thickness_mm:thickness}=item;
     if(item.elevation_mm+item.height>room.height){issues.push(name+' выше потолка. Проверьте высоту и положение шкафа.');continue;}
     const outline=ends&&(ends.left||ends.right)?corniceOutline(width,length,ends):[];
@@ -260,7 +268,7 @@ function geometry(scene) {
     const edges=[...item.blank_edge_code].flatMap((bit,i)=>bit==='1'?[{span:i<2?'length':'width',side:i%2,clip:true,thick:item.blank_edge_thickness_mm}]:[]);
     const drawing={key:id,axis,size:{x:item.width,y:item.height,z:item.depth},
       position:{x:item.x,y:item.elevation_mm+item.height/2,z:item.z},rotation:item.rotation,
-      operations:item.blank_machining??[],workshop:{axis,width,length,outline,through:[]}};
+      operations:item.blank_machining??[],...(fit?{kbGroove:fit.groove}:{}),workshop:{axis,width,length,outline,through:[]}};
     extraPanels.push({id,name,role:id.includes(':mezz-')?'mezzanine':'trim',length,width,thickness,variant:item.body_variant_id,edges,cuts,
       edging:item.edging??sharedEdging(members??[]),productionNote:item.production_note,...(scene.includeDrawings||scene.includeProductionViews?{drawing}:{})});
   }
@@ -286,7 +294,7 @@ function geometry(scene) {
   const technical=scene.includeProductionViews?productionViews(items,room,fixtures):null;
   const moduleLayout=scene.includeDrawings||scene.includeModuleLayout?globalThis.MF_FURNITURE_CORE.assemblyModuleLayout(items)
     .map(({id,tier})=>({id,tier})):null;
-  return {modules,extraPanels,operations,issues,legacyPanels,...(Object.keys(pushMounts).length?{pushMounts}:{}),...(moduleLayout?{moduleLayout}:{}),
+  return {modules,extraPanels,operations,issues,legacyPanels,...(upperKB.length?{upperKB}:{}),...(Object.keys(pushMounts).length?{pushMounts}:{}),...(moduleLayout?{moduleLayout}:{}),
     ...(scene.includeDrawings?{blankDrawings}:{}),
     ...(technical?{technical}:{})};
 }

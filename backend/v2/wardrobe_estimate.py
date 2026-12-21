@@ -963,9 +963,9 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
             geometry = {'pushMounts': kitchen.project_geometry(scene).get('pushMounts', {})}
         panel_costs(scene,book,lines)
     hardware_costs(scene,book,prices,drilling,lines,geometry)
-    if scene.get('kitchenModus'):
+    if scene.get('kitchenModus') or geometry and geometry.get('upperKB'):
         from .modus_kitchen import estimate as estimate_kitchen_profiles
-        estimate_kitchen_profiles(scene,lines)
+        estimate_kitchen_profiles(scene,lines,(geometry or {}).get('upperKB',[]))
     return lines.finish(markup, date or datetime.now(ZoneInfo('Europe/Minsk')).date().isoformat(),
                         scene.get('installationCents', 0), scene.get('materialPriceOverrides'), scene.get('estimateDecisions'))
 

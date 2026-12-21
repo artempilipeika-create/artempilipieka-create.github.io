@@ -1,3 +1,6 @@
+import {kbChoices} from './kitchen-upper-kb-ui.mjs';
+import {kbFields,kbModel} from './kitchen-upper-kb.mjs';
+import {KITCHEN_DRAWER_BOARD} from './kitchen-planning.mjs?v=20261211-constructive-fixes';
 import {CabinetPreview} from './cabinet-preview.mjs';
 import {framePicker,checkMirror} from './modus-frame-ui.mjs';
 import {frameSetting} from './modus-frame.mjs';
@@ -222,7 +225,7 @@ export class AIKitchenUI{
   const a=this.app.adapter,state=a.state;
   try{
    if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();
-   await fetchKitchenFinishes(this.app.bridge,state.kitchenParameters?.frontMaterialId,state.kitchenParameters?.lowerDrawers||id==='base-drawer-unit');
+   await fetchKitchenFinishes(this.app.bridge,state.kitchenParameters?.frontMaterialId,state.kitchenParameters?.lowerDrawers||id==='base-drawer-unit',state.kitchenParameters?.upperKB);
    if(a.state!==state)return;
    if(id==='wall-dryer'||pulloutModels.includes(id)){this.open(null,'inside',false,id);return;}
    if(['tall-appliance','tall-cargo','wall-loft','wall-corner'].includes(id)){this.open(null,'size',false,id);return;}
@@ -298,7 +301,7 @@ export class AIKitchenUI{
   this.stamp=assistantStamp(this.app.adapter);this.showOpen=!vmud(this.fields);this.tab=tab;
   this.heightScope='one';this.chosenIds=new Set();this.wholeKitchen=wholeKitchen;this.changedRoles=new Set();this.partKey=null;
   this.hingeSide=this.fields.swing==='right'?'right':'left';this.hingeDetails.open=false;this.handlesOpen=false;this.previewDryer=null;this.previewHidden=false;this.revealHidden=false;this.explicitOrientation=false;
-  this.pullBrand=brandOf(this.fields.handle);this.handleFamily='all';this.handlePitch='all';
+  this.pullBrand=this.fields.kitchenKB?'Modus':brandOf(this.fields.handle);this.handleFamily='all';this.handlePitch='all';
   this.title.textContent=current?.metadata.name??replaceSource?.name??modelFor(id).name;
   this.dialog.querySelector('.ai-remove-cabinet').hidden=!current;
   this.trims.hidden=!current;
@@ -414,7 +417,7 @@ export class AIKitchenUI{
     const reset={...f,pullMap:null,kitchenOverrides:[],drawerPins:[],drawerLengths:[],drawerHeights:[]};
     if(f.hiddenDrawer)reset.hiddenDrawer={system:f.hiddenDrawer.system,behind:1,autoBox:true,autoPosition:true};
     this.fields=plannedCabinetFields(a,reset,this.planning,carrier);
-    this.pullBrand=brandOf(this.fields.handle);this.handleFamily='all';this.originalFields=structuredClone(this.fields);this.manual=false;this.changedRoles.clear();this.render();
+    this.pullBrand=this.fields.kitchenKB?'Modus':brandOf(this.fields.handle);this.handleFamily='all';this.originalFields=structuredClone(this.fields);this.manual=false;this.changedRoles.clear();this.render();
    }));
    this.form.append(options);
   }
@@ -1054,10 +1057,25 @@ export class AIKitchenUI{
    }else if(machine)grid.append(el('p','Петли дверцы входят в конструкцию техники.'));
    const handles=button('Ручки на фасаде',()=>this.switchTab('handles'));handles.className='ai-handles-link';this.form.append(handles);
   }
-  if(this.tab==='handles'&&locked){
+  const showKB=kbModel(f.id)&&!(dryer&&dryerFor(f.dryerArticle).profile);
+  if(this.tab==='handles'&&showKB&&(f.kitchenKB||!locked&&(glass||this.pullBrand==='Modus'))){
+   kbChoices(grid,f.kitchenKB,async choice=>{
+    const token=this.kbRequest=(this.kbRequest??0)+1;
+    try{
+     if(choice?.sku==='KB 94')await fetchKitchenFinishes(this.app.bridge,f.materials.front,null,choice);
+     if(this.fields!==f||token!==this.kbRequest||!this.dialog.open)return;
+     const before=f.materials.body;
+     kbFields(f,choice,KITCHEN_DRAWER_BOARD,globalThis.MF_FURNITURE_CORE.DEFAULT_MATERIALS.body_variant_id);
+     if(f.materials.body!==before)this.changedRoles.add('body');
+     if(choice)f.workLight=false;
+     this.render();
+    }catch(error){this.render();this.status.textContent=error.message;}
+   },{module:true,depth:f.depth,span:f.width,plain:f.id==='wall-swing',locked});
+  }
+  if(this.tab==='handles'&&locked&&!f.kitchenKB){
    grid.append(el('p',f.handle==='none'?'Без ручки':kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle))));
   }
-  if(this.tab==='handles'&&!locked){
+  if(this.tab==='handles'&&!locked&&!f.kitchenKB){
    const framedBrand=Object.values(f.hingeSettings??{}).some(s=>s.modusFrame)?'Modus':'Z1';
    if(framedBrand==='Modus'){
     const selected=Object.values(f.hingeSettings).filter(s=>s.modusFrame).map(s=>s.modusHandle?.style??s.modusFrame);
@@ -1181,6 +1199,7 @@ export class AIKitchenUI{
   if(this.tab==='light'){
    select('light','Внутренняя подсветка',f.light,[['off','Выключена'],['left','Слева'],['right','Справа'],['both','С обеих сторон']],v=>f.light=v);
    if(dryer&&dryerFor(f.dryerArticle).profile)grid.append(el('p','Вместо дна установлена рама сушки.'));
+   else if(f.kitchenKB)grid.append(button('Подсветка '+f.kitchenKB.sku+' · настройка в ручках',()=>this.switchTab('handles')));
    else select('workLight','Подсветка под дном',f.workLight,[['false','Выключена'],['true','Включена']],v=>f.workLight=v==='true');
    if(f.light!=='off'||f.workLight)select('lightSystem','Профиль подсветки',f.lightSystem,[['lira-17.5x6.5','LIRA-1707 с экраном'],['aq-4x8','AQ LED-LINE 4 мм']],v=>f.lightSystem=v);
    if(f.light!=='off'){
@@ -1192,7 +1211,7 @@ export class AIKitchenUI{
   }
   if(this.tab==='materials'){
    select('scope','Материалы корпуса и фасадов',this.wholeKitchen?'all':'one',[['one','Этот шкаф'],['all','Все настраиваемые кухонные шкафы']],v=>this.wholeKitchen=v==='all');
-   if(!locked||this.wholeKitchen)this.picker(grid,'Корпус',f.materials.body,18,m=>{f.materials.body=m;this.changedRoles.add('body');});
+   if(!locked||this.wholeKitchen)this.picker(grid,'Корпус',f.materials.body,f.bodyThickness??18,m=>{f.materials.body=m;this.changedRoles.add('body');});
    else grid.append(el('p','Корпус: '+(this.app.adapter.material(f.materials.body)?.name??'Белый 605 PO')));
    if(f.sinkDrawer||f.drawerSeries||f.hiddenDrawer||f.drawerSystems?.some(Boolean)){
     this.picker(grid,'Дно и задние стенки шуфляд',f.materials.drawer,16,m=>{f.materials.drawer=m;this.changedRoles.add('drawer');},()=>this.render(),'Авто · по цвету комплекта');

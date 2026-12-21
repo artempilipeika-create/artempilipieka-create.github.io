@@ -95,8 +95,9 @@ export class StateAdapter{
         const mismatch=blankMaterialError(it,this.material(it.body_variant_id));if(mismatch)return mismatch;
       }
       const metal=it.blank_front_frame&&it.blank_front_frame!=='Z1';
-      const precision=metal?20:it.blank_plinth_joint?8:it.blank_axis==='front'||it.assistant_carcass||it.kitchen_trim?4:2;
-      const aligned=v=>metal?Math.abs(v*precision-Math.round(v*precision))<1e-6:Number.isInteger(v*precision);
+      const fine=metal||it.assistant_carcass?.spec.kitchenKB?.mount==='bottom'&&it.item_id.endsWith(':bottom');
+      const precision=fine?20:it.blank_plinth_joint?8:it.blank_axis==='front'||it.assistant_carcass||it.kitchen_trim?4:2;
+      const aligned=v=>fine?Math.abs(v*precision-Math.round(v*precision))<1e-6:Number.isInteger(v*precision);
       if(!aligned(it.x)||!aligned(it.z)||![0,90,180,270].includes(it.rotation))return 'Положение с шагом '+String(1/precision).replace('.',',')+' мм, поворот с шагом 90°';
       return placementError(it,items,this.room);
     }

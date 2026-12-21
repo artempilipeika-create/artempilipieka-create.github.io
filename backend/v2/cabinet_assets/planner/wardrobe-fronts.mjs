@@ -1,21 +1,23 @@
+import {kbDrop} from './kitchen-upper-kb.mjs';
 import {frameInfo,framePlan} from './modus-frame.mjs';
 import z1 from './wardrobe-z1-data.json' with {type:'json'};
 import {cuttingSize} from './blanks-model.mjs';
 
 // Closed overlay fronts, measured from the lower left corner of the carcass.
 // Dimensions include finished edging on all four edges. Feet are below this datum.
-export function overlayFronts({width,height,kitchenModel},count){
+export function overlayFronts({width,height,kitchenModel,kitchenKB},count){
   if(![1,2].includes(count))throw Error('Выберите одну или две створки.');
   const minimumHeight=kitchenModel==='wall-loft'?150:200;
   if(!Number.isInteger(width)||width<200||!Number.isInteger(height)||height<minimumHeight)
     throw Error('Проверьте габариты корпуса.');
   const edgeGap=1.5,meetingGap=3;
   const leafWidth=(width-2*edgeGap-(count-1)*meetingGap)/count;
-  const leafHeight=height-2*edgeGap;
+  const bottom=kitchenKB?-kbDrop:edgeGap;
+  const leafHeight=height-edgeGap-bottom;
   const edges='1111',edgeThickness=1;
   const cut=cuttingSize({length:leafHeight,partWidth:leafWidth,edges,blank_edge_thickness_mm:edgeThickness});
   return Array.from({length:count},(_,i)=>({
-    left:edgeGap+i*(leafWidth+meetingGap),bottom:edgeGap,
+    left:edgeGap+i*(leafWidth+meetingGap),bottom,
     width:leafWidth,height:leafHeight,edges,edgeThickness,cut:{...cut}
   }));
 }

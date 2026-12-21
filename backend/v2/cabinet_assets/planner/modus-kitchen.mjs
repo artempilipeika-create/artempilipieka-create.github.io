@@ -126,6 +126,7 @@ export function bindKitchenProfile(catalogue,row,items){
      if(opts.mode==='inner')opts.width=host.width;else opts.span=host.width;
    }else if(opts.span>host.width)throw Error('Ручка выходит за ширину фасада.');
  }else if(p.group==='upper'){
+   if(host.assistant_carcass?.spec?.kitchenKB&&host.item_id.endsWith(':bottom'))throw Error('Профиль KB уже задан в шкафу.');
    if(host.blank_axis!=='horizontal')throw Error('Выберите горизонтальную панель.');
    opts.span=host.width;opts.depth=host.depth;opts.thickness=host.blank_thickness_mm;
  }else if(p.group==='vertical')opts.span=host.height;

@@ -934,6 +934,23 @@ class KitchenWorktop(StrictModel):
     thickness: int | None = Field(default=None,ge=12,le=100,strict=True,exclude_if=lambda v:v is None)
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
+class UpperKB(StrictModel):
+    sku: Literal['KB 93','KB 94','KB 97']
+    mount: Literal['false','bottom']
+    color: Literal['A25','A00','A16','A11','A18','A04','A21']
+    light: bool = Field(default=False,strict=True)
+
+    @model_validator(mode='after')
+    def catalogue(self):
+        if self.sku=='KB 97' and self.color in ('A16','A18') or self.sku=='KB 93' and self.light:
+            raise ValueError('Проверьте отделку и канал подсветки профиля KB.')
+        return self
+
+    @property
+    def setback(self):
+        return {'KB 93':24.5,'KB 94':36.8,'KB 97':29.8}[self.sku] if self.mount=='bottom' else 0
+
+
 class KitchenPullPosition(StrictModel):
     floorHeight: float | None = Field(default=None,ge=0,le=8000,allow_inf_nan=False,exclude_if=lambda v:v is None)
     model_config = ConfigDict(serialize_by_alias=True)
@@ -1029,6 +1046,7 @@ class CarcassDesign(CarcassSpec):
     kitchenOverrides: list[Literal['height','elevation','back','handle','position','top','front','body','edging','feet','hanger','hinge','drawers','construction']] | None = Field(default=None,max_length=14,exclude_if=lambda v:v is None)
     kitchenPullMap: dict[Annotated[str,Field(pattern=r'^(door-(left|right)|drawer-0-[0-9]-face)$')],KitchenHandlePreset] | None = Field(default=None,max_length=10,exclude_if=lambda v:v is None)
     kitchenBasePull: str | None = Field(default=None,max_length=32,exclude_if=lambda v:v is None)
+    kitchenKB: UpperKB | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenHandlePosition: KitchenPullPosition | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenPenalLowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenUpperTop: Literal['open','ceiling','filler','trim'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1902,6 +1920,16 @@ class CarcassDesign(CarcassSpec):
                     (self.front.topProfile and basket.pull) or (not self.front.topProfile and DOOR_HARDWARE.get(basket.pull,{}).get('mount')!='surface' and DOOR_HARDWARE.get(basket.pull,{}).get('family')!='monblan' and DOOR_HARDWARE.get(basket.pull,{}).get('family') not in ('insetL','insetC','insetTW'))):
                 raise ValueError('Для фасада корзины выберите профиль Gola или ручку.')
             if not attached and basket.pull:raise ValueError('Для внутренней корзины ручку устанавливают на дверь.')
+        kb=self.kitchenKB
+        if kb:
+            if (self.kitchenModel not in ('wall-swing','wall-vitrine','wall-dryer') or self.bottomFit=='none'
+                    or self.elevation<20 or not self.front or self.front.handles or self.kitchenHandlePosition
+                    or self.kitchenPullMap or self.front.topProfile or (self.lighting or {}).get('bottom')
+                    or any(h.push or h.modusHandle or DOOR_HINGES[h.article]['kind']=='inset'
+                           for h in (self.front.hinges or {}).values())):
+                raise ValueError('Профиль KB ставится в дно верхнего шкафа вместо ручки фасада.')
+            if self.thickness!=(16 if kb.sku=='KB 94' else 18) or self.thickness==16 and self.kitchenModel!='wall-swing':
+                raise ValueError('KB 94 требует прямой корпус 16 мм, KB 93 и KB 97 — 18 мм.')
         own = self.kitchenModel in WORKSHOP_KITCHEN
         if own != (self.workshop is not None):
             raise ValueError('Проверьте исполнение кухонного модуля.')
@@ -1931,7 +1959,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Проверьте корпус, фасады и петли кухонного модуля ИИ.')
             if loft and (self.front.hinges or self.front.handles or self.front.topProfile or self.surround):
                 raise ValueError('Антресоль проектируется отдельным корпусом с подъёмным фасадом.')
-            if self.thickness != 18 or self.shelves > 3 or self.width > 1200 or self.width > 600 and self.front.swing != 'pair' and not attached:
+            if self.thickness != (16 if kb and kb.sku=='KB 94' else 18) or self.shelves > 3 or self.width > 1200 or self.width > 600 and self.front.swing != 'pair' and not attached:
                 raise ValueError('Кухонный корпус из плиты 18 мм допускает до трёх полок и до 600 мм на одну дверь.')
             if bool(self.feet) != lower or not self.allowed_caps('overlay' if lower else 'none' if dryer and kit['profile'] else None):
                 raise ValueError('Проверьте дно, царги и опоры кухонного модуля ИИ.')
@@ -2204,7 +2232,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Дно должно быть толще 16 мм для выбранной муфты.')
         divider_cam_depth=216 if self.kitchenModel else 176
         if self.joints:
-            if self.thickness not in (16,18,25) or self.kitchenModel and self.thickness!=18 or not self.kitchenModel and self.recipe not in ('shelves','divided'):
+            if self.thickness not in (16,18,25) or self.kitchenModel and self.thickness!=18 and not self.kitchenKB or not self.kitchenModel and self.recipe not in ('shelves','divided'):
                 raise ValueError('Проверьте толщину деталей корпуса для выбранного крепежа.')
             for level in ('top','bottom'):
                 minimum=divider_cam_depth if self.dresser and level=='top' else 276

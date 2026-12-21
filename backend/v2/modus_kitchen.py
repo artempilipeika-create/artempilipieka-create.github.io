@@ -60,6 +60,8 @@ def linked(record, item):
         elif r['span'] > item['width']:
             raise ValueError('Ручка выходит за ширину фасада.')
     elif g == 'upper':
+        if (item.get('assistant_carcass') or {}).get('spec',{}).get('kitchenKB') and item['item_id'].endswith(':bottom'):
+            raise ValueError('Профиль KB уже задан в шкафу.')
         if axis != 'horizontal':
             raise ValueError('Для KB нужна горизонтальная панель.')
         r.update(span=item['width'], depth=item['depth'], thickness=item['blank_thickness_mm'])
@@ -150,11 +152,15 @@ def plan(r):
     return parts
 
 
-def estimate(scene, lines):
-    if not scene.get('kitchenModus'):
+def estimate(scene, lines, upper=()):
+    if not scene.get('kitchenModus') and not upper:
         return
     items = {it['item_id']:it for it in scene.get('items',[])}
-    for record in scene['kitchenModus']:
+    for record in upper:
+        lines.owner(items.get(record['host']))
+        for group,code,qty,unit in plan(record):
+            lines.add(group,'modus-kitchen:'+code,'Modus · '+code,qty,unit,reason='Уточните стоимость по ведомости Modus.')
+    for record in scene.get('kitchenModus') or []:
         item = items.get(record.get('host'))
         lines.owner(item)
         try:

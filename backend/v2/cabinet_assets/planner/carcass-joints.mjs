@@ -29,7 +29,7 @@ const shelfConfirmats = {
   16: ['MF_confirmat_7x50_side_16.fr3d','fcb9117249ea0270cdb9bf4e9fb0a7a1396a4d567fe66413743b1d3ae174551c'],
   25: ['MF_confirmat_7x50_side_25.fr3d','4a150593daa0c051c43999785038ee084a2f38cbdde758fede483902e4933b72']
 };
-export const supportsCarcassJoints=s=>[16,18,25].includes(s.thickness)&&(!s.kitchenModel||s.thickness===18);
+export const supportsCarcassJoints=s=>[16,18,25].includes(s.thickness)&&(!s.kitchenModel||s.thickness===18||s.kitchenKB?.sku==='KB 94'&&s.thickness===16);
 export const defaultDividerJoints=f=>({
  top:f?.assembly?.dividerTop??'cam_dowel',
  bottom:f?.assembly?.dividerBottom??'cam_dowel'
@@ -109,7 +109,7 @@ export function dividerEnds(it){
 export function dividerJointRows(it,host,{level,scheme,outer,roll,mirror}){
  const spec=it.assistant_carcass?.spec,bottom=level==='bottom';
  const wrapped=bottom&&spec?.kitchenModel&&host&&it.depth-host.depth<=4&&it.depth>host.depth;
- const shortenedCap=outer&&(wrapped||backTrim(spec?.backMount)>0||spec?.kitchenModel==='tall-fridge'||bottom&&spec&&ovenBottomRecess(spec)>0);
+ const shortenedCap=outer&&(wrapped||bottom&&spec?.kitchenKB?.mount==='bottom'||backTrim(spec?.backMount)>0||spec?.kitchenModel==='tall-fridge'||bottom&&spec&&ovenBottomRecess(spec)>0);
  const bearing=shortenedCap&&host?shelfBearing(it,host):{depth:it.depth,mid:0};
  const compact=spec&&!spec.kitchenModel&&(!outer||spec.dresser&&level==='top'&&bearing.depth<276);
  const shallow=spec?.kitchenModel==='base-swing'&&spec.depth<200;
@@ -138,9 +138,10 @@ function dividerJoints(it,byId){
      const fromLeft=centre.x+x-at.x+host.width/2,fromFront=at.z+host.depth/2-centre.z-z;
      if(cuts.some(c=>fromLeft+8>c.a&&fromLeft-8<c.b&&fromFront-8<c.depth))throw Error('Крепёж стойки попадает в вырез Gola. Измените положение профиля.');
      const point=worldPoint({x:centre.x+x,z:centre.z+z},rotation);
-     const [source_file,source_sha256]=(kind==='confirmat'&&shelfConfirmats[host.height])||fittings[kind];
+     const adapt16=kind==='confirmat'&&host.height===16&&spec?.kitchenKB?.sku==='KB 94';
+     const [source_file,source_sha256]=(kind==='confirmat'&&!adapt16&&shelfConfirmats[host.height])||fittings[kind];
      result.push({name:source_file.slice(0,-5)+' · '+it.name+' · '+(bottom?'снизу':'сверху'),
-       joint_part:kind,joined_panel_id:it.item_id,host_blank_id:hostId,source_file,source_sha256,
+       joint_part:kind,joined_panel_id:it.item_id,host_blank_id:hostId,...(adapt16?{joint_side_mm:16}:{}),source_file,source_sha256,
        rotation:(rotation+(mirror?180:0))%360,joint_roll_deg:roll,position:{x:point.x,y,z:point.z},elastic_resize:false});
    }
  }
@@ -382,10 +383,11 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
         throw Error(panel.name+' · проверьте толщину и привязку боковин.');
       function place(kind,z) {
         const point=worldPoint({x:face,z},angle);
-        const [source_file,source_sha256]=(kind==='confirmat'&&shelfConfirmats[host.width])||fittings[kind];
+        const adapt16=kind==='confirmat'&&host.width===16&&meta?.spec.kitchenKB?.sku==='KB 94';
+        const [source_file,source_sha256]=(kind==='confirmat'&&!adapt16&&shelfConfirmats[host.width])||fittings[kind];
         const offset=panel.blank_lamination?(level==='top'?9:panel.height-9):kind==='confirmat'||kind==='dowel'&&endMethod(meta?.spec,scheme,side)==='confirmat_dowel'?panel.height/2:9;
         out.push({name:source_file.slice(0,-5)+' · '+panel.name,joint_part:kind,joined_panel_id:panel.item_id,
-          host_blank_id:host.item_id,source_file,source_sha256,rotation:(angle+(side==='left'?0:180))%360,
+          host_blank_id:host.item_id,...(adapt16?{joint_side_mm:16}:{}),source_file,source_sha256,rotation:(angle+(side==='left'?0:180))%360,
           position:{x:point.x,y:panel.elevation_mm+offset,z:point.z},elastic_resize:false});
       }
       const rows=asymmetric?jointRows(endMethod(meta.spec,scheme,side),panel.depth,false,true,false,meta.spec.assembly):

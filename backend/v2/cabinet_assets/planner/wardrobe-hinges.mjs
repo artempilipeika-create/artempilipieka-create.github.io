@@ -133,7 +133,7 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
    if(gaps.length)banks.push({low:first-zero,high:last-zero,gaps});
  });
  const sinkOffset=sinkDoorHingeOffset(spec),offset=sinkOffset??spec.front.offset,step=(door.height-2*offset)/(count-1);
- const ideal=Array.from({length:count},(_,i)=>sinkOffset&&i===count-1?door.height-offset:Math.round(offset+i*step));
+ const ideal=Array.from({length:count},(_,i)=>(sinkOffset||spec.kitchenKB)&&i===count-1?door.height-offset:Math.round(offset+i*step));
  // Keep the entire pocket and bolt heads clear of each other at both ends.
  // Last fixing centre + recess radius + half the hinge window (or cup).
  const def=frameInfo(door.blank_front_frame);

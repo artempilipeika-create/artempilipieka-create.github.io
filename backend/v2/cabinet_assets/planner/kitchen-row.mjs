@@ -1,3 +1,4 @@
+import {kbChoices} from './kitchen-upper-kb-ui.mjs';
 import {assemblyOptions} from './case-controls.mjs';
 import {articleSearch,rowPullChoices} from './article-picker.mjs';
 import {personalBar,mergeKitchenSettings,newKitchenSettings,kitchenSettingsFor} from './case-settings.mjs';
@@ -258,6 +259,8 @@ export class KitchenRowUI{
    const categories=Object.entries(kitchenHandleCategories).filter(([id])=>supportsGola||id!=='gola');
    if(penal)categories.unshift(['module','По карточке пенала']);
    const brand=select(box,'Производитель ручек',[['AKS','AKS'],['Modus','Modus']],brandOf(value.pull?.article));
+   const hasKB=row==='upper'&&initial.upperKB;
+   if(hasKB)brand.value='Modus';
    brand.dataset.pullBrand=row;
    const handleCategory=select(box,'Категория ручки',categories,value.pull?kitchenHandleCategory(handles.find(([sku])=>sku===value.pull.article)?.[1]):'module');
    const handle=select(box,row==='tall'?'Ручка пеналов':penal?'Ручка нижней части пенала':isLower?'Ручка нижнего ряда':'Ручка верхнего ряда',[],null);
@@ -273,12 +276,14 @@ export class KitchenRowUI{
    const drawing=node('canvas');drawing.width=360;drawing.height=100;drawing.setAttribute('role','img');box.append(drawing);
    function fillHandles(previous){
     const category=handleCategory.value;
-    const choices=['module','none'].includes(category)?[[category,handleCategory.selectedOptions[0].text]]:
+    const choices=['module','none','kb'].includes(category)?[[category,handleCategory.selectedOptions[0].text]]:
      handles.filter(([sku,p])=>brandOf(sku)===brand.value&&kitchenHandleCategory(p)===category).map(([sku])=>[sku,kitchenHandleLabel(sku)]);
     handle.replaceChildren(...choices.map(([id,text])=>new Option(text,id)));
     if(choices.some(([id])=>id===previous))handle.value=previous;
-    handle.disabled=['module','none'].includes(category);
+    handle.disabled=['module','none','kb'].includes(category);
+    handle.closest('label').hidden=category==='kb';
    }
+   const kb=row==='upper'?kbChoices(box,initial.upperKB):null;
    const wall={hanger:initial.upperHanger??'auto'};
    let hangerUI;
    function refreshHanger(){
@@ -304,9 +309,9 @@ export class KitchenRowUI{
    }
    function categoriesForBrand(reset){
     const category=reset?'applied':handleCategory.value;
-    const entries=brand.value==='Modus'?[['applied','Накладные RT'],['monblan','Торцевые RP'],['inset','Врезные TW · основа 18 мм'],['none','Без ручки'],...(penal?[['module','По карточке пенала']]:[])]:categories;
+    const entries=brand.value==='Modus'?[...(kb?[['kb','В дне · KB 93 / 94 / 97']]:[]),['applied','Накладные RT'],['monblan','Торцевые RP'],['inset','Врезные TW · основа 18 мм'],['none','Без ручки'],...(penal?[['module','По карточке пенала']]:[])]:categories;
     handleCategory.replaceChildren(...entries.map(([key,label])=>new Option(label,key)));
-    handleCategory.value=category;
+    handleCategory.value=!reset&&hasKB?'kb':category;
     fillHandles(reset?null:pull.article);
     if(reset){edge.value='free';from.value='center';anchor.value='local';}
    }
@@ -320,6 +325,7 @@ export class KitchenRowUI{
     if(handleCategory.value==='applied')edge.value='free';
    };
    const draw=()=>{
+    if(kb){kb.group.style.display=handle.value==='kb'?'grid':'none';kb.group.disabled=handle.value!=='kb';}
     const article=handle.value,product=handles.find(([sku])=>sku===article)?.[1],mode=kitchenHandleFamily(product);
     const art=Object.values(photos).find(p=>p.pictured_article===article)??Object.values(photos).find(p=>p.shared_image_articles?.includes(article));
     const specific=Boolean(mode)&&mode!=='gola',placed=specific&&mode!=='inset';
@@ -337,7 +343,7 @@ export class KitchenRowUI{
     }
     detail.textContent=product?.modus?(mode==='inset'?'Вычет '+product.edgeRise+' мм · паз '+product.trialGrooveWidth+' × '+product.trialGrooveDepth+' мм':
      'Цеховая проба · '+(mode==='monblan'?'с тыла Ø3 × 3 мм':'сквозное Ø5 мм под М4')):'';
-    drawing.hidden=article==='module';
+    drawing.hidden=article==='module'||article==='kb';
     const ctx=drawing.getContext('2d');ctx.clearRect(0,0,360,100);ctx.font='12px sans-serif';ctx.fillStyle='#52665a';ctx.save();
     if(back){
      ctx.fillText('Задняя стенка · вид сверху',16,15);
@@ -365,7 +371,8 @@ export class KitchenRowUI{
    };
    box.addEventListener('change',draw);container.addEventListener('toggle',draw);draw();
    return ()=>({hanger:wall.hanger,back:back?.value,backOffset:inset&&!inset.disabled?inset.valueAsNumber:null,
-    pull:handle.value==='module'?null:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})}});
+    kb:handle.value==='kb'?kb.read():undefined,
+    pull:handle.value==='kb'?{...KITCHEN_HANDLE_DEFAULT,article:'none',edge:'bottom'}:handle.value==='module'?null:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})}});
   };
   const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},'lower');
   const hardware=fieldset(open('Нижний ряд · фурнитура'),'Петли и направляющие');
@@ -484,7 +491,7 @@ export class KitchenRowUI{
    const low=lower(),high=upper();return {...initial,builds:Object.fromEntries(builds.map(([tier,read])=>[tier,read()])),
     back:low.back,upperBack:high.back,upperHanger:high.hanger,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
     lowerHinge:hinge.value||undefined,lowerDrawers:runners.value||undefined,
-    lowerHandle:low.pull,upperHandle:high.pull,tallHandle:tall().pull,penalLowerHandle:penal().pull,
+    lowerHandle:low.pull,upperHandle:high.pull,upperKB:high.kb,tallHandle:tall().pull,penalLowerHandle:penal().pull,
     ...heightSettings(),
     ...Object.fromEntries(offsets.map(([k,i])=>[k,i.valueAsNumber]))};
   };
@@ -501,7 +508,7 @@ export class KitchenRowUI{
    save.disabled=true;status.textContent='';
    try{
     values.upperHeight=kitchenUpperDimensions(values,a.room).height;
-    await fetchKitchenFinishes(this.app.bridge,values.frontMaterialId,values.lowerDrawers);
+    await fetchKitchenFinishes(this.app.bridge,values.frontMaterialId,values.lowerDrawers,values.upperKB);
     if(!d.open||a.state!==state)return;
     const ok=this.kitchen.change('Параметры кухни',()=>{
      applyKitchenParameters(a,values,true);

@@ -30,7 +30,7 @@ def validate_bindings(items):
         start = lx + left.width / 2 + binding.gap_left_mm
         end = rx - right.width / 2 - binding.gap_right_mm
         x, z = local_point(item, item.rotation)
-        if item.blank_length_mm != end - start or x != (start + end) / 2 or z != lz + binding.depth_offset_mm:
+        if item.blank_length_mm != end - start or x != (start + end) / 2 or abs(z - lz - binding.depth_offset_mm) > .00001:
             raise ValueError('Длина или положение полки не соответствует привязке к стойкам.')
         if binding.gola_flush:
             prefix=item.item_id.rsplit(':',1)[0]+':'
@@ -39,7 +39,7 @@ def validate_bindings(items):
                     abs(z+item.depth/2+(binding.gola_setback_mm or 0)-local_point(side,item.rotation)[1]-side.depth/2)>.001):
                 raise ValueError('Проверьте отступ полки над Gola от переднего торца боковины.')
         for support, center_z in ((left, lz), (right, rz)):
-            if (z - item.depth / 2 < center_z - support.depth / 2 or
+            if (z - item.depth / 2 < center_z - support.depth / 2 - .00001 or
                     (not binding.gola_flush and z + item.depth / 2 > center_z + support.depth / 2) or
                     z - item.depth / 2 >= center_z + support.depth / 2 or
                     (item.elevation_mm or 0) < (support.elevation_mm or 0) or
