@@ -1,3 +1,4 @@
+import {verticalFront} from './kitchen-installed.mjs';
 import kits from './tall-cargo-kits.json' with {type:'json'};
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {rearClearance} from './panel-machining.mjs';
@@ -5,6 +6,10 @@ import {SHELF_SETBACK} from './shelf-choices.mjs';
 
 export const CARGO_STORAGE_MIN=200;
 export const CARGO_FRONT_GAP=2;
+export function cargoCenterOffset(s){
+ const a=verticalFront(s,1.5,s.width-3);
+ return s.width/2-a.left-a.width/2;
+}
 
 // The two floating supports leave equal spaces between their outside faces
 // and the roof/floor. With less than two panel thicknesses to spare, the
@@ -56,6 +61,7 @@ export function nativeTallCargo(items){
   const {p,lower,upper,supported,upperSupport,frontGap,seam,shelfSetback}=cargoLayout(g.spec),get=key=>byId.get(g.group_id+':'+key);
   const base=get('bottom'),bottom=supported?get('cargo-lower-support'):base,top=get(upperSupport?'cargo-upper-support':'top');
   const rotation=face.rotation??0,at=localPoint(face,rotation),close=(a,b)=>Math.abs(a-b)<.05;
+  at.x+=cargoCenterOffset(g.spec);
   if(!base||!bottom||!top||[bottom,top].some(it=>it.rotation!==rotation||it.blank_axis!=='horizontal'||
      !close(localPoint(it,rotation).x,at.x)||it.depth<g.spec.depth-rearClearance(g.spec)-(it===top?shelfSetback:0)-.05||
      !close(localPoint(it,rotation).z+it.depth/2,at.z-face.depth/2-frontGap-(it===top?shelfSetback:0)))||

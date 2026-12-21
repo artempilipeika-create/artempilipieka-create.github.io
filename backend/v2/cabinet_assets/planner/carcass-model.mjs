@@ -1,4 +1,4 @@
-import {twLayout} from './kitchen-installed.mjs';
+import {verticalFront,twLayout} from './kitchen-installed.mjs';
 import {kbInset} from './kitchen-upper-kb.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
@@ -130,6 +130,10 @@ export function buildCarcass(input={},options={}){
   const {doors:leaves,banks,runs}=fittedLayout(s,widths,options);
   const recessed=leaves.filter(d=>d.faceOffset<=0);
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{
+    if(axis==='front'&&/^(fridge-lower|fridge-upper|tall-cargo-face)$/.test(key)&&s.kitchenModusFit){
+      const shape=verticalFront(s,x+(W-B)/2,B);
+      B=shape.width;x=shape.left+(B-W)/2;
+    }
     const mountCut=mount?backCut(s,key,floorSide(s,key)?legHeight:0):null;
     const machining=[...(mountCut?[mountCut]:[]),...applianceBackCuts(applianceBacks,key,y,L),...(s.machining?.[key]??[])];
     const modusFrame=axis==='front'&&s.front?.hinges?.[key]?.modusFrame;

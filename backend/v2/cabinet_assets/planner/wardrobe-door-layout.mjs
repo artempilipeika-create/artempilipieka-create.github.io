@@ -81,7 +81,7 @@ export function secureDoorShelf(s){
 }
 import {workshopLeaves,workshopProfiles} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {basketProduct,basketMidProfiles} from './kitchen-baskets.mjs';
-import {lowerRuns} from './kitchen-installed.mjs';
+import {lowerRuns,verticalFront} from './kitchen-installed.mjs';
 function legacyProfiles(s){
  const f=s.front;if(!f)return [];
  const installed=workshopProfiles(s);if(installed)return installed;
@@ -115,6 +115,16 @@ function bandLeaves(f,row,swing,a,b,low,high,center){
          {key:key('right'),side:'right',left:center+gap/2,right:b,low,high,row}];
 }
 export function baseWardrobeDoors(s,banks=[]){
+ const doors=initialLeaves(s,banks);
+ if(!['KB 81','KB 82'].includes(s.kitchenModusFit?.sku))return doors;
+ return doors.map(d=>{
+   const fit=verticalFront(s,d.left,d.width);
+   if(d.side===s.kitchenModusFit.side&&fit.width<d.width-.001)
+     throw Error('Для KB 81 и 82 выберите профиль со стороны открывания, напротив петель.');
+   return {...d,...fit};
+ });
+}
+function initialLeaves(s,banks){
  const original=workshopLeaves(s);if(original)return original.length?adjustedHingeDoors(s,original):original;
  if(basketProduct(s.kitchenBasket)?.attached)return [];
  const f=s.front;if(!f)return [];
@@ -187,6 +197,12 @@ export function baseWardrobeDoors(s,banks=[]){
 const installedRuns=new WeakMap();
 export function facadeLayout(s,banks){
  const doors=baseWardrobeDoors(s,banks),legacy=legacyProfiles(s);
+ if(['KB 81','KB 82'].includes(s.kitchenModusFit?.sku)){
+  banks=banks.map(b=>!b||b.internal?b:{...b,faces:b.faces.map(f=>{
+    const a=verticalFront(s,f.x+(s.width-f.width)/2,f.width);
+    return {...f,width:a.width,x:a.left+(a.width-s.width)/2};
+  })});
+ }
  if(!hasFacadeProfiles(s))return {doors,banks,runs:legacy};
  const {runs,bounds,boxLimits}=planFacadeProfiles(s,doors,drawerFacades(s,banks),banks,sectionSpans(s),legacy);
  const adjusted=doors.map(d=>{

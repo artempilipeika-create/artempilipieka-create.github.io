@@ -50,8 +50,8 @@ function kbSection(piece,a,dy=0,dz=0){
  const paths=piece.section.map((path,i)=>{
   const line=i?new THREE.Path():new THREE.Shape();
   for(const [index,[u,v]] of path.entries()){
-   const x=vertical?a.side*u:-(v+dz);
-   const y=vertical?v:tw?(a.edge==='top'?1:-1)*(piece.sub-u):u+dy-piece.width;
+   const x=vertical?(a.sku==='KB 82'?-a.side:a.side)*u:-(v+dz);
+   const y=vertical?(a.sku==='KB 80'?piece.depth-v:v):tw?(a.edge==='top'?1:-1)*(piece.sub-u):u+dy-piece.width;
    line[index?'lineTo':'moveTo'](x*.001,y*.001);
   }
   line.closePath();return line;

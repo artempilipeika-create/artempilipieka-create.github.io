@@ -15,6 +15,7 @@ export function sample(id,setting,{count=1,spacing=600}={}){
  for(let i=0;i<count;i++){
   const fields=projectKitchenFields({...kitchenFields(id)},prefs,room);
   fields.kitchenModusFit=setting;
+  if(setting.side==='left')fields.swing='right';
   if(setting.sku.startsWith('TW '))fields.materials.front='a1b4ed64-96fa-4a40-a3e3-48eb09f3e716';
   const spec=kitchenSpec(fields);
   const plan=prepareAssistantPlan(adapter,{action:'create',spec},{
@@ -100,5 +101,27 @@ for(const sku of ['KB 92','KB 96','KB 81','KB 82','TW 08','TW 09']){
   const doc=JSON.parse(await nativeDocument({scene,materials,name:'Test',exportedAt:'2026-01-01T00:00:00.000Z',editableB3d:true}));
   assert.deepEqual(doc.items.flatMap(i=>i.blank?.modus_components??[]).map(a=>a.sku),rows.map(a=>a.sku));
   assert.ok(!doc.items.some(i=>i.wardrobe_gola_mount||i.wardrobe_profile));
+ });
+}
+
+for(const side of ['left','right']){
+ test('KB 82 clears the cabinet fronts, column stays centered · '+side,async()=>{
+  for(const id of ['tall-storage','tall-fridge','tall-cargo','tall-appliance']){
+   const {scene,materials}=sample(id,{sku:'KB 82',color:'A25',side});
+   const base=scene.items.find(i=>i.item_id.endsWith(':bottom'));
+   const dir=side==='left'?-1:1;
+   const body=base.assistant_carcass.spec;
+   const [rail]=fittedParts(base,scene.items);
+   assert.equal(rail.x,dir*(body.width/2+30));
+   const faces=scene.items.filter(i=>i.blank_axis==='front'&&!i.item_id.includes(':mezz-'));
+   assert.ok(faces.length);
+   for(const a of faces){
+    const space=body.width/2-(dir*(a.x-base.x)+a.width/2);
+    assert.ok(space>=20.49, a.item_id);
+   }
+   const doc=JSON.parse(await nativeDocument({scene,materials,name:'Test',editableB3d:true}));
+   const column=doc.items.find(i=>i.cargo_face_id);
+   if(id==='tall-cargo')assert.equal(column.position.x,base.x);
+  }
  });
 }

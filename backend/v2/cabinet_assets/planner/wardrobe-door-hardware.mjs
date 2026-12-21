@@ -288,9 +288,9 @@ export function fittedParts(item,items){
   if(key!=='bottom')return [];
   return tallLayout(s).map(({fit:r,base,side})=>{
     const ref=s.width/2;
-    const x=side*(ref+(r.sku==='KB 81'?-18.5:r.sku==='KB 82'?30:-30));
+    const x=side*(ref+(r.sku==='KB 81'?-18.5:r.sku==='KB 82'?30:-31));
     return {sku:r.sku,color:r.shade,span:r.cut,side,x,y:base,z:item.depth/2+(r.sku==='KB 80'?16.3:12),
-      note:r.code+' · '+r.cut+' мм · '+(side===1?'справа':'слева')+(r.sku==='KB 80'?' · у духовки':' · зазор 30 мм · Ø4,2, ось 20,5 мм, по месту')};
+      note:r.code+' · '+r.cut+' мм · '+(side===1?'справа':'слева')+(r.sku==='KB 80'?' · у духовки · проверить прилегание на технике':' · зазор 30 мм · Ø4,2, ось 20,5 мм, по месту · проверить соседний фасад')};
   });
  }
  return panelProfiles(item,items).filter(row=>row.installedKB).map(run=>{

@@ -8,6 +8,16 @@ export const twDoor=id=>['base-swing','wall-swing'].includes(id);
 export const isTW=f=>f?.sku==='TW 08'||f?.sku==='TW 09';
 export const twLoss=f=>isTW(f)?catalogue.profiles[f.sku].sub:0;
 export const pairFor=sku=>sku==='KB 96'?'KB 95':'KB 91';
+// KB 81/82 nose overhangs the 18 mm end by up to 18.6 mm from the outer plane.
+// Reserve a 20.5 mm reveal on the pull edge. Preserve an already narrower front.
+export function verticalFront(s,left,width){
+ const fit=s.kitchenModusFit;
+ if(!['KB 81','KB 82'].includes(fit?.sku))return {left,width};
+ const a=fit.side==='left'?Math.max(left,20.5):left;
+ const b=fit.side==='right'?Math.min(left+width,s.width-20.5):left+width;
+ if(b-a<80)throw Error('Для вертикального профиля нужен более широкий фасад.');
+ return {left:a,width:b-a};
+}
 export function checkInstalled(s){
  const f=s.kitchenModusFit;
  if(!f)return;

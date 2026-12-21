@@ -24,7 +24,7 @@ import z1Anchors from './kitchen-vitrine-anchors.json' with {type:'json'};
 import {nativePullPose} from './kitchen-openings.mjs';
 import {addKitchenMachine} from './kitchen-machines.mjs';
 import {buildBasketMeshes} from './kitchen-basket-mesh.mjs';
-import {cargoLayout} from './tall-cargo.mjs';
+import {cargoLayout,cargoCenterOffset} from './tall-cargo.mjs';
 import {buildFittingMeshes} from './wardrobe-fitting-mesh.mjs';
 import {buildRodMeshes,panelRods} from './wardrobe-rod-mesh.mjs';
 import primeDrawerMeshes from './prime-drawer-mesh.json' with {type:'json'};
@@ -658,12 +658,12 @@ export class MeshFactory{
     }
     if(it.item_id.endsWith(':tall-cargo-face')){
       const s=it.assistant_carcass.spec,bay=cargoLayout(s),start=bay.lower-1.5;
-      const span=W-50,depth=Math.min(s.depth-55,480);
-      this.box(group,'slideSteel',25,bay.height-70,16,0,start+bay.height/2,-depth+3,null,ghost);
+      const span=s.width-53,depth=Math.min(s.depth-55,480),cx=cargoCenterOffset(s);
+      this.box(group,'slideSteel',25,bay.height-70,16,cx,start+bay.height/2,-depth+3,null,ghost);
       for(let shelf=0;shelf<6;shelf++){
         const y=start+86+shelf*(bay.height-170)/6;
-        this.box(group,'slideSteel',span,4,depth,0,y,-depth/2-9,null,ghost);
-        for(const sign of [-1,1])this.box(group,'slideSteel',4,28,depth,sign*(span/2-2),y+14,-depth/2-9,null,ghost);
+        this.box(group,'slideSteel',span,4,depth,cx,y,-depth/2-9,null,ghost);
+        for(const sign of [-1,1])this.box(group,'slideSteel',4,28,depth,cx+sign*(span/2-2),y+14,-depth/2-9,null,ghost);
       }
     }
     const drawerSide=/:drawer-\d+-\d+-side-(left|right)$/.exec(it.item_id);
