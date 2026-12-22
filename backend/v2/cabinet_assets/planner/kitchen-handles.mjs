@@ -25,9 +25,9 @@ export const kitchenRails=kitchenPulls.filter(([,p])=>p.family==='rail');
 export const appliedKitchenPull=p=>p?.mount==='surface'||p?.family==='monblan';
 export const penalLowerArticle=fields=>fields.penalLowerHandle?.article??fields.handle;
 
-export function kitchenHandleLabel(article,photo){
+export function kitchenHandleLabel(article,photo,install){
  const p=catalogue[article],family=kitchenHandleFamily(p);
- if(p?.modus)return modusLabel(article);
+ if(p?.modus)return modusLabel(article,install);
  if(family==='gola')return 'Gola L · 118124 · по ширине корпуса';
  const series=family==='inset'?'Врезная AKS '+(p.family==='insetL'?'L':'C'):
   family==='monblan'?'MONBLAN':family==='rail'?'Рейлинг AKS':'Скоба '+(p.model??'AK700');

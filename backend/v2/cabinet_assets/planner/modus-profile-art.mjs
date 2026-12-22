@@ -128,7 +128,7 @@ export function sectionData(value,opts={}){
  a.model=pull?.modus??(item?value:null);
  a.finish=pull?.color;
  a.shade=pull?.finish;
- if(pull?.pitch&&pull.mount==='surface')a.note.push('Межосевое расстояние '+pull.pitch+' мм');
+ if(pull?.pitch&&pull.mount==='surface')a.note.push('Варианты межосевого расстояния '+catalogue.items[pull.modus].pitch.join(' / ')+' мм');
  return a;
 }
 export function sectionChoices(entries,current,{frame,inside,thickness}={}){

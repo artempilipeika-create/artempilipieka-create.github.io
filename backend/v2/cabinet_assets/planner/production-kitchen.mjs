@@ -80,7 +80,7 @@ export function kitchenChoices(construction,initial,request,account=false){
    const floor=mm(box,'Центр ручки от пола, мм',pull.floorHeight??(row==='upper'?1550:isLower?750:1000),0,8000,.5);
    const detail=node('small');box.append(detail);
    const drawing=node('canvas');drawing.width=360;drawing.height=100;drawing.setAttribute('role','img');box.append(drawing);
-   const fitting=fittingEditor(box,pull);
+   const fitting=fittingEditor(box,pull,undefined,handle);
    function fillHandles(previous){
     const category=handleCategory.value;
     const choices=['module','none','kb'].includes(category)?[[category,handleCategory.selectedOptions[0].text]]:

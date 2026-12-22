@@ -1,13 +1,17 @@
 import pulls from './modus-pulls.json' with {type:'json'};
+import {modusLabel} from './pull-catalogue.mjs';
 import {pitches,installNote,installedProduct,carryInstall} from './modus-install.mjs';
 
 // Keep this state inside the card. Only the card's explicit apply saves a setting.
-export function fittingEditor(parent,initial={},onchange=()=>{}){
+export function fittingEditor(parent,initial={},onchange=()=>{},model){
+ let active;
  let previous=initial?.article,value=initial?.install&&{...initial.install};
  const group=document.createElement('fieldset');
  group.className='mp-fitting';
  parent.append(group);
  function show(article){
+  if(active)active.textContent=modusLabel(active.value);
+  active=model?.value===article&&pulls[article]?model.selectedOptions[0]:null;
   if(previous!==article)value=carryInstall(previous,article,value)??(pulls[article]?.series==='TW 06'?{kind:'outer'}:undefined);
   previous=article;
   const p=pulls[article],rt=p?.series==='RT',rp=p?.series.startsWith('RP '),tw=p?.series==='TW 06';
@@ -34,6 +38,7 @@ export function fittingEditor(parent,initial={},onchange=()=>{}){
    diagram.replaceChildren();
    try{
     const part=installedProduct(p,value);
+    if(active)active.textContent=modusLabel(article,value??null);
     note.textContent=(rt||rp?'Цеховая проба · ':'')+(installNote(article,value)||
      (rt?'Шаг '+p.pitch+' мм · сквозное Ø5 мм под М4':rp?'Ø3 × 3 мм с тыла':'Вычет 28 мм · паз 3 × 10 мм'));
     const bar=document.createElement('div');

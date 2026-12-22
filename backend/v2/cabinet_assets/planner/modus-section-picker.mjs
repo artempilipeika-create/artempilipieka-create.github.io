@@ -165,7 +165,7 @@ export function sectionPicker(select,options={}){
    info.append(line);
   }
   choices('Цвет','finish',variants,v=>v.shade+' '+v.finish);
-  choices(r.code==='RT'?'Модель и длина':'Длина, мм','length',variants.filter(o=>o.finish===current.finish),v=>
+  choices(r.code==='RT'?'Модель и длина':r.code.startsWith('RP ')?'Серийные длины, мм':'Длина, мм','length',variants.filter(o=>o.finish===current.finish),v=>
    v.code==='RT'?v.model+' · '+v.length+' мм':String(v.length));
   if(info.querySelector('[data-modus-variant="finish"]:disabled'))
    info.append(element('small','','Недоступные цвета не выпускаются или не подходят для выбранной длины. Сначала выберите другую длину.'));

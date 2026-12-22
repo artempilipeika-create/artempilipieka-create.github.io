@@ -151,3 +151,17 @@ test('Production defaults supply the lower profile, LED outlet and a different u
  assert.equal(upper.handle,settings.rt.article);
  assert.deepEqual(upper.handlePosition.install,settings.rt.install);
 });
+
+import {modusLabel,pullCaption} from '../../backend/v2/cabinet_assets/planner/pull-catalogue.mjs';
+import {kitchenHandleLabel} from '../../backend/v2/cabinet_assets/planner/kitchen-handles.mjs';
+test('Installed captions agree with drilling, cut lengths and the saved notch',()=>{
+ const label=h=>kitchenHandleLabel(h.article,null,h.install);
+ assert.match(label(settings.rt),/шаг 64 мм/);
+ assert.doesNotMatch(label(settings.rt),/96/);
+ assert.match(modusLabel('RT 600 A26'),/448 \/ 384/);
+ assert.match(modusLabel('RT 600 A26',null),/шаг 448 мм/);
+ assert.equal(pullCaption(settings.rp),label(settings.rp));
+ assert.match(label(settings.rp),/245 мм/);
+ assert.doesNotMatch(label(settings.rp),/200/);
+ assert.match(label(settings.tw),/вырез 175 мм/);
+});

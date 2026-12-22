@@ -1,7 +1,7 @@
 import {fittingEditor} from './modus-install-ui.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
 import {articleChoices} from './article-picker.mjs';
-import pulls,{brandOf,floorAllowed,upright,modusLabel} from './pull-catalogue.mjs';
+import pulls,{brandOf,floorAllowed,upright,modusLabel,pullCaption} from './pull-catalogue.mjs';
 import {baseWardrobeDoors,drawerFacades,handlePlacement,mirrorHandle,isFacadeProfile} from './wardrobe-door-layout.mjs';
 import {hingeProduct} from './wardrobe-hinge-layout.mjs';
 import {drawerSections} from './wardrobe-drawers.mjs';
@@ -105,7 +105,7 @@ export function gripSelector(box,initial,defaultEdge,individual=false,allowInset
  const edge=individual?select(box,'Установка',[['left','Слева'],['right','Справа'],['top','Сверху'],['bottom','Снизу']],initial?.edge??defaultEdge):null;
  const anchor=select(box,'Отсчёт высоты',[['local','По фасаду'],['floor','От чистового пола']],initial?.floorHeight==null?'local':'floor');
  const floor=field(box,'Центр ручки от пола, мм',Object.assign(node('input'),{type:'number',step:.5,min:0,max:8000,value:initial?.floorHeight??1000}));
- const fitting=fittingEditor(box,initial);
+ const fitting=fittingEditor(box,initial,undefined,model);
  const note=node('small');box.append(note);
  function update(){
   const p=pulls[model.value],where=edge?.value??defaultEdge;
@@ -153,7 +153,7 @@ export function groupControls(ui,box,rows,l){
   const current=s.handleGroups?.[k];
   const manual=list.filter(row=>current?current.manual?.includes(row.key):valueOf(s,row)).length;
   const details=node('details');details.dataset.pullGroup=k;
-  const name=current?.article==='none'?'без ручки':current?brandOf(current.article)+' '+current.article:list.length+' шт.';
+  const name=current?.article==='none'?'без ручки':current?pullCaption(current):list.length+' шт.';
   details.append(node('summary',label+' · '+name+(manual?' · вручную '+manual:'')));
   const controls=node('div');details.append(controls);wrap.append(details);
   const read=gripSelector(controls,current??valueOf(s,list[0]),k==='doors'?'right':k==='drawers'?'top':'bottom');
@@ -165,7 +165,7 @@ export function groupControls(ui,box,rows,l){
   const own=valueOf(s,l),g=s.handleGroups?.[groupOf(l)],pair=ui.isDresser?null:pairFor(eligible,l);
   const details=node('details');details.dataset.pullSingle='';
   details.open=!!(ui.isDresser&&pulls[own?.article]?.modus);
-  details.append(node('summary','Выбранный фасад'+(own?' · '+brandOf(own.article)+' '+own.article:' · без ручки')));
+  details.append(node('summary','Выбранный фасад'+(own?' · '+pullCaption(own):' · без ручки')));
   const controls=node('div');details.append(controls);wrap.append(details);
   const scope=pair?select(controls,'Применить к',[['one','Одна створка'],['pair','Пара · зеркально']],'one'):null;
   const read=gripSelector(controls,own,l.slot!=null?'top':sideOf(l),true);

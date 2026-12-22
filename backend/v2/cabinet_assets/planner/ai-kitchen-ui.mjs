@@ -24,7 +24,7 @@ import {articleSearch,articleChoices,pullIndex} from './article-picker.mjs';
 import {assemblyOptions} from './case-controls.mjs';
 import {fitsFor,standardBuild} from './case-fasteners.mjs';
 import {gripSelector} from './handle-groups.mjs';
-import {brandOf} from './pull-catalogue.mjs';
+import {brandOf,pullCaption} from './pull-catalogue.mjs';
 import {kitchenHandleFamilies,kitchenHandleFamily,kitchenHandleLabel,selectablePulls as kitchenPulls,appliedKitchenPull,penalLowerArticle} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {footPlan} from './wardrobe-feet.mjs';
 import {KITCHEN_FOOT_SIDE_MM,KITCHEN_PARAMETERS,DEFAULT_WORKTOP_ID,handleCorner,cornerReveal,flushCorner,WORKSHOP_CORNER,kitchenSettings} from './furniture-core.mjs';
@@ -1171,7 +1171,7 @@ export class AIKitchenUI{
    },{module:true,depth:f.depth,span:f.width,plain:f.id==='wall-swing',locked});
   }
   if(this.tab==='handles'&&locked&&!f.kitchenKB){
-   grid.append(el('p',f.handle==='none'?'Без ручки':kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle))));
+   grid.append(el('p',f.handle==='none'?'Без ручки':kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle),f.handlePosition?.install??null)));
   }
   if(this.tab==='handles'&&!locked&&!f.kitchenKB&&!f.kitchenModusFit){
    const framedBrand=Object.values(f.hingeSettings??{}).some(s=>s.modusFrame)?'Modus':'Z1';
@@ -1183,7 +1183,7 @@ export class AIKitchenUI{
       (f.workshop?.upperVitrine?' Ручка относится только к низу пенала.':'')));
     const separatePenalPull=f.id==='tall-appliance'&&f.penalLowerHandle;
     if(separatePenalPull)grid.append(el('p','Низ пенала задан в параметрах кухни · '+
-     (separatePenalPull.article==='none'?'без ручки':kitchenHandleLabel(separatePenalPull.article))));
+     (separatePenalPull.article==='none'?'без ручки':kitchenHandleLabel(separatePenalPull.article,null,separatePenalPull.install??null))));
    if((!glass||base)&&!(separatePenalPull&&f.workshop.upperVitrine)){
     const drawers=f.id==='base-drawer-unit'||f.id==='base-oven';
     const canInset=hasDoors||drawers||basket?.attached||['base-dishwasher','tall-fridge','tall-cargo'].includes(f.id);
@@ -1249,7 +1249,7 @@ export class AIKitchenUI{
     for(const [article,p] of options){
      if(['rail','surface'].includes(family)&&this.handlePitch!=='all'&&p.pitch!==this.handlePitch&&!rtPitches(p).includes(this.handlePitch))continue;
      const type=kitchenHandleFamily(p),photo=railPhotosByArticle.get(article);
-     const label=kitchenHandleLabel(article,photo),b=button('',()=>{
+     const label=kitchenHandleLabel(article,photo,article===f.handle?f.handlePosition?.install??null:undefined),b=button('',()=>{
       const previous=kitchenHandleFamily(doorHardware[f.handle]);
       const install=rtPitches(p).includes(this.handlePitch)?{kind:'pitch',pitch:this.handlePitch}:
        carryInstall(f.handle,article,f.handlePosition?.install)??(p.series==='TW 06'?{kind:'outer'}:null);
@@ -1275,7 +1275,7 @@ export class AIKitchenUI{
      const exceptionBox=el('fieldset');exceptionBox.className='pull-groups';exceptionBox.append(el('legend','Отдельные фасады'));
      for(const [key,label,side] of exceptions){
       const choice=f.pullMap?.[key],details=el('details'),body=el('div'),warning=el('small');
-      details.append(el('summary',label+' · '+(choice?choice.article==='none'?'без ручки':brandOf(choice.article)+' '+choice.article:'как в модуле')),body);
+      details.append(el('summary',label+' · '+(choice?choice.article==='none'?'без ручки':pullCaption(choice):'как в модуле')),body);
       const fallback=doorHardware[f.handle]?{article:f.handle,...f.handlePosition}:null;
       if(fallback?.edge==='free')fallback.edge=side;
       const read=gripSelector(body,choice??fallback,side,true);
@@ -1298,7 +1298,7 @@ export class AIKitchenUI{
     }
      group.append(current,cards);this.form.append(group);productSelect(cards,separatePenalPull?'Ручка верхнего фасада пенала':'Модель ручки','data-rail-article',f.handle,()=>this.render());
      if(modus){
-      sectionPicker(group.querySelector('.kitchen-product-field select'),{title:'Ручка Modus'});
+      sectionPicker(group.querySelector('.kitchen-product-field select'),{title:'Ручка Modus',inside:f.handlePosition?.install?.kind==='inner'});
       fittingEditor(this.form,{article:f.handle,...f.handlePosition},value=>{
        const pos=f.handlePosition??={edge:'free',from:'center',offset:0,inset:50};
        if(value)pos.install={...value};else delete pos.install;
@@ -1952,7 +1952,7 @@ export class AIKitchenUI{
   if(f.light!=='off'||f.workLight){const p=hardwareArtwork(null,'vitrine','light_system',f.lightSystem);if(p)this.fitted.append(productCard(p.src,p.article+' · '+(f.lightSystem==='aq-4x8'?'AQ LED-LINE':'LIRA-1707')));}
   this.hingeSummary.textContent=(f.id==='wall-dryer'?'Петли · 130 мм от краёв фасада · ':'Петли · ')+(f.hingeSettings?.['door-'+this.hingeSide]?.article??f.hinge);
   const current=this.form.querySelector('[data-selected-handle]');
-  if(current)current.textContent=f.handle==='none'?'Фасад без ручки':(f.handle==='118124'?'На корпусе · ':'На фасаде · ')+kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle));
+  if(current)current.textContent=f.handle==='none'?'Фасад без ручки':(f.handle==='118124'?'На корпусе · ':'На фасаде · ')+kitchenHandleLabel(f.handle,railPhotosByArticle.get(f.handle),f.handlePosition?.install??null);
   for(const b of this.form.querySelectorAll(isVitrine(f.id)?'[data-foot],[data-rail-article]':'[data-foot],[data-rail-article],[data-hinge-article]'))b.setAttribute('aria-pressed',String(b.dataset.foot===f.feet||b.dataset.railArticle===f.handle||b.dataset.hingeArticle===f.hinge));
   const open=this.tab==='handles'?this.handlesOpen:this.showOpen;
   if(selectedBasket(f)?.attached)this.view.textContent=open?'Задвинуть':'Выдвинуть';

@@ -1,6 +1,7 @@
 import models from './modus-kitchen.json' with {type:'json'};
 import catalogue from './modus-pulls.json' with {type:'json'};
 import {installedProduct} from './modus-install.mjs';
+import {modusLabel} from './pull-catalogue.mjs';
 import {doorHandle} from './wardrobe-door-hardware.mjs';
 import {mountedPlan} from './modus-runs.mjs';
 
@@ -39,7 +40,7 @@ export function replacementPlan(input,from,to,only=null){
   }
   installedProduct(q,install);
   host[field]=q.article;
-  if(caption)changes.push(caption+' · '+article+' → '+q.article);
+  if(caption)changes.push(caption+' · '+modusLabel(article,install??null)+' → '+q.finish+' '+q.color);
  };
  for(const it of items){
   const g=it.assistant_carcass;
@@ -97,7 +98,7 @@ export function projectReplacement(parent,app,initial,close,canApply){
   try{
    stamp=JSON.stringify(initial.items);
    draft=replacementPlan(initial.items,from.value,to.value,filter.value);
-   if(filter.options.length===1)for(const article of draft.available)filter.add(new Option(article,article));
+   if(filter.options.length===1)for(const article of draft.available)filter.add(new Option(modusLabel(article),article));
    summary.textContent='Изменений '+draft.changes.length+' · пропущено '+draft.skipped.length;
    for(const text of [...draft.skipped,...draft.changes,...draft.warnings])list.append(node('div',text));
    button.disabled=!draft.changes.length;

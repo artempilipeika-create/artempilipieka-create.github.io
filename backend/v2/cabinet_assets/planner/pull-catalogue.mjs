@@ -1,13 +1,24 @@
-import {installedProduct} from './modus-install.mjs';
+import {installedProduct,pitches} from './modus-install.mjs';
 import aks from './wardrobe-handle-catalogue.json' with {type:'json'};
 import modus from './modus-pulls.json' with {type:'json'};
 
 export default Object.freeze({...aks,...modus});
 export const brandOf=sku=>Object.hasOwn(modus,sku)?'Modus':'AKS';
 export const modusPulls=Object.entries(modus);
-export function modusLabel(sku){
+// An unselected catalogue entry lists the available holes. An installed handle
+// has just one pitch (null means the original default in older projects).
+export function modusLabel(sku,install){
  const p=modus[sku];
- return 'Modus '+p.modus+' · '+p.finish+' '+p.color+(p.pitch&&p.mount==='surface'?' · шаг '+p.pitch+' мм':'');
+ const cut=p.series.startsWith('RP ')&&install?.kind==='cut';
+ const name=cut?p.series+' × '+install.length+' мм из хлыста':p.modus;
+ const step=install===undefined?pitches(p).join(' / '):install?.pitch??p.pitch;
+ const fit=p.series==='RT'?' · шаг '+step+' мм':
+  install?.kind==='inner'?' · вырез '+install.length+' мм':
+  install?.kind==='outer'?' · на весь торец':'';
+ return 'Modus '+name+' · '+p.finish+' '+p.color+fit;
+}
+export function pullCaption(h){
+ return modus[h.article]?modusLabel(h.article,h.install??null):'AKS '+h.article;
 }
 export const upright=edge=>edge==='left'||edge==='right';
 export const floorAllowed=(p,edge)=>p?.mount==='surface'||p?.family==='monblan'&&upright(edge);
