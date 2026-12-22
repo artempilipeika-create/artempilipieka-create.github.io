@@ -1,3 +1,4 @@
+import {sectionPicker} from './modus-section-picker.mjs';
 import {machineModels,machineControls,ovenHeight,microHeight} from './appliance-installation.mjs';
 import {saveModule,moduleFields} from './kitchen-library.mjs';
 import {gapControls,customGaps} from './facade-gaps.mjs';
@@ -1271,7 +1272,7 @@ export class AIKitchenUI{
       const fallback=doorHardware[f.handle]?{article:f.handle,...f.handlePosition}:null;
       if(fallback?.edge==='free')fallback.edge=side;
       const read=gripSelector(body,choice??fallback,side,true);
-      for(const field of body.querySelectorAll('[aria-label]')){
+      for(const field of body.querySelectorAll('label > select[aria-label],label > input[aria-label]')){
        const caption=label+' · '+field.getAttribute('aria-label');
        field.setAttribute('aria-label',caption);
        field.parentNode.firstChild.textContent=caption;
@@ -1289,6 +1290,7 @@ export class AIKitchenUI{
      this.form.append(exceptionBox);
     }
      group.append(current,cards);this.form.append(group);productSelect(cards,separatePenalPull?'Ручка верхнего фасада пенала':'Модель ручки','data-rail-article',f.handle,()=>this.render());
+     if(modus)sectionPicker(group.querySelector('.kitchen-product-field select'),{title:'Ручка Modus'});
    }
   }
   if(this.tab==='light'){

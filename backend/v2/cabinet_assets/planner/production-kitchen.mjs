@@ -1,3 +1,4 @@
+import {sectionPicker} from './modus-section-picker.mjs';
 import {kbChoices} from './kitchen-upper-kb-ui.mjs';
 import {assemblyOptions} from './case-controls.mjs';
 import {rowPullChoices} from './article-picker.mjs';
@@ -57,6 +58,7 @@ export function kitchenChoices(construction,initial,request,account=false){
     handle.replaceChildren(...choices.map(([id,text])=>new Option(text,id)));
     if(choices.some(([id])=>id===previous))handle.value=previous;
     handle.disabled=['module','none','kb'].includes(category);
+    sectionPicker(handle,{title:'Ручка Modus',slot:row});
     handle.closest('label').hidden=category==='kb';
    }
    const kb=row==='upper'?kbChoices(box,initial.upperKB):null;

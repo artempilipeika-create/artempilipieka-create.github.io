@@ -3,7 +3,7 @@ import {nicheSlot,panelThickness,sectionSpans,sectionWidths} from './wardrobe-la
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
 import {defaultShelf} from './shelf-choices.mjs';
-import handles from './wardrobe-handle-catalogue.json' with {type:'json'};
+import handles from './pull-catalogue.mjs';
 
 export const dresserSteps=['Корпус','Секции','Наполнение','Фасады и ручки','Материалы'];
 export const defaultDresserOverhang=20;

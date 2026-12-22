@@ -1,3 +1,4 @@
+import {sectionPicker} from './modus-section-picker.mjs';
 import {kbTall,kbLower,twDoor,isTW,pairFor} from './kitchen-installed.mjs';
 import {kbFinishes} from './kitchen-upper-kb-ui.mjs';
 import catalogue from './modus-kitchen.json' with {type:'json'};
@@ -16,17 +17,18 @@ export function installedChoices(parent,f,change){
   label.style.cssText='display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0';
   label.textContent=text;select.setAttribute('aria-label',text);
   for(const [code,name] of choices)select.add(new Option(name,code));
-  select.value=selected;select.onchange=()=>cb(select.value);label.append(select);box.append(label);
+  select.value=selected;select.onchange=()=>cb(select.value);label.append(select);box.append(label);return select;
  }
  const labels={'KB 92':'KB 92 / 91 · без света','KB 96':'KB 96 / 95 · LED','KB 81':'KB 81 · между пеналами','KB 82':'KB 82 · крайний',
   'TW 08':'TW 08 · стекло, −11 мм','TW 09':'TW 09 · стекло, −40 мм'};
- field('Установка Modus',[['','Без встроенного профиля'],...parts.map(c=>[c,labels[c]])],value?.sku??'',sku=>{
+ const profile=field('Установка Modus',[['','Без встроенного профиля'],...parts.map(c=>[c,labels[c]])],value?.sku??'',sku=>{
   if(!sku)return change(null);
   const p=catalogue.profiles[sku],opt={sku,color:p.colors.includes(value?.color)?value.color:p.colors[0]};
   if(kbTall(id))opt.side=value?.side??(f.swing==='right'?'left':'right');
   if(p.group==='lower')opt.ends=value?.ends??['plain','plain'];
   change(opt);
  });
+ sectionPicker(profile,{title:'Встроенный профиль',open:Boolean(value)});
  if(!value)return;
  const p=catalogue.profiles[value.sku],set=patch=>change({...value,...patch});
  field('Отделка профиля',p.colors.map(c=>[c,c+' · '+(kbFinishes[c]?.[0]??'Чёрный матовый')]),value.color,color=>set({color}));

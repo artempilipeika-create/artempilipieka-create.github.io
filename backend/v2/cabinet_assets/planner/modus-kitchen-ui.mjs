@@ -1,3 +1,4 @@
+import {sectionPicker} from './modus-section-picker.mjs';
 import catalogue from './modus-kitchen.json' with {type:'json'};
 import {resolveKitchenProfile,cuttingSchedule,exportIssue} from './modus-kitchen.mjs';
 
@@ -39,6 +40,7 @@ export async function openKitchenModus(app,exportAllowed){
  const body=document.createElement('div'),view=body.attachShadow({mode:'open'});
  dialog.append(body);
  view.innerHTML=`<link rel="stylesheet" href="/account/planner/modus-kitchen.css">
+<link rel="stylesheet" href="/account/planner/modus-section-picker.css">
 <main id="top"><h1>Ручки и профили Modus</h1><nav id="nav" aria-label="Группа профилей"></nav>
 <div class="muted note">Подберите профиль к размерам детали или задайте длину вручную. Ведомость дополняет смету. Основные детали и ручки проекта не заменяются. Для БАЗИС передайте ведомость отдельно.</div>
 <div class="shell">
@@ -259,7 +261,11 @@ function form(keep={}){
  $('fields').replaceChildren();
  targets(p,keep.preferred??(prev||app.bridge.selected()?.item_id));
  const input=(key,title,val)=>options(key,title,null,keep[key]??val);
- options('article','Артикул',codes.map(k=>[k,k+(k.endsWith('3100')?' · хлыст':k.startsWith('RT ')?' · '+catalogue.items[k].sample+' мм':'')]),sku,v=>{sku=v;lit=false;scheme=sku==='TW 06'?'outer':'raw';form()});
+ options('article','Артикул',codes.map(k=>[k,k+(k.endsWith('3100')?' · хлыст':k.startsWith('RT ')?' · '+catalogue.items[k].sample+' мм':'')]),sku,v=>{
+  const shade=$('shade')?.value;
+  sku=v;lit=false;scheme=sku==='TW 06'?'outer':'raw';
+  form(catalogue.profiles[catalogue.items[v].baseCode].colors.includes(shade)?{shade}:{});
+ });
  options('shade','Покрытие',p.colors.map(c=>[c,c+' · '+shades[c][0]]),keep.shade??p.color);
  if(sku==='TW 06')options('mode','Установка',[['outer','На весь торец'],['inner','В вырезе'],['raw','Отрезок без заглушек']],scheme,v=>{scheme=v;form({shade:$('shade').value,height:$('height').value,thickness:$('thickness').value,width:$('width')?.value??$('span').value,span:v==='inner'?240:$('width')?.value??$('span').value})});
  const inner=sku==='TW 06'&&scheme==='inner';
@@ -296,6 +302,12 @@ function update(){
   error('');
  }
  catch(e){current=null;$('issue').textContent=e.message}
+ const article=$('article'),inside=current?.mode==='inner',thickness=current?.panel?.thickness;
+ const sectionKey=[article.value,inside,thickness].join('/');
+ if(article.dataset.sectionKey!==sectionKey){
+  article.dataset.sectionKey=sectionKey;
+  sectionPicker(article,{title:'Профиль Modus',inside,thickness});
+ }
  $('result').hidden=$('files').hidden=!current;$('issue').hidden=!!current;
  if(!current)return;
  const r=current,p=r.p,totals=resolveKitchenProfile(catalogue,draft,all()).lines;

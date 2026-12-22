@@ -1,3 +1,4 @@
+import {sectionPicker} from './modus-section-picker.mjs';
 import {factoryInfo,allowedGlass} from './modus-options.mjs';
 import {factoryNote} from './modus-factory.mjs';
 import {allFrameCodes as frameCodes,frameInfo,framePlan,frameSetting} from './modus-frame.mjs';
@@ -138,6 +139,7 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
   change(next,Object.hasOwn(dividerSeats,next)&&active?.divs?active:undefined);
  });
  picker.dataset.modusFrame='';
+ sectionPicker(picker,{title:'Рамка Modus',open:code!=='Z1'});
  const def=frameInfo(code);
  if(!def)return;
  const {freeStile,grip}=def;
@@ -228,6 +230,7 @@ function handlePicker(ui,area,leaf,code,option,change,right,selected){
    ...(value==='MZS'?{}:{row:option?.row??1})});
  });
  input.dataset.modusHandle='';
+ sectionPicker(input,{title:'Ручка и разделитель',open:Boolean(style),frame:base});
  const hint=document.createElement('small');
  if(!style){
   hint.textContent='MZR делит стекло. Для цельного стекла с ручкой выберите стойку MZ 13-01.';

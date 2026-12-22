@@ -1,3 +1,4 @@
+import {sectionPicker} from './modus-section-picker.mjs';
 import {articleChoices} from './article-picker.mjs';
 import pulls,{brandOf,floorAllowed,upright,modusLabel} from './pull-catalogue.mjs';
 import {baseWardrobeDoors,drawerFacades,handlePlacement,mirrorHandle,isFacadeProfile} from './wardrobe-door-layout.mjs';
@@ -105,6 +106,7 @@ export function gripSelector(box,initial,defaultEdge,individual=false,allowInset
  const note=node('small');box.append(note);
  function update(){
   const p=pulls[model.value],where=edge?.value??defaultEdge;
+  sectionPicker(model,{title:'Ручка Modus'});
   const allowed=floorAllowed(p,where);
   anchor.parentNode.hidden=anchor.disabled=!allowed;
   floor.parentNode.hidden=floor.disabled=!allowed||anchor.value!=='floor';
@@ -131,7 +133,7 @@ export function gripSelector(box,initial,defaultEdge,individual=false,allowInset
 }
 export function groupControls(ui,box,rows,l){
  const s=ui.fields;
- if(ui.isDesk||ui.isDresser||s.coupeMS161||!rows.length)return;
+ if(ui.isDesk||s.coupeMS161||!rows.length)return;
  const eligible=rows.filter(row=>!blocked(s,row));
  if(!eligible.length)return;
  const wrap=node('fieldset');wrap.className='pull-groups';wrap.append(node('legend','Ручки AKS и Modus'));
@@ -141,7 +143,8 @@ export function groupControls(ui,box,rows,l){
   b.onclick=()=>{try{fn();ui.changed(true);}catch(e){warning.textContent=e.message;}};
   parent.append(b,warning);
  };
- for(const [k,label] of Object.entries(labels)){
+ // Dresser bays own their own handles, including their drawer faces.
+ if(!ui.isDresser)for(const [k,label] of Object.entries(labels)){
   const list=eligible.filter(row=>groupOf(row)===k);if(!list.length)continue;
   const current=s.handleGroups?.[k];
   const manual=list.filter(row=>current?current.manual?.includes(row.key):valueOf(s,row)).length;
@@ -155,8 +158,9 @@ export function groupControls(ui,box,rows,l){
   action(controls,'Применить к группе',()=>applyPullGroup(s,rows,k,read(),replace.checked));
  }
  if(eligible.includes(l)){
-  const own=valueOf(s,l),g=s.handleGroups?.[groupOf(l)],pair=pairFor(eligible,l);
+  const own=valueOf(s,l),g=s.handleGroups?.[groupOf(l)],pair=ui.isDresser?null:pairFor(eligible,l);
   const details=node('details');details.dataset.pullSingle='';
+  details.open=!!(ui.isDresser&&pulls[own?.article]?.modus);
   details.append(node('summary','Выбранный фасад'+(own?' · '+brandOf(own.article)+' '+own.article:' · без ручки')));
   const controls=node('div');details.append(controls);wrap.append(details);
   const scope=pair?select(controls,'Применить к',[['one','Одна створка'],['pair','Пара · зеркально']],'one'):null;

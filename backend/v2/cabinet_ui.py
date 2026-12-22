@@ -126,6 +126,9 @@ def router(*,track_usage=False):
     planner_files.update({'wardrobe-light-kit.json', 'wardrobe-light-kit-ui.mjs','wardrobe-lira-1708.json','wardrobe-lira-native.mjs'})
     planner_files.update('light-kit-photos/'+sku+'.webp' for sku in ('118634','81771','108206','78192','78319','90607','125300','124677'))
     planner_files.update({'wardrobe-door-layout.mjs','wardrobe-facade-profiles.mjs','wardrobe-gola-shelves.mjs','wardrobe-edge-pulls.mjs','wardrobe-blocks.mjs','wardrobe-door-hardware.mjs','wardrobe-door-ui.mjs','wardrobe-door-mesh.mjs','wardrobe-handle-catalogue.json','wardrobe-handle-meshes.json','door-photos/sources.json'})
+    planner_files.update({'modus-profile-art.mjs', 'modus-section-picker.mjs', 'modus-section-picker.css', 'modus-photos/sources.json'})
+    profiles = json.loads((ASSETS / 'modus-photos/sources.json').read_text(encoding='utf-8'))
+    planner_files.update('modus-photos/' + image['file'] for image in profiles.values())
     door_photos = json.loads((ASSETS/'door-photos/sources.json').read_text())
     for photo in door_photos.values():
         planner_files.update('door-photos/' + photo[key] for key in ('file', 'installation_file', 'section_file') if key in photo)
