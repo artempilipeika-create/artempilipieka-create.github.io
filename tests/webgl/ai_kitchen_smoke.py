@@ -237,15 +237,16 @@ def scenario(page, projects, pid):
     drawer_unit=page.locator('#module-catalogue [data-ai-kitchen="base-drawer-unit"]')
     expect(drawer_unit).to_have_count(1)
     expect(page.locator('#module-catalogue').locator('[data-ai-kitchen="drawers-two"],[data-ai-kitchen="drawers-three"]')).to_have_count(0)
-    assert page.locator('#module-catalogue [data-ai-kitchen] img').evaluate_all("""async images =>
+    covers=page.locator('#module-catalogue [data-ai-kitchen] img')
+    expect(covers).to_have_count(len(MODELS)+17)
+    assert covers.evaluate_all("""async images =>
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
-            const kit={'base-cargo':'pullout-114066','base-geo':'pullout-122848','base-basket':'basket-114062'}[id];
-            if(kit)return img.getAttribute('src')==='/account/planner/kitchen-option-images/'+kit+'.webp'
-                && img.naturalWidth===560 && img.naturalHeight===560;
-            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261222-kitchen-21`
-                && img.naturalWidth>=640 && img.naturalWidth===img.naturalHeight;
+            const cover=id==='wall-corner'?id:'oak-'+id;
+            const size=id==='wall-corner'?960:1008;
+            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${cover}.webp?v=20261222-kitchen-21`
+                && img.naturalWidth===size && img.naturalHeight===size;
         }))).every(Boolean)""")
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
     expect(page.locator('[data-ai-kitchen="base-dishwasher"]')).to_be_visible()
@@ -258,6 +259,7 @@ def scenario(page, projects, pid):
     cargo.click()
     expect(form.locator('[data-basket^="113503-"]')).to_have_count(0)
     expect(form.locator('[data-basket="113501-left"]')).to_be_visible()
+    expect(form.locator('[data-basket="113501-left"] img')).to_have_attribute('src','/account/planner/kitchen-option-images/pullout-113501.webp')
     form.locator('[name=pulloutWidth]').select_option('300')
     expect(form.locator('[data-basket="105210"]')).to_have_count(0)
     expect(form.locator('[data-basket="36029"]')).to_be_visible()

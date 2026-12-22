@@ -163,6 +163,8 @@ export class AIKitchenUI{
   openLinkedCatalogue();
  }
  cards(root){
+  // Both domains share a service. Keep the existing artwork on the public domain.
+  const oakPreview=location.hostname==='martin-forest-v2-staging-production.up.railway.app';
   const sections=new Map([...root.querySelectorAll('.mf3d-module-group[data-catalogue-scope="kitchen"]')]
    .map(group=>[group.dataset.category,group]));
   const actions=el('div');actions.className='kitchen-catalogue-actions';actions.dataset.kitchenCatalogueActions='';
@@ -189,10 +191,13 @@ export class AIKitchenUI{
    const visual=el('span');visual.className='studio-card-visual';
    const art=globalThis.MF_CHOICE_CARDS;
    const sample=pulloutModels.includes(m.id)?selectedBasket(kitchenFields(m.id)):null;
-   const img=sample?el('img'):art.studioCard(m.id,undefined,m.photo&&art.image(m.photo));
+   const cover=oakPreview&&m.id!=='wall-corner'?'oak-'+m.id:m.id;
+   const photo=sample?'/account/planner/'+sample.photo:m.photo&&art.image(m.photo);
+   const img=sample&&!oakPreview?el('img'):art.studioCard(cover,undefined,photo);
    if(m.id==='wall-hood')img.alt='Вытяжка под открытым шкафом, полки по обе стороны короба';
    if(sample){
-    img.src='/account/planner/'+sample.photo;img.alt=m.name;img.loading='lazy';img.style.objectFit='contain';
+    img.alt=m.name;
+    if(!oakPreview){img.src=photo;img.loading='lazy';img.style.objectFit='contain';}
     b.dataset.search+=' '+pulloutChoices(m.id).map(basketLabel).join(' ').toLowerCase();
    }
    img.className='studio-preview studio-preview-tripo';visual.append(img);
