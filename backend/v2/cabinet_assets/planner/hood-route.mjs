@@ -35,7 +35,7 @@ export function hoodRow(items,owner){
  return {source,row,wall,rotation};
 }
 
-export function planHood(items,room,owner,{target='',height=0,cover='box',overrides={}}={}){
+export function planHood(items,room,owner,{target='',height=0,cover='box',overrides={},shields={}}={}){
  const layout=hoodRow(items,owner),{source,row,rotation,wall}=layout;
  const spec=source.spec,h=spec.kitchenHood,{x,z}=hoodDimensions(spec);
  const origin=source.l+x,depth=source.rear+z,r=h.diameter/2;
@@ -67,6 +67,13 @@ export function planHood(items,room,owner,{target='',height=0,cover='box',overri
   if(!Number.isInteger(2*run.coverDepth)||run.z-r<3||run.coverDepth>b.front-b.rear-5)
    fail(b.code+' · изменилась глубина или отступ от стены. Проверьте положение шкафов.');
   const j=jobs.get(b.id)??{owner,target,cover,height:shaft?cy:0,runs:[],...(h.construction?{insertMount:true}:{})};
+  if(h.shieldMount){
+   j.shieldMount=h.shieldMount;
+   const prev=b.id===owner?h:b.spec.kitchenVent;
+   const keep=b.id===owner||prev?.owner===owner&&prev.shieldMount===h.shieldMount;
+   const custom=shields[b.id]??(keep?prev?.shieldOverrides:null);
+   if(custom&&Object.keys(custom).length)j.shieldOverrides={...custom};
+  }
   j.runs.push(run);jobs.set(b.id,j);route.push({box:b,run});
  }
  let current=source,entry='hood';

@@ -120,6 +120,13 @@ export function cabinetSheet(built,{view='volume',xray=false,tab='inside',active
   const items=parts.map(({item})=>({...item,rotation:0,assistant_carcass:{spec:s,group_id}}));
   for(const joint of ductJoints(items,false)){
    const {x,y:cy,z}=joint.position,cam=joint.joint_part==='cam',r=joint.joint_roll_deg;
+   if(joint.joint_part==='magnet'){
+    const sign=r===180?-1:1;
+    const a=point(x,cy-s.elevation+sign*6.75,z+17.6),b=point(x+sign*45,cy-s.elevation+sign*6.75,z+17.6);
+    over+=line(a,b,blue,'stroke-width="5" stroke-linecap="round" data-aks="38440"');
+    for(const offset of [6,39])over+=round(...point(x+sign*offset,cy-s.elevation+sign*6.75,z+17.6),1.25,'white',blue);
+    continue;
+   }
    const dy=Math.abs(r)===90?Math.sign(r):0,dx=dy?0:(joint.rotation===180||r===180?-1:1);
    const at=d=>point(x+d*dx,cy-s.elevation+d*dy,z);
    over+=line(at(-8),at(cam?34:28),cam?amber:ink,'stroke-width="1.5"')+

@@ -850,7 +850,22 @@ class DuctOpenings(StrictModel):
     locks: list[Annotated[int,Field(strict=True,ge=0,le=4)]] = Field(max_length=5)
 
 
-class KitchenHood(StrictModel):
+ShieldMount = Literal['magnet2','magnet4','magnet6','cam']
+ShieldKey = Annotated[str, Field(pattern=r'^vent-(?:mezz-)?(?:face[0-4]|screen)$')]
+
+
+class DuctFixing(StrictModel):
+    shieldMount: ShieldMount | None = Field(default=None, exclude_if=lambda v:v is None)
+    shieldOverrides: dict[ShieldKey, ShieldMount] | None = Field(default=None, max_length=12, exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def require_mount(self):
+        if self.shieldOverrides and not self.shieldMount:
+            raise ValueError('Выберите основное крепление щитов.')
+        return self
+
+
+class KitchenHood(DuctFixing):
     construction: Literal['split','through'] | None = Field(default=None,exclude_if=lambda v:v is None)
     independent: bool | None = Field(default=None,strict=True,exclude_if=lambda v:v is None)
     openings: dict[Literal['left','right','above'],DuctOpenings] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -882,7 +897,7 @@ class DuctSegment(StrictModel):
     outlet: float | None = Field(default=None,ge=0,le=1200,exclude_if=lambda v:v is None)
 
 
-class KitchenVent(StrictModel):
+class KitchenVent(DuctFixing):
     insertMount: bool | None = Field(default=None,strict=True,exclude_if=lambda v:v is None)
     owner: str = Field(min_length=1,max_length=80)
     target: str = Field(max_length=80)

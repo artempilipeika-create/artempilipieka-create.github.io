@@ -147,6 +147,42 @@ function combine(parts){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
+// AKS 38440 in mm, measured from the rear left edge of the mounting foot.
+// Keep the two 3.8 × 7.8 slots and the Ø4.3 apertures open at close zoom.
+function catchGeometry(role){
+ const body=(x,y,w,h,r=0)=>{
+  const s=new THREE.Shape();
+  s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);
+  s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);
+  s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
+  return s;
+ };
+ const form=(s,d)=>new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:false,curveSegments:8});
+ const foot=(s,y,t)=>form(s,t).rotateX(Math.PI/2).translate(0,y,0);
+ const parts=[];
+ if(role==='pushPlastic'){
+  const base=body(0,0,45,14,1.35);
+  for(const x of [4,41]){
+   const slot=new THREE.Path();
+   slot.absarc(x,5,1.9,0,Math.PI,true);slot.lineTo(x-1.9,9);
+   slot.absarc(x,9,1.9,Math.PI,0,true);slot.closePath();base.holes.push(slot);
+  }
+  parts.push(foot(base,4.5,4.5),form(body(6.25,4.5,32.5,8.5,1.6),14));
+ }else if(role==='frame'){
+  parts.push(foot(body(10.85,14,23.3,2.1,1),9.25,5));
+ }else{
+  const plate=new THREE.Shape();
+  plate.absarc(39,6.75,6,-Math.PI/2,Math.PI/2,false);plate.lineTo(6,12.75);
+  plate.absarc(6,6.75,6,Math.PI/2,3*Math.PI/2,false);plate.closePath();
+  for(const x of [6,39]){
+   const hole=new THREE.Path();hole.absarc(x,6.75,2.15,0,2*Math.PI,true);plate.holes.push(hole);
+  }
+  parts.push(form(plate,1.1).translate(0,0,16.5));
+  for(const y of [4.25,10.25])parts.push(foot(body(10.6,14,23.8,2.5,1.2),y,1));
+ }
+ return combine(parts).scale(S,S,S);
+}
 function railProfile(length,height,stage){
   const catalogue=aksCatalogue.rails[length],span=length-(stage==='fixed'?0:stage==='middle'?8:16);
   const web=new THREE.Shape(),x=span*S/2,y=height*S/2;
@@ -810,6 +846,15 @@ export class MeshFactory{
         if(screw.joined_panel_id!==it.item_id)continue;
         const t=members.find(p=>p.item_id===screw.host_blank_id).blank_thickness_mm;
         const at=localPoint({x:screw.position.x-it.x,z:screw.position.z-it.z},it.rotation);
+        if(screw.joint_part==='magnet'){
+          for(const role of ['pushPlastic','frame','railSteel']){
+            const tag='duct:38440:'+role;
+            const m=this.mesh(group,role,this.acquire(tag,()=>catchGeometry(role)),tag,at.x,screw.position.y-it.elevation_mm,at.z,null,ghost);
+            if(screw.joint_roll_deg===180)m.rotation.z=Math.PI;
+            m.userData.article='38440';m.userData.joint=role==='pushPlastic'?'magnet':'magnet-detail';
+          }
+          continue;
+        }
         if(screw.joint_part==='cam'){
           const roll=screw.joint_roll_deg,vertical=Math.abs(roll)===90,sign=roll===-90||roll===180?-1:1;
           const normal=(screw.rotation===it.rotation?1:-1)*sign,face=screw.joint_back_face;

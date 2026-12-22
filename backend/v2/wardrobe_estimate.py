@@ -801,6 +801,10 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             rule = [] if drawer in drawer_drilling else drilling.get(profile)
             if rule is None and (kitchen.is_kitchen(item) or kitchen.special_front(item) or panel_key.startswith('mezz-door-')):
                 rule = kitchen.fitting_rule(item, row, drilling)
+            if article=='38440' and panel_key.startswith('vent-'):
+                rule=[{'kind':'blind','diameter':3,'count':4}]
+            if panel_key.startswith('vent-') and name.startswith('Саморез под магнит'):
+                rule=[]  # the four pilots are already counted with the catch
             if row.get('hinge_fasteners'):
                 # Pilot holes are charged with the cup and mounting plate.
                 rule=[]

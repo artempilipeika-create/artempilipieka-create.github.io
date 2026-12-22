@@ -1,3 +1,4 @@
+import {screenModes,screenKey,fixing} from './hood-fixings.mjs';
 import {hoodDimensions,hoodTypes,newHood} from './hood-case.mjs';
 import {hoodRow,hoodOwners,ventTargets,routeIssue} from './hood-route.mjs';
 import {proposals,commitHood,routeDraft} from './hood-project.mjs';
@@ -16,7 +17,7 @@ function select(parent,title,entries,selected,change){
  f.append(s);parent.append(f);return s;
 }
 export function enableHood(f){
- f.kitchenHood=newHood(f.width);f.autoShelves=false;f.shelves=0;
+ f.kitchenHood={...newHood(f.width),shieldMount:'magnet4'};f.autoShelves=false;f.shelves=0;
  delete f.kitchenKB;delete f.kitchenModusFit;f.workLight=false;
  if(f.build?.bottomFit==='overlay')f.build={...f.build,bottomFit:'inset'};
 }
@@ -38,6 +39,27 @@ export function hoodControls(ui,grid,field,number){
  number('hoodChannel','Ширина канала внутри, мм',h.channel,90,1200,v=>h.channel=v);
  number('hoodDepth','Глубина зашивки от заднего края, мм',h.coverDepth,100,f.depth,v=>h.coverDepth=v);
  field('hoodLevels','Полки над вытяжкой',h.levels,[0,1,2,3,4].map(n=>[n,n||'Без полок']),v=>{h.levels=Number(v);delete h.openings;});
+ const mounting=el('fieldset');mounting.className='ai-span';
+ mounting.append(el('legend','Крепление щитов воздуховода'));
+ const choices=el('div');choices.className='kitchen-picture-choices';
+ for(const [key,title] of [['magnet4','Магниты AKS 38440'],['cam','Эксцентрики']]){
+  const mag=key==='magnet4',active=mag?h.shieldMount?.startsWith('magnet'):h.shieldMount===key;
+  const btn=button('',()=>{if(active)return;h.construction??='split';h.shieldMount=key;delete h.shieldOverrides;ui.render();});
+  btn.dataset.hoodMount=key;btn.setAttribute('aria-pressed',String(!!active));
+  btn.innerHTML='<svg viewBox="0 0 160 84" aria-hidden="true"><rect x="22" y="3" width="116" height="78" fill="#ecf1ea" stroke="#23513d" stroke-width="2"/>'+
+    (mag?'<path stroke="#bca682" stroke-width="8" d="M24 10H136 M24 74H136"/>':'')+
+    [20,64].flatMap(y=>(mag&&active&&h.shieldMount==='magnet2'?[80]:mag&&active&&h.shieldMount==='magnet6'?[44,80,116]:[44,116]).map(x=>mag?
+     '<rect x="'+(x-12)+'" y="'+(y-5)+'" width="24" height="10" rx="2" fill="#fff" stroke="#246394"/><rect x="'+(x-7)+'" y="'+(y-2)+'" width="14" height="4" fill="#246394"/>':
+     '<circle cx="'+x+'" cy="'+y+'" r="6" fill="#e1ae64" stroke="#954711"/>')).join('')+'</svg>';
+  btn.append(el('span',title));choices.append(btn);
+ }
+ mounting.append(choices);
+ if(h.shieldMount?.startsWith('magnet'))select(mounting,'Магнитов на щит',screenModes.slice(0,3),h.shieldMount,v=>{h.shieldMount=v;delete h.shieldOverrides;ui.render();});
+ mounting.append(el('div',h.shieldMount?
+  'Нижний короб свободно выдвигается. Верх и передний щит соединены сверху конфирматами 7×50. Зазор только сверху 1 мм.':
+  'Сохранена прежняя конструкция. Выберите крепление, чтобы перейти на свободный нижний короб.',sub));
+ if(h.shieldMount?.startsWith('magnet'))mounting.append(el('div','Щиты с ПВХ по кругу, зазор 1 мм с каждой стороны. Магниты на двух брусках, планки на щите. Настроить каждый щит можно на схеме канала.',sub));
+ grid.append(mounting);
  const group=el('fieldset');group.className='ai-span';group.append(el('legend','Полки и короб · вид сверху'));
  const row=el('div');row.className='kitchen-picture-choices';
  const through=h.construction==='through',mode=through?'through':h.fullShelves?'full':'duct';
@@ -57,7 +79,7 @@ export function hoodControls(ui,grid,field,number){
    '<circle cx="80" cy="36" r="17" stroke="#347493" fill="#c6e5f5"/></g></svg>';
   pick.append(el('span',title));row.append(pick);
  }
- group.append(row,el('div',h.construction?'Полки · конфирматы 7×50. Эксцентрики открываются внутрь короба. '+(through?'Между полками отдельные вкладыши.':''):'Сохранённое крепление. Выберите вариант для перехода на эксцентрики.',sub));
+ group.append(row,el('div',h.shieldMount?'Полки на конфирматах 7×50. Стойки канала на внутренних эксцентриках.':h.construction?'Полки · конфирматы 7×50. Эксцентрики открываются внутрь короба. '+(through?'Между полками отдельные вкладыши.':''):'Сохранённое крепление. Выберите вариант для перехода на эксцентрики.',sub));
  if(h.levels&&!through){
   const change=button(h.independent?'Совместить по левым полкам':'Настроить левую и правую стороны отдельно',()=>{
    if(h.independent&&h.openings?.right&&!confirm('Заменить правые отметки левыми?'))return;
@@ -139,7 +161,7 @@ function drawing(parent,row,model,panels,active,pick,conflict){
 export function showDuct(ui,draft,owner,previous=null,fromEditor=false){
  const a=ui.app.adapter,stamp=assistantStamp(a),targets=ventTargets(draft.room);
  const choice={target:previous?.target||(targets.length===1?targets[0].id:targets.length?'?':''),
-  height:previous?.height??0,cover:previous?.cover??'box',overrides:{}};
+  height:previous?.height??0,cover:previous?.cover??'box',overrides:{},shields:{}};
  if(choice.target&&choice.target!=='?'&&!targets.some(t=>t.id===choice.target))choice.target=targets.length?'?':'';
  const d=el('dialog','','width:min(820px,96vw);max-height:93dvh;padding:18px;border:1px solid #cbd9ce;border-radius:17px;background:#fff;color:#203e31;overflow:auto;box-shadow:0 12px 58px #18342735');
  d.style.maxWidth='min(820px,96vw)';d.style.boxSizing='border-box';
@@ -190,7 +212,23 @@ export function showDuct(ui,draft,owner,previous=null,fromEditor=false){
   const rows=proposal.panels.filter(p=>p.assistant_carcass.group_id===b.id&&p.elevation_mm>=b.base&&p.elevation_mm<b.top);
   const holes=rows.filter(p=>p.blank_vent).map(p=>p.name.split(' · ').slice(1).join(' · ')||p.name);
   info.append(el('strong','Изменения по модулям'),buttons,el('div',b.code+' · '+b.name),el('div',holes.length?'Вырезы Ø'+entry.run.diameter+' мм — '+holes.join(', '):'Сквозных вырезов нет',sub));
-  const extra=b.spec.kitchenHood&&!b.loft?(b.spec.kitchenHood.construction?'Полки на конфирматах 7×50, короб на внутренних эксцентриках. ':'Сохранённая схема крепежа. '):'';
+  for(const panel of rows){
+   const key=panel.item_id.slice(b.id.length+1),spec=panel.assistant_carcass.spec;
+   if(!screenKey(key)||!fixing(spec,key))continue;
+   const setting=spec.kitchenHood??spec.kitchenVent;
+   select(info,'Щит '+(key.endsWith('screen')?'поворота':Number(key.slice(-1))+1)+' · '+panel.width+' × '+panel.height+' мм',
+    [['','Как в карточке'],...screenModes],setting.shieldOverrides?.[key]??'',v=>{
+     const custom={...setting.shieldOverrides};
+     if(v)custom[key]=v;else delete custom[key];
+     const before=choice.shields[b.id];
+     choice.shields[b.id]=custom;render();
+     if(!proposal){
+      const reason=error.textContent;
+      choice.shields[b.id]=before;render();error.textContent=reason;
+     }
+    });
+  }
+  const extra=b.spec.kitchenHood?.shieldMount&&!b.loft?'Нижний короб без крепления к шкафу. Зазор сверху 1 мм. ':b.spec.kitchenHood&&!b.loft?(b.spec.kitchenHood.construction?'Полки на конфирматах 7×50, короб на внутренних эксцентриках. ':'Сохранённая схема крепежа. '):'';
   info.append(el('div',extra+(entry.run.cover==='horizon'?'Верхний горизонт и навесы опущены.':'Глубина зашивки '+entry.run.coverDepth+' мм.'),sub));
   if(manual&&entry.run.exit!=='top')select(info,'Зашивка только в '+b.code,styles,entry.run.cover,v=>{choice.overrides[b.code]=v;render();});
  }

@@ -29,7 +29,13 @@ export function routeDraft(adapter,owner,options=null){
   if(!current)throw Error('Не найдена левая стенка корпуса. Проверьте проект.');
   const m=kitchenMaterials(current),meta=current.metadata;
   const spec=structuredClone(meta.spec);
-  if(jobs.has(id))spec.kitchenVent=jobs.get(id);
+  if(jobs.has(id)){
+   spec.kitchenVent=jobs.get(id);
+   if(spec.kitchenHood?.shieldMount){
+    if(spec.kitchenVent.shieldOverrides)spec.kitchenHood.shieldOverrides={...spec.kitchenVent.shieldOverrides};
+    else delete spec.kitchenHood.shieldOverrides;
+   }
+  }
   else delete spec.kitchenVent;
   try{
    const {next}=prepareAssistantPlan(a,{action:'update',spec},{cabinetName:meta.name,rowPosition:meta.position,
@@ -47,7 +53,7 @@ export function routeDraft(adapter,owner,options=null){
 // be re-routed first, otherwise the editor would display the previous bore.
 export function sameDuct(candidate,previous){
  return !!previous.kitchenHood&&['width','depth','height','elevation'].every(k=>candidate[k]===previous[k])&&
-  ['align','offset','bay','channel','coverDepth','diameter'].every(k=>candidate.kitchenHood[k]===previous.kitchenHood[k]);
+  ['align','offset','bay','channel','coverDepth','diameter','shieldMount'].every(k=>candidate.kitchenHood[k]===previous.kitchenHood[k]);
 }
 export function previewHood(adapter,args,planning){
  const draft=draftKitchen(adapter),fields=structuredClone(args.fields);

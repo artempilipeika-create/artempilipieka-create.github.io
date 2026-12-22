@@ -18,7 +18,7 @@ function summary(ui,built){
  const hint={
   size:'Ш × В × Г · '+[s.width,s.height,s.depth].join(' × ')+' мм',
   inside:s.kitchenHood?'Вырезы · '+cuts+'   /   Вкладыши · '+parts.filter(p=>/^vent-(mezz-)?(face\d+|screen)$/.test(p.key)).length:'Горизонтальные детали полок · '+count,
-  hardware:s.kitchenHood?.construction?'Охра · эксцентрики внутрь короба. Зелёный · конфирматы 7×50':hinges.length?'Оси петель от низа · '+[...new Set(hinges.map(h=>h.y-s.elevation))].join(' / ')+' мм':'Выберите деталь на схеме',
+  hardware:parts.some(p=>p.key.includes('-rail-')&&p.key.startsWith('vent-'))?'Синий · магниты AKS 38440. Охра · эксцентрики. Зелёный · конфирматы':s.kitchenHood?.construction?'Охра · эксцентрики внутрь короба. Зелёный · конфирматы 7×50':hinges.length?'Оси петель от низа · '+[...new Set(hinges.map(h=>h.y-s.elevation))].join(' / ')+' мм':'Выберите деталь на схеме',
   body:'Корпус · '+s.thickness+' мм',
   handles:'Фасады · '+built.doors.length+'   /   ось ручки от пола, мм',
   light:'Детали с подсветкой · '+parts.filter(p=>p.item.blank_machining?.some(op=>op.lightSystem)).length,

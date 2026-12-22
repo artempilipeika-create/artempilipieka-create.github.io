@@ -585,6 +585,19 @@ def _panel_hardware(it):
         # Two fittings per contacting edge in duct-joints.mjs. Legacy loose shelves
         # keep their supplied fittings until the duct is rebuilt.
         count = 0
+        cover = spec.get('kitchenHood') or spec.get('kitchenVent') or {}
+        if cover.get('shieldMount'):
+            if key == 'hood-face' or re.fullmatch(r'vent-(?:mezz-)?(?:face[0-4]|screen)-rail-(top|bottom)',key):
+                return [_row('Конфирмат 7×50',2)], None
+            if key == 'hood-slide-top':
+                return [], None
+            if re.fullmatch(r'vent-(?:mezz-)?(?:face[0-4]|screen)',key):
+                mode = (cover.get('shieldOverrides') or {}).get(key,cover['shieldMount'])
+                if mode.startswith('magnet'):
+                    qty = {'magnet2':2,'magnet4':4,'magnet6':6}[mode]
+                    return [_row('Магнит AKS 38440 белый с ответной планкой',qty,'pcs','38440'),
+                            _row('Саморез под магнит и планку · подобрать по толщине плиты',4*qty)], None
+                return [_row('Эксцентриковая стяжка для плиты 18 мм',8 if spec.get('kitchenHood') else 4)], None
         if key in ('hood-left','hood-right'):
             count = 2
         elif key == 'hood-face':

@@ -1,3 +1,4 @@
+import {magnet,centers,fixing} from './hood-fixings.mjs';
 import {ductLevels} from './opening-heights.mjs';
 import {checkDuctHangers} from './cabinet-hangers.mjs';
 import {rearClearance} from './panel-machining.mjs';
@@ -86,6 +87,19 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
   };
   const face=(id,name,lo,hi,at,height,end)=>add(id,name,'back',hi-lo,height,t,(lo+hi-W)/2,at,end-(D+t)/2,'1111');
   const post=(id,name,cx,at,height,end)=>add(id,name,'side',height,end-rear,t,cx-W/2,at,(end+rear-D)/2,'1111');
+  const screen=(id,name,lo,hi,at,height,end)=>{
+   const mode=fixing(s,id),xs=centers(mode,hi-lo);
+   if(!xs.length)return face(id,name,lo,hi,at,height,end);
+   const inner=end-t,seat=inner-Math.max(t,magnet.depth);
+   if(height<2*(magnet.rail+magnet.height+1))
+    fail('Для щита с магнитами нужно 108 мм в свету. Измените высоту полок или выберите эксцентрики.');
+   if(seat<z+d/2+2)fail('Воздуховод задевает бруски магнитов. Увеличьте глубину зашивки или выберите эксцентрики.');
+   for(const top of [false,true]){
+    const where=top?'верхний':'нижний';
+    face(id+'-rail-'+(top?'top':'bottom'),'Брусок под магниты · '+where,lo,hi,top?at+height-magnet.rail:at,magnet.rail,inner);
+   }
+   return face(id,'Съёмный щит · '+name,lo+1,hi-1,at+1,height-2,end);
+  };
   const across=(id,name,at,end)=>slab('shelf-'+key+id,name,t,W-t,at,rear,end,[left,right],'board/confirmat');
   let low=base+t;
   if(inlet){
@@ -97,8 +111,16 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
     const lo=i?W-t-width:t;
     slab('shelf-hood-floor-'+side,'Дно бокового отсека',lo,lo+width,0,rear,D-5,i?[divider,right]:[left,divider],'board/confirmat');
    }
-   face('hood-face','Лицевая зашивка вытяжки',start+t,start+h.bay-t,0,h.rise,D-5);
-   bore(across('hood-cap','Щит над вытяжкой',h.rise,D-5));
+   if(h.shieldMount){
+    // Separate the free L from the fixed, bored shelf that supports the duct.
+    // The short return ends ahead of the duct so it can slide out intact.
+    const lo=start+t,hi=start+h.bay-t,at=h.rise-1-t;
+    const lip=Math.min(80,Math.floor(D-5-Math.max(z+d/2+3,2*z-8)));
+    if(lip<40)fail('Для верха выдвижного короба нужно 40 мм перед каналом. Увеличьте глубину шкафа или уменьшите глубину зашивки.');
+    face('hood-face','Свободный короб вытяжки · передний щит',lo,hi,0,at,D-5);
+    slab('hood-slide-top','Свободный короб вытяжки · верх',lo,hi,at,D-5-lip,D-5);
+   }else face('hood-face','Лицевая зашивка вытяжки',start+t,start+h.bay-t,0,h.rise,D-5);
+   bore(across('hood-cap',h.shieldMount?'Несущая полка над свободным коробом':'Щит над вытяжкой',h.rise,D-5));
    low=h.rise+t;
   }else if(rise)bore(find(p+'bottom'));
   if(!turn)bore(top);
@@ -108,12 +130,15 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
    ventCut(back,back.elevation_mm+back.height-s.elevation-y,(a.outlet??x)-fromLeft(back),d);
   }
   const ceiling=limit-t;
-  let under=turn?Math.floor(y-d/2-8-t):ceiling;
-  const over=turn?Math.ceil(y+d/2+8):ceiling;
+  // Clear the inward cam on the shorter, bored cheek behind the two rails.
+  const railTurn=turn&&rise&&a.cover!=='horizon'&&['left','right'].includes(a.exit)&&fixing(s,key+'screen')?.startsWith('magnet');
+  const bendClearance=railTurn?16:8;
+  let under=turn?Math.floor(y-d/2-bendClearance-t):ceiling;
+  const over=turn?Math.ceil(y+d/2+bendClearance):ceiling;
   if(under<low||turn&&over>ceiling)fail('Отвод не помещается над вытяжкой. Проверьте высоту подключения.');
   const lowered=turn&&a.cover==='horizon';
   if(turn){
-   checkDuctHangers(s,a,ceiling-base,over-base);
+   checkDuctHangers(s,a,ceiling-base,Math.ceil(y+d/2+8)-base);
    if(lowered){
     if(!upper&&s.topFit==='overlay'||!near(top.width,W-2*t)||s.backMount?.layout==='perimeter')
      fail('Для опущенного горизонта нужна вкладная крыша без кругового паза. Выберите отдельную зашивку.');
@@ -137,10 +162,10 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
     const elbow=s.kitchenHood?.construction&&rise&&['left','right'].includes(a.exit);
     if(elbow){
      const dir=a.exit==='left'?-1:1;
-     const cheek=post(key+'turn-'+(dir>0?'r':'l'),'Г-образный вкладыш · стойка с проходом',x+dir*(channel+t)/2,under+t,capY-under-t,depth-t);
+     const cheek=post(key+'turn-'+(dir>0?'r':'l'),'Г-образный вкладыш · стойка с проходом',x+dir*(channel+t)/2,under+t,capY-under-t,depth-t-(fixing(s,key+'screen')?.startsWith('magnet')?t:0));
      boreSide(cheek);
     }
-    face(key+'screen',elbow?'Г-образный вкладыш · передняя зашивка':'Зашивка горизонтального канала',t,W-t,under+t,capY-under-t,depth);
+    screen(key+'screen',elbow?'Г-образный вкладыш · передняя зашивка':'Зашивка горизонтального канала',t,W-t,under+t,capY-under-t,depth);
    }
    const shelves=upper?[]:parts.filter(p=>/^shelf-\d+-\d+$/.test(p.key)).map(p=>p.item);
    const clearAbove=!lowered&&ceiling-over>=2*t+10;
@@ -189,7 +214,7 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
     const span=stop-prev;
     hosts=[post(key+'l'+i,'Короб трубы · левая стойка',a0-t/2,prev,span,through?depth:end),
            post(key+'r'+i,'Короб трубы · правая стойка',a1+t/2,prev,span,through?depth:end)];
-    face(key+'face'+i,through?'Вкладыш '+(i+1)+' · лицевая зашивка трубы':'Лицевая зашивка трубы',a0,a1,prev,span,depth);
+    screen(key+'face'+i,through?'Вкладыш '+(i+1)+' · лицевая зашивка трубы':'Лицевая зашивка трубы',a0,a1,prev,span,depth);
    }
    if(solid.includes(stop))bore(across('fixed-'+i,'Полка с вырезом под трубу',stop,end));
    prev=stop+t;

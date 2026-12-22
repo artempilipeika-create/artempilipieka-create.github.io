@@ -428,6 +428,7 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
   }
   if(checkOpposing)checkOpposingJoints(out,items);
   for(const joint of ductJoints(items)){
+    if(joint.joint_part==='magnet'){out.push(joint);continue;}
     const stock=blankStockThickness(byId.get(joint.host_blank_id));
     const [source_file,source_sha256]=joint.joint_part==='cam'?fittings.cam:shelfConfirmats[stock]??fittings.confirmat;
     out.push({...joint,source_file,source_sha256});
