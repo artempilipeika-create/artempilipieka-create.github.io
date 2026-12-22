@@ -24,11 +24,16 @@ function csv07(a){
    }[v.type]?.();
    if(msg)lines.push([msg[0],'','','',msg[1]]);
  }
+ if(r.ledPlan)lines.push(['Подсветка','','','',r.ledPlan.note]);
  for(const v of r.warnings)lines.push(['Уточнить','','','',v]);
  return '\ufeff'+lines.map(a=>a.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\r\n')+'\r\n';
 }
 
-import {fittedParts} from './wardrobe-door-hardware.mjs';
+import {doorHandle} from './wardrobe-door-hardware.mjs';
+import {projectReplacement} from './modus-replace.mjs';
+import {mountedPlan} from './modus-runs.mjs';
+import {installNote} from './modus-install.mjs';
+import {kitchenKBPlans} from './kitchen-upper-kb.mjs';
 import {attachedKits,msPlan} from './modus-ms161.mjs';
 import {rts,rtsColors} from './modus-opening.mjs';
 
@@ -42,7 +47,7 @@ export async function openKitchenModus(app,exportAllowed){
  view.innerHTML=`<link rel="stylesheet" href="/account/planner/modus-kitchen.css">
 <link rel="stylesheet" href="/account/planner/modus-section-picker.css">
 <main id="top"><h1>Ручки и профили Modus</h1><nav id="nav" aria-label="Группа профилей"></nav>
-<div class="muted note">Подберите профиль к размерам детали или задайте длину вручную. Ведомость дополняет смету. Основные детали и ручки проекта не заменяются. Для БАЗИС передайте ведомость отдельно.</div>
+<div class="muted note">Подберите профиль к размерам детали или задайте длину вручную. Ведомость дополняет смету. Добавление строки в ведомость сохраняет текущие назначения ручек. Для БАЗИС передайте ведомость отдельно.</div>
 <div class="shell">
 <aside><h2>Параметры</h2><div id="links"><label>По размерам детали<select id="target"></select></label></div><div id="fields"></div>
  <label>Количество, шт.<input type="number" id="qty" value="1" min="1" max="100" step="1"></label>
@@ -76,9 +81,32 @@ let THREE,cam,scene,stage,renderer,yaw,angle,zoom;
 const tray=$('entries'),initial=app.bridge.state(), all=()=>initial.items||[];
  let rows=structuredClone(initial.kitchenModus??[]),edit=-1,draft=null;
  const extras={...initial.rtsSchedule};
+ if(app.bridge.productionTools()&&!app.workspace?.isClient()){
+  const replace=document.createElement('section');
+  replace.className='saved';
+  $('nav').after(replace);
+  const clean=()=>edit===-1&&JSON.stringify(rows)===JSON.stringify(initial.kitchenModus??[])&&
+   JSON.stringify(extras)===JSON.stringify(initial.rtsSchedule??{});
+  projectReplacement(replace,app,initial,()=>dialog.close(),clean);
+ }
  function installed(){
   const result=[];
-  for(const item of all())for(const part of fittedParts(item,all())){
+  const plan=mountedPlan(all());
+  for(const {message} of plan.warnings)result.push(['Проверить','','','',message]);
+  for(const {item,fit} of kitchenKBPlans(all())){
+   result.push([fit.layout.code,'1','шт.',mm(item.width),fit.note]);
+  }
+  for(const item of all()){
+   const h=doorHandle(item);
+   if(!h?.part.modus)continue;
+   const p=h.part,install=p.install;
+   const code=install?.kind==='cut'?p.series+' '+p.color:h.article;
+   const detail=installNote(h.article,install,h.vertical?item.height:item.width)||
+    (p.series==='RT'?'Межосевое '+p.pitch+' мм':p.fix?'Оси от начала '+p.fix.join(' / ')+' мм':'Паз '+p.trialGrooveWidth+' × '+p.trialGrooveDepth+' мм');
+   result.push([code,'1','шт.',mm(h.span??p.length),item.name+' · '+detail]);
+   if(h.cap)result.push(['Заглушка TW 06 · '+(h.cap===2?'внутренняя':'наружная'),'2','шт.',mm(h.cap),item.name]);
+  }
+  for(const row of plan.parts.values())for(const part of row){
     result.push([part.sku+' '+part.color,'1','шт.',mm(part.span),part.note]);
   }
   for(const it of [...all().filter(i=>i.modus_ms161),...attachedKits(all())]){
@@ -319,7 +347,7 @@ function update(){
  if(p.group==='rp'&&p.fixed)sub=['Креплений',p.fix.length+' шт.'];
  $('metrics').innerHTML=[[p.fixed?'Длина ручки':'Длина отрезка',fmt(r.cut)+' мм'],sub,[draft.count===1?'Расход':'Всего на '+draft.count+' шт.',fmt(totals[0].qty)+' '+totals[0].unit]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
  $('bom').innerHTML=totals.map(b=>'<tr><td>'+b.code+'</td><td>'+fmt(b.qty)+' '+b.unit+'</td></tr>').join('');
- $('alerts').textContent=r.warnings.join(' ');
+ $('alerts').textContent=[...r.warnings,r.ledPlan?.note].filter(Boolean).join(' ');
  const lines=csv07({layout:r}).slice(1).trim().split('\r\n').map(row=>row.slice(1,-1).split('";"'));
  const note=lines.filter(x=>x[3]===''&&x[4]&&x[0]!=='Уточнить'&&x[4]!=='Комплектация').map(v=>'<p><b>'+v[0]+'</b> · '+v[4]+'</p>');
  if(r.start&&r.mode!=='raw')note.unshift('<p>Две заглушки по '+fmt(r.start)+' мм</p>');

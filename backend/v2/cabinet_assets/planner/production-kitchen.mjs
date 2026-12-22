@@ -1,5 +1,7 @@
+import {fittingEditor} from './modus-install-ui.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
-import {kbChoices} from './kitchen-upper-kb-ui.mjs';
+import profiles from './modus-kitchen.json' with {type:'json'};
+import {kbChoices,kbFinishes} from './kitchen-upper-kb-ui.mjs';
 import {assemblyOptions} from './case-controls.mjs';
 import {rowPullChoices} from './article-picker.mjs';
 import {drawerSeriesOptions} from './kitchen-drawer-fit.mjs';
@@ -15,6 +17,33 @@ import photos from './door-photos/sources.json' with {type:'json'};
 import {gapControls} from './facade-gaps.mjs';
 const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
 import {standardsEditor} from './standards-editor.mjs';
+function runChoices(parent,tall,initial,slot){
+ const group=document.createElement('fieldset');
+ group.style.gridColumn='1/-1';parent.append(group);
+ const make=(name,rows,v)=>{
+  const label=document.createElement('label'),input=document.createElement('select');
+  input.setAttribute('aria-label',name);label.append(name,input);group.append(label);
+  for(const [key,text] of rows)input.add(new Option(text,key));
+  if(v)input.value=v;
+  return input;
+ };
+ const sku=make('Профиль Modus',tall?[['KB 81','KB 81 · между пеналами'],['KB 82','KB 82 · крайний']]:
+  [['KB 92','KB 92 / 91'],['KB 96','KB 96 / 95 · LED']],initial?.sku);
+ const color=make('Отделка профиля',[],null);
+ const side=make(tall?'Сторона зазора':'Вывод LED',[['left','Слева'],['right','Справа']],tall?initial?.side:initial?.feed);
+ const led=make('Подсветка профиля',[['off','Без ленты'],['on','Лента и рассеиватель']],initial?.light?'on':'off');
+ function render(){
+  const p=profiles.profiles[sku.value],shade=color.value||initial?.color;
+  color.replaceChildren(...p.colors.map(k=>new Option(k+' · '+kbFinishes[k][0],k)));
+  if(p.colors.includes(shade))color.value=shade;
+  if(!group.disabled)sectionPicker(sku,{title:'Профиль ряда',slot:slot+'-kb'});
+  led.parentElement.hidden=led.disabled=!p.led;
+  side.parentElement.hidden=side.disabled=!tall&&(!p.led||led.value!=='on');
+ }
+ sku.onchange=led.onchange=render;render();
+ return {group,render,read:()=>({sku:sku.value,color:color.value,...(tall?{side:side.value}:
+  !led.disabled&&led.value==='on'?{light:true,feed:side.value}:{light:false})})};
+}
 export function kitchenChoices(construction,initial,request,account=false){
   const fieldset=(parent,title)=>{const box=node('fieldset');box.append(node('legend',title));parent.append(box);return box;};
   const field=(parent,title,input)=>{
@@ -36,7 +65,7 @@ export function kitchenChoices(construction,initial,request,account=false){
    const categories=Object.entries(kitchenHandleCategories).filter(([id])=>supportsGola||id!=='gola');
    if(penal)categories.unshift(['module','По карточке пенала']);
    const brand=select(box,'Производитель ручек',[['AKS','AKS'],['Modus','Modus']],brandOf(value.pull?.article));
-   const hasKB=row==='upper'&&initial.upperKB;
+   const hasKB=initial[row+'KB'];
    if(hasKB)brand.value='Modus';
    brand.dataset.pullBrand=row;
    const handleCategory=select(box,'Категория ручки',categories,value.pull?kitchenHandleCategory(handles.find(([sku])=>sku===value.pull.article)?.[1]):'module');
@@ -51,6 +80,7 @@ export function kitchenChoices(construction,initial,request,account=false){
    const floor=mm(box,'Центр ручки от пола, мм',pull.floorHeight??(row==='upper'?1550:isLower?750:1000),0,8000,.5);
    const detail=node('small');box.append(detail);
    const drawing=node('canvas');drawing.width=360;drawing.height=100;drawing.setAttribute('role','img');box.append(drawing);
+   const fitting=fittingEditor(box,pull);
    function fillHandles(previous){
     const category=handleCategory.value;
     const choices=['module','none','kb'].includes(category)?[[category,handleCategory.selectedOptions[0].text]]:
@@ -58,10 +88,11 @@ export function kitchenChoices(construction,initial,request,account=false){
     handle.replaceChildren(...choices.map(([id,text])=>new Option(text,id)));
     if(choices.some(([id])=>id===previous))handle.value=previous;
     handle.disabled=['module','none','kb'].includes(category);
+    fitting.show(handle.value);
     sectionPicker(handle,{title:'Ручка Modus',slot:row});
     handle.closest('label').hidden=category==='kb';
    }
-   const kb=row==='upper'?kbChoices(box,initial.upperKB):null;
+   const kb=row==='upper'?kbChoices(box,initial.upperKB):isLower||row==='tall'?runChoices(box,row==='tall',hasKB,row):null;
    const wall={hanger:initial.upperHanger??'auto'};
    let hangerUI;
    function refreshHanger(){
@@ -87,7 +118,7 @@ export function kitchenChoices(construction,initial,request,account=false){
    }
    function categoriesForBrand(reset){
     const category=reset?'applied':handleCategory.value;
-    const entries=brand.value==='Modus'?[...(kb?[['kb','В дне · KB 93 / 94 / 97']]:[]),['applied','Накладные RT'],['monblan','Торцевые RP'],['inset','Врезные TW · основа 18 мм'],['none','Без ручки'],...(penal?[['module','По карточке пенала']]:[])]:categories;
+    const entries=brand.value==='Modus'?[...(kb?[['kb',isLower?'В ряду · KB 92 / 96':row==='tall'?'Вертикальный · KB 81 / 82':'В дне · KB 93 / 94 / 97']]:[]),['applied','Накладные RT'],['monblan','Торцевые RP'],['inset','Врезные TW · основа 18 мм'],['none','Без ручки'],...(penal?[['module','По карточке пенала']]:[])]:categories;
     handleCategory.replaceChildren(...entries.map(([key,label])=>new Option(label,key)));
     handleCategory.value=!reset&&hasKB?'kb':category;
     fillHandles(reset?null:pull.article);
@@ -103,7 +134,7 @@ export function kitchenChoices(construction,initial,request,account=false){
     if(handleCategory.value==='applied')edge.value='free';
    };
    const draw=()=>{
-    if(kb){kb.group.style.display=handle.value==='kb'?'grid':'none';kb.group.disabled=handle.value!=='kb';}
+    if(kb){kb.group.style.display=handle.value==='kb'?'grid':'none';kb.group.disabled=handle.value!=='kb';if(!kb.group.disabled)kb.render?.();else if(kb.render)kb.group.querySelector('.mf-section-picker')?.remove();}
     const article=handle.value,product=handles.find(([sku])=>sku===article)?.[1],mode=kitchenHandleFamily(product);
     const art=Object.values(photos).find(p=>p.pictured_article===article)??Object.values(photos).find(p=>p.shared_image_articles?.includes(article));
     const specific=Boolean(mode)&&mode!=='gola',placed=specific&&mode!=='inset';
@@ -119,7 +150,7 @@ export function kitchenChoices(construction,initial,request,account=false){
      if(vertical)for(const c of [from,offset])c.closest('label').hidden=c.disabled=true;
      else handleInset.closest('label').hidden=handleInset.disabled=true;
     }
-    detail.textContent=product?.modus?(mode==='inset'?'Вычет '+product.edgeRise+' мм · паз '+product.trialGrooveWidth+' × '+product.trialGrooveDepth+' мм':
+    detail.textContent=product?.modus&&!['TW 06','RT'].includes(product.series)&&!product.series.startsWith('RP ')?(mode==='inset'?'Вычет '+product.edgeRise+' мм · паз '+product.trialGrooveWidth+' × '+product.trialGrooveDepth+' мм':
      'Цеховая проба · '+(mode==='monblan'?'с тыла Ø3 × 3 мм':'сквозное Ø5 мм под М4')):'';
     drawing.hidden=article==='module'||article==='kb';
     const ctx=drawing.getContext('2d');ctx.clearRect(0,0,360,100);ctx.font='12px sans-serif';ctx.fillStyle='#52665a';ctx.save();
@@ -147,10 +178,11 @@ export function kitchenChoices(construction,initial,request,account=false){
     ctx.restore();
     drawing.setAttribute('aria-label',[back?.selectedOptions[0].text,handle.selectedOptions[0].text].filter(Boolean).join(' · '));
    };
+   handle.addEventListener('change',()=>fitting.show(handle.value));
    box.addEventListener('change',draw);container.addEventListener('toggle',draw);draw();
    return ()=>({hanger:wall.hanger,back:back?.value,backOffset:inset&&!inset.disabled?inset.valueAsNumber:null,
     kb:handle.value==='kb'?kb.read():undefined,
-    pull:handle.value==='kb'?{...KITCHEN_HANDLE_DEFAULT,article:'none',edge:'bottom'}:handle.value==='module'?null:{article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})}});
+    pull:handle.value==='kb'?{...KITCHEN_HANDLE_DEFAULT,article:isLower?'118124':'none',edge:isLower?'top':'bottom'}:handle.value==='module'?null:{...fitting.read(),article:handle.value,edge:edge.value,from:from.value,offset:Number(offset.value),inset:Number(handleInset.value),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})}});
   };
   const standards=standardsEditor(construction,initial.standards,request,account);
   const lower=body('Нижний ряд · корпус и ручка',{back:initial.back,backOffset:initial.backOffset,pull:initial.lowerHandle},'lower');
@@ -202,7 +234,7 @@ export function kitchenChoices(construction,initial,request,account=false){
    return {standards:rules,builds:Object.fromEntries(builds.map(([tier,read])=>[tier,read()])),
     back:low.back,upperBack:high.back,upperHanger:high.hanger,backOffset:low.backOffset,upperBackOffset:high.backOffset,edging:edging(),
     lowerHinge:hinge.value||undefined,lowerDrawers:runners.value||undefined,
-    lowerHandle:low.pull,upperHandle:high.pull,upperKB:high.kb,tallHandle:tall().pull,penalLowerHandle:penal().pull,
+    lowerHandle:low.pull,upperHandle:high.pull,upperKB:high.kb,lowerKB:low.kb,tallKB:tall().kb,tallHandle:tall().pull,penalLowerHandle:penal().pull,
     facadeGaps:Object.fromEntries(gaps.map(([key,read])=>[key,read()])),
     ...Object.fromEntries(offsets.map(([k,i])=>[k,i.valueAsNumber]))};
   };

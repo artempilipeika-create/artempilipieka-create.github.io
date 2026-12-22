@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
 from .activity_api import note as activity_note
-from .assistant_model import KitchenRows, KitchenGaps, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, UpperKB, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
+from .assistant_model import KitchenRows, KitchenGaps, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, UpperKB, LowerKB, TallKB, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
 from .localization import document_language
 from .security import identity,error
@@ -250,6 +250,8 @@ class KitchenParameters(KitchenCabinetOffsets):
     upperTrim: KitchenTopTrim | None = Field(default=None,exclude_if=lambda v:v is None)
     upperBack: Literal['module','overlay','sides','perimeter','quarter'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lowerHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
+    lowerKB: LowerKB | None = Field(default=None,exclude_if=lambda v:v is None)
+    tallKB: TallKB | None = Field(default=None,exclude_if=lambda v:v is None)
     upperKB: UpperKB | None = Field(default=None,exclude_if=lambda v:v is None)
     upperHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
     tallHandle: KitchenHandlePreset | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -580,7 +582,8 @@ class FurnitureItem(StrictModel):
         kitchen_grip = kitchen_panel_grip(group.spec, key) if group else None
         if kitchen_grip:
             if (not self.item_id.startswith(str(group.group_id) + ':') or not grip
-                    or (grip.article, grip.edge) != kitchen_grip):
+                    or (grip.article, grip.edge) != kitchen_grip
+                    or grip.install != getattr(group.spec.kitchenHandlePosition, 'install', None)):
                 raise ValueError('Врезная ручка детали должна совпадать с ручкой этого фасада в анкете.')
         elif group and (grip is not None or isinstance(saved_handle,InsetEdgeGrip)) and (
                 not self.item_id.startswith(str(group.group_id)+':') or grip!=saved_handle):
@@ -1147,7 +1150,7 @@ def _validate_trim_facade_levels(items):
                 continue
             x,_=local_point(panel,panel.rotation)
             grip=panel.blank_edge_pull
-            rise=DOOR_HARDWARE[grip.article]['edgeRise'] if grip else 0
+            rise=DOOR_HARDWARE[grip.article]['edgeRise'] if grip and getattr(grip.install,'kind',None)!='inner' else 0
             edge=grip.edge if grip else None
             fronts.append((x-panel.width/2-(rise if edge=='left' else 0),
                            x+panel.width/2+(rise if edge=='right' else 0),

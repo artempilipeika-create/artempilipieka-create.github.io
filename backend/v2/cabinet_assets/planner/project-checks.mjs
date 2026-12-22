@@ -1,5 +1,6 @@
 import {angleLimit,clearanceSession,viewingDoor,viewingDoorLabel} from './wardrobe-clearance.mjs';
 import {frameInfo} from './modus-frame.mjs';
+import {mountedPlan} from './modus-runs.mjs';
 import {integralFront,pullBoxes,workshopFronts,machineBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
 import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,placementError,dimensionError,kitchenRuns,kitchenSettings,tallShelfAdjustment} from './furniture-core.mjs';
 import {finishError,resolvedPanels,resolvedFinishError} from './wall-finishes.mjs';
@@ -85,7 +86,8 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
     ...handles.filter(h=>h.id!==it.item_id&&(!own||h.group!==own)),...solidFeatures(room)];
   const collisions=new Map(),unknown=[];let checked=0;
   let appliance='';
-  const inspect=(polygon,y,kind)=>{
+  const inspect=(polygon,y,kind,moving)=>{
+    const pull=moving?{moving,tip:'Измените отступ или сторону установки ручки. При необходимости выберите менее выступающий профиль.'}:{};
     const prefix=kind+':'+appliance+':';
     for(const point of polygon){
       for(const axis of ['x','z']){
@@ -99,12 +101,12 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
         const members=own?items.filter(i=>i.assistant_carcass?.group_id===own):[it];
         const gap=half-Math.max(...members.map(i=>sign*bounds(i,room)[edge]));
         const wall=axis==='x'?(sign>0?'B':'D'):(sign>0?'C':'A');
-        collisions.set(key,{kind,...(appliance?{appliance}:{}),target:'стена помещения',targetId:null,fix:{extra,gap,lateral,wall}});
+        collisions.set(key,{kind,...pull,...(appliance?{appliance}:{}),target:'стена помещения',targetId:null,fix:{extra,gap,lateral,wall}});
       }
     }
     const box={...extent(polygon),...y};
     for(const b of obstacles)if(vertical(y,b)&&overlaps(box,b)&&polygonsOverlap(polygon,rectangle(b)))collisions.set(prefix+(b.group||b.id)+':'+b.name,
-      {kind,...(appliance?{appliance}:{}),target:b.name,targetId:b.id,...(b.filler?{targetKind:'filler'}:{})});
+      {kind,...pull,...(appliance?{appliance}:{}),target:b.name,targetId:b.id,...(b.filler?{targetKind:'filler'}:{})});
   };
   const integral=it.blank_axis==='front'?integralFront(it):null;
   const special=workshopFronts(it,items);
@@ -119,12 +121,12 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
     appliance=part.name&&special?part.name:'';
     const {size:s,position:p}=part,y={minY:elevation(it,room)+p.y-s.y/2,maxY:elevation(it,room)+p.y+s.y/2};
     const closed=rectangle({minX:p.x-s.x/2,maxX:p.x+s.x/2,minZ:p.z-s.z/2,maxZ:p.z+s.z/2});
-    const movingPulls=(part.grips??pullBoxes(it,template?.production,[part])).map(b=>({polygon:rectangle(b),y:{minY:elevation(it,room)+b.minY,maxY:elevation(it,room)+b.maxY}}));
+    const movingPulls=(part.grips??pullBoxes(it,template?.production,[part])).map(b=>({moving:b.label,polygon:rectangle(b),y:{minY:elevation(it,room)+b.minY,maxY:elevation(it,room)+b.maxY}}));
     const moving=[{polygon:closed,y},...movingPulls];
     if(part.facade?.kind==='drawer'){
       const travel=part.travel??productionHardware(it,template?.production)?.slide_length_mm;
       if(!Number.isFinite(travel)||travel<=0){unknown.push('Для проверки ящика нужна длина направляющих.');continue;}
-      checked++;for(const m of moving){const b=extent(m.polygon);inspect(world(rectangle({...b,maxZ:b.maxZ+travel}),it),m.y,'drawer');}continue;
+      checked++;for(const m of moving){const b=extent(m.polygon);inspect(world(rectangle({...b,maxZ:b.maxZ+travel}),it),m.y,'drawer',m.moving);}continue;
     }
     if(!part.pivot||!['left','right','up','down'].includes(part.hinge_side)||!Number.isFinite(part.open_angle)||part.open_angle<=0){unknown.push('Угол или ось открывания фасада не заданы; проверить механизм вручную.');continue;}
     checked++;
@@ -138,7 +140,7 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
           if(part.hinge_side==='down'&&next.minY<-.5)collisions.set('floor:'+appliance,{kind:'door',target:'пол',targetId:null,appliance});
           if(top>room.height+.5)collisions.set('door:ceiling',{kind:'door',target:'потолок',targetId:null});
           inspect(hull([...world(rectangle(previous),it),...world(rectangle(next),it)]),
-            {minY:Math.min(previous.minY,next.minY),maxY:top},'door');
+            {minY:Math.min(previous.minY,next.minY),maxY:top},'door',m.moving);
           previous=next;
         }
       }
@@ -151,7 +153,7 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
     for(const m of moving){
       let previous=polygonAt(m.polygon,0);
       for(let angle=1;angle<=Math.ceil(part.open_angle);angle++){
-        const next=polygonAt(m.polygon,Math.min(angle,part.open_angle));inspect(hull([...previous,...next]),m.y,'door');previous=next;
+        const next=polygonAt(m.polygon,Math.min(angle,part.open_angle));inspect(hull([...previous,...next]),m.y,'door',m.moving);previous=next;
       }
     }
   }
@@ -180,7 +182,7 @@ export function kitchenOpeningReport(items,room,template){
       const what=c.appliance||(c.kind==='drawer'?'Выдвижение':
         viewingDoor(it)?viewingDoorLabel(it)+' · до '+angleLimit(it)+'°':'Открывание');
       const target=c.fix?.wall&&c.fix.extra>0?'стена '+c.fix.wall+' · не хватает '+c.fix.extra+' мм':c.target;
-      result.hits.push({...info,kind:c.kind,targetId:c.targetId,fix:c.fix,tip:c.tip,text:c.text??(what+' · '+target)});
+      result.hits.push({...info,kind:c.kind,targetId:c.targetId,fix:c.fix,tip:c.tip,moving:c.moving,text:c.text??(what+' · '+(c.moving?c.moving+' · ':'')+target)});
     }
     result.unknown.push(...r.unknown.map(text=>({...info,text})));
   }
@@ -190,6 +192,9 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
   const issues=[],items=scene.items||[],room=scene.room;
   const add=(code,severity,message,it=null,detail='',fix)=>issues.push({id:code+':'+(it?.item_id||'project')+':'+issues.length,
     code,severity,message,detail,...(fix?{fix}:{}),itemId:it?.item_id||null,name:it?.assistant_carcass?.name||it?.name||'Проект'});
+  try{
+   for(const issue of mountedPlan(items).warnings)add('modus-row','warning',issue.message,issue.item,'Откройте настройки профиля Modus.');
+  }catch(e){add('modus-row','error',e.message);}
   if(!items.length)add('empty','warning','В проекте ещё нет модулей.');
   const re=roomError(room);if(re)add('room','error',re);
   if(room.setup_complete!==true)add('survey','warning','Подтвердите размеры помещения в замере.');
@@ -276,10 +281,10 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
         add('modus-opening','warning',hit.text,it,hit.tip);
         continue;
       }
-      const path=hit.appliance?'Открывание · '+hit.appliance:hit.kind==='drawer'?'Зона выдвижения шуфляды':'Траектория фасада';
+      const path=hit.moving?'Траектория · '+hit.moving:hit.appliance?'Открывание · '+hit.appliance:hit.kind==='drawer'?'Зона выдвижения шуфляды':'Траектория фасада';
       add(hit.targetKind==='filler'?'opening-filler':'opening',hit.targetKind==='filler'?'error':'warning',
         hit.targetKind==='filler'?path+' пересекает бленду «'+hit.target+'».':path+' пересекает объект «'+hit.target+'».',it,
-        hit.kind==='drawer'?'Запас пространства рассчитан по длине направляющей. Уточните фактический ход.':'Проверено движение от закрытого положения до заданного угла.',
+        hit.tip?hit.tip:hit.kind==='drawer'?'Запас пространства рассчитан по длине направляющей. Уточните фактический ход.':'Проверено движение от закрытого положения до заданного угла.',
         {kind:hit.kind,target:hit.target,...hit.fix});
     }
     for(const text of opening.unknown)add('opening-unknown','info',text,it);

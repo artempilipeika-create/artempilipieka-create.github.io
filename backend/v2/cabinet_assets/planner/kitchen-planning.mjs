@@ -6,6 +6,8 @@ import {KITCHEN_PARAMETERS,DEFAULT_MATERIALS,dimensionPatch,dimensionError,kitch
 import {plinthFeet} from './plinth-options.mjs';
 import {hangerCodes,hangerBack} from './cabinet-hangers.mjs';
 import {projectBackMount} from './panel-machining.mjs';
+import {kbLower,kbTall} from './kitchen-installed.mjs';
+import {installedProduct} from './modus-install.mjs';
 import {kitchenHandleFamily} from './kitchen-handles.mjs?v=20261211-constructive-fixes';
 import {doorHardware} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {drawerSeriesOptions} from './kitchen-drawer-fit.mjs';
@@ -104,6 +106,7 @@ export function normalizeKitchenPlanning(parameters){
     !['free','top','bottom','left','right'].includes(setting.edge)||!['start','center','end'].includes(setting.from)||
     !['offset','inset'].every(k=>Number.isInteger(setting[k]*2)&&setting[k]>=0&&setting[k]<=2500))
    throw Error('Проверьте модель, сторону и отступы ручки в параметрах кухни.');
+  installedProduct(doorHardware[setting.article],setting.install);
   prefs[name]=setting;
  }
  if(prefs.upperKB)kbFit(prefs.upperKB,kbThickness(prefs.upperKB.sku),600,317);
@@ -185,7 +188,7 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38,
   if(inherited('handle')&&inherited('position')&&pull&&['monblan','inset'].includes(kitchenHandleFamily(doorHardware[pull.article])))result.orientation=tall&&pull.edge==='free'?'vertical':'horizontal';
   if(inherited('handle')&&inherited('position')&&pull&&doorHardware[pull.article]?.mount==='surface'&&pull.edge==='free')result.orientation='vertical';
   if(inherited('position')&&pull&&inherited('handle'))result.handlePosition=['none','118124'].includes(pull.article)?null:
-   {edge:pull.edge,from:pull.from,offset:pull.offset,inset:pull.inset,...(pull.floorHeight!=null?{floorHeight:pull.floorHeight}:{})};
+   {...(pull.install?{install:{...pull.install}}:{}),edge:pull.edge,from:pull.from,offset:pull.offset,inset:pull.inset,...(pull.floorHeight!=null?{floorHeight:pull.floorHeight}:{})};
   }
  }
  if(fields.id==='tall-appliance'){
@@ -197,7 +200,17 @@ export function projectKitchenFields(fields,preferences,room,{feet=0,worktop=38,
  if(!fields.materials)result.materials={body:DEFAULT_MATERIALS.body_variant_id,front:preferences.frontMaterialId,parts:{}};
  else result.materials={...fields.materials,...(inherited('front')?{front:preferences.frontMaterialId}:{}),
   ...(inherited('body')&&!fields.materials.body?{body:DEFAULT_MATERIALS.body_variant_id}:{})};
- if(fields.kitchenModusFit){
+ const preset=kbLower(fields.id)?preferences.lowerKB:kbTall(fields.id)?preferences.tallKB:null;
+ if(preset&&!fields.kitchenModusFit&&inherited('handle')&&inherited('position')&&!fields.pullMap&&
+   !Object.values(fields.hingeSettings??{}).some(h=>h.push||h.modusHandle||h.modusFrame)){
+  const vertical=kbTall(fields.id);
+  result.kitchenModusFit={...preset,...(vertical?{}:{ends:['plain','plain']})};
+  result.handle=vertical?'none':'118124';result.handlePosition=null;
+  if(vertical){
+   result.penalLowerHandle=null;
+   if(['left','right'].includes(result.swing))result.swing=preset.side==='left'?'right':'left';
+  }
+ }else if(fields.kitchenModusFit){
   result.kitchenModusFit=structuredClone(fields.kitchenModusFit);
   result.handle=fields.handle;result.handlePosition=null;
   if(fields.kitchenModusFit.sku.startsWith('TW '))result.materials.front=fields.materials.front;

@@ -70,7 +70,7 @@ export function openingAdvice(adapter,hit,report){
    }
   }catch{ /* A failed rebuild cannot establish clearance. Keep the original warning. */ }
  }
- if(hit.tip)return {text:hit.tip};
+ if(hit.tip)return {text:hit.tip+(hit.moving&&hit.fix?.extra?' Для полного открывания добавьте у стены '+hit.fix.wall+' ещё '+hit.fix.extra+' мм.':'')};
  if(hit.fix?.lateral&&hit.fix.extra>0)return {text:'Для полного открывания добавьте у стены '+hit.fix.wall+' ещё '+hit.fix.extra+' мм или проверьте ограничитель угла.'};
  return {text:'Проверьте положение модуля, выступ ручки и направление открывания.'};
 }
@@ -667,8 +667,9 @@ export class KitchenRowUI{
   list.replaceChildren();
   const suggestions=new Map();
   const add=item=>{
-   if(!suggestions.has(item.id))suggestions.set(item.id,openingAdvice(a,item,report));
-   const advice=suggestions.get(item.id);
+   const key=item.id+'|'+item.text;
+   if(!suggestions.has(key))suggestions.set(key,openingAdvice(a,item,report));
+   const advice=suggestions.get(key);
    const card=node('article'),actions=node('div'),locate=node('button','Показать шкаф');
    const select=()=>{
     dialog.close();a.select(item.id);
@@ -682,6 +683,10 @@ export class KitchenRowUI{
    card.append(node('b',item.name),node('span',item.text),node('p',advice.text),actions);
    actions.append(locate);
    const source=a.items.find(it=>it.item_id===item.id);
+   if(item.moving?.startsWith('ручка')&&source?.assistant_carcass?.spec.kitchenModel){
+    const fix=node('button','Настроить ручку');fix.type='button';
+    fix.onclick=()=>{if(select()?.item_id===item.id)this.kitchen.edit('handles');};actions.append(fix);
+   }
    if(source?.assistant_carcass?.spec.kitchenModel||source?.kitchenFilling){
     const edit=node('button',advice.side?'Примерить петли '+(advice.side==='right'?'справа':'слева'):'Открыть параметры');
     edit.type='button';edit.onclick=()=>{

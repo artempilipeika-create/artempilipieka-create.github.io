@@ -37,6 +37,7 @@ export function kitchenHandleLabel(article,photo){
 }
 
 export function positionKitchenPull(pull,position){
+ if(position?.install)pull={...pull,install:{...position.install}};
  if(position?.edge!=='free'&&position?.edge&&kitchenHandleFamily(catalogue[pull.article])==='inset')
   return {...pull,edge:position.edge};
  if(!position||!appliedKitchenPull(catalogue[pull.article]))return pull;

@@ -1,4 +1,8 @@
 .mf-section-picker,.mf-section-zoom{--mp-ink:#174b39;--mp-line:#c4d7cc;--mp-tint:#f5f8f4;--mp-glass:#a1d5e0;--mp-wood:#ebd6b7;color:#1c382f;font:13px/1.35 Arial,sans-serif;box-sizing:border-box}
+fieldset.mp-fitting{min-width:0;grid-column:1/-1;border:1px solid #b9cfc0;border-radius:10px;background:#f6faf6;padding:10px;margin:8px 0}
+.mp-fitting[hidden]{display:none!important}
+.mp-fitting label,.mp-fitting small{display:block;white-space:normal;overflow-wrap:anywhere}
+.mp-fitting input,.mp-fitting select{box-sizing:border-box;width:100%;margin-block:4px 8px;min-width:0}
 details.mf-section-picker.mf-section-picker{display:block;grid-column:1/-1;width:100%;min-width:0;margin:6px 0 10px;padding:10px 12px;border:1px solid var(--mp-line);background:var(--mp-tint);border-radius:11px}
 .mf-section-picker *,.mf-section-zoom *{box-sizing:border-box}
 details.mf-section-picker.mf-section-picker>summary{display:flex;align-items:center;gap:12px;padding:0;cursor:pointer;list-style:none;background:transparent;color:var(--mp-ink);text-align:left}

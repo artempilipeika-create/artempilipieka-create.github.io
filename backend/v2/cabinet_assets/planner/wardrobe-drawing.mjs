@@ -93,9 +93,10 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    if(!setting)return '';
    if(isEdgePull(setting)){
      const rise=hardware[setting.article].edgeRise,e=setting.edge,vertical=verticalEdge(e);
-     const x=X(leaf.left-W/2+(e==='right'?leaf.width-rise:0));
-     const y=Y(footHeight(s)+leaf.bottom+(e==='bottom'?rise:leaf.height));
-     return '<rect data-inset-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" x="'+num(x)+'" y="'+num(y)+'" width="'+num(k*(vertical?rise:leaf.width))+'" height="'+num(k*(vertical?leaf.height:rise))+'" fill="#363a39"><title>Врезная ручка '+(hardware[setting.article].modus?'Modus ':'AKS ')+setting.article+'</title></rect>';
+     const inset=setting.install?.kind==='inner'?setting.install:null;
+     const x=X(leaf.left-W/2+(e==='right'?leaf.width-rise:0)+(!vertical&&inset?inset.offset:0));
+     const y=Y(footHeight(s)+leaf.bottom+(e==='bottom'?rise:vertical&&inset?inset.offset+inset.length:leaf.height));
+     return '<rect data-inset-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" x="'+num(x)+'" y="'+num(y)+'" width="'+num(k*(vertical?rise:inset?.length??leaf.width))+'" height="'+num(k*(vertical?inset?.length??leaf.height:rise))+'" fill="#363a39"><title>Врезная ручка '+(hardware[setting.article].modus?'Modus ':'AKS ')+setting.article+'</title></rect>';
    }
    if(isFacadeProfile(setting)){
      const y=Y(footHeight(s)+leaf.bottom+(setting.edge==='top'?leaf.height:0)),x=X(leaf.left-W/2);

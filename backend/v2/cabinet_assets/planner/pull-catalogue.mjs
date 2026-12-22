@@ -1,3 +1,4 @@
+import {installedProduct} from './modus-install.mjs';
 import aks from './wardrobe-handle-catalogue.json' with {type:'json'};
 import modus from './modus-pulls.json' with {type:'json'};
 
@@ -12,7 +13,7 @@ export const upright=edge=>edge==='left'||edge==='right';
 export const floorAllowed=(p,edge)=>p?.mount==='surface'||p?.family==='monblan'&&upright(edge);
 export function resolveFloor(door,setting,base=door.elevation_mm??door.bottom??0){
  if(setting?.floorHeight==null)return setting;
- const p=aks[setting.article]??modus[setting.article],vertical=upright(setting.edge);
+ const p=installedProduct(aks[setting.article]??modus[setting.article],setting.install),vertical=upright(setting.edge);
  if(!floorAllowed(p,setting.edge))throw Error('Для этой ручки высоту задаёт торец. Выберите боковую установку или накладную ручку.');
  const margin=vertical?p.length/2:Math.max(6,...p.bounds.map(point=>Math.abs(point[1])));
  const y=setting.floorHeight-base;

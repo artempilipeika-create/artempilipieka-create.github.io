@@ -505,8 +505,19 @@ def hardware_for(it, *, extra_plinth_foot=False):
 def _facade_handle_row(handle,it):
     from .assistant_model import DOOR_HARDWARE
     article=handle['article'];product=DOOR_HARDWARE[article]
+    spec=(it.get('assistant_carcass') or {}).get('spec') or {}
+    install=handle.get('install') or (it.get('blank_edge_pull') or {}).get('install') or {}
+    if set(handle)=={'article'} and article in [(spec.get(k) or {}).get('pull') for k in ('kitchenBasket','workshop')]:
+        install=(spec.get('kitchenHandlePosition') or {}).get('install') or {}
     if product.get('modus') and product['family']!='insetTW':
+        if install.get('kind')=='cut':
+            from math import ceil
+            size=install['length']
+            count=1+ceil((size-2*install['end'])/install['step'])
+            code=product['series']+' '+product['color']
+            return _row(f"Ручка Modus {code} · {size:g} мм из 3100 · {count} отв. Ø3 × 3 с тыла · цеховая проба",size/1000,'m',code)
         test='Ø5 сквозное · М4' if product.get('mount')=='surface' else 'Ø3 × 3 с тыла'
+        if install.get('kind')=='pitch':test+=f''' · шаг {install['pitch']} мм'''
         return _row('Ручка Modus '+article+' · '+test+' · цеховая проба',1,'pcs',article)
     if product['family'] in ('insetL','insetC','insetTW'):
         shape='L-образная' if product['family']=='insetL' else 'C-образная'
@@ -521,6 +532,8 @@ def _facade_handle_row(handle,it):
             edge = (spec.get('kitchenHandlePosition') or {}).get('edge')
         span=it['height'] if edge in ('left','right') else it['width']
         if product.get('modus'):
+            if install.get('kind')=='inner':span=install['length']-4
+            if install.get('kind')=='outer':span-=3.4
             return _row('Торцевая ручка Modus '+article,span/1000,'m',article)
         return _row('Ручка-профиль врезная AKS '+shape,span/1000,'m',article)
     if product.get('model'):
@@ -656,7 +669,7 @@ def _panel_hardware(it):
         w,h=it['width'],it['height']
         if grip:=it.get('blank_edge_pull'):
             from .assistant_model import DOOR_HARDWARE
-            rise=DOOR_HARDWARE[grip['article']]['edgeRise']
+            rise=0 if (grip.get('install') or {}).get('kind')=='inner' else DOOR_HARDWARE[grip['article']]['edgeRise']
             if grip['edge'] in ('left','right'):w+=rise
             else:h+=rise
         mass=spec['front'].get('massKg') or w*h*18*700/1e9
@@ -861,8 +874,13 @@ def module_contents(it):
         from .assistant_model import DOOR_HARDWARE
         product=DOOR_HARDWARE[grip['article']]
         width=grip.get('grooveWidth') or product['trialGrooveWidth']
-        depth=grip.get('grooveDepth') or product['trialGrooveDepth']
+        depth=11 if (grip.get('install') or {}).get('kind')=='inner' else grip.get('grooveDepth') or product['trialGrooveDepth']
         kerf=f"Паз {width:g} × {depth:g} мм (ширина × глубина), ось {product.get('grooveCenterFromFace',9):g} мм от лицевой пласти."
+        fit=grip.get('install') or {}
+        if fit.get('kind')=='inner':
+            kerf+=f" Вырез {fit['length']:g} × 28 мм от {fit['offset']:g} мм. Паз на дне выреза. Две внутренние заглушки."
+        elif fit.get('kind')=='outer':
+            kerf+=" Две наружные заглушки."
         if grip.get('grooveWidth') is None:kerf+=' Расчётная посадка, проверить на обрезке перед серией.'
         return f"{edge} торец под ручкой оклеить ПВХ {it.get('blank_edge_thickness_mm', 2):g} мм. Глубина паза от готового торца. Длина отрезка ручки {'Modus' if product.get('modus') else 'AKS'} {grip['article']} — {length:g} мм. {kerf}"
     it=refresh_dryer_source(it)

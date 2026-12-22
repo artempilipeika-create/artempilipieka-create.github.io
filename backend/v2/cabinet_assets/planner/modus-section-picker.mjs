@@ -153,9 +153,12 @@ export function sectionPicker(select,options={}){
    line.append(element('span','',label));
    for(const v of distinct){
     const pool=allowed.filter(o=>o[key]===v);
-    const chosen=pool.find(o=>!o.disabled&&o.length===r.length)??pool.find(o=>!o.disabled)??pool[0];
+    const exact=pool.find(o=>!o.disabled&&o.length===r.length);
+    const chosen=exact??pool.find(o=>!o.disabled)??pool[0];
     const b=action('mp-chip',format(chosen),()=>pick(chosen.value));
-    b.disabled=chosen.disabled;b.dataset.modusVariant=key;
+    b.disabled=chosen.disabled||Boolean(key==='finish'&&r.length&&!exact);
+    if(b.disabled&&key==='finish')b.title='Нет этой отделки для длины '+r.length+' мм. Сначала выберите другую длину.';
+    b.dataset.modusVariant=key;
     b.setAttribute('aria-pressed',String(current[key]===v));
     line.append(b);
    }
@@ -164,7 +167,9 @@ export function sectionPicker(select,options={}){
   choices('Цвет','finish',variants,v=>v.shade+' '+v.finish);
   choices(r.code==='RT'?'Модель и длина':'Длина, мм','length',variants.filter(o=>o.finish===current.finish),v=>
    v.code==='RT'?v.model+' · '+v.length+' мм':String(v.length));
-  info.append(element('small','',r.note[0]));
+  if(info.querySelector('[data-modus-variant="finish"]:disabled'))
+   info.append(element('small','','Недоступные цвета не выпускаются или не подходят для выбранной длины. Сначала выберите другую длину.'));
+  info.append(element('small','',r.code==='TW 06'?'На весь торец · вычет 28 мм. В вырез · габарит плиты сохраняется.':r.note[0]));
   if(state.mode==='photo')info.append(source(r));
  }
  for(const [id,name] of modes){

@@ -18,15 +18,17 @@ export function kbChoices(parent,setting,change,{module=false,depth=317,span=600
  sectionPicker(profile,{title:'Ручка в дне',open:Boolean(setting)});
  const mount=make('Монтаж KB',[['false','Общее фальшдно'],['bottom','Врезка в дно шкафа']],setting?.mount??'false');
  const color=make('Отделка KB',[],''),light=make('Подсветка KB',[['off','Без подсветки'],['on','С лентой и экраном']],setting?.light?'on':'off');
+ const feed=make('Вывод LED',[['left','У левого торца'],['right','У правого торца']],setting?.feed??'left');
  const view=el('div'),canvas=el('canvas'),note=el('div');
  view.style.cssText='grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap';
  note.style.cssText='flex:1 1 190px;font-size:13px;line-height:1.55';
  canvas.width=544;canvas.height=268;canvas.style.cssText='max-width:100%;width:272px;height:auto;background:#f6f7f2;border-radius:8px';
  canvas.setAttribute('role','img');view.append(canvas,note);group.append(view);
- const read=()=>profile.value?{sku:profile.value,mount:mount.value,color:color.value,light:light.value==='on'}:null;
+ const read=()=>profile.value?{sku:profile.value,mount:mount.value,color:color.value,light:light.value==='on',...(light.value==='on'&&feed.value==='right'?{feed:'right'}:{})}:null;
  function render(){
   const p=kbProfiles[profile.value];
   for(const select of [mount,color,light])select.closest('label').hidden=select.disabled=!p||select===light&&!p.led;
+  feed.closest('label').hidden=feed.disabled=!p?.led||light.value!=='on';
   view.hidden=!p;view.style.display=p?'flex':'none';
   if(!p)return;
   const shade=color.value||setting?.color||'A25';
@@ -62,6 +64,7 @@ export function kbChoices(parent,setting,change,{module=false,depth=317,span=600
    el('div','Вычет '+number(p.sub)+' мм · '+(module?'деталь '+number(layout.panel.depth)+' мм по глубине.':'корпус '+t+' мм.')),
    el('div','Паз '+number(groove.width)+' × '+number(groove.depth)+' мм по центру торца.'),
    el('div',kb.light?'LED '+p.led+' × 8 мм · белый рассеиватель'+(added&&p.led===2?' · верхний канал закрыт дном':''):''));
+  if(layout.ledPlan)note.append(el('div',layout.ledPlan.note));
   if(!module)note.append(el('div',t===16?'Только прямой распашной верх. Корпус 16 мм, фасад 18 мм.':'Прямые верхние шкафы и витрины. Сушки только со сплошным дном.'));
  }
  group.disabled=locked;group.onchange=()=>{render();change?.(read());};render();

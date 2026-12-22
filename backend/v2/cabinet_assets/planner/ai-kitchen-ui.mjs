@@ -1,3 +1,5 @@
+import {fittingEditor} from './modus-install-ui.mjs';
+import {carryInstall,pitches as rtPitches} from './modus-install.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
 import {machineModels,machineControls,ovenHeight,microHeight} from './appliance-installation.mjs';
 import {saveModule,moduleFields} from './kitchen-library.mjs';
@@ -1152,7 +1154,7 @@ export class AIKitchenUI{
      f.handle=mode&&kbLower(f.id)&&!glassPanel?'118124':'none';f.handlePosition=null;
      this.render();
     }catch(error){this.status.textContent=error.message}
-   });
+   },this.app.adapter.items,this.current?.metadata.group_id);
   }
   if(this.tab==='handles'&&showKB&&!f.kitchenModusFit&&(f.kitchenKB||!locked&&(glass||this.pullBrand==='Modus'))){
    kbChoices(grid,f.kitchenKB,async choice=>{
@@ -1217,10 +1219,10 @@ export class AIKitchenUI{
      if(selectedType!=='monblan'&&(place.floorHeight==null||vertical))number('pullInset','От торца до оси ручки, мм',place.inset,0,2500,v=>place.inset=v,.5);
     }
     if(['rail','surface'].includes(family)){
-     const pitches=[...new Set(options.map(([,p])=>p.pitch))].sort((a,b)=>a-b);
+     const pitches=[...new Set(options.flatMap(([,p])=>p.series==='RT'?rtPitches(p):[p.pitch]))].sort((a,b)=>a-b);
      select('handlePitch','Межосевое расстояние',this.handlePitch,[['all','Все размеры'],...pitches.map(p=>[p,p+' мм'])],v=>this.handlePitch=v==='all'?v:Number(v));
     }
-    if(doorHardware[f.handle]?.modus){
+    if(doorHardware[f.handle]?.modus&&!['RT','TW 06'].includes(doorHardware[f.handle].series)&&!doorHardware[f.handle].series.startsWith('RP ')){
      const p=doorHardware[f.handle];
      grid.append(el('small',p.edgeRise?'Вычет из фасада '+p.edgeRise+' мм · паз '+p.trialGrooveWidth+' × '+p.trialGrooveDepth+' мм':
       'Цеховая проба · '+(p.mount==='surface'?'сквозное Ø5 мм под М4':'Ø3 × 3 мм с тыла')));
@@ -1245,10 +1247,15 @@ export class AIKitchenUI{
     const none=button(glass?'Открывание за рамку':'Без ручки',()=>{f.handle='none';f.handlePosition=null;});
     none.dataset.railArticle='none';cards.append(none);
     for(const [article,p] of options){
-     if(['rail','surface'].includes(family)&&this.handlePitch!=='all'&&p.pitch!==this.handlePitch)continue;
+     if(['rail','surface'].includes(family)&&this.handlePitch!=='all'&&p.pitch!==this.handlePitch&&!rtPitches(p).includes(this.handlePitch))continue;
      const type=kitchenHandleFamily(p),photo=railPhotosByArticle.get(article);
      const label=kitchenHandleLabel(article,photo),b=button('',()=>{
-      const previous=kitchenHandleFamily(doorHardware[f.handle]);f.handle=article;
+      const previous=kitchenHandleFamily(doorHardware[f.handle]);
+      const install=rtPitches(p).includes(this.handlePitch)?{kind:'pitch',pitch:this.handlePitch}:
+       carryInstall(f.handle,article,f.handlePosition?.install)??(p.series==='TW 06'?{kind:'outer'}:null);
+      if(f.handlePosition)delete f.handlePosition.install;
+      if(install)(f.handlePosition??={edge:'free',from:'center',offset:0,inset:50}).install=install;
+      f.handle=article;
       if(base&&previous!==type){f.offsets??={...(this.app.adapter.state.kitchenParameters??KITCHEN_PARAMETERS)};f.rearGap=null;}
       if(f.id==='base-corner')f.workshop.cornerLayout??='auto';
       for(const hinge of Object.values(f.hingeSettings??{}))if(hinge.push){
@@ -1290,7 +1297,14 @@ export class AIKitchenUI{
      this.form.append(exceptionBox);
     }
      group.append(current,cards);this.form.append(group);productSelect(cards,separatePenalPull?'Ручка верхнего фасада пенала':'Модель ручки','data-rail-article',f.handle,()=>this.render());
-     if(modus)sectionPicker(group.querySelector('.kitchen-product-field select'),{title:'Ручка Modus'});
+     if(modus){
+      sectionPicker(group.querySelector('.kitchen-product-field select'),{title:'Ручка Modus'});
+      fittingEditor(this.form,{article:f.handle,...f.handlePosition},value=>{
+       const pos=f.handlePosition??={edge:'free',from:'center',offset:0,inset:50};
+       if(value)pos.install={...value};else delete pos.install;
+       this.render();
+      }).show(f.handle);
+     }
    }
   }
   if(this.tab==='light'){

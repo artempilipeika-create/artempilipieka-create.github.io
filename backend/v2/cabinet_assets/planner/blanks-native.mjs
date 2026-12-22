@@ -1,3 +1,4 @@
+import {mountedPlan} from './modus-runs.mjs';
 import {kitchenKBPlans,nativeKB} from './kitchen-upper-kb.mjs';
 import {choicesFor} from './modus-options.mjs';
 import {installedSide as frameSide} from './wardrobe-hinge-layout.mjs';
@@ -18,7 +19,7 @@ import {nativeLiraProfiles} from './wardrobe-lira-native.mjs';
 import {lightingSystems} from './wardrobe-lighting.mjs';
 import {nativeGrip} from './wardrobe-edge-pulls.mjs';
 import {assignCabinetBlocks} from './wardrobe-blocks.mjs';
-import {nativeDoorHardware,boardProfileCuts,fittedParts,horizontalProfileCuts,cornerFaceStep} from './wardrobe-door-hardware.mjs';
+import {nativeDoorHardware,boardProfileCuts,horizontalProfileCuts,cornerFaceStep} from './wardrobe-door-hardware.mjs';
 import {nativeHangers,hangerMachining} from './cabinet-hangers.mjs';
 import {nativeDryers} from './wall-dryer.mjs';
 import {nativeBaskets} from './kitchen-baskets.mjs';
@@ -125,6 +126,7 @@ function topTrimNativeItems(state,lookup){
  });
 }
 function nativeItems(items,lookup,liraRows=[]){
+ const plan=mountedPlan(items);
  const profiles=new Map(kitchenKBPlans(items).filter(p=>!p.falseBottom).map(p=>[p.item.item_id,p]));
  const articles=new Map();
  for(const row of liraRows){
@@ -140,7 +142,7 @@ function nativeItems(items,lookup,liraRows=[]){
    if(row)rows.push(row);
   }else{
    const row=blankNativeItem(it,lookup(it.body_variant_id),items,articles.get(it.item_id));
-   const mounted=fittedParts(it,items);
+   const mounted=plan.parts.get(it.item_id)??[];
    if(mounted.length){
      row.blank.modus_components=mounted.map(({note,...part})=>part);
      row.production_note=[row.production_note,...mounted.map(m=>m.note)].filter(Boolean).join('\n');

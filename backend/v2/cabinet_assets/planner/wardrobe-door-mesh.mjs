@@ -37,12 +37,19 @@ function profileMesh(run){
 }
 export function addFacadePull(factory,group,item,h,ghost,origin={x:0,y:0,z:0}){
   const geometryArticle=h.part.mesh??h.article;
-  const key='wardrobe-handle:'+geometryArticle+(h.edgePull?':'+h.span:'');
+  const key='wardrobe-handle:'+geometryArticle+(h.edgePull?':'+h.span:h.part.install?.kind==='cut'?':'+h.part.length:'');
   const role=h.part.finishKey?'pull-'+h.part.finishKey:'frame';
   const mesh=factory.mesh(group,role,factory.acquire(key,()=>h.part.modus?modusMesh(h):h.edgePull?profileMesh(h).translate(-h.span*.0005,0,0):handleMesh(geometryArticle)),key,origin.x+h.x-item.width/2,origin.y+h.y,origin.z+(h.back?-1:1)*item.depth/2,null,ghost);
   if(h.back&&!h.part.modus)mesh.rotateY(Math.PI);
   mesh.rotateOnWorldAxis(new THREE.Vector3(0,0,1),h.angle*Math.PI/180);
   Object.assign(mesh.userData,{frontAccessory:true,article:h.article});
+  if(h.cap)for(const sign of [-1,1]){
+   const k='tw06-cap:'+h.cap;
+   const end=factory.mesh(group,role,factory.acquire(k,()=>new THREE.BoxGeometry(h.cap*.001,.028,.0206)),k,0,0,0,null,ghost);
+   end.position.copy(mesh.position);end.quaternion.copy(mesh.quaternion);
+   end.translateX(sign*(h.span+h.cap)*.0005);end.translateY(.014);end.translateZ(-.009425);
+   Object.assign(end.userData,{frontAccessory:true,article:h.article});
+  }
 }
 // A closed shape may have inner walls. Do not fill the hollow mounting chambers.
 function kbSection(piece,a,dy=0,dz=0){

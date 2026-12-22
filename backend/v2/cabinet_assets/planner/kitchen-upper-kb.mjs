@@ -14,14 +14,14 @@ const mm=x=>Math.round(x*1000)/1000;
 export function kbFit(kb,thickness,span,depth){
  if(!kbCodes.includes(kb.sku)||!['false','bottom'].includes(kb.mount))throw Error('Выберите профиль KB и способ монтажа.');
  if(kbThickness(kb.sku)!==thickness)throw Error(kb.sku+' подходит для корпуса '+kbThickness(kb.sku)+' мм.');
- const layout=layoutModusKitchen(catalogue,kb.sku,{span,depth,thickness,color:kb.color,light:kb.light});
+ const layout=layoutModusKitchen(catalogue,kb.sku,{span,depth,thickness,color:kb.color,light:kb.light,feed:kb.feed});
  // Align the centre of the rib with the centre of the board. The lip must clear the original bottom.
  const origin=((kb.sku==='KB 94'?19.3:18.2)-thickness)/2;
  const gap=kb.mount==='false'?(kb.sku==='KB 94'?2:1.5):0;
  const groove=layout.ops[0];
  const note=layout.code+' · паз в переднем торце '+groove.width+' × '+groove.depth+' мм, ось '+groove.axis+' мм'+
   (gap?' · монтажный зазор над фальшдном '+gap+' мм':'')+
-  (layout.light?' · LED '+layout.light.channels+' × '+span+' мм, лента 8 мм, белый рассеиватель':'');
+  (layout.light?' · '+layout.ledPlan.note+' · лента 8 мм, белый рассеиватель':'');
  return {layout,origin,gap,groove,note};
 }
 
@@ -53,7 +53,7 @@ export function kitchenKBPlans(items){
    continue;
   }
   const front=mm(pt.z+board.depth/2),body=s.kitchenMaterials?.body??board.body_variant_id;
-  const signature=JSON.stringify([rotation,base,front,s.depth,t,body,kb.sku,kb.color,!!kb.light,s.edging]);
+  const signature=JSON.stringify([rotation,base,front,s.depth,t,body,kb.sku,kb.color,!!kb.light,kb.feed??'left',s.edging]);
   rows.push({signature,kb,rotation,base,front,body,s,t,lo:pt.x-s.width/2,hi:pt.x+s.width/2,members:[id]});
  }
  const runs=[];

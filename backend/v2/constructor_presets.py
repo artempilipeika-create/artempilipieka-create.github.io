@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from pydantic import Field, StringConstraints, model_validator
 
 from .assistant_model import (KitchenGaps, FacadeGaps, Assembly, CarcassJoints, EdgingSettings, KitchenCabinetOffsets, KitchenDrawerSeries,
-                              KitchenHandlePreset, UpperKB, PullGroup, RearMount, UpperHanger, WardrobeFeet, DOOR_HINGES, METAL_DRAWER_KITS)
+                              KitchenHandlePreset, UpperKB, LowerKB, TallKB, PullGroup, RearMount, UpperHanger, WardrobeFeet, DOOR_HINGES, METAL_DRAWER_KITS)
 from .auth_api import StrictModel
 from .db import transaction
 from .security import error
@@ -90,6 +90,8 @@ class KitchenHardware(StrictModel):
     upperHanger: UpperHanger | None = None
     lowerHandle: KitchenHandlePreset | None = None
     upperHandle: KitchenHandlePreset | None = None
+    lowerKB: LowerKB | None = Field(default=None,exclude_if=lambda v:v is None)
+    tallKB: TallKB | None = Field(default=None,exclude_if=lambda v:v is None)
     upperKB: UpperKB | None = None
     tallHandle: KitchenHandlePreset | None = None
     penalLowerHandle: KitchenHandlePreset | None = None

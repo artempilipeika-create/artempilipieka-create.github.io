@@ -1,3 +1,4 @@
+import modus from './modus-kitchen.json' with {type:'json'};
 import {ovenLevel,ovenBottomRecess} from './kitchen-workshop.mjs';
 import {ovenHeight,microHeight} from './appliance-installation.mjs';
 import {drawerPullSetting} from './kitchen-handles.mjs';
@@ -21,6 +22,19 @@ export function nativePullPose(it,p,f,side,cells){
  return {x:side==='up'||drawer?f.cx:f.cx+sign*(f.w/2-50),y:drawer?f.cy+f.h/2-36:bottom?f.cy-f.h/2+50:f.cy+f.h/2-50,length:drawer?Math.min(160,f.w*.34):80,horizontal:drawer||side==='up'};
 }
 function fittedBox(h,cx,low,cz,width,depth){
+ // Same local section and origin as the extruded mesh, including the RP rear lip.
+ if(h?.part?.modus){
+  const p=h.part,s=modus.profiles[p.series],points=[];
+  const half=(h.span??p.length)/2+(h.cap??0);
+  const c=Math.cos(h.angle*Math.PI/180),sn=Math.sin(h.angle*Math.PI/180);
+  for(const x of [-half,half])for(const [u,v] of s.section[0]){
+   const y=h.edgePull?s.sub-u:h.back?1.27-u:u-s.width/2;
+   const z=h.edgePull?v-p.backOffset-18:h.back?v-1.35:v;
+   points.push([cx-width/2+h.x+x*c-y*sn,low+h.y+x*sn+y*c,cz+(h.back?-1:1)*depth/2+z]);
+  }
+  const min=i=>Math.min(...points.map(a=>a[i])),max=i=>Math.max(...points.map(a=>a[i]));
+  return [{minX:min(0),maxX:max(0),minY:min(1),maxY:max(1),minZ:min(2),maxZ:max(2),label:'ручка '+(p.install?.kind==='cut'?p.series+' '+p.length+' мм':p.modus)}];
+ }
  if(!h?.part?.bounds)return [];
  const [lo,hi]=h.part.bounds,c=Math.cos(h.angle*Math.PI/180),s=Math.sin(h.angle*Math.PI/180),xs=[],ys=[],zs=[];
  for(const rawX of [lo[0],hi[0]])for(const y of [lo[1],hi[1]])for(const z of [lo[2],hi[2]]){

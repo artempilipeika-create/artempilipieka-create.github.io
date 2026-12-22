@@ -1,3 +1,4 @@
+import {fittingEditor} from './modus-install-ui.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
 import {articleChoices} from './article-picker.mjs';
 import pulls,{brandOf,floorAllowed,upright,modusLabel} from './pull-catalogue.mjs';
@@ -22,13 +23,14 @@ const blocked=(s,l)=>{
 };
 const baseOf=(s,l)=>(s.elevation??0)+footHeight(s)+l.bottom;
 const sideOf=l=>l.side==='left'?'right':'left';
-export function pullSetting(l,article,floorHeight,edge){
+export function pullSetting(l,article,floorHeight,edge,install){
+ const extras=install?{install:{...install}}:{};
  if(article==='none')return null;
  const p=pulls[article];
  if(!p||isFacadeProfile({article}))throw Error('Выберите ручку из каталога.');
  const where=edge??(l.slot!=null?'top':groupOf(l)==='upper'?'bottom':sideOf(l));
- if(isEdgePull({article}))return {article,edge:where};
- return {article,edge:where,from:'center',offset:0,inset:p.mount==='surface'?50:0,
+ if(isEdgePull({article}))return {...extras,article,edge:where};
+ return {...extras,article,edge:where,from:'center',offset:0,inset:p.mount==='surface'?50:0,
   ...(floorHeight!=null?{floorHeight}:{})};
 }
 function writePull(s,l,h){
@@ -61,7 +63,7 @@ export function applyPullGroup(s,leaves,group,choice,replace=false){
  const manual=replace?[]:previous?.manual??rows.filter(l=>valueOf(s,l)).map(l=>l.key);
  const selected=rows.filter(l=>!manual.includes(l.key));
  if(!selected.length&&rows.length)throw Error('У всех фасадов свои ручки. Выберите «Заменить и ручные настройки» для этой группы.');
- install(s,selected.map(l=>[l,pullSetting(l,choice.article,choice.floorHeight)]));
+ install(s,selected.map(l=>[l,pullSetting(l,choice.article,choice.floorHeight,undefined,choice.install)]));
  (s.handleGroups??={})[group]={...choice,manual};
 }
 export function refreshPullGroups(s){
@@ -71,7 +73,7 @@ export function refreshPullGroups(s){
  for(const l of leaves){
   const g=s.handleGroups[groupOf(l)];
   if(!g||g.manual?.includes(l.key)||blocked(s,l))continue;
-  writePull(s,l,pullSetting(l,g.article,g.floorHeight));
+  writePull(s,l,pullSetting(l,g.article,g.floorHeight,undefined,g.install));
  }
 }
 export function pairFor(rows,l){
@@ -82,7 +84,7 @@ export function pairFor(rows,l){
 export function applyPullOverride(s,l,pair,h,reset=false){
  const group=s.handleGroups?.[groupOf(l)];
  const changes=[l,...(pair?[pair]:[])].map((row,i)=>[row,reset?
-  pullSetting(row,group.article,group.floorHeight):i&&h?mirrorHandle(h):h]);
+  pullSetting(row,group.article,group.floorHeight,undefined,group.install):i&&h?mirrorHandle(h):h]);
  install(s,changes);
  for(const [row] of changes)flagPullOverride(s,row,!reset);
 }
@@ -103,15 +105,17 @@ export function gripSelector(box,initial,defaultEdge,individual=false,allowInset
  const edge=individual?select(box,'Установка',[['left','Слева'],['right','Справа'],['top','Сверху'],['bottom','Снизу']],initial?.edge??defaultEdge):null;
  const anchor=select(box,'Отсчёт высоты',[['local','По фасаду'],['floor','От чистового пола']],initial?.floorHeight==null?'local':'floor');
  const floor=field(box,'Центр ручки от пола, мм',Object.assign(node('input'),{type:'number',step:.5,min:0,max:8000,value:initial?.floorHeight??1000}));
+ const fitting=fittingEditor(box,initial);
  const note=node('small');box.append(note);
  function update(){
   const p=pulls[model.value],where=edge?.value??defaultEdge;
+  fitting.show(model.value);
   sectionPicker(model,{title:'Ручка Modus'});
   const allowed=floorAllowed(p,where);
   anchor.parentNode.hidden=anchor.disabled=!allowed;
   floor.parentNode.hidden=floor.disabled=!allowed||anchor.value!=='floor';
   if(edge)edge.parentNode.hidden=edge.disabled=!p;
-  note.textContent=!p?'':isEdgePull(p)?'Высоту задаёт торец. Вычет из фасада '+p.edgeRise+' мм.':
+  note.textContent=!p||['RT','TW 06'].includes(p.series)||p.series?.startsWith('RP ')?'':isEdgePull(p)?'Высоту задаёт торец. Вычет из фасада '+p.edgeRise+' мм.':
    p.modus?'Цеховая проба · '+(p.mount==='surface'?'сквозное Ø5 мм, шаг '+p.pitch+' мм':'с тыла Ø3 × 3 мм'):
    'Длина '+p.length+' мм';
  }
@@ -128,7 +132,7 @@ export function gripSelector(box,initial,defaultEdge,individual=false,allowInset
  brand.onchange=list;model.onchange=anchor.onchange=update;if(edge)edge.onchange=update;list();
  return ()=>{
   if(!floor.disabled&&!Number.isFinite(floor.valueAsNumber))throw Error('Укажите высоту центра от пола.');
-  return {article:model.value||'none',...(edge?{edge:edge.value}:{}),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})};
+  return {...fitting.read(),article:model.value||'none',...(edge?{edge:edge.value}:{}),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})};
  };
 }
 export function groupControls(ui,box,rows,l){
@@ -167,7 +171,7 @@ export function groupControls(ui,box,rows,l){
   const read=gripSelector(controls,own,l.slot!=null?'top':sideOf(l),true);
   action(controls,'Установить ручку',()=>{
    const p=read();
-   applyPullOverride(s,l,scope?.value==='pair'&&pair,pullSetting(l,p.article,p.floorHeight,p.edge));
+   applyPullOverride(s,l,scope?.value==='pair'&&pair,pullSetting(l,p.article,p.floorHeight,p.edge,p.install));
   });
   if(g)action(controls,'Как в группе',()=>applyPullOverride(s,l,scope?.value==='pair'&&pair,null,true));
  }

@@ -1,3 +1,4 @@
+import {installedProduct} from './modus-install.mjs';
 import {fitGaps} from './facade-gaps.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {dresserLeaves} from './dresser-layout.mjs';
@@ -252,7 +253,7 @@ export function checkDrawerHandle(face,h,leaves){
 export function handlePlacement(door,setting,base){
  setting=resolveFloor(door,setting,base);
  if(!setting||isFacadeProfile(setting)||isEdgePull(setting))return null;
- const part=catalogue[setting.article];
+ const part=installedProduct(catalogue[setting.article],setting.install);
  const surface=isSurfacePull(part);
  if((!surface&&part?.family!=='monblan')||!edges.includes(setting.edge)||!['center','start','end'].includes(setting.from))throw Error('Проверьте артикул и положение ручки.');
  const edge=setting.edge,vertical=isVertical(edge);

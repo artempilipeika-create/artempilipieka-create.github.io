@@ -1,9 +1,10 @@
+import {verticalPlan,tallNeighbours} from './modus-runs.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
 import {kbTall,kbLower,twDoor,isTW,pairFor} from './kitchen-installed.mjs';
 import {kbFinishes} from './kitchen-upper-kb-ui.mjs';
 import catalogue from './modus-kitchen.json' with {type:'json'};
 
-export function installedChoices(parent,f,change){
+export function installedChoices(parent,f,change,items=[],groupId){
  const id=f.id,value=f.kitchenModusFit;
  const parts=kbLower(id)?['KB 92','KB 96']:kbTall(id)?['KB 81','KB 82']:[];
  if(twDoor(id))parts.push('TW 08','TW 09');
@@ -24,7 +25,11 @@ export function installedChoices(parent,f,change){
  const profile=field('Установка Modus',[['','Без встроенного профиля'],...parts.map(c=>[c,labels[c]])],value?.sku??'',sku=>{
   if(!sku)return change(null);
   const p=catalogue.profiles[sku],opt={sku,color:p.colors.includes(value?.color)?value.color:p.colors[0]};
-  if(kbTall(id))opt.side=value?.side??(f.swing==='right'?'left':'right');
+  if(kbTall(id)){
+   const sides=groupId?tallNeighbours(items,groupId):{};
+   const near=['left','right'].find(k=>sides[k]?.gap===30);
+   opt.side=value?.side??(sku==='KB 81'?near:sides.left&&!sides.right?'right':sides.right&&!sides.left?'left':null)??(f.swing==='right'?'left':'right');
+  }
   if(p.group==='lower')opt.ends=value?.ends??['plain','plain'];
   change(opt);
  });
@@ -40,6 +45,11 @@ export function installedChoices(parent,f,change){
   });
   note.textContent='Корпус '+f.width+' мм + 30 мм под профиль = '+(f.width+30)+' мм. Выступ 12 мм. Отступ края фасада 20,5 мм со стороны профиля. Петли с противоположной стороны. Крепление Ø4,2 по оси 20,5 мм. Проверьте высоты по месту.'+
    (value.sku==='KB 81'?' Зазор между пеналами задайте один раз. Проверьте, что у соседнего фасада остаётся место под выступ 12 мм.':'');
+  const plan=groupId&&verticalPlan(items,groupId,value);
+  if(plan){
+   note.textContent=[plan.note,...plan.warnings,'После изменения габаритов разметка пересчитается.'].join(' · ');
+   if(plan.warnings.length)note.style.color='#92400e';
+  }
  }else if(isTW(value)){
   note.textContent='Основа ЛДСП 16 мм и стекло 4 мм. Профиль '+(id==='wall-swing'?'снизу':'сверху')+
    '. Высота ЛДСП меньше на '+p.sub+' мм. Паз 2 × 10 мм, ось 6,5 мм от лицевой плоскости. Пробная посадка с клеем.';
@@ -49,7 +59,8 @@ export function installedChoices(parent,f,change){
   ['Слева','Справа'].forEach((label,i)=>field(label,variants,value.ends?.[i]??'plain',v=>{
     const ends=[...value.ends];ends[i]=v;set({ends});
   }));
-  if(p.led)field('Подсветка',[['off','Без ленты'],['on','LED и рассеиватель']],value.light?'on':'off',v=>set({light:v==='on'}));
+  if(p.led)field('Подсветка',[['off','Без ленты'],['on','LED и рассеиватель']],value.light?'on':'off',v=>{const next={...value,light:v==='on'};if(!next.light)delete next.feed;change(next);});
+  if(p.led&&value.light)field('Вывод LED',[['left','У левого торца'],['right','У правого торца']],value.feed??'left',feed=>set({feed}));
   const mid=catalogue.profiles[pairFor(value.sku)];
   note.textContent='Сверху '+value.sku+' · выборка '+p.recess.slice(0,2).join(' × ')+' мм. В стыках выдвижных фасадов '+
     pairFor(value.sku)+' · '+mid.recess.slice(0,2).join(' × ')+' мм. R5. В собранном углу стык имеет приоритет.'+
@@ -64,5 +75,6 @@ export function installedChoices(parent,f,change){
  const help=document.createElement('a');
  help.textContent='Чертежи Modus · стр. '+(isTW(value)?'137':kbTall(id)?'78–79':'76–77');
  help.href='https://modusline.by/documents.html';help.rel='noopener';help.target='_blank';
+ if(value.light)note.textContent+=' Вывод у '+(value.feed==='right'?'правого':'левого')+' торца. Сверление по месту.';
  box.append(view,help,note);
 }

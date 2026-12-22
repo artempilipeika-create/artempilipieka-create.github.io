@@ -1,5 +1,19 @@
 // Shared by the native fragment builder and the local constructor preview.
 // All distances in mm. A span is always the clear length before caps or corners.
+export function ledSchedule(length,channels,stock,side='left'){
+ if(!Number.isFinite(length)||length<=0||length>12000||![1,2].includes(channels)||
+    ![2000,3000,4000].includes(stock)||!['left','right'].includes(side))throw Error('Проверьте длину и вывод профиля LED.');
+ const pieces=[],joints=[];
+ for(let x=0;x<length;x+=stock){
+  if(x)joints.push(x);
+  pieces.push(Math.min(stock,length-x));
+ }
+ const note='LED · '+channels+' × '+length+' мм · рассеиватель на канал '+pieces.join(' + ')+
+  ' мм · '+(joints.length?'стыки от левого края '+joints.join(' / ')+' мм':'без стыков')+
+  ' · выводов '+channels+' '+(side==='left'?'слева':'справа')+' у торца профиля · сверлить по месту';
+ return {pieces,joints,channels,side,outlets:Array.from({length:channels},(_,i)=>({channel:i+1,x:side==='left'?0:length})),note};
+}
+
 export function layoutModusKitchen(catalogue,sku,opts={}){
  const fail=msg=>{throw new RangeError(sku+' · '+msg)};
  const valid=(v,msg)=>{if(!v)fail(msg)};
@@ -103,6 +117,7 @@ export function layoutModusKitchen(catalogue,sku,opts={}){
   const stock=p.led===2?2000:shade==='black'?3000:4000;
   const diffuser=p.led===2?16.3:10.2;
   ret.light={channels:p.led,width:led,shade,diffuser,stock};
+  ret.ledPlan=ledSchedule(ret.cut,p.led,stock,opts.feed);
   const amount=ret.cut*p.led/1000;
   add('Рассеиватель '+diffuser+' мм '+(shade==='black'?'чёрный':'белый'),amount,'пог. м');
   add('Лента LED '+led+' мм',amount,'пог. м');

@@ -135,7 +135,7 @@ export function upperFrontControls(ui){
    try{
     const p=read();
     if(p.article==='none'){delete u.handle;u.push??=upperPush();}
-    else {u.handle=pullSetting({},p.article,p.floorHeight,'bottom');delete u.push;}
+    else {u.handle=pullSetting({},p.article,p.floorHeight,'bottom',p.install);delete u.push;}
     ui.changed(true);
    }catch(e){ui.output.textContent=e.message;}
   };

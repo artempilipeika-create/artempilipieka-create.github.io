@@ -5,7 +5,7 @@ import {applySizes} from './workshop-rules.mjs';
 const caseKeys=['workRules','thickness','back','backThickness','backMount','edging','edgePolicy','edgeThickness','topFit','bottomFit','braceOffset'];
 const kitchenKeys={
  case:['profile','surface','plinth','back','upperBack','backOffset','upperBackOffset','edging'],
- hardware:['lowerHinge','lowerDrawers','upperHanger','lowerHandle','upperHandle','upperKB','tallHandle','penalLowerHandle'],
+ hardware:['lowerHinge','lowerDrawers','upperHanger','lowerHandle','upperHandle','upperKB','lowerKB','tallKB','tallHandle','penalLowerHandle'],
  joints:[]
 };
 const ends=['topFit','bottomFit'],tiers=['lower','upper','tall'];
@@ -66,7 +66,7 @@ export function collectSettings(f,part){
   return structuredClone({joints,assembly:f.assembly??{},dividerJoints:f.dividerJoints??[],drawerFixing:f.drawerFixing??'confirmat'});
  }
  const hinges={},handleGroups={},systems={...f.savedSystems};
- for(const k of Object.keys(f.handleGroups??{}))handleGroups[k]=copy(f.handleGroups[k],['article','floorHeight']);
+ for(const k of Object.keys(f.handleGroups??{}))handleGroups[k]=copy(f.handleGroups[k],['article','floorHeight','install']);
  if(f.front&&!f.dresser)for(const key of activeLeafKeys(f.front)){
   const setting=settingFor(f.front,key),fit=hingeProduct(f.front,key);
   if(!setting.push&&!setting.special&&!fit.frame&&['overlay','half','inset'].includes(fit.kind))hinges[fit.kind]??=setting.article;

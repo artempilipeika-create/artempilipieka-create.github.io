@@ -195,14 +195,63 @@ ROW_FRONT_KEYS = {
     'four': ('door-section-0-left','door-section-0-right','door-section-1-left','door-section-1-right'),
 }
 
+_MODUS_ITEMS=json.loads((ASSETS/'modus-kitchen.json').read_text('utf8'))['items']
+
+
+class RTPitch(StrictModel):
+    kind: Literal['pitch']
+    pitch: int = Field(strict=True,ge=1,le=1000)
+
+
+class RPCut(StrictModel):
+    kind: Literal['cut']
+    length: float = Field(strict=True,ge=60,le=3100,multiple_of=.5)
+    end: float = Field(strict=True,ge=8,le=200,multiple_of=.5)
+    step: float = Field(strict=True,ge=32,le=500,multiple_of=.5)
+
+    @model_validator(mode='after')
+    def space_for_fixings(self):
+        if self.length-2*self.end<16:
+            raise ValueError('RP · увеличьте длину или уменьшите отступ до крайних осей.')
+        return self
+
+
+class TWNotch(StrictModel):
+    kind: Literal['inner']
+    length: float = Field(strict=True,ge=40,le=5000,multiple_of=.5)
+    offset: float = Field(strict=True,ge=1,le=5000,multiple_of=.5)
+
+
+class TWOuter(StrictModel):
+    kind: Literal['outer']
+
+
+PullInstallation = Annotated[RTPitch | RPCut | TWNotch | TWOuter,Field(discriminator='kind')]
+
+
+def installed_pull(article,install):
+    product=DOOR_HARDWARE.get(article,{})
+    if not install:
+        return product
+    series=product.get('series','')
+    if series=='RT' and isinstance(install,RTPitch) and install.pitch in _MODUS_ITEMS[product['modus']]['pitch']:
+        return {**product,'pitch':install.pitch}
+    if series.startswith('RP ') and isinstance(install,RPCut):
+        return {**product,'length':install.length}
+    if series=='TW 06' and isinstance(install,(TWNotch,TWOuter)):
+        return product
+    raise ValueError('Установка не подходит выбранной ручке Modus.')
+
+
 class FacadeHandle(StrictModel):
+    install: PullInstallation | None = Field(default=None, exclude_if=lambda v:v is None)
     model_config = ConfigDict(serialize_by_alias=True)
     article: str = Field(min_length=5,max_length=32)
     floorHeight: float | None = Field(default=None,ge=0,le=8000,allow_inf_nan=False,exclude_if=lambda v:v is None)
 
     @model_validator(mode='after')
     def pull_type(self):
-        p = DOOR_HARDWARE.get(self.article,{})
+        p = installed_pull(self.article,self.install)
         if p.get('mount')!='surface' and p.get('family')!='monblan':
             raise ValueError('Проверьте артикул ручки фасада.')
         if self.floorHeight is not None and (self.centerHeight or p.get('family')=='monblan' and self.edge in ('top','bottom')):
@@ -216,7 +265,7 @@ class FacadeHandle(StrictModel):
     centerHeight: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
 
     def check_size(self,width,height,base=0):
-        product=DOOR_HARDWARE.get(self.article,{})
+        product=installed_pull(self.article,self.install)
         pull=product.get('mount')=='surface'
         if not pull and product.get('family')!='monblan':
             raise ValueError('Проверьте артикул ручки фасада.')
@@ -237,7 +286,7 @@ class FacadeHandle(StrictModel):
             raise ValueError('Ручка выходит за край фасада.')
 
     def bounds(self,left,bottom,width,height,floor=0):
-        product=DOOR_HARDWARE[self.article]
+        product=installed_pull(self.article,self.install)
         vertical=self.edge in ('left','right')
         pull=product.get('mount')=='surface'
         span=height if vertical else width
@@ -264,6 +313,7 @@ class FacadeProfile(StrictModel):
         return self
 
 class InsetEdgeGrip(StrictModel):
+    install: PullInstallation | None = Field(default=None, exclude_if=lambda v:v is None)
     article: str = Field(min_length=5,max_length=32)
     edge: Literal['left','right','top','bottom']
     grooveWidth: float | None = Field(default=None,gt=0,lt=18,strict=True,allow_inf_nan=False,exclude_if=lambda v:v is None)
@@ -271,10 +321,10 @@ class InsetEdgeGrip(StrictModel):
 
     @model_validator(mode='after')
     def groove(self):
-        p=DOOR_HARDWARE.get(self.article, {})
+        p=installed_pull(self.article,self.install)
         if p.get('family') not in ('insetL','insetC','insetTW'):
             raise ValueError('Проверьте артикул врезной ручки.')
-        if p.get('modus') and self.grooveWidth is not None and (self.grooveWidth,self.grooveDepth)!=(p['trialGrooveWidth'],p['trialGrooveDepth']):
+        if p.get('modus') and self.grooveWidth is not None and (self.grooveWidth,self.grooveDepth)!=(p['trialGrooveWidth'],11 if isinstance(self.install,TWNotch) else p['trialGrooveDepth']):
             raise ValueError('Паз должен соответствовать профилю Modus.')
         if (self.grooveWidth is None) != (self.grooveDepth is None):
             raise ValueError('Для фрезеровки укажите и ширину, и глубину паза.')
@@ -283,11 +333,14 @@ class InsetEdgeGrip(StrictModel):
         return self
 
     def check_size(self,width,height,hinge_side=None,*,finished=False):
-        product=DOOR_HARDWARE[self.article]
+        product=installed_pull(self.article,self.install)
         if self.edge==hinge_side:
             raise ValueError('На этом торце установлены петли. Выберите свободный торец фасада.')
         span,across=(height,width) if self.edge in ('left','right') else (width,height)
-        if finished:
+        if isinstance(self.install,TWNotch):
+            if self.install.offset+self.install.length>=span or across<68:
+                raise ValueError('TW 06 · оставьте материал с двух сторон выреза и место под паз.')
+        elif finished:
             across-=product['edgeRise']
         # The opposite edge retains its 2 mm PVC. The groove must end inside the board.
         if across<40 or span>product['usableLength'] or self.grooveDepth is not None and self.grooveDepth>=across-2:
@@ -1011,6 +1064,7 @@ class KitchenWorktop(StrictModel):
     rearGap: float = Field(ge=0,le=300,multiple_of=0.5,strict=True)
 
 class InstalledProfile(StrictModel):
+    feed: Literal['left','right'] | None = Field(default=None, exclude_if=lambda v:v is None)
     sku: Literal['KB 92','KB 96','KB 81','KB 82','TW 08','TW 09']
     color: Literal['A25','A26','A00','A16','A11','A18','A04','A21']
     side: Literal['left','right'] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1025,7 +1079,7 @@ class InstalledProfile(StrictModel):
         lower, tall = p['group']=='lower', p['group']=='vertical'
         model = spec.kitchenModel or ''
         front = spec.front
-        if (self.color not in p['colors'] or self.light and self.sku!='KB 96'
+        if (self.feed and not self.light or self.color not in p['colors'] or self.light and self.sku!='KB 96'
                 or spec.kitchenKB or spec.kitchenPullMap or spec.kitchenPenalLowerHandle or spec.kitchenHandlePosition
                 or front and (front.handles or any(h.push or h.modusHandle or h.modusFrame for h in (front.hinges or {}).values()))
                 or bool(front and front.topProfile)!=lower or (self.side is not None)!=tall
@@ -1036,7 +1090,28 @@ class InstalledProfile(StrictModel):
             raise ValueError('Проверьте модель, сторону, отделку и совместимость профиля Modus.')
 
 
+class LowerKB(StrictModel):
+    sku: Literal['KB 92','KB 96']
+    color: Literal['A25','A00','A21','A16','A11','A18','A04']
+    light: StrictBool = False
+    feed: Literal['left','right'] | None = Field(default=None, exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def catalogue(self):
+        from .modus_kitchen import CATALOG
+        if self.color not in CATALOG[self.sku]['colors'] or self.light and self.sku!='KB 96' or self.feed and not self.light:
+            raise ValueError('Проверьте отделку и подсветку профиля нижнего ряда.')
+        return self
+
+
+class TallKB(StrictModel):
+    sku: Literal['KB 81','KB 82']
+    color: Literal['A25','A00','A21','A16','A11','A18','A04']
+    side: Literal['left','right']
+
+
 class UpperKB(StrictModel):
+    feed: Literal['left','right'] | None = Field(default=None, exclude_if=lambda v:v is None)
     sku: Literal['KB 93','KB 94','KB 97']
     mount: Literal['false','bottom']
     color: Literal['A25','A00','A16','A11','A18','A04','A21']
@@ -1044,7 +1119,7 @@ class UpperKB(StrictModel):
 
     @model_validator(mode='after')
     def catalogue(self):
-        if self.sku=='KB 97' and self.color in ('A16','A18') or self.sku=='KB 93' and self.light:
+        if self.feed and not self.light or self.sku=='KB 97' and self.color in ('A16','A18') or self.sku=='KB 93' and self.light:
             raise ValueError('Проверьте отделку и канал подсветки профиля KB.')
         return self
 
@@ -1054,6 +1129,7 @@ class UpperKB(StrictModel):
 
 
 class KitchenPullPosition(StrictModel):
+    install: PullInstallation | None = Field(default=None, exclude_if=lambda v:v is None)
     floorHeight: float | None = Field(default=None,ge=0,le=8000,allow_inf_nan=False,exclude_if=lambda v:v is None)
     model_config = ConfigDict(serialize_by_alias=True)
     edge: Literal['free','top','bottom','left','right']
@@ -1067,6 +1143,7 @@ class KitchenHandlePreset(KitchenPullPosition):
 
     @model_validator(mode='after')
     def known_pull(self):
+        installed_pull(self.article,self.install)
         if self.article!='none' and self.article not in DOOR_HARDWARE:
             raise ValueError('Выберите ручку из каталога.')
         return self
@@ -1138,12 +1215,14 @@ class ModusMS161(StrictModel):
 
 
 class PullGroup(StrictModel):
+    install: PullInstallation | None = Field(default=None, exclude_if=lambda v:v is None)
     article: str = Field(min_length=1,max_length=32)
     floorHeight: float | None = Field(default=None,ge=0,le=8000,allow_inf_nan=False,exclude_if=lambda v:v is None)
     manual: list[Annotated[str,Field(pattern=r'^(door-[a-z0-9-]+|drawer-[0-9]+-[0-9]+-face)$',max_length=48)]] = Field(default_factory=list,max_length=100)
 
     @model_validator(mode='after')
     def known(self):
+        installed_pull(self.article,self.install)
         if self.article!='none' and self.article not in DOOR_HARDWARE:
             raise ValueError('Проверьте модель ручки в группе.')
         return self
