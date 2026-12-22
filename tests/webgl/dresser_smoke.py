@@ -253,8 +253,8 @@ def investor_furniture(page, projects, project_id):
     print('PASS center pedestal and four dresser presets, updated images, laminated parts, save and reopen',flush=True)
 
 
-def move_panel(page, diagram, axis, mm, cancel=False):
-    grip = diagram.locator(f'[data-dresser-drag="{axis}"]').first
+def move_panel(page, diagram, axis, mm, cancel=False, index=0):
+    grip = diagram.locator(f'[data-dresser-drag="{axis}"]').nth(index)
     grip.scroll_into_view_if_needed()
     box = grip.bounding_box()
     scale = grip.evaluate('e=>Number(e.dataset.scale)*e.ownerSVGElement.getScreenCTM().a')
@@ -267,8 +267,8 @@ def move_panel(page, diagram, axis, mm, cancel=False):
         dx, dy = (mm*scale, 0) if axis == 'width' else (0, -mm*scale)
         page.mouse.move(x+dx, y+dy, steps=4)
         after = [int(value) for value in labels.all_text_contents()]
-        assert after[0] > before[0] and sum(before) == sum(after)
-        assert before[2:] == after[2:]
+        assert abs(after[index]-before[index]-mm) <= 1 and sum(before) == sum(after)
+        assert before[:index] == after[:index] and before[index+2:] == after[index+2:]
         if cancel:
             page.keyboard.press('Escape')
     finally:
@@ -369,7 +369,10 @@ def scenario(page, projects, project_id):
     assert diagram.inner_html()!=closed
     check_preview_layout(page, form)
     move_panel(page, diagram, 'height', 15, cancel=True)
-    heights = move_panel(page, diagram, 'height', 22)
+    move_panel(page, diagram, 'height', 22)
+    # Leave space for the interior hangers when the same cabinet is shortened
+    # by 150 mm and converted to a wall-mounted unit after reopening.
+    heights = move_panel(page, diagram, 'height', -32, index=1)
     widths = move_panel(page, diagram, 'width', 16)
     finish(page,form)
     group,spec,parts=panels(projects,project_id)

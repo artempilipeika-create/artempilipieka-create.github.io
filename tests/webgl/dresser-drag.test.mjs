@@ -63,3 +63,19 @@ test('second divider keeps first section fixed and suspended cases retain elevat
  assert.equal(part(built,'shelf-0-0').width,part(old,'shelf-0-0').width);
  assert.equal(built.spec.elevation,old.spec.elevation);
 });
+
+test('a raised shelf must clear the hanger after converting a saved dresser to a lower wall unit',()=>{
+ const f=newDresser();setDresserLayout(f,['drawers','shelves']);
+ const raised=trial(f,1,0,false,22).built.spec;
+ const saved=trial(structuredClone(raised),1,1,false,-32).built.spec;
+ const wall=structuredClone(saved);
+ delete wall.feet;
+ Object.assign(wall,{height:600,width:1600,elevation:330,hanger:'116404',depth:480});
+ wall.dresser.installation='wall';
+ const edit=measure(wall,1,1);
+ const original=structuredClone(wall);
+ assert.throws(()=>edit.preview(structuredClone(wall),'resize',edit.value+32),/пересекает навес/);
+ assert.deepEqual(wall,original);
+ const safe=edit.preview(structuredClone(wall),'resize',edit.value+8);
+ assert.equal(safe.values[1],edit.value+8);
+});
