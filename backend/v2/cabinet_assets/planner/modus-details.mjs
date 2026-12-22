@@ -126,12 +126,23 @@ function specialView(s){
     'Сверить межосевое расстояние '+fmt(s.axes[1]-s.axes[0])+' мм.',
     'Окна выполнены на заводе. Сохранить при подрезке.']);
  }
- const ten=f==='MF 10',x=110,y=312,k=202/s.H;
+ const ten=f==='MF 10',x=110,y=312,k=202/s.H,grip=s.parts.find(part=>part.center!=null);
  let v=rect(x,110,160,202,steel,grey)+line(x-13,110,x+176,110,teal,6)+line(x-13,y,x+176,y,teal,6);
  for(const a of s.axes)v+=dot(s.right?x+154:x+6,y-a*k,6);
  const data=ten?['Два усиления из ЛДСП','По 160 × 80 × 18 мм','Склейка до фрезеровки.','Проверить место под опоры.']:
   ['Пара скрытых петель','Крыша и дно','Выборка на стороне MF 20.','Сверить прижим и винты.'];
- if(s.code==='MF 12')data.push('Ручка · прямой торец.','Запил с тыла до 28 мм.');
+ if(grip){
+  const u=s.right?x:x+147;
+  const h=s.plan.handle.length,cy=y-grip.center*k;
+  if(s.H>=h)v+=rect(u,cy-h*k/2,13,h*k,teal);
+  data.push('Стойка '+grip.sku+'   ·   Ручка '+(s.right?'слева':'справа'),
+   'Центр '+fmt(grip.center)+' от низа   ·   Хват '+fmt(h),
+   s.H<h?'Не хватает высоты под ручку.':'Границы '+fmt(grip.center-h/2)+' и '+fmt(grip.center+h/2));
+ }else if(s.code==='MF 12'||s.code==='MF 22'){
+  v+=rect(s.right?x:x+147,110,13,202,teal);
+  data.push('Ручка '+s.code+'   ·   '+(s.right?'слева':'справа'),'По высоте стойки '+fmt(s.H));
+  if(s.code==='MF 12')data.push('Прямой торец. Запил с тыла до 28 мм.');
+ }
  return v+dim(78,110,78,y,fmt(s.H))+dim(x,81,x+160,81,fmt(s.W))+
   rows(340,101,data,30)+txt(19,361,'Нижняя ось '+fmt(s.axes[0])+' от низа   /   Верхняя '+fmt(s.H-s.axes.at(-1))+' от верха',16,blue,650);
 }
@@ -175,13 +186,14 @@ function edgeView(s){
  const side=s.right?'слева':'справа',a=s.right?x:x+153;
  let v=rect(x,99,174,203,steel,grey)+rect(a,99,21,203,cut,teal)+dim(39,99,39,302,fmt(s.H));
  if(grip){
-  const b=y-(grip.center+125)*k,h=k*250;
-  return v+rect(a,b,21,h,blue)+dim(275,b,275,b+h,'250')+
-   rows(316,98,['Встроенная ручка '+side,'Стойка MZ 13-01','Центр от низа '+fmt(grip.center),
-    'Низ хвата '+fmt(grip.center-125),'Верх хвата '+fmt(grip.center+125),'Сохранить цельное стекло.'],34);
+  const length=s.plan.handle.length,half=length/2,b=y-(grip.center+half)*k,h=k*length;
+  return v+rect(a,b,21,h,blue)+dim(275,b,275,b+h,fmt(length))+
+   rows(316,98,['Встроенная ручка '+side,'Стойка '+grip.sku,'Центр от низа '+fmt(grip.center),
+    'Низ хвата '+fmt(grip.center-half),'Верх хвата '+fmt(grip.center+half),'Сохранить цельное стекло.'],34);
  }
  return v+dim(x,338,x+174,338,fmt(s.W))+rows(310,111,['Свободная стойка '+side,d.sku+'   ·   '+fmt(d.width)+' мм',
-  'Длина '+fmt(s.parts[s.right?0:1].length)+' мм','Рез '+s.plan.angle+'°','Отдельной ручки на MZS нет.'],34);
+  'Длина '+fmt(s.parts[s.right?0:1].length)+' мм','Рез '+s.plan.angle+'°',
+  ['MF 32','MF 34'].includes(s.code)?'Ручка по высоте стойки.':'Отдельной ручки на MZS нет.'],34);
 }
 
 function loadView(s){

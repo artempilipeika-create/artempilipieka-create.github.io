@@ -73,6 +73,11 @@ test('A3 · both hands, sample cards only for special supports, separate from QR
    const detail={'MF 10':'160 × 80 × 18','MF 20':'MF 20','MF 50':'1684','MF 70':'15,2 × 75'};
    assert.ok(qr.at(-1).includes(detail[def.factory]));
   }
+  if(def.grip){
+   assert.ok(qr.at(-1).includes('Стойка '+def.freeStile.sku),code);
+   assert.match(qr.at(-1),/250/);
+   if(code!=='MZ 13-01')assert.doesNotMatch(qr.at(-1),/MZ 13-01/);
+  }
   if(code==='MZ 13-01')assert.match(qr.at(-1),right?/ручка слева/:/ручка справа/);
   assert.doesNotMatch(pages.join(''),/undefined|NaN|Infinity|<script/);
  }
