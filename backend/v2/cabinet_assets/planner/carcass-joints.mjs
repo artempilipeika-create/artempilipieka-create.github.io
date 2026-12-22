@@ -1,3 +1,4 @@
+import {dryerLayout} from './wall-dryer.mjs';
 import {ductJointPanel,ductJoints} from './duct-joints.mjs';
 import {makeRows,endMethod,paired,usesCam,fixedMethod} from './case-fasteners.mjs';
 import {ovenBottomRecess} from './kitchen-workshop.mjs';
@@ -434,7 +435,31 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
   for(const it of items)out.push(...dividerJoints(it,byId),...nativeBackJoints(it,byId),...kitchenPostJoints(it,byId));
   return out;
 }
+// The dryer is drilled from the opposite side of the common post.
+// Work in the same local datum as the native fittings, even on rotated walls.
+function dryerSeats(items){
+ const seats=new Map();
+ for(const post of items){
+  const g=post.assistant_carcass,d=g?.spec.kitchenDryer;
+  if(!d?.side||(!d.lift&&d.setback==null)||post.item_id!==g.group_id+':niche-0-0-divider')continue;
+  const left=items.find(i=>i.item_id===g.group_id+':left');
+  if(!left)continue;
+  const front=localPoint(left,left.rotation).z+left.depth/2;
+  const {holes}=dryerLayout(g.spec);
+  seats.set(post.item_id,holes.map(h=>({y:left.elevation_mm+h.y,z:front-h.fromFront,r:h.diameter/2,depth:h.depth})));
+ }
+ return seats;
+}
 function checkOpposingJoints(out,items){
+  const rack=dryerSeats(items);
+  function checkRack(part,radius,depth){
+    const hits=rack.get(part.host_blank_id);
+    if(!hits)return;
+    const z=localPoint(part.position,items.find(i=>i.item_id===part.host_blank_id).rotation).z;
+    for(const h of hits)if(h.depth+depth>=18&&Math.hypot(part.position.y-h.y,z-h.z)<h.r+radius)
+      throw Error('В стойке сушки встречаются отверстия комплекта и крепления боковой полки. Измените отступ или подъём сушки.');
+  }
+  for(const part of out)checkRack(part,4,part.joint_part==='confirmat'?18:13);
   // On a shared divider the two drilling patterns enter from opposite faces.
   const seats=new Map();
   for(const part of out){
@@ -455,11 +480,12 @@ function checkOpposingJoints(out,items){
   for(const shelf of items){
     if(!shelf.blank_binding||fixedShelfScheme(shelf))continue;
     for(const mount of shelfSupportPlan(shelf,items).parts){
-      const list=seats.get(mount.host);if(!list)continue;
+      const list=seats.get(mount.host);if(!list&&!rack.has(mount.host))continue;
       const q=worldPoint(mount,shelf.rotation);
       const pt={joined_panel_id:shelf.item_id,rotation:((shelf.rotation||0)+(mount.side==='left'?0:180))%360,
         position:{x:shelf.x+q.x,z:shelf.z+q.z,y:shelf.elevation_mm+mount.y}};
-      for(const a of list)check(a,pt,10);
+      checkRack({...pt,host_blank_id:mount.host},10,12);
+      for(const a of list??[])check(a,pt,10);
     }
   }
 }

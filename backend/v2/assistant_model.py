@@ -793,6 +793,7 @@ class WardrobeSurround(StrictModel):
     cap: SurroundCap | None = Field(default=None, exclude_if=lambda v:v is None)
 
 class KitchenHood(StrictModel):
+    deviceDepth: int | None = Field(default=None,strict=True,ge=100,le=1200,exclude_if=lambda v:v is None)
     kind: Literal['builtIn','telescopic','custom']
     bay: int = Field(strict=True,ge=300,le=1200)
     align: Literal['left','center','right','custom']
@@ -829,6 +830,8 @@ class KitchenVent(StrictModel):
 
 
 class KitchenDryer(StrictModel):
+    lift: int | None=Field(default=None,ge=0,le=2400,strict=True,exclude_if=lambda v:v is None)
+    setback: int | None=Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
     fixings: list[KitchenShelfFixing] | None=Field(default=None,min_length=1,max_length=5,exclude_if=lambda v:v is None)
     side: Literal['left','right'] | None=Field(default=None,exclude_if=lambda v:v is None)
     full: bool | None=Field(default=None,strict=True,exclude_if=lambda v:v is None)
@@ -938,7 +941,19 @@ class PenalAlignment(StrictModel):
     lowerFaces: list[tuple[float,float]] | None = Field(default=None,min_length=1,max_length=2,exclude_if=lambda v:v is None)
     upperTop: float | None = Field(default=None,ge=200,le=3000,exclude_if=lambda v:v is None)
 
+class ApplianceMount(StrictModel):
+    model: str = Field(max_length=80,pattern=r'^[^\x00-\x1f]*$')
+    width: int = Field(strict=True,ge=300,le=1164)
+    depth: int = Field(strict=True,ge=100,le=1200)
+    oven: int | None = Field(default=None,strict=True,ge=300,le=1000,exclude_if=lambda v:v is None)
+    microHand: Literal['left','right','down'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    micro: int | None = Field(default=None,strict=True,ge=200,le=800,exclude_if=lambda v:v is None)
+    fridge: int | None = Field(default=None,strict=True,ge=764,le=2364,exclude_if=lambda v:v is None)
+    hand: Literal['left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
+
+
 class KitchenWorkshop(StrictModel):
+    mount: ApplianceMount | None = Field(default=None,exclude_if=lambda v:v is None)
     ovenLayout: Literal['oven-top','drawer-top','closed-top'] | None = Field(default=None, exclude_if=lambda v:v is None)
     alignment: PenalAlignment | None = Field(default=None,exclude_if=lambda v:v is None)
     cargoMode: Literal['center','shelf','upper'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1490,6 +1505,20 @@ class CarcassDesign(CarcassSpec):
             if o.edgeDepth is None or o.edgeDepth>self.depth or not o.cornerFinish:
                 raise ValueError('Проверьте глубину бленды угла.')
         optional = {'pull'}
+        oven, micro = 595, 380
+        if m:=o.mount:
+            optional.add('mount')
+            if (kind not in ('base-oven','tall-appliance','tall-fridge') or
+                    self.width!=m.width+2*self.thickness or self.depth<m.depth or
+                    kind=='tall-appliance' and self.width>600):
+                raise ValueError('Проверьте ширину и глубину ниши по монтажной карте.')
+            if kind=='tall-fridge':
+                if not m.hand or m.microHand or m.fridge!=self.height-2*self.thickness or m.oven or m.micro:
+                    raise ValueError('Проверьте нишу холодильника и сторону петель.')
+            else:
+                if not m.oven or m.fridge or m.hand or m.microHand and not o.microwave or bool(m.micro)!=bool(o.microwave):
+                    raise ValueError('Проверьте состав и размеры ниш техники.')
+                oven, micro = m.oven, m.micro or 380
         if kind == 'base-oven':
             optional.add('ovenLayout')
         vmud=kind=='wall-corner' and o.cornerFinish=='vmud'
@@ -1529,14 +1558,14 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Проверьте выбранное наполнение и ручки модуля.')
         if corner and (not 300 <= self.width-o.blind <= (629 if vmud else 600) or not self.front or self.front.swing not in ('left','right')):
             raise ValueError('Проверьте проём и открывание углового шкафа.')
-        if appliance and (self.depth < 550 or self.width not in ((450,600) if kind=='base-dishwasher' else (600,))):
+        if appliance and (self.depth < 550 or not o.mount and self.width not in ((450,600) if kind=='base-dishwasher' else (600,))):
             raise ValueError('Проверьте размеры модуля под технику.')
         decorative_gola = kind=='base-oven' and self.kitchenStandard==3 and self.front and self.front.topProfile
-        min_oven_body = 595+57+2*self.thickness if decorative_gola else 715
+        min_oven_body = oven+57+2*self.thickness if decorative_gola else oven+120
         if o.ovenLayout:
-            min_oven_body = 595+self.thickness+44+(57 if decorative_gola else 0)
-        if kind=='base-oven' and self.height<min_oven_body or kind=='tall-appliance' and (o.drawers>2 or o.ovenLevel+595+(398 if o.microwave else 0)+168>self.height):
-            raise ValueError('Ниша духовки 595 мм и секции должны помещаться в корпусе.')
+            min_oven_body = oven+self.thickness+44+(57 if decorative_gola else 0)
+        if kind=='base-oven' and self.height<min_oven_body or kind=='tall-appliance' and (o.drawers>2 or o.ovenLevel+oven+(self.thickness+micro if o.microwave else 0)+168>self.height):
+            raise ValueError(f'Ниша духовки {oven} мм и секции должны помещаться в корпусе.')
         if kind=='tall-fridge' and o.split>self.height-400 or kind=='base-drawer-unit' and o.drawers not in (2,3):
             raise ValueError('Проверьте разделение фасадов.')
         if kind=='tall-cargo':
@@ -1566,8 +1595,8 @@ class CarcassDesign(CarcassSpec):
         count=1 if kind=='base-oven' else o.drawers or 0
         if o.ovenLayout:
             upper = o.ovenLayout != 'oven-top'
-            start = self.thickness+595 if upper else 0
-            limit = self.height-(57 if decorative_gola else 0)-(0 if upper else 595)
+            start = self.thickness+oven if upper else 0
+            limit = self.height-(57 if decorative_gola else 0)-(0 if upper else oven)
             face_height = limit-start-3+(27 if decorative_gola and upper else 0)
             grip = DOOR_HARDWARE.get(o.pull) or {}
             rise = grip.get('edgeRise') or (16.9 if grip.get('family')=='monblan' else 0)
@@ -1578,7 +1607,7 @@ class CarcassDesign(CarcassSpec):
                 if (b.bottomOffset or 0)!=start or not b.faces or b.faces[0].height!=face_height:
                     raise ValueError('Пересоберите шуфляду по высоте ниши духовки.')
         elif decorative_gola:
-            platform = self.height-57-595
+            platform = self.height-57-oven
             # Bottom, slide centre and half the slide height, plus the clearance under the oven shelf.
             count = int(platform-3>=75 and self.thickness+13+40+22.5+3<=platform-self.thickness)
         if len(self.drawerBanks or []) != int(count>0) or count and (not self.drawerBanks[0] or len(self.drawerBanks[0].faces)!=count or self.drawerBanks[0].kind!='external'):
@@ -1941,7 +1970,9 @@ class CarcassDesign(CarcassSpec):
                     or any(v and v<80+self.thickness for v in (offset,space-offset))
                     or not hood.diameter+10<=hood.channel<=hood.bay-4*self.thickness
                     or not rear+hood.diameter+self.thickness+10<=hood.coverDepth<=self.depth-5
-                    or hood.rise>self.height-2*self.thickness-100):
+                    or hood.rise>self.height-2*self.thickness-100
+                    or hood.deviceDepth is not None and (hood.kind!='custom' or hood.deviceDepth>self.depth-self.thickness-18
+                        or hood.deviceDepth+5<(hood.coverDepth-self.thickness+self.rear_clearance+1)//2+hood.diameter/2)):
                 raise ValueError('Проверьте нишу вытяжки, размер канала и боковые отделения.')
         if self.kitchenVent:
             runs=self.kitchenVent.runs
@@ -1982,7 +2013,21 @@ class CarcassDesign(CarcassSpec):
             inset=max((ceil(18+(2 if h.recess is None else h.recess)+(2 if h.push else 1))
                        for h in (self.front.hinges or {}).values() if DOOR_HINGES[h.article]['kind']=='inset'),default=0)
             free=self.depth-self.rear_clearance-inset
-            upper=max(row[0] for row in kit['holes'])+(0 if kit['profile'] else self.thickness)
+            lift=dryer.lift or 0
+            if lift and kit['profile']:
+                raise ValueError('Нижняя рама сушки должна стоять вместо дна.')
+            depth=free if kit['series']=='NORWIG' else kit['depth']
+            if dryer.setback is not None and not inset<=dryer.setback<=inset+free-depth:
+                raise ValueError('Сушка выходит за границы полезной глубины.')
+            levels=[row[0]+(0 if kit['profile'] else self.thickness)+lift for row in kit['holes']]
+            upper=max(levels)
+            lower=131.5+(18 if inset else 0)
+            for i,h in enumerate((min(levels),upper)):
+                lo=h-(15 if kit['series']=='MOUNT' else 42)
+                hi=h+{'MOUNT':12,'INOX':24,'GRIDLI':45 if i else 48}.get(kit['series'],45)
+                if lift and lo-25<lower<hi+25:
+                    raise ValueError('Сушка пересекает нижнюю петлю.')
+
             issue=dryer_height_error(kit['series'], upper, self.height, inset=bool(inset),
                                      top_profile=self.front.topProfile,
                                      shelf_drop=(dryer.gap+self.thickness) if self.shelves else 0)

@@ -13,7 +13,7 @@ export function drawHoodDucts(factory,root,items,room){
   const g=new THREE.Group(),start=m.source.base+h.rise,depth=m.source.rear+z;
   g.rotation.y=-m.rotation*Math.PI/180;g.userData={hood:id,visualOnly:true};
   root.add(g);
-  const width=h.bay-2*s.thickness-4,length=s.depth-s.thickness-18;
+  const width=h.bay-2*s.thickness-4,length=h.deviceDepth??(s.depth-s.thickness-18);
   factory.box(g,'frame',width,24,length,m.origin,m.source.base+12,m.source.rear+length/2+5);
   factory.box(g,'frame',Math.min(width-20,280),h.rise-24,Math.min(length-12,2*z-8),m.origin,m.source.base+h.rise/2+12,depth);
   const points=[[m.origin,start,depth],[m.origin,m.cy,depth]];

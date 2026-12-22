@@ -1,3 +1,5 @@
+import {moduleFields} from './kitchen-library.mjs';
+import {currentKitchenSetup} from './kitchen-planning.mjs';
 import {standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261210-manual-loft';
 import {kitchenSpec} from './ai-kitchen.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs';
@@ -65,14 +67,101 @@ export function quickKitchenLayouts(length,previous=null,step=50){
  }
  return plans;
 }
+const storageIds=new Set(['base-swing','base-drawer-unit','base-vitrine','base-basket','base-cargo','base-geo']);
+const tallIds=new Set(['tall-appliance','tall-fridge','tall-storage','tall-vitrine','tall-open','tall-cargo']);
+const upperIds=new Set(['wall-swing','wall-dryer','wall-vitrine']);
+export function layoutCandidate(s){
+ return !s.kitchenHood&&!s.kitchenVent&&!s.surround?.left&&!s.surround?.right&&
+  (storageIds.has(s.kitchenModel)||upperIds.has(s.kitchenModel)||tallIds.has(s.kitchenModel)||['base-sink','base-oven','base-dishwasher'].includes(s.kitchenModel));
+}
+const savedUnit=(r,u={})=>({...u,id:r.spec.kitchenModel,width:r.spec.width,source:r,label:'★ '+r.name});
+// Use complete copies only. Never stretch a saved cabinet to use up wall space.
+// For each attainable total keep the arrangement with the fewest modules.
+function packStorage(rows,max){
+ const byWidth=new Map();
+ for(const r of rows)if(storageIds.has(r.spec.kitchenModel)&&r.spec.width>=200&&!byWidth.has(r.spec.width))byWidth.set(r.spec.width,r);
+ const options=new Map([[0,[]]]);
+ for(let n=0;n<=max;n++){
+  const prev=options.get(n);if(!prev)continue;
+  for(const [w,r] of byWidth){
+   const sum=n+w;if(sum<=max&&(!options.has(sum)||options.get(sum).length>prev.length+1))
+    options.set(sum,[...prev,savedUnit(r)]);
+  }
+ }
+ return options;
+}
+export function personalKitchenLayouts(length,rows,step=50){
+ if(!Number.isInteger(length)||length<1600||length>6000)return [];
+ const candidates=rows.filter(r=>layoutCandidate(r.spec));
+ const find=(u,ids)=>candidates.find(r=>r.spec.width===u.width&&(ids?ids.has(r.spec.kitchenModel):r.spec.kitchenModel===u.id));
+ function customize(p){
+  let dryerUsed=false;
+  const lower=p.lower.map(u=>{
+   if(u.source)return u;
+   const r=find(u);return r?savedUnit(r,u):u;
+  });
+  const upper=p.upper.map((u,i)=>{
+   if(!u)return null;
+   const dryer=!dryerUsed&&lower[i].id==='base-sink'&&find(u,new Set(['wall-dryer']));
+   if(dryer)dryerUsed=true;
+   const r=dryer||find(u)||find(u,new Set(['wall-vitrine']));
+   return r?savedUnit(r):u;
+  });
+  const used=[...lower,...upper].filter(u=>u?.source).length;
+  return {...p,lower,upper,used};
+ }
+ const plans=kitchenLayouts(length,true,step).map(customize);
+ const packed=packStorage(candidates,length-100);
+ // The standard layouts keep their appliance widths. Offer another run
+ // for nonstandard saved cabinets, with tall modules at the ends. Fill only
+ // the unused length with standard cabinets on the user's own width grid.
+ const first=id=>candidates.find(r=>r.spec.kitchenModel===id);
+ const firstTall=candidates.find(r=>tallIds.has(r.spec.kitchenModel)&&r.spec.kitchenModel!=='tall-fridge');
+ const fridge=first('tall-fridge'),wash=first('base-sink'),dishwasher=first('base-dishwasher');
+ const cooker=firstTall?.spec.kitchenModel==='tall-appliance'?null:first('base-oven');
+ function offer(key,title,left,right){
+  const free=length-100-[...left,...right].reduce((n,u)=>n+u.width,0);
+  if(free<0)return;
+  const width=Math.max(...[...packed.keys()].filter(w=>w<=free));
+  if(!width&&key==='own')return;
+  let rest=free-width;
+  const lower=[...left,...packed.get(width)];
+  while(rest>=300){
+   const w=Math.floor(Math.min(rest,1000)/step)*step;
+   if(w<300)break;
+   lower.push(unit('base-swing','Хранение',w));rest-=w;
+  }
+  lower.push(...right);
+  if(!lower.length||rest>299||lower[0].id==='base-dishwasher'||lower.at(-1).id==='base-dishwasher')return;
+  const upper=lower.map(u=>u.tall||u.hob?null:unit('wall-swing','Верхний шкаф',u.width));
+  plans.push(customize({title,key,length,left:50,right:50+rest,lower,upper}));
+ }
+ if(firstTall||fridge||wash||dishwasher||cooker){
+  const left=[],right=[];
+  if(firstTall)left.push(savedUnit(firstTall,{tall:true}));
+  if(wash)left.push(savedUnit(wash));
+  else if(dishwasher)left.push(sink());
+  if(dishwasher)left.push(savedUnit(dishwasher));
+  if(cooker)right.push(savedUnit(cooker,{hob:cooker.spec.width===600}));
+  if(fridge)right.push(savedUnit(fridge,{tall:true}));
+  offer('personal','С моими модулями под технику',left,right);
+ }
+ offer('own','Хранение из моих модулей',[],[]);
+ return plans.filter(p=>p.used).sort((a,b)=>b.used-a.used||a.right-b.right);
+}
 export function applyKitchenLayout(adapter,wallRow,plan){
  if(plan.length>wallRow.remaining+.5)throw Error('Для этой расстановки недостаточно свободного места на стене.');
  const state={...adapter.state,items:structuredClone(adapter.items)};let selected=adapter.selected?.item_id;
  const draft=new StateAdapter({...adapter.bridge,state:()=>state,selected:()=>state.items.find(i=>i.item_id===selected),select:id=>{selected=id;},refresh(){}});
  const place=(unit,start)=>{
-  const f=standardFields(draft,unit.id);f.width=unit.width;
-  if(unit.id==='base-drawer-unit')f.workshop.drawers=2;
-  if(unit.id==='wall-swing'||unit.id==='base-swing'||unit.id==='base-sink')f.swing=unit.width>600?'pair':'left';
+  const saved=unit.source?.spec;
+  const f=saved?moduleFields(saved,currentKitchenSetup(draft)):standardFields(draft,unit.id);
+  if(saved&&(saved.width!==unit.width||saved.kitchenModel!==unit.id||saved.kitchenHood))throw Error('Размер или назначение образца изменились. Обновите список.');
+  if(!saved){
+   f.width=unit.width;
+   if(unit.id==='base-drawer-unit')f.workshop.drawers=2;
+   if(unit.id==='wall-swing'||unit.id==='base-swing'||unit.id==='base-sink')f.swing=unit.width>600?'pair':'left';
+  }
   const spec=kitchenSpec(f),box=surroundLayout(spec),gap=kitchenWallOffset(spec,box),rotation=wallRow.rotation;
   const rowPosition={...worldPoint({x:start+unit.width/2-wallRow.span/2,z:-wallRow.cross/2+box.depth/2+gap},rotation),rotation,elevation_mm:spec.elevation};
   const test={...rowPosition,item_id:'kitchen-layout-preview',module_type:'blank',base:'wall',width:box.width,depth:box.depth,height:box.height-box.minY,elevation_mm:spec.elevation+box.minY};

@@ -1,3 +1,4 @@
+import {machineModels,machineControls,ovenHeight,microHeight} from './appliance-installation.mjs';
 import {saveModule,moduleFields} from './kitchen-library.mjs';
 import {gapControls,customGaps} from './facade-gaps.mjs';
 import {installedChoices} from './kitchen-installed-ui.mjs';
@@ -30,7 +31,8 @@ import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import './choice-card-ui.js';
 import {boardFixingChoices,kitchenShelfFixings,kitchenFields,kitchenHinges,kitchenSpec,kitchenFeet,kitchenFoot,kitchenFootHeight,isBase,isVitrine,vitrineWidths} from './ai-kitchen.mjs?v=20261211-compact-corner';
-import {previewDrawerFit,buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
+import {nativeCarcassJoints} from './carcass-joints.mjs';
+import {previewDrawerFit,buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {carcassSVG} from './carcass-ui.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-studio';
 import railPhotos from './door-photos/sources.json' with {type:'json'};
@@ -312,6 +314,7 @@ export class AIKitchenUI{
   this.shelfKey=null;this.shelfBox.hidden=true;this.fixingScope='one';this.projectFixing=null;
   this.fixture=current?.items.find(it=>it.item_id.endsWith(':bottom'))?.worktop_fixture;
   this.fixture=this.fixture?structuredClone(this.fixture):null;
+  this.originalHob=this.fixture?.kind==='hob'?this.fixture:null;
   this.cabinetPreview.enable(true);
   this.stamp=assistantStamp(this.app.adapter);this.showOpen=!vmud(this.fields);this.tab=tab;
   this.heightScope='one';this.chosenIds=new Set();this.wholeKitchen=wholeKitchen;this.changedRoles=new Set();this.partKey=null;
@@ -384,7 +387,7 @@ export class AIKitchenUI{
   }
   this.dryerDoors(select);
   const kits=dryerChoices(kit.article).filter(p=>p.width===kit.width);
-  const choose=p=>{f.dryerArticle=p.article;if(p.profile)f.workLight=false;};
+  const choose=p=>{delete f.dryerLift;delete f.dryerInset;f.dryerArticle=p.article;if(p.profile)f.workLight=false;};
   const series=[...new Set(kits.map(p=>p.series))].sort();
   select('dryerSeries','Серия',kit.series,series.map(s=>[s,s]),v=>choose(kits.find(p=>p.series===v&&p.finish===kit.finish)??kits.find(p=>p.series===v)));
   const variants=kits.filter(p=>p.series===kit.series);
@@ -398,11 +401,23 @@ export class AIKitchenUI{
   this.dryerPositions=el('div');caption.append(this.dryerPositions);
   if(kit.series==='INOX')caption.append(el('small','Шаг в БАЗИС 220 мм. Перед присадкой сверьте крепления с комплектом.'));
   info.append(caption);grid.append(info);
+  if(!kit.profile)number('dryerLift','Подъём комплекта над дном, мм',f.dryerLift??0,0,f.height,v=>f.dryerLift=v);
+  else grid.append(el('small','Нижняя рама стоит вместо дна. Высота фиксирована.'));
+  if(kit.series!=='NORWIG'){
+   select('dryerDepthMode','Установка по глубине',f.dryerInset==null?'auto':'manual',[['auto','Автоматически'],['manual','От переднего торца']],v=>{
+    if(v==='auto')delete f.dryerInset;
+    else f.dryerInset=Math.floor(this.autoDryerInset??0);
+   });
+   if(f.dryerInset!=null)number('dryerInset','Отступ сушки от переднего торца, мм',f.dryerInset,0,f.depth,v=>f.dryerInset=v);
+  }else grid.append(el('small','Профили NORWIG раздвигаются на всю полезную глубину.'));
+  if(!kit.profile||kit.series!=='NORWIG')grid.append(button('Вернуть автоматическую установку',()=>{
+   delete f.dryerLift;delete f.dryerInset;this.render();
+  }));
   if(f.shelves){
-   const {max}=dryerGapLimit(kit,f.height,f.width,f.dryerFull,f.dryerCount);
+   const {max}=dryerGapLimit(kit,f.height,f.width,f.dryerFull,f.dryerCount,f.dryerLift);
    const gap=number('dryerGap','От низа крыши до верха полки, мм',f.dryerGap,200,max,v=>f.dryerGap=v);
    gap.parentElement.append(el('small','По высоте корпуса · 200–'+max+' мм'));
-   const presets=el('div');presets.className='ai-presets';
+   const presets=el('div');presets.className='ai-presets dryer-gap-presets';
    for(const mm of [200,250,300,400]){
     const preset=button(mm+' мм',()=>{gap.value=String(mm);f.dryerGap=mm;this.draw();});
     if(mm>max){preset.disabled=true;preset.title='Не хватает '+(mm-max)+' мм';}
@@ -472,7 +487,14 @@ export class AIKitchenUI{
    else if(basket)select('width','Ширина корпуса, мм',f.width,pulloutWidths(f.id).map(n=>[n,n]),v=>setBasketWidth(f,Number(v)));
    else if(f.id==='tall-cargo')grid.append(el('p','Ширина корпуса '+f.width+' мм по выбранной колонне'));
    else if(f.id==='base-dishwasher')select('width','Ширина посудомойки, мм',f.width,widthLimits.map(n=>[n,n]),v=>f.width=Number(v));
-   else if(['base-oven','tall-appliance','tall-fridge'].includes(f.id))grid.append(el('p','Ширина модуля 600 мм'));
+   else if(machineModels.includes(f.id)){
+    machineControls(this,grid,number,select);
+    if(f.id==='base-oven'&&this.originalHob){
+     select('keepHob','Варочная панель над духовкой',this.fixture?'on':'off',
+      [['on','Сохранить · '+this.originalHob.width+' мм'],['off','Убрать варочную панель']],v=>this.fixture=v==='on'?this.originalHob:null);
+    }
+    grid.append(el('p','Ширина модуля '+f.width+' мм'));
+   }
    else number('width','Ширина корпуса, мм',f.width,...widthLimits,v=>{
     f.width=v;
     if(f.id==='wall-swing'&&v>600&&v<=widthLimits[1]&&f.swing!=='pair'){
@@ -512,7 +534,7 @@ export class AIKitchenUI{
    }else{
     const height=number('height',f.id==='tall-cargo'?'Высота без опор, мм':'Высота корпуса, мм',
      f.height,...heightLimits,v=>f.height=v);
-    height.readOnly=locked||Boolean(f.workshop?.alignment?.upper||f.tallAlignment?.top);
+    height.readOnly=locked||Boolean(f.workshop?.alignment?.upper||f.tallAlignment?.top||f.workshop?.mount?.fridge);
     if(isTall(f.id))grid.append(el('p','Низ корпуса на опорах '+kitchenFootHeight(f)+' мм'));
     else{
      number('elevation','Низ от пола, мм',f.elevation,0,4800,v=>f.elevation=v).readOnly=locked||f.id==='wall-loft'&&!this.current;
@@ -940,7 +962,7 @@ export class AIKitchenUI{
      grid.append(notice);
     }
    }
-   if(f.id==='base-oven'||f.id==='tall-appliance')grid.append(el('p','Ниша духовки 595 мм'+(f.workshop.microwave?' · ниша СВЧ 380 мм':'')));
+   if(f.id==='base-oven'||f.id==='tall-appliance')grid.append(el('p','Ниша духовки '+ovenHeight(f)+' мм'+(f.workshop.microwave?' · ниша СВЧ '+microHeight(f)+' мм':'')));
    if(f.id==='base-dishwasher')grid.append(el('p','Откидная дверца и две выдвижные корзины. Модель техники показана для компоновки.'));
    if(f.id==='tall-fridge')number('fridgeSplit','Стык фасадов от низа корпуса, мм',f.workshop.split,400,f.height-400,v=>f.workshop.split=v);
   }
@@ -1823,6 +1845,11 @@ export class AIKitchenUI{
    f.id==='tall-appliance'?alignedPenalFields(f,this.app.adapter.items,kitchenFootHeight(f),this.current?.metadata.group_id):f;
   const s=kitchenSpec(fields),m=f.materials;
   const built=buildCarcass(s,{idPrefix:'questionnaire-preview',bodyMaterialId:m.body,frontMaterialId:m.front,backMaterialId:CARCASS_BACK_MATERIAL_ID,metalMaterialId:m.drawer});
+  if(s.kitchenDryer?.side&&(s.kitchenDryer.lift||s.kitchenDryer.setback!=null)){
+   const position={x:0,z:0,elevation_mm:s.elevation,rotation:0};
+   const assistant_carcass={group_id:'questionnaire-preview',spec:s,position};
+   nativeCarcassJoints(placeCarcass(built,position).map(it=>({...it,assistant_carcass})));
+  }
   for(const {key,item} of built.parts){if(materialRole(key,item)&&m.parts[key])item.body_variant_id=m.parts[key];}
   return built;
  }
@@ -1924,6 +1951,8 @@ export class AIKitchenUI{
     const zs=kitchenFoot(f.feet)?.plinth?new Set(footPlan(b.spec).map(row=>row.z)):null;
     note.textContent=zs?.size===4?' Правые ножки сдвинуты к середине по глубине, чтобы площадки не пересекались.':'';
    }
+   if(f.id==='base-oven'&&this.fixture?.kind==='hob'&&this.fixture.width+2*Math.abs(this.fixture.offset_x)>b.spec.width)
+    throw Error('Варочная панель шире доступного места. Измените её размеры в проекте или уберите её в разделе «Размеры».');
    if(f.id==='base-sink'&&(b.spec.kitchenBasket||b.spec.sinkDrawer)&&this.fixture){
     const mount=b.items.find(it=>it.item_id.endsWith(':bottom'));
     const limit=mount.width-2*Math.abs(this.fixture.offset_x);
@@ -1934,7 +1963,8 @@ export class AIKitchenUI{
     }
    }
    if(this.dryerPositions){
-    const {holes,minimum,bay}=dryerLayout(b.spec);
+    const {holes,minimum,bay,automatic,setback,minInset,maxInset,y}=dryerLayout(b.spec);
+    this.autoDryerInset=automatic;
     const table=el('table'),head=el('tr');
     table.append(el('caption',(bay?'Присадка боковины и стойки от низа и переднего края корпуса':'Присадка каждой боковины')+' · Ø'+holes[0].diameter+' × '+holes[0].depth+' мм'));
     head.append(el('th','От низа, мм'),el('th','От переднего торца, мм'));table.append(head);
@@ -1942,7 +1972,8 @@ export class AIKitchenUI{
      const marks=holes.filter(h=>h.y===y).map(h=>Number(h.fromFront.toFixed(2)).toLocaleString('ru-RU'));
      const row=el('tr');row.append(el('td',y),el('td',marks.join(' и ')));table.append(row);
     }
-    this.dryerPositions.replaceChildren(table,el('span','Для этой сушки нужен корпус от '+minimum+
+    this.dryerPositions.replaceChildren(el('div','Низ комплекта от низа корпуса '+y+' мм · отступ спереди '+setback+
+      ' мм (допустимо '+minInset+'–'+maxInset+' мм)'),table,el('span','Для этой сушки нужен корпус от '+minimum+
      ' мм. Петли в 130 мм от краёв фасада.'));
    }
    if(f.autoShelves&&f.shelves!==b.spec.shelves){f.shelves=b.spec.shelves;if(this.tab==='inside'){this.render();return;}}
@@ -1959,7 +1990,7 @@ export class AIKitchenUI{
    if(f.id==='base-oven'){
     const p=ovenPlan(b.spec);
     const info=(p.fixed?(f.workshop.ovenLayout==='closed-top'?'Закрытая ниша':'Шуфляда по высоте не проходит. Установлен фальшфасад'):'Шуфляда')+
-     (p.upper?' сверху':' снизу')+' · фасад '+p.height+' мм · ниша 595 мм.';
+     (p.upper?' сверху':' снизу')+' · фасад '+p.height+' мм · ниша '+ovenHeight(b.spec)+' мм.';
     this.status.textContent=info+' '+this.status.textContent;
     const hint=this.form.querySelector('[data-oven-hint]');if(hint)hint.textContent=info;
    }

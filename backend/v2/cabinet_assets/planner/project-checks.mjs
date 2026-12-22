@@ -1,6 +1,6 @@
 import {angleLimit,clearanceSession,viewingDoor} from './wardrobe-clearance.mjs';
 import {frameInfo} from './modus-frame.mjs';
-import {integralFront,pullBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
+import {integralFront,pullBoxes,workshopFronts,machineBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
 import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,placementError,dimensionError,kitchenRuns,kitchenSettings,tallShelfAdjustment} from './furniture-core.mjs';
 import {finishError,resolvedPanels,resolvedFinishError} from './wall-finishes.mjs';
 import {modulePriceBreakdown,kitchenPriceBreakdown} from './pricing.mjs';
@@ -50,7 +50,7 @@ function solidFeatures(room){
 function installedPulls(items,room,resolve){
   return items.flatMap(it=>{
     const t=resolve(it),parts=it.module_type==='blank'?[]:productionParts(it,t)??[];
-    return pullBoxes(it,t?.production,parts).map(b=>({...extent(world(rectangle(b),it)),minY:elevation(it,room)+b.minY,maxY:elevation(it,room)+b.maxY,id:it.item_id,group:it.assistant_carcass?.group_id,name:'ручка · '+(it.assistant_carcass?.name??it.name)}));
+    return [...pullBoxes(it,t?.production,parts),...machineBoxes(it)].map(b=>({...extent(world(rectangle(b),it)),minY:elevation(it,room)+b.minY,maxY:elevation(it,room)+b.maxY,id:it.item_id,group:it.assistant_carcass?.group_id,name:(b.label??'ручка')+' · '+(it.assistant_carcass?.name??it.name)}));
   });
 }
 function referenceOpening(part,travel,room,obstacles){
@@ -80,16 +80,18 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
   }
   const obstacles=[...items.filter(x=>x.item_id!==it.item_id&&(!own||x.assistant_carcass?.group_id!==own)).map(x=>{
     const filler=isFiller(x);
-    return {...bounds(x,room),id:x.item_id,name:filler?x.name:x.assistant_carcass?.name??x.name,filler};
+    return {...bounds(x,room),id:x.item_id,group:x.assistant_carcass?.group_id,name:filler?x.name:x.assistant_carcass?.name??x.name,filler};
   }),
     ...handles.filter(h=>h.id!==it.item_id&&(!own||h.group!==own)),...solidFeatures(room)];
   const collisions=new Map(),unknown=[];let checked=0;
+  let appliance='';
   const inspect=(polygon,y,kind)=>{
+    const prefix=kind+':'+appliance+':';
     for(const point of polygon){
       for(const axis of ['x','z']){
         const half=(axis==='x'?room.width:room.depth)/2,over=Math.abs(point[axis])-half;
         if(!(over>.5))continue;
-        const sign=Math.sign(point[axis]),key=kind+':wall:'+axis+sign;
+        const sign=Math.sign(point[axis]),key=prefix+'wall:'+axis+sign;
         const extra=Math.ceil(over);
         if(collisions.get(key)?.fix.extra>=extra)continue;
         const lateral=(axis==='x')===((it.rotation||0)%180===0);
@@ -97,40 +99,43 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
         const members=own?items.filter(i=>i.assistant_carcass?.group_id===own):[it];
         const gap=half-Math.max(...members.map(i=>sign*bounds(i,room)[edge]));
         const wall=axis==='x'?(sign>0?'B':'D'):(sign>0?'C':'A');
-        collisions.set(key,{kind,target:'стена помещения',targetId:null,fix:{extra,gap,lateral,wall}});
+        collisions.set(key,{kind,...(appliance?{appliance}:{}),target:'стена помещения',targetId:null,fix:{extra,gap,lateral,wall}});
       }
     }
     const box={...extent(polygon),...y};
-    for(const b of obstacles)if(vertical(y,b)&&overlaps(box,b)&&polygonsOverlap(polygon,rectangle(b)))collisions.set(kind+':'+b.id+':'+b.name,
-      {kind,target:b.name,targetId:b.id,...(b.filler?{targetKind:'filler'}:{})});
+    for(const b of obstacles)if(vertical(y,b)&&overlaps(box,b)&&polygonsOverlap(polygon,rectangle(b)))collisions.set(prefix+(b.group||b.id)+':'+b.name,
+      {kind,...(appliance?{appliance}:{}),target:b.name,targetId:b.id,...(b.filler?{targetKind:'filler'}:{})});
   };
   const integral=it.blank_axis==='front'?integralFront(it):null;
-  let fronts=integral?[integral]:parts.filter(p=>p.facade&&!p.fixed);
+  const special=workshopFronts(it,items);
+  let fronts=integral?[integral]:special??parts.filter(p=>p.facade&&!p.fixed);
   if(template?.production?.vitrine){
     const side=template.production.vitrine.opening;
     fronts=[{size:{x:it.width-4,y:it.height-104,z:20.5},position:{x:0,y:(it.height+100)/2,z:it.depth/2+12.25},
       hinge_side:side,open_angle:template.production.doors[0].open_angle,pivot:{x:(side==='left'?-1:1)*(it.width/2-2),z:it.depth/2+2}}];
   }
-  if(!fronts.length&&!parts.length)unknown.push('Нет данных о механизмах открывания этого модуля.');
+  if(!fronts.length&&!parts.length&&!special)unknown.push('Нет данных о механизмах открывания этого модуля.');
   for(const part of fronts){
+    appliance=part.name&&special?part.name:'';
     const {size:s,position:p}=part,y={minY:elevation(it,room)+p.y-s.y/2,maxY:elevation(it,room)+p.y+s.y/2};
     const closed=rectangle({minX:p.x-s.x/2,maxX:p.x+s.x/2,minZ:p.z-s.z/2,maxZ:p.z+s.z/2});
-    const movingPulls=pullBoxes(it,template?.production,[part]).map(b=>({polygon:rectangle(b),y:{minY:elevation(it,room)+b.minY,maxY:elevation(it,room)+b.maxY}}));
+    const movingPulls=(part.grips??pullBoxes(it,template?.production,[part])).map(b=>({polygon:rectangle(b),y:{minY:elevation(it,room)+b.minY,maxY:elevation(it,room)+b.maxY}}));
     const moving=[{polygon:closed,y},...movingPulls];
     if(part.facade?.kind==='drawer'){
-      const travel=productionHardware(it,template?.production)?.slide_length_mm;
+      const travel=part.travel??productionHardware(it,template?.production)?.slide_length_mm;
       if(!Number.isFinite(travel)||travel<=0){unknown.push('Для проверки ящика нужна длина направляющих.');continue;}
       checked++;for(const m of moving){const b=extent(m.polygon);inspect(world(rectangle({...b,maxZ:b.maxZ+travel}),it),m.y,'drawer');}continue;
     }
-    if(!part.pivot||!['left','right','up'].includes(part.hinge_side)||!Number.isFinite(part.open_angle)||part.open_angle<=0){unknown.push('Угол или ось открывания фасада не заданы; проверить механизм вручную.');continue;}
+    if(!part.pivot||!['left','right','up','down'].includes(part.hinge_side)||!Number.isFinite(part.open_angle)||part.open_angle<=0){unknown.push('Угол или ось открывания фасада не заданы; проверить механизм вручную.');continue;}
     checked++;
-    if(part.hinge_side==='up'){
+    if(part.hinge_side==='up'||part.hinge_side==='down'){
       const height=elevation(it,room);
       for(const m of moving){
         let previous=liftEnvelope(part.pivot,m,0,height);
         for(let angle=1;angle<=Math.ceil(part.open_angle);angle++){
-          const next=liftEnvelope(part.pivot,m,Math.min(angle,part.open_angle),height);
+          const next=liftEnvelope(part.pivot,m,(part.hinge_side==='down'?-1:1)*Math.min(angle,part.open_angle),height);
           const top=Math.max(previous.maxY,next.maxY);
+          if(part.hinge_side==='down'&&next.minY<-.5)collisions.set('floor:'+appliance,{kind:'door',target:'пол',targetId:null,appliance});
           if(top>room.height+.5)collisions.set('door:ceiling',{kind:'door',target:'потолок',targetId:null});
           inspect(hull([...world(rectangle(previous),it),...world(rectangle(next),it)]),
             {minY:Math.min(previous.minY,next.minY),maxY:top},'door');
@@ -157,10 +162,15 @@ export function kitchenOpeningReport(items,room,template){
   const handles=installedPulls(items,room,template),result={checked:0,hits:[],unknown:[]};
   for(const it of items){
     if(it.modus_ms161)continue;
-    if(it.module_type==='blank'&&(!it.assistant_carcass?.spec.kitchenModel||it.blank_axis!=='front'))continue;
+    if(it.module_type==='blank'&&(!it.assistant_carcass?.spec.kitchenModel||
+       it.blank_axis!=='front'&&!machineBoxes(it).length))continue;
     const t=template(it),parts=productionParts(it,t)||[],r=openingCheck(it,t,items,room,parts,handles);
     const info={id:it.item_id,name:it.assistant_carcass?.name??it.name};result.checked+=r.checked;
-    result.hits.push(...r.collisions.map(c=>({...info,text:c.text??((c.kind==='drawer'?'Выдвижение':'Открывание')+' · '+c.target)})));
+    for(const c of r.collisions){
+      const what=c.appliance||(c.kind==='drawer'?'Выдвижение':'Открывание');
+      const target=c.fix?.wall&&c.fix.extra>0?'стена '+c.fix.wall+' · не хватает '+c.fix.extra+' мм':c.target;
+      result.hits.push({...info,text:c.text??(what+' · '+target)});
+    }
     result.unknown.push(...r.unknown.map(text=>({...info,text})));
   }
   return result;
@@ -248,14 +258,14 @@ export function checkProject(scene,{template,material=()=>null,priceList=null,es
     if(adjustment?.requires_manual_native_adjustment)add('native-adjustment','warning',adjustment.note||'Полки нужно уточнить в БАЗИС.',it);
     const k=kitchenSettings(it);
     if(k&&t?.production&&k.legHeightMm!==t.production.base_height)add('native-legs','warning','Высота ножек изменена: проверить опоры и положение корпуса в БАЗИС.',it);
-    if(blank&&it.blank_axis!=='front')continue;
+    if(blank&&it.blank_axis!=='front'&&!machineBoxes(it).length)continue;
     const opening=openingCheck(it,t,items,room,parts||[],handles);mechanisms+=opening.checked;
     for(const hit of opening.collisions){
       if(hit.text){
         add('modus-opening','warning',hit.text,it,hit.tip);
         continue;
       }
-      const path=hit.kind==='drawer'?'Зона выдвижения шуфляды':'Траектория фасада';
+      const path=hit.appliance?'Открывание · '+hit.appliance:hit.kind==='drawer'?'Зона выдвижения шуфляды':'Траектория фасада';
       add(hit.targetKind==='filler'?'opening-filler':'opening',hit.targetKind==='filler'?'error':'warning',
         hit.targetKind==='filler'?path+' пересекает бленду «'+hit.target+'».':path+' пересекает объект «'+hit.target+'».',it,
         hit.kind==='drawer'?'Запас пространства рассчитан по длине направляющей. Уточните фактический ход.':'Проверено движение от закрытого положения до заданного угла.',

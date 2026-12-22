@@ -819,7 +819,7 @@ async function openKitchenAlbumFlow(){
     save:async()=>{if(!state.items.length)throw Error('Добавьте мебель в проект.');await saveProject();},
     snapshot:cleanSnapshot,
     workshopAllowed:$('download-drawing-package')?.hidden===false,
-    setOrderNumber:value=>{state.albumSettings={order_number:value};updateAll();},
+    setOrderNumber:value=>{state.albumSettings={...state.albumSettings,order_number:value};updateAll();},
     hasCurrentView:Boolean(currentView),
     preferCurrent:Boolean(currentView&&plannerScene?.renderRooms?.id),
     capture:async(mode,view='full',style='lived_in',thumbnail=false)=>{

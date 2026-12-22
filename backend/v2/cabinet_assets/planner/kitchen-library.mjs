@@ -31,6 +31,20 @@ export function moduleFields(raw,planning){
  }
  return f;
 }
+export async function listKitchenModules(bridge){
+ const result=[],ids=new Set();
+ for(;;){
+  const page=await bridge.request(api+'?kind=kitchen&offset='+result.length+'&q=');
+  const next=page.items.filter(item=>!ids.has(item.id));
+  if(!next.length&&page.more)throw Error('Библиотека изменилась. Загрузите список заново.');
+  next.forEach(item=>{ids.add(item.id);result.push(item);});
+  if(!page.more)return result;
+ }
+}
+export async function prepareModules(bridge,plan){
+ const used=new Set([...plan.lower,...plan.upper].map(u=>u?.source).filter(Boolean));
+ for(const item of used)await materials(bridge,item.spec);
+}
 async function materials(bridge,s){
  const m=s.kitchenMaterials;
  await fetchBoards(bridge,{[tierOf(s.kitchenModel)]:{...s.workRules,body:{id:m.body,thickness:s.thickness}}});

@@ -1,3 +1,5 @@
+import {ovenHeight,microHeight} from './cabinet_assets/planner/appliance-installation.mjs';
+import {upperOvenFront} from './cabinet_assets/planner/kitchen-workshop.mjs';
 import {routeIssue} from './cabinet_assets/planner/hood-route.mjs';
 import {kitchenKBPlans} from './cabinet_assets/planner/kitchen-upper-kb.mjs';
 // Server-side projection of the same pinned, elastic parts used by the planner and BAZIS export.
@@ -317,7 +319,9 @@ function assistantAppliance(item,byId){
     const roof=panel('top'),y=item.elevation_mm+item.height;
     return roof?.elevation_mm>y?[{...span,name:'Холодильник',y,height:roof.elevation_mm-y,front:false}]:[];
   }
-  const slots=[['oven-support','Духовка',595],['micro-support','СВЧ',380]];
+  // For a top drawer, oven-support is above the appliance.
+  const slots=[[upperOvenFront(spec)?'bottom':'oven-support','Духовка',ovenHeight(spec)],
+    ['micro-support','СВЧ',microHeight(spec)]];
   return slots.flatMap(([key,name,height])=>{
     const support=panel(key);
     return support?[{...span,name,y:support.elevation_mm+support.height,height,front:true}]:[];

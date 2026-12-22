@@ -295,3 +295,21 @@ dialog.kitchen-parameters{
 #ai-kitchen-dialog .ai-picked-shelf>div button{font-size:12px;padding:4px 9px;min-height:26px}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) .wardrobe-live canvas{cursor:grab}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog) .mf-preview-views button{font-size:12px;min-height:28px;padding:4px 7px}
+
+.kitchen-layout-library:not(:empty){display:flex;flex-wrap:wrap;gap:8px;max-height:180px;overflow:auto;padding:8px 0}
+.kitchen-layout-library label{display:flex;align-items:center;gap:6px;border:1px solid #c5d6ca;border-radius:8px;padding:8px;overflow-wrap:anywhere}
+.kitchen-layout-library label:has(:checked){background:#edf5ee}
+.kitchen-layout-library input[type=checkbox]{width:17px;min-height:17px;height:17px;accent-color:#17513b}
+.kitchen-layout-band span{overflow-wrap:anywhere}
+
+.kitchen-opening-alert:not([hidden]){background:#fff1d4;color:#74340c;border:1px solid #d6aa59;font-weight:650}
+.planner-client .kitchen-opening-alert,.kitchen-opening-alert[hidden]{display:none!important}
+
+#ai-kitchen-dialog .dryer-gap-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-self:start}
+#ai-kitchen-dialog .dryer-gap-presets button{padding-inline:6px;min-width:0}
+#kitchen-row-gallery>button+button{margin:6px 0 0 8px}
+#kitchen-row-gallery .kitchen-opening-list{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+#kitchen-row-gallery .kitchen-opening-list p{margin:12px 0 4px;color:#23483a}
+#kitchen-row-gallery .kitchen-opening-list button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+.appliance-opening-legend{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:8px;background:#eff5f0;color:#204635;font-size:13px}
+.appliance-opening-legend svg{flex:none}

@@ -224,7 +224,8 @@ def render(name, scene, materials, hero, detail=None, photo=True, *, material_vi
         text(f'{number:02d} / {page_count:02d}', W-90, 30, 54, 8, color=MUTED)
         return H-66-title_height-18
 
-    pricing = price_summary(price)
+    hidden=(scene.get('albumSettings') or {}).get('hide_prices') is True
+    pricing = {'caption':''} if hidden else price_summary(price)
     order = draw_cover(c, name, scene, hero, pricing['caption'], brand)
     c.showPage()
 
@@ -304,23 +305,24 @@ def render(name, scene, materials, hero, detail=None, photo=True, *, material_vi
             c.setLineWidth(.5)
             c.line(M, top, W-M, top)
             left = M+4
-            amount = pricing['amount'] if pricing['caption'] else 'Уточнит менеджер'
-            text(pricing['label'] + ' — ' + amount, left, top-(9 if compact else 17),
-                 W/2-M, 12 if compact else 15, color=HexColor('#252525'))
-            date_caption = 'Расчёт от ' + pricing['date'] if pricing['date'] else ''
-            if pricing['note']:
-                date_caption = ' от '.join(filter(None, (pricing['note'], pricing['date'])))
-            if date_caption:
-                text(date_caption, left, bottom+(15 if compact else 32),
-                     W/2-M, 8 if compact else 10, color=MUTED)
-            row_height = 15 if compact else 23
-            y = bottom + (height + row_height)/2 - 4
-            for key, title in (('material_work', 'Материал и работа'), ('hardware', 'Фурнитура')):
-                c.setFillColor(HexColor('#252525'))
-                c.setFont('Sales', 9 if compact else 11)
-                c.drawString(W*.55, y, title)
-                c.drawRightString(W-M-4, y, pricing['groups'][key])
-                y -= row_height
+            if not hidden:
+                amount = pricing['amount'] if pricing['caption'] else 'Уточнит менеджер'
+                text(pricing['label'] + ' — ' + amount, left, top-(9 if compact else 17),
+                     W/2-M, 12 if compact else 15, color=HexColor('#252525'))
+                date_caption = 'Расчёт от ' + pricing['date'] if pricing['date'] else ''
+                if pricing['note']:
+                    date_caption = ' от '.join(filter(None, (pricing['note'], pricing['date'])))
+                if date_caption:
+                    text(date_caption, left, bottom+(15 if compact else 32),
+                         W/2-M, 8 if compact else 10, color=MUTED)
+                row_height = 15 if compact else 23
+                y = bottom + (height + row_height)/2 - 4
+                for key, title in (('material_work', 'Материал и работа'), ('hardware', 'Фурнитура')):
+                    c.setFillColor(HexColor('#252525'))
+                    c.setFont('Sales', 9 if compact else 11)
+                    c.drawString(W*.55, y, title)
+                    c.drawRightString(W-M-4, y, pricing['groups'][key])
+                    y -= row_height
             assembly = 'Для самостоятельной сборки. Монтаж и доставка оговариваются отдельно.'
             terms = 'Согласуйте размеры, материалы и комплектацию. Состав фурнитуры, обработку и комплектность подтверждаем перед заказом. Техника и декор на изображении не означают включение в поставку.'
             text(assembly+' '+terms, M, 98 if compact else 120, W-2*M, 8.5 if compact else 10, color=MUTED)

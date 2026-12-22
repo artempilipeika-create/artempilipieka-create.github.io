@@ -16,11 +16,15 @@ export function hoodDimensions(s){
   ['diameter',80,315,'Диаметр выреза'],['channel',h.diameter+10,h.bay-4*t,'Ширина канала в свету'],
   ['coverDepth',rearClearance(s)+h.diameter+t+10,s.depth-5,'Глубина зашивки от стены'],['levels',0,3,'Полки']])
   if(!Number.isInteger(h[k])||h[k]<min||h[k]>max)throw Error(label+' · от '+min+' до '+max+(k==='levels'?'':' мм')+'.');
+ if(h.deviceDepth!=null&&(h.kind!=='custom'||!Number.isInteger(h.deviceDepth)||h.deviceDepth<100||h.deviceDepth>s.depth-t-18))
+  throw Error('Для вытяжки за лицевой планкой доступно '+(s.depth-t-18)+' мм по глубине. Проверьте карту прибора.');
  const start=h.align==='left'?0:h.align==='right'?space:h.align==='custom'?h.offset:Math.floor(space/2);
  if(!Number.isInteger(start)||start<0||start>space)throw Error('Смещение секции от левого края от 0 до '+space+' мм.');
  const gaps=[start,space-start].map(v=>v?v-t:0);
  if(gaps.some((v,i)=>[start,space-start][i]&&v<80))throw Error('Боковому отсеку нужно 80 мм в свету. Сместите вытяжку к краю или увеличьте корпус.');
  const x=start+h.bay/2,rear=rearClearance(s),z=Math.round((h.coverDepth-t+rear)/2);
+ if(h.deviceDepth!=null&&h.deviceDepth+5<z+h.diameter/2)
+  throw Error('Вырез воздуховода выходит за габарит прибора по глубине. Нужна глубина от '+Math.ceil(z+h.diameter/2-5)+' мм или другая глубина зашивки.');
  return {start,gaps,x,z,rear};
 }
 export function verticalRoute(s){

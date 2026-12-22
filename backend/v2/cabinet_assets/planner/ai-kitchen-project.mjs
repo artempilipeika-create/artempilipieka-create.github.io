@@ -708,7 +708,10 @@ function saveOneKitchen(adapter,{fields,current=null,replaceSource=null,heightId
       if(replaceSource[property]!=null)it[property]=replaceSource[property];
     }
     const kind=spec.kitchenModel==='base-oven'?'hob':spec.kitchenModel==='base-drawer-unit'?null:'sink';
-    const sink=fit===undefined?(!update&&kind?defaultFixture(kind):it.worktop_fixture):fit;
+    // A compact oven may be narrower than the stock hob. Do not invent
+    // a cutout or shrink a real fitting previously chosen by the user.
+    const suggested=!update&&kind?defaultFixture(kind):it.worktop_fixture;
+    const sink=fit!==undefined?fit:!update&&kind==='hob'&&suggested.width>it.width?null:suggested;
     if(sink)it.worktop_fixture={...sink};else delete it.worktop_fixture;
    }
   }

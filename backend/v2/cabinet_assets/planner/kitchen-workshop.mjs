@@ -1,3 +1,4 @@
+import {ovenHeight,microHeight,mountProblem} from './appliance-installation.mjs';
 import {drawerGaps} from './facade-gaps.mjs';
 import {magicLayout} from './kitchen-magic-corner.mjs';
 import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
@@ -53,6 +54,11 @@ export function workshopOptions(id,stored={}){
   if(stored.returnDepth!=null)o.returnDepth=stored.returnDepth;
   if(stored.returnProjection!=null)o.returnProjection=stored.returnProjection;
  }
+ if(stored.mount&&['base-oven','tall-appliance','tall-fridge'].includes(id)){
+  o.mount={...stored.mount};
+  if(id==='tall-appliance'&&(stored.microwave??true))o.mount.micro??=380;
+  else {delete o.mount.micro;delete o.mount.microHand;}
+ }
  if(id==='base-oven')o.ovenLayout=stored.ovenLayout??'oven-top';
  if(id==='base-drawer-unit')o.drawers=stored.drawers??2;
  if(appliancePenal(id)){
@@ -84,7 +90,7 @@ const decorativeOvenGola=s=>s.kitchenStandard>=3&&s.kitchenModel==='base-oven'&&
 export const upperOvenFront=s=>s.kitchenModel==='base-oven'&&['drawer-top','closed-top'].includes(s.workshop?.ovenLayout);
 export function ovenPlan(s){
  const t=s.thickness,gola=decorativeOvenGola(s),upper=upperOvenFront(s);
- const start=upper?t+595:0,limit=s.height-(gola?57:0)-(upper?0:595);
+ const start=upper?t+ovenHeight(s):0,limit=s.height-(gola?57:0)-(upper?0:ovenHeight(s));
  const bottom=start+1.5,top=limit+(upper&&gola?27:0)-1.5;
  const height=top-bottom,product=handleCatalogue[s.workshop?.pull];
  const grip=product?.edgeRise??(product?.family==='monblan'?16.9:0);
@@ -98,7 +104,7 @@ export function ovenPlan(s){
 export const ovenBottomRecess=s=>s.kitchenModel==='base-oven'&&!upperOvenFront(s)&&(decorativeOvenGola(s)||s.workshop?.ovenLayout&&ovenPlan(s).fixed)?20:0;
 export function ovenLevel(s){
  if(upperOvenFront(s))return s.thickness;
- return s.kitchenModel==='base-oven'?s.height-595-(decorativeOvenGola(s)?57:0):s.workshop.ovenLevel;
+ return s.kitchenModel==='base-oven'?s.height-ovenHeight(s)-(decorativeOvenGola(s)?57:0):s.workshop.ovenLevel;
 }
 // The shallow drawer must clear the underside of the oven support with its runner installed.
 function ovenDrawerFits(s){
@@ -106,7 +112,7 @@ function ovenDrawerFits(s){
  const runnerTop=sideBottom+40+22.5;
  return platform-3>=75&&runnerTop<=platform-s.thickness-drawerClearance;
 }
-export function ovenEnd(s){return ovenLevel(s)+595+(s.workshop.microwave?18+380:0);}
+export function ovenEnd(s){return ovenLevel(s)+ovenHeight(s)+(s.workshop.microwave?(s.thickness??18)+microHeight(s):0);}
 export function usesAutomaticKitchenShelves(id){
  return ['wall-swing','wall-corner','wall-vitrine','tall-appliance','tall-storage','tall-open','tall-vitrine'].includes(id);
 }
@@ -123,15 +129,16 @@ export function validateWorkshop(s){
  const id=s.kitchenModel,o=s.workshop;if(!o)return;
  if(isCorner(id)&&(!Number.isInteger(o.blind*2)||o.blind<150||s.width-o.blind<300||s.width-o.blind>upperOpeningMax(o)||!['left','right'].includes(s.front?.swing)))throw Error('Для глухого угла оставьте дверной проём 300–'+upperOpeningMax(o)+' мм и выберите сторону петель.');
  if(id==='base-corner'&&s.kitchenStandard>=4&&(!['applied','edge'].includes(o.cornerFinish)||o.cornerFinish==='edge'&&(!Number.isInteger(o.edgeDepth)||o.edgeDepth<1||o.edgeDepth>s.depth)))throw Error('Проверьте исполнение и глубину бленды на торец.');
- if(['base-oven','tall-appliance','tall-fridge'].includes(id)&&s.width!==600)throw Error('Под эту компоновку техники нужна ширина 600 мм.');
+ const issue=mountProblem(s);if(issue)throw Error(issue);
+ if(!o.mount&&['base-oven','tall-appliance','tall-fridge'].includes(id)&&s.width!==600)throw Error('Под эту компоновку техники нужна ширина 600 мм.');
  if(['base-oven','tall-appliance','base-dishwasher','tall-fridge'].includes(id)&&s.depth<550)throw Error('Этой компоновке техники нужна глубина от 550 мм.');
  if(id==='base-dishwasher'&&![450,600].includes(s.width))throw Error('Выберите посудомойку 450 или 600 мм.');
  if(id==='base-oven'&&o.ovenLayout){
   if(!['oven-top','drawer-top','closed-top'].includes(o.ovenLayout))throw Error('Выберите компоновку духовки.');
-  const p=ovenPlan(s),minimum=595+s.thickness+44+(p.gola?57:0);
-  if(s.height<minimum)throw Error('Для ниши 595 мм, полки и скрытого крепления фальшфасада нужна высота от '+minimum+' мм. Не хватает '+(minimum-s.height)+' мм.');
+  const p=ovenPlan(s),minimum=ovenHeight(s)+s.thickness+44+(p.gola?57:0);
+  if(s.height<minimum)throw Error('Для ниши '+ovenHeight(s)+' мм, полки и скрытого крепления фальшфасада нужна высота от '+minimum+' мм. Не хватает '+(minimum-s.height)+' мм.');
  }else if(id==='base-oven'&&ovenLevel(s)<(decorativeOvenGola(s)?2*s.thickness:120))throw Error('Над нижней шуфлядой нужно сохранить нишу духовки 595 мм.');
- if(appliancePenal(id)&&(o.ovenLevel<300||o.ovenLevel>1050||ovenEnd(s)+18+150>s.height||![0,1,2].includes(o.drawers)))throw Error('При этой высоте фасадов проверьте место для ниши духовки 595 мм'+(o.microwave?' и СВЧ 380 мм.':'.'));
+ if(appliancePenal(id)&&(o.ovenLevel<300||o.ovenLevel>1050||ovenEnd(s)+18+150>s.height||![0,1,2].includes(o.drawers)))throw Error('При этой высоте фасадов проверьте место для ниши духовки '+ovenHeight(s)+' мм'+(o.microwave?' и СВЧ '+microHeight(s)+' мм.':'.'));
  if(id==='base-drawer-unit'&&![2,3].includes(o.drawers))throw Error('Выберите две или три шуфляды.');
  if(id==='tall-cargo')cargoLayout(s);
  if(id==='tall-fridge'&&(o.split<400||o.split>s.height-400))throw Error('Проверьте высоту стыка двух фасадов холодильника.');
@@ -424,7 +431,7 @@ export function workshopBoards(s,add,sides){
    add('oven-fixed','Фальшфасад '+(layout.upper?'над духовкой':'под духовкой'),'front',layout.height,w-3,18,0,layout.bottom,d/2+9,'1111');
   }
   if(id==='tall-appliance'){
-   if(o.microwave)platform('micro-support','Полка под СВЧ',ovenLevel(s)+595);
+   if(o.microwave)platform('micro-support','Полка под СВЧ',ovenLevel(s)+ovenHeight(s));
    const upperPull=s.front?.handles?.['door-upper-'+side];
    const upperSetback=revisedPenalDatum(s)?edgeHandleSetback(upperPull,'bottom'):0;
    platform('appliance-cap','Полка над техникой',ovenEnd(s),upperSetback);

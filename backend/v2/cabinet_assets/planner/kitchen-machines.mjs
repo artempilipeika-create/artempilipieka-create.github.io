@@ -1,3 +1,4 @@
+import {ovenHeight,microHeight} from './appliance-installation.mjs';
 import {Group} from './vendor/three.module.js';
 import {ovenLevel,ovenBottomRecess} from './kitchen-workshop.mjs';
 
@@ -38,20 +39,20 @@ export function addKitchenMachine(factory,group,item,ghost){
  if(key!=='bottom')return;
  if(id!=='base-oven'&&id!=='tall-appliance')return;
  function appliance(base,h,depth,micro){
-  const f=(s.depth+ovenBottomRecess(s))/2, w=595,frame=part();
+  const f=(s.depth+ovenBottomRecess(s))/2, w=s.width-5,frame=part();
   if(id==='base-oven'){frame.userData.role='appliance-slot';frame.userData.appliance='oven';}
   box(frame,'appliance',s.width-42,h-20,depth,0,base+h/2,f-depth/2);
   box(frame,'applianceGlass',w,h-3,13,0,base+h/2,f+9);
   box(frame,'handle',w-8,43,9,0,base+h-24,f+19);
   const pane=box(frame,'glass',w-110,h-140,7,0,base+(h-85)/2,f+19);pane.userData.workshopGlass=true;
   box(frame,'applianceGlass',112,25,5,0,base+h-23,f+26);
-  for(const x of [-210,210])box(frame,'appliance',20,22,12,x,base+h-22,f+27);
-  for(const x of [-165,165])box(frame,'handle',12,12,22,x,base+h-68,f+26);
-  box(frame,'handle',360,12,14,0,base+h-68,f+39);
+  for(const x of [-1,1].map(n=>n*Math.min(210,w/2-36)))box(frame,'appliance',20,22,12,x,base+h-22,f+27);
+  for(const x of [-1,1].map(n=>n*Math.min(165,w/2-45)))box(frame,'handle',12,12,22,x,base+h-68,f+26);
+  box(frame,'handle',Math.min(360,w-60),12,14,0,base+h-68,f+39);
   for(let i=1;i<=(micro?1:3);i++)box(frame,'handle',w-135,3,100,0,base+45+i*(h-145)/4,f-15);
  }
- const base=ovenLevel(s);appliance(base,595,Math.min(545,s.depth-8),false);
- if(s.workshop.microwave)appliance(base+613,380,345,true);
+ const base=ovenLevel(s);appliance(base,ovenHeight(s),Math.min(s.workshop.mount?.depth??545,s.depth-8),false);
+ if(s.workshop.microwave)appliance(base+ovenHeight(s)+s.thickness,microHeight(s),345,true);
 }
 export function poseDishwasher(group,open){
  const door=group.userData.dishwasherDoor;if(!door)return;

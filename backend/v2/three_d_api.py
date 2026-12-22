@@ -1090,6 +1090,7 @@ class PresentationView(StrictModel):
         return self
 
 class AlbumSettings(StrictModel):
+    hide_prices: bool = Field(default=False,strict=True,exclude_if=lambda v:not v)
     order_number: str=Field(default='',max_length=60)
 
 def _validate_back_seams(items):
@@ -1798,8 +1799,9 @@ def router(settings):
                     error(409, 'Проект изменился. Откройте альбом заново.')
                 materials = project_materials(conn, row['scene'], visuals)
                 price = None
-                priced = wardrobe_estimate_api.can_price(user)
-                if 'client' in user['roles'] or not priced:
+                hidden = (row['scene'].get('albumSettings') or {}).get('hide_prices') is True
+                priced = not hidden and wardrobe_estimate_api.can_price(user)
+                if not hidden and ('client' in user['roles'] or not priced):
                     price = wardrobe_estimate_api.issued_album_price(conn, project_id, row['version'])
                 offer = wardrobe_estimate_api.calculate_for_user(conn,user,row['scene']) if price is None and priced else None
             if offer is not None:
@@ -1815,7 +1817,7 @@ def router(settings):
                 Image.new('RGB', (8, 6), '#f6f3ed').save(probe, 'JPEG')
                 hero, detail, photo = probe.getvalue(), None, False
             geometry = None if body.elevation_geometry is None else [g.model_dump() for g in body.elevation_geometry]
-            summary = kitchen_album.price_summary(price)
+            summary = {'hidden':True} if hidden else kitchen_album.price_summary(price)
             with document_language(user.get('language')):
                 if body.edition=='r05':
                     from .album_r05 import client as render_r05

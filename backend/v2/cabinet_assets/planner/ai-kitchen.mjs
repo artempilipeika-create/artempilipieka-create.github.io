@@ -116,6 +116,7 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
  return {id,...(s?.kitchenHood?{kitchenHood:structuredClone(s.kitchenHood)}:{}),
    ...(s?.kitchenVent?{kitchenVent:structuredClone(s.kitchenVent)}:{}),...(id.startsWith('wall-')?{hanger:s?s.hanger??null:'auto'}:{}),...(id==='wall-dryer'?{dryerArticle:s?.kitchenDryer?.article??'38402',dryerGap:s?.kitchenDryer?.gap??250,
+    dryerLift:s?.kitchenDryer?.lift??0,dryerInset:s?.kitchenDryer?.setback,
     dryerFixings:Array.from({length:5},(_,i)=>s?.kitchenDryer?.fixings?.[i]??(i<s?.kitchenDryer?.count?'95388':shelfFixing??'95388')),
     dryerSide:s?.kitchenDryer?.side??'right',dryerFull:s?.kitchenDryer?.full??false,dryerCount:s?.kitchenDryer?.count??1}:{}),width:s?.width??m.defaultWidth??600,height:(s?.height??m.height??720)+(upper?.height??0),depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
    ...(isBase(id)?{worktopDepth:worktopDepth??s?.kitchenWorktop?.depth??600,rearGap:s?assemblyRearGap(s,surroundLayout(s).frontProjection,worktopDepth):null,...(s?.kitchenWorktop?.offsets?{offsets:{...s.kitchenWorktop.offsets}}:{})}:{}),
@@ -407,7 +408,7 @@ function setKitchenDrawerBank(s,f,article,position){
  const pull=drawerPullSetting(article,position);
  const samePull=reference?.pull===article&&JSON.stringify(reference?.position)===JSON.stringify(position??null);
  const {faces:_faces,hidden:oldHidden,series:_series,...bank}=saved??{};
- if(f.id==='base-oven'&&['drawer-top','closed-top'].includes(s.workshop.ovenLayout))bank.bottomOffset=s.thickness+595;
+ if(f.id==='base-oven'&&['drawer-top','closed-top'].includes(s.workshop.ovenLayout))bank.bottomOffset=s.thickness+(s.workshop.mount?.oven??595);
  if(f.drawerSeries)bank.series=f.drawerSeries;
  if(f.hiddenDrawer){
   if(f.id!=='base-drawer-unit'||heights.length!==2||![0,1].includes(f.hiddenDrawer.behind))

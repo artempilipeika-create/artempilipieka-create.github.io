@@ -110,6 +110,8 @@ def cover(c,name,reference,brand,hero,views,photo,summary,finish,date):
     image=ImageReader(BytesIO(hero))
     iw,ih=image.getSize()
     captions=('План и расположение','Прозрачные виды и размеры','Материалы и фурнитура','Комплектация и стоимость')
+    if summary.get('hidden'):
+        captions=captions[:-1]
     count=sum(v.tier!='shared' for v in views)
     extent=xr.envelope(views)
     summary['cover']={'extent':extent,'modules':count,'finish':str(finish or '')[:80],'title':name[:100]}
@@ -130,7 +132,7 @@ def cover(c,name,reference,brand,hero,views,photo,summary,finish,date):
         if finish:
             paragraph(c,fit_text(finish,337,'SalesBold',10),LEFT+15,bottom+72,188,10,True,PALE)
         c.drawImage(image,264,bottom,image_width,image_height,preserveAspectRatio=True,anchor='c',mask='auto')
-        width=SPAN/4
+        width=SPAN/len(captions)
         for i,caption in enumerate(captions,2):
             x=LEFT+(i-2)*width
             y=(bottom+52)/2-5
@@ -159,9 +161,10 @@ def cover(c,name,reference,brand,hero,views,photo,summary,finish,date):
         block(c,372,71,RIGHT-372,H-126,FOG)
         c.drawImage(image,372,71,RIGHT-372,H-126,preserveAspectRatio=True,anchor='c',mask='auto')
     rule(c,LEFT,52,RIGHT)
-    text(c,LEFT,24,'A3    /    01 из 05',10,True,DEEP)
-    text(c,213,24,summary.get('note') or ('Смета от '+str(date) if date else ''),11,False,GOLD if summary.get('note') else MUTED,300)
-    text(c,RIGHT,24,'Стоимость проекта     '+summary['amount'],16,True,DEEP,620,True)
+    text(c,LEFT,24,f'A3    /    01 из {len(captions)+1:02d}',10,True,DEEP)
+    if not summary.get('hidden'):
+        text(c,213,24,summary.get('note') or ('Смета от '+str(date) if date else ''),11,False,GOLD if summary.get('note') else MUTED,300)
+        text(c,RIGHT,24,'Стоимость проекта     '+summary['amount'],16,True,DEEP,620,True)
     c.showPage()
 
 
@@ -397,11 +400,17 @@ def client(name,scene,materials,visuals,hero,photo,price,offer,summary,brand,ver
     c=Canvas(outputs,pagesize=(W,H),pageCompression=1)
     c.setTitle(brand+'   /   '+name)
     c.setAuthor(brand)
+    hidden=(scene.get('albumSettings') or {}).get('hide_prices') is True
+    if hidden:
+        price=offer=None
+        summary.clear()
+        summary['hidden']=True
+    page_count=4 if hidden else 5
     stock_list=list(finishes(scene,materials,visuals))
     finish=next((title for role,title,_ in stock_list if 'Корпус' in role and title!='Материал уточняется'),None)
     cover(c,name,ref,brand,hero,views,photo,summary,finish,(price or {}).get('date'))
     def start(n,title,sub):
-        header(c,name,ref,brand,'Альбом заказчика',title,sub,n,5)
+        header(c,name,ref,brand,'Альбом заказчика',title,sub,n,page_count)
     start(2,'План и расположение модулей','Вид сверху. Размеры модулей указаны в порядке Ш × В × Г, мм. Номера общие для всех четырёх документов.')
     locations(c,views)
     c.showPage()
@@ -414,11 +423,12 @@ def client(name,scene,materials,visuals,hero,photo,price,offer,summary,brand,ver
     start(4,'Материалы и фурнитура','Образцы покрытий и комплектующие выбранной версии. Точный оттенок сверяйте по образцу.')
     gallery(c,stock_list,fittings)
     c.showPage()
-    start(5,'Комплектация и стоимость заказа','Суммы в '+(price or {}).get('currency','BYN')+'   /   '+str((price or {}).get('date') or 'Цены уточняются'))
-    cost(c,price,offer,fittings,summary)
-    c.showPage()
+    if not hidden:
+        start(5,'Комплектация и стоимость заказа','Суммы в '+(price or {}).get('currency','BYN')+'   /   '+str((price or {}).get('date') or 'Цены уточняются'))
+        cost(c,price,offer,fittings,summary)
+        c.showPage()
     c.save()
-    summary.update(pages=5,hardwarePages=1 if fittings else 0)
+    summary.update(pages=page_count,hardwarePages=1 if fittings else 0)
     return outputs.getvalue()
 
 

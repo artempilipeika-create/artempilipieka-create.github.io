@@ -1,7 +1,9 @@
+import {ovenLevel,ovenBottomRecess} from './kitchen-workshop.mjs';
+import {ovenHeight,microHeight} from './appliance-installation.mjs';
 import {drawerPullSetting} from './kitchen-handles.mjs';
 import {doorHandle} from './wardrobe-door-hardware.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
-import {angleLimit,hingePose,viewingDoor} from './wardrobe-clearance.mjs';
+import {angleLimit,hingePose,viewingDoor,slidingKey,drawerStroke,leafKey} from './wardrobe-clearance.mjs';
 import {handlePlacement} from './wardrobe-door-layout.mjs';
 export function integralFront(it){
  if(!viewingDoor(it))return null;
@@ -19,7 +21,7 @@ export function nativePullPose(it,p,f,side,cells){
  return {x:side==='up'||drawer?f.cx:f.cx+sign*(f.w/2-50),y:drawer?f.cy+f.h/2-36:bottom?f.cy-f.h/2+50:f.cy+f.h/2-50,length:drawer?Math.min(160,f.w*.34):80,horizontal:drawer||side==='up'};
 }
 function fittedBox(h,cx,low,cz,width,depth){
- if(!h?.part.bounds)return [];
+ if(!h?.part?.bounds)return [];
  const [lo,hi]=h.part.bounds,c=Math.cos(h.angle*Math.PI/180),s=Math.sin(h.angle*Math.PI/180),xs=[],ys=[],zs=[];
  for(const rawX of [lo[0],hi[0]])for(const y of [lo[1],hi[1]])for(const z of [lo[2],hi[2]]){
   const x=h.back?-rawX:rawX;xs.push(cx-width/2+h.x+x*c-y*s);ys.push(low+h.y+x*s+y*c);zs.push(cz+(h.back?-1:1)*(depth/2+z));
@@ -41,4 +43,46 @@ export function pullBoxes(it,production,parts){
   }
   return boxes;
  });
+}
+
+
+// Virtual fronts for the motion solver only. Their local origin is the
+// supporting board or the existing facade, never a new manufacturing blank.
+export function cookingFronts(it){
+ const s=it.assistant_carcass?.spec;
+ if(leafKey(it)!=='bottom'||!['base-oven','tall-appliance'].includes(s?.kitchenModel))return [];
+ const z=(s.depth+ovenBottomRecess(s))/2,w=s.width-5;
+ const panel=(name,base,h,micro=false)=>{
+  const hand=micro?(s.workshop.mount?.microHand??'left'):'down';
+  const pull=Math.min(360,w-60)/2;
+  return {name,facade:{kind:'door'},size:{x:w,y:h-3,z:13},position:{x:0,y:base+h/2,z:z+9},
+   hinge_side:hand,open_angle:90,pivot:{x:hand==='left'?-w/2:w/2,y:base,z:z+15.5},
+   grips:[{minX:-pull,maxX:pull,minY:base+h-74,maxY:base+h-62,minZ:z+15.5,maxZ:z+46}]};
+ };
+ const bottom=ovenLevel(s);
+ return [panel('Духовка',bottom,ovenHeight(s)),...(s.workshop.microwave?
+  [panel('СВЧ',bottom+ovenHeight(s)+s.thickness,microHeight(s),true)]:[])];
+}
+export function machineBoxes(it){
+ return cookingFronts(it).flatMap(({size:s,position:p,grips,name})=>[
+  {minX:-s.x/2,maxX:s.x/2,minY:p.y-s.y/2,maxY:p.y+s.y/2,minZ:p.z-s.z/2,maxZ:p.z+s.z/2,label:name},
+  ...grips.map(b=>({...b,label:'ручка · '+name}))]);
+}
+export function workshopFronts(it,items){
+ const g=it.assistant_carcass;
+ if(!g?.spec.kitchenModel)return null;
+ const key=leafKey(it);
+ if(key==='bottom')return cookingFronts(it);
+ if(it.blank_axis!=='front')return null;
+ const part={size:{x:it.width,y:it.height,z:it.depth},position:{x:0,y:it.height/2,z:0},facade:{kind:'door'}};
+ if(key==='dishwasher-face')return [{...part,name:'Посудомойка',hinge_side:'down',open_angle:86.4,pivot:{y:0,z:0}}];
+ if(/^fridge-(upper|lower)$/.test(key)){
+  const side=g.spec.workshop?.mount?.hand;
+  if(!side)return null;
+  return [{...part,name:'Холодильник',hinge_side:side,open_angle:90,pivot:{x:(side==='left'?-1:1)*it.width/2,z:it.depth/2}}];
+ }
+ if(key==='oven-fixed'||/^corner-(blind|strip)/.test(key)||key==='hood-face')return [];
+ const slide=slidingKey(it);
+ if(slide)return [{...part,facade:{kind:'drawer'},travel:drawerStroke(items,g.group_id,slide)}];
+ return null;
 }

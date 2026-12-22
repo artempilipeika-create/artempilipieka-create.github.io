@@ -173,8 +173,11 @@ export class WardrobeEstimateUI{
     const hasPanels=this.app.bridge.estimateAccess()&&this.app.adapter.items.length;
     const client=this.app.workspace?.isClient()===true;
     this.button.hidden=client||!hasPanels;
-    this.clientPrice.hidden=!client||!hasPanels;
-    if(!hasPanels){
+    const hide=client&&this.app.adapter.state?.albumSettings?.hide_prices===true;
+    document.body.classList.toggle('mf-private-prices',hide);
+    this.clientPrice.hidden=!client||!hasPanels||hide;
+    if(hide)this.clientPrice.textContent='';
+    if(!hasPanels||hide){
       clearTimeout(this.timer);
       if(this.key!==null){this.key=null;this.revision++;this.quote=null;}
       if(this.dialog.open)this.dialog.close();

@@ -30,7 +30,8 @@ export function dryerWidthAdvice(width){
 export function setDryerWidth(f,width){
  const selected=dryerAtWidth(width,f.dryerArticle);
  if(!selected)throw Error(dryerWidthAdvice(width));
- f.width=width;f.dryerArticle=selected.article;
+ f.width=width;if(f.dryerArticle!==selected.article){delete f.dryerLift;delete f.dryerInset;}
+ f.dryerArticle=selected.article;
  if(width>600)f.swing='pair';
  if(selected.profile)f.workLight=false;
 }
@@ -42,6 +43,7 @@ export function setDryerBody(f,width){
 export function selectDryerKit(f,width){
  const selected=dryerAtWidth(width,f.dryerArticle);
  if(!selected)throw Error(dryerWidthAdvice(width));
+ if(f.dryerArticle!==selected.article){delete f.dryerLift;delete f.dryerInset;}
  f.dryerArticle=selected.article;
  if(selected.profile)f.workLight=false;
  setDryerBody(f,f.width);
@@ -60,8 +62,8 @@ export function dryerBay(s){
  return {left,free,mid:(left?-1:1)*(p.width-s.width/2-9),base,top,levels};
 }
 // The clear gap above the shelf excludes both the roof and the shelf.
-export function dryerGapLimit(p,height,width,full,count=1){
- const upper=dryerFit(p).levels.at(-1);
+export function dryerGapLimit(p,height,width,full,count=1,lift=0){
+ const upper=dryerFit(p).levels.at(-1)+lift;
  const rack=Math.floor(height-18-18-upper-100);
  const bay=width>p.width&&!full?Math.floor(height-36-18-78*(count+1)):Infinity;
  return {max:Math.min(rack,bay),reason:bay<rack?'для боковых полок мало места':'над верхним ярусом нужно оставить 100 мм от оси крепления'};
@@ -73,7 +75,7 @@ export function configureDryer(s,f){
  const gap=f.dryerGap??250;
  if(!Number.isInteger(gap)||gap<200||gap>3000)throw Error('Укажите чистый проём над полкой от 200 мм целым числом.');
  if(s.shelves){
-  const {max,reason}=dryerGapLimit(p,s.height,s.width,f.dryerFull,f.dryerCount);
+  const {max,reason}=dryerGapLimit(p,s.height,s.width,f.dryerFull,f.dryerCount,f.dryerLift);
   if(gap>max){
    const deficit=gap-max;
    const fix=max>=200?'Уменьшите проём до '+max+' мм или увеличьте высоту корпуса до '+(s.height+deficit)+' мм.':
@@ -82,7 +84,9 @@ export function configureDryer(s,f){
     {dryerFit:true,deficit,maxGap:max});
   }
  }
- s.kitchenDryer={article:p.article,gap,...(p.width<s.width?{side:f.dryerSide??'right',full:!s.shelves||Boolean(f.dryerFull),count:f.dryerCount??1}:{})};
+ s.kitchenDryer={article:p.article,gap,
+  ...(f.dryerLift!=null&&f.dryerLift!==0?{lift:f.dryerLift}:{}),
+  ...(f.dryerInset!=null?{setback:f.dryerInset}:{}),...(p.width<s.width?{side:f.dryerSide??'right',full:!s.shelves||Boolean(f.dryerFull),count:f.dryerCount??1}:{})};
  if(s.kitchenDryer.side){
   const fixings=Array.from({length:s.kitchenDryer.count},(_,i)=>f.dryerFixings?.[i]??f.shelfFixing??'95388');
   if(fixings.some(code=>!['95388','cam_dowel','confirmat'].includes(code)))throw Error('Выберите крепление боковой полки.');
@@ -97,7 +101,7 @@ export function configureDryer(s,f){
  dryerLayout(s);
 }
 export function dryerFit(p,options){
- const bottom=p.profile?0:18;
+ const bottom=(p.profile?0:18)+(options?.lift??0);
  return globalThis.MF_DRYER_FIT.measure(p.series,[bottom+p.holes[0][0],bottom+p.holes.at(-1)[0]],options);
 }
 export function dryerLayout(s){
@@ -109,7 +113,10 @@ export function dryerLayout(s){
  const inset=Math.max(0,...Object.keys(s.front.hinges).map(key=>depthBehindDoor(s,key)));
  const rear=rearClearance(s),free=s.depth-rear-inset;
  const shelfDrop=s.shelves?d.gap+s.thickness:0;
- const options={inset:inset>0,shelfDrop,topProfile:s.front.topProfile};
+ const lift=d.lift??0;
+ if(!Number.isInteger(lift)||lift<0||lift>2400||p.profile&&lift)
+  throw Error(p.profile?'Нижняя рама заменяет дно. Подъём комплекта недоступен.':'Укажите подъём сушки целым числом от 0 мм.');
+ const options={inset:inset>0,shelfDrop,topProfile:s.front.topProfile,lift};
  const fit=dryerFit(p,options);
  const {heightError,depthError}=globalThis.MF_DRYER_FIT;
  const problem=heightError(fit,s.height)||depthError(p.series,s.depth,free,p.minDepth,p.maxDepth);
@@ -124,12 +131,20 @@ export function dryerLayout(s){
  // Keep plate/cup mounting pitches rigid. NORWIG adjusts at the end profiles only.
  const useful=p.series==='NORWIG'?free:p.depth;
  const allowance=free-useful;
- const setback=inset+(p.series==='INOX'?Math.min(allowance,s.backMount?20:0):allowance/2);
- const front=s.depth/2-setback,y=p.profile?0:s.thickness;
+ const automatic=inset+(p.series==='INOX'?Math.min(allowance,s.backMount?20:0):allowance/2);
+ const setback=d.setback??automatic;
+ if(d.setback!=null&&(!Number.isInteger(setback)||setback<inset||setback>inset+allowance))
+  throw Error('Отступ сушки от переднего торца должен быть от '+inset+' до '+(inset+allowance)+' мм. Проверьте фасад и заднюю стенку.');
+ const front=s.depth/2-setback,y=(p.profile?0:s.thickness)+lift;
+ // The lower axis is pinned by the source fitting. The upper one is
+ // checked by dryerFit and any intermediate axes by the hinge solver.
+ const axis=fit.hingeClearance,lower=globalThis.MF_DRYER_FIT.hingeOffset+1.5+(inset?18:0);
+ if(lift&&fit.bands.some(([lo,hi])=>lower>lo-axis&&lower<hi+axis))
+  throw Error('Подъём сушки пересекает нижнюю петлю. Измените высоту комплекта или верните автоматическую установку.');
  const holes=p.holes.map(([h,z])=>({y:y+h,fromFront:setback+z+(useful-p.depth)/2,diameter:p.drill[0],depth:p.drill[1]}));
  const ceiling=s.height-s.thickness-shelfDrop;
  const offset=(p.width-s.thickness)/2+(bay?.left?s.width-p.width:0);
- return {...fit,p,offset,bay,y,front,rear:front-useful,center:front-useful/2,free,holes,ceiling,setback};
+ return {...fit,p,offset,bay,y,front,rear:front-useful,center:front-useful/2,free,holes,ceiling,setback,automatic,minInset:inset,maxInset:inset+allowance};
 }
 export function nativeDryers(items){
  const ids=new Set(items.map(it=>it.item_id)),out=[];

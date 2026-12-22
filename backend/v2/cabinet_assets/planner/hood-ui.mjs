@@ -24,9 +24,13 @@ export function hoodControls(ui,grid,field,number){
  const f=ui.fields,h=f.kitchenHood;
  const note=el('div','','grid-column:1/-1;'+box);note.dataset.hoodNote='';grid.append(note);
  field('hoodType','Исполнение вытяжки',h.kind,Object.entries(hoodTypes),v=>{
-  h.kind=v;if(v!=='custom')h.rise=v==='telescopic'?182:288;
+  h.kind=v;if(v!=='custom'){h.rise=v==='telescopic'?182:288;delete h.deviceDepth;}
  });
- number('hoodBay','Секция вытяжки, мм',h.bay,300,f.width,v=>h.bay=v);
+ if(h.kind==='custom'){
+  const t=f.bodyThickness??18;
+  number('hoodClear','Ширина ниши в свету, мм',h.bay-2*t,300-2*t,f.width-2*t,v=>h.bay=v+2*t);
+  number('hoodDeviceDepth','Глубина прибора, мм',h.deviceDepth??f.depth-t-18,100,f.depth-t-18,v=>h.deviceDepth=v);
+ }else number('hoodBay','Секция вытяжки, мм',h.bay,300,f.width,v=>h.bay=v);
  field('hoodAlign','Положение в шкафу',h.align,[['center','По центру'],['left','У левой стойки'],['right','У правой стойки'],['custom','Задать смещение']],v=>h.align=v);
  if(h.align==='custom')number('hoodOffset','От левого края, мм',h.offset,0,f.width,v=>h.offset=v);
  number('hoodRise','Высота ниши, мм',h.rise,120,2200,v=>h.rise=v);

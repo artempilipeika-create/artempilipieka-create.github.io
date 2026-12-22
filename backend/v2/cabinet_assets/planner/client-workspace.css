@@ -31,3 +31,5 @@ body:not([data-constructor-audience="staff"]) .production-option { display:none 
 .mf-order-check-actions {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;}
 .mf-order-check-actions p {flex:1;min-width:200px;}
 .execution-proxied-label {display:none !important;}
+
+.planner-client.mf-private-prices :is([data-price-status],#customer-project-price,#estimate-open){display:none!important}

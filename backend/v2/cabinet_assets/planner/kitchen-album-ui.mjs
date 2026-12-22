@@ -70,7 +70,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
         <label class="mf-sales-check"><input data-consent type="checkbox">Разрешаю одну платную генерацию выбранного кадра.</label>
       </section>
     </div>
-    <ul class="mf-album-pages" aria-label="Содержание альбома"><li>Обложка</li><li>План модулей</li><li>Прозрачные 2D-чертежи с размерами</li><li data-hardware>Материалы и фурнитура</li><li>Стоимость и подписи</li></ul>
+    <ul class="mf-album-pages" aria-label="Содержание альбома"><li>Обложка</li><li>План модулей</li><li>Прозрачные 2D-чертежи с размерами</li><li data-hardware>Материалы и фурнитура</li><li data-cost-page>Стоимость и подписи</li></ul>
     <p data-message role="status" aria-live="polite">Сохраняем проект и проверяем готовый фоторендер…</p>
     <div class="mf-sales-actions"><button data-create disabled>Создать фоторендер и PDF</button><button data-check class="secondary" hidden>Обновить статус</button><button data-build class="secondary" hidden>Собрать PDF из готового рендера</button><a data-view-download class="presentation-download" hidden>Скачать 3D-вид</a><a data-photo class="presentation-download" hidden>Скачать фоторендер</a><a data-pdf class="presentation-download" hidden>Скачать альбом · PDF</a></div>`;
   document.body.append(d);d.showModal();
@@ -157,7 +157,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   const bitmapOf=data=>createImageBitmap(new Blob([Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0))]));
   const showPrice=price=>{
     const label=q('[data-cover-price]');
-    label.textContent=price?.caption||'';label.hidden=!label.textContent;label.dataset.ink='dark';
+    label.textContent=frozen?.scene?.albumSettings?.hide_prices?'':price?.caption||'';label.hidden=!label.textContent;label.dataset.ink='dark';
     if(price?.cover)cover=price.cover;
   };
   const draw=async data=>{
@@ -196,11 +196,12 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
         ink('Модулей в проекте  ·  '+cover.modules,left,dimY+63,span,14,'#e7f1ec');
         ink(cover.finish,left,dimY+93,span,13,'#e7f1ec');
       }
-      ['План и расположение','Прозрачные виды и размеры','Материалы и фурнитура','Комплектация и стоимость'].forEach((caption,i)=>{
-        const x=wide?34+281*i:56,y=wide?(55+ih+790)/2+5:594+i*46;
+      const hidden=frozen?.scene?.albumSettings?.hide_prices;
+      ['План и расположение','Прозрачные виды и размеры','Материалы и фурнитура','Комплектация и стоимость'].slice(0,hidden?3:4).forEach((caption,i)=>{
+        const x=wide?34+(hidden?374:281)*i:56,y=wide?(55+ih+790)/2+5:594+i*46;
         ink('0'+(i+2)+'   '+caption,x,y,wide?260:278,15,wide?'#123c34':'#e7f1ec');
       });
-      rect(34,790,1123,1,'#bfccc6');ink('A3   /   01 из 05',34,819,230,14);
+      rect(34,790,1123,1,'#bfccc6');ink(hidden?'A3   /   01 из 04':'A3   /   01 из 05',34,819,230,14);
     }finally{bitmap.close();}
   };
   const compare=async show=>{
@@ -399,6 +400,10 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     }
     if(closed)return;
     frozen=structuredClone(snapshot());
+    if(frozen.scene?.albumSettings?.hide_prices){
+      q('[data-cost-page]').hidden=true;
+      q('[data-client-book] small').textContent='4 листа · без цен';
+    }
     q('[data-order]').value=frozen.scene?.albumSettings?.order_number||'';
     views=await capture(mode,angle,style);
     if(closed)return;
