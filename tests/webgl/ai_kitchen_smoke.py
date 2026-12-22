@@ -236,11 +236,8 @@ def scenario(page, projects, pid):
         (await Promise.all(images.map(async img => {
             img.loading="eager";await img.decode();
             const id=img.closest('[data-ai-kitchen]').dataset.aiKitchen;
-            const kit={'base-cargo':'pullout-114066','base-geo':'pullout-122848','base-basket':'basket-114062'}[id];
-            if(kit)return img.getAttribute('src')==='/account/planner/kitchen-option-images/'+kit+'.webp'
-                && img.naturalWidth===560 && img.naturalHeight===560;
-            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261222-kitchen-21`
-                && img.naturalWidth>=640 && img.naturalWidth===img.naturalHeight;
+            return img.getAttribute('src')===`/account/planner/module-card-images/studio-${id}.webp?v=20261222-tripo-oak`
+                && img.naturalWidth>=800 && img.naturalWidth===img.naturalHeight;
         }))).every(Boolean)""")
     expect(page.locator('[data-ai-kitchen="tall-cargo"]')).to_be_visible()
     expect(page.locator('[data-ai-kitchen="base-dishwasher"]')).to_be_visible()
