@@ -367,7 +367,8 @@ export class AIKitchenUI{
   }
  }
  switchTab(id){
-  this.cabinetPreview.mode='model';
+  this.dismissMeasure?.();
+  if(this.cabinetPreview.sheet)delete this.cabinetPreview.sheet.active;
   this.shelfKey=null;this.tab=id;this.render();this.form.parentElement.scrollTop=0;
   this.tabs.querySelector('[aria-current="step"]')?.focus({preventScroll:true});
  }
