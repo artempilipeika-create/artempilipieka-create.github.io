@@ -1109,7 +1109,15 @@ if __name__=='__main__':
     a=p.parse_args()
     def check(page,projects,pid):
         if a.live:
-            for name in ['ai-kitchen.mjs','ai-kitchen-project.mjs','ai-kitchen-ui.mjs','ai-kitchen.css','wall-dryer.mjs','wall-dryer-mesh.mjs','wall-dryers.json','module-card-images/studio-wall-dryer.webp','furniture-core.js','module-mesh.mjs','materials/egger-f243-st76.webp']+['module-card-images/ai-'+key+'.webp' for key in MODELS]:
+            # Verify the exact deployed artwork even if the browser only requested visible cards.
+            covers=ROOT/'backend/v2/cabinet_assets/planner/module-card-images'
+            artwork=sorted(covers.glob('studio-oak-*.webp'))+[covers/'studio-wall-corner.webp']
+            assert len(artwork)==22
+            for cover in artwork:
+                asset=page.request.get(ORIGIN+'/account/planner/module-card-images/'+cover.name)
+                assert asset.ok and asset.body()==cover.read_bytes(),cover.name
+            print('Verified all 22 published kitchen covers against the checkout',flush=True)
+            for name in ['ai-kitchen.mjs','ai-kitchen-project.mjs','ai-kitchen-ui.mjs','ai-kitchen.css','wall-dryer.mjs','wall-dryer-mesh.mjs','wall-dryers.json','furniture-core.js','module-mesh.mjs','materials/egger-f243-st76.webp']+['module-card-images/ai-'+key+'.webp' for key in MODELS]:
                 asset=page.request.get(ORIGIN+'/account/planner/'+name)
                 assert asset.ok and asset.body()==(ROOT/'backend/v2/cabinet_assets/planner'/name).read_bytes(),name
         scenario(page,projects,pid)
