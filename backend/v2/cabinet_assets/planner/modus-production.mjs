@@ -1,35 +1,14 @@
 import {frameInfo,framePlan} from './modus-frame.mjs';
 import {handleFor} from './modus-handle.mjs';
-import {optionsFor,selection,glass,colors} from './modus-options.mjs';
+import {optionsFor,selection,glass} from './modus-options.mjs';
 import {factoryAxes,factoryNote} from './modus-factory.mjs';
 import {frameWorkshop} from './modus-workshop.mjs';
 import {stockPlan,stockLength} from './modus-stock.mjs';
 
-const mm=n=>Math.round(n*1000)/1000;
-const fmt=n=>String(mm(n)).replace('.',',');
-const size=(x,y)=>fmt(x)+' × '+fmt(y);
-const range=(n,f)=>Array.from({length:n},(_,i)=>f(i));
-const xml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c]);
-const ink='#142d39',blue='#1167ae',grey='#56717f',teal='#087764',amber='#9a5000';
-const txt=(x,y,s,font=16,col=ink,weight=450,align='start')=>
- '<text x="'+x+'" y="'+y+'" font-size="'+font+'" font-weight="'+weight+'" text-anchor="'+align+'" fill="'+col+'">'+xml(s)+'</text>';
-const line=(x,y,u,v,col=grey,width=1)=>'<path d="M'+x+' '+y+' L'+u+' '+v+'" stroke="'+col+'" stroke-width="'+width+'"/>';
-const rect=(x,y,w,h,fill='none',stroke='none',r=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+fill+'" stroke="'+stroke+'"/>';
-const dot=(x,y,r=4,c=blue)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>';
-const dim=(x,y,u,v,value)=>{
- const up=x===u,dx=up?5:0,dy=up?0:5;
- const a=(x+u)/2,b=(y+v)/2;
- return line(x,y,u,v)+line(x-dx,y-dy,x+dx,y+dy)+line(u-dx,v-dy,u+dx,v+dy)+
- '<g transform="translate('+a+' '+b+') rotate('+(up?-90:0)+')">'+txt(0,-7,value,15,ink,650,'middle')+'</g>';
-};
-const wrap=(s,max=62)=>{
- const lines=[''];
- for(const word of s.split(' ')){
-  if((lines.at(-1)+' '+word).length>max)lines.push('');
-  lines[lines.length-1]=(lines.at(-1)+' '+word).trim();
- }
- return lines;
-};
+import {mm,fmt,size,ink,blue,grey,teal,amber,txt,line,rect,dot,dim,wrap,page,head} from './modus-paper.mjs';
+import {frameLoad} from './modus-load.mjs';
+import {detailSheet,trialSheet} from './modus-details.mjs';
+
 const pieces=['Стойка слева','Стойка справа','Низ','Верх'];
 export async function projectFrames(items){
  const {doorHinges}=await import('./wardrobe-hinges.mjs');
@@ -43,7 +22,7 @@ export async function projectFrames(items){
   if(!units.has(id))units.set(id,units.size+1);
   result.push({code,width:it.width,height:it.height,right:hinges[0].door_side==='right',
    axes:hinges.map(p=>mm(p.position.y-it.elevation_mm)),handle:handleFor(it),
-   options:optionsFor(it),unit:units.get(id)});
+   options:optionsFor(it),unit:units.get(id),massKg:it.assistant_carcass.spec?.front?.massKg});
  }
  return result;
 }
@@ -52,10 +31,11 @@ export function productionSheet(card,index=0){
  const {code,width:W,height:H,right,handle,axes}=card;
  const setting=selection(code,handle,card.options);
  const {finish,article}=setting;
- const plan=framePlan(code,W,H,right,null,handle);
+ const plan=framePlan(code,W,H,right,card.massKg,handle);
  const {bars,rails,panes,def,angle}=plan;
  if(!Array.isArray(axes)||axes.length<plan.count||axes.length>5||axes.some((y,i)=>!Number.isFinite(y)||y<=0||y>=H||i&&y<=axes[i-1])||
    def.factory&&factoryAxes(def,H).join()!==axes.join())throw Error('Сверьте оси петель '+code+' с моделью.');
+ const load=frameLoad(def,H,plan.load.glassKg,plan.load.profileKg,card.massKg,axes.length);
  const ops=frameWorkshop(code,def,W,H,right,axes,handle?.divs);
  const tag='Ф'+(index+1);
  const parts=[...bars,...rails].map((p,i)=>{
@@ -89,16 +69,9 @@ export function productionSheet(card,index=0){
  if(plan.pull)notes.push('Ручка на разделителе № '+handle.row+' снизу, от левой грани '+fmt(plan.pull.x)+' мм.');
  if(ops.bores.some(t=>t.reference))notes.push('Диаметр и зенковка расчётные. Сверить по головке винта.');
  return {tag,W,H,code,unit:card.unit,side:right?'Петли справа':'Петли слева',right,finish,article,
-  axes,ops,plan,parts,glassParts,accessories,notes,selected:card.selected};
+  axes,ops,plan,load,parts,glassParts,accessories,notes,selected:card.selected};
 }
 
-function page(title,caption,content,ref){
- return '<svg xmlns="http://www.w3.org/2000/svg" width="1470" height="1039" viewBox="0 0 1470 1039" role="img" aria-label="'+xml(title)+'" font-family="Arial, sans-serif">'+
- rect(0,0,1470,1039,'white')+rect(36,34,8,66,teal)+txt(62,64,title,31,ink,700)+txt(62,93,caption,18,grey)+
- txt(1432,67,ref,24,teal,700,'end')+line(36,118,1434,118,ink,2)+content+line(36,976,1434,976)+
- txt(36,1004,'MODUS    /    Размеры в мм    ·    Без масштаба    ·    Вид с лицевой стороны    ·    База в левом нижнем углу',15,grey)+
- txt(1434,1004,'A3',17,teal,700,'end')+'</svg>';
-}
 function table(x,y,w,title,rows,cols,step=31){
  let out=rect(x,y,w,34,'#e6f0ee')+txt(x+12,y+23,title,16,teal,700);
  rows.forEach((row,i)=>{
@@ -211,7 +184,6 @@ function elevation(s,marks){
  else v+=txt(307,910,'Верх ↑     ·     '+s.side,18,ink,700,'middle')+txt(307,939,'Стёкла пронумерованы снизу вверх.',16,grey,400,'middle');
  return v;
 }
-const head=s=>[s.tag+'   /   '+s.code+'   ·   '+size(s.W,s.H)+' мм',(s.unit?'Модуль с рамкой № '+s.unit+'     /     ':'')+s.side+'     /     '+s.finish+'  '+colors[s.finish][0]+'     /     '+s.article];
 const partRows=parts=>[['№','Профиль','Назначение','Длина','Рез','Отступ*'],...parts.map(p=>
  [p.n,p.sku,p.name,fmt(p.length),p.angle+'°',p.level==null?fmt(p.offset):'Y '+fmt(p.level)])];
 const glassRows=rows=>[['№','Стекло 4 мм','Ширина','Высота','От низа'],...rows.map(p=>[p.id,p.name,fmt(p.width),fmt(p.height),fmt(p.y)])];
@@ -272,7 +244,7 @@ function drilling(s){
  }
  return pages;
 }
-export function framePages(s){
+function album(s,qr){
  const pages=[assembly(s),...drilling(s)];
  if(s.parts.length>4){
   const rest=s.parts.slice(4);
@@ -282,7 +254,13 @@ export function framePages(s){
    pages.push(page(...head(s),body,'Вставки   '+(i/19+1)));
   }
  }
- return pages;
+ const nodes=detailSheet(s),trial=!qr&&s.plan.def.factory?trialSheet(s):null;
+ pages.push(nodes);
+ if(trial)pages.push(trial);
+ return {pages,nodes,trial};
+}
+export function framePages(s,{qr=false}={}){
+ return album(s,qr).pages;
 }
 
 export function stockPages(bins,options){
@@ -335,8 +313,11 @@ function paintSheet(ctx,page){
     break;
    }
    case 'rect':
-    if(get('fill')!=='none')ctx.fillRect(x,y,n('width'),n('height'));
-    if(get('stroke')!=='none')ctx.strokeRect(x,y,n('width'),n('height'));
+    ctx.beginPath();
+    if(n('rx')&&ctx.roundRect)ctx.roundRect(x,y,n('width'),n('height'),n('rx'));
+    else ctx.rect(x,y,n('width'),n('height'));
+    if(get('fill')!=='none')ctx.fill();
+    if(get('stroke')!=='none')ctx.stroke();
     break;
    case 'text':
     ctx.font=get('font-weight')+' '+n('font-size')+'px Arial, sans-serif';
@@ -352,7 +333,7 @@ function paintSheet(ctx,page){
  ctx.setTransform(2,0,0,2,0,0);
  for(const child of root.children)draw(child);
 }
-async function pdfFile(pages){
+export async function pdfFile(pages){
  const encoder=new TextEncoder(),chunks=[],offsets=[0];
  let bytes=0;
  const push=x=>{const a=typeof x==='string'?encoder.encode(x):x;chunks.push(a);bytes+=a.length;};
@@ -395,20 +376,24 @@ export function openProduction(cards,{qr=false}={}){
  menu.style.cssText='flex:1;min-width:160px;max-width:100%;padding:8px';
  add(menu,'option','Все фасады · '+cards.length).value='all';
  reports.forEach((s,i)=>add(menu,'option',s.tag+' · '+s.code+' · '+size(s.W,s.H)+' · '+s.side).value=String(i));
- if(!qr)add(menu,'option','Карта раскроя').value='stock';
+ add(menu,'option','Увеличенные узлы · все фасады').value='nodes';
+ if(!qr){
+  if(reports.some(s=>s.plan.def.factory))add(menu,'option','Карты проверки петель · цех').value='trials';
+  add(menu,'option','Карта раскроя').value='stock';
+ }
  function button(p,label,callback){
   const btn=add(p,'button',label);btn.type='button';btn.onclick=callback;
   btn.style.cssText='width:auto;min-height:36px;border:0;border-radius:6px;padding:8px 13px;background:#15543f;color:white;cursor:pointer';return btn;
  }
  let pages=[];
  const save=button(bar,'Скачать PDF · A3',async()=>{
-  save.disabled=true;
+  save.disabled=true;menu.disabled=true;
   const before=save.textContent;save.textContent='Готовим PDF…';
   try{
    const blob=await pdfFile(pages),a=document.createElement('a');
-   a.href=URL.createObjectURL(blob);a.download='Modus-A3.pdf';document.body.append(a);a.click();a.remove();
+   a.href=URL.createObjectURL(blob);a.download=({nodes:'Modus-Details-A3.pdf',trials:'Modus-MF-Check-A3.pdf'})[menu.value]??'Modus-A3.pdf';document.body.append(a);a.click();a.remove();
    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-  }catch(e){message.textContent=e.message;}finally{save.disabled=!pages.length;save.textContent=before;}
+  }catch(e){message.textContent=e.message;}finally{save.disabled=!pages.length;menu.disabled=false;save.textContent=before;}
  });
  button(bar,'Закрыть',()=>dialog.close());
  const options={kerf:4.4,trim:10,remnants:[]},settings=add(dialog,'details');
@@ -440,7 +425,7 @@ export function openProduction(cards,{qr=false}={}){
  const message=add(dialog,'div');message.setAttribute('role','status');
  message.style.cssText='padding:8px 16px;color:#754407';
  const list=add(dialog,'div');list.style.cssText='padding:0 10px 12px;overflow-x:auto';
- const assembled=reports.map(framePages);
+ const albums=reports.map(s=>album(s,qr));
  function render(){
   used.replaceChildren();list.replaceChildren();pages=[];message.textContent='';
   settings.querySelector('summary').textContent=[options.kerf,options.trim].every(Number.isFinite)?'Хлысты и остатки · пропил '+fmt(options.kerf)+' мм, торцовка по '+fmt(options.trim)+' мм':'Хлысты и остатки · проверьте настройки';
@@ -448,7 +433,9 @@ export function openProduction(cards,{qr=false}={}){
   try{
    const all=menu.value==='all',cut=menu.value==='stock';
    if(!qr&&(all||cut))pages=stockPages(stockPlan(parts,options),options);
-   if(!cut)pages.push(...(all?assembled.flat():assembled[Number(menu.value)]));
+   if(menu.value==='nodes')pages=albums.map(a=>a.nodes);
+   else if(menu.value==='trials')pages=albums.map(a=>a.trial).filter(Boolean);
+   else if(!cut)pages.push(...(all?albums.flatMap(a=>a.pages):albums[Number(menu.value)].pages));
    for(const svg of pages){
     const paper=add(list,'div');paper.innerHTML=svg;
     paper.firstChild.style.cssText='width:100%;min-width:730px;height:auto;display:block;margin-bottom:12px';

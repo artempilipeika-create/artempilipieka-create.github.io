@@ -447,3 +447,10 @@ def test_qr_frame_rebuilds_public_dimensions_only():
         row = source.copy()
         row[i] = bad
         assert parse(row) is None
+
+
+@pytest.mark.parametrize('code', [f'MF {i}' for i in range(30, 36)])
+def test_modus_cast_frames_retain_the_20kg_limit_even_with_five_blum_hinges(code):
+    assert hinge_count(code, 440, 720, 20) == 5
+    with pytest.raises(ValueError, match='20 кг'):
+        hinge_count(code, 440, 720, 20.001)

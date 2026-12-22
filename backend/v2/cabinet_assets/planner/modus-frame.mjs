@@ -1,3 +1,4 @@
+import {frameLoad} from './modus-load.mjs';
 import {handleFor,handlePlan} from './modus-handle.mjs';
 import {factoryInfo,factoryCodes,selection,optionsFor,glass} from './modus-options.mjs';
 import frames from './modus-frames.json' with {type:'json'};
@@ -33,11 +34,10 @@ export function framePlan(code,width,height,right=false,massKg,option){
  const {panes,rails,pull,center}=handlePlan(code,width,height,right,glass,def.depth,option);
  const handle=grip?{...bars[right?0:1],...grip,length:250,y:center+(right?125:-125)}:null;
  const volume=[...bars,...rails].reduce((sum,p)=>sum+p.area*p.length,(grip?.area??0)*250);
- const mass=Math.max(massKg??0,glass.width*panes.reduce((sum,p)=>sum+p.height,0)*.00001+volume*.0000027);
- if(def.limitKg&&mass>def.limitKg)throw Error(code+' · масса створки превышает '+def.limitKg+' кг.');
- const count=def.factory?(code==='MF 70'?Math.max(2,Math.ceil(height/750)):2):2+[[750,6],[1500,12],[2000,17],[2500,22]].findIndex(([h,m])=>height<=h&&mass<=m);
- if(count<2)throw Error(code+' · масса створки превышает диапазон петель Blum.');
- return {def,bars,handle,glass,panes,rails,pull,count,mass,angle:bias?90:45};
+ const glassKg=glass.width*panes.reduce((sum,p)=>sum+p.height,0)*.00001;
+ const load=frameLoad(def,height,glassKg,volume*.0000027,massKg);
+ if(load.state==='over')throw Error(code+' · масса створки превышает '+(def.limitKg&&load.mass>def.limitKg?def.limitKg+' кг.':'диапазон петель Blum.')+' '+load.advice);
+ return {def,bars,handle,glass,panes,rails,pull,count:load.count,mass:load.mass,load,angle:bias?90:45};
 }
 
 export function frameRows(it){

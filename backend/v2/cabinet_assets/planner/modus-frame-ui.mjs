@@ -1,3 +1,4 @@
+import {frameLoad,kg,loadSummary} from './modus-load.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
 import {factoryInfo,allowedGlass} from './modus-options.mjs';
 import {factoryNote} from './modus-factory.mjs';
@@ -117,6 +118,52 @@ function optionControls(ui,area,code,option,leaf,value,change,mounts,withZ1){
  }
 }
 
+// Checking a weighed sample never silently repositions the project's axes.
+function loadPanel(area,code,leaf,right,massKg,option){
+ const panel=document.createElement('div');
+ panel.dataset.modusLoad=leaf.key;
+ panel.style.cssText='grid-column:1/-1;margin:10px 0;padding:12px;border-radius:9px;font-size:14px;line-height:1.45;overflow-wrap:anywhere';
+ area.append(panel);
+ const append=(el,tag,text)=>{
+  const part=document.createElement(tag);part.textContent=text;el.append(part);return part;
+ };
+ let plan;
+ try{plan=framePlan(code,leaf.width,leaf.height,right,massKg,option);}
+ catch(e){panel.style.background='#fce7da';append(panel,'strong',e.message);return;}
+ const {glassKg,profileKg,calculated,count,mass}=plan.load;
+ append(panel,'strong','Вес створки ≈ '+kg(calculated)+'   ·   Петель в расчёте — '+count);
+ append(panel,'div','Стекло '+kg(glassKg)+'   ·   Алюминий '+kg(profileKg));
+ append(panel,'small','Без крепежа, уплотнителей и отдельной ручки.').style.display='block';
+ const details=append(panel,'details','');
+ const summary=append(details,'summary','Проверить вес готовой створки');
+ summary.style.cssText='cursor:pointer;padding:6px 0;color:#15543f';
+ const label=append(details,'label','С фурнитурой, кг');
+ const input=append(label,'input','');
+ input.inputMode='decimal';input.placeholder='Например, 7,5';
+ input.style.cssText='display:block;width:100%;max-width:180px;padding:7px;margin:4px 0';
+ append(details,'small','Пробная проверка действует до изменения параметров. Число петель и присадка в проекте сохраняются.');
+ const feedback=append(panel,'div','');
+ feedback.setAttribute('role','status');
+ function update(){
+  const raw=input.value.trim().replace(',','.');
+  const sample=Number(raw);
+  feedback.replaceChildren();
+  if(raw&&(!/^\d{1,3}(?:\.\d{1,3})?$/.test(raw)||sample<=0)){
+   input.setAttribute('aria-invalid','true');
+   feedback.textContent='Укажите положительный вес в кг с точностью до 0,001.';
+   panel.style.background='#fff1db';return;
+  }
+  input.removeAttribute('aria-invalid');
+  const data=frameLoad(plan.def,leaf.height,glassKg,profileKg,Math.max(sample,mass),count);
+  panel.dataset.loadState=data.state;
+  const over=data.state==='over';
+  panel.style.background=over?'#fce7da':data.state==='within'&&!plan.def.factory?'#eaf4ef':'#fff4df';
+  if(raw||mass>calculated)append(feedback,'div','Для проверки взято '+kg(data.mass)+(raw&&sample<mass?' · нижняя граница по проекту':''));
+  append(feedback,'strong',loadSummary(data)).style.color=over?'#8c2c12':'#163b32';
+  append(feedback,'div',data.advice);
+ }
+ input.addEventListener('input',update);update();
+}
 export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
  const front=ui.fields.front,setup=front.hinges?.[leaf.key];
  const option=resolveAxes(code,leaf.height,setup?.modusHandle);
@@ -148,6 +195,7 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
  optionControls(ui,area,code,option,leaf,selected,change,def.factory||code==='MZ 07'?['overlay']:mounts,withZ1);
  const right=installedSide(front,leaf.key)==='right';
  if(mirror)mirrorControl(area,front,leaf,mirror);
+ loadPanel(area,code,leaf,right,front.massKg,option);
  if(code==='MZ 13-01'||Object.hasOwn(dividerSeats,code))handlePicker(ui,area,leaf,code,option,change,right,selected);
  const sku=grip?.sku??freeStile.sku;
  const content=document.createElement('div');

@@ -174,10 +174,11 @@ def hinge_count(code, width, height, mass=None, option=None):
                 raise ValueError('Центр хвата MZ 13-01 выходит за пределы хлыста или попадает на запил.')
     area = (width-profile['dx']) * (height-profile['dy']-10*len(axes))
     weight = max(mass or 0, area * .00001 + volume * .0000027)
+    # Modus MF, pp. 62, 64, 69, 75. Check the extrusion even on Blum hinges.
+    if profile.get('limitKg') and weight > profile['limitKg']:
+        raise ValueError(f"{code} · превышен предел {profile['limitKg']} кг. Уменьшите створку или разделите фасад.")
     if code in FACTORY:
         from math import ceil
-        if profile['limitKg'] and weight > profile['limitKg']:
-            raise ValueError(f"{code} · превышен предел {profile['limitKg']} кг.")
         return max(2, ceil(height/750)) if code == 'MF 70' else 2
     for count, (limit, kg) in enumerate(((750, 6), (1500, 12), (2000, 17), (2500, 22)), 2):
         if height <= limit and weight <= kg:
