@@ -1,3 +1,4 @@
+import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {snapPartField} from './part-size.mjs';
 import {newBay,bayNames,hasDoor,hasDrawers,hasShelves,hasPartition,dresserSteps,dresserPresets,dresserCableMarks,defaultDresserFoot,defaultDresserOverhang,setDresserLayout,resizeDresser,setDresserWidth,syncDresser} from './dresser-layout.mjs';
 import {jointOptions} from './carcass-joints.mjs';
@@ -71,7 +72,18 @@ function drawing(built,active=-1,interactive=false,closed=true){
    if(interactive){
      const width=(span.right-span.left)*k;
      svg+='<g role="button" tabindex="0" aria-label="Выбрать секцию '+(i+1)+'" data-dresser-section="'+i+'"><rect x="'+x(span.left)+'" y="'+y(h)+'" width="'+width+'" height="'+h*k+'" fill="transparent" stroke="'+(active===i?'#23795c':'none')+'" stroke-width="2"/></g>';
-     if(width>48)svg+=label((span.left+span.right)/2,-leg-14/k,mm(widths[i])+' мм');
+     const center=(span.left+span.right)/2;
+     const measure=(axis,level,yy,value)=>'<g data-mm="'+axis+'" data-section="'+i+'" data-level="'+level+'" role="button" tabindex="0" aria-label="'+
+      (axis==='height'?'Высота':'Ширина')+' в свету '+mm(value)+' мм"><rect x="'+(x(center)-17)+'" y="'+(y(yy)-7)+'" width="34" height="14" rx="3" fill="#ecf8f2" stroke="#78a08b"/>'+label(center,yy,mm(value))+'</g>';
+     if(width>35)svg+=widths.length>1?measure('width',0,-leg-14/k,widths[i]):label(center,-leg-14/k,mm(widths[i])+' мм');
+     if(!closed&&width>35&&s.sectionShelves[i]){
+      const rooms=measuredRooms(s,i,0,null,built.installedLevels);
+      rooms.forEach(({bottom,top},level)=>{
+       const cx=center-18/k;
+       svg+=line(cx,bottom,cx,top)+line(cx-2/k,bottom,cx+2/k,bottom)+line(cx-2/k,top,cx+2/k,top);
+       svg+=measure('height',level,(bottom+top)/2,top-bottom);
+      });
+     }
    }
    start+=width+s.thickness;
  });

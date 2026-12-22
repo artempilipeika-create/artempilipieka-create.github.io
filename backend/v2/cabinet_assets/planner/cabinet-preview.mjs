@@ -1,3 +1,4 @@
+import {drawKitchenSheet} from './kitchen-sheet-ui.mjs';
 import {PreviewStage} from './preview-stage.mjs';
 import {sectionOf,levelOf,isRightBank} from './wardrobe-layout.mjs';
 import {viewingDoor} from './wardrobe-clearance.mjs';
@@ -54,7 +55,7 @@ export class CabinetPreview extends PreviewStage{
     this.ui.dialog.toggleAttribute('data-showroom',on);
     this.bar.hidden=!on;this.mount(on);
     this.context=this.mode=this.lastStamp=null;this.wanted=true;this.note.textContent='';
-    this.big=false;this.enlarge.textContent='Развернуть';this.enlarge.setAttribute('aria-expanded','false');
+    this.sheet=null;this.big=false;this.enlarge.textContent='Развернуть';this.enlarge.setAttribute('aria-expanded','false');
     delete this.visuals.dataset.previewMode;
     this.ui.dialog.removeAttribute('data-preview-expanded');
     if(on&&!this.kitchen)this.bar.after(this.ui.railNotice);
@@ -68,6 +69,7 @@ export class CabinetPreview extends PreviewStage{
       const body=this.visuals.parentElement;
       if(on)this.scroll=body.scrollTop;
       body.scrollTop=on?0:this.scroll??0;
+      if(this.mode==='drawing')this.makeDrawing?.();
     }else this.ui.zoomDiagram(on);
     this.live.invalidate();
     if(dialog.open)this.enlarge.focus({preventScroll:true});
@@ -83,7 +85,7 @@ export class CabinetPreview extends PreviewStage{
     if(this.kitchen){
       this.ui.drawing.hidden=mode!=='drawing'&&!p.root.hidden;
       if(!this.ui.drawing.hidden&&this.makeDrawing){
-        this.ui.drawing.innerHTML=this.makeDrawing();this.makeDrawing=null;
+        this.makeDrawing();
       }
     }else if(mode!=='drawing'&&!this.ui.isDesk){
       p.toggleFaces.hidden=mode!=='inside'||!p.frontIds.size;
@@ -148,11 +150,11 @@ export class CabinetPreview extends PreviewStage{
     this.details.textContent=built.drawerIssues?.[0]||built.rodIssues?.[0]||parts.filter(Boolean).join(' · ');
     this.decorate(built,changed);
   }
-  syncKitchen(built,open,makeDrawing){
+  syncKitchen(built,open){
     const p=this.live;
-    this.makeDrawing=makeDrawing;
+    this.makeDrawing=()=>drawKitchenSheet(this,built);
     if(p.root.hidden){
-      this.ui.drawing.innerHTML=makeDrawing();this.ui.drawing.hidden=false;
+      this.makeDrawing();this.ui.drawing.hidden=false;
       if(this.big)this.expand(false);
       return;
     }

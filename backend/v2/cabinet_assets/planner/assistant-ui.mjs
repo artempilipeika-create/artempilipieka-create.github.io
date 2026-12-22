@@ -20,7 +20,7 @@ import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
 import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-studio';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {rodControls,selectRod,wireRodDrag} from './wardrobe-rods-ui.mjs';
-import {activeCell,cellControls,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';
+import {activeCell,cellControls,editCellSize,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';
 import {startWardrobeControls} from './wardrobe-ready-ui.mjs?v=20261209-wardrobe-catalog-entry';
 import {WardrobeLibraryUI} from './wardrobe-library-ui.mjs';
 import {roomReady} from './room-plan.mjs';
@@ -266,6 +266,10 @@ export class AssistantUI{
  pickShelf(event){
   if(this.busy||this.suppressDiagramClick)return;
   if(this.isDresser){
+   const mm=event.target.closest?.('[data-mm]');
+   if(mm){
+    editCellSize(this,mm.getBoundingClientRect(),{section:Number(mm.dataset.section),level:Number(mm.dataset.level??0)},mm.dataset.mm==='width');return;
+   }
    const target=event.target.closest?.('[data-dresser-section]');if(!target)return;
    this.activeSection=Number(target.dataset.dresserSection);this.nicheIndex=0;
    this.step=this.step===3?3:2;this.view=this.step===3?'fronts':'sections';this.render();
@@ -299,7 +303,17 @@ export class AssistantUI{
   const local=d.splitSection!=null||d.column!=null;
   const level=Number(d.splitSection??d.niche??d.shelfIndex??d.clearLevel??0);
   const axis=d.clearWidth!=null?'width':d.clearLevel!=null||d.shelfIndex!=null?'height':null;
-  selectCell(this,{section,level,column:Number(d.column??0),opening:Number(d.opening??(local?d.clearLevel??0:0))},axis,axis==='width'&&!local);
+  const cell={section,level,column:local?Number(d.column??0):null,opening:Number(d.opening??(local?d.clearLevel??0:0))};
+  const measure=(d.clearWidth!=null||d.clearLevel!=null)&&d.dragMm==null;
+  const anchor=measure?(hit.querySelector('text')??hit).getBoundingClientRect():null;
+  if(measure&&this.dialog.hasAttribute('data-zoom')&&editCellSize(this,anchor,cell,axis==='width'))return;
+  const preview=this.isCoupe?this.coupePreview:this.cabinetPreview;
+  const keep=preview?.mode==='drawing';
+  selectCell(this,{...cell,column:cell.column??0},axis,axis==='width'&&!local);
+  if(measure){
+   if(keep)preview.choose('drawing');
+   editCellSize(this,anchor,cell,axis==='width');
+  }
  }
  spec(){
   if(!this.isDesk)return wardrobeSpec(this.isDresser?syncDresser(this.fields):this.fields);

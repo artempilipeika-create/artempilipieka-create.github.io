@@ -114,8 +114,9 @@ export function kitchenFields(id,s,projectFixing=null,worktopDepth=null){
  // Legacy clear-opening profiles had 8 mm at either end. Editing converts them
  // to the source workshop run, while preserving their original depth position.
  const legacy=Boolean(line&&!line.fullPanel&&line.start===8&&line.end===8);
- return {id,...(s?.kitchenHood?{kitchenHood:structuredClone(s.kitchenHood)}:{}),
+ return {id,...(s?.shelfLevels&&id!=='wall-dryer'?{shelfLayout:structuredClone({shelfLevels:s.shelfLevels,topGaps:s.topGaps,gapLocks:s.gapLocks})}:{}),...(s?.kitchenHood?{kitchenHood:structuredClone(s.kitchenHood)}:{}),
    ...(s?.kitchenVent?{kitchenVent:structuredClone(s.kitchenVent)}:{}),...(id.startsWith('wall-')?{hanger:s?s.hanger??null:'auto'}:{}),...(id==='wall-dryer'?{dryerArticle:s?.kitchenDryer?.article??'38402',dryerGap:s?.kitchenDryer?.gap??250,
+    ...(s?.kitchenDryer?.openings?{dryerOpenings:structuredClone(s.kitchenDryer.openings)}:{}),
     dryerLift:s?.kitchenDryer?.lift??0,dryerInset:s?.kitchenDryer?.setback,
     dryerFixings:Array.from({length:5},(_,i)=>s?.kitchenDryer?.fixings?.[i]??(i<s?.kitchenDryer?.count?'95388':shelfFixing??'95388')),
     dryerSide:s?.kitchenDryer?.side??'right',dryerFull:s?.kitchenDryer?.full??false,dryerCount:s?.kitchenDryer?.count??1}:{}),width:s?.width??m.defaultWidth??600,height:(s?.height??m.height??720)+(upper?.height??0),depth:s?.depth??m.depth,elevation:s?.elevation??m.elevation,
@@ -212,6 +213,9 @@ export function kitchenSpec(f){
    shelfGap:1,edgeThickness:1,edgePolicy:sink?'all':'front',joints:{top:'confirmat',bottom:'confirmat'},
    front:{swing:f.swing,offset:sink&&!f.sinkDrawer?120:90,...(!loft?{autoHinges:true,hinges:{}}:{})}};
  if(f.kitchenHood)s.kitchenHood=structuredClone(f.kitchenHood);
+ if(f.shelfLayout&&s.shelves&&f.id!=='wall-dryer'&&f.shelfLayout.shelfLevels[0]?.length===s.shelves){
+  for(const key of ['shelfLevels','topGaps','gapLocks'])if(f.shelfLayout[key]!=null)s[key]=structuredClone(f.shelfLayout[key]);
+ }
  if(f.kitchenVent)s.kitchenVent=structuredClone(f.kitchenVent);
  if(customGaps(f.facadeGaps))s.facadeGaps=customGaps(f.facadeGaps);
  if(f.kitchenModusFit)s.kitchenModusFit=structuredClone(f.kitchenModusFit);

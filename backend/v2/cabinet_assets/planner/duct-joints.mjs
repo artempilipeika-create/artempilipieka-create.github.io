@@ -1,10 +1,12 @@
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 
-// Each bearing edge gets two 7x50 screws. Directions point from the
+// Two fittings per bearing edge. Directions point from the
 // outer face of the host towards the end grain of the joined board.
 const suffix=p=>p.item_id.slice(p.assistant_carcass.group_id.length+1);
 const isScreen=k=>/^vent-(mezz-)?(face\d+|screen)$/.test(k);
-const isPost=k=>/^vent-(mezz-)?[lr]\d+$/.test(k);
+const isPost=k=>/^vent-(mezz-)?(?:[lr]\d+|turn-[lr])$/.test(k);
+const camEdge=(k,s)=>!!s.kitchenHood?.construction&&(isScreen(k)||isPost(k)||/^hood-(left|right|face)$/.test(k));
+const camSide=k=>/(?:right|r\d+|turn-r)$/.test(k)?-1:1;
 export function ductJointPanel(p){
  const s=p.assistant_carcass?.spec;
  if(!s?.kitchenHood&&!s?.kitchenVent)return false;
@@ -28,18 +30,18 @@ function clearsCut(box,path){
  const v=side?gap(1,box.lo[1]+cut.v):gap(0,box.lo[0]+cut.v);
  return Math.hypot(u,v)>=cut.diameter/2+8;
 }
-function drill(at,axis,sign,t){
+function drill(at,axis,sign,t,cam){
  const a=at.slice(),b=at.slice();
- a[axis]-=sign*t;b[axis]+=sign*(50-t);
- return {lo:a.map((x,i)=>Math.min(x,b[i])),hi:a.map((x,i)=>Math.max(x,b[i]))};
+ a[axis]-=sign*(cam?12:t);b[axis]+=sign*(cam?42:50-t);
+ return {cam,lo:a.map((x,i)=>Math.min(x,b[i])),hi:a.map((x,i)=>Math.max(x,b[i]))};
 }
 function clearsOther(a,b){
- return Math.hypot(...a.lo.map((v,i)=>Math.max(0,v-b.hi[i],b.lo[i]-a.hi[i])))>=12;
+ return Math.hypot(...a.lo.map((v,i)=>Math.max(0,v-b.hi[i],b.lo[i]-a.hi[i])))>=(a.cam||b.cam?16:12);
 }
 function edges(k,s){
  if(k==='left'||k==='right')return [[1,1]];
  if(k==='top'&&s.topFit==='overlay')return [];
- if(isPost(k))return [[1,-1],[1,1]];
+ if(isPost(k)||isScreen(k)&&s.kitchenVent?.insertMount&&!s.kitchenHood)return [[1,-1],[1,1]];
  if(/^hood-(left|right)$/.test(k))return [[1,1]];
  const ends=[[0,-1],[0,1]];
  if(isScreen(k))ends.push([1,-1],[1,1]);
@@ -61,7 +63,10 @@ export function ductJoints(items,strict=true){
    (a.p.blank_axis==='back')-(b.p.blank_axis==='back')||suffix(a.p).localeCompare(suffix(b.p),'en'));
   for(const joined of selected){
    const {p,lo,hi}=joined,k=suffix(p),angle=p.rotation||0;
-   const face=p.blank_axis==='back';
+   const face=p.blank_axis==='back',cam=camEdge(k,p.assistant_carcass.spec);
+   const normal=face?-1:camSide(k);
+   if(strict&&cam&&Math.min(hi[1]-lo[1],face?hi[0]-lo[0]:Infinity)<90)
+    throw Error(p.name+' · для встречных эксцентриков требуется 90 мм. Измените высоту отвода.');
    for(const [axis,end] of edges(k,p.assistant_carcass.spec)){
     const sign=-end,seat=end<0?lo[axis]:hi[axis],along=face?1-axis:2,across=3-axis-along;
     const host=boxes.find(b=>b.p.rotation===p.rotation&&b.p.blank_axis===(axis?'horizontal':'side')&&
@@ -69,7 +74,7 @@ export function ductJoints(items,strict=true){
      b.hi[across]>=hi[across]-eps&&Math.min(hi[along],b.hi[along])-Math.max(lo[along],b.lo[along])>=40-eps);
     if(!host){
      if(!strict)continue;
-     throw Error(p.name+' · нет опоры для конфирматов. Перестройте канал.');
+     throw Error(p.name+' · нет опоры для крепежа. Перестройте канал.');
     }
     const t=host.p.blank_thickness_mm;
     const start=Math.max(lo[along],host.lo[along]),finish=Math.min(hi[along],host.hi[along]),span=finish-start;
@@ -81,10 +86,17 @@ export function ductJoints(items,strict=true){
       if(delta<10||delta>span/2-6)continue;
       const at=[];at[axis]=seat;at[across]=(lo[across]+hi[across])/2;
       at[along]=dir>0?start+delta:finish-delta;
-      const path=drill(at,axis,sign,t);
+      if(cam)at[across]=normal>0?hi[across]-9:lo[across]+9;
+      const path=drill(at,axis,sign,t,cam);
       if(!clearsCut(host,path)||!clearsCut(joined,path)||!paths.every(b=>clearsOther(path,b)))continue;
       const point=worldPoint({x:at[0],z:at[2]},angle);
-      out.push({name:'Конфирмат 7×50 · '+p.name,joint_part:'confirmat',host_blank_id:host.p.item_id,
+      // The native cup opens on local -Y, or on -Z for the face panel.
+      // Reverse yaw at the opposite end so both cups open into the duct.
+      if(cam)out.push({name:'Эксцентрик внутрь короба · '+p.name,joint_part:'cam',
+       host_blank_id:host.p.item_id,joined_panel_id:p.item_id,...(face?{joint_back_face:true}:{}),
+       rotation:(angle+(!face&&normal!==sign?180:0))%360,joint_roll_deg:axis?sign*90:sign>0?0:180,
+       position:{...point,y:at[1]},elastic_resize:false});
+      else out.push({name:'Конфирмат 7×50 · '+p.name,joint_part:'confirmat',host_blank_id:host.p.item_id,
        joined_panel_id:p.item_id,rotation:(angle+(!axis&&sign<0?180:0))%360,
        ...(axis?{joint_roll_deg:sign*90}:{}),position:{...point,y:at[1]},elastic_resize:false});
       paths.push(path);fitted=true;break;

@@ -29,9 +29,9 @@ test('duct screw tips stay clear even when their entry points miss the hole',()=
  for(const j of screws.filter(j=>j.position.x<0))
    assert.ok(Math.hypot(j.position.z+165-90,90-32)>=88);
 });
-test('duct end drilling and fasteners match on every wall, clear bores and opposing axes',()=>{
+test('legacy duct end drilling and fasteners match on every wall, clear bores and opposing axes',()=>{
  for(const rot of [0,90,180,270])for(const [y,target,cover] of [[2250,'slot','box'],[2600,'slot','box'],[2250,'slot','horizon'],[2200,'','box']]){
-  const {a,owner}=setup({rot,y});
+  const {a,owner}=setup({rot,y,legacy:true});
   const project=routeDraft(a,owner,{target,cover});
   const group=project.items.filter(p=>p.assistant_carcass?.group_id===owner);
   const screws=nativeCarcassJoints(group);
@@ -114,7 +114,12 @@ test('wall outlet through the loft in all four orientations, drill both adjacent
   const p=routeDraft(a,owner,{target:'slot'});
   assert.deepEqual(p.model.route.map(e=>e.run.exit),['top',rot<180?'right':'left','back']);
   assert.equal(routeIssue(p.items,a.room),'');
-  const bores=p.panels.filter(hole).filter(b=>b.blank_axis==='side');
+  const sides=p.panels.filter(hole).filter(b=>b.blank_axis==='side');
+  const bores=sides.filter(b=>!suffix(b).includes('turn-'));
+  const turn=sides.find(b=>suffix(b).includes('turn-'));
+  assert.ok(turn);
+  assert.equal(turn.elevation_mm+hole(turn).v,bores[0].elevation_mm+hole(bores[0]).v);
+  assert.equal(hole(turn).diameter,160);
   assert.equal(bores.length,2);
   assert.deepEqual(hole(bores[0]),hole(bores[1]));
   for(const b of p.panels.filter(hole)){
@@ -140,7 +145,8 @@ test('turn in the wall unit, cut only fixed shelves crossed by the riser, choose
  assert.equal(hangerPlan(side).top,side.height+side.elevation_mm-top.elevation_mm);
  assert.ok(hangerPlan(back).windows.every(w=>w.y+w.h<back.height));
  assert.ok(!back.blank_vent);
- assert.equal(p.cuts,5);
+ assert.equal(p.cuts,6);
+ assert.ok(p.panels.some(b=>suffix(b)==='vent-turn-r'&&hole(b)));
  assert.equal(routeIssue(p.items,a.room),'');
 });
 test('ceiling, shaft and wrong elevations are checked before changing the room',()=>{

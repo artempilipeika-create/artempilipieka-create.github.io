@@ -47,6 +47,37 @@
 .ai-fitted img{height:46px;width:100%;object-fit:contain}.ai-fitted figcaption{font-size:10.5px;line-height:1.35}
 
 .ai-kitchen-drawing svg{display:block;width:100%;max-height:300px}
+#ai-kitchen-dialog .ai-kitchen-drawing{border:1px solid #d5e0d9;background:#fff;border-radius:12px;overflow:hidden;min-width:0}
+#ai-kitchen-dialog .mf-projections,#ai-kitchen-dialog .mf-caption{display:flex;align-items:center;gap:4px;padding:7px;flex-wrap:wrap}
+#ai-kitchen-dialog .mf-projections{border-bottom:1px solid #e4ede7}
+#ai-kitchen-dialog .mf-projections button,#ai-kitchen-dialog .mf-caption button{background:white;border:1px solid transparent;color:#365749;padding:5px 8px;min-height:29px;font-size:12px;font-weight:600;border-radius:7px}
+#ai-kitchen-dialog .mf-projections button[data-xray]{margin-left:auto;border-color:#abc6d4;color:#2f6381}
+#ai-kitchen-dialog .mf-projections button:is(:hover,[aria-pressed=true]),#ai-kitchen-dialog .mf-caption button:hover{color:white;background:#22563f}
+#ai-kitchen-dialog .mf-projections button[data-xray][aria-pressed=true]{color:white;background:#2c6685}
+#ai-kitchen-dialog .mf-caption{font-size:12px;background:#f4f8f5;color:#324d40;gap:5px 12px;border-top:1px solid #e1ebe4;justify-content:center;min-height:36px}
+#ai-kitchen-dialog .mf-caption span{color:#4b6c5a;overflow-wrap:anywhere}
+#ai-kitchen-dialog .mf-caption button{border-color:#b9d1c4}
+#ai-kitchen-dialog .mf-sheet{font-family:Arial,sans-serif;font-variant-numeric:tabular-nums;user-select:none;display:block}
+#ai-kitchen-dialog .mf-sheet [role=button],.dresser-front-view [data-mm]{cursor:pointer}
+#ai-kitchen-dialog .mf-sheet [data-grab],.dresser-front-view [data-drag-mm]{touch-action:none;cursor:ns-resize}
+#ai-kitchen-dialog .mf-sheet [role=button]:is(:focus,:hover) :is(rect,polygon),.dresser-front-view [data-mm]:hover rect{stroke:#127456;stroke-width:2;fill:#d7f0e2}
+#ai-kitchen-dialog[data-preview-expanded] .mf-paper{display:grid;grid-template-columns:3fr 1fr;align-items:center}
+#ai-kitchen-dialog[data-preview-expanded] .mf-more-views button{width:100%;display:block;padding:1px;border-radius:8px;background:white;color:#375548;font-size:12px;border:1px solid #dbe5e0}
+#ai-kitchen-dialog[data-preview-expanded] .mf-more-views button:hover{background:#edf5ef}
+#ai-kitchen-dialog[data-preview-expanded] .mf-more-views .mf-sheet{height:calc(var(--mf-size)/3 - 25px);pointer-events:none}
+:is(#ai-kitchen-dialog,#planner-assistant-dialog) .mf-measure{position:fixed;z-index:25;display:grid;gap:7px;width:min(254px,calc(100vw - 16px));padding:12px;border:1px solid #8daea1;box-sizing:border-box;border-radius:12px;background:white;color:#183d32;box-shadow:0 6px 25px #14332726;font-size:13px;text-align:left}
+.mf-measure>div{display:flex;gap:5px}
+:is(#ai-kitchen-dialog,#planner-assistant-dialog) .mf-measure input{width:0;min-width:0;flex:1;padding:4px 8px;min-height:34px;font-size:18px;border:1px solid #8ba497;border-radius:7px}
+:is(#ai-kitchen-dialog,#planner-assistant-dialog) .mf-measure button{padding:5px 10px;min-height:32px;background:#f3f7f5;border:1px solid #c1d6cb;color:#27533f;border-radius:7px;font:inherit}
+:is(#ai-kitchen-dialog,#planner-assistant-dialog) .mf-measure :is(input+button,button:enabled:hover){background:#205942;color:white}
+.mf-measure [aria-live]{font-size:12px;line-height:1.45;min-height:18px;color:#416655}
+.mf-measure [data-invalid]{color:#923e1b}
+@media(max-width:700px){
+ #ai-kitchen-dialog .mf-projections button{padding:5px}
+ #ai-kitchen-dialog[data-preview-expanded] .mf-paper{display:block}
+ #ai-kitchen-dialog[data-preview-expanded] .mf-more-views{display:flex}
+ #ai-kitchen-dialog[data-preview-expanded] .mf-more-views .mf-sheet{height:62px}
+}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog){width:min(1240px,96vw);max-width:96vw;max-height:95dvh}
 :is(#ai-kitchen-dialog,#kitchen-filling-dialog)[open]{display:flex;flex-direction:column;overflow:hidden}:is(#ai-kitchen-dialog,#kitchen-filling-dialog) header,:is(#ai-kitchen-dialog,#kitchen-filling-dialog) footer{flex:none}
 .ai-kitchen-body{min-height:0;overflow:auto;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:28px}

@@ -528,7 +528,7 @@ class FurnitureItem(StrictModel):
             allowed={r.diameter for r in route.runs} if route else {hood.diameter} if hood else set()
             if (self.module_type!='blank' or hole.diameter not in allowed or not self.blank_width_mm or not self.blank_length_mm
                     or self.blank_axis not in ('horizontal','side','back')
-                    or not re.fullmatch(r'(?:(?:mezz-)?(?:top|bottom|back|left|right)|shelf-vent-(?:hood-cap|(?:mezz-)?floor|fixed-[0-2]))',key)
+                    or not re.fullmatch(r'(?:(?:mezz-)?(?:top|bottom|back|left|right)|shelf-vent-(?:hood-cap|(?:mezz-)?floor|fixed-[0-3])|vent-(?:mezz-)?turn-[lr])',key)
                     or min(hole.u,hole.v,self.blank_width_mm-hole.u,self.blank_length_mm-hole.v)<hole.diameter/2+3):
                 raise ValueError('Проверьте вырез под воздуховод и его привязку к модулю.')
         if self.blank_machining:
@@ -755,8 +755,8 @@ class FurnitureItem(StrictModel):
                         raise ValueError('Глубина детали PRIME должна соответствовать выбранной длине направляющей.')
             trim_face=group and group.spec.surround and (key in ('trim-left-face','trim-right-face') or split_trim and trim[3]=='face') and self.blank_axis=='back'
             cap_upright=group and group.spec.surround and group.spec.surround.cap and key=='trim-cap-upright' and self.blank_axis=='back'
-            duct_side=group and group.spec.kitchenVent and self.blank_axis=='side' and re.fullmatch(r'vent-(?:mezz-)?[lr][0-3]',key)
-            hood_shelf=group and group.spec.kitchenHood and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-(?:hood-floor|vent)-(?:left|right)(?:-[0-2])?',key)
+            duct_side=group and group.spec.kitchenVent and self.blank_axis=='side' and re.fullmatch(r'vent-(?:mezz-)?[lr][0-4]',key)
+            hood_shelf=group and group.spec.kitchenHood and self.blank_axis=='horizontal' and re.fullmatch(r'shelf-(?:hood-floor|vent)-(?:left|right)(?:-[0-3])?',key)
             short_toe=self.kitchen_trim and self.kitchen_trim.part==-1 and self.item_id.endswith(':kitchen-toe')
             if w<(10 if short_toe else 40) and not cap_upright:
                 raise ValueError('Ширина заготовки от 40 мм.')

@@ -26,6 +26,17 @@ def test_appliance_pricing_drawings_and_native_agree():
     for(const it of items)it.body_variant_id=it.blank_thickness_mm===3?'fb7b270e-66ad-5411-affc-5717b1adf0d6':'df751abe-1905-48be-8f81-680d26665f10';
     const sc={room:a.room,items,schema_version:2};
     result.push(['hood',sc,await exportScene(sc)]);
+    for (const construction of ['split','through']){
+      const hood={construction,fullShelves:true,levels:4,
+        ...(construction==='split'?{independent:true}:{}),
+        openings:{left:{gaps:[220,180,180,180,null],locks:[0]},
+          ...(construction==='split'?{right:{gaps:[170,190,180,220,null],locks:[3]}}:{})}};
+      const next=setup({mezz:false,height:1340,hood});
+      const parts=routeDraft(next.a,next.owner,{target:''}).items;
+      for(const it of parts)it.body_variant_id=it.blank_thickness_mm===3?'fb7b270e-66ad-5411-affc-5717b1adf0d6':'df751abe-1905-48be-8f81-680d26665f10';
+      const plan={room:next.a.room,items:parts,schema_version:2};
+      result.push([construction,plan,await exportScene(plan)]);
+    }
     process.stdout.write(JSON.stringify(result))
     """
     cases = json.loads(subprocess.check_output(
@@ -41,12 +52,22 @@ def test_appliance_pricing_drawings_and_native_agree():
         assert joints == hardware['73116']['qty'] > 0 and hardware['73116']['amount'] > 0
         album = prepare(scene)
         assert machining_jobs(album.modules)
-        if layout == 'hood':
+        if layout in ('hood', 'through', 'split'):
             openings = [cut for module in album.modules for part in module['parts']
                         for cut in ((part.get('drawing') or {}).get('workshop') or {}).get('through', [])
                         if cut['kind'] == 'vent']
             vents = [i['blank']['vent'] for i in native if (i.get('blank') or {}).get('vent')]
-            assert len(vents) == len(openings) == 6
+            assert len(vents) == len(openings) == {'hood': 7, 'through': 6, 'split': 2}[layout]
+            if layout == 'hood':
+                assert any(row['item_id'].endswith(':vent-turn-r') and row['blank_vent'] for row in scene['items'])
+            else:
+                sheets = [i for i in scene['items'] if ':shelf-vent-' in i['item_id']]
+                assert len(sheets) == (5 if layout == 'through' else 9)
+                assert all(i['blank_shelf'] == 'board/confirmat' and i['blank_edge_code'] == '1111' for i in sheets)
+            cams = sum(i.get('joint_part') == 'cam' for i in native)
+            assert cams == hardware['108917']['qty'] == hardware['88567']['qty'] > 0
+            assert hardware['108917']['amount'] > 0 and hardware['88567']['amount'] > 0
+            assert any(i.get('joint_part') == 'cam' and i.get('joint_back_face') for i in native)
             assert Counter((v['u'], v['v']) for v in vents) == Counter((c['u'], c['v']) for c in openings)
             assert all(c['diameter'] == 160 and len(c['outline']) == 2 for c in openings)
             continue

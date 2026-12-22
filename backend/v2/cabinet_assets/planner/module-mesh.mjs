@@ -810,6 +810,21 @@ export class MeshFactory{
         if(screw.joined_panel_id!==it.item_id)continue;
         const t=members.find(p=>p.item_id===screw.host_blank_id).blank_thickness_mm;
         const at=localPoint({x:screw.position.x-it.x,z:screw.position.z-it.z},it.rotation);
+        if(screw.joint_part==='cam'){
+          const roll=screw.joint_roll_deg,vertical=Math.abs(roll)===90,sign=roll===-90||roll===180?-1:1;
+          const normal=(screw.rotation===it.rotation?1:-1)*sign,face=screw.joint_back_face;
+          const tag='duct:cam-'+[roll,normal,!!face].join(':');
+          const geometry=this.acquire(tag,()=>{
+            const rod=new THREE.CylinderGeometry(3*S,3*S,46*S,16);
+            const cup=new THREE.CylinderGeometry(7.5*S,7.5*S,13*S,28);
+            if(!vertical)rod.rotateZ(Math.PI/2);
+            if(face)cup.rotateX(Math.PI/2);else cup.rotateZ(Math.PI/2);
+            const dx=vertical?0:S*sign,dy=vertical?S*sign:0;
+            return combine([rod.translate(11*dx,11*dy,0),cup.translate(34*dx+(face?0:2.5*S*normal),34*dy,face?-2.5*S:0)]);
+          });
+          this.mesh(group,'shelfSupport',geometry,tag,at.x,screw.position.y-it.elevation_mm,at.z,null,ghost).userData.joint='cam';
+          continue;
+        }
         const key='duct:confirmat-'+t;
         const geometry=this.acquire(key,()=>combine([
           new THREE.CylinderGeometry(3.5*S,3.5*S,50*S,16).rotateZ(Math.PI/2).translate((25-t)*S,0,0),

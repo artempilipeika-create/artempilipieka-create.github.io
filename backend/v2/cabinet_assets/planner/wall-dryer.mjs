@@ -58,7 +58,19 @@ export function dryerBay(s){
  if(!['left','right'].includes(d.side)||!Number.isInteger(d.count)||d.count<1||d.count>5||!d.full&&!s.shelves)throw Error('Проверьте стойку и число боковых полок.');
  const step=(top-18)/(d.count+1);
  if(step<78)throw Error('Мало высоты для боковых полок. Уменьшите их количество.');
- const levels=Array.from({length:d.count},(_,i)=>Math.round(18+(i+1)*step));
+ let levels=Array.from({length:d.count},(_,i)=>Math.round(18+(i+1)*step));
+ if(d.openings){
+  const {gaps,locks}=d.openings,free=top-18*(d.count+1)-gaps.reduce((a,v)=>a+(v??0),0);
+  const rest=gaps.filter(v=>v==null).length;
+  if(gaps.length!==d.count+1||locks.some(i=>gaps[i]==null)||!rest&&free||free<60*rest)
+   throw Error('Проверьте размеры боковых проёмов у сушки.');
+  let at=18,i=0;
+  levels=gaps.slice(0,-1).map(mm=>{
+   const size=mm??(Math.round((i+1)*free/rest)-Math.round(i++*free/rest));
+   if(!Number.isInteger(size)||size<60)throw Error('Для полок у сушки оставьте от 60 мм в свету.');
+   at+=size+18;return at-18;
+  });
+ }
  return {left,free,mid:(left?-1:1)*(p.width-s.width/2-9),base,top,levels};
 }
 // The clear gap above the shelf excludes both the roof and the shelf.
@@ -88,6 +100,7 @@ export function configureDryer(s,f){
   ...(f.dryerLift!=null&&f.dryerLift!==0?{lift:f.dryerLift}:{}),
   ...(f.dryerInset!=null?{setback:f.dryerInset}:{}),...(p.width<s.width?{side:f.dryerSide??'right',full:!s.shelves||Boolean(f.dryerFull),count:f.dryerCount??1}:{})};
  if(s.kitchenDryer.side){
+  if(f.dryerOpenings)s.kitchenDryer.openings=structuredClone(f.dryerOpenings);
   const fixings=Array.from({length:s.kitchenDryer.count},(_,i)=>f.dryerFixings?.[i]??f.shelfFixing??'95388');
   if(fixings.some(code=>!['95388','cam_dowel','confirmat'].includes(code)))throw Error('Выберите крепление боковой полки.');
   if(fixings.some(code=>code!=='95388'))s.kitchenDryer.fixings=fixings;

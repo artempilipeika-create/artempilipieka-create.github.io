@@ -153,7 +153,7 @@ export function setClearWidth(f,cell,value){
  f.dividerPositions=widths.slice(0,-1).map(w=>{x+=w;const edge=x;x+=f.thickness;return edge;});
 }
 
-function writeHeights(f,section,column,sizes,locks){
+export function writeHeights(f,section,column,sizes,locks){
  // Leave one unlocked opening to take any subsequent change in carcass height.
  const free=sizes.findLastIndex((_,i)=>!locks.includes(i));
  const gaps=sizes.map((v,i)=>i===free?null:v);

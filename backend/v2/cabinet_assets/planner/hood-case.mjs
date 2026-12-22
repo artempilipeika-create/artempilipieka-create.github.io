@@ -1,3 +1,4 @@
+import {ductLevels} from './opening-heights.mjs';
 import {checkDuctHangers} from './cabinet-hangers.mjs';
 import {rearClearance} from './panel-machining.mjs';
 
@@ -6,7 +7,7 @@ import {rearClearance} from './panel-machining.mjs';
 export const hoodTypes={builtIn:'Встраиваемая',telescopic:'Телескопическая',custom:'По монтажной карте'};
 export function newHood(width=600){
  return {kind:'builtIn',bay:Math.min(600,width),align:'center',offset:0,rise:288,
-  diameter:160,channel:200,coverDepth:220,levels:1,fullShelves:false,symmetric:true};
+  diameter:160,channel:200,coverDepth:220,levels:1,construction:'split',fullShelves:false,symmetric:true};
 }
 export function hoodDimensions(s){
  const h=s.kitchenHood,t=s.thickness,space=s.width-h.bay;
@@ -14,10 +15,12 @@ export function hoodDimensions(s){
   throw Error('Для вытяжки выберите прямой верхний шкаф без накладного дна, профиля KB и подсветки дна.');
  for(const [k,min,max,label] of [['bay',300,s.width,'Ширина секции вытяжки'],['rise',120,s.height-2*t-100,'Высота ниши'],
   ['diameter',80,315,'Диаметр выреза'],['channel',h.diameter+10,h.bay-4*t,'Ширина канала в свету'],
-  ['coverDepth',rearClearance(s)+h.diameter+t+10,s.depth-5,'Глубина зашивки от стены'],['levels',0,3,'Полки']])
+  ['coverDepth',rearClearance(s)+h.diameter+t+10,s.depth-5,'Глубина зашивки от стены'],['levels',0,4,'Полки']])
   if(!Number.isInteger(h[k])||h[k]<min||h[k]>max)throw Error(label+' · от '+min+' до '+max+(k==='levels'?'':' мм')+'.');
  if(h.deviceDepth!=null&&(h.kind!=='custom'||!Number.isInteger(h.deviceDepth)||h.deviceDepth<100||h.deviceDepth>s.depth-t-18))
   throw Error('Для вытяжки за лицевой планкой доступно '+(s.depth-t-18)+' мм по глубине. Проверьте карту прибора.');
+ if(h.construction!=null&&!['split','through'].includes(h.construction))throw Error('Выберите конструкцию полок ВМД2.');
+ if(h.construction==='through'&&h.independent)throw Error('У цельной полки единая отметка.');
  const start=h.align==='left'?0:h.align==='right'?space:h.align==='custom'?h.offset:Math.floor(space/2);
  if(!Number.isInteger(start)||start<0||start>space)throw Error('Смещение секции от левого края от 0 до '+space+' мм.');
  const gaps=[start,space-start].map(v=>v?v-t:0);
@@ -131,7 +134,13 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
     }
     const capY=ceiling-over<2*t+10?ceiling:over;
     if(capY!==ceiling)across('roof','Верх короба воздуховода',capY,depth);
-    face(key+'screen','Зашивка горизонтального канала',t,W-t,under+t,capY-under-t,depth);
+    const elbow=s.kitchenHood?.construction&&rise&&['left','right'].includes(a.exit);
+    if(elbow){
+     const dir=a.exit==='left'?-1:1;
+     const cheek=post(key+'turn-'+(dir>0?'r':'l'),'Г-образный вкладыш · стойка с проходом',x+dir*(channel+t)/2,under+t,capY-under-t,depth-t);
+     boreSide(cheek);
+    }
+    face(key+'screen',elbow?'Г-образный вкладыш · передняя зашивка':'Зашивка горизонтального канала',t,W-t,under+t,capY-under-t,depth);
    }
    const shelves=upper?[]:parts.filter(p=>/^shelf-\d+-\d+$/.test(p.key)).map(p=>p.item);
    const clearAbove=!lowered&&ceiling-over>=2*t+10;
@@ -147,7 +156,8 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
   }
   if(!rise)continue;
   const a0=x-channel/2,a1=x+channel/2;
-  const full=inlet&&h.fullShelves;
+  const through=inlet&&h.construction==='through';
+  const full=inlet&&(through||h.fullShelves);
   const end=full?D-5:depth;
   const count=inlet?h.levels:0;
   let below=count;
@@ -158,31 +168,36 @@ export function installDuct(s,parts,add,binding,includeMezz=false){
    below=Math.min(count,lowerSlots);
    if(count-below>upperSlots)fail('Для полок не хватает места над отводом или под ним. Измените высоту или число полок.');
    for(let i=0;i<count-below;i++){
-    const at=Math.floor(after+(ceiling-after+t)*(i+1)/(count-below+1)-t);
+    const at=ductLevels(after,ceiling,count-below,t,h.openings?.above)[i];
     across('above-'+i,'Полка над поворотом трубы',at,end);
    }
   }
-  if(under<=low)continue;
-  const levels=Array.from({length:below},(_,i)=>Math.floor(low+(under-low+t)*(i+1)/(below+1)-t));
+  if(inlet&&h.openings?.above&&below===count)fail('При смене отвода проверьте проёмы над ним. Сбросьте отметки полок или верните маршрут.');
+  if(under<=low){if(below)fail('Под отводом нет места для выбранных полок.');continue;}
+  const custom=inlet?h.openings:null;
+  if(custom?.right&&turn)fail('Для бокового отвода нужны общие полки. Объедините уровни у короба.');
+  if(custom?.left&&!below)fail('Отвод перекрыл заданный проём. Проверьте уровни у короба.');
+  const levels=custom?.left?ductLevels(low,under,below,t,custom.left):Array.from({length:below},(_,i)=>Math.floor(low+(under-low+t)*(i+1)/(below+1)-t));
+  const other=custom?.right?ductLevels(low,under,below,t,custom.right):levels;
   if(levels.some((v,i)=>v-(levels[i-1]??(low-t))-t<100))fail('Между полками у вытяжки осталось меньше 100 мм. Уменьшите количество полок.');
-  const solid=turn&&inlet?levels:[];
+  const solid=inlet&&(turn||through)?levels:[];
   const stops=[...solid,under];
   let prev=low,hosts=[];
   for(const [i,stop] of stops.entries()){
    if(stop>prev){
     if(stop-prev<40)fail('Для боковин короба нужно 40 мм по высоте. Измените высоту поворота.');
     const span=stop-prev;
-    hosts=[post(key+'l'+i,'Короб трубы · левая стойка',a0-t/2,prev,span,end),
-           post(key+'r'+i,'Короб трубы · правая стойка',a1+t/2,prev,span,end)];
-    face(key+'face'+i,'Лицевая зашивка трубы',a0,a1,prev,span,depth);
+    hosts=[post(key+'l'+i,'Короб трубы · левая стойка',a0-t/2,prev,span,through?depth:end),
+           post(key+'r'+i,'Короб трубы · правая стойка',a1+t/2,prev,span,through?depth:end)];
+    face(key+'face'+i,through?'Вкладыш '+(i+1)+' · лицевая зашивка трубы':'Лицевая зашивка трубы',a0,a1,prev,span,depth);
    }
    if(solid.includes(stop))bore(across('fixed-'+i,'Полка с вырезом под трубу',stop,end));
    prev=stop+t;
   }
-  if(!turn&&inlet)for(const [i,at] of levels.entries()){
+  if(!turn&&inlet&&!through)for(const [i,at] of levels.entries()){
    for(const [side,lo,hi,pair] of [['left',t,a0-t,[left,hosts[0]]],['right',a1+t,W-t,[hosts[1],right]]]){
     if(hi-lo<82)fail('Полке у короба нужно 82 мм с зазорами. Уменьшите ширину канала или уберите полки.');
-    slab('shelf-vent-'+side+'-'+i,'Полка на конфирматах у короба '+(side==='left'?'слева ':'справа ')+(i+1),lo,hi,at,rear,end,pair,'board/confirmat');
+    slab('shelf-vent-'+side+'-'+i,'Полка на конфирматах у короба '+(side==='left'?'слева ':'справа ')+(i+1),lo,hi,side==='right'?other[i]:at,rear,end,pair,'board/confirmat');
    }
   }
  }

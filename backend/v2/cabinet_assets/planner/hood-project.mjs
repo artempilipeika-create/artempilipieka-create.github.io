@@ -43,13 +43,21 @@ export function routeDraft(adapter,owner,options=null){
  return {items:a.items,model,panels,owner,parameters:a.state.kitchenParameters,fixing:a.state.kitchenShelfFixing};
 }
 
+// Preserve an existing turn while changing shelves. A different inlet must
+// be re-routed first, otherwise the editor would display the previous bore.
+export function sameDuct(candidate,previous){
+ return !!previous.kitchenHood&&['width','depth','height','elevation'].every(k=>candidate[k]===previous[k])&&
+  ['align','offset','bay','channel','coverDepth','diameter'].every(k=>candidate.kitchenHood[k]===previous.kitchenHood[k]);
+}
 export function previewHood(adapter,args,planning){
  const draft=draftKitchen(adapter),fields=structuredClone(args.fields);
  if(args.current?.review){
   draft.state.items=structuredClone(reviewedUpperItems(adapter,args.current,args.stamp));
   args={...args,current:selectedCarcass(draft)};
  }
- delete fields.kitchenVent;
+ const previous=args.current?.metadata.spec;
+ if(previous?.kitchenVent&&sameDuct(fields,previous))fields.kitchenVent=structuredClone(previous.kitchenVent);
+ else delete fields.kitchenVent;
  if(!args.current&&planning&&!draft.state.kitchenParameters)startKitchenPlanning(draft);
  const id=saveKitchen(draft,{...args,fields,stamp:undefined});
  return {draft,id};

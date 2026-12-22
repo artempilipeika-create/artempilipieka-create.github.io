@@ -569,7 +569,7 @@ def _panel_hardware(it):
     if key=='oven-batten' and spec.get('kitchenModel')=='base-oven':
         return [_row('Конфирмат 7×50',4),_row('Шуруп AKS 5×30 · фальшфасад',4,'pcs','12867')],None
     if spec.get('kitchenHood') or spec.get('kitchenVent'):
-        # Two screws per contacting edge in duct-joints.mjs. Legacy loose shelves
+        # Two fittings per contacting edge in duct-joints.mjs. Legacy loose shelves
         # keep their supplied fittings until the duct is rebuilt.
         count = 0
         if key in ('hood-left','hood-right'):
@@ -577,12 +577,14 @@ def _panel_hardware(it):
         elif key == 'hood-face':
             count = 6
         elif re.fullmatch(r'vent-(?:mezz-)?(?:face\d+|screen)',key):
-            count = 8
-        elif (re.fullmatch(r'vent-(?:mezz-)?[lr]\d+',key)
+            count = 4 if (spec.get('kitchenVent') or {}).get('insertMount') and not spec.get('kitchenHood') else 8
+        elif (re.fullmatch(r'vent-(?:mezz-)?(?:[lr]\d+|turn-[lr])',key)
               or key.startswith(('shelf-vent-', 'shelf-hood-')) and it.get('blank_shelf') == 'board/confirmat'
               or spec.get('kitchenHood') and key in ('mezz-bottom','mezz-top','top')):
             count = 4
         if count:
+            if (spec.get('kitchenHood') or {}).get('construction') and key.startswith(('hood-', 'vent-')):
+                return [_row('Эксцентриковая стяжка для плиты 18 мм',count)],None
             return [_row('Конфирмат 7×50', count)], None
     post=(it.get('kitchen_trim') or {}).get('component')=='post'
     if post and it.get('blank_thickness_mm')!=18:

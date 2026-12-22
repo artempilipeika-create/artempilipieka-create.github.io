@@ -1,5 +1,10 @@
 import {sameRodCell} from './wardrobe-rods.mjs';
-import {cellGeometry,heightLimits,insertShelves,keysAfterInsertion,minimumClearWidth,resizeSections,setClearHeight,setClearWidth,toggleHeightLock} from './wardrobe-cells.mjs';
+import {editDimension,describe} from './drawing-editor.mjs';
+import {evenOpenings,storedOpenings} from './opening-heights.mjs';
+import {changeOpening,verifyOpening} from './cabinet-openings.mjs';
+import {buildCarcass} from './carcass-model.mjs';
+import {hasPartition,setDresserWidth,syncDresser} from './dresser-layout.mjs';
+import {cellGeometry,heightLimits,writeHeights,insertShelves,keysAfterInsertion,minimumClearWidth,resizeSections,setClearHeight,setClearWidth,toggleHeightLock} from './wardrobe-cells.mjs';
 import {nicheSlot,sectionOf,splitAt} from './wardrobe-layout.mjs';
 import {installBank} from './wardrobe-interior-ui.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -12,6 +17,55 @@ export function activeCell(ui){
  const section=ui.activeSection,level=ui.nicheIndex,zone=splitAt(ui.fields,section,level);
  const column=zone?ui.column??0:null;
  return {section,level,column,opening:Math.max(0,Math.min(ui.gapIndex??0,(zone?.columns?.[column]?.gaps.length??1)-1))};
+}
+function validateDrawing(f){
+ const spec=wardrobeSpec(f.dresser?syncDresser(f):f);
+ const built=buildCarcass(spec,{idPrefix:'measure-preview'});
+ verifyOpening(built);
+ return built;
+}
+export function editCellSize(ui,rect,cell,width){
+ const levels=ui.previewBuilt?.installedLevels;
+ const raw=cellGeometry(ui.fields,cell);
+ const shown=cellGeometry(ui.fields,cell,levels);
+ const index=width?raw.widthIndex:raw.index;
+ const values=width?shown.widths:shown.sizes;
+ if(values.length<2)return false;
+ const adjustment=width?0:values[index]-raw.sizes[index];
+ editDimension(ui,rect,{value:values[index],width,locked:!width&&raw.locks.includes(index),
+  preview(f,action,mm){
+   const data=cellGeometry(f,cell);
+   if(width)(f.dresser?setDresserWidth:setClearWidth)(f,f.dresser?cell.section:cell,mm);
+   else if(f.dresser){
+    const {section}=cell,b=f.dresser.bays[section];
+    const plan=changeOpening(data,index,action,mm);
+    const gaps=storedOpenings(plan.sizes,plan.locks).gaps;
+    f.gapLocks??=f.sectionShelves.map(()=>[]);f.gapLocks[section]=plan.locks;
+    f.topGaps??=Array(f.sections).fill(null);f.topGaps[section]=gaps.at(-1);
+    if(hasPartition(b)){
+     // Partition height also controls the drawer faces and can't be null.
+     b.clearHeight=plan.sizes[0];
+     if(gaps[0]==null)f.topGaps[section]=null;
+    }
+    const row=gaps.slice(hasPartition(b)?1:0,-1);
+    if(row.some(g=>g!=null))b.shelfGaps=row;else delete b.shelfGaps;
+   }else if(action==='lock')toggleHeightLock(f,cell);
+   else if(action==='even'){
+    const {sizes,column,locks}=data;
+    const next=evenOpenings(sizes,locks);
+    for(const [i,v] of next.entries())if(v!==sizes[i]&&f.drawerBanks?.[nicheSlot(cell.section,i)])throw Error('Закрепите размер ниши с шуфлядами.');
+    writeHeights(f,cell.section,column,next,locks);
+   }else setClearHeight(f,cell,mm-adjustment);
+   const built=validateDrawing(f),newData=cellGeometry(f,cell,built.installedLevels);
+   const next=width?newData.widths:newData.sizes;
+   if(action==='resize'&&Math.abs(next[index]-mm)>.01)throw Error('Положение ограничено установленной фурнитурой.');
+   return {message:describe(next),commit(){
+    ui.fields=f;ui.changed(true);
+    const preview=ui.isCoupe?ui.coupePreview:ui.cabinetPreview;
+    preview?.choose('drawing');
+   }};
+  }});
+ return true;
 }
 function change(ui,operation,after){
  try{
@@ -179,7 +233,7 @@ export function wireCellDrag(ui){
    if(root.hasPointerCapture(event.pointerId))root.releasePointerCapture(event.pointerId);
    if(cancel){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
-   if(change(ui,f=>(width?setClearWidth:setClearHeight)(f,cell,value+delta))){
+   if(change(ui,f=>{(width?setClearWidth:setClearHeight)(f,cell,value+delta);validateDrawing(f);})){
      selectCell(ui,{...cell,column:cell.column??0},width?'width':'height',width&&cell.column==null);
    }else ui.draw();
  }

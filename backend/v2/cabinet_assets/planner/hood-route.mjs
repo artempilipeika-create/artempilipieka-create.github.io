@@ -66,7 +66,7 @@ export function planHood(items,room,owner,{target='',height=0,cover='box',overri
    fail(b.code+' · Ø'+h.diameter+' попадает на стык ярусов или горизонт. Уточните высоту подключения.');
   if(!Number.isInteger(2*run.coverDepth)||run.z-r<3||run.coverDepth>b.front-b.rear-5)
    fail(b.code+' · изменилась глубина или отступ от стены. Проверьте положение шкафов.');
-  const j=jobs.get(b.id)??{owner,target,cover,height:shaft?cy:0,runs:[]};
+  const j=jobs.get(b.id)??{owner,target,cover,height:shaft?cy:0,runs:[],...(h.construction?{insertMount:true}:{})};
   j.runs.push(run);jobs.set(b.id,j);route.push({box:b,run});
  }
  let current=source,entry='hood';

@@ -37,8 +37,39 @@ export function hoodControls(ui,grid,field,number){
  number('hoodDiameter','Вырез Ø, мм',h.diameter,80,315,v=>h.diameter=v);
  number('hoodChannel','Ширина канала внутри, мм',h.channel,90,1200,v=>h.channel=v);
  number('hoodDepth','Глубина зашивки от заднего края, мм',h.coverDepth,100,f.depth,v=>h.coverDepth=v);
- field('hoodLevels','Полки над вытяжкой',h.levels,[0,1,2,3].map(n=>[n,n||'Без полок']),v=>h.levels=Number(v));
- field('hoodShelf','Глубина полок и стоек',h.fullShelves?'full':'duct',[['duct','До зашивки трубы'],['full','До переднего края с отступом 5 мм']],v=>h.fullShelves=v==='full');
+ field('hoodLevels','Полки над вытяжкой',h.levels,[0,1,2,3,4].map(n=>[n,n||'Без полок']),v=>{h.levels=Number(v);delete h.openings;});
+ const group=el('fieldset');group.className='ai-span';group.append(el('legend','Полки и короб · вид сверху'));
+ const row=el('div');row.className='kitchen-picture-choices';
+ const through=h.construction==='through',mode=through?'through':h.fullShelves?'full':'duct';
+ for(const [key,title] of [['duct','До зашивки'],['full','Раздельные · −5 мм'],['through','Цельные с вырезом']]){
+  const deep=key!=='duct',one=key==='through',depth=deep?75:52;
+  const pick=button('',()=>{
+   if(one&&h.openings?.right&&!confirm('Совместить уровни по левой стороне? Отдельные отметки справа будут сняты.'))return;
+   h.fullShelves=deep;h.construction=one?'through':'split';
+   if(one){h.independent=false;if(h.openings)delete h.openings.right;}
+   ui.render();
+  });
+  pick.dataset.hoodShelf=key;pick.setAttribute('aria-pressed',String(key===mode&&!!h.construction));
+  pick.innerHTML='<svg viewBox="0 0 160 100" aria-hidden="true"><g stroke="#265743" stroke-width="1.5"><path d="M7 90V8H153V90" fill="#f3f6f2"/>'+
+   (one?'<rect x="11" y="12" width="138" height="75" fill="#b9ddc9"/>':
+    '<path d="M11 12h43v'+depth+'H11z M106 12h43v'+depth+'H106z" fill="#b9ddc9"/>')+
+   '<path d="M57 12v49h46V12" fill="none" stroke="#c27b3b" stroke-width="5" '+(one?'stroke-dasharray="5 3"':'')+'/>'+
+   '<circle cx="80" cy="36" r="17" stroke="#347493" fill="#c6e5f5"/></g></svg>';
+  pick.append(el('span',title));row.append(pick);
+ }
+ group.append(row,el('div',h.construction?'Полки · конфирматы 7×50. Эксцентрики открываются внутрь короба. '+(through?'Между полками отдельные вкладыши.':''):'Сохранённое крепление. Выберите вариант для перехода на эксцентрики.',sub));
+ if(h.levels&&!through){
+  const change=button(h.independent?'Совместить по левым полкам':'Настроить левую и правую стороны отдельно',()=>{
+   if(h.independent&&h.openings?.right&&!confirm('Заменить правые отметки левыми?'))return;
+   h.independent=!h.independent;
+   if(h.independent&&h.openings?.left)h.openings.right=structuredClone(h.openings.left);
+   else if(h.openings)delete h.openings.right;
+   ui.render();
+  });
+  change.setAttribute('aria-pressed',String(!!h.independent));change.style.margin='4px 6px 4px 0';group.append(change);
+ }
+ if(h.openings)group.append(button('Сбросить размеры проёмов',()=>{delete h.openings;ui.render();}));
+ grid.append(group);
  field('hoodHinge','Обход зашивки петлями',h.symmetric?'both':'each',[['both','Поднимать обе симметрично'],['each','Раздельно по сторонам']],v=>h.symmetric=v==='both');
  grid.append(el('div','Высоты 288 и 182 мм взяты из образцов. Проверьте нишу по монтажной карте прибора. Все детали зашивки с ПВХ по периметру. Выход и крепление полок показаны на следующем шаге.','grid-column:1/-1;'+sub));
 }
@@ -159,7 +190,7 @@ export function showDuct(ui,draft,owner,previous=null,fromEditor=false){
   const rows=proposal.panels.filter(p=>p.assistant_carcass.group_id===b.id&&p.elevation_mm>=b.base&&p.elevation_mm<b.top);
   const holes=rows.filter(p=>p.blank_vent).map(p=>p.name.split(' · ').slice(1).join(' · ')||p.name);
   info.append(el('strong','Изменения по модулям'),buttons,el('div',b.code+' · '+b.name),el('div',holes.length?'Вырезы Ø'+entry.run.diameter+' мм — '+holes.join(', '):'Сквозных вырезов нет',sub));
-  const extra=b.spec.kitchenHood&&!b.loft?'Корпус, полки и зашивка на конфирматах 7×50. ':'';
+  const extra=b.spec.kitchenHood&&!b.loft?(b.spec.kitchenHood.construction?'Полки на конфирматах 7×50, короб на внутренних эксцентриках. ':'Сохранённая схема крепежа. '):'';
   info.append(el('div',extra+(entry.run.cover==='horizon'?'Верхний горизонт и навесы опущены.':'Глубина зашивки '+entry.run.coverDepth+' мм.'),sub));
   if(manual&&entry.run.exit!=='top')select(info,'Зашивка только в '+b.code,styles,entry.run.cover,v=>{choice.overrides[b.code]=v;render();});
  }

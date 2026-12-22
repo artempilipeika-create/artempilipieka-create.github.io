@@ -45,7 +45,7 @@ def router(*,track_usage=False):
         return Response('window.MF_CATALOGUE_DRILLING='+json.dumps(sorted(sources))+';',
                         media_type='application/javascript', headers={'Content-Security-Policy':CSP})
     planner_files={
-        'duct-joints.mjs',
+        'duct-joints.mjs','cabinet-openings.mjs','cabinet-sheet.mjs','drawing-editor.mjs','opening-heights.mjs','kitchen-sheet-ui.mjs',
         'part-size.mjs','production-ui.mjs','production-kitchen.mjs','standards-editor.mjs','workshop-rules.mjs','kitchen-library.mjs','production-product.mjs','production-profile.mjs','production.css','facade-gaps.mjs',
         'quick-intake.mjs','room-survey.mjs','module-installation.mjs',
         'special-execution-edit.mjs','sink-legrabox.mjs','titan-fitting.mjs','special-finished-units.mjs',

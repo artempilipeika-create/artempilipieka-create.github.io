@@ -792,7 +792,15 @@ class WardrobeSurround(StrictModel):
     upper: SurroundUpper | None = Field(default=None, exclude_if=lambda v:v is None)
     cap: SurroundCap | None = Field(default=None, exclude_if=lambda v:v is None)
 
+class DuctOpenings(StrictModel):
+    gaps: list[Annotated[int,Field(strict=True,ge=100,le=5000)] | None] = Field(min_length=2,max_length=5)
+    locks: list[Annotated[int,Field(strict=True,ge=0,le=4)]] = Field(max_length=5)
+
+
 class KitchenHood(StrictModel):
+    construction: Literal['split','through'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    independent: bool | None = Field(default=None,strict=True,exclude_if=lambda v:v is None)
+    openings: dict[Literal['left','right','above'],DuctOpenings] | None = Field(default=None,exclude_if=lambda v:v is None)
     deviceDepth: int | None = Field(default=None,strict=True,ge=100,le=1200,exclude_if=lambda v:v is None)
     kind: Literal['builtIn','telescopic','custom']
     bay: int = Field(strict=True,ge=300,le=1200)
@@ -802,7 +810,7 @@ class KitchenHood(StrictModel):
     diameter: int = Field(strict=True,ge=80,le=315)
     channel: int = Field(strict=True,ge=90,le=1200)
     coverDepth: int = Field(strict=True,ge=100,le=1200)
-    levels: int = Field(strict=True,ge=0,le=3)
+    levels: int = Field(strict=True,ge=0,le=4)
     fullShelves: bool = Field(strict=True)
     symmetric: bool = Field(strict=True)
 
@@ -822,6 +830,7 @@ class DuctSegment(StrictModel):
 
 
 class KitchenVent(StrictModel):
+    insertMount: bool | None = Field(default=None,strict=True,exclude_if=lambda v:v is None)
     owner: str = Field(min_length=1,max_length=80)
     target: str = Field(max_length=80)
     cover: Literal['box','horizon']
@@ -829,7 +838,13 @@ class KitchenVent(StrictModel):
     runs: list[DuctSegment] = Field(min_length=1,max_length=2)
 
 
+class DryerOpenings(StrictModel):
+    gaps: list[Annotated[int,Field(strict=True,ge=60,le=3000)] | None] = Field(min_length=2,max_length=6)
+    locks: list[Annotated[int,Field(strict=True,ge=0,le=5)]] = Field(max_length=6)
+
+
 class KitchenDryer(StrictModel):
+    openings: DryerOpenings | None = Field(default=None,exclude_if=lambda v:v is None)
     lift: int | None=Field(default=None,ge=0,le=2400,strict=True,exclude_if=lambda v:v is None)
     setback: int | None=Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
     fixings: list[KitchenShelfFixing] | None=Field(default=None,min_length=1,max_length=5,exclude_if=lambda v:v is None)
@@ -1962,6 +1977,12 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('ПКМ-01 подходит для накладной ХДФ.')
         hood=self.kitchenHood
         if hood:
+            if hood.independent and hood.construction=='through':
+                raise ValueError('У цельной полки единая высота.')
+            for side,plan in (hood.openings or {}).items():
+                if (len(plan.gaps)>hood.levels+1 or side=='right' and not hood.independent
+                        or len(set(plan.locks))!=len(plan.locks) or any(i>=len(plan.gaps) or plan.gaps[i] is None for i in plan.locks)):
+                    raise ValueError('Проверьте зафиксированные проёмы у вытяжки.')
             space=self.width-hood.bay
             offset={'left':0,'right':space,'center':space//2,'custom':hood.offset}[hood.align]
             rear=(self.backMount.offset or 0)+self.backMount.width if self.backMount and self.backMount.kind=='groove' else 0
@@ -2004,7 +2025,14 @@ class CarcassDesign(CarcassSpec):
                 if (extra<100 or dryer.full is None or not dryer.count or not dryer.full and not self.shelves
                         or top-18<78*(dryer.count+1) or self.drawerFixing=='confirmat'):
                     raise ValueError('Проверьте ширину отделения, стойку на эксцентриках и количество боковых полок.')
-            elif extra or dryer.full is not None or dryer.count is not None:
+                if dryer.openings:
+                    gaps,locks=dryer.openings.gaps,dryer.openings.locks
+                    free=top-18*(dryer.count+1)-sum(v or 0 for v in gaps)
+                    if (len(gaps)!=dryer.count+1 or len(set(locks))!=len(locks)
+                            or any(i>=len(gaps) or gaps[i] is None for i in locks)
+                            or free<60*gaps.count(None) or None not in gaps and free):
+                        raise ValueError('Проверьте размеры боковых проёмов у сушки.')
+            elif extra or dryer.full is not None or dryer.count is not None or dryer.openings:
                 raise ValueError('При другой ширине шкафа выберите отделение с полками.')
             if (self.shelves!=int(self.height>850) or self.sectionShelves!=[self.shelves] or
                 self.topGaps!=([dryer.gap] if self.shelves else None) or self.kitchenAutoShelves or
