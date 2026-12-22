@@ -1,5 +1,5 @@
 import {StateAdapter} from './state-adapter.mjs';
-import {assistantStamp,prepareAssistantPlan,selectedCarcass} from './assistant-model.mjs';
+import {assistantStamp,prepareAssistantPlan,reviewedUpperItems,selectedCarcass} from './assistant-model.mjs';
 import {kitchenMaterials,saveKitchen} from './ai-kitchen-project.mjs';
 import {startKitchenPlanning} from './kitchen-planning.mjs';
 import {hoodRow,planHood,ventTargets} from './hood-route.mjs';
@@ -45,6 +45,10 @@ export function routeDraft(adapter,owner,options=null){
 
 export function previewHood(adapter,args,planning){
  const draft=draftKitchen(adapter),fields=structuredClone(args.fields);
+ if(args.current?.review){
+  draft.state.items=structuredClone(reviewedUpperItems(adapter,args.current,args.stamp));
+  args={...args,current:selectedCarcass(draft)};
+ }
  delete fields.kitchenVent;
  if(!args.current&&planning&&!draft.state.kitchenParameters)startKitchenPlanning(draft);
  const id=saveKitchen(draft,{...args,fields,stamp:undefined});

@@ -148,6 +148,7 @@ export class SceneDimensions{
       let caption='Выберите деталь или модуль на сцене',values='';
       if(subject){
         caption=subject.name||'Шкаф';
+        if(!subject.blank_axis&&subject.assistant_carcass?.spec.kitchenHood&&!/вытяж/i.test(caption))caption+=' · вытяжка ВМД2';
         if(detail&&subject.blank_axis&&[subject.blank_length_mm,subject.blank_width_mm,subject.blank_thickness_mm].every(Number.isFinite)){
           values=[['Д',subject.blank_length_mm],['Ш',subject.blank_width_mm],['Т',subject.blank_thickness_mm]].map(([key,v])=>key+' '+formatMm(v)).join(' · ')+' мм';
           if(subject.blank_axis==='horizontal')values+='  ·  От пола до низа '+formatMm(elevation(subject,room))+' мм';

@@ -49,7 +49,7 @@ import cornerHinges from './kitchen-corner-hinges.json' with {type:'json'};
 import {kitchenPictureChoices} from './kitchen-picture-choices.mjs';
 import {hoodControls,hoodNote,enableHood,showDuct,routeActions} from './hood-ui.mjs';
 import {previewHood,routeDraft} from './hood-project.mjs';
-import {selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
+import {selectedCarcass,reviewedUpperItems,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {alignedPenalFields,penalPicture,penalSectionPicture,penalReferences} from './penal-fronts.mjs?v=20261211-constructive-fixes';
 import {drawerSeriesOptions,slimHeights} from './kitchen-drawer-fit.mjs';
 import {drawerSystemCards} from './drawer-system-cards.mjs';
@@ -146,12 +146,14 @@ export class AIKitchenUI{
   this.fitted=el('div');this.fitted.className='ai-fitted';aside.append(this.fitted);
   this.hingeDetails=el('details');this.hingeSummary=el('summary');this.choices=el('div');this.choices.className='ai-hinge-grid';this.hingeDetails.append(this.hingeSummary,this.choices);
   content.append(this.form,aside);const foot=el('footer');this.status=el('p');this.status.setAttribute('role','status');this.saveButton=button('',()=>this.save());this.saveButton.className='primary';
-  foot.append(this.status,this.saveButton);this.dialog.append(head,this.tabs,content,foot);document.body.append(this.dialog);
+  this.reviewNote=el('div');this.reviewNote.className='kitchen-review';this.reviewNote.hidden=true;
+  const messages=el('div');messages.append(this.reviewNote,this.status);
+  foot.append(messages,this.saveButton);this.dialog.append(head,this.tabs,content,foot);document.body.append(this.dialog);
   this.dialog.addEventListener('close',()=>{if(!this.dialog.open)this.preview.release();});
   const linked=new URLSearchParams(location.search).get('catalog')==='ai';
   const openLinkedCatalogue=()=>{if(linked)app.workspace?.panel('left',true);};
   this.unsubscribe=app.bridge.subscribe(reason=>{
-   if(reason==='before-project'||reason==='project'){this.row.dialog.close();this.dialog.close();this.filling.dialog.close();}
+   if(reason==='before-project'||reason==='project'){this.row.reportDialog?.close();this.row.dialog.close();this.dialog.close();this.filling.dialog.close();}
    if(reason==='project')queueMicrotask(openLinkedCatalogue);
    if(reason==='state'||reason==='project')this.updateCatalogParameters();
 
@@ -255,7 +257,7 @@ export class AIKitchenUI{
  edit(tab,wholeKitchen=false){
   if(this.app.adapter.selected?.kitchenFilling){this.filling.open(this.app.adapter.selected);return;}
   try{
-   const c=selectedCarcass(this.app.adapter),id=c?.metadata.spec.kitchenModel;
+   const c=selectedCarcass(this.app.adapter,{reviewUpper:true}),id=c?.metadata.spec.kitchenModel;
    if(id)this.open(c,tab??(c.metadata.spec.kitchenHood||id==='wall-dryer'||pulloutModels.includes(id)||c.metadata.spec.kitchenBasket||c.metadata.spec.sinkDrawer?'inside':'size'),wholeKitchen);
   }
   catch(error){this.app.adapter.status(error.message);}
@@ -320,6 +322,30 @@ export class AIKitchenUI{
   this.heightScope='one';this.chosenIds=new Set();this.wholeKitchen=wholeKitchen;this.changedRoles=new Set();this.partKey=null;
   this.hingeSide=this.fields.swing==='right'?'right':'left';this.hingeDetails.open=false;this.handlesOpen=false;this.previewDryer=null;this.previewHidden=false;this.revealHidden=false;this.explicitOrientation=false;
   this.beforeTW=null;this.pullBrand=this.fields.kitchenKB||this.fields.kitchenModusFit?'Modus':brandOf(this.fields.handle);this.handleFamily='all';this.handlePitch='all';
+  this.reviewNote.replaceChildren();this.reviewNote.hidden=!current?.review;this.reviewApproval=null;
+  if(current?.review){
+   const {changed,missing,blocked}=current.review,details=el('details');
+   details.append(el('summary','Сохранённые детали отличаются от карточки · '+(changed.length+missing.length)));
+   for(const it of changed){
+    const ref=current.originalItems.find(p=>p.item_id===it.item_id),diff=[];
+    if(ref){
+     for(const [k,title] of [['x','X'],['z','Z'],['elevation_mm','низ от пола'],['width','ширина'],['height','высота'],['depth','глубина']]){
+      if(it[k]!==ref[k])diff.push(title+' '+it[k]+' → '+ref[k]+' мм');
+     }
+     if(it.rotation!==ref.rotation)diff.push('поворот '+it.rotation+'° → '+ref.rotation+'°');
+    }
+    details.append(el('div',it.name+' · '+(diff.join(', ')||(ref?'проверьте размеры, привязки и вырезы':'нет в карточке'))));
+   }
+   for(const it of missing)details.append(el('div',it.name+' · отсутствует'));
+   this.reviewNote.append(details);
+   if(blocked)this.reviewNote.append(el('div',blocked));
+   else{
+    const label=el('label'),check=this.reviewApproval=el('input');check.type='checkbox';
+    check.onchange=()=>this.draw();
+    label.append(check,'При применении пересобрать указанные детали по карточке. Ручные изменения их геометрии заменятся.');
+    this.reviewNote.append(label);
+   }
+  }
   this.title.textContent=current?.metadata.name??replaceSource?.name??modelFor(id).name;
   this.dialog.querySelector('.ai-remove-cabinet').hidden=!current;
   this.trims.hidden=!current;
@@ -1997,7 +2023,7 @@ export class AIKitchenUI{
    if(f.id==='wall-loft')this.status.textContent+=' · '+loftHardwareNote(b.spec);
    const needDepth=vmud(f)&&!Number.isInteger(f.workshop.returnDepth);
    if(needDepth)this.status.textContent='Укажите глубину следующего верхнего шкафа в разделе «Размеры».';
-   this.saveButton.disabled=needDepth||!this.form.checkValidity();this.shelfPanel(b);
+   this.saveButton.disabled=needDepth||!this.form.checkValidity()||Boolean(this.current?.review&&!this.reviewApproval?.checked);this.shelfPanel(b);
    this.preview.selectedPart=this.shelfKey??(this.tab==='materials'?this.partKey:null);this.preview.sync(b,open?0:null,this.current,{body:true,front:true,back:true,metal:Boolean(b.spec.sinkDrawer)});
    if(this.previewHidden&&f.hiddenDrawer&&this.preview.motion){
     this.previewHidden=false;
@@ -2074,7 +2100,7 @@ export class AIKitchenUI{
   }
  }
  async save(){
-  if(this.saveButton.disabled||!this.form.reportValidity())return;
+  if(this.saveButton.disabled||this.current?.review&&!this.reviewApproval?.checked||!this.form.reportValidity())return;
   const original=this.fields;
   this.saveButton.disabled=true;
   try{
@@ -2099,6 +2125,10 @@ export class AIKitchenUI{
    }
    const gid=this.change('Параметры кухонных шкафов',()=>{
     if(!this.current&&!this.replaceSource&&this.planning&&!a.state.kitchenParameters)startKitchenPlanning(a);
+    if(this.current?.review){
+     a.state.items=reviewedUpperItems(a,this.current,this.stamp);
+     args.stamp=assistantStamp(a);args.current=selectedCarcass(a);
+    }
     const saved=saveKitchen(a,args);
     if(this.current?.metadata.spec.kitchenHood){a.state.items=routeDraft(a,id).items;a.notify();}
     return saved;

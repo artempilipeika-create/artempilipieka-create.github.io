@@ -1,4 +1,4 @@
-import {angleLimit,clearanceSession,viewingDoor} from './wardrobe-clearance.mjs';
+import {angleLimit,clearanceSession,viewingDoor,viewingDoorLabel} from './wardrobe-clearance.mjs';
 import {frameInfo} from './modus-frame.mjs';
 import {integralFront,pullBoxes,workshopFronts,machineBoxes} from './kitchen-openings.mjs?v=20261210-loft-hardware';
 import {productionParts,productionHardware,bounds,overlaps,elevation,rotateXZ,placementError,dimensionError,kitchenRuns,kitchenSettings,tallShelfAdjustment} from './furniture-core.mjs';
@@ -158,18 +158,29 @@ export function openingCheck(it,template,items,room,parts=productionParts(it,tem
   return {collisions:[...collisions.values()],unknown:[...new Set(unknown)],checked};
 }
 
+// Many saved hoods have the generic wall-swing cabinet name. Keep the
+// original name for navigation and identify the hood in the report only.
+function openingName(it){
+  const g=it.assistant_carcass,name=g?.name||it.name;
+  return g?.spec.kitchenHood&&!/вытяж/i.test(name)?name+' · вытяжка ВМД2':name;
+}
+
 export function kitchenOpeningReport(items,room,template){
-  const handles=installedPulls(items,room,template),result={checked:0,hits:[],unknown:[]};
+  const handles=installedPulls(items,room,template),result={checked:0,hits:[],unknown:[],modules:new Map()};
   for(const it of items){
     if(it.modus_ms161)continue;
     if(it.module_type==='blank'&&(!it.assistant_carcass?.spec.kitchenModel||
        it.blank_axis!=='front'&&!machineBoxes(it).length))continue;
     const t=template(it),parts=productionParts(it,t)||[],r=openingCheck(it,t,items,room,parts,handles);
-    const info={id:it.item_id,name:it.assistant_carcass?.name??it.name};result.checked+=r.checked;
+    const owner=it.assistant_carcass?.group_id??it.item_id;
+    const info={id:it.item_id,name:openingName(it),owner};
+    const module=result.modules.get(owner)??{name:info.name,checked:0};
+    module.checked+=r.checked;result.modules.set(owner,module);result.checked+=r.checked;
     for(const c of r.collisions){
-      const what=c.appliance||(c.kind==='drawer'?'Выдвижение':'Открывание');
+      const what=c.appliance||(c.kind==='drawer'?'Выдвижение':
+        viewingDoor(it)?viewingDoorLabel(it)+' · до '+angleLimit(it)+'°':'Открывание');
       const target=c.fix?.wall&&c.fix.extra>0?'стена '+c.fix.wall+' · не хватает '+c.fix.extra+' мм':c.target;
-      result.hits.push({...info,text:c.text??(what+' · '+target)});
+      result.hits.push({...info,kind:c.kind,targetId:c.targetId,fix:c.fix,tip:c.tip,text:c.text??(what+' · '+target)});
     }
     result.unknown.push(...r.unknown.map(text=>({...info,text})));
   }

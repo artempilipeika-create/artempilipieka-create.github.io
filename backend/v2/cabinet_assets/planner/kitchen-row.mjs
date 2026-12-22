@@ -14,8 +14,10 @@ import {insertKitchenCard,kitchenCards} from './ready-kitchens.mjs?v=20261209-ki
 import {defaultLowerGola} from './kitchen-execution.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {kitchenPlacementItems,kitchenWallOffset} from './assistant-model.mjs?v=20261211-corner-plinth';
-import {kitchenModels,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261211-compact-corner';
-import {resolveUpperCorner,applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
+import {draftKitchen} from './hood-project.mjs';
+import {selectedCarcass} from './assistant-model.mjs';
+import {kitchenModels,kitchenFields,isBase,kitchenSpec} from './ai-kitchen.mjs?v=20261211-compact-corner';
+import {resolveUpperCorner,applyKitchenFacadeMaterial,applyKitchenParameters,fitKitchenRowAdjustment,standardFields,saveKitchen,kitchenMaterials} from './ai-kitchen-project.mjs?v=20261211-corner-plinth';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {DEFAULT_MATERIALS,DEFAULT_WORKTOP_ID,dimensionPatch,kitchenGroup,kitchenSettings,placementError} from './furniture-core.mjs';
 import {kitchenOpeningReport} from './project-checks.mjs?v=20261210-loft-hardware';
@@ -27,12 +29,58 @@ import {KITCHEN_PLANNING_DEFAULTS,KITCHEN_MEZZANINE_DEFAULT,KITCHEN_OAK_FRONT,ki
 import {DEFAULT_TOP_TRIM} from './kitchen-top-trims.mjs';
 
 const node=(tag,value='')=>Object.assign(document.createElement(tag),{textContent:value});
+// The moving part identifies the source of a warning. A selected shelf,
+// side or hood cover has the same owner as the cabinet's moving fronts.
+export function openingScope(report,selected){
+ const owner=selected?.assistant_carcass?.group_id??selected?.item_id;
+ const current=report.modules.get(owner),here=[],elsewhere=[];
+ for(const item of [...report.hits,...report.unknown]){
+  (current&&item.owner===owner?here:elsewhere).push(item);
+ }
+ const count=current?report.hits.filter(h=>h.owner===owner).length:0;
+ const otherOnly=!!current&&!count;
+ const label=!current?'Помехи по кухне':otherOnly?'Помехи в других модулях':'Помехи в этом модуле';
+ const status=!current?'':count?'Помех при открывании — '+count:
+  here.length?'Нужна ручная проверка':current.checked?'При открывании помех нет':'Нет проверенных траекторий';
+ return {current,here,elsewhere,otherOnly,status,label:label+' · '+(count||report.hits.length)};
+}
+
+// Only recommend swapping hands after building the alternate leaf (including
+// the handle and hinge layout) on a detached copy and checking its whole path.
+export function openingAdvice(adapter,hit,report){
+ const item=adapter.items.find(i=>i.item_id===hit.id),s=item?.assistant_carcass?.spec;
+ if(!hit.kind)return {text:'Проверьте механизм и его ход в карточке модуля.'};
+ if(hit.kind==='drawer')return {text:'Проверьте свободное место перед шуфлядой и длину направляющих.'};
+ if(['base-swing','wall-swing','wall-dryer'].includes(s?.kitchenModel)&&
+    ['left','right'].includes(s.front?.swing)&&item.item_id===hit.owner+':door-'+s.front.swing){
+  try{
+   const draft=draftKitchen(adapter);draft.select(hit.id);
+   const current=selectedCarcass(draft),side=s.front.swing==='left'?'right':'left';
+   const fields=kitchenFields(s.kitchenModel,s,draft.state.kitchenShelfFixing,current.items.find(i=>i.countertopDepthMm!=null)?.countertopDepthMm);
+   fields.materials=kitchenMaterials(current);fields.swing=side;fields.hingeSettings=null;
+   saveKitchen(draft,{current,fields});
+   const next=kitchenOpeningReport(draft.items,draft.room,it=>draft.template(it));
+   const swapped=hit.owner+':door-'+side;
+   const safe=row=>row.owner!==hit.owner&&row.targetId!==swapped&&
+    report.hits.some(h=>h.id===row.id&&h.text===row.text);
+   if(draft.items.some(i=>i.item_id===swapped)&&next.modules.get(hit.owner)?.checked===report.modules.get(hit.owner)?.checked&&
+      !next.unknown.some(h=>h.owner===hit.owner)&&next.hits.every(safe)){
+    const label=side==='right'?'справа':'слева';
+    return {side,text:'Поставьте петли '+label+'. При проверке с этой стороны помех нет.'};
+   }
+  }catch{ /* A failed rebuild cannot establish clearance. Keep the original warning. */ }
+ }
+ if(hit.tip)return {text:hit.tip};
+ if(hit.fix?.lateral&&hit.fix.extra>0)return {text:'Для полного открывания добавьте у стены '+hit.fix.wall+' ещё '+hit.fix.extra+' мм или проверьте ограничитель угла.'};
+ return {text:'Проверьте положение модуля, выступ ручки и направление открывания.'};
+}
+
 export class KitchenRowUI{
  constructor(kitchen){
   this.kitchen=kitchen;this.app=kitchen.app;
   this.button=node('button','Собрать кухню');this.button.type='button';this.button.id='kitchen-row-open';this.button.onclick=()=>this.open();
   this.alert=node('button');this.alert.type='button';this.alert.hidden=true;this.alert.className='kitchen-opening-alert';this.alert.setAttribute('aria-live','polite');
-  this.alert.onclick=()=>{this.open();this.check();this.conflicts.scrollIntoView({block:'center'});};
+  this.alert.onclick=()=>this.openReport();
   document.getElementById('reset-view').before(this.button,this.alert);
   const d=this.dialog=node('dialog');d.id='kitchen-row-gallery';d.className='kitchen-row-dialog';d.setAttribute('aria-label','Собрать кухню');
   const head=node('header');head.append(node('h2','Собрать кухню'));
@@ -574,32 +622,89 @@ export class KitchenRowUI{
  updateOpenings(){
   const a=this.app.adapter;
   if(!a.items.some(it=>it.assistant_carcass?.spec.kitchenModel||kitchenGroup(it))){
-   clearTimeout(this.motionTimer);this.motionKey=null;this.alert.hidden=true;return;
+   clearTimeout(this.motionTimer);this.motionKey=null;this.motionReport=null;this.alert.hidden=true;return;
   }
-  const key=JSON.stringify([a.room,a.items.map(it=>[it.item_id,it.bazis_id,it.bazis_sha256,it.name,it.x,it.z,it.elevation_mm,it.rotation,it.width,it.depth,it.height,
+  const key=JSON.stringify([a.room,a.items.map(it=>[it.item_id,it.bazis_id,it.bazis_sha256,it.name,it.assistant_carcass?.name,it.x,it.z,it.elevation_mm,it.rotation,it.width,it.depth,it.height,
     it.blank_axis==='front'||it.item_id.endsWith(':bottom')?it.assistant_carcass?.spec:null,it.handles,it.kitchenFilling])]);
-  if(key===this.motionKey)return;
-  this.motionKey=key;clearTimeout(this.motionTimer);this.alert.hidden=true;
+  if(key===this.motionKey){
+   if(this.motionReport&&this.motionSelection!==a.selected?.item_id)this.paintOpeningAlert();
+   return;
+  }
+  this.motionKey=key;this.motionReport=null;clearTimeout(this.motionTimer);this.alert.hidden=true;
   this.motionTimer=setTimeout(()=>{
    try{
-    const r=kitchenOpeningReport(a.items,a.room,it=>a.template(it));
-    this.alert.hidden=!r.hits.length;
-    this.alert.textContent='Помехи открыванию · '+r.hits.length;
-    this.alert.title=r.hits.slice(0,4).map(h=>h.name+' · '+h.text).join('\n');
-   }catch(e){this.alert.hidden=false;this.alert.textContent='Проверить открывание';this.alert.title=e.message;}
+    this.motionReport=kitchenOpeningReport(a.items,a.room,it=>a.template(it));
+    this.paintOpeningAlert();
+   }catch(e){this.alert.hidden=false;this.alert.classList.remove('other-modules');this.alert.textContent='Проверить открывание';this.alert.title=e.message;}
   },420);
  }
- check(){
-  try{this.showOpenings();}catch(e){this.conflicts.textContent=e.message;}
+ paintOpeningAlert(){
+  const selected=this.app.adapter.selected,r=this.motionReport;
+  this.motionSelection=selected?.item_id;
+  this.alert.hidden=!r.hits.length;
+  if(this.alert.hidden)return;
+  const scope=openingScope(r,selected);
+  this.alert.classList.toggle('other-modules',scope.otherOnly);
+  this.alert.textContent=scope.label;
+  const title=scope.current?[scope.current.name+' · '+scope.status]:[];
+  this.alert.title=[...title,...[...scope.here,...scope.elsewhere].slice(0,4).map(h=>h.name+' · '+h.text)].join('\n');
  }
- showOpenings(){
-  const a=this.app.adapter,report=kitchenOpeningReport(a.items,a.room,it=>a.template(it));this.conflicts.replaceChildren();
-  this.conflicts.append(node('p','Проверено траекторий: '+report.checked+'. Пересечений: '+report.hits.length+'. Требуют ручной проверки: '+report.unknown.length+'.'));
-  for(const item of [...report.hits,...report.unknown]){
-   const b=node('button',item.name+' · '+item.text);b.type='button';b.onclick=()=>{
-    this.dialog.close();a.select(item.id);const picked=a.selected;this.app.scene.cabinetSelection=picked?.assistant_carcass?.group_id??null;this.app.setView('top');this.app.sync();this.app.scene.fit('selected');a.status(item.text);
-   };this.conflicts.append(b);
+ openReport(){
+  const dialog=node('dialog'),head=node('header'),close=node('button','Закрыть'),list=node('div');
+  dialog.className='kitchen-row-dialog kitchen-opening-dialog';dialog.setAttribute('aria-label','Проверка открывания');
+  close.type='button';close.onclick=()=>dialog.close();
+  head.append(node('h2','Проверка открывания'),close);list.className='kitchen-opening-list';
+  dialog.append(head,list);document.body.append(dialog);
+  dialog.onclose=()=>dialog.remove();
+  this.reportDialog?.close();this.reportDialog=dialog;this.check(list,dialog);dialog.showModal();
+ }
+ check(list=this.conflicts,dialog=this.dialog){
+  try{this.showOpenings(list,dialog);}catch(e){list.textContent=e.message;}
+ }
+ showOpenings(list,dialog){
+  const a=this.app.adapter,report=kitchenOpeningReport(a.items,a.room,it=>a.template(it));
+  const scope=openingScope(report,a.selected);
+  list.replaceChildren();
+  const suggestions=new Map();
+  const add=item=>{
+   if(!suggestions.has(item.id))suggestions.set(item.id,openingAdvice(a,item,report));
+   const advice=suggestions.get(item.id);
+   const card=node('article'),actions=node('div'),locate=node('button','Показать шкаф');
+   const select=()=>{
+    dialog.close();a.select(item.id);
+    const picked=a.selected;
+    this.app.scene.selectionScope='module';this.app.scene.pickedInterior=null;
+    this.app.scene.cabinetSelection=picked?.assistant_carcass?.group_id??null;
+    this.app.sync();this.app.scene.fit('selected');a.status(item.name+' · '+item.text+'. '+advice.text);
+    return picked;
+   };
+   locate.type='button';locate.onclick=select;
+   card.append(node('b',item.name),node('span',item.text),node('p',advice.text),actions);
+   actions.append(locate);
+   const source=a.items.find(it=>it.item_id===item.id);
+   if(source?.assistant_carcass?.spec.kitchenModel||source?.kitchenFilling){
+    const edit=node('button',advice.side?'Примерить петли '+(advice.side==='right'?'справа':'слева'):'Открыть параметры');
+    edit.type='button';edit.onclick=()=>{
+     if(select()?.item_id!==item.id)return;
+     this.kitchen.edit('size');
+     if(!advice.side||!this.kitchen.dialog.open)return;
+     const control=this.kitchen.form.elements.namedItem('swing');
+     if(!control||control.disabled||!Array.from(control.options).some(o=>o.value===advice.side))return;
+     control.value=advice.side;control.dispatchEvent(new Event('change'));
+     this.kitchen.form.elements.namedItem('swing')?.focus();
+    };actions.append(edit);
+   }
+   list.append(card);
+  };
+  if(scope.current){
+   list.append(node('strong','Выбрано · '+scope.current.name),node('span',scope.status));
+   scope.here.forEach(add);
   }
+  if(scope.elsewhere.length){
+   list.append(node('strong',scope.current?'Остальные модули':'Вся кухня'));
+   scope.elsewhere.forEach(add);
+  }
+  list.append(node('p','Вся кухня. Проверено траекторий: '+report.checked+'. Пересечений: '+report.hits.length+'. Требуют ручной проверки: '+report.unknown.length+'.'));
  }
- dispose(){clearTimeout(this.motionTimer);this.alert.remove();this.button.remove();this.dialog.remove();}
+ dispose(){clearTimeout(this.motionTimer);this.reportDialog?.close();this.alert.remove();this.button.remove();this.dialog.remove();}
 }

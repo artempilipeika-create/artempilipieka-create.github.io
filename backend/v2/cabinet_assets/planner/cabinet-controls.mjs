@@ -131,8 +131,9 @@ export class CabinetControls{
    this.part.hidden=!scene.xrayEnabled||!scene.pickedInterior;this.part.textContent=scene.pickedInterior?.name||'';
    const special=Boolean(it?.draft_execution&&this.app.readySolutions);
    this.edit.hidden=!id||!special&&(!this.app.assistant?.button||!it.assistant_carcass.spec.kitchenModel&&!['shelves','divided'].includes(it.assistant_carcass.spec.recipe));
-   this.edit.textContent=special?'Размеры и исполнение':'Редактировать в конструкторе';
-   this.panelEdit.hidden=this.edit.hidden;this.panelEdit.textContent=special?this.edit.textContent:
+   const hood=it?.assistant_carcass?.spec.kitchenHood;
+   this.edit.textContent=special?'Размеры и исполнение':hood?'Параметры вытяжки':'Редактировать в конструкторе';
+   this.panelEdit.hidden=this.edit.hidden;this.panelEdit.textContent=special||hood?this.edit.textContent:
     it?.assistant_carcass?.spec.desk?'Редактировать стол':it?.assistant_carcass?.spec.dresser?'Редактировать комод':'Редактировать шкаф';
    this.saveWardrobe.hidden=special||this.edit.hidden||!this.app.assistant?.library?.supports(it?.assistant_carcass?.spec);
    scene.onWardrobeChanged=this.openingChanged;

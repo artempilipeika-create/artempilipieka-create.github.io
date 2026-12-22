@@ -46,18 +46,22 @@ export const assistantStamp=adapter=>JSON.stringify([adapter.projectId,adapter.r
 
 const secondLegraboxC=spec=>spec.drawerBanks?.some(bank=>bank?.kind==='external'&&bank.faces?.[1]?.system==='legrabox-c');
 
-export function selectedCarcass(adapter){
+export function selectedCarcass(adapter,{reviewUpper=false}={}){
  const metadata=adapter.selected?.assistant_carcass;
  if(!metadata)return null;
  const items=splitPlinths(adapter.items).filter(i=>i.assistant_carcass?.group_id===metadata.group_id);
  if(items.some(item=>item.draft_execution))
   throw Error('Размеры этого эскиза задаются при создании исполнения в разделе «Готовые решения».');
  const prefix=metadata.name??items.map(it=>it.name).find(n=>n.endsWith(' · Боковина правая')||n.endsWith(' · Боковина левая'))?.split(' · ').slice(0,-1).join(' · ')??'Корпус ИИ';
- let matchingItems;
+ let matchingItems,standard,buildError;
+ const byId=new Map(items.map(p=>[p.item_id,p]));
+ const identical=expected=>items.length===expected.length&&expected.every(i=>geometry(byId.get(i.item_id)??{})===geometry(i));
  const matches=(options={})=>{
   let expected;
-  try{expected=placeCarcass(buildCarcass(metadata.spec,{idPrefix:metadata.group_id,name:prefix,...options}),metadata.position);}catch{return false;}
-  if(items.length!==expected.length||expected.some(i=>geometry(items.find(p=>p.item_id===i.item_id)||{})!==geometry(i)))return false;
+  try{expected=placeCarcass(buildCarcass(metadata.spec,{idPrefix:metadata.group_id,name:prefix,...options}),metadata.position);}
+  catch(error){buildError??=error;return false;}
+  standard??=expected;
+  if(!identical(expected))return false;
   matchingItems=expected;return true;
  };
  // Accept a pre-lift kitchen only if the entire cabinet matches the old generated layout.
@@ -65,10 +69,56 @@ export function selectedCarcass(adapter){
     !(metadata.spec.kitchenModel&&matches({legacyCaps:true}))&&!(metadata.spec.drawerBanks&&matches({legacyDrawers:true}))&&
     !(items.some(i=>/^[468]\//.test(i.blank_shelf))&&matches({legacyGlassGap:true}))&&
     !((metadata.spec.front?.topProfile||metadata.spec.front?.division?.gola||items.some(i=>i.blank_gola_runs?.length))&&
-       !items.some(i=>i.blank_binding?.gola_flush)&&matches({legacyGolaShelves:true})))
-  throw Error('Геометрия этого корпуса изменена вручную. Продолжите редактировать детали в параметрах или создайте новый корпус.');
+       !items.some(i=>i.blank_binding?.gola_flush)&&matches({legacyGolaShelves:true}))){
+  if(!['wall-swing','wall-dryer'].includes(metadata.spec.kitchenModel))
+   throw Error('Геометрия этого корпуса изменена вручную. Продолжите редактировать детали в параметрах или создайте новый корпус.');
+ }
  if(items.some(i=>signature(i.assistant_carcass)!==signature(metadata)))throw Error('Параметры деталей корпуса различаются. Продолжите ручное редактирование.');
- return {metadata,items,originalItems:matchingItems};
+ if(matchingItems)return {metadata,items,originalItems:matchingItems};
+
+ // The anchor of a saved upper can lag behind a move. Accept a different
+ // origin only if every panel, cut and binding matches at that origin.
+ const left=metadata.group_id+':left',side=byId.get(left),ref=standard?.find(p=>p.item_id===left);
+ if(side&&ref&&side.rotation===ref.rotation&&['x','z','elevation_mm'].some(k=>side[k]!==ref[k])){
+  const position={...metadata.position};
+  for(const k of ['x','z','elevation_mm'])position[k]+=side[k]-ref[k];
+  const spec={...metadata.spec,elevation:position.elevation_mm};
+  const moved=placeCarcass(buildCarcass(spec,{idPrefix:metadata.group_id,name:prefix}),position);
+  if(identical(moved))return {metadata:{...metadata,spec,position},items,originalItems:moved};
+ }
+ if(!reviewUpper)throw Error(buildError&&!standard?buildError.message:'Геометрия этого корпуса изменена вручную. Откройте карточку шкафа и проверьте отличия.');
+ // Inspecting a card may show a proposed repair, but normal updates, imports
+ // and other cabinets still require an exact match.
+ const expected=new Map(standard?.map(p=>[p.item_id,p]));
+ const changed=items.filter(p=>geometry(p)!==geometry(expected.get(p.item_id)??{}));
+ const missing=standard?.filter(p=>!byId.has(p.item_id))??[];
+ const blocked=!standard?buildError?.message||'Проверьте размеры корпуса.':
+  changed.some(p=>!expected.has(p.item_id))?'Есть дополнительные детали. Проверьте их вручную перед пересборкой.':'';
+ return {metadata,items,originalItems:standard??[],review:{blocked,changed,missing}};
+}
+
+// Apply reviewed geometry only on an isolated draft. Keep the saved finish,
+// production notes and edges. A second strict check guards the rebuilt group.
+export function reviewedUpperItems(adapter,current,stamp){
+ if(!current?.review||current.review.blocked||assistantStamp(adapter)!==stamp||
+   adapter.selected?.assistant_carcass?.group_id!==current.metadata.group_id)
+  throw Error('Проверьте выбранный шкаф и заново откройте его карточку.');
+ const reference=new Map(current.originalItems.map(it=>[it.item_id,it]));
+ const changed=new Set(current.review.changed.map(it=>it.item_id));
+ const items=adapter.items.map(saved=>{
+  if(!changed.has(saved.item_id))return saved;
+  const it={...saved},ref=reference.get(saved.item_id);
+  for(const k of ['blank_axis','blank_vent','x','z','rotation','elevation_mm','width','height','depth','blank_length_mm','blank_width_mm','blank_thickness_mm','blank_binding']){
+   if(ref[k]==null)delete it[k];else it[k]=structuredClone(ref[k]);
+  }
+  return it;
+ });
+ for(const part of current.review.missing){
+  if(items.some(i=>i.item_id===part.item_id))throw Error('Идентификатор детали занят в другом шкафу.');
+  items.push({...part,assistant_carcass:current.metadata});
+ }
+ selectedCarcass({items,selected:adapter.selected});
+ return items;
 }
 
 // Update only verified, generated geometry when opening an older kitchen. Preserve part-specific
