@@ -253,6 +253,31 @@ def investor_furniture(page, projects, project_id):
     print('PASS center pedestal and four dresser presets, updated images, laminated parts, save and reopen',flush=True)
 
 
+def move_panel(page, diagram, axis, mm, cancel=False):
+    grip = diagram.locator(f'[data-dresser-drag="{axis}"]').first
+    grip.scroll_into_view_if_needed()
+    box = grip.bounding_box()
+    scale = grip.evaluate('e=>Number(e.dataset.scale)*e.ownerSVGElement.getScreenCTM().a')
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    labels = diagram.locator(f'[data-mm="{axis}"] text')
+    before = [int(value) for value in labels.all_text_contents()]
+    page.mouse.move(x, y)
+    page.mouse.down()
+    try:
+        dx, dy = (mm*scale, 0) if axis == 'width' else (0, -mm*scale)
+        page.mouse.move(x+dx, y+dy, steps=4)
+        after = [int(value) for value in labels.all_text_contents()]
+        assert after[0] > before[0] and sum(before) == sum(after)
+        assert before[2:] == after[2:]
+        if cancel:
+            page.keyboard.press('Escape')
+    finally:
+        page.mouse.up()
+    expected = before if cancel else after
+    expect(labels).to_have_text([str(value) for value in expected])
+    return expected
+
+
 def check_preview_layout(page, form):
     picture = form.locator('.wardrobe-live canvas')
     diagram = form.locator('.dresser-front-view svg')
@@ -343,9 +368,14 @@ def scenario(page, projects, project_id):
     expect(diagram).to_be_visible()
     assert diagram.inner_html()!=closed
     check_preview_layout(page, form)
+    move_panel(page, diagram, 'height', 15, cancel=True)
+    heights = move_panel(page, diagram, 'height', 22)
+    widths = move_panel(page, diagram, 'width', 16)
     finish(page,form)
     group,spec,parts=panels(projects,project_id)
     assert spec['dresser']['installation']=='floor' and parts['plinth']['height']==97
+    assert spec['dresser']['bays'][1]['shelfGaps'] == heights[:-1]
+    assert spec['dividerPositions'] == widths[:-1]
     assert spec['joints']==dict(top='cam_dowel',bottom='confirmat')
     assert spec['dividerJoints']==[dict(top='cam_dowel',bottom='cam_dowel')]
     assert 'door-section-1-right' in parts and 'drawer-0-2-face' in parts

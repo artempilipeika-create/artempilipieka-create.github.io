@@ -24,7 +24,7 @@ function validateDrawing(f){
  verifyOpening(built);
  return built;
 }
-export function editCellSize(ui,rect,cell,width){
+export function drawingCellEdit(ui,cell,width){
  const levels=ui.previewBuilt?.installedLevels;
  const raw=cellGeometry(ui.fields,cell);
  const shown=cellGeometry(ui.fields,cell,levels);
@@ -32,7 +32,7 @@ export function editCellSize(ui,rect,cell,width){
  const values=width?shown.widths:shown.sizes;
  if(values.length<2)return false;
  const adjustment=width?0:values[index]-raw.sizes[index];
- editDimension(ui,rect,{value:values[index],width,locked:!width&&raw.locks.includes(index),
+ return {value:values[index],width,locked:!width&&raw.locks.includes(index),
   preview(f,action,mm){
    const data=cellGeometry(f,cell);
    if(width)(f.dresser?setDresserWidth:setClearWidth)(f,f.dresser?cell.section:cell,mm);
@@ -59,12 +59,17 @@ export function editCellSize(ui,rect,cell,width){
    const built=validateDrawing(f),newData=cellGeometry(f,cell,built.installedLevels);
    const next=width?newData.widths:newData.sizes;
    if(action==='resize'&&Math.abs(next[index]-mm)>.01)throw Error('Положение ограничено установленной фурнитурой.');
-   return {message:describe(next),commit(){
+   return {message:describe(next),built,values:next,commit(){
     ui.fields=f;ui.changed(true);
     const preview=ui.isCoupe?ui.coupePreview:ui.cabinetPreview;
     preview?.choose('drawing');
    }};
-  }});
+  }};
+}
+export function editCellSize(ui,rect,cell,width){
+ const edit=drawingCellEdit(ui,cell,width);
+ if(!edit)return false;
+ editDimension(ui,rect,edit);
  return true;
 }
 function change(ui,operation,after){

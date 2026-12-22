@@ -1,8 +1,9 @@
+import {drawingCellEdit,editCellSize} from './wardrobe-cells-ui.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {snapPartField} from './part-size.mjs';
 import {newBay,bayNames,hasDoor,hasDrawers,hasShelves,hasPartition,dresserSteps,dresserPresets,dresserCableMarks,defaultDresserFoot,defaultDresserOverhang,setDresserLayout,resizeDresser,setDresserWidth,syncDresser} from './dresser-layout.mjs';
 import {jointOptions} from './carcass-joints.mjs';
-import {nicheSlot,sectionWidths} from './wardrobe-layout.mjs';
+import {nicheSlot,sectionWidths,panelThickness} from './wardrobe-layout.mjs';
 import {sectionSpans} from './wardrobe-door-layout.mjs';
 import {facadeHandleControls} from './wardrobe-door-ui.mjs';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
@@ -33,6 +34,19 @@ function group(parent,title){
  const box=el('fieldset');box.append(el('legend',title));parent.append(box);return box;
 }
 function begin(ui,step){ui.step=step;ui.view=step===3?'fronts':step===0?'body':'sections';ui.render();}
+// The grip is centred on the installed panel. Keep its hit area in viewBox
+// units so a thin shelf remains easy to grab on a small drawing.
+function moveGrip(axis,section,level,k,x,y,length,label){
+ const vertical=axis==='width';
+ const grip=vertical?'M -4 0 H4 M -1 -3 L-4 0 L-1 3 M1 -3 L4 0 L1 3':'M0 -4 V4 M-3 -1 L0 -4 L3 -1 M-3 1 L0 4 L3 1';
+ const w=vertical?14:length,h=vertical?length:14;
+ return '<g role="button" tabindex="0" aria-label="'+label+', секция '+(section+1)+'" data-dresser-drag="'+axis+
+  '" data-section="'+section+'" data-level="'+level+'" data-scale="'+k+'" transform="translate('+x+' '+y+')">'+
+  '<rect x="'+(-w/2)+'" y="'+(-h/2)+'" width="'+w+'" height="'+h+'" fill="transparent"/>'+
+  '<path d="'+(vertical?'M0 '+(-h/2)+'v'+h:'M'+(-w/2)+' 0h'+w)+'" stroke="currentColor" stroke-width="2"/>'+
+  '<rect x="-7" y="-7" width="14" height="14" rx="4" fill="currentColor"/>'+
+  '<path d="'+grip+'" fill="none" stroke="white" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></g>';
+}
 function drawing(built,active=-1,interactive=false,closed=true){
  const s=built.spec,w=s.width,h=s.height,leg=footHeight(s);
  const suspended=s.dresser.installation==='wall',gap=suspended?Math.min(s.elevation,h*.8):0;
@@ -50,10 +64,11 @@ function drawing(built,active=-1,interactive=false,closed=true){
  }
  else if(leg)for(const edge of [25,w-50])svg+=rect(edge,-leg,25,leg,'#8b8275');
  const widths=sectionWidths(s),spans=sectionSpans(s);
- let start=s.thickness;
+ let start=panelThickness(s,'left'),grips='',dimensions='';
+ const base=panelThickness(s,'bottom'),roof=h-panelThickness(s,'top');
  spans.forEach((span,i)=>{
    const bay=s.dresser.bays[i],width=widths[i],lo=start;
-   svg+=rect(lo,s.thickness,width,h-2*s.thickness,'#fcfaf6');
+   svg+=rect(lo,base,width,roof-base,'#fcfaf6');
    for(const p of built.parts.filter(p=>p.key.startsWith('shelf-'+i+'-'))){
      svg+=rect(lo,p.item.elevation_mm-s.elevation-leg,width,p.item.height,'#e3e2dd');
    }
@@ -75,18 +90,26 @@ function drawing(built,active=-1,interactive=false,closed=true){
      const center=(span.left+span.right)/2;
      const measure=(axis,level,yy,value)=>'<g data-mm="'+axis+'" data-section="'+i+'" data-level="'+level+'" role="button" tabindex="0" aria-label="'+
       (axis==='height'?'Высота':'Ширина')+' в свету '+mm(value)+' мм"><rect x="'+(x(center)-17)+'" y="'+(y(yy)-7)+'" width="34" height="14" rx="3" fill="#ecf8f2" stroke="#78a08b"/>'+label(center,yy,mm(value))+'</g>';
-     if(width>35)svg+=widths.length>1?measure('width',0,-leg-14/k,widths[i]):label(center,-leg-14/k,mm(widths[i])+' мм');
-     if(!closed&&width>35&&s.sectionShelves[i]){
+     if(!closed&&i<widths.length-1)
+      grips+=moveGrip('width',i,0,k,x(span.right),y((base+roof)/2),(roof-base)*k,'Переместить стойку '+(i+1));
+     if(width>35)dimensions+=widths.length>1?measure('width',0,-leg-14/k,widths[i]):label(center,-leg-14/k,mm(widths[i])+' мм');
+     if(!closed&&s.sectionShelves[i]){
       const rooms=measuredRooms(s,i,0,null,built.installedLevels);
       rooms.forEach(({bottom,top},level)=>{
+       if(level+1<rooms.length){
+        const label=!level&&hasPartition(bay)?'Переместить горизонтальную перегородку':'Переместить полку '+(level+1);
+        grips+=moveGrip('height',i,level,k,x(lo+widths[i]/2),y((top+rooms[level+1].bottom)/2),Math.max(14,widths[i]*k-4),label);
+       }
+       if(width<=35)return;
        const cx=center-18/k;
        svg+=line(cx,bottom,cx,top)+line(cx-2/k,bottom,cx+2/k,bottom)+line(cx-2/k,top,cx+2/k,top);
-       svg+=measure('height',level,(bottom+top)/2,top-bottom);
+       dimensions+=measure('height',level,(bottom+top)/2,top-bottom);
       });
      }
    }
    start+=width+s.thickness;
  });
+ svg+=grips+dimensions;
  if(suspended){
    const floor=-gap,tickWidth=Math.min(20,w*.04),datum=gap>0?Math.min(w*.68,w-6/k):w*.5;
    svg+=line(-10/k,floor,w+10/k,floor,'stroke-dasharray="3 2"');
@@ -96,13 +119,82 @@ function drawing(built,active=-1,interactive=false,closed=true){
    }
    svg+=label(w*.5,floor-(interactive&&gap*k<32?30:12)/k,'От пола '+mm(s.elevation)+' мм');
  }
- return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(56+w*k)+' '+(52+(h+leg+gap)*k+(suspended&&interactive&&gap*k<32?16:0))+'" role="'+(interactive?'group':'img')+'" aria-label="Комод, вид спереди">'+svg+'</svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(56+w*k)+' '+(52+(h+leg+gap)*k+(suspended&&interactive&&gap*k<32?16:0))+'" role="'+(interactive?'group':'img')+'" aria-label="Вид спереди">'+svg+'</svg>';
+}
+// The SVG can be replaced during the gesture. Capture on the stable wrapper
+// and validate a clone with the same rules as typing a clear dimension.
+function wireDresserMoves(ui,graph,built){
+ const hint=el('div','Тяните зелёные метки или нажмите размер.');
+ hint.className='dresser-move-hint';hint.setAttribute('role','status');
+ const draw=model=>{graph.innerHTML=drawing(model,ui.activeSection,true,false);};
+ const announce=(text,invalid=false)=>{hint.textContent=text;hint.toggleAttribute('data-invalid',invalid);};
+ let drag;
+ graph.onpointerdown=e=>{
+  const target=e.target.closest('[data-dresser-drag]');
+  if(!target||drag||ui.busy||e.button!==0||e.isPrimary===false)return;
+  const {section,level,scale,dresserDrag:axis}=target.dataset;
+  const cell={section:Number(section),level:Number(level),column:null},width=axis==='width';
+  const matrix=target.ownerSVGElement.getScreenCTM();
+  if(!matrix)return;
+  const factor=Number(scale)*(width?matrix.a:matrix.d);
+  if(!(factor>0))return;
+  const edit=drawingCellEdit(ui,cell,width);
+  if(!edit)return;
+  const controller=new AbortController(),options={signal:controller.signal};
+  drag={cell,width,edit,factor,id:e.pointerId,x:e.clientX,y:e.clientY,source:ui.fields,
+   rect:target.getBoundingClientRect(),controller};
+  graph.setPointerCapture(e.pointerId);
+  window.addEventListener('keydown',event=>{
+   if(event.key!=='Escape')return;
+   event.preventDefault();event.stopPropagation();finish(true);
+  },{...options,capture:true});
+  ui.dialog.addEventListener('cancel',event=>{event.preventDefault();event.stopImmediatePropagation();finish(true);},{...options,capture:true});
+  ui.dialog.addEventListener('close',()=>finish(true),options);
+  window.addEventListener('blur',()=>finish(true),options);
+ };
+ function update(e){
+  const d=drag,dist=d.width?e.clientX-d.x:d.y-e.clientY;
+  if(!d.moved&&Math.abs(dist)<3)return;
+  const delta=Math.round(dist/d.factor);
+  if(d.delta===delta)return;
+  d.delta=delta;d.moved=true;d.next=null;
+  try{
+   if(!delta){draw(built);announce('Исходное положение');return;}
+   const next=d.edit.preview(structuredClone(d.source),'resize',d.edit.value+delta);
+   draw(next.built);
+   d.next=next;
+   const i=d.width?d.cell.section:d.cell.level;
+   announce((d.width?'Слева и справа':'Снизу и сверху')+' в свету · '+next.values.slice(i,i+2).join(' / ')+' мм');
+  }catch(error){draw(built);announce(error.message,true);}
+ }
+ function finish(cancel){
+  if(!drag)return;
+  const d=drag;drag=null;d.controller.abort();
+  if(graph.hasPointerCapture(d.id))graph.releasePointerCapture(d.id);
+  if(!graph.isConnected||d.source!==ui.fields)return;
+  if(cancel||ui.busy){draw(built);announce('Перемещение отменено.');return;}
+  if(!d.moved){editCellSize(ui,d.rect,d.cell,d.width);return;}
+  if(!d.next)return;
+  ui.activeSection=d.cell.section;
+  d.next.commit();
+ }
+ graph.onpointermove=e=>{if(e.pointerId===drag?.id)update(e);};
+ graph.onpointerup=e=>{if(e.pointerId===drag?.id){update(e);finish(false);}};
+ graph.onlostpointercapture=graph.onpointercancel=e=>{if(e.pointerId===drag?.id)finish(true);};
+ graph.onkeydown=e=>{
+  const grip=e.target.closest('[data-dresser-drag]');
+  if(!grip||!['Enter',' '].includes(e.key))return;
+  e.stopPropagation();e.preventDefault();
+  const {section,level,dresserDrag}=grip.dataset;
+  editCellSize(ui,grip.getBoundingClientRect(),{section:Number(section),level:Number(level),column:null},dresserDrag==='width');
+ };
+ ui.drawing.append(hint);
 }
 export function drawDresser(ui,preview){
  const {built,error}=preview;ui.previewBuilt=built??null;
  const presets=ui.form.querySelector('.dresser-presets');
  if(presets)presets.dataset.pose=ui.dresserClosed?'closed':'open';
- ui.figureTitle.textContent=ui.dresserClosed?'Внешний вид комода':'Наполнение комода';
+ ui.figureTitle.textContent=ui.dresserClosed?'Фасады · вид спереди':'Наполнение · вид спереди';
  if(!built){ui.livePreview?.hide();ui.drawing.replaceChildren();ui.description.textContent=error?.message??'Проверьте размеры секций.';ui.dimensions.textContent='';ui.railNotice.hidden=true;return;}
  const layers=el('div');layers.className='wardrobe-subsections';
  for(const [closed,name] of [[true,'С фасадами'],[false,'Вид наполнения']]){
@@ -113,6 +205,11 @@ export function drawDresser(ui,preview){
  }
  const graph=el('div');graph.className='dresser-front-view';graph.innerHTML=drawing(built,ui.activeSection,true,ui.dresserClosed);
  ui.drawing.replaceChildren(layers,graph);
+ if(graph.querySelector('[data-dresser-drag]'))wireDresserMoves(ui,graph,built);
+ else if(built.spec.sections>1||built.spec.sectionShelves.some(Boolean)){
+  const hint=el('div','Чтобы двигать полки и перегородки, откройте «Вид наполнения».');
+  hint.className='dresser-move-hint';ui.drawing.append(hint);
+ }
  ui.updateRailNotice(built);
  const s=built.spec;
  ui.dimensions.textContent='Корпус '+s.width+' × '+s.height+' × '+s.depth+' мм'+(s.dresser.installation==='wall'?' · низ на '+s.elevation+' мм от пола':' · с опорами '+(s.height+footHeight(s))+' мм');

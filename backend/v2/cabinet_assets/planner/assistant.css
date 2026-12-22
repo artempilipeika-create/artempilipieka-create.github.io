@@ -388,6 +388,12 @@
   display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-items:center;padding:4px;
 }
 #planner-assistant-dialog .dresser-front-view{min-width:0}
+.dresser-front-view [data-mm]{cursor:pointer}
+.dresser-front-view [data-dresser-drag]{color:#217253;cursor:ns-resize;touch-action:none;user-select:none}
+.dresser-front-view [data-dresser-drag=width]{cursor:ew-resize}
+.dresser-front-view [data-dresser-drag]:is(:hover,:focus-visible){color:#135f9d}
+.dresser-move-hint{color:#185338;font-size:13px;font-weight:600;line-height:1.35;text-align:center}
+.dresser-move-hint[data-invalid]{color:#993d12}
 #planner-assistant-dialog .dresser-front-view svg{display:block;width:100%;height:clamp(180px,calc(var(--mf-size,45dvh) - 48px),600px)}
 #planner-assistant-dialog[data-zoom] .dresser-front-view svg{height:clamp(190px,calc(100dvh - 260px),1150px)}
 
