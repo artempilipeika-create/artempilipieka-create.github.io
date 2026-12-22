@@ -188,10 +188,12 @@ export class AIKitchenUI{
    const visual=el('span');visual.className='studio-card-visual';
    const art=globalThis.MF_CHOICE_CARDS;
    const sample=pulloutModels.includes(m.id)?selectedBasket(kitchenFields(m.id)):null;
-   const img=sample?el('img'):art.studioCard(m.id,undefined,m.photo&&art.image(m.photo));
+   // Catalogue art shows the assembled cabinet. The fitting selector keeps the supplier photo.
+   const fallback=sample?'/account/planner/'+sample.photo:m.photo&&art.image(m.photo);
+   const img=art.studioCard(m.id,undefined,fallback);
    if(m.id==='wall-hood')img.alt='Вытяжка под открытым шкафом, полки по обе стороны короба';
    if(sample){
-    img.src='/account/planner/'+sample.photo;img.alt=m.name;img.loading='lazy';img.style.objectFit='contain';
+    img.alt=m.name;
     b.dataset.search+=' '+pulloutChoices(m.id).map(basketLabel).join(' ').toLowerCase();
    }
    img.className='studio-preview studio-preview-tripo';visual.append(img);
