@@ -1,3 +1,4 @@
+import {paintFill,fillClick,fillInput,moveLevel,paEscape} from './pa02-fill-ui.mjs';
 import {paPlan,paFreeRun,paLayout,paDepth,paSpan,paShapes,paMounts,paColors,paMetal,paSetClear,paMove,paDistribute} from './pa02-plan.mjs';
 
 export function paPicture(){
@@ -80,6 +81,13 @@ export class PA02UI{
     d.addEventListener('input',e=>this.input(e.target));
     d.addEventListener('change',e=>{if(e.target instanceof HTMLInputElement)this.commitInput(e.target)});
     d.addEventListener('keydown',e=>{
+      if(e.target.type==='search'&&e.key==='Enter'){e.preventDefault();d.querySelector('[data-pf=search]').click();return}
+      const level=e.target.closest('[data-pf=level]');
+      if(level&&['ArrowUp','ArrowDown'].includes(e.key)){
+        e.preventDefault();
+        moveLevel(this,+level.value,(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:1));
+        d.querySelector('[data-pf=level][value="'+level.value+'"]')?.focus();return;
+      }
       if(e.key==='Enter'&&e.target instanceof HTMLInputElement){e.preventDefault();e.target.blur()}
       const b=e.target.closest('[data-move]');
       if(b&&['ArrowLeft','ArrowRight'].includes(e.key)){
@@ -98,10 +106,29 @@ export class PA02UI{
   sync(card,it){
     const p=paPlan(it.width,it.height,it.depth,it.modus_pa02);
     const type=document.getElementById('studio-item-type');if(type)type.textContent='Гардеробная';
+    const targets=p.contents.filter(e=>e.travel).flatMap(e=>Array.from({length:e.drawers||1},(_,i)=>
+      '<option value="'+[e.row,e.bay,e.index].join('-')+':'+(i+1)+'">'+p.runs[e.row].name+' · № '+(e.bay+1)+' · '+
+      (e.drawers?'Шуфляда '+(i+1):e.name)+' · '+e.y+' мм</option>'));
     card.innerHTML='<strong>'+p.title+'</strong><p>'+p.W+' × '+p.H+' × '+p.D+' мм · '+it.modus_pa02.finish+
-      '</p><p>Секций '+p.bays+' · стоек '+p.posts.length+'</p><button data-ms-open>Изменить гардеробную</button><button data-ms-b3d>БАЗИС .b3d</button>';
+      '</p><p>Секций '+p.bays+' · стоек '+p.posts.length+(p.contents.length?' · элементов '+p.contents.length:'')+'</p>'+
+      (p.strokes.length?'<label>Проверить открывание<select>'+targets.join('')+'</select><input type="range" min="0" max="100" step="1"></label>':'')+'<button data-ms-open>Изменить гардеробную</button><button data-ms-b3d>БАЗИС .b3d</button>';
+    const input=card.querySelector('input');
+    if(input){
+      const scene=this.app.scene,entry=()=>scene?.entries?.get(it.item_id)?.group;
+      const target=card.querySelector('select');
+      if(entry()?.userData.slot)target.value=entry().userData.slot;
+      input.value=entry()?.userData.slide||0;
+      input.oninput=()=>{
+        const g=entry();if(!g?.paOpen)return;
+        g.userData.slide=input.valueAsNumber;g.userData.slot=target.value;
+        const [id,n]=target.value.split(':');
+        g.paOpen(g.userData.slide/100,id,+n);scene.invalidate();
+      };
+      target.onchange=()=>input.oninput();
+    }
   }
   open(it){
+    this.tab='frame';this.bay=0;this.level=-1;this.boards=[];
     this.original=it;this.row=0;this.anchor=0;this.fixed=!!it;
     this.room=this.app.adapter.room;
     this.rotation=it?.rotation||0;
@@ -139,8 +166,12 @@ export class PA02UI{
     const issue=this.app.adapter.validate(next);
     const cols=r.shape==='straight';
     if(!dialog.open)dialog.innerHTML='<header><div><small>MODUS　/　PA 02</small><h2 id="pa-title">Гардеробная</h2></div><button data-pa="close" aria-label="Закрыть">×</button></header>'+
+      '<div class="pa-choice pf-tabs">'+tile('tab','frame','frame','Каркас')+tile('tab','fill','frame','Наполнение')+'</div>'+
       '<div class="pa-body"><section></section><section></section></div><footer><div role="alert"></div><button data-pa="apply"></button></footer>';
     const [left,right]=dialog.querySelectorAll('section');
+    for(const tab of dialog.querySelectorAll('[data-pa=tab]'))tab.setAttribute('aria-pressed',String(tab.value===this.tab));
+    if(this.tab==='fill')paintFill(this,left,right,p,tone);
+    else{
     const scroll=right.querySelector('.pa-scroll')?.scrollLeft||0;
     left.innerHTML='<h3>Форма в плане</h3><div class="pa-shapes">'+tabs(paShapes,'shape',r.shape)+'</div>'+
       '<div class="pa-between"><h3>Вдоль стены</h3><button data-pa="fit">По комнате</button></div>'+
@@ -160,7 +191,7 @@ export class PA02UI{
       elevation(run,p,tone)+'<p>Нажмите на размер или потяните стойку за ↔. Клавиши ← → смещают её на 1 мм, с Shift на 10 мм.</p>'+
       '<p>Зелёным на плане выделен выбранный ряд. Зона наполнения каждой секции отсчитывается от оси стоек.</p>'+
       (p.warnings.length?'<div class="pa-hints">'+p.warnings.join('<br>')+'</div>':'')+
-      '<details><summary>Профили и крепёж</summary>'+p.bill.map(b=>'<div class="pa-between"><span>'+b.name+'</span><b>'+b.qty+' '+b.unit+'</b></div>').join('')+
+      '<details><summary>Профили и крепёж</summary>'+p.bill.map(b=>'<div class="pa-between"><span>'+paEscape(b.name)+'</span><b>'+b.qty+' '+b.unit+'</b></div>').join('')+
       '<p>До изготовления проверьте опоры и основание по <a href="https://modusline.by/site/files/1/tehnichka_rb_web_2025_gs.pdf" target="_blank" rel="noopener">схеме Modus</a>. Проём рассчитан по пробной опоре Ø44 мм.</p></details>';
     for(const el of left.querySelectorAll('[data-pa=finish]'))el.querySelector('i').style.backgroundColor=paMetal[el.value];
     const front=right.querySelector('.pa-elev');
@@ -183,16 +214,17 @@ export class PA02UI{
       if(el.dataset.width)el.style.width=el.dataset.width;
     }
     right.querySelector('.pa-scroll').scrollLeft=scroll;
+    }
     dialog.querySelector('[data-pa="apply"]').textContent=this.original?'Применить':'Добавить в 3D';
     this.status(issue);
   }
   status(issue){
-    this.dialog.querySelector('[role=alert]').textContent=issue||'Каркас PA 02 · '+this.w+' × '+this.h+' × '+this.d+' мм';
+    this.dialog.querySelector('[role=alert]').textContent=issue||'PA 02 · '+this.w+' × '+this.h+' × '+this.d+' мм';
     this.dialog.querySelector('[role=alert]').classList.toggle('pa-error',!!issue);
     this.dialog.querySelector('[data-pa=apply]').disabled=!!issue;
   }
   edit(fn){
-    const {recipe,w,d,h,rotation,row,fixed,anchor}=this;
+    const {recipe,w,d,h,rotation,row,fixed,anchor,tab,bay,level}=this;
     try{
       this.recipe=structuredClone(recipe);
       fn(this.recipe);
@@ -200,17 +232,18 @@ export class PA02UI{
       if(this.w!==w||this.d!==d||this.recipe.shape!==recipe.shape)this.fixed=false;
       this.paint();
     }catch(error){
-      Object.assign(this,{recipe,w,d,h,rotation,row,fixed,anchor});
-      this.status(error.message);
+      Object.assign(this,{recipe,w,d,h,rotation,row,fixed,anchor,tab,bay,level});
+      this.paint();this.status(error.message);
     }
   }
   input(el){
-    if(el instanceof HTMLInputElement&&!el.readOnly)this.status(el.checkValidity()&&el.value!==''?'':'Укажите целое число от '+el.min+' до '+el.max+' мм.');
+    if(el.type==='number'&&!el.readOnly)this.status(el.checkValidity()&&el.value!==''?'Подтвердите размер клавишей Enter.':'Укажите целое число от '+el.min+' до '+el.max+' мм.');
   }
   commitInput(el){
-    if(!el.isConnected||el.readOnly)return;
+    if(!el.isConnected||el.readOnly||el.type!=='number')return;
     const v=el.valueAsNumber;
     if(!Number.isInteger(v)||!el.checkValidity()){this.input(el);return}
+    if(el.name.startsWith('pf-')){fillInput(this,el.name,v);return}
     this.edit(r=>{
       const [key,id]=el.name.split('-'),bays=r.rows[this.row];
       if(key==='clear'||key==='depth')this.lastField=el.name;
@@ -231,17 +264,22 @@ export class PA02UI{
     });
   }
   click(e){
+    const action=e.target.closest('button[data-pf]');
+    if(action){if(!action.disabled)fillClick(this,action);return}
     const b=e.target.closest('button[data-pa]');if(!b||b.disabled)return;
     const {pa:key}=b.dataset,v=b.value;
     if(key==='close'){this.dialog.close();return}
     if(key==='apply'){this.save();return}
     this.edit(r=>{
+      if(key==='tab'){
+        this.tab=v;this.dialog.querySelector('.pa-body').scrollTop=0;return;
+      }
       if(['fit','shape','wall'].includes(key)){
         if(key==='wall')this.rotation=+v;
         const shape=key==='shape'?v:r.shape;
         this.row=0;this.fixed=false;this.anchor=0;
         this.w=this.maxW;this.d=shape==='straight'?500:this.maxD;
-        this.recipe=paLayout(shape,this.w,this.d,500,key==='fit'?null:r);
+        this.recipe=paLayout(shape,this.w,this.d,500,key==='fit'&&!r.rows.flat().some(a=>a.fill?.length)?null:r);
         this.recipe.mount=r.mount;this.recipe.finish=r.finish;
         if(shape==='straight'){
           this.d=paDepth(this.recipe.rows[0]);
@@ -256,11 +294,16 @@ export class PA02UI{
         r.mount=v;this.fixed=false;
         if(v!=='wall')this.h=Math.min(3000,Math.floor(this.room.height));
       }else if(key==='finish')r.finish=v;
-      else if(key==='row')this.row=+v;
+      else if(key==='row'){this.row=+v;this.bay=0;this.level=-1}
       else if(key==='anchor'){this.anchor=+v;this.fixed=false}
     });
   }
   drag(e){
+    const lev=e.target.closest('[data-pf=level]');
+    if(lev&&e.button===0&&!this.grab){
+      this.grab={id:e.pointerId,lev,y:e.clientY,pixels:lev.parentElement.getBoundingClientRect().height,delta:0};
+      lev.setPointerCapture(e.pointerId);return;
+    }
     const b=e.target.closest('[data-move]');
     if(!b||e.button!==0||this.grab)return;
     const row=this.recipe.rows[this.row],i=+b.dataset.move;
@@ -269,6 +312,12 @@ export class PA02UI{
   }
   dragMove(e){
     const g=this.grab;if(!g||e.pointerId!==g.id)return;
+    if(g.lev){
+      g.delta=Math.round((g.y-e.clientY)*this.h/g.pixels);
+      const y=this.recipe.rows[this.row][this.bay].fill[+g.lev.value].y;
+      g.lev.style.transform='translateY('+(-g.delta*g.pixels/this.h)+'px)';
+      g.lev.querySelector('b').textContent='↕ '+(y+g.delta)+' мм';return;
+    }
     const row=this.recipe.rows[this.row],left=row[g.i-1].clear,right=row[g.i].clear;
     g.delta=Math.max(20-left,Math.min(right-20,Math.round((e.clientX-g.x)*g.span/g.pixels)));
     g.b.style.left=(g.at+100*g.delta/g.span)+'%';
@@ -278,6 +327,10 @@ export class PA02UI{
   drop(e,cancel=false){
     const g=this.grab;if(!g||e.pointerId!==g.id)return;
     this.grab=null;
+    if(g.lev){
+      if(g.delta||cancel||g.lev.style.transform)moveLevel(this,+g.lev.value,cancel?0:g.delta);
+      return;
+    }
     this.lastField='clear-'+(g.i-1);
     this.edit(r=>paMove(r.rows[this.row],g.i,cancel?0:g.delta));
   }

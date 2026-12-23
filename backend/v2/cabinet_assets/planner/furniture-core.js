@@ -1335,11 +1335,13 @@
     if(it.modus_pa02&&root.MF_PA02){
       const plan=root.MF_PA02.paPlan(it.width,it.height,it.depth,it.modus_pa02);
       const project=(x,z)=>rotateXZ(x-it.width/2,z-it.depth/2,it.rotation||0);
-      b.areas=plan.zones.map(q=>{
+      const volume=q=>{
         const a=project(q.x,q.z),c=project(q.x+q.w,q.z+q.d);
         return {minX:it.x+Math.min(a.x,c.x),maxX:it.x+Math.max(a.x,c.x),
-          minZ:it.z+Math.min(a.z,c.z),maxZ:it.z+Math.max(a.z,c.z),minY:y,maxY:y+it.height};
-      });
+          minZ:it.z+Math.min(a.z,c.z),maxZ:it.z+Math.max(a.z,c.z),minY:y+(q.low||0),maxY:y+(q.high??it.height),label:q.label};
+      };
+      b.areas=plan.zones.map(volume);
+      b.strokes=plan.strokes.map(volume);
     }
     return b;
   }
@@ -1408,6 +1410,12 @@
     }
     if(b.minY<0||b.maxY>room.height+.5)return 'Модуль выходит за высоту помещения';
     const obstacles=roomObstacles(room,!!it.modus_pa02),blocked=obstacles.find(o=>overlaps(b,o));
+    const moves=b.strokes||[];
+    for(const v of moves){
+      const o=obstacles.find(q=>overlaps(v,q));
+      if(o||v.minX< -room.width/2||v.maxX>room.width/2||v.minZ< -room.depth/2||v.maxZ>room.depth/2)
+        return v.label+' · полному открыванию мешает '+(o?.name||'стена')+'. Измените положение блока.';
+    }
     if(it.modus_pa02&&blocked)return 'Гардеробная перекрывает «'+blocked.name+'». Выберите другую стену или уменьшите ряд.';
     if(blocked)return (['shaft','column'].includes(blocked.kind)?'Пересечение с выступом стены: ':'Пересечение с оборудованием: ')+blocked.name;
     if(k?.countertopEnabled&&obstacles.length){
@@ -1416,12 +1424,18 @@
       const top={minX:Math.min(...points.map(p=>p.x)),maxX:Math.max(...points.map(p=>p.x)),minZ:Math.min(...points.map(p=>p.z)),maxZ:Math.max(...points.map(p=>p.z)),minY:b.maxY,maxY:b.maxY+k.countertopThicknessMm};
       const obstruction=obstacles.find(o=>overlaps(top,o));if(obstruction)return (['shaft','column'].includes(obstruction.kind)?'Столешница пересекает выступ стены: ':'Столешница пересекает оборудование: ')+obstruction.name;
     }
+    let movement='';
     const other=items.find(x=>{
       if(x.item_id===it.item_id)return false;
       const box=bounds(x,room);
+      const a=moves.find(q=>overlaps(q,box)),v=box.strokes?.find(q=>overlaps(q,b));
+      if(a||v){
+        movement=(a||v).label+' · полному открыванию мешает «'+(a?x:it).name+'». Измените положение.';
+        return true;
+      }
       return overlaps(b,box)&&!fittedBackOverlap(it,x,b,box);
     });
-    return other?'Пересечение: '+other.name:'';
+    return movement||(other?'Пересечение: '+other.name:'');
   }
   function legacyCutParts(it,template){
     const thickness=18,inner=Math.max(1,it.width-2*thickness),parts=[];

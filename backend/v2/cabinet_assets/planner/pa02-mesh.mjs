@@ -1,3 +1,4 @@
+import {buildContents} from './pa02-fill-mesh.mjs';
 import * as THREE from './vendor/three.module.js';
 import {paPlan,paPoint,paMetal} from './pa02-plan.mjs';
 import {kitAppearance} from './modus-mesh.mjs';
@@ -47,6 +48,7 @@ export function buildPA02(factory,it,ghost){
       block(10,50,p.H-13,axis);block(3,76,p.H-3,axis);
     }
   }
+  buildContents(factory,group,p,color,ghost);
   kitAppearance(factory,group,'normal');
   factory.position(group,it);
   return group;

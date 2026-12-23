@@ -1370,7 +1370,10 @@ function buildBoxes(){
 }
 
 function cutlistItem(it){
-  if(it.modus_pa02)return [];
+  if(it.modus_pa02){
+    const plan=globalThis.MF_PA02.paPlan(it.width,it.height,it.depth,it.modus_pa02);
+    return plan.parts.map(b=>[it.name+' · '+b.label+' · '+b.name,b.length,b.width,1,'fixed',it,b.material.name+' · '+b.material.sku]);
+  }
   if(it.modus_partition){
     const plan=globalThis.MF_MODUS_PARTITION.partitionPlan(it.width,it.height,it.modus_partition);
     return plan.parts.filter(b=>['wood','glass','mirror'].includes(b.kind)).map(b=>
@@ -2054,7 +2057,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');
     for(const item of state.items.filter(i=>i.draft_execution))notice('Эскиз «'+item.name+'». Исполнение требует доработки.');
     if(partitions.length)payload.minimum_importer=partitions.some(it=>!['TS2','TS3','TSL'].includes(it.modus_partition.system))?'9.9.97':'9.9.96';
-    if(racks.length)payload.minimum_importer='9.9.98';
+    if(racks.length)payload.minimum_importer=racks.some(i=>i.modus_pa02.rows.some(r=>r.some(b=>b.fill?.length)))?'9.9.99':'9.9.98';
     for(const it of racks)payload.items.push({...globalThis.MF_PA02.paNative(it),index:payload.items.length+1});
     for(const it of partitions){
       const kit=globalThis.MF_MODUS_PARTITION.partitionNative(it);

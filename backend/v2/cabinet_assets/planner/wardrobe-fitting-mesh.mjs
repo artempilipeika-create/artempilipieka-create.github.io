@@ -23,7 +23,7 @@ function outlines(loops,depth){
  }
  return new THREE.ExtrudeGeometry(forms.map(f=>f.s),{depth,bevelEnabled:false});
 }
-function originalMesh(part,delta,pitch){
+export function originalMesh(part,delta,pitch){
  const data=shapes.shapes[part.g],m=part.m;
  let g;
  if(Array.isArray(data)){

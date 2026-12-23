@@ -913,7 +913,7 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
             lines.owner(part)
             for row in bill:
                 lines.add('hardware', 'pa02:'+row['name'], row['name'], row['qty'], row['unit'],
-                          reason='Уточнить стоимость комплектации каркаса PA 02.')
+                          reason='Уточнить стоимость комплектации PA 02.')
         lines.owner(None)
         items = [it for it in items if it.get('module_type') != 'modus_pa02']
         scene = {**scene, 'items': items}

@@ -394,7 +394,27 @@ class ModusPartition(StrictModel):
                     raise ValueError('Ручка RTS 04 пересекает профиль.')
 
 
+class PA02Board(StrictModel):
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=170)
+    sku: str = Field(min_length=1, max_length=80)
+    color: str = Field(pattern=r'^#[a-fA-F0-9]{6}$')
+    t: Literal[16, 18]
+
+
+class PA02Element(StrictModel):
+    kind: Literal['board','glass','frame','shoe','oval','rect','box','trousers','lift','basket','shoePull']
+    y: int = Field(strict=True, ge=0, le=3000)
+    t: Literal[6,8,16,18] | None = Field(default=None, exclude_if=lambda v:v is None)
+    material: PA02Board | None = Field(default=None, exclude_if=lambda v:v is None)
+    rail: Literal['ball','soft','push'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    handle: Literal['79080','RT 200 A26','push'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    drawers: int | None = Field(default=None, strict=True, ge=1, le=4, exclude_if=lambda v:v is None)
+    drop: Literal[0,950,1400] | None = Field(default=None, exclude_if=lambda v:v is None)
+
+
 class PA02Bay(StrictModel):
+    fill: list[PA02Element] = Field(default_factory=list, max_length=24, exclude_if=lambda v:not v)
     clear: int = Field(strict=True, ge=20, le=5731)
     depth: int = Field(strict=True, ge=400, le=600)
 
@@ -410,6 +430,8 @@ class PA02Frame(StrictModel):
             raise ValueError('Проверьте габариты каркаса PA 02.')
         if len(self.rows) != {'straight':1,'u':3}.get(self.shape,2) or any(not 1 <= len(r) <= 12 for r in self.rows):
             raise ValueError('Проверьте число рядов и секций.')
+        if sum(len(b.fill) for row in self.rows for b in row) > 120:
+            raise ValueError('Не более 120 элементов наполнения PA 02.')
         depths = [max(b.depth for b in row) for row in self.rows]
         for i, row in enumerate(self.rows):
             length = w if not i or self.shape == 'parallel' else d-depths[0]
@@ -1441,6 +1463,18 @@ class Scene(StrictModel):
             mounted = mounted_items([it.model_dump() for it in self.items])
             for item, placed in zip(self.items, mounted):
                 if item.module_type == 'wall_cabinet': item.elevation_mm = placed['elevation_mm']
+        if any(it.modus_pa02 and any(b.fill for r in it.modus_pa02.rows for b in r) for it in self.items):
+            # Replay the browser's actual clearances, hardware choices and travel
+            # against the entire room, including a moved neighbouring cabinet.
+            from .kitchen_estimate import geometry
+            data = dict(paCheck=True, room=self.room.model_dump(mode='json'),
+                        items=[it.model_dump(mode='json') for it in self.items])
+            try:
+                issue = geometry(json.dumps(data, allow_nan=False).encode())
+            except SubprocessError as exc:
+                raise ValueError('Не удалось проверить наполнение PA 02.') from exc
+            if issue:
+                raise ValueError(issue)
         for item in self.items:
             if item.modus_pa02:
                 item.modus_pa02.validate_room(item, self.room)

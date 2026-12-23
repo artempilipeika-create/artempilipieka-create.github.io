@@ -391,7 +391,17 @@ import {areas as msAreas} from './cabinet_assets/planner/modus-pins.mjs';
 const scene=JSON.parse(readFileSync(0,'utf8'));
 import {partitionPlan,partitionBill} from './cabinet_assets/planner/modus-partition.mjs';
 import {paPlan} from './cabinet_assets/planner/pa02-plan.mjs';
-if(scene.racks){
+if(scene.paCheck){
+  let issue='';
+  try{
+    for(const it of scene.items.filter(i=>i.modus_pa02)){
+      paPlan(it.width,it.height,it.depth,it.modus_pa02);
+      issue=globalThis.MF_FURNITURE_CORE.placementError(it,scene.items,scene.room);
+      if(issue)break;
+    }
+  }catch(err){issue=err.message}
+  process.stdout.write(JSON.stringify(issue||''));
+}else if(scene.racks){
   process.stdout.write(JSON.stringify(scene.racks.map(args=>paPlan(...args).bill)));
 }else if(scene.partitions){
   process.stdout.write(JSON.stringify(scene.partitions.map(args=>partitionBill(partitionPlan(...args)))));

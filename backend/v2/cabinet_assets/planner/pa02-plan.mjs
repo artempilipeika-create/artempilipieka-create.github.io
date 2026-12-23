@@ -1,3 +1,4 @@
+import {paFill} from './pa02-fill.mjs';
 // Modus PA 02, https://modusline.by/site/files/1/tehnichka_rb_web_2025_gs.pdf
 // Local origin is the rear left of the reserved footprint. All dimensions in mm.
 // 25 x 50 post; the workshop's trial KPP 01 pad is Ø44, overhanging each end by 9.5.
@@ -26,16 +27,19 @@ export function paDistribute(length,count,old=[],depth=500){
   }
   const span=length-44-25*count;
   requirePA(whole(count,1,12)&&span>=20*count,'Опоры KPP 01 пересекаются. Уменьшите число секций.');
-  return Array.from({length:count},(_,i)=>({clear:Math.round((i+1)*span/count)-Math.round(i*span/count),depth:old[i]?.depth??depth}));
+  requirePA(!old.slice(count).some(b=>b.fill?.length),'Сначала перенесите или очистите наполнение удаляемых секций.');
+  return Array.from({length:count},(_,i)=>({...old[i],clear:Math.round((i+1)*span/count)-Math.round(i*span/count),depth:old[i]?.depth??depth}));
 }
 export function paLayout(shape,w,d,depth=500,previous=null){
   requirePA(known(paSides,shape),'Выберите форму гардеробной.');
+  if(previous)for(const [j,key] of paSides[previous.shape].entries())
+    requirePA(paSides[shape].includes(key)||!previous.rows[j].some(b=>b.fill?.length),'Сначала перенесите или очистите наполнение убираемого ряда.');
   const rows=[];
   for(const side of paSides[shape]){
     const i=previous?paSides[previous.shape].indexOf(side):-1;
     const prev=i>=0?previous.rows[i]:[];
     const span=paSpanFor(side,w,d,rows.length?paDepth(rows[0]):0);
-    rows.push(prev.length&&span===paSpan(prev)?structuredClone(prev):paDistribute(span,null,prev,depth));
+    rows.push(prev.length&&span===paSpan(prev)?structuredClone(prev):paDistribute(span,prev.some(v=>v.fill?.length)?prev.length:null,prev,depth));
   }
   return {shape,finish:previous?.finish??'A26',mount:previous?.mount??'ceiling',rows};
 }
@@ -68,7 +72,7 @@ export function paPlan(W,H,D,r){
     const side=sides[i],name=names[side];
     requirePA(Array.isArray(row)&&whole(row.length,1,12),name+' · от 1 до 12 секций.');
     for(const [j,b] of row.entries()){
-      requirePA(exact(b,['clear','depth'])&&whole(b.clear,20,5731),name+' · секция '+(j+1)+' · проверьте расстояние между опорами.');
+      requirePA((exact(b,['clear','depth'])||exact(b,['clear','depth','fill']))&&whole(b.clear,20,5731),name+' · секция '+(j+1)+' · проверьте расстояние между опорами.');
       requirePA(whole(b.depth,400,600),name+' · глубина секции '+(j+1)+' от 400 до 600 мм.');
       if(b.clear<600||b.clear>1000)warnings.push(name+' · секция '+(j+1)+' · '+b.clear+' мм в свету. Modus рекомендует 600–1000 мм.');
     }
@@ -106,7 +110,7 @@ export function paPlan(W,H,D,r){
   const bill=[...cutlist.map(({len,mitre,qty})=>({name:'PA 02 '+r.finish+' · '+len+' мм'+(mitre?' · один торец 45°':''),qty,unit:'шт.'})),
     ...[['KPP 01',count],[top,count],['М5×8',count*(top==='KPP 02'?6:4)],...(wall?[['UPA',count],['М4×8 · в комплекте UPA',8*count]]:[])].map(([name,qty])=>({name,qty,unit:'шт.'}))];
   const metres=cutlist.reduce((s,b)=>s+b.len*b.qty,0)/1000;
-  return {W,H,D,wall,top,runs,posts,zones,bays,aisle,warnings,cutlist,bill,metres,title:'Гардеробная Modus PA 02 · '+paShapes[r.shape]};
+  return paFill({W,H,D,wall,top,runs,posts,zones,bays,aisle,warnings,cutlist,bill,metres,title:'Гардеробная Modus PA 02 · '+paShapes[r.shape]},r,paPoint);
 }
 export function paRoomIssue(it,room,plan=paPlan(it.width,it.height,it.depth,it.modus_pa02)){
   if((it.elevation_mm??0)!==0||![0,90,180,270].includes(it.rotation??0))return 'Установите стойки PA 02 на пол вдоль стены.';
