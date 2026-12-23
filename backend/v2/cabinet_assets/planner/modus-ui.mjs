@@ -1,3 +1,4 @@
+import {PA02UI} from './pa02-ui.mjs';
 import {PartitionUI} from './partition-ui.mjs';
 import {trimFields,pullFields,openingChange} from './modus-opening-ui.mjs';
 import {msDefault,msPlan,msOpening,msCabinetPlan,tracks,finishes,inserts} from './modus-ms161.mjs';
@@ -113,7 +114,7 @@ export function cabinetDoorControls(ui){
 
 export class ModusUI{
   constructor(app){
-    this.app=app;this.partition=new PartitionUI(app);
+    this.app=app;this.partition=new PartitionUI(app);this.pa02=new PA02UI(app);
     this.button=document.createElement('button');
     this.button.type='button';this.button.id='ms161-add';this.button.textContent='＋  Двери купе · Modus';
     id('module-scopes').after(this.button);
@@ -144,10 +145,11 @@ export class ModusUI{
       this.paint();
     });
   }
-  dispose(){this.partition.dialog.remove();this.button.remove();this.card.remove();this.dialog.remove()}
+  dispose(){this.pa02.dialog.remove();this.partition.dialog.remove();this.button.remove();this.card.remove();this.dialog.remove()}
   sync(){
     const it=this.app.adapter.selected;
-    this.card.hidden=!it?.modus_ms161&&!it?.modus_partition;
+    this.card.hidden=!it?.modus_ms161&&!it?.modus_partition&&!it?.modus_pa02;
+    if(it?.modus_pa02)return this.pa02.sync(this.card,it);
     if(it?.modus_partition)return this.partition.sync(this.card,it);
     if(this.card.hidden)return;
     const plan=msPlan(it.width,it.height,it.modus_ms161);
@@ -158,6 +160,7 @@ export class ModusUI{
       (id('b3d-download')?'<button data-ms-b3d type="button" class="secondary">БАЗИС .b3d</button>':'');
   }
   open(it,applyRecipe=null){
+    if(it?.modus_pa02)return this.pa02.open(it);
     if(it?.modus_partition)return this.partition.open(it);
     if(it&&!it.modus_ms161)return;
     this.applyRecipe=applyRecipe;this.original=it;

@@ -394,13 +394,58 @@ class ModusPartition(StrictModel):
                     raise ValueError('Ручка RTS 04 пересекает профиль.')
 
 
+class PA02Bay(StrictModel):
+    clear: int = Field(strict=True, ge=20, le=5731)
+    depth: int = Field(strict=True, ge=400, le=600)
+
+
+class PA02Frame(StrictModel):
+    shape: Literal['straight','left','right','u','parallel']
+    mount: Literal['ceiling','adjust','wall']
+    finish: Literal['A26','A00','A21']
+    rows: list[list[PA02Bay]] = Field(min_length=1, max_length=3)
+
+    def validate_opening(self, w, h, d):
+        if not (89 <= w <= 5800 and 250 <= h <= 3000 and 400 <= d <= 5800 and all(int(v)==v for v in (w,h,d))):
+            raise ValueError('Проверьте габариты каркаса PA 02.')
+        if len(self.rows) != {'straight':1,'u':3}.get(self.shape,2) or any(not 1 <= len(r) <= 12 for r in self.rows):
+            raise ValueError('Проверьте число рядов и секций.')
+        depths = [max(b.depth for b in row) for row in self.rows]
+        for i, row in enumerate(self.rows):
+            length = w if not i or self.shape == 'parallel' else d-depths[0]
+            if 44+sum(25+b.clear for b in row) != length:
+                raise ValueError('Проверьте просветы, стойки и опоры PA 02.')
+        if ((self.shape == 'straight' and depths[0] != d)
+                or (self.shape == 'parallel' and sum(depths) >= d)
+                or (self.shape == 'u' and depths[1]+depths[2] >= w)
+                or (self.shape in ('left','right') and depths[1] > w)):
+            raise ValueError('Глубины рядов PA 02 не помещаются в габарит.')
+
+    def validate_room(self, item, room):
+        i = item.rotation//90
+        c, s = (1,0,-1,0)[i], (0,1,0,-1)[i]
+        x, z = item.x*c+item.z*s, item.z*c-item.x*s
+        w, d = (room.depth, room.width) if i%2 else (room.width, room.depth)
+        dw, dd = (w-item.width)/2, (d-item.depth)/2
+        if abs(x) > dw+.5 or abs(z) > dd+.5:
+            raise ValueError('Гардеробная выходит за границы комнаты.')
+        if self.mount != 'wall':
+            if item.height != room.height:
+                raise ValueError('Опора PA 02 должна опираться на потолок.')
+        elif (abs(dd+z) > .5 or (self.shape == 'parallel' and abs(dd-z) > .5)
+              or (self.shape in ('left','u') and abs(dw+x) > .5)
+              or (self.shape in ('right','u') and abs(dw-x) > .5)):
+            raise ValueError('Крепления KPP 02 должны примыкать к стенам.')
+
+
 class FurnitureItem(StrictModel):
+    modus_pa02: PA02Frame | None = Field(default=None, exclude_if=lambda v:v is None)
     modus_partition: ModusPartition | None = Field(default=None, exclude_if=lambda v:v is None)
     modus_ms161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     item_id: str=Field(min_length=1,max_length=80)
-    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition']='chest'
+    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition','modus_pa02']='chest'
     template_id: str|None=Field(default=None,max_length=80)
     bazis_id: str|None=Field(default=None,max_length=80)
     bazis_file: str|None=Field(default=None,max_length=240)
@@ -427,7 +472,7 @@ class FurnitureItem(StrictModel):
     countertopMaterialId: UUID|None=None
     countertopEnabled: bool=True
     countertopJoint: Literal['standard','euro']='standard'
-    depth: int|float=Field(ge=1,le=1200,allow_inf_nan=False)
+    depth: int|float=Field(ge=1,le=5800,allow_inf_nan=False)
     layout: Literal['drawers','doors','combo','niche']='doors'
     drawers: int=Field(default=2,ge=0,le=8)
     base: Literal['plinth','legs','wall']='plinth'
@@ -618,9 +663,13 @@ class FurnitureItem(StrictModel):
         edging=self.edging or (group.spec.edging if group else None)
         economy=edging is not None and edging.mode=='economy'
         required_edges=set()
+        if (self.module_type == 'modus_pa02') != (self.modus_pa02 is not None):
+            raise ValueError('Проверьте параметры каркаса PA 02.')
+        if not self.modus_pa02 and self.depth > 1200:
+            raise ValueError('Глубина модуля до 1200 мм.')
         if (self.module_type == 'modus_partition') != (self.modus_partition is not None):
             raise ValueError('Для перегородки требуется самостоятельная схема.')
-        if self.module_type != 'modus_ms161' and ((self.width > 3000 and not self.modus_partition) or self.modus_ms161):
+        if self.module_type != 'modus_ms161' and ((self.width > 3000 and not self.modus_partition and not self.modus_pa02) or self.modus_ms161):
             raise ValueError('Проверьте ширину и тип модуля.')
         if self.module_type=='blank' and group and not edging and not (group.spec.sinkDrawer and key.startswith('sink-')) and sink_board(group.spec.recipe, self.blank_thickness_mm, self.blank_front_frame, self.blank_shelf):
             self.blank_edge_code='1111'
@@ -856,13 +905,15 @@ class FurnitureItem(StrictModel):
             if self.shelves or self.drawers or self.plinthMaterialId:
                 raise ValueError('У отдельной детали нет корпусного наполнения')
             return self
-        if self.modus_partition:
+        if self.modus_partition or self.modus_pa02:
+            if self.modus_pa02 and self.base != 'plinth':
+                raise ValueError('Установите стойки PA 02 на пол.')
             if (self.drawers or self.shelves or self.base_height not in (0, None) or self.elevation_mm not in (None, 0)
                     or self.body_height not in (None, self.height) or self.bazis_file or self.bazis_id or self.bazis_sha256
                     or self.worktop_fixture or self.layout != 'doors' or self.countertopEnabled or self.worktop_thickness
                     or self.assistant_carcass or self.template_id or self.handles != 'handleless'):
                 raise ValueError('Перегородка устанавливается в проём без корпуса.')
-            self.modus_partition.validate_opening(self.width, self.height, self.depth)
+            (self.modus_partition or self.modus_pa02).validate_opening(self.width, self.height, self.depth)
             return self
         if self.module_type=='modus_ms161':
             kit = self.modus_ms161
@@ -1273,10 +1324,10 @@ class Scene(StrictModel):
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
                                     'A-mezzanine','B-mezzanine','C-mezzanine','D-mezzanine'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
     # Legacy single-module fields stay accepted so previously saved projects remain readable.
-    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition']='chest'
+    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition','modus_pa02']='chest'
     width: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=1000,ge=1,le=5800)
     height: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=850,ge=1,le=3000)
-    depth: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=450,ge=1,le=1200)
+    depth: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=450,ge=1,le=5800)
     layout: Literal['drawers','doors','combo','niche']='combo'
     drawers: int=Field(default=3,ge=0,le=8)
     base: Literal['plinth','legs','wall']='plinth'
@@ -1374,7 +1425,9 @@ class Scene(StrictModel):
         for key in trim_keys:
             if key[-1] and any((*key[:-1],component) not in trim_keys for component in (None,'liner','post')):
                 raise ValueError('У двойного добора должны быть лицевая планка, вторая планка и стойка.')
-        if self.module_type == 'modus_partition':
+        if self.module_type != 'modus_pa02' and self.depth > 1200:
+            raise ValueError('Глубина модуля до 1200 мм.')
+        if self.module_type in ('modus_partition','modus_pa02'):
             if (not self.items or self.items[0].module_type != self.module_type or self.width != self.items[0].width
                     or self.height != self.items[0].height or self.depth != self.items[0].depth):
                 raise ValueError('Размер проёма должен совпадать с параметрами перегородки.')
@@ -1389,7 +1442,9 @@ class Scene(StrictModel):
             for item, placed in zip(self.items, mounted):
                 if item.module_type == 'wall_cabinet': item.elevation_mm = placed['elevation_mm']
         for item in self.items:
-            if item.module_type in ('blank','modus_ms161','modus_partition') and (item.elevation_mm or 0)+item.height>self.room.height:
+            if item.modus_pa02:
+                item.modus_pa02.validate_room(item, self.room)
+            if item.module_type in ('blank','modus_ms161','modus_partition','modus_pa02') and (item.elevation_mm or 0)+item.height>self.room.height:
                 raise ValueError('Верх заготовки выходит выше потолка.')
             if item.module_type=='wall_cabinet' and item.elevation_mm is not None and item.elevation_mm+item.height+(item.kitchenMezzanine.height if item.kitchenMezzanine else 0)>self.room.height:
                 raise ValueError('Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.')

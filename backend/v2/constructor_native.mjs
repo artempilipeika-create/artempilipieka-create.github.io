@@ -8,6 +8,7 @@ import './cabinet_assets/planner/socket-native.mjs';
 import './cabinet_assets/planner/blanks-native.mjs';
 import './cabinet_assets/planner/modus-ms161.mjs';
 import './cabinet_assets/planner/partition-native.mjs';
+import './cabinet_assets/planner/pa02-plan.mjs';
 import {requireCoupeAccess} from './cabinet_assets/planner/coupe-access.mjs';
 import {nativeLiraProfiles} from './cabinet_assets/planner/wardrobe-lira-native.mjs';
 

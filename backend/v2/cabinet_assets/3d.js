@@ -279,7 +279,7 @@ function normalizeItem(x,room){
     it.assistant_carcass={...group,name};
     if(it.name?.startsWith(stem)&&/^[1-9][0-9]*(?: · |$)/u.test(it.name.slice(stem.length)))it.name=it.name.slice(prefix.length);
   }else if(it.kitchenFilling?.kind&&it.name?.startsWith(prefix))it.name=it.name.slice(prefix.length);
-  if(!it.bazis_id&&!it.template_id&&!it.modus_ms161&&!it.modus_partition)it.template_id=inferTemplate(it);
+  if(!it.bazis_id&&!it.template_id&&!it.modus_ms161&&!it.modus_partition&&!it.modus_pa02)it.template_id=inferTemplate(it);
   return globalThis.MF_FURNITURE_CORE.normalizeKitchen(it,room);
 }
 function normalizeScene(s={}){
@@ -1022,8 +1022,8 @@ function renderFacadeSummary(it){
 async function syncControls(){
   const it=selected();
   $('item-controls').hidden=!it;
-  $('item-controls').classList.toggle('ms-active',Boolean(it?.modus_ms161||it?.modus_partition));
-  if(it?.modus_ms161||it?.modus_partition){
+  $('item-controls').classList.toggle('ms-active',Boolean(it?.modus_ms161||it?.modus_partition||it?.modus_pa02));
+  if(it?.modus_ms161||it?.modus_partition||it?.modus_pa02){
     $('item-title').textContent=it.name;
     if($('studio-item-name'))$('studio-item-name').value=it.name;
     renderItems();return;
@@ -1370,6 +1370,7 @@ function buildBoxes(){
 }
 
 function cutlistItem(it){
+  if(it.modus_pa02)return [];
   if(it.modus_partition){
     const plan=globalThis.MF_MODUS_PARTITION.partitionPlan(it.width,it.height,it.modus_partition);
     return plan.parts.filter(b=>['wood','glass','mirror'].includes(b.kind)).map(b=>
@@ -1693,6 +1694,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   if(!editable&&(doorHardware.some(h=>h.modus_pull)||blankItems.some(i=>i.blank?.kb_upper||i.blank?.modus_components))){
     status('Для ручек Modus выберите «БАЗИС .b3d». Присадку и пазы создаёт станция.');return;
   }
+  const racks=state.items.filter(x=>x.module_type==='modus_pa02');
+  if(racks.length&&!editable){status('Для гардеробной PA 02 выберите «БАЗИС .b3d».');return;}
   const partitions=state.items.filter(x=>x.module_type==='modus_partition');
   const coupe=state.items.filter(x=>x.module_type==='modus_ms161');
   if(state.items.some(i=>i.assistant_carcass?.spec?.coupeMS161)){
@@ -1703,7 +1706,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     status('Для рамок Modus выберите «БАЗИС .b3d». Петли и профили устанавливает станция.');return;
   }
   if((partitions.length||coupe.length)&&!editable){status('Для дверей Modus выберите «БАЗИС .b3d». Комплект собирается на станции.');return;}
-  const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank'&&x.module_type!=='modus_ms161'&&x.module_type!=='modus_partition');
+  const missing=state.items.filter(x=>!x.bazis_file&&x.module_type!=='blank'&&x.module_type!=='modus_ms161'&&x.module_type!=='modus_partition'&&x.module_type!=='modus_pa02');
   let socketItems=[];
   if(state.room?.features?.some(f=>f.kind==='socket')){
     try{
@@ -1711,7 +1714,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
       socketItems=globalThis.MF_NATIVE_SOCKETS(state.room);
     }catch(error){if(editable)notice('Розетки не перенесены. '+error.message);else{status('Экспорт не создан: '+error.message);return;}}
   }
-  if(!bazisItems.length&&!blankItems.length&&!socketItems.length&&!coupe.length&&!partitions.length){
+  if(!bazisItems.length&&!blankItems.length&&!socketItems.length&&!coupe.length&&!partitions.length&&!racks.length){
     if(editable)throw Error('В текущем проекте нет элементов для БАЗИС.');
     alert('В проекте нет модулей из раздела «Мои БАЗИС». Для родной модели .b3d нужны исходные .fr3d.');
     status('Экспорт БАЗИС: нет родных модулей.');
@@ -2051,6 +2054,8 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');
     for(const item of state.items.filter(i=>i.draft_execution))notice('Эскиз «'+item.name+'». Исполнение требует доработки.');
     if(partitions.length)payload.minimum_importer=partitions.some(it=>!['TS2','TS3','TSL'].includes(it.modus_partition.system))?'9.9.97':'9.9.96';
+    if(racks.length)payload.minimum_importer='9.9.98';
+    for(const it of racks)payload.items.push({...globalThis.MF_PA02.paNative(it),index:payload.items.length+1});
     for(const it of partitions){
       const kit=globalThis.MF_MODUS_PARTITION.partitionNative(it);
       payload.items.push({...kit,index:payload.items.length+1});

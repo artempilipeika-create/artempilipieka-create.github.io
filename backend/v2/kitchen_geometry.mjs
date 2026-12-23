@@ -390,7 +390,10 @@ import {msPlan} from './cabinet_assets/planner/modus-ms161.mjs';
 import {areas as msAreas} from './cabinet_assets/planner/modus-pins.mjs';
 const scene=JSON.parse(readFileSync(0,'utf8'));
 import {partitionPlan,partitionBill} from './cabinet_assets/planner/modus-partition.mjs';
-if(scene.partitions){
+import {paPlan} from './cabinet_assets/planner/pa02-plan.mjs';
+if(scene.racks){
+  process.stdout.write(JSON.stringify(scene.racks.map(args=>paPlan(...args).bill)));
+}else if(scene.partitions){
   process.stdout.write(JSON.stringify(scene.partitions.map(args=>partitionBill(partitionPlan(...args)))));
 }else if(scene.modusKits){
   const bills=scene.modusKits.map(args=>{

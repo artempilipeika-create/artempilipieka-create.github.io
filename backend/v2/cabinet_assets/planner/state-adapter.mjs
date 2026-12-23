@@ -148,6 +148,7 @@ export class StateAdapter{
       if(shelf?.enabled!==false&&(it.width-shelf.width_clearance<=0||it.depth-shelf.depth_clearance<=0))return 'Полка не помещается в корпус';
     }
     if(elevation(it,this.room)+h.overall_height_with_worktop>this.room.height)return it.module_type==='wall_cabinet'?'Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.':'Столешница выходит за высоту помещения';
+    if(it.modus_pa02)return placementError(it,items,this.room);
     if(it.modus_partition){
       try{
         const p=globalThis.MF_MODUS_PARTITION.partitionPlan(it.width,it.height,it.modus_partition);

@@ -3,6 +3,7 @@ import {kbFinishes} from './kitchen-upper-kb-ui.mjs';
 import {drawModusFrame,frameMaterial} from './modus-frame-mesh.mjs';
 import {frameInfo} from './modus-frame.mjs';
 import {cabinetKit} from './modus-ms161.mjs';
+import {buildPA02} from './pa02-mesh.mjs';
 import {buildPartition} from './partition-mesh.mjs';
 import {buildKit,kitAppearance} from './modus-mesh.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
@@ -304,7 +305,7 @@ export class MeshFactory{
     if(mesh.userData.xrayOutline)mesh.userData.xrayOutline.visible=enabled;
   }
   updateAppearance(group,it,mode='normal'){
-    if(it.modus_ms161||it.modus_partition)return kitAppearance(this,group,mode);
+    if(it.modus_ms161||it.modus_partition||it.modus_pa02)return kitAppearance(this,group,mode);
     const parts=productionParts(it,this.adapter.template(it),id=>this.adapter.material(id)),byKey=new Map((parts||[]).map(p=>[p.key,p]));let changed=false;
     if(group.slidingKit)changed=kitAppearance(this,group.slidingKit,mode);
     group.traverse(m=>{
@@ -996,6 +997,7 @@ export class MeshFactory{
     return group;
   }
   build(it,ghost=false){
+    if(it.modus_pa02)return buildPA02(this,it,ghost);
     if(it.modus_partition)return buildPartition(this,it,ghost);
     if(it.modus_ms161)return buildKit(this,it,ghost);
     if(it.module_type==='blank'){
@@ -1470,7 +1472,7 @@ export class MeshFactory{
   signature(it){
     // Identical panel sizes and hole patterns can still have different inserts.
     const frame=it.blank_front_frame&&it.assistant_carcass?.spec?.front?.hinges?.[it.item_id.split(':').at(-1)];
-    return JSON.stringify([frame,it.modus_partition,it.modus_ms161,cabinetKit(it),it.assistant_carcass?.spec?.sinkDrawer?it.assistant_carcass.spec:null,it.assistant_carcass?.spec?.hanger?it.assistant_carcass.spec:null,it.assistant_carcass?.spec?.kitchenBasket,it.assistant_carcass?.spec?.workshop?.magicCorner?it.assistant_carcass.spec.front?.swing:null,it.assistant_carcass?.spec?.kitchenDryer?it.assistant_carcass.spec:null,planLoftHardware(it,this.adapter.items||[]).parts,it.appliance_details?.refrigerator,it.assistant_carcass?.spec.workshop,primeBank(it),drawerDryerKey(it),it.drawer_kit,drawerCamSeats(it,this.adapter.items||[]),it.width,it.height,it.depth,doorHandle(it),cornerFaceStep(it,this.adapter.items||[]),panelProfiles(it,this.adapter.items||[]),boardProfileCuts(it,this.adapter.items||[]),horizontalProfileCuts(it,this.adapter.items||[]),panelFittings(it,this.adapter.items).map(f=>[f.id,f.variant,f.x,f.y,f.z,f.width,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),panelRods(it,this.adapter.items).map(r=>[r.id,r.article,r.left,r.width,r.y,r.z,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),this.spacerCuts(it),this.visibleDoorHinges(it),this.visiblePushes(it),panelFeet(it,this.adapter.items||[]),backRows(it),it.kitchen_trim?.component,it.kitchen_trim?.side,it.assistant_carcass?.spec?.feet?.article,dividerEnds(it),it.blank_shelf,it.blank_hook,it.blank_binding?shelfSupportPlan(it,this.adapter.items||[]).parts:null,it.module_type==='blank'?[it.blank_edge_code,it.blank_edge_thickness_mm,it.blank_edge_pull,it.blank_machining,it.blank_vent,it.item_id.endsWith(':door-right')&&it.assistant_carcass?.spec?.front?.swing==='pair']:null,it.module_type==='blank'?it.blank_axis:null,it.module_type==='blank'?it.body_variant_id:null,it.base,it.body_height,it.base_height,it.legHeightMm,it.worktop_thickness,it.kitchenFilling,it.kitchenBackMount,it.kitchenOffsets,it.handles,it.layout,it.drawers,it.template_id,it.bazis_id,it.bazis_sha256,it.doors_open,it.upper_shelf_count,it.glass_shelf_count,it.shelves?.map(({material_variant_id,...s})=>s)]);}
+    return JSON.stringify([frame,it.modus_pa02,it.modus_partition,it.modus_ms161,cabinetKit(it),it.assistant_carcass?.spec?.sinkDrawer?it.assistant_carcass.spec:null,it.assistant_carcass?.spec?.hanger?it.assistant_carcass.spec:null,it.assistant_carcass?.spec?.kitchenBasket,it.assistant_carcass?.spec?.workshop?.magicCorner?it.assistant_carcass.spec.front?.swing:null,it.assistant_carcass?.spec?.kitchenDryer?it.assistant_carcass.spec:null,planLoftHardware(it,this.adapter.items||[]).parts,it.appliance_details?.refrigerator,it.assistant_carcass?.spec.workshop,primeBank(it),drawerDryerKey(it),it.drawer_kit,drawerCamSeats(it,this.adapter.items||[]),it.width,it.height,it.depth,doorHandle(it),cornerFaceStep(it,this.adapter.items||[]),panelProfiles(it,this.adapter.items||[]),boardProfileCuts(it,this.adapter.items||[]),horizontalProfileCuts(it,this.adapter.items||[]),panelFittings(it,this.adapter.items).map(f=>[f.id,f.variant,f.x,f.y,f.z,f.width,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),panelRods(it,this.adapter.items).map(r=>[r.id,r.article,r.left,r.width,r.y,r.z,it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness]),this.spacerCuts(it),this.visibleDoorHinges(it),this.visiblePushes(it),panelFeet(it,this.adapter.items||[]),backRows(it),it.kitchen_trim?.component,it.kitchen_trim?.side,it.assistant_carcass?.spec?.feet?.article,dividerEnds(it),it.blank_shelf,it.blank_hook,it.blank_binding?shelfSupportPlan(it,this.adapter.items||[]).parts:null,it.module_type==='blank'?[it.blank_edge_code,it.blank_edge_thickness_mm,it.blank_edge_pull,it.blank_machining,it.blank_vent,it.item_id.endsWith(':door-right')&&it.assistant_carcass?.spec?.front?.swing==='pair']:null,it.module_type==='blank'?it.blank_axis:null,it.module_type==='blank'?it.body_variant_id:null,it.base,it.body_height,it.base_height,it.legHeightMm,it.worktop_thickness,it.kitchenFilling,it.kitchenBackMount,it.kitchenOffsets,it.handles,it.layout,it.drawers,it.template_id,it.bazis_id,it.bazis_sha256,it.doors_open,it.upper_shelf_count,it.glass_shelf_count,it.shelves?.map(({material_variant_id,...s})=>s)]);}
   dispose(){this.dead=true;this.applianceAssets.dispose();this.geometry.dispose();this.plane.dispose();this.pool.forEach(v=>v.geometry.dispose());this.pool.clear();this.materials.forEach(m=>m.dispose());this.textures.forEach(t=>t.dispose());Object.values(this.contactMaterials).forEach(m=>m.dispose());this.contactMap.dispose();this.materials.clear();this.textures.clear();}
 }
 

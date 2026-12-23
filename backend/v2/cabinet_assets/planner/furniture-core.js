@@ -477,7 +477,7 @@
     return {...it,x:corner.x+local.x,z:corner.z+local.z,rotation:((corner.rotation||0)+(sign===1?270:90))%360};
   }
   function dimensionError(it,template){
-    if(it.module_type==='blank'||it.modus_partition||it.modus_ms161)return '';
+    if(it.module_type==='blank'||it.modus_pa02||it.modus_partition||it.modus_ms161)return '';
     if(it.worktop_thickness&&(it.module_type!=='base_cabinet'||it.depth>750))
       return 'Столешница доступна только нижнему модулю глубиной до 750 мм';
     const known=PRODUCTION_MODELS[it?.bazis_id],p=template?template.production:known,c=p?.constraints;
@@ -787,7 +787,7 @@
   }
   // Arithmetic transferred from the accepted 8937f3e constructor, not redesigned.
   function facadeCells(it,template){
-    if(it.module_type==='blank'||it.modus_partition||it.modus_ms161)return [];
+    if(it.module_type==='blank'||it.modus_pa02||it.modus_partition||it.modus_ms161)return [];
     const production=template?.production,custom=production?.front_layout;
     const spec=production?.doors?.length?{kind:'doors',count:production.doors.length}:template?.front||legacyFrontSpec(it);
     const baseH=heights(it).base_height;
@@ -1323,22 +1323,37 @@
   }
   function bounds(it,room,includeFront=true){
     const points=[];
-    const extension=it.module_type==='blank'||it.modus_partition||it.modus_ms161||!includeFront?0:root.MF_WALL_SPECIAL?.info(it)?cabinetFrontExtension(it):
+    const extension=it.module_type==='blank'||it.modus_pa02||it.modus_partition||it.modus_ms161||!includeFront?0:root.MF_WALL_SPECIAL?.info(it)?cabinetFrontExtension(it):
       VITRINE?.info(it)?22.5:cornerSpec(it)?.front_extension_mm||20;
     for(const x of[-it.width/2,it.width/2])for(const z of[-it.depth/2-(includeFront?tallRearExtension(it):0),it.depth/2+extension]){
       const p=rotateXZ(x,z,it.rotation||0);points.push({x:p.x+it.x,z:p.z+it.z});
     }
     const y=elevation(it,room);
-    return{minX:Math.min(...points.map(p=>p.x)),maxX:Math.max(...points.map(p=>p.x)),
+    const b={minX:Math.min(...points.map(p=>p.x)),maxX:Math.max(...points.map(p=>p.x)),
       minZ:Math.min(...points.map(p=>p.z)),maxZ:Math.max(...points.map(p=>p.z)),minY:y,maxY:y+it.height};
+    // Keep the outside box for snapping. Only the occupied strips block the aisle.
+    if(it.modus_pa02&&root.MF_PA02){
+      const plan=root.MF_PA02.paPlan(it.width,it.height,it.depth,it.modus_pa02);
+      const project=(x,z)=>rotateXZ(x-it.width/2,z-it.depth/2,it.rotation||0);
+      b.areas=plan.zones.map(q=>{
+        const a=project(q.x,q.z),c=project(q.x+q.w,q.z+q.d);
+        return {minX:it.x+Math.min(a.x,c.x),maxX:it.x+Math.max(a.x,c.x),
+          minZ:it.z+Math.min(a.z,c.z),maxZ:it.z+Math.max(a.z,c.z),minY:y,maxY:y+it.height};
+      });
+    }
+    return b;
   }
-  const overlaps=(a,b,tolerance=.5)=>a.minX<b.maxX-tolerance&&a.maxX>b.minX+tolerance&&
+  const overlaps=(a,b,tolerance=.5)=>a.areas?a.areas.some(v=>overlaps(v,b,tolerance)):
+    b.areas?b.areas.some(v=>overlaps(a,v,tolerance)):a.minX<b.maxX-tolerance&&a.maxX>b.minX+tolerance&&
     a.minZ<b.maxZ-tolerance&&a.maxZ>b.minZ+tolerance&&a.minY<b.maxY-tolerance&&a.maxY>b.minY+tolerance;
-  function roomObstacles(room){
+  function roomObstacles(room,includeOpenings=false){
     const labels={shaft:'Вентшахта',column:'Выступ стены',radiator:'Радиатор',gas_cooker:'Газовая плита',gas_boiler:'Газовый котёл',water_heater:'Бойлер',
       'fridge-freestanding-single':'Холодильник','fridge-freestanding-double':'Холодильник','fridge-freestanding-side-by-side':'Холодильник Side-by-Side',
       'fridge-integrated-single':'Встраиваемый холодильник','fridge-integrated-double':'Встраиваемый холодильник'};
-    return (room.features||[]).filter(f=>Object.hasOwn(labels,f.kind)&&f.projection>0).map(f=>{
+    if(includeOpenings)Object.assign(labels,{door:'Дверной проём',window:'Окно'});
+    return (room.features||[]).filter(f=>Object.hasOwn(labels,f.kind)).map(f=>
+      includeOpenings&&['door','window'].includes(f.kind)?{...f,projection:Math.max(f.projection||0,5)}:f
+    ).filter(f=>f.projection>0).map(f=>{
       const horizontal=['a','c'].includes(f.wall),span=horizontal?room.width:room.depth,along=-span/2+f.offset;
       const gap=f.wall_gap||0,minX=f.wall==='b'?room.width/2-f.projection-gap:f.wall==='d'?-room.width/2+gap:along;
       const minZ=f.wall==='a'?-room.depth/2+gap:f.wall==='c'?room.depth/2-f.projection-gap:along;
@@ -1376,7 +1391,13 @@
   }
   function placementError(it,items,room){
     if(![it.x,it.z,it.width,it.height,it.depth,elevation(it,room)].every(Number.isFinite))return 'Некорректные размеры или положение';
-    if(!it.modus_partition&&!it.modus_ms161&&it.module_type!=='blank'&&(it.width<150||it.height<250||it.depth<200))return 'Размер меньше допустимого';
+    if(it.modus_pa02){
+      try{
+        const issue=root.MF_PA02.paRoomIssue(it,room);
+        if(issue)return issue;
+      }catch(e){return e.message}
+    }
+    if(!it.modus_pa02&&!it.modus_partition&&!it.modus_ms161&&it.module_type!=='blank'&&(it.width<150||it.height<250||it.depth<200))return 'Размер меньше допустимого';
     if(it.module_type==='blank'&&(it.width<1||it.height<1||it.depth<1))return 'Некорректные размеры детали';
     const b=bounds(it,room);
     if(b.minX<-room.width/2-.5||b.maxX>room.width/2+.5||b.minZ<-room.depth/2-.5||b.maxZ>room.depth/2+.5)return 'Модуль выходит за границы помещения';
@@ -1386,7 +1407,8 @@
       if(Math.abs(p.x+it.x)>room.width/2+.5||Math.abs(p.z+it.z)>room.depth/2+.5)return 'Столешница выходит за границы помещения';
     }
     if(b.minY<0||b.maxY>room.height+.5)return 'Модуль выходит за высоту помещения';
-    const obstacles=roomObstacles(room),blocked=obstacles.find(o=>overlaps(b,o));
+    const obstacles=roomObstacles(room,!!it.modus_pa02),blocked=obstacles.find(o=>overlaps(b,o));
+    if(it.modus_pa02&&blocked)return 'Гардеробная перекрывает «'+blocked.name+'». Выберите другую стену или уменьшите ряд.';
     if(blocked)return (['shaft','column'].includes(blocked.kind)?'Пересечение с выступом стены: ':'Пересечение с оборудованием: ')+blocked.name;
     if(k?.countertopEnabled&&obstacles.length){
       const points=[];

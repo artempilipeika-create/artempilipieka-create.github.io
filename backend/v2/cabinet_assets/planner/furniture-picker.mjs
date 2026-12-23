@@ -1,3 +1,4 @@
+import {paPicture} from './pa02-ui.mjs';
 import {partitionPicture} from './partition-ui.mjs';
 import {deskLayouts} from './desk-layout.mjs';
 import {dresserTemplates,setDresserLayout} from './dresser-layout.mjs';
@@ -91,6 +92,9 @@ export function furniturePicker(ui){
   cards(dialog,'Собрать мебель',[
    ['planner-wardrobe','Распашной шкаф',picture('wardrobe','hall'),go('wardrobe')],
    ['planner-coupe','Шкаф-купе',globalThis.MF_CHOICE_CARDS.studioCard('coupe','wardrobe-layout-images',slidingWardrobe),go('wardrobe','ms161')],
+   ['planner-pa02','Гардеробная',paPicture(),()=>{
+    dialog.close();ui.app.modus.pa02.open(null);
+   }],
    ['planner-partitions','Межкомнатные перегородки',partitionPicture(),()=>{
     dialog.close();ui.app.modus.partition.open(null,'room');
    }],

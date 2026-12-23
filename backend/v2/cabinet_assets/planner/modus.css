@@ -326,3 +326,71 @@
  #ts-doors .ts-view svg{max-height:245px}
  #ts-doors .ts-grid button{padding-inline:3px;font-size:12px}
 }
+
+/* Modus PA 02 */
+#pa02{width:min(1110px,96vw);max-width:96vw;max-height:94dvh;padding:0;border:1px solid #c8d6cc;border-radius:18px;background:#fff;color:#233b30;font:14px/1.35 Arial,sans-serif}
+#pa02[open]{display:flex;flex-direction:column}
+#pa02::backdrop{background:#122c2466;backdrop-filter:blur(4px)}
+#pa02 :is(header,footer,.pa-between,.pa-step,.pa-choice,.pa-overview){display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pa02 header{padding:14px 22px;background:#194636;color:white}
+#pa02 small{color:#c7e2cd;font-size:11px;font-weight:bold;letter-spacing:1.6px}
+#pa02 h2{color:white;font:600 24px/1.2 Georgia;margin:2px 0}
+#pa02 h3{margin:14px 0 8px;font-size:14px;color:#183e30}
+#pa02 p{font-size:12px;color:#4b6559;margin:6px 0;line-height:1.5}
+#pa02 button{display:block;white-space:normal;min-width:0;color:#264b3c;padding:7px;border-radius:9px;border:1px solid #bdcfc4;background:white;font:600 12px/1.25 Arial;cursor:pointer;min-height:34px}
+#pa02 header button{font-size:20px;line-height:16px;width:34px}
+#pa02 button:hover{border-color:#177046;background:#f0f8f3}
+#pa02 button[aria-pressed=true],#pa02 footer button{background:#1b533e;color:white;border-color:#1b533e}
+#pa02 button:disabled{opacity:.5;cursor:default}
+#pa02 .pa-body{display:grid;grid-template-columns:42% 58%;overflow:auto;overscroll-behavior:contain}
+#pa02 section{padding:12px 20px 20px;min-width:0}
+#pa02 section+section{background:#f5f7f4;border-left:1px solid #dfe9e0}
+#pa02 .pa-shapes,#pa02 .pa-mount,#pa02 .pa-dims{display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#pa02 .pa-shapes{grid-template-columns:repeat(5,minmax(0,1fr))}
+#pa02 .pa-shapes button{font-size:11px;padding:4px 2px 8px;overflow-wrap:anywhere;hyphens:auto}
+#pa02 button svg{display:block;width:100%;margin:auto auto 4px;max-width:62px}
+#pa02 .pa-choice button{flex:1}
+#pa02 .pa-between{margin:8px 0}
+#pa02 .pa-step button{width:34px;font-size:18px;padding:2px}
+#pa02 i{width:25px;height:12px;display:block;margin:2px auto 6px;border-radius:3px;border:1px solid #eee}
+#pa02 .pa-dims{margin-top:13px}
+#pa02 label{display:block;gap:0;margin:0;padding:0;font:600 12px/1.4 Arial;color:#325949;min-width:0}
+#pa02 input{box-sizing:border-box;width:100%;min-width:0;padding:8px;margin:4px 0;border:1px solid #b5cabe;border-radius:7px;background:white;color:#163f30;font:600 15px Arial;appearance:textfield}
+#pa02 input::-webkit-inner-spin-button{appearance:none}
+#pa02 input:read-only{background:#f0f3ef;color:#53645c}
+#pa02 input:invalid{border-color:#be4d18}
+#pa02 :focus-visible{outline:2px solid #bf8d3c;outline-offset:1px}
+#pa02 .pa-overview{justify-content:space-evenly;padding:8px 12px;background:white;border-radius:12px;margin:4px 0 10px}
+#pa02 .pa-overview h3{margin:0}
+#pa02 .pa-plan{width:48%;max-width:218px;height:98px}
+#pa02 .pa-scroll{overflow:auto;background:white;border:1px solid #d2e0d6;border-radius:12px}
+#pa02 .pa-elev{padding:24px 17px 4px;box-sizing:border-box;text-align:center}
+#pa02 .pa-ruler{border-top:1px solid #84968a;line-height:1;height:15px}
+#pa02 .pa-ruler span{background:white;padding:0 10px;display:inline-block;font-size:12px;transform:translateY(-56%)}
+#pa02 .pa-front{position:relative;height:270px;border-block:2px solid #687c70;background:linear-gradient(#f4f6f1,#fff)}
+#pa02 .pa-post{display:block;position:absolute;top:0;height:100%;width:26px;min-height:0;transform:translateX(-50%);background:linear-gradient(90deg,transparent 37%,var(--metal) 37% 63%,transparent 63%);border:0;touch-action:none;padding:0;z-index:1}
+#pa02 button.pa-post{cursor:ew-resize}
+#pa02 .pa-post::before,#pa02 .pa-post::after{content:'';position:absolute;top:0;left:6px;right:6px;background:var(--metal);height:5px}
+#pa02 .pa-post::after{top:auto;bottom:0}
+#pa02 .pa-post span{display:block;background:#1b533e;color:white;border-radius:13px;font-size:18px;line-height:26px;box-shadow:0 1px 5px #1b533e22}
+#pa02 button.pa-post:is(:hover,:active){background:linear-gradient(90deg,transparent 32%,#266b52 32% 68%,transparent 68%)}
+#pa02 .pa-inputs,#pa02 .pa-cell{position:absolute;transform:translateX(-50%)}
+#pa02 .pa-cell{top:22%;border-top:1px solid #94ae9d}
+#pa02 .pa-inputs{top:29%;width:65px;z-index:2}
+#pa02 .pa-inputs label{background:#f8faf7;font-size:11px}
+#pa02 .pa-inputs input{padding:5px;text-align:center;margin:2px 0 6px}
+#pa02 summary{cursor:pointer;font-weight:bold;padding:10px 0}
+#pa02 details{border-top:1px solid #d0ddd4;font-size:12px;margin-top:8px}
+#pa02 .pa-hints{background:#fff5e0;color:#764908;border-radius:8px;padding:8px;font-size:12px}
+#pa02 footer{padding:12px 20px;border-top:1px solid #d0ddd4;font-size:13px}
+#pa02 footer button{min-width:135px;padding:11px}
+#pa02 .pa-error{color:#953719}
+@media(max-width:940px){
+ #pa02 .pa-body{display:block}
+ #pa02 section{padding:8px 12px 14px}
+ #pa02 .pa-shapes{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #pa02 header,#pa02 footer{padding:10px 12px}
+ #pa02 .pa-choice{gap:4px}
+ #pa02 .pa-choice button{padding:5px;font-size:11px}
+ #pa02 .pa-scroll{touch-action:pan-x pan-y}
+}
