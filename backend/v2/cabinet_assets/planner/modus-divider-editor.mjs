@@ -4,13 +4,16 @@ import {colors,glass} from './modus-options.mjs';
 
 // The reference is the bottom edge of the finished leaf. Preserve every
 // other axis, pane index, handle row and finish when leaving equal spacing.
-export function movedDivider(code,W,H,right,option,index,y){
+export function movedDivider(code,W,H,right,option,index,y,precision=1){
  const divs=option.divs.slice(),edge=dividerSeats[code][0]+43;
  if(!Number.isInteger(index)||index<0||index>=divs.length||!Number.isFinite(y))throw Error('Проверьте ось разделителя.');
  const min=Math.floor(Math.max(edge,(divs[index-1]??0)+39))+1;
  const max=Math.ceil(Math.min(H-edge,(divs[index+1]??H)-39))-1;
  if(min>max)throw Error('Для перемещения нужно увеличить расстояние между разделителями.');
- divs[index]=Math.min(max,Math.max(min,Math.round(y)));
+ // Dragging snaps to whole mm. Keyboard deltas keep the original fractional
+ // axis of equal inserts, including those with a half-millimetre centre.
+ if(precision!==1&&precision!==1000)throw Error('Проверьте точность перемещения.');
+ divs[index]=Math.min(max,Math.max(min,Math.round(y*precision)/precision));
  const next={...option,divs};delete next.even;
  return {next,min,max,plan:framePlan(code,W,H,right,null,next)};
 }
@@ -68,8 +71,8 @@ export function dividerEditor(body,code,W,H,right,option,selected,commit){
  const original=framePlan(code,W,H,right,null,option);
  let drag;
  const localY=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse()).y;
- const apply=(i,y)=>{
-  const {next}=movedDivider(code,W,H,right,option,i,y);
+ const apply=(i,y,precision)=>{
+  const {next}=movedDivider(code,W,H,right,option,i,y,precision);
   if(next.divs[i]!==option.divs[i])commit(next);
  };
  option.divs.forEach((v,i)=>{
@@ -110,7 +113,7 @@ export function dividerEditor(body,code,W,H,right,option,selected,commit){
    if(to==null)return;
    e.preventDefault();e.stopPropagation();
    const form=body.closest('form,dialog,section')??body.parentElement;
-   apply(i,to);
+   apply(i,to,1000);
    form.querySelector('[data-modus-axis="'+i+'"]')?.focus({preventScroll:true});
   };
  });

@@ -40,6 +40,7 @@ export async function frameStandards(area,api,dirty){
   const name=field('Название варианта','text',(record?.name??'')+(copy?' · копия':''));
   name.maxLength=80;
   const product=tag(tag(editor,'label','Назначение'),'select');
+  product.setAttribute('aria-label','Назначение');
   for(const [id,title] of Object.entries(frameProducts))product.add(new Option(title,id));
   product.value=record?.product??'kitchen';product.disabled=!!current;
   const pref=tag(tag(editor,'label','Основной вариант для новых рамок'),'input');

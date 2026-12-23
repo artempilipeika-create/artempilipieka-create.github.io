@@ -65,6 +65,12 @@ test('Move one divider, retain pull row and never cross adjacent bars or corners
   assert.deepEqual(plan,framePlan('MZ 01',400,720,right,null,next));
  }
  assert.throws(()=>movedDivider('MZ 01',400,720,false,source,3,200));
+ const fractional={...source,divs:[207.5,511.625]};
+ for(const [i,step] of [[0,10],[1,-1]]){
+  const y=fractional.divs[i]+step;
+  assert.equal(movedDivider('MZ 01',400,720,false,fractional,i,y,1000).next.divs[i],y);
+  assert.equal(movedDivider('MZ 01',400,720,false,fractional,i,y).next.divs[i],Math.round(y));
+ }
  assert.equal(source.even,true);
 });
 

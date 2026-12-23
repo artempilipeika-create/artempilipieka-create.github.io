@@ -128,5 +128,6 @@ dialog.kitchen-library::backdrop{background:#17362970}
 #mf-production .mp-panel:has([data-modus-editor]){min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 #mf-production .mp-side button.mp-item{width:100%;overflow-wrap:anywhere;white-space:normal;height:auto}
 #mf-production .mp-side button.mp-item[aria-pressed=true],#mf-production .mp-save-modus{background:var(--mp-green);color:#fff}
+#mf-production .mp-side button.mp-item[aria-pressed=true] small{color:#eef8f3}
 #mf-production .mp-layout:has([data-modus-editor]){grid-template-columns:minmax(210px,25%) minmax(0,1fr)}
 @media(max-width:780px){#mf-production .mp-layout:has([data-modus-editor]){grid-template-columns:minmax(0,1fr)}}
