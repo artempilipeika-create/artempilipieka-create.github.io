@@ -16,7 +16,7 @@ test('GS 7 material, holder and cut rules are identical after regeneration',()=>
   const a=rack([elem('board',200,{t:16}),elem('glass',420,{t:6}),elem('frame',710,{t:8}),elem('shoe',1240),elem('oval',1800),elem('rect',2300)]);
   const p=calc(a);
   assert.deepEqual(p.parts.map(v=>[v.length,v.width,v.t]),[[798,500,16],[792,500,6],[788,479,8],[798,500,18]]);
-  assert.deepEqual(p.contents.map(c=>c.support),['PDD','PDS','PK','PDN','D20','DT 01']);
+  assert.deepEqual(p.contents.map(c=>c.support),['PDD','PDS','PK','PDN','D 20','DT 01']);
   assert.deepEqual(p.contents.slice(-2).map(c=>c.span),[793,794]);
   for(const name of ['PK 01 · 789 мм','PK 02 · 789 мм','PK 03 · 500 мм','PO 500 мм','ZK 05'])
     assert.ok(p.bill.find(v=>v.name===name),name);
@@ -120,4 +120,14 @@ test('explicit PA board follows the catalogue even after layout and depth change
   const panel=paPlan(810,2600,500,updated).parts[0];
   assert.equal(panel.length,739);assert.deepEqual(panel.material,material);
   assert.throws(()=>calc(rack([elem('board',450,{t:16,material:{...material,id:'../path'}})])),/артикул/);
+});
+
+test('PK 03 stock depth remains 500, even in a 550 or 600 deep bay',()=>{
+  for(const d of [500,550,600]){
+    const p=calc(rack([elem('frame',440)],d)),a=p.parts[0];
+    assert.equal(a.d,479);assert.equal(a.z*2+a.d,d);
+    assert.equal(p.bill.find(v=>v.name==='PK 03 · 500 мм').qty,2);
+    assert.equal(p.bill.find(v=>v.name.includes('М5×20')).qty,8);
+  }
+  assert.throws(()=>calc(rack([elem('frame',330)],450)),/PK 03/);
 });

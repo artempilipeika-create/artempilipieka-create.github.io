@@ -29,7 +29,7 @@ function controls(e){
   if(e.t){
     const ts=e.kind==='frame'?[6,8,16,18]:e.kind==='glass'?[6,8]:[16,18];
     s+=choices(ts.map(t=>button('t',t,(t<10?'Стекло ':'ЛДСП ')+t,t===e.t)).join(''))+
-      '<p>Раскрой '+e.parts[0].length+' × '+e.parts[0].width+' мм'+(e.stop?' · PO '+e.stop+' · 15°':'')+'</p>';
+      '<p>Раскрой '+e.parts[0].length+' × '+e.parts[0].width+' мм'+(e.frameDepth?' · рамка 500 мм':'')+(e.stop?' · PO '+e.stop+' · 15°':'')+'</p>';
   }
   if(e.runner){
     s+='<h3>Шуфляды</h3>'+choices([1,2,3,4].map(n=>button('drawers',n,n,e.drawers===n)).join(''))+

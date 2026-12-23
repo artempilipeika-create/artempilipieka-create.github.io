@@ -60,8 +60,9 @@ export function buildContents(factory,group,plan,metal,ghost){
       }else box(...center,a.w,a.h,a.d,a.material.color,a.glass?'glass':'board',a.drawer,t);
     }
     if(e.kind==='frame'){
-      section('PK 01',5.5,y,0,g-11);section('PK 02',5.5,y,d-22,g-11,true);
-      for(const x of [3,g-3])box(x,y+29.25,d/2,5,58.5,d);
+      const back=(d-e.frameDepth)/2;
+      section('PK 01',5.5,y,back,g-11);section('PK 02',5.5,y,back+e.frameDepth-22,g-11,true);
+      for(const x of [3,g-3])box(x,y+29.25,d/2,5,58.5,e.frameDepth);
     }else if(paShelves.includes(e.kind)||e.kind==='trousers'){
       const h=e.kind==='trousers'?e.hi-18:y,tilt=e.parts[0].tilt;
       for(const side of [1,-1]){

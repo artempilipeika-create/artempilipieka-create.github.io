@@ -86,14 +86,18 @@ export function paElement(b,a){
     e.support=pk?'PK':sl?'PDN':glass?'PDS':'PDD';
     if(pk){
       check(g>60,'Мало места для рамки PK.');
-      add('PK 01 · '+(g-11)+' мм');add('PK 02 · '+(g-11)+' мм');add('PK 03 · '+d+' мм',2);
+      // GS p. 93: PK 03 is a pre-drilled 500 mm end plate, not a cut-to-size bar.
+      check(d>=500,'Боковины PK 03 имеют длину 500 мм. Увеличьте глубину до 500 мм или выберите полку на держателях.');
+      e.frameDepth=500;
+      add('PK 01 · '+(g-11)+' мм');add('PK 02 · '+(g-11)+' мм');add('PK 03 · '+e.frameDepth+' мм',2);
+      add('Винт-саморез М5×20 · рама PK',8);
       fix(null);
     }else{
       check(g>=55,'Для двух держателей нужно не менее 55 мм.');
       fix(e.support);
     }
-    const back=sl?(d-d*Math.cos(slope))/2:pk?10.5:0;
-    board(pk?'Заполнение PK':sl?'Полка обувная 15°':'Полка '+e.name,'flat',gap,y+(pk?1.5:rise/2),back,g-gap*2,t,d-(pk?21:0),t,0,sl?slope:0);
+    const back=sl?(d-d*Math.cos(slope))/2:pk?(d-e.frameDepth)/2+10.5:0;
+    board(pk?'Заполнение PK':sl?'Полка обувная 15°':'Полка '+e.name,'flat',gap,y+(pk?1.5:rise/2),back,g-gap*2,t,pk?e.frameDepth-21:d,t,0,sl?slope:0);
     if(sl){
       check(g>=502,'Для ограничителя PO 500 нужен просвет от 502 мм.');
       e.stop=g>=802?800:500;e.inset=35;
@@ -105,7 +109,7 @@ export function paElement(b,a){
     const ov=k==='oval';
     check(g>=90,'Не хватает места для двух штангодержателей.');
     e.lo=y-15;e.hi=y+15;e.foot=y-Math.max(30,a.drop);e.head=e.hi+60;
-    e.span=g-(ov?7:6);e.support=ov?'D20':'DT 01';
+    e.span=g-(ov?7:6);e.support=ov?'D 20':'DT 01';
     add((ov?'TR 01':'TP')+' · '+e.span+' мм');
     fix(e.support,ov?'ZK 03':'ZK 05','М5×10',4);
     return e;
@@ -243,6 +247,7 @@ export function paFill(plan,r,point){
         check(e.foot>=below&&e.lo>=head,e.name+' · не хватает '+Math.ceil(reserve-e.y)+' мм над '+(prev?prev.name:'полом')+'. Измените высоту или длину одежды.');
         check(!e.drop||b.clear>=120,'Для визуализации одежды нужен просвет от 120 мм.');
         if(e.drop&&b.depth<450)plan.warnings.push(label+' · глубина менее 450 мм. Проверьте вылет плечиков.');
+        if(e.frameDepth&&e.frameDepth<b.depth)plan.warnings.push(label+' · рамка PK 500 мм по центру. Отступ по '+(b.depth-e.frameDepth)/2+' мм спереди и сзади.');
         if(e.kind==='shoe')plan.warnings.push(label+' · ось паза PO в 35 мм от края пробная. Сверьте ограничитель до фрезеровки.');
         if(e.elite||e.variant||e.kind==='box')plan.warnings.push(label+' · '+e.name+' · проверьте присадку, вылет и нагрузку по комплекту до изготовления.');
         const z=(run.depth-b.depth)/2;
