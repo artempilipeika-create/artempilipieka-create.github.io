@@ -148,6 +148,13 @@ export class StateAdapter{
       if(shelf?.enabled!==false&&(it.width-shelf.width_clearance<=0||it.depth-shelf.depth_clearance<=0))return 'Полка не помещается в корпус';
     }
     if(elevation(it,this.room)+h.overall_height_with_worktop>this.room.height)return it.module_type==='wall_cabinet'?'Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.':'Столешница выходит за высоту помещения';
+    if(it.modus_partition){
+      try{
+        const p=globalThis.MF_MODUS_PARTITION.partitionPlan(it.width,it.height,it.modus_partition);
+        if(it.depth!==p.D||it.height>this.room.height)return 'Проверьте глубину перегородки и высоту проёма.';
+      }catch(e){return e.message}
+      return placementError(it,items,this.room);
+    }
     if(it.modus_ms161){
       if(it.depth!==(Object.values(it.modus_ms161?.returns??{}).some(v=>v==='angle'||v==='strip')?100:80)||![0,90,180,270].includes(it.rotation))return 'У купе глубина 80 мм, с отбойниками 100 мм и поворот с шагом 90°.';
       try{globalThis.MF_MODUS_MS161.msPlan(it.width,it.height,it.modus_ms161)}catch(e){return e.message}

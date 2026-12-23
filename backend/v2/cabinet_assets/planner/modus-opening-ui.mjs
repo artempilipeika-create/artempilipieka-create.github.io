@@ -17,7 +17,7 @@ export function pullFields(r,i,standalone){
  (p?select('rts-color','Отделка',Object.fromEntries(rts[p.sku].colors.map(c=>[c,c+' · '+rtsColors[c]])),p.color)+
  select('rts-side','Сторона',{left:'Слева',right:'Справа'},p.side)+input('offset','От края до центра, мм')+
  input('height',standalone?'Центр от пола, мм':'Центр от низа проёма, мм'):'')+'</div>'+
- '<small>'+(p?rts[p.sku].fix+' · без сверления. ':'')+'RTS 03 и 04 доступны в ведомости только для TS / TSL.</small>';
+ '<small>'+(p?rts[p.sku].fix+' · без сверления. ':'')+'RTS 03 и 04 — «Собрать мебель» → «Перегородки и гардеробные» (TS / TSL).</small>';
 }
 export function openingChange(r,i,t){
  if(t.name.startsWith('trim-')){

@@ -272,3 +272,52 @@
   }
   #ai-kitchen-dialog .ai-kitchen-body>aside[data-showroom] {box-sizing:border-box}
 }
+
+/* Telescopic doors. Keep the section, the opening and the travel diagram together. */
+#ts-doors{width:min(970px,96vw);max-width:96vw;max-height:94dvh;padding:0;border:1px solid #d5e0dc;border-radius:18px;color:#1d302a;background:#fff;box-shadow:0 24px 80px #102e2540;font:14px/1.4 system-ui,sans-serif}
+#ts-doors::backdrop{background:#102e2566;backdrop-filter:blur(3px)}
+#ts-doors[open]{display:flex;flex-direction:column}
+#ts-doors *{box-sizing:border-box}
+#ts-doors header,#ts-doors footer,#ts-doors .ts-line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#ts-doors header,#ts-doors footer{padding:14px 22px;flex:none;position:static}
+#ts-doors header{background:#174434;color:white}
+#ts-doors h2{color:white;font-size:23px;margin:2px 0 0}
+#ts-doors header small{color:#badbcb;letter-spacing:.1em;font-weight:650}
+#ts-doors h3{margin:6px 0 0;font:700 15px/1.3 system-ui,sans-serif}
+#ts-doors main{width:100%;margin:0;padding:0;gap:0;overflow:auto;display:grid;grid-template-columns:1.04fr 1fr;min-height:0}
+#ts-doors section{padding:17px 22px;display:flex;flex-direction:column;gap:10px;min-width:0}
+#ts-doors button,#ts-doors select,#ts-doors input{margin:0;min-width:0;min-height:35px;padding:7px 9px;border-radius:8px;border:1px solid #ccd9d3;box-shadow:none;background:white;color:#1e4436;font:600 13px/1.3 system-ui,sans-serif}
+#ts-doors select,#ts-doors input{display:block;width:100%;margin-top:4px;font-weight:500}
+#ts-doors button,#ts-doors summary{cursor:pointer}
+#ts-doors button:hover{border-color:#267454;background:#edf5ee}
+#ts-doors button[aria-pressed=true],#ts-doors [data-ts=apply]{background:#194f39;color:white;border-color:#194f39}
+#ts-doors button:disabled{opacity:.5;cursor:default}
+#ts-doors header button{font-size:20px;line-height:1;padding:2px 11px}
+#ts-doors .ts-grid{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:7px}
+#ts-doors .ts-systems button{display:grid;justify-items:center;align-content:start;gap:6px}
+#ts-doors [data-ts=pull] svg{width:80px;max-width:100%;height:28px;display:block;margin:auto}
+#ts-doors .ts-systems svg{height:45px;width:30px;fill:currentColor}
+#ts-doors .ts-insert,#ms161-card .ts-slider,#ts-doors .ts-slider{display:flex;align-items:center;gap:10px}
+#ts-doors p,#ts-doors label,.ts-slider{font:500 12px/1.5 system-ui,sans-serif;color:#456257;margin:0}
+.ts-slider input[type=range],#ts-doors input[type=range]{accent-color:#1b6146;flex:1;min-width:60px;margin:0;padding:0;cursor:ew-resize}
+#ts-doors .ts-results{background:#f3f6f3;gap:12px}
+#ts-doors .ts-line{font-size:13px;font-variant-numeric:tabular-nums;padding:4px 0}
+#ts-doors .ts-line b{white-space:nowrap}
+#ts-doors .ts-line:first-child b{color:#135f45}
+#ts-doors .ts-view{display:flex;align-items:center;justify-content:center;min-height:165px}
+#ts-doors .ts-view svg{display:block;width:100%;max-height:34vh}
+#ts-doors .ts-readout{display:grid;gap:10px}
+#ts-doors .ts-data,#ts-doors details{background:white;border-radius:12px;padding:12px 14px}
+#ts-doors .ts-note{color:#86500a;padding:3px 8px;border-left:3px solid #c9974a}
+#ts-doors summary{font-weight:650}
+#ts-doors details p{padding:6px 0}
+#ts-doors footer{border-top:1px solid #e1e9e5}
+#ts-doors footer button{flex:none;padding:10px 18px}
+#ts-doors [role=alert]{color:#923e1c;font-size:13px}
+@media(max-width:740px){
+ #ts-doors main{grid-template-columns:minmax(0,1fr)}
+ #ts-doors h2{font-size:18px}
+ #ts-doors header,#ts-doors footer,#ts-doors section{padding:12px}
+ #ts-doors .ts-view svg{max-height:245px}
+ #ts-doors .ts-grid button{padding-inline:3px;font-size:12px}
+}

@@ -905,6 +905,18 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
         scene = {**scene, 'items': items}
     has_kitchen = any(kitchen.is_kitchen(it) for it in items) or bool(scene.get('wallPanels') or scene.get('plinths'))
     lines = Lines(kitchen.Breakdown(items) if has_kitchen or include_module_breakdown else None, market)
+    partitions = [it for it in items if it.get('module_type') == 'modus_partition']
+    if partitions:
+        rows = [[it['width'], it['height'], it['modus_partition']] for it in partitions]
+        bills = kitchen.geometry(json.dumps({'partitions': rows}, allow_nan=False).encode())
+        for part, bill in zip(partitions, bills, strict=True):
+            lines.owner(part)
+            for row in bill:
+                lines.add('hardware', 'partition:'+row['name'], row['name'], row['qty'], row['unit'],
+                          reason='Уточнить стоимость комплектации перегородки Modus.')
+        lines.owner(None)
+        items = [it for it in items if it.get('module_type') != 'modus_partition']
+        scene = {**scene, 'items': items}
     kits = [it for it in items if it.get('module_type') == 'modus_ms161']
     # One kit per opening. The recipe is shared by all carcass panels.
     for panel in items:

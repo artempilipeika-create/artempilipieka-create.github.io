@@ -3,7 +3,7 @@ from . import modus_frames
 from .modus_kitchen import KitchenModus
 from typing import Literal,Annotated
 from uuid import UUID,uuid4,uuid5
-import base64,binascii,hashlib,secrets,json,logging,re
+import base64,binascii,hashlib,secrets,json,logging,re,math
 from subprocess import SubprocessError
 from fastapi.encoders import jsonable_encoder
 from pydantic import Field,field_validator,model_validator
@@ -335,12 +335,49 @@ class VentCut(StrictModel):
     diameter: int = Field(ge=80,le=315,strict=True)
 
 
+class ModusPartition(StrictModel):
+    use: Literal['room', 'dressing']
+    system: Literal['TS2', 'TS3', 'TSL']
+    park: Literal['left', 'right']
+    finish: Literal['A21', 'A26']
+    gap: int = Field(strict=True, ge=8, le=13)
+    pull: Literal['RTS 03', 'RTS 04', 'none']
+    center: int = Field(strict=True, ge=1, le=3000)
+    leaves: list[Annotated[list[Literal['glass', 'mirror', 'wood']], Field(min_length=1, max_length=4)]] = Field(min_length=3, max_length=4)
+
+    def validate_opening(self, width, height, depth):
+        light = self.system == 'TSL'
+        count = 4 if self.system == 'TS3' else 3
+        if len(self.leaves) != count or (light and (self.finish != 'A26' or any('wood' in row for row in self.leaves))):
+            raise ValueError('Проверьте створки, отделку и заполнения Modus.')
+        leaf_width = (width + 16*(count-1)) / count
+        rail = 145.2 if light else 48 + (45+self.gap)*(count-1)
+        if (width % 1 or height % 1 or height < 500 or not (500 if light else 820) <= leaf_width <= 1200
+                or depth != math.ceil(rail)):
+            raise ValueError('Проверьте ширину, высоту и глубину перегородки.')
+        sill, bar, h = (8, 35, height-48) if light else (10, 23, height-75)
+        if self.pull != 'none' and not sill+bar+102 <= self.center <= sill+h-bar-102:
+            raise ValueError('Проверьте высоту ручки RTS.')
+        if self.pull == 'RTS 04':
+            panes = self.leaves[0 if self.park == 'right' else -1]
+            for j, kind in enumerate(panes):
+                end = 28 if light else 15 if kind == 'wood' else 16
+                gap = 0.5 if kind == 'wood' else 1.5
+                step = (h-2*bar)/len(panes)
+                a = bar+j*step+gap if j else end
+                b = bar+(j+1)*step-gap if j+1 < len(panes) else h-end
+                if a+108 <= self.center-sill <= b-108:
+                    return
+            raise ValueError('Ручка RTS 04 пересекает профиль.')
+
+
 class FurnitureItem(StrictModel):
+    modus_partition: ModusPartition | None = Field(default=None, exclude_if=lambda v:v is None)
     modus_ms161: ModusMS161 | None = Field(default=None, exclude_if=lambda v:v is None)
     kitchenOffsets: KitchenCabinetOffsets | None = Field(default=None,exclude_if=lambda v:v is None)
     edging: EdgingSettings | None = Field(default=None,exclude_if=lambda v:v is None)
     item_id: str=Field(min_length=1,max_length=80)
-    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161']='chest'
+    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition']='chest'
     template_id: str|None=Field(default=None,max_length=80)
     bazis_id: str|None=Field(default=None,max_length=80)
     bazis_file: str|None=Field(default=None,max_length=240)
@@ -558,7 +595,9 @@ class FurnitureItem(StrictModel):
         edging=self.edging or (group.spec.edging if group else None)
         economy=edging is not None and edging.mode=='economy'
         required_edges=set()
-        if self.module_type != 'modus_ms161' and (self.width > 3000 or self.modus_ms161):
+        if (self.module_type == 'modus_partition') != (self.modus_partition is not None):
+            raise ValueError('Для перегородки требуется самостоятельная схема.')
+        if self.module_type != 'modus_ms161' and ((self.width > 3000 and not self.modus_partition) or self.modus_ms161):
             raise ValueError('Проверьте ширину и тип модуля.')
         if self.module_type=='blank' and group and not edging and not (group.spec.sinkDrawer and key.startswith('sink-')) and sink_board(group.spec.recipe, self.blank_thickness_mm, self.blank_front_frame, self.blank_shelf):
             self.blank_edge_code='1111'
@@ -793,6 +832,14 @@ class FurnitureItem(StrictModel):
                     raise ValueError('Проверьте мойку и её положение на столешнице.')
             if self.shelves or self.drawers or self.plinthMaterialId:
                 raise ValueError('У отдельной детали нет корпусного наполнения')
+            return self
+        if self.modus_partition:
+            if (self.drawers or self.shelves or self.base_height not in (0, None) or self.elevation_mm not in (None, 0)
+                    or self.body_height not in (None, self.height) or self.bazis_file or self.bazis_id or self.bazis_sha256
+                    or self.worktop_fixture or self.layout != 'doors' or self.countertopEnabled or self.worktop_thickness
+                    or self.assistant_carcass or self.template_id or self.handles != 'handleless'):
+                raise ValueError('Перегородка устанавливается в проём без корпуса.')
+            self.modus_partition.validate_opening(self.width, self.height, self.depth)
             return self
         if self.module_type=='modus_ms161':
             kit = self.modus_ms161
@@ -1203,7 +1250,7 @@ class Scene(StrictModel):
     kitchenRowMargins: dict[Literal['A-base','A-wall','B-base','B-wall','C-base','C-wall','D-base','D-wall',
                                     'A-mezzanine','B-mezzanine','C-mezzanine','D-mezzanine'],KitchenRowMargins] | None = Field(default=None,exclude_if=lambda v:v is None)
     # Legacy single-module fields stay accepted so previously saved projects remain readable.
-    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161']='chest'
+    module_type: Literal['chest','base_cabinet','wall_cabinet','tall_cabinet','wardrobe','vanity','blank','modus_ms161','modus_partition']='chest'
     width: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=1000,ge=1,le=5800)
     height: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=850,ge=1,le=3000)
     depth: int|float=Field(multiple_of=.5,allow_inf_nan=False,default=450,ge=1,le=1200)
@@ -1304,7 +1351,11 @@ class Scene(StrictModel):
         for key in trim_keys:
             if key[-1] and any((*key[:-1],component) not in trim_keys for component in (None,'liner','post')):
                 raise ValueError('У двойного добора должны быть лицевая планка, вторая планка и стойка.')
-        if self.module_type=='modus_ms161':
+        if self.module_type == 'modus_partition':
+            if (not self.items or self.items[0].module_type != self.module_type or self.width != self.items[0].width
+                    or self.height != self.items[0].height or self.depth != self.items[0].depth):
+                raise ValueError('Размер проёма должен совпадать с параметрами перегородки.')
+        elif self.module_type=='modus_ms161':
             if not self.items or self.items[0].module_type!='modus_ms161' or self.width!=self.items[0].width or self.depth!=self.items[0].depth:
                 raise ValueError('Размер проёма должен совпадать с параметрами купе.')
         elif self.width>3000 or (self.module_type!='blank' and (self.width<150 or self.height<250 or self.depth<200)):
@@ -1315,7 +1366,7 @@ class Scene(StrictModel):
             for item, placed in zip(self.items, mounted):
                 if item.module_type == 'wall_cabinet': item.elevation_mm = placed['elevation_mm']
         for item in self.items:
-            if item.module_type in ('blank','modus_ms161') and (item.elevation_mm or 0)+item.height>self.room.height:
+            if item.module_type in ('blank','modus_ms161','modus_partition') and (item.elevation_mm or 0)+item.height>self.room.height:
                 raise ValueError('Верх заготовки выходит выше потолка.')
             if item.module_type=='wall_cabinet' and item.elevation_mm is not None and item.elevation_mm+item.height+(item.kitchenMezzanine.height if item.kitchenMezzanine else 0)>self.room.height:
                 raise ValueError('Верх шкафа выходит выше потолка. Уменьшите высоту шкафа.')
