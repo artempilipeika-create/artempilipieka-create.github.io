@@ -296,7 +296,12 @@
 #ts-doors .ts-grid{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:7px}
 #ts-doors .ts-systems button{display:grid;justify-items:center;align-content:start;gap:6px}
 #ts-doors [data-ts=pull] svg{width:80px;max-width:100%;height:28px;display:block;margin:auto}
-#ts-doors .ts-systems svg{height:45px;width:30px;fill:currentColor}
+#ts-doors .ts-systems{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row}
+#ts-doors .ts-systems svg{height:40px;width:100%;max-width:96px}
+#ts-doors .ts-stiles svg{display:block;width:40px;height:38px;fill:currentColor;margin:0 auto 4px}
+#ts-doors .ts-line{overflow-wrap:anywhere}
+#ts-doors .ts-readout{min-width:0;grid-template-columns:minmax(0,1fr)}
+@media(min-width:741px){#ts-doors .ts-results{position:sticky;top:0;align-self:start;max-height:calc(94dvh - 156px);overflow:auto}}
 #ts-doors .ts-insert,#ms161-card .ts-slider,#ts-doors .ts-slider{display:flex;align-items:center;gap:10px}
 #ts-doors p,#ts-doors label,.ts-slider{font:500 12px/1.5 system-ui,sans-serif;color:#456257;margin:0}
 .ts-slider input[type=range],#ts-doors input[type=range]{accent-color:#1b6146;flex:1;min-width:60px;margin:0;padding:0;cursor:ew-resize}
@@ -304,12 +309,12 @@
 #ts-doors .ts-line{font-size:13px;font-variant-numeric:tabular-nums;padding:4px 0}
 #ts-doors .ts-line b{white-space:nowrap}
 #ts-doors .ts-line:first-child b{color:#135f45}
-#ts-doors .ts-view{display:flex;align-items:center;justify-content:center;min-height:165px}
-#ts-doors .ts-view svg{display:block;width:100%;max-height:34vh}
+#ts-doors .ts-view{display:flex;flex:none;align-items:center;justify-content:center;min-height:165px}
+#ts-doors .ts-view svg{display:block;width:100%;max-height:31vh}
 #ts-doors .ts-readout{display:grid;gap:10px}
-#ts-doors .ts-data,#ts-doors details{background:white;border-radius:12px;padding:12px 14px}
+#ts-doors .ts-data,#ts-doors details{margin:0;background:white;border-radius:12px;padding:12px 14px}
 #ts-doors .ts-note{color:#86500a;padding:3px 8px;border-left:3px solid #c9974a}
-#ts-doors summary{font-weight:650}
+#ts-doors summary{font-weight:650;padding:5px 8px}
 #ts-doors details p{padding:6px 0}
 #ts-doors footer{border-top:1px solid #e1e9e5}
 #ts-doors footer button{flex:none;padding:10px 18px}

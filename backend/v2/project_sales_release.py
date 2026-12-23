@@ -319,7 +319,7 @@ def align_native(native, rows, scene, quote):
     # Keep the workshop positions through import. BAZIS's optional automatic
     # renumbering can replace them with sequential integers from local preferences.
     native['hierarchical_positions'] = False
-    if native.get('minimum_importer') not in ('9.9.92', '9.9.93', '9.9.94', '9.9.95', '9.9.96'):
+    if native.get('minimum_importer') not in ('9.9.92', '9.9.93', '9.9.94', '9.9.95', '9.9.96', '9.9.97'):
         native['minimum_importer'] = RELEASE_IMPORTER
     native['production_release'] = {
         'quote_number':quote['number'], 'project_version':quote['snapshot']['project_version'],

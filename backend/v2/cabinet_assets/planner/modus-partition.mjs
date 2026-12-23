@@ -1,3 +1,4 @@
+import {airPlan,isAir} from './air-plan.mjs';
 import {partitionSections} from './partition-sections.mjs';
 
 // Dimensions in mm, closed position. Origin at the rear left corner of the floor.
@@ -5,7 +6,9 @@ import {partitionSections} from './partition-sections.mjs';
 export const partitionTypes={
   room:'Межкомнатная перегородка', dressing:'Двери гардеробной'
 };
-export const partitionSystems={'TS2':'TS · 2 + 1','TS3':'TS · 3 + 1',TSL:'TSL · 3 подвижные'};
+export const partitionSystems={'TS2':'TS · 2 + 1','TS3':'TS · 3 + 1',TSL:'TSL · 3 подвижные',
+  TS2W:'TS · 2 + стена',TS3W:'TS · 3 + стена',T911N:'T 911N · 2 + 2',T911W:'T 911N · 2 + стены',
+  AIR:'AIR',AIR_SOFT:'AIR SOFT'};
 export const partitionFills={glass:'Стекло 4 мм',mirror:'Зеркало 4 мм',wood:'Дуб Вотан · ЛДСП 10 мм'};
 export function partitionDefault(use='room'){
   return {use,system:use==='room'?'TS2':'TSL',park:'left',finish:'A26',gap:10,
@@ -20,34 +23,47 @@ function sectionArea(loops){
   },0)/2),0);
 }
 export function partitionPlan(B,T,r){
-  requireValue(r&&Object.keys(r).every(k=>['use','system','park','finish','gap','pull','center','leaves'].includes(k))
+  requireValue(r&&Object.keys(r).every(k=>['use','system','park','finish','gap','pull','center','leaves','profile'].includes(k))
     &&allowed(partitionTypes,r.use)&&allowed(partitionSystems,r.system)&&['left','right'].includes(r.park),'Выберите назначение и схему перегородки.');
-  const L=r.system==='TSL',n=r.system==='TS3'?4:3,right=r.park==='right';
-  const low=(L?500:820)*n-16*(n-1),high=1200*n-16*(n-1);
-  requireValue(Number.isInteger(B)&&B>=low&&B<=high,'Для '+partitionSystems[r.system]+' ширина проёма от '+low+' до '+high+' мм.');
   requireValue(Number.isInteger(T)&&T>=500&&T<=3000,'Укажите высоту проёма от 500 до 3000 мм.');
-  requireValue(Array.isArray(r.leaves)&&r.leaves.length===n,'Проверьте количество полотен.');
-  requireValue(Number.isInteger(r.gap)&&r.gap>=8&&r.gap<=13,'Между дверями TS оставьте 8–13 мм.');
+  requireValue(Number.isInteger(r.gap)&&Number.isInteger(r.center)&&r.center>0&&r.center<=3000,'Проверьте зазор и высоту ручки.');
+  const L=r.system==='TSL',sync=['T911N','T911W'].includes(r.system),wall=r.system.endsWith('W');
+  const stamp=r.finish,marks=[],parts=[],drills=[],leaves=[],warnings=[],hardware=[];
+  function mass(i,panes){
+    return parts.filter(b=>b.door===i).reduce((a,b)=>a+(b.kg||0),0)+
+      panes.reduce((a,b)=>a+b.w*b.h*(b.kind==='wood'?7:10)/1e6,0);
+  }
+  function finish(data){
+    return {stamp,parts,drills,hardware,marks,D:Math.ceil(data.railDepth),sync,wall,
+      title:partitionTypes[r.use]+' · '+partitionSystems[r.system],...data};
+  }
+  if(isAir(r.system))return airPlan(B,T,r,{check:requireValue,profile,block,parts,hardware,finish,mass,fills:partitionFills});
+  const bays=sync||r.system.startsWith('TS3')?4:3,right=r.park==='right';
+  const n=bays-(wall?(sync?2:1):0),lanes=sync?(wall?1:2):n;
+  // T 911N page 3. B includes both side bays. Keep the 1200 mm door limit even at B=4800.
+  const low=sync?2400:(L?500:820)*bays-16*(bays-1),high=sync?4768:1200*bays-16*(bays-1);
+  requireValue(Number.isInteger(B)&&B>=low&&B<=high,'Для '+partitionSystems[r.system]+' ширина проёма от '+low+' до '+high+' мм.');
+  requireValue(!Object.hasOwn(r,'profile')&&Array.isArray(r.leaves)&&r.leaves.length===n,'Проверьте количество полотен.');
+  requireValue(r.gap>=(sync?5:8)&&r.gap<=13,sync?'Выберите зазор 5–13 мм.':'Между дверями TS оставьте 8–13 мм.');
   requireValue(r.finish==='A26'||(!L&&r.finish==='A21'),'Для TSL доступен чёрный матовый A26.');
   requireValue(['RTS 03','RTS 04','none'].includes(r.pull),'Выберите ручку RTS 03 или RTS 04.');
-  const W=(B+16*(n-1))/n,H=T-(L?48:75),sill=L?8:10,barH=L?35:23;
-  const pitch=L?46:45+r.gap,th=L?40:45,mid=L?26.6:24,railDepth=L?145.2:48+pitch*(n-1);
-  const D=Math.ceil(railDepth);
-  const first=right?n-1:0,lead=right?0:n-1,stamp=r.finish,bar=L?'TSL 102':'TS 102N',up=L?'TSL 101':'TS 101N';
-  const halfWidth=barH+102,marks=[],parts=[],drills=[],leaves=[],warnings=[],hardware=[];
+  const W=sync?(B+32)/4:(B+16*(bays-1))/bays,H=T-(L?48:sync?70:75),sill=L?8:10,barH=L?35:23;
+  const pitch=L?46:45+r.gap,th=L?40:45,mid=L?26.6:24,railDepth=L?145.2:48+pitch*(lanes-1);
+  const first=sync?0:right?n-1:0,lead=sync?(wall?0:1):right?0:n-1,bar=L?'TSL 102':'TS 102N',up=L?'TSL 101':'TS 101N';
+  const halfWidth=barH+102;
   requireValue(Number.isInteger(r.center)&&r.center>0&&r.center<=3000&&
     (r.pull==='none'||(r.center>=sill+halfWidth&&r.center<=sill+H-halfWidth)),
     'Центр ручки должен быть на высоте '+(sill+halfWidth)+'–'+(sill+H-halfWidth)+' мм от пола.');
   const barLength=W-(L?5:10);
-  function profile(door,sku,x,y,z,len,axis,flip=false){
-    const loops=partitionSections[sku];
+  function profile(door,sku,x,y,z,len,axis,flip=false,loops=partitionSections[sku],tone=stamp){
     const section=loops.map(loop=>loop.map(([u,v])=>{
       if(axis==='y')return [flip?-u:u,v];
+      if(sku==='MS 181'||sku==='MS 183')return [-u,-v];
       if(sku==='TSL 104'||sku==='TS 104')return [flip?-u:u,-v];
       return [u,flip?v:-v];
     }));
     const kg=sectionArea(loops)*len*2.7e-6;
-    parts.push({door,sku,kind:'frame',axis,flip,x,y,z,len,section,kg});
+    parts.push({door,sku,kind:'frame',axis,flip,x,y,z,len,section,kg,tone});
   }
   function block(door,sku,kind,x,y,z,w,h,d){
     parts.push({door,sku,kind,x,y,z,w,h,d});
@@ -66,24 +82,28 @@ export function partitionPlan(B,T,r){
     for(let i=0;i<=spaces;i++)marks.push(mm(101+i*(len-200)/spaces));
     hardware.push(['TSL · внешняя дверь',2],['TSL · внутренняя дверь',1]);
   }else{
-    for(let lane=0;lane<n;lane++)profile(-1,'TS 103',0,T,mid+pitch*lane-17,B,'x');
+    for(let lane=0;lane<lanes;lane++)profile(-1,'TS 103',0,T,mid+pitch*lane-17,B,'x');
     for(const dir of [false,true])profile(-1,'TS 104',0,T,dir?railDepth:0,B,'x',dir);
-    hardware.push(['T 910N · '+(n-1)+'+1',1],['TS · фиксация неподвижной двери',1]);
+    hardware.push([sync?'Т 911N · синхронный комплект 2+2':'T 910N · '+(bays-1)+'+1',1]);
+    if(!wall)hardware.push(['TS · фиксация неподвижной двери',sync?2:1]);
   }
   hardware.push(['Саморез 4×40',8*n]);
-  if(r.pull!=='none')hardware.push([r.pull+' A26',r.pull==='RTS 04'?2:1]);
-  if(r.pull==='RTS 03')hardware.push(['М4×10',2]);
+  if(r.pull!=='none')hardware.push([r.pull+' A26',(r.pull==='RTS 04'?2:1)*(sync?2:1)]);
+  if(r.pull==='RTS 03')hardware.push(['М4×10',sync?4:2]);
   let seal=0;
   for(let i=0;i<n;i++){
-    const row=r.leaves[i],lane=right?n-1-i:i,stationary=!L&&i===first;
+    const stationary=!wall&&!L&&(sync?(i===0||i===n-1):i===first);
+    const lane=sync?(stationary||wall?0:1):right?n-1-i:i,row=r.leaves[i];
+    const handle=sync?!stationary:i===lead,opensRight=sync?i>lead:right;
     requireValue(Array.isArray(row)&&row.length>=1&&row.length<=4&&row.every(k=>allowed(partitionFills,k)&&(!L||k!=='wood')),
       L?'TSL допускает от 1 до 4 вставок из стекла или зеркала 4 мм.':'Выберите от 1 до 4 вставок.');
-    const x=i*(W-16),zc=mid+pitch*lane,base=zc-th/2,panes=[];
+    const bay=i+(wall&&(sync||!right)?1:0);
+    const x=sync?[0,W-16,B/2,B-W][bay]:bay*(W-16),zc=mid+pitch*lane,base=zc-th/2,panes=[];
     const dividers=Array.from({length:row.length-1},(_,j)=>sill+barH+(H-2*barH)*(j+1)/row.length);
     for(const dir of [false,true]){
       const edge=x+(dir?W:0),sign=dir?-1:1;
       const cap=L?'TSL 106':'TS 111';
-      if(i===lead&&r.pull==='RTS 03'&&dir===right){
+      if(handle&&r.pull==='RTS 03'&&dir===opensRight){
         // The bracket exits through the trailing edge. Keep its two legs clear of the cap.
         for(const [a,b] of [[sill,r.center-102],[r.center-90,r.center+90],[r.center+102,sill+H]])
           profile(i,cap,edge,a,base,b-a,'y',dir);
@@ -108,10 +128,10 @@ export function partitionPlan(B,T,r){
       if(!wood)seal+=2*(w+h);
       block(i,partitionFills[kind],kind,pane.x,start,pane.z,w,h,d);
     }
-    if(i===lead&&r.pull!=='none'){
-      const side=right?1:-1,edge=x+(right?0:W);
+    if(handle&&r.pull!=='none'){
+      const side=opensRight?1:-1,edge=x+(opensRight?0:W);
       if(r.pull==='RTS 03'){
-        const trailing=x+(right?W:0),grip=trailing-side*(L?8.26:9.26),z=zc+(L?13:15.75);
+        const trailing=x+(opensRight?W:0),grip=trailing-side*(L?8.26:9.26),z=zc+(L?13:15.75);
         block(i,r.pull,'pull',grip+side*34-6,r.center-102,z-7,12,204,12);
         for(const y of [r.center-96,r.center+96]){
           block(i,r.pull,'pull',grip+side*14-14,y-6,z-7,28,12,12);
@@ -134,22 +154,26 @@ export function partitionPlan(B,T,r){
       if(L&&lane!==1)block(i,'Нижний ролик','roller',px-7,0,zc-3,14,14,6);
       if(stationary)block(i,'Опора','wheel',px-12,0,zc-8,24,sill,16);
     }
-    const mass=parts.filter(b=>b.door===i).reduce((a,b)=>a+(b.kg||0),0)+
-      panes.reduce((a,b)=>a+b.w*b.h*(b.kind==='wood'?7:10)/1e6,0);
-    requireValue(mass<=(L?60:100),'Полотно '+(i+1)+' превышает допустимую массу. Уменьшите габариты.');
+    const weight=mass(i,panes);
+    requireValue(weight<=(L?60:sync?80:100),'Полотно '+(i+1)+' превышает допустимую массу. Уменьшите габариты.');
     if(L&&H>3*W&&!warnings.length)warnings.push('Высота больше тройной ширины створки. Проверьте пропорции TSL.');
-    leaves.push({x,zc,stationary,mass,panes,dividers});
+    leaves.push({x,zc,stationary,mass:weight,panes,dividers,handle,opensRight});
   }
   if(seal)hardware.push(['Уплотнитель 4 мм · м',mm(seal/1000)]);
   const stop=r.pull==='RTS 03'?(L?32:31):0;
   if(stop)warnings.push('Проверьте подрезку накладки под скобу и ограничитель хода на образце.');
-  if(!L&&leaves.some(l=>l.mass<60))warnings.push('Масса полотна ниже 60 кг. Проверьте подбор доводчика TS.');
-  return {B,T,W,H,D,n,railDepth,first,lead,leaves,stamp,parts,drills,hardware,warnings,marks,stop,passage:B-W-stop,
-    title:partitionTypes[r.use]+' · '+partitionSystems[r.system],belt:L?mm(barLength+20):null};
+  if(!L&&!sync&&leaves.some(l=>l.mass<60))warnings.push('Масса полотна ниже 60 кг. Проверьте подбор доводчика TS.');
+  if(sync&&H>2.5*W)warnings.push('Пропорция створки выше рекомендованной 2,5:1.');
+  const passage=sync?B-2*(W+stop):B-W-stop;
+  for(const l of leaves){
+    l.travel=sync?(l.stationary?0:(l.opensRight?1:-1)*passage/2):
+      ((right?B-W:0)-l.x)*passage/(B-W);
+  }
+  return finish({B,T,W,H,n,railDepth,first,lead,leaves,warnings,stop,passage,sill,belt:L?mm(barLength+20):null});
 }
 export function partitionShift(p,index,progress){
   if(index<0)return 0;
-  return (p.leaves[p.first].x-p.leaves[index].x)*p.passage/(p.B-p.W)*Math.min(1,Math.max(0,progress));
+  return p.leaves[index].travel*Math.min(1,Math.max(0,progress));
 }
 
 export function partitionBill(p){
@@ -160,7 +184,7 @@ export function partitionBill(p){
     rows.set(name,row);
   }
   for(const b of p.parts){
-    if(b.axis)add(b.sku+' '+p.stamp+' · '+mm(b.len)+' мм',1,'шт.');
+    if(b.axis)add(b.sku+' '+b.tone+' · '+mm(b.len)+' мм',1,'шт.');
     if(['glass','mirror','wood'].includes(b.kind))add(b.sku+' · '+mm(b.w)+' × '+mm(b.h)+' мм',1,'шт.');
   }
   for(const [name,qty] of p.hardware)add(name,qty,name.endsWith(' · м')?'м':'шт.');

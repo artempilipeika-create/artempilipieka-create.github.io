@@ -2050,7 +2050,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
     for(const item of pendingCountertops)notice('Без столешницы «'+item.label+'». '+(item.native_notes||[]).join(' '));
     for(const item of missing)notice('Нет фрагмента для «'+item.name+'».');
     for(const item of state.items.filter(i=>i.draft_execution))notice('Эскиз «'+item.name+'». Исполнение требует доработки.');
-    if(partitions.length)payload.minimum_importer='9.9.96';
+    if(partitions.length)payload.minimum_importer=partitions.some(it=>!['TS2','TS3','TSL'].includes(it.modus_partition.system))?'9.9.97':'9.9.96';
     for(const it of partitions){
       const kit=globalThis.MF_MODUS_PARTITION.partitionNative(it);
       payload.items.push({...kit,index:payload.items.length+1});

@@ -57,3 +57,46 @@ def test_pull_and_overlapping_panes():
         item['modus_partition'].update(changes)
         with pytest.raises(ValidationError):
             Scene(items=[item])
+
+@pytest.mark.parametrize('system,n,width,depth,source,token', [
+    ('TS2W', 2, 2700, 103, 'TS 101N', 'T 910N'),
+    ('TS3W', 3, 3600, 158, 'TS 101N', 'T 910N'),
+    ('T911N', 4, 3200, 103, 'TS 101N', '911N'),
+    ('T911W', 2, 3200, 48, 'TS 101N', '911N'),
+    ('AIR', 2, 1600, 84, 'MS 140', 'MS 182'),
+    ('AIR_SOFT', 2, 1600, 84, 'MS 155', 'MS 184')
+])
+def test_extended_partition(system, n, width, depth, source, token):
+    item = opening('TS2')
+    item.update(width=width, depth=depth)
+    cfg = item['modus_partition']
+    cfg.update(system=system, leaves=[['glass'] for _ in range(n)])
+    if system.startswith('AIR'):
+        cfg.update(gap=4, finish='A00', pull='none', profile=source[-3:])
+    scene = Scene(items=[item], room=dict(width=5500, height=2700, depth=4000, setup_complete=True))
+    saved = normalized_project_scene(scene.model_dump(mode='json'))
+    data = json.loads(render_document(dict(project_name='QA', scene=saved, submitted_at=datetime.now(timezone.utc)),
+                                      {}, editable_b3d=True))
+    assert not editable_input(data)
+    native = json.loads(project(data))
+    assert native['minimum_importer'] == '9.9.97'
+    assert native['items'][0]['modus_partition'] == cfg
+    assert native['items'][0]['source_file'] == source+'.fr3d'
+    bill = json.dumps(calculate(saved), ensure_ascii=False, default=str)
+    assert token in bill
+    if system.endswith('W'):
+        assert 'фиксация неподвижной двери' not in bill
+    with pytest.raises(ValidationError):
+        Scene(items=[{**item, 'depth': depth+1}])
+    with pytest.raises(ValidationError):
+        Scene(items=[{**item, 'modus_partition': {**cfg, 'profile': '161'}}])
+
+
+def test_synchronous_handle_on_second_active_leaf():
+    item = opening('TS3')
+    item.update(width=3200, depth=103)
+    cfg = item['modus_partition']
+    cfg.update(system='T911N', pull='RTS 04', center=1175)
+    cfg['leaves'][2] = ['glass', 'wood']
+    with pytest.raises(ValidationError):
+        Scene(items=[item])

@@ -13,7 +13,8 @@ function extrude(b){
 export function buildPartition(factory,it,ghost){
   const p=partitionPlan(it.width,it.height,it.modus_partition),group=new THREE.Group();
   group.userData={itemId:it.item_id,ghost,visualApproximation:true};
-  const paint={frame:p.stamp==='A26'?'#272927':'#b49156',glass:'#aeced1',mirror:'#b5c2c8',wood:'#b38b60',
+  const metal={A00:'#b8bdbd',A25:'#333435',A26:'#272927',A21:'#b49156'};
+  const paint={frame:metal[p.stamp],glass:'#aeced1',mirror:'#b5c2c8',wood:'#b38b60',
     pull:'#242624',wheel:'#555855',roller:'#525555'};
   for(const b of p.parts){
     const {x,y,z,kind,w,h,d,door}=b;
@@ -25,7 +26,7 @@ export function buildPartition(factory,it,ghost){
     }else{
       m=factory.box(group,kind==='wood'?'front':kind==='glass'?'glass':'frame',w,h,d,x+w/2-p.B/2,y+h/2,z+d/2-p.D/2,null,ghost);
     }
-    m.userData.modus={kind,color:paint[kind],door,home:m.position.x};
+    m.userData.modus={kind,color:metal[b.tone]||paint[kind],door,home:m.position.x};
   }
   group.partitionOpen=progress=>{
     for(const node of group.children){

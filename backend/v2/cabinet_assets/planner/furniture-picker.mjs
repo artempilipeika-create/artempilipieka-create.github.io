@@ -91,12 +91,8 @@ export function furniturePicker(ui){
   cards(dialog,'Собрать мебель',[
    ['planner-wardrobe','Распашной шкаф',picture('wardrobe','hall'),go('wardrobe')],
    ['planner-coupe','Шкаф-купе',globalThis.MF_CHOICE_CARDS.studioCard('coupe','wardrobe-layout-images',slidingWardrobe),go('wardrobe','ms161')],
-   ['planner-partitions','Перегородки и гардеробные',partitionPicture('room'),()=>{
-    const launch=use=>()=>{dialog.close();ui.app.modus.partition.open(null,use)};
-    cards(dialog,'Перегородки Modus',[
-     ['planner-partition-room','Межкомнатная перегородка',partitionPicture('room'),launch('room')],
-     ['planner-partition-dressing','Двери гардеробной',partitionPicture('dressing'),launch('dressing')]
-    ]);
+   ['planner-partitions','Межкомнатные перегородки',partitionPicture(),()=>{
+    dialog.close();ui.app.modus.partition.open(null,'room');
    }],
    ['planner-dresser','Комод',picture('dresser','dresser-classic-closed'),()=>{
     cards(dialog,'Выберите комод',[

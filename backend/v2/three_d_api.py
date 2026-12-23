@@ -337,38 +337,61 @@ class VentCut(StrictModel):
 
 class ModusPartition(StrictModel):
     use: Literal['room', 'dressing']
-    system: Literal['TS2', 'TS3', 'TSL']
+    system: Literal['TS2', 'TS3', 'TSL', 'TS2W', 'TS3W', 'T911N', 'T911W', 'AIR', 'AIR_SOFT']
     park: Literal['left', 'right']
-    finish: Literal['A21', 'A26']
-    gap: int = Field(strict=True, ge=8, le=13)
+    profile: Literal['140', '150', '155', '160'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    finish: Literal['A21', 'A26', 'A00', 'A25']
+    gap: int = Field(strict=True, ge=3, le=13)
     pull: Literal['RTS 03', 'RTS 04', 'none']
     center: int = Field(strict=True, ge=1, le=3000)
-    leaves: list[Annotated[list[Literal['glass', 'mirror', 'wood']], Field(min_length=1, max_length=4)]] = Field(min_length=3, max_length=4)
+    leaves: list[Annotated[list[Literal['glass', 'mirror', 'wood']], Field(min_length=1, max_length=4)]] = Field(min_length=2, max_length=4)
 
     def validate_opening(self, width, height, depth):
+        if width % 1 or height % 1 or not 500 <= height <= 3000:
+            raise ValueError('Проверьте габариты перегородки.')
+        if self.system in ('AIR', 'AIR_SOFT'):
+            soft = self.system == 'AIR_SOFT'
+            dims = {'140': (25,25), '150': (39,40), '155': (40,40), '160': (20,20 if soft else 30)}
+            if (not self.profile or (self.profile == '155' and not soft)
+                    or self.pull != 'none' or len(self.leaves) != 2 or not 3 <= self.gap <= 5
+                    or self.finish != 'A00' and not (self.finish == 'A25' and soft and self.profile != '160')):
+                raise ValueError('Проверьте профиль и комплектацию AIR.')
+            side, overlap = dims[self.profile]
+            if ((width+overlap)/2 < 2*side+(450 if soft else 90) or depth != math.ceil(79.2+self.gap)):
+                raise ValueError('Проверьте проём для AIR.')
+            return
         light = self.system == 'TSL'
-        count = 4 if self.system == 'TS3' else 3
-        if len(self.leaves) != count or (light and (self.finish != 'A26' or any('wood' in row for row in self.leaves))):
+        sync = self.system in ('T911N', 'T911W')
+        wall = self.system.endswith('W')
+        bays = 4 if self.system.startswith('TS3') or sync else 3
+        count = bays - ((2 if sync else 1) if wall else 0)
+        if (len(self.leaves) != count or self.profile is not None or self.gap < (5 if sync else 8)
+                or self.finish not in ('A21', 'A26')
+                or light and (self.finish != 'A26' or any('wood' in row for row in self.leaves))):
             raise ValueError('Проверьте створки, отделку и заполнения Modus.')
-        leaf_width = (width + 16*(count-1)) / count
-        rail = 145.2 if light else 48 + (45+self.gap)*(count-1)
-        if (width % 1 or height % 1 or height < 500 or not (500 if light else 820) <= leaf_width <= 1200
-                or depth != math.ceil(rail)):
+        leaf_width = (width+32)/4 if sync else (width+16*(bays-1))/bays
+        lanes = (1 if wall else 2) if sync else count
+        rail = 145.2 if light else 48 + (45+self.gap)*(lanes-1)
+        if (not (500 if light else 600 if sync else 820) <= leaf_width <= 1200
+                or sync and width < 2400 or depth != math.ceil(rail)):
             raise ValueError('Проверьте ширину, высоту и глубину перегородки.')
-        sill, bar, h = (8, 35, height-48) if light else (10, 23, height-75)
+        sill, bar, h = (8, 35, height-48) if light else (10, 23, height-(70 if sync else 75))
         if self.pull != 'none' and not sill+bar+102 <= self.center <= sill+h-bar-102:
             raise ValueError('Проверьте высоту ручки RTS.')
         if self.pull == 'RTS 04':
-            panes = self.leaves[0 if self.park == 'right' else -1]
-            for j, kind in enumerate(panes):
-                end = 28 if light else 15 if kind == 'wood' else 16
-                gap = 0.5 if kind == 'wood' else 1.5
-                step = (h-2*bar)/len(panes)
-                a = bar+j*step+gap if j else end
-                b = bar+(j+1)*step-gap if j+1 < len(panes) else h-end
-                if a+108 <= self.center-sill <= b-108:
-                    return
-            raise ValueError('Ручка RTS 04 пересекает профиль.')
+            indices = ([0, 1] if wall else [1, 2]) if sync else [0 if self.park == 'right' else -1]
+            for i in indices:
+                panes = self.leaves[i]
+                for j, kind in enumerate(panes):
+                    end = 28 if light else 15 if kind == 'wood' else 16
+                    gap = 0.5 if kind == 'wood' else 1.5
+                    step = (h-2*bar)/len(panes)
+                    a = bar+j*step+gap if j else end
+                    b = bar+(j+1)*step-gap if j+1 < len(panes) else h-end
+                    if a+108 <= self.center-sill <= b-108:
+                        break
+                else:
+                    raise ValueError('Ручка RTS 04 пересекает профиль.')
 
 
 class FurnitureItem(StrictModel):
