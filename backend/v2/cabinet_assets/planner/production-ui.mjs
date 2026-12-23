@@ -56,7 +56,7 @@ function library(root,api){
 export async function productionPage(root,api,initial){
  const tabs=el('div','mp-tabs'),area=node('div'),jump=el('a','mp-jump','В конструктор ↗');
  jump.href='/constructor';jump.target='_blank';jump.rel='noopener';
- const types={...products,library:'Мои изделия'};
+ const types={...products,library:'Мои изделия',modus:'Рамки Modus'};
  let seq=0,dirty=false,saving=false;
  function leave(){
   if(saving||dirty&&!confirm('Выйти без сохранения изменений варианта?'))return false;
@@ -71,6 +71,11 @@ export async function productionPage(root,api,initial){
   for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.product===product));
   area.replaceChildren();
   if(product==='library')return library(area,api);
+  if(product==='modus'){
+   const {frameStandards}=await import('./modus-standards.mjs');
+   if(token===seq)return frameStandards(area,api,(d,b)=>{if(seq===token){dirty=d;saving=b;}});
+   return;
+  }
   const state=el('div','mp-status','Загружаем варианты…');state.setAttribute('role','status');
   area.append(state);
   let rows,parts;

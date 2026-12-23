@@ -1101,7 +1101,7 @@ export class AIKitchenUI{
     const front={swing:f.swing,hinges:f.hingeSettings};
     const applicationSpec={sections:1,depth:f.depth,thickness:18,kitchenModel:f.id,kitchenBasket:basket,front};
     fitAutomaticHinges(applicationSpec);if(applicationSpec.front!==front)f.hingeSettings=front.hinges=applicationSpec.front.hinges;
-    const editor={fields:{front},defaultFrame:glass||frameKey(key)?kitchenZ1Default:null,changed:()=>{
+    const editor={app:this.app,frameHost:this.current,frameSpec:()=>kitchenSpec(structuredClone(f)),fields:{front},defaultFrame:glass||frameKey(key)?kitchenZ1Default:null,changed:()=>{
       if(!frameKey(key))f.hinge=front.hinges[key].article;
       if(this.inherited&&['base-swing','base-sink','base-basket','base-geo','base-cargo'].includes(f.id))f.kitchenOverrides=[...new Set([...f.kitchenOverrides,'hinge'])];
       this.render();

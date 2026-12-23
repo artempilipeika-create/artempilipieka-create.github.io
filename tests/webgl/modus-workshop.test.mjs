@@ -110,6 +110,7 @@ test('Many parts in one group · handles hit only at their height, static and dy
  assert.notEqual(swing([...list,lower]).contact?.moving,'Ручка MZR 01');
  const other={...part,item_id:'neighbor:side',assistant_carcass:{...part.assistant_carcass,group_id:'neighbor',name:'Пенал'}};
  assert.match(swing([...list,other]).contact.obstacle,/Пенал/);
+ assert.equal(swing([...list,other]).contact.targetId,'neighbor:side');
  const shorter=cabinet('MZ 01',{...m1,style:'MZR 02'});
  const first90=clearanceSession([...shorter,part],null,room,{id,degrees:()=>0}).swing(door(shorter),0,90);
  assert.equal(first90.contact,null);

@@ -8,6 +8,8 @@ from pydantic import Field, StringConstraints, model_validator
 
 from .assistant_model import (KitchenGaps, FacadeGaps, Assembly, CarcassJoints, EdgingSettings, KitchenCabinetOffsets, KitchenDrawerSeries,
                               KitchenHandlePreset, UpperKB, LowerKB, TallKB, PullGroup, RearMount, UpperHanger, WardrobeFeet, DOOR_HINGES, METAL_DRAWER_KITS)
+from .assistant_model import DoorHingeSetting
+from . import modus_frames
 from .auth_api import StrictModel
 from .db import transaction
 from .security import error
@@ -15,7 +17,7 @@ from .wardrobe_library import Version, owner
 from .production_standards import KitchenStandards, WorkshopRules
 
 Product = Literal['wardrobe', 'coupe', 'dresser', 'bedside', 'desk', 'kitchen']
-Part = Literal['case', 'joints', 'hardware', 'production']
+Part = Literal['case', 'joints', 'hardware', 'production', 'modus']
 Row = Literal['lower','upper','tall']
 Fit = Literal['inset','overlay']
 Rear = Literal['module','overlay','sides','perimeter','quarter']
@@ -127,6 +129,22 @@ class KitchenProfile(StrictModel):
         return self
 
 
+class FramePreset(StrictModel):
+    # The reference dimensions validate the sample. Applying it never resizes the target.
+    width: float = Field(gt=0, le=600, strict=True, allow_inf_nan=False)
+    height: float = Field(gt=0, le=2750, strict=True, allow_inf_nan=False)
+    hinge: DoorHingeSetting
+
+    @model_validator(mode='after')
+    def complete(self):
+        fit = self.hinge
+        if not fit.modusFrame or not fit.modusOptions:
+            raise ValueError('Укажите профиль, отделку и стекло Modus.')
+        handle = fit.modusHandle.model_dump(exclude_none=True) if fit.modusHandle else None
+        modus_frames.hinge_count(fit.modusFrame, self.width, self.height, None, handle)
+        return self
+
+
 class Preset(StrictModel):
     product: Product
     part: Part
@@ -140,7 +158,13 @@ class Preset(StrictModel):
         if self.product=='kitchen':
             models = {'case': KitchenCase, 'joints': KitchenJoints, 'hardware': KitchenHardware}
         models['production'] = KitchenProfile if self.product=='kitchen' else ProductProfile
+        if self.part == 'modus':
+            if self.product not in ('wardrobe', 'kitchen'):
+                raise ValueError('Выберите кухню или распашной шкаф.')
+            models['modus'] = FramePreset
         data = models[self.part].model_validate(self.settings)
+        if self.part == 'modus' and self.product == 'kitchen' and data.hinge.modusOptions.mount not in ('overlay','inset'):
+            raise ValueError('Для кухни выберите петли на наружной стойке.')
         self.settings = data.model_dump(mode='json',exclude_unset=True,by_alias=True)
         if not self.settings or '\x00' in self.name or '\\u0000' in json.dumps(self.settings):
             raise ValueError('Проверьте имя и настройки.')

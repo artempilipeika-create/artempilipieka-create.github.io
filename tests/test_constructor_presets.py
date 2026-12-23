@@ -73,3 +73,37 @@ def test_mixed_sides_count_matching_sets_and_rail_pairs():
         return {r['name'].split()[0]:r['qty'] for r in rows}
     assert amounts('bottom') == {'Шкант':3,'Конфирмат':3,'Эксцентриковая':3}
     assert amounts('rail-front') == {'Шкант':2,'Конфирмат':1,'Эксцентриковая':1}
+
+
+def test_modus_library_and_per_product_defaults(settings, api, admin_user):
+    _, user = create_client(settings, admin_user['user_id'])
+    _, other = create_client(settings, admin_user['user_id'])
+    login(api, user)
+    hinge = dict(modusFrame='MZ 01', article='71T950A-ONS', plate='175H3100',
+                 modusHandle=dict(style='MZR 01', row=2, divs=[250, 510]),
+                 modusOptions=dict(finish='A25', mount='overlay', glass=['clear', 'bronze', 'clear']))
+    sample = dict(width=400, height=720, hinge=hinge)
+    payload = dict(name='Витрина', part='modus', product='kitchen', preferred=True, settings=sample)
+    result = api.post(ROOT, json=payload)
+    assert result.status_code == 201, result.text
+    target = ROOT + '/' + result.json()['id']
+    assert api.post(ROOT, json={**payload, 'product':'wardrobe'}).status_code == 201
+    assert api.post(ROOT, json=CASE).status_code == 201
+    url = ROOT + '?product=kitchen&part=modus'
+    assert api.get(url).json()['items'][0]['settings'] == sample
+    defaults = api.get('/api/v2/3d-projects').json()['constructorDefaults']
+    assert {(p['product'], p['part']) for p in defaults} == {
+        ('kitchen', 'modus'), ('wardrobe', 'modus'), ('wardrobe', 'case')}
+    assert api.put(target+'?version=1', json={**payload, 'name':'Моя витрина'}).status_code == 200
+    assert api.delete(target+'?version=1').status_code == 409
+    login(api, other)
+    assert api.get(url).json() == {'items':[]}
+    assert api.delete(target+'?version=2').status_code in (404,409)
+    login(api, user)
+    for bad in (dict(product='coupe'), dict(settings={**sample, 'project_id':'X'}),
+                dict(settings={**sample, 'height':500}),
+                dict(settings={**sample, 'hinge':{**hinge, 'article':'71T950A'}})):
+        with pytest.raises(ValidationError):
+            Preset.model_validate({**payload, **bad})
+    assert api.delete(target+'?version=2').status_code == 200
+    assert api.get(url).json()['items'] == []

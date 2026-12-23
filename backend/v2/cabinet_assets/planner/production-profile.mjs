@@ -6,7 +6,7 @@ export const categories=['case','joints','hardware'];
 export const profileUrl=(product,part='production')=>'/constructor-presets?product='+encodeURIComponent(product)+'&part='+part;
 export const accountLink=product=>'/account#production-'+product;
 export function prefer(rows,product){
- const mine=rows?.filter(r=>r.product===product)??[];
+ const mine=rows?.filter(r=>r.product===product&&r.part!=='modus')??[];
  const whole=mine.find(r=>r.part==='production');
  return whole?[whole]:mine;
 }

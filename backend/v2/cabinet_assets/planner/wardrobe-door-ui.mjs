@@ -1,8 +1,9 @@
+import {preferredFrame,fitSample} from './modus-templates.mjs';
 import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {flagPullOverride,groupControls} from './handle-groups.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {framePicker,checkMirror} from './modus-frame-ui.mjs';
+import {framePicker,checkMirror,mirrorKey} from './modus-frame-ui.mjs';
 import {adaptOptions} from './modus-options.mjs';
 import {frameSetting} from './modus-frame.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
@@ -473,7 +474,23 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    ui.changed(true);
   };
   const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1'],['Modus','Витрина · Modus']],current.backGap?'Modus':current.frame??'board',v=>{
-   if(v==='Modus')return setFrame(leaf.width<=450&&leaf.height<=2200?'MZ 01':'MZ 04');
+   if(v==='Modus'){
+    const choice=preferredFrame('wardrobe');
+    if(choice){
+     try{
+      const row=rowFrontMode(f.swing);
+      const mounts=row&&rowInnerHinge(f,leaf.key)?['half','inset']:
+       !row&&ui.fields.sections>1&&mirrorKey(f,leaf.key)?['overlay','half','inset','inner']:['overlay','inset'];
+      const fit=fitSample(choice,leaf,mounts,f.massKg);
+      return setFrame(fit.modusFrame,fit.modusHandle,fit.modusOptions);
+     }catch(e){
+      setFrame(leaf.width<=450&&leaf.height<=2200?'MZ 01':'MZ 04');
+      ui.output.textContent='Основная рамка не подошла. '+e.message+' Проверьте выбранный профиль.';
+      return;
+     }
+    }
+    return setFrame(leaf.width<=450&&leaf.height<=2200?'MZ 01':'MZ 04');
+   }
    if(selectLeafFrame(f,leaf.key,v)){
     if(v==='Z1'&&ui.fields.doorFittings){delete ui.fields.doorFittings[leaf.key];if(!Object.keys(ui.fields.doorFittings).length)delete ui.fields.doorFittings;}
     ui.changed(true);return;

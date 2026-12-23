@@ -1,3 +1,6 @@
+import {frameSetting} from './modus-frame.mjs';
+import {colors,selection,finishes} from './modus-options.mjs';
+import {resolveKitchenProfile} from './modus-kitchen.mjs';
 import models from './modus-kitchen.json' with {type:'json'};
 import catalogue from './modus-pulls.json' with {type:'json'};
 import {installedProduct} from './modus-install.mjs';
@@ -5,8 +8,8 @@ import {modusLabel} from './pull-catalogue.mjs';
 import {doorHandle} from './wardrobe-door-hardware.mjs';
 import {mountedPlan} from './modus-runs.mjs';
 
-const label={A25:'Чёрный браш',A26:'Чёрный',A21:'Латунь',A00:'Серебро',A11:'Белый матовый',A16:'Белый глянец',A18:'Титан',A04:'Инокс'};
-const sourceColor=(from,color)=>from===color||from==='black'&&['A25','A26'].includes(color);
+const label=Object.fromEntries(Object.entries(colors).map(([k,[v]])=>[k,v]));
+const sourceColor=(from,color)=>from==='all'||from===color||from==='black'&&['A25','A26'].includes(color);
 const match=(article,to)=>{
  const p=catalogue[article];
  return p&&Object.values(catalogue).find(q=>q.modus===p.modus&&q.color===to&&q.length===p.length);
@@ -25,8 +28,8 @@ function refs(s){
 }
 
 // Recolour a draft, never the saved production defaults. No change of cross-section or length.
-export function replacementPlan(input,from,to,only=null){
- if(!Object.hasOwn(label,to)||!['black',...Object.keys(label)].includes(from))throw Error('Выберите исходную и новую отделку.');
+export function replacementPlan(input,from,to,only=null,schedule=[],kitchenOnly=false){
+ if(!Object.hasOwn(label,to)||!['all','black',...Object.keys(label)].includes(from))throw Error('Выберите исходную и новую отделку.');
  const items=structuredClone(input),changes=[],skipped=[],seen=new Set(),available=new Set();
  const update=(host,field,locked,caption,install)=>{
   const article=host?.[field],p=catalogue[article];
@@ -47,7 +50,21 @@ export function replacementPlan(input,from,to,only=null){
   if(!g||seen.has(g.group_id))continue;
   seen.add(g.group_id);
   const s=g.spec,caption=g.name||it.name;
+  if(kitchenOnly&&!s.kitchenModel)continue;
   const protectedGroup=manual(s,'');
+  if(!only)for(const [key,h] of Object.entries(s.front?.hinges??{})){
+   const code=h.modusFrame;
+   if(!code)continue;
+   const {mount,finish,glass}=selection(code,h.modusHandle,h.modusOptions);
+   if(finish===to||!sourceColor(from,finish))continue;
+   const title=caption+' · '+code+' · '+(key.endsWith('right')?'справа':'слева');
+   if(!finishes(code,h.modusHandle).includes(to)){
+    skipped.push(title+' · нет '+to+(h.modusHandle?.divs?' для комплекта с разделителями':''));continue;
+   }
+   const next=frameSetting(code,h.modusHandle,{mount,finish:to,glass:[...glass]});
+   changes.push(title+' · '+finish+' → '+to+(next.article!==h.article?' · петля '+next.article:''));
+   s.front.hinges[key]={...h,...next};
+  }
   for(const [key,h] of refs(s))update(h,'article',manual(s,key),caption,h?.install);
   for(const h of Object.values(s.handleGroups??{}))update(h,'article',protectedGroup,null,h.install);
   for(const h of [s.workshop,s.kitchenBasket])update(h,'pull',protectedGroup,caption,s.kitchenHandlePosition?.install);
@@ -68,13 +85,23 @@ export function replacementPlan(input,from,to,only=null){
    if(board.blank_axis==='front')doorHandle(board);
   }
  }
+ const rows=structuredClone(schedule);
+ if(!only)for(const [index,row] of rows.entries()){
+  if(row.color===to||!sourceColor(from,row.color))continue;
+  const title='Ведомость № '+(index+1)+' · '+row.sku;
+  try{
+   resolveKitchenProfile(models,{...row,color:to},items);
+   changes.push(title+' · '+row.color+' → '+to);
+   row.color=to;
+  }catch(e){skipped.push(title+' · '+e.message);}
+ }
  const warnings=mountedPlan(items).warnings.map(w=>w.message);
- return {items,changes,skipped,available:[...available],warnings};
+ return {items,changes,skipped,available:[...available],warnings,rows};
 }
 
 export function projectReplacement(parent,app,initial,close,canApply){
  const node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
- const box=node('details'),head=node('summary','Заменить отделку ручек Modus во всём проекте');
+ const box=node('details'),head=node('summary','Единая отделка Modus · рамки, ручки и профили');
  head.style.cssText='font-weight:bold;cursor:pointer;color:var(--green)';
  box.append(head);parent.append(box);
  const form=node('div');form.className='row';box.append(form);
@@ -83,35 +110,44 @@ export function projectReplacement(parent,app,initial,close,canApply){
   for(const [k,v] of values)select.add(new Option(v,k));
   select.setAttribute('aria-label',title);label.append(select);form.append(label);return select;
  }
- const colors=Object.entries(label).map(([k,v])=>[k,v+' '+k]);
- const from=choice('Было',[['black','Чёрные A25 и A26'],...colors]);
- const to=choice('Стало',colors);to.value='A21';
- const filter=choice('Серия и размер',[['','Все ручки и профили KB']]);
+ const shades=Object.entries(label).map(([k,v])=>[k,v+' '+k]);
+ const scope=choice('Где применить',[['kitchen','Кухня и ведомость'],['project','Весь проект']]);
+ const from=choice('Было',[['all','Все отделки'],['black','Чёрные A25 и A26'],...shades]);
+ const to=choice('Стало',shades);to.value='A21';
+ const swatch=node('span');swatch.setAttribute('aria-hidden','true');
+ swatch.style.cssText='display:inline-block;vertical-align:middle;border:1px solid #84968f;border-radius:4px;width:28px;height:13px;margin-left:6px';
+ to.before(swatch);
+ const filter=choice('Серия и размер',[['','Все совместимые позиции']]);
  const button=node('button','Применить замену'),summary=node('p'),list=node('div');
  button.type='button';button.className='save';button.disabled=true;
  summary.setAttribute('role','status');
  list.style.cssText='max-height:210px;overflow:auto;line-height:1.55';
- box.append(node('p','Размеры, присадка и индивидуальные назначения сохранятся. Замена действует только на установленные ручки проекта.'),summary,list,button);
+ box.append(node('p','Выберите отделку и проверьте список. Размеры, стёкла, посадка петель и индивидуальные назначения ручек сохранятся. Шаблоны в кабинете не изменятся.'),summary,list,button);
  let draft,stamp;
  function review(){
-  button.disabled=true;list.replaceChildren();
+  button.disabled=true;list.replaceChildren();swatch.style.backgroundColor=colors[to.value][1];
   try{
-   stamp=JSON.stringify(initial.items);
-   draft=replacementPlan(initial.items,from.value,to.value,filter.value);
-   if(filter.options.length===1)for(const article of draft.available)filter.add(new Option(modusLabel(article),article));
+   stamp=JSON.stringify([initial.items,initial.kitchenModus]);
+   draft=replacementPlan(initial.items,from.value,to.value,filter.value,initial.kitchenModus,scope.value==='kitchen');
+   const chosen=filter.value;filter.options.length=1;
+   for(const article of draft.available)filter.add(new Option(modusLabel(article),article));
+   if(chosen&&draft.available.includes(chosen))filter.value=chosen;
    summary.textContent='Изменений '+draft.changes.length+' · пропущено '+draft.skipped.length;
    for(const text of [...draft.skipped,...draft.changes,...draft.warnings])list.append(node('div',text));
    button.disabled=!draft.changes.length;
   }catch(e){summary.textContent=e.message;}
  }
- form.onchange=review;box.ontoggle=()=>{if(box.open)review();};
+ scope.onchange=()=>{filter.value='';};form.onchange=review;box.ontoggle=()=>{if(box.open)review();};
  button.onclick=()=>{
-  if(app.bridge.state()!==initial||app.workspace?.isClient()||!app.bridge.productionTools()||stamp!==JSON.stringify(initial.items)){
+  if(app.bridge.state()!==initial||app.workspace?.isClient()||!app.bridge.productionTools()||stamp!==JSON.stringify([initial.items,initial.kitchenModus])){
    button.disabled=true;summary.textContent='Проект изменился. Откройте расчёт повторно.';return;
   }
   if(!canApply()){summary.textContent='Сначала примените изменения ведомости или отмените правку.';return;}
   app.interaction?.cancel();
-  app.history.run('Замена отделки Modus',()=>{initial.items=draft.items;});
+  app.history.run('Замена отделки Modus',()=>{
+   initial.items=draft.items;
+   if(initial.kitchenModus)initial.kitchenModus=draft.rows;
+  });
   app.bridge.refresh();app.sync?.();close();
  };
 }

@@ -1,3 +1,5 @@
+import {action,tag,frameSample,fitSample,templateTools,preferredFrame} from './modus-templates.mjs';
+import {dividerEditor} from './modus-divider-editor.mjs';
 import {frameLoad,kg,loadSummary} from './modus-load.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
 import {factoryInfo,allowedGlass} from './modus-options.mjs';
@@ -94,10 +96,10 @@ function optionControls(ui,area,code,option,leaf,value,change,mounts,withZ1){
   (factoryInfo(code)?'Петли Modus · '+factoryInfo(code).factory:article.endsWith('-ONS')?'Петли и планки · чёрный оникс.':black?'Для этой посадки доступны петли и планки в никеле.':'Петли и планки · никель.');
  hint.append(chip,text);area.append(hint);
  add('Посадка фасада',mounts.map(k=>[k,mountNames[k]]),mount,'modusMount',v=>save({mount:v}));
- if(!factoryInfo(code)&&!mounts.includes('half')&&code!=='MZ 07'&&!rowFrontMode(ui.fields.front.swing)&&!withZ1){
+ if(!factoryInfo(code)&&!mounts.includes('half')&&code!=='MZ 07'&&!ui.modusStandalone&&!rowFrontMode(ui.fields.front.swing)&&!withZ1){
   const note=document.createElement('small');note.textContent='Для полунакладной петли нужны парные двери и внутренняя перегородка.';area.append(note);
  }
- if(['inner','half'].includes(mount)&&!rowFrontMode(ui.fields.front.swing)){
+ if(!ui.modusStandalone&&['inner','half'].includes(mount)&&!rowFrontMode(ui.fields.front.swing)){
   const axes=dividerAxes(ui.fields);
   add('Общая стойка',axes.map((x,i)=>[String(i),'Перегородка '+(i+1)+' · '+x+' мм от левого края']),
       String(middleDivider(ui.fields).index),'modusPost',id=>{ui.fields.front.hingeDivider=Number(id);ui.changed(true);});
@@ -168,7 +170,7 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
  const front=ui.fields.front,setup=front.hinges?.[leaf.key];
  const option=resolveAxes(code,leaf.height,setup?.modusHandle);
  const row=rowFrontMode(front.swing),inner=row&&rowInnerHinge(front,leaf.key);
- const supportsPost=!withZ1&&!row&&ui.fields.sections>1&&!!mirrorKey(front,leaf.key);
+ const supportsPost=ui.modusProduct==='wardrobe'||!withZ1&&!row&&ui.fields.sections>1&&!!mirrorKey(front,leaf.key);
  const mounts=inner?['half','inset']:supportsPost?['overlay','half','inset','inner']:['overlay','inset'];
  const change=(next,handle,override)=>{
   if(next==='Z1')return applyChange(next);
@@ -187,6 +189,18 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
  });
  picker.dataset.modusFrame='';
  sectionPicker(picker,{title:'Рамка Modus',open:code!=='Z1'});
+ if(!ui.modusStandalone){
+  const product=withZ1?'kitchen':'wardrobe';
+  templateTools(area,product,code==='Z1'?null:()=>frameSample(code,option,setup?.modusOptions,leaf),settings=>{
+   const fit=fitSample(settings,leaf,mounts,front.massKg);
+   change(fit.modusFrame,fit.modusHandle,fit.modusOptions);
+  });
+  if(code==='Z1'&&preferredFrame(product)){
+   const hint=document.createElement('small');
+   hint.textContent='Выбрана Z1. Проверьте совместимость основного варианта в «Мои рамки Modus».';
+   area.append(hint);
+  }
+ }
  const def=frameInfo(code);
  if(!def)return;
  const {freeStile,grip}=def;
@@ -195,6 +209,31 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
  optionControls(ui,area,code,option,leaf,selected,change,def.factory||code==='MZ 07'?['overlay']:mounts,withZ1);
  const right=installedSide(front,leaf.key)==='right';
  if(mirror)mirrorControl(area,front,leaf,mirror);
+ if(ui.app?.adapter){
+  const check=tag(area,'div');
+  check.style.cssText='grid-column:1/-1;background:#edf4ef;border-radius:10px;padding:10px;margin:6px 0';
+  const btn=action(check,'Проверить открывание рамки',async()=>{
+   btn.disabled=true;
+   result.textContent='Проверяем ход створки…';
+   try{
+    const {checkFrameDraft,reportFrame}=await import('./modus-check.mjs');
+    if(!check.isConnected)return;
+    const host=withZ1?ui.frameHost:ui.mode?.value==='update'?ui.current:null;
+    const report=checkFrameDraft(withZ1?ui.frameSpec():ui.spec(),leaf.key,ui.app.adapter,host?.metadata);
+    result.textContent=reportFrame(report);
+    const track=tag(result,'div');
+    track.setAttribute('aria-hidden','true');
+    track.style.cssText='height:6px;border-radius:4px;background:#d18b3b;margin:8px 0 2px;overflow:hidden';
+    const bar=tag(track,'div');
+    bar.style.cssText='height:100%;background:#20654d;width:'+100*(report.hit?.degrees??report.limit)/report.limit+'%';
+    check.style.background=report.hit||report.conflicts.length?'#fff0dd':'#edf4ef';
+   }catch(e){result.textContent=e.message;check.style.background='#fff0dd';}
+   finally{btn.disabled=false;}
+  });
+  btn.dataset.frameOpening='';
+  const result=tag(check,'div');
+  result.setAttribute('role','status');result.style.cssText='font-size:13px;line-height:1.55;overflow-wrap:anywhere';
+ }
  loadPanel(area,code,leaf,right,front.massKg,option);
  if(code==='MZ 13-01'||Object.hasOwn(dividerSeats,code))handlePicker(ui,area,leaf,code,option,change,right,selected);
  const sku=grip?.sku??freeStile.sku;
@@ -338,7 +377,8 @@ function handlePicker(ui,area,leaf,code,option,change,right,selected){
   for(const p of rails)if(p.sku==='MZS 01')box(p.x,p.y,p.length,19.3,tone);
   if(handle)box(right?0:W-B,(option?.center??H/2)-125,B,250,'#c45b12');
   if(pull)box(pull.x,pull.y-15,80,30,'#c45b12');
-  body.prepend(svg);
+  if(option?.divs)dividerEditor(body,code,W,H,right,option,selected,next=>set({...next,even:false}));
+  else body.prepend(svg);
   message.textContent=(style==='MZS'?'Без ручки. ':'Ручка выделена на схеме. ')+'Петли '+(right?'справа.':'слева.');
   if(pull||style==='MZS'){
    const length=sku=>rails.reduce((sum,p)=>sum+(p.sku===sku?p.length:0),0)

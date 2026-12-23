@@ -1,3 +1,5 @@
+import {preferredFrame,fitSample} from './modus-templates.mjs';
+import {buildCarcass} from './carcass-model.mjs?v=20261211-constructive-fixes';
 import {findAssistantCabinetPosition,prepareAssistantPlan,applyAssistantPlan,selectedCarcass,assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {boardFixingChoices,fitKitchenDatums,isBase,kitchenBodyRearGap,kitchenFields,kitchenFoot,kitchenFootHeight,kitchenModels,kitchenSpec} from './ai-kitchen.mjs?v=20261211-compact-corner';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
@@ -440,6 +442,21 @@ export function standardFields(adapter,id){
    next.depth=s.workshop.returnDepth-rearProjection({...next,back:true});
   }
   if(s?.kitchenModel==='wall-corner'&&prefs?.lowerHeight==null){next.height=s.height;next.elevation=s.elevation;}
+ }
+ if(id==='wall-vitrine'||id==='base-vitrine'){
+  const sample=preferredFrame('kitchen');
+  if(sample){
+   try{
+    const draft=structuredClone(next);
+    const leaves=()=>buildCarcass(kitchenSpec(draft)).doors;
+    // Inset fronts can have different finished dimensions from Z1.
+    for(let i=0;i<2;i++){
+     draft.hingeSettings=Object.fromEntries(leaves().map(d=>[d.key,fitSample(sample,d,['overlay','inset'])]));
+    }
+    const model=buildCarcass(kitchenSpec(draft));
+    if(!model.hingeConflicts?.length)return draft;
+   }catch{/* Leave the standard vitrine available. The picker flags Z1. */}
+  }
  }
  return next;
 }

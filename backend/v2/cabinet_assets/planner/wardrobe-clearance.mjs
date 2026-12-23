@@ -224,7 +224,9 @@ function shapes(it,angle=0,slide=0,group,frame){
  // Hinge arms and plates have their own mounting/clearance checks.
  const local=frame??(it.blank_axis==='front'?fronts(group):[]);
  const stock={lo:[-it.width/2,0,-it.depth/2],hi:[it.width/2,it.height,it.depth/2]};
- return (local.length&&local.some(p=>!p.vertices)?local:[stock,...local]).map(part=>placed(part.label||name,part,base+pose.a,origin,pose.pitch));
+ return (local.length&&local.some(p=>!p.vertices)?local:[stock,...local]).map(part=>({
+  ...placed(part.label||name,part,base+pose.a,origin,pose.pitch),itemId:it.item_id
+ }));
 }
 function roomSolids(room){
  const solids=[];if(!room?.width||!room.depth||!room.height)return solids;
@@ -316,14 +318,14 @@ export function clearanceSession(items,entries,room,motion){
    fixedForFrames.push(placed(f.label||FEATURES[f.kind]?.[0]||'Выступ',
     {lo:[-b.w/2,-b.h/2,-b.d/2],hi:[b.w/2,b.h/2,b.d/2]},0,[b.x,b.y,b.z]));
   }
-  for(const b of motion.externalPulls??[])fixedForFrames.push(placed(b.name,
-   {lo:[b.minX,b.minY,b.minZ],hi:[b.maxX,b.maxY,b.maxZ]},0,zero));
+  for(const b of motion.externalPulls??[])fixedForFrames.push({...placed(b.name,
+   {lo:[b.minX,b.minY,b.minZ],hi:[b.maxX,b.maxY,b.maxZ]},0,zero),itemId:b.id});
  }
  const faces=items.filter(it=>slidingKey(it)&&(it.item_id.endsWith('-face')||it.item_id.includes(':basket-face-')));
  function first(movable,obstacles,v){
   let result=null;
   for(const a of movable)for(const b of obstacles){
-   const h=meet(a,b,v);if(h&&(!result||h.time<result.time))result=h;
+   const h=meet(a,b,v);if(h&&(!result||h.time<result.time))result=b.itemId?{...h,targetId:b.itemId}:h;
    if(result?.time===0)return result;
   }
   return result;
