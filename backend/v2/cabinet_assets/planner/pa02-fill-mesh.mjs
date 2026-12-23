@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import {physicalPanelUV} from './material-visuals.mjs';
 import {paPoint} from './pa02-plan.mjs';
 import {paRods,paShelves} from './pa02-fill.mjs';
 import {originalMesh} from './wardrobe-fitting-mesh.mjs';
@@ -48,8 +49,15 @@ export function buildContents(factory,group,plan,metal,ghost){
     };
     for(const a of e.parts){
       const t=a.tilt,cos=Math.cos(t),sin=Math.sin(t);
-      box(a.x+a.w/2,a.y+(a.h*cos-a.d*sin)/2,a.z+(a.h*sin+a.d*cos)/2,a.w,a.h,a.d,
-        a.material.color,a.glass?'glass':'board',a.drawer,t);
+      const center=[a.x+a.w/2,a.y+(a.h*cos-a.d*sin)/2,a.z+(a.h*sin+a.d*cos)/2];
+      if(a.material.id){
+        const {w,h,d,axis}=a;
+        const m=add(['laminate',w,h,d,axis],()=>{
+          const geo=new THREE.BoxGeometry(w/1000,h/1000,d/1000);
+          physicalPanelUV(geo,{x:w,y:h,z:d},axis==='flat'?'x':'y');return geo;
+        },...center,a.material.color,'board',a.drawer,t);
+        m.userData.modus.variant=a.material.id;
+      }else box(...center,a.w,a.h,a.d,a.material.color,a.glass?'glass':'board',a.drawer,t);
     }
     if(e.kind==='frame'){
       section('PK 01',5.5,y,0,g-11);section('PK 02',5.5,y,d-22,g-11,true);
@@ -83,8 +91,8 @@ export function buildContents(factory,group,plan,metal,ghost){
     if(e.runner){
       for(const face of e.parts.filter(a=>a.drawer&&a.axis==='front'&&a.name.startsWith('Фасад'))){
         const h=face.y+face.h/2,l=e.runner.length,ball=e.rail==='ball';
-        for(const x of [ball?37:52,ball?g-37:g-52]){
-          box(x,face.y+(ball?74:36),d-20-l/2,ball?12:24,ball?45:13,l,'#9b9d96');
+        for(const x of [ball?37.25:52,ball?g-37.25:g-52]){
+          box(x,face.y+(ball?78.5:35),face.z-(e.rail==='push'?4:0)-l/2,ball?13.5:24,ball?45:13,l,'#9b9d96');
         }
         if(e.grip){
           const depth=e.grip.depth;

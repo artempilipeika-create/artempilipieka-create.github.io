@@ -116,7 +116,13 @@ export function kitAppearance(factory,g,mode){
   let changed=false;
   for(const m of g.children){
     if(!m.userData.modus)continue;
-    const {kind,door}=m.userData.modus;
+    const {kind,door,variant}=m.userData.modus;
+    if(variant){
+      const mat=factory.material('body',variant,ghost,inspect);
+      if(m.material!==mat||!m.visible)changed=true;
+      m.material=mat;m.visible=true;factory.xrayOutline(m,inspect);
+      continue;
+    }
     const color=kind==='frame'&&g.blocked?.includes(door)?'#ed3228':m.userData.modus.color;
     const key=['ms161',color,kind,ghost,inspect].join('/');
     if(!factory.materials.has(key)){

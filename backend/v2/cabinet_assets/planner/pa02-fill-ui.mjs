@@ -123,6 +123,7 @@ async function search(ui){
   try{
     const data=await ui.app.bridge.request('/catalogue/materials?q='+encodeURIComponent(q)+'&thickness='+t+'&limit=60');
     if(!out.isConnected)return;
+    for(const card of data.items||[])if(card.variant_id&&+card.thickness===t)ui.app.bridge.cacheMaterial(card);
     ui.boards=(data.items||[]).filter(m=>m.variant_id&&+m.thickness===t&&/лдсп|дсп|chipboard/i.test(m.name)).map(m=>({
       id:String(m.variant_id),t,name:m.name,sku:String(m.article||m.code||m.variant_id),
       color:[m.color_hex,m.hex,m.color].find(v=>/^#[0-9a-f]{6}$/i.test(v))||(/дуб|орех/i.test(m.name)?'#bc9468':'#dedbd3')

@@ -44,6 +44,9 @@ test('K46 runner selection, fronts, depth, action, handle and clearance',()=>{
     const a=p.contents[0];
     assert.equal(a.cabinet.w,775);assert.equal(a.cabinet.inner,739);
     assert.equal(a.runner.length,depth-50);
+    const side=a.parts.find(part=>part.name==='Боковина ящика 1');
+    assert.equal(side.x-30.5,rail==='ball'?13.5:6.5);
+    assert.equal(side.z+side.d,a.parts.find(part=>part.name==='Фасад 1').z);
     assert.equal(p.parts.filter(v=>v.name.startsWith('Фасад')).length,drawers);
     assert.equal(!!a.grip,rail!=='push');
     assert.equal(a.travel+a.projection,p.strokes[0].d);
@@ -107,4 +110,14 @@ test('production geometry renders all fittings and rotates pullout travel',()=>{
     g.paOpen(0);
     assert.deepEqual(g.children.map(m=>m.position.z),before);
   }
+});
+
+test('explicit PA board follows the catalogue even after layout and depth changes',()=>{
+  const material={id:'qa-1',t:16,name:'ЛДСП 16 мм',sku:'test-16',color:'#fefefe'};
+  const r=rack([elem('board',450,{t:16,material})]);
+  const saved=paNative(r);
+  const updated=paLayout('straight',810,500,500,saved.modus_pa02);
+  const panel=paPlan(810,2600,500,updated).parts[0];
+  assert.equal(panel.length,739);assert.deepEqual(panel.material,material);
+  assert.throws(()=>calc(rack([elem('board',450,{t:16,material:{...material,id:'../path'}})])),/артикул/);
 });

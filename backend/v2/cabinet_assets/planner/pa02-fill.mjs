@@ -51,7 +51,7 @@ function paRecipe(a){
   if((a.t>=16||k==='box')&&a.material){
     keys.push('material');
     const m=a.material;
-    check(tokenPA(m.name,170)&&tokenPA(m.sku,80)&&tokenPA(m.id,80)&&/^#[0-9a-f]{6}$/i.test(m.color)&&
+    check(typeof m.id==='string'&&/^[a-zA-Z0-9_-]+$/.test(m.id)&&tokenPA(m.name,170)&&tokenPA(m.sku,80)&&tokenPA(m.id,80)&&/^#[0-9a-f]{6}$/i.test(m.color)&&
       m.t===(a.t||18)&&Object.keys(m).length===5,'Проверьте артикул и толщину выбранной ЛДСП.');
   }
   check(Object.keys(a).length===keys.length&&keys.every(k=>Object.hasOwn(a,k)),'Параметр не подходит этому элементу.');
@@ -126,8 +126,11 @@ export function paElement(b,a){
   if(box){
     const runner=e.runner=paRunner(d,a.rail),ball=a.rail==='ball',press=a.rail==='push';
     const handle=press?null:a.handle==='79080'?pulls[a.handle]:modusPulls[a.handle];
-    const outside=inner-(ball?26:13),inset=(g-outside)/2,L=runner.length-(ball?0:10);
-    const line=front-(press?4:0),rear=line-L,step=height/a.drawers;
+    const outside=inner-(ball?27:13),inset=(g-outside)/2,L=runner.length-(ball?0:10);
+    // Nominal side clearance: 13.5 for ball slides, 6.5 for PRIME.
+    // The drawer front touches the box. Push hardware sits 4 mm behind that plane.
+    const line=front+(press?4:2),rear=line-L,step=height/a.drawers;
+    check(!press||inner>=226,'Для PRIME Push нужна внутренняя ширина от 226 мм.');
     check(!handle||w>=handle.length+23,'Фасад узкий для выбранной ручки.');
     e.projection=handle?handle.bounds[1][2]:2;e.travel=runner.length;
     add(paGuides[a.rail]+' · '+runner.length+' мм · '+runner.article+' · комплект',a.drawers);
@@ -139,7 +142,7 @@ export function paElement(b,a){
     for(let j=1;j<=a.drawers;j++){
       const low=y+Math.round((j-1)*step),high=y+Math.round(j*step);
       const Y=low+40,wall=high-Y-30;
-      board('Фасад '+j,'front',14,low+1.5,front+(press?4:2),w-3,high-low-3,18,18,j);
+      board('Фасад '+j,'front',14,low+1.5,line,w-3,high-low-3,18,18,j);
       for(let i=0;i<2;i++){
         board('Боковина ящика '+j,'side',inset+i*(outside-18),Y,rear,18,wall,L,18,j);
         board((i?'Передняя':'Задняя')+' стенка ящика '+j,'front',inset+18,Y+(ball?0:30),rear+i*(L-18),outside-36,wall-(ball?0:30),18,18,j);
@@ -174,7 +177,7 @@ export function paElement(b,a){
     check(nominal,'Для GTV ELITE нужен просвет 621–1051 мм с учётом боковин и проставок.');
     const sku='WG-'+(k==='basket'?'KOSZ':'POBUW')+(nominal/10)+'-60';
     e.elite={sku,pad,width:inner-2*pad,h:k==='basket'?202:177};
-    e.travel=483;add('GTV ELITE · '+sku+' · с направляющими');
+    e.travel=487;add('GTV ELITE · '+sku+' · с направляющими');
     for(let i=0;i<pad;i+=18)for(const x of [30.5+i,g-48.5-i])
       board('Проставка ELITE','side',x,y+18,0,18,height-36,d,18);
   }
