@@ -773,7 +773,7 @@ class FurnitureItem(StrictModel):
         # whole-millimetre cabinet. Do not quantize thickness, XYZ or boring.
         half_board=self.module_type=='blank' and (
             not group and not self.kitchen_trim or
-            group and (drawer_face is not None or key.startswith('drawer-') and '-spacer-' in key))
+            group and (drawer_face is not None or key.startswith('drawer-') and '-spacer-' in key or group.spec.depth%1==0.5))
         panel_step=2 if half_board else 1
         length_step=4 if self.blank_plinth_joint else panel_step
         if not upper_turn and not precise_part and not fitted and not door and not basket_face and not workshop_face and not post and not hdf and not split_trim and (self.height*panel_step%1 or (self.body_height or 0)*panel_step%1 or (self.blank_length_mm or 0)*length_step%1 or ((self.elevation_mm or 0)*2)%1):
@@ -801,7 +801,8 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Координаты рамки Modus задаются с шагом 0,05 мм.')
             if group.spec.thickness!=18:
                 raise ValueError('Для рамки Modus нужна боковина 18 мм.')
-            modus_frames.hinge_count(profile,self.width,self.height,group.spec.front.massKg,
+            weighed=modus_frames.checked_weight((group.spec.front.leafWeights or {}).get(key),setup,self.width,self.height)
+            modus_frames.hinge_count(profile,self.width,self.height,max(weighed or 0,group.spec.front.massKg or 0),
                                      setup.modusHandle and setup.modusHandle.model_dump())
         elif cap_part:
             if self.depth*2%1 or any(abs(v*20-round(v*20))>1e-6 for v in (self.x,self.z)):
@@ -815,6 +816,11 @@ class FurnitureItem(StrictModel):
             raise ValueError('Толщина плиты не должна превышать 40 мм.')
         if self.blank_thickness_mm is not None and not framed and self.blank_thickness_mm%1:
             raise ValueError('Укажите толщину плиты в целых миллиметрах.')
+        if door and group.spec.feet and group.spec.feet.floorGapMm is not None and not key.startswith('door-upper-'):
+            rise=DOOR_HARDWARE[grip.article]['edgeRise'] if grip and grip.edge=='bottom' and getattr(grip.install,'kind',None)!='inner' else 0
+            if (self.elevation_mm is None or abs(self.elevation_mm-rise-group.spec.feet.floorGapMm)>.001 or
+                    abs(self.height-(self.blank_length_mm or 0))>.001):
+                raise ValueError('Положение фасада не соответствует заданному зазору от пола.')
         if self.blank_axis=='front':
             corner_trim=bool(group and group.spec.kitchenModel=='base-corner' and group.spec.kitchenStandard in (5,6) and key in ('corner-strip-edge-end','corner-strip-edge-face'))
             tw=bool(door and key in ('door-left','door-right') and group.spec.kitchenModusFit and group.spec.kitchenModusFit.sku in ('TW 08','TW 09'))

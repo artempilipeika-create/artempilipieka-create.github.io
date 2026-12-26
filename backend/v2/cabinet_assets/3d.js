@@ -1633,7 +1633,8 @@ async function exportBazisProjectReady(mode){
     }
     for(const [label,panels]of [['Цоколь',state.plinths||[]],['Стеновая панель',state.wallPanels||[]]])for(const p of panels)if(p.material_id){const m=materials.get(String(p.material_id));if(!m||!(m.name||m.article))missing.push(label+' · '+p.material_id);}
     if(!direct&&missing.length){status('Экспорт не создан: не удалось загрузить выбранные материалы. Повторите экспорт или выберите материал заново. '+[...new Set(missing)].join('; '));return;}
-    const options=direct?{b3d:true,missingMaterials:missing}:null;
+    const options=direct?{b3d:true,missingMaterials:missing}:
+      account.capabilities?.constructor_bazis_preview===true?{b3d:true,previewDownload:true}:null;
     if(state.items.some(it=>it.blank_machining?.some(c=>c.lightSystem))){
       const original=JSON.stringify(state.items);
       const profiles=await globalThis.MF_BLANKS_NATIVE.nativeLiraProfiles(state.items,api);
@@ -2075,10 +2076,13 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
       payload.items.push({...kit,index:payload.items.length+1});
     }
     payload.editable_b3d=true;
+    if(payload.items.some(it=>it.frame_review)){
+      notice('MF 60/61/62 · проверочная сборка. Карта, количество петель и присадка MF 62 не подтверждены и не передаются.');
+    }
     payload.b3d_warnings=notices;
   }
   const json=JSON.stringify(payload,null,2);
-  if(documentOptions)return json;
+  if(documentOptions&&!documentOptions.previewDownload)return json;
   if(pendingCountertops.length&&!window.confirm('В БАЗИС не попадут следующие столешницы.\n'+
     pendingCountertops.map(a=>a.label+' · '+a.target.width+' × '+a.target.depth+' мм. '+a.native_notes.join(' ')).join('\n')+
     '\nВыгрузить остальные детали?'))return;
@@ -2089,6 +2093,7 @@ function exportBazisProject(liraProfiles=[], documentOptions=null){
   a.style.display='none';document.body.append(a);a.click();a.remove();
   globalThis.MF_ACTIVITY?.bazis(project.project_id);
   setTimeout(()=>URL.revokeObjectURL(href),3000);
+  if(documentOptions?.previewDownload){status('БАЗИС · скачан проверочный JSON. '+(notices[0]||'Проверьте модель перед производством.'));return;}
   const adjusted=payload.items.filter(x=>x.construction?.native_adjustment);
   const guidance=[];
   if(payload.minimum_importer)guidance.push('Для этого файла нужен импортёр БАЗИС '+payload.minimum_importer+' или новее. Скачать его можно в разделе «Инструменты производства».');

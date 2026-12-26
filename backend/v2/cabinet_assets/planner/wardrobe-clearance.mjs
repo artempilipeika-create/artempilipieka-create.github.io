@@ -1,3 +1,5 @@
+import {panelFeet,plinthFootprint} from './wardrobe-feet.mjs';
+import {plinthFoot} from './plinth-options.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {groupAccess,accessText} from './coupe-access.mjs';
 // The drawing, the moving meshes and the clearance test share one hinge pivot.
@@ -302,14 +304,28 @@ export function clearanceSession(items,entries,room,motion){
  // Other cabinets may use integrated fronts, rather than individual door blanks.
  const neighboring=items.filter(it=>it.module_type!=='blank'&&!own(it)&&!it.assistant_carcass&&it.width&&it.depth&&it.height);
  const walls=roomSolids(room);
+ const covered=it=>!!it.assistant_carcass?.spec?.feet?.floorGapMm&&leafKey(it).startsWith('door-');
+ const checkCovered=leaves.some(covered);
  const fixedForFrames=[];
- if(frames.size||motion.audit){
+ if(frames.size||motion.audit||checkCovered){
   for(const it of items){
    if(viewingDoor(it)||leafKey(it).startsWith('trim-')||slidingKey(it)||neighboring.includes(it))continue;
    if(![it.width,it.height,it.depth].every(n=>n>0))continue;
    for(const body of shapes(it)){
     body.name=own(it)?'Наполнение · '+it.name:(it.assistant_carcass?.name||'Соседний модуль')+' · '+it.name;
-    if(!own(it)||frames.size)fixedForFrames.push({...body,internal:own(it)});
+    if(!own(it)||frames.size||checkCovered)fixedForFrames.push({...body,internal:own(it),
+     toe:leafKey(it).startsWith('plinth')||it.blank_plinth_run?.includes(motion.id)});
+   }
+   if(checkCovered&&leafKey(it)==='bottom'&&own(it)){
+    const leg=plinthFoot(it.assistant_carcass.spec);
+    if(!leg)continue;
+    const {width:w,depth:d}=plinthFootprint(leg),yaw=-(it.rotation||0)*rad;
+    // Use the entire mounting pad as a conservative envelope for the leg
+    // and its screws. Boring inside the bottom is checked by the joint plan.
+    for(const f of panelFeet(it,items)){
+     const at=point([f.x,0,f.z],Math.cos(yaw),Math.sin(yaw),[it.x,it.elevation_mm,it.z]);
+     fixedForFrames.push({...placed('Опора и крепление цоколя',{lo:[-w/2,-leg.height,-d/2],hi:[w/2,0,d/2]},yaw,at),internal:true,toe:true});
+    }
    }
   }
   for(const f of room?.features??[]){
@@ -442,13 +458,19 @@ export function clearanceSession(items,entries,room,motion){
   const closedFaces=faces.filter(it=>!own(it)||slidingKey(it)!==motion.shown||!motion.extension);
   let obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...closedFaces.flatMap(it=>movableShapes(it)),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
   if(!frames.has(leaf)&&external.length)obstacles.push(...external);
-  if(frames.has(leaf)){
+  if(covered(leaf)&&movingLeaf(leaf,0).some(p=>p.extent[1][0]<=0))
+   return {degrees:0,contact:{obstacle:'Пол',moving:leaf.name,time:0}};
+  if(frames.has(leaf)||covered(leaf)){
    // Include the cabinet's own fittings and extended internal drawers, not
    // just the other visible doors. Prune distant bodies once per sweep.
    const reach=leaf.width+2*leaf.depth+32,bottom=leaf.elevation_mm??0;
    const otherDrawers=items.filter(it=>slidingKey(it)&&!faces.includes(it)&&
     !(own(it)&&slidingKey(it)===motion.shown&&motion.extension));
-   obstacles.push(...fixedForFrames,...otherDrawers.flatMap(it=>shapes(it)));
+   // Stock fronts sit flush against their own carcass. Its mounting face
+   // is handled by the hinge solver. Sweep the new extension against the
+   // plinth and fixing envelopes, preserving normal checks above the base.
+   const fixed=frames.has(leaf)?fixedForFrames:fixedForFrames.filter(p=>!p.internal||p.toe);
+   obstacles.push(...fixed,...otherDrawers.flatMap(it=>shapes(it)));
    obstacles=obstacles.filter(({extent:[x,y,z]})=>y[1]>bottom&&y[0]<bottom+leaf.height&&
     x[0]<leaf.x+reach&&x[1]>leaf.x-reach&&z[0]<leaf.z+reach&&z[1]>leaf.z-reach);
    if(!obstacles.length)return {degrees:to,contact:null};
@@ -460,7 +482,7 @@ export function clearanceSession(items,entries,room,motion){
   // then refine the first contact to a hundredth of a degree.
   const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)?leaf.height:leaf.width+2*(returns.get(leaf.item_id)?.depth??0))));
   const initial=at(from);
-  if(initial&&from===0&&to>0&&(frames.has(leaf)||motion.audit))return {degrees:0,contact:initial};
+  if(initial&&from===0&&to>0&&(frames.has(leaf)||motion.audit||covered(leaf)))return {degrees:0,contact:initial};
   let last=from,wasBlocked=Boolean(initial);
   for(let i=1;i<=steps;i++){
    const next=from+distance*i/steps,h=at(next);

@@ -477,7 +477,7 @@ export class AssistantUI{
   else{this.layoutAnchor=this.rememberLayout();this.draw();this.controls();}
  }
  number(key,label,min,max){
-  const wrap=el('label',label),input=el('input');input.type='number';input.min=min;input.max=max;input.step='1';input.value=this.fields[key];input.setAttribute('aria-label',label);
+  const wrap=el('label',label),input=el('input');input.type='number';input.min=min;input.max=max;input.step=key==='depth'&&!this.isKitchen&&!this.isDesk&&!this.isDresser&&!this.isCoupe?'0.5':'1';input.value=this.fields[key];input.setAttribute('aria-label',label);
   input.oninput=()=>{this.fields[key]=input.value===''?NaN:Number(input.value);this.changed();};wrap.append(input);this.form.append(wrap);
  }
  select(parent,label,choices,value,change){
@@ -823,6 +823,35 @@ export class AssistantUI{
   this.form.append(box);
   if(!current){
    box.append(el('p','Цоколь появляется при установке накладных кухонных опор.'),button('Выбрать опоры',()=>{this.view='feet';this.render();}));return;
+  }
+  if(!this.isDresser&&!this.isDesk&&!this.isCoupe){
+   const feet=this.fields.feet,covered=feet.floorGapMm!=null;
+   const panel=el('fieldset');panel.append(el('legend','Фасады и цоколь'));
+   this.form.insertBefore(panel,box);
+   const modes=el('div');modes.className='wardrobe-plinth-modes';
+   for(const [closed,title] of [[false,'Цоколь открыт'],[true,'Цоколь закрыт фасадами']]){
+    const card=button('',()=>{
+     if(closed===covered)return;
+     if(closed)feet.floorGapMm=10;else delete feet.floorGapMm;
+     this.changed(true);
+    });
+    card.dataset.plinthMode=closed?'covered':'open';
+    card.setAttribute('aria-pressed',String(closed===covered));
+    const diagram=el('span');diagram.className='wardrobe-plinth-section';
+    diagram.setAttribute('aria-hidden','true');
+    diagram.append(el('i'),el('i'),el('i'),el('i'));
+    card.append(diagram,el('span',title));modes.append(card);
+   }
+   panel.append(modes);
+   if(covered){
+    const label=el('label','От нижнего края фасада до пола, мм');
+    const input=el('input');Object.assign(input,{type:'number',step:'0.5',min:'0.5',max:String((this.fields.elevation??0)+plinthPanel(this.fields).height-.5),required:true,value:feet.floorGapMm});
+    input.dataset.floorGap='';input.setAttribute('aria-label',label.textContent);
+    input.oninput=()=>{feet.floorGapMm=input.valueAsNumber;this.changed();};
+    input.onchange=()=>{if(!input.checkValidity())input.reportValidity();this.changed();};
+    label.append(input);panel.append(label,el('small','Верх фасада остаётся на месте. Проверьте неровности пола по всей дуге открывания.'));
+   }
+   if(!this.fields.front)panel.append(el('small','Выберите распашные двери на шаге «Фасады».'));
   }
     for(const [key,label] of [['left','Слева'],['right','Справа']])
      this.select(box,label,[['end','До края корпуса / стены'],['side','До стойки в пол',this.fields.bottomFit==='overlay']],this.fields.feet[key]??'end',value=>{

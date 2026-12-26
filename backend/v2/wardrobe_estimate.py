@@ -437,6 +437,9 @@ def panel_costs(scene, book, lines):
                     if filling=='tempered':
                         url='https://steklohit.by/produkcziya/zakalennoe-steklo'
                         rate=modus_by.quote(Decimal('37'),'Стеклохит · закалённое стекло 4 мм от 37 BYN/м², рез до закалки',url,url)
+                    elif filling=='fluted':
+                        url='https://diksana.by/каталог-стекла-зеркал/стекло-узорчатое-рифленое/стекло-узорчатое-флутс-4-мм.html'
+                        rate=modus_by.quote(Decimal('214'),'Диксана · Флутс 4 мм, ориентир. Уточнить цену партии Moru',url,url)
                     elif filling=='mirror':
                         rate = dict(price=60,source='Тимберлэнд · зеркало серебро 4 мм')
                     elif filling!='clear':
@@ -689,6 +692,9 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
         owner=kitchen.source_owner(item)
         measured=(geometry or {}).get('modules',{}).get(item['item_id']) or {}
         rows, warnings = module_hardware(item)
+        if item.get('blank_front_frame')=='MF 60':
+            # Already costed with the frame by modus_frame_estimate.
+            rows=[r for r in rows if r.get('article')!='MF 60 3.5x30']
         rows, _ = purchasing_rows(item,rows)
         if measured and (item.get('kitchenFilling') or {}).get('backMount'):
             rows=[r for r in rows if r.get('article')!='16181' and not r['name'].lower().startswith('гвозди')]

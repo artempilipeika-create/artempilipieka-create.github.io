@@ -1,6 +1,7 @@
 import {mountedPlan} from './modus-runs.mjs';
 import {kitchenKBPlans,nativeKB} from './kitchen-upper-kb.mjs';
 import {choicesFor} from './modus-options.mjs';
+import {frameReview} from './wardrobe-frame-review.mjs';
 import {installedSide as frameSide} from './wardrobe-hinge-layout.mjs';
 import {handleFor} from './modus-handle.mjs';
 import {frameInfo} from './modus-frame.mjs';
@@ -48,9 +49,15 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  if(profile){
   if(!it.assistant_carcass)throw Error('Для рамки Modus нужен корпус с опорами под петли.');
   const side=frameSide(it.assistant_carcass.spec.front,it.item_id.split(':').at(-1));
-  return {name:it.name,blank_item_id:it.item_id,source_file:profile.file,source_sha256:profile.sha,
+  const review=frameReview(it.assistant_carcass.spec,it.item_id.split(':').at(-1),it.width,it.height,side==='right');
+  const draft=review?{frame_review:{status:'engineering_review',hinges:null,drilling:null,
+   glass_mm:{...review.plan.glass,thickness:4,relief:review.glass==='fluted'?'vertical':null},
+   bars_mm:review.plan.bars.map(({sku,length,width,depth})=>({sku,length,width,depth,finish:review.finish})),
+   weighed_kg:review.kg,estimated_kg:review.plan.load.calculated,glass_kg:review.plan.load.glassKg,
+   sheet_check:review.long?'long_sheet_required':'confirm',message:review.note}}:{};
+  return {...draft,name:it.name,blank_item_id:it.item_id,source_file:profile.file,source_sha256:profile.sha,
    modus_frame:{code:it.blank_front_frame,side,...(choicesFor(it)?{options:choicesFor(it)}:{}),...(handleFor(it)?{handle:handleFor(it)}:{})},target:{width:it.width,height:it.height,depth:it.depth},
-   position:{x:it.x,y:it.elevation_mm,z:it.z},rotation:it.rotation||0,production_note:it.production_note||''};
+   position:{x:it.x,y:it.elevation_mm,z:it.z},rotation:it.rotation||0,production_note:[it.production_note,review?.note].filter(Boolean).join(' · ')};
  }
  if(it.blank_front_frame==='Z1'){
   // BAZIS's nominal envelope has 2 mm on each edge of the physical frame.

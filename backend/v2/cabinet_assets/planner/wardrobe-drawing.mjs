@@ -157,7 +157,14 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      const tone=frameColors[selected.finish][1];
      drawing+='<g opacity="0.62">';
      drawing+=mark(0,0,leaf.width,leaf.height,tone);
-     for(const [i,p] of plan.panes.entries())drawing+=mark(p.x,p.y,p.width,p.height,insertGlass[selected.glass[i]][1]);
+     for(const [i,p] of plan.panes.entries()){
+      drawing+=mark(p.x,p.y,p.width,p.height,insertGlass[selected.glass[i]][1]);
+      if(selected.glass[i]==='fluted'){
+       drawing+='<g data-fluted="vertical"><title>Рифлёное стекло 4 мм · '+p.width+' × '+p.height+' мм · рёбра вертикально</title>';
+       for(let u=1.5/k;u<p.width;u+=2.6/k)drawing+=mark(p.x+u,p.y,.55/k,p.height,'#859d96');
+       drawing+='</g>';
+      }
+     }
      drawing+='</g>';
      for(const rail of plan.rails)if(rail.sku==='MZS 01')drawing+=mark(0,rail.y,leaf.width,19.3,tone);
      const {pull,handle}=plan;
@@ -304,6 +311,13 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    }
  }
  if(zoom){
+   if(s.feet?.floorGapMm!=null&&s.front){
+    const y=s.feet.floorGapMm-s.elevation;
+    drawing+='<g data-plinth-cover="true" fill-opacity=".72">';
+    for(const leaf of built.doors??[])if(leaf.bottom<0)
+     drawing+=rect(X(leaf.left-W/2),Y(height),leaf.width*k,(height-y)*k,leaf.frame?'#bdd6d3':'#e5d6bd');
+    drawing+='</g>'+label(200,254,'От пола '+s.feet.floorGapMm+' мм');
+   }
    drawing+=line(X(built.envelope.minX)-10,Y(0)+1,X(built.envelope.maxX)+10,Y(0)+1);
    for(const [key,sign] of [['left',-1],['right',1]]){
      const extra=plinthExtension(s,key),x=X(sign*(W/2+extra));
@@ -373,7 +387,7 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
  const art=view==='machining'||view==='lighting'?openCabinet(built,selection??{}):view==='body'?openCabinet(built):view==='back'?rear(built):view==='feet'?underside(s,built.envelope):elevationView(built,view,section,front,selectedShelf,selection);
  const notes={lighting:'Нажмите на полку или боковину, чтобы выбрать подсветку.',machining:'Нажмите на деталь шкафа или выберите её в списке.',body:s.sections+' секц. · полок '+shelves+' · плита '+s.thickness+' мм',sections:'Вид спереди · чистая ширина выделенной секции',
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
-   plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · верхний зазор 3 мм':'Цоколь для этого исполнения отсутствует',
+   plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · '+(s.feet.floorGapMm!=null&&s.front?'фасад до '+s.feet.floorGapMm+' мм от пола':'верхний зазор 3 мм'):'Цоколь для этого исполнения отсутствует',
    back:s.backThickness?'ЛДСП '+s.backThickness+' мм · ● эксцентрик   ○ шкант':s.backMount?backMountLabel(s.backMount):s.back?'Накладная ЛХДФ 3 мм':'Открытый корпус без задней стенки',
    fronts:s.coupeMS161?'Двери купе в проёме между боковинами, крышей и нижней направляющей.':front?(front.division?.gola?'Профиль S · между фасадами 30 мм. ':front.topProfile?'Верхний профиль L · 30 мм. ':'')+(Object.values(front.hinges??{}).some(s=>s.modusFrame)?
     'Выберите дверь на схеме. Ручка Modus настраивается в параметрах рамки.':'Выберите дверь на схеме. Ручку можно перетащить.'):'Открытый шкаф'};

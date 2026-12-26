@@ -1,3 +1,4 @@
+import {frameReview} from './wardrobe-frame-review.mjs';
 import {factoryWork} from './modus-factory.mjs';
 import {resolveAxes} from './modus-options.mjs';
 import {frameInfo} from './modus-frame.mjs';
@@ -172,7 +173,9 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
  const def=frameInfo(door.blank_front_frame);
  const endClearance=!def?(fit.backGap?49:31):def.bias?54:
   def.hingeStile.width>22?65:door.blank_front_frame.startsWith('MF 3')?66:def.article==='71B950A'?57:52;
- const low=Math.max(endClearance,host.elevation_mm-zero+26),high=Math.min(door.height-endClearance,host.elevation_mm+host.height-zero-26);
+ // A lowered door still needs a whole mounting plate above the bottom panel.
+ const low=Math.max(endClearance,host.elevation_mm-zero+26,
+  spec.feet?.floorGapMm!=null?(items.find(it=>it.item_id===group_id+':bottom')?.elevation_mm??zero)+spec.thickness+32-zero:0),high=Math.min(door.height-endClearance,host.elevation_mm+host.height-zero-26);
  // Start with a spread that leaves room for both end offsets between
  // adjacent axes. In tight openings the measured hardware minimum still applies.
  const spacing=hasDrawers?Math.max(64,Math.floor(Math.min(step,2*offset))):64;
@@ -385,7 +388,8 @@ export function doorHinges(door,items,constraintsOnly=false){
    obstacles.push([top+(run.cutBottom-run.top),top+(run.cutTop-run.top)]);
  }
  const finished=finishedFaceSize(door),p=productionFront(front,key);
- const mass=p?Math.max(front.massKg??0,specialMass(p,finished.width,finished.height)):front.massKg;
+ const review=frameReview(spec,key,finished.width,finished.height,side==='right');
+ const mass=review?review.plan.mass:p?Math.max(front.massKg??0,specialMass(p,finished.width,finished.height)):front.massKg;
  const handle=resolveAxes(fit.frame,door.height,settingFor(front,key).modusHandle);
  const {count}=hingeLoad(finished.width,finished.height,mass,fit.frame,false,fit.brand,handle);
  if(fit.factory){
@@ -422,10 +426,13 @@ export function doorHinges(door,items,constraintsOnly=false){
  const axes=cargoUpper?hingeAxes(door.height,count,front.offset):
   automatic?automaticAxes(door,items,constraints,opposing):hingeAxes(door.height,count,front.offset,obstacles);
  const def=frameInfo(door.blank_front_frame);
- if(def)frameWorkshop(door.blank_front_frame,def,door.width,door.height,side==='right',axes,handle?.divs);
+ if(def&&!review)frameWorkshop(door.blank_front_frame,def,door.width,door.height,side==='right',axes,handle?.divs);
  const [plateLow,plateHigh]=fit.plate?plateSpan(fit,side):[-26,26];
  if(axes.some(y=>door.elevation_mm+y+plateLow<host.elevation_mm||door.elevation_mm+y+plateHigh>host.elevation_mm+host.height))
    throw Error('Ответная планка выходит за боковину. Проверьте высоту фасада.');
+ // Check a possible fit against the existing Blum envelope. Never return
+ // production anchors or show cup positions without an approved MF 62 map.
+ if(review)return [];
  const opening=settingFor(front,key).push;
  const native=opening&&opening!==true&&fit.pushNative?fit.pushNative:fit;
  return axes.map(y=>({

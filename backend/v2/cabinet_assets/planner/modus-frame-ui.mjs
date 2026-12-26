@@ -1,3 +1,4 @@
+import {frameReview,needsReview} from './wardrobe-frame-review.mjs';
 import {fitIssue,fitNotice} from './hardware-fit.mjs';
 import {action,tag,frameSample,fitSample,templateTools,preferredFrame} from './modus-templates.mjs';
 import {dividerEditor} from './modus-divider-editor.mjs';
@@ -108,12 +109,14 @@ function optionControls(ui,area,code,option,leaf,value,change,mounts,withZ1){
  if(code==='MZ 07'){
   const note=document.createElement('small');note.textContent='Для MZ 07 предусмотрена только накладная петля 71B950A.';area.append(note);
  }
- const items=Object.entries(glass).filter(([id])=>allowedGlass(code,id)).map(([id,[label]])=>[id,label+' · 4 мм']);
+ const wardrobe=!withZ1&&!ui.isDesk&&!ui.isDresser&&!ui.fields.kitchenModel&&(!ui.modusStandalone||ui.modusProduct==='wardrobe');
+ const items=Object.entries(glass).filter(([id])=>allowedGlass(code,id)&&(wardrobe||id!=='fluted'))
+  .map(([id,[label]])=>[id,label+(id==='fluted'?', 4 мм':' · 4 мм')]);
  for(const [i,id] of panes.entries()){
   const input=add(panes.length===1?'Заполнение':'Вставка '+(i+1)+' снизу',items,id,'modusGlass',v=>save({glass:panes.map((old,j)=>j===i?v:old)}));
   input.dataset.modusGlass=String(i+1);
  }
- if(panes.some(id=>!['clear','mirror','tempered'].includes(id))){
+ if(panes.some(id=>!['clear','mirror','tempered','fluted'].includes(id))){
   const note=document.createElement('small');note.textContent='Графит, бронза и сатин · ориентир 39 BYN/м². Раскрой отдельно.';area.append(note);
  }
  if(panes.includes('mirror')&&['MZ 07','MZ 10','MZ 12','MZ 17'].includes(code)){
@@ -202,7 +205,7 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror,pro
   applyChange(next,handle,value);
  };
  const choices=fittingFrames(front,leaf,probe);
- const options=Array.from(choices.keys(),id=>[id,'Modus '+id]);
+ const options=Array.from(choices.keys(),id=>[id,id==='MF 60'&&!withZ1&&!ui.fields.kitchenModel?'MODUS MF 60/61/62':'Modus '+id]);
  const invalid=code!=='Z1'&&!choices.has(code);
  if(invalid)options.unshift(['','Выберите замену для '+code,true]);
  if(withZ1)options.unshift(['Z1','Z1 · алюминиевая рамка']);
@@ -263,6 +266,35 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror,pro
   btn.dataset.frameOpening='';
   const result=tag(check,'div');
   result.setAttribute('role','status');result.style.cssText='font-size:13px;line-height:1.55;overflow-wrap:anywhere';
+ }
+ if(!withZ1&&needsReview(ui.fields,leaf.key)){
+  const box=tag(area,'div');box.dataset.modusLoad=leaf.key;
+  box.style.cssText='grid-column:1/-1;background:#f9f1df;color:#483a23;border-radius:10px;padding:12px;line-height:1.5;font-size:14px;overflow-wrap:anywhere';
+  const review=frameReview(ui.fields,leaf.key,leaf.width,leaf.height,right);
+  const {plan,kg:actual}=review;
+  tag(box,'strong').textContent='MF 60/61/62 · '+review.finish+' · '+leaf.width+' × '+leaf.height+' мм';
+  tag(box,'div').textContent='MF 60 сверху и снизу, MF 62 '+(right?'справа':'слева')+', MF 61 со стороны ручки.';
+  tag(box,'div').textContent='Стекло '+plan.glass.width+' × '+plan.glass.height+' мм · '+kg(plan.load.glassKg)+'. Рама ≈ '+kg(plan.load.profileKg)+'. Вместе ≈ '+kg(plan.load.calculated)+' без крепежа.';
+  const label=tag(box,'label');label.textContent='Фактическая масса этой створки с фурнитурой, кг';
+  const input=tag(label,'input');Object.assign(input,{type:'number',step:'any',min:'0.01',max:'22',value:actual??'',placeholder:'После взвешивания'});
+  input.dataset.leafWeight=leaf.key;
+  const feedback=tag(box,'div');feedback.setAttribute('role','status');
+  input.onchange=()=>{
+   const value=input.valueAsNumber;
+   if(!input.validity.valid||input.value&&value<plan.load.glassKg){
+    feedback.textContent='Проверьте массу. Меньше массы стекла или более 22 кг для выбранной петли недопустимо.';
+    feedback.textContent+=' Значение не сохранено.';
+    input.value=actual??'';return;
+   }
+   if(input.value)(front.leafWeights??={})[leaf.key]={kg:value,width:leaf.width,height:leaf.height,article,finish,glass:review.glass};
+   else if(front.leafWeights){delete front.leafWeights[leaf.key];if(!Object.keys(front.leafWeights).length)delete front.leafWeights;}
+   ui.changed(true);
+  };
+  input.oninput=()=>input.setCustomValidity('');
+  if(review.recorded&&actual==null)feedback.textContent='Размер или комплектация изменились. Старое взвешивание не применяется.';
+  tag(box,'div').textContent='Проверяемая петля Blum '+article+' с планкой 175H3100. '+review.note;
+  if(review.glass==='fluted')tag(box,'small').textContent='Смета по Flutes · 214 BYN/м². Рисунок Moru и цену партии согласуйте отдельно.';
+  return;
  }
  loadPanel(area,code,leaf,right,front.massKg,option);
  if(code==='MZ 13-01'||Object.hasOwn(dividerSeats,code))handlePicker(ui,area,leaf,code,option,change,right,selected);

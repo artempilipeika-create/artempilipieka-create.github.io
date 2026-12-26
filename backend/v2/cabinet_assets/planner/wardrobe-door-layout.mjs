@@ -1,4 +1,5 @@
 import {installedProduct} from './modus-install.mjs';
+import {coveredDoors} from './wardrobe-plinth-front.mjs';
 import {fitGaps} from './facade-gaps.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {dresserLeaves} from './dresser-layout.mjs';
@@ -117,7 +118,8 @@ function bandLeaves(f,row,swing,a,b,low,high,center){
          {key:key('right'),side:'right',left:center+gap/2,right:b,low,high,row}];
 }
 export function baseWardrobeDoors(s,banks=[]){
- const doors=fitGaps(s,initialLeaves(s,banks));
+ const stock=initialLeaves(s,banks);
+ const doors=coveredDoors(s,fitGaps(s,stock),stock);
  if(!['KB 81','KB 82'].includes(s.kitchenModusFit?.sku))return doors;
  return doors.map(d=>{
    const fit=verticalFront(s,d.left,d.width);

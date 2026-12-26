@@ -39,8 +39,10 @@ def item_panels(item, geometry):
                          thickness=item['depth'], materialName=SPECIAL_MATERIALS[raw].rsplit(' ',2)[0],
                          glass=raw!='mdf', edges=[], role='blank', cuts=[])]
         if item.get('blank_front_frame'):
-            from .modus_frames import glass_parts, material as glass_material
-            return [dict(id=key, name=name, length=h, width=w, thickness=4, materialName=glass_material(item,i), glass=True, edges=[])
+            from .modus_frames import glass_parts, material as glass_material, review_note
+            note=review_note(item)
+            return [dict(id=key, name=name, length=h, width=w, thickness=4, materialName=glass_material(item,i), glass=True, edges=[],
+                         **({'productionNote':note} if note else {}))
                     for i,(key, name, w, h) in enumerate(glass_parts(item))]
         glass = bool(item.get('blank_shelf') and not item['blank_shelf'].startswith('board/'))
         marks = item.get('blank_edge_code') or '0000'
@@ -174,6 +176,16 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         row = (part['mark'], part_name(part, item), dims['length'], dims['width'], part.get('qty', 1),
                *marks, '\n'.join(notes))
         groups.setdefault(label, []).append(row)
+    # These are saw lengths for the reviewed frame, never board stock.
+    from .modus_frames import members, finish, review_note
+    for item in scene.get('items', []):
+        if not review_note(item):
+            continue
+        name='MODUS MF 60/61/62 · '+finish(item)+' · алюминий, рез 90° · для проверки'
+        for i,(piece,span) in enumerate(members('MF 60',item['width'],item['height'])):
+            role=('под петли','ручка','низ','верх')[i]
+            groups.setdefault(name,[]).append((piece['sku'],role+' · '+item['name'],_decimal(span),
+                _decimal(piece['width']),1,None,None,None,None,'Сечение '+str(piece['width'])+' × 22 мм. Без присадки петель.'))
     if not groups:
         raise ValueError('В сохранённом проекте нет деталей для распила.')
     return groups

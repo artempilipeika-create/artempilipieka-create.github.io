@@ -646,6 +646,8 @@ def _panel_hardware(it):
         mezz=key.startswith('mezz-door-')
         setup={'article':'70T950A.TL','push':upper['push']} if mezz else main['hinges'][key]
         fit=DOOR_HINGES[setup['article']]
+        if review:=modus_frames.review_note(it):
+            return [_row('Саморез по металлу 3,5×30 мм · MF 60',6,'pcs','MF 60 3.5x30')],review
         if code:=setup.get('modusFrame'):
             count=modus_frames.hinge_count(code,it['width'],it['height'],main.get('massKg'),setup.get('modusHandle'))
         else:
@@ -880,6 +882,8 @@ def module_contents(it):
     if ':fold-return-door-' in it.get('item_id',''):
         return 'Вторая створка · ответная планка 173L6100. Чашка 79T8500 на основной створке.'
     if (code:=it.get('blank_front_frame')) in modus_frames.ALL_FRAMES:
+        if review:=modus_frames.review_note(it):
+            return 'Рамка MODUS MF 60/61/62 · '+modus_frames.finish(it)+' · '+review
         note='Рамка Modus '+code+' · '+modus_frames.finish(it)+' · '+modus_frames.operations(code)
         option=modus_frames.handle(it)
         if axes:=option.get('divs'):

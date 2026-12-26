@@ -192,7 +192,7 @@ export function wardrobeSpec(f){
  }
  if(f.back&&f.backThickness)spec.backThickness=f.backThickness;
  for(const key of ['topFit','bottomFit'])if(f[key]==='overlay')spec[key]='overlay';
- if(f.feet)spec.feet={layout:'width',article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
+ if(f.feet)spec.feet={layout:'width',...(f.feet.floorGapMm!=null&&!f.coupeMS161&&!f.desk&&!f.dresser?{floorGapMm:f.feet.floorGapMm}:{}),article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];
  refitFrontWidths(spec);
  if(f.assembly)spec.assembly=structuredClone(f.assembly);

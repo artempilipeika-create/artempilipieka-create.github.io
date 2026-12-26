@@ -141,6 +141,7 @@ DECOR_FEET={row['article']:row for row in json.loads((ASSETS/'decor-feet.json').
 DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
 
 class WardrobeFeet(StrictModel):
+    floorGapMm: float | None = Field(default=None, gt=0, multiple_of=.5, strict=True, exclude_if=lambda v:v is None)
     layout: Literal['width'] | None = Field(default=None,exclude_if=lambda v:v is None)
     article: str
     heightMm: int | None = Field(default=None,ge=60,le=300,strict=True,exclude_if=lambda v:v is None)
@@ -461,7 +462,18 @@ class DoorHingeSetting(StrictModel):
         return self.central or DOOR_HINGES[self.article]['kind']=='half'
 
 
+class WeighedLeaf(StrictModel):
+    # A weighing applies to a particular assembly only, never to its twin.
+    width: float = Field(strict=True, gt=0, le=550)
+    height: float = Field(strict=True, gt=0, le=2500)
+    kg: float = Field(strict=True, gt=0, le=22, allow_inf_nan=False)
+    article: str = Field(max_length=40)
+    finish: Literal['A21','A25']
+    glass: str = Field(max_length=24)
+
+
 class OverlayFront(StrictModel):
+    leafWeights: dict[LeafKey,WeighedLeaf] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
     widthMode: Literal['equal','manual'] | None = Field(default=None,exclude_if=lambda v:v is None)
     leafWidths: dict[LeafKey,Annotated[float,Field(strict=True,gt=0,le=600,multiple_of=.5)]] | None = Field(
         default=None,max_length=3,exclude_if=lambda v:v is None)
@@ -1311,7 +1323,7 @@ class CarcassDesign(CarcassSpec):
     gluedPanels: list[Literal['top','bottom','left','right']] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     kitchenWorktop: KitchenWorktop | None = Field(default=None,exclude_if=lambda v:v is None)
     width: int = Field(ge=150,le=2400,strict=True)
-    depth: int = Field(ge=138,le=1200,strict=True)
+    depth: Annotated[int, Field(strict=True)] | Annotated[float, Field(strict=True)] = Field(ge=138,le=1200,multiple_of=0.5)
     workshop: KitchenWorkshop | None = Field(default=None,exclude_if=lambda v:v is None)
     dresser: DresserLayout | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenStandard: Literal[2,3,4,5,6,7,8] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1805,6 +1817,13 @@ class CarcassDesign(CarcassSpec):
 
     def validate_door_layout(self,zones,drawer_pulls):
         f=self.front;d=f.division;handles=f.handles or {}
+        gap_mm=self.feet.floorGapMm if self.feet else None
+        lowered=False
+        if gap_mm is not None:
+            if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or
+                    self.feet.article not in PLINTH_FEET or self.bottomFit=='none' or
+                    gap_mm>=self.body_floor-3 or self.feet.front<=30+self.thickness):
+                raise ValueError('Проверьте опоры, отступ цоколя и зазор фасада до пола.')
         if not self.kitchenModel and self.recipe not in ('shelves','divided'):raise ValueError('Фасады задаются для шкафа.')
         def torc(key,edge):
             h=handles.get(key)
@@ -1921,13 +1940,20 @@ class CarcassDesign(CarcassSpec):
                 if d and key.startswith('door-lower-'):top=min(top,y-1.5)
             for a,b,inside,end,start in zones:
                 if not inside and a<right and b>left and start<top and end>bottom:bottom=max(bottom,end+1.5)
+            if gap_mm is not None and not key.startswith('door-upper-'):
+                if bottom>2 or setup and (setup.special or setup.modusFrame in modus_frames.FACTORY):
+                    raise ValueError('Цоколь можно закрыть только свободной нижней накладной дверью.')
+                bottom=gap_mm-self.body_floor
+                lowered=True
             h=top-bottom
             if h<=0:continue
             framed=setup and (setup.modusFrame or setup.article in Z1_HINGES)
             if setup and setup.modusFrame:
                 if self.thickness!=18 or key in handles or setup.on_divider and (self.sections<2 or self.kitchenModel):
                     raise ValueError('Для рамки Modus нужна совместимая стойка 18 мм и открывание за рамку.')
-                modus_frames.hinge_count(setup.modusFrame,right-left,h,f.massKg,setup.modusHandle and setup.modusHandle.model_dump())
+                weight=(f.leafWeights or {}).get(key)
+                load=modus_frames.checked_weight(weight, setup, right-left, h)
+                modus_frames.hinge_count(setup.modusFrame,right-left,h,max(load or 0,f.massKg or 0),setup.modusHandle and setup.modusHandle.model_dump())
             elif framed:
                 z1_hinge_count(right-left,h,f.massKg)
             if right-left>600 or not (126 if f.autoHinges or framed else 2*f.offset+64)<=h<=(modus_frames.ALL_FRAMES[setup.modusFrame]['maxH'] if setup and setup.modusFrame else 2500 if framed else 2400):
@@ -1952,6 +1978,8 @@ class CarcassDesign(CarcassSpec):
                 if isinstance(handle,FacadeHandle):handle.check_size(right-left,h,self.body_floor+bottom)
             if any(a<right and b>left and lo<top and hi>bottom for a,b,lo,hi in drawer_pulls):
                 raise ValueError('Ручка внутренней шуфляды упирается в закрытую дверь.')
+        if gap_mm is not None and not lowered:
+            raise ValueError('Добавьте нижнюю дверь для перекрытия цоколя.')
 
     def has_grip_at_shelf(self):
         front=self.front
@@ -2310,6 +2338,8 @@ class CarcassDesign(CarcassSpec):
         own = self.kitchenModel in WORKSHOP_KITCHEN
         if own != (self.workshop is not None):
             raise ValueError('Проверьте исполнение кухонного модуля.')
+        if isinstance(self.depth,float) and (self.kitchenModel or self.coupeMS161 or self.desk or self.dresser or self.recipe not in ('shelves','divided')):
+            raise ValueError('Глубина этого изделия задаётся в целых миллиметрах.')
         if self.depth<200 and self.kitchenModel!='base-swing':
             raise ValueError('Уменьшенная глубина предусмотрена для распашной нижней тумбы.')
         if self.kitchenTallAlignment and not (self.kitchenModel or '').startswith('tall-'):
@@ -2590,9 +2620,16 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Разделите створки по секциям шуфляд.')
                     if height>0 and (right-left>600 or not (126 if self.front.autoHinges else 2*self.front.offset+64)<=height<=2400):
                         raise ValueError('Проверьте размеры створки над блоком шуфляд.')
+        covering=self.feet and self.feet.floorGapMm is not None
+        if covering and (self.kitchenModel or self.coupeMS161 or self.desk or self.dresser or
+                         self.feet.article not in PLINTH_FEET or self.feet.floorGapMm>=self.body_floor-3):
+            raise ValueError('Перекрытие цоколя доступно для распашного шкафа на цокольных опорах.')
+        if self.front and (self.kitchenModel or self.coupeMS161 or self.desk or self.dresser) and (
+            self.front.leafWeights or any(h.modusOptions and 'fluted' in h.modusOptions.glass for h in (self.front.hinges or {}).values())):
+            raise ValueError('Рифлёное стекло и проверка массы доступны в распашных шкафах.')
         if attached or own or self.kitchenModel=='wall-loft':
             pass  # These modules define the front geometry independently of the standard swing doors.
-        elif self.front and (self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
+        elif self.front and (covering or self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
             self.validate_door_layout(zones,drawer_pulls)
         elif self.front and not any(b and b.kind=='external' for b in self.drawerBanks or []):
             count = 2 if self.front.swing=='pair' else 1
@@ -2628,6 +2665,8 @@ class CarcassDesign(CarcassSpec):
             if cap_depth-self.feet.front-self.feet.rear<20:
                 raise ValueError('Не помещаются два ряда опор.')
             if self.feet.article in PLINTH_FEET:
+                if covering and self.feet.front<=30+self.thickness:
+                    raise ValueError('Увеличьте отступ цоколя от фасада.')
                 if (self.feet.front<30+self.thickness or self.feet.rear<30 or cap_depth-self.feet.front-self.feet.rear<60 or
                     (self.bottomFit and (self.feet.left or self.feet.right))):
                     raise ValueError('Проверьте отступы, дно и примыкания цоколя.')

@@ -69,7 +69,7 @@ export function carcassSpec(input={}){
   for(const [key,min,max,label] of [['width',s.kitchenModel==='base-cargo'?150:200,2400,'Ширина'],['height',s.kitchenModel==='wall-loft'?150:200,3000,'Высота'],['depth',s.kitchenModel==='base-swing'?138:200,1200,'Глубина'],
     ['thickness',10,40,'Толщина'],['shelves',0,10,'Количество полок'],['sections',1,4,'Количество секций'],
     ['elevation',0,5000,'Низ от пола'],['shelfSetback',0,100,'Отступ полки'],['shelfGap',0,10,'Зазор полки']])
-    if(!Number.isInteger(s[key])||s[key]<min||s[key]>max)throw Error(label+': '+min+'–'+max+'.');
+    if(!Number.isInteger(s[key]*(key==='depth'&&['shelves','divided'].includes(s.recipe)&&!s.kitchenModel&&!s.desk&&!s.dresser&&!s.coupeMS161?2:1))||s[key]<min||s[key]>max)throw Error(label+': '+min+'–'+max+'.');
   checkEdging(s.edging);
   if(recipe.id==='sink'&&!s.edging)s.edgePolicy='all';
   if(![.4,.8,1,2,3].includes(s.edgeThickness)||!['front','all','none'].includes(s.edgePolicy))throw Error('Проверьте схему и толщину ПВХ.');

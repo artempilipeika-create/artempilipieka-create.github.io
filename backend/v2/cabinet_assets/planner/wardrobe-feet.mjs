@@ -101,7 +101,7 @@ function planAtDepth(spec,depth){
 }
 
 const plinthFootprints=new Map();
-function plinthFootprint(leg){
+export function plinthFootprint(leg){
  if(!plinthFootprints.has(leg.article)){
   const asset=leg.mesh??(leg.socket?leg.file.slice(0,-5):leg.article);
   const [positions]=footMeshes[asset]??[];

@@ -600,3 +600,14 @@ dialog .article-results button{white-space:normal;text-align:left;width:100%;hei
 .production-gap-grid label,.production-gaps small{display:block}
 .production-gap-grid input{width:100%;box-sizing:border-box}
 .production-gaps canvas{margin:8px auto;display:block}
+
+.wardrobe-plinth-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;grid-column:1/-1}
+.wardrobe-plinth-modes button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;min-width:0;height:auto;padding:10px 5px;line-height:1.28;white-space:normal}
+.wardrobe-plinth-modes button[aria-pressed=true]{background:#e2f1e9;color:#134c3a;border-color:#207558;box-shadow:inset 0 0 0 1px #207558}
+.wardrobe-plinth-section{display:block;position:relative;width:76px;height:53px;border-bottom:2px solid #75837d}
+.wardrobe-plinth-section i{position:absolute;background:#cfba9b;box-shadow:inset 0 0 0 1px #9a8162}
+.wardrobe-plinth-section i:nth-child(1){left:16px;bottom:19px;width:56px;height:7px}
+.wardrobe-plinth-section i:nth-child(2){left:24px;bottom:0;width:6px;height:17px}
+.wardrobe-plinth-section i:nth-child(3){left:41px;bottom:0;width:12px;height:19px;background:#737e79;box-shadow:none}
+.wardrobe-plinth-section i:last-child{left:6px;bottom:21px;top:0;width:8px;background:#26594b;box-shadow:none}
+[data-plinth-mode=covered] .wardrobe-plinth-section i:last-child{bottom:3px}

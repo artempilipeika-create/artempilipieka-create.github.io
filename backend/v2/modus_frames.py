@@ -31,6 +31,8 @@ def choose_hinge(code, handle, options):
         raise ValueError('Проверьте общую отделку рамки и разделителей.')
     if len(glass) != len(axes)+1 or any(g not in CATALOG['glass'] for g in glass):
         raise ValueError('Для каждой вставки нужно выбрать заполнение.')
+    if 'fluted' in glass and code!='MF 60':
+        raise ValueError('Для рифлёного стекла выберите MF 60/61/62.')
     if any((g == 'tempered') != (code == 'MF 70') for g in glass):
         raise ValueError('Для MF 70 требуется закалённое стекло 4 мм.')
     if code in FACTORY:
@@ -56,6 +58,34 @@ def filling(item, index):
 def material(item, index):
     ident = filling(item, index)
     return 'Стекло' if ident == 'clear' else CATALOG['glass'][ident][0]
+
+
+def checked_weight(record, setup, width, height):
+    if not record or setup.modusFrame!='MF 60':
+        return None
+    options=setup.modusOptions
+    if (record.width,record.height,record.article,record.finish,record.glass)!=(
+            width,height,setup.article,options.finish if options else 'A25',options.glass[0] if options else 'clear'):
+        return None
+    if record.kg<(width-66)*(height-6)*.00001:
+        raise ValueError('Полная масса створки меньше массы стекла.')
+    return record.kg
+
+
+def review_note(item):
+    if item.get('blank_front_frame')!='MF 60':
+        return ''
+    spec=(item.get('assistant_carcass') or {}).get('spec') or {}
+    key=item.get('item_id','').split(':')[-1]
+    fluted=filling(item,0)=='fluted'
+    covered=(spec.get('feet') or {}).get('floorGapMm') is not None and not key.startswith('door-upper-')
+    if spec.get('kitchenModel') or not (fluted or covered):
+        return ''
+    w,h=glass_size(item)
+    sheet=' Требуется длинный лист Flutes, проверьте закалку.' if fluted and (w>1650 or h>2000) else ''
+    ribs=' Рёбра вертикально.' if fluted else ''
+    return ('MF 62 · проверка технолога. До проверки полной массы, уплотнения и карты петли Ø35 '
+            'количество петель и присадка не выпущены.'+ribs+sheet)
 
 
 def glass_size(item):

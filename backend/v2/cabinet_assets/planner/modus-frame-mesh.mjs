@@ -9,8 +9,8 @@ import {installedSide} from './wardrobe-hinge-layout.mjs';
 // Keep material variants in the scene pool. X-ray and editing can then
 // reuse the same geometry without repainting a different door.
 export function frameMaterial(view,base,finish,transparent){
- const [color,opacity]=finish;
- const key=['modus',base.uuid,color,opacity,transparent].join(':');
+ const [color,opacity,pattern]=finish;
+ const key=['modus',base.uuid,color,opacity,pattern,transparent].join(':');
  if(!view.materials.has(key)){
   const material=base.clone();
   material.color.set(color);
@@ -19,6 +19,7 @@ export function frameMaterial(view,base,finish,transparent){
    if(opacity>.8)material.roughness=.76;
    if(opacity===1){material.transparent=false;material.depthWrite=true;material.metalness=.88;material.roughness=.09;}
   }
+  if(pattern==='fluted'&&!transparent&&material.isMeshPhysicalMaterial)reededGlass(material);
   view.materials.set(key,material);
  }
  return view.materials.get(key);
@@ -54,8 +55,35 @@ export function drawModusFrame(view,group,it,ghost,S){
  }
  for(const [i,p] of panes.entries()){
   const m=view.box(group,'glass',p.width,p.height,4,p.x+(p.width-W)/2,p.y+p.height/2,p.z+2-D/2,null,ghost,0);
-  tint(m,glass[selected.glass[i]].slice(1));
+  const id=selected.glass[i];
+  tint(m,[...glass[id].slice(1),...(id==='fluted'?['fluted']:[])]);
  }
  for(const [x,y,z,w,h,d] of pullPieces(pull))
   tint(view.box(group,'frame',w,h,d,x+w/2-W/2,y+h/2,z+d/2-D/2,null,ghost,0),metal);
+}
+
+// Physical transmission samples the opaque scene behind the leaf. The rib
+// coordinate is local to the panel in metres, so it follows swing and zoom.
+// 12 mm is only a display pitch. It is never used for ordering or machining.
+function reededGlass(m){
+ Object.assign(m,{transmission:.94,ior:1.51,roughness:.10,thickness:.020,
+  transparent:false,opacity:1,depthWrite:true,vertexColors:false,
+  metalness:0,specularIntensity:.9,envMapIntensity:1.15,side:THREE.FrontSide});
+ m.color.set('#eef1ea');
+ m.customProgramCacheKey=()=> 'wardrobe-fluted-4-v1';
+ m.onBeforeCompile=shader=>{
+  shader.vertexShader='varying float mfRib; varying vec3 mfAcross;\n'+shader.vertexShader
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+    mfRib = position.x / 0.012;
+    mfAcross = normalize(normalMatrix * vec3(1.,0.,0.));`);
+  shader.fragmentShader='varying float mfRib; varying vec3 mfAcross;\n'+shader.fragmentShader
+   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    float period = fwidth(mfRib);
+    float relief = 1.0 - smoothstep(.22,.65,period);
+    float phase = mfRib * 6.2831853;
+    float slope = sin(phase) - .32 * sin(phase * 2.);
+    normal = normalize(normal + mfAcross * (.72 * relief * slope));
+    roughnessFactor += .10*(1.0-relief) + .09*abs(slope)*relief;
+    diffuseColor.rgb *= .93 + .07*relief*cos(phase);`);
+ };
 }

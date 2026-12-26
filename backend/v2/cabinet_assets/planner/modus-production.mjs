@@ -1,3 +1,4 @@
+import {needsReview} from './wardrobe-frame-review.mjs';
 import {frameInfo,framePlan} from './modus-frame.mjs';
 import {handleFor} from './modus-handle.mjs';
 import {optionsFor,selection,glass} from './modus-options.mjs';
@@ -16,6 +17,8 @@ export async function projectFrames(items){
  for(const it of items){
   const code=it.blank_front_frame;
   if(!frameInfo(code))continue;
+  if(needsReview(it.assistant_carcass?.spec,it.item_id.split(':').at(-1)))
+   throw Error('MF 62 · до проверки массы, петель и карты присадки доступны деталировка и демонстрационная выгрузка БАЗИС.');
   const hinges=doorHinges(it,items);
   if(!hinges.length)throw Error('Не удалось определить оси петель '+code+'. Проверьте проект.');
   const id=it.assistant_carcass.group_id;
