@@ -38,7 +38,7 @@ export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...
 // PostgreSQL JSONB may reorder object keys without changing their values.
 const ordered=v=>Array.isArray(v)?v.map(ordered):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,ordered(v[k])])):v;
 const signature=v=>JSON.stringify(ordered(v));
-const geometry=i=>signature([i.item_id,i.blank_axis,i.blank_vent??null,
+const geometry=i=>signature([i.item_id,i.blank_axis,i.blank_vent??null,i.blank_ceiling_step??null,
  ...['x','z','rotation','elevation_mm','width','height','depth','blank_length_mm','blank_width_mm','blank_thickness_mm'].map(k=>i[k]==null?null:Number(i[k])),
  i.blank_binding?Object.fromEntries(Object.entries(i.blank_binding).filter(([key])=>key!=='mounting')):null]);
 export const sameAssistantSpec=(a,b)=>signature(a)===signature(b);
@@ -66,7 +66,8 @@ export function selectedCarcass(adapter,{reviewUpper=false}={}){
  };
  // Recognise earlier layouts only when the entire saved assembly matches.
  const surround=metadata.spec.surround;
- if(!matches()&&!(surround?.cap?.fit==='visible'&&(surround.left||surround.right)&&matches({legacyTrimPosts:true}))&&
+ if(!matches()&&!(surround?.cap&&matches({legacyCapSetback:true}))&&
+    !(surround?.cap?.fit==='visible'&&(surround.left||surround.right)&&matches({legacyTrimPosts:true}))&&
     !(metadata.spec.kitchenModel&&secondLegraboxC(metadata.spec)&&matches({legacyLegraboxC:true}))&&
     !(metadata.spec.kitchenModel&&matches({legacyCaps:true}))&&!(metadata.spec.drawerBanks&&matches({legacyDrawers:true}))&&
     !(items.some(i=>/^[468]\//.test(i.blank_shelf))&&matches({legacyGlassGap:true}))&&
@@ -355,6 +356,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
     else if(!generated.blank_machining)delete item.blank_machining;
    if(!generated.blank_shelf)delete item.blank_shelf;
    if(!generated.blank_vent)delete item.blank_vent;
+   if(!generated.blank_ceiling_step)delete item.blank_ceiling_step;
    if(!generated.blank_lamination)delete item.blank_lamination;
    if(!generated.blank_front_frame)delete item.blank_front_frame;
    if(!generated.blank_front_material)delete item.blank_front_material;

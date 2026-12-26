@@ -123,6 +123,18 @@ export function boardProfileCuts(item,items){
  return cuts.sort((a,b)=>a.low-b.low);
 }
 // Front edge traced from bottom to top. x is local depth from the back of the panel.
+export function ceilingStepOutline(W,L,step,cuts){
+ const {projection:p,height:h}=step;
+ if(!Number.isFinite(p)||p<=0||p>100||!Number.isInteger(10*p)||W-p<40||
+    !Number.isInteger(h)||h<40||h>1200||h>=L)throw Error('Проверьте верхний выступ боковины.');
+ // Cut from the full-width blank. The short ledge continues the bottom
+ // edge and both vertical front segments share the front PVC setting.
+ const shoulder=L-h,outline=golaOutline(W-p,shoulder,cuts);
+ const start=outline[outline.length-2].line[0];
+ outline.splice(-2,2,{line:[start,shoulder,W,shoulder],edge:2},
+  {line:[W,shoulder,W,L],edge:0},{line:[W,L,0,L],edge:3},{line:[0,L,0,0],edge:1});
+ return outline;
+}
 export function golaOutline(width,height,cuts){
  const outline=[],radius=5;
  const line=(x,y,a,b,edge=-1)=>{

@@ -60,9 +60,18 @@ export function cabinetSheet(built,{view='volume',xray=false,tab='inside',active
   const corners=[point(lo,a,z),point(hi,a,z),point(hi,b,z),point(lo,b,z),point(lo,b,q),point(hi,b,q),point(hi,a,q)];
   const face=(idx,fill)=>poly(idx.map(i=>corners[i]),fill,edge,'fill-opacity="'+(xray?.22:key==='back'?.45:1)+'"');
   let art='';
-  if(vol||plan)art+=face([3,2,5,4],top);
-  if(vol||side)art+=face([1,6,5,2],right);
-  if(straight)art+=face([0,1,2,3],front);
+  if(p.blank_ceiling_step){
+   const {height,projection}=p.blank_ceiling_step,lip=z+projection,shoulder=b-height;
+   corners.push(point(lo,shoulder,z),point(hi,shoulder,z),point(hi,shoulder,lip),point(lo,shoulder,lip),
+    point(hi,b,lip),point(lo,b,lip));
+   if(vol||plan)art+=face([12,11,5,4],top);
+   if(vol||side)art+=face([1,6,5,11,9,8],right);
+   if(straight)art+=face([0,1,8,7],front)+face([10,9,11,12],front);
+  }else{
+   if(vol||plan)art+=face([3,2,5,4],top);
+   if(vol||side)art+=face([1,6,5,2],right);
+   if(straight)art+=face([0,1,2,3],front);
+  }
   const isDrag=straight&&drag.has(key);
   if(isDrag)art+='<path d="M'+xy(corners[0])+'L'+xy(corners[1])+'" stroke="transparent" stroke-width="12"/>';
   drawing+='<g data-panel="'+esc(key)+'" role="button" tabindex="0" aria-label="'+esc(p.name)+'"'+(isDrag?drag.get(key):'')+'><title>'+esc(p.name)+' · '+n(p.blank_length_mm??p.width)+' × '+n(p.blank_width_mm??p.height)+' мм</title>'+art+'</g>';

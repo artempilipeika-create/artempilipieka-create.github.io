@@ -6,6 +6,7 @@ import {panelThickness} from './wardrobe-layout.mjs';
 import {backPanel,backSideTrim,backTrim,backCut,rearProjection} from './panel-machining.mjs';
 import {frameDepth,productionFront,foldExtension} from './wardrobe-hinge-layout.mjs';
 import {frontProjection} from './wardrobe-drawers.mjs';
+import {wardrobeDoors} from './wardrobe-door-layout.mjs';
 
 import {sideBottom,trimPieces,trimSides,trimLimit} from './wardrobe-trim-layout.mjs';
 import {worldPoint,localPoint} from './blank-bindings.mjs';
@@ -77,18 +78,28 @@ function uprightFit(stock,length,depth){
  const fits=stock?.grain!=='width'&&length<=L&&depth<=W||
   stock?.rotation&&stock.grain!=='length'&&length<=W&&depth<=L;
  if(length>3000)return 'длина детали превышает предел 3000 мм';
+ if(depth>1200)return 'глубина заготовки с верхним выступом превышает 1200 мм';
  if(!fits)return 'нужна цельная деталь '+length+' × '+depth+' мм, полезный лист '+L+' × '+W+' мм с учётом направления текстуры';
  return '';
+}
+
+function closedFrontOffset(s,facades){
+ const doors=facades?.doors??wardrobeDoors(s);
+ // A divided facade can have a different lower leaf. Align to the doors
+ // immediately under the cap, not to handles or the travel envelope.
+ const roof=Math.max(...doors.map(d=>d.bottom+d.height));
+ const offsets=doors.filter(d=>d.bottom+d.height===roof).map(d=>d.faceOffset).filter(Number.isFinite);
+ return offsets.length?Math.max(...offsets):frontProjection(s);
 }
 
 // The roof, its joints, doors and openings stay at the original datum.
 // Side trims are outside the carcass. A raised post separates the trim
 // from the cap, which must stop at the post's inner face.
-function ceilingJoint(s,facades,upperTop,legacyTrimPosts){
+function ceilingJoint(s,facades,upperTop,legacyTrimPosts,projection){
  const a=s.surround??{},cap=a.cap,upper=a.upper;
  const visible=cap?.fit==='visible',notes=[];
  const auto=cap&&!s.kitchenModel&&cap.length==null&&(visible||s.overallWidth!=null&&!cap.fit);
- const extensions={left:0,right:0},ends={left:-s.width/2,right:s.width/2};
+ const extensions={left:0,right:0},steps={},ends={left:-s.width/2,right:s.width/2};
  for(const side of trimSides){
   const sign=side==='left'?-1:1,t=a[side];
   const topAtRoof=auto&&t&&(t.heightMode==='full'||!upper&&t.heightMode==='body'||
@@ -107,20 +118,22 @@ function ceilingJoint(s,facades,upperTop,legacyTrimPosts){
   const reason=!upper&&(s.topFit??s.top??'inset')!=='inset'?'крыша накрывает стойку':
    s.machining?.[key]?.length||s.backMount?.kind==='rabbet'?'проверьте обработку детали':
    topAtRoof&&t.heightMode==='custom'?'при заданной вручную высоте закладная лежит на планке. Выберите «По высоте шкафа в сборе»':
-   visible?uprightFit(sheet,length+cap.height,depth):'';
+   visible?uprightFit(sheet,length+cap.height,depth+projection):'';
   if(reason){
    if(visible)notes.push({side,warning:true,text:name+' не продлена, '+reason+'.'});
    continue;
   }
   extensions[side]=cap.height;
+  if(visible&&projection>0)steps[key]={height:cap.height,projection};
   ends[side]=sign*(s.width/2-(upper?s.thickness:panelThickness(s,side)));
   if(visible)notes.push({side,text:name+' до потолка · '+length+' + '+cap.height+' = '+(length+cap.height)+' мм.'+
+   (steps[key]?' Верхний выступ '+projection+' мм, глубина заготовки '+(depth+projection)+' мм.':'')+
    (t&&(t.heightMode==='full'||t.heightMode==='body')?' Боковая деталь также продлена до потолка, чтобы закрыть зазор.':'')});
  }
- return {extensions,notes,capX:cap?.length!=null?0:(ends.left+ends.right)/2,capLength:cap?.length??ends.right-ends.left};
+ return {extensions,steps,notes,capX:cap?.length!=null?0:(ends.left+ends.right)/2,capLength:cap?.length??ends.right-ends.left};
 }
 
-export function surroundLayout(s,facades,{legacyTrimPosts=false}={}){
+export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback=legacyTrimPosts}={}){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
  const mezzanine=mezzanineGeometry(s);
  const upperDepth=a.upper?.frame?frameDepth+2:20;
@@ -145,11 +158,15 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false}={}){
  }
  if(s.deskHutch)height=Math.max(height,bodyTop+s.deskHutch.height);
  const sides={},over=a.cap?.fit==='over';
- const {extensions,notes:ceilingNotes,capLength,capX}=ceilingJoint(s,facades,upperTop,legacyTrimPosts);
- // A cap at the door plane would leave its end visible in front of the post.
- const covered=a.cap?.fit==='visible'&&Boolean(extensions.left||extensions.right);
+ // A single stepped blank reaches the closed front only above the doors.
+ // Keep the original depth and drilling datum below the roof.
+ const postPlane=(a.upper?mezzanine.depth:s.depth)-s.depth/2;
  const closedPlane=a.upper?mezzanine.front:sidePlane;
- const capPlane=covered?(a.upper?mezzanine.depth:s.depth)-s.depth/2:closedPlane;
+ const flushPlane=a.cap&&!a.upper&&s.front&&!s.kitchenModel&&!legacyCapSetback?
+  s.depth/2+closedFrontOffset(s,facades):closedPlane;
+ const projection=legacyCapSetback?0:Math.max(0,Math.round((flushPlane-postPlane)*1000)/1000);
+ const {extensions,steps,notes:ceilingNotes,capLength,capX}=ceilingJoint(s,facades,upperTop,legacyTrimPosts,projection);
+ const capPlane=legacyCapSetback&&a.cap?.fit==='visible'&&(extensions.left||extensions.right)?postPlane:flushPlane;
  if(s.overallWidth!=null&&a.cap?.length!=null){
   const extra=(capLength-s.width)/2;
   if(extra<0||extra>0&&trimSides.some(side=>extra!==trimWidth(a[side])))
@@ -198,16 +215,18 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false}={}){
   minX=Math.min(minX,capX-capLength/2);maxX=Math.max(maxX,capX+capLength/2);
   // Keep the installed depth reserved for the closed front even while
   // the user is drawing a cabinet before choosing its doors.
-  minZ=Math.min(minZ,capPlane-100);maxZ=Math.max(maxZ,closedPlane);
+  minZ=Math.min(minZ,capPlane-100);maxZ=Math.max(maxZ,closedPlane,capPlane);
  }
- return {sides,bodyTop,upperTop,extensions,ceilingNotes,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
+ return {sides,bodyTop,upperTop,extensions,steps,ceilingNotes,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
 }
 
 export function surroundParts(s,g,prefix,options={}){
  const parts=[],a=s.surround??{},name=options.name||s.label;
  const board=(key,label,axis,length,partWidth,x,y,z,edges,custom={})=>{
   const framed=axis==='front'&&a.upper?.frame==='Z1';
-  const item=blankItem({item_id:prefix+':'+key,name:name+' · '+label+(framed?' · витрина Z1':''),axis,length,partWidth,thickness:framed?frameDepth:18,x,z,
+  const step=g.steps?.[key];
+  const item=blankItem({item_id:prefix+':'+key,name:name+' · '+label+(framed?' · витрина Z1':''),axis,length,partWidth:partWidth+(step?.projection??0),thickness:framed?frameDepth:18,x,z,
+   ...(step?{blank_ceiling_step:step}:{}),
    ...(framed?{blank_front_frame:'Z1'}:{}),
    elevation:s.elevation+y,edges:framed?'0000':edges,blank_edge_thickness_mm:1,body_variant_id:framed?null:(surroundFace(key)?options.frontMaterialId:options.bodyMaterialId)??null,...custom});
   const error=validateBlank(item,null,s.backMount);if(error)throw Error(label+' · '+error);

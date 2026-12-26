@@ -32,6 +32,23 @@ function setup(code){
  vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
  return {c,obj,panel,frame};
 }
+test('flush ceiling joint imports one stepped post with continuous PVC and unchanged back datum',()=>{
+ for(const code of ['1000','1011','1111'])for(const rotation of [0,90,180,270]){
+  const {c,obj,panel,frame}=setup(code);
+  const post=blankItem({item_id:'case:left',length:2100,partWidth:595,axis:'side',edges:code,
+   rotation,x:800,z:150,elevation:100,blank_ceiling_step:{height:80,projection:18}});
+  const row=blankNativeItem(post,material);
+  c.validateProjectExport({format:'martin-forest-bazis-native-v21',minimum_importer:'9.9.100',items:[row]});
+  c.resizeAndPlace(obj,row,[]);
+  assert.equal(frame.Depth,595);
+  assert.deepEqual(panel.Contour.lines,[[0,0,577,0],[577,0,577,2020],[577,2020,595,2020],
+   [595,2020,595,2100],[595,2100,0,2100],[0,2100,0,0]]);
+  assert.deepEqual(panel.Butts.Butts.map(b=>b.ElemIndex),code==='1000'?[1,3]:code==='1011'?[0,1,2,3,4]:[0,1,2,3,4,5]);
+  close(localPoint(obj.ToGlobal({x:9,y:0,z:0}),rotation).z,localPoint(post,rotation).z-577/2);
+  row.blank.ceiling_step.height=2100;
+  assert.throws(()=>c.resizeAndPlace(setup(code).obj,row,[]),/выступ/);
+ }
+});
 test('Cutting keeps finished dimensions and BAZIS matches milling without changing the tape SKU',()=>{
  for(const actual of [.4,.8,1,1.8,2,3])for(const code of ['0000','1000','1100','0011','1111']){
   const {c,obj,panel}=setup(BLANK_SOURCES[code]?code:'1111');

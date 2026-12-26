@@ -116,6 +116,18 @@ export function surroundDrawing(built,view){
   const lengths=t.pieces.map(p=>number(p.height)).join(' + ');
   art+=rect(46,row-9,9,9,sideColor[side])+label(62,row,(side==='left'?'Слева':'Справа')+' · высота '+lengths+' мм');row+=16;
  }
+ const tab=Object.values(g.steps??{})[0];
+ if(tab){
+  // Enlarged section at the top corner. The tab ends above the door.
+  const start=row+4,front=132,lip=Math.min(24,Math.max(8,tab.projection*.8)),shoulder=front-lip;
+  art+='<g data-ceiling-step="'+tab.projection+'">'+
+    '<path d="M46 '+start+'H'+front+'v28H'+shoulder+'v28H46Z" stroke="'+frame+'" fill="'+raisedPost+'"/>'+
+    rect(shoulder,start+31,lip,25,leaves)+line(front+4,start,front+4,start+56,muted)+
+    label(149,start+11,'Вровень с фасадом', 'start',12)+
+    label(149,start+28,'Выступ '+number(tab.projection)+' × '+number(tab.height)+' мм')+
+    label(149,start+45,'Вид сбоку · верх стойки','start',10)+'</g>';
+  row+=75;
+ }
  const fillers=trimSides.filter(side=>g.sides[side]&&!g.sides[side].end);
  if(fillers.length){
   art+=label(46,row+3,'Примыкание фальшпланки к боковине · вид сверху','start',10);

@@ -89,13 +89,13 @@ export class StateAdapter{
   validate(it,items=this.items,{checkMaterial=true}={}){
     if(it.module_type==='blank'){
       const error=validateBlank(it,this.room);if(error)return error;
-      const dimensions=geometryFromBlank(Number(it.blank_length_mm),Number(it.blank_width_mm),Number(it.blank_thickness_mm),it.blank_axis);
+      const dimensions=geometryFromBlank(Number(it.blank_length_mm),Number(it.blank_width_mm),Number(it.blank_thickness_mm),it.blank_axis,it.blank_ceiling_step);
       if(['width','height','depth'].some(key=>Number(it[key])!==dimensions[key]))return 'Размеры заготовки не соответствуют её ориентации';
       if(checkMaterial&&it.body_variant_id){
         const mismatch=blankMaterialError(it,this.material(it.body_variant_id));if(mismatch)return mismatch;
       }
       const metal=it.blank_front_frame&&it.blank_front_frame!=='Z1';
-      const fine=metal||it.assistant_carcass?.spec.kitchenKB?.mount==='bottom'&&it.item_id.endsWith(':bottom');
+      const fine=metal||it.assistant_carcass?.spec.surround?.cap&&it.item_id.includes(':trim-cap-')||it.assistant_carcass?.spec.kitchenKB?.mount==='bottom'&&it.item_id.endsWith(':bottom');
       const precision=fine?20:it.blank_plinth_joint?8:it.blank_axis==='front'||it.assistant_carcass||it.kitchen_trim?4:2;
       const aligned=v=>fine?Math.abs(v*precision-Math.round(v*precision))<1e-6:Number.isInteger(v*precision);
       if(!aligned(it.x)||!aligned(it.z)||![0,90,180,270].includes(it.rotation))return 'Положение с шагом '+String(1/precision).replace('.',',')+' мм, поворот с шагом 90°';

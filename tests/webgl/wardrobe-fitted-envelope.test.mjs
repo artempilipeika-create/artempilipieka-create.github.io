@@ -8,6 +8,7 @@ import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-na
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
 import {withUprightSheets} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
+import {ceilingStepOutline} from '../../backend/v2/cabinet_assets/planner/wardrobe-door-hardware.mjs';
 import {prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {joinPlinths,splitPlinths} from '../../backend/v2/cabinet_assets/planner/wardrobe-plinth-runs.mjs';
@@ -118,7 +119,8 @@ test('a visible carcass post covers the entire cap behind a filler on its own si
     const cap=part(b,'trim-cap-'+suffix);
     assert.equal(cap.x+sign*cap.width/2,sign*(w/2-(raised?18:0)));
     if(raised){
-     assert.ok(cap.z+cap.depth/2<=post.z+post.depth/2);
+     assert.deepEqual(post.blank_ceiling_step,{height:80,projection:18});
+     assert.ok(cap.z+cap.depth/2<=post.z+post.depth/2+post.blank_ceiling_step.projection);
      assert.ok(cap.z-cap.depth/2>=post.z-post.depth/2);
     }
    }
@@ -153,6 +155,53 @@ test('a same-side filler preserves stock limits, automatic alignment and exact o
  assert.match(manual.envelope.ceilingNotes[0].text,/высот.*закладная лежит на планке/);
  f.surround.left.height=2200;
  assert.equal(part(build(f),'left').height,2100);
+});
+
+test('the cap follows the closed door plane and only the top of the one-piece side projects',()=>{
+ for(const [hinge,projection] of [[{article:'112706'},18],[{article:'112706',push:true},20],[{article:'112650',recess:2},-2]]){
+  const f={...filledCase(),front:{swing:'pair',offset:90,hinges:{'door-left':hinge,'door-right':hinge}}};
+  const b=build(f),old=buildCarcass(b.spec,{idPrefix:'case',legacyCapSetback:true});
+  const left=part(b,'left'),face=part(b,'trim-cap-face'),door=part(b,'door-left');
+  const front=i=>i.z+i.depth/2;
+  assert.equal(front(face),front(door));
+  assert.equal(front(door),front(left)+projection);
+  assert.equal(left.depth,577);assert.equal(left.blank_width_mm,577+Math.max(0,projection));
+  assert.equal(part(b,'right').blank_ceiling_step,undefined);
+  assert.equal(door.elevation_mm+door.height,face.elevation_mm-1.5-(projection<0?18:0));
+  for(const key of ['top','door-left','door-right','trim-left-face','trim-left-return'])
+   assert.deepEqual(part(b,key),part(old,key));
+  if(projection<0){assert.equal(left.blank_ceiling_step,undefined);continue;}
+  assert.equal(front(part(old,'trim-cap-face')),front(left));
+  const saved=boards(old);
+  assert.ok(selectedCarcass({items:saved,selected:saved[0]}));
+  assert.equal(wardrobeDrawing(b,'surround').svg.includes('Вровень с фасадом'),true);
+  const outline=ceilingStepOutline(left.blank_width_mm,left.height,left.blank_ceiling_step,[]);
+  assert.deepEqual(outline.map(x=>x.line.slice(0,2)),[[0,0],[577,0],[577,2020],[577+projection,2020],[577+projection,2100],[0,2100]]);
+  const tape=outline.filter(x=>left.blank_edge_code[x.edge]==='1').reduce((n,{line:[x,y,a,b]})=>n+Math.hypot(x-a,y-b),0);
+  assert.equal(Math.round(tape/10)/100,edgeMeters(left));
+  for(const rotation of [0,90,180,270]){
+   const items=boards(b,rotation),post=items.find(i=>i.item_id==='case:left');
+   const native=blankNativeItem(post,material,items);
+   const centre=localPoint(native.position,rotation),datum=localPoint(post,rotation);
+   assert.deepEqual(native.blank.ceiling_step,{height:80,projection});
+   assert.equal(native.target.depth,577+projection);
+   assert.equal(centre.z-native.target.depth/2,datum.z-577/2);
+   assert.equal(centre.x,datum.x);
+  }
+ }
+});
+
+test('sheet limits include the projection, with no setback or phantom step after recalculation',()=>{
+ const f={...filledCase(),front:{swing:'pair',offset:90}};
+ const withWidth=width=>buildCarcass(withUprightSheets(wardrobeSpec(f),{length:2800,width,grain:'length'}));
+ const short=withWidth(614),exact=withWidth(615);
+ assert.equal(part(short,'left').blank_ceiling_step,undefined);
+ assert.equal(part(short,'left').height,2020);
+ assert.match(short.envelope.ceilingNotes[0].text,/2100 × 595.*594/);
+ assert.equal(part(exact,'left').blank_width_mm,595);
+ assert.equal(short.envelope.capPlane,exact.envelope.capPlane);
+ assert.deepEqual([short.envelope.capLength,exact.envelope.capLength],[700,682]);
+ assert.equal(part(exact,'trim-cap-face').z,part(exact,'door-left').z);
 });
 
 test('each edge follows its own datum, including a return interrupted by a floor side',()=>{
@@ -210,6 +259,10 @@ test('only the marked topmost side is lengthened, with overlay, manual and stock
  assert.equal(part(flush,'trim-left-face').height,2320);
  const paired=build({...s,assembly:{visibleLeft:true,visibleRight:true}});
  assert.deepEqual([part(paired,'left').height,part(paired,'mezz-left').height,part(paired,'trim-cap-face').width],[1820,580,914]);
+ assert.equal(part(paired,'left').blank_ceiling_step,undefined);
+ assert.deepEqual(part(paired,'mezz-left').blank_ceiling_step,{height:80,projection:20});
+ const upperDoor=paired.parts.find(p=>p.key.startsWith('mezz-door-')).item;
+ assert.equal(paired.envelope.capPlane,upperDoor.z+upperDoor.depth/2);
  const groove=build({...marked(),backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:46},surround:{cap}});
  assert.equal(part(groove,'left').blank_machining[0].end,80);
  assert.equal(part(groove,'left').height,2400);
@@ -244,7 +297,10 @@ test('visible left/right combinations shorten all three cap parts and cover thei
    const cap=part(b,key);
    assert.equal(cap.x-cap.width/2,-500+(left?18:0));
    assert.equal(cap.x+cap.width/2,500-(right?18:0));
-   if(mask)assert.ok(cap.z+cap.depth/2<=b.spec.depth/2);
+    if(key==='trim-cap-face'){
+     const door=part(b,'door-left');
+     assert.equal(cap.z+cap.depth/2,door.z+door.depth/2);
+    }
   }
   assert.equal(g.ceilingNotes.length,Number(left)+Number(right));
   assert.equal(wardrobeDrawing(b,'surround').svg.includes('data-ceiling-side="left"'),left);
@@ -293,4 +349,5 @@ test('use the real upright length and stock of each board, allow exactly 10 mm t
  assert.equal(reopened.envelope.capLength,982);
  assert.match(reopened.envelope.ceilingNotes[1].text,/Правая стойка не продлена.*2780/);
  assert.equal(update.items.find(i=>i.item_id==='stock:right').body_variant_id,'short');
+ assert.equal(update.items.find(i=>i.item_id==='stock:right').blank_ceiling_step,undefined);
 });

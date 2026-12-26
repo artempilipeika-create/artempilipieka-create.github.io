@@ -186,7 +186,9 @@ export function buildCarcass(input={},options={}){
     const band=thin||framed||raw||grip||underSink||s.kitchenModusFit&&isFace?null:bandRule(s,key,axis);
     const toe=/^plinth(?:-left|-right)?$/.test(key);
     const requiredEdges=/^(?:hood-|vent-|shelf-(?:hood|vent)-)/.test(key)?'1111':underSink||framed||raw||thin?'0000':isFace||toe||sinkBoard?'1111':key==='back'&&!band&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
-    const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B,thickness:T,
+    const step=envelope.steps[key];
+    const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B+(step?.projection??0),thickness:T,
+      ...(step?{blank_ceiling_step:step}:{}),
       ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
       x,z,elevation:y+s.elevation+(toe||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??band?.edges??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:band?.thickness??(isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness),
       ...(framed?{blank_front_frame:modusFrame||'Z1'}:{}),...(raw?{blank_front_material:special.material}:{}),

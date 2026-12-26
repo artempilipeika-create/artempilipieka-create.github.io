@@ -31,7 +31,7 @@ import {hardwareReadiness} from './hardware-readiness.mjs';
 import {nativeDoorHinges,doorPush} from './wardrobe-hinges.mjs';
 import {isLoftFront,loftHardwareNote,upperLiftNote,planLoftHardware} from './kitchen-loft-hardware.mjs';
 import {nativeFeet} from './wardrobe-feet.mjs?v=20261213-feet-50';
-import {normalizeBlank,validateBlank,cuttingSize,detachCornerPlinth} from './blanks-model.mjs?v=20261211-corner-plinth';
+import {normalizeBlank,validateBlank,cuttingSize,detachCornerPlinth,ceilingStepNote} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {fitSavedCornerPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {glassShelves} from './shelf-donors.mjs';
 import {nativeCarcassJoints} from './carcass-joints.mjs';
@@ -71,7 +71,10 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const tape=material?.auto_edges?.[b.edgeThickness];
  const stock=tape&&b.code.includes('1')&&Number(tape.width)>=b.thickness&&Number(tape.thickness)===b.edgeThickness?tape:null;
  const edgeNote=material?.auto_edges&&!stock&&b.code.includes('1')?'Кромка '+b.edgeThickness+' мм в цвет «'+material.name+'». Точный артикул согласовать.':'';
- const workshopNote=it.blank_vent?'Сквозной вырез Ø'+it.blank_vent.diameter+' мм · центр по ширине '+it.blank_vent.u+' мм, по длине '+it.blank_vent.v+' мм.':it.blank_front_material==='mdf'?'МДФ 12 мм · EXPANDO T · два Ø10 × 6 на петлю. Окраска плоскостей и торцов.':
+ const tab=it.blank_ceiling_step;
+ // The donor is centred on the entire stock. Preserve the back edge at all rotations.
+ const delta=worldPoint({x:0,z:(tab?.projection??0)/2},it.rotation||0);
+ const workshopNote=tab?ceilingStepNote(it):it.blank_vent?'Сквозной вырез Ø'+it.blank_vent.diameter+' мм · центр по ширине '+it.blank_vent.u+' мм, по длине '+it.blank_vent.v+' мм.':it.blank_front_material==='mdf'?'МДФ 12 мм · EXPANDO T · два Ø10 × 6 на петлю. Окраска плоскостей и торцов.':
   it.blank_front_material?'CRISTALLO · '+material.name+' · полировка четырёх торцов, приклейка площадок без сверления.':
   key.startsWith('fold-return-door-')?'Складная пара · планка 173L6100, присадка 37 мм от ближнего торца.':
   key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':
@@ -97,15 +100,15 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  if(!material?.name||Number(material.thickness)!==b.thickness)throw Error(it.name+': выберите материал толщиной '+b.thickness+' мм.');
  return {name:it.name,blank_item_id:it.item_id,...(spec?.sinkDrawer&&key==='basket-face-1'?{sink_drawer_face:true}:{}),source_file:source.file,source_sha256:source.sha256,
  source_default:{width:18,height:600,depth:510},elastic_resize:false,
- target:{width:it.width,height:it.height,depth:it.depth},
- position:{x:it.x,y:b.elevation,z:it.z},rotation:it.rotation||0,
+ target:{width:it.width,height:it.height,depth:tab?b.width:it.depth},
+ position:{x:it.x+delta.x,y:b.elevation,z:it.z+delta.z},rotation:it.rotation||0,
  material_assignments:{body:material},production_note:[it.production_note,edgeNote,spec?.backDivider!=null&&['back','back-right'].includes(key)?seamNote(spec,key==='back'?0:1):'',upperNote,workshopNote,...cableMarks.map(m=>'Вывод кабеля · секция '+(m.section+1)+'. Центр от левого края корпуса '+m.x+' мм, от низа корпуса '+m.y+' мм.'),...Object.entries(it.assistant_carcass?.spec.doorFittings??{}).filter(([k])=>it.item_id===it.assistant_carcass.group_id+':'+k).map(([,v])=>{const p=fittingCatalogue[v.variant];return p.name+' · AKS '+p.article+' · '+v.quantity+' шт. '+p.manual+' Фрагмент «'+p.file+'».';}),...(it.blank_machining??[]).map((op,i)=>{
   if(!op.lightSystem)return '';
   const m=lightingSystems[op.lightSystem],length=b.length-(op.start??0)-(op.end??0);
   const article=liraArticles[i]??m.profile?.stock.find(s=>s.length_mm>=length)?.article??m.led_article;
   return m.label+(article?' · арт. '+article:'')+' · паз '+op.width+' × '+op.depth+' мм · длина '+length+' мм';
  }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка '+(it.blank_edge_pull.article.startsWith('TW ')?'Modus ':'AKS ')+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
- blank:{schema:1,...(it.blank_vent?{vent:it.blank_vent}:{}),...((!spec||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
+ blank:{schema:1,...(tab?{ceiling_step:tab}:{}),...(it.blank_vent?{vent:it.blank_vent}:{}),...((tab||!spec||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
    (b.length%1||b.width%1)&&Number.isInteger(2*b.length)&&Number.isInteger(2*b.width)?{size_step_mm:.5}:{}),
  ...(it.blank_front_material?{front_material:it.blank_front_material}:{}),...(stock?{edge_material:stock}:{}),...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
  ...(it.blank_machining?.length?{machining:it.blank_machining}:{}),...(it.blank_edge_pull?{edge_grip:nativeGrip(it.blank_edge_pull)}:{}),...(step?{corner_step:step}:{}),

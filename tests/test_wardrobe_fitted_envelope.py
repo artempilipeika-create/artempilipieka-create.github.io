@@ -79,7 +79,23 @@ def test_visible_post_next_to_filler_covers_cap_in_saved_scene_and_cutlist(side)
         panel, = item_panels(parts[key], {})
         assert panel['length'] == length
     assert parts[side]['elevation_mm'] + parts[side]['height'] == 2200
+    assert parts[side]['blank_ceiling_step'] == dict(height=80, projection=18)
+    assert parts[side]['depth'] == 577
+    panel, = item_panels(parts[side], {})
+    assert panel['width'] == 595 and '18 × 80 мм' in panel['productionNote']
     assert parts['top']['elevation_mm'] + parts['top']['height'] == 2120
+
+
+def test_flush_cap_uses_the_physical_modus_front_without_rounding_up_to_envelope():
+    hinge = dict(modusFrame='MZ 01', article='71T950A-ONS', plate='175H3100')
+    parts = fitted(dict(width=700, overallWidth=700, overallHeight=1400, depth=577, sections=1,
+                        assembly=dict(visibleLeft=True), sectionShelves=[0],
+                        front=dict(swing='pair', offset=90, hinges={'door-left': hinge, 'door-right': hinge}),
+                        surround=dict(cap=dict(height=80))))
+    left, door, cap = parts['left'], parts['door-left'], parts['trim-cap-face']
+    assert left['blank_width_mm'] == 599.2
+    assert left['blank_ceiling_step'] == dict(height=80, projection=22.2)
+    assert cap['z'] + cap['depth']/2 == pytest.approx(door['z'] + door['depth']/2)
 
 
 def test_different_sheet_lengths_round_trip_and_keep_the_short_side_in_one_piece():

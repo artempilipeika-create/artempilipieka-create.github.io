@@ -329,6 +329,12 @@ def kitchen_panel_grip(spec, key):
     return article, edge
 
 
+class CeilingStep(StrictModel):
+    """Front projection of a one-piece post above the closed doors."""
+    projection: float = Field(gt=0, le=100, multiple_of=0.1)
+    height: int = Field(ge=40, le=1200, strict=True)
+
+
 class VentCut(StrictModel):
     u: float = Field(ge=0,le=3000)
     v: float = Field(ge=0,le=3000)
@@ -513,6 +519,7 @@ class FurnitureItem(StrictModel):
     blank_axis: Literal['horizontal','side','back','front']|None=None
     blank_edge_code: str|None=Field(default=None,pattern=r'^[01]{4}$')
     blank_edge_overrides: str|None=Field(default=None,pattern=r'^[01-]{4}$',exclude_if=lambda v:v is None)
+    blank_ceiling_step: CeilingStep|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_vent: VentCut|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_machining: PanelCutList|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_pull: InsetEdgeGrip|None=Field(default=None,exclude_if=lambda v:v is None)
@@ -578,6 +585,17 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Проверьте посадку задней стенки нижнего модуля.')
         group=self.assistant_carcass
         key=self.item_id.removeprefix(str(group.group_id)+':') if group else ''
+        if step:=self.blank_ceiling_step:
+            if (self.module_type!='blank' or self.blank_axis!='side' or self.blank_thickness_mm!=18
+                    or step.height>=self.height or self.depth<40 or self.blank_vent or self.blank_shelf):
+                raise ValueError('Проверьте верхний выступ боковины.')
+            if group:
+                surround=group.spec.surround
+                cap=surround and surround.cap
+                prefix='mezz-' if surround and surround.upper else ''
+                if (not cap or cap.fit!='visible' or cap.height!=step.height
+                        or key not in (prefix+'left',prefix+'right')):
+                    raise ValueError('Верхний выступ стойки не совпадает с потолочной закладной.')
         if (self.blank_lamination and (self.module_type!='blank' or self.blank_thickness_mm!=36 or self.blank_axis not in ('horizontal','side'))
                 or group and bool(self.blank_lamination)!=(group.spec.panel_thickness(key)==36 and bool(group.spec.gluedPanels))):
             raise ValueError('Проверьте склейку детали из двух плит ЛДСП 18 мм.')
@@ -628,7 +646,7 @@ class FurnitureItem(StrictModel):
             if (self.blank_axis!='horizontal' or self.blank_thickness_mm!=spec.thickness
                     or abs((self.blank_width_mm or 0)-depth)>.0001):
                 raise ValueError('Проверьте вычет профиля KB из глубины дна.')
-        if not kb_bottom and not on_grid(self.blank_width_mm,split_scale if split_trim and self.blank_axis=='back' else 2):
+        if not kb_bottom and not on_grid(self.blank_width_mm,10 if self.blank_ceiling_step else split_scale if split_trim and self.blank_axis=='back' else 2):
             raise ValueError('Проверьте точность ширины заготовки.')
         if split_trim and (not 100<=self.height<=2780 or any(not on_grid(v,split_scale) for v in (self.height,self.body_height,self.blank_length_mm,self.elevation_mm))):
             raise ValueError('Проверьте точность раскроя и высоту каждой части боковой планки от 100 до 2780 мм.')
@@ -777,6 +795,7 @@ class FurnitureItem(StrictModel):
                 self.module_type!='blank' or self.blank_axis!='front' or self.blank_thickness_mm!=depth or self.blank_edge_code!='0000'
                 or self.body_variant_id or self.blank_machining or self.blank_lamination or self.blank_shelf or grip):
             raise ValueError('Фасад витрины должен соответствовать рамке и петлям в анкете.')
+        cap_part=bool(group and group.spec.surround and group.spec.surround.cap and key in ('trim-cap-face','trim-cap-base','trim-cap-upright'))
         if profile:
             if any(abs(v*20-round(v*20))>1e-6 for v in (self.x,self.z)):
                 raise ValueError('Координаты рамки Modus задаются с шагом 0,05 мм.')
@@ -784,6 +803,9 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Для рамки Modus нужна боковина 18 мм.')
             modus_frames.hinge_count(profile,self.width,self.height,group.spec.front.massKg,
                                      setup.modusHandle and setup.modusHandle.model_dump())
+        elif cap_part:
+            if self.depth*2%1 or any(abs(v*20-round(v*20))>1e-6 for v in (self.x,self.z)):
+                raise ValueError('Проверьте координаты потолочной закладной.')
         elif kb_bottom:
             if not all(on_grid(v,20) for v in (self.x,self.z,self.depth)):
                 raise ValueError('Проверьте координаты установки KB.')
@@ -804,7 +826,7 @@ class FurnitureItem(StrictModel):
                 grip.check_size(self.width,self.height,group.spec.front.hinge_side(key) if door else None)
         else:
             fitted_width=appliance_back or (group and group.spec.kitchenModel=='base-corner' and key=='corner-strip-edge-face' and self.blank_axis=='side') or (preset and back_key in ('left','right','bottom','top','back','back-right')) or (back_key=='right' and mount and mount.kind=='rabbet')
-            width_step=split_scale if kb_bottom else split_scale if split_trim and self.blank_axis=='back' else 2 if fitted_width else panel_step
+            width_step=split_scale if kb_bottom else split_scale if split_trim and self.blank_axis=='back' else 10 if self.blank_ceiling_step else 2 if fitted_width else panel_step
             elevation_step=1000 if precise_part else split_scale if split_trim else 2 if post or flush or hdf or upper_turn else 1
             if self.width*(4 if self.blank_plinth_joint else 2 if hdf or upper_turn else panel_step)%1 or not on_grid(self.blank_width_mm,width_step) or not on_grid(self.elevation_mm,elevation_step):
                 raise ValueError('Проверьте точность размеров детали корпуса.')
@@ -825,7 +847,7 @@ class FurnitureItem(StrictModel):
             tower=model.startswith('tall-') and 0<=joint.start_mm<=1200 and -1200<=joint.end_mm<=0
             if not (model.startswith('base-') or tower) or key!='plinth' or self.blank_axis!='back':
                 raise ValueError('Проверьте стык цоколя нижней кухонной тумбы или добор пенала.')
-        elif (not profile and not kb_bottom and (self.x*4%1 or self.z*4%1)) or self.width*2%1:
+        elif (not profile and not kb_bottom and not cap_part and (self.x*4%1 or self.z*4%1)) or self.width*2%1:
             raise ValueError('Координаты модуля имеют шаг 0,25 мм, ширина — 0,5 мм.')
         if self.blank_hook:
             if self.module_type!='blank' or self.blank_axis not in ('back','side'):
@@ -924,7 +946,8 @@ class FurnitureItem(StrictModel):
                 raise ValueError('Неверная толщина или материал стеклянной полки.')
             if t<10 and not raw and not glass and not thin_bottom and not (t in (3,4) and self.blank_axis=='back' and self.blank_edge_code=='0000'):
                 raise ValueError('ХДФ 3/4 мм допустим только для задней панели без ПВХ')
-            expected={'horizontal':(l,t,w),'side':(t,l,w),'back':(l,w,t),'front':(w,l,t)}[self.blank_axis]
+            body_depth=w-(self.blank_ceiling_step.projection if self.blank_ceiling_step else 0)
+            expected={'horizontal':(l,t,w),'side':(t,l,body_depth),'back':(l,w,t),'front':(w,l,t)}[self.blank_axis]
             if (self.width,self.height,self.depth)!=expected:
                 raise ValueError('Габариты заготовки не соответствуют ориентации')
             if self.base!='wall' or self.base_height not in (None,0) or self.worktop_thickness not in (None,0):

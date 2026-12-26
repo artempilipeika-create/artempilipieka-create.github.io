@@ -16,9 +16,11 @@ export const EDGES=Object.freeze([
   ['shortLeft','Короткий торец 1'],
   ['shortRight','Короткий торец 2']
 ]);
-export function geometryFromBlank(length,width,thickness,axis='horizontal'){
+export function geometryFromBlank(length,width,thickness,axis='horizontal',ceilingStep){
   if(axis==='front')return {width,height:length,depth:thickness};
-  if(axis==='side')return {width:thickness,height:length,depth:width};
+  // Stock includes the top tab. Hardware and shelf bindings reference the
+  // uninterrupted body of the post, not the tab above the roof.
+  if(axis==='side')return {width:thickness,height:length,depth:width-(ceilingStep?.projection??0)};
   if(axis==='back')return {width:length,height:width,depth:thickness};
   return {width:length,height:thickness,depth:width};
 }
@@ -48,6 +50,10 @@ export function retainedBlankMaterial(item,previous,lookup){
 }
 export function validateBlank(input,room,mount=input.assistant_carcass?.spec.backMount,kb=input.assistant_carcass?.spec.kitchenKB,installed=input.assistant_carcass?.spec.kitchenModusFit){
   const b=normalizeBlank(input);
+  const step=input.blank_ceiling_step;
+  if(step&&(b.axis!=='side'||b.thickness!==18||!Number.isInteger(step.height)||step.height<40||step.height>1200||
+    step.height>=b.length||!Number.isInteger(10*step.projection)||step.projection<=0||step.projection>100||b.width-step.projection<40))
+    return 'Проверьте высоту и глубину верхнего выступа стойки.';
   if(input.blank_lamination&&b.thickness!==36)return 'Склейка 18 + 18 мм даёт готовую деталь 36 мм.';
   const post=b.axis==='side'&&/:(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))$/.test(input.item_id);
   const key=input.item_id?.split(':').at(-1);
@@ -77,7 +83,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if(!(drawerFace||trimPost||applianceDoor?precise(b.length):legacyPlinth?Number.isInteger(4*b.length):onHalfMm(b.length))||b.length<minLength||b.length>3000)return 'Длина заготовки от '+minLength+' до 3000 мм с шагом 0,5 мм.';
   const maxWidth=kitchenFascia?2680:b.axis==='back'?3000:1200;
   const kbBottom=b.axis==='horizontal'&&(kb?.mount==='bottom'&&key==='bottom'||/^kitchen-false-bottom-/.test(input.item_id))&&[16,18].includes(b.thickness)&&precise(b.width)&&[2,7].includes(Math.round(b.width*10)%10)&&Math.abs(b.width*10-Math.round(b.width*10))<1e-6;
-  if(!kbBottom&&!(trimFace?precise(b.width):onHalfMm(b.width))||b.width<minWidth||b.width>maxWidth)return 'Ширина заготовки от '+minWidth+' до '+maxWidth+' мм с шагом 0,5 мм.';
+  if(!kbBottom&&!(step?Number.isInteger(10*b.width):trimFace?precise(b.width):onHalfMm(b.width))||b.width<minWidth||b.width>maxWidth)return 'Ширина заготовки от '+minWidth+' до '+maxWidth+' мм с шагом 0,5 мм.';
   if(input.assistant_carcass&&/^plinth(?:-left|-right)?$/.test(key)&&b.code!=='1111')
     return 'У цоколя шкафа ПВХ обязателен по четырём торцам.';
   if(input.assistant_carcass?.spec?.backThickness&&input.item_id===input.assistant_carcass.group_id+':back'){
@@ -121,20 +127,21 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if(!/^[01]{4}$/.test(b.code))return 'Код ПВХ должен содержать четыре цифры 0/1.';
   if(!(drawerFace||trimFace||trimPost||metalBoard||applianceShelf||applianceDoor?precise(b.elevation):Number.isInteger(b.elevation*(b.axis==='front'||turnPart||key==='back'&&b.axis==='back'&&b.thickness===3||post||hdf||/^kitchen-false-bottom-/.test(input.item_id)||input.blank_binding?.gola_flush?2:1)))||b.elevation<0||b.elevation>5000)return 'Проверьте высоту низа детали в мм.';
   if(!Number.isFinite(b.edgeThickness)||b.edgeThickness<0.4||b.edgeThickness>3)return 'Толщина ПВХ: от 0,4 до 3 мм.';
-  const d=geometryFromBlank(b.length,b.width,b.thickness,b.axis);
+  const d=geometryFromBlank(b.length,b.width,b.thickness,b.axis,step);
   const hardwareError=hookError({...input,...d,blank_axis:b.axis});
   if(hardwareError)return hardwareError;
   if(room&&b.elevation+d.height>room.height)return 'Верх детали выходит за высоту помещения.';
   return '';
 }
 export function blankItem(input={}){
-  const b=normalizeBlank(input),dims=geometryFromBlank(b.length,b.width,b.thickness,b.axis);
+  const b=normalizeBlank(input),dims=geometryFromBlank(b.length,b.width,b.thickness,b.axis,input.blank_ceiling_step);
   return {
     ...dims,
     module_type:'blank',template_id:null,bazis_id:null,
     ...(input.blank_front_material?{blank_front_material:input.blank_front_material}:{}),
     ...(input.blank_front_frame?{blank_front_frame:input.blank_front_frame}:{}),
     ...(input.blank_vent?{blank_vent:{...input.blank_vent}}:{}),
+    ...(input.blank_ceiling_step?{blank_ceiling_step:{...input.blank_ceiling_step}}:{}),
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
     ...(input.blank_edge_pull?{blank_edge_pull:{...input.blank_edge_pull}}:{}),
     ...(input.blank_shelf?{blank_shelf:input.blank_shelf}:{}),
@@ -154,7 +161,14 @@ export function updateBlank(source,patch){
   const fresh=blankItem({...source,...patch,item_id:source.item_id});
   return {...source,...fresh,...(patch.blank_hook===null?{blank_hook:null}:{}),...(patch.blank_binding===null?{blank_binding:null}:{})};
 }
+export function ceilingStepNote(it){
+  const step=it.blank_ceiling_step;
+  return step?'Цельная боковина. У переднего верхнего угла оставить выступ '+step.projection+' × '+step.height+
+   ' мм. Глубина ниже выступа '+it.depth+' мм.':'';
+}
 export function edgeMeters(blank){
+  // On a ceiling step the front spans total the blank length.
+  // The shortened bottom plus the ledge total the full stock width.
   const b=normalizeBlank(blank);
   return Math.round((b.length*(Number(b.code[0])+Number(b.code[1]))+
     b.width*(Number(b.code[2])+Number(b.code[3])))/10)/100;
@@ -172,7 +186,7 @@ export function blanksCSV(items,materialLookup=()=>null){
        ...[it.height,it.height,it.width,it.width].map((l,i)=>row((i<2?'Стойка':'Перекладина')+' Z1',l,19,20.5,'Алюминиевый профиль, рез 45°','Z1'))];
     }
     const b=normalizeBlank(it),material=it.body_variant_id?materialLookup(it.body_variant_id):null;
-    return [[it.name,b.length,b.width,b.thickness,...b.code.split(''),b.code,edgeMeters(it).toFixed(2).replace('.',','),material?.name||(it.blank_shelf&&!it.blank_shelf.startsWith('board/')?'Стекло '+b.thickness+' мм':''),material?.article||'',it.body_variant_id||'',cuttingSize(it).length,cuttingSize(it).width,b.edgeThickness]];
+    return [[[it.name,ceilingStepNote(it)].filter(Boolean).join(' · '),b.length,b.width,b.thickness,...b.code.split(''),b.code,edgeMeters(it).toFixed(2).replace('.',','),material?.name||(it.blank_shelf&&!it.blank_shelf.startsWith('board/')?'Стекло '+b.thickness+' мм':''),material?.article||'',it.body_variant_id||'',cuttingSize(it).length,cuttingSize(it).width,b.edgeThickness]];
   });
   return '\ufeff'+[header,...rows].map(row=>row.map(quote).join(';')).join('\r\n')+'\r\n';
 }

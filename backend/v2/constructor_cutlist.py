@@ -50,6 +50,10 @@ def item_panels(item, geometry):
             for index, bit in enumerate(marks) if bit == '1'
         ]
         extra = {}
+        if step:=item.get('blank_ceiling_step'):
+            extra['productionNote'] = (f'Цельная боковина. У переднего верхнего угла оставить выступ '
+                                       f'{step["projection"]:g} × {step["height"]:g} мм. '
+                                       f'Глубина ниже выступа {item["depth"]:g} мм.')
         if ident.endswith(':sink-base') and (item.get('assistant_carcass') or {}).get('spec',{}).get('sinkDrawer'):
             width, depth = sink_cutout(item['blank_length_mm'], item['blank_width_mm'])
             extra['productionNote'] = (f'П-образный вырез по центру сзади {width:g} × {depth:g} мм. '
