@@ -47,8 +47,8 @@ function returnDrawing(parent,b,side){
  const title='Г-образная проставка '+(left?'слева':'справа')+' · '+width+' мм';
  const figure=el('figure');figure.style.margin='10px 0';figure.dataset.returnDrawing=side;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
- svg.setAttribute('viewBox','0 0 360 148');svg.setAttribute('role','img');
- svg.setAttribute('aria-label',title+'. Вид сверху, дверь открыта на 90°.');
+ svg.setAttribute('viewBox','0 0 360 296');svg.setAttribute('role','img');
+ svg.setAttribute('aria-label',title+'. Вид сверху и разрез вдоль опоры. Два конфирмата сверху и два снизу, торцы планки свободны.');
  svg.style.cssText='display:block;width:100%;max-width:480px;background:#f5f8f5;border-radius:8px';
  const shape=(tag,attrs,text)=>{
   const node=document.createElementNS(svg.namespaceURI,tag);
@@ -77,16 +77,43 @@ function returnDrawing(parent,b,side){
  label(180,81,'Высота '+mmText(b.span)+' мм');
  label(180,99,'Отступ от корпуса '+b.inset+' мм');
  label(180,125,'Направляющая '+b.rail.length+' мм');
- figure.append(el('strong',title),svg);parent.append(figure);
  const vertical=points.filter(p=>p.vertical),across=points.filter(p=>!p.vertical&&!p.post);
+ const front=points.filter(p=>!p.vertical&&p.post);
+ const lower=vertical.some(p=>p.throughBottom)?'дно':'нижнюю полку';
+ // Section from the drawer bay. Mirror the front edge with the hinge side.
+ shape('path',{d:'M12 148H348',stroke:'#c8d6cc'});
+ rect(22,169,132,9,'#d7e1da');
+ rect(22,268,132,9,'#d7e1da');
+ rect(34,178,10,90,'#edc279');
+ rect(44,178,100,90,'#cbe1d6');
+ for(const p of vertical){
+  const x=mirror(44+100*p.fromFront/depth),top=p.fromBase>0,y=top?169:277;
+  shape('path',{transform:'translate('+x+' '+y+') scale(1 '+(top?1:-1)+')',
+   d:'M-3 0H3L1.5 3V20L0 23L-1.5 20V3Z M0 -14V-3M-3 -7L0 -3L3 -7',
+   fill:'#50717c',stroke:'#254e43','stroke-width':1.2,'data-return-bolt':top?'top':'bottom'});
+ }
+ for(const p of front){
+  const y=268-90*p.fromBase/b.span,cam=p.kind==='cam';
+  shape('path',{d:'M'+mirror(38)+' '+y+'H'+mirror(cam?54:50),stroke:cam?'#4e596b':'#98631c',
+   'stroke-width':cam?1.6:2.5,'data-return-pair':p.kind});
+  if(cam)shape('circle',{cx:mirror(54),cy:y,r:2.8,fill:'#fff',stroke:'#4e596b'});
+ }
+ label(180,168,'Разрез вдоль опоры');
+ label(180,188,'2 конфирмата сверху');
+ label(180,204,'2 конфирмата снизу');
+ label(180,228,'Стык с планкой');
+ label(180,245,'2 эксцентрика');
+ label(180,261,'2 шканта','#805510');
+ label(180,282,'За опорой '+mmText(b.clearDepth-depth)+' мм');
+ figure.append(el('strong',title),svg);parent.append(figure);
  const heights=a=>a.map(p=>p.fromBase).sort((a,b)=>a-b).map(mmText).join(' и ');
- const row=kind=>across.filter(p=>p.kind===kind);
- const fixing=row('cam').length?'Эксцентрики на '+heights(row('cam'))+' мм, шканты на '+heights(row('dowel'))+' мм':'Два конфирмата на '+heights(across)+' мм';
- parent.append(el('p','От низа планки до осей крепежа. '+fixing+'. Опора крепится к тыльной стороне планки на эксцентрики на '+heights(points.filter(p=>!p.vertical&&p.post))+' мм.'));
+ const pairs=rows=>'эксцентрики на '+heights(rows.filter(p=>p.kind==='cam'))+' мм, шканты на '+heights(rows.filter(p=>p.kind==='dowel'))+' мм';
+ const fixing=across.some(p=>p.kind==='cam')?pairs(across):'два конфирмата на '+heights(across)+' мм';
+ parent.append(el('p','От низа планки до осей крепежа. К боковине — '+fixing+'. В передний торец опоры — '+pairs(front)+'.'));
  for(const high of [false,true]){
-  const end=vertical.filter(p=>Boolean(p.fromBase)===high);
-  parent.append(el('p',(high?'Сверху':'Снизу')+' · шкант в планке в '+mmText(end.find(p=>!p.post).fromWall)+' мм от стенки. Конфирматы в опоре в '+
-   end.filter(p=>p.post).map(p=>mmText(p.fromFront)).join(' и ')+' мм от её переднего торца.'));
+  const end=vertical.filter(p=>(p.fromBase>0)===high);
+  parent.append(el('p',(high?'Сверху через полку':'Снизу через '+lower)+' — два конфирмата в опору, '+
+   end.map(p=>p.fromFront).sort((a,b)=>a-b).map(mmText).join(' и ')+' мм от её переднего торца.'));
  }
 }
 
@@ -192,7 +219,9 @@ function hardwareDetails(box,current){
    if(current.swingReturn){
     if(current.railBeforeHinges&&current.railBeforeHinges!==rail.length)
      box.append(el('p','Из-за петель направляющая '+current.railBeforeHinges+' мм заменена на '+rail.length+' мм той же серии.'));
-    box.append(el('p','Сначала соедините опору с планкой и установите узел на нижнюю деталь. Верхнюю полку ставьте последней, после установки шкантов.'));
+    box.append(el('strong','Сборка Г-образной проставки'),
+     el('p','Сначала закрепите планку на боковине. Верх и низ планки оставьте свободными. Заведите опору за штоки, сдвиньте к боковине и потяните на себя. Затяните эксцентрики со стороны шуфляд.'),
+     el('p','Вкрутите по два конфирмата сверху и снизу до установки направляющих. Оставьте доступ под дном до установки шкафа на цоколь. Если за опорой мало места для обхода штоков, собирайте узел до монтажа задней стенки.'));
    }else if(current.hingeDepthFit)box.append(el('p','Блок утоплен на '+current.hingeSetback+' мм для прохода петель.'+
     (current.railBeforeHinges!=null&&current.railBeforeHinges!==rail.length?' Направляющая '+current.railBeforeHinges+' мм заменена на '+rail.length+' мм той же серии.':'')));
    else if(current.hingeSetback)box.append(el('p','Зазор от закрытой двери до фасадов шуфляд — 5 мм для прохода чашки петли.'));

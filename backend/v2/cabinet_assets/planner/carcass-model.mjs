@@ -531,7 +531,7 @@ export function buildCarcass(input={},options={}){
         const nose=items.find(p=>p.item_id===id+'-nose');
         const edge=nose.x+(side==='left'?-1:1)*nose.width/2;
         b.returnFixings[side]={depth:post.depth,points:joints.filter(j=>[id,id+'-nose'].includes(j.joined_panel_id)).map(j=>({
-          kind:j.joint_part,post:j.joined_panel_id===id,vertical:Math.abs(j.joint_roll_deg)===90,
+          kind:j.joint_part,post:j.joined_panel_id===id,vertical:Math.abs(j.joint_roll_deg)===90,throughBottom:j.host_blank_id===prefix+':bottom',
           x:j.position.x,y:j.position.y,z:j.position.z,fromBase:j.position.y-post.elevation_mm,
           fromWall:Math.abs(j.position.x-edge),fromFront:post.z+post.depth/2-j.position.z
         }))};

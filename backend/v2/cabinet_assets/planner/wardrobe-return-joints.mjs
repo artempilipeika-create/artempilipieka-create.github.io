@@ -68,14 +68,21 @@ export function returnJoints(items,existing,fittings,confirmats){
        bottom<wall.elevation_mm||top>wall.elevation_mm+wall.height||Math.abs(z-at(wall).z)+9>wall.depth/2+.01||
        rails.some(r=>r.front>front+.01||r.front-r.length<front-post.depth-.01))throw Error(error);
 
-    // Studs enter the back of the strip. Cups open towards the drawer,
-    // clear of the entire guide flange and its mounting screws.
-    const inset=Math.min(80,Math.floor(h/4)),cams=[];
-    for(const target of [inset,h-inset]){
-     const y=choose(14,h-14,target,v=>cams.every(a=>Math.abs(a-v)>=28)&&
-      rails.every(r=>bottom+v<r.bottom-9||bottom+v>r.top+9),'двух эксцентриков опоры');
-     cams.push(y);
-     joint('cam',nose,post,x,bottom+y,front,left?90:270,left?180:0,true);
+    // Both members of each pair enter the FRONT edge of the post. They
+    // share an insertion axis so the post can slide onto the fixed strip.
+    // Move the entire 32 mm pair out of the guide and its mounting screws.
+    const inset=Math.min(80,Math.floor(h/4)),postYs=[];
+    for(const dir of [1,-1]){
+     const offsets=[0,dir*32];
+     const y=choose(14,h-14,dir===1?inset:h-inset,v=>offsets.every(d=>{
+      const a=v+d;
+      return a>=14&&a<=h-14&&postYs.every(b=>Math.abs(a-b)>=18)&&
+       rails.every(r=>bottom+a<r.bottom-9||bottom+a>r.top+9);
+     }),'двух пар «эксцентрик и шкант» между планкой и опорой');
+     for(const d of offsets){
+      postYs.push(y+d);
+      joint(d?'dowel':'cam',nose,post,x,bottom+y+d,front,left?90:270,left?180:0,true);
+     }
     }
     const visible=endMethod(s,'confirmat',hostKey)==='cam_dowel',wallYs=[];
     for(const dir of [1,-1]){
@@ -83,7 +90,7 @@ export function returnJoints(items,existing,fittings,confirmats){
      const y=choose(14,h-14,dir===1?inset:h-inset,v=>offsets.every(d=>{
       const a=v+d;
       return a>=14&&a<=h-14&&wallYs.every(b=>Math.abs(a-b)>=18)&&
-       (width>=65||cams.every(b=>Math.abs(a-b)>=15))&&
+       (width>=65||postYs.every(b=>Math.abs(a-b)>=15))&&
        occupied.every(p=>p.host!==wall.item_id||Math.hypot(p.y-bottom-a,p.z-z)>=12);
      }),'крепления лицевой планки к стойке');
      for(const d of offsets){
@@ -91,8 +98,8 @@ export function returnJoints(items,existing,fittings,confirmats){
       joint(visible?(d?'dowel':'cam'):'confirmat',wall,nose,edge,bottom+y+d,z,0,left?0:180,true);
      }
     }
-    // One blind dowel in each end of the strip. Two through confirmats
-    // per end of the post. Stagger opposing seats on shared shelves.
+    // Keep both ends of the strip free. Only the post is screwed through
+    // the horizontals. Stagger opposing seats on shared shelves.
     for(const [y,dir] of [[bottom,1],[top,-1]]){
      const horizontal=members.find(p=>p.blank_axis==='horizontal'&&(p.rotation??0)===angle&&
       (p===get('bottom')||fixedShelfScheme(p))&&near(p.elevation_mm+(dir===1?p.height:0),y)&&
@@ -106,19 +113,6 @@ export function returnJoints(items,existing,fittings,confirmats){
       if(p.kind==='cam'&&Math.hypot(dx-34,dz)<13)return false;
       return dx>=(p.kind==='dowel'?30:41)||dz>=10;
      });
-     let pin;
-     try{
-      pin=choose(9,width-9,width/2,v=>clear(edge+sign*v,z)&&
-      Math.abs(edge+sign*v-at(horizontal).x)+5<=horizontal.width/2&&
-      (v>44||wallYs.every(a=>Math.abs(bottom+a-y)>34)),'шканта в торце планки');
-     }catch(error){
-      if(width<60){
-       if(bank.swingReturn[side]==null)error.widerReturn={slot,side};
-       error.message+=' Для обхода крепежа полки увеличьте ширину планки '+(left?'слева':'справа')+' до 60 мм.';
-      }
-      throw error;
-     }
-     joint('dowel',horizontal,nose,edge+sign*pin,y,z,0,dir*90,true);
      for(const target of [70,post.depth-70]){
       const depth=choose(50,post.depth-25,target,v=>clear(x,front-v)&&
         Math.abs(front-v-at(horizontal).z)+10<=horizontal.depth/2&&

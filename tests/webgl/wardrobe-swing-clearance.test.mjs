@@ -184,8 +184,24 @@ test('L returns keep a full drawer stroke at 90° without chasing narrow gaps or
     const rails=wardrobeHardware(items).filter(i=>i.aks_kind==='rail'||i.aks_kind==='concealed');
     assert.equal(rails.filter(i=>[i.host_blank_id,i.other_host_id].includes(post.item_id)).length,3);
    }
-   for(const p of d.returnFixings[side].points.filter(p=>p.kind==='cam'&&p.post))
+   const points=d.returnFixings[side].points;
+   const front=points.filter(p=>p.post&&!p.vertical);
+   assert.deepEqual(front.map(p=>p.kind),['cam','dowel','cam','dowel']);
+   assert.equal(front[1].fromBase-front[0].fromBase,32);
+   assert.equal(front[3].fromBase-front[2].fromBase,-32);
+   for(const p of front){
+    assert.equal(p.fromFront,0);
+    assert.equal(p.fromWall,nose.width-9);
     assert.ok(d.faces.every(face=>Math.abs(p.fromBase+d.base-face.railY)>30));
+    if(nose.width<65)assert.ok(points.filter(q=>!q.post).every(q=>Math.abs(p.y-q.y)>=15));
+   }
+   assert.ok(points.every(p=>!p.vertical||p.post&&p.kind==='confirmat'));
+   for(const level of [0,d.span]){
+    const bolts=points.filter(p=>p.vertical&&p.fromBase===level);
+    assert.equal(bolts.length,2);
+    assert.ok(bolts.every(p=>p.fromWall===nose.width-9&&p.fromFront>=50&&p.fromFront<=post.depth-25));
+    assert.ok(Math.abs(bolts[0].fromFront-bolts[1].fromFront)>=14);
+   }
    assert.deepEqual(wardrobeSpec(spec),spec);
    checkTravel(items);
   }
@@ -208,7 +224,11 @@ test('common two-door bank keeps both front strips inside the specified width an
   assert.deepEqual(['cam','dowel','confirmat'].map(kind=>list.filter(j=>j.joint_part===kind).length),counts);
   assert.equal(list.filter(j=>j.joined_panel_id===id&&j.host_blank_id===nose.item_id&&j.joint_part==='cam').length,2);
   assert.equal(list.filter(j=>j.joined_panel_id===id&&Math.abs(j.joint_roll_deg)===90&&j.joint_part==='confirmat').length,4);
-  assert.equal(list.filter(j=>j.joined_panel_id===nose.item_id&&Math.abs(j.joint_roll_deg)===90&&j.joint_part==='dowel').length,2);
+  assert.equal(list.filter(j=>j.joined_panel_id===nose.item_id&&Math.abs(j.joint_roll_deg)===90).length,0);
+  assert.equal(list.filter(j=>j.host_blank_id===nose.item_id&&j.joined_panel_id===id&&j.joint_part==='dowel').length,2);
+  const wall=list.filter(j=>j.joined_panel_id===nose.item_id);
+  assert.ok(wall.every(j=>j.host_blank_id==='qa:'+side));
+  assert.deepEqual(wall.map(j=>j.joint_part),side==='left'?['cam','dowel','cam','dowel']:['confirmat','confirmat']);
   assert.equal(drawerCamSeats(post,items).length,2);
   assert.equal(drawerCamSeats(nose,items).length,side==='left'?2:0);
   assert.ok(list.every(j=>j.source_file&&j.source_sha256.length===64));

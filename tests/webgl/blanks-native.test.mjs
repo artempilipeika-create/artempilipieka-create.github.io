@@ -341,6 +341,57 @@ test('visible dresser lid mounts on cams inside both side walls in every rotatio
  }
 });
 
+test('BAZIS places return dowels through the strip back, cams towards the drawer and screws from outside',()=>{
+ const {obj,c}=setup('0000');
+ for(const rotation of [0,90,180,270]){
+  const visibleLeft=rotation%180===0;
+  const spec=wardrobeSpec({width:900,height:1800,depth:600,thickness:18,sections:1,sectionShelves:[1],
+   back:true,clearLayout:true,shelfLevels:[[{mode:'floor',mm:680}]],
+   assembly:{visibleLeft,visibleRight:!visibleLeft},
+   front:{swing:'pair',offset:90,hinges:{'door-left':{article:'71B7550',manual:true},'door-right':{article:'71B7550',manual:true}}},
+   drawerBanks:[{kind:'internal',layout:'equal',gap:20,faces:[{height:null},{height:null},{height:null}],
+    swingReturn:{left:60,right:65}}]});
+  const items=placeCarcass(buildCarcass(spec,{idPrefix:'g'}),{x:745,z:320,elevation_mm:140,rotation})
+   .map(it=>({...it,assistant_carcass:{spec,group_id:'g'}}));
+  const joints=nativeCarcassJoints(items);
+  const local=(x,y=0)=>{const a=obj.ToGlobal({x,y,z:0});return {...localPoint(a,rotation),y:a.y};};
+  for(const [side,sign] of [['left',1],['right',-1]]){
+   const id='g:drawer-0-spacer-'+side,post=items.find(p=>p.item_id===id),nose=items.find(p=>p.item_id===id+'-nose');
+   const center=localPoint(post,rotation),face=localPoint(nose,rotation),front=center.z+post.depth/2;
+   const visible=side==='left'?visibleLeft:!visibleLeft;
+   const rows=joints.filter(j=>[id,nose.item_id].includes(j.joined_panel_id));
+   assert.equal(rows.length,visible?12:10);
+   for(const j of rows){
+    c.resizeAndPlace(obj,j,[]);
+    const a=local(0),b=local(1);
+    if(j.joined_panel_id===nose.item_id){
+     assert.equal(j.host_blank_id,'g:'+side);
+     close(a.x,face.x-sign*nose.width/2);close(a.z,face.z);
+     close(b.x-a.x,sign);close(b.y,a.y);close(b.z,a.z);
+     if(j.joint_part==='cam')close(local(34,-9).z,face.z-9);
+    }else if(j.host_blank_id===nose.item_id){
+     assert.ok(['cam','dowel'].includes(j.joint_part));
+     close(a.x,center.x);close(a.z,face.z-9);close(a.z,front);
+     close(b.x,a.x);close(b.y,a.y);close(b.z-a.z,-1);
+     if(j.joint_part==='cam'){
+      const cup=local(34,-9);
+      close(cup.x,center.x+sign*9);close(cup.z,front-34);
+     }
+    }else{
+     assert.equal(j.joint_part,'confirmat');
+     const host=items.find(p=>p.item_id===j.host_blank_id);
+     const bottom=host.item_id==='g:bottom',dir=bottom?1:-1;
+     assert.equal(host.blank_axis,'horizontal');
+     close(a.y,post.elevation_mm+(bottom?0:post.height));close(a.x,center.x);
+     close(b.x,a.x);close(b.z,a.z);close(b.y-a.y,dir);
+     close(local(-host.height).y,host.elevation_mm+(bottom?0:host.height));
+     assert.ok([70,post.depth-70].includes(front-a.z));
+    }
+   }
+  }
+ }
+});
+
 test('PRIME 112595 native blank, cup and two plate holes on each side after all room rotations',async()=>{
  const {doorHinges}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-hinges.mjs');
  for(const rotation of [0,90,180,270]){

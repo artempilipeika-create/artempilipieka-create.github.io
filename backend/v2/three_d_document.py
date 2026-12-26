@@ -470,7 +470,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
             section,_,_=niche_address(int(slot))
             outside = section==(0 if side=='left' else spec['sections']-1)
             visible = outside and (spec.get('assembly') or {}).get('visible'+side.capitalize())
-            # Two cam studs in the nose and two dowels in the horizontals.
+            # Two cam/dowel pairs from the strip into the front edge of the post.
             # Two screws at each post end, two additional screws or cam/dowel
             # pairs at the carcass. Charge the complete L once on its post.
             return [*rows,*_prime_fixings(4 if visible else 2),_row('Конфирмат 7×50',4 if visible else 6)],''

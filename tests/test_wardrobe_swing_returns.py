@@ -38,6 +38,15 @@ def test_swing_returns_roundtrip(family):
     assert by_key['drawer-0-0-face']['width'] == 741
     spec = by_key['left']['assistant_carcass']['spec']
     assert spec['drawerBanks'][0]['swingReturn'] == {'left': 60, 'right': 60}
+    # Export again from the normalized save, not the pre-save questionnaire.
+    export = """
+        import {readFileSync} from 'node:fs';
+        import {nativeCarcassJoints} from './backend/v2/cabinet_assets/planner/carcass-joints.mjs';
+        const items=JSON.parse(readFileSync(0,'utf8'));
+        console.log(JSON.stringify(nativeCarcassJoints(items).filter(j=>j.joined_panel_id.includes('-spacer-'))));
+    """
+    joints = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', export],
+                                               input=json.dumps(scene['items']).encode()))
     _, _, drilling = ratebook()
     for side, pairs, bolts in [('left', 4, 4), ('right', 2, 6)]:
         key = 'drawer-0-spacer-' + side
@@ -45,7 +54,16 @@ def test_swing_returns_roundtrip(family):
         assert nose['width'] == 60 and nose['blank_edge_code'] == '1111'
         assert not hardware_for(nose)[0]
         rows, _ = hardware_for(by_key[key])
-        assert sorted(row['qty'] for row in rows) == sorted([pairs, pairs, bolts])
+        post = by_key[key]['item_id']
+        fixings = [j for j in joints if j['joined_panel_id'] in (post, nose['item_id'])]
+        for kind, prefix, qty in [('cam', 'Эксцентрик', pairs), ('dowel', 'Шкант', pairs),
+                                  ('confirmat', 'Конфирмат', bolts)]:
+            assert sum(j['joint_part'] == kind for j in fixings) == qty
+            assert sum(row['qty'] for row in rows if row['name'].startswith(prefix)) == qty
+        assert sum(j['host_blank_id'] == nose['item_id'] and j['joined_panel_id'] == post and
+                   j['joint_part'] == 'dowel' for j in fixings) == 2
+        assert all(j['joined_panel_id'] == post and j['joint_part'] == 'confirmat'
+                   for j in fixings if abs(j['joint_roll_deg']) == 90)
         assert not any(row.get('article') == '12867' for row in rows)
         for row in rows:
             assert drill_key(by_key[key], row, drilling) in drilling

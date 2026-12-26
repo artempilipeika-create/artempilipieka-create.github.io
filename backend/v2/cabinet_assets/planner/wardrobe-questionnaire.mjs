@@ -226,20 +226,7 @@ export function wardrobeSpec(f){
  }
  refreshPullGroups(spec);
  const group_id='questionnaire';
- let built;
- // A 50 mm strip may leave no dowel seat beside an existing shelf cam.
- // Only enlarge an automatic strip. Rebuild before testing the other side.
- for(;;){
-  try{
-   built=fitDrawerHingeDepths(spec,group_id);
-   break;
-  }catch(error){
-   if(!error.widerReturn)throw error;
-   const {slot,side}=error.widerReturn,field=side==='left'?'spacerLeftMm':'spacerRightMm';
-   if(spec.drawerBanks[slot][field]>=60)throw error;
-   spec.drawerBanks[slot][field]=60;
-  }
- }
+ const built=fitDrawerHingeDepths(spec,group_id);
  if(spec.overallWidth!=null&&built.width!==spec.overallWidth)throw Error('Деталь выступает за общую ширину шкафа на '+(built.width-spec.overallWidth)+' мм. Проверьте длину закладной и выступ фасада.');
  if(spec.lighting){
    const eligible=new Set(built.parts.filter(canLight).map(p=>p.key));
