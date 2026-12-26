@@ -1,22 +1,17 @@
 FROM node:22-bookworm-slim AS geometry
-FROM postgres:18-trixie AS pgtools
 FROM python:3.12-slim-trixie
 COPY --from=geometry /usr/local/bin/node /usr/local/bin/node
-# Matching pg_dump/pg_restore major for the existing staging Postgres 18, not a DB server.
-COPY --from=pgtools /usr/lib/postgresql/18/bin/pg_dump /usr/local/bin/pg_dump
-COPY --from=pgtools /usr/lib/postgresql/18/bin/pg_restore /usr/local/bin/pg_restore
-COPY --from=pgtools /usr/lib/x86_64-linux-gnu/libpq.so.5* /usr/lib/x86_64-linux-gnu/
-RUN apt-get update && apt-get install -y --no-install-recommends age libstdc++6 liblz4-1 libzstd1 libgssapi-krb5-2 libldap2 libsasl2-2 \
-    && rm -rf /var/lib/apt/lists/* && pg_dump --version && pg_restore --version && node --version && age --version
+RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* && node --version
 WORKDIR /app
 COPY backend/v2/requirements.txt /app/backend/v2/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/v2/requirements.txt
 COPY backend/__init__.py /app/backend/__init__.py
 COPY backend/v2 /app/backend/v2
-COPY agent /app/agent
-# Package exact native sources once during the image build.
-RUN python -m backend.v2.modern_archive
-# No v9, legacy Bridge, frontend exporters, public files, or default users.
-ENV PYTHONUNBUFFERED=1
+COPY tools/wardrobe_review /app/tools/wardrobe_review
+# Only label the disposable review build. The planner modules are unmodified.
+RUN sed -i 's/СТУДИЯ МЕБЕЛИ/ТЕСТОВЫЙ СТЕНД/g' /app/backend/v2/cabinet_assets/constructor-next.html
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MF_EMAIL_PROVIDER=fake
+USER 10001
 EXPOSE 8000
-CMD ["python","-m","backend.v2.serve"]
+CMD ["python","-m","tools.wardrobe_review.app"]
