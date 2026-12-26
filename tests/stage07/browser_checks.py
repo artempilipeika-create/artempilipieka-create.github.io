@@ -255,6 +255,9 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
 
     assert api.put(access,json={'constructor':True,'constructor_access_until':until.isoformat()}).status_code==200
     page.goto(project_page)
+    # Access was just restored. The constructor loads the project asynchronously,
+    # after sign-in and the catalogue, as it did on the first visit above.
+    expect(page.locator('body')).to_have_attribute('data-planner-ready','true',timeout=45000)
     expect(page.locator('#project-name')).to_have_value(name)
     page.context.clear_cookies()
     row=card()
