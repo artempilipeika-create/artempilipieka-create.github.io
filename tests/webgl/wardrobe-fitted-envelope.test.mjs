@@ -23,6 +23,27 @@ function boards(b,rotation=0,x=0,id='case'){
  const position={x,z:0,elevation_mm:b.spec.elevation,rotation};
  return placeCarcass(b,position).map(it=>({...it,assistant_carcass:{spec:b.spec,group_id:id,position}}));
 }
+test('900 mm stays fixed as the drawing and carcass follow 100 mm fillers on either or both sides',()=>{
+ const f={...fields(),overallWidth:900,overallHeight:2200};
+ prepareHeightFields(f);
+ for(const [surround,width] of [[{left:side(100)},800],[{right:side(100)},800],[{left:side(100),right:side(100)},700],[{},900]]){
+  f.surround=surround;updateBodySize(f);
+  const b=build(f),{svg,caption}=wardrobeDrawing(b,'surround');
+  assert.deepEqual([f.overallWidth,b.width,b.envelope.width,f.width,b.spec.width],[900,900,900,width,width]);
+  assert.equal(part(b,'top').width,width-36);
+  assert.equal(sectionWidths(b.spec).reduce((a,c)=>a+c),width-54);
+  assert.ok(svg.includes('Общая ширина 900 мм'));
+  assert.ok(svg.includes('Корпус '+width+' мм'));
+  for(const name of ['left','right']){
+   assert.equal(svg.includes('data-width-dim="'+name+'"'),Boolean(surround[name]));
+  }
+  const count=Object.keys(surround).length;
+  assert.equal(svg.split('>100 мм</text>').length-1,count);
+  assert.ok(caption.includes((count?'900'+' − 100'.repeat(count)+' = ':'')+width+' мм'));
+  assert.ok(!caption.includes(' + '));
+ }
+});
+
 test('installed size, footing, plinth, machining and native trim agree at every side and rotation',()=>{
  for(const mask of [0,1,2,3])for(const legs of [undefined,feet])for(const elevation of [0,75]){
   const surround={cap:{height:80}};

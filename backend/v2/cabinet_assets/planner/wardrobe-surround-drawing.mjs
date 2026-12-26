@@ -2,6 +2,7 @@ import {footHeight} from './plinth-options.mjs';
 import {panelThickness} from './wardrobe-layout.mjs';
 import {drawerFacades} from './wardrobe-door-layout.mjs';
 import {trimSides} from './wardrobe-surround.mjs';
+import {bodyWidthEquation} from './wardrobe-trim-layout.mjs';
 
 const fmt=v=>Number(v.toFixed(3));
 const number=v=>fmt(v).toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:3});
@@ -23,9 +24,31 @@ function fillerPlan(parts,side,x,y){
   label(x+40,y+70,left?'Слева':'Справа','middle',10);
 }
 
+// Dimension the outer span above the cabinet and the individual parts below.
+// Leaders keep even an 18 mm end panel legible on a tall, narrow wardrobe.
+function widthDimensions(s,g,X,top,floor){
+ const left=X(g.minX),right=X(g.maxX),bodyLeft=X(-s.width/2),bodyRight=X(s.width/2);
+ const y=top-9,base=floor+11,mid=(left+right)/2;
+ const tick=(x,at)=>line(x,at-4,x,at+4);
+ let svg='<g data-width-dim="overall">'+line(left,y,right,y)+tick(left,y)+tick(right,y)+
+  label(mid,y-7,'Общая ширина '+number(g.width)+' мм','middle',13)+'</g>';
+ const center=Math.max(110,Math.min(245,(bodyLeft+bodyRight)/2));
+ svg+='<g data-width-dim="body">'+line(bodyLeft,base,bodyRight,base)+tick(bodyLeft,base)+tick(bodyRight,base)+
+  label(center,base+23,'Корпус '+number(s.width)+' мм','middle',13)+'</g>';
+ for(const side of trimSides){
+  const t=g.sides[side];if(!t)continue;
+  const start=X(t.x-t.span/2),end=X(t.x+t.span/2),x=(start+end)/2;
+  const tag=side==='left'?Math.max(30,Math.min(x,center-89)):Math.min(340,Math.max(x,center+89));
+  svg+='<g data-width-dim="'+side+'">'+rect(start,base-2,end-start,4,sideColor[side])+
+   tick(side==='left'?start:end,base)+line(x,base+2,tag,base+11,muted)+
+   label(tag,base+23,number(t.span)+' мм','middle',12)+'</g>';
+ }
+ return svg;
+}
+
 export function surroundDrawing(built,view){
  const s=built.spec,a=s.surround??{},g=built.envelope,floor=301,total=(s.elevation??0)+g.height;
- const k=Math.min(235/g.width,280/total),X=x=>156+(x-g.centerX)*k,Y=y=>floor-(y+s.elevation)*k;
+ const k=Math.min(235/g.width,266/total),X=x=>156+(x-g.centerX)*k,Y=y=>floor-(y+s.elevation)*k;
  const board=(x,y,w,h,fill)=>rect(X(x),Y(y+h),w*k,h*k,fill);
  const feet=footHeight(s),w=s.width,lo=-w/2;
  let art=board(lo,feet,w,s.height,'#f0f4f1');
@@ -71,18 +94,18 @@ export function surroundDrawing(built,view){
   art+=board(g.capX-g.capLength/2,g.upperTop,g.capLength,a.cap.height,cap);
  }
  const left=X(g.minX),right=X(g.maxX),top=Y(g.height);
- art+=line(left,311,right,311)+line(left,308,left,315)+line(right,308,right,315)+label((left+right)/2,328,g.width+' мм','middle',12);
+ art+=widthDimensions(s,g,X,top,floor);
  const dimX=right+14;
  art+=line(dimX,top,dimX,floor)+line(dimX-4,top,dimX+4,top)+line(dimX-4,floor,dimX+4,floor)+label(dimX+7,(top+floor)/2,number(total)+' мм');
  if(a.upper){
   const y=Y(g.bodyTop);
   art+=line(left-12,y,left,y,muted)+label(left-15,y+3,number(s.elevation+g.bodyTop),'end',10);
  }
- let row=349;
+ let row=356;
  for(const side of trimSides){
   const t=g.sides[side];if(!t)continue;
   const lengths=t.pieces.map(p=>number(p.height)).join(' + ');
-  art+=rect(46,row-9,9,9,sideColor[side])+label(62,row,(side==='left'?'Слева':'Справа')+' · '+lengths+' мм');row+=16;
+  art+=rect(46,row-9,9,9,sideColor[side])+label(62,row,(side==='left'?'Слева':'Справа')+' · высота '+lengths+' мм');row+=16;
  }
  const fillers=trimSides.filter(side=>g.sides[side]&&!g.sides[side].end);
  if(fillers.length){
@@ -97,9 +120,7 @@ export function surroundDrawing(built,view){
   art+=line(postX+12,y+14,193,y+14,muted)+line(postX+12,y+14+span,193,y+14+span,muted)+line(189,y+14,189,y+14+span,muted)+label(199,y+19,t.projection+' мм от боковины','start',10);
   row=y+20+span;
  }
- const terms=[w,...trimSides.map(side=>g.sides[side]?.span??0).filter(Boolean)];
- const widthText=s.overallWidth!=null&&terms.length>1?[g.width,...terms.slice(1)].join(' − ')+' = '+w+' мм по корпусу, всего '+g.width:
-  g.width===terms.reduce((n,x)=>n+x,0)&&terms.length>1?terms.join(' + ')+' = '+g.width:g.width;
+ const widthText='Ширина корпуса '+bodyWidthEquation(s,g.width);
  return {svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 '+(row+5)+'" role="img" aria-label="Шкаф в сборе" data-view="'+view+'">'+art+'</svg>',
-  caption:'Ширина по месту '+widthText+' мм. От пола до верха '+number(total)+' мм.'};
+  caption:widthText+'. От пола до верха '+number(total)+' мм.'};
 }

@@ -38,7 +38,7 @@ test('assembled envelope, donor boards and edge schedules match the agreed quest
  assert.deepEqual([door.width,door.height,door.elevation_mm,door.blank_edge_thickness_mm],[497,537,2081.5,1]);
  assert.equal(part(b,'mezz-bottom').elevation_mm,2080);
  assert.deepEqual([part(b,'mezz-divider').blank_length_mm,part(b,'mezz-divider').elevation_mm],[504,2098]);
- assert.match(surroundDrawing(b,'surround').caption,/1000 \+ 100 \+ 18 = 1118/);
+ assert.match(surroundDrawing(b,'surround').caption,/1118 − 100 − 18 = 1000 мм/);
  for(const rotation of [0,90,180,270]){
   const rows=placeCarcass(b,{x:1000,z:1300,elevation_mm:0,rotation});
   const bounds=prop=>{const dims=rotation%180===0?['width','depth']:['depth','width'];const dim=dims[prop==='x'?0:1];return [Math.min(...rows.map(it=>it[prop]-it[dim]/2)),Math.max(...rows.map(it=>it[prop]+it[dim]/2))];};

@@ -1,5 +1,5 @@
 import {divideParts,onHalfMm} from './part-size.mjs';
-import {footHeight,plinthPanel,trimAllowance} from './plinth-options.mjs';
+import {footHeight,plinthPanel,trimAllowance,trimWidth} from './plinth-options.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {drawerSections} from './wardrobe-drawers.mjs';
 import {facadeLayout,drawerFacades} from './wardrobe-door-layout.mjs';
@@ -28,6 +28,14 @@ export function savedTrimExtension(s){
 }
 export const lowerBodyHeight=s=>s.overallHeight-stackOutsideBody(s)-savedTrimExtension(s);
 export const bodyWidth=s=>s.overallWidth==null?s.width:s.overallWidth-trimAllowance(s);
+// Both the form and the SVG start with the installed width. For an older
+// assembly the drawn envelope supplies that dimension without moving parts.
+export function bodyWidthEquation(s,overall=s.overallWidth??s.width+trimAllowance(s)){
+ const spans=trimSides.map(side=>trimWidth(s.surround?.[side])).filter(Boolean);
+ const display=n=>mm(n).toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:3});
+ return spans.length&&Math.abs(overall-trimAllowance(s)-s.width)<.001?
+  [overall,...spans].map(display).join(' − ')+' = '+display(s.width)+' мм':display(s.width)+' мм';
+}
 export function updateBodySize(fields){
  fields.width=bodyWidth(fields);
  if(fields.overallHeight!=null)fields.height=lowerBodyHeight(fields);

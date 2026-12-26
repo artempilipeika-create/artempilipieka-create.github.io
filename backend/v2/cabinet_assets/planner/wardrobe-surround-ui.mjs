@@ -2,10 +2,10 @@ import {gripSelector,pullSetting} from './handle-groups.mjs';
 import {snapPartField} from './part-size.mjs';
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
-import {footHeight,trimWidth,plinthExtension} from './plinth-options.mjs';
+import {footHeight,plinthExtension} from './plinth-options.mjs';
 import {loftSpringOptions,upperLiftNote} from './kitchen-loft-hardware.mjs';
 import {trimSides,upperPush} from './wardrobe-surround.mjs';
-import {lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
+import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
 
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
@@ -34,7 +34,7 @@ function select(ui,box,label,options,value,change){
 }
 const mm=value=>Number(value.toFixed(3)).toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:3});
 export function heightControl(ui){
- const width=el('p');width.className='wardrobe-height-result';width.dataset.bodyWidth='';ui.form.append(width);
+ const width=el('p');width.className='wardrobe-height-result';width.dataset.bodyWidth='';width.setAttribute('aria-live','polite');ui.form.append(width);
  ui.number('overallHeight','Общая высота шкафа от пола, мм',200,5000);
  const result=el('p');result.className='wardrobe-height-result';result.dataset.bodyHeight='';ui.form.append(result);
 }
@@ -42,9 +42,9 @@ export function updateHeights(ui,built){
  const f=ui.fields,h=lowerBodyHeight(f),body=ui.form.querySelector('[data-body-height]');
  const width=ui.form.querySelector('[data-body-width]');
  if(width&&f.overallWidth!=null){
-  const offsets=trimSides.map(side=>trimWidth(f.surround?.[side])).filter(Boolean);
-  width.textContent=Number.isFinite(f.width)?'Общая ширина с планками '+mm(f.overallWidth)+' мм'+
-   (offsets.length?' · корпус '+[f.overallWidth,...offsets].map(mm).join(' − ')+' = '+mm(f.width)+' мм':''):'Введите ширину шкафа и планок.';
+  width.textContent=Number.isFinite(f.width)?
+   (f.surround?.left||f.surround?.right?'Ширина корпуса '+bodyWidthEquation(f):'Общая ширина с планками '+mm(f.overallWidth)+' мм'):
+   'Введите ширину шкафа и планок.';
  }
  if(body){
   const names=[['установка',f.elevation],['опоры',footHeight(f)],['антресоль',f.surround?.upper?.height],['закладная',f.surround?.cap?.height]].filter(([,n])=>n);
