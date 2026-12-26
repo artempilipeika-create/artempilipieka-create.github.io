@@ -145,7 +145,7 @@ test('manual divider datums produce exact openings and front setbacks through sa
  assert.deepEqual(sectionWidths(update.spec),[376,376,376]);
 });
 
-test('reopening the build wizard defaults to a new wardrobe with the previous one selected',()=>{
+test('reopening the build wizard defaults to a new wardrobe with the previous one selected',async()=>{
  const {a}=setup();
  applyAssistantPlan(a,prepareAssistantPlan(a,{action:'create',spec}));
  const options=[];
@@ -154,7 +154,9 @@ test('reopening the build wizard defaults to a new wardrobe with the previous on
  try{
   const ui={app:{adapter:a},mode:{setAttribute(){},replaceChildren(){options.length=0;},append(option){options.push(option.value);}},
    reset(){},dialog:{showModal(){},toggleAttribute(){},querySelector(){return {}; }},steps:[{focus(){}}]};
-  AssistantUI.prototype.open.call(ui);
+  await AssistantUI.prototype.open.call(ui);
+  assert.equal(typeof ui.wardrobePanels.startWardrobeControls,'function');
+  assert.equal(ui.dresserUI,undefined);
   assert.deepEqual(options,['create','update']);
   assert.equal(ui.mode.value,'create');
  }finally{
