@@ -1,4 +1,4 @@
-import {selection as frameSelection,colors as frameColors,glass as insertGlass} from './modus-options.mjs';
+import {selection as frameSelection,colors as frameColors,glass as insertGlass,REED_PITCH_MM} from './modus-options.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
@@ -162,7 +162,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
       drawing+=mark(p.x,p.y,p.width,p.height,insertGlass[id][1]);
       if(id.startsWith('reeded')){
        drawing+='<g data-reeded="'+id+'" opacity=".65">';
-       for(let x=0;x<p.width;x+=Math.max(10,3/k))drawing+=mark(p.x+x,p.y,Math.min(p.width-x,1/k),p.height,'#f3fafb');
+       for(let x=0;x<p.width;x+=Math.max(REED_PITCH_MM,3/k))drawing+=mark(p.x+x,p.y,Math.min(p.width-x,1/k),p.height,'#f3fafb');
        drawing+='</g>';
       }
      }

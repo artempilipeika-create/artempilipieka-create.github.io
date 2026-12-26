@@ -1,7 +1,7 @@
 import {pullPieces} from './modus-swing.mjs';
 import * as THREE from './vendor/three.module.js';
 import {sections} from './modus-frame-sections.mjs';
-import {optionsFor,colors,glass,isReeded} from './modus-options.mjs';
+import {optionsFor,colors,glass,isReeded,REED_PITCH_MM} from './modus-options.mjs';
 import {handleFor} from './modus-handle.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
@@ -19,7 +19,8 @@ export function frameMaterial(view,base,finish,transparent){
    // four-millimetre blank and its mounting plane for every pane.
    const data=new Uint8Array(64*4);
    for(let i=0;i<64;i++){
-    const phase=i*Math.PI/32,shade=207+46*Math.cos(phase);
+    // Keep a bright and dark half-period when reduced to two texels per rib.
+    const phase=(i+.5)*Math.PI/32,shade=184+71*Math.sin(phase);
     data.set([shade,shade,shade,255],i*4);
    }
    const map=new THREE.DataTexture(data,64,1,THREE.RGBAFormat);
@@ -67,9 +68,11 @@ export function drawModusFrame(view,group,it,ghost,S){
   tint(view.mesh(group,'frame',geo,key,0,0,-D/2,null,ghost),metal);
  }
  for(const [i,p] of panes.entries()){
-  const m=view.box(group,'glass',p.width,p.height,4,p.x+(p.width-W)/2,p.y+p.height/2,p.z+2-D/2,null,ghost,0);
-  const id=selected.glass[i];
-  tint(m,[...glass[id].slice(1),...(isReeded(id)?[Math.max(1,Math.round(p.width/10))]:[])]);
+  const id=selected.glass[i],reeded=isReeded(id);
+  // Physical UVs are in metres. Align V with the uprights so the relief
+  // varies along U across the pane, on both its front and its back.
+  const m=view.box(group,'glass',p.width,p.height,4,p.x+(p.width-W)/2,p.y+p.height/2,p.z+2-D/2,null,ghost,0,reeded?{axis:'y'}:null);
+  tint(m,[...glass[id].slice(1),...(reeded?[1000/REED_PITCH_MM]:[])]);
  }
  for(const [x,y,z,w,h,d] of pullPieces(pull))
   tint(view.box(group,'frame',w,h,d,x+w/2-W/2,y+h/2,z+d/2-D/2,null,ghost,0),metal);

@@ -8,8 +8,9 @@ import {frameSetting} from '../../backend/v2/cabinet_assets/planner/modus-frame.
 import {blanksCSV} from '../../backend/v2/cabinet_assets/planner/blanks-model.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
 import {plinthFeet} from '../../backend/v2/cabinet_assets/planner/plinth-options.mjs';
-import {frameMaterial} from '../../backend/v2/cabinet_assets/planner/modus-frame-mesh.mjs';
-import {MeshStandardMaterial} from '../../backend/v2/cabinet_assets/planner/vendor/three.module.js';
+import {drawModusFrame,frameMaterial} from '../../backend/v2/cabinet_assets/planner/modus-frame-mesh.mjs';
+import {MeshFactory} from '../../backend/v2/cabinet_assets/planner/module-mesh.mjs';
+import {Group,MeshStandardMaterial} from '../../backend/v2/cabinet_assets/planner/vendor/three.module.js';
 
 function setup(feet,front={},extra={}){
  const spec=wardrobeSpec({width:900,height:2100,depth:580,thickness:18,sections:1,sectionShelves:[1],
@@ -96,4 +97,29 @@ test('reeded inserts in 3D, drawing, and parts list',()=>{
  assert.equal(material.map.repeat.x,45);
  assert.equal(material.bumpMap,material.map);
  assert.equal(frameMaterial(view,base,['#b5d5db',.43],false).map,null);
+});
+test('Modus ribs follow the uprights on both faces of each glass pane',()=>{
+ const factory=new MeshFactory({material:()=>null},()=>{});
+ for(const id of ['reeded','reeded-bronze','reeded-graphite','clear']){
+  const hinge=frameSetting('MZ 13',null,{finish:'A21',mount:'overlay',glass:[id]});
+  const {part}=setup({floorGap:12},{hinges:{'door-left':hinge,'door-right':hinge}});
+  for(const side of ['left','right']){
+   const group=new Group();
+   drawModusFrame(factory,group,part('door-'+side),false,.001);
+   const pane=group.children.find(m=>m.userData.role==='glass');
+   const map=pane.material.map;
+   if(id==='clear'){assert.equal(map,null);continue;}
+   const {position,normal,uv}=pane.geometry.attributes;
+   assert.equal(pane.material.bumpMap,map);
+   for(const z of [-1,1]){
+    const corners=Array.from({length:position.count},(_,i)=>i).filter(i=>normal.getZ(i)===z);
+    assert.equal(corners.length,4);
+    for(const i of corners){
+     const dx=position.getX(i)-position.getX(corners[0]);
+     const cycles=(uv.getX(i)-uv.getX(corners[0]))*map.repeat.x;
+     assert.ok(Math.abs(cycles-dx*80)<1e-4,'the pattern must vary only across the width, at a constant 12.5 mm pitch');
+    }
+   }
+  }
+ }
 });

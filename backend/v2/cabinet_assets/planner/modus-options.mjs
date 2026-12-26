@@ -7,6 +7,8 @@ export const factoryCodes=Object.keys(factory);
 export const allowedGlass=(code,id)=>code==='MF 70'?id==='tempered':id!=='tempered';
 
 export const {colors,glass}=catalog;
+// Display pitch for the vertical flutes, independent of the cutting dimensions.
+export const REED_PITCH_MM=12.5;
 export const isReeded=id=>id==='reeded'||id?.startsWith('reeded-');
 // Miniatures, frame details and the wardrobe drawing use the same pane type.
 export function drawPane(box,x,y,w,h,id){
