@@ -128,6 +128,7 @@ function ceilingJoint(s,facades,upperTop,legacyTrimPosts,projection){
   ends[side]=sign*(s.width/2-(upper?s.thickness:panelThickness(s,side)));
   if(visible)notes.push({side,text:name+' до потолка · '+length+' + '+cap.height+' = '+(length+cap.height)+' мм.'+
    (steps[key]?' Верхний выступ '+projection+' мм, глубина заготовки '+(depth+projection)+' мм.':'')+
+   ' Заготовка '+(length+cap.height)+' × '+(depth+projection)+' мм.'+
    (t&&(t.heightMode==='full'||t.heightMode==='body')?' Боковая деталь также продлена до потолка, чтобы закрыть зазор.':'')});
  }
  return {extensions,steps,notes,capX:cap?.length!=null?0:(ends.left+ends.right)/2,capLength:cap?.length??ends.right-ends.left};

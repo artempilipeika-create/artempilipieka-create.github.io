@@ -1,3 +1,4 @@
+import {checkHinge,fitIssue} from './hardware-fit.mjs';
 import {articleChoices} from './article-picker.mjs';
 import {chooseHinge,compatibleHinge} from './wardrobe-push-ui.mjs';
 import {specialApplications,plateFits,applicationHinge,hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
@@ -28,14 +29,22 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   if(!rowFrontMode(f.swing)&&!Object.keys(assignments).some(k=>onDivider(f,k)))delete f.hingeDivider;
   ui.changed(true);
  }
+ const candidate=fit=>({article:fit.article,manual:true,...(current.push?{push:current.push}:{}),
+   ...(current.recess!=null?{recess:current.recess}:{}),...(current.central?{central:true}:{}),
+   ...(current.plate&&plateFits(fit,{sku:current.plate,finish:fit.finish})?{plate:current.plate}:{})});
+ const available=Object.values(hingeCatalogue).filter(p=>p.frame===product.frame&&p.kind===product.kind&&compatibleHinge(p,current.push)&&
+  (p.article===current.article||!fitIssue(()=>checkHinge(ui,key,candidate(p)))));
  const brands=el('div');brands.className='wardrobe-subsections';brands.setAttribute('role','group');brands.setAttribute('aria-label','Производитель петель');
  for(const brand of ['AKS','Blum']){
   const selected=hingeBrand(product)===brand;
+  if(!selected&&!available.some(p=>hingeBrand(p)===brand))continue;
   const b=button(brand==='Blum'?'Blum · премиум':'AKS',()=>{
    if(selected)return;
-   const fit=chooseHinge(product.kind,current.push,current.article,product.frame??'board',brand);
+   const preferred=chooseHinge(product.kind,current.push,current.article,product.frame??'board',brand);
+   const fit=available.includes(preferred)?preferred:available.find(p=>hingeBrand(p)===brand);
    if(!fit)return;
    const article=fit.article==='71B3550'?applicationHinge({...s,front:f},key):fit.article;
+   if(!available.some(p=>p.article===article))return set(candidate(fit));
    set({article,...(current.push?{push:current.push}:{}),...(current.recess!=null?{recess:current.recess}:{}),...(current.central?{central:true}:{})});
   });
   b.dataset.hingeBrand=brand;b.disabled=Boolean(product.frame&&brand==='AKS');b.setAttribute('aria-pressed',String(selected));brands.append(b);
@@ -49,8 +58,7 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
    if(next&&product.kind!==kind){set({article:next.article,...(current.push?{push:current.push}:{}),...(current.plate&&current.plate!=='173L6100'?{plate:current.plate}:{})});}
   });
   tab.dataset.hingeKind=kind;tab.setAttribute('aria-pressed',String(product.kind===kind));
-  if(kind==='half'&&s.sections<2){tab.disabled=true;tab.title='Добавьте перегородку в разделе «Полки».';}
-  if(!next){tab.disabled=true;tab.title='Для Z1 с TIP-ON доступна накладная беспружинная петля.';}
+  if(!next||kind==='half'&&s.sections<2)continue;
   tabs.append(tab);
  }
  section.append(tabs);
@@ -150,11 +158,8 @@ export function hingeControls(ui,box,s,leaf,clearHandle){
   if(current.article==='71B7550')accessory('Ограничитель до 92° · 70T7553.09','limiter');
  }
  const options=el('div');options.className='wardrobe-prime-cards';options.setAttribute('role','group');options.setAttribute('aria-label','Модели петель');
- const available=Object.values(hingeCatalogue).filter(p=>p.frame===product.frame&&p.kind===product.kind&&compatibleHinge(p,current.push));
  function pick(fit){
-   if(fit.article!==current.article)set({article:fit.article,manual:true,...(current.push?{push:current.push}:{}),
-    ...(current.recess!=null?{recess:current.recess}:{}),...(current.central?{central:true}:{}),
-    ...(current.plate&&plateFits(fit,{sku:current.plate,finish:fit.finish})?{plate:current.plate}:{})});
+   if(fit.article!==current.article)set(candidate(fit));
  }
  articleChoices(section,available.map(fit=>[fit.article,fit.series+' · '+fit.article+' · '+closingNames[fit.closing],()=>pick(fit)]));
  for(const fit of available.filter(p=>hingeBrand(p)===hingeBrand(product))){

@@ -3,13 +3,14 @@ import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {flagPullOverride,groupControls} from './handle-groups.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
-import {framePicker,checkMirror,mirrorKey} from './modus-frame-ui.mjs';
+import {fitIssue,fitNotice,requireFit} from './hardware-fit.mjs';
+import {framePicker,checkMirror,mirrorKey,fittingFrames} from './modus-frame-ui.mjs';
 import {adaptOptions} from './modus-options.mjs';
 import {frameSetting} from './modus-frame.mjs';
 import {pushControls} from './wardrobe-push-ui.mjs';
 import {hingeControls} from './wardrobe-hinge-ui.mjs';
 import {activeLeafKeys,nominalSide,installedSide,hingeProduct,selectLeafFrame,settingFor,chooseHinge} from './wardrobe-hinge-layout.mjs';
-import {isEdgePull,gripCut,verticalEdge} from './wardrobe-edge-pulls.mjs';
+import {isEdgePull,gripCut,verticalEdge,validateEdgePull} from './wardrobe-edge-pulls.mjs';
 import {fitNicheBanks} from './wardrobe-niches.mjs';
 import {profileEdges} from './wardrobe-facade-profiles.mjs';
 import {drawerSections} from './wardrobe-drawers.mjs';
@@ -55,11 +56,12 @@ const categories=[
 ];
 const bracketSeries=[['ak700','AK700'],['cobra','COBRA'],['grafitti','GRAFITTI'],['margarita','MARGARITA'],['ps15','PS15/C15']];
 
-function cataloguePullCards(ui,panel,setting,family,choose){
- const products=Object.entries(doorHardware).filter(([,p])=>p.family===family);
+function cataloguePullCards(ui,panel,setting,family,choose,fits){
+ const products=Object.entries(doorHardware).filter(([id,p])=>p.family===family&&fits(id));
+ if(!products.length){fitNotice(panel,'Для этой створки нет подходящих размеров ручки в серии.');return;}
  const pitches=[...new Set(products.map(([,p])=>p.pitch))].sort((a,b)=>a-b);
  const product=doorHardware[setting?.article];
- const pitch=ui.pullPitch??(product?.family===family?product.pitch:pitches.includes(128)?128:pitches[0]);
+ const pitch=pitches.includes(ui.pullPitch)?ui.pullPitch:(product?.family===family&&pitches.includes(product.pitch)?product.pitch:pitches.includes(128)?128:pitches[0]);
  if(pitches.length>1)ui.select(panel,'Межосевое расстояние',pitches.map(mm=>[mm,mm+' мм']),pitch,v=>{ui.pullPitch=Number(v);ui.render();});
  const grid=el('div');grid.className='wardrobe-prime-cards';grid.setAttribute('role','group');grid.setAttribute('aria-label','Артикулы ручек');
  for(const [article,p] of products.filter(([,row])=>row.pitch===pitch).sort((a,b)=>a[1].length-b[1].length||a[1].finish.localeCompare(b[1].finish,'ru'))){
@@ -76,7 +78,7 @@ function cataloguePullCards(ui,panel,setting,family,choose){
  panel.append(grid);
 }
 
-function familyCards(ui,panel,h,set,edges,key,frame){
+function familyCards(ui,panel,h,set,edges,key,frame,fits){
  const available=frame?categories.filter(([id])=>id==='gola'):categories;
  const selected=familyOf(h);
  if(ui.handleCategoryKey!==key){
@@ -97,15 +99,16 @@ function familyCards(ui,panel,h,set,edges,key,frame){
   visible=[ui.bracketSeries];
  }
  if(ui.handleCategory==='rail'||ui.handleCategory==='surface'&&ui.bracketSeries!=='ak700'){
-  cataloguePullCards(ui,panel,h,visible[0],set);return;
+  cataloguePullCards(ui,panel,h,visible[0],set,fits);return;
  }
  const grid=el('div');grid.className='wardrobe-handle-cards';grid.setAttribute('role','group');grid.setAttribute('aria-label','Модели ручек');
  for(const [family,label,article] of families){
-  if(!visible.includes(family))continue;
-  const chosen=family===selected,product=photosByArticle[chosen?h.article:article];
-  const card=btn('',()=>set(family,article));card.dataset.handleFamily=family;card.setAttribute('aria-pressed',String(chosen));
+  if(!visible.includes(family)||family==='golaC'&&!edges.length)continue;
+  const valid=fits(article)?article:Object.keys(doorHardware).find(id=>doorHardware[id].family===family&&fits(id));
+  if(!valid)continue;
+  const chosen=family===selected,product=photosByArticle[chosen?h.article:valid];
+  const card=btn('',()=>set(family,valid));card.dataset.handleFamily=family;card.setAttribute('aria-pressed',String(chosen));
   card.append(productImage(product),el('span',label),el('small','AKS '+product.pictured_article));
-  if(family==='golaC'&&!edges.length){card.setAttribute('aria-disabled','true');card.append(el('small','Нужен стык фасадов'));}
   grid.append(card);
  }
  panel.append(grid);
@@ -462,6 +465,14 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
   }
   const clearHandle=key=>clearLeafHandle(f,choices,key);
   const current=hingeProduct(f,leaf.key);
+  const probeFrame=setting=>{
+   if(ui.fields.thickness!==18)throw Error('Для Modus нужна стойка 18 мм.');
+   const draft=structuredClone(ui.fields);
+   for(const key of ui.previewBuilt?.previewOnlyFrames??[])if(key!==leaf.key)delete draft.front.hinges[key];
+   applyFrame(draft,choices,leaf.key,setting);
+   if(!rowFrontMode(draft.front.swing)&&!Object.values(draft.front.hinges).some(s=>s.central||hingeCatalogue[s.article]?.kind==='half'))delete draft.front.hingeDivider;
+   return requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'fit'}));
+  };
   const setFrame=(code,option,options)=>{
    if(ui.fields.thickness!==18){
     ui.render();
@@ -469,27 +480,34 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
     return;
    }
    if(!options&&rowFrontMode(f.swing)&&rowInnerHinge(f,leaf.key))options=adaptOptions(code,option,{},'half');
-   applyFrame(ui.fields,choices,leaf.key,frameSetting(code,option,options));
+   const setting=frameSetting(code,option,options);
+   const issue=fitIssue(()=>probeFrame(setting));
+   if(issue){ui.render();ui.output.textContent=issue;return;}
+   applyFrame(ui.fields,choices,leaf.key,setting);
    if(!rowFrontMode(f.swing)&&!Object.values(f.hinges).some(s=>s.central||hingeCatalogue[s.article]?.kind==='half'))delete f.hingeDivider;
    ui.changed(true);
   };
   const type=ui.select(picker,'Тип фасада',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1'],['Modus','Витрина · Modus']],current.backGap?'Modus':current.frame??'board',v=>{
    if(v==='Modus'){
-    const choice=preferredFrame('wardrobe');
-    if(choice){
-     try{
-      const row=rowFrontMode(f.swing);
-      const mounts=row&&rowInnerHinge(f,leaf.key)?['half','inset']:
-       !row&&ui.fields.sections>1&&mirrorKey(f,leaf.key)?['overlay','half','inset','inner']:['overlay','inset'];
-      const fit=fitSample(choice,leaf,mounts,f.massKg);
-      return setFrame(fit.modusFrame,fit.modusHandle,fit.modusOptions);
-     }catch(e){
-      setFrame(leaf.width<=450&&leaf.height<=2200?'MZ 01':'MZ 04');
-      ui.output.textContent='Основная рамка не подошла. '+e.message+' Проверьте выбранный профиль.';
-      return;
-     }
+    const choice=preferredFrame('wardrobe'),row=rowFrontMode(f.swing);
+    const mounts=row&&rowInnerHinge(f,leaf.key)?['half','inset']:
+     !row&&ui.fields.sections>1&&mirrorKey(f,leaf.key)?['overlay','half','inset','inner']:['overlay','inset'];
+    let fit;
+    const reason=choice&&fitIssue(()=>{
+     const sample=fitSample(choice,leaf,mounts,f.massKg);
+     probeFrame(sample);fit=sample;
+    });
+    fit??=fittingFrames(f,leaf,probeFrame).values().next().value;
+    if(!fit){
+     type.value=current.frame??'board';
+     picker.querySelector('[data-fit-notice]')?.remove();
+     fitNotice(picker,ui.fields.thickness!==18?'Для Modus нужна стойка 18 мм.':
+      'Для створки '+leaf.width+' × '+leaf.height+' мм нет подходящей рамки Modus. Проверьте размер, массу и крепление. Попробуйте изменить число створок.');
+     return;
     }
-    return setFrame(leaf.width<=450&&leaf.height<=2200?'MZ 01':'MZ 04');
+    setFrame(fit.modusFrame,fit.modusHandle,fit.modusOptions);
+    if(reason)ui.output.textContent='Основная рамка не подошла. '+reason+' Выбрана '+fit.modusFrame+'.';
+    return;
    }
    if(selectLeafFrame(f,leaf.key,v)){
     if(v==='Z1'&&ui.fields.doorFittings){delete ui.fields.doorFittings[leaf.key];if(!Object.keys(ui.fields.doorFittings).length)delete ui.fields.doorFittings;}
@@ -505,7 +523,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
     applyFrame(draft,raw,target.key,setting);
     checkMirror(buildCarcass(wardrobeSpec(draft)),leaf,target);
     ui.fields=draft;ui.selectedDoor=target.key;ui.changed(true);
-   }});
+   }},ui.isDesk?undefined:probeFrame);
    if(panel.querySelector('button'))box.append(panel.querySelector('button'));
    return;
   }
@@ -577,7 +595,13 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
  }
  const modern=Boolean(doorHardware[h?.article]?.modus||h?.floorHeight!=null);
  if(modern)panel.querySelector('legend').textContent='Другие варианты AKS и Gola';
- familyCards(ui,panel,modern?null:h,choose,edges,leaf.key,!drawer&&hingeProduct(f,leaf.key).frame);
+ const fits=article=>{
+  if(article==='118124'||article==='118129')return article==='118124'||edges.length>0;
+  if(isEdgePull({article}))return !validateEdgePull({article,edge:drawer?'top':leaf.side==='left'?'right':'left'},leaf.width,leaf.height,18,leaf.side);
+  const placement=!modern&&isSurfacePull(doorHardware[own?.article])&&isSurfacePull(doorHardware[article])?{...own,article}:defaultHandle(leaf,article);
+  return !fitIssue(()=>handlePlacement(leaf,placement));
+ };
+ familyCards(ui,panel,modern?null:h,choose,edges,leaf.key,!drawer&&hingeProduct(f,leaf.key).frame,fits);
  const none=btn('Без отдельной ручки',()=>choose('none'));none.dataset.handleFamily='none';none.setAttribute('aria-pressed',String(!h));none.className='wardrobe-handle-none';panel.append(none);
  if(h&&!modern&&categories.find(([,label,ids])=>ids.includes(familyOf(h)))?.[0]===ui.handleCategory&&
     (ui.handleCategory!=='surface'||ui.bracketSeries===familyOf(h))){
@@ -598,7 +622,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
     const selected=el('strong','На фасаде · '+product.model+' · '+product.finish+' · AKS '+h.article);
     selected.className='wardrobe-pull-selected';panel.append(selected);
    }else{
-    const products=Object.entries(doorHardware).filter(([,p])=>!p.modus&&p.family===familyOf(h)).sort(([,a],[,b])=>a.pitch-b.pitch);
+    const products=Object.entries(doorHardware).filter(([id,p])=>!p.modus&&p.family===familyOf(h)&&(h.article===id||!fitIssue(()=>handlePlacement(leaf,{...h,article:id})))).sort(([,a],[,b])=>a.pitch-b.pitch);
     ui.select(panel,'Размер ручки',products.map(([article,p])=>[article,(surface?p.pitch:p.pitch+' / '+p.length)+' мм · '+article]),h.article,article=>apply({...h,article})).dataset.handleArticle='';
    }
    if(!surface)ui.select(panel,'Торец установки',[['left','Левая'],['right','Правая'],['top','Верхняя'],['bottom','Нижняя']].filter(([e])=>drawer||!usesProfileEdge(f,leaf.key,e)),h.edge,v=>apply({...h,edge:v})).dataset.handleEdge='';

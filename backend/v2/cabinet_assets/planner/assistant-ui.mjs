@@ -12,7 +12,8 @@ import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {hasSurround,surroundFace,surroundLayout,withUprightSheets} from './wardrobe-surround.mjs';
 import {prepareHeightFields,updateBodySize,trimSides} from './wardrobe-trim-layout.mjs';
-import {heightControl,updateHeights,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
+import {showAlignment} from './front-alignment.mjs';
+import {heightControl,updateHeights,toggleVisiblePost,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
 import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs?v=20261211-corner-plinth';
@@ -25,18 +26,20 @@ import {startWardrobeControls} from './wardrobe-ready-ui.mjs?v=20261209-wardrobe
 import {WardrobeLibraryUI} from './wardrobe-library-ui.mjs';
 import {roomReady} from './room-plan.mjs';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
-import {fittingCatalogue} from './wardrobe-fittings.mjs';
+import {fitIssue,checkHinge} from './hardware-fit.mjs';
+import {fitsPull} from './handle-groups.mjs';
+import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.mjs';
 import {sectionPresetControls} from './wardrobe-section-presets.mjs';
 import {keysAfterInsertion,minimumClearWidth,setClearWidth,setSectionShelfCount} from './wardrobe-cells.mjs';
 import {GLUE_PARTS,nicheSlot,splitAt} from './wardrobe-layout.mjs';
 import {gapEditor,splitControls} from './wardrobe-zones-ui.mjs';
 import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
 import {footHeight,plinthFoot,plinthPanel,plinthClearanceMm} from './plinth-options.mjs';
-import {feetCatalogue} from './wardrobe-feet.mjs';
+import {feetCatalogue,fitsFoot,wardrobeFootChoice} from './wardrobe-feet.mjs';
 import {productControls} from './case-controls.mjs';
 import {newSettings,assignHinges} from './case-settings.mjs';
 import {articleSearch,pullIndex} from './article-picker.mjs';
-import {rodCatalogue,rodLabel} from './wardrobe-rods.mjs';
+import {rodCatalogue,rodLabel,planRods,rodRoom,newRod} from './wardrobe-rods.mjs';
 import {fittings as shelfHolders} from './shelf-choices.mjs';
 import {fittingImage,jointPhotos} from './hardware-photos.mjs';
 import {sameAssistantSpec,selectedCarcass,assistantStamp,prepareAssistantPlan,applyAssistantPlan,fillingSummary} from './assistant-model.mjs?v=20261211-corner-plinth';
@@ -83,7 +86,27 @@ function buildPreview(ui){
      return {built:buildCarcass(wardrobeSpec(fields),options),issue:error.message};
     }
     if(ui.view!=='fronts')throw error;
-    const guide=structuredClone(ui.fields);delete guide.front;
+    const guide=structuredClone(ui.fields);
+    const frames=Object.entries(guide.front?.hinges??{}).filter(([,h])=>h.modusFrame);
+    // Keep the remaining doors in view when a saved frame no longer fits.
+    // The temporary board is never committed, priced or exported.
+    if(frames.length){
+     for(const [key] of frames)delete guide.front.hinges[key];
+     try{
+      built=buildCarcass(wardrobeSpec(guide),options);
+      const invalid=[];
+      for(const [key,setting] of frames){
+       guide.front.hinges[key]=setting;
+       try{built=buildCarcass(wardrobeSpec(guide),options);}
+       catch{delete guide.front.hinges[key];invalid.push(key);}
+      }
+      if(invalid.length){
+       built.previewOnlyFrames=invalid;
+       return {built,issue:error.message+' Вместо неподходящих рамок показаны временные фасады. Выберите замену.'};
+      }
+     }catch{ /* no plain board fallback for this configuration */ }
+    }
+    delete guide.front;
     for(const bank of guide.drawerBanks??[])for(const face of bank?.faces??[])delete face.handle;
     built=buildCarcass(wardrobeSpec(guide),options);
     issue=error.message;
@@ -127,6 +150,9 @@ export class AssistantUI{
   visuals.append(this.livePreview.root,aside);grid.append(this.form,visuals);
   this.coupePreview=new CoupePreview(this,visuals);
   this.cabinetPreview=new CabinetPreview(this,visuals);
+  this.alignment=el('div');this.alignment.hidden=true;this.alignment.className='wardrobe-height-result';
+  this.alignment.dataset.frontAlignment='';this.alignment.dataset.warning='true';this.alignment.setAttribute('role','status');
+  visuals.append(this.alignment);
   this.dialog.addEventListener('cancel',event=>{if(this.diagramExpanded){event.preventDefault();if(this.cabinetPreview.big)this.cabinetPreview.expand(false);else this.zoomDiagram(false);}});
   this.dialog.addEventListener('close',()=>{
    this.livePreview.release();
@@ -485,21 +511,27 @@ export class AssistantUI{
    if(index===0)this.view=part;else this.interior=part;
    this.render();
   };
+  const leaf=this.previewBuilt?.doors?.find(d=>d.key===this.selectedDoor)??this.previewBuilt?.doors?.[0];
+  const cell=activeCell(this),levels=this.previewBuilt?.installedLevels;
   if(this.step!==3&&!this.isCoupe){
-   for(const [code,label] of pullIndex())yield [code,label,'Фасады · Ручки',visit(3)];
-   for(const p of Object.values(wardrobeHinges))if(p.kind!=='blind')yield [p.article,'Петля '+p.series,'Фасады · Петли',visit(3)];
+   for(const [code,label] of pullIndex())if(!leaf||fitsPull(leaf,code))yield [code,label,'Фасады · Ручки',visit(3)];
+   for(const p of Object.values(wardrobeHinges))if(p.kind!=='blind'&&(!leaf||!fitIssue(()=>checkHinge(this,leaf.key,{article:p.article,manual:true}))))yield [p.article,'Петля '+p.series,'Фасады · Петли',visit(3)];
   }
-  if(this.step!==0||this.view!=='feet')for(const p of feetCatalogue)if(!p.issue)
+  if(this.step!==0||this.view!=='feet')for(const p of feetCatalogue)if(fitsFoot(this.fields,p))
    yield [p.article,p.name+' '+(p.finish??''),'Корпус · Опоры',visit(0,'feet')];
-  for(const p of Object.values(fittingCatalogue)){
+  for(const [variant,p] of Object.entries(fittingCatalogue)){
+   if(p.mount!=='door'&&fitIssue(()=>planFitting(this.fields,defaultFitting(variant,cell),levels)))continue;
+   if(p.mount==='door'&&leaf?.frame)continue;
    const part=p.mount==='door'?'front':p.category==='rods'?'rod':'fitting',step=part==='front'?3:2;
    if(step===3&&this.isCoupe||this.step===step&&(step===3||this.interior===part))continue;
    yield [p.article,p.name,step===3?'Фасады':part==='rod'?'Штанги':'Наполнение · Фурнитура AKS',visit(step,step===2?part:null)];
   }
   if(this.step!==2||this.interior!=='shelf')for(const p of shelfHolders)if(p.sizes.length||p.article==='95388')
    yield [p.article,p.name+' · '+p.finish,'Наполнение · Полки',visit(2,'shelf')];
-  if(this.step!==2||this.interior!=='rod')for(const code of Object.keys(rodCatalogue))
-   yield [code,'Штанга '+rodLabel(code),'Наполнение · Штанги',visit(2,'rod')];
+  if(this.step!==2||this.interior!=='rod')for(const code of Object.keys(rodCatalogue))if(!fitIssue(()=>{
+    const r=newRod(cell,rodRoom(this.fields,cell,levels));
+    planRods({...this.fields,rods:[{...r,article:code}]},levels);
+   }))yield [code,'Штанга '+rodLabel(code),'Наполнение · Штанги',visit(2,'rod')];
  }
  groupTabs(){
   const nav=el('nav');nav.className='wardrobe-subsections';nav.setAttribute('aria-label','Подразделы корпуса');
@@ -692,7 +724,7 @@ export class AssistantUI{
     const lbl=el('label','Масса одной готовой створки, кг'),input=el('input');
     const framed=Object.values(this.fields.front.hinges??{}).some(h=>wardrobeHinges[h.article]?.frame);
     input.type='number';input.min='0.01';input.max='22';input.step='0.01';input.placeholder=framed?'Авто · по материалу каждой створки':'Авто · ЛДСП 700 кг/м³';input.value=this.fields.front.massKg??'';
-    input.oninput=()=>{if(input.value==='')delete this.fields.front.massKg;else this.fields.front.massKg=Number(input.value);this.changed();};lbl.append(input);box.append(lbl);
+    input.onchange=()=>this.render();input.oninput=()=>{if(input.value==='')delete this.fields.front.massKg;else this.fields.front.massKg=Number(input.value);this.changed();};lbl.append(input);box.append(lbl);
     const hint=el('details');hint.append(el('summary','Как рассчитаны петли'),el('p',framed?'Для рамки Z1 количество петель Blum зависит от высоты и массы створки. В расчёт входят стекло 4 мм и четыре алюминиевых профиля.':'Таблица AKS для чашки Ø35 учитывает высоту и массу одной двери шириной до 600 мм. Уточните массу, если известен вес готового фасада. Отступ 130 мм — схема мастерской.'));box.append(hint);this.form.append(box);
    }
 
@@ -751,12 +783,12 @@ export class AssistantUI{
     }else if(this.footGroup===id)this.footGroup=null;
    };
    group.append(el('summary',title));box.append(group);
-   const models=feetCatalogue.filter(leg=>leg.category===id);
+   const models=feetCatalogue.filter(leg=>leg.category===id&&(leg===selected||fitsFoot(this.fields,leg)));
    if(id==='decor'){
     this.decorChoices(group,models,selected,refresh);
     continue;
    }
-   if(!models.length){group.append(el('p','Модели пока не добавлены.'));continue;}
+   if(!models.length){group.append(el('p','Для этих размеров нет подходящих опор.'));continue;}
    if(id==='plinth'){
     const heights=[...new Set(models.map(leg=>leg.height))].sort((a,b)=>a-b);
     this.select(group,'Высота цокольных ножек, мм',[['all','Все высоты'],...heights.map(h=>[h,h+' мм'])],this.footFilter,v=>{
@@ -766,8 +798,7 @@ export class AssistantUI{
    for(const leg of models){
     if(id==='plinth'&&this.footFilter!=='all'&&leg.height!==Number(this.footFilter))continue;
     const row=button('',()=>{
-     const old=this.fields.feet;
-     this.fields.feet={...(current&&leg.plinth?old:{}),article:leg.article,front:leg.plinth?(current?old.front:80):50,rear:current&&leg.plinth?old.rear:50};
+     this.fields.feet=wardrobeFootChoice(this.fields,leg);
      this.footGroup=id;this.invalidate();refresh('[data-foot="'+leg.article+'"]');
     });
     row.className='foot-row';row.dataset.foot=leg.article;row.setAttribute('aria-pressed',String(selected===leg));
@@ -801,8 +832,7 @@ export class AssistantUI{
  }
  decorChoices(group,models,selected,refresh){
   const choose=(leg,focus)=>{
-   const old=selected?.category==='decor'?this.fields.feet:null;
-   this.fields.feet={article:leg.article,front:old?.front??10,rear:old?.rear??10};
+   this.fields.feet=wardrobeFootChoice(this.fields,leg);
    this.footGroup='decor';this.invalidate();refresh(focus);
   };
   for(const family of new Set(models.map(f=>f.name))){
@@ -1043,6 +1073,13 @@ export class AssistantUI{
   const view=this.isCoupe&&(this.step===4||this.step===3&&this.view==='fronts')?'sections':
    this.step===0&&this.view==='body'?(hasSurround(this.fields.surround)?'surround':'sections'):this.view;
   updateHeights(this,preview.built);
+  if(this.livePreview)this.livePreview.onSide=this.step===0&&!this.isDresser&&!this.isDesk&&!this.isCoupe&&['body','surround'].includes(this.view)?side=>{
+   if(this.busy)return;
+   toggleVisiblePost(this,side);
+   const name=side==='left'?'Левая':'Правая';
+   this.output.textContent=name+' боковина '+(this.fields.assembly[side==='left'?'visibleLeft':'visibleRight']?'отмечена видимой.':'снята с видимых.');
+  }:null;
+  if(this.alignment)showAlignment(this,preview.issue?null:preview.built);
   const space=this.form.querySelector('[data-coupe-depth]');
   if(space)space.textContent='Двери и зазор · '+SLIDING_RESERVE+' мм. На наполнение до учёта задней стенки · '+Math.max(0,this.fields.depth-SLIDING_RESERVE)+' мм.';
   this.figureTitle.textContent=view==='machining'?'Выбор детали':view==='sections'?'Вид спереди · размеры в свету':drawingTitles[view];
@@ -1077,7 +1114,9 @@ export class AssistantUI{
    else if(issue)this.description.textContent=issue;
    if(this.livePreview){
     const previewSlot=this.isCoupe?-1:this.inspectInternalFronts?drawerFacadeKey(this.selectedDoor)?.slot??slot:slot;
-    try{this.livePreview.sync(built,previewSlot,this.mode.value==='update'?this.current:null,this.materialChanged);}
+    try{this.livePreview.sync(built,previewSlot,this.mode.value==='update'?this.current:null,this.materialChanged);
+     if(issue&&this.livePreview.tour)this.livePreview.tour.box.hidden=true;
+    }
     catch{this.livePreview.release();}
    }
   }catch(e){

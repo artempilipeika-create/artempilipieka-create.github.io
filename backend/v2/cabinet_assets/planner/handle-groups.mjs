@@ -99,7 +99,15 @@ function select(box,name,options,value){
  return e;
 }
 const entries=Object.entries(pulls).filter(([,p])=>p.mount==='surface'||p.family==='monblan'||isEdgePull(p));
-export function gripSelector(box,initial,defaultEdge,individual=false,allowInset=true){
+export function fitsPull(leaf,article,edge){
+ if(!leaf||!Number.isFinite(leaf.width)||!Number.isFinite(leaf.height))return true;
+ try{
+  const h=pullSetting(leaf,article,null,edge);
+  if(isEdgePull(h))return !validateEdgePull(h,leaf.width,leaf.height,18,leaf.side);
+  handlePlacement(leaf,h);return true;
+ }catch{return false;}
+}
+export function gripSelector(box,initial,defaultEdge,individual=false,allowInset=true,targets=[]){
  const brand=select(box,'Производитель ручки',[['AKS','AKS'],['Modus','Modus'],['none','Без ручки']],initial?.article?initial.article==='none'?'none':brandOf(initial.article):'AKS');
  const model=select(box,'Модель ручки',[],'');
  const edge=individual?select(box,'Установка',[['left','Слева'],['right','Справа'],['top','Сверху'],['bottom','Снизу']],initial?.edge??defaultEdge):null;
@@ -119,18 +127,27 @@ export function gripSelector(box,initial,defaultEdge,individual=false,allowInset
    p.modus?'Цеховая проба · '+(p.mount==='surface'?'сквозное Ø5 мм, шаг '+p.pitch+' мм':'с тыла Ø3 × 3 мм'):
    'Длина '+p.length+' мм';
  }
+ const fits=sku=>targets.every(leaf=>fitsPull(leaf,sku,edge?.value??(leaf.side?undefined:defaultEdge)));
  function list(){
-  const choices=entries.filter(([sku,p])=>brandOf(sku)===brand.value&&(allowInset||p.mount==='surface'));
+  const previous=model.value||initial?.article;
+  const choices=entries.filter(([sku,p])=>brandOf(sku)===brand.value&&(allowInset||p.mount==='surface')&&fits(sku));
   model.replaceChildren(...choices.map(([sku,p])=>new Option(p.modus?modusLabel(sku):kitchenHandleLabel(sku),sku)));
-  if(choices.some(([sku])=>sku===initial?.article))model.value=initial.article;
+  if(choices.some(([sku])=>sku===previous))model.value=previous;
   model.parentNode.hidden=model.disabled=!choices.length;
   update();
+  if(!choices.length&&brand.value!=='none'){
+   note.textContent='Для выбранного торца нет подходящих размеров. Измените установку или производителя.';
+   if(edge)edge.parentNode.hidden=edge.disabled=false;
+  }
+  if(initial?.article&&initial.article!=='none'&&brandOf(initial.article)===brand.value&&!fits(initial.article))
+   note.textContent='Сохранённая ручка '+initial.article+' не подходит. Выберите замену.';
+  articleChoices(model,entries.filter(([sku,p])=>(allowInset||p.mount==='surface')&&fits(sku)).map(([code])=>[code,kitchenHandleLabel(code),()=>{
+   brand.value=brandOf(code);list();model.value=code;update();
+  }]));
  }
- articleChoices(model,entries.filter(([,p])=>allowInset||p.mount==='surface').map(([code])=>[code,kitchenHandleLabel(code),()=>{
-  brand.value=brandOf(code);list();model.value=code;update();
- }]));
- brand.onchange=list;model.onchange=anchor.onchange=update;if(edge)edge.onchange=update;list();
+ brand.onchange=list;model.onchange=anchor.onchange=update;if(edge)edge.onchange=list;list();
  return ()=>{
+  if(!model.value&&brand.value!=='none')throw Error('Для этой установки нет подходящих ручек.');
   if(!floor.disabled&&!Number.isFinite(floor.valueAsNumber))throw Error('Укажите высоту центра от пола.');
   return {...fitting.read(),article:model.value||'none',...(edge?{edge:edge.value}:{}),...(!floor.disabled?{floorHeight:floor.valueAsNumber}:{})};
  };
@@ -156,7 +173,7 @@ export function groupControls(ui,box,rows,l){
   const name=current?.article==='none'?'без ручки':current?pullCaption(current):list.length+' шт.';
   details.append(node('summary',label+' · '+name+(manual?' · вручную '+manual:'')));
   const controls=node('div');details.append(controls);wrap.append(details);
-  const read=gripSelector(controls,current??valueOf(s,list[0]),k==='doors'?'right':k==='drawers'?'top':'bottom');
+  const read=gripSelector(controls,current??valueOf(s,list[0]),k==='doors'?'right':k==='drawers'?'top':'bottom',false,true,list);
   const replace=Object.assign(node('input'),{type:'checkbox'});
   if(manual)field(controls,'Заменить и ручные настройки',replace);
   action(controls,'Применить к группе',()=>applyPullGroup(s,rows,k,read(),replace.checked));
@@ -168,7 +185,7 @@ export function groupControls(ui,box,rows,l){
   details.append(node('summary','Выбранный фасад'+(own?' · '+pullCaption(own):' · без ручки')));
   const controls=node('div');details.append(controls);wrap.append(details);
   const scope=pair?select(controls,'Применить к',[['one','Одна створка'],['pair','Пара · зеркально']],'one'):null;
-  const read=gripSelector(controls,own,l.slot!=null?'top':sideOf(l),true);
+  const read=gripSelector(controls,own,l.slot!=null?'top':sideOf(l),true,true,[l]);
   action(controls,'Установить ручку',()=>{
    const p=read();
    applyPullOverride(s,l,scope?.value==='pair'&&pair,pullSetting(l,p.article,p.floorHeight,p.edge,p.install));

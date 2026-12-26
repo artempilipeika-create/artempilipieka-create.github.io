@@ -3,7 +3,8 @@ import {snapPartField} from './part-size.mjs';
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
 import {footHeight,plinthExtension} from './plinth-options.mjs';
-import {loftSpringOptions,upperLiftNote} from './kitchen-loft-hardware.mjs';
+import {availableRows} from './hardware-fit.mjs';
+import {loftSpringOptions,upperLiftNote,upperLeaves,upperLiftPlan} from './kitchen-loft-hardware.mjs';
 import {trimSides,upperPush} from './wardrobe-surround.mjs';
 import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
@@ -46,7 +47,7 @@ export function updateHeights(ui,built){
   joint.hidden=!g||built.spec.surround?.cap?.fit!=='visible';
   joint.dataset.warning=String(notes.some(n=>n.warning));
   joint.textContent=joint.hidden?'':(notes.length?notes.map(n=>n.text).join(' '):
-   'Чтобы закрыть торец закладной, отметьте нужную сторону в разделе «Крепёж корпуса и видимые стойки».')+
+   'Чтобы закрыть торец закладной, отметьте видимую боковину.')+
    ' Длина закладной '+mm(g.capLength)+' мм.'+
    (notes.some(n=>!built.spec.surround.cap.sheets?.[n.side])?' При неизвестном формате принят полезный лист 2780 × 2050 мм.':'');
  }
@@ -67,6 +68,12 @@ export function updateHeights(ui,built){
   if(result)result.textContent=t?'Отметки от пола '+mm(t.bottom+built.spec.elevation)+'–'+mm(t.bottom+t.h+built.spec.elevation)+' мм · в раскрой '+t.pieces.map(p=>mm(p.height)).join(' + ')+' мм'+
    (plinthExtension(built.spec,side)?' · цоколь до стены, ещё '+mm(t.span)+' мм':''):'';
  }
+}
+export function toggleVisiblePost(ui,side,on){
+ const key=side==='left'?'visibleLeft':'visibleRight';
+ const assembly=ui.fields.assembly??={};
+ assembly[key]=on??!assembly[key];
+ ui.changed(true);
 }
 export function surroundControls(ui){
  const fields=ui.fields,a=fields.surround??={};
@@ -115,6 +122,12 @@ export function surroundControls(ui){
   upper.append(el('p','Отдельные дно, стойки, крыша и задняя стенка. Задняя стенка антресоли — '+rear+'.'));
  }
  const cap=section(ui.form,'Закладная под потолок');
+ if(!fields.kitchenModel){
+  for(const [key,name] of [['visibleLeft','Видимая боковина слева'],['visibleRight','Видимая боковина справа']]){
+   toggle(ui,cap,name,Boolean(fields.assembly?.[key]),on=>{(fields.assembly??={})[key]=on;});
+  }
+  cap.append(el('small','В 3D нажмите на боковину, чтобы изменить её видимость. Видимая стойка получает скрытый крепёж. Для подъёма до потолка выберите автоматическую длину закладной.'));
+ }
  toggle(ui,cap,'Добавить потолочную закладную',Boolean(a.cap),on=>{if(on)a.cap={height:80};else delete a.cap;});
  if(a.cap){
   number(ui,cap,'Высота закладной, мм',a.cap,'height',40,1200);
@@ -144,14 +157,17 @@ export function upperFrontControls(ui){
  if(u.opening==='swing'&&u.leaves===1)select(ui,box,'Петли',[['left','Слева'],['right','Справа']],u.side,v=>{u.side=v;});
  if(u.opening==='swing'&&u.leaves<=2)select(ui,box,'Тип фасада антресоли',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],u.frame??'board',v=>{if(v==='Z1'){u.frame='Z1';if(u.handle){delete u.handle;u.push=upperPush();}}else{delete u.frame;delete u.plate;}});
  if(u.opening==='lift'&&!ui.fields.kitchenModel){
-  select(ui,box,'Газлифт AKS',[['auto','Авто · по массе и высоте'],...loftSpringOptions],u.spring??'auto',v=>{if(v==='auto')delete u.spring;else u.spring=v;});
+  const springs=availableRows(loftSpringOptions,u.spring,article=>{
+   if(upperLeaves(ui.fields.width,u).some(d=>!upperLiftPlan({...u,spring:article},d.width)))throw Error('Газлифт '+article+' не подходит по высоте или усилию. Выберите другой или включите автоподбор.');
+  },box);
+  select(ui,box,'Газлифт AKS',[['auto','Авто · по массе и высоте'],...springs],u.spring??'auto',v=>{if(v==='auto')delete u.spring;else u.spring=v;});
   toggle(ui,box,'Указать массу одной створки',Boolean(u.massKg),on=>{if(on)u.massKg=Math.min(22,Math.max(.1,Math.round((ui.fields.width/u.leaves-3)*(u.height-3)*.000126)/10));else delete u.massKg;});
   if(u.massKg)number(ui,box,'Масса створки, кг',u,'massKg',.1,22,'.1');
  }
  if(!u.frame&&u.opening==='swing'&&!ui.fields.kitchenModel){
   const handles=el('details');handles.open=Boolean(u.handle);
   handles.append(el('summary',u.handle?'Ручки антресоли · '+u.handle.article:'Ручки антресоли · вместо открывания нажатием'));
-  const read=gripSelector(handles,u.handle,'bottom',false,false);
+  const read=gripSelector(handles,u.handle,'bottom',false,false,upperLeaves(ui.fields.width,u).map(d=>({width:d.width,height:u.height-3})));
   const set=el('button','Применить к антресоли');set.type='button';
   set.onclick=()=>{
    try{

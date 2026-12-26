@@ -1,3 +1,4 @@
+import {fitIssue} from './hardware-fit.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
 import {kbCodes,kbFit,kbProfiles,kbThickness} from './kitchen-upper-kb.mjs';
 
@@ -14,7 +15,8 @@ export function kbChoices(parent,setting,change,{module=false,depth=317,span=600
  };
  const profile=make('Профиль дна',[
   ...(module?[['','Без профиля KB']]:[]),
-  ...kbCodes.filter(code=>plain||code!=='KB 94').map(code=>[code,code+' · ЛДСП '+kbThickness(code)+' мм'])],setting?.sku??(module?'':'KB 93'));
+  ...kbCodes.filter(code=>(plain||code!=='KB 94')&&(setting?.sku===code||
+   !fitIssue(()=>kbFit({sku:code,mount:setting?.mount??'false',color:kbProfiles[code].colors[0]},kbThickness(code),span,depth)))).map(code=>[code,code+' · ЛДСП '+kbThickness(code)+' мм'])],setting?.sku??(module?'':'KB 93'));
  sectionPicker(profile,{title:'Ручка в дне',open:Boolean(setting)});
  const mount=make('Монтаж KB',[['false','Общее фальшдно'],['bottom','Врезка в дно шкафа']],setting?.mount??'false');
  const color=make('Отделка KB',[],''),light=make('Подсветка KB',[['off','Без подсветки'],['on','С лентой и экраном']],setting?.light?'on':'off');

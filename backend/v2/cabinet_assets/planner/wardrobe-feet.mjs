@@ -26,6 +26,22 @@ function innerAxes(spec){
  return [{x:centre,index:dividers.find(axis=>Math.abs(axis.x-centre)<9)?.index}];
 }
 
+export function wardrobeFootChoice(fields,leg){
+ const current=feetCatalogue.find(p=>p.article===fields.feet?.article),old=fields.feet;
+ if(leg.category==='decor'){
+  const prior=current?.category==='decor'?old:null;
+  return {article:leg.article,front:prior?.front??10,rear:prior?.rear??10};
+ }
+ const keep=leg.plinth&&current?.plinth;
+ return {...(keep?old:{}),article:leg.article,front:keep?old.front:leg.plinth?80:50,rear:keep?old.rear:50};
+}
+export function fitsFoot(fields,leg){
+ if(leg.issue)return false;
+ try{
+  const feet={...wardrobeFootChoice(fields,leg),layout:'width'};
+  footPlan({...fields,feet});return true;
+ }catch{return false;}
+}
 export function footPlan(spec){
  if(!spec?.feet||spec.feet.heightMm!=null)return [];
  const trim=backTrim(spec.backMount);

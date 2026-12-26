@@ -80,6 +80,7 @@ export class CabinetPreview extends PreviewStage{
   }
   choose(mode,manual=false){
     const p=this.live;
+    if(manual)p.tour?.stop();
     this.mode=mode;this.visuals.dataset.previewMode=mode;this.zoomLabel();
     for(const [key,b] of this.buttons)b.setAttribute('aria-pressed',String(key===mode));
     if(this.kitchen){

@@ -1,3 +1,4 @@
+import {fitIssue} from './hardware-fit.mjs';
 import {pushDefault,pushProducts} from './wardrobe-push-layout.mjs';
 
 const node=(tag,text)=>{const el=document.createElement(tag);if(text)el.textContent=text;return el;};
@@ -7,11 +8,18 @@ const series={standard:'Стандартный',reinforced:'Усиленный',
 const colors={'белый':'Белый','серый':'Серый','черный':'Чёрный'};
 const stock=Object.entries(pushProducts);
 
-export function aksPushProductControls(ui,section,setting,update){
+export function aksPushProductControls(ui,section,setting,update,probe){
  const cfg={...pushDefault,...setting},product=pushProducts[cfg.article];
  function select(title,choices,value,action){ui.select(section,title,Object.entries(choices),value,action);}
+ const fits=new Map();
+ function fitsMount(article,mount){
+  if(!probe)return true;
+  const key=article+'-'+mount;
+  if(!fits.has(key))fits.set(key,!fitIssue(()=>probe({...cfg,article,mount})));
+  return fits.get(key);
+ }
  function closest(filters,mount=cfg.mount){
-  const matches=stock.filter(([,p])=>(mount!=='bored'||p.mounts.bored)&&Object.entries(filters).every(([k,v])=>p[k]===v));
+  const matches=stock.filter(([article,p])=>(mount!=='bored'||p.mounts.bored)&&Object.entries(filters).every(([k,v])=>p[k]===v)&&fitsMount(article,mount));
   const score=p=>4*Number(p.tip!==product.tip)+2*Number(p.series!==product.series)+Number(p.color!==product.color);
   return matches.sort((a,b)=>score(a[1])-score(b[1]))[0];
  }
@@ -19,8 +27,8 @@ export function aksPushProductControls(ui,section,setting,update){
   const match=closest(filters,changes.mount);
   if(match)update({...cfg,...changes,article:match[0]});
  }
- select('Монтаж типона',pushMountNames,cfg.mount,mount=>choose({},{mount}));
- select('Наконечник',tips,product.tip,tip=>choose({tip}));
+ select('Монтаж типона',Object.fromEntries(Object.entries(pushMountNames).filter(([id])=>id===cfg.mount||closest({},id))),cfg.mount,mount=>choose({},{mount}));
+ select('Наконечник',Object.fromEntries(Object.entries(tips).filter(([tip])=>tip===product.tip||closest({tip}))),product.tip,tip=>choose({tip}));
  const cards=node('div');cards.className='wardrobe-prime-cards';cards.setAttribute('role','group');cards.setAttribute('aria-label','Исполнение типона');
  for(const [family,title] of Object.entries(series)){
   const variant=closest({tip:product.tip,series:family});if(!variant)continue;

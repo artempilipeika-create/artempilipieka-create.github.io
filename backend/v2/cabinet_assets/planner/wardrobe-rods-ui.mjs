@@ -1,6 +1,7 @@
 import {articleChoices} from './article-picker.mjs';
 import photos from './rod-photos/sources.json' with {type:'json'};
 import {newRod,planRods,rodCatalogue,rodFinish,rodLabel,rodLimits,rodRoom,sameRodCell} from './wardrobe-rods.mjs';
+import {fitIssue} from './hardware-fit.mjs';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {fittingCatalogue,isFittedRod,planFitting,touchingStandardRod} from './wardrobe-fittings.mjs';
 
@@ -56,7 +57,7 @@ export function rodControls(ui,parent,cell){
  box.append(families);
  if(fame){fittingControls(ui,box,cell,true);return;}
  if(list.length>1)ui.select(box,'Штанга в нише',list.map((r,i)=>[r.id,'Штанга '+(i+1)+' · '+r.offset+' мм '+(r.anchor==='top'?'от верха':'от низа')]),rod.id,v=>{ui.rodId=v;ui.render();});
- ui.select(box,'Исполнение штанги AKS',order.filter(id=>rodCatalogue[id].family===family).map(id=>[id,rodFinish[rodCatalogue[id].finish]+' · '+String(rodCatalogue[id].wallMm).replace('.',',')+' мм · '+id]),rod.article,v=>edit({article:v}));
+ ui.select(box,'Исполнение штанги AKS',order.filter(id=>rodCatalogue[id].family===family&&(id===rod.article||!fitIssue(()=>checkPlacement(f,{...rod,article:id},ui.previewBuilt?.installedLevels)))).map(id=>[id,rodFinish[rodCatalogue[id].finish]+' · '+String(rodCatalogue[id].wallMm).replace('.',',')+' мм · '+id]),rod.article,v=>edit({article:v}));
  const src=el('a','Фото поставщика · AKS '+rod.article+' ↗');src.href=photos[rod.article].source;src.target='_blank';src.rel='noopener noreferrer';src.className='rod-source';box.append(src);
  const pos=el('div');pos.className='rod-position';
  ui.select(pos,'Отсчёт до оси',[['top','От верха ниши'],['bottom','От низа ниши']],rod.anchor,v=>edit({anchor:v,offset:height-rod.offset}));

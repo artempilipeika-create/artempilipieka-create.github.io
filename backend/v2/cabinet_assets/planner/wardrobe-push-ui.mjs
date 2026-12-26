@@ -1,5 +1,6 @@
 import {chooseHinge,hingeProduct,settingFor,closingNames} from './wardrobe-hinge-layout.mjs';
 export {chooseHinge,compatibleHinge} from './wardrobe-hinge-layout.mjs';
+import {checkHinge} from './hardware-fit.mjs';
 import {pushProducts,pushDefault} from './wardrobe-push-layout.mjs';
 import {aksPushProductControls,pushMountNames} from './wardrobe-push-product-ui.mjs';
 
@@ -32,7 +33,7 @@ export function pushControls(ui,box,leaf,clearHandle){
   fig.append(img,node('figcaption','AQ ONE-PUSH · 09.0019, адаптер 09.0020, ответная планка 09.0021'));section.append(fig);return;
  }
  const cfg={...pushDefault,...push},product=pushProducts[cfg.article];
- aksPushProductControls(ui,section,cfg,update);
+ aksPushProductControls(ui,section,cfg,update,next=>checkHinge(ui,key,{...current,push:next}));
  select('Место установки',{auto:'Автоматически',side:'Боковая стойка',shelf:'Закреплённая полка',bottom:'Дно или полка под створкой'},cfg.support,support=>update({...cfg,support}));
  if(cfg.support==='side'||cfg.support==='shelf'||cfg.support==='auto'&&leaf.height>=1100&&!key.includes('upper-')){
   const label=node('label','Высота нажатия от пола, мм'),input=node('input');input.type='number';input.min='0';input.max='5000';input.step='1';input.required=true;input.value=cfg.heightMm;

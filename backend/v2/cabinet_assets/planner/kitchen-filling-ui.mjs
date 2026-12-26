@@ -143,11 +143,10 @@ export class KitchenFillingUI{
    const image=(article)=>'/account/planner/door-photos/'+productPhotos.get(article).file;
    const basic=button(v.opening==='push'?'Push to open':'Ручка исходного модуля',()=>switchTo('standard'));basic.setAttribute('aria-pressed',String(mode==='standard'));basic.dataset.pull='standard';cards.append(basic);
    const gola=product(cards,family==='cargo'?'Gola L под столешницей':'Gola L сверху и C между фасадами',image('118124'),mode==='gola',()=>switchTo('gola'));gola.dataset.pull='gola';
-   for(const [id,p] of kitchenPulls.filter(([,p])=>appliedKitchenPull(p))){
+   for(const [id,p] of kitchenPulls.filter(([,p])=>appliedKitchenPull(p)&&!(p.length>d.width-3))){
     const photo=productPhotos.get(id),label=kitchenHandleLabel(id,photo)+(photo.shared_image_articles?.length>1?' · фото серии':'');
     const b=product(cards,label,image(id),mode===id,()=>switchTo('standard',id));
     b.dataset.productGroup=kitchenHandleFamilies[kitchenHandleFamily(p)];b.dataset.pull=id;
-    b.disabled=p.length>d.width-3;if(b.disabled)b.title='Длина ручки превышает ширину фасада';
    }
    productSelect(cards,'Модель ручки','data-pull',mode);
   }

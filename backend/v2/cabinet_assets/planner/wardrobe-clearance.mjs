@@ -303,13 +303,13 @@ export function clearanceSession(items,entries,room,motion){
  const neighboring=items.filter(it=>it.module_type!=='blank'&&!own(it)&&!it.assistant_carcass&&it.width&&it.depth&&it.height);
  const walls=roomSolids(room);
  const fixedForFrames=[];
- if(frames.size){
+ if(frames.size||motion.audit){
   for(const it of items){
    if(viewingDoor(it)||leafKey(it).startsWith('trim-')||slidingKey(it)||neighboring.includes(it))continue;
    if(![it.width,it.height,it.depth].every(n=>n>0))continue;
    for(const body of shapes(it)){
     body.name=own(it)?'Наполнение · '+it.name:(it.assistant_carcass?.name||'Соседний модуль')+' · '+it.name;
-    fixedForFrames.push(body);
+    if(!own(it)||frames.size)fixedForFrames.push({...body,internal:own(it)});
    }
   }
   for(const f of room?.features??[]){
@@ -321,6 +321,11 @@ export function clearanceSession(items,entries,room,motion){
   for(const b of motion.externalPulls??[])fixedForFrames.push({...placed(b.name,
    {lo:[b.minX,b.minY,b.minZ],hi:[b.maxX,b.maxY,b.maxZ]},0,zero),itemId:b.id});
  }
+ // A full check also sweeps the moving fronts against fixed cabinets,
+ // handles and measured projections outside the group being edited.
+ const external=motion.audit?fixedForFrames.filter(p=>!p.internal):[];
+ const outsideDrawers=motion.audit?[...external,...neighboring.flatMap(it=>shapes(it)),
+  ...items.filter(it=>!own(it)&&!viewingDoor(it)&&(slidingKey(it)||leafKey(it).startsWith('trim-'))).flatMap(it=>shapes(it))]:[];
  const metal=new Map();
  for(const it of items)if(it.drawer_kit){
   const box=metalTravel(it);
@@ -355,7 +360,7 @@ export function clearanceSession(items,entries,room,motion){
   const pivot=point([kit.x,bottom.height-.096,bottom.depth/2],c,s,[bottom.x,bottom.elevation_mm,bottom.z]);
   const stock=items.filter(it=>!viewingDoor(it)&&it.width&&it.height&&it.depth&&
    (!own(it)||/:(left|right|corner-.*)$/.test(it.item_id)));
-  const obstacles=[...walls,...doors(),...stock.flatMap(it=>shapes(it,0,0,group(it)))];
+  const obstacles=[...walls,...doors(),...external,...stock.flatMap(it=>shapes(it,0,0,group(it)))];
   const parts=[...kit.variant.baskets,...kit.variant.frames];
   for(let stage=0;stage<3;stage++){
    let stop=null;
@@ -382,7 +387,7 @@ export function clearanceSession(items,entries,room,motion){
    const yaw=-(bottom.rotation||0)*rad,c=Math.cos(yaw),sn=Math.sin(yaw);
    const origin=point([box.x,box.y,box.z],c,sn,[bottom.x,bottom.elevation_mm,bottom.z]);
    const [lo,hi]=box.p.bounds;
-   return first([placed('Внутренняя корзина', {lo,hi},yaw,origin)],[...doors(),...walls,...neighboring.flatMap(it=>shapes(it))],
+   return first([placed('Внутренняя корзина', {lo,hi},yaw,origin)],[...doors(),...walls,...external,...neighboring.flatMap(it=>shapes(it))],
     rotate([0,0,drawerStroke(items,motion.id,key)],c,sn));
   }
   if(key==='0-2'&&motion.hostKey){
@@ -392,7 +397,7 @@ export function clearanceSession(items,entries,room,motion){
    const inside=drawerStroke(items,motion.id,key);
    return outside<inside?{time:outside/inside,obstacle:stop?.obstacle??'Наружный фасад'}:null;
   }
-  const face=items.find(it=>own(it)&&(it.item_id.endsWith(':drawer-'+key+'-face')||key.startsWith('basket-')&&slidingKey(it)===key))
+  const face=items.find(it=>own(it)&&((key==='cargo'||key==='hutch')&&slidingKey(it)===key||it.item_id.endsWith(':drawer-'+key+'-face')||key.startsWith('basket-')&&slidingKey(it)===key))
     ??items.find(it=>own(it)&&metal.has(it)&&slidingKey(it)===key);
   if(!face)return null;
   const travel=drawerStroke(items,motion.id,key),yaw=-(face.rotation||0)*rad;
@@ -413,7 +418,7 @@ export function clearanceSession(items,entries,room,motion){
   const fixed=items.filter(it=>own(it)&&it.blank_axis==='side').flatMap(it=>fronts(group(it),true)
    .map(p=>placed(p.label,p,-(it.rotation||0)*rad,[it.x,it.elevation_mm,it.z])));
   const spacers=items.filter(it=>own(it)&&it.item_id.includes('-spacer-')&&it.blank_axis==='side').flatMap(it=>shapes(it));
-  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...spacers,...walls],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
+  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...spacers,...walls,...outsideDrawers],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
   return blocked&&(!hit||blocked.time<=hit.time)?blocked:hit;
  }
  function wallAllowance(leaf,obstacle,target){
@@ -436,6 +441,7 @@ export function clearanceSession(items,entries,room,motion){
   const movingDrawer=motion.shown&&motion.extension>0?drawerPieces(motion.shown,motion.extension*drawerStroke(items,motion.id,motion.shown)):[];
   const closedFaces=faces.filter(it=>!own(it)||slidingKey(it)!==motion.shown||!motion.extension);
   let obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...closedFaces.flatMap(it=>movableShapes(it)),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
+  if(!frames.has(leaf)&&external.length)obstacles.push(...external);
   if(frames.has(leaf)){
    // Include the cabinet's own fittings and extended internal drawers, not
    // just the other visible doors. Prune distant bodies once per sweep.
@@ -454,7 +460,7 @@ export function clearanceSession(items,entries,room,motion){
   // then refine the first contact to a hundredth of a degree.
   const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)?leaf.height:leaf.width+2*(returns.get(leaf.item_id)?.depth??0))));
   const initial=at(from);
-  if(initial&&from===0&&to>0&&frames.has(leaf))return {degrees:0,contact:initial};
+  if(initial&&from===0&&to>0&&(frames.has(leaf)||motion.audit))return {degrees:0,contact:initial};
   let last=from,wasBlocked=Boolean(initial);
   for(let i=1;i<=steps;i++){
    const next=from+distance*i/steps,h=at(next);

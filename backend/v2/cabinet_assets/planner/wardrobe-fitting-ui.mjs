@@ -1,3 +1,4 @@
+import {fitIssue,fitNotice} from './hardware-fit.mjs';
 import {adjustableHeight,defaultFitting,fittingCatalogue,isFittedRod,planFitting,planFittings,touchingStandardRod} from './wardrobe-fittings.mjs';
 import {planRods,sameRodCell} from './wardrobe-rods.mjs';
 
@@ -27,7 +28,8 @@ export function fittingControls(ui,parent,cell,fame=false){
  const inCell=(f.fittings??[]).filter(x=>sameRodCell(x,cell)&&isFittedRod(x)===fame);
  const selected=fame&&ui.fameId!==null?(inCell.find(x=>x.id===ui.fameId)??inCell[0]):null;
  const levels=ui.previewBuilt?.installedLevels;
- let replaceRod='';
+ let replaceRod=ui.replaceRodId??'';
+ if(!fame||selected||!f.rods?.some(r=>sameRodCell(r,cell)&&r.id===replaceRod))replaceRod='';
  function commit(next,selectedId){
    try{
      const rods=(f.rods??[]).filter(r=>r.id!==replaceRod);
@@ -36,7 +38,7 @@ export function fittingControls(ui,parent,cell,fame=false){
      if(rod&&touchingStandardRod(rod,planRods(spec,levels)))throw Error('Штанги пересекаются. Выберите замену установленной штанги или измените её положение.');
      if(replaceRod){if(rods.length)f.rods=rods;else delete f.rods;}
      if(next.length)f.fittings=next;else delete f.fittings;
-     if(fame)ui.fameId=selectedId;
+     if(fame){ui.fameId=selectedId;ui.replaceRodId=null;}
      ui.changed(true);
    }catch(e){message.textContent=e.message;}
  }
@@ -46,7 +48,7 @@ export function fittingControls(ui,parent,cell,fame=false){
  }
  const ordinary=(f.rods??[]).filter(v=>sameRodCell(v,cell));
  if(fame&&!selected&&ordinary.length)ui.select(parent,'Как установить FAME',[['','Добавить отдельной штангой'],
-   ...ordinary.map((v,i)=>[v.id,'Заменить штангу '+(i+1)+' · AKS '+v.article])],'',value=>{replaceRod=value;});
+   ...ordinary.map((v,i)=>[v.id,'Заменить штангу '+(i+1)+' · AKS '+v.article])],replaceRod,value=>{ui.replaceRodId=value;ui.render();});
  for(const v of fame?(selected?[selected]:[]):inCell){
    const p=fittingCatalogue[v.variant],box=el('fieldset');box.dataset.installedFitting=v.variant;
    box.append(el('legend',p.name+' · '+p.article));
@@ -66,8 +68,8 @@ export function fittingControls(ui,parent,cell,fame=false){
    const grid=el('div');grid.className='wardrobe-handle-cards';
    const matches=Object.entries(fittingCatalogue).filter(([,p])=>fame?p.category==='rods'&&p.mount===id:p.category===id);
    for(const [key,p] of matches.sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru',{numeric:true}))){
-     const pick=card(key,p,()=>{
-       if(!selected&&(f.fittings?.length??0)>=128){message.textContent='В шкафу уже 128 механизмов.';return;}
+     const candidate=()=>{
+       if(!selected&&(f.fittings?.length??0)>=128)throw Error('В шкафу уже 128 механизмов.');
        const item=defaultFitting(key,cell);
        if(selected){
          item.id=selected.id;
@@ -83,21 +85,35 @@ export function fittingControls(ui,parent,cell,fame=false){
          else if(previous.length)item.frontInset=Math.max(20,Math.min(...previous.map(v=>v.depth))-55);
        }
        if(fame&&!selected&&!replaceRod&&ordinary.length&&p.mount==='spanSide'){
-         try{
+         {
            const rods=planRods({...f,rods:ordinary},levels);
            for(let i=0;i<rods.length;i++){
              const placed=planFitting(f,item,levels),hit=touchingStandardRod(placed,rods);
              if(!hit)break;
              item.offset+=Math.ceil(placed.box[1][1]-hit.y-hit.product.bounds[0])+1;
            }
-         }catch(e){message.textContent=e.message;return;}
+         }
        }
+       const next=selected?f.fittings.map(v=>v.id===selected.id?item:v):[...(f.fittings??[]),item];
+       const spec={...f,fittings:next,rods:(f.rods??[]).filter(r=>r.id!==replaceRod)};
+       const planned=planFittings(spec,levels).find(x=>x.id===item.id);
+       if(fame&&touchingStandardRod(planned,planRods(spec,levels)))throw Error('Штанги пересекаются.');
+       return {next,item};
+     };
+     const issue=fitIssue(candidate);
+     if(issue){
+      if(selected?.variant===key)fitNotice(group,p.article+' · '+issue);
+      continue;
+     }
+     const pick=card(key,p,()=>{
+       const {next,item}=candidate();
        if(fame)ui.fameMount=id;else ui.fittingCategory=id;
-       commit(selected?f.fittings.map(v=>v.id===selected.id?item:v):[...(f.fittings??[]),item],item.id);
+       commit(next,item.id);
      });
      if(fame)pick.setAttribute('aria-pressed',String(key===selected?.variant));
      grid.append(pick);
    }
+   if(!grid.childElementCount)group.append(el('small','Для этой ниши подходящих моделей нет. Проверьте ширину, высоту, глубину и уже установленную фурнитуру.'));
    group.append(grid);parent.append(group);
  }
 }

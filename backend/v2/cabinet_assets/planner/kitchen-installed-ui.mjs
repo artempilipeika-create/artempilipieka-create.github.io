@@ -1,10 +1,11 @@
+import {fitIssue} from './hardware-fit.mjs';
 import {verticalPlan,tallNeighbours} from './modus-runs.mjs';
 import {sectionPicker} from './modus-section-picker.mjs';
 import {kbTall,kbLower,twDoor,isTW,pairFor} from './kitchen-installed.mjs';
 import {kbFinishes} from './kitchen-upper-kb-ui.mjs';
 import catalogue from './modus-kitchen.json' with {type:'json'};
 
-export function installedChoices(parent,f,change,items=[],groupId){
+export function installedChoices(parent,f,change,items=[],groupId,probe){
  const id=f.id,value=f.kitchenModusFit;
  const parts=kbLower(id)?['KB 92','KB 96']:kbTall(id)?['KB 81','KB 82']:[];
  if(twDoor(id))parts.push('TW 08','TW 09');
@@ -22,8 +23,7 @@ export function installedChoices(parent,f,change,items=[],groupId){
  }
  const labels={'KB 92':'KB 92 / 91 · без света','KB 96':'KB 96 / 95 · LED','KB 81':'KB 81 · между пеналами','KB 82':'KB 82 · крайний',
   'TW 08':'TW 08 · стекло, −11 мм','TW 09':'TW 09 · стекло, −40 мм'};
- const profile=field('Установка Modus',[['','Без встроенного профиля'],...parts.map(c=>[c,labels[c]])],value?.sku??'',sku=>{
-  if(!sku)return change(null);
+ const option=sku=>{
   const p=catalogue.profiles[sku],opt={sku,color:p.colors.includes(value?.color)?value.color:p.colors[0]};
   if(kbTall(id)){
    const sides=groupId?tallNeighbours(items,groupId):{};
@@ -31,8 +31,10 @@ export function installedChoices(parent,f,change,items=[],groupId){
    opt.side=value?.side??(sku==='KB 81'?near:sides.left&&!sides.right?'right':sides.right&&!sides.left?'left':null)??(f.swing==='right'?'left':'right');
   }
   if(p.group==='lower')opt.ends=value?.ends??['plain','plain'];
-  change(opt);
- });
+  return opt;
+ };
+ const choices=parts.filter(sku=>sku===value?.sku||!probe||!fitIssue(()=>probe(option(sku))));
+ const profile=field('Установка Modus',[['','Без встроенного профиля'],...choices.map(c=>[c,labels[c]])],value?.sku??'',sku=>change(sku?option(sku):null));
  sectionPicker(profile,{title:'Встроенный профиль',open:Boolean(value)});
  if(!value)return;
  const p=catalogue.profiles[value.sku],set=patch=>change({...value,...patch});

@@ -1,3 +1,4 @@
+import {fitIssue} from './hardware-fit.mjs';
 import {hardwareArtwork} from './hardware-photos.mjs';
 import {canLight,lightFaces,lightSpans,lightingCut,lightingSystems} from './wardrobe-lighting.mjs';
 
@@ -53,8 +54,10 @@ export function lightControls(ui){
  }
  const grid=el('div');grid.className='wardrobe-handle-cards';grid.setAttribute('role','group');grid.setAttribute('aria-label','Модель подсветки');
  for(const [system,model] of Object.entries(lightingSystems)){
+  const candidate={...current,face:current?.face??(key==='bottom'?1:lightFaces(key)[0]),anchor:current?.anchor??'front',...(current?{}:{offset:50}),system};
+  if(current?.system!==system&&fitIssue(()=>lightingCut(part,parts,candidate)))continue;
   const art=hardwareArtwork(null,'vitrine','light_system',system),img=el('img');img.src=art.src;img.alt=model.label;img.width=225;img.height=130;
-  const card=button('',()=>write({...current,face:current?.face??(key==='bottom'?1:lightFaces(key)[0]),anchor:current?.anchor??'front',...(current?{}:{offset:50}),system}));
+  const card=button('',()=>write(candidate));
   card.dataset.lightingSystem=system;card.setAttribute('aria-pressed',String(current?.system===system));
   card.append(img,el('span',model.label+' · '+(system==='lira-1708'?'78319 (2 м) / 90607 (3 м)':art.article)),el('small','Паз '+mm(model.groove_width_mm)+' × '+mm(model.groove_depth_mm)+' мм'));grid.append(card);
  }

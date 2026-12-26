@@ -79,7 +79,7 @@ export function previewFrame(parent,sample){
  parent.prepend(svg);
 }
 
-export function templateTools(area,product,get,apply){
+export function templateTools(area,product,get,apply,probe){
  const api=globalThis.MF_PLANNER?.bridge?.request;
  if(!api)return;
  const box=tag(area,'details');box.dataset.frameLibrary='';
@@ -116,6 +116,7 @@ export function templateTools(area,product,get,apply){
    list.replaceChildren();
    status.textContent=notice||(rows.length?'Применится копия. Габариты и сторона открывания сохранятся.':'Вариантов пока нет. Настройте профиль и сохраните свою первую рамку.');
    for(const r of rows){
+    if(probe){try{probe(r.settings);}catch{continue;}}
     const btn=action(list,r.name+' · '+frameProducts[r.product]+(r.preferred?' ★':''),()=>{
      try{apply(r.settings);}catch(e){status.textContent=e.message;}
     });
@@ -123,6 +124,7 @@ export function templateTools(area,product,get,apply){
     previewFrame(btn,r.settings);
     tag(btn,'small',describeSample(r.settings)).style.cssText='display:block;font-weight:400;margin-top:3px';
    }
+   if(rows.length&&!list.childElementCount)status.textContent='Сохранённые рамки не подходят к этой створке.';
    save.disabled=false;
   }catch{status.textContent='Не удалось загрузить варианты. Закройте и снова раскройте список.';}
  }

@@ -12,10 +12,12 @@ export function updateDrawerSystemFits(box,fit){
   const detail=card.querySelector('[data-drawer-fit]');
   try{
    detail.textContent=drawerLengthLabel(fit(card.dataset.drawerSystem));
-   card.dataset.unavailable='false';
+   card.dataset.unavailable='false';card.hidden=false;card.disabled=false;card.style.display='';
   }catch(error){
    detail.textContent=error.message.replace(/^.*? · /,'');
-   card.dataset.unavailable='true';
+   card.dataset.unavailable='true';card.disabled=true;
+   card.hidden=card.getAttribute('aria-pressed')!=='true';card.style.display=card.hidden?'none':'';
+   if(!card.hidden)detail.textContent+=' Выберите замену.';
   }
  }
 }

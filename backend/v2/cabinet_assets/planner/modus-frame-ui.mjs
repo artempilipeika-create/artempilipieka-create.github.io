@@ -1,3 +1,4 @@
+import {fitIssue,fitNotice} from './hardware-fit.mjs';
 import {action,tag,frameSample,fitSample,templateTools,preferredFrame} from './modus-templates.mjs';
 import {dividerEditor} from './modus-divider-editor.mjs';
 import {frameLoad,kg,loadSummary} from './modus-load.mjs';
@@ -166,7 +167,28 @@ function loadPanel(area,code,leaf,right,massKg,option){
  }
  input.addEventListener('input',update);update();
 }
-export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
+// Validate the built leaf, including the model's own reveals (MF 10 etc.).
+// Do not test a module width against limits for a single door.
+export function fittingFrames(front,leaf,probe){
+ const setup=front.hinges?.[leaf.key],inner=rowFrontMode(front.swing)&&rowInnerHinge(front,leaf.key);
+ const results=new Map();
+ for(const id of frameCodes){
+  if(inner&&(id==='MZ 07'||factoryInfo(id)))continue;
+  const test=keep=>{
+   const handle=keep&&Object.hasOwn(dividerSeats,id)&&setup?.modusHandle?.divs?setup.modusHandle:undefined;
+   const mount=inner?'half':'overlay';
+   const opt=keep?setup?.modusOptions:undefined;
+   const options=opt||inner?adaptOptions(id,handle,opt,id==='MZ 07'?'overlay':opt?.mount??mount):undefined;
+   const setting=frameSetting(id,handle,options);
+   if(probe)probe(setting);
+   else framePlan(id,leaf.width,leaf.height,false,front.massKg,handle);
+   results.set(id,setting);
+  };
+  if(fitIssue(()=>test(true))&&setup?.modusFrame&&id!==setup.modusFrame)fitIssue(()=>test(false));
+ }
+ return results;
+}
+export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror,probe){
  const front=ui.fields.front,setup=front.hinges?.[leaf.key];
  const option=resolveAxes(code,leaf.height,setup?.modusHandle);
  const row=rowFrontMode(front.swing),inner=row&&rowInnerHinge(front,leaf.key);
@@ -179,22 +201,30 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
   const value=override??adaptOptions(next,handle,old,next==='MZ 07'?'overlay':old?.mount??mounts[0]);
   applyChange(next,handle,value);
  };
- const options=frameCodes.map(id=>[id,'Modus '+id,inner&&(id==='MZ 07'||!!factoryInfo(id))]);
+ const choices=fittingFrames(front,leaf,probe);
+ const options=Array.from(choices.keys(),id=>[id,'Modus '+id]);
+ const invalid=code!=='Z1'&&!choices.has(code);
+ if(invalid)options.unshift(['','Выберите замену для '+code,true]);
  if(withZ1)options.unshift(['Z1','Z1 · алюминиевая рамка']);
  const area=document.createElement('fieldset');
  box.append(area);
- const picker=ui.select(area,'Профиль рамки',options,code,next=>{
-  const active=ui.fields.front.hinges?.[leaf.key]?.modusHandle;
-  change(next,Object.hasOwn(dividerSeats,next)&&active?.divs?active:undefined);
+ if(invalid)fitNotice(area,code+' не подходит для текущей створки. Выбор в проекте сохранён. '+(probe?fitIssue(()=>probe(setup)):''));
+ if(!choices.size)fitNotice(area,'Нет подходящих рамок Modus. Проверьте ширину, высоту, вес и крепление створки. Можно изменить количество дверей.');
+ const picker=ui.select(area,'Профиль рамки',options,invalid?'':code,next=>{
+  if(next==='Z1')return change(next);
+  const fit=choices.get(next);
+  if(fit)applyChange(next,fit.modusHandle,fit.modusOptions);
  });
+ if(invalid)picker.options[0].disabled=true;
  picker.dataset.modusFrame='';
  sectionPicker(picker,{title:'Рамка Modus',open:code!=='Z1'});
  if(!ui.modusStandalone){
   const product=withZ1?'kitchen':'wardrobe';
   templateTools(area,product,code==='Z1'?null:()=>frameSample(code,option,setup?.modusOptions,leaf),settings=>{
    const fit=fitSample(settings,leaf,mounts,front.massKg);
+   probe?.(fit);
    change(fit.modusFrame,fit.modusHandle,fit.modusOptions);
-  });
+  },settings=>{const fit=fitSample(settings,leaf,mounts,front.massKg);probe?.(fit);});
   if(code==='Z1'&&preferredFrame(product)){
    const hint=document.createElement('small');
    hint.textContent='Выбрана Z1. Проверьте совместимость основного варианта в «Мои рамки Modus».';
@@ -202,7 +232,7 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror){
   }
  }
  const def=frameInfo(code);
- if(!def)return;
+ if(!def||invalid)return;
  const {freeStile,grip}=def;
  const selected=selection(code,option,setup?.modusOptions);
  const {article,finish}=selected;

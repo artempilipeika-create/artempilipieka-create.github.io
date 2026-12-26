@@ -832,8 +832,10 @@ def ready_layouts(page, projects, project_id):
     trousers=form.locator('summary',has_text='Брючницы GRIDLI и BRUNO')
     trousers.click()
     trouser_racks=trousers.locator('..')
-    expect(trouser_racks.locator('[data-fitting-variant="113941-left"]')).to_be_visible()
-    expect(trouser_racks.locator('[data-fitting-variant="115591"]')).to_be_visible()
+    # The edited carcass is 430 mm deep. Both racks need over 460 mm.
+    expect(trouser_racks.locator('[data-fitting-variant="113941-left"]')).to_have_count(0)
+    expect(trouser_racks.locator('[data-fitting-variant="115591"]')).to_have_count(0)
+    expect(trouser_racks).to_contain_text('подходящих моделей нет')
     button(form, 'Заполнить секцию').click()
     button(form, 'Шуфляды в выбранную нишу').click()
     field(form, 'Сколько шуфляд поставить').select_option('2')

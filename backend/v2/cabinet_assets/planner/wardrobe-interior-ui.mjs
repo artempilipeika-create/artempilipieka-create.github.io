@@ -1,3 +1,5 @@
+import {availableRows} from './hardware-fit.mjs';
+import {concealedRail,railForOpening} from './wardrobe-drawers.mjs';
 import {snapPartField} from './part-size.mjs';
 import {splitAt,sectionOf,levelOf,openingBase} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
@@ -53,16 +55,23 @@ function spacerDrawing(parent,bank,side){
  svg.setAttribute('viewBox','0 0 '+(8+depth*scale)+' '+(8+height*scale));svg.setAttribute('width',String(Math.ceil(8+scale*depth)));
  svg.setAttribute('role','img');svg.setAttribute('aria-label','Проставка, вид сбоку. Передний торец справа.');svg.append(polygon);parent.append(svg);
 }
-function railControls(ui,box,bank,set){
+function railControls(ui,box,bank,set,built){
+ const depth=built?.clearDepth;
  const concealed=bank.railFamily==='concealed';
- ui.select(box,'Направляющие',[['ball','Шариковые'],['concealed','Скрытый монтаж · PRIME by AKS']],concealed?'concealed':'ball',value=>{
+ const rails=availableRows([['ball','Шариковые'],['concealed','Скрытый монтаж · PRIME by AKS']],concealed?'concealed':'ball',id=>{
+  if(Number.isFinite(depth))id==='ball'?railForOpening(depth,built.legacy):concealedRail(depth);
+ },box);
+ ui.select(box,'Направляющие',rails,concealed?'concealed':'ball',value=>{
   const next={...bank,railFamily:value};
   if(value==='concealed'){next.opening='soft';next.faceFixing='cam';}
   else{delete next.opening;delete next.faceFixing;}
   set(next);
  });
  if(!concealed)return;
- ui.select(box,'Открывание шуфляд',[['soft','Рукой · с доводчиком'],['push','Нажатием · Push to open']],bank.opening??'soft',value=>set({...bank,opening:value}));
+ const openings=availableRows([['soft','Рукой · с доводчиком'],['push','Нажатием · Push to open']],bank.opening??'soft',id=>{
+  if(Number.isFinite(depth))concealedRail(depth-(id==='push'?4:0),id);
+ },box);
+ ui.select(box,'Открывание шуфляд',openings,bank.opening??'soft',value=>set({...bank,opening:value}));
  ui.select(box,'Крепление фасада',[['cam','Боковины и дно · эксцентрик + шкант'],['plank','Передняя планка · 3 шурупа, снизу эксцентрик + шкант']],bank.faceFixing??'cam',value=>set({...bank,faceFixing:value}));
 }
 function legacyControls(ui,parent,section){
@@ -76,7 +85,7 @@ function legacyControls(ui,parent,section){
    if(finished)ui.render();
  }
  if(!bank){box.append(action('Добавить шуфляды',()=>update({kind:'internal',faces:[{height:197}]})));return;}
- railControls(ui,box,bank,update);
+ railControls(ui,box,bank,update,ui.previewBuilt?.drawerBanks?.[nicheSlot(section,0)]);
  ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>update({...bank,kind:value}));
  millimetres(box,bank.kind==='internal'?'От верха дна шкафа до низа блока, мм':'Подъём блока от низа корпуса, мм',bank.bottomOffset??0,(n,finished)=>{
    if(n!=null)update({...bank,bottomOffset:n},finished);
@@ -337,7 +346,7 @@ export function drawerControls(ui,parent,section){
    set(next);
  });
  if(execution)execution.dataset.drawerKind='';
- if(!bank.faces.every(face=>face.system))railControls(ui,box,bank,set);
+ if(!bank.faces.every(face=>face.system))railControls(ui,box,bank,set,built);
  drawerSystemCards(box,{inside:bank.kind==='internal',fit:system=>nicheDrawerFit(built,system),selected:bank.faces[0]?.system,apply:system=>{
   const next={...bank,faces:bank.faces.map(({system:old,...face})=>system?{...face,system}:face)};
   if(system){delete next.railFamily;delete next.opening;delete next.faceFixing;}

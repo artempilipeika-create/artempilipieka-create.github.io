@@ -70,7 +70,7 @@ export function assemblyOptions(parent,initial={},options={}){
  if(!options.fit&&!options.desk)for(const [key,title] of [['dividerTop','Новые перегородки · верх'],['dividerBottom','Новые перегородки · низ']])
   end(title,key,choices,'confirmat');
  for(const [key,name] of [['visibleLeft','Видимая левая стойка'],['visibleRight','Видимая правая стойка']]){
-  const check=label(b,name,node('input'));check.type='checkbox';check.checked=!!v[key];
+  const check=label(b,name,node('input'));check.type='checkbox';check.checked=!!v[key];check.dataset.postVisibility=key;
   check.onchange=()=>{v[key]=check.checked;changed();};
  }
  b.append(node('small','Видимая стойка получает эксцентрики со шкантами. Съёмные полки сохраняют держатели.'));
@@ -111,7 +111,7 @@ export function productControls(ui){
     if(!f.dividerJoints.length)delete f.dividerJoints;
     f.drawerFixing=usesCam(top)?'cam_dowel':'confirmat';
    }
-   ui.changed();
+   ui.changed(ui.view==='surround');
   }
  });
 }

@@ -1,3 +1,4 @@
+import {OpeningTour} from './opening-tour.mjs';
 import {poseDishwasher} from './kitchen-machines.mjs';
 import * as THREE from './vendor/three.module.js';
 import {MeshFactory} from './module-mesh.mjs?v=20261211-unified-upper';
@@ -27,7 +28,7 @@ export class WardrobePreview{
     header.append(title,this.select,this.drawerButton);this.canvas=element('canvas');this.canvas.setAttribute('aria-label','Открытый шкаф с внутренними фасадами');
     this.travelNotice=element('output');this.travelNotice.hidden=true;this.root.append(header,this.canvas,this.travelNotice);
     this.select.onchange=()=>this.showDrawer(this.select.value||null);
-    this.setupView();
+    this.setupView();this.tour=new OpeningTour(this);
     this.resize=new ResizeObserver(()=>this.invalidate());this.resize.observe(this.canvas);
   }
   resetView(name='auto'){
@@ -96,6 +97,7 @@ export class WardrobePreview{
     this.resetView();
   }
   showDrawer(key){
+    this.tour.stop();
     this.coupe?.drawer(key);this.studio?.drawer(key);
     if(key&&this.slidingKit)this.facesHidden=false;
     const motion=this.motion;if(key!==motion.requested)motion.toggleDrawer(key||motion.requested);
@@ -134,6 +136,7 @@ export class WardrobePreview{
     this.ray=new THREE.Raycaster();this.ctx=this.canvas.getContext('2d',{alpha:false});
   }
   sync(built,slot,current=null,changed={}){
+    this.tour.stop();
     const owner=this.app.scene;
     if(!built||!owner?.renderer||owner.dead){this.hide();return;}
     if(this.owner&&owner!==this.owner)this.release();
@@ -184,6 +187,7 @@ export class WardrobePreview{
         poseDishwasher(dishwasher,0);
       }
     }
+    this.tour.sync(built,current);
     this.frontIds=new Set(this.adapter.items.filter(it=>it.blank_axis==='front'||/:(?:door-|mezz-door-|dishwasher-face|drawer-\d+-\d+-face)/.test(it.item_id)).map(it=>it.item_id));
     this.slidingKit=this.entries.get(groupId+':top')?.group.slidingKit;
     this.toggleFaces.hidden=(!this.frontIds.size&&!this.slidingKit)||Boolean(built.spec.desk);
@@ -252,7 +256,7 @@ export class WardrobePreview{
     }
   }
   pick(e){
-    if(this.slot==null&&!this.onPart)return;
+    if(this.slot==null&&!this.onPart&&!this.onSide)return;
     const rect=this.canvas.getBoundingClientRect();
     this.ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},this.renderCamera??this.camera);
     const hit=this.ray.intersectObject(this.model,true).find(({object})=>{
@@ -261,6 +265,10 @@ export class WardrobePreview{
       return true;
     });
     const item=this.adapter.items.find(it=>it.item_id===hit?.object.userData.itemId);
+    if(this.onSide&&item){
+      const side=/^(?:mezz-)?(left|right)$/.exec(item.item_id.slice(groupId.length+1));
+      if(side){this.onSide(side[1]);return;}
+    }
     if(this.magic&&hit?.object.userData.magicCorner){this.showDrawer(this.motion.requested?null:'magic');return;}
     if(this.onPart&&item){this.onPart(item.item_id.slice(groupId.length+1));return;}
     const key=hit?.object.userData.innerBasket?.key??drawerKey(item);
@@ -286,7 +294,7 @@ export class WardrobePreview{
     const scale=Math.min(Math.max(detailed?1.25:1,devicePixelRatio||1),detailed?2:1.4,limit/Math.max(rect.width,rect.height));
     const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));
     if(this.target.width!==w||this.target.height!==h||!this.image){this.canvas.width=w;this.canvas.height=h;this.target.setSize(w,h);this.pixels=new Uint8Array(w*h*4);this.image=this.ctx.createImageData(w,h);}
-    const moving=this.motion.step(time,owner.reducedMotion?.matches);this.motion.pose(this.entries,this.adapter.items);
+    const moving=this.tour.active?false:this.motion.step(time,owner.reducedMotion?.matches);this.motion.pose(this.entries,this.adapter.items);
     this.toggleFaces.textContent=this.facesHidden?'Показать фасады':'Скрыть фасады';
     this.toggleFaces.setAttribute('aria-pressed',String(Boolean(this.facesHidden)));
     for(const id of this.frontIds)this.entries.get(id).group.visible=!this.facesHidden;
@@ -340,14 +348,14 @@ export class WardrobePreview{
       renderer.readRenderTargetPixels(this.target,0,0,w,h,this.pixels);
       const stride=w*4;
       for(let y=0;y<h;y++)this.image.data.set(this.pixels.subarray((h-1-y)*stride,(h-y)*stride),y*stride);
-      this.ctx.putImageData(this.image,0,0);
+      this.ctx.putImageData(this.image,0,0);this.tour.paint(camera);
     }catch{this.hide();return;}
     finally{renderer.setRenderTarget(old);renderer.shadowMap.enabled=shadows;renderer.shadowMap.needsUpdate=dirty;}
     this.nextPaint=time+(moving?1000/30:0);
     if(moving)this.invalidate();
   }
   hide(){
-    this.root.hidden=true;cancelAnimationFrame(this.frame);this.frame=0;this.nextPaint=0;this.motion.reset();
+    this.tour.stop();this.root.hidden=true;cancelAnimationFrame(this.frame);this.frame=0;this.nextPaint=0;this.motion.reset();
   }
   release(){
     this.hide();this.resetView();this.facesHidden=false;this.pointers.clear();this.dragged=false;

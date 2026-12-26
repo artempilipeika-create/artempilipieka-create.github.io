@@ -59,7 +59,7 @@ export function isLoftFront(door){
   /^door-(left|right)$/.test(door.item_id.slice(meta.group_id.length+1));
 }
 
-function springPlan(spec){
+export function springPlan(spec){
  const clearHeight=spec.height-2*spec.thickness;
  const article=spec.kitchenLiftArticle??(clearHeight>=kit.mounts.standard.clearHeight?'115816':'115817');
  const spring=kit.springs[article], mount=spring&&kit.mounts[spring.mount];
