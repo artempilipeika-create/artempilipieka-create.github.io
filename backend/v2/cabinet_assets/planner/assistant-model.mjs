@@ -64,8 +64,10 @@ export function selectedCarcass(adapter,{reviewUpper=false}={}){
   if(!identical(expected))return false;
   matchingItems=expected;return true;
  };
- // Accept a pre-lift kitchen only if the entire cabinet matches the old generated layout.
- if(!matches()&&!(metadata.spec.kitchenModel&&secondLegraboxC(metadata.spec)&&matches({legacyLegraboxC:true}))&&
+ // Recognise earlier layouts only when the entire saved assembly matches.
+ const surround=metadata.spec.surround;
+ if(!matches()&&!(surround?.cap?.fit==='visible'&&(surround.left||surround.right)&&matches({legacyTrimPosts:true}))&&
+    !(metadata.spec.kitchenModel&&secondLegraboxC(metadata.spec)&&matches({legacyLegraboxC:true}))&&
     !(metadata.spec.kitchenModel&&matches({legacyCaps:true}))&&!(metadata.spec.drawerBanks&&matches({legacyDrawers:true}))&&
     !(items.some(i=>/^[468]\//.test(i.blank_shelf))&&matches({legacyGlassGap:true}))&&
     !((metadata.spec.front?.topProfile||metadata.spec.front?.division?.gola||items.some(i=>i.blank_gola_runs?.length))&&

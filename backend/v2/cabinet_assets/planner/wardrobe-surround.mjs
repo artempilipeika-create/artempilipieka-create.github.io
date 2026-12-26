@@ -82,8 +82,9 @@ function uprightFit(stock,length,depth){
 }
 
 // The roof, its joints, doors and openings stay at the original datum.
-// Only an exposed upright beside an inset roof can continue past it.
-function ceilingJoint(s,facades,upperTop){
+// Side trims are outside the carcass. A raised post separates the trim
+// from the cap, which must stop at the post's inner face.
+function ceilingJoint(s,facades,upperTop,legacyTrimPosts){
  const a=s.surround??{},cap=a.cap,upper=a.upper;
  const visible=cap?.fit==='visible',notes=[];
  const auto=cap&&!s.kitchenModel&&cap.length==null&&(visible||s.overallWidth!=null&&!cap.fit);
@@ -94,28 +95,32 @@ function ceilingJoint(s,facades,upperTop){
    t.heightMode==='custom'&&Math.abs(sideBottom(s,side,t,facades)+t.height-upperTop)<.001);
   if(cap?.fit==='over'||topAtRoof)ends[side]+=sign*trimWidth(t);
   if(!auto||visible&&!visiblePost(s,side))continue;
+  // Old projects only extended sides without trim. Rebuild them exactly
+  // when checking whether their boards were edited by hand.
+  if(t&&(!visible||legacyTrimPosts))continue;
   const key=upper?'mezz-'+side:side;
   const name=sideNames[side]+' стойка'+(upper?' антресоли':'');
   const length=upper?.height??(s.height-((s.bottomFit??s.bottom)==='overlay'?panelThickness(s,'bottom'):0)+(floorSide(s,side)?footHeight(s):0));
   const depth=(upper?mezzanineGeometry(s).depth:s.depth)-backSideTrim(s.backMount,side);
   const sheet=cap.sheets?.[side];
   if(!visible&&length+cap.height>trimLimit)continue;
-  const reason=t?'на этой стороне установлена боковая планка или торцевая стойка':
-   !upper&&(s.topFit??s.top??'inset')!=='inset'?'крыша накрывает стойку':
+  const reason=!upper&&(s.topFit??s.top??'inset')!=='inset'?'крыша накрывает стойку':
    s.machining?.[key]?.length||s.backMount?.kind==='rabbet'?'проверьте обработку детали':
+   topAtRoof&&t.heightMode==='custom'?'при заданной вручную высоте закладная лежит на планке. Выберите «По высоте шкафа в сборе»':
    visible?uprightFit(sheet,length+cap.height,depth):'';
   if(reason){
    if(visible)notes.push({side,warning:true,text:name+' не продлена, '+reason+'.'});
    continue;
   }
   extensions[side]=cap.height;
-  ends[side]-=sign*(upper?s.thickness:panelThickness(s,side));
-  if(visible)notes.push({side,text:name+' до потолка · '+length+' + '+cap.height+' = '+(length+cap.height)+' мм.'});
+  ends[side]=sign*(s.width/2-(upper?s.thickness:panelThickness(s,side)));
+  if(visible)notes.push({side,text:name+' до потолка · '+length+' + '+cap.height+' = '+(length+cap.height)+' мм.'+
+   (t&&(t.heightMode==='full'||t.heightMode==='body')?' Боковая деталь также продлена до потолка, чтобы закрыть зазор.':'')});
  }
  return {extensions,notes,capX:cap?.length!=null?0:(ends.left+ends.right)/2,capLength:cap?.length??ends.right-ends.left};
 }
 
-export function surroundLayout(s,facades){
+export function surroundLayout(s,facades,{legacyTrimPosts=false}={}){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
  const mezzanine=mezzanineGeometry(s);
  const upperDepth=a.upper?.frame?frameDepth+2:20;
@@ -140,7 +145,7 @@ export function surroundLayout(s,facades){
  }
  if(s.deskHutch)height=Math.max(height,bodyTop+s.deskHutch.height);
  const sides={},over=a.cap?.fit==='over';
- const {extensions,notes:ceilingNotes,capLength,capX}=ceilingJoint(s,facades,upperTop);
+ const {extensions,notes:ceilingNotes,capLength,capX}=ceilingJoint(s,facades,upperTop,legacyTrimPosts);
  // A cap at the door plane would leave its end visible in front of the post.
  const covered=a.cap?.fit==='visible'&&Boolean(extensions.left||extensions.right);
  const closedPlane=a.upper?mezzanine.front:sidePlane;
@@ -173,7 +178,8 @@ export function surroundLayout(s,facades){
   const bottom=sideBottom(s,side,t,facades),mode=t.heightMode??'body';
   if(t.start==null)ranges(bottom,0,4900,'Низ боковой детали');
   if(!['custom','body','full','assembly'].includes(mode))throw Error('Выберите привязку высоты боковой детали.');
-  const top=mode==='custom'?bottom+t.height:mode==='body'?bodyTop:mode==='full'||belowCap||over?upperTop:upperTop+(a.cap?.height??0);
+  const top=mode==='custom'?bottom+t.height:extensions[side]?upperTop+extensions[side]:
+   mode==='body'?bodyTop:mode==='full'||belowCap||over?upperTop:upperTop+(a.cap?.height??0);
   if(s.overallHeight!=null&&top+s.elevation>s.overallHeight+.00001)throw Error('Боковая деталь выходит выше заданной общей высоты шкафа.');
   if(belowCap&&bottom<upperTop+a.cap.height&&top>upperTop)throw Error('Закладная пересекает боковую деталь. Выберите высоту планки до закладной или измените её длину.');
   if(s.overallWidth!=null&&a.cap){

@@ -125,7 +125,7 @@ export function surroundControls(ui){
   if(a.cap.length!=null)number(ui,cap,'Длина по центру шкафа, мм',a.cap,'length',100,3000);
   const result=el('p');result.className='wardrobe-height-result';result.dataset.ceilingResult='';result.setAttribute('role','status');
   cap.append(result,el('p',!a.cap.length&&(!a.cap.fit||a.cap.fit==='visible')?
-   'Видимая стойка закрывает торец закладной, если помещается на листе целиком. С каждой стороны листа на обрезку уходит 10 мм.':
+   'Отмеченная видимая стойка закрывает торец закладной и при наличии боковой фальшпланки. Стойка должна помещаться на листе целиком с учётом обрезки по 10 мм с каждой стороны.':
    a.upper?'На крыше антресоли, лицевая планка вровень с закрытыми фасадами.':'На крыше основного шкафа, лицевая планка вровень с закрытым фасадом.'));
  }
 }

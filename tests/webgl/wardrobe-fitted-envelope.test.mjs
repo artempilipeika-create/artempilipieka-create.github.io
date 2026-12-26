@@ -92,6 +92,69 @@ test('installed size, footing, plinth, machining and native trim agree at every 
  }
 });
 
+const filledCase=()=>({...newWardrobe(),width:800,overallWidth:800,overallHeight:2200,depth:577,feet,
+ assembly:{visibleLeft:true},surround:{cap:{height:80},left:side(100,'floor')}});
+
+test('a visible carcass post covers the entire cap behind a filler on its own side',()=>{
+ for(const trims of [1,2,3])for(const posts of [0,1,2,3]){
+  const f=filledCase();
+  f.assembly={visibleLeft:!!(posts&1),visibleRight:!!(posts&2)};
+  if(!(trims&1))delete f.surround.left;
+  if(trims&2)f.surround.right=side(100,'plinth');
+  const b=build(f),g=b.envelope,w=trims===3?600:700;
+  assert.deepEqual([b.width,g.height,b.depth,b.spec.width],[800,2200,598,w]);
+  assert.equal(part(b,'top').elevation_mm+18,2120);
+  assert.equal(g.ceilingNotes.some(n=>n.warning),false);
+  for(const [key,flag,sign] of [['left',1,-1],['right',2,1]]){
+   const post=part(b,key),raised=!!(posts&flag);
+   assert.equal(post.elevation_mm+post.height,raised?2200:2120);
+   assert.equal(wardrobeDrawing(b,'surround').svg.includes('data-ceiling-side="'+key+'"'),raised);
+   if(trims&flag){
+    const face=part(b,'trim-'+key+'-face'),spacer=part(b,'trim-'+key+'-return');
+    assert.deepEqual([face.elevation_mm,face.height,spacer.height],flag===1?[0,2200,2200]:[100,2100,2100]);
+    assert.equal(spacer.x-sign*spacer.width/2,post.x+sign*post.width/2);
+   }
+   for(const suffix of ['face','upright','base']){
+    const cap=part(b,'trim-cap-'+suffix);
+    assert.equal(cap.x+sign*cap.width/2,sign*(w/2-(raised?18:0)));
+    if(raised){
+     assert.ok(cap.z+cap.depth/2<=post.z+post.depth/2);
+     assert.ok(cap.z-cap.depth/2>=post.z-post.depth/2);
+    }
+   }
+  }
+  assert.equal(nativeTrimRows(boards(b),()=>material).get('case:trim-cap-face').target.width,g.capLength);
+ }
+});
+
+test('a same-side filler preserves stock limits, automatic alignment and exact older assemblies',()=>{
+ const f=filledCase(),spec=wardrobeSpec(f);
+ const stock=length=>buildCarcass(withUprightSheets(spec,{length,width:2070,grain:'length'}));
+ const short=stock(2119),exact=stock(2120);
+ assert.deepEqual([part(short,'left').height,short.envelope.capLength],[2020,700]);
+ assert.match(short.envelope.ceilingNotes[0].text,/полезный лист 2099/);
+ assert.deepEqual([part(exact,'left').height,exact.envelope.capLength,exact.envelope.capX],[2100,682,9]);
+ assert.ok(wardrobeDrawing(exact,'surround').svg.includes('Боковина слева · 2100 мм (+80 мм)'));
+ const old=boards(buildCarcass(spec,{idPrefix:'case',legacyTrimPosts:true}));
+ assert.equal(old.find(i=>i.item_id==='case:left').height,2020);
+ const adapter={items:old,selected:old[0]};
+ const before=selectedCarcass(adapter);
+ assert.equal(part(build(before.metadata.spec),'left').height,2100);
+ old.find(i=>i.item_id==='case:left').height--;
+ assert.throws(()=>selectedCarcass(adapter),/изменена вручную/);
+ for(const mode of ['body','full']){
+  f.surround.left.heightMode=mode;
+  const b=build(f);
+  assert.deepEqual([part(b,'trim-left-face').height,part(b,'left').height,b.envelope.capLength],[2200,2100,682]);
+ }
+ f.surround.left={...side(100,'floor'),heightMode:'custom',height:2120};
+ const manual=build(f);
+ assert.deepEqual([part(manual,'trim-left-face').height,part(manual,'left').height,manual.envelope.capLength],[2120,2020,800]);
+ assert.match(manual.envelope.ceilingNotes[0].text,/высот.*закладная лежит на планке/);
+ f.surround.left.height=2200;
+ assert.equal(part(build(f),'left').height,2100);
+});
+
 test('each edge follows its own datum, including a return interrupted by a floor side',()=>{
  const f={...fields(),feet,surround:{left:side(50,'floor'),right:side(70)}};
  const a=build(f);
@@ -145,6 +208,8 @@ test('only the marked topmost side is lengthened, with overlay, manual and stock
  const flush=build({...s,surround:{...s.surround,left:{...side(),heightMode:'full'}}});
  assert.equal(part(flush,'trim-cap-face').width,982);
  assert.equal(part(flush,'trim-left-face').height,2320);
+ const paired=build({...s,assembly:{visibleLeft:true,visibleRight:true}});
+ assert.deepEqual([part(paired,'left').height,part(paired,'mezz-left').height,part(paired,'trim-cap-face').width],[1820,580,914]);
  const groove=build({...marked(),backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:46},surround:{cap}});
  assert.equal(part(groove,'left').blank_machining[0].end,80);
  assert.equal(part(groove,'left').height,2400);

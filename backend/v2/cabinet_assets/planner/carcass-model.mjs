@@ -129,7 +129,7 @@ export function buildCarcass(input={},options={}){
   if(stepped)widths[0]=insideWidth;
   if(s.drawerBanks?.some(b=>b?.layout))s.drawerBanks=fitNicheBanks(s,s.drawerBanks);
   const {doors:leaves,banks,runs}=fittedLayout(s,widths,options);
-  const envelope=surroundLayout(s,{doors:leaves,banks});
+  const envelope=surroundLayout(s,{doors:leaves,banks},options);
   const extension=key=>s.surround?.upper?0:envelope.extensions[key]??0;
   const recessed=leaves.filter(d=>d.faceOffset<=0);
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{

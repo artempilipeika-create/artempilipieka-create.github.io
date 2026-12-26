@@ -67,6 +67,21 @@ def test_visible_uprights_and_reduced_cap_length_reach_cutlist(left, right):
     assert parts['top']['elevation_mm'] + parts['top']['height'] == 2220
 
 
+@pytest.mark.parametrize('side', ['left', 'right'])
+def test_visible_post_next_to_filler_covers_cap_in_saved_scene_and_cutlist(side):
+    filler = dict(kind='filler', width=100, start='floor', heightMode='assembly', bottom=0, split='auto')
+    parts = fitted(dict(width=800, overallWidth=800, overallHeight=2200, depth=577, sections=1,
+                        feet=dict(article='86502', front=70, rear=60), sectionShelves=[0],
+                        assembly={'visible' + side.title(): True},
+                        surround={side: filler, 'cap': dict(height=80)}))
+    for key, length in [(side, 2100), ('trim-' + side + '-return', 2200),
+                        ('trim-cap-face', 682), ('trim-cap-base', 682), ('trim-cap-upright', 682)]:
+        panel, = item_panels(parts[key], {})
+        assert panel['length'] == length
+    assert parts[side]['elevation_mm'] + parts[side]['height'] == 2200
+    assert parts['top']['elevation_mm'] + parts['top']['height'] == 2120
+
+
 def test_different_sheet_lengths_round_trip_and_keep_the_short_side_in_one_piece():
     sheets = {side: dict(length=size, width=2070, grain='length', rotation=False)
               for side, size in (('left', 2800), ('right', 3050))}

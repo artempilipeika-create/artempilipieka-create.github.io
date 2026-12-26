@@ -8,6 +8,7 @@ const fmt=v=>Number(v.toFixed(3));
 const number=v=>fmt(v).toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:3});
 const frame='#355a54',muted='#506762',leaves='#e2eeea',upper='#b9d7cc',cap='#d5c5b2';
 const sideColor={left:'#e7bb75',right:'#9abbd5'};
+const raisedPost='#5fa88e';
 const rect=(x,y,w,h,fill,stroke=frame)=>'<rect x="'+fmt(x)+'" y="'+fmt(y)+'" width="'+fmt(w)+'" height="'+fmt(h)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="0.9"/>';
 const line=(x1,y1,x2,y2,stroke=frame)=>'<line x1="'+fmt(x1)+'" y1="'+fmt(y1)+'" x2="'+fmt(x2)+'" y2="'+fmt(y2)+'" stroke="'+stroke+'"/>';
 const label=(x,y,value,anchor='start',size=11)=>'<text x="'+fmt(x)+'" y="'+fmt(y)+'" text-anchor="'+anchor+'" fill="'+frame+'" font-size="'+size+'">'+value+'</text>';
@@ -89,7 +90,7 @@ export function surroundDrawing(built,view){
  if(a.cap){
   for(const side of trimSides)if(g.extensions[side]){
    const t=a.upper?s.thickness:panelThickness(s,side),x=side==='left'?lo:w/2-t;
-   art+='<g data-ceiling-side="'+side+'"><title>Стойка до потолка · +'+number(g.extensions[side])+' мм</title>'+board(x,g.upperTop,t,g.extensions[side],sideColor[side])+'</g>';
+   art+='<g data-ceiling-side="'+side+'"><title>Стойка до потолка · +'+number(g.extensions[side])+' мм</title>'+board(x,g.upperTop,t,g.extensions[side],raisedPost)+'</g>';
   }
   art+=board(g.capX-g.capLength/2,g.upperTop,g.capLength,a.cap.height,cap);
  }
@@ -104,6 +105,11 @@ export function surroundDrawing(built,view){
  let row=356;
  if(a.cap?.fit==='visible'){
   art+=rect(46,row-9,9,9,cap)+label(62,row,'Закладная · '+number(g.capLength)+' × '+number(a.cap.height)+' мм');row+=16;
+  for(const side of trimSides)if(g.extensions[side]){
+   const post=built.parts.find(p=>p.key===(a.upper?'mezz-'+side:side)).item;
+   const title=(a.upper?'Стойка антресоли':'Боковина')+(side==='left'?' слева':' справа');
+   art+=rect(46,row-9,9,9,raisedPost)+label(62,row,title+' · '+number(post.height)+' мм (+'+number(g.extensions[side])+' мм)');row+=16;
+  }
  }
  for(const side of trimSides){
   const t=g.sides[side];if(!t)continue;
