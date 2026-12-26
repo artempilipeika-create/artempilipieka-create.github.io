@@ -18,6 +18,10 @@
     }
     if(!response.ok)throw Error('Account unavailable');
     const account=await response.json();
+    if(account.capabilities?.constructor_edit===false){
+      location.replace('/account#constructor-access');
+      return;
+    }
     const resources=[];
     for(const source of template.content.children){
       if(source.localName==='link'){

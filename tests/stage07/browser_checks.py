@@ -254,8 +254,13 @@ def test_constructor_subscription_in_open_browser(page,api,settings,admin_user,m
     expect(page.locator('#content')).to_contain_text('Доступ к 3D-конструктору закрыт.')
 
     assert api.put(access,json={'constructor':True,'constructor_access_until':until.isoformat()}).status_code==200
+    # Reauthorization starts a fresh planner. Wait for the same readiness
+    # signal as the initial open, then verify both identity and contents.
     page.goto(project_page)
+    expect(page.locator('body')).to_have_attribute('data-planner-ready','true',timeout=45000)
     expect(page.locator('#project-name')).to_have_value(name)
+    assert page.evaluate('MF_PLANNER.adapter.projectId') == project_id
+    assert page.evaluate('MF_PLANNER.adapter.items.length') == len(scene['items'])
     page.context.clear_cookies()
     row=card()
     row.get_by_role('button',name='Отключить сейчас',exact=True).click()

@@ -689,8 +689,8 @@ function renderItems(){
     $('scene-items').append(b);
   }
 }
-async function openProject(id){
-  project=await api('/3d-projects/'+id);
+async function openProject(id,loaded=null){
+  project=loaded?.project_id===id?loaded:await api('/3d-projects/'+id);
   state=normalizeScene(project.scene);
   selectedId=state.selected_item_id||state.items[0]?.item_id;
   $('project-name').value=project.name;
@@ -2200,12 +2200,18 @@ async function start(){
       await fetchDrawerBoardDefaults({request:api,cacheMaterial:m=>materials.set(String(m.variant_id),m)});
     }catch(error){console.warn('Автоподбор ЛДСП 16 мм: '+error.message);}
   };
-  await Promise.all([loadProjects(),boards(),
+  // A direct link needs one scene. Start its request as soon as the account
+  // list confirms the ID, while material searches are still in flight.
+  const requestedProject=new URLSearchParams(location.search).get('project');
+  const linked=loadProjects().then(()=>{
+    if(requestedProject&&projects.some(item=>item.project_id===requestedProject))
+      return api('/3d-projects/'+requestedProject);
+  });
+  const [loaded]=await Promise.all([linked,boards(),
     ...[...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material)]);
   bindCatalogueControls();
   renderModuleCatalogue();
-  const requestedProject=new URLSearchParams(location.search).get('project');
-  if(requestedProject&&projects.some(item=>item.project_id===requestedProject))await openProject(requestedProject);
+  if(loaded)await openProject(requestedProject,loaded);
   else await newProject();
   document.body.dataset.appReady='true';
   if(!plannerRequested)document.body.dataset.ready='true';
