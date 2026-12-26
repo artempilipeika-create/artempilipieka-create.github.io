@@ -67,11 +67,16 @@ function returnDrawing(parent,b,side){
  rect(end+9,13,44,59,'#ebeee9');
  rect(40,72,end-40,15,'#edc279');
  rect(end+2,72,51,15,'#fff');
- rect(24,111,15,29,'#fff');
- rect(40,95,16,19,'#9babb0');
- shape('circle',{cx:mirror(48),cy:110,r:5,fill:'#fff',stroke:'#50717c'});
+ if(b.coupeReturn){
+  rect(13,107,end-36,14,'#fff');
+  rect(end-23,104,16,20,'#9babb0');
+ }else{
+  rect(24,111,15,29,'#fff');
+  rect(40,95,16,19,'#9babb0');
+  shape('circle',{cx:mirror(48),cy:110,r:5,fill:'#fff',stroke:'#50717c'});
+ }
  shape('path',{d:'M'+mirror(40)+' 91v4m0-2H'+mirror(end)+'m0-2v4',stroke:'#826330',fill:'none'});
- label(180,23,'Вид сверху · дверь 90°');
+ label(180,23,b.coupeReturn?'Вид сверху · купе':'Вид сверху · дверь 90°');
  label(180,45,'Планка '+width+' × 18 мм','#805510');
  label(180,63,'Опора '+depth+' × 18 мм');
  label(180,81,'Высота '+mmText(b.span)+' мм');
@@ -216,7 +221,7 @@ function hardwareDetails(box,current){
     photo.append(...(img.parentElement?[]:[img]),el('figcaption',title+' · '+rail.length+' мм · арт. '+rail.article+(rail.length===size?'':' (на фото '+size+' мм, арт. '+sample+')')));box.append(photo);
     box.append(el('p',hidden?'Короб '+(current.mountWidth-13)+' мм · боковины и дно ЛДСП 18 мм · боковой зазор 6,5 мм.':'Короб '+(current.mountWidth-27)+' мм · зазор по 13,5 мм на сторону.'));
      }
-   if(current.swingReturn){
+   if(current.returnFixings){
     if(current.railBeforeHinges&&current.railBeforeHinges!==rail.length)
      box.append(el('p','Из-за петель направляющая '+current.railBeforeHinges+' мм заменена на '+rail.length+' мм той же серии.'));
     box.append(el('strong','Сборка Г-образной проставки'),
@@ -436,7 +441,23 @@ export function drawerControls(ui,parent,section){
  if(bank.kind==='internal'){
    box.append(el('small','Полки у шуфляд · '+(f.drawerFixing==='confirmat'?'конфирматы':'эксцентрик + шкант')));
    box.append(el('small','От верха верхнего фасада до низа полки — 30 мм.'));
-   if(!f.front)box.append(el('small','В открытом шкафу направляющие крепятся к стойкам. При выборе двери проставка появится со стороны петель.'));
+   if(f.coupeMS161){
+    box.append(action('Настроить проставки под профиль',()=>{
+     const panel=ui.coupePanel,group=panel?.querySelector('[data-bank-slot="'+slot+'"]');
+     if(!group||panel.hidden)return;
+     const open=group.querySelector('[data-pad-options]');
+     if(open.getAttribute('aria-expanded')!=='true')open.click();
+     const choice=group.querySelector('select[aria-label="Вариант исправления"]');
+     choice.value='manual';choice.dispatchEvent(new Event('change'));
+     group.scrollIntoView({block:'nearest'});
+    }));
+    if(bank.coupeReturn)box.append(action('Снять Г-образные проставки',()=>{
+     const next={...bank};
+     if(bank.coupeReturn.left)delete next.coupeLeft;
+     if(bank.coupeReturn.right)delete next.coupeRight;
+     delete next.coupeReturn;set(next);
+    }));
+   }else if(!f.front)box.append(el('small','В открытом шкафу направляющие крепятся к стойкам. При выборе двери проставка появится со стороны петель.'));
  }
  if(canReturn&&bank.kind==='internal'&&f.front){
    if(!bank.swingReturn&&!f.defaultSwingReturn){
@@ -518,6 +539,6 @@ export function updateNicheResult(ui,built,error=''){
  const heights=bank.layout!=='equal'?'Верхний фасад по остатку '+mmText(sizes.at(-1)):
    sizes.every(h=>h===sizes[0])?'Высота каждого фасада '+mmText(sizes[0]):
    'Фасады снизу вверх '+sizes.map(mmText).join(' / ');
- node.textContent=(b.swingReturn?'Проём '+mmText(b.right-b.left)+' − '+[b.spacerL,b.spacerR].filter(Boolean).join(' − ')+' = '+mmText(b.mountWidth)+' мм'+
+ node.textContent=(b.returnFixings?'Проём '+mmText(b.right-b.left)+' − '+[b.spacerL,b.spacerR].filter(Boolean).join(' − ')+' = '+mmText(b.mountWidth)+' мм'+
   (b.faces[0]?.metal?'':' · фасад '+[...new Set(b.faces.map(f=>mmText(f.width)))].join(' / ')+' мм')+'. ':'')+'Ниша '+mmText(b.span)+' мм · '+heights+' мм'+(b.faces[0]?.metal?' · '+drawerLengthLabel(b.faces[0].metal):b.rail.family==='concealed'?' · PRIME '+b.rail.length+' мм · арт. '+b.rail.article:'');
 }

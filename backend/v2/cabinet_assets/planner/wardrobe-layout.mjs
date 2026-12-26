@@ -24,6 +24,12 @@ export const panelThickness=(s,key)=>gluedPanel(s,key)?36:s.thickness;
 export const innerWidth=s=>s.width-panelThickness(s,'left')-panelThickness(s,'right');
 export const openingBase=(s,section)=>s.bottomFit==='none'?(localBaseShelf(s,section)?(s.braceOffset??0)+100+s.thickness:0):panelThickness(s,'bottom');
 export const splitKey=z=>'niche-'+z.section+'-'+z.level;
+export function bankSupportKey(spec,slot,side){
+ const section=sectionOf(slot),split=splitAt(spec,section,levelOf(slot));
+ if(splitDrawer(split,spec.drawerBanks[slot])&&isRightBank(slot)===(side==='left'))return splitKey(split)+'-divider';
+ return drawerSupportKey(spec,section,side);
+}
+export const returnSide=(bank,side)=>!!bank?.swingReturn||bank?.coupeReturn?.[side]!=null;
 export function columnWidths(split,width){
  const left=split.leftWidth??Math.ceil((width-18)/2),right=width-left-18;
  if(!Number.isInteger(left)||Math.min(left,right)<100)throw Error('Для перегородки нужны две чистые ширины от 100 мм.');

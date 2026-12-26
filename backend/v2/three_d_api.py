@@ -923,8 +923,12 @@ class FurnitureItem(StrictModel):
             if pad:
                 banks = group.spec.drawerBanks or []
                 slot = int(pad[1])
-                if (slot >= len(banks) or not banks[slot] or getattr(banks[slot], 'coupe'+pad[2].capitalize()) != 50
-                        or self.blank_axis != 'back' or l != 50 or t != 18):
+                bank = banks[slot] if slot < len(banks) else None
+                width = getattr(bank, 'coupe'+pad[2].capitalize(), None)
+                if bank and getattr(bank.coupeReturn,pad[2],None):
+                    if pad[3]!='nose' or self.blank_axis!='front' or t!=18 or l!=bank.height or w!=width:
+                        raise ValueError('Проверьте лицевую планку Г-образной проставки купе.')
+                elif width != 50 or self.blank_axis != 'back' or l != 50 or t != 18:
                     raise ValueError('Проверьте планку проставки купе 50 × 18 мм.')
             swing_nose = group and not group.spec.coupeMS161 and re.fullmatch(r'drawer-(\d+)-spacer-(left|right)-nose',key)
             if swing_nose:

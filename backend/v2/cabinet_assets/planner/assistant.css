@@ -58,6 +58,11 @@
 .coupe-review>p{grid-column:1/-1}
 #planner-assistant-dialog .coupe-review p{color:#243f32;font-size:14px;line-height:1.55}
 .coupe-review label{display:inline-block}
+.coupe-review .coupe-pad-side{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:6px 0}
+.coupe-review .coupe-pad-side label:first-child{flex:2 1 175px}
+.coupe-review .coupe-pad-side label:last-child{flex:1 1 125px}
+.coupe-review .coupe-pad-side label[hidden]{display:none}
+.coupe-review select,.coupe-review input{width:100%;min-width:0;max-width:100%}
 .coupe-review select[hidden]{display:none}
 #planner-assistant-dialog .coupe-bank button{margin:0;padding:6px 10px;min-height:32px}
 .assistant-fields{display:grid;gap:12px;align-content:start}

@@ -1,5 +1,5 @@
 import {localPoint,worldPoint} from './blank-bindings.mjs';
-import {sectionOf,drawerSupportKey} from './wardrobe-layout.mjs';
+import {bankSupportKey,returnSide} from './wardrobe-layout.mjs';
 import {endMethod} from './case-fasteners.mjs';
 import {railSeat} from './wardrobe-hinge-fit.mjs';
 import {metalTravel} from './workshop-drawer-kits.mjs';
@@ -7,7 +7,7 @@ import {fixedShelfScheme} from './shelf-choices.mjs';
 
 const near=(x,y)=>Math.abs(x-y)<.01;
 const sides=['left','right'];
-const field=side=>side==='left'?'spacerLeftMm':'spacerRightMm';
+const hasReturn=b=>b?.coupeReturn||b?.swingReturn&&b.hingeInsetMm;
 
 // All coordinates are in the assembled cabinet's local axes. Use the same
 // drilling positions for the drawing, visible cams and native fragments.
@@ -24,7 +24,7 @@ export function returnJoints(items,existing,fittings,confirmats){
  const groups=new Map();
  for(const it of items){
   const g=it.assistant_carcass;
-  if(g?.spec.drawerBanks?.some(b=>b?.swingReturn&&b.hingeInsetMm)&&!groups.has(g.group_id))groups.set(g.group_id,g.spec);
+  if(g?.spec.drawerBanks?.some(hasReturn)&&!groups.has(g.group_id))groups.set(g.group_id,g.spec);
  }
  for(const [id,s] of groups){
   const get=key=>byId.get(id+':'+key);
@@ -44,7 +44,7 @@ export function returnJoints(items,existing,fittings,confirmats){
    occupied.push({host:host.item_id,part:part.item_id,kind,x,y,z});
   }
   for(const [slot,bank] of s.drawerBanks.entries()){
-   if(!bank?.swingReturn||!bank.hingeInsetMm)continue;
+   if(!hasReturn(bank))continue;
    const prefix='drawer-'+slot+'-';
    const rails=bank.faces.map((face,i)=>{
     const key=prefix+i+'-',floor=get(key+'bottom'),box=get(key+'side-left');
@@ -55,9 +55,10 @@ export function returnJoints(items,existing,fittings,confirmats){
     return {...railSeat(bank,box),front:at(box).z+box.depth/2-(push?4:0),length:box.depth+(concealed?10:0)};
    });
    for(const side of sides){
-    const width=bank[field(side)];
+    if(!returnSide(bank,side))continue;
+    const width=bank.coupeReturn?(side==='left'?bank.coupeLeft:bank.coupeRight):(side==='left'?bank.spacerLeftMm:bank.spacerRightMm);
     if(!width)continue;
-    const left=side==='left',sign=left?1:-1,hostKey=drawerSupportKey(s,sectionOf(slot),side);
+    const left=side==='left',sign=left?1:-1,hostKey=bankSupportKey(s,slot,side);
     const wall=get(hostKey),post=get(prefix+'spacer-'+side),nose=get(prefix+'spacer-'+side+'-nose');
     const error='Г-образная проставка '+(left?'слева':'справа')+' · проверьте прилегание планки, опоры и направляющих.';
     if(!wall||!post||!nose||[wall,post,nose].some(p=>(p.rotation??0)!==angle))throw Error(error);
@@ -101,10 +102,14 @@ export function returnJoints(items,existing,fittings,confirmats){
     // Keep both ends of the strip free. Only the post is screwed through
     // the horizontals. Stagger opposing seats on shared shelves.
     for(const [y,dir] of [[bottom,1],[top,-1]]){
+     // MS shelves can be set back farther than the drawer face. Only
+     // the post needs to bear on them. The strip has no vertical pins.
+     const supportFront=bank.coupeReturn?front:z+9;
      const horizontal=members.find(p=>p.blank_axis==='horizontal'&&(p.rotation??0)===angle&&
       (p===get('bottom')||fixedShelfScheme(p))&&near(p.elevation_mm+(dir===1?p.height:0),y)&&
-      Math.abs(x-at(p).x)+9<=p.width/2+.01&&Math.abs(z-at(p).z)+9<=p.depth/2+.01);
-     if(!horizontal)throw Error('Г-образная проставка · '+(dir===1?'снизу':'сверху')+' нужна закреплённая горизонтальная деталь под обеими частями.');
+      Math.abs(x-at(p).x)+9<=p.width/2+.01&&supportFront<=at(p).z+p.depth/2+.01&&
+      (bank.coupeReturn?front-post.depth:z-9)>=at(p).z-p.depth/2-.01);
+     if(!horizontal)throw Error('Г-образная проставка · '+(dir===1?'снизу':'сверху')+' нужна закреплённая горизонтальная деталь под '+(bank.coupeReturn?'опорой направляющих.':'обеими частями.'));
      const clear=(cx,cz)=>occupied.every(p=>{
       if(p.host===horizontal.item_id)return Math.hypot(cx-p.x,cz-p.z)>=14;
       if(p.part!==horizontal.item_id)return true;

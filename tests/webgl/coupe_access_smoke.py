@@ -96,7 +96,7 @@ def scenario(page, projects, pid):
     expect(form.locator('.wardrobe-live')).to_contain_text('Препятствие')
     q.button(panel,'Предложить исправление').click()
     choices=panel.get_by_label('Вариант исправления')
-    choices.select_option(label='С обеих сторон · 50 мм в торец')
+    choices.select_option(label='С обеих сторон · Г-образная 50 мм · авто')
     expect(panel).to_contain_text('473 мм')
     q.button(panel,'Применить').click()
     expect(panel).to_have_attribute('data-result','ok')
@@ -129,7 +129,8 @@ def scenario(page, projects, pid):
     spec=scene['items'][0]['assistant_carcass']['spec']
     assert spec['drawerBanks'][1]['coupeLeft']==spec['drawerBanks'][1]['coupeRight']==50
     assert spec['coupeMS161']['travel'][1][0]==0
-    assert len([p for p in scene['items'] if '-spacer-' in p['item_id']])==6
+    assert spec['drawerBanks'][1]['coupeReturn']==dict(left='auto',right='auto')
+    assert len([p for p in scene['items'] if '-spacer-' in p['item_id']])==4
     group=scene['items'][0]['assistant_carcass']['group_id']
     page.reload(wait_until='domcontentloaded')
     page.locator('#planner-assistant').wait_for(state='attached',timeout=45000)
@@ -137,11 +138,15 @@ def scenario(page, projects, pid):
     page.evaluate('id=>{const a=MF_PLANNER;a.adapter.select(id+":left");a.assistant.open("update")}',group)
     expect(panel).to_contain_text('50 / 50 мм')
     q.button(panel,'Проставки').click()
-    expect(panel).to_contain_text('AKS 5×30, арт. 12867')
-    panel.get_by_label('Слева',exact=True).select_option('18')
-    expect(panel).to_contain_text('505 мм')
+    expect(panel).to_contain_text('опора 18 мм')
+    panel.get_by_label('Слева',exact=True).select_option('custom')
+    width=panel.get_by_label('Ширина слева, мм',exact=True)
+    width.fill('49')
+    expect(q.button(panel,'Применить')).to_be_disabled()
+    width.fill('68')
+    expect(panel).to_contain_text('455 мм')
     q.button(panel,'Применить').click()
-    expect(panel).to_contain_text('18 / 50 мм')
+    expect(panel).to_contain_text('68 / 50 мм')
     q.button(form,'5. Материалы').click()
     q.button(form,'Проверить по размерам').click()
     q.button(form,'Применить изменения').click()
@@ -153,9 +158,10 @@ def scenario(page, projects, pid):
     assert len([p for p in second['items'] if '-spacer-' in p['item_id']])==4
     spec2=second['items'][0]['assistant_carcass']['spec']
     assert spec2['coupeMS161']==spec['coupeMS161']
-    assert spec2['drawerBanks'][1]['coupeLeft']==18
+    assert spec2['drawerBanks'][1]['coupeReturn']==dict(left=68,right='auto')
+    assert spec2['drawerBanks'][1]['coupeLeft']==68
     assert spec2['drawerBanks'][1]['coupeRight']==50
-    print('PASS MS 161 preview, 50 mm spacer, limits, room, saved scene and production check')
+    print('PASS MS 161 preview, automatic and manual L supports, limits, room, saved scene and production check')
 
 if __name__=='__main__':
     q.qa.exercise('--live' in sys.argv,scenario)

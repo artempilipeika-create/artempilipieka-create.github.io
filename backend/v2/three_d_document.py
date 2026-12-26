@@ -396,7 +396,8 @@ def hardware_for(it, *, extra_plinth_foot=False):
             depth=spec['depth']-rear-((banks[slot].get('hingeInsetMm') or 3)+18 if banks[slot]['kind']=='internal' else 0)
             if spec.get('coupeMS161'):
                 depth-=100
-                if 50 in (banks[slot].get('coupeLeft'),banks[slot].get('coupeRight')):
+                if any(banks[slot].get('coupe'+side.capitalize())==50 and
+                       not (banks[slot].get('coupeReturn') or {}).get(side) for side in ('left','right')):
                     depth-=18
             if 'installed_drawer_depth_mm' in it and banks[slot].get('railFamily')!='concealed':
                 length=it['installed_drawer_depth_mm']
@@ -466,9 +467,12 @@ def hardware_for(it, *, extra_plinth_foot=False):
         slot,side=spacer.groups()
         banks=spec.get('drawerBanks') or []
         bank=banks[int(slot)] if int(slot)<len(banks) else None
-        if bank and bank.get('swingReturn') is not None:
-            section,_,_=niche_address(int(slot))
-            outside = section==(0 if side=='left' else spec['sections']-1)
+        if bank and (bank.get('swingReturn') is not None or (bank.get('coupeReturn') or {}).get(side)):
+            section,level,right_bank=niche_address(int(slot))
+            split=any(z['section']==section and z['level']==level and
+                      (z['kind']=='drawers' or bank.get('columnOpening') is not None)
+                      for z in spec.get('nicheSplits') or [])
+            outside = section==(0 if side=='left' else spec['sections']-1) and (not split or right_bank==(side=='right'))
             visible = outside and (spec.get('assembly') or {}).get('visible'+side.capitalize())
             # Two cam/dowel pairs from the strip into the front edge of the post.
             # Two screws at each post end, two additional screws or cam/dowel

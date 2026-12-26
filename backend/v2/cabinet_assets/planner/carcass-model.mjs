@@ -520,14 +520,14 @@ export function buildCarcass(input={},options={}){
     if(!parts.some(p=>p.key===key&&p.item.blank_axis==='front'&&!p.item.blank_front_frame))throw Error('Выравниватель FLAT требует глухую створку. Уберите его перед изменением фасадов.');
   }
   if(s.hanger)checkHangerSpace(s,items,rack);
-  if(banks.some(b=>b?.swingReturn)){
+  if(banks.some(b=>b?.swingReturn||b?.coupeReturn)){
     const tagged=items.map(p=>({...p,assistant_carcass:{spec:s,group_id:prefix}}));
     const joints=nativeCarcassJoints(tagged);
-    for(const b of banks.filter(b=>b?.swingReturn)){
+    for(const b of banks.filter(b=>b?.swingReturn||b?.coupeReturn)){
       b.returnFixings={};
       for(const side of ['left','right']){
         const id=prefix+':drawer-'+b.slot+'-spacer-'+side,post=items.find(p=>p.item_id===id);
-        if(!post)continue;
+        if(!post||b.coupeReturn&&b.coupeReturn[side]==null)continue;
         const nose=items.find(p=>p.item_id===id+'-nose');
         const edge=nose.x+(side==='left'?-1:1)*nose.width/2;
         b.returnFixings[side]={depth:post.depth,points:joints.filter(j=>[id,id+'-nose'].includes(j.joined_panel_id)).map(j=>({

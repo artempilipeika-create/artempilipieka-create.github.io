@@ -268,6 +268,43 @@ def test_coupe_bank_is_saved_as_draft_but_blocked_for_production_until_fixed():
     draft = saved({})
     with pytest.raises(ValueError, match='Секция 2.*упор'):
         check_coupe_access(draft)
+    fitted = saved(dict(coupeReturn=dict(left='auto',right=67)))
+    check_coupe_access(fitted)
+    parts = {i['item_id'].split(':')[-1]: i for i in fitted['items']}
+    spec = parts['top']['assistant_carcass']['spec']
+    bank = spec['drawerBanks'][1]
+    assert bank['coupeReturn'] == {'left':'auto','right':67}
+    assert (bank['coupeLeft'],bank['coupeRight']) == (50,67)
+    assert parts['drawer-1-0-face']['width'] == 456
+    _, _, drilling = ratebook()
+    for side, width in [('left',50),('right',67)]:
+        key='drawer-1-spacer-'+side
+        assert key+'-heel' not in parts
+        assert parts[key+'-nose']['width'] == width
+        assert parts[key+'-nose']['blank_axis'] == 'front'
+        assert not hardware_for(parts[key+'-nose'])[0]
+        rows, _ = hardware_for(parts[key])
+        for prefix, qty in [('Эксцентрик',2),('Шкант',2),('Конфирмат',6)]:
+            assert sum(r['qty'] for r in rows if r['name'].startswith(prefix)) == qty
+        for row in rows:
+            assert row.get('article')!='12867'
+            assert drill_key(parts[key],row,drilling) in drilling
+    materials = {i['body_variant_id']: dict(variant_id=i['body_variant_id'],kind='material',
+                 thickness=i['blank_thickness_mm'],name='QA',article='QA') for i in fitted['items'] if i.get('body_variant_id')}
+    document = json.loads(render_document(dict(scene=fitted,project_name='QA',submitted_at=datetime.now(timezone.utc)),
+                                          materials,editable_b3d=True))
+    assert not editable_input(document)
+    joints=[i for i in json.loads(project(document))['items'] if '-spacer-' in (i.get('joined_panel_id') or '')]
+    assert len(joints)==20
+    assert sum(abs(j['joint_roll_deg'])==90 for j in joints)==8
+    from backend.v2.assistant_model import CarcassDesign
+    bank['coupeRight']=66
+    with pytest.raises(ValueError,match='ширину'):
+        CarcassDesign.model_validate(spec)
+    bank['coupeRight']=67
+    del bank['coupeReturn']
+    with pytest.raises(ValueError,match='ширину'):
+        CarcassDesign.model_validate(spec)
     mixed = saved(dict(coupeLeft=18, coupeRight=50))
     check_coupe_access(mixed)
     by_key = {i['item_id'].split(':')[-1]: i for i in mixed['items']}

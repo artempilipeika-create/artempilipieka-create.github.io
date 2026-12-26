@@ -1,6 +1,6 @@
 import {hingeCatalogue,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import pullCatalogue from './pull-catalogue.mjs';
-import {splitAt,splitDrawer,levelOf,splitKey,sectionOf,isRightBank,drawerSupportKey} from './wardrobe-layout.mjs';
+import {bankSupportKey,returnSide,sectionOf} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import prime from './wardrobe-prime.json' with {type:'json'};
 import joinery from './prime-drawer-joinery.json' with {type:'json'};
@@ -25,7 +25,7 @@ export function installedCuts(panel,items){
  const meta=panel.assistant_carcass,match=/:drawer-(\d+)-spacer-(left|right)(?:-layer-[234])?$/.exec(panel.item_id??'');
  if(!meta||!match)return [];
  const [,slot,side]=match,{group_id,spec}=meta,front=spec.front;
- const host=group_id+':'+drawerSupportKey(spec,sectionOf(Number(slot)),side);
+ const host=group_id+':'+bankSupportKey(spec,Number(slot),side);
  const axes=hostHinges(group_id,host,items,side).map(h=>
   front?.autoHinges||front?.hinges?{y:h.position.y,z:localPoint(h.position,panel.rotation).z,article:h.hinge_variant??h.article,plate_sku:h.plate_sku}:h.position.y);
  return spacerCuts(panel.elevation_mm,panel.height,axes,side,localPoint(panel,panel.rotation).z+panel.depth/2);
@@ -130,7 +130,7 @@ function checkedPairs(rows,panel){
 // Cup centres in the local axes of the panel. The wooden dowels are buried in the mating edges.
 export function drawerCamSeats(panel,items){
  const spacer=/:drawer-(\d+)-spacer-(left|right)(-nose)?$/.exec(panel.item_id??'');
- if(spacer&&panel.assistant_carcass?.spec?.drawerBanks?.[+spacer[1]]?.swingReturn){
+ if(spacer&&returnSide(panel.assistant_carcass?.spec?.drawerBanks?.[+spacer[1]],spacer[2])){
   const group=panel.assistant_carcass.group_id,sign=spacer[2]==='left'?1:-1;
   const members=items.filter(p=>p.assistant_carcass?.group_id===group);
   // A single detached panel has no assembly coordinates for its joint.
@@ -268,9 +268,7 @@ export function wardrobeHardware(items){
   spec.drawerBanks.forEach((bank,slot)=>{
    if(!bank)return;
    const section=sectionOf(slot),prefix='drawer-'+slot+'-',railAxes=[],sides=['left','right'];
-   const panels=sides.map(side=>get(drawerSupportKey(spec,section,side)));
-   const split=splitAt(spec,section,levelOf(slot)),shared=splitDrawer(split,bank),innerSide=isRightBank(slot)?0:1;
-   if(shared)panels[innerSide]=get(splitKey(split)+'-divider');
+   const panels=sides.map(side=>get(bankSupportKey(spec,slot,side)));
    const spacers=sides.map(side=>parts.get(prefix+'spacer-'+side));
    const hinges=automatic?[]:panels.map((p,k)=>hostHinges(origin.assistant_carcass.group_id,p.item_id,items,sides[k]));
    const cuts=spacers.map(p=>p?installedCuts(p,items):[]);
@@ -313,7 +311,7 @@ export function wardrobeHardware(items){
      if(!automatic&&hinges[k].some(h=>faceClear<{overlay:23.6,half:33.6,inset:41.1}[hingeCatalogue[h.article].kind]&&frontAtHinge(face.elevation_mm,face.height,h.position.y,side)))throw Error('Фасад шуфляды '+(index+1)+' пересекает петлю. Пересчитайте ширину фасада в анкете шкафа.');
      const label='PRIME by AKS '+cat.article+' · '+L+' мм · '+(k?'правая':'левая')+' · '+face.name;
      let source=cat[side];
-     if(shared&&k===innerSide){
+     if(host.item_id.endsWith('-divider')&&host===panels[k]){
        const used=sharedSeats.get(host.item_id)??[];
        source=[cat.shared[side],cat.sharedAlt[side]].find(pattern=>pattern.fixed.every(([z,dy])=>used.every(p=>Math.hypot(p.y-ax-dy,p.z-front+z)>=4)));
        if(!source)throw Error('Встречные шурупы 18 мм на общей стойке. Проверьте уровни направляющих.');
@@ -332,7 +330,7 @@ export function wardrobeHardware(items){
     const pad=bank[k?'coupeRight':'coupeLeft'];
     if(pad&&!p)throw Error('Для направляющей нужна проставка. Пересоберите секцию '+(section+1)+'.');
     if(!p)continue;
-    if(bank.swingReturn)continue;
+    if(returnSide(bank,sides[k]))continue;
     const occupied=padRows.get(panels[k].item_id)??[];
     const positions=screwRows(p.elevation_mm,p.height,[...railAxes,...occupied]);
     padRows.set(panels[k].item_id,[...occupied,...positions]);

@@ -57,13 +57,15 @@ test('Two tracks preserve door order, limits and clearance on all 2 to 5 door pa
   assert.throws(()=>msCabinetPlan({...setup(),coupeMS161:{...msDefault(),travel:[[3,-1]]}}),/ход/);
 });
 
-test('Two doors, three equal sections: 50 mm cannot free the middle. Offer safe swaps or four doors',()=>{
+test('Two doors, three sections: park to either side with a measured L, swap sections or add doors',()=>{
   const f=setup(),before=structuredClone(f),{built,rows}=evaluateLayout(f);
   assert.deepEqual(sectionAccess(built.spec).map(x=>x.status),['ok','error','ok']);
   close(rows[0].gap,-293);
   close(evaluateLayout(setPads(f,1,50,50)).rows[0].gap,-243);
   const variants=suggestions(f,rows[0],rows);
-  assert.deepEqual(variants.map(v=>v.kind),['swap','swap','doors']);
+  assert.deepEqual(variants.map(v=>v.kind),['pads','pads','swap','swap','doors']);
+  assert.deepEqual(variants.slice(0,2).map(v=>[v.fields.drawerBanks[1].coupeLeft??0,v.fields.drawerBanks[1].coupeRight??0]),
+    [[298,0],[0,298]]);
   for(const v of variants){
     const checked=evaluateLayout(v.fields);
     assert.equal(checked.rows.length,3);
@@ -75,6 +77,79 @@ test('Two doors, three equal sections: 50 mm cannot free the middle. Offer safe 
   f.coupeMS161.travel=[[null,700],[null,null]];
   const stop=evaluateLayout(f);
   assert.ok(!suggestions(f,stop.rows[0],stop.rows).some(o=>o.kind==='doors'));
+});
+
+test('Automatic L supports track the selected profile, stops and actual drawer envelope; manual widths stay fixed',async()=>{
+  const f=setup('010');f.dividerPositions=[490,1256];
+  const auto={width:'auto'};
+  const a=setPads(f,1,auto,auto),before=structuredClone(a);
+  const {built,rows}=evaluateLayout(a);
+  assert.deepEqual(a,before);
+  assert.ok(rows.every(r=>r.status==='ok'&&r.gap>=5&&r.gap<6));
+  assert.deepEqual([built.drawerBanks[1].spacerL,built.drawerBanks[1].spacerR],[93,93]);
+  const saved=built.spec;
+  assert.equal(wardrobeSpec(saved).drawerBanks[1].coupeLeft,93);
+  saved.coupeMS161.profile='120';
+  assert.equal(wardrobeSpec(saved).drawerBanks[1].coupeLeft,101);
+  const locked=setPads(setup('010'),1,auto,0);
+  locked.dividerPositions=[502,1145];
+  locked.drawerBanks[1].faces.forEach(face=>face.width=536);
+  const fixed=evaluateLayout(locked);
+  assert.equal(fixed.built.drawerBanks[1].spacerL,75);
+  assert.ok(fixed.rows.every(r=>r.gap>=5&&r.gap<5.5));
+  assert.equal(fixed.built.drawerBanks[1].faces[0].width,536);
+  const mixed=setPads(saved,1,{width:112},auto);
+  mixed.coupeMS161.profile='161';
+  const b=wardrobeSpec(mixed).drawerBanks[1];
+  assert.deepEqual([b.coupeLeft,b.coupeRight],[112,93]);
+  const short=setPads(mixed,1,{width:92},auto);
+  assert.equal(evaluateLayout(short).rows[0].status,'error');
+  await assert.rejects(nativeDocument(assembly(short)),/зазор|профил/);
+  for(const width of [49,51.25,1201])assert.throws(()=>wardrobeSpec(setPads(f,1,{width},auto)),/Ширина/);
+  const stopped=setPads(setup('010'),1,auto,auto);
+  stopped.coupeMS161.travel=[[null,null],[370,470],[null,null]];
+  const limited=wardrobeSpec(stopped).drawerBanks[1];
+  assert.deepEqual([limited.coupeLeft,limited.coupeRight],[50,120]);
+  stopped.coupeMS161.travel[1]=[370,0];
+  const reversed=wardrobeSpec(stopped).drawerBanks[1];
+  assert.deepEqual([reversed.coupeLeft,reversed.coupeRight],[220,50]);
+  stopped.coupeMS161.travel=[[0,0],[0,0],[0,0]];
+  assert.throws(()=>requireCoupeAccess(assembly(stopped).scene.items),/не освобождают/);
+  a.drawerBanks[1].faces.forEach(face=>face.system='legrabox-inner-m');
+  const metal=evaluateLayout(a);
+  assert.equal(metal.built.drawerBanks[1].spacerL,87);
+  assert.ok(metal.rows.every(r=>r.status==='ok'&&r.gap>=5));
+  await nativeDocument(assembly(a));
+});
+
+test('Sliding L posts have two free strip ends, four vertical confirmats and no AKS screws or heel',async()=>{
+  for(const rotation of [0,90,180,270]){
+    const f=setPads(setup('010'),1,{width:68},{width:'auto'});
+    if(rotation%180)Object.assign(f.drawerBanks[1],{railFamily:'concealed',opening:'push'});
+    const {built}=evaluateLayout(f);
+    const data=assembly(f,rotation);
+    const {items}=JSON.parse(await nativeDocument(data));
+    for(const side of ['left','right']){
+      const id='qa:drawer-1-spacer-'+side,post=data.scene.items.find(p=>p.item_id===id);
+      const nose=data.scene.items.find(p=>p.item_id===id+'-nose');
+      assert.equal(nose.width,side==='left'?68:50);
+      assert.equal(post.depth,built.drawerBanks[1].rail.length+(rotation%180?4:0));
+      assert.equal(built.drawerBanks[1].returnFixings[side].points.length,10);
+      assert.equal(nose.blank_axis,'front');
+      assert.ok(!data.scene.items.some(p=>p.item_id===id+'-heel'));
+      const joints=items.filter(j=>[id,id+'-nose'].includes(j.joined_panel_id));
+      assert.equal(joints.length,10);
+      assert.deepEqual(joints.filter(j=>j.host_blank_id===nose.item_id).map(j=>j.joint_part).sort(),['cam','cam','dowel','dowel']);
+      assert.deepEqual(joints.filter(j=>j.joined_panel_id===id&&j.joint_part==='confirmat')
+        .map(j=>j.joint_roll_deg).sort(),[-90,-90,90,90]);
+      assert.equal(joints.filter(j=>j.joined_panel_id===nose.item_id&&j.joint_part==='confirmat'&&j.joint_roll_deg%180===0).length,2);
+      assert.ok(!joints.some(j=>j.article==='12867'));
+    }
+  }
+  const mixed=setPads(setup('010'),1,18,{width:'auto'});
+  const {items}=JSON.parse(await nativeDocument(assembly(mixed)));
+  assert.equal(items.filter(j=>j.host_blank_id?.endsWith('-spacer-left')&&j.aks_kind==='spacer').length,6);
+  assert.equal(items.filter(j=>j.joined_panel_id?.includes('-spacer-right')&&j.joint_part).length,10);
 });
 
 test('MS 161 section changes preserve clearances, manual widths and existing fittings',()=>{

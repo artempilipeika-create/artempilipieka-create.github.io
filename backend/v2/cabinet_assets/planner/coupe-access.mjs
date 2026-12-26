@@ -7,6 +7,7 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {drawerKit} from './workshop-drawer-kits.mjs';
 
 export const safeGap=5;
+export const returnMinimum=50;
 const eps=.00001;
 export const mmLabel=x=>Number(x.toFixed(2)).toLocaleString('ru-RU',{useGrouping:false})+' мм';
 
@@ -66,6 +67,7 @@ export function bestAccess(plan,windows,left,right){
 export function accessText(row){
  const {a,b,gap,status,label,contacts}=row;
  if(status==='error'){
+   if(!contacts.length&&Number.isFinite(gap))return label+' · зазор '+mmLabel(gap)+'. До профиля нужно '+safeGap+' мм.';
    if(!Number.isFinite(gap))return label+' · двери не освобождают проход.';
    const sides=[['слева',a],['справа',b]].filter(([,n])=>n<eps).map(([name,n])=>
      name+(n<-eps?' на '+mmLabel(-n):' без зазора'));
@@ -109,6 +111,7 @@ export function coupeReport(spec,items,fittings){
      if(!parts?.length)throw Error('Не найдены детали шуфляды '+(j+1)+' · секция '+(sectionOf(slot)+1)+'.');
      const left=Math.min(...parts.map(p=>p.lo)),right=Math.max(...parts.map(p=>p.hi));
      const fit=bestAccess(plan,windows,left,right);
+     if(bank.coupeReturn&&fit.status==='warning')fit.status='error';
      let travel=Infinity;
      for(const c of fit.contacts)for(const p of parts){
        if(p.hi<c.lo-eps||p.lo>c.hi+eps)continue;
@@ -124,6 +127,58 @@ export function coupeReport(spec,items,fittings){
    rows.push({...fit,key:f.id,section:f.section,label:'Секция '+(f.section+1)+' · '+f.p.name});
  }
  return rows;
+}
+
+// Probe the actual moving envelope (including metal sides) at the minimum
+// strip width. Both edges must clear the SAME reachable door position.
+export function fitCoupeReturns(spec,build){
+ const active=[];
+ for(const [slot,bank] of (spec.drawerBanks??[]).entries()){
+   if(!bank?.coupeReturn)continue;
+   const auto=[];
+   for(const [side,key] of [['left','coupeLeft'],['right','coupeRight']]){
+     const width=bank.coupeReturn[side];
+     auto.push(width==='auto');
+     if(width==null)continue;
+     if(width!=='auto'&&(!Number.isInteger(width)||width<returnMinimum||width>1200))
+       throw Error('Ширина Г-образной проставки от '+returnMinimum+' до 1200 мм, целыми миллиметрами.');
+     bank[key]=width==='auto'?returnMinimum:width;
+   }
+   if(auto.some(Boolean))active.push({slot,bank,auto});
+ }
+ if(!active.length)return;
+ const probe=build(),plan=msCabinetPlan(spec),windows=accessWindows(plan,spec.coupeMS161.travel);
+ const rows=coupeReport(spec,probe.items,[]);
+ for(const {slot,bank,auto} of active){
+   const group=rows.filter(r=>r.slot===slot);
+   const lo=Math.min(...group.map(r=>r.left)),hi=Math.max(...group.map(r=>r.right));
+   const fixed=group.filter(r=>bank.faces[r.index].width!=null&&!bank.faces[r.index].system);
+   const bankModel=probe.drawerBanks[slot];
+   const minimum=Math.max(bank.railFamily==='concealed'?(bank.opening==='push'?226:200):163,
+     ...bankModel.faces.map(f=>f.metal?.kit.minWidth??0),...fixed.map(r=>bank.faces[r.index].width+3));
+   let best;
+   for(const win of windows){
+     let l=win.lo>eps?Math.max(0,Math.ceil(win.lo+safeGap-lo-eps)):0;
+     let r=win.hi<plan.B-eps?Math.max(0,Math.ceil(hi+safeGap-win.hi-eps)):0;
+     // A locked face translates by half the difference of the two
+     // spacers, while the sides of the box follow their own runner.
+     for(const row of fixed){
+       const width=bank.faces[row.index].width,centre=(row.left+row.right)/2;
+       if(win.lo>eps)l=Math.max(l,r+Math.ceil(2*(win.lo+safeGap-centre)+width-eps));
+       if(win.hi<plan.B-eps)r=Math.max(r,l+Math.ceil(2*(centre+safeGap-win.hi)+width-eps));
+     }
+     const extra=(auto[0]?l:0)+(auto[1]?r:0),missing=l+r-extra;
+     if((auto[0]&&l+returnMinimum>1200)||(auto[1]&&r+returnMinimum>1200)||
+       bankModel.mountWidth-extra<minimum)continue;
+     if(!best||missing<best.missing||missing===best.missing&&(extra<best.extra||extra===best.extra&&win.cost<best.cost))
+       best={l,r,missing,extra,cost:win.cost};
+   }
+   // Keep the draft editable if no position can free the drawer. The
+   // final report checks the actual parts and blocks unsafe exports.
+   if(!best)continue;
+   if(auto[0])bank.coupeLeft+=best.l;
+   if(auto[1])bank.coupeRight+=best.r;
+ }
 }
 
 export function groupAccess(parts){

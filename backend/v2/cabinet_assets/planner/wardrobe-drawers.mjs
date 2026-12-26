@@ -6,7 +6,7 @@ import {hingeBackClearance,plateSpan,spacerNotchDepth,swingPad,swingReturnWidth}
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import {ovenBottomRecess,facadeOvenDatum,upperOvenFront} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
-import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness} from './wardrobe-layout.mjs';
+import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot,drawerSupportKey,panelThickness,returnSide} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {anchoredShelf} from './wardrobe-door-layout.mjs';
 import {rowFrontMode,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
@@ -160,11 +160,16 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   const hingeLeft=row?rowHinge('left'):s.front?.fitInternalHinges?fittedHinge('left'):i===0&&onSide('left');
   const hingeRight=row?rowHinge('right'):s.front?.fitInternalHinges?fittedHinge('right'):i===widths.length-1&&onSide('right');
   const pads=[bank.coupeLeft??0,bank.coupeRight??0];
-  if(pads.some(Boolean)&&(!s.coupeMS161||!internal||pads.some(v=>![0,18,50].includes(v))))
+  const returns=['left','right'].map(side=>bank.coupeReturn?.[side]);
+  const heel=pads.map((v,k)=>v===50&&returns[k]==null);
+  if((pads.some(Boolean)||bank.coupeReturn)&&(!s.coupeMS161||!internal||bank.swingReturn||
+    bank.coupeReturn&&(!bank.layout||returns.every(r=>r==null))||
+    pads.some((v,k)=>returns[k]==null?![0,18,50].includes(v):
+      !Number.isInteger(v)||v<50||v>1200||returns[k]!=='auto'&&returns[k]!==v)))
     throw Error('Проставки предназначены для внутренних шуфляд купе Modus MS 161 и других профилей MS.');
-  if(pads.includes(50)&&s.thickness!==18)throw Error('Для узла 50 мм с креплением в торец нужны стойки 18 мм.');
-  if(pads[0]===50&&i===0&&!rightBank&&panelThickness(s,'left')!==18||
-     pads[1]===50&&i===widths.length-1&&(!shared||rightBank)&&panelThickness(s,'right')!==18)
+  if(heel.some(Boolean)&&s.thickness!==18)throw Error('Для узла 50 мм с креплением в торец нужны стойки 18 мм.');
+  if(heel[0]&&i===0&&!rightBank&&panelThickness(s,'left')!==18||
+     heel[1]&&i===widths.length-1&&(!shared||rightBank)&&panelThickness(s,'right')!==18)
     throw Error('Для проставки в торец нужна боковина 18 мм. На удвоенной боковине выберите проставку плашмя.');
   const spacerL=pads[0]||(internal&&!rightBank&&hingeLeft?bank.spacerLeftMm??18:0);
   const spacerR=pads[1]||(internal&&(!shared||rightBank)&&hingeRight?bank.spacerRightMm??18:0);
@@ -172,9 +177,9 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   if(swingReturn&&(!bank.hingeInsetMm||spacerL!==(bank.spacerLeftMm??0)||spacerR!==(bank.spacerRightMm??0)))
    throw Error('Проверьте стороны крепления Г-образной проставки и петель.');
   const mountWidth=clear-spacerL-spacerR;
-  if(internal&&(bank.spacerLeftMm||bank.spacerRightMm)){
+  if(internal&&(bank.spacerLeftMm||bank.spacerRightMm||bank.coupeReturn)){
    const minimum=bank.railFamily==='concealed'?(bank.opening==='push'?226:200):163;
-   if(mountWidth<minimum)throw Error('Секция '+n+' · после проставок '+spacerL+' и '+spacerR+' мм остаётся '+mountWidth+' мм. Направляющим нужно от '+minimum+' мм. Не хватает '+(minimum-mountWidth)+' мм. Увеличьте проём или смените петли.');
+   if(mountWidth<minimum)throw Error('Секция '+n+' · после проставок '+spacerL+' и '+spacerR+' мм остаётся '+mountWidth+' мм. Направляющим нужно от '+minimum+' мм. Не хватает '+(minimum-mountWidth)+' мм. '+(s.coupeMS161?'Проверьте ход дверей или увеличьте проём.':'Увеличьте проём или смените петли.'));
   }
   if(mountWidth<163)throw Error('Секция '+n+': монтажный проём AKS должен быть от 163 мм.');
   const center=(left+spacerL+right-spacerR)/2;
@@ -206,7 +211,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   const setback=Math.max(3,insetSetback)+(s.coupeMS161?SLIDING_RESERVE:0);
   let faceFront=s.depth/2+(internal?-setback:18+(push?4:0));
   // The return behind the guide occupies another 18 mm, once on both sides.
-  let bodyFront=faceFront-18,clearDepth=bodyFront+s.depth/2-rearClearance(s)-(pads.includes(50)?18:0);
+  let bodyFront=faceFront-18,clearDepth=bodyFront+s.depth/2-rearClearance(s)-(heel.some(Boolean)?18:0);
   let rail;
   try{
    rail=allMetal?null:concealed?concealedRail(clearDepth-(push?4:0),bank.opening):railForOpening(clearDepth,legacy);
@@ -295,7 +300,9 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    const first=faces[0].metal;
    rail={family:first.system,length:first.kit.length,article:first.kit.hardware[0]?.article};
   }
-  return {section:i,slot,legacy,base,internal,...(swingReturn?{swingReturn:true,inset:setback+hingeSetback}:{}),spacerL,spacerR,left,right,mountWidth,center,bodyFront,mountFront,rail,railRadius,hingeSetback,railBeforeHinges,hingeDepthFit:bank.hingeDepthFit,faceFixing:bank.faceFixing??'cam',clearDepth,faces,top:bottom,span:bottom-base};
+  return {section:i,slot,legacy,base,internal,...(swingReturn?{swingReturn:true,inset:setback+hingeSetback}:{}),
+   ...(bank.coupeReturn?{coupeReturn:bank.coupeReturn,inset:setback}:{}),
+   spacerL,spacerR,left,right,mountWidth,center,bodyFront,mountFront,rail,railRadius,hingeSetback,railBeforeHinges,hingeDepthFit:bank.hingeDepthFit,faceFixing:bank.faceFixing??'cam',clearDepth,faces,top:bottom,span:bottom-base};
  });
 }
 
@@ -309,7 +316,7 @@ export function buildDrawerBoards(spec,banks,add){
   for(const [side,width,edge,sign] of [['left',b.spacerL,b.left,1],['right',b.spacerR,b.right,-1]]){
    if(!width)continue;
    const key=prefix+'spacer-'+side,suffix=(side==='left'?' слева':' справа')+section;
-   if(b.swingReturn){
+   if(returnSide(b,side)){
     // Push runners start 4 mm behind the face. Bridge that travel with
     // the support itself, keeping its end tight against the front strip.
     const depth=spacerDepth+b.bodyFront-b.mountFront;

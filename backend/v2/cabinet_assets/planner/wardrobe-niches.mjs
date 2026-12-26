@@ -101,7 +101,7 @@ export function prepareDrawerCovers(spec){
     const fixing=spec.drawerFixing??bank.coverFixing??(previous==='board/confirmat'?'confirmat':'cam_dowel');
     if(bank.kind==='internal')bank.coverFixing=fixing;
     if(!['cam_dowel','confirmat'].includes(fixing))throw Error('Выберите крепление полки над шуфлядами.');
-    if(previous===undefined||!previous.startsWith('board/')||spec.drawerFixing&&level>0&&!row[level-1].startsWith('board/')){
+    if(previous===undefined||!previous.startsWith('board/')||(spec.drawerFixing||bank.coupeReturn)&&level>0&&!row[level-1].startsWith('board/')){
       const openings=nicheOpenings({...spec,shelfChoices:rows},section);
       const floor=(spec.elevation??0)+footHeight(spec);
       spec.shelfLevels??=spec.sectionShelves.map(n=>Array(n).fill(null));
@@ -114,7 +114,7 @@ export function prepareDrawerCovers(spec){
       }
     }
     row[level]='board/'+fixing;
-    if((spec.drawerFixing||bank.swingReturn)&&level>0)row[level-1]='board/'+fixing;
+    if((spec.drawerFixing||bank.swingReturn||bank.coupeReturn)&&level>0)row[level-1]='board/'+fixing;
   }
   if(rows.some(row=>row.some(value=>value!==defaultShelf)))spec.shelfChoices=rows;
   return rows;

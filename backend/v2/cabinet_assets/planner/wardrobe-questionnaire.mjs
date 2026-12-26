@@ -4,6 +4,7 @@ import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
 import {settingFor,usesDivider,fitAutomaticHinges} from './wardrobe-hinge-layout.mjs';
 import {fitSwingPads} from './wardrobe-drawers.mjs';
+import {fitCoupeReturns} from './coupe-access.mjs';
 import {rowFrontMode,refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {footPlan} from './wardrobe-feet.mjs';
 import {bodyWidth,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
@@ -96,6 +97,7 @@ function fitDrawerHingeDepths(spec,group_id){
  for(const bank of spec.drawerBanks??[])if(bank){
   delete bank.hingeDepthFit;delete bank.hingeClearanceMm;
  }
+ if(spec.coupeMS161)fitCoupeReturns(spec,build);
  let fitted=fitCupClearance(spec,build,build());
  if(!spec.front)return fitted;
  const cuts=bank=>(bank.cuts?.left?.length??0)+(bank.cuts?.right?.length??0);
@@ -212,6 +214,9 @@ export function wardrobeSpec(f){
  for(const bank of spec.drawerBanks??[])if(bank){
   if(bank.kind!=='internal'||!bank.layout||spec.coupeMS161||spec.dresser||spec.desk||spec.kitchenModel)delete bank.swingReturn;
   else if(f.defaultSwingReturn)bank.swingReturn??={};
+  if(bank.coupeReturn&&(!spec.coupeMS161||bank.kind!=='internal')){
+   delete bank.coupeReturn;delete bank.coupeLeft;delete bank.coupeRight;
+  }
  }
  prepareDrawerCovers(spec);
  secureDoorShelf(spec);
@@ -245,10 +250,10 @@ export function wardrobeSpec(f){
    if(!Object.keys(spec.machining).length)delete spec.machining;
  }
  const fixedShelves=rows.some(row=>row.includes('board/confirmat')||row.includes('board/cam_dowel'));
- const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed'||b?.spacerLeftMm||b?.spacerRightMm);
+ const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed'||b?.spacerLeftMm||b?.spacerRightMm||b?.coupeReturn);
  if(fixedShelves||primeDrawers||spec.joints||spec.dividerJoints){
   const panels=built.items.map(i=>({...i,assistant_carcass:{spec,group_id}}));
-  if(!built.drawerBanks?.some(b=>b?.swingReturn)&&(fixedShelves||spec.joints||spec.dividerJoints))nativeCarcassJoints(panels);
+  if(!built.drawerBanks?.some(b=>b?.swingReturn||b?.coupeReturn)&&(fixedShelves||spec.joints||spec.dividerJoints))nativeCarcassJoints(panels);
   if(primeDrawers&&!built.drawerIssues.length)wardrobeHardware(panels);
  }
  return spec;

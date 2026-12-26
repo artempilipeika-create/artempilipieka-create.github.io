@@ -1,5 +1,5 @@
-import {accessText,coupeReport,mmLabel,safeGap} from './coupe-access.mjs';
-import {evaluateLayout,sectionAccess,setPads,suggestions} from './coupe-options.mjs';
+import {accessText,coupeReport,mmLabel,safeGap,returnMinimum} from './coupe-access.mjs';
+import {evaluateLayout,sectionAccess,setPads,installedPads,suggestions} from './coupe-options.mjs';
 import {levelOf,isRightBank} from './wardrobe-layout.mjs';
 import {msCabinetPlan} from './modus-ms161.mjs';
 
@@ -11,7 +11,7 @@ const option=(text,value)=>Object.assign(node('option',text),{value});
 function scheme(f,row){
  const plan=msCabinetPlan(f),scale=400/plan.B;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
- const left=f.drawerBanks?.[row.slot]?.coupeLeft,right=f.drawerBanks?.[row.slot]?.coupeRight;
+ const {coupeLeft:left,coupeRight:right,coupeReturn:mode}=f.drawerBanks?.[row.slot]??{};
  const pads=left||right,hit=row.status==='error',ink=hit?'#ad321c':'#136546';
  function draw(tag,attrs,label){
    const el=document.createElementNS(svg.namespaceURI,tag);
@@ -32,17 +32,21 @@ function scheme(f,row){
  }
  caption(210,87,'Вид сверху · '+(hit?'красным отмечены препятствия':'зелёным отмечен проход'),ink);
  if(pads){
+   const detail=n=>Math.min(n||0,114);
    for(const [n,rtl] of [[left,false],[right,true]]){
+     const isReturn=mode?.[rtl?'right':'left']!=null,w=detail(n);
      const bar=(x,y,w,h,fill)=>rect(rtl?410-x-w:10+x,y,w,h,fill);
      bar(0,98,18,57,'#586b64');
      if(n===18)bar(19,104,18,50,'#c69553');
-     if(n===50){
+     if(isReturn){
+       bar(19,143,w,12,'#ba8341');bar(w+1,98,18,44,'#dfad69');
+     }else if(n===50){
        bar(19,98,50,12,'#ba8341');bar(51,111,18,31,'#dfad69');bar(19,143,50,12,'#ba8341');
      }
-     bar((n||0)+20,113,6,28,'#425650');
-     caption(rtl?354:66,171,n?n+' мм':'Без проставки');
+     bar(w+20,113,6,28,'#425650');
+     caption(rtl?354:66,171,n?(isReturn?'Г · ':'')+n+' мм':'Без проставки');
    }
-   rect(39+(left||0),111,342-(left||0)-(right||0),30,'#c6eadc');
+   rect(39+detail(left),111,342-detail(left)-detail(right),30,'#c6eadc');
    caption(210,130,'Шуфляда');caption(210,171,'Передний край');
  }
  return svg;
@@ -52,25 +56,32 @@ function selectDrawer(ui,row){
  ui.gapIndex=ui.fields.drawerBanks[row.slot].columnOpening??0;
  ui.interior='drawer';ui.wholeWidth=false;
 }
-function fixes(ui,box,row,rows){
+function fixes(ui,box,row,rows,spec){
  const choices=suggestions(ui.fields,row,rows);
  const select=node('select'),info=node('p'),manual=node('div'),view=node('div');
  view.className='coupe-plan';
  select.setAttribute('aria-label','Вариант исправления');
  choices.forEach((v,i)=>select.append(option(v.title,i)));
- const pads=ui.fields.drawerBanks?.[row.slot];
+ const pads=spec.drawerBanks?.[row.slot];
  const controls=[];
  if(pads?.kind==='internal'){
    select.append(option('Выбрать проставки вручную','manual'));
-   for(const [key,text] of [['coupeLeft','Слева'],['coupeRight','Справа']]){
+   for(const [side,key,text] of [['left','coupeLeft','Слева'],['right','coupeRight','Справа']]){
      const label=node('label',text+' '),control=node('select');
      control.setAttribute('aria-label',text);
      control.append(option('Без проставки',0),option('18 мм плашмя',18));
-     if(ui.fields.thickness===18)control.append(option('50 мм в торец',50));
-     control.value=String(pads[key]??0);
-     label.append(control);manual.append(label);controls.push(control);
+     const mode=pads.coupeReturn?.[side];
+     if(pads.layout)control.append(option('Г-образная · авто','auto'),option('Г-образная · вручную','custom'));
+     if(pads[key]===50&&!mode)control.append(option('50 мм в торец · сохранённая',50));
+     control.value=mode==='auto'?'auto':mode?'custom':String(pads[key]??0);
+     const title='Ширина '+text.toLowerCase()+', мм',width=node('label',title);
+     const input=Object.assign(node('input'),{type:'number',min:returnMinimum,max:1200,step:1,value:mode?pads[key]:returnMinimum});
+     input.setAttribute('aria-label',title);
+     label.append(control);width.append(input);
+     const group=node('div');group.className='coupe-pad-side';group.append(label,width);manual.append(group);
+     controls.push({control,input,width,key});
    }
-   manual.append(node('small','50 мм — лицевая планка, опора под направляющую на всю длину и задняя перемычка. Нужны стойки 18 мм. Для обеих проставок используются саморезы AKS 5×30, арт. 12867.'));
+   manual.append(node('small','Г-образная проставка от '+returnMinimum+' мм · лицевая планка и опора 18 мм на всю длину направляющей. Авто учитывает профиль и ограничители хода. Запас до двери от '+safeGap+' мм.'));
  }
  if(row.status!=='ok'&&!choices.length)box.append(node('p','Автоматической замены нет. Проверьте разделение на секции, ход дверей и расположение наполнения.'));
  if(!select.options.length)return;
@@ -85,22 +96,32 @@ function fixes(ui,box,row,rows){
    pending=null;apply.disabled=true;manual.hidden=select.value!=='manual';view.replaceChildren();
    try{
      if(!manual.hidden){
-       const fields=setPads(ui.fields,row.slot,...controls.map(c=>Number(c.value)));
+       const fields=setPads(ui.fields,row.slot,...controls.map(({control,input,width})=>{
+         const v=control.value;
+         width.hidden=v!=='custom';
+         return v==='custom'?{width:input.valueAsNumber}:v==='auto'?{width:v}:Number(v);
+       }));
        const {built,rows:next}=evaluateLayout(fields);
        const after=next.filter(r=>r.slot===row.slot).sort((a,b)=>a.gap-b.gap)[0];
        const bank=built.drawerBanks[row.slot];
        const face=bank.faces[after.index];
-       info.textContent=accessText(after)+(face.metal?' Проём '+mmLabel(bank.mountWidth):' Фасад '+mmLabel(face.width))+
+       for(const {control,input,key} of controls)if(control.value==='auto')input.value=built.spec.drawerBanks[row.slot][key];
+       info.textContent=accessText(after)+' Проём '+mmLabel(bank.mountWidth)+(face.metal?'':' · фасад '+mmLabel(face.width))+
          ' · направляющая '+mmLabel(face.metal?.kit.length??bank.rail.length)+'.';
-       pending={fields,after};
+       pending={fields:installedPads(fields,built.spec,row.slot),spec:built.spec,after};
      }else{
        pending=choices[Number(select.value)];info.textContent=pending.info;
      }
-     view.append(scheme(pending.fields,pending.after));
+     view.append(scheme(pending.spec,pending.after));
+     if(pending.spec.drawerBanks?.[pending.after.slot]?.coupeReturn&&pending.after.status!=='ok'){
+       info.textContent+=' Для выдвижения нужен запас '+safeGap+' мм. Измените ширину, сторону проставки или ход дверей.';
+       pending=null;return;
+     }
      apply.disabled=false;
-   }catch(e){info.textContent=e.message;}
+   }catch(e){pending=null;info.textContent=e.message;}
  }
- select.onchange=review;for(const c of controls)c.onchange=review;
+ info.setAttribute('aria-live','polite');
+ select.onchange=review;for(const c of controls){c.control.onchange=review;c.input.oninput=review;}
  const settings=node('div');
  select.hidden=select.options.length===1&&select.value==='manual';
  box.className='coupe-review';
@@ -143,7 +164,12 @@ export function renderAccess(ui,built){
    block.append(node('span',report));
    if(row.slot!=null){
      const bank=spec.drawerBanks[row.slot];
+     block.dataset.bankSlot=row.slot;
      if(bank.coupeLeft||bank.coupeRight)block.append(node('span','Проставки слева / справа · '+(bank.coupeLeft||0)+' / '+(bank.coupeRight||0)+' мм'));
+     if(bank.coupeReturn)for(const [side,label] of [['left','слева'],['right','справа']]){
+       const mode=bank.coupeReturn[side];
+       if(mode!=null)block.append(node('span','Г-образная '+label+' · '+(mode==='auto'?'авто':'вручную')));
+     }
      block.append(button('Проверить в 3D',()=>{
        selectDrawer(ui,row);ui.go(2);
        if(ui.step===2&&!ui.livePreview.root.hidden){
@@ -154,9 +180,10 @@ export function renderAccess(ui,built){
    if(row.slot!=null||row.status!=='ok'){
      const more=node('div');more.hidden=true;
      const open=button(row.status==='ok'?'Проставки':'Предложить исправление',()=>{
-       if(!more.childElementCount)fixes(ui,more,row,rows);
+       if(!more.childElementCount)fixes(ui,more,row,rows,spec);
        more.hidden=!more.hidden;open.setAttribute('aria-expanded',String(!more.hidden));
      });
+     open.dataset.padOptions='';
      open.setAttribute('aria-expanded','false');
      block.append(open,more);
    }

@@ -341,16 +341,17 @@ test('visible dresser lid mounts on cams inside both side walls in every rotatio
  }
 });
 
-test('BAZIS places return dowels through the strip back, cams towards the drawer and screws from outside',()=>{
+test('BAZIS places return dowels through the strip back, cams towards the drawer and screws from outside',async()=>{
+ const {msDefault}=await import('../../backend/v2/cabinet_assets/planner/modus-ms161.mjs');
  const {obj,c}=setup('0000');
- for(const rotation of [0,90,180,270]){
+ for(const sliding of [false,true])for(const rotation of [0,90,180,270]){
   const visibleLeft=rotation%180===0;
   const spec=wardrobeSpec({width:900,height:1800,depth:600,thickness:18,sections:1,sectionShelves:[1],
    back:true,clearLayout:true,shelfLevels:[[{mode:'floor',mm:680}]],
    assembly:{visibleLeft,visibleRight:!visibleLeft},
-   front:{swing:'pair',offset:90,hinges:{'door-left':{article:'71B7550',manual:true},'door-right':{article:'71B7550',manual:true}}},
+   ...(sliding?{coupeMS161:msDefault()}:{front:{swing:'pair',offset:90,hinges:{'door-left':{article:'71B7550',manual:true},'door-right':{article:'71B7550',manual:true}}}}),
    drawerBanks:[{kind:'internal',layout:'equal',gap:20,faces:[{height:null},{height:null},{height:null}],
-    swingReturn:{left:60,right:65}}]});
+    ...(sliding?{coupeReturn:{left:60,right:'auto'}}:{swingReturn:{left:60,right:65}})}]});
   const items=placeCarcass(buildCarcass(spec,{idPrefix:'g'}),{x:745,z:320,elevation_mm:140,rotation})
    .map(it=>({...it,assistant_carcass:{spec,group_id:'g'}}));
   const joints=nativeCarcassJoints(items);

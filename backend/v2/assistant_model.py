@@ -581,11 +581,20 @@ class SwingReturn(StrictModel):
     right: int | None = Field(default=None,ge=50,le=1200,strict=True,exclude_if=lambda v:v is None)
 
 
+ReturnWidth = Annotated[int, Field(strict=True,ge=50,le=1200)]
+
+
+class CoupeReturn(StrictModel):
+    left: Literal['auto'] | ReturnWidth | None = Field(default=None,exclude_if=lambda v:v is None)
+    right: Literal['auto'] | ReturnWidth | None = Field(default=None,exclude_if=lambda v:v is None)
+
+
 class DrawerBank(StrictModel):
     swingReturn: SwingReturn | None = Field(default=None,exclude_if=lambda v:v is None)
     hingeInsetMm: int | None = Field(default=None,ge=65,le=300,strict=True,exclude_if=lambda v:v is None)
-    coupeLeft: Literal[18,50] | None = Field(default=None,exclude_if=lambda v:v is None)
-    coupeRight: Literal[18,50] | None = Field(default=None,exclude_if=lambda v:v is None)
+    coupeReturn: CoupeReturn | None = Field(default=None,exclude_if=lambda v:v is None)
+    coupeLeft: Literal[18] | ReturnWidth | None = Field(default=None,exclude_if=lambda v:v is None)
+    coupeRight: Literal[18] | ReturnWidth | None = Field(default=None,exclude_if=lambda v:v is None)
     series: KitchenDrawerSeries | None = Field(default=None,exclude_if=lambda v:v is None)
     hidden: HiddenDrawer | None = Field(default=None,exclude_if=lambda v:v is None)
     columnOpening: int | None = Field(default=None,ge=0,le=9,strict=True,exclude_if=lambda v:v is None)
@@ -617,6 +626,15 @@ class DrawerBank(StrictModel):
                             or METAL_DRAWER_KITS[f.system]['inside']!=(self.kind=='internal')) for f in self.faces):
             raise ValueError('Система шуфляды должна соответствовать типу фасада.')
         widths=(self.spacerLeftMm,self.spacerRightMm)
+        returns=self.coupeReturn
+        if returns and (not (returns.left or returns.right) or self.kind!='internal' or not self.layout
+                        or self.swingReturn or any(widths) or self.hingeDepthFit or self.hingeClearanceMm):
+            raise ValueError('Г-образная проставка купе предусмотрена для внутренней ниши шуфляд.')
+        for side,installed in [('left',self.coupeLeft),('right',self.coupeRight)]:
+            request=getattr(returns,side,None)
+            if (request is None and installed not in (None,18,50) or
+                    request is not None and (not installed or installed<50 or request not in ('auto',installed))):
+                raise ValueError('Проверьте ширину Г-образной проставки купе.')
         if self.swingReturn is not None:
             if (self.kind!='internal' or not self.layout or self.coupeLeft or self.coupeRight or self.hingeDepthFit
                     or self.hingeClearanceMm or bool(self.hingeInsetMm)!=any(widths)):
@@ -2499,12 +2517,14 @@ class CarcassDesign(CarcassSpec):
                             raise ValueError('Проставки нужны только со стороны петель внутренних шуфляд.')
                         left, right = bank.spacerLeftMm or left, bank.spacerRightMm or right
                     pads=(bank.coupeLeft,bank.coupeRight)
+                    heel_left=bank.coupeLeft==50 and not getattr(bank.coupeReturn,'left',None)
+                    heel_right=bank.coupeRight==50 and not getattr(bank.coupeReturn,'right',None)
                     if any(pads):
-                        if not self.coupeMS161 or not inside or (50 in pads and self.thickness!=18):
+                        if not self.coupeMS161 or not inside or ((heel_left or heel_right) and self.thickness!=18):
                             raise ValueError('Проверьте проставки и толщину стоек шкафа-купе.')
                         left,right=bank.coupeLeft or 0,bank.coupeRight or 0
-                        if ((left==50 and i==0 and not right_bank and self.panel_thickness('left')!=18)
-                                or (right==50 and i==len(widths)-1 and (not shared or right_bank)
+                        if ((heel_left and i==0 and not right_bank and self.panel_thickness('left')!=18)
+                                or (heel_right and i==len(widths)-1 and (not shared or right_bank)
                                     and self.panel_thickness('right')!=18)):
                             raise ValueError('Для проставки в торец нужна боковина 18 мм.')
                         if w-left-right<163:
@@ -2518,7 +2538,7 @@ class CarcassDesign(CarcassSpec):
                     if self.drawerFixing and bank.layout:
                         for index in [shelf_index,*([shelf_index-1] if shelf_index else [])]:
                             if index>=len(row) or row[index]!='board/'+self.drawerFixing:raise ValueError('Закрепите ограничивающие полки шуфляд.')
-                    depth=self.depth-self.rear_clearance-((bank.hingeInsetMm or 3)+18 if inside else 0)-(100 if self.coupeMS161 else 0)-(18 if 50 in pads else 0)
+                    depth=self.depth-self.rear_clearance-((bank.hingeInsetMm or 3)+18 if inside else 0)-(100 if self.coupeMS161 else 0)-(18 if heel_left or heel_right else 0)
                     aligned=self.workshop and self.workshop.alignment and self.workshop.alignment.lowerFaces
                     reveals = (self.facadeGaps if self.kitchenModel=='base-drawer-unit' and not inside
                                and not bank.layout and not aligned and not (self.front and self.front.topProfile) else None)
