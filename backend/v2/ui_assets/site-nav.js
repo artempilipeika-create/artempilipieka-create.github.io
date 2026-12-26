@@ -45,7 +45,7 @@ if(quickForm){
     const known=Object.entries(Object.fromEntries(new FormData(quickForm))).filter(([key,value])=>key!=='quick'&&value);
     if(known.length>=2)return;
     event.preventDefault();message.textContent='Укажите два известных габарита шкафа.';message.hidden=false;
-    dimensions.find(group=>!group.hidden).querySelector('input:placeholder-shown,input').focus();
+    [...quickForm.querySelectorAll('input:enabled')].find(input=>!input.value)?.focus();
   });
   syncQuickForm();
 }

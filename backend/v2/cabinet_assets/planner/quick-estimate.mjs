@@ -3,6 +3,7 @@ import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 import {applyKitchenLayout,quickKitchenLayouts} from './kitchen-layouts.mjs?v=20261212-smart-wall';
 import {startKitchenPlanning,currentKitchenSetup} from './kitchen-planning.mjs';
 import {kitchenRowSpace} from './kitchen-row-space.mjs';
+import {shelfCapacity} from './shelf-levels.mjs';
 import {resizePhotoBody} from './photo-dimensions.mjs';
 import {roomError,roomReady} from './room-plan.mjs';
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -50,8 +51,9 @@ export function quickWardrobeDimensions(measured){
   const missing=fields.find(([key])=>measured[key]==null);
   const dimensions=Object.fromEntries(fields.map(([key])=>[key,measured[key]??defaults[key]]));
   const sections=Math.ceil(dimensions.width/1000);
-  const base={...defaults,sections,sectionShelves:Array(sections).fill(3),clearLayout:true};
-  const spec=wardrobeSpec({...base,...resizePhotoBody(base,dimensions,'finished')});
+  const body=resizePhotoBody(defaults,dimensions,'finished');
+  const count=Math.min(3,shelfCapacity(body.height-2*defaults.thickness,defaults.thickness));
+  const spec=wardrobeSpec({...defaults,...body,sections,sectionShelves:Array(sections).fill(count),clearLayout:true});
   return {spec,dimensions,assumption:missing?missing[1]+' '+dimensions[missing[0]]+' мм':''};
 }
 
@@ -105,10 +107,10 @@ export class QuickEstimate {
         'Уточнить после замера: технику, коммуникации и материалы.'+
           (roomReady(room)?'':' Глубина помещения '+room.depth+' мм, потолок '+room.height+' мм взяты для черновика.'):
         (defaultSize?'Уточнить: '+defaultSize[1]+' '+newWardrobe()[defaultSize[0]]+' мм. ':
-          'Пропущенный габарит возьмём из стандартов. ')+'Наполнение, фасады и материалы можно уточнить в проекте.';
+          missing.length?'Пропущенный габарит возьмём из стандартов. ':'')+'Наполнение, фасады и материалы можно уточнить в проекте.';
     };
     product.onchange=()=>{status.textContent='';refresh();};
-    wardrobe.oninput=refresh;
+    wardrobe.oninput=()=>{status.textContent='';refresh();};
     form.onsubmit=event=>{
       event.preventDefault();
       status.textContent='';

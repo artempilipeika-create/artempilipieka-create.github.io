@@ -36,6 +36,10 @@ def router(*,track_usage=False):
     def constructor_next(): return page('constructor-next.html')
     @api.get('/constructor-legacy')
     def constructor_legacy(): return page('constructor.html')
+    @api.get('/account/constructor-boot.js')
+    def constructor_boot():
+        return Response((root/'constructor-boot.js').read_bytes(), media_type='application/javascript',
+                        headers={'Content-Security-Policy':CSP})
     @api.get('/account/catalogue-drilling.js')
     def catalogue_drilling():
         from .wardrobe_estimate import data_file

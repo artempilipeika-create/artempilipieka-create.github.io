@@ -21,7 +21,7 @@ SEARCH_SITE_NAME = 'Martin Forest'
 SEARCH_TITLES = {'/':'Конструктор мебели — Martin Forest','/3d/':'3D-студия мебели — Martin Forest'}
 SEARCH_DESCRIPTIONS = {'/':'Создайте проект кухни или шкафа в конструкторе Martin Forest.',
                        '/3d/':'Рассмотрите мебельный модуль в 3D и начните свой проект.'}
-TEST_NOTICE = '<div class="mf-test-notice" role="note" lang="ru" translate="no"><strong>Проект находится в стадии разработки и тестирования.</strong> Все расчёты носят исключительно демонстрационный характер.</div>'
+TEST_NOTICE = '<div class="mf-test-notice" role="note"><strong>Проект находится в стадии разработки и тестирования.</strong> Все расчёты носят исключительно демонстрационный характер.</div>'
 ASSETS={'test-notice.css':'text/css','site-v2.css':'text/css','site-nav.js':'application/javascript','favicon.svg':'image/svg+xml','panels.webp':'image/webp'}
 ASSETS.update({
     'showroom/showroom.css':'text/css',

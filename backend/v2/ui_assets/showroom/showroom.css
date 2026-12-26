@@ -8,6 +8,7 @@
 .mf-product-media{min-width:0;background:#efede7;position:relative;display:flex;flex-direction:column}
 .mf-product-stage{width:100%;aspect-ratio:1.12;position:relative;overflow:hidden;min-height:350px}
 .mf-product-stage>img{width:100%;height:100%;object-fit:cover}
+.mf-product-stage>img.is-detail{transform:scale(1.95);transform-origin:27% 9%}
 .mf-product-stage>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 .mf-product-stage>canvas:active{cursor:grabbing}
 .mf-product-stage.is-interactive>img{visibility:hidden}

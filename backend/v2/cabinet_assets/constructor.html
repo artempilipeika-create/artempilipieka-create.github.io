@@ -5,7 +5,10 @@
 <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#153d2d">
 <title>Студия мебели · Martin Forest</title>
 <link rel="icon" href="/ui/favicon.svg">
-<link rel="stylesheet" href="/account/app.css"><link rel="stylesheet" href="/account/3d.css?v=20261217-photo-studio">
+<link rel="stylesheet" href="/account/app.css">
+<script defer src="/account/constructor-boot.js"></script>
+<template id="constructor-assets">
+<link rel="stylesheet" href="/account/3d.css?v=20261217-photo-studio">
 <link rel="stylesheet" href="/account/3d-studio.css?v=20261211-module-sections">
 <script defer src="/account/planner/corner-variants.js"></script>
 <script defer src="/account/planner/tall-variants.js?v=20261027-tall-gola"></script>
@@ -51,8 +54,10 @@
 <script type="module" src="/account/planner/blanks-native.mjs?v=20261213-penal-cornice"></script>
 <script defer src="/account/catalogue-drilling.js?v=20261211-unified-upper"></script><script defer src="/account/3d.js?v=20261218-half-mm"></script><script defer src="/account/3d-studio.js?v=20261213-kitchen-kits"></script>
 <link rel="stylesheet" href="/account/planner/client-workspace.css?v=20261112">
+</template>
 </head>
 <body class="mf-3d-page mf3d-studio">
+<div id="constructor-start" role="status">Открываем конструктор…</div>
 <header class="mf3d-top">
  <a class="mf3d-brand" href="/" aria-label="Martin Forest — главная"><span class="studio-monogram" aria-hidden="true">m<span>f</span></span><span>Martin Forest<small>СТУДИЯ МЕБЕЛИ</small></span></a>
  <div class="studio-project-title"><label class="studio-sr" for="project-name">Название проекта</label><input id="project-name" value="Новый 3D-проект" maxlength="200"><span id="studio-save-state">Загрузка проекта…</span></div>

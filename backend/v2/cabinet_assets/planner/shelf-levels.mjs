@@ -1,3 +1,10 @@
+const MIN_GAP=60;
+
+// Each shelf consumes one thickness and adds one clear opening.
+export function shelfCapacity(innerHeight,thickness){
+ return Math.max(0,Math.floor((innerHeight-MIN_GAP)/(thickness+MIN_GAP)));
+}
+
 // Heights are measured to the underside. Existing projects keep their original
 // nominal shelf pitch (including glass aligned at the upper face).
 export function shelfUndersides(spec, section, base, ceiling, thicknesses, floor, hasDrawers=false){
@@ -6,7 +13,7 @@ export function shelfUndersides(spec, section, base, ceiling, thicknesses, floor
  if(!count)return [];
  if(!limits?.some(Boolean)&&!hasDrawers&&!spec.clearLayout){
    const free=ceiling-base-count*spec.thickness;
-   if(free<(count+1)*60)throw Error('Для полок недостаточно высоты.');
+   if(free<(count+1)*MIN_GAP)throw Error('Для полок недостаточно высоты.');
    return thicknesses.map((t,i)=>base+Math.round((i+1)*free/(count+1))+(i+1)*spec.thickness-t);
  }
  const levels=limits??Array(count).fill(null);
@@ -14,7 +21,7 @@ export function shelfUndersides(spec, section, base, ceiling, thicknesses, floor
  const out=[];
  let top=base;
  function place(i,bottom){
-   if(!Number.isInteger(bottom)||bottom<top+60||bottom+thicknesses[i]>ceiling-60)
+   if(!Number.isInteger(bottom)||bottom<top+MIN_GAP||bottom+thicknesses[i]>ceiling-MIN_GAP)
      throw Error('Секция '+(section+1)+', полка '+(i+1)+': оставьте чистый проём от 60 мм сверху и снизу.');
    out.push(bottom);top=bottom+thicknesses[i];
  }
@@ -23,7 +30,7 @@ export function shelfUndersides(spec, section, base, ceiling, thicknesses, floor
    let end=i,used=0,spaces=1;
    while(end<count&&levels[end]?.mode!=='floor'){
      const level=levels[end];
-     if(level!=null&&(level.mode!=='gap'||!Number.isInteger(level.mm)||level.mm<60))
+     if(level!=null&&(level.mode!=='gap'||!Number.isInteger(level.mm)||level.mm<MIN_GAP))
        throw Error('Секция '+(section+1)+', полка '+(end+1)+': проверьте чистый проём.');
      used+=thicknesses[end]+(level?.mm??0);
      if(!level)spaces++;
@@ -34,7 +41,7 @@ export function shelfUndersides(spec, section, base, ceiling, thicknesses, floor
    if(tail!=null){used+=tail;spaces--;}
    const free=boundary-top-used;
    if(!spaces&&free!==0)throw Error('Освободите один проём для остатка.');
-   if(free<60*spaces)throw Error('Секция '+(section+1)+': для заданных полок не хватает '+Math.ceil(60*spaces-free)+' мм.');
+   if(free<MIN_GAP*spaces)throw Error('Секция '+(section+1)+': для заданных полок не хватает '+Math.ceil(MIN_GAP*spaces-free)+' мм.');
    let distributed=0;
    for(;i<end;i++){
      let gap=levels[i]?.mm;

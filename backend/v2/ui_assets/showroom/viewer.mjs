@@ -19,7 +19,13 @@ function resize(){const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientH
 function view(name){
   viewName=name;views.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.showroomView===name)));
   if(active){camera.position.fromArray(positions[name]);controls.target.set(0,name==='detail'?.47:.39,0);controls.update();invalidate();}
-  else{host.querySelector('img').src='/ui/showroom/'+(name==='back'?'nmd2-back.webp':'nmd2-front.webp');host.querySelector('img').alt=name==='back'?'НМД2-600 — корпус с обратной стороны':'НМД2-600 — фасады и регулируемые опоры';}
+  else{
+    const img=host.querySelector('img');
+    img.src='/ui/showroom/'+(name==='back'?'nmd2-back.webp':'nmd2-front.webp');
+    img.classList.toggle('is-detail',name==='detail');
+    img.alt=name==='back'?'НМД2-600 — корпус с обратной стороны':
+      name==='detail'?'НМД2-600 — стык фасадов крупным планом':'НМД2-600 — фасады и регулируемые опоры';
+  }
 }
 function setRoom(name){
   roomName=name;environments.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.showroomRoom===name)));
@@ -91,7 +97,7 @@ start.addEventListener('click',async()=>{
     const canvas=renderer.domElement;canvas.tabIndex=0;canvas.setAttribute('aria-label','3D-модель НМД2-600. Поворачивайте мышью или стрелками влево и вправо.');
     controls=new OrbitControls(camera,canvas);controls.enablePan=false;controls.enableZoom=false;controls.minPolarAngle=.2;controls.maxPolarAngle=Math.PI*.49;controls.addEventListener('change',invalidate);
     canvas.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();const offset=camera.position.clone().sub(controls.target);offset.applyAxisAngle(new THREE.Vector3(0,1,0),event.key==='ArrowLeft'?-.2:.2);camera.position.copy(controls.target).add(offset);controls.update();invalidate();});
-    canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();release();host.classList.remove('is-interactive');start.hidden=false;start.disabled=false;environments.concat(lights).forEach(b=>b.disabled=true);status.textContent='3D-просмотр прерван. Изображения доступны; можно включить 3D снова.';});
+    canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();release();host.classList.remove('is-interactive');view(viewName);start.hidden=false;start.disabled=false;environments.concat(lights).forEach(b=>b.disabled=true);status.textContent='3D-просмотр прерван. Изображения доступны; можно включить 3D снова.';});
     host.append(canvas);active=true;host.classList.add('is-interactive');setRoom(roomName);setLight(lightName);view(viewName);resizeObserver=new ResizeObserver(resize);resizeObserver.observe(host);resize();
     start.hidden=true;environments.concat(lights).forEach(b=>b.disabled=false);status.textContent='Поверните модель мышью или стрелками. Выберите обстановку и свет.';canvas.focus({preventScroll:true});
   }catch(error){release();start.disabled=false;status.textContent='Не удалось открыть 3D. Изображения модели доступны, можно попробовать ещё раз.';}

@@ -279,6 +279,32 @@ def test_public_responsive_keyboard(page,width):
     if width==360:
         page.locator('.mf-menu summary').click();expect(page.locator('.mf-menu')).to_have_attribute('open','');page.keyboard.press('Escape');assert not page.locator('.mf-menu').get_attribute('open')
 
+def test_guest_estimate_and_studio(page):
+    page.set_viewport_size({'width':320,'height':780})
+    page.goto('https://testserver/')
+    no_overflow(page)
+    form=page.locator('.mf-home-quick')
+    form.locator('select').select_option('wardrobe')
+    form.locator('input[name=width]').fill('900')
+    form.locator('button').click()
+    expect(form.locator('input[name=height]')).to_be_focused()
+    form.locator('input[name=height]').fill('300')
+    paths=[]
+    page.on('request',lambda r:paths.append(r.url.split('?')[0]))
+    form.locator('button').click()
+    page.wait_for_url('https://testserver/login?quick=wardrobe&width=900&height=300')
+    assert all('/account/planner/' not in p or p.endswith('/quick-intake.mjs') for p in paths)
+    expect(page.locator('#auth-title')).to_have_text('Рады видеть вас снова.')
+    page.locator('.order-help summary').click()
+    expect(page.locator('.order-help ol')).to_be_visible()
+    page.goto('https://testserver/3d/')
+    no_overflow(page)
+    image=page.locator('#showroom-stage img')
+    for view,zoom in [('front',False),('detail',True),('back',False)]:
+        page.locator('[data-showroom-view='+view+']').click()
+        assert image.evaluate("el=>getComputedStyle(el).transform!=='none'")==zoom
+
+
 @pytest.mark.parametrize('width',[360,768,1440])
 def test_client_editor_actual_api(page,api,settings,admin_user,width):
     o,r,c,email=client_order(api,settings,admin_user,mode='self_prepared')

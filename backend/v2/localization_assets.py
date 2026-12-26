@@ -8,7 +8,7 @@ from fastapi import HTTPException, Request, Response
 from .localization import LANGUAGES, dictionary
 
 
-_SCRIPT = '<script defer src="/ui/i18n.js?v=20261211-material-prices"></script>'
+_SCRIPT = '<script defer src="/ui/i18n.js?v=20261226-guest"></script>'
 
 
 def add_localization(page, *, public=False):

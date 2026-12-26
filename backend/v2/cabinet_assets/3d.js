@@ -2178,7 +2178,7 @@ async function toOrder({openAccount=false}={}){
 }
 
 async function start(){
-  try{user=await api('/auth/me')}catch{
+  try{user=document.currentScript?.initialAccount??await api('/auth/me')}catch{
     let destination='/login';
     if(new URLSearchParams(location.search).has('quick')){
       const {readQuickIntake,quickIntakeQuery}=await import('/account/planner/quick-intake.mjs');
