@@ -11,7 +11,7 @@ from backend.v2.constructor_cutlist import item_panels
 from backend.v2.constructor_document import render_document
 from backend.v2.modus_frames import FRAMES
 from backend.v2.three_d_api import Scene
-from backend.v2.three_d_document import module_materials
+from backend.v2.three_d_document import module_contents, module_materials
 from backend.v2.wardrobe_estimate import calculate
 
 
@@ -57,6 +57,19 @@ def test_fluted_export(mode,height,bottom):
         pane, = item_panels(it,{})
         assert (pane['length'],pane['width'],pane['thickness'])==(height-6,431,4)
         assert 'Moru' in str(module_materials(it,None,None))
+        note=module_contents(it)
+        assert f'{bottom:g} мм' in note and 'Взвешивание не выполнено' in note
+        assert ('10,90 кг' if mode=='closed' else '10,41 кг') in note
+    spec=doors[0]['assistant_carcass']['spec']
+    assert not spec['front'].get('leafWeights')
+    key=doors[0]['item_id'].split(':')[-1]
+    measured=dict(width=497,height=height,kg=12,finish='A25',glass='fluted',
+                  article=spec['front']['hinges'][key]['article'])
+    spec['front']['leafWeights']={key:measured}
+    assert 'По взвешиванию 12,00 кг' in module_contents(doors[0])
+    measured['height']-=1
+    assert 'Взвешивание не выполнено' in module_contents(doors[0])
+    del spec['front']['leafWeights']
     cost = calculate(scene)
     rates = {r['article']:r['qty'] for r in cost['groups']['hardware']['rows']}
     assert rates['MF 60 3.5x30']==12

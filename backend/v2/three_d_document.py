@@ -875,6 +875,21 @@ def _panel_hardware(it):
 SPECIAL_MATERIALS={'glass':'Стекло 6 мм', 'mirror':'Зеркало 6 мм', 'mdf':'МДФ 12 мм'}
 
 
+def _wardrobe_leaf(it):
+    spec=(it.get('assistant_carcass') or {}).get('spec') or {}
+    return (it.get('blank_axis')=='front' and it.get('item_id','').split(':')[-1].startswith('door-')
+            and spec.get('recipe') in ('shelves','divided')
+            and not any(spec.get(k) for k in ('kitchenModel','dresser','desk','coupeMS161')))
+
+
+def _wardrobe_leaf_description(it):
+    spec=it['assistant_carcass']['spec']
+    gap=(spec.get('feet') or {}).get('floorGapMm')
+    if gap is not None and not it['item_id'].split(':')[-1].startswith('door-upper-'):
+        return f'Цоколь закрыт фасадами. Зазор до пола {gap:g} мм.'
+    return f"Нижний край от пола {it.get('elevation_mm') or 0:g} мм."
+
+
 def module_contents(it):
     if kind:=it.get('blank_front_material'):
         return (SPECIAL_MATERIALS[kind]+' · '+('EXPANDO T · два глухих Ø10 × 6 на петлю, отделка плоскостей и торцов.'
@@ -883,7 +898,8 @@ def module_contents(it):
         return 'Вторая створка · ответная планка 173L6100. Чашка 79T8500 на основной створке.'
     if (code:=it.get('blank_front_frame')) in modus_frames.ALL_FRAMES:
         if review:=modus_frames.review_note(it):
-            return 'Рамка MODUS MF 60/61/62 · '+modus_frames.finish(it)+' · '+review
+            return ('Рамка MODUS MF 60/61/62 · '+modus_frames.finish(it)+'. '+
+                    _wardrobe_leaf_description(it)+' '+modus_frames.weight_note(it)+' '+review)
         note='Рамка Modus '+code+' · '+modus_frames.finish(it)+' · '+modus_frames.operations(code)
         option=modus_frames.handle(it)
         if axes:=option.get('divs'):
@@ -1030,6 +1046,9 @@ def module_materials(it,body,front,materials=None):
     bid=it.get('bazis_id');corner=corner_variant(it);tall=tall_variant(it);known=bool(corner or tall) or bid in set(DRAWERS)|WALL_D1|WALL_D2|DRYER_D1|DRYER_D2|SINK_D1|SINK_D2|OVEN or (bid in CORNER and it.get('bazis_sha256')==CORNER_SHA)
     if known and (not body or body=='Не выбран'):body='ЛДСП- БЕЛЫЙ'
     if known and (not front or front=='Не выбран'):front='Evagloss P004'
+    if _wardrobe_leaf(it):
+        return [(f"Фасад {it['blank_thickness_mm']:g} мм",body or 'Не выбран'),
+                ('Положение',_wardrobe_leaf_description(it))]
     rows=[('Корпус',body or 'Не выбран'),('Фасад',front or 'Не выбран')]
     if tall or (corner and corner['purpose']=='shelf') or bid in D1|D2|set(DRAWERS)|WALL_D1|WALL_D2|DRYER_D1|DRYER_D2:rows.append(('Задняя стенка','ЛХДФ 3ММ Белый'))
     if bid in set(DRAWERS)|OVEN:
@@ -1072,6 +1091,15 @@ def render(name,scene,materials,preview_png=None,module_previews=None):
             bottom=it.get('elevation_mm')
             if bottom is None:bottom=max(0,room.get('height',2700)-it['height']-500)
             position+=f" · низ {bottom:g} мм · верх {bottom+it['height']:g} мм"
+        if _wardrobe_leaf(it):
+            if it.get('blank_front_frame')=='MF 60':
+                front=modus_frames.material(it,0)+' 4 мм · MF 60/61/62 · '+modus_frames.finish(it)
+            elif not it.get('blank_front_frame') and not it.get('blank_front_material'):
+                front=body
+            else:
+                front=SPECIAL_MATERIALS.get(it.get('blank_front_material')) or it.get('blank_front_frame')
+            body='—'
+            position+=f" · низ {it.get('elevation_mm') or 0:g} мм"
         summary.append([p(i),p(it.get('name') or MODULES.get(it.get('module_type'),'Модуль')),
             p(f"{it.get('width')} x {it.get('height')} x {it.get('depth')}"),p(position),
             p(body,'small'),p(front,'small')])

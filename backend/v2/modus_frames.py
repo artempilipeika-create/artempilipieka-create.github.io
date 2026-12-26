@@ -72,6 +72,23 @@ def checked_weight(record, setup, width, height):
     return record.kg
 
 
+def weight_note(item):
+    # MF 60 uses four sections. Weighings are unique to a leaf and build.
+    width,height=glass_size(item)
+    glass=width*height*.00001
+    volume=sum(p['area']*length for p,length in members('MF 60',item['width'],item['height']))
+    estimate=glass+volume*.0000027
+    front=item['assistant_carcass']['spec']['front']
+    key=item['item_id'].split(':')[-1]
+    row=(front.get('leafWeights') or {}).get(key) or {}
+    measured=(row.get('width'),row.get('height'),row.get('article'),row.get('finish'),row.get('glass'))==(
+        item['width'],item['height'],setting(item).get('article'),finish(item),filling(item,0))
+    def kg(value):
+        return f'{value:.2f}'.replace('.',',')+' кг'
+    note=f"Стекло {kg(glass)}. Вместе с профилем ≈ {kg(estimate)} без крепежа. "
+    return note+(f"По взвешиванию {kg(row['kg'])}." if measured else 'Взвешивание не выполнено.')
+
+
 def review_note(item):
     if item.get('blank_front_frame')!='MF 60':
         return ''

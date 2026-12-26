@@ -19,6 +19,9 @@ export function frameMaterial(view,base,finish,transparent){
    if(opacity>.8)material.roughness=.76;
    if(opacity===1){material.transparent=false;material.depthWrite=true;material.metalness=.88;material.roughness=.09;}
   }
+  if(pattern==='black-mf60'&&!transparent){
+   material.metalness=.65;material.roughness=.54;material.envMapIntensity=.48;
+  }
   if(pattern==='fluted'&&!transparent&&material.isMeshPhysicalMaterial)reededGlass(material);
   view.materials.set(key,material);
  }
@@ -30,6 +33,8 @@ export function drawModusFrame(view,group,it,ghost,S){
  const right=installedSide(it.assistant_carcass.spec.front,it.item_id.split(':').at(-1))==='right';
  const {bars,handle,panes,rails,pull,angle}=framePlan(code,W,H,right,null,handleFor(it));
  const selected=optionsFor(it),metal=[colors[selected.finish][1]];
+ if(code==='MF 60'&&selected.finish==='A25'&&selected.glass.includes('fluted'))
+  metal.push(null,'black-mf60');
  function tint(m,finish){
   if(!m?.material)return;
   m.userData.modusFinish=finish;
