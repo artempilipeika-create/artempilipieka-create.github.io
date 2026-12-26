@@ -158,7 +158,12 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
        block(screw-5,screw+5,[low-2,high+2],slot,i,'крепление направляющей');
      }
    }
-   if(gaps.length)banks.push({low:first-zero,high:last-zero,gaps});
+   // The internal fronts stop 30 mm below their shelf. A nominal axis in
+   // this reveal still belongs to the bank, like the axes checked in
+   // buildCarcass. Prefer a free gap before moving it past the shelf.
+   const support=bank.layout&&spacer&&!bank.faces.some(f=>f.system)?spacer:null;
+   if(gaps.length)banks.push({low:(support?.elevation_mm??first)-zero,
+     high:(support?support.elevation_mm+support.height:last)-zero,gaps});
  });
  const sinkOffset=sinkDoorHingeOffset(spec),offset=sinkOffset??spec.front.offset,step=(door.height-2*offset)/(count-1);
  const ideal=Array.from({length:count},(_,i)=>(sinkOffset||spec.kitchenKB||spec.facadeGaps)&&i===count-1?door.height-offset:Math.round(offset+i*step));

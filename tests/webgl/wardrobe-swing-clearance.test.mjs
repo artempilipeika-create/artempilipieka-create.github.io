@@ -80,6 +80,26 @@ test('selected overlay and inset fittings drive actual layers, rail supports and
  }
 });
 
+test('an axis in the reveal below the shelf uses the second available drawer gap on either side',()=>{
+ const f={...design('112595','left',bank('ball')),width:900,overallWidth:900,overallHeight:2200,
+  surround:{left:{kind:'filler',width:100,start:'plinth',heightMode:'assembly',bottom:0,split:'auto'},cap:{height:80}},
+  feet:{article:'86502',front:70,rear:60},sections:2,sectionShelves:[3,3],
+  shelfLevels:[[{mode:'floor',mm:680},null,null],[{mode:'floor',mm:680},null,null]],
+  front:{swing:'pair',offset:90},drawerBanks:[bank('ball'),bank('soft')]};
+ const {built,items}=installed(f);
+ assert.equal(built.spec.width,800);
+ assert.deepEqual(built.drawerIssues,[]);
+ for(const [slot,side] of ['left','right'].entries()){
+  const b=built.drawerBanks[slot];
+  assert.equal(b.hingeWarning,undefined);
+  assert.equal(b.hingeAxes[side].length,2);
+  for(const [i,axis] of b.hingeAxes[side].entries()){
+   assert.ok(b.base+axis>b.faces[i].y+b.faces[i].height&&b.base+axis<b.faces[i+1].y);
+  }
+ }
+ checkTravel(items);
+});
+
 test('changing runner, gap or hinge recomputes both sides of a divider and discards stale allowances',()=>{
  const f={...design('112644','left',bank('ball')),width:1000,sections:2,sectionShelves:[1,1],
   shelfLevels:[[{mode:'floor',mm:680}],[{mode:'floor',mm:680}]],
