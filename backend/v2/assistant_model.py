@@ -141,6 +141,8 @@ DECOR_FEET={row['article']:row for row in json.loads((ASSETS/'decor-feet.json').
 DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
 
 class WardrobeFeet(StrictModel):
+    floorGap: int | None = Field(default=None,ge=1,le=300,strict=True,exclude_if=lambda v:v is None)
+    plinthMaterial: Literal['front'] | UUID | None = Field(default=None,exclude_if=lambda v:v is None)
     layout: Literal['width'] | None = Field(default=None,exclude_if=lambda v:v is None)
     article: str
     heightMm: int | None = Field(default=None,ge=60,le=300,strict=True,exclude_if=lambda v:v is None)
@@ -153,6 +155,10 @@ class WardrobeFeet(StrictModel):
             raise ValueError('Неизвестная опора или тип цоколя.')
         if self.heightMm is not None and self.article not in PLINTH_FEET:
             raise ValueError('Своя высота доступна для опор под цоколь.')
+        if self.plinthMaterial and self.article not in PLINTH_FEET:
+            raise ValueError('Материал цоколя доступен для накладных опор.')
+        if self.floorGap is not None and (self.floorGap>self.height or self.article in DECOR_FEET):
+            raise ValueError('Проверьте высоту опор и зазор фасада от пола.')
         return self
 
     @property
@@ -1880,6 +1886,8 @@ class CarcassDesign(CarcassSpec):
             if key not in {p[0] for p in leaves} or key in configured and (configured[key].modusFrame or configured[key].article in Z1_HINGES):
                 raise ValueError('Выравниватель FLAT требует глухую створку.')
         if configured.keys()-{p[0] for p in leaves}:raise ValueError('Петля относится к отсутствующей створке.')
+        floor_gap=self.feet.floorGap if self.feet else None
+        extended=False
         for key,left,right,bottom,top in leaves:
             setup=configured.get(key)
             if setup and setup.special and setup.special.production:
@@ -1921,6 +1929,13 @@ class CarcassDesign(CarcassSpec):
                 if d and key.startswith('door-lower-'):top=min(top,y-1.5)
             for a,b,inside,end,start in zones:
                 if not inside and a<right and b>left and start<top and end>bottom:bottom=max(bottom,end+1.5)
+            if floor_gap is not None and not key.startswith('door-upper-') and bottom<=10+self.thickness:
+                if setup and (DOOR_HINGES[setup.article]['kind']=='inset' or
+                              modus_frames.FACTORY.get(setup.modusFrame,{}).get('factory') in ('MF 10','MF 20')):
+                    raise ValueError('Для фасада в пол нужна накладная дверь с боковым креплением.')
+                if bottom<=10:
+                    bottom=floor_gap-self.feet.height
+                    extended=True
             h=top-bottom
             if h<=0:continue
             framed=setup and (setup.modusFrame or setup.article in Z1_HINGES)
@@ -1952,6 +1967,9 @@ class CarcassDesign(CarcassSpec):
                 if isinstance(handle,FacadeHandle):handle.check_size(right-left,h,self.body_floor+bottom)
             if any(a<right and b>left and lo<top and hi>bottom for a,b,lo,hi in drawer_pulls):
                 raise ValueError('Ручка внутренней шуфляды упирается в закрытую дверь.')
+
+        if floor_gap is not None and not extended:
+            raise ValueError('Нет нижней распашной двери для фасада в пол.')
 
     def has_grip_at_shelf(self):
         front=self.front
@@ -2590,9 +2608,14 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Разделите створки по секциям шуфляд.')
                     if height>0 and (right-left>600 or not (126 if self.front.autoHinges else 2*self.front.offset+64)<=height<=2400):
                         raise ValueError('Проверьте размеры створки над блоком шуфляд.')
+        floor_gap=self.feet.floorGap if self.feet else None
+        if floor_gap is not None and (not self.front or self.kitchenModel or self.coupeMS161 or self.dresser or self.desk):
+            raise ValueError('Фасад в пол доступен для распашного шкафа на опорах.')
+        if self.feet and self.feet.plinthMaterial=='front' and self.thickness!=18:
+            raise ValueError('Материал фасадов для цоколя должен совпадать по толщине с корпусом.')
         if attached or own or self.kitchenModel=='wall-loft':
             pass  # These modules define the front geometry independently of the standard swing doors.
-        elif self.front and (self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
+        elif self.front and (floor_gap is not None or self.front.widthMode or self.front.swing in ROW_FRONT_KEYS or self.front.division or self.front.topProfile or self.front.handles or self.front.hinges or drawer_pulls):
             self.validate_door_layout(zones,drawer_pulls)
         elif self.front and not any(b and b.kind=='external' for b in self.drawerBanks or []):
             count = 2 if self.front.swing=='pair' else 1

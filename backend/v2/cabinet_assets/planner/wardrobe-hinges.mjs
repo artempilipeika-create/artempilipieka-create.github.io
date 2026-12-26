@@ -71,6 +71,10 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
  const zero=door.elevation_mm,wall=at(host).x+sign*host.width/2,back=at(door).z-door.depth/2;
  const pivot=sign*(at(door).x-wall)-door.width/2+1.5;
  const blocked=shelves.map(([lo,hi])=>[lo-32,hi+32]);
+ if(spec.feet?.floorGap!=null){
+  const bottom=items.find(p=>p.item_id===group_id+':bottom');
+  if(bottom)blocked.push([-door.height,bottom.elevation_mm+bottom.height-zero+32]);
+ }
  if(spec.kitchenHood||spec.kitchenVent){
   for(const p of items){
    if(!p.item_id.startsWith(group_id+':'))continue;
@@ -406,6 +410,7 @@ export function doorHinges(door,items,constraintsOnly=false){
         y-seat.h/2<support.elevation_mm-(pad&&seat.host==='top'?18:0)||y+seat.h/2>support.elevation_mm+support.height+(pad&&seat.host==='bottom'?18:0))
       throw Error(fit.frame+' · паз скрытой петли выходит за опору. Нужна дверь на всю высоту корпуса.');
     }else if(y-30<host.elevation_mm||y+30>host.elevation_mm+host.height||
+      spec.feet?.floorGap!=null&&items.some(p=>p.item_id===group.group_id+':bottom'&&y-30<p.elevation_mm+p.height)||
       obstacles.some(([a,b])=>seat.y>=a-30&&seat.y<=b+30))
        throw Error(fit.frame+' · окно петли пересекает полку или выходит за стойку. Ось от низа '+seat.y+' мм.');
     return {article:def.article,name:def.article,factory:fit.factory,door_side:side,host_blank_id:support.item_id,

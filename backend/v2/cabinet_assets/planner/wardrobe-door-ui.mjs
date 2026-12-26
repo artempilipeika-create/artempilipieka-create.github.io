@@ -1,3 +1,4 @@
+import {floorControls} from './wardrobe-floor-ui.mjs';
 import {preferredFrame,fitSample} from './modus-templates.mjs';
 import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
 import {flagPullOverride,groupControls} from './handle-groups.mjs';
@@ -392,6 +393,7 @@ export function doorControls(ui){
   card.append(art,el('span',label));cards.append(card);
  }
  box.append(cards);
+ if(f)floorControls(ui);
  delete ui.pendingDivision;
  if(!ui.isDresser&&!ui.isDesk)alignmentControls(box,ui.fields,({fields,section,shelf})=>{
   if(ui.pendingDivision){

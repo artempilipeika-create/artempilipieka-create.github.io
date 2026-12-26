@@ -1,7 +1,7 @@
 import {pullPieces} from './modus-swing.mjs';
 import * as THREE from './vendor/three.module.js';
 import {sections} from './modus-frame-sections.mjs';
-import {optionsFor,colors,glass} from './modus-options.mjs';
+import {optionsFor,colors,glass,isReeded} from './modus-options.mjs';
 import {handleFor} from './modus-handle.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
@@ -9,11 +9,25 @@ import {installedSide} from './wardrobe-hinge-layout.mjs';
 // Keep material variants in the scene pool. X-ray and editing can then
 // reuse the same geometry without repainting a different door.
 export function frameMaterial(view,base,finish,transparent){
- const [color,opacity]=finish;
- const key=['modus',base.uuid,color,opacity,transparent].join(':');
+ const [color,opacity,ribs]=finish;
+ const key=['modus',base.uuid,color,opacity,transparent,ribs].join(':');
  if(!view.materials.has(key)){
   const material=base.clone();
   material.color.set(color);
+  if(ribs){
+   // The front face of the glass is ribbed vertically. Retain the actual
+   // four-millimetre blank and its mounting plane for every pane.
+   const data=new Uint8Array(64*4);
+   for(let i=0;i<64;i++){
+    const phase=i*Math.PI/32,shade=207+46*Math.cos(phase);
+    data.set([shade,shade,shade,255],i*4);
+   }
+   const map=new THREE.DataTexture(data,64,1,THREE.RGBAFormat);
+   map.wrapS=THREE.RepeatWrapping;map.repeat.x=ribs;
+   map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;
+   map.needsUpdate=true;material.map=map;material.bumpMap=map;material.bumpScale=.035;
+   material.roughness=.28;
+  }
   if(opacity!=null&&!transparent){
    material.opacity=opacity;
    if(opacity>.8)material.roughness=.76;
@@ -54,7 +68,8 @@ export function drawModusFrame(view,group,it,ghost,S){
  }
  for(const [i,p] of panes.entries()){
   const m=view.box(group,'glass',p.width,p.height,4,p.x+(p.width-W)/2,p.y+p.height/2,p.z+2-D/2,null,ghost,0);
-  tint(m,glass[selected.glass[i]].slice(1));
+  const id=selected.glass[i];
+  tint(m,[...glass[id].slice(1),...(isReeded(id)?[Math.max(1,Math.round(p.width/10))]:[])]);
  }
  for(const [x,y,z,w,h,d] of pullPieces(pull))
   tint(view.box(group,'frame',w,h,d,x+w/2-W/2,y+h/2,z+d/2-D/2,null,ghost,0),metal);

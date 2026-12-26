@@ -9,7 +9,7 @@ import {allFrameCodes as frameCodes,frameInfo,framePlan,frameSetting} from './mo
 import {frameWorkshop} from './modus-workshop.mjs';
 import {sections} from './modus-frame-sections.mjs';
 import {dividerSeats} from './modus-handle.mjs';
-import {adaptOptions,colors,finishes,glass,mountNames,resolveAxes,selection} from './modus-options.mjs';
+import {adaptOptions,colors,finishes,glass,mountNames,resolveAxes,selection,drawPane} from './modus-options.mjs';
 import {widthBands,rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
 import {hingeCatalogue,installedSide,hingeProduct,onDivider,dividerAxes,middleDivider} from './wardrobe-hinge-layout.mjs';
 
@@ -113,7 +113,10 @@ function optionControls(ui,area,code,option,leaf,value,change,mounts,withZ1){
   const input=add(panes.length===1?'Заполнение':'Вставка '+(i+1)+' снизу',items,id,'modusGlass',v=>save({glass:panes.map((old,j)=>j===i?v:old)}));
   input.dataset.modusGlass=String(i+1);
  }
- if(panes.some(id=>!['clear','mirror','tempered'].includes(id))){
+ if(panes.some(id=>id.startsWith('reeded'))){
+  const note=document.createElement('small');note.textContent='Рифление вертикальное. Через стекло может быть виден цоколь. Цену уточните у поставщика.';area.append(note);
+ }
+ if(panes.some(id=>['bronze','graphite','satin'].includes(id))){
   const note=document.createElement('small');note.textContent='Графит, бронза и сатин · ориентир 39 BYN/м². Раскрой отдельно.';area.append(note);
  }
  if(panes.includes('mirror')&&['MZ 07','MZ 10','MZ 12','MZ 17'].includes(code)){
@@ -403,7 +406,7 @@ function handlePicker(ui,area,leaf,code,option,change,right,selected){
   const B=dividerSeats[base][0];
   const tone=colors[selected.finish][1];
   box(0,0,W,H,tone);
-  for(const [i,p] of panes.entries())box(B,p.y,W-2*B,p.height,glass[selected.glass[i]][1]);
+  for(const [i,p] of panes.entries())drawPane(box,B,p.y,W-2*B,p.height,selected.glass[i]);
   for(const p of rails)if(p.sku==='MZS 01')box(p.x,p.y,p.length,19.3,tone);
   if(handle)box(right?0:W-B,(option?.center??H/2)-125,B,250,'#c45b12');
   if(pull)box(pull.x,pull.y-15,80,30,'#c45b12');

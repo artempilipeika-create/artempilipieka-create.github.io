@@ -1,5 +1,6 @@
 import {installedProduct} from './modus-install.mjs';
 import {fitGaps} from './facade-gaps.mjs';
+import {footHeight,supportsFloorDoor} from './plinth-options.mjs';
 import {sinkPlan} from './sink-drawer.mjs';
 import {dresserLeaves} from './dresser-layout.mjs';
 import {isEdgePull} from './wardrobe-edge-pulls.mjs';
@@ -118,6 +119,27 @@ function bandLeaves(f,row,swing,a,b,low,high,center){
 }
 export function baseWardrobeDoors(s,banks=[]){
  const doors=fitGaps(s,initialLeaves(s,banks));
+ const gap=s.feet?.floorGap;
+ if(gap!=null&&s.front){
+  if(!supportsFloorDoor(s)||!Number.isInteger(gap)||gap<1||gap>footHeight(s))
+   throw Error('Укажите зазор от пола от 1 до '+footHeight(s)+' мм.');
+  const y=gap-footHeight(s);
+  let count=0;
+  const fitted=doors.map(d=>{
+   // Keep the boundary of external drawers and all intermediate shelves.
+   if(d.key.startsWith('door-upper-')||d.bottom>10+(s.thickness??18))return d;
+   const fit=hingeProduct(s.front,d.key);
+   if(fit.kind==='inset'||d.faceOffset<=0)
+    throw Error('Для фасада в пол выберите накладные петли. Вкладная дверь пересечёт дно.');
+   if(['MF 10','MF 20'].includes(fit.factory))
+    throw Error('Скрытые петли '+fit.factory+' крепятся к дну. Выберите боковое крепление или низ по корпусу.');
+   if(d.bottom>10)return d;
+   count++;
+   return {...d,bottom:y,height:d.height+d.bottom-y};
+  });
+  if(!count)throw Error('Для фасада в пол нужна распашная дверь до низа корпуса. Проверьте открытый низ и внешние шуфляды.');
+  return fitted;
+ }
  if(!['KB 81','KB 82'].includes(s.kitchenModusFit?.sku))return doors;
  return doors.map(d=>{
    const fit=verticalFront(s,d.left,d.width);
@@ -209,6 +231,8 @@ export function facadeLayout(s,banks){
  const {runs,bounds,boxLimits}=planFacadeProfiles(s,doors,drawerFacades(s,banks),banks,sectionSpans(s),legacy);
  const adjusted=doors.map(d=>{
   const b=bounds.get(d.key);if(!b)return d;
+  if(s.feet?.floorGap!=null&&d.bottom<=0&&b.bottom!=null&&b.bottom!==d.bottom)
+   throw Error('Нижний профиль несовместим с фасадом в пол. Измените профиль или положение двери.');
   const bottom=b.bottom??d.bottom;return {...d,bottom,height:(b.top??(d.bottom+d.height))-bottom};
  });
  const fitted=banks.map(bank=>bank&&({...bank,faces:bank.faces.map((f,i)=>{

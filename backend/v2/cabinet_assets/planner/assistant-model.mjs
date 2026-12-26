@@ -15,6 +15,7 @@ import {endMethod} from './case-fasteners.mjs';
 import {jointQuantity,nativeCarcassJoints,dividerScheme,jointOptions,compactCamInset} from './carcass-joints.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,shelfDescription} from './shelf-choices.mjs';
 import {joinPlinths,splitPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
+import {isToe} from './plinth-options.mjs';
 import {findSpace} from './placement.mjs';
 import {cabinetEnvelope,cabinetPlacementItems as kitchenPlacementItems,kitchenWallOffset,resizedKitchenCorner} from './cabinet-actions.mjs?v=20261211-corner-plinth';
 export {kitchenPlacementItems,kitchenWallOffset};
@@ -419,6 +420,9 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    else if((spec.kitchenModel||automatic)&&generated.body_variant_id)item.body_variant_id=generated.body_variant_id;
   }
   else if(drawerMember(item.item_id,'.+')){if(drawerMaterialId!==undefined)item.body_variant_id=drawerMaterialId;else if(spec.thickness===18&&bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
+  else if(isToe(generated.item_id.slice(prefix.length+1))&&(spec.feet?.plinthMaterial||current?.metadata.spec.feet?.plinthMaterial)){
+   item.body_variant_id=generated.body_variant_id;
+  }
   else if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;
   if(finishPanel&&!current&&!spec.kitchenModel)finishPanel(item,item.item_id.slice(prefix.length+1));
   if(item.item_id===prefix+':rear-brace'){if(!spec.edging)item.blank_edge_code='1100';item.blank_edge_thickness_mm=1;}

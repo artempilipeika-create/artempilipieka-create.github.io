@@ -13,7 +13,7 @@ import {backRows} from './carcass-joints.mjs';
 import {footPlan,feetCatalogue} from './wardrobe-feet.mjs';
 import {surroundDrawing} from './wardrobe-surround-drawing.mjs';
 import {surroundPart} from './wardrobe-surround.mjs';
-import {footHeight,plinthPanel,plinthBoards,floorSide,plinthExtension} from './plinth-options.mjs';
+import {footHeight,deferredFootLift,plinthPanel,plinthBoards,floorSide,plinthExtension} from './plinth-options.mjs';
 import {turn} from './decor-feet.mjs';
 import {doorLeaves,swingNames} from './door-swing.mjs';
 
@@ -37,7 +37,7 @@ function openCabinet(built,pick=null){
  const order=({key,item})=>pick&&item.blank_axis==='front'?3e5:(key==='back'||key==='mezz-back')?-1e5:key==='right'?1e5:key==='top'?2e5:key==='left'?-1e4:item.elevation_mm;
  const panels=built.parts.filter(p=>p.item.blank_axis!=='front'||(pick?(!pick.lighting&&pick.showFronts):p.key.startsWith('drawer-'))).sort((a,b)=>order(a)-order(b));
  return panels.map(({key,item:i,label:partName})=>{
-   const x=i.x-i.width/2,X=x+i.width,y=i.elevation_mm-s.elevation+(s.feet?.article==='118779'&&!/^(trim|mezz)-/.test(key)?10:0),Y=y+i.height;
+   const x=i.x-i.width/2,X=x+i.width,y=i.elevation_mm-s.elevation+(/^(trim|mezz)-/.test(key)?0:deferredFootLift(s)),Y=y+i.height;
    const z=i.z-i.depth/2,Z=z+i.depth,glass=i.blank_shelf&&!i.blank_shelf.startsWith('board/');
    const hit=pick&&(pick.lighting?canLight({key,item:i}):canMachine(i))?' data-cut-part="'+key+'" role="button" tabindex="0" aria-label="Выбрать деталь '+partName+'"':'';
    let lights='';
@@ -60,7 +60,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  const facade=view==='fronts';
  const k=Math.min(328/built.width,(zoom?200:facade?224:258)/height),bottom=zoom?238:facade?253:289;
  const X=x=>200+(x-built.envelope.centerX)*k,Y=y=>bottom-y*k;
- const panel=i=>({x:i.x-i.width/2,y:i.elevation_mm-s.elevation+(s.feet?.article==='118779'&&!surroundPart(i.item_id.split(':').at(-1))?10:0),w:i.width,h:i.height});
+ const panel=i=>({x:i.x-i.width/2,y:i.elevation_mm-s.elevation+(surroundPart(i.item_id.split(':').at(-1))?0:deferredFootLift(s)),w:i.width,h:i.height});
  let drawing='',selectedOutline='',dimensions='',handles='';
  const editor=view==='sections'&&selection?.editor;
  function highlight(left,low,width,high,id){
@@ -157,7 +157,15 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      const tone=frameColors[selected.finish][1];
      drawing+='<g opacity="0.62">';
      drawing+=mark(0,0,leaf.width,leaf.height,tone);
-     for(const [i,p] of plan.panes.entries())drawing+=mark(p.x,p.y,p.width,p.height,insertGlass[selected.glass[i]][1]);
+     for(const [i,p] of plan.panes.entries()){
+      const id=selected.glass[i];
+      drawing+=mark(p.x,p.y,p.width,p.height,insertGlass[id][1]);
+      if(id.startsWith('reeded')){
+       drawing+='<g data-reeded="'+id+'" opacity=".65">';
+       for(let x=0;x<p.width;x+=Math.max(10,3/k))drawing+=mark(p.x+x,p.y,Math.min(p.width-x,1/k),p.height,'#f3fafb');
+       drawing+='</g>';
+      }
+     }
      drawing+='</g>';
      for(const rail of plan.rails)if(rail.sku==='MZS 01')drawing+=mark(0,rail.y,leaf.width,19.3,tone);
      const {pull,handle}=plan;
@@ -290,7 +298,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
         rect(l,y-h/2-1.4,2.5,h+2.8,fill)+rect(right-2.5,y-h/2-1.4,2.5,h+2.8,fill)+'</g>';
    }
    if(built.drawerBanks.some(b=>b?.internal))for(const hinge of built.hingeLocations??[]){
-     const px=X(hinge.x),py=Y(hinge.y-s.elevation+(s.feet?.article==='118779'?10:0)),dx=hinge.side==='left'?5:-5;
+     const px=X(hinge.x),py=Y(hinge.y-s.elevation+deferredFootLift(s)),dx=hinge.side==='left'?5:-5;
      drawing+='<g data-hinge-article="'+hinge.article+'" role="img"><title>Петля '+hinge.article+' · ось '+num(hinge.y-s.elevation)+' мм от низа шкафа</title>'+
       '<path d="M'+num(px)+' '+num(py-3)+'v6m0 -3h'+dx+'" stroke="#276783" stroke-width="1.5" fill="none"/></g>';
    }
@@ -298,7 +306,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  }
  if(view==='fronts'||view==='sections'){
    for(const conflict of built.hingeConflicts??[]){
-     const px=X(conflict.x??(conflict.side==='left'?-1:1)*(W/2-s.thickness/2)),py=Y(conflict.y-s.elevation+(s.feet?.article==='118779'?10:0));
+     const px=X(conflict.x??(conflict.side==='left'?-1:1)*(W/2-s.thickness/2)),py=Y(conflict.y-s.elevation+deferredFootLift(s));
      drawing+='<g role="img" aria-label="Конфликт петель · секция '+(conflict.section+1)+'">'+circle(px,py,7,'#fff0eb','#b53d2a')+
        '<text x="'+num(px)+'" y="'+num(py+4)+'" text-anchor="middle" fill="#8b2515" font-size="12">!</text></g>';
    }
@@ -344,7 +352,7 @@ function rear(built){
  let d=rect(X(W/2),Y(H),W*k,s.height*k,wood);
  const p=built.parts.find(p=>p.key==='back')?.item;
  if(!p)return openBack();
- const y=p.elevation_mm-s.elevation+(s.feet?.article==='118779'?10:0);
+ const y=p.elevation_mm-s.elevation+deferredFootLift(s);
  d+=rect(X(p.x+p.width/2),Y(y+p.height),p.width*k,p.height*k,s.backThickness?'#ede3cf':'#f5f4ee');
  const second=built.parts.find(p=>p.key==='back-right')?.item;
  if(second){
@@ -362,7 +370,7 @@ function rear(built){
  return d;
  function openBack(){
    return built.parts.filter(({item:i})=>i.blank_axis!=='front').map(({item:i})=>{
-     const y=i.elevation_mm-s.elevation+(s.feet?.article==='118779'?10:0);
+     const y=i.elevation_mm-s.elevation+deferredFootLift(s);
      return rect(X(i.x+i.width/2),Y(y+i.height),i.width*k,i.height*k,wood);
    }).join('');
  }

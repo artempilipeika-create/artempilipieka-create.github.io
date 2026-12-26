@@ -33,7 +33,9 @@ export function wardrobeFootChoice(fields,leg){
   return {article:leg.article,front:prior?.front??10,rear:prior?.rear??10};
  }
  const keep=leg.plinth&&current?.plinth;
- return {...(keep?old:{}),article:leg.article,front:keep?old.front:leg.plinth?80:50,rear:keep?old.rear:50};
+ const floorGap=old?.floorGap!=null&&(leg.plinth||leg.category==='end')?Math.min(old.floorGap,leg.height):null;
+ return {...(keep?old:{}),article:leg.article,front:keep?old.front:leg.plinth?80:50,rear:keep?old.rear:50,
+   ...(floorGap!=null?{floorGap}:{})};
 }
 export function fitsFoot(fields,leg){
  if(leg.issue)return false;

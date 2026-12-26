@@ -7,6 +7,17 @@ export function plinthFoot(spec){
  return leg&&spec.feet.heightMm!=null?{...leg,height:spec.feet.heightMm}:leg;
 }
 export const footHeight=spec=>decorFoot(spec)?.height??plinthFoot(spec)?.height??(spec?.feet?10:0);
+export const supportsFloorDoor=s=>!s.kitchenModel&&!s.desk&&!s.dresser&&!s.coupeMS161&&
+ Boolean(plinthFoot(s)||s.feet?.article==='118779');
+// Legacy M6 assemblies add 10 mm on placement. A dropped leaf needs that lift
+// in the local model too, to keep drawing, drilling and blank elevations positive.
+export const deferredFootLift=s=>s.feet?.article==='118779'&&s.feet.floorGap==null?10:0;
+export const plinthInset=s=>s.feet.front-30-Number(s.thickness);
+export const isToe=key=>/^plinth(?:-left|-right)?$/.test(key);
+export function plinthMaterial(s,options){
+ const choice=s.feet?.plinthMaterial;
+ return choice==='front'?options.frontMaterialId:choice||options.bodyMaterialId;
+}
 export const trimWidth=t=>t?.kind==='end'?18:t?.width??0;
 export const trimAllowance=s=>trimWidth(s.surround?.left)+trimWidth(s.surround?.right);
 export const floorSide=(spec,key)=>Boolean(plinthFoot(spec)&&spec.feet[key]==='side');
@@ -20,7 +31,7 @@ export function plinthPanel(spec){
  const inset=side=>floorSide(spec,side)?spec.thickness:-plinthExtension(spec,side);
  const left=inset('left'),right=inset('right');
  return {height,width:spec.width-left-right,x:(left-right)/2,
-   z:spec.depth/2-spec.feet.front+30+spec.thickness/2};
+   z:spec.depth/2-plinthInset(spec)-spec.thickness/2};
 }
 export function plinthExtension(s,side){
  const t=s.surround?.[side];

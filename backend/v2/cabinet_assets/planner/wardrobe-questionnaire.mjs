@@ -8,7 +8,7 @@ import {fitCoupeReturns} from './coupe-access.mjs';
 import {rowFrontMode,refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {footPlan} from './wardrobe-feet.mjs';
 import {bodyWidth,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
-import {footHeight} from './plinth-options.mjs';
+import {footHeight,deferredFootLift} from './plinth-options.mjs';
 import {validateJoints,nativeCarcassJoints,jointOptions,defaultDividerJoints,minimumDividerCamDepth,supportsCarcassJoints} from './carcass-joints.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,shelfRows} from './shelf-choices.mjs';
@@ -23,7 +23,7 @@ export function resizeDividerChoices(fields){
  fields.dividerJoints=Array.from({length:fields.sections-1},(_,i)=>fields.dividerJoints?.[i]??defaultDividerJoints(fields));
 }
 function hingesInGaps(built,bank){
- const zero=built.spec.elevation+(built.spec.feet?.article==='118779'?0:footHeight(built.spec));
+ const zero=built.spec.elevation+(footHeight(built.spec)-deferredFootLift(built.spec));
  return built.hingeLocations.filter(h=>{
   const edge=h.side==='left'?bank.left:bank.right;
   return Math.abs(h.x-edge)<.01&&bank.faces.some((f,i)=>i&&h.y-zero>bank.faces[i-1].y+bank.faces[i-1].height&&h.y-zero<f.y);
@@ -35,7 +35,7 @@ function hingesInGaps(built,bank){
 function fitNarrowReveals(spec,build,original){
  if(original.drawerIssues.length)return original;
  let fitted=original;
- const zero=spec.elevation+(spec.feet?.article==='118779'?0:footHeight(spec));
+ const zero=spec.elevation+(footHeight(spec)-deferredFootLift(spec));
  for(const [slot,bank] of (spec.drawerBanks??[]).entries()){
   if(bank?.kind!=='internal'||bank.swingReturn||!bank.layout||bank.gap>=18||bank.faces.length<2||bank.faces.some(f=>f.system))continue;
   const b=fitted.drawerBanks[slot],trial={...bank};
@@ -101,7 +101,7 @@ function fitDrawerHingeDepths(spec,group_id){
  let fitted=fitCupClearance(spec,build,build());
  if(!spec.front)return fitted;
  const cuts=bank=>(bank.cuts?.left?.length??0)+(bank.cuts?.right?.length??0);
- const zero=spec.elevation+(spec.feet?.article==='118779'?0:footHeight(spec));
+ const zero=spec.elevation+(footHeight(spec)-deferredFootLift(spec));
  const drift=(model,bank)=>model.hingeLocations.filter(h=>Math.abs(h.x-(h.side==='left'?bank.left:bank.right))<.01&&
   Math.min(h.target,h.y)<=zero+bank.top&&Math.max(h.target,h.y)>=zero+bank.base)
   .reduce((sum,h)=>sum+(h.y-h.target)**2,0);
@@ -193,6 +193,8 @@ export function wardrobeSpec(f){
  if(f.back&&f.backThickness)spec.backThickness=f.backThickness;
  for(const key of ['topFit','bottomFit'])if(f[key]==='overlay')spec[key]='overlay';
  if(f.feet)spec.feet={layout:'width',article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
+ if(spec.front&&f.feet?.floorGap!=null&&!f.desk&&!f.dresser&&!f.coupeMS161)spec.feet.floorGap=f.feet.floorGap;
+ if(f.feet?.plinthMaterial)spec.feet.plinthMaterial=f.feet.plinthMaterial;
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];
  refitFrontWidths(spec);
  if(f.assembly)spec.assembly=structuredClone(f.assembly);

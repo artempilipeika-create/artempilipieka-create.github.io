@@ -34,7 +34,7 @@ import {deskHutchSpec} from './desk-layout.mjs';
 
 // Exact master.u2 catalogue identity: ЛХДФ 3ММ Белый, 2800х2070 мм.
 // Used only when adding new carcasses; saved/manual assignments stay unchanged.
-import {footHeight,plinthPanel,plinthBoards,floorSide} from './plinth-options.mjs';
+import {footHeight,deferredFootLift,plinthPanel,plinthBoards,floorSide,isToe,plinthMaterial} from './plinth-options.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,SHELF_SETBACK,shelfSideGap} from './shelf-choices.mjs';
 export const CARCASS_BACK_MATERIAL_ID='fb7b270e-66ad-5411-affc-5717b1adf0d6';
 
@@ -120,7 +120,7 @@ export function buildCarcass(input={},options={}){
   const reserve=s.coupeMS161?SLIDING_RESERVE:0;
   const innerRear=rearClearance(s,'upper')+(noBottom&&s.sections>1?t:0),shelfCentre=(innerRear-s.shelfSetback-reserve)/2;
   const prefix=options.idPrefix||crypto.randomUUID(),parts=[];
-  const plinth=plinthPanel(s),legHeight=s.feet?.article==='118779'?0:footHeight(s);
+  const plinth=plinthPanel(s),legHeight=footHeight(s)-deferredFootLift(s);
   const sideY=s.bottom==='overlay'?bottomThickness:0,sideH=H-sideY-(s.top==='overlay'?topThickness:0);
   const bottomTop=noBottom?t:bottomThickness,topBottom=['inset','overlay','rails'].includes(s.top)?H-topThickness:H-80;
   let shelfRuns=[];
@@ -184,7 +184,7 @@ export function buildCarcass(input={},options={}){
     const thin=T<10||shelf&&!shelf.startsWith('board/');
     const isFace=axis==='front'||key.startsWith('fold-return-door-');
     const band=thin||framed||raw||grip||underSink||s.kitchenModusFit&&isFace?null:bandRule(s,key,axis);
-    const toe=/^plinth(?:-left|-right)?$/.test(key);
+    const toe=isToe(key);
     const requiredEdges=/^(?:hood-|vent-|shelf-(?:hood|vent)-)/.test(key)?'1111':underSink||framed||raw||thin?'0000':isFace||toe||sinkBoard?'1111':key==='back'&&!band&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
     const step=envelope.steps[key];
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B+(step?.projection??0),thickness:T,
@@ -194,6 +194,7 @@ export function buildCarcass(input={},options={}){
       ...(framed?{blank_front_frame:modusFrame||'Z1'}:{}),...(raw?{blank_front_material:special.material}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
+    if(toe)item.body_variant_id=plinthMaterial(s,options)??null;
     const rules=s.workRules;
     if((key==='back'||key==='back-right'||key.startsWith('appliance-back-'))&&rules?.rear?.material&&rules.rear.thickness===T)item.body_variant_id=rules.rear.material;
     if(/^drawer-\d+-\d+-bottom$/.test(key)&&rules?.drawer?.bottom&&T===(rules.drawer.family==='ball'?3:rules.drawer.family.startsWith('prime')?18:16))item.body_variant_id=rules.drawer.bottom;
@@ -547,7 +548,7 @@ export function buildCarcass(input={},options={}){
 export function placeCarcass(built,position){
   const {centerX,centerZ}=built.envelope;
   return built.items.map(it=>({...it,...worldPoint({x:it.x-centerX,z:it.z-centerZ},position.rotation||0),rotation:position.rotation||0}))
-    .map(it=>({...it,x:it.x+position.x,z:it.z+position.z,elevation_mm:it.elevation_mm-built.spec.elevation+position.elevation_mm+(built.spec.feet?.article==='118779'&&!surroundPart(it.item_id.split(':').at(-1))?10:0)}));
+    .map(it=>({...it,x:it.x+position.x,z:it.z+position.z,elevation_mm:it.elevation_mm-built.spec.elevation+position.elevation_mm+(surroundPart(it.item_id.split(':').at(-1))?0:deferredFootLift(built.spec))}));
 }
 
 export function insertCarcass(adapter,items){

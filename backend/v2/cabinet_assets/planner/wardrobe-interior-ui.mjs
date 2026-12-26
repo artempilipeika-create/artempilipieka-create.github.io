@@ -3,7 +3,7 @@ import {snapPartField} from './part-size.mjs';
 import {splitAt,sectionOf,levelOf,openingBase} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
-import {footHeight} from './plinth-options.mjs';
+import {footHeight,deferredFootLift} from './plinth-options.mjs';
 import {insertShelves,keysAfterInsertion} from './wardrobe-cells.mjs';
 import {planRods} from './wardrobe-rods.mjs';
 import {fittingCatalogue,planFitting} from './wardrobe-fittings.mjs';
@@ -260,7 +260,7 @@ export function selectNiche(ui,section,level){
 
 function freezeShelves(fields,section,built){
  const panels=built?.parts?.filter(p=>p.key.startsWith('shelf-'+section+'-'));
- const footCorrection=fields.feet?.article==='118779'?10:0;
+ const footCorrection=deferredFootLift(fields);
  const openings=nicheOpenings(built?{...fields,shelfLevels:undefined}:fields,section);
  fields.shelfLevels=fields.sectionShelves.map((n,i)=>Array.from({length:n},(_,j)=>fields.shelfLevels?.[i]?.[j]??null));
  const floor=(fields.elevation??0)+footHeight(fields);

@@ -1,4 +1,4 @@
-import {footHeight} from './plinth-options.mjs';
+import {footHeight,deferredFootLift} from './plinth-options.mjs';
 import {panelThickness} from './wardrobe-layout.mjs';
 import {drawerFacades} from './wardrobe-door-layout.mjs';
 import {trimSides} from './wardrobe-surround.mjs';
@@ -59,7 +59,7 @@ export function surroundDrawing(built,view){
  }
  if(!s.front){
   for(const p of built.parts.filter(p=>p.key.startsWith('shelf-')||p.key.startsWith('divider-'))){
-   const it=p.item;art+=board(it.x-it.width/2,it.elevation_mm-s.elevation+(s.feet?.article==='118779'?10:0),it.width,it.height,'#c4d2ca');
+   const it=p.item;art+=board(it.x-it.width/2,it.elevation_mm-s.elevation+deferredFootLift(s),it.width,it.height,'#c4d2ca');
   }
  }
  for(const f of [...(built.doors??[]),...drawerFacades(s,built.drawerBanks??[]).filter(f=>!f.internal)])

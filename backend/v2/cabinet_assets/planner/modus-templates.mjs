@@ -1,5 +1,5 @@
 import {framePlan,frameSetting,frameInfo} from './modus-frame.mjs';
-import {resolveAxes,selection,glass,colors,mountNames} from './modus-options.mjs';
+import {resolveAxes,selection,glass,colors,mountNames,drawPane} from './modus-options.mjs';
 import {profileUrl,notifyPreferences,accountLink} from './production-profile.mjs';
 
 export const frameProducts={kitchen:'Кухни',wardrobe:'Распашные шкафы'};
@@ -72,7 +72,7 @@ export function previewFrame(parent,sample){
  const border=Math.max(12,w*.028,plan.glass.x);
  for(const [i,p] of plan.panes.entries()){
   const y=Math.max(border,p.y),top=Math.min(h-border,p.y+p.height);
-  box(border,y,w-2*border,Math.max(1,top-y),glass[o.glass[i]][1]);
+  drawPane(box,border,y,w-2*border,Math.max(1,top-y),o.glass[i]);
  }
  if(plan.pull)box(plan.pull.x,plan.pull.y-14,80,28,'#b6510b');
  if(plan.handle)box(w-border,plan.handle.y,border,250,'#b6510b');

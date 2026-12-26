@@ -439,6 +439,8 @@ def panel_costs(scene, book, lines):
                         rate=modus_by.quote(Decimal('37'),'Стеклохит · закалённое стекло 4 мм от 37 BYN/м², рез до закалки',url,url)
                     elif filling=='mirror':
                         rate = dict(price=60,source='Тимберлэнд · зеркало серебро 4 мм')
+                    elif filling.startswith('reeded'):
+                        rate = book.get('glassRates', {}).get('glass:'+filling+':4', {})
                     elif filling!='clear':
                         rate = dict(price=39,source='Ориентир для Modus 4 мм',reference='прозрачному стеклу 4 мм')
                     lines.add('materials',name,name+' · 4 мм',decimal(w)*decimal(h)/1000000,'м²',

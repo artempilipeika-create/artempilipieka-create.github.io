@@ -153,7 +153,8 @@ export class WardrobePreview{
        item.blank_thickness_mm===16&&key.startsWith('sink-')?'metal':
        item.blank_thickness_mm===16&&/^drawer-\d+-\d+-(bottom|rear)$/.test(key)?'metal':
        key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';
-      const preserve=!changed[role]&&!(drawerBottom(item.item_id)&&item.blank_thickness_mm===3)&&(!item.blank_shelf||item.blank_shelf.startsWith('board/'));
+      const toe=/^plinth(?:-left|-right)?$/.test(key);
+      const preserve=!(toe&&(changed.plinth||built.spec.feet?.plinthMaterial))&&!changed[role]&&!(drawerBottom(item.item_id)&&item.blank_thickness_mm===3)&&(!item.blank_shelf||item.blank_shelf.startsWith('board/'));
       return [item.item_id,preserve?retainedBlankMaterial(item,old,id=>this.app.adapter.material(id)):item.body_variant_id];
     }));
     // A cached placeholder can become a textured catalogue card without

@@ -7,6 +7,14 @@ export const factoryCodes=Object.keys(factory);
 export const allowedGlass=(code,id)=>code==='MF 70'?id==='tempered':id!=='tempered';
 
 export const {colors,glass}=catalog;
+export const isReeded=id=>id==='reeded'||id?.startsWith('reeded-');
+// Miniatures, frame details and the wardrobe drawing use the same pane type.
+export function drawPane(box,x,y,w,h,id){
+ box(x,y,w,h,glass[id][1]);
+ if(!isReeded(id))return;
+ const pitch=Math.max(10,w/12);
+ for(let i=pitch/2;i<w;i+=pitch)box(x+i,y,Math.min(w-i,pitch*.2),h,'#ffffff8c');
+}
 export const choicesFor=it=>it.assistant_carcass?.spec?.front?.hinges?.[it.item_id?.split(':').at(-1)]?.modusOptions;
 export const finishes=(code,handle)=>(catalog.profiles[code]??[]).filter(f=>!handle?.divs||catalog.accessories.includes(f));
 export const mountNames={overlay:'Накладная · боковина',half:'Полунакладная · перегородка',
