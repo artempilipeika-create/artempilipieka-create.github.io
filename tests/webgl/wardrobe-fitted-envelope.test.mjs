@@ -6,6 +6,9 @@ import {prepareHeightFields,updateBodySize} from '../../backend/v2/cabinet_asset
 import {nativeTrimRows} from '../../backend/v2/cabinet_assets/planner/wardrobe-trim-native.mjs';
 import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {withUprightSheets} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround.mjs';
+import {prepareAssistantPlan,selectedCarcass} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {joinPlinths,splitPlinths} from '../../backend/v2/cabinet_assets/planner/wardrobe-plinth-runs.mjs';
 import {fitFinishedSize} from '../../backend/v2/cabinet_assets/planner/photo-dimensions.mjs';
@@ -49,7 +52,7 @@ test('installed size, footing, plinth, machining and native trim agree at every 
   const surround={cap:{height:80}};
   if(mask&1)surround.left=side();
   if(mask&2)surround.right=side();
-  const b=build({...fields(),feet:legs,elevation,surround}),g=b.envelope;
+  const b=build({...fields(),feet:legs,elevation,surround,assembly:{visibleLeft:!(mask&1),visibleRight:!(mask&2)}}),g=b.envelope;
   const w=1000-(mask&1?50:0)-(mask&2?50:0),y=legs?100:0;
   assert.equal(b.width,1000);assert.equal(g.height+elevation,2400);
   assert.equal(b.spec.width,w);assert.equal(b.height,2320-elevation-y);
@@ -128,9 +131,10 @@ test('editing old fields recovers the installed size once and the row plinth spl
  assert.throws(()=>build({...f,surround:{left:side(900)}}),/На корпус остаётся/);
 });
 
-test('only the topmost exposed side is lengthened, with overlay, manual and stock limits respected',()=>{
+test('only the marked topmost side is lengthened, with overlay, manual and stock limits respected',()=>{
+ const marked=()=>({...fields(),assembly:{visibleLeft:true,visibleRight:true}});
  const upper={height:500,divider:false,leaves:2,side:'left',opening:'swing',push:{article:'70787',mount:'auto',support:'auto',heightMm:1050}};
- const cap={height:80},s={...fields(),surround:{cap,upper,left:side()}};
+ const cap={height:80},s={...fields(),assembly:{visibleRight:true},surround:{cap,upper,left:side()}};
  const b=build(s);
  assert.equal(part(b,'mezz-left').height,500);assert.equal(part(b,'mezz-right').height,580);
  assert.equal(part(b,'right').height,1820);assert.equal(part(b,'trim-cap-face').width,932);
@@ -141,20 +145,87 @@ test('only the topmost exposed side is lengthened, with overlay, manual and stoc
  const flush=build({...s,surround:{...s.surround,left:{...side(),heightMode:'full'}}});
  assert.equal(part(flush,'trim-cap-face').width,982);
  assert.equal(part(flush,'trim-left-face').height,2320);
- const groove=build({...fields(),backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:46},surround:{cap}});
+ const groove=build({...marked(),backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:46},surround:{cap}});
  assert.equal(part(groove,'left').blank_machining[0].end,80);
  assert.equal(part(groove,'left').height,2400);
  assert.equal(part(groove,'back').height,part(build({...fields(),overallHeight:2320,
   backMount:{kind:'groove',layout:'sides',width:4,depth:5,offset:46}}),'back').height);
- const rabbet=build({...fields(),backMount:{kind:'rabbet',layout:'left',width:4,depth:8},surround:{cap}});
+ const rabbet=build({...marked(),backMount:{kind:'rabbet',layout:'left',width:4,depth:8},surround:{cap}});
  assert.equal(part(rabbet,'left').height,2320);
  assert.equal(part(rabbet,'trim-cap-face').width,1000);
  const over=build({...s,surround:{...s.surround,cap:{...cap,fit:'over'}}});
  assert.equal(part(over,'trim-cap-face').width,1000);
  assert.equal(part(over,'trim-left-face').height,2320);assert.equal(part(over,'mezz-right').height,500);
  for(const options of [{topFit:'overlay'},{overallHeight:2800,front:undefined},{surround:{cap:{...cap,fit:'body'}}}]){
-  const u=build({...fields(),surround:{cap},...options});
+  const u=build({...marked(),surround:{cap},...options});
   assert.equal(part(u,'trim-cap-face').width,1000);
   assert.equal(part(u,'left').height,u.height-(options.topFit?18:0));
  }
+});
+
+test('visible left/right combinations shorten all three cap parts and cover their ends at the original door and roof heights',()=>{
+ const f={...fields(),overallHeight:2400,surround:{cap:{height:80}}};
+ const plain=build(f);
+ assert.deepEqual(plain.envelope.extensions,{left:0,right:0});
+ assert.equal(part(plain,'trim-cap-face').width,1000);
+ for(const mask of [0,1,2,3]){
+  const left=!!(mask&1),right=!!(mask&2);
+  const b=build({...f,assembly:{visibleLeft:left,visibleRight:right}});
+  const g=b.envelope;
+  assert.deepEqual([b.width,g.height,part(b,'left').height,part(b,'right').height],[1000,2400,left?2400:2320,right?2400:2320]);
+  assert.equal(part(b,'top').elevation_mm,part(plain,'top').elevation_mm);
+  assert.equal(part(b,'door-left').height,part(plain,'door-left').height);
+  for(const key of ['trim-cap-face','trim-cap-upright','trim-cap-base']){
+   const cap=part(b,key);
+   assert.equal(cap.x-cap.width/2,-500+(left?18:0));
+   assert.equal(cap.x+cap.width/2,500-(right?18:0));
+   if(mask)assert.ok(cap.z+cap.depth/2<=b.spec.depth/2);
+  }
+  assert.equal(g.ceilingNotes.length,Number(left)+Number(right));
+  assert.equal(wardrobeDrawing(b,'surround').svg.includes('data-ceiling-side="left"'),left);
+  assert.equal(wardrobeDrawing(b,'surround').svg.includes('data-ceiling-side="right"'),right);
+  assert.equal(nativeTrimRows(boards(b),()=>material).get('case:trim-cap-face').target.width,g.capLength);
+ }
+ // The previous release raised both open sides. A saved cabinet must still be recognised.
+ const old=structuredClone(plain.spec);delete old.surround.cap.fit;
+ const previous=boards(buildCarcass(old,{idPrefix:'case'}));
+ assert.equal(previous.find(i=>i.item_id==='case:left').height,2400);
+ assert.ok(selectedCarcass({items:previous,selected:previous[0]}));
+ assert.equal(part(build(old),'left').height,2320);
+});
+
+test('use the real upright length and stock of each board, allow exactly 10 mm trim per edge and never split',()=>{
+ const f={...fields(),overallHeight:2820,front:undefined,assembly:{visibleLeft:true,visibleRight:true},surround:{cap:{height:80}}};
+ const sheet=(length,width=2070,grain='length',rotation=false)=>({length,width,grain,rotation});
+ const spec=wardrobeSpec(f);
+ const noDoorDepth=build({...f,assembly:{}}).depth;
+ const sample=build({...f,overallHeight:2680});
+ assert.equal(sample.height,2600);
+ assert.equal(part(sample,'left').height,2680);
+ assert.equal(sample.depth,noDoorDepth);
+ for(const [stock,fit] of [[sheet(2800),false],[sheet(2840),true],[sheet(2839),false],
+    [sheet(3000,500),false],[sheet(2070,3000,'none',true),true],[sheet(2070,3000,'length'),false],
+    [sheet(2070,3000,'none',false),false],[sheet(3000,2070,'width',true),false]]){
+  const b=buildCarcass(withUprightSheets(spec,stock));
+  assert.equal(b.depth,noDoorDepth);
+  assert.equal(part(b,'left').height,fit?2820:2740);
+  assert.equal(b.envelope.capLength,fit?964:1000);
+  assert.equal(b.envelope.ceilingNotes.filter(n=>n.warning).length,fit?0:2);
+  assert.equal(b.parts.filter(p=>p.key==='left').length,1);
+ }
+ const standing=build({...f,overallHeight:2850,feet:{...feet,left:'side'}});
+ assert.deepEqual(standing.envelope.extensions,{left:0,right:80});
+ const scene={items:[],room:{width:4000,height:3100,depth:3500,setup_complete:true}};
+ const adapter=new StateAdapter({state:()=>scene,selected:()=>scene.items[0],projectId:()=>null,
+  material:id=>['long','short'].includes(id)?{...material,...sheet(id==='long'?3000:2800),variant_id:id}:null});
+ const plan=prepareAssistantPlan(adapter,{action:'create',spec},{id:'stock',bodyMaterialId:'long',
+  rowPosition:{x:0,z:0,elevation_mm:0,rotation:0}});
+ scene.items=plan.items;
+ adapter.items.find(i=>i.item_id==='stock:right').body_variant_id='short';
+ const update=prepareAssistantPlan(adapter,{action:'update',spec:plan.spec},{});
+ const reopened=buildCarcass(JSON.parse(JSON.stringify(update.spec)));
+ assert.deepEqual(reopened.envelope.extensions,{left:80,right:0});
+ assert.equal(reopened.envelope.capLength,982);
+ assert.match(reopened.envelope.ceilingNotes[1].text,/Правая стойка не продлена.*2780/);
+ assert.equal(update.items.find(i=>i.item_id==='stock:right').body_variant_id,'short');
 });

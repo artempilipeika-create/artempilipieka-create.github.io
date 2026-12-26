@@ -306,6 +306,9 @@
 #planner-assistant-dialog .wardrobe-height-result,#planner-assistant-dialog [data-trim-result]:not(:empty){
  padding:9px 12px;border-left:3px solid #497462;background:#eef4ef;color:#223f32;font-variant-numeric:tabular-nums;
 }
+#planner-assistant-dialog [data-ceiling-result][data-warning="true"]{
+ border-left-color:#ac6915;background:#fff3dc;color:#663c09;
+}
 @media(min-width:801px){
  #planner-assistant-dialog .assistant-grid,#planner-assistant-dialog[data-cell-view] .assistant-grid{
   grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,2vw,36px);

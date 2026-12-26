@@ -1,7 +1,7 @@
 import {edgeHandleSetback,sceneCapacity,hasWorkshopDrawers,workshopDrawerHeights} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';
 import {backMountLabel,backTrim} from './panel-machining.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
-import {surroundFace,surroundLayout} from './wardrobe-surround.mjs';
+import {surroundFace,surroundLayout,withUprightSheets} from './wardrobe-surround.mjs';
 import {furnitureMeasures,sizeLines} from './photo-dimensions.mjs';
 import {drawerBottom,drawerMember} from './wardrobe-drawers.mjs';
 import {rodLabel} from './wardrobe-rods.mjs';
@@ -282,17 +282,21 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  if(!['create','update'].includes(plan.action)||!plan.spec)throw Error('Нет предложения для применения.');
  const current=plan.action==='update'?selectedCarcass(adapter):null;
  if(plan.action==='update'&&!current)throw Error('Выберите деталь корпуса, созданного помощником.');
- const spec=cleanSpec(plan.spec),prefix=current?.metadata.group_id||id;
+ const prefix=current?.metadata.group_id||id;
+ const first=current?.items.find(i=>i.item_id.endsWith(':left'));
+ const bodyId=bodyMaterialId!==undefined?bodyMaterialId:selectedMaterials.body??(blankStockThickness(first)===plan.spec.thickness?first.body_variant_id:plan.spec.thickness===18?defaultMaterial:null);
+ const material=key=>adapter.material?.(key);
+ const spec=withUprightSheets(cleanSpec(plan.spec),plan.spec.surround?.cap?.fit==='visible'&&bodyId?material(bodyId):null,
+  bodyMaterialId===undefined?current:null,material);
  if(spec.coupeMS161)msCabinetPlan(spec);
  if(!current||!sameAssistantSpec(spec,current.metadata.spec)){
   spec.shelfGap=designShelfGap(spec);
   spec.shelfSetback=designShelfSetback(spec);
  }
- const first=current?.items.find(i=>i.item_id.endsWith(':left'));
  const names=wardrobeNames(adapter.items);
  const groupName=cabinetName?.trim()||names.get(prefix)||nextCabinetName(adapter.items,spec.desk?'Письменный стол':spec.dresser?'Комод':'Шкаф');
  const built=buildCarcass(spec,{idPrefix:prefix,name:groupName,
-  bodyMaterialId:bodyMaterialId!==undefined?bodyMaterialId:selectedMaterials.body??(blankStockThickness(first)===spec.thickness?first.body_variant_id:spec.thickness===18?defaultMaterial:null),
+  bodyMaterialId:bodyId,
   frontMaterialId:frontMaterialId??selectedMaterials.front??current?.items.find(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1)))?.body_variant_id,
   drawerMaterialId:drawerMaterialId??(spec.thickness===18?bodyMaterialId??selectedMaterials.body:selectedMaterials.drawer)??current?.items.find(i=>drawerMember(i.item_id,'\\d+-side-left'))?.body_variant_id,
   metalMaterialId:metalMaterialId??selectedMaterials.metal,
@@ -453,6 +457,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   `Базовый зазор съёмных полок: ${spec.shelfGap} мм с каждой стороны`,
   ...(spec.dresser?[spec.dresser.installation==='wall'?'Подвесной комод · низ корпуса на '+spec.elevation+' мм от пола':'Напольный комод']:[]),
   ...(spec.deskHutch?['Надстройка над столешницей · одна шуфляда · общая высота '+built.envelope.height+' мм']:[]),
+  ...built.envelope.ceilingNotes.map(n=>n.text),
   ...(spec.surround?.upper?[spec.surround.upper.frame?'Антресоль · рамка Z1, TIP-ON и петли Blum 70T950A.TL.':spec.surround.upper.opening==='swing'?'Антресоль · TIP-ON и беспружинные петли. Модель петель уточняется.':'Антресоль · TIP-ON и газлифты. Модель подъёмного механизма уточняется.']:[]),
   ...(hinges.length?[(hinges.some(h=>h.plate_sku)?'Петли · ':'Петли PRIME · ')+[...new Set(hinges.map(h=>h.article))].join(', ')+' · '+hinges.length+' шт.']:[]),
   spec.backThickness?'Вкладная задняя стенка ЛДСП '+spec.backThickness+' мм · полки короче на '+spec.backThickness+' мм':spec.backMount?backMountLabel(spec.backMount)+' · общая глубина '+built.depth+' мм':spec.back?'Задняя стенка ХДФ 3 мм; общая глубина '+built.depth+' мм':'Без задней стенки',

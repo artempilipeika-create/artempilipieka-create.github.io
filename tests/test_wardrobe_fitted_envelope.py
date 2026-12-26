@@ -53,15 +53,30 @@ def test_installed_width_plinth_and_edging(kind, through, tail):
         assert sorted(e['span'] for e in panel['edges']) == ['length', 'length', 'width', 'width']
 
 
-def test_exposed_uprights_and_reduced_cap_length_reach_cutlist():
+@pytest.mark.parametrize('left,right', [(False, False), (True, False), (False, True), (True, True)])
+def test_visible_uprights_and_reduced_cap_length_reach_cutlist(left, right):
     parts = fitted(dict(width=800, overallWidth=800, overallHeight=2300, sections=1,
+                        assembly=dict(visibleLeft=left, visibleRight=right),
                         sectionShelves=[2], surround=dict(cap=dict(height=80))))
-    for key in ('left', 'right'):
+    for key, visible in [('left', left), ('right', right)]:
         panel, = item_panels(parts[key], {})
-        assert panel['length'] == 2300
+        assert panel['length'] == (2300 if visible else 2220)
     cap, = item_panels(parts['trim-cap-face'], {})
-    assert cap['length'] == 764
+    assert cap['length'] == 800 - 18 * (left + right)
     assert parts['top']['elevation_mm'] + parts['top']['height'] == 2220
+
+
+def test_different_sheet_lengths_round_trip_and_keep_the_short_side_in_one_piece():
+    sheets = {side: dict(length=size, width=2070, grain='length', rotation=False)
+              for side, size in (('left', 2800), ('right', 3050))}
+    parts = fitted(dict(width=900, overallWidth=900, overallHeight=2820, sections=1,
+                        sectionShelves=[0], assembly=dict(visibleLeft=True, visibleRight=True),
+                        surround=dict(cap=dict(height=80, fit='visible', sheets=sheets))))
+    assert parts['left']['height'] == 2740
+    assert parts['right']['height'] == 2820
+    assert parts['trim-cap-face']['width'] == 882
+    assert parts['left']['assistant_carcass']['spec']['surround']['cap']['sheets'] == sheets
+    assert parts['top']['elevation_mm'] + 18 == 2740
 
 
 def test_spacer_layers_are_billed_separately_and_saved_with_the_guide_selection():

@@ -74,6 +74,7 @@ export function assemblyOptions(parent,initial={},options={}){
   check.onchange=()=>{v[key]=check.checked;changed();};
  }
  b.append(node('small','Видимая стойка получает эксцентрики со шкантами. Съёмные полки сохраняют держатели.'));
+ if(options.ceiling)b.append(node('small','При автоматической длине закладной отмеченные стойки поднимаются до потолка, если помещаются на листе.'));
  const extra=node('details');extra.append(node('summary','Оси крепежа по глубине'));b.append(extra);
  for(const [key,title,min,max] of [['front','От переднего края, мм',20,500],['rear','От заднего края, мм',20,500],['count','Точек на торец',2,6]]){
   const n=label(extra,title,node('input'));Object.assign(n,{type:'number',step:1,min,max,placeholder:'Авто',value:v[key]??''});
@@ -101,7 +102,7 @@ export function productControls(ui){
  if(product==='wardrobe')gapControls(ui.form,'Зазоры фасадов',f.facadeGaps,g=>{f.facadeGaps=customGaps(g);ui.changed();});
  const defaultJoints=ui.isDesk?{top:'cam_dowel',bottom:'none'}:{top:'confirmat',bottom:'confirmat'};
  assemblyOptions(ui.form,{...f.assembly,...(f.joints??defaultJoints),topFit:f.topFit,bottomFit:f.bottomFit},{
-  depth:f.depth,desk:ui.isDesk,dresser:ui.isDresser,change:(value,batch)=>{
+  depth:f.depth,desk:ui.isDesk,dresser:ui.isDresser,ceiling:Boolean(f.surround?.cap),change:(value,batch)=>{
    const {top,bottom,topFit,bottomFit,...assembly}=value;
    f.assembly=assembly;
    f.joints={top,bottom:ui.isDesk?'none':bottom};

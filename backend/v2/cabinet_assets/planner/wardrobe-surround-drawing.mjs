@@ -89,7 +89,7 @@ export function surroundDrawing(built,view){
  if(a.cap){
   for(const side of trimSides)if(g.extensions[side]){
    const t=a.upper?s.thickness:panelThickness(s,side),x=side==='left'?lo:w/2-t;
-   art+='<g data-ceiling-side="'+side+'"><title>Стойка до потолка</title>'+board(x,g.upperTop,t,g.extensions[side],sideColor[side])+'</g>';
+   art+='<g data-ceiling-side="'+side+'"><title>Стойка до потолка · +'+number(g.extensions[side])+' мм</title>'+board(x,g.upperTop,t,g.extensions[side],sideColor[side])+'</g>';
   }
   art+=board(g.capX-g.capLength/2,g.upperTop,g.capLength,a.cap.height,cap);
  }
@@ -102,6 +102,9 @@ export function surroundDrawing(built,view){
   art+=line(left-12,y,left,y,muted)+label(left-15,y+3,number(s.elevation+g.bodyTop),'end',10);
  }
  let row=356;
+ if(a.cap?.fit==='visible'){
+  art+=rect(46,row-9,9,9,cap)+label(62,row,'Закладная · '+number(g.capLength)+' × '+number(a.cap.height)+' мм');row+=16;
+ }
  for(const side of trimSides){
   const t=g.sides[side];if(!t)continue;
   const lengths=t.pieces.map(p=>number(p.height)).join(' + ');

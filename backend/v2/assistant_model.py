@@ -836,10 +836,18 @@ class SurroundUpper(StrictModel):
             raise ValueError('Для петель рамки Z1 выберите распашную антресоль.')
         return self
 
+class UprightSheet(StrictModel):
+    length: float = Field(gt=20, le=20000, strict=True)
+    width: float = Field(gt=20, le=20000, strict=True)
+    grain: Literal['length','width','none']
+    rotation: bool = Field(strict=True)
+
+
 class SurroundCap(StrictModel):
     height: int = Field(ge=40, le=1200, strict=True)
     length: int | None = Field(default=None, ge=100, le=3000, strict=True, exclude_if=lambda v:v is None)
-    fit: Literal['over','body'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    fit: Literal['over','body','visible'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    sheets: dict[Literal['left','right'], UprightSheet] | None = Field(default=None, exclude_if=lambda v:v is None)
 
 class WardrobeSurround(StrictModel):
     left: SurroundSide | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1371,7 +1379,7 @@ class CarcassDesign(CarcassSpec):
         cap=self.surround.cap
         if self.overallWidth is not None and cap:
             underside=self.assembly_top-cap.height
-            at_roof=not cap.fit and not cap.length and abs(top-underside)<.001
+            at_roof=cap.fit in (None,'visible') and not cap.length and abs(top-underside)<.001
             if not at_roof and top < (underside if self.cap_overlaps_side(side) else self.assembly_top)-.001:
                 raise ValueError('Зазор у потолочной закладной. Проверьте высоту боковой детали.')
         if cap and (self.overallHeight is not None or side.start or side.split or cap.fit) and self.cap_overlaps_side(side):

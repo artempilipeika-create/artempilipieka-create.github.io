@@ -48,27 +48,71 @@ export function cabinetPlacementItems(items){
  return loose;
 }
 
+const visiblePost=(s,side)=>s.assembly?.[side==='left'?'visibleLeft':'visibleRight']===true;
+// Snapshot the catalogue format used by each visible post. This keeps
+// geometry, drilling and exports reproducible even without the catalogue.
+export function withUprightSheets(spec,body,existing,material){
+ const cap=spec.surround?.cap;
+ if(cap?.fit!=='visible')return spec;
+ const sheets={};
+ for(const side of trimSides){
+  if(!visiblePost(spec,side))continue;
+  const key=spec.surround.upper?'mezz-'+side:side;
+  const saved=existing?.items.find(i=>i.item_id===existing.metadata.group_id+':'+key)?.body_variant_id;
+  const board=saved&&saved!==body?.variant_id?material?.(saved):body;
+  const length=Number(board?.length),width=Number(board?.width);
+  if(length>20&&width>20&&Number.isFinite(length)&&Number.isFinite(width)){
+   const grain=['none','width'].includes(board.grain)?board.grain:'length';
+   sheets[side]={length,width,grain,rotation:grain!=='length'&&board.rotation!==false};
+  }else if(!board&&cap.sheets?.[side])sheets[side]=cap.sheets[side];
+ }
+ const next={...cap};
+ if(Object.keys(sheets).length)next.sheets=sheets;else delete next.sheets;
+ return {...spec,surround:{...spec.surround,cap:next}};
+}
+
+function uprightFit(stock,length,depth){
+ // Same 10 mm on each edge and grain restrictions as the sheet estimator.
+ const L=stock?stock.length-20:trimLimit,W=stock?stock.width-20:2050;
+ const fits=stock?.grain!=='width'&&length<=L&&depth<=W||
+  stock?.rotation&&stock.grain!=='length'&&length<=W&&depth<=L;
+ if(length>3000)return 'длина детали превышает предел 3000 мм';
+ if(!fits)return 'нужна цельная деталь '+length+' × '+depth+' мм, полезный лист '+L+' × '+W+' мм с учётом направления текстуры';
+ return '';
+}
+
 // The roof, its joints, doors and openings stay at the original datum.
 // Only an exposed upright beside an inset roof can continue past it.
 function ceilingJoint(s,facades,upperTop){
  const a=s.surround??{},cap=a.cap,upper=a.upper;
- const auto=cap&&s.overallWidth!=null&&!s.kitchenModel&&!cap.fit&&cap.length==null;
+ const visible=cap?.fit==='visible',notes=[];
+ const auto=cap&&!s.kitchenModel&&cap.length==null&&(visible||s.overallWidth!=null&&!cap.fit);
  const extensions={left:0,right:0},ends={left:-s.width/2,right:s.width/2};
  for(const side of trimSides){
   const sign=side==='left'?-1:1,t=a[side];
   const topAtRoof=auto&&t&&(t.heightMode==='full'||!upper&&t.heightMode==='body'||
    t.heightMode==='custom'&&Math.abs(sideBottom(s,side,t,facades)+t.height-upperTop)<.001);
-  if(cap?.fit==='over'||topAtRoof){
-   ends[side]+=sign*trimWidth(t);
-  }else if(auto&&!t&&(upper||(s.topFit??s.top??'inset')==='inset')){
-   const length=upper?.height??(s.height-(s.bottomFit==='overlay'?panelThickness(s,'bottom'):0)+(floorSide(s,side)?footHeight(s):0));
-   const key=upper?'mezz-'+side:side;
-   if(length+cap.height>trimLimit||s.machining?.[key]?.length||s.backMount?.kind==='rabbet')continue;
-   extensions[side]=cap.height;
-   ends[side]-=sign*(upper?s.thickness:panelThickness(s,side));
+  if(cap?.fit==='over'||topAtRoof)ends[side]+=sign*trimWidth(t);
+  if(!auto||visible&&!visiblePost(s,side))continue;
+  const key=upper?'mezz-'+side:side;
+  const name=sideNames[side]+' стойка'+(upper?' антресоли':'');
+  const length=upper?.height??(s.height-((s.bottomFit??s.bottom)==='overlay'?panelThickness(s,'bottom'):0)+(floorSide(s,side)?footHeight(s):0));
+  const depth=(upper?mezzanineGeometry(s).depth:s.depth)-backSideTrim(s.backMount,side);
+  const sheet=cap.sheets?.[side];
+  if(!visible&&length+cap.height>trimLimit)continue;
+  const reason=t?'на этой стороне установлена боковая планка или торцевая стойка':
+   !upper&&(s.topFit??s.top??'inset')!=='inset'?'крыша накрывает стойку':
+   s.machining?.[key]?.length||s.backMount?.kind==='rabbet'?'проверьте обработку детали':
+   visible?uprightFit(sheet,length+cap.height,depth):'';
+  if(reason){
+   if(visible)notes.push({side,warning:true,text:name+' не продлена, '+reason+'.'});
+   continue;
   }
+  extensions[side]=cap.height;
+  ends[side]-=sign*(upper?s.thickness:panelThickness(s,side));
+  if(visible)notes.push({side,text:name+' до потолка · '+length+' + '+cap.height+' = '+(length+cap.height)+' мм.'});
  }
- return {extensions,capX:cap?.length!=null?0:(ends.left+ends.right)/2,capLength:cap?.length??ends.right-ends.left};
+ return {extensions,notes,capX:cap?.length!=null?0:(ends.left+ends.right)/2,capLength:cap?.length??ends.right-ends.left};
 }
 
 export function surroundLayout(s,facades){
@@ -95,8 +139,12 @@ export function surroundLayout(s,facades){
   maxZ=Math.max(maxZ,s.depth/2+19+special.returnWidth);
  }
  if(s.deskHutch)height=Math.max(height,bodyTop+s.deskHutch.height);
- const sides={},over=a.cap?.fit==='over',capPlane=a.upper?mezzanine.front:sidePlane;
- const {extensions,capLength,capX}=ceilingJoint(s,facades,upperTop);
+ const sides={},over=a.cap?.fit==='over';
+ const {extensions,notes:ceilingNotes,capLength,capX}=ceilingJoint(s,facades,upperTop);
+ // A cap at the door plane would leave its end visible in front of the post.
+ const covered=a.cap?.fit==='visible'&&Boolean(extensions.left||extensions.right);
+ const closedPlane=a.upper?mezzanine.front:sidePlane;
+ const capPlane=covered?(a.upper?mezzanine.depth:s.depth)-s.depth/2:closedPlane;
  if(s.overallWidth!=null&&a.cap?.length!=null){
   const extra=(capLength-s.width)/2;
   if(extra<0||extra>0&&trimSides.some(side=>extra!==trimWidth(a[side])))
@@ -142,9 +190,11 @@ export function surroundLayout(s,facades){
  if(a.cap){
   ranges(a.cap.height,40,1200,'Высота закладной');ranges(capLength,100,3000,'Длина закладной');
   minX=Math.min(minX,capX-capLength/2);maxX=Math.max(maxX,capX+capLength/2);
-  minZ=Math.min(minZ,capPlane-100);maxZ=Math.max(maxZ,capPlane);
+  // Keep the installed depth reserved for the closed front even while
+  // the user is drawing a cabinet before choosing its doors.
+  minZ=Math.min(minZ,capPlane-100);maxZ=Math.max(maxZ,closedPlane);
  }
- return {sides,bodyTop,upperTop,extensions,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
+ return {sides,bodyTop,upperTop,extensions,ceilingNotes,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
 }
 
 export function surroundParts(s,g,prefix,options={}){

@@ -10,7 +10,7 @@ import {backMountControls,machiningControls,pickMachiningPart} from './panel-mac
 import {edgingControls} from './edging.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {hasSurround,surroundFace,surroundLayout} from './wardrobe-surround.mjs';
+import {hasSurround,surroundFace,surroundLayout,withUprightSheets} from './wardrobe-surround.mjs';
 import {prepareHeightFields,updateBodySize,trimSides} from './wardrobe-trim-layout.mjs';
 import {heightControl,updateHeights,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
@@ -316,7 +316,11 @@ export class AssistantUI{
   }
  }
  spec(){
-  if(!this.isDesk)return wardrobeSpec(this.isDresser?syncDresser(this.fields):this.fields);
+  if(!this.isDesk){
+   const spec=wardrobeSpec(this.isDresser?syncDresser(this.fields):this.fields);
+   const existing=this.mode?.value==='update'&&!this.materialChanged?.body?this.current:null;
+   return withUprightSheets(spec,this.materials?.body,existing,id=>this.app.bridge.material(id));
+  }
   const spec=deskSpec(this.fields);
   this.fields.drawerBanks=spec.drawerBanks??null;
   this.deskPreviewSpec=spec;

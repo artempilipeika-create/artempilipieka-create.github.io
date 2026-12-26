@@ -40,6 +40,15 @@ export function heightControl(ui){
 }
 export function updateHeights(ui,built){
  const f=ui.fields,h=lowerBodyHeight(f),body=ui.form.querySelector('[data-body-height]');
+ const joint=f.surround?.cap&&ui.form.querySelector('[data-ceiling-result]');
+ if(joint){
+  const g=built?.envelope,notes=g?.ceilingNotes??[];
+  joint.hidden=!g||built.spec.surround?.cap?.fit!=='visible';
+  joint.dataset.warning=String(notes.some(n=>n.warning));
+  joint.textContent=joint.hidden?'':(notes.length?notes.map(n=>n.text).join(' '):
+   'Чтобы закрыть торец закладной, отметьте нужную сторону в разделе «Крепёж корпуса и видимые стойки».')+
+   ' Длина закладной '+mm(g.capLength)+' мм.';
+ }
  const width=ui.form.querySelector('[data-body-width]');
  if(width&&f.overallWidth!=null){
   width.textContent=Number.isFinite(f.width)?
@@ -108,12 +117,15 @@ export function surroundControls(ui){
  toggle(ui,cap,'Добавить потолочную закладную',Boolean(a.cap),on=>{if(on)a.cap={height:80};else delete a.cap;});
  if(a.cap){
   number(ui,cap,'Высота закладной, мм',a.cap,'height',40,1200);
-  select(ui,cap,'Длина закладной',[['auto','Авто · открытые стойки до потолка'],['body','Между планками · по ширине корпуса'],['over','Поверх боковых планок'],['custom','Своя длина по центру']],a.cap.fit??(a.cap.length==null?'auto':'custom'),v=>{
+  select(ui,cap,'Длина закладной',[['auto','Авто · видимые стойки до потолка'],['body','Между планками · по ширине корпуса'],['over','Поверх боковых планок'],['custom','Своя длина по центру']],a.cap.fit==='visible'?'auto':a.cap.fit??(a.cap.length==null?'auto':'custom'),v=>{
    if(v==='custom')a.cap.length=ui.previewBuilt?.envelope.capLength??fields.width;else delete a.cap.length;
    if(v==='over'||v==='body')a.cap.fit=v;else delete a.cap.fit;
   });
   if(a.cap.length!=null)number(ui,cap,'Длина по центру шкафа, мм',a.cap,'length',100,3000);
-  cap.append(el('p',a.upper?'На крыше антресоли, лицевая планка вровень с закрытыми фасадами.':'На крыше основного шкафа, лицевая планка вровень с закрытым фасадом.'));
+  const result=el('p');result.className='wardrobe-height-result';result.dataset.ceilingResult='';result.setAttribute('role','status');
+  cap.append(result,el('p',!a.cap.length&&(!a.cap.fit||a.cap.fit==='visible')?
+   'Видимая стойка закрывает торец закладной, если помещается на листе целиком. С каждой стороны листа на обрезку уходит 10 мм.':
+   a.upper?'На крыше антресоли, лицевая планка вровень с закрытыми фасадами.':'На крыше основного шкафа, лицевая планка вровень с закрытым фасадом.'));
  }
 }
 export function upperFrontTabs(ui){
