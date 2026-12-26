@@ -42,6 +42,7 @@ export function fitFinishedSize(fields,dimensions,toSpec){
   const delta=Object.fromEntries(measureAxes.map(axis=>[axis,mm(dimensions[axis]-measured.finished[axis])]));
   if(measureAxes.every(axis=>Math.abs(delta[axis])<=.001))return {fields:next,...measured};
   next.width+=Math.round(delta.width);
+  if(next.overallWidth!=null)next.overallWidth+=Math.round(delta.width);
   next.depth+=Math.round(delta.depth);
   if(next.overallHeight==null)next.height+=Math.round(delta.height);
   else next.overallHeight+=Math.round(delta.height);

@@ -9,6 +9,7 @@ import {supportsCarcassJoints} from './carcass-joints.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {lowerBodyHeight} from './wardrobe-trim-layout.mjs';
+import {trimAllowance} from './plinth-options.mjs';
 
 export const rowWalls={A:0,B:90,C:180,D:270};
 const cabinetMinimum=200,automaticMaximum=1200;
@@ -34,6 +35,7 @@ function existingEntry(meta,parts,names){
  const byKey=key=>parts.find(it=>it.item_id===id+':'+key)?.body_variant_id;
  const front=parts.find(it=>it.blank_axis==='front'&&it.body_variant_id);
  const fields={...structuredClone(s),sectionShelves:s.sectionShelves?.slice()??Array(s.sections).fill(s.shelves)};
+ fields.overallWidth??=s.width+trimAllowance(s);
  return {id,name:names.get(id),fields,originalFields:structuredClone(fields),spec:s,autoFront:meta.row?.autoFront===true,materials:{
   bodyMaterialId:byKey('left')??boardOptions.bodyMaterialId,frontMaterialId:front?.body_variant_id??boardOptions.frontMaterialId,
   backMaterialId:byKey('back')??(s.backThickness?null:CARCASS_BACK_MATERIAL_ID),
@@ -93,6 +95,7 @@ export function appendWardrobe(room,row){
 export function resizeRowCabinet(entry,width){
  const f=structuredClone(entry.fields);
  f.width=width;
+ if(f.overallWidth!=null)f.overallWidth=width+trimAllowance(f);
  if(entry.autoFront)f.front.swing=defaultSwing(width);
  refitFrontWidths(f);
  surroundLayout(f);
@@ -193,7 +196,7 @@ export function prepareWardrobeRow(adapter,row,selectedId){
     rowPosition:position,row:{wall:row.wall,left:row.left,right:row.right,...(entry.autoFront?{autoFront:true}:{})}});
    next=plan.next;
    if(entry.id===selectedId||i===0)selected=plan.items;
-   summary.push(plan.items[0].assistant_carcass.name+' · '+spec.width+' мм');
+   summary.push(plan.items[0].assistant_carcass.name+' · '+box.width+' мм');
   }catch(error){throw Error((entry.name??'Шкаф '+(i+1))+' · '+error.message);}
  }
  next=resolveBlankBindings(joinPlinths(next));

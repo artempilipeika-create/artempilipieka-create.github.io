@@ -2,7 +2,7 @@ import {gripSelector,pullSetting} from './handle-groups.mjs';
 import {snapPartField} from './part-size.mjs';
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
-import {footHeight} from './plinth-options.mjs';
+import {footHeight,trimWidth,plinthExtension} from './plinth-options.mjs';
 import {loftSpringOptions,upperLiftNote} from './kitchen-loft-hardware.mjs';
 import {trimSides,upperPush} from './wardrobe-surround.mjs';
 import {lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
@@ -34,11 +34,18 @@ function select(ui,box,label,options,value,change){
 }
 const mm=value=>Number(value.toFixed(3)).toLocaleString('ru-RU',{useGrouping:false,maximumFractionDigits:3});
 export function heightControl(ui){
+ const width=el('p');width.className='wardrobe-height-result';width.dataset.bodyWidth='';ui.form.append(width);
  ui.number('overallHeight','Общая высота шкафа от пола, мм',200,5000);
  const result=el('p');result.className='wardrobe-height-result';result.dataset.bodyHeight='';ui.form.append(result);
 }
 export function updateHeights(ui,built){
  const f=ui.fields,h=lowerBodyHeight(f),body=ui.form.querySelector('[data-body-height]');
+ const width=ui.form.querySelector('[data-body-width]');
+ if(width&&f.overallWidth!=null){
+  const offsets=trimSides.map(side=>trimWidth(f.surround?.[side])).filter(Boolean);
+  width.textContent=Number.isFinite(f.width)?'Общая ширина с планками '+mm(f.overallWidth)+' мм'+
+   (offsets.length?' · корпус '+[f.overallWidth,...offsets].map(mm).join(' − ')+' = '+mm(f.width)+' мм':''):'Введите ширину шкафа и планок.';
+ }
  if(body){
   const names=[['установка',f.elevation],['опоры',footHeight(f)],['антресоль',f.surround?.upper?.height],['закладная',f.surround?.cap?.height]].filter(([,n])=>n);
   const extension=savedTrimExtension(f);
@@ -47,11 +54,13 @@ export function updateHeights(ui,built){
  }
  for(const side of trimSides){
   const result=ui.form.querySelector('[data-trim-result="'+side+'"]'),t=built?.envelope.sides[side];
-  if(result)result.textContent=t?'Отметки от пола '+mm(t.bottom+built.spec.elevation)+'–'+mm(t.bottom+t.h+built.spec.elevation)+' мм · в раскрой '+t.pieces.map(p=>mm(p.height)).join(' + ')+' мм':'';
+  if(result)result.textContent=t?'Отметки от пола '+mm(t.bottom+built.spec.elevation)+'–'+mm(t.bottom+t.h+built.spec.elevation)+' мм · в раскрой '+t.pieces.map(p=>mm(p.height)).join(' + ')+' мм'+
+   (plinthExtension(built.spec,side)?' · цоколь до стены, ещё '+mm(t.span)+' мм':''):'';
  }
 }
 export function surroundControls(ui){
  const fields=ui.fields,a=fields.surround??={};
+ ui.number('overallWidth','Общая ширина с планками, мм',200,4800);
  heightControl(ui);
  const grid=el('div');grid.className='surround-sides';ui.form.append(grid);
  for(const side of trimSides){
@@ -68,7 +77,7 @@ export function surroundControls(ui){
    number(ui,box,'Глубина торцевой стойки, мм',t,'depth',40,1200);
    number(ui,box,'Выступ от переднего торца боковины, мм',t,'projection',0,300);
   }
-  select(ui,box,'Нижний край планки',[['floor','От пола'],['plinth','От уровня опор (низ корпуса)'],['plinthEdge','По верхней кромке цоколя'],['facade','По нижней кромке фасада'],['custom','Своя отметка от пола']],t.start,v=>{
+  select(ui,box,'Нижний край планки',[['floor','От пола'],['plinth','От корпуса'],['plinthEdge','По верхней кромке цоколя'],['facade','По нижней кромке фасада'],['custom','Своя отметка от пола']],t.start,v=>{
    if(v==='custom'){
     const previous=ui.previewBuilt?.envelope.sides[side];
     t.bottom=previous?previous.bottom+(fields.elevation??0):t.bottom??0;
@@ -99,9 +108,9 @@ export function surroundControls(ui){
  toggle(ui,cap,'Добавить потолочную закладную',Boolean(a.cap),on=>{if(on)a.cap={height:80};else delete a.cap;});
  if(a.cap){
   number(ui,cap,'Высота закладной, мм',a.cap,'height',40,1200);
-  select(ui,cap,'Длина закладной',[['body','Между планками · по ширине корпуса'],['over','Поверх боковых планок'],['custom','Своя длина по центру']],a.cap.fit==='over'?'over':a.cap.length==null?'body':'custom',v=>{
+  select(ui,cap,'Длина закладной',[['auto','Авто · открытые стойки до потолка'],['body','Между планками · по ширине корпуса'],['over','Поверх боковых планок'],['custom','Своя длина по центру']],a.cap.fit??(a.cap.length==null?'auto':'custom'),v=>{
    if(v==='custom')a.cap.length=ui.previewBuilt?.envelope.capLength??fields.width;else delete a.cap.length;
-   if(v==='over')a.cap.fit='over';else delete a.cap.fit;
+   if(v==='over'||v==='body')a.cap.fit=v;else delete a.cap.fit;
   });
   if(a.cap.length!=null)number(ui,cap,'Длина по центру шкафа, мм',a.cap,'length',100,3000);
   cap.append(el('p',a.upper?'На крыше антресоли, лицевая планка вровень с закрытыми фасадами.':'На крыше основного шкафа, лицевая планка вровень с закрытым фасадом.'));

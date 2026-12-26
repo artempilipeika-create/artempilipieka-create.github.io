@@ -17,6 +17,7 @@ import {hingeLoad,hingeAxes} from './wardrobe-fronts.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {dryerLayout} from './wall-dryer.mjs';
 import {sinkDoorHingeOffset} from './kitchen-workshop.mjs';
+import {metalTravel} from './workshop-drawer-kits.mjs';
 
 // Prefer a usable inter-front gap for each nominal axis inside a drawer bank.
 // Joint optimisation keeps all hinge centres at least 64 mm apart.
@@ -117,27 +118,44 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
    const gaps=[];let first,last,prior;
    for(let i=0;i<bank.faces.length;i++){
      const face=parts.get(key+i+'-face'),box=parts.get(key+i+'-side-'+side);
-     if(!face||!box)throw Error('Не найдены детали шуфляды для проверки петель.');
-     const [bottom,top,faceSpan]=movingPanel(face,slot,i,'внутренний фасад');movingPanel(box,slot,i,'боковина шуфляды');
+     const floor=parts.get(key+i+'-bottom'),kit=floor?.drawer_kit&&metalTravel(floor);
+     let bottom,top,faceSpan,screw;
+     if(kit){
+      bottom=kit.low;top=kit.high;screw=kit.axis;
+      const clear=sign*(kit.x-wall)-kit.width/2;
+      faceSpan=drawerHingeSpan(fit,side,clear,back-kit.front,pivot,door.depth,true);
+      block(bottom,top,faceSpan,slot,i,'металлическая шуфляда');
+     }else{
+      if(!face||!box)throw Error('Не найдены детали шуфляды для проверки петель.');
+      [bottom,top,faceSpan]=movingPanel(face,slot,i,'внутренний фасад');
+      movingPanel(box,slot,i,'боковина шуфляды');
+      const seat=railSeat(bank,box),mount=spacer??host;
+      const clear=sign*(at(mount).x-wall)+mount.width/2;
+      const setback=back-at(box).z-box.depth/2;
+      screw=seat.screw;
+      if(spacerReachesHinge(fit,back,back-setback)){
+       block(seat.bottom,seat.top,drawerHingeSpan(fit,side,clear,setback,pivot,door.depth,false),slot,i,'направляющая');
+      }
+     }
      if(last!==undefined){
       const gap=gapAxisRange(fit,side,last-zero,bottom-zero);
+      // When both faces clear the arm across their entire stroke, a
+      // narrow reveal still provides a valid centre for the hinge axis.
+      // Rail fasteners and panels remain in the independent blocked list.
+      if(!prior&&!faceSpan&&gap.low>gap.high&&bottom-last>=2){
+       gap.low=last-zero+1;gap.high=bottom-zero-1;
+      }
       if(gap.low<=gap.high)gaps.push(gap);
       const actual=bottom-last;
       const required=Math.max(actual+gap.low-gap.high,(faceSpan?.[1]??0)-(prior?.[0]??0));
       drawerGaps.push({actual,required,slot,at:gap.center,index:i});
      }
      first??=bottom;last=top;prior=faceSpan;
-     const seat=railSeat(bank,box),mount=spacer??host;
-     const clear=sign*(at(mount).x-wall)+mount.width/2;
-     const setback=back-at(box).z-box.depth/2;
-     if(spacerReachesHinge(fit,back,back-setback)){
-       block(seat.bottom,seat.top,drawerHingeSpan(fit,side,clear,setback,pivot,door.depth,false),slot,i,'направляющая');
-     }
      if(spacer&&spacerReachesHinge(fit,back,at(spacer).z+spacer.depth/2)){
        // The rail may bridge the mouth of a spacer cut. Its first fixing,
        // 37 mm behind the leading edge, still needs solid board around it.
        const [low,high]=plateSpan(fit,side);
-       block(seat.screw-5,seat.screw+5,[low-2,high+2],slot,i,'крепление направляющей');
+       block(screw-5,screw+5,[low-2,high+2],slot,i,'крепление направляющей');
      }
    }
    if(gaps.length)banks.push({low:first-zero,high:last-zero,gaps});
@@ -328,10 +346,11 @@ export function doorHinges(door,items,constraintsOnly=false){
  const section=center?Number(hostKey.slice('divider-'.length))+(side==='left'?1:0):side==='left'?0:spec.sections-1;
  const opposing=[];
  let opposed=false;
- if(center&&side==='right')for(const peer of items){
+ let shareGap=false;
+ if(center)for(const peer of items){
   if(!peer.item_id.startsWith(group.group_id+':'))continue;
   const otherKey=peer.item_id.slice(group.group_id.length+1);
-  if(!doorSide(otherKey)||installedSide(front,otherKey)!=='left'||mountKey(spec,otherKey)!==hostKey)continue;
+  if(!doorSide(otherKey)||installedSide(front,otherKey)===side||mountKey(spec,otherKey)!==hostKey)continue;
   const other=hingeProduct(front,otherKey);
   if((fit.plate?10:fit.fixing==='euro'?13:16)+(other.plate?10:other.fixing==='euro'?13:16)<=host.width)continue;
   const otherZ=localPoint(peer,angle).z-peer.depth/2;
@@ -340,6 +359,12 @@ export function doorHinges(door,items,constraintsOnly=false){
   for(const [dz,dy] of pilots(fit))for(const [oz,oy] of pilots(other))
     if(Math.abs(z-dz-(otherZ-oz))<=5)offsets.add(oy-dy);
   if(!offsets.size)continue;
+  if(side==='left'){
+   // Reserve half the 6 mm separation on this face first. Otherwise a
+   // centred pilot can consume the whole usable gap on the opposite face.
+   if(offsets.has(0)&&peer.elevation_mm===door.elevation_mm)shareGap=true;
+   continue;
+  }
   opposed=true;
   if(constraintsOnly)break;
   for(const h of doorHinges({...peer,assistant_carcass:group},items))for(const dy of offsets){
@@ -384,6 +409,8 @@ export function doorHinges(door,items,constraintsOnly=false){
  }
  const automatic=!cargoUpper&&(front.autoHinges||front.hinges);
  const constraints=automatic&&axisConstraints(door,host,items,side,obstacles,count,section,fit);
+ if(constraints&&shareGap)for(const bank of constraints.banks)for(const gap of bank.gaps)
+  gap.center=Math.max(gap.low,gap.center-3);
  // Allow the paired layout to move both sets of hinges clear of the MZS fixings.
  if(constraints)for(const y of handle?.divs??[])constraints.blocked.push([y-56,y+56]);
  if(constraintsOnly)return constraints&&{...constraints,opposed};

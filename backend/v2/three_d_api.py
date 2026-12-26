@@ -503,7 +503,7 @@ class FurnitureItem(StrictModel):
     front_variant_id: UUID|None=None
     back_variant_id: UUID|None=None
     # Individual rectangular board; no inferred cabinet or fabricated BAZIS geometry.
-    blank_length_mm: int|float|None=Field(default=None,ge=40,le=3000)
+    blank_length_mm: int|float|None=Field(default=None,ge=18,le=3000)
     blank_width_mm: int|float|None=Field(default=None,ge=10,le=3000)
     blank_front_material: Literal['glass','mirror','mdf']|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_front_frame: str|None=Field(default=None,min_length=2,max_length=8,exclude_if=lambda v:v is None)
@@ -812,7 +812,7 @@ class FurnitureItem(StrictModel):
             expected_edges='1111' if edging and edging.mode=='premium' else ''.join('1' if i in required_edges else '0' for i in range(4))
             if self.blank_axis!='back' or self.blank_edge_code!=expected_edges or self.blank_thickness_mm!=self.assistant_carcass.spec.backThickness:
                 raise ValueError('Проверьте толщину вкладной задней стенки и кромку вдоль выборки.')
-        if self.assistant_carcass and self.item_id==str(self.assistant_carcass.group_id)+':plinth':
+        if group and key in ('plinth','plinth-left','plinth-right'):
             if self.blank_axis!='back' or self.blank_edge_code!='1111':
                 raise ValueError('Цоколь шкафа должен иметь ПВХ по четырём торцам.')
         if self.blank_plinth_run and (not self.assistant_carcass or self.blank_plinth_run[0]!=self.assistant_carcass.group_id or
@@ -904,7 +904,17 @@ class FurnitureItem(StrictModel):
                 if (slot >= len(banks) or not banks[slot] or getattr(banks[slot], 'coupe'+pad[2].capitalize()) != 50
                         or self.blank_axis != 'back' or l != 50 or t != 18):
                     raise ValueError('Проверьте планку проставки купе 50 × 18 мм.')
-            if l<(40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            toe_end = group and key in ('plinth-left','plinth-right')
+            if toe_end:
+                side = key.split('-')[1]
+                spec = group.spec
+                trim = spec.surround and getattr(spec.surround, side)
+                if (not trim or trim.start != 'plinth' or not spec.feet or getattr(spec.feet,side) != 'side'
+                        or l != (18 if trim.kind == 'end' else trim.width) or t != 18 or w != spec.feet.height-3):
+                    raise ValueError('Проверьте дополнительную секцию цоколя под боковой планкой.')
+            if l<40 and not toe_end:
+                raise ValueError('Длина заготовки от 40 мм.')
+            if l<(18 if toe_end else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
                 raise ValueError('Длина заготовки от 100 мм.')
             thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
             if w>1200 and self.blank_axis!='back':

@@ -22,7 +22,7 @@ function hostHinges(group,host,items,side){
  });
 }
 export function installedCuts(panel,items){
- const meta=panel.assistant_carcass,match=/:drawer-(\d+)-spacer-(left|right)$/.exec(panel.item_id??'');
+ const meta=panel.assistant_carcass,match=/:drawer-(\d+)-spacer-(left|right)(?:-layer-[234])?$/.exec(panel.item_id??'');
  if(!meta||!match)return [];
  const [,slot,side]=match,{group_id,spec}=meta,front=spec.front;
  const host=group_id+':'+drawerSupportKey(spec,sectionOf(Number(slot)),side);
@@ -324,7 +324,7 @@ export function wardrobeHardware(items){
     if(!p)continue;
     const occupied=padRows.get(panels[k].item_id)??[];
     const positions=screwRows(p.elevation_mm,p.height,[...railAxes,...occupied]);
-    if(spec.coupeMS161)padRows.set(panels[k].item_id,[...occupied,...positions]);
+    padRows.set(panels[k].item_id,[...occupied,...positions]);
     if(pad===50){
      const wall=panels[k],sign=k?-1:1,edge=at(wall).x+sign*wall.width/2;
      if(wall.width!==18||p.width!==18||!close(at(p).x,edge+sign*41))throw Error('Проверьте опору 50 мм и толщину стойки.');
@@ -339,9 +339,21 @@ export function wardrobeHardware(items){
      }
      continue;
     }
-    const x=at(p).x+(k?-1:1)*p.width/2;
-    for(const y of positions)for(const z of [railFront-75,railFront-railLength+40]){
-     add('spacer',aks.joints[k?'spacerRight':'spacerLeft'],'AKS 12867 · '+p.name,[p,panels[k]],x,y,z);
+    const layers=(bank[k?'spacerRightMm':'spacerLeftMm']??18)/18,sign=k?-1:1;
+    const stack=[p];
+    for(let i=2;i<=layers;i++)stack.push(get(prefix+'spacer-'+sides[k]+'-layer-'+i));
+    stack.push(panels[k]);
+    // The 5×30 screw traverses one board and pilots the next. Stagger
+    // consecutive joints in Z; stay behind the deepest hinge recess.
+    const clear=Math.max(75,...cuts[k].map(([, ,depth=60])=>depth+10));
+    for(let i=0;i<layers;i++){
+     const layer=stack[i],support=stack[i+1],x=at(layer).x+sign*layer.width/2;
+     if(layer.width!==18||!close(x-sign*18,at(support).x+sign*support.width/2))
+      throw Error('Нарушено примыкание проставок. Пересоберите секцию '+(section+1)+'.');
+     const shift=i*16;
+     for(const y of positions)for(const z of [railFront-clear-shift,railFront-railLength+40+shift]){
+      add('spacer',aks.joints[k?'spacerRight':'spacerLeft'],'AKS 12867 · '+layer.name,[layer,support],x,y,z);
+     }
     }
    }
   });

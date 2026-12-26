@@ -155,8 +155,10 @@ function hardwareDetails(box,current){
      const axes=current.hingeAxes?.[side]??[];
      if(axes.length)box.append(el('p','Оси петель от низа '+(side==='left'?'левой':'правой')+' проставки, мм — '+axes.map(mmText).join(', ')+'.'));
      const slots=current.cuts?.[side]??[];
-     box.append(el('p','Проставка '+(side==='left'?'слева':'справа')+' · 18 мм · '+(slots.length?'вырезы под петли (высота × глубина): '+slots.map(([lo,hi,depth=60])=>mmText(hi-lo)+' × '+depth+' мм').join(', '):'прямая')+'. Шуруп 5×30, сквозное Ø5 мм в проставке и намётка Ø5 × 1 мм в боковине. Общая глубина 19 мм.'));
+     const layers=has>18?' ('+(has/18)+' × 18 мм)':'';
+     box.append(el('p','Проставка '+(side==='left'?'слева':'справа')+' · '+has+' мм'+layers+' · '+(slots.length?'вырезы под петли '+slots.map(([lo,hi,depth=60])=>mmText(hi-lo)+' × '+depth+' мм').join(', '):'прямая')+'. Шуруп 5×30, сквозное Ø5 мм в каждом слое и намётка Ø5 × 1 мм в соседней плите. Общая глубина 19 мм.'));
    }
+   if(current.hingeWarning)box.append(el('p',current.hingeWarning));
    if(current.internal&&!current.spacerL&&!current.spacerR)box.append(el('p','Направляющие крепятся прямо к стойкам.'));
  }
 }
@@ -398,7 +400,7 @@ export function updateNicheResult(ui,built,error=''){
  if(cards)updateDrawerSystemFits(cards,system=>nicheDrawerFit(b,system));
  const hardware=ui.form.querySelector('[data-niche-hardware]');
  if(hardware){
-   const signature=JSON.stringify([b.rail.article,b.clearDepth,b.faces[0]?.metal?.system,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeSetback,b.railBeforeHinges]);
+   const signature=JSON.stringify([b.rail.article,b.clearDepth,b.faces[0]?.metal?.system,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeAxes,b.hingeWarning,b.hingeSetback,b.railBeforeHinges]);
    if(hardware.dataset.signature!==signature){
      const open=hardware.querySelector('details')?.open;
      hardware.replaceChildren();hardwareDetails(hardware,b);hardware.dataset.signature=signature;

@@ -1570,7 +1570,7 @@ function resizeAndPlaceBlank(obj,item,log){
  const drawerBottom=/:drawer-\d+-\d+-bottom$/.test(item.blank_item_id)&&b.axis==='horizontal'&&T===3&&b.edge_code==='0000';
  const drawerSide=/:drawer-\d+-\d+-side-(?:left|right)$/.test(item.blank_item_id)&&b.axis==='side'&&T===18;
  const cuts=b.spacer_cuts??[];
- if(!Array.isArray(cuts)||cuts.length&&(!/:drawer-\d+-spacer-(left|right)$/.test(item.blank_item_id)||b.axis!=='side'||T!==18))throw Error('Неизвестный контур проставки.');
+ if(!Array.isArray(cuts)||cuts.length&&(!/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(item.blank_item_id)||b.axis!=='side'||T!==18))throw Error('Неизвестный контур проставки.');
  const thinBack=b.axis==='back'&&(T===3||T===4)&&b.edge_code==='0000';
  const drawerFace=!!b.edge_grip||/:drawer-\d+-\d+-face$/.test(item.blank_item_id)&&b.axis==='front';
  const wardrobeDoor=b.axis==='front'&&/:(?:mezz-)?door-(?:(?:[12]|section-[0-3]|upper|lower)-)?(?:right|left)$/.test(item.blank_item_id);
@@ -1590,6 +1590,7 @@ function resizeAndPlaceBlank(obj,item,log){
  const key=String(item.blank_item_id||'').split(':').pop();
  const kitchenFront=b.axis==='front'&&/^(?:basket-face-[1-3]|dishwasher-face|fridge-(?:lower|upper)|corner-blind|corner-filler|tall-cargo-face)$/.test(key);
  const plinth=b.axis==='back'&&key==='plinth'&&b.edge_code==='1111';
+ const toeEnd=b.axis==='back'&&/^plinth-(left|right)$/.test(key)&&b.edge_code==='1111'&&T===18;
  const aligned=b.axis==='front'&&/^door-(?:lower|upper)-(?:left|right)$/.test(key);
  const halfStep=sizedPanel||kitchenFront||wardrobeDoor||b.axis==='side'&&/^fold-return-door-(?:left|right)$/.test(key)||nichePost||cornerReturn||thinBack;
  const validLength=aligned||drawerFace&&!halfStep?Number.isFinite(L)&&Math.abs(L*1000-Math.round(L*1000))<.000001:
@@ -1601,7 +1602,7 @@ function resizeAndPlaceBlank(obj,item,log){
   throw Error('Ширина заготовки '+W+' мм. Допустимо от 40 до '+maxWidth+' мм с шагом '+(halfWidth?'0,5':'1')+' мм.');
  const shortHood=b.axis==='horizontal'&&/^shelf-(?:hood-floor|vent)-(?:left|right)(?:-\d+)?$/.test(key);
  const shortOven=b.axis==='front'&&T===18&&b.edge_code==='1111'&&(key==='oven-fixed'||key==='drawer-0-0-face'&&L>=75);
- if(!validLength||L<(shortOven?40:shortHood?80:/^vent-(?:mezz-)?[lr][0-3]$/.test(key)?40:drawerSide||b.edge_grip||kitchenFascia||kitchenToe?40:100)||L>3000||!Number.isInteger(T)||(!thinBack&&!drawerBottom&&!special&&(T<10||T>40))||!Number.isFinite(E)||E<.4||E>3||!['horizontal','side','back','front'].includes(b.axis)||!/^\d{4}$/.test(b.edge_code)||/[^01]/.test(b.edge_code))throw Error('Некорректные параметры заготовки.');
+ if(!validLength||L<(toeEnd?(L===18?18:40):shortOven?40:shortHood?80:/^vent-(?:mezz-)?[lr][0-3]$/.test(key)?40:drawerSide||b.edge_grip||kitchenFascia||kitchenToe?40:100)||L>3000||!Number.isInteger(T)||(!thinBack&&!drawerBottom&&!special&&(T<10||T>40))||!Number.isFinite(E)||E<.4||E>3||!['horizontal','side','back','front'].includes(b.axis)||!/^\d{4}$/.test(b.edge_code)||/[^01]/.test(b.edge_code))throw Error('Некорректные параметры заготовки.');
  if(b.full_perimeter!=null&&(b.full_perimeter!==true||b.edge_code!=='1111'))throw Error('Для оклейки всего контура нужна схема ПВХ 1111.');
  const expected=b.axis==='front'?{width:W,height:L,depth:T}:b.axis==='side'?{width:T,height:L,depth:W}:b.axis==='back'?{width:L,height:W,depth:T}:{width:L,height:T,depth:W};
  if(['width','height','depth'].some(k=>Number(item.target?.[k])!==expected[k]))throw Error('Габариты заготовки не совпали с её ориентацией.');

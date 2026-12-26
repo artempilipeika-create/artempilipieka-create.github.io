@@ -2,7 +2,7 @@ import {drawerGaps} from './facade-gaps.mjs';
 import {insetPanelDepth} from './wardrobe-hinge-layout.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
 import {doorPushGap,leafDepth} from './wardrobe-hinge-layout.mjs';
-import {hingeBackClearance,plateSpan,spacerNotchDepth} from './wardrobe-hinge-fit.mjs';
+import {hingeBackClearance,plateSpan,spacerNotchDepth,swingPad} from './wardrobe-hinge-fit.mjs';
 import {withMountingPlate,hingeCatalogue,activeLeafKeys,hingeProduct,settingFor,bandKey,onDivider,insetDepth,depthBehindDoor,middleDivider,usesDivider,installedSide,mountKey} from './wardrobe-hinge-layout.mjs';
 import {ovenBottomRecess,facadeOvenDatum,upperOvenFront} from './kitchen-workshop.mjs';
 import {rearClearance} from './panel-machining.mjs';
@@ -98,6 +98,30 @@ function frontHeights(bank,n,minimum=100,aligned=false,reveals=null){
  });
 }
 
+// Resolve by physical support, not by the nominal hand printed on a door.
+// Only the questionnaire writes the computed allowance. Opening old projects
+// must reproduce their existing 18 mm boards until the assembly is edited.
+export function fitSwingPads(s){
+ const front=s.front,cut=front?.division?anchoredShelf(s):null;
+ for(const [slot,bank] of (s.drawerBanks??[]).entries()){
+  if(!bank)continue;
+  delete bank.spacerLeftMm;delete bank.spacerRightMm;
+  if(!front||bank.kind!=='internal'||s.coupeMS161||s.desk||s.dresser)continue;
+  const section=sectionOf(slot),split=splitDrawer(splitAt(s,section,levelOf(slot)),bank);
+  const above=cut&&s.thickness+(bank.bottomOffset??0)>=cut.y;
+  const keys=rowFrontMode(front.swing)?activeLeafKeys(front):['left','right'].map(hand=>bandKey(front,hand,above)).filter(Boolean);
+  for(const key of keys){
+   const side=installedSide(front,key);
+   if(split&&isRightBank(slot)!==(side==='right')||mountKey(s,key)!==drawerSupportKey(s,section,side))continue;
+   const fit=hingeProduct(front,key);
+   if(fit.factory)throw Error('Для заводской скрытой петли не подтверждён проход внутренних шуфляд. Выберите другую петлю.');
+   const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(s.thickness-3)/2:s.thickness-(s.facadeGaps?.side??1.5);
+   const pad=swingPad(fit,bank,1.5-overlay,leafDepth(front,key));
+   if(pad>18)bank[side==='left'?'spacerLeftMm':'spacerRightMm']=pad;
+  }
+ }
+}
+
 export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
  const banks=s.drawerBanks??Array(widths.length).fill(null);
  if(banks.length<widths.length||banks.length>88)throw Error('Проверьте количество ниш с шуфлядами.');
@@ -130,9 +154,13 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   if(pads[0]===50&&i===0&&!rightBank&&panelThickness(s,'left')!==18||
      pads[1]===50&&i===widths.length-1&&(!shared||rightBank)&&panelThickness(s,'right')!==18)
     throw Error('Для проставки в торец нужна боковина 18 мм. На удвоенной боковине выберите проставку плашмя.');
-  const spacerL=pads[0]||(internal&&!rightBank&&hingeLeft?18:0);
-  const spacerR=pads[1]||(internal&&(!shared||rightBank)&&hingeRight?18:0);
+  const spacerL=pads[0]||(internal&&!rightBank&&hingeLeft?bank.spacerLeftMm??18:0);
+  const spacerR=pads[1]||(internal&&(!shared||rightBank)&&hingeRight?bank.spacerRightMm??18:0);
   const mountWidth=clear-spacerL-spacerR;
+  if(internal&&(bank.spacerLeftMm||bank.spacerRightMm)){
+   const minimum=bank.railFamily==='concealed'?(bank.opening==='push'?226:200):163;
+   if(mountWidth<minimum)throw Error('Секция '+n+' · после проставок '+spacerL+' и '+spacerR+' мм остаётся '+mountWidth+' мм. Направляющим нужно от '+minimum+' мм. Увеличьте проём или смените петли.');
+  }
   if(mountWidth<163)throw Error('Секция '+n+': монтажный проём AKS должен быть от 163 мм.');
   const center=(left+spacerL+right-spacerR)/2;
   let lo=internal?left+spacerL:left-(i===0?panelThickness(s,'left'):s.thickness/2);
@@ -252,12 +280,17 @@ export function buildDrawerBoards(spec,banks,add){
  for(const b of banks){
   if(!b)continue;
   const prefix='drawer-'+b.slot+'-',section=' · секция '+(b.section+1);
-  const spacerDepth=b.legacy?Math.floor(b.clearDepth):spec.coupeMS161?Math.max(b.rail.length,...b.faces.map(f=>f.metal?.kit.length??0)):b.rail.length;
+  const spacerDepth=b.legacy?Math.floor(b.clearDepth):Math.max(b.rail.length,...b.faces.map(f=>f.metal?.kit.length??0));
   const spacerZ=(b.mountFront??b.bodyFront)-spacerDepth/2;
   for(const [side,width,edge,sign] of [['left',b.spacerL,b.left,1],['right',b.spacerR,b.right,-1]]){
    if(!width)continue;
    const key=prefix+'spacer-'+side,suffix=(side==='left'?' слева':' справа')+section;
    add(key,(width===50?'Опора направляющих 18 мм':'Проставка 18 мм')+suffix,'side',b.span,spacerDepth,18,edge+sign*(width-9),b.base,spacerZ,'1000');
+   // Each layer has its own blank, edge banding, drilling and fasteners.
+   if(width!==50)for(let layer=2;layer<=width/18;layer++){
+    add(key+'-layer-'+layer,'Проставка 18 мм'+suffix+' · слой '+layer,'side',b.span,spacerDepth,18,
+     edge+sign*(width-9-(layer-1)*18),b.base,spacerZ,'1000');
+   }
    if(width===50){
     const x=edge+sign*width/2;
     for(const [end,dir] of [['nose',1],['heel',-1]]){

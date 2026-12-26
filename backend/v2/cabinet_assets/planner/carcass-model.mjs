@@ -34,7 +34,7 @@ import {deskHutchSpec} from './desk-layout.mjs';
 
 // Exact master.u2 catalogue identity: ЛХДФ 3ММ Белый, 2800х2070 мм.
 // Used only when adding new carcasses; saved/manual assignments stay unchanged.
-import {footHeight,plinthPanel,floorSide} from './plinth-options.mjs';
+import {footHeight,plinthPanel,plinthBoards,floorSide} from './plinth-options.mjs';
 import {choice,defaultShelf,designShelfGap,designShelfSetback,SHELF_SETBACK,shelfSideGap} from './shelf-choices.mjs';
 export const CARCASS_BACK_MATERIAL_ID='fb7b270e-66ad-5411-affc-5717b1adf0d6';
 
@@ -129,6 +129,8 @@ export function buildCarcass(input={},options={}){
   if(stepped)widths[0]=insideWidth;
   if(s.drawerBanks?.some(b=>b?.layout))s.drawerBanks=fitNicheBanks(s,s.drawerBanks);
   const {doors:leaves,banks,runs}=fittedLayout(s,widths,options);
+  const envelope=surroundLayout(s,{doors:leaves,banks});
+  const extension=key=>s.surround?.upper?0:envelope.extensions[key]??0;
   const recessed=leaves.filter(d=>d.faceOffset<=0);
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{
     if(axis==='front'&&/^(fridge-lower|fridge-upper|tall-cargo-face)$/.test(key)&&s.kitchenModusFit){
@@ -136,6 +138,7 @@ export function buildCarcass(input={},options={}){
       B=shape.width;x=shape.left+(B-W)/2;
     }
     const mountCut=mount?backCut(s,key,floorSide(s,key)?legHeight:0):null;
+    if(mountCut?.kind==='groove'&&extension(key))mountCut.end=(mountCut.end??0)+extension(key);
     const machining=[...(mountCut?[mountCut]:[]),...applianceBackCuts(applianceBacks,key,y,L),...(s.machining?.[key]??[])];
     const modusFrame=axis==='front'&&s.front?.hinges?.[key]?.modusFrame;
     const framed=modusFrame||axis==='front'&&doorSide(key)&&T===20.5;
@@ -181,10 +184,11 @@ export function buildCarcass(input={},options={}){
     const thin=T<10||shelf&&!shelf.startsWith('board/');
     const isFace=axis==='front'||key.startsWith('fold-return-door-');
     const band=thin||framed||raw||grip||underSink||s.kitchenModusFit&&isFace?null:bandRule(s,key,axis);
-    const requiredEdges=/^(?:hood-|vent-|shelf-(?:hood|vent)-)/.test(key)?'1111':underSink||framed||raw||thin?'0000':isFace||key==='plinth'||sinkBoard?'1111':key==='back'&&!band&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
+    const toe=/^plinth(?:-left|-right)?$/.test(key);
+    const requiredEdges=/^(?:hood-|vent-|shelf-(?:hood|vent)-)/.test(key)?'1111':underSink||framed||raw||thin?'0000':isFace||toe||sinkBoard?'1111':key==='back'&&!band&&(!s.edging||s.edging.mode!=='premium')?'0000':null;
     const item=blankItem({item_id:prefix+':'+key,name:(options.name||s.label)+' · '+name,axis,length:L,partWidth:B,thickness:T,
       ...(gluedPanel(s,key)?{blank_lamination:'glued_18_18'}:{}),
-      x,z,elevation:y+s.elevation+(key==='plinth'||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??band?.edges??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:band?.thickness??(isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness),
+      x,z,elevation:y+s.elevation+(toe||floorSide(s,key)?0:legHeight),edges:requiredEdges??options.edges?.[key]??band?.edges??carcassEdgingCode(s,key,axis,code),edging:s.edging,blank_edge_thickness_mm:band?.thickness??(isFace||key==='rear-brace'||key.startsWith('corner-strip-edge-')?1:s.edgeThickness),
       ...(framed?{blank_front_frame:modusFrame||'Z1'}:{}),...(raw?{blank_front_material:special.material}:{}),
       ...(!framed&&machining.length&&canMachine({blank_thickness_mm:T,blank_shelf:shelf})?{blank_machining:machining}:{}),
       ...(grip?{blank_edge_pull:{...grip}}:{}),blank_shelf:shelf,body_variant_id:framed||raw||shelf&&!shelf.startsWith('board/')?null:(isCornerBodyBoard(s,key)?options.bodyMaterialId:s.desk&&key==='top'?options.frontMaterialId??options.bodyMaterialId:axis==='front'||key==='corner-strip-edge-face'||key.startsWith('fold-return-')?options.frontMaterialId:key.startsWith('appliance-back-')?options.backMaterialId??CARCASS_BACK_MATERIAL_ID:key==='back'||key==='back-right'?options.backMaterialId:T===3&&/^drawer-\d+-\d+-bottom$/.test(key)?CARCASS_BACK_MATERIAL_ID:key.startsWith('drawer-')?(options.drawerMaterialId??(t===18?options.bodyMaterialId:null)):options.bodyMaterialId)??null,blank_binding:binding?{...binding,mounting:key.startsWith('shelf-')&&(!shelf||shelf===defaultShelf)?'sekura-95388':'none'}:null});
@@ -203,7 +207,7 @@ export function buildCarcass(input={},options={}){
     const cutback=backSideTrim(mount,key);
     const left=key==='left',T=panelThickness(s,key);
     const lift=key===stepped?bottomThickness:0;
-    return add(key,left?'Боковина левая':'Боковина правая','side',sideH-lift+(floorSide(s,key)?legHeight:0),D-cutback,T,
+    return add(key,left?'Боковина левая':'Боковина правая','side',sideH-lift+(floorSide(s,key)?legHeight:0)+extension(key),D-cutback,T,
       (left?-1:1)*((W-T)/2-(lift?10:0)),sideY+lift,cutback/2,sideEdges);
   }
   const left=addSide('left'),right=addSide('right');
@@ -452,6 +456,14 @@ export function buildCarcass(input={},options={}){
       const axes=bySupport.get(host+'/'+side)??[];
       b.cuts??={};b.cuts[side]=spacerCuts(b.base,b.span,axes,side,b.mountFront);
       b.hingeAxes??={};b.hingeAxes[side]=axes.map(h=>h.y-b.base).filter(y=>y>=0&&y<=b.span).sort((a,b)=>a-b);
+      if(b.faces.length>1&&!b.faces.some(f=>f.metal)){
+        const edge=side==='left'?b.left:b.right;
+        const needed=hingeLocations.filter(h=>h.side===side&&Math.abs(h.x-edge)<.01&&
+          h.target>=b.base+s.elevation+legHeight&&h.target<=b.top+s.elevation+legHeight).length;
+        const between=b.hingeAxes[side].filter(y=>b.faces.some((face,i)=>i&&b.base+y<face.y&&
+          b.base+y>b.faces[i-1].y+b.faces[i-1].height)).length;
+        if(between<needed)b.hingeWarning='Секция '+(b.section+1)+'. Не все оси петель помещаются между шуфлядами. Проверьте смещение осей на чертеже или увеличьте зазор между фасадами.';
+      }
     }
   }else if(banks.some(Boolean)){
     if(!options.legacyDrawers){
@@ -470,9 +482,8 @@ export function buildCarcass(input={},options={}){
     }
     buildDrawerBoards(s,banks,add);
   }
-  if(plinth)add('plinth','Цоколь','back',plinth.width,plinth.height,t,plinth.x,0,plinth.z,'1111');
+  for(const p of plinthBoards(s,plinth))add(p.key,p.label,'back',p.width,p.height,t,p.x,0,p.z,'1111');
   if(!s.kitchenVent)addBack();
-  const envelope=surroundLayout(s,{doors:leaves,banks});
   const extras=surroundParts(s,envelope,prefix,options);
   parts.push(...extras);
   installDuct(s,parts,add,binding,true);

@@ -8,6 +8,23 @@ const cupReach={overlay:23.6,half:33.6,inset:41.1};
 const allowance=1,flange=3.5;
 const mirrored=(lo,hi,side)=>side==='left'?[lo,hi]:[-hi,-lo];
 
+// Keep the full face (1.5 mm reveal) past the open leaf. The box runs
+// 13.5 mm inside a ball slide or 6.5 mm inside a concealed slide.
+// The metal cassette travels as one unit up to the mounting plane.
+export function swingPad(fit,bank,pivot,doorDepth){
+ const metal=bank.faces.some(f=>f.system);
+ const inset=metal?0:bank.railFamily==='concealed'?6.5:13.5;
+ const [arm,below,above]=fit.armSpan||arms[fit.mesh]||[];
+ if(!Number.isFinite(arm))throw Error('Для этой петли нет проверенного габарита выдвижения. Выберите другую петлю.');
+ const face=pivot+doorDepth+flange+allowance-1.5;
+ // A rail beside a usable gap need not clear the arm in X as well.
+ // axisConstraints checks the actual Y interval and the first rail screw.
+ const between=!metal&&bank.layout&&bank.faces.length>1&&bank.gap>=below+above+2*allowance;
+ const box=between?0:arm+allowance-inset;
+ const plate=(fit.plateReach??8)+allowance;
+ return 18*Math.ceil(Math.max(face,box,plate)/18);
+}
+
 export function plateSpan(fit,side){
  if(fit.plateSpan)return mirrored(...fit.plateSpan,side);
  return mirrored(fit.series==='PRIME 3D'?-25:-26,26,side);

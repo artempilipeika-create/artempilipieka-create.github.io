@@ -12,7 +12,8 @@ import {seamNails} from './wardrobe-back.mjs';
 import {backRows} from './carcass-joints.mjs';
 import {footPlan,feetCatalogue} from './wardrobe-feet.mjs';
 import {surroundDrawing} from './wardrobe-surround-drawing.mjs';
-import {footHeight,plinthPanel,floorSide} from './plinth-options.mjs';
+import {surroundPart} from './wardrobe-surround.mjs';
+import {footHeight,plinthPanel,plinthBoards,floorSide,plinthExtension} from './plinth-options.mjs';
 import {turn} from './decor-feet.mjs';
 import {doorLeaves,swingNames} from './door-swing.mjs';
 
@@ -30,13 +31,13 @@ const circle=(x,y,r,fill,stroke=accent)=>'<circle cx="'+num(x)+'" cy="'+num(y)+'
 const sheet=(view,body,box='0 0 400 324')=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box+'" role="'+(['sections','fronts','machining','lighting'].includes(view)?'group':'img')+'" aria-label="'+drawingTitles[view]+'" data-view="'+view+'">'+body+'</svg>';
 
 function openCabinet(built,pick=null){
- const s=built.spec,H=built.height+footHeight(s),D=s.depth,W=s.width;
+ const s=built.spec,H=built.envelope.height-built.envelope.minY,D=built.envelope.depth,W=built.width;
  const scale=Math.min(326/(W+.46*D),270/(H+.2*D));
- const point=(x,y,z)=>[200+(x-.46*z)*scale,160+((H/2-y)+.20*z)*scale];
+ const point=(x,y,z)=>[200+(x-built.envelope.centerX-.46*(z-built.envelope.centerZ))*scale,160+((H/2+built.envelope.minY-y)+.20*(z-built.envelope.centerZ))*scale];
  const order=({key,item})=>pick&&item.blank_axis==='front'?3e5:(key==='back'||key==='mezz-back')?-1e5:key==='right'?1e5:key==='top'?2e5:key==='left'?-1e4:item.elevation_mm;
  const panels=built.parts.filter(p=>p.item.blank_axis!=='front'||(pick?(!pick.lighting&&pick.showFronts):p.key.startsWith('drawer-'))).sort((a,b)=>order(a)-order(b));
  return panels.map(({key,item:i,label:partName})=>{
-   const x=i.x-i.width/2,X=x+i.width,y=i.elevation_mm-s.elevation+(s.feet?.article==='118779'?10:0),Y=y+i.height;
+   const x=i.x-i.width/2,X=x+i.width,y=i.elevation_mm-s.elevation+(s.feet?.article==='118779'&&!/^(trim|mezz)-/.test(key)?10:0),Y=y+i.height;
    const z=i.z-i.depth/2,Z=z+i.depth,glass=i.blank_shelf&&!i.blank_shelf.startsWith('board/');
    const hit=pick&&(pick.lighting?canLight({key,item:i}):canMachine(i))?' data-cut-part="'+key+'" role="button" tabindex="0" aria-label="Выбрать деталь '+partName+'"':'';
    let lights='';
@@ -57,9 +58,9 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  const s=built.spec,H=built.height+footHeight(s),W=s.width;
  const zoom=view==='plinth',height=zoom?Math.min(H,Math.max(240,footHeight(s)+W*.22)):H;
  const facade=view==='fronts';
- const k=Math.min(328/W,(zoom?200:facade?224:258)/height),bottom=zoom?238:facade?253:289;
- const X=x=>200+x*k,Y=y=>bottom-y*k;
- const panel=i=>({x:i.x-i.width/2,y:i.elevation_mm-s.elevation+(s.feet?.article==='118779'?10:0),w:i.width,h:i.height});
+ const k=Math.min(328/built.width,(zoom?200:facade?224:258)/height),bottom=zoom?238:facade?253:289;
+ const X=x=>200+(x-built.envelope.centerX)*k,Y=y=>bottom-y*k;
+ const panel=i=>({x:i.x-i.width/2,y:i.elevation_mm-s.elevation+(s.feet?.article==='118779'&&!surroundPart(i.item_id.split(':').at(-1))?10:0),w:i.width,h:i.height});
  let drawing='',selectedOutline='',dimensions='',handles='';
  const editor=view==='sections'&&selection?.editor;
  function highlight(left,low,width,high,id){
@@ -116,7 +117,12 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  for(const {key,item} of ordered){
    const q=panel(item);if(q.y>=height)continue;
    const grey=(key==='back'||key==='mezz-back')?'#edece5':wood;
-   drawing+=rect(X(q.x),Y(Math.min(height,q.y+q.h)),q.w*k,(Math.min(height,q.y+q.h)-q.y)*k,key==='plinth'&&zoom?'#bed9cd':grey);
+   const pad=/^drawer-(\d+)-spacer-(left|right)(?:-layer-[234])?$/.exec(key);
+   const piece=rect(X(q.x),Y(Math.min(height,q.y+q.h)),q.w*k,(Math.min(height,q.y+q.h)-q.y)*k,key.startsWith('plinth')&&zoom?'#bed9cd':pad?'#c3d6d1':grey);
+   if(pad){
+    const bank=built.drawerBanks[pad[1]],left=pad[2]==='left';
+    drawing+='<g data-spacer="'+key+'"><title>Проставка '+(left?'слева':'справа')+' · '+(left?bank.spacerL:bank.spacerR)+' мм</title>'+piece+'</g>';
+   }else drawing+=piece;
  }
  if(facade)for(const face of drawerFacades(s,built.drawerBanks??[])){
    const title=face.label,x=X(face.left-W/2),y=Y(footHeight(s)+face.bottom+face.height);
@@ -298,10 +304,11 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    }
  }
  if(zoom){
-   drawing+=line(X(-W/2)-10,Y(0)+1,X(W/2)+10,Y(0)+1);
+   drawing+=line(X(built.envelope.minX)-10,Y(0)+1,X(built.envelope.maxX)+10,Y(0)+1);
    for(const [key,sign] of [['left',-1],['right',1]]){
-     const x=X(sign*W/2);
-     drawing+=line(x,Y(0)+2,x,257)+line(x,257,200+sign*98,257)+label(200+sign*98,279,plinthPanel(s)?floorSide(s,key)?'Стойка в пол':'До края / стены':'Без цоколя');
+     const extra=plinthExtension(s,key),x=X(sign*(W/2+extra));
+     const text=extra?'До стены · +'+extra+' мм':plinthPanel(s)?floorSide(s,key)?'Стойка в пол':'До края / стены':'Без цоколя';
+     drawing+=line(x,Y(0)+2,x,257)+line(x,257,200+sign*98,257)+label(200+sign*98,279,text);
    }
  }
  if(facade&&s.coupeMS161){
@@ -317,12 +324,12 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  }
  return view==='sections'?'<g data-cabinet-art="">'+drawing+dimensions+handles+'</g>'+selectedOutline:drawing;
 }
-function underside(s){
- const k=Math.min(318/s.width,222/s.depth),L=200-s.width*k/2,T=162-s.depth*k/2;
- const X=x=>200+x*k,Y=z=>162+z*k;
+function underside(s,envelope){
+ const k=Math.min(318/envelope.width,222/s.depth),L=200-(s.width/2+envelope.centerX)*k,T=162-s.depth*k/2;
+ const X=x=>200+(x-envelope.centerX)*k,Y=z=>162+z*k;
  let d=rect(L,T,s.width*k,s.depth*k,wood),t=s.thickness*k;
  for(const edgeX of [L,L+s.width*k-t])d+=rect(edgeX,T,t,s.depth*k,end);
- const board=plinthPanel(s);if(board)d+=rect(X(board.x-board.width/2),Y(board.z-s.thickness/2),board.width*k,t,'#c2d2c8');
+ for(const board of plinthBoards(s))d+=rect(X(board.x-board.width/2),Y(board.z-s.thickness/2),board.width*k,t,'#c2d2c8');
  const fitting=feetCatalogue.find(f=>f.article===s.feet?.article);
  for(const f of footPlan(s)){
    const x=X(f.x),y=Y(f.z),r=Math.max(4,(fitting?.radius??12)*k);
@@ -363,7 +370,7 @@ function rear(built){
 export function wardrobeDrawing(built,view='body',section=0,front=built.spec.front,selectedShelf=null,selection=null){
  if(view==='surround'||view==='upper-fronts')return surroundDrawing(built,view);
  const s=built.spec,feet=footPlan(s),shelves=(s.sectionShelves??Array(s.sections).fill(s.shelves)).reduce((a,b)=>a+b,0);
- const art=view==='machining'||view==='lighting'?openCabinet(built,selection??{}):view==='body'?openCabinet(built):view==='back'?rear(built):view==='feet'?underside(s):elevationView(built,view,section,front,selectedShelf,selection);
+ const art=view==='machining'||view==='lighting'?openCabinet(built,selection??{}):view==='body'?openCabinet(built):view==='back'?rear(built):view==='feet'?underside(s,built.envelope):elevationView(built,view,section,front,selectedShelf,selection);
  const notes={lighting:'Нажмите на полку или боковину, чтобы выбрать подсветку.',machining:'Нажмите на деталь шкафа или выберите её в списке.',body:s.sections+' секц. · полок '+shelves+' · плита '+s.thickness+' мм',sections:'Вид спереди · чистая ширина выделенной секции',
    feet:feet.length?'Установлено опор: '+feet.length+' · арт. '+s.feet.article:'Опоры не выбраны',
    plinth:plinthPanel(s)?'Планка '+plinthPanel(s).height+' мм · верхний зазор 3 мм':'Цоколь для этого исполнения отсутствует',
@@ -372,8 +379,8 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
     'Выберите дверь на схеме. Ручка Modus настраивается в параметрах рамки.':'Выберите дверь на схеме. Ручку можно перетащить.'):'Открытый шкаф'};
  let box;
  if(view==='sections'&&selection?.editor){
-   const scale=Math.min(328/s.width,258/(built.height+footHeight(s)));
-   const span=Math.max(146,s.width*scale+66);
+   const scale=Math.min(328/built.width,258/(built.height+footHeight(s)));
+   const span=Math.max(146,built.width*scale+66);
    box=[num(200-span/2),-8,num(span),311].join(' ');
  }
  return {svg:sheet(view,art,box),caption:notes[view]};

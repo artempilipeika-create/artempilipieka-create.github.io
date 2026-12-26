@@ -4,7 +4,7 @@ import {endMethod} from './case-fasteners.mjs';
 import {jointRows,dividerScheme} from './carcass-joints.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 
-import {plinthFeet,plinthFoot,plinthPanel} from './plinth-options.mjs';
+import {plinthFeet,plinthFoot,plinthBoards,trimAllowance,trimWidth} from './plinth-options.mjs';
 import {KITCHEN_FOOT_SIDE_MM,cornerSpec} from './furniture-core.mjs';
 import footMeshes from './plinth-foot-meshes.json' with {type:'json'};
 
@@ -163,8 +163,8 @@ export function nativeFeet(items,scene=items){
 export function feetDrawing(spec){
  const plan=footPlan(spec);
  if(!plan.length)return '';
- const {width:w,depth:d,thickness:t}=spec,scale=Math.min(320/w,165/d),h=d*scale,b=w*scale;
- const left=(360-b)/2,y=29;
+ const {width:w,depth:d,thickness:t}=spec,total=w+trimAllowance(spec),scale=Math.min(320/total,165/d),h=d*scale,b=w*scale;
+ const left=(360-total*scale)/2+trimWidth(spec.surround?.left)*scale,y=29;
  const rect=(x,y,w,h,fill)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'"/>';
  const circles=plan.map(p=>'<circle cx="'+(left+(p.x+w/2)*scale)+'" cy="'+(y+(p.z+d/2)*scale)+'" r="'+Math.max(3.4,10*scale)+'" fill="#08745e" stroke="white" stroke-width="1"/>').join('');
  let cursor=t;
@@ -175,8 +175,7 @@ export function feetDrawing(spec){
   const [x,z]=turn(leg.sole,p.yaw);
   return '<polygon points="'+outline+'" fill="#bfd8c9" stroke="#43755e"/><circle cx="'+(left+(p.x+x+w/2)*scale)+'" cy="'+(y+(p.z+z+d/2)*scale)+'" r="3" fill="#205a42"/>';
  }).join(''):'';
- const panel=plinthPanel(spec);
- const frontPanel=panel?rect(left+(w/2+panel.x-panel.width/2)*scale,y+(panel.z+d/2-t/2)*scale,panel.width*scale,t*scale,'#28755d'):'';
+ const frontPanel=plinthBoards(spec).map(panel=>rect(left+(w/2+panel.x-panel.width/2)*scale,y+(panel.z+d/2-t/2)*scale,panel.width*scale,t*scale,'#28755d')).join('');
  return '<svg viewBox="0 0 360 '+(h+68)+'" role="img" aria-label="Вид снизу: '+plan.length+(plan.length===4?' опоры':' опор')+'"><text x="180" y="18" text-anchor="middle">Задний край · '+spec.feet.rear+' мм</text>'+
  rect(left,y,b,h,'#ede0c9')+rect(left,y,t*scale,h,'#c4a67a')+rect(left+b-t*scale,y,t*scale,h,'#c4a67a')+strips+circles+outlines+frontPanel+
  '<text x="180" y="'+(y+h+24)+'" text-anchor="middle">Передний край · '+spec.feet.front+' мм</text></svg>';

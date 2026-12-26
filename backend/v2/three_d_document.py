@@ -460,7 +460,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
                     rows=[*rows,*_prime_fixings(2*per_edge,2*dowels_per_edge)]
                 else:
                     rows=[*rows,*_prime_fixings(per_edge)]
-    spacer=re.fullmatch(r'drawer-(\d+)-spacer-(left|right)',key)
+    spacer=re.fullmatch(r'drawer-(\d+)-spacer-(left|right)(?:-layer-[234])?',key)
     if spacer and it.get('height'):
         count=2*max(2,ceil((it['height']-50)/320)+1)
         slot,side=spacer.groups()

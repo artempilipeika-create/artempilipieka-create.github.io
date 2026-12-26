@@ -64,7 +64,8 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const bayShelf=b.axis==='horizontal'&&/^shelf-dryer-(?:floor|[0-4])$/.test(key);
   const turnPart=/^corner-(strip-edge-(body|face|end)|insert-(top|bottom))$/.test(key);
   const returnStrip=b.axis==='back'&&b.length===50&&b.thickness===18&&/^drawer-\d+-spacer-(left|right)-(nose|heel)$/.test(key);
-  const minLength=key==='oven-fixed'&&b.axis==='front'?40:/^vent-(?:mezz-)?[lr]\d$/.test(key)?40:bayShelf||/^shelf-(?:hood-floor|vent)-(?:left|right)(?:-\d+)?$/.test(key)?80:trimFace||returnStrip||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
+  const toeEnd=b.axis==='back'&&b.code==='1111'&&b.thickness===18&&/^plinth-(left|right)$/.test(key);
+  const minLength=toeEnd?(b.length===18?18:40):key==='oven-fixed'&&b.axis==='front'?40:/^vent-(?:mezz-)?[lr]\d$/.test(key)?40:bayShelf||/^shelf-(?:hood-floor|vent)-(?:left|right)(?:-\d+)?$/.test(key)?80:trimFace||returnStrip||kitchenFascia||toe||drawerSide(input.item_id)||/:drawer-0-0-face$/.test(input.item_id)||input.blank_edge_pull?40:100;
   const drawerFace=b.axis==='front'&&(input.blank_edge_pull||drawerMember(input.item_id,'\\d+-face'));
   const metalBoard=b.thickness===16&&(drawerMember(input.item_id,'\\d+-(bottom|rear)')||/^sink-(base|bridge|(left|right)-(bottom|rear))$/.test(key));
   const applianceShelf=/^(oven-support|micro-support|appliance-cap|appliance-back-(upper|lower)|appliance-insert)$/.test(key);
@@ -77,7 +78,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   const maxWidth=kitchenFascia?2680:b.axis==='back'?3000:1200;
   const kbBottom=b.axis==='horizontal'&&(kb?.mount==='bottom'&&key==='bottom'||/^kitchen-false-bottom-/.test(input.item_id))&&[16,18].includes(b.thickness)&&precise(b.width)&&[2,7].includes(Math.round(b.width*10)%10)&&Math.abs(b.width*10-Math.round(b.width*10))<1e-6;
   if(!kbBottom&&!(trimFace?precise(b.width):onHalfMm(b.width))||b.width<minWidth||b.width>maxWidth)return 'Ширина заготовки от '+minWidth+' до '+maxWidth+' мм с шагом 0,5 мм.';
-  if(input.assistant_carcass&&input.item_id===input.assistant_carcass.group_id+':plinth'&&b.code!=='1111')
+  if(input.assistant_carcass&&/^plinth(?:-left|-right)?$/.test(key)&&b.code!=='1111')
     return 'У цоколя шкафа ПВХ обязателен по четырём торцам.';
   if(input.assistant_carcass?.spec?.backThickness&&input.item_id===input.assistant_carcass.group_id+':back'){
     const all=(input.edging??input.assistant_carcass.spec.edging)?.mode==='premium';

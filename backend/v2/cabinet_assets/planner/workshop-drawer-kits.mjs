@@ -9,6 +9,18 @@ export function drawerKit(system,depth,height){
  return {product,size,kit:size?.kits.find(kit=>matches(kit.range,depth))};
 }
 
+// The internal metal front, sides and guides belong to the native kit.
+// Recover their mounted envelope from the same datums used for export.
+export function metalTravel(floor){
+ const {system,depth,height}=floor.drawer_kit;
+ const {product,kit}=drawerKit(system,depth,height);
+ if(!product?.inside||!kit?.boards)return null;
+ const panel=kit.boards.bottom,p=localPoint(floor,floor.rotation);
+ const low=floor.elevation_mm-panel.y,front=p.z-panel.z-panel.d/2;
+ return {x:p.x-panel.x,width:floor.width+panel.deduction,low,high:low+kit.height,
+  front,length:kit.length,axis:low+(kit.fragment?.railY??22.5)};
+}
+
 // The original BAZIS templates switch kits on an open lower bound. Keep
 // their front datum fixed and reduce only the depth fed to the template.
 export function fitMetalDrawer(system,{clearDepth,mountWidth,facadeHeight,inside,guideLength,boxHeight}){

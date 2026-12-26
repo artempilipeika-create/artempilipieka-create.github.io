@@ -1,12 +1,13 @@
 import {upperLeaves,upperPosts} from './kitchen-loft-hardware.mjs';
 import {assemblyRearGap,blankEdgeCode,handleCorner,cornerReveal,flushCorner} from './furniture-core.mjs';
 import {blankItem,validateBlank} from './blanks-model.mjs';
-import {footHeight} from './plinth-options.mjs';
+import {footHeight,trimWidth,floorSide} from './plinth-options.mjs';
+import {panelThickness} from './wardrobe-layout.mjs';
 import {backPanel,backSideTrim,backTrim,backCut,rearProjection} from './panel-machining.mjs';
 import {frameDepth,productionFront,foldExtension} from './wardrobe-hinge-layout.mjs';
 import {frontProjection} from './wardrobe-drawers.mjs';
 
-import {sideBottom,trimPieces,trimSides} from './wardrobe-trim-layout.mjs';
+import {sideBottom,trimPieces,trimSides,trimLimit} from './wardrobe-trim-layout.mjs';
 import {worldPoint,localPoint} from './blank-bindings.mjs';
 import {CARGO_FRONT_GAP} from './tall-cargo.mjs';
 export {trimSides};
@@ -47,6 +48,29 @@ export function cabinetPlacementItems(items){
  return loose;
 }
 
+// The roof, its joints, doors and openings stay at the original datum.
+// Only an exposed upright beside an inset roof can continue past it.
+function ceilingJoint(s,facades,upperTop){
+ const a=s.surround??{},cap=a.cap,upper=a.upper;
+ const auto=cap&&s.overallWidth!=null&&!s.kitchenModel&&!cap.fit&&cap.length==null;
+ const extensions={left:0,right:0},ends={left:-s.width/2,right:s.width/2};
+ for(const side of trimSides){
+  const sign=side==='left'?-1:1,t=a[side];
+  const topAtRoof=auto&&t&&(t.heightMode==='full'||!upper&&t.heightMode==='body'||
+   t.heightMode==='custom'&&Math.abs(sideBottom(s,side,t,facades)+t.height-upperTop)<.001);
+  if(cap?.fit==='over'||topAtRoof){
+   ends[side]+=sign*trimWidth(t);
+  }else if(auto&&!t&&(upper||(s.topFit??s.top??'inset')==='inset')){
+   const length=upper?.height??(s.height-(s.bottomFit==='overlay'?panelThickness(s,'bottom'):0)+(floorSide(s,side)?footHeight(s):0));
+   const key=upper?'mezz-'+side:side;
+   if(length+cap.height>trimLimit||s.machining?.[key]?.length||s.backMount?.kind==='rabbet')continue;
+   extensions[side]=cap.height;
+   ends[side]-=sign*(upper?s.thickness:panelThickness(s,side));
+  }
+ }
+ return {extensions,capX:cap?.length!=null?0:(ends.left+ends.right)/2,capLength:cap?.length??ends.right-ends.left};
+}
+
 export function surroundLayout(s,facades){
  const a=s.surround??{},bodyTop=footHeight(s)+s.height,upperTop=bodyTop+(a.upper?.height??0);
  const mezzanine=mezzanineGeometry(s);
@@ -71,9 +95,13 @@ export function surroundLayout(s,facades){
   maxZ=Math.max(maxZ,s.depth/2+19+special.returnWidth);
  }
  if(s.deskHutch)height=Math.max(height,bodyTop+s.deskHutch.height);
- const sides={},span=side=>a[side]?.kind==='end'?18:a[side]?.width??0;
- const over=a.cap?.fit==='over',capX=over?(span('right')-span('left'))/2:0;
- const capLength=over?s.width+span('left')+span('right'):a.cap?.length??s.width,capPlane=a.upper?mezzanine.front:sidePlane;
+ const sides={},over=a.cap?.fit==='over',capPlane=a.upper?mezzanine.front:sidePlane;
+ const {extensions,capLength,capX}=ceilingJoint(s,facades,upperTop);
+ if(s.overallWidth!=null&&a.cap?.length!=null){
+  const extra=(capLength-s.width)/2;
+  if(extra<0||extra>0&&trimSides.some(side=>extra!==trimWidth(a[side])))
+   throw Error('Закладная не стыкуется с боковыми деталями. Выберите автоматическую длину или задайте ширину корпуса '+s.width+' мм.');
+ }
  let minY=0;
  if(hasSurround(a)&&s.thickness!==18)throw Error('Для фальшпланок и антресоли выберите плиту корпуса 18 мм.');
  if(a.upper){
@@ -88,7 +116,7 @@ export function surroundLayout(s,facades){
  }
  for(const side of trimSides){
   const t=a[side];if(!t)continue;
-  const end=t.kind==='end',span=end?18:t.width,depth=end?t.depth:100;
+  const end=t.kind==='end',span=trimWidth(t),depth=end?t.depth:100;
   if(!end&&t.kind!=='filler')throw Error('Выберите исполнение боковой фальшпланки.');
   if(end){ranges(depth,40,1200,'Глубина торцевой стойки');ranges(t.projection,0,300,'Выступ от боковины');}
   else ranges(span,40,1200,'Ширина лица фальшпланки');
@@ -100,6 +128,11 @@ export function surroundLayout(s,facades){
   const top=mode==='custom'?bottom+t.height:mode==='body'?bodyTop:mode==='full'||belowCap||over?upperTop:upperTop+(a.cap?.height??0);
   if(s.overallHeight!=null&&top+s.elevation>s.overallHeight+.00001)throw Error('Боковая деталь выходит выше заданной общей высоты шкафа.');
   if(belowCap&&bottom<upperTop+a.cap.height&&top>upperTop)throw Error('Закладная пересекает боковую деталь. Выберите высоту планки до закладной или измените её длину.');
+  if(s.overallWidth!=null&&a.cap){
+   const target=upperTop+(belowCap?0:a.cap.height);
+   if(top<target-.001||front<=capPlane-100||front-depth>=capPlane)
+    throw Error('Зазор у потолочной закладной '+(side==='left'?'слева':'справа')+'. Проверьте высоту и выступ боковой детали или выберите автоматическую длину закладной.');
+  }
   const pieces=trimPieces(bottom,top,t.split,a.upper?bodyTop:null),h=top-bottom;
   sides[side]={end,span,depth,bottom,h,x,front,sign,pieces};
   minY=Math.min(minY,bottom);
@@ -111,7 +144,7 @@ export function surroundLayout(s,facades){
   minX=Math.min(minX,capX-capLength/2);maxX=Math.max(maxX,capX+capLength/2);
   minZ=Math.min(minZ,capPlane-100);maxZ=Math.max(maxZ,capPlane);
  }
- return {sides,bodyTop,upperTop,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
+ return {sides,bodyTop,upperTop,extensions,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
 }
 
 export function surroundParts(s,g,prefix,options={}){
@@ -141,11 +174,12 @@ export function surroundParts(s,g,prefix,options={}){
   const back=backPanel(upper),trim=backTrim(upper.backMount);
   const machining=key=>{
    const cut=backCut(upper,key,0);
+   if(cut?.kind==='groove'&&g.extensions?.[key])cut.end=(cut.end??0)+g.extensions[key];
    return cut?{blank_machining:[cut]}:{};
   };
   for(const [side,sign] of [['left',-1],['right',1]]){
    const cutback=backSideTrim(upper.backMount,side);
-   board('mezz-'+side,'Антресоль · '+sideNames[side].toLowerCase()+' стойка','side',u.height,d-cutback,sign*(w-18)/2,y,shift+cutback/2,'1011',machining(side));
+   board('mezz-'+side,'Антресоль · '+sideNames[side].toLowerCase()+' стойка','side',u.height+(g.extensions?.[side]??0),d-cutback,sign*(w-18)/2,y,shift+cutback/2,'1011',machining(side));
   }
   const joint=s.kitchenModel==='tall-cargo'?{blank_shelf:'board/confirmat',blank_binding:{
    left_id:prefix+':mezz-left',right_id:prefix+':mezz-right',gap_left_mm:0,gap_right_mm:0,depth_offset_mm:trim/2-backSideTrim(upper.backMount,'left')/2,mounting:'none'}}:{};

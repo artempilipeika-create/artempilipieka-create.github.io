@@ -2,10 +2,11 @@ import {wardrobeHardware} from './wardrobe-aks-native.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
 import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
-import {settingFor,usesDivider} from './wardrobe-hinge-layout.mjs';
+import {settingFor,usesDivider,fitAutomaticHinges} from './wardrobe-hinge-layout.mjs';
+import {fitSwingPads} from './wardrobe-drawers.mjs';
 import {rowFrontMode,refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {footPlan} from './wardrobe-feet.mjs';
-import {lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
+import {bodyWidth,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {footHeight} from './plinth-options.mjs';
 import {validateJoints,nativeCarcassJoints,jointOptions,defaultDividerJoints,minimumDividerCamDepth,supportsCarcassJoints} from './carcass-joints.mjs';
 import {buildCarcass} from './carcass-model.mjs';
@@ -26,6 +27,39 @@ function hingesInGaps(built,bank){
   const edge=h.side==='left'?bank.left:bank.right;
   return Math.abs(h.x-edge)<.01&&bank.faces.some((f,i)=>i&&h.y-zero>bank.faces[i-1].y+bank.faces[i-1].height&&h.y-zero<f.y);
  }).length;
+}
+
+// If an entire set of axes was forced outside a bank by narrow reveals,
+// try one more stock layer. Keep it only if the physical fit improves.
+function fitNarrowReveals(spec,build,original){
+ if(original.drawerIssues.length)return original;
+ let fitted=original;
+ const zero=spec.elevation+(spec.feet?.article==='118779'?0:footHeight(spec));
+ for(const [slot,bank] of (spec.drawerBanks??[]).entries()){
+  if(bank?.kind!=='internal'||!bank.layout||bank.gap>=18||bank.faces.length<2||bank.faces.some(f=>f.system))continue;
+  const b=fitted.drawerBanks[slot],trial={...bank};
+  const missed=['left','right'].filter(side=>{
+   const pad=side==='left'?b.spacerL:b.spacerR,edge=side==='left'?b.left:b.right;
+   if(!pad||pad>=72||b.hingeAxes?.[side]?.length)return false;
+   if(!fitted.hingeLocations.some(h=>h.side===side&&Math.abs(h.x-edge)<.01&&h.target-zero>=b.base&&h.target-zero<=b.top))return false;
+   trial[side==='left'?'spacerLeftMm':'spacerRightMm']=pad+18;
+   return true;
+  });
+  if(!missed.length)continue;
+  spec.drawerBanks[slot]=trial;
+  try{
+   const candidate=build(),row=candidate.drawerBanks[slot];
+   if(!candidate.drawerIssues.length&&hingesInGaps(candidate,row)>hingesInGaps(fitted,b)&&
+      missed.every(side=>row.hingeAxes?.[side]?.length)){
+    fitted=candidate;
+    continue;
+   }
+  }catch{
+   // A selected guide, fixed face width or narrow opening can rule out the extra layer.
+  }
+  spec.drawerBanks[slot]=bank;
+ }
+ return fitted;
 }
 
 function fitCupClearance(spec,build,original){
@@ -78,8 +112,10 @@ function fitDrawerHingeDepths(spec,group_id){
   bank.hingeDepthFit='recessed';
   try{
    const trial=build(),recessed=trial.drawerBanks[slot];
-   if(recessed.hingeSetback>0&&!cuts(recessed)&&trial.drawerIssues.every(issue=>fitted.drawerIssues.includes(issue))&&
-       (trial.drawerIssues.length<issues||drift(trial,recessed)<=misplaced&&(notches||drift(trial,recessed)<misplaced))){
+   if(recessed.hingeSetback>0&&!cuts(recessed)&&
+       trial.drawerIssues.every(issue=>fitted.drawerIssues.includes(issue))&&
+       (trial.drawerIssues.length<issues||hingesInGaps(trial,recessed)>=hingesInGaps(fitted,current)&&
+        drift(trial,recessed)<=misplaced&&(notches||drift(trial,recessed)<misplaced))){
     delete bank.hingeClearanceMm;
     fitted=trial;
     continue;
@@ -89,7 +125,7 @@ function fitDrawerHingeDepths(spec,group_id){
   }
   delete bank.hingeDepthFit;
  }
- return fitted;
+ return fitNarrowReveals(spec,build,fitted);
 }
 
 import {assignHinges} from './case-settings.mjs';
@@ -108,6 +144,12 @@ export function wardrobeSpec(f){
  if(f.dresser)spec.dresser=structuredClone(f.dresser);
  if(f.dresser?.installation==='wall'&&f.hanger)spec.hanger=f.hanger;
  if(f.gluedPanels?.length)spec.gluedPanels=[...f.gluedPanels];
+ if(f.overallWidth!=null){
+  if(!Number.isInteger(f.overallWidth)||f.overallWidth<200||f.overallWidth>4800)throw Error('Общая ширина шкафа должна быть от 200 до 4800 мм.');
+  spec.width=bodyWidth(f);
+  if(!Number.isInteger(spec.width)||spec.width<200||spec.width>2400)throw Error('На корпус остаётся '+spec.width+' мм. Допустимо от 200 до 2400 мм. Проверьте общую ширину и боковые планки.');
+  if(f.surround?.left||f.surround?.right||f.surround?.cap)spec.overallWidth=f.overallWidth;
+ }
  if(f.overallHeight!=null){
   if(!Number.isInteger(f.overallHeight)||f.overallHeight<200||f.overallHeight>5000)throw Error('Общая высота от пола должна быть от 200 до 5000 мм.');
   // Older, deliberately taller bespoke trims can project above the ceiling panel.
@@ -169,9 +211,14 @@ export function wardrobeSpec(f){
  for(const row of rows)for(const value of row)choice(value,spec.thickness);
  if(!rows.some(row=>row.some(value=>value!==defaultShelf)))delete spec.shelfChoices;
  if(spec.drawerBanks)spec.drawerBanks=fitNicheBanks(spec,spec.drawerBanks);
+ if(spec.drawerBanks){
+  fitAutomaticHinges(spec);
+  fitSwingPads(spec);
+ }
  refreshPullGroups(spec);
  const group_id='questionnaire';
  const built=fitDrawerHingeDepths(spec,group_id);
+ if(spec.overallWidth!=null&&built.width!==spec.overallWidth)throw Error('Деталь выступает за общую ширину шкафа на '+(built.width-spec.overallWidth)+' мм. Проверьте длину закладной и выступ фасада.');
  if(spec.lighting){
    const eligible=new Set(built.parts.filter(canLight).map(p=>p.key));
    spec.lighting=Object.fromEntries(Object.entries(spec.lighting).filter(([key])=>eligible.has(key)));
@@ -189,7 +236,7 @@ export function wardrobeSpec(f){
    if(!Object.keys(spec.machining).length)delete spec.machining;
  }
  const fixedShelves=rows.some(row=>row.includes('board/confirmat')||row.includes('board/cam_dowel'));
- const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed');
+ const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed'||b?.spacerLeftMm||b?.spacerRightMm);
  if(fixedShelves||primeDrawers||spec.joints||spec.dividerJoints){
   const panels=built.items.map(i=>({...i,assistant_carcass:{spec,group_id}}));
   if(fixedShelves||spec.joints||spec.dividerJoints)nativeCarcassJoints(panels);

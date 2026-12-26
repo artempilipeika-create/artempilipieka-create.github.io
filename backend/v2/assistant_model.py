@@ -583,6 +583,8 @@ class DrawerBank(StrictModel):
     columnOpening: int | None = Field(default=None,ge=0,le=9,strict=True,exclude_if=lambda v:v is None)
     hingeClearanceMm: Literal[5] | None = Field(default=None,exclude_if=lambda v:v is None)
     hingeDepthFit: Literal['recessed'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    spacerLeftMm: Literal[36,54,72] | None = Field(default=None,exclude_if=lambda v:v is None)
+    spacerRightMm: Literal[36,54,72] | None = Field(default=None,exclude_if=lambda v:v is None)
     railFamily: Literal['ball','concealed'] | None = Field(default=None,exclude_if=lambda v:v is None)
     opening: Literal['soft','push'] | None = Field(default=None,exclude_if=lambda v:v is None)
     faceFixing: Literal['cam','plank'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -837,7 +839,7 @@ class SurroundUpper(StrictModel):
 class SurroundCap(StrictModel):
     height: int = Field(ge=40, le=1200, strict=True)
     length: int | None = Field(default=None, ge=100, le=3000, strict=True, exclude_if=lambda v:v is None)
-    fit: Literal['over'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    fit: Literal['over','body'] | None = Field(default=None, exclude_if=lambda v:v is None)
 
 class WardrobeSurround(StrictModel):
     left: SurroundSide | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -1292,6 +1294,7 @@ class CarcassDesign(CarcassSpec):
     kitchenModel: Literal['base-cargo','base-geo','base-basket','base-swing','base-sink','base-vitrine','wall-swing','wall-dryer','wall-vitrine','wall-loft','base-corner','wall-corner','base-oven','base-dishwasher','base-drawer-unit','tall-appliance','tall-storage','tall-open','tall-vitrine','tall-fridge','tall-cargo'] | None = Field(default=None, exclude_if=lambda value: value is None)
 
     overallHeight: int | None = Field(default=None, ge=200, le=5000, strict=True, exclude_if=lambda v:v is None)
+    overallWidth: int | None = Field(default=None, ge=200, le=4800, strict=True, exclude_if=lambda v:v is None)
     surround: WardrobeSurround | None = Field(default=None, exclude_if=lambda v:v is None)
     lightKit: LightingKit | None = Field(default=None, exclude_if=lambda v: v is None)
     lighting: dict[PanelCutKey,Annotated[list[LightingLine],Field(min_length=1,max_length=32)]] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
@@ -1311,7 +1314,7 @@ class CarcassDesign(CarcassSpec):
 
     def cap_overlaps_side(self,side):
         cap=self.surround.cap
-        if not cap or not cap.fit and (cap.length or self.width)<=self.width:
+        if not cap or cap.fit!='over' and (cap.length or self.width)<=self.width:
             return False
         if side.kind=='filler':
             return True
@@ -1366,6 +1369,11 @@ class CarcassDesign(CarcassSpec):
         if side.split=='joint' and (joint-low<100-.00001 or top-joint<100-.00001):
             raise ValueError('По обе стороны стыка антресоли нужно по 100 мм или больше.')
         cap=self.surround.cap
+        if self.overallWidth is not None and cap:
+            underside=self.assembly_top-cap.height
+            at_roof=not cap.fit and not cap.length and abs(top-underside)<.001
+            if not at_roof and top < (underside if self.cap_overlaps_side(side) else self.assembly_top)-.001:
+                raise ValueError('Зазор у потолочной закладной. Проверьте высоту боковой детали.')
         if cap and (self.overallHeight is not None or side.start or side.split or cap.fit) and self.cap_overlaps_side(side):
             underside=self.assembly_top-cap.height
             if low<self.assembly_top and top>underside+.00001:
@@ -2300,6 +2308,15 @@ class CarcassDesign(CarcassSpec):
                     raise ValueError('Выберите подходящие к фасаду и боковине петли.')
             if not want_glass and any(not value.startswith('board/') for row in self.shelfChoices or [] for value in row):
                 raise ValueError('Для распашного шкафа выберите полки из ЛДСП.')
+        if self.overallWidth is not None:
+            a = self.surround
+            left, right = (18 if t and t.kind=='end' else t.width if t else 0
+                           for t in ((a.left, a.right) if a else (None, None)))
+            if self.width + left + right != self.overallWidth:
+                raise ValueError('Ширина корпуса и боковых планок не совпадает с общей шириной шкафа.')
+            if a and a.cap and a.cap.length and a.cap.length != self.width:
+                if left != right or a.cap.length != self.overallWidth:
+                    raise ValueError('Закладная не стыкуется с боковыми деталями. Проверьте её длину.')
         if self.overallHeight is not None and self.overallHeight!=self.assembly_top:
             raise ValueError('Общая высота от пола должна включать отметку установки, опоры, корпус, антресоль и закладную.')
         if self.surround:
@@ -2446,6 +2463,11 @@ class CarcassDesign(CarcassSpec):
                                     post=self.door_divider_axes().index(self.door_seam())
                                     if side=='left' and i==post and (not shared or right_bank):right=18
                                     if side=='right' and i==post+1 and not right_bank:left=18
+                    if bank.spacerLeftMm or bank.spacerRightMm:
+                        if (not inside or self.coupeMS161 or not self.front or
+                                bank.spacerLeftMm and not left or bank.spacerRightMm and not right):
+                            raise ValueError('Проставки нужны только со стороны петель внутренних шуфляд.')
+                        left, right = bank.spacerLeftMm or left, bank.spacerRightMm or right
                     pads=(bank.coupeLeft,bank.coupeRight)
                     if any(pads):
                         if not self.coupeMS161 or not inside or (50 in pads and self.thickness!=18):

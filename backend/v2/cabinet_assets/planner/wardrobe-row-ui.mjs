@@ -5,6 +5,7 @@ import {backFitControls} from './wardrobe-back.mjs';
 import {resizeRowCabinet,alignWardrobes} from './wardrobe-row.mjs';
 import {setRowFront,shelfLayouts,divisionPreset,doorSettings,rowControls,frontWidthControls} from './wardrobe-door-ui.mjs';
 import {lowerBodyHeight} from './wardrobe-trim-layout.mjs';
+import {trimAllowance,trimWidth} from './plinth-options.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {rowFrontMode} from './wardrobe-row-fronts.mjs';
 import {doorShelfOptions,baseWardrobeDoors} from './wardrobe-door-layout.mjs';
@@ -48,14 +49,15 @@ function diagram(row,room,selected,choose){
  gap(row.left,'row-allowance');
  for(const [i,c] of row.cabinets.entries()){
   const part=button('',()=>choose(i)),mode=frontMode(c.fields.front);
-  part.style.flexGrow=c.fields.width/span;part.setAttribute('aria-label',c.name??'Шкаф '+(i+1));part.setAttribute('aria-pressed',String(i===selected));
+  const total=c.fields.width+trimAllowance(c.fields),offset=trimWidth(c.fields.surround?.left);
+  part.style.flexGrow=total/span;part.setAttribute('aria-label',c.name??'Шкаф '+(i+1));part.setAttribute('aria-pressed',String(i===selected));
   part.style.position='relative';
   try{
-   const {height,width}=c.fields;
+   const {height}=c.fields;
    for(const door of mode==='none'?[]:baseWardrobeDoors(rowSpec(c.fields))){
     const leaf=node('i');
-    Object.assign(leaf.style,{position:'absolute',left:100*door.left/width+'%',bottom:100*door.bottom/height+'%',
-      width:100*door.width/width+'%',height:100*door.height/height+'%'});
+    Object.assign(leaf.style,{position:'absolute',left:100*(offset+door.left)/total+'%',bottom:100*door.bottom/height+'%',
+      width:100*door.width/total+'%',height:100*door.height/height+'%'});
     part.append(leaf);
    }
   }catch(e){part.title=e.message;}
@@ -134,8 +136,9 @@ export class WardrobeRowUI{
   if(c){
    const editor=node('fieldset'),fields=node('div');fields.className='wardrobe-row-fields';
    editor.append(node('legend','Параметры шкафа'),fields);body.append(editor);
-   select(fields,'Выбранный шкаф',row.cabinets.map((cab,i)=>[i,(cab.name??'Шкаф '+(i+1))+' · '+cab.fields.width+' мм']),this.selected,i=>{this.selected=Number(i);});
-   number(fields,'Ширина шкафа, мм',c.fields.width,200,2400,n=>resizeRowCabinet(c,n));
+   select(fields,'Выбранный шкаф',row.cabinets.map((cab,i)=>[i,(cab.name??'Шкаф '+(i+1))+' · '+(cab.fields.width+trimAllowance(cab.fields))+' мм']),this.selected,i=>{this.selected=Number(i);});
+   const trim=trimAllowance(c.fields);
+   number(fields,'Ширина шкафа, мм',c.fields.width+trim,200+trim,2400+trim,n=>resizeRowCabinet(c,n-trim));
    const f=c.fields,box=surroundLayout(f);
    number(fields,'Высота от пола, мм',box.height+(f.elevation??0),200,room.height,n=>{
     const draft={...f,overallHeight:n};draft.height=lowerBodyHeight(draft);

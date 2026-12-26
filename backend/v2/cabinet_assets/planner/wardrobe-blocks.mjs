@@ -78,8 +78,8 @@ function generatedLabel(key,base,group) {
  if(key.startsWith('rail-'))return base==='Царга '+({front:'передняя',rear:'задняя','rear-lower':'задняя нижняя'}[key.slice(5)]);
  let match=/^divider-(\d+)$/.exec(key);
  if(match)return base==='Перегородка '+(+match[1]+1);
- match=/^drawer-(\d+)-spacer-(left|right)$/.exec(key);
- if(match)return base==='Проставка 18 мм '+(match[2]==='left'?'слева':'справа')+separator+'секция '+(sectionOf(+match[1])+1);
+ match=/^drawer-(\d+)-spacer-(left|right)(?:-layer-([234]))?$/.exec(key);
+ if(match)return base==='Проставка 18 мм '+(match[2]==='left'?'слева':'справа')+separator+'секция '+(sectionOf(+match[1])+1)+(match[3]?separator+'слой '+match[3]:'');
  match=/^shelf-base-(\d+)$/.exec(key);
  if(match)return base==='Закреплённая полка под шуфлядами'+separator+'секция '+(+match[1]+1);
  match=/^shelf-(\d+)-(\d+)$/.exec(key);

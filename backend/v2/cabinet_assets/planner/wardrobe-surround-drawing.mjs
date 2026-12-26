@@ -1,4 +1,5 @@
 import {footHeight} from './plinth-options.mjs';
+import {panelThickness} from './wardrobe-layout.mjs';
 import {drawerFacades} from './wardrobe-door-layout.mjs';
 import {trimSides} from './wardrobe-surround.mjs';
 
@@ -28,8 +29,10 @@ export function surroundDrawing(built,view){
  const board=(x,y,w,h,fill)=>rect(X(x),Y(y+h),w*k,h*k,fill);
  const feet=footHeight(s),w=s.width,lo=-w/2;
  let art=board(lo,feet,w,s.height,'#f0f4f1');
- const plinth=built.parts.find(p=>p.key==='plinth')?.item;
- if(plinth)art+=board(plinth.x-plinth.width/2,0,plinth.width,plinth.height,'#d6ded5');
+ for(const {item:p,key} of built.parts.filter(p=>p.key.startsWith('plinth'))){
+  art+='<g data-plinth="'+key+'"><title>Цоколь '+number(p.width)+' × '+number(p.height)+' мм</title>'+
+   board(p.x-p.width/2,0,p.width,p.height,'#d6ded5')+'</g>';
+ }
  if(!s.front){
   for(const p of built.parts.filter(p=>p.key.startsWith('shelf-')||p.key.startsWith('divider-'))){
    const it=p.item;art+=board(it.x-it.width/2,it.elevation_mm-s.elevation+(s.feet?.article==='118779'?10:0),it.width,it.height,'#c4d2ca');
@@ -60,7 +63,13 @@ export function surroundDrawing(built,view){
    art+='</g>';
   }
  }
- if(a.cap)art+=board(g.capX-g.capLength/2,g.upperTop,g.capLength,a.cap.height,cap);
+ if(a.cap){
+  for(const side of trimSides)if(g.extensions[side]){
+   const t=a.upper?s.thickness:panelThickness(s,side),x=side==='left'?lo:w/2-t;
+   art+='<g data-ceiling-side="'+side+'"><title>Стойка до потолка</title>'+board(x,g.upperTop,t,g.extensions[side],sideColor[side])+'</g>';
+  }
+  art+=board(g.capX-g.capLength/2,g.upperTop,g.capLength,a.cap.height,cap);
+ }
  const left=X(g.minX),right=X(g.maxX),top=Y(g.height);
  art+=line(left,311,right,311)+line(left,308,left,315)+line(right,308,right,315)+label((left+right)/2,328,g.width+' мм','middle',12);
  const dimX=right+14;
@@ -89,7 +98,8 @@ export function surroundDrawing(built,view){
   row=y+20+span;
  }
  const terms=[w,...trimSides.map(side=>g.sides[side]?.span??0).filter(Boolean)];
- const widthText=g.width===terms.reduce((n,x)=>n+x,0)&&terms.length>1?terms.join(' + ')+' = '+g.width:g.width;
+ const widthText=s.overallWidth!=null&&terms.length>1?[g.width,...terms.slice(1)].join(' − ')+' = '+w+' мм по корпусу, всего '+g.width:
+  g.width===terms.reduce((n,x)=>n+x,0)&&terms.length>1?terms.join(' + ')+' = '+g.width:g.width;
  return {svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 '+(row+5)+'" role="img" aria-label="Шкаф в сборе" data-view="'+view+'">'+art+'</svg>',
   caption:'Ширина по месту '+widthText+' мм. От пола до верха '+number(total)+' мм.'};
 }

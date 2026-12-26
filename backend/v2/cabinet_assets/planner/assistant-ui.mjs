@@ -11,7 +11,7 @@ import {edgingControls} from './edging.mjs';
 import {wardrobeNames,nextCabinetName} from './wardrobe-blocks.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {hasSurround,surroundFace,surroundLayout} from './wardrobe-surround.mjs';
-import {prepareHeightFields,lowerBodyHeight,trimSides} from './wardrobe-trim-layout.mjs';
+import {prepareHeightFields,updateBodySize,trimSides} from './wardrobe-trim-layout.mjs';
 import {heightControl,updateHeights,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
@@ -429,13 +429,14 @@ export class AssistantUI{
  }
  changed(rebuild=false){
   if(!this.isDresser&&!this.isDesk){
-   this.fields.height=lowerBodyHeight(this.fields);
+   updateBodySize(this.fields);
    try{refitFrontWidths(this.fields);}catch{/* The preview reports invalid sizes while typing. */}
   }
   const old=this.layoutAnchor;
   if(old&&!this.isDresser){
     const changed=Object.keys({...old.fields,...this.fields}).filter(k=>!sameAssistantSpec(old.fields[k],this.fields[k]));
     const layout=['sections','sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks','nicheSplits','drawerBanks','dividerPositions','dividerJoints','clearLayout','drawerFixing','rods','fittings','doorFittings','lighting','lightKit','surround'];
+    if(changed.includes('surround'))layout.push('width','height');
     if(changed.includes('sectionShelves'))layout.push('machining');
     if(changed.length&&this.step<=2&&changed.every(k=>layout.includes(k))){
       this.layoutUndo.push(old);if(this.layoutUndo.length>20)this.layoutUndo.shift();
@@ -514,7 +515,7 @@ export class AssistantUI{
   }this.form.append(nav);
  }
  render(){
-  if(!this.isDresser&&!this.isDesk)this.fields.height=lowerBodyHeight(this.fields);
+  if(!this.isDresser&&!this.isDesk)updateBodySize(this.fields);
   const preview=buildPreview(this);this.previewBuilt=preview.built??null;
   const editorKey=this.step===2?[this.activeSection,this.interior,this.nicheIndex,this.column,this.gapIndex].join('/'):this.step===1?'shelves/'+this.activeSection:'';
   const keep=editorKey&&editorKey===this.editorKey;
@@ -596,7 +597,7 @@ export class AssistantUI{
    name.value=this.cabinetName;name.setAttribute('aria-label','Название шкафа');
    name.oninput=()=>{this.cabinetName=name.value;this.invalidate();};label.append(name);this.form.append(label);
    const sliding=Boolean(this.fields.coupeMS161);
-   this.number('width','Ширина, мм',sliding?500+2*this.fields.thickness:200,2400);heightControl(this);this.number('depth','Глубина ЛДСП, мм',sliding?300:200,1200);
+   this.number('overallWidth','Ширина, мм',sliding?500+2*this.fields.thickness:200,4800);heightControl(this);this.number('depth','Глубина ЛДСП, мм',sliding?300:200,1200);
    if(sliding){
     const space=el('p');space.dataset.coupeDepth='';this.form.append(space);
     this.form.append(el('small','На шаге «Фасады» выберите профиль Modus, от 2 до 5 раздвижных дверей, вставки и фурнитуру.'));
@@ -1061,7 +1062,9 @@ export class AssistantUI{
    const splitAxes=built.drawerBanks?.some(b=>b?.internal)&&built.hingeLocations?.find((h,i,list)=>
     list.some(other=>other.target===h.target&&other.y!==h.y));
    const peer=splitAxes&&built.hingeLocations.find(h=>h.target===splitAxes.target&&h.y!==splitAxes.y);
+   const hingeWarning=built.drawerBanks?.find(b=>b?.hingeWarning)?.hingeWarning;
    this.description.textContent=built.rodIssues.length?built.rodIssues.join(' '):built.drawerIssues.length?built.drawerIssues.join(' '):
+    hingeWarning?hingeWarning:
     splitAxes?'Оси петель на высоте '+splitAxes.y+' и '+peer.y+' мм от пола. Разница '+Number(Math.abs(splitAxes.y-peer.y).toFixed(3))+' мм из-за шуфляд или встречного крепежа. Проверьте заглубление блока и отступ петель.':
     view==='sections'?'Нажмите на нишу или размер. Полку, штангу и перегородку можно перетащить.':caption;
    if(this.interior!=='rod'&&built.rods.length&&this.fields.depth<500)this.description.textContent+=' Глубина корпуса '+this.fields.depth+' мм. Проверьте место для плечиков перед фасадом.';
@@ -1157,6 +1160,7 @@ export class AssistantUI{
      .map(key=>[key,this.photoPlan.dimensions[key]]));
     const body=resizePhotoBody(this.fields,fixed,'finished');
     if(Object.keys(body).some(key=>body[key]!==this.fields[key])){
+     if(this.fields.overallWidth!=null&&body.width!=null)this.fields.overallWidth+=body.width-width;
      if(overallHeight!=null&&body.height!=null)this.fields.overallHeight=overallHeight+body.height-height;
      Object.assign(this.fields,body);
      // Keep the new automatic size as the baseline for detecting manual edits.

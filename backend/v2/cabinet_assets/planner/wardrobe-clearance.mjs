@@ -11,7 +11,7 @@ import {featureBox,FEATURES,wallPanels,WALLS} from './room-plan.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {hingeCatalogue,installedSide} from './wardrobe-hinge-layout.mjs';
 import {doorLabel,doorSide} from './wardrobe-door-layout.mjs';
-import {drawerKit} from './workshop-drawer-kits.mjs';
+import {drawerKit,metalTravel} from './workshop-drawer-kits.mjs';
 
 const rad=Math.PI/180,zero=[0,0,0],epsilon=.00001;
 export const maxOpening=105; // PRIME by AKS 112595, manufacturer opening angle.
@@ -321,7 +321,19 @@ export function clearanceSession(items,entries,room,motion){
   for(const b of motion.externalPulls??[])fixedForFrames.push({...placed(b.name,
    {lo:[b.minX,b.minY,b.minZ],hi:[b.maxX,b.maxY,b.maxZ]},0,zero),itemId:b.id});
  }
- const faces=items.filter(it=>slidingKey(it)&&(it.item_id.endsWith('-face')||it.item_id.includes(':basket-face-')));
+ const metal=new Map();
+ for(const it of items)if(it.drawer_kit){
+  const box=metalTravel(it);
+  if(box)metal.set(it,box);
+ }
+ function movableShapes(it,slide=0){
+  const box=metal.get(it);
+  if(!box)return shapes(it,0,slide,group(it));
+  const yaw=-(it.rotation||0)*rad;
+  const origin=point([box.x,box.low,box.front+slide],Math.cos(yaw),Math.sin(yaw),zero);
+  return [placed(it.name,{lo:[-box.width/2,0,-box.length],hi:[box.width/2,box.high-box.low,0]},yaw,origin)];
+ }
+ const faces=items.filter(it=>slidingKey(it)&&(metal.has(it)||it.item_id.endsWith('-face')||it.item_id.includes(':basket-face-')));
  function first(movable,obstacles,v){
   let result=null;
   for(const a of movable)for(const b of obstacles){
@@ -331,7 +343,7 @@ export function clearanceSession(items,entries,room,motion){
   return result;
  }
  function drawerPieces(key,slide){
-  return items.filter(it=>own(it)&&slidingKey(it)===key).flatMap(it=>shapes(it,0,slide,group(it)));
+  return items.filter(it=>own(it)&&slidingKey(it)===key).flatMap(it=>movableShapes(it,slide));
  }
  // Sweep the actual four basket envelopes and their frames. Use the same
  // piecewise path as WardrobeMotion, including the transverse middle stage.
@@ -381,7 +393,7 @@ export function clearanceSession(items,entries,room,motion){
    return outside<inside?{time:outside/inside,obstacle:stop?.obstacle??'Наружный фасад'}:null;
   }
   const face=items.find(it=>own(it)&&(it.item_id.endsWith(':drawer-'+key+'-face')||key.startsWith('basket-')&&slidingKey(it)===key))
-    ??items.find(it=>own(it)&&it.assistant_carcass.spec?.coupeMS161&&it.drawer_kit&&slidingKey(it)===key);
+    ??items.find(it=>own(it)&&metal.has(it)&&slidingKey(it)===key);
   if(!face)return null;
   const travel=drawerStroke(items,motion.id,key),yaw=-(face.rotation||0)*rad;
   let blocked=null;
@@ -400,7 +412,8 @@ export function clearanceSession(items,entries,room,motion){
   }
   const fixed=items.filter(it=>own(it)&&it.blank_axis==='side').flatMap(it=>fronts(group(it),true)
    .map(p=>placed(p.label,p,-(it.rotation||0)*rad,[it.x,it.elevation_mm,it.z])));
-  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...walls],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
+  const spacers=items.filter(it=>own(it)&&it.item_id.includes('-spacer-')&&it.blank_axis==='side').flatMap(it=>shapes(it));
+  const hit=first(drawerPieces(key,0),[...doors(),...fixed,...spacers,...walls],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
   return blocked&&(!hit||blocked.time<=hit.time)?blocked:hit;
  }
  function wallAllowance(leaf,obstacle,target){
@@ -422,7 +435,7 @@ export function clearanceSession(items,entries,room,motion){
  function swing(leaf,from,to){
   const movingDrawer=motion.shown&&motion.extension>0?drawerPieces(motion.shown,motion.extension*drawerStroke(items,motion.id,motion.shown)):[];
   const closedFaces=faces.filter(it=>!own(it)||slidingKey(it)!==motion.shown||!motion.extension);
-  let obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...closedFaces.flatMap(it=>shapes(it,0,0,group(it))),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
+  let obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...closedFaces.flatMap(it=>movableShapes(it)),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
   if(frames.has(leaf)){
    // Include the cabinet's own fittings and extended internal drawers, not
    // just the other visible doors. Prune distant bodies once per sweep.

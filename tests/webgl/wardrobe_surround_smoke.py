@@ -209,6 +209,7 @@ def legacy_copy(projects, source_id):
         b['assistant_carcass']['position'] = new_position.copy()
         spec = b['assistant_carcass']['spec']
         spec.pop('overallHeight', None)
+        spec.pop('overallWidth', None)
         spec['surround'].pop('left', None)
         right = spec['surround']['right']
         right.update(heightMode='custom', height=2753, bottom=97)
@@ -237,6 +238,13 @@ def surround_scenarios(page, projects, first_id):
     left, right = open_surround(form)
     expect(field(form, TOTAL_HEIGHT)).to_have_value('2850')
     field(left, 'Исполнение слева').select_option('filler')
+    field(right, 'Исполнение справа').select_option('filler')
+    for box in (left, right):
+        field(box, 'Ширина лица, мм').fill('50')
+        field(box, 'Нижний край планки').select_option(label='От корпуса')
+        expect(box.locator('[data-trim-result]')).to_contain_text('цоколь до стены, ещё 50 мм')
+    expect(form.locator('[data-body-width]')).to_contain_text('1000 − 50 − 50 = 900 мм')
+    expect(form.locator('[data-plinth="plinth"] title')).to_have_text('Цоколь 1000 × 97 мм')
     field(left, 'Ширина лица, мм').fill('100')
     field(left, 'Высота боковой детали').select_option('assembly')
     field(left, 'Нижний край планки').select_option('floor')
@@ -265,7 +273,7 @@ def surround_scenarios(page, projects, first_id):
     expect(left_cuts).to_contain_text('в раскрой 2270 + 580 мм')
     expect(right.locator('[data-trim-result="right"]')).to_contain_text('в раскрой 2750 мм')
     drawing = form.locator('.wardrobe-figure svg[data-view="surround"]')
-    expect(drawing).to_contain_text('1118 мм')
+    expect(drawing).to_contain_text('1000 мм')
     expect(drawing).to_contain_text('2850 мм')
     expect(drawing.locator('[data-filler-plan="left"]')).to_have_count(1)
     diagram_controls(page, form)
@@ -284,7 +292,8 @@ def surround_scenarios(page, projects, first_id):
     picture(upper, '72258')
     finish(page, form)
     first_group, spec, parts = panels(projects, first_id)
-    assert (spec['width'], spec['height'], spec['overallHeight'], spec['feet']['article']) == (1000, 2170, 2850, '86502')
+    assert (spec['width'], spec['height'], spec['overallHeight'], spec['feet']['article']) == (882, 2170, 2850, '86502')
+    assert spec['overallWidth'] == 1000 and parts['plinth']['width'] == 900
     assert parts['plinth']['elevation_mm'] == 0 and parts['plinth']['height'] == 97
     assert parts['bottom']['elevation_mm'] == 100
     check_trim(parts, 'left', ['face', 'return'], [(0, 2270), (2270, 580)])
@@ -314,13 +323,14 @@ def surround_scenarios(page, projects, first_id):
     expect(field(left, 'Стык планки')).to_have_value('auto')
     field(right, 'Нижний край планки').select_option('plinthEdge')
     field(left, 'Ширина лица, мм').fill('125')
-    expect(drawing).to_contain_text('1143 мм')
+    expect(drawing).to_contain_text('1000 мм')
     upper = open_upper_fronts(form)
     expect(field(upper, 'Монтаж типона')).to_have_value('bored')
     picture(upper, '72258')
     finish(page, form, update=True)
     group, spec, parts = panels(projects, first_id)
     assert group == first_group and spec['surround']['left']['width'] == 125
+    assert spec['overallWidth'] == 1000 and spec['width'] == parts['plinth']['width'] == 857
     assert spec['height'] == 2170 and parts['trim-left-2-face']['width'] == 125
     check_trim(parts, 'left', ['face', 'return'], [(0, 2270), (2270, 580)])
     check_trim(parts, 'right', ['end'], [(97, 2753)])
@@ -334,7 +344,7 @@ def surround_scenarios(page, projects, first_id):
     page.evaluate('id => MF_PLANNER.bridge.open(id)', second_id)
     page.locator('#planner-assistant').click()
     page.locator('#planner-wardrobe').click()
-    field(form, 'Ширина, мм').fill('600')
+    field(form, 'Ширина, мм').fill('698')
     field(form, TOTAL_HEIGHT).fill('2600')
     field(form, 'Глубина ЛДСП, мм').fill('600')
     install_plinth_feet(form)
@@ -349,7 +359,7 @@ def surround_scenarios(page, projects, first_id):
     field(form, 'Добавить потолочную закладную').check()
     field(form, 'Высота закладной, мм').fill('80')
     field(form, 'Длина закладной').select_option('custom')
-    field(form, 'Длина по центру шкафа, мм').fill('560')
+    field(form, 'Длина по центру шкафа, мм').fill('600')
     field(left, 'Высота боковой детали').select_option('assembly')
     field(left, 'Нижний край планки').select_option('floor')
     field(left, 'Стык планки').select_option('joint')
@@ -373,7 +383,7 @@ def surround_scenarios(page, projects, first_id):
     single = ['mezz-door-right']
     verify_assembly(parts, 500, 35, 'left', single, False)
     assert spec['height'] == 2600 - 100 - 500 - 80 == 1920
-    assert parts['bottom']['elevation_mm'] == 100 and parts['trim-cap-face']['width'] == 560
+    assert parts['bottom']['elevation_mm'] == 100 and parts['trim-cap-face']['width'] == 600
     check_trim(parts, 'left', ['end'], [(0, 2020), (2020, 580)])
     check_trim(parts, 'right', ['face', 'return'], [(0, 1300), (1300, 1300)])
 
@@ -428,15 +438,19 @@ def surround_scenarios(page, projects, first_id):
     expect(field(right, 'Высота детали, мм')).to_have_value('2753')
     field(form, 'Высота модуля, мм').fill('520')
     expect(field(form, TOTAL_HEIGHT)).to_have_value('2860')
+    # A legacy fixed height must not be silently changed or leave a 10 mm opening.
+    expect(form).to_contain_text('Зазор у потолочной закладной справа')
+    expect(field(right, 'Высота детали, мм')).to_have_value('2753')
+    field(right, 'Высота боковой детали').select_option('assembly')
     upper = open_upper_fronts(form)
     picture(upper, '72258')
     finish(page, form, update=True)
     group, spec, parts = panels(projects, old_id)
     assert group == first_group and (spec['overallHeight'], spec['height']) == (2860, 2160)
-    check_trim(parts, 'right', ['end'], [(97, 2753)])
+    check_trim(parts, 'right', ['end'], [(97, 2763)])
     assert parts['trim-cap-face']['elevation_mm'] == 2780
     rows = native_export(page, ['MF_Trim_End.fr3d', 'MF_Trim_Ceiling.fr3d'], pair, '72258', lift=False)
-    check_native_lengths(rows, 'MF_Trim_End.fr3d', [2753])
+    check_native_lengths(rows, 'MF_Trim_End.fr3d', [2763])
     print('PASS legacy 2170 mm carcass reopened as 2850 total; changed total/upper retain 97 mm datum and 72258 hardware')
 
 

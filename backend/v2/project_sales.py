@@ -147,7 +147,7 @@ def scene_modules(scene):
         assembly = item.get('assistant_carcass') or {}
         spec = assembly.get('spec') or item
         position = assembly.get('position') or item
-        dims = [spec.get('width'), spec.get('overallHeight') or spec.get('height'), spec.get('depth')]
+        dims = [spec.get('overallWidth') or spec.get('width'), spec.get('overallHeight') or spec.get('height'), spec.get('depth')]
         signature = [*dims, *(position.get(axis) or 0 for axis in ('x', 'z', 'rotation', 'elevation_mm'))]
         modules.append(dict(id=key, module_id=key, name=assembly.get('name') or item['name'],
                             dimensions=dims, signature=signature, items=items))

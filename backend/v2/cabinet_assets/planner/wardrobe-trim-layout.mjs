@@ -1,5 +1,5 @@
 import {divideParts,onHalfMm} from './part-size.mjs';
-import {footHeight,plinthPanel} from './plinth-options.mjs';
+import {footHeight,plinthPanel,trimAllowance} from './plinth-options.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {drawerSections} from './wardrobe-drawers.mjs';
 import {facadeLayout,drawerFacades} from './wardrobe-door-layout.mjs';
@@ -27,9 +27,17 @@ export function savedTrimExtension(s){
  return s.savedTrimGap&&s.overallHeight===customTop(s)?s.savedTrimGap:0;
 }
 export const lowerBodyHeight=s=>s.overallHeight-stackOutsideBody(s)-savedTrimExtension(s);
+export const bodyWidth=s=>s.overallWidth==null?s.width:s.overallWidth-trimAllowance(s);
+export function updateBodySize(fields){
+ fields.width=bodyWidth(fields);
+ if(fields.overallHeight!=null)fields.height=lowerBodyHeight(fields);
+}
 
 // Upgrade only the editable copy. Existing scene boards still rebuild from their saved specification.
 export function prepareHeightFields(fields){
+ // Old projects store the body width. Recover the installed span exactly
+ // once, before a manager adds, removes or changes either side.
+ fields.overallWidth??=fields.width+trimAllowance(fields);
  if(fields.overallHeight==null){
   const stack=assemblyHeight(fields),top=customTop(fields);
   fields.overallHeight=Math.max(stack,top);
@@ -44,6 +52,7 @@ export function prepareHeightFields(fields){
   }
   t.split??='auto';
  }
+ updateBodySize(fields);
 }
 
 export function sideBottom(s,side,t,facades){
