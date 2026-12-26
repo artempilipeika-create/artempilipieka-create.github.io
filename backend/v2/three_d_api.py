@@ -24,6 +24,7 @@ from .three_d_document import D1, D2, DRAWERS, render as render_spec
 from .sales_album import render as render_sales, image_bytes as sales_image
 from .photo_brand import account_brand, branded_photo, download_name
 from . import sales_render, sales_render_store, kitchen_album, customer_hardware, customer_hardware_pdf
+from .photo_glass import reeded_summary
 from . import wardrobe_estimate, wardrobe_estimate_api
 from .material_prices import MaterialPriceValue, material_price_key, material_price_unit, without_private_prices
 from .pricing_currency import Currency
@@ -2056,7 +2057,7 @@ def router(settings):
                     if saved['version']!=body.version:
                         error(409,'Проект изменился. Откройте альбом заново.')
                     wardrobe_estimate_api.save_offer(conn, saved, offer, estimate, user.get('language'))
-            return data, summary, user
+            return data, summary, user, row['scene']
         except ValueError as exc:
             logging.getLogger(__name__).warning('Client album rejected: %s', str(exc))
             error(400, str(exc))
@@ -2066,14 +2067,17 @@ def router(settings):
 
     @api.post('/3d-projects/{project_id}/sales-album/preflight')
     def sales_album_preflight(project_id:UUID,body:SalesAlbumPreflight,request:Request):
-        _, summary, _ = client_album(project_id, body, request)
-        return {'ok':True, 'preview':summary} if body.edition=='r05' else {'ok':True}
+        _, summary, _, scene = client_album(project_id, body, request)
+        if body.edition != 'r05':
+            return {'ok': True}
+        glass = reeded_summary(scene)
+        return {'ok': True, 'preview': summary, **({'reeded_glass': glass} if glass else {})}
 
     @api.post('/3d-projects/{project_id}/sales-album.pdf')
     def sales_album(project_id:UUID,body:SalesAlbumRender,request:Request):
         headers = {'Content-Disposition':'attachment; filename=Martin_Forest_Sales_Album.pdf','Cache-Control':'no-store'}
         if body.layout == 'client':
-            data, summary, user = client_album(project_id, body, request)
+            data, summary, user, _ = client_album(project_id, body, request)
             headers['X-MF-Album-Price'] = json.dumps(summary, separators=(',', ':'))
         else:
             with transaction(settings) as conn:

@@ -92,4 +92,4 @@ def prompt(scene, materials, style):
     columns = ('Dimensions are millimetres. Each parts row is [part key, axis, width, height, depth, local x centre, '
                'bottom elevation, local z centre, material, grain if patterned, doors_open]. '
                'Material IDs refer to the enclosed catalogue names. ')
-    return with_scene_facts(instructions, columns, data, materials, data['room_lights'])
+    return with_scene_facts(instructions, columns, data, materials, data['room_lights'], scene=scene)

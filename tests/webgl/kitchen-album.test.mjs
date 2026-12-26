@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 const source=fs.readFileSync(new URL('../../backend/v2/cabinet_assets/planner/kitchen-album-ui.mjs',import.meta.url),'utf8');
 const photo='data:image/jpeg;base64,cGFpZC1waG90bw==',view='data:image/png;base64,dmlldw==';
 const price={caption:'Стоимость заказа — 2 005,51 BYN',label:'Стоимость заказа',total_label:'Итого',amount:'2 005,51 BYN',groups:{hardware:'1 207,30 BYN',materials:'386,40 BYN',work:'411,81 BYN'},note:''};
-function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false}={}){
+function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,summary=price,existing={state:'none'},pdfFails=false,renderPending=false,preflightFails=false,geometryFails=false,retryFirst=false,glass}={}){
   let dialog,paid=0,pdfAttempts=0,current=existing,version=1,timers=new Map(),serial=0;
   const exports=[],downloads=[],gets=[],requests=[],captures=[],state={id:'project',version:1,user:'owner',scene:{width:600,albumSettings:{order_number:"QA-125"}}};
   class Element{
@@ -40,7 +40,7 @@ function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,
       if(path.endsWith('/sales-album/preflight')){
         if(preflightFails)throw Error('Добавьте мебель и вид проекта.');
         if(geometryFails&&body.elevation_geometry)throw Object.assign(Error('Чертёж не соответствует сцене'),{status:422});
-        return {ok:true};
+        return {ok:true,reeded_glass:glass};
       }
       if(path.endsWith('/reuse')||method==='GET')return current;
       assert.match(path,/sales-photo$/);paid++;assert.equal(body.render_style,expectedStyle);
@@ -50,6 +50,19 @@ function harness({saveIssue=null,expectedStyle='lived_in',workshopAllowed=false,
   return {captures,downloads,gets,open:()=>context.openKitchenAlbum(options),get d(){return dialog;},q:s=>dialog.querySelector(s),exports,requests,
     get paid(){return paid;},state,setResult:r=>current=r,tick:async()=>{const f=[...timers.values()][0];assert.ok(f);timers.clear();await f();}};
 }
+test('Glass is identified before consent, never attributed to a previously paid image',async()=>{
+ const glass=[{name:'Стекло рифлёное графит',count:2},{name:'Стекло рифлёное бронза',count:1}];
+ const h=harness({glass});await h.open();
+ const note=h.q('[data-reeded-glass]');
+ assert.equal(note.hidden,false);
+ assert.match(note.textContent,/Вертикальное рифление.*графит × 2.*бронза × 1/);
+ assert.equal(h.paid,0);
+ for(const other of [harness(),harness({glass,existing:{state:'ready',image_data_url:photo}})]){
+  await other.open();
+  assert.equal(other.q('[data-reeded-glass]').hidden,true);
+  assert.equal(other.paid,0);
+ }
+});
 test('One consent creates one photo and automatically uses the original in the full client PDF',async()=>{
   const h=harness();await h.open();assert.equal(h.paid,0);
   h.q('[data-consent]').checked=true;h.q('[data-consent]').onchange();

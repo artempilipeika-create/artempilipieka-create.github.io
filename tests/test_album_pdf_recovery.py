@@ -148,4 +148,11 @@ def test_preflight_checks_saved_layout_and_pdf_retry_reuses_original_image(monke
     assert sum('Кухня. Вид спереди' in t for t in texts)==len(sheets)
     assert sum(t.count('600 × 820 × 510 мм') for t in texts if 'Состав кухни' in t)==40
     assert any('Антресоль 60' in t for t in texts)
+    from tests.test_reeded_photo import saved_glass
+    row['scene'] = saved_glass()
+    row['scene']['albumSettings'] = {'hide_prices': True}
+    response = client.post(url, json={'version':3, 'edition':'r05'})
+    assert response.status_code == 200, response.text
+    assert response.json()['reeded_glass'] == [{'name':'Стекло рифлёное бронза', 'count':1}]
+    assert len(calls) == 1
     auth['ok']=False;assert client.post(url,json={'version':3}).status_code==401

@@ -62,6 +62,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
         <label data-view-label>${wardrobe?'Ракурс шкафа':'Ракурс проекта'}<select data-view><option value="full">По центру</option><option value="left">Слева</option><option value="right">Справа</option>${hasCurrentView?'<option value="current">Текущий ракурс из 3D</option>':''}</select></label>
         <label>Стиль фоторендера<select data-style><option value="lived_in">Живой интерьер</option><option value="catalog">Каталожный</option><option value="premium">Премиум</option><option value="evening">Вечерний</option></select></label>
         <p data-style-info></p>
+        <p data-reeded-glass class="mf-photo-check" hidden></p>
         <p data-material-note hidden></p>
         <p class="mf-photo-check" data-inspection hidden></p>
         <button type="button" data-compare-toggle class="secondary" hidden>Сравнить с 3D</button>
@@ -136,6 +137,8 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       button.setAttribute('aria-pressed',String(key===angle));
     }
     q('[data-style-info]').textContent=hero?'Сохранённый фоторендер. Повторной оплаты нет.':styleTips[style];
+    const glass=q('[data-reeded-glass]');
+    glass.hidden=!glass.textContent||Boolean(hero);
     const note={loading:'Текстуры загружаются. Откройте альбом после загрузки.',missing:'Для части деталей нет образца. Перед оплатой проверьте цвет в 3D.',color:'Часть материалов показана однотонным цветом без текстуры.',fallback:'Для выбора ракурса нужен режим 3D с WebGL.'}[views?.surfaces];
     q('[data-material-note]').hidden=!note||Boolean(hero);
     q('[data-material-note]').textContent=note||'';
@@ -426,6 +429,10 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
         views.geometry=undefined;
       }
       if(details?.preview){showPrice(details.preview);await draw(views.hero);}
+      if(details?.reeded_glass?.length){
+        const panes=details.reeded_glass.map(p=>p.name+' × '+p.count).join(' · ');
+        q('[data-reeded-glass]').textContent='Вертикальное рифление · '+panes;
+      }
       const capabilities=await request('/3d-sales-capabilities');automatic=capabilities.automatic_render;
     }
     await consume(result);
