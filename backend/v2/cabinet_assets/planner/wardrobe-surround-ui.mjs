@@ -15,6 +15,7 @@ function number(ui,box,label,obj,key,min,max,step='1'){
  Object.assign(input,{type:'number',min:String(min),max:String(max),step,value:String(obj[key])});
  input.setAttribute('aria-label',label);
  input.oninput=()=>{if(step==='0.5'&&input.validity.stepMismatch)return;obj[key]=input.valueAsNumber;ui.changed();};
+ if(key==='massKg')input.onchange=()=>{if(input.validity.valid)ui.render();};
  if(step==='0.5'){
   input.title='Шаг 0,5 мм';
   input.onchange=()=>{if(snapPartField(input))input.oninput();};
@@ -72,8 +73,15 @@ export function updateHeights(ui,built){
 export function toggleVisiblePost(ui,side,on){
  const key=side==='left'?'visibleLeft':'visibleRight';
  const assembly=ui.fields.assembly??={};
- assembly[key]=on??!assembly[key];
- ui.changed(true);
+ const primary=ui.form.querySelector('[data-post-visibility="'+key+'"]');
+ const value=on??!assembly[key];
+ if(primary){
+  primary.checked=value;
+  primary.dispatchEvent(new Event('change'));
+ }else{
+  assembly[key]=value;
+  ui.changed(true);
+ }
 }
 export function surroundControls(ui){
  const fields=ui.fields,a=fields.surround??={};
@@ -124,7 +132,10 @@ export function surroundControls(ui){
  const cap=section(ui.form,'Закладная под потолок');
  if(!fields.kitchenModel){
   for(const [key,name] of [['visibleLeft','Видимая боковина слева'],['visibleRight','Видимая боковина справа']]){
-   toggle(ui,cap,name,Boolean(fields.assembly?.[key]),on=>{(fields.assembly??={})[key]=on;});
+   const label=el('label'),input=el('input');input.type='checkbox';input.checked=Boolean(fields.assembly?.[key]);
+   input.dataset.surroundVisibility=key;input.setAttribute('aria-label',name);
+   input.onchange=()=>toggleVisiblePost(ui,key==='visibleLeft'?'left':'right',input.checked);
+   label.className='surround-toggle';label.append(input,el('span',name));cap.append(label);
   }
   cap.append(el('small','В 3D нажмите на боковину, чтобы изменить её видимость. Видимая стойка получает скрытый крепёж. Для подъёма до потолка выберите автоматическую длину закладной.'));
  }

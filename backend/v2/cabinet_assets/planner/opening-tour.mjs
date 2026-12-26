@@ -63,7 +63,7 @@ export class OpeningTour{
   this.button=element('button','Проверить открывание');this.button.type='button';
   this.button.dataset.checkOpening='';this.button.className='secondary';
   this.button.onclick=()=>this.active?this.stop():this.start();
-  this.status=element('div');this.status.setAttribute('role','status');
+  this.status=element('div');this.status.setAttribute('aria-live','polite');this.status.setAttribute('aria-atomic','true');
   this.results=element('div');this.results.style.cssText='max-height:138px;overflow:auto';
   box.append(this.button,this.status,this.results);preview.root.append(box);box.hidden=true;
  }

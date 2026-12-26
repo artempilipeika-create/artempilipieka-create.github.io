@@ -8,6 +8,22 @@ export function checkHinge(ui,key,setting){
  (draft.front.hinges??={})[key]=setting;
  return requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'hinge-fit'}));
 }
+// Run the production calculation for this bank, with spacers, inset doors,
+// rear clearances and any push synchronizer included in the opening.
+export function railSetting(bank,family,opening='soft'){
+ const next={...bank,railFamily:family};
+ if(family==='concealed'){
+  next.opening=opening;
+  next.faceFixing??='cam';
+ }else{delete next.opening;delete next.faceFixing;}
+ return next;
+}
+export function checkRail(fields,slot,family,opening){
+ if(!Number.isFinite(fields.width)||!Number.isFinite(fields.depth))return;
+ const draft=structuredClone(fields);
+ draft.drawerBanks[slot]=railSetting(draft.drawerBanks[slot],family,opening);
+ return requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'rail-fit'})).drawerBanks[slot];
+}
 // Probe a proposed fitting on a disposable draft. An invalid existing choice
 // stays in the project until the operator explicitly changes it.
 export function fitIssue(probe){
@@ -15,8 +31,8 @@ export function fitIssue(probe){
 }
 export function fitNotice(parent,text){
  const note=document.createElement('p');
- note.setAttribute('role','status');note.dataset.fitNotice='';
- note.className='wardrobe-height-result';note.dataset.warning='true';
+ note.setAttribute('role','status');note.setAttribute('data-fit-notice','');
+ note.className='wardrobe-height-result';note.setAttribute('data-warning','true');
  note.textContent=text;parent.append(note);return note;
 }
 export function availableRows(rows,current,probe,parent){

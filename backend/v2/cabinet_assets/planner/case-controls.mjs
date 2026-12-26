@@ -111,7 +111,10 @@ export function productControls(ui){
     if(!f.dividerJoints.length)delete f.dividerJoints;
     f.drawerFixing=usesCam(top)?'cam_dowel':'confirmat';
    }
-   ui.changed(ui.view==='surround');
+   for(const input of ui.form.querySelectorAll('[data-surround-visibility]')){
+    input.checked=Boolean(assembly[input.dataset.surroundVisibility]);
+   }
+   ui.changed();
   }
  });
 }

@@ -85,13 +85,11 @@ export function fittingControls(ui,parent,cell,fame=false){
          else if(previous.length)item.frontInset=Math.max(20,Math.min(...previous.map(v=>v.depth))-55);
        }
        if(fame&&!selected&&!replaceRod&&ordinary.length&&p.mount==='spanSide'){
-         {
-           const rods=planRods({...f,rods:ordinary},levels);
-           for(let i=0;i<rods.length;i++){
-             const placed=planFitting(f,item,levels),hit=touchingStandardRod(placed,rods);
-             if(!hit)break;
-             item.offset+=Math.ceil(placed.box[1][1]-hit.y-hit.product.bounds[0])+1;
-           }
+         const rods=planRods({...f,rods:ordinary},levels);
+         for(let i=0;i<rods.length;i++){
+           const placed=planFitting(f,item,levels),hit=touchingStandardRod(placed,rods);
+           if(!hit)break;
+           item.offset+=Math.ceil(placed.box[1][1]-hit.y-hit.product.bounds[0])+1;
          }
        }
        const next=selected?f.fittings.map(v=>v.id===selected.id?item:v):[...(f.fittings??[]),item];

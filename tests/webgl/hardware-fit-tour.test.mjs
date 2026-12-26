@@ -6,7 +6,7 @@ import {frameSetting} from '../../backend/v2/cabinet_assets/planner/modus-frame.
 import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {frontAlignment,alignmentChanges} from '../../backend/v2/cabinet_assets/planner/front-alignment.mjs';
 import {openingPass} from '../../backend/v2/cabinet_assets/planner/opening-tour.mjs';
-import {fitIssue,availableRows} from '../../backend/v2/cabinet_assets/planner/hardware-fit.mjs';
+import {fitIssue,availableRows,checkRail} from '../../backend/v2/cabinet_assets/planner/hardware-fit.mjs';
 import {planFitting,defaultFitting} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
 import {fitsPull} from '../../backend/v2/cabinet_assets/planner/handle-groups.mjs';
 import {fitsFoot,feetCatalogue} from '../../backend/v2/cabinet_assets/planner/wardrobe-feet.mjs';
@@ -80,6 +80,25 @@ test('sequential review detects a neighbour in the drawer path at every cabinet 
    }
   }
  }
+});
+test('PRIME suggestions use the net mounting width and the actual depth required for push opening',()=>{
+ const f={...cabinet(235),front:undefined,depth:430,sectionShelves:[1],clearLayout:true,
+  shelfLevels:[[{mode:'floor',mm:720}]],drawerBanks:[{kind:'internal',layout:'equal',gap:15,
+   railFamily:'ball',faces:Array.from({length:3},()=>({height:null}))}]};
+ const options=()=>['ball','soft','push'].filter(mode=>!fitIssue(()=>checkRail(f,0,mode==='ball'?'ball':'concealed',mode)));
+ assert.deepEqual(options(),['ball']);
+ f.width=f.overallWidth=236;
+ assert.deepEqual(options(),['ball','soft']);
+ f.width=f.overallWidth=261;
+ assert.deepEqual(options(),['ball','soft']);
+ f.width=f.overallWidth=262;
+ assert.deepEqual(options(),['ball','soft','push']);
+ f.depth=327;
+ assert.deepEqual(options(),['ball','soft']);
+ f.depth=328;
+ assert.deepEqual(options(),['ball','soft','push']);
+ assert.equal(f.drawerBanks[0].railFamily,'ball');
+ assert.ok(!f.drawerBanks[0].opening);
 });
 test('hardware options use the same fitting rules as assembly',()=>{
  const rails=depth=>availableRows([['ball'],['concealed']],null,key=>key==='ball'?railForOpening(depth):concealedRail(depth));
