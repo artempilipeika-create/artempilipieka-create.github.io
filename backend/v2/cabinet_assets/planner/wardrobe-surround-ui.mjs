@@ -47,7 +47,8 @@ export function updateHeights(ui,built){
   joint.dataset.warning=String(notes.some(n=>n.warning));
   joint.textContent=joint.hidden?'':(notes.length?notes.map(n=>n.text).join(' '):
    'Чтобы закрыть торец закладной, отметьте нужную сторону в разделе «Крепёж корпуса и видимые стойки».')+
-   ' Длина закладной '+mm(g.capLength)+' мм.';
+   ' Длина закладной '+mm(g.capLength)+' мм.'+
+   (notes.some(n=>!built.spec.surround.cap.sheets?.[n.side])?' При неизвестном формате принят полезный лист 2780 × 2050 мм.':'');
  }
  const width=ui.form.querySelector('[data-body-width]');
  if(width&&f.overallWidth!=null){

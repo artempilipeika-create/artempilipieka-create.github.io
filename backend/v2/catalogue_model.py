@@ -118,6 +118,9 @@ def safe_item(item,release_id):
           'thickness','length','width','designation','unit','texture','grain','group','classes','decor_matches')
     result={**{k:item.get(k) for k in keys if k in item},'catalogue_release':str(release_id)}
     if item.get('kind')=='material':
+        # A plain grain does not override an explicit production ban on rotation.
+        if item.get('rotation') is False:
+            result['rotation'] = False
         from .material_visuals import exact_user_texture_record,visual_metadata,visual_status,visual_manufacturer
         visual=visual_metadata(item)
         if visual:result['visual']=visual

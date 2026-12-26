@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from backend.v2.assistant_model import CarcassDesign
+from backend.v2.catalogue_model import safe_item
 from backend.v2.constructor_cutlist import item_panels
 from backend.v2.three_d_api import Scene
 from backend.v2.three_d_document import hardware_for
@@ -19,7 +20,7 @@ def fitted(fields):
     spec = json.loads(subprocess.check_output(
         ['node', '--input-type=module', '-e', script, json.dumps(fields)],
         cwd=Path(__file__).resolve().parents[1]))
-    scene = Scene.model_validate(generated_scene(spec))
+    scene = Scene.model_validate(generated_scene(spec, room_height=max(2700, fields['overallHeight'])))
     saved = Scene.model_validate_json(scene.model_dump_json()).model_dump(mode='json')
     return {i['item_id'].split(':')[-1]: i for i in saved['items']}
 
@@ -77,6 +78,13 @@ def test_different_sheet_lengths_round_trip_and_keep_the_short_side_in_one_piece
     assert parts['trim-cap-face']['width'] == 882
     assert parts['left']['assistant_carcass']['spec']['surround']['cap']['sheets'] == sheets
     assert parts['top']['elevation_mm'] + 18 == 2740
+
+
+def test_catalogue_keeps_the_rotation_ban_on_an_unpatterned_sheet():
+    item = dict(kind='material', name='Плита', grain='none', rotation=False, length=2070, width=2800, thickness=18)
+    card = safe_item(item, 'qa')
+    assert card['rotation'] is False
+    assert (card['length'], card['width'], card['grain']) == (2070, 2800, 'none')
 
 
 def test_spacer_layers_are_billed_separately_and_saved_with_the_guide_selection():
