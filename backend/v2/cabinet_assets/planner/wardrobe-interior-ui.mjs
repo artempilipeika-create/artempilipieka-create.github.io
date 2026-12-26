@@ -42,6 +42,54 @@ export function selectShelf(ui,section,index){
  ui.activeSection=section;ui.gapIndex=index;ui.levelIndex=index;ui.interior='shelf';ui.shelfScopes[section]=String(index);ui.step=2;ui.view='sections';ui.render();
  ui.form.querySelector('[data-clear-gap]')?.focus({preventScroll:true});
 }
+function returnDrawing(parent,b,side){
+ const {points,depth}=b.returnFixings[side],left=side==='left',width=left?b.spacerL:b.spacerR;
+ const title='Г-образная проставка '+(left?'слева':'справа')+' · '+width+' мм';
+ const figure=el('figure');figure.style.margin='10px 0';figure.dataset.returnDrawing=side;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 360 148');svg.setAttribute('role','img');
+ svg.setAttribute('aria-label',title+'. Вид сверху, дверь открыта на 90°.');
+ svg.style.cssText='display:block;width:100%;max-width:480px;background:#f5f8f5;border-radius:8px';
+ const shape=(tag,attrs,text)=>{
+  const node=document.createElementNS(svg.namespaceURI,tag);
+  for(const [key,value] of Object.entries(attrs))node.setAttribute(key,String(value));
+  if(text)node.textContent=text;
+  svg.append(node);
+ };
+ const mirror=(x,w=0)=>left?x:176-x-w;
+ const rect=(x,y,w,h,fill)=>shape('rect',{x:mirror(x,w),y,width:w,height:h,fill,stroke:'#36564b','stroke-width':.8});
+ const label=(x,y,text,fill='#24493d')=>shape('text',{x,y,fill,'font-size':11,'font-family':'system-ui'},text);
+ // Local detail, enlarged perpendicular to the guide. Front is below.
+ const end=40+Math.max(34,Math.min(72,width*.88));
+ rect(25,12,15,99,'#d7e1da');
+ rect(end-15,12,15,60,'#85b59e');
+ rect(end,18,8,50,'#b0b9bf');
+ rect(end+9,13,44,59,'#ebeee9');
+ rect(40,72,end-40,15,'#edc279');
+ rect(end+2,72,51,15,'#fff');
+ rect(24,111,15,29,'#fff');
+ rect(40,95,16,19,'#9babb0');
+ shape('circle',{cx:mirror(48),cy:110,r:5,fill:'#fff',stroke:'#50717c'});
+ shape('path',{d:'M'+mirror(40)+' 91v4m0-2H'+mirror(end)+'m0-2v4',stroke:'#826330',fill:'none'});
+ label(180,23,'Вид сверху · дверь 90°');
+ label(180,45,'Планка '+width+' × 18 мм','#805510');
+ label(180,63,'Опора '+depth+' × 18 мм');
+ label(180,81,'Высота '+mmText(b.span)+' мм');
+ label(180,99,'Отступ от корпуса '+b.inset+' мм');
+ label(180,125,'Направляющая '+b.rail.length+' мм');
+ figure.append(el('strong',title),svg);parent.append(figure);
+ const vertical=points.filter(p=>p.vertical),across=points.filter(p=>!p.vertical&&!p.post);
+ const heights=a=>a.map(p=>p.fromBase).sort((a,b)=>a-b).map(mmText).join(' и ');
+ const row=kind=>across.filter(p=>p.kind===kind);
+ const fixing=row('cam').length?'Эксцентрики на '+heights(row('cam'))+' мм, шканты на '+heights(row('dowel'))+' мм':'Два конфирмата на '+heights(across)+' мм';
+ parent.append(el('p','От низа планки до осей крепежа. '+fixing+'. Опора крепится к тыльной стороне планки на эксцентрики на '+heights(points.filter(p=>!p.vertical&&p.post))+' мм.'));
+ for(const high of [false,true]){
+  const end=vertical.filter(p=>Boolean(p.fromBase)===high);
+  parent.append(el('p',(high?'Сверху':'Снизу')+' · шкант в планке в '+mmText(end.find(p=>!p.post).fromWall)+' мм от стенки. Конфирматы в опоре в '+
+   end.filter(p=>p.post).map(p=>mmText(p.fromFront)).join(' и ')+' мм от её переднего торца.'));
+ }
+}
+
 function spacerDrawing(parent,bank,side){
  const depth=bank.rail.length,height=bank.span,scale=Math.min(232/depth,118/height);
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -141,12 +189,20 @@ function hardwareDetails(box,current){
     photo.append(...(img.parentElement?[]:[img]),el('figcaption',title+' · '+rail.length+' мм · арт. '+rail.article+(rail.length===size?'':' (на фото '+size+' мм, арт. '+sample+')')));box.append(photo);
     box.append(el('p',hidden?'Короб '+(current.mountWidth-13)+' мм · боковины и дно ЛДСП 18 мм · боковой зазор 6,5 мм.':'Короб '+(current.mountWidth-27)+' мм · зазор по 13,5 мм на сторону.'));
      }
-   if(current.hingeDepthFit)box.append(el('p','Блок утоплен на '+current.hingeSetback+' мм для прохода петель.'+
+   if(current.swingReturn){
+    if(current.railBeforeHinges&&current.railBeforeHinges!==rail.length)
+     box.append(el('p','Из-за петель направляющая '+current.railBeforeHinges+' мм заменена на '+rail.length+' мм той же серии.'));
+    box.append(el('p','Сначала соедините опору с планкой и установите узел на нижнюю деталь. Верхнюю полку ставьте последней, после установки шкантов.'));
+   }else if(current.hingeDepthFit)box.append(el('p','Блок утоплен на '+current.hingeSetback+' мм для прохода петель.'+
     (current.railBeforeHinges!=null&&current.railBeforeHinges!==rail.length?' Направляющая '+current.railBeforeHinges+' мм заменена на '+rail.length+' мм той же серии.':'')));
    else if(current.hingeSetback)box.append(el('p','Зазор от закрытой двери до фасадов шуфляд — 5 мм для прохода чашки петли.'));
    if(hidden)box.append(el('p','Задние эксцентрики затягиваются с тыльной стороны. На каждый задний угол ставится один эксцентрик со шкантом, с высоты стенки '+joinery.twoVerticalPairsFrom+' мм — два эксцентрика со шкантом посередине, с '+joinery.secondRearDowelFrom+' мм — два эксцентрика и два шканта. Дно крепится к фасаду на эксцентрик со шкантом в обоих исполнениях.'));
    for(const [side,has] of [['left',current.spacerL],['right',current.spacerR]]){
      if(!has)continue;
+     if(current.returnFixings?.[side]){
+       returnDrawing(box,current,side);
+       continue;
+     }
      if(has===50){
        box.append(el('p','Проставка '+(side==='left'?'слева':'справа')+' · 50 мм. Лицевая и задняя планки, опора 18 мм на всю длину направляющей. Саморезы AKS 5×30, арт. 12867, через стойку в планки и через планки в опору.'));
        continue;
@@ -230,6 +286,7 @@ export function installBank(ui,section,level,template,convert=false,kind=templat
    if(!template&&count>capacity)throw Error('Секция '+(section+1)+', ниша '+(level+1)+'. Для выбранных шуфляд мало высоты. Помещается '+Math.max(0,capacity)+'.');
    const banks=trimBanks(f.drawerBanks??[],f.sections);
    banks[slot]=template?structuredClone(template):{kind,layout:'equal',gap,faces:Array.from({length:count},()=>({height:null}))};
+   if(inside&&!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel)banks[slot].swingReturn??={};
    const system=f.savedSystems?.[kind];
    if(!template&&system)for(const face of banks[slot].faces)face.system=system;
    delete banks[slot].height;delete banks[slot].bottomOffset;delete banks[slot].shelvesBelow;
@@ -323,6 +380,7 @@ export function drawerControls(ui,parent,section){
    const banks=trimBanks(f.drawerBanks,f.sections);banks[slot]=next;f.drawerBanks=trimBanks(banks,f.sections);bank=next;
    if(shared&&next&&f.drawerBanks[nicheSlot(section,level,ui.column===1?0:1)]){
      const other=f.drawerBanks[nicheSlot(section,level,ui.column===1?0:1)];
+     if(other.kind!==next.kind&&next.kind==='internal'&&canReturn)other.swingReturn??={};
      other.kind=next.kind;if(next.kind==='external')delete other.coverFixing;
    }
    if(updateCover){
@@ -331,9 +389,11 @@ export function drawerControls(ui,parent,section){
    ui.changed(finished);
  }
  const built=ui.previewBuilt?.drawerBanks?.[slot];
+ const canReturn=!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel;
  const execution=ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>{
    const next={...bank,kind:value,faces:bank.faces.map(({system,...face})=>face)};
    if(value==='external')delete next.coverFixing;
+   else if(canReturn)next.swingReturn??={};
    set(next);
  });
  if(execution)execution.dataset.drawerKind='';
@@ -348,6 +408,24 @@ export function drawerControls(ui,parent,section){
    box.append(el('small','Полки у шуфляд · '+(f.drawerFixing==='confirmat'?'конфирматы':'эксцентрик + шкант')));
    box.append(el('small','От верха верхнего фасада до низа полки — 30 мм.'));
    if(!f.front)box.append(el('small','В открытом шкафу направляющие крепятся к стойкам. При выборе двери проставка появится со стороны петель.'));
+ }
+ if(canReturn&&bank.kind==='internal'&&f.front){
+   if(!bank.swingReturn&&!f.defaultSwingReturn){
+    box.append(action('Заменить проставки на Г-образные',()=>set({...bank,swingReturn:{}})));
+   }else{
+    const options=el('div');options.className='niche-inputs';
+    for(const side of ['left','right']){
+     const width=side==='left'?built?.spacerL:built?.spacerR;
+     if(built&&!width)continue;
+     const input=millimetres(options,'Г-образная проставка '+(side==='left'?'слева':'справа')+', мм',bank.swingReturn?.[side],(n,done)=>{
+      const swingReturn={...bank.swingReturn};
+      if(n==null)delete swingReturn[side];else swingReturn[side]=n;
+      set({...bank,swingReturn},done);
+     },{max:1200});
+     input.placeholder=width?'Авто · '+width+' мм':'Авто';
+    }
+    if(options.childElementCount)box.append(options,el('small','Оставьте ширину пустой для автоматического расчёта. Схема и присадка в разделе «Детали фурнитуры».'));
+   }
  }
  const mode=el('div');mode.className='wardrobe-subsections';
  for(const [key,label] of [['equal','Одинаковые'],['manual','Разные']]){
@@ -400,7 +478,7 @@ export function updateNicheResult(ui,built,error=''){
  if(cards)updateDrawerSystemFits(cards,system=>nicheDrawerFit(b,system));
  const hardware=ui.form.querySelector('[data-niche-hardware]');
  if(hardware){
-   const signature=JSON.stringify([b.rail.article,b.clearDepth,b.faces[0]?.metal?.system,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeAxes,b.hingeWarning,b.hingeSetback,b.railBeforeHinges]);
+   const signature=JSON.stringify([b.rail.article,b.clearDepth,b.faces[0]?.metal?.system,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeAxes,b.hingeWarning,b.hingeSetback,b.railBeforeHinges,b.returnFixings,b.inset]);
    if(hardware.dataset.signature!==signature){
      const open=hardware.querySelector('details')?.open;
      hardware.replaceChildren();hardwareDetails(hardware,b);hardware.dataset.signature=signature;
@@ -411,5 +489,6 @@ export function updateNicheResult(ui,built,error=''){
  const heights=bank.layout!=='equal'?'Верхний фасад по остатку '+mmText(sizes.at(-1)):
    sizes.every(h=>h===sizes[0])?'Высота каждого фасада '+mmText(sizes[0]):
    'Фасады снизу вверх '+sizes.map(mmText).join(' / ');
- node.textContent='Ниша '+mmText(b.span)+' мм · '+heights+' мм'+(b.faces[0]?.metal?' · '+drawerLengthLabel(b.faces[0].metal):b.rail.family==='concealed'?' · PRIME '+b.rail.length+' мм · арт. '+b.rail.article:'');
+ node.textContent=(b.swingReturn?'Проём '+mmText(b.right-b.left)+' − '+[b.spacerL,b.spacerR].filter(Boolean).join(' − ')+' = '+mmText(b.mountWidth)+' мм'+
+  (b.faces[0]?.metal?'':' · фасад '+[...new Set(b.faces.map(f=>mmText(f.width)))].join(' / ')+' мм')+'. ':'')+'Ниша '+mmText(b.span)+' мм · '+heights+' мм'+(b.faces[0]?.metal?' · '+drawerLengthLabel(b.faces[0].metal):b.rail.family==='concealed'?' · PRIME '+b.rail.length+' мм · арт. '+b.rail.article:'');
 }

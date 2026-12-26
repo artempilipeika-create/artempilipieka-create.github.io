@@ -15,7 +15,7 @@ import {fitNicheBanks,prepareDrawerCovers,secureNicheSupports} from './wardrobe-
 export {sectionWidths} from './carcass-model.mjs';
 import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export const WARDROBE_STEPS=['Корпус','Полки','Наполнение','Фасады','Материалы'];
-export const newWardrobe=()=>({width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true,
+export const newWardrobe=()=>({defaultSwingReturn:true,width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true,
  joints:{top:'confirmat',bottom:'confirmat'},assembly:{dividerTop:'confirmat',dividerBottom:'confirmat'},drawerFixing:'confirmat'});
 export function resizeDividerChoices(fields){
  if(!supportsCarcassJoints(fields)||fields.sections<=1){delete fields.dividerJoints;return;}
@@ -36,7 +36,7 @@ function fitNarrowReveals(spec,build,original){
  let fitted=original;
  const zero=spec.elevation+(spec.feet?.article==='118779'?0:footHeight(spec));
  for(const [slot,bank] of (spec.drawerBanks??[]).entries()){
-  if(bank?.kind!=='internal'||!bank.layout||bank.gap>=18||bank.faces.length<2||bank.faces.some(f=>f.system))continue;
+  if(bank?.kind!=='internal'||bank.swingReturn||!bank.layout||bank.gap>=18||bank.faces.length<2||bank.faces.some(f=>f.system))continue;
   const b=fitted.drawerBanks[slot],trial={...bank};
   const missed=['left','right'].filter(side=>{
    const pad=side==='left'?b.spacerL:b.spacerR,edge=side==='left'?b.left:b.right;
@@ -66,7 +66,7 @@ function fitCupClearance(spec,build,original){
  const candidates=[];
  for(const [i,bank] of (spec.drawerBanks??[]).entries()){
   if(!bank)continue;
-  if(spec.front&&bank.kind==='internal'&&bank.gap>=18&&bank.faces.length>1)candidates.push(i);
+  if(spec.front&&!bank.swingReturn&&bank.kind==='internal'&&bank.gap>=18&&bank.faces.length>1)candidates.push(i);
  }
  if(!candidates.length)return original;
  for(const i of candidates)spec.drawerBanks[i].hingeClearanceMm=5;
@@ -104,7 +104,7 @@ function fitDrawerHingeDepths(spec,group_id){
   Math.min(h.target,h.y)<=zero+bank.top&&Math.max(h.target,h.y)>=zero+bank.base)
   .reduce((sum,h)=>sum+(h.y-h.target)**2,0);
  for(const [slot,bank] of (spec.drawerBanks??[]).entries()){
-  if(bank?.kind!=='internal'||bank.faces.some(face=>face.system))continue;
+  if(bank?.kind!=='internal'||bank.swingReturn||bank.faces.some(face=>face.system))continue;
   const current=fitted.drawerBanks[slot];
   if(!current.spacerL&&!current.spacerR)continue;
   const misplaced=drift(fitted,current),notches=cuts(current),issues=fitted.drawerIssues.length;
@@ -209,6 +209,10 @@ export function wardrobeSpec(f){
  validateJoints(spec);footPlan(spec);
  if(f.shelfChoices)spec.shelfChoices=shelfRows(f);
  if(f.drawerBanks?.some(Boolean))spec.drawerBanks=structuredClone(f.drawerBanks);
+ for(const bank of spec.drawerBanks??[])if(bank){
+  if(bank.kind!=='internal'||!bank.layout||spec.coupeMS161||spec.dresser||spec.desk||spec.kitchenModel)delete bank.swingReturn;
+  else if(f.defaultSwingReturn)bank.swingReturn??={};
+ }
  prepareDrawerCovers(spec);
  secureDoorShelf(spec);
  secureNicheSupports(spec);
@@ -222,7 +226,20 @@ export function wardrobeSpec(f){
  }
  refreshPullGroups(spec);
  const group_id='questionnaire';
- const built=fitDrawerHingeDepths(spec,group_id);
+ let built;
+ // A 50 mm strip may leave no dowel seat beside an existing shelf cam.
+ // Only enlarge an automatic strip. Rebuild before testing the other side.
+ for(;;){
+  try{
+   built=fitDrawerHingeDepths(spec,group_id);
+   break;
+  }catch(error){
+   if(!error.widerReturn)throw error;
+   const {slot,side}=error.widerReturn,field=side==='left'?'spacerLeftMm':'spacerRightMm';
+   if(spec.drawerBanks[slot][field]>=60)throw error;
+   spec.drawerBanks[slot][field]=60;
+  }
+ }
  if(spec.overallWidth!=null&&built.width!==spec.overallWidth)throw Error('Деталь выступает за общую ширину шкафа на '+(built.width-spec.overallWidth)+' мм. Проверьте длину закладной и выступ фасада.');
  if(spec.lighting){
    const eligible=new Set(built.parts.filter(canLight).map(p=>p.key));
@@ -244,7 +261,7 @@ export function wardrobeSpec(f){
  const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed'||b?.spacerLeftMm||b?.spacerRightMm);
  if(fixedShelves||primeDrawers||spec.joints||spec.dividerJoints){
   const panels=built.items.map(i=>({...i,assistant_carcass:{spec,group_id}}));
-  if(fixedShelves||spec.joints||spec.dividerJoints)nativeCarcassJoints(panels);
+  if(!built.drawerBanks?.some(b=>b?.swingReturn)&&(fixedShelves||spec.joints||spec.dividerJoints))nativeCarcassJoints(panels);
   if(primeDrawers&&!built.drawerIssues.length)wardrobeHardware(panels);
  }
  return spec;

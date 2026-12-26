@@ -162,7 +162,7 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
    // this reveal still belongs to the bank, like the axes checked in
    // buildCarcass. Prefer a free gap before moving it past the shelf.
    const support=bank.layout&&spacer&&!bank.faces.some(f=>f.system)?spacer:null;
-   if(gaps.length)banks.push({low:(support?.elevation_mm??first)-zero,
+   if(!bank.swingReturn&&gaps.length)banks.push({low:(support?.elevation_mm??first)-zero,
      high:(support?support.elevation_mm+support.height:last)-zero,gaps});
  });
  const sinkOffset=sinkDoorHingeOffset(spec),offset=sinkOffset??spec.front.offset,step=(door.height-2*offset)/(count-1);

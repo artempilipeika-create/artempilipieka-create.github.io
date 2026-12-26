@@ -76,7 +76,7 @@ function hingePlan(adapter,issue,report,meta){
     if(meta.spec.front.autoHinges)for(const offset of [90,130,110]){
       if(offset!==meta.spec.front.offset)variants.push({offset});
     }
-    if(bank.kind==='internal'&&bank.faces.every(face=>!face.system)){
+    if(!bank.swingReturn&&bank.kind==='internal'&&bank.faces.every(face=>!face.system)){
       if(!bank.hingeDepthFit)variants.push({clearance:true},{recess:true});
       if(bank.layout==='equal'&&bank.faces.every(face=>face.height==null)){
         for(const gap of [10,18,20,30])if(gap>bank.gap)variants.push({gap,clearance:true},{gap},{gap,recess:true});

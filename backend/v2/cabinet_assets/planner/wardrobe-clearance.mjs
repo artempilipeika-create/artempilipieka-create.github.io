@@ -417,7 +417,7 @@ export function clearanceSession(items,entries,room,motion){
   }
   const fixed=items.filter(it=>own(it)&&it.blank_axis==='side').flatMap(it=>fronts(group(it),true)
    .map(p=>placed(p.label,p,-(it.rotation||0)*rad,[it.x,it.elevation_mm,it.z])));
-  const spacers=items.filter(it=>own(it)&&it.item_id.includes('-spacer-')&&it.blank_axis==='side').flatMap(it=>shapes(it));
+  const spacers=items.filter(it=>own(it)&&it.item_id.includes('-spacer-')&&(it.blank_axis==='side'||it.item_id.endsWith('-nose'))).flatMap(it=>shapes(it));
   const hit=first(drawerPieces(key,0),[...doors(),...fixed,...spacers,...walls,...outsideDrawers],rotate([0,0,travel],Math.cos(yaw),Math.sin(yaw)));
   return blocked&&(!hit||blocked.time<=hit.time)?blocked:hit;
  }

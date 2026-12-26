@@ -117,7 +117,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  for(const {key,item} of ordered){
    const q=panel(item);if(q.y>=height)continue;
    const grey=(key==='back'||key==='mezz-back')?'#edece5':wood;
-   const pad=/^drawer-(\d+)-spacer-(left|right)(?:-layer-[234])?$/.exec(key);
+   const pad=/^drawer-(\d+)-spacer-(left|right)(?:-layer-[234]|-nose)?$/.exec(key);
    const piece=rect(X(q.x),Y(Math.min(height,q.y+q.h)),q.w*k,(Math.min(height,q.y+q.h)-q.y)*k,key.startsWith('plinth')&&zoom?'#bed9cd':pad?'#c3d6d1':grey);
    if(pad){
     const bank=built.drawerBanks[pad[1]],left=pad[2]==='left';

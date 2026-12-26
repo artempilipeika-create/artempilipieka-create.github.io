@@ -1,3 +1,4 @@
+import {returnJoints} from './wardrobe-return-joints.mjs';
 import {dryerLayout} from './wall-dryer.mjs';
 import {ductJointPanel,ductJoints} from './duct-joints.mjs';
 import {makeRows,endMethod,paired,usesCam,fixedMethod} from './case-fasteners.mjs';
@@ -434,6 +435,7 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
     out.push({...joint,source_file,source_sha256});
   }
   for(const it of items)out.push(...dividerJoints(it,byId),...nativeBackJoints(it,byId),...kitchenPostJoints(it,byId));
+  out.push(...returnJoints(items,out,fittings,shelfConfirmats));
   return out;
 }
 // The dryer is drilled from the opposite side of the common post.

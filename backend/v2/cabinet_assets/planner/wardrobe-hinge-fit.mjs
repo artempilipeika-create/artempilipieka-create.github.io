@@ -25,6 +25,15 @@ export function swingPad(fit,bank,pivot,doorDepth){
  return 18*Math.ceil(Math.max(face,box,plate)/18);
 }
 
+// The return protects the whole stroke at 90°, even opposite the arm.
+// 50 leaves room for the 34 mm cam axis, the Ø15 pocket and its edge margin.
+export function swingReturnWidth(fit,pivot,doorDepth){
+ const arm=(fit.armSpan??arms[fit.mesh])?.[0];
+ if(!Number.isFinite(arm))throw Error('Для этой петли нет проверенного габарита выдвижения. Выберите другую петлю.');
+ const reach=Math.max(arm,fit.plateReach??8,pivot+doorDepth+flange);
+ return Math.max(50,5*Math.ceil((reach+allowance)/5));
+}
+
 export function plateSpan(fit,side){
  if(fit.plateSpan)return mirrored(...fit.plateSpan,side);
  return mirrored(fit.series==='PRIME 3D'?-25:-26,26,side);

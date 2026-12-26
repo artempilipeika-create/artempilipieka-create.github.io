@@ -143,6 +143,12 @@ export function cabinetSheet(built,{view='volume',xray=false,tab='inside',active
   }
  }
  if(tab==='hardware'||xray){
+  for(const bank of built.drawerBanks??[])for(const {points} of Object.values(bank?.returnFixings??{})){
+   for(const p of points){
+    const color=p.kind==='cam'?amber:p.kind==='dowel'?blue:ink;
+    over+=round(...point(p.x,p.y-s.elevation,p.z),p.kind==='cam'?2.8:1.9,'#fff',color);
+   }
+  }
   for(const h of built.hingeLocations??[])over+=round(...point(h.x,h.y-s.elevation),3.7,'#fff',ink);
  }
  if(straight&&!secondary&&!withDoors&&!detail){

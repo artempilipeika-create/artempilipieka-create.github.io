@@ -37,6 +37,9 @@ export function openingPass(built,entries,adapter,metadata){
   rows.push({id:leaf.item_id,angles:new Map(angles),hit:contact,point:mark(contact),
    text:name+' · '+number(degrees)+'° из '+limit+'°'+(contact?' · '+contact.moving+' задевает '+contact.obstacle+(extra?' · добавьте у стены '+extra+' мм':''):'')});
  }
+ // Keep each leaf's full opening check above. For internal drawers use
+ // 90° on both doors, or the real stop if a wall/limiter intervenes.
+ const fullAngles=new Map(angles);
  const keys=new Set(group.map(slidingKey).filter(Boolean));
  const hidden=s.drawerBanks?.[0]?.hidden;
  if(hidden)motion.hostKey='0-'+hidden.behind;
@@ -48,9 +51,12 @@ export function openingPass(built,entries,adapter,metadata){
   const name=/^\d+-\d+$/.test(key)?'Шуфляда '+(Number(key.split('-')[1])+1)+' · блок '+(Number(key.split('-')[0])+1):
    key==='cargo'?'Карго':key==='hutch'?'Шуфляда над столешницей':key==='magic'?'Угловая корзина':'Корзина '+key.split('-').at(-1);
   if(!stroke){issues.push(name+' · ход неизвестен.');continue;}
+  const behindReturn=s.drawerBanks?.[Number(key.split('-')[0])]?.hingeInsetMm;
+  for(const [id,value] of fullAngles)angles.set(id,behindReturn?Math.min(value,90):value);
   const hit=session.drawer(key),limit=hit?.time??1;
+  const check=behindReturn&&[...angles.values()].every(deg=>deg===90)?' · двери 90°':'';
   rows.push({key,id:item?.item_id,hit,point:mark(hit),angles:new Map(angles),limit,hostLimit:motion.hostLimit,
-    coupeTarget:motion.coupeTarget,text:name+' · '+number(stroke*limit)+' из '+number(stroke)+' мм'+(hit?' · '+(hit.moving??name)+' задевает '+hit.obstacle:'')});
+    coupeTarget:motion.coupeTarget,text:name+check+' · '+number(stroke*limit)+' из '+number(stroke)+' мм'+(hit?' · '+(hit.moving??name)+' задевает '+hit.obstacle+(behindReturn?' · остаток хода '+number(stroke*(1-limit))+' мм':''):'')});
  }
  return {id,rows,issues,placed,hidden};
 }

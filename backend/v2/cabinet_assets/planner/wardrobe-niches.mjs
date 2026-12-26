@@ -114,7 +114,7 @@ export function prepareDrawerCovers(spec){
       }
     }
     row[level]='board/'+fixing;
-    if(spec.drawerFixing&&level>0)row[level-1]='board/'+fixing;
+    if((spec.drawerFixing||bank.swingReturn)&&level>0)row[level-1]='board/'+fixing;
   }
   if(rows.some(row=>row.some(value=>value!==defaultShelf)))spec.shelfChoices=rows;
   return rows;

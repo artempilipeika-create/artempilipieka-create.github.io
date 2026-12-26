@@ -122,9 +122,17 @@ def test_spacer_layers_are_billed_separately_and_saved_with_the_guide_selection(
     bank = dict(kind='internal', layout='equal', gap=30, faces=[{'height':None}]*3,
                 railFamily='concealed', opening='soft')
     hinge = {'door-right':dict(article='112650', manual=True)}
-    parts = fitted(dict(width=600, overallWidth=600, overallHeight=1800, height=1800, depth=600,
-                        sections=1, sectionShelves=[1], clearLayout=True, shelfLevels=[[dict(mode='floor', mm=680)]],
-                        front=dict(swing='right', offset=90, hinges=hinge), drawerBanks=[bank]))
+    fields = dict(width=600, overallWidth=600, overallHeight=1800, height=1800, depth=600,
+                  sections=1, sectionShelves=[1], clearLayout=True, shelfLevels=[[dict(mode='floor', mm=680)]],
+                  front=dict(swing='right', offset=90, hinges=hinge), drawerBanks=[bank])
+    # A newly installed bank has an upright and a full-edged vertical strip.
+    current = fitted(fields)
+    nose = current['drawer-0-spacer-right-nose']
+    assert (nose['width'], nose['height'], nose['blank_edge_code']) == (50, 662, '1111')
+    assert current['drawer-0-spacer-right']['depth'] == 450
+    assert current['drawer-0-0-face']['width'] == 511
+    # Reopening a pre-return questionnaire must retain both 18 mm layers.
+    parts = fitted(dict(fields, defaultSwingReturn=False))
     spec = parts['bottom']['assistant_carcass']['spec']
     saved = spec['drawerBanks'][0]
     assert saved['spacerRightMm'] == 36 and saved['railFamily'] == 'concealed'

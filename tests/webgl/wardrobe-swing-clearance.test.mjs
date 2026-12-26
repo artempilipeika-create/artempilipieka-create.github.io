@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
+import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
-import {wardrobeHardware,installedCuts} from '../../backend/v2/cabinet_assets/planner/wardrobe-aks-native.mjs';
+import {wardrobeHardware,installedCuts,drawerCamSeats} from '../../backend/v2/cabinet_assets/planner/wardrobe-aks-native.mjs';
 import {nativeMetalDrawers} from '../../backend/v2/cabinet_assets/planner/workshop-drawer-kits.mjs';
 import {blankNativeItem} from '../../backend/v2/cabinet_assets/planner/blanks-native.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
@@ -143,6 +144,105 @@ test('a metal cassette uses the native runner and moving envelope even without w
  }
 });
 
+test('L returns keep a full drawer stroke at 90° without chasing narrow gaps or drilling the guide',()=>{
+ for(const [article,family,side,rotation,system] of [
+  ['112595','ball','left',0],['112650','soft','right',90],['71B3750','push','left',180],
+  ['71B7550','ball','right',270],['112595','ball','left',90,'slimbox-inner'],
+  ['112595','ball','right',180,'legrabox-inner-m'],['112595','ball','left',270,'aq-inner-88']]){
+  for(const gap of [10,15,20,30]){
+   const f={...design(article,side,bank(family,system,gap)),defaultSwingReturn:true};
+   if(system)f.bottomFit='none';
+   const {spec,built,drawer:d,items}=installed(f,rotation);
+   const get=end=>items.find(p=>p.item_id==='qa:drawer-0-'+end);
+   assert.deepEqual(built.drawerIssues,[]);
+   assert.equal(d.hingeWarning,undefined);
+   assert.deepEqual(d.cuts[side],[]);
+   if(system){
+    // With no floor the local fixed shelf occupies 100..118; leave 32 for the hinge.
+    assert.equal(d.base,118);
+    assert.equal(built.hingeLocations[0].y,68);
+   }else{
+    assert.equal(built.hingeLocations[0].y,built.hingeLocations[0].target);
+    assert.equal(d.hingeAxes[side][0]+d.base,built.hingeLocations[0].y);
+   }
+   assert.equal(spec.drawerBanks[0].gap,gap);
+   assert.equal(d[side==='left'?'spacerR':'spacerL'],0);
+   const post=get('spacer-'+side),nose=get('spacer-'+side+'-nose');
+   assert.equal(post.width,18);
+   assert.equal(post.depth,d.rail.length+(family==='push'?4:0));
+   assert.equal(nose.height,post.height);
+   assert.equal(nose.blank_edge_code,'1111');
+   assert.equal(d.mountWidth,564-nose.width);
+   assert.equal(nose.depth,18);
+   assert.equal(items.filter(p=>p.item_id.includes('-spacer-')).length,2);
+   assert.equal(wardrobeHardware(items).filter(i=>i.aks_kind==='spacer').length,0);
+   if(!system){
+    const face=get('0-face');
+    assert.equal(face.width,d.mountWidth-3);
+    const depthAxis=rotation%180?'x':'z';
+    assert.equal(nose[depthAxis],face[depthAxis]);
+    const rails=wardrobeHardware(items).filter(i=>i.aks_kind==='rail'||i.aks_kind==='concealed');
+    assert.equal(rails.filter(i=>[i.host_blank_id,i.other_host_id].includes(post.item_id)).length,3);
+   }
+   for(const p of d.returnFixings[side].points.filter(p=>p.kind==='cam'&&p.post))
+    assert.ok(d.faces.every(face=>Math.abs(p.fromBase+d.base-face.railY)>30));
+   assert.deepEqual(wardrobeSpec(spec),spec);
+   checkTravel(items);
+  }
+ }
+});
+
+test('common two-door bank keeps both front strips inside the specified width and hides fasteners only where marked',()=>{
+ const f={...newWardrobe(),...design('71B7550','left',bank('ball',null,20)),width:900,
+  front:{swing:'pair',offset:90,hinges:{'door-left':{article:'71B7550',manual:true},'door-right':{article:'71B7550',manual:true}}}};
+ f.assembly.visibleLeft=true;
+ f.drawerBanks[0].swingReturn={left:60,right:60};
+ const {built,items,drawer:d}=installed(f,90);
+ assert.equal(built.width,900);
+ assert.equal(d.mountWidth,744);assert.equal(d.faces[0].width,741);
+ assert.equal(d.inset,76);assert.equal(d.rail.length,500);
+ const joints=nativeCarcassJoints(items).filter(j=>j.joined_panel_id.includes('spacer-'));
+ for(const [side,counts] of [['left',[4,4,4]],['right',[2,2,6]]]){
+  const id='qa:drawer-0-spacer-'+side,post=items.find(p=>p.item_id===id),nose=items.find(p=>p.item_id===id+'-nose');
+  const list=joints.filter(j=>j.joined_panel_id.startsWith(id));
+  assert.deepEqual(['cam','dowel','confirmat'].map(kind=>list.filter(j=>j.joint_part===kind).length),counts);
+  assert.equal(list.filter(j=>j.joined_panel_id===id&&j.host_blank_id===nose.item_id&&j.joint_part==='cam').length,2);
+  assert.equal(list.filter(j=>j.joined_panel_id===id&&Math.abs(j.joint_roll_deg)===90&&j.joint_part==='confirmat').length,4);
+  assert.equal(list.filter(j=>j.joined_panel_id===nose.item_id&&Math.abs(j.joint_roll_deg)===90&&j.joint_part==='dowel').length,2);
+  assert.equal(drawerCamSeats(post,items).length,2);
+  assert.equal(drawerCamSeats(nose,items).length,side==='left'?2:0);
+  assert.ok(list.every(j=>j.source_file&&j.source_sha256.length===64));
+ }
+ checkTravel(items);
+ f.drawerBanks[0].swingReturn.left=65;
+ assert.equal(installed(f).drawer.faces[0].width,736);
+ f.drawerBanks[0].swingReturn.left=50;
+ assert.throws(()=>wardrobeSpec(f),/Не хватает 10 мм/);
+ f.drawerBanks[0].swingReturn.left=60;
+ f.width=270;assert.throws(()=>wardrobeSpec(f),/после проставок/);
+ f.width=900;f.depth=340;assert.throws(()=>wardrobeSpec(f),/не хватает .* глубины/);
+});
+
+test('returns follow physical supports, including meeting doors and a split drawer bay, without upgrading saved stacks',()=>{
+ const f={...design('112644','left',bank('ball')),width:1000,sections:2,sectionShelves:[1,1],
+  shelfLevels:[[{mode:'floor',mm:680}],[{mode:'floor',mm:680}]],
+  front:{swing:'pair',offset:90,hinges:{'door-left':{article:'112644'},'door-right':{article:'112644'}}},
+  drawerBanks:[bank('ball',null,3),bank('ball',null,3)]};
+ const old=installed(f);
+ assert.ok(!old.drawer.swingReturn);
+ assert.ok(!old.items.some(i=>i.item_id.endsWith('-nose')));
+ f.defaultSwingReturn=true;
+ const onSides=()=>installed(f).built.drawerBanks.filter(Boolean).map(d=>[!!d.spacerL,!!d.spacerR]);
+ assert.deepEqual(onSides(),[[false,true],[true,false]]);
+ f.sections=1;f.sectionShelves.length=f.shelfLevels.length=1;
+ f.drawerBanks[33]=f.drawerBanks.pop();
+ f.nicheSplits=[{section:0,level:0,kind:'drawers',edge:'open'}];
+ f.front.hinges={'door-left':{article:'112595'},'door-right':{article:'112595'}};
+ assert.deepEqual(onSides(),[[true,false],[false,true]]);
+ delete f.front;
+ assert.deepEqual(onSides(),[[false,false],[false,false]]);
+});
+
 test('both BAZIS entry points accept notched spacer layers and a narrow plinth next to a floor side',()=>{
  const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8').replaceAll('\r\n','\n');
  const src=read('backend/v2/cabinet_assets/planner/bazis-drawers-import.js');
@@ -159,6 +259,10 @@ test('both BAZIS entry points accept notched spacer layers and a narrow plinth n
   return row;
  }
  const inset=installed({...design('112650','left',bank('soft')),depth:385});
+ const returns=installed({...design('71B7550','left',bank('ball',null,20)),defaultSwingReturn:true});
+ const nose=check(returns.items,'-spacer-left-nose');
+ assert.deepEqual([nose.blank.length,nose.blank.width,nose.blank.axis],[662,60,'front']);
+ assert.deepEqual(check(returns.items,'-spacer-left').blank.spacer_cuts,[]);
  const layer=check(inset.items,'-spacer-left-layer-2');
  assert.equal(layer.blank.spacer_cuts.length,2);
  assert.throws(()=>ctx.resizeAndPlaceBlank({},{...layer,blank_item_id:'qa:left'},[]),/контур проставки/);

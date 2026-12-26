@@ -393,7 +393,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
             if face.get('system'):
                 return rows,''
             rear=54 if spec.get('kitchenModel')=='tall-appliance' and (spec.get('workshop') or {}).get('lowerBack') else spec.get('backThickness') or 0
-            depth=spec['depth']-rear-(21 if banks[slot]['kind']=='internal' else 0)
+            depth=spec['depth']-rear-((banks[slot].get('hingeInsetMm') or 3)+18 if banks[slot]['kind']=='internal' else 0)
             if spec.get('coupeMS161'):
                 depth-=100
                 if 50 in (banks[slot].get('coupeLeft'),banks[slot].get('coupeRight')):
@@ -466,6 +466,14 @@ def hardware_for(it, *, extra_plinth_foot=False):
         slot,side=spacer.groups()
         banks=spec.get('drawerBanks') or []
         bank=banks[int(slot)] if int(slot)<len(banks) else None
+        if bank and bank.get('swingReturn') is not None:
+            section,_,_=niche_address(int(slot))
+            outside = section==(0 if side=='left' else spec['sections']-1)
+            visible = outside and (spec.get('assembly') or {}).get('visible'+side.capitalize())
+            # Two cam studs in the nose and two dowels in the horizontals.
+            # Two screws at each post end, two additional screws or cam/dowel
+            # pairs at the carcass. Charge the complete L once on its post.
+            return [*rows,*_prime_fixings(4 if visible else 2),_row('Конфирмат 7×50',4 if visible else 6)],''
         if bank and bank.get('coupe'+side.capitalize())==50:
             count*=2  # Each end cap is fixed to both the upright and the rail support.
         rows=[*rows,_row('Саморез 5×30 AKS · проставка',count,'pcs','12867')]

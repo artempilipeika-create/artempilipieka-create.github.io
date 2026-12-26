@@ -25,7 +25,7 @@ import {fittedPull,trimFace,validateEdgePull} from './wardrobe-edge-pulls.mjs';
 import {facadeLayout,hasFacadeProfiles,doorSide,usesProfileEdge,handlePlacement,drawerFacades,checkDrawerHandle} from './wardrobe-door-layout.mjs?v=20261211-constructive-fixes';
 import {clearProfileShelves,verifyProfileSupports} from './wardrobe-door-hardware.mjs';
 import {hingeLoad} from './wardrobe-fronts.mjs';
-import {minimumDividerCamDepth} from './carcass-joints.mjs';
+import {minimumDividerCamDepth,nativeCarcassJoints} from './carcass-joints.mjs';
 import {surroundLayout,surroundParts,surroundPart} from './wardrobe-surround.mjs';
 import {blankItem,validateBlank,edgeMeters} from './blanks-model.mjs';
 import {carcassEdgingCode,checkEdging,bandRule} from './edging.mjs';
@@ -458,7 +458,7 @@ export function buildCarcass(input={},options={}){
       const axes=bySupport.get(host+'/'+side)??[];
       b.cuts??={};b.cuts[side]=spacerCuts(b.base,b.span,axes,side,b.mountFront);
       b.hingeAxes??={};b.hingeAxes[side]=axes.map(h=>h.y-b.base).filter(y=>y>=0&&y<=b.span).sort((a,b)=>a-b);
-      if(b.faces.length>1&&!b.faces.some(f=>f.metal)){
+      if(!b.swingReturn&&b.faces.length>1&&!b.faces.some(f=>f.metal)){
         const edge=side==='left'?b.left:b.right;
         const needed=hingeLocations.filter(h=>h.side===side&&Math.abs(h.x-edge)<.01&&
           h.target>=b.base+s.elevation+legHeight&&h.target<=b.top+s.elevation+legHeight).length;
@@ -520,6 +520,24 @@ export function buildCarcass(input={},options={}){
     if(!parts.some(p=>p.key===key&&p.item.blank_axis==='front'&&!p.item.blank_front_frame))throw Error('Выравниватель FLAT требует глухую створку. Уберите его перед изменением фасадов.');
   }
   if(s.hanger)checkHangerSpace(s,items,rack);
+  if(banks.some(b=>b?.swingReturn)){
+    const tagged=items.map(p=>({...p,assistant_carcass:{spec:s,group_id:prefix}}));
+    const joints=nativeCarcassJoints(tagged);
+    for(const b of banks.filter(b=>b?.swingReturn)){
+      b.returnFixings={};
+      for(const side of ['left','right']){
+        const id=prefix+':drawer-'+b.slot+'-spacer-'+side,post=items.find(p=>p.item_id===id);
+        if(!post)continue;
+        const nose=items.find(p=>p.item_id===id+'-nose');
+        const edge=nose.x+(side==='left'?-1:1)*nose.width/2;
+        b.returnFixings[side]={depth:post.depth,points:joints.filter(j=>[id,id+'-nose'].includes(j.joined_panel_id)).map(j=>({
+          kind:j.joint_part,post:j.joined_panel_id===id,vertical:Math.abs(j.joint_roll_deg)===90,
+          x:j.position.x,y:j.position.y,z:j.position.z,fromBase:j.position.y-post.elevation_mm,
+          fromWall:Math.abs(j.position.x-edge),fromFront:post.z+post.depth/2-j.position.z
+        }))};
+      }
+    }
+  }
   const fittings=planFittings(s,installedLevels);
   const rods=planRods(s,installedLevels);
   return {spec:s,installedLevels,doors:leaves,profiles:runs,fittings,rods,rodIssues:rodWarnings(rods,s.thickness),drawerIssues,hingeConflicts,hingeLocations,pushLocations,drawerBanks:banks,parts:parts.map((p,i)=>({...p,item:items[i]})),items,

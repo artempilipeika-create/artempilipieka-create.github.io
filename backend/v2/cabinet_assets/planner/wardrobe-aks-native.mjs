@@ -4,7 +4,7 @@ import {splitAt,splitDrawer,levelOf,splitKey,sectionOf,isRightBank,drawerSupport
 import aks from './aks-wardrobe.json' with {type:'json'};
 import prime from './wardrobe-prime.json' with {type:'json'};
 import joinery from './prime-drawer-joinery.json' with {type:'json'};
-import {fittings} from './carcass-joints.mjs';
+import {fittings,nativeCarcassJoints} from './carcass-joints.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {doorSide} from './wardrobe-door-layout.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
@@ -129,6 +129,16 @@ function checkedPairs(rows,panel){
 
 // Cup centres in the local axes of the panel. The wooden dowels are buried in the mating edges.
 export function drawerCamSeats(panel,items){
+ const spacer=/:drawer-(\d+)-spacer-(left|right)(-nose)?$/.exec(panel.item_id??'');
+ if(spacer&&panel.assistant_carcass?.spec?.drawerBanks?.[+spacer[1]]?.swingReturn){
+  const group=panel.assistant_carcass.group_id,sign=spacer[2]==='left'?1:-1;
+  const members=items.filter(p=>p.assistant_carcass?.group_id===group);
+  // A single detached panel has no assembly coordinates for its joint.
+  if(!members.some(p=>p.item_id===group+':left'))return [];
+  return nativeCarcassJoints(members).filter(j=>j.joined_panel_id===panel.item_id&&j.joint_part==='cam')
+   .map(j=>spacer[3]?['z',sign*(34-panel.width/2),j.position.y-panel.elevation_mm,6.4-9]:
+     ['x',sign*(9-6.4),j.position.y-panel.elevation_mm,panel.depth/2-34]);
+ }
  const match=/:drawer-(\d+)-(\d+)-(rear|side-left|side-right|bottom)$/.exec(panel.item_id??'');
  const bank=match&&panel.assistant_carcass?.spec?.drawerBanks?.[Number(match[1])];
  if(bank?.railFamily!=='concealed')return [];
@@ -322,6 +332,7 @@ export function wardrobeHardware(items){
     const pad=bank[k?'coupeRight':'coupeLeft'];
     if(pad&&!p)throw Error('Для направляющей нужна проставка. Пересоберите секцию '+(section+1)+'.');
     if(!p)continue;
+    if(bank.swingReturn)continue;
     const occupied=padRows.get(panels[k].item_id)??[];
     const positions=screwRows(p.elevation_mm,p.height,[...railAxes,...occupied]);
     padRows.set(panels[k].item_id,[...occupied,...positions]);
