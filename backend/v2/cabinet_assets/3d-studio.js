@@ -112,8 +112,8 @@
       ?'/account/planner/kitchen-option-images/'+model.id.slice(6)+'.webp':null);
     if(artwork||preview){
       const poster=make('img','studio-preview studio-preview-tripo');
-      poster.src=preview||globalThis.MF_CHOICE_CARDS?.image(photoFamily)||'/account/planner/module-card-images/'+photoFamily+'.webp';
       poster.alt='';poster.width=800;poster.height=800;poster.loading='lazy';poster.decoding='async';poster.draggable=false;
+      poster.src=preview||globalThis.MF_CHOICE_CARDS?.image(photoFamily)||'/account/planner/module-card-images/'+photoFamily+'.webp';
       poster.addEventListener('error',()=>poster.replaceWith(c),{once:true});visual.append(poster);b.dataset.cardArtwork=artwork?.source??'native';
       if(artwork){
         b.dataset.search=enrichCatalogueSearch(b.dataset.search,artwork.title,artwork.description,...artwork.badges);
@@ -212,7 +212,7 @@
         b.dataset.search=search+' коммуникации';b.setAttribute('aria-label','Добавить: '+label);
         const visual=make('span','studio-card-visual');
         if(kind==='socket'){
-          const picture=make('img','studio-preview studio-socket-preview');picture.src='/account/planner/room-assets/socket-tripo-preview.webp';picture.alt='Белая розетка с заземлением';picture.width=600;picture.height=600;picture.loading='lazy';picture.draggable=false;visual.append(picture);
+          const picture=make('img','studio-preview studio-socket-preview');picture.loading='lazy';picture.src='/account/planner/room-assets/socket-tripo-preview.webp';picture.alt='Белая розетка с заземлением';picture.width=600;picture.height=600;picture.draggable=false;visual.append(picture);
         }else{
           const picture=document.createElementNS('http://www.w3.org/2000/svg','svg');picture.setAttribute('viewBox','0 0 600 400');picture.setAttribute('class','studio-preview studio-shaft-preview');picture.setAttribute('role','img');picture.setAttribute('aria-label','Вентшахта выступает из стены в комнату');
           picture.innerHTML='<rect width="600" height="400" fill="#efede6"/><path d="M65 326 340 380 535 313 258 260Z" fill="#d5d0c2"/><path d="M65 80 340 133 340 380 65 326Z" fill="#e3e0d7"/><path d="M340 133 535 66 535 313 340 380Z" fill="#f5f2e9"/><path d="M238 73 320 89 381 68 300 52Z" fill="#fbf9f1"/><path d="M238 73 320 89 320 344 238 328Z" fill="#d4d1c6"/><path d="M320 89 381 68 381 323 320 344Z" fill="#ede9df"/><path d="m238 328 82 16 61-21" fill="none" stroke="#a6aa9a" stroke-width="3"/>';
@@ -244,7 +244,7 @@
         ['fridge-integrated-double','Встраиваемый холодильник двухкамерный','Прибор с двумя дверями для проверки размеров ниши.',540]]){
         const b=make('button','mf3d-module');b.type='button';b.dataset.category='communications';b.dataset.tags='communications';b.dataset.roomFeature=kind;b.dataset.width=String(width);
         b.dataset.search=(label+' '+description+' помещение аксессуар оборудование tripo').toLowerCase();b.setAttribute('aria-label','Добавить: '+label);
-        const visual=make('span','studio-card-visual'),picture=make('img','studio-preview studio-equipment-preview');picture.src=kind==='window'?'/account/planner/window-preview.svg':'/account/planner/appliance-assets/'+kind+'-tripo-preview.webp';picture.alt=label;picture.width=600;picture.height=600;picture.loading='lazy';picture.draggable=false;
+        const visual=make('span','studio-card-visual'),picture=make('img','studio-preview studio-equipment-preview');picture.loading='lazy';picture.src=kind==='window'?'/account/planner/window-preview.svg':'/account/planner/appliance-assets/'+kind+'-tripo-preview.webp';picture.alt=label;picture.width=600;picture.height=600;picture.draggable=false;
         visual.append(picture,make('span','studio-card-category','Помещение'),make('span','studio-card-add','+'));
         const copy=make('span','mf3d-module-copy');copy.append(make('strong','',label),make('span','',description));
         const meta=make('span','studio-card-meta');meta.append(make('span','studio-card-dimensions',kind==='window'?'Размеры и положение по замеру':'Перетащите в сцену · привязка к стенам'),make('span','studio-source',kind==='window'?'ПРОЁМ':'TRIPO'));

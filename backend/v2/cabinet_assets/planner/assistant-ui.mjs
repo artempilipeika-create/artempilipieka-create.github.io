@@ -3,8 +3,6 @@ import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaul
 import {CoupePreview,sample,insertCard} from './coupe-preview.mjs';
 import {renderAccess} from './coupe-ui.mjs';
 import {hingeCatalogue as wardrobeHinges} from './wardrobe-hinge-layout.mjs';
-import {lightKitControls,updateLightQuote} from './wardrobe-light-kit-ui.mjs';
-import {lightControls,pickLightPart} from './wardrobe-lighting-ui.mjs';
 import {backTrim,defaultBackMount,rearClearance} from './panel-machining.mjs';
 import {backMountControls,machiningControls,pickMachiningPart} from './panel-machining-ui.mjs';
 import {edgingControls} from './edging.mjs';
@@ -22,17 +20,14 @@ import {WardrobePreview} from './wardrobe-preview.mjs?v=20261220-studio';
 import {fittingControls} from './wardrobe-fitting-ui.mjs';
 import {rodControls,selectRod,wireRodDrag} from './wardrobe-rods-ui.mjs';
 import {activeCell,cellControls,editCellSize,sectionChoices,selectCell,wireCellDrag} from './wardrobe-cells-ui.mjs';
-import {startWardrobeControls} from './wardrobe-ready-ui.mjs?v=20261209-wardrobe-catalog-entry';
 import {WardrobeLibraryUI} from './wardrobe-library-ui.mjs';
 import {roomReady} from './room-plan.mjs';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
 import {fitIssue,checkHinge} from './hardware-fit.mjs';
 import {fitsPull} from './handle-groups.mjs';
 import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.mjs';
-import {sectionPresetControls} from './wardrobe-section-presets.mjs';
 import {keysAfterInsertion,minimumClearWidth,setClearWidth,setSectionShelfCount} from './wardrobe-cells.mjs';
 import {GLUE_PARTS,nicheSlot,splitAt} from './wardrobe-layout.mjs';
-import {gapEditor,splitControls} from './wardrobe-zones-ui.mjs';
 import {wardrobeDrawing,drawingTitles} from './wardrobe-drawing.mjs';
 import {footHeight,plinthFoot,plinthPanel,plinthClearanceMm} from './plinth-options.mjs';
 import {feetCatalogue,fitsFoot,wardrobeFootChoice} from './wardrobe-feet.mjs';
@@ -47,14 +42,12 @@ import {buildCarcass,CARCASS_BACK_MATERIAL_ID} from './carcass-model.mjs';
 import {jointOptions,jointRows,dividerScheme,minimumCamDepth,minimumDividerCamDepth,supportsCarcassJoints,defaultDividerJoints} from './carcass-joints.mjs';
 import {prepareDrawerCovers,nicheOpenings,openingLabel} from './wardrobe-niches.mjs';
 import {drawerControls,updateNicheResult} from './wardrobe-interior-ui.mjs';
-import {shelfQuestionnaire} from './shelf-questionnaire.mjs';
 import {shelfRows,choice,defaultShelf} from './shelf-choices.mjs';
 import {WARDROBE_STEPS,newWardrobe,resizeDividerChoices,wardrobeSpec,sectionWidths,questionnaireMaterialError,searchQuestionnaireMaterials} from './wardrobe-questionnaire.mjs';
 import {edgeCaption} from './edging.mjs';
 import {backFitControls} from './wardrobe-back.mjs';
 import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {dresserTemplates,newDresser,syncDresser} from './dresser-layout.mjs';
-import {dresserControls,dresserSteps,drawDresser} from './dresser-ui.mjs?v=20261220-studio';
 import {defaultDeskOverhang,deskDrawerFit,deskDrawerSystem,deskLayouts,deskSpec,deskWidthMinimum,maxCenterDrawerCount,maxCenterPedestalWidth,maxDeskOverhang,maxDeskWidth,minCenterPedestalWidth,newDesk,setDeskLayout} from './desk-layout.mjs';
 import {deskCardPhoto,deskPicture,furniturePicker,tvDresser} from './furniture-picker.mjs';
 import {photoDraftDialog,referenceFields,seedPhotoHandles} from './photo-draft.mjs';
@@ -174,18 +167,30 @@ export class AssistantUI{
   });footer.append(this.rowButton);
   this.library=new WardrobeLibraryUI(this,footer);
   this.app.cabinets?.sync();
-  this.unsubscribe=this.app.bridge.subscribe(reason=>{if(reason==='before-project'||reason==='project'){this.epoch=(this.epoch||0)+1;this.pending=null;this.furniture.dialog.close();this.photo.dialog.close();this.dialog.close();if(this.rowEditor.dialog.open)this.rowEditor.dialog.close();}});
+  this.unsubscribe=this.app.bridge.subscribe(reason=>{if(reason==='before-project'||reason==='project'){this.epoch=(this.epoch||0)+1;this.pending=null;this.opening=null;this.furniture.dialog.close();this.photo.dialog.close();this.dialog.close();if(this.rowEditor.dialog.open)this.rowEditor.dialog.close();}});
   const url=new URL(location.href);
   if(this.photoUnlimited&&url.searchParams.get('photo')==='1'){
    url.searchParams.delete('photo');history.replaceState(history.state,'',url);this.photo.show();
   }
  }
- open(mode='create',product='wardrobe',preset=null,photoPlan=null){
+ async open(mode='create',product='wardrobe',preset=null,photoPlan=null){
   if(mode==='update'&&this.app.adapter.selected?.assistant_carcass?.spec.kitchenModel){this.app.aiKitchen?.edit();return;}
-  if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();this.current=null;
   const selected=this.app.adapter.selected?.assistant_carcass?.spec;
-  this.isDresser=mode==='update'?Boolean(selected?.dresser):product==='dresser';
-  this.isDesk=mode==='update'?Boolean(selected?.desk):product==='desk';
+  const dresser=mode==='update'?Boolean(selected?.dresser):product==='dresser';
+  const desk=mode==='update'?Boolean(selected?.desk):product==='desk';
+  const token=this.opening=Symbol();
+  try{
+   if(dresser&&!this.dresserUI)this.dresserUI=await import('./dresser-ui.mjs');
+   if(!dresser&&!desk&&!this.wardrobePanels)this.wardrobePanels=await import('./wardrobe-panels.mjs');
+  }catch(error){
+   console.warn('Questionnaire',error);
+   this.app.adapter.status('Не удалось открыть анкету. Проверьте соединение и повторите.');
+   return;
+  }
+  if(this.disposed||this.opening!==token||mode==='update'&&selected!==this.app.adapter.selected?.assistant_carcass?.spec)return;
+  if(this.app.workspace?.isReadOnlyClient())this.app.workspace.client();this.current=null;
+  this.isDresser=dresser;
+  this.isDesk=desk;
   this.isCoupe=mode==='update'?Boolean(selected?.coupeMS161):product==='wardrobe'&&preset==='ms161';
   this.preset=preset;
   this.photoPlan=photoPlan;
@@ -197,7 +202,7 @@ export class AssistantUI{
   this.mode.setAttribute('aria-label',this.isDesk?'Действие со столом':isCabinet?'Действие с тумбой':this.isDresser?'Действие с комодом':'Действие со шкафом');
   this.steps.forEach((b,i)=>{
    b.hidden=this.isDesk&&i>0&&i<4;
-   b.textContent=this.isDesk?(i===4?'2. Материалы':'1. Размеры'):(i+1)+'. '+(this.isDresser?dresserSteps:WARDROBE_STEPS)[i];
+   b.textContent=this.isDesk?(i===4?'2. Материалы':'1. Размеры'):(i+1)+'. '+(this.isDresser?this.dresserUI.dresserSteps:WARDROBE_STEPS)[i];
   });
   if(!photoPlan){
    try{const c=selectedCarcass(this.app.adapter);if(c&&['shelves','divided'].includes(c.metadata.spec.recipe)&&Boolean(c.metadata.spec.dresser)===this.isDresser&&Boolean(c.metadata.spec.desk)===this.isDesk&&Boolean(c.metadata.spec.coupeMS161)===this.isCoupe)this.current=c;}catch(error){if(mode==='update'){this.app.adapter.status(error.message);return;}}
@@ -302,7 +307,7 @@ export class AssistantUI{
    this.form.querySelector('[aria-label="Наполнение секции"],[data-section="'+this.activeSection+'"]')?.focus({preventScroll:true});return;
   }
   if(this.view==='lighting'){
-   const hit=event.target.closest?.('[data-cut-part]');if(hit)pickLightPart(this,hit.dataset.cutPart);return;
+   const hit=event.target.closest?.('[data-cut-part]');if(hit)this.wardrobePanels.pickLightPart(this,hit.dataset.cutPart);return;
   }
   if(this.view==='machining'){
    const hit=event.target.closest?.('[data-cut-part]');if(hit)pickMachiningPart(this,hit.dataset.cutPart);return;
@@ -563,7 +568,7 @@ export class AssistantUI{
   const focus=keep&&this.form.contains(focused)?{tag:focused.localName,label:focused.getAttribute('aria-label')||focused.textContent}:null;
   assignHinges(this.fields);
   const expanded=keep?[...this.form.querySelectorAll('details[open]')].map(d=>d.firstElementChild.textContent):[];
-  this.refreshReady=null;this.form.replaceChildren();this.steps.forEach((b,i)=>{b.setAttribute('aria-current',i===this.step?'step':'false');b.disabled=this.busy;});this.form.append(el('h3',this.isDesk?(this.step===4?'Материалы':'Размеры стола'):(this.isDresser?dresserSteps:WARDROBE_STEPS)[this.step]));
+  this.refreshReady=null;this.form.replaceChildren();this.steps.forEach((b,i)=>{b.setAttribute('aria-current',i===this.step?'step':'false');b.disabled=this.busy;});this.form.append(el('h3',this.isDesk?(this.step===4?'Материалы':'Размеры стола'):(this.isDresser?this.dresserUI.dresserSteps:WARDROBE_STEPS)[this.step]));
   if(this.step===0&&!this.photoPlan?.onDraftSave)productControls(this);
   articleSearch(this.form,this.form,()=>this.hardwareDirectory());
   if((this.step===0||this.step===2&&this.photoPlan?.fields)&&this.mode.value==='create'&&this.photoPlan){
@@ -625,7 +630,7 @@ export class AssistantUI{
     handles.addEventListener('toggle',()=>{if(handles.open&&!handles.querySelector('[data-door-picker]'))this.render();});
    }
   }
-  else if(this.isDresser&&this.step<4){dresserControls(this);}
+  else if(this.isDresser&&this.step<4){this.dresserUI.dresserControls(this);}
   else if(this.step===0){
    this.groupTabs();
    if(this.view==='body'){
@@ -640,7 +645,7 @@ export class AssistantUI{
    }
    this.finishedDimensionControls();
    this.select(this.form,'Толщина корпуса, мм',[...new Set([16,18,25,this.fields.thickness])].map(n=>[n,n+' мм']),this.fields.thickness,v=>{this.fields.thickness=Number(v);resizeDividerChoices(this.fields);if(!supportsCarcassJoints(this.fields))delete this.fields.joints;this.fields.shelfChoices=shelfRows(this.fields).map(row=>row.map(value=>{try{choice(value,Number(v));return value;}catch{return defaultShelf;}}));this.shelfDrafts={};this.serial.body++;this.materials.body=null;this.materialChanged.body=true;this.changed();});
-   startWardrobeControls(this,this.form);
+   this.wardrobePanels.startWardrobeControls(this,this.form);
    const division=el('fieldset');division.append(el('legend','Деление корпуса'));sectionChoices(this,division);this.form.append(division);
    for(const [key,title,overlay] of [['bottomFit','Конструкция дна','Накладное дно'],['topFit','Конструкция крыши','Накладная крыша']])
     this.select(this.form,title,[['inset','Между боковинами'],['overlay',overlay],...(key==='bottomFit'?[['none','Без дна · заднее ребро 100 мм']]:[])],this.fields[key]??'inset',v=>{this.fields[key]=v;this.changed();this.render();});
@@ -649,7 +654,7 @@ export class AssistantUI{
     this.form.append(el('small','Заднее ребро между боковинами · 100 мм · кромка 1 мм по обеим длинным сторонам.'));
    }
    }else if(this.view==='feet')this.footControls();
-   else if(this.view==='lighting'){lightControls(this);lightKitControls(this);}
+   else if(this.view==='lighting'){this.wardrobePanels.lightControls(this);this.wardrobePanels.lightKitControls(this);}
    else if(this.view==='surround')surroundControls(this);
    else if(this.view==='machining')machiningControls(this);
    else if(this.view==='plinth')this.plinthControls();
@@ -687,7 +692,7 @@ export class AssistantUI{
    this.library?.sectionActions(this.form);
    const i=this.activeSection,count=this.fields.sectionShelves[i];
    this.nicheIndex=Math.min(this.nicheIndex??0,count);
-   sectionPresetControls(this,this.form,activeCell(this));
+   this.wardrobePanels.sectionPresetControls(this,this.form,activeCell(this));
    const context=el('p',openingLabel(this.nicheIndex,count));context.className='opening-context';this.form.append(context);
    const tabs=el('div');tabs.className='wardrobe-subsections';tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Элемент наполнения');
    for(const [key,label] of [['cell','Ниша'],['shelf','Полки'],['rod','Штанги'],['fitting','Фурнитура AKS'],['drawer','Шуфляды'],['split','Перегородка']]){
@@ -698,13 +703,13 @@ export class AssistantUI{
    else if(this.interior==='rod')rodControls(this,this.form,activeCell(this));
    else if(this.interior==='fitting')fittingControls(this,this.form,activeCell(this));
    else if(this.interior==='drawer')drawerControls(this,this.form,i);
-   else if(this.interior==='split'||this.interior==='shelf'&&splitAt(this.fields,i,this.nicheIndex)?.kind==='shelves')splitControls(this,this.form,i);
+   else if(this.interior==='split'||this.interior==='shelf'&&splitAt(this.fields,i,this.nicheIndex)?.kind==='shelves')this.wardrobePanels.splitControls(this,this.form,i);
    else{
     const group=el('fieldset');group.append(el('legend','Полки · секция '+(i+1)));this.form.append(group);
     this.select(group,'Полок в секции '+(i+1),Array.from({length:11},(_,n)=>[n,n?String(n):'Без полок']),count,v=>this.changeShelfCount(Number(v)));
     if(count){
-     gapEditor(this,group,i);
-     const hardware=el('details');hardware.append(el('summary','Материал и крепление полок'));shelfQuestionnaire(this,hardware,i);group.append(hardware);
+     this.wardrobePanels.gapEditor(this,group,i);
+     const hardware=el('details');hardware.append(el('summary','Материал и крепление полок'));this.wardrobePanels.shelfQuestionnaire(this,hardware,i);group.append(hardware);
     }
    }
    const fittings=el('details');fittings.append(el('summary','Крепёж полок, корпуса и стоек'));
@@ -1069,7 +1074,7 @@ export class AssistantUI{
    else this.livePreview.hide();
    return;
   }
-  if(this.isDresser){drawDresser(this,preview);return;}
+  if(this.isDresser){this.dresserUI.drawDresser(this,preview);return;}
   const view=this.isCoupe&&(this.step===4||this.step===3&&this.view==='fronts')?'sections':
    this.step===0&&this.view==='body'?(hasSurround(this.fields.surround)?'surround':'sections'):this.view;
   updateHeights(this,preview.built);
@@ -1091,7 +1096,7 @@ export class AssistantUI{
    this.previewBuilt=built;
    if(this.coupePanel)renderAccess(this,built);
    if(this.railNotice)this.updateRailNotice(built);this.refreshReady?.();
-   if(view==='lighting')updateLightQuote(this,built,issue);
+   if(view==='lighting')this.wardrobePanels.updateLightQuote(this,built,issue);
    const cell=activeCell(this),slot=nicheSlot(cell.section,cell.level,cell.column??0);
    const selected=this.step===2;
    const {svg,caption}=wardrobeDrawing(built,view,this.activeSection,this.fields.front,selected&&this.interior==='shelf'?this.levelIndex:null,
@@ -1122,7 +1127,7 @@ export class AssistantUI{
   }catch(e){
    this.previewBuilt=null;this.livePreview?.hide();this.refreshReady?.();
    if(this.railNotice)this.railNotice.hidden=true;
-   if(view==='lighting')updateLightQuote(this,null,e.message);
+   if(view==='lighting')this.wardrobePanels.updateLightQuote(this,null,e.message);
    updateNicheResult(this,null,e.message);
    if(this.photoPlan?.fields){
     this.dimensions.textContent='Проверьте параметры';

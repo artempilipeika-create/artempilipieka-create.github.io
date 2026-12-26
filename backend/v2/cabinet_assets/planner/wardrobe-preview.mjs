@@ -131,6 +131,10 @@ export class WardrobePreview{
     const app=this.app;
     this.adapter={room:app.adapter.room,items:[],get state(){return app.adapter.state;},template:()=>null,material:id=>app.adapter.material(id)};
     this.factory=new MeshFactory(this.adapter,()=>this.invalidate());
+    this.factory.onGeometryReady=()=>{
+      if(this.lastPreview&&!this.root.hidden)this.sync(...this.lastPreview);
+      else this.stamp=null;
+    };
     this.target=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true,samples:Math.min(2,owner.renderer.capabilities.maxSamples)});
     this.target.texture.colorSpace=THREE.SRGBColorSpace;
     this.ray=new THREE.Raycaster();this.ctx=this.canvas.getContext('2d',{alpha:false});
@@ -141,6 +145,7 @@ export class WardrobePreview{
     if(!built||!owner?.renderer||owner.dead){this.hide();return;}
     if(this.owner&&owner!==this.owner)this.release();
     if(!this.owner)this.init(owner);
+    this.lastPreview=[built,slot,current,changed];
     const prior=new Map(current?.items.map(it=>[it.item_id.slice(current.metadata.group_id.length+1),it])||[]);
     const materials=new Map(built.parts.map(({key,item})=>{
       const old=prior.get(key);
@@ -155,7 +160,7 @@ export class WardrobePreview{
     // changing the variant ID, including during reopening of saved cabinets.
     const cards=[...new Set(materials.values())].filter(Boolean).map(id=>[
       id,this.app.adapter.material(id)?.visual,this.app.adapter.state?.displaySettings?.materialAppearance?.[id]]);
-    const stamp=JSON.stringify([built.spec,[...materials.values()],cards]);
+    const stamp=JSON.stringify([this.factory.meshRevision,built.spec,[...materials.values()],cards]);
     this.title.textContent=built.spec.desk?'Письменный стол в 3D':built.spec.dresser?'Комод в 3D':'Шкаф в 3D';
     const rebuilt=this.stamp!==stamp;
     if(rebuilt){
@@ -362,7 +367,7 @@ export class WardrobePreview{
     for(const e of this.entries.values())this.factory.release(e.group);this.entries.clear();
     this.factory?.dispose();this.outline?.geometry.dispose();this.outline?.material.dispose();this.target?.dispose();
     this.coupe?.release();this.studio?.release();this.renderCamera=null;
-    this.scene?.clear();this.owner=null;this.stamp=null;
+    this.scene?.clear();this.owner=null;this.stamp=null;this.lastPreview=null;
   }
   dispose(){this.release();this.resize.disconnect();this.root.remove();}
 }

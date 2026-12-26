@@ -72,6 +72,8 @@ export class ProjectSafety {
   async start(){
     const records=this.drafts();
     if(records.length){this.app.roomSetup.dialog?.close();this.showDrafts();return;}
+    // An explicit project link wins over the previous session.
+    if(this.bridge.projectMeta()?.project_id)return;
     try{const id=localStorage.getItem(this.lastKey);if(id)await this.bridge.open(id);}catch(error){this.bridge.status(message(error));}
   }
   drafts(){

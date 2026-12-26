@@ -41,6 +41,7 @@ def test_constructor_presets_are_private_versioned_and_independent(settings, api
     assert api.post(ROOT,json=PREF).status_code == 403
     login(api, user)
     preferred = api.get('/api/v2/3d-projects').json()['constructorDefaults']
+    assert api.get('/api/v2/3d-projects?summary=true').json()['constructorDefaults'] == preferred
     assert preferred == [{k:item[k] for k in ('product','part','settings')} for item in (CASE,PREF)]
     assert api.put(target+'2',json={**PREF,'name':'Слева'}).json()['version'] == 3
     assert api.get(LIST).json()['items'][0]['name']=='Слева'

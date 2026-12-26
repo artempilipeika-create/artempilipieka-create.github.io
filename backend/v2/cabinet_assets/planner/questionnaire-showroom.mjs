@@ -57,7 +57,7 @@ export function questionnaireModel(built,{open=true,material=()=>null,state={},s
     }
     model.updateMatrixWorld(true);
   }catch(error){factory.release(model);factory.dispose();throw error;}
-  return {model,release(){factory.release(model);factory.dispose();}};
+  return {model,pending:factory.pendingGeometry,release(){factory.release(model);factory.dispose();}};
 }
 
 export function studioCamera(built,aspect=1.38){
@@ -101,7 +101,12 @@ function paint(canvas,built,ui,open,section){
   const cached=images.get(stamp),ctx=canvas.getContext('2d',{alpha:false});
   if(!ctx){canvas.dataset.previewState='unavailable';return;}
   if(cached){ctx.putImageData(cached,0,0);canvas.hidden=false;canvas.dataset.previewState='ready';return;}
-  const {model,release}=questionnaireModel(built,{open,material,state,section,sceneFactory:owner.factory,variants});
+  const {model,pending,release}=questionnaireModel(built,{open,material,state,section,sceneFactory:owner.factory,variants});
+  if(pending?.size){
+    release();
+    canvas.dataset.previewState='waiting-for-renderer';
+    return;
+  }
   const scene=new THREE.Scene();scene.background=new THREE.Color('#f4f1eb');
   scene.environment=owner.scene.environment;scene.environmentIntensity=.55;scene.add(model);
   scene.add(new THREE.HemisphereLight('#fffdf7','#bfb5a7',1.45));

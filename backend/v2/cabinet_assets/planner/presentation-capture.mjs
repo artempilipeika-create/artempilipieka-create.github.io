@@ -1,3 +1,4 @@
+import {finishGeometry} from './mesh-source.mjs';
 import {viewForAspect} from './presentation.mjs';
 
 // Capture styles are temporary WebGL light changes. No geometry, finishes or
@@ -21,6 +22,7 @@ function applyLight(scene,style){
 }
 
 export async function albumSurfaceStatus(scene){
+  await finishGeometry(scene.factory);
   // Wait only for visible furniture textures. Archived catalog swatches and
   // hidden cabinet variants must not hold up the whole album.
   const surfaces=new Set();

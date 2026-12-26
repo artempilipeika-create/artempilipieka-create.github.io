@@ -1,3 +1,4 @@
+import {meshReady} from './mesh-source.mjs';
 import * as THREE from './vendor/three.module.js';
 import shapes from './wardrobe-fitting-meshes.json' with {type:'json'};
 import {isFittedRod,panelFittings} from './wardrobe-fittings.mjs';
@@ -40,6 +41,7 @@ export function originalMesh(part,delta,pitch){
 export function buildFittingMeshes(factory,group,it,ghost){
  const roles={chrome:'chromeFoot',black:'pull-black',graphite:'pull-graphite',brass:'pull-brushedGold',white:'whiteFoot',beige:'ironingBeige'};
  for(const r of panelFittings(it,factory.adapter?.items)){
+   if(!meshReady(factory,shapes))return;
    const delta=r.p.span?r.width-r.p.reference:0,[ax,ay,az]=r.p.anchor;
    for(const [i,p] of shapes.models[r.variant].entries()){
      const key='wardrobe-fitting:'+r.variant+':'+i+(p.stretch?':'+delta:'');

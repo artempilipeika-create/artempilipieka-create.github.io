@@ -60,7 +60,7 @@ export class ReadySolutionsUI{
   for(const opener of [this.openButton,this.roomButton]){
    opener.setAttribute('aria-haspopup','dialog');opener.setAttribute('aria-controls',dialog.id);
   }
-  this.showCategory('kitchens');
+  this.grid.dataset.category='kitchens';
  }
  open(){
   if(this.dialog.open)return;
@@ -76,8 +76,8 @@ export class ReadySolutionsUI{
    card.className='ready-solution-card';card.dataset.solution=solution.id;
    const label=element('span');label.append(element('strong',solution.name),element('small',solution.description));
    if(category!=='executions'){
-    const photo=element('img');photo.src=new URL('./ready-solution-images/'+solution.id+'.webp',import.meta.url);
-    photo.width=1024;photo.height=1024;photo.alt='';photo.decoding='async';photo.loading='lazy';card.append(photo);
+    const photo=element('img');photo.loading='lazy';photo.src=new URL('./ready-solution-images/'+solution.id+'.webp',import.meta.url);
+    photo.width=1024;photo.height=1024;photo.alt='';photo.decoding='async';card.append(photo);
    }
    card.append(label);return card;
   }));

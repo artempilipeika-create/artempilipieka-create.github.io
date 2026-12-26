@@ -92,9 +92,9 @@ export class CabinetControls{
    this.drawers.id='cabinet-drawers';this.drawers.hidden=true;document.getElementById('planner-tools').append(this.drawers);
    this.opening=new OpeningControls(app);this.openingChanged=()=>this.sync();
    this.panelEdit=button('Редактировать шкаф',edit);
-   this.saveWardrobe=button('Сохранить шкаф',()=>{
+   this.saveWardrobe=button('Сохранить шкаф',async()=>{
     const ui=app.assistant;
-    ui.open('update');
+    await ui.open('update');
     if(ui.dialog.open&&ui.current)ui.library.save('wardrobe');
    });
    this.panel.append(this.saveWardrobe);

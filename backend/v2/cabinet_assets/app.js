@@ -11,6 +11,22 @@ function date(v){return new Date(v).toLocaleDateString(globalThis.MF_I18N?.langu
 async function api(path,method='GET',body,headers={}){const r=await fetch('/api/v2'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});if(!r.ok){const e=await r.json().catch(()=>({}));const code=e.detail?.code;const labels={LOGIN_FAILED:'Не удалось войти. Проверьте email и пароль.',EMAIL_NOT_VERIFIED:'Email ещё не подтверждён. Откройте письмо от Martin Forest или отправьте его повторно.',EMAIL_DELIVERY_FAILED:'Аккаунт создан, но письмо сейчас не отправилось. Повторите отправку ниже.',REGISTRATION_UNAVAILABLE:'Аккаунт с таким email уже существует.',RATE_LIMITED:'Слишком много попыток. Подождите немного и повторите.',REVISION_CONFLICT:'Заказ изменился. Обновите страницу.',PROBLEMATIC_HANDOFF_REQUIRED:'Подтвердите передачу проблемных позиций менеджеру.',SOURCE_FILE_REQUIRED:'Добавьте исходный файл в подготовке заказа.',CLIENT_ACCOUNT_REQUIRED:'Этот кабинет предназначен для клиента.',VALIDATION_ERROR:'Проверьте заполненные поля.',DOCUMENT_RENDER_LIMIT:'Документ требует проверки специалистом.',DOCUMENT_INTEGRITY_FAILED:'Документ временно недоступен. Обратитесь к менеджеру.'};const err=new Error(labels[code]||adminMfaMessages[code]||workspaceErrors[code]||'Действие недоступно. Проверьте данные и доступ к заказу.');if(code==='VALIDATION_ERROR'&&Array.isArray(e.detail?.fields))err.message='Проверьте заполненные поля: '+e.detail.fields.join(', ');err.status=r.status;err.code=code;throw err;}return r.status===204?null:r.json();}
 let busy=false;
 async function run(fn){if(busy)return;busy=true;content.inert=true;content.setAttribute('aria-busy','true');try{message('Выполняется…');await fn();if($('message').dataset.source==='Выполняется…')message('');}catch(e){message(e.message,true);}finally{busy=false;content.inert=false;content.setAttribute('aria-busy','false');}}
+function warmPlanner(account){
+ const connection=navigator.connection;
+ const shell=document.querySelector('meta[name="planner-assets"]')?.content;
+ if(!shell||connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType))return;
+ const warm=()=>{
+  if(currentUser!==account||document.hidden||document.querySelector('link[data-planner-warm]'))return;
+  for(const href of shell.split(' ')){
+   if(!href.startsWith('/account/planner/mf-build-'))continue;
+   const link=document.createElement('link');
+   link.rel='prefetch';link.fetchPriority='low';link.href=href;link.dataset.plannerWarm='';
+   document.head.append(link);
+  }
+ };
+ if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:3500});
+ else setTimeout(warm,1000);
+}
 async function start(){
  try{currentUser=await api('/auth/me');}catch(e){$('auth').hidden=false;$('account').hidden=true;$('logout').hidden=true;if(e.status!==401)message(e.message,true);return;}
  await globalThis.MF_I18N?.applyAccount(currentUser);
@@ -35,6 +51,7 @@ async function start(){
  const design=currentUser.capabilities.constructor_edit??currentUser.capabilities.draft_create;
  $('commercial-cut-link').hidden=!currentUser.capabilities.commercial_cut;
  $('three-d-link').hidden=!design;
+ if(design&&currentUser.account_status==='active')warmPlanner(currentUser);
  const productionAccess=!!(design&&currentUser.account_status==='active'&&currentUser.email_verified);
  $('my-production').hidden=!productionAccess;
  await syncAccountB3d(currentUser,true);
@@ -429,7 +446,7 @@ async function customerProjects(){
     content.append(node('p','Доступ к 3D-конструктору закрыт. Обратитесь к администратору Martin Forest.','notice'));
     return;
   }
-  const {items}=await api('/3d-projects');
+  const {items}=await api('/3d-projects?summary=true');
   const selected=new URLSearchParams(location.search).get('project');
   let selectedCard;
   content.append(link('Создать 3D-проект','/constructor','button'));
@@ -455,7 +472,7 @@ async function customerProjects(){
       row.append(link([order.number,projectRouteNames[order.route],status].filter(Boolean).join(' · '),
         '/account#'+encodeURIComponent(order.order_id),'meta'));
     }
-    if(item.scene?.items?.length){
+    if(item.has_items??item.scene?.items?.length){
       const actions=node('div',undefined,'actions');
       for(const [route,label] of Object.entries(projectRouteNames)){
         actions.append(button(label,()=>prepareProduction(item,route),true));

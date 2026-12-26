@@ -1,3 +1,4 @@
+import {meshReady} from './mesh-source.mjs';
 import * as THREE from './vendor/three.module.js';
 import profiles from './cabinet-hanger-geometry.json' with {type:'json'};
 import {hangerPlan,hangerProduct,aksRailPair,aksRailSections} from './cabinet-hangers.mjs';
@@ -59,7 +60,7 @@ function railGeometry(section){
  return geo.translate(...section.at).scale(.001,.001,.001);
 }
 export function buildHangers(factory,group,it,ghost){
- const a=hangerPlan(it);if(!a?.side)return;
+ const a=hangerPlan(it);if(!a?.side||!meshReady(factory,profiles))return;
  const {article,p,originX}=a,right=a.side==='right';
  const role=({'123814':'123813','126032':'126030'})[article]??article;
  const y=it.height-a.top,z=-it.depth/2+a.fromRear;

@@ -3,14 +3,16 @@ from pathlib import Path
 from fastapi import APIRouter,Response
 from .localization_assets import add_localization, install_language_assets
 from .activity_api import visit_script
+from .planner_assets import install_build
 
 CSP="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
-def router(*,track_usage=False):
+def router(*,track_usage=False,planner_build=None):
     api=APIRouter();root=Path(__file__).parent/'cabinet_assets'
     install_language_assets(api, root, CSP)
+    render = install_build(api, planner_build or root.parent/'planner_build', CSP)
     def page(name, track=True):
-        body = add_localization((root/name).read_text(encoding='utf-8'))
+        body = render(name, add_localization((root/name).read_text(encoding='utf-8')))
         return Response(visit_script(body, track and track_usage), media_type='text/html',
                         headers={'Content-Security-Policy':CSP})
     @api.get('/account.html')
@@ -49,7 +51,7 @@ def router(*,track_usage=False):
         return Response('window.MF_CATALOGUE_DRILLING='+json.dumps(sorted(sources))+';',
                         media_type='application/javascript', headers={'Content-Security-Policy':CSP})
     planner_files={
-        'hardware-fit.mjs','front-alignment.mjs','opening-tour.mjs',
+        'kitchen-launcher.mjs','wardrobe-panels.mjs','mesh-source.mjs','hardware-fit.mjs','front-alignment.mjs','opening-tour.mjs',
         'duct-joints.mjs','cabinet-openings.mjs','cabinet-sheet.mjs','drawing-editor.mjs','opening-heights.mjs','kitchen-sheet-ui.mjs',
         'part-size.mjs','production-ui.mjs','production-kitchen.mjs','standards-editor.mjs','workshop-rules.mjs','kitchen-library.mjs','production-product.mjs','production-profile.mjs','production.css','facade-gaps.mjs',
         'quick-intake.mjs','room-survey.mjs','module-installation.mjs',

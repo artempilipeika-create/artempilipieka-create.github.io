@@ -20,7 +20,12 @@ class SyntheticProjects:
                 result={'total':prices['with_hardware'], 'complete':prices['complete']}
             else:
                 result['project_prices']=prices
-        elif path==base and method=='GET':result={'items':list(self.projects.values())}
+        elif path==base and method=='GET':
+            rows=list(self.projects.values())
+            if 'summary=true' in req.url:
+                rows=[{**{k:v for k,v in row.items() if k!='scene'},
+                       'has_items':bool(row['scene']['items'])} for row in rows]
+            result={'items':rows}
         elif path==base and method=='POST':
             data=json.loads(req.post_data);pid=str(uuid4())
             result={**data,'project_id':pid,'version':1};self.projects[pid]=result;self.writes+=1

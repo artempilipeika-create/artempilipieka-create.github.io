@@ -187,6 +187,7 @@ def check_one_card(page, attr, code):
 
 def catalogue(page, projects, pid):
     opened(page,pid)
+    dom_click(page.locator('#module-scopes [data-catalogue-scope="kitchen"]'))
     gallery_url=page.locator('#planner-interior-gallery').evaluate('link=>link.href')
     assert gallery_url.endswith('/interior-models')
     gallery=page.context.new_page()
@@ -282,6 +283,7 @@ def edit_size(page, width, height, depth):
 
 def appliances_and_trims(page, projects, pid):
     opened(page,pid)
+    dom_click(page.locator('#module-scopes [data-catalogue-scope="kitchen"]'))
     card=lambda kind:page.locator(f'#module-catalogue [data-room-feature="{kind}"]')
     dom_click(page.locator('#module-catalogue [data-ai-kitchen="base-oven"]'))
     page.wait_for_function('() => MF_PLANNER.adapter.selected?.assistant_carcass?.spec.kitchenModel==="base-oven"')

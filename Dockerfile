@@ -1,4 +1,12 @@
 FROM node:22-bookworm-slim AS geometry
+FROM geometry AS planner
+WORKDIR /build
+COPY scripts/planner/package*.json scripts/planner/
+RUN npm ci --prefix scripts/planner --ignore-scripts --no-audit --no-fund
+COPY scripts/planner/build.mjs scripts/planner/
+COPY backend/v2/cabinet_assets backend/v2/cabinet_assets
+RUN node scripts/planner/build.mjs /build/output
+
 FROM postgres:18-trixie AS pgtools
 FROM python:3.12-slim-trixie
 COPY --from=geometry /usr/local/bin/node /usr/local/bin/node
@@ -16,6 +24,7 @@ COPY backend/v2 /app/backend/v2
 COPY agent /app/agent
 # Package exact native sources once during the image build.
 RUN python -m backend.v2.modern_archive
+COPY --from=planner /build/output /app/backend/v2/planner_build
 # No v9, legacy Bridge, frontend exporters, public files, or default users.
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000

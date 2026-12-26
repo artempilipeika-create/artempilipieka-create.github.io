@@ -554,6 +554,7 @@ function applyCatalogueFilter(){
 }
 function setCatalogueScope(scope){
   activeCatalogueScope=scope;
+  if(scope==='kitchen')document.dispatchEvent(new Event('mf:kitchen-request'));
   activeModuleFilter='all';
   $('module-scopes').querySelectorAll('button').forEach(button=>{
     button.setAttribute('aria-pressed',String(button.dataset.catalogueScope===scope));
@@ -646,7 +647,7 @@ function renderModuleCatalogue(){
 }
 
 async function loadProjects(){
-  const d=await api('/3d-projects');
+  const d=await api('/3d-projects?summary=true');
   projects=d.items;
   globalThis.MF_CASE_DEFAULTS=structuredClone(d.constructorDefaults??[]);
   renderProjects();
@@ -2193,14 +2194,16 @@ async function start(){
   globalThis.MF_CONSTRUCTOR_ACCESS?.apply(user);
   syncB3dAccess(user);
   const core=globalThis.MF_FURNITURE_CORE;
-  await Promise.all([...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material));
-  try{
-    const {fetchDrawerBoardDefaults}=await import('/account/planner/drawer-board-defaults.mjs');
-    await fetchDrawerBoardDefaults({request:api,cacheMaterial:m=>materials.set(String(m.variant_id),m)});
-  }catch(error){console.warn('Автоподбор ЛДСП 16 мм: '+error.message);}
+  const boards=async()=>{
+    try{
+      const {fetchDrawerBoardDefaults}=globalThis.MF_DRAWER_BOARD_DEFAULTS??await import('/account/planner/drawer-board-defaults.mjs');
+      await fetchDrawerBoardDefaults({request:api,cacheMaterial:m=>materials.set(String(m.variant_id),m)});
+    }catch(error){console.warn('Автоподбор ЛДСП 16 мм: '+error.message);}
+  };
+  await Promise.all([loadProjects(),boards(),
+    ...[...new Set([...Object.values(core.DEFAULT_MATERIALS),core.DEFAULT_WORKTOP_ID])].map(material)]);
   bindCatalogueControls();
   renderModuleCatalogue();
-  await loadProjects();
   const requestedProject=new URLSearchParams(location.search).get('project');
   if(requestedProject&&projects.some(item=>item.project_id===requestedProject))await openProject(requestedProject);
   else await newProject();

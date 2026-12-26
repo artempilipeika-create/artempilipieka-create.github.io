@@ -1,3 +1,4 @@
+import {meshReady} from './mesh-source.mjs';
 import * as THREE from './vendor/three.module.js';
 import {physicalPanelUV} from './material-visuals.mjs';
 import {paPoint} from './pa02-plan.mjs';
@@ -114,7 +115,7 @@ export function buildContents(factory,group,plan,metal,ghost){
         for(const a of [z-235,z+235])box(x+u,low+h/2,a,5,h-8,5,metal,'rail',1);
       }
     }
-    if(e.variant){
+    if(e.variant&&meshReady(factory,shapes)){
       const v=fittings[e.variant],delta=v.span?e.cabinet.inner-v.reference:0;
       const [x,h,z]=e.mount.map((n,i)=>n-v.anchor[i]);
       for(const [i,t] of shapes.models[e.variant].entries()){

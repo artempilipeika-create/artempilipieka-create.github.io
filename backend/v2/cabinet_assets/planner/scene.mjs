@@ -71,6 +71,7 @@ export class PlannerScene{
     this.renderRooms=new RenderRooms();
     let qualityMode='auto';try{qualityMode=localStorage.getItem('mf.scene-quality')||'auto';}catch{}
     this.applyQuality(qualityMode);this.sync();this.fit('room');if(!softwareRenderer)this.previews=new CataloguePreviews(this);
+    this.factory.onGeometryReady=()=>{if(!this.dead)this.sync();};
     this.factory.onAssetsReady=()=>{this.renderer.shadowMap.needsUpdate=true;this.previews?.refreshAppliances();};
   }
   invalidate(){if(!this.dead&&!this.frame)this.frame=requestAnimationFrame(()=>this.render());}

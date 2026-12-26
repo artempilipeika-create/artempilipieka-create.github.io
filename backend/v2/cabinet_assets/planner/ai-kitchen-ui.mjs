@@ -68,7 +68,7 @@ function button(text,action){
 }
 const railPhotosByArticle=new Map(Object.values(railPhotos).map(p=>[p.pictured_article,p]));
 function productCard(url,label){
- const fig=el('figure'),img=el('img');img.src=url;img.alt=label;img.loading='lazy';fig.append(img,el('figcaption',label));return fig;
+ const fig=el('figure'),img=el('img');img.loading='lazy';img.src=url;img.alt=label;fig.append(img,el('figcaption',label));return fig;
 }
 const modelFor=id=>visibleKitchenModels().find(m=>m.id===id);
 
@@ -201,7 +201,7 @@ export class AIKitchenUI{
    if(m.id==='wall-hood')img.alt='Вытяжка под открытым шкафом, полки по обе стороны короба';
    if(sample){
     img.alt=m.name;
-    if(!oakPreview){img.src=photo;img.loading='lazy';img.style.objectFit='contain';}
+    if(!oakPreview){img.loading='lazy';img.src=photo;img.style.objectFit='contain';}
     b.dataset.search+=' '+pulloutChoices(m.id).map(basketLabel).join(' ').toLowerCase();
    }
    img.className='studio-preview studio-preview-tripo';visual.append(img);
@@ -1632,7 +1632,7 @@ export class AIKitchenUI{
     for(const m of r.items.filter(x=>Number(x.thickness)===thickness)){
      const b=button('',()=>{this.app.bridge.cacheMaterial(m);assign(m.variant_id);refresh();});
      const chip=el('i');chip.style.backgroundColor=m.visual?.render_color??'#dedfd9';
-     const src=m.visual?.texture_url??m.visual?.preview_url;if(src?.startsWith('/')){const img=el('img');img.src=src;img.alt='';img.loading='lazy';chip.append(img);}
+     const src=m.visual?.texture_url??m.visual?.preview_url;if(src?.startsWith('/')){const img=el('img');img.loading='lazy';img.src=src;img.alt='';chip.append(img);}
      b.append(chip,document.createTextNode(m.name+' · '+m.thickness+' мм'));matches.append(b);
     }if(!matches.children.length)matches.textContent='Материал этой толщины не найден.';
    }catch{if(ticket===sequence)matches.textContent='Каталог материалов сейчас недоступен.';}

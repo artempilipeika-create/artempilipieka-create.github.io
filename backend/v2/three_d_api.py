@@ -1684,7 +1684,11 @@ def normalized_project_scene(scene):
 
 
 def projection(row):
-    result={k:row[k] for k in ('project_id','name','module_type','scene','version','created_at','updated_at')}
+    result={k:row[k] for k in ('project_id','name','module_type','version','created_at','updated_at')}
+    if 'scene' in row:
+        result['scene']=row['scene']
+    else:
+        result['has_items']=row['has_items']
     if row.get('project_prices') is not None:
         result['project_prices']=row['project_prices']
     if row.get('production_order') is not None:
@@ -1713,10 +1717,13 @@ def router(settings):
         return Response(status_code=204)
 
     @api.get('/3d-projects')
-    def list_projects(request:Request):
+    def list_projects(request:Request,summary:bool=False):
+        # Only the list views opt in. Keep full scenes for existing integrations.
+        columns = ("p.project_id,p.name,p.module_type,p.version,p.created_at,p.updated_at,"
+                   " (p.scene->'items'->0 IS NOT NULL) AS has_items") if summary else "p.*"
         with transaction(settings) as conn:
             user=identity(conn,request);require_design(conn,user)
-            rows=conn.execute('''SELECT p.*, pricing.selling_snapshot->'project_prices' AS project_prices,
+            rows=conn.execute(f'''SELECT {columns}, pricing.selling_snapshot->'project_prices' AS project_prices,
                 production.order_summary AS production_order
                 FROM mf_3d_projects p LEFT JOIN LATERAL (
                     SELECT selling_snapshot FROM mf_3d_estimates e

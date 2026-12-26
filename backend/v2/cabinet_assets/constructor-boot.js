@@ -27,11 +27,11 @@
         script.async=false;
         if(source.type)script.type=source.type;
         script.src=source.getAttribute('src');
-        if(new URL(script.src).pathname==='/account/3d.js')script.initialAccount=account;
+        if(source.hasAttribute('data-account')||new URL(script.src).pathname==='/account/3d.js')script.initialAccount=account;
         resources.push(script);
       }
     }
-    const styles=resources.filter(el=>el.localName==='link').map(link=>
+    const styles=resources.filter(el=>el.rel==='stylesheet').map(link=>
       new Promise(resolve=>{link.onload=link.onerror=resolve;}));
     template.replaceWith(...resources);
     await Promise.all(styles);

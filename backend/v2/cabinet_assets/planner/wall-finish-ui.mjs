@@ -2,7 +2,7 @@ import {panelNames,shapeNames,sources,finishError,wallLength,panelSegments,resol
 import {WALLS,ORIGINS} from './room-plan.mjs';
 import {kitchenSettings,elevation} from './furniture-core.mjs';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
-const picture=(file)=>{const img=el('img');img.className='surface-card-photo';img.src=globalThis.MF_CHOICE_CARDS.image(file);img.alt='';img.width=640;img.height=480;img.loading='lazy';img.draggable=false;return img;};
+const picture=(file)=>{const img=el('img');img.className='surface-card-photo';img.loading='lazy';img.src=globalThis.MF_CHOICE_CARDS.image(file);img.alt='';img.width=640;img.height=480;img.draggable=false;return img;};
 const finishImage={skinali:'panel',ldsp:'ldsp',tile:'tile'};
 const finishHint={skinali:'Декоры пристенных панелей',ldsp:'16 / 18 мм',tile:'Плитка и швы'};
 export class WallFinishUI{

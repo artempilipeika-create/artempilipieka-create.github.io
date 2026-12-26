@@ -134,7 +134,8 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
                 and 200 <= response.status_code < 400):
             response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
         if not (request.method == 'GET' and response.status_code == 200 and
-                request.url.path in {'/ui/languages/en.json', '/ui/languages/lt.json', '/ui/languages/pl.json'}):
+                (getattr(request.state, 'versioned_planner_asset', False) or
+                 request.url.path in {'/ui/languages/en.json', '/ui/languages/lt.json', '/ui/languages/pl.json'})):
             response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'

@@ -1,3 +1,5 @@
 # Native originals and full parser evidence remain private.
 backend/v2/cabinet_assets/planner/tall-gola-sources/
 docs/pn600-gola-audit-20261027/*audit.json
+backend/v2/planner_build/
+scripts/planner/node_modules/

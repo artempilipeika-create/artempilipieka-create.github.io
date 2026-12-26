@@ -173,7 +173,12 @@ def test_saved_project_production_routes_and_independent_excel(api, settings, ad
     returned=api.get(account+drilling['order_id']).json()
     assert returned['status_label']=='Возвращена на доработку'
     assert returned['problem_message']=='Уточните присадку для полки'
-    display=api.get('/api/v2/3d-projects').json()['items'][0]['production_order']
+    full=api.get('/api/v2/3d-projects').json()['items'][0]
+    display=full['production_order']
+    brief=api.get('/api/v2/3d-projects?summary=true')
+    assert brief.headers['cache-control']=='no-store'
+    assert brief.json()['items'][0]=={**{k:v for k,v in full.items() if k!='scene'},
+                                    'has_items':bool(full['scene']['items'])}
     assert display['version']==1 and display['number']==drilling['number']
 
     login(api,admin_user['email'])

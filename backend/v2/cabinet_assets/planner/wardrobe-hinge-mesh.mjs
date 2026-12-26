@@ -1,3 +1,4 @@
+import {meshReady,containsMesh} from './mesh-source.mjs';
 import * as THREE from './vendor/three.module.js';
 import cornerMeshes from './kitchen-corner-hinge-meshes.json' with {type:'json'};
 import overlay from './prime-hinge-mesh.json' with {type:'json'};
@@ -7,6 +8,13 @@ import applicationMeshes from './blum-application-meshes.json' with {type:'json'
 import z1 from './wardrobe-z1-meshes.json' with {type:'json'};
 const parts=new Map();
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+export function hingeReady(factory,asset){
+ if(parts.has(asset)||asset==='112595')return true;
+ for(const source of [cornerMeshes,applicationMeshes]){
+  if(containsMesh(source,asset))return meshReady(factory,source);
+ }
+ return meshReady(factory,containsMesh(z1,asset,'meshes')?z1:models);
+}
 function hingeParts(asset){
  if(parts.has(asset))return parts.get(asset);
  if(cornerMeshes[asset]||applicationMeshes[asset]){
@@ -16,7 +24,7 @@ function hingeParts(asset){
   }
   parts.set(asset,mesh);return mesh;
  }
- if(z1.meshes[asset]){
+ if(z1.meshes?.[asset]){
   const result={};
   for(const [kind,ids] of Object.entries(z1.meshes[asset])){
    const verts=[],faces=[];

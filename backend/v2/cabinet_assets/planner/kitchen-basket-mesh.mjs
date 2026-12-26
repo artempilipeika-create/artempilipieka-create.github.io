@@ -1,3 +1,4 @@
+import {meshReady} from './mesh-source.mjs';
 import * as THREE from './vendor/three.module.js';
 import source from './kitchen-basket-meshes.json' with {type:'json'};
 import {magicLayout} from './kitchen-magic-corner.mjs';
@@ -6,9 +7,11 @@ import rackMeshes from './lower-dryer-meshes.json' with {type:'json'};
 import {basketLayout,lowerDryerLayout} from './kitchen-baskets.mjs';
 
 function part(factory,group,ghost,b,id,role,y,z){
+ const catalog=b.variant?magicMeshes:b.drawer?rackMeshes:source;
+ if(!meshReady(factory,catalog))return;
  const key='kitchen-basket:'+id;
  const geometry=factory.acquire(key,()=>{
-  const [points,indices]=(b.variant?magicMeshes:b.drawer?rackMeshes:source)[id].map(v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer);
+  const [points,indices]=catalog[id].map(v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer);
   const mesh=new THREE.BufferGeometry();
   mesh.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(new Int16Array(points),v=>v*.0001),3));
   mesh.setIndex(new THREE.BufferAttribute(new Uint16Array(indices),1));mesh.computeVertexNormals();return mesh;
