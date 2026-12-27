@@ -690,12 +690,13 @@ dialog .article-results button{white-space:normal;text-align:left;width:100%;hei
  #mf-placement .fp-head,#mf-placement .fp-bar,#mf-placement .fp-info,#mf-placement .fp-footer{padding:8px 10px}
  #mf-placement .fp-options{padding-inline:10px}
 }
-@container (max-width:620px){
- #mf-placement .fp-head .fp-switch{order:5;flex:1}
- #mf-placement .fp-head .fp-switch button{flex:auto}
- #mf-placement .fp-head>button{order:6}
- #mf-placement .fp-head>.fp-row{margin-left:auto}
- #mf-placement .fp-head h2{flex:1 0 58%}
+@container (max-width:710px){
+ #mf-placement .fp-head{display:grid;grid-template-columns:34px minmax(0,1fr) auto}
+ #mf-placement .fp-head .fp-switch{grid-area:2/1/3/3}
+ #mf-placement .fp-head .fp-switch button{flex:auto;padding-inline:5px}
+ #mf-placement .fp-head>button{grid-area:2/3/3/4}
+ #mf-placement .fp-head>.fp-row{grid-area:1/3/2/4;justify-content:end}
+ #mf-placement .fp-room:is(.fp-plan,.fp-toe){height:clamp(210px,32dvh,330px)}
  #mf-placement .fp-footer>.fp-small,#mf-placement .fp-head .fp-space{display:none}
  #mf-placement .fp-room{height:clamp(270px,40dvh,400px)}
  #mf-placement .fp-label{font-size:12px;padding:4px 6px}
