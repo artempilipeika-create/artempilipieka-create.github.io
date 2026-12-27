@@ -10,10 +10,14 @@ export function profileGap(s,key){
  const h=s.front?.hinges?.[key];
  return mf60Overlay(s,h)&&s.front.mf60GapMm===2?2:null;
 }
+// Used only inside the isolated server-side QA renderer. This flag is
+// object-local and cannot be switched on by a saved project field.
+const reviewSpecs=new WeakSet();
+export const reviewMf60Geometry=spec=>reviewSpecs.add(spec);
 export const needsReview=(s,key)=>{
  const h=s?.front?.hinges?.[key];
  return !s?.kitchenModel&&!s?.desk&&!s?.dresser&&h?.modusFrame==='MF 60'&&
-  (h.modusOptions?.glass?.some(isFluted)||profileGap(s,key)!=null||s.feet?.floorGapMm!=null&&!key.startsWith('door-upper-'));
+  (reviewSpecs.has(s)||h.modusOptions?.glass?.some(isFluted)||profileGap(s,key)!=null||s.feet?.floorGapMm!=null&&!key.startsWith('door-upper-'));
 };
 export function frameReview(s,key,width,height,right=false){
  if(!needsReview(s,key))return null;

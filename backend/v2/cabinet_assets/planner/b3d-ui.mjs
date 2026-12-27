@@ -13,12 +13,16 @@ function el(tag,text,cls){
   if(cls)node.className=cls;
   return node;
 }
-async function request(body){
+async function request(body,review=false){
   const response=await fetch(root,{
     credentials:'same-origin',cache:'no-store',
     ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body}:{})
   });
   if(!response.ok){
+    if(review){
+      const detail=(await response.json().catch(()=>({}))).detail;
+      if(typeof detail==='string')throw Error(detail);
+    }
     throw Error(({
       401:'Войдите в кабинет заново.',403:'Нет доступа к файлам БАЗИС.',
       400:'Не удалось прочитать данные проекта.',
@@ -34,7 +38,7 @@ async function request(body){
 function date(seconds){
   return new Date(seconds*1000).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 }
-export function openB3d(generate,{target='',verified=true,labels:canLabel=false}={}){
+export function openB3d(generate,{target='',verified=true,labels:canLabel=false,review=false}={}){
   if(document.getElementById('mf-b3d'))return;
   const dialog=el('dialog'),heading=el('h2','Модели БАЗИС'),close=el('button','×','b3d-close');
   dialog.id='mf-b3d';
@@ -49,6 +53,14 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false}
   const notice=el('p','','b3d-notice'),list=el('section');
   notice.setAttribute('role','status');
   dialog.append(close,heading,station);
+  if(review){
+    heading.textContent='БАЗИС · проверка MF 60';
+    const note=el('div',null,'b3d-review');
+    note.append(el('strong','Только геометрия стеклянных фасадов'),
+      el('p','Собираем корпус, стекло и профили MF 60/61/62 по текущим размерам. Без петель, ответных планок и присадки рамки. Крепёж корпуса сохраняется.'),
+      el('p','Проверочная модель. Не передавайте её в производство.'));
+    dialog.append(note);
+  }
   const mailHint=el('p','','b3d-muted');
   if(generate)dialog.append(build,mailHint);
   else{
@@ -63,7 +75,7 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false}
   }
   dialog.append(notice,el('h3','Мои модели'),list,
     el('p','Модель создана в БАЗИС-Мебельщике 2025. В версии 2024 и более ранних она может не открыться.','b3d-muted'),
-    el('p','Файлы хранятся 72 часа. Перед производством проверьте конструкцию и присадку.','b3d-muted'));
+    el('p',review?'Модели видны только в этом браузере до 72 часов или до перезапуска тестового сервиса.':'Файлы хранятся 72 часа. Перед производством проверьте конструкцию и присадку.','b3d-muted'));
   document.body.append(dialog);
   dialog.showModal();
   let timer,follow='',busy=false,version=0,previous='';
@@ -82,7 +94,7 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false}
       const link=el('a'),address=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
       link.href=address;
       const name=job.name.replace(/[^\p{L}\d ._-]/gu,'').trim().slice(0,70);
-      link.download=job.sample?'Martin-Forest-25.b3d':'MF-'+(name||'project')+'-'+job.id.slice(0,8)+(job.partial?'-partial':'')+'.b3d';
+      link.download=review?'MF60-'+(name||'project')+'-'+job.id.slice(0,8)+'-QA.b3d':job.sample?'Martin-Forest-25.b3d':'MF-'+(name||'project')+'-'+job.id.slice(0,8)+(job.partial?'-partial':'')+'.b3d';
       document.body.append(link);
       link.click();
       link.remove();
@@ -103,6 +115,11 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false}
       'Пришлём два письма. Первое — о постановке в очередь, второе — о результате сборки.':
       'Подтвердите почту в кабинете, чтобы получать уведомления о сборке.'):
       'Файл скачается автоматически в этом окне. Писем не будет.';
+    if(review){
+      build.textContent=mode==='off'?'Поставить в очередь':'Собрать и скачать .b3d';
+      mailHint.textContent=mode==='waiting'?'Файл скачается автоматически после повторного открытия в БАЗИС.':
+        'Рабочие задания имеют приоритет. Модель появится здесь после сборки. Письма не отправляются.';
+    }
     if(follow&&!jobs.some(job=>job.id===follow)){
       follow='';
       notice.textContent='Задание больше не доступно. При необходимости отправьте проект заново.';
@@ -127,6 +144,7 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false}
       desc.append(el('strong',job.name),el('small',date(job.created)),detail);
       row.append(desc);
       list.append(row);
+      if(review&&job.frames)desc.append(el('small','MF 60 · створок '+job.frames+' · без петель и присадки'));
       if(job.partial){
         const warnings=el('details',null,'b3d-problem');
         warnings.append(el('summary',job.state==='ready'?'Неполная модель':'Ограничения выгрузки'));
@@ -152,7 +170,7 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false}
           link.click();
         }
       }else if(job.state==='failed'){
-        detail.textContent=job.reason==='queue_expired'?'Станция не приступила к сборке за 72 часа. Отправьте проект повторно.':
+        detail.textContent=review&&job.message?job.message:job.reason==='queue_expired'?'Станция не приступила к сборке за 72 часа. Отправьте проект повторно.':
           job.reason==='expired'?'Истекло время ожидания. Повторите сборку.':
           'Не удалось создать файл БАЗИС. Проверьте исходные элементы проекта.';
         detail.className='b3d-problem';
@@ -188,9 +206,9 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false}
     try{
       const json=await generate();
       if(!dialog.open)return;
-      const job=await request(json);
+      const job=await request(json,review);
       follow=job.id;
-      notice.textContent=job.queued_offline?'Задание принято. Окно можно закрыть и забрать файл позже в кабинете.':
+      notice.textContent=review?'Задание принято. Оставьте окно открытым для автоматического скачивания.':job.queued_offline?'Задание принято. Окно можно закрыть и забрать файл позже в кабинете.':
         'Скачивание начнётся автоматически. Окно можно закрыть и забрать файл позже в кабинете.';
     }catch(e){notice.textContent=e.message;}
     finally{

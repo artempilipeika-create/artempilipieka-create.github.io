@@ -166,6 +166,11 @@ function syncB3dAccess(account){
   if(existing)return;
   const b3d=document.createElement('button');
   b3d.type='button';b3d.id='b3d-download';b3d.textContent='БАЗИС .b3d';
+  const review=account.capabilities.constructor_mf60_review===true;
+  if(review){
+    b3d.title='Собрать проверочную модель MF 60 без петель и присадки рамки';
+    $('export-bazis').textContent='Проверочный JSON БАЗИС';
+  }
   b3d.onclick=async()=>{
     const {openB3d}=await import('/account/planner/b3d-ui.mjs');
     if(!b3d.isConnected)return;
@@ -181,7 +186,7 @@ function syncB3dAccess(account){
       const doc=await exportBazisProjectReady('b3d');
       if(!doc)throw Error($('status').textContent||'Завершите подготовку проекта и повторите выгрузку.');
       return doc;
-    },{verified:account.email_verified,labels:account.capabilities?.workshop_labels===true});
+    },{review,verified:account.email_verified,labels:account.capabilities?.workshop_labels===true});
   };
   $('planner-exports').before(b3d);
 }

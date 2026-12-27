@@ -16,6 +16,7 @@ import time
 from fastapi import FastAPI, Request, HTTPException, Response
 from fastapi.responses import RedirectResponse, PlainTextResponse
 
+from tools.wardrobe_review import b3d
 from backend.v2 import cabinet_ui, presentation_ui, constructor_cutlist, three_d_document
 from backend.v2.three_d_api import Create, Update, Scene, SpecificationRender, _preview_png, _module_previews
 from backend.v2.wardrobe_estimate import calculate, customer_totals, project_prices
@@ -75,6 +76,13 @@ def fail(status,detail):
 @app.middleware('http')
 async def guard(req:Request,call_next):
     path=req.url.path
+    if path==b3d.WORKER:
+        if req.method!='POST' or not b3d.authorized(req):
+            return Response(status_code=404)
+        length=req.headers.get('content-length','')
+        if not length.isdigit() or int(length)>46*1024**2:
+            return Response(status_code=413)
+        return await call_next(req)
     if path=='/health':
         return Response(json.dumps(dict(code=VERSION,deployment=os.getenv('RAILWAY_DEPLOYMENT_ID'))),
                         media_type='application/json',headers={'Cache-Control':'no-store'})
@@ -128,7 +136,8 @@ def home():
 def profile(request:Request):
     return dict(user_id=request.state.uid,account_status='active',email_verified=True,
                 language='ru',roles=['manager'],capabilities=dict(draft_create=True,constructor_edit=True,
-                constructor_bazis_preview=True,constructor_bazis_export=True,constructor_excel_export=True,commercial_cut=False))
+                constructor_bazis_preview=True,constructor_bazis_export=True,constructor_excel_export=True,
+                constructor_b3d=True,constructor_b3d_scene=True,constructor_mf60_review=True,commercial_cut=False))
 
 @app.post('/api/v2/activity/{path:path}')
 def activity(path:str):
@@ -271,6 +280,7 @@ def export_sample(pid:UUID,request:Request):
                           library,editable_b3d=True)
     return Response(batch,media_type='application/json',headers={'Content-Disposition':'attachment; filename=QA.mf-bazis.json'})
 
+b3d.install(app,connect,owned,materials)
 app.include_router(cabinet_ui.router())
 app.include_router(presentation_ui.router())
 
