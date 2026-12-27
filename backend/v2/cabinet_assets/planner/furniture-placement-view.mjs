@@ -37,7 +37,7 @@ export class PlacementView{
     this.yaw=d.yaw-dx*.009;this.pitch=clamp(d.pitch+dy*.008,-.25,1.35);
    }else if(ui.view==='top'&&d.id&&ui.stage==='select'){
     d.move=worldPoint({x:Math.round(dx/this.scale),z:Math.round(dy/this.scale)},this.rot);
-    ui.dragPreview(d.id,d.move);
+    ui.dragPreview(d.id,d.move,e.altKey);
    }else{this.px=d.px+dx;this.py=d.py+dy;}
    this.invalidate();
   };

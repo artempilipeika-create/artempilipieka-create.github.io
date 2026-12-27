@@ -1,4 +1,5 @@
 import {sameRodCell} from './wardrobe-rods.mjs';
+import {extendShelf,wirePartition} from './wardrobe-partition-ui.mjs';
 import {editDimension,describe} from './drawing-editor.mjs';
 import {evenOpenings,storedOpenings} from './opening-heights.mjs';
 import {changeOpening,verifyOpening} from './cabinet-openings.mjs';
@@ -177,6 +178,7 @@ export function cellControls(ui,parent){
    box.append(button('Добавить шуфляды',()=>installBank(ui,section,level)));
  }
  if(!zone)box.append(button('Разделить нишу перегородкой',()=>{ui.interior='split';ui.render();}));
+ if(column&&index<sizes.length-1)box.append(button('Продлить полку через перегородку',()=>extendShelf(ui,cell)));
  parent.append(box);
 }
 
@@ -202,6 +204,7 @@ export function selectCell(ui,{section,level,column=0,opening=0},axis,wholeWidth
 }
 
 export function wireCellDrag(ui){
+ wirePartition(ui);
  const root=ui.drawing;let drag=null;
  root.addEventListener('pointerdown',event=>{
    const target=event.target.closest('[data-drag-mm]');
@@ -217,27 +220,56 @@ export function wireCellDrag(ui){
      const scale=Number(d.scale)*(width?matrix.a:matrix.d);
      target.setPointerCapture(event.pointerId);
      const shown=width?value:cellGeometry(ui.fields,cell,ui.previewBuilt?.installedLevels).sizes[g.index];
-     drag={cell,width,value,shown,scale,start:width?event.clientX:event.clientY,id:event.pointerId,target,moved:false,delta:0};
+     drag={cell,width,value,shown,scale,start:width?event.clientX:event.clientY,id:event.pointerId,target,moved:false,delta:0,startX:event.clientX,rect:target.getBoundingClientRect()};
+     if(!width){
+       const cy=r=>r.y+r.height/2;
+       const origin=cy(drag.rect);
+       drag.snap=[...svg.querySelectorAll('[data-drag-mm="height"]')].filter(s=>{
+         const other=s.dataset;
+         return other.section!==d.section||other.column!==d.column&&other.niche===d.niche;
+       }).map(s=>Math.round((origin-cy(s.getBoundingClientRect()))/scale)).filter(n=>value+n>=g.min&&value+n<=g.max);
+       drag.guide=document.createElementNS(svg.namespaceURI,'line');
+       const y=(origin-matrix.f)/matrix.d;
+       for(const [k,v] of Object.entries({x1:svg.viewBox.baseVal.x,x2:svg.viewBox.baseVal.x+svg.viewBox.baseVal.width,y1:y,y2:y,
+          stroke:'#1769b5','stroke-dasharray':'4 3','pointer-events':'none',visibility:'hidden'}))drag.guide.setAttribute(k,v);
+       svg.append(drag.guide);
+     }
    }catch{return;}
  });
  root.addEventListener('pointermove',event=>{
    if(!drag||event.pointerId!==drag.id)return;
    const delta=(drag.width?event.clientX:event.clientY)-drag.start;
+   const dx=event.clientX-drag.startX,c=drag.cell.column;
+   if(!drag.width&&c!=null&&Math.abs(dx)>Math.max(Math.abs(delta),6)){
+     drag.through=c===0?event.clientX>drag.rect.right:event.clientX<drag.rect.left;
+     if(drag.through){
+       drag.moved=true;drag.target.classList.add('moving');
+       ui.description.textContent='Отпустите полку и выберите, какую часть перегородки оставить.';return;
+     }
+   }
+   drag.through=false;
    if(!drag.moved&&Math.abs(delta)<3)return;
    if(!drag.moved){root.setPointerCapture(event.pointerId);drag.moved=true;}
    drag.delta=Math.round((drag.width?delta:-delta)/drag.scale);
+   if(drag.guide){
+     const closest=drag.snap.reduce((a,b)=>Math.abs(a-drag.delta)<Math.abs(b-drag.delta)?a:b,Infinity);
+     const align=!event.altKey&&Math.abs(closest-drag.delta)*drag.scale<=5;
+     drag.guide.setAttribute('visibility',align?'visible':'hidden');
+     if(align){drag.delta=closest;drag.guide.setAttribute('transform','translate(0 '+(-closest*Number(drag.target.dataset.scale))+')');}
+   }
    drag.target.setAttribute('transform','translate('+(drag.width?drag.delta*Number(drag.target.dataset.scale):0)+' '+(drag.width?0:-drag.delta*Number(drag.target.dataset.scale))+')');
    drag.target.classList.add('moving');
    ui.description.textContent=(drag.width?'Ширина':'Высота')+' в свету · '+(drag.shown+drag.delta)+' мм';
  });
  function finish(event,cancel){
    if(!drag||event.pointerId!==drag.id)return;
-   const {cell,width,value,delta,moved,target}=drag;drag=null;
+   const {cell,width,value,delta,moved,target,through}=drag;drag.guide?.remove();drag=null;
    if(!moved)return;
    target.removeAttribute('transform');target.classList.remove('moving');
    if(root.hasPointerCapture(event.pointerId))root.releasePointerCapture(event.pointerId);
    if(cancel){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
+   if(through){extendShelf(ui,cell);return;}
    if(change(ui,f=>{(width?setClearWidth:setClearHeight)(f,cell,value+delta);validateDrawing(f);})){
      selectCell(ui,{...cell,column:cell.column??0},width?'width':'height',width&&cell.column==null);
    }else ui.draw();

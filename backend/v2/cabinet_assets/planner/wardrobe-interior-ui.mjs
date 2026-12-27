@@ -1,6 +1,6 @@
 import {availableRows,checkRail,railSetting} from './hardware-fit.mjs';
 import {snapPartField} from './part-size.mjs';
-import {splitAt,sectionOf,levelOf,openingBase} from './wardrobe-layout.mjs';
+import {splitAt,sectionOf,levelOf,openingBase,returnSide} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,mmText,coverClearance,frontEdgeGap,prepareDrawerCovers} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {footHeight,deferredFootLift} from './plinth-options.mjs';
@@ -123,7 +123,7 @@ function returnDrawing(parent,b,side){
 }
 
 function spacerDrawing(parent,bank,side){
- const depth=bank.rail.length,height=bank.span,scale=Math.min(232/depth,118/height);
+ const depth=bank.supportDepth?.[side]??bank.rail.length,height=bank.span,scale=Math.min(232/depth,118/height);
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  const points=[[0,0],[depth,0]];
  for(const [lo,hi,cut=60] of bank.cuts?.[side]??[])points.push([depth,lo],[depth-cut,lo],[depth-cut,hi],[depth,hi]);
@@ -134,11 +134,27 @@ function spacerDrawing(parent,bank,side){
  svg.setAttribute('viewBox','0 0 '+(8+depth*scale)+' '+(8+height*scale));svg.setAttribute('width',String(Math.ceil(8+scale*depth)));
  svg.setAttribute('role','img');svg.setAttribute('aria-label','Проставка, вид сбоку. Передний торец справа.');svg.append(polygon);parent.append(svg);
 }
+function lengthLock(ui,box,name,length,current,choices,commit){
+ const options=[...new Set([...choices,...(length?[length]:[])])].sort((a,b)=>a-b);
+ ui.select(box,name,[['auto','Авто'+(!length&&current?' · '+current+' мм':'')],...options.map(n=>[String(n),n+' мм'])],
+  length??'auto',value=>commit(value==='auto'?null:Number(value)));
+ const lock=action(length?'🔒 Снять фиксацию '+length+' мм':'🔓 Зафиксировать '+(current?current+' мм':'длину'),()=>commit(length?null:current));
+ lock.disabled=!length&&!current;lock.setAttribute('aria-pressed',String(!!length));box.append(lock);
+}
 function railControls(ui,box,bank,set,slot){
  const concealed=bank.railFamily==='concealed';
  const rails=availableRows([['ball','Шариковые'],['concealed','Скрытый монтаж · PRIME by AKS']],concealed?'concealed':'ball',
   family=>checkRail(ui.fields,slot,family),box);
  ui.select(box,'Направляющие',rails,concealed?'concealed':'ball',value=>set(railSetting(bank,value)));
+ if(bank.layout&&!ui.fields.kitchenModel){
+  lengthLock(ui,box,'Длина направляющих короба',bank.railLength,ui.previewBuilt?.drawerBanks?.[slot]?.rail?.length,
+   concealed?[300,350,400,450,500,550]:[250,300,350,400,450,500,550,600],value=>{
+    const next={...bank};
+    if(value)next.railLength=value;else delete next.railLength;
+    set(next);
+   });
+  box.append(el('small','Отсчёт от переднего края. При изменении глубины зафиксированная длина сохраняется.'));
+ }
  if(!concealed)return;
  const openings=availableRows([['soft','Рукой · с доводчиком'],['push','Нажатием · Push to open']],bank.opening??'soft',
   opening=>checkRail(ui.fields,slot,'concealed',opening),box);
@@ -292,6 +308,10 @@ export function installBank(ui,section,level,template,convert=false,kind=templat
    const legacy=f.drawerBanks?.[first]&&!f.drawerBanks[first].layout;
    if(legacy&&!convert)throw Error('Привяжите существующий блок целевой секции к нише перед копированием.');
    if(convert){freezeShelves(f,section,ui.previewBuilt);f.drawerBanks[first]=null;}
+   if(options.moveFrom!=null){
+    if(f.drawerBanks?.[slot])throw Error('Для переноса выберите свободную нишу.');
+    f.drawerBanks[options.moveFrom]=null;
+   }
    if(zone?.kind==='shelves'){
      if(!options.pair||!emptyDivider(f,zone))throw Error('Выберите свободную нишу для блока шуфляд.');
      f.nicheSplits=f.nicheSplits.filter(z=>z!==zone);
@@ -305,10 +325,10 @@ export function installBank(ui,section,level,template,convert=false,kind=templat
    }
    const occupied={rods:planRods({...f,rods:(f.rods??[]).filter(sameOpening)}),
      fittings:(f.fittings??[]).filter(sameOpening).map(v=>planFitting(f,v))};
-   const insert=level===f.sectionShelves[section]||occupied.rods.length>0||occupied.fittings.length>0;
+   const insert=level===f.sectionShelves[section]||occupied.rods.length>0||occupied.fittings.length>0||options.height!=null;
    const rise=level===0&&f.bottomFit==='none'?openingBase({...f,drawerBanks:{[first]:true}},section)-openingBase(f,section):0;
    if(insert){
-     const gap=coverForDrawers(f,section,level,options.count??template?.faces.length??1,kind,occupied,rise);
+     const gap=options.height!=null?options.height+rise:coverForDrawers(f,section,level,options.count??template?.faces.length??1,kind,occupied,rise);
      insertShelves(f,cell,1,gap);
    }
    if(rise)freezeShelves(f,section,insert?null:ui.previewBuilt);
@@ -320,7 +340,7 @@ export function installBank(ui,section,level,template,convert=false,kind=templat
    if(!template&&count>capacity)throw Error('Секция '+(section+1)+', ниша '+(level+1)+'. Для выбранных шуфляд мало высоты. Помещается '+Math.max(0,capacity)+'.');
    const banks=trimBanks(f.drawerBanks??[],f.sections);
    banks[slot]=template?structuredClone(template):{kind,layout:'equal',gap,faces:Array.from({length:count},()=>({height:null}))};
-   if(inside&&!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel)banks[slot].swingReturn??={};
+   if(!template&&inside&&!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel)banks[slot].swingPads={};
    const system=f.savedSystems?.[kind];
    if(!template&&system)for(const face of banks[slot].faces)face.system=system;
    delete banks[slot].height;delete banks[slot].bottomOffset;delete banks[slot].shelvesBelow;
@@ -349,22 +369,23 @@ function emptyDivider(f,zone){
 
 function copyControls(ui,box,section,level){
  const f=ui.fields,options=[];
- for(let i=0;i<f.sections;i++)if(i!==section)for(let n=0;n<=f.sectionShelves[i];n++){
+ for(let i=0;i<f.sections;i++)for(let n=0;n<=f.sectionShelves[i];n++){
    const slot=nicheSlot(i,n);
-   if(splitAt(f,i,n))continue;
+   if(splitAt(f,i,n)||i===section&&n===level)continue;
    options.push([slot,'Секция '+(i+1)+' · ниша '+(n+1)+(f.drawerBanks?.[slot]?' · занята':'')]);
  }
  if(!options.length)return;
- const group=el('details');group.append(el('summary','Скопировать в другую секцию'));
+ const group=el('details');group.append(el('summary',f.sections>1?'Скопировать в другую секцию':'Перенести или скопировать в другую нишу'));
  let target=options.find(([slot])=>levelOf(slot)===level)?.[0]??options[0][0];
  const go=action('',()=>installBank(ui,sectionOf(target),levelOf(target),f.drawerBanks[nicheSlot(section,level)]));
- const caption=()=>{go.textContent=f.drawerBanks?.[target]?'Заменить шуфляды в выбранной нише':'Скопировать шуфляды';};
+ const move=action('Перенести блок',()=>installBank(ui,sectionOf(target),levelOf(target),f.drawerBanks[nicheSlot(section,level)],false,undefined,{moveFrom:nicheSlot(section,level)}));
+ const caption=()=>{go.textContent=f.drawerBanks?.[target]?'Заменить шуфляды в выбранной нише':'Скопировать шуфляды';move.disabled=!!f.drawerBanks?.[target];};
  ui.select(group,'Куда скопировать',options,target,v=>{target=Number(v);caption();});
- caption();group.append(go);box.append(group);
+ caption();group.append(go,move);box.append(group);
 }
 
 import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mjs';
-import {fitMetalDrawer,drawerLengthLabel} from './workshop-drawer-kits.mjs';
+import {fitMetalDrawer,drawerLengthLabel,metalDrawerSystems} from './workshop-drawer-kits.mjs';
 
 function nicheDrawerFit(bank,system){
  if(!bank)throw Error('Проверьте размеры ниши.');
@@ -390,11 +411,12 @@ export function drawerControls(ui,parent,section){
  let bank=f.drawerBanks?.[slot];
  if(!bank){
    if(local){box.append(el('p','В выбранной колонке нет шуфляд.'));return;}
-   let kind='internal',count=null;
+   let kind='internal',count=null,height=null;
    ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,kind,value=>{kind=value;});
-   ui.select(box,'Сколько шуфляд поставить',[['auto','По высоте ниши'],...[1,2,3,4].map(n=>[n,String(n)])],'auto',value=>{count=value==='auto'?null:Number(value);});
+   ui.select(box,'Сколько шуфляд поставить',[['auto','По высоте ниши'],...Array.from({length:24},(_,i)=>[i+1,String(i+1)])],'auto',value=>{count=value==='auto'?null:Number(value);});
+   if(!pair)millimetres(box,'Высота блока до новой полки, мм',null,n=>{height=n;},{min:103,max:3000}).placeholder='По нише';
    const note=el('p');note.dataset.drawerFeedback='';note.setAttribute('role','status');
-   const add=action(pair?'Поставить шуфляды слева и справа':'Добавить шуфляды',()=>installBank(ui,section,level,null,false,kind,{count,pair}));add.dataset.addBank='';
+   const add=action(pair?'Поставить шуфляды слева и справа':'Добавить шуфляды',()=>installBank(ui,section,level,null,false,kind,{count,pair,height}));add.dataset.addBank='';
    box.append(add,note);
    const occupied=[...(f.rods??[]),...(f.fittings??[])].filter(v=>v.section===section&&v.level===level);
    if(occupied.length){
@@ -414,7 +436,7 @@ export function drawerControls(ui,parent,section){
    const banks=trimBanks(f.drawerBanks,f.sections);banks[slot]=next;f.drawerBanks=trimBanks(banks,f.sections);bank=next;
    if(shared&&next&&f.drawerBanks[nicheSlot(section,level,ui.column===1?0:1)]){
      const other=f.drawerBanks[nicheSlot(section,level,ui.column===1?0:1)];
-     if(other.kind!==next.kind&&next.kind==='internal'&&canReturn)other.swingReturn??={};
+     if(other.kind!==next.kind&&next.kind==='internal'&&canReturn&&!other.swingReturn)other.swingPads??={};
      other.kind=next.kind;if(next.kind==='external')delete other.coverFixing;
    }
    if(updateCover){
@@ -425,16 +447,16 @@ export function drawerControls(ui,parent,section){
  const built=ui.previewBuilt?.drawerBanks?.[slot];
  const canReturn=!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel;
  const execution=ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,bank.kind,value=>{
-   const next={...bank,kind:value,faces:bank.faces.map(({system,...face})=>face)};
+   const next={...bank,kind:value,faces:bank.faces.map(({system,guideLength,...face})=>face)};
    if(value==='external')delete next.coverFixing;
-   else if(canReturn)next.swingReturn??={};
+   else if(canReturn&&!next.swingReturn)next.swingPads??={};
    set(next);
  });
  if(execution)execution.dataset.drawerKind='';
  if(!bank.faces.every(face=>face.system))railControls(ui,box,bank,set,slot);
  drawerSystemCards(box,{inside:bank.kind==='internal',fit:system=>nicheDrawerFit(built,system),selected:bank.faces[0]?.system,apply:system=>{
-  const next={...bank,faces:bank.faces.map(({system:old,...face})=>system?{...face,system}:face)};
-  if(system){delete next.railFamily;delete next.opening;delete next.faceFixing;}
+  const next={...bank,faces:bank.faces.map(({system:old,guideLength,box,...face})=>system?{...face,system,...(guideLength?{guideLength}:{})}:{...face,...(box?{box}:{})})};
+  if(system){delete next.railFamily;delete next.opening;delete next.faceFixing;delete next.railLength;}
   set(next);
   ui.form.querySelector('.drawer-system-cards')?.setAttribute('open','');
  }});
@@ -460,7 +482,35 @@ export function drawerControls(ui,parent,section){
    }else if(!f.front)box.append(el('small','В открытом шкафу направляющие крепятся к стойкам. При выборе двери проставка появится со стороны петель.'));
  }
  if(canReturn&&bank.kind==='internal'&&f.front){
-   if(!bank.swingReturn&&!f.defaultSwingReturn){
+   if(bank.swingPads||f.autoSwingPads&&!bank.swingReturn){
+    const pads=bank.swingPads??{},options=el('div');options.className='niche-inputs';
+    const put=(key,value,done=true)=>{
+     const next={...bank.swingPads};
+     if(value==null)delete next[key];else next[key]=value;
+     set({...bank,swingPads:next},done);
+    };
+    for(const side of ['left','right']){
+     const width=side==='left'?built?.spacerL:built?.spacerR;
+     if(built&&(!width||built.mirrorSide===side))continue;
+     const hand=side==='left'?'слева':'справа';
+     ui.select(options,'Проставка '+hand,[['auto','Авто'+(width?' · '+(width===18?'18 мм':'Г-образная'):'')],['straight','Прямая 18 мм'],['return','Г-образная']],pads[side]??'auto',v=>put(side,v==='auto'?null:v));
+     if(!built||returnSide(built,side)||pads[side]==='return'){
+      const input=millimetres(options,'Ширина планки '+hand+', мм',pads[side+'Width'],(n,done)=>put(side+'Width',n,done),{min:50,max:1200});
+      input.placeholder=width?'Авто · '+width+' мм':'Авто';
+     }
+     const depth=millimetres(options,'Глубина опоры '+hand+', мм',pads[side+'Depth'],(n,done)=>put(side+'Depth',n,done),{min:200,max:1200});
+     depth.placeholder=built?.supportDepth?.[side]?'Авто · '+built.supportDepth[side]+' мм':'По направляющей';
+    }
+    if(!built||built.swingReturn||pads.inset!=null){
+     const inset=millimetres(options,'Отступ за петлями, мм',pads.inset,(n,done)=>put('inset',n,done),{min:65,max:300});
+     inset.placeholder=built?.inset?'Авто · '+built.inset+' мм':'Авто';
+    }
+    if(options.childElementCount)box.append(options,el('small','Проставки этого блока идут до полки. Оставьте размеры пустыми для авторасчёта.'));
+    if(pads.mirror||!built||!!built.spacerL!==!!built.spacerR){
+     const mirror=action(pads.mirror?'Снять зеркальную проставку':'Отзеркалить проставку',()=>put('mirror',pads.mirror?null:true));
+     mirror.setAttribute('aria-pressed',String(!!pads.mirror));box.append(mirror);
+    }
+   }else if(!bank.swingReturn&&!f.defaultSwingReturn){
     box.append(action('Заменить проставки на Г-образные',()=>set({...bank,swingReturn:{}})));
    }else{
     const options=el('div');options.className='niche-inputs';
@@ -477,6 +527,13 @@ export function drawerControls(ui,parent,section){
     if(options.childElementCount)box.append(options,el('small','Оставьте ширину пустой для автоматического расчёта. Схема и присадка в разделе «Детали фурнитуры».'));
    }
  }
+ if(canReturn&&bank.kind==='internal'&&f.front&&!bank.swingPads&&(!f.autoSwingPads||bank.swingReturn))box.append(action('Рассчитать проставки этого блока по петлям',()=>{
+  const next={...bank,swingPads:{}};
+  for(const side of ['left','right'])if(bank.swingReturn?.[side]){
+   next.swingPads[side]='return';next.swingPads[side+'Width']=bank.swingReturn[side];
+  }
+  delete next.swingReturn;set(next);
+ }));
  const mode=el('div');mode.className='wardrobe-subsections';
  for(const [key,label] of [['equal','Одинаковые'],['manual','Разные']]){
    const b=action(label,()=>{
@@ -498,7 +555,7 @@ export function drawerControls(ui,parent,section){
  }
  if(bank.layout==='manual'){
    bank.faces.forEach((face,i)=>{
-     if(i===bank.faces.length-1)return;
+     if(face.height==null)return;
      const input=millimetres(box,'Высота фасада '+(i+1)+' снизу, мм',face.height,(n,done)=>{
        if(n!=null)set({...bank,faces:bank.faces.map((p,j)=>i===j?{...p,height:n}:p)},done);
      },{min:100,max:3000,step:.5});input.required=true;
@@ -512,6 +569,56 @@ export function drawerControls(ui,parent,section){
      set({...bank,faces},done);
    },{min:40,max:1200,step:.5});input.placeholder='По проёму';
  });
+ const separate=el('details');separate.append(el('summary','Отдельные шуфляды и зазоры'));box.append(separate);
+ separate.open=ui.drawerDetailSlot===slot;
+ separate.ontoggle=()=>{if(separate.isConnected)ui.drawerDetailSlot=separate.open?slot:null;};
+ for(const [i,face] of bank.faces.entries()){
+  const panel=el('fieldset');panel.append(el('legend','Шуфляда '+(i+1)+' снизу'));separate.append(panel);
+  const change=(modify,done=true)=>{
+   const next={...bank,faces:bank.faces.map(v=>({...v}))};
+   modify(next.faces[i],next);
+   if(next.faces.every(f=>f.system)){
+    delete next.railFamily;delete next.opening;delete next.faceFixing;delete next.railLength;
+   }
+   set(next,done);
+  };
+  if(bank.faces.length>1){
+   ui.select(panel,'Переместить шуфляду '+(i+1)+' на место',bank.faces.map((_,j)=>[String(j),String(j+1)]),String(i),v=>{
+    const faces=[...bank.faces],j=Number(v);
+    [faces[i],faces[j]]=[faces[j],faces[i]];set({...bank,faces});
+   });
+   if(i<bank.faces.length-1){
+    const gap=millimetres(panel,'Зазор над фасадом '+(i+1)+', мм',face.gapAfter,(n,done)=>change(row=>{
+     if(n==null)delete row.gapAfter;else row.gapAfter=n;
+    },done),{max:3000,step:.5});gap.placeholder='Как у блока · '+bank.gap+' мм';
+   }
+   if(bank.layout==='manual'&&face.height!=null&&built)panel.append(action('Считать этот фасад по остатку',()=>{
+    set({...bank,faces:bank.faces.map((v,j)=>({...v,height:i===j?null:built.faces[j].height}))});
+   }));
+  }
+  const systems=Object.entries(metalDrawerSystems).filter(([,p])=>!p.hiddenOnly&&p.inside===(bank.kind==='internal'));
+  ui.select(panel,'Короб шуфляды '+(i+1),[['wood','Деревянный короб'],...systems.map(([id,p])=>[id,p.name])],face.system??'wood',v=>change(row=>{
+   if(v==='wood'){delete row.system;delete row.guideLength;}
+   else{row.system=v;delete row.box;}
+  }));
+  if(face.system){
+   const lengths=metalDrawerSystems[face.system]?.sizes.flatMap(size=>size.kits.filter(k=>!k.missing).map(k=>k.length))??[];
+   lengthLock(ui,panel,'Длина направляющих шуфляды '+(i+1),face.guideLength,built?.faces[i]?.metal?.kit?.length,lengths,
+    v=>change(row=>{if(v)row.guideLength=v;else delete row.guideLength;}));
+  }else{
+   const mode=face.box?.height!=null?'height':face.box?'offset':'auto';
+   ui.select(panel,'Высота короба '+(i+1),[['auto','Авто'],['height','Задать высоту'],['offset','Отступы от фасада']],mode,v=>change(row=>{
+    if(v==='auto')delete row.box;
+    else row.box=v==='height'?{height:Math.max(70,Math.floor((built?.faces[i]?.height??130)-40))}:{top:10};
+   }));
+   const controls=mode==='height'?[['height','Высота боковины',63,1]]:mode==='offset'?[['top','Сверху',10,1],['bottom','Снизу',0,.5]]:[];
+   for(const [key,title,min,step] of controls){
+    const input=millimetres(panel,title+' · короб '+(i+1)+', мм',face.box[key],(n,done)=>change(row=>{
+     row.box={...row.box};if(n!=null)row.box[key]=n;else delete row.box[key];
+    },done),{min,max:3000,step});input.placeholder='Авто';
+   }
+  }
+ }
  const hardware=el('div');hardware.dataset.nicheHardware='';box.append(hardware);
  if(!shared){
    if(!local)copyControls(ui,box,section,level);
@@ -528,7 +635,7 @@ export function updateNicheResult(ui,built,error=''){
  if(cards)updateDrawerSystemFits(cards,system=>nicheDrawerFit(b,system));
  const hardware=ui.form.querySelector('[data-niche-hardware]');
  if(hardware){
-   const signature=JSON.stringify([b.rail.article,b.clearDepth,b.faces[0]?.metal?.system,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeAxes,b.hingeWarning,b.hingeSetback,b.railBeforeHinges,b.returnFixings,b.inset]);
+   const signature=JSON.stringify([b.rail.article,b.clearDepth,b.faces[0]?.metal?.system,b.mountWidth,b.span,b.internal,b.spacerL,b.spacerR,b.cuts,b.hingeAxes,b.hingeWarning,b.hingeSetback,b.railBeforeHinges,b.returnFixings,b.inset,b.supportDepth]);
    if(hardware.dataset.signature!==signature){
      const open=hardware.querySelector('details')?.open;
      hardware.replaceChildren();hardwareDetails(hardware,b);hardware.dataset.signature=signature;
@@ -536,7 +643,8 @@ export function updateNicheResult(ui,built,error=''){
    }
  }
  const sizes=b.faces.map(f=>f.height);
- const heights=bank.layout!=='equal'?'Верхний фасад по остатку '+mmText(sizes.at(-1)):
+ const remainder=bank.faces.findIndex(f=>f.height==null);
+ const heights=bank.layout!=='equal'?(remainder===sizes.length-1?'Верхний фасад':'Фасад '+(remainder+1))+' по остатку '+mmText(sizes[remainder]):
    sizes.every(h=>h===sizes[0])?'Высота каждого фасада '+mmText(sizes[0]):
    'Фасады снизу вверх '+sizes.map(mmText).join(' / ');
  node.textContent=(b.returnFixings?'Проём '+mmText(b.right-b.left)+' − '+[b.spacerL,b.spacerR].filter(Boolean).join(' − ')+' = '+mmText(b.mountWidth)+' мм'+

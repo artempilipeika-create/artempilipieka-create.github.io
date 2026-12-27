@@ -277,6 +277,7 @@ async function detail(id){const o=await api('/account/orders/'+id),timeline=awai
  const draft=o.workflow_status==='draft'||o.status==='draft',actions=node('div',undefined,'actions');
  if(o.assembly_pdf)actions.append(
   link('Комплект чертежей · A3','/api/v2/account/orders/'+encodeURIComponent(id)+'/drawing-package.zip','button'),
+  link('Ручная сборка · А4','/api/v2/account/orders/'+encodeURIComponent(id)+'/manual-assembly.pdf','button secondary'),
   button('Чертежи деталей · A3',()=>orderWorkshopPdf(id,'machining.pdf','В заказе нет деталей с вырезами, пазами или другими выборками.'),true),
   link('Сборка и присадка · PDF','/api/v2/account/orders/'+encodeURIComponent(id)+'/assembly.pdf','button secondary'));
  if(draft)actions.append(link('Продолжить деталировку','/editor?order='+encodeURIComponent(id),'button secondary'));

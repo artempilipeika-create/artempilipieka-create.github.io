@@ -46,4 +46,11 @@ body[data-room-ready=true][data-room-has-features=true] #studio-empty-scene{disp
 .room-survey-card{min-width:0;margin:0;padding:12px;border:1px solid #dce2d6;border-radius:8px;background:#fff}
 .room-survey-card button{margin-top:10px}
 #room-detailed-survey input[type=checkbox]{width:22px;min-height:22px;padding:0;accent-color:#4c633c}
+#room-detailed-survey .room-niche{display:grid;gap:12px}
+#room-detailed-survey .room-niche legend{font-weight:650}
+#room-detailed-survey .room-niche .room-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+#room-detailed-survey .room-niche input[type=range]{padding:0;accent-color:#386643;min-height:26px;cursor:ew-resize}
+#room-detailed-survey .room-niche output{padding:10px 0;font-size:13px;font-weight:600;color:#386643}
+#room-detailed-survey .room-niche-result{padding:10px 12px;border-radius:8px;background:#f3f5ed;display:grid;gap:6px}
+#room-detailed-survey .room-niche-result svg{width:100%;max-height:200px}
 #room-setup[data-section]:not([data-section=room]) #room-detailed-survey{display:none}

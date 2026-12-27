@@ -33,8 +33,9 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       <button type="button" class="secondary" data-assembly-book disabled hidden><strong>02 · Сборка</strong><small>Детали, узлы и монтаж</small></button>
       <button type="button" class="secondary" data-xray-book disabled hidden><strong>03 · Прозрачные 2D</strong><small>Виды и размеры в свету</small></button>
       <button type="button" class="secondary" data-purchase-book disabled><strong>04 · Закупка</strong><small>Артикулы, фасовки и цены</small></button>
+      <button type="button" class="secondary" data-manual-book disabled hidden><strong>05 · Ручная сборка · А4</strong><small>Уровни, выборки и крепёж</small></button>
     </nav>
-    <p class="mf-docs-help">Документы A3 для одной версии. Выгрузка PDF не запускает платную генерацию.</p>
+    <p class="mf-docs-help">Документы для одной версии. Выгрузка PDF не запускает платную генерацию.</p>
     <div class="mf-photo-stage">
       <section class="mf-photo-paper" aria-label="Обложка альбома">
         <div class="mf-album-cover">
@@ -98,7 +99,8 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
   const books=[
     ['[data-assembly-book]','assembly-book.pdf','02_Assembly',true],
     ['[data-xray-book]','xray-2d.pdf','03_Xray_2D',true],
-    ['[data-purchase-book]','purchase.pdf','04_Purchase',false]
+    ['[data-purchase-book]','purchase.pdf','04_Purchase',false],
+    ['[data-manual-book]','manual-assembly.pdf','05_Manual_Assembly',true,'A4']
   ];
   const refresh=()=>{
     for(const [key,,,restricted] of books){
@@ -305,7 +307,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
     assertSame();
     if(!closed&&pdfURL)await file(pdfURL,'MF_01_Client_A3.pdf');
   },true);
-  for(const [key,path,name,restricted] of books){
+  for(const [key,path,name,restricted,format='A3'] of books){
     q(key).onclick=()=>perform(async()=>{
       if(draftOnly||restricted&&!workshopAllowed)return;
       say('Готовим PDF для версии '+frozen.version+'…');
@@ -317,7 +319,7 @@ export async function openKitchenAlbum({save,snapshot,capture,request,setOrderNu
       }
       const blob=await response.blob();assertSame();if(closed)return;
       const url=URL.createObjectURL(blob);
-      try{await file(url,'MF_'+name+'_A3.pdf');}finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
+      try{await file(url,'MF_'+name+'_'+format+'.pdf');}finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
       say('PDF готов · версия '+frozen.version+'.');
     },true);
   }

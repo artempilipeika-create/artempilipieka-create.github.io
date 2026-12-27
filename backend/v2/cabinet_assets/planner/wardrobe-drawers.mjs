@@ -10,7 +10,7 @@ import {sectionOf,isRightBank,levelOf,splitAt,splitDrawer,columnWidths,nicheSlot
 import aks from './aks-wardrobe.json' with {type:'json'};
 import {anchoredShelf} from './wardrobe-door-layout.mjs';
 import {rowFrontMode,rowDoorSpans,rowMount} from './wardrobe-row-fronts.mjs';
-import {fittedFaceHeights,frontEdgeGap,coverClearance,mm,nicheOpenings} from './wardrobe-niches.mjs';
+import {fittedFaceHeights,frontEdgeGap,mm,nicheOpenings,revealAfter,widestReveal} from './wardrobe-niches.mjs';
 import prime from './wardrobe-prime.json' with {type:'json'};
 import {fitMetalDrawer} from './workshop-drawer-kits.mjs';
 export function concealedRail(depth,opening='soft'){
@@ -101,15 +101,18 @@ function frontHeights(bank,n,minimum=100,aligned=false,reveals=null){
 // Resolve by physical support, not by the nominal hand printed on a door.
 // Only the questionnaire writes the computed allowance. Opening old projects
 // must reproduce their existing 18 mm boards until the assembly is edited.
-export function fitSwingPads(s){
+export function fitSwingPads(s,forced=new Set()){
  const front=s.front,cut=front?.division?anchoredShelf(s):null;
  for(const [slot,bank] of (s.drawerBanks??[]).entries()){
   if(!bank)continue;
   delete bank.spacerLeftMm;delete bank.spacerRightMm;delete bank.hingeInsetMm;
+  const pads=bank.swingPads;
+  if(pads)delete bank.swingReturn;
   if(!front||bank.kind!=='internal'||s.coupeMS161||s.desk||s.dresser)continue;
   const section=sectionOf(slot),split=splitDrawer(splitAt(s,section,levelOf(slot)),bank);
   const above=cut&&s.thickness+(bank.bottomOffset??0)>=cut.y;
   const keys=rowFrontMode(front.swing)?activeLeafKeys(front):['left','right'].map(hand=>bandKey(front,hand,above)).filter(Boolean);
+  const installed=new Set();
   for(const key of keys){
    const side=installedSide(front,key);
    if(split&&isRightBank(slot)!==(side==='right')||mountKey(s,key)!==drawerSupportKey(s,section,side))continue;
@@ -117,19 +120,38 @@ export function fitSwingPads(s){
    if(fit.factory)throw Error('Для заводской скрытой петли не подтверждён проход внутренних шуфляд. Выберите другую петлю.');
    const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(s.thickness-3)/2:s.thickness-(s.facadeGaps?.side??1.5);
    const field=side==='left'?'spacerLeftMm':'spacerRightMm';
+   installed.add(side);
+   if(pads){
+    const straight=swingPad(fit,bank,1.5-overlay,leafDepth(front,key))===18;
+    if(pads[side]==='straight'&&!straight)
+     throw Error('Секция '+(section+1)+' · проставка 18 мм '+(side==='left'?'слева':'справа')+' не обеспечивает проход шуфляды. Выберите Г-образную или смените петлю.');
+    if(!returnSide(bank,side)&&straight&&(pads[side]==='straight'||(!pads[side]&&widestReveal(bank)>=30&&!forced.has(slot+':'+side))))continue;
+    bank.swingReturn??={};
+   }
    if(bank.swingReturn){
     const min=swingReturnWidth(fit,1.5-overlay,leafDepth(front,key));
-    const width=bank.swingReturn[side]??min;
+    const width=pads?pads[side+'Width']??Math.max(min,bank.swingReturn[side]??0):bank.swingReturn[side]??min;
     if(!Number.isInteger(width)||width<min||width>Math.min(1200,s.width))
      throw Error('Секция '+(section+1)+' · Г-образная проставка '+(side==='left'?'слева':'справа')+' от '+min+' мм.'+
       (width<min?' Не хватает '+(min-width)+' мм.':' Проверьте ширину планки.'));
     const back=fit.kind==='inset'?-insetPanelDepth(front,key)-insetDepth(front,key):settingFor(front,key).push?doorPushGap:0;
     bank[field]=Math.max(bank[field]??0,width);
+    if(pads)bank.swingReturn[side]=bank[field];
     bank.hingeInsetMm=Math.max(bank.hingeInsetMm??0,Math.ceil(hingeBackClearance(fit)-back));
    }else{
     const pad=swingPad(fit,bank,1.5-overlay,leafDepth(front,key));
     if(pad>18)bank[field]=pad;
    }
+  }
+  if(pads?.mirror&&installed.size===1&&bank.swingReturn){
+   const [source]=installed,other=source==='left'?'right':'left';
+   bank.swingReturn[other]=bank.swingReturn[source];
+   bank[other==='left'?'spacerLeftMm':'spacerRightMm']=bank.swingReturn[source];
+  }
+  if(pads?.inset!=null&&bank.hingeInsetMm){
+   if(!Number.isInteger(pads.inset)||pads.inset<bank.hingeInsetMm||pads.inset>300)
+    throw Error('Секция '+(section+1)+' · отступ за петлями от '+bank.hingeInsetMm+' до 300 мм. Очистите поле для автоматического расчёта.');
+   bank.hingeInsetMm=pads.inset;
   }
  }
 }
@@ -171,10 +193,12 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   if(heel[0]&&i===0&&!rightBank&&panelThickness(s,'left')!==18||
      heel[1]&&i===widths.length-1&&(!shared||rightBank)&&panelThickness(s,'right')!==18)
     throw Error('Для проставки в торец нужна боковина 18 мм. На удвоенной боковине выберите проставку плашмя.');
-  const spacerL=pads[0]||(internal&&!rightBank&&hingeLeft?bank.spacerLeftMm??18:0);
-  const spacerR=pads[1]||(internal&&(!shared||rightBank)&&hingeRight?bank.spacerRightMm??18:0);
+  const onLeft=internal&&!rightBank&&hingeLeft,onRight=internal&&(!shared||rightBank)&&hingeRight;
+  const mirror=bank.swingPads?.mirror&&!!onLeft!==!!onRight;
+  const spacerL=pads[0]||(onLeft||mirror?bank.spacerLeftMm??18:0);
+  const spacerR=pads[1]||(onRight||mirror?bank.spacerRightMm??18:0);
   const swingReturn=Boolean(bank.swingReturn&&(spacerL||spacerR));
-  if(swingReturn&&(!bank.hingeInsetMm||spacerL!==(bank.spacerLeftMm??0)||spacerR!==(bank.spacerRightMm??0)))
+  if(swingReturn&&(!bank.hingeInsetMm||spacerL!==(bank.spacerLeftMm??(bank.swingPads?spacerL:0))||spacerR!==(bank.spacerRightMm??(bank.swingPads?spacerR:0))))
    throw Error('Проверьте стороны крепления Г-образной проставки и петель.');
   const mountWidth=clear-spacerL-spacerR;
   if(internal&&(bank.spacerLeftMm||bank.spacerRightMm||bank.coupeReturn)){
@@ -243,8 +267,10 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
     insetPanelDepth(s.front,key)+insetDepth(s.front,key):settingFor(s.front,key).push?-3:0));
    const shift=deepestDoor+bank.hingeClearanceMm-setback;
    // Retain the selected guide and its specified rear installation allowance.
-   if(shift>0&&(allMetal||rail&&clearDepth-shift-(push?4:0)>=rail.length+(concealed?3:5))){
+   const available=clearDepth-shift-(push?4:0),required=(bank.railLength??rail?.length)+(concealed?3:5);
+   if(shift>0&&(allMetal||rail&&(available>=required||bank.swingPads&&!bank.railLength))){
     hingeSetback=shift;faceFront-=shift;bodyFront-=shift;clearDepth-=shift;
+    if(!allMetal&&available<required)rail=concealed?concealedRail(available,bank.opening):railForOpening(available);
    }
   }
   const standard=!s.kitchenOverrides?.includes('drawers')&&['base-drawer-unit','tall-appliance'].includes(s.kitchenModel)?s.workRules?.drawer:null;
@@ -252,6 +278,13 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    if(standard.length>rail.length)throw Error('Направляющая '+standard.length+' мм не помещается. Доступно '+rail.length+' мм.');
    rail=concealed?concealedRail(standard.length+3,bank.opening):railForOpening(standard.length+5,legacy);
    if(rail.length!==standard.length)throw Error('Для этой направляющей нет выбранной длины.');
+  }
+  if(bank.railLength!=null){
+   const length=bank.railLength,allowed=concealed?prime[bank.opening??'soft']:aks.rails;
+   if(allMetal||!Number.isInteger(length)||!allowed?.[length])throw Error('Для этой серии нет направляющей '+length+' мм. Снимите фиксацию или выберите длину из каталога.');
+   const shortage=length+(concealed?3:5)+(push?4:0)-clearDepth;
+   if(shortage>0)throw Error('Секция '+n+' · ниша '+(levelOf(slot)+1)+'. Зафиксирована направляющая '+length+' мм. Не хватает '+mm(shortage)+' мм глубины. Увеличьте глубину или снимите фиксацию.');
+   rail=concealed?concealedRail(length+3,bank.opening):railForOpening(length+5);
   }
   const mountFront=bodyFront-(push?4:0),railLift=push?20:17,railRadius=concealed?(push?23.5:23):22.5;
   // Separate opposing screw axes on an 18 mm partition while keeping facade heights fixed.
@@ -272,7 +305,12 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    if(aligned)bottom=mm(aligned[0]-frontEdgeGap);
    const width=bank.faces[j].width??maxWidth;
    if(!Number.isInteger(width*2)||width<40||width>maxWidth)throw Error('Секция '+n+', фасад '+(j+1)+': допустимая ширина 40–'+maxWidth+' мм.');
-   const boxY=Math.round(Math.max(floor,bottom))+(concealed?railLift+stagger:13);
+   const minY=Math.round(Math.max(floor,bottom))+(concealed?railLift+stagger:13);
+   const box=bank.faces[j].box;
+   if(box&&(bank.faces[j].system||!bank.layout||box.height!=null&&(box.top!=null||box.bottom!=null)))
+    throw Error('Выберите высоту деревянного короба или отступы от фасада.');
+   const boxY=box?.bottom!=null?mm(bottom+frontEdgeGap+box.bottom):minY;
+   if(boxY<minY)throw Error('Шуфляда '+(j+1)+' · отступ снизу не менее '+mm(minY-bottom-frontEdgeGap)+' мм для выбранных направляющих.');
    const f={width,height,x:(lo+hi)/2,y:mm(bottom+(reveals?.bottom??frontEdgeGap)),z:faceFront-9,boxY,hardwareBottom:concealed?boxY-railLift:boxY-3,railY:concealed?boxY-railLift+railRadius:boxY+40};
    if(bank.faces[j].dryer)f.dryer=bank.faces[j].dryer;
    else if(bank.faces[j].system){
@@ -289,7 +327,7 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
     f.railY=y+(metal.kit.fragment?.railY??railRadius);
    }
    const step=reveals?(j===heights.length-1?reveals.top+reveals.bottom:reveals.between):
-    s.workshop&&s.front?.topProfile?30:bank.layout?bank.gap:3;
+    s.workshop&&s.front?.topProfile?30:bank.layout?revealAfter(bank,j):3;
    bottom=mm(bottom+height+step);return f;
   });
   // The exterior front overlaps the roof or shelf, while the box travels beneath it.
@@ -300,7 +338,21 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    const first=faces[0].metal;
    rail={family:first.system,length:first.kit.length,article:first.kit.hardware[0]?.article};
   }
-  return {section:i,slot,legacy,base,internal,...(swingReturn?{swingReturn:true,inset:setback+hingeSetback}:{}),
+  const supportDepth={};
+  if(bank.swingPads){
+   const longest=Math.max(rail.length,...faces.map(f=>f.metal?.kit.length??0));
+   for(const side of ['left','right']){
+    if(!(side==='left'?spacerL:spacerR))continue;
+    const source=mirror?(onLeft?'left':'right'):side;
+    const bridge=returnSide(bank,side)?bodyFront-mountFront:0,minimum=longest+bridge,maximum=Math.floor(clearDepth+mountFront-bodyFront+bridge);
+    const depth=bank.swingPads[source+'Depth']??minimum;
+    if(!Number.isInteger(depth)||depth<minimum||depth>maximum)
+     throw Error('Секция '+n+' · глубина опоры '+(side==='left'?'слева':'справа')+' от '+minimum+' до '+maximum+' мм. Зафиксируйте более короткую направляющую или измените глубину опоры.');
+    supportDepth[side]=depth;
+   }
+  }
+  return {section:i,slot,legacy,base,internal,...(swingReturn?{swingReturn:bank.swingPads?bank.swingReturn:true,inset:setback+hingeSetback}:{}),
+   ...(bank.swingPads?{swingPads:bank.swingPads,supportDepth,mirrorSide:mirror?(onLeft?'right':'left'):null}:{}),
    ...(bank.coupeReturn?{coupeReturn:bank.coupeReturn,inset:setback}:{}),
    spacerL,spacerR,left,right,mountWidth,center,bodyFront,mountFront,rail,railRadius,hingeSetback,railBeforeHinges,hingeDepthFit:bank.hingeDepthFit,faceFixing:bank.faceFixing??'cam',clearDepth,faces,top:bottom,span:bottom-base};
  });
@@ -311,15 +363,15 @@ export function buildDrawerBoards(spec,banks,add){
  for(const b of banks){
   if(!b)continue;
   const prefix='drawer-'+b.slot+'-',section=' · секция '+(b.section+1);
-  const spacerDepth=b.legacy?Math.floor(b.clearDepth):Math.max(b.rail.length,...b.faces.map(f=>f.metal?.kit.length??0));
-  const spacerZ=(b.mountFront??b.bodyFront)-spacerDepth/2;
+  const railDepth=b.legacy?Math.floor(b.clearDepth):Math.max(b.rail.length,...b.faces.map(f=>f.metal?.kit.length??0));
   for(const [side,width,edge,sign] of [['left',b.spacerL,b.left,1],['right',b.spacerR,b.right,-1]]){
    if(!width)continue;
+   const spacerDepth=b.supportDepth?.[side]??railDepth,spacerZ=(b.mountFront??b.bodyFront)-spacerDepth/2;
    const key=prefix+'spacer-'+side,suffix=(side==='left'?' слева':' справа')+section;
    if(returnSide(b,side)){
     // Push runners start 4 mm behind the face. Bridge that travel with
     // the support itself, keeping its end tight against the front strip.
-    const depth=spacerDepth+b.bodyFront-b.mountFront;
+    const depth=b.supportDepth?.[side]??(spacerDepth+b.bodyFront-b.mountFront);
     add(key,'Опора направляющих 18 мм'+suffix,'side',b.span,depth,18,edge+sign*(width-9),b.base,b.bodyFront-depth/2,'1000');
     // Vertical grain like the internal faces. The narrow dimension is
     // the blank width, not the length (100 mm minimum in the importer).
@@ -374,8 +426,9 @@ export function buildDrawerBoards(spec,banks,add){
    }
    const d=!spec.kitchenOverrides?.includes('drawers')&&['base-drawer-unit','tall-appliance'].includes(spec.kitchenModel)?spec.workRules?.drawer:null;
    const wood=['ball','prime','prime-push'].includes(d?.family);
-   const y=f.boxY,available=Math.floor(Math.min(f.y+f.height-(wood?d.clearance:10),f.boxTop??Infinity)-y),z=b.bodyFront-L/2;
-   const h=wood&&d.side||available;
+   const box=spec.drawerBanks[b.slot]?.faces[j]?.box;
+   const y=f.boxY,available=Math.floor(Math.min(f.y+f.height-(box?.top??(wood?d.clearance:10)),f.boxTop??Infinity)-y),z=b.bodyFront-L/2;
+   const h=box?.height??((wood&&d.side)||available);
    if(h>available)throw Error('Шуфляда '+(j+1)+' · высота боковины '+h+' мм, с учётом зазора доступно '+available+' мм.');
    if(b.rail.family==='concealed'){
     const depth=L-10,outer=b.mountWidth-13,inner=outer-36,cz=b.bodyFront-depth/2;

@@ -6,6 +6,7 @@ import {finishSettings} from './room-state.mjs';
 import {wallCoating} from './render-rooms/catalogue.mjs';
 import {allSegments,surfaceOffset,normals} from './wall-finishes.mjs';
 import {equipmentFallback,attachRoomEquipment,windowEquipment} from './room-equipment-mesh.mjs';
+import {nicheEnvelope,nicheOutline,nicheWallPoint} from './room-niche.mjs';
 const S=.001;
 export function measuredFeatures(scene){
   const r=scene.adapter.room,entries=[],settings=finishSettings(scene.adapter.state?.displaySettings);
@@ -58,6 +59,31 @@ export function measuredFeatures(scene){
     const marker=badge(group,String(i+1),color,0,f.height/2+95,0);
     const p=featureBox(f,r,['shaft','column'].includes(f.kind)?0:70);box(plan,p.w,7,p.d,p.x,6,p.z,color);badge(plan,String(i+1),color,p.x,80,p.z);
     entries.push({group,plan,axis,sign,extras,marker});
+  }
+  for(const row of r.measurements?.walls||[]){
+    if(!row.niche&&row.levels.length<2)continue;
+    const {wall,niche:n}=row,horizontal=wall==='a'||wall==='c',axis=horizontal?'z':'x',sign=['a','d'].includes(wall)?-1:1;
+    const group=new THREE.Group(),marker=new THREE.Group(),plan=new THREE.Group();
+    group.add(marker);scene.roomRoot.add(group,plan);
+    // The survey follows the same cutaway and presentation visibility as
+    // measurement badges. It never changes the collision mesh or a saved part.
+    const draw=(pairs,color,depth=7)=>{
+      const cross=sign*((horizontal?r.depth:r.width)/2-depth),span=horizontal?r.width:r.depth;
+      const points=pairs.map(([u,h])=>new THREE.Vector3(horizontal?u-span/2:cross,h,horizontal?cross:u-span/2).multiplyScalar(S));
+      const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color}));
+      line.userData={ownGeometry:true,ownMaterial:true};marker.add(line);
+    };
+    if(n){
+      const e=nicheEnvelope(n),point=([x,y])=>[nicheWallPoint(n,wall,x),y];
+      draw(nicheOutline(n).map(point),'#af6625');
+      draw([[e.left,e.bottom],[e.left,e.top],[e.right,e.top],[e.right,e.bottom],[e.left,e.bottom]].map(point),'#297150',Math.max(9,e.rear));
+    }
+    if(row.levels.length>=2){
+      const byOffset=row.levels.slice().sort((a,b)=>a.offset_mm-b.offset_mm);
+      draw(byOffset.map(p=>[p.offset_mm,p.floor_delta_mm]),'#206e92');
+      draw(byOffset.map(p=>[p.offset_mm,r.height+p.ceiling_delta_mm]),'#206e92');
+    }
+    entries.push({group,plan,axis,sign,extras:[],marker});
   }
   return entries;
 }

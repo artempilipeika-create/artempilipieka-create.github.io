@@ -1,3 +1,4 @@
+import {lineEditor} from './panel-line-editor.mjs';
 import {backTrim,canMachine,cutTitles,defaultCut,edgeLabels,faceLabels,panelEdges,panelMachiningPlan,machiningError,checkBackMount} from './panel-machining.mjs';
 
 function el(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node;}
@@ -103,6 +104,23 @@ export function machiningControls(ui){
   const toggle=button(ui.showMachiningFronts?'Показать корпус':'Показать фасады',()=>{ui.showMachiningFronts=!ui.showMachiningFronts;ui.render();});box.append(toggle);
  }
  const saved=ui.fields.machining?.[key]??[];
+ const sources=parts.filter(p=>p.key!==key&&ui.fields.machining?.[p.key]?.length);
+ if(sources.length){
+  const copy=el('details');copy.append(el('summary','Скопировать обработку с другой детали'));
+  let source=sources[0].key;
+  ui.select(copy,'Откуда скопировать',sources.map(p=>[p.key,p.label]),source,v=>{source=v;});
+  const flip=el('input');flip.type='checkbox';
+  const mirror=el('label','Отразить на противоположную пласть');mirror.prepend(flip);copy.append(mirror);
+  const message=el('small');message.setAttribute('role','status');
+  copy.append(button('Добавить копию обработки',()=>{
+    const keep=ui.fields.machining[source].map(op=>flip.checked?{...op,face:1-op.face}:{...op});
+    const additions=keep.filter(op=>!saved.some(v=>JSON.stringify(v)===JSON.stringify(op)));
+    if(!additions.length){message.textContent='Эта обработка уже есть на детали.';return;}
+    const error=machiningError({...item,blank_machining:[...(item.blank_machining??[]),...additions]});
+    if(error){message.textContent=error;return;}
+    ui.fields.machining[key]=[...saved,...additions];ui.cutIndex=null;ui.cutDraft=null;ui.changed(true);
+  }),message);box.append(copy);
+ }
  const generated=(item.blank_machining??[]).filter(op=>op.lightSystem);
  const extra=(item.blank_machining?.length??0)-saved.length-generated.length;
  if(generated.length)box.append(button('Паз подсветки · изменить',()=>{ui.view='lighting';ui.lightIndex=0;ui.render();}));
@@ -117,7 +135,21 @@ export function machiningControls(ui){
  const op=ui.cutDraft??=defaultCut('groove','x0',key==='left'?0:1);
  const figure=el('figure');figure.className='cut-section';
  const feedback=el('small');feedback.setAttribute('role','status');
- const redraw=()=>{feedback.textContent='';section(figure,op,item);};
+ const plan=el('div'),fields={};
+ function redraw(){
+   feedback.textContent='';section(figure,op,item);plan.replaceChildren();
+   if(op.kind==='miter')return;
+   const along=op.edge.startsWith('x');
+   const span=along?item.blank_length_mm:item.blank_width_mm,across=along?item.blank_width_mm:item.blank_length_mm;
+   try{panelMachiningPlan(op,item.blank_width_mm,item.blank_length_mm,item.blank_thickness_mm);}catch{return;}
+   const labels=edgeLabels[item.blank_axis],i=along?2:0;
+   lineEditor(plan,{...op,span,across,fixed:op.kind==='rabbet',reverse:op.edge.endsWith('1'),near:labels[i]+' торец',far:labels[i+1]+' торец'},next=>{
+     for(const k of Object.keys(next))if(fields[k]){
+       fields[k].value=next[k];if(next[k]||k==='offset')op[k]=next[k];else delete op[k];
+     }
+     redraw();
+   });
+ }
  ui.select(box,'Операция',Object.entries(cutTitles),op.kind,v=>{ui.cutDraft=defaultCut(v,op.edge,op.face);ui.render();});
  ui.select(box,'Торец детали',panelEdges.map((v,i)=>[v,edgeLabels[item.blank_axis][i]]),op.edge,v=>{op.edge=v;redraw();});
  ui.select(box,'Обрабатываемая пласть',faceLabels[item.blank_axis].map((s,i)=>[i,s]),op.face,v=>{op.face=Number(v);redraw();});
@@ -125,8 +157,11 @@ export function machiningControls(ui){
  if(op.kind==='miter')box.append(button('Перевернуть скос',()=>{op.face=1-op.face;ui.render();}));
  const dimensions=op.kind==='miter'?[['land','Оставить у края, мм']]:[
   ['width','Ширина выборки, мм'],['depth','Глубина в плиту, мм'],...(op.kind==='groove'?[['offset','От края до начала паза, мм']]:[])];
- for(const [field,label] of dimensions)measurement(box,label,op[field],v=>{op[field]=v;redraw();});
- redraw();box.append(figure,feedback);
+ if(op.kind!=='miter')dimensions.push(['start','Отступ от начала, мм'],['end','Отступ от конца, мм']);
+ for(const [field,label] of dimensions)fields[field]=measurement(box,label,op[field]??0,v=>{
+   if(!v&&Number.isFinite(v)&&['start','end'].includes(field))delete op[field];else op[field]=v;redraw();
+ });
+ redraw();box.append(figure,plan,feedback);
  box.append(button(index==null?'Добавить обработку':'Сохранить обработку',()=>{
   const cuts=[...saved];cuts[index??cuts.length]={...op};
   const error=machiningError({...item,blank_machining:[...(item.blank_machining??[]).slice(0,Math.max(0,extra)),...cuts,...generated]});

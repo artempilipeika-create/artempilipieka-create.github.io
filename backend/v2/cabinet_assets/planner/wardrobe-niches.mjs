@@ -65,6 +65,8 @@ export function fitNicheBanks(spec,banks){
 }
 
 export const frontEdgeGap=1.5, coverClearance=30;
+export const revealAfter=(bank,i)=>bank.faces[i].gapAfter??bank.gap;
+export const widestReveal=bank=>Math.max(0,...bank.faces.slice(0,-1).map((_,i)=>revealAfter(bank,i)));
 export const topReveal=bank=>bank.coverFixing?coverClearance:frontEdgeGap;
 export const isInternalNiche=bank=>bank?.kind==='internal'&&Boolean(bank.layout);
 
@@ -101,7 +103,7 @@ export function prepareDrawerCovers(spec){
     const fixing=spec.drawerFixing??bank.coverFixing??(previous==='board/confirmat'?'confirmat':'cam_dowel');
     if(bank.kind==='internal')bank.coverFixing=fixing;
     if(!['cam_dowel','confirmat'].includes(fixing))throw Error('Выберите крепление полки над шуфлядами.');
-    if(previous===undefined||!previous.startsWith('board/')||(spec.drawerFixing||bank.coupeReturn)&&level>0&&!row[level-1].startsWith('board/')){
+    if(previous===undefined||!previous.startsWith('board/')||(spec.drawerFixing||bank.coupeReturn||bank.swingPads)&&level>0&&!row[level-1].startsWith('board/')){
       const openings=nicheOpenings({...spec,shelfChoices:rows},section);
       const floor=(spec.elevation??0)+footHeight(spec);
       spec.shelfLevels??=spec.sectionShelves.map(n=>Array(n).fill(null));
@@ -114,7 +116,7 @@ export function prepareDrawerCovers(spec){
       }
     }
     row[level]='board/'+fixing;
-    if((spec.drawerFixing||bank.swingReturn||bank.coupeReturn)&&level>0)row[level-1]='board/'+fixing;
+    if((spec.drawerFixing||bank.swingReturn||bank.swingPads||bank.coupeReturn)&&level>0)row[level-1]='board/'+fixing;
   }
   if(rows.some(row=>row.some(value=>value!==defaultShelf)))spec.shelfChoices=rows;
   return rows;
@@ -124,7 +126,9 @@ export function fittedFaceHeights(bank,section){
   const count=bank.faces.length,gap=bank.gap;
   if(!Number.isFinite(gap)||gap<0||gap>3000||!onHalfMm(gap))throw Error('Секция '+section+': введите зазор от 0 до 3000 мм с шагом 0,5 мм.');
   // Perimeter reveals remain independent of the gap between adjacent fronts.
-  const available=mm(bank.height-frontEdgeGap-topReveal(bank)-gap*(count-1));
+  const gaps=bank.faces.slice(0,-1).map((_,i)=>revealAfter(bank,i));
+  if(gaps.some(v=>!Number.isFinite(v)||v<0||v>3000||!onHalfMm(v)))throw Error('Проверьте индивидуальные зазоры между фасадами.');
+  const available=mm(bank.height-frontEdgeGap-topReveal(bank)-gaps.reduce((sum,v)=>sum+v,0));
   const fixed=bank.faces.reduce((sum,face)=>sum+(face.height??0),0);
   const remaining=mm(available-fixed);
   if(bank.layout==='manual'&&bank.faces.filter(f=>f.height==null).length!==1)throw Error('Укажите один фасад по остатку.');

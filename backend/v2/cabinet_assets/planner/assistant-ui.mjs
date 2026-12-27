@@ -13,6 +13,7 @@ import {prepareHeightFields,updateBodySize,trimSides} from './wardrobe-trim-layo
 import {showAlignment} from './front-alignment.mjs';
 import {heightControl,updateHeights,toggleVisiblePost,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
+import {wireHingeDrag} from './wardrobe-hinge-ui.mjs';
 import {localToeChoices} from './furniture-placement-ui.mjs';
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
 import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs?v=20261211-corner-plinth';
@@ -133,7 +134,13 @@ export class AssistantUI{
   this.steps=WARDROBE_STEPS.map((name,i)=>{const b=button((i+1)+'. '+name,()=>this.go(i));this.nav.append(b);return b;});
   const grid=el('div');grid.className='assistant-grid';this.form=el('div');this.form.className='assistant-fields';
   const aside=el('aside');aside.className='assistant-drawing';this.figureTitle=el('h3');this.drawing=el('div');this.drawing.className='wardrobe-figure';this.drawing.onclick=e=>this.pickShelf(e);wireCellDrag(this);wireRodDrag(this);wireHandleDrag(this);
+  wireHingeDrag(this);
   this.drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();this.pickShelf(e);}};this.dimensions=el('p');this.description=el('p');const figureHead=el('div');figureHead.className='cell-figure-head';
+  this.dialog.addEventListener('keydown',e=>{
+   if(this.busy||this.step>2||e.altKey||!(e.ctrlKey||e.metaKey)||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
+   if(!['KeyZ','KeyY'].includes(e.code))return;
+   e.preventDefault();e.stopPropagation();if(!e.repeat)this.undoLayout(e.code==='KeyY'||e.shiftKey);
+  });
   this.railNotice=el('div');this.railNotice.dataset.railChange='';this.railNotice.className='wardrobe-rail-notice';this.railNotice.setAttribute('role','status');this.railNotice.setAttribute('aria-live','polite');this.railNotice.hidden=true;
   this.zoom=button('Развернуть схему',()=>this.zoomDiagram(!this.diagramExpanded));this.zoom.className='cell-zoom';
   figureHead.append(this.figureTitle,this.zoom);aside.append(figureHead,this.railNotice,this.drawing,this.dimensions,this.description);const visuals=el('div');visuals.className='assistant-visuals';
@@ -242,7 +249,7 @@ export class AssistantUI{
   this.sourceKeys=c?new Map(c.items.map(it=>[it.item_id.slice(c.metadata.group_id.length+1),it.item_id])):null;
   this.wardrobeRoute=null;this.wardrobeAnswers=null;this.readyPick=null;this.refreshReady=null;this.railSnapshot=null;this.railUpdates=new Map();this.railNotice.replaceChildren();this.railNotice.hidden=true;
   this.rodId=null;this.rodDraft=null;this.rodFamily=null;this.fameId=undefined;this.fameMount=null;this.fittingCategory=null;
-  this.wholeWidth=false;this.layoutUndo=[];this.layoutAnchor=null;this.zoomDiagram(false);
+  this.wholeWidth=false;this.layoutUndo=[];this.layoutRedo=[];this.layoutAnchor=null;this.zoomDiagram(false);
   if(c&&s.front&&!s.front.autoHinges&&s.drawerBanks){
    this.fields.drawerBanks.forEach((bank,slot)=>bank?.faces.forEach((face,i)=>{
     const old=c.items.find(it=>it.item_id===c.metadata.group_id+':drawer-'+slot+'-'+i+'-face');
@@ -319,6 +326,12 @@ export class AssistantUI{
   const hit=event.target.closest?.('[data-clear-width],[data-clear-level],[data-split-section],[data-shelf-index],[data-niche],[data-hinge],[data-door-shelf-pick],[data-door-id]');
   if(!hit)return;
   const d=hit.dataset,section=Number(d.section);
+  if(d.postEnd){
+   this.step=2;this.interior='split';this.view='sections';this.activeSection=section;
+   this.nicheIndex=Number(d.niche);this.gapIndex=0;this.column=0;this.render();
+   const input=this.form.querySelector('input[aria-label^="'+(d.postEnd==='top'?'Верх':'Низ')+' перегородки от пола"]');
+   if(input){input.closest('details').open=true;input.focus({preventScroll:true});input.select();}return;
+  }
   if(d.fittingId){
    const item=this.fields.fittings?.find(f=>f.id===d.fittingId);if(!item)return;
    const product=fittingCatalogue[item.variant];this.zoomDiagram(false);
@@ -460,8 +473,9 @@ export class AssistantUI{
  rememberLayout(){
   return {fields:structuredClone(this.fields),keys:this.sourceKeys,section:this.activeSection,level:this.nicheIndex,column:this.column,gap:this.gapIndex,interior:this.interior};
  }
- undoLayout(){
-  const old=this.layoutUndo.pop();if(!old)return;
+ undoLayout(redo=false){
+  const old=(redo?this.layoutRedo:this.layoutUndo)?.pop();if(!old)return;
+  (redo?this.layoutUndo:(this.layoutRedo??=[])).push(this.rememberLayout());
   this.fields=old.fields;this.sourceKeys=old.keys;this.activeSection=old.section;this.nicheIndex=old.level;
   this.gapIndex=old.gap;this.column=old.column;this.interior=old.interior;this.shelfScopes={};this.shelfDrafts={};
   this.invalidate();this.render();
@@ -474,9 +488,10 @@ export class AssistantUI{
   const old=this.layoutAnchor;
   if(old&&!this.isDresser){
     const changed=Object.keys({...old.fields,...this.fields}).filter(k=>!sameAssistantSpec(old.fields[k],this.fields[k]));
-    const layout=['sections','sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks','nicheSplits','drawerBanks','dividerPositions','dividerJoints','clearLayout','drawerFixing','rods','fittings','doorFittings','lighting','lightKit','surround'];
+    const layout=['sections','sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks','nicheSplits','drawerBanks','dividerPositions','dividerJoints','clearLayout','drawerFixing','rods','fittings','doorFittings','lighting','lightKit','surround','machining'];
+    if(changed.length)this.layoutRedo=[];
     if(changed.includes('surround'))layout.push('width','height');
-    if(changed.includes('sectionShelves'))layout.push('machining');
+    if(changed.includes('sectionShelves'))layout.push('front');
     if(changed.length&&this.step<=2&&changed.every(k=>layout.includes(k))){
       this.layoutUndo.push(old);if(this.layoutUndo.length>20)this.layoutUndo.shift();
     }else if(changed.length)this.layoutUndo=[];
@@ -770,6 +785,10 @@ export class AssistantUI{
   if(this.step<=2&&this.layoutUndo.length){
    const undo=button('Отменить изменение',()=>this.undoLayout());undo.className='cell-undo';this.form.append(undo);
   }
+  if(this.step<=2&&this.layoutRedo?.length){
+   const redo=button('Повторить изменение',()=>this.undoLayout(true));redo.className='cell-undo';this.form.append(redo);
+  }
+  this.dialog.querySelector('.partition-choice')?.remove();
   if(!this.isDesk&&!this.isDresser&&[0,1,4].includes(this.step)){
    const box=el('section');box.className='wardrobe-back-fit';this.form.append(box);
   }

@@ -404,7 +404,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
                 if length is None or not float(length).is_integer() or str(int(length)) not in AKS_GUIDES:
                     return rows,'Проверьте глубину боковины шуфляды для подбора направляющей.'
             else:
-                length=min(600,((depth-5)//50)*50)
+                length=banks[slot].get('railLength') or min(600,((depth-5)//50)*50)
             rail=AKS_GUIDES.get(str(int(length)))
             if rail and banks[slot].get('railFamily')!='concealed':
                 section,level,right_bank=niche_address(slot)
@@ -436,7 +436,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
         slot,number=map(int,part.group(1,2))
         banks=spec.get('drawerBanks') or []
         bank=banks[slot] if slot<len(banks) else None
-        if bank and bank.get('railFamily')=='concealed' and number<len(bank['faces']):
+        if bank and bank.get('railFamily')=='concealed' and number<len(bank['faces']) and not bank['faces'][number].get('system'):
             direct=bank.get('faceFixing','cam')=='cam'
             role=part[3]
             if role=='bottom':
@@ -467,7 +467,8 @@ def hardware_for(it, *, extra_plinth_foot=False):
         slot,side=spacer.groups()
         banks=spec.get('drawerBanks') or []
         bank=banks[int(slot)] if int(slot)<len(banks) else None
-        if bank and (bank.get('swingReturn') is not None or (bank.get('coupeReturn') or {}).get(side)):
+        if bank and (bank.get('swingReturn') is not None and ('swingPads' not in bank or bank['swingReturn'].get(side))
+                     or (bank.get('coupeReturn') or {}).get(side)):
             section,level,right_bank=niche_address(int(slot))
             split=any(z['section']==section and z['level']==level and
                       (z['kind']=='drawers' or bank.get('columnOpening') is not None)
@@ -740,7 +741,8 @@ def _panel_hardware(it):
     if key.startswith('niche-') and key.endswith('-divider'):
         _,section,level,_=key.split('-')
         ends=1+int(int(level)>0 or spec.get('bottomFit')!='none' or bool(dict(enumerate(spec.get('drawerBanks') or [])).get(int(section))))
-        method='cam_dowel' if spec.get('kitchenDryer') else (spec.get('assembly') or {}).get('fixed') or spec.get('drawerFixing') or 'cam_dowel'
+        zone=next((z for z in spec.get('nicheSplits') or [] if z['section']==int(section) and z['level']==int(level)),{})
+        method='cam_dowel' if spec.get('kitchenDryer') else zone.get('fixing') or (spec.get('assembly') or {}).get('fixed') or spec.get('drawerFixing') or 'cam_dowel'
         return _fasteners(spec, [(None,method)]*ends)
     if spec.get('backDivider') is not None and key in ('back','back-right'):
         # One staggered nail row per half, as shown in the rear view.

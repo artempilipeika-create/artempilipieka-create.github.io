@@ -1,7 +1,33 @@
-import {clone,rotateXZ,elevation,heights,kitchenGroup,kitchenSettings,golaCountertop,isTallModule,tallRearExtension,scopeMatches,PRODUCTION_MODELS,dimensionPatch,rightAnchoredWidth,productionParts,normalizeKitchen} from './furniture-core.mjs';
+import {clone,rotateXZ,bounds,elevation,heights,kitchenGroup,kitchenSettings,golaCountertop,isTallModule,tallRearExtension,scopeMatches,PRODUCTION_MODELS,dimensionPatch,rightAnchoredWidth,productionParts,normalizeKitchen} from './furniture-core.mjs';
 import {resolveBlankBindings} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {fitSourceCornerStrips} from './ai-kitchen-project.mjs';
+
+export function rotateShortcut(e){
+  return !e.defaultPrevented&&!e.isComposing&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&
+    (e.code==='KeyR'||(!e.code&&/^[rк]$/i.test(e.key)))&&
+    !e.target?.isContentEditable&&!e.target?.closest?.('input,textarea,select,[role="textbox"],[contenteditable]:not([contenteditable="false"])');
+}
+
+// Keep the pivot when possible. A cabinet flush with a wall often needs a
+// small inward translation on turning. Apply one translation to the whole set.
+export function quarterTurn(items,room){
+  const pivot=items[0];
+  if(!pivot)throw Error('Выберите изделие для поворота.');
+  const rotated=items.map(it=>{
+    const p=rotateXZ(it.x-pivot.x,it.z-pivot.z,90);
+    return {...it,x:pivot.x+p.x,z:pivot.z+p.z,rotation:((it.rotation||0)+90)%360};
+  });
+  const boxes=rotated.map(it=>bounds(it,room));
+  function offset(axis,span){
+    const lo=-span/2-Math.min(...boxes.map(b=>b['min'+axis]));
+    const hi=span/2-Math.max(...boxes.map(b=>b['max'+axis]));
+    if(lo>hi+.001)throw Error('Изделия не помещаются после поворота на 90°.');
+    return Math.max(lo,Math.min(0,hi));
+  }
+  const dx=offset('X',room.width),dz=offset('Z',room.depth);
+  return {dx,dz,rotation:rotated[0].rotation,items:rotated.map(it=>({...it,x:it.x+dx,z:it.z+dz}))};
+}
 
 export function movementTargets(selected,items,scope='module'){
   if(!selected)return [];

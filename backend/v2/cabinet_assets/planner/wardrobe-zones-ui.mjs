@@ -1,4 +1,4 @@
-import {doorAnchorIndex} from './wardrobe-door-layout.mjs';
+import {changePartition} from './wardrobe-partition-ui.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
 import {splitAt} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,secureNicheSupports} from './wardrobe-niches.mjs';
@@ -6,7 +6,6 @@ import {setClearHeight} from './wardrobe-cells.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {footHeight} from './plinth-options.mjs';
-import {shelfRows} from './shelf-choices.mjs';
 
 const element=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
 function action(text,onclick){
@@ -81,42 +80,6 @@ export function gapEditor(ui,parent,section,zone=null){
 function change(ui,fn){
  try{const f=structuredClone(ui.fields);fn(f);secureNicheSupports(f);wardrobeSpec(f);ui.fields=f;ui.changed(true);}catch(error){ui.output.textContent=error.message;}
 }
-// Turn the intervening full shelves into pairs while retaining their actual
-// elevations in each column. Higher openings and their banks keep their anchors.
-function divideShelves(f,section,start,end){
- const rooms=nicheOpenings(f,section),count=f.sectionShelves[section],remove=end-start;
- if(f.fittings?.some(r=>r.section===section&&r.level>=start&&r.level<=end))throw Error('В выбранной нише установлена фурнитура AKS.');
- if(f.rods?.some(r=>r.section===section&&r.level>=start&&r.level<=end))throw Error('В этом проёме установлена штанга. Уберите её перед установкой перегородки.');
- if(f.nicheSplits?.some(z=>z.section===section&&z.level>=start&&z.level<=end))throw Error('В этом промежутке уже есть перегородка.');
- if(Array.from({length:remove+1},(_,j)=>f.drawerBanks?.[nicheSlot(section,start+j)]).some(Boolean))throw Error('Выберите промежуток для полок выше шуфляд.');
- const d=f.front?.division;
- if(d&&remove){
-   const index=doorAnchorIndex(f,section);
-   if(index>=start&&index<end)throw Error('Эта полка держит стык фасадов. Сначала выберите другую на шаге «Фасады».');
-   if(d.section===section&&d.shelf>=end)d.shelf-=remove;
- }
- const rows=shelfRows(f),floor=(f.elevation??0)+footHeight(f);
- const levels=f.sectionShelves.map((n,s)=>Array.from({length:n},(_,i)=>f.shelfLevels?.[s]?.[i]??null));
- const choices=rows[section].slice(start,end);
- const indices=f.gapLocks?.[section]??[];
- const columnLocks=indices.filter(i=>i>=start&&i<=end).map(i=>i-start);
- if(f.gapLocks)f.gapLocks[section]=indices.filter(i=>i<start||i>end).map(i=>i>end?i-remove:i);
- const gaps=rooms.slice(start,end+1).map((r,i)=>i===remove?null:r.top-r.bottom);
- levels[section]=rooms.slice(0,-1).map(r=>({mode:'floor',mm:r.top+floor}));
- if(remove){
-   levels[section].splice(start,remove);rows[section].splice(start,remove);f.sectionShelves[section]-=remove;
-   const banks=f.drawerBanks??[];
-   for(let i=end+1;i<=count;i++)for(const column of [0,1]){
-     const old=nicheSlot(section,i,column);
-     if(banks[old]){banks[nicheSlot(section,i-remove,column)]=banks[old];banks[old]=null;}
-   }
-   f.drawerBanks=trimBanks(banks,f.sections);
-   for(const r of [...(f.rods??[]),...(f.fittings??[])])if(r.section===section&&r.level>end)r.level-=remove;
-   for(const z of f.nicheSplits??[])if(z.section===section&&z.level>end)z.level-=remove;
- }
- f.shelfLevels=levels;f.shelfChoices=rows;
- (f.nicheSplits??=[]).push({kind:'shelves',section,level:start,columns:[0,1].map(()=>({gaps:[...gaps],...(columnLocks.length?{locks:[...columnLocks]}:{}),...(choices.some(c=>c!=='board/95388')?{choices:[...choices]}:{})}))});
-}
 export function splitControls(ui,parent,section){
  const f=ui.fields,count=f.sectionShelves[section],level=Math.min(ui.nicheIndex??0,count),slot=nicheSlot(section,level);
  const box=element('fieldset');box.append(element('legend','Перегородка в выбранной нише'));parent.append(box);
@@ -133,7 +96,7 @@ export function splitControls(ui,parent,section){
    }else{
      let end=level;
      ui.select(box,'Верх перегородки',Array.from({length:count-level+1},(_,j)=>[j+level,j+level===count?'До крыши':'До полки '+(j+level+1)]),end,v=>{end=Number(v);});
-     box.append(action('Добавить перегородку для полок',()=>change(ui,next=>{divideShelves(next,section,level,end);ui.gapIndex=0;ui.column=0;})));
+     box.append(action('Добавить перегородку для полок',()=>changePartition(ui,{section,level,through:end})));
    }
    return;
  }
@@ -146,6 +109,15 @@ export function splitControls(ui,parent,section){
    ui.select(box,'Передний торец общей стойки',[['open','Открыт · по 1,5 мм'],['overlay','Перекрыт фасадами · стык 3 мм']],zone.edge,v=>{zone.edge=v;ui.changed();});
    box.append(action('Настроить левый и правый блоки',()=>{ui.interior='drawer';ui.render();}));
  }else{
+   const room=nicheOpenings(f,section)[level],floor=footHeight(f)+(f.elevation??0);
+   const edges=element('details');edges.append(element('summary','Границы и крепёж перегородки · '+(room.top-room.bottom)+' мм'));
+   for(const [end,label] of [['bottom','Низ'],['top','Верх']]){
+     number(edges,label+' перегородки от пола, мм',floor+room[end],floor,floor+f.height,
+       v=>changePartition(ui,{section,level,end,mm:v-floor}),true);
+   }
+   ui.select(edges,'Крепёж этой перегородки',[['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат'],['confirmat_dowel','Конфирмат + шкант'],['cam','Эксцентрик']],
+     zone.fixing??f.assembly?.fixed??f.drawerFixing??'cam_dowel',v=>change(ui,next=>{splitAt(next,section,level).fixing=v;}));
+   box.append(element('p','Тяните синие точки за верх или низ перегородки. В свободном проёме появится опорная полка.'),edges);
    sizes(box,'Колонка полок',2,ui.column??0,i=>{ui.column=i;ui.gapIndex=0;ui.render();});
    const col=zone.columns[ui.column??0];
    const bank=f.drawerBanks?.[nicheSlot(section,level,ui.column??0)];
@@ -163,10 +135,10 @@ export function splitControls(ui,parent,section){
      col.gaps=[...Array.from({length:n},(_,i)=>i<col.gaps.length-1?col.gaps[i]:null),null];ui.changed(true);
    });
    gapEditor(ui,box,section,zone);
+   box.append(action('Убрать перегородку и продлить полки',()=>changePartition(ui,{section,level,remove:true})));
+   return;
  }
- box.append(action(zone.kind==='drawers'?'Убрать правый блок и перегородку':'Убрать перегородку и полки колонок',()=>change(ui,next=>{
-   if(zone.kind==='shelves'&&[slot,nicheSlot(section,level,1)].some(i=>next.drawerBanks?.[i]))
-     throw Error('Сначала уберите шуфляды из обеих колонок.');
+ box.append(action('Убрать правый блок и перегородку',()=>change(ui,next=>{
    next.nicheSplits=next.nicheSplits.filter(z=>z.section!==section||z.level!==level);
    if(zone.kind==='drawers'){next.drawerBanks[nicheSlot(section,level,1)]=null;next.drawerBanks=trimBanks(next.drawerBanks,next.sections);}
    ui.column=0;

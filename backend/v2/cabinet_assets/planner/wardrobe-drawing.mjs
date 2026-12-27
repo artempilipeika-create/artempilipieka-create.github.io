@@ -61,7 +61,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  const k=Math.min(328/built.width,(zoom?200:facade?224:258)/height),bottom=zoom?238:facade?253:289;
  const X=x=>200+(x-built.envelope.centerX)*k,Y=y=>bottom-y*k;
  const panel=i=>({x:i.x-i.width/2,y:i.elevation_mm-s.elevation+(surroundPart(i.item_id.split(':').at(-1))?0:deferredFootLift(s)),w:i.width,h:i.height});
- let drawing='',selectedOutline='',dimensions='',handles='';
+ let drawing='',selectedOutline='',dimensions='',handles='',ends='';
  const editor=view==='sections'&&selection?.editor;
  function highlight(left,low,width,high,id){
    return '<rect data-selected-niche="'+id+'" x="'+num(X(left))+'" y="'+num(Y(high))+'" width="'+num(width*k)+'" height="'+num((high-low)*k)+'" fill="none" stroke="#1769b5" stroke-width="1.65" pointer-events="none"/>';
@@ -246,7 +246,19 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              }
            }
            if(active)dimensions+=widthDimension(sec,l,w,Y(top)+12,level,c);
-           if(c===0)handles+=dividerHandle(sec,level,l+w+9,base,top,true);
+           if(c===0){
+             handles+=dividerHandle(sec,level,l+w+9,base,top,true);
+             if(zone.kind==='shelves'&&(active||selection.level==null)){
+               const x=X(l+w+9),r=Math.max(2,Math.min(4,(top-base)*k/5));
+               for(const [end,y] of [['top',top],['bottom',base]]){
+                 const title=(end==='top'?'Верх':'Низ')+' перегородки · потяните по высоте';
+                 ends+='<g role="button" class="mf-partition-end" tabindex="0" aria-label="'+title+'" data-post-end="'+end+'" data-section="'+sec+'" data-niche="'+level+'" data-scale="'+k+'"><title>'+title+'</title>'+
+                   '<circle cx="'+num(x)+'" cy="'+num(Y(y))+'" r="'+num(r+2)+'" fill="transparent"/>'+
+                   '<circle cx="'+num(x)+'" cy="'+num(Y(y))+'" r="'+num(r)+'" fill="#1769b5" stroke="white" stroke-width="1"/>'+
+                   '<path d="M'+num(x-2)+' '+num(Y(y))+'h4" stroke="white" stroke-width="1.2"/></g>';
+               }
+             }
+           }
            l+=w+18;
          }
        }
@@ -297,10 +309,12 @@ function elevationView(built,view,section,front,selectedShelf,selection){
         rect(l,y-h/2,right-l,h,fill,active?'#1769b5':edge)+line(l+2,y-h*.2,right-2,y-h*.2,'opacity=".35"')+
         rect(l,y-h/2-1.4,2.5,h+2.8,fill)+rect(right-2.5,y-h/2-1.4,2.5,h+2.8,fill)+'</g>';
    }
-   if(built.drawerBanks.some(b=>b?.internal))for(const hinge of built.hingeLocations??[]){
+   if(!s.kitchenModel||built.drawerBanks.some(b=>b?.internal))for(const hinge of built.hingeLocations??[]){
      const px=X(hinge.x),py=Y(hinge.y-s.elevation+deferredFootLift(s)),dx=hinge.side==='left'?5:-5;
-     drawing+='<g data-hinge-article="'+hinge.article+'" role="img"><title>Петля '+hinge.article+' · ось '+num(hinge.y-s.elevation)+' мм от низа шкафа</title>'+
-      '<path d="M'+num(px)+' '+num(py-3)+'v6m0 -3h'+dx+'" stroke="#276783" stroke-width="1.5" fill="none"/></g>';
+     const drag=!s.kitchenModel&&hinge.key?' data-hinge-key="'+hinge.key+'" data-hinge-index="'+hinge.index+'" data-scale="'+k+'" style="cursor:ns-resize;touch-action:none"':'';
+     drawing+='<g data-hinge-article="'+hinge.article+'"'+drag+' role="img"><title>Петля '+hinge.article+' · снизу '+num(hinge.fromBottom)+' мм · сверху '+num(hinge.fromTop)+' мм'+(hinge.locked?' · зафиксирована':'')+'</title>'+
+      '<circle cx="'+num(px)+'" cy="'+num(py)+'" r="5" fill="'+(hinge.locked?'#ffe4b2':'transparent')+'"/>'+
+      '<path d="M'+num(px)+' '+num(py-3)+'v6m0 -3h'+dx+'" stroke="'+(hinge.locked?'#ac500d':'#276783')+'" stroke-width="1.5" fill="none"/></g>';
    }
    if(!editor)drawing+=label(200,313,'Секция '+(section+1)+' · '+widths[section]+' мм');
  }
@@ -330,7 +344,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    }
    drawing+=label(200,279,'MS '+plan.series.sku+' · '+plan.n+' ств. · '+plan.B+' × '+plan.T+' мм');
  }
- return view==='sections'?'<g data-cabinet-art="">'+drawing+dimensions+handles+'</g>'+selectedOutline:drawing;
+ return view==='sections'?'<g data-cabinet-art="">'+drawing+dimensions+handles+ends+'</g>'+selectedOutline:drawing;
 }
 function underside(s,envelope){
  const k=Math.min(318/envelope.width,222/s.depth),L=200-(s.width/2+envelope.centerX)*k,T=162-s.depth*k/2;

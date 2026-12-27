@@ -100,7 +100,9 @@ export function dividerEnds(it){
    const section=Number(partial[2]),level=Number(partial[3]),count=spec.sectionShelves[section];
    const first=level?'shelf-'+section+'-'+(level-1):spec.bottomFit==='none'?(localBaseShelf(spec,section)?'shelf-base-'+section:null):'bottom';
    const last=spec.kitchenDryer?.full?'top':level<count?'shelf-'+section+'-'+level:'top';
-   return [[first,'bottom',90],[last,'top',-90]].filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme:spec.kitchenDryer?'cam_dowel':fixedMethod(spec,spec.drawerFixing??'cam_dowel')}));
+   const post=spec.nicheSplits?.find(z=>z.section===section&&z.level===level);
+   const scheme=spec.kitchenDryer?'cam_dowel':post?.fixing??fixedMethod(spec,spec.drawerFixing??'cam_dowel');
+   return [[first,'bottom',90],[last,'top',-90]].filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme}));
  }
  const match=/^(.*):divider-(\d+)$/.exec(it.item_id);
  if(!match||(it.width!==18&&!spec?.dividerJoints))return [];

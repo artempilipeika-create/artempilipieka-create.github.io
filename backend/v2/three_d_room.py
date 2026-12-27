@@ -48,10 +48,29 @@ class SurveyOpening(StrictModel):
     heights_mm: tuple[OpeningHeight, OpeningHeight, OpeningHeight]
 
 
+class NicheGaps(StrictModel):
+    left: int = Field(ge=0, le=1000, strict=True)
+    right: int = Field(ge=0, le=1000, strict=True)
+    top: int = Field(ge=0, le=1000, strict=True)
+    bottom: int = Field(ge=0, le=1000, strict=True)
+    rear: int = Field(ge=0, le=1000, strict=True)
+
+
+class SurveyNiche(StrictModel):
+    # Offset to the widest envelope, from the same corner as the survey points.
+    offset_mm: int = Field(ge=0, le=12000, strict=True)
+    widths_mm: tuple[OpeningWidth, OpeningWidth, OpeningWidth]  # bottom, middle, top
+    heights_mm: tuple[OpeningHeight, OpeningHeight, OpeningHeight]  # left, middle, right
+    lean_side: Literal['left', 'right']
+    gaps: NicheGaps
+    assembly: Literal['upright', 'lift', 'sections', 'in_place']
+
+
 class SurveyWall(StrictModel):
     wall: Wall
     levels: list[SurveyLevel] = Field(default_factory=list, max_length=8)
     openings: list[SurveyOpening] = Field(default_factory=list, max_length=24)
+    niche: SurveyNiche | None = Field(default=None, exclude_if=lambda value: value is None)
     photo: str | None = Field(default=None, max_length=120000, exclude_if=lambda value: value is None)
 
     @field_validator('photo')
@@ -174,6 +193,12 @@ class Room(StrictModel):
                 raise ValueError('Точки перепада должны различаться и находиться на своей стене.')
             if any(self.height + level.ceiling_delta_mm - level.floor_delta_mm <= 0 for level in wall.levels):
                 raise ValueError('Отметка потолка должна быть выше отметки пола.')
+            if wall.niche:
+                n = wall.niche
+                if n.offset_mm + max(n.widths_mm) > span or max(n.heights_mm) > self.height:
+                    raise ValueError('Ниша выходит за габарит помещения.')
+                if n.gaps.left + n.gaps.right >= min(n.widths_mm) or n.gaps.bottom + n.gaps.top >= min(n.heights_mm):
+                    raise ValueError('Монтажные зазоры превышают размер ниши.')
             for opening in wall.openings:
                 feature = features.get(opening.feature_id)
                 if opening.feature_id in surveyed or not feature or feature.wall != wall.wall or feature.kind not in ('window', 'door'):
@@ -182,6 +207,6 @@ class Room(StrictModel):
                     raise ValueError('Измеренный проём выходит за габарит помещения.')
                 surveyed.add(opening.feature_id)
         if survey.confirmation and (not self.setup_complete or
-                not any(wall.openings or len(wall.levels) >= 2 for wall in survey.walls) or
+                not any(wall.niche or wall.openings or len(wall.levels) >= 2 for wall in survey.walls) or
                 any(len(wall.levels) == 1 for wall in survey.walls)):
-            raise ValueError('Для подтверждения заполните замер проёма или минимум две отметки перепада на стене.')
+            raise ValueError('Для подтверждения заполните замер ниши, проёма или минимум две отметки перепада на стене.')

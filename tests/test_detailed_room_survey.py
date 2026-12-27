@@ -45,6 +45,21 @@ def test_detailed_wall_survey_is_optional_and_validates_geometry_and_photo():
         Room.model_validate(unsafe)
 
 
+def test_niche_clearance_and_side_are_preserved_without_changing_legacy_measurements():
+    room = survey_room()
+    niche = dict(offset_mm=500, widths_mm=[2000, 1993, 1987], heights_mm=[2700, 2694, 2688],
+                 lean_side='right', gaps=dict(left=5, right=10, top=20, bottom=0, rear=10), assembly='lift')
+    room['measurements']['walls'] = [dict(wall='c', levels=[], openings=[], niche=niche)]
+    assert Room.model_validate(room).model_dump(mode='json')['measurements'] == room['measurements']
+    niche['offset_mm'] = 2500
+    with pytest.raises(ValidationError, match='за габарит'):
+        Room.model_validate(room)
+    niche['offset_mm'] = 500
+    niche['gaps'].update(left=1000, right=1000)
+    with pytest.raises(ValidationError, match='зазоры'):
+        Room.model_validate(room)
+
+
 def test_installation_requirements_reject_unknown_schemes_and_inverted_mass_range():
     installation = {'appliances': {'dishwasher': {'model': 'Тест ПММ', 'documentation_url': 'https://example.test/guide',
         'required_niche': {'width': 600, 'height': 820, 'depth': 560}, 'plinth_setback': 65, 'plinth_max_height': 100}},

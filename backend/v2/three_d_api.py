@@ -624,6 +624,11 @@ class FurnitureItem(StrictModel):
                 depth=kitchen_guide_depth(hidden.system,available,install.height,hidden.guideLength)
                 if abs(install.depth-depth)>.001 or not kit or abs(self.width+kit['boards']['bottom']['deduction']-(spec.width-2*spec.thickness))>.11:
                     raise ValueError('Проверьте глубину и ширину скрытой шуфляды.')
+            elif expected and expected.guideLength and bank.layout and not group.spec.kitchenModel:
+                available=group.spec.depth-group.spec.rear_clearance-((bank.hingeInsetMm or 3)+18 if bank.kind=='internal' else 0)
+                if not kit or kit['length']!=expected.guideLength or abs(install.depth-kitchen_guide_depth(
+                        expected.system,available,install.height,expected.guideLength))>.001:
+                    raise ValueError('Длина направляющей не соответствует выбранной системе шуфляды.')
             elif expected and (expected.guideLength or expected.boxHeight or bank.series):
                 available=group.spec.depth-group.spec.rear_clearance-(4 if expected.system=='slimbox-push' else 0)
                 selector=expected.boxHeight or expected.height
@@ -915,9 +920,14 @@ class FurnitureItem(StrictModel):
                             raise ValueError('У скрытой шуфляды только дно и задняя стенка ЛДСП 16 мм.')
                     elif section>=len(banks) or not banks[section] or index>=len(banks[section].faces):
                         raise ValueError('Деталь шуфляды отсутствует в анкете шкафа.')
-                    if not hidden and banks[section].railFamily=='concealed' and t!=18:
+                    wood=not hidden and not banks[section].faces[index].system
+                    if wood and banks[section].railLength and drawer[3] in ('side-left','side-right','bottom'):
+                        deduction=10 if banks[section].railFamily=='concealed' else 4 if drawer[3]=='bottom' else 0
+                        if w!=banks[section].railLength-deduction:
+                            raise ValueError('Глубина детали не соответствует зафиксированной направляющей.')
+                    if wood and banks[section].railFamily=='concealed' and t!=18:
                         raise ValueError('Для шуфляды PRIME нужна плита 18 мм.')
-                    if not hidden and banks[section].railFamily=='concealed' and drawer[3] in ('bottom','side-left','side-right') and w not in (290,340,390,440,490,540):
+                    if wood and banks[section].railFamily=='concealed' and drawer[3] in ('bottom','side-left','side-right') and w not in (290,340,390,440,490,540):
                         raise ValueError('Глубина детали PRIME должна соответствовать выбранной длине направляющей.')
             trim_face=group and group.spec.surround and (key in ('trim-left-face','trim-right-face') or split_trim and trim[3]=='face') and self.blank_axis=='back'
             cap_upright=group and group.spec.surround and group.spec.surround.cap and key=='trim-cap-upright' and self.blank_axis=='back'
@@ -1959,6 +1969,7 @@ def router(settings):
             'Content-Disposition':'attachment; filename=MF_04_Purchase_A3.pdf','Cache-Control':'private, no-store'})
 
     @api.get('/3d-projects/{project_id}/assembly-book.pdf')
+    @api.get('/3d-projects/{project_id}/manual-assembly.pdf')
     @api.get('/3d-projects/{project_id}/xray-2d.pdf')
     @api.get('/3d-projects/{project_id}/assembly.pdf')
     @api.get('/3d-projects/{project_id}/machining.pdf')
@@ -1966,7 +1977,8 @@ def router(settings):
     def project_assembly(project_id:UUID,version:int,request:Request):
         from .assembly_documents import response
         from . import production_drawing_pack
-        book={'assembly-book.pdf':'assembly','xray-2d.pdf':'xray'}.get(request.url.path.rsplit('/',1)[-1])
+        book={'assembly-book.pdf':'assembly','xray-2d.pdf':'xray',
+              'manual-assembly.pdf':'manual'}.get(request.url.path.rsplit('/',1)[-1])
         package=bool(book) or request.url.path.endswith('/drawing-package.zip')
         with transaction(settings) as conn:
             user=identity(conn,request)

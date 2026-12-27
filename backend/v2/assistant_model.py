@@ -413,6 +413,8 @@ class ModusHandle(StrictModel):
 
 
 class DoorHingeSetting(StrictModel):
+    lockedAxes: list[Annotated[float, Field(gt=0,lt=3000,strict=True,allow_inf_nan=False)] | None] | None = Field(
+        default=None,min_length=1,max_length=12,exclude_if=lambda v:v is None)
     modusOptions: ModusOptions | None = Field(default=None,exclude_if=lambda v:v is None)
     modusHandle: ModusHandle | None = Field(default=None,exclude_if=lambda v:v is None)
     modusFrame: str | None = Field(default=None,min_length=5,max_length=8,exclude_if=lambda v:v is None)
@@ -562,7 +564,15 @@ def divided_panel_lengths(total, count):
     return [(b - a) / 2 for a, b in zip(boundaries, boundaries[1:])]
 
 
+class WoodenDrawerBox(StrictModel):
+    height: int | None = Field(default=None,ge=63,le=3000,strict=True,exclude_if=lambda v:v is None)
+    top: int | None = Field(default=None,ge=10,le=3000,strict=True,exclude_if=lambda v:v is None)
+    bottom: float | None = Field(default=None,ge=0,le=3000,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
+
+
 class DrawerFace(StrictModel):
+    box: WoodenDrawerBox | None = Field(default=None,exclude_if=lambda v:v is None)
+    gapAfter: float | None = Field(default=None,ge=0,le=3000,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
     guideLength: GuideLength | None = Field(default=None,exclude_if=lambda v:v is None)
     boxHeight: Literal[116,151,202,230] | None = Field(default=None,exclude_if=lambda v:v is None)
     manualBox: StrictBool | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -596,7 +606,22 @@ class CoupeReturn(StrictModel):
     right: Literal['auto'] | ReturnWidth | None = Field(default=None,exclude_if=lambda v:v is None)
 
 
+class SwingPads(StrictModel):
+    # Stored user choices. The installed L widths are separately verified
+    # against the real hinge supports after section and door layout.
+    left: Literal['straight','return'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    right: Literal['straight','return'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    mirror: StrictBool | None = Field(default=None,exclude_if=lambda v:v is None)
+    leftWidth: ReturnWidth | None = Field(default=None,exclude_if=lambda v:v is None)
+    rightWidth: ReturnWidth | None = Field(default=None,exclude_if=lambda v:v is None)
+    leftDepth: int | None = Field(default=None,ge=200,le=1200,strict=True,exclude_if=lambda v:v is None)
+    rightDepth: int | None = Field(default=None,ge=200,le=1200,strict=True,exclude_if=lambda v:v is None)
+    inset: int | None = Field(default=None,ge=65,le=300,strict=True,exclude_if=lambda v:v is None)
+
+
 class DrawerBank(StrictModel):
+    swingPads: SwingPads | None = Field(default=None,exclude_if=lambda v:v is None)
+    railLength: Literal[250,300,350,400,450,500,550,600] | None = Field(default=None,exclude_if=lambda v:v is None)
     swingReturn: SwingReturn | None = Field(default=None,exclude_if=lambda v:v is None)
     hingeInsetMm: int | None = Field(default=None,ge=65,le=300,strict=True,exclude_if=lambda v:v is None)
     coupeReturn: CoupeReturn | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -626,7 +651,20 @@ class DrawerBank(StrictModel):
             return 3 * len(self.faces)
         return reveals.bottom + reveals.top + reveals.between * (len(self.faces)-1)
 
+    def gaps_height(self):
+        return sum(f.gapAfter if f.gapAfter is not None else self.gap for f in self.faces[:-1])
+
     def span(self, aligned=False, reveals=None):
+        if any(f.box and (f.system or f.dryer or not self.layout or
+                f.box.height is not None and (f.box.top is not None or f.box.bottom is not None)) or
+                f.gapAfter is not None and not self.layout for f in self.faces):
+            raise ValueError('Проверьте зазоры и высоты коробов шуфляд.')
+        if self.railLength and (all(f.system for f in self.faces) or
+                self.railFamily=='concealed' and not 300<=self.railLength<=550):
+            raise ValueError('Выберите длину из каталога направляющих этой серии.')
+        if self.swingPads and (self.kind!='internal' or not self.layout or self.coupeReturn
+                            or self.coupeLeft or self.coupeRight or self.hingeDepthFit):
+            raise ValueError('Проставки распашного шкафа предусмотрены для внутренних шуфляд.')
         if self.railFamily!='concealed' and (self.opening or self.faceFixing):
             raise ValueError('Выберите скрытый монтаж для этих параметров шуфляд.')
         if any(f.system and (f.system not in METAL_DRAWER_KITS or METAL_DRAWER_KITS[f.system].get('hiddenOnly')
@@ -659,7 +697,7 @@ class DrawerBank(StrictModel):
                 raise ValueError('Проверьте границы ниши и зазор шуфляд.')
             if any(abs(v-round(v,3))>1e-8 for v in [self.gap,*[f.height for f in self.faces if f.height is not None]]):
                 raise ValueError('Допустима точность до 0,001 мм.')
-            available = round(self.height-1.5-(30 if self.coverFixing else 1.5)-self.gap*(len(self.faces)-1),3)
+            available = round(self.height-1.5-(30 if self.coverFixing else 1.5)-self.gaps_height(),3)
             if self.layout=='equal':
                 valid=count==len(self.faces) and available>=100*count
             else:
@@ -703,6 +741,8 @@ class ShelfColumn(StrictModel):
         return bounds
 
 class NicheSplit(StrictModel):
+    fixing: Literal['cam_dowel','confirmat','cam','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    autoEnds: list[Literal['bottom','top']] | None = Field(default=None,min_length=1,max_length=2,exclude_if=lambda v:v is None)
     section: int = Field(ge=0,le=3,strict=True)
     level: int = Field(ge=0,le=10,strict=True)
     kind: Literal['drawers','shelves']
@@ -758,6 +798,7 @@ class LightingKit(StrictModel):
 
 
 class LightingLine(StrictModel):
+    dragLocks: list[Literal['start','end','offset']] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
     fullPanel: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     pairId: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
     system: LightSystem
@@ -2231,7 +2272,10 @@ class CarcassDesign(CarcassSpec):
             if kit['profile'] and self.lighting and self.lighting.get('bottom'):
                 raise ValueError('Для подсветки под шкафом нужно дно из ЛДСП.')
         for slot,bank in enumerate(self.drawerBanks or []):
-            if bank and (bank.series or any(f.guideLength or f.boxHeight or f.manualBox for f in bank.faces)):
+            if bank and bank.layout and not self.kitchenModel and not bank.series and not any(f.boxHeight or f.manualBox for f in bank.faces):
+                if any(f.guideLength and not f.system for f in bank.faces):
+                    raise ValueError('Для зафиксированной направляющей выберите систему шуфляды.')
+            elif bank and (bank.series or any(f.guideLength or f.boxHeight or f.manualBox for f in bank.faces)):
                 if self.kitchenModel not in ('base-drawer-unit','tall-appliance') or slot or bank.kind!='external':
                     raise ValueError('Автоподбор доступен для наружных шуфляд кухни.')
                 for face in bank.faces:
@@ -2423,6 +2467,12 @@ class CarcassDesign(CarcassSpec):
             if slot in zones_by_slot or zone.section>=self.sections or not self.sectionShelves or zone.level>self.sectionShelves[zone.section]:
                 raise ValueError('Неверная или повторяющаяся перегородка.')
             zones_by_slot[slot]=zone
+            if zone.kind!='shelves' and (zone.autoEnds or zone.fixing):
+                raise ValueError('Крепёж перегородки полок не относится к блоку шуфляд.')
+            if zone.autoEnds and (len(set(zone.autoEnds))!=len(zone.autoEnds) or
+                'bottom' in zone.autoEnds and zone.level==0 or
+                'top' in zone.autoEnds and zone.level==self.sectionShelves[zone.section]):
+                raise ValueError('Нет полки в месте Т-образного соединения.')
             left=zone.leftWidth or (widths[zone.section]-18+1)//2
             if min(left,widths[zone.section]-18-left)<100: raise ValueError('Проверьте чистые ширины ниш.')
             low,high=self.niche_bounds(zone.section,True)[zone.level]
@@ -2526,7 +2576,24 @@ class CarcassDesign(CarcassSpec):
                                     post=self.door_divider_axes().index(self.door_seam())
                                     if side=='left' and i==post and (not shared or right_bank):right=18
                                     if side=='right' and i==post+1 and not right_bank:left=18
-                    if bank.swingReturn is not None:
+                    if bank.swingPads:
+                        if self.kitchenModel or self.coupeMS161 or self.desk or self.dresser:
+                            raise ValueError('Выберите проставки для выбранного типа корпуса.')
+                        mirror=bank.swingPads.mirror and bool(left)!=bool(right)
+                        if mirror:
+                            if bank.spacerLeftMm!=bank.spacerRightMm:
+                                raise ValueError('Зеркальные проставки должны совпадать.')
+                            left=right=18
+                        for side,seat,installed in [('left',left,bank.spacerLeftMm),('right',right,bank.spacerRightMm)]:
+                            mode=getattr(bank.swingPads,side)
+                            request=getattr(bank.swingPads,side+'Width')
+                            if (getattr(bank.swingReturn,side,None)!=installed or
+                                seat and not mirror and (mode=='straight' and installed or mode=='return' and not installed or
+                                                        installed and request and request!=installed)):
+                                raise ValueError('Проверьте выбранный тип и ширину планки проставки.')
+                        if bank.hingeInsetMm and bank.swingPads.inset and bank.hingeInsetMm!=bank.swingPads.inset:
+                            raise ValueError('Проверьте заданный отступ за петлями.')
+                    elif bank.swingReturn is not None:
                         if (self.kitchenModel or self.coupeMS161 or self.desk or self.dresser or
                                 bool(left)!=bool(bank.spacerLeftMm) or bool(right)!=bool(bank.spacerRightMm)):
                             raise ValueError('Г-образные проставки должны стоять со стороны петель.')
@@ -2564,6 +2631,15 @@ class CarcassDesign(CarcassSpec):
                     if reveals:
                         max_width += 3 - 2*reveals.side
                     span=bank.span(bool(aligned) or self.kitchenStandard in (7,8), reveals)
+                    if bank.railLength:
+                        required=bank.railLength+(3 if bank.railFamily=='concealed' else 5)+(4 if inside and bank.opening=='push' else 0)
+                        if depth<required:
+                            raise ValueError(f'Секция {i+1} · не хватает глубины для зафиксированной направляющей {bank.railLength} мм.')
+                    if bank.swingPads:
+                        for side,pad in [('left',left),('right',right)]:
+                            post=getattr(bank.swingPads,side+'Depth')
+                            if pad and post and not mirror and (post>depth or bank.railLength and post<bank.railLength):
+                                raise ValueError('Проверьте глубину опоры направляющей.')
                     top=(bank.bottomOffset or 0)+span+(self.thickness if inside else 0)
                     if bank.railFamily=='concealed':
                         push=bank.opening=='push'
@@ -2577,7 +2653,7 @@ class CarcassDesign(CarcassSpec):
                     if any(face.handle for face in bank.faces):
                         total=span
                         if bank.layout:
-                            remaining=round(total-1.5-(30 if bank.coverFixing else 1.5)-(bank.gap or 0)*(len(bank.faces)-1),3)
+                            remaining=round(total-1.5-(30 if bank.coverFixing else 1.5)-bank.gaps_height(),3)
                             automatic=round(remaining-sum(face.height or 0 for face in bank.faces),3)
                         else:
                             automatic=total-bank.clearance(reveals)-sum(face.height or 0 for face in bank.faces)
@@ -2595,7 +2671,7 @@ class CarcassDesign(CarcassSpec):
                                     cx=(start+left+end-right)/2
                                     if shared:cx+=(9 if zone.edge=='overlay' else 0)*(-.5 if right_bank else .5)
                                     drawer_pulls.append(face.handle.bounds(cx-face_width/2,y,face_width,height,self.body_floor))
-                            y+=height+(bank.gap if bank.layout else reveals.between if reveals else 3)
+                            y+=height+((face.gapAfter if face.gapAfter is not None else bank.gap) if bank.layout else reveals.between if reveals else 3)
                     zones.append((start,end,inside,top,top-span))
             if not own and self.front and self.front.swing not in ROW_FRONT_KEYS and not self.front.division and not self.front.hinges and not self.front.widthMode and any(not z[2] for z in zones):
                 pair=self.front.swing=='pair'

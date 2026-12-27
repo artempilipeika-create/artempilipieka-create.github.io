@@ -70,3 +70,44 @@ def test_swing_returns_roundtrip(family):
     spec['drawerBanks'][0]['spacerRightMm'] = 40
     with pytest.raises(ValueError, match='планки'):
         CarcassDesign.model_validate(spec)
+
+
+@pytest.mark.parametrize('mirror', [False, True])
+def test_independent_swing_pads_roundtrip_and_cost(mirror):
+    script = """
+        import {newWardrobe,wardrobeSpec} from './backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+        import {buildCarcass,placeCarcass,CARCASS_BACK_MATERIAL_ID} from './backend/v2/cabinet_assets/planner/carcass-model.mjs';
+        const group_id='20000000-0000-4000-8000-000000000162';
+        const bodyMaterialId='71118e45-0ce3-534b-ad68-db1238304f18',mirror=process.argv[1]==='1';
+        const swingPads={left:'return',leftDepth:485,leftWidth:65,...(mirror?{mirror:true}:{right:'straight',rightDepth:475})};
+        const bank={kind:'internal',layout:'equal',gap:30,faces:[{height:null},{height:null},{height:null}],railLength:450,swingPads};
+        const f={...newWardrobe(),width:600,height:1800,depth:600,sectionShelves:[1],clearLayout:true,
+          shelfLevels:[[{mode:'floor',mm:680}]],drawerBanks:[bank],front:{swing:mirror?'left':'pair',offset:90,hinges:{
+          'door-left':{article:'112595',manual:true,lockedAxes:[90]},...(mirror?{}:{'door-right':{article:'112595',manual:true}})}}};
+        const spec=wardrobeSpec(f),position={x:20,z:0,elevation_mm:0,rotation:90};
+        const built=buildCarcass(spec,{idPrefix:group_id,bodyMaterialId,frontMaterialId:bodyMaterialId,backMaterialId:CARCASS_BACK_MATERIAL_ID});
+        const items=placeCarcass(built,position).map(i=>({...i,assistant_carcass:{group_id,name:'QA',spec,position}}));
+        console.log(JSON.stringify(items));
+    """
+    items = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script, str(int(mirror))]))
+    value = Scene.model_validate(dict(schema_version=2, module_type='blank', width=18, height=1800, depth=600,
+                                      room=dict(width=5000, height=2700, depth=3800), items=items))
+    scene = normalized_project_scene(value.model_dump(mode='json'))
+    by_key = {i['item_id'].split(':')[-1]: i for i in scene['items']}
+    spec = by_key['left']['assistant_carcass']['spec']
+    assert spec['front']['hinges']['door-left']['lockedAxes'] == [90]
+    assert spec['drawerBanks'][0]['railLength'] == 450
+    assert by_key['drawer-0-0-face']['width'] == 600 - 36 - 65 - (65 if mirror else 18) - 3
+    assert by_key['drawer-0-0-side-left']['depth'] == 450
+    assert by_key['drawer-0-spacer-left']['depth'] == 485
+    assert by_key['drawer-0-spacer-right']['depth'] == (485 if mirror else 475)
+    assert ('drawer-0-spacer-right-nose' in by_key) is mirror
+    rows, _ = hardware_for(by_key['drawer-0-spacer-right'])
+    assert sum(r['qty'] for r in rows if r.get('article') == '12867') == (0 if mirror else 6)
+    assert sum(r['qty'] for r in rows if r['name'].startswith('Конфирмат')) == (6 if mirror else 0)
+    rows, _ = hardware_for(by_key['drawer-0-0-face'])
+    assert any('450 × 45 мм' in r['name'] for r in rows)
+    if mirror:
+        del spec['drawerBanks'][0]['swingPads']['mirror']
+        with pytest.raises(ValueError, match='петель'):
+            CarcassDesign.model_validate(spec)

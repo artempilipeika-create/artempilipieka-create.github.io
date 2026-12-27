@@ -5,7 +5,7 @@ import {clone,MM_TO_WORLD,elevation,placementError,rightAnchoredWidth,dimensionP
 import {snapItem,findSpace} from './placement.mjs';
 import {roomReady} from './room-plan.mjs';
 import {isEquipment} from './equipment-placement.mjs';
-import {movementTargets,translateItems,widthChange,validateChanges,applyChanges,replacement} from './mobility.mjs';
+import {movementTargets,translateItems,widthChange,validateChanges,applyChanges,replacement,rotateShortcut,quarterTurn} from './mobility.mjs';
 import {detachCornerPlinth} from './blanks-model.mjs?v=20261211-corner-plinth';
 
 /** One furniture gesture, one history entry; previews never mutate project data. */
@@ -249,7 +249,22 @@ export class Interaction {
       this.adapter.insert(it);
     });
   }
-  rotate(){const it=this.adapter.selected;if(it)this.modify({rotation:(it.rotation+90)%360},'Поворот модуля');}
+  rotate(){
+    const a=this.adapter,it=a.selected;
+    if(!it||this.equipment?.selected)return;
+    const id=this.scene.cabinetSelection||cabinetId(it);
+    if(id)return this.change('Поворот шкафа',()=>{
+      const cabinet=cabinetPlacementItems(a.items).find(p=>p.item_id===id);
+      if(!cabinet||!a.items.some(i=>cabinetId(i)===id&&!i.draft_execution))throw Error('Выберите доступный шкаф целиком.');
+      const {dx,dz,rotation}=quarterTurn([cabinet],a.room);
+      commitCabinet(a,id,{dx,dz,rotation});
+    });
+    const targets=this.targets();
+    if(targets.some(p=>cabinetId(p)||p.blank_binding||p.kitchen_trim||p.draft_execution)){
+      a.status('Выберите отдельный модуль без привязок или шкаф целиком.');return;
+    }
+    return this.change('Поворот модуля',()=>applyChanges(a,quarterTurn(targets,a.room).items));
+  }
   nudge(dx,dz){
     if(this.scene.cabinetSelection)return this.change('Перемещение шкафа',()=>commitCabinet(this.adapter,this.scene.cabinetSelection,{dx,dz}));
     const targets=this.targets();if(targets.length===1&&targets[0].kitchen_trim){this.adapter.status('Положение планки следует за кухонным модулем.');return;}if(targets.length===1&&targets[0].blank_binding){this.adapter.status('Сначала снимите привязку полки к стойкам.');return;}if(targets.length)this.change(targets.length>1?'Перемещение группы':'Точное перемещение',()=>applyChanges(this.adapter,translateItems(targets,dx,dz)));}
@@ -260,6 +275,8 @@ export class Interaction {
     if(!['z','y'].includes(k)&&['KeyZ','KeyY'].includes(e.code))k=e.code.slice(3).toLowerCase();
     if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')){this.consume(e);this.cancel();(k==='y'||e.shiftKey)?this.history.redo():this.history.undo();return;}
     if(e.target.closest?.('button,summary,a,[role="tab"]'))return;
+    if(rotateShortcut(e)&&this.adapter.selected&&!this.equipment?.selected&&!this.gesture&&!this.catalogueDraft&&
+        !this.equipment?.gesture&&!this.equipment?.catalogueDraft){this.consume(e);this.rotate();return;}
     if(e.key==='Delete'||e.key==='Backspace'){this.consume(e);this.remove();return;}
     const n=e.shiftKey?100:10,steps={ArrowLeft:[-n,0],ArrowRight:[n,0],ArrowUp:[0,-n],ArrowDown:[0,n]};
     if(steps[e.key]&&this.equipment?.selected){this.consume(e);this.equipment.nudge(...steps[e.key]);return;}

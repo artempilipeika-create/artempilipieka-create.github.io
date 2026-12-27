@@ -82,7 +82,7 @@ function fillSection(f,i,kind,notes,choices){
  const cell={section:i,level:0};
  // A bottomless cabinet gets a local shelf below an internal drawer bank.
  if(kind==='daily'||kind==='deep'){
-  f.drawerBanks??=[];f.drawerBanks[nicheSlot(i,0)]={kind:'internal',railFamily:'ball',layout:'equal',gap:30,faces:[]};
+  f.drawerBanks??=[];f.drawerBanks[nicheSlot(i,0)]={kind:'internal',railFamily:'ball',layout:'equal',gap:30,faces:[],swingPads:{}};
  }
  const h=f.height-f.thickness-openingBase(f,i),t=f.thickness,w=sectionWidths(f)[i],top=seasonal(h);
  const note=s=>notes.push('Секция '+(i+1)+'. '+s);

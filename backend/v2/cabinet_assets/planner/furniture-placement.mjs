@@ -7,6 +7,11 @@ import {plinthPanel,plinthFoot,plinthBoards} from './plinth-options.mjs';
 import {rowWardrobe,toeSegment,linkSegments} from './wardrobe-plinth-link.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {footPlan} from './wardrobe-feet.mjs';
+import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {sectionWidths} from './wardrobe-layout.mjs';
+import {shelfRows} from './shelf-choices.mjs';
+import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
+import {snapItem} from './placement.mjs';
 
 export const idOf=it=>it.assistant_carcass?.group_id;
 const near=(a,b)=>Math.abs(a-b)<.001;
@@ -112,25 +117,98 @@ export function shiftFurniture(adapter,items,ids,dx,dz,turn=0){
  });
  return checkFurniture(adapter,next,ids);
 }
-export function snapFurniture(adapter,items,id,target,side=1,axis='faces'){
+export function snapFurniture(adapter,items,id,target,side=1,axis='faces',gap=0){
  const all=furniture(items),a=all.find(o=>o.id===id),b=all.find(o=>o.id===target);
- if(!a||!b||a===b||![-1,1].includes(side)||!['faces','backs'].includes(axis))fail('Выберите соседнее изделие и сторону.');
- const key=axis==='backs'?'back':'face';
- const p={x:b.x+side*(b.box.width+a.box.width)/2,z:b[key]-(a[key]-a.z)};
+ if(!a||!b||a===b||![-1,1].includes(side)||!['faces','backs','bodies'].includes(axis))fail('Выберите соседнее изделие и сторону.');
+ if(!Number.isInteger(4*gap)||gap<0||gap>12000)fail('Укажите зазор между изделиями с шагом 0,25 мм.');
+ const key={backs:'back',faces:'face',bodies:'base'}[axis];
+ const p={x:b.x+side*((b.box.width+a.box.width)/2+gap),z:b[key]-(a[key]-a.z)};
  const dest=worldPoint(p,b.r),dx=dest.x-a.pos.x,dz=dest.z-a.pos.z;
  const turn=(b.r-a.r+360)%360,clearance=(b.r%180?adapter.room.width:adapter.room.depth)/2+p.z-a.box.depth/2;
  if(clearance<-.001)fail('За стеной окажется '+(-clearance)+' мм. Оставьте более глубокое изделие на месте и придвиньте к нему соседнее.');
  const same=!dx&&!dz&&!turn;
  const next=same?items:shiftFurniture(adapter,items,[id],dx,dz,turn);
- return {next,same,dx,dz,turn,side,axis,id,target,clearance,step:Math.abs(p.z+a.face-a.z-b.face),distance:Math.hypot(dx,dz)};
+ return {next,same,dx,dz,turn,side,axis,gap,id,target,clearance,step:Math.abs(p.z+a.face-a.z-b.face),distance:Math.hypot(dx,dz)};
 }
-export function nearestSnap(adapter,items,id,target,axis='faces'){
+export function nearestSnap(adapter,items,id,target,axis='faces',gap=0){
  const choices=[];
  for(const o of furniture(items))if(o.id!==id&&(!target||target===o.id))for(const side of [1,-1]){
-  try{choices.push(snapFurniture(adapter,items,id,o.id,side,axis));}
-  catch(e){choices.push({id,target:o.id,side,axis,error:e.message,distance:Infinity});}
+  try{choices.push(snapFurniture(adapter,items,id,o.id,side,axis,gap));}
+  catch(e){choices.push({id,target:o.id,side,axis,gap,error:e.message,distance:Infinity});}
  }
  return choices.sort((a,b)=>a.distance-b.distance)[0];
+}
+export function distances(room,u){
+ const span=(u.r%180?room.depth:room.width)/2,cross=(u.r%180?room.width:room.depth)/2;
+ return {left:u.left+span,right:span-u.right,back:u.back+cross,floor:u.pos.elevation_mm+u.box.minY};
+}
+
+export function magneticShift(adapter,items,ids,id,delta,threshold,previous){
+ const u=furniture(items).find(o=>o.id===id),envelope=cabinetEnvelope(u.meta,undefined,u.box);
+ const obstacles=cabinetPlacementItems(items.filter(p=>!ids.includes(idOf(p))));
+ const raw={...envelope,x:envelope.x+delta.x,z:envelope.z+delta.z};
+ const result=snapItem(raw,obstacles,adapter.room,{threshold,autoRotate:false,allowElevation:false,fitTallFront:false},previous);
+ if(result.error||result.item.rotation!==u.r||!result.guides.length)return {delta};
+ return {delta:{x:result.item.x-u.pos.x,z:result.item.z-u.pos.z},anchors:result.anchors,note:result.guides.map(g=>g.text).join(' · ')};
+}
+
+function substitute(adapter,items,units,build){
+ const replacements=new Map(units.map((u,i)=>[u.id,build(u,i)]));
+ const next=items.flatMap(p=>{
+  const id=idOf(p);
+  if(!replacements.has(id))return [p];
+  const group=replacements.get(id);replacements.set(id,[]);return group;
+ });
+ return checkFurniture(adapter,next,units.map(u=>u.id));
+}
+
+function fitUnit(adapter,u,spec,position){
+ if(sameAssistantSpec(spec,u.spec)&&sameAssistantSpec(position,u.pos))return u.parts;
+ const items=u.parts,draft=Object.create(adapter,{items:{value:items},selected:{value:items[0]},state:{value:{...adapter.state,items}}});
+ const row={...u.meta.row,wall:wall(position.rotation),arranged:true,left:0,right:0,plinth:'separate'};
+ const prepared=prepareAssistantPlan(draft,{action:'update',spec},{id:u.id,rowPosition:position,row});
+ if(prepared.items.length!==items.length||items.some(p=>!prepared.items.some(q=>q.item_id===p.item_id)))
+  fail(u.label+' · меняется состав деталей. Откройте настройки этого изделия.');
+ return prepared.items;
+}
+
+function editableUnits(items,ids){
+ const list=members(items,ids),partIds=new Set(list.flatMap(o=>o.parts.map(p=>p.item_id)));
+ if(list.some(o=>o.meta.row?.plinthGroup)||items.some(p=>p.blank_plinth_run?.some(id=>ids.includes(id))))
+  fail('Разъедините общий цоколь перед изменением положения отдельных изделий.');
+ if(items.some(p=>!ids.includes(idOf(p))&&p.blank_binding&&[p.blank_binding.left_id,p.blank_binding.right_id].some(id=>partIds.has(id))))
+  fail('К шкафу привязана отдельная деталь. Сначала снимите её привязку.');
+ return list;
+}
+
+export function positionFurniture(adapter,items,id,side,value){
+ const list=editableUnits(items,[id]),u=list[0],d=distances(adapter.room,u);
+ if(!Object.hasOwn(d,side)||!Number.isInteger(value*4)||value<0)fail('Введите расстояние от стены или пола в миллиметрах.');
+ if(side==='floor')return substitute(adapter,items,list,o=>liftUnit(adapter,o,value-d.floor));
+ const delta=value-d[side],p=worldPoint({x:side==='left'?delta:side==='right'?-delta:0,z:side==='back'?delta:0},u.r);
+ return shiftFurniture(adapter,items,[id],p.x,p.z);
+}
+
+function liftUnit(adapter,o,dy){
+ if(!dy)return o.parts;
+ if(o.spec.feet||o.spec.overallHeight!=null||o.spec.surround)fail(o.label+' · отметка связана с опорами или общим габаритом. Измените её в настройках корпуса.');
+ const elevation=o.pos.elevation_mm+dy;
+ if(!Number.isInteger(elevation)||elevation<0)fail('Отметка низа должна быть целой и не ниже пола.');
+ return fitUnit(adapter,o,{...structuredClone(o.spec),elevation},{...o.pos,elevation_mm:elevation});
+}
+
+export function alignFurniture(adapter,items,ids,anchor,axis){
+ const list=editableUnits(items,ids),target=list.find(o=>o.id===anchor);
+ if(list.length<2||!target||!['base','face','back','z','top','bottom'].includes(axis))fail('Выберите несколько изделий и базу выравнивания.');
+ const vertical=['top','bottom'].includes(axis);
+ if(!vertical&&list.some(o=>o.r!==target.r))fail('Для выравнивания по глубине поверните изделия в одну сторону.');
+ const datum=o=>vertical?o.pos.elevation_mm+(axis==='top'?o.box.height:o.box.minY):o[axis];
+ return substitute(adapter,items,list,o=>{
+  const shift=datum(target)-datum(o);
+  if(vertical)return liftUnit(adapter,o,shift);
+  const pos=worldPoint({x:o.x,z:o.z+shift},o.r);
+  return fitUnit(adapter,o,structuredClone(o.spec),{...o.pos,...pos});
+ });
 }
 function rebuild(adapter,unit,spec){
  if(sameAssistantSpec(spec,unit.spec))return unit.parts;
@@ -138,6 +216,122 @@ function rebuild(adapter,unit,spec){
  const draft=Object.create(adapter,{items:{value:items},selected:{value:items[0]},state:{value:{...adapter.state,items}}});
  const plan=prepareAssistantPlan(draft,{action:'update',spec},{id:unit.id,rowPosition:unit.pos,row:unit.meta.row});
  return plan.next;
+}
+
+function rowMembers(items,ids){
+ const list=editableUnits(items,ids).sort((a,b)=>a.x-b.x);
+ if(list.some((o,i)=>o.r!==list[0].r||!near(o.pos.elevation_mm,list[0].pos.elevation_mm)||
+     (i&&(!near(o.left,list[i-1].right)||Math.min(o.base,list[i-1].base)<=Math.max(o.back,list[i-1].back)))))
+  fail('Выберите соседние шкафы одного ряда. Используйте «Поставить вплотную».');
+ return list;
+}
+
+export function distributeWidths(widths,total,locked=[]){
+ if(!Number.isInteger(total)||total<=0)fail('Задайте общую ширину в целых миллиметрах.');
+ const count=widths.filter((_,i)=>!locked[i]).length;
+ if(!count)fail('Разблокируйте хотя бы одно изделие.');
+ const delta=total-widths.reduce((sum,w)=>sum+w,0),change=Math.trunc(delta/count);
+ let rest=Math.abs(delta-count*change);
+ return widths.map((w,i)=>{
+  if(locked[i])return w;
+  const extra=rest>0?Math.sign(delta):0;
+  if(rest>0)rest--;
+  return w+change+extra;
+ });
+}
+
+export function resizeFurniture(adapter,items,ids,widths){
+ const list=rowMembers(items,ids);
+ if(widths.length!==list.length||widths.some(w=>!Number.isInteger(w)||w<200||w>2400))
+  fail('Укажите ширину каждого шкафа от 200 до 2400 мм.');
+ let start=list[0].left;
+ return substitute(adapter,items,list,(o,i)=>{
+  const spec=structuredClone(o.spec);
+  if(spec.dresser||spec.surround||spec.overallWidth!=null||!near(o.box.width,spec.width)||
+     spec.machining||o.parts.some(p=>p.blank_machining?.length||p.blank_hook))
+   fail(o.label+' · измените ширину в настройках изделия, чтобы учесть выступы или обработку.');
+  spec.width=widths[i];refitFrontWidths(spec);
+  const box=surroundLayout(spec);
+  if(!near(box.width,spec.width))fail(o.label+' · проверьте выступающие детали.');
+  const position={...o.pos,...worldPoint({x:start+box.width/2,z:o.back+box.depth/2},o.r)};
+  start+=box.width;
+  return fitUnit(adapter,o,spec,position);
+ });
+}
+
+function freshParts(adapter,unit,spec,position,materials){
+ // Restrict regeneration and automatic plinth joining to this new cabinet.
+ const items=[],draft=Object.create(adapter,{items:{value:items},selected:{value:null},state:{value:{...adapter.state,items}}});
+ return prepareAssistantPlan(draft,{action:'create',spec},{id:unit.id,cabinetName:unit.meta.name,...materials,
+  rowPosition:position,row:{arranged:true,wall:wall(position.rotation),left:0,right:0,plinth:'separate'}}).items;
+}
+
+function standardBody(adapter,o){
+ const s=o.spec;
+ if(s.dresser||s.sections!==1||s.thickness!==18||s.bottomFit==='none'||s.gluedPanels?.length||s.backDivider||
+    s.surround||s.drawerBanks?.some(Boolean)||s.nicheSplits?.length||s.rods?.length||s.fittings?.length||
+    s.lighting||s.lightKit||s.machining||s.handleGroups||s.doorFittings||!near(s.width,o.box.width))
+  fail(o.label+' · общая стойка доступна у односекционных шкафов 18 мм с полками, без индивидуальных доработок.');
+ if(s.front&&Object.keys(s.front).some(k=>!['swing','autoHinges','offset'].includes(k)))
+  fail(o.label+' · индивидуальная фурнитура фасадов требует двух боковин.');
+ const materials={bodyMaterialId:o.parts.find(p=>p.item_id===o.id+':left')?.body_variant_id,
+  backMaterialId:o.parts.find(p=>p.item_id===o.id+':back')?.body_variant_id,
+  frontMaterialId:o.parts.find(p=>p.blank_axis==='front')?.body_variant_id};
+ const standard=freshParts(adapter,o,structuredClone(s),o.pos,materials);
+ const keys=['name','x','z','rotation','elevation_mm','width','height','depth','body_variant_id','blank_edge_code','blank_edge_thickness_mm',
+  'blank_machining','blank_hook','blank_binding','blank_edge_overrides','blank_shelf','blank_ceiling_step','blank_vent','blank_front_material'];
+ if(standard.length!==o.parts.length||o.parts.some(p=>{
+   const q=standard.find(it=>it.item_id===p.item_id);
+   return !q||p.production_note||p.installation_checks||keys.some(k=>!sameAssistantSpec(p[k]??null,q[k]??null));
+ }))fail(o.label+' · есть индивидуальные изменения деталей. Сохраните две боковины.');
+ return materials;
+}
+
+// Only called from the explicit shared-side preview. A snap, move, project load
+// or plinth edit must always retain both carcasses and their original part IDs.
+export function sharedPostPlan(adapter,items,ids,keep='outside'){
+ const list=rowMembers(items,ids);
+ if(list.length!==2||!['outside','inside'].includes(keep))fail('Выберите два соседних шкафа.');
+ const [a,b]=list,left=a.spec,right=b.spec;
+ if(!near(a.back,b.back)||!near(a.base,b.base))fail('Для общей стойки выровняйте задние стенки и глубины шкафов.');
+ const materials=standardBody(adapter,a);
+ if(!sameAssistantSpec(materials,standardBody(adapter,b)))fail('У двух шкафов должны совпадать материалы корпуса, фасадов и задней стенки.');
+ const fixed=s=>{
+  const common=structuredClone(s);
+  for(const key of ['width','sectionShelves','shelves','shelfLevels','shelfChoices','gapLocks','topGaps','overallWidth'])delete common[key];
+  if(common.front)delete common.front.swing;
+  return common;
+ };
+ if(!sameAssistantSpec(fixed(left),fixed(right)))fail('Проверьте высоту, глубину, опоры, кромку и схемы крепежа. Настройки корпусов должны совпадать.');
+ const t=left.thickness,fields=structuredClone(left),outside=left.width+right.width;
+ fields.width=outside-(keep==='inside'?t:0);delete fields.overallWidth;
+ if(fields.width>2400)fail('Общий корпус шире 2400 мм. Оставьте две боковины.');
+ fields.sections=2;fields.sectionShelves=list.map(o=>o.spec.sectionShelves?.[0]??o.spec.shelves);
+ fields.shelfChoices=list.map(o=>shelfRows({...o.spec,sectionShelves:[o.spec.shelves]})[0]);
+ for(const [key,base] of [['shelfLevels',[]],['gapLocks',[]],['topGaps',null]]){
+  if(list.some(o=>o.spec[key]))fields[key]=list.map(o=>structuredClone(o.spec[key]?.[0]??base));
+ }
+ fields.dividerPositions=[sectionWidths(left)[0]+(keep==='outside'?t/2:0)];
+ if(fields.front){
+  const key=left.front.swing+'-'+right.front.swing;
+  if(key==='pair-pair')fields.front.swing='four';
+  else if(key==='left-right'&&left.width===right.width)fields.front.swing='pair';
+  else if(key==='left-pair'||key==='pair-right'){
+   fields.front.swing='triple';fields.front.pairSide=key==='left-pair'?'right':'left';
+  }else fail('Проверьте открывание. Можно объединить пары створок либо оставить одиночные створки на наружных боковинах.');
+ }
+ const spec=wardrobeSpec(fields),box=surroundLayout(spec);
+ const position={...a.pos,...worldPoint({x:a.left+box.width/2,z:a.back+box.depth/2},a.r)};
+ const parts=freshParts(adapter,a,spec,position,materials);
+ const divider=parts.find(p=>p.item_id===a.id+':divider-0');
+ if(!divider||divider.blank_thickness_mm!==18)fail('Не удалось создать общую стойку 18 мм.');
+ const selected=new Set(ids),next=[];
+ for(const it of items){
+  if(it===a.parts[0])next.push(...parts);
+  if(!selected.has(idOf(it)))next.push(it);
+ }
+ checkFurniture(adapter,next,[a.id]);
+ return {next,id:a.id,spec,divider,widths:sectionWidths(spec),outside,keep};
 }
 export function toePlan(adapter,items,ids,settings={}){
  const mode=settings.mode??'shared',shared=mode==='shared',breaks=new Set(settings.breaks??[]);

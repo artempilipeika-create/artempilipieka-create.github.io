@@ -19,7 +19,7 @@ export function swingPad(fit,bank,pivot,doorDepth){
  const face=pivot+doorDepth+flange+allowance-1.5;
  // A rail beside a usable gap need not clear the arm in X as well.
  // axisConstraints checks the actual Y interval and the first rail screw.
- const between=!metal&&bank.layout&&bank.faces.length>1&&bank.gap>=below+above+2*allowance;
+ const between=!metal&&bank.layout&&bank.faces.slice(0,-1).some(f=>(f.gapAfter??bank.gap)>=below+above+2*allowance);
  const box=between?0:arm+allowance-inset;
  const plate=(fit.plateReach??8)+allowance;
  return 18*Math.ceil(Math.max(face,box,plate)/18);

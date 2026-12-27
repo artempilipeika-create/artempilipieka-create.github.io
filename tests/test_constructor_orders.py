@@ -79,10 +79,12 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     material = api.get('/api/v2/catalogue/materials',params={'release':release,'thickness':18}).json()['items'][0]['variant_id']
     order_id, _, sender, email = native_order(api,settings,admin_user,material,module=gola_item())
     album=f'/api/v2/account/orders/{order_id}/assembly.pdf'
+    manual=f'/api/v2/account/orders/{order_id}/manual-assembly.pdf'
     machining=f'/api/v2/account/orders/{order_id}/machining.pdf'
     templates=f'/api/v2/account/orders/{order_id}/gola-templates.pdf'
     package=f'/api/v2/account/orders/{order_id}/drawing-package.zip'
     assert api.get(album).status_code==403
+    assert api.get(manual).status_code==403
     assert api.get(machining).status_code==403
     assert api.get(package).status_code==403
     assert dispatch_one(settings,site_origin='https://www.martinforest.by')
@@ -113,6 +115,9 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     assert api.post(upload,json=changed,headers=headers).status_code==409
     after=api.get(album)
     assert after.status_code==200 and len(after.content)>len(before.content)
+    sheet=api.get(manual)
+    assert sheet.status_code==200 and sheet.content.startswith(b'%PDF')
+    assert 'MF_05_Manual_Assembly_A4.pdf' in sheet.headers['content-disposition']
     cutout_pdf=api.get(machining)
     assert cutout_pdf.status_code==200 and cutout_pdf.content.startswith(b'%PDF')
     assert 'Martin_Forest_Cutouts_A3.pdf' in cutout_pdf.headers['content-disposition']
@@ -128,11 +133,13 @@ def test_assembly_album_is_granted_per_customer_and_uses_verified_drilling(api, 
     _, outsider=create_client(settings,admin_user['user_id'])
     login(api,outsider)
     assert api.get(album).status_code in (403,404)
+    assert api.get(manual).status_code in (403,404)
     assert api.get(package).status_code in (403,404)
     login(api,admin_user['email'])
     assert api.put(access,json={**grants,'assembly_pdf':False}).status_code==200
     login(api,email)
     assert api.get(album).status_code==403
+    assert api.get(manual).status_code==403
     assert api.get(machining).status_code==403
     assert api.get(package).status_code==403
 
@@ -148,10 +155,14 @@ def test_draft_drawing_package_requires_the_saved_version(api, admin_user):
     assert first.status_code==200
     assert api.get(endpoint+'/gola-templates.pdf',params={'version':project['version']}).status_code==404
     assert 'Контрольная кухня' in next(documents(first.content))[0]
+    sheet=api.get(endpoint+'/manual-assembly.pdf',params={'version':project['version']})
+    assert sheet.status_code==200 and sheet.headers['content-type']=='application/pdf'
+    assert 'no-store' in sheet.headers['cache-control']
     changed=api.patch(endpoint,json={'name':'Новая кухня','version':project['version'],'scene':scene})
     assert changed.status_code==200
     stale=api.get(endpoint+'/drawing-package.zip',params={'version':project['version']})
     assert stale.status_code==409
+    assert api.get(endpoint+'/manual-assembly.pdf',params={'version':project['version']}).status_code==409
     current=api.get(endpoint+'/drawing-package.zip',params={'version':changed.json()['version']})
     assert current.status_code==200
     assert 'Новая кухня' in next(documents(current.content))[0]

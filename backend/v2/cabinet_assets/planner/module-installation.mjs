@@ -1,5 +1,6 @@
 import {assembledWorktopMember,bounds,rotateXZ,sourceProduction} from './furniture-core.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
+import {nichePlacement} from './room-niche.mjs';
 
 const appliances={dishwasher:'ПММ',oven:'Духовка',microwave:'СВЧ',refrigerator:'Холодильник'};
 const dimensions={width:'Ширина',height:'Высота',depth:'Глубина'};
@@ -88,7 +89,7 @@ function envelope(parts,room){
   const boxes=parts.map(part=>bounds(part,room));
   return {minX:Math.min(...boxes.map(box=>box.minX)),maxX:Math.max(...boxes.map(box=>box.maxX)),
     minZ:Math.min(...boxes.map(box=>box.minZ)),maxZ:Math.max(...boxes.map(box=>box.maxZ)),
-    maxY:Math.max(...boxes.map(box=>box.maxY))};
+    minY:Math.min(...boxes.map(box=>box.minY)),maxY:Math.max(...boxes.map(box=>box.maxY))};
 }
 
 export function installationIssues(scene,plans=[]){
@@ -97,6 +98,11 @@ export function installationIssues(scene,plans=[]){
   for(const parts of moduleRecords(scene.items||[]).values()){
     const item=primary(parts),{kinds,lift,mezzanine}=installationKinds(item),settings=item.installation_checks;
     const group=item.assistant_carcass,spec=group?.spec;
+    if(group&&room.measurements?.walls.some(row=>row.niche)){
+      const wall=['a','b','c','d'][(group.position.rotation||0)/90];
+      const result=nichePlacement(room,wall,envelope(parts,room));
+      if(result?.problems.length)add('niche-fit','warning','Ниша на стене '+wall.toUpperCase()+' · не хватает места. '+result.problems.join(' · ')+'.',item);
+    }
     if(mezzanine){
       const box=envelope(parts,room),wall=({0:'a',90:'b',180:'c',270:'d'})[item.rotation||0];
       const ceiling=measuredCeiling(room,box,wall,Math.max(5,item.rearServiceGapMm??0)+.5);

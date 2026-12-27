@@ -11,7 +11,7 @@ import pushKit from './wardrobe-push-open.json' with {type:'json'};
 import {doorPushGap,productionFront,specialMass,blumPlates,specialApplications,hingeCatalogue,withMountingPlate,hingeProduct,installedSide,mountKey,insetDepth,middleDivider,settingFor,meetingGap,chooseHinge} from './wardrobe-hinge-layout.mjs';
 import {finishedFaceSize} from './wardrobe-edge-pulls.mjs';
 import {doorSide,physicalProfiles} from './wardrobe-door-layout.mjs';
-import {splitAt,splitDrawer,levelOf,sectionOf,isRightBank} from './wardrobe-layout.mjs';
+import {splitAt,splitDrawer,levelOf,sectionOf,isRightBank,returnSide} from './wardrobe-layout.mjs';
 import {drawerHingeSpan,gapAxisRange,plateSpan,railSeat,spacerReachesHinge} from './wardrobe-hinge-fit.mjs';
 import {hingeLoad,hingeAxes} from './wardrobe-fronts.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
@@ -21,7 +21,7 @@ import {metalTravel} from './workshop-drawer-kits.mjs';
 
 // Prefer a usable inter-front gap for each nominal axis inside a drawer bank.
 // Joint optimisation keeps all hinge centres at least 64 mm apart.
-function fitAxes(ideal,lo,hi,blocked,banks,spacing=64){
+function fitAxes(ideal,lo,hi,blocked,banks,spacing=64,locks=[]){
  const allowed=y=>y>=lo&&y<=hi&&blocked.every(([a,z])=>y<=a||y>=z);
  if(!banks.some(b=>ideal.some(y=>y>=b.low&&y<=b.high))&&
     ideal.every((y,i)=>allowed(y)&&(!i||y-ideal[i-1]>=spacing)))return ideal;
@@ -33,7 +33,8 @@ function fitAxes(ideal,lo,hi,blocked,banks,spacing=64){
  const positions=[...candidates].filter(allowed).sort((a,b)=>a-b);
  if(!positions.length)return null;
  const outside=(hi-lo+1)**2*(ideal.length+1)*3;
- const cost=ideal.map(target=>{
+ const cost=ideal.map((target,index)=>{
+  if(locks[index]!=null)return y=>y===locks[index]?0:Infinity;
   const bank=banks.find(b=>target>=b.low&&target<=b.high);
   const gaps=bank?.gaps.filter(g=>positions.some(y=>y>=g.low&&y<=g.high))??[];
   return y=>{
@@ -166,7 +167,7 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
    // this reveal still belongs to the bank, like the axes checked in
    // buildCarcass. Prefer a free gap before moving it past the shelf.
    const support=bank.layout&&spacer&&!bank.faces.some(f=>f.system)?spacer:null;
-   if(!bank.swingReturn&&gaps.length)banks.push({low:(support?.elevation_mm??first)-zero,
+   if(!returnSide(bank,side)&&gaps.length)banks.push({low:(support?.elevation_mm??first)-zero,
      high:(support?support.elevation_mm+support.height:last)-zero,gaps});
  });
  const sinkOffset=sinkDoorHingeOffset(spec),offset=sinkOffset??spec.front.offset,step=(door.height-2*offset)/(count-1);
@@ -180,7 +181,13 @@ function axisConstraints(door,host,items,side,shelves,count,section,fit){
  // Start with a spread that leaves room for both end offsets between
  // adjacent axes. In tight openings the measured hardware minimum still applies.
  const spacing=hasDrawers?Math.max(64,Math.floor(Math.min(step,2*offset))):64;
- return {ideal,low,high,blocked,banks,drawerBlocks,drawerGaps,wall,spacing,zero,section,side,count,id:door.item_id};
+ const key=door.item_id.slice(group_id.length+1),locks=spec.front.hinges?.[key]?.lockedAxes??[];
+ for(const [index,y] of locks.entries())if(y!=null){
+  if(index>=count||!Number.isFinite(y)||y<=0||y>=door.height)
+   throw Error('Петля '+(index+1)+' зафиксирована вне фасада. Уточните размер или снимите фиксацию.');
+  ideal[index]=y;
+ }
+ return {ideal,locks,low,high,blocked,banks,drawerBlocks,drawerGaps,wall,spacing,zero,section,side,count,id:door.item_id};
 }
 
 function automaticAxes(door,items,own,opposing){
@@ -189,21 +196,22 @@ function automaticAxes(door,items,own,opposing){
  const differentBanks=spec.drawerBanks?.some(b=>b?.kind==='internal');
  // On opposite faces, independent drawer gaps can make shared drilling
  // impossible. Keep this plate out of the aligned group in that case.
- if(differentBanks&&opposing.length)own.blocked.push(...opposing.map(([a,b])=>[a-1,b+1]));
+ const pinned=own.locks.some(y=>y!=null);
+ if(pinned||differentBanks&&opposing.length)own.blocked.push(...opposing.map(([a,b])=>[a-1,b+1]));
  else if(spec.kitchenHood?.symmetric||!spec.kitchenModel&&!spec.dresser&&!spec.desk&&['shelves','divided'].includes(spec.recipe)){
   for(const p of items){
    if(p.item_id===own.id||!p.item_id.startsWith(group_id+':door-')||p.blank_axis!=='front'||
       p.rotation!==door.rotation||p.elevation_mm!==zero||p.height!==door.height||
       !doorSide(p.item_id.slice(group_id.length+1)))continue;
    const constraints=doorHinges({...p,assistant_carcass:door.assistant_carcass},items,true);
-   if(constraints?.ideal&&!(differentBanks&&constraints.opposed))row.push(constraints);
+   if(constraints?.ideal&&!constraints.locks.some(y=>y!=null)&&!(differentBanks&&constraints.opposed))row.push(constraints);
   }
  }
  // Use one deterministic solution even if we started with the opposite leaf.
  row.sort((a,b)=>b.count-a.count||(a.id<b.id?-1:1));
  const {ideal}=row[0],low=Math.max(...row.map(c=>c.low)),high=Math.min(...row.map(c=>c.high));
  const blocked=row.flatMap(c=>c.blocked),banks=row.flatMap(c=>c.banks),spacing=Math.max(...row.map(c=>c.spacing));
- let axes=fitAxes(ideal,low,high,blocked,banks,spacing)??(spacing>64?fitAxes(ideal,low,high,blocked,banks):null);
+ let axes=fitAxes(ideal,low,high,blocked,banks,spacing,own.locks)??(spacing>64?fitAxes(ideal,low,high,blocked,banks,64,own.locks):null);
  if(axes&&axes.length>count)axes=own.ideal.map((_,i)=>axes[Math.round(i*(axes.length-1)/(count-1))]);
  // An end hinge must not jump past the midpoint towards the next nominal
  // hinge just to clear two incompatible drawer banks. Keep the aligned
@@ -218,7 +226,7 @@ function automaticAxes(door,items,own,opposing){
   }
  }
  // Only stagger the plate on the opposite face of a common divider.
- if(axes&&opposing.length&&!differentBanks){
+ if(axes&&opposing.length&&!differentBanks&&!pinned){
   const avoid=[...own.blocked,...opposing.map(([a,b])=>[a-1,b+1])];
   axes=fitAxes(axes,own.low,own.high,avoid,[],own.spacing)??fitAxes(axes,own.low,own.high,avoid,[]);
  }
@@ -230,7 +238,8 @@ function automaticAxes(door,items,own,opposing){
  if(row.some(c=>spec.front?.hinges?.[c.id.split(':').at(-1)]?.modusHandle?.divs))
   throw Error('Нет места для петель Blum. Измените высоту разделителя или полки.');
  const chosen=[own,...row.filter(c=>c!==own)].find(c=>c.drawerBlocks.some(b=>c.ideal.some(y=>y>b.from&&y<b.to)))??own;
- const target=chosen.ideal.find(y=>chosen.drawerBlocks.some(b=>y>b.from&&y<b.to))??
+ const target=chosen.locks.find(y=>y!=null&&(y<low||y>high||blocked.some(([a,b])=>y>a&&y<b)))??
+  chosen.ideal.find(y=>chosen.drawerBlocks.some(b=>y>b.from&&y<b.to))??
   own.ideal.find(y=>blocked.some(([a,b])=>y>a&&y<b))??own.ideal[0];
  const index=own.ideal.reduce((best,n,i)=>Math.abs(n-target)<Math.abs(own.ideal[best]-target)?i:best,0);
  const hit=chosen.drawerBlocks.find(b=>target>b.from&&target<b.to);
@@ -240,6 +249,7 @@ function automaticAxes(door,items,own,opposing){
  const round=n=>Number(n.toFixed(3));
  const details={side:chosen.side,section:chosen.section,y:zero+target,index,x:chosen.wall};
  let message='Секция '+(chosen.section+1)+', '+(chosen.side==='left'?'левая':'правая')+' дверь. Нет свободного положения для '+chosen.count+' петель.';
+ if(pinned)message+=' Проверьте зафиксированные оси петель. Координаты сохранены.';
  if(hit){
   const shift=Math.min(target-hit.from,hit.to-target);
   Object.assign(details,{slot:hit.slot,drawer:hit.drawer,part:hit.part,shift:round(shift)});

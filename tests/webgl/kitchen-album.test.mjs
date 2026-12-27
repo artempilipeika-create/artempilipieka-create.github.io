@@ -188,6 +188,9 @@ test('wardrobe album chooses its reference for free and reuses the single confir
 test('The approved five-page client layout accepts the free 3D view without a paid request',async()=>{
   const h=harness();await h.open();
   assert.equal(h.q('[data-assembly-book]').hidden,true);
+  assert.equal(h.q('[data-manual-book]').hidden,true);
+  await h.q('[data-manual-book]').onclick();
+  assert.equal(h.gets.length,0);
   assert.equal(h.q('[data-xray-book]').hidden,true);
   assert.equal(h.q('[data-purchase-book]').disabled,false);
   await h.q('[data-client-book]').onclick();
@@ -201,7 +204,7 @@ test('The approved five-page client layout accepts the free 3D view without a pa
 });
 
 
-test('Four documents use the same frozen revision and never trigger a paid photo',async()=>{
+test('Four A3 documents and manual assembly A4 share a revision without requesting a photo',async()=>{
   const h=harness({workshopAllowed:true});await h.open();
   for(const key of ['client','assembly','xray','purchase']){
     const button=h.q('[data-'+key+'-book]');
@@ -210,8 +213,24 @@ test('Four documents use the same frozen revision and never trigger a paid photo
   assert.deepEqual(h.gets,['assembly-book','xray-2d','purchase'].map(
     s=>'/api/v2/3d-projects/project/'+s+'.pdf?version='+h.exports[0].version));
   assert.deepEqual(h.downloads,['01_Client','02_Assembly','03_Xray_2D','04_Purchase'].map(n=>'MF_'+n+'_A3.pdf'));
-  h.state.version++;await h.q('[data-xray-book]').onclick();
-  assert.equal(h.gets.length,3);assert.equal(h.paid,0);
+  const manual=h.q('[data-manual-book]');
+  assert.equal(manual.hidden,false);assert.equal(manual.disabled,false);
+  await manual.onclick();
+  assert.equal(h.gets.at(-1),'/api/v2/3d-projects/project/manual-assembly.pdf?version='+h.exports[0].version);
+  assert.equal(h.downloads.at(-1),'MF_05_Manual_Assembly_A4.pdf');
+  h.state.version++;await h.q('[data-xray-book]').onclick();await manual.onclick();
+  assert.equal(h.gets.length,4);assert.equal(h.paid,0);
+});
+
+test('The A4 book also opens after a confirmed wardrobe render, without a second charge',async()=>{
+  const h=harness({workshopAllowed:true});
+  h.state.scene.items=[{module_type:'blank',assistant_carcass:{spec:{recipe:'divided'}}}];
+  await h.open();h.q('[data-consent]').checked=true;await h.q('[data-create]').onclick();
+  const button=h.q('[data-manual-book]');
+  assert.equal(button.hidden,false);assert.equal(button.disabled,false);
+  await button.onclick();
+  assert.equal(h.downloads.at(-1),'MF_05_Manual_Assembly_A4.pdf');
+  assert.equal(h.paid,1);
 });
 
 for(const style of ['catalog','lived_in','premium','evening'])test('Free shot picker and confirmed '+style+' photo',async()=>{

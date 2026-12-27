@@ -1,8 +1,11 @@
 import {assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
-import {furniture,furnitureCount,lineAt,idOf,nearestSnap,snapFurniture,shiftFurniture,toePlan,commitFurniture,footDiagram} from './furniture-placement.mjs';
+import {furniture,furnitureCount,lineAt,idOf,nearestSnap,snapFurniture,shiftFurniture,sharedPostPlan,toePlan,commitFurniture,footDiagram,
+ distances,positionFurniture,alignFurniture,resizeFurniture,distributeWidths,magneticShift} from './furniture-placement.mjs';
 import {PlacementView} from './furniture-placement-view.mjs';
 import {rowToeDiagram,toeSection} from './wardrobe-row-toe-ui.mjs';
 import {plinthFoot} from './plinth-options.mjs';
+import {rotateShortcut,quarterTurn} from './mobility.mjs';
+import {cabinetEnvelope} from './wardrobe-surround.mjs';
 
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n};
 function button(text,run,primary=false,off=false,on){
@@ -12,6 +15,9 @@ function button(text,run,primary=false,off=false,on){
 const row=(...children)=>{const a=el('div','fp-row');a.append(...children);return a};
 const space=()=>el('span','fp-space');
 const small=t=>el('span','fp-small',t);
+function numberField(label,value,step=1,min=0){
+ const input=el('input');Object.assign(input,{type:'number',step,min,value});input.setAttribute('aria-label',label);return input;
+}
 const fmt=v=>Number(v.toFixed(2)).toLocaleString('ru-RU',{useGrouping:false});
 function choices(options,value,onChange,label){
  const group=el('div','fp-switch');group.setAttribute('role','group');group.setAttribute('aria-label',label);
@@ -86,9 +92,17 @@ export class PlacementUI{
   });
   this.update();
   d.oncancel=e=>{if(this.stage!=='select'){e.preventDefault();this.idle();this.render()}};
+  // Redrawing the toolbar can release the focused button back to the body.
+  this.onKey=e=>{
+   if(d.open&&this.stage==='select'&&this.sel.length&&!this.viewer.drag&&rotateShortcut(e)&&
+      (!e.target?.closest?.('dialog')||e.target.closest('dialog')===d)){
+    e.preventDefault();e.stopPropagation();this.turn();
+   }
+  };
+  document.addEventListener('keydown',this.onKey);
   d.onclose=()=>{this.viewer.release();this.items=[];this.history=[];this.future=[];this.idle();this.update()};
  }
- dispose(){this.unsubscribe?.();this.viewer.dispose();this.dialog.remove();this.launch.remove()}
+ dispose(){document.removeEventListener('keydown',this.onKey);this.unsubscribe?.();this.viewer.dispose();this.dialog.remove();this.launch.remove()}
  open(){
   const a=this.app.adapter;
   if(!this.app.interaction.editable()){a.status('Сначала задайте размеры помещения.');return}
@@ -116,8 +130,8 @@ export class PlacementUI{
   other.push(this.snapshot());Object.assign(this,stack.pop());this.idle();this.render();
  }
  select(id,toggle=false){
-  if(this.stage==='toe')return;
-  if(this.stage==='snap'){if(this.snap.id!==id)this.preview(nearestSnap(this.app.adapter,this.items,this.snap.id,id,this.snap.axis));return}
+  if(this.stage!=='select'&&this.stage!=='snap')return;
+  if(this.stage==='snap'){if(this.snap.id!==id)this.preview(nearestSnap(this.app.adapter,this.items,this.snap.id,id,this.snap.axis,this.snap.gap));return}
   this.sel=toggle?(this.sel.includes(id)?this.sel.filter(i=>i!==id):[...this.sel,id]):[id];
   this.anchor=this.sel.includes(id)?id:this.sel.at(-1)??id;
   if(!toggle&&this.direction!==this.get(id).r){this.direction=this.get(id).r;this.viewer.reset()}
@@ -129,25 +143,134 @@ export class PlacementUI{
  }
  resnap(patch){
   const s={...this.snap,...patch};
-  try{this.preview(snapFurniture(this.app.adapter,this.items,s.id,s.target,s.side,s.axis))}
+  try{this.preview(snapFurniture(this.app.adapter,this.items,s.id,s.target,s.side,s.axis,s.gap))}
   catch(e){this.preview({...s,next:null,error:e.message})}
  }
  place(){
   const {next,id}=this.snap;if(!next)return;
-  this.save(next,lineAt(furniture(next),id),id);
+  this.save(next,this.snap.gap?[id]:lineAt(furniture(next),id),id);
  }
  tryMove(dx,dz,turn=0){
   try{this.save(shiftFurniture(this.app.adapter,this.items,this.sel,dx,dz,turn),this.sel,this.anchor)}
   catch(e){this.notice(e.message,true)}
  }
- dragPreview(id,delta){
+ turn(){
+  const units=furniture(this.items).filter(o=>this.sel.includes(o.id));
+  try{
+   const {dx,dz}=quarterTurn(units.map(o=>cabinetEnvelope(o.meta,undefined,o.box)),this.app.adapter.room);
+   this.tryMove(dx,dz,90);
+  }catch(e){this.notice(e.message,true)}
+ }
+ dragPreview(id,delta,free){
   if(!this.sel.includes(id)){this.sel=[id];this.anchor=id}
   try{
-   this.ghost=shiftFurniture(this.app.adapter,this.items,this.sel,delta.x,delta.z);
-   this.notice('Смещение по X '+delta.x+' мм · по Z '+delta.z+' мм');
+   const drag=this.viewer.drag;
+   const result=free||this.app.options?.enabled===false?{delta}:magneticShift(this.app.adapter,this.items,this.sel,id,delta,8/this.viewer.scale,drag.anchors);
+   drag.anchors=result.anchors;
+   const {x,z}=result.delta;
+   this.ghost=x||z?shiftFurniture(this.app.adapter,this.items,this.sel,x,z):null;
+   this.notice(result.note||'Смещение по X '+x+' мм · по Z '+z+' мм',false,'Alt · без привязки');
   }catch(e){this.ghost=null;this.notice(e.message,true)}
  }
- dragEnd(id){if(this.ghost)this.save(this.ghost,this.sel,id)}
+ dragEnd(id){if(this.ghost)this.save(this.ghost,this.sel,id);else this.render()}
+ editPosition(run){
+  try{this.save(run(),this.sel,this.anchor)}
+  catch(e){this.notice(e.message,true)}
+ }
+ distanceControls(fields,active){
+  const d=distances(this.app.adapter.room,active);
+  let side='left';
+  const value=numberField('Отступ, мм',d[side],.25);
+  const source=select('Отступ',[['left','Слева'],['right','Справа'],['back','Сзади'],['floor','От пола']],side,key=>{
+   side=key;value.value=d[key];
+  });
+  fields.append(row(source,value,'мм',button('Установить',()=>this.editPosition(()=>
+   positionFurniture(this.app.adapter,this.items,this.anchor,side,value.valueAsNumber))),small('Угол '+active.r+'°')));
+ }
+ alignmentControls(fields,active){
+  let axis='face';
+  const source=select('Выровнять',[['face','По фасадам'],['base','По торцам корпусов'],['back','По задним стенкам'],
+   ['z','По оси глубины'],['top','По верху'],['bottom','По низу']],axis,key=>axis=key);
+  fields.append(row(source,small('База · '+active.label),button('Выровнять',()=>this.editPosition(()=>
+   alignFurniture(this.app.adapter,this.items,this.sel,this.anchor,axis)))));
+ }
+ openWidths(list){
+  const units=list.slice().sort((a,b)=>a.x-b.x);
+  this.stage='widths';this.widths=units.map(u=>u.box.width);this.locked=units.map(()=>false);
+  this.render();
+ }
+ widthControls(list){
+  const units=list.slice().sort((a,b)=>a.x-b.x),widths=this.widths,locked=this.locked;
+  const totalOf=()=>widths.reduce((sum,w)=>sum+w,0),inputs=[],sliders=[];
+  const total=numberField('Ширина ряда, мм',totalOf(),1,200);
+  const apply=button('Применить ширины',()=>this.save(this.plan.next,this.sel,this.anchor),true,true);
+  const preview=()=>{
+   this.plan=null;apply.disabled=true;
+   try{
+    const next=resizeFurniture(this.app.adapter,this.items,this.sel,widths);
+    this.plan={next};this.notice(widths.map(fmt).join(' + ')+' мм',false,'Весь ряд '+fmt(totalOf())+' мм');
+    apply.disabled=widths.every((w,i)=>w===units[i].box.width);
+   }catch(e){this.notice(e.message,true)}
+   this.viewer.invalidate();
+  };
+  const refresh=()=>{
+   total.value=totalOf();
+   inputs.forEach((v,i)=>{v.value=widths[i];v.disabled=locked[i]});
+   sliders.forEach((s,i)=>{
+    const pair=widths[i]+widths[i+1];s.min=Math.max(200,pair-2400);s.max=Math.min(2400,pair-200);
+    s.value=widths[i];s.disabled=locked[i]||locked[i+1];
+    s.setAttribute('aria-valuetext',widths[i]+' и '+widths[i+1]+' мм');
+   });
+   preview();
+  };
+  const distribute=()=>{
+   try{const values=distributeWidths(widths,total.valueAsNumber,locked);widths.splice(0,widths.length,...values);refresh()}
+   catch(e){apply.disabled=true;this.notice(e.message,true)}
+  };
+  total.oninput=()=>{apply.disabled=true;this.notice('Нажмите «Распределить» для пересчёта выбранных шкафов.')};
+  this.bar.append(row(el('strong','','Ширина ряда, мм'),total,button('Распределить',distribute),space(),
+   small('Закрепите шкафы, ширину которых нужно сохранить.')));
+  const controls=el('div','fp-posts'),joints=el('div','fp-posts');
+  units.forEach((u,i)=>{
+   const input=numberField(u.label+' · ширина, мм',widths[i],1,200);input.max=2400;
+   input.oninput=()=>{
+    if(!input.checkValidity()||!Number.isInteger(input.valueAsNumber)){apply.disabled=true;this.notice('Ширина от 200 до 2400 мм.',true);return;}
+    widths[i]=input.valueAsNumber;refresh();
+   };
+   const lock=button('Закрепить',()=>{locked[i]=!locked[i];lock.setAttribute('aria-pressed',String(locked[i]));refresh()},false,false,locked[i]);
+   inputs.push(input);controls.append(row(el('strong','',u.label),input,lock));
+   if(i===units.length-1)return;
+   const slider=el('input');slider.type='range';slider.step=1;slider.style.cssText='width:min(300px,48vw);cursor:ew-resize;accent-color:#1b553d;padding:0';
+   slider.setAttribute('aria-label','Стык после изделия '+u.n);
+   slider.oninput=()=>{const pair=widths[i]+widths[i+1];widths[i]=slider.valueAsNumber;widths[i+1]=pair-widths[i];refresh()};
+   sliders.push(slider);joints.append(row(small('Стык № '+u.n+' / '+units[i+1].n),slider));
+  });
+  this.options.append(controls,joints);
+  this.footer.append(small('Стык меняет две ширины. Левый край ряда остаётся на месте.'),space(),button('Отмена',()=>{this.idle();this.render()}),apply);
+  refresh();
+ }
+ previewPost(keep){
+  this.stage='post';this.keep=keep;this.error='';this.plan=null;
+  try{this.plan=sharedPostPlan(this.app.adapter,this.items,this.sel,keep)}
+  catch(e){this.error=e.message}
+  this.viewer.reset();this.render();
+ }
+ postControls(){
+  const plan=this.plan;
+  this.bar.append(row(el('strong','','Общая стойка 18 мм'),space(),choices([
+   ['outside','Сохранить общий габарит'],['inside','Сохранить ширину секций']
+  ],this.keep,mode=>this.previewPost(mode),'Что сохранить при объединении')));
+  if(!plan)this.notice(this.error,true);
+  else{
+   const w=fmt(plan.spec.width),spans=plan.widths.map(fmt).join(' + ');
+   this.notice('Секции в свету '+spans+' мм · одна стойка 18 мм',false,fmt(plan.outside)+' → '+w+' мм');
+   this.options.append(el('p','fp-small','Предпросмотр. Получится один редактируемый шкаф из двух секций с общей крышей, дном'+
+    (plan.spec.back?' и задней стенкой':'')+'. Пересчитываются полки, крепёж, присадка'+(plan.spec.front?' и фасады':'')+
+    '. Левый край остаётся на месте. Чтобы оставить шкафы раздельными, выберите две боковины.'));
+  }
+  this.footer.append(button('Оставить две боковины',()=>{this.idle();this.render()}),space(),
+   button('Объединить в один шкаф',()=>this.save(plan.next,[plan.id],plan.id),true,!plan));
+ }
  openToe(ids){
   const list=furniture(this.items).filter(o=>ids.includes(o.id)).sort((a,b)=>a.x-b.x);
   this.sel=list.map(o=>o.id);this.anchor=this.sel[0];this.direction=list[0].r;
@@ -163,7 +286,7 @@ export class PlacementUI{
  }
  apply(){
   if(!this.history.length){this.dialog.close();return}
-  try{commitFurniture(this.app,this.stamp,this.items,this.anchor);this.dialog.close();this.app.adapter.status('Расстановка применена. Изделия можно редактировать по отдельности.')}
+  try{commitFurniture(this.app,this.stamp,this.items,this.anchor);this.dialog.close();this.app.adapter.status('Расстановка применена.')}
   catch(e){this.notice(e.message,true)}
  }
  notice(message,bad=false,aside=''){
@@ -201,14 +324,20 @@ export class PlacementUI{
   this.room.className='fp-room'+(this.view==='top'?' fp-plan':'')+(this.stage==='toe'?' fp-toe':'');
   if(snap){
    const mover=this.get(snap.id),target=this.get(snap.target);
+   const gap=numberField('Зазор между корпусами, мм',Number.isFinite(snap.gap)?snap.gap:0,.25);
+   gap.onchange=()=>this.resnap({gap:gap.valueAsNumber});
    const picker=select('Сосед',all.filter(o=>o.id!==snap.id).map(o=>[o.id,o.label]),snap.target,id=>this.select(id));
    this.bar.append(row(el('strong','','Поставить вплотную'),el('span','fp-pill',mover.label),space(),picker,
     choices([[-1,'Слева'],[1,'Справа']],snap.side,side=>this.resnap({side}),'Сторона')));
-   this.bar.append(row(small('Выровнять'),choices([['faces','По фасадам'],['backs','По задним стенкам']],snap.axis,axis=>this.resnap({axis}),'Выровнять'),space(),
-    small('Глубина с фасадами · '+fmt(mover.face-mover.back)+' и '+fmt(target.face-target.back)+' мм')));
+   this.bar.append(row(small('Выровнять'),choices([['faces','По фасадам'],['bodies','По корпусам'],['backs','По задним стенкам']],snap.axis,axis=>this.resnap({axis}),'Выровнять'),space(),
+    small('Зазор, мм'),gap));
    const step=snap.step?'Ступенька по фасадам '+fmt(snap.step)+' мм':'Фасады в одну линию';
-   this.notice(snap.error||step+' · за '+(mover.spec.dresser?'комодом':'шкафом')+' '+mover.n+' до стены '+fmt(snap.clearance??0)+' мм',!!snap.error,snap.error?'': 'Между корпусами 0 мм');
+   this.notice(snap.error||step+' · за '+(mover.spec.dresser?'комодом':'шкафом')+' '+mover.n+' до стены '+fmt(snap.clearance??0)+' мм',!!snap.error,snap.error?'': 'Между корпусами '+fmt(snap.gap??0)+' мм');
    this.footer.append(small('Предпросмотр · '+target.label+' остаётся на месте.'),space(),button('Отмена',()=>{this.idle();this.render()}),button(snap.same?'Выделить ряд':'Поставить',()=>this.place(),true,!!snap.error));
+  }else if(this.stage==='widths'){
+   this.widthControls(list);
+  }else if(this.stage==='post'){
+   this.postControls();
   }else if(this.stage==='toe'){
    this.toeControls(list);
   }else{
@@ -221,17 +350,22 @@ export class PlacementUI{
    if(single&&series.length>1)tools.append(button('Выделить ряд',()=>{this.sel=series;this.render()}));
    tools.append(space());
    if(single&&all.length>1&&!group)tools.append(button('Поставить вплотную',()=>this.preview(nearestSnap(this.app.adapter,this.items,active.id)),true));
+   if(count===2&&list.every(o=>!o.spec.dresser))tools.append(button('Общая стойка 18 мм',()=>this.previewPost('outside')));
+   if(count>1&&list.every(o=>series.includes(o.id)&&!o.spec.dresser))tools.append(button('Ширины и стыки',()=>this.openWidths(list)));
    if(count)tools.append(button(group?'Изменить цоколь':single?'Цоколь':'Объединить цоколи',()=>this.openToe(ids),!single||!!group));
    this.bar.append(tools);
    const fields=el('details','fp-offset');fields.append(el('summary','','Переместить по размерам'));
    const input=label=>{const i=el('input');i.type='number';i.value=0;i.step='.25';i.setAttribute('aria-label',label);return i};
    const x=input('Смещение по X, мм'),z=input('Смещение по Z, мм');
-   fields.append(row('X, мм',x,'Z, мм',z,button('Сместить',()=>this.tryMove(x.valueAsNumber,z.valueAsNumber)),button('Повернуть на 90°',()=>this.tryMove(0,0,90))));
+   const turn=button('Повернуть на 90° · R',()=>this.turn());turn.setAttribute('aria-keyshortcuts','R');
+   fields.append(row('X, мм',x,'Z, мм',z,button('Сместить',()=>this.tryMove(x.valueAsNumber,z.valueAsNumber)),turn));
+   if(single)this.distanceControls(fields,active);
+   if(count>1)this.alignmentControls(fields,active);
    if(count)this.options.append(fields);
    const tip=single?(active.meta.name||active.label)+' · '+fmt(active.box.width)+' × '+fmt(active.box.height)+' × '+fmt(active.box.depth)+' мм':
-    count?'Общая ширина изделий '+fmt(list.reduce((a,u)=>a+u.box.width,0))+' мм':'Выберите изделия с помощью меток над ними.';
+    count?'Общая ширина изделий '+fmt(list.reduce((a,u)=>a+u.box.width,0))+' мм'+(count===2&&list.every(o=>!o.spec.dresser)?' · две боковины':''):'Выберите изделия с помощью меток над ними.';
    this.notice(tip,false,group?'Общий цоколь':this.view==='top'?'Перетаскивание на плане':this.view==='3d'?'Вращение мышью':'Вид спереди');
-   this.footer.append(small('Галочки — выбор нескольких изделий'),space(),button('Выйти без изменений',()=>this.dialog.close()),button('Готово',()=>this.apply(),true));
+   this.footer.append(small('Галочки — выбор нескольких изделий · R — поворот'),space(),button('Выйти без изменений',()=>this.dialog.close()),button('Готово',()=>this.apply(),true));
   }
   this.viewer.invalidate();
  }

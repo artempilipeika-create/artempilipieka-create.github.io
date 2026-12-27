@@ -22,6 +22,27 @@ def layouts(tmp_path_factory):
     return {f.stem: f.read_text(encoding="utf-8") for f in dest.glob('*.json')}
 
 
+def test_boundary_edit_preserves_two_real_sides_and_original_groups(layouts):
+    model = Scene.model_validate_json(layouts['resized'])
+    scene = normalized_project_scene(Scene.model_validate_json(model.model_dump_json()).model_dump(mode='json'))
+    items = scene['items']
+    left = [item for item in items if item['item_id'].endswith(':left')]
+    assert [item['assistant_carcass']['spec']['width'] for item in left] == [940, 1060, 1000]
+    assert len({item['assistant_carcass']['group_id'] for item in items}) == 3
+    assert len([item for item in items if item['item_id'].endswith(':right')]) == 3
+
+
+def test_shared_post_is_a_single_editable_carcass_after_reopening(layouts):
+    model = Scene.model_validate_json(layouts['shared-post'])
+    scene = normalized_project_scene(Scene.model_validate_json(model.model_dump_json()).model_dump(mode='json'))
+    items = scene['items']
+    divider, = [item for item in items if item['item_id'].endswith(':divider-0')]
+    assert divider['blank_thickness_mm'] == 18
+    assert divider['assistant_carcass']['spec']['dividerPositions'] == [973]
+    assert len({item['assistant_carcass']['group_id'] for item in items}) == 2
+    assert len([item for item in items if item['blank_axis'] == 'front']) == 6
+
+
 @pytest.mark.parametrize('case', ['joined', 'mixed'])
 def test_furniture_run_documents_and_roundtrip(layouts, case):
     model = Scene.model_validate_json(layouts[case])

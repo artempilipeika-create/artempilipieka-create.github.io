@@ -4,6 +4,8 @@ import {chooseHinge,compatibleHinge} from './wardrobe-push-ui.mjs';
 import {specialApplications,plateFits,applicationHinge,hingeCatalogue,blumPlates,hingeBrand,hingeKinds,closingNames,meetingGap,hingeProduct,settingFor,nominalSide,installedSide,onDivider,dividerAxes,middleDivider,mountKey,activeLeafKeys} from './wardrobe-hinge-layout.mjs';
 import {rowFrontMode,rowInnerHinge} from './wardrobe-row-fronts.mjs';
 import {hingePhotoCard} from './hardware-photos.mjs';
+import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {buildCarcass} from './carcass-model.mjs';
 
 const el=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node;};
 const button=(text,action)=>{const b=el('button',text);b.type='button';b.onclick=action;return b;};
@@ -20,16 +22,83 @@ export function plateControls(section,fit,choose){
  }
  section.append(options,el('small','Чашка входит в петлю. На каждую точку крепления устанавливаются одна петля и одна отдельная планка.'));
 }
+export function withHingeLock(front,key,index,mm){
+ const current=settingFor(front,key),value={...current},locks=[...(current.lockedAxes??[])];
+ while(locks.length<=index)locks.push(null);
+ locks[index]=mm;
+ while(locks.length&&locks.at(-1)==null)locks.pop();
+ if(locks.length)value.lockedAxes=locks;else delete value.lockedAxes;
+ return {...front,hinges:{...front.hinges,[key]:value}};
+}
+function setHingeLock(ui,key,index,mm){
+ const front=withHingeLock(ui.fields.front,key,index,mm);
+ if(mm!=null)try{
+  const built=buildCarcass(wardrobeSpec({...ui.fields,front}),{idPrefix:'hinge-fit'});
+  if(built.drawerIssues.length)throw Error(built.drawerIssues[0]);
+  const actual=built.hingeLocations.find(h=>h.key===key&&h.index===index);
+  if(!actual||Math.abs(actual.fromBottom-mm)>.001)throw Error('Для этой петли положение задано производителем.');
+ }catch(error){ui.output.textContent=error.message;return false;}
+ ui.fields.front=front;ui.selectedDoor=key;ui.changed(true);return true;
+}
+export function wireHingeDrag(ui){
+ const host=ui.drawing;
+ host.addEventListener('pointerdown',event=>{
+  const target=event.target.closest?.('[data-hinge-index]');
+  if(!target||ui.busy||event.button!==0)return;
+  const {hingeKey:key,hingeIndex,scale}=target.dataset,index=Number(hingeIndex);
+  const axis=ui.previewBuilt?.hingeLocations.find(h=>h.key===key&&h.index===index);
+  const matrix=target.ownerSVGElement?.getScreenCTM();if(!axis||!matrix)return;
+  const inverse=matrix.inverse(),y=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(inverse).y;
+  const start=y(event),height=axis.fromBottom+axis.fromTop;
+  event.preventDefault();event.stopPropagation();host.setPointerCapture(event.pointerId);
+  let newY=null;
+  const move=e=>{
+   if(e.pointerId!==event.pointerId)return;
+   newY=Math.round((axis.fromBottom-(y(e)-start)/Number(scale))*2)/2;
+   target.setAttribute('transform','translate(0 '+((axis.fromBottom-newY)*Number(scale))+')');
+   ui.output.textContent='Петля '+(index+1)+' · снизу '+newY+' мм · сверху '+Number((height-newY).toFixed(3))+' мм';
+  };
+  const finish=e=>{
+   if(e.pointerId!==event.pointerId)return;
+   host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',finish);host.removeEventListener('pointercancel',finish);
+   target.removeAttribute('transform');
+   ui.suppressDiagramClick=true;setTimeout(()=>ui.suppressDiagramClick=false,0);
+   if(e.type==='pointercancel'){ui.output.textContent='';return;}
+   if(newY!=null)setHingeLock(ui,key,index,newY);
+   else setHingeLock(ui,key,index,axis.locked?null:Number(axis.fromBottom.toFixed(3)));
+  };
+  host.addEventListener('pointermove',move);host.addEventListener('pointerup',finish);host.addEventListener('pointercancel',finish);
+ });
+}
 export function hingeControls(ui,box,s,leaf,clearHandle){
  const f=ui.fields.front,key=leaf.key,current=settingFor(f,key),product=hingeProduct(f,key);
  const section=el('fieldset');section.className='wardrobe-hinge-editor';section.append(el('legend','Петли выбранной двери'));box.append(section);
  function set(value){
   const assignments=f.hinges??={};
-  assignments[key]=value;
+  assignments[key]=current.lockedAxes?{...value,lockedAxes:current.lockedAxes}:value;
   if(!rowFrontMode(f.swing)&&!Object.keys(assignments).some(k=>onDivider(f,k)))delete f.hingeDivider;
   ui.changed(true);
  }
- const candidate=fit=>({article:fit.article,manual:true,...(current.push?{push:current.push}:{}),
+ const axes=ui.previewBuilt?.hingeLocations?.filter(h=>h.key===key)??[];
+ if(!product.factory&&!ui.fields.kitchenModel&&(axes.length||current.lockedAxes)){
+  const panel=el('details');panel.append(el('summary','Положение и фиксация петель'));
+  panel.open=!!current.lockedAxes;
+  panel.append(el('small','Введите размер от нижнего края фасада. На чертеже секций ось можно перетащить, щелчок меняет фиксацию.'));
+  for(const axis of axes){
+   const label=el('label','Петля '+(axis.index+1)+' · сверху '+Number(axis.fromTop.toFixed(3))+' мм · снизу, мм');
+   const input=el('input');input.type='number';input.step='any';input.min='1';input.max=String(leaf.height-1);
+   input.value=String(Number(axis.fromBottom.toFixed(3)));
+   input.onchange=()=>{if(!input.value||!input.reportValidity()||!setHingeLock(ui,key,axis.index,input.valueAsNumber))input.value=String(Number(axis.fromBottom.toFixed(3)));};
+   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}};
+   label.append(input);
+   panel.append(label,button(axis.locked?'🔒 Снять фиксацию':'🔓 Зафиксировать',()=>setHingeLock(ui,key,axis.index,axis.locked?null:input.valueAsNumber)));
+  }
+  if(current.lockedAxes)panel.append(button('Снять фиксацию всех петель этой двери',()=>{
+   const {lockedAxes,...next}=current;(f.hinges??={})[key]=next;ui.changed(true);
+  }));
+  section.append(panel);
+ }
+ const candidate=fit=>({article:fit.article,manual:true,...(current.lockedAxes?{lockedAxes:current.lockedAxes}:{}),...(current.push?{push:current.push}:{}),
    ...(current.recess!=null?{recess:current.recess}:{}),...(current.central?{central:true}:{}),
    ...(current.plate&&plateFits(fit,{sku:current.plate,finish:fit.finish})?{plate:current.plate}:{})});
  const available=Object.values(hingeCatalogue).filter(p=>p.frame===product.frame&&p.kind===product.kind&&compatibleHinge(p,current.push)&&

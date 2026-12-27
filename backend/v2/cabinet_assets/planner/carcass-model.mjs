@@ -17,7 +17,7 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts} from './wardrobe-drawers.mjs';
-import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,drawerSupportKey} from './wardrobe-layout.mjs';
+import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,drawerSupportKey,returnSide,bankSupportKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush,fitBoredPushShelves} from './wardrobe-hinges.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
@@ -445,6 +445,8 @@ export function buildCarcass(input={},options={}){
         }
         const offset=s.front.offset,step=(door.height-2*offset)/(axes.length-1);
         hingeLocations.push(...axes.map((h,i)=>({x:h.position.x,y:h.position.y,side:h.door_side,article:h.article,
+          key,index:i,fromBottom:h.position.y-door.elevation_mm,fromTop:door.height-h.position.y+door.elevation_mm,
+          locked:s.front.hinges?.[key]?.lockedAxes?.[i]!=null,
           target:door.elevation_mm+Math.round(offset+i*step)})));
         const host=mountKey(s,key),mapKey=host+'/'+(axes[0]?.door_side??side);
         if(!bySupport.has(mapKey))bySupport.set(mapKey,[]);
@@ -455,17 +457,20 @@ export function buildCarcass(input={},options={}){
       }
     }
     for(const b of banks.filter(Boolean))for(const side of ['left','right'])if(side==='left'?b.spacerL:b.spacerR){
-      const host=drawerSupportKey(s,b.section,side);
+      const host=bankSupportKey(s,b.slot,side);
       const axes=bySupport.get(host+'/'+side)??[];
       b.cuts??={};b.cuts[side]=spacerCuts(b.base,b.span,axes,side,b.mountFront);
       b.hingeAxes??={};b.hingeAxes[side]=axes.map(h=>h.y-b.base).filter(y=>y>=0&&y<=b.span).sort((a,b)=>a-b);
-      if(!b.swingReturn&&b.faces.length>1&&!b.faces.some(f=>f.metal)){
+      if(!returnSide(b,side)&&b.faces.length>1&&!b.faces.some(f=>f.metal)){
         const edge=side==='left'?b.left:b.right;
         const needed=hingeLocations.filter(h=>h.side===side&&Math.abs(h.x-edge)<.01&&
-          h.target>=b.base+s.elevation+legHeight&&h.target<=b.top+s.elevation+legHeight).length;
+          (h.locked?h.y:h.target)>=b.base+s.elevation+legHeight&&(h.locked?h.y:h.target)<=b.top+s.elevation+legHeight).length;
         const between=b.hingeAxes[side].filter(y=>b.faces.some((face,i)=>i&&b.base+y<face.y&&
           b.base+y>b.faces[i-1].y+b.faces[i-1].height)).length;
-        if(between<needed)b.hingeWarning='Секция '+(b.section+1)+'. Не все оси петель помещаются между шуфлядами. Проверьте смещение осей на чертеже или увеличьте зазор между фасадами.';
+        if(between<needed){
+          (b.missedSides??=[]).push(side);
+          b.hingeWarning='Секция '+(b.section+1)+'. Не все оси петель помещаются между шуфлядами. Проверьте смещение осей на чертеже или увеличьте зазор между фасадами.';
+        }
       }
     }
   }else if(banks.some(Boolean)){
@@ -528,7 +533,7 @@ export function buildCarcass(input={},options={}){
       b.returnFixings={};
       for(const side of ['left','right']){
         const id=prefix+':drawer-'+b.slot+'-spacer-'+side,post=items.find(p=>p.item_id===id);
-        if(!post||b.coupeReturn&&b.coupeReturn[side]==null)continue;
+        if(!post||!returnSide(b,side))continue;
         const nose=items.find(p=>p.item_id===id+'-nose');
         const edge=nose.x+(side==='left'?-1:1)*nose.width/2;
         b.returnFixings[side]={depth:post.depth,points:joints.filter(j=>[id,id+'-nose'].includes(j.joined_panel_id)).map(j=>({

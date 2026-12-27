@@ -79,6 +79,9 @@ def render(name, scene, materials, stocks=None, *, version=None, order=None, nat
     if book or edition:
         from .album_r05 import title_info
         reference=order or title_info(scene,version)
+        if book == 'manual':
+            from .manual_assembly import render as manual_assembly
+            return manual_assembly(title, reference, source, views, assembly_label, finishes, native_report)
         if book == 'assembly':
             return production_drawing_assembly.render(title, reference, views, assembly_label, finishes, source=source)
         if book == 'xray':
@@ -109,9 +112,9 @@ def response(name, scene, materials, stocks, **context):
         logging.getLogger(__name__).exception('Production drawing pack build failed')
         error(503, 'Не удалось подготовить комплект чертежей. Повторите скачивание.')
     if book := context.get('book'):
-        filename = '02_Assembly' if book=='assembly' else '03_Xray_2D'
+        filename = {'assembly':'02_Assembly_A3', 'xray':'03_Xray_2D_A3', 'manual':'05_Manual_Assembly_A4'}[book]
         return Response(data, media_type='application/pdf',
-                        headers={'Content-Disposition': 'attachment; filename=MF_'+filename+'_A3.pdf',
+                        headers={'Content-Disposition': 'attachment; filename=MF_'+filename+'.pdf',
                                  'Cache-Control':'private, no-store', 'Content-Language':current_language.get()})
     return Response(data, media_type='application/zip',
                     headers={'Content-Disposition': 'attachment; filename=Martin_Forest_Production_A3.zip',

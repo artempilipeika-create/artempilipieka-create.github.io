@@ -1,4 +1,6 @@
 import {fitIssue} from './hardware-fit.mjs';
+import {lineEditor} from './panel-line-editor.mjs';
+import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {hardwareArtwork} from './hardware-photos.mjs';
 import {canLight,lightFaces,lightSpans,lightingCut,lightingSystems} from './wardrobe-lighting.mjs';
 
@@ -46,11 +48,15 @@ export function lightControls(ui){
   target[i<0?target.length:i]=copy;ui.fields.lighting[other]=target;
   return true;
  }
- function write(row){
-  if(!mirrorRow(row))return;
+ function write(row,validate=false){
+  const saved=validate?structuredClone(ui.fields.lighting):null;
+  if(!mirrorRow(row))return false;
   const updated=rows.slice();updated[index]=row;
   (ui.fields.lighting??={})[key]=updated;
-  ui.changed(true);
+  if(validate)try{wardrobeSpec(ui.fields);}catch(e){
+   ui.fields.lighting=saved;ui.render();ui.output.textContent=e.message;return false;
+  }
+  ui.changed(true);return true;
  }
  const grid=el('div');grid.className='wardrobe-handle-cards';grid.setAttribute('role','group');grid.setAttribute('aria-label','Модель подсветки');
  for(const [system,model] of Object.entries(lightingSystems)){
@@ -74,14 +80,34 @@ export function lightControls(ui){
   const next={...current,anchor:v};if(v==='center')delete next.offset;else next.offset??=50;write(next);
  });
  const figure=el('figure');figure.className='cut-section';
+ const plan=el('div');
+ function drawRun(){
+   plan.replaceChildren();
+   const span=current.niche?spans.rooms.find(room=>room.key===current.niche):null;
+   const size=span?span.high-span.low:current.fullPanel?item.blank_length_mm:spans.range[1]-spans.range[0];
+   const width=lightingSystems[current.system].groove_width_mm;
+   const offset=current.anchor==='center'?(item.blank_width_mm-width)/2:current.offset;
+   if(![size,offset,current.start??0,current.end??0].every(Number.isFinite))return;
+   lineEditor(plan,{span:size,across:item.blank_width_mm,width,offset,reverse:current.anchor==='front',
+     start:current.start,end:current.end,locks:current.dragLocks,near:side?'Снизу':'Слева',far:side?'Сверху':'Справа',light:true},
+     values=>{
+       const next={...current,...values};
+       if(current.anchor==='center'){
+         if(offset===values.offset)delete next.offset;else next.anchor='back';
+       }
+       return write(next,true);
+     },locks=>{
+       const next={...current};if(locks.length)next.dragLocks=locks;else delete next.dragLocks;write(next);
+     });
+ }
  function dimension(label,field){
   const wrap=el('label',label),input=el('input');input.type='number';input.min=0;input.max=3000;input.step='any';input.required=true;input.value=current[field]??0;
   input.setAttribute('aria-label',label);input.oninput=()=>{
-   current[field]=input.valueAsNumber;mirrorRow(current);ui.changed();lightDiagram(figure,part,parts,current);
+   current[field]=input.valueAsNumber;mirrorRow(current);ui.changed();lightDiagram(figure,part,parts,current);drawRun();
   };wrap.append(input);return wrap;
  }
  if(current.anchor!=='center')box.append(dimension('До ближнего края паза, мм','offset'));
- lightDiagram(figure,part,parts,current);box.append(figure);
+ lightDiagram(figure,part,parts,current);drawRun();box.append(figure,plan);
  const ends=el('details');ends.append(el('summary','Отступы по длине'),dimension(side?'От нижней границы, мм':'От левого края, мм','start'),
   dimension(side?'От верхней границы, мм':'От правого края, мм','end'));box.append(ends);
  if(outerSide){

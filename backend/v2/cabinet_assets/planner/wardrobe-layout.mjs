@@ -29,7 +29,10 @@ export function bankSupportKey(spec,slot,side){
  if(splitDrawer(split,spec.drawerBanks[slot])&&isRightBank(slot)===(side==='left'))return splitKey(split)+'-divider';
  return drawerSupportKey(spec,section,side);
 }
-export const returnSide=(bank,side)=>!!bank?.swingReturn||bank?.coupeReturn?.[side]!=null;
+// Legacy swing returns occupied every supported side. New banks may have
+// a single 18 mm pad opposite a return, with independent drilling.
+export const returnSide=(bank,side)=>bank?.coupeReturn?.[side]!=null||
+ (bank?.swingPads?bank.swingReturn?.[side]!=null:!!bank?.swingReturn);
 export function columnWidths(split,width){
  const left=split.leftWidth??Math.ceil((width-18)/2),right=width-left-18;
  if(!Number.isInteger(left)||Math.min(left,right)<100)throw Error('Для перегородки нужны две чистые ширины от 100 мм.');

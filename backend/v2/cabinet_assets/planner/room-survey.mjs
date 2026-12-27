@@ -1,10 +1,11 @@
 import {FEATURES,ORIGINS,wallLength} from './room-plan.mjs';
+import {nicheError,renderNiche} from './room-niche.mjs';
 
 const walls=['a','b','c','d'];
 const maxLevels=8,maxOpenings=24;
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
 const openingFeature=feature=>['door','window'].includes(feature.kind);
-const activeWall=row=>row.levels.length||row.openings.length||row.photo;
+const activeWall=row=>row.levels.length||row.openings.length||row.photo||row.niche;
 
 export function surveyContext(room){
   return JSON.stringify([room.width,room.depth,room.height,(room.features||[]).map(feature=>[
@@ -18,6 +19,7 @@ export function reconcileMeasurements(measurements,features){
   const reassigned=measurements.walls.flatMap(wall=>wall.openings).filter(row=>openings.has(row.feature_id));
   const previous=new Map(measurements.walls.map(row=>[row.wall,row]));
   measurements.walls=walls.map(wall=>({wall,levels:previous.get(wall)?.levels||[],
+    ...(previous.get(wall)?.niche?{niche:previous.get(wall).niche}:{}),
     photo:previous.get(wall)?.photo,openings:reassigned.filter(row=>openings.get(row.feature_id)===wall),
   })).filter(activeWall);
   delete measurements.confirmation;
@@ -34,6 +36,10 @@ export function measurementError(room){
   const seen=new Set();
   for(const entry of survey.walls){
     const span=wallLength(room,entry.wall),caption='Стена '+entry.wall.toUpperCase();
+    if(entry.niche){
+      const error=nicheError(room,entry.wall,entry.niche);
+      if(error)return caption+' · '+error;
+    }
     const offsets=entry.levels.map(point=>point.offset_mm);
     if(new Set(offsets).size!==offsets.length||offsets.some(value=>!integer(value,0,span)))
       return caption+' · Укажите разные положения точек в пределах стены.';
@@ -52,8 +58,8 @@ export function measurementError(room){
   if(survey.confirmation){
     if(!survey.confirmation.measurer.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(survey.confirmation.measured_on))
       return 'Укажите имя замерщика и дату замера.';
-    if(!survey.walls.some(wall=>wall.openings.length||wall.levels.length>=2)||survey.walls.some(wall=>wall.levels.length===1))
-      return 'Для подтверждения заполните замер проёма или минимум две отметки перепада на стене.';
+    if(!survey.walls.some(wall=>wall.niche||wall.openings.length||wall.levels.length>=2)||survey.walls.some(wall=>wall.levels.length===1))
+      return 'Для подтверждения заполните замер ниши, проёма или минимум две отметки перепада на стене.';
   }
   return '';
 }
@@ -93,7 +99,7 @@ export class RoomSurveyEditor{
     this.content=node('div');this.root.append(this.content);setup.dimensions.append(this.root);
   }
   open(room){
-    this.data=room.measurements||{walls:[]};this.context=surveyContext(room);this.wall='a';
+    this.data=room.measurements||{walls:[]};this.context=surveyContext(room);this.wall=this.data.walls.find(row=>row.niche)?.wall??'a';
     this.confirmed=Boolean(this.data.confirmation);this.measurer=this.data.confirmation?.measurer||'';
     this.date=this.data.confirmation?.measured_on||localDate();this.pending=false;this.photoRequest=0;
     this.root.open=this.data.walls.length>0;
@@ -137,6 +143,7 @@ export class RoomSurveyEditor{
     const label=node('label','Стена замера'),select=node('select');
     for(const wall of walls){const option=node('option','Стена '+wall.toUpperCase());option.value=wall;select.append(option);}
     select.value=this.wall;select.onchange=()=>{this.wall=select.value;this.render();};label.append(select);content.append(label);
+    renderNiche(this,content,room,data);
     content.append(node('h4','Перепады пола и потолка'),node('p','Запишите отметки в нескольких точках. Отступ — от '+ORIGINS[wall]+'. Плюс — выше исходного уровня, минус — ниже.'));
     for(const [index,point]of data.levels.entries()){
       const row=node('fieldset');row.className='room-survey-card';row.append(node('legend','Точка '+(index+1)));

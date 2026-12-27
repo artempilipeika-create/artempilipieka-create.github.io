@@ -29,7 +29,7 @@ export function fitAutomaticHinges(s){
   if(h.modusFrame||!['71B3550','71B7550'].includes(h.article)||h.manual||h.push||h.special||h.cover||h.limiter)continue;
   const article=applicationHinge(s,key);
   if(article===h.article||h.article==='71B7550'&&!h.automatic)continue;
-  hinges[key]={article,...(article==='71B7550'?{automatic:true}:{})};changed=true;
+  hinges[key]={article,...(article==='71B7550'?{automatic:true}:{}),...(h.lockedAxes?{lockedAxes:h.lockedAxes}:{})};changed=true;
  }
  if(changed)s.front={...s.front,hinges};
 }

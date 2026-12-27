@@ -6,8 +6,39 @@ import {PRODUCTION_MODELS,rotateXZ} from '../../backend/v2/cabinet_assets/planne
 import {openingCheck} from '../../backend/v2/cabinet_assets/planner/project-checks.mjs';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {newNiche,nicheEnvelope,nichePlacement,nicheWallPoint,setSlope} from '../../backend/v2/cabinet_assets/planner/room-niche.mjs';
 
 const room={width:4200,depth:3600,height:2700,setup_complete:true,survey:'none',features:[]};
+
+test('signed niche sliders retain independent middle readings and compute a fitting allowance',()=>{
+ const n=newNiche(room,'a');n.widths_mm=[2000,2000,2000];
+ setSlope(n.widths_mm,13);setSlope(n.heights_mm,12);
+ assert.deepEqual(n.widths_mm,[2000,1993,1987]);
+ assert.deepEqual(n.heights_mm,[2700,2694,2688]);
+ n.gaps={left:12,right:18,bottom:3,top:15,rear:20};
+ const e=nicheEnvelope(n);
+ assert.equal(e.width,1957);assert.equal(e.height,2670);
+ assert.deepEqual(e.trim,{blank:31,allowance:13,finished:18});
+ n.widths_mm[1]=1983;setSlope(n.widths_mm,-10);
+ assert.deepEqual(n.widths_mm,[2000,1995,2010]);
+ n.lean_side='left';assert.equal(nicheEnvelope(n).left,27);
+});
+
+test('confirmed standalone niches survive project changes and validate location, lift and clearance',()=>{
+ const niche={...newNiche(room,'c'),widths_mm:[2000,1993,1987],heights_mm:[2300,2294,2288],offset_mm:500,assembly:'lift'};
+ const measurements={walls:[{wall:'c',niche,levels:[],openings:[]}],confirmation:{measurer:'Тест',measured_on:'2026-12-10'}};
+ const r={...room,measurements};assert.equal(measurementError(r),'');
+ const box={minX:-1500,maxX:400,minY:0,maxY:2250,minZ:1200,maxZ:1800};
+ assert.equal(nicheWallPoint(niche,'c',0),2500);
+ assert.equal(nicheWallPoint(niche,'a',0),500);
+ assert.match(nichePlacement(r,'c',box).problems[0],/подъёма/);
+ niche.assembly='upright';assert.deepEqual(nichePlacement(r,'c',box).problems,[]);
+ assert.equal(nichePlacement(r,'a',box),null);
+ reconcileMeasurements(measurements,[]);assert.equal(measurements.confirmation,undefined);
+ assert.equal(measurements.walls[0].niche,niche);
+ niche.offset_mm=2500;assert.match(measurementError(r),/размер/);
+ niche.offset_mm=500;niche.gaps.left=niche.gaps.right=1000;assert.match(measurementError(r),/зазоры/);
+});
 const sourceItem=(extra={})=>({item_id:'qa',name:'Шкаф',module_type:'base_cabinet',x:0,z:0,rotation:0,
   width:600,height:820,depth:600,base:'plinth',base_height:100,layout:'doors',...extra});
 
