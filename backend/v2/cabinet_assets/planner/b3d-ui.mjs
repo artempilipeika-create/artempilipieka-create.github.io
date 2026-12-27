@@ -54,6 +54,7 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false,
   notice.setAttribute('role','status');
   dialog.append(close,heading,station);
   if(review){
+    dialog.classList.add('b3d-mf60');
     heading.textContent='БАЗИС · проверка MF 60';
     const note=el('div',null,'b3d-review');
     note.append(el('strong','Только геометрия стеклянных фасадов'),
@@ -156,7 +157,12 @@ export function openB3d(generate,{target='',verified=true,labels:canLabel=false,
       }
       if(job.state==='ready'){
         const s=job.stats;
-        detail.textContent=[s.panels+' пан.',s.hardware+' креп.',s.holes+' отв.',(job.bytes/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МБ'].join(' · ');
+        const kb=review&&job.bytes<1048576;
+        const size=(job.bytes/(kb?1024:1048576)).toLocaleString('ru-RU',{maximumFractionDigits:1})+(kb?' КБ':' МБ');
+        const parts=[s.panels+' пан.',s.hardware+' креп.'];
+        if(!review)parts.push(s.holes+' отв.');
+        detail.textContent=[...parts,size].join(' · ');
+        if(review)desc.append(el('small','Отверстий в корпусе '+s.holes+' · в рамке и стекле 0'));
         desc.append(el('small','Скачать до '+date(job.expires)));
         const link=el('a','Скачать .b3d','b3d-link');
         link.href=root+'/'+encodeURIComponent(job.id)+'/file';
