@@ -1,4 +1,4 @@
-import {frameReview} from './wardrobe-frame-review.mjs';
+import {frameReview,profileGap} from './wardrobe-frame-review.mjs';
 import {factoryWork} from './modus-factory.mjs';
 import {resolveAxes} from './modus-options.mjs';
 import {frameInfo} from './modus-frame.mjs';
@@ -333,7 +333,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  const gaps=regular?spec.facadeGaps:null;
  const meeting=fit.kind==='half'?meetingGap(front,key,spec):0;
  const split=meeting===4?Math.max(4,gaps?.between??4):gaps?.between??meeting;
- const sideGap=fit.factory==='MF 10'?2:gaps?.side??1.5;
+ const sideGap=fit.factory==='MF 10'?2:profileGap(spec,key)??gaps?.side??1.5;
  const overlay=fit.kind==='inset'?-1.5:fit.kind==='half'?(host.width-split)/2:host.width-sideGap;
  const outer=items.find(i=>i.item_id===group.group_id+(cargoUpper?':mezz-left':':left')),outerAt=localPoint(outer,angle);
  if(fit.backGap&&(host.width!==18||fit.kind==='overlay'&&hostKey.startsWith('divider-')||fit.kind==='half'&&!hostKey.startsWith('divider-')||fit.frame!==door.blank_front_frame))throw Error('Для Modus проверьте тип петли и стойку 18 мм.');

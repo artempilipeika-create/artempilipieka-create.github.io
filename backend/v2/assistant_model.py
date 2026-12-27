@@ -472,7 +472,21 @@ class WeighedLeaf(StrictModel):
     glass: str = Field(max_length=24)
 
 
+class MF60Offer(StrictModel):
+    # A per-build quote never becomes a global price entry.
+    width: float = Field(strict=True,ge=200,le=550)
+    height: float = Field(strict=True,ge=200,le=2500)
+    article: str = Field(max_length=40)
+    finish: Literal['A21','A25']
+    glass: str = Field(max_length=24)
+    rates: dict[Literal['glass','MF 60','MF 61','MF 62','screw','assembly','seal','hinges','processing'],
+                Annotated[float,Field(strict=True,gt=0,le=1000000,allow_inf_nan=False)]] = Field(min_length=1)
+
+
 class OverlayFront(StrictModel):
+    mf60Offer: MF60Offer | None = Field(default=None,exclude_if=lambda v:v is None)
+    mf60GapMm: Literal[2] | None = Field(default=None,exclude_if=lambda v:v is None)
+    mf60Light: Literal[45,70,90] | None = Field(default=None,exclude_if=lambda v:v is None)
     leafWeights: dict[LeafKey,WeighedLeaf] | None = Field(default=None,max_length=8,exclude_if=lambda v:v is None)
     widthMode: Literal['equal','manual'] | None = Field(default=None,exclude_if=lambda v:v is None)
     leafWidths: dict[LeafKey,Annotated[float,Field(strict=True,gt=0,le=600,multiple_of=.5)]] | None = Field(
@@ -1940,6 +1954,13 @@ class CarcassDesign(CarcassSpec):
                 if d and key.startswith('door-lower-'):top=min(top,y-1.5)
             for a,b,inside,end,start in zones:
                 if not inside and a<right and b>left and start<top and end>bottom:bottom=max(bottom,end+1.5)
+            if (f.mf60GapMm and setup and setup.modusFrame=='MF 60' and
+                    (not setup.modusOptions or setup.modusOptions.mount=='overlay')):
+                delta=f.mf60GapMm-1.5
+                left+=delta
+                right-=delta
+                bottom+=delta
+                top-=delta
             if gap_mm is not None and not key.startswith('door-upper-'):
                 if bottom>2 or setup and (setup.special or setup.modusFrame in modus_frames.FACTORY):
                     raise ValueError('Цоколь можно закрыть только свободной нижней накладной дверью.')
@@ -2625,7 +2646,8 @@ class CarcassDesign(CarcassSpec):
                          self.feet.article not in PLINTH_FEET or self.feet.floorGapMm>=self.body_floor-3):
             raise ValueError('Перекрытие цоколя доступно для распашного шкафа на цокольных опорах.')
         if self.front and (self.kitchenModel or self.coupeMS161 or self.desk or self.dresser) and (
-            self.front.leafWeights or any(h.modusOptions and 'fluted' in h.modusOptions.glass for h in (self.front.hinges or {}).values())):
+            self.front.leafWeights or self.front.mf60GapMm or self.front.mf60Light or self.front.mf60Offer or
+            any(h.modusOptions and modus_frames.FLUTED.intersection(h.modusOptions.glass) for h in (self.front.hinges or {}).values())):
             raise ValueError('Рифлёное стекло и проверка массы доступны в распашных шкафах.')
         if attached or own or self.kitchenModel=='wall-loft':
             pass  # These modules define the front geometry independently of the standard swing doors.

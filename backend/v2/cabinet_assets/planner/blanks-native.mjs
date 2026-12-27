@@ -42,6 +42,8 @@ import {nativeMetalDrawers} from './workshop-drawer-kits.mjs';
 import {corniceConflict,kitchenUpperAccessoryPlans} from './kitchen-top-trims.mjs';
 export const BLANK_SOURCES={"0000": {"file": "Заготовка_1.Без ПВХ.fr3d", "sha256": "2d1ab93e53d1691e1db7d058a1001888d3953400a0c6a237a150fa3b3fdd022e"}, "1000": {"file": "Заготовка_2.ПВХ_1000.fr3d", "sha256": "832a1af0a6e126a75af5ab54286c3f24892ed6eddc03e60b60612ca39b373a25"}, "1010": {"file": "Заготовка_3.ПВХ_1010..fr3d", "sha256": "dcc7cdbb5a0555789ca0955bf35fce22242b6a286c5795a27983e9701644989f"}, "1110": {"file": "Заготовка_4.ПВХ_1110..fr3d", "sha256": "a532f5ac5c4a6912e66ce7c9ca43caadf0e7f76a2c1e6ffab208b41511340b10"}, "1011": {"file": "Заготовка_5.ПВХ_1011..fr3d", "sha256": "e07c4d7834c384a3bb7a7e5a12e8c88d97ae238ff011a5db9b75e9c0f10aadfb"}, "1111": {"file": "Заготовка_6.ПВХ_в круг..fr3d", "sha256": "bdd018565b8d860277e5d1dcd6b1312486754f53d67ca63fdc7626f11127a5d3"}};
 
+import {isFluted} from './modus-options.mjs';
+
 export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const error=validateBlank(it);if(error)throw Error(error);
  if(it.blank_lamination)throw Error(it.name+' · для склейки 18 + 18 мм выберите «Раскрой» или скачайте деталировку Excel.');
@@ -51,8 +53,9 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   const side=frameSide(it.assistant_carcass.spec.front,it.item_id.split(':').at(-1));
   const review=frameReview(it.assistant_carcass.spec,it.item_id.split(':').at(-1),it.width,it.height,side==='right');
   const draft=review?{frame_review:{status:'engineering_review',hinges:null,drilling:null,
-   glass_mm:{...review.plan.glass,thickness:4,relief:review.glass==='fluted'?'vertical':null},
+   glass_mm:{...review.plan.glass,thickness:4,relief:isFluted(review.glass)?'vertical':null},
    bars_mm:review.plan.bars.map(({sku,length,width,depth})=>({sku,length,width,depth,finish:review.finish})),
+   ...(review.gap?{profile_gap_mm:review.gap}:{}),
    weighed_kg:review.kg,estimated_kg:review.plan.load.calculated,glass_kg:review.plan.load.glassKg,
    sheet_check:review.long?'long_sheet_required':'confirm',message:review.note}}:{};
   return {...draft,name:it.name,blank_item_id:it.item_id,source_file:profile.file,source_sha256:profile.sha,
@@ -72,6 +75,10 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  }
  const golaCuts=boardProfileCuts(it,items),shelfCuts=horizontalProfileCuts(it,items),step=cornerFaceStep(it,items);
  const spec=it.assistant_carcass?.spec;
+ // MF 60 shifts the case datum by half a millimetre. Tell БАЗИС the
+ // finished panel increment explicitly, keeping the exact dimensions.
+ const mf60Case=spec&&!spec.kitchenModel&&!spec.desk&&!spec.dresser&&
+  Object.values(spec.front?.hinges??{}).some(h=>h?.modusFrame==='MF 60');
  const cableMarks=spec?.dresser&&it.item_id.endsWith(':back')?dresserCableMarks(spec):[];
  const key=it.item_id.split(':').at(-1);
  const b=normalizeBlank(it),source=it.blank_edge_pull?BLANK_SOURCES['1111']:BLANK_SOURCES[b.code]||BLANK_SOURCES['1111'];
@@ -115,7 +122,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   const article=liraArticles[i]??m.profile?.stock.find(s=>s.length_mm>=length)?.article??m.led_article;
   return m.label+(article?' · арт. '+article:'')+' · паз '+op.width+' × '+op.depth+' мм · длина '+length+' мм';
  }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка '+(it.blank_edge_pull.article.startsWith('TW ')?'Modus ':'AKS ')+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
- blank:{schema:1,...(tab?{ceiling_step:tab}:{}),...(it.blank_vent?{vent:it.blank_vent}:{}),...((tab||!spec||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
+ blank:{schema:1,...(tab?{ceiling_step:tab}:{}),...(it.blank_vent?{vent:it.blank_vent}:{}),...((tab||!spec||mf60Case||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
    (b.length%1||b.width%1)&&Number.isInteger(2*b.length)&&Number.isInteger(2*b.width)?{size_step_mm:.5}:{}),
  ...(it.blank_front_material?{front_material:it.blank_front_material}:{}),...(stock?{edge_material:stock}:{}),...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
  ...(it.blank_machining?.length?{machining:it.blank_machining}:{}),...(it.blank_edge_pull?{edge_grip:nativeGrip(it.blank_edge_pull)}:{}),...(step?{corner_step:step}:{}),

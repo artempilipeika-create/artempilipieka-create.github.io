@@ -183,7 +183,7 @@ class Lines:
             if code=='05.0360':
                 code += '/base' if 'база' in name.lower() else '/stem'
             price_key = hardware_price_key(code, HARDWARE_UNITS.get(unit))
-        if self.market is not None and price_key:
+        if self.market is not None and price_key and not record.get('mf60_offer'):
             rows[key]['priceable'] = {'key': price_key, 'sheet_area': sheet_area}
 
     def owner(self, item):
@@ -430,6 +430,7 @@ def panel_costs(scene, book, lines):
             record = book.get('glassRates', {}).get(glass_key, {})
             if definition:
                 shade = modus_frames.finish(item)
+                rates = modus_frame_estimate.offer_rates(item) if frame=='MF 60' and modus_frames.review_note(item) else None
                 for i,(w,h) in enumerate(modus_frames.panes(item)):
                     filling = modus_frames.filling(item,i)
                     name = glass if filling=='clear' else modus_frames.material(item,i)+' для фасада '+frame
@@ -437,14 +438,15 @@ def panel_costs(scene, book, lines):
                     if filling=='tempered':
                         url='https://steklohit.by/produkcziya/zakalennoe-steklo'
                         rate=modus_by.quote(Decimal('37'),'Стеклохит · закалённое стекло 4 мм от 37 BYN/м², рез до закалки',url,url)
-                    elif filling=='fluted':
+                    elif filling in modus_frames.FLUTED:
                         url='https://diksana.by/каталог-стекла-зеркал/стекло-узорчатое-рифленое/стекло-узорчатое-флутс-4-мм.html'
                         rate=modus_by.quote(Decimal('214'),'Диксана · Флутс 4 мм, ориентир. Уточнить цену партии Moru',url,url)
                     elif filling=='mirror':
                         rate = dict(price=60,source='Тимберлэнд · зеркало серебро 4 мм')
                     elif filling!='clear':
                         rate = dict(price=39,source='Ориентир для Modus 4 мм',reference='прозрачному стеклу 4 мм')
-                    lines.add('materials',name,name+' · 4 мм',decimal(w)*decimal(h)/1000000,'м²',
+                    quote_key,rate=modus_frame_estimate.offer_line(name,rate,rates or {},'glass')
+                    lines.add('materials',quote_key,name+' · 4 мм',decimal(w)*decimal(h)/1000000,'м²',
                               rate.get('price'),record=rate,price_key=price_key if filling=='clear' else None)
             else:
                 lines.add('materials',price_key or glass,GLASS_MATERIALS.get(price_key,glass),
@@ -459,7 +461,7 @@ def panel_costs(scene, book, lines):
                     bar, _ = modus_frames.DIVIDERS[frame]
                     seal -= (glass_width-(width-2*bar))*2*dividers/1000
                     modus_frame_estimate.add_dividers(lines, operations, frame, width, option, shade)
-                modus_frame_estimate.add_frame(lines, operations, frame, width, length, seal, shade)
+                modus_frame_estimate.add_frame(lines, operations, frame, width, length, seal, shade, rates=rates)
             elif frame:
                 profile = book.get('frameZ1', {})
                 lines.add('hardware', 'frame-z1', profile.get('name', 'Алюминиевый профиль Z1'),

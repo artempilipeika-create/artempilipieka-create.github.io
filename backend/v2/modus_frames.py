@@ -20,6 +20,9 @@ def setting(item):
     return settings.get(item.get('item_id', '').split(':')[-1], {})
 
 
+FLUTED = frozenset(('fluted','fluted-bronze','fluted-graphite'))
+
+
 def choose_hinge(code, handle, options):
     if code not in ALL_FRAMES:
         raise ValueError('Неизвестная рамка Modus.')
@@ -31,7 +34,7 @@ def choose_hinge(code, handle, options):
         raise ValueError('Проверьте общую отделку рамки и разделителей.')
     if len(glass) != len(axes)+1 or any(g not in CATALOG['glass'] for g in glass):
         raise ValueError('Для каждой вставки нужно выбрать заполнение.')
-    if 'fluted' in glass and code!='MF 60':
+    if FLUTED.intersection(glass) and code!='MF 60':
         raise ValueError('Для рифлёного стекла выберите MF 60/61/62.')
     if any((g == 'tempered') != (code == 'MF 70') for g in glass):
         raise ValueError('Для MF 70 требуется закалённое стекло 4 мм.')
@@ -94,15 +97,17 @@ def review_note(item):
         return ''
     spec=(item.get('assistant_carcass') or {}).get('spec') or {}
     key=item.get('item_id','').split(':')[-1]
-    fluted=filling(item,0)=='fluted'
+    fluted=filling(item,0) in FLUTED
     covered=(spec.get('feet') or {}).get('floorGapMm') is not None and not key.startswith('door-upper-')
-    if spec.get('kitchenModel') or not (fluted or covered):
+    card=(spec.get('front') or {}).get('mf60GapMm')==2 and (setting(item).get('modusOptions') or {}).get('mount','overlay')=='overlay'
+    if spec.get('kitchenModel') or not (fluted or covered or card):
         return ''
     w,h=glass_size(item)
     sheet=' Требуется длинный лист Flutes, проверьте закалку.' if fluted and (w>1650 or h>2000) else ''
     ribs=' Рёбра вертикально.' if fluted else ''
     return ('MF 62 · проверка технолога. До проверки полной массы, уплотнения и карты петли Ø35 '
-            'количество петель и присадка не выпущены.'+ribs+sheet)
+            'количество петель и присадка не выпущены. Паз 5,3 мм, нужна пробная сборка.'+ribs+sheet+
+            (' Зазоры по карте проекта 2 мм на сторону.' if card else ''))
 
 
 def glass_size(item):

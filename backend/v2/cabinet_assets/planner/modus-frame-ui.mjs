@@ -1,4 +1,5 @@
-import {frameReview,needsReview} from './wardrobe-frame-review.mjs';
+import {isFluted} from './modus-options.mjs';
+import {frameReview,needsReview,mf60Overlay} from './wardrobe-frame-review.mjs';
 import {fitIssue,fitNotice} from './hardware-fit.mjs';
 import {action,tag,frameSample,fitSample,templateTools,preferredFrame} from './modus-templates.mjs';
 import {dividerEditor} from './modus-divider-editor.mjs';
@@ -110,13 +111,13 @@ function optionControls(ui,area,code,option,leaf,value,change,mounts,withZ1){
   const note=document.createElement('small');note.textContent='Для MZ 07 предусмотрена только накладная петля 71B950A.';area.append(note);
  }
  const wardrobe=!withZ1&&!ui.isDesk&&!ui.isDresser&&!ui.fields.kitchenModel&&(!ui.modusStandalone||ui.modusProduct==='wardrobe');
- const items=Object.entries(glass).filter(([id])=>allowedGlass(code,id)&&(wardrobe||id!=='fluted'))
-  .map(([id,[label]])=>[id,label+(id==='fluted'?', 4 мм':' · 4 мм')]);
+ const items=Object.entries(glass).filter(([id])=>allowedGlass(code,id)&&(wardrobe||!isFluted(id)))
+  .map(([id,[label]])=>[id,label+(isFluted(id)?', 4 мм':' · 4 мм')]);
  for(const [i,id] of panes.entries()){
   const input=add(panes.length===1?'Заполнение':'Вставка '+(i+1)+' снизу',items,id,'modusGlass',v=>save({glass:panes.map((old,j)=>j===i?v:old)}));
   input.dataset.modusGlass=String(i+1);
  }
- if(panes.some(id=>!['clear','mirror','tempered','fluted'].includes(id))){
+ if(panes.some(id=>!isFluted(id)&&!['clear','mirror','tempered'].includes(id))){
   const note=document.createElement('small');note.textContent='Графит, бронза и сатин · ориентир 39 BYN/м². Раскрой отдельно.';area.append(note);
  }
  if(panes.includes('mirror')&&['MZ 07','MZ 10','MZ 12','MZ 17'].includes(code)){
@@ -267,14 +268,35 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror,pro
   const result=tag(check,'div');
   result.setAttribute('role','status');result.style.cssText='font-size:13px;line-height:1.55;overflow-wrap:anywhere';
  }
+ if(!withZ1&&!ui.modusStandalone&&mf60Overlay(ui.fields,setup)){
+  const gap=ui.select(area,'Зазоры накладных MF 60',[
+   ['auto','Стандартные · 1,5 мм на сторону'],
+   ['2','По карте проекта · 2 мм на сторону']
+  ],front.mf60GapMm?'2':'auto',v=>{
+   if(v==='2')front.mf60GapMm=2;else delete front.mf60GapMm;
+   ui.changed(true);
+  });
+  gap.dataset.mf60Gap='';
+  tag(area,'small','Для пары MF 60 по карте получается 4 мм в центре. При закрытом цоколе нижний край задаёт зазор до пола.');
+ }
  if(!withZ1&&needsReview(ui.fields,leaf.key)){
   const box=tag(area,'div');box.dataset.modusLoad=leaf.key;
   box.style.cssText='grid-column:1/-1;background:#f9f1df;color:#483a23;border-radius:10px;padding:12px;line-height:1.5;font-size:14px;overflow-wrap:anywhere';
   const review=frameReview(ui.fields,leaf.key,leaf.width,leaf.height,right);
   const {plan,kg:actual}=review;
+  if(isFluted(review.glass)){
+   const light=ui.select(box,'Прозрачность рифлёного стекла в 3D',[
+    ['90','Светлое · 90 %'],['70','Умеренное · 70 %'],['45','Рассеянное · 45 %']
+   ],String(review.light),v=>{
+    if(v==='90')delete front.mf60Light;else front.mf60Light=Number(v);
+    ui.changed(true);
+   });
+   light.dataset.mf60Light='';
+  }
   tag(box,'strong').textContent='MF 60/61/62 · '+review.finish+' · '+leaf.width+' × '+leaf.height+' мм';
   tag(box,'div').textContent='MF 60 сверху и снизу, MF 62 '+(right?'справа':'слева')+', MF 61 со стороны ручки.';
   tag(box,'div').textContent='Стекло '+plan.glass.width+' × '+plan.glass.height+' мм · '+kg(plan.load.glassKg)+'. Рама ≈ '+kg(plan.load.profileKg)+'. Вместе ≈ '+kg(plan.load.calculated)+' без крепежа.';
+  tag(box,'div','Предел створки 550 × 2500 мм. Запас по ширине '+(550-leaf.width)+' мм, по высоте '+(2500-leaf.height)+' мм.');
   const label=tag(box,'label');label.textContent='Фактическая масса этой створки с фурнитурой, кг';
   const input=tag(label,'input');Object.assign(input,{type:'number',step:'any',min:'0.01',max:'22',value:actual??'',placeholder:'После взвешивания'});
   input.dataset.leafWeight=leaf.key;
@@ -282,7 +304,7 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror,pro
   input.onchange=()=>{
    const value=input.valueAsNumber;
    if(!input.validity.valid||input.value&&value<plan.load.glassKg){
-    feedback.textContent='Проверьте массу. Меньше массы стекла или более 22 кг для выбранной петли недопустимо.';
+    feedback.textContent='Проверьте массу. Значение меньше массы стекла или выше расчётного диапазона библиотеки (22 кг).';
     feedback.textContent+=' Значение не сохранено.';
     input.value=actual??'';return;
    }
@@ -292,8 +314,9 @@ export function framePicker(ui,box,code,applyChange,leaf,withZ1=false,mirror,pro
   };
   input.oninput=()=>input.setCustomValidity('');
   if(review.recorded&&actual==null)feedback.textContent='Размер или комплектация изменились. Старое взвешивание не применяется.';
-  tag(box,'div').textContent='Проверяемая петля Blum '+article+' с планкой 175H3100. '+review.note;
-  if(review.glass==='fluted')tag(box,'small').textContent='Смета по Flutes · 214 BYN/м². Рисунок Moru и цену партии согласуйте отдельно.';
+  tag(box,'div','Кандидат Blum '+article+' с планкой 175H3100. Допуск по массе и совместимость с MF 62 не подтверждены. '+review.note);
+  if(isFluted(review.glass)&&!review.rates?.glass)tag(box,'small','Flutes · ориентир 214 BYN/м². Согласуйте цену и оттенок партии.');
+  offerEditor(ui,box,front,review);
   return;
  }
  loadPanel(area,code,leaf,right,front.massKg,option);
@@ -451,4 +474,35 @@ function handlePicker(ui,area,leaf,code,option,change,right,selected){
     ' шт., отверстия · '+(8*count)+' шт., из них с зенковкой · '+(6*count)+' шт.';
   }else if(handle)message.textContent+=' Ручка входит в стоимость стойки MZ 13-01.';
  }catch(e){message.textContent=e.message;message.setAttribute('role','alert');}
+}
+
+function offerEditor(ui,box,front,review){
+ const area=tag(box,'details');
+ tag(area,'summary','Закупочные цены MF 60 · BYN').style.cursor='pointer';
+ tag(area,'p','Одна котировка на шкаф для створок того же размера, профиля, оттенка, стекла и петли. Пустое поле оставляет ориентир или запрос цены.');
+ if(front.mf60Offer&&!review.rates)tag(area,'p','Есть котировка на другую комплектацию. Новая заменит её.');
+ const fields={};
+ for(const [key,title] of Object.entries({
+  glass:'Стекло за м²','MF 60':'MF 60 за м','MF 61':'MF 61 за м','MF 62':'MF 62 за м',
+  screw:'Саморез 3,5 × 30 за шт.',assembly:'Сборка рамы с запилами за створку',
+  seal:'Уплотнение за створку',hinges:'Комплект петель с планками за створку',
+  processing:'Доп. обработка за створку'
+ })){
+  const label=tag(area,'label',title);
+  const el=fields[key]=tag(label,'input');
+  Object.assign(el,{type:'number',step:'any',min:'0.0001',max:'1000000',value:review.rates?.[key]??'',placeholder:'Нет цены'});
+  el.dataset.mf60Rate=key;
+ }
+ tag(area,'small','Цена комплекта не разрешает присадку. По MF 60 учитываются шесть саморезов, отдельные уголки не добавлены.');
+ const save=action(area,'Применить цены',()=>{
+  const rates={};
+  for(const [k,el] of Object.entries(fields)){
+   if(!el.reportValidity())return;
+   if(el.value)rates[k]=el.valueAsNumber;
+  }
+  if(Object.keys(rates).length)front.mf60Offer={...review.build,rates};
+  else if(review.rates)delete front.mf60Offer;
+  ui.changed(true);
+ });
+ save.dataset.mf60Save='';
 }

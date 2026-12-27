@@ -306,8 +306,13 @@ export function clearanceSession(items,entries,room,motion){
  const walls=roomSolids(room);
  const covered=it=>!!it.assistant_carcass?.spec?.feet?.floorGapMm&&leafKey(it).startsWith('door-');
  const checkCovered=leaves.some(covered);
+ const wardrobeLeaf=it=>{
+  const spec=it.assistant_carcass?.spec;
+  return !!spec&&!spec.kitchenModel&&!spec.desk&&!spec.dresser&&!spec.coupeMS161&&leafKey(it).startsWith('door-');
+ };
+ const checkWardrobe=leaves.some(it=>own(it)&&wardrobeLeaf(it));
  const fixedForFrames=[];
- if(frames.size||motion.audit||checkCovered){
+ if(frames.size||motion.audit||checkCovered||checkWardrobe){
   for(const it of items){
    if(viewingDoor(it)||leafKey(it).startsWith('trim-')||slidingKey(it)||neighboring.includes(it))continue;
    if(![it.width,it.height,it.depth].every(n=>n>0))continue;
@@ -457,7 +462,12 @@ export function clearanceSession(items,entries,room,motion){
   const movingDrawer=motion.shown&&motion.extension>0?drawerPieces(motion.shown,motion.extension*drawerStroke(items,motion.id,motion.shown)):[];
   const closedFaces=faces.filter(it=>!own(it)||slidingKey(it)!==motion.shown||!motion.extension);
   let obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...closedFaces.flatMap(it=>movableShapes(it)),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
-  if(!frames.has(leaf)&&external.length)obstacles.push(...external);
+  if(!frames.has(leaf)&&!covered(leaf)){
+   // Include the adjacent carcass even if its own door is absent. This
+   // applies to interactive wardrobe swings as well as a full audit.
+   if(external.length)obstacles.push(...external);
+   else if(wardrobeLeaf(leaf))obstacles.push(...fixedForFrames.filter(p=>!p.internal));
+  }
   if(covered(leaf)&&movingLeaf(leaf,0).some(p=>p.extent[1][0]<=0))
    return {degrees:0,contact:{obstacle:'Пол',moving:leaf.name,time:0}};
   if(frames.has(leaf)||covered(leaf)){
@@ -482,7 +492,7 @@ export function clearanceSession(items,entries,room,motion){
   // then refine the first contact to a hundredth of a degree.
   const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)?leaf.height:leaf.width+2*(returns.get(leaf.item_id)?.depth??0))));
   const initial=at(from);
-  if(initial&&from===0&&to>0&&(frames.has(leaf)||motion.audit||covered(leaf)))return {degrees:0,contact:initial};
+  if(initial&&from===0&&to>0&&(frames.has(leaf)||motion.audit||covered(leaf)||wardrobeLeaf(leaf)))return {degrees:0,contact:initial};
   let last=from,wasBlocked=Boolean(initial);
   for(let i=1;i<=steps;i++){
    const next=from+distance*i/steps,h=at(next);

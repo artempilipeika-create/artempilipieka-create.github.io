@@ -1,3 +1,4 @@
+import {isFluted} from './modus-options.mjs';
 import {selection as frameSelection,colors as frameColors,glass as insertGlass} from './modus-options.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
@@ -159,7 +160,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      drawing+=mark(0,0,leaf.width,leaf.height,tone);
      for(const [i,p] of plan.panes.entries()){
       drawing+=mark(p.x,p.y,p.width,p.height,insertGlass[selected.glass[i]][1]);
-      if(selected.glass[i]==='fluted'){
+      if(isFluted(selected.glass[i])){
        drawing+='<g data-fluted="vertical"><title>Рифлёное стекло 4 мм · '+p.width+' × '+p.height+' мм · рёбра вертикально</title>';
        for(let u=1.5/k;u<p.width;u+=2.6/k)drawing+=mark(p.x+u,p.y,.55/k,p.height,'#859d96');
        drawing+='</g>';

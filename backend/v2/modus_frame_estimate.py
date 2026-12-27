@@ -77,17 +77,39 @@ def profile_key(sku, finish):
     return 'modus-frame:'+sku+(':'+finish if finish != default else '')
 
 
-def add_frame(lines, operations, code, width, height, glass_perimeter, finish=None):
+def offer_rates(item):
+    if not modus_frames.review_note(item):
+        return {}
+    front=item['assistant_carcass']['spec']['front']
+    offer=front.get('mf60Offer') or {}
+    match=(item['width'],item['height'],modus_frames.setting(item).get('article'),
+           modus_frames.finish(item),modus_frames.filling(item,0))
+    if tuple(offer.get(k) for k in ('width','height','article','finish','glass'))!=match:
+        return {}
+    return offer['rates']
+
+
+def offer_line(key, record, rates, name):
+    if name not in rates:
+        return key,record
+    price=Decimal(str(rates[name]))
+    # Keep unlike quotations apart, even in a scene with multiple cabinets.
+    return f'{key}:offer:{price}',dict(price=price,source='Цена проекта MF 60 · BYN',mf60_offer=True)
+
+
+def add_frame(lines, operations, code, width, height, glass_perimeter, finish=None, *, rates=None):
     """Charge net lengths. The handle stile already includes its integrated grip."""
     for member, span in modus_frames.members(code, float(width), float(height)):
         sku = member['sku']
         record = profile_price(sku)
         finish = finish or modus_frames.CATALOG['profiles'][code][0]
-        lines.add('hardware', profile_key(sku, finish), f'Профиль Modus {sku} · {finish}',
+        key,record=offer_line(profile_key(sku,finish),record,rates or {},sku)
+        lines.add('hardware', key, f'Профиль Modus {sku} · {finish}',
                   Decimal(str(span))/1000, 'м', record.get('price'), article=sku, record=record)
 
     def part(article, name, qty, record, unit='шт.'):
-        lines.add('hardware', 'modus-part:'+article, name, qty, unit, record['price'], article=article, record=record)
+        key,record=offer_line('modus-part:'+article,record,rates or {},'screw')
+        lines.add('hardware', key, name, qty, unit, record['price'], article=article, record=record)
 
     if code == 'MF 60':
         part('MF 60 3.5x30', 'Саморез по металлу 3,5×30 мм · MF 60', 6,
@@ -125,7 +147,22 @@ def add_frame(lines, operations, code, width, height, glass_perimeter, finish=No
         part('MZ 07/17' if clear else 'MZ L black',
              'Прозрачный уплотнитель Modus MZ 07/17' if clear else 'Уплотнитель MZ · чёрный',
              glass_perimeter, by.quote(Decimal('3'), 'аналогу Furnitura-Shop · уплотнитель 4 мм', by.SEAL, url), 'м')
-    add_work(lines, operations, 'modus-assembly', 1)
+    if rates is not None:
+        # A priced kit is not a drilling plan. Never infer the number of
+        # hinges, mounting holes, packing pieces or metres of seal.
+        for group,key,title in (
+            ('hardware','seal','MF 60 · уплотнение створки, проверить необходимость'),
+            ('hardware','hinges','MF 62 · комплект петель с планками на створку'),
+            ('work','processing','MF 60 · доп. обработка створки сверх резки и сборки'),
+        ):
+            ident,offer=offer_line('mf60-'+key,{},rates,key)
+            lines.add(group,ident,title,1,'компл.',offer.get('price'),record=offer,
+                      reason=None if offer else 'Уточнить состав и цену по карте проекта')
+    if rates and 'assembly' in rates:
+        ident,offer=offer_line('modus-assembly',{},rates,'assembly')
+        lines.add('work',ident,WORK_RATES['modus-assembly'][1],1,'шт.',offer['price'],record=offer)
+    else:
+        add_work(lines, operations, 'modus-assembly', 1)
 
 
 def add_dividers(lines, operations, code, width, option, finish='A25'):

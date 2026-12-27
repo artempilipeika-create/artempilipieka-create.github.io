@@ -1,7 +1,7 @@
 import {pullPieces} from './modus-swing.mjs';
 import * as THREE from './vendor/three.module.js';
 import {sections} from './modus-frame-sections.mjs';
-import {optionsFor,colors,glass} from './modus-options.mjs';
+import {optionsFor,colors,glass,isFluted} from './modus-options.mjs';
 import {handleFor} from './modus-handle.mjs';
 import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
@@ -9,8 +9,8 @@ import {installedSide} from './wardrobe-hinge-layout.mjs';
 // Keep material variants in the scene pool. X-ray and editing can then
 // reuse the same geometry without repainting a different door.
 export function frameMaterial(view,base,finish,transparent){
- const [color,opacity,pattern]=finish;
- const key=['modus',base.uuid,color,opacity,pattern,transparent].join(':');
+ const [color,opacity,pattern,light]=finish;
+ const key=['modus',base.uuid,color,opacity,pattern,light,transparent].join(':');
  if(!view.materials.has(key)){
   const material=base.clone();
   material.color.set(color);
@@ -19,10 +19,12 @@ export function frameMaterial(view,base,finish,transparent){
    if(opacity>.8)material.roughness=.76;
    if(opacity===1){material.transparent=false;material.depthWrite=true;material.metalness=.88;material.roughness=.09;}
   }
-  if(pattern==='black-mf60'&&!transparent){
-   material.metalness=.65;material.roughness=.54;material.envMapIntensity=.48;
+  if((pattern==='black-mf60'||pattern==='grip-mf61')&&!transparent){
+   const grip=pattern==='grip-mf61';
+   material.color.set(grip?'#292b2d':'#202224');
+   material.metalness=.68;material.roughness=grip?.39:.51;material.envMapIntensity=grip?.83:.62;
   }
-  if(pattern==='fluted'&&!transparent&&material.isMeshPhysicalMaterial)reededGlass(material);
+  if(pattern==='fluted'&&!transparent&&material.isMeshPhysicalMaterial)reededGlass(material,light);
   view.materials.set(key,material);
  }
  return view.materials.get(key);
@@ -33,7 +35,7 @@ export function drawModusFrame(view,group,it,ghost,S){
  const right=installedSide(it.assistant_carcass.spec.front,it.item_id.split(':').at(-1))==='right';
  const {bars,handle,panes,rails,pull,angle}=framePlan(code,W,H,right,null,handleFor(it));
  const selected=optionsFor(it),metal=[colors[selected.finish][1]];
- if(code==='MF 60'&&selected.finish==='A25'&&selected.glass.includes('fluted'))
+ if(code==='MF 60'&&selected.finish==='A25'&&selected.glass.some(isFluted))
   metal.push(null,'black-mf60');
  function tint(m,finish){
   if(!m?.material)return;
@@ -56,12 +58,12 @@ export function drawModusFrame(view,group,it,ghost,S){
    }
    g.computeVertexNormals();return g;
   });
-  tint(view.mesh(group,'frame',geo,key,0,0,-D/2,null,ghost),metal);
+  tint(view.mesh(group,'frame',geo,key,0,0,-D/2,null,ghost),metal[2]&&p.sku==='MF 61'?[metal[0],null,'grip-mf61']:metal);
  }
  for(const [i,p] of panes.entries()){
   const m=view.box(group,'glass',p.width,p.height,4,p.x+(p.width-W)/2,p.y+p.height/2,p.z+2-D/2,null,ghost,0);
   const id=selected.glass[i];
-  tint(m,[...glass[id].slice(1),...(id==='fluted'?['fluted']:[])]);
+  tint(m,[...glass[id].slice(1),...(isFluted(id)?['fluted',it.assistant_carcass.spec.front.mf60Light??90]:[])]);
  }
  for(const [x,y,z,w,h,d] of pullPieces(pull))
   tint(view.box(group,'frame',w,h,d,x+w/2-W/2,y+h/2,z+d/2-D/2,null,ghost,0),metal);
@@ -70,12 +72,13 @@ export function drawModusFrame(view,group,it,ghost,S){
 // Physical transmission samples the opaque scene behind the leaf. The rib
 // coordinate is local to the panel in metres, so it follows swing and zoom.
 // 12 mm is only a display pitch. It is never used for ordering or machining.
-function reededGlass(m){
- Object.assign(m,{transmission:.94,ior:1.51,roughness:.10,thickness:.020,
+function reededGlass(m,light=90){
+ const scatter=(90-light)/45;
+ Object.assign(m,{transmission:light/100,ior:1.51,roughness:.075+.22*scatter,thickness:.024,
   transparent:false,opacity:1,depthWrite:true,vertexColors:false,
-  metalness:0,specularIntensity:.9,envMapIntensity:1.15,side:THREE.FrontSide});
- m.color.set('#eef1ea');
- m.customProgramCacheKey=()=> 'wardrobe-fluted-4-v1';
+  metalness:0,specularIntensity:.96,envMapIntensity:1.08,side:THREE.DoubleSide});
+ m.color.lerp(new THREE.Color('#fafcf8'),.21);
+ m.customProgramCacheKey=()=> 'wardrobe-fluted-4-v2';
  m.onBeforeCompile=shader=>{
   shader.vertexShader='varying float mfRib; varying vec3 mfAcross;\n'+shader.vertexShader
    .replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -86,9 +89,12 @@ function reededGlass(m){
     float period = fwidth(mfRib);
     float relief = 1.0 - smoothstep(.22,.65,period);
     float phase = mfRib * 6.2831853;
-    float slope = sin(phase) - .32 * sin(phase * 2.);
-    normal = normalize(normal + mfAcross * (.72 * relief * slope));
+    // Attenuate the higher harmonics first to avoid shimmer at a distance.
+    float harmonic = 1.0 - smoothstep(.11,.34,period);
+    float slope = sin(phase) - harmonic*(.39*sin(phase*2.) - .12*sin(phase*3.));
+    vec3 tangentRib = mfAcross - normal * dot(mfAcross,normal);
+    normal = normalize(normal + tangentRib * (.83 * relief * slope * faceDirection));
     roughnessFactor += .10*(1.0-relief) + .09*abs(slope)*relief;
-    diffuseColor.rgb *= .93 + .07*relief*cos(phase);`);
+    diffuseColor.rgb *= .96 + .04*relief*cos(phase);`);
  };
 }

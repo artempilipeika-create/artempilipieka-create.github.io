@@ -4,7 +4,8 @@ import factory from './modus-factory.json' with {type:'json'};
 const frames={...blum,...factory};
 export const factoryInfo=code=>Object.hasOwn(factory,code)?factory[code]:null;
 export const factoryCodes=Object.keys(factory);
-export const allowedGlass=(code,id)=>code==='MF 70'?id==='tempered':id!=='tempered'&&(id!=='fluted'||code==='MF 60');
+export const isFluted=id=>['fluted','fluted-bronze','fluted-graphite'].includes(id);
+export const allowedGlass=(code,id)=>code==='MF 70'?id==='tempered':id!=='tempered'&&(!isFluted(id)||code==='MF 60');
 
 export const {colors,glass}=catalog;
 export const choicesFor=it=>it.assistant_carcass?.spec?.front?.hinges?.[it.item_id?.split(':').at(-1)]?.modusOptions;
@@ -35,7 +36,7 @@ export function selection(code,handle,options){
  if(!Array.isArray(panes)||panes.length!==panelCount(handle)||panes.some(id=>!Object.hasOwn(glass,id)))
   throw Error('Укажите заполнение 4 мм для каждой вставки.');
  const def=factoryInfo(code);
- if(panes.includes('fluted')&&code!=='MF 60')throw Error('Для рифлёного стекла выберите MF 60/61/62.');
+ if(panes.some(isFluted)&&code!=='MF 60')throw Error('Для рифлёного стекла выберите MF 60/61/62.');
  if(panes.some(id=>!allowedGlass(code,id)))throw Error('Для MF 70 требуется закалённое стекло 4 мм.');
  if(def){
   if(mount!=='overlay'||handle)throw Error('Для '+code+' требуется накладной фасад без разделителей.');
