@@ -1581,7 +1581,7 @@ function verifyPanelMachining(check){
 
 function resizeAndPlaceBlank(obj,item,log){
  const b=item.blank,source=BLANK_DONORS[String(item.source_sha256||'').toLowerCase()];
- if(!source||b?.schema!==1||b.finished_dimensions!==true)throw Error('Неизвестный исходник или формат заготовки.');
+ if(!source||b?.schema!==(b?.plinth_notch?2:1)||b.finished_dimensions!==true)throw Error('Неизвестный исходник или формат заготовки.');
  const L=Number(b.length),W=Number(b.width),T=Number(b.thickness),E=Number(b.edge_thickness);
  const drawerBottom=/:drawer-\d+-\d+-bottom$/.test(item.blank_item_id)&&b.axis==='horizontal'&&T===3&&b.edge_code==='0000';
  const drawerSide=/:drawer-\d+-\d+-side-(?:left|right)$/.test(item.blank_item_id)&&b.axis==='side'&&T===18;

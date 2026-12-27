@@ -21,7 +21,7 @@ function scenario(dresser=false,r=0,sections=1){
   if(i<2&&sections===1)Object.assign(f.feet,{left:'side',right:'side'});
   const spec=wardrobeSpec(f),box=surroundLayout(spec);
   const position={...worldPoint({x,z:-2500+box.depth/2},r),rotation:r,elevation_mm:0};
-  state.items=prepareAssistantPlan(a,{action:'create',spec},{bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMaterialId:DEFAULT_MATERIALS.front_variant_id,drawerMaterialId:'df751abe-1905-48be-8f81-680d26665f09',rowPosition:position}).next;
+  state.items=prepareAssistantPlan(a,{action:'create',spec},{bodyMaterialId:DEFAULT_MATERIALS.body_variant_id,frontMaterialId:DEFAULT_MATERIALS.front_variant_id,drawerMaterialId:DEFAULT_MATERIALS.body_variant_id,rowPosition:position}).next;
  }
  return a;
 }

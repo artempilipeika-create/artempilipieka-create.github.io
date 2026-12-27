@@ -40,12 +40,13 @@ export function plinthExtension(s,side){
 }
 export function plinthBoards(s,panel=plinthPanel(s)){
  if(!panel)return [];
- const separate=s.feet.toeMode==='sections'&&s.sections>1;
+ const arranged=!s.kitchenModel&&!s.desk&&!s.coupeMS161;
+ const separate=(s.feet.toeMode==='sections'||(arranged&&panel.width>2780&&!s.feet.toeMode))&&s.sections>1;
  const cuts=separate?sectionSpans(s).slice(1).map(b=>Math.round(b.left)-s.width/2):[];
  const edges=[panel.x-panel.width/2,...cuts,panel.x+panel.width/2];
  const parts=edges.slice(1).map((right,i)=>{
   const left=edges[i],width=right-left;
-  if(s.feet.toeMode&&width>2780)throw Error('Максимальная длина планки 2780 мм. Разделите цоколь по секциям.');
+  if(arranged&&width>2780)throw Error('Максимальная длина планки 2780 мм. Разделите цоколь по секциям.');
   return {...panel,width,x:(left+right)/2,key:separate?'plinth-section-'+(i+1):'plinth',label:separate?'Цоколь · секция '+(i+1):'Цоколь'};
  });
  for(const side of ['left','right']){

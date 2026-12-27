@@ -1199,6 +1199,11 @@ export class AssistantUI{
  }
  preparePlan(action,spec,fields,options){
   const adapter=this.app.adapter;
+  if(action==='update'&&this.current?.metadata.row?.arranged&&this.current.metadata.row.plinthGroup){
+   const old=this.current.metadata.spec;
+   if(['width','depth','elevation','thickness','feet','surround','bottomFit'].some(k=>!sameAssistantSpec(old[k],spec[k])))
+    throw Error('Изменится общий цоколь. Разъедините планки в разделе «Расстановка мебели» перед изменением корпуса.');
+  }
   if(action!=='update'||!this.current?.metadata.row||this.current.metadata.row.arranged)return prepareAssistantPlan(adapter,{action,spec},options);
   const {group_id:id,row:position}=this.current.metadata,row=readWardrobeRow(adapter,position.wall);
   const entry=row.cabinets.find(c=>c.id===id);

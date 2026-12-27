@@ -51,6 +51,8 @@ export function cabinetChange(adapter,id,offset){
  const segments=splitPlinths(adapter.items),members=segments.filter(i=>cabinetId(i)===id);
  if(!id||!members.length)throw Error('Выберите шкаф целиком.');
  const meta=members[0].assistant_carcass;
+ if(meta.row?.arranged&&meta.row.plinthGroup)
+  throw Error('У изделия общий цоколь. Переместите весь ряд или разъедините планки в разделе «Расстановка мебели».');
  const others=segments.filter(i=>cabinetId(i)!==id&&i.kitchen_trim?.cabinet_id!==id);
  const memberIds=new Set(members.map(i=>i.item_id));
  const dependent=others.find(it=>it.blank_binding&&[it.blank_binding.left_id,it.blank_binding.right_id].some(key=>memberIds.has(key)));

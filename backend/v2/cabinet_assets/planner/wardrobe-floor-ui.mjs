@@ -88,7 +88,7 @@ export function drawFloor(ui,built){
  const s=ui.fields;
  if(!supportsFloorDoor(s))return;
  const leg=plinthFoot(s),p=footHeight(s),g=s.front&&s.feet.floorGap!=null?s.feet.floorGap:suggestion(s);
- const inset=leg?plinthInset(s):s.feet.front;
+ const inset=leg?plinthInset(s):s.feet.front,showToe=!!leg&&s.feet.toeMode!=='none';
  const text=ui.form.querySelector('[data-floor-summary]');
  const axis=ui.form.querySelector('[data-floor-axis]');
  if(axis)axis.textContent='От края корпуса до оси передних ножек '+mm(s.feet.front)+'. При изменении отступа ножки и присадка смещаются вместе.';
@@ -114,10 +114,10 @@ export function drawFloor(ui,built){
  if(ink)root.style.setProperty('--pane',ink);else root.style.removeProperty('--pane');
  if(toe)root.style.setProperty('--toe',toe);else root.style.removeProperty('--toe');
  const svg=(w,h,caption,art)=>'<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+caption+'" xmlns="http://www.w3.org/2000/svg">'+art+'</svg>';
- root.innerHTML=svg(306,358,'Сравнение нижнего края распашных дверей',elevation(306,358,p,g,normal,leg,s,built,body))+
-   svg(358,358,'Разрез сбоку для варианта в пол',leg?section(358,358,p,g,material,inset,Number(s.thickness)):regulator(358,358,g,inset,s.bottomFit));
- const detail=leg?'Цоколь '+mm(p-plinthClearanceMm)+' · зазор сверху '+mm(plinthClearanceMm)+' · '+(inset?'отступ '+mm(inset):'заподлицо'):labelEnd+' · 10 мм · без цоколя';
- text.textContent=(s.front?'Выбрано «'+(mode?'В пол':'По корпусу')+'» · от пола '+mm(active)+(mode?' · ниже дна на '+mm(p-g):'')+'. ':'Пример для распашных дверей. ')+detail+(id&&leg?' · Через стекло может быть виден цоколь.':'');
+ root.innerHTML=svg(306,358,'Сравнение нижнего края распашных дверей',elevation(306,358,p,g,normal,showToe,s,built,body))+
+   svg(358,358,'Разрез сбоку для варианта в пол',leg?section(358,358,p,g,material,inset,Number(s.thickness),showToe):regulator(358,358,g,inset,s.bottomFit));
+ const detail=leg&&!showToe?'Без цоколя · опоры '+mm(p):leg?'Цоколь '+mm(p-plinthClearanceMm)+' · зазор сверху '+mm(plinthClearanceMm)+' · '+(inset?'отступ '+mm(inset):'заподлицо'):labelEnd+' · 10 мм · без цоколя';
+ text.textContent=(s.front?'Выбрано «'+(mode?'В пол':'По корпусу')+'» · от пола '+mm(active)+(mode?' · ниже дна на '+mm(p-g):'')+'. ':'Пример для распашных дверей. ')+detail+(id&&showToe?' · Через стекло может быть виден цоколь.':'');
 }
   const mm=n=>String(+Number(n).toFixed(1)).replace('.',',')+' мм';
   const paint=c=>c.startsWith('--')?'var('+c+')':c;
@@ -204,7 +204,7 @@ function elevation(w,h,p,g,normal,leg,s,built,boardColor){
  }
  return out;
 }
-  function section(w,h,p,g,material,inset,thickness){
+  function section(w,h,p,g,material,inset,thickness,showToe){
     const glass=material!=='solid';
     const y=h-41,scale=Math.min((h-157)/p,(w-157)/(103+Math.min(inset,72)),1.83);
     const s=scale,base=y-s*p,end=y-s*g,left=75+(w-310)*.045,th=18*s;
@@ -224,8 +224,8 @@ function elevation(w,h,p,g,normal,leg,s,built,boardColor){
     for(let i=12;i<=25;i+=3)z+=line(ax-14*s,y-i*s,ax+14*s,y-(i+.8)*s,'--al',.7);
     z+=box(ax-18*s,y-11*s,36*s,6*s,'--edge','--al',.9,1);
     z+=box(ax-23*s,y-5*s,46*s,5*s,'--al','--al',.9,1);
-    z+=box(pl+thickness*s,base+.5*p*s,17*s,6*s,'--rule','--edge',.8);
-    z+=box(pl,base+plinthClearanceMm*s,thickness*s,(p-plinthClearanceMm)*s,'url(#mfDoorChat)','--base',1.2);
+    if(showToe)z+=box(pl+thickness*s,base+.5*p*s,17*s,6*s,'--rule','--edge',.8);
+    if(showToe)z+=box(pl,base+plinthClearanceMm*s,thickness*s,(p-plinthClearanceMm)*s,'url(#mfDoorChat)','--base',1.2);
     const jump=glass?glassX:left+th/2;
     if(glass){
       const bot=end-22*s;
@@ -242,9 +242,11 @@ function elevation(w,h,p,g,normal,leg,s,built,boardColor){
     z+=line(left,end,left+th,end,'--face',2);
     z+=label(left-9,58,'Фасад','mf-note','end')+line(left-5,54,jump,54,'--edge')+dot(jump,54,'--face');
     const guide=top-40;
+    if(showToe){
     z+=label(body+8,guide-8,inset?'Отступ '+mm(inset):'Заподлицо','mf-note','start');
     z+=path('M'+body+' '+guide+'V'+top+'M'+pl+' '+guide+'V'+(base+2*s),'--tick',.85,'none','stroke-dasharray="3 3"');
     z+=line(body,guide,pl,guide,'--ink')+dot(body,guide)+dot(pl,guide);
+    }
     const bx=body+(boardRight-body)*.63;
     z+=label(bx,top-19,'Дно корпуса','mf-note')+line(bx,top-13,bx,top+th/2)+dot(bx,top+th/2,'--edge');
     z+=floor(9,w-9,y,8);
@@ -258,7 +260,7 @@ function elevation(w,h,p,g,normal,leg,s,built,boardColor){
     z+=label(dx-8,y+24,'Зазор','mf-note','end');
     z+=line(boardRight,base,dim+4,base,'--edge')+span(dim,base,y);
     z+=label(dim+8,(base+y)/2-4,'Опора','mf-note','start')+label(dim+8,(base+y)/2+12,mm(p),'mf-note','start');
-    z+=label(pl+th/2,y+26,'Цоколь','mf-note')+line(pl+th/2,y-13,pl+th/2,y+12,'--base')+dot(pl+th/2,y-13,'--base');
+    if(showToe)z+=label(pl+th/2,y+26,'Цоколь','mf-note')+line(pl+th/2,y-13,pl+th/2,y+12,'--base')+dot(pl+th/2,y-13,'--base');
     z+=label(w-12,y+25,'Пол','mf-note','end');
     return z;
   }

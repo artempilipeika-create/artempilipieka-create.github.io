@@ -142,6 +142,7 @@ function rebuild(adapter,unit,spec){
 export function toePlan(adapter,items,ids,settings={}){
  const mode=settings.mode??'shared',shared=mode==='shared',breaks=new Set(settings.breaks??[]);
  const selected=members(items,ids).sort((a,b)=>a.x-b.x);
+ if(!['whole','sections','shared','separate','none'].includes(mode))fail('Выберите конструкцию цоколя.');
  if(shared&&selected.length<2)fail('Для общего цоколя выберите хотя бы два изделия.');
  const set=new Set(ids),first=selected[0];
  if(shared&&selected.some(o=>o.r!==first.r))fail('Поверните изделия в одном направлении.');

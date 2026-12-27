@@ -64,6 +64,9 @@ export class PlacementView{
   const sun=new THREE.DirectionalLight('#fff6ef',1.67);sun.position.set(-3,4,4);this.scene.add(sun);
   const rim=new THREE.DirectionalLight('#e7f2ff',.6);rim.position.set(3,2,2);this.scene.add(rim);
   this.adapter={room:app.adapter.room,items:[],get state(){return app.adapter.state;},template:()=>null,material:id=>app.adapter.material(id)};
+  this.plankTint=new THREE.MeshStandardMaterial({color:'#1d775b',roughness:.78});
+  this.postTint=new THREE.MeshStandardMaterial({color:'#d2a263',roughness:.8});
+  this.profileLine=new THREE.LineBasicMaterial({color:'#65380d'});
   this.factory=new MeshFactory(this.adapter,()=>this.invalidate());
   this.factory.onGeometryReady=()=>this.invalidate();
   this.target=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true,samples:Math.min(2,owner.renderer.capabilities.maxSamples)});
@@ -96,8 +99,20 @@ export class PlacementView{
    if(!e||e.key!==key){
     if(e)this.factory.release(e.group);
     e={key,group:this.factory.build(it)};this.entries.set(it.item_id,e);this.scene.add(e.group);
+    const panel=e.group.children.find(m=>m.isMesh&&String(m.userData.geometryKey||'').startsWith('wardrobe-cut:'));
+    if(it.blank_plinth_notch&&panel){
+     e.outline=new THREE.LineSegments(new THREE.EdgesGeometry(panel.geometry,3),this.profileLine);
+     e.outline.userData.ownGeometry=true;panel.add(e.outline);
+    }
    }
    this.factory.position(e.group,it);this.factory.updateAppearance(e.group,it);
+   if(e.outline)e.outline.visible=ui.stage==='toe';
+   if(ui.stage==='toe'&&ui.sel.includes(idOf(it))){
+    const board=/:plinth(?:-|$)/.test(it.item_id);
+    if(board||it.blank_plinth_notch)e.group.traverse(m=>{
+     if(m.isMesh&&(board||String(m.userData.geometryKey||'').startsWith('wardrobe-cut:')))m.material=board?this.plankTint:this.postTint;
+    });
+   }
    if(ui.detail&&ui.explode){
     const seam=units.filter(o=>ui.sel.includes(o.id))[ui.joint];
     const side=units.find(o=>o.id===idOf(it)).cx<=seam.cx?-1:1;
@@ -232,7 +247,7 @@ export class PlacementView{
   for(const e of this.entries.values())this.factory.release(e.group);
   this.entries.clear();this.factory.dispose();this.factory=null;this.target.dispose();this.image=null;
   for(const o of [this.shadows,this.floor]){o.geometry.dispose();o.material.dispose()}
-  this.shadows.dispose();this.shadowTexture.dispose();
+  this.shadows.dispose();this.shadowTexture.dispose();this.plankTint.dispose();this.postTint.dispose();this.profileLine.dispose();
  }
  dispose(){this.resize.disconnect();this.release()}
 }

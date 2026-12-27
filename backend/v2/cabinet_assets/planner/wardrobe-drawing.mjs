@@ -113,7 +113,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    return '<g data-drag-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" data-scale="'+k+'" role="button" tabindex="0" aria-label="Переместить ручку · '+title+'"><title>Ручка AKS '+setting.article+'</title>'+paint+'<path d="'+path+'" stroke="transparent" stroke-width="12"/></g>';
  }
  const ordered=built.parts.filter(p=>p.item.blank_axis!=='front'||p.key.startsWith('drawer-')).sort((a,b)=>panelOrder(a)-panelOrder(b));
- function panelOrder(p){return (p.key==='back'||p.key==='mezz-back')?-3:p.key.endsWith('-face')?3:p.key==='plinth'?2:0;}
+ function panelOrder(p){return (p.key==='back'||p.key==='mezz-back')?-3:p.key.endsWith('-face')?3:p.key.startsWith('plinth')?2:0;}
  for(const {key,item} of ordered){
    const q=panel(item);if(q.y>=height)continue;
    const grey=(key==='back'||key==='mezz-back')?'#edece5':wood;

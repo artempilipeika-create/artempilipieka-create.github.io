@@ -46,11 +46,12 @@ def validate_row_plinths(items):
         if not mode:
             continue
         s=m.spec
-        require(not (s.kitchenModel or s.coupeMS161 or s.desk ) and s.recipe in ('shelves','divided'))
+        require(not (s.kitchenModel or s.coupeMS161 or s.desk) and s.recipe in ('shelves','divided'))
         if mode=='separate':
             require(not it.blank_plinth_run)
             continue
-        require(s.feet and s.feet.article in PLINTH_FEET and not it.blank_plinth_joint)
+        require(s.feet and s.feet.article in PLINTH_FEET and not it.blank_plinth_joint
+                and s.feet.toeMode not in ('sections','none'))
         require(groups.setdefault(m.group_id,m)==m)
         if it.item_id==str(m.group_id)+':plinth':
             boards.append(it)
@@ -69,6 +70,7 @@ def validate_row_plinths(items):
             group=groups.get(ident)
             require(group and group.row.plinthGroup==m.row.plinthGroup and ident not in covered)
             require(not group.row.breakAfter or index==len(ids)-1)
+            require(board.width <= (group.row.plinthLimit or 2780))
             covered.add(ident)
             s=group.spec
             t=s.thickness

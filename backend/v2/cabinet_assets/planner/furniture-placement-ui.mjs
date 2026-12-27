@@ -42,6 +42,30 @@ export function localToeChoices(wizard,host){
  }catch(e){art.textContent=e.message}
  host.append(art);
 }
+// The M6 socket is in the supporting end itself. Show the real contact area before
+// proposing any recess. Its 10 mm lift cannot carry a standard under-base board.
+function endFootDetail(u,rows,mode){
+ const root=el('div','fp-art'),diagram=el('div','fp-diagram');
+ const t=u.spec.thickness,axis=u.spec.feet.front,adjacent=rows.find(o=>o!==u&&o.spec.feet?.article==='118779');
+ const pitch=adjacent?(t+adjacent.spec.thickness)/2:t;
+ const center=260,scale=Math.min(3,170/(axis+15)),z=23+axis*scale;
+ const side=(x,width)=>'<rect x="'+(x-width*scale/2)+'" y="23" width="'+(width*scale)+'" height="'+(axis*scale+40)+'" fill="#d9e7da" stroke="#688875"/>';
+ const foot=x=>'<circle cx="'+x+'" cy="'+z+'" r="'+10*scale+'" fill="#d6af7c" stroke="#89531c"/><circle cx="'+x+'" cy="'+z+'" r="'+4*scale+'" fill="#8d632f"/>';
+ const l=center-(adjacent?pitch*scale/2:0),r=center+pitch*scale/2;
+ const point=mode==='shared'||mode==='whole',y=23+32*scale;
+ const plank=mode==='none'?'':point?'<rect x="36" y="'+y+'" width="448" height="'+18*scale+'" fill="#267852" opacity=".7"/>':
+   '<path d="M36 '+y+'H'+(l-t*scale/2)+'M'+(r+t*scale/2)+' '+y+'H484" stroke="#267852" stroke-width="'+18*scale+'"/>';
+ diagram.innerHTML='<svg viewBox="0 0 520 '+(z+68)+'" role="img" aria-label="Вид снизу на пятку М6 и контрольную планку">'+
+    side(l,t)+(adjacent?side(r,adjacent.spec.thickness):'')+plank+foot(l)+(adjacent?foot(r):'')+
+    '<g fill="#203d31" font-size="14"><text x="34" y="17">Вид снизу · М6</text><text x="350" y="17">Пятка Ø20 мм</text>'+
+    '<text x="35" y="'+(z+32)+'">До оси '+fmt(axis)+' мм</text></g></svg>';
+ root.append(diagram);
+ const info=el('div','fp-diagram');info.append(el('strong','','Торцевая опора · артикул 118779'));
+ info.append(el('p','fp-small','Подъём 10 мм. Для планки 80 мм нужен проём 80 мм. Верхний зазор 3 мм и вырез R5 здесь не применяются.'));
+ if(adjacent&&pitch<20)info.append(el('p','fp-small','При совпадении осей пятки перекроются на '+fmt(20-pitch)+' мм.'));
+ if(point)info.append(el('p','fp-small',Math.abs(axis-41)<19?'При отступе 32 мм планка 18 мм попадает на пятку.':'Показан пример с отступом 32 мм и толщиной 18 мм.'));
+ root.append(info);return root;
+}
 export class PlacementUI{
  constructor(rowEditor){
   this.editor=rowEditor;this.app=rowEditor.app;this.stage='select';
@@ -254,6 +278,8 @@ export class PlacementUI{
    options.append(seams);
    if(this.error?.includes('линия')||setup.align)options.append(button('Выровнять планки и передние опоры по первому изделию',()=>{setup.align=!setup.align;this.updateToe()},false,false,setup.align));
   }
+  const end=rows.find(o=>o.spec.feet?.article==='118779');
+  if(end)options.append(endFootDetail(end,rows,setup.mode));
   const posts=el('div','fp-posts');
   for(const u of rows){
    const f=u.spec.feet;if(!plinthFoot(u.spec))continue;
