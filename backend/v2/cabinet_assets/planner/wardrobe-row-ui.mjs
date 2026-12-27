@@ -1,3 +1,5 @@
+import {PlacementUI} from './furniture-placement-ui.mjs';
+import {rowToeControls} from './wardrobe-row-toe-ui.mjs';
 import {applyAssistantPlan} from './assistant-model.mjs';
 import {readWardrobeRow,remainingWidth,appendWardrobe,equalWardrobes,prepareWardrobeRow,rowWalls,wallLength} from './wardrobe-row.mjs';
 import {alignmentControls,validateAlignment} from './wardrobe-shelf-alignment.mjs';
@@ -71,8 +73,8 @@ export class WardrobeRowUI{
   this.wizard=wizard;this.app=wizard.app;
   this.dialog=node('dialog');this.dialog.id='wardrobe-row-dialog';this.dialog.className='assistant-wizard wardrobe-row-dialog';
   this.dialog.setAttribute('aria-labelledby','wardrobe-row-title');document.body.append(this.dialog);
-  this.launch=button('Ряд шкафов',()=>this.open());this.launch.className='secondary';this.launch.id='planner-wardrobe-row';
-  wizard.photoButton.before(this.launch);
+  this.launch=button('Шкафы вдоль стены',()=>this.open());this.launch.className='secondary';this.launch.id='planner-wardrobe-row';
+  wizard.photoButton.before(this.launch);this.placement=new PlacementUI(this);
  }
  open(seed){
   if(!this.app.interaction.editable()){this.app.adapter.status('Сначала задайте размеры помещения.');return;}
@@ -95,9 +97,9 @@ export class WardrobeRowUI{
   try{fn();if(this.dialog.open)this.render();}catch(error){this.render();this.status.textContent=error.message;}
  }
  render(){
-  const {row,dialog}=this,room=this.app.adapter.room;
+  const {row,dialog}=this,room=this.app.adapter.room,previousScroll=dialog.scrollTop;
   dialog.replaceChildren();
-  const header=node('div');header.className='assistant-head';const title=node('h2','Ряд шкафов');title.id='wardrobe-row-title';
+  const header=node('div');header.className='assistant-head';const title=node('h2','Шкафы вдоль стены');title.id='wardrobe-row-title';
   header.append(title,button('Закрыть',()=>dialog.close()));dialog.append(header);
   const body=node('div');body.className='wardrobe-row-body';dialog.append(body);
   const placement=node('div');placement.className='wardrobe-row-fields';body.append(placement);
@@ -107,7 +109,7 @@ export class WardrobeRowUI{
    input.value=String(value);input.onchange=()=>this.action(()=>change(input.value),input,value);wrap.append(input);parent.append(wrap);return input;
   };
   const number=(parent,label,value,min,max,change)=>{
-   const wrap=node('label',label),input=node('input');input.type='number';input.min=min;input.max=max;input.step=1;input.required=true;
+   const wrap=node('label',label),input=node('input');input.type='number';input.min=min;input.max=max;input.step=label==='До оси опор, мм'?.5:1;input.required=true;
    input.setAttribute('aria-label',label);input.value=value;
    input.onchange=()=>{if(!input.reportValidity()){input.value=value;return;}this.action(()=>change(input.valueAsNumber),input,value);};
    wrap.append(input);parent.append(wrap);
@@ -132,6 +134,7 @@ export class WardrobeRowUI{
   actions.append(add,button('Разделить проём поровну',()=>this.action(()=>{
    equalWardrobes(room,row);this.selected=Math.max(0,Math.min(this.selected,row.cabinets.length-1));
   })));body.append(actions);
+  rowToeControls(this,body,select,number);
   const c=row.cabinets[this.selected];
   if(c){
    const editor=node('fieldset'),fields=node('div');fields.className='wardrobe-row-fields';
@@ -186,6 +189,7 @@ export class WardrobeRowUI{
   const footer=node('div');footer.className='assistant-footer';
   const apply=button('Применить ряд',()=>this.apply(false)),edit=button('Применить ряд и открыть шкаф',()=>this.apply(true));
   apply.className='assistant-primary';apply.disabled=edit.disabled=!c||free<0;footer.append(apply,edit);dialog.append(footer);
+  dialog.scrollTop=previousScroll;
  }
  apply(edit){
   try{
@@ -197,5 +201,5 @@ export class WardrobeRowUI{
    if(edit)this.wizard.open('update');
   }catch(error){this.status.textContent=error.message;}
  }
- dispose(){this.dialog.remove();this.launch.remove();}
+ dispose(){this.placement.dispose();this.dialog.remove();this.launch.remove();}
 }

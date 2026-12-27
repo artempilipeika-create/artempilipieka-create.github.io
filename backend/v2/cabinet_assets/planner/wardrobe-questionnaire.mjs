@@ -194,6 +194,7 @@ export function wardrobeSpec(f){
  for(const key of ['topFit','bottomFit'])if(f[key]==='overlay')spec[key]='overlay';
  if(f.feet)spec.feet={layout:'width',article:f.feet.article,front:f.feet.front,rear:f.feet.rear,...(f.feet.left==='side'?{left:'side'}:{}),...(f.feet.right==='side'?{right:'side'}:{})};
  if(spec.front&&f.feet?.floorGap!=null&&!f.desk&&!f.dresser&&!f.coupeMS161)spec.feet.floorGap=f.feet.floorGap;
+ if(f.feet?.toeMode&&!f.desk&&!f.coupeMS161)spec.feet.toeMode=f.feet.toeMode;
  if(f.feet?.plinthMaterial)spec.feet.plinthMaterial=f.feet.plinthMaterial;
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];
  refitFrontWidths(spec);

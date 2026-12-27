@@ -1647,6 +1647,16 @@ function resizeAndPlaceBlank(obj,item,log){
  if(tab&&(b.axis!=='side'||T!==18||cuts.length||step||mitre||shelfCuts.length||b.vent||b.edge_grip))
   throw Error('Верхний выступ можно выполнить только на боковине 18 мм.');
  const outline=tab?ceilingStepOutline(W,L,tab,gola):mitre?corniceOutline(W,L,mitre):step?cornerStepOutline(W,L,step):shelfCuts.length?gripShelfOutline(W,L,shelfCuts):gola.length?golaOutline(W,L,gola):blankOutline(W,L,cuts);
+ if(b.plinth_notch){
+  const n=b.plinth_notch,r=n.radius,h=n.height,x=W-n.depth,m=5*(1-Math.SQRT1_2);
+  if(b.axis!=='side'||tab||step||mitre||shelfCuts.length||cuts.length||b.vent||r!==5||
+    !Number.isFinite(n.depth)||!Number.isFinite(h)||x<=0||n.depth<=5||h<=5||
+    !outline[0].line||outline[0].line[2]!==W||!outline[1].line||outline[1].line[0]!==W||
+    outline[1].line[1]!==0||outline[1].line[3]<=h)throw Error('Проверьте контур выреза под общий цоколь.');
+  const high=outline[1].line[3];
+  outline.splice(0,2,{line:[0,0,x,0],edge:2},{line:[x,0,x,h-r],edge:0},
+    {arc:[x,h-r,x+m,h-m,x+r,h],edge:0},{line:[x+r,h,W,h],edge:2},{line:[W,h,W,high],edge:0});
+ }
  for(const segment of outline){
   if(segment.line)panel.Contour.AddLine(...segment.line);
   else{const [x,y,m,n,a,b]=segment.arc;panel.Contour.AddArc3({x,y,z:0},{x:m,y:n,z:0},{x:a,y:b,z:0});}

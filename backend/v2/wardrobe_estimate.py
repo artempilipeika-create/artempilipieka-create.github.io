@@ -489,6 +489,22 @@ def panel_costs(scene, book, lines):
             article = edge.get('article') or ''
             totals[et,article] += (
                 decimal(edge['mm'])/1000 if 'mm' in edge else dimensions[edge['span']]/1000)
+        if notch:=item.get('blank_plinth_notch'):
+            from .wardrobe_plinth import notch_path
+            path=decimal(notch_path(notch))
+            rate=operations.get('mill16to18',{}) if 16<=thickness<=18 else {}
+            lines.add('work','wardrobe-toe-r5:'+str(thickness),'Вырез под общий цоколь · R5',
+                      path/1000,'м',rate.get('price'),record=rate,
+                      reason=None if rate.get('price') is not None else 'Подтвердите стоимость выреза R5')
+            bits=item.get('blank_edge_code') or '0000'
+            if bits[0]=='1':
+                art=(decimal(item.get('blank_edge_thickness_mm',1)),'')
+                if art in totals:
+                    totals[art]+=(path-decimal(notch['height'])-decimal(notch['depth'])+notch['radius'])/1000
+            if bits[2]=='1':
+                art=(decimal(item.get('blank_edge_thickness_mm',1)),'')
+                if art in totals:
+                    totals[art]-=decimal(notch['radius'])/1000
         worktop38 = (thickness == 38 and item.get('estimate_role') == 'counter'
                      and (variant == str(WORKTOP_ID) or board.get('family') == 'countertop'))
         for (edge_t,article),edge_m in totals.items():

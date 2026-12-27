@@ -54,11 +54,14 @@ def item_panels(item, geometry):
             extra['productionNote'] = (f'Цельная боковина. У переднего верхнего угла оставить выступ '
                                        f'{step["projection"]:g} × {step["height"]:g} мм. '
                                        f'Глубина ниже выступа {item["depth"]:g} мм.')
+        if notch:=item.get('blank_plinth_notch'):
+            from .wardrobe_plinth import notch_note
+            extra['productionNote']=notch_note(notch)
         if ident.endswith(':sink-base') and (item.get('assistant_carcass') or {}).get('spec',{}).get('sinkDrawer'):
             width, depth = sink_cutout(item['blank_length_mm'], item['blank_width_mm'])
             extra['productionNote'] = (f'П-образный вырез по центру сзади {width:g} × {depth:g} мм. '
                                        'Боковые полосы 111 мм, перемычка спереди 138 мм.')
-        return [dict(id=ident, name=item['name'], role='blank', cuts=[], **extra,
+        return [dict(id=ident, name='Общий цоколь' if item.get('blank_plinth_run') and ((item.get('assistant_carcass') or {}).get('row') or {}).get('plinth')=='shared' else item['name'], role='blank', cuts=[], **extra,
                      length=item['blank_length_mm'], width=item['blank_width_mm'],
                      thickness=item['blank_thickness_mm'], variant=item.get('body_variant_id'),
                      laminated=item.get('blank_lamination')=='glued_18_18',

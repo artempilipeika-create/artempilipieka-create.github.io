@@ -9,7 +9,7 @@ import {facadeHandleControls} from './wardrobe-door-ui.mjs';
 import {hangerPicker} from './cabinet-hanger-ui.mjs';
 import {defaultBackMount} from './panel-machining.mjs';
 import {backMountControls} from './panel-machining-ui.mjs';
-import {footHeight,plinthPanel} from './plinth-options.mjs';
+import {footHeight,plinthPanel,plinthFoot,plinthBoards} from './plinth-options.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {layoutPreview,showroomSnapshot} from './questionnaire-showroom.mjs';
@@ -59,7 +59,7 @@ function drawing(built,active=-1,interactive=false,closed=true){
  const plinth=plinthPanel(s);
  if(plinth){
    const left=s.feet.left==='side'?s.thickness:0,right=s.feet.right==='side'?s.thickness:0;
-   svg+=rect(left,-leg,plinth.width,plinth.height,'#c6bbac');
+   for(const p of plinthBoards(s,plinth))svg+=rect(w/2+p.x-p.width/2,-leg,p.width,p.height,'#c6bbac');
    if(left)svg+=rect(0,-leg,left,leg,'#eeeae3');if(right)svg+=rect(w-right,-leg,right,leg,'#eeeae3');
  }
  else if(leg)for(const edge of [25,w-50])svg+=rect(edge,-leg,25,leg,'#8b8275');
@@ -310,7 +310,7 @@ function body(ui){
  ui.gluePanelControls(shell);
  const mounting=el('details');mounting.append(el('summary','Крепёж крышки, корпуса и стоек'));
  ui.jointQuestionnaire(mounting);ui.form.append(mounting);
- if(f.dresser.installation==='floor'){ui.footControls();if(plinthPanel(f))ui.plinthControls();}
+ if(f.dresser.installation==='floor'){ui.footControls();if(plinthFoot(f))ui.plinthControls();}
 }
 function sections(ui){
  const f=ui.fields;

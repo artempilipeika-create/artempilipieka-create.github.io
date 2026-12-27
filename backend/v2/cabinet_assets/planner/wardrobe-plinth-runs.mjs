@@ -1,3 +1,4 @@
+import {rowToeMode,mergeRowToes,unmergeRowToes} from './wardrobe-plinth-link.mjs';
 import {halfMm} from './part-size.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {updateBlank} from './blanks-model.mjs?v=20261211-corner-plinth';
@@ -22,9 +23,10 @@ export function splitPlinths(items,include=()=>true){
   const meta=item.assistant_carcass;
   if(!meta||item.item_id!==meta.group_id+':plinth'||!include(item))return item;
   const leg=plinthFoot(meta.spec);
-  if(!leg||![0,2].includes(leg.height-item.height)||item.blank_width_mm!==item.height)return item;
+  if(!leg||meta.spec.feet.toeMode==='none'||![0,2].includes(leg.height-item.height)||item.blank_width_mm!==item.height)return item;
   return updateBlank(item,{blank_width_mm:plinthPanel(meta.spec).height});
  });
+ items=unmergeRowToes(items,include,span);
  if(!items.some(it=>it.blank_plinth_run?.length||it.blank_plinth_joint))return items;
  const groups=new Map(items.filter(it=>it.assistant_carcass).map(it=>[it.assistant_carcass.group_id,it.assistant_carcass]));
  return items.flatMap(item=>{
@@ -80,7 +82,7 @@ function fitCornerSegments(items){
 }
 
 const kitchenPlinth=it=>autoPlinth(it)&&/^(base|tall)-/.test(it.assistant_carcass.spec.kitchenModel);
-const stockLength=it=>it.body_variant_id===DEFAULT_MATERIALS.body_variant_id&&it.assistant_carcass.spec.kitchenModel?2780:3000;
+const stockLength=it=>!it.assistant_carcass.spec.kitchenModel?2780:it.body_variant_id===DEFAULT_MATERIALS.body_variant_id&&it.assistant_carcass.spec.kitchenModel?2780:3000;
 
 function extendUnderTrims(items){
  const trims=items.filter(it=>it.kitchen_trim);
@@ -111,9 +113,10 @@ function extendUnderTrims(items){
 
 export function joinPlinths(items,include=autoPlinth){
  items=extendUnderTrims(fitCornerSegments(items));
+ if(include===autoPlinth)items=mergeRowToes(items,span,autoPlinth);
  const rows=new Map(),replacements=new Map();
  for(const it of items){
-  if(!include(it)||it.blank_plinth_run)continue;
+  if(!include(it)||it.blank_plinth_run||rowToeMode(it)||it.assistant_carcass.spec.feet?.toeMode)continue;
   const p=localPoint(it,it.rotation);
   const row=JSON.stringify([it.rotation,p.z,it.elevation_mm,it.height,it.depth,it.body_variant_id,it.blank_edge_thickness_mm]);
   if(!rows.has(row))rows.set(row,[]);

@@ -1,3 +1,4 @@
+import {sectionSpans} from './wardrobe-layout.mjs';
 import models from './plinth-feet.json' with {type:'json'};
 
 import {decorFoot} from './decor-feet.mjs';
@@ -13,7 +14,7 @@ export const supportsFloorDoor=s=>!s.kitchenModel&&!s.desk&&!s.dresser&&!s.coupe
 // in the local model too, to keep drawing, drilling and blank elevations positive.
 export const deferredFootLift=s=>s.feet?.article==='118779'&&s.feet.floorGap==null?10:0;
 export const plinthInset=s=>s.feet.front-30-Number(s.thickness);
-export const isToe=key=>/^plinth(?:-left|-right)?$/.test(key);
+export const isToe=key=>/^plinth(?:-left|-right|-section-[1-9])?$/.test(key);
 export function plinthMaterial(s,options){
  const choice=s.feet?.plinthMaterial;
  return choice==='front'?options.frontMaterialId:choice||options.bodyMaterialId;
@@ -24,7 +25,7 @@ export const floorSide=(spec,key)=>Boolean(plinthFoot(spec)&&spec.feet[key]==='s
 export const plinthClearanceMm=3;
 export function plinthPanel(spec){
  const leg=plinthFoot(spec);
- if(!leg)return null;
+ if(!leg||spec.feet.toeMode==='none')return null;
  const height=leg.height-plinthClearanceMm;
  // A floor-standing side interrupts the run. Its outer segment is a
  // separate blank, otherwise the continuous board reaches the wall.
@@ -39,7 +40,14 @@ export function plinthExtension(s,side){
 }
 export function plinthBoards(s,panel=plinthPanel(s)){
  if(!panel)return [];
- const parts=[{...panel,key:'plinth',label:'Цоколь'}];
+ const separate=s.feet.toeMode==='sections'&&s.sections>1;
+ const cuts=separate?sectionSpans(s).slice(1).map(b=>Math.round(b.left)-s.width/2):[];
+ const edges=[panel.x-panel.width/2,...cuts,panel.x+panel.width/2];
+ const parts=edges.slice(1).map((right,i)=>{
+  const left=edges[i],width=right-left;
+  if(s.feet.toeMode&&width>2780)throw Error('Максимальная длина планки 2780 мм. Разделите цоколь по секциям.');
+  return {...panel,width,x:(left+right)/2,key:separate?'plinth-section-'+(i+1):'plinth',label:separate?'Цоколь · секция '+(i+1):'Цоколь'};
+ });
  for(const side of ['left','right']){
   const width=plinthExtension(s,side);
   if(!width||!floorSide(s,side))continue;

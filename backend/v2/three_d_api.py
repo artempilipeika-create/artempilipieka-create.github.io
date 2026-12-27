@@ -330,6 +330,12 @@ def kitchen_panel_grip(spec, key):
     return article, edge
 
 
+class PlinthNotch(StrictModel):
+    depth: float = Field(gt=5,lt=1200,multiple_of=.5,strict=True)
+    height: int = Field(ge=40,le=300,strict=True)
+    radius: Literal[5]
+
+
 class CeilingStep(StrictModel):
     """Front projection of a one-piece post above the closed doors."""
     projection: float = Field(gt=0, le=100, multiple_of=0.1)
@@ -520,6 +526,7 @@ class FurnitureItem(StrictModel):
     blank_axis: Literal['horizontal','side','back','front']|None=None
     blank_edge_code: str|None=Field(default=None,pattern=r'^[01]{4}$')
     blank_edge_overrides: str|None=Field(default=None,pattern=r'^[01-]{4}$',exclude_if=lambda v:v is None)
+    blank_plinth_notch: PlinthNotch|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_ceiling_step: CeilingStep|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_vent: VentCut|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_machining: PanelCutList|None=Field(default=None,exclude_if=lambda v:v is None)
@@ -1472,6 +1479,8 @@ class Scene(StrictModel):
         for spec,keys in sliding.values():
             if not {'left','right','top'}<=keys or spec.bottomFit!='none' and 'bottom' not in keys:
                 raise ValueError('Проверьте границы проёма шкафа-купе.')
+        from .wardrobe_plinth import validate_row_plinths
+        validate_row_plinths(self.items)
         _validate_back_seams(self.items)
         _validate_trim_facade_levels(self.items)
         cabinet_ids={str(i.assistant_carcass.group_id) for i in self.items

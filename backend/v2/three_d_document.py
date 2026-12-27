@@ -1099,6 +1099,9 @@ def render(name,scene,materials,preview_png=None,module_previews=None):
         title=f"{i}. {it.get('name') or MODULES.get(it.get('module_type'),'Модуль')} · {it.get('width')} x {it.get('height')} x {it.get('depth')} мм"
         body=materials.get(str(it.get('body_variant_id')),'Не выбран');front='Стекло 4 мм / Z1' if (wall_special_variant(it) or {}).get('family','').startswith('vitrine') else 'Без фасада' if open_tall_variant(it) else 'Стекло 4 мм / Z1 чёрный' if vitrine_variant(it) else materials.get(str(it.get('front_variant_id')),'Не выбран')
         hardware,note=hardware_for(it,extra_plinth_foot=it.get('item_id') in extra_foot_hosts)
+        if cut:=it.get('blank_plinth_notch'):
+            from .wardrobe_plinth import notch_note
+            note=' '.join(filter(None,[note,notch_note(cut)]))
         if kit := kits.get(it.get('item_id')):
             hardware = [*hardware, *kit['rows']]
             mounting = [f"Группа {i}: {g['watts']:g} Вт, блок {g['rated']} Вт" for i, g in enumerate(kit['groups'], 1)]

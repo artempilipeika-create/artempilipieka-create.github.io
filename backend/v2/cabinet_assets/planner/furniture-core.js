@@ -1391,6 +1391,21 @@
       coords.every(([u,v,t])=>inside(u,c.offset||0,(c.offset||0)+c.width)&&
         inside(v,c.start||0,host.blank_length_mm-(c.end||0))&&inside(c.face?T-t:t,0,c.depth)));
   }
+  // The only permitted overlap is the portion of a matching row board inside its routed recess.
+  function fittedRowToe(a,b){
+    const side=a.blank_plinth_notch?a:b,board=side===a?b:a,n=side.blank_plinth_notch;
+    if(!n||side.blank_axis!=='side'||board.blank_axis!=='back'||!board.item_id.endsWith(':plinth')||
+      side.rotation!==board.rotation||n.radius!==5||side.assistant_carcass?.spec.kitchenModel||
+      board.assistant_carcass?.spec.kitchenModel||side.assistant_carcass?.row?.plinth!=='shared'||
+      side.assistant_carcass.row.plinthGroup!==board.assistant_carcass?.row?.plinthGroup)return false;
+    const owner=board.assistant_carcass.group_id,member=side.assistant_carcass.group_id;
+    if(!(board.blank_plinth_run??[owner]).includes(member)||!['left','right'].some(k=>side.item_id===member+':'+k))return false;
+    const p=rotateXZ(board.x-side.x,board.z-side.z,-side.rotation);
+    const gap=p.z-board.depth/2-(side.depth/2-n.depth);
+    const above=side.elevation_mm+n.height-board.elevation_mm-board.height;
+    return gap>=.999&&above>=2.999&&board.elevation_mm===side.elevation_mm&&
+      Math.abs(p.x)+side.width/2<=board.width/2+.001&&Math.max(0,5-gap)**2+Math.max(0,5-above)**2<=25.00001;
+  }
   function placementError(it,items,room){
     if(![it.x,it.z,it.width,it.height,it.depth,elevation(it,room)].every(Number.isFinite))return 'Некорректные размеры или положение';
     if(it.modus_pa02){
@@ -1433,7 +1448,7 @@
         movement=(a||v).label+' · полному открыванию мешает «'+(a?x:it).name+'». Измените положение.';
         return true;
       }
-      return overlaps(b,box)&&!fittedBackOverlap(it,x,b,box);
+      return overlaps(b,box)&&!fittedBackOverlap(it,x,b,box)&&!fittedRowToe(it,x);
     });
     return movement||(other?'Пересечение: '+other.name:'');
   }

@@ -1,3 +1,4 @@
+import {toeNotchNote} from './wardrobe-plinth-link.mjs';
 import {mountedPlan} from './modus-runs.mjs';
 import {kitchenKBPlans,nativeKB} from './kitchen-upper-kb.mjs';
 import {choicesFor} from './modus-options.mjs';
@@ -74,7 +75,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
  const tab=it.blank_ceiling_step;
  // The donor is centred on the entire stock. Preserve the back edge at all rotations.
  const delta=worldPoint({x:0,z:(tab?.projection??0)/2},it.rotation||0);
- const workshopNote=tab?ceilingStepNote(it):it.blank_vent?'Сквозной вырез Ø'+it.blank_vent.diameter+' мм · центр по ширине '+it.blank_vent.u+' мм, по длине '+it.blank_vent.v+' мм.':it.blank_front_material==='mdf'?'МДФ 12 мм · EXPANDO T · два Ø10 × 6 на петлю. Окраска плоскостей и торцов.':
+ const workshopNote=it.blank_plinth_notch?toeNotchNote(it):tab?ceilingStepNote(it):it.blank_vent?'Сквозной вырез Ø'+it.blank_vent.diameter+' мм · центр по ширине '+it.blank_vent.u+' мм, по длине '+it.blank_vent.v+' мм.':it.blank_front_material==='mdf'?'МДФ 12 мм · EXPANDO T · два Ø10 × 6 на петлю. Окраска плоскостей и торцов.':
   it.blank_front_material?'CRISTALLO · '+material.name+' · полировка четырёх торцов, приклейка площадок без сверления.':
   key.startsWith('fold-return-door-')?'Складная пара · планка 173L6100, присадка 37 мм от ближнего торца.':
   key==='dishwasher-face'?'Присадка фасада по карте выбранной посудомойки. Профиль Gola крепится к соседним корпусам.':
@@ -108,7 +109,7 @@ export function blankNativeItem(it,material,items=[],liraArticles=[]){
   const article=liraArticles[i]??m.profile?.stock.find(s=>s.length_mm>=length)?.article??m.led_article;
   return m.label+(article?' · арт. '+article:'')+' · паз '+op.width+' × '+op.depth+' мм · длина '+length+' мм';
  }),it.blank_edge_pull&&!it.blank_edge_pull.grooveWidth?'Врезная ручка '+(it.blank_edge_pull.article.startsWith('TW ')?'Modus ':'AKS ')+it.blank_edge_pull.article+' · расчётная посадка, проверить на обрезке перед серией.':''].filter(Boolean).join('\n'),
- blank:{schema:1,...(tab?{ceiling_step:tab}:{}),...(it.blank_vent?{vent:it.blank_vent}:{}),...((tab||!spec||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
+ blank:{schema:1,...(it.blank_plinth_notch?{plinth_notch:it.blank_plinth_notch}:{}),...(tab?{ceiling_step:tab}:{}),...(it.blank_vent?{vent:it.blank_vent}:{}),...((tab||!spec||spec.kitchenHood||spec.kitchenVent||/:drawer-\d+-spacer-(left|right)(?:-layer-[234])?$/.test(it.item_id))&&
    (b.length%1||b.width%1)&&Number.isInteger(2*b.length)&&Number.isInteger(2*b.width)?{size_step_mm:.5}:{}),
  ...(it.blank_front_material?{front_material:it.blank_front_material}:{}),...(stock?{edge_material:stock}:{}),...hangerMachining(it),length:b.length,width:b.width,thickness:b.thickness,axis:b.axis,
  ...(it.blank_machining?.length?{machining:it.blank_machining}:{}),...(it.blank_edge_pull?{edge_grip:nativeGrip(it.blank_edge_pull)}:{}),...(step?{corner_step:step}:{}),

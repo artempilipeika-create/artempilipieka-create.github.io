@@ -9,7 +9,8 @@ import {supportsCarcassJoints} from './carcass-joints.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {lowerBodyHeight} from './wardrobe-trim-layout.mjs';
-import {trimAllowance} from './plinth-options.mjs';
+import {trimAllowance,plinthPanel} from './plinth-options.mjs';
+import {rowWardrobe,toeSegment,linkSegments} from './wardrobe-plinth-link.mjs';
 
 export const rowWalls={A:0,B:90,C:180,D:270};
 const cabinetMinimum=200,automaticMaximum=1200;
@@ -36,7 +37,10 @@ function existingEntry(meta,parts,names){
  const front=parts.find(it=>it.blank_axis==='front'&&it.body_variant_id);
  const fields={...structuredClone(s),sectionShelves:s.sectionShelves?.slice()??Array(s.sections).fill(s.shelves)};
  fields.overallWidth??=s.width+trimAllowance(s);
- return {id,name:names.get(id),fields,originalFields:structuredClone(fields),spec:s,autoFront:meta.row?.autoFront===true,materials:{
+ const board=parts.find(it=>it.item_id===id+':plinth');
+ return {id,name:names.get(id),fields,plinthMaterial:board?.body_variant_id,plinthPVC:board?.blank_edge_thickness_mm,
+  manualToe:!!(board&&(board.production_note||board.blank_machining?.length||board.blank_hook||board.blank_binding||board.blank_edge_code!=='1111')),
+  originalFields:structuredClone(fields),spec:s,autoFront:meta.row?.autoFront===true,materials:{
   bodyMaterialId:byKey('left')??boardOptions.bodyMaterialId,frontMaterialId:front?.body_variant_id??boardOptions.frontMaterialId,
   backMaterialId:byKey('back')??(s.backThickness?null:CARCASS_BACK_MATERIAL_ID),
   drawerMaterialId:parts.find(it=>it.item_id.endsWith('-side-left')&&it.item_id.includes(':drawer-'))?.body_variant_id}};
@@ -47,19 +51,21 @@ export function readWardrobeRow(adapter,wall,seed){
  const groups=new Map(),names=wardrobeNames(adapter.items);
  for(const item of splitPlinths(adapter.items)){
   const m=item.assistant_carcass;
-  if(!m||m.spec.dresser||m.spec.kitchenModel||!['shelves','divided'].includes(m.spec.recipe)||m.position.rotation!==rotation)continue;
+  if(!m||!rowWardrobe(m.spec)||m.spec.dresser||m.row?.arranged||!['shelves','divided'].includes(m.spec.recipe)||m.position.rotation!==rotation)continue;
   if(!groups.has(m.group_id))groups.set(m.group_id,{meta:m,parts:[]});
   groups.get(m.group_id).parts.push(item);
  }
  const possible=[...groups.values()].map(group=>{
   const {meta}=group,box=surroundLayout(meta.spec),p=localPoint(meta.position,rotation);
-  return {...group,start:p.x+span/2-box.width/2,end:p.x+span/2+box.width/2,atWall:Math.abs(p.z-box.depth/2+cross/2)<.51};
+  return {...group,rear:p.z+cross/2-box.depth/2,start:p.x+span/2-box.width/2,end:p.x+span/2+box.width/2,atWall:Math.abs(p.z-box.depth/2+cross/2)<.51};
  }).sort((a,b)=>a.start-b.start);
- let members=possible.filter(g=>g.meta.row?.wall===wall);
+ const selected=seed?.id??adapter.selected?.assistant_carcass?.group_id;
+ const focus=possible.find(g=>g.meta.group_id===selected);
+ let members=possible.filter(g=>g.meta.row?.wall===wall&&(!focus||focus.meta.row?.wall===wall)&&
+  (!focus?.meta.row?.plinthGroup||focus.meta.row.plinthGroup===g.meta.row.plinthGroup));
  if(!members.length){
-  // Adopt only a contiguous run of older cabinets along this wall.
-  const old=possible.filter(g=>!g.meta.row&&g.atWall);
-  const selected=adapter.selected?.assistant_carcass?.group_id;
+  // Select a contiguous straight run even when it is offset from the wall.
+  const old=possible.filter(g=>!g.meta.row&&(focus?Math.abs(focus.rear-g.rear)<.001:g.atWall));
   let start=old.findIndex(g=>g.meta.group_id===selected);
   if(start<0)start=0;
   let end=start;
@@ -68,7 +74,8 @@ export function readWardrobeRow(adapter,wall,seed){
   members=old.slice(start,end+1);
  }
  const saved=members[0]?.meta.row;
- const row={wall,left:saved?.left??Math.max(0,Math.round(members[0]?.start??0)),right:saved?.right??0,
+ const row={wall,plinth:saved?.plinth??'auto',plinthGroup:saved?.plinthGroup??crypto.randomUUID(),
+  rear:members[0]?.rear??0,left:saved?.left??Math.max(0,Math.round(members[0]?.start??0)),right:saved?.right??0,
   originalIds:members.map(g=>g.meta.group_id),stamp:assistantStamp(adapter),cabinets:members.map(g=>existingEntry(g.meta,g.parts,names))};
  if(seed){
   let entry=row.cabinets.find(c=>c.id===seed.id);
@@ -166,11 +173,33 @@ function occupiedEnvelopes(parts){
  }
  return [...occupied,...groups.values()];
 }
+export function previewRowPlinth(row,adapter){
+ let x=0,limit=2780;
+ const parts=row.cabinets.map((c,index)=>{
+  if(c.manualToe)throw Error('Шкаф '+(index+1)+' · у планки есть ручные изменения. Проверьте её до объединения.');
+  const s=c.spec&&sameAssistantSpec(c.fields,c.originalFields)?c.spec:wardrobeSpec(c.fields);
+  const p=plinthPanel(s);
+  if(!p||!rowWardrobe(s))throw Error('Шкаф '+(index+1)+' · выберите накладные опоры под цоколь.');
+  const box=surroundLayout(s);
+  const material=c.editOptions?.bodyMaterialId??c.plinthMaterial??c.materials.bodyMaterialId;
+  const length=Number(adapter?.material?.(material)?.length);
+  if(Number.isInteger(length)&&length>120)limit=Math.min(limit,length-20);
+  const part=toeSegment(c.id,s,x-box.minX+p.x-p.width/2,p.z-box.minZ,rowWalls[row.wall],s.elevation,material,c.plinthPVC??s.edgeThickness);
+  x+=box.width;
+  return part;
+ });
+ if(parts.length<2)throw Error('Для общего цоколя добавьте второй шкаф.');
+ return {...linkSegments(parts,limit,true),limit};
+}
 export function prepareWardrobeRow(adapter,row,selectedId){
  if(row.stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте ряд заново.');
  if(!Object.hasOwn(rowWalls,row.wall)||![row.left,row.right].every(n=>Number.isInteger(n)&&n>=0))throw Error('Введите отступы от стен в целых миллиметрах.');
  if(remainingWidth(adapter.room,row)<0)throw Error('Ряд выходит за правый край проёма. Уменьшите ширину или отступы.');
  const rotation=rowWalls[row.wall],span=wallLength(adapter.room,row.wall),cross=rotation%180?adapter.room.width:adapter.room.depth;
+ const shared=row.plinth==='shared'&&row.cabinets.length>1;
+ const toe=shared?previewRowPlinth(row,adapter):null;
+ const plinthSettings=shared?{plinth:'shared',plinthGroup:row.plinthGroup,plinthLimit:toe.limit}:
+   row.plinth==='separate'?{plinth:'separate'}:{};
  const oldIds=new Set(row.originalIds),oldGroups=new Map();
  let next=[];
  for(const part of splitPlinths(adapter.items)){
@@ -185,7 +214,7 @@ export function prepareWardrobeRow(adapter,row,selectedId){
   try{
    const old=oldGroups.get(entry.id),unchanged=old&&sameAssistantSpec(entry.fields,entry.originalFields);
    const spec=unchanged?entry.spec:wardrobeSpec(entry.fields);
-   const box=surroundLayout(spec),position={...worldPoint({x:x+box.width/2,z:-cross/2+box.depth/2},rotation),rotation,elevation_mm:spec.elevation};
+   const box=surroundLayout(spec),position={...worldPoint({x:x+box.width/2,z:-cross/2+box.depth/2+(row.rear??0)},rotation),rotation,elevation_mm:spec.elevation};
    const envelope=cabinetEnvelope({spec,position,group_id:entry.id,name:entry.name});
    const collision=placementError(envelope,occupied,adapter.room);if(collision)throw Error(collision);
    occupied.push(envelope);x+=box.width;
@@ -193,13 +222,24 @@ export function prepareWardrobeRow(adapter,row,selectedId){
    const draft=Object.create(adapter,{items:{value:items},selected:{value:old?.[0]??null},state:{value:{...adapter.state,items}}});
    const plan=prepareAssistantPlan(draft,{action:old?'update':'create',spec},{
     ...(old?{}:entry.materials),...entry.editOptions,id:entry.id,cabinetName:entry.editOptions?.cabinetName??entry.name,
-    rowPosition:position,row:{wall:row.wall,left:row.left,right:row.right,...(entry.autoFront?{autoFront:true}:{})}});
+    rowPosition:position,row:{wall:row.wall,left:row.left,right:row.right,...plinthSettings,...(entry.autoFront?{autoFront:true}:{})}});
    next=plan.next;
    if(entry.id===selectedId||i===0)selected=plan.items;
    summary.push(plan.items[0].assistant_carcass.name+' · '+box.width+' мм');
   }catch(error){throw Error((entry.name??'Шкаф '+(i+1))+' · '+error.message);}
  }
  next=resolveBlankBindings(joinPlinths(next));
+ if(toe){
+  const index=new Map(next.map(i=>[i.item_id,i]));
+  for(const p of toe.pieces){
+   const b=index.get(p.ids[0]+':plinth');
+   if(!b||Math.abs(b.width-p.hi+p.lo)>.001||!sameAssistantSpec(b.blank_plinth_run??[b.assistant_carcass.group_id],p.ids))
+    throw Error('Проверьте материал, кромку и отступы соседних цоколей. Ряд не изменён.');
+  }
+  for(const [id,n] of toe.cuts)if(!sameAssistantSpec(index.get(id)?.blank_plinth_notch,n))
+    throw Error('Не удалось подтвердить вырез во внутренней стойке.');
+  summary.push('Общий цоколь · '+toe.pieces.map(p=>p.hi-p.lo).join(' + ')+' мм · вырезов '+toe.cuts.size);
+ }
  if(!selected.length)throw Error('Добавьте хотя бы один шкаф.');
  return {stamp:row.stamp,next,items:selected,summary,spec:selected[0].assistant_carcass.spec};
 }

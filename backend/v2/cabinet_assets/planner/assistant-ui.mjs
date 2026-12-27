@@ -13,6 +13,7 @@ import {prepareHeightFields,updateBodySize,trimSides} from './wardrobe-trim-layo
 import {showAlignment} from './front-alignment.mjs';
 import {heightControl,updateHeights,toggleVisiblePost,surroundControls,upperFrontTabs,upperFrontControls} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
+import {localToeChoices} from './furniture-placement-ui.mjs';
 import {WardrobeRowUI} from './wardrobe-row-ui.mjs?v=20261209-compact-tools';
 import {readWardrobeRow,prepareWardrobeRow} from './wardrobe-row.mjs?v=20261211-corner-plinth';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
@@ -118,7 +119,7 @@ export class AssistantUI{
   const status=await this.app.bridge.request('/3d-assistant/status').catch(()=>({available:false,remaining:0}));if(this.disposed)return;
   this.available=status.available;this.remainingCount=status.remaining;
   this.photoRemaining=status.photo_remaining??0;this.photoUnlimited=status.photo_unlimited===true;
-  this.style=el('link');this.style.rel='stylesheet';this.style.href='/account/planner/assistant.css?v=20261210-stage23';document.head.append(this.style);
+  this.style=el('link');this.style.rel='stylesheet';this.style.href='/account/planner/assistant.css?v=20261228-placement';document.head.append(this.style);
   this.furniture=furniturePicker(this);
   this.photo=photoDraftDialog(this);
   this.button=button('Собрать мебель',this.furniture.show);this.button.id='planner-assistant';this.button.className='secondary';
@@ -160,7 +161,7 @@ export class AssistantUI{
   this.coupePanel=el('section');this.coupePanel.className='coupe-access';this.coupePanel.hidden=true;
   this.dialog.append(head,this.mode,this.nav,this.coupePanel,grid,this.output,this.summary,footer,this.remaining);document.body.append(this.dialog);
   this.rowEditor=new WardrobeRowUI(this);
-  this.rowButton=button('Ряд шкафов',()=>{
+  this.rowButton=button('Шкафы вдоль стены',()=>{
    const materialIds=Object.fromEntries(Object.entries(this.materials).filter(([,m])=>m?.variant_id).map(([k,m])=>[k+'MaterialId',m.variant_id]));
    const editing=this.mode.value==='update';
    this.rowEditor.open({id:editing?this.current.metadata.group_id:null,fields:this.fields,materials:materialIds,
@@ -848,9 +849,10 @@ export class AssistantUI{
      this.select(box,label,[['end','До края корпуса / стены'],['side','До стойки в пол',this.fields.bottomFit==='overlay']],this.fields.feet[key]??'end',value=>{
       if(value==='side')this.fields.feet[key]='side';else delete this.fields.feet[key];this.changed();this.render();
      });
+    localToeChoices(this,box);
     plinthSettings(this,box);
     floorControls(this);
-    box.append(el('small','Опора '+current.height+' мм · цоколь с кромкой '+plinthPanel(this.fields).height+' мм · зазор сверху '+plinthClearanceMm+' мм · ПВХ по четырём торцам · '+current.screws+' самореза на опору'));
+    if(plinthPanel(this.fields))box.append(el('small','Опора '+current.height+' мм · цоколь с кромкой '+plinthPanel(this.fields).height+' мм · зазор сверху '+plinthClearanceMm+' мм · ПВХ по четырём торцам · '+current.screws+' самореза на опору'));
  }
  decorChoices(group,models,selected,refresh){
   const choose=(leg,focus)=>{
@@ -1197,7 +1199,7 @@ export class AssistantUI{
  }
  preparePlan(action,spec,fields,options){
   const adapter=this.app.adapter;
-  if(action!=='update'||!this.current?.metadata.row)return prepareAssistantPlan(adapter,{action,spec},options);
+  if(action!=='update'||!this.current?.metadata.row||this.current.metadata.row.arranged)return prepareAssistantPlan(adapter,{action,spec},options);
   const {group_id:id,row:position}=this.current.metadata,row=readWardrobeRow(adapter,position.wall);
   const entry=row.cabinets.find(c=>c.id===id);
   if(!entry)throw Error('Положение шкафа изменилось. Откройте ряд заново.');

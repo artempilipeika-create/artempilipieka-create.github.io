@@ -617,3 +617,95 @@ dialog .article-results button{white-space:normal;text-align:left;width:100%;hei
 #planner-assistant-dialog .mf-floor-art text.mf-value{font-weight:600}
 #planner-assistant-dialog .mf-floor-art path,#planner-assistant-dialog .mf-floor-art rect{vector-effect:non-scaling-stroke;stroke-linejoin:round}
 @container(max-width:590px){#planner-assistant-dialog .mf-floor-art{grid-template-columns:minmax(0,1fr)}}
+#wardrobe-row-dialog .wardrobe-row-toe{display:grid;gap:10px;background:#fafcf9}
+#wardrobe-row-dialog .wardrobe-row-toe>*{margin:0;min-width:0}
+#wardrobe-row-dialog .wardrobe-row-toe legend{color:#174a34;font-weight:650;padding:0 6px}
+#wardrobe-row-dialog .toe-modes{display:flex;gap:4px;padding:4px;background:#e8eee8;border-radius:10px;flex-wrap:wrap}
+#wardrobe-row-dialog .toe-modes button{min-height:36px;border:none;border-radius:7px;flex:1 1 124px;font-weight:600;background:transparent;color:#365144;padding:6px}
+#wardrobe-row-dialog .toe-modes button[aria-pressed=true]{background:#194f39;color:white}
+#wardrobe-row-dialog .toe-modes button:disabled{opacity:.5}
+#wardrobe-row-dialog .toe-result{display:flex;gap:14px;align-items:center;border-top:1px solid #d5e0d7;padding-top:10px;flex-wrap:wrap}
+#wardrobe-row-dialog .toe-result>div:last-child{flex:1 1 190px;font-size:13px;display:grid;gap:4px;color:#294c3c}
+#wardrobe-row-dialog .toe-result strong{font-size:14px}
+#wardrobe-row-dialog .toe-section{width:min(190px,100%);background:#fff;border-radius:6px}
+#wardrobe-row-dialog .toe-elevation svg,#wardrobe-row-dialog .toe-section svg{width:100%;display:block}
+#wardrobe-row-dialog .toe-warning{padding:10px;border-radius:6px;background:#fff2dc;color:#734011}
+#wardrobe-row-dialog .wardrobe-row-toe .foot-row{display:flex;align-items:center;gap:12px;padding:8px;text-align:left}
+#wardrobe-row-dialog .wardrobe-row-toe .foot-row img{width:60px;height:50px;object-fit:contain}
+
+/* Arrangement uses the same scene and material library as the questionnaire. */
+#mf-placement{width:min(1160px,96vw);max-width:96vw;max-height:95dvh;padding:0;border:1px solid #bdcfc0;border-radius:15px;overflow:auto;background:#fafbf8;color:#203d31;font:14px/1.35 Arial,sans-serif;box-shadow:0 12px 64px #162c2455;container-type:inline-size}
+#mf-placement::backdrop{background:#15272070;backdrop-filter:blur(3px)}
+#mf-placement *{box-sizing:border-box;min-width:0}
+#mf-placement :is(button,input,select),#planner-assistant-dialog .fp-local button{appearance:auto;display:inline-flex;align-items:center;justify-content:center;min-height:35px;font:inherit;line-height:1.2;letter-spacing:normal;text-transform:none;padding:7px 11px;background:white;border-radius:8px;color:#234635;border:1px solid #c8d7cb;box-shadow:none;width:auto;height:auto;margin:0;cursor:pointer}
+#mf-placement input{width:90px;cursor:text}
+#mf-placement button:hover:not(:disabled){background:#e8f1e7;border-color:#76a285}
+#mf-placement button:disabled{opacity:.5;cursor:default}
+#mf-placement button[aria-pressed=true]{color:#14563c;background:#e6f0e7;border-color:#8cad92;font-weight:600}
+#mf-placement button.fp-action,#mf-placement .fp-switch button[aria-pressed=true],#planner-assistant-dialog .fp-local button[aria-pressed=true]{color:white;background:#1b553d;border-color:#1b553d;font-weight:600}
+#mf-placement button.fp-action:hover:not(:disabled){background:#143f2e}
+#mf-placement :is(.fp-row,.fp-field,.fp-brand,.fp-head,.fp-bar,.fp-footer,.fp-info,.fp-posts,.fp-art){display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#mf-placement .fp-space{flex:1}
+#mf-placement .fp-mark{font:italic 20px/32px Georgia,serif;letter-spacing:-2px;border-radius:9px 2px;background:#eef3e8;border:1px solid #adc1a9;width:34px;text-align:center;padding-right:2px}
+#mf-placement .fp-brand strong{color:#203d31;font:bold 20px/1 Georgia,serif;letter-spacing:-.7px}
+#mf-placement h2{padding:3px 0 3px 14px;margin:0 0 0 8px;color:#244132;border-left:1px solid #cbd6c9;font:600 16px/1.22 Arial,sans-serif;letter-spacing:normal}
+#mf-placement .fp-head,#mf-placement .fp-footer{padding:10px 15px;background:#fff;position:sticky;z-index:5}
+#mf-placement .fp-head{top:0;border-bottom:1px solid #cad6ca}
+#mf-placement .fp-footer{bottom:0;border-top:1px solid #cad6ca}
+#mf-placement .fp-bar{padding:10px 15px;border-bottom:1px solid #cad6ca}
+#mf-placement .fp-bar>.fp-row{flex:1 1 100%}
+#mf-placement .fp-bar>.fp-row+.fp-row{border-top:1px solid #d9e2d9;padding-top:8px}
+#mf-placement .fp-small,#planner-assistant-dialog .fp-small{color:#506757;font:13px/1.4 Arial,sans-serif}
+#mf-placement .fp-switch,#planner-assistant-dialog .fp-local{display:flex;flex-wrap:wrap;gap:2px;background:#e7eee8;border-radius:10px;padding:3px}
+#mf-placement .fp-switch button,#planner-assistant-dialog .fp-local button{font-size:13px;min-height:30px;padding:6px 11px;border:0;background:transparent}
+#mf-placement .fp-head .fp-switch button[aria-pressed=true]{background:#fff;color:#164a34;box-shadow:0 1px 3px #26482f1a}
+#mf-placement .fp-pill{font-weight:600;font-size:13px;color:#17583b;background:#e4f0e6;border-radius:7px;padding:6px 9px}
+#mf-placement .fp-room{position:relative;height:clamp(335px,53dvh,610px);isolation:isolate;overflow:hidden;background:#e7e8e2}
+#mf-placement .fp-room.fp-plan{height:clamp(260px,41dvh,430px)}
+#mf-placement .fp-room.fp-toe{height:clamp(230px,33dvh,370px)}
+#mf-placement canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#mf-placement canvas:active{cursor:grabbing}
+#mf-placement .fp-labels{position:absolute;inset:0;pointer-events:none}
+#mf-placement .fp-label{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:auto;font:13px/1.2 Arial,sans-serif;min-height:30px;padding:6px 10px;box-shadow:0 1px 4px #1935231b;border-color:#acc4b6}
+#mf-placement .fp-label[aria-pressed=true]{background:#e5f1ff;border-color:#448bd4;color:#154c8d}
+#mf-placement .fp-label.fp-target{background:#e7f6ea;border-color:#448364;color:#155334}
+#mf-placement .fp-info{border-top:1px solid #cbd8cc;justify-content:space-between;padding:11px 15px;color:#176348;min-height:51px}
+#mf-placement .fp-info.fp-error{background:#fff3dd;color:#8e420e}
+#mf-placement .fp-options{display:grid;gap:8px;padding:0 15px 11px}
+#mf-placement .fp-posts{gap:6px 10px}
+#mf-placement .fp-posts>.fp-row{padding:7px 10px;border:1px solid #d1ded0;background:#fff;border-radius:9px;font-size:13px;flex:auto;justify-content:space-between}
+#mf-placement .fp-posts select{min-height:32px;padding:5px}
+#mf-placement .fp-diagram{flex:1 1 360px;text-align:center}
+#mf-placement .fp-section{flex:0 0 154px;margin:auto}
+#mf-placement .fp-art svg,#planner-assistant-dialog .fp-one svg{display:block;width:100%;max-height:117px}
+#mf-placement .fp-offset{background:transparent;padding:0;border:none}
+#mf-placement .fp-offset summary{cursor:pointer;font:13px/1.45 Arial,sans-serif;color:#345c48}
+#mf-placement .fp-offset .fp-row{margin-top:7px}
+#planner-assistant-dialog .fp-local,#planner-assistant-dialog .fp-one{grid-column:1/-1;width:100%;text-align:center}
+#planner-assistant-dialog .fp-local button{flex:auto}
+@container (max-width:880px){
+ #mf-placement .fp-brand strong{display:none}
+ #mf-placement h2{font-size:14px;padding-left:0;margin-left:0;border:none}
+ #mf-placement :is(button,input,select),#mf-placement .fp-switch button{font-size:13px;padding:6px 8px}
+ #mf-placement .fp-head,#mf-placement .fp-bar,#mf-placement .fp-info,#mf-placement .fp-footer{padding:8px 10px}
+ #mf-placement .fp-options{padding-inline:10px}
+}
+@container (max-width:620px){
+ #mf-placement .fp-head .fp-switch{order:5;flex:1}
+ #mf-placement .fp-head .fp-switch button{flex:auto}
+ #mf-placement .fp-head>button{order:6}
+ #mf-placement .fp-head>.fp-row{margin-left:auto}
+ #mf-placement .fp-head h2{flex:1 0 58%}
+ #mf-placement .fp-footer>.fp-small,#mf-placement .fp-head .fp-space{display:none}
+ #mf-placement .fp-room{height:clamp(270px,40dvh,400px)}
+ #mf-placement .fp-label{font-size:12px;padding:4px 6px}
+ #mf-placement .fp-bar .fp-space{display:none}
+ #mf-placement .fp-bar .fp-switch{flex:auto}
+ #mf-placement .fp-bar .fp-switch button{flex:auto}
+ #mf-placement .fp-posts strong{width:100%}
+ #mf-placement .fp-posts label{display:grid;flex:auto}
+ #mf-placement .fp-diagram{overflow:auto}
+ #mf-placement .fp-diagram svg{min-width:345px}
+}
+@media(pointer:coarse){#mf-placement :is(button,select),#mf-placement .fp-switch button,#mf-placement .fp-posts select{min-height:42px}}
+@media(max-height:570px){#mf-placement .fp-head{position:relative}}

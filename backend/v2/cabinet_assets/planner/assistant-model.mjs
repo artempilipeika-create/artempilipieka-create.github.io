@@ -358,6 +358,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(!generated.blank_shelf)delete item.blank_shelf;
    if(!generated.blank_vent)delete item.blank_vent;
    if(!generated.blank_ceiling_step)delete item.blank_ceiling_step;
+   delete item.blank_plinth_notch;
    if(!generated.blank_lamination)delete item.blank_lamination;
    if(!generated.blank_front_frame)delete item.blank_front_frame;
    if(!generated.blank_front_material)delete item.blank_front_material;

@@ -1,3 +1,4 @@
+import {toeNotchNote} from './wardrobe-plinth-link.mjs';
 import {validSetup} from './modus-options.mjs';
 import {frameInfo,framePlan,frameRows} from './modus-frame.mjs';
 import {onHalfMm,halfMm} from './part-size.mjs';
@@ -170,7 +171,8 @@ export function edgeMeters(blank){
   // On a ceiling step the front spans total the blank length.
   // The shortened bottom plus the ledge total the full stock width.
   const b=normalizeBlank(blank);
-  return Math.round((b.length*(Number(b.code[0])+Number(b.code[1]))+
+  const r=blank.blank_plinth_notch?.radius??0;
+  return Math.round((r*((Math.PI/2-1)*Number(b.code[0])-Number(b.code[2]))+b.length*(Number(b.code[0])+Number(b.code[1]))+
     b.width*(Number(b.code[2])+Number(b.code[3])))/10)/100;
 }
 export function blanksCSV(items,materialLookup=()=>null){
@@ -186,7 +188,7 @@ export function blanksCSV(items,materialLookup=()=>null){
        ...[it.height,it.height,it.width,it.width].map((l,i)=>row((i<2?'Стойка':'Перекладина')+' Z1',l,19,20.5,'Алюминиевый профиль, рез 45°','Z1'))];
     }
     const b=normalizeBlank(it),material=it.body_variant_id?materialLookup(it.body_variant_id):null;
-    return [[[it.name,ceilingStepNote(it)].filter(Boolean).join(' · '),b.length,b.width,b.thickness,...b.code.split(''),b.code,edgeMeters(it).toFixed(2).replace('.',','),material?.name||(it.blank_shelf&&!it.blank_shelf.startsWith('board/')?'Стекло '+b.thickness+' мм':''),material?.article||'',it.body_variant_id||'',cuttingSize(it).length,cuttingSize(it).width,b.edgeThickness]];
+    return [[[it.name,ceilingStepNote(it),toeNotchNote(it)].filter(Boolean).join(' · '),b.length,b.width,b.thickness,...b.code.split(''),b.code,edgeMeters(it).toFixed(2).replace('.',','),material?.name||(it.blank_shelf&&!it.blank_shelf.startsWith('board/')?'Стекло '+b.thickness+' мм':''),material?.article||'',it.body_variant_id||'',cuttingSize(it).length,cuttingSize(it).width,b.edgeThickness]];
   });
   return '\ufeff'+[header,...rows].map(row=>row.map(quote).join(';')).join('\r\n')+'\r\n';
 }
@@ -205,6 +207,6 @@ export function detachCornerPlinth(source){
 export function blankCopies(source,count,step,axis){
   if(!Number.isInteger(count)||count<1||count>30)throw Error('Количество копий: от 1 до 30.');
   if(!Number.isFinite(step)||!Number.isInteger(step*2)||step===0||!['x','z','elevation_mm'].includes(axis))throw Error('Укажите ненулевой шаг с точностью 0,5 мм и направление.');
-  const {assistant_carcass,blank_plinth_run,blank_gola_runs,...detail}=detachCornerPlinth(source);
+  const {assistant_carcass,blank_plinth_run,blank_plinth_notch,blank_gola_runs,...detail}=detachCornerPlinth(source);
   return Array.from({length:count},(_,i)=>({...structuredClone(detail),...(axis!=='elevation_mm'?{blank_binding:null}:{}),item_id:crypto.randomUUID(),[axis]:(detail[axis]||0)+step*(i+1)}));
 }

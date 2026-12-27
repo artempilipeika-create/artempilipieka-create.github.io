@@ -141,6 +141,7 @@ DECOR_FEET={row['article']:row for row in json.loads((ASSETS/'decor-feet.json').
 DECOR_CENTRES=json.loads((ASSETS/'decor-centres.json').read_text())
 
 class WardrobeFeet(StrictModel):
+    toeMode: Literal['sections','none','whole'] | None = Field(default=None, exclude_if=lambda v:v is None)
     floorGap: int | None = Field(default=None,ge=1,le=300,strict=True,exclude_if=lambda v:v is None)
     plinthMaterial: Literal['front'] | UUID | None = Field(default=None,exclude_if=lambda v:v is None)
     layout: Literal['width'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -155,7 +156,7 @@ class WardrobeFeet(StrictModel):
             raise ValueError('Неизвестная опора или тип цоколя.')
         if self.heightMm is not None and self.article not in PLINTH_FEET:
             raise ValueError('Своя высота доступна для опор под цоколь.')
-        if self.plinthMaterial and self.article not in PLINTH_FEET:
+        if (self.plinthMaterial or self.toeMode) and self.article not in PLINTH_FEET:
             raise ValueError('Материал цоколя доступен для накладных опор.')
         if self.floorGap is not None and (self.floorGap>self.height or self.article in DECOR_FEET):
             raise ValueError('Проверьте высоту опор и зазор фасада от пола.')
@@ -2611,6 +2612,8 @@ class CarcassDesign(CarcassSpec):
         floor_gap=self.feet.floorGap if self.feet else None
         if floor_gap is not None and (not self.front or self.kitchenModel or self.coupeMS161 or self.dresser or self.desk):
             raise ValueError('Фасад в пол доступен для распашного шкафа на опорах.')
+        if self.feet and self.feet.toeMode and (self.kitchenModel or self.coupeMS161 or self.desk):
+            raise ValueError('Режим планок относится к шкафам и комодам.')
         if self.feet and self.feet.plinthMaterial=='front' and self.thickness!=18:
             raise ValueError('Материал фасадов для цоколя должен совпадать по толщине с корпусом.')
         if attached or own or self.kitchenModel=='wall-loft':
@@ -2712,6 +2715,18 @@ class CarcassDesign(CarcassSpec):
 
 
 class WardrobeRow(StrictModel):
+    plinth: Literal['shared','separate'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    plinthGroup: UUID | None = Field(default=None, exclude_if=lambda v:v is None)
+    arranged: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    breakAfter: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    plinthLimit: int | None = Field(default=None, ge=100, le=2780, strict=True, exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def plinth_selection(self):
+        if (self.plinth=='shared') != (self.plinthGroup is not None) or ((self.plinthLimit is not None or self.breakAfter) and not self.plinthGroup):
+            raise ValueError('Укажите группу общего цоколя ряда.')
+        return self
+
     wall: Literal['A','B','C','D']
     autoFront: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     left: int = Field(ge=0,le=12000,strict=True)

@@ -1,3 +1,4 @@
+import {notchOutline} from './wardrobe-plinth-link.mjs';
 import * as THREE from './vendor/three.module.js';
 import meshes from './wardrobe-handle-meshes.json' with {type:'json'};
 import {doorHardware} from './wardrobe-door-layout.mjs';
@@ -145,9 +146,9 @@ export function shapedProfilePanel(factory,group,item,ghost){
   factory.mesh(group,'body',geometry,key,0,0,0,item.body_variant_id,ghost);return true;
  }
  const cuts=boardProfileCuts(item,factory.adapter.items||[]),tab=item.blank_ceiling_step;
- if(!cuts.length&&!tab)return false;
- const {width:w,height:h,depth:d}=item,key='wardrobe-cut:'+JSON.stringify([w,h,d,cuts,tab]);
- const shape=new THREE.Shape(),path=tab?ceilingStepOutline(item.blank_width_mm,h,tab,cuts):golaOutline(d,h,cuts);
+ if(!cuts.length&&!tab&&!item.blank_plinth_notch)return false;
+ const {width:w,height:h,depth:d}=item,key='wardrobe-cut:'+JSON.stringify([w,h,d,cuts,tab,item.blank_plinth_notch]);
+ const shape=new THREE.Shape(),path=notchOutline(tab?ceilingStepOutline(item.blank_width_mm,h,tab,cuts):golaOutline(d,h,cuts),d,item.blank_plinth_notch);
  const v=(x,y)=>new THREE.Vector2((x-d/2)*.001,y*.001);
  const first=path[0].line;shape.moveTo((first[0]-d/2)*.001,first[1]*.001);
  for(const segment of path){
