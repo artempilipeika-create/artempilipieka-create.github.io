@@ -19,6 +19,36 @@ ROOT='/api/v2/3d-estimates/part-register'
 PRICE='/api/v2/account/material-prices'
 
 
+def test_geometry_and_machining_agree_between_sheet_and_priced_register():
+    from backend.v2 import constructor_cutlist as cutlist
+    from backend.v2 import part_pricing as register
+    from tests.test_panel_openings import scene
+    source=scene()
+    item=source['items'][0]
+    item['blank_cutouts'][0].update(cutterDiameter=10,bands={'Y1':.8,'X1':0})
+    item['blank_machining'].append(dict(kind='miter',edge='y1',land=3,face=1,start=20,end=20))
+    data=calculate(source,audit=PanelAudit())
+    report=build(source,data,{}, {})
+    assert len(report['rows'])==1
+    comments=str(cutlist.groups_for(source,{}))
+    with ZipFile(BytesIO(register.spreadsheet(report))) as book:
+        xml=book.read('xl/worksheets/sheet1.xml').decode()
+    document=' '.join(' '.join(p.extract_text().split()) for p in PdfReader(BytesIO(register.pdf(report))).pages)
+    for text in ['X421.5 Y40','ПВХ 0,8 мм','без кромки','Ø10','R6','остаток 3 мм','от начала 20 мм']:
+        assert text in comments and text in xml and text in document
+    assert 'customHeight="1"' in xml and 's="16"' in xml
+    assert report['rows'][0]['position'] in document
+
+
+def test_edge_handle_uses_only_declared_machining():
+    from backend.v2.constructor_cutlist import milling_notes
+    pull=dict(edge='bottom',article='sample',install=dict(kind='inner',length=200,offset=100))
+    text,=milling_notes(dict(blank_edge_pull=pull))
+    assert 'снизу' in text and '200 мм' in text and 'сверить профиль' in text
+    text,=milling_notes(dict(blank_edge_pull=dict(pull,grooveWidth=7,grooveDepth=10)))
+    assert '7 × 10 мм' in text
+
+
 def test_unknown_charges_do_not_turn_into_drilling_points():
     lines=Lines(market=EstimateMarket('BYN','BYN',{
         'service:pcs:drill:5:blind':dict(amount='1.25',unit='pcs',currency='BYN'),

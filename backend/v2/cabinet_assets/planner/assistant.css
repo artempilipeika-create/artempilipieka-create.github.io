@@ -931,3 +931,5 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 #planner-assistant-dialog [data-toe-depth]:focus rect:first-child{stroke:#f08d13;stroke-width:2}
 [data-toe-break]{touch-action:none;cursor:ew-resize}
 [data-toe-break]:is(:focus,:hover) rect{fill:#fff0d4;stroke:#c27419}
+
+#planner-assistant-dialog [data-upper-drag]{touch-action:none;cursor:ns-resize}

@@ -13,7 +13,7 @@ const button=(text,run)=>Object.assign(el('button',text),{type:'button',onclick:
 const groupNames={round:'Круглая Ø25',oval:'Овальная 30×15'};
 const order=['22109','72536','22111','113181','23007','57975','14066'];
 function fit(value,min,max){return Math.min(max,Math.max(min,value));}
-function depthDiagram(box,rod,room,datum,limit,edit){
+export function depthDiagram(box,rod,room,datum,limit,edit){
  const figure=el('figure'),row=el('div'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  const caption=el('figcaption');
  const span=room.usableDepth,W=280;

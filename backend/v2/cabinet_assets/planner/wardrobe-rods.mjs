@@ -1,4 +1,5 @@
 import {rearClearance} from './panel-machining.mjs';
+import {mezzanineGeometry,upperLayout,upperShelfLevels} from './wardrobe-surround.mjs';
 import {bridgeTag,supportBay,nestedBay} from './wardrobe-hardware-bays.mjs';
 import catalogue from './wardrobe-rods.json' with {type:'json'};
 import {columnWidths,nicheSlot,sectionWidths,splitAt,dividerKey,panelThickness} from './wardrobe-layout.mjs';
@@ -55,7 +56,7 @@ export function rodLimits(room,article,anchor){
  const [minY,maxY,minZ,maxZ]=catalogue[article].bounds;
  const fromTop=anchor==='top',span=room.high-room.low;
  return {min:Math.ceil(fromTop?maxY:-minY),max:Math.floor(span-(fromTop?-minY:maxY)),
-   near:Math.ceil(-minZ),far:Math.floor(room.usableDepth-maxZ)};
+   near:Math.ceil(-minZ),far:Math.floor(room.usableDepth-maxZ-(room.frontKeepout??0))};
 }
 export function newRod(cell,room){
  const limit=rodLimits(room,'22109','top');
@@ -74,10 +75,27 @@ export function resolvedRod(s,rod,room){
  if(rod.frontMm!=null)result.fromBack=front-rod.frontMm;
  return result;
 }
-export function planRods(spec,levels){
- const ids=new Set();
- return (spec.rods??[]).map(raw=>{
-   const room=rodRoom(spec,raw,levels),rod=resolvedRod(spec,raw,room);
+export function upperRodRoom(s,cell){
+ const u=s.surround?.upper;
+ if(s.gluedPanels?.length||s.partFits?.top||s.partFits?.left||s.partFits?.right)
+  throw Error('Для штанги антресоли нужны штатные боковины и крыша без склейки и индивидуальных отступов.');
+ if(!u||s.kitchenModel||(!u.openFront&&(u.opening==='lift'||u.projection!=null)))
+  throw Error('Для штанги выберите открытую антресоль или распашной фасад без выноса.');
+ const b=upperLayout(s).bays[cell.section],levels=upperShelfLevels(u,cell.section),i=cell.level;
+ if(b&&!Number.isInteger(b.width))throw Error('Для штанги нужна целая ширина в мм. Задайте ось стойки антресоли вручную.');
+ if(!b||b.width<100||!Number.isInteger(i)||i<0||i>levels.length||!Number.isInteger(cell.section))
+  throw Error('Для штанги антресоли выберите существующую секцию и проём.');
+ const base=s.height+18,inner=u.groove?Math.ceil(u.groove.offset+u.groove.width):s.back?rearClearance(s):18;
+ return {upper:true,left:b.x-b.width/2,width:b.width,lhs:b.leftId,rhs:b.rightId,
+  low:base+(i?levels[i-1]+18:0),high:base+(levels[i]??u.height-36),rear:-s.depth/2+inner,
+  usableDepth:mezzanineGeometry(s).depth-inner,frontKeepout:!u.openFront||u.sharedFront?120:0};
+}
+export const hasRods=s=>Boolean(s?.rods?.length||s?.surround?.upper?.rods?.length);
+export const assembledRods=(s,levels)=>[...planRods(s,levels),...planRods(s,null,true)];
+export function planRods(spec,levels,upper=false){
+ const ids=new Set(upper?(spec.rods??[]).map(r=>r.id):[]);
+ return ((upper?spec.surround?.upper?.rods:spec.rods)??[]).map(raw=>{
+   const room=upper?upperRodRoom(spec,raw):rodRoom(spec,raw,levels),rod=upper?raw:resolvedRod(spec,raw,room);
    const product=catalogue[rod.article];
    if(!product||!['top','bottom'].includes(rod.anchor)||typeof rod.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(rod.id)||ids.has(rod.id))throw Error('Проверьте модель и обозначение штанги.');
    ids.add(rod.id);
@@ -102,6 +120,24 @@ export function rodWarnings(rods,thickness){
  return [...warnings];
 }
 
+export function checkUpperRodMachining(s,rods,parts){
+ for(const r of rods){
+  const [y0,y1,z0,z1]=r.product.bounds;
+  for(const key of [r.lhs,r.rhs]){
+   const p=parts.find(p=>p.key===key)?.item;
+   if(!p)throw Error('Не найдена опора штанги антресоли.');
+   const axisY=(s.elevation??0)+footHeight(s)+r.y-p.elevation_mm;
+   const axisZ=r.z-p.z+p.depth/2;
+   for(const cut of p.blank_machining??[]){
+    if(!['groove','rabbet'].includes(cut.kind)||!['x0','x1'].includes(cut.edge))continue;
+    const z=cut.edge==='x0'?cut.offset??0:p.depth-(cut.offset??0)-cut.width;
+    if(axisZ+z1>z&&axisZ+z0<z+cut.width&&axisY+y1>(cut.start??0)&&axisY+y0<p.height-(cut.end??0))
+     throw Error('Держатель штанги антресоли попадает в паз стойки. Измените отступ штанги или положение паза.');
+   }
+  }
+ }
+}
+
 export function fitRodDepth(spec,rod,room,placed){
  const {near,far}=rodLimits(room,rod.article,rod.anchor);
  const center=rod.fromBack??room.usableDepth/2;
@@ -117,19 +153,19 @@ export function fitRodDepth(spec,rod,room,placed){
 
 export function nativeRods(items){
  const byId=new Map(items.map(it=>[it.item_id,it])),out=[],groups=new Set();
- for(const item of items)if(item.assistant_carcass?.spec.rods?.length)groups.add(item.assistant_carcass.group_id);
+ for(const item of items)if(hasRods(item.assistant_carcass?.spec))groups.add(item.assistant_carcass.group_id);
  for(const id of groups){
    const top=byId.get(id+':top');
-   if(!top?.assistant_carcass?.spec.rods?.length)throw Error('Не найдена крыша шкафа со штангой. Пересоберите шкаф в конструкторе.');
+   if(!hasRods(top?.assistant_carcass?.spec))throw Error('Не найдена крыша шкафа со штангой. Пересоберите шкаф в конструкторе.');
    const meta=top.assistant_carcass;
-   const s=meta.spec,rods=planRods(s,installedShelfLevels(items,id)),issues=rodWarnings(rods,s.thickness);if(issues.length)throw Error(issues.join(' '));
+   const s=meta.spec,rods=assembledRods(s,installedShelfLevels(items,id)),issues=rodWarnings(rods,s.thickness);if(issues.length)throw Error(issues.join(' '));
    const rotation=top.rotation??0,center=localPoint(top,rotation);
    for(const r of rods){
      const left=byId.get(meta.group_id+':'+r.lhs),right=byId.get(meta.group_id+':'+r.rhs);
      if(!left||!right||left.rotation!==rotation||right.rotation!==rotation)throw Error('Проверьте обе стойки штанги в секции '+(r.section+1)+'.');
      const lx=localPoint(left,rotation).x+left.width/2,rx=localPoint(right,rotation).x-right.width/2;
      if(Math.abs(rx-lx-r.width)>.01||Math.abs(lx-center.x-r.left)>.01)throw Error('Положение стоек штанги изменилось. Проверьте шкаф в конструкторе.');
-     out.push({name:'Штанга AKS '+rodLabel(r.article)+' · секция '+(r.section+1),wardrobe_rod:true,article:r.article,
+     out.push({name:'Штанга AKS '+rodLabel(r.article)+(r.upper?' · антресоль':'')+' · секция '+(r.section+1),wardrobe_rod:true,article:r.article,
        rod_id:r.id,host_blank_id:left.item_id,joined_panel_id:right.item_id,source_file:r.product.file,source_sha256:r.product.sha,
        span_mm:r.width,cut_mm:r.cut,holders_included:2,elastic_resize:true,rotation,
        position:{...worldPoint({x:lx,z:center.z+r.z},rotation),y:top.elevation_mm-s.height+s.thickness+r.y}});

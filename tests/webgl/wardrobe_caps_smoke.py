@@ -45,6 +45,28 @@ def exercise():
           window.reloadRow=()=>{ui.row=readWardrobeRow(adapter,'A');ui.render();dialog.showModal();};
           ui.render();dialog.showModal();
         }""")
+        # A standalone fascia uses the same post lines with its own sheet.
+        page.evaluate('window.initialWardrobeRow=structuredClone(ui.row)')
+        page.locator('[data-row-strips] > summary').click()
+        top = page.locator('[data-trim-role="upper"]')
+        top.get_by_label('Верхняя фальшпланка · высота, мм').fill('75')
+        top.get_by_text('Добавить недостающие', exact=True).click()
+        assert top.locator('[data-toe-break]').count()==2, (top.inner_text(),errors)
+        top.locator('[data-seam-choices] button').first.click()
+        assert top.locator('[data-toe-break]').first.get_attribute('aria-pressed')=='true'
+        stock = top.locator('[data-stock-role="upper"]')
+        stock.locator('summary').click()
+        stock.get_by_label('Длина листа, мм').fill('2150')
+        stock.get_by_label('Ширина листа, мм').fill('1800')
+        stock.get_by_label('Обрезка с каждой стороны, мм').fill('12')
+        stock.get_by_text('Применить формат',exact=True).click()
+        assert '2126' in top.inner_text(),(top.inner_text(),errors)
+        page.get_by_text('Применить ряд', exact=True).click()
+        assert not page.locator('dialog').is_visible(), (page.evaluate('ui.status.textContent'),errors)
+        page.evaluate('window.reloadRow()')
+        assert page.evaluate('ui.row.sheets.upper.trim')==12
+        assert top.locator('[data-toe-break]').first.get_attribute('aria-pressed')=='true'
+        page.evaluate('()=>{state.items=[];delete state.selected_item_id;ui.row=window.initialWardrobeRow;ui.render()}')
         page.get_by_label('Конструкция закладной ряда').select_option('angle')
         page.get_by_text('Добавить общую закладную', exact=True).click()
         depth = page.get_by_label('Глубина закладной ряда')

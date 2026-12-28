@@ -1,0 +1,89 @@
+import test from 'node:test';
+import {writeFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
+import {prepareAssistantPlan} from '../../backend/v2/cabinet_assets/planner/assistant-model.mjs';
+import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
+import {nativeRods,assembledRods} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods.mjs';
+import {panelRods} from '../../backend/v2/cabinet_assets/planner/wardrobe-rod-mesh.mjs';
+import {surroundDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-drawing.mjs';
+import {moveUpperRod,moveUpperShelf} from '../../backend/v2/cabinet_assets/planner/wardrobe-surround-ui.mjs';
+import {separateUpperPlan,furniture} from '../../backend/v2/cabinet_assets/planner/furniture-placement.mjs';
+import {installBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
+const body='71118e45-0ce3-534b-ad68-db1238304f18',front='389a2abc-c6e2-5214-a41b-60054320d0ff';
+const rod={id:'axis-1',level:1,section:0,offset:90,anchor:'top',article:'72536'};
+const fields=(options={})=>({...newWardrobe(),width:1000,height:1900,depth:580,clearLayout:true,
+ surround:{upper:{height:540,divider:false,leaves:2,side:'left',opening:'swing',push:{article:'70787',mount:'auto',support:'auto',heightMm:1050},
+  rods:[rod],sharedSides:true,postOffsets:[500],shelfCounts:[1,2],shelfHeights:{0:[190]},...options}}});
+function scenario(options={},rotation=90){
+ const state={room:{width:3600,depth:3600,height:2700,setup_complete:true},items:[]};
+ const adapter=new StateAdapter({supportsElevation:true,state:()=>state,projectId:()=>null,selected:()=>state.items[0],select(){},refresh(){},material:()=>null});
+ const spec=wardrobeSpec(fields(options));
+ state.items=prepareAssistantPlan(adapter,{action:'create',spec},{bodyMaterialId:body,frontMaterialId:front,rowPosition:{x:0,z:0,elevation_mm:0,rotation}}).next;
+ return {state,adapter,spec,id:state.items[0].assistant_carcass.group_id};
+}
+const dump=(name,state)=>{if(process.env.MF_UPPER_TEST_OUTPUT)writeFileSync(process.env.MF_UPPER_TEST_OUTPUT+'/'+name+'.json',JSON.stringify({schema_version:2,...state}));};
+test('Upper rods use actual posts, respect the 18+18 seam and work after rotation',()=>{
+ const {state,spec}=scenario();
+ const built=buildCarcass(spec,{idPrefix:'wardrobe',bodyMaterialId:body,frontMaterialId:front});
+ assert.match(surroundDrawing(built,'surround').svg,/data-upper-rod="axis-1"/);
+ const items=JSON.parse(JSON.stringify(state.items)),top=items.find(i=>i.item_id.endsWith(':top'));
+ assert.equal(items.find(i=>i.item_id.endsWith(':mezz-bottom')).elevation_mm,top.elevation_mm+18);
+ const [r]=nativeRods(items);
+ assert.equal(r.cut_mm,472);assert.equal(r.position.y,1900+540-18-90);assert.equal(r.rotation,90);
+ assert.match(r.host_blank_id,/:left$/);assert.match(r.joined_panel_id,/:mezz-divider-own-0$/);
+ assert.equal(panelRods(top,items)[0].cut,r.cut_mm);
+ dump('upper-rods',state);
+});
+test('Upper rail movement, locks and collisions are transactional',()=>{
+ const f=fields(),next=moveUpperRod(f,rod.id,316);
+ assert.equal(f.surround.upper.rods[0].offset,90);
+ assert.equal(assembledRods(next)[0].y,1900+18+316);
+ assert.throws(()=>moveUpperShelf(next,0,0,310),/до оси/);
+ assert.throws(()=>moveUpperRod(fields({rods:[{...rod,lockHeight:true}]}),rod.id,316),/замок/);
+ assert.throws(()=>scenario({opening:'lift'}),/антресоль/);
+ assert.throws(()=>assembledRods(fields({rods:[{...rod,fromBack:555}]})),/глубину/);
+ assert.throws(()=>assembledRods(fields({rods:[{...rod,section:2}]})),/проём/);
+ assert.throws(()=>moveUpperRod(fields({rods:[rod,{...rod,id:'axis-2'}]}),rod.id,414),/пересекаются/);
+});
+for(const [label,opts] of Object.entries({
+ open:{openFront:true,postOffsets:[410]},
+ swing:{},
+ lift:{opening:'lift',rods:undefined,shelfCounts:undefined,shelfHeights:undefined},
+ custom:{sharedSides:undefined,openFront:true,bodyDepth:450,groove:{kind:'groove',layout:'perimeter',width:4,offset:10,depth:5}}
+}))test('Separate upper into full questionnaire · '+label,()=>{
+ const {state,adapter,id}=scenario(opts),old=structuredClone(state.items);
+ const plan=separateUpperPlan(adapter,state.items,id);
+ assert.deepEqual(state.items,old);
+ assert.equal(furniture(plan.next).length,2);
+ assert.equal(plan.spec.elevation,1900);assert.equal(plan.spec.height,540);
+ assert.equal(plan.spec.sections,2);assert.equal(plan.spec.shelfLevels?.[0][0].mm,label==='lift'?undefined:190);
+ if(label==='lift')assert.ok(plan.spec.liftFront);
+ else assert.equal(nativeRods(plan.next)[0].position.y,nativeRods(state.items)[0].position.y);
+ dump('split-'+label,{...state,items:plan.next});
+});
+test('Separate, reopen, insert an internal drawer and keep the upper rail above it',()=>{
+ const {state,adapter,id}=scenario({openFront:true});
+ const plan=separateUpperPlan(adapter,state.items,id);
+ const ui={fields:plan.spec,previewBuilt:buildCarcass(plan.spec,{idPrefix:'qa'}),output:{},changed(){}};
+ installBank(ui,0,0,null,false,'internal',{count:1});
+ assert.equal(ui.output.textContent,undefined);
+ const after=buildCarcass(wardrobeSpec(ui.fields),{idPrefix:'qa'});
+ assert.ok(after.parts.some(p=>p.key.startsWith('drawer-')));
+ assert.equal(after.rods[0].y,ui.previewBuilt.rods[0].y);
+ assert.equal(after.parts.find(p=>p.key==='bottom').item.elevation_mm,1900);
+});
+test('Manual changes and non-integer native spans block destructive conversion or unsupported export',()=>{
+ const {state,adapter,id}=scenario({openFront:true});
+ state.items.find(p=>p.item_id.endsWith(':mezz-bottom')).production_note='Явная пометка';
+ const old=structuredClone(state.items);
+ assert.throws(()=>separateUpperPlan(adapter,state.items,id),/правка/);
+ assert.deepEqual(state.items,old);
+ assert.throws(()=>assembledRods({...fields({openFront:true,postOffsets:undefined,divider:true}),width:981}),/целая ширина/);
+});
+test('A holder cannot intersect a vertical lighting groove',()=>{
+ const f=fields({openFront:true});
+ f.lighting={'mezz-divider-own-0':[{system:'lira-1708',face:1,anchor:'center',fullPanel:true}]};
+ assert.throws(()=>wardrobeSpec(f),/паз стойки/);
+});

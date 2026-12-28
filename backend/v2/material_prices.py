@@ -16,6 +16,11 @@ from .security import error, identity
 
 MaterialUnit = Literal['m', 'm2', 'sheet', 'pcs', 'pair', 'set', 'stock']
 HARDWARE_UNITS = {'шт.':'pcs', 'пар':'pair', 'компл.':'set', 'хлыст':'stock', 'м':'m'}
+LINE_PRICE_KEY = re.compile(r'line:(hardware|materials|work):(pcs|pair|set|stock|m2|m):[a-f0-9]{64}')
+
+
+def _hardware(key):
+    return key.startswith(('hardware:', 'line:hardware:'))
 
 
 def service_price_key(code, unit):
@@ -60,6 +65,10 @@ def _dimension_key(part):
 
 
 def material_price_key(value: str) -> str:
+    if value.startswith('line:'):
+        if not LINE_PRICE_KEY.fullmatch(value):
+            raise ValueError('Некорректная позиция личного прайса')
+        return value
     if value.startswith('service:'):
         parts = value.split(':',2)
         if len(parts)!=3 or service_price_key(parts[2],parts[1])!=value:
@@ -87,6 +96,11 @@ def material_price_key(value: str) -> str:
 
 
 def material_price_unit(key, unit):
+    if key.startswith('line:'):
+        match = LINE_PRICE_KEY.fullmatch(key)
+        if not match or unit != match.group(2):
+            raise ValueError('Единица цены должна совпадать с единицей позиции')
+        return unit
     if key.startswith('service:'):
         if unit!=key.split(':',2)[1]:
             raise ValueError('Проверьте единицу тарифа обработки')
@@ -225,14 +239,14 @@ def router(settings):
             if section!='materials':
                 available.update(_catalogue_hardware())
             if section!='all':
-                own = {k:v for k,v in own.items() if k.startswith('hardware:')==(section=='hardware')}
+                own = {k:v for k,v in own.items() if _hardware(k)==(section=='hardware')}
         needle = q.strip().casefold()
         currency = default_currency(user.get('currency'))
         rows = [_row(key, available.get(key), own.get(key), currency)
                 for key in available.keys() | own.keys() if not missing or key not in own]
         rows = [row for row in rows if needle in (row['name'] + ' ' + row['article']).casefold()]
         if no_base:
-            rows = [r for r in rows if r['key'].startswith('hardware:') and r.get('catalogue_price') is None]
+            rows = [r for r in rows if _hardware(r['key']) and r.get('catalogue_price') is None]
         rows.sort(key=lambda row: (row['name'].casefold(), row['article'].casefold(), row['key']))
         return {'total': len(rows), 'items': rows[offset:offset+limit]}
 
@@ -240,6 +254,8 @@ def router(settings):
     def edit_price(body: MaterialPriceEdit, request: Request):
         with transaction(settings) as conn:
             user = owner(conn, request)
+            if body.key.startswith('line:') and body.amount is not None and not body.name:
+                error(422,'MATERIAL_PRICE_NAME_REQUIRED')
             available = _catalogue_materials(conn, user['user_id']).get(body.key) if body.key.startswith(('sheet:', 'glass:')) else None
             if body.key.startswith('hardware:'):
                 available = _catalogue_hardware().get(body.key)

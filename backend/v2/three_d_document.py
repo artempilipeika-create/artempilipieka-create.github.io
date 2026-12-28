@@ -392,10 +392,10 @@ def hardware_for(it, *, extra_plinth_foot=False):
     if straightener:=(spec.get('doorFittings') or {}).get(key):
         p=WARDROBE_FITTINGS[straightener['variant']]
         rows=[*rows,_row(p['name'],straightener['quantity'],'pcs',p['article'])]
-    if key=='top' and spec.get('rods'):
+    if key=='top' and (spec.get('rods') or ((spec.get('surround') or {}).get('upper') or {}).get('rods')):
         # Each fitted rail is one purchased set, even though the native model contains both holders.
         rows=list(rows)
-        for rod in spec['rods']:
+        for rod in [*(spec.get('rods') or []),*(((spec.get('surround') or {}).get('upper') or {}).get('rods') or [])]:
             article=rod['article']
             product=WARDROBE_RODS[article]
             profile='Ø25' if product['family']=='round' else '30×15'

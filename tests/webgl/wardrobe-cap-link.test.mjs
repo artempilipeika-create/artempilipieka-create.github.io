@@ -7,6 +7,9 @@ import {readWardrobeRow,resizeRowCabinet,appendWardrobe,previewRowCap,prepareWar
 import {addRowCaps,changeRowCaps,rowCapDiagram} from '../../backend/v2/cabinet_assets/planner/wardrobe-row-cap-ui.mjs';
 import {changedToeBreaks} from '../../backend/v2/cabinet_assets/planner/wardrobe-row-toe-ui.mjs';
 import {capStockLimit} from '../../backend/v2/cabinet_assets/planner/wardrobe-cap-link.mjs';
+import {previewRowTrim} from '../../backend/v2/cabinet_assets/planner/wardrobe-row.mjs';
+import {rowStock,seamOptions} from '../../backend/v2/cabinet_assets/planner/wardrobe-row-stock.mjs';
+import {fillMissingStrips} from '../../backend/v2/cabinet_assets/planner/wardrobe-row-cap-ui.mjs';
 
 function run(wall='A',shape='double',feet=false){
  const state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
@@ -93,4 +96,66 @@ for(const [shape,stock] of [['flat',16],['vertical',25],['angle',25],['double',1
  save(a,edit);
  for(const p of caps(a)){assert.equal(p.blank_thickness_mm,18);assert.notEqual(p.body_variant_id,panel);}
 });
-test.after(()=>{if(process.env.MF_CAP_TEST_OUTPUT)writeFileSync(process.env.MF_CAP_TEST_OUTPUT,'['+scenes.join(',')+']');});
+const strips=[];
+test('Available sheet, edge allowance and cut options use actual post lines',()=>{
+ const {a,row}=run('A','double',true);
+ assert.throws(()=>fillMissingStrips(row,'upper',70),/закладной/);
+ fillMissingStrips(row,'lower',60);
+ assert.equal(row.sharedTrims.lower,true);
+ const plan=previewRowTrim(row,a,'lower');
+ assert.deepEqual(seamOptions(plan).map(v=>v.lengths),[[1000,2000]]);
+ const sheet={length:2010,width:1250,trim:15};
+ row.sheets={toe:sheet,lower:sheet,cap:sheet};
+ assert.deepEqual(widths(previewRowTrim(row,a,'lower')),[1000,1000,1000]);
+ assert.deepEqual(widths(previewRowCap(row,a)),[1000,1000,1000]);
+ assert.equal(rowStock(null,'width',100,18,sheet).limit,1220);
+ assert.equal(rowStock({length:1850,width:1030},'length',100,18,sheet).limit,1820);
+ assert.throws(()=>rowStock(null,'width',2000,18,sheet),/помещается/);
+ assert.throws(()=>rowStock(null,'width',100,18,{...sheet,trim:9}),/обрезку/);
+ save(a,row);
+ assert(!a.items.some(it=>it.blank_plinth_run||it.blank_cap_run));
+ const restored=readWardrobeRow(a,'A');
+ assert.deepEqual(restored.sheets,row.sheets);
+ const saved=JSON.stringify(row.cabinets);
+ row.cabinets[1].fields.surround.lower.fixing={kind:'bracket',count:3};
+ assert.throws(()=>prepareWardrobeRow(a,row,row.cabinets[0].id),/изменился|крепёж/);
+ row.cabinets=JSON.parse(saved);
+});
+for(const wall of ['A','B','C','D'])for(const attached of [false,true])test('Independent top and lower trim seams on wall '+wall+' with ceiling boards '+attached,()=>{
+ const {a,row}=run(wall,'double',true);
+ row.commonCap=attached;
+ changeRowCaps(row,()=>attached?
+   {shape:'double',height:80,fit:'body',depth:90,inset:18,stripHeight:80,stripInset:0,stripSettings:{finish:'front'}}:
+   {shape:'strip',height:80,fit:'body',inset:0,finish:'front'});
+ for(const [i,c] of row.cabinets.entries())c.fields.surround.lower={height:50,gapLeft:i===0?10:0,gapRight:i===2?20:0};
+ row.sharedTrims={upper:true,lower:true};
+ const sheet={length:2300,width:1250,trim:15};
+ row.sheets={upper:sheet,lower:sheet,toe:sheet,...(attached?{cap:sheet}:{})};
+ const upper=previewRowTrim(row,a,'upper');
+ assert.deepEqual(widths(upper),[2000,1000]);
+ row.trimBreaks={upper:changedToeBreaks(upper,1,0).breaks};
+ assert.deepEqual(widths(previewRowTrim(row,a,'upper')),[1000,2000]);
+ assert.deepEqual(widths(previewRowTrim(row,a,'lower')),[1990,980]);
+ save(a,row);
+ const merged=a.items.filter(p=>p.blank_cap_run);
+ assert.equal(merged.length,attached?4:2);
+ assert.equal(merged.find(p=>p.item_id.includes(':trim-lower-')).width,1990);
+ assert.equal(merged.find(p=>p.item_id.endsWith('strip')||p.item_id.endsWith('strip-top')).width,2000);
+ const json=JSON.stringify({schema_version:2,room:a.room,items:a.items});
+ strips.push(json);
+ const restored=readWardrobeRow(a,wall);
+ assert.equal(restored.commonCap,attached);
+ assert.deepEqual(restored.trimBreaks.upper,row.trimBreaks.upper);
+ assert.deepEqual(restored.sharedTrims,row.sharedTrims);
+ assert.deepEqual(restored.sheets,row.sheets);
+ save(a,restored);
+ const separate=readWardrobeRow(a,wall);
+ separate.sharedTrims={};separate.commonCap=false;save(a,separate);
+ assert(!a.items.some(i=>i.blank_cap_run||i.assistant_carcass.row?.capGroup));
+ assert.equal(a.items.filter(i=>i.item_id.includes(':trim-lower-')).length,3);
+ assert(a.items.some(i=>i.blank_plinth_run));
+});
+test.after(()=>{if(process.env.MF_CAP_TEST_OUTPUT){
+ writeFileSync(process.env.MF_CAP_TEST_OUTPUT,'['+scenes.join(',')+']');
+ writeFileSync(process.env.MF_CAP_TEST_OUTPUT+'-strips','['+strips.join(',')+']');
+}});

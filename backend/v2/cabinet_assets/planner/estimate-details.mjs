@@ -226,8 +226,9 @@ export function outstanding(ui){
  box.classList.add('estimate-missing');
  for(const [key,group] of Object.entries(ui.quote.groups))for(const row of group.rows){
    if(row.amount!=null)continue;
-   const why=row.price_edit?.key.startsWith('service:pcs:')?'Цена за штуку для этого проекта':row.price_edit?'Цена на проект или в свой прайс':row.review?.editable?'Согласовать строку через «Уточнения сметы»':'Проверьте конструкцию и исходные размеры';
-   const e=line(row.name,'',[row.reason,why].filter(Boolean).join(' · '));
+   const why=row.price_edit?'Цена на проект или в свой прайс':row.review?.editable?'Согласовать строку через «Уточнения сметы»':'Проверьте конструкцию и исходные размеры';
+   const quantity=row.qty==null?'':row.qty.toLocaleString('ru-BY',{maximumFractionDigits:6})+' '+row.unit;
+   const e=line(row.price_edit?.label??row.name,'',[quantity,row.reason,why].filter(Boolean).join(' · '));
    if(row.price_edit)e.lastChild.append(button('Указать цену',()=>ui.editMaterial(row,key)));
    if(row.review?.editable)e.lastChild.append(button('Согласовать сумму строки',()=>ui.reviewMissing(row)));
    if(!row.review?.editable&&!row.price_edit){

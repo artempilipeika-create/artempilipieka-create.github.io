@@ -98,10 +98,16 @@ export function surroundDrawing(built,view,selection){
   for(const p of built.parts.filter(p=>p.key.startsWith('mezz-shelf-'))){
    const it=p.item;
    const offset=it.elevation_mm-s.elevation-g.bodyTop-18,xy=p.key.slice('mezz-shelf-'.length),drag=view==='surround'&&!s.kitchenModel;
-   const attr=drag?' data-upper-drag="'+xy+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="Полка антресоли · '+number(offset)+' мм от дна" style="cursor:ns-resize;touch-action:none"':'';
+   const attr=drag?' data-upper-drag="'+xy+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="Полка антресоли · '+number(offset)+' мм от дна" cursor="ns-resize"':'';
    art+='<g data-upper-shelf="'+p.key+'"'+attr+'><title>'+number(it.width)+' × '+number(it.depth)+' мм · от дна '+number(offset)+' мм</title>'+
     board(it.x-it.width/2,it.elevation_mm-s.elevation,it.width,it.height,'#f3f6ed')+
     (drag?'<rect x="'+X(it.x-it.width/2)+'" y="'+(Y(it.elevation_mm-s.elevation+it.height/2)-3)+'" width="'+(it.width*k)+'" height="6" fill="transparent" pointer-events="all"/>':'')+'</g>';
+  }
+  for(const r of built.upperRods??[]){
+   const base=g.bodyTop+r.y-s.height,offset=r.y-s.height-18,h=r.product.family==='round'?25:30;
+   const drag=view==='surround'&&!r.lockHeight?' data-upper-drag="rod-'+r.id+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="Штанга антресоли · ось '+number(offset)+' мм от дна" cursor="ns-resize"':'';
+   art+='<g data-upper-rod="'+r.id+'"'+drag+'><title>Штанга AKS '+r.article+' · рез '+number(r.cut)+' мм · ось от дна '+number(offset)+' мм</title>'+
+    board(r.left,base-h/2,r.width,h,'#8fa6b6')+'<rect x="'+X(r.left)+'" y="'+(Y(base)-4)+'" width="'+(r.width*k)+'" height="8" fill="transparent" pointer-events="all"/></g>';
   }
   if(a.upper.sharedSides){
    art+=board(lo+18,g.bodyTop-18,w-36,18,'#e5e9d8')+board(lo+18,g.bodyTop,w-36,18,'#f8f6df');

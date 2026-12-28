@@ -306,6 +306,11 @@ for(const rotation of [0,90,180,270])test('Snap in the closed facade plane, resp
  assert.throws(()=>toePlan(a,backs.next,ids),/линия/);
  const auto=toePlan(a,snap.next,ids);
  assert.deepEqual(auto.boards.map(b=>b.width),[1982,1000]);
+ const sheet={length:2000,width:1150,trim:15};
+ const limited=toePlan(a,snap.next,ids,{sheets:{toe:sheet}});
+ assert.deepEqual(limited.boards.map(b=>b.width),[982,1000,1000]);
+ assert.deepEqual(limited.boards[0].assistant_carcass.row.sheets.toe,sheet);
+ assert.equal(limited.limit,1970);
  assert.equal(auto.cuts.length,3);
  const partial=toePlan(a,snap.next,ids,{breaks:[one]});
  assert.deepEqual(partial.boards.map(b=>b.width),[982,2000]);

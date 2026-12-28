@@ -12,8 +12,9 @@ import {surroundLayout} from './wardrobe-surround.mjs';
 import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {lowerBodyHeight} from './wardrobe-trim-layout.mjs';
 import {trimAllowance,plinthPanel,plinthMaterial} from './plinth-options.mjs';
-import {rowWardrobe,toeSegment,linkSegments,toeStockLimit} from './wardrobe-plinth-link.mjs';
-import {capKey,previewRowCaps,confirmCapPlan} from './wardrobe-cap-link.mjs';
+import {rowWardrobe,toeSegment,linkSegments} from './wardrobe-plinth-link.mjs';
+import {rowStock} from './wardrobe-row-stock.mjs';
+import {capKey,trimRole,rowTrimLabels,previewRowStrips,previewRowCaps,confirmCapPlan} from './wardrobe-cap-link.mjs';
 
 export const rowWalls={A:0,B:90,C:180,D:270};
 const cabinetMinimum=200,automaticMaximum=1200;
@@ -41,7 +42,7 @@ function existingEntry(meta,parts,names){
  const fields={...structuredClone(s),sectionShelves:s.sectionShelves?.slice()??Array(s.sections).fill(s.shelves)};
  fields.overallWidth??=s.width+trimAllowance(s);
  const board=parts.find(it=>it.item_id===id+':plinth');
- const capPanels=Object.fromEntries(parts.filter(it=>capKey(it.item_id.split(':').at(-1))).map(it=>[it.item_id.split(':').at(-1),it]));
+ const capPanels=Object.fromEntries(parts.filter(it=>capKey(it.item_id.split(':').at(-1))||trimRole(it.item_id.split(':').at(-1))).map(it=>[it.item_id.split(':').at(-1),it]));
  return {id,name:names.get(id),fields,plinthMaterial:board?.body_variant_id,plinthPVC:board?.blank_edge_thickness_mm,plinthGrain:board?.blank_grain?.axis,
   capPanels,
   manualToe:!!(board&&(board.production_note||board.blank_machining?.length||board.blank_cutouts?.length||board.blank_hook||board.blank_binding||board.blank_edge_code!=='1111')),
@@ -85,7 +86,11 @@ export function readWardrobeRow(adapter,wall,seed){
  }
  const saved=members[0]?.meta.row;
  const row={wall,plinth:saved?.plinth??'auto',plinthGroup:saved?.plinthGroup??crypto.randomUUID(),
-  commonCap:!!saved?.capGroup,capGroup:saved?.capGroup??crypto.randomUUID(),
+  commonCap:!!saved?.capLimit,capGroup:saved?.capGroup??crypto.randomUUID(),
+  sheets:structuredClone(saved?.sheets??{}),
+  sharedTrims:Object.fromEntries(Object.keys(saved?.trimRuns??{}).map(role=>[role,true])),
+  trimBreaks:Object.fromEntries(Object.keys(saved?.trimRuns??{}).map(role=>
+   [role,members.filter(g=>g.meta.row?.trimRuns?.[role]?.breakAfter).map(g=>g.meta.group_id)])),
   capBreaks:members.filter(g=>g.meta.row?.capBreakAfter).map(g=>g.meta.group_id),
   breaks:members.filter(g=>g.meta.row?.breakAfter).map(g=>g.meta.group_id),
   rear:members[0]?.rear??0,left:saved?.left??Math.max(0,Math.round(members[0]?.start??0)),right:saved?.right??0,
@@ -241,8 +246,10 @@ export function previewRowPlinth(row,adapter){
   const choice=plinthMaterial(s,{...c.materials,...c.editOptions});
   const material=s.partFits?.plinth?.material??(s.feet.plinthMaterial?choice:c.editOptions?.bodyMaterialId??c.plinthMaterial??choice);
   const grain=s.partFits?.plinth?.grain??c.plinthGrain;
-  limit=Math.min(limit,toeStockLimit(adapter?.material?.(material),grain,p.height));
+  const stock=rowStock(adapter?.material?.(material),grain,p.height,s.thickness,row.sheets?.toe);
+  limit=Math.min(limit,stock.limit);
   const part=toeSegment(c.id,s,x-box.minX+p.x-p.width/2,p.z-box.minZ,rowWalls[row.wall],s.elevation,material,c.plinthPVC??s.edgeThickness,grain);
+  part.stock=stock;
   x+=box.width;
   return part;
  });
@@ -251,6 +258,8 @@ export function previewRowPlinth(row,adapter){
 }
 export const previewRowCap=(row,adapter)=>previewRowCaps(row,adapter,c=>
  c.spec&&sameAssistantSpec(c.fields,c.originalFields)?c.spec:wardrobeSpec(c.fields));
+export const previewRowTrim=(row,adapter,role)=>previewRowStrips(row,adapter,c=>
+ c.spec&&sameAssistantSpec(c.fields,c.originalFields)?c.spec:wardrobeSpec(c.fields),role);
 export function prepareWardrobeRow(adapter,row,selectedId){
  if(row.stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте ряд заново.');
  if(!Object.hasOwn(rowWalls,row.wall)||![row.left,row.right].every(n=>Number.isInteger(n)&&n>=0))throw Error('Введите отступы от стен в целых миллиметрах.');
@@ -259,6 +268,9 @@ export function prepareWardrobeRow(adapter,row,selectedId){
  const shared=row.plinth==='shared'&&row.cabinets.length>1;
  const toe=shared?previewRowPlinth(row,adapter):null;
  const cap=row.commonCap&&row.cabinets.length>1?previewRowCap(row,adapter):null;
+ const trims=row.cabinets.length>1?Object.keys(rowTrimLabels).filter(role=>row.sharedTrims?.[role]).map(role=>previewRowTrim(row,adapter,role)):[];
+ const sheets=Object.fromEntries(Object.entries(row.sheets??{}).filter(([role])=>
+  role==='toe'?shared:role==='cap'?!!cap:trims.some(p=>p.role===role)));
  const plinthSettings=shared?{plinth:'shared',plinthGroup:row.plinthGroup,plinthLimit:toe.limit}:
    row.plinth==='separate'?{plinth:'separate'}:{};
  const oldIds=new Set(row.originalIds),oldGroups=new Map();
@@ -284,7 +296,10 @@ export function prepareWardrobeRow(adapter,row,selectedId){
    const plan=prepareAssistantPlan(draft,{action:old?'update':'create',spec},{
     ...(old?{}:entry.materials),...entry.editOptions,id:entry.id,cabinetName:entry.editOptions?.cabinetName??entry.name,
     rowPosition:position,row:{wall:row.wall,left:row.left,right:row.right,...plinthSettings,
+     ...(Object.keys(sheets).length?{sheets}:{}),
      ...(cap?{capGroup:row.capGroup,capLimit:cap.limit,...(i<row.cabinets.length-1&&row.capBreaks?.includes(entry.id)?{capBreakAfter:true}:{})}:{}),
+     ...(trims.length?{capGroup:row.capGroup,trimRuns:Object.fromEntries(trims.map(({role,limit})=>
+      [role,{limit,...(i<row.cabinets.length-1&&row.trimBreaks?.[role]?.includes(entry.id)?{breakAfter:true}:{})}]))}:{}),
      ...(shared&&i<row.cabinets.length-1&&row.breaks?.includes(entry.id)?{breakAfter:true}:{}),...(entry.autoFront?{autoFront:true}:{})}});
    next=plan.next;
    if(entry.id===selectedId||i===0)selected=plan.items;
@@ -292,6 +307,23 @@ export function prepareWardrobeRow(adapter,row,selectedId){
   }catch(error){throw Error((entry.name??'Шкаф '+(i+1))+' · '+error.message);}
  }
  next=resolveBlankBindings(joinPlinths(next));
+ // Use the physical material after all individual overrides have been
+ // restored. A changed sheet must not silently invalidate a chosen seam.
+ const finalIndex=new Map(next.map(p=>[p.item_id,p]));
+ for(const [role,plan] of [['cap',cap],['toe',toe],...trims.map(p=>[p.role,p])]){
+  if(!plan)continue;
+  for(const piece of plan.pieces)for(const {key} of plan.segments[0].faces??[{key:'plinth'}]){
+   const b=finalIndex.get(piece.ids[0]+':'+key);
+   if(!b)throw Error('Не найдена итоговая деталь ряда. Проверьте стыки.');
+   const actual=rowStock(adapter.material?.(b.body_variant_id),b.blank_grain?.axis,b.blank_width_mm,b.blank_thickness_mm,sheets[role]);
+   if(b.blank_length_mm>actual.limit||plan.limit>actual.limit)
+    throw Error(b.name+' · размер листа или направление текстуры изменились. Проверьте стыки с учётом длины до '+actual.limit+' мм.');
+  }
+ }
+ for(const plan of trims){
+  confirmCapPlan(next,plan);
+  summary.push(rowTrimLabels[plan.role]+' · '+plan.pieces.map(p=>p.hi-p.lo).join(' + ')+' мм');
+ }
  if(cap){
   confirmCapPlan(next,cap);
   summary.push('Общая закладная · '+cap.pieces.map(p=>p.hi-p.lo).join(' + ')+' мм · деталей '+cap.pieces.length*cap.segments[0].faces.length);

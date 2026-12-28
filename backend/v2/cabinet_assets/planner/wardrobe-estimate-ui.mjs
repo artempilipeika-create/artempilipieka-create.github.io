@@ -136,11 +136,13 @@ export class WardrobeEstimateUI{
     });
   }
   editMaterial(row,group){
-    if(this.priceBusy||!this.dialog.open)return;
+    if(this.priceBusy||!this.dialog.open||!this.app.bridge.estimateAccess()||this.app.workspace?.isClient())return;
     const title=group==='work'?'Стоимость обработки':group==='hardware'?'Цена фурнитуры':'Цена материала';
-    const edit=this.priceEdit={...row.price_edit,group,title,name:row.name,article:row.article,scene:this.app.bridge.state()};
+    const name=row.price_edit.label??row.name;
+    const edit=this.priceEdit={...row.price_edit,group,title,name,article:row.article,scene:this.app.bridge.state()};
     byId('estimate-material-price-title').textContent=title;
-    byId('estimate-material-name').textContent=[row.name,row.article&&'арт. '+row.article].filter(Boolean).join(' · ');
+    byId('estimate-material-name').textContent=[name,row.article&&'арт. '+row.article,
+      row.qty!=null?row.qty.toLocaleString('ru-BY',{maximumFractionDigits:6})+' '+row.unit:null].filter(Boolean).join(' · ');
     this.priceAmount.value=edit.amount??'';
     this.priceCurrency.value=edit.currency??this.accountCurrency??this.app.bridge.estimateCurrency?.()??'BYN';
     this.priceUnit.replaceChildren();
@@ -155,6 +157,11 @@ export class WardrobeEstimateUI{
       missing:'Для этой позиции ещё нет цены.',
     }[edit.source]??'';
     if(edit.key.startsWith('service:pcs:'))byId('estimate-material-source').append(' В «Моём прайсе» тариф за штуку действует и для других проектов. Цена проекта имеет приоритет.');
+    if(edit.key.startsWith('line:')){
+      byId('estimate-material-source').append(' Введите закупочную цену '+purchaseUnits[edit.unit]+'. Для других проектов она подставится только при совпадении позиции и её параметров, если нет цены поставщика. Цена проекта имеет приоритет.');
+      if(edit.source==='project')byId('estimate-material-source').append(' Чтобы применить здесь цену из своего прайса, сбросьте цену этой сметы.');
+      if(row.reason||row.verification)byId('estimate-material-source').append(' '+(row.reason||row.verification));
+    }
     this.priceStatus.textContent='';
     if(!this.priceDialog.open)this.priceDialog.showModal();
     this.priceAmount.focus();
@@ -162,7 +169,7 @@ export class WardrobeEstimateUI{
   }
   async saveMaterialPrice(scope,reset=false){
     const edit=this.priceEdit;
-    if(!edit||this.priceBusy)return;
+    if(!edit||this.priceBusy||!this.app.bridge.estimateAccess()||this.app.workspace?.isClient())return;
     const amount=reset?null:purchaseAmount(this.priceAmount.value);
     if(!reset&&amount===null){
       this.priceStatus.textContent='Укажите цену от 0 до 999 999 999,999999.';
@@ -179,10 +186,11 @@ export class WardrobeEstimateUI{
       if(scope==='account'){
         const {key,name,article}=edit;
         const data=reset?{...saved,currency:edit.currency,unit:edit.unit}:saved;
-        await this.app.bridge.request('/account/material-prices','PUT',{key,name,article:article??null,...data});
+        await this.app.bridge.request('/account/material-prices','PUT',{key,name:Array.from(name).slice(0,240).join(''),
+          article:article==null?null:Array.from(String(article)).slice(0,120).join(''),...data});
       }
       if(!stillCurrent())return;
-      if(scope==='project'||edit.scene.materialPriceOverrides?.[edit.key]){
+      if(scope==='project'||!edit.key.startsWith('line:')&&edit.scene.materialPriceOverrides?.[edit.key]){
         if(!this.changePricing(edit.title,scene=>{
           const next={...scene.materialPriceOverrides};
           if(scope==='project'&&!reset)next[edit.key]=saved;
@@ -384,7 +392,7 @@ export class WardrobeEstimateUI{
           row.reference&&priceEdit&&row.baseUnit!=null?'До наценки · '+purchasePrice(row.baseUnit,quote.currency,priceEdit.unit):null;
         const edgeRate=key==='work'&&row.key?.startsWith('edge')&&row.unitPrice!=null?money(row.unitPrice)+'/м':null;
         const info=[row.article?'арт. '+row.article:null,row.qty==null?null:row.qty.toLocaleString('ru-BY',{maximumFractionDigits:4})+' '+row.unit,edgeRate,
-          row.photoSeries?'фото серии':null,own,purchase,row.reason].filter(Boolean).join(' · ');
+          row.photoSeries?'фото серии':null,own,purchase,row.reason??row.verification].filter(Boolean).join(' · ');
         label.append(element('small',info));
         priceLinks(label,row);
         if(row.photo&&!row.photo.includes('://')){

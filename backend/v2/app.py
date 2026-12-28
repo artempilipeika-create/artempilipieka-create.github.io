@@ -102,6 +102,8 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
                 body_limit = (512, 'ACTIVITY_BODY_LIMIT')
             elif request.url.path=='/api/v2/personal-materials':
                 body_limit = (9*1024*1024, 'MATERIAL_IMAGE_INVALID')
+            elif request.url.path.startswith('/api/v2/workshop-files/') and request.url.path.endswith('/measurements'):
+                body_limit = (11*1024*1024, 'MEASUREMENT_BODY_LIMIT')
             elif request.url.path.startswith('/api/v2/orders/') and request.url.path.endswith('/attachments'):
                 body_limit = (14*1024*1024, 'ATTACHMENT_SIZE_LIMIT')
             elif request.url.path.startswith('/api/v2/3d-proposals/'):
@@ -112,7 +114,8 @@ def create_app(settings=None, policy=None, *, dispatch_constructor_orders=False,
                 images = (request.method == 'POST' and parts[6:] == ['quotes'] or
                           request.method == 'PUT' and parts[6:7] == ['variants'])
                 release = request.method == 'POST' and parts[6:] == ['releases']
-                body_limit = ((25 if images else 10 if release else 1)*1024*1024, 'SALES_BODY_LIMIT')
+                card_file = request.method == 'POST' and parts[6:] == ['attachments']
+                body_limit = ((25 if images else 10 if release else 11 if card_file else 1)*1024*1024, 'SALES_BODY_LIMIT')
         if body_limit:
             maximum, code = body_limit
             size=0; chunks=[]

@@ -425,6 +425,7 @@ async function materialPrices(){
    material.setAttribute('data-mf-no-translate','');
    description.append(material);
    if(item.article)description.append(node('small',item.article,'muted'));
+   if(item.key.startsWith('line:'))description.append(node('small','Из сметы · применяется при совпадении параметров позиции','muted'));
    if(section.value==='hardware'){
     description.append(node('small',item.catalogue_price==null?'Требуется цена поставщика':[
      'Общий каталог',projectMoney(item.catalogue_price,'BYN',6)+' '+priceUnits[item.unit],item.checked].filter(Boolean).join(' · '),'muted'));

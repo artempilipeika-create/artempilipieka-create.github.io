@@ -81,7 +81,7 @@ export function surveyInterior(scene){
         const kind=wall||dishShelf||it.blank_shelf?.startsWith('glass/')?'glass':'shelf';
         surfaces.push(support(s,kind,0,h,-reserve/2,w-32,d-28-reserve));
       }
-      if(spec.rods?.length&&key==='top'){
+      if((spec.rods?.length||spec.surround?.upper?.rods?.length)&&key==='top'){
         const rods=panelRods(it,items);
         for(const r of rods){
           let clear=r.y-r.low-12;

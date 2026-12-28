@@ -1,5 +1,8 @@
 import {bounds,overlaps,roomObstacles} from './furniture-core.mjs';
 import {bounds as openingBounds,openingError,openingTitles} from './panel-openings.mjs';
+import {edgeLabels,panelEdges} from './panel-machining.mjs';
+import {mountingMarks,openingWarning} from './panel-opening-hardware.mjs';
+import {capKey,trimRole} from './wardrobe-cap-link.mjs';
 const {pipeCut,pipeCleared}=globalThis.MF_FURNITURE_CORE;
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 
@@ -30,20 +33,49 @@ function touchesMachining(item,cut){
  });
 }
 
+// Preserve the measured box and outward rounding from pipeCut, including
+// on rotated items. The four additions are local panel coordinates.
+export function pipeProfile(item,pipe,room,choice){
+ const margin=typeof choice==='number'?choice:choice?.gap;
+ const diameter=choice?.diameter??0,shape=choice?.shape??'auto';
+ const extras=panelEdges.map(k=>choice?.extra?.[k]??0);
+ if(![margin,...extras].every(n=>Number.isFinite(n)&&n>=0))throw Error('Для каждой детали укажите запас от 0 мм.');
+ if(!Number.isFinite(diameter)||diameter<0)throw Error('Проверьте диаметр фрезы.');
+ if(!['auto','circle','oval'].includes(shape)||diameter&&shape!=='auto')throw Error('Проверьте форму выреза и диаметр фрезы.');
+ const W=item.blank_width_mm,L=item.blank_length_mm,r=diameter/2;
+ const gap=margin+r*(1-Math.SQRT1_2);
+ const initial=pipeCut(item,pipe,room,gap);
+ if(!initial)return null;
+ const frame=openingBounds(initial,W,L);
+ for(const [i,n] of extras.entries()){
+  if(!n)continue;
+  const index=[0,2,1,3][i];
+  frame[index]=openingBounds(pipeCut(item,pipe,room,gap+n),W,L)[index];
+ }
+ const [u,v,a,b]=frame,w=a-u,h=b-v;
+ if(shape!=='auto'){
+  // The actual pipe cross section is not inferred. Inscribe the entire
+  // clearance rectangle in the chosen round or elliptical opening.
+  const circle=shape==='circle',d=Math.ceil(Math.hypot(w,h));
+  const width=circle?d:Math.ceil(w*Math.SQRT2),height=circle?d:Math.ceil(h*Math.SQRT2);
+  const x=(u+a-width)/2,y=(v+b-height)/2;
+  if(x<=0||y<=0||x+width>=W||y+height>=L)throw Error('Отверстие выходит на торец. Для прохода с края выберите автоматическую форму.');
+  return {x,y,w:width,h:height,kind:shape,fromX:false,fromY:false};
+ }
+ const fromX=a===W,fromY=b===L,x=fromX?0:u,y=fromY?0:v;
+ return {x,y,w,h,fromX,fromY,kind:!x&&!y?'corner':!x||!y?'notch':'rect',...(diameter?{r,cutterDiameter:diameter}:{})};
+}
+
 export function preparePipeCuts(items,room,rows,margins){
  const edits=new Map(),templates=new Map(),details=[];
  for(const {item,pipe,key} of rows){
-  const choice=margins.get(key),margin=typeof choice==='number'?choice:choice?.gap;
-  const diameter=choice?.diameter??0;
-  if(!Number.isFinite(margin)||margin<0)throw Error('Для каждой детали укажите запас от 0 мм.');
-  if(!Number.isFinite(diameter)||diameter<0)throw Error('Проверьте диаметр фрезы.');
-  const radius=diameter/2;
-  // The straight sides need additional space so the filed radius clears
-  // the specified rectangular envelope, including its corner allowances.
-  const cut=pipeCut(item,pipe,room,margin+radius*(1-Math.SQRT1_2)),name=item.name||'Модуль';
+  const cut=pipeProfile(item,pipe,room,margins.get(key)),name=item.name||'Модуль';
+  const row=item.assistant_carcass?.row,boardKey=item.item_id.split(':').at(-1);
+  if(item.blank_cap_run||item.blank_plinth_run||row?.plinth==='shared'&&boardKey==='plinth'||
+     row?.capLimit&&capKey(boardKey)||row?.trimRuns?.[trimRole(boardKey)])
+   throw Error(name+' · для выреза сначала разделите общую планку в настройках ряда.');
   if(!cut||item.draft_execution||item.kitchen_trim||item.drawer_kit||item.blank_axis==='front')
     throw Error(name+' · для этого элемента автоматический вырез недоступен. Измените расположение или конструкцию.');
-  if(diameter){cut.r=radius;cut.cutterDiameter=diameter;}
   const cuts=[...(edits.get(item)??item.blank_cutouts??[]),cut];
   const error=openingError({...item,blank_cutouts:cuts});
   if(error)throw Error(name+' · '+error);
@@ -78,15 +110,26 @@ export function showPipeCuts(setup,items,room,rows){
    el('p','Запас задаётся для каждой детали со всех сторон от габарита трубы. Границы округляются наружу до миллиметра. Проверьте крепёж и кромку на чертеже. Передача с вырезами в БАЗИС требует согласования с цехом.'));
  box.append(el('small','Диаметр фрезы укажите по данным цеха. Пустое поле оставляет прямой угол. При скруглении вырез расширяется, чтобы сохранить запас в углах.'));
  const margins=new Map(),labels=[],result=el('p'),ok=el('button','Создать вырезы и сохранить замер');
+ const marks=new Map(),groups=new Set(rows.map(r=>r.item.assistant_carcass?.group_id).filter(Boolean));
+ for(const id of groups){
+  const group=items.filter(i=>i.assistant_carcass?.group_id===id);
+  for(const [key,points] of mountingMarks(group).marks)marks.set(key,points);
+ }
  ok.type='button';result.setAttribute('role','status');
  const check=()=>{
-  labels.forEach(label=>label.textContent='');
-  try{
-   const next=preparePipeCuts(items,room,rows,margins);
-   next.details.forEach(({cut,item},i)=>{
+  let blocked=false;
+  rows.forEach((row,i)=>{
+   try{
+    const {cut,item}=preparePipeCuts(items,room,[row],margins).details[0];
     const [u,v]=openingBounds(cut,item.blank_width_mm,item.blank_length_mm);
-    labels[i].textContent=openingTitles[cut.kind]+' · '+cut.w+' × '+cut.h+' мм · X '+u+' / Y '+v+(cut.r?' · R'+cut.r:'');
-   });
+    const warning=openingWarning(item,cut,marks.get(item.item_id));
+    labels[i].textContent=openingTitles[cut.kind]+' · '+cut.w+' × '+cut.h+' мм · X '+u+' / Y '+v+(cut.r?' · R'+cut.r:'')+(warning?' · '+warning:'');
+    labels[i].className=warning?'opening-issue':'';
+   }catch(error){labels[i].textContent=error.message;labels[i].className='opening-issue';blocked=true;}
+  });
+  if(blocked){result.textContent='Проверьте отмеченные детали. Остальные вырезы показаны для сверки.';ok.disabled=true;return;}
+  try{
+   preparePipeCuts(items,room,rows,margins);
    result.textContent='';ok.disabled=false;
   }catch(error){result.textContent=error.message;ok.disabled=true;}
  };
@@ -95,10 +138,22 @@ export function showPipeCuts(setup,items,room,rows){
   const input=Object.assign(el('input'),{type:'number',step:'any',min:'0',value:'0'});
   const tool=el('label','Диаметр фрезы, мм · '+item.name);
   const diameter=Object.assign(el('input'),{type:'number',step:'any',min:'0',placeholder:'Без скругления'});
-  margins.set(key,0);input.oninput=diameter.oninput=()=>{
-   margins.set(key,{gap:input.valueAsNumber,diameter:diameter.value===''?0:diameter.valueAsNumber});check();
+  const more=el('details'),shape=el('select'),extra={};
+  more.append(el('summary','Форма и дополнительный запас по торцам'));
+  shape.setAttribute('aria-label','Форма выреза под трубу · '+item.name);
+  for(const [code,name] of [['auto','Автоматически'],['circle','Круглое отверстие'],['oval','Овальное отверстие']])shape.append(new Option(name,code));
+  more.append(shape,el('small','В круг и овал вписывается весь прямоугольный габарит с запасом. Дополнительные значения прибавляются к общему запасу.'));
+  const update=()=>{
+   diameter.disabled=shape.value!=='auto';
+   margins.set(key,{gap:input.valueAsNumber,shape:shape.value,diameter:diameter.disabled||diameter.value===''?0:diameter.valueAsNumber,
+     extra:Object.fromEntries(Object.entries(extra).map(([k,node])=>[k,node.valueAsNumber]))});check();
   };
-  const text=el('small');labels.push(text);label.append(input);tool.append(diameter,text);box.append(label,tool);
+  for(const [i,edge] of (edgeLabels[item.blank_axis]??[]).entries()){
+   const wrap=el('label',edge+' торец, мм'),node=Object.assign(el('input'),{type:'number',step:'any',min:'0',value:'0'});
+   extra[panelEdges[i]]=node;node.oninput=update;wrap.append(node);more.append(wrap);
+  }
+  margins.set(key,0);input.oninput=diameter.oninput=shape.onchange=update;
+  const text=el('small');labels.push(text);label.append(input);tool.append(diameter);box.append(label,tool,more,text);
  }
  ok.onclick=()=>setup.commit(margins);
  box.append(result,ok);setup.pipeEditor=box;setup.dimensions.prepend(box);

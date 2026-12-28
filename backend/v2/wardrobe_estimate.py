@@ -21,7 +21,7 @@ from .kitchen_worktop import with_default_worktops
 from . import constructor_stock, sheet_estimator
 from . import panel_grain
 from .commercial_dimensions import DEFAULT_GLUE_EDGE_WIDTH_MM, STANDARD_GLUE_ALLOWANCE_MM, glue_tape_key
-from .estimate_market import stock_price_key
+from .estimate_market import stock_price_key, named_price
 from .execution_drafts import reference_geometry
 from .estimate_drilling import drill_key
 from .material_prices import GLASS_MATERIALS, glass_price_key, HARDWARE_UNITS, hardware_price_key
@@ -157,7 +157,7 @@ class Lines:
         self.details = None
 
     def add(self, group, key, name, qty, unit, rate=None, *, record=None, reason=None, article=None, photo=None,
-            price_key=None, sheet_area=None):
+            price_key=None, sheet_area=None, price_scope=None):
         if qty == 0:
             return
         if self.breakdown:
@@ -167,6 +167,8 @@ class Lines:
         if key in rows:
             row = rows[key]
             row['qty'] = None if qty is None or row['qty'] is None else row['qty'] + decimal(qty)
+            if row['qty'] is None:
+                row.pop('priceable', None)
             return
         record = record or {}
         rows[key] = dict(key=key, name=name, qty=None if qty is None else decimal(qty), unit=unit,
@@ -191,8 +193,11 @@ class Lines:
                 not reason or reason=='Требуется тариф на оклейку'):
             from .material_prices import service_price_key
             price_key = service_price_key(key, {'м':'m','м²':'m2','шт.':'pcs'}.get(unit))
-        if self.market is not None and price_key:
+        if self.market is not None and price_key and qty is not None:
             rows[key]['priceable'] = {'key': price_key, 'sheet_area': sheet_area}
+        elif self.market is not None and rate is None:
+            if edit := named_price(group, rows[key], price_scope):
+                rows[key]['priceable'] = edit
 
     def owner(self, item):
         self.source = None
@@ -250,6 +255,15 @@ class Lines:
         # All three are independently agreed selling amounts in BYN. Include
         # BYN in the shared exchange snapshot even for an otherwise foreign quote.
         services = {'assembly':assembly_cents, 'delivery':delivery_cents, 'installation':installation_cents}
+        if self.market is not None and decisions:
+            # A saved project agreement must survive a new account rate. Reset
+            # the agreement or set a project unit price to replace it explicitly.
+            for group, rows in self.groups.items():
+                for row in rows.values():
+                    edit = row.get('priceable')
+                    if edit and edit.get('label') and edit['key'] not in (overrides or {}):
+                        if self.review(group, row, currency, decisions)['review']['confirmed']:
+                            row.pop('priceable')
         fx = self.market.apply(self.groups, overrides or {}, installation=sum(services.values())) if self.market is not None else None
         factor = 1 + decimal(markup) / 100
         base_total = Decimal(0)
@@ -408,7 +422,8 @@ def panel_costs(scene, book, lines):
                 kitchen.cristallo(lines, book, special['kind'], length, width)
                 continue
             if not (mdf := kitchen.thin_mdf_variant(sheets, special)):
-                lines.add('materials', 'special-front:'+item['item_id'], **kitchen.special_front_quote(item, special))
+                lines.add('materials', 'special-front:'+item['item_id'], **kitchen.special_front_quote(item, special),
+                          price_scope=['special-front', special, item.get('body_variant_id'), item.get('front_variant_id')])
                 continue
             thickness = decimal(special['thickness'])
             item = dict(item, body_variant_id=mdf, blank_thickness_mm=12, estimate_edges=[],
@@ -425,7 +440,8 @@ def panel_costs(scene, book, lines):
             else:
                 lines.add('work', 'thin-finish:'+item['item_id'],
                           f'Отделка МДФ 12 мм · EXPANDO T · {length:g} × {width:g} мм',
-                          1, 'шт.', reason='Укажите стоимость отделки плоскостей и торцов. Плита, распил и присадка учтены отдельно.')
+                          1, 'шт.', reason='Укажите стоимость отделки плоскостей и торцов. Плита, распил и присадка учтены отдельно.',
+                          price_scope=['thin-finish',special,item.get('body_variant_id'),item.get('front_variant_id')])
         shelf = item.get('blank_shelf') or ''
         if item.get('estimate_glass') or item.get('blank_front_frame') or (shelf and not shelf.startswith('board/')):
             frame = item.get('blank_front_frame')
@@ -748,6 +764,13 @@ def rod_lengths(spec):
                                   zone.get('columnSizes'), zone.get('leftWidth'))[rod['column']]
         product = WARDROBE_RODS[rod['article']]
         yield rod['article'], width-product['cutAllowance'], product['holderArticle']
+    if rods := (((spec.get('surround') or {}).get('upper') or {}).get('rods')):
+        from .assistant_model import CarcassDesign
+        design = design or CarcassDesign.model_validate(spec)
+        widths = design.upper_rod_widths()
+        for rod in rods:
+            product = WARDROBE_RODS[rod['article']]
+            yield rod['article'], widths[rod['section']]-product['cutAllowance'], product['holderArticle']
 
 
 def drill_costs(operations, lines, rule, qty, *, frame=False):
@@ -826,7 +849,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             if feet.get('layout')!='width' or central:
                 rows += [dict(article=sku,name=label,unit='pcs',qty=2) for sku,label in (
                     ('118779','Регулятор уровня М6 чёрный'),('106466','Муфта регулятора М6 вбиваемая'))]
-        if item['item_id'].endswith(':top') and spec.get('rods'):
+        if item['item_id'].endswith(':top') and (spec.get('rods') or ((spec.get('surround') or {}).get('upper') or {}).get('rods')):
             rows=[r for r in rows if r['article'] not in WARDROBE_RODS]
             for sku, length, holder in rod_lengths(spec):
                 cuts[sku].append((length,item['item_id']))

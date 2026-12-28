@@ -298,6 +298,9 @@ body.mf-show-review #planner-workspace #mf-show-overview{display:block!important
 body.mf-show-review #planner-workspace #mf-show-overview {top:65px;max-height:calc(100% - 78px)}
 #mf-show-overview strong{display:block;margin:16px 0 6px;font-size:12px;color:#526960}
 #mf-show-overview p{margin:4px 0;overflow-wrap:anywhere}
+#mf-show-overview label{display:grid;gap:4px;margin-top:12px;color:#23483f;font-weight:600}
+#mf-show-overview label select{width:100%;font-size:14px;min-height:34px}
+#mf-show-overview label+p{font-size:12px;color:#526960}
 @media(max-width:720px){
  body.mf-show-review #planner-workspace .mf3d-top .mf3d-brand{display:none!important}
  body.mf-show-review #planner-workspace #customer-project-price{white-space:normal;line-height:1.2}

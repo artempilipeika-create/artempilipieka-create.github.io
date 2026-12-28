@@ -79,6 +79,7 @@ def router(*,track_usage=False,planner_build=None):
         'wardrobe-partition.mjs','wardrobe-partition-ui.mjs','wardrobe-commands.mjs','panel-line-editor.mjs',
         'drawing-precision.mjs','wardrobe-move-guides.mjs','wardrobe-custom-commands.mjs','wardrobe-panel-move.mjs',
         'part-register.mjs','part-register-ui.mjs','part-pricing-ui.mjs','room-mounts.mjs','assembly-distribution.mjs',
+        'register-bore-export.mjs','register-bore-export.css',
         'panel-tapes.mjs','panel-tapes-ui.mjs','panel-material-scope.mjs',
         'part-grain.mjs','part-grain-ui.mjs',
         'history-ui.mjs','wardrobe-custom-panel.mjs','cabinet-workspace.mjs','cabinet-inspection.mjs',
@@ -96,7 +97,7 @@ def router(*,track_usage=False,planner_build=None):
         'project-autosave.mjs','project-safety.mjs','project-checks.mjs','project-safety.css',
         'project-desk.mjs','project-comparison.mjs',
         'automatic-finishes.mjs','wall-finishes.mjs','wall-finish-mesh.mjs','wall-finish-ui.mjs','wall-finishes.css','wall-panel-sources.json',
-        'presentation.mjs','presentation-capture.mjs','presentation-ui.mjs','presentation.css','kitchen-album-ui.mjs','album-geometry.mjs',
+        'presentation.mjs','presentation-capture.mjs','presentation-ui.mjs','presentation-strips.mjs','presentation.css','kitchen-album-ui.mjs','album-geometry.mjs',
         'countertop-variants.js','countertop-variants.json','countertops.js','countertop-ui.mjs','countertop.css',
         'vitrine-model.js','vitrine-ui.js','vitrine.css','appliance-tall-ui.js','appliance-tall.css','production-notes.js','production-notes.css','entry.mjs','bridge.js','fallback.mjs','canvas-renderer.mjs','canvas-materials.mjs','canvas-shadows.mjs','furniture-core.js','furniture-core.mjs','corner-variants.js','tall-variants.js',
         'air-plan.mjs','air-sections.mjs','studio-environment.mjs','studio-render.mjs','state-adapter.mjs','history.mjs','scene.mjs','client-camera.mjs','module-mesh.mjs','modus-ms161.mjs','modus-partition.mjs','partition-native.mjs','pa02-plan.mjs','pa02-fill.mjs','pa02-fill-ui.mjs','pa02-fill-mesh.mjs','pa02-mesh.mjs','pa02-ui.mjs','partition-ui.mjs','partition-mesh.mjs','partition-sections.mjs','modus-mesh.mjs','modus-ui.mjs','modus.css','vitrine-visuals.mjs','countertop-visuals.mjs','placement.mjs','mobility.mjs','mobility-ui.mjs',
@@ -131,7 +132,7 @@ def router(*,track_usage=False,planner_build=None):
     from .assistant_model import ASSETS
     import json
     planner_files.update({'wardrobe-z1-data.json','wardrobe-z1-meshes.json','blum-applications.json',
-                          'blum-application-meshes.json','hardware-readiness.mjs','panel-opening-hardware.mjs'})
+                          'blum-application-meshes.json','hardware-readiness.mjs','panel-opening-hardware.mjs','wardrobe-row-stock.mjs'})
     planner_files.update(v['photo'] for v in json.loads((ASSETS.parent.parent/'estimate_data/hardware.json').read_text()).values()
                          if v.get('photo','').startswith('hardware-photos/') and (ASSETS/v['photo']).is_file())
     blum_catalogue = json.loads((ASSETS/'wardrobe-z1-data.json').read_text())

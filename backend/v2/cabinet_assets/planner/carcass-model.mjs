@@ -16,7 +16,7 @@ import {canMachine,checkBackMount,backPanel,backCut,backTrim,backSideTrim,rearCl
 import {openingError} from './panel-openings.mjs';
 import {aboveGola,installedOpenings} from './wardrobe-gola-shelves.mjs';
 import {planFittings} from './wardrobe-fittings.mjs';
-import {planRods,rodWarnings} from './wardrobe-rods.mjs';
+import {planRods,rodWarnings,checkUpperRodMachining} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {sectionSpans} from './wardrobe-layout.mjs';
 import {glueLayers} from './wardrobe-layout.mjs';
@@ -772,8 +772,9 @@ export function buildCarcass(input={},options={}){
     item.blank_cutouts=structuredClone(cuts);
     const issue=openingError(item);if(issue)throw Error(parts[index].label+' · '+issue);
   }
-  const rods=planRods(s,installedLevels);
-  return {spec:s,installedLevels,doors:leaves,profiles:runs,fittings,rods,rodIssues:rodWarnings(rods,s.thickness),drawerIssues,hingeConflicts,hingeLocations,pushLocations,drawerBanks:banks,parts:parts.map((p,i)=>({...p,item:items[i]})),items,
+  const rods=planRods(s,installedLevels),upperRods=planRods(s,null,true);
+  if(upperRods.length)checkUpperRodMachining(s,upperRods,parts);
+  return {spec:s,installedLevels,doors:leaves,profiles:runs,fittings,rods,upperRods,rodIssues:rodWarnings([...rods,...upperRods],s.thickness),drawerIssues,hingeConflicts,hingeLocations,pushLocations,drawerBanks:banks,parts:parts.map((p,i)=>({...p,item:items[i]})),items,
     width:envelope.width,height:H,depth:envelope.depth,envelope,depthBounds,edgeMeters:Math.round(items.reduce((sum,p)=>sum+edgeMeters(p),0)*100)/100};
 }
 

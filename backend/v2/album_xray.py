@@ -297,8 +297,8 @@ def filling_note(views):
         info=[]
         if levels:
             info.append('низ полок от пола '+' / '.join(map(number,levels)))
-        spec=next(((item.get('assistant_carcass') or {}).get('spec') for item in view.data.get('items',[])
-                   if ((item.get('assistant_carcass') or {}).get('spec') or {}).get('rods')),None)
+        specs=((item.get('assistant_carcass') or {}).get('spec') or {} for item in view.data.get('items',[]))
+        spec=next((s for s in specs if s.get('rods') or ((s.get('surround') or {}).get('upper') or {}).get('rods')),None)
         if spec:
             from .wardrobe_estimate import rod_lengths
             try:

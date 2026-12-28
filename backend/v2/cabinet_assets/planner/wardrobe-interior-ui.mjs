@@ -997,6 +997,23 @@ export function wireDrawerBand(ui){
  });
 }
 
+// A change of box can discard both a personal length and the block lock.
+// Compare the previous and proposed forms before committing either of them.
+export function drawerSystemLocks(bank,next){
+ if(!next||!bank?.faces||next.faces.length!==bank.faces.length)return [];
+ const lost=[];
+ for(const [i,old] of bank.faces.entries()){
+  const face=next.faces[i];
+  if(old.system===face.system)continue;
+  const length=old.guideLength??old.guide?.railLength;
+  if(length!=null&&length!==(face.guideLength??face.guide?.railLength))
+   lost.push('Шуфляда '+(i+1)+' снизу · '+length+' мм');
+ }
+ if(bank.railLength!=null&&next.railLength==null&&next.faces.some((face,i)=>face.system!==bank.faces[i].system))
+  lost.push('Длина направляющих блока · '+bank.railLength+' мм');
+ return lost;
+}
+
 export function drawerControls(ui,parent,section){
  const f=ui.fields,level=Math.min(ui.nicheIndex??0,f.sectionShelves[section]),zone=splitAt(f,section,level),shared=zone?.kind==='drawers';
  const column=Math.min(ui.column??0,(zone?.columns?.length??2)-1),local=zone?.kind==='shelves'&&zone.columns.some((_,c)=>f.drawerBanks?.[nicheSlot(section,level,c)]?.columnOpening!=null);
@@ -1075,14 +1092,22 @@ export function drawerControls(ui,parent,section){
    return;
  }
  function set(next,finished=true){
-   if(next?.faces.some((face,i)=>face.system&&bank?.faces[i]?.guide?.railLength!=null)){
-     ui.render();ui.output.textContent='Длина направляющей шуфляды зафиксирована. Снимите фиксацию перед сменой системы.';return;
-   }
    if(next?.faces.some((face,i)=>face.floorGroove&&(face.system||drawerGuide(next,i).railFamily==='concealed'))){
      ui.render();ui.output.textContent='Перед сменой системы верните накладное дно у шуфляд с пазами.';return;
    }
    if(next?.faces.some((face,i)=>face.rearStock&&(face.system||drawerGuide(next,i).railFamily==='concealed'))){
      ui.render();ui.output.textContent='Перед сменой системы верните штатные задние стенки 18 мм.';return;
+   }
+   const locked=drawerSystemLocks(bank,next);
+   if(locked.length){
+     const draft=structuredClone(f);
+     draft.drawerBanks[slot]=structuredClone(next);
+     try{checkedBank(draft);}
+     catch(error){ui.render();ui.output.textContent='Длина направляющих сохранена. '+error.message;return;}
+     if(!window.confirm('Смена короба снимет фиксацию длины.\n'+locked.join('\n')+
+       '\n\nСнять эти замки и установить выбранный короб? При отмене сохранятся прежние настройки.')){
+      ui.render();ui.output.textContent='Короба и фиксация длины сохранены.';return;
+     }
    }
    if(!local&&bank?.kind==='internal'&&next?.kind!=='internal'&&f.thickness!==18&&f.shelfChoices?.[section]){
      f.shelfChoices[section][level]='board/95388';

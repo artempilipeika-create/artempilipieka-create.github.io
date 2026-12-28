@@ -1,4 +1,5 @@
 import {cabinetPlacementItems} from './wardrobe-surround.mjs';
+import {hasStrips,stripModes,stripCaption,previewStrips} from './presentation-strips.mjs';
 
 // Keep the customer summary independent of internal item names, notes and the
 // project title. Only dimensions and catalogue descriptions reach this panel.
@@ -99,6 +100,7 @@ export class PlannerWorkspace {
     this.finishCustomer=()=>{
       if(!this.customerShowing)return;
       this.customerShowing=false;
+      this.resetStrips?.();this.resetStrips=null;this.app.scene.invalidate?.();
       document.body.classList.remove('mf-show-review');
       Object.assign(this.get('reset-view'),this.reviewReset);
       this.get('reset-view').setAttribute('aria-label',this.reviewReset.title);
@@ -131,6 +133,18 @@ export class PlannerWorkspace {
         if(this.app.scene.mode!=='3d')this.app.setView('3d');
       }
       this.customerShowing=true;
+      if(hasStrips(this.app.adapter.items)){
+        const label=document.createElement('label'),list=document.createElement('select'),help=document.createElement('p');
+        label.textContent='Подсветка шкафа ';help.textContent=stripCaption;
+        for(const [id,title] of stripModes)list.add(new Option(title,id));
+        list.onchange=()=>{
+          this.resetStrips?.();this.resetStrips=null;
+          try{this.resetStrips=previewStrips(this.app.scene,list.value);help.textContent=stripCaption;}
+          catch{list.value='original';help.textContent='Не удалось показать освещение этих профилей.';}
+          this.app.scene.invalidate?.();
+        };
+        label.append(list);content.append(label,help);
+      }
       document.body.classList.add('mf-show-review');
       const reset=this.get('reset-view');
       this.reviewReset={textContent:reset.textContent,title:reset.title};
@@ -141,7 +155,7 @@ export class PlannerWorkspace {
     on(window,'keydown',event=>{
       if(!this.customerShowing)return;
       if(event.key==='Escape'){event.preventDefault();this.finishCustomer();}
-      else if(!['Tab','Enter',' '].includes(event.key))event.preventDefault();
+      else if(!['Tab','Enter',' '].includes(event.key)&&event.target?.tagName!=='SELECT')event.preventDefault();
       event.stopImmediatePropagation();
     },{capture:true});
     for(const [id,view]of [['mode-3d','threeQuarter'],['planner-front','front']]){
@@ -294,5 +308,5 @@ export class PlannerWorkspace {
   }
   showHelp(){clearTimeout(this.helpTimer);this.root.dataset.helpVisible='true';this.helpTimer=setTimeout(()=>{this.root.dataset.helpVisible='false';},6500);}
   toast(){clearTimeout(this.toastTimer);this.root.dataset.toastVisible='true';this.toastTimer=setTimeout(()=>{this.root.dataset.toastVisible='false';},6500);}
-  dispose(){document.body.classList.remove('mf-show-review');this.showElements?.forEach(e=>e.remove());this.unsubscribe?.();this.abort.abort();this.statusObserver.disconnect();clearTimeout(this.helpTimer);clearTimeout(this.toastTimer);cancelAnimationFrame(this.pendingResize);}
+  dispose(){this.resetStrips?.();document.body.classList.remove('mf-show-review');this.showElements?.forEach(e=>e.remove());this.unsubscribe?.();this.abort.abort();this.statusObserver.disconnect();clearTimeout(this.helpTimer);clearTimeout(this.toastTimer);cancelAnimationFrame(this.pendingResize);}
 }

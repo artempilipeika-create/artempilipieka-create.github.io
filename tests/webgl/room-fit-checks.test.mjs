@@ -51,6 +51,22 @@ test('rotation and wall offsets map to the right edges and existing machining is
  const rows=pipeIntersections([p],r),margins=new Map([[rows[0].key,3]]);
  const {details:[{cut}]}=preparePipeCuts([p],r,rows,margins);
  assert.deepEqual(cut,{kind:'rect',x:417,y:37,w:66,h:66,fromX:false,fromY:false});
+ const make=choice=>preparePipeCuts([p],r,rows,new Map([[rows[0].key,choice]])).items[0];
+ const asymmetric=make({gap:3,extra:{x0:2,x1:4,y0:6,y1:8}});
+ assert.deepEqual(asymmetric.blank_cutouts[0],{kind:'rect',x:415,y:31,w:72,h:80,fromX:false,fromY:false});
+ for(const shape of ['circle','oval']){
+  const hole=make({gap:2,shape,extra:{x1:14}});
+  const c=hole.blank_cutouts[0];
+  assert.equal(c.kind,shape);assert.equal(c.w===c.h,shape==='circle');
+  assert.equal(pipeIntersections([hole],r).length,0);
+ }
+ assert.throws(()=>make({gap:0,extra:{x1:-4}}),/запас/);
+ assert.throws(()=>make({gap:30,shape:'circle'}),/торец/);
+ const linked={...p,blank_cap_run:['a','b']};
+ assert.throws(()=>preparePipeCuts([linked],r,pipeIntersections([linked],r),margins),/общую планку/);
+ const last={...p,item_id:'a:trim-lower-board',assistant_carcass:{...p.assistant_carcass,row:{trimRuns:{lower:{limit:2780}}}}};
+ const tail=pipeIntersections([last],r);
+ assert.throws(()=>preparePipeCuts([last],r,tail,new Map([[tail[0].key,3]])),/общую планку/);
  const machined={...p,blank_machining:[{edge:'x0',offset:450,width:8,lightSystem:'led'}]};
  assert.throws(()=>preparePipeCuts([machined],r,pipeIntersections([machined],r),margins),/подсветки/);
 });

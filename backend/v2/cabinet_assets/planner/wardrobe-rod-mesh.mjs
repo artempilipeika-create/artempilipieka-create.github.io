@@ -1,11 +1,11 @@
 import {installedShelfLevels} from './wardrobe-gola-shelves.mjs';
 import * as THREE from './vendor/three.module.js';
 import holders from './wardrobe-rod-meshes.json' with {type:'json'};
-import {planRods} from './wardrobe-rods.mjs';
+import {hasRods,assembledRods} from './wardrobe-rods.mjs';
 
 export function panelRods(it,items=[]){
  const meta=it.assistant_carcass;
- return meta?.spec.rods?.length&&it.item_id===meta.group_id+':top'?planRods(meta.spec,installedShelfLevels(items,meta.group_id)):[];
+ return hasRods(meta?.spec)&&it.item_id===meta.group_id+':top'?assembledRods(meta.spec,installedShelfLevels(items,meta.group_id)):[];
 }
 function holderGeometry(family){
  const [xyz,indices,normals]=holders[family].map(data=>Uint8Array.from(atob(data),s=>s.charCodeAt(0)).buffer);

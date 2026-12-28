@@ -167,6 +167,81 @@ def glue_faces(item):
     return 'Снизу','Сверху'
 
 
+def opening_notes(item):
+    """The same measured coordinates must reach both the shop list and the priced register."""
+    notes = []
+    if item.get('blank_cutouts'):
+        from .assistant_model import PanelOpening
+        labels = {'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
+                  'circle':'Круглое отверстие','oval':'Овальное отверстие','slope':'Скос',
+                  'round':'Скругление угла','polygon':'Контур по точкам'}
+        notes.append('Сквозные вырезы согласовать с цехом по А3. Координаты от краёв готовой детали после подрезки.'
+                     if item.get('blank_site_trim') else 'Сквозные вырезы согласовать с цехом по А3. Координаты в системе заготовки.')
+        if any(row.get('bands') for row in item['blank_cutouts']):
+            notes.append(OPENING_BANDS+' · X по ширине, Y по длине.\n0 и 1 обозначают минимум и максимум по оси.')
+        else:
+            notes.append('Оси вырезов · X по ширине, Y по длине.')
+        for data in item['blank_cutouts']:
+            cut = PanelOpening.model_validate(data)
+            x, y, _, _ = cut.bounds(item['blank_width_mm'], item['blank_length_mm'])
+            radius = f' R{cut.r:g}' if cut.r else ''
+            notes.append(f'{labels[cut.kind]} {cut.w:g} × {cut.h:g}{radius} мм, начало габарита X{x:g} Y{y:g}.')
+            if cut.cutterDiameter is not None:
+                notes[-1] += f'\nУказанная фреза Ø{cut.cutterDiameter:g} мм. Подтвердить в цехе.'
+            if cut.kind=='round':
+                notes.append(f'Угол X{int(cut.fromX)} Y{int(cut.fromY)} · R{cut.w:g} мм.')
+            if cut.vertices:
+                coords=[(x+(cut.w-a if cut.fromX else a), y+(cut.h-b if cut.fromY else b)) for a,b in cut.vertices]
+                notes.append('Вершины от X0 и Y0 в мм. Замкнуть последнюю с первой.')
+                if cut.r:
+                    arcs=', '.join(k for k in cut.segment_lengths() if k.startswith('A'))
+                    notes.append(f'Вершины до скругления. Дуги R{cut.r:g} по касательной к сторонам · {arcs}. Номер дуги соответствует вершине.')
+                notes.extend(f'P{i+1} · X{a:g} Y{b:g}' for i,(a,b) in enumerate(coords))
+            if cut.kind == 'slope':
+                notes.append(f'Снять угол X{int(cut.fromX)} Y{int(cut.fromY)}. Длина скоса {cut.segment_lengths()["slope"]:.2f} мм.')
+            if cut.bands:
+                spans=cut.segment_lengths()
+                for segment,mm in sorted(cut.bands.items()):
+                    name='Наклонный торец' if segment=='slope' else 'Весь контур' if segment=='loop' else ('Дуга ' if len(segment)==4 or segment.startswith('A') else '')+segment
+                    tape=f'ПВХ {mm:g} мм'.replace('.',',') if mm else 'без кромки'
+                    span=f'{spans[segment]:.2f}'.rstrip('0').rstrip('.').replace('.',',')
+                    notes.append(f'{name} · {span} мм · {tape}')
+    return notes
+
+
+def milling_notes(item):
+    """Use only the machining fields present on the actual blank, in its local axes."""
+    names = {'groove':'Паз','rabbet':'Четверть','miter':'Запил под 45°'}
+    rows = []
+    for cut in item.get('blank_machining') or ():
+        text = [names.get(cut['kind'],cut['kind'])]
+        if cut.get('edge'):
+            text.append('торец '+cut['edge'].upper())
+        if cut.get('face') is not None:
+            text.append('пласть '+str(cut['face']))
+        for field,title in (('width','ширина'),('depth','глубина'),('land','остаток'),('offset','отступ'),
+                            ('start','от начала'),('end','от конца')):
+            if cut.get(field) is not None:
+                text.append(f'{title} {cut[field]:g} мм')
+        if cut.get('lightSystem'):
+            text.append('подсветка '+cut['lightSystem'])
+        rows.append(' · '.join(text))
+    if grip := item.get('blank_edge_pull'):
+        side = {'top':'сверху','bottom':'снизу','left':'слева','right':'справа'}[grip['edge']]
+        text = ['Врезная ручка '+grip['article'], side]
+        if grip.get('grooveWidth') is not None and grip.get('grooveDepth') is not None:
+            text.append(f"паз {grip['grooveWidth']:g} × {grip['grooveDepth']:g} мм")
+        else:
+            text.append('сверить профиль и размеры паза')
+        fit = grip.get('install') or {}
+        if fit.get('kind') == 'inner':
+            text.append(f"вырез {fit['length']:g} мм, отступ {fit['offset']:g} мм")
+        elif fit.get('kind') == 'outer':
+            text.append('наружная установка')
+        rows.append(' · '.join(text))
+    return rows
+
+
 def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
     groups = {}
     for part, item in positioned_panels(scene, module_numbers):
@@ -188,40 +263,8 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         if item.get('blank_grain'):
             from .panel_grain import note as grain_note
             notes.insert(0,grain_note(item))
-        if item.get('blank_cutouts'):
-            from .assistant_model import PanelOpening
-            labels = {'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
-                      'circle':'Круглое отверстие','oval':'Овальное отверстие','slope':'Скос',
-                      'round':'Скругление угла','polygon':'Контур по точкам'}
-            notes.append('Сквозные вырезы согласовать с цехом по А3. Координаты от краёв готовой детали после подрезки.'
-                         if item.get('blank_site_trim') else 'Сквозные вырезы согласовать с цехом по А3. Координаты в системе заготовки.')
-            if any(row.get('bands') for row in item['blank_cutouts']):
-                notes.append(OPENING_BANDS+' · X по ширине, Y по длине.\n0 и 1 обозначают минимум и максимум по оси.')
-            for data in item['blank_cutouts']:
-                cut = PanelOpening.model_validate(data)
-                x, y, _, _ = cut.bounds(item['blank_width_mm'], item['blank_length_mm'])
-                radius = f' R{cut.r:g}' if cut.r else ''
-                notes.append(f'{labels[cut.kind]} {cut.w:g} × {cut.h:g}{radius} мм, начало габарита X{x:g} Y{y:g}.')
-                if cut.cutterDiameter is not None:
-                    notes.append(f'Указанная фреза Ø{cut.cutterDiameter:g} мм. Подтвердить в цехе.')
-                if cut.kind=='round':
-                    notes.append(f'Угол X{int(cut.fromX)} Y{int(cut.fromY)} · R{cut.w:g} мм.')
-                if cut.vertices:
-                    coords=[(x+(cut.w-a if cut.fromX else a), y+(cut.h-b if cut.fromY else b)) for a,b in cut.vertices]
-                    notes.append('Вершины от X0 и Y0 в мм. Замкнуть последнюю с первой.')
-                    if cut.r:
-                        arcs=', '.join(k for k in cut.segment_lengths() if k.startswith('A'))
-                        notes.append(f'Вершины до скругления. Дуги R{cut.r:g} по касательной к сторонам · {arcs}. Номер дуги соответствует вершине.')
-                    notes.extend(f'P{i+1} · X{a:g} Y{b:g}' for i,(a,b) in enumerate(coords))
-                if cut.kind == 'slope':
-                    notes.append(f'Снять угол X{int(cut.fromX)} Y{int(cut.fromY)}. Длина скоса {cut.segment_lengths()["slope"]:.2f} мм.')
-                if cut.bands:
-                    spans=cut.segment_lengths()
-                    for segment,mm in sorted(cut.bands.items()):
-                        name='Наклонный торец' if segment=='slope' else 'Весь контур' if segment=='loop' else ('Дуга ' if len(segment)==4 or segment.startswith('A') else '')+segment
-                        tape=f'ПВХ {mm:g} мм'.replace('.',',') if mm else 'без кромки'
-                        span=f'{spans[segment]:.2f}'.rstrip('0').rstrip('.').replace('.',',')
-                        notes.append(f'{name} · {span} мм · {tape}')
+        notes.extend(opening_notes(item))
+        notes.extend(milling_notes(item))
         edging = settings_for(item, part)
         if edging and any(edge for edges in sides.values() for edge in edges):
             glue = 'PUR' if edging['adhesive'] == 'pur' else 'EVA'
@@ -298,7 +341,7 @@ def _sheet(groups, name, phone, *, detailed=False):
         row((name, *empty), (11,)+(12,)*filling, merge=True)
         styles = (7,10)+(2,)*7+(10,) if detailed else (7,)+(2,)*7+(10,)
         for *values,note in rows:
-            if note and OPENING_BANDS in note:
+            if note and (OPENING_BANDS in note or '\n' in note):
                 # Style 16 wraps the segment list inside the existing comments column.
                 row((*values,note), (*styles[:-1],16))
                 lines=sum(1+len(line)//48 for line in note.splitlines())
@@ -338,7 +381,7 @@ def render_groups(name, groups, phone=''):
     return _workbook(sheet,'I',end)
 
 
-def render_columns(headers, rows, *, widths=None):
+def render_columns(headers, rows, *, widths=None, wrap=False):
     sheet=ET.Element('worksheet',{'xmlns':MAIN})
     if widths:
         pane=ET.SubElement(ET.SubElement(sheet,'sheetViews'),'sheetView',{'workbookViewId':'0'})
@@ -349,8 +392,13 @@ def render_columns(headers, rows, *, widths=None):
     data=ET.SubElement(sheet,'sheetData')
     for index,values in enumerate((headers,*rows),1):
         row=ET.SubElement(data,'row',{'r':str(index)})
+        if wrap and widths and index>1:
+            lines=max((sum(1+len(line)//max(1,int(width*.85)) for line in value.splitlines())
+                       for value,width in zip(values,widths) if isinstance(value,str)),default=1)
+            row.attrib.update(ht=str(min(405,14*max(1,lines)+6)),customHeight='1')
         for col,value in enumerate(values):
-            _cell(row,f'{chr(65+col)}{index}',value,5 if index==1 else 2)
+            style = 16 if wrap and isinstance(value,str) else 2
+            _cell(row,f'{chr(65+col)}{index}',value,5 if index==1 else style)
     if widths:
         ET.SubElement(sheet,'autoFilter',{'ref':f'A1:{chr(64+len(headers))}{len(data)}'})
     return _workbook(sheet,chr(64+len(headers)),len(data))

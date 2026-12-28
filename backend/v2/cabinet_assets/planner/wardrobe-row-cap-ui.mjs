@@ -1,5 +1,6 @@
-import {capTypes} from './wardrobe-cap-link.mjs';
-import {previewRowCap} from './wardrobe-row.mjs';
+import {capTypes,rowTrimLabels} from './wardrobe-cap-link.mjs';
+import {previewRowCap,previewRowTrim} from './wardrobe-row.mjs';
+import {stockInput,stockResult} from './wardrobe-row-stock.mjs';
 import {assemblyHeight,lowerBodyHeight} from './wardrobe-trim-layout.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {wireToeBreaks} from './wardrobe-row-toe-ui.mjs';
@@ -36,6 +37,7 @@ export function addRowCaps(row,shape){
 }
 
 export function rowCapDiagram(plan){
+ const strip=plan.role&&rowTrimLabels[plan.role];
  const k=512/plan.width,X=x=>14+k*x;
  let art='',marks='';
  const text=(x,y,n,fill)=>'<text text-anchor="middle" x="'+x+'" y="'+y+'" font-size="12" fill="'+fill+'">'+mm(n)+'</text>';
@@ -46,7 +48,7 @@ export function rowCapDiagram(plan){
   if(w>35)art+=text(x+w/2,61,s.spec.width,'#264e3e');
   if(i===plan.segments.length-1)continue;
   const active=plan.pieces.some(p=>p.ids.at(-1)===s.id),at=X(s.hi);
-  const title='Стык закладной после шкафа '+(i+1);
+  const title=(strip?strip+' · стык':'Стык закладной')+' после шкафа '+(i+1);
   marks+='<g data-toe-break="'+i+'" data-at="'+at+'" role="button" tabindex="0" aria-label="'+title+'" aria-pressed="'+active+'" transform="translate('+at+' 0)" cursor="ew-resize">'+
    '<title>'+title+'</title><path d="M0 4V69" stroke="'+(active?'#ba6211':'#68869b')+'" stroke-dasharray="'+(active?'none':'3 2')+'" stroke-width="2"/>'+
    '<rect x="-10" y="24" width="20" height="17" rx="4" fill="'+(active?'#ffdb93':'#f3f8fe')+'" stroke="#43664d"/>'+
@@ -57,12 +59,75 @@ export function rowCapDiagram(plan){
   art+='<rect x="'+X(p.lo)+'" y="6" width="'+w+'" height="28" fill="#23664c" stroke="white"/>';
   if(w>42)art+=text(X((p.lo+p.hi)/2),24,p.hi-p.lo,'white');
  }
- return '<svg viewBox="0 0 540 76" role="img" aria-label="Длина закладных над шкафами" xmlns="http://www.w3.org/2000/svg">'+art+marks+'</svg>';
+ return '<svg viewBox="0 0 540 76" role="img" aria-label="'+(strip||'Длина закладных над шкафами')+'" xmlns="http://www.w3.org/2000/svg">'+art+marks+'</svg>';
+}
+
+const stripHeight=(c,role)=>role==='lower'?c.fields.surround?.lower?.height:
+ capOf(c)?.shape==='strip'?capOf(c).height:capOf(c)?.stripHeight;
+
+export function fillMissingStrips(row,role,height){
+ if(!Object.hasOwn(rowTrimLabels,role)||!Number.isInteger(height)||height<40||height>1200)
+  throw Error('Укажите высоту фальшпланки от 40 до 1200 мм.');
+ const fields=row.cabinets.map((entry,i)=>{
+  if(stripHeight(entry,role))return entry.fields;
+  const f=structuredClone(entry.fields),a=f.surround??={};
+  if(role==='upper'){
+   if(a.cap)throw Error('Шкаф '+(i+1)+' · добавьте верхнюю планку к существующей закладной в анкете шкафа.');
+   f.overallHeight??=assemblyHeight(f);
+   a.cap={shape:'strip',height,inset:0,finish:'front',fit:'body'};
+   f.height=lowerBodyHeight(f);
+  }else a.lower={height};
+  try{wardrobeSpec(f);}catch(e){throw Error('Шкаф '+(i+1)+' · '+e.message);}
+  return f;
+ });
+ fields.forEach((f,i)=>row.cabinets[i].fields=f);
+ (row.sharedTrims??={})[role]=true;
+}
+
+function rowStripControls(ui,body){
+ const {row}=ui,change=fn=>ui.action(fn);
+ const holder=el('details',null,'wardrobe-row-toe');
+ holder.dataset.rowStrips='';
+ holder.open=Object.values(row.sharedTrims??{}).some(Boolean);
+ holder.append(el('summary','Общие фальшпланки ряда'),el('small','Сначала выберите планки в шкафах или укажите высоту для недостающих. Новые планки 18 мм идут в плоскости фасадов. Закладные и цоколи сохраняют отдельные стыки.'));
+ body.append(holder);
+ for(const [role,title] of Object.entries(rowTrimLabels)){
+  const box=el('fieldset'),bar=el('div',null,'toe-modes');
+  box.dataset.trimRole=role;box.append(el('legend',title),bar);holder.append(box);
+  const enabled=!!row.sharedTrims?.[role];
+  const heights=row.cabinets.map(c=>stripHeight(c,role));
+  if(heights.some(h=>!h)){
+   const label=el('label','Высота, мм'),input=el('input');
+   input.setAttribute('aria-label',title+' · высота, мм');
+   Object.assign(input,{type:'number',step:1,min:40,max:1200,value:heights.find(Boolean)??''});
+   label.append(input);
+   bar.append(label,btn('Добавить недостающие',()=>change(()=>fillMissingStrips(row,role,input.valueAsNumber))));
+   box.append(el('small',role==='upper'?'Общая высота сохранится. Высота корпуса уменьшится на высоту планки.':'Под дном должно быть место для планки. Опоры и цоколь не меняются.'));
+   if(!enabled)continue;
+  }
+  for(const [flag,name] of [[false,'Отдельные планки'],[true,'Общая планка']]){
+   const b=btn(name,()=>change(()=>{(row.sharedTrims??={})[role]=flag;}));
+   b.setAttribute('aria-pressed',String(enabled===flag));bar.append(b);
+  }
+  if(!enabled)continue;
+  stockInput(box,row,role,change);
+  let plan;
+  try{plan=previewRowTrim(row,ui.app.adapter,role);}catch(e){box.append(el('p',e.message,'toe-warning'));continue;}
+  const art=el('div',null,'toe-elevation');art.innerHTML=rowCapDiagram(plan);box.append(art);
+  const save=breaks=>change(()=>{(row.trimBreaks??={})[role]=breaks;});
+  wireToeBreaks(art,plan,row.trimBreaks?.[role]??[],save);
+  stockResult(box,plan,save);
+  if(row.trimBreaks?.[role]?.length)box.append(btn('Расставить стыки планки автоматически',()=>save([])));
+  box.append(el('strong',plan.pieces.map(p=>mm(p.hi-p.lo)+' × '+mm(plan.segments[0].height)).join(' + ')+' мм'));
+  box.append(el('small','Крепёж и присадку общей планки необходимо согласовать вручную.'));
+ }
 }
 
 export function rowCapControls(ui,body,select,number){
  const {row}=ui,entries=row.cabinets;
  if(entries.length<2)return;
+ rowStripControls(ui,body);
+ if(!row.commonCap&&entries.some(c=>capOf(c)?.shape==='strip'))return;
  const box=el('fieldset',null,'wardrobe-row-toe'),bar=el('div',null,'toe-modes');
  box.dataset.rowCaps='';box.append(el('legend','Закладная над рядом'),bar);body.append(box);
  const caps=entries.map(capOf),base=caps.find(Boolean);
@@ -78,6 +143,7 @@ export function rowCapControls(ui,body,select,number){
   b.setAttribute('aria-pressed',String(!!row.commonCap===mode));bar.append(b);
  }
  if(!row.commonCap)return;
+ stockInput(box,row,'cap',action);
  if(base&&caps.every(c=>c?.shape===base.shape&&Object.hasOwn(capTypes,c.shape))){
   box.append(el('small',capTypes[base.shape].replace('18 мм',(base.stock??18)+' мм')+' · размеры для всего ряда, мм'));
   const fields=el('div',null,'wardrobe-row-fields');box.append(fields);
@@ -98,6 +164,7 @@ export function rowCapControls(ui,body,select,number){
  try{plan=previewRowCap(row,ui.app.adapter);}catch(e){box.append(el('p',e.message,'toe-warning'));return;}
  const art=el('div',null,'toe-elevation');art.dataset.capDiagram='';art.innerHTML=rowCapDiagram(plan);box.append(art);
  wireToeBreaks(art,plan,row.capBreaks??[],values=>action(()=>row.capBreaks=values));
+ stockResult(box,plan,values=>action(()=>row.capBreaks=values));
  if(row.capBreaks?.length)box.append(btn('Расставить стыки закладной автоматически',()=>action(()=>row.capBreaks=[])));
  const result=el('div',null,'toe-result'),note=el('div');
  for(const {key,width} of plan.segments[0].faces){

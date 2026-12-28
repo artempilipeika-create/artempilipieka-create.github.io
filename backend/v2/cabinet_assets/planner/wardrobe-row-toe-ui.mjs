@@ -1,6 +1,7 @@
 import {plinthFoot,plinthPanel,plinthBoards,plinthGap,trimWidth} from './plinth-options.mjs';
 import {linkSegments} from './wardrobe-plinth-link.mjs';
 import {previewRowPlinth} from './wardrobe-row.mjs';
+import {stockInput,stockResult} from './wardrobe-row-stock.mjs';
 import {lowerBodyHeight,assemblyHeight} from './wardrobe-trim-layout.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {fittingImage} from './hardware-photos.mjs';
@@ -187,6 +188,7 @@ export function rowToeControls(ui,body,select,number){
   box.append(el('small','Шкаф '+(selected+1)+' · передние опоры и примыкания'),fields);
  }
  if(row.cabinets.length===1){box.append(el('small','Добавьте второй шкаф для общего цоколя.'));return;}
+ if(row.plinth==='shared')stockInput(box,row,'toe',change);
  let plan;
  try{
   if(row.plinth==='shared')plan=previewRowPlinth(row,ui.app.adapter);
@@ -204,6 +206,7 @@ export function rowToeControls(ui,body,select,number){
  }
  const desc=el('div',null,'toe-result'),note=el('div');
  wireToeBreaks(art,plan,row.breaks??[],values=>change(()=>{row.breaks=values;}));
+ stockResult(box,plan,values=>change(()=>{row.breaks=values;}));
  if(row.breaks?.length)box.append(btn('Расставить стыки автоматически',()=>change(()=>{row.breaks=[];})));
  const h=plan.segments[0].height;
  note.append(el('strong',plan.pieces.map(p=>mm(p.hi-p.lo)+' × '+h).join(' + ')+' мм'));

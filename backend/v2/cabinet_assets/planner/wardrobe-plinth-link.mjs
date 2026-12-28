@@ -50,6 +50,13 @@ export function linkSegments(segments,limit=2780,strict=false,breaks=new Set()){
  const cuts=new Map(),pieces=[],links=[];
  const sorted=[...segments].sort((a,b)=>a.lo-b.lo);
  const reason=(a,b)=>{
+  if(a.trim||b.trim){
+   if(a.rotation!==b.rotation||!exact(a.floor,b.floor)||a.height!==b.height)return 'Выровняйте высоту и уровень фальшпланок.';
+   if(a.material!==b.material||a.pvc!==b.pvc)return 'У фальшпланок разные материал, схема, кромка или текстура.';
+   if(!exact(a.z,b.z)||a.thickness!==b.thickness)return 'Выровняйте лицевые плоскости фальшпланок.';
+   if(!exact(a.hi,b.lo))return 'Между фальшпланками есть зазор или наложение. Проверьте боковые отступы.';
+   return '';
+  }
   if(a.cap||b.cap){
    if(a.rotation!==b.rotation||!exact(a.floor,b.floor)||a.height!==b.height) return 'Не совпадает высота закладных. Выровняйте верх шкафов.';
    if(a.material!==b.material||a.pvc!==b.pvc)return 'У закладных различаются конструкция, материал, кромка или текстура.';

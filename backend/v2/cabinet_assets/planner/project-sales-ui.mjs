@@ -483,6 +483,7 @@ export class ProjectSalesUI{
       for(const grant of active){
         const title=duties.find(d=>d[0]===grant.work_type)?.[1]||'Документ';
         const caption=title+' · '+grant.recipient+' · версия '+grant.version+
+          (grant.allow_measurement?' · может передать замер и фото':'')+
           (assigned.version!==grant.version?' · прежняя редакция, доступ закрыт':'');
         entry.append(node('small',caption),button('Отозвать',()=>perform(async()=>{
           await this.request('/workshop-files/'+encodeURIComponent(grant.id)+'/revoke','POST');
@@ -491,16 +492,20 @@ export class ProjectSalesUI{
       }
       const worker=select([['','Выберите сотрудника'],...(this.technologists||[]).map(staff=>[staff.id,staff.name])],'');
       const duty=select(row.media==='application/pdf'?duties:duties.slice(0,1),'measure');
+      const allow=node('input');allow.type='checkbox';
+      const field=labeled('Принимать замер и фото',allow);
+      duty.onchange=()=>{field.hidden=duty.value!=='measure';allow.checked=false;};
       const send=button('Открыть доступ к файлу',()=>{
         if(!worker.value){status.textContent='Выберите сотрудника для этого документа.';return;}
         const recipient=worker.selectedOptions[0].textContent;
-        if(!confirm('Открыть доступ к файлу «'+row.name+'» сотруднику '+recipient+' ('+duty.selectedOptions[0].textContent+')? Сотрудник сможет скачать документ целиком. Проверьте содержимое.'))return;
+        const canSend=duty.value==='measure'&&allow.checked;
+        if(!confirm('Открыть доступ к файлу «'+row.name+'» сотруднику '+recipient+' ('+duty.selectedOptions[0].textContent+')? Сотрудник сможет скачать документ целиком.'+(canSend?' Также он сможет передать размеры, комментарии и фотографии в вашу карточку.':'')+' Проверьте содержимое.'))return;
         perform(async()=>{
-          const item=await this.request('/workshop-files','POST',{file_id:row.file_id,recipient:worker.value,work_type:duty.value,version:assigned.version});
+          const item=await this.request('/workshop-files','POST',{file_id:row.file_id,recipient:worker.value,work_type:duty.value,version:assigned.version,...(canSend?{allow_measurement:true}:{})});
           assigned.items.unshift(item);
         });
       });
-      entry.append(labeled('Сотрудник',worker),labeled('Работа',duty),send);
+      entry.append(labeled('Сотрудник',worker),labeled('Работа',duty),field,send);
     };
     const draw=()=>{
       const archive=node('details'),count=rows.filter(r=>r.removed_at).length;
@@ -558,9 +563,26 @@ export class ProjectSalesUI{
         }
       });
     };
+    const measurements=node('div');
+    const reload=button('Полученные замеры',()=>perform(async()=>{
+      const result=await this.request('/measurements');
+      if(!valid())return;
+      const updated=await this.request('/attachments');
+      if(!valid())return;
+      rows=updated.items;
+      measurements.replaceChildren(node('p',result.items.length?'Замеров · '+result.items.length+'. Сверьте данные перед изменением размеров проекта.':'Замеров пока нет.'));
+      for(const row of result.items){
+        const item=node('details'),active=result.version===row.version;
+        item.append(node('summary',(active?'':'Предыдущая редакция · ')+row.document+' · версия '+row.version+' · '+row.author+' · '+new Date(row.created_at).toLocaleString('ru-RU')),
+          node('p',row.measured_size));
+        if(row.comment)item.append(node('p',row.comment));
+        if(row.photo_id)item.append(rowLink('Скачать фото замера',link+encodeURIComponent(row.photo_id)));
+        measurements.append(item);
+      }
+    }));
     root.ontoggle=()=>{if(root.open&&!rows)perform();};
     root.append(node('summary','Фотографии и документы'),node('p','Только для работы с карточкой. Вложения сохраняются сразу и не включаются в КП. JPG, PNG, WebP или PDF до 8 МБ.','mf-sales-hint'),
-      labeled('Добавить файлы',selection),status,files);
+      labeled('Добавить файлы',selection),status,reload,measurements,files);
     return root;
   }
 

@@ -103,6 +103,8 @@ def validate_row_plinths(items):
     for board in boards:
         m=board.assistant_carcass
         ids=board.blank_plinth_run or [m.group_id]
+        if sheet:=(m.row.sheets or {}).get('toe'):
+            require(sheet.contains(board,m.row.plinthLimit or 2780))
         require(board.width<=(m.row.plinthLimit or 2780) and board.blank_edge_code=='1111' and
                 board.blank_axis=='back' and not board.blank_machining)
         x,z=local(board)
@@ -110,6 +112,7 @@ def validate_row_plinths(items):
         for index,ident in enumerate(ids):
             group=groups.get(ident)
             require(group and group.row.plinthGroup==m.row.plinthGroup and ident not in covered)
+            require((group.row.sheets or {}).get('toe')==(m.row.sheets or {}).get('toe'))
             require(not group.row.breakAfter or index==len(ids)-1)
             require(board.width <= (group.row.plinthLimit or 2780))
             covered.add(ident)

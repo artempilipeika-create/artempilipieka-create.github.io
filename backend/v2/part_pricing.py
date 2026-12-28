@@ -52,25 +52,7 @@ def costs(quote):
 
 
 def operations(part, item):
-    names = {'groove':'Паз','rabbet':'Четверть','miter':'Запил','gripGroove':'Паз ручки',
-             'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
-             'circle':'Круглое отверстие','oval':'Овальное отверстие','slope':'Скос',
-             'polygon':'Контур по точкам','round':'Скругление угла'}
-    result = []
-    for c in item.get('blank_machining') or ():
-        text = [names.get(c['kind'], c['kind'])]
-        for field, title in [('edge','торец'),('face','пласть'),('width','ширина'),('depth','глубина'),
-                             ('offset','отступ'),('start','начало'),('end','конец'),('lightSystem','подсветка')]:
-            if c.get(field) is not None:
-                text.append(title+' '+str(c[field]))
-        result.append(' · '.join(text))
-    for c in item.get('blank_cutouts') or ():
-        text=names.get(c['kind'], c['kind'])
-        if c.get('r'):
-            text+=' · R'+display(c['r'])
-        if c.get('cutterDiameter'):
-            text+=' · фреза Ø'+display(c['cutterDiameter'])+' мм'
-        result.append(text+' · по чертежу')
+    result = cutlist.milling_notes(item) + cutlist.opening_notes(item)
     for c in part.get('cuts') or ():
         result.append((c.get('name') or c.get('key') or 'Обработка')+
                       (' · '+display(c['mm'])+' мм' if c.get('mm') is not None else ''))
@@ -176,7 +158,7 @@ def spreadsheet(report):
         data.append(('Общее','',r['name'],*(['']*11),drill(r['cost']),'Без распределения',*tail(r['cost'])))
     data.append(('Итого','','Включены рассчитанные строки',*(['']*12),'Не является картой сверления',
                  'Уточнить строк · '+str(report['missing']), Decimal(report['total'])/100))
-    return cutlist.render_columns(columns,data,widths=[12,13,35,36,23,27,24,10,26,17,17,17,17,42,45,38,25,20])
+    return cutlist.render_columns(columns,data,widths=[12,13,35,36,23,27,24,10,26,17,17,17,17,58,45,38,25,20],wrap=True)
 
 
 def pdf(report):

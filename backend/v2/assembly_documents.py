@@ -118,16 +118,22 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
     shared = {}
     plinth_count = 0
     cap_marks = {}
+    trim_count = 0
 
     def shared_module(mark):
         name = 'Общий цоколь' if mark.startswith('Ц') else 'Общая закладная' if mark.startswith('З') else 'Общая столешница'
+        if mark.startswith('Ф'):
+            name='Общая фальшпланка'
         return shared.setdefault(mark, {'name': name, 'tier': 'shared', 'mark': mark,
                                          'size': None, 'items': [], 'parts': []})
 
     for item in items:
         cap_ids = tuple(item.get('blank_cap_run') or ())
         if len(cap_ids) > 1 or len(set(item.get('blank_plinth_run') or ())) > 1:
-            if cap_ids:
+            if cap_ids and item['item_id'].endswith((':trim-cap-strip-top','-0-strip',':trim-lower-board',':trim-lower-decor')):
+                trim_count+=1
+                module=shared_module(f'Ф{trim_count}')
+            elif cap_ids:
                 module = shared_module(cap_marks.setdefault(cap_ids, f'З{len(cap_marks)+1}'))
             else:
                 plinth_count += 1
@@ -178,7 +184,7 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
     # Keep the display order, but number the boards in numeric module order,
     # including manually assigned nonconsecutive cabinet numbers.
     positions = count(1)
-    accessories = sorted(shared.values(), key=lambda m: (m['mark'].startswith('З'), m['mark'].startswith('СТ'), int(m['mark'].lstrip('ЦСТЗ'))))
+    accessories = sorted(shared.values(), key=lambda m: (m['mark'].startswith('Ф'), m['mark'].startswith('З'), m['mark'].startswith('СТ'), int(m['mark'].lstrip('ЦСТЗФ'))))
     for module in sorted(modules.values(), key=lambda m: int(m['mark'][1:])) + accessories:
         module['parts'] = [{**part, 'mark': f'{module["mark"]}-{next(positions):02d}'}
                            for part in module['parts']]

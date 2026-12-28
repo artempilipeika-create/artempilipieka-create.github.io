@@ -1,5 +1,6 @@
 import {finishGeometry} from './mesh-source.mjs';
 import {viewForAspect} from './presentation.mjs';
+import {previewStrips} from './presentation-strips.mjs';
 
 // Capture styles are temporary WebGL light changes. No geometry, finishes or
 // saved room settings change. setPresentation in finally restores all lights.
@@ -52,12 +53,13 @@ export function captureAlbumViews(scene,{detail=true,savedView=null,wardrobe=fal
   };
 }
 
-export function capturePresentation(scene,{width,height,view='threeQuarter',savedView=null,albumAngle=null,style=null}={}){
+export function capturePresentation(scene,{width,height,view='threeQuarter',savedView=null,albumAngle=null,style=null,stripMode=null}={}){
   if(scene.isFallback||scene.dead||!scene.adapter.items.length)throw Error('Добавьте мебель и дождитесь готовности 3D-сцены.');
   const r=scene.renderer,previous={view:scene.captureView(),client:scene.client,clientView:scene.clientView,clientFit:scene.clientFit,
     ratio:r.getPixelRatio(),width:scene.width,height:scene.height,limit:scene.studioRender.maxDimension,occlusionSamples:scene.studioRender.occlusionSamples,
     selected:scene.selectedBox.visible,hover:scene.hoverBox.visible,guides:scene.guides.visible};
   const boxes=[...scene.kitchenBoxes.values()].map(box=>[box,box.visible]);
+  let clearStrips;
   try{
     scene.stopOrbitInertia();scene.exportSize={width,height};scene.width=width;scene.height=height;
     r.setPixelRatio(1);r.setSize(width,height,false,true);scene.studioRender.maxDimension=Math.max(width,height);
@@ -70,6 +72,7 @@ export function capturePresentation(scene,{width,height,view='threeQuarter',save
     applyLight(scene,style);
     scene.selectedBox.visible=false;scene.hoverBox.visible=false;scene.guides.visible=false;
     for(const [box]of boxes)box.visible=false;
+    clearStrips=previewStrips(scene,stripMode);
     scene.render();
     const result=document.createElement('canvas');result.width=width;result.height=height;
     result.getContext('2d').drawImage(scene.canvas,0,0,width,height);
@@ -77,6 +80,7 @@ export function capturePresentation(scene,{width,height,view='threeQuarter',save
     result.getContext('2d').getImageData(0,0,1,1);
     return result;
   }finally{
+    clearStrips?.();
     scene.exportSize=null;scene.width=previous.width;scene.height=previous.height;r.setPixelRatio(previous.ratio);
     scene.studioRender.maxDimension=previous.limit;scene.studioRender.occlusionSamples=previous.occlusionSamples;
     scene.setPresentation(previous.client);scene.restoreView(previous.view);

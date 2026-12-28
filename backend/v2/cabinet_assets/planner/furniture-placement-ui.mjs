@@ -1,12 +1,13 @@
 import {assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {furniture,furnitureCount,lineAt,idOf,nearestSnap,snapFurniture,shiftFurniture,sharedRowPlan,suggestPostBreaks,stackedFrontPlan,toePlan,commitFurniture,footDiagram,
- distances,positionFurniture,alignFurniture,resizeFurniture,distributeWidths,magneticShift,roofRun,commonUpperPlan} from './furniture-placement.mjs';
+ distances,positionFurniture,alignFurniture,resizeFurniture,distributeWidths,magneticShift,roofRun,commonUpperPlan,separateUpperPlan} from './furniture-placement.mjs';
 import {PlacementView} from './furniture-placement-view.mjs';
 import {upperDrawing} from './upper-placement-drawing.mjs';
 import {upperLiftNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
 import {placementIds,linkPlacement} from './furniture-placement.mjs';
 import {jointOptions} from './carcass-joints.mjs';
 import {rowToeDiagram,toeSection,wireToeBreaks} from './wardrobe-row-toe-ui.mjs';
+import {stockInput,stockResult} from './wardrobe-row-stock.mjs';
 import {plinthFoot} from './plinth-options.mjs';
 import {rotateShortcut,quarterTurn} from './mobility.mjs';
 import {cabinetEnvelope} from './wardrobe-surround.mjs';
@@ -421,6 +422,8 @@ export class PlacementUI{
   this.sel=list.map(o=>o.id);this.anchor=this.sel[0];this.direction=list[0].r;
   this.stage='toe';this.detail=false;this.joint=0;this.hideToe=false;this.hideFront=false;
   this.setup={mode:list.length>1?'shared':list[0].spec.feet?.toeMode??'whole',align:false,sides:{},breaks:list.filter(u=>u.meta.row?.breakAfter).map(u=>u.id)};
+  const sheets=list.map(u=>u.meta.row?.sheets?.toe).filter(Boolean);
+  if(sheets.length)this.setup.sheets={toe:{length:Math.min(...sheets.map(s=>s.length)),width:Math.min(...sheets.map(s=>s.width)),trim:Math.max(...sheets.map(s=>s.trim))}};
   this.viewer.reset();this.updateToe();
  }
  updateToe(){
@@ -513,6 +516,15 @@ export class PlacementUI{
     }));
    }
    if(count&&list.every(o=>!o.spec.dresser))tools.append(button(count>1?'Общая антресоль':'Антресоль сверху',()=>this.openUpper()));
+   if(single&&active.spec.surround?.upper)tools.append(button('Отделить антресоль для своей анкеты',()=>{
+    try{
+     const plan=separateUpperPlan(this.app.adapter,this.items,active.id);
+     const sides=active.spec.surround.upper.sharedSides?'Общие боковины разделятся на две пары. ':'';
+     const rods=plan.spec.rods?.some(r=>r.fromBack==null&&!r.lockDepth)?'Ось штанги по центру может сместиться на 0,5 мм. ':'';
+     if(!window.confirm(sides+'Стык крыши и дна 18 + 18 мм сохранится. Крепёж, кромки, отступ стоек и фасады пересчитаются по правилам отдельного шкафа. '+rods+'Отделить антресоль для настройки шуфляд и другого наполнения?'))return;
+     this.save(plan.next,[plan.id]);
+    }catch(error){this.notice(error.message,true)}
+   }));
    if(single&&active.name==='Антресоль')tools.append(button('Открыть анкету антресоли',()=>{
     try{
      if(this.history.length)this.apply();
@@ -571,6 +583,8 @@ export class PlacementUI{
    options.append(art);
   }
   if(setup.mode==='shared'&&many){
+   stockInput(options,setup,'toe',fn=>{fn();this.updateToe();});
+   if(plan?.plan)stockResult(options,plan.plan,values=>{setup.breaks=values;this.updateToe();});
    const seams=row(small('Стыки планок'),button('Авто',()=>{setup.breaks=[];this.updateToe()},false,false,!setup.breaks.length));
    for(const u of rows.slice(0,-1)){
     const active=setup.breaks.includes(u.id);

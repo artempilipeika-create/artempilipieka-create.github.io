@@ -14,6 +14,11 @@ export function frameMaterial(view,base,finish,transparent){
  if(!view.materials.has(key)){
   const material=base.clone();
   material.color.set(color);
+  // THREE.Material.clone does not retain the per-pane Fresnel shader.
+  if(opacity!=null&&opacity<.8&&!transparent&&base.customProgramCacheKey?.()==='mf-glass-edge-fresnel-v1'){
+   material.onBeforeCompile=base.onBeforeCompile;
+   material.customProgramCacheKey=base.customProgramCacheKey;
+  }
   if(ribs){
    // The front face of the glass is ribbed vertically. Retain the actual
    // four-millimetre blank and its mounting plane for every pane.

@@ -940,7 +940,7 @@ class FurnitureItem(StrictModel):
             cap_part=True
             lower=group.spec.surround.lower
             if (self.blank_axis!='back' or self.blank_thickness_mm!=18 or self.height!=lower.height
-                    or self.width!=group.spec.width-(lower.gapLeft or 0)-(lower.gapRight or 0)):
+                    or not self.blank_cap_run and self.width!=group.spec.width-(lower.gapLeft or 0)-(lower.gapRight or 0)):
                 raise ValueError('Размеры нижней фальшпланки не совпадают с анкетой шкафа.')
         if profile:
             if any(abs(v*20-round(v*20))>1e-6 for v in (self.x,self.z)):

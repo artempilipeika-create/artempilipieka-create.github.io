@@ -1,6 +1,7 @@
 import {VIEW_NAMES,VIEW_LIMIT,exportSize,fileName,presentationSheet} from './presentation.mjs';
 import {frameRenderView} from './render-framing.mjs';
 import {capturePresentation} from './presentation-capture.mjs';
+import {stripModes,hasStrips,stripCaption} from './presentation-strips.mjs';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
 export class PresentationUI{
   constructor(app){
@@ -21,6 +22,10 @@ export class PresentationUI{
     this.format.id='presentation-format';this.app.listen(this.format,'change',()=>this.refresh());
     this.view=this.select(controls,'Ракурс',Object.entries(VIEW_NAMES));this.view.id='presentation-view';this.app.listen(this.view,'change',()=>this.refresh());
     this.size=this.select(controls,'Разрешение сцены',[['standard','1920 × 1080'],['large','2560 × 1440'],['4k','3840 × 2160 · 4К']]);this.app.listen(this.size,'change',()=>this.refresh());
+    this.stripControls=el('details');this.stripControls.append(el('summary','Свет в шкафу'));
+    this.strip=this.select(this.stripControls,'Подсветка на изображении',stripModes);
+    this.app.listen(this.strip,'change',()=>this.refresh());
+    this.stripControls.append(el('p',stripCaption));controls.append(this.stripControls);
     this.apply=this.button('Открыть этот ракурс на сцене',()=>this.applyView());controls.append(this.apply);
     const details=el('details',null,'presentation-saved');details.append(el('summary','Сохранённые ракурсы'));
     details.append(el('p','Сначала поверните сцену, затем запомните вид. До 6 ракурсов сохраняются вместе с проектом.'));
@@ -55,6 +60,7 @@ export class PresentationUI{
   open({clean=false,view=null}={}){
     const s=this.app.scene;if(s.isFallback||!this.app.adapter.items.length){this.app.adapter.status('Добавьте мебель и дождитесь готовности 3D-сцены.');return;}
     this.app.interaction.cancel();this.current=view||s.captureView();s.stopOrbitInertia();if(clean)this.format.value='clean';this.quality.value=s.qualityMode||'auto';this.syncViews();this.view.value=clean||s.renderRooms?.id?'current':'threeQuarter';
+    this.stripControls.hidden=!hasStrips(this.app.adapter.items);this.strip.value='original';
     this.dialog.showModal();this.refresh();
   }
   syncViews(){
@@ -90,7 +96,7 @@ export class PresentationUI{
       const s=this.app.scene,{width,height}=exportSize(this.size.value,s.renderer.capabilities.maxTextureSize);
       await s.renderRooms?.waitReady();
       if(seq!==this.sequence||!this.dialog.open)return;
-      const source=capturePresentation(s,{width,height,view:this.view.value,savedView:this.chosenView()});
+      const source=capturePresentation(s,{width,height,view:this.view.value,savedView:this.chosenView(),stripMode:this.strip.value});
       const name=document.getElementById('project-name').value.trim()||'Проект кухни',view=this.view.selectedOptions[0].textContent,date=new Date();
       const branded=this.format.value==='brand',output=branded?presentationSheet(source,{name,view,date,room:this.app.adapter.room,modules:this.app.adapter.items.length}):source;
       this.canvas.width=output.width;this.canvas.height=output.height;this.canvas.getContext('2d').drawImage(output,0,0);

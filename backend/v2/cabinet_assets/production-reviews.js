@@ -102,6 +102,60 @@ project.onchange=()=>{
   void show();
 };
 quote.onchange=show;
+function surveyResponse(entry){
+  const box=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent='Передать замер владельцу';box.append(summary);
+  const label=(title,input)=>{
+    const el=document.createElement('label');el.textContent=title;el.append(input);box.append(el);
+    return input;
+  };
+  const size=label('Размеры и привязки, мм',document.createElement('textarea'));
+  size.maxLength=600;size.placeholder='Стена А · ширина … мм, высота слева … мм, справа … мм';
+  const note=label('Комментарий',document.createElement('textarea'));note.maxLength=1200;
+  const photo=label('Снимок JPG, PNG или WebP до 8 МБ',document.createElement('input'));
+  photo.type='file';photo.accept='image/jpeg,image/png,image/webp';
+  const send=document.createElement('button'),message=document.createElement('p');
+  message.setAttribute('role','status');send.type='button';send.textContent='Передать замер';
+  box.append(message,send);
+  let reportId=null;
+  for(const field of [size,note,photo])field.oninput=()=>{reportId=null;message.textContent='';};
+  send.onclick=async()=>{
+    if(send.disabled)return;
+    if(!/\d/.test(size.value)){message.textContent='Введите размеры в миллиметрах.';size.focus();return;}
+    const file=photo.files[0];
+    if(file?.size>8388608){message.textContent='Выберите фото до 8 МБ.';return;}
+    if(!confirm('Передать замер по документу «'+entry.name+'» владельцу проекта?'+(file?' Фотография будет передана целиком, включая данные файла.':'')))return;
+    for(const field of [size,note,photo,send])field.disabled=true;
+    message.textContent='Передача замера…';
+    try{
+      reportId??=crypto.randomUUID();
+      const body={report_id:reportId,version:entry.version,measured_size:size.value.trim(),comment:note.value.trim()};
+      if(file){
+        const data=await new Promise((ok,fail)=>{
+          const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);
+          reader.onerror=fail;reader.readAsDataURL(file);
+        });
+        body.photo={file_id:reportId,name:file.name,data};
+      }
+      const response=await fetch('/api/v2/workshop-files/'+encodeURIComponent(entry.id)+'/measurements',{
+        method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+      });
+      if(!response.ok){
+        const code=(await response.json().catch(()=>({})))?.detail?.code;
+        if(code==='CARD_FILE_LIMIT'||code==='MEASUREMENT_LIMIT')message.textContent='Достигнут лимит карточки. Свяжитесь с владельцем проекта.';
+        else message.textContent=response.status===422?'Проверьте размеры и формат фотографии.':'Проверьте доступ и версию документа. Скопируйте замер перед обновлением страницы.';
+        return;
+      }
+      const saved=await response.json();
+      if(saved.id!==reportId)throw Error();
+      size.value=note.value=photo.value='';reportId=null;
+      message.textContent='Замер передан владельцу проекта. Размеры модели сохранены без изменений.';
+    }catch{message.textContent='Не удалось подтвердить передачу. Повторите с прежними данными.';}
+    finally{for(const field of [size,note,photo,send])field.disabled=false;}
+  };
+  return box;
+}
+
 request('/workshop-files').then(data=>{
   const box=byId('assigned-files');
   if(!box||!data?.items?.length)return;
@@ -113,6 +167,7 @@ request('/workshop-files').then(data=>{
     link.href='/api/v2/workshop-files/'+encodeURIComponent(entry.id);
     link.download=entry.name;
     item.append(link);box.querySelector('ul').append(item);
+    if(entry.work_type==='measure'&&entry.allow_measurement===true)item.append(surveyResponse(entry));
   }
   box.hidden=false;
 }).catch(()=>{

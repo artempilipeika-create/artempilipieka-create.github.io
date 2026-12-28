@@ -4,10 +4,13 @@ import {placementError,rotateXZ} from './furniture-core.mjs';
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {sceneCapacity} from './kitchen-workshop.mjs';
 import {plinthPanel,plinthFoot,plinthBoards} from './plinth-options.mjs';
-import {rowWardrobe,toeSegment,linkSegments,toeStockLimit} from './wardrobe-plinth-link.mjs';
+import {rowWardrobe,toeSegment,linkSegments} from './wardrobe-plinth-link.mjs';
+import {rowStock} from './wardrobe-row-stock.mjs';
 import {splitPlinths,joinPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
 import {footPlan} from './wardrobe-feet.mjs';
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {upperLayout,upperShelfLevels} from './wardrobe-surround.mjs';
+import {assembledRods} from './wardrobe-rods.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {shelfRows} from './shelf-choices.mjs';
 import {refitFrontWidths,rowLeafKeys} from './wardrobe-row-fronts.mjs';
@@ -87,7 +90,7 @@ export function lineAt(units,id){
 function members(items,ids){
  const selected=new Set(ids),units=furniture(items),list=units.filter(u=>selected.has(u.id));
  if(!list.length||list.length!==selected.size)fail('Выберите изделия в помещении.');
- if(list.some(o=>o.meta.row?.capGroup))fail('Для изменения ряда с общей закладной используйте «Шкафы вдоль стены».');
+ if(list.some(o=>o.meta.row?.capGroup))fail('Для изменения ряда с общей закладной или фальшпланкой используйте «Шкафы вдоль стены».');
  const links=new Set(list.map(o=>o.meta.row?.plinthGroup).filter(Boolean));
  if(units.some(o=>links.has(o.meta.row?.plinthGroup)&&!selected.has(o.id)))
   fail('Выделите весь общий цоколь или сначала разъедините его.');
@@ -377,6 +380,87 @@ export function commonUpperPlan(adapter,items,ids,settings={}){
  checkFurniture(adapter,next,[id]);
  const stock=joinedStock(adapter,parts,[],['top','bottom','back','door-left','door-right']);
  return {id,spec,position,next,box,span,dx,dz,elevation,available,widths:sectionWidths(spec),stock};
+}
+
+// Explicit split only. Retain the identity and inputs of the lower case.
+// The upper becomes a normal editable cabinet with its own floor and roof.
+export function separateUpperPlan(adapter,items,sourceId,id=crypto.randomUUID()){
+ const [o]=editableUnits(items,[sourceId]),s=o.spec,u=s.surround?.upper;
+ if(!u||items.some(p=>idOf(p)===id))fail('Выберите один шкаф со встроенной антресолью.');
+ if(o.meta.placementGroup||o.spec.dresser||s.thickness!==18||s.gluedPanels?.length||s.partFits||s.backMount?.edges||
+    s.builtIn||s.surround.left||s.surround.right||s.surround.lower||s.surround.cap||s.backGrid||s.backPanels||
+    s.lighting||s.lightKit||s.machining||s.cutouts||s.nichePanels?.length||u.sharedFront||u.heightLock)
+  fail('Для отделения нужны корпус 18 мм, отдельные фасады и свободный стык без замков, обвязки, подсветки и индивидуальных обработок.');
+ if(u.height<200||(u.bodyDepth??s.depth)<200||!u.openFront&&(u.projection!=null||u.frame||u.leaves>2))
+  fail('Отдельная анкета доступна от 200 мм по высоте и глубине, с открытым верхом или одной-двумя створками ЛДСП без выноса.');
+ const {posts,bays}=upperLayout(s),sections=bays.length;
+ const pos=[...posts.values()].sort((a,b)=>a-b).map(x=>x+s.width/2-27);
+ if(sections>4||!pos.every(Number.isInteger))fail('Выберите не более четырёх секций и задайте оси стоек в целых мм.');
+ const byKey=k=>o.parts.find(p=>p.item_id===o.id+':'+k);
+ const material=byKey('mezz-top')?.body_variant_id,back=byKey('mezz-back')?.body_variant_id;
+ const face=o.parts.find(p=>p.item_id.startsWith(o.id+':mezz-door-'))?.body_variant_id;
+ const materials={bodyMaterialId:material,backMaterialId:back,frontMaterialId:face??material};
+ const original=freshParts(adapter,o,structuredClone(s),o.pos,materials);
+ for(const p of o.parts){
+  const key=p.item_id.slice(o.id.length+1);
+  if(!key.startsWith('mezz-')&&!(u.sharedSides&&['left','right'].includes(key)))continue;
+  const ref=original.find(q=>q.item_id===p.item_id);
+  if(!ref||p.production_note||p.installation_checks||p.blank_grain||p.blank_edge_materials||p.blank_edge_overrides||
+    ['name','x','z','rotation','elevation_mm','width','height','depth','body_variant_id','blank_edge_code','blank_edge_thickness_mm',
+     'blank_machining','blank_cutouts','blank_hook','blank_binding','blank_shelf','blank_ceiling_step','blank_vent','blank_front_material',
+     'blank_lamination','blank_site_trim','blank_backing_variant_id'].some(k=>!sameAssistantSpec(p[k]??null,ref[k]??null)))
+    fail(p.name+' · есть индивидуальная правка. Оставьте встроенное исполнение.');
+ }
+ const lower=structuredClone(s);delete lower.surround;delete lower.overallHeight;
+ const lowBox=surroundLayout(lower),elevation=o.pos.elevation_mm+lowBox.bodyTop;
+ const x=o.x-o.box.centerX,z=o.z-o.box.centerZ;
+ const at=(box,depth,y)=>({...worldPoint({x:x+box.centerX,z:z+(depth-s.depth)/2+box.centerZ},o.r),rotation:o.r,elevation_mm:y});
+ const draft=Object.create(adapter,{items:{value:o.parts},selected:{value:o.parts[0]},state:{value:{...adapter.state,items:o.parts}}});
+ const bottom=prepareAssistantPlan(draft,{action:'update',spec:lower},{id:o.id,rowPosition:at(lowBox,s.depth,o.pos.elevation_mm),row:o.meta.row}).items;
+ const counts=bays.map((b,i)=>u.shelfCounts?.[i]??0),fields={...newWardrobe(),width:s.width,height:u.height,
+  depth:u.bodyDepth??s.depth,elevation,clearLayout:true,sections,sectionShelves:counts,back:true};
+ for(const k of ['edgePolicy','edgeThickness','drawerFixing','assembly','joints','workRules'])
+  if(s[k]!=null)fields[k]=structuredClone(s[k]);
+ if(!s.back||s.backThickness)fields.backThickness=s.back?s.backThickness:18;
+ if(u.groove||s.backMount)fields.backMount=structuredClone(u.groove??s.backMount);
+ if(pos.length)fields.dividerPositions=pos;
+ if(counts.some(Boolean))fields.shelfLevels=counts.map((n,i)=>{
+  const levels=upperShelfLevels(u,i);
+  return levels.map((y,j)=>({mode:'gap',mm:y-(j?levels[j-1]+18:0)}));
+ });
+ if(u.rods)fields.rods=structuredClone(u.rods);
+ if(!u.openFront){
+  if(u.opening==='lift')fields.liftFront=independentLift(u.height,u);
+  else{
+   const front=fields.front={swing:u.leaves===2?'pair':u.side,offset:Math.min(90,Math.floor((u.height-67)/2)),hinges:{}};
+   for(const side of u.leaves===2?['left','right']:[u.side]){
+    const key='door-'+side;
+    front.hinges[key]=u.handle?{article:'112595'}:{article:'112706',push:structuredClone(u.push)};
+    if(u.handle)(front.handles??={})[key]=structuredClone(u.handle);
+   }
+  }
+ }
+ const spec=wardrobeSpec(fields),box=surroundLayout(spec),position=at(box,spec.depth,elevation);
+ const name='Антресоль '+(furniture(items).filter(v=>v.name==='Антресоль').length+1);
+ const parts=freshParts(adapter,{id,meta:{name}},spec,position,materials);
+ const roof=bottom.find(p=>p.item_id===sourceId+':top'),base=parts.find(p=>p.item_id===id+':bottom');
+ if(!roof||!base||roof.height!==18||base.height!==18||!near(roof.elevation_mm+18,base.elevation_mm)||
+    !near(base.elevation_mm,byKey('mezz-bottom').elevation_mm)||sectionWidths(spec).some((w,i)=>!near(w,bays[i].width)))
+  fail('Не удалось сохранить размеры секций и стык 18 + 18 мм.');
+ for(const p of parts.filter(p=>p.item_id.startsWith(id+':shelf-'))){
+  const old=byKey('mezz-'+p.item_id.slice(id.length+1));
+  if(!old||['x','z','width','height','depth','elevation_mm'].some(k=>!near(old[k],p[k])))
+   fail('Изменится положение или размер полки. Оставьте встроенную антресоль.');
+ }
+ if(u.rods){
+  const before=assembledRods(s).filter(r=>r.upper),after=assembledRods(spec);
+  if(before.some((r,i)=>!after[i]||!near(r.cut,after[i].cut)||!near(r.y-s.height,after[i].y)||
+      Math.abs(r.z+s.depth/2-after[i].z-spec.depth/2)>(r.fromBack==null&&!r.lockDepth?0.5:0.001)))fail('Изменится положение штанги. Задайте точный отступ от задней стенки.');
+ }
+ const next=items.flatMap(p=>idOf(p)!==sourceId?[p]:p===o.parts[0]?[...bottom,...parts]:[]);
+ checkFurniture(adapter,next,[sourceId,id]);
+ const stock=joinedStock(adapter,parts,[],['left','right','top','bottom','back','door-left','door-right']);
+ return {next,id,spec,position,stock};
 }
 
 function standardBody(adapter,o){
@@ -678,6 +762,7 @@ export function toePlan(adapter,items,ids,settings={}){
  if(shared&&selected.some(o=>o.r!==first.r))fail('Поверните изделия в одном направлении.');
  const base=detached(items,ids),entries=furniture(base).filter(o=>set.has(o.id)).sort((a,b)=>a.x-b.x);
  const prepared=[],segments=[],group=settings.group??crypto.randomUUID();
+ const available=settings.sheets?.toe;
  let limit=2780;
  for(const u of entries){
   const s=structuredClone(u.spec),feet=s.feet;
@@ -699,8 +784,9 @@ export function toePlan(adapter,items,ids,settings={}){
   if(shared){
    if(!board)fail('Не найдена планка изделия '+u.n+'.');
    const p=localPoint(board,u.r),grain=board.blank_grain?.axis;
-   limit=Math.min(limit,toeStockLimit(adapter.material?.(board.body_variant_id),grain,board.height));
-   segments.push(toeSegment(u.id,s,p.x-board.width/2,p.z,u.r,board.elevation_mm,board.body_variant_id,board.blank_edge_thickness_mm,grain));
+   const stock=rowStock(adapter.material?.(board.body_variant_id),grain,board.height,board.blank_thickness_mm,available);
+   limit=Math.min(limit,stock.limit);
+   segments.push({...toeSegment(u.id,s,p.x-board.width/2,p.z,u.r,board.elevation_mm,board.body_variant_id,board.blank_edge_thickness_mm,grain),stock});
   }
   prepared.push({...u,spec:s,parts});
  }
@@ -708,6 +794,7 @@ export function toePlan(adapter,items,ids,settings={}){
  const result=prepared.flatMap(u=>u.parts.map(it=>{
   const m=it.assistant_carcass;
   const row={...m.row,arranged:true,plinth:shared?'shared':'separate',...(shared?{plinthGroup:group,plinthLimit:limit,...(breaks.has(u.id)?{breakAfter:true}:{})}:{})};
+  if(shared&&available)row.sheets={toe:{...available}};
   return {...it,assistant_carcass:{...m,row}};
  }));
  const joined=shared?joinPlinths(result):result;

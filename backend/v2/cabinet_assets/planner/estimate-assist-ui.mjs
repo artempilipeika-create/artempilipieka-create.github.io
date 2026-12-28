@@ -235,7 +235,7 @@ function review(ui,groups,variant=null,one=false){
       }
       if(!variant&&row.price_edit){
         const key=row.price_edit.key;
-        const kind=key.startsWith('hardware:')?'hardware':key.startsWith('service:')?'work':'materials';
+        const kind=key.startsWith('line:')?key.split(':')[1]:key.startsWith('hardware:')?'hardware':key.startsWith('service:')?'work':'materials';
         target.append(button(({hardware:'Цена фурнитуры',work:'Цена обработки',materials:'Цена материала'})[kind],
           ()=>{close();ui.editMaterial(row,kind);}));
       }

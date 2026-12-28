@@ -1,4 +1,5 @@
 import {compareMaps} from './exchange-parts.mjs';
+import {boreWorkbook,printBores} from './register-bore-export.mjs';
 
 const element=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
 const button=(text,action)=>{
@@ -126,16 +127,47 @@ export async function openRegister(owner){
   const load=element('input');load.type='file';load.accept='.json,application/json';load.hidden=true;
   const attach=button('Сверить карту БАЗИС',()=>load.click());
   actions.append(attach,load);
-  let map=null;
+  let map=null,loading=0;
+  const local=element('span');
+  actions.append(local);
+  async function localReport(kind,b){
+   if(!current()||!map?.matched){fail('Откройте актуальную сверку проекта и карту БАЗИС.');return;}
+   const chosen=map,view=kind==='pdf'?window.open('about:blank','_blank'):null;
+   if(kind==='pdf'&&!view){msg.textContent='Разрешите открытие окна для печати.';return;}
+   if(view){view.opener=null;view.document.body.textContent='Проверяем доступ к печати…';}
+   b.disabled=true;
+   try{
+    // Recheck export permissions and the same scene revision without attaching
+    // the local map or any of its identifiers to the request.
+    const fresh=await app.bridge.request(path+params,'POST',snapshot.scene,{timeoutMs:90000});
+    if(!current()||chosen!==map||report.stamp!==fresh.stamp)throw Error('Проект или расчёт изменился. Откройте сверку заново.');
+    if(!fresh[kind])throw Error('Нет доступа к этой выгрузке.');
+    if(view){
+     if(!view.closed&&view.location.href==='about:blank')printBores(view,rows,chosen);
+    }else{
+     const blob=await boreWorkbook(rows,chosen);
+     if(!current()||chosen!==map)return;
+     const a=element('a'),url=URL.createObjectURL(blob);
+     a.href=url;a.download='Martin_Forest_BAZIS.xlsx';
+     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
+   }catch(e){if(view&&!view.closed)view.close();msg.textContent=e.message||'Не удалось подготовить карту.';}
+   finally{b.disabled=false;}
+  }
   load.onchange=async()=>{
    const file=load.files[0];load.value='';if(!file)return;
-   map=null;msg.textContent='Читаем карту…';draw();
+   const sequence=++loading;
+   map=null;local.replaceChildren();msg.textContent='Читаем карту…';draw();
    try{
     if(file.size>24*1024*1024)throw Error('Размер отчёта до 24 МБ.');
     const data=JSON.parse(await file.text());
-    if(!current())return;
+    if(!current()||sequence!==loading)return;
     map=verifyBores(rows,data);
     msg.textContent='Совпали код, позиция и размер · '+map.matched+' из '+rows.length+'. Дополнительных строк в карте · '+map.extra+'.';
+    if(map.matched)for(const [kind,title] of [['excel','Отверстия · Excel'],['pdf','Отверстия · печать / PDF']]){
+     if(!report[kind])continue;
+     const b=button(title,()=>localReport(kind,b));local.append(b);
+    }
     draw();
    }catch(e){msg.textContent=e instanceof SyntaxError?'Выберите JSON отчёта БАЗИС.':e.message;}
   };
@@ -155,7 +187,7 @@ export async function openRegister(owner){
   for(const [kind,name] of [['xlsx','Excel'],['pdf','PDF']])if(kind==='xlsx'?report.excel:report.pdf){
    const b=button(name+' со стоимостью',()=>download(kind,b));actions.append(b);
   }
-  area.append(note('Все суммы относятся к проекту до скидки. Цены показаны за строку. Расходы без точного кода детали собраны отдельно. Для сверления используйте проверенный чертёж. Файл .mf-drilling.json остаётся в браузере и не входит в выгрузки.'),msg);
+  area.append(note('Все суммы до скидки приведены за строку. Расходы без точного кода детали собраны отдельно. Карта .mf-drilling.json остаётся в браузере. Отдельные отчёты по отверстиям содержат только координаты совпавших позиций без цен. Перед сверлением проверьте рабочий чертёж.'),msg);
   const scroll=element('div','','mf-pr-table'),t=element('table'),head=t.createTHead().insertRow(),body=t.createTBody();
   for(const text of ['Позиция и деталь','Кол.','Материал и артикул','Заготовка, мм','Готовая, мм','Рисунок','ПВХ · X1 / X2 / Y1 / Y2','Обработка','Присадка по смете','Карта БАЗИС','Сумма, '+unit])head.append(element('th',text));
   scroll.append(t);area.append(scroll);

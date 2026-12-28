@@ -1586,7 +1586,19 @@ class LiftMass(StrictModel):
         return self
 
 
+class UpperRod(WardrobeRod):
+    section: int = Field(ge=0,le=6,strict=True)
+
+    @model_validator(mode='after')
+    def upper_room(self):
+        if any(value is not None for value in (self.nested,self.bridge,self.column,self.opening,
+                                               self.floorMm,self.roofMm,self.frontMm,self.circuit)):
+            raise ValueError('Штангу антресоли привяжите к выбранному проёму между полками.')
+        return self
+
+
 class SurroundUpper(StrictModel):
+    rods: list[UpperRod] | None = Field(default=None,min_length=1,max_length=32,exclude_if=lambda v:v is None)
     sharedFront: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     height: int = Field(ge=150, le=1500, strict=True)
     heightLock: Literal['body','upper'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -2985,7 +2997,68 @@ class CarcassDesign(CarcassSpec):
             if f.circuit and (p.get('category') != 'rods' or p.get('lightSystem') not in LIGHTING):
                 raise ValueError('Для этой модели не подтверждён комплект подсветки.')
 
+    def upper_rod_widths(self):
+        """Clear spans, including the mandatory hinge posts of swing doors."""
+        u=self.surround.upper
+        axes=set()
+        if not u.openFront and u.leaves==3:
+            axes.add((self.width+1)//3)
+        if not u.openFront and u.leaves==4:
+            axes.add((self.width+1)//2)
+        if u.followDividers:
+            axes.update(self.door_divider_axes())
+        elif u.postOffsets:
+            axes.update(u.postOffsets)
+        elif u.divider and (u.openFront or u.leaves!=3):
+            axes={self.width/2}
+        marks=[9,*sorted(axes),self.width-9]
+        return [b-a-18 for a,b in zip(marks,marks[1:])]
+
+    def validate_upper_rods(self):
+        u=self.surround and self.surround.upper
+        if not u or not u.rods:
+            return
+        if self.gluedPanels or any(k in (self.partFits or {}) for k in ('left','right','top')):
+            raise ValueError('Штанга антресоли требует штатных боковин и крыши.')
+        if self.kitchenModel or not u.openFront and (u.opening=='lift' or u.projection is not None):
+            raise ValueError('Для штанги выберите открытую антресоль или распашной фасад без выноса.')
+        widths=self.upper_rod_widths()
+        if min(widths)<100 or any((u.shelfCounts or [])[len(widths):]):
+            raise ValueError('Проверьте стойки и полки антресоли.')
+        rear=ceil(u.groove.offset+u.groove.width) if u.groove else self.rear_clearance if self.back else 18
+        depth=(u.bodyDepth or self.depth)-rear
+        front=120 if not u.openFront or u.sharedFront else 0
+        ids={r.id for r in self.rods or []}
+        installed=[]
+        for r in u.rods:
+            product=ROD_CATALOGUE.get(r.article)
+            n=u.shelfCounts[r.section] if r.section<len(u.shelfCounts or []) else 0
+            if not product or r.id in ids or r.section>=len(widths) or widths[r.section]%1 or r.level>n:
+                raise ValueError('Проверьте модель и проём штанги антресоли.')
+            ids.add(r.id)
+            free=u.height-36-18*n
+            shelves=(u.shelfHeights or {}).get(str(r.section)) or [
+                18*j+int(free*(j+1)/(n+1)+0.5) for j in range(n)]
+            low=shelves[r.level-1]+18 if r.level else 0
+            high=shelves[r.level] if r.level<n else u.height-36
+            y=high-r.offset if r.anchor=='top' else low+r.offset
+            z=r.fromBack if r.fromBack is not None else depth/2
+            y0,y1,z0,z1=product['bounds']
+            if y+y0<low or y+y1>high or z+z0<0 or z+z1>depth-front:
+                raise ValueError('Штанга антресоли выходит за пределы проёма.')
+            for other,oy,oz,p in installed:
+                if abs(other.section-r.section)>1:
+                    continue
+                if any((oy+dy-y-ey)**2+(oz+dz-z-ez)**2<3.5**2
+                       for dy,dz in p['holes'] for ey,ez in product['holes']):
+                    raise ValueError('Отверстия держателей штанг антресоли совпадают.')
+                a,b=(v['family']=='round' for v in (p,product))
+                if other.section==r.section and abs(oy-y)<(12.5 if a else 15)+(12.5 if b else 15) and abs(oz-z)<(12.5 if a else 7.5)+(12.5 if b else 7.5):
+                    raise ValueError('Штанги антресоли пересекаются.')
+            installed.append((r,y,z,product))
+
     def validate_rods(self,zones):
+        self.validate_upper_rods()
         if not self.rods:
             return
         if self.recipe not in ('shelves','divided') or len({r.id for r in self.rods})!=len(self.rods):
@@ -3899,7 +3972,26 @@ class CarcassDesign(CarcassSpec):
         return self
 
 
+class WardrobeRowSheet(StrictModel):
+    length: int = Field(ge=1,le=12000,strict=True)
+    width: int = Field(ge=1,le=12000,strict=True)
+    trim: int = Field(ge=10,le=1000,strict=True)
+
+    def contains(self,board,limit):
+        length,width=self.length-2*self.trim,self.width-2*self.trim
+        if board.blank_grain and board.blank_grain.axis=='width':
+            length,width=width,length
+        return board.blank_length_mm<=limit<=length and board.blank_width_mm<=width
+
+
+class WardrobeTrimRun(StrictModel):
+    limit: int = Field(ge=100,le=2780,strict=True)
+    breakAfter: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+
+
 class WardrobeRow(StrictModel):
+    sheets: dict[Literal['upper','lower','cap','toe'],WardrobeRowSheet] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
+    trimRuns: dict[Literal['upper','lower'],WardrobeTrimRun] | None = Field(default=None,min_length=1,max_length=2,exclude_if=lambda v:v is None)
     capGroup: UUID | None = Field(default=None, exclude_if=lambda v:v is None)
     capLimit: int | None = Field(default=None, ge=100, le=2780, strict=True, exclude_if=lambda v:v is None)
     capBreakAfter: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -3911,7 +4003,11 @@ class WardrobeRow(StrictModel):
 
     @model_validator(mode='after')
     def plinth_selection(self):
-        if bool(self.capGroup)!=bool(self.capLimit) or (self.capBreakAfter and not self.capGroup):
+        for role,sheet in (self.sheets or {}).items():
+            active=self.plinthLimit if role=='toe' else self.capLimit if role=='cap' else (self.trimRuns or {}).get(role)
+            if not active or min(sheet.length,sheet.width)<=2*sheet.trim:
+                raise ValueError('Проверьте размер листа и обрезку для общих планок ряда.')
+        if bool(self.capGroup)!=bool(self.capLimit or self.trimRuns) or (self.capBreakAfter and not self.capLimit):
             raise ValueError('Укажите группу и доступную длину общей закладной.')
         if (self.plinth=='shared') != (self.plinthGroup is not None) or ((self.plinthLimit is not None or self.breakAfter) and not self.plinthGroup):
             raise ValueError('Укажите группу общего цоколя ряда.')

@@ -11,6 +11,9 @@ import {defaultBackMount} from './panel-machining.mjs';
 import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
+import {newRod,upperRodRoom,planRods,rodCatalogue,rodLabel,rodLimits,rodWarnings} from './wardrobe-rods.mjs';
+import {depthDiagram} from './wardrobe-rods-ui.mjs';
+import rodPhotos from './rod-photos/sources.json' with {type:'json'};
 import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {prepareHeightFields,updateBodySize} from './wardrobe-trim-layout.mjs';
 
@@ -540,7 +543,74 @@ export function moveUpperShelf(fields,i,j,value){
  const next=structuredClone(fields),u=next.surround.upper,levels=upperShelfLevels(u,i);
  if(levels[j]==null)throw Error('Выберите существующую полку антресоли.');
  levels[j]=value;(u.shelfHeights??={})[i]=levels;
- validateUpperShelves(u);wardrobeSpec(next);return next;
+ validateUpperShelves(u);validateUpperRods(wardrobeSpec(next));return next;
+}
+function validateUpperRods(s){
+ const warnings=rodWarnings(planRods(s,null,true),18);
+ if(warnings.length)throw Error(warnings.join(' '));
+}
+export function moveUpperRod(fields,id,height){
+ const next=structuredClone(fields),r=next.surround.upper.rods.find(item=>item.id===id);
+ if(!r||r.lockHeight)throw Error('Сначала снимите замок высоты штанги.');
+ const room=upperRodRoom(next,r),y=next.height+18+height;
+ r.offset=r.anchor==='top'?room.high-y:y-room.low;
+ validateUpperRods(wardrobeSpec(next));return next;
+}
+function upperRodControls(ui,box,u,bays){
+ const s=ui.fields,rods=u.rods??[],cells=[];
+ if(!rods.length&&!u.openFront&&(u.opening==='lift'||u.projection!=null))return;
+ bays.forEach((b,section)=>{
+  for(let level=0;level<=(u.shelfCounts?.[section]??0);level++)
+   cells.push([section+'-'+level,'Секция '+(section+1)+' · проём '+(level+1)+' снизу']);
+ });
+ const panel=section(box,'Штанги антресоли');
+ if(!u.openFront||u.sharedFront)panel.append(el('small','Оставьте спереди 120 мм под фурнитуру фасада.'));
+ if(cells.length&&rods.length<32){
+  let cell=cells[0][0];
+  ui.select(panel,'Куда поставить штангу',cells,cell,value=>{cell=value;});
+  const add=el('button','Добавить штангу в антресоль');add.type='button';
+  add.onclick=()=>{
+   try{
+    const [section,level]=cell.split('-').map(Number),loc={section,level},room=upperRodRoom(s,loc);
+    const rod=newRod(loc,room),limit=rodLimits(room,rod.article,rod.anchor);
+    if(limit.far<room.usableDepth/2)rod.fromBack=limit.far;
+    const next=structuredClone(s);(next.surround.upper.rods??=[]).push(rod);
+    validateUpperRods(wardrobeSpec(next));ui.fields=next;ui.changed(true);
+   }catch(error){ui.output.textContent=error.message;}
+  };
+  panel.append(add);
+ }
+ rods.forEach((r,index)=>{
+  const row=section(panel,'Штанга '+(index+1)+' · AKS '+r.article);
+  const photo=rodPhotos[r.article];
+  if(photo){
+   const img=el('img');img.src='/account/planner/rod-photos/'+photo.file;img.width=100;img.alt='Штанга AKS '+r.article;row.append(img);
+  }
+  if(!r.lockHeight&&!r.lockDepth)select(ui,row,'Проём штанги',cells,r.section+'-'+r.level,v=>{[r.section,r.level]=v.split('-').map(Number);});
+  else row.append(el('small','Секция '+(r.section+1)+' · проём '+(r.level+1)+' снизу. Для переноса снимите фиксацию.'));
+  select(ui,row,'Профиль штанги',Object.keys(rodCatalogue).map(key=>[key,rodLabel(key)+' · '+key]),r.article,v=>{r.article=v;});
+  let room,limit;
+  try{
+   room=upperRodRoom(s,r);limit=rodLimits(room,r.article,r.anchor);
+   row.append(el('small','Рез '+mm(room.width-rodCatalogue[r.article].cutAllowance)+' мм · два держателя '+rodCatalogue[r.article].holderArticle+'. До оси от '+limit.min+' до '+limit.max+' мм, от задней стенки от '+limit.near+' до '+limit.far+' мм.'));
+  }catch(e){row.append(el('small',e.message));}
+  toggle(ui,row,'Зафиксировать высоту штанги',!!r.lockHeight,v=>{if(v)r.lockHeight=true;else delete r.lockHeight;});
+  if(!r.lockHeight)select(ui,row,'Отсчёт до оси',[['top','Сверху'],['bottom','Снизу']],r.anchor,v=>{if(room)r.offset=room.high-room.low-r.offset;r.anchor=v;});
+  number(ui,row,r.anchor==='top'?'От верха проёма, мм':'От низа проёма, мм',r,'offset',0,1500).disabled=!!r.lockHeight;
+  toggle(ui,row,'Зафиксировать глубину штанги',!!r.lockDepth,v=>{if(v)r.lockDepth=true;else delete r.lockDepth;});
+  if(!r.lockDepth&&room)toggle(ui,row,'По центру глубины',r.fromBack==null,v=>{if(v)delete r.fromBack;else r.fromBack=Math.round(room.usableDepth/2);});
+  if(r.fromBack!=null)number(ui,row,'Ось от задней стенки, мм',r,'fromBack',0,1200).disabled=!!r.lockDepth;
+  if(room&&limit&&limit.far>=limit.near)depthDiagram(row,r,room,{front:room.usableDepth},limit,change=>{
+   try{
+    const candidate=structuredClone(s);
+    Object.assign(candidate.surround.upper.rods[index],change);
+    validateUpperRods(wardrobeSpec(candidate));
+    ui.fields=candidate;ui.changed(true);
+   }catch(error){ui.output.textContent=error.message;}
+  });
+  const remove=el('button','Удалить штангу '+(index+1));remove.type='button';
+  remove.onclick=()=>{rods.splice(index,1);if(!rods.length)delete u.rods;ui.changed(true);};row.append(remove);
+ });
 }
 function upperInterior(ui,box,u){
  const s=ui.fields,mode=u.followDividers?'lower':u.postOffsets?'own':u.divider?'yes':'no';
@@ -582,6 +652,7 @@ function upperInterior(ui,box,u){
   const reset=el('button','Распределить полки поровну');reset.type='button';
   reset.onclick=()=>{clearUpperLevels(u,i);ui.changed(true);};details.append(reset);box.append(details);
  }
+ upperRodControls(ui,box,u,bays);
 }
 
 export function resizeBodyEdge(fields,edge,value,roomHeight=5000){
@@ -611,6 +682,18 @@ function wireUpperShelves(ui,root){
   if(!hit||ui.busy)return null;
   const [i,j]=hit.dataset.upperDrag.split('-').map(Number),fields=ui.fields,u=fields.surround?.upper;
   if(!u)return null;
+  if(hit.dataset.upperRod){
+   const id=hit.dataset.upperRod,rod=u.rods?.find(r=>r.id===id);
+   if(!rod||rod.lockHeight)return null;
+   const room=upperRodRoom(fields,rod),limit=rodLimits(room,rod.article,'bottom'),base=fields.height+18;
+   const start=(rod.anchor==='top'?room.high-rod.offset:room.low+rod.offset)-base;
+   const clamp=v=>Math.max(room.low-base+limit.min,Math.min(room.low-base+limit.max,Math.round(v)));
+   const move=value=>{
+    if(fields!==ui.fields||ui.busy||value===start)return;
+    try{ui.fields=moveUpperRod(fields,id,value);ui.changed(true);}catch(error){ui.output.textContent=error.message;}
+   };
+   return {hit,start,clamp,move};
+  }
   const values=upperShelfLevels(u,i),start=values[j];
   if(start==null)return null;
   const min=j?values[j-1]+58:40,max=j+1<values.length?values[j+1]-58:u.height-94;
@@ -641,7 +724,7 @@ function wireUpperShelves(ui,root){
    if(ev.pointerId!==e.pointerId)return;
    value=clamp(start+(e.clientY-ev.clientY)/factor);
    hit.setAttribute('transform','translate(0 '+((start-value)*scale)+')');
-   note.textContent='Низ полки от дна антресоли · '+value+' мм';
+   note.textContent=(hit.dataset.upperRod?'Ось штанги':'Низ полки')+' от дна антресоли · '+value+' мм';
   };
   const end=ev=>{
    if(ev.pointerId!==e.pointerId)return;

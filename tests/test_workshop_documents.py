@@ -58,3 +58,58 @@ def test_file_assignments_are_specific_revocable_and_bound_to_the_actual_version
     assert api.get(inbox).json()['items']==[]
     for key in (assigned,ident,edition):
         assert api.get(inbox+'/'+key).status_code==404
+
+
+def test_survey_reply_needs_opt_in_and_does_not_change_the_project(api,admin_user,settings):
+    from tests.test_project_quotes import image_url
+    pid=api.post('/api/v2/3d-projects',json=payload()).json()['project_id']
+    project='/api/v2/3d-projects/'+pid
+    base=project+'/sales'
+    inbox='/api/v2/workshop-files'
+    uid=str(uuid4())
+    email=uid+'@example.invalid'
+    with transaction(settings) as c:
+        c.execute("""INSERT INTO mf_users(user_id,email,password_hash,email_verified_at)
+                  SELECT %s,%s,password_hash,now() FROM mf_users WHERE user_id=%s""",
+                  (uid,email,admin_user['user_id']))
+        c.execute("INSERT INTO mf_user_roles VALUES(%s,'production')",(uid,))
+    source={'file_id':str(uuid4()),'name':'План.pdf','data':base64.b64encode(b'%PDF-1.6\n%%EOF').decode()}
+    assert api.post(base+'/attachments',json=source).status_code==201
+    grants=base+'/workshop-files'
+    task=dict(recipient=uid,file_id=source['file_id'],work_type='measure',version=1)
+    reply=dict(report_id=str(uuid4()),version=1,measured_size='Стена А · 3510 × 2575',
+               comment='Проверить розетку',photo=dict(file_id=str(uuid4()),name='Угол.png',data=image_url('red').split(',')[1]))
+    assert api.post(grants,json={**task,'work_type':'factory','allow_measurement':True}).status_code==422
+    def path(job):
+        return inbox+'/'+job+'/measurements'
+    first=api.post(grants,json=task).json()['id']
+    login(api,email)
+    assert api.post(path(first),json=reply).status_code==404
+    login(api,admin_user['email'])
+    assert api.post(grants+'/'+first+'/revoke').status_code==200
+    job=api.post(grants,json={**task,'allow_measurement':True}).json()['id']
+    login(api,email)
+    assert api.get(inbox).json()['items'][0]['allow_measurement']
+    assert api.post(path(job),json={**reply,'photo':source}).status_code==422
+    assert api.post(path(job),json={**reply,'version':2}).status_code==404
+    assert api.post(path(job),json={**reply,'measured_size':'   '}).status_code==422
+    for _ in range(2):
+        result=api.post(path(job),json=reply)
+        assert result.status_code==201,result.text
+        assert result.json()=={'id':reply['report_id']}
+    assert api.post(path(job),json={**reply,'comment':'other'}).status_code==409
+    assert api.get(base+'/measurements').status_code==403
+    assert api.get(base+'/attachments').status_code==403
+    assert len(api.get(inbox).json()['items'])==1
+    login(api,admin_user['email'])
+    assert api.post(grants+'/'+job+'/revoke').status_code==200
+    record,=api.get(base+'/measurements').json()['items']
+    assert record['measured_size']==reply['measured_size'] and record['comment']==reply['comment']
+    assert record['author']==email and record['version']==1
+    assert api.get(project).json()['version']==1 and reply['comment'] not in api.get(project).text
+    url=base+'/attachments/'+record['photo_id']
+    assert api.get(url).content==base64.b64decode(reply['photo']['data'])
+    assert api.post(url+'/archive').status_code==200
+    assert api.get(base+'/measurements').json()['items'][0]['photo_id'] is None
+    login(api,email)
+    assert api.post(path(job),json=reply).status_code==404
