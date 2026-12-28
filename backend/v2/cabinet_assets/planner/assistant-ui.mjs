@@ -1530,8 +1530,6 @@ export class AssistantUI{
        bodySizing:!this.isDesk&&!this.isDresser&&(!this.isCoupe||this.sheetActions)&&!(this.current?.metadata.row?.arranged&&this.current.metadata.row.plinthGroup)});
    this.paintDrawing(svg);
    if(view==='feet')drawFootEditor(this,built.spec,issue);
-   if(!issue&&(view==='lighting'||view==='sections'&&this.step===2)&&this.fields.lighting)
-    this.wardrobePanels?.showLightCrossings?.(this,built,view==='lighting');
    this.dimensions.textContent='Ш '+built.width+' · В '+(built.spec.overallHeight??built.envelope.height)+' · Г '+(built.depth+(issue?18:0))+' мм';
    const rodIssue=this.form.querySelector('[data-rod-issues]');if(rodIssue){rodIssue.textContent=built.rodIssues.join(' ');rodIssue.hidden=!built.rodIssues.length;}
    const splitAxes=built.drawerBanks?.some(b=>b?.internal)&&built.hingeLocations?.find((h,i,list)=>
