@@ -17,6 +17,12 @@ import {fitNicheBanks,prepareDrawerCovers,secureNicheSupports,widestReveal} from
 export {sectionWidths} from './carcass-model.mjs';
 import {SLIDING_RESERVE} from './modus-ms161.mjs';
 export const WARDROBE_STEPS=['Корпус','Полки','Наполнение','Фасады','Материалы'];
+// Imported questionnaires may be overlaid on newWardrobe(). Both explicit
+// legacy choices (false = layers, true = return) and fitted dimensions take
+// priority over a default belonging to a fresh, as-yet-unfitted cabinet.
+export const automaticSwingPads=(fields,bank)=>!!bank.swingPads||
+ !!(fields.autoSwingPads&&fields.defaultSwingReturn==null&&!bank.swingReturn&&
+ !bank.spacerLeftMm&&!bank.spacerRightMm&&!(bank.height!=null&&bank.bottomOffset!=null));
 export const newWardrobe=()=>({autoSwingPads:true,width:800,height:2200,depth:577,thickness:18,sections:1,sectionShelves:[0],back:true,
  joints:{top:'confirmat',bottom:'confirmat'},assembly:{dividerTop:'confirmat',dividerBottom:'confirmat'},drawerFixing:'confirmat'});
 export function resizeDividerChoices(fields){
@@ -243,8 +249,8 @@ export function wardrobeSpec(f){
   if(bank.kind!=='internal'||!bank.layout||spec.coupeMS161||spec.dresser||spec.desk||spec.kitchenModel){
    delete bank.swingReturn;delete bank.swingPads;
   }else if(!bank.swingPads&&!bank.swingReturn){
-   if(f.autoSwingPads)bank.swingPads={};
-   else if(f.defaultSwingReturn)bank.swingReturn={};
+   if(f.defaultSwingReturn)bank.swingReturn={};
+   else if(automaticSwingPads(f,bank))bank.swingPads={};
   }
   if(bank.coupeReturn&&(!spec.coupeMS161||bank.kind!=='internal')){
    delete bank.coupeReturn;delete bank.coupeLeft;delete bank.coupeRight;
