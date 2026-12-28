@@ -68,7 +68,7 @@ def room_actions(page, projects, pid):
         expect(save).not_to_be_visible()
         width = 1860 if coupe else 920
         field(form, 'Ширина, мм').fill(str(width))
-        button(form, '2. Полки').click()
+        button(form, '2. Полки' if coupe else '2. Наполнение').click()
         cell = form.locator('.wardrobe-figure .niche-target[data-section="0"][data-niche="0"]').first
         cell.focus()
         cell.press('Enter')
@@ -81,7 +81,7 @@ def room_actions(page, projects, pid):
             doors.locator('[data-count="3"]').click()
             doors.locator('[name=finish]').select_option('A19')
             doors.locator('[data-action=save]').click()
-        button(form, '5. Материалы').click()
+        button(form, '5. Материалы' if coupe else '4. Материалы').click()
         expect(save).to_be_visible()
         expect(measure).to_be_visible()
         expect(button(footer, 'Проверить по размерам')).not_to_be_visible()
@@ -214,7 +214,7 @@ def scenario(page, projects, pid):
         page.evaluate('id=>MF_PLANNER.bridge.open(id)', next_id)
         new()
         field(form, 'Ширина, мм').fill('800')
-        button(form, '3. Наполнение').click()
+        button(form, '2. Наполнение').click()
         button(form, 'Мои наполнения').click()
         button(popup, 'Применить к секции 1').click()
         expect(popup).to_be_hidden()

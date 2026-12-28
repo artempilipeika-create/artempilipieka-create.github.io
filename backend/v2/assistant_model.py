@@ -86,13 +86,13 @@ GLASS_SUPPORTS = {
 def shelf_valid(value, thickness):
     size, sep, article = value.partition('/')
     if size == 'board':
-        if article in ('cam_dowel','confirmat'): return thickness in (16,18,25)
+        if article in ('cam_dowel','confirmat','confirmat_dowel'): return thickness in (16,18,25)
         if article == '95388': return True
         if article == '134286': return thickness in (16,18)
         return article in ('60714','70245','134762','134763') and thickness in (16,18,25)
     return size in ('4','6','8') and int(size) in GLASS_SUPPORTS.get(article, ())
 
-ShelfValue = Annotated[str, Field(max_length=15)]
+ShelfValue = Annotated[str, Field(max_length=len('board/confirmat_dowel'))]
 KitchenShelfFixing = Literal['95388', 'confirmat', 'cam_dowel']
 JointMethod = Literal['none','confirmat','confirmat_dowel','cam','cam_dowel']
 
@@ -872,7 +872,7 @@ class DrawerBank(StrictModel):
     faceFixing: Literal['cam','plank'] | None = Field(default=None,exclude_if=lambda v:v is None)
     layout: Literal['equal','manual'] | None = Field(default=None,exclude_if=lambda v:v is None)
     gap: StrictMillimetres | None = Field(default=None,ge=0,le=3000,exclude_if=lambda v:v is None)
-    coverFixing: Literal['cam_dowel','confirmat'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    coverFixing: Literal['cam_dowel','confirmat','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
     shelvesBelow: int | None = Field(default=None,ge=0,le=10,strict=True,exclude_if=lambda v:v is None)
     bottomOffset: int | None = Field(default=None,ge=0,le=3000,strict=True,exclude_if=lambda v:v is None)
     kind: Literal['internal','external']
@@ -1044,8 +1044,8 @@ def column_widths(width, count, sizes, left, post=18):
 class PostRange(StrictModel):
     aboveGaps: list[Gap] | None = Field(default=None,min_length=1,max_length=10,exclude_if=lambda v:v is None)
     belowGaps: list[Gap] | None = Field(default=None,min_length=1,max_length=10,exclude_if=lambda v:v is None)
-    topFixing: Literal['cam_dowel','confirmat'] | None = Field(default=None,exclude_if=lambda v:v is None)
-    bottomFixing: Literal['cam_dowel','confirmat'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    topFixing: Literal['cam_dowel','confirmat','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    bottomFixing: Literal['cam_dowel','confirmat','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
     bottom: int | None = Field(default=None,ge=1,le=3000,strict=True,exclude_if=lambda v:v is None)
     top: int | None = Field(default=None,ge=100,le=3000,strict=True,exclude_if=lambda v:v is None)
     above: int | None = Field(default=None,ge=1,le=10,strict=True,exclude_if=lambda v:v is None)
@@ -2208,7 +2208,7 @@ KitchenGaps = dict[Literal['upper','lower','tall'], FacadeGaps]
 
 class NichePanel(StrictModel):
     positionLocked: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
-    fixing: Literal['cam_dowel','confirmat'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    fixing: Literal['cam_dowel','confirmat','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
     id: str=Field(pattern=r'^[a-f0-9]{10}$')
     name: str=Field(min_length=1,max_length=70)
     section: int=Field(ge=0,le=3,strict=True)
@@ -2224,6 +2224,7 @@ class NichePanel(StrictModel):
 
 
 class WardrobePartFit(StrictModel):
+    shelfFixing: Literal['cam_dowel','confirmat','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int | None = Field(default=None,ge=100,le=1200,strict=True,exclude_if=lambda v:v is None)
     anchor: Literal['front','back','center','offset'] | None = Field(default=None,exclude_if=lambda v:v is None)
     offset: float | None = Field(default=None,ge=0,le=1200,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
@@ -2417,7 +2418,7 @@ class CarcassDesign(CarcassSpec):
     rods: list[WardrobeRod] | None = Field(default=None,min_length=1,max_length=128,exclude_if=lambda v:v is None)
     gapLocks: list[Annotated[list[LockIndex],Field(max_length=11)]] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
     clearLayout: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
-    drawerFixing: Literal['cam_dowel','confirmat'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    drawerFixing: Literal['cam_dowel','confirmat','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
     braceOffset: int | None = Field(default=None,ge=0,le=2900,strict=True,exclude_if=lambda v:v is None)
     topGaps: list[Gap | None] | None = Field(default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     nicheSplits: list[NicheSplit] | None = Field(default=None,min_length=1,max_length=44,exclude_if=lambda v:v is None)
@@ -2543,7 +2544,7 @@ class CarcassDesign(CarcassSpec):
             if sec==d.section and (start>=right or x<=left):raise ValueError('Перегородка находится за границей выбранных дверей.')
             if start>=right or x<=left:continue
             row=self.shelfChoices[sec] if self.shelfChoices and sec<len(self.shelfChoices) else []
-            if not any(high==y and i<len(row) and row[i] in ('board/confirmat','board/cam_dowel') for i,(_,high) in enumerate(self.niche_bounds(sec,True)[:-1])):
+            if not any(high==y and i<len(row) and row[i] in ('board/confirmat','board/cam_dowel','board/confirmat_dowel') for i,(_,high) in enumerate(self.niche_bounds(sec,True)[:-1])):
                 raise ValueError('Закрепите перегородку на стыке фасадов в каждой секции.')
         if d.above==d.below=='open' and d.scope=='all' or d.scope!='all' and any(m not in (d.scope,'open') for m in (d.below,d.above)):
             raise ValueError('Проверьте створки по обе стороны перегородки.')
@@ -3853,7 +3854,10 @@ class CarcassDesign(CarcassSpec):
                         max_width=w-left-right+(0 if nested else outer+(9 if zone.edge=='overlay' else 0))-3
                     if self.drawerFixing and bank.layout:
                         for index in [shelf_index,*([shelf_index-1] if shelf_index else [])]:
-                            if index>=len(row) or row[index]!='board/'+self.drawerFixing:raise ValueError('Закрепите ограничивающие полки шуфляд.')
+                            part_key=f'shelf-niche-{i}-{level}-{int(right_bank)}-{index}' if nested else f'shelf-{i}-{index}'
+                            fit=(self.partFits or {}).get(part_key)
+                            fastening=(fit.shelfFixing if fit else None) or self.drawerFixing
+                            if index>=len(row) or row[index]!='board/'+fastening:raise ValueError('Закрепите ограничивающие полки шуфляд.')
                     depth=self.depth-self.rear_clearance-((bank.hingeInsetMm or 3)+18 if inside else 0)-(100 if self.coupeMS161 else 0)-(18 if heel_left or heel_right else 0)
                     aligned=self.workshop and self.workshop.alignment and self.workshop.alignment.lowerFaces
                     reveals = (self.facadeGaps if self.kitchenModel=='base-drawer-unit' and not inside
@@ -4095,7 +4099,7 @@ class CarcassDesign(CarcassSpec):
                 raise ValueError('Держатель не подходит к полке.')
             depth = self.depth - self.shelfSetback - self.rear_clearance - (100 if self.coupeMS161 else 0)
             for row in self.shelfChoices:
-                if ('board/cam_dowel' in row and depth < divider_cam_depth) or ('board/confirmat' in row and depth < (112 if self.kitchenModel=='base-swing' and self.depth<200 else 152)):
+                if (('board/cam_dowel' in row or 'board/confirmat_dowel' in row) and depth < divider_cam_depth) or ('board/confirmat' in row and depth < (112 if self.kitchenModel=='base-swing' and self.depth<200 else 152)):
                     raise ValueError('Для крепежа недостаточно глубины самой полки.')
         if self.sectionShelves is not None:
             if (not self.kitchenModel and self.recipe not in ('shelves', 'divided')) or len(self.sectionShelves) != self.sections or max(self.sectionShelves) != self.shelves:

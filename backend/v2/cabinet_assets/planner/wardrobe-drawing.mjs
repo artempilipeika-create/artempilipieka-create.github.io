@@ -1,3 +1,4 @@
+import {postGrips,postMiddle,drawerTargets,insertPoint} from './wardrobe-sheet-art.mjs';
 import {drawerMoveHandle} from './wardrobe-bank-drag.mjs';
 import {freeFrontAllowed,frontAxis,frontSplitOptions} from './wardrobe-front-edit.mjs';
 import {fameAxisDrop} from './wardrobe-fitting-motion.mjs';
@@ -86,6 +87,10 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  const panel=i=>({x:i.x-i.width/2,y:i.elevation_mm-s.elevation+(surroundPart(i.item_id.split(':').at(-1))?0:deferredFootLift(s)),w:i.width,h:i.height});
  let drawing='',selectedOutline='',dimensions='',handles='',ends='';
  const editor=view==='sections'&&selection?.editor;
+ const sheetEditor=editor&&selection.bodySizing;
+ const actions=editor&&selection.sheetActions,outer=actions&&selection.dimensionMode!=='inside';
+ const hidden=actions&&selection.dimensionMode==='hidden';
+ const outerX=side=>side*(W/2+42/k);
  function highlight(left,low,width,high,id){
    return '<rect data-selected-niche="'+id+'" x="'+num(X(left))+'" y="'+num(Y(high))+'" width="'+num(width*k)+'" height="'+num((high-low)*k)+'" fill="none" stroke="#1769b5" stroke-width="1.65" pointer-events="none"/>';
  }
@@ -101,16 +106,20 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  function dividerHandle(sec,level,x,low,high,local,column=0){
    const attrs=local?' data-split-section="'+level+'" data-column="'+column+'"':'';
    return '<g class="divider-handle" role="button" tabindex="0" data-section="'+sec+'" data-niche="'+level+'" data-clear-width="" data-drag-mm="width" data-scale="'+k+'"'+attrs+' aria-label="Переместить перегородку">'+
-     '<rect x="'+num(X(x)-3)+'" y="'+num(Y(high))+'" width="6" height="'+num((high-low)*k)+'" fill="transparent"/></g>';
+     '<rect x="'+num(X(x)-3)+'" y="'+num(Y(high))+'" width="6" height="'+num((high-low)*k)+'" fill="transparent"/>'+
+      (actions?postMiddle(X(x),Y((low+high)/2),(high-low)*k):'')+'</g>';
  }
 
  function measure(section,level,low,high,x,column=null,zone=null){
    const a=Y(high),b=Y(low),px=X(x),value=mm(high-low);
+   const half=sheetEditor?Math.max(10,mmText(value).length*2.35+2):18;
    const extra=zone==null?'':' data-split-section="'+zone+'" data-column="'+column+'"';
-   const desc='Чистая высота '+mmText(value)+' мм';
-   return '<g role="button" tabindex="0" data-section="'+section+'" data-clear-level="'+level+'"'+extra+' aria-label="'+desc+'"><title>'+desc+'</title>'+
+   const edge=X(x<0?-W/2:W/2),leader=outer?
+     '<path d="M'+num(edge)+' '+num(a)+'H'+num(px)+'M'+num(edge)+' '+num(b)+'H'+num(px)+'" fill="none" stroke="#afc7cd" opacity=".65" pointer-events="none"/>':'';
+    const desc='Чистая высота '+mmText(value)+' мм';
+   return '<g role="button" tabindex="0" data-section="'+section+'" data-clear-level="'+level+'"'+extra+' aria-label="'+desc+'"><title>'+desc+'</title>'+leader+
     '<path d="M'+num(px)+' '+num(a)+'V'+num(b)+'m-2 -3l2 3 2 -3M'+num(px-2)+' '+num(a+3)+'l2 -3 2 3" fill="none" stroke="#275d87"/>'+
-    '<rect x="'+num(px-18)+'" y="'+num((a+b)/2-6)+'" width="36" height="12" rx="2" fill="#fff" fill-opacity=".9"/>'+
+    '<rect x="'+num(px-half)+'" y="'+num((a+b)/2-6)+'" width="'+num(2*half)+'" height="12" rx="2" fill="#fff" fill-opacity=".9"/>'+
     '<text x="'+num(px)+'" y="'+num((a+b)/2+3)+'" text-anchor="middle" fill="#204f77" font-size="9">'+mmText(value)+'</text></g>';
  }
  function handleDrawing(leaf,setting,title){
@@ -267,27 +276,33 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    const widths=sectionWidths(s);section=Math.max(0,Math.min(widths.length-1,section));
    const left=-W/2+panelThickness(s,'left')+widths.slice(0,section).reduce((sum,w)=>sum+w+s.thickness,0);
    const y=footHeight(s)+(s.bottomFit==='none'?0:panelThickness(s,'bottom')),ceiling=H-panelThickness(s,'top');
-   if(selection?.level==null&&selectedShelf==null)drawing+='<rect x="'+num(X(left))+'" y="'+num(Y(ceiling))+'" width="'+num(widths[section]*k)+'" height="'+num((ceiling-y)*k)+'" fill="#316bb0" fill-opacity=".07" stroke="#316bb0" stroke-width="1.8" pointer-events="none"/>';
+   if(!actions&&selection?.level==null&&selectedShelf==null)drawing+='<rect x="'+num(X(left))+'" y="'+num(Y(ceiling))+'" width="'+num(widths[section]*k)+'" height="'+num((ceiling-y)*k)+'" fill="#316bb0" fill-opacity=".07" stroke="#316bb0" stroke-width="1.8" pointer-events="none"/>';
    let start=-W/2+panelThickness(s,'left');
    for(const [sec,width] of widths.entries()){
      const shelves=built.parts.filter(p=>p.key.startsWith('shelf-'+sec+'-')).map(p=>panel(p.item));
      let base=footHeight(s)+openingBase(s,sec);
      if(editor){
-       dimensions+=widthDimension(sec,start,width,Y(H)-5-(sec%2&&width*k<38?13:0));
-       if(sec<widths.length-1)handles+=dividerHandle(sec,0,start+width+s.thickness/2,base,ceiling,false);
+       dimensions+=widthDimension(sec,start,width,Y(H)-(sheetEditor?10:5)-(sec%2&&width*k<38?13:0));
+       if(sec<widths.length-1){
+         const x=start+width+s.thickness/2;
+         handles+=dividerHandle(sec,0,x,base,ceiling,false);
+         if(actions)ends+=postGrips(sec,0,X(x),Y(ceiling),Y(base),false,0,false,k);
+        }
      }
      for(let level=0;level<=shelves.length;level++){
        const top=shelves[level]?.y??ceiling,active=selection?.level===level&&sec===section;
        const zone=splitAt(s,sec,level);
        const columnRooms=c=>measuredRooms(s,sec,level,c,built.installedLevels).map(r=>({bottom:r.bottom+footHeight(s),top:r.top+footHeight(s)}));
        const title='Секция '+(sec+1)+', ниша '+(level+1);
-       if(active){
-         selectedOutline=highlight(start,base,width,top,sec+'-'+level);
+       let outerBank=false;
+       if(active||actions&&!zone){
+         if(active&&!(actions&&s.drawerBanks?.[nicheSlot(sec,level,selection.column??0)]))selectedOutline=highlight(start,base,width,top,sec+'-'+level);
          const side=zone?selection.column??0:0,slot=nicheSlot(sec,level,side);
          const bank=built.drawerBanks?.[slot],sub=built.spec.drawerBanks?.[slot]?.columnOpening;
          if(bank){
+           outerBank=sheetEditor&&(outer||!actions&&selection.drawerDetail)&&!zone&&(sec===widths.length-1||sec===0);
            const faces=bank.faces,at=footHeight(s),last=faces.at(-1);
-            const editable=selection?.drawerDetail&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161&&s.drawerBanks[slot].layout;
+            const editable=!actions&&selection?.drawerDetail&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161&&s.drawerBanks[slot].layout;
             if(editable&&(sub==null||sub===(selection.opening??0)))ends+=drawerMoveHandle(slot,X(bank.left),X(bank.right),Y(at+last.y+last.height),Y(at+faces[0].y),k,side);
             if(editable&&sub==null){
              const x=X(side?bank.left+(bank.right-bank.left)*.28:bank.right-(bank.right-bank.left)*.28);
@@ -303,19 +318,31 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              const a=Y(high),b=Y(low),px=X(x),value=mm(high-low),ink='#1d5284';
              const tick=(y)=>'M'+num(px-3)+' '+num(y+1.5)+'l6 -3';
              const title=(type==='cover'?'До полки':'Между фасадами')+' '+mmText(value)+' мм';
+             if(outerBank){
+               // Keep the gap callouts between the side panel and the vertical opening dimension.
+               const dir=sec===0&&widths.length>1?-1:1,edge=X(dir*W/2),tip=edge+dir*(actions?10:19),mid=(a+b)/2;
+               return '<g data-drawer-dimension="'+type+'" data-mm="'+value+'" aria-label="'+title+'" pointer-events="none"><title>'+title+'</title>'+
+                '<path d="M'+num(edge)+' '+num(mid)+'H'+num(tip)+'" fill="none" stroke="#719384" stroke-width=".6"/>'+
+                '<circle cx="'+num(edge)+'" cy="'+num(mid)+'" r="1.15" fill="#277458"/>'+
+                (show?'<text x="'+num(tip+dir*2)+'" y="'+num(mid+2.7)+'" text-anchor="'+(dir<0?'end':'start')+'" font-size="8" fill="#226149">'+mmText(value)+(actions?'':' мм')+'</text>':'')+'</g>';
+             }
              return '<g data-drawer-dimension="'+type+'" data-mm="'+value+'" aria-label="'+title+'" pointer-events="none"><title>'+title+'</title>'+
                '<path d="M'+num(px)+' '+num(a)+'V'+num(b)+' '+tick(a)+' '+tick(b)+'" fill="none" stroke="'+ink+'" stroke-width="1"/>'+
-               (show?'<text x="'+num(px+side*6)+'" y="'+num((a+b)/2+3)+'" text-anchor="'+(side<0?'end':'start')+'" fill="'+ink+'" stroke="#fbfcf7" stroke-width="3" paint-order="stroke" font-size="11">'+mmText(value)+' мм</text>':'')+'</g>';
+               (show?'<text x="'+num(px+side*6)+'" y="'+num((a+b)/2+3)+'" text-anchor="'+(side<0?'end':'start')+'" fill="'+ink+'" stroke="#fbfcf7" stroke-width="3" paint-order="stroke" font-size="11">'+mmText(value)+(actions?'':' мм')+'</text>':'')+'</g>';
            }
            const centre=(bank.left+bank.right)/2,bankWidth=bank.right-bank.left,leftSide=X(centre)<200?-1:1;
            const cap=sub!=null?columnRooms(side)[sub]?.top:shelves[level]?top:null;
-           if(bank.internal&&cap!=null)drawing+=dimension('cover',at+last.y+last.height,cap,centre+leftSide*bankWidth*.37,leftSide,true);
-           for(let j=1;j<faces.length;j++)drawing+=dimension('between',at+faces[j-1].y+faces[j-1].height,at+faces[j].y,centre-leftSide*bankWidth*.37,-leftSide,j===1);
+           if(!hidden&&bank.internal&&cap!=null)drawing+=dimension('cover',at+last.y+last.height,cap,centre+leftSide*bankWidth*.37,leftSide,true);
+           if(!hidden)for(let j=1;j<faces.length;j++)drawing+=dimension('between',at+faces[j-1].y+faces[j-1].height,at+faces[j].y,centre-leftSide*bankWidth*.37,-leftSide,j===1);
          }
        }
        drawing+='<g class="niche-target" role="button" tabindex="0" data-section="'+sec+'" data-niche="'+level+'" aria-label="'+title+'"><title>'+title+'</title>'+
          '<rect x="'+num(X(start))+'" y="'+num(Y(top))+'" width="'+num(width*k)+'" height="'+num(Math.max(0,top-base)*k)+'" fill="'+(active&&!(editor&&zone)?'#2672bd':'transparent')+'" fill-opacity="'+(active?'.09':'1')+'" stroke="'+(active&&!(editor&&zone)?'#2672bd':'none')+'" stroke-width="1.8"/></g>';
-       if(!zone&&selection?.dimensions&&(sec===section||editor&&widths.length<=2))dimensions+=measure(sec,level,base,top,start+width*.62);
+       if(actions&&!zone)handles+=insertPoint(s,sec,level,null,0,X(start+width/2),Y((top+base)/2),width*k,(top-base)*k);
+       if(!zone&&selection?.dimensions&&(sec===section||editor&&widths.length<=2)){
+         const outerSide=sec===0&&widths.length>1?-1:1;
+         dimensions+=measure(sec,level,base,top,outer?outerX(outerSide):outerBank?outerSide*(W/2+63/k):start+width*.62);
+       }
        if(editor&&zone){
          let l=start;
          const spans=columnWidths(zone,width),stock=zone.postStock??18;
@@ -345,18 +372,22 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              const caption=title+(spans.length>2?', колонка '+(c+1):c?' справа':' слева')+', проём '+(j+1);
              drawing+='<g class="niche-target" role="button" tabindex="0"'+attrs+' aria-label="'+caption+'"><title>'+caption+'</title>'+
                rect(X(l),Y(r.top),w*k,(r.top-r.bottom)*k,selected?'rgba(38,114,189,.12)':'transparent','none')+'</g>';
-             if(selected)selectedOutline=highlight(l,r.bottom,w,r.top,sec+'-'+level+'-'+c+'-'+j);
-             if(col&&active&&selection.column===c)dimensions+=measure(sec,j,r.bottom,r.top,l+w*.63,c,level);
+             if(actions&&col)handles+=insertPoint(s,sec,level,c,j,X(l+w/2),Y((r.bottom+r.top)/2),w*k,(r.top-r.bottom)*k);
+             if(selected&&!(actions&&s.drawerBanks?.[nicheSlot(sec,level,c)]?.columnOpening===j))selectedOutline=highlight(l,r.bottom,w,r.top,sec+'-'+level+'-'+c+'-'+j);
+             if(col&&(outer&&widths.length===1&&spans.length===2||active&&selection.column===c))
+              dimensions+=measure(sec,j,r.bottom,r.top,outer?outerX(widths.length===1?(c?1:-1):sec===0?-1:1):l+w*.63,c,level);
              if(col&&j<rooms.length-1){
                const cy=Y((r.top+rooms[j+1].bottom)/2);
                handles+='<g class="shelf-target" role="button" tabindex="0"'+attrs+' data-shelf-index="'+j+'" data-drag-mm="height" data-scale="'+k+'" aria-label="Переместить полку колонки"><rect x="'+num(X(l))+'" y="'+num(cy-3)+'" width="'+num(w*k)+'" height="6" fill="transparent"/></g>';
              }
            }
-           if(active)dimensions+=widthDimension(sec,l,w,Y(top)+12,level,c);
+           if(active||outer&&base===y)dimensions+=widthDimension(sec,l,w,outer?Y(0)+14:Y(top)+12,level,c);
            if(c<spans.length-1){
              const post=stepped?.posts[c]??{bottom:base,top};
              handles+=dividerHandle(sec,level,l+w+stock/2,post.bottom,post.top,true,c);
-             if(zone.kind==='shelves'&&(active||selection.level==null)){
+             if(actions&&zone.kind==='shelves'){
+               ends+=postGrips(sec,level,X(l+w+stock/2),Y(post.top),Y(post.bottom),true,c,spans.length>2,k);
+             }else if(zone.kind==='shelves'&&(active||selection.level==null)){
                const x=X(l+w+stock/2),r=Math.max(2,Math.min(4,(post.top-post.bottom)*k/5));
                for(const [end,y] of [['top',post.top],['bottom',post.bottom]]){
                  const title=(end==='top'?'Верх':'Низ')+' перегородки'+(spans.length>2?' '+(c+1)+' · высота '+(post.top-post.bottom)+' мм':'')+' · потяните по высоте';
@@ -490,17 +521,30 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  }
  if(editor&&selection.bodySizing){
    const mid=X(0),cy=Y(H/2),top=Y(H),low=Y(footHeight(s));
+   const bottom=Y(0),x1=X(-W/2),x2=X(W/2),dimY=bottom+(outer&&s.nicheSplits?.length?25:16);
+   const dimX=outer?x1-72:selection.drawerDetail&&section===0&&s.sections>1?x2+25:x1-25;
+   const side=dimX<x1?x1:x2;
+   const tag=(x,y,n,angle=0)=>'<g transform="translate('+num(x)+' '+num(y)+') rotate('+angle+')">'+
+    '<rect x="-15" y="-6" width="30" height="12" rx="3" fill="#e1efe8"/>'+
+    '<text text-anchor="middle" y="2.8" font-size="8.5" font-weight="600" fill="#14513e">'+mmText(n)+'</text></g>';
+   dimensions+='<g data-case-dimensions="" pointer-events="none" aria-hidden="true">'+
+    '<path d="M'+num(side)+' '+num(top)+'H'+num(dimX)+'V'+num(bottom)+'H'+num(side)+
+    'M'+num(x1)+' '+num(bottom)+'V'+num(dimY)+'H'+num(x2)+'V'+num(bottom)+'" stroke="#839e90" stroke-width=".6" fill="none"/>'+
+    [[dimX,top],[dimX,bottom],[x1,dimY],[x2,dimY]].map(([x,y])=>'<path d="M'+num(x-2)+' '+num(y+2)+'l4 -4" stroke="#246149" stroke-width=".9"/>').join('')+
+    tag(dimX,cy,H,-90)+tag(mid,dimY,W)+'</g>';
    const grip=(edge,x,y,vertical,value,label)=>{
-    const w=vertical?26:9,h=vertical?9:26;
     return '<g data-body-edge="'+edge+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="'+label+' · '+value+' мм" cursor="'+(vertical?'ns':'ew')+'-resize">'+
      '<title>'+label+'. Потяните за край или нажмите для точного ввода.</title>'+
-     '<rect x="'+num(x-w/2)+'" y="'+num(y-h/2)+'" width="'+w+'" height="'+h+'" rx="3" fill="#e4f3ed" stroke="#286951"/>'+
-     '<text x="'+num(x)+'" y="'+num(y+2.6)+'" font-size="7.5" text-anchor="middle" fill="#124b39"'+(vertical?'':' transform="rotate(-90 '+num(x)+' '+num(y)+')"')+'>'+value+'</text></g>';
+     '<rect x="'+num(x-7)+'" y="'+num(y-7)+'" width="14" height="14" fill="transparent"/>'+
+     '<circle cx="'+num(x)+'" cy="'+num(y)+'" r="5.6" fill="#22634e" stroke="white" stroke-width=".75"/>'+
+     '<path transform="translate('+num(x)+' '+num(y)+') rotate('+(vertical?90:0)+')" d="M-3.1 0h6.2m-2 -2 2 2 -2 2M-1.1 -2l-2 2 2 2" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width=".85"/>'+
+     '<text x="'+num(x)+'" y="'+num(y+(edge==='top'?15:-9))+'" text-anchor="middle" pointer-events="none" font-size="9" font-weight="600" fill="#134d3b" paint-order="stroke" stroke="#fff" stroke-width="2">'+value+'</text></g>';
    };
-   ends+=grip('left',X(-W/2)-5,cy,false,W,'Ширина корпуса · левая боковина');
-   ends+=grip('right',X(W/2)+5,cy,false,W,'Ширина корпуса · правая боковина');
-   ends+=grip('top',mid+Math.min(18,W*k/4),top+1,true,s.height,'Высота корпуса · крыша');
-   if(s.bottomFit!=='none')ends+=grip('bottom',mid,low+4,true,s.height,'Высота корпуса · дно');
+   ends+=grip('left',x1-8,actions?Y(H*.68):cy,false,W,'Ширина корпуса · левая боковина');
+   ends+=grip('right',x2+8,actions?Y(H*.68):cy,false,W,'Ширина корпуса · правая боковина');
+   const bodyX=actions&&(s.sections>1||s.nicheSplits?.length)?x1+(x2-x1)*.12:mid;
+   ends+=grip('top',bodyX,top,true,s.height,'Высота корпуса · крыша');
+   if(s.bottomFit!=='none')ends+=grip('bottom',bodyX,low,true,s.height,'Высота корпуса · дно');
  }
  if(editor)for(const p of s.nichePanels??[]){
    const item=built.parts.find(part=>part.key==='custom-'+p.id)?.item;
@@ -531,6 +575,8 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    }
   }
  }
+ if(actions)handles=drawerTargets(built,X,Y,k,selection.activeDrawer)+handles;
+ if(hidden)dimensions='';
  return view==='sections'?'<g data-cabinet-art="">'+drawing+'<g data-measurements="">'+dimensions+'</g>'+handles+ends+'</g>'+selectedOutline:drawing;
 }
 function underside(s,envelope,selection){
@@ -632,8 +678,8 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
  let box;
  if(view==='sections'&&selection?.editor){
    const scale=Math.min(328/built.width,258/(built.height+footHeight(s)));
-   const span=Math.max(146,built.width*scale+66);
-   box=[num(200-span/2),-8,num(span),311].join(' ');
+   const span=Math.max(146,built.width*scale+(selection.sheetActions?170:selection.bodySizing&&selection.drawerDetail?162:66));
+   box=[num(200-span/2),selection.sheetActions?4:selection.bodySizing?-10:-8,num(span),selection.sheetActions?320:selection.bodySizing?327:311].join(' ');
  }
  const output={svg:sheet(view,art,box),caption:notes[view]};
  return view==='fronts'&&s.liftFront?liftDrawing(built,output):output;

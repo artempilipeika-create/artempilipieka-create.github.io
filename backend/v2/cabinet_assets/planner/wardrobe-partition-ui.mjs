@@ -1,4 +1,5 @@
-import {editPartition,snapPartition} from './wardrobe-partition.mjs';
+import {editSheetPost} from './wardrobe-sheet-model.mjs';
+import {editPartition,snapPartition,partitionLevels} from './wardrobe-partition.mjs';
 import {columnOpenings,splitAt,postLayout} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
@@ -8,7 +9,7 @@ import {footHeight} from './plinth-options.mjs';
 import {enteredDistance,quantize,stepPicker} from './drawing-precision.mjs';
 
 const element=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
-function choose(ui,title,options){
+export function choose(ui,title,options){
  const root=ui.drawing.parentElement,fields=ui.fields,box=element('div');
  root.querySelector('.partition-choice')?.remove();
  box.className='partition-choice';box.setAttribute('role','group');box.setAttribute('aria-label',title);
@@ -36,7 +37,8 @@ export function changePartition(ui,request){
      const panel=ui.current?.items.find(i=>i.item_id===id);
      return panel?[panel.body_variant_id,panel.blank_edge_overrides,panel.production_note]:null;
    };
-   result=editPartition(ui.fields,{...request,assigned},ui.sourceKeys);
+   const physical=request.main||request.end&&request.postIndex==null&&zone?.kind==='shelves'&&!zone.postRanges&&!zone.branches?.length;
+   result=(physical?editSheetPost:editPartition)(ui.fields,{...request,assigned},ui.sourceKeys);
    const spec=wardrobeSpec(result.fields);
    if(request.branch)for(const property of ['machining','lighting','cutouts','partFits'])
     for(const [key,setting] of Object.entries(result.fields[property]??{}))
@@ -53,10 +55,12 @@ export function changePartition(ui,request){
       if(detail)detail.open=true;
     }else ui.draw();
     ui.output.textContent=e.message;ui.description.textContent=e.message;
+     if(request.main||e.occupied)choose(ui,e.message,[]);
    }
    return;
  }
  ui.fields=result.fields;ui.sourceKeys=result.keys;ui.activeSection=section;
+  if(request.main){ui.step=2;ui.view='sections';}
  ui.nicheIndex=result.level;ui.gapIndex=request.remove?result.level:0;ui.column=result.column??0;
  ui.shelfScopes={};ui.shelfDrafts={};ui.wholeWidth=false;
  ui.interior=request.remove?'cell':'split';ui.output.textContent='';ui.changed(true);
@@ -173,7 +177,27 @@ function drawingNavigation(ui){
  reset.type='button';reset.title='Вписать чертёж. Колесо меняет масштаб, зажатое колесо перемещает чертёж.';
  reset.setAttribute('aria-label','Вписать чертёж');
  const output=ui.moveReadout=element('output');output.hidden=true;
- controls.append(label,reset,output);
+ const group=element('span');group.className='mf-zoom-group';group.setAttribute('role','group');group.setAttribute('aria-label','Масштаб чертежа');
+ function zoomButton(factor,caption,text){
+   const b=element('button',text);b.type='button';b.dataset.zoomStep=String(factor);
+   b.title=caption;b.setAttribute('aria-label',caption);
+   b.onclick=()=>{
+    if(!svg||ui.busy)return;
+    const [x,y,w,h]=box;
+    changeScale(x+w/2,y+h/2,factor);
+   };
+   return b;
+ }
+ group.append(zoomButton(.8,'Уменьшить чертёж','−'),reset,zoomButton(1.25,'Увеличить чертёж','+'));
+ const mode=element('select');mode.setAttribute('aria-label','Размеры на чертеже');
+ for(const [key,title] of [['outside','Снаружи'],['inside','В нишах'],['hidden','Скрыть']])mode.add(new Option(title,key));
+ mode.onchange=()=>{ui.dimensionMode=mode.value;ui.draw();};
+ const history=element('span');history.className='mf-sheet-history';
+ for(const [redo,title] of [[false,'Отменить на чертеже'],[true,'Повторить на чертеже']]){
+  const b=element('button',redo?'↷':'↶');b.type='button';b.title=title;b.setAttribute('aria-label',title);
+  b.onclick=()=>{if(!ui.busy)ui.undoLayout(redo);};history.append(b);
+ }
+ controls.append(mode,label,group,history,output);
  let svg,base,box,view,pan,pressed;
  const scale=()=>base[2]/box[2];
  const paint=()=>{
@@ -183,9 +207,15 @@ function drawingNavigation(ui){
    if(reset.textContent!==pct)reset.textContent=pct;
  };
  reset.onclick=()=>{if(svg){box=base;paint();}};
+ function changeScale(x,y,factor){
+   const next=Math.max(.5,Math.min(12,scale()*factor));
+   box=zoomAt(box,x,y,next/scale());paint();
+ }
  const sync=()=>{
    const next=root.querySelector(':scope > svg[data-view][viewBox]');
    controls.hidden=!next;
+   mode.hidden=history.hidden=next?.dataset.view!=='sections'||!ui.compactSteps;
+   history.firstChild.disabled=!ui.layoutUndo?.length;history.lastChild.disabled=!ui.layoutRedo?.length;
    if(!next){view=svg=null;return;}
    svg=next;
    const incoming=svg.getAttribute('viewBox').trim().split(/[ ,]+/).map(Number);
@@ -210,8 +240,7 @@ function drawingNavigation(ui){
    const m=svg.getScreenCTM();if(!m?.a||!m.d)return;
    e.preventDefault();if(pressed!=null)return;
    const d=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?200:1);
-   const next=Math.max(.5,Math.min(12,scale()*Math.exp(-Math.max(-200,Math.min(200,d))*.002)));
-   box=zoomAt(box,(e.clientX-m.e)/m.a,(e.clientY-m.f)/m.d,next/scale());paint();
+   changeScale((e.clientX-m.e)/m.a,(e.clientY-m.f)/m.d,Math.exp(-Math.max(-200,Math.min(200,d))*.002));
  },{passive:false});
  root.addEventListener('pointerdown',e=>{
    delete ui.endedDrawingPointer;
@@ -274,9 +303,11 @@ export function wirePartition(ui){
    const room=nicheOpenings(ui.fields,section)[level],zone=splitAt(ui.fields,section,level);
    const postIndex=d.postIndex==null?null:Number(d.postIndex);
    const posts=zone?.postRanges?postLayout(zone,room,ui.fields.thickness).posts:null;
-   const y=posts?.[postIndex]?.[end]??room[end];
+   const main=d.mainPost!=null;
+   const stops=main?[section,section+1].flatMap(i=>partitionLevels(ui.fields,i,0,end)):null;
+   const y=main?(end==='top'?Math.max(...stops):Math.min(...stops)):posts?.[postIndex]?.[end]??room[end];
    target.setPointerCapture(e.pointerId);
-   drag={target,id:e.pointerId,section,level,end,postIndex,room,posts,y,mm:y,scale:Number(d.scale)*matrix.d,start:e.clientY};
+   drag={target,id:e.pointerId,section,level,end,postIndex,room,posts,main,stops,y,mm:y,scale:Number(d.scale)*matrix.d,start:e.clientY};
    preciseDrag(ui,drag,preview,finish);
  });
  root.addEventListener('pointermove',e=>{
@@ -300,12 +331,16 @@ export function wirePartition(ui){
    if(!drag.guide){
      const guide=drag.guide=document.createElementNS('http://www.w3.org/2000/svg','path');
      const c=target.querySelector('circle'),x=Number(c.getAttribute('cx'));
-     guide.setAttribute('d','M'+(x-60)+' '+c.getAttribute('cy')+'h120');
+     const edge=Number(target.dataset.bound??c.getAttribute('cy'));
+     const hit=ui.drawing.querySelector('.niche-target[data-section="'+section+'"][data-niche="'+level+'"] rect');
+     const left=Number(hit?.getAttribute('x')??(x-60)),w=Number(hit?.getAttribute('width')??120);
+     const right=drag.main?ui.drawing.querySelector('.niche-target[data-section="'+(section+1)+'"] rect'):null;
+     guide.setAttribute('d','M'+left+' '+edge+'h'+(w+(right?Number(right.getAttribute('width'))+ui.fields.thickness*Number(target.dataset.scale):0)));
      guide.setAttribute('stroke','#68796f');guide.setAttribute('stroke-dasharray','4 2');guide.setAttribute('pointer-events','none');target.before(guide);
    }
    const tolerance=Math.min(70,7/scale);
-   if(drag.postIndex!=null){
-    const stops=[drag.room[end],...(drag.posts??[]).filter((_,i)=>i!==drag.postIndex).map(p=>p[end])];
+   if(drag.main||drag.postIndex!=null){
+    const stops=drag.stops??[drag.room[end],...(drag.posts??[]).filter((_,i)=>i!==drag.postIndex).map(p=>p[end])];
     const raw=y+delta,near=stops.reduce((a,b)=>Math.abs(a-raw)<=Math.abs(b-raw)?a:b);
     drag.mm=!free&&Math.abs(raw-near)<=tolerance?near:raw;
    }else drag.mm=free?y+delta:snapPartition(ui.fields,section,level,end,y+delta,tolerance);
@@ -317,14 +352,14 @@ export function wirePartition(ui){
  }
  function finish(e,cancel=false){
    if(!drag||e.pointerId!==drag.id)return;
-   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex,branch,width,bridgeGap}=drag;drag=null;
+   const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex,branch,width,bridgeGap,main}=drag;drag=null;
    stop();guide?.remove();target.removeAttribute('transform');target.classList.remove('moving');
    if((branch||bridgeGap!=null)&&!moved)return;
    if(cancel||invalid||!moved||mm===y){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
    if(bridgeGap!=null)changePartition(ui,{section,level,postIndex,end,bridgeGap,mm});
    else if(branch)changePartition(ui,{section,level,branch:{...branch,[width?'leftWidth':'dragHeight']:mm}});
-   else changePartition(ui,{section,level,end,mm,...(postIndex==null?{}:{postIndex})});
+   else changePartition(ui,{section,level,end,mm,main,...(postIndex==null?{}:{postIndex})});
  }
  root.addEventListener('pointerup',e=>finish(e));
  root.addEventListener('pointercancel',e=>finish(e,true));

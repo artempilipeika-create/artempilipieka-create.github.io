@@ -34,7 +34,7 @@ export function installPanels(s,levels,supports,parts,add){
    const z=s.depth/2-p.front-d/2;
    let binding=null;
    if(p.fixing){
-     if(p.axis!=='horizontal'||p.left||p.length!==v.width||!['cam_dowel','confirmat'].includes(p.fixing))
+     if(p.axis!=='horizontal'||p.left||p.length!==v.width||!['cam_dowel','confirmat','confirmat_dowel'].includes(p.fixing))
        throw Error('Крепёж доступен для горизонтальной детали от стойки до стойки · ширина '+v.width+' мм и отступ слева 0 мм.');
      const zone=splitAt(s,p.section,p.level),post=i=>parts.find(part=>part.key===dividerKey(zone,i))?.item;
      const left=zone&&p.column>0?post(p.column-1):support;
@@ -90,7 +90,7 @@ export function panelEditor(ui,cell,spec,apply,selected=null,quiet=false){
    dimensions.replaceChildren(fields.length.parentElement,fields.width.parentElement);
   };
   const fixing=node('select'),mount=node('label','Крепёж своей детали');
-  for(const [key,name] of [['','Без крепежа'],['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат']])fixing.add(new Option(name,key));
+  for(const [key,name] of [['','Без крепежа'],['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат'],['confirmat_dowel','Конфирмат + шкант']])fixing.add(new Option(name,key));
   mount.append(fixing,node('small','Для крепления задайте ширину всего проёма и отступ слева 0 мм.'));
   mount.hidden=axis.value!=='horizontal';fixing.value=existing?.fixing??'';form.append(mount);
   axis.onchange=()=>{refresh();mount.hidden=axis.value!=='horizontal';};refresh();

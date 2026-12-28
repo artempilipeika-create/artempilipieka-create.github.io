@@ -51,7 +51,7 @@ def _validate_post_ranges(roof, zone, by_id):
             if method and panel.blank_shelf!='board/'+method:
                 raise ValueError('Крепёж опорной полки отличается от выбранного в анкете.')
         if (panel.height!=spec.thickness or key.endswith(('-top','-bottom')) and (
-                panel.blank_shelf not in ('board/cam_dowel','board/confirmat') or
+                panel.blank_shelf not in ('board/cam_dowel','board/confirmat','board/confirmat_dowel') or
                 panel.blank_binding.gap_left_mm or panel.blank_binding.gap_right_mm)):
             raise ValueError('Требуется закреплённая опорная полка под перегородку.')
     sides=[(low,high),*limits,(low,high)]
@@ -87,7 +87,7 @@ def _validate_post_ranges(roof, zone, by_id):
                     raise ValueError('Толщина полки во вложенной нише не совпадает с проёмом.')
     for c,k in anchors:
         p=by_id[prefix+f'shelf-niche-{section}-{level}-{c}-{k}']
-        if p.blank_shelf not in ('board/cam_dowel','board/confirmat') or p.blank_binding.gap_left_mm or p.blank_binding.gap_right_mm:
+        if p.blank_shelf not in ('board/cam_dowel','board/confirmat','board/confirmat_dowel') or p.blank_binding.gap_left_mm or p.blank_binding.gap_right_mm:
             raise ValueError('Для вложенной перегородки нужна закреплённая полка из ЛДСП.')
 
 

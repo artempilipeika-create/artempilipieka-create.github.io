@@ -234,7 +234,7 @@ export function clearProfileShelves(s,parts,legHeight){
   const limit=front-Math.max(...cuts.map(c=>c.depth));
   if(front<=limit)continue;
   if(item.blank_shelf&&/board\/(cam_dowel|confirmat)/.test(item.blank_shelf)){
-   const minimum=item.blank_shelf==='board/cam_dowel'?216:152;
+   const minimum=item.blank_shelf.endsWith('_dowel')?216:152;
    if(limit-back<minimum)throw Error('Полка за Gola слишком короткая по глубине для выбранного крепежа.');
   }
   item.depth=item.blank_width_mm=limit-back;

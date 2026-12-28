@@ -25,7 +25,7 @@ def button(container, name):
 
 
 def finish(page, form, update=False):
-    button(form, '5. Материалы').click()
+    button(form, '4. Материалы').click()
     button(form, 'Проверить по размерам').click()
     action = button(form, 'Применить изменения' if update else 'Добавить в проект')
     if not action.is_visible():
@@ -138,7 +138,7 @@ def open_surround(form):
 
 
 def open_upper_fronts(form):
-    button(form, '4. Фасады').click()
+    button(form, '3. Фасады').click()
     button(form, 'Антресоль').click()
     return form.get_by_role('group', name='Фасады антресоли', exact=True)
 
@@ -179,7 +179,7 @@ def diagram_controls(page, form):
             expect(restore).to_be_visible()
             assert restore.get_attribute('aria-expanded') == 'true'
             expect(field(form, TOTAL_HEIGHT)).not_to_be_visible()
-            expect(button(form, '5. Материалы')).not_to_be_visible()
+            expect(button(form, '4. Материалы')).not_to_be_visible()
             after = drawing.bounding_box()
             assert before and after and after['height'] > before['height'] + 25, (width, before, after)
             restore.click()
@@ -331,7 +331,7 @@ def surround_scenarios(page, projects, first_id):
     expect(drawing).to_contain_text('2850 мм')
     expect(drawing.locator('[data-filler-plan="left"]')).to_have_count(1)
     diagram_controls(page, form)
-    button(form, '4. Фасады').click()
+    button(form, '3. Фасады').click()
     field(form, 'Исполнение фасада').select_option('pair')
     button(form, 'Антресоль').click()
     upper = form.get_by_role('group', name='Фасады антресоли', exact=True)
@@ -426,7 +426,7 @@ def surround_scenarios(page, projects, first_id):
     expect(drawing).to_contain_text('698 мм')
     expect(drawing).to_contain_text('2600 мм')
     expect(drawing.locator('[data-filler-plan="right"]')).to_have_count(1)
-    button(form, '4. Фасады').click()
+    button(form, '3. Фасады').click()
     field(form, 'Исполнение фасада').select_option('right')
     button(form, 'Антресоль').click()
     upper = form.get_by_role('group', name='Фасады антресоли', exact=True)
@@ -529,7 +529,8 @@ def z1_scenario(page, projects, seed):
     form = page.locator('#planner-assistant-dialog')
     field(form, 'Ширина, мм').fill('600')
     field(form, TOTAL_HEIGHT).fill('1200')
-    button(form, '2. Полки').click()
+    button(form, '2. Наполнение').click()
+    form.get_by_text('Секции и количество полок',exact=True).click()
     form.locator('[data-shelf-count="1"]').click()
     button(form, '1. Корпус').click()
     button(form, 'Подсветка').click()
@@ -546,7 +547,7 @@ def z1_scenario(page, projects, seed):
     open_surround(form)
     field(form, 'Добавить отдельный модуль антресоли').check()
     field(form, 'Высота модуля, мм').fill('500')
-    button(form, '4. Фасады').click()
+    button(form, '3. Фасады').click()
     field(form, 'Исполнение фасада').select_option('pair')
     field(form, 'Выбранный фасад').select_option('door-left')
     field(form, 'Тип фасада').select_option('Z1')
@@ -592,7 +593,7 @@ def z1_scenario(page, projects, seed):
     form=reopen(page,project_id)
     button(form, '1. Корпус').click()
     field(form, 'Ширина, мм').fill('720')
-    button(form,'4. Фасады').click()
+    button(form,'3. Фасады').click()
     field(form,'Выбранный фасад').select_option('door-left')
     expect(field(form,'Тип фасада')).to_have_value('Z1')
     expect(form.locator('.wardrobe-hinge-editor [data-plate-article="173H7100"]')).to_have_attribute('aria-pressed','true')
@@ -661,10 +662,10 @@ def section_presets(page, projects, project_id):
     page.locator('#planner-wardrobe').click()
     form = page.locator('#planner-assistant-dialog')
     field(form, 'Ширина, мм').fill('1500')
-    button(form, '2. Полки').click()
-    form.locator('summary', has_text='Деление и ширина секций').click()
+    button(form, '2. Наполнение').click()
+    form.locator('summary', has_text='Секции и количество полок').click()
     button(form, 'Две секции').click()
-    button(form, '3. Наполнение').click()
+    button(form, '2. Наполнение').click()
 
     def apply(name):
         button(form, 'Заполнить секцию').click()
@@ -707,7 +708,7 @@ def section_presets(page, projects, project_id):
     assert saved['rods'][0]['offset'] == 130
 
     form = reopen(page, project_id)
-    button(form, '3. Наполнение').click()
+    button(form, '2. Наполнение').click()
     button(form, 'Штанги').click()
     expect(field(form, 'Размер до оси, мм')).to_have_value('130')
     field(form, 'Размер до оси, мм').fill('145')
@@ -826,7 +827,7 @@ def ready_layouts(page, projects, project_id):
     print('PASS manual, catalogue, questionnaire, editable drawer bank, 3D travel, reopen, 450 to 400 mm, two 114795 sets and native export', flush=True)
 
     form = reopen(page, project_id)
-    button(form, '3. Наполнение').click()
+    button(form, '2. Наполнение').click()
     button(form, 'Секция 1').click()
     button(form, 'Штанги').click()
     button(form, 'Прямоугольная FAME').click()
@@ -872,7 +873,7 @@ def ready_layouts(page, projects, project_id):
     fame=[r for r in rows if r.get('wardrobe_fitting')=='113750-side']
     assert len(fame)==1 and fame[0]['article']=='113750' and fame[0]['span_mm']==576
     form=reopen(page,project_id)
-    button(form,'3. Наполнение').click()
+    button(form,'2. Наполнение').click()
     form.locator('button[data-preview-mode="drawing"]').click()
     form.locator('.wardrobe-figure [data-fitting-id]').focus()
     form.locator('.wardrobe-figure [data-fitting-id]').press('Enter')

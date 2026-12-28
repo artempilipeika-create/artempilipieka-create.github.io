@@ -92,7 +92,7 @@ export function secureDoorShelf(s){
  const selected=anchoredShelf(s);
  if(!selected.matches.length)return;
  const rows=Array.from({length:s.sections},(_,i)=>Array.from({length:s.sectionShelves?.[i]??s.shelves},(_,j)=>s.shelfChoices?.[i]?.[j]??'board/95388'));
- for(const {section,shelf} of selected.matches)if(!['board/confirmat','board/cam_dowel'].includes(rows[section][shelf]))rows[section][shelf]='board/'+(s.drawerFixing??'cam_dowel');
+ for(const {section,shelf} of selected.matches)if(!['board/confirmat','board/cam_dowel','board/confirmat_dowel'].includes(rows[section][shelf]))rows[section][shelf]='board/'+(s.drawerFixing??'cam_dowel');
  s.shelfChoices=rows;
 }
 import {workshopLeaves,workshopProfiles} from './kitchen-workshop.mjs?v=20261211-constructive-fixes';

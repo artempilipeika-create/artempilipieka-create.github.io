@@ -54,9 +54,9 @@ export function shelfSideGap(s,c,legacyGlassGap=false){
 }
 export function choice(value,boardThickness){
  const [size,article]=String(value).split('/');
- const scheme=size==='board' && ['confirmat','cam_dowel'].includes(article) ? article : null;
+ const scheme=size==='board' && ['confirmat','cam_dowel','confirmat_dowel'].includes(article) ? article : null;
  if(scheme && board.includes(boardThickness) && value==='board/'+scheme){
-   const name=scheme==='confirmat'?'Конфирмат 7×50':'Эксцентрик + шкант';
+   const name=scheme==='confirmat'?'Конфирмат 7×50':scheme==='confirmat_dowel'?'Конфирмат + шкант':'Эксцентрик + шкант';
    return {kind:'board',thickness:boardThickness,scheme,hardware:{name,article:scheme}};
  }
  const hardware=fittings.find(f=>f.article===article);
@@ -79,12 +79,14 @@ export function fittingGap(article){
 
 export function fixedShelfScheme(it){
  const value=it?.blank_shelf;
+ if(value==='board/confirmat_dowel')return 'confirmat_dowel';
  if(value==='board/confirmat')return 'confirmat';
  if(value==='board/cam_dowel')return 'cam_dowel';
  return null;
 }
 export function shelfDescription(c,n){
  if(c.scheme==='cam_dowel')return 'Эксцентрики × '+(4*n)+' · шканты × '+(4*n);
+ if(c.scheme==='confirmat_dowel')return 'Конфирматы 7×50 × '+(4*n)+' · шканты × '+(4*n)+' · шаг пары 32 мм';
  if(c.scheme==='confirmat')return 'Конфирматы 7×50 × '+(4*n);
  return c.hardware.name+' · арт. '+c.hardware.article+' × '+(4*n)+' шт.'+(c.kind==='board'?' · ПВХ по четырём торцам':'');
 }

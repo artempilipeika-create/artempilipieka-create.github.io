@@ -26,7 +26,7 @@ export function workspaceOptions(value={}){
   orbit:['left','right','middle'].includes(value?.orbit)?value.orbit:'left',
   width:Number.isFinite(value?.width)?Math.max(300,Math.min(860,Math.round(value.width))):418,
   menus:value?.menus!==false,
-  drawing:value?.drawing===true
+  drawing:value?.drawing!==false
  };
 }
 export function localOptions(){

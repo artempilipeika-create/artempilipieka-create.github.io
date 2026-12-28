@@ -11,7 +11,7 @@ import {planRods} from './wardrobe-rods.mjs';
 import {planFittings,touchingStandardRod} from './wardrobe-fittings.mjs';
 
 const atHeight=(a,b)=>a.y-b.y;
-const fixed=v=>v==='board/cam_dowel'||v==='board/confirmat';
+const fixed=v=>v==='board/cam_dowel'||v==='board/confirmat'||v==='board/confirmat_dowel';
 const movable=v=>fixed(v)?defaultShelf:v;
 const fullKey=(s,i)=>'shelf-'+s+'-'+i;
 const localKey=(s,l,c,i)=>'shelf-niche-'+s+'-'+l+'-'+c+'-'+i;
@@ -280,7 +280,7 @@ function editColumn(f,request,sourceKeys,data,promotion=null){
      throw Error('Для отдельных границ перегородки снимите фиксацию высоты в родительской колонке.');
    if(bottom!==room.bottom)range.bottom=bottom-room.bottom;
    if(top!==room.top)range.top=top-room.bottom;
-   const joint=i=>row[i].value==='board/confirmat'?'confirmat':'cam_dowel';
+   const joint=i=>fixed(row[i].value)?row[i].value.slice(6):'cam_dowel';
    if(j>0)range.bottomFixing=joint(j-1);
    if(j<row.length)range.topFixing=joint(j);
    const spans=columnRoom(zone,c,room,f.thickness);
@@ -501,7 +501,7 @@ export function editPartition(fields,request,sourceKeys=null){
  const target=(key,to)=>{if(key){if(!mapping.has(key))mapping.set(key,[]);if(to)mapping.get(key).push(to);}};
  const all=[...full,...local.flat()].sort(atHeight),byY=new Map();
  const fixing=zone?.fixing??f.assembly?.fixed??'cam_dowel';
- const support=fixing.startsWith('cam')?'board/cam_dowel':'board/confirmat';
+ const support=fixing.startsWith('cam')?'board/cam_dowel':'board/'+fixing;
  const caps=new Set(zone?.autoEnds??[]);
  if(end&&caps.has(end)&&mm!==room[end])caps.delete(end);
  const discard=new Set();

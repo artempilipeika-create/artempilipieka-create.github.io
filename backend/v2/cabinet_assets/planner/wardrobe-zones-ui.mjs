@@ -230,7 +230,7 @@ export function splitControls(ui,parent,section){
        }
        const key=b.end+'Fixing';
        ui.select(edges,'Крепёж полки '+(b.end==='top'?'над':'под')+' перегородкой '+(b.owner+1),
-         [['auto','По крепежу перегородки'],['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат']],
+         [['auto','По крепежу перегородки'],['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат'],['confirmat_dowel','Конфирмат + шкант']],
          zone.postRanges[b.owner][key]??'auto',value=>change(ui,next=>{
            const r=splitAt(next,section,level).postRanges[b.owner];
            if(value==='auto')delete r[key];else r[key]=value;

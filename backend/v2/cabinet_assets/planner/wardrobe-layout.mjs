@@ -119,7 +119,7 @@ export function postLayout(zone,room,t){
   const {bottom=0,top=span}=range??{};
   for(const end of ['top','bottom']){
    const fixing=range?.[end+'Fixing'];
-   if(fixing!=null&&(!['cam_dowel','confirmat'].includes(fixing)||postBridge(zone,i,end)?.owner!==i))
+   if(fixing!=null&&(!['cam_dowel','confirmat','confirmat_dowel'].includes(fixing)||postBridge(zone,i,end)?.owner!==i))
     throw Error('Для индивидуального крепежа нужна отдельная опорная полка.');
   }
   for(const name of ['above','below']){
@@ -232,7 +232,7 @@ export function branchLayout(z,room,t,width){
  return {nodes,fixed,cells};
 }
 export function branchShelfValue(tree,key,value){
- if(!tree.fixed.has(key)||['board/confirmat','board/cam_dowel'].includes(value))return value;
+ if(!tree.fixed.has(key)||['board/confirmat','board/cam_dowel','board/confirmat_dowel'].includes(value))return value;
  return 'board/cam_dowel';
 }
 

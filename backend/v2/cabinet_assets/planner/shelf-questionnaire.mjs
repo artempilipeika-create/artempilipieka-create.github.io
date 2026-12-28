@@ -29,7 +29,7 @@ export function shelfQuestionnaire(ui,parent,section){
     ui.shelfScopes[section]=v;delete ui.shelfDrafts[section];ui.render();
  });
  if(row.some((_,i)=>protectedCover(i))){
-   const note=element('p','Крепёж ограничивающих полок задаётся один раз для шкафа.');parent.append(note);
+   const note=element('p','Крепёж у шуфляд можно задать для шкафа или выбрать отдельно на чертеже.');parent.append(note);
    if(!indexes.length){
      const edit=element('button','Крепление полки над шуфлядами');edit.type='button';
      edit.onclick=()=>{ui.form.querySelector('[aria-label="Крепёж полок у шуфляд и заднего ребра"]')?.focus();};parent.append(edit);return;
@@ -50,17 +50,17 @@ export function shelfQuestionnaire(ui,parent,section){
  const kind=draft==='board'?'board':'glass',thickness=kind==='board'?f.thickness:Number(draft);
  if(kind==='board' && [16,18,25].includes(thickness)){
    const methods=element('div');methods.className='shelf-options';methods.setAttribute('aria-label','Крепление полки '+thickness+' мм');
-   for(const [code,label] of [['holder','Полкодержатели'],['confirmat','Конфирматы 7×50'],['cam_dowel','Эксцентрики + шканты']]){
+   for(const [code,label] of [['holder','Полкодержатели'],['confirmat','Конфирматы 7×50'],['cam_dowel','Эксцентрики + шканты'],['confirmat_dowel','Конфирмат + шкант']]){
      const b=element('button');b.type='button';b.setAttribute('aria-label',label);
      b.setAttribute('aria-pressed',String(!mixed&&(sample.scheme??'holder')===code));
      b.disabled=supportsDivider&&code==='holder';
-     b.append(jointPhotos(code),element('strong',label),element('small',code==='holder'?'Съёмная полка':'Фиксированная полка'));
+     b.append(jointPhotos(code),element('strong',label),element('small',code==='holder'?'Съёмная полка':code==='confirmat_dowel'?'Между осями 32 мм':'Фиксированная полка'));
      b.onclick=()=>set('board/'+(code==='holder'?(sample.kind==='board'&&!sample.scheme?sample.hardware.article:'95388'):code));methods.append(b);
    }
    parent.append(methods);
    if(sample.scheme && !mixed && depths.size===1){
      const depth=selected[0]?.depth??(f.depth-designShelfSetback(f)-rearClearance(f));
-     const methods=['left','right'].map((side,i)=>endMethod(f,fixedMethod(f,sample.scheme),section===(i?f.sections-1:0)?side:null));
+     const methods=['left','right'].map((side,i)=>endMethod(f,fixedMethod(f,sample.scheme,'shelf-'+section+'-'+indexes[0]),section===(i?f.sections-1:0)?side:null));
      let sides;
      try{sides=methods.map(method=>jointRows(method,depth,true,false,true,f.assembly).sort((a,b)=>b.z-a.z));}
      catch(e){parent.append(element('p',e.message));return;}

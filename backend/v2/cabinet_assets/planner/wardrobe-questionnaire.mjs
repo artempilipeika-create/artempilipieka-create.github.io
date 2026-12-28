@@ -278,7 +278,7 @@ export function wardrobeSpec(f){
  if(f.rods?.length)spec.rods=structuredClone(f.rods);
  if(f.clearLayout)spec.clearLayout=true;
  if(f.drawerFixing||f.bottomFit==='none'||f.nicheSplits?.length)spec.drawerFixing=f.drawerFixing??'cam_dowel';
- if(spec.drawerFixing&&!['cam_dowel','confirmat'].includes(spec.drawerFixing))throw Error('Выберите крепёж полок у шуфляд.');
+ if(spec.drawerFixing&&!['cam_dowel','confirmat','confirmat_dowel'].includes(spec.drawerFixing))throw Error('Выберите крепёж полок у шуфляд.');
  if(f.gapLocks?.some(row=>row?.length))spec.gapLocks=counts.map((n,i)=>(f.gapLocks[i]??[]).filter(k=>k<=n));
  if(f.topGaps?.some(n=>n!=null))spec.topGaps=Array.from({length:sections},(_,i)=>f.topGaps[i]??null);
  if(f.nicheSplits?.length)spec.nicheSplits=structuredClone(f.nicheSplits);
@@ -334,7 +334,7 @@ export function wardrobeSpec(f){
      for(const scheme of [row.top,row.bottom]){
        if(!Object.hasOwn(jointOptions,scheme))throw Error('Выберите крепёж внутренней стойки '+(i+1)+'.');
        const minimum=minimumDividerCamDepth(spec);
-       if(scheme==='cam_dowel'&&spec.depth-rearClearance(spec)-(spec.coupeMS161?SLIDING_RESERVE:spec.dividerSetback)<minimum)throw Error('Стойка '+(i+1)+' · для эксцентрика со шкантом нужна глубина стойки от '+minimum+' мм.');
+       if(scheme.endsWith('_dowel')&&spec.depth-rearClearance(spec)-(spec.coupeMS161?SLIDING_RESERVE:spec.dividerSetback)<minimum)throw Error('Стойка '+(i+1)+' · для эксцентрика со шкантом нужна глубина стойки от '+minimum+' мм.');
      }
      return {...row};
    });
@@ -394,7 +394,7 @@ export function wardrobeSpec(f){
    spec.machining=Object.fromEntries(Object.entries(spec.machining).filter(([key])=>panels.has(key)));
    if(!Object.keys(spec.machining).length)delete spec.machining;
  }
- const fixedShelves=rows.some(row=>row.includes('board/confirmat')||row.includes('board/cam_dowel'));
+ const fixedShelves=rows.some(row=>row.includes('board/confirmat')||row.includes('board/cam_dowel')||row.includes('board/confirmat_dowel'));
  const primeDrawers=spec.drawerBanks?.some(b=>b?.railFamily==='concealed'||b?.faces?.some(f=>f.guide?.railFamily==='concealed')||b?.spacerLeftMm||b?.spacerRightMm||b?.coupeReturn);
  if(fixedShelves||primeDrawers||spec.joints||spec.dividerJoints){
   const panels=built.items.map(i=>({...i,assistant_carcass:{spec,group_id}}));

@@ -1,6 +1,6 @@
 export const paired=method=>method==='cam_dowel'||method==='confirmat_dowel';
 export const usesCam=method=>method==='cam'||method==='cam_dowel';
-export const fixedMethod=(spec,method)=>method&&spec?.assembly?.fixed||method;
+export const fixedMethod=(spec,method,key)=>method&&key&&spec?.partFits?.[key]?.shelfFixing===method?method:method&&spec?.assembly?.fixed||method;
 
 export function endMethod(spec,method,side){
  if(!method||method==='none')return method;

@@ -1,3 +1,4 @@
+import {wireSheet} from './wardrobe-sheet-ui.mjs';
 import {CabinetPreview} from './cabinet-preview.mjs';
 import {defaultDrawerBoard,fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {CoupePreview,sample,insertCard} from './coupe-preview.mjs';
@@ -32,7 +33,7 @@ import {roomReady} from './room-plan.mjs';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
 import {layoutHistory} from './history-ui.mjs';
 import {draftEstimate} from './estimate-details.mjs';
-import {wirePanelMenu,compactSteps,saveSteps} from './cabinet-workspace.mjs';
+import {wirePanelMenu} from './cabinet-workspace.mjs';
 import {fitIssue,checkHinge} from './hardware-fit.mjs';
 import {fitsPull} from './handle-groups.mjs';
 import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.mjs';
@@ -141,20 +142,10 @@ export class AssistantUI{
   this.mode=el('select');this.mode.setAttribute('aria-label','Действие со шкафом');this.mode.onchange=()=>this.reset();
   this.nav=el('nav');this.nav.setAttribute('aria-label','Шаги анкеты');this.nav.className='assistant-steps';
   this.steps=WARDROBE_STEPS.map((name,i)=>{const b=button((i+1)+'. '+name,()=>this.go(i));this.nav.append(b);return b;});
-  this.shelfMode=el('label','Полки в наполнении');this.shelfMode.className='assistant-shelf-mode';
-  this.compact=el('input');this.compact.type='checkbox';this.shelfMode.prepend(this.compact);this.nav.append(this.shelfMode);
-  this.compact.checked=compactSteps(this.app?.bridge?.userId?.());
-  this.compact.onchange=()=>{
-   saveSteps(this.app?.bridge?.userId?.(),this.compact.checked);
-   this.configureSteps();
-   if(this.step===1&&this.compactSteps){this.step=2;this.interior='shelf';}
-   this.render();
-   if(this.compactSteps&&this.step<3)this.cabinetPreview.choose('drawing');
-  };
   const grid=el('div');grid.className='assistant-grid';this.form=el('div');this.form.className='assistant-fields';
   const aside=el('aside');aside.className='assistant-drawing';this.figureTitle=el('h3');this.drawing=el('div');this.drawing.className='wardrobe-figure';this.drawing.onclick=e=>this.pickShelf(e);wireCellDrag(this);wireRodDrag(this);wireHandleDrag(this);
   wireHingeDrag(this);
-  wireDrawerBand(this);
+  wireDrawerBand(this);wireSheet(this);
   this.drawing.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();this.pickShelf(e);}};this.dimensions=el('p');this.description=el('p');const figureHead=el('div');figureHead.className='cell-figure-head';
   this.dialog.addEventListener('keydown',e=>{
    if(this.busy||this.step>2||e.defaultPrevented||e.altKey||this.dialog.querySelector('dialog[open],.partition-choice,.mf-measure')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;
@@ -250,7 +241,6 @@ export class AssistantUI{
   this.dialog.toggleAttribute('data-desk',this.isDesk);
   this.dialog.querySelector('#assistant-title').textContent=photoPlan?name+' по фото':this.isDesk||this.isDresser?name:this.isCoupe?'Собрать шкаф-купе':'Собрать шкаф';
   this.mode.setAttribute('aria-label',this.isDesk?'Действие со столом':isCabinet?'Действие с тумбой':this.isDresser?'Действие с комодом':'Действие со шкафом');
-  if(this.compact)this.compact.checked=compactSteps(this.app?.bridge?.userId?.());
   AssistantUI.prototype.configureSteps.call(this);
   if(!photoPlan){
    try{const c=selectedCarcass(this.app.adapter);if(c&&['shelves','divided'].includes(c.metadata.spec.recipe)&&Boolean(c.metadata.spec.dresser)===this.isDresser&&Boolean(c.metadata.spec.desk)===this.isDesk&&Boolean(c.metadata.spec.coupeMS161)===this.isCoupe)this.current=c;}catch(error){if(mode==='update'){this.app.adapter.status(error.message);return;}}
@@ -262,8 +252,7 @@ export class AssistantUI{
  }
  configureSteps(){
   const hidden=this.isDesk||this.isDresser||this.isCoupe||!!this.photoPlan;
-  if(this.shelfMode)this.shelfMode.hidden=hidden;
-  this.compactSteps=!hidden&&!!this.compact?.checked;
+  this.compactSteps=!hidden;
   this.steps.forEach((b,i)=>{
    b.hidden=this.isDesk&&i>0&&i<4||this.compactSteps&&i===1;
    const number=i+1-(this.compactSteps&&i>1?1:0);
@@ -321,7 +310,7 @@ export class AssistantUI{
    const original=this.fields.shelfLevels;
    this.fields.shelfLevels=this.fields.sectionShelves.map((n,i)=>nicheOpenings(this.fields,i).slice(0,n).map((r,j)=>original?.[i]?.[j]??{mode:'floor',mm:base+r.top}));
   }
-  this.kitOpen=false;this.lightKitResult=null;
+  this.kitOpen=false;this.lightKitResult=null;this.activeDrawer=null;
   this.partKey=c?this.app.adapter.selected?.item_id?.slice(c.metadata.group_id.length+1):null;
   this.cutIndex=null;this.cutDraft=null;this.showMachiningFronts=false;this.handleCategoryKey=null;this.lightIndex=0;
   this.fields.clearLayout=true;this.column=0;this.gapIndex=0;
@@ -737,7 +726,7 @@ export class AssistantUI{
    return '';
   }catch(e){return e.message;}
  }
- go(index){if(this.busy||index<0||index>4)return;const invalid=this.form?.querySelector?.('input:invalid');if(invalid){invalid.reportValidity();return;}if(!this.isDresser&&index>this.step && !(index===3&&(this.fields.front||this.fields.drawerBanks?.some(Boolean)||trimSides.some(side=>this.fields.surround?.[side]?.start==='facade'))) && !(index===1&&this.fields.dividerPositions) && !(index===2 && (this.fields.joints||this.fields.dividerJoints||this.fields.shelfChoices||this.fields.shelfLevels||this.fields.drawerBanks||this.fields.rods?.length))){const e=this.error();if(e){this.output.textContent=e;return;}}this.step=index;this.view=['body','sections','sections','fronts','body'][index];this.render();this.steps[index].focus();}
+ go(index){if(index===1&&this.compactSteps){index=2;this.interior='shelf';}if(this.busy||index<0||index>4)return;const invalid=this.form?.querySelector?.('input:invalid');if(invalid){invalid.reportValidity();return;}if(!this.isDresser&&index>this.step && !(index===3&&(this.fields.front||this.fields.drawerBanks?.some(Boolean)||trimSides.some(side=>this.fields.surround?.[side]?.start==='facade'))) && !(index===1&&this.fields.dividerPositions) && !(index===2 && (this.fields.joints||this.fields.dividerJoints||this.fields.shelfChoices||this.fields.shelfLevels||this.fields.drawerBanks||this.fields.rods?.length))){const e=this.error();if(e){this.output.textContent=e;return;}}this.step=index;this.view=['body','sections','sections','fronts','body'][index];this.render();this.steps[index].focus();}
  *hardwareDirectory(){
   if(this.isDesk||this.isDresser)return;
   const visit=(index,part)=>()=>{
@@ -794,6 +783,8 @@ export class AssistantUI{
   this.dialog.toggleAttribute('data-interior',this.step===2);
   const cellView=this.step<=2&&(this.step>0||['body','surround','lighting'].includes(this.view));
   this.dialog.toggleAttribute('data-cell-view',cellView);
+  if(!this.isDresser&&!this.isDesk&&!this.isCoupe&&this.lastFormStep!==this.step&&!this.diagramExpanded)this.dialog.scrollTop=0;
+  this.lastFormStep=this.step;
   const scroll=this.dialog.scrollTop,focused=document.activeElement;
   const focus=keep&&this.form.contains(focused)?{tag:focused.localName,label:focused.getAttribute('aria-label')||focused.textContent}:null;
   assignHinges(this.fields);
@@ -993,7 +984,7 @@ export class AssistantUI{
     }
    }
    const fittings=el('details');fittings.append(el('summary','Крепёж полок, корпуса и стоек'));
-   this.select(fittings,'Крепёж полок у шуфляд и заднего ребра',[['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирматы 7×50']],this.fields.drawerFixing,value=>{
+   this.select(fittings,'Крепёж полок у шуфляд и заднего ребра',[['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирматы 7×50'],['confirmat_dowel','Конфирмат + шкант · 32 мм']],this.fields.drawerFixing,value=>{
     this.fields.drawerFixing=value;prepareDrawerCovers(this.fields);this.changed(true);
    });
    this.jointQuestionnaire(fittings);this.form.append(fittings);
@@ -1290,7 +1281,7 @@ export class AssistantUI{
   for(const [key,label] of levels){
    const value=current[key];
    const depth=f.partFits?this.previewBuilt?.parts?.find(p=>p.key===key)?.item.depth??normalDepth:normalDepth;
-   this.select(box,label+' · крепёж',Object.entries(jointOptions).map(([code,text])=>[code,text,code==='cam_dowel'&&depth<minimumCamDepth(f,key)]),value,v=>{
+   this.select(box,label+' · крепёж',Object.entries(jointOptions).map(([code,text])=>[code,text,code.endsWith('_dowel')&&depth<minimumCamDepth(f,key)]),value,v=>{
     f.joints={...current,[key]:v};this.changed(true);
    });
    if(value==='none')continue;
@@ -1317,7 +1308,7 @@ export class AssistantUI{
    group.append(el('legend','Внутренняя стойка '+number+' · между секциями '+number+' и '+(number+1)));
    for(const [end,direction] of [['top','сверху'],...(f.bottomFit==='none'?[]:[['bottom','снизу']])]){
     const bearing=this.previewBuilt?.parts?.find(p=>p.key==='divider-'+i)?.item.depth??f.depth-1-rearClearance(f);
-    const options=Object.entries(jointOptions).map(([code,text])=>[code,text,code==='cam_dowel'&&bearing<minimumDividerCamDepth(f)]);
+    const options=Object.entries(jointOptions).map(([code,text])=>[code,text,code.endsWith('_dowel')&&bearing<minimumDividerCamDepth(f)]);
     this.select(group,'Стойка '+number+' · крепление '+direction,options,settings[end],value=>{
      f.dividerJoints=standings.map((row,j)=>j===i?{...row,[end]:value}:row);this.changed(true);
     });
@@ -1447,10 +1438,11 @@ export class AssistantUI{
  paintDrawing(svg){
   const fragment=document.createElement('template');fragment.innerHTML=svg;
   const next=fragment.content.firstElementChild,old=this.drawing.firstElementChild;
-  if(next.dataset.view!=='sections'||old?.dataset.view!=='sections'){this.drawing.replaceChildren(next);return;}
+  if(next.dataset.view!=='sections'||old?.dataset.view!=='sections'){this.drawing.replaceChildren(next);this.dismissSheet?.();return;}
   if(old.getAttribute('viewBox')!==next.getAttribute('viewBox'))old.setAttribute('viewBox',next.getAttribute('viewBox'));
   const art=next.firstElementChild,sel=next.querySelector('[data-selected-niche]');
   if(!old.firstElementChild.isEqualNode(art))old.firstElementChild.replaceWith(art);
+  this.dismissSheet?.();
   const outline=old.querySelector('[data-selected-niche]');
   if(!sel){outline?.remove();return;}
   if(!outline){old.append(sel);return;}
@@ -1509,7 +1501,7 @@ export class AssistantUI{
   if(this.alignment)showAlignment(this,preview.issue?null:preview.built);
   const space=this.form.querySelector('[data-coupe-depth]');
   if(space)space.textContent='Двери и зазор · '+SLIDING_RESERVE+' мм. На наполнение до учёта задней стенки · '+Math.max(0,this.fields.depth-SLIDING_RESERVE)+' мм.';
-  this.figureTitle.textContent=view==='machining'?'Выбор детали':view==='sections'?'Вид спереди · размеры в свету':drawingTitles[view];
+  this.figureTitle.textContent=view==='machining'?'Выбор детали':view==='sections'?(this.compactSteps?'Вид спереди':'Вид спереди · размеры в свету'):drawingTitles[view];
   const warning=this.form.querySelector('.front-choice-warning');
   if(warning)warning.hidden=true;
   try{
@@ -1527,6 +1519,7 @@ export class AssistantUI{
        hardwareBridge:selected&&['rod','fitting'].includes(this.interior)?this.hardwareBridge:null,
        hardwareMode:selected&&['rod','fitting'].includes(this.interior),
        doors:this.selectedDoors?.includes(this.selectedDoor)?this.selectedDoors:[],dimensions:view==='sections',splitLevel:selected?cell.level:null,drawerDetail:selected&&this.interior==='drawer',
+       sheetActions:this.compactSteps&&!issue,dimensionMode:this.dimensionMode,activeDrawer:this.interior==='drawer'?this.activeDrawer:null,
        bodyParts:!this.isDesk&&!this.isDresser&&!this.isCoupe,
        bodySizing:!this.isDesk&&!this.isDresser&&!this.isCoupe&&!(this.current?.metadata.row?.arranged&&this.current.metadata.row.plinthGroup)});
    this.paintDrawing(svg);

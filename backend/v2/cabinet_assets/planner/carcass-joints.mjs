@@ -47,7 +47,7 @@ export function validateJoints(spec,depth=spec.depth-backTrim(spec.backMount)) {
   for (const level of ['top','bottom']) {
     const scheme=spec.joints[level],minimum=minimumCamDepth(spec,level);
     if (!Object.hasOwn(jointOptions,scheme)) throw Error('Выберите схему крепежа крыши и дна.');
-    if (scheme==='cam_dowel' && depth < minimum && !spec.assembly && !spec.kitchenModel) throw Error('Для двух пар эксцентрик + шкант нужна глубина детали от '+minimum+' мм.');
+    if (paired(scheme) && depth < minimum && !spec.assembly && !spec.kitchenModel) throw Error('Для двух пар со шкантами нужна глубина детали от '+minimum+' мм.');
   }
 }
 export function jointQuantity(scheme,inset=100) {
@@ -257,7 +257,7 @@ function canStaggerShelf(part){
 export function installedShelfRows(panel,host,scheme,side,items){
  const spec=panel.assistant_carcass?.spec,meta=panel.assistant_carcass;
  const outer=host?.item_id===meta?.group_id+':'+side;
- scheme=endMethod(spec,fixedMethod(spec,scheme),outer?side:null);
+ scheme=endMethod(spec,fixedMethod(spec,scheme,panel.item_id?.split(':').at(-1)),outer?side:null);
  const rows=shelfJointRows(panel,host,scheme);
  if(!host||!canStaggerShelf(panel)||!items.some(other=>
     fixedShelfScheme(other)&&other.blank_binding?.[side==='left'?'right_id':'left_id']===host.item_id&&

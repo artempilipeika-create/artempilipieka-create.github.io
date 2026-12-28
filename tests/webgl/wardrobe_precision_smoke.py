@@ -131,7 +131,7 @@ def exercise():
         mouse.move(x, y)
         before = svg_point(x, y)
         mouse.wheel(0, -120)
-        page.wait_for_function("document.querySelector('.drawing-navigation button').textContent!=='100%'")
+        page.wait_for_function("""document.querySelector('.drawing-navigation [aria-label="Вписать чертёж"]').textContent!=='100%'""")
         after = svg_point(x, y)
         assert after[2] > before[2]
         assert all(abs(a-b) < .01 for a, b in zip(before[:2], after[:2]))
@@ -141,7 +141,7 @@ def exercise():
         page.evaluate("ui.draw()")
         after_pan = svg_point(x+42, y+18)
         assert all(abs(a-b) < .01 for a, b in zip(after, after_pan))
-        page.locator(".drawing-navigation button").click()
+        page.get_by_role('button',name='Вписать чертёж',exact=True).click()
         assert svg_point(x, y) == before
         # A change in the wardrobe proportions must refresh the base extent.
         box_width = "ui.drawing.querySelector('svg').viewBox.baseVal.width"

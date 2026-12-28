@@ -886,7 +886,7 @@ def _panel_hardware(it):
         if key in ('mezz-bottom','mezz-top') and upper and upper.get('sharedSides'):
             scheme = (cabinet_spec.get('joints') or {}).get(key.removeprefix('mezz-'))
         if scheme in ('cam','cam_dowel','confirmat','confirmat_dowel'):
-            if shelf:
+            if shelf and ((cabinet_spec.get('partFits') or {}).get(key) or {}).get('shelfFixing')!=scheme:
                 scheme=(cabinet_spec.get('assembly') or {}).get('fixed') or scheme
             ends=[]
             for side in ('left','right'):

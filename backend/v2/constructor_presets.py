@@ -46,7 +46,7 @@ class Fasteners(StrictModel):
     joints: CarcassJoints
     assembly: Assembly
     dividerJoints: list[CarcassJoints] = Field(default_factory=list,max_length=3)
-    drawerFixing: Literal['cam_dowel','confirmat'] = 'confirmat'
+    drawerFixing: Literal['cam_dowel','confirmat','confirmat_dowel'] = 'confirmat'
 
 
 class Hardware(StrictModel):

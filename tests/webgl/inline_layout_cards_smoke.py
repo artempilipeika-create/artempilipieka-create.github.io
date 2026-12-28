@@ -251,7 +251,7 @@ def verify_inline_cards(page, projects, project_id):
     page.evaluate("""id => {
         const app=MF_PLANNER;app.adapter.select(id+':left');app.assistant.open('update');
     }""", target)
-    wardrobe_dialog.get_by_role('button', name='3. Наполнение', exact=True).click()
+    wardrobe_dialog.get_by_role('button', name='2. Наполнение', exact=True).click()
     expect(wardrobe_dialog.locator('[data-wardrobe-filling], .ready-entry')).to_have_count(0)
     wardrobe_dialog.get_by_role('button', name='1. Корпус', exact=True).click()
     wardrobe_dialog.get_by_role('button', name='Выбрать готовое наполнение', exact=True).click()

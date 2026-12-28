@@ -6,6 +6,9 @@ import {workspaceOptions,orbitBindings,panelWidth} from '../../backend/v2/cabine
 
 test('workspace preferences validate old values and map background orbit controls',()=>{
  assert.equal(workspaceOptions(null).orbit,'left');
+ assert.equal(workspaceOptions({}).drawing,true);
+ assert.equal(workspaceOptions({drawing:false}).drawing,false);
+ assert.equal(workspaceOptions({drawing:true}).drawing,true);
  assert.equal(workspaceOptions({orbit:'middle',width:2000}).width,860);
  assert.equal(orbitBindings('middle')[1],'ROTATE');
  assert.equal(orbitBindings('right')[2],'ROTATE');

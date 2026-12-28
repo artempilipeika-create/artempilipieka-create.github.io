@@ -38,7 +38,7 @@ def pulls(page, projects, project_id):
     # The catalogue loads the 3 mm back separately when the form opens.
     back = page.wait_for_function('() => MF_PLANNER.assistant.materials.back?.variant_id').json_value()
     field(form, 'Ширина, мм').fill('1000')
-    button(form, '4. Фасады').click()
+    button(form, '3. Фасады').click()
     field(form, 'Исполнение фасада').select_option('pair')
     group = form.locator('[data-pull-group="doors"]')
     group.locator(':scope > summary').click()
@@ -86,7 +86,7 @@ def pulls(page, projects, project_id):
     group, spec, _ = panels(projects, project_id)
     assert {k:v['article'] for k,v in spec['front']['handles'].items()} == {'door-left':'89080', 'door-right':'52188'}
     form = reopen(page, project_id)
-    button(form, '4. Фасады').click()
+    button(form, '3. Фасады').click()
     field(form, 'Выбранный фасад').select_option('door-left')
     expect(form.locator('[data-pull-article="89080"]')).to_have_attribute('aria-pressed', 'true')
     expect(button(form, 'Горизонтально')).to_have_attribute('aria-pressed', 'true')

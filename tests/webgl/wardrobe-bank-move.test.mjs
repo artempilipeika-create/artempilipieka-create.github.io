@@ -95,6 +95,19 @@ test('drawing only exposes row and block handles in the selected drawer editor',
  assert.match(draw(true),/data-drawer-band="0" data-row="1" data-left=/);
  assert.doesNotMatch(draw(false),/data-drawer-move/);
 });
+test('editor sheet keeps body handles and drawer gap annotations separate from the printable view',()=>{
+ const built=checkedBank(example());
+ const {svg}=wardrobeDrawing(built,'sections',0,null,null,{editor:true,bodySizing:true,dimensions:true,level:0,drawerDetail:true});
+ assert.match(svg,/data-case-dimensions=/);
+ for(const edge of ['left','right','top','bottom']){
+  const grip=svg.split('data-body-edge="'+edge+'"')[1]?.split('</g>')[0];
+  assert.match(grip,/<text[^>]*>[0-9]+<\/text>/);
+ }
+ for(const key of ['cover','between']){
+  assert.ok(svg.includes('data-drawer-dimension="'+key+'" data-mm="30"'));
+ }
+ assert.doesNotMatch(wardrobeDrawing(built,'sections').svg,/data-case-dimensions=|data-body-edge=/);
+});
 test('manual column width and surviving drawer grooves follow the row through split, merge and transfer',()=>{
  const f=example(),groove={kind:'groove',edge:'x0',face:1,width:4,depth:5,offset:18};
  f.machining={'drawer-0-1-face':[groove]};
