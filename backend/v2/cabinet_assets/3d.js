@@ -1431,6 +1431,12 @@ function renderCutlist(){
     t.tBodies[0].append(tr);
   }
   $('cutlist').replaceChildren(t);
+  if(plannerRequested){
+    const host=$('cutlist');
+    host.partRecords=rows.map((r,i)=>({row:t.tBodies[0].rows[i],itemId:r[5]?.item_id,
+      part:r[7],role:r[4],length:r[1],width:r[2],qty:r[3],title:r[0]}));
+    host.dispatchEvent(new Event('mf:parts-rendered'));
+  }
 }
 
 function hexRgb(h){h=h.replace('#','');return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}

@@ -16,14 +16,15 @@ FLOOR_EQUIPMENT = {'gas_cooker', *(kind for kind in FridgeKind.__args__ if kind.
 
 class RoomFeature(StrictModel):
     id: str=Field(min_length=1,max_length=80)
-    kind: Literal['window','door','socket','switch','water','sewer','gas','ventilation','meter','radiator','column','shaft','gas_cooker','gas_boiler','water_heater'] | FridgeKind
+    kind: Literal['window','door','socket','switch','water','sewer','gas','ventilation','meter','radiator','column','shaft','gas_cooker','gas_boiler','water_heater',
+                  'sill','power_panel','pipe','beam','baseboard','coving','stretch_ceiling','curtain_rail','curtain'] | FridgeKind
     wall: Wall
     label: str=Field(default='',max_length=100)
     offset: int=Field(ge=0,le=12000)
     elevation: int=Field(ge=0,le=5000)
     width: int=Field(ge=1,le=12000)
     height: int=Field(ge=1,le=5000)
-    projection: int=Field(default=0,ge=0,le=3000)
+    projection: int=Field(default=0,ge=0,le=12000)
     wall_gap: int=Field(default=0,ge=0,le=12000)
     notes: str=Field(default='',max_length=500)
     socket_count: int=Field(default=1,ge=1,le=4,strict=True)
@@ -105,8 +106,50 @@ class SurveyConfirmation(StrictModel):
         return name.strip()
 
 
+PlanCoordinate = Annotated[float, Field(strict=True, ge=0, le=12000, allow_inf_nan=False)]
+
+
+class WallContour(StrictModel):
+    """Top view in mm, measured right/down from the A–D corner."""
+    points: list[tuple[PlanCoordinate, PlanCoordinate]] = Field(min_length=2, max_length=64)
+    closed: bool = Field(strict=True)
+
+    @model_validator(mode='after')
+    def validate_path(self):
+        points = self.points
+        if self.closed and len(points) < 3:
+            raise ValueError('Для контура нужны три точки.')
+        segments = list(zip(points, points[1:] + (points[:1] if self.closed else [])))
+
+        def cross(a, b, c):
+            return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
+
+        def meet(a, b, c, d):
+            for k in (0, 1):
+                if max(min(a[k], b[k]), min(c[k], d[k])) > min(max(a[k], b[k]), max(c[k], d[k])):
+                    return False
+            return cross(a,b,c)*cross(a,b,d) <= 0 and cross(c,d,a)*cross(c,d,b) <= 0
+
+        for i, (a,b) in enumerate(segments):
+            if (a[0]-b[0])**2 + (a[1]-b[1])**2 < 1:
+                raise ValueError('Минимальная длина стены 1 мм.')
+            if i or self.closed:
+                prev = segments[i-1][0]
+                if abs(cross(prev,a,b)) < 1e-6 and sum((prev[k]-a[k])*(b[k]-a[k]) for k in (0,1)) > 0:
+                    raise ValueError('Соседние стены наложились друг на друга.')
+            for j in range(i-1):
+                if self.closed and i == len(segments)-1 and j == 0:
+                    continue
+                if meet(a,b,*segments[j]):
+                    raise ValueError('Стены пересекаются.')
+        if self.closed and abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in segments)) < 2:
+            raise ValueError('Проверьте площадь помещения.')
+        return self
+
+
 class DetailedRoomSurvey(StrictModel):
     walls: list[SurveyWall] = Field(default_factory=list, max_length=4)
+    contour: WallContour | None = Field(default=None, exclude_if=lambda value: value is None)
     confirmation: SurveyConfirmation | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -148,6 +191,8 @@ class Room(StrictModel):
         for f in self.features:
             if f.id in ids:raise ValueError('Duplicate room feature id')
             ids.add(f.id)
+            if f.kind != 'stretch_ceiling' and f.projection > 3000:
+                raise ValueError('Выступ объекта превышает 3000 мм.')
             span=self.width if f.wall in ('a','c') else self.depth
             cross=self.depth if f.wall in ('a','c') else self.width
             if (not f.mount_id and (f.offset+f.width>span or f.projection+f.wall_gap>cross)) or f.elevation+f.height>self.height:
@@ -182,6 +227,8 @@ class Room(StrictModel):
         survey = self.measurements
         if survey is None:
             return
+        if survey.contour and any(x > self.width or z > self.depth for x, z in survey.contour.points):
+            raise ValueError('Контур выходит за габариты комнаты.')
         features = {feature.id: feature for feature in self.features}
         surveyed = set()
         if len({wall.wall for wall in survey.walls}) != len(survey.walls):

@@ -4,6 +4,7 @@ import {choice,defaultShelf} from './shelf-choices.mjs';
 // appends eleven levels per column after the two original blocks of 33.
 export const rightBankOffset=33;
 export function nicheSlot(section,level,column=0){
+ if(column>1)return -1; // Extra shelf columns must never alias the fourth section's drawer slots.
  return section===3?66+level+11*column:section+3*level+rightBankOffset*column;
 }
 export const sectionOf=slot=>slot<66?slot%3:3;
@@ -24,6 +25,7 @@ export const panelThickness=(s,key)=>gluedPanel(s,key)?36:s.thickness;
 export const innerWidth=s=>s.width-panelThickness(s,'left')-panelThickness(s,'right');
 export const openingBase=(s,section)=>s.bottomFit==='none'?(localBaseShelf(s,section)?(s.braceOffset??0)+100+s.thickness:0):panelThickness(s,'bottom');
 export const splitKey=z=>'niche-'+z.section+'-'+z.level;
+export const dividerKey=(zone,i=0)=>splitKey(zone)+(i?'-'+i:'')+'-divider';
 export function bankSupportKey(spec,slot,side){
  const section=sectionOf(slot),split=splitAt(spec,section,levelOf(slot));
  if(splitDrawer(split,spec.drawerBanks[slot])&&isRightBank(slot)===(side==='left'))return splitKey(split)+'-divider';
@@ -34,9 +36,31 @@ export function bankSupportKey(spec,slot,side){
 export const returnSide=(bank,side)=>bank?.coupeReturn?.[side]!=null||
  (bank?.swingPads?bank.swingReturn?.[side]!=null:!!bank?.swingReturn);
 export function columnWidths(split,width){
+ const n=split.columns?.length??2;
+ if(n>2){
+   const sizes=split.columnSizes??Array(n).fill(null),free=sizes.filter(v=>v==null).length;
+   const room=width-18*(n-1)-sizes.reduce((sum,v)=>sum+(v??0),0);
+   if(sizes.length!==n||sizes.some(v=>v!=null&&(!Number.isInteger(v)||v<100))||(!free&&room!==0)||room<100*free)
+     throw Error('Каждой колонке требуется от 100 мм в свету. Увеличьте ширину секции или распределите колонки поровну.');
+   let j=0;
+   return sizes.map(v=>v??(Math.floor(room/free)+(j++<room%free?1:0)));
+ }
  const left=split.lockedRight!=null?width-18-split.lockedRight:split.leftWidth??Math.ceil((width-18)/2),right=width-left-18;
  if(!Number.isInteger(left)||Math.min(left,right)<100)throw Error('Для перегородки нужны две чистые ширины от 100 мм.');
  return [left,right];
+}
+export function writeColumnWidths(zone,widths,locks=[]){
+ delete zone.lockedLeft;delete zone.lockedRight;delete zone.columnSizes;
+ delete zone.columnLocks;delete zone.leftWidth;
+ if(widths.length===2){
+   zone.leftWidth=widths[0];
+   if(locks.includes(0))zone.lockedLeft=true;
+   else if(locks.includes(1))zone.lockedRight=widths[1];
+ }else{
+   const free=widths.findLastIndex((_,i)=>!locks.includes(i));
+   zone.columnSizes=widths.map((w,i)=>i===free?null:w);
+   if(locks.length)zone.columnLocks=locks;
+ }
 }
 export function clearGaps(height,thicknesses,locks){
  const count=thicknesses.length+1;

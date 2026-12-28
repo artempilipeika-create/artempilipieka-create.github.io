@@ -106,7 +106,7 @@ export function panelProfiles(item,items){
 }
 export function boardProfileCuts(item,items){
  const g=item.assistant_carcass;
- if(item.blank_axis!=='side'||!g||! /^(?:left|right|divider-\d+|niche-\d+-\d+-divider)$/.test(item.item_id.slice(g.group_id.length+1)))return [];
+ if(item.blank_axis!=='side'||!g||! /^(?:left|right|divider-\d+|niche-\d+-\d+(?:-\d+)?-divider)$/.test(item.item_id.slice(g.group_id.length+1)))return [];
  const frame=cabinetFrame(item,items);if(!frame)return [];
  const p=localPoint(item,item.rotation),x=p.x-frame.x;
  const cuts=[];

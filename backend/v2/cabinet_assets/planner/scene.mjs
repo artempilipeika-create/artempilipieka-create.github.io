@@ -161,7 +161,7 @@ export class PlannerScene{
     const outlineGeometry=new THREE.BufferGeometry();outlineGeometry.setAttribute('position',new THREE.Float32BufferAttribute(outlinePoints,3));
     this.floorOutline=new THREE.LineSegments(outlineGeometry,new THREE.LineBasicMaterial({color:'#536958'}));this.floorOutline.userData.ownMaterial=true;this.roomRoot.add(this.floorOutline);
     const joints=[],plank=settings.floorMaterial==='oak',step=plank?190:600;
-    if(settings.floorMaterial!=='concrete'&&settings.floorMaterial!=='marble'){
+    if(!r.measurements?.contour?.closed&&settings.floorMaterial!=='concrete'&&settings.floorMaterial!=='marble'){
       for(let x=-r.width/2+step;x<r.width/2;x+=step)joints.push(x*S,-.0015,-r.depth*S/2,x*S,-.0015,r.depth*S/2);
       for(let col=0,x=-r.width/2;x<r.width/2;col++,x+=step)for(let z=-r.depth/2+(plank?(col%3)*400:0);z<r.depth/2;z+=1200)joints.push(x*S,-.0015,z*S,Math.min(x+step,r.width/2)*S,-.0015,z*S);
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(joints,3));
@@ -216,7 +216,9 @@ export class PlannerScene{
     for(const it of this.adapter.items){
       const signature=this.factory.signature(it);let entry=this.entries.get(it.item_id);
       if(!entry||entry.group.parent!==this.root||entry.signature!==signature){if(entry)this.factory.release(entry.group);entry={group:this.factory.build(it),signature};this.entries.set(it.item_id,entry);this.root.add(entry.group);this.renderer.shadowMap.needsUpdate=true;}
-      this.factory.position(entry.group,it);entry.group.visible=this.layer==='all'||tier(it)===this.layer;
+      this.factory.position(entry.group,it);
+      entry.group.visible=(this.layer==='all'||tier(it)===this.layer)&&
+        (!!this.client||!!this.exportSize||!this.partMask?.has(it.item_id));
       const groupedDisplay=applianceGroup?cabinetId(it)===applianceGroup:this.selectionScope!=='module'&&scopeMatches(it,this.selectionScope);
       const mode=this.xrayEnabled?'xray':(groupedDisplay||it.item_id===this.displayItemId?this.displayMode:'normal');
       if(this.factory.updateAppearance(entry.group,it,mode))this.renderer.shadowMap.needsUpdate=true;
@@ -230,7 +232,8 @@ export class PlannerScene{
       const merged=new Set(this.dressing.userData.mergedPlinthIds||[]);
       for(const [id,entry]of this.entries)entry.group.traverse(m=>{if(m.userData.role==='plinth')m.visible=!merged.has(id);});
       for(const g of this.dressing.children){
-        g.visible=this.layer==='all'||g.userData.tier===this.layer||g.userData.tiers?.includes(this.layer)===true;
+        g.visible=(this.layer==='all'||g.userData.tier===this.layer||g.userData.tiers?.includes(this.layer)===true)&&
+          (!!this.client||!!this.exportSize||!this.partMask?.size||!g.userData.members?.length||g.userData.members.some(id=>!this.partMask.has(id)));
         g.traverse(m=>{
           if(!m.isMesh)return;
           const {role,part}=m.userData;

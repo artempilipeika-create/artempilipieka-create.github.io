@@ -30,6 +30,13 @@ export function measuredFeatures(scene){
       box(group,f.width+2*trim,trim,14,0,(f.height+trim)/2,1,'#dfded7');
     }else if(ROOM_APPLIANCES.includes(f.kind)){
       const fallback=equipmentFallback(f.kind,scene.factory.geometry);fallback.scale.set(f.width*S,f.height*S,Math.max(1,f.projection)*S);group.add(fallback);attachRoomEquipment(scene,group,f,fallback);
+    }else if(f.kind==='pipe'){
+      const pipe=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,1,32),new THREE.MeshStandardMaterial({color,roughness:.5}));
+      pipe.scale.set(f.width*S,f.height*S,f.projection*S);pipe.castShadow=true;
+      pipe.userData={ownGeometry:true,ownMaterial:true};group.add(pipe);
+    }else if(f.kind==='curtain'){
+      const n=Math.max(2,Math.round(f.width/56)),pitch=f.width/n;
+      for(let j=0;j<n;j++)box(group,pitch,f.height,f.projection*.75,pitch*(j+.5)-f.width/2,0,(j%2?1:-1)*.125*f.projection,color);
     }else if(f.kind==='ventilation'&&f.width===f.height){
       const bore=new THREE.Mesh(new THREE.CylinderGeometry(f.width*S/2,f.width*S/2,.01,48),new THREE.MeshStandardMaterial({color:'#34423f'}));
       bore.rotation.x=Math.PI/2;bore.userData={ownMaterial:true,ownGeometry:true};group.add(bore);

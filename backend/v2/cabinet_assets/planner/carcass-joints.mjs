@@ -95,13 +95,13 @@ export function dividerEnds(it){
      .map(level=>({level,hostId:it.assistant_carcass.group_id+':'+level,scheme:endMethod(spec,spec.joints[level],outerSide),outer:true,
        roll:level==='bottom'?90:-90,mirror:usesCam(endMethod(spec,spec.joints[level],outerSide))&&((outerSide==='left')===(level==='top'))}));
  }
- const partial=/^(.*):niche-(\d+)-(\d+)-divider$/.exec(it.item_id);
+ const partial=/^(.*):niche-(\d+)-(\d+)(?:-(\d+))?-divider$/.exec(it.item_id);
  if(partial&&spec){
    const section=Number(partial[2]),level=Number(partial[3]),count=spec.sectionShelves[section];
    const first=level?'shelf-'+section+'-'+(level-1):spec.bottomFit==='none'?(localBaseShelf(spec,section)?'shelf-base-'+section:null):'bottom';
    const last=spec.kitchenDryer?.full?'top':level<count?'shelf-'+section+'-'+level:'top';
    const post=spec.nicheSplits?.find(z=>z.section===section&&z.level===level);
-   const scheme=spec.kitchenDryer?'cam_dowel':post?.fixing??fixedMethod(spec,spec.drawerFixing??'cam_dowel');
+   const scheme=spec.kitchenDryer?'cam_dowel':post?.postFixings?.[Number(partial[4]??0)]??post?.fixing??fixedMethod(spec,spec.drawerFixing??'cam_dowel');
    return [[first,'bottom',90],[last,'top',-90]].filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme}));
  }
  const mezz=spec?.surround?.upper;

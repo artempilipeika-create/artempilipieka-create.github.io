@@ -1,6 +1,12 @@
 import {FEATURES,WALLS,ORIGINS,dimensionsError,wallLength} from './room-plan.mjs';
 import {reconcileSurvey} from './socket-editor.mjs';
 import {REFRIGERATORS,floorEquipment} from './refrigerators.mjs';
+const measured={
+  sill:[1200,36,260,850],power_panel:[400,520,120,1100],pipe:[60,0,60,0],
+  beam:[1200,250,300,-1],baseboard:[1200,80,18,0],coving:[1200,60,60,-1],
+  stretch_ceiling:[1200,65,1200,-1],curtain_rail:[1200,80,150,-1],curtain:[1200,1900,160,50],
+  switch:[82,82,12,900],column:[420,0,260,0]
+};
 
 // Presentation envelopes, editable to match the measured appliance or opening.
 export const EQUIPMENT=Object.freeze({
@@ -13,8 +19,16 @@ export const EQUIPMENT=Object.freeze({
   ...Object.fromEntries(Object.entries(REFRIGERATORS).map(([kind,{width,height,projection,elevation}])=>[kind,{width,height,projection,elevation}]))
 });
 export function newEquipment(room,kind,id){
-  if(!Object.hasOwn(EQUIPMENT,kind))throw Error('Unknown room equipment');
-  const size={...EQUIPMENT[kind]},last=(room.features||[]).filter(f=>f.kind===kind).at(-1),wall=last?.wall||'a';
+  if(!Object.hasOwn(EQUIPMENT,kind)&&!Object.hasOwn(measured,kind))throw Error('Unknown room equipment');
+  const last=(room.features||[]).filter(f=>f.kind===kind).at(-1),wall=last?.wall||'a';
+  if(Object.hasOwn(measured,kind)){
+    const [width,h,projection,y]=measured[kind],height=h||room.height,ceiling=kind==='stretch_ceiling';
+    const span=wallLength(room,wall);
+    return {id,kind,wall,offset:0,width:ceiling?span:width,height,
+      projection:ceiling?(['a','c'].includes(wall)?room.depth:room.width):projection,
+      elevation:y<0?room.height-height:y,label:FEATURES[kind][0],notes:''};
+  }
+  const size={...EQUIPMENT[kind]};
   if(kind==='door')size.height=Math.min(size.height,room.height);
   size.elevation=Math.min(size.elevation,room.height-size.height);
   const next=last?last.offset+last.width+100:300;
@@ -28,7 +42,13 @@ export class EquipmentEditor{
     this.root.append(el('h3','Окна, двери и оборудование'),el('p','Укажите размеры по замеру. Ширина идёт вдоль выбранной стены, глубина — в комнату, высота от пола — до нижнего края.'));
     const choices=el('div');choices.className='room-equipment-choices';
     for(const kind of Object.keys(EQUIPMENT)){const add=el('button','＋ '+FEATURES[kind][0]);add.type='button';add.setAttribute('aria-label','Добавить в комнату: '+FEATURES[kind][0]);add.onclick=()=>this.add(kind);choices.append(add);}
-    this.root.append(choices);this.list=el('div');this.root.append(this.list);setup.dimensions.append(this.root);
+    const extra=el('details'),buttons=el('div');buttons.className='room-equipment-choices';
+    extra.append(el('summary','Дополнительные объекты по замеру'),buttons);
+    for(const kind of Object.keys(measured)){
+      const add=el('button','＋ '+FEATURES[kind][0]);add.type='button';
+      add.setAttribute('aria-label','Добавить в комнату: '+FEATURES[kind][0]);add.onclick=()=>this.add(kind);buttons.append(add);
+    }
+    this.root.append(choices,extra);this.list=el('div');this.root.append(this.list);setup.dimensions.append(this.root);
   }
   add(kind){
     const s=this.setup,r=s.readDimensions(),error=dimensionsError(r);if(error){s.error(error);return;}
@@ -37,7 +57,7 @@ export class EquipmentEditor{
     s.error('');this.render(f.id);s.preview();this.list.lastElementChild?.scrollIntoView({block:'nearest'});
   }
   render(openId){
-    this.list.replaceChildren();const s=this.setup,features=s.draft.features.filter(f=>Object.hasOwn(EQUIPMENT,f.kind));
+    this.list.replaceChildren();const s=this.setup,features=s.draft.features.filter(f=>Object.hasOwn(EQUIPMENT,f.kind)||Object.hasOwn(measured,f.kind));
     if(!features.length)this.list.append(el('p','Окна, двери и оборудование ещё не добавлены.'));
     for(const [index,f]of features.entries()){
       const label=FEATURES[f.kind][0],card=el('details');card.className='room-socket-card room-equipment-card';card.open=f.id===openId;
@@ -50,13 +70,16 @@ export class EquipmentEditor{
       for(const [key,text,min,max]of [['offset','Отступ от '+ORIGINS[f.wall],0,12000],['elevation','Высота нижнего края от пола',0,5000],['width','Ширина',1,12000],['height','Высота',1,5000],['projection',f.kind==='window'?'Выступ подоконника':'Глубина',f.kind==='window'?0:1,3000]]){
         if(f.kind==='door'&&key==='projection')continue;
         const l=el('label'),caption=el('span',text),input=el('input');if(key==='offset'){offsetCaption=caption;offsetInput=input;}
-        Object.assign(input,{type:'number',min:String(min),max:String(max),step:'1',value:String(f[key])});input.setAttribute('aria-label',`${text}, ${label} ${index+1}`);
+        Object.assign(input,{type:'number',min:String(min),max:String(key==='projection'&&f.kind==='stretch_ceiling'?12000:max),step:'1',value:String(f[key])});input.setAttribute('aria-label',`${text}, ${label} ${index+1}`);
         if(key==='elevation'&&(f.kind==='door'||floorEquipment(f.kind)))input.disabled=true;
         input.oninput=()=>{f[key]=input.value===''?NaN:Number(input.value);s.preview();};l.append(caption,input);grid.append(l);
       }
       wall.onchange=()=>{f.wall=wall.value;offsetCaption.textContent='Отступ от '+ORIGINS[f.wall];offsetInput.setAttribute('aria-label',`${offsetCaption.textContent}, ${label} ${index+1}`);updateTitle();s.preview();};
       const noteLabel=el('label','Примечание'),note=el('textarea');note.value=f.notes||'';note.maxLength=500;note.setAttribute('aria-label',`Примечание, ${label} ${index+1}`);note.oninput=()=>f.notes=note.value;noteLabel.append(note);card.append(noteLabel);
-      const remove=el('button','Удалить: '+label);remove.type='button';remove.className='room-socket-remove';remove.onclick=()=>{s.draft.features=s.draft.features.filter(x=>x.id!==f.id);reconcileSurvey(s.draft);this.render();s.preview();};card.append(remove);this.list.append(card);
+      const remove=el('button','Удалить: '+label);remove.type='button';remove.className='room-socket-remove';remove.onclick=()=>{
+        if(s.draft.features.some(x=>x.mount_id===f.id)){s.error('Сначала перенесите или удалите розетки с этой колонны.');return;}
+        s.draft.features=s.draft.features.filter(x=>x.id!==f.id);reconcileSurvey(s.draft);this.render();s.preview();
+      };card.append(remove);this.list.append(card);
     }
   }
 }

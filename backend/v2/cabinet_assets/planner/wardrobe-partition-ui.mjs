@@ -44,7 +44,7 @@ export function changePartition(ui,request){
    return;
  }
  ui.fields=result.fields;ui.sourceKeys=result.keys;ui.activeSection=section;
- ui.nicheIndex=result.level;ui.gapIndex=request.remove?result.level:0;ui.column=0;
+ ui.nicheIndex=result.level;ui.gapIndex=request.remove?result.level:0;ui.column=result.column??0;
  ui.shelfScopes={};ui.shelfDrafts={};ui.wholeWidth=false;
  ui.interior=request.remove?'cell':'split';ui.output.textContent='';ui.changed(true);
 }
@@ -54,7 +54,7 @@ export function extendShelf(ui,cell){
  const {columns}=zone,col=columns[cell.column],room=nicheOpenings(ui.fields,section)[level];
  if(opening>=col.gaps.length-1)return;
  const bounds=columnOpenings(room.bottom,room.top,col,ui.fields.thickness),base={section,level};
- choose(ui,'Продлить полку на всю ширину. Какую часть перегородки оставить?',[
+ choose(ui,columns.length>2?'Продлить полку через все колонки. Какую часть перегородок оставить?':'Продлить полку на всю ширину. Какую часть перегородки оставить?',[
    ['Нижнюю',()=>changePartition(ui,{...base,end:'top',mm:bounds[opening].top})],
    ['Верхнюю',()=>changePartition(ui,{...base,end:'bottom',mm:bounds[opening+1].bottom})]]);
 }

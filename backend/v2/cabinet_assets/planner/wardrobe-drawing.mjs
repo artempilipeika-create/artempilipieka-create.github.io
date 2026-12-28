@@ -83,8 +83,8 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      '<rect x="'+num(center-10)+'" y="'+num(ty-8)+'" width="20" height="12" rx="2" fill="#f9faf6"/>'+
      '<text x="'+num(center)+'" y="'+num(ty)+'" text-anchor="middle" fill="#254e66" font-size="8">'+w+'</text></g>';
  }
- function dividerHandle(sec,level,x,low,high,local){
-   const attrs=local?' data-split-section="'+level+'" data-column="0"':'';
+ function dividerHandle(sec,level,x,low,high,local,column=0){
+   const attrs=local?' data-split-section="'+level+'" data-column="'+column+'"':'';
    return '<g class="divider-handle" role="button" tabindex="0" data-section="'+sec+'" data-niche="'+level+'" data-clear-width="" data-drag-mm="width" data-scale="'+k+'"'+attrs+' aria-label="Переместить перегородку">'+
      '<rect x="'+num(X(x)-3)+'" y="'+num(Y(high))+'" width="6" height="'+num((high-low)*k)+'" fill="transparent"/></g>';
  }
@@ -264,12 +264,13 @@ function elevationView(built,view,section,front,selectedShelf,selection){
        if(!zone&&selection?.dimensions&&(sec===section||editor&&widths.length<=2))dimensions+=measure(sec,level,base,top,start+width*.62);
        if(editor&&zone){
          let l=start;
-         for(const [c,w] of columnWidths(zone,width).entries()){
+         const spans=columnWidths(zone,width);
+         for(const [c,w] of spans.entries()){
            const col=zone.columns?.[c],rooms=col?columnRooms(c):[{bottom:base,top}];
            for(const [j,r] of rooms.entries()){
              const attrs=' data-section="'+sec+'" data-niche="'+level+'" data-split-section="'+level+'" data-column="'+c+'" data-opening="'+j+'"';
              const selected=active&&selection.column===c&&(selection.opening??0)===j;
-             const caption=title+(c?' справа':' слева')+', проём '+(j+1);
+             const caption=title+(spans.length>2?', колонка '+(c+1):c?' справа':' слева')+', проём '+(j+1);
              drawing+='<g class="niche-target" role="button" tabindex="0"'+attrs+' aria-label="'+caption+'"><title>'+caption+'</title>'+
                rect(X(l),Y(r.top),w*k,(r.top-r.bottom)*k,selected?'rgba(38,114,189,.12)':'transparent','none')+'</g>';
              if(selected)selectedOutline=highlight(l,r.bottom,w,r.top,sec+'-'+level+'-'+c+'-'+j);
@@ -280,12 +281,12 @@ function elevationView(built,view,section,front,selectedShelf,selection){
              }
            }
            if(active)dimensions+=widthDimension(sec,l,w,Y(top)+12,level,c);
-           if(c===0){
-             handles+=dividerHandle(sec,level,l+w+9,base,top,true);
-             if(zone.kind==='shelves'&&(active||selection.level==null)){
+           if(c<spans.length-1){
+             handles+=dividerHandle(sec,level,l+w+9,base,top,true,c);
+             if(c===0&&zone.kind==='shelves'&&(active||selection.level==null)){
                const x=X(l+w+9),r=Math.max(2,Math.min(4,(top-base)*k/5));
                for(const [end,y] of [['top',top],['bottom',base]]){
-                 const title=(end==='top'?'Верх':'Низ')+' перегородки · потяните по высоте';
+                 const title=(end==='top'?'Верх':'Низ')+(spans.length>2?' всех перегородок ниши':' перегородки')+' · потяните по высоте';
                  ends+='<g role="button" class="mf-partition-end" tabindex="0" aria-label="'+title+'" data-post-end="'+end+'" data-section="'+sec+'" data-niche="'+level+'" data-scale="'+k+'"><title>'+title+'</title>'+
                    '<circle cx="'+num(x)+'" cy="'+num(Y(y))+'" r="'+num(r+2)+'" fill="transparent"/>'+
                    '<circle cx="'+num(x)+'" cy="'+num(Y(y))+'" r="'+num(r)+'" fill="#1769b5" stroke="white" stroke-width="1"/>'+
@@ -298,13 +299,14 @@ function elevationView(built,view,section,front,selectedShelf,selection){
        }
        if(!editor&&zone&&sec===section&&selection?.splitLevel===level){
          const halves=columnWidths(zone,width);
-         const first=start+halves[0];
+         let l=start;
          for(const [c,w] of halves.entries()){
-           const l=c?first+18:start,cx=l+w/2,attrs='data-split-section="'+level+'" data-section="'+sec+'" data-column="'+c+'"';
+           const cx=l+w/2,attrs='data-split-section="'+level+'" data-section="'+sec+'" data-column="'+c+'"';
            dimensions+='<g '+attrs+' role="button" tabindex="0" aria-label="Чистая ширина '+w+' мм">'+
              '<path d="M'+num(X(l))+' '+num(Y(top)+7)+'h'+num(w*k)+'m-3 -2l3 2 -3 2M'+num(X(l)+3)+' '+num(Y(top)+5)+'l-3 2 3 2" fill="none" stroke="#275d87"/>'+
              '<text x="'+num(X(cx))+'" y="'+num(Y(top)+6)+'" text-anchor="middle" fill="#204f77" stroke="white" stroke-width="2" paint-order="stroke" font-size="9">'+w+'</text></g>';
            if(zone.columns&&c===(selection.column??0))for(const [j,r] of columnRooms(c).entries())dimensions+=measure(sec,j,r.bottom,r.top,cx,c,level);
+           l+=w+18;
          }
        }
        if(shelves[level])base=top+shelves[level].h;

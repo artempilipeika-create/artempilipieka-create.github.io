@@ -1,5 +1,6 @@
 import {capturePresentation} from './presentation-capture.mjs';
 import {estimateMoney} from './pricing-currency.mjs';
+import {stages} from './project-comparison.mjs';
 
 const slots=['A','B'];
 const slotName=slot=>slot==='A'?'А':'Б';
@@ -328,6 +329,33 @@ export class ProjectSalesUI{
     technologist.onchange=()=>{this.cardDraft.technologist_id=technologist.value||null;};
     fields.append(labeled('Технолог',technologist));
     card.append(fields);
+    const schedule=section('Этап и сроки заказа');
+    const plan=node('div',null,'mf-sales-grid');
+    const stage=textControl('text',80,this.cardDraft.project_stage);
+    const presets=node('datalist');presets.id='mf-order-stages';
+    for(const title of stages)presets.append(new Option(title,title));
+    stage.setAttribute('list',presets.id);stage.placeholder='Выберите или впишите свой этап';
+    stage.oninput=()=>{this.cardDraft.project_stage=stage.value;};
+    plan.append(labeled('Этап проекта',stage),presets);
+    for(const [key,title,kind,max] of [
+      ['order_reference','Номер заказа клиента','text',80],['address','Адрес объекта','text',480],
+      ['measure_by','Замерщик','text',160],['designer','Конструктор','text',160],
+      ['measure_date','Дата замера','date'],['production_due','Срок изготовления','date'],
+      ['installation_date','Дата монтажа','date'],['manager_notes','Комментарии менеджера','textarea',2000],
+      ['document_reference','Ссылки на документы','textarea',2000],
+    ]){
+      const field=textControl(kind,max,this.cardDraft[key]);
+      field.oninput=()=>{this.cardDraft[key]=field.value;};
+      plan.append(labeled(title,field));
+    }
+    const checklist=node('div',null,'mf-sales-actions');
+    for(const [key,title] of [['contact_done','Связались'],['measure_done','Замер выполнен'],
+      ['production_done','Изготовлено'],['installation_done','Смонтировано']]){
+      const box=node('input');box.type='checkbox';box.checked=Boolean(this.cardDraft[key]);
+      box.onchange=()=>{this.cardDraft[key]=box.checked;};
+      const field=node('label',null,'mf-sales-check');field.append(box,title);checklist.append(field);
+    }
+    schedule.append(node('p','Этап используется на рабочем столе менеджера. Производственный статус заказа остаётся отдельным.','mf-sales-hint'),plan,checklist);
     const tracking=section('Открытые вопросы');
     const questionList=node('div',null,'mf-sales-questions');
     const renderQuestions=()=>{
@@ -344,7 +372,7 @@ export class ProjectSalesUI{
     renderQuestions();
     const save=button('Сохранить карточку',null,{primary:true});
     save.type='submit';
-    form.append(card,tracking,save);
+    form.append(card,schedule,tracking,save);
     form.onsubmit=event=>{
       event.preventDefault();
       this.run(async generation=>{

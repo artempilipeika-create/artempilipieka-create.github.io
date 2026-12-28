@@ -18,7 +18,7 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {drawerSections,buildDrawerBoards,drawerFit,frontProjection,spacerCuts} from './wardrobe-drawers.mjs';
-import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,drawerSupportKey,returnSide,bankSupportKey} from './wardrobe-layout.mjs';
+import {GLUE_PARTS,gluedPanel,innerWidth,panelThickness,sectionWidths,nicheSlot,columnWidths,columnOpenings,localBaseShelf,openingBase,splitKey,dividerKey,drawerSupportKey,returnSide,bankSupportKey} from './wardrobe-layout.mjs';
 import {fitNicheBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {doorHinges,doorPush,fitBoredPushShelves} from './wardrobe-hinges.mjs';
 import {shelfUndersides} from './shelf-levels.mjs';
@@ -330,7 +330,7 @@ export function buildCarcass(input={},options={}){
     if(!room||occupied.has(id)||s.drawerBanks?.[nicheSlot(sec,0)]&&!s.drawerBanks[nicheSlot(sec,0)].layout)throw Error('Проверьте границы выбранной перегородки.');
     occupied.add(id);
     const halves=columnWidths(zone,widths[sec]),a=supports[sec],b=supports[sec+1];
-    const leftEdge=a.x+a.width/2,mid=leftEdge+halves[0]+9,isDrawers=zone.kind==='drawers';
+    const leftEdge=a.x+a.width/2,isDrawers=zone.kind==='drawers';
     const bankSlots=[slot,nicheSlot(sec,zone.level,1)];
     if(!isDrawers&&bankSlots.some(k=>banks[k]&&s.drawerBanks[k].columnOpening==null))throw Error('Укажите отдельный проём для шуфляд в колонке.');
     const bank=banks[slot]??banks[nicheSlot(sec,zone.level,1)];
@@ -340,17 +340,25 @@ export function buildCarcass(input={},options={}){
     const depth=isDrawers?front-Math.min(...supported.map(b=>b.mountFront-b.rail.length)):D-innerRear-s.shelfSetback-reserve;
     const z=isDrawers?front-depth/2:shelfCentre;
     const postSetback=reserve||(s.dividerSetback??s.shelfSetback);
-    const divider=add(id+'-divider','Перегородка '+(isDrawers?'между шуфлядами':'для полок')+' · секция '+(sec+1),'side',room.top-room.bottom,
-      isDrawers?depth:D-innerRear-postSetback,18,mid,room.bottom,isDrawers?z:(innerRear-postSetback)/2,edge());
+    if(halves.length>2&&(isDrawers||bank))throw Error('Для блока шуфляд доступна ниша с одной перегородкой.');
+    let start=leftEdge;
+    const posts=[a];
+    for(let i=0;i<halves.length-1;i++){
+      const mid=start+halves[i]+9;
+      posts.push(add(dividerKey(zone,i),'Перегородка '+(isDrawers?'между шуфлядами':'для полок')+(halves.length>2?' '+(i+1):'')+' · секция '+(sec+1),'side',room.top-room.bottom,
+        isDrawers?depth:D-innerRear-postSetback,18,mid,room.bottom,isDrawers?z:(innerRear-postSetback)/2,edge()));
+      start=mid+9;
+    }
+    posts.push(b);
     if(!isDrawers){
-      if(zone.columns?.length!==2)throw Error('Укажите полки левой и правой части.');
+      if(zone.columns?.length!==halves.length)throw Error('Укажите полки левой и правой части.');
       for(const [i,col] of zone.columns.entries()){
-        const bounds=columnOpenings(nominalRoom.bottom,nominalRoom.top,col,t),sides=i?[divider,b]:[a,divider];
+        const bounds=columnOpenings(nominalRoom.bottom,nominalRoom.top,col,t),sides=[posts[i],posts[i+1]];
         for(const [j,gap] of bounds.slice(0,-1).entries()){
           const value=col.choices?.[j]??defaultShelf,c=choice(value,t),glass=c.kind==='glass';
           const clearance=shelfSideGap(s,c);
-          add('shelf-'+id+'-'+i+'-'+j,'Полка '+(j+1)+(i?' справа':' слева')+' · ниша '+(zone.level+1),'horizontal',
-            halves[i]-2*clearance,depth,c.thickness,leftEdge+(i?halves[0]+18:0)+halves[i]/2,gap.top,z,glass?'0000':edge(),
+          add('shelf-'+id+'-'+i+'-'+j,'Полка '+(j+1)+(halves.length>2?' · колонка '+(i+1):i?' справа':' слева')+' · ниша '+(zone.level+1),'horizontal',
+            halves[i]-2*clearance,depth,c.thickness,openingX(...sides),gap.top,z,glass?'0000':edge(),
             binding(...sides,clearance,z-sides[0].z),value===defaultShelf?null:value);
         }
         if(installedLevels.size)checkOpenings(installedOpenings(bounds,installedLevels,k=>'shelf-'+id+'-'+i+'-'+k,room.bottom,room.top));

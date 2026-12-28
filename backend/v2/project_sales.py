@@ -3,7 +3,7 @@
 import hashlib
 import json
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
@@ -28,6 +28,28 @@ Category = Literal['size', 'appliance', 'collision', 'article', 'edging', 'manua
 
 
 class Card(StrictModel):
+    order_reference: str = Field(default='', max_length=80)
+    address: str = Field(default='', max_length=480)
+    measure_by: str = Field(default='', max_length=160)
+    designer: str = Field(default='', max_length=160)
+    project_stage: str = Field(default='', max_length=80)
+    manager_notes: str = Field(default='', max_length=2000)
+    document_reference: str = Field(default='', max_length=2000)
+    measure_date: str = Field(default='', max_length=10)
+    production_due: str = Field(default='', max_length=10)
+    installation_date: str = Field(default='', max_length=10)
+    measure_done: bool = False
+    contact_done: bool = False
+    production_done: bool = False
+    installation_done: bool = False
+
+    @field_validator('measure_date', 'production_due', 'installation_date')
+    @classmethod
+    def valid_day(cls, value):
+        if value and date.fromisoformat(value).isoformat() != value:
+            raise ValueError('Укажите календарную дату.')
+        return value
+
     client_name: str = Field(default='', max_length=160)
     client_contact: str = Field(default='', max_length=240)
     responsible: str = Field(default='', max_length=160)

@@ -740,6 +740,27 @@ class ShelfColumn(StrictModel):
                 low+=gap+boards[i]
         return bounds
 
+ColumnSize = Annotated[int, Field(ge=100,le=2300,strict=True)]
+ColumnIndex = Annotated[int, Field(ge=0,le=19,strict=True)]
+PostFixing = Literal['cam_dowel','confirmat','cam','confirmat_dowel']
+
+def column_widths(width, count, sizes, left):
+    if count==2:
+        first=left if left is not None else (width-18+1)//2
+        return [first,width-18-first]
+    sizes=sizes or [None]*count
+    available=width-18*(count-1)-sum(v or 0 for v in sizes)
+    remaining=sizes.count(None)
+    if len(sizes)!=count or not remaining and available or available<remaining*100:
+        raise ValueError('Проверьте ширину колонок с перегородками.')
+    free,extra=divmod(available,remaining or 1)
+    spans=[]
+    for v in sizes:
+        spans.append(v if v is not None else free+int(extra>0))
+        if v is None:
+            extra-=1
+    return spans
+
 class NicheSplit(StrictModel):
     emptySide: Literal['left','right'] | None = Field(default=None,exclude_if=lambda v:v is None)
     lockedLeft: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -751,7 +772,30 @@ class NicheSplit(StrictModel):
     kind: Literal['drawers','shelves']
     leftWidth: int | None = Field(default=None,ge=100,le=2200,strict=True,exclude_if=lambda v:v is None)
     edge: Literal['open','overlay'] | None = Field(default=None,exclude_if=lambda v:v is None)
-    columns: list[ShelfColumn] | None = Field(default=None,min_length=2,max_length=2,exclude_if=lambda v:v is None)
+    # 2400 mm is the widest cabinet. A 21st clear opening would require
+    # 21x100 + 20x18 mm before even accounting for the carcass sides.
+    columns: list[ShelfColumn] | None = Field(default=None,min_length=2,max_length=20,exclude_if=lambda v:v is None)
+    columnSizes: list[ColumnSize | None] | None = Field(default=None,min_length=3,max_length=20,exclude_if=lambda v:v is None)
+    columnLocks: list[ColumnIndex] | None = Field(default=None,min_length=1,max_length=20,exclude_if=lambda v:v is None)
+    postFixings: list[PostFixing] | None = Field(default=None,min_length=2,max_length=19,exclude_if=lambda v:v is None)
+
+    def spans(self, width):
+        return column_widths(width,len(self.columns or []) or 2,self.columnSizes,self.leftWidth)
+
+    @model_validator(mode='after')
+    def validate_columns(self):
+        n=len(self.columns or [])
+        if n>2:
+            if self.kind!='shelves' or self.leftWidth or self.lockedLeft or self.lockedRight:
+                raise ValueError('Для нескольких перегородок задайте ширины всех колонок.')
+            if self.columnSizes and len(self.columnSizes)!=n or self.postFixings and len(self.postFixings)!=n-1:
+                raise ValueError('Количество ширин или схем крепежа не совпадает с перегородками.')
+            if self.columnLocks and (len(set(self.columnLocks))!=len(self.columnLocks) or
+                  any(i>=n or not self.columnSizes or self.columnSizes[i] is None for i in self.columnLocks)):
+                raise ValueError('Зафиксируйте ширину существующей колонки.')
+        elif self.columnSizes or self.columnLocks or self.postFixings:
+            raise ValueError('Для одной перегородки укажите левую или правую ширину.')
+        return self
 
 
 ROD_CATALOGUE = json.loads((ASSETS/'wardrobe-rods.json').read_text())
@@ -765,7 +809,7 @@ class WardrobeFitting(StrictModel):
     variant: str = Field(min_length=1,max_length=24)
     section: int = Field(ge=0,le=3,strict=True)
     level: LockIndex
-    column: Literal[0,1] | None = Field(default=None,exclude_if=lambda v:v is None)
+    column: ColumnIndex | None = Field(default=None,exclude_if=lambda v:v is None)
     opening: LockIndex | None = Field(default=None,exclude_if=lambda v:v is None)
     offset: int = Field(default=0,ge=0,le=3000,strict=True)
     frontInset: int | None = Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
@@ -781,7 +825,7 @@ class WardrobeRod(StrictModel):
     article: str = Field(min_length=1,max_length=12)
     section: int = Field(ge=0,le=3,strict=True)
     level: LockIndex
-    column: Literal[0,1] | None = Field(default=None,exclude_if=lambda v:v is None)
+    column: ColumnIndex | None = Field(default=None,exclude_if=lambda v:v is None)
     opening: LockIndex | None = Field(default=None,exclude_if=lambda v:v is None)
     anchor: Literal['top','bottom']
     offset: int = Field(ge=0,le=3000,strict=True)
@@ -2134,16 +2178,15 @@ class CarcassDesign(CarcassSpec):
             slot=niche_slot(f.section,f.level)
             banks=self.drawerBanks or []
             bank_slot=niche_slot(f.section,f.level,f.column or 0)
-            bank=banks[bank_slot] if bank_slot<len(banks) else None
+            bank=banks[bank_slot] if (f.column or 0)<2 and bank_slot<len(banks) else None
             if f.level>=len(bounds) or bank and (bank.columnOpening is None or bank.columnOpening==f.opening):
                 raise ValueError('Для механизма AKS нужна свободная ниша.')
             z=zones.get(slot)
             width=widths[f.section]
             if z:
-                if z.kind!='shelves' or f.column is None or f.opening is None or f.opening>=len(z.columns[f.column].gaps):
+                if z.kind!='shelves' or f.column is None or f.column>=len(z.columns) or f.opening is None or f.opening>=len(z.columns[f.column].gaps):
                     raise ValueError('Укажите свободный проём колонки.')
-                left=z.leftWidth if z.leftWidth is not None else (width-18+1)//2
-                width=left if f.column==0 else width-18-left
+                width=z.spans(width)[f.column]
             elif f.column is not None or f.opening is not None:
                 raise ValueError('Для механизма указана отсутствующая колонка.')
             if p.get('span') and not p['span'][0]<=width<=p['span'][1]:
@@ -2168,13 +2211,13 @@ class CarcassDesign(CarcassSpec):
             slot=niche_slot(r.section,r.level)
             old=banks[niche_slot(r.section,0)] if len(banks)>niche_slot(r.section,0) else None
             bank_slot=niche_slot(r.section,r.level,r.column or 0)
-            bank=banks[bank_slot] if bank_slot<len(banks) else None
+            bank=banks[bank_slot] if (r.column or 0)<2 and bank_slot<len(banks) else None
             if r.level>=len(rooms) or bank and (bank.columnOpening is None or bank.columnOpening==r.opening) or (old and not old.layout):
                 raise ValueError('Для штанги нужна свободная ниша.')
             low,high=rooms[r.level]
             zone=zones.get(slot)
             if zone:
-                if zone.kind!='shelves' or r.column is None or r.opening is None:
+                if zone.kind!='shelves' or r.column is None or r.column>=len(zone.columns) or r.opening is None:
                     raise ValueError('Укажите проём перегородки для штанги.')
                 col=zone.columns[r.column]
                 if r.opening>=len(col.gaps):
@@ -2599,6 +2642,9 @@ class CarcassDesign(CarcassSpec):
             low,high=self.niche_bounds(zone.section,True)[zone.level]
             if zone.kind=='shelves':
                 banks=self.drawerBanks or []
+                if len(zone.columns or [])>2 and (min(zone.spans(widths[zone.section]))<100 or
+                         any(i<len(banks) and banks[i] for i in (slot,right_slot))):
+                    raise ValueError('Проверьте ширину колонок. Для шуфляд доступна ниша с одной перегородкой.')
                 if not zone.columns or zone.edge or any(
                         i<len(banks) and banks[i] and banks[i].columnOpening is None for i in (slot,right_slot)):
                     raise ValueError('Проверьте полки в разделённой нише.')

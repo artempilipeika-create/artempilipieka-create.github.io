@@ -6,6 +6,27 @@
 .mf-version-form{display:flex;align-items:end;gap:10px;margin:18px 0}.mf-version-form label{display:grid;gap:7px;flex:1;min-width:0;font-size:13px}.mf-version-form input{width:100%;box-sizing:border-box}
 .mf-version-presets{display:flex;gap:6px;flex-wrap:wrap}.mf-version-presets button{font-size:12px;padding:8px 10px}
 .mf-version-list{display:grid;gap:10px}
+.planner-client :is(#project-manager-desk,#project-archive,#project-history,#project-compare){display:none}
+.mf3d-studio dialog.mf-desk,.mf3d-studio dialog#project-versions-dialog:has(.mf-compare-table){max-width:1020px}
+.mf-desk-tools,.mf-desk-dates{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0}
+.mf-desk-tools :is(input,select){flex:1 1 155px;min-width:0;max-width:100%;margin:0;min-height:38px;box-sizing:border-box}
+.mf-desk-tools button,.mf-desk .mf-version-row button{margin:0;padding:7px 11px;font-size:13px;overflow-wrap:anywhere;max-width:100%}
+.mf-desk .mf-version-row{margin-top:7px;flex-wrap:wrap}
+.mf-desk .mf-version-row>div:first-child{flex:1 1 260px}
+.mf-desk .mf-desk-tools:last-child{flex:0 0 auto;justify-content:end;max-width:100%;margin:0}
+.mf-desk .mf-desk-dates span{border-radius:5px;background:#edf3ee;font-size:12px;padding:4px 7px}
+.mf-desk .mf-desk-dates span.mf-desk-alert,.mf-desk small.mf-desk-alert{color:#8e3821;background:#faeae2}
+.mf-desk h3,.mf-compare-table :is(td,th){overflow-wrap:anywhere}
+.mf3d-studio .mf-compare-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;margin:12px 0}
+.mf3d-studio .mf-compare-table :is(th,td){padding:9px 10px;vertical-align:top;text-align:left;border-bottom:1px solid #dfe5dc;white-space:normal}
+.mf3d-studio .mf-compare-table th{font-weight:600}
+.mf3d-studio .mf-compare-table thead th{background:#e5eee6;position:sticky;top:0;color:#253f2e}
+.mf3d-studio .mf-compare-table tbody td:last-child{background:#f2f6ee}
+@media(max-width:600px){
+ .mf3d-studio .mf-compare-table :is(th,td){font-size:12px;padding:6px 4px}
+ .mf-desk .mf-desk-tools:last-child{justify-content:start}
+ .mf3d-studio dialog.mf-desk,.mf3d-studio dialog#project-versions-dialog{padding:12px}
+}
 .mf-readiness{display:grid;gap:5px;margin-bottom:8px}
 .mf-readiness [data-readiness]{justify-content:space-between;flex-wrap:wrap;padding:9px 13px;border-left-width:4px;gap:4px}
 .mf-readiness [data-readiness=ok]{border-left-color:#237551;background:#f3f9f4}

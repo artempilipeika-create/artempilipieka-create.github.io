@@ -6,7 +6,7 @@ import {wardrobeSpec,automaticSwingPads} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {verifyOpening} from './cabinet-openings.mjs';
 import {footHeight,deferredFootLift} from './plinth-options.mjs';
-import {insertShelves,keysAfterInsertion} from './wardrobe-cells.mjs';
+import {insertShelves,keysAfterInsertion,cellGeometry} from './wardrobe-cells.mjs';
 import {planRods} from './wardrobe-rods.mjs';
 import {fittingCatalogue,planFitting} from './wardrobe-fittings.mjs';
 
@@ -303,18 +303,68 @@ function coverForDrawers(f,section,level,requiredFaces,kind,occupied,rise){
  return Math.min(max,Math.max(min,belowHardware?Math.min(target,630+rise):target));
 }
 
+function checkedBank(f){
+ const prepared=wardrobeSpec(f),built=buildCarcass(prepared,{idPrefix:'drawer-placement'});
+ if(built.drawerIssues?.length)throw Error(built.drawerIssues[0]);
+ verifyOpening(built);
+ for(const field of ['sectionShelves','shelfChoices','shelfLevels','drawerBanks','nicheSplits','drawerFixing'])
+  if(prepared[field]!=null)f[field]=prepared[field];
+}
+function installColumnBank(ui,f,cell,kind,count){
+ const {section,level,column,opening}=cell,slot=nicheSlot(section,level,column);
+ const {zone,sizes,index}=cellGeometry(f,cell);
+ if(zone?.columns?.length!==2||slot<0||!sizes[index])throw Error('Выберите проём у одной перегородки.');
+ if(f.drawerBanks?.[slot])throw Error('В колонке уже установлен блок шуфляд.');
+ if([...(f.rods??[]),...(f.fittings??[])].some(r=>r.section===section&&r.level===level&&r.column===column&&r.opening===opening))
+   throw Error('Проём занят. Переместите фурнитуру или выберите другой проём.');
+ let keys=ui.sourceKeys;
+ if(index===sizes.length-1){
+   const gap=Math.min(sizes[index]-f.thickness-60,Math.max((count??1)*130+2,Math.round((sizes[index]-f.thickness)/2)));
+   insertShelves(f,cell,1,gap);keys=keysAfterInsertion(keys,cell,1);
+ }
+ const gap=kind==='internal'?30:3;
+ const height=cellGeometry(f,cell).sizes[index];
+ count??=Math.max(1,Math.min(3,Math.floor((height-2)/(100+gap))));
+ if(count<1||count>24||!Number.isInteger(count))throw Error('Выберите от одной до 24 шуфляд.');
+ const system=f.savedSystems?.[kind],banks=trimBanks(f.drawerBanks??[],f.sections);
+ banks[slot]={kind,layout:'equal',gap,columnOpening:index,faces:Array.from({length:count},()=>({height:null,...(system?{system}:{})}))};
+ if(kind==='internal'&&!f.coupeMS161&&!f.desk&&!f.dresser&&!f.kitchenModel)banks[slot].swingPads={};
+ f.drawerBanks=trimBanks(banks,f.sections);
+ checkedBank(f);
+ ui.fields=f;ui.sourceKeys=keys;ui.activeSection=section;ui.nicheIndex=level;ui.column=column;ui.gapIndex=index;ui.interior='drawer';ui.changed(true);
+}
+function transferDrawerSettings(f,keys,from,to,move){
+ const prefix='drawer-'+from+'-',next='drawer-'+to+'-';
+ const shifted=key=>next+key.slice(prefix.length);
+ function remap(entries){
+   const out=new Map(entries);
+   for(const [key] of entries)if(key.startsWith(next)||move&&key.startsWith(prefix))out.delete(key);
+   for(const [key,value] of entries)if(key.startsWith(prefix))out.set(shifted(key),structuredClone(value));
+   return out;
+ }
+ for(const name of ['lighting','machining','cutouts'])if(f[name]){
+   f[name]=Object.fromEntries(remap(Object.entries(f[name])));
+   if(!Object.keys(f[name]).length)delete f[name];
+ }
+ const manual=f.handleGroups?.drawers?.manual;
+ if(manual)f.handleGroups.drawers.manual=[...remap(manual.map(key=>[key,true])).keys()];
+ return keys?remap([...keys]):keys;
+}
 export function installBank(ui,section,level,template,convert=false,kind=template?.kind??'internal',options={}){
  try{
    const f=structuredClone(ui.fields),cell={section,level},zone=splitAt(f,section,level);
-   const slot=nicheSlot(section,level,zone?.kind==='drawers'?ui.column??0:0),first=nicheSlot(section,0);
+   let slot=nicheSlot(section,level,zone?.kind==='drawers'?ui.column??0:0),keys=ui.sourceKeys;
+   const first=nicheSlot(section,0);
    const legacy=f.drawerBanks?.[first]&&!f.drawerBanks[first].layout;
    if(legacy&&!convert)throw Error('Привяжите существующий блок целевой секции к нише перед копированием.');
    if(convert){freezeShelves(f,section,ui.previewBuilt);f.drawerBanks[first]=null;}
+   if(options.column!=null)return installColumnBank(ui,f,{section,level,column:options.column,opening:options.opening??0},kind,options.count);
    if(options.moveFrom!=null){
     if(f.drawerBanks?.[slot])throw Error('Для переноса выберите свободную нишу.');
     f.drawerBanks[options.moveFrom]=null;
    }
    if(zone?.kind==='shelves'){
+     if(zone.columns.length>2)throw Error('Для шуфляд выберите нишу с одной перегородкой или без неё.');
      if(!options.pair||!emptyDivider(f,zone))throw Error('Выберите свободную нишу для блока шуфляд.');
      f.nicheSplits=f.nicheSplits.filter(z=>z!==zone);
    }
@@ -327,7 +377,17 @@ export function installBank(ui,section,level,template,convert=false,kind=templat
    }
    const occupied={rods:planRods({...f,rods:(f.rods??[]).filter(sameOpening)}),
      fittings:(f.fittings??[]).filter(sameOpening).map(v=>planFitting(f,v))};
-   const insert=level===f.sectionShelves[section]||occupied.rods.length>0||occupied.fittings.length>0||options.height!=null;
+   const upper=options.origin==='top',raised=options.origin==='offset';
+   if(upper||raised){
+     if(zone||f.drawerBanks?.[slot]||occupied.rods.length||occupied.fittings.length)throw Error('Для установки по высоте выберите свободную нишу.');
+     if(!Number.isInteger(options.height)||options.height<103)throw Error('Задайте высоту блока, мм.');
+     const roof=level===f.sectionShelves[section];
+     const lower=upper?cellGeometry(f,cell).sizes[level]-f.thickness-options.height-(roof?60+f.thickness:0):options.offset;
+     if(!Number.isInteger(lower)||lower<60)throw Error('Под новой полкой нужно оставить не менее 60 мм.');
+     insertShelves(f,cell,1,lower);keys=keysAfterInsertion(keys,cell,1);
+     cell.level=++level;slot=nicheSlot(section,level);
+   }
+   const insert=level===f.sectionShelves[section]||occupied.rods.length>0||occupied.fittings.length>0||options.height!=null&&!upper;
    const rise=level===0&&f.bottomFit==='none'?openingBase({...f,drawerBanks:{[first]:true}},section)-openingBase(f,section):0;
    if(insert){
      const gap=options.height!=null?options.height+rise:coverForDrawers(f,section,level,options.count??template?.faces.length??1,kind,occupied,rise);
@@ -351,9 +411,16 @@ export function installBank(ui,section,level,template,convert=false,kind=templat
      banks[nicheSlot(section,level,1)]=structuredClone(banks[slot]);
    }
    f.drawerBanks=trimBanks(banks,f.sections);
-   const prepared=wardrobeSpec(f);
-   f.sectionShelves=prepared.sectionShelves;f.shelfChoices=prepared.shelfChoices;f.shelfLevels=prepared.shelfLevels;f.drawerBanks=prepared.drawerBanks;
-   if(insert)ui.sourceKeys=keysAfterInsertion(ui.sourceKeys,cell,1);
+   if(insert)keys=keysAfterInsertion(keys,cell,1);
+   const source=options.moveFrom??options.copyFrom;
+   if(source!=null)keys=transferDrawerSettings(f,keys,insert&&sectionOf(source)===section&&levelOf(source)>level?
+     nicheSlot(section,levelOf(source)+1):source,slot,options.moveFrom!=null);
+   if(upper||raised||source!=null)checkedBank(f);
+   else{
+     const prepared=wardrobeSpec(f);
+     f.sectionShelves=prepared.sectionShelves;f.shelfChoices=prepared.shelfChoices;f.shelfLevels=prepared.shelfLevels;f.drawerBanks=prepared.drawerBanks;
+   }
+   ui.sourceKeys=keys;
    ui.fields=f;ui.activeSection=section;ui.nicheIndex=level;ui.interior='drawer';ui.changed(true);
  }catch(e){
    if(ui.interior==='cell'){ui.interior='drawer';ui.render();}
@@ -379,7 +446,7 @@ function copyControls(ui,box,section,level){
  if(!options.length)return;
  const group=el('details');group.append(el('summary',f.sections>1?'Скопировать в другую секцию':'Перенести или скопировать в другую нишу'));
  let target=options.find(([slot])=>levelOf(slot)===level)?.[0]??options[0][0];
- const go=action('',()=>installBank(ui,sectionOf(target),levelOf(target),f.drawerBanks[nicheSlot(section,level)]));
+ const go=action('',()=>installBank(ui,sectionOf(target),levelOf(target),f.drawerBanks[nicheSlot(section,level)],false,undefined,{copyFrom:nicheSlot(section,level)}));
  const move=action('Перенести блок',()=>installBank(ui,sectionOf(target),levelOf(target),f.drawerBanks[nicheSlot(section,level)],false,undefined,{moveFrom:nicheSlot(section,level)}));
  const caption=()=>{go.textContent=f.drawerBanks?.[target]?'Заменить шуфляды в выбранной нише':'Скопировать шуфляды';move.disabled=!!f.drawerBanks?.[target];};
  ui.select(group,'Куда скопировать',options,target,v=>{target=Number(v);caption();});
@@ -529,7 +596,8 @@ export function wireDrawerBand(ui){
 
 export function drawerControls(ui,parent,section){
  const f=ui.fields,level=Math.min(ui.nicheIndex??0,f.sectionShelves[section]),zone=splitAt(f,section,level),shared=zone?.kind==='drawers';
- const column=ui.column??0,local=zone?.kind==='shelves'&&[0,1].some(c=>f.drawerBanks?.[nicheSlot(section,level,c)]?.columnOpening!=null);
+ const column=Math.min(ui.column??0,(zone?.columns?.length??2)-1),local=zone?.kind==='shelves'&&[0,1].some(c=>f.drawerBanks?.[nicheSlot(section,level,c)]?.columnOpening!=null);
+ if(zone)ui.column=column;
  const slot=nicheSlot(section,level,shared||local?column:0);
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(legacy&&!legacy.layout){legacyControls(ui,parent,section);return;}
@@ -537,6 +605,22 @@ export function drawerControls(ui,parent,section){
  const levels=Array.from({length:f.sectionShelves[section]+1},(_,i)=>[i,'Ниша '+(i+1)+(i===0?' · нижняя':'')]);
  if(levels.length>1)ui.select(box,'Ниша снизу вверх',levels,level,v=>selectNiche(ui,section,Number(v)));
  const pair=zone?.kind==='shelves';
+ if(zone?.columns?.length>2){
+   box.append(el('p','Для шуфляд выберите нишу с одной перегородкой или без неё.'),
+     action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
+ }
+ if(pair&&!f.drawerBanks?.[nicheSlot(section,level,column)]){
+   const group=el('details');group.open=local||!emptyDivider(f,zone);
+   group.append(el('summary','Один блок между полками'));
+   let side=column,opening=Math.min(ui.gapIndex??0,zone.columns[column].gaps.length-1),count=null,kind='internal';
+   const targets=zone.columns.flatMap((col,c)=>f.drawerBanks?.[nicheSlot(section,level,c)]?[]:
+     col.gaps.map((_,j)=>[c+'-'+j,(c?'Справа':'Слева')+' · проём '+(j+1)+' снизу']));
+   ui.select(group,'Выбранный проём',targets,side+'-'+opening,v=>{[side,opening]=v.split('-').map(Number);});
+   ui.select(group,'Тип фасада',f.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,kind,v=>{kind=v;});
+   ui.select(group,'Количество в проёме',[['auto','По высоте проёма'],...Array.from({length:24},(_,i)=>[i+1,String(i+1)])],'auto',v=>{count=v==='auto'?null:Number(v);});
+   group.append(action('Вставить шуфляды в этот проём',()=>installBank(ui,section,level,null,false,kind,{column:side,opening,count})));
+   box.append(group);
+ }
  if(pair&&!local&&!emptyDivider(f,zone)){
    box.append(el('p','В этой нише перегородка с наполнением. Для двух блоков шуфляд с общей стойкой освободите обе колонки или выберите другую секцию.'),
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
@@ -551,9 +635,20 @@ export function drawerControls(ui,parent,section){
    let kind='internal',count=null,height=null;
    ui.select(box,'Исполнение шуфляд',ui.fields.coupeMS161?drawerExecutions.slice(0,1):drawerExecutions,kind,value=>{kind=value;});
    ui.select(box,'Сколько шуфляд поставить',[['auto','По высоте ниши'],...Array.from({length:24},(_,i)=>[i+1,String(i+1)])],'auto',value=>{count=value==='auto'?null:Number(value);});
-   if(!pair)millimetres(box,'Высота блока до новой полки, мм',null,n=>{height=n;},{min:103,max:3000}).placeholder='По нише';
+   let origin='bottom',offset=null;
+   if(!pair){
+     const extra=el('div');extra.hidden=true;
+     ui.select(box,'Расположение блока',[['bottom','От дна или нижней полки'],['top','От верхней полки вниз'],['offset','На заданной высоте']],origin,v=>{origin=v;extra.hidden=v!=='offset';});
+     millimetres(box,'Высота блока до новой полки, мм',null,n=>{height=n;},{min:103,max:3000}).placeholder='По нише';
+     millimetres(extra,'Просвет под новой нижней полкой, мм',null,n=>{offset=n;},{min:60,max:3000});
+     extra.append(el('small','Высота отсчитывается от дна выбранной ниши. Обе полки будут добавлены автоматически.'));
+     box.append(extra);
+   }
    const note=el('p');note.dataset.drawerFeedback='';note.setAttribute('role','status');
-   const add=action(pair?'Поставить шуфляды слева и справа':'Добавить шуфляды',()=>installBank(ui,section,level,null,false,kind,{count,pair,height}));add.dataset.addBank='';
+   const add=action(pair?'Поставить шуфляды слева и справа':'Добавить шуфляды',()=>{
+     if([...box.querySelectorAll('input:invalid')].some(input=>!input.closest('[hidden]')&&!input.reportValidity()))return;
+     installBank(ui,section,level,null,false,kind,{count,pair,height,origin,offset});
+   });add.dataset.addBank='';
    box.append(add,note);
    const occupied=[...(f.rods??[]),...(f.fittings??[])].filter(v=>v.section===section&&v.level===level);
    if(occupied.length){

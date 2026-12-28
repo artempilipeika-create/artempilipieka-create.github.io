@@ -441,6 +441,26 @@ async function materialPrices(){
 }
 $('material-prices').onclick=()=>run(materialPrices);
 
+async function customerProjectBin(){
+  heading('Корзина проектов');
+  content.append(button('К 3D-проектам',customerProjects,true));
+  const {items}=await api('/3d-project-archive');
+  if(!items.length)content.append(node('p','Корзина пуста.','empty'));
+  for(const item of items){
+    const row=node('article',undefined,'order');
+    row.append(node('strong',item.name),node('p','В корзине с '+date(item.archived_at)+' · версия '+item.version,'meta'));
+    if(item.links)row.append(node('p','После восстановления снова станут доступны ранее выданные ссылки на проект и предложения. Всего '+item.links+'.','notice'));
+    row.append(button('Восстановить',async()=>{
+      if(item.links&&!confirm('Восстановить «'+item.name+'» и снова открыть доступ по ранее выданным ссылкам? Количество ссылок — '+item.links+'.'))return;
+      const {version,archived_at,links}=item;
+      await api('/3d-projects/'+encodeURIComponent(item.project_id)+'/recover','POST',{version,archived_at,links});
+      await customerProjects();
+      message('Проект «'+item.name+'» восстановлен.');
+    },true));
+    content.append(row);
+  }
+}
+
 async function customerProjects(){
   heading('Мои 3D-проекты');
   if(!currentUser.capabilities.constructor_edit){
@@ -450,7 +470,7 @@ async function customerProjects(){
   const {items}=await api('/3d-projects?summary=true');
   const selected=new URLSearchParams(location.search).get('project');
   let selectedCard;
-  content.append(link('Создать 3D-проект','/constructor','button'));
+  content.append(link('Создать 3D-проект','/constructor','button'),button('Корзина проектов',customerProjectBin,true));
   if(!items.length)content.append(node('p','Сохранённых 3D-проектов пока нет.','empty'));
   for(const item of items){
     const row=node('article',undefined,'order');

@@ -1,6 +1,6 @@
 import {rearClearance} from './panel-machining.mjs';
 import catalogue from './wardrobe-rods.json' with {type:'json'};
-import {columnWidths,nicheSlot,sectionWidths,splitAt,splitKey} from './wardrobe-layout.mjs';
+import {columnWidths,nicheSlot,sectionWidths,splitAt,dividerKey} from './wardrobe-layout.mjs';
 import {measuredRooms,installedShelfLevels} from './wardrobe-gola-shelves.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 
@@ -33,9 +33,9 @@ export function rodRoom(s,cell,levels){
    const room=measuredRooms(s,section,level,cell.column,levels)[cell.opening??0];
    if(!room)throw Error('Выберите существующий проём колонки.');
    const halves=columnWidths(zone,width);width=halves[cell.column];low=room.bottom;high=room.top;
-   const divider=splitKey(zone)+'-divider';
-   if(cell.column===0)rhs=divider;
-   else{lhs=divider;left+=halves[0]+18;}
+   if(cell.column>0)lhs=dividerKey(zone,cell.column-1);
+   if(cell.column<halves.length-1)rhs=dividerKey(zone,cell.column);
+   left+=halves.slice(0,cell.column).reduce((total,span)=>total+span+18,0);
  }else if(cell.column!=null)throw Error('Для этой штанги нужна перегородка в выбранной нише.');
  const innerRear=rearClearance(s)+(s.bottomFit==='none'&&s.sections>1?s.thickness:0);
  const frontSetback=s.coupeMS161?SLIDING_RESERVE:zone?(s.dividerSetback??s.shelfSetback??1):s.sections>1?(s.dividerSetback??1):0;

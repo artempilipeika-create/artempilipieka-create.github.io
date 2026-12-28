@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {wallPanels} from './room-plan.mjs';
+import {contourWalls,wallPieces} from './room-contour.mjs';
 import {roomDaylight,daylightSurface,wallShell} from './room-daylight.mjs';
 import {roomSurfaceTexture} from './studio-environment.mjs';
 import {interiorPalette,addWallInterior,interiorCeiling,marbleFloor} from './room-interiors.mjs';
@@ -19,7 +20,20 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
   const floor=make(r.width,20,r.depth,0,-12,0,settings.floorMaterial==='oak'?'#ffffff':settings.floorMaterial==='concrete'?'#b8b7b3':'#d9d8d1');
   const walls=[];
   floor.material.roughness=settings.floorMaterial==='oak'?.78:.84;daylightSurface(floor.material,daylight,'floor');
-  if(settings.floorMaterial==='marble'){
+  const contour=r.measurements?.contour;
+  if(contour?.closed){
+    const shape=new THREE.Shape(contour.points.map(([x,z])=>new THREE.Vector2((x-r.width/2)*S,(r.depth/2-z)*S)));
+    const geometry=new THREE.ShapeGeometry(shape);
+    const uv=geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/(r.width*S)+.5,uv.getY(i)/(r.depth*S)+.5);
+    geometry.rotateX(-Math.PI/2);
+    floor.geometry=geometry;floor.scale.setScalar(1);floor.position.y=-.002;
+    if(palette||settings.renderRoomId){
+      ceiling=new THREE.Mesh(geometry.clone(),new THREE.MeshStandardMaterial({color:palette?.ceiling||'#e2e1db',side:THREE.BackSide}));
+      ceiling.userData.ownMaterial=true;ceiling.position.y=r.height*S;root.add(ceiling);
+    }
+  }
+  if(settings.floorMaterial==='marble'&&!contour?.closed){
     floor.material.color.set('#bab9b3');
     clientFloor=marbleFloor(r,daylight,anisotropy,invalidate,manager);
     root.add(clientFloor);
@@ -31,6 +45,7 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
   if(settings.floorMaterial==='oak'){
     const texture=new THREE.TextureLoader(manager).load('/account/planner/materials/egger-h1180-st37.jpg',invalidate,undefined,()=>{if(floorTexture===texture){for(const m of [floor,clientFloor].filter(Boolean)){m.material.map=null;m.material.color.set('#bca585');m.material.needsUpdate=true;}invalidate();}});
     texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(r.width/1300,r.depth/2800);texture.anisotropy=anisotropy;floor.material.map=texture;floorTexture=texture;
+    if(!contour?.closed){
     // Environment floor only: 190 x 1200 mm staggered boards, UVs in physical
     // millimetres of the existing scan. One draw call, no new decor assets.
     const positions=[],uvs=[],colors=[],width=190,length=1200;
@@ -47,7 +62,25 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
     const material=new THREE.MeshStandardMaterial({color:'#e2dcd1',map:texture,roughness:.80,metalness:0,vertexColors:true});
     daylightSurface(material,daylight,'floor');clientFloor=new THREE.Mesh(geometry,material);clientFloor.userData={ownMaterial:true,visualOnly:true,plankSizeMm:[width,length],scanSizeMm:[1300,2800]};clientFloor.receiveShadow=true;clientFloor.raycast=()=>{};root.add(clientFloor);
   }
-  for(const wall of ['a','b','c','d']){
+    }
+  if(contour){
+    for(const edge of contourWalls(r)){
+      const {x,z,dx,dz,wall,length}=edge;
+      const panels=wallPieces(edge,wall?wallPanels(r,wall):[],r);
+      const finish=wall?wallCoating(settings,wall):null;
+      const material=new THREE.MeshStandardMaterial({color:finish?.color||settings.wallColor,roughness:.88});
+      daylightSurface(material,daylight,'wall');
+      const surface=new THREE.Mesh(wallShell(length,panels),material);
+      surface.rotation.y=-Math.atan2(dz,dx);
+      surface.position.set(x*S,0,z*S);
+      surface.userData={wall,ownMaterial:true,plane:{nx:-dz,nz:dx,x:x*S,z:z*S}};
+      surface.receiveShadow=true;root.add(surface);walls.push(surface);
+      for(const p of panels.filter(v=>v.elevation===0)){
+        const trim=make(p.width,65,8,p.offset+(p.width-length)/2,32.5,4,palette?.trim||'#edece7');
+        surface.add(trim);
+      }
+    }
+  }else for(const wall of ['a','b','c','d']){
     const horizontal=['a','c'].includes(wall),axis=horizontal?'z':'x',sign=['a','d'].includes(wall)?-1:1;
     const length=horizontal?r.width:r.depth,edge=sign*(horizontal?r.depth:r.width)/2;
     const coating=wallCoating(settings,wall);
@@ -72,12 +105,14 @@ export function buildRoomSurfaces(r,settings,boxGeometry,anisotropy,invalidate) 
       Object.assign(trim.userData,{axis,sign});walls.push(trim);
     }
   }
-  if(palette||settings.renderRoomId){ceiling=interiorCeiling(r,palette?.ceiling||'#e2e1db');root.add(ceiling);}
+  if(!ceiling&&(palette||settings.renderRoomId)){ceiling=interiorCeiling(r,palette?.ceiling||'#e2e1db');root.add(ceiling);}
   return {root,walls,roomFloorBase:floor,clientFloor,ceiling,floorTexture,palette,ready,
     disposeMaps(){for(const texture of [floorTexture,surfaceTexture,plasterMap])texture?.dispose();}};
 }
 
 export function wallVisible(wall,room,eye){
+  const p=wall.userData.plane;
+  if(p)return (eye.x-p.x)*p.nx+(eye.z-p.z)*p.nz>.02;
   const {axis,sign}=wall.userData;
   return eye[axis]*sign<(axis==='x'?room.width:room.depth)*S/2-.02;
 }

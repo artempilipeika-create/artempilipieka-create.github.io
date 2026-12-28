@@ -5,6 +5,7 @@ import {ShaftEditor} from './shaft-editor.mjs';
 import {SocketEditor} from './socket-editor.mjs';
 import {EquipmentEditor,EQUIPMENT} from './room-equipment.mjs';
 import {RoomSurveyEditor,measurementError} from './room-survey.mjs';
+import {RoomContourEditor} from './room-contour-ui.mjs';
 const el=(tag,text,id)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(id)e.id=id;return e;};
 const btn=(text,id,fn)=>{const b=el('button',text,id);b.type='button';b.onclick=fn;return b;};
 const svg=(tag,attrs={},text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;};
@@ -29,6 +30,7 @@ export class RoomSetup{
     this.fitNote=el('small');this.fitNote.setAttribute('aria-live','polite');
     this.fitBox.append(this.fitSide,this.fitNote);
     grid.append(this.fitBox);this.dimensions.append(grid);this.body.append(this.dimensions);
+    this.contourEditor=new RoomContourEditor(this);
     this.equipment=new EquipmentEditor(this);this.sockets=new SocketEditor(this);this.shafts=new ShaftEditor(this);
     this.surveyEditor=new RoomSurveyEditor(this);
     this.previewRoot=el('aside',undefined,'room-measure-preview');this.body.append(this.previewRoot);
@@ -56,6 +58,7 @@ export class RoomSetup{
     this.apply.textContent=this.wasReady?'Сохранить комнату':'Начать проектирование';
     document.getElementById('room-setup-eyebrow').textContent=this.wasReady?'ЗАМЕР ПОМЕЩЕНИЯ':'ПЕРЕД ПРОЕКТИРОВАНИЕМ';
     this.equipment.render();this.sockets.render();this.shafts.render();this.surveyEditor.open(this.readDimensions());
+    this.contourEditor.open();
     this.error('');this.preview();if(!this.dialog.open)this.dialog.showModal();this.fields.width.focus();
   }
   openSockets(add=false){
@@ -119,6 +122,7 @@ export class RoomSetup{
   }
   preview(){
     if(!this.draft)return;const r=this.readDimensions();this.surveyEditor.update(r);this.previewRoot.replaceChildren(el('h3','План замера'));
+    r.measurements=this.surveyEditor.data;this.contourEditor.draw(r);
     this.fitBox.hidden=true;
     if(dimensionsError(r)){this.previewRoot.append(el('p','Введите длину, глубину и высоту — здесь появится план со стенами A, B, C и D.'));return;}
     const side=this.fitSide.value,fit=kitchenRoomAdjustment(this.app.adapter,r,side==='off'?'right':side);
@@ -137,6 +141,7 @@ export class RoomSetup{
     features.forEach((f,n)=>{const b=featureBox(f,r,['shaft','column'].includes(f.kind)?0:Math.max(70,8/scale));if(!Object.values(b).every(Number.isFinite))return;const color=FEATURES[f.kind]?.[1]||'#888';plan.append(svg('rect',{x:x+(b.x-b.w/2+r.width/2)*scale,y:y+(b.z-b.d/2+r.depth/2)*scale,width:Math.max(4,b.w*scale),height:Math.max(4,b.d*scale),fill:color}));const cx=x+(b.x+r.width/2)*scale,cy=y+(b.z+r.depth/2)*scale;plan.append(svg('circle',{cx,cy,r:10,fill:'#fff',stroke:color,'stroke-width':2}),svg('text',{x:cx,y:cy+4,'text-anchor':'middle',fill:'#243d32','font-size':11},String(n+1)));});
     for(const edge of floorOutline(r))plan.append(svg('line',{x1:x+(edge.x1+r.width/2)*scale,y1:y+(edge.z1+r.depth/2)*scale,x2:x+(edge.x2+r.width/2)*scale,y2:y+(edge.z2+r.depth/2)*scale,stroke:'#526c59','stroke-width':3}));
     this.previewRoot.append(plan);
+    this.contourEditor.attach(r);
   }
 
   sync(){

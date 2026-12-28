@@ -117,8 +117,8 @@ export class RoomSurveyEditor{
   collect(){
     if(this.pending)throw Error('Дождитесь загрузки фотографии замера.');
     const values=this.data.walls.filter(activeWall);
-    if(!values.length&&!this.confirmed)return undefined;
-    return {walls:values,...(this.confirmed?{confirmation:{measurer:this.measurer,measured_on:this.date}}:{})};
+    if(!values.length&&!this.confirmed&&!this.data.contour)return undefined;
+    return {walls:values,...(this.data.contour?{contour:this.data.contour}:{}),...(this.confirmed?{confirmation:{measurer:this.measurer,measured_on:this.date}}:{})};
   }
   wallData(){
     let data=this.data.walls.find(row=>row.wall===this.wall);

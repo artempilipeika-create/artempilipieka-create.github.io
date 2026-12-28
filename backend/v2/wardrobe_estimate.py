@@ -676,8 +676,9 @@ def rod_lengths(spec):
         width = widths[rod['section']]
         if rod.get('column') is not None:
             zone = next(z for z in spec['nicheSplits'] if z['section']==rod['section'] and z['level']==rod['level'])
-            left = zone.get('leftWidth') or (width-18+1)//2
-            width = left if rod['column']==0 else width-18-left
+            from .assistant_model import column_widths
+            width = column_widths(width, len(zone.get('columns') or []) or 2,
+                                  zone.get('columnSizes'), zone.get('leftWidth'))[rod['column']]
         product = WARDROBE_RODS[rod['article']]
         yield rod['article'], width-product['cutAllowance'], product['holderArticle']
 

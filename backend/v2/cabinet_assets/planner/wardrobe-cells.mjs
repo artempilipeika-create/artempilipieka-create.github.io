@@ -4,7 +4,7 @@ import {rodCatalogue} from './wardrobe-rods.mjs';
 import {fittingCatalogue} from './wardrobe-fittings.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {clearGaps,columnWidths,isRightBank,levelOf,nicheSlot,sectionOf,splitAt} from './wardrobe-layout.mjs';
+import {clearGaps,columnWidths,isRightBank,levelOf,nicheSlot,sectionOf,splitAt,writeColumnWidths} from './wardrobe-layout.mjs';
 import {nicheOpenings,trimBanks} from './wardrobe-niches.mjs';
 import {defaultShelf,designShelfGap,shelfRows} from './shelf-choices.mjs';
 import {resizeDividerChoices} from './wardrobe-questionnaire.mjs';
@@ -145,6 +145,10 @@ export function toggleWidthLock(f,cell){
  const {zone,widths,widthIndex:i,local}=cellGeometry(f,cell);
  if(widths.length<2)throw Error('Ширину задают боковины корпуса.');
  if(local){
+   if(widths.length>2){
+     const locks=zone.columnLocks??[];
+     writeColumnWidths(zone,widths,locks.includes(i)?locks.filter(j=>j!==i):[...locks,i]);return;
+   }
    if(zone.lockedRight!=null||zone.lockedLeft){delete zone.lockedLeft;delete zone.lockedRight;}
    else if(i===0)zone.lockedLeft=true;else zone.lockedRight=widths[1];
    zone.leftWidth=widths[0];return;
@@ -160,6 +164,7 @@ export function toggleWidthLock(f,cell){
 }
 export function widthLocked(f,cell){
  const {zone,local,widthIndex:i}=cellGeometry(f,cell);
+ if(local&&zone.columns?.length>2)return !!zone.columnLocks?.includes(i);
  return local?zone.lockedRight!=null||!!zone.lockedLeft:f.widthLocks?.[i]!=null;
 }
 export function setClearWidth(f,cell,value){
@@ -167,10 +172,11 @@ export function setClearWidth(f,cell,value){
  if(widthLocked(f,cell)||!local&&f.widthLocks?.some(n=>n!=null))throw Error('Снимите фиксацию ширины или измените габарит шкафа.');
  if(widths.length===1)throw Error('Ширина этого проёма задаётся шириной корпуса.');
  const other=i<widths.length-1?i+1:i-1,minimum=minimumClearWidth(f,local);
+ if(local&&zone.columnLocks?.includes(other))throw Error('Соседняя колонка зафиксирована. Снимите фиксацию ширины.');
  const max=widths[i]+widths[other]-minimum;
  if(!Number.isInteger(value)||value<minimum||value>max)throw Error('Введите чистую ширину от '+minimum+' до '+max+' мм.');
  widths[other]+=widths[i]-value;widths[i]=value;
- if(local){zone.leftWidth=widths[0];return;}
+ if(local){writeColumnWidths(zone,widths,zone.columnLocks);return;}
  if(f.front?.widthMode&&f.dividerPositions)throw Error('Чтобы двигать стойку вручную, выберите на шаге «Фасады» ширины «По секциям».');
  let x=0;
  f.dividerPositions=widths.slice(0,-1).map(w=>{x+=w;const edge=x;x+=f.thickness;return edge;});
@@ -281,6 +287,37 @@ export function shelfAddress(f,cell){
  const {section:s,level:l,column:c,opening:j}=cell;
  return splitAt(f,s,l)?.columns&&c!=null?'shelf-niche-'+s+'-'+l+'-'+c+'-'+j:'shelf-'+s+'-'+l;
 }
+// Shelves are indexed from the bottom. A selection can contain several
+// disjoint ranges. Keep unselected shelves at exactly their original levels.
+export function distributeShelves(f,cells){
+ const ranges=new Map();
+ for(const cell of cells){
+   const {section:s,level:l,column:c}=cell;
+   const {column,index,sizes}=cellGeometry(f,cell);
+   if(index>=sizes.length-1||index<0||column==null&&c!=null)throw Error('Выберите существующие полки.');
+   const key=column?[s,l,c].join('/'):String(s);
+   if(!ranges.has(key))ranges.set(key,{cell,picked:new Set()});
+   ranges.get(key).picked.add(index);
+ }
+ for(const {cell,picked} of ranges.values()){
+   const {column,sizes,locks}=cellGeometry(f,cell);
+   const {section:s,level:l,column:c}=cell;
+   for(let first=0;first<sizes.length-1;first++){
+     if(!picked.has(first))continue;
+     let last=first+1;while(picked.has(last))last++;
+     const active=i=>i>=first&&i<=last;
+     const structural=!column&&Array.from({length:last-first+1},(_,i)=>i+first).some(i=>splitAt(f,s,i)||f.drawerBanks?.[nicheSlot(s,i)]);
+     const bank=column&&f.drawerBanks?.[nicheSlot(s,l,c)];
+     if(structural||bank&&active(bank.columnOpening)||!column&&active(doorAnchorIndex(f,s))&&doorAnchorIndex(f,s)!==last)
+       throw Error('Выбранная полка ограничивает шуфляды, стык дверей или перегородку.');
+     if(locks.some(active))throw Error('Снимите фиксацию высоты в выбранных проёмах.');
+     const count=last-first+1,span=sizes.slice(first,last+1).reduce((a,b)=>a+b,0);
+     for(let j=0;j<count;j++)sizes[first+j]=Math.round((j+1)*span/count)-Math.round(j*span/count);
+     first=last;
+   }
+   writeHeights(f,s,column,sizes,locks);
+ }
+}
 export function copyShelf(f,cell,sourceKeys){
  const {index,column,sizes}=cellGeometry(f,cell);
  if(index>=sizes.length-1)throw Error('Выберите полку на чертеже.');
@@ -290,18 +327,22 @@ export function copyShelf(f,cell,sourceKeys){
 }
 export function pasteShelf(f,cell,clip,keys){
  if(!clip)throw Error('Сначала скопируйте полку.');
- const {index,column}=cellGeometry(f,cell);
- const key=shelfAddress(f,cell);
- if(!clip.value.startsWith('board/'))throw Error('Для стеклянной полки укажите толщину и держатели в карточке полок.');
- insertShelves(f,cell,1);
+ const clips=Array.isArray(clip)?clip:[clip];
+ const {index,column}=cellGeometry(f,cell),count=clips.length;
+ if(clips.some(v=>!v.value.startsWith('board/')))throw Error('Для стеклянной полки укажите толщину и держатели в карточке полок.');
+ insertShelves(f,cell,count);
+ const next=keysAfterInsertion(keys,cell,count);
+ const values=clips.map(v=>v.value);
  if(column){
-   column.choices??=Array(column.gaps.length-1).fill(defaultShelf);column.choices[index]=clip.value;
+   column.choices??=Array(column.gaps.length-1).fill(defaultShelf);column.choices.splice(index,count,...values);
  }else{
-   const rows=shelfRows(f);rows[cell.section][index]=clip.value;f.shelfChoices=rows;
+   const rows=shelfRows(f);rows[cell.section].splice(index,count,...values);f.shelfChoices=rows;
  }
- for(const name of ['lighting','machining','cutouts'])if(clip[name])(f[name]??={})[key]=structuredClone(clip[name]);
- const next=keysAfterInsertion(keys,cell,1);
- if(clip.source)next?.set(key,clip.source);
+ for(const [offset,v] of clips.entries()){
+   const key=shelfAddress(f,{...cell,[column?'opening':'level']:index+offset});
+   for(const name of ['lighting','machining','cutouts'])if(v[name])(f[name]??={})[key]=structuredClone(v[name]);
+   if(v.source)next?.set(key,v.source);
+ }
  return next;
 }
 export function deleteShelf(f,cell,keys){
@@ -344,6 +385,10 @@ export function deleteShelf(f,cell,keys){
  return keysAfterInsertion(keys,cell,-1);
 }
 function moveMachining(f,cell,count){
+ if(f.handleGroups?.drawers?.manual){
+  const manual=f.handleGroups.drawers.manual;
+  f.handleGroups.drawers.manual=[...keysAfterInsertion(new Map(manual.map(key=>[key,true])),cell,count).keys()];
+ }
  if(f.lighting){
   const shifted=keysAfterInsertion(new Map(Object.entries(f.lighting)),cell,count);
   for(const [key,rows] of shifted){

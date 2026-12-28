@@ -9,7 +9,7 @@ export const lightingSystems={...vitrineSystems,'lira-1708':lira};
 export function lightFaces(key){
  if(key==='left')return [0];
  if(key==='right')return [1];
- if(/^divider-\d+$|^niche-\d+-\d+-divider$/.test(key))return [0,1];
+ if(/^divider-\d+$|^niche-\d+-\d+(?:-\d+)?-divider$/.test(key))return [0,1];
  if(key==='top'||key==='bottom'||key.startsWith('shelf-'))return [0,1];
  return [];
 }

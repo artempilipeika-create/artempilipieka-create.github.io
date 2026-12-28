@@ -1,9 +1,13 @@
 // Measured room data. Independent of cabinet manufacturing and display presets.
 import {FRIDGE_KINDS,REFRIGERATORS,floorEquipment} from './refrigerators.mjs';
+import {contourError,contourWalls,missingSurface} from './room-contour.mjs';
 export const ROOM_APPLIANCES=Object.freeze(['radiator','gas_cooker','gas_boiler','water_heater',...FRIDGE_KINDS]);
 export const WALLS=Object.freeze({a:'A · задняя',b:'B · правая',c:'C · передняя',d:'D · левая'});
 export const ORIGINS=Object.freeze({a:'угла A–D',b:'угла A–B',c:'угла C–D',d:'угла A–D'});
 export const FEATURES=Object.freeze({window:['Окно','#68a6b8'],door:['Дверь','#ac8253'],socket:['Розетка','#d7a83c'],switch:['Выключатель','#c49b42'],water:['Вода','#4188ba'],sewer:['Канализация','#737c9a'],gas:['Газ','#bf8855'],ventilation:['Вентиляция','#7d9987'],meter:['Счётчик','#a87997'],radiator:['Радиатор','#c67d65'],gas_cooker:['Газовая плита','#788b8c'],gas_boiler:['Газовый котёл','#b89473'],water_heater:['Бойлер','#8cacc0'],column:['Выступ / колонна','#91948d'],shaft:['Вентшахта','#899284'],
+  sill:['Подоконник','#87a9ac'],power_panel:['Электрощиток','#6c937d'],pipe:['Труба','#b78056'],
+  beam:['Балка','#979285'],baseboard:['Напольный плинтус','#987e65'],coving:['Потолочный плинтус','#9aa596'],
+  stretch_ceiling:['Натяжной потолок','#c1ccce'],curtain_rail:['Карниз','#906854'],curtain:['Штора','#ab9791'],
   ...Object.fromEntries(FRIDGE_KINDS.map(kind=>[kind,[REFRIGERATORS[kind].label,'#748d95']]))});
 export const wallLength=(room,wall)=>['a','c'].includes(wall)?room.width:room.depth;
 export const roomReady=room=>room.setup_complete!==false; // Legacy projects stay accessible.
@@ -29,7 +33,7 @@ export function featureError(f,room){
   if(!FEATURES[f.kind]||!WALLS[f.wall])return 'Выберите объект и стену.';
   if(!f.id||typeof f.id!=='string'||f.id.length>80)return 'Некорректный идентификатор объекта.';
   if((f.label||'').length>100||(f.notes||'').length>500)return 'Сократите название или примечание.';
-  for(const [key,label,min,max]of [['offset','Отступ от угла',0,12000],['elevation','Высота от пола',0,5000],['width','Ширина',1,12000],['height','Высота объекта',1,5000],['projection','Выступ в комнату',0,3000]])
+  for(const [key,label,min,max]of [['offset','Отступ от угла',0,12000],['elevation','Высота от пола',0,5000],['width','Ширина',1,12000],['height','Высота объекта',1,5000],['projection','Выступ в комнату',0,f.kind==='stretch_ceiling'?12000:3000]])
     if(!Number.isInteger(f[key])||f[key]<min||f[key]>max)return `${label}: укажите целое число от ${min} до ${max} мм.`;
   if(!f.mount_id&&f.offset+f.width>wallLength(room,f.wall))return 'Объект выходит за длину выбранной стены.';
   if(f.elevation+f.height>room.height)return 'Объект выходит выше потолка.';
@@ -61,11 +65,13 @@ export function featureError(f,room){
 }
 export function roomError(room,complete=true){
   const error=dimensionsError(room);if(error)return error;
+  const shapeError=contourError(room.measurements?.contour,room);if(shapeError)return shapeError;
   const features=room.features||[];
   if(features.length>100)return 'В комнате поддерживается до 100 объектов.';
   if(new Set(features.map(f=>f.id)).size!==features.length)return 'Идентификаторы объектов должны быть уникальны.';
   for(const f of features){const e=featureError(f,room);if(e)return (f.label||FEATURES[f.kind]?.[0]||'Объект')+': '+e;}
   if(complete){
+    const surface=missingSurface(room);if(surface)return surface;
     // The dimensions-only setup does not claim a utility survey took place.
     if(room.survey!=null&&!['none','present'].includes(room.survey))return 'Некорректное состояние замера.';
     if(room.survey==='present'&&!features.length)return 'Добавьте хотя бы один объект по замеру.';
@@ -85,6 +91,9 @@ export function featureBox(f,r,minProjection=0){
 }
 // Boundary of usable floor: subtract measured solid wall protrusions, including corners.
 export function floorOutline(r){
+  if(r.measurements?.contour&&!contourError(r.measurements.contour,r))return contourWalls(r).map(({a,b})=>({
+    x1:a[0]-r.width/2,z1:a[1]-r.depth/2,x2:b[0]-r.width/2,z2:b[1]-r.depth/2
+  }));
   const blocks=(r.features||[]).filter(f=>['shaft','column'].includes(f.kind)&&f.elevation===0&&f.projection>0).map(f=>featureBox(f,r)).filter(b=>Object.values(b).every(Number.isFinite)).map(b=>({x0:Math.max(-r.width/2,b.x-b.w/2),x1:Math.min(r.width/2,b.x+b.w/2),z0:Math.max(-r.depth/2,b.z-b.d/2),z1:Math.min(r.depth/2,b.z+b.d/2)})).filter(b=>b.x1>b.x0&&b.z1>b.z0);
   const xs=[...new Set([-r.width/2,r.width/2,...blocks.flatMap(b=>[b.x0,b.x1])])].sort((a,b)=>a-b),zs=[...new Set([-r.depth/2,r.depth/2,...blocks.flatMap(b=>[b.z0,b.z1])])].sort((a,b)=>a-b);
   const free=zs.slice(1).map((z,j)=>xs.slice(1).map((x,i)=>!blocks.some(b=>(x+xs[i])/2>b.x0&&(x+xs[i])/2<b.x1&&(z+zs[j])/2>b.z0&&(z+zs[j])/2<b.z1))),groups=new Map();

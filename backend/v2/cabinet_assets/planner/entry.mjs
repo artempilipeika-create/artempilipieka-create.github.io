@@ -57,11 +57,13 @@ class PlannerApplication {
     await this.startRenderer();
     this.presentation=new PresentationUI(this);this.executions=new ExecutionUI(this);
     this.dimensions=new SceneDimensions(this);
+    this.partRegister=new PartRegister(this);
     this.roomSetup=new RoomSetup(this);
     this.modus=new ModusUI(this);this.blanks=new BlanksUI(this);this.cabinets=new CabinetControls(this);this.kitchenTrims=new KitchenTrimUI(this);
     this.previousCount=this.adapter.items.length;
     this.unsubscribe=this.bridge.subscribe(reason=>{
       if(reason==='before-project'){
+        this.partRegister.reset();
         if(this.equipment)this.equipment.clear();
         this.kitchenTrims?.dialog.close();
         this.interaction?.cancel();
@@ -556,6 +558,7 @@ class PlannerApplication {
     this.quickEstimate?.sync();
     this.voiceKitchen?.sync();
     this.projectSales?.sync();
+    this.partRegister?.sync();
     get('to-order').disabled=count===0;get('export-bazis').disabled=count===0;
     this.cabinets?.sync();this.scene.sync();this.syncBrief();if(get('material-scope'))get('material-scope').value=this.scene.selectionScope||'module';this.roomPricing?.sync();this.estimate?.sync();this.roomSetup?.sync();this.countertops?.sync();this.worktopFixtures?.sync();this.accessories?.sync();this.wallFinishes?.sync();this.mobility?.sync();this.materialAppearance?.sync();this.blanks?.sync();this.modus?.sync();
     if(count>this.previousCount)this.ensureSelectedVisible();
@@ -569,5 +572,6 @@ class PlannerApplication {
   dispose(){this.voiceKitchen?.dispose();this.readySolutions?.dispose();this.quickEstimate?.dispose();this.projectSales?.dispose();this.estimate?.dispose();this.aiKitchen?.dispose();this.assistant?.dispose();this.blanks?.dispose();this.modus?.dispose();this.executions?.dispose();this.equipment?.dispose();this.kitchenTrims?.dispose();this.presentation?.dispose();this.dimensions?.dispose();this.safety?.dispose();this.roomSetup?.dispose();this.workspace?.dispose();this.unsubscribe?.();this.uiAbort?.abort();this.interaction?.dispose();this.scene?.dispose();this.ready=false;document.body.dataset.plannerReady='false';}
 }
 export const planner=new PlannerApplication();
+import {PartRegister} from './part-register-ui.mjs';
 window.MF_PLANNER=planner;
 if(document.body.dataset.plannerRequested==='webgl')planner.init().catch(error=>{const s=get('status');if(s)s.textContent=error.message;document.body.dataset.plannerError='true';});

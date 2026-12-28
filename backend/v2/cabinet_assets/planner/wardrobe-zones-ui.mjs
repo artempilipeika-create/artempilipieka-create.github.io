@@ -1,8 +1,8 @@
 import {changePartition} from './wardrobe-partition-ui.mjs';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
-import {splitAt} from './wardrobe-layout.mjs';
+import {splitAt,columnWidths} from './wardrobe-layout.mjs';
 import {nicheOpenings,nicheSlot,trimBanks,secureNicheSupports} from './wardrobe-niches.mjs';
-import {setClearHeight} from './wardrobe-cells.mjs';
+import {setClearHeight,setClearWidth} from './wardrobe-cells.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {sectionWidths} from './carcass-model.mjs';
 import {footHeight} from './plinth-options.mjs';
@@ -20,7 +20,7 @@ function number(parent,title,value,min,max,fn,commitOnChange=false){
 function sizes(parent,name,count,current,fn){
  const nav=element('div');nav.className='wardrobe-subsections';nav.setAttribute('aria-label',name);
  for(let i=0;i<count;i++){
-   const b=action(i?'Правая':'Левая',()=>fn(i));b.setAttribute('aria-pressed',String(i===current));nav.append(b);
+   const b=action(count>2?'Колонка '+(i+1):i?'Правая':'Левая',()=>fn(i));b.setAttribute('aria-pressed',String(i===current));nav.append(b);
  }
  parent.append(nav);
 }
@@ -101,6 +101,21 @@ export function splitControls(ui,parent,section){
    return;
  }
  const w=sectionWidths(f)[section],left=zone.lockedRight!=null?w-18-zone.lockedRight:zone.leftWidth??Math.ceil((w-18)/2),right=w-left-18;
+ const total=zone.columns?.length??2,multi=total>2;
+ ui.column=Math.min(ui.column??0,total-1);
+ if(multi){
+  try{
+   const widths=columnWidths(zone,w),i=ui.column,other=i<total-1?i+1:i-1;
+   box.append(element('output','Ширины слева направо · '+widths.join(' / ')+' мм'));
+   number(box,'Ширина колонки '+(i+1)+', мм',widths[i],100,widths[i]+widths[other]-100,
+     value=>change(ui,next=>setClearWidth(next,{section,level,column:i,opening:0},value)),true);
+  }catch(error){box.append(element('p',error.message));}
+  box.append(action('Распределить ширину колонок поровну',()=>change(ui,next=>{
+   const z=splitAt(next,section,level);
+   z.columnSizes=z.columns.map((_,i)=>z.columnLocks?.includes(i)?z.columnSizes[i]:null);
+   columnWidths(z,w);
+  })));
+ }else{
  const locked=zone.lockedLeft||zone.lockedRight!=null;
  if(locked)box.append(action('Снять фиксацию ширины · '+(zone.lockedLeft?'слева '+left:'справа '+right)+' мм',()=>{
    delete zone.lockedLeft;delete zone.lockedRight;zone.leftWidth=left;ui.changed(true);
@@ -109,6 +124,7 @@ export function splitControls(ui,parent,section){
  const widthNote=element('output','Справа '+right+' мм');
  if(!locked&&zone.leftWidth!=null)number(box,'Чистая ширина слева, мм',left,100,w-118,v=>{zone.leftWidth=v;widthNote.textContent='Справа '+(w-18-v)+' мм';ui.changed();});
  box.append(widthNote);
+ }
  if(zone.kind==='drawers'){
    ui.select(box,'Передний торец общей стойки',[['open','Открыт · по 1,5 мм'],['overlay','Перекрыт фасадами · стык 3 мм']],zone.edge,v=>{zone.edge=v;ui.changed();});
    box.append(action('Настроить левый и правый блоки',()=>{ui.interior='drawer';ui.render();}));
@@ -119,10 +135,16 @@ export function splitControls(ui,parent,section){
      number(edges,label+' перегородки от пола, мм',floor+room[end],floor,floor+f.height,
        v=>changePartition(ui,{section,level,end,mm:v-floor}),true);
    }
-   ui.select(edges,'Крепёж этой перегородки',[['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат'],['confirmat_dowel','Конфирмат + шкант'],['cam','Эксцентрик']],
-     zone.fixing??f.assembly?.fixed??f.drawerFixing??'cam_dowel',v=>change(ui,next=>{splitAt(next,section,level).fixing=v;}));
-   box.append(element('p','Тяните синие точки за верх или низ перегородки. В свободном проёме появится опорная полка.'),edges);
-   sizes(box,'Колонка полок',2,ui.column??0,i=>{ui.column=i;ui.gapIndex=0;ui.render();});
+   const method=zone.fixing??f.assembly?.fixed??f.drawerFixing??'cam_dowel';
+   for(let p=0;p<total-1;p++)ui.select(edges,multi?'Крепёж перегородки '+(p+1):'Крепёж этой перегородки',[['cam_dowel','Эксцентрик + шкант'],['confirmat','Конфирмат'],['confirmat_dowel','Конфирмат + шкант'],['cam','Эксцентрик']],
+     zone.postFixings?.[p]??method,v=>change(ui,next=>{
+       const z=splitAt(next,section,level);
+       if(multi)(z.postFixings??=Array(total-1).fill(method))[p]=v;
+       if(p===0)z.fixing=v;
+     }));
+   box.append(element('p',multi?'Перетаскивайте стойки по ширине отдельно. Синие точки меняют высоту всех перегородок этой ниши.':'Тяните синие точки за верх или низ перегородки. В свободном проёме появится опорная полка.'),edges);
+   sizes(box,'Колонка полок',total,ui.column??0,i=>{ui.column=i;ui.gapIndex=0;ui.render();});
+   box.append(action('Разделить выбранную колонку ещё одной перегородкой',()=>changePartition(ui,{section,level,addColumn:ui.column})));
    const col=zone.columns[ui.column??0];
    const bank=f.drawerBanks?.[nicheSlot(section,level,ui.column??0)];
    if(bank?.columnOpening!=null)box.append(action('Настроить шуфляды в колонке',()=>{ui.interior='drawer';ui.render();}));
@@ -139,7 +161,10 @@ export function splitControls(ui,parent,section){
      col.gaps=[...Array.from({length:n},(_,i)=>i<col.gaps.length-1?col.gaps[i]:null),null];ui.changed(true);
    });
    gapEditor(ui,box,section,zone);
-   box.append(action('Убрать перегородку и продлить полки',()=>changePartition(ui,{section,level,remove:true})));
+   if(multi){
+     for(const i of [ui.column-1,ui.column])if(i>=0&&i<total-1)
+       box.append(action('Убрать перегородку '+(i+1)+' и объединить колонки '+(i+1)+' и '+(i+2),()=>changePartition(ui,{section,level,removeColumn:i})));
+   }else box.append(action('Убрать перегородку и продлить полки',()=>changePartition(ui,{section,level,remove:true})));
    return;
  }
  if(zone.emptySide){

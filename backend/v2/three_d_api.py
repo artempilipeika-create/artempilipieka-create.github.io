@@ -792,7 +792,7 @@ class FurnitureItem(StrictModel):
         basket_face=bool(self.blank_axis=='front' and group and (group.spec.kitchenBasket or group.spec.sinkDrawer) and re.fullmatch(r'basket-face-[1-3]',key))
         workshop_face=bool(group and group.spec.workshop and self.blank_axis=='front' and key in ('oven-fixed','dishwasher-face','fridge-lower','fridge-upper','corner-blind','corner-filler','tall-cargo-face'))
         if (door and not aligned_door or basket_face or workshop_face) and any(v*2%1 for v in vertical):raise ValueError('Шаг размеров створки 0,5 мм.')
-        post=bool(self.blank_axis=='side' and group and re.fullmatch(r'(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))',key))
+        post=bool(self.blank_axis=='side' and group and re.fullmatch(r'(?:niche-\d+-\d+(?:-\d+)?-divider|fold-return-door-(?:left|right))',key))
         flush=bool(self.blank_binding and self.blank_binding.gola_flush)
         if self.blank_binding and self.blank_binding.gola_setback_mm is not None and not flush:
             raise ValueError('Уточните привязку полки к профилю Gola.')
@@ -1817,10 +1817,12 @@ def router(settings):
             row=own(conn,user,project_id,True)
             if replayed:return {**replayed,'scene':normalized_project_scene(body.scene.model_dump(mode='json'))}
             if row['version']!=body.version: error(409,'PROJECT_3D_VERSION_CONFLICT')
+            from .project_desk import edit_note
+            prior=row
             row=conn.execute('''UPDATE mf_3d_projects SET name=%s,module_type=%s,scene=%s,version=version+1,updated_at=now()
                 WHERE project_id=%s RETURNING *''',
                 (body.name,'chest',Jsonb(normalized_project_scene(body.scene.model_dump(mode='json'))),project_id)).fetchone()
-            record_event(conn,settings,actor=user['user_id'],action='3d.project.updated',object_type='3d_project',object_id=project_id,reason='User updated 3D project',version=row['version'])
+            record_event(conn,settings,actor=user['user_id'],action='3d.project.updated',object_type='3d_project',object_id=project_id,reason=edit_note(prior['scene'],row['scene'],prior['name']!=row['name']),version=row['version'])
             return save_receipt(conn,user,body,digest,projection(row))
 
     @api.get('/3d-projects/{project_id}/versions')
@@ -1894,6 +1896,9 @@ def router(settings):
                 materials[ident]=' · '.join(str(x) for x in (m.get('manufacturer'),m.get('article'),m.get('name')) if x)
                 if visuals is not None:visuals[ident]=visual_metadata(m)
         return materials
+
+    from .project_desk import register as register_desk
+    register_desk(api,settings,own,project_materials)
 
     @api.get('/3d-projects/{project_id}/detalization.xlsx')
     def detalization(project_id:UUID, version:int, request:Request):

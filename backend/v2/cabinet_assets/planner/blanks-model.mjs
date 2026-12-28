@@ -57,7 +57,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
     step.height>=b.length||!Number.isInteger(10*step.projection)||step.projection<=0||step.projection>100||b.width-step.projection<40))
     return 'Проверьте высоту и глубину верхнего выступа стойки.';
   if(input.blank_lamination&&b.thickness!==36)return 'Склейка 18 + 18 мм даёт готовую деталь 36 мм.';
-  const post=b.axis==='side'&&/:(?:niche-\d+-\d+-divider|fold-return-door-(?:left|right))$/.test(input.item_id);
+  const post=b.axis==='side'&&/:(?:niche-\d+-\d+(?:-\d+)?-divider|fold-return-door-(?:left|right))$/.test(input.item_id);
   const key=input.item_id?.split(':').at(-1);
   const carcassKey=key==='back-right'?'back':key?.replace(/^mezz-/,'');
   const hdf=(mount?.layout||[3,4].includes(b.thickness))&&carcassKey==='back'&&b.axis==='back';

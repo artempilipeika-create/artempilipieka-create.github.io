@@ -1,4 +1,5 @@
 import {ProjectAutosave,fingerprint} from './project-autosave.mjs';
+import {projectDesk,revisionChoices} from './project-desk.mjs';
 import {hardwareReadiness,readinessLabels} from './hardware-readiness.mjs';
 import {checkProject} from './project-checks.mjs?v=20261212-assist';
 import {showTechnology} from './technology-preview.mjs?v=20261212-assist';
@@ -121,6 +122,7 @@ export class ProjectSafety {
     this.versionSave=button('Сохранить версию');this.versionSave.type='submit';this.versionSave.id='project-version-save';this.versionForm.append(label,this.versionSave);this.versionsDialog.append(presets,this.versionForm,el('p','Восстановление создаёт резервную версию текущего состояния.','mf-project-hint'));
     this.versionStatus=el('p');this.versionStatus.setAttribute('role','status');this.versionList=el('div',null,'mf-version-list');this.versionsDialog.append(this.versionStatus,this.versionList);
     this.versionForm.onsubmit=e=>{e.preventDefault();this.createVersion();};
+    this.comparison=projectDesk(this,menu);
     this.draftsDialog=this.dialog('project-drafts-dialog','Восстановление проекта');
     this.draftsDialog.append(el('p','Здесь остались изменения, которые не подтверждены сервером. Если проект открыт в другой вкладке, сравните версии перед продолжением.','mf-project-hint'));
     this.draftList=el('div',null,'mf-version-list');this.draftsDialog.append(this.draftList);
@@ -190,12 +192,13 @@ export class ProjectSafety {
     this.show(this.draftsDialog);
   }
   async showVersions(){
-    this.show(this.versionsDialog);this.versionStatus.textContent='Загрузка…';this.versionList.replaceChildren();
+    this.show(this.versionsDialog);this.versionStatus.textContent='Загрузка…';this.versionList.replaceChildren();this.comparison.replaceChildren();
     try{await this.flush(true);await this.loadVersions();}catch(error){this.versionStatus.textContent=message(error);}
   }
   async loadVersions(){
     const id=this.engine.meta?.project_id;if(!id)return;
     const data=await this.bridge.request('/3d-projects/'+id+'/versions');if(id!==this.engine.meta?.project_id)return;
+    revisionChoices(this,data.items,id);
     this.versionStatus.textContent=data.items.length?'':'Пока нет именованных версий. Сохраните первый вариант.';this.versionList.replaceChildren();
     for(const v of data.items){
       const row=el('article',null,'mf-version-row'),info=el('div');info.append(el('strong',v.label),el('small',date(v.created_at)+' · ревизия '+v.project_version));
@@ -240,7 +243,7 @@ export class ProjectSafety {
     })().finally(()=>{this.operationBusy=null;});return this.operationBusy;
   }
   async removeProject(){
-    const id=this.engine.meta?.project_id;if(!id||!confirm('Удалить этот 3D-проект?'))return;
+    const id=this.engine.meta?.project_id;if(!id||!confirm('Переместить этот 3D-проект в корзину? Его можно восстановить через «Дополнительно» → «Корзина проектов».'))return;
     try{
       await this.flush();this.paused++;
       try{await this.bridge.request('/3d-projects/'+id,'DELETE');localStorage.removeItem(this.prefix+this.engine.id);localStorage.removeItem(this.lastKey);await this.bridge.resetProject();this.activate();await this.bridge.reloadProjects();}

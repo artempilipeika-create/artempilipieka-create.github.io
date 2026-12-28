@@ -1352,6 +1352,7 @@
     const labels={shaft:'Вентшахта',column:'Выступ стены',radiator:'Радиатор',gas_cooker:'Газовая плита',gas_boiler:'Газовый котёл',water_heater:'Бойлер',
       'fridge-freestanding-single':'Холодильник','fridge-freestanding-double':'Холодильник','fridge-freestanding-side-by-side':'Холодильник Side-by-Side',
       'fridge-integrated-single':'Встраиваемый холодильник','fridge-integrated-double':'Встраиваемый холодильник'};
+    Object.assign(labels,{sill:'Подоконник',power_panel:'Электрощиток',pipe:'Труба',beam:'Балка',baseboard:'Напольный плинтус',coving:'Потолочный плинтус',stretch_ceiling:'Натяжной потолок',curtain_rail:'Карниз',curtain:'Штора'});
     if(includeOpenings)Object.assign(labels,{door:'Дверной проём',window:'Окно'});
     return (room.features||[]).filter(f=>Object.hasOwn(labels,f.kind)).map(f=>
       includeOpenings&&['door','window'].includes(f.kind)?{...f,projection:Math.max(f.projection||0,5)}:f
@@ -1408,6 +1409,30 @@
     return gap>=.999&&above>=2.999&&board.elevation_mm===side.elevation_mm&&
       Math.abs(p.x)+side.width/2<=board.width/2+.001&&Math.max(0,5-gap)**2+Math.max(0,5-above)**2<=25.00001;
   }
+  // The collision shape is the same rectangular envelope used by the stock
+  // planner. A wall crossing any interior interval also catches concave rooms.
+  function crossesContour(b,room){
+    const path=room.measurements?.contour;
+    if(!path)return false;
+    if(b.areas)return b.areas.some(area=>crossesContour(area,room));
+    const {points,closed}=path;
+    const x0=b.minX+room.width/2+.499,x1=b.maxX+room.width/2-.499;
+    const z0=b.minZ+room.depth/2+.499,z1=b.maxZ+room.depth/2-.499;
+    const x=(x0+x1)/2,z=(z0+z1)/2;
+    let inside=false;
+    for(let i=0;i<points.length-(closed?0:1);i++){
+      const [a,c]=points[i],[d,e]=points[(i+1)%points.length];
+      if((c>z)!==(e>z)&&x<a+(d-a)*(z-c)/(e-c))inside=!inside;
+      let lo=0,hi=1;
+      for(const [at,step,min,max]of [[a,d-a,x0,x1],[c,e-c,z0,z1]]){
+        if(!step){if(at<min||at>max){hi=-1;break;}continue;}
+        const u=(min-at)/step,v=(max-at)/step;
+        lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+      }
+      if(hi>=lo)return true;
+    }
+    return closed&&!inside;
+  }
   function placementError(it,items,room){
     if(![it.x,it.z,it.width,it.height,it.depth,elevation(it,room)].every(Number.isFinite))return 'Некорректные размеры или положение';
     if(it.modus_pa02){
@@ -1420,6 +1445,7 @@
     if(it.module_type==='blank'&&(it.width<1||it.height<1||it.depth<1))return 'Некорректные размеры детали';
     const b=bounds(it,room);
     if(b.minX<-room.width/2-.5||b.maxX>room.width/2+.5||b.minZ<-room.depth/2-.5||b.maxZ>room.depth/2+.5)return 'Модуль выходит за границы помещения';
+    if(crossesContour(b,room))return 'Модуль пересекает стену или выходит за контур замера';
     const k=kitchenSettings(it);
     if(k?.countertopEnabled)for(const x of[-it.width/2,it.width/2])for(const z of[-it.depth/2-k.rearServiceGapMm,-it.depth/2-k.rearServiceGapMm+k.countertopDepthMm]){
       const p=rotateXZ(x,z,it.rotation||0);
@@ -1430,15 +1456,16 @@
     const moves=b.strokes||[];
     for(const v of moves){
       const o=obstacles.find(q=>overlaps(v,q));
-      if(o||v.minX< -room.width/2||v.maxX>room.width/2||v.minZ< -room.depth/2||v.maxZ>room.depth/2)
+      if(o||crossesContour(v,room)||v.minX< -room.width/2||v.maxX>room.width/2||v.minZ< -room.depth/2||v.maxZ>room.depth/2)
         return v.label+' · полному открыванию мешает '+(o?.name||'стена')+'. Измените положение блока.';
     }
     if(it.modus_pa02&&blocked)return 'Гардеробная перекрывает «'+blocked.name+'». Выберите другую стену или уменьшите ряд.';
     if(blocked)return (['shaft','column'].includes(blocked.kind)?'Пересечение с выступом стены: ':'Пересечение с оборудованием: ')+blocked.name;
-    if(k?.countertopEnabled&&obstacles.length){
+    if(k?.countertopEnabled&&(obstacles.length||room.measurements?.contour)){
       const points=[];
       for(const x of[-it.width/2,it.width/2])for(const z of[-it.depth/2-k.rearServiceGapMm,-it.depth/2-k.rearServiceGapMm+k.countertopDepthMm]){const p=rotateXZ(x,z,it.rotation||0);points.push({x:p.x+it.x,z:p.z+it.z});}
       const top={minX:Math.min(...points.map(p=>p.x)),maxX:Math.max(...points.map(p=>p.x)),minZ:Math.min(...points.map(p=>p.z)),maxZ:Math.max(...points.map(p=>p.z)),minY:b.maxY,maxY:b.maxY+k.countertopThicknessMm};
+      if(crossesContour(top,room))return 'Столешница выходит за контур замера';
       const obstruction=obstacles.find(o=>overlaps(top,o));if(obstruction)return (['shaft','column'].includes(obstruction.kind)?'Столешница пересекает выступ стены: ':'Столешница пересекает оборудование: ')+obstruction.name;
     }
     let movement='';

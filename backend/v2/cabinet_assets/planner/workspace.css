@@ -182,3 +182,44 @@
 }
 #planner-workspace #planner-interior-gallery:is(:hover,:focus-visible){background:#dcebd8;text-decoration:underline}
 @media(max-width:1250px){#planner-workspace .mf3d-stagebar{overflow-x:auto;scrollbar-width:thin}}
+
+/* Production panel remains collapsed and uses the existing cut list. */
+#planner-workspace .mf3d-cutlist[open][data-detail-view]{width:min(1070px,calc(100% - 28px));max-height:62%}
+#workspace-cutlist .mf-register-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 12px}
+#workspace-cutlist .mf-reg-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#workspace-cutlist .mf-register-tools :is(button,input,select),#workspace-cutlist .mf-reg-details :is(button,input,select,textarea){background:#fff;color:#203e34;border:1px solid #ccd9cf;border-radius:6px;font-size:12px;line-height:1.35;min-height:30px;padding:5px 8px;max-width:100%;margin:0;width:auto}
+#workspace-cutlist .mf-register-tools button[aria-pressed=true],#workspace-cutlist .mf-register-tools button:hover,#workspace-cutlist .mf-reg-details button:hover{background:#e2eee7;color:#173b2b}
+#workspace-cutlist .mf-register-tools small:not(:empty){width:100%;font-size:12px;color:#75421d}
+#workspace-cutlist .mf-register-tools input[type=search]{flex:1;min-width:145px}
+#workspace-cutlist .mf-reg-filters{margin:0;border:0;padding:0}
+#workspace-cutlist .mf-reg-filters[open]{width:100%}
+#workspace-cutlist :is(.mf-reg-filters,.mf-reg-details) label{display:inline-flex;gap:6px;align-items:center;margin:5px 9px 5px 0;font-size:12px}
+#workspace-cutlist .mf-reg-body input[type=checkbox],#workspace-cutlist .mf-reg-filters input[type=checkbox]{width:15px;min-height:15px;height:15px;margin-right:5px;vertical-align:middle;accent-color:#29674f}
+#workspace-cutlist[data-detail-view] .mf-reg-body{display:grid;grid-template-columns:minmax(232px,31%) minmax(0,1fr);align-items:start}
+#workspace-cutlist .mf-reg-details{padding:10px 14px;max-height:38vh;overflow:auto;background:#f1f5f0;color:#253f34;line-height:1.4;font-size:12px;overflow-wrap:anywhere}
+#workspace-cutlist .mf-reg-details :is(button,input:not([type=checkbox]),textarea,select){display:block;width:100%;margin-top:5px;box-sizing:border-box}
+#workspace-cutlist .mf-reg-details :is(p,small){display:block;margin:5px 0;font-size:12px}
+#workspace-cutlist .mf-reg-details summary,#workspace-cutlist .mf-reg-filters summary{padding:6px 0;font-size:12px;cursor:pointer;color:#2d5a48}
+#workspace-cutlist .mf-reg-details details{padding:0;margin:6px 0;border:0;background:transparent}
+#workspace-cutlist .mf-reg-details svg{display:block;width:100%;height:auto;max-height:190px;background:#fff;margin:6px 0;touch-action:none}
+#workspace-cutlist .mf-reg-details [role=button]{cursor:pointer}
+#workspace-cutlist .mf-reg-legend{display:flex;flex-wrap:wrap;gap:5px}
+#workspace-cutlist .mf-reg-legend span{border-left:6px solid;padding-left:4px}
+#planner-workspace #workspace-cutlist #cutlist{max-height:38vh;overflow:auto;min-width:0;margin:0 10px 8px}
+#workspace-cutlist #cutlist table{min-width:940px;width:100%;table-layout:auto;font-size:12px;line-height:1.35}
+#workspace-cutlist #cutlist thead{position:sticky;top:0;z-index:1;background:#f1f5f0}
+#workspace-cutlist #cutlist :is(th,td){text-align:left;padding:7px;overflow-wrap:anywhere}
+#workspace-cutlist #cutlist td:nth-child(1){min-width:125px}
+#workspace-cutlist #cutlist td:nth-child(5){white-space:nowrap;min-width:65px}
+#workspace-cutlist #cutlist tr[data-item]{cursor:pointer}
+#workspace-cutlist #cutlist tr[data-item]:hover td{background:#f9f4e7}
+#workspace-cutlist #cutlist tr[aria-selected=true] td{background:#d7e9dd;color:#173b2d}
+#workspace-cutlist #cutlist tr[data-hidden-part] td{color:#69756f;font-style:italic}
+#workspace-cutlist #cutlist tr.mf-reg-group td{background:#eef1eb;font-weight:600}
+#workspace-cutlist :is(.mf-reg-details,tr)[hidden]{display:none!important}
+@media(max-width:780px){
+ #workspace-cutlist[data-detail-view] .mf-reg-body{grid-template-columns:minmax(0,1fr)}
+ #workspace-cutlist .mf-reg-details{max-height:27vh}
+ #workspace-cutlist .mf-reg-details svg{max-height:130px}
+ #planner-workspace #workspace-cutlist #cutlist{max-height:26vh}
+}
