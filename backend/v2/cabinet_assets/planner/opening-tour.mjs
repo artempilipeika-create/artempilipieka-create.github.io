@@ -82,7 +82,11 @@ export class OpeningTour{
   const m=this.p.motion,r=this.report;
   m.reset();m.show(r.id);m.bindHidden(r.hidden);m.defaultDegrees=0;m.door=1;
   m.angles=new Map(row.angles);
-  if(row.key){
+  if(row.pullout){
+   m.pullouts.set(row.pullout.id,{box:row.pullout.box,current:row.travel*progress,target:row.travel});
+  }else if(row.vento){
+   m.vento.set(row.vento,{current:row.degrees*progress,target:row.degrees});
+  }else if(row.key){
    if(row.coupeTarget){m.coupeTarget=row.coupeTarget;m.coupePose=row.coupeTarget.shift.map(v=>v*Math.min(1,progress*2));progress=Math.max(0,progress*2-1);}
    m.requested=row.key;m.limit=row.limit;
    if(m.hostKey&&row.key==='0-2'){
@@ -105,9 +109,10 @@ export class OpeningTour{
   const start=performance.now();
   const animate=()=>{
    const elapsed=performance.now()-start,t=reduced?1:Math.min(1,elapsed/620);
-   const back=row.key&&!reduced?Math.min(1,Math.max(0,(elapsed-1040)/450)):0;
+   const interior=row.key||row.vento||row.pullout;
+   const back=interior&&!reduced?Math.min(1,Math.max(0,(elapsed-1040)/450)):0;
    this.pose(row,t*t*(3-2*t)*(1-back));this.p.invalidate();
-   if(reduced||elapsed>=(row.key?1490:1040))this.timer=setTimeout(()=>this.next(index+1),reduced?160:60);
+   if(reduced||elapsed>=(interior?1490:1040))this.timer=setTimeout(()=>this.next(index+1),reduced?160:60);
    else this.timer=setTimeout(animate,33);
   };
   animate();

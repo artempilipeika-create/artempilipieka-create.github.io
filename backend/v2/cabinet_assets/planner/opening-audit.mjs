@@ -2,7 +2,10 @@ import {angleLimit,clearanceSession,contactAdvice,drawerStroke,slidingKey,viewin
 import {localPoint} from './blank-bindings.mjs';
 import {installedPulls} from './project-checks.mjs';
 const number=n=>String(Math.round(n*10)/10).replace('.',',');
-export const hasMotion=it=>viewingDoor(it)||slidingKey(it);
+import {straightModel,strokeName,strokeMessage} from './pullout-view.mjs';
+import {isVento} from './vento-preview.mjs';
+export const hasMotion=it=>viewingDoor(it)||slidingKey(it)||it.item_id?.endsWith(':top')&&
+ it.assistant_carcass?.spec?.fittings?.some(f=>straightModel(f)||isVento(f));
 
 export function testOpenings({group,items,entries,room,id,s,position,placed,built,handles}){
  const angles=new Map(),motion={id,audit:true,degrees:key=>angles.get(key)??0};
@@ -16,7 +19,9 @@ export function testOpenings({group,items,entries,room,id,s,position,placed,buil
  const issues=[...new Set([...(built.drawerIssues??[]),...(built.rodIssues??[])])];
  if(built.hingeConflicts?.length&&!issues.length)issues.push('Проверьте пересечения петель с наполнением.');
  for(const leaf of group.filter(viewingDoor)){
-  const limit=angleLimit(leaf),{degrees,contact}=session.swing(leaf,0,limit);
+  const upper=leaf.item_id.startsWith(id+':mezz-door-')&&(s.liftFront??s.surround?.upper);
+  const limit=upper?.opening==='lift'?Math.min(upper.liftAngle??90,angleLimit(leaf)):angleLimit(leaf);
+  const {degrees,contact}=session.swing(leaf,0,limit);
   const extra=contact&&session.wallAllowance(leaf,contact.obstacle,limit);
   const name=viewingDoorLabel(leaf);
   angles.set(leaf.item_id,degrees);
@@ -26,6 +31,22 @@ export function testOpenings({group,items,entries,room,id,s,position,placed,buil
  // Keep each leaf's full opening check above. For internal drawers use
  // 90° on both doors, or the real stop if a wall/limiter intervenes.
  const fullAngles=new Map(angles);
+ for(const f of s.fittings??[]){
+  if(!straightModel(f)&&!isVento(f))continue;
+  if(s.coupeMS161){issues.push(strokeName(f)+' · проверьте проход между створками купе вручную.');continue;}
+  try{
+   const base={id:id+':top',angles:new Map(angles)};
+   if(isVento(f)){
+    const {degrees,contact}=session.vento(f.id,0,90);
+    rows.push({...base,vento:f.id,degrees,hit:contact,point:mark(contact),
+     text:'Пантограф VENTO '+f.variant+' · предварительно '+number(degrees)+'° из 90° · ось оценочная'+(contact?' · мешает '+contact.obstacle:'')});
+   }else{
+    const result=session.pullout(f.id);
+    rows.push({...base,pullout:result.fit,travel:result.travel,hit:result.contact,point:mark(result.contact),
+     text:strokeMessage(result)+' · по габариту при открытых фасадах'});
+   }
+  }catch(error){issues.push(strokeName(f)+' · '+error.message);}
+ }
  const keys=new Set(group.map(slidingKey).filter(Boolean));
  const hidden=s.drawerBanks?.[0]?.hidden;
  if(hidden)motion.hostKey='0-'+hidden.behind;
@@ -44,7 +65,7 @@ export function testOpenings({group,items,entries,room,id,s,position,placed,buil
   rows.push({key,id:item?.item_id,hit,point:mark(hit),angles:new Map(angles),limit,hostLimit:motion.hostLimit,
     coupeTarget:motion.coupeTarget,text:name+check+' · '+number(stroke*limit)+' из '+number(stroke)+' мм'+(hit?' · '+(hit.moving??name)+' задевает '+hit.obstacle+(behindReturn?' · остаток хода '+number(stroke*(1-limit))+' мм':''):'')});
  }
- for(const row of rows)if(row.hit)row.text+='.'+contactAdvice(row.hit,!!row.key);
+ for(const row of rows)if(row.hit)row.text+='.'+contactAdvice(row.hit,!!(row.key||row.pullout||row.vento));
  return {id,rows,issues,placed,hidden};
 }
 

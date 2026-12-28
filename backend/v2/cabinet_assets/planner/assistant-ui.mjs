@@ -14,7 +14,7 @@ import {showAlignment} from './front-alignment.mjs';
 import {heightControl,updateHeights,toggleVisiblePost,surroundControls,upperFrontTabs,upperFrontControls,wireBodySizing} from './wardrobe-surround-ui.mjs';
 import {doorControls,facadeHandleControls,setDoorShelf,wireHandleDrag} from './wardrobe-door-ui.mjs';
 import {wireHingeDrag} from './wardrobe-hinge-ui.mjs';
-import {wireDrawerBand} from './wardrobe-interior-ui.mjs';
+import {wireDrawerBand,wireDepthGuideChoice} from './wardrobe-interior-ui.mjs';
 import {selectFace} from './handle-groups.mjs';
 import {localToeChoices} from './furniture-placement-ui.mjs';
 import {editingCommand} from './wardrobe-commands.mjs';
@@ -31,7 +31,7 @@ import {roomReady} from './room-plan.mjs';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
 import {layoutHistory} from './history-ui.mjs';
 import {draftEstimate} from './estimate-details.mjs';
-import {wirePanelMenu} from './cabinet-workspace.mjs';
+import {wirePanelMenu,compactSteps,saveSteps} from './cabinet-workspace.mjs';
 import {fitIssue,checkHinge} from './hardware-fit.mjs';
 import {fitsPull} from './handle-groups.mjs';
 import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.mjs';
@@ -142,9 +142,9 @@ export class AssistantUI{
   this.steps=WARDROBE_STEPS.map((name,i)=>{const b=button((i+1)+'. '+name,()=>this.go(i));this.nav.append(b);return b;});
   this.shelfMode=el('label','Полки в наполнении');this.shelfMode.className='assistant-shelf-mode';
   this.compact=el('input');this.compact.type='checkbox';this.shelfMode.prepend(this.compact);this.nav.append(this.shelfMode);
-  try{this.compact.checked=localStorage.getItem('mf.wardrobe.compactSteps')==='1';}catch{}
+  this.compact.checked=compactSteps(this.app?.bridge?.userId?.());
   this.compact.onchange=()=>{
-   try{localStorage.setItem('mf.wardrobe.compactSteps',this.compact.checked?'1':'0');}catch{}
+   saveSteps(this.app?.bridge?.userId?.(),this.compact.checked);
    this.configureSteps();
    if(this.step===1&&this.compactSteps){this.step=2;this.interior='shelf';}
    this.render();
@@ -237,6 +237,7 @@ export class AssistantUI{
   this.dialog.toggleAttribute('data-desk',this.isDesk);
   this.dialog.querySelector('#assistant-title').textContent=photoPlan?name+' по фото':this.isDesk||this.isDresser?name:this.isCoupe?'Собрать шкаф-купе':'Собрать шкаф';
   this.mode.setAttribute('aria-label',this.isDesk?'Действие со столом':isCabinet?'Действие с тумбой':this.isDresser?'Действие с комодом':'Действие со шкафом');
+  if(this.compact)this.compact.checked=compactSteps(this.app?.bridge?.userId?.());
   AssistantUI.prototype.configureSteps.call(this);
   if(!photoPlan){
    try{const c=selectedCarcass(this.app.adapter);if(c&&['shelves','divided'].includes(c.metadata.spec.recipe)&&Boolean(c.metadata.spec.dresser)===this.isDresser&&Boolean(c.metadata.spec.desk)===this.isDesk&&Boolean(c.metadata.spec.coupeMS161)===this.isCoupe)this.current=c;}catch(error){if(mode==='update'){this.app.adapter.status(error.message);return;}}
@@ -330,7 +331,7 @@ export class AssistantUI{
     ??fronts.find(i=>!this.app.bridge.material(i.body_variant_id));
   const savedTop=this.isDesk&&c?.items.find(i=>i.item_id===c.metadata.group_id+':top')?.body_variant_id;
   if(!this.materials.front)this.loadMaterial('front',savedFront?.body_variant_id||savedTop||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.front_variant_id);
-  if(!this.materials.drawer)this.loadMaterial('drawer',c?.items.find(i=>/:drawer-\d+-\d+-side-left$/.test(i.item_id))?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
+  if(!this.materials.drawer)this.loadMaterial('drawer',c?.items.find(i=>i.blank_thickness_mm===18&&/:drawer-\d+-\d+-side-(?:left|right)$/.test(i.item_id))?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
   const kits=c?.items.filter(i=>i.drawer_kit)||[];
   if(!this.materials.metal&&kits.length){
    // A saved uniform manual board also applies to a newly added pedestal.
@@ -676,6 +677,7 @@ export class AssistantUI{
    }
    this.fields[key]=input.value===''?NaN:Number(input.value);this.changed();
   };wrap.append(input);this.form.append(wrap);
+  if(key==='depth'&&!this.isDresser&&!this.isDesk)wireDepthGuideChoice(this,input,wrap);
  }
  select(parent,label,choices,value,change){
   const wrap=el('label',label),s=el('select');s.setAttribute('aria-label',label);
@@ -1295,7 +1297,7 @@ export class AssistantUI{
   notice.setAttribute('role','status');
   box.className='production-gaps';box.dataset.builtInFrame='';box.open=!!b||!!this.showBuiltIn;
   box.ontoggle=()=>{if(box.isConnected)this.showBuiltIn=box.open;};
-  box.append(el('summary','Встроенный шкаф и опоры у стен'),el('small','Для открытых секций без задней стенки. Габариты задают проём. Исключённые детали не попадают в раскрой.'));
+  box.append(el('summary','Встроенный шкаф и опоры у стен'),el('small','Для секций без задней стенки. Оставьте обе боковины для распашных фасадов, дно и боковины для опор. Штанги можно поставить между двумя стойками. Исключённые детали не попадают в раскрой.'));
   const update=(edit,rollback)=>{
    const draft=structuredClone(f);
    try{
@@ -1569,7 +1571,7 @@ export class AssistantUI{
   if(this.materials.metal)options.metalMaterialId=this.materials.metal.variant_id;
   if(this.isDesk||this.mode.value==='create'||this.materialChanged.front||!this.current?.items.some(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1),i.assistant_carcass?.spec)))options.frontMaterialId=this.materials?.front?.variant_id;
   if(this.mode.value==='create'||this.materialChanged.body||this.resetShelfMaterials)options.bodyMaterialId=this.materials?.body?.variant_id||null;
-  if(this.fields.thickness!==18&&(this.mode.value==='create'||this.materialChanged.drawer||!this.current?.items.some(i=>/:drawer-\d+-\d+-side-left$/.test(i.item_id))))options.drawerMaterialId=this.materials?.drawer?.variant_id;
+  if(this.fields.thickness!==18&&(this.mode.value==='create'||this.materialChanged.drawer||!this.current?.items.some(i=>i.blank_thickness_mm===18&&/:drawer-\d+-\d+-side-(?:left|right)$/.test(i.item_id))))options.drawerMaterialId=this.materials?.drawer?.variant_id;
   if(this.mode.value==='create'||this.materialChanged.back||!this.current?.items.some(i=>i.item_id.endsWith(':back')||(i.item_id.includes(':back-section-')||i.item_id.includes(':back-grid-'))&&i.blank_thickness_mm<10))options.backMaterialId=this.materials?.back?.variant_id||null;return options;
  }
  preparePlan(action,spec,fields,options){

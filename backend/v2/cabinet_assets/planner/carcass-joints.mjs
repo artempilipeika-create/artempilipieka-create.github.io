@@ -28,7 +28,7 @@ export const fittings = {
   cam: ['Эксцентриковая Стяжка.fr3d','0f16c55b1530f9e49d3208b7e5b17d58076c491658bd01d5a3110850da36291c'],
   dowel: ['Шкант.fr3d','9b2679f72e617fd3eb989d95f65b5c2f5ac979380e2963d8cb272228597f6589']
 };
-const shelfConfirmats = {
+export const shelfConfirmats = {
   16: ['MF_confirmat_7x50_side_16.fr3d','fcb9117249ea0270cdb9bf4e9fb0a7a1396a4d567fe66413743b1d3ae174551c'],
   25: ['MF_confirmat_7x50_side_25.fr3d','4a150593daa0c051c43999785038ee084a2f38cbdde758fede483902e4933b72']
 };

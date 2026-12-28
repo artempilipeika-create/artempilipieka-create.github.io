@@ -1,8 +1,11 @@
 import os
 import subprocess
 
+import pytest
+
 from backend.v2.three_d_api import Scene, normalized_project_scene
 from backend.v2.three_d_document import hardware_for
+from backend.v2.wardrobe_estimate import rod_lengths
 
 
 def test_built_in_wardrobe_shells_round_trip_and_match_the_wall_schedule(tmp_path):
@@ -18,6 +21,19 @@ def test_built_in_wardrobe_shells_round_trip_and_match_the_wall_schedule(tmp_pat
             continue
         removed = set(spec['builtIn']['omit'])
         assert not removed.intersection(parts)
+        if path.name.startswith('rail-'):
+            rail = [r for p in parts.values() for r in hardware_for(p)[0] if r['article']=='22109']
+            assert len(rail)==1 and rail[0]['qty']==1
+            from backend.v2.assistant_model import CarcassDesign
+            from backend.v2.three_d_document import WARDROBE_RODS
+            width = CarcassDesign.model_validate(spec).clear_widths()[spec['rods'][0]['section']]
+            assert list(rod_lengths(spec))[0][1] == width-WARDROBE_RODS['22109']['cutAllowance']
+            if path.name=='rail-4.json':
+                broken=scene.model_dump(mode='json')
+                broken['items']=[row for row in broken['items'] if not row['item_id'].endswith(':divider-1')]
+                with pytest.raises(ValueError,match='опорная стойка'):
+                    Scene.model_validate(broken)
+            continue
         for key, part in parts.items():
             rows, note = hardware_for(part)
             if key.startswith('shelf-') and not part.get('blank_binding'):
@@ -28,4 +44,4 @@ def test_built_in_wardrobe_shells_round_trip_and_match_the_wall_schedule(tmp_pat
             if key in ('top', 'bottom'):
                 sides = 2 - len(removed.intersection({'left','right'}))
                 assert sum(r['qty'] for r in rows) == sides * 2
-    assert len(list(tmp_path.glob('*.json'))) == 19
+    assert len(list(tmp_path.glob('*.json'))) == 25

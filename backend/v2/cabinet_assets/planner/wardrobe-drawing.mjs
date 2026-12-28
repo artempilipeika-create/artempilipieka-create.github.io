@@ -501,8 +501,12 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    const item=built.parts.find(part=>part.key==='custom-'+p.id)?.item;
    if(!item||!/^[a-f0-9]{10}$/.test(p.id))continue;
    const q=panel(item),x=X(q.x),y=Y(q.y+q.h),w=q.w*k,h=q.h*k;
-   handles+='<g role="button" aria-label="Собственная деталь '+p.length+' × '+p.width+' мм'+(p.positionLocked?' · положение зафиксировано':'')+'" aria-pressed="false" tabindex="0" data-own-panel="'+p.id+'" data-scale="'+k+'" cursor="'+(p.positionLocked?'default':'move')+'"><title>'+(p.positionLocked?'Положение зафиксировано. ':'')+'Двойной щелчок для размеров. Потяните за угол для изменения размера</title>'+
+   const edge=(a,b,c,d,dir)=>'<path d="M'+num(a)+' '+num(b)+'L'+num(c)+' '+num(d)+'" data-own-resize="'+dir+'" stroke="transparent" stroke-width="2.6" fill="none" pointer-events="stroke" cursor="'+(dir==='left'||dir==='right'?'ew':'ns')+'-resize"/>';
+   const ends=(p.axis!=='side'&&w>9?edge(x+w,y,x+w,y+h,'right')+(p.positionLocked?'':edge(x,y,x,y+h,'left')):'')+
+     (p.axis!=='horizontal'&&h>9?edge(x,y,x+w,y,'top')+(p.positionLocked?'':edge(x,y+h,x+w,y+h,'bottom')):'');
+   handles+='<g role="button" aria-label="Собственная деталь '+p.length+' × '+p.width+' мм'+(p.positionLocked?' · положение зафиксировано':'')+'" aria-pressed="false" tabindex="0" data-own-panel="'+p.id+'" data-scale="'+k+'" cursor="'+(p.positionLocked?'default':'move')+'"><title>'+(p.positionLocked?'Положение зафиксировано. ':'')+'Двойной щелчок для размеров. Потяните за край или угол для изменения размера</title>'+
     '<rect x="'+num(x)+'" y="'+num(y)+'" width="'+num(w)+'" height="'+num(h)+'" fill="transparent" pointer-events="all"/>'+
+    ends+
     '<circle data-own-resize="" cx="'+num(x+w)+'" cy="'+num(y)+'" r="2" fill="#326e89" pointer-events="all" cursor="'+(p.axis==='side'?'ns':p.axis==='horizontal'?'ew':'nesw')+'-resize"/></g>';
  }
  if(view==='sections'&&s.builtIn){

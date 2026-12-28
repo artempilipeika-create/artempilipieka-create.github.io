@@ -4,7 +4,7 @@ import {bankSupportKey,returnSide,sectionOf} from './wardrobe-layout.mjs';
 import aks from './aks-wardrobe.json' with {type:'json'};
 import prime from './wardrobe-prime.json' with {type:'json'};
 import joinery from './prime-drawer-joinery.json' with {type:'json'};
-import {fittings,nativeCarcassJoints} from './carcass-joints.mjs';
+import {fittings,nativeCarcassJoints,shelfConfirmats} from './carcass-joints.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {doorSide} from './wardrobe-door-layout.mjs';
 import {doorHinges} from './wardrobe-hinges.mjs';
@@ -61,7 +61,7 @@ function faceScrews(face,fore,at,add,front,height){
  }
  const inset=Math.min(100,usable/4);
  const positions=[screwX-usable/2+inset,screwX,screwX+usable/2-inset];
- for(const x of positions)add('face',aks.joints.face,'Шуруп AKS 5×30 · '+face.name,[fore,face],x,screwY,front-18);
+ for(const x of positions)add('face',aks.joints.face,'Шуруп AKS 5×30 · '+face.name,[fore,face],x,screwY,front-fore.depth);
  return {positions,y:screwY};
 }
 
@@ -258,7 +258,7 @@ export function wardrobeHardware(items){
    Object.assign(screw,{article:'12867',rotation:(rotation+yaw)%360});
   };
   const joint=(kind,host,joined,x,y,z,yaw,roll=0,back=false)=>{
-   const [source_file,source_sha256]=fittings[kind];
+   const [source_file,source_sha256]=(kind==='confirmat'&&host.blank_axis==='side'&&shelfConfirmats[host.width])||fittings[kind];
    out.push({name:source_file.slice(0,-5)+' · '+joined.name,joint_part:kind,source_file,source_sha256,
     host_blank_id:host.item_id,joined_panel_id:joined.item_id,position:{...worldPoint({x,z},rotation),y},
     rotation:(rotation+yaw)%360,joint_roll_deg:roll,...(back?{joint_back_face:true}:{}),elastic_resize:false});
@@ -323,7 +323,13 @@ export function wardrobeHardware(items){
      Object.assign(add('rail',source,label,[host,sideParts[k]],mount,ax,front),{article:cat.article,length_mm:L});
      const inset=Math.min(50,left.height/3);
      for(const end of [fore,rear])for(const level of [y+inset,y+left.height-inset]){
-      add('bolt',aks.joints[k?'boltRight':'boltLeft'],'Конфирмат 7×50 · '+end.name,[sideParts[k],end],box,level,at(end).z);
+      if(definition.wood16&&sideParts[k].width===16){
+       // The side-16 native joint uses the inner contact face as its origin,
+       // exactly as for an inset cabinet back. The AKS 18 fixture starts outside.
+       const contact=box+sign*16;
+       if(!close(contact,at(end).x-sign*end.width/2))throw Error('Не совпадают торец стенки и внутренняя пласть боковины шуфляды.');
+       joint('confirmat',sideParts[k],end,contact,level,at(end).z,0,k?180:0,true);
+      }else add('bolt',aks.joints[k?'boltRight':'boltLeft'],'Конфирмат 7×50 · '+end.name,[sideParts[k],end],box,level,at(end).z);
      }
     }
     faceScrews(face,fore,at,add,front,y+left.height/2);

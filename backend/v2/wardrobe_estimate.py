@@ -27,7 +27,7 @@ from .estimate_drilling import drill_key
 from .material_prices import GLASS_MATERIALS, glass_price_key, HARDWARE_UNITS, hardware_price_key
 from .sales_hardware import module_hardware, purchasing_rows
 from .assistant_model import HANGERS, hanger_article, WALL_DRYERS, LOWER_DRYERS
-from .three_d_document import WARDROBE_RODS, with_installed_drawer_depths
+from .three_d_document import WARDROBE_RODS, rod_host_key, with_installed_drawer_depths
 from .wardrobe_lighting_kit import project_lighting_kits, pack_lengths
 
 DATA = Path(__file__).with_name('estimate_data')
@@ -748,6 +748,10 @@ def rod_lengths(spec):
         w, extra = divmod(inner-t*(n-1),n)
         widths = [w+int(i<extra) for i in range(n)]
     design = None
+    if spec.get('builtIn') or any(fit.get('stock') for fit in (spec.get('partFits') or {}).values() if fit):
+        from .assistant_model import CarcassDesign
+        design = CarcassDesign.model_validate(spec)
+        widths = design.clear_widths()
     for rod in spec.get('rods') or []:
         width = widths[rod['section']]
         if rod.get('bridge') or rod.get('nested') is not None:
@@ -849,7 +853,7 @@ def hardware_costs(scene, book, prices, drilling, lines, geometry=None):
             if feet.get('layout')!='width' or central:
                 rows += [dict(article=sku,name=label,unit='pcs',qty=2) for sku,label in (
                     ('118779','Регулятор уровня М6 чёрный'),('106466','Муфта регулятора М6 вбиваемая'))]
-        if item['item_id'].endswith(':top') and (spec.get('rods') or ((spec.get('surround') or {}).get('upper') or {}).get('rods')):
+        if item['item_id'].endswith(':'+rod_host_key(spec)) and (spec.get('rods') or ((spec.get('surround') or {}).get('upper') or {}).get('rods')):
             rows=[r for r in rows if r['article'] not in WARDROBE_RODS]
             for sku, length, holder in rod_lengths(spec):
                 cuts[sku].append((length,item['item_id']))

@@ -1,5 +1,21 @@
 // Local preferences only. Do not copy display choices into cabinet specifications.
 const key='mf.wardrobe.workspace.v1';
+const oldStepsKey='mf.wardrobe.compactSteps';
+function stepKey(account){
+ return account?oldStepsKey+'.'+encodeURIComponent(String(account)):oldStepsKey;
+}
+let selectedSteps=new Map();
+export function compactSteps(account){
+ const own=stepKey(account);
+ if(selectedSteps.has(own))return selectedSteps.get(own);
+ try{return (localStorage.getItem(own)??localStorage.getItem(oldStepsKey))==='1';}
+ catch{return false;}
+}
+export function saveSteps(account,compact){
+ const own=stepKey(account);
+ selectedSteps.set(own,compact);
+ try{localStorage.setItem(own,compact?'1':'0');return true;}catch{return false;}
+}
 const make=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const action=(text,onclick)=>Object.assign(make('button',text),{type:'button',onclick});
 let session;
@@ -56,6 +72,20 @@ export function mousePreferences(parent){
    orbit.add(new Option(name,value));
  orbit.value=settings.orbit;
  const label=make('label','Вращение 3D');label.append(orbit);
+ const stages=make('select'),stepLabel=make('label','Анкета распашного шкафа');
+ const planner=globalThis.MF_PLANNER,account=planner?.bridge?.userId?.();
+ stages.add(new Option('5 шагов · Полки отдельно','5'));
+ stages.add(new Option('4 шага · Полки в наполнении','4'));
+ stages.value=compactSteps(account)?'4':'5';
+ stages.onchange=()=>{
+  const enabled=stages.value==='4',wizard=planner?.assistant;
+  status.textContent=saveSteps(account,enabled)?'Сохранено в этом браузере для вашей учётной записи.':'Выбор действует до закрытия страницы.';
+  if(wizard?.compact){
+   wizard.compact.checked=enabled;
+   if(wizard.dialog?.open&&!wizard.shelfMode.hidden)wizard.compact.onchange();
+  }
+ };
+ stepLabel.append(stages,make('small','Корпус · Наполнение · Фасады · Материалы. В четырёх шагах управление полками находится в «Наполнении».'));
  const checkbox=(option,title)=>{
   const label=make('label'),input=make('input');input.type='checkbox';input.checked=settings[option];
   input.onchange=()=>update({[option]:input.checked});
@@ -68,7 +98,7 @@ export function mousePreferences(parent){
  }
  describe();orbit.onchange=()=>update({orbit:orbit.value});
  status.setAttribute('role','status');
- dialog.append(make('h2','Чертёж и мышь'),label,help,
+ dialog.append(make('h2','Чертёж и мышь'),stepLabel,label,help,
    checkbox('menus','Быстрое меню при выборе на чертеже'),
    checkbox('drawing','Начинать новый распашной шкаф с пустого чертежа'),
    status,action('Готово',()=>dialog.close()));

@@ -1394,14 +1394,15 @@
       coords.every(([u,v,t])=>inside(u,c.offset||0,(c.offset||0)+c.width)&&
         inside(v,c.start||0,host.blank_length_mm-(c.end||0))&&inside(c.face?T-t:t,0,c.depth)));
   }
-  // Only a 3 mm floor inside the four measured grooves of its own drawer.
+  // Only the specified HDF sheet inside the measured grooves of its own drawer.
   function fittedDrawerFloor(a,b,box,other){
-    const floor=a.blank_thickness_mm===3?a:b,host=floor===a?b:a;
-    if(floor.blank_thickness_mm!==3||floor.blank_axis!=='horizontal'||!host.blank_machining?.length)return false;
+    const floor=a.blank_thickness_mm===3||a.blank_thickness_mm===4?a:b,host=floor===a?b:a;
+    if((floor.blank_thickness_mm!==3&&floor.blank_thickness_mm!==4)||floor.blank_axis!=='horizontal'||!host.blank_machining?.length)return false;
     const group=floor.assistant_carcass?.group_id;
     if(!group||host.assistant_carcass?.group_id!==group||host.rotation!==floor.rotation)return false;
     const row=/^drawer-(\d+)-(\d+)-bottom$/.exec(floor.item_id.slice(group.length+1));
-    if(!row||!floor.assistant_carcass.spec.drawerBanks?.[row[1]]?.faces?.[row[2]]?.floorGroove)return false;
+    const definition=row&&floor.assistant_carcass.spec.drawerBanks?.[row[1]]?.faces?.[row[2]];
+    if(!definition?.floorGroove||(definition.floorStock??3)!==floor.blank_thickness_mm)return false;
     const prefix=group+':drawer-'+row[1]+'-'+row[2]+'-',role=host.item_id.slice(prefix.length);
     if(!host.item_id.startsWith(prefix)||!['side-left','side-right','front','rear'].includes(role))return false;
     const side=role.startsWith('side-'),face=role==='side-left'||role==='front'?0:1;

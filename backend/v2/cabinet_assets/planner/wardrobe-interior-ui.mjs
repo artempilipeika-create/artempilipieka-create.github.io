@@ -14,6 +14,7 @@ import {planRods} from './wardrobe-rods.mjs';
 import {fittingCatalogue,planFitting} from './wardrobe-fittings.mjs';
 import {edgeLabels} from './panel-machining.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
+import {drawerWallRoles,drawerWallThickness,minDrawerWall} from './wardrobe-drawers.mjs';
 
 import joinery from './prime-drawer-joinery.json' with {type:'json'};
 
@@ -430,8 +431,8 @@ export function changeDrawerGuide(fields,slot,index,guide){
  if(face.floorGroove&&drawerGuide(bank,index).railFamily==='concealed')
   throw Error('Для PRIME требуется штатное дно ЛДСП 18 мм. Верните накладное дно ЛХДФ в настройках этой шуфляды перед сменой системы.');
  const resolved=drawerGuide(bank,index),concealed=resolved.railFamily==='concealed';
- if(face.rearStock&&concealed)
-  throw Error('Для PRIME верните заднюю стенку 16 мм к штатной толщине 18 мм.');
+ if((face.rearStock||face.wood16||face.floorStock)&&concealed)
+  throw Error('Для PRIME верните стенки 16 мм и дно к штатным толщинам.');
  if(face.panels?.bottom&&face.panels.bottom.thickness!==(concealed?18:3))
   throw Error('Для дна вручную выбран материал другой толщины. Сначала верните настройки дна по умолчанию или оставьте прежние направляющие.');
  if(face.panels?.front&&concealed&&resolved.faceFixing!=='plank')
@@ -485,8 +486,8 @@ function individualRails(ui,container,slot,index,bank,built){
    guide.faceFixing,value=>choose({...guide,faceFixing:value}));
  }
  const hidden=guide.railFamily==='concealed';
- const walls=face.rearStock?'Задняя стенка 16 мм, остальные 18 мм':'Стенки 18 мм';
- const structure=hidden?'Боковины, стенки и дно ЛДСП 18 мм.':walls+(face.floorGroove?', дно ЛХДФ 3 мм в пазу.':', накладное дно ЛХДФ 3 мм.');
+ const walls=face.wood16?'Слева, справа, спереди и сзади · '+drawerWallRoles.map(k=>drawerWallThickness(face,k)).join(' / ')+' мм':face.rearStock?'Задняя стенка 16 мм, остальные 18 мм':'Стенки 18 мм';
+ const structure=hidden?'Боковины, стенки и дно ЛДСП 18 мм.':walls+(face.floorStock?', дно ХДФ 4 мм в пазу.':face.floorGroove?', дно ЛХДФ 3 мм в пазу.':', накладное дно ЛХДФ 3 мм.');
  status.append(el('small',railDescription(current)+(current?' · ':'')+structure));
  control.append(status);container.append(control);
 }
@@ -505,13 +506,14 @@ export function drawerBoardControls(ui,container,slot,i,bank){
  };
  if(!face.system&&drawerGuide(bank,i).railFamily!=='concealed'||face.floorGroove){
   const groove=face.floorGroove,group=el('fieldset'),values={};
-  group.append(el('legend',groove?'Дно ЛХДФ 3 мм в пазу':'Накладное дно ЛХДФ 3 мм'));
+  const floor=face.floorStock??3;
+  group.append(el('legend',face.floorStock?'Дно ХДФ 4 мм в пазу':groove?'Дно ЛХДФ 3 мм в пазу':'Накладное дно ЛХДФ 3 мм'));
   const sketch=document.createElementNS('http://www.w3.org/2000/svg','svg');
   sketch.setAttribute('viewBox','0 0 280 60');sketch.setAttribute('width','100%');
   sketch.setAttribute('role','img');sketch.setAttribute('aria-label','Разрез боковины с накладным дном слева и дном в пазу справа');
   sketch.innerHTML='<g fill="#e0c498" stroke="#60492d"><path d="M22 4h23v32H22Z"/><path d="M162 4h23v13h-8v6h8v13h-23Z"/></g><g fill="#385e58"><rect x="25" y="36" width="82" height="4"/><rect x="178" y="19" width="77" height="4"/></g><g fill="currentColor" font-size="11"><text x="21" y="54">Накладное</text><text x="162" y="54">В пазу</text></g>';
   group.append(sketch,el('small','Пазы в четырёх стенках. Отступ от низа стенки. Проверьте монтажный зазор до дна каждого паза.'));
-  for(const [key,text,min,max] of [['width','Ширина',3,16],['depth','Глубина',2,(face.rearStock??18)-1],['offset','Отступ',1,14]]){
+  for(const [key,text,min,max] of [['width','Ширина',floor,16],['depth','Глубина',2,minDrawerWall(face)-1],['offset','Отступ',1,14]]){
    values[key]=millimetres(group,text+' паза, мм',groove?.[key],()=>{},{min,max});
   }
   values.clearance=millimetres(group,'Монтажный зазор, мм',groove?.clearance??1,()=>{},{min:0,max:16});
@@ -532,12 +534,12 @@ export function drawerBoardControls(ui,container,slot,i,bank){
    const rear=face.rearStock??18,x=10+rear*3,y=65-offset*3;
    profile.style.display='';
    profile.innerHTML='<path fill="#e0c498" stroke="#60492d" d="M10 3H'+x+'V'+(y-width*3)+'h-'+depth*3+'v'+width*3+'h'+depth*3+'V65H10Z"/>'+
-    '<rect x="'+(x-(depth-clearance)*3)+'" y="'+(y-9)+'" width="95" height="9" fill="#385e58"/>'+
+    '<rect x="'+(x-(depth-clearance)*3)+'" y="'+(y-floor*3)+'" width="95" height="'+floor*3+'" fill="#385e58"/>'+
     '<g fill="currentColor" font-size="11"><text x="164" y="21">Стенка '+rear+' мм</text><text x="164" y="39">Паз '+width+' × '+depth+' мм</text><text x="164" y="57">Отступ '+offset+' мм</text></g>';
    const side=ui.previewBuilt?.parts?.find(p=>p.key===prefix+'side-left')?.item;
    const back=ui.previewBuilt?.parts?.find(p=>p.key===prefix+'rear')?.item;
    const seat=depth-clearance;
-   report.textContent='Дно заходит в паз на '+seat+' мм.'+(side&&back?' Раскрой ЛХДФ '+(back.width+2*seat)+' × '+(side.depth-18-rear+2*seat)+' × 3 мм.':'');
+   report.textContent='Дно заходит в паз на '+seat+' мм.'+(side&&back?' Раскрой '+(floor===4?'ХДФ ':'ЛХДФ ')+(back.width+2*seat)+' × '+(side.depth-drawerWallThickness(face,'front')-rear+2*seat)+' × '+floor+' мм.':'');
    return true;
   };
   group.addEventListener('input',preview);preview();
@@ -545,7 +547,8 @@ export function drawerBoardControls(ui,container,slot,i,bank){
    if(!preview()){status.textContent=report.textContent;return;}
    apply(row=>{row.floorGroove=Object.fromEntries(Object.entries(values).map(([k,item])=>[k,item.valueAsNumber]));});
   }));
-  if(groove)group.append(action('Вернуть накладное дно',()=>apply(row=>{delete row.floorGroove;})));
+  if(face.floorStock)group.append(el('small','Для накладного дна сначала верните толщину 3 мм в настройках дна.'));
+  else if(groove)group.append(action('Вернуть накладное дно',()=>apply(row=>{delete row.floorGroove;})));
   panel.append(group);
  }
  const similar=bank.faces.flatMap((v,j)=>j!==i&&v.system===face.system?[j]:[]);
@@ -573,10 +576,25 @@ export function drawerBoardControls(ui,container,slot,i,bank){
   panel.append(repeat);
  }
  const choices=[['sides','Боковины','side-left'],['side-left','Левая боковина','side-left'],['side-right','Правая боковина','side-right'],['front','Передняя стенка','front'],['rear','Задняя стенка','rear'],['bottom','Дно','bottom']];
+ const wood=!face.system&&!face.dryer&&bank.layout&&drawerGuide(bank,i).railFamily!=='concealed';
+ const names={sides:'боковин',front:'передней стенки',rear:'задней стенки','side-left':'левой боковины','side-right':'правой боковины',bottom:'дна'};
+ if(wood){
+  const [l,r,f,b]=drawerWallRoles.map(k=>drawerWallThickness(face,k));
+  const scheme=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  scheme.setAttribute('viewBox','0 0 280 115');scheme.setAttribute('width','100%');
+  scheme.setAttribute('role','img');scheme.setAttribute('aria-label','Короб сверху. Слева '+l+', справа '+r+', спереди '+f+', сзади '+b+' мм');
+  scheme.innerHTML='<g stroke="#60492d" fill="#e0c498">'+
+    '<rect x="44" y="21" width="'+l+'" height="72"/><rect x="'+(236-r)+'" y="21" width="'+r+'" height="72"/>'+
+    '<rect x="'+(44+l)+'" y="21" width="'+(192-l-r)+'" height="'+b+'"/><rect x="'+(44+l)+'" y="'+(93-f)+'" width="'+(192-l-r)+'" height="'+f+'"/></g>'+
+    '<g fill="currentColor" text-anchor="middle" font-size="12"><text x="140" y="15">Сзади '+b+' мм</text>'+
+    '<text x="140" y="109">Спереди '+f+' мм</text><text x="23" y="61">'+l+'</text><text x="257" y="61">'+r+'</text>'+
+    '<text x="140" y="61">Дно '+(face.floorStock??3)+' мм</text></g>';
+  panel.append(scheme);
+ }
  for(const [role,title,key] of choices){
   const item=ui.previewBuilt?.parts?.find(p=>p.key===prefix+key)?.item;
   if(!item)continue;
-  const thickness=item.blank_thickness_mm,stored=face.panels?.[role];
+  const thickness=role==='sides'?drawerWallThickness(face,'sides'):item.blank_thickness_mm,stored=face.panels?.[role];
   const setting=stored?.thickness===thickness?stored:{thickness};
   const detail=el('details'),results=el('div'),fields=el('div'),input=el('input');
   const old=ui.current?.items?.find(it=>it.item_id===ui.sourceKeys?.get(prefix+key));
@@ -587,7 +605,8 @@ export function drawerBoardControls(ui,container,slot,i,bank){
   if(stored&&setting!==stored)detail.append(el('small','Предыдущий выбор сохранён для толщины '+stored.thickness+' мм.'));
   if(paired)detail.append(el('small','Индивидуальные материалы и кромки боковин имеют приоритет над парной настройкой.'));
   if(individual)detail.append(el('small','Без личного выбора применяются настройки пары боковин.'));
-  const rear=role==='rear'&&!face.system&&drawerGuide(bank,i).railFamily!=='concealed';
+  const rear=role==='rear'&&wood,thinFloor=wood&&role==='bottom'&&!!face.floorGroove;
+  const variable=wood&&(role!=='bottom'||thinFloor);
   const update=value=>apply(row=>{
    if(rear){
     if(value.thickness===16)row.rearStock=16;
@@ -596,15 +615,26 @@ export function drawerBoardControls(ui,container,slot,i,bank){
    row.panels={...row.panels};
    if(value.material||value.edges)row.panels[role]=value;
    else delete row.panels[role];
+   if(thinFloor){
+    if(value.thickness===4&&value.material)row.floorStock=4;else delete row.floorStock;
+   }
+   if(wood&&!rear&&role!=='bottom'){
+    if(role==='sides')for(const side of ['side-left','side-right']){
+     const current=row.panels[side];
+     if(current&&!current.material)current.thickness=value.thickness;
+    }
+    if(['side-left','side-right','front','sides'].some(k=>row.panels[k]?.thickness===16))row.wood16=true;
+    else delete row.wood16;
+   }
    if(!Object.keys(row.panels).length)delete row.panels;
   });
   input.type='search';input.placeholder='Артикул или название';input.setAttribute('aria-label',label+' · '+title+' · материал');
   let serial=0,stock=thickness;
-  if(rear){
-   ui.select(detail,label+' · толщина задней стенки',[['18','18 мм'],['16','16 мм']],String(thickness),v=>{
+  if(variable){
+   ui.select(detail,label+' · толщина '+names[role],thinFloor?[['3','3 мм'],['4','4 мм']]:[['18','18 мм'],['16','16 мм']],String(thickness),v=>{
     ++serial;stock=Number(v);results.textContent=stock===thickness?'':'Выберите материал '+stock+' мм для изменения толщины.';
    });
-   detail.append(el('small','Толщина меняется после выбора материала. Наружная глубина короба сохраняется.'));
+   detail.append(el('small',thinFloor?'Для ХДФ 4 мм нужен паз шириной от 4 мм. Толщина изменится после выбора материала.':'Толщина меняется после выбора материала. Наружные размеры короба и оси направляющих сохраняются.'));
   }
   const find=action('Найти материал',async()=>{
    const bridge=ui.app.bridge,token=++serial;
@@ -621,8 +651,8 @@ export function drawerBoardControls(ui,container,slot,i,bank){
   });
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();find.click();}};
   results.className='assistant-material-results';detail.append(input,find,results);
-  if(setting.material)detail.append(action(rear&&face.rearStock?'Вернуть материал 18 мм по умолчанию':'Материал по умолчанию',()=>{
-   const v={...setting};delete v.material;if(rear)v.thickness=18;update(v);
+  if(setting.material)detail.append(action(thinFloor&&face.floorStock?'Вернуть дно 3 мм по умолчанию':variable&&thickness===16&&!individual?'Вернуть материал 18 мм по умолчанию':'Материал по умолчанию',()=>{
+   const v={...setting};delete v.material;if(variable)v.thickness=thinFloor?3:individual?drawerWallThickness(face,'sides'):18;update(v);
   }));
   if(individual&&stored)detail.append(action('Вернуть настройки пары',()=>update({thickness})));
   if(thickness>=10){
@@ -997,6 +1027,71 @@ export function wireDrawerBand(ui){
  });
 }
 
+// Check the automatic sizes first. Retain every lock that still fits when
+// the whole assembly is rebuilt, including its hinges and spacer depths.
+export function depthGuidePlan(fields){
+ const locks=[];
+ for(const [slot,bank] of (fields.drawerBanks??[]).entries()){
+  if(!bank?.layout)continue;
+  const place='Секция '+(sectionOf(slot)+1)+' · ниша '+(levelOf(slot)+1)+(bank.columnOpening!=null?' · колонка '+(bankColumn(slot)+1):'');
+  if(bank.railLength!=null)locks.push({slot,index:null,key:'railLength',length:bank.railLength,title:place+' · блок'});
+  for(const [index,face] of bank.faces.entries()){
+   const length=face.guide?.railLength??face.guideLength;
+   if(length!=null)locks.push({slot,index,key:face.guide?'railLength':'guideLength',length,title:place+' · шуфляда '+(index+1)});
+  }
+ }
+ if(!locks.length)return null;
+ const owner=(f,{slot,index,key})=>{
+  const b=f.drawerBanks[slot];return index==null?b:key==='guideLength'?b.faces[index]:b.faces[index].guide;
+ };
+ const check=draft=>{try{return checkedBank(structuredClone(draft));}catch{return null;}};
+ if(check(fields))return null;
+ const draft=structuredClone(fields);
+ for(const lock of locks)delete owner(draft,lock)[lock.key];
+ let built=check(draft);
+ if(!built)return null;
+ const changes=[];
+ for(const lock of locks){
+  const setting=owner(draft,lock);
+  setting[lock.key]=lock.length;
+  const fitted=check(draft);
+  if(fitted)built=fitted;
+  else{delete setting[lock.key];changes.push(lock);}
+ }
+ if(!changes.length)return null;
+ for(const change of changes){
+  const bank=built.drawerBanks[change.slot],f=change.index==null?null:bank.faces[change.index];
+  const rows=f?[f]:bank.faces.filter((_,i)=>!draft.drawerBanks[change.slot].faces[i].guide&&!draft.drawerBanks[change.slot].faces[i].system);
+  change.result=[...new Set(rows.map(v=>v.metal?.kit?.length??v.rail?.length??bank.rail?.length).filter(Boolean))];
+ }
+ return {fields:draft,changes};
+}
+
+export function wireDepthGuideChoice(ui,input,wrap){
+ if(!ui.fields.drawerBanks?.some(Boolean))return;
+ let prior=ui.fields.depth,box;
+ input.addEventListener('input',()=>box?.remove());
+ input.addEventListener('change',()=>{
+  if(!input.isConnected||!input.validity.valid||!Number.isInteger(input.valueAsNumber)||input.valueAsNumber!==ui.fields.depth)return;
+  if(ui.previewBuilt){prior=ui.fields.depth;return;}
+  const plan=depthGuidePlan(ui.fields);
+  if(!plan)return;
+  const stamp=JSON.stringify(ui.fields);
+  const apply=next=>{
+   if(!input.isConnected||ui.busy)return;
+   if(stamp!==JSON.stringify(ui.fields)){box.remove();ui.output.textContent='Анкета изменилась. Проверьте глубину ещё раз.';return;}
+   ui.fields=next;ui.changed(true);
+  };
+  box=el('fieldset');box.dataset.depthGuideChoice='';
+  box.append(el('legend','Длина направляющих зафиксирована'),el('p','Для глубины '+ui.fields.depth+' мм возможен автоматический подбор. Замки пока сохранены.'));
+  for(const c of plan.changes)box.append(el('p',c.title+' · '+c.length+' мм → '+(c.result.length?c.result.join(' / ')+' мм':'авто')));
+  if(prior!==ui.fields.depth&&Number.isInteger(prior))
+   box.append(action('Вернуть глубину '+prior+' мм и сохранить замки',()=>apply({...ui.fields,depth:prior})));
+  box.append(action('Снять перечисленные замки и подобрать длину',()=>apply(plan.fields)));
+  wrap.after(box);
+ });
+}
+
 // A change of box can discard both a personal length and the block lock.
 // Compare the previous and proposed forms before committing either of them.
 export function drawerSystemLocks(bank,next){
@@ -1026,8 +1121,8 @@ export function drawerControls(ui,parent,section){
  if(levels.length>1)ui.select(box,'Ниша снизу вверх',levels,level,v=>selectNiche(ui,section,Number(v)));
  const pair=zone?.kind==='shelves';
  const multi=zone?.columns?.length>2;
- if(multi&&(zone.postRanges||zone.branches?.length||f.coupeMS161||f.bottomFit==='none')){
-   box.append(el('p','Выберите нишу обычного шкафа с дном и перегородками на всю высоту ниши.'),
+ if(multi&&(zone.branches?.length||f.coupeMS161||f.bottomFit==='none')){
+   box.append(el('p','Выберите нишу обычного шкафа с дном без вложенных перегородок.'),
      action('Настроить перегородку и полки',()=>{ui.interior='split';ui.render();}));return;
  }
  if(pair&&!f.drawerBanks?.[nicheSlot(section,level,column)]){
@@ -1095,8 +1190,8 @@ export function drawerControls(ui,parent,section){
    if(next?.faces.some((face,i)=>face.floorGroove&&(face.system||drawerGuide(next,i).railFamily==='concealed'))){
      ui.render();ui.output.textContent='Перед сменой системы верните накладное дно у шуфляд с пазами.';return;
    }
-   if(next?.faces.some((face,i)=>face.rearStock&&(face.system||drawerGuide(next,i).railFamily==='concealed'))){
-     ui.render();ui.output.textContent='Перед сменой системы верните штатные задние стенки 18 мм.';return;
+   if(next?.faces.some((face,i)=>(face.rearStock||face.wood16||face.floorStock)&&(face.system||drawerGuide(next,i).railFamily==='concealed'))){
+     ui.render();ui.output.textContent='Перед сменой системы верните штатные стенки 18 мм и накладное дно.';return;
    }
    const locked=drawerSystemLocks(bank,next);
    if(locked.length){

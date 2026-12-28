@@ -14,7 +14,9 @@ import {hingeCatalogue,installedSide} from './wardrobe-hinge-layout.mjs';
 import {doorLabel,doorSide} from './wardrobe-door-layout.mjs';
 import {drawerKit,metalTravel} from './workshop-drawer-kits.mjs';
 import {isVento,ventoPieces} from './vento-preview.mjs';
-import {panelFittings} from './wardrobe-fittings.mjs';
+import {panelFittings,slidesStraight} from './wardrobe-fittings.mjs';
+import {planRods} from './wardrobe-rods.mjs';
+import {installedShelfLevels} from './wardrobe-gola-shelves.mjs';
 import {drawerGuide} from './drawer-guides.mjs';
 
 const rad=Math.PI/180,zero=[0,0,0],epsilon=.00001;
@@ -54,7 +56,12 @@ export function foldPose(main,width,degrees){
  return {a,dx:p.dx+(c-1)*hingeX+s*hingeZ+(u-1)*x+v*z,
   dz:p.dz-s*hingeX+(c-1)*hingeZ-v*x+(u-1)*z};
 }
-export function hingePose(it,degrees){
+export function hingePose(it,degrees,downward=false){
+ // Optional viewing pose only. No hinge or drilling assembly is inferred.
+ if(downward){
+  const pitch=degrees*rad,z=it.depth/2;
+  return {a:0,pitch,dx:0,dy:z*Math.sin(pitch),dz:z*(1-Math.cos(pitch))};
+ }
  const side=mezzSide(it);
  if(lifts(it)){
   const pitch=-degrees*rad,c=Math.cos(pitch),sn=Math.sin(pitch),z=it.depth/2,h=it.height;
@@ -217,9 +224,9 @@ function meet(a,b,v){
  center[1]=(Math.max(ay[0],by[0])+Math.min(ay[1],by[1]))/2;
  return {time,point:center,moving:a.name,obstacle:b.name};
 }
-function shapes(it,angle=0,slide=0,group,frame){
+function shapes(it,angle=0,slide=0,group,frame,downward=false){
  const door=viewingDoor(it),base=-(it.rotation||0)*rad;
- const pose=door?hingePose(it,angle):{a:0,dx:0,dz:0};
+ const pose=door?hingePose(it,angle,downward):{a:0,dx:0,dz:0};
  const origin=point([pose.dx,pose.dy??0,pose.dz+slide],Math.cos(base),Math.sin(base),[it.x,it.elevation_mm??0,it.z]);
  const drawer=slidingKey(it);
  const name=door?viewingDoorLabel(it):drawer==='hutch'?'Шуфляда над столешницей':
@@ -317,7 +324,7 @@ export function drawerStroke(items,id,key){
 
 export function clearanceSession(items,entries,room,motion){
  const held=it=>motion.pinned?.get(it.assistant_carcass?.group_id);
- const audit=motion.audit||Boolean(motion.pinned?.size);
+ const audit=motion.audit||Boolean(motion.pinned);
  const group=it=>entries?.get(it.item_id)?.group;
  const own=it=>it.assistant_carcass?.group_id===motion.id;
  const leaves=items.filter(viewingDoor);
@@ -328,8 +335,9 @@ export function clearanceSession(items,entries,room,motion){
   try{frames.set(it,frameSolids(it));}
   catch{ /* invalid drafts use the stock envelope until the geometry is corrected */ }
  }
+ const downward=it=>(own(it)?motion:held(it))?.downward?.has(it.item_id);
  function movingLeaf(it,angle){
-  const parts=shapes(it,angle,0,group(it),frames.get(it)),second=returns.get(it.item_id);
+  const parts=shapes(it,angle,0,group(it),frames.get(it),downward(it)),second=returns.get(it.item_id);
   if(second){
    const pose=foldPose(it,second.depth,angle),base=-(it.rotation||0)*rad;
    const origin=point([pose.dx,0,pose.dz],Math.cos(base),Math.sin(base),[second.x,second.elevation_mm,second.z]);
@@ -399,11 +407,28 @@ export function clearanceSession(items,entries,room,motion){
  }
  // Keep the preview in the actual installed cabinet coordinate system. Check
  // doors, drawers, niche boards, neighbouring cabinets, room and other lifts.
- const installedFittings=[],fittingErrors=[];
+ const installedFittings=[],fittingErrors=[],rails=[];
+ function fittingBase(top){
+  return [top.x,top.elevation_mm-top.assistant_carcass.spec.height+top.assistant_carcass.spec.thickness,top.z];
+ }
+ function fittingBox(top,f,travel=0){
+  const [lo,end]=f.box,hi=[...end];hi[2]+=travel;
+  return {...placed(f.p.name,{lo,hi},-(top.rotation||0)*rad,fittingBase(top)),itemId:top.item_id};
+ }
  for(const top of items){
-  if(!top.item_id.endsWith(':top')||!top.assistant_carcass?.spec?.fittings?.some(isVento))continue;
+  const spec=top.assistant_carcass?.spec;
+  if(!top.item_id.endsWith(':top')||!spec)continue;
   const yaw=-(top.rotation||0)*rad,c=Math.cos(yaw),s=Math.sin(yaw);
-  const base=[top.x,top.elevation_mm-top.assistant_carcass.spec.height+top.assistant_carcass.spec.thickness,top.z];
+  const base=fittingBase(top);
+  if(spec.rods?.length)try{
+   const levels=installedShelfLevels(items,top.assistant_carcass.group_id);
+   for(const r of planRods(spec,levels)){
+    const [below,above,back,front]=r.product.bounds;
+    rails.push({...placed('Штанга AKS '+r.article,{lo:[r.left,r.y+below,r.z+back],
+     hi:[r.left+r.width,r.y+above,r.z+front]},yaw,base),itemId:top.item_id});
+   }
+  }catch(error){fittingErrors.push(error);}
+  if(!spec.fittings?.length)continue;
   let fittings;
   try{fittings=panelFittings(top,items);}catch(error){
    // An incompatible saved fitting must not disable the door and drawer views
@@ -411,25 +436,63 @@ export function clearanceSession(items,entries,room,motion){
    fittingErrors.push(error);continue;
   }
   for(const f of fittings){
-   const state=(own(top)?motion:held(top))?.vento?.get(f.id);
+   const view=own(top)?motion:held(top);
+   const state=isVento(f)?view?.vento?.get(f.id):null;
+   const pull=view?.pullouts?.get(f.id),travel=Math.max(pull?.target??0,pull?.current??0);
    const pose=angle=>ventoPieces(f,angle).map(piece=>placed('Пантограф VENTO '+f.p.article,
      piece,yaw,point(piece.origin,c,s,base),piece.pitch));
-   const stock=placed(f.p.name,{lo:f.box[0],hi:f.box[1]},yaw,base);
-   installedFittings.push({top,f,pose,state,stock});
+   const stock=fittingBox(top,f,travel);
+   installedFittings.push({top,f,pose,state,stock,travel});
   }
  }
- const lowered=installedFittings.flatMap(row=>row.state?.target?row.pose(row.state.target):[]);
+ const lowered=installedFittings.flatMap(row=>row.state?.target?row.pose(row.state.target):row.travel?[row.stock]:[]);
+ // One conservative straight-line envelope, directly in the cabinet's
+ // installed axes. A stroke is never inferred from the closed model depth.
+ function pullout(candidate){
+  if(fittingErrors.length)throw Error('Проверьте установку механизмов. '+fittingErrors[0].message);
+  const id=typeof candidate==='string'?candidate:candidate?.id;
+  const top=items.find(it=>own(it)&&it.item_id===motion.id+':top');
+  const f=typeof candidate==='string'?installedFittings.find(row=>row.top===top&&row.f.id===id)?.f:candidate;
+  if(!top||!f?.p||!slidesStraight(f.p))throw Error('Выберите установленный выдвижной механизм.');
+  if(top.assistant_carcass.spec.coupeMS161)throw Error('Для купе проверьте свободный проём между створками вручную.');
+  const stroke=f.travelMm;
+  if(!Number.isInteger(stroke)||stroke<1||stroke>3000)throw Error('Задайте ход по паспорту в настройках механизма.');
+  const obstacles=[...doors(),...trims,...walls,...rails];
+  for(const it of items){
+   if(viewingDoor(it)||leafKey(it).startsWith('trim-')||![it.width,it.height,it.depth].every(n=>n>0))continue;
+   const key=slidingKey(it),fraction=key===motion.shown?motion.extension:key==='0-2'?motion.innerExtension:0;
+   const slide=!own(it)?heldDistance(it):key&&fraction?drawerStroke(items,motion.id,key)*fraction:0;
+   obstacles.push(...movableShapes(it,slide));
+   if(it.blank_axis==='side')for(const p of fronts(group(it),true)){
+    obstacles.push({...placed(p.label,p,-(it.rotation||0)*rad,[it.x,it.elevation_mm,it.z]),itemId:it.item_id});
+   }
+  }
+  for(const row of installedFittings)if(row.top!==top||row.f.id!==id)
+   obstacles.push(...(row.state?.target?row.pose(row.state.target):[row.stock]));
+  for(const feature of room?.features??[])if(feature.projection>0&&!['window','door'].includes(feature.kind)){
+   const b=featureBox(feature,room);
+   obstacles.push(placed(feature.label||FEATURES[feature.kind]?.[0]||'Выступ',{lo:[-b.w/2,-b.h/2,-b.d/2],hi:[b.w/2,b.h/2,b.d/2]},0,[b.x,b.y,b.z]));
+  }
+  for(const b of motion.externalPulls??[])obstacles.push({...placed(b.name,
+    {lo:[b.minX,b.minY,b.minZ],hi:[b.maxX,b.maxY,b.maxZ]},0,zero),itemId:b.id});
+  const yaw=-(top.rotation||0)*rad;
+  const hit=first([fittingBox(top,f)],obstacles,rotate([0,0,stroke],Math.cos(yaw),Math.sin(yaw)));
+  const travel=hit?Math.max(0,Math.floor(stroke*hit.time*10+1e-7)/10):stroke;
+  return {fit:f,stroke,travel,contact:hit};
+ }
  function vento(id,from,to){
   if(fittingErrors.length)throw Error('Проверьте установку механизмов. '+fittingErrors[0].message);
   const model=installedFittings.find(v=>v.f.id===id&&own(v.top)&&isVento(v.f));
   if(!model||![from,to].every(n=>Number.isFinite(n)&&n>=0&&n<=90))throw Error('Для проверки выберите установленный пантограф VENTO и угол до 90°.');
-  const obstacles=[...doors(),...trims,...walls];
+  const obstacles=[...doors(),...trims,...walls,...rails];
   for(const it of items){
    if(viewingDoor(it)||leafKey(it).startsWith('trim-')||![it.width,it.height,it.depth].every(n=>n>0))continue;
    const key=slidingKey(it),slide=!own(it)?heldDistance(it):key&&key===motion.shown?drawerStroke(items,motion.id,key)*motion.extension:0;
    obstacles.push(...movableShapes(it,slide));
   }
   for(const row of installedFittings)if(row!==model)obstacles.push(...(row.state?.target?row.pose(row.state.target):[row.stock]));
+  for(const b of motion.externalPulls??[])obstacles.push({...placed(b.name,
+    {lo:[b.minX,b.minY,b.minZ],hi:[b.maxX,b.maxY,b.maxZ]},0,zero),itemId:b.id});
   for(const f of room?.features??[])if(f.projection>0&&!['window','door'].includes(f.kind)){
    const b=featureBox(f,room);
    obstacles.push(placed(f.label||FEATURES[f.kind]?.[0]||'Выступ',{lo:[-b.w/2,-b.h/2,-b.d/2],hi:[b.w/2,b.h/2,b.d/2]},0,[b.x,b.y,b.z]));
@@ -543,6 +606,10 @@ export function clearanceSession(items,entries,room,motion){
   let obstacles=[...doors(leaf),...trims,...walls,...movingDrawer,...adjacentSlides,...closedFaces.flatMap(it=>movableShapes(it)),...neighboring.flatMap(it=>shapes(it,0,0,group(it)))];
   if(!frames.has(leaf)&&external.length)obstacles.push(...external);
   obstacles.push(...lowered);
+  if(downward(leaf)){
+   obstacles.push(placed('Пол',{lo:[-30000,-2000,-30000],hi:[30000,0,30000]},0,zero));
+   to=Math.min(90,Math.max(0,to));
+  }
   if(frames.has(leaf)){
    // Include the cabinet's own fittings and extended internal drawers, not
    // just the other visible doors. Prune distant bodies once per sweep.
@@ -559,7 +626,7 @@ export function clearanceSession(items,entries,room,motion){
   if(!distance)return {degrees:to,contact:at(to)};
   // Sample the sweep at sub-millimetre angular increments at the outer corner,
   // then refine the first contact to a hundredth of a degree.
-  const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)?leaf.height:leaf.width+2*(returns.get(leaf.item_id)?.depth??0))));
+  const steps=Math.ceil(Math.abs(distance)/Math.min(1,60/Math.max(60,lifts(leaf)||downward(leaf)?leaf.height:leaf.width+2*(returns.get(leaf.item_id)?.depth??0))));
   const initial=at(from);
   if(initial&&from===0&&to>0&&(frames.has(leaf)||audit))return {degrees:0,contact:initial};
   let last=from,wasBlocked=Boolean(initial);
@@ -575,5 +642,5 @@ export function clearanceSession(items,entries,room,motion){
   }
   return wasBlocked?{degrees:from,contact:initial}:{degrees:to,contact:null};
  }
- return {drawer,swing,wallAllowance,vento};
+ return {drawer,swing,wallAllowance,vento,pullout};
 }

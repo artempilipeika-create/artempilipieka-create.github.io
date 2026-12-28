@@ -5,6 +5,8 @@ import {kitchenGroup,heights} from './furniture-core.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
 import {isLoftFront} from './kitchen-loft-hardware.mjs';
 import {liftSketch} from './opening-envelope.mjs';
+import {swingSketch} from './swing-view.mjs';
+import {straightModel,strokeName,strokeMessage} from './pullout-view.mjs';
 import {isVento} from './vento-preview.mjs';
 import {leafKey,maxOpening,slidingKey,viewingDoor,viewingDoorLabel,angleLimit} from './wardrobe-clearance.mjs';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
@@ -25,7 +27,7 @@ function selectOptions(select,rows,value){
 
 import {contactAdvice} from './wardrobe-clearance.mjs';
 export {contactAdvice};
-class OpeningControls{
+export class OpeningControls{
  constructor(app){
   this.root=node('section');this.root.id='wardrobe-opening';this.root.hidden=true;
   this.root.setAttribute('aria-label','Открывание шкафа');
@@ -57,6 +59,19 @@ class OpeningControls{
   this.precise.append(this.degrees,pose('0°',0,'Закрыть выбранную дверь'),pose('45°',45,'Открыть выбранную дверь на 45°'),
     pose('Макс.',null,'Открыть выбранную дверь до допустимого угла'));
   this.root.append(this.precise);
+  this.down=button('Примерить открывание вниз',()=>{
+   const scene=app.scene,m=scene.wardrobeMotion,id=m.leaf;
+   if(!m.open||!id||this.down.hidden)return;
+   const undo=m.downward.has(id);
+   // First return through the existing sweep. Never switch axes across a
+   // drawer, handle or another open front if the panel cannot close.
+   scene.setWardrobeAngle(0);
+   if(m.degrees(id)!==0)return;
+   if(undo)m.downward.delete(id);else m.downward.add(id);
+   scene.setWardrobeAngle(undo?0:90);
+  });
+  this.downNote=node('small','Примерка вниз от нижнего края. Только габарит полотна и ручки. Петли исходные. Эта примерка не меняет проект и присадку.');
+  this.root.append(this.down,this.downNote);
   this.drawer=node('select');this.drawerRow=label('Шуфляда','wardrobe-opening-drawer',this.drawer);
   this.drawer.onchange=()=>{app.scene.wardrobeMotion.drawer=this.drawer.value;app.cabinets?.sync();};
   this.extend=button('Выдвинуть шуфляду',()=>{
@@ -67,12 +82,29 @@ class OpeningControls{
   });
   this.extend.id='wardrobe-opening-slide';this.root.append(this.extend);
   this.ventoList=node('div');this.ventoList.hidden=true;this.root.append(this.ventoList);
+  this.pulloutList=node('div');this.pulloutList.hidden=true;this.root.append(this.pulloutList);
+  this.pullClick=id=>{
+   const scene=app.scene,m=scene.wardrobeMotion;
+   if(!m.open)return;
+   try{
+    const state=m.pullouts.get(id);
+    if(state?.target){
+     state.target=0;m.changed=true;m.message='';m.contact=null;
+    }else{
+     if([...m.vento.values(),...m.pullouts.values()].some(s=>s.target!==s.current)||m.requested!==m.shown||
+        m.requested&&m.extension!==m.limit)throw Error('Дождитесь остановки механизма.');
+     const result=scene.wardrobeChecks().pullout(id);
+     m.setPullout(result.fit,result.travel);m.contact=result.contact;m.message=strokeMessage(result);
+    }
+   }catch(error){m.contact=null;m.message=error.message;}
+   scene.onWardrobeChanged?.();scene.invalidate();
+  };
   this.ventoClick=id=>{
     const scene=app.scene,m=scene.wardrobeMotion;
     if(!m.open)return;
     const from=m.vento.get(id)?.target??0;
     try{
-      if([...m.vento.values()].some(s=>s.target!==s.current))throw Error('Дождитесь остановки пантографа.');
+      if([...m.vento.values(),...m.pullouts.values()].some(s=>s.target!==s.current))throw Error('Дождитесь остановки механизма.');
       if(m.requested!==m.shown)throw Error('Дождитесь остановки шуфляды.');
       const {degrees,contact}=scene.wardrobeChecks().vento(id,from,from?0:90);
       m.setVento(id,degrees);m.contact=contact;
@@ -97,6 +129,16 @@ class OpeningControls{
   this.pin.hidden=Boolean(s.coupeMS161||s.workshop?.magicCorner||s.kitchenBasket);
   const leaves=members.filter(viewingDoor),drawers=members.filter(it=>drawerFacadeKey(leafKey(it)));
   const ventos=s.coupeMS161?[]:(s.fittings??[]).filter(isVento);
+  const pullouts=s.coupeMS161?[]:(s.fittings??[]).filter(straightModel);
+  this.pulloutList.hidden=!pullouts.length;
+  if(pullouts.length){
+   this.pulloutList.replaceChildren(...pullouts.map((f,i)=>{
+    const target=m.pullouts?.get(f.id)?.target??0;
+    const b=button((target?'Задвинуть ':'Выдвинуть ')+strokeName(f)+' № '+(i+1)+' · '+
+     (f.travelMm?(target||f.travelMm).toLocaleString('ru-RU')+' мм':'Укажите ход по паспорту'),()=>this.pullClick(f.id));
+    b.disabled=!f.travelMm;b.dataset.pullout=f.id;return b;
+   }),node('small','Синий контур показывает ход по полному габариту. Сама модель с направляющими остаётся на месте.'));
+  }
   this.ventoList.hidden=!ventos.length;
   if(ventos.length){
    const controls=ventos.map((v,i)=>{
@@ -111,17 +153,23 @@ class OpeningControls{
   this.drawerRow.hidden=!drawers.length;this.extend.hidden=!drawers.length&&!this.magic;
   selectOptions(this.leaf,leaves.map(it=>[it.item_id,viewingDoorLabel(it)]),m.leaf);
   const selected=leaves.find(it=>it.item_id===m.leaf);
-  this.liftDiagram.hidden=!selected||!isLoftFront(selected);
+  const down=m.downward?.has(m.leaf);
+  this.down.hidden=!selected||isLoftFront(selected)||!!selected.blank_front_frame||
+    !!s.front?.hinges?.[leafKey(selected)]?.special||!!s.kitchenModel||!!s.workshop?.magicCorner||
+    members.some(it=>it.item_id.includes(':fold-return-door-'));
+  this.down.textContent=down?'Вернуть распашную дверь':'Примерить открывание вниз';
+  this.downNote.hidden=!m.downward?.size;
+  this.liftDiagram.hidden=!selected;
   if(!this.liftDiagram.hidden){
-   const angle=Math.min(90,Math.max(0,m.degrees(m.leaf)));
-   const stamp=[selected.height,selected.depth,angle].join('/');
+   const angle=Math.min(down?90:angleLimit(selected),Math.max(0,m.degrees(m.leaf)));
+   const stamp=[m.leaf,selected.width,selected.height,selected.depth,angle,down,isLoftFront(selected),selected.blank_front_frame,s.front?.swing,JSON.stringify(s.front?.hinges?.[leafKey(selected)])].join('/');
    if(this.liftDiagram.dataset.pose!==stamp){
-    this.liftDiagram.innerHTML=liftSketch(selected.height,selected.depth,angle);this.liftDiagram.dataset.pose=stamp;
+    this.liftDiagram.innerHTML=down||isLoftFront(selected)?liftSketch(selected.height,selected.depth,angle,down):swingSketch(selected,angle);this.liftDiagram.dataset.pose=stamp;
    }
   }
   if(m.leaf){
    const degrees=m.degrees(m.leaf),text=degrees.toLocaleString('ru-RU')+'°';
-   this.range.max=angleLimit(leaves.find(it=>it.item_id===m.leaf));this.range.value=degrees;this.angle.value=text;this.range.setAttribute('aria-valuetext',text);
+   this.range.max=down?90:angleLimit(selected);this.range.value=degrees;this.angle.value=text;this.range.setAttribute('aria-valuetext',text);
    this.degrees.max=this.range.max;
    if(document.activeElement!==this.degrees)this.degrees.value=this.range.value;
   }
@@ -222,7 +270,7 @@ export class CabinetControls{
    const members=id?adapter.items.filter(part=>cabinetId(part)===id):[];
    const hasDrawer=members.some(part=>drawerFacadeKey(leafKey(part)));
    const coupe=Boolean(id&&it.assistant_carcass.spec.coupeMS161);
-   this.drawers.hidden=!(coupe||hasDrawer||members.some(viewingDoor)||it?.assistant_carcass?.spec?.fittings?.some(isVento))||!scene.inspectWardrobe||scene.mode!=='3d';
+   this.drawers.hidden=!(coupe||hasDrawer||members.some(viewingDoor)||it?.assistant_carcass?.spec?.fittings?.some(f=>isVento(f)||straightModel(f)))||!scene.inspectWardrobe||scene.mode!=='3d';
    const open=Boolean(id&&scene.wardrobeMotion?.id===id&&scene.wardrobeMotion.open);
    const pinned=scene.wardrobeMotion?.pinned;
    this.closeAll.hidden=!pinned?.size;

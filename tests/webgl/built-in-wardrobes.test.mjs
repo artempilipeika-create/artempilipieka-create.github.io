@@ -9,17 +9,19 @@ import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-
 import {nativeCarcassJoints} from '../../backend/v2/cabinet_assets/planner/carcass-joints.mjs';
 import {nativeShelfSupports} from '../../backend/v2/cabinet_assets/planner/sekura.mjs';
 import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
+import {nativeRods,rodHostKey} from '../../backend/v2/cabinet_assets/planner/wardrobe-rods.mjs';
+import {panelRods} from '../../backend/v2/cabinet_assets/planner/wardrobe-rod-mesh.mjs';
 
 const bodyMaterialId=DEFAULT_MATERIALS.body_variant_id;
 const keys=['left','right','top','bottom'];
 const sample=(omit,changes={})=>({...newWardrobe(),back:false,sectionShelves:[2],width:760,height:1700,depth:480,
  clearLayout:true,builtIn:{omit,mount:'bracket',...(omit.some(k=>k==='left'||k==='right')?{frontOffsets:[65,365.5]}:{})},...changes});
-function create(spec,rotation=0){
+function create(spec,rotation=0,expectedReference=bodyMaterialId){
  const state={room:{width:5200,depth:5200,height:2800,setup_complete:true},items:[]};
  const a=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>state.items[0],select(){},refresh(){},material:()=>null});
- state.items=prepareAssistantPlan(a,{action:'create',spec},{bodyMaterialId,rowPosition:{x:0,z:0,elevation_mm:0,rotation}}).next;
+ state.items=prepareAssistantPlan(a,{action:'create',spec},{bodyMaterialId,frontMaterialId:DEFAULT_MATERIALS.front_variant_id,rowPosition:{x:0,z:0,elevation_mm:0,rotation}}).next;
  const saved=selectedCarcass(a);
- assert.equal(bodyReferenceBoard(saved).body_variant_id,bodyMaterialId);
+ assert.equal(bodyReferenceBoard(saved).body_variant_id,expectedReference);
  assert.deepEqual(saved.metadata.spec.builtIn,spec.builtIn);
  return a;
 }
@@ -79,6 +81,40 @@ for(const mode of ['braced','feet'])test('Roof thickness above a lower support �
  dump(a,'roof-'+mode);
  f.partFits.left=f.partFits.top;
  assert.throws(()=>wardrobeSpec(f),/толщина/);
+});
+for(const [i,omit] of [['top'],['bottom','top'],['left'],['top','left'],keys].entries())test('Rails use real posts and the actual opening height · '+i,()=>{
+ const interior=omit.includes('left');
+ const rods=[{id:'one',article:'22109',section:interior?1:0,level:2,anchor:'top',offset:100}];
+ const spec=wardrobeSpec(sample(omit,{rods,...(interior?{sections:3,width:1800,sectionShelves:[1,2,1]}:{front:{swing:'pair',offset:90}}),
+   ...(i===0?{feet:{article:'86502',front:80,rear:60}}:{}),
+   ...(i===2?{partFits:{top:{stock:16,material:'df751abe-1905-48be-8f81-680d26665f09'}}}:{}),
+ }));
+ const a=create(spec,i%4*90),[rod]=nativeRods(a.items);
+ const host=a.items.find(it=>it.item_id.endsWith(':'+rodHostKey(spec)));
+ const rails=a.items.flatMap(it=>panelRods(it,a.items));
+ assert.equal(rails.length,1);assert.equal(rod.position.y,host.elevation_mm+rails[0].hostY);
+ assert.equal(rails[0].y,spec.height-(i===2?16:0)-100);
+ assert.equal(rod.span_mm,rails[0].width);
+ if(!interior)assert.equal(a.items.filter(it=>it.item_id.includes(':door-')).length,2);
+ dump(a,'rail-'+i);
+});
+test('Different upright and roof gauges keep a single rail centred on the physical span',()=>{
+ const stock16={stock:16,material:'df751abe-1905-48be-8f81-680d26665f09'};
+ const stock25={stock:25,material:'df751abe-1905-48be-8f81-680d26665f12'};
+ const rods=[{id:'one',article:'22109',section:0,level:2,anchor:'top',offset:100}];
+ const f=sample(['bottom'],{partFits:{left:stock16,right:stock25,top:stock16},rods});
+ const spec=wardrobeSpec(f),a=create(spec,270,stock16.material),[rod]=nativeRods(a.items);
+ assert.equal(rod.span_mm,719);
+ assert.equal(rod.position.y,1584);
+ const top=a.items.find(it=>it.item_id.endsWith(':top'));
+ const [view]=panelRods(top,a.items);
+ assert.equal(view.left,-719/2);
+ dump(a,'rail-stock');
+});
+test('Removed post, hinge or feet cannot be used as if present',()=>{
+ const rods=[{id:'one',article:'22109',section:0,level:2,anchor:'top',offset:100}];
+ assert.throws(()=>wardrobeSpec(sample(['left'],{rods})),/две стойки/);
+ assert.throws(()=>wardrobeSpec(sample(['bottom'],{feet:{article:'86502',front:80,rear:60}})),/опор/);
 });
 test('Removing a configured part, an incompatible mechanism or a custom shelf fitting is blocked',()=>{
  for(const option of [{front:{swing:'pair',offset:90}},{back:true},{feet:{article:'86502',front:80,rear:60}},

@@ -5,7 +5,7 @@ import {WardrobeMotion,drawerKey} from './wardrobe-motion.mjs';
 import {materialVisual} from './material-visuals.mjs';
 import {DEFAULT_MATERIALS} from './furniture-core.mjs';
 import {retainedBlankMaterial} from './blanks-model.mjs';
-import {drawerBottom} from './wardrobe-drawers.mjs';
+import {drawerBottom,drawerPanelFinish} from './wardrobe-drawers.mjs';
 import {surroundFace} from './wardrobe-surround.mjs';
 
 const room={width:5000,depth:4500,height:3000};
@@ -21,6 +21,8 @@ function panelMaterials(built,ui){
     const role=face?'front':key==='back'||key==='mezz-back'?'back':key.startsWith('drawer-')&&built.spec.thickness!==18?'drawer':'body';
     const chosen=part.body_variant_id||ui?.materials?.[role]?.variant_id;
     const old=previous.get(key);
+    if(drawerPanelFinish(built.spec,key,part.blank_thickness_mm)?.material||
+       old&&drawerPanelFinish(current?.metadata?.spec,key,old.blank_thickness_mm)?.material)return chosen;
     const preserve=old&&!ui.materialChanged?.[role]&&surroundFace(key,built.spec)===surroundFace(key,current?.metadata.spec)&&!(drawerBottom(part.item_id)&&part.blank_thickness_mm===3);
     const assigned=preserve?retainedBlankMaterial({...part,body_variant_id:chosen},old,lookup):chosen;
     return assigned||(key==='plinth'?DEFAULT_MATERIALS.plinthMaterialId:face?DEFAULT_MATERIALS.front_variant_id:DEFAULT_MATERIALS.body_variant_id);

@@ -12,6 +12,7 @@ import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapte
 import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {wardrobeHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-aks-native.mjs';
 import {changeDrawerGuide,swapDrawerFaces,installBank} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
+import {depthGuidePlan} from '../../backend/v2/cabinet_assets/planner/wardrobe-interior-ui.mjs';
 const cabinet=()=>({...newWardrobe(),width:700,height:2000,depth:600,sections:1,sectionShelves:[1],clearLayout:true,shelfLevels:[[{mode:'floor',mm:780}]],drawerBanks:[{kind:'internal',layout:'equal',gap:30,faces:Array.from({length:3},()=>({height:null}))}]});
 
 const soft={railFamily:'concealed',opening:'soft',faceFixing:'cam',railLength:400};
@@ -27,6 +28,19 @@ function mixed(kind='internal'){
  return f;
 }
 const preview=f=>buildCarcass(wardrobeSpec(f),{idPrefix:'ind'});
+test('A shallower case offers only incompatible unlocks without editing the saved settings',()=>{
+ const f=mixed();
+ f.drawerBanks[0].railLength=550;
+ assert.equal(depthGuidePlan(f),null);
+ f.depth=480;
+ const snapshot=structuredClone(f),plan=depthGuidePlan(f);
+ assert.deepEqual(f,snapshot);
+ assert.deepEqual(plan.changes.map(c=>[c.length,c.result]),[[550,[450]],[500,[450]]]);
+ assert.equal(plan.fields.drawerBanks[0].faces[1].guide.railLength,400);
+ assert.deepEqual(preview(plan.fields).drawerBanks[0].faces.map(face=>face.rail.length),[450,400,450]);
+ f.depth=240;
+ assert.equal(depthGuidePlan(f),null);
+});
 function assemble(f,rotation=0){
  const spec=wardrobeSpec(f),state={room:{width:4000,depth:4000,height:2700,setup_complete:true},items:[]};
  const adapter=new StateAdapter({state:()=>state,projectId:()=>null,selected:()=>null,refresh(){},material:()=>null});

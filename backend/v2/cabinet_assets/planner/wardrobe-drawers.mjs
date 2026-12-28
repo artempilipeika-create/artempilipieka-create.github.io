@@ -36,6 +36,16 @@ export const outerFront=s=>frontProjection(s)>0;
 export const drawerMember=(id,role)=>new RegExp(':drawer-\\d+-'+role+'$').test(id??'');
 export const drawerBottom=id=>drawerMember(id,'\\d+-bottom');
 
+// Keep inactive finishes in old questionnaires inert. Thickness changes only
+// after explicit selection of a matching board on a wooden ball drawer.
+export function drawerWallThickness(row,role){
+ if(role==='rear')return row?.rearStock??18;
+ if(!row?.wood16)return 18;
+ return row.panels?.[role]?.thickness??(role.startsWith('side-')?row.panels?.sides?.thickness:null)??18;
+}
+export const drawerWallRoles=['side-left','side-right','front','rear'];
+export const minDrawerWall=row=>Math.min(...drawerWallRoles.map(k=>drawerWallThickness(row,k)));
+
 export function drawerPanelFinish(s,key,thickness){
  const match=/^drawer-(\d+)-(\d+)-(side-left|side-right|front|rear|bottom)$/.exec(key);
  if(!match)return null;
@@ -56,7 +66,7 @@ export function drawerFloorCut(s,key){
  if(s.machining?.[key]?.length||s.cutouts?.[key]?.length||s.lighting?.[key]?.length)
    throw Error('На стенке короба есть ручная обработка. Перед установкой дна в паз проверьте её.');
  return {kind:'groove',edge:side?'y0':'x1',face:role==='side-left'||role==='front'?0:1,width,depth,offset,
-  ...(side?{start:(row.rearStock??18)-depth,end:18-depth}:{})};
+  ...(side?{start:(row.rearStock??18)-depth,end:drawerWallThickness(row,'front')-depth}:{})};
 }
 export const drawerSide=id=>drawerMember(id,'\\d+-side-(?:left|right)');
 export function railForOpening(depth,legacy=false){
@@ -192,9 +202,9 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
   const halves=shared?columnWidths(split,sectionWidth):null;
   const column=bankColumn(slot),clear=shared?halves[column]:sectionWidth;
   if(clear==null||column>1&&bank.columnOpening==null)throw Error('Проверьте колонку для шуфляд.');
-  if(halves?.length>2&&(bank.kind!=='internal'||split.postRanges||split.branches?.length||s.coupeMS161||s.bottomFit==='none'||s.kitchenModel||s.desk||s.dresser||
+  if(halves?.length>2&&(bank.kind!=='internal'||split.branches?.length||s.coupeMS161||s.bottomFit==='none'||s.kitchenModel||s.desk||s.dresser||
     s.front?.topProfile||s.front?.division?.gola||s.front?.edgeProfiles&&Object.keys(s.front.edgeProfiles).length))
-   throw Error('В трёх и более колонках доступны внутренние шуфляды между целыми перегородками обычного шкафа с дном без профиля Gola.');
+   throw Error('В трёх и более колонках доступны внутренние шуфляды обычного шкафа с дном без вложенных перегородок и профиля Gola.');
   const left=-s.width/2+panelThickness(s,'left')+widths.slice(0,i).reduce((sum,w)=>sum+w+s.thickness,0)+(shared?halves.slice(0,column).reduce((n,w)=>n+w+18,0):0),right=left+clear;
   const internal=bank.kind==='internal';
   if(!internal&&bank.kind!=='external')throw Error('Выберите исполнение шуфляд.');
@@ -365,7 +375,23 @@ export function drawerSections(s,widths,legacy=false,legacyLegraboxC=false){
    const box=bank.faces[j].box;
    const groove=bank.faces[j].floorGroove;
    const {rearStock,panels}=bank.faces[j];
-   if(['side-left','side-right'].some(k=>panels?.[k]&&panels[k].thickness!==18))
+   const faceStock=bank.faces[j];
+   if(faceStock.floorStock!=null){
+    if(faceStock.floorStock!==4||!groove||groove.width<4||panels?.bottom?.thickness!==4||
+       !panels.bottom.material||panels.bottom.edges||s.kitchenModel||s.desk||s.dresser)
+     throw Error('Для дна ХДФ 4 мм нужен материал этой толщины без кромки и паз шириной от 4 мм.');
+   }else if(panels?.bottom?.thickness===4)throw Error('Для дна 4 мм подтвердите выбор материала и паза.');
+   if(faceStock.wood16){
+    if(hidden||!bank.layout||faceStock.system||faceStock.dryer||s.kitchenModel||s.desk||s.dresser||
+        !['side-left','side-right','front','sides'].some(k=>panels?.[k]?.thickness===16))
+     throw Error('Для стенок 16 мм нужен деревянный короб шкафа на шариковых направляющих.');
+    for(const k of ['side-left','side-right','front','sides']){
+     const t=drawerWallThickness(faceStock,k);
+     if(![16,18].includes(t)||t===16&&!drawerPanelFinish(s,'drawer-'+slot+'-'+j+'-'+k,t)?.material&&
+        !(k==='sides'&&panels.sides.material))throw Error('Для стенки короба выберите материал нужной толщины.');
+    }
+    if(groove&&groove.depth>=minDrawerWall(faceStock))throw Error('Глубина паза должна быть меньше толщины каждой стенки короба.');
+   }else if(['side-left','side-right'].some(k=>panels?.[k]&&panels[k].thickness!==18))
     throw Error('Для боковин деревянного короба нужна плита 18 мм.');
    if(rearStock!=null){
     if(rearStock!==16||hidden||!bank.layout||bank.faces[j].system||bank.faces[j].dryer||panels?.rear?.thickness!==16||!panels.rear.material)
@@ -524,14 +550,16 @@ export function buildDrawerBoards(spec,banks,add){
    }
    if(h<(spec.kitchenModel==='base-oven'?45:b.legacy?40:63))throw Error('Шуфляда '+(j+1)+section+': увеличьте высоту фасада.');
    add(id+'face','Фасад'+name,'front',f.height,f.width,18,f.x,f.y,f.z,'1111');
-   for(const [side,sign] of [['left',-1],['right',1]])
-    add(id+'side-'+side,(sign<0?'Левая':'Правая')+' боковина'+name,'side',h,L,18,b.center+sign*(W-18)/2,y,z,b.legacy?'1000':'0101');
    const row=spec.drawerBanks[b.slot]?.faces[j],groove=row?.floorGroove,rear=row?.rearStock??18;
-   for(const [end,sign,thickness] of [['front',1,18],['rear',-1,rear]])
-    add(id+end,(sign>0?'Передняя':'Задняя')+' стенка'+name,'back',W-36,h,thickness,b.center,y,z+sign*(L-thickness)/2,b.legacy?'1000':'0100');
+   const left=drawerWallThickness(row,'side-left'),right=drawerWallThickness(row,'side-right'),front=drawerWallThickness(row,'front');
+   const center=b.center+(left-right)/2,inner=W-left-right;
+   for(const [side,sign,t] of [['left',-1,left],['right',1,right]])
+    add(id+'side-'+side,(sign<0?'Левая':'Правая')+' боковина'+name,'side',h,L,t,b.center+sign*(W-t)/2,y,z,b.legacy?'1000':'0101');
+   for(const [end,sign,thickness] of [['front',1,front],['rear',-1,rear]])
+    add(id+end,(sign>0?'Передняя':'Задняя')+' стенка'+name,'back',inner,h,thickness,center,y,z+sign*(L-thickness)/2,b.legacy?'1000':'0100');
    if(groove){
-    const reduction=36-2*(groove.depth-(groove.clearance??1));
-    add(id+'bottom','Дно ЛХДФ в пазу'+name,'horizontal',W-reduction,L-reduction+18-rear,3,b.center,y+groove.offset,z+(rear-18)/2,'0000');
+    const seats=2*(groove.depth-(groove.clearance??1));
+    add(id+'bottom',(row.floorStock?'Дно ХДФ 4 мм в пазу':'Дно ЛХДФ в пазу')+name,'horizontal',inner+seats,L-front-rear+seats,row.floorStock??3,center,y+groove.offset,z+(rear-front)/2,'0000');
    }else add(id+'bottom','Дно ЛХДФ'+name,'horizontal',W-4,L-4,3,b.center,y-3,z,'0000');
   });
  }

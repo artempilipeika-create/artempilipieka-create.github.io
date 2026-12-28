@@ -21,6 +21,24 @@ function exporter(items){
  vm.runInContext(source.slice(source.indexOf('function exportSafeName('),source.indexOf('async function toOrder(')),context);
  return {context,button,result:async()=>({payload:blob?JSON.parse(await blob.text()):null,message,filename})};
 }
+test('Custom box export pins the new importer only for changed parts and keeps native screw sources',async()=>{
+ const {newWardrobe,wardrobeSpec}=await import('../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs');
+ const thin='2f4d43a8-0090-4577-b69b-026823e319a5',floor='4dbd5004-3706-4003-849e-614519fac070';
+ for(const [id,t] of [[thin,16],[floor,4]])materials.set(id,{variant_id:id,name:'Test '+t,article:'Q'+t,thickness:t});
+ const face={height:null,wood16:true,floorStock:4,panels:{sides:{material:thin,thickness:16},front:{material:thin,thickness:16},
+  bottom:{material:floor,thickness:4}},floorGroove:{width:4,depth:6,offset:8}};
+ const spec=wardrobeSpec({...newWardrobe(),width:700,height:2000,depth:600,sectionShelves:[1],clearLayout:true,
+  shelfLevels:[[{mode:'floor',mm:780}]],drawerBanks:[{kind:'internal',layout:'equal',gap:30,railLength:450,faces:[face,{height:null}]}]});
+ const b=buildCarcass(spec,{idPrefix:'box',name:'QA',bodyMaterialId:core.DEFAULT_MATERIALS.body_variant_id,frontMaterialId:'custom',backMaterialId:CARCASS_BACK_MATERIAL_ID});
+ const position={x:250,z:300,elevation_mm:0,rotation:90},items=placeCarcass(b,position)
+  .map(it=>({...it,assistant_carcass:{group_id:'box',name:'QA',spec:b.spec,position}}));
+ const e=exporter(items);await e.context.exportBazisProjectReady();const {payload,message}=await e.result();
+ assert.ok(payload,message);
+ assert.equal(payload.minimum_importer,'9.9.102');
+ assert.equal(payload.items.find(p=>p.blank_item_id==='box:drawer-0-0-bottom').blank.thickness,4);
+ assert.equal(payload.items.filter(h=>h.source_file==='MF_confirmat_7x50_side_16.fr3d').length,8);
+ assert.equal(payload.items.filter(h=>h.aks_kind==='bolt').length,8);
+});
 test('export rechecks the account and refuses client or expired sessions before creating any file',async()=>{
  for(const expired of [false,true]){
   const e=exporter([]);let checked=0;

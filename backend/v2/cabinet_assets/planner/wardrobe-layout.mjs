@@ -34,10 +34,17 @@ export function checkBuiltIn(s){
  const {omit,mount}=s.builtIn;
  if(!Array.isArray(omit)||!omit.length||new Set(omit).size!==omit.length||omit.some(k=>!GLUE_PARTS.includes(k))||
     !Object.hasOwn(wallSupports,mount))throw Error('Выберите исключаемые детали и крепление к стене.');
+ const wall=omit.includes('left')||omit.includes('right');
+ if(s.front&&(wall||s.front.topProfile||s.front.division?.gola||s.front.edgeProfiles&&Object.keys(s.front.edgeProfiles).length))
+  throw Error('Для распашных фасадов оставьте обе боковины. Профили на снятых панелях не поддерживаются.');
+ if(s.feet&&(wall||omit.includes('bottom')))
+  throw Error('Для опор оставьте дно и обе боковины.');
  if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.workshop||s.gluedPanels?.length||
-    s.feet||s.hanger||s.surround||s.liftFront||s.rods?.length||s.fittings?.length||
-    s.drawerBanks?.some(Boolean)||s.nichePanels?.length||s.nicheSplits?.length||s.front)
-  throw Error('Встроенный режим доступен для открытых секций с полками и стойками, без опор и механизмов.');
+    s.hanger||s.surround||s.liftFront||s.fittings?.length||
+    s.drawerBanks?.some(Boolean)||s.nichePanels?.length||s.nicheSplits?.length)
+  throw Error('Проверьте механизмы, местные перегородки и обрамление до снятия панелей.');
+ if(s.rods?.some(r=>r.section===0&&omit.includes('left')||r.section===s.sections-1&&omit.includes('right')))
+  throw Error('Для штанги нужны две стойки. Выберите секцию между оставшимися боковинами или перегородками.');
  if(s.back||s.backMount||s.backThickness||s.backPanels||s.backGrid)
   throw Error('Сначала отключите заднюю стенку в настройках корпуса.');
  if(s.bottomFit==='none'||s.bottomFit==='overlay'||s.topFit==='overlay')
@@ -64,7 +71,7 @@ export function checkFrameStock(s){
  // A different roof gauge has no effect on a plinth or a bottom brace.
  const roofOnly=['left','right','bottom'].every(k=>!s.partFits?.[k]?.stock||s.partFits[k].stock===s.thickness);
  if(s.kitchenModel||s.desk||s.dresser||s.coupeMS161||s.workshop||s.gluedPanels?.length||
-    !roofOnly&&(s.feet||s.bottomFit==='none')||s.hanger||s.surround||s.liftFront||s.rods?.length||s.fittings?.length||
+    !roofOnly&&(s.feet||s.bottomFit==='none')||s.hanger||s.surround||s.liftFront||s.fittings?.length||
     s.drawerBanks?.some(Boolean)||s.nichePanels?.length||s.nicheSplits?.length||s.front?.topProfile||
     s.front?.edgeProfiles&&Object.keys(s.front.edgeProfiles).length||s.front?.division?.gola)
   throw Error('Разная толщина деталей доступна для простого шкафа с полками и стойками, без обрамления, шуфляд, местных перегородок и механизмов. При наличии опор или заднего ребра можно менять только толщину крыши.');

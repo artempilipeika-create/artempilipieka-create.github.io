@@ -14,3 +14,8 @@ def test_additional_column_roundtrip(tmp_path):
     by_key = {i['item_id'].split(':')[-1]: i for i in scene['items']}
     banks = by_key['drawer-88-0-side-left']['assistant_carcass']['spec']['drawerBanks']
     assert [banks[i]['height'] for i in (0, 33, 88)] == [440, 480, 530]
+    stepped = Scene.model_validate_json((tmp_path / 'more-columns.json.stepped').read_bytes())
+    scene = normalized_project_scene(Scene.model_validate_json(stepped.model_dump_json()).model_dump(mode='json'))
+    by_key = {i['item_id'].split(':')[-1]: i for i in scene['items']}
+    bank = by_key['drawer-33-0-side-left']['assistant_carcass']['spec']['drawerBanks'][33]
+    assert (bank['bottomOffset'], bank['height']) == (300, 480)

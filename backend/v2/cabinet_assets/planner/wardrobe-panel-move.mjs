@@ -51,9 +51,77 @@ export function moveOptions(p,t,volume,others,dx,dy,valid){
  }
  return out;
 }
-export function panelClearance(p,v,t,dx,dy,resize){
+export function panelClearance(p,v,t,dx,dy,resize,edge){
  const {x,y,w,h}=panelFrame(p,t),a=resize?x:x+dx,b=resize?y:y+dy;
  const show=(label,from,to)=>label+' '+from+(from!==to?' → '+to:'');
- return [show('Слева',x,a),show('справа',v.width-x-w,v.width-x-w-dx),
-  show('снизу',y,b),show('сверху',v.height-y-h,v.height-y-h-dy)].join(' · ')+' мм';
+ return [show('Слева',x,edge==='left'?a+dx:a),show('справа',v.width-x-w,v.width-x-w-(edge==='left'?0:dx)),
+  show('снизу',y,edge==='bottom'?b+dy:b),show('сверху',v.height-y-h,v.height-y-h-(edge==='bottom'?0:dy))].join(' · ')+' мм';
+}
+
+// Legal common displacements for a rigid selection. Each part keeps its
+// own niche, depth and clearances. Resize grows from the lower left corner.
+export function panelDragChoices(panels,boxes,others,t,drag,valid){
+ const {size,copy,dx,dy,edge}=drag;
+ if(!panels.length||size&&panels.length!==1||!size&&!copy&&panels.some(p=>p.positionLocked))return [];
+ if(size&&(edge==='left'||edge==='bottom')){
+  if(panels[0].positionLocked||!boxes[0])return [];
+  const horizontal=edge==='left',v=boxes[0];
+  const reflect=p=>{
+   const b=panelFrame(p,t);
+   return horizontal?{...p,left:Math.floor(v.width)-b.x-b.w}:{...p,floor:Math.floor(v.height)-b.y-b.h};
+  };
+  const inverse=q=>({...q,dx:horizontal?-q.dx:q.dx,dy:horizontal?q.dy:-q.dy});
+  const mirrored={...inverse(drag),edge:horizontal?'right':'top'};
+  return panelDragChoices(panels.map(reflect),boxes,others.map(reflect),t,mirrored,q=>valid(inverse(q))).map(inverse);
+ }
+ const moving=new Set(panels.map(p=>p.id));
+ const barriers=[],xs=new Set([0,dx]);
+ let x0=-Infinity,x1=Infinity,y0=-Infinity,y1=Infinity;
+ for(const [index,p] of panels.entries()){
+  const b=panelFrame(p,t),v=boxes[index];
+  if(!v)return [];
+  const width=!size||p.axis!=='side'&&edge!=='top',height=!size||p.axis!=='horizontal'&&edge!=='right';
+  x0=Math.max(x0,width?size?1-b.w:-b.x:0);
+  y0=Math.max(y0,height?size?1-b.h:-b.y:0);
+  x1=Math.min(x1,width?Math.floor(v.width-b.x-b.w):0);
+  y1=Math.min(y1,height?Math.floor(v.height-b.y-b.h):0);
+  for(const other of others){
+   if(!copy&&moving.has(other.id)||!same(p,other))continue;
+   const a=panelFrame(other,t);
+   if(a.z>=b.z+b.d||b.z>=a.z+a.d)continue;
+   if(size&&(a.x+a.w<=b.x||a.y+a.h<=b.y))continue;
+   const l=a.x-b.x-b.w,r=size?Infinity:a.x+a.w-b.x;
+   const bottom=a.y-b.y-b.h,top=size?Infinity:a.y+a.h-b.y;
+   xs.add(l);xs.add(r);barriers.push({l,r,bottom,top});
+  }
+ }
+ if(x0>x1||y0>y1)return [];
+ xs.add(x0);xs.add(x1);
+ const choices=[];
+ // Each collision excludes an open interval. Exact contact is valid.
+ for(const x of xs){
+  if(x<x0||x>x1||!Number.isInteger(x))continue;
+  const blocked=barriers.filter(a=>x>a.l&&x<a.r).sort((a,b)=>a.bottom-b.bottom);
+  const addRange=(start,end)=>{
+   if(start>end)return;
+   for(const y of new Set([start,end,Math.max(start,Math.min(end,dy)),0])){
+    if(y<start||y>end||!Number.isInteger(y)||!x&&!y)continue;
+    choices.push({dx:x,dy:y,dist:Math.hypot(x-dx,y-dy)});
+   }
+  };
+  let start=y0;
+  for(const a of blocked){
+   if(a.top<=start)continue;
+   addRange(start,Math.min(y1,a.bottom));start=Math.max(a.top,start);
+   if(start>y1)break;
+  }
+  addRange(start,y1);
+ }
+ choices.sort((a,b)=>a.dist-b.dist||Math.abs(a.dx-dx)-Math.abs(b.dx-dx));
+ const allowed=[];
+ for(const q of choices.slice(0,16)){
+  if(valid(q))allowed.push(q);
+  if(allowed.length===3)break;
+ }
+ return allowed;
 }

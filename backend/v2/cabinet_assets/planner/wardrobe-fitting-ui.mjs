@@ -9,6 +9,7 @@ import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {bridgeTarget,cellLabel,freeSlots,chooseHardwareSlot} from './wardrobe-hardware-bays.mjs';
 import {horizontalLimits,slidesStraight,travelCheck} from './wardrobe-fittings.mjs';
 import {footHeight} from './plinth-options.mjs';
+import {fittingSweep} from './swing-view.mjs';
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(text,onclick)=>Object.assign(el('button',text),{type:'button',onclick});
@@ -44,6 +45,7 @@ export function fittingControls(ui,parent,cell,fame=false){
  if(ui.clearanceCell!==clearanceCell){
   ui.freeInFrontMm=null;ui.clearanceCell=clearanceCell;
  }
+ let sweep;
  function checkExit(plan){
   const check=travelCheck(plan,ui.previewBuilt?.fittings??[],ui.previewBuilt?.rods??[],ui.freeInFrontMm);
   if(!check)return null;
@@ -51,6 +53,14 @@ export function fittingControls(ui,parent,cell,fame=false){
   for(const h of ui.previewBuilt?.hingeLocations??[]){
    if(h.x>=a[0]-.05&&h.x<=b[0]+.05&&h.y-base>=a[1]-.05&&h.y-base<=b[1]+.05)
     check.warnings.push('В проекции выдвижения ось петли '+h.article+'. Проверьте угол открытия и проставки.');
+  }
+  if(plan.travelMm&&ui.previewBuilt?.items?.length){
+   try{
+    sweep??=fittingSweep(ui,ui.checkDoorAngle??90);
+    const {travel,contact}=sweep.session.pullout(plan);
+    check.summary=sweep.label+' · доступно '+travel.toLocaleString('ru-RU')+' мм';
+    if(contact)check.warnings.push('На пути '+contact.obstacle+'. Проверьте угол и положение механизма.');
+   }catch(error){check.warnings.push('Ход не проверен. '+error.message);}
   }
   return check;
  }
@@ -60,9 +70,13 @@ export function fittingControls(ui,parent,cell,fame=false){
   Object.assign(input,{type:'number',step:1,min:0,max:20000,value:ui.freeInFrontMm??'',placeholder:'Для проверки выдвижения'});
   input.setAttribute('aria-label','Свободно перед нишей, мм');
   input.onchange=()=>{if(input.reportValidity()){ui.freeInFrontMm=input.value===''?null:input.valueAsNumber;ui.render();}};
-  row.append(input);parent.append(row,el('small','Укажите свободное место перед открытой нишей. Ход каждой модели задаётся по её паспорту. Проверка прямого выхода учитывает габарит механизма, соседние модели и оси петель. Угол открывания проверяйте отдельно.'));
+  row.append(input);parent.append(row,el('small','Укажите свободное место перед открытой нишей. Проверка по полному габариту учитывает заданный угол, соседние модели и проекции осей петель. Ручки и петли уточните в проверке открывания после загрузки 3D.'));
   const strokes=ui.fittingStrokes??=new Map(),check=el('details');
   check.append(el('summary','Проверить выдвижение перед установкой'));
+  number(check,'Угол распашных дверей, °',ui.checkDoorAngle??90,180,n=>{
+   ui.checkDoorAngle=n;ui.strokeExpanded=true;ui.render();
+  });
+  check.append(el('small','Только для проверки. Каждая дверь откроется до указанного угла или раньше остановится у препятствия или ограничителя.'));
   const models=Object.entries(fittingCatalogue).filter(([,p])=>slidesStraight(p)&&p.mount!=='door');
   if(!models.some(([key])=>key===ui.strokeVariant))ui.strokeVariant=models[0]?.[0];
   const variant=ui.strokeVariant;
@@ -210,6 +224,7 @@ export function fittingControls(ui,parent,cell,fame=false){
      travel.onchange=()=>{if(travel.reportValidity())edit({travelMm:travel.value===''?null:travel.valueAsNumber});};
      const check=checkExit(plan);
      if(check.needed!=null)box.append(el('small','Требуется перед нишей · '+check.needed+' мм.'));
+     if(check.summary)box.append(el('small',check.summary));
      for(const text of check.warnings)fitNotice(box,text);
      if(!check.warnings.length&&check.needed!=null&&ui.freeInFrontMm!=null)
       box.append(el('small','По введённым размерам прямому выдвижению хватает места.'));
@@ -324,7 +339,7 @@ export function fittingControls(ui,parent,cell,fame=false){
      pick.append(el('small',size));
      const exit=checkExit(fitted);
      if(exit){
-      const summary=exit.needed==null?'Ход не задан':('Ход '+fitted.travelMm+' мм · нужно перед нишей '+exit.needed+' мм');
+      const summary=exit.needed==null?'Ход не задан':('Ход '+fitted.travelMm+' мм · нужно перед нишей '+exit.needed+' мм'+(exit.summary?' · '+exit.summary:''));
       pick.append(el('small',summary));
       if(key===ui.strokeVariant&&ui.strokeExpanded)strokeSummary.textContent='AKS '+p.article+' · '+[summary,...exit.warnings].join(' ');
       if(ui.filterStroke&&exit.warnings.length){

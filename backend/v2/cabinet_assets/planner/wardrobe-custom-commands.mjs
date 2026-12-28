@@ -1,6 +1,6 @@
 import {editingCommand,commandKey,drawingCommand} from './wardrobe-commands.mjs';
 import {localOptions} from './cabinet-workspace.mjs';
-import {snapPanel,moveOptions,panelClearance} from './wardrobe-panel-move.mjs';
+import {snapPanel,moveOptions,panelClearance,panelDragChoices} from './wardrobe-panel-move.mjs';
 import {quantize,readStep,enteredDistance} from './drawing-precision.mjs';
 
 const settings=['lighting','machining','cutouts','partFits'];
@@ -40,8 +40,10 @@ export function pastePanels(fields,rows,target,delta){
   return p.id;
  });
 }
-export function adjustPanel(p,dx,dy,resize){
- if(p.positionLocked&&!resize)throw Error('Положение детали «'+p.name+'» зафиксировано. Снимите фиксацию на чертеже.');
+export function adjustPanel(p,dx,dy,resize,edge){
+ if(p.positionLocked&&(!resize||edge==='left'||edge==='bottom'))throw Error('Положение детали «'+p.name+'» зафиксировано. Снимите фиксацию на чертеже.');
+ if(resize&&edge==='left'){p.left+=dx;p.length-=dx;return;}
+ if(resize&&edge==='bottom'){p.floor+=dy;if(p.axis==='side')p.length-=dy;else p.width-=dy;return;}
  if(!resize){p.left+=dx;p.floor+=dy;}
  else if(p.axis==='side')p.length+=dy;
  else{p.length+=dx;if(p.axis==='back')p.width+=dy;}
@@ -145,17 +147,20 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
   if(!ids.includes(id))return;
   const scale=+target.dataset.scale*target.getScreenCTM().a;
   if(!(scale>0))return;
-  const box=ids.length===1?volume(chosen()[0]):null;
-  drag={target,size,scale,id:e.pointerId,x:e.clientX,y:e.clientY,copy:!size&&(e.ctrlKey||e.metaKey),text:'',dx:0,dy:0,box};
+  let boxes;
+  try{boxes=chosen().map(volume);}catch(error){ui.output.textContent=error.message;return;}
+  const box=ids.length===1?boxes[0]:null;
+  drag={target,size,edge:e.target.dataset.ownResize,scale,id:e.pointerId,x:e.clientX,y:e.clientY,copy:!size&&(e.ctrlKey||e.metaKey),text:'',dx:0,dy:0,box,boxes};
   target.setPointerCapture(e.pointerId);
  },true);
  const mutate=(f,d)=>{
   if(d.copy)return pastePanels(f,copyPanels(f,ids),null,[d.dx,d.dy]);
-  for(const p of f.nichePanels)if(ids.includes(p.id))adjustPanel(p,d.dx,d.dy,d.size);
+  for(const p of f.nichePanels)if(ids.includes(p.id))adjustPanel(p,d.dx,d.dy,d.size,d.edge);
   return ids;
  };
  function end(commit){
   const d=drag;drag=null;
+  if(!d.box)ui.description.removeAttribute('title');
   ignoreClick=!!d.moved;
   if(d.target.hasPointerCapture(d.id))d.target.releasePointerCapture(d.id);
   if(commit&&d.moved&&d.valid!==false&&(d.dx||d.dy)){
@@ -165,14 +170,24 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
    ui.draw();
    if(commit&&d.error){
     ui.output.textContent=d.error;
-    if(d.box&&!d.size&&!d.textInvalid&&(d.copy||!chosen()[0]?.positionLocked)){
-     const p=chosen()[0],others=parts().filter(q=>d.copy||q.id!==p.id);
-     const options=moveOptions(p,ui.fields.thickness,d.box,others,d.dx,d.dy,offset=>{
+    if(!d.textInvalid&&(d.size||d.copy||!chosen().some(p=>p.positionLocked))){
+     const selected=chosen(),p=selected[0],others=parts().filter(q=>d.copy||q.id!==p.id);
+     const valid=offset=>{
       try{const copy=structuredClone(ui.fields);mutate(copy,{...d,...offset});validate(copy);return true;}
       catch{return false;}
-     });
+     };
+     const options=d.box&&!d.size?moveOptions(p,ui.fields.thickness,d.box,others,d.dx,d.dy,valid):
+       panelDragChoices(selected,d.boxes,parts(),ui.fields.thickness,d,valid);
+     const name=option=>{
+      if(d.size){
+       const next={...p};adjustPanel(next,option.dx,option.dy,true,d.edge);
+       return 'Размер '+next.length+' × '+next.width+' мм';
+      }
+      if(!d.box)return (d.copy?'Копия':'Перенос')+' · X '+option.dx+' мм · Y '+option.dy+' мм';
+      return 'Слева '+option.left+' мм · снизу '+option.floor+' мм';
+     };
      if(options.length)popup(d.lastX??d.x,d.lastY??d.y,d.error,false,options.map(option=>[
-      'Слева '+option.left+' мм · снизу '+option.floor+' мм',()=>{
+      name(option),()=>{
        let added;if(apply(f=>{added=mutate(f,{...d,...option});})){ids=added;describe();}
       }]));
     }
@@ -184,13 +199,13 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
   const d=drag,p=chosen()[0],k=+d.target.dataset.scale;
   d.textInvalid=false;
   if(d.text){
-   const vertical=d.size?p.axis==='side':Math.abs(d.dy)>=Math.abs(d.dx);
+   const vertical=d.size?p.axis==='side'||d.edge==='top'||d.edge==='bottom'||!d.edge&&p.axis==='back'&&Math.abs(d.dy)>Math.abs(d.dx):Math.abs(d.dy)>=Math.abs(d.dx);
    const v=enteredDistance(d.text,vertical?d.dy:d.dx);
    if(v==null){d.valid=false;d.textInvalid=true;d.error='Укажите целое число миллиметров · '+d.text;ui.description.textContent=d.error;return;}
    d.dx=vertical?0:v;d.dy=vertical?v:0;
   }
-  if(d.size&&p.axis==='side')d.dx=0;
-  if(d.size&&p.axis==='horizontal')d.dy=0;
+  if(d.size&&(p.axis==='side'||d.edge==='top'||d.edge==='bottom'))d.dx=0;
+  if(d.size&&(p.axis==='horizontal'||d.edge==='left'||d.edge==='right'))d.dy=0;
   let error='';
   try{const copy=structuredClone(ui.fields);mutate(copy,d);validate(copy);}catch(e){error=e.message;}
   d.valid=!error;d.error=error;
@@ -205,13 +220,23 @@ export function wireOwnPanels(ui,{apply,validate,edit,active,clearShelves,volume
    }
    const b=d.origin.get(n);
    if(d.size){
-    r.setAttribute('width',Math.max(1,b.width+d.dx*k));r.setAttribute('height',Math.max(1,b.height+d.dy*k));
-    r.setAttribute('y',b.y-d.dy*k);
+    r.setAttribute('width',Math.max(1,b.width+(d.edge==='left'?-1:1)*d.dx*k));r.setAttribute('height',Math.max(1,b.height+(d.edge==='bottom'?-1:1)*d.dy*k));
+    r.setAttribute('x',b.x+(d.edge==='left'?d.dx*k:0));
+    r.setAttribute('y',b.y-(d.edge==='bottom'?0:d.dy*k));
    }else n.setAttribute('transform','translate('+d.dx*k+' '+(-d.dy*k)+')');
    r.style.stroke=error?'#b32c20':'#126c8d';r.style.fill=error?'#ef6a6280':'#439adb80';
   }
   ui.description.textContent=(d.copy?'Копия':d.size?'Изменение размера':'Перенос')+' · X '+d.dx+' мм · Y '+d.dy+' мм'+(error?' · '+error:'');
-  if(d.box)ui.description.textContent+=' · '+panelClearance(p,d.box,ui.fields.thickness,d.dx,d.dy,d.size);
+  if(d.box)ui.description.textContent+=' · '+panelClearance(p,d.box,ui.fields.thickness,d.dx,d.dy,d.size,d.edge);
+  if(d.size){
+   const next={...p};adjustPanel(next,d.dx,d.dy,true,d.edge);
+   ui.description.textContent+=' · '+p.length+' × '+p.width+' → '+next.length+' × '+next.width+' мм';
+  }
+  if(!d.box){
+   const summary=chosen().map((part,i)=>part.name+' · '+panelClearance(part,d.boxes[i],ui.fields.thickness,d.dx,d.dy,false));
+   ui.description.textContent+=' · '+summary.slice(0,2).join(' / ')+(summary.length>2?' · ещё '+(summary.length-2):'');
+   ui.description.title=summary.join('\n');
+  }
  }
  root.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId||drag.text)return;

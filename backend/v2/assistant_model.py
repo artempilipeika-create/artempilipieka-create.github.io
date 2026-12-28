@@ -736,7 +736,7 @@ class WoodenDrawerBox(StrictModel):
 
 
 class DrawerPanelFinish(StrictModel):
-    thickness: Literal[3,16,18]
+    thickness: Literal[3,4,16,18]
     material: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
     edges: str | None = Field(default=None,pattern=r'^[01]{4}$',exclude_if=lambda v:v is None)
 
@@ -768,6 +768,8 @@ class DrawerFace(StrictModel):
     guide: WoodenDrawerGuide | None = Field(default=None, exclude_if=lambda v:v is None)
     panels: dict[Literal['sides','side-left','side-right','front','rear','bottom'],DrawerPanelFinish] | None = Field(default=None,max_length=6,exclude_if=lambda v:v is None)
     rearStock: Literal[16] | None = Field(default=None,exclude_if=lambda v:v is None)
+    wood16: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    floorStock: Literal[4] | None = Field(default=None,exclude_if=lambda v:v is None)
     floorGroove: DrawerFloorGroove | None = Field(default=None,exclude_if=lambda v:v is None)
     box: WoodenDrawerBox | None = Field(default=None,exclude_if=lambda v:v is None)
     gapAfter: float | None = Field(default=None,ge=0,le=3000,multiple_of=.5,strict=True,exclude_if=lambda v:v is None)
@@ -779,6 +781,22 @@ class DrawerFace(StrictModel):
     handle: FacadeFitting | None = Field(default=None,exclude_if=lambda v:v is None)
     height: StrictMillimetres | None = Field(ge=75,le=3000)
     width: float | None = Field(default=None,ge=40,le=1200,multiple_of=.5,exclude_if=lambda v:v is None)
+
+    def wall_stock(self, role):
+        if role=='rear':
+            return self.rearStock or 18
+        panels=self.panels or {}
+        panel=panels.get(role) or (panels.get('sides') if role.startswith('side-') else None)
+        return panel.thickness if self.wood16 and panel else 18
+
+    def wall_material(self, role):
+        panels=self.panels or {}
+        own=panels.get(role)
+        common=panels.get('sides') if role.startswith('side-') else None
+        if own and own.material:
+            return own.material
+        if common and common.thickness==self.wall_stock(role):
+            return common.material
 
 
 class HiddenDrawer(StrictModel):
@@ -885,14 +903,31 @@ class DrawerBank(StrictModel):
                     raise ValueError('Выберите материал задней стенки 16 мм для деревянного короба на шариковых направляющих.')
                 if face.floorGroove and face.floorGroove.depth>=face.rearStock:
                     raise ValueError('Глубина паза должна быть меньше толщины задней стенки.')
-            if any(k.startswith('side-') and v.thickness!=18 for k,v in (face.panels or {}).items()):
+            if face.wood16 or face.floorStock:
+                if not self.layout or face.dryer or face.system or (face.guide or self).railFamily=='concealed':
+                    raise ValueError('Своя толщина доступна для деревянного короба на шариковых направляющих.')
+            if face.wood16:
+                roles=('sides','side-left','side-right','front')
+                if not any(face.wall_stock(k)==16 for k in roles):
+                    raise ValueError('Не выбрана стенка 16 мм.')
+                for k in roles:
+                    stock=face.wall_stock(k)
+                    if stock not in (16,18) or stock==16 and (not face.wall_material(k) or face.floorGroove and face.floorGroove.depth>=stock):
+                        raise ValueError('Проверьте материал стенки 16 мм и глубину паза.')
+            elif any(k.startswith('side-') and v.thickness!=18 for k,v in (face.panels or {}).items()):
                 raise ValueError('Для боковин деревянного короба нужна плита 18 мм.')
+            if any(v.thickness==4 and (k!='bottom' or not face.floorStock) for k,v in (face.panels or {}).items()):
+                raise ValueError('ХДФ 4 мм предназначена для дна в пазу.')
+            if face.floorStock:
+                floor=(face.panels or {}).get('bottom')
+                if (not floor or floor.thickness!=4 or not floor.material or not face.floorGroove or face.floorGroove.width<4):
+                    raise ValueError('Для дна ХДФ 4 мм выберите материал и паз от 4 мм.')
             if face.floorGroove:
                 if face.floorGroove.clearance is not None and face.floorGroove.clearance>=face.floorGroove.depth:
                     raise ValueError('Монтажный зазор должен быть меньше глубины паза.')
                 if face.system or (face.guide or self).railFamily=='concealed' or face.floorGroove.offset+face.floorGroove.width>17:
                     raise ValueError('Для дна в пазу нужен деревянный короб с шариковыми направляющими и свободное место под ними.')
-            if any(p.thickness==3 and p.edges is not None for p in (face.panels or {}).values()):
+            if any(p.thickness in (3,4) and p.edges is not None for p in (face.panels or {}).values()):
                 raise ValueError('Для дна ЛХДФ 3 мм кромление недоступно.')
         if any(f.box and (f.system or f.dryer or not self.layout or
                 f.box.height is not None and (f.box.top is not None or f.box.bottom is not None)) or
@@ -3074,7 +3109,7 @@ class CarcassDesign(CarcassSpec):
             slot=niche_slot(r.section,r.level)
             old=banks[niche_slot(r.section,0)] if len(banks)>niche_slot(r.section,0) else None
             bank_slot=niche_slot(r.section,r.level,r.column or 0)
-            bank=banks[bank_slot] if (r.column or 0)<2 and bank_slot<len(banks) else None
+            bank=banks[bank_slot] if bank_slot<len(banks) else None
             if r.level>=len(rooms) or bank and (bank.columnOpening is None or bank.columnOpening==r.opening) or (old and not old.layout):
                 raise ValueError('Для штанги нужна свободная ниша.')
             low,high=rooms[r.level]
@@ -3103,13 +3138,20 @@ class CarcassDesign(CarcassSpec):
     def section_layout(self):
         if self.builtIn:
             removed=set(self.builtIn.omit)
+            wall=bool({'left','right'} & removed)
+            if self.front and (wall or self.front.topProfile or self.front.edgeProfiles or self.front.division and self.front.division.gola):
+                raise ValueError('Для фасадов встроенного шкафа оставьте обе боковины и проверьте профиль.')
+            if self.feet and (wall or 'bottom' in removed):
+                raise ValueError('Для опор оставьте дно и обе боковины.')
+            if any(r.section==0 and 'left' in removed or r.section==self.sections-1 and 'right' in removed for r in self.rods or []):
+                raise ValueError('Для штанги нужны две стойки.')
             if (self.recipe not in ('shelves','divided') or len(removed)!=len(self.builtIn.omit)
-                    or self.front or self.kitchenModel or self.desk or self.dresser or self.coupeMS161
-                    or self.workshop or self.feet or self.surround or self.liftFront or self.hanger
+                    or self.kitchenModel or self.desk or self.dresser or self.coupeMS161
+                    or self.workshop or self.surround or self.liftFront or self.hanger
                     or self.gluedPanels or self.back or self.backMount or self.backThickness or self.backGrid or self.backPanels
-                    or self.topFit or self.bottomFit in ('none','overlay') or self.rods or self.fittings
+                    or self.topFit or self.bottomFit in ('none','overlay') or self.fittings
                     or any(self.drawerBanks or []) or self.nichePanels or self.nicheSplits):
-                raise ValueError('Встроенный режим доступен для открытых секций без задней стенки, опор и механизмов.')
+                raise ValueError('Проверьте заднюю стенку, механизмы и обрамление встроенного шкафа.')
             if len(removed)==4 and self.sections==1 and not self.shelves:
                 raise ValueError('Для встроенного изделия добавьте полку или перегородку.')
             if any(removed.intersection(data or {}) for data in (self.partFits,self.lighting,self.cutouts,self.machining)):
@@ -3144,7 +3186,7 @@ class CarcassDesign(CarcassSpec):
             roof_only=all(not fit.stock or fit.stock==self.thickness for key,fit in self.partFits.items() if key in ('left','right','bottom'))
             if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.gluedPanels
                     or not roof_only and (self.feet or self.bottomFit=='none')
-                    or self.hanger or self.surround or self.liftFront or self.rods or self.fittings
+                    or self.hanger or self.surround or self.liftFront or self.fittings
                     or any(self.drawerBanks or []) or self.nichePanels or self.nicheSplits
                     or self.front and (self.front.topProfile or self.front.edgeProfiles or self.front.division and self.front.division.gola)
                     or any(self.panel_thickness(key) not in (16,18,25) for key in ('left','right','top','bottom')
@@ -3597,6 +3639,9 @@ class CarcassDesign(CarcassSpec):
             for section in range(self.sections):self.niche_bounds(section,True)
         self.validate_fittings(zones_by_slot)
         self.validate_rods(zones_by_slot)
+        if (self.kitchenModel or self.desk or self.dresser) and any(
+                face.wood16 or face.floorStock for bank in self.drawerBanks or [] if bank for face in bank.faces):
+            raise ValueError('Индивидуальная толщина стенок и дна доступна в шкафу.')
         zones=[]
         drawer_pulls=[]
         if self.drawerBanks:
@@ -3620,7 +3665,7 @@ class CarcassDesign(CarcassSpec):
                     if right_bank and not shared:raise ValueError('Для правого блока нужна перегородка.')
                     on_right=not shared or bool(right_bank)
                     if shared and len(zone.columns or [])>2:
-                        if (not nested or int(right_bank)>=len(zone.columns) or zone.postRanges or zone.branches
+                        if (not nested or int(right_bank)>=len(zone.columns) or zone.branches
                                 or self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.bottomFit=='none'
                                 or bank.kind!='internal' or self.front and (self.front.topProfile or self.front.edgeProfiles
                                 or self.front.division and self.front.division.gola)):
@@ -3646,6 +3691,11 @@ class CarcassDesign(CarcassSpec):
                         low,high=bounds[level]
                         if nested:
                             column=zone.columns[int(right_bank)]
+                            if zone.postRanges:
+                                posts,_=zone.post_layout(low,high,self.thickness)
+                                edges=[(low,high),*posts,(low,high)]
+                                a,b=edges[int(right_bank):int(right_bank)+2]
+                                low,high=max(a[0],b[0]),min(a[1],b[1])
                             if bank.columnOpening>=len(column.gaps)-1:
                                 raise ValueError('Над шуфлядами в колонке нужна закреплённая полка.')
                             low,high=column.openings(low,high,self.thickness)[bank.columnOpening]

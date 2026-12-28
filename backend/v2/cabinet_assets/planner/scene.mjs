@@ -19,6 +19,7 @@ import {studioEnvironment} from './studio-environment.mjs';
 import {roomDaylight,daylightKey} from './room-daylight.mjs';
 import {buildRoomSurfaces,wallVisible} from './room-surfaces.mjs';
 import {clearanceSession,drawerStroke,viewingDoor,angleLimit} from './wardrobe-clearance.mjs';
+import {installedPulls} from './project-checks.mjs';
 import {WardrobeMotion,drawerKey} from './wardrobe-motion.mjs?v=20261210-loft-hardware';
 import {StudioRender} from './studio-render.mjs';
 import {allSegments} from './wall-finishes.mjs';
@@ -350,7 +351,12 @@ export class PlannerScene{
     }
     this.cabinetSelection=id;if(!m.pinned?.size)this.fit('wardrobe');this.onWardrobeChanged?.();this.invalidate();
   }
-  wardrobeChecks(){return clearanceSession(this.adapter.items,this.entries,this.adapter.room,this.wardrobeMotion);}
+  wardrobeChecks(){
+    const m=this.wardrobeMotion,{items,room}=this.adapter;
+    const adjacent=items.filter(it=>it.module_type!=='blank'&&cabinetId(it)!==m.id);
+    m.externalPulls=installedPulls(adjacent,room,it=>this.adapter.template?.(it));
+    return clearanceSession(items,this.entries,room,m);
+  }
   reportDoorContact(result){
     const m=this.wardrobeMotion;m.contact=result.contact;
     m.message='При '+result.degrees.toLocaleString('ru-RU')+'° соприкасаются '+result.contact.moving+' и '+result.contact.obstacle+'.';
@@ -367,7 +373,7 @@ export class PlannerScene{
       m.message='Сначала задвиньте корзины.';this.onWardrobeChanged?.();return;
     }
     const session=this.wardrobeChecks();
-    const result=session.swing(item,m.degrees(m.leaf),Math.max(0,Math.min(angleLimit(item),value)));
+    const result=session.swing(item,m.degrees(m.leaf),Math.max(0,Math.min(m.downward?.has(m.leaf)?90:angleLimit(item),value)));
     m.setDegrees(m.leaf,result.degrees);m.contact=null;m.message='';
     if(result.contact)this.reportDoorContact(result);
     else if(m.requested)this.checkDrawerTravel(session,m.requested);

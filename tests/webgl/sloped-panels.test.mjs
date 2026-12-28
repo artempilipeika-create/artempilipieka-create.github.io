@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {slopedPanels,slopeDefaults} from '../../backend/v2/cabinet_assets/planner/sloped-panels.mjs';
+import {writeFileSync} from 'node:fs';
+import {slopedPanels,slopeDefaults,measuredProfile,parseProfile} from '../../backend/v2/cabinet_assets/planner/sloped-panels.mjs';
+import {DEFAULT_MATERIALS} from '../../backend/v2/cabinet_assets/planner/furniture-core.mjs';
 import {openingPoints,openingSegments,openingError,mirrorOpening,workshopOpening} from '../../backend/v2/cabinet_assets/planner/panel-openings.mjs';
 const room={width:5000,height:2700,depth:3600};
 const op={kind:'slope',w:400,h:300,fromX:false,fromY:true,x:0,y:0,bands:{slope:1}};
@@ -31,5 +33,51 @@ test('both eaves and stair profiles follow the installed height and horizontal c
 test('oversize, invalid and overcrowded sloped cabinets are refused before insert',()=>{
  for(const props of [{width:3600},{high:2950},{rear:-1},{low:470,shelves:11},{columns:0},{width:450,columns:8}]){
   assert.throws(()=>slopedPanels({...slopeDefaults,...props},room,'stock'));
+ }
+});
+const survey={...room,measurements:{confirmation:true,walls:[{wall:'a',levels:[
+ {offset_mm:650,ceiling_delta_mm:-300,floor_delta_mm:8},
+ {offset_mm:50,ceiling_delta_mm:-900,floor_delta_mm:-4},
+ {offset_mm:1850,ceiling_delta_mm:-600,floor_delta_mm:2},
+]}]}};
+function exportPanels(plan,label){
+ if(process.env.MF_SLOPE_OUTPUT)writeFileSync(process.env.MF_SLOPE_OUTPUT+'/'+label+'.json',JSON.stringify({
+  schema_version:2,room:{...room,setup_complete:true},items:plan.items}));
+}
+test('A measured roof profile is cropped to the cabinet and levelled from the highest floor mark',()=>{
+ const previous=structuredClone(survey);
+ assert.deepEqual(measuredProfile(survey,250,1200),{rise:8,profile:[
+  {x:0,height:1992},{x:400,height:2392},{x:1200,height:2192}]});
+ const plan=slopedPanels({...slopeDefaults,offset:250,measured:true},survey,DEFAULT_MATERIALS.body_variant_id);
+ assert.equal(plan.height(400),2362);
+ assert.equal(plan.maxHeight,2362);
+ const post=plan.items.find(i=>i.name.endsWith('Перегородка 1'));
+ assert.equal(post.x,250-room.width/2+400);
+ assert.equal(post.elevation_mm+post.height,2362+8-9);
+ assert.ok(plan.items.every(i=>i.elevation_mm>=8));
+ assert.deepEqual(plan.items.filter(i=>i.blank_cutouts).map(i=>i.blank_cutouts[0].fromX),[false,true]);
+ assert.deepEqual(survey,previous);
+ assert.throws(()=>measuredProfile(survey,40,1200),/охватывает/);
+ assert.throws(()=>measuredProfile(room,40,1200),/Подтвердите/);
+ exportPanels(plan,'survey');
+});
+test('Staircase tops and leaves follow each individual bay and optional manual breaks',()=>{
+ const profile=parseProfile('0 1400\n420 2060\n900 2260\n1200 1700');
+ const plan=slopedPanels({...slopeDefaults,profile,steps:true},room,DEFAULT_MATERIALS.body_variant_id);
+ assert.equal(plan.items.length,20);
+ assert.ok(plan.items.every(i=>!i.blank_cutouts));
+ const caps=plan.items.filter(i=>i.name.includes('Крыша секции'));
+ const leaves=plan.items.filter(i=>i.name.includes('Фасад'));
+ assert.equal(caps.length,3);assert.equal(leaves.length,3);
+ for(const [i,bay] of plan.openings.entries()){
+  assert.equal(caps[i].width,bay.right-bay.left);
+  assert.equal(caps[i].elevation_mm+18,bay.ceiling);
+  assert.equal(leaves[i].height+6,bay.ceiling);
+  assert.ok(bay.ceiling<=plan.height(bay.left)&&bay.ceiling<=plan.height(bay.right));
+ }
+ exportPanels(plan,'steps');
+ for(const text of ['0 500','0 1200\n1200 NaN','0 1200\n1200 1400 200'])assert.throws(()=>parseProfile(text));
+ for(const text of ['0 1500\n60 1700\n1200 1500','10 1300\n1200 1900','0 1100\n1100 1400','0 2000\n700 1800\n600 1100\n1200 1200']){
+  assert.throws(()=>slopedPanels({...slopeDefaults,profile:parseProfile(text)},room,'stock'));
  }
 });

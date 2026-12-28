@@ -1039,7 +1039,7 @@ class FurnitureItem(StrictModel):
             )):
                 raise ValueError('У заготовки должны быть длина, ширина, толщина, ориентация и код ПВХ')
             l,w,t=self.blank_length_mm,self.blank_width_mm,self.blank_thickness_mm
-            drawer=None
+            drawer=drawer_face=None
             if group and key.startswith('hutch:'):
                 drawer=re.fullmatch(r'hutch:drawer-(0)-(0)-(side-left|side-right|front|rear|face|bottom)',key)
                 if not group.spec.deskHutch or not drawer and key not in ('hutch:left','hutch:right','hutch:top','hutch:bottom','hutch:back'):
@@ -1060,6 +1060,17 @@ class FurnitureItem(StrictModel):
                     wood=not hidden and not banks[section].faces[index].system
                     guide = (banks[section].faces[index].guide or banks[section]) if wood else None
                     rear_stock = banks[section].faces[index].rearStock if wood else None
+                    drawer_face = banks[section].faces[index] if wood else None
+                    if wood and drawer_face.wood16 and drawer[3] in ('side-left','side-right','front'):
+                        expected_stock=drawer_face.wall_stock(drawer[3])
+                        expected_axis='back' if drawer[3]=='front' else 'side'
+                        chosen=drawer_face.wall_material(drawer[3])
+                        if t!=expected_stock or self.blank_axis!=expected_axis or chosen and self.body_variant_id!=chosen:
+                            raise ValueError('Проверьте материал и толщину стенок шуфляды.')
+                    if wood and drawer[3]=='bottom' and drawer_face.floorStock:
+                        if (t!=4 or self.blank_axis!='horizontal' or self.blank_edge_code!='0000'
+                                or self.body_variant_id!=drawer_face.panels['bottom'].material):
+                            raise ValueError('Для дна ХДФ 4 мм нужен выбранный материал без кромок.')
                     if rear_stock and drawer[3]=='rear' and (t!=rear_stock or self.blank_axis!='back'
                             or self.body_variant_id!=banks[section].faces[index].panels['rear'].material):
                         raise ValueError('Проверьте толщину и материал задней стенки шуфляды.')
@@ -1067,7 +1078,7 @@ class FurnitureItem(StrictModel):
                         deduction=10 if guide.railFamily=='concealed' else 4 if drawer[3]=='bottom' else 0
                         groove=banks[section].faces[index].floorGroove
                         if drawer[3]=='bottom' and groove:
-                            deduction=18+(rear_stock or 18)-2*(groove.depth-(1 if groove.clearance is None else groove.clearance))
+                            deduction=drawer_face.wall_stock('front')+(rear_stock or 18)-2*(groove.depth-(1 if groove.clearance is None else groove.clearance))
                         if w!=guide.railLength-deduction:
                             raise ValueError('Глубина детали не соответствует зафиксированной направляющей.')
                     if wood and guide.railFamily=='concealed' and t!=18:
@@ -1130,9 +1141,9 @@ class FurnitureItem(StrictModel):
                     raise ValueError('Проверьте дополнительную секцию цоколя под боковой планкой.')
             if l<40 and not toe_end:
                 raise ValueError('Длина заготовки от 40 мм.')
-            if l<(18 if toe_end else 57 if toe_return else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and t==18):
+            if l<(18 if toe_end else 57 if toe_return else 40 if short_toe or duct_side or (workshop_face and key=='oven-fixed' and group.spec.kitchenModel=='base-oven') else 50 if pad else 80 if bay_shelf or hood_shelf else 100) and not (group and group.spec.kitchenModel=='base-oven' and drawer and drawer[3]=='face' and l>=75) and not trim_face and not grip and not (drawer and drawer[3].startswith('side-') and self.blank_axis=='side' and (t==18 or t==16 and drawer_face and drawer_face.wood16)):
                 raise ValueError('Длина заготовки от 100 мм.')
-            thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and t==3
+            thin_bottom=drawer and drawer[3]=='bottom' and self.blank_axis=='horizontal' and self.blank_edge_code=='0000' and (t==3 or t==4 and drawer_face and drawer_face.floorStock==4)
             if w>1200 and self.blank_axis!='back':
                 raise ValueError('Ширина заготовки больше 1200 мм допустима только для задней панели')
             glass=bool(self.blank_shelf and not self.blank_shelf.startswith('board/'))

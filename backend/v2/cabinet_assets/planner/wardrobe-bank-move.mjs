@@ -61,15 +61,20 @@ export function copyBoxOptions(fields,slot,index,targets,options){
     if(previous&&previous.thickness!==panel.thickness)
       throw Error('В шуфляде '+(j+1)+' сохранена другая толщина. Проверьте её материал.');
     if(role==='rear'&&source.rearStock)dest.rearStock=source.rearStock;
+    if(role==='bottom'&&source.floorStock)dest.floorStock=source.floorStock;
+    if(source.wood16&&['side-left','side-right','sides','front'].includes(role))dest.wood16=true;
     (dest.panels??={})[role]={...previous,...structuredClone(panel)};
    }
   }
  }
  const result=checkedBank(f);
  if(options.includes('panels'))for(const j of targets)for(const [role,panel] of Object.entries(source.panels)){
-  const key='drawer-'+slot+'-'+j+'-'+(role==='sides'?'side-left':role);
-  if(result.parts.find(p=>p.key===key)?.item.blank_thickness_mm!==panel.thickness)
-   throw Error('Не совпадает толщина детали шуфляды '+(j+1)+'. Проверьте выбранную систему.');
+  const roles=role==='sides'?['side-left','side-right'].filter(k=>!faces[j].panels?.[k]):[role];
+  for(const name of roles){
+   const key='drawer-'+slot+'-'+j+'-'+name;
+   if(result.parts.find(p=>p.key===key)?.item.blank_thickness_mm!==panel.thickness)
+    throw Error('Не совпадает толщина детали шуфляды '+(j+1)+'. Проверьте выбранную систему.');
+  }
  }
  return f;
 }
@@ -87,8 +92,8 @@ function checkTarget(f,from,to,copy){
  const zone=splitAt(f,section,level),toSlot=slotFor(to);
  const legacy=f.drawerBanks?.[nicheSlot(section,0)];
  if(legacy&&!legacy.layout)throw Error('Сначала привяжите свободный блок этой секции к нише.');
- if(zone?.columns?.length>2&&(zone.postRanges||zone.branches?.length||f.bottomFit==='none'||f.drawerBanks[from].kind!=='internal'))
-   throw Error('Для внутренних шуфляд выберите проём между целыми перегородками.');
+ if(zone?.columns?.length>2&&(zone.branches?.length||f.bottomFit==='none'||f.drawerBanks[from].kind!=='internal'))
+   throw Error('Для внутренних шуфляд выберите проём без вложенных перегородок.');
  if(zone?!valid(column)||column>=(zone.columns?.length??2):column!=null)throw Error('Выберите конкретную нишу между стойками.');
  if(!valid(opening)||opening>=(zone?.columns?.[column]?.gaps.length??1))
    throw Error('Выберите существующий проём колонки.');

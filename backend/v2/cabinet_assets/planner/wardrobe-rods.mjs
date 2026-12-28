@@ -151,15 +151,29 @@ export function fitRodDepth(spec,rod,room,placed){
  return null;
 }
 
+// One real host for the mesh and hardware schedule, even in a niche without a roof.
+export function rodHostKey(s){
+ const absent=s.builtIn?.omit??[];
+ return ['top','left','right'].find(key=>!absent.includes(key))??'divider-0';
+}
+export function rodDatum(it){
+ const s=it.assistant_carcass.spec,k=rodHostKey(s);
+ const left=panelThickness(s,'left'),right=panelThickness(s,'right');
+ if(k==='top')return {x:s.topFit==='overlay'?0:(left-right)/2,y:s.height-panelThickness(s,'top'),z:0};
+ const x=k==='left'?(left-s.width)/2:k==='right'?(s.width-right)/2:-s.width/2+left+sectionWidths(s)[0]+s.thickness/2;
+ return {x,y:k==='divider-0'?panelThickness(s,'bottom'):0,z:(it.depth-s.depth)/2};
+}
+
 export function nativeRods(items){
- const byId=new Map(items.map(it=>[it.item_id,it])),out=[],groups=new Set();
- for(const item of items)if(hasRods(item.assistant_carcass?.spec))groups.add(item.assistant_carcass.group_id);
- for(const id of groups){
-   const top=byId.get(id+':top');
-   if(!hasRods(top?.assistant_carcass?.spec))throw Error('Не найдена крыша шкафа со штангой. Пересоберите шкаф в конструкторе.');
-   const meta=top.assistant_carcass;
+ const byId=new Map(items.map(it=>[it.item_id,it])),out=[],groups=new Map();
+ for(const {assistant_carcass:meta} of items)if(hasRods(meta?.spec))groups.set(meta.group_id,rodHostKey(meta.spec));
+ for(const [id,key] of groups){
+   const host=byId.get(id+':'+key);
+   if(!hasRods(host?.assistant_carcass?.spec))throw Error('Не найдена несущая деталь шкафа со штангой. Пересоберите шкаф в конструкторе.');
+   const meta=host.assistant_carcass;
    const s=meta.spec,rods=assembledRods(s,installedShelfLevels(items,id)),issues=rodWarnings(rods,s.thickness);if(issues.length)throw Error(issues.join(' '));
-   const rotation=top.rotation??0,center=localPoint(top,rotation);
+   const rotation=host.rotation??0,center=localPoint(host,rotation),datum=rodDatum(host);
+   center.x-=datum.x;center.z-=datum.z;
    for(const r of rods){
      const left=byId.get(meta.group_id+':'+r.lhs),right=byId.get(meta.group_id+':'+r.rhs);
      if(!left||!right||left.rotation!==rotation||right.rotation!==rotation)throw Error('Проверьте обе стойки штанги в секции '+(r.section+1)+'.');
@@ -168,7 +182,7 @@ export function nativeRods(items){
      out.push({name:'Штанга AKS '+rodLabel(r.article)+(r.upper?' · антресоль':'')+' · секция '+(r.section+1),wardrobe_rod:true,article:r.article,
        rod_id:r.id,host_blank_id:left.item_id,joined_panel_id:right.item_id,source_file:r.product.file,source_sha256:r.product.sha,
        span_mm:r.width,cut_mm:r.cut,holders_included:2,elastic_resize:true,rotation,
-       position:{...worldPoint({x:lx,z:center.z+r.z},rotation),y:top.elevation_mm-s.height+s.thickness+r.y}});
+       position:{...worldPoint({x:lx,z:center.z+r.z},rotation),y:host.elevation_mm-datum.y+r.y}});
    }
  }
  return out;

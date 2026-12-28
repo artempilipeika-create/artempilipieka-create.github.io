@@ -317,7 +317,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
  const built=buildCarcass(spec,{idPrefix:prefix,name:groupName,
   bodyMaterialId:bodyId,
   frontMaterialId:frontMaterialId??selectedMaterials.front??current?.items.find(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1),current.metadata.spec))?.body_variant_id,
-  drawerMaterialId:drawerMaterialId??(spec.thickness===18?bodyMaterialId??selectedMaterials.body:selectedMaterials.drawer)??current?.items.find(i=>drawerMember(i.item_id,'\\d+-side-left'))?.body_variant_id,
+  drawerMaterialId:drawerMaterialId??(spec.thickness===18?bodyMaterialId??selectedMaterials.body:selectedMaterials.drawer)??current?.items.find(i=>i.blank_thickness_mm===18&&drawerMember(i.item_id,'\\d+-side-(?:left|right)'))?.body_variant_id??(spec.thickness===18?bodyId:null),
   metalMaterialId:metalMaterialId??selectedMaterials.metal,
   backMaterialId:backMaterialId??selectedMaterials.back??current?.items.find(i=>(i.item_id===prefix+':back'||i.item_id.startsWith(prefix+':back-grid-'))&&i.blank_thickness_mm===(spec.backThickness||3))?.body_variant_id??(spec.backThickness?null:CARCASS_BACK_MATERIAL_ID)});
  if(spec.drawerBanks?.some(bank=>bank?.layout))spec.drawerBanks=built.spec.drawerBanks;

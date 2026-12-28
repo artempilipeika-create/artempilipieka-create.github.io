@@ -62,6 +62,13 @@
 .mf-history-dialog small{color:#5d6e62}
 .mf-history-dialog>div{display:flex;justify-content:space-between;gap:8px}
 .mf-history-dialog>div button{padding:9px 14px;cursor:pointer}
+.mf-history-dialog>div{flex-wrap:wrap;align-items:center}
+.mf-history-archive>div button,.mf-history-dialog>div button:first-child{border:1px solid #a9bdb3;border-radius:8px;color:#23483f;background:#eff5f0}
+.mf-history-archive>div button:disabled{opacity:.55;cursor:default}
+.mf-history-archive>div{margin:8px 0}
+.mf-history-archive ol{max-height:34dvh}
+.mf-history-archive ol button{overflow-wrap:anywhere}
+.mf-history-archive[open]{overflow:auto}
 .mf-shelf-marquee{position:fixed;z-index:99;pointer-events:none;box-sizing:border-box;background:#317e7930;border:1px solid #206454}
 #planner-assistant-dialog .mf-niche-popup strong{font-size:13px;font-weight:600;padding:6px 9px;border-bottom:1px solid #e2e8e4}
 #planner-assistant-dialog .mf-niche-popup button{display:block;width:100%;margin:0;text-align:left;background:white;color:#23483f;border:0;font-size:14px;padding:8px 10px}
@@ -927,6 +934,8 @@ dialog.mf-controls-dialog::backdrop{background:rgb(8 35 26/.32)}
 #planner-assistant-dialog [data-own-panel]:is([aria-pressed=true],:hover,:focus-visible) rect{stroke:#136582;stroke-width:1.2;fill:#34b5ed44}
 #planner-assistant-dialog [data-own-panel] [data-own-resize]{opacity:.55}
 #planner-assistant-dialog [data-own-panel]:is([aria-pressed=true],:hover,:focus-visible) [data-own-resize]{opacity:1;stroke:#fff;stroke-width:.4}
+#planner-assistant-dialog [data-own-panel]:is([aria-pressed=true],:hover,:focus-visible) path[data-own-resize]{stroke:transparent;stroke-width:2.6}
+#planner-assistant-dialog [data-own-panel]:is([aria-pressed=true],:hover,:focus-visible) path[data-own-resize]:hover{stroke:#136582}
 #planner-assistant-dialog [data-toe-depth=side]{cursor:ew-resize}
 #planner-assistant-dialog [data-toe-depth]:focus rect:first-child{stroke:#f08d13;stroke-width:2}
 [data-toe-break]{touch-action:none;cursor:ew-resize}

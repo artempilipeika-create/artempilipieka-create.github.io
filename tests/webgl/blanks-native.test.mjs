@@ -32,6 +32,25 @@ function setup(code){
  vm.runInContext(source.slice(0,source.lastIndexOf('(function main()')),c);
  return {c,obj,panel,frame};
 }
+test('9.9.102 imports short 16 mm drawer sides and 4 mm HDF bottoms without changing older blanks',()=>{
+ for(const rotation of [0,90,180,270]){
+  for(const [role,axis,length,partWidth,thickness,edges] of [
+   ['side-left','side',77,450,16,'0101'],['side-right','side',95,400,16,'0101'],
+   ['front','back',604,77,16,'0100'],['bottom','horizontal',615,428,4,'0000']
+  ]){
+   const {c,obj,panel}=setup(BLANK_SOURCES[edges]?edges:'1111');
+   const piece=blankItem({item_id:'case:drawer-0-0-'+role,axis,length,partWidth,thickness,edges,rotation});
+   const row=blankNativeItem(piece,{...material,thickness});
+   c.validateProjectExport({format:'martin-forest-bazis-native-v21',minimum_importer:'9.9.102',items:[row]});
+   c.resizeAndPlace(obj,row,[]);
+   assert.equal(panel.Thickness,thickness);assert.equal(panel.Butts.Count,edges.split('1').length-1);
+   if(thickness===4){
+    const invalid=structuredClone(row);invalid.blank_item_id='case:shelf-0-0';
+    assert.throws(()=>c.resizeAndPlace(setup('0000').obj,invalid,[]),/параметры/);
+   }
+  }
+ }
+});
 test('PVC references follow each real contour side and grain direction survives material assignment',()=>{
  const piece=blankItem({item_id:'case:left',length:2100,partWidth:595,axis:'side',edges:'1111'});
  const tape={edge_id:'00000000-0000-4000-8000-000000000001',article:'M1',name:'PVC 1',thickness:1,width:23};

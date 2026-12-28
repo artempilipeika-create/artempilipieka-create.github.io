@@ -1,11 +1,15 @@
 import {installedShelfLevels} from './wardrobe-gola-shelves.mjs';
 import * as THREE from './vendor/three.module.js';
 import holders from './wardrobe-rod-meshes.json' with {type:'json'};
-import {hasRods,assembledRods} from './wardrobe-rods.mjs';
+import {hasRods,assembledRods,rodHostKey,rodDatum} from './wardrobe-rods.mjs';
 
 export function panelRods(it,items=[]){
  const meta=it.assistant_carcass;
- return hasRods(meta?.spec)&&it.item_id===meta.group_id+':top'?assembledRods(meta.spec,installedShelfLevels(items,meta.group_id)):[];
+ if(!hasRods(meta?.spec)||it.item_id!==meta.group_id+':'+rodHostKey(meta.spec))return [];
+ const datum=rodDatum(it);
+ return assembledRods(meta.spec,installedShelfLevels(items,meta.group_id)).map(r=>({
+   ...r,left:r.left-datum.x,z:r.z-datum.z,hostY:r.y-datum.y,
+ }));
 }
 function holderGeometry(family){
  const [xyz,indices,normals]=holders[family].map(data=>Uint8Array.from(atob(data),s=>s.charCodeAt(0)).buffer);
@@ -32,7 +36,7 @@ function tubeGeometry(r){
 }
 export function buildRodMeshes(factory,group,it,ghost){
  for(const r of panelRods(it,factory.adapter?.items)){
-   const s=it.assistant_carcass.spec,y=r.y-(s.height-s.thickness);
+   const y=r.hostY;
    const role={chrome:'chromeFoot',black:'frame',white:'whiteFoot'}[r.product.finish];
    const tubeKey='wardrobe-tube:'+r.article+':'+r.cut,holderKey='rod-holder:'+r.product.family;
    const tube=factory.mesh(group,role,factory.acquire(tubeKey,()=>tubeGeometry(r)),tubeKey,r.left+r.product.cutAllowance/2,y,r.z,null,ghost);

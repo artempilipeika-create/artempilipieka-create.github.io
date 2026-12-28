@@ -2129,6 +2129,8 @@ function buildBazisProject(state,liraProfiles,documentOptions,selection){
     payload.b3d_warnings=notices;
   }
   if(payload.items.some(row=>row.blank?.edge_materials||row.blank?.grain_axis))payload.minimum_importer='9.9.101';
+  if(payload.items.some(row=>row.blank?.thickness===16&&/:drawer-\d+-\d+-(?:side-left|side-right|front)$/.test(row.blank_item_id)||
+    row.blank?.thickness===4&&/:drawer-\d+-\d+-bottom$/.test(row.blank_item_id)))payload.minimum_importer='9.9.102';
   const outgoing=selection?.prepare?selection.prepare(payload):payload;
   const json=JSON.stringify(outgoing,null,2);
   if(documentOptions)return json;

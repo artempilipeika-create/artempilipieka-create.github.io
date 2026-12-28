@@ -144,6 +144,12 @@ def drawer_hardware(count,depth):
 TRIM_JOINT=json.loads((ASSETS/'wardrobe-trim-joint.json').read_text())
 WARDROBE_FITTINGS=json.loads((ASSETS/'wardrobe-fittings.json').read_text())
 WARDROBE_RODS=json.loads((ASSETS/'wardrobe-rods.json').read_text())
+
+
+def rod_host_key(spec):
+    omitted = (spec.get('builtIn') or {}).get('omit') or []
+    return next((key for key in ('top', 'left', 'right') if key not in omitted), 'divider-0')
+
 AKS_GUIDES=json.loads((ASSETS/'aks-wardrobe.json').read_text())['rails']
 
 PRIME_DRAWERS=json.loads((ASSETS/'wardrobe-prime.json').read_text())
@@ -392,7 +398,7 @@ def hardware_for(it, *, extra_plinth_foot=False):
     if straightener:=(spec.get('doorFittings') or {}).get(key):
         p=WARDROBE_FITTINGS[straightener['variant']]
         rows=[*rows,_row(p['name'],straightener['quantity'],'pcs',p['article'])]
-    if key=='top' and (spec.get('rods') or ((spec.get('surround') or {}).get('upper') or {}).get('rods')):
+    if key==rod_host_key(spec) and (spec.get('rods') or ((spec.get('surround') or {}).get('upper') or {}).get('rods')):
         # Each fitted rail is one purchased set, even though the native model contains both holders.
         rows=list(rows)
         for rod in [*(spec.get('rods') or []),*(((spec.get('surround') or {}).get('upper') or {}).get('rods') or [])]:

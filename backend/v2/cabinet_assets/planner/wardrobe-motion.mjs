@@ -4,6 +4,7 @@ import {drawerStroke,foldPose,hingePose,slidingKey,viewingDoor} from './wardrobe
 import {poseDishwasher} from './kitchen-machines.mjs';
 import {poseLoftHardware} from './kitchen-loft-mesh.mjs';
 import {poseVento} from './vento-preview.mjs';
+import {posePullouts} from './pullout-view.mjs';
 export {slidingKey as drawerKey};
 const rad=Math.PI/180,unit=.001;
 const advance=(value,target,amount)=>value<target?Math.min(target,value+amount):Math.max(target,value-amount);
@@ -14,7 +15,7 @@ export class WardrobeMotion{
     if(!keepPinned)this.pinned=new Map();
     this.id=null;this.open=false;this.door=0;this.extension=0;
     this.angles=new Map();this.defaultDegrees=90;this.leaf=null;this.drawer=null;
-    this.vento=new Map();
+    this.vento=new Map();this.pullouts=new Map();this.downward=new Set();
     this.contact=null;this.message='';this.limit=1;
     this.requested=null;this.shown=null;this.lastTime=null;this.changed=true;
     this.hostKey=null;this.hostLimit=1;this.innerExtension=0;
@@ -57,9 +58,15 @@ export class WardrobeMotion{
     this.vento.set(id,{target:Math.max(0,Math.min(90,angle)),current:this.vento.get(id)?.current??0});
     this.changed=true;
   }
+  setPullout(f,mm){
+    if(!this.open||!Number.isFinite(mm)||!Number.isFinite(f?.travelMm)||!f.box)return;
+    this.pullouts.set(f.id,{box:f.box,target:Math.max(0,Math.min(mm,f.travelMm)),current:this.pullouts.get(f.id)?.current??0});
+    this.changed=true;
+  }
   close(){
     this.open=false;this.requested=null;this.contact=null;this.message='';this.changed=true;
     for(const state of this.vento.values())state.target=0;
+    for(const state of this.pullouts.values())state.target=0;
   }
   toggleDrawer(key,limit=1){
     if(!this.open||!key)return;
@@ -71,6 +78,14 @@ export class WardrobeMotion{
     if(this.coupeTarget)return this.stepCoupe(time,dt,reduced);
     const oldDoor=this.door,oldExtension=this.extension,oldShown=this.shown,oldInner=this.innerExtension;
     let deploying=false,lowered=false;
+    for(const state of this.pullouts.values()){
+      const before=state.current;
+      if(reduced)state.current=state.target;
+      else if(this.door===1||state.target<state.current)state.current=advance(state.current,state.target,dt*.7);
+      if(state.current!==before)this.changed=true;
+      if(state.current!==state.target)deploying=true;
+      if(state.current)lowered=true;
+    }
     for(const state of this.vento.values()){
       const before=state.current;
       if(reduced)state.current=state.target;
@@ -150,6 +165,8 @@ export class WardrobeMotion{
       if(!active&&!g.userData.wardrobePosed)continue;
       if(it.item_id.endsWith(':top')&&it.assistant_carcass?.spec?.fittings?.length){
         poseVento(g,active?this.vento:null);g.userData.wardrobePosed=active;
+        const spec=it.assistant_carcass.spec;
+        posePullouts(g,active?this.pullouts:null,spec.height-spec.thickness);
       }
       if(g.slidingKit){
         const kit=g.slidingKit;
@@ -182,7 +199,7 @@ export class WardrobeMotion{
       if(!leaf&&!key)continue;
       let angle=0,pitch=0,dx=0,dy=0,dz=0;
       if(leaf&&active){
-        const p=main?foldPose(main,it.depth,this.degrees(main.item_id)*smooth(this.door)):hingePose(it,this.degrees(it.item_id)*smooth(this.door));
+        const p=main?foldPose(main,it.depth,this.degrees(main.item_id)*smooth(this.door)):hingePose(it,this.degrees(it.item_id)*smooth(this.door),this.downward.has(it.item_id));
         angle=p.a;pitch=p.pitch??0;dx=p.dx*unit;dy=(p.dy??0)*unit;dz=p.dz*unit;
       }
       const slide=active&&key&&key===this.shown?travel:active&&key==='0-2'?innerTravel:0;

@@ -273,6 +273,9 @@ dialog.mf-exchange{box-sizing:border-box;width:min(760px,95vw);max-height:88dvh;
 .mf-sloped-fields label{font-size:12px;line-height:1.5}
 .mf-sloped-fields input,.mf-sloped-fields select{box-sizing:border-box;width:100%;display:block;padding:7px;border:1px solid #b9cbbf;border-radius:6px;color:inherit;background:white;margin-top:3px}
 .mf-incline canvas{display:block;width:100%;max-height:300px;object-fit:contain;background:#f3f6f1;margin:12px 0}
+.mf-incline textarea{display:block;box-sizing:border-box;width:100%;padding:7px;border:1px solid #b9cbbf;border-radius:6px;color:inherit;background:white}
+body dialog.mf-incline label[hidden]{display:none}
+body dialog.mf-incline .mf-ex-row{flex-wrap:wrap}
 body dialog.mf-exchange[open]{width:min(760px,95vw);max-width:95vw}
 body dialog.mf-exchange[open] h2{margin:0 auto 0 0;font:600 19px/1.25 Arial,sans-serif}
 body dialog.mf-exchange[open] .mf-ex-row{gap:10px;display:flex;align-items:center;justify-content:space-between}

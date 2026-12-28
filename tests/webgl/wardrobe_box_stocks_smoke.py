@@ -43,6 +43,7 @@ def exercise():
             s.value=value;s.onchange=()=>change(s.value);parent.append(s);
           };
           const materials=[{name:'Дуб',thickness:16,variant_id:'2f4d43a8-0090-4577-b69b-026823e319a5'},
+           {name:'ХДФ',thickness:4,variant_id:'4dbd5004-3706-4003-849e-614519fac070'},
            {name:'Белый',thickness:18,variant_id:'00ea33c5-65a9-4add-8978-f921b418c14c'}];
           ui.app={bridge:{request:async()=>({items:materials}),cacheMaterial(){},material:id=>materials.find(m=>m.variant_id===id)}};
           ui.drawerBoardDetail='drawer-0-0-';
@@ -74,6 +75,32 @@ def exercise():
         page.get_by_text('Задняя стенка · 16 мм', exact=True).click()
         page.get_by_role('button', name='Вернуть материал 18 мм по умолчанию').click()
         assert page.evaluate("ui.previewBuilt.parts.find(p=>p.key==='drawer-0-0-bottom').item.depth") == 424
+        for title, field in [('Правая боковина', 'правой боковины'), ('Передняя стенка', 'передней стенки')]:
+            page.get_by_text(title+' · 18 мм', exact=True).click()
+            page.get_by_label('Шуфляда 1 · толщина '+field).select_option('16')
+            page.get_by_role('button', name='Найти материал').click()
+            page.get_by_role('button', name='Дуб · 16 мм').click()
+        page.get_by_text('Дно · 3 мм', exact=True).click()
+        page.get_by_label('Шуфляда 1 · толщина дна').select_option('4')
+        page.get_by_role('button', name='Найти материал').click()
+        page.get_by_role('button', name='ХДФ · 4 мм').click()
+        assert page.get_by_text('Раскрой ХДФ 613 × 426 × 4 мм.').is_visible()
+        assert page.evaluate('ui.fields.drawerBanks[0].faces[0].floorStock') == 4
+        assert page.evaluate("ui.previewBuilt.parts.find(p=>p.key==='drawer-0-0-side-left').item.width") == 18
+        assert page.evaluate("ui.previewBuilt.parts.find(p=>p.key==='drawer-0-0-side-right').item.width") == 16
+        page.evaluate("""async ()=>{
+          const {wireDepthGuideChoice}=await import('/wardrobe-interior-ui.mjs');
+          const label=document.createElement('label'),input=document.createElement('input');
+          input.type='number';input.setAttribute('aria-label','Глубина шкафа');input.value=ui.fields.depth;
+          input.oninput=()=>{ui.fields.depth=input.valueAsNumber;ui.previewBuilt=null;};
+          label.append(input);ui.form.append(label);wireDepthGuideChoice(ui,input,label);
+        }""")
+        page.get_by_label('Глубина шкафа').fill('425')
+        page.get_by_label('Глубина шкафа').press('Tab')
+        assert page.evaluate("ui.fields.drawerBanks[0].railLength") == 450
+        page.get_by_text('Снять перечисленные замки и подобрать длину', exact=True).click()
+        assert page.evaluate('ui.fields.drawerBanks[0].railLength') is None
+        assert page.evaluate('ui.previewBuilt.drawerBanks[0].rail.length') == 350
         page.evaluate("""async ()=>{
           const {drawerControls}=await import('/wardrobe-interior-ui.mjs');
           const {newWardrobe,wardrobeSpec}=await import('/wardrobe-questionnaire.mjs');

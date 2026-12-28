@@ -16,20 +16,23 @@ export function liftEnvelope(height,thickness,degrees){
  const lowest=a>=Math.atan2(thickness,height)?Math.hypot(height,thickness):drop;
  return {corners,degrees,reach:ceil(height*s),drop:ceil(drop),below:ceil((lowest-height)*10)/10};
 }
-export function liftSketch(height,thickness,degrees){
+export function liftSketch(height,thickness,degrees,down=false){
  const {corners,reach,drop,below}=liftEnvelope(height,thickness,degrees),scale=90/Math.max(height,thickness);
  const xy=([z,y])=>r(24+z*scale)+','+r(22+y*scale);
  const tip=xy(corners[1]);
- const note='Открывание вверх на '+display(degrees)+'°. Перед фасадом нужно '+display(reach)+' мм.';
+ const way=down?'вниз':'вверх',towards=down?'вверх':'вниз';
+ const note='Открывание '+way+' на '+display(degrees)+'°. Перед фасадом нужно '+display(reach)+' мм.';
  return '<svg data-lift-diagram="" width="100%" viewBox="0 0 345 133" role="img" aria-label="'+note+'" xmlns="http://www.w3.org/2000/svg">'+
   '<rect x="1" y="1" width="343" height="131" rx="8" fill="#f3f6f3" stroke="#cfdbd6"/>'+
+  (down?'<g transform="translate(0 134) scale(1 -1)">':'')+
   '<g fill="none" stroke="#66827b" stroke-dasharray="3 2"><path d="M24 22v90h-'+r(thickness*scale)+'V22Z"/>'+
   '<path d="M24 112A90 90 0 0 0 '+tip+'"/></g>'+
   '<polygon points="'+corners.map(xy).join(' ')+'" fill="#a5d5c6" stroke="#226650"/><circle cx="24" cy="22" r="2" fill="#226650"/>'+
+  (down?'</g>':'')+
   '<g font-family="sans-serif" font-size="11.5" fill="#274b41"><text x="134" y="25" font-weight="600">Вид сбоку · '+display(degrees)+'°</text>'+
   '<text x="134" y="47">Спереди ≥ '+display(reach)+' мм</text>'+
-  '<text x="134" y="66">От оси вниз '+display(drop)+' мм</text>'+
-  '<text x="134" y="85">Заход вниз до '+display(below)+' мм</text>'+
+  '<text x="134" y="66">От оси '+towards+' '+display(drop)+' мм</text>'+
+  '<text x="134" y="85">Заход '+towards+' до '+display(below)+' мм</text>'+
   '<text x="134" y="108" font-size="10">По габариту полотна без ручки</text></g></svg>';
 }
 export function springRows(u,width){

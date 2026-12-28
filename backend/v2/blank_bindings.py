@@ -83,13 +83,51 @@ def _validate_post_ranges(roof, zone, by_id):
             raise ValueError('Для вложенной перегородки нужна закреплённая полка из ЛДСП.')
 
 
+def _validate_builtin_rods(cabinet, by_id):
+    spec = cabinet.spec
+    prefix = str(cabinet.group_id)+':'
+    removed = set(spec.builtIn.omit)
+    key = next((k for k in ('top', 'left', 'right') if k not in removed), 'divider-0')
+    host = by_id.get(prefix+key)
+    if not host or not host.assistant_carcass or host.assistant_carcass.spec != spec:
+        raise ValueError('Не найдена несущая деталь встроенного шкафа со штангой.')
+    widths = spec.clear_widths()
+    base = spec.panel_thickness('bottom')
+    origin = host.elevation_mm - (spec.height-spec.panel_thickness('top') if key=='top'
+                                  else base if key=='divider-0' else 0)
+    rear = local_point(host, host.rotation)[1] - host.depth/2
+    for rod in spec.rods:
+        n = rod.section
+        left = by_id.get(prefix+('left' if not n else f'divider-{n-1}'))
+        right = by_id.get(prefix+('right' if n+1==spec.sections else f'divider-{n}'))
+        if any(not p or p.rotation!=host.rotation or p.blank_axis!='side' or not p.assistant_carcass
+               or p.assistant_carcass.group_id!=cabinet.group_id or p.assistant_carcass.spec!=spec for p in (left,right)):
+            raise ValueError('У штанги отсутствует опорная стойка.')
+        lx, lz = local_point(left, host.rotation)
+        rx, rz = local_point(right, host.rotation)
+        if abs(rx-lx-(left.width+right.width)/2-widths[n])>.001:
+            raise ValueError('Фактическое расстояние между стойками не соответствует длине штанги.')
+        low, high = spec.niche_bounds(n,True)[rod.level]
+        y = origin+(high-rod.offset if rod.anchor=='top' else low+rod.offset)
+        usable = spec.depth-((spec.dividerSetback or 1) if spec.sections>1 else 0)
+        z = rear+(rod.fromBack if rod.fromBack is not None else usable/2)
+        ymin, ymax, zmin, zmax = ROD_CATALOGUE[rod.article]['bounds']
+        for panel, center in ((left,lz),(right,rz)):
+            if (panel.elevation_mm>y+ymin or panel.elevation_mm+panel.height<y+ymax
+                    or center-panel.depth/2>z+zmin+.001 or center+panel.depth/2<z+zmax-.001):
+                raise ValueError('Положение держателя штанги выходит за границы стойки.')
+
+
 def validate_bindings(items):
-    if not any(item.blank_binding or item.assistant_carcass and item.item_id.endswith(':top') and
-               any(z.branches for z in item.assistant_carcass.spec.nicheSplits or []) for item in items):
+    fitted = {c.group_id:c for item in items if (c:=item.assistant_carcass) and c.spec.builtIn and c.spec.rods}
+    if not fitted and not any(item.blank_binding or item.assistant_carcass and item.item_id.endswith(':top') and
+                              any(z.branches for z in item.assistant_carcass.spec.nicheSplits or []) for item in items):
         return
     by_id = {item.item_id: item for item in items}
     if len(by_id) != len(items):
         raise ValueError('Идентификаторы деталей с привязками должны быть уникальны.')
+    for cabinet in fitted.values():
+        _validate_builtin_rods(cabinet, by_id)
     for item in items:
         binding = item.blank_binding
         if not binding:
