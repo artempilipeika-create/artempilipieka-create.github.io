@@ -38,6 +38,7 @@ function accept(ui,plan,request){
  ui.shelfDrafts={};ui.shelfScopes={};ui.step=2;ui.view='sections';
  ui.interior=['daily','deep'].includes(plan.kinds[0])?'drawer':'cell';ui.wardrobeRoute=null;ui.readyPick=null;ui.refreshReady=null;
  ui.railSnapshot=null;ui.railUpdates?.clear();ui.changed(true);
+ if(request.section==null&&!ui.isCoupe)ui.cabinetPreview?.choose('inside');
  const title=request.section==null?(request.name??readyWardrobes[request.id].name):readySections[request.id];
  ui.output.textContent='Применено наполнение «'+title+'». Каждый элемент можно изменить в секции.';
 }

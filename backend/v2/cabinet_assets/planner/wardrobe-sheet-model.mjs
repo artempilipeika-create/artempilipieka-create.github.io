@@ -205,6 +205,64 @@ export function moveSheetRow(fields,slot,index,cell,sourceKeys=null){
  return finished(g,keys,{cell});
 }
 
+// A row above an already furnished opening must not reflow the lower
+// shelves through a rod. Cut the post at the row's lower bearing first.
+function keepLowerOpening(f,zone,bottom,side,keys,prefer){
+ const {section:s,level:l}=zone,span=nicheOpenings(f,s)[l],t=f.thickness;
+ if(bottom===span.bottom)return {keys,level:l};
+ const y=bottom-t,cell={section:s,level:l},key='shelf-'+s+'-'+l;
+ const lower={...zone,columns:[]},upper={...zone,columns:[],level:l+1};
+ const renames=new Map(),caps=[];
+ const part=(c,i)=>'shelf-niche-'+s+'-'+l+'-'+c+'-'+i;
+ for(const [c,col] of zone.columns.entries()){
+  const bounds=columnOpenings(span.bottom,span.top,col,t);
+  const boards=bounds.slice(0,-1).map((r,i)=>({top:r.top,high:bounds[i+1].bottom,
+   value:col.choices?.[i]??defaultShelf,key:part(c,i),c}));
+  const cap=boards.find(p=>p.top===y&&p.high===bottom);
+  if(cap)caps.push(cap);
+  if(boards.some(p=>p!==cap&&p.high>y&&p.top<bottom))
+   throw conflict('Соседняя полка пересекает опору шуфляды. Совместите нижние полки.');
+  if(col.locks?.length)throw Error('Снимите фиксацию высоты в разделяемой колонке.');
+  for(const [z,from,to] of [[lower,span.bottom,y],[upper,bottom,span.top]]){
+   const parts=boards.filter(p=>p.top>=from&&p.high<=to),sizes=[];
+   let base=from;
+   for(const [i,p] of parts.entries()){
+    sizes.push(p.top-base);base=p.high;
+    renames.set(p.key,'shelf-niche-'+s+'-'+z.level+'-'+c+'-'+i);
+   }
+   sizes.push(to-base);
+   if(sizes.some(n=>n<60))throw conflict('До соседней полки осталось меньше 60 мм. Совместите полки.');
+   const column={choices:parts.map(p=>p.value)};
+   writeHeights(f,s,column,sizes,[]);z.columns.push(column);
+  }
+ }
+ if(!caps.length)throw Error('Для общей опоры выберите нижнюю полку из плиты корпуса.');
+ const chosen=caps.find(p=>p.c===(prefer??side))??caps[0];
+ for(const p of caps){
+  if(chosen===p){renames.set(p.key,key);continue;}
+  if(prefer==null&&settings.some(k=>JSON.stringify(f[k]?.[p.key])!==JSON.stringify(f[k]?.[chosen.key]))){
+   throw Object.assign(Error('Нижние полки имеют разную обработку. Какую сохранить на всю ширину?'),{chooseSide:true});
+  }
+  renames.set(p.key,[]);
+ }
+ const post=dividerKey(zone);
+ if(f.machining?.[post]||f.cutouts?.[post])throw Error('Сначала проверьте обработку разделяемой стойки.');
+ if(zone.autoEnds){
+  delete lower.autoEnds;delete upper.autoEnds;
+  if(zone.autoEnds.includes('bottom'))lower.autoEnds=['bottom'];
+  if(zone.autoEnds.includes('top'))upper.autoEnds=['top'];
+ }
+ f.nicheSplits=f.nicheSplits.filter(z=>z!==zone);
+ insertShelves(f,cell,1,y-span.bottom);
+ keys=keysAfterInsertion(keys,cell,1);
+ for(const p of f.nichePanels??[])if(p.section===s&&p.level>l)p.level++;
+ f.nicheSplits.push(lower,upper);
+ const rows=shelfRows(f);rows[s][l]=chosen.value;f.shelfChoices=rows;
+ for(const line of Object.values(f.lighting??{}).flat())if(caps.some(p=>p.key===line.niche))line.niche=key;
+ renames.set(post,[post,dividerKey(upper)]);
+ return {level:l+1,keys:remap(f,keys,k=>renames.get(k)??k)};
+}
+
 // Only the selected row becomes full width. Remaining rows retain the
 // original divider width and their own guides, handles and machining.
 export function widenSheetRow(fields,slot,index,direction,sourceKeys=null,prefer){
@@ -238,7 +296,8 @@ export function widenSheetRow(fields,slot,index,direction,sourceKeys=null,prefer
  const oppositeKey='shelf-niche-'+s+'-'+l+'-'+(1-c)+'-'+opposite;
  if(prefer==null&&opposite>=0&&!keys?.has(oppositeKey)&&!settings.some(k=>f[k]?.[oppositeKey])&&
    (zone.columns[1-c].choices?.[opposite]??defaultShelf)===defaultShelf)prefer=c;
- const result=editPartition(f,{section:s,level:l,end:'bottom',mm:high+t,prefer},held.keys);
+ const cut=keepLowerOpening(f,zone,room.bottom,c,held.keys,prefer);
+ const result=editPartition(f,{section:s,level:cut.level,end:'bottom',mm:high+t,prefer},cut.keys);
  const g=result.fields;
  let map=result.keys;
  const rooms=nicheOpenings(g,s);

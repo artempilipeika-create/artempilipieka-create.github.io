@@ -10,8 +10,8 @@ let selectedSteps=new Map();
 export function compactSteps(account){
  const own=stepKey(account);
  if(selectedSteps.has(own))return selectedSteps.get(own);
- try{return (localStorage.getItem(own)??localStorage.getItem(oldStepsKey))==='1';}
- catch{return false;}
+ try{return (localStorage.getItem(own)??localStorage.getItem(oldStepsKey))!=='0';}
+ catch{return true;}
 }
 export function saveSteps(account,compact){
  const own=stepKey(account);
@@ -82,9 +82,10 @@ export function mousePreferences(parent){
  stages.onchange=()=>{
   const enabled=stages.value==='4',wizard=planner?.assistant;
   status.textContent=saveSteps(account,enabled)?'Сохранено в этом браузере для вашей учётной записи.':'Выбор действует до закрытия страницы.';
-  if(wizard?.compact){
-   wizard.compact.checked=enabled;
-   if(wizard.dialog?.open&&!wizard.shelfMode.hidden)wizard.compact.onchange();
+  if(wizard?.dialog?.open&&wizard.sheetActions){
+   wizard.configureSteps();
+   if(enabled&&wizard.step===1){wizard.step=2;wizard.interior='shelf';}
+   wizard.render();
   }
  };
  stepLabel.append(stages,make('small','Корпус · Наполнение · Фасады · Материалы. В четырёх шагах управление полками находится в «Наполнении».'));

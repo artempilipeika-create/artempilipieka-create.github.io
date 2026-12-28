@@ -214,7 +214,7 @@ function drawingNavigation(ui){
  const sync=()=>{
    const next=root.querySelector(':scope > svg[data-view][viewBox]');
    controls.hidden=!next;
-   mode.hidden=history.hidden=next?.dataset.view!=='sections'||!ui.compactSteps;
+   mode.hidden=history.hidden=next?.dataset.view!=='sections'||!ui.sheetActions;
    history.firstChild.disabled=!ui.layoutUndo?.length;history.lastChild.disabled=!ui.layoutRedo?.length;
    if(!next){view=svg=null;return;}
    svg=next;

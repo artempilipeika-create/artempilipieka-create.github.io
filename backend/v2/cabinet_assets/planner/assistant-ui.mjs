@@ -33,7 +33,7 @@ import {roomReady} from './room-plan.mjs';
 import {drawerRailSnapshot,drawerRailChanges} from './wardrobe-drawers.mjs';
 import {layoutHistory} from './history-ui.mjs';
 import {draftEstimate} from './estimate-details.mjs';
-import {wirePanelMenu} from './cabinet-workspace.mjs';
+import {wirePanelMenu,compactSteps} from './cabinet-workspace.mjs';
 import {fitIssue,checkHinge} from './hardware-fit.mjs';
 import {fitsPull} from './handle-groups.mjs';
 import {fittingCatalogue,defaultFitting,planFitting} from './wardrobe-fittings.mjs';
@@ -252,7 +252,8 @@ export class AssistantUI{
  }
  configureSteps(){
   const hidden=this.isDesk||this.isDresser||this.isCoupe||!!this.photoPlan;
-  this.compactSteps=!hidden;
+  this.sheetActions=!hidden;
+  this.compactSteps=!hidden&&compactSteps(this.app?.bridge?.userId?.());
   this.steps.forEach((b,i)=>{
    b.hidden=this.isDesk&&i>0&&i<4||this.compactSteps&&i===1;
    const number=i+1-(this.compactSteps&&i>1?1:0);
@@ -1501,7 +1502,7 @@ export class AssistantUI{
   if(this.alignment)showAlignment(this,preview.issue?null:preview.built);
   const space=this.form.querySelector('[data-coupe-depth]');
   if(space)space.textContent='Двери и зазор · '+SLIDING_RESERVE+' мм. На наполнение до учёта задней стенки · '+Math.max(0,this.fields.depth-SLIDING_RESERVE)+' мм.';
-  this.figureTitle.textContent=view==='machining'?'Выбор детали':view==='sections'?(this.compactSteps?'Вид спереди':'Вид спереди · размеры в свету'):drawingTitles[view];
+  this.figureTitle.textContent=view==='machining'?'Выбор детали':view==='sections'?(this.sheetActions?'Вид спереди':'Вид спереди · размеры в свету'):drawingTitles[view];
   const warning=this.form.querySelector('.front-choice-warning');
   if(warning)warning.hidden=true;
   try{
@@ -1519,7 +1520,7 @@ export class AssistantUI{
        hardwareBridge:selected&&['rod','fitting'].includes(this.interior)?this.hardwareBridge:null,
        hardwareMode:selected&&['rod','fitting'].includes(this.interior),
        doors:this.selectedDoors?.includes(this.selectedDoor)?this.selectedDoors:[],dimensions:view==='sections',splitLevel:selected?cell.level:null,drawerDetail:selected&&this.interior==='drawer',
-       sheetActions:this.compactSteps&&!issue,dimensionMode:this.dimensionMode,activeDrawer:this.interior==='drawer'?this.activeDrawer:null,
+       sheetActions:this.sheetActions&&!issue,dimensionMode:this.dimensionMode,activeDrawer:this.interior==='drawer'?this.activeDrawer:null,
        bodyParts:!this.isDesk&&!this.isDresser&&!this.isCoupe,
        bodySizing:!this.isDesk&&!this.isDresser&&!this.isCoupe&&!(this.current?.metadata.row?.arranged&&this.current.metadata.row.plinthGroup)});
    this.paintDrawing(svg);

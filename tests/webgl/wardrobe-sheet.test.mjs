@@ -104,3 +104,23 @@ test('the outside dimension chain can be moved inside or hidden while handles st
  assert.doesNotMatch(svg('hidden'),/data-clear-level=|data-case-dimensions=|data-drawer-dimension=/);
  assert.match(svg('hidden'),/data-post-end="bottom"/);
 });
+
+test('a wider drawer in the third opening keeps the FAME bar below and the other face on the right',()=>{
+ const f={...newWardrobe(),width:900,height:2140,depth:574,feet:{article:'86505',front:80,rear:60},
+  clearLayout:true,sections:2,sectionShelves:[3,4],dividerPositions:[423],
+  shelfLevels:[[831,406,407],[406,407,406,407]].map(row=>row.map(mm=>({mode:'gap',mm}))),
+  fittings:[{id:'sample1',variant:'113673-side',section:0,level:0,offset:136.5,frontInset:281}],
+  drawerBanks:[...Array(7).fill(null),bank(2)]};
+ const source=checkedBank(structuredClone(f));
+ for(const index of [0,1]){
+  const keys=new Map([['drawer-7-0-face','bottom'],['drawer-7-1-face','top'],['shelf-1-0','lower']]);
+  const r=widenSheetRow(f,7,index,-1,keys),after=checkedBank(r.fields);
+  assert.deepEqual(after.fittings[0].box,source.fittings[0].box);
+  assert.equal(r.fields.fittings[0].offset,136.5);
+  assert.equal(r.keys.get('shelf-niche-0-0-1-0'),'lower');
+  const slot=3*r.cell.level;
+  assert.equal(r.keys.get('drawer-'+slot+'-0-face'),index?'top':'bottom');
+  assert.equal(after.drawerBanks[slot].faces[0].width,861);
+  assert.deepEqual(after.drawerBanks.filter(Boolean).flatMap(d=>d.faces.map(v=>v.width)).sort(),[420,861]);
+ }
+});

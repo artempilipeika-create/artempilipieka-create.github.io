@@ -25,7 +25,7 @@ def button(container, name):
 
 
 def finish(page, form, update=False):
-    button(form, '4. Материалы').click()
+    form.locator('.assistant-steps button', has_text='Материалы').click()
     button(form, 'Проверить по размерам').click()
     action = button(form, 'Применить изменения' if update else 'Добавить в проект')
     if not action.is_visible():

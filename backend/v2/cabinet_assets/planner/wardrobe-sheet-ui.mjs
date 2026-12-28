@@ -174,7 +174,7 @@ export function wireSheet(ui){
   list.append(input,button('Применить',apply));box.append(list);
  }
  function click(e){
-  if(ui.busy||!ui.compactSteps||ui.suppressDiagramClick||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  if(ui.busy||!ui.sheetActions||ui.suppressDiagramClick||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
   const hit=e.target.closest?.('[data-sheet-add],[data-sheet-drawer],.shelf-target,[data-post-end]:not([data-post-index])');
   if(!hit||!hit.closest('[data-view=sections]'))return;
   e.preventDefault();e.stopImmediatePropagation();

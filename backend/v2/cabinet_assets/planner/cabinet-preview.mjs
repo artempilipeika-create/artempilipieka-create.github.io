@@ -153,7 +153,7 @@ export class CabinetPreview extends PreviewStage{
       ui.step===0&&ui.view==='body'&&!hasFront&&!built.spec.sectionShelves?.some(Boolean)&&localOptions().drawing;
     // Keep the drawing visible while going from the case or shelves to the interior.
     const keepSheet=!dresser&&ui.step===2&&this.mode==='drawing';
-    const initial=technical||empty||keepSheet||ui.compactSteps&&ui.step<=2?'drawing':hasFront&&!ui.inspectInternalFronts&&
+    const initial=technical||empty||keepSheet||ui.sheetActions&&ui.step<=2&&localOptions().drawing?'drawing':hasFront&&!ui.inspectInternalFronts&&
       (ui.step===3||ui.step===4&&ui.view==='fronts'||dresser&&ui.step!==2)?'front':'inside';
     if(this.context!==context||this.mode==='front'&&!hasFront||this.mode!=='drawing'&&!this.hadFront&&hasFront&&ui.step===3)this.mode=initial;
     this.hadFront=hasFront;

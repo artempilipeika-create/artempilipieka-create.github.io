@@ -6,7 +6,7 @@ test('The previous step layout is respected and new choices are account-specific
  const values=new Map();
  try{
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)}});
-  assert.equal(compactSteps('a'),false);
+  assert.equal(compactSteps('a'),true);
   values.set('mf.wardrobe.compactSteps','1');
   assert.equal(compactSteps('a'),true);
   assert.equal(saveSteps('a',false),true);
