@@ -68,10 +68,13 @@ import {drawerSystemCards,updateDrawerSystemFits} from './drawer-system-cards.mj
 const el=(tag,text)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;return x;};
 const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
 const dresserName=preset=>preset==='tv'?'ТВ-тумба':dresserTemplates[preset]?.name??'Комод';
+function drawerDecor(ui){
+ return ui.fields.thickness===18&&ui.drawerInheritsBody?ui.materials?.body:ui.materials?.drawer;
+}
 function buildPreview(ui){
   try{
    const options={idPrefix:'questionnaire-preview',bodyMaterialId:ui.materials?.body?.variant_id,frontMaterialId:ui.materials?.front?.variant_id,
-     backMaterialId:ui.materials?.back?.variant_id,drawerMaterialId:ui.fields.thickness===18?undefined:ui.materials?.drawer?.variant_id,metalMaterialId:ui.materials?.metal?.variant_id};
+     backMaterialId:ui.materials?.back?.variant_id,drawerMaterialId:drawerDecor(ui)?.variant_id,metalMaterialId:ui.materials?.metal?.variant_id};
    let built,issue='';
    try{
     built=buildCarcass(ui.spec(),options);
@@ -322,6 +325,14 @@ export class AssistantUI{
   this.editorKey=null;this.rearExpanded=false;this.rearPart=null;this.shelfScopes={};this.shelfDrafts={};this.levelUnits={};this.levelIndex=0;this.nicheIndex=0;this.interior='cell';this.inspectInternalFronts=false;this.selectedDoor=null;this.previewBuilt=null;this.resetSideEdges=false;
   this.selectedDoors=[];
   this.customToe=false;this.materials={...photo?.materials};this.materialChanged={body:false,back:false};this.step=openFilling?2:0;this.pending=null;this.busy=false;this.summary.hidden=true;
+  const savedDrawer=this.materials.drawer?.variant_id??c?.items.find(i=>{
+   if(i.blank_thickness_mm!==18)return false;
+   const match=/:drawer-(\d+)-(\d+)-(side-left|side-right)$/.exec(i.item_id);
+   if(!match)return false;
+   const panels=s?.drawerBanks?.[match[1]]?.faces?.[match[2]]?.panels;
+   return !panels?.[match[3]]?.material&&!panels?.sides?.material;
+  })?.body_variant_id;
+  this.drawerInheritsBody=!savedDrawer||savedDrawer===(this.materials.body?.variant_id??bodyReferenceBoard(c)?.body_variant_id);
   this.retryMaterial={};
   this.output.textContent='';this.render();
   const toeChoice=this.fields.feet?.plinthMaterial;
@@ -335,7 +346,7 @@ export class AssistantUI{
     ??fronts.find(i=>!this.app.bridge.material(i.body_variant_id));
   const savedTop=this.isDesk&&c?.items.find(i=>i.item_id===c.metadata.group_id+':top')?.body_variant_id;
   if(!this.materials.front)this.loadMaterial('front',savedFront?.body_variant_id||savedTop||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.front_variant_id);
-  if(!this.materials.drawer)this.loadMaterial('drawer',c?.items.find(i=>i.blank_thickness_mm===18&&/:drawer-\d+-\d+-side-(?:left|right)$/.test(i.item_id))?.body_variant_id||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
+  if(!this.materials.drawer)this.loadMaterial('drawer',savedDrawer||globalThis.MF_FURNITURE_CORE?.DEFAULT_MATERIALS?.body_variant_id);
   const kits=c?.items.filter(i=>i.drawer_kit)||[];
   if(!this.materials.metal&&kits.length){
    // A saved uniform manual board also applies to a newly added pedestal.
@@ -724,8 +735,8 @@ export class AssistantUI{
     }
     if(this.isDesk&&s.drawerBanks?.some(bank=>bank?.faces.some(face=>face.system))&&Number(this.materials.metal?.thickness)!==16&&this.previewBuilt?.parts.some(p=>p.item.blank_thickness_mm===16&&/:drawer-\d+-\d+-(bottom|rear)$/.test(p.item.item_id)&&!p.item.body_variant_id))
      throw Error('Выберите ЛДСП 16 мм для днищ и задних стенок шуфляд.');
-    for(const role of ['body',...(s.back?['back']:[]),...(s.desk||s.front||s.liftFront||hasSurround(s.surround)||s.drawerBanks?.some(Boolean)?['front']:[]),...(s.thickness!==18&&s.drawerBanks?.some(Boolean)?['drawer']:[])]){
-     const error=questionnaireMaterialError(this.materials[role],role==='back'?(s.backThickness??3):role==='front'||role==='drawer'?18:s.thickness);
+    for(const role of ['body',...(s.back?['back']:[]),...(s.desk||s.front||s.liftFront||hasSurround(s.surround)||s.drawerBanks?.some(Boolean)?['front']:[]),...(s.drawerBanks?.some(Boolean)?['drawer']:[])]){
+     const error=questionnaireMaterialError(role==='drawer'?drawerDecor(this):this.materials[role],role==='back'?(s.backThickness??3):role==='front'||role==='drawer'?18:s.thickness);
      if(error)throw Error((role==='back'?'Задняя стенка: ':role==='front'?'Фасад: ':role==='drawer'?'Короб шуфляды: ':'Корпус: ')+error);
     }
    }
@@ -1043,8 +1054,8 @@ export class AssistantUI{
    if(!this.isDresser&&!this.isDesk&&plinthFoot(this.fields)){
     const toe=el('fieldset');toe.append(el('legend','Цоколь'));this.form.append(toe);colorSetting(this,toe);
    }
-   if((this.fields.drawerBanks?.some(Boolean)||this.fields.nicheSplits?.some(z=>!z.postStock))&&this.fields.thickness!==18)
-    this.materialPicker('drawer',this.fields.nicheSplits?.some(z=>!z.postStock)?'Новые перегородки ниш и короба шуфляд':'Короба и проставки шуфляд',18);
+   if(this.fields.drawerBanks?.some(Boolean)||this.fields.thickness!==18&&this.fields.nicheSplits?.some(z=>!z.postStock))
+    this.drawerPicker(this.form);
    if(this.isDesk||this.fields.front||this.fields.liftFront||hasSurround(this.fields.surround)||this.fields.drawerBanks?.some(Boolean))
     this.materialPicker('front',this.isDesk?'Материал столешницы и фасадов':this.isCoupe?'Внутренние фасады и доборы':'Материал фасадов',18);
    if(this.fields.back)this.materialPicker('back','Задняя стенка',this.fields.backThickness??3);
@@ -1406,6 +1417,20 @@ export class AssistantUI{
   }
   box.append(notice);this.form.append(box);
  }
+ drawerPicker(parent){
+  const linked=this.fields.thickness===18&&this.drawerInheritsBody;
+  const title=this.fields.thickness!==18&&this.fields.nicheSplits?.some(z=>!z.postStock)?'Новые перегородки ниш и короба шуфляд':'Короба и проставки шуфляд · 18 мм';
+  this.materialPicker('drawer',title,18,parent,()=>{this.drawerInheritsBody=false;},drawerDecor(this));
+  const card=parent.lastElementChild;
+  if(this.fields.thickness===18){
+   if(linked)card.querySelector('legend').append(' · В цвет корпуса');
+   else card.append(button('В цвет корпуса',()=>{
+    this.serial.drawer++;this.drawerInheritsBody=true;this.materialChanged.drawer=true;
+    this.changed();this.render();
+   }));
+  }
+  card.append(el('small','Для всех коробов 18 мм. Индивидуальные материалы деталей сохраняются.'));
+ }
  materialPicker(role,title,thickness,parent=this.form,picked,selected=this.materials[role]){
   this.serial[role]??=0;
   const card=el('fieldset');const activate=()=>{
@@ -1615,13 +1640,14 @@ export class AssistantUI{
  }
  materialOptions(){
   const selectedMaterials=Object.fromEntries(Object.entries(this.materials||{}).map(([role,m])=>[role,m?.variant_id]));
+  selectedMaterials.drawer=drawerDecor(this)?.variant_id;
   const options={cabinetName:this.cabinetName,resetSideEdges:this.resetSideEdges,selectedMaterials,previousPartKeys:this.sourceKeys,resetShelfMaterials:this.resetShelfMaterials};
   if(!this.isDesk&&!this.isDresser&&this.widthAnchor)options.widthAnchor=this.widthAnchor;
   this.library?.configure(options);
   if(this.materials.metal)options.metalMaterialId=this.materials.metal.variant_id;
   if(this.isDesk||this.mode.value==='create'||this.materialChanged.front||!this.current?.items.some(i=>i.blank_axis==='front'||surroundFace(i.item_id.split(':').at(-1),i.assistant_carcass?.spec)))options.frontMaterialId=this.materials?.front?.variant_id;
   if(this.mode.value==='create'||this.materialChanged.body||this.resetShelfMaterials)options.bodyMaterialId=this.materials?.body?.variant_id||null;
-  if(this.fields.thickness!==18&&(this.mode.value==='create'||this.materialChanged.drawer||!this.current?.items.some(i=>i.blank_thickness_mm===18&&/:drawer-\d+-\d+-side-(?:left|right)$/.test(i.item_id))))options.drawerMaterialId=this.materials?.drawer?.variant_id;
+  if((this.fields.thickness===18&&(this.materialChanged.body||!this.drawerInheritsBody)||this.mode.value==='create'||this.materialChanged.drawer||!this.current?.items.some(i=>i.blank_thickness_mm===18&&/:drawer-\d+-\d+-side-(?:left|right)$/.test(i.item_id))))options.drawerMaterialId=drawerDecor(this)?.variant_id;
   if(this.mode.value==='create'||this.materialChanged.back||!this.current?.items.some(i=>i.item_id.endsWith(':back')||(i.item_id.includes(':back-section-')||i.item_id.includes(':back-grid-'))&&i.blank_thickness_mm<10))options.backMaterialId=this.materials?.back?.variant_id||null;return options;
  }
  preparePlan(action,spec,fields,options){
