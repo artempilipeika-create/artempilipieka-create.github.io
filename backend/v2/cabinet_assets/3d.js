@@ -1646,6 +1646,10 @@ async function exportBazisProjectReady(mode){
   finally{button.disabled=false;}
 }
 function exportBazisProject(liraProfiles=[], documentOptions=null){
+  if(state.items.some(p=>p.blank_cutouts?.length||Object.keys(p.assistant_carcass?.spec?.cutouts??{}).length)){
+    status('Сквозные вырезы требуют согласования в цехе. Экспорт БАЗИС остановлен. Скачайте чертежи деталей А3.');
+    return;
+  }
   // Export is read-only: do not migrate source pins in the active scene.
   const editable=documentOptions?.b3d===true;
   const notices=[];

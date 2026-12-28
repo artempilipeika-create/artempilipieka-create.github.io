@@ -29,7 +29,7 @@ export class CabinetPreview extends PreviewStage{
     this.bar=element('div');this.bar.className='cabinet-modes';
     this.bar.setAttribute('role','group');this.bar.setAttribute('aria-label','Вид изделия');
     const modes=kitchen?[['model','3D'],['drawing','Чертёж']]:
-      [['inside','3D'],['front','Фасады'],['drawing','Чертёж']];
+      [['inside','3D'],['front','Фасады'],['drawing','Чертёж'],['both','Рядом']];
     this.buttons=new Map();
     for(const [key,text] of modes){
       const b=action(text,()=>this.choose(key,true));
@@ -54,6 +54,7 @@ export class CabinetPreview extends PreviewStage{
     this.visuals.toggleAttribute('data-showroom',on);
     this.ui.dialog.toggleAttribute('data-showroom',on);
     this.bar.hidden=!on;this.mount(on);
+    if(!this.kitchen)this.buttons.get('both').hidden=!!(this.ui.isDesk||this.ui.isDresser||this.ui.isCoupe);
     this.context=this.mode=this.lastStamp=null;this.wanted=true;this.note.textContent='';
     this.sheet=null;this.big=false;this.enlarge.textContent='Развернуть';this.enlarge.setAttribute('aria-expanded','false');
     delete this.visuals.dataset.previewMode;
@@ -92,7 +93,7 @@ export class CabinetPreview extends PreviewStage{
       p.toggleFaces.hidden=mode!=='inside'||!p.frontIds.size;
       if(mode==='front')p.facesHidden=false;
       const m=p.motion;
-      if(mode==='inside'){
+      if(mode==='inside'||mode==='both'){
         if(!m.open)m.show(id);
         if(manual&&!this.hasLeaves&&this.rows?.length&&!m.requested)p.showDrawer(this.rows[0].key);
       }else if(m.open)m.close();
@@ -140,7 +141,7 @@ export class CabinetPreview extends PreviewStage{
     p.select.hidden=p.drawerButton.hidden=!this.rows.length;
     p.outline.visible=false;
     p.magic=p.sink=p.basket=p.rack=p.fromLeft=false;p.innerCount=0;
-    const initial=technical?'drawing':hasFront&&!ui.inspectInternalFronts&&
+    const initial=technical||ui.compactSteps&&ui.step<=2?'drawing':hasFront&&!ui.inspectInternalFronts&&
       (ui.step===3||ui.step===4&&ui.view==='fronts'||dresser&&ui.step!==2)?'front':'inside';
     if(this.context!==context||this.mode==='front'&&!hasFront||this.mode!=='drawing'&&!this.hadFront&&hasFront&&ui.step===3)this.mode=initial;
     this.hadFront=hasFront;

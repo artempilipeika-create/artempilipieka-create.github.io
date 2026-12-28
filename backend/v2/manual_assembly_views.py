@@ -301,6 +301,10 @@ def board_view(page, piece, top, height):
         page.text(x+w*scale+6, (y+end)/2, right+' торец', 3, True, MUTED, 'center', angle=90)
     page.dot(x, end, .65, BLUE)
     page.text(x-2, end+3, 'X0 / Y0', 2.85, True, BLUE, 'right')
+    for op in shop.get('through') or []:
+        if op.get('kind') == 'manual-opening':
+            points = [(x+seg['line'][0]*scale, end-seg['line'][1]*scale) for seg in op['outline']]
+            page.poly(points, WHITE, ORANGE, weight=.35)
     for op in operations(part):
         x0, y0, dx, dy = operation_xy(op, w, h)
         key = {'groove': 'П', 'rabbet': 'Ч', 'miter': 'З'}[op['kind']]

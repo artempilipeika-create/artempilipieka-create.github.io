@@ -11,6 +11,7 @@ from fastapi import APIRouter,Request,Response
 from psycopg.types.json import Jsonb
 from .kitchen_worktop import WORKTOP, WORKTOP_ID, WORKTOP_LABEL, with_default_worktops
 from .auth_api import StrictModel
+from .assistant_model import PanelOpenings
 from .activity_api import note as activity_note
 from .assistant_model import KitchenRows, KitchenGaps, ModusMS161, AssistantCarcass, EdgingSettings, Z1_HINGES, DOOR_HARDWARE, InsetEdgeGrip, RearMount, KitchenCabinetOffsets, KitchenHandlePreset, UpperKB, LowerKB, TallKB, KitchenShelfFixing, PanelCutList, ShelfValue, shelf_valid
 from .db import transaction
@@ -530,6 +531,7 @@ class FurnitureItem(StrictModel):
     blank_ceiling_step: CeilingStep|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_vent: VentCut|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_machining: PanelCutList|None=Field(default=None,exclude_if=lambda v:v is None)
+    blank_cutouts: PanelOpenings|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_pull: InsetEdgeGrip|None=Field(default=None,exclude_if=lambda v:v is None)
     blank_binding: BlankBinding|None=None
     blank_hook: BlankHook|None=None
@@ -664,6 +666,8 @@ class FurnitureItem(StrictModel):
         if split_trim and (not 100<=self.height<=2780 or any(not on_grid(v,split_scale) for v in (self.height,self.body_height,self.blank_length_mm,self.elevation_mm))):
             raise ValueError('Проверьте точность раскроя и высоту каждой части боковой планки от 100 до 2780 мм.')
         mount=group.spec.backMount if group else None
+        if group and key.startswith('mezz-') and group.spec.surround and group.spec.surround.upper:
+            mount=group.spec.surround.upper.groove or mount
         preset=bool(mount and mount.layout)
         back_key=key.removeprefix('mezz-') if group and group.spec.surround and group.spec.surround.upper else key
         split_back=group and group.spec.backDivider is not None and key in ('back','back-right')
@@ -691,6 +695,23 @@ class FurnitureItem(StrictModel):
                     or not re.fullmatch(r'(?:(?:mezz-)?(?:top|bottom|back|left|right)|shelf-vent-(?:hood-cap|(?:mezz-)?floor|fixed-[0-3])|vent-(?:mezz-)?turn-[lr])',key)
                     or min(hole.u,hole.v,self.blank_width_mm-hole.u,self.blank_length_mm-hole.v)<hole.diameter/2+3):
                 raise ValueError('Проверьте вырез под воздуховод и его привязку к модулю.')
+        if group and (group.spec.cutouts or {}).get(key) != self.blank_cutouts:
+            raise ValueError('Вырезы на детали должны совпадать с анкетой шкафа.')
+        if self.blank_cutouts:
+            if (self.module_type != 'blank' or not self.blank_width_mm or not self.blank_length_mm
+                    or (self.blank_thickness_mm or 0) < 10 or self.blank_front_material or self.blank_front_frame
+                    or self.blank_shelf and not self.blank_shelf.startswith('board/')):
+                raise ValueError('Сквозной вырез требует детали из плиты.')
+            zones = []
+            if self.blank_vent:
+                vent = self.blank_vent
+                r = vent.diameter / 2
+                zones.append((vent.u-r, vent.v-r, vent.u+r, vent.v+r))
+            for cut in self.blank_cutouts:
+                x, y, a, b = cut.bounds(self.blank_width_mm, self.blank_length_mm)
+                if any(x<=i and a>=u and y<=j and b>=v for u,v,i,j in zones):
+                    raise ValueError('Зоны сквозных вырезов пересекаются.')
+                zones.append((x, y, a, b))
         if self.blank_machining:
             if self.module_type!='blank' or (self.blank_thickness_mm or 0)<10 or not self.blank_length_mm or not self.blank_width_mm or self.blank_shelf and not self.blank_shelf.startswith('board/'):
                 raise ValueError('Обработка требует плиты с заданными размерами.')

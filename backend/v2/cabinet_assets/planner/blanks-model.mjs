@@ -3,6 +3,7 @@ import {validSetup} from './modus-options.mjs';
 import {frameInfo,framePlan,frameRows} from './modus-frame.mjs';
 import {onHalfMm,halfMm} from './part-size.mjs';
 import {machiningError} from './panel-machining.mjs';
+import {openingError} from './panel-openings.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
 import {isEdgePull,validateEdgePull} from './wardrobe-edge-pulls.mjs';
 /** Universal rectangular board. Dimensions in mm, never inferred from a cabinet. */
@@ -114,6 +115,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
   if(tw&&(b.code!=='1111'||b.thickness!==16||b.edgeThickness!==1||input.blank_edge_pull||framed||raw))return 'TW 08 / 09 · нужна плита 16 мм с ПВХ 1 мм.';
   if(!tw&&!framed&&!raw&&!input.kitchen_trim&&b.axis==='front'&&(b.code!=='1111'||!(cornerTrim?[1]:[1,2]).includes(b.edgeThickness)||b.thickness!==18))return 'Для фасада нужна плита 18 мм и ПВХ по всем торцам. На новых фасадах ПВХ 1 мм.';
   const machining=machiningError(input);if(machining)return machining;
+  const cutout=openingError(input);if(cutout)return cutout;
   const thinBack=b.axis==='back'&&[3,4].includes(b.thickness)&&b.code==='0000';
   let glass=false;
   if(input.blank_shelf){
@@ -142,6 +144,7 @@ export function blankItem(input={}){
     ...(input.blank_front_material?{blank_front_material:input.blank_front_material}:{}),
     ...(input.blank_front_frame?{blank_front_frame:input.blank_front_frame}:{}),
     ...(input.blank_vent?{blank_vent:{...input.blank_vent}}:{}),
+    ...(input.blank_cutouts?.length?{blank_cutouts:structuredClone(input.blank_cutouts)}:{}),
     ...(input.blank_ceiling_step?{blank_ceiling_step:{...input.blank_ceiling_step}}:{}),
     ...(input.blank_machining?.length?{blank_machining:structuredClone(input.blank_machining)}:{}),
     ...(input.blank_edge_pull?{blank_edge_pull:{...input.blank_edge_pull}}:{}),

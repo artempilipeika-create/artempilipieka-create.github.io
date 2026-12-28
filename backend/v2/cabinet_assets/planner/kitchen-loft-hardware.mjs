@@ -107,7 +107,7 @@ export function planLoftHardware(door,items){
  let issue='';
  for(const side of sides){
   const post=panel?upperPost(panel.index+Number(side==='right'),upper.leaves):side;
-  const host=items.find(item=>item.item_id===prefix+post);
+  const host=items.find(item=>item.item_id===(upper?.sharedSides&&['left','right'].includes(post)?id+':':prefix)+post);
   if(!host||host.rotation!==rotation){issue='Для газлифта нужна боковина.';continue;}
   const wall=at(host),sign=side==='left'?1:-1,x=wall.x+sign*host.width/2;
   const fixedY=y-mount.fixedDrop,movingX=x+15*sign,movingY=y-mount.movingDrop;

@@ -84,7 +84,14 @@ def check_coupe_access(scene):
         raise ValueError('Проверка фурнитуры · ' + reason)
 
 
+def check_manual_openings(scene):
+    if any(p.get('blank_cutouts') or ((p.get('assistant_carcass') or {}).get('spec') or {}).get('cutouts')
+           for p in scene.get('items', ())):
+        raise ValueError('Сквозные вырезы требуют согласования в цехе. Передача в БАЗИС остановлена.')
+
+
 def render_document(row, materials, *, legacy_module_order=False, editable_b3d=False):
+    check_manual_openings(row['scene'])
     if not editable_b3d:
         require_complete_executions(row['scene'])
     node = which('node')

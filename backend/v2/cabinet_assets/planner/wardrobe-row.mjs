@@ -39,7 +39,7 @@ function existingEntry(meta,parts,names){
  fields.overallWidth??=s.width+trimAllowance(s);
  const board=parts.find(it=>it.item_id===id+':plinth');
  return {id,name:names.get(id),fields,plinthMaterial:board?.body_variant_id,plinthPVC:board?.blank_edge_thickness_mm,
-  manualToe:!!(board&&(board.production_note||board.blank_machining?.length||board.blank_hook||board.blank_binding||board.blank_edge_code!=='1111')),
+  manualToe:!!(board&&(board.production_note||board.blank_machining?.length||board.blank_cutouts?.length||board.blank_hook||board.blank_binding||board.blank_edge_code!=='1111')),
   originalFields:structuredClone(fields),spec:s,autoFront:meta.row?.autoFront===true,materials:{
   bodyMaterialId:byKey('left')??boardOptions.bodyMaterialId,frontMaterialId:front?.body_variant_id??boardOptions.frontMaterialId,
   backMaterialId:byKey('back')??(s.backThickness?null:CARCASS_BACK_MATERIAL_ID),

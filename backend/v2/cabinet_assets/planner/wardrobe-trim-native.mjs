@@ -48,7 +48,8 @@ function makeRow(unit,segmented,lookup){
  // The face is the frontmost surface. The solid donor and all of its boards share
  // the bottom of that face. Measure in cabinet coordinates before rotating back.
  const face=localPoint(reference,rotation);
- const width=reference.width,height=reference.height,depth=kind==='end'?reference.depth:100;
+ const width=reference.width,height=reference.height,depth=kind==='end'?reference.depth:
+  kind==='cap'?100:18+(reference.assistant_carcass?.spec?.surround?.[side]?.returnDepth??82);
  if(kind!=='cap'&&(height<100||height>3000))throw Error(title+' — высота одной детали должна быть от 100 до 3000 мм.');
  const x0=face.x-width/2,y0=reference.elevation_mm,z0=face.z+reference.depth/2-depth;
  const panels=[];

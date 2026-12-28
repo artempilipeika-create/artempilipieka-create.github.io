@@ -81,6 +81,67 @@ export function pairFor(rows,l){
  return rows.find(p=>p.slot==null&&p!==l&&p.side!==l.side&&Math.abs(p.bottom-l.bottom)<1&&
   Math.abs(p.height-l.height)<1&&Math.abs(l.side==='left'?p.left-l.left-l.width:l.left-p.left-p.width)<=5);
 }
+// Selection is editor state only. The last picked face supplies the reference
+// dimension for alignment. Shift-click again to remove a face.
+export function selectFace(ui,key,extend=false){
+ const current=ui.selectedDoors?.includes(ui.selectedDoor)?ui.selectedDoors:ui.selectedDoor?[ui.selectedDoor]:[];
+ ui.selectedDoors=!extend?[key]:current.includes(key)&&current.length>1?current.filter(k=>k!==key):[...new Set([...current,key])];
+ ui.selectedDoor=ui.selectedDoors.at(-1);
+}
+export function selectedFaces(ui,rows,leaf){
+ const keys=ui.selectedDoors?.includes(leaf.key)?ui.selectedDoors:[leaf.key];
+ return rows.filter(p=>keys.includes(p.key));
+}
+export function handleAxes(s,leaf,h){
+ const base=baseOf(s,leaf),pos=handlePlacement(leaf,h,base);
+ if(!pos||pos.back)return null;
+ const {x,y,vertical,part}=pos,half=part.pitch/2;
+ const holes=[...new Set([-half,half])].map(offset=>({x:x+(vertical?0:offset),y:y+(vertical?offset:0)}));
+ return {x,y,holes,height:base+y,axis:leaf.left+x,vertical};
+}
+function alignedPull(s,leaf,mode,target){
+ const h=valueOf(s,leaf);
+ if(!h)throw Error('Сначала установите ручки на выбранные фасады.');
+ const pos=handlePlacement(leaf,h,baseOf(s,leaf));
+ if(!pos||pos.back)throw Error('Для выравнивания выберите накладные ручки.');
+ const next=structuredClone(h);
+ if(mode==='horizontal'){
+  delete next.centerHeight;
+  next.floorHeight=target.height;
+ }else{
+  const x=target.axis-leaf.left;
+  if(pos.vertical)next.inset=h.edge==='left'?x:leaf.width-x;
+  else{next.from='start';next.offset=x-pos.part.pitch/2;}
+ }
+ return next;
+}
+// Validate the full candidate before mutating any selected door. No implicit
+// propagation to the matching leaf, even when both belong to the same group.
+export function selectedPullDraft(s,source,targets,operation){
+ const original=valueOf(s,source);
+ if(!original||isFacadeProfile(original))throw Error('Выберите фасад с отдельной ручкой.');
+ if(!targets.length)throw Error('Выберите фасады для установки ручки.');
+ const draft=structuredClone(s),align=operation==='horizontal'||operation==='vertical';
+ const axis=align&&handleAxes(s,source,original);
+ if(align&&!axis)throw Error('Для выравнивания выберите накладные ручки.');
+ const changes=targets.filter(l=>l.key!==source.key).map(leaf=>{
+  if(blocked(s,leaf))throw Error('Выбранный фасад занят профилем, рамкой или открыванием нажатием. Снимите его выделение.');
+  let value=structuredClone(original);
+  if(operation==='mirror'){
+   value=mirrorHandle(value);
+   if(value.install?.kind==='inner'&&!upright(value.edge)){
+    const offset=leaf.width-value.install.length-original.install.offset;
+    value.install={...value.install,offset};
+   }
+  }else if(align)value=alignedPull(s,leaf,operation,axis);
+  else if(operation!=='copy')throw Error('Выберите действие с ручками.');
+  return [leaf,value];
+ });
+ if(!changes.length)throw Error('Выберите ещё один фасад.');
+ install(draft,changes);
+ for(const [leaf] of changes)flagPullOverride(draft,leaf);
+ return draft;
+}
 export function applyPullOverride(s,l,pair,h,reset=false){
  const group=s.handleGroups?.[groupOf(l)];
  const changes=[l,...(pair?[pair]:[])].map((row,i)=>[row,reset?
@@ -179,18 +240,17 @@ export function groupControls(ui,box,rows,l){
   action(controls,'Применить к группе',()=>applyPullGroup(s,rows,k,read(),replace.checked));
  }
  if(eligible.includes(l)){
-  const own=valueOf(s,l),g=s.handleGroups?.[groupOf(l)],pair=ui.isDresser?null:pairFor(eligible,l);
+  const own=valueOf(s,l),g=s.handleGroups?.[groupOf(l)];
   const details=node('details');details.dataset.pullSingle='';
   details.open=!!(ui.isDresser&&pulls[own?.article]?.modus);
   details.append(node('summary','Выбранный фасад'+(own?' · '+pullCaption(own):' · без ручки')));
   const controls=node('div');details.append(controls);wrap.append(details);
-  const scope=pair?select(controls,'Применить к',[['one','Одна створка'],['pair','Пара · зеркально']],'one'):null;
   const read=gripSelector(controls,own,l.slot!=null?'top':sideOf(l),true,true,[l]);
   action(controls,'Установить ручку',()=>{
    const p=read();
-   applyPullOverride(s,l,scope?.value==='pair'&&pair,pullSetting(l,p.article,p.floorHeight,p.edge,p.install));
+   applyPullOverride(s,l,null,pullSetting(l,p.article,p.floorHeight,p.edge,p.install));
   });
-  if(g)action(controls,'Как в группе',()=>applyPullOverride(s,l,scope?.value==='pair'&&pair,null,true));
+  if(g)action(controls,'Как в группе',()=>applyPullOverride(s,l,null,null,true));
  }
  if(eligible.length<rows.length||s.surround?.upper)wrap.append(node('small','Рамки, профили Gola, открывание нажатием и внутренние шуфляды сохраняют свои настройки.'));
  box.append(wrap);

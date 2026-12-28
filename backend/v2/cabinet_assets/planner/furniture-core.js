@@ -1368,15 +1368,17 @@
     const group=first.assistant_carcass?.group_id;
     if(!group||second.assistant_carcass?.group_id!==group)return false;
     const spec=first.assistant_carcass.spec,appliance=spec.kitchenModel==='tall-appliance';
-    const kind=appliance?'groove':spec.backMount?.kind;
-    if(!kind)return false;
     const backKeys=appliance?[':appliance-back-upper',':appliance-back-lower']:[':back',':mezz-back'];
     const back=backKeys.find(key=>first.item_id===group+key||second.item_id===group+key);
     if(!back)return false;
+    const upper=back===':mezz-back'&&spec.surround?.upper;
+    const kind=appliance?'groove':upper?.groove?.kind??spec.backMount?.kind;
+    if(!kind)return false;
     const host=first.item_id===group+back?second:first;
     const hostKey=host.item_id.slice(group.length);
     if(appliance&&![':left',':right'].includes(hostKey))return false;
-    if(hostKey.startsWith(':mezz-')!==(back===':mezz-back')||
+    const shared=upper?.sharedSides&&[':left',':right'].includes(hostKey);
+    if(!shared&&hostKey.startsWith(':mezz-')!==(back===':mezz-back')||
       !host.blank_machining||!['side','horizontal'].includes(host.blank_axis))return false;
     const side=host.blank_axis==='side',T=host.blank_thickness_mm;
     const coords=[];

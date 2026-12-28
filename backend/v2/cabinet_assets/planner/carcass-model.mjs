@@ -12,6 +12,7 @@ import {fitAutomaticHinges,installedSide,depthBehindDoor,mountKey,leafDepth,prod
 import {applyLighting} from './wardrobe-lighting.mjs';
 import {backPieces} from './wardrobe-back.mjs';
 import {canMachine,checkBackMount,backPanel,backCut,backTrim,backSideTrim,rearClearance} from './panel-machining.mjs';
+import {openingError} from './panel-openings.mjs';
 import {aboveGola,installedOpenings} from './wardrobe-gola-shelves.mjs';
 import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
@@ -130,7 +131,7 @@ export function buildCarcass(input={},options={}){
   if(s.drawerBanks?.some(b=>b?.layout))s.drawerBanks=fitNicheBanks(s,s.drawerBanks);
   const {doors:leaves,banks,runs}=fittedLayout(s,widths,options);
   const envelope=surroundLayout(s,{doors:leaves,banks},options);
-  const extension=key=>s.surround?.upper?0:envelope.extensions[key]??0;
+  const extension=key=>s.surround?.upper&&!s.surround.upper.sharedSides?0:envelope.extensions[key]??0;
   const recessed=leaves.filter(d=>d.faceOffset<=0);
   const add=(key,name,axis,L,B,T,x,y,z,code,binding=null,shelf=null)=>{
     if(axis==='front'&&/^(fridge-lower|fridge-upper|tall-cargo-face)$/.test(key)&&s.kitchenModusFit){
@@ -210,7 +211,8 @@ export function buildCarcass(input={},options={}){
     const cutback=backSideTrim(mount,key);
     const left=key==='left',T=panelThickness(s,key);
     const lift=key===stepped?bottomThickness:0;
-    return add(key,left?'Боковина левая':'Боковина правая','side',sideH-lift+(floorSide(s,key)?legHeight:0)+extension(key),D-cutback,T,
+    const shared=s.surround?.upper?.sharedSides?s.surround.upper.height:0;
+    return add(key,left?'Боковина левая':'Боковина правая','side',sideH-lift+(floorSide(s,key)?legHeight:0)+extension(key)+shared,D-cutback,T,
       (left?-1:1)*((W-T)/2-(lift?10:0)),sideY+lift,cutback/2,sideEdges);
   }
   const left=addSide('left'),right=addSide('right');
@@ -545,6 +547,12 @@ export function buildCarcass(input={},options={}){
     }
   }
   const fittings=planFittings(s,installedLevels);
+  for(const [key,cuts] of Object.entries(s.cutouts??{})){
+    const index=parts.findIndex(p=>p.key===key),item=items[index];
+    if(!item)throw Error('Для выреза нет детали «'+key+'». Снимите его в обработке перед удалением детали.');
+    item.blank_cutouts=structuredClone(cuts);
+    const issue=openingError(item);if(issue)throw Error(parts[index].label+' · '+issue);
+  }
   const rods=planRods(s,installedLevels);
   return {spec:s,installedLevels,doors:leaves,profiles:runs,fittings,rods,rodIssues:rodWarnings(rods,s.thickness),drawerIssues,hingeConflicts,hingeLocations,pushLocations,drawerBanks:banks,parts:parts.map((p,i)=>({...p,item:items[i]})),items,
     width:envelope.width,height:H,depth:envelope.depth,envelope,edgeMeters:Math.round(items.reduce((sum,p)=>sum+edgeMeters(p),0)*100)/100};

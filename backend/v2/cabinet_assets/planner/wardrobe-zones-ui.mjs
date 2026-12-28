@@ -100,10 +100,14 @@ export function splitControls(ui,parent,section){
    }
    return;
  }
- const w=sectionWidths(f)[section],left=zone.leftWidth??Math.ceil((w-18)/2),right=w-left-18;
- ui.select(box,'Ширина ниш',[['equal','Поровну'],['manual','Задать левую ширину']],zone.leftWidth==null?'equal':'manual',v=>{if(v==='equal')delete zone.leftWidth;else zone.leftWidth=left;ui.changed(true);});
+ const w=sectionWidths(f)[section],left=zone.lockedRight!=null?w-18-zone.lockedRight:zone.leftWidth??Math.ceil((w-18)/2),right=w-left-18;
+ const locked=zone.lockedLeft||zone.lockedRight!=null;
+ if(locked)box.append(action('Снять фиксацию ширины · '+(zone.lockedLeft?'слева '+left:'справа '+right)+' мм',()=>{
+   delete zone.lockedLeft;delete zone.lockedRight;zone.leftWidth=left;ui.changed(true);
+ }));
+ else ui.select(box,'Ширина ниш',[['equal','Поровну'],['manual','Задать левую ширину']],zone.leftWidth==null?'equal':'manual',v=>{if(v==='equal')delete zone.leftWidth;else zone.leftWidth=left;ui.changed(true);});
  const widthNote=element('output','Справа '+right+' мм');
- if(zone.leftWidth!=null)number(box,'Чистая ширина слева, мм',left,100,w-118,v=>{zone.leftWidth=v;widthNote.textContent='Справа '+(w-18-v)+' мм';ui.changed();});
+ if(!locked&&zone.leftWidth!=null)number(box,'Чистая ширина слева, мм',left,100,w-118,v=>{zone.leftWidth=v;widthNote.textContent='Справа '+(w-18-v)+' мм';ui.changed();});
  box.append(widthNote);
  if(zone.kind==='drawers'){
    ui.select(box,'Передний торец общей стойки',[['open','Открыт · по 1,5 мм'],['overlay','Перекрыт фасадами · стык 3 мм']],zone.edge,v=>{zone.edge=v;ui.changed();});

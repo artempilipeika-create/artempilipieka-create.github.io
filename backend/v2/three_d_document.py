@@ -750,6 +750,9 @@ def _panel_hardware(it):
             return 36 if key in (spec.get('gluedPanels') or ()) else spec['thickness']
         span=spec['height']-board('top')-(0 if spec.get('bottomFit')=='none' else board('bottom'))
         return [_row('Гвозди 1,4x25 РМЗ',1+ceil(max(0,span-100)/100),'pcs','16181')],None
+    if upper and any(upper.get(field) for field in ('sharedSides','followDividers','postOffsets','shelfCounts')) and re.fullmatch(r'mezz-divider(?:-own-\d+|-\d+)?',key):
+        joint=spec.get('assembly') or {}
+        return _fasteners(spec,[(None,joint.get(end) or 'cam_dowel') for end in ('dividerTop','dividerBottom')])
     upper_back=key=='mezz-back' and upper and (spec.get('backThickness') or not spec.get('back'))
     if upper_back or key=='back' and spec.get('backThickness') or key=='appliance-insert' and spec.get('kitchenModel')=='tall-appliance':
         # Two end cams, plus intermediate cams wherever a span exceeds 400 mm.
@@ -792,6 +795,8 @@ def _panel_hardware(it):
         cabinet_spec = metadata.get('spec') or {}
         joint_key = 'top' if cabinet_spec.get('kitchenModel') in ('base-basket','base-cargo','base-geo','base-swing','base-vitrine','base-drawer-unit','base-corner') and key in ('rail-front','rail-rear') else key
         scheme = article if shelf else (cabinet_spec.get('joints') or {}).get(joint_key)
+        if key in ('mezz-bottom','mezz-top') and upper and upper.get('sharedSides'):
+            scheme = (cabinet_spec.get('joints') or {}).get(key.removeprefix('mezz-'))
         if scheme in ('cam','cam_dowel','confirmat','confirmat_dowel'):
             if shelf:
                 scheme=(cabinet_spec.get('assembly') or {}).get('fixed') or scheme

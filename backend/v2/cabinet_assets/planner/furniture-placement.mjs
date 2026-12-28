@@ -248,7 +248,7 @@ export function resizeFurniture(adapter,items,ids,widths){
  return substitute(adapter,items,list,(o,i)=>{
   const spec=structuredClone(o.spec);
   if(spec.dresser||spec.surround||spec.overallWidth!=null||!near(o.box.width,spec.width)||
-     spec.machining||o.parts.some(p=>p.blank_machining?.length||p.blank_hook))
+     spec.machining||spec.cutouts||o.parts.some(p=>p.blank_machining?.length||p.blank_cutouts?.length||p.blank_hook))
    fail(o.label+' · измените ширину в настройках изделия, чтобы учесть выступы или обработку.');
   spec.width=widths[i];refitFrontWidths(spec);
   const box=surroundLayout(spec);
@@ -270,7 +270,7 @@ function standardBody(adapter,o){
  const s=o.spec;
  if(s.dresser||s.sections!==1||s.thickness!==18||s.bottomFit==='none'||s.gluedPanels?.length||s.backDivider||
     s.surround||s.drawerBanks?.some(Boolean)||s.nicheSplits?.length||s.rods?.length||s.fittings?.length||
-    s.lighting||s.lightKit||s.machining||s.handleGroups||s.doorFittings||!near(s.width,o.box.width))
+    s.lighting||s.lightKit||s.machining||s.cutouts||s.handleGroups||s.doorFittings||!near(s.width,o.box.width))
   fail(o.label+' · общая стойка доступна у односекционных шкафов 18 мм с полками, без индивидуальных доработок.');
  if(s.front&&Object.keys(s.front).some(k=>!['swing','autoHinges','offset'].includes(k)))
   fail(o.label+' · индивидуальная фурнитура фасадов требует двух боковин.');
@@ -279,7 +279,7 @@ function standardBody(adapter,o){
   frontMaterialId:o.parts.find(p=>p.blank_axis==='front')?.body_variant_id};
  const standard=freshParts(adapter,o,structuredClone(s),o.pos,materials);
  const keys=['name','x','z','rotation','elevation_mm','width','height','depth','body_variant_id','blank_edge_code','blank_edge_thickness_mm',
-  'blank_machining','blank_hook','blank_binding','blank_edge_overrides','blank_shelf','blank_ceiling_step','blank_vent','blank_front_material'];
+  'blank_machining','blank_cutouts','blank_hook','blank_binding','blank_edge_overrides','blank_shelf','blank_ceiling_step','blank_vent','blank_front_material'];
  if(standard.length!==o.parts.length||o.parts.some(p=>{
    const q=standard.find(it=>it.item_id===p.item_id);
    return !q||p.production_note||p.installation_checks||keys.some(k=>!sameAssistantSpec(p[k]??null,q[k]??null));
@@ -348,7 +348,7 @@ export function toePlan(adapter,items,ids,settings={}){
   const leg=plinthFoot(s);
   if(!leg)fail(u.label+' · '+(feet?.article==='118779'?'У торцевых М6 пятка Ø20 мм. Для врезки нужна проверка осей и опирания. Вырез R5 здесь не применяется.':s.dresser?.installation==='wall'?'Настенный комод нельзя опереть на общий цоколь.':'Установите накладные опоры под цоколь. Декоративные ножки сохраняются.'));
   if(s.elevation||u.pos.elevation_mm)fail(u.label+' · цоколь должен стоять на полу.');
-  for(const b of u.parts.filter(i=>/:plinth(?:-|$)/.test(i.item_id)))if(b.production_note||b.blank_hook||b.blank_binding||b.blank_machining?.length||b.blank_edge_code!=='1111'||b.blank_edge_overrides)fail(u.label+' · на планке есть ручные изменения.');
+  for(const b of u.parts.filter(i=>/:plinth(?:-|$)/.test(i.item_id)))if(b.production_note||b.blank_hook||b.blank_binding||b.blank_machining?.length||b.blank_cutouts?.length||b.blank_edge_code!=='1111'||b.blank_edge_overrides)fail(u.label+' · на планке есть ручные изменения.');
   for(const side of ['left','right']){
    const pick=settings.sides?.[u.id]?.[side];
    if(pick==='side')feet[side]='side';

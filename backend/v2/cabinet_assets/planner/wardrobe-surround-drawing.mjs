@@ -18,11 +18,12 @@ function fillerPlan(parts,side,x,y){
  const face=board('trim-'+side+'-face'),spacer=board('trim-'+side+'-return'),wall=board(side);
  const left=side==='left',edge=wall.x+(left?-1:1)*wall.width/2;
  // Crop to the joint even when the face is much wider than this detail.
- const view=[edge-(left?120:40),face.z+face.depth/2-110,160,116].map(fmt).join(' ');
+ const shown=Math.max(100,spacer.depth+18);
+ const view=[edge-(left?120:40),face.z+face.depth/2-shown-10,160,shown+16].map(fmt).join(' ');
  const plan=(it,fill)=>rect(it.x-it.width/2,it.z-it.depth/2,it.width,it.depth,fill);
  return '<svg x="'+x+'" y="'+y+'" width="80" height="58" viewBox="'+view+'" overflow="hidden" data-filler-plan="'+side+'">'+
   plan(wall,'#d5e2db')+plan(spacer,sideColor[side])+plan(face,sideColor[side])+'</svg>'+
-  label(x+40,y+70,left?'Слева':'Справа','middle',10);
+  label(x+40,y+70,(left?'Слева':'Справа')+' · '+spacer.depth+' мм','middle',10);
 }
 
 // Dimension the outer span above the cabinet and the individual parts below.
@@ -75,6 +76,14 @@ export function surroundDrawing(built,view){
   }
   for(const p of built.parts.filter(p=>p.key.startsWith('mezz-divider')))
     art+='<path d="M'+fmt(X(p.item.x))+' '+fmt(Y(g.upperTop))+'V'+fmt(Y(g.bodyTop))+'" stroke="'+frame+'" stroke-dasharray="3 3"/>';
+  for(const p of built.parts.filter(p=>p.key.startsWith('mezz-shelf-'))){
+   const it=p.item;
+   art+='<g data-upper-shelf="'+p.key+'"><title>'+number(it.width)+' × '+number(it.depth)+' мм</title>'+
+    board(it.x-it.width/2,it.elevation_mm-s.elevation,it.width,it.height,'#f3f6ed')+'</g>';
+  }
+  if(a.upper.sharedSides){
+   art+=board(lo+18,g.bodyTop-18,w-36,18,'#e5e9d8')+board(lo+18,g.bodyTop,w-36,18,'#f8f6df');
+  }
  }
  for(const [side,t] of Object.entries(g.sides)){
   for(const [i,piece] of t.pieces.entries()){
@@ -106,7 +115,7 @@ export function surroundDrawing(built,view){
  if(a.cap?.fit==='visible'){
   art+=rect(46,row-9,9,9,cap)+label(62,row,'Закладная · '+number(g.capLength)+' × '+number(a.cap.height)+' мм');row+=16;
   for(const side of trimSides)if(g.extensions[side]){
-   const post=built.parts.find(p=>p.key===(a.upper?'mezz-'+side:side)).item;
+   const post=built.parts.find(p=>p.key===(a.upper&&!a.upper.sharedSides?'mezz-'+side:side)).item;
    const title=(a.upper?'Стойка антресоли':'Боковина')+(side==='left'?' слева':' справа');
    art+=rect(46,row-9,9,9,raisedPost)+label(62,row,title+' · '+number(post.height)+' мм (+'+number(g.extensions[side])+' мм)');row+=16;
   }
@@ -140,6 +149,17 @@ export function surroundDrawing(built,view){
   art+=label(46,y-5,'Торцевая стойка '+(end==='left'?'слева':'справа')+' · вид сверху','start',10)+rect(bodyX,y,107,14,'#ecf1ed')+rect(postX,y,12,14+span,sideColor[end]);
   art+=line(postX+12,y+14,193,y+14,muted)+line(postX+12,y+14+span,193,y+14+span,muted)+line(189,y+14,189,y+14+span,muted)+label(199,y+19,t.projection+' мм от боковины','start',10);
   row=y+20+span;
+ }
+ if(a.upper){
+  const d=a.upper.bodyDepth??s.depth;
+  art+=label(46,row,'Антресоль · '+number(a.upper.height)+' × '+number(d)+' мм'+(a.upper.sharedSides?' · стык 18 + 18 мм':''));row+=17;
+ }
+ if(view==='surround'&&!s.kitchenModel){
+  const handle=(key,x,y,w,h,orientation)=>'<rect data-surround-edge="'+key+'" data-scale="'+k+'" x="'+fmt(x)+'" y="'+fmt(y)+'" width="'+fmt(w)+'" height="'+fmt(h)+'" rx="3" fill="#126c50" opacity=".8" class="surround-edge-'+orientation+'"><title>Потяните для изменения размера</title></rect>';
+  if(a.upper)art+=handle('upper',X(0)-15,Y(g.bodyTop)-3,30,6,'ns');
+  for(const side of fillers){
+   const p=g.sides[side];art+=handle(side,X(side==='left'?-w/2:w/2)-3,Y(p.bottom+p.h/2)-12,6,24,'ew');
+  }
  }
  const widthText='Ширина корпуса '+bodyWidthEquation(s,g.width);
  return {svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 '+(row+5)+'" role="img" aria-label="Шкаф в сборе" data-view="'+view+'">'+art+'</svg>',

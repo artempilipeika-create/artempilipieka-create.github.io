@@ -240,7 +240,7 @@
 :is(#planner-assistant-dialog,#ai-kitchen-dialog) [data-showroom]:not(:has(.wardrobe-live:not([hidden]))) .cabinet-modes,
 :is(#planner-assistant-dialog,#ai-kitchen-dialog) [data-showroom][data-preview-mode=drawing] .wardrobe-live:not([hidden]),
 #planner-assistant-dialog[data-zoom]:not([data-preview-expanded]) [data-showroom] :is(.wardrobe-live:not([hidden]),.cabinet-modes),
-#planner-assistant-dialog:is(:not([data-zoom]),[data-preview-expanded]) [data-showroom]:not([data-preview-mode=drawing]):has(.wardrobe-live:not([hidden])) .assistant-drawing,
+#planner-assistant-dialog:is(:not([data-zoom]),[data-preview-expanded]) [data-showroom]:not([data-preview-mode=drawing],[data-preview-mode=both]):has(.wardrobe-live:not([hidden])) .assistant-drawing,
 #planner-assistant-dialog [data-showroom][data-preview-mode=drawing]:has(.wardrobe-live:not([hidden])) .cell-zoom {
   display:none;
 }
@@ -248,6 +248,11 @@
   grid-template-rows:auto var(--mf-size) auto auto;
 }
 #planner-assistant-dialog:not([data-zoom]) [data-showroom] {--mf-size:clamp(245px,50dvh,650px)}
+#planner-assistant-dialog [data-showroom][data-preview-mode=both] {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+#planner-assistant-dialog [data-showroom][data-preview-mode=both]>:not(.wardrobe-live,.assistant-drawing){grid-column:1/-1}
+#planner-assistant-dialog [data-showroom][data-preview-mode=both] .assistant-drawing{min-width:0;grid-template-rows:auto var(--mf-size) auto auto}
+#planner-assistant-dialog [data-showroom][data-preview-mode=both] .cell-zoom{display:none}
+@media(max-width:800px){#planner-assistant-dialog [data-showroom][data-preview-mode=both]{--mf-size:clamp(175px,32dvh,320px);position:static}}
 #planner-assistant-dialog[data-preview-expanded] [data-showroom] {--mf-size:clamp(180px,calc(100dvh - 270px),1300px)}
 #planner-assistant-dialog.assistant-wizard[open][data-preview-expanded] [data-showroom] .assistant-drawing {
   height:calc(100dvh - 96px);

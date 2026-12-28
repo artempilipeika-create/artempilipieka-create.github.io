@@ -741,6 +741,8 @@ class ShelfColumn(StrictModel):
         return bounds
 
 class NicheSplit(StrictModel):
+    lockedLeft: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    lockedRight: int | None = Field(default=None,ge=100,le=2300,strict=True,exclude_if=lambda v:v is None)
     fixing: Literal['cam_dowel','confirmat','cam','confirmat_dowel'] | None = Field(default=None,exclude_if=lambda v:v is None)
     autoEnds: list[Literal['bottom','top']] | None = Field(default=None,min_length=1,max_length=2,exclude_if=lambda v:v is None)
     section: int = Field(ge=0,le=3,strict=True)
@@ -862,9 +864,40 @@ class RearMount(StrictModel):
         return (self.offset or 0)+self.width if self.layout in ('sides','left','right','both') else 0
 
 PanelCutList=Annotated[list[PanelCut],Field(min_length=1,max_length=32)]
+
+
+class PanelOpening(StrictModel):
+    kind: Literal['rect', 'circle', 'oval', 'corner', 'notch']
+    x: MachiningSize
+    y: MachiningSize
+    w: MachiningSize
+    h: MachiningSize
+    fromX: bool = Field(strict=True)
+    fromY: bool = Field(strict=True)
+    r: MachiningSize = Field(default=0, exclude_if=lambda v:v == 0)
+
+    @model_validator(mode='after')
+    def profile(self):
+        if (not self.w or not self.h or self.kind == 'circle' and self.w != self.h or
+                self.r and (self.kind != 'rect' or self.r*2 > min(self.w,self.h)) or
+                (self.x==0)+(self.y==0) != {'corner':2,'notch':1}.get(self.kind,0)):
+            raise ValueError('Проверьте форму, радиус и отступы выреза.')
+        return self
+
+    def bounds(self, width, length):
+        if self.x+self.w >= width or self.y+self.h >= length:
+            raise ValueError('Сквозной вырез выходит за деталь.')
+        x = width-self.x-self.w if self.fromX else self.x
+        y = length-self.y-self.h if self.fromY else self.y
+        return x, y, x+self.w, y+self.h
+
+
+PanelOpenings = Annotated[list[PanelOpening], Field(min_length=1, max_length=16)]
 PanelCutKey=Annotated[str,Field(pattern=r'^[a-z][a-z0-9-]{0,64}$')]
 class SurroundSide(StrictModel):
     kind: Literal['filler','end']
+    faceOffset: int | None = Field(default=None, ge=-300, le=300, strict=True, exclude_if=lambda v:v is None)
+    returnDepth: int | None = Field(default=None, ge=40, le=1182, strict=True, exclude_if=lambda v:v is None)
     width: int | None = Field(default=None, ge=40, le=1200, strict=True, exclude_if=lambda v:v is None)
     depth: int | None = Field(default=None, ge=40, le=1200, strict=True, exclude_if=lambda v:v is None)
     projection: int | None = Field(default=None, ge=0, le=300, strict=True, exclude_if=lambda v:v is None)
@@ -876,6 +909,8 @@ class SurroundSide(StrictModel):
 
     @model_validator(mode='after')
     def fit(self):
+        if self.kind=='end' and (self.faceOffset is not None or self.returnDepth is not None):
+            raise ValueError('Глубина возврата и отступ лица относятся к Г-образной планке.')
         if self.kind=='end' and (self.depth is None or self.projection is None or self.width is not None):
             raise ValueError('Задайте глубину и выступ торцевой стойки от боковины.')
         if self.kind=='filler' and (self.width is None or self.depth is not None or self.projection is not None):
@@ -892,6 +927,13 @@ class SurroundSide(StrictModel):
 
 class SurroundUpper(StrictModel):
     height: int = Field(ge=150, le=1500, strict=True)
+    sharedSides: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    openFront: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    bodyDepth: int | None = Field(default=None,ge=100,le=1200,strict=True,exclude_if=lambda v:v is None)
+    followDividers: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+    postOffsets: list[Annotated[int,Field(ge=1,le=2400,strict=True)]] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
+    shelfCounts: list[Annotated[int,Field(ge=0,le=8,strict=True)]] | None = Field(default=None,min_length=1,max_length=7,exclude_if=lambda v:v is None)
+    groove: RearMount | None = Field(default=None,exclude_if=lambda v:v is None)
     divider: bool
     leaves: Literal[1,2,3,4]
     spring: Literal['118034','115816','115818','115812','115813','115817'] | None = Field(default=None, exclude_if=lambda v:v is None)
@@ -906,6 +948,13 @@ class SurroundUpper(StrictModel):
 
     @model_validator(mode='after')
     def matching_hinges(self):
+        if self.followDividers and self.postOffsets:
+            raise ValueError('Задайте собственные стойки или привязку к нижнему шкафу.')
+        if self.sharedSides and (self.bodyDepth is not None or self.groove or self.projection is not None):
+            raise ValueError('Общие боковины требуют одинаковой глубины и обработки задней стенки.')
+        if self.groove and (self.groove.kind!='groove' or self.groove.layout not in ('sides','perimeter')
+                            or self.groove.offset is None or self.groove.depth >= 18):
+            raise ValueError('Проверьте паз антресоли.')
         if bool(self.handle)==bool(self.push) or self.handle and (
             self.frame or self.opening!='swing' or self.handle.edge!='bottom'
             or DOOR_HARDWARE[self.handle.article].get('mount')!='surface'):
@@ -1391,6 +1440,7 @@ class CarcassDesign(CarcassSpec):
     lightKit: LightingKit | None = Field(default=None, exclude_if=lambda v: v is None)
     lighting: dict[PanelCutKey,Annotated[list[LightingLine],Field(min_length=1,max_length=32)]] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
     machining: dict[PanelCutKey,PanelCutList] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
+    cutouts: dict[PanelCutKey,PanelOpenings] | None=Field(default=None,max_length=100,exclude_if=lambda v:v is None)
     backMount: RearMount | None=Field(default=None,exclude_if=lambda v:v is None)
     backDivider: int | None=Field(default=None,ge=0,le=2,strict=True,exclude_if=lambda v:v is None)
 
@@ -1513,6 +1563,7 @@ class CarcassDesign(CarcassSpec):
     joints: CarcassJoints | None = Field(default=None,exclude_if=lambda v:v is None)
     dividerSetback: Literal[1] | None = Field(default=None,exclude_if=lambda v:v is None)
     dividerPositions: list[Annotated[int, Field(ge=0,le=2400,strict=True)]] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
+    widthLocks: list[Annotated[int,Field(ge=100,le=2300,strict=True)] | None] | None = Field(default=None,min_length=2,max_length=4,exclude_if=lambda v:v is None)
     dividerJoints: list[CarcassJoints] | None = Field(default=None,min_length=1,max_length=3,exclude_if=lambda v:v is None)
     shelfChoices: list[Annotated[list[ShelfValue], Field(max_length=10)]] | None = Field(default=None,max_length=4,exclude_if=lambda v:v is None)
 
@@ -2431,9 +2482,23 @@ class CarcassDesign(CarcassSpec):
             kitchen_upper=self.kitchenModel and self.kitchenModel.startswith('wall-') and not (a.left or a.right)
             if self.thickness!=18 or self.recipe not in ('shelves','divided') and not kitchen_upper:
                 raise ValueError('Фальшпланки и антресоль предназначены для шкафа из плиты 18 мм.')
-            if a.upper and a.upper.leaves>2 and (self.kitchenModel or self.width//a.upper.leaves-3<160):
+            if a.upper:
+                upper = a.upper
+                if self.kitchenModel and (upper.sharedSides or upper.openFront or upper.bodyDepth or upper.followDividers or upper.postOffsets or upper.shelfCounts or upper.groove):
+                    raise ValueError('Индивидуальная антресоль относится к шкафу.')
+                if upper.sharedSides and (self.topFit=='overlay' or self.gluedPanels or self.height+upper.height>3000):
+                    raise ValueError('Для общих боковин нужна вкладная крыша и цельная плита 18 мм.')
+                if upper.groove and (not self.back or self.backThickness or upper.groove.offset+upper.groove.width >= (upper.bodyDepth or self.depth)):
+                    raise ValueError('Паз антресоли требует задней стенки ХДФ и достаточной глубины.')
+                if upper.postOffsets:
+                    edges = [9,*upper.postOffsets,self.width-9]
+                    if any(b-a<118 for a,b in zip(edges,edges[1:])):
+                        raise ValueError('Оставьте в каждой секции антресоли минимум 100 мм.')
+                if upper.shelfCounts and any((n+1)*40+n*18>upper.height-36 for n in upper.shelfCounts if n):
+                    raise ValueError('Для полок антресоли недостаточно высоты.')
+            if a.upper and not a.upper.openFront and a.upper.leaves>2 and (self.kitchenModel or self.width//a.upper.leaves-3<160):
                 raise ValueError('Три или четыре створки доступны для шкафа при ширине створки от 160 мм.')
-            if a.upper and self.width/a.upper.leaves-3>(600 if a.upper.opening=='swing' else 1200):
+            if a.upper and not a.upper.openFront and self.width/a.upper.leaves-3>(600 if a.upper.opening=='swing' else 1200):
                 raise ValueError('Проверьте ширину створки антресоли.')
             if a.cap and a.cap.fit=='over':
                 cap_length=self.width+sum(18 if side.kind=='end' else side.width for side in (a.left,a.right) if side)
@@ -2461,6 +2526,9 @@ class CarcassDesign(CarcassSpec):
             raise ValueError('Для выбранных опор требуется дно.')
         zones_by_slot={}
         widths=self.clear_widths()
+        if self.widthLocks and (len(self.widthLocks)!=self.sections or not self.dividerPositions or
+                any(n is not None and widths[i]!=n for i,n in enumerate(self.widthLocks))):
+            raise ValueError('Ширина секций расходится с зафиксированными размерами.')
         for zone in self.nicheSplits or []:
             slot=niche_slot(zone.section,zone.level)
             right_slot=niche_slot(zone.section,zone.level,1)
@@ -2474,6 +2542,9 @@ class CarcassDesign(CarcassSpec):
                 'top' in zone.autoEnds and zone.level==self.sectionShelves[zone.section]):
                 raise ValueError('Нет полки в месте Т-образного соединения.')
             left=zone.leftWidth or (widths[zone.section]-18+1)//2
+            if (zone.lockedLeft and (zone.leftWidth is None or zone.lockedRight is not None) or
+                    zone.lockedRight is not None and widths[zone.section]-18-left!=zone.lockedRight):
+                raise ValueError('Ширина ниши расходится с зафиксированным размером.')
             if min(left,widths[zone.section]-18-left)<100: raise ValueError('Проверьте чистые ширины ниш.')
             low,high=self.niche_bounds(zone.section,True)[zone.level]
             if zone.kind=='shelves':

@@ -134,6 +134,8 @@ def hatch(canvas, path, box, spacing=6):
 
 
 def through_title(cut):
+    if cut['kind']=='manual-opening':
+        return cut['title']+(' · R'+number(cut['radius']) if cut.get('radius') else '')
     if cut['kind']=='gola':
         return 'Вырез GOLA '+cut['profile']
     if cut['kind']=='vent':
@@ -172,9 +174,10 @@ def workpiece_view(canvas, job, x, y, w, h, *, show_levels):
     for op in job['operations']:
         if 'outline' in op:
             a,b,c,d=op['bounds']
-            if op['kind'] in ('vent','native-opening'):
+            if op['kind'] in ('vent','native-opening','manual-opening'):
                 canvas.setStrokeColor(CUT)
-                canvas.drawPath(contour(canvas,op['outline'],point),stroke=1,fill=0)
+                canvas.setFillColor(HexColor('#ffffff'))
+                canvas.drawPath(contour(canvas,op['outline'],point),stroke=1,fill=int(op['kind']=='manual-opening'))
             tx,ty=point(((a+c)/2,(b+d)/2))
             if op.get('profile'):
                 tx,_=point((a,(b+d)/2))
@@ -422,6 +425,15 @@ def draw_sheet(canvas, jobs, selected, materials, material_name):
                 detail=op['profile']+' · '+('верхний угол' if top_edge else 'вырез в переднем торце')
                 lines=[f'Нижняя грань {number(low)} мм от низа.',
                        f'Верхняя грань {number(high)} мм от низа.']
+            elif op['kind']=='manual-opening':
+                detail=f'{op["number"]}. {through_title(op)}'
+                x,y,x1,y1=op['bounds']
+                a,_,b,_=EDGE_LABELS[shape['axis']]
+                if op['form'] in ('circle','oval'):
+                    x,y=(x+x1)/2,(y+y1)/2
+                    detail+=' · центр'
+                lines=[f'X от кромки «{a}» {number(x)} мм.',f'Y от кромки «{b}» {number(y)} мм.',
+                       'Согласовать присадку, кромку и обработку до запуска.']
             elif op['kind']=='vent':
                 detail=through_title(op)
                 a,_,b,_=EDGE_LABELS[shape['axis']]

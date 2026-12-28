@@ -591,6 +591,9 @@ def panel_costs(scene, book, lines):
         for cut in item.get('estimate_cuts',()):
             qty=None if cut['mm'] is None else decimal(cut['mm'])/1000
             lines.work(operations,cut['key'],qty,cut['name'])
+        if item.get('blank_cutouts'):
+            lines.work(operations,'manualOpening',Decimal(len(item['blank_cutouts'])),
+                       'Сквозной вырез · согласовать в цехе',unit='шт.')
         for op in item.get('blank_machining') or []:
             kind = op['kind']
             label_op = {'groove':'Фрезеровка паза','rabbet':'Выборка четверти','miter':'Запил под 45°'}[kind]

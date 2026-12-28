@@ -34,7 +34,7 @@ export function bankSupportKey(spec,slot,side){
 export const returnSide=(bank,side)=>bank?.coupeReturn?.[side]!=null||
  (bank?.swingPads?bank.swingReturn?.[side]!=null:!!bank?.swingReturn);
 export function columnWidths(split,width){
- const left=split.leftWidth??Math.ceil((width-18)/2),right=width-left-18;
+ const left=split.lockedRight!=null?width-18-split.lockedRight:split.leftWidth??Math.ceil((width-18)/2),right=width-left-18;
  if(!Number.isInteger(left)||Math.min(left,right)<100)throw Error('Для перегородки нужны две чистые ширины от 100 мм.');
  return [left,right];
 }
@@ -59,6 +59,13 @@ export function columnOpenings(bottom,top,column,t){
 
 export function sectionWidths(s){
   const inner=innerWidth(s);
+  if(s.widthLocks?.some(v=>v!=null)){
+    const locks=s.widthLocks,free=locks.filter(v=>v==null).length;
+    const remaining=inner-(s.sections-1)*s.thickness-locks.reduce((sum,n)=>sum+(n??0),0);
+    if(locks.length!==s.sections||!free&&remaining!==0||remaining<free*100)throw Error('Для этой ширины нужно снять фиксацию одной из секций.');
+    let i=0;
+    return locks.map(v=>v??(Math.floor(remaining/free)+(i++<remaining%free?1:0)));
+  }
   if(s.dividerPositions!=null){
     if(!Array.isArray(s.dividerPositions)||s.dividerPositions.length!==s.sections-1||
        !s.dividerPositions.every(Number.isInteger))throw Error('Задайте положение каждой внутренней стойки в целых мм.');

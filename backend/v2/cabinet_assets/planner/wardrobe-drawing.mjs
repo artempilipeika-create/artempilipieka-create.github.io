@@ -3,6 +3,7 @@ import {framePlan} from './modus-frame.mjs';
 import {installedSide} from './wardrobe-hinge-layout.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
 import {backMountLabel,canMachine} from './panel-machining.mjs';
+import {openingPoints} from './panel-openings.mjs';
 import {isEdgePull,verticalEdge} from './wardrobe-edge-pulls.mjs';
 import hardware from './pull-catalogue.mjs';
 import {doorLabel,doorShelfOptions,baseWardrobeDoors,drawerFacades,handlePlacement,isFacadeProfile,surfacePullFinishes} from './wardrobe-door-layout.mjs';
@@ -16,6 +17,7 @@ import {surroundPart} from './wardrobe-surround.mjs';
 import {footHeight,deferredFootLift,plinthPanel,plinthBoards,floorSide,plinthExtension} from './plinth-options.mjs';
 import {turn} from './decor-feet.mjs';
 import {doorLeaves,swingNames} from './door-swing.mjs';
+import {widthBands} from './wardrobe-row-fronts.mjs';
 
 export const drawingTitles={surround:'Фальшпланки и антресоль','upper-fronts':'Фасады антресоли',lighting:'Подсветка',machining:'Выбор детали',body:'Корпус',sections:'Секции и полки',feet:'Опоры',plinth:'Цоколь',back:'Задняя стенка',fronts:'Фасады'};
 const edge='#495b54',accent='#19664f',wood='#e6dcc9',end='#c4b8a2';
@@ -41,6 +43,12 @@ function openCabinet(built,pick=null){
    const z=i.z-i.depth/2,Z=z+i.depth,glass=i.blank_shelf&&!i.blank_shelf.startsWith('board/');
    const hit=pick&&(pick.lighting?canLight({key,item:i}):canMachine(i))?' data-cut-part="'+key+'" role="button" tabindex="0" aria-label="Выбрать деталь '+partName+'"':'';
    let lights='';
+   for(const op of i.blank_cutouts??[]){
+    const contour=openingPoints(op,i.blank_width_mm,i.blank_length_mm).map(([a,b])=>
+      i.blank_axis==='side'?point(X,y+b,z+a):i.blank_axis==='horizontal'?point(x+b,Y,z+a):
+      i.blank_axis==='back'?point(x+b,Y-a,Z):point(x+a,y+b,Z));
+    lights+='<polygon data-through-cut="" points="'+points(contour)+'" fill="#ffffff" stroke="#a04725" stroke-width="1.25" pointer-events="none"/>';
+   }
    if(pick?.lighting)for(const op of i.blank_machining??[]){
     if(!op.lightSystem)continue;
     const center=op.offset+op.width/2,depth=op.edge==='x0'?z+center:Z-center;
@@ -97,7 +105,8 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      const inset=setting.install?.kind==='inner'?setting.install:null;
      const x=X(leaf.left-W/2+(e==='right'?leaf.width-rise:0)+(!vertical&&inset?inset.offset:0));
      const y=Y(footHeight(s)+leaf.bottom+(e==='bottom'?rise:vertical&&inset?inset.offset+inset.length:leaf.height));
-     return '<rect data-inset-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" x="'+num(x)+'" y="'+num(y)+'" width="'+num(k*(vertical?rise:inset?.length??leaf.width))+'" height="'+num(k*(vertical?inset?.length??leaf.height:rise))+'" fill="#363a39"><title>Врезная ручка '+(hardware[setting.article].modus?'Modus ':'AKS ')+setting.article+'</title></rect>';
+     const drag=inset?' data-drag-handle="'+leaf.key+'" data-scale="'+k+'"':'';
+     return '<rect data-inset-handle="'+leaf.key+'" data-door-id="'+leaf.key+'"'+drag+' x="'+num(x)+'" y="'+num(y)+'" width="'+num(k*(vertical?rise:inset?.length??leaf.width))+'" height="'+num(k*(vertical?inset?.length??leaf.height:rise))+'" fill="#363a39"><title>Врезная ручка '+(hardware[setting.article].modus?'Modus ':'AKS ')+setting.article+'</title></rect>';
    }
    if(isFacadeProfile(setting)){
      const y=Y(footHeight(s)+leaf.bottom+(setting.edge==='top'?leaf.height:0)),x=X(leaf.left-W/2);
@@ -110,7 +119,9 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    const paint=h.part.outline
      ? '<path d="'+h.part.outline+'" transform="translate('+num(cx)+' '+num(cy)+') scale('+k+') rotate('+(-h.angle)+')" fill="'+surfacePullFinishes[h.part.finishKey].color+'" fill-rule="evenodd" stroke="#343936" stroke-width=".65" vector-effect="non-scaling-stroke"/>'
      : '<path d="'+path+'" stroke="#282b29" stroke-width="'+Math.max(2,(h.back?4:12)*k)+'" stroke-linecap="round"/>';
-   return '<g data-drag-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" data-scale="'+k+'" role="button" tabindex="0" aria-label="Переместить ручку · '+title+'"><title>Ручка AKS '+setting.article+'</title>'+paint+'<path d="'+path+'" stroke="transparent" stroke-width="12"/></g>';
+   const axes=selection?.door===leaf.key&&!h.back&&Number.isFinite(h.part.pitch)?[...new Set([-h.part.pitch/2,h.part.pitch/2])].map(offset=>
+    '<circle data-pull-axis="'+num(offset)+'" cx="'+num(cx+(h.vertical?0:offset*k))+'" cy="'+num(cy-(h.vertical?offset*k:0))+'" r="1.75" stroke="#1b5286" stroke-width=".75" fill="#fff"/>').join(''):'';
+   return '<g data-drag-handle="'+leaf.key+'" data-door-id="'+leaf.key+'" data-scale="'+k+'" role="button" tabindex="0" aria-label="Переместить ручку · '+title+'"><title>Ручка '+(hardware[setting.article]?.modus?'Modus ':'AKS ')+setting.article+'</title>'+paint+axes+'<path d="'+path+'" stroke="transparent" stroke-width="12"/></g>';
  }
  const ordered=built.parts.filter(p=>p.item.blank_axis!=='front'||p.key.startsWith('drawer-')).sort((a,b)=>panelOrder(a)-panelOrder(b));
  function panelOrder(p){return (p.key==='back'||p.key==='mezz-back')?-3:p.key.endsWith('-face')?3:p.key.startsWith('plinth')?2:0;}
@@ -126,7 +137,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
  }
  if(facade)for(const face of drawerFacades(s,built.drawerBanks??[])){
    const title=face.label,x=X(face.left-W/2),y=Y(footHeight(s)+face.bottom+face.height);
-   drawing+='<g data-door-id="'+face.key+'" role="button" tabindex="0" aria-label="'+title+'">'+rect(x,y,face.width*k,face.height*k,selection?.door===face.key?'#c2dcf4':wood)+'</g>';
+   drawing+='<g data-door-id="'+face.key+'" role="button" tabindex="0" aria-label="'+title+'">'+rect(x,y,face.width*k,face.height*k,selection?.door===face.key?'#c2dcf4':selection?.doors?.includes(face.key)?'#dcecfb':wood)+'</g>';
    drawing+=handleDrawing(face,s.drawerBanks?.[face.slot]?.faces[face.index]?.handle,title);
  }
  if(facade&&front&&!selection?.internalFronts){
@@ -174,6 +185,19 @@ function elevationView(built,view,section,front,selectedShelf,selection){
      drawing+='</g>';
     }
     drawing+=handleDrawing(leaf,front.handles?.[leaf.key],leaf.label??doorLabel(leaf.key));
+   }
+   if(legal&&selection&&!s.kitchenModel&&!s.dresser&&!s.desk&&!s.coupeMS161){
+    for(const {keys} of widthBands(front))for(let i=1;i<keys.length;i++){
+     const a=leaves.find(p=>p.key===keys[i-1]),b=leaves.find(p=>p.key===keys[i]);
+     if(!a||!b)continue;
+     const lo=Math.max(a.bottom,b.bottom),hi=Math.min(a.bottom+a.height,b.bottom+b.height);
+     if((hi-lo)*k<22)continue;
+     const x=X((a.left+a.width+b.left-W)/2),y=Y(footHeight(s)+hi-(hi-lo)*.23);
+     drawing+='<g data-front-seam="'+a.key+'" data-scale="'+k+'" tabindex="0" role="button" aria-label="Переместить стык фасадов '+i+' и '+(i+1)+'">'+
+      '<title>Перетащите стык · ширины '+mmText(a.width)+' и '+mmText(b.width)+' мм</title>'+
+      '<rect x="'+num(x-8)+'" y="'+num(y-5)+'" width="16" height="10" rx="3" fill="#f3f8fe" stroke="#1b5286" stroke-width=".65"/>'+
+      '<path d="M'+num(x-5)+' '+num(y)+'h10m-3 -2 3 2 -3 2m-4 -4 -3 2 3 2" fill="none" stroke="#1b5286" stroke-width="1"/></g>';
+    }
    }
    const d=front.division;
    if(d){
@@ -311,7 +335,7 @@ function elevationView(built,view,section,front,selectedShelf,selection){
    }
    if(!s.kitchenModel||built.drawerBanks.some(b=>b?.internal))for(const hinge of built.hingeLocations??[]){
      const px=X(hinge.x),py=Y(hinge.y-s.elevation+deferredFootLift(s)),dx=hinge.side==='left'?5:-5;
-     const drag=!s.kitchenModel&&hinge.key?' data-hinge-key="'+hinge.key+'" data-hinge-index="'+hinge.index+'" data-scale="'+k+'" style="cursor:ns-resize;touch-action:none"':'';
+     const drag=!s.kitchenModel&&hinge.key?' data-hinge-key="'+hinge.key+'" data-hinge-index="'+hinge.index+'" data-scale="'+k+'"':'';
      drawing+='<g data-hinge-article="'+hinge.article+'"'+drag+' role="img"><title>Петля '+hinge.article+' · снизу '+num(hinge.fromBottom)+' мм · сверху '+num(hinge.fromTop)+' мм'+(hinge.locked?' · зафиксирована':'')+'</title>'+
       '<circle cx="'+num(px)+'" cy="'+num(py)+'" r="5" fill="'+(hinge.locked?'#ffe4b2':'transparent')+'"/>'+
       '<path d="M'+num(px)+' '+num(py-3)+'v6m0 -3h'+dx+'" stroke="'+(hinge.locked?'#ac500d':'#276783')+'" stroke-width="1.5" fill="none"/></g>';

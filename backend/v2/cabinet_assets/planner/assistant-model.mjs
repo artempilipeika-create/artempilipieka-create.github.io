@@ -29,11 +29,11 @@ export const specKeys=['recipe','width','height','depth','thickness','shelves','
 import {msCabinetPlan} from './modus-ms161.mjs';
 const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
- 'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','backMount','backDivider','surround','overallHeight','overallWidth'];
+ 'nicheSplits','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','backMount','backDivider','surround','overallHeight','overallWidth'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
  ...(s.front?{front:s.front}:{}),...(s.backThickness?{backThickness:s.backThickness}:{}),sectionShelves:s.sectionShelves??null,
  ...(s.feet?{feet:s.feet}:{}),...(s.topFit?{topFit:s.topFit}:{}),...(s.bottomFit?{bottomFit:s.bottomFit}:{}),
- ...(s.dividerSetback!=null?{dividerSetback:s.dividerSetback}:{}),...(s.dividerPositions?{dividerPositions:s.dividerPositions}:{}),
+ ...(s.dividerSetback!=null?{dividerSetback:s.dividerSetback}:{}),...(s.dividerPositions?{dividerPositions:s.dividerPositions}:{}),...(s.widthLocks?{widthLocks:s.widthLocks}:{}),
  ...(s.dividerJoints?{dividerJoints:s.dividerJoints}:{}),...(s.joints?{joints:s.joints}:{}),...(s.shelfChoices?.length?{shelfChoices:s.shelfChoices}:{}),
  ...(s.shelfLevels?{shelfLevels:s.shelfLevels}:{}),...(s.drawerBanks?.some(Boolean)?{drawerBanks:s.drawerBanks}:{})});
 // PostgreSQL JSONB may reorder object keys without changing their values.
@@ -168,7 +168,7 @@ export function fitSavedKitchenDrawers(items){
   const removed=new Set(originalItems.filter(it=>!rebuilt.has(it.item_id)).map(it=>it.item_id));
   const reserved=items.some(it=>{
    if(removed.has(it.blank_binding?.left_id)||removed.has(it.blank_binding?.right_id))return true;
-   return removed.has(it.item_id)&&(it.production_note||it.blank_machining?.length||it.blank_hook||
+   return removed.has(it.item_id)&&(it.production_note||it.blank_machining?.length||it.blank_cutouts?.length||it.blank_hook||
     it.name!==originalItems.find(old=>old.item_id===it.item_id)?.name);
   });
   if(reserved)continue;
@@ -355,6 +355,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
     }):null;
     if(manualCuts?.length)item.blank_machining=[...generatedCuts,...manualCuts];
     else if(!generated.blank_machining)delete item.blank_machining;
+    if(!generated.blank_cutouts)delete item.blank_cutouts;
    if(!generated.blank_shelf)delete item.blank_shelf;
    if(!generated.blank_vent)delete item.blank_vent;
    if(!generated.blank_ceiling_step)delete item.blank_ceiling_step;

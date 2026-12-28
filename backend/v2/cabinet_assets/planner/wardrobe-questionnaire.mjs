@@ -1,4 +1,5 @@
 import {wardrobeHardware} from './wardrobe-aks-native.mjs';
+import {sectionWidths as calculatedWidths} from './wardrobe-layout.mjs';
 import {canLight} from './wardrobe-lighting.mjs';
 import {canMachine,rearClearance} from './panel-machining.mjs';
 import {secureDoorShelf} from './wardrobe-door-layout.mjs';
@@ -183,6 +184,7 @@ export function wardrobeSpec(f){
  if(cap&&!cap.fit&&cap.length==null&&(f.overallWidth!=null||f.assembly?.visibleLeft||f.assembly?.visibleRight))cap.fit='visible';
  if(cap&&cap.fit!=='visible')delete cap.sheets;
  if(f.machining&&Object.keys(f.machining).length)spec.machining=structuredClone(f.machining);
+ if(f.cutouts&&Object.keys(f.cutouts).length)spec.cutouts=structuredClone(f.cutouts);
  if(f.back&&f.backMount)spec.backMount={...f.backMount};
  if(f.backDivider!=null)spec.backDivider=f.backDivider;
  if(f.lighting&&Object.keys(f.lighting).length)spec.lighting=structuredClone(f.lighting);
@@ -215,6 +217,12 @@ export function wardrobeSpec(f){
  if(f.feet?.plinthMaterial)spec.feet.plinthMaterial=f.feet.plinthMaterial;
  if(f.dividerPositions!=null&&sections>1)spec.dividerPositions=[...f.dividerPositions];
  refitFrontWidths(spec);
+ if(f.widthLocks?.some(v=>v!=null)){
+   if(spec.front?.widthMode&&spec.dividerPositions)throw Error('Снимите фиксацию секций или верните фасады в режим «По секциям».');
+   spec.widthLocks=[...f.widthLocks];let x=0;
+   spec.dividerPositions=calculatedWidths(spec).slice(0,-1).map(w=>{x+=w+spec.thickness;return x-spec.thickness;});
+ }
+ for(const zone of spec.nicheSplits??[])if(zone.lockedRight!=null)zone.leftWidth=calculatedWidths(spec)[zone.section]-18-zone.lockedRight;
  if(f.assembly)spec.assembly=structuredClone(f.assembly);
  if(f.joints)spec.joints={...f.joints,...(spec.bottomFit==='none'?{bottom:'none'}:{})};
  if(sections>1&&supportsCarcassJoints(spec)){

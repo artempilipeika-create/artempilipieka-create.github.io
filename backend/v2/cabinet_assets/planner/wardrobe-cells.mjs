@@ -14,6 +14,7 @@ export function resizeSections(f,n){
  if(f.fittings?.some(m=>m.section>=n))throw Error('Уберите фурнитуру AKS из удаляемой секции.');
  const oldCount=f.sections;
  if(n===oldCount)return;
+ if(f.widthLocks?.some(v=>v!=null))throw Error('Снимите фиксацию ширины перед изменением количества секций.');
  if(f.backDivider!=null&&f.backDivider>=n-1)throw Error('На удаляемой стойке стык ХДФ. Сначала верните цельную стенку.');
  const d=f.front?.division;
  const joined=d&&n>oldCount?anchoredShelf(f):null;
@@ -140,8 +141,30 @@ export function cellGeometry(f,cell,levels){
 }
 
 export const minimumClearWidth=(f,local=false)=>local?100:100+2*designShelfGap(f);
+export function toggleWidthLock(f,cell){
+ const {zone,widths,widthIndex:i,local}=cellGeometry(f,cell);
+ if(widths.length<2)throw Error('Ширину задают боковины корпуса.');
+ if(local){
+   if(zone.lockedRight!=null||zone.lockedLeft){delete zone.lockedLeft;delete zone.lockedRight;}
+   else if(i===0)zone.lockedLeft=true;else zone.lockedRight=widths[1];
+   zone.leftWidth=widths[0];return;
+ }
+ if(f.front?.widthMode&&f.dividerPositions)throw Error('Сначала переключите ширины фасадов в режим «По секциям».');
+ const locks=f.widthLocks??widths.map(()=>null);
+ locks[i]=locks[i]==null?widths[i]:null;
+ if(locks.some(n=>n!=null))f.widthLocks=locks;
+ else{
+   delete f.widthLocks;
+   let x=0;f.dividerPositions=widths.slice(0,-1).map(w=>{x+=w+f.thickness;return x-f.thickness;});
+ }
+}
+export function widthLocked(f,cell){
+ const {zone,local,widthIndex:i}=cellGeometry(f,cell);
+ return local?zone.lockedRight!=null||!!zone.lockedLeft:f.widthLocks?.[i]!=null;
+}
 export function setClearWidth(f,cell,value){
  const {widths,widthIndex:i,local,zone}=cellGeometry(f,cell);
+ if(widthLocked(f,cell)||!local&&f.widthLocks?.some(n=>n!=null))throw Error('Снимите фиксацию ширины или измените габарит шкафа.');
  if(widths.length===1)throw Error('Ширина этого проёма задаётся шириной корпуса.');
  const other=i<widths.length-1?i+1:i-1,minimum=minimumClearWidth(f,local);
  const max=widths[i]+widths[other]-minimum;
@@ -254,6 +277,72 @@ export function insertShelves(f,cell,count,lowerDrawerGap=null){
  writeHeights(f,section,column,sizes,newLocks);
 }
 
+export function shelfAddress(f,cell){
+ const {section:s,level:l,column:c,opening:j}=cell;
+ return splitAt(f,s,l)?.columns&&c!=null?'shelf-niche-'+s+'-'+l+'-'+c+'-'+j:'shelf-'+s+'-'+l;
+}
+export function copyShelf(f,cell,sourceKeys){
+ const {index,column,sizes}=cellGeometry(f,cell);
+ if(index>=sizes.length-1)throw Error('Выберите полку на чертеже.');
+ const key=shelfAddress(f,cell);
+ const value=(column?column.choices:shelfRows(f)[cell.section])?.[index]??defaultShelf;
+ return structuredClone({key,value,source:sourceKeys?.get(key),lighting:f.lighting?.[key],machining:f.machining?.[key],cutouts:f.cutouts?.[key]});
+}
+export function pasteShelf(f,cell,clip,keys){
+ if(!clip)throw Error('Сначала скопируйте полку.');
+ const {index,column}=cellGeometry(f,cell);
+ const key=shelfAddress(f,cell);
+ if(!clip.value.startsWith('board/'))throw Error('Для стеклянной полки укажите толщину и держатели в карточке полок.');
+ insertShelves(f,cell,1);
+ if(column){
+   column.choices??=Array(column.gaps.length-1).fill(defaultShelf);column.choices[index]=clip.value;
+ }else{
+   const rows=shelfRows(f);rows[cell.section][index]=clip.value;f.shelfChoices=rows;
+ }
+ for(const name of ['lighting','machining','cutouts'])if(clip[name])(f[name]??={})[key]=structuredClone(clip[name]);
+ const next=keysAfterInsertion(keys,cell,1);
+ if(clip.source)next?.set(key,clip.source);
+ return next;
+}
+export function deleteShelf(f,cell,keys){
+ const {section:s,level:l,column:c}=cell;
+ const {index:i,sizes,locks,column,rooms}=cellGeometry(f,cell);
+ if(i>=sizes.length-1)throw Error('Выберите полку на чертеже.');
+ if(locks.includes(i)||locks.includes(i+1))throw Error('Снимите фиксацию высоты рядом с полкой.');
+ const neighboring=n=>n===i||n===i+1;
+ const inside=row=>row.section===s&&(!column||row.level===l&&row.column===c);
+ const field=column?'opening':'level';
+ const fittings=[...(f.rods??[]),...(f.fittings??[])].filter(inside);
+ if(fittings.some(r=>neighboring(r[field])))throw Error('Полка ограничивает нишу с фурнитурой.');
+ const key=shelfAddress(f,cell);
+ if(Object.values(f.lighting??{}).some(rows=>rows.some(r=>r.niche===key)))throw Error('Эта полка ограничивает подсветку на стойке.');
+ if(column){
+   const bank=f.drawerBanks?.[nicheSlot(s,l,c)];
+   if(bank&&neighboring(bank.columnOpening))throw Error('Полка ограничивает блок шуфляд.');
+   if(bank?.columnOpening>i)bank.columnOpening--;
+   column.choices?.splice(i,1);
+ }else{
+   if(doorAnchorIndex(f,s)===i||f.nicheSplits?.some(z=>z.section===s&&neighboring(z.level)))throw Error('Полка удерживает перегородку или стык дверей.');
+   const banks=[];
+   for(const [slot,bank] of (f.drawerBanks??[]).entries())if(bank){
+     const level=levelOf(slot);
+     if(sectionOf(slot)===s&&(!bank.layout||neighboring(level)))throw Error('Полка ограничивает шуфляды.');
+     const target=sectionOf(slot)===s&&level>i?nicheSlot(s,level-1,Number(isRightBank(slot))):slot;
+     banks[target]=bank;
+   }
+   if(f.drawerBanks)f.drawerBanks=trimBanks(banks,f.sections);
+   const d=f.front?.division;
+   if(d?.section===s&&d.shelf>i)d.shelf--;
+   for(const z of f.nicheSplits??[])if(z.section===s&&z.level>i)z.level--;
+   f.shelfChoices?.[s]?.splice(i,1);f.sectionShelves[s]--;
+ }
+ for(const r of fittings)if(r[field]>i)r[field]--;
+ const next=locks.map(k=>k>i?k-1:k);
+ if(column?.locks)column.locks=next;else if(!column&&f.gapLocks)f.gapLocks[s]=next;
+ sizes.splice(i,2,rooms[i+1].top-rooms[i].bottom);
+ writeHeights(f,s,column,sizes,next);moveMachining(f,cell,-1);
+ return keysAfterInsertion(keys,cell,-1);
+}
 function moveMachining(f,cell,count){
  if(f.lighting){
   const shifted=keysAfterInsertion(new Map(Object.entries(f.lighting)),cell,count);
@@ -268,6 +357,7 @@ function moveMachining(f,cell,count){
   f.lighting=Object.fromEntries(shifted);
  }
  if(f.machining)f.machining=Object.fromEntries(keysAfterInsertion(new Map(Object.entries(f.machining)),cell,count));
+ if(f.cutouts)f.cutouts=Object.fromEntries(keysAfterInsertion(new Map(Object.entries(f.cutouts)),cell,count));
 }
 
 // Part keys encode the shelf or niche index. Carry existing panel assignments to
@@ -277,11 +367,14 @@ export function keysAfterInsertion(keys,cell,count){
  const {section,level,column,opening}=cell;
  const result=new Map();
  for(const [key,original] of keys){
-   if(count<0&&key==='shelf-'+section+'-'+level)continue;
+   if(count<0&&column==null&&key==='shelf-'+section+'-'+level)continue;
    let moved=key;
    if(column!=null){
      const local=/^shelf-niche-(\d+)-(\d+)-(\d+)-(\d+)$/.exec(key);
-     if(local&&+local[1]===section&&+local[2]===level&&+local[3]===column&&+local[4]>=opening)moved=key.slice(0,key.lastIndexOf('-')+1)+(+local[4]+count);
+     if(local&&+local[1]===section&&+local[2]===level&&+local[3]===column&&+local[4]>=opening){
+       if(count<0&&+local[4]===opening)continue;
+       moved=key.slice(0,key.lastIndexOf('-')+1)+(+local[4]+count);
+     }
    }else{
      moved=key.replace(/^shelf-(\d+)-(\d+)$/,(all,s,i)=>+s===section&&+i>=level?'shelf-'+s+'-'+(+i+count):all)
        .replace(/^(shelf-)?niche-(\d+)-(\d+)-/,(all,prefix,s,i)=>+s===section&&+i>level?(prefix??'')+'niche-'+s+'-'+(+i+count)+'-':all)

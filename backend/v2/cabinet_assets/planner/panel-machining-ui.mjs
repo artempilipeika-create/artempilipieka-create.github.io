@@ -1,4 +1,5 @@
 import {lineEditor} from './panel-line-editor.mjs';
+import {throughControls} from './panel-openings-ui.mjs';
 import {backTrim,canMachine,cutTitles,defaultCut,edgeLabels,faceLabels,panelEdges,panelMachiningPlan,machiningError,checkBackMount} from './panel-machining.mjs';
 
 function el(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node;}
@@ -104,6 +105,7 @@ export function machiningControls(ui){
   const toggle=button(ui.showMachiningFronts?'Показать корпус':'Показать фасады',()=>{ui.showMachiningFronts=!ui.showMachiningFronts;ui.render();});box.append(toggle);
  }
  const saved=ui.fields.machining?.[key]??[];
+ throughControls(ui,box,part,parts);
  const sources=parts.filter(p=>p.key!==key&&ui.fields.machining?.[p.key]?.length);
  if(sources.length){
   const copy=el('details');copy.append(el('summary','Скопировать обработку с другой детали'));

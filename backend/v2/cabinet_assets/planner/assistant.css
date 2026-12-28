@@ -31,12 +31,18 @@
 #planner-assistant-dialog .shelf-schedule{font-size:12px;margin-bottom:0}
 #planner-assistant{display:inline-flex!important}
 .surround-section{min-width:0;margin:10px 0;padding:12px;border:1px solid #c6d4cc;border-radius:8px}
+.wardrobe-figure .surround-edge-ns{cursor:ns-resize;touch-action:none}
+.wardrobe-figure .surround-edge-ew{cursor:ew-resize;touch-action:none}
 .surround-section legend{padding:0 5px;font-weight:650}
 .surround-section p{font-size:.88em;line-height:1.45;color:#455f54}
 .surround-section .surround-toggle{display:flex;align-items:center;gap:8px}
 .surround-section .surround-toggle input{width:auto}
 .assistant-wizard{width:min(960px,calc(100vw - 32px));max-width:none;height:min(85vh,860px);scrollbar-gutter:stable;box-sizing:border-box}
 .assistant-steps{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0}
+#planner-assistant-dialog .assistant-shelf-mode:not([hidden]){display:inline-flex;align-items:center;gap:6px;margin:0 6px;font-size:13px;font-weight:500;cursor:pointer}
+#planner-assistant-dialog .assistant-shelf-mode input{width:16px;height:16px;accent-color:#20583f;margin:0}
+#planner-assistant-dialog .assistant-shelf-mode[hidden],#planner-assistant-dialog .assistant-steps button[hidden]{display:none}
+#planner-assistant-dialog .cell-shelf-actions button{margin:5px 5px 0 0}
 #planner-assistant-dialog .assistant-steps button{margin:0;font-size:13px;padding:8px 12px}
 #planner-assistant-dialog .assistant-steps [aria-current="step"]{background:#236144;color:#fff}
 .assistant-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,.9fr);gap:28px}
@@ -184,6 +190,9 @@
 #planner-assistant-dialog .cell-dimension input:focus-visible{outline:2px solid #2672ab;outline-offset:1px}
 #planner-assistant-dialog .wardrobe-figure [data-drag-mm]{touch-action:none;cursor:ns-resize}
 #planner-assistant-dialog .wardrobe-figure [data-drag-mm=width]{cursor:ew-resize}
+#planner-assistant-dialog .wardrobe-figure [data-hinge-index]{cursor:ns-resize;touch-action:none}
+#planner-assistant-dialog .wardrobe-figure [data-front-seam]{cursor:ew-resize;touch-action:none}
+#mf-placement input.fp-width-slider{width:min(300px,48vw);cursor:ew-resize;accent-color:#1b553d;padding:0}
 #planner-assistant-dialog .mf-partition-end{touch-action:none;cursor:ns-resize}
 #planner-assistant-dialog .mf-partition-end:is(:hover,:focus-visible,.moving) circle:nth-of-type(2){fill:#0a7155;stroke-width:1.6}
 #planner-assistant-dialog .partition-choice{position:sticky;bottom:6px;z-index:5;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:10px;background:#fff;border:1px solid #85a795;border-radius:8px;box-shadow:0 6px 24px #172a2221}
@@ -281,6 +290,11 @@
 .wardrobe-handle-details figcaption,.wardrobe-handle-details p{font-size:.84rem;color:#465b52}
 
 .panel-machining .cut-section{margin:0;background:#f7f7f2;border:1px solid #cad5cb;border-radius:.5rem;padding:.5rem}
+.panel-machining .panel-openings{grid-column:1/-1;border:1px solid #cad5cb;border-radius:.5rem;padding:.6rem;min-width:0}
+.panel-openings summary{font-weight:600;cursor:pointer;color:#19664f}
+.panel-openings canvas{display:block;width:100%;height:auto;touch-action:none;cursor:move;margin:8px 0}
+.panel-openings .opening-issue,.panel-openings [role=status]{color:#a4321c}
+.panel-openings label,.panel-openings small{display:block;margin:.4rem 0}
 .cut-section svg{display:block;width:100%;height:8rem}.cut-section figcaption{font-size:.85rem;color:#334b40}
 .cut-row{display:flex;gap:.5rem}.cut-row button:first-child{flex:1}.cut-row button:last-child{width:auto}
 .wardrobe-figure [data-cut-part]{cursor:pointer}.wardrobe-figure .cut-selected polygon,.wardrobe-figure [data-cut-part]:focus polygon{stroke:#1769aa;stroke-width:1.8;fill:#c6e1ed}

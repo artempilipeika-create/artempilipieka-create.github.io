@@ -1,5 +1,6 @@
 import {boardProfileCuts,cornerFaceStep,cornerStepOutline,golaOutline,horizontalProfileCuts,gripShelfOutline}
   from './cabinet_assets/planner/wardrobe-door-hardware.mjs';
+import {workshopOpening} from './cabinet_assets/planner/panel-openings.mjs';
 
 const axes={side:['z','y'],horizontal:['z','x'],front:['x','y'],back:['y','x']};
 const tolerance=.02;
@@ -70,6 +71,7 @@ export function blankWorkshop(item,items){
       shape.through=[{kind:'corner',bounds,outline:rectangle(...bounds)}];
     }
   }
+  for(const op of item.blank_cutouts??[])shape.through.push(workshopOpening(op,width,length));
   if(item.blank_vent){
     // u and v use the same origin as the BAZIS panel contour, including
     // the inverted first axis on a back panel. Preserve the exact radius.

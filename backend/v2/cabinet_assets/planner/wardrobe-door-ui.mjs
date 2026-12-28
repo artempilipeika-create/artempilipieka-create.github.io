@@ -1,7 +1,7 @@
 import {floorControls} from './wardrobe-floor-ui.mjs';
 import {preferredFrame,fitSample} from './modus-templates.mjs';
 import {hingeCatalogue} from './wardrobe-hinge-layout.mjs';
-import {flagPullOverride,groupControls} from './handle-groups.mjs';
+import {flagPullOverride,groupControls,handleAxes,pairFor,selectFace,selectedFaces,selectedPullDraft} from './handle-groups.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {buildCarcass} from './carcass-model.mjs';
 import {fitIssue,fitNotice,requireFit} from './hardware-fit.mjs';
@@ -233,6 +233,22 @@ function selectPreset(ui,value){
  delete ui.pendingDivision;
  const old=ui.fields.front,f=old??{offset:ui.fields.drawerBanks?.some(Boolean)?130:90};
  if(value==='none')delete ui.fields.front;
+ else if(old&&!old.division&&['left','right'].includes(old.swing)&&['left','right'].includes(value)&&old.swing!==value){
+  // Changing the hand of one physical leaf keeps its settings. This is
+  // independent of copying a handle to another existing leaf.
+  const from='door-'+old.swing,to='door-'+value;
+  const draft=structuredClone(ui.fields);
+  try{
+   const leaf=baseWardrobeDoors(formSpec(ui),ui.previewBuilt?.drawerBanks??[]).find(p=>p.key===from);
+   reverseSingleLeaf(draft,value,leaf?.width);
+   requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'change-hand'}));
+  }catch(error){ui.render();ui.output.textContent=error.message;return;}
+  if(ui.sourceKeys?.has(from)){
+   const keys=new Map(ui.sourceKeys);
+   keys.set(to,keys.get(from));keys.delete(from);ui.sourceKeys=keys;
+  }
+  ui.fields=draft;selectFace(ui,to);
+ }
  else if(rowFrontMode(value)){
   const draft=structuredClone(ui.fields);
   try{setRowFront(draft,value);}catch(error){ui.output.textContent=error.message;ui.render();return;}
@@ -422,6 +438,94 @@ export function doorControls(ui){
  }
  facadeHandleControls(ui);
 }
+function reversedPull(handle,width){
+ if(isFacadeProfile(handle))return structuredClone(handle);
+ const value=mirrorHandle(handle);
+ if(value.install?.kind==='inner'&&!verticalEdge(value.edge)){
+  if(!Number.isFinite(width))throw Error('Для смены стороны проверьте ширину фасада.');
+  value.install={...value.install,offset:width-value.install.length-value.install.offset};
+ }
+ return value;
+}
+export function reverseSingleLeaf(fields,side,width){
+ const f=fields.front;
+ if(!f||f.division||!['left','right'].includes(f.swing)||!['left','right'].includes(side)||side===f.swing)
+  throw Error('Выберите отдельную распашную дверь.');
+ const from='door-'+f.swing,to='door-'+side;
+ for(const map of [f.hinges,f.handles,f.edgeProfiles,fields.doorFittings,fields.machining,fields.lighting]){
+  if(map?.[from]==null)continue;
+  map[to]=map===f.handles?reversedPull(map[from],width):map[from];
+  delete map[from];
+ }
+ for(const group of Object.values(fields.handleGroups??{}))if(group?.manual)group.manual=group.manual.map(key=>key===from?to:key);
+ clearRowOptions(f);f.swing=side;
+}
+
+function faceSelectionControls(ui,picker,choices,leaf){
+ if(ui.isDesk||ui.isDresser||ui.isCoupe)return;
+ const visible=choices.filter(q=>!!q.internal===!!leaf.internal),selected=selectedFaces(ui,visible,leaf);
+ const row=el('div');row.className='wardrobe-subsections';row.dataset.faceSelection='';
+ const applyKeys=rows=>{
+  ui.selectedDoors=[...rows.map(q=>q.key).filter(key=>key!==leaf.key),leaf.key];
+  ui.render();
+ };
+ if(visible.length>1){
+  row.append(btn('Выделить все фасады',()=>applyKeys(visible)));
+  if(selected.length>1)row.append(btn('Оставить один фасад',()=>applyKeys([leaf])));
+  picker.append(row,el('small','Выбрано '+selected.length+' из '+visible.length+'. Shift и щелчок по фасаду меняют выделение. Последний выбранный фасад задаёт ось.'));
+ }
+ const h=leaf.slot!=null?ui.fields.drawerBanks?.[leaf.slot]?.faces[leaf.index]?.handle:ui.fields.front?.handles?.[leaf.key];
+ if(!h||isFacadeProfile(h))return;
+ try{
+  const text=handleMeasureText(ui.fields,leaf,h);
+  if(text){
+   const note=el('small',text);note.dataset.handleMeasures='';note.setAttribute('role','status');picker.append(note);
+  }
+ }catch{ /* The existing fit panel reports invalid hardware. Keep its controls accessible. */ }
+ if(h.install?.kind==='inner'&&isEdgePull(h)){
+  const vertical=verticalEdge(h.edge),span=vertical?leaf.height:leaf.width,room=span-h.install.length;
+  const commit=offset=>{
+   const next={...h,install:{...h.install,offset}};
+   const issue=validateEdgePull(next,leaf.width,leaf.height,18,leaf.side);
+   if(issue){ui.output.textContent=issue;return;}
+   flagPullOverride(ui.fields,leaf);h.install=next.install;ui.changed(true);
+  };
+  const label=el('label',vertical?'От верха до конца выреза, мм':'От правого края до конца выреза, мм');
+  const input=el('input');input.type='number';input.min='1';input.step='.5';input.value=String(room-h.install.offset);
+  input.onchange=()=>{if(input.value&&input.reportValidity())commit(room-input.valueAsNumber);};
+  label.append(input);picker.append(label,btn('По центру торца',()=>commit(room/2)));
+ }
+ if(leaf.internal)return;
+ const actions=el('div');actions.className='wardrobe-subsections';
+ const command=(name,targets,operation)=>{
+  const action=btn(name,()=>{
+   try{
+    const draft=selectedPullDraft(ui.fields,leaf,targets,operation);
+    requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'pull-selection'}));
+    ui.fields=draft;ui.changed(true);
+   }catch(error){ui.output.textContent=error.message;}
+  });
+  actions.append(action);return action;
+ };
+ if(leaf.slot!=null){
+  const block=visible.filter(q=>q.slot===leaf.slot),outer=visible.filter(q=>q.slot!=null&&!q.internal);
+  if(block.length>1)command('На все шуфляды блока',block,'copy');
+  if(outer.length>block.length)command('На все наружные шуфляды',outer,'copy');
+ }else{
+  const pair=pairFor(visible,leaf);
+  if(pair&&!ui.fields.front.hinges?.[pair.key]?.push&&!hingeProduct(ui.fields.front,pair.key).frame){
+   command('Отзеркалить на парную дверь',[pair],'mirror').dataset.handleMirror='';
+  }
+ }
+ if(selected.length>1){
+  command('Скопировать ручку на выбранные',selected,'copy');
+  if(isSurfacePull(doorHardware[h.article])){
+   command('Выровнять по горизонтали',selected,'horizontal');
+   command('Выровнять по вертикали',selected,'vertical');
+  }
+ }
+ if(actions.childElementCount)picker.append(actions);
+}
 export function facadeHandleControls(ui,section=null,box=ui.form){
  const f=ui.fields.front,d=f?.division;
  if(rowFrontMode(f?.swing)&&ui.fields.sections<2)return;
@@ -446,7 +550,8 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
  ui.selectedDoor=leaf.key;
  const picker=el('div');box.append(picker);
  const panel=el('fieldset');panel.className='wardrobe-door-editor';panel.append(el('legend','Ручки на фасаде'));
- const doorSelect=ui.select(picker,'Выбранный фасад',choices.map(p=>[p.key,p.label??doorLabel(p.key,f)]),leaf.key,v=>{ui.selectedDoor=v;ui.inspectInternalFronts=!!choices.find(q=>q.key===v)?.internal;ui.render();});doorSelect.dataset.doorPicker='';
+ const doorSelect=ui.select(picker,'Выбранный фасад',choices.map(p=>[p.key,p.label??doorLabel(p.key,f)]),leaf.key,v=>{selectFace(ui,v);ui.inspectInternalFronts=!!choices.find(q=>q.key===v)?.internal;ui.render();});doorSelect.dataset.doorPicker='';
+ faceSelectionControls(ui,picker,choices,leaf);
  if(f&&choices.some(q=>q.internal)){
   const inside=btn(ui.inspectInternalFronts?'Показать двери':'Показать внутренние шуфляды',()=>{ui.inspectInternalFronts=!ui.inspectInternalFronts;ui.selectedDoor=choices.find(q=>ui.inspectInternalFronts?q.internal:q.slot==null)?.key;ui.render();});
   inside.setAttribute('aria-pressed',String(!!ui.inspectInternalFronts));panel.append(inside);
@@ -461,7 +566,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
    ui.select(picker,'Сторона открывания',openings,span.side,side=>updateRow(ui,draft=>{
     (draft.front.rowOpenings??={})[leaf.key]=side;
     const handle=draft.front.handles?.[leaf.key];
-    if(handle?.edge===side)draft.front.handles[leaf.key]=mirrorHandle(handle);
+    if(handle)draft.front.handles[leaf.key]=reversedPull(handle,leaf.width);
    }));
    if(openings.some(([, ,disabled])=>disabled))picker.append(el('small','Петли можно закрепить у края фасада, где есть стойка.'));
   }
@@ -664,7 +769,7 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
   }
   const p=photosByArticle[h.article],source=el('a','АКС · арт. '+h.article);
   source.href=p.source_url;source.target='_blank';source.rel='noopener noreferrer';source.className='wardrobe-handle-source';panel.append(source);
-  const pair=!drawer&&own&&raw.find(q=>q.slot==null&&q.side!==leaf.side&&q.key.replace(/(left|right)$/,'')===leaf.key.replace(/(left|right)$/,''));
+  const pair=!drawer&&own&&(isFacadeProfile(h)||ui.isDresser||ui.isDesk)&&raw.find(q=>q.slot==null&&q.side!==leaf.side&&q.key.replace(/(left|right)$/,'')===leaf.key.replace(/(left|right)$/,''));
   if(pair&&!f.hinges?.[pair.key]?.push&&(!hingeProduct(f,pair.key).frame||isFacadeProfile(h))){
    const mirror=btn('Зеркально на парную дверь',()=>{
     const placement=isFacadeProfile(h)?{...h}:mirrorHandle(h);
@@ -678,24 +783,120 @@ export function facadeHandleControls(ui,section=null,box=ui.form){
  }
  if(!drawer&&!ui.isDresser&&!d&&f?.swing==='pair')panel.append(btn('Разделить выбранную дверь по полке',()=>{if(startDivision(ui,nominalSide(leaf.key),nominalSide(leaf.key),nominalSide(leaf.key)))ui.changed(true);}));
 }
+export function handleMeasureText(s,leaf,h){
+ const mm=n=>Number(n.toFixed(3)).toLocaleString('ru-RU',{maximumFractionDigits:3});
+ if(h.install?.kind==='inner'&&isEdgePull(h)){
+  const vertical=verticalEdge(h.edge),span=vertical?leaf.height:leaf.width;
+  return 'Вырез '+mm(h.install.length)+' мм · '+(vertical?'снизу ':'слева ')+mm(h.install.offset)+' мм · '+(vertical?'сверху ':'справа ')+mm(span-h.install.offset-h.install.length)+' мм';
+ }
+ const axes=handleAxes(s,leaf,h);if(!axes)return '';
+ return 'Оси крепления от левого и нижнего края, мм · '+axes.holes.map(p=>mm(p.x)+' × '+mm(p.y)).join(' и ')+' · центр от пола '+mm(axes.height)+' мм';
+}
+// Only the two leaves at the chosen joint may change size. Run the normal
+// width solver and cabinet checks so a blocked mounting face cancels the edit.
+export function shiftedFrontSeam(fields,built,key,delta){
+ const bands=widthBands(fields.front),values={},leaves=built.doors;
+ const band=bands.find(b=>b.keys.slice(0,-1).includes(key));
+ if(!band)throw Error('Для этого ряда нет свободного стыка.');
+ const right=band.keys[band.keys.indexOf(key)+1],draft=structuredClone(fields);
+ const shifts=new Map([[key,delta],[right,-delta]]);
+ for(const {keys} of bands)for(const id of keys.slice(0,-1)){
+  const leaf=leaves.find(l=>l.key===id);
+  if(!leaf)throw Error('Проверьте выбранный ряд фасадов.');
+  values[id]=leaf.width+(shifts.get(id)??0);
+ }
+ setFrontWidths(draft,'manual',values);
+ const next=requireFit(buildCarcass(wardrobeSpec(draft),{idPrefix:'seam-check'}));
+ for(const leaf of leaves){
+  const changed=next.doors.find(d=>d.key===leaf.key);
+  if(!changed||Math.abs(changed.width-leaf.width-(shifts.get(leaf.key)??0))>.001)
+   throw Error('При этих зазорах нельзя сдвинуть только выбранный стык. Проверьте ширины фасадов.');
+ }
+ return draft;
+}
+function wireFrontSeam(ui){
+ const host=ui.drawing;
+ function apply(key,delta){
+  if(!delta)return;
+  try{
+   if(ui.form.querySelector('[data-pending-widths]'))throw Error('Сначала примените введённые ширины фасадов.');
+   ui.fields=shiftedFrontSeam(ui.fields,ui.previewBuilt,key,delta);
+   ui.changed(true);
+  }catch(error){ui.output.textContent=error.message;}
+ }
+ host.addEventListener('keydown',e=>{
+  const joint=e.target.closest?.('[data-front-seam]');
+  if(!joint||ui.busy||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();
+  const key=joint.dataset.frontSeam;
+  apply(key,(e.key==='ArrowRight'?1:-1)*(e.shiftKey?10:1));
+  host.querySelector('[data-front-seam="'+key+'"]')?.focus({preventScroll:true});
+ });
+ host.addEventListener('pointerdown',e=>{
+  const joint=e.target.closest?.('[data-front-seam]');
+  if(!joint||ui.busy||e.button!==0||!ui.previewBuilt)return;
+  const {frontSeam:key,scale}=joint.dataset;
+  const inverse=joint.ownerSVGElement.getScreenCTM().inverse();
+  const x=p=>new DOMPoint(p.clientX,p.clientY).matrixTransform(inverse).x;
+  const start=x(e),row=widthBands(ui.fields.front).find(b=>b.keys.includes(key));
+  if(!row)return;
+  const at=row.keys.indexOf(key);
+  const [a,b]=row.keys.slice(at,at+2).map(k=>ui.previewBuilt.doors.find(d=>d.key===k));
+  if(!a||!b)return;
+  const step=widthPlan(ui.fields,row.keys,'equal').pivot===at+1?1:.5;
+  let delta=0;
+  e.preventDefault();e.stopPropagation();host.setPointerCapture(e.pointerId);
+  const move=p=>{
+   if(e.pointerId!==p.pointerId)return;
+   delta=Math.round((x(p)-start)/Number(scale)/step)*step;
+   joint.setAttribute('transform','translate('+(delta*Number(scale))+' 0)');
+   ui.output.textContent='Ширина фасадов · '+(a.width+delta)+' и '+(b.width-delta)+' мм · зазор '+Number((b.left-a.left-a.width).toFixed(3))+' мм';
+  };
+  const end=p=>{
+   if(e.pointerId!==p.pointerId)return;
+   host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',end);host.removeEventListener('pointercancel',end);
+   joint.removeAttribute('transform');ui.output.textContent='';
+   if(p.type!=='pointercancel')apply(key,delta);
+  };
+  host.addEventListener('pointermove',move);host.addEventListener('pointerup',end);host.addEventListener('pointercancel',end);
+ });
+}
 // Dragging writes the same edge offsets used by the numeric controls and the native export.
 export function wireHandleDrag(ui){
  const host=ui.drawing;
  if(!host)return;
+ wireFrontSeam(ui);
  host.addEventListener('pointerdown',event=>{
-  const hit=event.target.closest?.('[data-drag-handle]');if(!hit||ui.busy)return;
+  const hit=event.target.closest?.('[data-drag-handle]');if(!hit||ui.busy||event.shiftKey||event.button!==0)return;
   const key=hit.dataset.dragHandle,face=drawerFacadeKey(key),banks=ui.previewBuilt?.drawerBanks??[];
   const h=face?ui.fields.drawerBanks?.[face.slot]?.faces[face.index]?.handle:ui.fields.front?.handles?.[key];if(!h)return;
   const leaf=(face?drawerFacades(formSpec(ui),banks):wardrobeDoors(formSpec(ui),banks)).find(l=>l.key===key);if(!leaf)return;
   const base=(ui.fields.elevation??0)+footHeight(ui.fields)+leaf.bottom;
   const pos=handlePlacement(leaf,h,base),svg=hit.ownerSVGElement,scale=Number(hit.dataset.scale);
+  const cut=h.install?.kind==='inner'&&isEdgePull(h)?{...h.install}:null;
+  if(!pos&&!cut)return;
+  const original=structuredClone(h),groups=ui.fields.handleGroups&&structuredClone(ui.fields.handleGroups);
   const inv=svg.getScreenCTM().inverse(),pt=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(inv);
   const start=pt(event);
   event.preventDefault();event.stopPropagation();host.setPointerCapture(event.pointerId);
   const move=e=>{
    if(e.pointerId!==event.pointerId)return;
-   flagPullOverride(ui.fields,leaf);
-   const p=pt(e),x=pos.x+(p.x-start.x)/scale,y=pos.y-(p.y-start.y)/scale;
+   const p=pt(e);
+   const draw=()=>{
+    flagPullOverride(ui.fields,leaf);ui.invalidate();ui.draw();
+    const text=handleMeasureText(ui.fields,leaf,h);
+    if(text){
+     ui.description.textContent=text;
+     const note=ui.form.querySelector('[data-handle-measures]');if(note)note.textContent=text;
+    }
+   };
+   if(cut){
+    const delta=verticalEdge(h.edge)?start.y-p.y:p.x-start.x;
+    const install={...cut,offset:Math.round((cut.offset+delta/scale)*2)/2};
+    if(install.offset<1||validateEdgePull({...h,install},leaf.width,leaf.height,18,leaf.side))return;
+    h.install=install;draw();return;
+   }
+   const x=pos.x+(p.x-start.x)/scale,y=pos.y-(p.y-start.y)/scale;
    const span=pos.vertical?leaf.height:leaf.width,along=pos.vertical?y:x,surface=isSurfacePull(pos.part);
    const center=Math.max(pos.part.length/2,Math.min(span-pos.part.length/2,along));
    if(h.from!=='center'||Math.abs(center-span/2)>.25){
@@ -713,9 +914,18 @@ export function wireHandleDrag(ui){
     const horizontalY=h.edge==='top'?leaf.height-h.inset:h.inset;
     h.floorHeight=base+(pos.vertical?center:horizontalY);
    }
-   ui.invalidate();ui.draw();
+   draw();
   };
-  const done=e=>{if(e.pointerId!==event.pointerId)return;host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',done);host.removeEventListener('pointercancel',done);ui.selectedDoor=key;ui.suppressDiagramClick=true;ui.changed(true);setTimeout(()=>ui.suppressDiagramClick=false,0);};
+  const done=e=>{
+   if(e.pointerId!==event.pointerId)return;
+   host.removeEventListener('pointermove',move);host.removeEventListener('pointerup',done);host.removeEventListener('pointercancel',done);
+   if(e.type==='pointercancel'){
+    for(const k of Object.keys(h))delete h[k];
+    Object.assign(h,original);if(groups)ui.fields.handleGroups=groups;
+   }else if(!ui.selectedDoors?.includes(key))selectFace(ui,key);
+   else ui.selectedDoor=key;
+   ui.suppressDiagramClick=true;ui.changed(true);setTimeout(()=>ui.suppressDiagramClick=false,0);
+  };
   host.addEventListener('pointermove',move);host.addEventListener('pointerup',done);host.addEventListener('pointercancel',done);
  });
 }

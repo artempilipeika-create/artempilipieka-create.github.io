@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {StateAdapter} from '../../backend/v2/cabinet_assets/planner/state-adapter.mjs';
@@ -24,6 +25,42 @@ const body='71118e45-0ce3-534b-ad68-db1238304f18',front='389a2abc-c6e2-5214-a41b
 const options={idPrefix:'wardrobe',bodyMaterialId:body,frontMaterialId:front};
 const part=(b,key)=>b.parts.find(p=>p.key===key).item;
 const frontEdge=it=>it.z+it.depth/2;
+
+for(const [kind,settings] of Object.entries({
+ shared:{sharedSides:true,postOffsets:[500],shelfCounts:[2,1]},
+ lift:{sharedSides:true,opening:'lift',shelfCounts:[1]},
+ separate:{bodyDepth:450,groove:{kind:'groove',layout:'perimeter',width:4,offset:10,depth:5},shelfCounts:[1]},
+ open:{sharedSides:true,openFront:true,shelfCounts:[1],followDividers:true}
+}))test('Editable mezzanine options and production geometry · '+kind,()=>{
+ const state={room:{width:4200,depth:3600,height:2700,setup_complete:true},items:[]};
+ const adapter=new StateAdapter({supportsElevation:true,state:()=>state,projectId:()=>null,selected:()=>state.items.find(i=>i.item_id===state.selected_item_id),select:id=>state.selected_item_id=id,refresh(){},material:()=>null});
+ const s=spec({overallHeight:2700,height:2200,joints:{top:'confirmat',bottom:'confirmat'},assembly:{dividerTop:'confirmat',dividerBottom:'confirmat'},
+  ...(kind==='open'?{sections:2,dividerPositions:[410],sectionShelves:[0,0]}:{}),
+  surround:{left:{kind:'filler',width:75,heightMode:'full',split:'auto',bottom:0,returnDepth:135,faceOffset:-12},upper:{...upper,height:500,divider:false,...settings}}});
+ const b=buildCarcass(s,options),drawing=surroundDrawing(b,'surround');
+ assert.match(drawing.svg,/data-surround-edge="upper"/);
+ assert.equal(part(b,'trim-left-return').depth,135);
+ assert.equal(part(b,'top').elevation_mm+18,part(b,'mezz-bottom').elevation_mm);
+ const plan=prepareAssistantPlan(adapter,{action:'create',spec:s},{bodyMaterialId:body,frontMaterialId:front,rowPosition:{x:0,z:0,elevation_mm:0,rotation:90}});
+ const items=plan.next;
+ assert.equal(items.filter(i=>i.item_id.includes(':mezz-shelf-')).length,settings.shelfCounts.reduce((sum,n)=>sum+n,0));
+ assert.equal(items.filter(i=>i.item_id.includes(':mezz-door-')).length,settings.openFront?0:2);
+ if(settings.sharedSides){
+  assert.equal(part(b,'left').height,2700);
+  assert.ok(!items.some(i=>i.item_id.endsWith(':mezz-left')));
+  const rows=nativeCarcassJoints(items);
+  assert.equal(rows.filter(j=>/:mezz-(top|bottom)$/.test(j.joined_panel_id)).length,8);
+ }else{
+  assert.equal(part(b,'mezz-left').depth,450);assert.equal(part(b,'mezz-left').blank_machining[0].offset,10);
+  assert.ok(!part(b,'left').blank_machining);
+ }
+ if(kind==='open')assert.equal(part(b,'mezz-divider-own-0').x,part(b,'divider-0').x);
+ const trims=nativeTrimRows(items,()=>({name:'QA',thickness:18}));
+ assert.equal([...trims.values()].find(Boolean).target.depth,153);
+ state.items=JSON.parse(JSON.stringify(items));adapter.select(items[0].item_id);
+ assert.equal(selectedCarcass(adapter).metadata.spec.surround.upper.height,500);
+ if(process.env.MF_UPPER_TEST_OUTPUT)writeFileSync(process.env.MF_UPPER_TEST_OUTPUT+'/'+kind+'.json',JSON.stringify({schema_version:2,room:state.room,items}));
+});
 
 test('assembled envelope, donor boards and edge schedules match the agreed questionnaire',()=>{
  const b=buildCarcass(spec(),options),g=b.envelope;

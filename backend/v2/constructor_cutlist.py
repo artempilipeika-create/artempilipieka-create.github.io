@@ -157,6 +157,16 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
         if not all(value > 0 for value in dims.values()):
             raise ValueError('Размер детали для распила должен быть положительным.')
         notes = [value for value in (note, part.get('productionNote')) if value]
+        if item.get('blank_cutouts'):
+            from .assistant_model import PanelOpening
+            labels = {'rect':'Прямоугольный вырез','corner':'Г-образный вырез','notch':'П-образный вырез',
+                      'circle':'Круглое отверстие','oval':'Овальное отверстие'}
+            notes.append('Сквозные вырезы согласовать с цехом по А3. Координаты в системе заготовки.')
+            for data in item['blank_cutouts']:
+                cut = PanelOpening.model_validate(data)
+                x, y, _, _ = cut.bounds(item['blank_width_mm'], item['blank_length_mm'])
+                radius = f' R{cut.r:g}' if cut.r else ''
+                notes.append(f'{labels[cut.kind]} {cut.w:g} × {cut.h:g}{radius} мм, начало габарита X{x:g} Y{y:g}.')
         edging = settings_for(item, part)
         if edging and any(edge for edges in sides.values() for edge in edges):
             glue = 'PUR' if edging['adhesive'] == 'pur' else 'EVA'

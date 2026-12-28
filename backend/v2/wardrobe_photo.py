@@ -54,6 +54,11 @@ def prompt(scene, materials, style):
             x, z = local(p)
             cabinet['parts'].append([key, axis, p['width'], p['height'], p['depth'], x, p.get('elevation_mm', 0), z,
                                      finish, grain, bool(p.get('doors_open'))])
+            for cut in p.get('blank_cutouts') or []:
+                cabinet.setdefault('through_cutouts_mm', []).append({
+                    'panel':key, 'axis':axis, 'blank_width':p['blank_width_mm'], 'blank_length':p['blank_length_mm'],
+                    **{field:cut.get(field, 0) for field in ('kind','x','y','w','h','fromX','fromY','r')}
+                })
             for cut in p.get('blank_machining') or []:
                 if cut.get('lightSystem') == 'lira-1708':
                     cabinet.setdefault('fitted_lights', []).append({

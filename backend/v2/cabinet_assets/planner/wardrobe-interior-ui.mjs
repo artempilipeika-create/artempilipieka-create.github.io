@@ -364,7 +364,7 @@ function emptyDivider(f,zone){
  const prefix='niche-'+zone.section+'-'+zone.level+'-';
  return zone.columns.every(c=>c.gaps.length===1&&!c.locks?.length)&&
    ![...(f.rods??[]),...(f.fittings??[])].some(v=>v.section===zone.section&&v.level===zone.level)&&
-   ![...Object.keys(f.machining??{}),...Object.keys(f.lighting??{})].some(k=>k.startsWith(prefix)||k.startsWith('shelf-'+prefix));
+   ![...Object.keys(f.machining??{}),...Object.keys(f.cutouts??{}),...Object.keys(f.lighting??{})].some(k=>k.startsWith(prefix)||k.startsWith('shelf-'+prefix));
 }
 
 function copyControls(ui,box,section,level){

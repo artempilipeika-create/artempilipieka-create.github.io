@@ -5,7 +5,8 @@ import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
 import {footHeight,plinthExtension} from './plinth-options.mjs';
 import {availableRows} from './hardware-fit.mjs';
 import {loftSpringOptions,upperLiftNote,upperLeaves,upperLiftPlan} from './kitchen-loft-hardware.mjs';
-import {trimSides,upperPush} from './wardrobe-surround.mjs';
+import {trimSides,upperPush,upperLayout} from './wardrobe-surround.mjs';
+import {defaultBackMount} from './panel-machining.mjs';
 import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
 import {aksPushProductControls} from './wardrobe-push-product-ui.mjs';
 
@@ -21,7 +22,7 @@ function number(ui,box,label,obj,key,min,max,step='1'){
   input.onchange=()=>{if(snapPartField(input))input.oninput();};
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}};
  }
- wrap.append(input);box.append(wrap);
+ wrap.append(input);box.append(wrap);return input;
 }
 function section(parent,title){
  const box=el('fieldset');box.className='surround-section';box.append(el('legend',title));parent.append(box);return box;
@@ -85,6 +86,7 @@ export function toggleVisiblePost(ui,side,on){
 }
 export function surroundControls(ui){
  const fields=ui.fields,a=fields.surround??={};
+ wireSurroundDrag(ui);
  ui.number('overallWidth','Общая ширина с планками, мм',200,4800);
  heightControl(ui);
  const grid=el('div');grid.className='surround-sides';ui.form.append(grid);
@@ -97,7 +99,14 @@ export function surroundControls(ui){
    a[side]=v==='end'?{kind:v,depth:100,projection:20,...placement}:{kind:v,width:100,...placement};
   });
   if(!t)continue;
-  if(t.kind==='filler')number(ui,box,'Ширина лица, мм',t,'width',40,1200);
+  if(t.kind==='filler'){
+   number(ui,box,'Ширина лица, мм',t,'width',40,1200);
+   const offset=number(ui,box,'Смещение от фасада, мм',t,'faceOffset',-300,300);
+   offset.value=t.faceOffset??0;
+   const depth=number(ui,box,'Глубина возврата, мм',t,'returnDepth',40,1182);
+   depth.value=t.returnDepth??82;
+   box.append(el('small','0 — вровень с фасадом. Плюс выдвигает планку вперёд. Ширину можно тянуть за край на чертеже.'));
+  }
   else{
    number(ui,box,'Глубина торцевой стойки, мм',t,'depth',40,1200);
    number(ui,box,'Выступ от переднего торца боковины, мм',t,'projection',0,300);
@@ -123,11 +132,39 @@ export function surroundControls(ui){
   if(on)a.upper={height:540,divider:false,leaves:2,side:'left',opening:fields.width/2-3>600?'lift':'swing',push:upperPush()};else{delete a.upper;for(const side of trimSides)if(a[side]?.split==='joint')a[side].split='auto';}
  });
  if(a.upper){
-  number(ui,upper,'Высота модуля, мм',a.upper,'height',150,1500);
-  if(a.upper.leaves>2)upper.append(el('p','Перегородки под фурнитуру ставятся автоматически по стыкам фасадов.'));
-  else select(ui,upper,'Перегородка',[['no','Без перегородки'],['yes','По центру']],a.upper.divider?'yes':'no',v=>{a.upper.divider=v==='yes';});
+  const u=a.upper;
+  const height=number(ui,upper,'Высота модуля, мм',u,'height',150,1500);
+  if(!fields.kitchenModel){
+   select(ui,upper,'Боковины антресоли',[['separate','Отдельный корпус'],['shared','Общие боковины · 18 + 18 мм',!!(u.bodyDepth||u.groove||u.projection!=null||fields.topFit==='overlay'||fields.gluedPanels?.length)]],u.sharedSides?'shared':'separate',v=>{
+    if(v==='shared')u.sharedSides=true;else delete u.sharedSides;
+   });
+   select(ui,upper,'При изменении высоты антресоли',[['total','Сохранить общую высоту'],['body','Сохранить основной корпус']],ui.upperLock??'total',v=>ui.upperLock=v);
+   const base=fields.overallHeight-u.height;
+   height.oninput=()=>{
+    if(!height.checkValidity()||!height.value)return;
+    u.height=height.valueAsNumber;
+    if(ui.upperLock==='body')fields.overallHeight=base+u.height;
+    ui.changed();
+   };
+   height.onchange=()=>ui.render();
+   if(!u.sharedSides){
+    toggle(ui,upper,'Своя глубина антресоли',u.bodyDepth!=null,on=>{if(on)u.bodyDepth=fields.depth;else delete u.bodyDepth;});
+    if(u.bodyDepth!=null)number(ui,upper,'Глубина от заднего края, мм',u,'bodyDepth',100,1200);
+    if(fields.back&&!fields.backThickness||u.groove){
+     select(ui,upper,'Паз задней стенки',[['inherit','Как у основного шкафа'],['sides','В боковинах'],['perimeter','По периметру']],u.groove?.layout??'inherit',v=>{
+      if(v==='inherit')delete u.groove;else u.groove=defaultBackMount(v);
+     });
+     if(u.groove){
+      number(ui,upper,'Отступ паза, мм',u.groove,'offset',0,1100);
+      number(ui,upper,'Ширина паза, мм',u.groove,'width',3,40);
+      number(ui,upper,'Глубина паза, мм',u.groove,'depth',2,17);
+     }
+    }
+   }
+   upperInterior(ui,upper,u);
+  }else if(u.leaves<=2)select(ui,upper,'Перегородка',[['no','Без перегородки'],['yes','По центру']],u.divider?'yes':'no',v=>{u.divider=v==='yes';});
   const rear=fields.back?(fields.backThickness?'вкладная ЛДСП '+fields.backThickness+' мм':'ХДФ 3 мм'):'вкладная ЛДСП 18 мм в цвет корпуса';
-  upper.append(el('p','Отдельные дно, стойки, крыша и задняя стенка. Задняя стенка антресоли — '+rear+'.'));
+  upper.append(el('p',(u.sharedSides?'Две цельные боковины. Крыша шкафа 18 мм и дно антресоли 18 мм. ':'Отдельные дно, стойки, крыша и задняя стенка. ')+'Задняя стенка антресоли — '+rear+'.'));
  }
  const cap=section(ui.form,'Закладная под потолок');
  if(!fields.kitchenModel){
@@ -163,6 +200,10 @@ export function upperFrontTabs(ui){
 }
 export function upperFrontControls(ui){
  const u=ui.fields.surround.upper,box=section(ui.form,'Фасады антресоли');
+ if(!ui.fields.kitchenModel){
+  toggle(ui,box,'Открытая антресоль без фасадов',!!u.openFront,on=>{if(on)u.openFront=true;else delete u.openFront;});
+  if(u.openFront){box.append(el('p','Створки и их фурнитура сняты. Настройки сохраняются для повторной установки.'));return;}
+ }
  select(ui,box,'Количество створок',[[1,'Одна'],[2,'Две'],...(ui.fields.kitchenModel||u.frame?[]:[[3,'Три'],[4,'Четыре']])],u.leaves,v=>{u.leaves=Number(v);if(u.leaves>2)u.divider=false;});
  select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){if(u.handle){delete u.handle;u.push=upperPush();}delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;}});
  if(u.opening==='swing'&&u.leaves===1)select(ui,box,'Петли',[['left','Слева'],['right','Справа']],u.side,v=>{u.side=v;});
@@ -201,5 +242,67 @@ export function upperFrontControls(ui){
   'PRIME 112706 на крыше, типон на дне. Подбор газлифта по массе. '+upperLiftNote(u,ui.fields.width)));
  if(u.frame)plateControls(box,withMountingPlate(hingeCatalogue['70T950A.TL'],u.plate),plate=>{u.plate=plate;ui.changed(true);});
  aksPushProductControls(ui,box,u.push,next=>{u.push=next;ui.changed(true);});
+}
+
+function upperInterior(ui,box,u){
+ const s=ui.fields,mode=u.followDividers?'lower':u.postOffsets?'own':u.divider?'middle':'none';
+ select(ui,box,'Перегородки антресоли',[['none','Без дополнительных'],['middle','По центру'],['lower','По стойкам нижнего шкафа'],['own','Своё расположение']],mode,v=>{
+  u.divider=v==='middle';
+  if(v==='lower')u.followDividers=true;else delete u.followDividers;
+  if(v==='own')u.postOffsets=[Math.round(s.width/2)];else delete u.postOffsets;
+ });
+ if(u.postOffsets){
+  select(ui,box,'Количество своих стоек',[[1,'Одна'],[2,'Две'],[3,'Три']],u.postOffsets.length,v=>{
+   u.postOffsets=Array.from({length:Number(v)},(_,i)=>Math.round(s.width*(i+1)/(Number(v)+1)));
+  });
+  u.postOffsets.forEach((value,i)=>{
+   const axis=number(ui,box,'Ось '+(i+1)+' от левого края, мм',u.postOffsets,i,127,2400);
+   axis.onchange=()=>ui.render();
+  });
+ }
+ if(!u.openFront&&u.leaves>1)box.append(el('small','Опоры петель и газлифтов добавляются по стыкам створок.'));
+ let bays=[];
+ try{bays=upperLayout(s).bays}catch(e){box.append(el('p',e.message))}
+ for(let i=0;i<Math.max(bays.length,u.shelfCounts?.length??0);i++){
+  const title=bays[i]?'Полки · секция '+(i+1)+' · '+mm(bays[i].width)+' мм':'Лишняя секция '+(i+1)+' · уберите полки';
+  select(ui,box,title,Array.from({length:9},(_,j)=>[j,String(j)]),u.shelfCounts?.[i]??0,v=>{
+   const counts=Array.from({length:Math.max(i+1,u.shelfCounts?.length??0)},(_,j)=>u.shelfCounts?.[j]??0);
+   counts[i]=Number(v);
+   while(counts.length&&!counts.at(-1))counts.pop();
+   if(counts.length)u.shelfCounts=counts;else delete u.shelfCounts;
+  });
+ }
+}
+
+function wireSurroundDrag(ui){
+ const root=ui.drawing;
+ if(!root||root.dataset.surroundDrag)return;
+ root.dataset.surroundDrag='1';
+ root.addEventListener('pointerdown',event=>{
+  const edge=event.target.closest?.('[data-surround-edge]');
+  if(!edge||event.button!==0||ui.busy)return;
+  const key=edge.dataset.surroundEdge,f=ui.fields,t=f.surround?.[key],up=key==='upper';
+  if(!t||!up&&t.kind!=='filler')return;
+  const svg=edge.ownerSVGElement,transform=svg.getScreenCTM();
+  const scale=Number(edge.dataset.scale)*(transform?Math.hypot(transform.a,transform.b):svg.getBoundingClientRect().width/svg.viewBox.baseVal.width);
+  if(!scale)return;
+  event.preventDefault();event.stopPropagation();
+  const prop=up?'height':'width',before=t[prop],total=f.overallHeight,id=event.pointerId;
+  const point=up?event.clientY:event.clientX;
+  const move=e=>{
+   if(e.pointerId!==id)return;
+   const delta=((up?e.clientY:e.clientX)-point)*(key==='right'?-1:1)/scale;
+   t[prop]=Math.min(up?1500:1200,Math.max(up?150:40,Math.round(before+delta)));
+   if(up&&ui.upperLock==='body')f.overallHeight=total+t.height-before;
+   ui.changed();
+  };
+  const finish=e=>{
+   if(e.pointerId!==id)return;
+   if(e.type==='pointercancel'){t[prop]=before;f.overallHeight=total;}
+   root.removeEventListener('pointermove',move);root.removeEventListener('pointerup',finish);root.removeEventListener('pointercancel',finish);
+   ui.changed(true);
+  };
+  root.setPointerCapture(id);root.addEventListener('pointermove',move);root.addEventListener('pointerup',finish);root.addEventListener('pointercancel',finish);
+ },true);
 }
 

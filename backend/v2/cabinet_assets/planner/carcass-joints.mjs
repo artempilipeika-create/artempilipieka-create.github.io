@@ -104,6 +104,13 @@ export function dividerEnds(it){
    const scheme=spec.kitchenDryer?'cam_dowel':post?.fixing??fixedMethod(spec,spec.drawerFixing??'cam_dowel');
    return [[first,'bottom',90],[last,'top',-90]].filter(([host])=>host).map(([host,level,roll])=>({hostId:partial[1]+':'+host,level,roll,scheme}));
  }
+ const mezz=spec?.surround?.upper;
+ if((mezz?.sharedSides||mezz?.followDividers||mezz?.postOffsets||mezz?.shelfCounts)&&/:mezz-divider(?:-own-\d+|-\d+)?$/.test(it.item_id)){
+  const schemes=defaultDividerJoints(spec);
+  return ['bottom','top'].filter(level=>schemes[level]!=='none').map(level=>({
+   level,hostId:it.assistant_carcass.group_id+':mezz-'+level,scheme:schemes[level],roll:level==='bottom'?90:-90
+  }));
+ }
  const match=/^(.*):divider-(\d+)$/.exec(it.item_id);
  if(!match||(it.width!==18&&!spec?.dividerJoints))return [];
  const joints=dividerScheme(it.assistant_carcass?.spec,Number(match[2]));
@@ -203,7 +210,8 @@ function nativeBackJoints(panel,byId){
    const thickness=insert||upper&&!spec.back?18:panel.item_id.endsWith(':rear-brace')?spec.thickness:spec.backThickness;
    // The upper support of a base cabinet with a laminated back is its rear rail.
    const hostKey=insert&&edge==='bottom'?'appliance-cap':!upper&&edge==='top'&&spec.recipe==='base'?'rail-rear':edge;
-   const hostId=panel.assistant_carcass.group_id+(upper?':mezz-':':')+hostKey,host=byId.get(hostId);
+   const shared=upper&&spec.surround?.upper?.sharedSides&&['left','right'].includes(hostKey);
+   const hostId=panel.assistant_carcass.group_id+(upper&&!shared?':mezz-':':')+hostKey,host=byId.get(hostId);
    const mount={x:centre.x+x,z:centre.z-panel.depth/2+(kind==='confirmat'?panel.depth/2:9)},height=panel.elevation_mm+y;
    const at=host&&localPoint(host,angle),side=dx!==0;
    if(!host||host.rotation!==panel.rotation||host.blank_axis!==(side?'side':'horizontal')||
@@ -375,7 +383,8 @@ export function horizontalRows(panel,host,side,items){
  const spec=panel.assistant_carcass?.spec,shelf=fixedShelfScheme(panel);
  if(shelf)return installedShelfRows(panel,host,shelf,side,items);
  if(!spec?.joints||!panel.blank_binding||panel.blank_axis!=='horizontal')return [];
- const key=panel.item_id.slice(panel.assistant_carcass.group_id.length+1),rail=key==='rail-front'||key==='rail-rear';
+ const raw=panel.item_id.slice(panel.assistant_carcass.group_id.length+1);
+ const key=spec.surround?.upper?.sharedSides?raw.replace(/^mezz-(top|bottom)$/,'$1'):raw,rail=key==='rail-front'||key==='rail-rear';
  if(!rail&&key!=='top'&&key!=='bottom')return [];
  const method=endMethod(spec,spec.joints[rail?'top':key],side);
  if(rail)return makeRows(method,panel.depth,20,null,true);
@@ -393,8 +402,9 @@ export function nativeCarcassJoints(items,{checkOpposing=true}={}) {
     const shelfScheme=fixedShelfScheme(panel);
     if (!shelfScheme && !meta?.spec.joints) continue;
     const rail=['base-swing','base-vitrine','base-drawer-unit','base-corner','base-cargo','base-geo','base-basket'].includes(meta?.spec.kitchenModel)&&['rail-front','rail-rear'].some(key=>panel.item_id===meta.group_id+':'+key);
-    const level=rail?'top':['top','bottom'].find(key=>panel.item_id===meta?.group_id+':'+key);
-    if (!shelfScheme && (!level||meta.spec[level+'Fit']==='overlay')) continue;
+    const shared=meta?.spec.surround?.upper?.sharedSides&&/:mezz-(bottom|top)$/.test(panel.item_id);
+    const level=rail?'top':['top','bottom'].find(key=>panel.item_id===meta?.group_id+(shared?':mezz-':':')+key);
+    if (!shelfScheme && (!level||!shared&&meta.spec[level+'Fit']==='overlay')) continue;
     const scheme=shelfScheme || meta.spec.joints[level];
     if (scheme==='none') continue;
     const stock=blankStockThickness(panel);

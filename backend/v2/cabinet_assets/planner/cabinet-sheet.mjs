@@ -1,6 +1,7 @@
 import {handlePlacement} from './wardrobe-door-layout.mjs';
 import {ductJoints} from './duct-joints.mjs';
 import {ductSegments} from './hood-case.mjs';
+import {openingPoints} from './panel-openings.mjs';
 import {kitchenOpenings} from './cabinet-openings.mjs';
 import {footHeight} from './plinth-options.mjs';
 
@@ -97,6 +98,13 @@ export function cabinetSheet(built,{view='volume',xray=false,tab='inside',active
    if(!secondary)controls+=badge((first[0]+last[0])/2,(first[1]+last[1])/2-14,n((axis?p.blank_length_mm:p.blank_width_mm)-start-finish),amber);
   }
   const cut=p.blank_vent;
+  for(const op of p.blank_cutouts??[]){
+   if(!(vol||(p.blank_axis==='side'?side:p.blank_axis==='horizontal'?plan:straight)))continue;
+   const pts=openingPoints(op,p.blank_width_mm,p.blank_length_mm).map(([u,v])=>
+     p.blank_axis==='side'?point(hi,a+v,q+u):p.blank_axis==='back'?point(lo+v,b-u,z):
+     p.blank_axis==='front'?point(lo+u,a+v,z):point(lo+v,b,q+u));
+   over+=poly(pts,'#fff','#a04725','stroke-width="1.4"');
+  }
   if(cut&&(p.blank_axis==='side'?(side||vol):p.blank_axis==='back'?straight:(plan||vol))){
    const pts=Array.from({length:48},(_,i)=>{
     const u=cut.u+Math.cos(i*Math.PI/24)*cut.diameter/2,v=cut.v+Math.sin(i*Math.PI/24)*cut.diameter/2;

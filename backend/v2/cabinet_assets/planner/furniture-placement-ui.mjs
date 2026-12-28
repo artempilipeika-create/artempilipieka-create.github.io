@@ -240,7 +240,7 @@ export class PlacementUI{
    const lock=button('Закрепить',()=>{locked[i]=!locked[i];lock.setAttribute('aria-pressed',String(locked[i]));refresh()},false,false,locked[i]);
    inputs.push(input);controls.append(row(el('strong','',u.label),input,lock));
    if(i===units.length-1)return;
-   const slider=el('input');slider.type='range';slider.step=1;slider.style.cssText='width:min(300px,48vw);cursor:ew-resize;accent-color:#1b553d;padding:0';
+   const slider=el('input');slider.type='range';slider.step=1;slider.className='fp-width-slider';
    slider.setAttribute('aria-label','Стык после изделия '+u.n);
    slider.oninput=()=>{const pair=widths[i]+widths[i+1];widths[i]=slider.valueAsNumber;widths[i+1]=pair-widths[i];refresh()};
    sliders.push(slider);joints.append(row(small('Стык № '+u.n+' / '+units[i+1].n),slider));

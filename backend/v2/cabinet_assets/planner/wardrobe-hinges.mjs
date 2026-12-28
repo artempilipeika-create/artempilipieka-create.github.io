@@ -295,7 +295,7 @@ export function doorHinges(door,items,constraintsOnly=false){
  const key=cargoUpper?'door-'+mezz[1]:sourceKey;
  const front=cargoUpper?{offset:70,hinges:{[key]:{article:chooseHinge('overlay',upper.push,'112595').article,push:upper.push}}}:spec.front;
  if(mezz&&upper?.frame==='Z1'&&upper.opening==='swing'){
-  const side=mezz[1],host=items.find(p=>p.item_id===group.group_id+':mezz-'+side);
+  const side=mezz[1],host=items.find(p=>p.item_id===group.group_id+(upper.sharedSides?':':':mezz-')+side);
   if(!host)throw Error('Для рамки антресоли нужна боковая стойка.');
   const fit=withMountingPlate(hingeCatalogue['70T950A.TL'],upper.plate),angle=door.rotation,wall=localPoint(host,angle),leaf=localPoint(door,angle);
   const x=wall.x+(side==='left'?1:-1)*host.width/2,z=leaf.z-door.depth/2;
@@ -310,7 +310,7 @@ export function doorHinges(door,items,constraintsOnly=false){
   const panel=upperLeaves(spec.width,upper).find(p=>p.key===sourceKey);
   if(!panel)throw Error('Проверьте число створок антресоли.');
   const {side,index}=panel,post=upperPost(index+Number(side==='right'),upper.leaves);
-  const host=items.find(i=>i.item_id===group.group_id+':mezz-'+post);
+  const host=items.find(i=>i.item_id===group.group_id+(upper.sharedSides&&['left','right'].includes(post)?':':':mezz-')+post);
   if(!host||host.rotation!==door.rotation)throw Error('Не найдена опора для петли антресоли.');
   const fit=hingeCatalogue[post.startsWith('divider')?(upper.handle?'112644':'112708'):(upper.handle?'112595':'112706')];
   const angle=door.rotation,wall=localPoint(host,angle),leaf=localPoint(door,angle);

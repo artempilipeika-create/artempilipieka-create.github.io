@@ -120,6 +120,8 @@ def cuts_for(part, piece, pieces):
         if op.get('bounds'):
             a, b, x, y = op['bounds']
             dims = f'{size_text((x-a, y-b))} · X {number(a)} · Y {number(b)}'
+            if op.get('kind') == 'manual-opening':
+                dims += ' · начало габарита · согласовать в цехе'
         if op.get('radii'):
             dims += ' · R '+', '.join(number(r['radius']) for r in op['radii'])
         yield 'В', ' · '.join(filter(None, (title, dims, 'см. чертёж детали А3'))), op

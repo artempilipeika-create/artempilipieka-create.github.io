@@ -262,7 +262,7 @@ export class WardrobePreview{
     }
   }
   pick(e){
-    if(this.slot==null&&!this.onPart&&!this.onSide)return;
+    if(this.slot==null&&!this.onPart&&!this.onSide&&!this.onFacade)return;
     const rect=this.canvas.getBoundingClientRect();
     this.ray.setFromCamera({x:(e.clientX-rect.left)*2/rect.width-1,y:1-(e.clientY-rect.top)*2/rect.height},this.renderCamera??this.camera);
     const hit=this.ray.intersectObject(this.model,true).find(({object})=>{
@@ -277,6 +277,10 @@ export class WardrobePreview{
     }
     if(this.magic&&hit?.object.userData.magicCorner){this.showDrawer(this.motion.requested?null:'magic');return;}
     if(this.onPart&&item){this.onPart(item.item_id.slice(groupId.length+1));return;}
+    if(this.onFacade&&item){
+      const key=item.item_id.slice(groupId.length+1);
+      if((/^door-/.test(key)||/^drawer-\d+-\d+-face$/.test(key))&&item.blank_axis==='front'&&this.onFacade(key,e.shiftKey))return;
+    }
     const key=hit?.object.userData.innerBasket?.key??drawerKey(item);
     if(key?.startsWith('basket-')||key?.startsWith('inner-basket-')){this.showDrawer(this.motion.requested===key?null:key);return;}
     if(!key||!item.item_id.endsWith('-face')&&!item.drawer_kit)return;

@@ -27,8 +27,8 @@ export function frontAlignment(built){
   const t=g.sides[side];
   const delta=t?mm(t.front-s.depth/2-front):0;
   if(delta)details.push((side==='left'?'Слева':'Справа')+' боковая деталь '+(delta>0?'выступает':'утоплена')+' на '+label(Math.abs(delta))+' относительно передней створки.');
-  if(cap!=null&&g.extensions[side]&&g.steps[s.surround.upper?'mezz-'+side:side]){
-   const k=s.surround.upper?'mezz-'+side:side;
+  const k=s.surround?.upper&&!s.surround.upper.sharedSides?'mezz-'+side:side;
+  if(cap!=null&&g.extensions[side]&&g.steps[k]){
    const post=built.parts.find(p=>p.key===k)?.item;
    if(post&&Math.abs(post.z+post.depth/2+g.steps[k].projection-g.capPlane)>.001)details.push('Проверьте стык закладной со стойкой '+(side==='left'?'слева.':'справа.'));
   }

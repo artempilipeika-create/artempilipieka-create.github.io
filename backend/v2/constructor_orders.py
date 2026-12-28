@@ -68,6 +68,16 @@ def queue_cut_handoff(conn, settings, order, revision, calculation, actor):
 
 
 def queue_handoff(conn, settings, order_id, revision_id, actor, hardware_supply, hardware_note):
+    from .constructor_document import check_manual_openings
+    from .security import error
+
+    snapshot = conn.execute("""SELECT scene FROM mf_constructor_order_handoffs
+                            WHERE order_id=%s AND status='draft' FOR UPDATE""", (order_id,)).fetchone()
+    if snapshot:
+        try:
+            check_manual_openings(snapshot['scene'])
+        except ValueError as exc:
+            error(422, str(exc))
     row = conn.execute('''UPDATE mf_constructor_order_handoffs AS h SET status='pending',
         hardware_supply=%s, hardware_note=%s, scene=h.scene || %s,
         revision_id=%s, sender_id=u.user_id, sender_email=u.email,
