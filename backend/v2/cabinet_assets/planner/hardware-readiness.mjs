@@ -2,6 +2,7 @@ import {sinkPlan,sinkMeasureMessage} from './sink-drawer.mjs';
 import {angleLimit,clearanceSession,drawerStroke,leafKey,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
 import {doorHinges,doorPush,foldingAxes} from './wardrobe-hinges.mjs';
 import {planLoftHardware} from './kitchen-loft-hardware.mjs';
+import {isVento} from './vento-preview.mjs';
 import {hingeProduct,settingFor,productionFront} from './wardrobe-hinge-layout.mjs';
 import {localPoint} from './blank-bindings.mjs';
 import {nativeCarcassJoints} from './carcass-joints.mjs';
@@ -59,14 +60,36 @@ export function hardwareReadiness(scene,entries=null){
    catch(error){add(parts[0],'application',error.message);}
   }
   const upper=s.liftFront??s.surround?.upper;
+  const pantographs=s.coupeMS161?[]:(s.fittings??[]).filter(isVento);
+  if(pantographs.length){
+   const top=parts.find(p=>p.item_id===id+':top')??parts[0];
+   try{
+    const angles=new Map();
+    const session=clearanceSession(items,entries,scene.room,{id,degrees:key=>angles.get(key)??0,audit:true});
+    for(const door of parts.filter(viewingDoor)){
+     const result=session.swing(door,0,Math.min(90,angleLimit(door)));angles.set(door.item_id,result.degrees);
+    }
+    for(const f of pantographs){
+     const {degrees,contact}=session.vento(f.id,0,90);mechanisms++;
+     if(contact)add(top,'opening-vento','VENTO '+f.variant+' · в предварительной проверке на '+degrees.toFixed(1)+'° мешает '+contact.obstacle+'. Сверьте ход по паспорту.','warning');
+    }
+   }catch(error){add(top,'opening-vento','Проверьте ход пантографа. '+error.message,'warning');}
+  }
   if(upper&&!s.kitchenModel&&!upper.frame&&!upper.openFront){
    const doors=parts.filter(p=>leafKey(p).startsWith('mezz-door-'));
+   const liftAngles=new Map();
    if(doors.length!==upper.leaves)add(parts[0],'application','Проверьте количество створок антресоли.');
    for(const door of doors){
     try{
      if(upper.opening==='lift'){
       const plan=planLoftHardware(door,parts);
       if(plan.issue)throw Error(plan.issue);
+      const session=clearanceSession(items,entries,scene.room,{id,degrees:key=>liftAngles.get(key)??0,audit:true});
+      const angle=upper.liftAngle??90,check=session.swing(door,0,angle);
+      liftAngles.set(door.item_id,check.degrees);
+      if(check.contact&&check.degrees<angle-.01){
+       add(door,'opening-lift','Антресоль · до '+check.degrees+'° из '+angle+'°. Мешает '+check.contact.obstacle+'. Проверьте угол и зазоры.','warning');
+      }
      }else if(!doorHinges(door,parts).length)throw Error('Проверьте петли антресоли.');
      if(!upper.handle&&!doorPush(door,parts).length)throw Error('Проверьте типон антресоли.');
      mechanisms++;

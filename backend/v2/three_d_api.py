@@ -556,6 +556,7 @@ class FurnitureItem(StrictModel):
     blank_shelf: ShelfValue|None=None
     blank_gola_runs: list[GolaCutLength]|None=Field(default=None,min_length=1,max_length=4096,exclude_if=lambda v:v is None)
     blank_plinth_run: list[UUID]|None=Field(default=None,min_length=2,max_length=100,exclude_if=lambda v:v is None)
+    blank_cap_run: list[UUID]|None=Field(default=None,min_length=2,max_length=100,exclude_if=lambda v:v is None)
     blank_plinth_joint: PlinthJoint|None=Field(default=None,exclude_if=lambda v:v is None)
     kitchenGolaReview: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     kitchenVitrineHinge: NativeZ1Hinge | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -909,6 +910,10 @@ class FurnitureItem(StrictModel):
             modus_frames.hinge_count(profile,self.width,self.height,group.spec.front.massKg,
                                      setup.modusHandle and setup.modusHandle.model_dump())
         elif cap_part:
+            if key.startswith(('trim-cap-board-', 'trim-cap-decor-')):
+                setting=group.spec.surround.cap
+                if setting.panel and (str(setting.panel)!=str(self.body_variant_id) or self.blank_thickness_mm!=setting.stock):
+                    raise ValueError('Декор или толщина закладной не совпадают с анкетой.')
             if self.depth*2%1 or any(abs(v*20-round(v*20))>1e-6 for v in (self.x,self.z)):
                 raise ValueError('Проверьте координаты потолочной закладной.')
         elif kb_bottom:
@@ -1638,6 +1643,8 @@ class Scene(StrictModel):
                 raise ValueError('Проверьте границы проёма шкафа-купе.')
         from .wardrobe_plinth import validate_row_plinths
         validate_row_plinths(self.items)
+        from .wardrobe_caps import validate_row_caps
+        validate_row_caps(self.items)
         _validate_back_seams(self.items)
         _validate_trim_facade_levels(self.items)
         cabinet_ids={str(i.assistant_carcass.group_id) for i in self.items

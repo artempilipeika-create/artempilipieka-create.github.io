@@ -69,6 +69,7 @@ def router(*,track_usage=False,planner_build=None):
         'open-tall-variants.js','open-tall-variants.json','open-tall-model.js','open-tall-ui.js',
         'cargo-variants.js','cargo-variants.json','cargo-model.js','cargo-ui.js',
         'pullout-dryer-variants.js','pullout-dryer-variants.json','pullout-dryer-model.js','pullout-dryer-ui.js',
+        'wardrobe-cap-link.mjs','wardrobe-row-cap-ui.mjs',
         'worktop-fixtures.mjs','worktop-fixture-mesh.mjs','worktop-fixture-ui.mjs','worktop-fixtures.css',
         'material-appearance-ui.mjs','material-appearance.css','kitchen-trims.mjs','kitchen-trim-ui.mjs','kitchen-top-trims.mjs','sheet-import.mjs','sheet-import.css','modus-opening.mjs','modus-opening-ui.mjs','kitchen-installed.mjs','kitchen-installed-ui.mjs','kitchen-upper-kb.mjs','kitchen-upper-kb-ui.mjs','kitchen-stock-mezzanine.mjs','kitchen-loft.mjs','kitchen-row-adjustment.mjs',
         'sekura.mjs','sekura-mesh.mjs','wardrobe-feet.mjs','wardrobe-floor-ui.mjs','plinth-options.mjs','wardrobe-plinth-runs.mjs','wardrobe-back.mjs','wardrobe-shelf-alignment.mjs','wardrobe-row-fronts.mjs','wardrobe-row.mjs','wardrobe-row-ui.mjs','wardrobe-row-toe-ui.mjs','wardrobe-plinth-link.mjs','furniture-placement.mjs','furniture-placement-ui.mjs','furniture-placement-view.mjs','decor-feet.mjs','decor-feet.json','decor-centres.json','decor-meshes.json','plinth-feet.json','plinth-foot-meshes.json','mysti-mesh.mjs','blank-hook.mjs','akkord-mesh.mjs','blanks-model.mjs','blanks-ui.mjs','blanks-native.mjs','blank-bindings.mjs','carcass-model.mjs','carcass-ui.mjs','blank-sources.json','blanks.css',
@@ -161,7 +162,7 @@ def router(*,track_usage=False,planner_build=None):
                           'shelf-images/114073.webp','shelf-images/112515.webp'})
     planner_files.add('kitchen-pullouts.json')
     planner_files.update(p['photo'] for p in json.loads((ASSETS/'kitchen-pullouts.json').read_text(encoding='utf-8')).values())
-    planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs','upper-placement-drawing.mjs'})
+    planner_files.update({'kitchen-loft-hardware.mjs','kitchen-loft-hardware.json','kitchen-loft-mesh.mjs','upper-placement-drawing.mjs','opening-envelope.mjs','vento-preview.mjs'})
     planner_files.update({'voice-kitchen-intent.mjs','voice-kitchen-project.mjs','voice-kitchen-ui.mjs','voice-kitchen.css'})
     planner_files.update({'estimate-sheets.mjs'})
     planner_files.update({'estimate-decisions.mjs','project-proposal.mjs','estimate-assist-ui.mjs','estimate-details.mjs',
@@ -343,6 +344,7 @@ def router(*,track_usage=False,planner_build=None):
     planner_files.update(estimate_photos.names())
 
     planner_files.update({'wardrobe-library.mjs', 'wardrobe-library-ui.mjs', 'wardrobe-library.css'})
+    planner_files.update({'library-products.mjs','library-mirror.mjs'})
 
     @api.get('/account/planner/{asset:path}')
     def planner_asset(asset:str):

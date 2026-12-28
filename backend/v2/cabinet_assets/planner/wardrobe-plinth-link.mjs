@@ -50,6 +50,13 @@ export function linkSegments(segments,limit=2780,strict=false,breaks=new Set()){
  const cuts=new Map(),pieces=[],links=[];
  const sorted=[...segments].sort((a,b)=>a.lo-b.lo);
  const reason=(a,b)=>{
+  if(a.cap||b.cap){
+   if(a.rotation!==b.rotation||!exact(a.floor,b.floor)||a.height!==b.height) return 'Не совпадает высота закладных. Выровняйте верх шкафов.';
+   if(a.material!==b.material||a.pvc!==b.pvc)return 'У закладных различаются конструкция, материал, кромка или текстура.';
+   if(!exact(a.z,b.z)||a.thickness!==b.thickness)return 'Проверьте глубину закладных и отступ от фасада.';
+   if(!exact(a.hi,b.lo))return 'Между закладными есть зазор или наложение. Проверьте боковые планки и отступы.';
+   return '';
+  }
   if(a.rotation!==b.rotation||!exact(a.floor,b.floor)||a.height!==b.height)return 'Разные уровни или высоты цоколя.';
   if(!exact(a.z,b.z)||a.thickness!==b.thickness)return 'Не совпадает линия цоколя. Проверьте глубину шкафов и отступ передних опор.';
   if(a.material!==b.material||a.pvc!==b.pvc)return 'У планок разный материал или толщина кромки.';

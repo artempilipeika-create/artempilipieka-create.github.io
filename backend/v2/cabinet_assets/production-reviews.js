@@ -7,6 +7,32 @@ const native=byId('review-native'),ready=byId('review-ready');
 const categories={size:'Размеры',appliance:'Техника',collision:'Коллизия',article:'Артикул',
   edging:'Кромка',manual:'Ручная обработка',price:'Цена',other:'Прочее'};
 let revision=0;
+const unit=byId('review-unit'),activity=byId('review-activity'),updates=byId('review-updates');
+let activityRevision=0,seenVersion=0,unitsKey='';
+async function reviewActivity(){
+  if(document.hidden||section.hidden||!project.value)return;
+  const generation=++activityRevision,base=revision;
+  try{
+    const r=await fetch('/api/v2/3d-projects/'+encodeURIComponent(project.value)+'/sales/review-activity',{
+      method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({unit:unit.value})
+    });
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    if(generation!==activityRevision||base!==revision)return;
+    const key=JSON.stringify(data.units);
+    if(key!==unitsKey){
+      const current=unit.value;
+      unit.replaceChildren(new Option('Весь проект',''),...Object.entries(data.units).map(([id,name])=>new Option(name,id)));
+      unit.value=Object.hasOwn(data.units,current)?current:'';
+      unitsKey=key;
+    }
+    activity.textContent=[data.status,seenVersion&&data.version!==seenVersion?'В проекте новые изменения. Нажмите «Сверить редакции».':''].filter(Boolean).join(' · ');
+  }catch{if(generation===activityRevision&&base===revision)activity.textContent='Не удалось обновить сведения о совместной проверке.';}
+}
+unit.onchange=reviewActivity;
+byId('review-refresh').onclick=show;
+setInterval(reviewActivity,18000);
+document.addEventListener('visibilitychange',reviewActivity);
 
 async function request(path) {
   const response=await fetch('/api/v2'+path,{cache:'no-store'});
@@ -22,6 +48,7 @@ function row(text) {
 
 async function show() {
   const current=++revision;
+  activity.textContent='';
   section.hidden=true;
   status.textContent='Проверяем готовность проекта…';
   const endpoint='/3d-projects/'+encodeURIComponent(project.value)+'/sales';
@@ -53,13 +80,24 @@ async function show() {
       return line;
     }));
     if(!releases.items.length)historyList.append(row('Выпусков пока нет.'));
+    const diff=data.since_release;
+    seenVersion=Number(data.live_version||diff?.current)||0;
+    updates.hidden=!diff;
+    if(diff){
+      updates.querySelector('summary').textContent='После выпуска №'+diff.number+' · редакция '+diff.current+
+        (diff.changes.length?' · изменений '+diff.changes.length:' · состав прежний');
+      updates.querySelector('ul').replaceChildren(...diff.changes.map(row));
+      updates.open=Boolean(diff.changes.length);
+    }
     section.hidden=false;
+    void reviewActivity();
   }catch(error){
     if(current===revision)status.textContent=error.message;
   }
 }
 
 project.onchange=()=>{
+  unit.value='';unitsKey='';
   quote.replaceChildren();
   void show();
 };

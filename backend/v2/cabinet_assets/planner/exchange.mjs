@@ -15,7 +15,7 @@ export function products(items,previous={}){
  const groups=new Map();
  for(const it of items){
   const key=productId(it);
-  if(!groups.has(key))groups.set(key,{key,name:it.assistant_carcass?.name||it.name,items:[],edits:[]});
+  if(!groups.has(key))groups.set(key,{key,name:it.blank_cap_run?it.name:it.assistant_carcass?.name||it.name,items:[],edits:[]});
   groups.get(key).items.push(it);
  }
  for(const g of groups.values()){
@@ -45,7 +45,9 @@ export function selectedScene(scene,keys){
  if(items.length===scene.items.length)return structuredClone(scene);
  const ids=new Set(items.map(p=>p.item_id)),groups=new Set(items.map(productId));
  for(const it of scene.items){
-  const mine=ids.has(it.item_id),refs=[it.host_blank_id,it.blank_binding?.left_id,it.blank_binding?.right_id,...(it.blank_plinth_run??[])].filter(Boolean);
+  const mine=ids.has(it.item_id),refs=[it.host_blank_id,it.blank_binding?.left_id,it.blank_binding?.right_id,...(it.blank_plinth_run??[]),...(it.blank_cap_run??[])].filter(Boolean);
+  const cap=it.assistant_carcass?.row?.capGroup;
+  if(!mine&&cap&&items.some(p=>p.assistant_carcass?.row?.capGroup===cap))throw Error('Включите в передачу весь ряд с общей закладной.');
   if(refs.some(key=>(ids.has(key)||groups.has(key))!==mine))throw Error('У изделий есть общие детали. Включите связанные изделия в одну передачу.');
  }
  // Project-wide worktops, skinali, kitchen runs and services must not be silently split.

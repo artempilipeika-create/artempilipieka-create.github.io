@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import ConfigDict, Field, StrictBool, model_validator
 from .auth_api import StrictModel
 from . import modus_frames
+from .upper_lift import validate_lift_settings
 from .wall_dryer_fit import dryer_height_error, dryer_depth_error
 
 
@@ -1360,6 +1361,22 @@ class SurroundSide(StrictModel):
             raise ValueError('Для боковой детали длиннее 3000 мм выберите деление.')
         return self
 
+class LiftMass(StrictModel):
+    """Mass of one finished leaf, with measured components counted once."""
+    density: int | None = Field(default=None, ge=1, le=5000, strict=True, exclude_if=lambda v:v is None)
+    panelG: int | None = Field(default=None, ge=0, le=22000, strict=True, exclude_if=lambda v:v is None)
+    glassG: int = Field(ge=0, le=22000, strict=True)
+    profileG: int = Field(ge=0, le=22000, strict=True)
+    handleG: int = Field(ge=0, le=22000, strict=True)
+    extraG: int = Field(ge=0, le=22000, strict=True)
+
+    @model_validator(mode='after')
+    def single_source(self):
+        if (self.density is None) == (self.panelG is None):
+            raise ValueError('Укажите плотность полотна или его массу.')
+        return self
+
+
 class SurroundUpper(StrictModel):
     height: int = Field(ge=150, le=1500, strict=True)
     heightLock: Literal['body','upper'] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -1374,6 +1391,9 @@ class SurroundUpper(StrictModel):
     divider: bool
     leaves: Literal[1,2,3,4]
     spring: Literal['118034','115816','115818','115812','115813','115817'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    springSide: Literal['left','right','both'] | None = Field(default=None, exclude_if=lambda v:v is None)
+    liftMass: LiftMass | None = Field(default=None, exclude_if=lambda v:v is None)
+    liftAngle: int | None = Field(default=None, ge=1, le=90, strict=True, exclude_if=lambda v:v is None)
     massKg: float | None = Field(default=None,ge=0.1,le=22,allow_inf_nan=False,exclude_if=lambda v:v is None)
     side: Literal['left','right']
     opening: Literal['swing','lift']
@@ -1403,7 +1423,9 @@ class SurroundUpper(StrictModel):
             raise ValueError('Выберите открывание антресоли или накладную ручку на распашной створке.')
         if self.leaves>2 and self.frame:
             raise ValueError('Для антресоли с рамками Z1 выберите одну или две створки.')
-        if (self.spring or self.massKg) and self.opening!='lift':
+        if self.liftMass and self.massKg is not None:
+            raise ValueError('Выберите один способ расчёта массы створки.')
+        if (self.spring or self.massKg or self.springSide or self.liftMass or self.liftAngle) and self.opening!='lift':
             raise ValueError('Газлифт относится к подъёмному фасаду.')
         if self.plate and not self.frame:
             raise ValueError('Ответная планка Blum антресоли требует рамочного фасада.')
@@ -1425,7 +1447,9 @@ class StripSettings(StrictModel):
 
 
 class SurroundCap(StrictModel):
-    height: int = Field(ge=18, le=1200, strict=True)
+    height: int = Field(ge=16, le=1200, strict=True)
+    panel: UUID | None = Field(default=None, exclude_if=lambda v:v is None)
+    stock: Literal[16,18,25] | None = Field(default=None, exclude_if=lambda v:v is None)
     shape: Literal['flat','double','vertical','angle','strip'] | None = Field(default=None, exclude_if=lambda v:v is None)
     fixing: TrimFastener | None = Field(default=None,exclude_if=lambda v:v is None)
     depth: int | None = Field(default=None, ge=40, le=1200, strict=True, exclude_if=lambda v:v is None)
@@ -1444,6 +1468,8 @@ class SurroundCap(StrictModel):
 
     @model_validator(mode='after')
     def ceiling_parts(self):
+        if bool(self.panel)!=bool(self.stock) or self.panel and (self.finish or self.shape in (None,'strip') or self.shape=='double' and self.stock!=18):
+            raise ValueError('Выберите отдельный материал закладной с подходящей толщиной.')
         if self.stripSettings is not None and not self.stripHeight:
             raise ValueError('Укажите высоту верхней планки для её настроек.')
         if not self.shape:
@@ -1458,13 +1484,13 @@ class SurroundCap(StrictModel):
             raise ValueError('Верхняя фальшпланка идёт между боковыми планками или поверх них.')
         if self.shape in ('vertical','strip') and self.depth is not None or self.shape not in ('vertical','strip') and not self.depth:
             raise ValueError('Проверьте глубину закладной.')
-        if self.shape=='angle' and self.depth < 58:
+        if self.shape=='angle' and self.depth < 40+(self.stock or 18):
             raise ValueError('Оставьте не менее 40 мм на горизонтальную планку.')
-        flat_height = {'flat':18,'double':36}.get(self.shape)
+        flat_height = {'flat':self.stock or 18,'double':36}.get(self.shape)
         if flat_height and self.height!=max(flat_height,self.stripHeight or 0) or not flat_height and self.height<40:
             raise ValueError('Проверьте высоту закладной.')
         if self.stripHeight:
-            inset, offset, depth = self.inset or 0,self.stripInset or 0,self.depth or 18
+            inset, offset, depth = self.inset or 0,self.stripInset or 0,self.depth or self.stock or 18
             if self.stripHeight>self.height or inset < offset+18 and offset < inset+depth:
                 raise ValueError('Верхняя фальшпланка пересекает закладную или выше шкафа.')
         elif self.stripInset is not None:
@@ -3076,7 +3102,7 @@ class CarcassDesign(CarcassSpec):
                 span=self.width+(sum(18 if t.kind=='end' else t.width for t in (a.left,a.right) if t) if cap.fit=='over' else 0)
                 length=span-(cap.gapLeft or 0)-(cap.gapRight or 0)
                 roof=a.upper.bodyDepth if a.upper and a.upper.bodyDepth else self.depth
-                if self.kitchenModel or length<100 or cap.seam and cap.seam>length-100 or (cap.inset or 0)+(cap.depth or 18)>roof:
+                if self.kitchenModel or length<100 or cap.seam and cap.seam>length-100 or (cap.inset or 0)+(cap.depth or cap.stock or 18)>roof:
                     raise ValueError('Проверьте размеры и стык планок над крышей шкафа.')
             if self.thickness!=18 or self.recipe not in ('shelves','divided') and not kitchen_upper:
                 raise ValueError('Фальшпланки и антресоль предназначены для шкафа из плиты 18 мм.')
@@ -3493,6 +3519,7 @@ class CarcassDesign(CarcassSpec):
                         raise ValueError('Крепёж не помещается на торце. Измените отступ или количество точек.')
                 elif getattr(self.joints,level)=='cam_dowel' and cap_depth<minimum:
                     raise ValueError(f'Глубина для эксцентриков со шкантами от {minimum} мм.')
+        validate_lift_settings(self.liftFront or (self.surround and self.surround.upper), self.width)
         if self.liftFront:
             lift = self.liftFront
             if (self.kitchenModel or self.desk or self.dresser or self.coupeMS161 or self.front or self.feet
@@ -3541,6 +3568,9 @@ class CarcassDesign(CarcassSpec):
 
 
 class WardrobeRow(StrictModel):
+    capGroup: UUID | None = Field(default=None, exclude_if=lambda v:v is None)
+    capLimit: int | None = Field(default=None, ge=100, le=2780, strict=True, exclude_if=lambda v:v is None)
+    capBreakAfter: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     plinth: Literal['shared','separate'] | None = Field(default=None, exclude_if=lambda v:v is None)
     plinthGroup: UUID | None = Field(default=None, exclude_if=lambda v:v is None)
     arranged: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -3549,6 +3579,8 @@ class WardrobeRow(StrictModel):
 
     @model_validator(mode='after')
     def plinth_selection(self):
+        if bool(self.capGroup)!=bool(self.capLimit) or (self.capBreakAfter and not self.capGroup):
+            raise ValueError('Укажите группу и доступную длину общей закладной.')
         if (self.plinth=='shared') != (self.plinthGroup is not None) or ((self.plinthLimit is not None or self.breakAfter) and not self.plinthGroup):
             raise ValueError('Укажите группу общего цоколя ряда.')
         return self

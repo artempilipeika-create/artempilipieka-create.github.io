@@ -340,7 +340,9 @@ export class PlannerScene{
     m.drawer=members.map(drawerKey).find(Boolean)??null;
     const session=this.wardrobeChecks();
     for(const leaf of picked?[picked]:leaves){
-      const result=session.swing(leaf,0,90);m.angles.set(leaf.item_id,result.degrees);
+      const meta=leaf.assistant_carcass,s=meta?.spec;
+      const upper=meta&&leaf.item_id.startsWith(meta.group_id+':mezz-door-')&&(s?.liftFront??s?.surround?.upper);
+      const result=session.swing(leaf,0,upper?.liftAngle??90);m.angles.set(leaf.item_id,result.degrees);
       if(result.contact&&!m.contact)this.reportDoorContact(result);
     }
     if(immediate){

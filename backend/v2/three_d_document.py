@@ -1,5 +1,6 @@
 """Production-oriented PDF specification for a saved 3D project."""
 from . import modus_frames
+from .upper_lift import CATALOGUE as LOFT_HARDWARE, lift_choice
 from io import BytesIO
 from pathlib import Path
 from html import escape
@@ -33,7 +34,6 @@ from .three_d_upper import upper_variant, upper_contents, upper_hardware, upper_
 from .wardrobe_lighting_kit import project_lighting_kits
 from .three_d_vitrine import vitrine_variant,vitrine_hardware,vitrine_contents
 
-LOFT_HARDWARE = json.loads((ASSETS/'kitchen-loft-hardware.json').read_text(encoding='utf-8'))
 FOREST=colors.HexColor('#153d2d');INK=colors.HexColor('#20382c');MUTED=colors.HexColor('#68736b');RULE=colors.HexColor('#d9ddd2');MINT=colors.HexColor('#e8efe9');PALE=colors.HexColor('#f7f9f5')
 PAGE=landscape(A4);WIDTH=PAGE[0]-16*mm
 MODULES={'chest':'Комод','base_cabinet':'Кухня · нижний','wall_cabinet':'Кухня · верхний','tall_cabinet':'Пенал','wardrobe':'Шкаф','vanity':'Тумба'}
@@ -576,15 +576,13 @@ def _upper_hardware(it, key, upper, article):
         return rows, None
     rows.append(_row('Петля PRIME 3D без пружины · на крышу', 2, 'pcs', '112706'))
     # Same per-leaf moment, order and bracket geometry as upperLiftPlan.
-    for count in ([2] if upper['leaves']==1 else [1,2]):
-        for sku, spring in sorted(LOFT_HARDWARE['springs'].items(), key=lambda p:(p[1]['mount'],p[1]['force'])):
-            mount = LOFT_HARDWARE['mounts'][spring['mount']]
-            if upper.get('spring') and upper['spring']!=sku or upper['height']-36<mount['clearHeight']:
-                continue
-            if spring['force']>=ceil(mass*9.81*height*1.1/(2*mount['movingDrop']*count)):
-                rows.append(_row(f"Газлифт AKS · {spring['force']} Н", count, 'pcs', sku))
-                return rows, None
-    return rows, 'Проверьте высоту проёма и усилие газлифтов антресоли.'
+    try:
+        sku, force, count = lift_choice(upper, width, height)
+    except ValueError as exc:
+        return rows, str(exc)
+    note = {'left':' · слева', 'right':' · справа', 'both':' · с двух сторон'}.get(upper.get('springSide'), '')
+    rows.append(_row(f"Газлифт AKS · {force} Н"+note, count, 'pcs', sku))
+    return rows, None
 
 
 def _trim_hardware(surround,key):

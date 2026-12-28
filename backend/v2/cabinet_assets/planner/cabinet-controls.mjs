@@ -3,6 +3,9 @@ import {accessControl} from './room-access.mjs';
 import {installationMenu} from './installation-controls.mjs';
 import {kitchenGroup,heights} from './furniture-core.mjs';
 import {surroundLayout} from './wardrobe-surround.mjs';
+import {isLoftFront} from './kitchen-loft-hardware.mjs';
+import {liftSketch} from './opening-envelope.mjs';
+import {isVento} from './vento-preview.mjs';
 import {leafKey,maxOpening,slidingKey,viewingDoor,viewingDoorLabel,angleLimit} from './wardrobe-clearance.mjs';
 import {drawerFacadeKey} from './wardrobe-door-layout.mjs';
 import {sectionOf,levelOf,isRightBank,splitAt} from './wardrobe-layout.mjs';
@@ -61,6 +64,20 @@ class OpeningControls{
    if(face)app.scene.clickDrawer(face);
   });
   this.extend.id='wardrobe-opening-slide';this.root.append(this.extend);
+  this.ventoList=node('div');this.ventoList.hidden=true;this.root.append(this.ventoList);
+  this.ventoClick=id=>{
+    const scene=app.scene,m=scene.wardrobeMotion;
+    if(!m.open)return;
+    const from=m.vento.get(id)?.target??0;
+    try{
+      if([...m.vento.values()].some(s=>s.target!==s.current))throw Error('Дождитесь остановки пантографа.');
+      if(m.requested!==m.shown)throw Error('Дождитесь остановки шуфляды.');
+      const {degrees,contact}=scene.wardrobeChecks().vento(id,from,from?0:90);
+      m.setVento(id,degrees);m.contact=contact;
+      m.message=contact?'VENTO · на '+degrees.toFixed(1)+'° мешает '+contact.obstacle+'. Проверьте угол двери или положение соседних деталей.':'';
+    }catch(error){m.contact=null;m.message=error.message;}
+    scene.onWardrobeChanged?.();scene.invalidate();
+  };
   this.pin=button('Оставить открытым',()=>{
     const {scene,adapter}=app;
     if(!scene.wardrobeMotion.pin(adapter.items,adapter.room))return;
@@ -70,16 +87,36 @@ class OpeningControls{
   });
   this.pin.title='Оставить этот шкаф в текущем положении и проверить соседний';
   this.root.append(this.pin);
+  this.liftDiagram=node('div');this.liftDiagram.hidden=true;this.root.append(this.liftDiagram);
   this.result=node('p');this.result.id='wardrobe-opening-result';this.result.setAttribute('role','status');this.root.append(this.result);
   document.getElementById('scene').parentElement.append(this.root);
  }
  sync(m,members,s){
   this.pin.hidden=Boolean(s.coupeMS161||s.workshop?.magicCorner||s.kitchenBasket);
   const leaves=members.filter(viewingDoor),drawers=members.filter(it=>drawerFacadeKey(leafKey(it)));
+  const ventos=s.coupeMS161?[]:(s.fittings??[]).filter(isVento);
+  this.ventoList.hidden=!ventos.length;
+  if(ventos.length){
+   const controls=ventos.map((v,i)=>{
+    const degrees=m.vento?.get(v.id)?.target??0;
+    const b=button((degrees?'Поднять':'Опустить')+' VENTO № '+(i+1)+' · '+v.variant+(degrees?' · '+degrees.toFixed(1)+'°':''),()=>this.ventoClick(v.id));
+    b.dataset.vento=v.id;return b;
+   });
+   this.ventoList.replaceChildren(...controls,node('small','Предварительный ход до 90° по модели AKS. Ось внутри корпуса механизма оценочная. Проверьте ход по паспорту.'));
+  }
   this.leafRow.hidden=this.angleRow.hidden=this.precise.hidden=!leaves.length;
   this.magic=Boolean(s.workshop?.magicCorner);
   this.drawerRow.hidden=!drawers.length;this.extend.hidden=!drawers.length&&!this.magic;
   selectOptions(this.leaf,leaves.map(it=>[it.item_id,viewingDoorLabel(it)]),m.leaf);
+  const selected=leaves.find(it=>it.item_id===m.leaf);
+  this.liftDiagram.hidden=!selected||!isLoftFront(selected);
+  if(!this.liftDiagram.hidden){
+   const angle=Math.min(90,Math.max(0,m.degrees(m.leaf)));
+   const stamp=[selected.height,selected.depth,angle].join('/');
+   if(this.liftDiagram.dataset.pose!==stamp){
+    this.liftDiagram.innerHTML=liftSketch(selected.height,selected.depth,angle);this.liftDiagram.dataset.pose=stamp;
+   }
+  }
   if(m.leaf){
    const degrees=m.degrees(m.leaf),text=degrees.toLocaleString('ru-RU')+'°';
    this.range.max=angleLimit(leaves.find(it=>it.item_id===m.leaf));this.range.value=degrees;this.angle.value=text;this.range.setAttribute('aria-valuetext',text);
@@ -179,11 +216,12 @@ export class CabinetControls{
    this.panelEdit.hidden=this.edit.hidden;this.panelEdit.textContent=special||hood?this.edit.textContent:
     it?.assistant_carcass?.spec.desk?'Редактировать стол':it?.assistant_carcass?.spec.dresser?'Редактировать комод':'Редактировать шкаф';
    this.saveWardrobe.hidden=special||this.edit.hidden||!this.app.assistant?.library?.supports(it?.assistant_carcass?.spec);
+   this.saveWardrobe.textContent=it?.assistant_carcass?.spec.desk?'Сохранить стол':it?.assistant_carcass?.spec.dresser?'Сохранить комод':'Сохранить шкаф';
    scene.onWardrobeChanged=this.openingChanged;
    const members=id?adapter.items.filter(part=>cabinetId(part)===id):[];
    const hasDrawer=members.some(part=>drawerFacadeKey(leafKey(part)));
    const coupe=Boolean(id&&it.assistant_carcass.spec.coupeMS161);
-   this.drawers.hidden=!(coupe||hasDrawer||members.some(viewingDoor))||!scene.inspectWardrobe||scene.mode!=='3d';
+   this.drawers.hidden=!(coupe||hasDrawer||members.some(viewingDoor)||it?.assistant_carcass?.spec?.fittings?.some(isVento))||!scene.inspectWardrobe||scene.mode!=='3d';
    const open=Boolean(id&&scene.wardrobeMotion?.id===id&&scene.wardrobeMotion.open);
    const pinned=scene.wardrobeMotion?.pinned;
    this.closeAll.hidden=!pinned?.size;

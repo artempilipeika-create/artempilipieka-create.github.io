@@ -177,9 +177,18 @@ def test_release_freezes_workshop_files_and_checks_native_drilling(api,settings,
         conn.execute("INSERT INTO mf_user_roles VALUES(%s,'production')",(tech_id,))
         conn.execute('''INSERT INTO mf_3d_sales_workspace(project_id,revision,document) VALUES(%s,1,%s)''',
             (project_id,Jsonb({'card':{'technologist_id':tech_id}})))
+    unit=part['item_id']
+    working=api.post(url+'/review-activity',json={'unit':unit})
+    assert working.status_code==200 and working.json()['units']=={}
     login(api,email)
     assigned = api.get('/api/v2/production-reviews')
     assert assigned.status_code==200 and assigned.json()['items'][0]['id']==project_id
+    status=api.post(url+'/review-activity',json={'unit':unit})
+    assert status.status_code==200
+    assert unit in status.json()['units'] and 'выбрано одно изделие' in status.json()['status']
+    diff=api.get(url+'/readiness',params=params).json()['since_release']
+    assert diff['current']==2 and diff['number']==1 and any('габариты' in s for s in diff['changes'])
+    assert 'Проверить сторону паза' not in str(diff)
     assert api.get(url+'/readiness',params=params).status_code==200
     assert api.get(released['download_url']).content==stored.content
     assert api.post(url+'/releases',json=request).status_code==403

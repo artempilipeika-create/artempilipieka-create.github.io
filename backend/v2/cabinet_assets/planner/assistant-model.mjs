@@ -226,7 +226,7 @@ function validateWardrobePlan(adapter,next,items){
  const previous=new Map(adapter.items.map(item=>[item.item_id,item]));
  for(const item of next){
   const old=previous.get(item.item_id);
-  const checkMaterial=owned.has(item.item_id)||item.blank_plinth_run?.includes(group)||!old||
+  const checkMaterial=owned.has(item.item_id)||item.blank_plinth_run?.includes(group)||item.blank_cap_run?.includes(group)||!old||
    item.body_variant_id!==old.body_variant_id||item.blank_thickness_mm!==old.blank_thickness_mm;
   const error=adapter.validate(item,next,{checkMaterial});
   if(error)throw Error(item.name+': '+error);
@@ -425,6 +425,11 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
   else if(generated.blank_axis==='front'){item.blank_edge_code=generated.blank_edge_code;item.blank_edge_thickness_mm=old?.blank_axis==='front'&&old.blank_edge_code==='1111'&&old.blank_edge_thickness_mm===2?2:generated.blank_edge_thickness_mm;if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.desk&&generated.item_id===prefix+':top'){if(frontMaterialId!==undefined)item.body_variant_id=frontMaterialId;}
   else if(spec.deskHutch&&generated.item_id===prefix+':hutch:back'){if(bodyMaterialId!==undefined)item.body_variant_id=bodyMaterialId;}
+  else if(generated.item_id.includes(':trim-cap-board-')&&(spec.surround?.cap?.panel||current?.metadata.spec.surround?.cap?.panel)){
+   const stock=material(generated.body_variant_id);
+   if(stock?.thickness&&Number(stock.thickness)!==generated.blank_thickness_mm)throw Error('Проверьте толщину материала закладной.');
+   item.body_variant_id=generated.body_variant_id;
+  }
   else if(current&&generated.item_id.startsWith(prefix+':trim-')&&
     surroundFace(generated.item_id.slice(prefix.length+1),current.metadata.spec)!==surroundFace(generated.item_id.slice(prefix.length+1),spec))
     item.body_variant_id=generated.body_variant_id;

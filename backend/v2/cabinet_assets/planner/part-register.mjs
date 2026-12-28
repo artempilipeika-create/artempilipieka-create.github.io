@@ -8,7 +8,7 @@ export const categories={front:'Фасады',drawer:'Шуфляды',shelf:'П�
 export const colors={0:'#82928a',0.4:'#5e65bc',0.8:'#007e85',1:'#237446',2:'#c06809',3:'#ae4059'};
 export const tapeColor=n=>colors[n]??'#5f4034';
 export function productId(it){
- return new Set(it?.blank_plinth_run).size>1?it.item_id:it?.assistant_carcass?.group_id||it?.kitchen_trim?.cabinet_id||it?.item_id;
+ return new Set(it?.blank_plinth_run??it?.blank_cap_run).size>1?it.item_id:it?.assistant_carcass?.group_id||it?.kitchen_trim?.cabinet_id||it?.item_id;
 }
 export function category(it){
  const key=it.item_id.split(':').at(-1);

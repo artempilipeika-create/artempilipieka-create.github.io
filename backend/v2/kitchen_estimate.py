@@ -132,7 +132,7 @@ def source_owner(item):
         return item['estimate_owner'], item.get('estimate_drawer')
     group = item.get('assistant_carcass') or {}
     if group:
-        if item.get('blank_plinth_run'):
+        if item.get('blank_plinth_run') or item.get('blank_cap_run'):
             return SHARED, None
         gid = group['group_id']
         match = re.match(r'drawer-(\d+)-(\d+)-', item['item_id'].removeprefix(gid+':'))

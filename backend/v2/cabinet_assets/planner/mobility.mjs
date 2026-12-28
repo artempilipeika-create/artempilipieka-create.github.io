@@ -60,6 +60,13 @@ export function widthChange(source,next,items,room,shiftNeighbours){
   return [next,...translateItems(rightNeighbours(source,items,room),u.x,u.z)];
 }
 export function validateChanges(adapter,changed){
+  for(const item of changed){
+    const old=adapter.items.find(i=>i.item_id===item.item_id);
+    if(!old?.assistant_carcass?.row?.capGroup)continue;
+    if(!item.assistant_carcass||['x','z','rotation','elevation_mm','width','depth','height'].some(k=>item[k]!==old[k])||
+       old.item_id.includes(':trim-cap-')&&['body_variant_id','blank_grain','blank_edge_code','blank_edge_thickness_mm','blank_edge_overrides','blank_site_trim','production_note'].some(k=>JSON.stringify(item[k])!==JSON.stringify(old[k])))
+      throw Error('Для изменения деталей общей закладной откройте «Шкафы вдоль стены» и разделите закладную.');
+  }
   const ids=new Set(changed.map(it=>it.item_id));
   if(ids.size!==changed.length||changed.some(it=>!adapter.items.some(old=>old.item_id===it.item_id)))throw new Error('Состав проекта изменился. Повторите действие.');
   const next=fitKitchenTrims(resolveBlankBindings(adapter.items.map(it=>changed.find(x=>x.item_id===it.item_id)||it)),adapter.room);

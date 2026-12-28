@@ -23,6 +23,7 @@ import {turn} from './decor-feet.mjs';
 import {doorLeaves,swingNames} from './door-swing.mjs';
 import {widthBands} from './wardrobe-row-fronts.mjs';
 
+import {liftDrawing} from './opening-envelope.mjs';
 export const drawingTitles={surround:'Фальшпланки и антресоль','upper-fronts':'Фасады антресоли',lighting:'Подсветка',machining:'Выбор детали',body:'Корпус',sections:'Секции и полки',feet:'Опоры',plinth:'Цоколь',back:'Задняя стенка',fronts:'Фасады'};
 const edge='#495b54',accent='#19664f',wood='#e6dcc9',end='#c4b8a2';
 import {measuredRooms} from './wardrobe-gola-shelves.mjs';
@@ -535,7 +536,10 @@ function rear(built){
  }
 }
 export function wardrobeDrawing(built,view='body',section=0,front=built.spec.front,selectedShelf=null,selection=null){
- if(view==='surround'||view==='upper-fronts')return surroundDrawing(built,view);
+ if(view==='surround'||view==='upper-fronts'){
+  const base=surroundDrawing(built,view);
+  return view==='upper-fronts'?liftDrawing(built,base):base;
+ }
  const s=built.spec,feet=footPlan(s),shelves=(s.sectionShelves??Array(s.sections).fill(s.shelves)).reduce((a,b)=>a+b,0);
  const art=view==='machining'||view==='lighting'?openCabinet(built,selection??{}):view==='body'?openCabinet(built):view==='back'?rear(built):view==='feet'?underside(s,built.envelope,selection):elevationView(built,view,section,front,selectedShelf,selection);
  const notes={lighting:'Выберите деталь или линию подсветки. Стрелка показывает направление света.',machining:'Нажмите на деталь шкафа или выберите её в списке.',body:s.sections+' секц. · полок '+shelves+' · плита '+s.thickness+' мм',sections:'Вид спереди · чистая ширина выделенной секции',
@@ -550,5 +554,6 @@ export function wardrobeDrawing(built,view='body',section=0,front=built.spec.fro
    const span=Math.max(146,built.width*scale+66);
    box=[num(200-span/2),-8,num(span),311].join(' ');
  }
- return {svg:sheet(view,art,box),caption:notes[view]};
+ const output={svg:sheet(view,art,box),caption:notes[view]};
+ return view==='fronts'&&s.liftFront?liftDrawing(built,output):output;
 }

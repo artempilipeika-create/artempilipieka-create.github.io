@@ -84,6 +84,7 @@ export function lineAt(units,id){
 function members(items,ids){
  const selected=new Set(ids),units=furniture(items),list=units.filter(u=>selected.has(u.id));
  if(!list.length||list.length!==selected.size)fail('Выберите изделия в помещении.');
+ if(list.some(o=>o.meta.row?.capGroup))fail('Для изменения ряда с общей закладной используйте «Шкафы вдоль стены».');
  const links=new Set(list.map(o=>o.meta.row?.plinthGroup).filter(Boolean));
  if(units.some(o=>links.has(o.meta.row?.plinthGroup)&&!selected.has(o.id)))
   fail('Выделите весь общий цоколь или сначала разъедините его.');

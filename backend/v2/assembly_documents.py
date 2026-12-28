@@ -114,16 +114,21 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
     items = sorted(scene.get('items', []), key=lambda item: bool(item.get('kitchen_trim')))
     shared = {}
     plinth_count = 0
+    cap_marks = {}
 
     def shared_module(mark):
-        name = 'Общий цоколь' if mark.startswith('Ц') else 'Общая столешница'
+        name = 'Общий цоколь' if mark.startswith('Ц') else 'Общая закладная' if mark.startswith('З') else 'Общая столешница'
         return shared.setdefault(mark, {'name': name, 'tier': 'shared', 'mark': mark,
                                          'size': None, 'items': [], 'parts': []})
 
     for item in items:
-        if len(set(item.get('blank_plinth_run') or ())) > 1:
-            plinth_count += 1
-            module = shared_module(f'Ц{plinth_count}')
+        cap_ids = tuple(item.get('blank_cap_run') or ())
+        if len(cap_ids) > 1 or len(set(item.get('blank_plinth_run') or ())) > 1:
+            if cap_ids:
+                module = shared_module(cap_marks.setdefault(cap_ids, f'З{len(cap_marks)+1}'))
+            else:
+                plinth_count += 1
+                module = shared_module(f'Ц{plinth_count}')
             module['items'].append(item)
             module['parts'].extend({**part, 'source_item_id': item['item_id']}
                                    for part in item_panels(item, geometry) or ())
@@ -170,7 +175,7 @@ def build_modules(scene, geometry, *, legacy_module_order=False, item_panels=dra
     # Keep the display order, but number the boards in numeric module order,
     # including manually assigned nonconsecutive cabinet numbers.
     positions = count(1)
-    accessories = sorted(shared.values(), key=lambda m: (m['mark'].startswith('СТ'), int(m['mark'].lstrip('ЦСТ'))))
+    accessories = sorted(shared.values(), key=lambda m: (m['mark'].startswith('З'), m['mark'].startswith('СТ'), int(m['mark'].lstrip('ЦСТЗ'))))
     for module in sorted(modules.values(), key=lambda m: int(m['mark'][1:])) + accessories:
         module['parts'] = [{**part, 'mark': f'{module["mark"]}-{next(positions):02d}'}
                            for part in module['parts']]

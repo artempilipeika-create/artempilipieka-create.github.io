@@ -13,6 +13,7 @@ import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
 import {lowerBodyHeight} from './wardrobe-trim-layout.mjs';
 import {trimAllowance,plinthPanel,plinthMaterial} from './plinth-options.mjs';
 import {rowWardrobe,toeSegment,linkSegments,toeStockLimit} from './wardrobe-plinth-link.mjs';
+import {capKey,previewRowCaps,confirmCapPlan} from './wardrobe-cap-link.mjs';
 
 export const rowWalls={A:0,B:90,C:180,D:270};
 const cabinetMinimum=200,automaticMaximum=1200;
@@ -40,7 +41,9 @@ function existingEntry(meta,parts,names){
  const fields={...structuredClone(s),sectionShelves:s.sectionShelves?.slice()??Array(s.sections).fill(s.shelves)};
  fields.overallWidth??=s.width+trimAllowance(s);
  const board=parts.find(it=>it.item_id===id+':plinth');
+ const capPanels=Object.fromEntries(parts.filter(it=>capKey(it.item_id.split(':').at(-1))).map(it=>[it.item_id.split(':').at(-1),it]));
  return {id,name:names.get(id),fields,plinthMaterial:board?.body_variant_id,plinthPVC:board?.blank_edge_thickness_mm,plinthGrain:board?.blank_grain?.axis,
+  capPanels,
   manualToe:!!(board&&(board.production_note||board.blank_machining?.length||board.blank_cutouts?.length||board.blank_hook||board.blank_binding||board.blank_edge_code!=='1111')),
   originalFields:structuredClone(fields),spec:s,autoFront:meta.row?.autoFront===true,materials:{
   bodyMaterialId:byKey('left')??boardOptions.bodyMaterialId,frontMaterialId:front?.body_variant_id??boardOptions.frontMaterialId,
@@ -64,7 +67,12 @@ export function readWardrobeRow(adapter,wall,seed){
  const selected=seed?.id??adapter.selected?.assistant_carcass?.group_id;
  const focus=possible.find(g=>g.meta.group_id===selected);
  let members=possible.filter(g=>g.meta.row?.wall===wall&&(!focus||focus.meta.row?.wall===wall)&&
+  (!focus?.meta.row?.capGroup||focus.meta.row.capGroup===g.meta.row.capGroup)&&
   (!focus?.meta.row?.plinthGroup||focus.meta.row.plinthGroup===g.meta.row.plinthGroup));
+ if(members.some(g=>g.meta.row.capGroup)){
+  const capGroup=(focus??members[0]).meta.row?.capGroup;
+  members=members.filter(g=>g.meta.row.capGroup===capGroup);
+ }
  if(!members.length){
   // Select a contiguous straight run even when it is offset from the wall.
   const old=possible.filter(g=>!g.meta.row&&(focus?Math.abs(focus.rear-g.rear)<.001:g.atWall));
@@ -77,6 +85,8 @@ export function readWardrobeRow(adapter,wall,seed){
  }
  const saved=members[0]?.meta.row;
  const row={wall,plinth:saved?.plinth??'auto',plinthGroup:saved?.plinthGroup??crypto.randomUUID(),
+  commonCap:!!saved?.capGroup,capGroup:saved?.capGroup??crypto.randomUUID(),
+  capBreaks:members.filter(g=>g.meta.row?.capBreakAfter).map(g=>g.meta.group_id),
   breaks:members.filter(g=>g.meta.row?.breakAfter).map(g=>g.meta.group_id),
   rear:members[0]?.rear??0,left:saved?.left??Math.max(0,Math.round(members[0]?.start??0)),right:saved?.right??0,
   originalIds:members.map(g=>g.meta.group_id),stamp:assistantStamp(adapter),cabinets:members.map(g=>existingEntry(g.meta,g.parts,names))};
@@ -227,6 +237,8 @@ export function previewRowPlinth(row,adapter){
  if(parts.length<2)throw Error('Для общего цоколя добавьте второй шкаф.');
  return linkSegments(parts,limit,true,new Set(row.breaks??[]));
 }
+export const previewRowCap=(row,adapter)=>previewRowCaps(row,adapter,c=>
+ c.spec&&sameAssistantSpec(c.fields,c.originalFields)?c.spec:wardrobeSpec(c.fields));
 export function prepareWardrobeRow(adapter,row,selectedId){
  if(row.stamp!==assistantStamp(adapter))throw Error('Проект изменился. Откройте ряд заново.');
  if(!Object.hasOwn(rowWalls,row.wall)||![row.left,row.right].every(n=>Number.isInteger(n)&&n>=0))throw Error('Введите отступы от стен в целых миллиметрах.');
@@ -234,6 +246,7 @@ export function prepareWardrobeRow(adapter,row,selectedId){
  const rotation=rowWalls[row.wall],span=wallLength(adapter.room,row.wall),cross=rotation%180?adapter.room.width:adapter.room.depth;
  const shared=row.plinth==='shared'&&row.cabinets.length>1;
  const toe=shared?previewRowPlinth(row,adapter):null;
+ const cap=row.commonCap&&row.cabinets.length>1?previewRowCap(row,adapter):null;
  const plinthSettings=shared?{plinth:'shared',plinthGroup:row.plinthGroup,plinthLimit:toe.limit}:
    row.plinth==='separate'?{plinth:'separate'}:{};
  const oldIds=new Set(row.originalIds),oldGroups=new Map();
@@ -259,6 +272,7 @@ export function prepareWardrobeRow(adapter,row,selectedId){
    const plan=prepareAssistantPlan(draft,{action:old?'update':'create',spec},{
     ...(old?{}:entry.materials),...entry.editOptions,id:entry.id,cabinetName:entry.editOptions?.cabinetName??entry.name,
     rowPosition:position,row:{wall:row.wall,left:row.left,right:row.right,...plinthSettings,
+     ...(cap?{capGroup:row.capGroup,capLimit:cap.limit,...(i<row.cabinets.length-1&&row.capBreaks?.includes(entry.id)?{capBreakAfter:true}:{})}:{}),
      ...(shared&&i<row.cabinets.length-1&&row.breaks?.includes(entry.id)?{breakAfter:true}:{}),...(entry.autoFront?{autoFront:true}:{})}});
    next=plan.next;
    if(entry.id===selectedId||i===0)selected=plan.items;
@@ -266,6 +280,10 @@ export function prepareWardrobeRow(adapter,row,selectedId){
   }catch(error){throw Error((entry.name??'Шкаф '+(i+1))+' · '+error.message);}
  }
  next=resolveBlankBindings(joinPlinths(next));
+ if(cap){
+  confirmCapPlan(next,cap);
+  summary.push('Общая закладная · '+cap.pieces.map(p=>p.hi-p.lo).join(' + ')+' мм · деталей '+cap.pieces.length*cap.segments[0].faces.length);
+ }
  if(toe){
   const index=new Map(next.map(i=>[i.item_id,i]));
   for(const p of toe.pieces){

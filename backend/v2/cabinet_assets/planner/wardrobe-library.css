@@ -37,6 +37,8 @@ body:has(#wardrobe-library.wl-side[open]) #studio-empty-scene{visibility:hidden}
 #planner-assistant-dialog .wl-actions button:hover,#wardrobe-library button:hover,.furniture-choice-dialog button.ward-library-picker:hover{background:#e5eee6}
 #wardrobe-library button.wl-primary{background:#1b513c;color:#fff;border-color:#1b513c}
 #wardrobe-library button.wl-primary:hover{background:#133c2c}
+#wardrobe-library button[aria-pressed="true"]{color:#174c35;background:#deeee3;border-color:#76a486}
+#wardrobe-library .wl-actions:has(button[aria-pressed]){display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 #wardrobe-library button:focus-visible,#wardrobe-library input:focus-visible{outline:3px solid #6c9e8a;outline-offset:1px}
 #wardrobe-library[aria-busy] .wl-content{pointer-events:none;opacity:.72}
 #planner-assistant-dialog .wl-header{margin:0 auto 0 0}

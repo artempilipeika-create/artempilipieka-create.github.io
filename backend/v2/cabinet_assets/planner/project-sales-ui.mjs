@@ -161,7 +161,7 @@ export class ProjectSalesUI{
     document.querySelector('.studio-menu > .studio-menu-panel').prepend(this.openButton);
     this.build();
     this.unsubscribe=this.bridge.subscribe(reason=>{
-      if(reason==='before-project')this.close();
+      if(reason==='before-project'){this.stopReview();this.close();}
     });
     this.sync();
   }
@@ -279,12 +279,54 @@ export class ProjectSalesUI{
     this.run(generation=>this.fetchTab(generation));
   }
 
+  stopReview(){
+    clearInterval(this.reviewTimer);this.reviewTimer=null;
+    this.reviewNote?.remove();this.reviewNote=null;
+    this.reviewTarget=null;this.reviewStatus='';
+  }
+  watchReview(assigned){
+    if(!assigned||!this.project){this.stopReview();return;}
+    if(this.reviewTarget===this.project)return;
+    this.stopReview();
+    const pid=this.reviewTarget=this.project;
+    const note=this.reviewNote=node('div','','mf-project-warning');
+    note.id='mf-review-team';note.hidden=true;note.setAttribute('role','status');
+    const banner=document.getElementById('mf-project-tabs')||this.app?.safety?.warning;
+    if(banner)banner.after(note);
+    let active=false,last='',time=0;
+    const check=async()=>{
+      if(this.bridge.projectId()!==pid)return this.stopReview();
+      const client=this.app.workspace?.isClient?.();
+      note.hidden=Boolean(client||!this.reviewStatus||this.opened);
+      if(active||client||document.hidden)return;
+      const item=this.app.adapter.selected;
+      const unit=item?.assistant_carcass?.group_id||item?.kitchen_trim?.cabinet_id||item?.item_id||'';
+      if(unit===last&&Date.now()-time<18000)return;
+      last=unit;time=Date.now();active=true;
+      try{
+        const data=await this.bridge.request('/3d-projects/'+pid+'/sales/review-activity','POST',{unit},{timeoutMs:8000});
+        if(note!==this.reviewNote)return;
+        this.reviewStatus=data.status||'';
+      }catch(e){
+        if(note!==this.reviewNote)return;
+        if([401,403,404].includes(e.status))return this.stopReview();
+        this.reviewStatus='Не удалось обновить сведения о совместной проверке.';
+      }finally{active=false;}
+      note.textContent=this.reviewStatus;
+      note.hidden=Boolean(this.app.workspace?.isClient?.()||!this.reviewStatus||this.opened);
+      const status=this.dialog.querySelector('#mf-review-presence');
+      if(status)status.textContent=this.reviewStatus||'Технолог сейчас не отмечен в проекте.';
+    };
+    this.reviewTimer=setInterval(check,3500);void check();
+  }
+
   async fetchTab(generation){
     const paths={card:['','/technologists'],variants:['','/compare'],quotes:['','/quotes'],release:['','/quotes','/releases']};
     const [data,first,second]=await Promise.all(paths[this.tab].map(path=>
       path==='/technologists'?this.request(path).catch(()=>({items:[]})):this.request(path)));
     if(!this.valid(generation))return;
     this.data=data;
+    this.watchReview(data.card?.technologist_id);
     if(this.tab==='card'){this.technologists=first.items||[];this.renderCard();}
     if(this.tab==='variants')this.renderVariants(first);
     if(this.tab==='quotes')this.renderQuotes(first.items||[]);
@@ -328,6 +370,10 @@ export class ProjectSalesUI{
     const technologist=select(technologists,this.cardDraft.technologist_id);
     technologist.onchange=()=>{this.cardDraft.technologist_id=technologist.value||null;};
     fields.append(labeled('Технолог',technologist));
+    if(this.data.card?.technologist_id){
+      const current=node('p',this.reviewStatus||'Технолог сейчас не отмечен в проекте.');
+      current.id='mf-review-presence';current.setAttribute('role','status');fields.append(current);
+    }
     card.append(fields);
     const schedule=section('Этап и сроки заказа');
     const plan=node('div',null,'mf-sales-grid');
@@ -869,6 +915,7 @@ export class ProjectSalesUI{
   }
 
   dispose(){
+    this.stopReview();
     this.close();this.unsubscribe?.();this.openButton.remove();this.dialog.remove();
   }
 }

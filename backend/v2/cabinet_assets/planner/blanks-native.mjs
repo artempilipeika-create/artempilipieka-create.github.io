@@ -32,7 +32,7 @@ import {nativeRods} from './wardrobe-rods.mjs';
 import {installedCuts,wardrobeHardware} from './wardrobe-aks-native.mjs';
 import {hardwareReadiness} from './hardware-readiness.mjs';
 import {nativeDoorHinges,doorPush} from './wardrobe-hinges.mjs';
-import {isLoftFront,loftHardwareNote,upperLiftNote,planLoftHardware} from './kitchen-loft-hardware.mjs';
+import {isLoftFront,loftHardwareNote,upperLiftNote,planLoftHardware,loftFragmentIssue} from './kitchen-loft-hardware.mjs';
 import {nativeFeet} from './wardrobe-feet.mjs?v=20261213-feet-50';
 import {normalizeBlank,validateBlank,cuttingSize,detachCornerPlinth,ceilingStepNote} from './blanks-model.mjs?v=20261211-corner-plinth';
 import {fitSavedCornerPlinths} from './wardrobe-plinth-runs.mjs?v=20261211-corner-plinth';
@@ -173,6 +173,8 @@ import {routeIssue} from './hood-route.mjs';
 globalThis.MF_BLANKS_NATIVE={routeIssue,hardwareReadiness,retiredCornerBatten,fitSavedKitchenDrawers,fitSavedBlindHinges,fitSavedCornerStrips,fitSavedCornerPlinths,detachCornerPlinth,nativeLiraProfiles,alignSavedTrimReturns,fitSavedMezzanineBacks,assignCabinetBlocks,doorHardwareItems:nativeDoorHardware,rodItems:nativeRods,fittingItems:items=>[...nativeFittings(items),...nativeBaskets(items),...nativeDryers(items),...nativeHangers(items),...nativeTallCargo(items)],drawerItems:wardrobeHardware,hingeItems:items=>items.filter(it=>it.blank_axis==='front').flatMap(it=>{
  if(!isLoftFront(it))return [...nativeDoorHinges(it,items),...doorPush(it,items)];
  const {parts,issue}=planLoftHardware(it,items);
+ const invalid=loftFragmentIssue(parts);
+ if(invalid)throw Error(invalid);
  if(it.assistant_carcass.spec.kitchenModel)return parts;
  if(issue)throw Error(issue);
  return [...parts,...doorPush(it,items)];

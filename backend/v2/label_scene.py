@@ -178,7 +178,7 @@ def extras(tree,parts):
                 root=str(visited)
         if kind in (2004,3001):
             pos=str(v.get('ArtPos') or '')
-            pos=pos if re.fullmatch(r'[МMЦСТ]?\d{1,6}(?:[ .-]\d{1,5})?',pos) else ''
+            pos=pos if re.fullmatch(r'[МMЦСТЗ]?\d{1,6}(?:[ .-]\d{1,5})?',pos) else ''
             label=accessory(v,kind)
             if (pos or label!='Фурнитура') and len(fittings)<8000:
                 key=(root,label,pos,round(abs(v.get('Thickness',0)),2) if kind==2004 else 0)

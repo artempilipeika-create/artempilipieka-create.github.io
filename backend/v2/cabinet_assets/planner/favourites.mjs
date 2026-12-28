@@ -12,6 +12,42 @@ export function family(label,context='',code=''){
 }
 const name=()=>prefix+String(globalThis.MF_FAVOURITES_OWNER||'session');
 const memory=new Map();
+const syncMemory=new Map();
+const key=r=>JSON.stringify([r.group,r.code]);
+function remember(rows){
+ try{
+  if(!globalThis.MF_FAVOURITES_OWNER)throw Error();
+  globalThis.localStorage.setItem(name(),JSON.stringify(rows));memory.delete(name());
+ }catch{memory.set(name(),rows);}
+}
+export function favouriteChanges(prior,active){
+ const current=new Map(active.map(r=>[key(r),r])),previous=new Set(prior.map(key));
+ return {
+  add:[...current.values()].filter(r=>!previous.has(key(r))).map(({group,code,label})=>({group,code,label})),
+  remove:prior.filter(r=>!current.has(key(r))).map(({group,code})=>({group,code}))
+ };
+}
+export async function syncFavourites(request=globalThis.fetch){
+ const account=globalThis.MF_FAVOURITES_OWNER,snapshot=name()+':synced';
+ if(!account)throw Error('Войдите в аккаунт и повторите.');
+ let prior=syncMemory.get(snapshot);
+ if(!prior)try{prior=JSON.parse(globalThis.localStorage.getItem(snapshot)||'[]');}catch{}
+ const before=favourites();
+ const changes=favouriteChanges(Array.isArray(prior)?prior:[],before);
+ const response=await request('/api/v2/constructor-presets/favourites',{method:'POST',credentials:'same-origin',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({account,...changes})});
+ if(!response.ok)throw Error('Не удалось сверить списки. Проверьте вход в аккаунт и повторите.');
+ const {items}=await response.json();
+ if(account!==globalThis.MF_FAVOURITES_OWNER||!Array.isArray(items))throw Error('Аккаунт изменился. Откройте избранное заново.');
+ const edits=favouriteChanges(before,favourites()),removed=new Set(edits.remove.map(key));
+ const merged=new Map(edits.add.map(r=>[key(r),r]));
+ for(const r of items)if(!removed.has(key(r))&&!merged.has(key(r)))merged.set(key(r),r);
+ remember([...merged.values()]);
+ const base=items.map(({group,code})=>({group,code}));
+ try{globalThis.localStorage.setItem(snapshot,JSON.stringify(base));syncMemory.delete(snapshot);}
+ catch{syncMemory.set(snapshot,base);}
+ return edits.add.length||edits.remove.length?'Сохранены и записи на этом устройстве. Повторите сверку для последних изменений.':'Списки сверены · '+items.length;
+}
 export function favourites(group){
  let result;
  try{result=JSON.parse(globalThis.localStorage.getItem(name())||'[]');}catch{}
@@ -27,10 +63,7 @@ export function mark(group,code,label){
  const id=String(code),rows=favourites(),index=rows.findIndex(r=>r.code===id&&r.group===group);
  if(index>=0)rows.splice(index,1);
  else rows.unshift({group,code:id,label:String(label).trim().slice(0,200)});
- try{
-  if(!globalThis.MF_FAVOURITES_OWNER)throw Error();
-  globalThis.localStorage.setItem(name(),JSON.stringify(rows));memory.delete(name());
- }catch{memory.set(name(),rows);}
+ remember(rows);
  return index<0;
 }
 export function star(group,code,label,update){
@@ -41,6 +74,7 @@ export function star(group,code,label,update){
   b.title=(marked?'Убрать из избранного · ':'В избранное · ')+lists[group]+' · '+label;
   b.setAttribute('aria-label',b.title);
  };
+ b.refreshFavourite=show;
  b.onclick=e=>{e.stopPropagation();mark(group,code,label);show();update?.();};show();return b;
 }
 export function withStar(choice,group,code,label,onChange){
@@ -50,7 +84,19 @@ export function withStar(choice,group,code,label,onChange){
 export function favouritePanel(parent,search){
  const details=document.createElement('details'),head=document.createElement('summary'),box=document.createElement('div');
  head.textContent='Избранное';details.className='mf-fav-panel';
- details.append(head,box);parent.append(details);
+ const sync=document.createElement('button'),status=document.createElement('small');
+ sync.type='button';sync.textContent='Сверить с аккаунтом';status.setAttribute('role','status');
+ status.textContent='Для переноса всех списков нажмите на этом устройстве, затем на другом. При первой сверке избранное объединится.';
+ sync.onclick=async()=>{
+  if(sync.disabled)return;
+  sync.disabled=true;status.textContent='Сверяем списки…';
+  try{
+   status.textContent=await syncFavourites();redraw();
+   for(const b of document.querySelectorAll('.mf-fav-star'))b.refreshFavourite?.();
+  }catch{status.textContent='Сверка недоступна. Список остался в этом браузере.';}
+  finally{sync.disabled=false;}
+ };
+ details.append(head,sync,status,box);parent.append(details);
  let selected='';
  function redraw(){
   box.replaceChildren();
@@ -65,7 +111,7 @@ export function favouritePanel(parent,search){
   box.append(tabs);
   const rows=all.filter(r=>!selected||r.group===selected);
   const note=document.createElement('small');
-  note.textContent=rows.length?'Нажмите на позицию, чтобы найти её среди доступных вариантов.':'Чтобы сохранить позицию в этом браузере, нажмите звезду рядом с результатом поиска. Избранные декоры и конструкции доступны в их разделах.';
+  note.textContent=rows.length?'Нажмите на позицию, чтобы найти её среди доступных вариантов.':'Нажмите звезду рядом с результатом поиска. Избранные декоры и конструкции доступны в их разделах.';
   box.append(note);
   for(const {group,code,label} of rows){
    const b=document.createElement('button');b.type='button';b.textContent=label.includes(code)?label:label+' · '+code;

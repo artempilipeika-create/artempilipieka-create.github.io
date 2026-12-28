@@ -17,6 +17,8 @@ export const upperPush=()=>({article:'70787',mount:'auto',support:'auto',heightM
 // and shelves carry the hardware. Never create a duplicate upper shell.
 export function independentLift(height,options={}){
  return {height,leaves:options.leaves??1,side:'left',divider:false,opening:'lift',push:structuredClone(options.push??upperPush()),
+  ...(options.springSide?{springSide:options.springSide}:{}),...(options.liftMass?{liftMass:structuredClone(options.liftMass)}:{}),
+  ...(options.liftAngle!=null?{liftAngle:options.liftAngle}:{}),
   ...(options.spring?{spring:options.spring}:{}),...(options.massKg!=null?{massKg:options.massKg}:{})};
 }
 export function checkIndependentLift(s){
@@ -313,16 +315,18 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
  }
  if(a.cap){
   const c=a.cap;
-  ranges(c.height,c.shape?18:40,1200,'Высота закладной');ranges(capLength,100,3000,'Длина закладной');
+  if(!!c.panel!==!!c.stock||c.panel&&(![16,18,25].includes(c.stock)||!c.shape||c.shape==='strip'||c.finish||c.shape==='double'&&c.stock!==18))
+   throw Error('Выберите отдельный материал закладной с подходящей толщиной.');
+  ranges(c.height,c.shape?c.stock??18:40,1200,'Высота закладной');ranges(capLength,100,3000,'Длина закладной');
   if(c.shape){
-   const roof=a.upper?mezzanine.depth:s.depth,depth=c.depth??18;
+   const roof=a.upper?mezzanine.depth:s.depth,depth=c.depth??c.stock??18;
    if(s.kitchenModel||!['body','over'].includes(c.fit)||c.length!=null||!['flat','double','angle','vertical','strip'].includes(c.shape))
     throw Error('Проверьте тип закладной и способ примыкания к боковым планкам.');
-   const flat={flat:18,double:36}[c.shape];
+   const flat={flat:c.stock??18,double:36}[c.shape];
    if(flat?c.height!==Math.max(flat,c.stripHeight??0):c.height<40)throw Error('Проверьте высоту закладной и верхней фальшпланки.');
    if(c.shape==='strip'&&(c.stripHeight!=null||c.stripInset!=null||c.seam!=null||c.gapLeft||c.gapRight))
     throw Error('Для верхней фальшпланки выберите стык на схеме.');
-   if(!['vertical','strip'].includes(c.shape))ranges(c.depth,c.shape==='angle'?58:40,1200,'Глубина закладной');
+   if(!['vertical','strip'].includes(c.shape))ranges(c.depth,c.shape==='angle'?40+(c.stock??18):40,1200,'Глубина закладной');
    else if(c.depth!=null)throw Error('Глубина вертикальной планки равна толщине плиты.');
    ranges(c.gapLeft??0,0,2400,'Отступ слева');ranges(c.gapRight??0,0,2400,'Отступ справа');
    ranges(c.inset??0,0,roof-depth,'Отступ от переднего края');
@@ -337,7 +341,7 @@ export function surroundLayout(s,facades,{legacyTrimPosts=false,legacyCapSetback
   minX=Math.min(minX,capX-capLength/2);maxX=Math.max(maxX,capX+capLength/2);
   // Keep the installed depth reserved for the closed front even while
   // the user is drawing a cabinet before choosing its doors.
-  minZ=Math.min(minZ,capPlane-(c.shape?c.depth??18:100));maxZ=Math.max(maxZ,closedPlane,capPlane,c.stripHeight?flushPlane-(c.stripInset??0):capPlane);
+  minZ=Math.min(minZ,capPlane-(c.shape?c.depth??c.stock??18:100));maxZ=Math.max(maxZ,closedPlane,capPlane,c.stripHeight?flushPlane-(c.stripInset??0):capPlane);
  }
  return {sides,...(lowerStrip?{lowerStrip}:{}),bodyTop,upperTop,extensions,steps,ceilingNotes,capLength,capPlane,capX,minX,maxX,minY,minZ,maxZ,frontProjection:lower,width:maxX-minX,depth:maxZ-minZ,height,centerX:(minX+maxX)/2,centerZ:(minZ+maxZ)/2};
 }
@@ -440,6 +444,7 @@ export function surroundParts(s,g,prefix,options={}){
   // Ordinary boards, not the signed three-panel ceiling assembly. Never
   // substitute the old BAZIS fragment or its drilling for these profiles.
   const c=a.cap,y=g.upperTop,w=g.capLength,z=g.capPlane;
+  const t=c.stock??18,panel=c.panel?{thickness:t,body_variant_id:c.panel}:{};
   const edges=c.edge==='none'?'0000':c.edge==='front'?'1000':'1111';
   const upright=['vertical','angle'].includes(c.shape);
   const runs=c.seam?[c.seam,w-c.seam]:[w];
@@ -447,11 +452,11 @@ export function surroundParts(s,g,prefix,options={}){
   for(const [i,length] of runs.entries()){
    const x=left+length/2,prefix='trim-cap-'+(c.finish==='front'?'decor':'board')+'-'+i+'-';
    const label='Закладная под потолок'+(c.seam?' · часть '+(i+1):'')+' · ';
-   if(upright)board(prefix+'vertical',label+'вертикальная планка','back',length,c.height,x,y,z-9,edges);
+   if(upright)board(prefix+'vertical',label+'вертикальная планка','back',length,c.height,x,y,z-t/2,edges,panel);
    if(c.shape!=='vertical'){
-    const d=c.depth-(upright?18:0),front=z-(upright?18:0);
-    board(prefix+'flat',label+'горизонтальная планка','horizontal',length,d,x,y,front-d/2,edges);
-    if(c.shape==='double')board(prefix+'upper',label+'вторая планка','horizontal',length,d,x,y+18,front-d/2,edges);
+    const d=c.depth-(upright?t:0),front=z-(upright?t:0);
+    board(prefix+'flat',label+'горизонтальная планка','horizontal',length,d,x,y,front-d/2,edges,panel);
+    if(c.shape==='double')board(prefix+'upper',label+'вторая планка','horizontal',length,d,x,y+18,front-d/2,edges,panel);
    }
    left+=length;
   }

@@ -21,6 +21,11 @@
   <label for="review-quote" id="review-quote-label" hidden>Версия КП</label>
   <select id="review-quote" hidden></select>
   <section id="review-content" aria-labelledby="review-checks" hidden>
+    <label for="review-unit">Изделие для проверки</label>
+    <select id="review-unit"><option value="">Весь проект</option></select>
+    <p id="review-activity" role="status"></p>
+    <button id="review-refresh" type="button">Сверить редакции</button>
+    <details id="review-updates" hidden><summary></summary><ul></ul></details>
     <h2 id="review-checks">Открытые вопросы</h2>
     <ul id="review-issues"></ul>
     <p id="review-ready" class="notice" hidden>Контрольные вопросы закрыты. Комплект можно зафиксировать.</p>

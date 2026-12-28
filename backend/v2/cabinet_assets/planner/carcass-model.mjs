@@ -658,7 +658,7 @@ export function buildCarcass(input={},options={}){
     for(const p of extras.filter(p=>p.key.startsWith('mezz-door-'))){
       if(s.surround?.upper?.handle)handlePlacement(p.item,s.surround.upper.handle);
       const leaf={...p.item,assistant_carcass:{spec:s,group_id:prefix}};
-      if(s.liftFront){
+      if(s.liftFront||s.surround?.upper?.opening==='lift'&&(s.surround.upper.springSide||s.surround.upper.liftMass||s.surround.upper.liftAngle!=null)){
         const hardware=planLoftHardware(leaf,panels);
         if(hardware.issue)throw Error(p.label+' · '+hardware.issue);
       }

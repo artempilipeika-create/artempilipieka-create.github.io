@@ -173,7 +173,7 @@ export function assignCabinetBlocks(rows,items) {
  const groups=wardrobeGroups(items),byId=new Map();
  for(const g of groups.values())for(const it of g.parts.values()){
   // A joined plinth is one physical board across separate moveable cabinets.
-  if(new Set(it.blank_plinth_run||[]).size>1)continue;
+  if(new Set(it.blank_plinth_run??it.blank_cap_run).size>1)continue;
   byId.set(it.item_id,g);
  }
  for(const it of items){
@@ -193,6 +193,7 @@ export function assignCabinetBlocks(rows,items) {
     const label=panelLabel(board,'plinth',g);
     row.name=label==='Цоколь'?'Общий цоколь':label;
    }
+   if(g&&board.blank_cap_run?.length>1)row.name=board.name;
    // Cross-cabinet fasteners belong to the model rather than either cabinet.
    if(!row.blank_item_id&&ids.some(id=>byId.has(id)))row.name=hardwareLabel(row,ids.map(id=>itemsById.get(id)).filter(Boolean));
    continue;

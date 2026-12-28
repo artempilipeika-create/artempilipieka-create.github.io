@@ -42,7 +42,7 @@ def dimensions(values):
 
 def mark(p):
     pos=str(p.get('pos',''))
-    return pos if re.fullmatch(r'[МMЦСТ]?\d{1,6}(?:[ .-]\d{1,5})?',pos) else '—'
+    return pos if re.fullmatch(r'[МMЦСТЗ]?\d{1,6}(?:[ .-]\d{1,5})?',pos) else '—'
 
 
 def role(p):

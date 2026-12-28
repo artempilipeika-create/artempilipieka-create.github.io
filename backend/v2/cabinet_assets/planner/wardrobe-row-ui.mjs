@@ -1,5 +1,6 @@
 import {PlacementUI} from './furniture-placement-ui.mjs';
 import {rowToeControls} from './wardrobe-row-toe-ui.mjs';
+import {rowCapControls} from './wardrobe-row-cap-ui.mjs';
 import {applyAssistantPlan} from './assistant-model.mjs';
 import {readWardrobeRow,remainingWidth,appendWardrobe,equalWardrobes,prepareWardrobeRow,rowWalls,wallLength} from './wardrobe-row.mjs';
 import {alignmentControls,validateAlignment} from './wardrobe-shelf-alignment.mjs';
@@ -170,6 +171,7 @@ export class WardrobeRowUI{
    equalWardrobes(room,row);this.selected=Math.max(0,Math.min(this.selected,row.cabinets.length-1));
   })));body.append(actions);
   rowToeControls(this,body,select,number);
+  rowCapControls(this,body,select,number);
   const c=row.cabinets[this.selected];
   if(c){
    const editor=node('fieldset'),fields=node('div');fields.className='wardrobe-row-fields';

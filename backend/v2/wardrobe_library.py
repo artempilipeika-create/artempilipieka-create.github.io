@@ -8,14 +8,17 @@ from pydantic import Field, StringConstraints, model_validator
 
 from .assistant_model import (
     CarcassDesign, DrawerBank, Gap, LightingLine, LockIndex, NicheSplit, PanelCutKey,
-    PanelCutList, ShelfLevel, ShelfValue, WardrobeFitting, WardrobeRod,
+    PanelCutList, PanelOpenings, ShelfLevel, ShelfValue, WardrobeFitting, WardrobeRod,
+    SurroundUpper, WardrobeFitKey, WardrobePartFit,
 )
 from .auth_api import StrictModel
 from .constructor_access import require_design
 from .db import transaction
 from .security import error, identity, verified
+from .panel_tapes import PanelTape
+from .panel_grain import PanelGrain
 
-Kind = Literal['wardrobe', 'section', 'kitchen']
+Kind = Literal['wardrobe', 'section', 'kitchen', 'dresser', 'desk', 'mezzanine', 'module']
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Version = Annotated[int, Field(ge=1, le=2147483647)]
 Level = Annotated[int, Field(ge=0, le=10, strict=True)]
@@ -31,14 +34,19 @@ class PanelFinish(StrictModel):
     edges: str | None = Field(default=None, pattern=r'^[01-]{4}$')
     edge_mm: Literal[0.4, 0.8, 1, 2, 3] | None = None
     mounting: Literal['sekura-95388', 'none'] | None = None
+    tapes: list[PanelTape | None] | None = Field(default=None,min_length=4,max_length=4)
+    grain: PanelGrain | None = None
 
 
-class Wardrobe(StrictModel):
-    kind: Literal['wardrobe']
+class Product(StrictModel):
     name: Name
     spec: CarcassDesign
-    materials: dict[Literal['body', 'back', 'front', 'drawer', 'metal'], UUID]
+    materials: dict[Literal['body', 'back', 'front', 'drawer', 'metal', 'plinth'], UUID]
     finishes: dict[PanelCutKey, PanelFinish] = Field(default_factory=dict, max_length=100)
+
+
+class Wardrobe(Product):
+    kind: Literal['wardrobe']
 
     @model_validator(mode='after')
     def wardrobe_only(self):
@@ -48,6 +56,40 @@ class Wardrobe(StrictModel):
             raise ValueError('Нужен распашной шкаф.')
         if 'body' not in self.materials or spec.back and 'back' not in self.materials:
             raise ValueError('Проверьте материалы шкафа.')
+        return self
+
+
+class Furniture(Product):
+    kind: Literal['desk','dresser']
+
+    @model_validator(mode='after')
+    def matching_design(self):
+        spec = self.spec
+        if (spec.workshop or spec.kitchenModel or not getattr(spec, self.kind)
+                or bool(spec.desk) == bool(spec.dresser)):
+            raise ValueError('Выберите соответствующий тип изделия.')
+        if 'body' not in self.materials or spec.back and 'back' not in self.materials:
+            raise ValueError('Проверьте материалы изделия.')
+        return self
+
+
+LightRuns = Annotated[list[LightingLine], Field(min_length=1,max_length=32)]
+
+
+class Mezzanine(StrictModel):
+    kind: Literal['mezzanine']
+    name: Name
+    width: int = Field(ge=100,le=5800,strict=True)
+    depth: int = Field(ge=100,le=1200,strict=True)
+    upper: SurroundUpper
+    machining: dict[PanelCutKey,PanelCutList] = Field(default_factory=dict,max_length=100)
+    lighting: dict[PanelCutKey,LightRuns] = Field(default_factory=dict,max_length=100)
+    cutouts: dict[PanelCutKey,PanelOpenings] = Field(default_factory=dict,max_length=100)
+
+    @model_validator(mode='after')
+    def upper_parts_only(self):
+        if any(not key.startswith('mezz-') for parts in (self.machining,self.lighting,self.cutouts) for key in parts):
+            raise ValueError('В шаблоне допустима только обработка деталей антресоли.')
         return self
 
 
@@ -73,6 +115,9 @@ class Section(StrictModel):
     fittings: list[WardrobeFitting] = Field(max_length=128)
     banks: list[SectionBank] = Field(max_length=22)
     machining: dict[PanelCutKey, PanelCutList] = Field(max_length=100)
+    cutouts: dict[PanelCutKey, PanelOpenings] = Field(default_factory=dict,max_length=100)
+    partFits: dict[WardrobeFitKey,WardrobePartFit] = Field(default_factory=dict,max_length=200)
+    sideLights: dict[Literal['left','right'],LightRuns] = Field(default_factory=dict,max_length=2)
     lighting: dict[PanelCutKey, Annotated[list[LightingLine], Field(min_length=1, max_length=32)]] = Field(max_length=100)
 
     @model_validator(mode='after')
@@ -101,7 +146,27 @@ class KitchenModule(StrictModel):
         return self
 
 
-Template = Annotated[Wardrobe | Section | KitchenModule, Field(discriminator='kind')]
+class LooseModule(StrictModel):
+    kind: Literal['module']
+    name: Name
+    item: dict
+
+    @model_validator(mode='after')
+    def standalone(self):
+        from .three_d_api import FurnitureItem
+        excluded = {'item_id','x','z','rotation','elevation_mm','draft_execution','assistant_carcass',
+                    'blank_binding','kitchen_trim','blank_plinth_notch','blank_gola_runs','blank_plinth_run',
+                    'blank_cap_run','blank_plinth_joint','drawer_kit','installation_checks'}
+        if excluded.intersection(self.item):
+            raise ValueError('Выберите отдельный модуль без привязок к соседним деталям.')
+        part = FurnitureItem.model_validate(dict(self.item,item_id='library'))
+        if part.blank_grain and part.blank_grain.grid:
+            raise ValueError('Непрерывный рисунок сохраняется вместе с изделием.')
+        self.item = part.model_dump(mode='json',exclude_unset=True,exclude=excluded)
+        return self
+
+
+Template = Annotated[Wardrobe | Section | KitchenModule | Furniture | Mezzanine | LooseModule, Field(discriminator='kind')]
 PAGE_SIZE = 12
 
 

@@ -1,11 +1,13 @@
-import {captureFinishes,captureSection,checkedCabinet,copyWardrobe,fillSection,finishPanels,isWardrobe,savedFinishes} from './wardrobe-library.mjs';
+import {captureFinishes,captureSection,checkedCabinet,fillSection,finishPanels,isWardrobe,savedFinishes} from './wardrobe-library.mjs';
+import {productLabels,productKind,saveTitles,productImage,copyProduct,checkedProduct,productSpec,captureUpper,installUpper} from './library-products.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {applyAssistantPlan,prepareAssistantPlan} from './assistant-model.mjs?v=20261211-corner-plinth';
-import {wardrobeSpec,questionnaireMaterialError} from './wardrobe-questionnaire.mjs';
+import {questionnaireMaterialError} from './wardrobe-questionnaire.mjs';
+import {captureModule,freshModule} from './library-products.mjs';
 import {wardrobeDrawing} from './wardrobe-drawing.mjs';
 import {cabinetEnvelope,cabinetPlacementItems,surroundLayout} from './wardrobe-surround.mjs';
 import {MM_TO_WORLD} from './furniture-core.mjs';
-import {snapItem} from './placement.mjs';
+import {snapItem,findSpace} from './placement.mjs';
 import {fetchDrawerBoardDefaults} from './drawer-board-defaults.mjs';
 import {roomReady} from './room-plan.mjs';
 
@@ -15,9 +17,9 @@ const button=(text,onclick,cls='')=>Object.assign(node('button',text,cls),{type:
 const primary=(text,onclick)=>button(text,onclick,'wl-primary');
 const group=(...children)=>{const box=node('div','','wl-actions');box.append(...children);return box;};
 const endpoint=r=>api+'/'+r.id+'?version='+r.version;
-const labels={body:'Корпус',front:'Фасады',back:'Задняя стенка',drawer:'Шуфляды',metal:'Дно и задняя стенка шуфляд'};
+const labels={body:'Корпус',front:'Фасады',back:'Задняя стенка',drawer:'Шуфляды',metal:'Дно и задняя стенка шуфляд',plinth:'Цоколь'};
 const message=e=>({403:'Нужен доступ к конструктору.',409:'Образец изменён или удалён на другом устройстве. Откройте библиотеку заново.',
- 413:'Слишком много данных для одного образца.',422:'Проверьте параметры шкафа и название образца.'})[e.status]||
+ 413:'Слишком много данных для одного образца.',422:'Проверьте параметры изделия и название образца.'})[e.status]||
  (e.status||e.name==='TypeError'?'Не удалось связаться с библиотекой. Повторите попытку.':e.message);
 
 function validateInputs(ui){
@@ -29,6 +31,7 @@ function validateInputs(ui){
 
 function recordFromEditor(ui,kind,name){
  const spec=ui.spec();
+ if(kind==='mezzanine'){checkedCabinet(spec);return {...captureUpper(spec),name};}
  if(kind==='section'){
   checkedCabinet(spec);
   return {...captureSection(spec,ui.activeSection),name};
@@ -38,7 +41,7 @@ function recordFromEditor(ui,kind,name){
  const materials=Object.fromEntries(Object.entries(ui.materials).filter(([,m])=>m?.variant_id).map(([k,m])=>[k,m.variant_id]));
  const options=Object.fromEntries(Object.entries(materials).map(([k,id])=>[k+'MaterialId',id]));
  if(spec.thickness===18)options.drawerMaterialId=materials.body;
- const built=checkedCabinet(spec,options);
+ const built=checkedProduct(kind,spec,options);
  const finishes=ui.mode.value==='update'?captureFinishes(ui.current,built,ui.sourceKeys,ui.materialChanged,ui.resetSideEdges)
   :ui.library.finishes();
  return {kind,name,spec,materials,finishes};
@@ -57,7 +60,7 @@ async function resolveMaterials(bridge,record){
   return card;
  };
  const spec=record.spec,materials={};
- const thickness={body:spec.thickness,back:spec.backThickness||3,front:18,drawer:18,metal:16};
+ const thickness={body:spec.thickness,back:spec.backThickness||3,front:18,drawer:18,metal:16,plinth:18};
  await Promise.all(Object.entries(record.materials).map(async([role,id])=>{
   materials[role]=await resolve(id,thickness[role],role);
  }));
@@ -80,18 +83,18 @@ function sectionSummary(record){
 
 export class WardrobeLibraryUI{
  constructor(ui,footer){
-  this.ui=ui;this.app=ui.app;this.token=0;this.supports=isWardrobe;
+  this.ui=ui;this.app=ui.app;this.token=0;this.supports=spec=>isWardrobe(spec)||Boolean(spec?.desk||spec?.dresser);
   this.style=Object.assign(node('link'),{rel:'stylesheet',href:'/account/planner/wardrobe-library.css'});
   document.head.append(this.style);
   const popup=this.popup=node('dialog');popup.id='wardrobe-library';
   popup.setAttribute('aria-labelledby','wardrobe-library-title');
   popup.addEventListener('close',()=>{if(!popup.open){this.token++;this.endDrag();popup.replaceChildren();}});
   document.body.append(popup);
-  const head=this.header=group(button('Мои изделия',()=>this.browse('wardrobe')),
-    button('Сохранить шкаф',()=>this.save('wardrobe')));
+  const head=this.header=group(button('Мои изделия',()=>this.browse(productKind(ui))),
+    button('Сохранить шкаф',()=>this.save(productKind(ui))));
   head.classList.add('wl-header');
   ui.dialog.querySelector('#assistant-title').after(head);
-  this.saveProduct=button('Сохранить изделие',()=>this.save('wardrobe'),'wl-save-product');
+  this.saveProduct=button('Сохранить изделие',()=>this.save(productKind(ui)),'wl-save-product');
   this.createRoom=button('Перейти к созданию помещения',()=>this.measureRoom(),'assistant-primary wl-create-room');
   footer.append(this.saveProduct,this.createRoom);
   this.events=new AbortController();
@@ -112,14 +115,15 @@ export class WardrobeLibraryUI{
  }
  reset(){
   if(this.app.roomSetup)delete this.app.roomSetup.dialog.dataset.wardrobeReturn;
-  this.token++;this.endDrag();this.popup.close();this.source=null;this.product=null;this.section=null;
+  this.token++;this.endDrag();this.popup.close();this.source=null;this.product=null;this.section=null;this.upper=null;
  }
  dispose(){
   this.reset();this.events.abort();this.unsubscribe?.();this.intro?.remove();this.popup.remove();this.style.remove();
  }
  sync(){
   const ui=this.ui;
-  this.header.hidden=ui.isDresser||ui.isDesk||Boolean(ui.photoPlan?.onDraftSave);
+  this.header.hidden=Boolean(ui.photoPlan?.onDraftSave);
+  this.header.lastElementChild.textContent=saveTitles[productKind(ui)];
   for(const b of this.header.children)b.disabled=ui.busy;
   const beforeRoom=!this.header.hidden&&!roomReady(this.app.adapter.room);
   this.saveProduct.hidden=this.header.hidden||ui.step!==4;
@@ -129,7 +133,7 @@ export class WardrobeLibraryUI{
    ui.manual.hidden=ui.send.hidden=ui.rowButton.hidden=ui.apply.hidden=true;
    if(ui.step===4){
     ui.remaining.hidden=false;
-    ui.remaining.textContent='После замера вы вернётесь к этому шкафу. Сохранить его в «Моих изделиях» можно отдельно.';
+    ui.remaining.textContent='После замера вы вернётесь к анкете. Сохранить изделие в «Моих изделиях» можно отдельно.';
    }
   }
  }
@@ -198,14 +202,16 @@ export class WardrobeLibraryUI{
   finally{this.popup.removeAttribute('aria-busy');}
  }
  save(kind){
-  const ui=this.ui,whole=kind==='wardrobe',index=ui.activeSection;
+  if(kind==='wardrobe')kind=productKind(this.ui);
+  const ui=this.ui,whole=kind!=='section',index=ui.activeSection;
   if(!validateInputs(ui))return;
-  const source=whole?this.product:this.section?.index===index?this.section:null;
-  this.show(whole?'Сохранить шкаф':'Сохранить наполнение секции '+(index+1));
+  const source=kind==='mezzanine'?this.upper:whole?this.product:this.section?.index===index?this.section:null;
+  this.show(whole?saveTitles[kind]:'Сохранить наполнение секции '+(index+1));
   const form=node('form'),label=node('label','Название в «Моих изделиях»'),name=node('input');
-  Object.assign(name,{required:true,maxLength:100,value:source?.name??(whole?ui.cabinetName:'Секция '+(index+1))});
+  Object.assign(name,{required:true,maxLength:100,value:source?.name??(kind==='mezzanine'?'Антресоль · '+ui.cabinetName:whole?ui.cabinetName:'Секция '+(index+1))});
   label.append(name);
-  form.append(label,node('p',whole?'Сохранятся конструкция, материалы и фурнитура. Расстановка в комнате останется в проекте.':
+  form.append(label,node('p',kind==='mezzanine'?'Сохранятся конструкция, наполнение, фасады и обработка антресоли. Ширину и материалы задаст новый шкаф.':
+   whole?'Сохранятся конструкция, материалы и фурнитура. Расстановка в комнате останется в проекте.':
    'Сохранятся все ниши секции. Корпус, материалы и двери возьмём из шкафа, в который установим наполнение.'));
   const actions=group(),create=primary(source?'Сохранить как новый вариант':'Сохранить',null);
   create.type='submit';actions.append(create);
@@ -214,7 +220,7 @@ export class WardrobeLibraryUI{
    const payload=recordFromEditor(ui,kind,name.value.trim());
    const result=await this.app.bridge.request(update?endpoint(source):api,update?'PUT':'POST',payload);
    if(!active())return;
-   this[whole?'product':'section']={...result,name:payload.name,index};
+   this[kind==='mezzanine'?'upper':whole?'product':'section']={...result,name:payload.name,index};
    this.popup.close();
    ui.output.textContent='«'+payload.name+'» '+(update?'обновлено':'сохранено')+' в личной библиотеке. Проект не изменён.';
   });
@@ -232,12 +238,60 @@ export class WardrobeLibraryUI{
   box.append(node('p',text),group(yes,button('Отмена',()=>box.remove())));
   anchor.after(box);yes.focus({preventScroll:true});box.scrollIntoView({block:'nearest'});
  }
+ saveModule(){
+  const {adapter,bridge}=this.app;
+  let item;
+  try{item=captureModule(adapter);}catch(error){this.feedback.textContent=error.message;return;}
+  this.show(saveTitles.module,true);
+  const form=node('form'),label=node('label','Название в «Моих изделиях»'),name=node('input');
+  Object.assign(name,{required:true,maxLength:100,value:item.name.slice(0,100)});
+  label.append(name);
+  const save=primary('Сохранить',null);save.type='submit';
+  form.append(label,node('p','Сохранятся размеры, конструкция и материалы. Координаты и результаты проверок монтажа останутся в проекте.'),
+   group(save,button('Назад',()=>this.browse('module'))));
+  form.onsubmit=e=>{
+   e.preventDefault();
+   this.run(async active=>{
+    if(!name.value.trim())throw Error('Введите название.');
+    await bridge.request(api,'POST',{kind:'module',name:name.value.trim(),item});
+    if(active())this.browse('module');
+   });
+  };
+  this.content.append(form);name.focus();name.select();
+ }
+ placeModule(record){
+  this.run(async active=>{
+   const {adapter,bridge,interaction,scene}=this.app;
+   const draft=await freshModule(record,bridge);
+   if(!active()||!interaction.editable())return;
+   const item=findSpace(draft,adapter.items,adapter.room,adapter.selected,interaction.options());
+   if(!item)throw Error('Нет свободного места для модуля.');
+   if(!interaction.change('Модуль из моих изделий',()=>adapter.insert(item)))throw Error('Проверьте размеры и свободное место.');
+   this.app.sync();scene.fit('selected');
+   this.feedback.textContent='Добавлена копия «'+record.name+'».';
+  });
+ }
  browse(kind,query='',offset=0){
-  const whole=kind==='wardrobe',ui=this.ui;
+  const whole=kind!=='section',ui=this.ui;
   const side=whole&&!ui.dialog.open&&roomReady(this.app.adapter.room);
   const token=this.show(whole?'Мои изделия':'Мои наполнения · секция '+(ui.activeSection+1),side);
-  if(whole)this.content.append(node('p',side?'Перетащите шкаф в комнату или добавьте его на свободное место.':
-    'Откройте независимую копию шкафа. Наполнение отдельной секции доступно на шаге «Наполнение».'));
+  if(whole){
+   const tabs=group();
+   for(const [id,title] of Object.entries(productLabels)){
+    const tab=button(title,()=>this.browse(id));tab.setAttribute('aria-pressed',String(kind===id));tabs.append(tab);
+   }
+   this.content.append(tabs);
+   if(kind==='module'){
+    if(side)this.content.append(primary('Сохранить модуль',()=>this.saveModule()));
+    this.content.append(node('p',side?'Выберите в проекте отдельную плиту или модуль и сохраните образец.':'Откройте «Мои изделия» в комнате для сохранения и размещения отдельных модулей.'));
+   }else if(kind==='mezzanine'){
+    const ready=ui.dialog.open&&!ui.isDesk&&!ui.isDresser&&!ui.isCoupe;
+    if(ready&&ui.fields.surround?.upper)this.content.append(primary('Сохранить антресоль',()=>this.save('mezzanine')));
+    this.content.append(node('p',ready?'Антресоль устанавливается в габарит текущего шкафа. Материалы берутся из его анкеты.':
+     'Для применения откройте анкету распашного шкафа и выберите «Мои изделия» → «Антресоли».'));
+   }else this.content.append(node('p',side?'Перетащите изделие в комнату или добавьте его на свободное место.':
+    'Откройте независимую копию изделия. Наполнение отдельной секции доступно на шаге «Наполнение».'));
+  }
   const search=node('form','','wl-search'),q=node('input');
   Object.assign(q,{type:'search',placeholder:'Поиск по названию',value:query,maxLength:100});
   q.setAttribute('aria-label','Поиск по названию');
@@ -249,7 +303,7 @@ export class WardrobeLibraryUI{
    if(token!==this.token||!this.popup.open)return;
    this.feedback.textContent='';
    if(!result.items.length)list.append(node('p',query?'По этому названию ничего не найдено.':whole?
-     'Здесь появятся ваши шкафы. В анкете нажмите «Сохранить шкаф».':'Выберите секцию и нажмите «Сохранить наполнение секции».'));
+     'В этой группе пока нет образцов. В анкете нажмите «'+saveTitles[kind]+'».':'Выберите секцию и нажмите «Сохранить наполнение секции».'));
    for(const r of result.items)list.append(this.card(r,side,()=>this.browse(kind,query,offset&&result.items.length===1?Math.max(0,offset-12):offset)));
    const pager=group();
    if(offset)pager.append(button('Назад',()=>this.browse(kind,query,Math.max(0,offset-12))));
@@ -260,12 +314,37 @@ export class WardrobeLibraryUI{
  card(r,side,reload){
   const card=node('article'),body=node('div','','wl-detail'),actions=group();
   body.append(node('h3',r.name));
-  if(r.kind==='wardrobe'){
+  if(r.kind==='module'){
+   const {width,height,depth}=r.item;
+   body.append(node('p',r.item.name),node('small',[width,height,depth].join(' × ')+' мм'));
+   if(side)actions.append(primary('Поставить',()=>this.placeModule(r)));
+  }else if(r.kind==='mezzanine'){
+   const ui=this.ui,u=r.upper;
+   body.append(node('p',[r.width,u.height,u.bodyDepth??r.depth].join(' × ')+' мм'),
+     node('small',(u.openFront?'Без фасадов':u.opening==='lift'?'Подъём вверх':'Распашные фасады')+
+       ' · полок '+(u.shelfCounts??[]).reduce((a,b)=>a+b,0)+(u.sharedSides?' · общие стойки':'')));
+   if(ui.dialog.open&&!ui.isDesk&&!ui.isDresser&&!ui.isCoupe){
+    try{
+     const preview=installUpper(ui.fields,r);
+     card.append(illustration(preview.built));
+     actions.append(primary('Вставить в шкаф',()=>this.confirm(body,'Применить образец вместо текущей антресоли? Высота нижнего корпуса составит '+
+       preview.fields.height+' мм. Общая высота шкафа сохранится.','Применить антресоль',()=>{
+       try{
+        const plan=installUpper(ui.fields,r);
+        ui.fields=plan.fields;this.upper=r;
+        if(ui.sourceKeys)ui.sourceKeys=new Map([...ui.sourceKeys].filter(([key])=>!key.startsWith('mezz-')));
+        this.popup.close();ui.view='surround';ui.step=0;ui.changed(true);
+        ui.output.textContent='Антресоль «'+r.name+'» перенесена. Проверьте проект и примените изменения.';
+       }catch(error){this.feedback.textContent=message(error);}
+     })));
+    }catch(error){body.append(node('p',message(error),'wl-feedback'));}
+   }
+  }else if(r.kind!=='section'){
    try{
-    const built=checkedCabinet(r.spec);
-    card.append(illustration(built));
+    const built=checkedProduct(r.kind,r.spec);
+    card.append(r.kind==='wardrobe'?illustration(built):productImage(built));
     body.append(node('p',[built.width,built.envelope.height,built.depth].join(' × ')+' мм'),
-       node('small','Секций · '+r.spec.sections+'   Полок · '+r.spec.sectionShelves.reduce((a,b)=>a+b,0)));
+       node('small','Секций · '+r.spec.sections+'   Полок · '+(r.spec.sectionShelves??[]).reduce((a,b)=>a+b,0)));
     if(side){
      actions.append(primary('Поставить',()=>this.place(r)));
      card.draggable=true;
@@ -274,7 +353,7 @@ export class WardrobeLibraryUI{
     }
     const edit=()=>this.openCopy(r);
     actions.append(button('Открыть копию',()=>{
-     if(this.ui.dialog.open)this.confirm(body,'Открыть новый шкаф по образцу? Несохранённые правки в анкете будут потеряны.','Открыть',edit);
+     if(this.ui.dialog.open)this.confirm(body,'Открыть копию по образцу? Несохранённые правки в анкете будут потеряны.','Открыть',edit);
      else edit();
     }));
    }catch(e){body.append(node('p',message(e)));}
@@ -314,11 +393,11 @@ export class WardrobeLibraryUI{
  }
  openCopy(record){
   this.run(async active=>{
-   const ui=this.ui,fields=copyWardrobe(record);
-   const built=checkedCabinet(wardrobeSpec(fields));
+   const ui=this.ui,fields=copyProduct(record);
+   const built=checkedProduct(record.kind,productSpec(record.kind,fields));
    const materials=await resolveMaterials(this.app.bridge,record);
    if(!active())return;
-   this.popup.close();await ui.open('create','wardrobe',fields.coupeMS161?'ms161':null);
+   this.popup.close();await ui.open('create',record.kind,fields.coupeMS161?'ms161':fields.desk??null);
    if(!ui.dialog.open)return;
    // The default material lookup for a new questionnaire must not race the saved decor.
    ui.epoch++;
@@ -333,7 +412,7 @@ export class WardrobeLibraryUI{
   this.run(async active=>{
    const {adapter,bridge,interaction,scene}=this.app;
    if(!interaction.editable())throw Error('Сначала задайте размеры помещения.');
-   const spec=wardrobeSpec(copyWardrobe(record)),box=surroundLayout(spec);
+   const spec=productSpec(record.kind,copyProduct(record)),box=surroundLayout(spec);
    const excess=box.height+spec.elevation-adapter.room.height;
    if(excess>0)throw Error('До потолка не хватает '+excess+' мм. Откройте копию и уменьшите высоту.');
    const extra=box.width-adapter.room.width;
@@ -343,11 +422,11 @@ export class WardrobeLibraryUI{
    const pending=prepareAssistantPlan(adapter,{action:'create',spec},{
     selectedMaterials:record.materials,finishPanel:finishPanels(record.finishes),rowPosition:position
    });
-   if(!interaction.change('Шкаф из моих изделий',()=>applyAssistantPlan(adapter,pending)))throw Error('Шкаф не добавлен. Проверьте свободное место.');
+   if(!interaction.change('Копия из моих изделий',()=>applyAssistantPlan(adapter,pending)))throw Error('Изделие не добавлено. Проверьте свободное место.');
    scene.cabinetSelection=adapter.selected?.assistant_carcass?.group_id;
    this.app.sync();if(!position)scene.fit('selected');
    this.feedback.textContent='Добавлена копия «'+record.name+'».';
-   adapter.status('Шкаф добавлен из библиотеки. Действие можно отменить.');
+   adapter.status(record.kind==='wardrobe'?'Шкаф добавлен из библиотеки. Действие можно отменить.':'Изделие добавлено из библиотеки. Действие можно отменить.');
   });
  }
  startDrag(event,r){

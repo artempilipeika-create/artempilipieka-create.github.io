@@ -1,4 +1,5 @@
 import {rowToeMode,mergeRowToes,unmergeRowToes} from './wardrobe-plinth-link.mjs';
+import {mergeCaps,unmergeCaps} from './wardrobe-cap-link.mjs';
 import {halfMm} from './part-size.mjs';
 import {localPoint,worldPoint} from './blank-bindings.mjs';
 import {updateBlank} from './blanks-model.mjs?v=20261211-corner-plinth';
@@ -18,6 +19,7 @@ function span(item,start,width){
 
 // Reconstruct editable cabinet segments before resizing a cabinet in an existing row.
 export function splitPlinths(items,include=()=>true){
+ items=unmergeCaps(items,include,span);
  // Earlier generated boards had either no clearance or a 2 mm clearance.
  items=items.map(item=>{
   const meta=item.assistant_carcass;
@@ -112,6 +114,7 @@ function extendUnderTrims(items){
 }
 
 export function joinPlinths(items,include=autoPlinth){
+ if(include===autoPlinth)items=mergeCaps(items,span);
  items=extendUnderTrims(fitCornerSegments(items));
  if(include===autoPlinth)items=mergeRowToes(items,span,autoPlinth);
  const rows=new Map(),replacements=new Map();

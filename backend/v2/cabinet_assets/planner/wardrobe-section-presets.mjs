@@ -3,8 +3,9 @@ import {sectionContents} from './wardrobe-ready-layouts.mjs';
 import {cellGeometry,insertShelves,keysAfterInsertion,setClearHeight} from './wardrobe-cells.mjs';
 import {isFittedRod} from './wardrobe-fittings.mjs';
 import {wardrobeSpec} from './wardrobe-questionnaire.mjs';
-import {captureSection,fillSection} from './wardrobe-library.mjs';
-import {sectionWidths,columnWidths,writeColumnWidths} from './wardrobe-layout.mjs';
+import {captureSection,fillSection,sectionHasLighting} from './wardrobe-library.mjs';
+import {sectionWidths} from './wardrobe-layout.mjs';
+import {mirrorContents} from './library-mirror.mjs';
 import {fitRodDepth,newRod,planRods,rodCatalogue,rodRoom,sameRodCell} from './wardrobe-rods.mjs';
 
 const schemes=[
@@ -84,21 +85,7 @@ function diagram(scheme){
 export function duplicateSection(fields,source,target,mirror=false,keys=null){
  if(source===target)throw Error('Выберите другую секцию.');
  const spec=wardrobeSpec(fields),s=captureSection(spec,source);
- if(mirror){
-  if(s.banks.length||s.fittings.length||Object.keys(s.lighting).length||Object.keys(s.machining).length||Object.keys(s.cutouts).length||Object.keys(s.partFits??{}).length)
-   throw Error('Для секций с шуфлядами, механизмами, обработкой или подсветкой используйте обычную копию.');
-  for(const z of s.splits){
-   if(!z.columns)throw Error('Для этой ниши используйте обычную копию.');
-   const widths=columnWidths(z,sectionWidths(spec)[target]),last=widths.length-1;
-   const locks=(z.columnLocks??[]).map(c=>last-c);
-   z.columns.reverse();z.postFixings?.reverse();
-   for(const r of s.rods)if(r.level===z.level&&r.column!=null)r.column=last-r.column;
-   if(z.lockedLeft)locks.push(1);
-   if(z.lockedRight!=null)locks.push(0);
-   writeColumnWidths(z,widths.reverse(),locks);
-  }
- }
- return fillSection(fields,target,s,keys);
+ return fillSection(fields,target,mirror?mirrorContents(s,sectionWidths(spec)[target]):s,keys);
 }
 export function sectionPresetControls(ui,parent,cell){
  const wrap=el('div');wrap.className='section-presets';
@@ -128,7 +115,7 @@ export function sectionPresetControls(ui,parent,cell){
      ui.changed(true);ui.output.textContent=['Скопировано в секцию '+(i+1)+'.',...result.notes].join(' ');
     }catch(error){feedback.textContent=error.message;}
    };
-   if(!sectionContents(ui.fields,i)){apply();return;}
+   if(!sectionContents(ui.fields,i)&&!sectionHasLighting(ui.fields,i)){apply();return;}
    feedback.replaceChildren(button('Заменить наполнение секции '+(i+1),apply),button('Отмена',()=>feedback.replaceChildren()));
   };
   target.onchange=()=>feedback.replaceChildren();

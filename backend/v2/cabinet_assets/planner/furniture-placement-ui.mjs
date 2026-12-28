@@ -253,7 +253,10 @@ export class PlacementUI{
    const spring=select('Газлифт AKS',[['auto','Авто по массе'],...loftSpringOptions],u.spring??'auto',v=>{if(v==='auto')delete u.spring;else u.spring=v;preview();});
    const mass=el('label','fp-field','Масса створки, кг'),input=numberField('Масса створки, кг',u.massKg??'',.1,.1);
    input.placeholder='Авто';input.max=22;input.oninput=()=>{if(input.value==='')delete u.massKg;else u.massKg=input.valueAsNumber;preview();};
-   mass.append(input);this.bar.append(row(count,spring,mass));
+   const side=select('Установка газлифта',[['auto','Авто'],['left','Слева'],['right','Справа'],['both','С двух сторон']],u.springSide??'auto',v=>{
+    if(v==='auto')delete u.springSide;else u.springSide=v;preview();
+   });
+   mass.append(input);this.bar.append(row(count,spring,side,mass));
   }
   this.options.append(row(size('dx','Вправо, мм',-12000,.25),size('dz','Вперёд, мм',-12000,.25),
     small('Для смещения влево или назад введите отрицательное число.')),drawn,details);

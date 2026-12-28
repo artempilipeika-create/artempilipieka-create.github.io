@@ -21,12 +21,33 @@ export const upperPost=(i,n)=>i===0?'left':i===n?'right':i===n/2?'divider':'divi
 
 // Estimate opening moment per spring. The installation drawing determines
 // the moving bracket's lever arm. Actual finished mass can be entered per leaf.
+export function upperMass(u,width){
+ const parts=u.liftMass;
+ if(!parts)return u.massKg??width*(u.height-3)*18*700/1e9;
+ const {density,panelG,glassG,profileG,handleG,extraG}=parts;
+ if(u.massKg!=null||(panelG==null)===(density==null)||
+    density!=null&&(!Number.isInteger(density)||density<1||density>5000)||
+    panelG!=null&&(!Number.isInteger(panelG)||panelG<0||panelG>22000)||
+    [glassG,profileG,handleG,extraG].some(v=>!Number.isInteger(v)||v<0||v>22000))
+   throw Error('Укажите плотность полотна или его массу и массы комплектующих в граммах без повторного учёта.');
+ const base=panelG??width*(u.height-3)*18*density/1e6;
+ const result=(base+glassG+profileG+handleG+extraG)/1000;
+ if(result<.1||result>22)throw Error('Суммарная масса одной створки должна быть от 0,1 до 22 кг.');
+ return result;
+}
+export function liftSides(u,leaf,choice){
+ if(choice.count===2)return ['left','right'];
+ return [u.springSide??leaf.side];
+}
 export function upperLiftPlan(u,width){
- const h=u.height-3,mass=u.massKg??width*h*18*700/1e9;
+ if(u.liftAngle!=null&&(!Number.isInteger(u.liftAngle)||u.liftAngle<1||u.liftAngle>90))throw Error('Для проверки подъёма задайте угол от 1 до 90°.');
+ if(u.springSide!=null&&!['left','right','both'].includes(u.springSide))throw Error('Выберите сторону установки газлифта.');
+ const h=u.height-3,mass=upperMass(u,width);
  const allowed=Object.entries(kit.springs).filter(([id,s])=>u.height-36>=kit.mounts[s.mount].clearHeight&&
   (!u.spring||u.spring===id)).sort(([,a],[,b])=>a.mount.localeCompare(b.mount)||a.force-b.force);
  const choices=[];
- for(const count of u.leaves===1?[2]:[1,2]){
+ const counts=u.springSide?[u.springSide==='both'?2:1]:u.leaves===1?[2]:[1,2];
+ for(const count of counts){
   for(const [article,spring] of allowed){
    const mount=kit.mounts[spring.mount];
    const needed=Math.ceil(mass*9.81*h*1.1/(2*mount.movingDrop*count));
@@ -40,16 +61,19 @@ export function upperPosts(width,u){
  const add=(i,x)=>posts.set(upperPost(i,u.leaves),x);
  if(u.divider&&u.leaves!==3)posts.set('divider',0);
  for(const leaf of upperLeaves(width,u)){
-  const both=u.opening==='lift'&&upperLiftPlan(u,leaf.width)?.count===2;
-  if((both||leaf.side==='left')&&leaf.index)add(leaf.index,leaf.left);
-  if((both||leaf.side==='right')&&leaf.index<u.leaves-1)add(leaf.index+1,leaf.right);
+  const choice=u.opening==='lift'&&upperLiftPlan(u,leaf.width);
+  const sides=choice?liftSides(u,leaf,choice):[leaf.side];
+  if(sides.includes('left')&&leaf.index)add(leaf.index,leaf.left);
+  if(sides.includes('right')&&leaf.index<u.leaves-1)add(leaf.index+1,leaf.right);
  }
  return posts;
 }
 export function upperLiftNote(u,width){
- const worst=Math.ceil(width/u.leaves)-3,plan=upperLiftPlan(u,worst);
- if(!plan)return u.height-36<185?'Для короткого газлифта AKS нужен проём от 185 мм.':'Проверьте массу и высоту фасада. Усилия выбранных газлифтов недостаточно. Уменьшите створку или включите автоподбор.';
- return 'На створку до '+worst+' мм · '+plan.mass.toFixed(2)+' кг · '+plan.count+' × AKS '+plan.article+' ('+plan.spring.force+' Н). Усилие расчётное, проверьте по массе готового фасада.';
+ const worst=width/(u.leaves||1),w=u.leaves>2?Math.ceil(worst)-3:worst-3;
+ let plan;
+ try{plan=upperLiftPlan(u,w);}catch(e){return e.message;}
+ if(!plan)return u.height-36<185?'Для короткого газлифта AKS нужен проём от 185 мм.':'Проверьте массу и высоту фасада. Усилия выбранных газлифтов недостаточно. Попробуйте две стороны или автоматический подбор.';
+ return 'На створку до '+w+' мм · '+plan.mass.toFixed(3)+' кг · '+plan.count+' × AKS '+plan.article+' ('+plan.spring.force+' Н). Расчётный минимум '+plan.needed+' Н на газлифт. Сверьте с паспортом по массе готового фасада.';
 }
 
 export function isLoftFront(door){
@@ -57,6 +81,26 @@ export function isLoftFront(door){
  if(door.blank_axis==='front'&&meta&&!meta.spec.kitchenModel&&(meta.spec.liftFront??meta.spec.surround?.upper)?.opening==='lift'&&door.item_id.startsWith(meta.group_id+':mezz-door-'))return true;
  return door.blank_axis==='front'&&meta?.spec.kitchenModel==='wall-loft'&&
   /^door-(left|right)$/.test(door.item_id.slice(meta.group_id.length+1));
+}
+// A preview must never imply a drilling template. Accept only the native
+// fragment for the exact side, article and mount in the supplied catalogue.
+export function loftFragmentIssue(parts){
+ for(const row of parts){
+  if(!row.host_blank_id||!row.joined_panel_id)return 'Проверьте крепление механизма к обеим деталям.';
+  let file,sha;
+  if(row.kitchen_loft_hardware==='spring'){
+   const s=kit.springs[row.article],side=row.loft_side;
+   if(s&&['left','right'].includes(side)){
+    file=s.file+' (установка '+(side==='left'?'слева':'справа')+').fr3d';sha=s[side];
+   }
+  }else if(row.kitchen_loft_hardware==='hinge'){
+   const h=row.article===kit.hinge.article?kit.hinge:prime.find(p=>p.article==='112706'&&p.article===row.article);
+   file=h?.file;sha=h?.sha;
+  }
+  if(!file||!sha||row.source_file!==file||row.source_sha256!==sha)
+   return 'Нет подтверждённого фрагмента для выбранной стороны. Производственная присадка заблокирована.';
+ }
+ return '';
 }
 
 export function springPlan(spec){
@@ -103,14 +147,14 @@ export function planLoftHardware(door,items){
  // The paired fronts share a carcass. Each gas spring mounts to its outer side.
  const panel=upper&&upperLeaves(spec.width,upper).find(p=>door.item_id===id+':'+p.key);
  if(upper&&!panel)return {parts,issue:'Проверьте створки антресоли.'};
- const sides=panel?(choice.count===2?['left','right']:[panel.side]):spec.front.swing==='pair'?[door.item_id.slice(prefix.length+5)]:['left','right'];
+ const sides=panel?liftSides(upper,panel,choice):spec.front.swing==='pair'?[door.item_id.slice(prefix.length+5)]:['left','right'];
  let issue='';
  for(const side of sides){
   const post=panel?upperPost(panel.index+Number(side==='right'),upper.leaves):side;
   const middle=spec.liftFront&&post==='divider';
   const host=middle?items.find(item=>item.item_id.startsWith(id+':divider-')&&item.blank_axis==='side'&&Math.abs(at(item).x-top.x)<.01):
    items.find(item=>item.item_id===(upper?.sharedSides&&['left','right'].includes(post)?id+':':prefix)+post);
-  if(middle&&!host){issue='Для двух газлифтов на каждой створке нужна перегородка точно по центру антресоли. Выберите две равные секции.';continue;}
+  if(middle&&!host){issue='Для газлифта на стыке створок нужна перегородка точно по центру антресоли. Выберите две равные секции.';continue;}
   if(!host||host.rotation!==rotation){issue='Для газлифта нужна боковина.';continue;}
   const wall=at(host),sign=side==='left'?1:-1,x=wall.x+sign*host.width/2;
   const fixedY=y-mount.fixedDrop,movingX=x+15*sign,movingY=y-mount.movingDrop;
@@ -129,7 +173,7 @@ export function planLoftHardware(door,items){
   const file=spring.file+' (установка '+(side==='left'?'слева':'справа')+').fr3d';
   parts.push(row({article,file,sha:spring[side]},'spring',x,host,{loft_side:side}));
  }
- return {parts,issue};
+ return {parts,issue:issue||loftFragmentIssue(parts)};
 }
 
 export function loftHardwarePoints(row,door){

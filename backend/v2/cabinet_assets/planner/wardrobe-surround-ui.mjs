@@ -2,9 +2,10 @@ import {gripSelector,pullSetting} from './handle-groups.mjs';
 import {snapPartField} from './part-size.mjs';
 import {plateControls} from './wardrobe-hinge-ui.mjs';
 import {hingeCatalogue,withMountingPlate} from './wardrobe-hinge-layout.mjs';
-import {footHeight,plinthExtension} from './plinth-options.mjs';
+import {footHeight,plinthExtension,trimWidth} from './plinth-options.mjs';
 import {availableRows} from './hardware-fit.mjs';
 import {loftSpringOptions,upperLiftNote,upperLeaves,upperLiftPlan} from './kitchen-loft-hardware.mjs';
+import {liftDetails} from './opening-envelope.mjs';
 import {trimSides,upperPush,upperLayout,independentLift,upperShelfLevels,validateUpperShelves} from './wardrobe-surround.mjs';
 import {defaultBackMount} from './panel-machining.mjs';
 import {bodyWidthEquation,lowerBodyHeight,savedTrimExtension} from './wardrobe-trim-layout.mjs';
@@ -183,6 +184,49 @@ export function toggleVisiblePost(ui,side,on){
   ui.changed(true);
  }
 }
+function capDimensions(ui,box,a,c){
+ const span=()=>ui.fields.width+(c.fit==='over'?trimWidth(a.left)+trimWidth(a.right):0);
+ const max=()=>span()-(c.gapLeft??0),length=()=>max()-(c.gapRight??0);
+ const size=number(ui,box,'Длина закладной от левого отступа, мм',{length:length()},'length',100,max());
+ size.oninput=null;
+ size.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();size.blur();}};
+ for(const [key,title] of [['gapLeft','Отступ слева, мм'],['gapRight','Отступ справа, мм'],['inset','Отступ от переднего края, мм']]){
+  const n=number(ui,box,title,c,key,0,key==='inset'?1200:2400);
+  n.value=c[key]??0;
+  if(key!=='inset'){
+   const update=n.oninput;
+   n.oninput=()=>{update();size.max=max();size.value=length();};
+  }
+  if(key==='gapRight')size.onchange=()=>{
+   if(!size.value||!size.reportValidity()||max()-size.valueAsNumber>2400){size.value=length();return;}
+   c.gapRight=max()-size.valueAsNumber;n.value=c.gapRight;ui.changed();
+  };
+ }
+}
+function capMaterial(ui,box,c){
+ const choices=[['body','Как у корпуса'],['front','Как у фасадов']];
+ if(ui.materialPicker)for(const t of c.shape==='double'?[18]:[16,18,25])choices.push([String(t),'Из каталога · '+t+' мм']);
+ const mode=ui.capPick??c.stock??c.finish??'body';
+ const height=()=>{if(c.shape==='flat')c.height=Math.max(c.stock??18,c.stripHeight??0);};
+ select(ui,box,'Материал закладной',choices,mode,v=>{
+  if(ui.serial)ui.serial.cap=(ui.serial.cap??0)+1;
+  if(ui.materials)delete ui.materials.cap;
+  ui.capPick=Number(v)||null;
+  if(ui.capPick)return;
+  delete c.panel;delete c.stock;
+  if(v==='front')c.finish=v;else delete c.finish;
+  height();
+ });
+ if(!Number(mode)||!ui.materialPicker)return;
+ if(ui.capPick)box.append(el('small','Толщина изменится после выбора декора.'));
+ ui.materialPicker('cap','Отдельная плита закладной',Number(mode),box,m=>{
+  const target=ui.fields.surround?.cap;
+  if(!target||target.shape!==c.shape||Number(m.thickness)!==Number(mode))return;
+  ui.capPick=null;delete target.finish;target.panel=m.variant_id;target.stock=Number(mode);
+  if(target.shape==='flat')target.height=Math.max(target.stock,target.stripHeight??0);
+ });
+}
+
 export function surroundControls(ui){
  const fields=ui.fields,a=fields.surround??={};
  wireSurroundDrag(ui);
@@ -293,6 +337,7 @@ export function surroundControls(ui){
   cap.append(el('small','В 3D нажмите на боковину, чтобы изменить её видимость. Видимая стойка получает скрытый крепёж. Для подъёма до потолка выберите автоматическую длину закладной.'));
  }
  toggle(ui,cap,'Добавить потолочную закладную',Boolean(a.cap&&a.cap.shape!=='strip'),on=>{
+  ui.capPick=null;
   if(on){
    const strip=a.cap;
    a.cap=strip?.shape==='strip'?{shape:'flat',fit:strip.fit,height:strip.height,depth:100,inset:(strip.inset??0)+18,
@@ -307,29 +352,28 @@ export function surroundControls(ui){
  if(a.cap&&!fields.kitchenModel){
   const c=a.cap;
   ceilingGap(ui,cap);
-  select(ui,cap,'Конструкция закладной',[['native','Штатная · три детали'],['flat','Горизонтальная 18 мм'],
+  select(ui,cap,'Конструкция закладной',[['native','Штатная · три детали'],['flat','Горизонтальная '+(c.stock??18)+' мм'],
    ['vertical','Вертикальная'],['angle','Г-образная'],['double','Сдвоенная 18 + 18 мм']],c.shape??'native',shape=>{
+   ui.capPick=null;
    if(shape==='native'){a.cap=ui.originalCap??{height:80};return;}
    if(!c.shape)ui.originalCap=structuredClone(c);
    const next=c.shape?{...c}:{fit:'body',inset:0,gapLeft:0,gapRight:0};
    next.shape=shape;
-   const flat={flat:18,double:36}[shape];
+   if(shape==='double'&&next.stock!==18){delete next.panel;delete next.stock;}
+   const flat={flat:next.stock??18,double:36}[shape];
    next.height=flat?Math.max(flat,c.stripHeight??0):Math.max(40,c.height);
    if(shape==='vertical')delete next.depth;
-   else next.depth=Math.max(shape==='angle'?58:40,c.depth??100);
+   else next.depth=Math.max(shape==='angle'?40+(next.stock??18):40,c.depth??100);
    a.cap=next;
   });
   if(c.shape){
-   const flat={flat:18,double:36}[c.shape];
+   const flat={flat:c.stock??18,double:36}[c.shape];
    if(!flat)number(ui,cap,'Высота закладной, мм',c,'height',40,1200);
-   if(c.shape!=='vertical')number(ui,cap,'Глубина закладной, мм',c,'depth',c.shape==='angle'?58:40,1200);
+   if(c.shape!=='vertical')number(ui,cap,'Глубина закладной, мм',c,'depth',c.shape==='angle'?40+(c.stock??18):40,1200);
    select(ui,cap,'Длина закладной',[['body','По корпусу'],['over','Поверх боковых планок']],c.fit,v=>chooseUpperJoint(a,v));
    fastenerControls(ui,cap,c,'закладной');
-   for(const [key,title] of [['gapLeft','Отступ слева, мм'],['gapRight','Отступ справа, мм'],['inset','Отступ от переднего края, мм']])
-    number(ui,cap,title,c,key,0,key==='inset'?1200:2400);
-   select(ui,cap,'Материал закладной',[['body','Как у корпуса'],['front','Как у фасадов']],c.finish??'body',v=>{
-    if(v==='front')c.finish=v;else delete c.finish;
-   });
+   capDimensions(ui,cap,a,c);
+   capMaterial(ui,cap,c);
    select(ui,cap,'Кромка закладной',[['all','По периметру'],['front','По одной длинной стороне'],['none','Без кромки']],c.edge??'all',v=>{
     if(v==='all')delete c.edge;else c.edge=v;
    });
@@ -350,7 +394,7 @@ export function surroundControls(ui){
     number(ui,cap,'Отступ верхней фальшпланки, мм',c,'stripInset',0,1200);
     if(c.stripSettings)stripFinish(ui,cap,c.stripSettings,'верхней',false);
    }
-   cap.append(el('small','Отступы в глубину считаются от плоскости закрытых фасадов. Закладная и верхняя фальшпланка входят в общую высоту. Отдельные детали из плиты 18 мм. Крепление и присадку уточните при сборке.'));
+   cap.append(el('small','Отступы в глубину считаются от плоскости закрытых фасадов. Закладная и верхняя фальшпланка входят в общую высоту. Плита закладной '+(c.stock??18)+' мм. Крепление и присадку уточните при сборке.'));
    return;
   }
  }
@@ -375,6 +419,44 @@ export function upperFrontTabs(ui){
  }
  ui.form.append(nav);
 }
+function liftSettings(ui,box,u){
+ select(ui,box,'Сторона газлифта на каждой створке',[['auto','Авто по усилию'],['left','Слева'],['right','Справа'],['both','С двух сторон']],
+  u.springSide??'auto',v=>{if(v==='auto')delete u.springSide;else u.springSide=v;});
+ const prior=Number.isFinite(u.massKg)?u.massKg:undefined;
+ toggle(ui,box,'Расчёт массы по составляющим',Boolean(u.liftMass),on=>{
+  if(on){
+   u.liftMass={...(prior!=null?{panelG:Math.round(prior*1000)}:{density:700}),glassG:0,profileG:0,handleG:0,extraG:0};delete u.massKg;
+  }else delete u.liftMass;
+ });
+ if(u.liftMass){
+  const p=u.liftMass;
+  const measure=(text,key,min,max)=>{
+   const field=number(ui,box,text,p,key,min,max);
+   field.onchange=()=>{if(field.validity.valid)ui.render();};
+  };
+  select(ui,box,'Основа створки',[['density','Плотность плиты 18 мм'],['panelG','Взвешенная основа, г']],p.density!=null?'density':'panelG',v=>{
+   if(v==='density'){delete p.panelG;p.density=700;}
+   else{p.panelG=Math.max(0,Math.round((ui.fields.width/u.leaves-3)*(u.height-3)*18*p.density/1e6));delete p.density;}
+  });
+  if(p.density!=null)measure('Плотность плиты, кг/м³','density',1,5000);
+  else measure('Основа без добавок, г','panelG',0,22000);
+  for(const [key,text] of [['glassG','Стекло'],['profileG','Профиль'],['handleG','Ручка'],['extraG','Остальные детали']])measure(text+', г',key,0,22000);
+  box.append(el('small','На одну створку. Укажите только то, что не вошло в массу основы. Для вставок задайте взвешенную основу без них. Поля массы не добавляют рамку, ручку или присадку.'));
+ }else{
+  toggle(ui,box,'Указать массу одной створки',u.massKg!=null,on=>{if(on)u.massKg=Math.min(22,Math.max(.1,Math.round((ui.fields.width/u.leaves-3)*(u.height-3)*.000126)/10));else delete u.massKg;});
+  if(u.massKg!=null)number(ui,box,'Масса створки, кг',u,'massKg',.1,22,'.1');
+  else box.append(el('small','Оценка для плиты 18 мм с плотностью 700 кг/м³. Для другой плотности включите расчёт по составляющим.'));
+ }
+ const angle=el('label','Угол проверки в 3D, °'),input=el('input');
+ Object.assign(input,{type:'number',min:'1',max:'90',step:'1',value:String(u.liftAngle??90),required:true});
+ input.onchange=()=>{
+  if(!input.validity.valid){input.reportValidity();return;}
+  if(input.valueAsNumber===90)delete u.liftAngle;else u.liftAngle=input.valueAsNumber;
+  ui.changed(true);
+ };
+ angle.append(input);box.append(angle);
+ liftDetails(box,u,ui.fields.width);
+}
 export function upperFrontControls(ui){
  const own=!!ui.fields.liftFront||!ui.fields.surround?.upper,box=section(ui.form,'Фасады антресоли');
  if(own){
@@ -397,7 +479,7 @@ export function upperFrontControls(ui){
   if(u.openFront){box.append(el('p','Створки и их фурнитура сняты. Настройки сохраняются для повторной установки.'));return;}
  }
  select(ui,box,'Количество створок',[[1,'Одна'],[2,'Две'],...(own||ui.fields.kitchenModel||u.frame?[]:[[3,'Три'],[4,'Четыре']])],u.leaves,v=>{u.leaves=Number(v);if(u.leaves>2)u.divider=false;});
- if(!own)select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){if(u.handle){delete u.handle;u.push=upperPush();}delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;}});
+ if(!own)select(ui,box,'Как открываются',[['swing','Распашные'],['lift','Вверх на газлифтах']],u.opening,v=>{u.opening=v;if(v==='lift'){if(u.handle){delete u.handle;u.push=upperPush();}delete u.frame;delete u.plate;}else{delete u.spring;delete u.massKg;delete u.liftMass;delete u.springSide;delete u.liftAngle;}});
  if(u.opening==='swing'&&u.leaves===1)select(ui,box,'Петли',[['left','Слева'],['right','Справа']],u.side,v=>{u.side=v;});
  if(u.opening==='swing'&&u.leaves<=2)select(ui,box,'Тип фасада антресоли',[['board','Глухой фасад'],['Z1','Витрина · алюминиевая рамка Z1']],u.frame??'board',v=>{if(v==='Z1'){u.frame='Z1';if(u.handle){delete u.handle;u.push=upperPush();}}else{delete u.frame;delete u.plate;}});
  if(u.opening==='lift'&&!ui.fields.kitchenModel){
@@ -405,8 +487,7 @@ export function upperFrontControls(ui){
    if(upperLeaves(ui.fields.width,u).some(d=>!upperLiftPlan({...u,spring:article},d.width)))throw Error('Газлифт '+article+' не подходит по высоте или усилию. Выберите другой или включите автоподбор.');
   },box);
   select(ui,box,'Газлифт AKS',[['auto','Авто · по массе и высоте'],...springs],u.spring??'auto',v=>{if(v==='auto')delete u.spring;else u.spring=v;});
-  toggle(ui,box,'Указать массу одной створки',Boolean(u.massKg),on=>{if(on)u.massKg=Math.min(22,Math.max(.1,Math.round((ui.fields.width/u.leaves-3)*(u.height-3)*.000126)/10));else delete u.massKg;});
-  if(u.massKg)number(ui,box,'Масса створки, кг',u,'massKg',.1,22,'.1');
+  liftSettings(ui,box,u);
  }
  if(!u.frame&&u.opening==='swing'&&!ui.fields.kitchenModel){
   const handles=el('details');handles.open=Boolean(u.handle);

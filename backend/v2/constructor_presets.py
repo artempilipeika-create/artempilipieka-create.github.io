@@ -190,8 +190,58 @@ def prepare(conn, uid, item, entry=None):
     return (*args,item.name,json.dumps(item.settings,allow_nan=False),item.preferred)
 
 
+class FavouriteKey(StrictModel):
+    group: Literal['fix','hinge','handle','runner','profile','other','material','pattern']
+    code: str=Field(min_length=1,max_length=255)
+
+
+class Favourite(FavouriteKey):
+    label: str=Field(max_length=200)
+
+
+class FavouritePatch(StrictModel):
+    account: UUID
+    add: list[Favourite]=Field(max_length=1500)
+    remove: list[FavouriteKey]=Field(max_length=1500)
+
+    @model_validator(mode='after')
+    def unique_keys(self):
+        entries=[*self.add,*self.remove]
+        if (len({(r.group,r.code) for r in entries}) != len(entries)
+            or any(not r.code.strip() or '\x00' in r.code for r in entries)
+            or any('\x00' in r.label for r in self.add)):
+            raise ValueError('Проверьте список избранного.')
+        return self
+
+
 def router(settings):
     api=APIRouter(prefix='/api/v2/constructor-presets')
+
+    @api.post('/favourites')
+    def favourites(patch:FavouritePatch,request:Request):
+        with transaction(settings) as conn:
+            uid=owner(conn,request)
+            if str(uid)!=str(patch.account):
+                error(409,'FAVOURITE_ACCOUNT_CHANGED')
+            conn.execute('''INSERT INTO mf_constructor_favourites(owner_user_id) VALUES (%s)
+                            ON CONFLICT (owner_user_id) DO NOTHING''',(uid,))
+            prior=conn.execute('''SELECT entries FROM mf_constructor_favourites
+                                 WHERE owner_user_id=%s FOR UPDATE''',(uid,)).fetchone()['entries']
+            # Only send differences against this device's last successful sync.
+            # An unchanged list from another browser cannot undo a removal.
+            removed={(row.group,row.code) for row in patch.remove}
+            result={(row.group,row.code):row.model_dump() for row in patch.add}
+            for entry in prior:
+                key=(entry['group'],entry['code'])
+                if key not in removed:
+                    result.setdefault(key,entry)
+            if len(result)>1500:
+                error(409,'FAVOURITE_LIMIT')
+            items=list(result.values())
+            if items!=prior:
+                conn.execute('''UPDATE mf_constructor_favourites SET entries=%s::jsonb,updated_at=now()
+                                WHERE owner_user_id=%s''',(json.dumps(items,ensure_ascii=False),uid))
+            return {'items':items}
 
     @api.get('')
     def listing(request:Request,product:Product,part:Part):

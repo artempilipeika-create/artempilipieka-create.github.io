@@ -3,6 +3,7 @@ import {magicOffset} from './kitchen-magic-corner.mjs';
 import {drawerStroke,foldPose,hingePose,slidingKey,viewingDoor} from './wardrobe-clearance.mjs';
 import {poseDishwasher} from './kitchen-machines.mjs';
 import {poseLoftHardware} from './kitchen-loft-mesh.mjs';
+import {poseVento} from './vento-preview.mjs';
 export {slidingKey as drawerKey};
 const rad=Math.PI/180,unit=.001;
 const advance=(value,target,amount)=>value<target?Math.min(target,value+amount):Math.max(target,value-amount);
@@ -13,6 +14,7 @@ export class WardrobeMotion{
     if(!keepPinned)this.pinned=new Map();
     this.id=null;this.open=false;this.door=0;this.extension=0;
     this.angles=new Map();this.defaultDegrees=90;this.leaf=null;this.drawer=null;
+    this.vento=new Map();
     this.contact=null;this.message='';this.limit=1;
     this.requested=null;this.shown=null;this.lastTime=null;this.changed=true;
     this.hostKey=null;this.hostLimit=1;this.innerExtension=0;
@@ -50,7 +52,15 @@ export class WardrobeMotion{
   setDegrees(id,degrees){
     this.angles.set(id,degrees);this.leaf=id;this.door=1;this.changed=true;
   }
-  close(){this.open=false;this.requested=null;this.contact=null;this.message='';this.changed=true;}
+  setVento(id,angle){
+    if(!this.open||!Number.isFinite(angle))return;
+    this.vento.set(id,{target:Math.max(0,Math.min(90,angle)),current:this.vento.get(id)?.current??0});
+    this.changed=true;
+  }
+  close(){
+    this.open=false;this.requested=null;this.contact=null;this.message='';this.changed=true;
+    for(const state of this.vento.values())state.target=0;
+  }
   toggleDrawer(key,limit=1){
     if(!this.open||!key)return;
     this.requested=this.requested===key||this.requested==='0-2'&&key===this.hostKey?null:key;
@@ -60,6 +70,15 @@ export class WardrobeMotion{
     const dt=this.lastTime==null?0:Math.min(80,Math.max(0,time-this.lastTime));
     if(this.coupeTarget)return this.stepCoupe(time,dt,reduced);
     const oldDoor=this.door,oldExtension=this.extension,oldShown=this.shown,oldInner=this.innerExtension;
+    let deploying=false,lowered=false;
+    for(const state of this.vento.values()){
+      const before=state.current;
+      if(reduced)state.current=state.target;
+      else if(this.door===1||state.target<state.current)state.current=advance(state.current,state.target,dt*90/950);
+      if(state.current!==before)this.changed=true;
+      if(state.current!==state.target)deploying=true;
+      if(state.current)lowered=true;
+    }
     const inner=this.hostKey&&this.requested==='0-2';
     const target=inner?this.hostKey:this.requested,limit=inner?this.hostLimit:this.limit;
     // Keep the outside front open while the inner runner moves in either direction.
@@ -69,7 +88,7 @@ export class WardrobeMotion{
     }else if(!inner&&this.innerExtension){
       this.innerExtension=advance(this.innerExtension,0,dt/300);
     }else{
-      if(this.open||!this.extension)this.door=advance(this.door,Number(this.open),dt/380);
+      if(this.open||!this.extension&&!lowered)this.door=advance(this.door,Number(this.open),dt/380);
       if(this.shown!==target){
         this.extension=advance(this.extension,0,dt/(this.shown==='magic'?1350:300));
         if(!this.extension)this.shown=target;
@@ -82,7 +101,7 @@ export class WardrobeMotion{
     if(!this.open&&!this.door&&!this.extension)this.id=null;
     this.dirty=this.changed||oldDoor!==this.door||oldExtension!==this.extension||oldShown!==this.shown||oldInner!==this.innerExtension;
     this.changed=false;
-    const moving=this.door!==Number(this.open)||this.shown!==target||this.extension!==(target?limit:0)||this.innerExtension!==(inner?this.limit:0);
+    const moving=deploying||this.door!==Number(this.open)||this.shown!==target||this.extension!==(target?limit:0)||this.innerExtension!==(inner?this.limit:0);
     this.lastTime=moving?time:null;
     return moving;
   }
@@ -129,6 +148,9 @@ export class WardrobeMotion{
       if(!g)continue;
       const active=Boolean(this.id)&&it.assistant_carcass?.group_id===this.id;
       if(!active&&!g.userData.wardrobePosed)continue;
+      if(it.item_id.endsWith(':top')&&it.assistant_carcass?.spec?.fittings?.length){
+        poseVento(g,active?this.vento:null);g.userData.wardrobePosed=active;
+      }
       if(g.slidingKit){
         const kit=g.slidingKit;
         // Show the actual sliding path and any blocked leaves during drawer checks.
@@ -185,5 +207,6 @@ export class WardrobeMotion{
 
 function layoutKey(items,room){
   return JSON.stringify([room?.width,room?.depth,room?.height,room?.features,room?.measurements?.contour,
-    items.map(it=>[it.item_id,it.width,it.depth,it.height,it.x,it.z,it.elevation_mm,it.rotation,it.blank_front_frame])]);
+    items.map(it=>[it.item_id,it.width,it.depth,it.height,it.x,it.z,it.elevation_mm,it.rotation,it.blank_front_frame,
+      it.item_id?.endsWith(':top')?it.assistant_carcass?.spec?.fittings:null])]);
 }

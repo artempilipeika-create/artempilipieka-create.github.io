@@ -541,6 +541,8 @@ def prepare_or_unavailable(conn, project, workspace, quote):
 
 def router(settings):
     api = APIRouter(prefix='/api/v2')
+    from .project_review_updates import register, latest_updates
+    register(api,settings,review_project,module_id)
 
     @api.get(PROJECT+'/technologists')
     def technologists(project_id:UUID,request:Request):
@@ -578,6 +580,7 @@ def router(settings):
             quote = quote_row(conn,project_id,quote_id) if quote_id else None
             data,_,_ = prepare_or_unavailable(conn,project,load_sales(conn,project_id),quote)
             data['quotes'] = recent_quotes(conn,project_id)
+            data['since_release'] = latest_updates(conn,project)
             return data
 
     @api.get(PROJECT+'/native')

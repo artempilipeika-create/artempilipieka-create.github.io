@@ -1,4 +1,5 @@
 import {meshReady} from './mesh-source.mjs';
+import {ventoPreviewPart} from './vento-preview.mjs';
 import * as THREE from './vendor/three.module.js';
 import shapes from './wardrobe-fitting-meshes.json' with {type:'json'};
 import {isFittedRod,panelFittings} from './wardrobe-fittings.mjs';
@@ -50,6 +51,7 @@ export function buildFittingMeshes(factory,group,it,ghost){
      const roof=it.assistant_carcass.spec.height-it.assistant_carcass.spec.thickness;
      const mesh=factory.mesh(group,role,g,key,r.x-ax+(p.f??0)*delta,r.y-ay-roof,r.z-az,null,ghost);
      mesh.userData.article=r.p.article;mesh.userData.fittingId=r.id;
+     ventoPreviewPart(mesh,r,i);
      if(p.stretch&&isFittedRod(r)){
        // Only the continuous bar can carry hangers. The two holder types have different drops.
        if(!g.boundingBox)g.computeBoundingBox();

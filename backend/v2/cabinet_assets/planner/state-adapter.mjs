@@ -77,6 +77,7 @@ export class StateAdapter{
   }
   replace(it){if(!this.items.some(x=>x.item_id===it.item_id))return;applyChanges(this,[it]);}
   remove(id){
+    if(this.items.some(i=>i.item_id===id&&i.assistant_carcass?.row?.capGroup))throw Error('Сначала разделите общую закладную в разделе «Шкафы вдоль стены».');
     assertRemovable(this.items,id);
     const idx=this.items.findIndex(x=>x.item_id===id),trim=this.items[idx]?.kitchen_trim;
     if(idx>=0){
