@@ -253,6 +253,7 @@ export class AssistantUI{
  configureSteps(){
   const hidden=this.isDesk||this.isDresser||this.isCoupe||!!this.photoPlan;
   this.sheetActions=!hidden;
+  this.dialog.toggleAttribute('data-wardrobe-sheet',this.sheetActions);
   this.compactSteps=!hidden&&compactSteps(this.app?.bridge?.userId?.());
   this.steps.forEach((b,i)=>{
    b.hidden=this.isDesk&&i>0&&i<4||this.compactSteps&&i===1;
