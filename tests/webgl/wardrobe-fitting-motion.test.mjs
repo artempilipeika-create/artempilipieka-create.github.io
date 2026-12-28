@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import meshes from '../../backend/v2/cabinet_assets/planner/wardrobe-fitting-meshes.json' with {type:'json'};
-import {buildCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
+import {buildCarcass,placeCarcass} from '../../backend/v2/cabinet_assets/planner/carcass-model.mjs';
 import {wardrobeDrawing} from '../../backend/v2/cabinet_assets/planner/wardrobe-drawing.mjs';
 import {newWardrobe,wardrobeSpec} from '../../backend/v2/cabinet_assets/planner/wardrobe-questionnaire.mjs';
-import {defaultFitting,fittingCatalogue,fittingTransfer,planFitting,oppositeFitting,supportedFame} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
-import {fameAxisDrop,fittingLimits,fittingSupport,fittingPlacement,alternativeFame,occupiedHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-fitting-motion.mjs';
+import {defaultFitting,fittingCatalogue,fittingTransfer,nativeFittings,planFitting,oppositeFitting,supportedFame} from '../../backend/v2/cabinet_assets/planner/wardrobe-fittings.mjs';
+import {fameAxisDrop,fameAxisRange,fittingLimits,fittingSupport,fittingPlacement,alternativeFame,occupiedHardware} from '../../backend/v2/cabinet_assets/planner/wardrobe-fitting-motion.mjs';
 import {rodLightRuns} from '../../backend/v2/cabinet_assets/planner/wardrobe-lighting.mjs';
 import {freePosition,hardwareCard,placementProblem} from '../../backend/v2/cabinet_assets/planner/personal-hardware.mjs';
 const a={section:0,level:0},b={section:1,level:0};
@@ -34,6 +34,34 @@ test('axis, bearing widths and depth limits match all twelve supplied FAME model
   checked++;
  }
  assert.equal(checked,12);
+});
+test('FAME/3 accepts a whole centreline from a legacy offset, preserves half-mm mounts and snaps the axis during drag',()=>{
+ const f=fields('113673-side'),source=f.fittings[0],drop=fameAxisDrop('spanSide');
+ Object.assign(source,{offset:194,frontInset:281});
+ const before=build(f),fit=before.fittings[0],limits=fittingLimits(fit.p,fit.room);
+ const legacy=fameAxisRange(limits,fit.offset+drop);
+ assert.equal(fit.offset+drop,207.5);
+ for(const mm of [207.5,150])assert.equal((mm-legacy.min)%legacy.step,0);
+ const spec=JSON.parse(JSON.stringify({...f,fittings:[{...source,offset:150-drop}]}));
+ const built=build(spec),rod=built.fittings[0],range=fameAxisRange(limits,rod.offset+drop);
+ assert.equal(rod.offset,136.5);
+ assert.equal(rod.room.high-(rod.y-drop),150);
+ assert.equal(range.step,1);
+ assert.equal((150-range.min)%range.step,0);
+ function exportedY(model,fields){
+  const position={x:650,z:1100,rotation:90,elevation_mm:113};
+  const meta={group_id:'qa',spec:wardrobeSpec(fields),position};
+  return nativeFittings(placeCarcass(model,position).map(it=>({...it,assistant_carcass:meta})))[0].position.y;
+ }
+ assert.equal(exportedY(built,spec)-exportedY(before,f),57.5);
+ const drawing=wardrobeDrawing(built,'sections',0,null,null,{editor:true,dimensions:true,level:0,fameId:rod.id});
+ assert.match(drawing.svg,/data-fame-dimension="[^"]+"[^>]*><path[^>]+><text[^>]+>150<\/text>/);
+ for(const [delta,expected] of [[0,150],[1.2,151],[-3000,range.min],[3000,range.max]]){
+  const {item}=fittingPlacement(spec,spec.fittings[0],a,{axis:rod.y-delta,snapFameAxis:true});
+  assert.equal(item.offset+drop,expected);
+  assert.equal(item.frontInset,281);
+ }
+ assert.equal(source.offset,194);
 });
 test('a wider niche proposes real long stock with the same finish and never changes the original',()=>{
  const f=fields(),source=f.fittings[0];

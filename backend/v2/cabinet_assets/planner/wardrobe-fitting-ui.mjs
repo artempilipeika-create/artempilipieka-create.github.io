@@ -3,7 +3,7 @@ import {adjustableHeight,defaultFitting,fittingCatalogue,isFittedRod,planFitting
 import {planRods,sameRodCell,rodRoom} from './wardrobe-rods.mjs';
 import {fittingTransfer,oppositeFitting} from './wardrobe-fittings.mjs';
 import {splitAt} from './wardrobe-layout.mjs';
-import {fameAxisDrop,fittingLimits,fittingSupport,occupiedHardware,checkFameMounts,reflectedFitting} from './wardrobe-fitting-motion.mjs';
+import {fameAxisDrop,fameAxisRange,snapFameOffset,fittingLimits,fittingSupport,occupiedHardware,checkFameMounts,reflectedFitting} from './wardrobe-fitting-motion.mjs';
 import {mountDetails} from './rod-mounts.mjs';
 import {verifiedInstallation} from './fitting-installation.mjs';
 import {components,fittingDepth,moveFitting} from './wardrobe-fitting-drag.mjs';
@@ -25,6 +25,10 @@ function card(key,p,select){
    holder.alt=component.name+' · '+component.sku;holder.title=holder.alt;holder.loading='lazy';photos.append(holder);
  }
  b.append(photos,el('span',p.name),el('small','AKS '+p.article+(p.seriesPhoto?' · Фото серии':'')));return b;
+}
+function setFixed(input,locked){
+ input.disabled=!!locked;
+ if(locked)input.dataset.unavailable='true';
 }
 function number(box,label,value,max,save){
  const field=el('label',label),input=el('input');input.type='number';input.min=0;input.max=max;input.step=1;input.value=value;input.setAttribute('aria-label',label);
@@ -247,15 +251,18 @@ export function fittingControls(ui,parent,cell,fame=false){
    }
    if(adjustment){
     const offset=number(box,p.mount==='tray'?'От низа ниши, мм':'От верха ниши, мм',v.offset,limits?.max??3000,n=>edit({offset:n}));
-    offset.min=limits?.min??0;offset.disabled=!!v.lockHeight;
+    offset.min=limits?.min??0;setFixed(offset,v.lockHeight);
     if(fame){
-     const pos=number(box,'От верха ниши до оси FAME, мм',v.offset+axis,(limits?.max??3000)+axis,n=>edit({offset:n-axis}));
-     pos.min=(limits?.min??0)+axis;pos.disabled=!!v.lockHeight;
+     offset.step=.5;
+     const value=v.offset+axis,range=fameAxisRange(limits,value);
+     const pos=number(box,'От верха ниши до оси FAME, мм',value,range.max,n=>edit({offset:n-axis}));
+     pos.min=range.min;pos.step=range.step;setFixed(pos,v.lockHeight);
+     pos.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();pos.blur();}};
     }
     box.append(button(v.lockHeight?'Снять фиксацию высоты':'Зафиксировать высоту',()=>edit({lockHeight:v.lockHeight?null:true})));
    }else if(fame)box.append(el('small','От опорной плиты до оси FAME · '+axis+' мм. Высота задана держателями.'));
    const depth=number(box,'От переднего края, мм',v.frontInset??plan?.depth??0,limits?.far??1200,n=>edit({frontInset:n}));
-   depth.min=limits?.near??0;depth.disabled=!!v.lockDepth;
+   depth.min=limits?.near??0;setFixed(depth,v.lockDepth);
    if(plan){
     const horizontal=horizontalLimits(p,plan.width);
     if(horizontal&&horizontal.max>=horizontal.min){
@@ -355,12 +362,16 @@ export function fittingControls(ui,parent,cell,fame=false){
        }else if(fame&&replaceRod){
          const old=planRods({...f,rods:ordinary.filter(v=>v.id===replaceRod)},levels)[0];
          if(old.circuit&&p.lightSystem)item.circuit=old.circuit;
-         if(p.mount==='spanSide')item.offset=Math.max(0,Math.round(old.high-old.y));
+         if(p.mount==='spanSide')item.offset=old.high-old.y-fameAxisDrop(p.mount);
          item.frontInset=Math.round(old.rear+old.usableDepth-old.z);
        }else if(fame&&inCell.length){
          const previous=ui.previewBuilt?.fittings?.filter(v=>sameRodCell(v,cell)&&v.p.category==='rods')??[];
-         if(p.mount==='spanSide')item.offset=Math.round(Math.max(item.offset,...previous.map(v=>v.room.high-v.box[0][1]))+100);
+         if(p.mount==='spanSide')item.offset=Math.max(item.offset,...previous.map(v=>v.room.high-v.box[0][1]))+100;
          else if(previous.length)item.frontInset=Math.max(20,Math.min(...previous.map(v=>v.depth))-55);
+       }
+       if(!selected&&p.mount==='spanSide'){
+         const limits=fittingLimits(p,rodRoom(f,item,levels));
+         if(replaceRod||(item.offset>=limits.min&&item.offset<=limits.max))item.offset=snapFameOffset(item.offset,limits);
        }
        if(fame&&!selected&&!replaceRod&&ordinary.length&&p.mount==='spanSide'){
          const rods=planRods({...f,rods:ordinary},levels);

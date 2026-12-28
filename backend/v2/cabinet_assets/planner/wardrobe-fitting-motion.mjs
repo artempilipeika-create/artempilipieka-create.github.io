@@ -9,6 +9,17 @@ import {planRods,rodRoom,sameRodCell} from './wardrobe-rods.mjs';
 // contour, excluding the decorative insert. Geometry tests compare it with
 // every shipped mesh. No part of this table specifies drilling coordinates.
 export const fameAxisDrop=mount=>mount==='spanSide'?13.5:mount==='spanTop'?58:null;
+// Older projects can have a whole mounting offset and a half-mm axis.
+// Keep that position valid until the user actually changes the height.
+export function fameAxisRange(limits,value){
+ const drop=fameAxisDrop('spanSide'),min=(limits?.min??0)+drop,max=(limits?.max??3000)+drop;
+ return Number.isInteger(value)?{min:Math.ceil(min),max:Math.floor(max),step:1}:{min,max,step:.5};
+}
+export function snapFameOffset(offset,limits){
+ const drop=fameAxisDrop('spanSide'),wanted=Math.round(offset+drop);
+ const {min,max}=fameAxisRange(limits,wanted);
+ return min>max?limits.min:Math.min(max,Math.max(min,wanted))-drop;
+}
 export function fittingLimits(p,room){
  const [a,b]=p.bounds,[,y,z]=p.anchor,h=room.high-room.low,bottom=p.mount==='tray';
  return {
@@ -86,7 +97,8 @@ export function fittingPlacement(spec,source,target,request={},levels,parts){
   const limit=fittingLimits(p,room);
   if(limit.max<limit.min)throw Error('Недостаточно высоты для установки '+p.article+'.');
   const wanted=p.mount==='tray'?axis-room.low:room.high-axis;
-  item.offset=Math.min(limit.max,Math.max(limit.min,Math.round(wanted)));
+  item.offset=p.mount==='spanSide'&&request.snapFameAxis?snapFameOffset(wanted,limit):
+   Math.min(limit.max,Math.max(limit.min,Math.round(wanted)));
  }
  if(!copy&&source.lockHeight&&sameRodCell(source,target)&&axis!=null)
   throw Error('Сначала снимите фиксацию высоты.');

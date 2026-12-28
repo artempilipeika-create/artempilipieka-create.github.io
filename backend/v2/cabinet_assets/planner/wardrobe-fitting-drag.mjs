@@ -86,7 +86,7 @@ export function wireFittingDrag(ui){
   const {matrix:m,axis,scale,copy}=drag,dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   const deltaY=m.b*dx+m.d*dy;
   const deltaX=m.a*dx+m.c*dy;
-  return {dx:deltaX,dy:deltaY,params:{axis:axis-deltaY/scale,x:drag.placementX+deltaX/scale,copy:copy||e.ctrlKey||e.metaKey}};
+  return {dx:deltaX,dy:deltaY,params:{axis:axis-deltaY/scale,snapFameAxis:true,x:drag.placementX+deltaX/scale,copy:copy||e.ctrlKey||e.metaKey}};
  }
  root.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;

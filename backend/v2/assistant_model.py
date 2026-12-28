@@ -1290,11 +1290,20 @@ class WardrobeFitting(StrictModel):
     level: LockIndex
     column: ColumnIndex | None = Field(default=None,exclude_if=lambda v:v is None)
     opening: LockIndex | None = Field(default=None,exclude_if=lambda v:v is None)
-    offset: int = Field(default=0,ge=0,le=3000,strict=True)
+    offset: StrictMillimetres = Field(default=0,ge=0,le=3000,multiple_of=.5)
     frontInset: int | None = Field(default=None,ge=0,le=1200,strict=True,exclude_if=lambda v:v is None)
     circuit: LightCircuitKey | None = Field(default=None,exclude_if=lambda v:v is None)
     lockHeight: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
     lockDepth: Literal[True] | None = Field(default=None,exclude_if=lambda v:v is None)
+
+    @model_validator(mode='after')
+    def offset_precision(self):
+        # A whole-mm FAME axis with side holders needs a half-mm anchor (13.5 mm drop).
+        if isinstance(self.offset, float):
+            product = WARDROBE_FITTINGS.get(self.variant, {})
+            if product.get('mount') != 'spanSide' or product.get('series') != 'FAME':
+                raise ValueError('Укажите отступ механизма в целых миллиметрах.')
+        return self
 
 
 class DoorStraightener(StrictModel):

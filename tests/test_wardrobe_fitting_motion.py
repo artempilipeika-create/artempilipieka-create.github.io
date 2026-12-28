@@ -2,7 +2,7 @@
 import pytest
 from pydantic import ValidationError
 
-from backend.v2.assistant_model import CarcassDesign
+from backend.v2.assistant_model import CarcassDesign, WardrobeFitting
 from backend.v2.three_d_document import hardware_for
 from backend.v2.wardrobe_lighting_kit import WARDROBE_FITTINGS, project_lighting_kits
 
@@ -23,6 +23,21 @@ def test_locks_keep_fame_holders_and_correct_lengths():
     for invalid in [dict(items[0], lockHeight=True), dict(items[1], lockDepth=True)]:
         with pytest.raises(ValidationError):
             CarcassDesign(**SPEC, fittings=[invalid])
+
+
+def test_fame_side_axis_round_trip_preserves_half_mm_anchor_and_legacy_positions():
+    rail = dict(id='rail', variant='113673-side', section=0, level=0, offset=136.5, lockHeight=True)
+    legacy = dict(rail, id='legacy', level=1, offset=194)
+    source = CarcassDesign(**SPEC, fittings=[rail, legacy])
+    saved = CarcassDesign.model_validate_json(source.model_dump_json()).model_dump()['fittings']
+    assert saved == [rail, legacy]
+    assert saved[0]['offset'] + 13.5 == 150
+    assert isinstance(saved[1]['offset'], int)
+    for bad in [dict(rail, offset=n) for n in (136.25, -0.5, 3000.5, '136.5', True)] + [
+        dict(rail, variant='113675-top'), dict(rail, variant='115597'), dict(rail, frontInset=281.5)
+    ]:
+        with pytest.raises(ValidationError):
+            WardrobeFitting(**bad)
 
 
 def test_rod_circuit_requires_declared_light_and_is_not_counted_per_panel(monkeypatch):
