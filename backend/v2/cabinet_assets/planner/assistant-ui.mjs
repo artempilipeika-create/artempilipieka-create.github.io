@@ -733,12 +733,23 @@ export class AssistantUI{
   }catch(e){return e.message;}
  }
  go(index){if(index===1&&this.compactSteps){index=2;this.interior='shelf';}if(this.busy||index<0||index>4)return;
-  // Materials can be browsed with the current shelf layout. Saving still validates the full model.
-  const browsingMaterials=index===4&&this.step===2&&!this.isDesk&&!this.isDresser;
+  // Materials can be browsed while editing filling or fronts. Saving still validates the full model.
+  const browsingMaterials=index===4&&(this.step===2||this.step===3)&&!this.isDesk&&!this.isDresser;
+  const fromFronts=browsingMaterials&&this.step===3;
+  const widths=fromFronts&&this.form?.querySelector?.('[data-pending-widths]');
+  if(widths){
+   const msg='Чтобы сохранить введённые размеры, нажмите «Применить ширины» или верните прежний режим ширины фасадов.';
+   this.output.textContent=msg;
+   for(let p=widths.parentElement;p&&p!==this.form;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+   let note=widths.querySelector('[data-width-notice]');
+   if(!note){note=el('p');note.dataset.widthNotice='';note.setAttribute('role','alert');widths.prepend(note);const clear=()=>{note.remove();widths.removeEventListener('input',clear);widths.removeEventListener('click',clear);};widths.addEventListener('input',clear);widths.addEventListener('click',clear);}
+   note.textContent=msg;note.scrollIntoView({block:'center'});
+   return;
+  }
   const invalid=this.form?.querySelector?.('input:invalid');if(!browsingMaterials&&invalid){invalid.reportValidity();return;}
   if(!browsingMaterials&&!this.isDresser&&index>this.step && !(index===3&&(this.fields.front||this.fields.drawerBanks?.some(Boolean)||trimSides.some(side=>this.fields.surround?.[side]?.start==='facade'))) && !(index===1&&this.fields.dividerPositions) && !(index===2 && (this.fields.joints||this.fields.dividerJoints||this.fields.shelfChoices||this.fields.shelfLevels||this.fields.drawerBanks||this.fields.rods?.length))){const e=this.error();if(e){this.output.textContent=e;return;}}
   this.step=index;this.view=['body','sections','sections','fronts','body'][index];this.render();this.steps[index].focus();
-  if(browsingMaterials&&invalid)this.output.textContent='Открыты материалы. Поле «'+(invalid.getAttribute('aria-label')||'Наполнение')+'» содержало недопустимое значение. Проверьте наполнение перед сохранением.';
+  if(browsingMaterials&&invalid)this.output.textContent='Открыты материалы. Поле «'+(invalid.getAttribute('aria-label')||(fromFronts?'Фасады':'Наполнение'))+'» содержало недопустимое значение. Проверьте это поле перед сохранением.';
  }
  *hardwareDirectory(){
   if(this.isDesk||this.isDresser)return;
