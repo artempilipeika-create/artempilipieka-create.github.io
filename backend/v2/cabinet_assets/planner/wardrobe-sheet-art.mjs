@@ -1,4 +1,33 @@
 import {sectionOf,levelOf,bankColumn,splitAt,nicheSlot} from './wardrobe-layout.mjs';
+
+// Preview the joint on the current SVG without committing intermediate
+// dimensions to the project or to undo history.
+export function supportPreview(ui,section,index,target){
+ if(!ui.sheetActions||index<0)return;
+ const root=ui.drawing;
+ const board=root.querySelector('[data-layout-panel="shelf-'+section+'-'+index+'"]');
+ if(!board)return;
+ const posts=[],moving=[board];
+ const hit=root.querySelector('.shelf-target[data-section="'+section+'"][data-shelf-index="'+index+'"]:not([data-column])');
+ if(hit&&hit!==target)moving.push(hit);
+ for(const [level,end] of [[index,'top'],[index+1,'bottom']]){
+  const zone=splitAt(ui.fields,section,level);
+  if(zone?.columns?.length!==2||zone.postRanges)continue;
+  const node=root.querySelector('[data-layout-panel="niche-'+section+'-'+level+'-divider"] rect');
+  if(!node)continue;
+  posts.push({node,top:end==='top',y:Number(node.getAttribute('y')),h:Number(node.getAttribute('height'))});
+  const grip=root.querySelector('[data-post-end="'+end+'"][data-section="'+section+'"][data-niche="'+level+'"]:not([data-main-post])');
+  if(grip&&grip!==target)moving.push(grip);
+ }
+ if(!posts.length)return;
+ return dy=>{
+  for(const n of moving)if(dy)n.setAttribute('transform','translate(0 '+dy+')');else n.removeAttribute('transform');
+  for(const {node,top,y,h} of posts){
+   node.setAttribute('y',top?y+dy:y);
+   node.setAttribute('height',Math.max(0,h+(top?-dy:dy)));
+  }
+ };
+}
 import {footHeight} from './plinth-options.mjs';
 const n=v=>Math.round(v*100)/100;
 function arrow(x,y,vertical,r=5){

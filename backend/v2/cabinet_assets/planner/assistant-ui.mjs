@@ -252,7 +252,7 @@ export class AssistantUI{
  }
  configureSteps(){
   const hidden=this.isDesk||this.isDresser||this.isCoupe||!!this.photoPlan;
-  this.sheetActions=!hidden;
+  this.sheetActions=!this.isDesk&&!this.isDresser&&!this.photoPlan;
   this.dialog.toggleAttribute('data-wardrobe-sheet',this.sheetActions);
   this.compactSteps=!hidden&&compactSteps(this.app?.bridge?.userId?.());
   this.steps.forEach((b,i)=>{
@@ -1527,7 +1527,7 @@ export class AssistantUI{
        doors:this.selectedDoors?.includes(this.selectedDoor)?this.selectedDoors:[],dimensions:view==='sections',splitLevel:selected?cell.level:null,drawerDetail:selected&&this.interior==='drawer',
        sheetActions:this.sheetActions&&!issue,dimensionMode:this.dimensionMode,activeDrawer:this.interior==='drawer'?this.activeDrawer:null,
        bodyParts:!this.isDesk&&!this.isDresser&&!this.isCoupe,
-       bodySizing:!this.isDesk&&!this.isDresser&&!this.isCoupe&&!(this.current?.metadata.row?.arranged&&this.current.metadata.row.plinthGroup)});
+       bodySizing:!this.isDesk&&!this.isDresser&&(!this.isCoupe||this.sheetActions)&&!(this.current?.metadata.row?.arranged&&this.current.metadata.row.plinthGroup)});
    this.paintDrawing(svg);
    if(view==='feet')drawFootEditor(this,built.spec,issue);
    if(!issue&&(view==='lighting'||view==='sections'&&this.step===2)&&this.fields.lighting)
@@ -1541,6 +1541,7 @@ export class AssistantUI{
    this.description.textContent=built.rodIssues.length?built.rodIssues.join(' '):built.drawerIssues.length?built.drawerIssues.join(' '):
     hingeWarning?hingeWarning:
     splitAxes?'Оси петель на высоте '+splitAxes.y+' и '+peer.y+' мм от пола. Разница '+Number(Math.abs(splitAxes.y-peer.y).toFixed(3))+' мм из-за шуфляд или встречного крепежа. Проверьте заглубление блока и отступ петель.':
+    view==='sections'&&this.sheetActions?'Нажмите + в нише, чтобы добавить деталь. Delete удаляет выделенную деталь. Ctrl + Z отменяет действие.':
     view==='sections'?(this.step===0&&!this.isCoupe?'Потяните боковину, крышу или дно. Нажмите на размер для ввода или на деталь для её настройки.':'Нажмите на нишу или размер. Полку, штангу и перегородку можно перетащить.'):caption;
    if(this.interior!=='rod'&&built.rods.length&&this.fields.depth<500)this.description.textContent+=' Глубина корпуса '+this.fields.depth+' мм. Проверьте место для плечиков перед фасадом.';
    updateNicheResult(this,built);

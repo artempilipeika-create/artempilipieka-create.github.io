@@ -1,4 +1,5 @@
 import {editSheetPost} from './wardrobe-sheet-model.mjs';
+import {supportPreview} from './wardrobe-sheet-art.mjs';
 import {editPartition,snapPartition,partitionLevels} from './wardrobe-partition.mjs';
 import {columnOpenings,splitAt,postLayout} from './wardrobe-layout.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
@@ -308,6 +309,7 @@ export function wirePartition(ui){
    const y=main?(end==='top'?Math.max(...stops):Math.min(...stops)):posts?.[postIndex]?.[end]??room[end];
    target.setPointerCapture(e.pointerId);
    drag={target,id:e.pointerId,section,level,end,postIndex,room,posts,main,stops,y,mm:y,scale:Number(d.scale)*matrix.d,start:e.clientY};
+   if(!main&&postIndex==null)drag.support=supportPreview(ui,section,end==='top'?level:level-1,target);
    preciseDrag(ui,drag,preview,finish);
  });
  root.addEventListener('pointermove',e=>{
@@ -344,7 +346,9 @@ export function wirePartition(ui){
     const raw=y+delta,near=stops.reduce((a,b)=>Math.abs(a-raw)<=Math.abs(b-raw)?a:b);
     drag.mm=!free&&Math.abs(raw-near)<=tolerance?near:raw;
    }else drag.mm=free?y+delta:snapPartition(ui.fields,section,level,end,y+delta,tolerance);
-   target.setAttribute('transform','translate(0 '+((y-drag.mm)*Number(target.dataset.scale))+')');
+   const dy=(y-drag.mm)*Number(target.dataset.scale);
+   drag.support?.(dy);
+   target.setAttribute('transform','translate(0 '+dy+')');
    target.classList.add('moving');
    const base=footHeight(ui.fields)+(ui.fields.elevation??0);
    ui.description.textContent=(end==='top'?'Верх':'Низ')+' перегородки · '+(y+base)+' → '+(drag.mm+base)+' мм от пола';
@@ -352,9 +356,10 @@ export function wirePartition(ui){
  }
  function finish(e,cancel=false){
    if(!drag||e.pointerId!==drag.id)return;
+   drag.support?.(0);
    const {target,section,level,end,mm,guide,moved,y,stop,invalid,postIndex,branch,width,bridgeGap,main}=drag;drag=null;
    stop();guide?.remove();target.removeAttribute('transform');target.classList.remove('moving');
-   if((branch||bridgeGap!=null)&&!moved)return;
+   if(!moved&&(branch||bridgeGap!=null||ui.sheetActions))return;
    if(cancel||invalid||!moved||mm===y){ui.draw();return;}
    ui.suppressDiagramClick=true;setTimeout(()=>{ui.suppressDiagramClick=false;},0);
    if(bridgeGap!=null)changePartition(ui,{section,level,postIndex,end,bridgeGap,mm});

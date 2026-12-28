@@ -9,6 +9,12 @@ import {jointPhotos} from './hardware-photos.mjs';
 import {fixedMethod} from './case-fasteners.mjs';
 import {footHeight} from './plinth-options.mjs';
 import {nicheOpenings} from './wardrobe-niches.mjs';
+import {placeSheetRod} from './wardrobe-rods-ui.mjs';
+import {rodLabel} from './wardrobe-rods.mjs';
+import rodPhotos from './rod-photos/sources.json' with {type:'json'};
+import {fittingCatalogue} from './wardrobe-fittings.mjs';
+import {editingCommand} from './wardrobe-commands.mjs';
+import {deleteSheetPart,selectSheetPart} from './wardrobe-sheet-selection.mjs';
 
 const element=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 function button(title,fn){
@@ -22,20 +28,37 @@ export function wireSheet(ui){
  let panel,drag,selected;
  function close(){
   panel?.remove();panel=null;selected?.removeAttribute('data-sheet-picked');selected=null;
+  if(ui.sheetActions)ui.chosenShelf=null;
  }
  ui.dismissSheet=()=>{if(selected&&!selected.isConnected)close();};
  ui.dialog.addEventListener('close',close);
- ui.dialog.addEventListener('pointerdown',e=>{if(panel&&!panel.contains(e.target))close();},true);
+ ui.dialog.addEventListener('pointerdown',e=>{if(selected&&!panel?.contains(e.target))close();},true);
  root.addEventListener('wheel',close,{passive:true});
  ui.dialog.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&(panel||drag)){
+  if(e.key==='Escape'&&(selected||drag)){
    e.preventDefault();e.stopImmediatePropagation();
    if(drag)finish({pointerId:drag.id,type:'pointercancel'});
-   close();
+   close();return;
+  }
+  if(!ui.sheetActions||!selected?.isConnected||!selected.getClientRects().length||ui.pending||ui.busy||drag||
+    e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),.mf-niche-popup')||
+    ui.dialog.querySelector('dialog[open],.partition-choice,.mf-measure,.drawing-editor,.moving')||
+    editingCommand(e)!=='remove'||selected.dataset.sheetAdd!=null)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(e.repeat)return;
+  const hit=selected;close();
+  attempt(()=>deleteSheetPart(ui,hit,apply));
+  // The selected SVG node was replaced. Keep keyboard undo in this dialog.
+  if(!ui.dialog.querySelector('dialog[open],.partition-choice')){
+   root.tabIndex=-1;root.focus({preventScroll:true});
   }
  },true);
+ function pick(hit){
+  close();selected=hit;
+  if(hit){hit.dataset.sheetPicked='';hit.focus({preventScroll:true});}
+ }
  function pop(hit,title){
-  close();selected=hit;hit.dataset.sheetPicked='';
+  pick(hit);
   const box=panel=element('div');box.className='mf-sheet-popup';
   box.setAttribute('role','group');box.setAttribute('aria-label',title);
   const x=button('×',close);x.setAttribute('aria-label','Закрыть подсказку');
@@ -76,6 +99,7 @@ export function wireSheet(ui){
    if(ui.busy)return;close();select(cell,'cell');fn();
   })));
   action('Перегородка',()=>changePartition(ui,{section,level,...(column==null?{through:level}:{branch:{add:true,column,opening}})}));
+  list.append(button('Штанга',()=>rodMenu(hit,cell)));
   action('Шуфляда',()=>{
    const before=ui.fields;
    installBank(ui,section,level,null,false,'internal',{count:1,...(column==null?{}:{column,opening})});
@@ -86,6 +110,29 @@ export function wireSheet(ui){
    const f=structuredClone(ui.fields);insertShelves(f,cell,1);checkedBank(f);
    apply({fields:f,keys:keysAfterInsertion(ui.sourceKeys,cell,1)},cell,'shelf');
   });
+ }
+ function rodMenu(hit,cell){
+  const box=pop(hit,'Штанга в нишу'),list=element('div');box.append(list);
+  for(const key of ['22109','57975','113750-side','113673-side']){
+   const product=fittingCatalogue[key];
+   if(!product&&key.includes('-'))continue;
+   const b=button('',()=>attempt(()=>{
+    if(ui.busy)return;
+    const fields=structuredClone(ui.fields);
+    const item=placeSheetRod(fields,cell,key,ui.previewBuilt);
+    checkedBank(fields);
+    ui.rodId=product?null:item.id;ui.rodFamily=product?'fame':'classic';
+    ui.fameId=product?item.id:undefined;ui.fameMount=product?.mount??null;ui.replaceRodId=null;
+    apply({fields,keys:ui.sourceKeys},cell,'rod');
+    pick(root.querySelector(product?'[data-fitting-id="'+item.id+'"]':'[data-rod-id="'+item.id+'"]'));
+   }));
+   const img=element('img');img.alt='';
+   img.src='/account/planner/'+(product?'wardrobe-fitting-photos/'+product.photo+'.webp':'rod-photos/'+rodPhotos[key].file);
+   const label=product?product.name.split(' · ')[0].replace('Штанга ',''):rodLabel(key);
+   b.append(img,element('span',label),element('small','AKS '+(product?.article??key)));
+   b.dataset.sheetRod=key;list.append(b);
+  }
+  box.append(button('Все модели и держатели',()=>{close();select(cell,'rod');ui.rodFamily=null;ui.rodId=null;ui.fameId=undefined;ui.render();}));
  }
  function fixingMenu(hit){
   const cell=address(hit.dataset),info=shelfInfo(ui.fields,cell);
@@ -159,7 +206,7 @@ export function wireSheet(ui){
   return handled;
  };
  function resize(slot,index,height,width){
-  const face=ui.previewBuilt.drawerBanks[slot].faces[index];
+  const bank=ui.previewBuilt.drawerBanks[slot],face=bank.faces[index];
   if(width<face.width&&narrow(slot,index,width,height!==face.height?height:null))return;
   const fields=height===face.height?structuredClone(ui.fields):resizeDrawerFace(ui.fields,slot,index,height,index+1<bank.faces.length?'above':'block');
   if(width!==face.width)fields.drawerBanks[slot].faces[index].width=width;
@@ -200,6 +247,7 @@ export function wireSheet(ui){
  }
  function click(e){
   if(ui.busy||!ui.sheetActions||ui.suppressDiagramClick||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  if(selectSheetPart(ui,e,pick))return;
   const hit=e.target.closest?.('[data-sheet-add],[data-sheet-drawer],.shelf-target,[data-post-end]:not([data-post-index])');
   if(!hit||!hit.closest('[data-view=sections]'))return;
   e.preventDefault();e.stopImmediatePropagation();

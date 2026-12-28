@@ -155,7 +155,8 @@ export class CoupePreview extends PreviewStage{
     if(this.context!==context){
       this.context=context;
       const technical=ui.step===1||ui.step===0&&ui.view!=='body'||ui.view==='upper-fronts';
-      this.choose(ui.step===3&&ui.view==='fronts'?'doors':technical?'drawing':'inside');
+      const keepSheet=ui.sheetActions&&ui.step<=2&&this.mode==='drawing';
+      this.choose(ui.step===3&&ui.view==='fronts'?'doors':technical||keepSheet?'drawing':'inside');
     }else this.choose(this.mode);
   }
 }

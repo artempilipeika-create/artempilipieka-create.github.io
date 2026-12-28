@@ -443,7 +443,20 @@ function editBranch(f,request,sourceKeys,data){
    if(r.leftWidth==null)delete b.leftWidth;else b.leftWidth=r.leftWidth;
  }else{
    const col=b.columns[r.column];
-   if(r.count!=null){
+   if(r.removeShelf!=null){
+     const j=r.removeShelf,slot=branchSlot(b.id,r.column);
+     const cell=branchLayout(zone,room,f.thickness,width).cells.get(slot);
+     if(!Number.isInteger(j)||j<0||j>=cell.rooms.length-1)throw Error('Выберите полку вложенной ниши.');
+     const dependents=[...fittings.filter(p=>p.nested===slot),...list.filter(p=>p.parent===b.id&&p.column===r.column)];
+     if(dependents.some(p=>p.opening===j||p.opening===j+1))throw Error('Сначала перенесите фурнитуру или перегородку из соседних проёмов.');
+     for(const p of dependents)if(p.opening>j)p.opening--;
+     for(let i=j;i<cell.rooms.length-1;i++)
+       mapping.set(branchShelf(zone,slot,i),i===j?[]:[branchShelf(zone,slot,i-1)]);
+     const gaps=cell.rooms.map(a=>a.top-a.bottom);
+     gaps.splice(j,2,cell.rooms[j+1].top-cell.rooms[j].bottom);
+     col.choices?.splice(j,1);
+     writeHeights(f,zone.section,col,gaps,[]);
+   }else if(r.count!=null){
      if(r.count!==col.gaps.length-1&&fittings.some(p=>p.nested===branchSlot(b.id,r.column)&&p.opening>=Math.min(r.count,col.gaps.length-1)))
       throw Error('В изменяемом проёме есть штанга или механизм. Сначала перенесите его.');
      if(!Number.isInteger(r.count)||r.count<0||r.count>10)throw Error('Выберите от 0 до 10 полок.');
@@ -503,8 +516,27 @@ export function editPartition(fields,request,sourceKeys=null){
  const fixing=zone?.fixing??f.assembly?.fixed??'cam_dowel';
  const support=fixing.startsWith('cam')?'board/cam_dowel':'board/'+fixing;
  const caps=new Set(zone?.autoEnds??[]);
- if(end&&caps.has(end)&&mm!==room[end])caps.delete(end);
  const discard=new Set();
+ // Keep the address of the support while moving it. Use the original
+ // coordinates in full for rebasing neighbouring openings below.
+ const attached=end==='bottom'?full[l-1]:full[l];
+ if(request.removeSupport){
+   const next=rooms[l+(end==='bottom'?-1:1)];
+   if(!attached||!next||next[end]!==mm)throw Error('Выберите опорную полку рядом с перегородкой.');
+   discard.add(attached);caps.delete(end);
+ }else if(end&&attached&&mm!==room[end]&&!remove){
+   const atStop=mm===(end==='bottom'?low:high)||all.some(p=>p.y+(end==='bottom'?p.t:0)===mm);
+   if(!atStop&&(caps.has(end)||request.followSupport)){
+     const y=end==='bottom'?mm-attached.t:mm;
+     if(full.some(p=>p!==attached&&(p.y-attached.y)*(p.y-y)<0))
+       throw Error('Сначала подведите перегородку к соседней полке.');
+     all[all.indexOf(attached)]={...attached,y};
+   }else{
+     // On extension through a shelf it becomes two independent halves.
+     if(caps.has(end)&&(end==='bottom'?mm>room.bottom:mm<room.top))discard.add(attached);
+     caps.delete(end);
+   }
+ }
  if(remove&&request.dropCaps){
    if(caps.has('bottom'))discard.add(full[l-1]);
    if(caps.has('top'))discard.add(full[l]);
@@ -512,7 +544,8 @@ export function editPartition(fields,request,sourceKeys=null){
  for(const p of all){
    target(p.key);
    if(discard.has(p)){
-     if(f.lighting?.[p.key]||f.machining?.[p.key]||f.cutouts?.[p.key])throw Error('На опорной полке есть обработка или подсветка. Оставьте полку.');
+     if(!request.removeSupport&&(f.lighting?.[p.key]||f.machining?.[p.key]||f.cutouts?.[p.key]||f.partFits?.[p.key]||request.assigned?.(p.key)))
+       throw Error('У опорной полки есть индивидуальные настройки. Оставьте полку или удалите её отдельно.');
      continue;
    }
    if(!remove&&p.y>=bottom&&p.y+p.t<=top){

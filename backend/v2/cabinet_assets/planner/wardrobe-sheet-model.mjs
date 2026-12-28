@@ -5,7 +5,7 @@ import {writeHeights,insertShelves,keysAfterInsertion,shelfAddress} from './ward
 import {shelfRows,defaultShelf,choice} from './shelf-choices.mjs';
 import {trimBanks,nicheOpenings} from './wardrobe-niches.mjs';
 import {editPartition} from './wardrobe-partition.mjs';
-import {checkedBank,bankCell,relocateBank} from './wardrobe-bank-move.mjs';
+import {checkedBank,bankCell,relocateBank,sourceLeaves} from './wardrobe-bank-move.mjs';
 
 import {joinDrawer} from './wardrobe-drawer-return.mjs';
 
@@ -139,10 +139,51 @@ export function editSheetPost(fields,request,sourceKeys=null){
  const f=structuredClone(fields),{section:s,level:l,main}=request;
  const keys=main?pair(f,s,sourceKeys):sourceKeys;
  const held=park(f,s,l,keys);
+ // A fitting attached to the top/bottom of this opening follows its
+ // moving boundary. Its offset, locks and the other openings stay intact.
+ if(!main&&request.end){
+  const end=request.end,old=nicheOpenings(f,s)[l][end];
+  for(const entry of held.hardware)if(entry.room[end]===old)
+   entry.room={...entry.room,[end]:request.mm};
+ }
  const assigned=k=>request.assigned?.(main?k.replace(/^shelf-niche-(\d+)-0-(\d+)-(\d+)$/,(_,i,c,j)=>'shelf-'+(+i+ +c)+'-'+j):k);
- const result=editPartition(f,{...request,assigned},held.keys);
+ const result=editPartition(f,{followSupport:true,...request,assigned},held.keys);
  const next=restore(result.fields,s,held,result.keys);
  return finished(result.fields,next,{level:result.level,section:s});
+}
+
+// A support bounds the opening containing the post. Removing only that
+// board extends the post to the far edge of the adjacent opening.
+export function supportRemoval(f,{section,level,column}){
+ if(column!=null)return null;
+ const above=splitAt(f,section,level+1),below=splitAt(f,section,level);
+ if(above?.kind!=='shelves'&&below?.kind!=='shelves')return null;
+ if(above&&below)throw Error('Полка соединяет две перегородки. Сначала уберите одну из них.');
+ const rooms=nicheOpenings(f,section);
+ const end=above?'bottom':'top',mm=rooms[above?level:level+1][end];
+ return {section,level:above?level+1:level,end,mm,removeSupport:true};
+}
+
+export function removeSheetDrawer(fields,slot,index,sourceKeys=null){
+ const f=structuredClone(fields),cell=bankCell(f,slot),b=f.drawerBanks[slot];
+ if(!b.faces[index])throw Error('Выберите шуфляду.');
+ b.faces.splice(index,1);
+ if(!b.faces.length){
+  sourceLeaves(f,slot,cell);
+  if(f.drawerReturns){
+   f.drawerReturns=f.drawerReturns.filter(r=>r.slot!==slot);
+   if(!f.drawerReturns.length)delete f.drawerReturns;
+  }
+ }else if(b.layout==='manual'&&!b.faces.some(face=>face.height==null))b.faces.at(-1).height=null;
+ const prefix='drawer-'+slot+'-';
+ const keys=remap(f,sourceKeys,k=>{
+  if(!k.startsWith(prefix))return k;
+  if(!b.faces.length)return [];
+  const tail=k.slice(prefix.length),i=Number(tail.split('-')[0]);
+  if(i===index)return [];
+  return i>index?prefix+tail.replace(/^\d+/,String(i-1)):k;
+ });
+ return finished(f,keys,{cell});
 }
 
 export function shelfInfo(f,cell){

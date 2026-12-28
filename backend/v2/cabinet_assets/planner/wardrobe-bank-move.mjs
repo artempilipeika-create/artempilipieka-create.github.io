@@ -34,8 +34,8 @@ export function transferDrawerSettings(f,keys,from,to,move){
 
 export function bankCell(f,slot){
  const bank=f.drawerBanks?.[slot];
- if(!bank?.layout||f.coupeMS161||f.kitchenModel||f.dresser||f.desk)
-  throw Error('Для переноса выберите блок, установленный в нише распашного шкафа.');
+ if(!bank?.layout||f.kitchenModel||f.dresser||f.desk)
+  throw Error('Для переноса выберите блок, установленный в нише шкафа.');
  const section=sectionOf(slot),level=levelOf(slot),zone=splitAt(f,section,level);
  return {section,level,column:zone?bankColumn(slot):null,opening:bank.columnOpening??0};
 }
@@ -134,7 +134,7 @@ function result(f,target,keys){
  if(!built.drawerBanks[slotFor(target)])throw Error('Проверьте выбранное положение шуфляд.');
  return {fields:f,keys,cell:target,built};
 }
-function sourceLeaves(f,from,source,destination){
+export function sourceLeaves(f,from,source,destination={}){
  const {section,level,column}=source;
  const zone=splitAt(f,section,level);
  f.drawerBanks[from]=null;

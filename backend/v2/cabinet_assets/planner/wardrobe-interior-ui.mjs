@@ -865,7 +865,7 @@ export function reshapeDrawerBand(fields,{section,level,column=0,index,mode,left
  const slot=(at,side=0)=>nicheSlot(section,at,side);
  const banks=[0,1].map(side=>f.drawerBanks?.[slot(level,side)]),picked=banks[column];
  if(!picked||!Number.isInteger(index)||!picked.faces[index]||!['wide','pair','left','right'].includes(mode)||
-    (wide?zone?.kind!=='drawers':!!zone)||f.kitchenModel||f.dresser||f.desk||f.coupeMS161)
+    (wide?zone?.kind!=='drawers':!!zone)||f.kitchenModel||f.dresser||f.desk)
   throw Error('Выберите шуфляду в обычном блоке шкафа.');
  if(!releaseRow&&(zone?.lockedLeft||zone?.lockedRight!=null))throw Error('Снимите фиксацию ширины этой перегородки.');
  const count=picked.faces.length;

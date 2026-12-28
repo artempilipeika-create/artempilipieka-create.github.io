@@ -1,4 +1,5 @@
 import {sectionSpans,panelThickness} from './wardrobe-layout.mjs';
+import {supportPreview} from './wardrobe-sheet-art.mjs';
 import {handlePlacement} from './wardrobe-door-layout.mjs';
 import {shelfAddress,minimumClearWidth,widthLocked} from './wardrobe-cells.mjs';
 
@@ -94,13 +95,15 @@ export function prepareMove(ui,drag,geometry){
   live.setAttribute('stroke',message?'#b43022':'#1b6197');
   live.setAttribute('fill',message?'#ffada0':'#b7dcf6');
  };
- drag.cleanup=()=>{clearTimeout(timer);layer.remove();};
+ const linked=!width&&cell.column==null?supportPreview(ui,cell.section,cell.level,target):null;
+ drag.cleanup=()=>{clearTimeout(timer);layer.remove();linked?.(0);};
  drag.update=(raw,free,check)=>{
   const snap=!free&&closestStop(points,raw,Math.min(40,5/drag.scale));
   const delta=drag.delta=snap?snap.delta:raw;
   const translation='translate('+(width?delta*k:0)+' '+(width?0:-delta*k)+')';
   layer.setAttribute('visibility','visible');guide.setAttribute('visibility',snap?'visible':'hidden');
   for(const n of [live,guide,target])n.setAttribute('transform',translation);
+  linked?.(-delta*k);
   target.classList.add('moving');
   const current=drag.shown,other=bounds.other+bounds.current-current;
   const labels=width?['Слева','справа']:['Снизу','сверху'];

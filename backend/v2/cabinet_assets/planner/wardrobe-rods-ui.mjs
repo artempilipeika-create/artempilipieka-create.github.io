@@ -8,7 +8,7 @@ import {wireFittingDrag} from './wardrobe-fitting-drag.mjs';
 import {cellLabel,bridgeTarget,chooseHardwareSlot} from './wardrobe-hardware-bays.mjs';
 import {rodLightRuns} from './wardrobe-lighting.mjs';
 import {fittingCatalogue,isFittedRod,planFitting,planFittings,touchingStandardRod,supportedFame,defaultFitting} from './wardrobe-fittings.mjs';
-import {checkedFitting,checkFameMounts} from './wardrobe-fitting-motion.mjs';
+import {checkedFitting,checkFameMounts,fittingLimits,snapFameOffset} from './wardrobe-fitting-motion.mjs';
 
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
 const button=(text,run)=>Object.assign(el('button',text),{type:'button',onclick:run});
@@ -61,6 +61,22 @@ function checkPlacement(fields,rod,levels){
    if(warnings.length)throw Error(warnings[0]);
  }
 }
+export function placeSheetRod(f,cell,article,built){
+ const levels=built?.installedLevels,room=rodRoom(f,cell,levels);
+ if(rodCatalogue[article]){
+  if((f.rods?.length??0)>=128)throw Error('В шкафу уже 128 штанг.');
+  const rod={...newRod(cell,room),article},limits=rodLimits(room,article,rod.anchor);
+  rod.offset=Math.max(limits.min,Math.min(limits.max,rod.offset));
+  checkPlacement(f,rod,levels);
+  (f.rods??=[]).push(rod);return rod;
+ }
+ const p=fittingCatalogue[article],item=defaultFitting(article,cell);
+ if(p.mount==='spanSide')item.offset=snapFameOffset(item.offset,fittingLimits(p,room));
+ const {fittings}=checkedFitting(f,item,levels,built?.parts,true);
+ checkFameMounts(f,planFittings({...f,fittings},levels),planRods(f,levels),built?.parts);
+ f.fittings=fittings;return item;
+}
+
 export function rodControls(ui,parent,cell){
  const f=ui.fields;
  const box=el('fieldset');box.className='rod-editor';
