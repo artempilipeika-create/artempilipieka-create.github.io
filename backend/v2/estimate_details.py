@@ -71,14 +71,19 @@ class EstimateDetails:
             usableLength=float(plan['usable_length']),usableWidth=float(plan['usable_width']),
             kerf=float(plan['kerf_mm']),trim={k:float(v) for k,v in plan['trim'].items()}))
 
-    def projection(self, result, sources):
+    def projection(self, result, sources, *, physical=False):
         # The row index is local to this exact response. Never use a displayed
         # position to address saved prices, which have stable independent keys.
         owners = defaultdict(list)
         for group, section in result['groups'].items():
             for index, row in enumerate(section['rows']):
                 key = group,row.get('key')
-                weights, measured = _entries(sources.get(key,()))
+                origins = sources.get(key,())
+                if physical:
+                    # The normal estimate selects the scene owner. For the register use the
+                    # original panel ID, which can be a child of a single kitchen module.
+                    origins = [((s[1],) if s and len(s)>1 else s, qty) for s,qty in origins]
+                weights, measured = _entries(origins)
                 if key in self.profiles:
                     weights, measured = _entries([((item,),span) for span,item in self.profiles[key]])
                     measured = False

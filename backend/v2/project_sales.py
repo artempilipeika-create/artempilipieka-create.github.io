@@ -251,7 +251,7 @@ def quote_scene(conn, settings, user, project_name, scene, *, discount_percent=0
     return quote
 
 
-_FRONT = ('body_variant_id', 'front_variant_id', 'back_variant_id', 'handles', 'part_materials', 'blank_axis')
+_FRONT = ('body_variant_id', 'front_variant_id', 'back_variant_id', 'handles', 'part_materials', 'blank_axis','blank_backing_variant_id')
 _TOP = ('countertopMaterialId', 'countertopThickness', 'worktop_fixture', 'countertopJoint')
 _HARDWARE = ('bazis_id', 'drawer_kit', 'kitchenFilling', 'kitchenVitrineHinge', 'door_hardware')
 

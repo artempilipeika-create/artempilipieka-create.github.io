@@ -1,5 +1,5 @@
 import {blankMaterialError,blankStockThickness} from './blanks-model.mjs';
-import {sectionOf,fittedPanelKey} from './wardrobe-layout.mjs';
+import {sectionOf,fittedPanelKey,gluePartKey} from './wardrobe-layout.mjs';
 import {category,edgeEditable,productId} from './part-register.mjs';
 
 const key=item=>item.item_id.slice((item.assistant_carcass?.group_id??'').length+1);
@@ -56,6 +56,18 @@ export function syncPanelDecor(items,changed,remember=true){
  const specs=new Map();
  for(const it of changed){
   const meta=it.assistant_carcass,s=meta?.spec,id=meta?.group_id,k=key(it);
+  if(s&&it.blank_lamination){
+   const role=gluePartKey(s,k);
+   if(s.glueLayers?.[role]?.face){
+    if(!specs.has(id))specs.set(id,{...s,glueLayers:structuredClone(s.glueLayers)});
+    const next=specs.get(id);
+    if(role==='bottom'&&s.desk&&items.some(other=>other.assistant_carcass?.group_id===id&&
+       /^shelf-base-\d+$/.test(key(other))&&(updates.get(other.item_id)??other).body_variant_id!==it.body_variant_id))
+      throw Error('Для склеенного дна тумб выберите оба дна или измените декор в анкете стола.');
+    next.glueLayers[role].face=it.body_variant_id;
+   }
+   continue;
+  }
   if(!s||s.kitchenModel||s.desk||s.dresser||s.coupeMS161||!fittedPanelKey(k)||
      !ordinary(it)||!remember&&!s.partFits?.[k]?.material||!it.body_variant_id)continue;
   if(!specs.has(id))specs.set(id,{...s,partFits:{...s.partFits}});

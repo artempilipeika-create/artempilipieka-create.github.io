@@ -7,6 +7,7 @@ import {tapeCard,tapeLegend} from './panel-tapes-ui.mjs';
 import {materialScopes,panelTargets,setPanelDecor,syncPanelDecor} from './panel-material-scope.mjs';
 import {openingPoints} from './panel-openings.mjs';
 import {grainControls} from './part-grain-ui.mjs';
+import {openRegister,registerSnapshot,linkRegister,registerColumns} from './part-pricing-ui.mjs';
 import {grainNote} from './part-grain.mjs';
 import {siteTrimControls} from './installation-controls.mjs';
 import {looseLightControls} from './wardrobe-lighting-ui.mjs';
@@ -42,6 +43,8 @@ export class PartRegister{
   this.sort=select('Группировка',[['','Без группировки'],['product','По изделию'],['material','По материалу'],['thickness','По толщине'],['operation','По обработке']],()=>this.draw());
   this.planButton=button('Структура изделия',()=>{this.plan=!this.plan;this.draw();});
   const actions=el('div','','mf-reg-actions');
+  this.reviewButton=button('Сверить позиции и стоимость',()=>openRegister(this));
+  this.reviewButton.hidden=true;actions.append(this.reviewButton);
   this.message=el('small');this.message.setAttribute('aria-live','polite');
   this.details=el('div','','mf-reg-details');this.body=el('div','','mf-reg-body');
   this.panel.insertBefore(this.body,this.host);this.body.append(this.details,this.host);
@@ -96,7 +99,7 @@ export class PartRegister{
    if(this.panel.open&&this.staff()){
     this.active=true;app.workspace.root.append(this.panel);this.draw();
    }else{
-    this.active=false;this.home.after(this.panel);
+    this.active=false;this.home.after(this.panel);this.registerPricing=null;this.auditDialog?.close();
     this.hidden.clear();this.hiddenTypes.clear();this.isolated=null;this.mask();
     this.clearTable();this.details.replaceChildren();this.message.textContent='';
    }
@@ -115,6 +118,7 @@ export class PartRegister{
  }
  staff(){return document.body.dataset.constructorAudience==='staff'&&!this.app.workspace.isClient();}
  reset(){
+  this.registerPricing=null;this.auditDialog?.close();
   this.active=false;this.panel.open=false;this.clearTable();
   this.selected.clear();this.hidden.clear();this.hiddenTypes.clear();this.isolated=null;
   this.query.value='';this.scope.value='all';this.sort.value='';this.message.textContent='';
@@ -123,6 +127,9 @@ export class PartRegister{
  sync(){
   if(!this.active)return;
   if(!this.staff()){this.panel.open=false;this.app.scene.partMask=null;return;}
+  if(this.registerPricing&&(!this.app.bridge.quickEstimateAccess?.()||this.registerPricing.key!==JSON.stringify(registerSnapshot(this.app)))){
+   this.registerPricing=null;this.auditDialog?.close();this.draw();return;
+  }
   if(this.last!==activeItem(this.app))this.draw();
  }
  clearTable(){
@@ -190,7 +197,8 @@ export class PartRegister{
    const owner=g?g.index+' · '+g.name:it?.name||'Общие детали';
    const mark=g?g.index+'.'+String(++g.count).padStart(2,'0'):'—';
    const m=it?adapter.material(r.part?.material?.variant_id??(r.role==='front'?it.front_variant_id:it.body_variant_id)):null;
-   const material=r.row.cells[3].textContent;
+   const reverse=it?.blank_backing_variant_id&&adapter.material(it.blank_backing_variant_id);
+   const material=r.row.cells[3].textContent+(reverse?' + '+reverse.name:'');
    const op=[operation(it,r.part),it?.blank_grain&&grainNote(it)].filter(Boolean).join(' · ');
    return {...r,owner,key,mark,it,material,article:m?.article??'',thickness:r.part?.thickness??it?.blank_thickness_mm,
      operation:op,terms:normalize([owner,mark,material,m?.article,r.title,op,it?.production_note].join(' '))};
@@ -203,6 +211,10 @@ export class PartRegister{
   this.last=current;
   this.clearTable();
   const records=this.records(),scope=this.scope.value,term=normalize(this.query.value.trim());
+  this.reviewButton.hidden=!this.app.bridge.quickEstimateAccess?.();
+  if(this.registerPricing&&(this.reviewButton.hidden||this.registerPricing.key!==JSON.stringify(registerSnapshot(this.app))))this.registerPricing=null;
+  const report=this.registerPricing?.report;
+  if(report)linkRegister(records,report.rows);
   const owners=new Set(this.ids().map(id=>productId(this.app.adapter.items.find(it=>it.item_id===id))));
   const pid=productId(this.app.adapter.selected);
   this.visible=records.filter(r=>{
@@ -217,12 +229,13 @@ export class PartRegister{
   for(const input of this.blocks.querySelectorAll('input'))input.checked=!this.hiddenTypes.has(input.dataset.filter);
   const extra=node=>{node.dataset.registerExtra='';return node;};
   for(const title of ['№ в списке','Толщ., мм','Артикул','Обработка','ПВХ','Примечание'])table.tHead.rows[0].append(extra(el('th',title)));
+  if(report)for(const title of ['Позиция','Готовая, мм','Рисунок','Присадка по смете','Сумма, '+report.currency])table.tHead.rows[0].append(extra(el('th',title)));
   let selectedRow;
   const fragment=document.createDocumentFragment();
   for(const [group,list] of groupRows(this.visible,this.sort.value)){
    if(group){
     const hr=extra(el('tr','','mf-reg-group')),cell=el('td',group+' · '+list.length);
-    cell.colSpan=10;hr.append(cell);fragment.append(hr);
+    cell.colSpan=report?15:10;hr.append(cell);fragment.append(hr);
    }
    for(const r of list){
     const tr=r.row;tr.hidden=false;
@@ -238,6 +251,7 @@ export class PartRegister{
     }
     tr.append(pos);
     for(const value of [r.thickness?mm(r.thickness):'—',r.article||'—',r.operation,r.it?.blank_edge_code||'—',r.it?.production_note||'—'])tr.append(extra(el('td',value)));
+    if(report)for(const value of registerColumns(r,report))tr.append(extra(el('td',value)));
     fragment.append(tr);
    }
   }
@@ -273,6 +287,12 @@ export class PartRegister{
    box.append(el('p','Готовая деталь '+size([it.blank_length_mm,it.blank_width_mm,it.blank_thickness_mm])+' мм. Распил '+size(metrics.stock)+' мм.'),el('p','ПВХ '+metrics.code+' · по наружным торцам '+mm(metrics.meters)+' м'));
    box.append(el('small',metrics.sides.map(s=>s.name+' '+mm(s.t)).join(' · ')+' мм'));
    if(m)box.append(el('p',[m.name,m.article].filter(Boolean).join(' · ')));
+   if(it.blank_backing_variant_id){
+     const second=adapter.material(it.blank_backing_variant_id);
+     const caption=it.blank_axis==='side'?'Внутренний слой':it.item_id.endsWith(':top')?'Нижний слой':'Верхний слой';
+     box.append(el('p',caption+' 18 мм · '+(second?.name||it.blank_backing_variant_id)),
+       el('small','Второй слой меняется в анкете изделия. Кромка общая на 36 мм.'));
+   }
    if(it.blank_edge_materials)box.append(el('small',manualTapeNote(it)));
    else if(m?.auto_edges&&metrics.code.includes('1'))box.append(el('small',edgeCaption(m,metrics.t)));
    grainControls(this,it,box,m);

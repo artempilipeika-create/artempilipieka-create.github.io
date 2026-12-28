@@ -178,7 +178,7 @@ def test_release_freezes_workshop_files_and_checks_native_drilling(api,settings,
         conn.execute('''INSERT INTO mf_3d_sales_workspace(project_id,revision,document) VALUES(%s,1,%s)''',
             (project_id,Jsonb({'card':{'technologist_id':tech_id}})))
     unit=part['item_id']
-    working=api.post(url+'/review-activity',json={'unit':unit})
+    working=api.post(url+'/review-activity',json={'unit':unit,'editing':True})
     assert working.status_code==200 and working.json()['units']=={}
     login(api,email)
     assigned = api.get('/api/v2/production-reviews')
@@ -186,6 +186,7 @@ def test_release_freezes_workshop_files_and_checks_native_drilling(api,settings,
     status=api.post(url+'/review-activity',json={'unit':unit})
     assert status.status_code==200
     assert unit in status.json()['units'] and 'выбрано одно изделие' in status.json()['status']
+    assert 'редактирует' in status.json()['status']
     diff=api.get(url+'/readiness',params=params).json()['since_release']
     assert diff['current']==2 and diff['number']==1 and any('габариты' in s for s in diff['changes'])
     assert 'Проверить сторону паза' not in str(diff)

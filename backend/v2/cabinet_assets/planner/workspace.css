@@ -216,6 +216,30 @@
 #workspace-cutlist #cutlist tr[aria-selected=true] td{background:#d7e9dd;color:#173b2d}
 #workspace-cutlist #cutlist tr[data-hidden-part] td{color:#69756f;font-style:italic}
 #workspace-cutlist #cutlist tr.mf-reg-group td{background:#eef1eb;font-weight:600}
+#workspace-cutlist #cutlist tr td:nth-child(n+11){min-width:110px}
+dialog.mf-price-register{width:min(1480px,96vw);height:min(880px,94dvh);max-width:96vw;max-height:94dvh;padding:18px;border:1px solid #bfcec5;border-radius:16px;background:#fff;color:#18392e;font:14px/1.43 system-ui,sans-serif;box-sizing:border-box}
+dialog.mf-price-register::backdrop{background:rgba(13,33,26,.42)}
+dialog.mf-price-register[open],.mf-price-register section{display:flex;flex-direction:column;gap:10px;min-height:0}
+.mf-price-register header,.mf-price-register .mf-pr-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mf-price-register header{justify-content:space-between;font-size:19px}
+.mf-price-register p{margin:0;padding:9px 12px;border-radius:8px;background:#e6f4eb}
+.mf-price-register small{display:block;color:#465b52;font-size:12px;overflow-wrap:anywhere;white-space:normal}
+.mf-price-register small:empty{display:none}
+.mf-price-register [data-warning]{background:#fff3dc;color:#704112}
+.mf-price-register .mf-pr-table{overflow:auto;min-height:130px;border:1px solid #ccd9d0;border-radius:9px}
+.mf-price-register table{border-spacing:0;font:13px/1.4 system-ui,sans-serif;min-width:1330px;width:100%}
+.mf-price-register th,.mf-price-register td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #e3ebe5;overflow-wrap:anywhere;min-width:82px}
+.mf-price-register th{position:sticky;top:0;background:#eaf2ec;color:#294936;z-index:1}
+.mf-price-register td:first-child{min-width:180px;max-width:300px}
+.mf-price-register td:last-child{font-weight:600;min-width:107px}
+.mf-price-register summary{cursor:pointer;color:#154e38;font-weight:600}
+.mf-price-register section>details{max-height:26vh;overflow:auto;flex-shrink:0}
+.mf-price-register button,.mf-price-register input[type=search]{border:1px solid #acc1b4;background:#fff;border-radius:8px;padding:8px 11px;color:#174e38;max-width:100%;font-size:14px}
+.mf-price-register button{cursor:pointer}
+.mf-price-register button:hover{background:#e8f4ec}
+.mf-price-register details small{padding-top:5px}
+@media(max-width:640px){dialog.mf-price-register{padding:10px}dialog.mf-price-register[open]{display:block}.mf-price-register .mf-pr-table{max-height:52vh}.mf-price-register .mf-pr-actions{margin:8px 0}}
+@media print{dialog.mf-price-register{display:none!important}}
 #workspace-cutlist :is(.mf-reg-details,tr)[hidden]{display:none!important}
 @media(max-width:780px){
  #workspace-cutlist[data-detail-view] .mf-reg-body{grid-template-columns:minmax(0,1fr)}

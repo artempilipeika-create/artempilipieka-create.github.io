@@ -141,10 +141,6 @@ class MaterialPriceEdit(MaterialPriceValue):
     @model_validator(mode='after')
     def matching_unit(self):
         material_price_unit(self.key, self.unit)
-        # Account prices accept piece units for hardware only. A per-hole
-        # service rate stays in the project's validated material overrides.
-        if self.key.startswith('service:pcs:'):
-            raise ValueError('Поштучный тариф обработки можно указать для текущего проекта.')
         return self
 
 

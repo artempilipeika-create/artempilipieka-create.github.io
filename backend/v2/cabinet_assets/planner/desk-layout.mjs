@@ -51,7 +51,10 @@ export function setDeskLayout(fields,layout){
   if(fields.deskPedestal.width>maxCenterPedestalWidth(fields.width,fields))
    fields.width=Math.max(1400,fields.deskPedestal.width+deskSides(fields)+2*minimumSideOpening);
  }else if(layout==='both'&&fields.width<deskWidthMinimum(layout,fields))fields.width=1600;
- if(layout==='straight'&&fields.gluedPanels?.includes('bottom'))fields.gluedPanels=fields.gluedPanels.filter(key=>key!=='bottom');
+ if(layout==='straight'&&fields.gluedPanels?.includes('bottom')){
+  fields.gluedPanels=fields.gluedPanels.filter(key=>key!=='bottom');
+  if(fields.glueLayers)delete fields.glueLayers.bottom;
+ }
  fields.drawerBanks=[];
  for(const [side,slot] of Object.entries(slots(layout)))fields.drawerBanks[slot]=old?.[current[side]]??null;
 }
@@ -96,7 +99,7 @@ export function deskSpec(fields){
  if(!Number.isInteger(deskOverhang)||deskOverhang<0||deskOverhang>maxDeskOverhang)
   throw Error('Выступ столешницы задаётся в целых мм от 0 до '+maxDeskOverhang+'.');
  const center=desk==='center',sections=center||desk==='both'?3:desk==='straight'?1:2,sectionShelves=Array(sections).fill(0);
- const f={width,height,depth,thickness,desk,workRules:fields.workRules,gluedPanels:fields.gluedPanels,edging:fields.edging,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
+ const f={width,height,depth,thickness,desk,workRules:fields.workRules,gluedPanels:fields.gluedPanels,glueLayers:fields.glueLayers,edging:fields.edging,sections,sectionShelves,back:false,topFit:'overlay',bottomFit:'none',
   clearLayout:true,drawerFixing:fields.drawerFixing??'confirmat',assembly:fields.assembly,joints:{top:fields.joints?.top??'cam_dowel',bottom:'none'}};
  if(sections>1){
   const heights=deskFrontHeights(fields);

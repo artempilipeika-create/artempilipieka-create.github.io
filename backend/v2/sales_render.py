@@ -36,6 +36,8 @@ def render_settings():
 def kitchen_facts(scene, materials):
     """Describe the finishes and structure without repeating project keys per panel."""
     finish_fields=('body_variant_id','front_variant_id','plinthMaterialId','countertopMaterialId')
+    if any(item.get('blank_backing_variant_id') for item in scene.get('items',[])):
+        finish_fields+=('blank_backing_variant_id',)
     aliases={key:WORKTOP_ID if key==WORKTOP_ID else index for index,key in enumerate(materials,1)}
     palette={aliases[key]:label for key,label in materials.items()}
     groups,rows={},[]

@@ -107,6 +107,8 @@ def register(api, settings, managed):
                      RETURNING {COLUMNS}""",(action=='archive',project_id,file_id)).fetchone()
             if not row:
                 error(404,'CARD_FILE_NOT_FOUND')
+            if action=='archive':
+                conn.execute('DELETE FROM mf_workshop_documents WHERE project_id=%s AND file_id=%s',(project_id,file_id))
             record_event(conn,settings,actor=user['user_id'],action='3d.sales.attachment.'+action,
                          object_type='3d_project',object_id=project_id,reason='Private project file '+action)
             return row

@@ -54,6 +54,8 @@ def item_panels(item, geometry):
             for index, bit in enumerate(marks) if bit == '1'
         ]
         extra = {}
+        if item.get('blank_backing_variant_id'):
+            extra['backing_variant']=str(item['blank_backing_variant_id'])
         if step:=item.get('blank_ceiling_step'):
             extra['productionNote'] = (f'Цельная боковина. У переднего верхнего угла оставить выступ '
                                        f'{step["projection"]:g} × {step["height"]:g} мм. '
@@ -157,6 +159,14 @@ def part_name(part, item):
     return name
 
 
+def glue_faces(item):
+    if item.get('blank_axis')=='side':
+        return 'Снаружи','Изнутри'
+    if item['item_id'].endswith(':top'):
+        return 'Сверху','Снизу'
+    return 'Снизу','Сверху'
+
+
 def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
     groups = {}
     for part, item in positioned_panels(scene, module_numbers):
@@ -216,6 +226,9 @@ def groups_for(scene, materials, *, edge_book=None, module_numbers=None):
             notes.append(f'Кромление {mode} · клей {glue}')
         if laminated:
             notes[:0] = [GLUED_FINISHED_SIZES, 'Два слоя ЛДСП 18 мм · кромка на всю толщину детали']
+            if second:=item.get('blank_backing_variant_id'):
+                face,back=glue_faces(item)
+                notes.extend([f'{face} · {title} · 18 мм',f'{back} · {materials.get(str(second)) or second} · 18 мм'])
             widths = [f'{side} {laminated_tape(part, edge, edge_book)} мм' for side, edge in
                       zip(('X1','X2','Y1','Y2'),sides['length']+sides['width']) if edge]
             if widths:
@@ -322,13 +335,21 @@ def render_groups(name, groups, phone=''):
     return _workbook(sheet,'I',end)
 
 
-def render_columns(headers, rows):
+def render_columns(headers, rows, *, widths=None):
     sheet=ET.Element('worksheet',{'xmlns':MAIN})
+    if widths:
+        pane=ET.SubElement(ET.SubElement(sheet,'sheetViews'),'sheetView',{'workbookViewId':'0'})
+        ET.SubElement(pane,'pane',{'ySplit':'1','topLeftCell':'A2','activePane':'bottomLeft','state':'frozen'})
+        cols=ET.SubElement(sheet,'cols')
+        for i,width in enumerate(widths,1):
+            ET.SubElement(cols,'col',{'min':str(i),'max':str(i),'width':str(width),'customWidth':'1'})
     data=ET.SubElement(sheet,'sheetData')
     for index,values in enumerate((headers,*rows),1):
         row=ET.SubElement(data,'row',{'r':str(index)})
         for col,value in enumerate(values):
             _cell(row,f'{chr(65+col)}{index}',value,5 if index==1 else 2)
+    if widths:
+        ET.SubElement(sheet,'autoFilter',{'ref':f'A1:{chr(64+len(headers))}{len(data)}'})
     return _workbook(sheet,chr(64+len(headers)),len(data))
 
 

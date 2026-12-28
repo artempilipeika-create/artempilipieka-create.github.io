@@ -1029,6 +1029,11 @@ def module_contents(it):
     return 'состав определяется выбранным модулем'
 
 def module_materials(it,body,front,materials=None):
+    if second:=it.get('blank_backing_variant_id'):
+        from .constructor_cutlist import glue_faces
+        a,b=glue_faces(it)
+        return [(a+' · 18 мм',body or 'Не выбран'),(b+' · 18 мм',(materials or {}).get(str(second),'Не выбран')),
+                ('Общая кромка 36 мм',it.get('blank_edge_code') or '0000')]
     if kind:=it.get('blank_front_material'):
         return [(SPECIAL_MATERIALS[kind],f"{it['height']:g} × {it['width']:g} мм")]
     if (code:=it.get('blank_front_frame')) in modus_frames.ALL_FRAMES:

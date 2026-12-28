@@ -73,8 +73,10 @@ def test_currency_conversion_and_strict_validation():
 def test_unit_tariff_for_known_holes_only():
     code='service:pcs:drill:5:blind'
     value=dict(amount=1.5,unit='pcs',currency='BYN')
+    assert MaterialPriceEdit(key=code,**value).unit == 'pcs'
+    assert MaterialPriceEdit(key='service:pcs:manualOpening',**value).unit == 'pcs'
     with pytest.raises(ValidationError):
-        MaterialPriceEdit(key=code,**value)
+        MaterialPriceEdit(key='service:pcs:drilling-unverified:hinge',**value)
     Scene(items=[panel()],materialPriceOverrides={code:value})
     for wrong in [{code:dict(value,unit='m')},{'service:pcs:drilling-unverified:hinge':value}]:
         with pytest.raises(ValidationError):

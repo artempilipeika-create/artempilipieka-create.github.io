@@ -5,7 +5,7 @@ from . import bazis_rates, catalogue, constructor_stock, edging, kitchen_estimat
 from .calculation_math import dec
 from . import panel_grain
 from .commercial_dimensions import GLUED_FINISHED_SIZES, colour_edge
-from .constructor_cutlist import _decimal, panel_edges, part_identity, positioned_panels
+from .constructor_cutlist import _decimal, panel_edges, part_identity, positioned_panels, glue_faces
 from .kitchen_worktop import WORKTOP, WORKTOP_ID
 from .order_revisions import released
 
@@ -89,6 +89,14 @@ def build(conn, project, release):
             raise ValueError(f'Выберите материал {thickness.normalize():f} мм для детали «{name}» в 3D-проекте.')
         sides, review = panel_edges(part)
         cut_note = [GLUED_FINISHED_SIZES] if laminated else []
+        layer={}
+        if second:=item.get('blank_backing_variant_id'):
+            backing=material_for(str(second))
+            if not laminated or not backing or dec(backing['thickness'])!=18:
+                raise ValueError(f'Проверьте вторую плиту ЛДСП 18 мм для детали «{name}».')
+            layer['glue_backing']=dict(material=backing,supply_source='company')
+            face,back=glue_faces(item)
+            cut_note.extend([f"{face} · {material['name']}",f"{back} · {backing['name']}",'Общая кромка на 36 мм'])
         if review:
             cut_note.append('Сверить кромку по 3D-проекту')
             warnings.add('На деталях с пометкой в файле мастерская сверит кромку по проекту.')
@@ -118,7 +126,7 @@ def build(conn, project, release):
                             length=str(_decimal(part['length'])), width=str(_decimal(part['width'])),
                             qty=part.get('qty',1), material=material, size_basis='finished', matched_edge_milling=True,
                             supply_source='company', route=route, packaging=False,
-                            edges=edges, **panel_grain.settings(item,grain,rotation)))
+                            edges=edges, **layer, **panel_grain.settings(item,grain,rotation)))
     if not details:
         raise ValueError('В сохранённом проекте нет деталей для распила.')
     if len(details)>1000 or sum(d['qty'] for d in details)>10000:

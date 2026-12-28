@@ -20,7 +20,9 @@ export const supportsNicheDivider=(s,section,shelf)=>
  Boolean(splitAt(s,section,shelf)||splitAt(s,section,shelf+1));
 export const localBaseShelf=(s,section)=>s.bottomFit==='none'&&Boolean(s.drawerBanks?.[nicheSlot(section,0)]);
 export const GLUE_PARTS=['top','bottom','left','right'];
-export const gluedPanel=(s,key)=>Boolean(s.gluedPanels?.includes(s.desk&&/^shelf-base-\d+$/.test(key)?'bottom':key));
+export const gluePartKey=(s,key)=>s?.desk&&/^shelf-base-\d+$/.test(key)?'bottom':key;
+export const glueLayers=(s,key)=>s?.glueLayers?.[gluePartKey(s,key)];
+export const gluedPanel=(s,key)=>Boolean(s.gluedPanels?.includes(gluePartKey(s,key)));
 export const panelThickness=(s,key)=>gluedPanel(s,key)?36:GLUE_PARTS.includes(key)?s.partFits?.[key]?.stock??s.thickness:s.thickness;
 export const individualStock=s=>GLUE_PARTS.some(key=>s.partFits?.[key]?.stock!=null&&s.partFits[key].stock!==s.thickness);
 export function checkFrameStock(s){

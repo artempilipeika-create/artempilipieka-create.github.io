@@ -1,10 +1,11 @@
 import {assistantStamp} from './assistant-model.mjs?v=20261211-corner-plinth';
-import {furniture,furnitureCount,lineAt,idOf,nearestSnap,snapFurniture,shiftFurniture,sharedPostPlan,toePlan,commitFurniture,footDiagram,
+import {furniture,furnitureCount,lineAt,idOf,nearestSnap,snapFurniture,shiftFurniture,sharedRowPlan,suggestPostBreaks,stackedFrontPlan,toePlan,commitFurniture,footDiagram,
  distances,positionFurniture,alignFurniture,resizeFurniture,distributeWidths,magneticShift,roofRun,commonUpperPlan} from './furniture-placement.mjs';
 import {PlacementView} from './furniture-placement-view.mjs';
 import {upperDrawing} from './upper-placement-drawing.mjs';
 import {upperLiftNote,loftSpringOptions} from './kitchen-loft-hardware.mjs';
 import {placementIds,linkPlacement} from './furniture-placement.mjs';
+import {jointOptions} from './carcass-joints.mjs';
 import {rowToeDiagram,toeSection,wireToeBreaks} from './wardrobe-row-toe-ui.mjs';
 import {plinthFoot} from './plinth-options.mjs';
 import {rotateShortcut,quarterTurn} from './mobility.mjs';
@@ -234,6 +235,7 @@ export class PlacementUI{
     const widths=plan.widths.map(fmt).join(' / '),overhang=u.width+u.dx-base.width;
     drawn.append(small('В свету '+widths+' мм · слева '+fmt(u.dx)+' мм · справа '+fmt(-overhang)+' мм · от задней стенки '+fmt(u.dz)+' мм'));
     if(plan.spec.liftFront)drawn.append(small(upperLiftNote(plan.spec.liftFront,u.width)));
+    if(plan.stock.some(x=>!x.known))drawn.append(small('Не все размеры листов доступны. Уточните раскрой перед производством.'));
     const diagram=upperDrawing(base,plan);
     plot.innerHTML=diagram.svg;
     for(const text of diagram.notes)plot.append(small(text));
@@ -325,25 +327,94 @@ export class PlacementUI{
  }
  previewPost(keep){
   this.stage='post';this.keep=keep;this.error='';this.plan=null;
-  try{this.plan=sharedPostPlan(this.app.adapter,this.items,this.sel,keep)}
-  catch(e){this.error=e.message}
+  try{
+   this.plan=this.post.stack?
+    stackedFrontPlan(this.app.adapter,this.items,this.sel,this.post.opening):
+    sharedRowPlan(this.app.adapter,this.items,this.sel,keep,this.post);
+  }catch(e){this.error=e.message}
   this.viewer.reset();this.render();
  }
+ postBreakControls(units){
+  const cfg=this.post,total=units.reduce((s,u)=>s+u.box.width,0);
+  const panel=el('div','fp-posts'),figure=el('div','fp-row');
+  figure.style.flexBasis='100%';
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 640 86');svg.setAttribute('width','100%');svg.setAttribute('height','86');
+  svg.setAttribute('aria-label','Стыки ряда по боковинам');svg.dataset.postSeams='';
+  const draw=(tag,attrs,text='')=>{
+   const n=document.createElementNS(svg.namespaceURI,tag);
+   for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+   n.textContent=text;svg.append(n);return n;
+  };
+  let at=0;
+  for(const [i,u] of units.entries()){
+   const left=at;at+=u.box.width;
+   const x=12+616*left/total,end=12+616*at/total;
+   draw('rect',{x,y:9,width:end-x,height:35,fill:'#f1f5f2',stroke:'#9baea5'});
+   draw('text',{x:(x+end)/2,y:31,'text-anchor':'middle','font-size':12,fill:'#25453b'},'№ '+u.n);
+   if(i===units.length-1)continue;
+   const broken=cfg.breaks.includes(u.id);
+   const name=fmt(at)+' мм · '+(broken?'две боковины':'общая стойка');
+   const toggle=()=>{
+    cfg.breaks=broken?cfg.breaks.filter(id=>id!==u.id):[...cfg.breaks,u.id];
+    this.previewPost('outside');
+   };
+   const mark=draw('g',{role:'button',tabindex:0,'aria-label':name,'aria-pressed':String(broken),cursor:'pointer'});
+   mark.append(draw('rect',{x:end-9,y:2,width:18,height:57,fill:'transparent'}),
+    draw('rect',{x:end-(broken?4:2),y:4,width:broken?8:4,height:49,fill:broken?'#ac5725':'#25624d'}),
+    draw('circle',{cx:end,cy:54,r:6,fill:broken?'#ac5725':'#25624d'}),
+    draw('text',{x:end,y:77,'text-anchor':'middle','font-size':12,fill:'#25453b'},fmt(at)));
+   mark.onclick=toggle;
+   mark.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();toggle();}};
+  }
+  for(const marker of [...svg.querySelectorAll('g')])svg.append(marker);
+  figure.append(svg);
+  const suggest=button('Подобрать стыки',()=>{
+   try{
+    cfg.breaks=suggestPostBreaks(this.app.adapter,this.items,this.sel,cfg);
+    this.previewPost('outside');
+   }catch(e){this.notice(e.message,true);}
+  });
+  panel.append(row(suggest,small('Нажмите на стойку. Зелёная объединяет шкафы, оранжевая оставляет две боковины и стык крыши и дна.')),figure);
+  this.options.append(panel);
+ }
  postControls(){
-  const plan=this.plan;
-  this.bar.append(row(el('strong','','Общая стойка 18 мм'),space(),choices([
-   ['outside','Сохранить общий габарит'],['inside','Сохранить ширину секций']
-  ],this.keep,mode=>this.previewPost(mode),'Что сохранить при объединении')));
+  const plan=this.plan,cfg=this.post,stack=cfg.stack;
+  const units=furniture(this.items).filter(o=>this.sel.includes(o.id)).sort((a,b)=>a.x-b.x);
+  const change=k=>v=>{cfg[k]=v;this.previewPost(this.keep);};
+  const openings=[['',stack?'По размерам и схеме ярусов':'Сохранить схему створок'],['left','Одна · петли слева'],['right','Одна · петли справа'],['pair','Две · петли по краям']];
+  const hardware=[['auto','Из настроек корпуса'],...Object.entries(jointOptions).filter(([id])=>id!=='none')];
+  const heading=row(el('strong','',stack?'Общий фасад на два яруса':'Общая стойка 18 мм'),space());
+  if(!stack)heading.append(choices([
+    ['outside','Сохранить общий габарит'],['inside','Сохранить ширину секций']
+   ],this.keep,mode=>this.previewPost(mode),'Что сохранить при объединении'));
+  this.bar.append(heading);
+  const controls=row(select('Общий фасад',openings,cfg.opening,change('opening')));
+  if(!stack){
+   controls.append(select('Стойка к крыше',hardware,cfg.top,change('top')),select('Стойка ко дну',hardware,cfg.bottom,change('bottom')));
+   if(units.length>2)this.postBreakControls(units);
+  }
+  this.options.append(controls);
   if(!plan)this.notice(this.error,true);
   else{
-   const w=fmt(plan.spec.width),spans=plan.widths.map(fmt).join(' + ');
-   this.notice('Секции в свету '+spans+' мм · одна стойка 18 мм',false,fmt(plan.outside)+' → '+w+' мм');
-   this.options.append(el('p','fp-small','Предпросмотр. Получится один редактируемый шкаф из двух секций с общей крышей, дном'+
-    (plan.spec.back?' и задней стенкой':'')+'. Пересчитываются полки, крепёж, присадка'+(plan.spec.front?' и фасады':'')+
-    '. Левый край остаётся на месте. Чтобы оставить шкафы раздельными, выберите две боковины.'));
+   if(stack){
+    this.notice('Цельные боковины и фасады · высота '+fmt(plan.height)+' мм',false,'Стык 18 + 18 мм');
+    this.options.append(small('Верхний корпус станет антресолью. Крыша шкафа и дно антресоли остаются отдельными деталями. Полки сохранят высоту.'));
+   }else{
+    const clear=plan.plans.map(piece=>piece.widths.map(fmt).join(' + ')).join(' / ');
+    const width=plan.plans.length===1&&plan.selected.length===1?plan.plans[0].spec.width:plan.outside;
+    this.notice('Секции в свету '+clear+' мм · общих стоек '+plan.postCount,false,fmt(plan.outside)+' → '+fmt(width)+' мм');
+    this.options.append(small('После объединения корпусов останется '+plan.selected.length+'. В каждом общая крыша и дно. Левый край остаётся на месте. Пересчитываются полки, крепёж, присадка и фасады.'));
+   }
+   const known=plan.stock.every(x=>x.known);
+   const stock=el('details');stock.append(el('summary','','Заготовки и крепёж · '+plan.connections.length+' позиций крепежа'));
+   for(const piece of plan.stock)stock.append(el('p','fp-small',piece.label+' · '+fmt(piece.length)+' × '+fmt(piece.width)+' мм · до '+fmt(piece.limit)+' мм'+(piece.across?' · поперёк текстуры':'')));
+   if(!known)stock.append(small('Для части материалов нет размеров листа. Проверьте раскрой перед производством.'));
+   this.options.append(stock);
   }
-  this.footer.append(button('Оставить две боковины',()=>{this.idle();this.render()}),space(),
-   button('Объединить в один шкаф',()=>this.save(plan.next,[plan.id],plan.id),true,!plan));
+  const action=stack?'Объединить ярусы':plan?.selected.length>1?'Применить стыки':'Объединить в один шкаф';
+  this.footer.append(button(stack?'Оставить отдельные ярусы':'Оставить две боковины',()=>{this.idle();this.render()}),space(),
+   button(action,()=>this.save(plan.next,plan.selected,plan.id),true,!plan));
  }
  openToe(ids){
   const list=furniture(this.items).filter(o=>ids.includes(o.id)).sort((a,b)=>a.x-b.x);
@@ -434,7 +505,13 @@ export class PlacementUI{
    }
    tools.append(space());
    if(single&&all.length>1&&!group)tools.append(button('Поставить вплотную',()=>this.preview(nearestSnap(this.app.adapter,this.items,active.id)),true));
-   if(count===2&&list.every(o=>!o.spec.dresser))tools.append(button('Общая стойка 18 мм',()=>this.previewPost('outside')));
+   if(count>=2&&list.every(o=>!o.spec.dresser)){
+    const stack=count===2&&list[0].pos.elevation_mm!==list[1].pos.elevation_mm;
+    tools.append(button(stack?'Общий фасад на два яруса':'Общая стойка 18 мм',()=>{
+     this.post={stack,opening:'',breaks:[],top:'auto',bottom:'auto'};
+     this.previewPost('outside');
+    }));
+   }
    if(count&&list.every(o=>!o.spec.dresser))tools.append(button(count>1?'Общая антресоль':'Антресоль сверху',()=>this.openUpper()));
    if(single&&active.name==='Антресоль')tools.append(button('Открыть анкету антресоли',()=>{
     try{

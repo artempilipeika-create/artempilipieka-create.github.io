@@ -334,7 +334,7 @@ function scenePayload(){
   const first=state.items[0]||legacyItem({});
   const materialIdentities={};
   for(const p of [...(state.plinths||[]),...(state.wallPanels||[])])if(p.material_id){const m=materials.get(String(p.material_id));if(m)materialIdentities[p.material_id]={materialId:m.material_id||null,article:m.article||null,manufacturer:m.manufacturer||null};else if(state.materialIdentities?.[p.material_id])materialIdentities[p.material_id]=state.materialIdentities[p.material_id];}
-  for(const it of state.items)for(const id of [it.body_variant_id,it.front_variant_id,it.back_variant_id,it.plinthMaterialId,it.countertopMaterialId,...Object.values(it.part_materials||{}),...(it.shelves||[]).map(s=>s.material_variant_id)])if(id){
+  for(const it of state.items)for(const id of [it.body_variant_id,it.blank_backing_variant_id,it.front_variant_id,it.back_variant_id,it.plinthMaterialId,it.countertopMaterialId,...Object.values(it.part_materials||{}),...(it.shelves||[]).map(s=>s.material_variant_id)])if(id){
     const m=materials.get(String(id));
     if(m)materialIdentities[id]={materialId:m.material_id||null,article:m.article||null,manufacturer:m.manufacturer||m.visual_identity?.manufacturer||null};
     else if(state.materialIdentities?.[id])materialIdentities[id]=state.materialIdentities[id];
@@ -719,7 +719,7 @@ async function openProject(id,loaded=null){
 async function hydrateMaterials(){
   if(state.kitchenParameters?.upperTop==='trim'&&state.kitchenParameters.frontMaterialId)await material(state.kitchenParameters.frontMaterialId);
   for(const p of [...(state.plinths||[]),...(state.wallPanels||[])])if(p.material_id)await material(p.material_id);
-  for(const it of state.items)for(const id of[it.body_variant_id,it.front_variant_id,it.back_variant_id,it.plinthMaterialId,it.countertopMaterialId,...Object.values(it.part_materials||{}),...(it.shelves||[]).map(s=>s.material_variant_id)])if(id)await material(id);
+  for(const it of state.items)for(const id of[it.body_variant_id,it.blank_backing_variant_id,it.front_variant_id,it.back_variant_id,it.plinthMaterialId,it.countertopMaterialId,...Object.values(it.part_materials||{}),...(it.shelves||[]).map(s=>s.material_variant_id)])if(id)await material(id);
 }
 async function saveProject(){
   state.selected_item_id=selectedId;
@@ -1406,7 +1406,8 @@ function cutlistItem(it){
     [it.name+' · стекло',it.height-27.5,it.width-27.5,1,'fixed',it,'Стекло 4 мм'],
     [it.name+' · стойка',it.height,19,2,'fixed',it,'Профиль Z1, рез 45°'],
     [it.name+' · перекладина',it.width,19,2,'fixed',it,'Профиль Z1, рез 45°']];
-  if(it.module_type==='blank')return [[it.name+(it.blank_lamination?' · Склейка 18 + 18 = 36 мм':'')+' · ПВХ '+it.blank_edge_code+
+  if(it.module_type==='blank')return [[it.name+(it.blank_lamination?' · Склейка 18 + 18 = 36 мм':'')+
+    (it.blank_backing_variant_id?' · второй слой '+(materials.get(String(it.blank_backing_variant_id))?.name||it.blank_backing_variant_id):'')+' · ПВХ '+it.blank_edge_code+
     (it.blank_site_trim?' · Подрезать по месту · после монтажа '+it.blank_length_mm+' × '+it.blank_width_mm+' мм':''),
     it.blank_length_mm+(it.blank_site_trim?.length_mm??0),it.blank_width_mm+(it.blank_site_trim?.width_mm??0),1,'body',it]];
   const a=[],prefix=it.name+' · ';
@@ -1647,7 +1648,7 @@ async function exportBazisProjectReady(mode,selection=null){
     await hydrateMaterials();
     const missing=[];
     for(const it of state.items.filter(x=>x.bazis_file||x.module_type==='blank')){
-      const ids=[it.body_variant_id,it.front_variant_id,it.back_variant_id,it.plinthMaterialId,it.countertopMaterialId,
+      const ids=[it.body_variant_id,it.blank_backing_variant_id,it.front_variant_id,it.back_variant_id,it.plinthMaterialId,it.countertopMaterialId,
         ...Object.values(it.part_materials||{}),...(it.shelves||[]).map(s=>s.material_variant_id)];
       for(const id of ids.filter(Boolean)){
         const m=materials.get(String(id));

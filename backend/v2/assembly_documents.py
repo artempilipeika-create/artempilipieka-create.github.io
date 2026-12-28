@@ -72,6 +72,7 @@ def blank_panel(item, workshop):
         'name': item['name'], 'id': item['item_id'], 'role': 'blank',
         'width': width, 'length': length, 'thickness': thickness,
         'variant': item.get('body_variant_id'), 'glass': glass or z1,
+        **({'backing_variant':item['blank_backing_variant_id']} if item.get('blank_backing_variant_id') else {}),
         'edge_code': item.get('blank_edge_code'),
         'drawing': {'axis': item.get('blank_axis'), 'operations': item.get('blank_machining') or [],
                     'textureOffsetX': offset,
@@ -341,7 +342,7 @@ def machining_groups(jobs):
             face=workpiece_face(job)
             # Use the same inner/outer side for both hands while keeping all cut dimensions.
             ops=[{**op,'face':int(op['face']==face),'face_name':None} if 'face' in op else op for op in ops]
-        key=json.dumps([shape,part.get('variant'),part.get('materialName'),part['thickness'],
+        key=json.dumps([shape,part.get('variant'),part.get('backing_variant'),part.get('materialName'),part['thickness'],
                         ops],sort_keys=True,ensure_ascii=False)
         result[key].append(job)
     return [batch[i:i+9] for batch in result.values() for i in range(0,len(batch),9)]
@@ -585,6 +586,8 @@ def render(name, scene, materials, *, version=None, order=None, native_report=No
                 dims = paragraph(c,size,339,y,111,9)
                 pn = paragraph(c,part['name'],110,y,219,9)
                 material = part.get('materialName') or ('Стекло' if part.get('glass') else material_name(materials,str(part.get('variant') or '')))
+                if part.get('backing_variant'):
+                    material += ' + '+material_name(materials,str(part['backing_variant']))+' · 18 + 18 мм'
                 if part.get('edge_code'):
                     material += ' · ПВХ '+str(part['edge_code'])
                 pm = paragraph(c,material,460,y,198,9)

@@ -19,6 +19,7 @@ import {planFittings} from './wardrobe-fittings.mjs';
 import {planRods,rodWarnings} from './wardrobe-rods.mjs';
 export {sectionWidths} from './wardrobe-layout.mjs';
 import {sectionSpans} from './wardrobe-layout.mjs';
+import {glueLayers} from './wardrobe-layout.mjs';
 import {fittedPanelKey,panelDepthSpan} from './wardrobe-layout.mjs';
 import {shelfSupportPlan} from './sekura.mjs';
 import {blankEdgeCode} from './furniture-core.mjs';
@@ -299,6 +300,13 @@ export function buildCarcass(input={},options={}){
       if(thin||item.blank_lamination)throw Error(name+' · индивидуальная отделка доступна на одинарной плите.');
       if(individual.edges)item.blank_edge_code=blankEdgeCode(item,individual.edges);
       if(individual.grain)item.blank_grain={axis:individual.grain};
+    }
+    const layers=glueLayers(s,key);
+    if(layers){
+      if(!item.blank_lamination)throw Error('Для двух декоров нужна склейка плит 18 + 18 мм.');
+      if(layers.face)item.body_variant_id=layers.face;
+      if(layers.backing)item.blank_backing_variant_id=layers.backing;
+      if(layers.edges!=null)item.blank_edge_code=blankEdgeCode(item,layers.edges);
     }
     const error=validateBlank(item,null,mount,s.kitchenKB,s.kitchenModusFit);if(error)throw Error(name+': '+error);
     parts.push({key,label:name,item});return item;

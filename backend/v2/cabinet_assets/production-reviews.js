@@ -102,6 +102,23 @@ project.onchange=()=>{
   void show();
 };
 quote.onchange=show;
+request('/workshop-files').then(data=>{
+  const box=byId('assigned-files');
+  if(!box||!data?.items?.length)return;
+  const titles={measure:'Замер',factory:'Производство',assembly:'Сборка',install:'Монтаж'};
+  for(const entry of data.items){
+    const item=row(titles[entry.work_type]+' · версия '+entry.version+' · ');
+    const link=document.createElement('a');
+    link.textContent=entry.name+' · '+Math.ceil(entry.size/1024)+' КБ';
+    link.href='/api/v2/workshop-files/'+encodeURIComponent(entry.id);
+    link.download=entry.name;
+    item.append(link);box.querySelector('ul').append(item);
+  }
+  box.hidden=false;
+}).catch(()=>{
+  const box=byId('assigned-files');
+  if(box){box.hidden=false;box.querySelector('ul').append(row('Не удалось проверить документы. Обновите страницу.'));}
+});
 request('/production-reviews').then(data=>{
   for(const item of data.items){
     const option=new Option(item.name,item.id);

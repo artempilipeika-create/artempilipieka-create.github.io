@@ -78,7 +78,7 @@ def router(*,track_usage=False,planner_build=None):
         'room-assets/socket-tripo.json','room-assets/socket-tripo.bin','room-assets/socket-tripo-color.webp','room-assets/socket-tripo-rm.webp','room-assets/socket-tripo-normal.webp','room-assets/socket-tripo-preview.webp',
         'wardrobe-partition.mjs','wardrobe-partition-ui.mjs','wardrobe-commands.mjs','panel-line-editor.mjs',
         'drawing-precision.mjs','wardrobe-move-guides.mjs','wardrobe-custom-commands.mjs',
-        'part-register.mjs','part-register-ui.mjs',
+        'part-register.mjs','part-register-ui.mjs','part-pricing-ui.mjs',
         'panel-tapes.mjs','panel-tapes-ui.mjs','panel-material-scope.mjs',
         'part-grain.mjs','part-grain-ui.mjs',
         'history-ui.mjs','wardrobe-custom-panel.mjs','cabinet-workspace.mjs','cabinet-inspection.mjs',

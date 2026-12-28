@@ -1,4 +1,4 @@
-"""Owner-only, read-only project views and restoration of archived designs."""
+"""Owner-only project views, recovery, and explicit disposal of unissued admin drafts."""
 
 from datetime import datetime
 from uuid import UUID
@@ -55,7 +55,7 @@ def edit_note(old, new, renamed):
                   if before[key].get(k) != after[key].get(k)}
         for label, keys in [('размеры', {'width', 'height', 'depth', 'blank_thickness_mm'}),
                             ('положение', {'x', 'z', 'rotation', 'elevation_mm'}),
-                            ('материалы', {'body_variant_id', 'front_variant_id', 'back_variant_id', 'part_materials'}),
+                            ('материалы', {'body_variant_id', 'front_variant_id', 'back_variant_id', 'part_materials','blank_backing_variant_id'}),
                             ('обработка', {'blank_machining', 'blank_edge_overrides', 'blank_openings'}),
                             ('конструкция', {'assistant_carcass', 'shelves', 'drawers', 'handles'})]:
             if keys & fields:
@@ -73,6 +73,26 @@ class Recovery(StrictModel):
     links: int = Field(default=0, ge=0)
 
 
+class Disposal(StrictModel):
+    version: int = Field(ge=1,strict=True)
+    archived_at: datetime
+    confirm_name: str = Field(min_length=1,max_length=200)
+
+
+# Even an administrator cannot remove somebody else's design or break a link
+# to a saved version, order, quote, production file, estimate or customer card.
+PROTECTED = ('mf_3d_project_shares', 'mf_3d_project_versions', 'mf_3d_estimates',
+             'mf_constructor_order_handoffs', 'mf_3d_sales_workspace', 'mf_3d_sales_quotes',
+             'mf_3d_sales_releases', 'mf_project_assembly_editions', 'mf_project_card_files')
+UNISSUED = ' AND '.join(
+    f'NOT EXISTS (SELECT 1 FROM {table} AS related WHERE related.project_id=p.project_id)'
+    for table in PROTECTED)
+
+
+def may_dispose(user):
+    return user['roles'] == {'admin'} and user['account_status'] == 'active'
+
+
 LINKS = """(SELECT count(*) FROM mf_3d_project_shares s WHERE s.project_id=p.project_id AND s.revoked_at IS NULL)
         + (SELECT count(*) FROM mf_3d_sales_quotes q WHERE q.project_id=p.project_id)"""
 
@@ -83,10 +103,38 @@ def register(api, settings, own, project_materials):
         with transaction(settings) as conn:
             user = identity(conn, request)
             require_design(conn, user)
-            rows = conn.execute(f"""SELECT p.project_id, p.name, p.archived_at, p.version, {LINKS} AS links
+            disposable = UNISSUED if may_dispose(user) else 'false'
+            rows = conn.execute(f"""SELECT p.project_id, p.name, p.archived_at, p.version, {LINKS} AS links,
+                ({disposable}) AS may_dispose
                 FROM mf_3d_projects p WHERE p.owner_user_id=%s AND p.archived_at IS NOT NULL
                 ORDER BY p.archived_at DESC,p.project_id""", (user['user_id'],)).fetchall()
             return {'items': rows}
+
+    @api.post('/3d-projects/{project_id}/dispose')
+    def dispose(project_id: UUID, body: Disposal, request: Request):
+        with transaction(settings) as conn:
+            user = identity(conn, request)
+            require_design(conn, user)
+            if not may_dispose(user):
+                error(403, 'PROJECT_DISPOSAL_FORBIDDEN')
+            key = (project_id,user['user_id'])
+            archived = conn.execute('''SELECT version, archived_at, name FROM mf_3d_projects
+                WHERE project_id=%s AND owner_user_id=%s AND archived_at IS NOT NULL FOR UPDATE''',key).fetchone()
+            if not archived:
+                error(404,'PROJECT_3D_NOT_FOUND')
+            if (archived['version'], archived['archived_at'], archived['name']) != (
+                    body.version, body.archived_at, body.confirm_name):
+                error(409,'PROJECT_ARCHIVE_CHANGED')
+            # Use a fresh statement snapshot after acquiring the parent lock.
+            removed = conn.execute(f'''DELETE FROM mf_3d_projects AS p WHERE p.project_id=%s
+                AND p.owner_user_id=%s AND p.archived_at IS NOT NULL AND {UNISSUED}
+                RETURNING p.project_id''',key).fetchone()
+            if not removed:
+                error(409,'PROJECT_DISPOSAL_PROTECTED')
+            record_event(conn, settings, actor=user['user_id'], action='3d.project.disposed',
+                         object_type='3d_project', object_id=project_id, version=archived['version'],
+                         reason='Owner administrator disposed of archived draft')
+            return {'project_id':project_id}
 
     @api.post('/3d-projects/{project_id}/recover')
     def recover(project_id: UUID, body: Recovery, request: Request):

@@ -523,6 +523,66 @@ export class AssistantUI{
   group.append(dimensions,el('small','Пустые поля делят оставшуюся высоту поровну.'));
   this.form.append(group);
  }
+ glueDecorControls(group,key,title){
+  const f=this.fields,saved=f.glueLayers?.[key]??{};
+  const part=(this.previewBuilt?.parts??[]).find(p=>p.key===key||key==='bottom'&&f.desk&&/^shelf-base-/.test(p.key));
+  const old=this.current?.items?.find(i=>i.item_id.endsWith(':'+key)||key==='bottom'&&f.desk&&/:shelf-base-\d+$/.test(i.item_id));
+  const panel=el('details');panel.dataset.glueLayers=key;panel.open=this.glueEditKey===key;
+  panel.ontoggle=()=>{if(panel.isConnected&&panel.open)this.glueEditKey=key;};
+  panel.append(el('summary',title+' · декоры слоёв и общая кромка'));
+  const vertical=key==='left'||key==='right';
+  const labels=vertical?['Снаружи','Изнутри']:key==='top'?['Сверху','Снизу']:['Снизу','Сверху'];
+  const change=(field,value)=>{
+   if(this.fields!==f||this.busy||!panel.isConnected)return;
+   const next={...saved};
+   if(value!=null)next[field]=value;else delete next[field];
+   if(Object.keys(next).length)(f.glueLayers??={})[key]=next;
+   else if(f.glueLayers)delete f.glueLayers[key];
+   if(f.glueLayers&&!Object.keys(f.glueLayers).length)delete f.glueLayers;
+   this.glueEditKey=key;this.changed(true);
+   this.form.querySelector('[data-glue-layers="'+key+'"] summary')?.focus({preventScroll:true});
+  };
+  const link=this.app?.bridge;
+  const primary=saved.face??old?.body_variant_id??(this.isDesk&&key==='top'?this.materials?.front:this.materials?.body)?.variant_id;
+  const stock=id=>id&&(link?.material?.(id)?.name??this.app?.adapter?.material?.(id)?.name);
+  for(const [i,field] of ['face','backing'].entries()){
+   const title=labels[i]+' · ЛДСП 18 мм',row=el('div'),query=el('input'),hits=el('div');
+   row.dataset.glueLayer=field;query.type='search';query.placeholder='Артикул или название';
+   query.setAttribute('aria-label',title);
+   const current=stock(saved[field]??primary);
+   row.append(el('strong',title),el('p',current??(saved[field]?'Выбран свой декор':i?'Как у первого слоя':'По конструкции')));
+   hits.className='assistant-material-results';
+   let serial=0;
+   const find=button('Найти декор',async()=>{
+    const token=++serial;hits.textContent='Поиск…';
+    try{
+     const list=await searchQuestionnaireMaterials(link,query.value,18);
+     if(token!==serial||!panel.isConnected)return;
+     hits.textContent=list.length?'':'Подходящая плита 18 мм не найдена.';
+     for(const m of list)hits.append(button(m.name+' · 18 мм',()=>{
+       link.cacheMaterial(m);change(field,m.variant_id);
+     }));
+    }catch{hits.textContent='Не удалось загрузить каталог материалов.';}
+   });
+   query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();find.click();}};
+   row.append(query,find,hits);
+   if(saved[field])row.append(button(i?'Как у первого слоя':'По конструкции',()=>change(field,null)));
+   panel.append(row);
+  }
+  panel.append(el('small','Одна широкая кромка на 36 мм. Автоматический подбор по первому слою. Ручной выбор ленты сохраняется.'));
+  const code=saved.edges??old?.blank_edge_code??part?.item.blank_edge_code;
+  if(code){
+   const edges=el('div'),names=vertical?['Спереди','Сзади','Снизу','Сверху']:['Спереди','Сзади','Слева','Справа'];
+   for(const [i,text] of names.entries()){
+    const label=el('label',text),input=el('input');input.type='checkbox';input.checked=code[i]==='1';
+    input.onchange=()=>change('edges',code.slice(0,i)+(input.checked?'1':'0')+code.slice(i+1));
+    label.prepend(input);edges.append(label);
+   }
+   panel.append(edges);
+   if(saved.edges!=null)panel.append(button('Кромка по конструкции',()=>change('edges',null)));
+  }
+  group.append(panel);
+ }
  gluePanelControls(parent){
   const f=this.fields,group=el('fieldset');group.className='surround-section glue-panels';
   group.append(el('legend','Склейка 18 + 18 мм'));
@@ -538,13 +598,16 @@ export class AssistantUI{
    input.dataset.gluePanel=key;
    input.onchange=()=>{
     const marked=new Set(f.gluedPanels);
-    if(input.checked)marked.add(key);else marked.delete(key);
+    if(input.checked){marked.add(key);this.glueEditKey=key;}
+    else{marked.delete(key);if(f.glueLayers)delete f.glueLayers[key];}
     f.gluedPanels=GLUE_PARTS.filter(part=>marked.has(part));
     this.changed(true);this.form.querySelector('[data-glue-panel="'+key+'"]')?.focus({preventScroll:true});
    };
    label.prepend(input);choices.append(label);
   }
-  group.append(choices);parent.append(group);
+  group.append(choices);
+  for(const key of f.gluedPanels??[])this.glueDecorControls(group,key,labels[key]);
+  parent.append(group);
  }
  invalidate(){this.pending=null;this.apply.hidden=true;this.summary.hidden=true;this.output.textContent='';}
  zoomDiagram(expanded){
@@ -587,7 +650,7 @@ export class AssistantUI{
   if(old&&!this.isDresser){
     const changed=Object.keys({...old.fields,...this.fields}).filter(k=>!sameAssistantSpec(old.fields[k],this.fields[k]));
     const layout=['sections','sectionShelves','shelfChoices','shelfLevels','topGaps','gapLocks','nicheSplits','drawerBanks','dividerPositions','dividerJoints','clearLayout','drawerFixing','rods','fittings','doorFittings','lighting','lightKit','surround','machining'];
-    layout.push('widthLocks','backGrid','cutouts','partFits','feet','width','height','overallWidth','overallHeight','elevation','nichePanels','depth','thickness','backPanels');
+    layout.push('widthLocks','backGrid','cutouts','partFits','feet','width','height','overallWidth','overallHeight','elevation','nichePanels','depth','thickness','backPanels','gluedPanels','glueLayers');
     if(changed.length)this.layoutRedo=[];
     if(changed.includes('surround'))layout.push('width','height');
     if(changed.includes('sectionShelves'))layout.push('front');

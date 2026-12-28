@@ -29,7 +29,7 @@ def drawing_materials(conn, scene, release, *, uid=None):
     identities = scene.get('materialIdentities') or {}
     variants = set(identities)
     for item in scene.get('items') or []:
-        variants.update(item.get(key) for key in ('body_variant_id', 'front_variant_id', 'back_variant_id',
+        variants.update(item.get(key) for key in ('body_variant_id', 'front_variant_id', 'back_variant_id','blank_backing_variant_id',
                                                   'countertopMaterialId', 'plinthMaterialId'))
         variants.update((item.get('part_materials') or {}).values())
         variants.update(s.get('material_variant_id') for s in item.get('shelves') or [])
@@ -69,9 +69,14 @@ def render(name, scene, materials, stocks=None, *, version=None, order=None, nat
 
     def label(part):
         variant = str(part.get('variant') or '')
-        return materials.get(variant) or part.get('materialName') or 'Материал уточняется'
+        title=materials.get(variant) or part.get('materialName') or 'Материал уточняется'
+        if second:=part.get('backing_variant'):
+            title+=' + '+(materials.get(str(second)) or 'Материал уточняется')+' · 18 + 18 мм'
+        return title
 
     def assembly_label(part):
+        if part.get('backing_variant'):
+            return label(part)
         variant = str(part.get('variant') or '')
         material = stocks.get(variant, {})
         pinned = (source.scene.get('materialIdentities') or {}).get(variant, {})

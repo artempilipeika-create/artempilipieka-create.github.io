@@ -121,7 +121,7 @@ export class WardrobeEstimateUI{
     this.priceDialog.addEventListener('cancel',event=>{if(this.priceBusy)event.preventDefault();});
     this.priceForm.onsubmit=event=>{
       event.preventDefault();
-      this.saveMaterialPrice(this.priceEdit?.projectOnly?'project':event.submitter?.value??'account');
+      this.saveMaterialPrice(event.submitter?.value??'account');
     };
     this.priceReset.onclick=()=>this.saveMaterialPrice(this.priceEdit.source,true);
     this.priceDialog.addEventListener('close',()=>{if(!this.priceDialog.open)this.priceEdit=null;});
@@ -139,9 +139,6 @@ export class WardrobeEstimateUI{
     if(this.priceBusy||!this.dialog.open)return;
     const title=group==='work'?'Стоимость обработки':group==='hardware'?'Цена фурнитуры':'Цена материала';
     const edit=this.priceEdit={...row.price_edit,group,title,name:row.name,article:row.article,scene:this.app.bridge.state()};
-    edit.projectOnly=edit.key.startsWith('service:pcs:');
-    const account=this.priceForm.querySelector('button[value="account"]');
-    account.hidden=account.disabled=edit.projectOnly;
     byId('estimate-material-price-title').textContent=title;
     byId('estimate-material-name').textContent=[row.name,row.article&&'арт. '+row.article].filter(Boolean).join(' · ');
     this.priceAmount.value=edit.amount??'';
@@ -157,7 +154,7 @@ export class WardrobeEstimateUI{
       catalogue:row.reference?'Сейчас используется ориентировочная цена.':'Сейчас используется общий прайс.',
       missing:'Для этой позиции ещё нет цены.',
     }[edit.source]??'';
-    if(edit.projectOnly)byId('estimate-material-source').append(' Поштучная стоимость обработки сохраняется только в текущем проекте.');
+    if(edit.key.startsWith('service:pcs:'))byId('estimate-material-source').append(' В «Моём прайсе» тариф за штуку действует и для других проектов. Цена проекта имеет приоритет.');
     this.priceStatus.textContent='';
     if(!this.priceDialog.open)this.priceDialog.showModal();
     this.priceAmount.focus();

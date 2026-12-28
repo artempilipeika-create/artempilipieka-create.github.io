@@ -2,6 +2,7 @@
 from decimal import Decimal
 from hashlib import sha256
 from uuid import UUID, uuid4
+from typing import Literal
 
 from fastapi import Request, Response
 from psycopg.types.json import Jsonb
@@ -137,6 +138,51 @@ def register(api, settings, own):
                 return design_worktops(rates_for_catalogue(conn)[0], query, pricing_market(conn,user,query))
             except RatesUnavailable:
                 error(503,'EXCHANGE_RATES_UNAVAILABLE')
+
+    @api.post('/3d-estimates/part-register')
+    def part_register(body:Scene, request:Request, project_id:UUID|None=None, version:int|None=None,
+                      output:Literal['screen','xlsx','pdf']='screen', stamp:str=''):
+        from . import catalogue, part_pricing
+        from .constructor_access import can_export_excel, can_export_assembly
+        from .production_drawing_pack import drawing_materials
+        from .project_sales import load_sales
+        scene = body.model_dump(mode='json',exclude_none=True)
+        with transaction(settings) as conn:
+            user=owner(conn,request)
+            if not set(user['roles']) & {'admin','manager'}:
+                error(403,'MANAGER_ESTIMATE_REQUIRED')
+            excel, printing = can_export_excel(conn,user), can_export_assembly(conn,user)
+            if output=='xlsx' and not excel:
+                error(403,'EXCEL_EXPORT_ACCESS_REQUIRED')
+            if output=='pdf' and not printing:
+                error(403,'ASSEMBLY_PDF_ACCESS_REQUIRED')
+            numbers=None
+            if project_id:
+                project=own(conn,user,project_id)
+                if project['version']!=version:
+                    error(409,'REVISION_CONFLICT')
+                numbers=load_sales(conn,project_id)['module_numbers'] or None
+            audit=part_pricing.PanelAudit()
+            # Use identical defaults and price precedence to the preview endpoint.
+            quote=calculate_for_user(conn,user,body.model_dump(mode='json'),audit=audit)
+            labels,stocks=drawing_materials(conn,scene,catalogue.active(conn),uid=user['user_id'])
+        try:
+            report=part_pricing.build(scene,quote,labels,stocks,numbers,audit)
+        except ValueError:
+            error(422,'REGISTER_GEOMETRY_INCOMPLETE')
+        if output=='screen':
+            return {**report,'excel':excel,'pdf':printing}
+        if stamp!=report['stamp']:
+            error(409,'REVISION_CONFLICT')
+        with document_language(user.get('language')):
+            if output=='xlsx':
+                content=part_pricing.spreadsheet(report)
+                mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            else:
+                content=part_pricing.pdf(report)
+                mime='application/pdf'
+        return Response(content,media_type=mime,headers={'Cache-Control':'private, no-store',
+            'Content-Disposition':'attachment; filename=Martin_Forest_Register.'+output})
 
     @api.post('/3d-estimates/preview')
     def preview(body:Scene,request:Request):

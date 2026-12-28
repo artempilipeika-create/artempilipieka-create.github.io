@@ -140,6 +140,11 @@ def render(name,scene,materials,hero,detail=None,module_images=None,photo=True,v
     x=M+CW*.69; w=CW*.31; y=H-192
     for title,field in [('КОРПУС','body_variant_id'),('ФАСАДЫ','front_variant_id'),('ЦОКОЛЬ','plinthMaterialId'),('СТОЛЕШНИЦА','countertopMaterialId')]:
         values=list(dict.fromkeys(material_name(materials,it.get(field)) for it in items if (field!='countertopMaterialId' or carries_worktop(it)) and (field!='plinthMaterialId' or it.get('module_type')!='wall_cabinet') and not (field=='front_variant_id' and open_tall_variant(it))))
+        if field=='body_variant_id':
+            for it in items:
+                if second:=it.get('blank_backing_variant_id'):
+                    name=material_name(materials,second)
+                    if name not in values:values.append(name)
         if not values:continue
         text(title,x,y,10,ACCENT,True);y-=17
         y-=para('\n'.join(values),x,y,w,12);y-=25

@@ -69,6 +69,7 @@ export function validateBlank(input,room,mount=input.assistant_carcass?.spec.bac
     step.height>=b.length||!Number.isInteger(10*step.projection)||step.projection<=0||step.projection>100||b.width-step.projection<40))
     return 'Проверьте высоту и глубину верхнего выступа стойки.';
   if(input.blank_lamination&&b.thickness!==36)return 'Склейка 18 + 18 мм даёт готовую деталь 36 мм.';
+  if(input.blank_backing_variant_id&&!input.blank_lamination)return 'Второй материал возможен только для склейки 18 + 18 мм.';
   const post=b.axis==='side'&&/:(?:niche-\d+-\d+(?:-\d+)?-divider|fold-return-door-(?:left|right))$/.test(input.item_id);
   const key=input.item_id?.split(':').at(-1);
   const carcassKey=key==='back-right'?'back':key?.replace(/^mezz-/,'');
@@ -168,6 +169,7 @@ export function blankItem(input={}){
     ...(input.blank_shelf?{blank_shelf:input.blank_shelf}:{}),
     ...(input.edging?{edging:{...input.edging}}:{}),
     ...(input.blank_lamination?{blank_lamination:input.blank_lamination}:{}),
+    ...(input.blank_backing_variant_id?{blank_backing_variant_id:input.blank_backing_variant_id}:{}),
     ...(input.blank_hook?{blank_hook:{...input.blank_hook}}:{}),
     ...(input.blank_binding?{blank_binding:structuredClone(input.blank_binding)}:{}),
     item_id:input.item_id||crypto.randomUUID(),name:(input.name||'Заготовка ЛДСП').slice(0,160),
@@ -209,6 +211,14 @@ export function blanksCSV(items,materialLookup=()=>null){
        ...[it.height,it.height,it.width,it.width].map((l,i)=>row((i<2?'Стойка':'Перекладина')+' Z1',l,19,20.5,'Алюминиевый профиль, рез 45°','Z1'))];
     }
     const b=normalizeBlank(it),material=it.body_variant_id?materialLookup(it.body_variant_id):null;
+    if(it.blank_backing_variant_id){
+      const backing=materialLookup(it.blank_backing_variant_id),role=it.blank_axis==='side'?'снаружи / внутри':'сверху / снизу';
+      const layers=it.item_id.endsWith(':top')||it.blank_axis==='side'?[material,backing]:[backing,material];
+      return [[it.name+' · Склейка 18 + 18 мм · '+role+' · общая кромка',b.length,b.width,b.thickness,
+        ...b.code.split(''),b.code,edgeMeters(it).toFixed(2).replace('.',','),
+        ...['name','article','variant_id'].map(field=>layers.map(m=>m?.[field]||'—').join(' / ')),
+        cuttingSize(it).length,cuttingSize(it).width,b.edgeThickness]];
+    }
     return [[[it.name,it.blank_site_trim?'Подрезать по месту':'',ceilingStepNote(it),toeNotchNote(it)].filter(Boolean).join(' · '),b.length,b.width,b.thickness,...b.code.split(''),b.code,edgeMeters(it).toFixed(2).replace('.',','),material?.name||(it.blank_shelf&&!it.blank_shelf.startsWith('board/')?'Стекло '+b.thickness+' мм':''),material?.article||'',it.body_variant_id||'',cuttingSize(it).length,cuttingSize(it).width,b.edgeThickness]];
   });
   return '\ufeff'+[header,...rows].map(row=>row.map(quote).join(';')).join('\r\n')+'\r\n';

@@ -57,6 +57,42 @@ def test_old_public_links_must_be_confirmed_and_cross_owner_access_denied(api, a
                     json={k:row[k] for k in ('version','archived_at','links')}).status_code==404
 
 
+def test_dispose_requires_owner_admin_exact_archive_and_no_linked_records(api,admin_user,settings):
+    p=api.post('/api/v2/3d-projects',json=payload()).json()
+    url='/api/v2/3d-projects/'+p['project_id']
+    def archived(endpoint):
+        assert api.delete(endpoint).status_code==204
+        return next(r for r in api.get('/api/v2/3d-project-archive').json()['items']
+                    if endpoint.endswith(r['project_id']))
+    def confirmation(row):
+        return {'archived_at':row['archived_at'],'version':row['version'],'confirm_name':row['name']}
+    row=archived(url)
+    assert row['may_dispose']
+    old=confirmation(row)
+    assert api.post(url+'/dispose',json={**old,'confirm_name':'wrong'}).status_code==409
+    assert api.post(url+'/recover',json={'version':row['version'],'archived_at':row['archived_at']}).status_code==200
+    assert api.post(url+'/dispose',json=old).status_code==404
+    again=archived(url)
+    assert api.post(url+'/dispose',json=old).status_code==409
+    assert api.post(url+'/dispose',json=confirmation(again)).status_code==200
+    assert api.post(url+'/recover',json={'version':again['version'],'archived_at':again['archived_at']}).status_code==404
+    saved=api.post('/api/v2/3d-projects',json=payload()).json()
+    base='/api/v2/3d-projects/'+saved['project_id']
+    assert api.post(base+'/shares',json={}).status_code in (200,201)
+    safe=archived(base)
+    assert not safe['may_dispose']
+    assert api.post(base+'/dispose',json=confirmation(safe)).status_code==409
+    other=uuid4()
+    email=other.hex+'@example.invalid'
+    with transaction(settings) as c:
+        c.execute('INSERT INTO mf_users(user_id,email,password_hash,email_verified_at) VALUES(%s,%s,%s,now())',
+                  (other,email,password_hash(PASSWORD)))
+        c.execute("INSERT INTO mf_user_roles VALUES(%s,'client')",(other,))
+        grant(c,user_id=other,permission='constructor.use',scope='own',actor=admin_user['user_id'])
+    login(api,email)
+    assert api.post(base+'/dispose',json=confirmation(safe)).status_code==403
+
+
 def test_owner_history_and_readonly_comparison(api, admin_user):
     obj=api.post('/api/v2/3d-projects',json=payload()).json()
     url='/api/v2/3d-projects/'+obj['project_id']

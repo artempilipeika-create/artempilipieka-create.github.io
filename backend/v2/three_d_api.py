@@ -536,6 +536,7 @@ class FurnitureItem(StrictModel):
     blank_front_frame: str|None=Field(default=None,min_length=2,max_length=8,exclude_if=lambda v:v is None)
     blank_thickness_mm: int|float|None=Field(default=None,ge=3,le=48)
     blank_lamination: Literal['glued_18_18'] | None = Field(default=None,exclude_if=lambda v:v is None)
+    blank_backing_variant_id: UUID|None = Field(default=None,exclude_if=lambda v:v is None)
     blank_edge_thickness_mm: float=Field(default=1,ge=0.4,le=3,allow_inf_nan=False)
     blank_axis: Literal['horizontal','side','back','front']|None=None
     blank_edge_code: str|None=Field(default=None,pattern=r'^[01]{4}$')
@@ -639,6 +640,14 @@ class FurnitureItem(StrictModel):
         if (self.blank_lamination and (self.module_type!='blank' or self.blank_thickness_mm!=36 or self.blank_axis not in ('horizontal','side'))
                 or group and bool(self.blank_lamination)!=(group.spec.panel_thickness(key)==36 and bool(group.spec.gluedPanels))):
             raise ValueError('Проверьте склейку детали из двух плит ЛДСП 18 мм.')
+        if self.blank_backing_variant_id and (not self.blank_lamination or not self.body_variant_id):
+            raise ValueError('Для второго декора укажите лицевую плиту и склейку 18 + 18 мм.')
+        if group and self.blank_lamination:
+            role='bottom' if group.spec.desk and re.fullmatch(r'shelf-base-\d+',key) else key
+            layers=(group.spec.glueLayers or {}).get(role)
+            if (layers and layers.face and self.body_variant_id!=layers.face or
+                    self.blank_backing_variant_id!=(layers.backing if layers else None)):
+                raise ValueError('Декоры слоёв склейки расходятся с назначением в анкете.')
         if self.drawer_kit:
             m=re.fullmatch(r'drawer-(\d+)-(\d+)-bottom',key)
             banks=group.spec.drawerBanks or [] if group else []
@@ -2050,6 +2059,8 @@ def router(settings):
         ids=set()
         if scene.get('items'):
             for item in scene['items']:
+                if item.get('blank_backing_variant_id'):
+                    ids.add(str(item['blank_backing_variant_id']))
                 ids.update(str(x) for x in (item.get('body_variant_id'),item.get('front_variant_id'),item.get('back_variant_id'),item.get('countertopMaterialId'),*item.get('part_materials',{}).values(),*(s.get('material_variant_id') for s in item.get('shelves') or [])) if x)
         else:
             ids.update(str(x) for x in (scene.get('body_variant_id'),scene.get('front_variant_id')) if x)
@@ -2508,5 +2519,6 @@ def router(settings):
         with transaction(settings) as conn:
             user=identity(conn,request);own(conn,user,project_id,True)
             conn.execute('UPDATE mf_3d_projects SET archived_at=now(),updated_at=now() WHERE project_id=%s',(project_id,))
+            conn.execute('DELETE FROM mf_workshop_documents WHERE project_id=%s',(project_id,))
             record_event(conn,settings,actor=user['user_id'],action='3d.project.archived',object_type='3d_project',object_id=project_id,reason='User archived 3D project')
     return api

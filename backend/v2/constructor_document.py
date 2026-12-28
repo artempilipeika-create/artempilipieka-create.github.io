@@ -24,7 +24,7 @@ def materials_for_scene(conn, scene, release, *, editable_b3d=False):
     required = set()
     for item in scene.get('items', ()):
         values = {str(value) for value in (
-            item.get('body_variant_id'), item.get('front_variant_id'), item.get('back_variant_id'),
+            item.get('body_variant_id'), item.get('front_variant_id'), item.get('back_variant_id'),item.get('blank_backing_variant_id'),
             item.get('plinthMaterialId'), item.get('countertopMaterialId'),
             *item.get('part_materials', {}).values(),
             *(shelf.get('material_variant_id') for shelf in item.get('shelves') or ()),

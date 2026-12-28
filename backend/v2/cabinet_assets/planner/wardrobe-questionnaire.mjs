@@ -228,6 +228,10 @@ export function wardrobeSpec(f){
  if(f.dresser)spec.dresser=structuredClone(f.dresser);
  if(f.dresser?.installation==='wall'&&f.hanger)spec.hanger=f.hanger;
  if(f.gluedPanels?.length)spec.gluedPanels=[...f.gluedPanels];
+ if(f.glueLayers&&spec.gluedPanels){
+   const chosen=Object.entries(f.glueLayers).filter(([key,v])=>spec.gluedPanels.includes(key)&&v&&Object.keys(v).length);
+   if(chosen.length)spec.glueLayers=structuredClone(Object.fromEntries(chosen));
+ }
  if(f.overallWidth!=null){
   if(!Number.isInteger(f.overallWidth)||f.overallWidth<200||f.overallWidth>4800)throw Error('Общая ширина шкафа должна быть от 200 до 4800 мм.');
   spec.width=bodyWidth(f);

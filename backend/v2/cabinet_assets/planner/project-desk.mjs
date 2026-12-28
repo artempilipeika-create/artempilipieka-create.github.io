@@ -55,7 +55,26 @@ export function projectDesk(ui,menu){
            try{await ui.bridge.reloadProjects();}catch{if(valid())status.textContent='Проект восстановлен. Обновите список проектов.';}
          }catch(e){if(valid()){status.textContent=error(e);recover.disabled=false;}}
        });
-       row.append(info,recover);list.append(row);
+       row.append(info,recover);
+       if(p.may_dispose===true){
+         const remove=button('Удалить навсегда',async()=>{
+           const value=prompt('Черновик «'+p.name+'» и его история будут удалены без возможности восстановления из корзины. Для подтверждения введите точное название черновика.');
+           if(value===null)return;
+           if(value!==p.name){status.textContent='Название не совпало. Черновик остался в корзине.';return;}
+           if(!valid()||recover.disabled)return;
+           remove.disabled=recover.disabled=true;
+           try{
+             await ui.bridge.request('/3d-projects/'+p.project_id+'/dispose','POST',
+              {version:p.version,archived_at:p.archived_at,confirm_name:value});
+             if(!valid())return;
+             row.remove();status.textContent='Черновик удалён.';
+             if(!list.children.length)list.append(node('p','Корзина пуста.'));
+           }catch(e){if(valid()){status.textContent=error(e);remove.disabled=recover.disabled=false;}}
+         });
+         info.append(node('small','Ваш неопубликованный черновик. Удаление доступно администратору.'));
+         const actions=node('div');actions.append(recover,remove);row.append(actions);
+       }
+       list.append(row);
      }
    }catch(e){if(valid())status.textContent=error(e);}
  });

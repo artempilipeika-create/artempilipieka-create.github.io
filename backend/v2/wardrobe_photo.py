@@ -50,6 +50,12 @@ def prompt(scene, materials, style):
             framed = p.get('blank_front_frame')
             glass = (p.get('blank_shelf') or '').split('/')[0] in ('4', '6', '8')
             finish = framed+' / glass 4 mm' if framed else 'glass' if glass else p.get('body_variant_id')
+            if second:=p.get('blank_backing_variant_id'):
+                positive='right' if axis=='side' else 'top'
+                cabinet.setdefault('glued_layers_18mm',[]).append({
+                    'panel':key,'outer_decor':finish,'inner_decor':second,
+                    'outer_face':key if axis=='side' or key==positive else 'bottom',
+                    'edge_on_full_36mm':p.get('blank_edge_code')})
             grain = None if framed or glass else 'vertical' if axis in ('side','front') else 'horizontal'
             x, z = local(p)
             cabinet['parts'].append([key, axis, p['width'], p['height'], p['depth'], x, p.get('elevation_mm', 0), z,

@@ -606,7 +606,9 @@ def panel_costs(scene, book, lines):
             record = operations.get(edge_key, {})
             lines.add('work', edge_key, edging.title(op), edge_m, 'м', record.get('price'),
                       record=record, reason=None if record.get('price') is not None else 'Требуется тариф на оклейку')
-        layers = 2 if laminated else 1
+        backing = str(item.get('blank_backing_variant_id') or '') if laminated else ''
+        separate = bool(backing and backing!=variant)
+        layers = 2 if laminated and not separate else 1
         if laminated:
             raw_l,raw_w=length+2*STANDARD_GLUE_ALLOWANCE_MM,width+2*STANDARD_GLUE_ALLOWANCE_MM
             lines.work(operations,'glue18x18',raw_l*raw_w/1000000,unit='м²')
@@ -625,6 +627,23 @@ def panel_costs(scene, book, lines):
         grain, rotation = constructor_stock.orientation(board)
         batches[(material_key,stock,worktop38)].append(dict(detail_id=item['item_id'],length=str(raw_l),width=str(raw_w),
                                                  qty=layers,**panel_grain.settings(item,grain,rotation)))
+        if separate:
+            # One finished item and one edging operation. Each 18 mm blank
+            # occupies its own stock sheet with the normal glue allowance.
+            second = sheets.get(backing,{})
+            if second and decimal(second['thickness'])!=stock:
+                raise ValueError(f'Второй слой детали «{name}» должен быть 18 мм.')
+            identity=scene.get('materialIdentities',{}).get(backing,{})
+            title=decor_label(second) if second else ' '.join(v for v in
+                  (identity.get('manufacturer'),identity.get('article')) if v) or name+' · второй слой'
+            sizes=book.get('sheetFormats',{}).get(backing) if lines.market else None
+            lines.add('materials','sheet:'+backing+':18',title+' · 18 мм',raw_l*raw_w/1000000,'м²',
+                      second.get('price'),record=second,article=second.get('bazis',{}).get('article'),
+                      price_key=stock_price_key('sheet',backing,stock) if lines.market else None,
+                      sheet_area=decimal(sizes[0])*decimal(sizes[1])/1000000 if sizes else None)
+            grain,rotation=constructor_stock.orientation(second)
+            batches[(backing,stock,False)].append(dict(detail_id=item['item_id'],length=str(raw_l),
+                    width=str(raw_w),qty=1,**panel_grain.settings(item,grain,rotation)))
         lines.work(operations,'pack',length*width/1000000,unit='м²')
         for cut in item.get('estimate_cuts',()):
             qty=None if cut['mm'] is None else decimal(cut['mm'])/1000
@@ -1086,7 +1105,8 @@ def calculate(scene, markup=0, date=None, rates=None, *, include_module_breakdow
                           scene.get('installationCents', 0), scene.get('materialPriceOverrides'), scene.get('estimateDecisions'),
                           assembly_cents=scene.get('assemblyCents', 0), delivery_cents=scene.get('deliveryCents', 0))
     if lines.details is not None:
-        result['estimateDetails'] = lines.details.projection(result,lines.sources)
+        result['estimateDetails'] = lines.details.projection(result,lines.sources,
+            physical=bool(getattr(audit, 'physical', False)))
     return result
 
 

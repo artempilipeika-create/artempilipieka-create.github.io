@@ -194,7 +194,15 @@ def part_rows(source, labels, edge_book=None, frozen_glue_widths=None):
                 for edge in edges:
                     if edge:
                         edge['tape_width'] = constructor_cutlist.laminated_tape(part,edge,edge_book,frozen_glue_widths)
-            rows.append(dict(module=module['mark'],module_id=group,position=part['mark'],part_id=part_identifier,
+            layers={}
+            if second:=item.get('blank_backing_variant_id'):
+                other=labels.get(str(second))
+                if not other:
+                    raise ValueError(f'Проверьте второй материал детали {part["mark"]}.')
+                face,back=constructor_cutlist.glue_faces(item)
+                notes.extend([face+' · '+material,back+' · '+other,'Общая кромка после склейки'])
+                layers=dict(backing_material=other,layer_names=(face,back))
+            rows.append(dict(module=module['mark'],module_id=group,position=part['mark'],part_id=part_identifier,**layers,
                              name=part['name'],material=material,qty=part.get('qty',1),finished=finished,cut=tuple(cut),
                              edges=edges,note=' · '.join(text for text in notes if text),native_item=part.get('source_item_id'),
                              edge_review=review,operations={'cuts':part.get('cuts') or [],
@@ -209,6 +217,11 @@ def cutlist(rows):
     values = []
     for row in rows:
         edging = [edge_text(edge['side_name'],edge) if edge else None for edge in row['edges']]
+        if row.get('backing_material'):
+            for i,decor in enumerate([row['material'],row['backing_material']]):
+                values.append((row['module'],row['position'],row['name']+' · '+row['layer_names'][i],decor,*row['cut'],
+                               row['qty'],*(edging if i==0 else [None]*4),row['note'],row['part_id']))
+            continue
         values.append((row['module'],row['position'],row['name'],row['material'],*row['cut'],
                        row['qty']*(2 if row['laminated'] else 1),*edging,row['note'],row['part_id']))
     return constructor_cutlist.render_columns(headers,values)
@@ -543,6 +556,8 @@ def router(settings):
     api = APIRouter(prefix='/api/v2')
     from .project_review_updates import register, latest_updates
     register(api,settings,review_project,module_id)
+    from . import workshop_documents
+    workshop_documents.register(api,settings,managed_project)
 
     @api.get(PROJECT+'/technologists')
     def technologists(project_id:UUID,request:Request):

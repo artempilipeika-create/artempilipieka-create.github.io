@@ -1,5 +1,5 @@
 import {localPoint,worldPoint} from './blank-bindings.mjs';
-import {cabinetEnvelope,cabinetPlacementItems,surroundLayout,independentLift} from './wardrobe-surround.mjs';
+import {cabinetEnvelope,cabinetPlacementItems,surroundLayout,independentLift,upperPush} from './wardrobe-surround.mjs';
 import {placementError,rotateXZ} from './furniture-core.mjs';
 import {assistantStamp,prepareAssistantPlan,sameAssistantSpec} from './assistant-model.mjs?v=20261211-corner-plinth';
 import {sceneCapacity} from './kitchen-workshop.mjs';
@@ -10,7 +10,10 @@ import {footPlan} from './wardrobe-feet.mjs';
 import {newWardrobe,wardrobeSpec} from './wardrobe-questionnaire.mjs';
 import {sectionWidths} from './wardrobe-layout.mjs';
 import {shelfRows} from './shelf-choices.mjs';
-import {refitFrontWidths} from './wardrobe-row-fronts.mjs';
+import {refitFrontWidths,rowLeafKeys} from './wardrobe-row-fronts.mjs';
+import {defaultDividerJoints,jointOptions,nativeCarcassJoints} from './carcass-joints.mjs';
+import {nicheOpenings} from './wardrobe-niches.mjs';
+import {activeLeafKeys,hingeProduct} from './wardrobe-hinge-layout.mjs';
 import {snapItem} from './placement.mjs';
 
 export const idOf=it=>it.assistant_carcass?.group_id;
@@ -372,76 +375,300 @@ export function commonUpperPlan(adapter,items,ids,settings={}){
  const parts=freshParts(adapter,{id,meta:{name}},spec,position,{bodyMaterialId:body,backMaterialId,frontMaterialId:frontMaterialId??(t===18?body:null)});
  const next=[...items,...parts];
  checkFurniture(adapter,next,[id]);
- return {id,spec,position,next,box,span,dx,dz,elevation,available,widths:sectionWidths(spec)};
+ const stock=joinedStock(adapter,parts,[],['top','bottom','back','door-left','door-right']);
+ return {id,spec,position,next,box,span,dx,dz,elevation,available,widths:sectionWidths(spec),stock};
 }
 
 function standardBody(adapter,o){
  const s=o.spec;
- if(s.dresser||s.sections!==1||s.thickness!==18||s.bottomFit==='none'||s.gluedPanels?.length||s.backDivider||
+ if(o.meta.placementGroup)fail(o.label+' · перед объединением разберите группу перемещения.');
+ if(s.dresser||s.thickness!==18||s.bottomFit==='none'||s.gluedPanels?.length||s.backDivider!=null||
+    s.backGrid||s.backPanels||s.partFits||s.feet?.positions||s.widthLocks||s.liftFront||s.nichePanels?.length||
     s.surround||s.drawerBanks?.some(Boolean)||s.nicheSplits?.length||s.rods?.length||s.fittings?.length||
     s.lighting||s.lightKit||s.machining||s.cutouts||s.handleGroups||s.doorFittings||!near(s.width,o.box.width))
-  fail(o.label+' · общая стойка доступна у односекционных шкафов 18 мм с полками, без индивидуальных доработок.');
- if(s.front&&Object.keys(s.front).some(k=>!['swing','autoHinges','offset'].includes(k)))
+  fail(o.label+' · для объединения нужны совместимые шкафы 18 мм с полками без индивидуальных доработок.');
+ if(s.front&&(Object.keys(s.front).some(k=>!['swing','autoHinges','offset','handles','hinges','reveals','leafMaterials'].includes(k))||
+    activeLeafKeys(s.front).some(key=>hingeProduct(s.front,key).frame||s.front.hinges?.[key]?.special||
+      hingeProduct(s.front,key).kind!=='overlay')))
   fail(o.label+' · индивидуальная фурнитура фасадов требует двух боковин.');
  const materials={bodyMaterialId:o.parts.find(p=>p.item_id===o.id+':left')?.body_variant_id,
   backMaterialId:o.parts.find(p=>p.item_id===o.id+':back')?.body_variant_id,
-  frontMaterialId:o.parts.find(p=>p.blank_axis==='front')?.body_variant_id};
+  frontMaterialId:o.parts.find(p=>p.blank_axis==='front'&&!s.front?.leafMaterials?.[p.item_id.split(':').at(-1)])?.body_variant_id};
  const standard=freshParts(adapter,o,structuredClone(s),o.pos,materials);
  const keys=['name','x','z','rotation','elevation_mm','width','height','depth','body_variant_id','blank_edge_code','blank_edge_thickness_mm',
-  'blank_machining','blank_cutouts','blank_hook','blank_binding','blank_edge_overrides','blank_shelf','blank_ceiling_step','blank_vent','blank_front_material'];
+  'blank_machining','blank_cutouts','blank_hook','blank_binding','blank_edge_overrides','blank_shelf','blank_ceiling_step','blank_vent','blank_front_material',
+  'blank_lamination','blank_site_trim','blank_backing_variant_id'];
  if(standard.length!==o.parts.length||o.parts.some(p=>{
    const q=standard.find(it=>it.item_id===p.item_id);
-   return !q||p.production_note||p.installation_checks||keys.some(k=>!sameAssistantSpec(p[k]??null,q[k]??null));
+   return !q||p.production_note||p.installation_checks||p.blank_grain&&!/:(top|bottom)$/.test(p.item_id)||
+     keys.some(k=>!sameAssistantSpec(p[k]??null,q[k]??null));
  }))fail(o.label+' · есть индивидуальные изменения деталей. Сохраните две боковины.');
  return materials;
 }
 
-// Only called from the explicit shared-side preview. A snap, move, project load
-// or plinth edit must always retain both carcasses and their original part IDs.
-export function sharedPostPlan(adapter,items,ids,keep='outside'){
+// Measurements are along the blank, not world X or Z. Never rotate a
+// directional decor to squeeze a joint onto the sheet.
+export function sharedBlankStock(adapter,board){
+ const material=adapter.material?.(board.body_variant_id);
+ const across=board.blank_grain?.axis==='width';
+ const length=Number(material?.[across?'width':'length']),width=Number(material?.[across?'length':'width']);
+ const a=board.blank_length_mm,b=board.blank_width_mm;
+ const label=board.name??'Общая деталь';
+ if(across&&!(length>0))fail(label+' · для поперечной текстуры нужна ширина листа в каталоге.');
+ const limit=length>0?Math.min(2780,Math.floor(length)-20):2780;
+ if(a>limit||width>0&&b>width-20){
+  const maxWidth=width>0?' × '+(width-20):'';
+  fail(label+' · заготовка '+a+' × '+b+' мм не помещается на лист. Доступно '+limit+maxWidth+' мм с обрезкой по 10 мм. Выберите стык или другой материал.');
+ }
+ return {label,length:a,width:b,limit,across,known:length>0&&width>0};
+}
+
+function joinedStock(adapter,parts,units,keys){
+ const checked=[];
+ for(const board of parts){
+  const key=board.item_id.split(':').at(-1);
+  if(!keys.includes(key)&&!key.startsWith('door-section-')&&!key.startsWith('shelf-'))continue;
+  if(['top','bottom'].includes(key)){
+   const grains=units.map(o=>o.parts.find(p=>p.item_id===o.id+':'+key)?.blank_grain??null);
+   if(grains.some(g=>!sameAssistantSpec(g,grains[0])))fail('У соседних деталей разное направление текстуры. Оставьте стык между ними.');
+   if(grains[0])board.blank_grain=structuredClone(grains[0]);
+  }
+  checked.push(sharedBlankStock(adapter,board));
+ }
+ return checked;
+}
+function sharedSettings(s){
+ const common=structuredClone(s);
+ for(const key of ['recipe','sections','dividerPositions','dividerJoints','width','sectionShelves','shelves','shelfLevels',
+                   'shelfChoices','gapLocks','topGaps','overallWidth','front'])delete common[key];
+ return common;
+}
+const leafDetails=['hinges','handles','reveals','leafMaterials'];
+const customLeaf=f=>leafDetails.some(k=>Object.keys(f?.[k]??{}).length);
+function transferLeafSettings(units,front){
+ const src=units.flatMap(u=>activeLeafKeys(u.spec.front).map(k=>[u.spec.front,k]));
+ const keys=activeLeafKeys(front);
+ if(!keys.length)return;
+ if(src.length!==keys.length)fail('Проверьте количество фасадов при объединении.');
+ for(const [index,[f,from]] of src.entries()){
+  const to=keys[index];
+  if(f.hinges?.[from]&&hingeProduct(f,from).kind!==hingeProduct(front,to).kind)
+   fail('Петля '+f.hinges[from].article+' не подходит к общей стойке. Настройки петель не изменены.');
+  for(const field of leafDetails){
+   if(f[field]?.[from]!=null)(front[field]??={})[to]=structuredClone(f[field][from]);
+  }
+ }
+}
+function joinedFront(units,s,keep,opening){
+ const originals=units.map(o=>o.spec.front);
+ const first=originals.find(Boolean);
+ if(!opening&&!first)return;
+ if(originals.some(f=>f&&f.offset!==first.offset))fail('У фасадов разные отступы петель. Проверьте настройки перед объединением.');
+ const base={offset:first?.offset??90};
+ if(opening){
+  if(!['left','right','pair'].includes(opening))fail('Выберите открывание общего фасада.');
+  return {...base,swing:opening};
+ }
+ if(originals.some(f=>!f))fail('Для общего фасада укажите открывание или оставьте две боковины.');
+ const leaves=[];
+ let x=0;
+ for(const [i,o] of units.entries()){
+  const swing=o.spec.front.swing;
+  const span=o.spec.width-(keep==='inside'?9*(Number(i>0)+Number(i<units.length-1)):0);
+  if(swing==='pair')leaves.push({side:'left',end:x+Math.round(span)/2});
+  else if(!['left','right'].includes(swing))fail('Проверьте схему створок перед объединением.');
+  x+=span;
+  leaves.push({side:swing==='pair'?'right':swing,end:x});
+ }
+ if(leaves.length>4)fail('В одном корпусе до четырёх створок. Выберите дополнительный стык по стойке.');
+ if(leaves.length===2){
+  if(leaves[0].side!=='left'||leaves[1].side!=='right')fail('Проверьте открывание. Оставьте петли на наружных боковинах или выберите общий фасад.');
+  return {...base,swing:'pair',...(near(leaves[0].end,s.width/2)?{}:{widthMode:'manual',leafWidths:{'door-left':leaves[0].end-3}})};
+ }
+ const triple=leaves.length===3,right=triple&&originals[0].swing!=='pair';
+ const f={...base,swing:triple?'triple':'four',...(triple?{pairSide:right?'right':'left'}:{})};
+ const pivot=right?0:1,axis=leaves[pivot].end;
+ const divider=s.dividerPositions.findIndex(v=>near(v+27,axis));
+ if(divider<0)fail('На стыке створок нет опорной стойки. Выберите другой стык.');
+ if(s.sections>2)f.hingeDivider=divider;
+ const keys=rowLeafKeys(f);
+ for(const [i,k] of keys.entries()){
+  if(!k.endsWith('-'+leaves[i].side))(f.rowOpenings??={})[k]=leaves[i].side;
+ }
+ if(units.length>2){
+  f.widthMode='manual';
+  f.leafWidths=Object.fromEntries(keys.slice(0,-1).map((k,i)=>[k,leaves[i].end-(leaves[i-1]?.end??0)-3]));
+ }
+ return f;
+}
+
+// A move, a snap and a project reload always preserve the independent
+// cabinets. Only the explicit preview can construct a shared post.
+export function sharedPostPlan(adapter,items,ids,keep='outside',settings={}){
  const list=rowMembers(items,ids);
- if(list.length!==2||!['outside','inside'].includes(keep))fail('Выберите два соседних шкафа.');
- const [a,b]=list,left=a.spec,right=b.spec;
- if(!near(a.back,b.back)||!near(a.base,b.base))fail('Для общей стойки выровняйте задние стенки и глубины шкафов.');
- const materials=standardBody(adapter,a);
- if(!sameAssistantSpec(materials,standardBody(adapter,b)))fail('У двух шкафов должны совпадать материалы корпуса, фасадов и задней стенки.');
- const fixed=s=>{
-  const common=structuredClone(s);
-  for(const key of ['width','sectionShelves','shelves','shelfLevels','shelfChoices','gapLocks','topGaps','overallWidth'])delete common[key];
-  if(common.front)delete common.front.swing;
-  return common;
- };
- if(!sameAssistantSpec(fixed(left),fixed(right)))fail('Проверьте высоту, глубину, опоры, кромку и схемы крепежа. Настройки корпусов должны совпадать.');
- const t=left.thickness,fields=structuredClone(left),outside=left.width+right.width;
- fields.width=outside-(keep==='inside'?t:0);delete fields.overallWidth;
- if(fields.width>2400)fail('Общий корпус шире 2400 мм. Оставьте две боковины.');
- fields.sections=2;fields.sectionShelves=list.map(o=>o.spec.sectionShelves?.[0]??o.spec.shelves);
- fields.shelfChoices=list.map(o=>shelfRows({...o.spec,sectionShelves:[o.spec.shelves]})[0]);
+ if(list.length<2||!['outside','inside'].includes(keep))fail('Выберите соседние шкафы.');
+ const a=list[0],left=a.spec,t=left.thickness;
+ if(list.some(o=>!near(o.back,a.back)||!near(o.base,a.base)))fail('Для общей стойки выровняйте задние стенки и глубины шкафов.');
+ const sections=list.reduce((n,o)=>n+o.spec.sections,0);
+ if(sections>4)fail('В одном шкафу до четырёх секций. Укажите стык на границе корпусов.');
+ const outside=list.reduce((n,o)=>n+o.spec.width,0),width=outside-(keep==='inside'?(list.length-1)*t:0);
+ if(width>2400)fail('Общий корпус шире 2400 мм. Выберите стык по соседним стойкам.');
+ const fits=list.map(o=>standardBody(adapter,o));
+ const materials={...fits[0],frontMaterialId:fits.find(m=>m.frontMaterialId)?.frontMaterialId};
+ if(fits.some(m=>m.bodyMaterialId!==materials.bodyMaterialId||m.backMaterialId!==materials.backMaterialId||
+    m.frontMaterialId&&m.frontMaterialId!==materials.frontMaterialId))fail('У шкафов должны совпадать материалы корпуса, фасадов и задней стенки.');
+ if(list.some(o=>!sameAssistantSpec(sharedSettings(left),sharedSettings(o.spec))))
+  fail('Проверьте высоту, глубину, опоры, кромку и схемы крепежа. Настройки корпусов должны совпадать.');
+ const fields={...structuredClone(left),width,sections};delete fields.overallWidth;
+ const counts=s=>s.sectionShelves??Array(s.sections).fill(s.shelves);
+ fields.sectionShelves=list.flatMap(o=>counts(o.spec));
+ fields.shelfChoices=list.flatMap(o=>shelfRows({...o.spec,sectionShelves:counts(o.spec)}));
  for(const [key,base] of [['shelfLevels',[]],['gapLocks',[]],['topGaps',null]]){
-  if(list.some(o=>o.spec[key]))fields[key]=list.map(o=>structuredClone(o.spec[key]?.[0]??base));
+  if(list.some(o=>o.spec[key]))fields[key]=list.flatMap(o=>counts(o.spec).map((_,i)=>structuredClone(o.spec[key]?.[i]??base)));
  }
- fields.dividerPositions=[sectionWidths(left)[0]+(keep==='outside'?t/2:0)];
- if(fields.front){
-  const key=left.front.swing+'-'+right.front.swing;
-  if(key==='pair-pair')fields.front.swing='four';
-  else if(key==='left-right'&&left.width===right.width)fields.front.swing='pair';
-  else if(key==='left-pair'||key==='pair-right'){
-   fields.front.swing='triple';fields.front.pairSide=key==='left-pair'?'right':'left';
-  }else fail('Проверьте открывание. Можно объединить пары створок либо оставить одиночные створки на наружных боковинах.');
+ fields.dividerPositions=[];fields.dividerJoints=[];
+ const added=[];
+ let end=0;
+ for(const [i,o] of list.entries()){
+  const widths=sectionWidths(o.spec);
+  if(keep==='outside'){
+   if(i>0)widths[0]+=t/2;
+   if(i<list.length-1)widths[widths.length-1]+=t/2;
+  }
+  for(const [j,span] of widths.entries()){
+   end+=span;
+   if(j===widths.length-1&&i===list.length-1)break;
+   fields.dividerPositions.push(end);end+=t;
+   const shared=j===widths.length-1;
+   const joint=structuredClone(o.spec.dividerJoints?.[j]??defaultDividerJoints(o.spec));
+   if(shared){
+    added.push(fields.dividerPositions.length-1);
+    for(const level of ['top','bottom']){
+     const selected=settings[level];
+     if(!selected||selected==='auto')continue;
+     if(!Object.hasOwn(jointOptions,selected)||selected==='none')fail('Выберите схему крепежа общей стойки.');
+     joint[level]=selected;
+    }
+   }
+   fields.dividerJoints.push(joint);
+  }
  }
+ fields.front=joinedFront(list,fields,keep,settings.opening);
+ if(!settings.opening)transferLeafSettings(list,fields.front);
+ else if(list.some(o=>customLeaf(o.spec.front)))fail('У створок есть индивидуальные настройки. Выберите сохранение схемы створок.');
+ if(fields.front&&!materials.frontMaterialId)materials.frontMaterialId=materials.bodyMaterialId;
  const spec=wardrobeSpec(fields),box=surroundLayout(spec);
  const position={...a.pos,...worldPoint({x:a.left+box.width/2,z:a.back+box.depth/2},a.r)};
  const parts=freshParts(adapter,a,spec,position,materials);
- const divider=parts.find(p=>p.item_id===a.id+':divider-0');
- if(!divider||divider.blank_thickness_mm!==18)fail('Не удалось создать общую стойку 18 мм.');
+ const dividers=added.map(index=>parts.find(p=>p.item_id===a.id+':divider-'+index));
+ if(dividers.some(p=>!p||p.blank_thickness_mm!==18))fail('Не удалось создать общую стойку 18 мм.');
+ const stock=joinedStock(adapter,parts,list,['top','bottom','back','plinth','door-left','door-right']);
+ const connections=nativeCarcassJoints(parts).filter(j=>dividers.some(p=>p.item_id===j.joined_panel_id));
  const selected=new Set(ids),next=[];
  for(const it of items){
   if(it===a.parts[0])next.push(...parts);
   if(!selected.has(idOf(it)))next.push(it);
  }
  checkFurniture(adapter,next,[a.id]);
- return {next,id:a.id,spec,divider,widths:sectionWidths(spec),outside,keep};
+ return {next,id:a.id,spec,divider:dividers[0],dividers,connections,added,stock,widths:sectionWidths(spec),outside,keep};
 }
+// A retained seam is a real pair of cabinet sides. The horizontal boards
+// terminate on those sides, so the resulting groups are independently editable.
+export function sharedRowPlan(adapter,items,ids,keep='outside',settings={}){
+ const list=rowMembers(items,ids),seams=new Set(settings.breaks??[]);
+ if(seams.size&&keep!=='outside')fail('Чтобы сохранить положение стыков, выберите сохранение общего габарита.');
+ if([...seams].some(id=>!list.slice(0,-1).some(u=>u.id===id)))fail('Проверьте положение стыка на ряду.');
+ const runs=[[]];
+ for(const o of list){
+  runs.at(-1).push(o);
+  if(seams.has(o.id))runs.push([]);
+ }
+ const plans=[],selected=[];
+ let next=items;
+ for(const run of runs){
+  selected.push(run[0].id);
+  if(run.length===1)continue;
+  const plan=sharedPostPlan(adapter,next,run.map(o=>o.id),keep,settings);
+  plans.push(plan);next=plan.next;
+ }
+ if(!plans.length)fail('На всех стыках оставлены две боковины. Выберите хотя бы одну общую стойку.');
+ return {plans,next,selected,id:selected[0],stock:plans.flatMap(p=>p.stock),
+   connections:plans.flatMap(p=>p.connections),postCount:plans.reduce((n,p)=>n+p.added.length,0),
+   outside:list.reduce((n,o)=>n+o.spec.width,0),lengths:runs.map(g=>g.reduce((n,o)=>n+o.spec.width,0))};
+}
+
+// Try actual manufacturing plans, including stock limits, rather than a
+// nominal length. Never commit the suggested positions on the user's behalf.
+export function suggestPostBreaks(adapter,items,ids,settings={}){
+ const list=rowMembers(items,ids),breaks=[];
+ let start=0,joined=false,issue;
+ while(start<list.length){
+  let end=Math.min(start+4,list.length);
+  for(;end>start+1;end--){
+   try{
+    sharedPostPlan(adapter,items,list.slice(start,end).map(o=>o.id),'outside',settings);
+    joined=true;break;
+   }catch(e){issue=e;}
+  }
+  if(end<list.length)breaks.push(list[end-1].id);
+  start=end;
+ }
+ if(!joined)throw issue??Error('Выберите соседние совместимые шкафы.');
+ return breaks;
+}
+
+// Reuse the production mezzanine geometry for two existing stacked bodies.
+// Retain the joint as two 18 mm panels, sharing only the outside posts and
+// the explicit continuous swing front.
+export function stackedFrontPlan(adapter,items,ids,opening){
+ const list=editableUnits(items,ids).sort((a,b)=>a.pos.elevation_mm-b.pos.elevation_mm);
+ const [lower,upper]=list;
+ if(list.length!==2||lower.r!==upper.r||!near(lower.pos.elevation_mm+lower.box.bodyTop,upper.pos.elevation_mm)||
+    !near(lower.left,upper.left)||!near(lower.right,upper.right)||!near(lower.back,upper.back)||!near(lower.base,upper.base))
+  fail('Расположите два шкафа одинаковой ширины и глубины точно друг над другом без зазора.');
+ const [a,b]=list.map(o=>o.spec);
+ const materials=standardBody(adapter,lower),top=standardBody(adapter,upper);
+ if(materials.bodyMaterialId!==top.bodyMaterialId||materials.backMaterialId!==top.backMaterialId||
+     materials.frontMaterialId&&top.frontMaterialId&&materials.frontMaterialId!==top.frontMaterialId)
+   fail('У двух ярусов разные материалы. Для цельных деталей выберите одинаковый декор.');
+ materials.frontMaterialId??=top.frontMaterialId??materials.bodyMaterialId;
+ if(b.feet||b.height>1500||a.topFit==='overlay'||b.topFit==='overlay'||b.bottomFit==='overlay'||b.backThickness||
+    a.back!==b.back||a.backThickness||!sameAssistantSpec(a.backMount??null,b.backMount??null)||
+    !sameAssistantSpec(a.joints??null,b.joints??null)||!sameAssistantSpec(a.assembly??null,b.assembly??null)||
+    a.edgePolicy!==b.edgePolicy||a.edgeThickness!==b.edgeThickness||b.gapLocks?.some(g=>g.length)||b.topGaps?.some(n=>n!=null))
+  fail('Верхний ярус должен быть без опор, высотой до 1500 мм, с вкладными дном и крышей, одинаковыми кромками, крепежом и задней стенкой.');
+ const counts=b.sectionShelves??Array(b.sections).fill(b.shelves);
+ if(counts.some(n=>n>8)||shelfRows({...b,sectionShelves:counts}).some(row=>row.some(v=>v!=='board/95388'))||
+    b.dividerJoints?.some(j=>!sameAssistantSpec(j,defaultDividerJoints(b))))
+  fail('Для антресоли подходят штатные полки ЛДСП на полкодержателях и крепёж стоек из настроек корпуса.');
+ const swing=opening||a.front?.swing||b.front?.swing||(a.width>603?'pair':'left');
+ const fields=structuredClone(a);
+ fields.front=joinedFront(list,fields,'outside',swing);
+ if(customLeaf(b.front)||customLeaf(a.front)&&a.front.swing!==swing)
+  fail('Для пересчёта сохраните открывание нижней двери и снимите индивидуальную фурнитуру верхнего фасада.');
+ if(a.front?.swing===swing)transferLeafSettings([lower],fields.front);
+ const u={height:b.height,sharedSides:true,sharedFront:true,openFront:true,opening:'swing',divider:false,
+  side:swing==='right'?'right':'left',leaves:swing==='pair'?2:1,push:upperPush()};
+ if(b.sections>1)u.postOffsets=sectionWidths(b).slice(0,-1).map((w,i,arr)=>arr.slice(0,i+1).reduce((n,v)=>n+v,0)+27+i*18);
+ if(counts.some(Boolean)){
+  u.shelfCounts=counts.slice();u.shelfHeights={};
+  counts.forEach((n,i)=>{if(n)u.shelfHeights[i]=nicheOpenings(b,i).slice(0,n).map(s=>s.top-18);});
+ }
+ fields.surround={upper:u};fields.overallHeight=upper.pos.elevation_mm+b.height;
+ const spec=wardrobeSpec(fields),box=surroundLayout(spec);
+ if(spec.height!==a.height)fail('Объединение изменит высоту нижнего корпуса. Проверьте отметку от пола.');
+ const position={...lower.pos,...worldPoint({x:lower.left+box.width/2,z:lower.back+box.depth/2},lower.r)};
+ const parts=freshParts(adapter,lower,spec,position,materials);
+ const stock=joinedStock(adapter,parts,list,['left','right','door-left','door-right']);
+ const selected=new Set(ids),next=[];
+ for(const it of items){
+  if(it===lower.parts[0])next.push(...parts);
+  if(!selected.has(idOf(it)))next.push(it);
+ }
+ checkFurniture(adapter,next,[lower.id]);
+ return {next,id:lower.id,selected:[lower.id],spec,stock,height:box.height,connections:nativeCarcassJoints(parts)};
+}
+
 export function toePlan(adapter,items,ids,settings={}){
  const mode=settings.mode??'shared',shared=mode==='shared',breaks=new Set(settings.breaks??[]);
  const selected=members(items,ids).sort((a,b)=>a.x-b.x);

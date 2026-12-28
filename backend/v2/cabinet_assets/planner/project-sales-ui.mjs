@@ -299,12 +299,14 @@ export class ProjectSalesUI{
       const client=this.app.workspace?.isClient?.();
       note.hidden=Boolean(client||!this.reviewStatus||this.opened);
       if(active||client||document.hidden)return;
-      const item=this.app.adapter.selected;
-      const unit=item?.assistant_carcass?.group_id||item?.kitchen_trim?.cabinet_id||item?.item_id||'';
-      if(unit===last&&Date.now()-time<18000)return;
-      last=unit;time=Date.now();active=true;
+      const item=this.app.adapter.selected,a=this.app.assistant;
+      const editing=a?.dialog?.open===true&&a?.mode?.value==='update';
+      const unit=(editing&&a.current?.metadata?.group_id)||item?.assistant_carcass?.group_id||item?.kitchen_trim?.cabinet_id||item?.item_id||'';
+      const state=JSON.stringify([unit,editing]);
+      if(state===last&&Date.now()-time<18000)return;
+      last=state;time=Date.now();active=true;
       try{
-        const data=await this.bridge.request('/3d-projects/'+pid+'/sales/review-activity','POST',{unit},{timeoutMs:8000});
+        const data=await this.bridge.request('/3d-projects/'+pid+'/sales/review-activity','POST',{unit,editing},{timeoutMs:8000});
         if(note!==this.reviewNote)return;
         this.reviewStatus=data.status||'';
       }catch(e){
@@ -474,7 +476,32 @@ export class ProjectSalesUI{
     selection.type='file';selection.multiple=true;selection.accept='image/jpeg,image/png,image/webp,application/pdf';
     const link='/api/v2/3d-projects/'+encodeURIComponent(project)+'/sales/attachments/';
     const valid=()=>this.project===project&&root.isConnected&&this.opened;
-    let rows=null,pending=false;
+    let rows=null,pending=false,assigned=null;
+    const duties=[['measure','Замерщик'],['factory','Производство'],['assembly','Сборщик'],['install','Монтажник']];
+    const shareTools=(entry,row)=>{
+      const active=assigned.items.filter(a=>a.file_id===row.file_id);
+      for(const grant of active){
+        const title=duties.find(d=>d[0]===grant.work_type)?.[1]||'Документ';
+        const caption=title+' · '+grant.recipient+' · версия '+grant.version+
+          (assigned.version!==grant.version?' · прежняя редакция, доступ закрыт':'');
+        entry.append(node('small',caption),button('Отозвать',()=>perform(async()=>{
+          await this.request('/workshop-files/'+encodeURIComponent(grant.id)+'/revoke','POST');
+          assigned.items=assigned.items.filter(it=>it.id!==grant.id);
+        })));
+      }
+      const worker=select([['','Выберите сотрудника'],...(this.technologists||[]).map(staff=>[staff.id,staff.name])],'');
+      const duty=select(row.media==='application/pdf'?duties:duties.slice(0,1),'measure');
+      const send=button('Открыть доступ к файлу',()=>{
+        if(!worker.value){status.textContent='Выберите сотрудника для этого документа.';return;}
+        const recipient=worker.selectedOptions[0].textContent;
+        if(!confirm('Открыть доступ к файлу «'+row.name+'» сотруднику '+recipient+' ('+duty.selectedOptions[0].textContent+')? Сотрудник сможет скачать документ целиком. Проверьте содержимое.'))return;
+        perform(async()=>{
+          const item=await this.request('/workshop-files','POST',{file_id:row.file_id,recipient:worker.value,work_type:duty.value,version:assigned.version});
+          assigned.items.unshift(item);
+        });
+      });
+      entry.append(labeled('Сотрудник',worker),labeled('Работа',duty),send);
+    };
     const draw=()=>{
       const archive=node('details'),count=rows.filter(r=>r.removed_at).length;
       archive.append(node('summary','В архиве · '+count));
@@ -486,11 +513,19 @@ export class ProjectSalesUI{
           const next=await this.request('/attachments/'+encodeURIComponent(row.file_id)+(row.removed_at?'/restore':'/archive'),'POST');
           if(!valid())return;
           Object.assign(row,next);
+          if(assigned&&next.removed_at)assigned.items=assigned.items.filter(it=>it.file_id!==next.file_id);
         }));
         entry.append(name,node('small',Math.ceil(row.size/1024)+' КБ'),act);
+        if(!row.removed_at&&assigned)shareTools(entry,row);
         (row.removed_at?archive:files).append(entry);
       }
       if(count)files.append(archive);
+      if(rows.some(r=>!r.removed_at)){
+        if(!assigned)files.append(button('Доступ сотрудников к документам',()=>perform(async()=>{
+          assigned=await this.request('/workshop-files');
+        })));
+        else files.prepend(node('p','На странице «Готовность к выпуску» сотрудник увидит только назначенные ему файлы данной редакции. После сохранения новой версии доступ к прежней закроется. Для замера доступны фотографии и PDF, для остальных работ только PDF. Скачанные копии останутся у сотрудника.','mf-sales-hint'));
+      }
     };
     const perform=async fn=>{
       if(pending||!valid())return;

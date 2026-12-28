@@ -94,6 +94,10 @@ export class StateAdapter{
       if(['width','height','depth'].some(key=>Number(it[key])!==dimensions[key]))return 'Размеры заготовки не соответствуют её ориентации';
       if(checkMaterial&&it.body_variant_id){
         const mismatch=blankMaterialError(it,this.material(it.body_variant_id));if(mismatch)return mismatch;
+        if(it.blank_backing_variant_id){
+          const second=blankMaterialError(it,this.material(it.blank_backing_variant_id));
+          if(second)return 'Второй слой · '+second;
+        }
       }
       const metal=it.blank_front_frame&&it.blank_front_frame!=='Z1';
       const fine=metal||it.assistant_carcass?.spec.surround?.cap&&it.item_id.includes(':trim-cap-')||it.assistant_carcass?.spec.kitchenKB?.mount==='bottom'&&it.item_id.endsWith(':bottom');

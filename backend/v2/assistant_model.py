@@ -2071,7 +2071,15 @@ class WardrobePartFit(StrictModel):
 WardrobeFitKey=Annotated[str,Field(pattern=r'^(custom-[a-f0-9]{10}|left|right|top|bottom|divider-[0-2]|shelf-[0-3]-[0-9]|shelf-niche-[0-3]-([0-9]|10)-[0-9]+-[0-9]|niche-[0-3]-([0-9]|10)(-[0-9]+)?-divider)$',max_length=64)]
 
 
+class GlueLayers(StrictModel):
+    face: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
+    backing: UUID | None = Field(default=None,exclude_if=lambda v:v is None)
+    edges: str | None = Field(default=None,pattern=r'^[01]{4}$',exclude_if=lambda v:v is None)
+
+
 class CarcassDesign(CarcassSpec):
+    glueLayers: dict[Literal['left','right','top','bottom'],GlueLayers] | None = Field(
+        default=None,min_length=1,max_length=4,exclude_if=lambda v:v is None)
     partFits: dict[WardrobeFitKey,WardrobePartFit] | None=Field(default=None,max_length=200,exclude_if=lambda v:v is None)
     workRules: WorkshopRules | None = Field(default=None, exclude_if=lambda v:v is None)
     facadeGaps: FacadeGaps | None = Field(default=None,exclude_if=lambda v:v is None)
@@ -2938,6 +2946,8 @@ class CarcassDesign(CarcassSpec):
                     or self.front and (self.front.topProfile or self.front.edgeProfiles or self.front.division and self.front.division.gola)
                     or any(self.panel_thickness(key) not in (16,18,25) for key in ('left','right','top','bottom'))):
                 raise ValueError('Разная толщина боковин, крыши и дна поддерживается для обычного шкафа без дополнительных механизмов.')
+        if self.glueLayers and any(key not in (self.gluedPanels or []) for key in self.glueLayers):
+            raise ValueError('Выберите склейку 18 + 18 мм для детали с двумя декорами.')
         if self.gluedPanels and (not (self.desk or self.dresser) or self.thickness!=18
                 or len(set(self.gluedPanels))!=len(self.gluedPanels) or self.desk=='straight' and 'bottom' in self.gluedPanels):
             raise ValueError('Проверьте детали для склейки ЛДСП 18 + 18 мм.')

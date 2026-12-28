@@ -11,6 +11,7 @@ from .security import error
 
 class Selection(StrictModel):
     unit: str=Field(default='',max_length=240)
+    editing: bool=Field(default=False,strict=True)
 
 
 def changes_since(old, new):
@@ -21,7 +22,7 @@ def changes_since(old, new):
     groups=[
         ('габариты',sizes),
         ('положение',('x','z','rotation','elevation_mm')),
-        ('материал',('body_variant_id','back_variant_id','front_variant_id','part_materials','blank_grain')),
+        ('материал',('body_variant_id','back_variant_id','front_variant_id','part_materials','blank_grain','blank_backing_variant_id')),
         ('кромка',('blank_edge_code','blank_edge_thickness_mm','blank_edge_materials')),
         ('обработка',('blank_machining','blank_cutouts','blank_vent','blank_hook'))]
     def dims(p):
@@ -98,11 +99,11 @@ def register(api,settings,review_project,module_id):
             conn.execute('''DELETE FROM mf_constructor_review_activity WHERE project_id=%s
                         AND (active_at<now()-interval '65 seconds' OR actor_id NOT IN (%s,%s))''',
                         (project_id,me,other))
-            conn.execute('''INSERT INTO mf_constructor_review_activity(project_id,actor_id,unit_key,version)
-                         VALUES (%s,%s,%s,%s) ON CONFLICT(project_id,actor_id) DO UPDATE SET
-                         unit_key=excluded.unit_key, version=excluded.version,active_at=now()''',
-                         (project_id,me,chosen,project['version']))
-            peer=conn.execute('''SELECT a.unit_key,a.version,u.display_name
+            conn.execute('''INSERT INTO mf_constructor_review_activity(project_id,actor_id,unit_key,version,editing)
+                         VALUES (%s,%s,%s,%s,%s) ON CONFLICT(project_id,actor_id) DO UPDATE SET
+                         unit_key=excluded.unit_key,version=excluded.version,editing=excluded.editing,active_at=now()''',
+                         (project_id,me,chosen,project['version'],bool(chosen and not tech and body.editing)))
+            peer=conn.execute('''SELECT a.unit_key,a.version,a.editing,u.display_name
                            FROM mf_constructor_review_activity a JOIN mf_users u ON u.user_id=a.actor_id
                            WHERE a.project_id=%s AND a.actor_id=%s AND a.active_at>now()-interval '55 seconds'
                            AND u.archived_at IS NULL AND u.account_status='active' ''',(project_id,other)).fetchone()
@@ -111,7 +112,8 @@ def register(api,settings,review_project,module_id):
                 role='Менеджер' if tech else 'Технолог'
                 person=role+(' · '+peer['display_name'] if peer['display_name'] else '')
                 focus=units.get(peer['unit_key'])
-                status=person+' · '+('выбрано изделие' if tech else 'проверка изделия')+' · '+focus if focus else person+' · открыт проект'
+                action=('редактирует' if peer['editing'] else 'выбрано изделие') if tech else 'проверка изделия'
+                status=person+' · '+action+' · '+focus if focus else person+' · открыт проект'
                 if chosen and peer['unit_key']==chosen:
                     status+=' · выбрано одно изделие'
                 if peer['version']!=project['version']:

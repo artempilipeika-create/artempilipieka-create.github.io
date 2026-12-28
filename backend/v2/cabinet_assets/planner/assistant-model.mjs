@@ -23,11 +23,12 @@ import {resolveBlankBindings,worldPoint,localPoint} from './blank-bindings.mjs';
 import {fitKitchenTrims} from './kitchen-trims.mjs';
 import {blankEdgeCode,withDefaultWorktop,withWorktopThickness} from './furniture-core.mjs';
 import {defaultDrawerBoard} from './drawer-board-defaults.mjs';
+import {glueLayers} from './wardrobe-layout.mjs';
 import {blankStockThickness,retainedBlankMaterial} from './blanks-model.mjs?v=20261211-corner-plinth';
 
 export const specKeys=['recipe','width','height','depth','thickness','shelves','sections','back','elevation','shelfSetback','shelfGap','edgeThickness','edgePolicy'];
 import {msCabinetPlan} from './modus-ms161.mjs';
-const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
+const optionalSpecKeys=['kitchenHood','kitchenVent','workRules','facadeGaps','assembly','kitchenBasePull','kitchenPullMap','handleGroups','coupeMS161','desk','deskOverhang','deskPedestal','deskHutch','dresser','gluedPanels','glueLayers','edging','kitchenModel','workshop','kitchenBasket','sinkDrawer','kitchenDryer','hanger',
  'kitchenStandard','kitchenShelfFixing','kitchenLiftArticle','kitchenMaterials','kitchenWorktop','kitchenOverrides','kitchenKB','kitchenModusFit','kitchenHandlePosition','kitchenPenalLowerHandle','kitchenUpperTop','kitchenWallFlush','kitchenTallAlignment','clearLayout','drawerFixing','gapLocks','topGaps',
  'nicheSplits','nichePanels','braceOffset','rods','fittings','doorFittings','lighting','lightKit','machining','cutouts','partFits','backMount','backDivider','backPanels','backGrid','surround','liftFront','overallHeight','overallWidth'];
 export const cleanSpec=s=>({...Object.fromEntries(specKeys.map(k=>[k,s[k]])),...Object.fromEntries(optionalSpecKeys.filter(k=>s[k]!=null).map(k=>[k,s[k]])),
@@ -285,10 +286,10 @@ export function findAssistantCabinetPosition(adapter,spec,box){
 export function bodyReferenceBoard(current){
  const options=current?.metadata?.spec?.partFits;
  const left=current?.items.find(i=>i.item_id.endsWith(':left'));
- if(!options?.left?.material)return left;
+ if(!options?.left?.material&&!glueLayers(current?.metadata?.spec,'left')?.face)return left;
  return current.items.find(i=>{
   const key=i.item_id.slice(current.metadata.group_id.length+1);
-  return ['right','bottom','top'].includes(key)&&!options[key]?.material;
+  return ['right','bottom','top'].includes(key)&&!options?.[key]?.material&&!glueLayers(current.metadata.spec,key)?.face;
  })??left;
 }
 
@@ -373,6 +374,7 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
    if(!generated.blank_ceiling_step)delete item.blank_ceiling_step;
    delete item.blank_plinth_notch;
    if(!generated.blank_lamination)delete item.blank_lamination;
+   if(!generated.blank_backing_variant_id)delete item.blank_backing_variant_id;
    if(!generated.blank_front_frame)delete item.blank_front_frame;
    if(!generated.blank_front_material)delete item.blank_front_material;
    if(!generated.blank_edge_pull)delete item.blank_edge_pull;
@@ -482,6 +484,24 @@ export function prepareAssistantPlan(adapter,plan,{id=crypto.randomUUID(),defaul
     item.body_variant_id=generated.body_variant_id;
    }
    if(chosen?.edges||prior?.edges){item.blank_edge_code=generated.blank_edge_code;delete item.blank_edge_overrides;}
+  }
+  if(generated.blank_lamination||old?.blank_lamination){
+   const key=generated.item_id.slice(prefix.length+1),layers=glueLayers(spec,key);
+   const previous=glueLayers(current?.metadata?.spec,key);
+   for(const id of [layers?.face,layers?.backing].filter(Boolean)){
+     const selected=material(id);
+     if(selected?.thickness&&Number(selected.thickness)!==18)throw Error(item.name+' · для склейки выберите две плиты 18 мм.');
+   }
+   if(layers?.face||previous?.face)item.body_variant_id=generated.body_variant_id;
+   if(layers?.backing)item.blank_backing_variant_id=layers.backing;
+   if(layers?.edges!==previous?.edges){
+     item.blank_edge_code=generated.blank_edge_code;
+     delete item.blank_edge_overrides;
+     if(item.blank_edge_materials){
+       const keep=item.blank_edge_materials.map((tape,i)=>item.blank_edge_code[i]==='1'?tape:null);
+       if(keep.some(Boolean))item.blank_edge_materials=keep;else delete item.blank_edge_materials;
+     }
+   }
   }
   if(spec.front?.leafMaterials||current?.metadata?.spec?.front?.leafMaterials){
    const chosen=spec.front?.leafMaterials?.[item.item_id.slice(prefix.length+1)];
